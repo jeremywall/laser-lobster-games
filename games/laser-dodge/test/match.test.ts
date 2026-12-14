@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../src/bot.ts';
+import { cuesFor } from '../src/cues.ts';
 import { Match } from '../src/match.ts';
 import { HEIGHT, WIDTH } from '../src/shared.ts';
 import type { Laser, Power } from '../src/shared.ts';
@@ -198,4 +199,59 @@ test('bots put up a fight but can be beaten', () => {
   const lengths = botRounds(4, 30);
   const typical = lengths[lengths.length >> 1]!;
   assert.ok(typical > 15 && typical < 60, `a typical round took ${typical}s`);
+});
+
+/** Plays on for a while and lists the sounds player "a" would hear. */
+function listen(match: Match, seconds: number) {
+  const heard: string[] = [];
+  let before = match.view();
+  for (let i = 0; i < Math.round(seconds * 20); i++) {
+    match.tick();
+    const after = match.view();
+    heard.push(...cuesFor(before, after, 'a'));
+    before = after;
+  }
+  return heard;
+}
+
+test('a countdown ticks three times, then goes', () => {
+  const match = new Match(['a', 'b'], seeded(1));
+  (match as any).spawn = () => {};
+  assert.deepEqual(listen(match, 5.2), ['tick', 'tick', 'tick', 'go']);
+});
+
+test('lasers and zaps make sounds, and yours is different from a friend’s', () => {
+  const match = quiet('a', 'b', 'c');
+  match.lasers = [line(20, true)];
+  assert.deepEqual(listen(match, 0.5), ['laser', 'zapMe']);
+  match.lasers = [line(40, true)];
+  assert.deepEqual(listen(match, 0.5), ['roundOver', 'zapFriend']);
+});
+
+test('power-ups, shields, and bumps make sounds', () => {
+  const match = quiet('a', 'b', 'c');
+  match.pickups = [
+    { id: 1, power: 'shield', x: 20, y: 40, until: Infinity },
+    { id: 2, power: 'claw', x: 60, y: 40, until: Infinity },
+    { id: 3, power: 'turbo', x: 90, y: 10, until: 0 }, // Times out, so it's silent.
+  ];
+  assert.deepEqual(listen(match, 0.1).sort(), ['friendPower', 'power']);
+  match.lasers = [line(20, true)];
+  assert.deepEqual(listen(match, 0.3).sort(), ['laser', 'shield']);
+  match.players[1]!.x = 56;
+  assert.deepEqual(listen(match, 0.5), ['bump']);
+});
+
+test('the winner hears a different tune', () => {
+  const match = quiet('a', 'b');
+  while (match.phase !== 'done') {
+    if (match.phase === 'dodge') match.lasers = [line(match.players[1]!.x)];
+    const before = match.view();
+    match.tick();
+    const after = match.view();
+    if (after.phase === 'done') {
+      assert.deepEqual(cuesFor(before, after, 'a'), ['win']);
+      assert.deepEqual(cuesFor(before, after, 'b'), ['finish']);
+    }
+  }
 });

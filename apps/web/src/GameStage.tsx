@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MountedGame } from '@lobster/game-sdk';
 import type { LobbySnapshot } from '@lobster/protocol';
+import { getAudio, isMuted, setMuted } from './audio.ts';
 import { leaveLobby, send } from './connection.ts';
 import type { ConnectionState } from './connection.ts';
 import { findGame } from './games.ts';
@@ -9,6 +10,25 @@ interface Props {
   lobby: LobbySnapshot;
   you: string;
   game: ConnectionState['game'];
+}
+
+function MuteButton() {
+  const [muted, set] = useState(isMuted);
+  return (
+    <button
+      className="button is-small is-quiet is-icon"
+      aria-label={muted ? 'Turn sound on' : 'Mute'}
+      title={muted ? 'Turn sound on' : 'Mute'}
+      onClick={(e) => {
+        setMuted(!muted);
+        set(!muted);
+        // Give the keyboard back to the game, or the space bar would press this again.
+        if (e.detail > 0) e.currentTarget.blur();
+      }}
+    >
+      {muted ? '🔇' : '🔊'}
+    </button>
+  );
 }
 
 /** Opens a game and feeds it state. Rendered with a new key for every round. */
@@ -31,6 +51,7 @@ export function GameStage({ lobby, you, game }: Props) {
         root: rootRef.current!,
         me: you,
         players: players.current,
+        audio: getAudio,
         send: (action) => send({ type: 'action', round, action }),
       });
       setMounted(instance);
@@ -52,6 +73,7 @@ export function GameStage({ lobby, you, game }: Props) {
     <main className="stage">
       <header>
         <h1>{entry?.manifest.name}</h1>
+        {entry?.manifest.sound && <MuteButton />}
         {lobby.hostId === you && (
           <button className="button is-small" onClick={() => send({ type: 'endGame' })}>End game</button>
         )}

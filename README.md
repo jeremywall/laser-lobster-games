@@ -40,7 +40,9 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 3. Draw the state in `client.ts`, and `send()` what the player tries to do.
 4. To support bots, set `bots: true` in the manifest and have `server.ts` play
    for anyone with `isBot`.
-5. Add the package to the `dependencies` of `apps/web` and `apps/server`, and
+5. To make noise, set `sound: true` in the manifest and connect sounds to
+   `audio().output`. The mute button then works by itself.
+6. Add the package to the `dependencies` of `apps/web` and `apps/server`, and
    list the game in both `src/games.ts` files. Then run `pnpm install`.
 
 Games import only from `@lobster/game-sdk`, never from the lobby or each other.

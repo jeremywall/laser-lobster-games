@@ -1,9 +1,11 @@
 import type { ClientGame } from '@lobster/game-sdk';
 import { createControls } from './controls.ts';
+import { cuesFor } from './cues.ts';
 import { BURST_SECONDS, drawScene } from './draw.ts';
 import type { Burst } from './draw.ts';
 import { HEIGHT, move, POWERS, radiusOf, speedOf, SWEEP_SPEED, TICK_MS, WIDTH } from './shared.ts';
 import type { Action, Laser, PlayerView, State } from './shared.ts';
+import { createSounds } from './sounds.ts';
 import './style.css';
 
 /** Friends are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -29,7 +31,8 @@ function turn(from: number, to: number, amount: number) {
 }
 
 export const game: ClientGame<State, Action> = {
-  mount({ root, me, players, send }) {
+  mount({ root, me, players, send, audio }) {
+    const play = createSounds(audio());
     const wrap = el('ld', root);
     const top = el('ld-top', wrap);
     const board = el('ld-board', wrap);
@@ -218,6 +221,7 @@ export const game: ClientGame<State, Action> = {
           const before = latest?.players.find((old) => old.id === p.id);
           if (before?.alive && !p.alive) bursts.push({ x: p.x, y: p.y, color: colorOf(p.id), age: 0 });
         }
+        if (latest) cuesFor(latest, state, me).forEach(play);
         if (latest && latest.round !== state.round) {
           self = null;
           history = [];
