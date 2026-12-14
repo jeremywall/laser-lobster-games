@@ -11,6 +11,8 @@ export interface Player {
   name: string;
   /** CSS colour, unique within a tank. */
   color: string;
+  /** A computer player. The game's server half decides what it does. */
+  isBot?: boolean;
 }
 
 export interface GameManifest {
@@ -23,6 +25,8 @@ export interface GameManifest {
   emoji: string;
   minPlayers: number;
   maxPlayers: number;
+  /** Set this if the game can play for bots. Without it, rounds leave them out. */
+  bots?: boolean;
 }
 
 export interface GameResult {

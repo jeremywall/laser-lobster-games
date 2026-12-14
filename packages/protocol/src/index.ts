@@ -21,7 +21,9 @@ export interface TankSnapshot {
   hostId: string;
   locked: boolean;
   players: TankPlayer[];
-  game: { id: string; round: number; playerIds: string[] } | null;
+  /** Computer players filling empty spots. They make room when friends join. */
+  bots: Player[];
+  game: { id: string; round: number; players: Player[] } | null;
   lastResult: { gameId: string; winnerNames: string[] } | null;
 }
 
@@ -31,6 +33,7 @@ export type ClientMessage =
   | { type: 'resume'; code: string; token: string }
   | { type: 'leave' }
   | { type: 'lock'; locked: boolean }
+  | { type: 'bots'; count: number }
   | { type: 'kick'; playerId: string }
   | { type: 'start'; gameId: string }
   | { type: 'endGame' }
@@ -79,6 +82,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return str('code', 'token') ? { type: 'resume', code: m.code, token: m.token } : null;
     case 'lock':
       return typeof m.locked === 'boolean' ? { type: 'lock', locked: m.locked } : null;
+    case 'bots':
+      return Number.isInteger(m.count) ? { type: 'bots', count: m.count } : null;
     case 'kick':
       return str('playerId') ? { type: 'kick', playerId: m.playerId } : null;
     case 'start':

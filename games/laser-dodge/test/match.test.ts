@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Bot } from '../src/bot.ts';
 import { Match } from '../src/match.ts';
 import { HEIGHT, WIDTH } from '../src/shared.ts';
 import type { Laser, Power } from '../src/shared.ts';
@@ -171,4 +172,30 @@ test('whole matches always finish, whatever the lasers do', () => {
     assert.ok(match.finished, `seed ${seed} never finished`);
     assert.equal(match.round, match.rounds);
   }
+});
+
+/** How long each round lasts when only bots play. */
+function botRounds(count: number, matches: number) {
+  const lengths: number[] = [];
+  for (let seed = 1; seed <= matches; seed++) {
+    const random = seeded(seed * 977);
+    const ids = Array.from({ length: count }, (_, i) => `bot-${i + 1}`);
+    const match = new Match(ids, random);
+    const bots = ids.map((id) => new Bot(id, random));
+    let clock = 0;
+    while (!match.finished) {
+      bots.forEach((bot) => bot.think(match));
+      const before = match.phase;
+      if (before === 'dodge') clock = match.view().clock;
+      match.tick();
+      if (before === 'dodge' && match.phase === 'roundOver') lengths.push(clock);
+    }
+  }
+  return lengths.sort((a, b) => a - b);
+}
+
+test('bots put up a fight but can be beaten', () => {
+  const lengths = botRounds(4, 30);
+  const typical = lengths[lengths.length >> 1]!;
+  assert.ok(typical > 15 && typical < 60, `a typical round took ${typical}s`);
 });

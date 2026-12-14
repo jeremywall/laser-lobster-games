@@ -49,6 +49,8 @@ export class Lobby {
         return tank.leave(playerId);
       case 'lock':
         return tank.setLocked(playerId, message.locked);
+      case 'bots':
+        return tank.setBots(playerId, message.count);
       case 'kick':
         return tank.kick(playerId, message.playerId);
       case 'start': {

@@ -7,4 +7,5 @@ export const manifest: GameManifest = {
   emoji: '🦞',
   minPlayers: 1,
   maxPlayers: 8,
+  bots: true,
 };

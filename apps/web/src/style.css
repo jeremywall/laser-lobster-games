@@ -105,6 +105,8 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .sand h2 { text-align: center; }
 .sand h2 span { opacity: 0.75; font-size: 0.8em; }
 .sand ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 20px; margin-top: 12px; }
+.bot-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.bot-hint { text-align: center; margin-top: 8px; font-size: 0.95rem; }
 .player { position: relative; width: 112px; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
 .player .lobster {
   width: 96px; margin: 0 auto 4px; filter: drop-shadow(0 3px 0 #3a250655);

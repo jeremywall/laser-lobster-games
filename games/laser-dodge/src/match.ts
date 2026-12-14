@@ -92,6 +92,12 @@ export class Match {
     p.heardAt = this.now;
   }
 
+  /** Turn on the spot. Only bots need this: people aim by swimming. */
+  aim(id: string, angle: number): void {
+    const p = this.find(id);
+    if (p) p.angle = angle;
+  }
+
   fire(id: string): void {
     const p = this.find(id);
     if (!p || p.alive || this.phase !== 'dodge' || this.now < p.fireAt) return;

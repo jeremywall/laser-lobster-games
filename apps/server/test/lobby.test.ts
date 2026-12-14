@@ -179,7 +179,7 @@ test('each player only gets their own view, and late arrivals wait', () => {
   assert.deepEqual(a.last('gameState')?.state, { secretFor: a.me.you });
   assert.deepEqual(b.last('gameState')?.state, { secretFor: b.me.you });
   assert.equal(late.last('gameState'), undefined);
-  assert.equal(late.tank.game!.playerIds.length, 2);
+  assert.equal(late.tank.game!.players.length, 2);
 });
 
 test('finishing records the winner and stops the game timers', () => {
@@ -227,12 +227,49 @@ test('Bubble Zap plays a full round', () => {
   assert.deepEqual(a.tank.lastResult, { gameId: 'bubble-zap', winnerNames: ['Pinchy'] });
 });
 
+test('bots fill empty spots and make room for friends', () => {
+  const a = host();
+  const b = join(a.tank.code);
+  b.do({ type: 'bots', count: 3 });
+  assert.equal(a.tank.bots.length, 0); // Only the host can add them.
+  a.do({ type: 'bots', count: 99 });
+  assert.equal(a.tank.bots.length, 6);
+  join(a.tank.code, 'Third', a.tank.bots[0]!.color);
+  assert.equal(a.tank.bots.length, 5);
+  assert.equal(new Set([...a.tank.players, ...a.tank.bots].map((p) => p.color)).size, 8);
+  b.do({ type: 'leave' });
+  assert.equal(a.tank.bots.length, 6);
+});
+
+test('bots only play games that support them', () => {
+  const a = host();
+  a.do({ type: 'bots', count: 2 });
+  assert.equal(a.do({ type: 'start', gameId: 'test' }).error, 'cant-start');
+  a.do({ type: 'start', gameId: 'bubble-zap' });
+  assert.equal(a.tank.game!.players.length, 3);
+});
+
+test('a round stops once only bots are left in it', () => {
+  const a = host();
+  a.do({ type: 'bots', count: 2 }).do({ type: 'start', gameId: 'bubble-zap' });
+  const b = join(a.tank.code);
+  a.do({ type: 'leave' });
+  assert.equal(b.tank.game, null);
+});
+
+test('bots score in Bubble Zap', () => {
+  const a = host();
+  a.do({ type: 'bots', count: 1 }).do({ type: 'start', gameId: 'bubble-zap' });
+  for (let i = 0; i < 60; i++) mock.timers.tick(500);
+  assert.ok((a.last('gameState')!.state as any).scores['bot-1'] > 0);
+});
+
 test('messages from browsers are checked', () => {
   assert.equal(cleanName('  Sir ​  Pinch-a-lot the Great '), 'Sir Pinch-a-');
   assert.equal(cleanName(' ​ '), '');
   assert.equal(cleanCode(' taco 4827 '), 'TACO-4827');
   assert.equal(cleanCode('4827'), null);
-  for (const bad of ['', 'null', '[]', '{"type":"nope"}', '{"type":"join"}', '{"type":"lock","locked":1}']) {
+  for (const bad of ['', 'null', '[]', '{"type":"nope"}', '{"type":"join"}', '{"type":"lock","locked":1}', '{"type":"bots","count":1.5}']) {
     assert.equal(parseClientMessage(bad), null);
   }
 });

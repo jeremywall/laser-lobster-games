@@ -32,6 +32,8 @@ export function TankRoom({ tank, you }: { tank: TankSnapshot; you: string }) {
   const isHost = tank.hostId === you;
   const hostName = tank.players.find((p) => p.id === tank.hostId)?.name ?? 'the host';
   const online = tank.players.filter((p) => p.connected).length;
+  const total = tank.players.length + tank.bots.length;
+  const setBots = (count: number) => send({ type: 'bots', count });
 
   function kick(id: string, name: string) {
     if (window.confirm(`Remove ${name}? This also locks the tank so they can’t come back.`)) {
@@ -77,7 +79,8 @@ export function TankRoom({ tank, you }: { tank: TankSnapshot; you: string }) {
           {tank.lastResult && <p className="result" role="status">🏆 {resultText(tank.lastResult)}</p>}
           <ul>
             {games.map(({ manifest: g }) => {
-              const needs = online < g.minPlayers ? `Needs ${g.minPlayers} players`
+              const ready = online + (g.bots ? tank.bots.length : 0);
+              const needs = ready < g.minPlayers ? `Needs ${g.minPlayers} players`
                 : online > g.maxPlayers ? `Only ${g.maxPlayers} can play` : null;
               return (
                 <li key={g.id} className="game-card">
@@ -85,6 +88,7 @@ export function TankRoom({ tank, you }: { tank: TankSnapshot; you: string }) {
                   <div>
                     <h3>{g.name}</h3>
                     <p>{g.tagline}</p>
+                    {!g.bots && tank.bots.length > 0 && <p>Bots can’t play this one.</p>}
                   </div>
                   {isHost && !tank.game && (
                     <button
@@ -102,7 +106,17 @@ export function TankRoom({ tank, you }: { tank: TankSnapshot; you: string }) {
       </div>
 
       <section className="sand" aria-labelledby="players-title">
-        <h2 id="players-title">In the tank <span>{tank.players.length}/{MAX_PLAYERS}</span></h2>
+        <h2 id="players-title">In the tank <span>{total}/{MAX_PLAYERS}</span></h2>
+        {isHost && (
+          <div className="bot-controls">
+            <button className="button is-small" disabled={total >= MAX_PLAYERS} onClick={() => setBots(tank.bots.length + 1)}>Add bot</button>
+            <button className="button is-small" disabled={total >= MAX_PLAYERS} onClick={() => setBots(MAX_PLAYERS - 1)}>Fill with bots</button>
+            {tank.bots.length > 0 && (
+              <button className="button is-small is-quiet" onClick={() => setBots(tank.bots.length - 1)}>Remove bot</button>
+            )}
+          </div>
+        )}
+        {tank.bots.length > 0 && <p className="bot-hint">Bots make room when friends join.</p>}
         <ul>
           {tank.players.map((p, i) => (
             <li key={p.id} className={p.connected ? 'player' : 'player is-away'} style={{ '--i': i } as React.CSSProperties}>
@@ -119,6 +133,13 @@ export function TankRoom({ tank, you }: { tank: TankSnapshot; you: string }) {
               {isHost && p.id !== you && (
                 <button className="kick" onClick={() => kick(p.id, p.name)} aria-label={`Remove ${p.name}`}>✕</button>
               )}
+            </li>
+          ))}
+          {tank.bots.map((bot, i) => (
+            <li key={bot.id} className="player" style={{ '--i': tank.players.length + i } as React.CSSProperties}>
+              <Lobster color={bot.color} />
+              <strong>{bot.name}</strong>
+              <span className="player-tags">🤖 Bot</span>
             </li>
           ))}
         </ul>

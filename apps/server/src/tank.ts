@@ -12,6 +12,8 @@ export interface Conn {
 export const HOST_GRACE_MS = 10_000;
 export const LEAVE_GRACE_MS = 120_000;
 
+const BOT_NAMES = ['Bolt', 'Gizmo', 'Rusty', 'Beep', 'Sprocket', 'Clank', 'Widget'];
+
 interface Member extends Player {
   token: string;
   wins: number;
@@ -34,6 +36,8 @@ export class Tank {
   private members = new Map<string, Member>();
   private hostId = '';
   private locked = false;
+  /** How many bots the host asked for. There may be fewer, if friends need the room. */
+  private wantedBots = 0;
   private round: Round | null = null;
   private roundCount = 0;
   private lastResult: TankSnapshot['lastResult'] = null;
@@ -115,7 +119,7 @@ export class Tank {
     const round = this.round;
     if (round?.players.some((p) => p.id === playerId)) {
       round.players = round.players.filter((p) => p.id !== playerId);
-      if (round.players.length === 0) this.stopRound();
+      if (round.players.every((p) => p.isBot)) this.stopRound();
       else this.runGame(round, () => round.instance?.onPlayerLeave?.(playerId));
     }
     if (this.members.size === 0) {
@@ -151,6 +155,20 @@ export class Tank {
     this.broadcastTank();
   }
 
+  setBots(byId: string, count: number): void {
+    if (byId !== this.hostId) return;
+    this.wantedBots = Math.min(MAX_PLAYERS - 1, Math.max(0, count));
+    this.broadcastTank();
+  }
+
+  /** Bots only ever take spots and colours that nobody is using. */
+  private bots(): Player[] {
+    const taken = new Set([...this.members.values()].map((m) => m.color));
+    return COLORS.filter((c) => !taken.has(c))
+      .slice(0, this.wantedBots)
+      .map((color, i) => ({ id: `bot-${i + 1}`, name: BOT_NAMES[i]!, color, isBot: true }));
+  }
+
   /** Also locks the tank, since the removed player still knows the code. */
   kick(byId: string, playerId: string): void {
     if (byId !== this.hostId || playerId === byId) return;
@@ -164,10 +182,13 @@ export class Tank {
   start(byId: string, gameId: string): ErrorCode | null {
     const def = this.games.find((g) => g.manifest.id === gameId);
     if (byId !== this.hostId || this.round || !def) return 'cant-start';
-    const players = [...this.members.values()]
+    const { minPlayers, maxPlayers } = def.manifest;
+    const players: Player[] = [...this.members.values()]
       .filter((m) => m.conn)
       .map(({ id, name, color }) => ({ id, name, color }));
-    const { minPlayers, maxPlayers } = def.manifest;
+    if (def.manifest.bots) {
+      players.push(...this.bots().slice(0, Math.max(0, maxPlayers - players.length)));
+    }
     if (players.length < minPlayers || players.length > maxPlayers) return 'cant-start';
 
     const round: Round = {
@@ -279,10 +300,11 @@ export class Tank {
       players: [...this.members.values()].map(({ id, name, color, wins, conn }) => ({
         id, name, color, wins, connected: conn !== null,
       })),
+      bots: this.bots(),
       game: this.round && {
         id: this.round.def.manifest.id,
         round: this.round.number,
-        playerIds: this.round.players.map((p) => p.id),
+        players: this.round.players,
       },
       lastResult: this.lastResult,
     };

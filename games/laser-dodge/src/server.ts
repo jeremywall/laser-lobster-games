@@ -1,4 +1,5 @@
 import type { ServerGame } from '@lobster/game-sdk';
+import { Bot } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
 import { TICK_MS } from './shared.ts';
@@ -7,7 +8,9 @@ export const game: ServerGame = {
   manifest,
   create(ctx) {
     const match = new Match(ctx.players.map((p) => p.id));
+    const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
     ctx.every(TICK_MS, () => {
+      for (const bot of bots) bot.think(match);
       match.tick();
       if (match.finished) ctx.finish({ winnerIds: match.winnerIds() });
       else ctx.sync();

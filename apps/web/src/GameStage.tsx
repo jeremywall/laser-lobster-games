@@ -13,12 +13,12 @@ interface Props {
 
 /** Opens a game and feeds it state. Rendered with a new key for every round. */
 export function GameStage({ tank, you, game }: Props) {
-  const { id, round, playerIds } = tank.game!;
+  const { id, round } = tank.game!;
   const entry = findGame(id);
   const rootRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState<MountedGame<unknown> | null>(null);
   const [failed, setFailed] = useState(false);
-  const players = useRef(tank.players.filter((p) => playerIds.includes(p.id)));
+  const players = useRef(tank.game!.players);
 
   useEffect(() => {
     let cancelled = false;
@@ -30,7 +30,7 @@ export function GameStage({ tank, you, game }: Props) {
       instance = module.game.mount({
         root: rootRef.current!,
         me: you,
-        players: players.current.map(({ id, name, color }) => ({ id, name, color })),
+        players: players.current,
         send: (action) => send({ type: 'action', round, action }),
       });
       setMounted(instance);

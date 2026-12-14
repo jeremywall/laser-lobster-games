@@ -6,7 +6,7 @@ import { clearNotice, useLobby } from './connection.ts';
 export function App() {
   const lobby = useLobby();
   const { tank, you } = lobby;
-  const playing = tank?.game && you && tank.game.playerIds.includes(you);
+  const playing = tank?.game && you && tank.game.players.some((p) => p.id === you);
 
   return (
     <>
