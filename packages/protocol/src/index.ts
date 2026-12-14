@@ -1,0 +1,95 @@
+import type { Player } from '@lobster/game-sdk';
+
+/** Messages between the website and the lobby server. Games never see these. */
+
+export const COLORS = [
+  '#ff5a3c', '#ffb31a', '#ff7ac6', '#a98bff',
+  '#4db5ff', '#35d6a4', '#f4f1e6', '#c98a5b',
+] as const;
+
+/** One per colour, so every lobster in a tank looks different. */
+export const MAX_PLAYERS = COLORS.length;
+export const MAX_NAME_LENGTH = 12;
+
+export interface TankPlayer extends Player {
+  connected: boolean;
+  wins: number;
+}
+
+export interface TankSnapshot {
+  code: string;
+  hostId: string;
+  locked: boolean;
+  players: TankPlayer[];
+  game: { id: string; round: number; playerIds: string[] } | null;
+  lastResult: { gameId: string; winnerNames: string[] } | null;
+}
+
+export type ClientMessage =
+  | { type: 'create'; name: string; color: string }
+  | { type: 'join'; code: string; name: string; color: string }
+  | { type: 'resume'; code: string; token: string }
+  | { type: 'leave' }
+  | { type: 'lock'; locked: boolean }
+  | { type: 'kick'; playerId: string }
+  | { type: 'start'; gameId: string }
+  | { type: 'endGame' }
+  | { type: 'action'; round: number; action: unknown };
+
+export type ErrorCode =
+  | 'bad-name' | 'bad-code' | 'no-tank' | 'tank-full' | 'tank-locked'
+  | 'slow-down' | 'server-full' | 'cant-start';
+
+export type ServerMessage =
+  | { type: 'welcome'; you: string; token: string; code: string }
+  | { type: 'tank'; tank: TankSnapshot }
+  | { type: 'gameState'; round: number; state: unknown }
+  | { type: 'left'; reason: 'left' | 'kicked' | 'replaced' }
+  | { type: 'error'; code: ErrorCode };
+
+/** Trims, drops invisible characters, and shortens. Returns '' if nothing is left. */
+export function cleanName(raw: string): string {
+  const tidy = raw.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
+  return Array.from(tidy).slice(0, MAX_NAME_LENGTH).join('').trim();
+}
+
+/** "taco 4827" -> "TACO-4827". Returns null if it can't be a tank code. */
+export function cleanCode(raw: string): string | null {
+  const match = /^([A-Z]{3,6})(\d{4})$/.exec(raw.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+  return match ? `${match[1]}-${match[2]}` : null;
+}
+
+/** Checks the shape of anything a browser sends. Returns null if it's wrong. */
+export function parseClientMessage(text: string): ClientMessage | null {
+  let m: any;
+  try {
+    m = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof m !== 'object' || m === null) return null;
+  const str = (...keys: string[]) => keys.every((k) => typeof m[k] === 'string');
+  switch (m.type) {
+    case 'create':
+      return str('name', 'color') ? { type: 'create', name: m.name, color: m.color } : null;
+    case 'join':
+      return str('code', 'name', 'color')
+        ? { type: 'join', code: m.code, name: m.name, color: m.color } : null;
+    case 'resume':
+      return str('code', 'token') ? { type: 'resume', code: m.code, token: m.token } : null;
+    case 'lock':
+      return typeof m.locked === 'boolean' ? { type: 'lock', locked: m.locked } : null;
+    case 'kick':
+      return str('playerId') ? { type: 'kick', playerId: m.playerId } : null;
+    case 'start':
+      return str('gameId') ? { type: 'start', gameId: m.gameId } : null;
+    case 'action':
+      return typeof m.round === 'number'
+        ? { type: 'action', round: m.round, action: m.action } : null;
+    case 'leave':
+    case 'endGame':
+      return { type: m.type };
+    default:
+      return null;
+  }
+}

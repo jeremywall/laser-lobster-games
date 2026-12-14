@@ -1,0 +1,299 @@
+import { randomBytes } from 'node:crypto';
+import type { GameContext, GameInstance, GameResult, Player, ServerGame } from '@lobster/game-sdk';
+import { COLORS, MAX_PLAYERS } from '@lobster/protocol';
+import type { ErrorCode, ServerMessage, TankSnapshot } from '@lobster/protocol';
+
+/** Where messages for one browser go. */
+export interface Conn {
+  send(message: ServerMessage): void;
+}
+
+/** A refresh or a lost signal shouldn't cost you your spot straight away. */
+export const HOST_GRACE_MS = 10_000;
+export const LEAVE_GRACE_MS = 120_000;
+
+interface Member extends Player {
+  token: string;
+  wins: number;
+  conn: Conn | null;
+  awaySince: number;
+  timers: NodeJS.Timeout[];
+}
+
+interface Round {
+  number: number;
+  def: ServerGame;
+  players: Player[];
+  instance: GameInstance | null;
+  timers: Set<NodeJS.Timeout>;
+}
+
+/** One private lobby. The first player in is the host. */
+export class Tank {
+  readonly code: string;
+  private members = new Map<string, Member>();
+  private hostId = '';
+  private locked = false;
+  private round: Round | null = null;
+  private roundCount = 0;
+  private lastResult: TankSnapshot['lastResult'] = null;
+  private games: ServerGame[];
+  private onEmpty: () => void;
+
+  constructor(code: string, games: ServerGame[], onEmpty: () => void) {
+    this.code = code;
+    this.games = games;
+    this.onEmpty = onEmpty;
+  }
+
+  // --- Coming and going ---
+
+  join(conn: Conn, name: string, wantedColor: string): { id: string } | { error: ErrorCode } {
+    if (this.locked) return { error: 'tank-locked' };
+    if (this.members.size >= MAX_PLAYERS) return { error: 'tank-full' };
+    const taken = new Set([...this.members.values()].map((m) => m.color));
+    const free = COLORS.filter((c) => !taken.has(c));
+    const member: Member = {
+      id: randomBytes(6).toString('hex'),
+      token: randomBytes(24).toString('hex'),
+      name,
+      color: free.find((c) => c === wantedColor) ?? free[0]!,
+      wins: 0,
+      conn,
+      awaySince: 0,
+      timers: [],
+    };
+    this.members.set(member.id, member);
+    if (this.members.size === 1) this.hostId = member.id;
+    this.replaceMissingHost();
+    this.welcome(member);
+    this.broadcastTank();
+    return { id: member.id };
+  }
+
+  /** Puts a returning player back in their spot. Returns their id, or null. */
+  resume(conn: Conn, token: string): string | null {
+    const member = [...this.members.values()].find((m) => m.token === token);
+    if (!member) return null;
+    member.conn?.send({ type: 'left', reason: 'replaced' });
+    this.clearTimers(member);
+    member.conn = conn;
+    this.replaceMissingHost();
+    this.welcome(member);
+    this.broadcastTank();
+    this.sendView(member.id);
+    return member.id;
+  }
+
+  /** The connection dropped. Hold the player's spot for a while. */
+  disconnect(playerId: string, conn: Conn): void {
+    const member = this.members.get(playerId);
+    if (!member || member.conn !== conn) return; // They already came back on a new one.
+    member.conn = null;
+    member.awaySince = Date.now();
+    member.timers.push(
+      setTimeout(() => {
+        this.replaceMissingHost();
+        this.broadcastTank();
+      }, HOST_GRACE_MS),
+      setTimeout(() => this.remove(playerId), LEAVE_GRACE_MS),
+    );
+    this.broadcastTank();
+  }
+
+  leave(playerId: string): void {
+    this.members.get(playerId)?.conn?.send({ type: 'left', reason: 'left' });
+    this.remove(playerId);
+  }
+
+  private remove(playerId: string): void {
+    const member = this.members.get(playerId);
+    if (!member) return;
+    this.clearTimers(member);
+    this.members.delete(playerId);
+
+    const round = this.round;
+    if (round?.players.some((p) => p.id === playerId)) {
+      round.players = round.players.filter((p) => p.id !== playerId);
+      if (round.players.length === 0) this.stopRound();
+      else this.runGame(round, () => round.instance?.onPlayerLeave?.(playerId));
+    }
+    if (this.members.size === 0) {
+      this.onEmpty();
+      return;
+    }
+    if (this.hostId === playerId) this.passHost();
+    this.broadcastTank();
+  }
+
+  private clearTimers(member: Member): void {
+    member.timers.forEach((t) => clearTimeout(t));
+    member.timers = [];
+  }
+
+  private replaceMissingHost(): void {
+    const host = this.members.get(this.hostId);
+    if (host && !host.conn && Date.now() - host.awaySince >= HOST_GRACE_MS) this.passHost();
+  }
+
+  /** Makes the longest-staying player who is online the host. */
+  private passHost(): void {
+    const members = [...this.members.values()];
+    const next = members.find((m) => m.conn) ?? this.members.get(this.hostId) ?? members[0];
+    if (next) this.hostId = next.id;
+  }
+
+  // --- Host controls ---
+
+  setLocked(byId: string, locked: boolean): void {
+    if (byId !== this.hostId) return;
+    this.locked = locked;
+    this.broadcastTank();
+  }
+
+  /** Also locks the tank, since the removed player still knows the code. */
+  kick(byId: string, playerId: string): void {
+    if (byId !== this.hostId || playerId === byId) return;
+    const member = this.members.get(playerId);
+    if (!member) return;
+    this.locked = true;
+    member.conn?.send({ type: 'left', reason: 'kicked' });
+    this.remove(playerId);
+  }
+
+  start(byId: string, gameId: string): ErrorCode | null {
+    const def = this.games.find((g) => g.manifest.id === gameId);
+    if (byId !== this.hostId || this.round || !def) return 'cant-start';
+    const players = [...this.members.values()]
+      .filter((m) => m.conn)
+      .map(({ id, name, color }) => ({ id, name, color }));
+    const { minPlayers, maxPlayers } = def.manifest;
+    if (players.length < minPlayers || players.length > maxPlayers) return 'cant-start';
+
+    const round: Round = {
+      number: ++this.roundCount, def, players, instance: null, timers: new Set(),
+    };
+    this.round = round;
+    this.lastResult = null;
+    this.runGame(round, () => { round.instance = def.create(this.makeContext(round)); });
+    this.broadcastTank();
+    this.syncRound(round);
+    return null;
+  }
+
+  endGame(byId: string): void {
+    if (byId !== this.hostId || !this.round) return;
+    this.stopRound();
+    this.broadcastTank();
+  }
+
+  // --- Running a game ---
+
+  action(playerId: string, roundNumber: number, action: unknown): void {
+    const round = this.round;
+    if (!round || round.number !== roundNumber) return;
+    if (!round.players.some((p) => p.id === playerId)) return;
+    this.runGame(round, () => round.instance?.onAction(playerId, action));
+  }
+
+  private makeContext(round: Round): GameContext {
+    // Node's clearTimeout also stops intervals, so one set covers both.
+    const track = (timer: NodeJS.Timeout) => {
+      round.timers.add(timer);
+      return () => {
+        clearTimeout(timer);
+        round.timers.delete(timer);
+      };
+    };
+    return {
+      get players() { return round.players; },
+      sync: () => this.syncRound(round),
+      after: (ms, fn) => {
+        if (this.round !== round) return () => {};
+        const cancel = track(setTimeout(() => {
+          cancel();
+          this.runGame(round, fn);
+        }, ms));
+        return cancel;
+      },
+      every: (ms, fn) => {
+        if (this.round !== round) return () => {};
+        return track(setInterval(() => this.runGame(round, fn), ms));
+      },
+      finish: (result) => this.finishRound(round, result),
+    };
+  }
+
+  /** Runs game code so that a bug ends that round, not the whole server. */
+  private runGame(round: Round, fn: () => void): void {
+    if (this.round !== round) return;
+    try {
+      fn();
+    } catch (error) {
+      console.error(`Game "${round.def.manifest.id}" crashed:`, error);
+      if (this.round !== round) return;
+      this.stopRound();
+      this.broadcastTank();
+    }
+  }
+
+  private finishRound(round: Round, result: GameResult): void {
+    if (this.round !== round) return;
+    const winners = round.players.filter((p) => result.winnerIds.includes(p.id));
+    for (const { id } of winners) {
+      const member = this.members.get(id);
+      if (member) member.wins++;
+    }
+    this.lastResult = { gameId: round.def.manifest.id, winnerNames: winners.map((w) => w.name) };
+    this.stopRound();
+    this.broadcastTank();
+  }
+
+  private stopRound(): void {
+    this.round?.timers.forEach((t) => clearTimeout(t));
+    this.round = null;
+  }
+
+  private syncRound(round: Round): void {
+    if (this.round !== round || !round.instance) return;
+    for (const { id } of round.players) this.sendView(id);
+  }
+
+  private sendView(playerId: string): void {
+    const round = this.round;
+    const instance = round?.instance;
+    const conn = this.members.get(playerId)?.conn;
+    if (!conn || !round || !instance || !round.players.some((p) => p.id === playerId)) return;
+    this.runGame(round, () => {
+      conn.send({ type: 'gameState', round: round.number, state: instance.view(playerId) });
+    });
+  }
+
+  // --- Telling everyone ---
+
+  private snapshot(): TankSnapshot {
+    return {
+      code: this.code,
+      hostId: this.hostId,
+      locked: this.locked,
+      players: [...this.members.values()].map(({ id, name, color, wins, conn }) => ({
+        id, name, color, wins, connected: conn !== null,
+      })),
+      game: this.round && {
+        id: this.round.def.manifest.id,
+        round: this.round.number,
+        playerIds: this.round.players.map((p) => p.id),
+      },
+      lastResult: this.lastResult,
+    };
+  }
+
+  private welcome(member: Member): void {
+    member.conn?.send({ type: 'welcome', you: member.id, token: member.token, code: this.code });
+  }
+
+  private broadcastTank(): void {
+    const tank = this.snapshot();
+    for (const member of this.members.values()) member.conn?.send({ type: 'tank', tank });
+  }
+}

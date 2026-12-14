@@ -1,0 +1,95 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage } from 'node:http';
+import { WebSocket, WebSocketServer } from 'ws';
+import { parseClientMessage } from '@lobster/protocol';
+import type { ServerMessage } from '@lobster/protocol';
+import { games } from './games.ts';
+import { Lobby } from './lobby.ts';
+import type { Session } from './lobby.ts';
+
+const PORT = Number(process.env.PORT ?? 8787);
+/** In development only the website's dev server needs to reach this. */
+const HOST = process.env.HOST ?? '127.0.0.1';
+/** Comma-separated, e.g. "https://laserlobster.com". Defaults to same-site only. */
+const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS?.split(',').map((o) => o.trim());
+/** Set to 1 only behind a proxy that sets X-Forwarded-For itself. */
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const MAX_MESSAGES_PER_SECOND = 40;
+const MAX_WAITING_BYTES = 1_000_000;
+
+const lobby = new Lobby(games);
+
+const http = createServer((req, res) => {
+  const ok = req.url === '/health';
+  res.writeHead(ok ? 200 : 404, { 'content-type': 'text/plain' }).end(ok ? 'ok' : 'not found');
+});
+const wss = new WebSocketServer({ noServer: true, maxPayload: 4_096 });
+
+/** Stops other websites from opening connections with our players' browsers. */
+function isAllowedOrigin(req: IncomingMessage): boolean {
+  const { origin, host } = req.headers;
+  if (!origin) return true; // Not a browser.
+  if (ALLOWED_ORIGINS) return ALLOWED_ORIGINS.includes(origin);
+  return URL.canParse(origin) && new URL(origin).host === host;
+}
+
+function addressOf(req: IncomingMessage): string {
+  const forwarded = TRUST_PROXY ? String(req.headers['x-forwarded-for'] ?? '') : '';
+  return forwarded.split(',').at(-1)?.trim() || (req.socket.remoteAddress ?? 'unknown');
+}
+
+http.on('upgrade', (req, socket, head) => {
+  if (req.url !== '/ws' || !isAllowedOrigin(req)) {
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, addressOf(req)));
+});
+
+const alive = new WeakSet<WebSocket>();
+
+function onConnection(ws: WebSocket, ip: string): void {
+  const session: Session = {
+    ip,
+    seat: null,
+    conn: {
+      send(message: ServerMessage) {
+        if (message.type === 'left') session.seat = null;
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (ws.bufferedAmount > MAX_WAITING_BYTES) return ws.terminate();
+        ws.send(JSON.stringify(message));
+      },
+    },
+  };
+  let second = 0;
+  let count = 0;
+
+  alive.add(ws);
+  ws.on('pong', () => alive.add(ws));
+  ws.on('error', () => ws.terminate());
+  ws.on('close', () => lobby.disconnect(session));
+  ws.on('message', (data) => {
+    const now = Math.floor(Date.now() / 1000);
+    count = now === second ? count + 1 : 1;
+    second = now;
+    if (count > MAX_MESSAGES_PER_SECOND) return;
+    const message = parseClientMessage(data.toString());
+    if (message) lobby.handle(session, message);
+  });
+}
+
+// Phones often vanish without closing the connection, so check on everyone.
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!alive.has(ws)) {
+      ws.terminate();
+      continue;
+    }
+    alive.delete(ws);
+    ws.ping();
+  }
+  lobby.wrongCodes.sweep();
+  lobby.newTanks.sweep();
+}, 20_000);
+
+http.listen(PORT, HOST, () => console.log(`Lobby server on http://${HOST}:${PORT}`));

@@ -1,0 +1,79 @@
+/**
+ * The contract between the lobby and every game.
+ *
+ * Games depend on this package only, never on the lobby or on each other.
+ * The server half owns the rules and the true state. The client half draws
+ * whatever state it is given and sends back what the player tried to do.
+ */
+
+export interface Player {
+  id: string;
+  name: string;
+  /** CSS colour, unique within a tank. */
+  color: string;
+}
+
+export interface GameManifest {
+  /** Kebab-case and unique, e.g. "bubble-zap". */
+  id: string;
+  name: string;
+  /** One short sentence saying what you do. */
+  tagline: string;
+  /** Shown on the game's card. */
+  emoji: string;
+  minPlayers: number;
+  maxPlayers: number;
+}
+
+export interface GameResult {
+  /** Everyone who won. More than one is a tie; empty means nobody won. */
+  winnerIds: string[];
+}
+
+export interface GameContext {
+  /** Players still in this round. Shrinks if someone leaves. */
+  readonly players: readonly Player[];
+  /** Send every player their current view(). Call it after changing state. */
+  sync(): void;
+  /** Like setTimeout, but cleaned up when the round ends. Returns a cancel function. */
+  after(ms: number, fn: () => void): () => void;
+  /** Like setInterval, but cleaned up when the round ends. Returns a cancel function. */
+  every(ms: number, fn: () => void): () => void;
+  /** End the round and take everyone back to the tank. */
+  finish(result: GameResult): void;
+}
+
+export interface GameInstance {
+  /**
+   * The state this player is allowed to see, as plain JSON. Leave out secrets
+   * such as other players' cards: anything returned here can be read.
+   */
+  view(playerId: string): unknown;
+  /** `action` comes from a browser, so check its shape before trusting it. */
+  onAction(playerId: string, action: unknown): void;
+  onPlayerLeave?(playerId: string): void;
+}
+
+export interface ServerGame {
+  manifest: GameManifest;
+  create(ctx: GameContext): GameInstance;
+}
+
+export interface ClientContext<Action> {
+  /** An empty element that belongs to the game until destroy(). */
+  root: HTMLElement;
+  /** This player's id. */
+  me: string;
+  /** Everyone who was in the round when it was opened. */
+  players: readonly Player[];
+  send(action: Action): void;
+}
+
+export interface MountedGame<State> {
+  update(state: State): void;
+  destroy(): void;
+}
+
+export interface ClientGame<State = any, Action = any> {
+  mount(ctx: ClientContext<Action>): MountedGame<State>;
+}

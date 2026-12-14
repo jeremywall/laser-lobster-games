@@ -1,2 +1,60 @@
-# laser-lobster-arcade
-Multiplayer browser games to play with friends in private lobbies
+# Laser Lobster Games
+
+Multiplayer browser games to play with friends in private lobbies, called tanks.
+
+## Run it
+
+Needs Node 24 or newer and [pnpm](https://pnpm.io).
+
+```
+pnpm install
+pnpm dev          # then open http://localhost:5173
+```
+
+Each browser tab is a separate player, so you can test with several tabs. To
+play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
+"Network" address it prints.
+
+| Command | What it does |
+|---|---|
+| `pnpm test` | Lobby and game rules tests |
+| `pnpm typecheck` | Type checks everything |
+| `pnpm build` | Builds the website into `apps/web/dist` |
+
+## What's where
+
+| Folder | What it is |
+|---|---|
+| `apps/web` | The website: home page, tank, and the frame games run in |
+| `apps/server` | The lobby server: tanks, codes, players, and running games |
+| `packages/game-sdk` | The contract every game follows |
+| `packages/protocol` | Messages between the website and the server |
+| `games/*` | One folder per game |
+
+## Add a game
+
+1. Copy `games/bubble-zap`, then change the name in `package.json` and the
+   details in `manifest.ts`.
+2. Put the rules in `server.ts`. The server holds the real state, and `view()`
+   decides what each player may see.
+3. Draw the state in `client.ts`, and `send()` what the player tries to do.
+4. Add the package to the `dependencies` of `apps/web` and `apps/server`, and
+   list the game in both `src/games.ts` files. Then run `pnpm install`.
+
+Games import only from `@lobster/game-sdk`, never from the lobby or each other.
+
+## Keeping it safe for kids
+
+- No accounts, emails, chat, or public list of tanks. A code is the only way in.
+- Wrong codes are rate limited, and hosts can lock a tank or remove a player.
+- Tanks live in the server's memory and vanish when empty. Restarting the server
+  closes every tank.
+
+## Server settings
+
+| Variable | Default | Notes |
+|---|---|---|
+| `PORT` | `8787` | |
+| `HOST` | `127.0.0.1` | Use `0.0.0.0` when hosted |
+| `ALLOWED_ORIGINS` | same site only | e.g. `https://laserlobster.com` |
+| `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` |

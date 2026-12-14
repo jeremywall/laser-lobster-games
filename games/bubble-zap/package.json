@@ -1,0 +1,12 @@
+{
+  "name": "@lobster/bubble-zap",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./manifest": "./src/manifest.ts",
+    "./server": "./src/server.ts",
+    "./client": "./src/client.ts"
+  },
+  "dependencies": { "@lobster/game-sdk": "workspace:*" }
+}
