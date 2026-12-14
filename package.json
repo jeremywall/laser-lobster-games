@@ -10,7 +10,7 @@
     "dev": "pnpm -r --parallel dev",
     "dev:lan": "pnpm -r --parallel dev:lan",
     "build": "pnpm --filter @lobster/web build",
-    "test": "pnpm --filter @lobster/server test",
+    "test": "pnpm -r test",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

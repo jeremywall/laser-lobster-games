@@ -206,6 +206,9 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/laser-dodge':
+        specifier: workspace:*
+        version: link:../../games/laser-dodge
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -227,6 +230,9 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/laser-dodge':
+        specifier: workspace:*
+        version: link:../../games/laser-dodge
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -251,6 +257,12 @@ importers:
         version: 8.4.2(@types/node@24.19.5)
 
   games/bubble-zap:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+
+  games/laser-dodge:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
