@@ -8,5 +8,6 @@
     "./server": "./src/server.ts",
     "./client": "./src/client.ts"
   },
+  "scripts": { "test": "node --test \"test/*.test.ts\"" },
   "dependencies": { "@lobster/game-sdk": "workspace:*" }
 }
