@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
-/** Lobsters, motorcycles, and cars, built from simple shapes. They all face +z. */
+/** People, motorcycles, and cars, built from simple shapes. They all face +z. */
 
+const SKIN = [0xf2c9a1, 0x8d5a3b, 0xd9a272, 0x5f3b28, 0xffdcc0, 0xb97a50];
+const HAIR = [0x3a2618, 0x15120f, 0xd9a13b, 0x2b1a12, 0xb5502a];
 const CAR_COLORS = [0xff5f56, 0xffd23d, 0x4ea3ff, 0xffffff, 0x58c98b, 0xb07cff, 0xff9447];
 
 const ball = new THREE.SphereGeometry(1, 16, 12);
@@ -9,6 +11,7 @@ const cube = new THREE.BoxGeometry(1, 1, 1);
 const rod = new THREE.CylinderGeometry(1, 1, 1, 8);
 const wheel = new THREE.CylinderGeometry(1, 1, 1, 16).rotateZ(Math.PI / 2);
 const tyre = new THREE.TorusGeometry(0.36, 0.13, 8, 18).rotateY(Math.PI / 2);
+const smile = new THREE.TorusGeometry(1, 0.2, 6, 12, Math.PI).rotateZ(Math.PI);
 
 type Vec = [number, number, number];
 const paint = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color });
@@ -42,62 +45,81 @@ export interface Pose {
   flying: boolean;
 }
 
-export interface LobsterModel { group: THREE.Group; pose(p: Pose): void }
+export interface PersonModel { group: THREE.Group; pose(p: Pose): void }
 
-export function createLobster(color: string | number): LobsterModel {
+/** `look` picks their skin and hair. Give an `allOver` colour to make a statue instead. */
+export function createPerson(color: string | number, look: number, allOver?: number): PersonModel {
   const group = new THREE.Group();
-  const shell = paint(color);
-  const dark = paint(new THREE.Color(color).multiplyScalar(0.62));
-  const belly = paint(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.5));
-  const white = paint(0xffffff);
-  const black = paint(0x14202b);
+  const shade = (own: THREE.ColorRepresentation) => paint(allOver ?? own);
+  const shirt = shade(color);
+  const skin = shade(SKIN[look % SKIN.length]!);
+  const hair = shade(HAIR[look % HAIR.length]!);
+  const jeans = shade(0x34507a);
+  const shoes = shade(0xf5f5f5);
+  const black = shade(0x14202b);
 
-  part(group, ball, shell, [0, 1.05, 0], [0.46, 0.62, 0.4]);
-  part(group, ball, belly, [0, 0.95, 0.12], [0.34, 0.46, 0.33]);
+  part(group, ball, shirt, [0, 1.06, 0], [0.34, 0.42, 0.24]);
+  // A stripe, so a shirt never looks like skin.
+  part(group, rod, shoes, [0, 1.08, 0], [0.375, 0.12, 0.272]);
+  part(group, ball, jeans, [0, 0.76, 0], [0.29, 0.18, 0.23]);
+  part(group, rod, skin, [0, 1.46, 0], [0.1, 0.16, 0.1]);
+
+  const head = pivot(group, 0, 1.76, 0);
+  part(head, ball, skin, [0, 0, 0], [0.31, 0.33, 0.3]);
   for (const side of [-1, 1]) {
-    part(group, rod, shell, [side * 0.18, 1.66, 0.16], [0.05, 0.3, 0.05]);
-    part(group, ball, white, [side * 0.18, 1.84, 0.18], [0.17, 0.17, 0.17]);
-    part(group, ball, black, [side * 0.18, 1.85, 0.31], [0.08, 0.08, 0.06]);
-    part(group, rod, dark, [side * 0.34, 1.95, -0.12], [0.025, 0.9, 0.025], [-0.5, 0, side * -0.5]);
+    part(head, ball, black, [side * 0.11, 0.03, 0.28], [0.045, 0.065, 0.03]);
+    part(head, ball, skin, [side * 0.31, -0.02, 0], [0.05, 0.08, 0.06]);
   }
-  // The tail curls out behind, with a fan on the end.
-  part(group, ball, shell, [0, 0.62, -0.3], [0.36, 0.28, 0.32]);
-  part(group, ball, dark, [0, 0.46, -0.58], [0.3, 0.2, 0.26]);
-  for (const side of [-1, 0, 1]) {
-    part(group, ball, shell, [side * 0.22, 0.42, -0.9], [0.15, 0.06, 0.24], [0.2, side * -0.5, 0]);
-  }
+  part(head, ball, skin, [0, -0.05, 0.31], [0.045, 0.045, 0.045]);
+  part(head, smile, black, [0, -0.12, 0.275], [0.09, 0.06, 0.06], [0.35, 0, 0]);
+
+  const hairdo = pivot(head, 0, 0, 0);
+  part(hairdo, ball, hair, [0, 0.11, -0.05], [0.34, 0.28, 0.32]);
+  if (look % 3 === 1) part(hairdo, ball, hair, [0, 0.08, -0.4], [0.12, 0.26, 0.12], [0.5, 0, 0]); // A ponytail.
+  if (look % 3 === 2) for (const x of [-0.14, 0, 0.14]) part(hairdo, ball, hair, [x, 0.36, 0.02], [0.08, 0.15, 0.1]);
+
+  const helmet = pivot(head, 0, 0, 0);
+  part(helmet, ball, shirt, [0, 0.08, -0.05], [0.4, 0.38, 0.39]);
+  part(helmet, ball, shade(0x2b4a63), [0, 0.04, 0.14], [0.35, 0.16, 0.28]);
 
   const legs = [-1, 1].map((side) => {
-    const leg = pivot(group, side * 0.2, 0.55, 0.02);
-    part(leg, rod, dark, [0, -0.24, 0], [0.085, 0.5, 0.085]);
-    part(leg, ball, dark, [0, -0.47, 0.07], [0.13, 0.08, 0.2]);
+    const leg = pivot(group, side * 0.15, 0.74, 0);
+    part(leg, rod, jeans, [0, -0.32, 0], [0.115, 0.6, 0.115]);
+    part(leg, ball, shoes, [0, -0.66, 0.06], [0.13, 0.09, 0.22]);
     return leg;
   });
+  const glove = paint(0xe5262b);
   const arms = [-1, 1].map((side) => {
-    const arm = pivot(group, side * 0.42, 1.25, 0.05);
-    part(arm, rod, shell, [side * 0.08, -0.16, 0.06], [0.08, 0.4, 0.08], [-0.3, 0, side * 0.4]);
-    const claw = pivot(arm, side * 0.18, -0.36, 0.16);
-    part(claw, ball, shell, [0, 0, 0.1], [0.2, 0.17, 0.26]);
-    part(claw, ball, shell, [side * 0.09, 0, 0.4], [0.1, 0.12, 0.25], [0, side * -0.25, 0]);
-    part(claw, ball, shell, [side * -0.11, 0, 0.36], [0.07, 0.1, 0.2], [0, side * 0.35, 0]);
-    return { arm, claw };
+    const arm = pivot(group, side * 0.36, 1.32, 0);
+    part(arm, ball, shirt, [0, -0.04, 0], [0.14, 0.15, 0.14]);
+    part(arm, rod, shirt, [0, -0.14, 0], [0.105, 0.24, 0.105]);
+    part(arm, rod, skin, [0, -0.36, 0], [0.075, 0.36, 0.075]);
+    part(arm, ball, skin, [0, -0.57, 0], [0.1, 0.11, 0.1]);
+    if (side === 1) return { arm, boxing: null };
+    const boxing = pivot(arm, 0, -0.8, 0);
+    part(boxing, ball, glove, [0, 0, 0], [0.4, 0.44, 0.4]);
+    part(boxing, ball, glove, [0.3, 0.06, 0.1], [0.16, 0.26, 0.18]);
+    part(boxing, rod, shoes, [0, 0.36, 0], [0.25, 0.18, 0.25]);
+    return { arm, boxing };
   });
 
   return {
     group,
     pose({ stride, pace, riding, bonking, flying }) {
-      const swing = Math.sin(stride * 1.9) * pace;
+      const swing = Math.sin(stride * 1.9) * pace * 0.9;
+      hairdo.visible = !riding;
+      helmet.visible = riding;
       legs.forEach((leg, i) => {
         const side = i ? 1 : -1;
-        leg.rotation.x = riding ? -1.1 : flying ? side * 0.9 : side * swing;
-        leg.rotation.z = riding ? side * 0.45 : 0;
+        leg.rotation.x = riding ? -1 : flying ? side * 0.9 : side * swing;
+        leg.rotation.z = riding ? side * 0.4 : 0;
       });
-      arms.forEach(({ arm, claw }, i) => {
+      arms.forEach(({ arm, boxing }, i) => {
         const side = i ? 1 : -1;
-        const punching = bonking && side === -1;
-        arm.rotation.x = punching ? -1.5 : riding ? -0.9 : flying ? -2.6 : -side * swing * 0.8;
-        arm.rotation.z = flying ? side * 0.7 : 0;
-        claw.scale.setScalar(punching ? 2.6 : 1);
+        const punching = bonking && !!boxing;
+        arm.rotation.x = punching ? -1.6 : riding ? -1.25 : flying ? -2.7 : -side * swing;
+        arm.rotation.z = flying ? side * 0.6 : riding || punching ? 0 : side * 0.12;
+        if (boxing) boxing.visible = punching;
       });
     },
   };

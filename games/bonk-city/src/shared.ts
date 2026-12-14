@@ -19,7 +19,7 @@ export interface PlayerView {
   yaw: number;
   speed: number;
   coins: number;
-  /** Swinging a claw right now. */
+  /** Swinging a boxing glove right now. */
   bonking: boolean;
   /** Just got up, so nothing can knock them over yet. */
   safe: boolean;

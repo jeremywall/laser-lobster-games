@@ -200,6 +200,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@lobster/bonk-city':
+        specifier: workspace:*
+        version: link:../../games/bonk-city
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -209,9 +212,6 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
-      '@lobster/lobster-city':
-        specifier: workspace:*
-        version: link:../../games/lobster-city
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -227,6 +227,9 @@ importers:
       '@fontsource/lilita-one':
         specifier: ^5.3.1
         version: 5.3.1
+      '@lobster/bonk-city':
+        specifier: workspace:*
+        version: link:../../games/bonk-city
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -236,9 +239,6 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
-      '@lobster/lobster-city':
-        specifier: workspace:*
-        version: link:../../games/lobster-city
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -262,19 +262,7 @@ importers:
         specifier: ^8.4.2
         version: 8.4.2(@types/node@24.19.5)
 
-  games/bubble-zap:
-    dependencies:
-      '@lobster/game-sdk':
-        specifier: workspace:*
-        version: link:../../packages/game-sdk
-
-  games/laser-dodge:
-    dependencies:
-      '@lobster/game-sdk':
-        specifier: workspace:*
-        version: link:../../packages/game-sdk
-
-  games/lobster-city:
+  games/bonk-city:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
@@ -286,6 +274,18 @@ importers:
       '@types/three':
         specifier: ^0.187.0
         version: 0.187.0
+
+  games/bubble-zap:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+
+  games/laser-dodge:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
 
   packages/game-sdk: {}
 

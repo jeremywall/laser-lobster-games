@@ -1,7 +1,7 @@
 import { line, LINES, ROAD } from './city.ts';
 import { clamp } from './physics.ts';
 
-/** Cars that follow the streets, keep right, queue politely, and never stop for lobsters. */
+/** Cars that follow the streets, keep right, queue politely, and never stop for anyone. */
 
 export const CAR_LENGTH = 4.8;
 export const CAR_WIDTH = 2.4;

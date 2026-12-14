@@ -10,10 +10,10 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
+    "@lobster/bonk-city": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
-    "@lobster/lobster-city": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "ws": "^8.23.2"
   }

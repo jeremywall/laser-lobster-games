@@ -3,7 +3,7 @@ import type { Body } from './physics.ts';
 import type { PlayerView } from './shared.ts';
 
 /**
- * Moves your own lobster straight away, before the server has heard about it.
+ * Moves your own player straight away, before the server has heard about it.
  * The server's answer is always a little old, so it's compared with where we
  * were back then, and any difference is blended in.
  */

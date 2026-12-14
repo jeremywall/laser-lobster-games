@@ -1,7 +1,7 @@
 import { blockAt, LIMIT } from './city.ts';
 
 /**
- * How things move. The browser runs the same code for your own lobster, so
+ * How things move. The browser runs the same code for your own player, so
  * it answers the controls straight away instead of waiting for the server.
  */
 

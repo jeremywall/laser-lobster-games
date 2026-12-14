@@ -1,5 +1,5 @@
 import { coinSpots, isBlocked, line, LINES, ROAD } from './city.ts';
-import type { Lobster, Match } from './match.ts';
+import type { Runner, Match } from './match.ts';
 import { angleTo, BIKE_SPEED, clamp } from './physics.ts';
 import { TICK_MS } from './shared.ts';
 
@@ -91,7 +91,7 @@ export class Bot {
 
   // --- Deciding where to go ---
 
-  private plan(match: Match, me: Lobster): void {
+  private plan(match: Match, me: Runner): void {
     this.noticeIfStuck(match, me);
     if (me.mode === 'walk' && this.now > this.bikeFrom && match.bikeNear(me)) {
       match.useBike(this.id);
@@ -104,7 +104,7 @@ export class Bot {
     this.next = this.route(me);
   }
 
-  private pickGoal(match: Match, me: Lobster): void {
+  private pickGoal(match: Match, me: Runner): void {
     const choices = coinSpots
       .map((spot, coin) => ({ ...spot, coin }))
       .filter((c) => match.coinsBackAt[c.coin]! <= match.now)
@@ -117,7 +117,7 @@ export class Bot {
   }
 
   /** Straight there if nothing's in the way, otherwise by way of a corner. */
-  private route(me: Lobster): Point | null {
+  private route(me: Runner): Point | null {
     const { goal } = this;
     if (!goal) return null;
     const margin = me.mode === 'ride' ? RIDE_MARGIN : WALK_MARGIN;
@@ -131,7 +131,7 @@ export class Bot {
     return options.find(isClear) ?? options.sort((a, b) => far(a, me) - far(b, me))[0] ?? goal;
   }
 
-  private noticeIfStuck(match: Match, me: Lobster): void {
+  private noticeIfStuck(match: Match, me: Runner): void {
     if (this.now < this.checkAt) return;
     this.checkAt = this.now + 2;
     if (far(me, this.checkSpot) < 1.5) {
@@ -148,7 +148,7 @@ export class Bot {
 
   // --- Getting there ---
 
-  private walk(match: Match, me: Lobster, to: Point): void {
+  private walk(match: Match, me: Runner, to: Point): void {
     const distance = far(me, to) || 1;
     let dx = (to.x - me.x) / distance;
     let dz = (to.z - me.z) / distance;
@@ -157,7 +157,7 @@ export class Bot {
     match.steer(this.id, dx, dz, false, 0);
   }
 
-  private ride(match: Match, me: Lobster, to: Point): void {
+  private ride(match: Match, me: Runner, to: Point): void {
     const turn = angleTo(me.yaw, Math.atan2(to.x - me.x, to.z - me.z));
     if (this.unstickUntil > this.now) {
       match.steer(this.id, Math.sign(turn) || 1, -1, true, 0);
@@ -169,7 +169,7 @@ export class Bot {
   }
 
   /** Is a car about to drive through the spot we're stepping into? */
-  private seesCar(match: Match, me: Lobster, dx: number, dz: number): boolean {
+  private seesCar(match: Match, me: Runner, dx: number, dz: number): boolean {
     if (this.now > this.looksUntil) {
       this.looksUntil = this.now + 5;
       this.looks = this.random() > CARELESS;

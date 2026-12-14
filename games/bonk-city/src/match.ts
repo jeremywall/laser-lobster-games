@@ -32,7 +32,7 @@ const CAR_HEIGHT = 1.6;
 
 const DT = TICK_MS / 1000;
 
-export interface Lobster extends Body {
+export interface Runner extends Body {
   id: string;
   mode: Mode;
   vx: number;
@@ -65,7 +65,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
 
 export class Match {
   phase: State['phase'] = 'ready';
-  players: Lobster[];
+  players: Runner[];
   traffic: Traffic;
   bikes: Bike[] = bikeSpots.map((s, home) => ({ ...s, y: 0, home, ridden: false, leftAt: 0 }));
   /** When each coin comes back. Anything up to now means it's there. */
@@ -80,7 +80,7 @@ export class Match {
   constructor(ids: string[], random: () => number = Math.random) {
     this.random = random;
     this.traffic = new Traffic(CARS, random);
-    this.players = ids.map((id, i): Lobster => ({
+    this.players = ids.map((id, i): Runner => ({
       id, ...spawnSpot(i, ids.length), y: 0, vy: 0, vx: 0, vz: 0, speed: 0,
       mode: 'walk', coins: 0, bike: null, move: [0, 0], moveUntil: 0, seen: 0,
       jump: false, bonkedAt: -9, dizzyUntil: 0, safeUntil: 0,
@@ -122,7 +122,7 @@ export class Match {
   }
 
   /** Whether a swing right now would connect. */
-  canBonk(p: Lobster, other: Lobster): boolean {
+  canBonk(p: Runner, other: Runner): boolean {
     if (other === p || !this.isUp(other) || this.isSafe(other) || Math.abs(other.y - p.y) > 2) return false;
     const dx = other.x - p.x;
     const dz = other.z - p.z;
@@ -157,7 +157,7 @@ export class Match {
     ({ x: p.x, y: p.y, z: p.z, yaw: p.yaw } = bike);
   }
 
-  bikeNear(p: Lobster): Bike | undefined {
+  bikeNear(p: Runner): Bike | undefined {
     const far = (b: Bike) => Math.hypot(b.x - p.x, b.z - p.z);
     return this.bikes
       .filter((b) => !b.ridden && far(b) < MOUNT_REACH && Math.abs(b.y - p.y) < 2)
@@ -176,15 +176,15 @@ export class Match {
     return best > 0 ? this.players.filter((p) => p.coins === best).map((p) => p.id) : [];
   }
 
-  isUp(p: Lobster): boolean {
+  isUp(p: Runner): boolean {
     return p.mode === 'walk' || p.mode === 'ride';
   }
 
-  isSafe(p: Lobster): boolean {
+  isSafe(p: Runner): boolean {
     return p.safeUntil > this.now;
   }
 
-  private find(id: string): Lobster | undefined {
+  private find(id: string): Runner | undefined {
     return this.players.find((p) => p.id === id);
   }
 
@@ -193,7 +193,7 @@ export class Match {
   tick(): void {
     this.now += DT;
     this.traffic.step(DT);
-    for (const p of this.players) this.moveLobster(p);
+    for (const p of this.players) this.moveRunner(p);
     if (this.phase === 'play') {
       this.keepApart();
       for (const p of this.players) this.checkCars(p);
@@ -214,7 +214,7 @@ export class Match {
     }
   }
 
-  private moveLobster(p: Lobster): void {
+  private moveRunner(p: Runner): void {
     const jump = p.jump && this.phase === 'play';
     p.jump = false;
     if (p.mode === 'fly') {
@@ -234,7 +234,7 @@ export class Match {
   }
 
   /** Sends someone tumbling, and scatters some of their coins. */
-  private launch(p: Lobster, vx: number, vy: number, vz: number): void {
+  private launch(p: Runner, vx: number, vy: number, vz: number): void {
     this.dropBike(p);
     p.mode = 'fly';
     p.vx = vx;
@@ -255,7 +255,7 @@ export class Match {
     }
   }
 
-  private dropBike(p: Lobster): void {
+  private dropBike(p: Runner): void {
     const { bike } = p;
     p.speed = 0;
     if (!bike) return;
@@ -265,9 +265,9 @@ export class Match {
     });
   }
 
-  /** Stops lobsters standing inside each other, unless one is fast enough to ram. */
+  /** Stops people standing inside each other, unless one is fast enough to ram. */
   private keepApart(): void {
-    const radiusOf = (p: Lobster) => (p.mode === 'ride' ? BIKE_RADIUS : WALKER_RADIUS);
+    const radiusOf = (p: Runner) => (p.mode === 'ride' ? BIKE_RADIUS : WALKER_RADIUS);
     for (const p of this.players) {
       for (const other of this.players) {
         if (p === other || !this.isUp(p) || !this.isUp(other) || Math.abs(p.y - other.y) > 1.5) continue;
@@ -292,7 +292,7 @@ export class Match {
     }
   }
 
-  private checkCars(p: Lobster): void {
+  private checkCars(p: Runner): void {
     if (!this.isUp(p) || this.isSafe(p) || p.y > CAR_HEIGHT) return;
     const radius = p.mode === 'ride' ? BIKE_RADIUS : WALKER_RADIUS;
     for (const car of this.traffic.cars) {

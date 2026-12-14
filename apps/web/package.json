@@ -11,10 +11,10 @@
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",
     "@fontsource/lilita-one": "^5.3.1",
+    "@lobster/bonk-city": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
-    "@lobster/lobster-city": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.0"

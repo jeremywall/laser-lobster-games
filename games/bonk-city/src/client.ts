@@ -5,7 +5,7 @@ import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import { createMap } from './map.ts';
-import { createBike, createCar, createLabel, createLobster, createStars } from './models.ts';
+import { createBike, createCar, createLabel, createPerson, createStars } from './models.ts';
 import { angleTo, clamp, floorAt } from './physics.ts';
 import { Self } from './self.ts';
 import { BONK_REACH, MOUNT_REACH, TICK_MS } from './shared.ts';
@@ -36,14 +36,14 @@ function setText(node: HTMLElement, text: string) {
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const mixAngle = (a: number, b: number, t: number) => a + angleTo(a, b) * t;
 
-/** One player's lobster, along with everything that follows it around. */
-function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
+/** One player's character, along with everything that follows them around. */
+function createActor(player: Player, look: number, isMe: boolean, scene: THREE.Scene) {
   const root = new THREE.Group();
   const lean = new THREE.Group();
   const spin = new THREE.Group();
   spin.position.y = 1;
-  const lobster = createLobster(player.color);
-  lobster.group.position.y = -1;
+  const person = createPerson(player.color, look);
+  person.group.position.y = -1;
   const bike = createBike();
   const stars = createStars();
   stars.position.y = 2.3;
@@ -56,7 +56,7 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
     new THREE.CircleGeometry(0.75, 20).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }),
   );
-  spin.add(lobster.group);
+  spin.add(person.group);
   lean.add(spin, bike.group);
   root.add(lean, stars, bubble);
   if (!isMe) {
@@ -90,15 +90,15 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       root.rotation.y = at.yaw;
       const wanted = riding ? clamp((-turned / Math.max(dt, 0.001)) * 0.2, -0.45, 0.45) : 0;
       lean.rotation.z += (wanted - lean.rotation.z) * ease;
-      spin.rotation.x = mode === 'dizzy' ? -0.5 : -tumble;
-      spin.position.y = riding ? 1.38 : mode === 'dizzy' ? 0.7 : 1 + Math.abs(Math.sin(stride * 1.9)) * 0.08 * pace;
+      spin.rotation.x = mode === 'dizzy' ? -0.5 : riding ? 0.2 : -tumble;
+      spin.position.y = riding ? 1.2 : mode === 'dizzy' ? 0.7 : 1 + Math.abs(Math.sin(stride * 1.9)) * 0.08 * pace;
       spin.position.z = riding ? -0.28 : 0;
       bike.group.visible = riding;
       if (riding) bike.roll(moved * Math.sign(view.speed || 1));
       stars.visible = mode === 'dizzy';
       stars.rotation.y = time * 5;
       bubble.visible = view.safe;
-      lobster.pose({ stride, pace, riding, bonking, flying: mode === 'fly' });
+      person.pose({ stride, pace, riding, bonking, flying: mode === 'fly' });
 
       const floor = floorAt(at.x, at.z, at.y);
       shadow.position.set(at.x, floor + 0.12, at.z);
@@ -117,8 +117,8 @@ export const game: ClientGame<State, Action> = {
     let sharpness = Math.min(1.75, window.devicePixelRatio || 1);
     renderer.setPixelRatio(sharpness);
 
-    const wrap = el('lc', root);
-    renderer.domElement.className = 'lc-canvas';
+    const wrap = el('bc', root);
+    renderer.domElement.className = 'bc-canvas';
     wrap.append(renderer.domElement);
 
     // --- The scene ---
@@ -130,13 +130,13 @@ export const game: ClientGame<State, Action> = {
     const world = createWorld();
     scene.add(world.group);
 
-    const statue = createLobster(0xffc933);
+    const statue = createPerson(0xffc933, 0, 0xffc933);
     statue.group.position.y = 1.2;
     statue.group.scale.setScalar(1.7);
     statue.pose({ stride: 0, pace: 0, riding: false, bonking: false, flying: true });
     scene.add(statue.group);
 
-    const actors = new Map(players.map((p) => [p.id, createActor(p, p.id === me, scene)]));
+    const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, p.id === me, scene)]));
     const parked = bikeSpots.map(() => {
       const bike = createBike();
       bike.group.rotation.order = 'YXZ';
@@ -176,27 +176,27 @@ export const game: ClientGame<State, Action> = {
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? '');
     const colorOf = (id: string) => infoOf.get(id)?.color ?? '#fff';
 
-    const top = el('lc-top', wrap);
-    const chipList = el('lc-chips', top);
+    const top = el('bc-top', wrap);
+    const chipList = el('bc-chips', top);
     const chips = new Map(players.map((p) => {
-      const chip = el(`lc-chip${p.id === me ? ' is-me' : ''}`, chipList);
+      const chip = el(`bc-chip${p.id === me ? ' is-me' : ''}`, chipList);
       chip.style.setProperty('--player', p.color);
-      el('lc-chip-name', chip, 'span').textContent = nameOf(p.id);
-      return [p.id, { chip, count: el('lc-chip-coins', chip, 'span') }] as const;
+      el('bc-chip-name', chip, 'span').textContent = nameOf(p.id);
+      return [p.id, { chip, count: el('bc-chip-coins', chip, 'span') }] as const;
     }));
-    const side = el('lc-side', top);
-    const clockLabel = el('lc-clock', side);
-    const map = createMap(el('lc-map', side, 'canvas') as HTMLCanvasElement);
-    const banner = el('lc-banner', wrap);
+    const side = el('bc-side', top);
+    const clockLabel = el('bc-clock', side);
+    const map = createMap(el('bc-map', side, 'canvas') as HTMLCanvasElement);
+    const banner = el('bc-banner', wrap);
     banner.setAttribute('role', 'status');
-    const bottom = el('lc-bottom', wrap);
-    const help = el('lc-help', bottom);
-    const buttons = el('lc-buttons', bottom);
+    const bottom = el('bc-bottom', wrap);
+    const help = el('bc-help', bottom);
+    const buttons = el('bc-buttons', bottom);
 
     function button(press: Press, key: string) {
-      const node = el('lc-button', buttons, 'button') as HTMLButtonElement;
-      const label = el('lc-label', node, 'span');
-      el('lc-key', node, 'span').textContent = key;
+      const node = el('bc-button', buttons, 'button') as HTMLButtonElement;
+      const label = el('bc-label', node, 'span');
+      el('bc-key', node, 'span').textContent = key;
       // Act on touch, not on release, and leave the keyboard with the game.
       node.addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -235,7 +235,7 @@ export const game: ClientGame<State, Action> = {
       if (press === 'bonk' && performance.now() > bonkUntil + 300) bonkUntil = performance.now() + 300;
       send({ press });
     }
-    const controls = createControls(wrap, el('lc-stick', wrap), onPress, (dx, dy) => {
+    const controls = createControls(wrap, el('bc-stick', wrap), onPress, (dx, dy) => {
       view.yaw -= dx * 0.006;
       view.pitch = clamp(view.pitch + dy * 0.004, 0.06, 1.2);
       view.touchedAt = performance.now();
