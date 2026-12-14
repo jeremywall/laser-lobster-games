@@ -5,6 +5,8 @@ import type { Bubble, State } from './types.ts';
 const READY_MS = 3_000;
 const ZAPPING_MS = 30_000;
 const DONE_MS = 5_000;
+/** Bots zap once in this range, at random. */
+const BOT_MS = [900, 2_000] as const;
 
 export const game: ServerGame = {
   manifest,
@@ -43,6 +45,24 @@ export const game: ServerGame = {
     function startZapping() {
       for (let i = 0; i < ctx.players.length + 3; i++) addBubble();
       enter('zapping', ZAPPING_MS, showScores);
+      for (const p of ctx.players) if (p.isBot) botZaps(p.id);
+    }
+
+    function zap(playerId: string, bubble: Bubble) {
+      bubbles = bubbles.filter((b) => b !== bubble);
+      scores[playerId] = (scores[playerId] ?? 0) + (bubble.gold ? 3 : 1);
+      lastZap = { bubbleId: bubble.id, playerId };
+      addBubble();
+      ctx.sync();
+    }
+
+    function botZaps(botId: string) {
+      ctx.after(BOT_MS[0] + Math.random() * (BOT_MS[1] - BOT_MS[0]), () => {
+        const bubble = bubbles[Math.floor(Math.random() * bubbles.length)];
+        if (phase !== 'zapping' || !bubble) return;
+        zap(botId, bubble);
+        botZaps(botId);
+      });
     }
 
     function showScores() {
@@ -65,12 +85,7 @@ export const game: ServerGame = {
         if (phase !== 'zapping') return;
         const id = (action as { zap?: unknown } | null)?.zap;
         const bubble = bubbles.find((b) => b.id === id);
-        if (!bubble) return; // Someone else got there first.
-        bubbles = bubbles.filter((b) => b !== bubble);
-        scores[playerId] = (scores[playerId] ?? 0) + (bubble.gold ? 3 : 1);
-        lastZap = { bubbleId: bubble.id, playerId };
-        addBubble();
-        ctx.sync();
+        if (bubble) zap(playerId, bubble); // If not, someone else got there first.
       },
       onPlayerLeave(playerId) {
         delete scores[playerId];

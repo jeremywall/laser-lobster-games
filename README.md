@@ -1,6 +1,6 @@
 # Laser Lobster Games
 
-Multiplayer browser games to play with friends in private lobbies, called tanks.
+Multiplayer browser games to play with friends in private lobbies.
 
 ## Run it
 
@@ -25,8 +25,8 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 
 | Folder | What it is |
 |---|---|
-| `apps/web` | The website: home page, tank, and the frame games run in |
-| `apps/server` | The lobby server: tanks, codes, players, and running games |
+| `apps/web` | The website: home page, lobby page, and the frame games run in |
+| `apps/server` | The lobby server: lobbies, codes, players, and running games |
 | `packages/game-sdk` | The contract every game follows |
 | `packages/protocol` | Messages between the website and the server |
 | `games/*` | One folder per game |
@@ -38,17 +38,19 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 2. Put the rules in `server.ts`. The server holds the real state, and `view()`
    decides what each player may see.
 3. Draw the state in `client.ts`, and `send()` what the player tries to do.
-4. Add the package to the `dependencies` of `apps/web` and `apps/server`, and
+4. To support bots, set `bots: true` in the manifest and have `server.ts` play
+   for anyone with `isBot`.
+5. Add the package to the `dependencies` of `apps/web` and `apps/server`, and
    list the game in both `src/games.ts` files. Then run `pnpm install`.
 
 Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 
 ## Keeping it safe for kids
 
-- No accounts, emails, chat, or public list of tanks. A code is the only way in.
-- Wrong codes are rate limited, and hosts can lock a tank or remove a player.
-- Tanks live in the server's memory and vanish when empty. Restarting the server
-  closes every tank.
+- No accounts, emails, chat, or public list of lobbies. A code is the only way in.
+- Wrong codes are rate limited, and hosts can lock a lobby or remove a player.
+- Lobbies live in the server's memory and vanish when empty. Restarting the server
+  closes every lobby.
 
 ## Server settings
 

@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { MAX_PLAYERS } from '@lobster/protocol';
-import type { TankSnapshot } from '@lobster/protocol';
+import type { LobbySnapshot } from '@lobster/protocol';
 import { Lobster } from './Lobster.tsx';
-import { leaveTank, send } from './connection.ts';
+import { leaveLobby, send } from './connection.ts';
 import { findGame, games } from './games.ts';
 
-function resultText({ gameId, winnerNames }: NonNullable<TankSnapshot['lastResult']>): string {
+function resultText({ gameId, winnerNames }: NonNullable<LobbySnapshot['lastResult']>): string {
   const name = findGame(gameId)?.manifest.name ?? 'the game';
   if (winnerNames.length === 0) return `Nobody won ${name} this time.`;
   if (winnerNames.length === 1) return `${winnerNames[0]} won ${name}!`;
@@ -28,56 +28,59 @@ function InviteButton({ code }: { code: string }) {
   return <button className="button" onClick={copy}>{label}</button>;
 }
 
-export function TankRoom({ tank, you }: { tank: TankSnapshot; you: string }) {
-  const isHost = tank.hostId === you;
-  const hostName = tank.players.find((p) => p.id === tank.hostId)?.name ?? 'the host';
-  const online = tank.players.filter((p) => p.connected).length;
+export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string }) {
+  const isHost = lobby.hostId === you;
+  const hostName = lobby.players.find((p) => p.id === lobby.hostId)?.name ?? 'the host';
+  const online = lobby.players.filter((p) => p.connected).length;
+  const total = lobby.players.length + lobby.bots.length;
+  const setBots = (count: number) => send({ type: 'bots', count });
 
   function kick(id: string, name: string) {
-    if (window.confirm(`Remove ${name}? This also locks the tank so they can’t come back.`)) {
+    if (window.confirm(`Remove ${name}? This also locks the lobby so they can’t come back.`)) {
       send({ type: 'kick', playerId: id });
     }
   }
 
   return (
-    <main className="tank">
-      <div className="tank-top">
+    <main className="lobby">
+      <div className="lobby-top">
         <section className="sign" aria-labelledby="code-title">
-          <h1 id="code-title">Tank code</h1>
-          <p className="sign-code">{tank.code}</p>
+          <h1 id="code-title">Lobby code</h1>
+          <p className="sign-code">{lobby.code}</p>
           <div className="sign-actions">
-            <InviteButton code={tank.code} />
+            <InviteButton code={lobby.code} />
             {isHost && (
               <button
-                className="button" aria-pressed={tank.locked}
-                onClick={() => send({ type: 'lock', locked: !tank.locked })}
+                className="button" aria-pressed={lobby.locked}
+                onClick={() => send({ type: 'lock', locked: !lobby.locked })}
               >
-                {tank.locked ? 'Unlock tank' : 'Lock tank'}
+                {lobby.locked ? 'Unlock lobby' : 'Lock lobby'}
               </button>
             )}
-            <button className="button is-quiet" onClick={leaveTank}>Leave</button>
+            <button className="button is-quiet" onClick={leaveLobby}>Leave</button>
           </div>
           <p className="hint" role="status">
-            {tank.locked ? '🔒 Locked. Nobody new can join.' : 'Only share this with friends you know.'}
+            {lobby.locked ? '🔒 Locked. Nobody new can join.' : 'Only share this with friends you know.'}
           </p>
         </section>
 
         <section className="games" aria-labelledby="games-title">
           <h2 id="games-title">
-            {tank.game ? 'A game is going' : isHost ? 'Pick a game' : `${hostName} is picking a game`}
+            {lobby.game ? 'A game is going' : isHost ? 'Pick a game' : `${hostName} is picking a game`}
           </h2>
-          {tank.game && (
+          {lobby.game && (
             <p>
-              Your friends are playing {findGame(tank.game.id)?.manifest.name}. You’ll be in the next one!
+              Your friends are playing {findGame(lobby.game.id)?.manifest.name}. You’ll be in the next one!
               {isHost && (
                 <> <button className="button is-small" onClick={() => send({ type: 'endGame' })}>End game</button></>
               )}
             </p>
           )}
-          {tank.lastResult && <p className="result" role="status">🏆 {resultText(tank.lastResult)}</p>}
+          {lobby.lastResult && <p className="result" role="status">🏆 {resultText(lobby.lastResult)}</p>}
           <ul>
             {games.map(({ manifest: g }) => {
-              const needs = online < g.minPlayers ? `Needs ${g.minPlayers} players`
+              const ready = online + (g.bots ? lobby.bots.length : 0);
+              const needs = ready < g.minPlayers ? `Needs ${g.minPlayers} players`
                 : online > g.maxPlayers ? `Only ${g.maxPlayers} can play` : null;
               return (
                 <li key={g.id} className="game-card">
@@ -85,8 +88,9 @@ export function TankRoom({ tank, you }: { tank: TankSnapshot; you: string }) {
                   <div>
                     <h3>{g.name}</h3>
                     <p>{g.tagline}</p>
+                    {!g.bots && lobby.bots.length > 0 && <p>Bots can’t play this one.</p>}
                   </div>
-                  {isHost && !tank.game && (
+                  {isHost && !lobby.game && (
                     <button
                       className="button is-main" disabled={needs !== null}
                       onClick={() => send({ type: 'start', gameId: g.id })}
@@ -102,16 +106,26 @@ export function TankRoom({ tank, you }: { tank: TankSnapshot; you: string }) {
       </div>
 
       <section className="sand" aria-labelledby="players-title">
-        <h2 id="players-title">In the tank <span>{tank.players.length}/{MAX_PLAYERS}</span></h2>
+        <h2 id="players-title">In the lobby <span>{total}/{MAX_PLAYERS}</span></h2>
+        {isHost && (
+          <div className="bot-controls">
+            <button className="button is-small" disabled={total >= MAX_PLAYERS} onClick={() => setBots(lobby.bots.length + 1)}>Add bot</button>
+            <button className="button is-small" disabled={total >= MAX_PLAYERS} onClick={() => setBots(MAX_PLAYERS - 1)}>Fill with bots</button>
+            {lobby.bots.length > 0 && (
+              <button className="button is-small is-quiet" onClick={() => setBots(lobby.bots.length - 1)}>Remove bot</button>
+            )}
+          </div>
+        )}
+        {lobby.bots.length > 0 && <p className="bot-hint">Bots make room when friends join.</p>}
         <ul>
-          {tank.players.map((p, i) => (
+          {lobby.players.map((p, i) => (
             <li key={p.id} className={p.connected ? 'player' : 'player is-away'} style={{ '--i': i } as React.CSSProperties}>
               <Lobster color={p.color} />
               <strong>{p.name}</strong>
               <span className="player-tags">
                 {[
                   p.id === you && 'You',
-                  p.id === tank.hostId && 'Host',
+                  p.id === lobby.hostId && 'Host',
                   p.wins > 0 && `👑 ${p.wins}`,
                   !p.connected && 'Away',
                 ].filter(Boolean).join(' · ')}
@@ -119,6 +133,13 @@ export function TankRoom({ tank, you }: { tank: TankSnapshot; you: string }) {
               {isHost && p.id !== you && (
                 <button className="kick" onClick={() => kick(p.id, p.name)} aria-label={`Remove ${p.name}`}>✕</button>
               )}
+            </li>
+          ))}
+          {lobby.bots.map((bot, i) => (
+            <li key={bot.id} className="player" style={{ '--i': lobby.players.length + i } as React.CSSProperties}>
+              <Lobster color={bot.color} />
+              <strong>{bot.name}</strong>
+              <span className="player-tags">🤖 Bot</span>
             </li>
           ))}
         </ul>

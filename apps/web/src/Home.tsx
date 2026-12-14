@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { cleanCode, cleanName, COLORS, MAX_NAME_LENGTH } from '@lobster/protocol';
 import { Lobster } from './Lobster.tsx';
-import { enterTank } from './connection.ts';
+import { enterLobby } from './connection.ts';
 
 const COLOR_NAMES = ['Red', 'Orange', 'Pink', 'Purple', 'Blue', 'Green', 'White', 'Brown'];
 const PROFILE_KEY = 'laser-lobster-profile';
@@ -44,8 +44,8 @@ export function Home({ busy }: { busy: boolean }) {
       localStorage.setItem(PROFILE_KEY, JSON.stringify({ name: nickname, color }));
     } catch { /* Storage is blocked; they'll just type it again next time. */ }
     if (location.hash) history.replaceState(null, '', location.pathname);
-    if (how === 'join') enterTank({ type: 'join', code: tidyCode!, name: nickname, color });
-    else enterTank({ type: 'create', name: nickname, color });
+    if (how === 'join') enterLobby({ type: 'join', code: tidyCode!, name: nickname, color });
+    else enterLobby({ type: 'create', name: nickname, color });
   }
 
   return (
@@ -81,8 +81,8 @@ export function Home({ busy }: { busy: boolean }) {
         </section>
 
         <form onSubmit={(e) => enter(e, 'join')} aria-labelledby="join-title">
-          <h2 id="join-title">Join a friend’s tank</h2>
-          <label htmlFor="code">Tank code</label>
+          <h2 id="join-title">Join a friend’s lobby</h2>
+          <label htmlFor="code">Lobby code</label>
           <div className="join-row">
             <input
               id="code" className="code-input" value={code} placeholder="TACO-4827" maxLength={14}
@@ -99,7 +99,7 @@ export function Home({ busy }: { busy: boolean }) {
 
         <form onSubmit={(e) => enter(e, 'create')} aria-labelledby="make-title">
           <h2 id="make-title">Or make your own</h2>
-          <button className="button is-wide" disabled={busy}>Make a new tank</button>
+          <button className="button is-wide" disabled={busy}>Make a new lobby</button>
           <p className="hint">Only friends with your code can get in.</p>
         </form>
       </div>

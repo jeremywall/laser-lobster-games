@@ -73,12 +73,12 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .join-row { display: flex; gap: 10px; }
 .join-row input { flex: 1; min-width: 0; letter-spacing: 0.06em; }
 
-/* Tank */
-.tank {
+/* Lobby */
+.lobby {
   display: grid; grid-template-rows: 1fr auto; min-height: 100dvh;
   background: linear-gradient(var(--water), var(--deep) 78%);
 }
-.tank-top {
+.lobby-top {
   display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; gap: clamp(24px, 5vw, 72px); align-items: start;
   width: 100%; max-width: 1200px; margin: 0 auto; padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 48px);
 }
@@ -105,6 +105,8 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .sand h2 { text-align: center; }
 .sand h2 span { opacity: 0.75; font-size: 0.8em; }
 .sand ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 20px; margin-top: 12px; }
+.bot-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.bot-hint { text-align: center; margin-top: 8px; font-size: 0.95rem; }
 .player { position: relative; width: 112px; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
 .player .lobster {
   width: 96px; margin: 0 auto 4px; filter: drop-shadow(0 3px 0 #3a250655);
@@ -145,7 +147,7 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   .home { grid-template-columns: 1fr; align-items: start; padding-top: 24px; }
   .hero .lobster { width: 150px; margin-top: 14px; }
   .hero h1 { font-size: clamp(3rem, 17vw, 5rem); }
-  .tank-top { grid-template-columns: 1fr; }
+  .lobby-top { grid-template-columns: 1fr; }
   .sign-code { font-size: clamp(2.4rem, 13vw, 4rem); }
   .sand { margin-top: 24px; }
   .game-card { grid-template-columns: auto 1fr; }

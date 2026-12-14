@@ -1,5 +1,6 @@
 import type { ServerGame } from '@lobster/game-sdk';
 import { game as bubbleZap } from '@lobster/bubble-zap/server';
+import { game as laserDodge } from '@lobster/laser-dodge/server';
 
 /** Add new games here and in apps/web/src/games.ts. */
-export const games: ServerGame[] = [bubbleZap];
+export const games: ServerGame[] = [laserDodge, bubbleZap];
