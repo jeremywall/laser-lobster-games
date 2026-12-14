@@ -1,0 +1,192 @@
+import * as THREE from 'three';
+
+/** Lobsters, motorcycles, and cars, built from simple shapes. They all face +z. */
+
+const CAR_COLORS = [0xff5f56, 0xffd23d, 0x4ea3ff, 0xffffff, 0x58c98b, 0xb07cff, 0xff9447];
+
+const ball = new THREE.SphereGeometry(1, 16, 12);
+const cube = new THREE.BoxGeometry(1, 1, 1);
+const rod = new THREE.CylinderGeometry(1, 1, 1, 8);
+const wheel = new THREE.CylinderGeometry(1, 1, 1, 16).rotateZ(Math.PI / 2);
+const tyre = new THREE.TorusGeometry(0.36, 0.13, 8, 18).rotateY(Math.PI / 2);
+
+type Vec = [number, number, number];
+const paint = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color });
+
+function part(
+  parent: THREE.Object3D, shape: THREE.BufferGeometry, material: THREE.Material,
+  at: Vec, size: Vec, turn: Vec = [0, 0, 0],
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(shape, material);
+  mesh.position.set(...at);
+  mesh.scale.set(...size);
+  mesh.rotation.set(...turn);
+  parent.add(mesh);
+  return mesh;
+}
+
+function pivot(parent: THREE.Object3D, ...at: Vec): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(...at);
+  parent.add(group);
+  return group;
+}
+
+export interface Pose {
+  /** How far they've walked, which swings their legs. */
+  stride: number;
+  /** 0 is standing still and 1 is running. */
+  pace: number;
+  riding: boolean;
+  bonking: boolean;
+  flying: boolean;
+}
+
+export interface LobsterModel { group: THREE.Group; pose(p: Pose): void }
+
+export function createLobster(color: string | number): LobsterModel {
+  const group = new THREE.Group();
+  const shell = paint(color);
+  const dark = paint(new THREE.Color(color).multiplyScalar(0.62));
+  const belly = paint(new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.5));
+  const white = paint(0xffffff);
+  const black = paint(0x14202b);
+
+  part(group, ball, shell, [0, 1.05, 0], [0.46, 0.62, 0.4]);
+  part(group, ball, belly, [0, 0.95, 0.12], [0.34, 0.46, 0.33]);
+  for (const side of [-1, 1]) {
+    part(group, rod, shell, [side * 0.18, 1.66, 0.16], [0.05, 0.3, 0.05]);
+    part(group, ball, white, [side * 0.18, 1.84, 0.18], [0.17, 0.17, 0.17]);
+    part(group, ball, black, [side * 0.18, 1.85, 0.31], [0.08, 0.08, 0.06]);
+    part(group, rod, dark, [side * 0.34, 1.95, -0.12], [0.025, 0.9, 0.025], [-0.5, 0, side * -0.5]);
+  }
+  // The tail curls out behind, with a fan on the end.
+  part(group, ball, shell, [0, 0.62, -0.3], [0.36, 0.28, 0.32]);
+  part(group, ball, dark, [0, 0.46, -0.58], [0.3, 0.2, 0.26]);
+  for (const side of [-1, 0, 1]) {
+    part(group, ball, shell, [side * 0.22, 0.42, -0.9], [0.15, 0.06, 0.24], [0.2, side * -0.5, 0]);
+  }
+
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(group, side * 0.2, 0.55, 0.02);
+    part(leg, rod, dark, [0, -0.24, 0], [0.085, 0.5, 0.085]);
+    part(leg, ball, dark, [0, -0.47, 0.07], [0.13, 0.08, 0.2]);
+    return leg;
+  });
+  const arms = [-1, 1].map((side) => {
+    const arm = pivot(group, side * 0.42, 1.25, 0.05);
+    part(arm, rod, shell, [side * 0.08, -0.16, 0.06], [0.08, 0.4, 0.08], [-0.3, 0, side * 0.4]);
+    const claw = pivot(arm, side * 0.18, -0.36, 0.16);
+    part(claw, ball, shell, [0, 0, 0.1], [0.2, 0.17, 0.26]);
+    part(claw, ball, shell, [side * 0.09, 0, 0.4], [0.1, 0.12, 0.25], [0, side * -0.25, 0]);
+    part(claw, ball, shell, [side * -0.11, 0, 0.36], [0.07, 0.1, 0.2], [0, side * 0.35, 0]);
+    return { arm, claw };
+  });
+
+  return {
+    group,
+    pose({ stride, pace, riding, bonking, flying }) {
+      const swing = Math.sin(stride * 1.9) * pace;
+      legs.forEach((leg, i) => {
+        const side = i ? 1 : -1;
+        leg.rotation.x = riding ? -1.1 : flying ? side * 0.9 : side * swing;
+        leg.rotation.z = riding ? side * 0.45 : 0;
+      });
+      arms.forEach(({ arm, claw }, i) => {
+        const side = i ? 1 : -1;
+        const punching = bonking && side === -1;
+        arm.rotation.x = punching ? -1.5 : riding ? -0.9 : flying ? -2.6 : -side * swing * 0.8;
+        arm.rotation.z = flying ? side * 0.7 : 0;
+        claw.scale.setScalar(punching ? 2.6 : 1);
+      });
+    },
+  };
+}
+
+export interface BikeModel { group: THREE.Group; roll(distance: number): void }
+
+export function createBike(color: string | number = 0xff4f4f): BikeModel {
+  const group = new THREE.Group();
+  const body = paint(color);
+  const black = paint(0x20262e);
+  const metal = paint(0xcfd6dd);
+  const wheels = [0.78, -0.72].map((z) => {
+    const hub = pivot(group, 0, 0.49, z);
+    part(hub, tyre, black, [0, 0, 0], [1, 1, 1]);
+    for (const turn of [0, 1, 2]) part(hub, cube, metal, [0, 0, 0], [0.04, 0.62, 0.05], [(turn * Math.PI) / 3, 0, 0]);
+    return hub;
+  });
+  part(group, ball, body, [0, 0.86, 0.22], [0.22, 0.2, 0.42]);
+  part(group, cube, black, [0, 0.86, -0.36], [0.32, 0.12, 0.72]);
+  part(group, cube, body, [0, 0.84, -0.8], [0.22, 0.1, 0.36], [0.3, 0, 0]);
+  part(group, cube, metal, [0, 0.52, 0.02], [0.3, 0.34, 0.5]);
+  for (const side of [-1, 1]) {
+    part(group, rod, metal, [side * 0.16, 0.86, 0.68], [0.035, 0.86, 0.035], [-0.28, 0, 0]);
+    part(group, rod, metal, [side * 0.2, 0.42, -0.5], [0.06, 0.8, 0.06], [Math.PI / 2, 0, 0]);
+  }
+  part(group, rod, black, [0, 1.24, 0.52], [0.04, 0.86, 0.04], [0, 0, Math.PI / 2]);
+  part(group, ball, paint(0xfff3b0), [0, 1.05, 0.76], [0.14, 0.14, 0.1]);
+  return {
+    group,
+    roll(distance) {
+      for (const hub of wheels) hub.rotation.x += distance / 0.49;
+    },
+  };
+}
+
+export function createCar(index: number): THREE.Group {
+  const group = new THREE.Group();
+  const body = paint(CAR_COLORS[index % CAR_COLORS.length]!);
+  const glass = paint(0x2b4a63);
+  const black = paint(0x20262e);
+  part(group, cube, body, [0, 0.75, 0], [2.2, 0.7, 4.7]);
+  if (index % 4 === 3) { // A delivery van.
+    part(group, cube, body, [0, 1.75, -0.6], [2.15, 1.5, 3.4]);
+    part(group, cube, glass, [0, 1.45, 1.2], [2, 0.8, 0.7]);
+  } else {
+    part(group, cube, glass, [0, 1.35, -0.2], [1.85, 0.6, 2.4]);
+    part(group, cube, body, [0, 1.7, -0.2], [1.9, 0.12, 2]);
+  }
+  part(group, cube, black, [0, 0.5, 0], [2.26, 0.2, 4.8]);
+  for (const x of [-1, 1]) {
+    for (const z of [-1.5, 1.5]) part(group, wheel, black, [x, 0.42, z], [0.35, 0.42, 0.42]);
+    part(group, cube, paint(0xfff6c2), [x * 0.75, 0.8, 2.36], [0.45, 0.22, 0.06]);
+    part(group, cube, paint(0xd8303a), [x * 0.75, 0.8, -2.36], [0.45, 0.2, 0.06]);
+  }
+  return group;
+}
+
+/** A name that floats over someone's head and stays the same size on screen. */
+export function createLabel(text: string, color: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d')!;
+  const font = '800 44px "Nunito Variable", sans-serif';
+  g.font = font;
+  canvas.width = Math.ceil(g.measureText(text).width) + 36;
+  canvas.height = 64;
+  g.font = font;
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 12;
+  g.strokeStyle = '#04182a';
+  g.strokeText(text, 18, 34);
+  g.fillStyle = color;
+  g.fillText(text, 18, 34);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, fog: false }));
+  label.scale.set((0.045 * canvas.width) / canvas.height, 0.045, 1);
+  return label;
+}
+
+/** Stars that circle a dizzy head. */
+export function createStars(): THREE.Group {
+  const group = new THREE.Group();
+  const gold = new THREE.MeshBasicMaterial({ color: 0xffe14d });
+  const star = new THREE.OctahedronGeometry(0.13);
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2;
+    part(group, star, gold, [Math.sin(angle) * 0.55, 0, Math.cos(angle) * 0.55], [1, 1.4, 1]);
+  }
+  return group;
+}
