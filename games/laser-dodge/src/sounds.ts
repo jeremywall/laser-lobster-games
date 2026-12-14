@@ -1,62 +1,9 @@
 import type { GameAudio } from '@lobster/game-sdk';
+import { createSynth } from '@lobster/game-sdk/synth';
 import type { Cue } from './cues.ts';
 
-/** Every sound is made from simple waves, so there are no files to download. */
-
-interface Tone {
-  wave?: OscillatorType;
-  /** Pitch in hertz. With `to`, it slides there by the end. */
-  from: number;
-  to?: number;
-  /** Seconds from now. */
-  at?: number;
-  lasts: number;
-  volume: number;
-}
-
-export function createSounds({ context, output }: GameAudio): (cue: Cue) => void {
-  const hiss = context.createBuffer(1, context.sampleRate, context.sampleRate);
-  const samples = hiss.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-
-  /** A volume knob that starts quickly and fades to nothing, so there are no clicks. */
-  function fade(start: number, lasts: number, volume: number): GainNode {
-    const gain = new GainNode(context, { gain: 0 });
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(volume, start + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.0005, start + lasts);
-    gain.connect(output);
-    return gain;
-  }
-
-  function tone({ wave = 'sine', from, to, at = 0, lasts, volume }: Tone) {
-    const start = context.currentTime + at;
-    const source = new OscillatorNode(context, { type: wave, frequency: from });
-    source.frequency.setValueAtTime(from, start);
-    if (to) source.frequency.exponentialRampToValueAtTime(to, start + lasts);
-    source.connect(fade(start, lasts, volume));
-    source.start(start);
-    source.stop(start + lasts);
-  }
-
-  /** A whoosh or crackle, depending on the pitch. */
-  function noise(from: number, to: number, lasts: number, volume: number) {
-    const start = context.currentTime;
-    const source = new AudioBufferSourceNode(context, { buffer: hiss, loop: true });
-    const filter = new BiquadFilterNode(context, { type: 'bandpass', frequency: from, Q: 1.2 });
-    filter.frequency.setValueAtTime(from, start);
-    filter.frequency.exponentialRampToValueAtTime(to, start + lasts);
-    source.connect(filter).connect(fade(start, lasts, volume));
-    source.start(start, Math.random());
-    source.stop(start + lasts);
-  }
-
-  function tune(notes: number[], gap: number, volume: number, wave: OscillatorType = 'triangle') {
-    notes.forEach((from, i) => {
-      const last = i === notes.length - 1;
-      tone({ wave, from, at: i * gap, lasts: last ? gap * 4 : gap * 1.6, volume });
-    });
-  }
+export function createSounds(audio: GameAudio): (cue: Cue) => void {
+  const { tone, noise, tune, isReady } = createSynth(audio);
 
   const play: Record<Cue, () => void> = {
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.35 }),
@@ -91,7 +38,6 @@ export function createSounds({ context, output }: GameAudio): (cue: Cue) => void
   };
 
   return (cue) => {
-    // While sound is blocked the clock stands still, and everything would play at once later.
-    if (context.state === 'running') play[cue]();
+    if (isReady()) play[cue]();
   };
 }

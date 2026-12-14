@@ -8,4 +8,5 @@ export const manifest: GameManifest = {
   minPlayers: 1,
   maxPlayers: 8,
   bots: true,
+  sound: true,
 };

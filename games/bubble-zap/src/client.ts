@@ -1,4 +1,6 @@
 import type { ClientGame } from '@lobster/game-sdk';
+import { cuesFor } from './cues.ts';
+import { createSounds } from './sounds.ts';
 import type { Action, State } from './types.ts';
 import './style.css';
 
@@ -10,7 +12,8 @@ function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
 }
 
 export const game: ClientGame<State, Action> = {
-  mount({ root, me, players, send }) {
+  mount({ root, me, players, send, audio }) {
+    const play = createSounds(audio());
     const wrap = el('bz', root);
     const top = el('bz-top', wrap);
     const scoreList = el('bz-scores', top);
@@ -30,7 +33,9 @@ export const game: ClientGame<State, Action> = {
     }));
 
     const bubbleNodes = new Map<number, HTMLElement>();
+    let latest: State | null = null;
     let phase: State['phase'] = 'ready';
+    let lastSecond = 0;
     let endsAt = 0;
 
     function setBanner(text: string) {
@@ -41,6 +46,11 @@ export const game: ClientGame<State, Action> = {
       const seconds = Math.max(0, Math.ceil((endsAt - performance.now()) / 1000));
       clock.textContent = phase === 'zapping' ? `${seconds}s` : '';
       clock.classList.toggle('is-low', phase === 'zapping' && seconds <= 5);
+      // Count down to the start, and through the last few seconds.
+      if (seconds !== lastSecond && seconds >= 1) {
+        if (phase === 'ready' || (phase === 'zapping' && seconds <= 5)) play('tick');
+      }
+      lastSecond = seconds;
       if (phase === 'ready') setBanner(seconds > 0 ? `Claws ready… ${seconds}` : 'Zap!');
     }
     const timer = setInterval(tick, 100);
@@ -68,6 +78,8 @@ export const game: ClientGame<State, Action> = {
 
     return {
       update(state) {
+        if (latest) cuesFor(latest, state, me).forEach(play);
+        latest = state;
         phase = state.phase;
         endsAt = performance.now() + state.msLeft;
 
