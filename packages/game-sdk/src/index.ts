@@ -9,7 +9,7 @@
 export interface Player {
   id: string;
   name: string;
-  /** CSS colour, unique within a tank. */
+  /** CSS colour, unique within a lobby. */
   color: string;
   /** A computer player. The game's server half decides what it does. */
   isBot?: boolean;
@@ -43,7 +43,7 @@ export interface GameContext {
   after(ms: number, fn: () => void): () => void;
   /** Like setInterval, but cleaned up when the round ends. Returns a cancel function. */
   every(ms: number, fn: () => void): () => void;
-  /** End the round and take everyone back to the tank. */
+  /** End the round and take everyone back to the lobby. */
   finish(result: GameResult): void;
 }
 

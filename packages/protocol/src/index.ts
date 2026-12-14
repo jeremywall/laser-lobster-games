@@ -7,20 +7,20 @@ export const COLORS = [
   '#4db5ff', '#35d6a4', '#f4f1e6', '#c98a5b',
 ] as const;
 
-/** One per colour, so every lobster in a tank looks different. */
+/** One per colour, so every lobster in a lobby looks different. */
 export const MAX_PLAYERS = COLORS.length;
 export const MAX_NAME_LENGTH = 12;
 
-export interface TankPlayer extends Player {
+export interface LobbyPlayer extends Player {
   connected: boolean;
   wins: number;
 }
 
-export interface TankSnapshot {
+export interface LobbySnapshot {
   code: string;
   hostId: string;
   locked: boolean;
-  players: TankPlayer[];
+  players: LobbyPlayer[];
   /** Computer players filling empty spots. They make room when friends join. */
   bots: Player[];
   game: { id: string; round: number; players: Player[] } | null;
@@ -40,12 +40,12 @@ export type ClientMessage =
   | { type: 'action'; round: number; action: unknown };
 
 export type ErrorCode =
-  | 'bad-name' | 'bad-code' | 'no-tank' | 'tank-full' | 'tank-locked'
+  | 'bad-name' | 'bad-code' | 'no-lobby' | 'lobby-full' | 'lobby-locked'
   | 'slow-down' | 'server-full' | 'cant-start';
 
 export type ServerMessage =
   | { type: 'welcome'; you: string; token: string; code: string }
-  | { type: 'tank'; tank: TankSnapshot }
+  | { type: 'lobby'; lobby: LobbySnapshot }
   | { type: 'gameState'; round: number; state: unknown }
   | { type: 'left'; reason: 'left' | 'kicked' | 'replaced' }
   | { type: 'error'; code: ErrorCode };
@@ -56,7 +56,7 @@ export function cleanName(raw: string): string {
   return Array.from(tidy).slice(0, MAX_NAME_LENGTH).join('').trim();
 }
 
-/** "taco 4827" -> "TACO-4827". Returns null if it can't be a tank code. */
+/** "taco 4827" -> "TACO-4827". Returns null if it can't be a lobby code. */
 export function cleanCode(raw: string): string | null {
   const match = /^([A-Z]{3,6})(\d{4})$/.exec(raw.toUpperCase().replace(/[^A-Z0-9]/g, ''));
   return match ? `${match[1]}-${match[2]}` : null;

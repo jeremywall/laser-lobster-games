@@ -91,7 +91,7 @@ export const game: ClientGame<State, Action> = {
       const find = (i: number) => history[i]?.state.players.find((p) => p.id === player.id);
       const b = next === -1 ? player : find(next) ?? player;
       const a = next > 0 ? find(next - 1) : undefined;
-      // A big jump means a new round, so don't glide across the tank.
+      // A big jump means a new round, so don't glide across the arena.
       if (!a || Math.hypot(a.x - b.x, a.y - b.y) > 15) return b;
       const from = history[next - 1]!.at;
       const t = (when - from) / Math.max(1, history[next]!.at - from);

@@ -1,6 +1,6 @@
 /** Everything the server and the browser must agree on. */
 
-/** The tank, in made-up units. Screens scale it to fit. */
+/** The arena, in made-up units. Screens scale it to fit. */
 export const WIDTH = 100;
 export const HEIGHT = 80;
 export const TICK_MS = 50;
@@ -70,7 +70,7 @@ export const speedOf = (powers: Power[]) => (powers.includes('turbo') ? TURBO_SP
 
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-/** Moves something and keeps it inside the tank. */
+/** Moves something and keeps it inside the arena. */
 export function move(p: { x: number; y: number }, vx: number, vy: number, dt: number, radius: number) {
   p.x = clamp(p.x + vx * dt, radius, WIDTH - radius);
   p.y = clamp(p.y + vy * dt, radius, HEIGHT - radius);

@@ -4,8 +4,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { parseClientMessage } from '@lobster/protocol';
 import type { ServerMessage } from '@lobster/protocol';
 import { games } from './games.ts';
-import { Lobby } from './lobby.ts';
-import type { Session } from './lobby.ts';
+import { Hub } from './hub.ts';
+import type { Session } from './hub.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 /** In development only the website's dev server needs to reach this. */
@@ -17,7 +17,7 @@ const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_WAITING_BYTES = 1_000_000;
 
-const lobby = new Lobby(games);
+const hub = new Hub(games);
 
 const http = createServer((req, res) => {
   const ok = req.url === '/health';
@@ -67,14 +67,14 @@ function onConnection(ws: WebSocket, ip: string): void {
   alive.add(ws);
   ws.on('pong', () => alive.add(ws));
   ws.on('error', () => ws.terminate());
-  ws.on('close', () => lobby.disconnect(session));
+  ws.on('close', () => hub.disconnect(session));
   ws.on('message', (data) => {
     const now = Math.floor(Date.now() / 1000);
     count = now === second ? count + 1 : 1;
     second = now;
     if (count > MAX_MESSAGES_PER_SECOND) return;
     const message = parseClientMessage(data.toString());
-    if (message) lobby.handle(session, message);
+    if (message) hub.handle(session, message);
   });
 }
 
@@ -88,8 +88,8 @@ setInterval(() => {
     alive.delete(ws);
     ws.ping();
   }
-  lobby.wrongCodes.sweep();
-  lobby.newTanks.sweep();
+  hub.wrongCodes.sweep();
+  hub.newLobbies.sweep();
 }, 20_000);
 
 http.listen(PORT, HOST, () => console.log(`Lobby server on http://${HOST}:${PORT}`));

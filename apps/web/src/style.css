@@ -73,12 +73,12 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .join-row { display: flex; gap: 10px; }
 .join-row input { flex: 1; min-width: 0; letter-spacing: 0.06em; }
 
-/* Tank */
-.tank {
+/* Lobby */
+.lobby {
   display: grid; grid-template-rows: 1fr auto; min-height: 100dvh;
   background: linear-gradient(var(--water), var(--deep) 78%);
 }
-.tank-top {
+.lobby-top {
   display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; gap: clamp(24px, 5vw, 72px); align-items: start;
   width: 100%; max-width: 1200px; margin: 0 auto; padding: clamp(20px, 4vw, 48px) clamp(16px, 4vw, 48px);
 }
@@ -147,7 +147,7 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   .home { grid-template-columns: 1fr; align-items: start; padding-top: 24px; }
   .hero .lobster { width: 150px; margin-top: 14px; }
   .hero h1 { font-size: clamp(3rem, 17vw, 5rem); }
-  .tank-top { grid-template-columns: 1fr; }
+  .lobby-top { grid-template-columns: 1fr; }
   .sign-code { font-size: clamp(2.4rem, 13vw, 4rem); }
   .sand { margin-top: 24px; }
   .game-card { grid-template-columns: auto 1fr; }

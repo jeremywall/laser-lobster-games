@@ -3,7 +3,7 @@ import {
 } from './shared.ts';
 import type { Laser, Pickup, Power } from './shared.ts';
 
-/** Draws one frame. All positions are in tank units, not pixels. */
+/** Draws one frame. All positions are in arena units, not pixels. */
 
 export interface LobsterSprite {
   x: number;

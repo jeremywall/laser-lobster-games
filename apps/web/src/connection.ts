@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from 'react';
-import type { ClientMessage, ErrorCode, ServerMessage, TankSnapshot } from '@lobster/protocol';
+import type { ClientMessage, ErrorCode, ServerMessage, LobbySnapshot } from '@lobster/protocol';
 
 /** Keeps one live link to the lobby server and holds the latest state. */
 
-export interface LobbyState {
+export interface ConnectionState {
   link: 'off' | 'connecting' | 'on' | 'reconnecting';
   you: string | null;
-  tank: TankSnapshot | null;
+  lobby: LobbySnapshot | null;
   game: { round: number; state: unknown } | null;
   notice: string | null;
 }
@@ -14,11 +14,11 @@ export interface LobbyState {
 const ERRORS: Record<ErrorCode, string> = {
   'bad-name': 'Pick a nickname first.',
   'bad-code': 'That code doesn’t look right. It should be like TACO-4827.',
-  'no-tank': 'No tank has that code. Check it with your friend.',
-  'tank-full': 'That tank is full.',
-  'tank-locked': 'That tank is locked. Ask the host to unlock it.',
+  'no-lobby': 'No lobby has that code. Check it with your friend.',
+  'lobby-full': 'That lobby is full.',
+  'lobby-locked': 'That lobby is locked. Ask the host to unlock it.',
   'slow-down': 'Too many tries. Wait a minute, then try again.',
-  'server-full': 'Every tank is in use right now. Try again soon.',
+  'server-full': 'Every lobby is in use right now. Try again soon.',
   'cant-start': 'That game can’t start with this many players.',
 };
 const UNREACHABLE = 'Can’t reach the game server. Try again in a moment.';
@@ -40,10 +40,10 @@ function saveSeat(next: Seat | null) {
   } catch { /* As above. */ }
 }
 
-const OUT: LobbyState = { link: 'off', you: null, tank: null, game: null, notice: null };
+const OUT: ConnectionState = { link: 'off', you: null, lobby: null, game: null, notice: null };
 let state = OUT;
 const listeners = new Set<() => void>();
-function set(patch: Partial<LobbyState>) {
+function set(patch: Partial<ConnectionState>) {
   state = { ...state, ...patch };
   listeners.forEach((fn) => fn());
 }
@@ -94,27 +94,27 @@ function receive(message: ServerMessage) {
       retries = 0;
       saveSeat({ code: message.code, token: message.token });
       return set({ link: 'on', you: message.you, notice: null });
-    case 'tank': {
-      const { tank } = message;
-      const game = state.game?.round === tank.game?.round ? state.game : null;
-      return set({ tank, game });
+    case 'lobby': {
+      const { lobby } = message;
+      const game = state.game?.round === lobby.game?.round ? state.game : null;
+      return set({ lobby, game });
     }
     case 'gameState':
       return set({ game: { round: message.round, state: message.state } });
     case 'left':
       return goHome({
         left: null,
-        kicked: 'The host removed you from the tank.',
-        replaced: 'You opened this tank in another window.',
+        kicked: 'The host removed you from the lobby.',
+        replaced: 'You opened this lobby in another window.',
       }[message.reason]);
     case 'error':
       if (state.link === 'on') return set({ notice: ERRORS[message.code] });
       if (seat && message.code === 'slow-down') return socket?.close(); // Closing makes us retry.
-      return goHome(seat ? 'That tank has closed.' : ERRORS[message.code]);
+      return goHome(seat ? 'That lobby has closed.' : ERRORS[message.code]);
   }
 }
 
-export function enterTank(message: Extract<ClientMessage, { type: 'create' | 'join' }>) {
+export function enterLobby(message: Extract<ClientMessage, { type: 'create' | 'join' }>) {
   if (state.link !== 'off') return;
   set({ link: 'connecting', notice: null });
   connect(message);
@@ -124,14 +124,14 @@ export function send(message: ClientMessage) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
-export function leaveTank() {
+export function leaveLobby() {
   send({ type: 'leave' });
   goHome(null);
 }
 
 export const clearNotice = () => set({ notice: null });
 
-export function useLobby(): LobbyState {
+export function useConnection(): ConnectionState {
   return useSyncExternalStore(
     (fn) => {
       listeners.add(fn);
