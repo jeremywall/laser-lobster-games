@@ -30,6 +30,8 @@ const POWER_LASTS: Record<Power, number> = { shield: Infinity, turbo: 6, claw: 8
 /** How long you're safe after a shield breaks. */
 const SAFE_AFTER_SHIELD = 1;
 const KNOCK_SPEED = 95;
+/** Too soon to be knocked again. */
+const isKnocked = (p: Lobster) => Math.hypot(...p.knock) > KNOCK_SPEED / 3;
 /** Touching the edge of a laser doesn't count, so close calls feel fair. */
 const FORGIVENESS = 0.8;
 /** Stop a lobster whose player went quiet. Browsers repeat themselves more often than this. */
@@ -293,7 +295,7 @@ export class Match {
     for (const a of this.players) {
       if (!a.alive || !a.powers.has('claw')) continue;
       for (const b of this.players) {
-        if (a === b || !b.alive || Math.hypot(...b.knock) > KNOCK_SPEED / 3) continue;
+        if (a === b || !b.alive || isKnocked(b)) continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const distance = Math.hypot(dx, dy);
@@ -350,6 +352,7 @@ export class Match {
         alive: p.alive,
         score: p.score,
         powers: [...p.powers.keys()],
+        knocked: isKnocked(p),
         fireIn: short(Math.max(0, p.fireAt - this.now)),
       })),
       lasers: this.lasers.map((laser) => ({

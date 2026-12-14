@@ -27,6 +27,8 @@ export interface GameManifest {
   maxPlayers: number;
   /** Set this if the game can play for bots. Without it, rounds leave them out. */
   bots?: boolean;
+  /** Set this if the game makes noise, so players get a mute button. */
+  sound?: boolean;
 }
 
 export interface GameResult {
@@ -63,6 +65,12 @@ export interface ServerGame {
   create(ctx: GameContext): GameInstance;
 }
 
+export interface GameAudio {
+  context: AudioContext;
+  /** Connect sounds here, not to `context.destination`, or the mute button won't work. */
+  output: AudioNode;
+}
+
 export interface ClientContext<Action> {
   /** An empty element that belongs to the game until destroy(). */
   root: HTMLElement;
@@ -70,6 +78,8 @@ export interface ClientContext<Action> {
   me: string;
   /** Everyone who was in the round when it was opened. */
   players: readonly Player[];
+  /** Gets the shared sound output. Only call it if the game makes noise. */
+  audio(): GameAudio;
   send(action: Action): void;
 }
 

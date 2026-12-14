@@ -35,6 +35,8 @@ export interface PlayerView {
   alive: boolean;
   score: number;
   powers: Power[];
+  /** Just got hit by a boxing claw. */
+  knocked: boolean;
   /** Seconds until a ghost can fire again. */
   fireIn: number;
 }
