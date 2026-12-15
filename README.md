@@ -72,3 +72,26 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 | `HOST` | `127.0.0.1` | Use `0.0.0.0` when hosted |
 | `ALLOWED_ORIGINS` | same site only | e.g. `https://laserlobster.com` |
 | `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` |
+
+## Deploy
+
+The `Dockerfile` builds the website and runs the server, which serves the site, `/ws`
+and `/health` from one address. It is set up for Railway (deploys from the Dockerfile).
+
+Try it locally:
+
+```sh
+docker build -t laser-lobster-games .
+docker run --rm -p 8787:8787 laser-lobster-games   # then open http://localhost:8787
+```
+
+On Railway, set these variables (it assigns `PORT` itself, and the server uses it):
+
+| Variable | Value |
+|---|---|
+| `HOST` | `0.0.0.0` (the image already sets it) |
+| `ALLOWED_ORIGINS` | the site's https address, e.g. `https://laserlobster.com` |
+| `TRUST_PROXY` | `1` (Railway's proxy sets `X-Forwarded-For`) |
+
+Run **exactly one instance**: lobbies live in the server's memory, so a second instance
+would have its own separate lobbies. Restarting or redeploying closes every lobby.
