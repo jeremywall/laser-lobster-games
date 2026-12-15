@@ -17,6 +17,7 @@
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/no-reload-rumble": "workspace:*",
     "@lobster/protocol": "workspace:*",
+    "@lobster/turd-toss": "workspace:*",
     "ws": "^8.23.2"
   }
 }
