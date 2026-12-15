@@ -1,0 +1,577 @@
+import { buildArena, canSee, HALF, MAP_KINDS, nearestFree, rayHit, SHORE } from './arena.ts';
+import type { Arena, MapKind } from './arena.ts';
+import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepWalk } from './physics.ts';
+import type { Body } from './physics.ts';
+import {
+  aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
+  ROCKET_SPEED, SPECS, TICK_MS, WEAPONS,
+} from './shared.ts';
+import type { PickupKind, Phase, Shot, State, Zone } from './shared.ts';
+
+// Change these to tune the game. Times are in seconds.
+const PICK_SECONDS = 12;
+/** Once everyone has voted, wait this long so the last vote shows. */
+const PICK_SETTLE = 1.2;
+/** Long enough to float all the way down. */
+const READY_SECONDS = 5;
+const GAME_SECONDS = 240;
+const DONE_SECONDS = 7;
+/** Pickups come back this long after someone takes them. */
+const PICKUP_BACK_AFTER = 30;
+/** What knocked-out players leave behind lasts this long. */
+const DROP_LASTS = 60;
+/** How close you must get to grab a pickup. */
+const PICKUP_REACH = 1.7;
+/** How wide a person is to a shot. A little generous, so hits feel fair. */
+const HIT_RADIUS = 0.75;
+/** The furthest back in time a shot is checked, to make up for the shooter's delay. */
+const MAX_REWIND = 0.35;
+/** Keep still and stop firing if a player's browser goes quiet. */
+const INPUT_LASTS = 1;
+/** How far from the middle everyone lands, as a share of the map. */
+const DROP_RING = 0.62;
+
+/** The safe zone starts big enough to cover every corner. */
+export const ZONE_START = 145;
+/** [starts shrinking, stops shrinking, radius after, damage a second outside until then] */
+export const ZONE_STAGES: [number, number, number, number][] = [
+  [40, 70, 75, 3],
+  [95, 120, 40, 6],
+  [140, 165, 16, 10],
+  [180, 210, 0, 20],
+];
+const ZONE_FINAL_HURTS = 25;
+
+const DT = TICK_MS / 1000;
+
+export interface Fighter extends Body {
+  id: string;
+  alive: boolean;
+  yaw: number;
+  pitch: number;
+  hp: number;
+  shield: number;
+  armor: number;
+  weapon: number;
+  owned: number;
+  move: [number, number];
+  firing: boolean;
+  inputUntil: number;
+  /** How far back to check this player's shots, in seconds. */
+  rewind: number;
+  seen: number;
+  jump: boolean;
+  nextShot: number;
+  gliding: boolean;
+  kills: number;
+  place: number;
+  by: string;
+  outAt: number;
+  /** Where they were on recent ticks, newest last, for checking shots back in time. */
+  past: [number, number, number][];
+}
+
+export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
+export interface Drop { id: number; kind: PickupKind; x: number; y: number; z: number; until: number }
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+export class Match {
+  phase: Phase = 'pick';
+  players: Fighter[];
+  arena: Arena | null = null;
+  votes = new Map<string, number>();
+  /** When each pickup spot fills again. Anything up to now means it's there. */
+  pickupBackAt: number[] = [];
+  drops: Drop[] = [];
+  rockets: Rocket[] = [];
+  now = 0;
+  /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
+  madeAt = 0;
+  finished = false;
+  readonly solo: boolean;
+  /** Seconds into the play phase. */
+  playTime = 0;
+  /** Where the zone ends up. */
+  zoneEnd = { x: 0, z: 0 };
+  private shots: Shot[] = [];
+  private hits = new Map<string, [string, string, number]>();
+  private booms: [number, number, number][] = [];
+  private outs: [string, string, number][] = [];
+  private phaseEnds = PICK_SECONDS;
+  private allVotedAt = Infinity;
+  private random: () => number;
+  private nextId = 1;
+
+  constructor(ids: string[], random: () => number = Math.random) {
+    this.random = random;
+    this.solo = ids.length === 1;
+    this.players = ids.map((id): Fighter => ({
+      id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
+      hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, inputUntil: 0,
+      rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, kills: 0, place: 0, by: '', outAt: 0, past: [],
+    }));
+  }
+
+  // --- What players can do ---
+
+  vote(id: string, choice: number): void {
+    if (this.phase !== 'pick' || !this.find(id) || !Number.isInteger(choice) || choice < 0 || choice >= CHOICES.length) return;
+    this.votes.set(id, choice);
+    if (this.players.every((p) => this.votes.has(p.id)) && this.allVotedAt === Infinity) this.allVotedAt = this.now;
+  }
+
+  input(id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number): void {
+    const p = this.find(id);
+    if (!p) return;
+    p.seen = n;
+    const shrink = Math.max(1, Math.hypot(move[0], move[1]));
+    p.move = [move[0] / shrink, move[1] / shrink];
+    p.yaw = Math.atan2(Math.sin(aim[0]), Math.cos(aim[0]));
+    p.pitch = clamp(aim[1], -1.45, 1.45);
+    p.firing = fire;
+    p.inputUntil = this.now + INPUT_LASTS;
+    p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
+  }
+
+  jump(id: string): void {
+    const p = this.find(id);
+    if (p?.alive) p.jump = true;
+  }
+
+  pickWeapon(id: string, weapon: number): void {
+    const p = this.find(id);
+    if (p && Number.isInteger(weapon) && hasWeapon(p.owned, weapon)) p.weapon = weapon;
+  }
+
+  leave(id: string): void {
+    this.players = this.players.filter((p) => p.id !== id);
+    this.votes.delete(id);
+  }
+
+  winnerIds(): string[] {
+    const alive = this.players.filter((p) => p.alive);
+    if (this.solo) return alive.map((p) => p.id);
+    if (alive.length === 0) {
+      // Knocked out together on the very last tick: they share it.
+      const last = Math.max(...this.players.map((p) => p.outAt));
+      return this.players.filter((p) => p.outAt === last).map((p) => p.id);
+    }
+    const toughness = (p: Fighter) => p.hp + p.shield + p.armor;
+    const best = Math.max(...alive.map(toughness));
+    return alive.filter((p) => toughness(p) === best).map((p) => p.id);
+  }
+
+  private find(id: string): Fighter | undefined {
+    return this.players.find((p) => p.id === id);
+  }
+
+  // --- Every tick ---
+
+  tick(): void {
+    this.now += DT;
+    this.shots = [];
+    this.hits.clear();
+    this.booms = [];
+    this.outs = [];
+
+    if (this.phase === 'pick') {
+      if (this.now >= this.phaseEnds - 1e-6 || this.now >= this.allVotedAt + PICK_SETTLE) this.start();
+      return;
+    }
+    if (this.phase === 'play') this.playTime += DT;
+    for (const p of this.players) this.moveFighter(p);
+    if (this.phase === 'play') {
+      for (const p of this.players) this.shoot(p);
+      this.moveRockets();
+      this.hurtOutsideZone();
+      this.grabPickups();
+      this.drops = this.drops.filter((d) => d.until > this.now);
+    }
+
+    const alive = this.players.filter((p) => p.alive).length;
+    const over = this.phase === 'play' && (this.solo ? alive === 0 : alive <= 1);
+    if (!over && this.now < this.phaseEnds - 1e-6) return;
+    if (this.phase === 'ready') {
+      this.phase = 'play';
+      this.phaseEnds = this.now + GAME_SECONDS;
+    } else if (this.phase === 'play') {
+      this.phase = 'done';
+      this.phaseEnds = this.now + DONE_SECONDS;
+      this.placeSurvivors();
+    } else if (this.phase === 'done') {
+      this.finished = true;
+    }
+  }
+
+  /** Counts the votes, builds the map, and drops everyone in. */
+  private start(): void {
+    const counts = CHOICES.map((_, i) => [...this.votes.values()].filter((v) => v === i).length);
+    const most = Math.max(...counts);
+    const top = counts.flatMap((count, i) => (count === most ? [i] : []));
+    const picked = CHOICES[top[Math.floor(this.random() * top.length)]!]!;
+    const kind: MapKind = picked === 'random' ? MAP_KINDS[Math.floor(this.random() * MAP_KINDS.length)]! : picked;
+    this.useMap(kind, Math.floor(this.random() * 1e9));
+  }
+
+  /** Tests call this to skip the vote. */
+  useMap(kind: MapKind, seed: number): void {
+    const arena = buildArena(kind, seed);
+    this.arena = arena;
+    this.pickupBackAt = arena.pickups.map(() => 0);
+    // The zone closes in somewhere near the middle, but not always the very middle.
+    const angle = this.random() * Math.PI * 2;
+    const far = this.random() * 35;
+    this.zoneEnd = { x: Math.sin(angle) * far, z: Math.cos(angle) * far };
+    const ring = (arena.round ? SHORE : HALF) * DROP_RING;
+    const turn = this.random() * Math.PI * 2;
+    this.players.forEach((p, i) => {
+      const a = turn + (i / this.players.length) * Math.PI * 2;
+      const spot = nearestFree(arena, Math.sin(a) * ring, Math.cos(a) * ring, 1);
+      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, yaw: a + Math.PI, past: [] });
+    });
+    this.phase = 'ready';
+    this.phaseEnds = this.now + READY_SECONDS;
+  }
+
+  private moveFighter(p: Fighter): void {
+    const arena = this.arena!;
+    if (p.alive) {
+      const listening = p.inputUntil > this.now;
+      const [dx, dz] = listening ? p.move : [0, 0];
+      if (p.jump && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
+      if (stepWalk(arena, p, dx, dz, DT, p.gliding)) p.gliding = false;
+      if (!listening) p.firing = false;
+    }
+    p.jump = false;
+    p.past.push([p.x, p.y, p.z]);
+    if (p.past.length > Math.ceil(MAX_REWIND / DT) + 2) p.past.shift();
+  }
+
+  // --- Shooting ---
+
+  private shoot(p: Fighter): void {
+    if (!p.alive || !p.firing) {
+      p.nextShot = Math.max(p.nextShot, this.now);
+      return;
+    }
+    const spec = SPECS[WEAPONS[p.weapon]!];
+    // Shots never save up while you aren't firing.
+    if (p.nextShot < this.now - DT) p.nextShot = this.now;
+    // Fast weapons can fire more than once a tick.
+    while (p.nextShot <= this.now + 1e-6) {
+      p.nextShot += spec.every;
+      this.fire(p);
+      if (!p.alive || this.phase !== 'play') return;
+    }
+  }
+
+  private fire(p: Fighter): void {
+    const arena = this.arena!;
+    const weapon = WEAPONS[p.weapon]!;
+    const spec = SPECS[weapon];
+    const eye: [number, number, number] = [p.x, p.y + EYE, p.z];
+    const [dx, dy, dz] = aimDirection(p.yaw, p.pitch);
+
+    if (weapon === 'rpg') {
+      this.rockets.push({
+        id: this.nextId++, owner: p.id, x: eye[0] + dx * 0.8, y: eye[1] + dy * 0.8, z: eye[2] + dz * 0.8,
+        vx: dx * ROCKET_SPEED, vy: dy * ROCKET_SPEED, vz: dz * ROCKET_SPEED, until: this.now + spec.range / ROCKET_SPEED,
+      });
+      this.shots.push([p.id, p.weapon, ...eye.map(round) as [number, number, number], ...eye.map(round) as [number, number, number]]);
+      return;
+    }
+
+    if (weapon === 'flame') {
+      // A cone of fire: everyone in it, in reach, and not behind a wall gets burned.
+      for (const other of this.players) {
+        if (other === p || !other.alive) continue;
+        const cx = other.x - eye[0];
+        const cy = other.y + 1 - eye[1];
+        const cz = other.z - eye[2];
+        const far = Math.hypot(cx, cy, cz);
+        if (far > spec.range || far < 1e-6) continue;
+        const along = (cx * dx + cy * dy + cz * dz) / far;
+        const wide = spec.spread + Math.atan(HIT_RADIUS / far);
+        if (Math.acos(clamp(along, -1, 1)) > wide) continue;
+        if (!canSee(arena, eye[0], eye[1], eye[2], other.x, other.y + 1, other.z)) continue;
+        this.hurt(other, spec.damage, p.id, p.weapon);
+      }
+      return;
+    }
+
+    for (let i = 0; i < spec.pellets; i++) {
+      const yaw = p.yaw + (this.random() - 0.5) * 2 * spec.spread;
+      const pitch = p.pitch + (this.random() - 0.5) * 2 * spec.spread;
+      const [ax, ay, az] = aimDirection(yaw, pitch);
+      let reach = rayHit(arena, eye[0], eye[1], eye[2], ax, ay, az, spec.range);
+      let target: Fighter | null = null;
+      for (const other of this.players) {
+        if (other === p || !other.alive) continue;
+        const at = this.whereWas(other, p.rewind);
+        const t = hitPerson(eye, [ax, ay, az], at);
+        if (t !== null && t < reach) {
+          reach = t;
+          target = other;
+        }
+      }
+      if (target) {
+        // Shotgun pellets lose some punch with distance.
+        const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
+        this.hurt(target, spec.damage * falloff, p.id, p.weapon);
+      }
+      this.shots.push([
+        p.id, p.weapon, round(eye[0]), round(eye[1]), round(eye[2]),
+        round(eye[0] + ax * reach), round(eye[1] + ay * reach), round(eye[2] + az * reach),
+      ]);
+    }
+  }
+
+  /** Where someone was `ago` seconds back, from the last few ticks. */
+  private whereWas(p: Fighter, ago: number): [number, number, number] {
+    const back = Math.round(ago / DT);
+    return p.past[p.past.length - 1 - back] ?? p.past[0] ?? [p.x, p.y, p.z];
+  }
+
+  private moveRockets(): void {
+    const arena = this.arena!;
+    const STEPS = 3;
+    this.rockets = this.rockets.filter((r) => {
+      for (let s = 0; s < STEPS; s++) {
+        const step = (ROCKET_SPEED * DT) / STEPS;
+        const [dx, dy, dz] = [r.vx / ROCKET_SPEED, r.vy / ROCKET_SPEED, r.vz / ROCKET_SPEED];
+        const wall = rayHit(arena, r.x, r.y, r.z, dx, dy, dz, step);
+        r.x += dx * wall;
+        r.y += dy * wall;
+        r.z += dz * wall;
+        const person = this.players.some((p) => p.alive && p.id !== r.owner
+          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + HEIGHT + 0.2);
+        if (wall < step - 1e-6 || person) {
+          this.explode(r);
+          return false;
+        }
+      }
+      if (r.until > this.now) return true;
+      this.explode(r);
+      return false;
+    });
+  }
+
+  private explode(r: Rocket): void {
+    const arena = this.arena!;
+    this.booms.push([round(r.x), round(r.y), round(r.z)]);
+    const spec = SPECS.rpg;
+    const rpg = WEAPONS.indexOf('rpg');
+    for (const p of this.players) {
+      // Your own rockets never hurt you.
+      if (!p.alive || p.id === r.owner) continue;
+      const far = Math.hypot(p.x - r.x, p.y + 1 - r.y, p.z - r.z);
+      if (far > BLAST_RADIUS) continue;
+      // Step back from the wall a little, so the wall it hit doesn't block it.
+      const back = Math.hypot(r.vx, r.vy, r.vz) || 1;
+      const from = [r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3] as const;
+      if (!canSee(arena, ...from, p.x, p.y + 1, p.z)) continue;
+      this.hurt(p, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner, rpg);
+    }
+  }
+
+  /** Shields take hits first, then armor soaks up half of what's left. */
+  private hurt(p: Fighter, amount: number, by: string, weapon: number): void {
+    if (!p.alive || amount <= 0) return;
+    const shield = Math.min(p.shield, amount);
+    p.shield -= shield;
+    let left = amount - shield;
+    const soak = Math.min(p.armor, left * ARMOR_SOAKS);
+    p.armor -= soak;
+    left -= soak;
+    p.hp -= left;
+    const key = `${by}>${p.id}`;
+    const hit = this.hits.get(key) ?? [by, p.id, 0];
+    hit[2] += amount;
+    this.hits.set(key, hit);
+    if (p.hp <= 0.001) this.knockOut(p, by, weapon);
+  }
+
+  private knockOut(p: Fighter, by: string, weapon: number): void {
+    p.alive = false;
+    p.hp = 0;
+    p.firing = false;
+    p.place = this.players.filter((o) => o.alive).length + 1;
+    p.by = by;
+    p.outAt = this.now;
+    const killer = this.find(by);
+    if (killer && killer !== p) killer.kills++;
+    this.outs.push([by, p.id, weapon]);
+    // Leave something useful behind: their best weapon, and some health.
+    const best = WEAPONS.findLastIndex((_, i) => i > 0 && hasWeapon(p.owned, i));
+    const leave: PickupKind[] = best > 0 ? [WEAPONS[best] as PickupKind, 'health'] : ['health'];
+    leave.forEach((kind, i) => {
+      this.drops.push({
+        id: this.nextId++, kind, x: p.x + (i ? 1.2 : -1.2), y: p.y, z: p.z, until: this.now + DROP_LASTS,
+      });
+    });
+  }
+
+  zone(): Zone {
+    const t = this.phase === 'play' || this.phase === 'done' ? this.playTime : 0;
+    let r = ZONE_START;
+    let next = ZONE_START;
+    let shrinking = false;
+    let wait = 0;
+    let hurts = ZONE_FINAL_HURTS;
+    for (const [from, to, after, damage] of ZONE_STAGES) {
+      if (t < from) {
+        next = after;
+        wait = from - t;
+        hurts = damage;
+        break;
+      }
+      if (t < to) {
+        r = r + (after - r) * ((t - from) / (to - from));
+        next = after;
+        shrinking = true;
+        hurts = damage;
+        break;
+      }
+      r = next = after;
+    }
+    // The middle slides toward where it ends up as the circle shrinks, so each circle fits inside the last.
+    const centre = (radius: number) => {
+      const share = 1 - radius / ZONE_START;
+      return { x: this.zoneEnd.x * share, z: this.zoneEnd.z * share };
+    };
+    const now = centre(r);
+    const then = centre(next);
+    return { x: now.x, z: now.z, r, nx: then.x, nz: then.z, nr: next, shrinking, wait, hurts };
+  }
+
+  private hurtOutsideZone(): void {
+    const zone = this.zone();
+    for (const p of this.players) {
+      if (!p.alive || Math.hypot(p.x - zone.x, p.z - zone.z) <= zone.r) continue;
+      // The zone goes straight through shields and armor.
+      p.hp -= zone.hurts * DT;
+      if (p.hp <= 0.001) this.knockOut(p, 'zone', -1);
+    }
+  }
+
+  private grabPickups(): void {
+    const arena = this.arena!;
+    for (const p of this.players) {
+      if (!p.alive || p.gliding) continue;
+      const near = (x: number, y: number, z: number) => Math.hypot(p.x - x, p.z - z) < PICKUP_REACH && Math.abs(p.y - y) < 2;
+      arena.pickups.forEach((spot, i) => {
+        if (this.pickupBackAt[i]! > this.now || !near(spot.x, 0, spot.z) || !this.take(p, spot.kind)) return;
+        this.pickupBackAt[i] = this.now + PICKUP_BACK_AFTER;
+      });
+      this.drops = this.drops.filter((d) => !(near(d.x, d.y, d.z) && this.take(p, d.kind)));
+    }
+  }
+
+  /** Uses a pickup, if it would do any good. */
+  private take(p: Fighter, kind: PickupKind): boolean {
+    if (kind === 'health') {
+      if (p.hp >= MAX_HP) return false;
+      p.hp = Math.min(MAX_HP, p.hp + BOOST.health);
+    } else if (kind === 'shield') {
+      if (p.shield >= MAX_SHIELD) return false;
+      p.shield = Math.min(MAX_SHIELD, p.shield + BOOST.shield);
+    } else if (kind === 'armor') {
+      if (p.armor >= MAX_ARMOR) return false;
+      p.armor = Math.min(MAX_ARMOR, p.armor + BOOST.armor);
+    } else {
+      const weapon = WEAPONS.indexOf(kind);
+      if (hasWeapon(p.owned, weapon)) return false;
+      p.owned |= 1 << weapon;
+      p.weapon = weapon;
+    }
+    return true;
+  }
+
+  /** At the end, whoever is still in shares first place. */
+  private placeSurvivors(): void {
+    for (const p of this.players) if (p.alive) p.place = 1;
+  }
+
+  view(): State {
+    return {
+      phase: this.phase,
+      at: Math.round(this.madeAt),
+      clock: round(Math.max(0, this.phaseEnds - this.now)),
+      votes: Object.fromEntries(this.votes),
+      map: this.arena && { kind: this.arena.kind, seed: this.arena.seed },
+      players: this.players.map((p) => ({
+        id: p.id,
+        alive: p.alive,
+        x: round(p.x),
+        y: round(p.y),
+        z: round(p.z),
+        vy: round(p.vy),
+        yaw: round(p.yaw),
+        pitch: round(p.pitch),
+        hp: Math.ceil(Math.max(0, p.hp)),
+        shield: Math.ceil(p.shield),
+        armor: Math.ceil(p.armor),
+        weapon: p.weapon,
+        owned: p.owned,
+        firing: p.alive && p.firing && this.phase === 'play',
+        gliding: p.gliding,
+        kills: p.kills,
+        place: p.place,
+        by: p.by,
+        seen: p.seen,
+      })),
+      zone: this.arena && this.zone(),
+      gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
+      drops: this.drops.map((d) => [d.id, PICKUPS.indexOf(d.kind), round(d.x), round(d.y), round(d.z)]),
+      rockets: this.rockets.map((r) => {
+        const speed = Math.hypot(r.vx, r.vy, r.vz) || 1;
+        return [r.id, round(r.x), round(r.y), round(r.z), round(Math.atan2(r.vx, r.vz)), round(Math.asin(r.vy / speed))];
+      }),
+      shots: this.shots,
+      hits: [...this.hits.values()].map(([by, on, damage]) => [by, on, Math.round(damage)]),
+      booms: this.booms,
+      outs: this.outs,
+      solo: this.solo,
+    };
+  }
+}
+
+/**
+ * How far along a ray it first touches a standing person, who is a cylinder from their
+ * feet to the top of their head. Null if it misses.
+ */
+export function hitPerson(
+  eye: readonly [number, number, number], dir: readonly [number, number, number], at: readonly [number, number, number],
+): number | null {
+  const [ox, oy, oz] = eye;
+  const [dx, dy, dz] = dir;
+  const fx = ox - at[0];
+  const fz = oz - at[2];
+  const flat = dx * dx + dz * dz;
+  const c = fx * fx + fz * fz - HIT_RADIUS * HIT_RADIUS;
+  let enter = 0;
+  let exit = Infinity;
+  if (flat > 1e-9) {
+    const b = 2 * (fx * dx + fz * dz);
+    const disc = b * b - 4 * flat * c;
+    if (disc < 0) return null;
+    enter = (-b - Math.sqrt(disc)) / (2 * flat);
+    exit = (-b + Math.sqrt(disc)) / (2 * flat);
+  } else if (c > 0) {
+    return null;
+  }
+  // And between their feet and the top of their head.
+  const bottom = at[1] - 0.1;
+  const top = at[1] + HEIGHT + 0.1;
+  if (Math.abs(dy) > 1e-9) {
+    const t0 = (bottom - oy) / dy;
+    const t1 = (top - oy) / dy;
+    enter = Math.max(enter, Math.min(t0, t1));
+    exit = Math.min(exit, Math.max(t0, t1));
+  } else if (oy < bottom || oy > top) {
+    return null;
+  }
+  if (enter > exit || exit < 0) return null;
+  return Math.max(0, enter);
+}

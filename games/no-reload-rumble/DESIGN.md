@@ -1,0 +1,252 @@
+# No Reload Rumble
+
+Drop in, grab gear, and be the last one standing. Ammo never runs out!
+
+Levi's idea: a first-person battle royale (three.js), with graphics a little above cartoonish.
+1 to 8 players, with bots.
+
+## A game
+
+| Phase | How long | What happens |
+|---|---|---|
+| `pick` | Up to 12 s | Everyone votes for a map. It ends 1.2 s after the last vote. |
+| `ready` | 5 s | "Dropping in… 5". Everyone floats down by parachute and can steer. Nobody can shoot. |
+| `play` | Until one is left, at most 240 s | Fight. The zone shrinks in stages. |
+| `done` | 7 s | The winner and your place, then back to the lobby. |
+
+- **Winning:** the last one standing wins. If the last two are knocked out on the same tick,
+  they share it. If time runs out, whoever has the most health, shield and armor left wins,
+  and ties share.
+- **Alone:** with one player it's about surviving. The game ends when you're knocked out or
+  time runs out, and you win if you're still standing.
+
+## The vote
+
+- **Choices:** City, Island, Suburbs, Forest, or Random.
+- **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the four.
+  Nobody voting picks at random too.
+- **Bots** vote at random 1–4 seconds in.
+
+## The maps
+
+Every map is built from its kind and a seed. Only those two numbers cross the network, and
+every browser builds the same map from them (`arena.ts`). Square maps are 200 × 200 units, and
+the island is round with its edge 96 units from the middle.
+
+- **City:** a grid of streets with 4 × 4 blocks. Most blocks have tall buildings with alleys
+  between them, and 3 are plazas with a fountain, trees, crates and benches. There are parked
+  cars to hide behind and a row of shops around the edge.
+- **Suburbs:** three streets and three avenues lined with houses facing the road. There are
+  sheds, hedges, and trees in the yards, low fences between back yards that you can hop over,
+  and cars along the curb. A few lots are empty and have trees instead.
+- **Forest:** about 260 pines and leafy trees, with rocks, logs, a few cabins, and a clearing in
+  the middle.
+- **Island:** a round island surrounded by water, with palms near the beach, leafy trees
+  inland, huts, rocks, crates, and a red-and-white lighthouse.
+- **Pickups:** every map has 40 pickup spots out in the open, at least 9 units apart.
+
+## Rules
+
+### Moving
+
+- **Walking:** 9 units a second.
+- **Jumping:** high enough to get onto a crate or car, or over a fence (up to about 1.6).
+- **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
+  edge, facing the middle. You fall no faster than 7 units a second until you land.
+
+### Weapons
+
+Everyone starts with the SMG. Ammo never runs out and there's no reloading: how often you can
+shoot is the only limit. Pressing R just says so.
+
+| Weapon | Shots | Damage | Spread | Reach | Notes |
+|---|---|---|---|---|---|
+| SMG | 10 a second | 8 | 0.035 rad | 70 | |
+| Shotgun | 1 every 0.85 s | 8 pellets × 11 | 0.09 rad | 30 | Pellets lose up to half their damage with distance. |
+| Sniper | 1 every 1.2 s | 90 | none | 260 | Right mouse or Z zooms. |
+| RPG | 1 every 1.4 s | Up to 85 | none | 200 | The rocket flies at 45 a second and blows up on walls, the ground, or people. The blast reaches 5.5 units and does 40% at its edge. |
+| Flamethrower | 20 times a second | 3.5 | 0.22 rad cone | 11 | Burns everyone in the cone who isn't behind a wall. |
+
+- **Hitting people:** shots hit a standing cylinder 0.75 units wide from the feet to just over
+  the head. It's a little generous, so hits feel fair.
+- **Delay:** shots are checked against where people were on the shooter's screen, up to
+  0.35 s back (see "How it's built").
+- **Your own rockets** never hurt you.
+
+### Health, shield and armor
+
+- **Health:** 100. At 0 you're knocked out: you vanish in a puff of smoke and drop your best
+  weapon and a health pack, which last 60 s.
+- **Shield:** up to 50, blue. It takes hits first.
+- **Armor:** up to 50, gold. It soaks up half of what gets past the shield, until it runs out.
+- **The zone** goes straight through shield and armor.
+
+### Pickups
+
+- **Kinds:** shotgun, sniper, RPG, flamethrower, health (+40), shield (+25) and armor (+25).
+- **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
+- **Leaving them:** you can't pick up a weapon you already have, or health, shield or armor
+  you're already full of.
+- **Coming back:** a pickup returns to its spot 30 s after someone takes it.
+
+### The zone
+
+The safe circle starts 145 units across from the middle, enough to cover every corner. It
+shrinks in stages, and its centre slides toward a random end point up to 35 units from the
+middle, so each circle fits inside the last.
+
+| Play time | What happens | Damage outside |
+|---|---|---|
+| 0–40 s | Waits | 3 a second |
+| 40–70 s | Shrinks to 75 | 3 a second |
+| 70–95 s | Waits | 6 a second |
+| 95–120 s | Shrinks to 40 | 6 a second |
+| 120–140 s | Waits | 10 a second |
+| 140–165 s | Shrinks to 16 | 10 a second |
+| 165–180 s | Waits | 20 a second |
+| 180–210 s | Shrinks to nothing | 20 a second |
+| After 210 s | Gone | 25 a second |
+
+## Controls
+
+### Normal
+
+- **Keyboard:** WASD or arrows move. Space jumps, F or Enter fires, 1–5 pick a weapon, and
+  Q and E swap through the ones you have.
+- **Mouse:** click the game to lock the pointer, then move to aim and hold the left button to
+  fire. The right button zooms with the sniper, and the wheel swaps weapons. Escape lets go of
+  the pointer. If the browser won't lock it, dragging aims instead.
+- **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
+  anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
+  weapon slots. Aiming gets a little help: the view tilts up or down toward someone near the
+  crosshair.
+
+### Easy controls
+
+For younger players on laptops. Switch them on with the button in the bottom-left corner, and
+the device remembers it in `localStorage`.
+
+- **Moving:** up and down move, and left and right turn.
+- **Firing:** Enter.
+- **Aim help:** stronger aim help, which also turns you toward anyone within about 17° of the
+  crosshair who isn't behind a wall. With nobody there, the view levels itself out.
+- **The mouse** isn't used, so it never locks.
+
+### Watching
+
+When you're out, the camera follows whoever knocked you out from behind, or else someone still
+in. Space, Fire or Swap moves on to the next person.
+
+## Bots
+
+Bots grab gear, keep inside the zone, and fight, but they're built to be fun rather than mean:
+
+- **First shot:** they wait 15–25 seconds into the fight, so everyone can grab some gear.
+- **Reacting:** they watch someone for 0.5–1.1 s before shooting.
+- **Bursts:** they fire for 0.8–1.8 s, then rest for 0.8–1.8 s.
+- **Aim:** it wobbles, starting 0.13 radians off and settling to 0.045 the longer they track
+  someone.
+- **Weapons:** they swap to whatever they have that suits the distance: the flamethrower or
+  shotgun up close, the SMG or RPG in the middle, and the sniper far away.
+- **Getting around:** they head for the zone first, then for pickups they need within 45 units,
+  then wander inside the next circle. They strafe while fighting, step around anything in the
+  way, hop over low things, and jump and sidestep when stuck.
+
+With 8 bots, a game usually ends after 1–2 minutes of fighting.
+
+## Sounds
+
+All sounds are made by the synth, so there are no audio files. `cues.ts` compares one state with
+the next to work out what happened:
+
+- the drop, landing, the start, and the countdown
+- your hits landing, getting hurt, knocking someone out, and being knocked out
+- pickups
+- rocket blasts (quieter far away) and other people's shots nearby
+- the zone starting to shrink
+- the end: a fanfare if you won
+
+Some sounds come from elsewhere:
+
+- **Your own shots** play the moment you fire, from `sounds.ts`.
+- **The flamethrower** is a roar that's loudest when it's yours, and quieter for anyone else
+  flaming within 40 units.
+
+## Tuning
+
+| Where | Setting | Value |
+|---|---|---|
+| `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` / `DONE_SECONDS` | 12 / 5 / 240 / 7 s |
+| `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
+| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
+| `match.ts` | `ZONE_START` / `ZONE_STAGES` | 145 / see the zone table |
+| `shared.ts` | `SPECS` | see the weapons table |
+| `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
+| `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
+| `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` / `DROP_HEIGHT` | 9 / 8.8 / 24 / 7 / 34 |
+| `bot.ts` | `FIRST_SHOT` / `REACTION` / `BURST` / `REST` | 15–25 / 0.5–1.1 / 0.8–1.8 / 0.8–1.8 s |
+| `bot.ts` | `WOBBLE_START` / `WOBBLE_BEST` / `SIGHT` / `LOOT_REACH` | 0.13 / 0.045 rad / 75 / 45 |
+| `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
+| `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
+
+## How it's built
+
+### Server
+
+- **The rules** live in `Match` (`match.ts`), which the tests drive directly.
+- **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
+  the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
+  everyone, stamped with `at`, the time the tick was due.
+- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, n, view }`, at most
+  every 50 ms and at least every 400 ms while moving or firing. The server fires on its own
+  clock while `fire` is held. Shots never save up while you're not firing.
+- **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
+  `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
+- **Making up for delay:** `view` is the server time the shooter's screen was showing other
+  people at. The server keeps everyone's last few positions and checks the shot against where
+  they were then, up to 0.35 s back.
+- **Each state** carries what happened that tick (`shots`, `hits`, `booms`, `outs`), so browsers
+  can draw tracers, blasts and the feed of who knocked out whom.
+
+### Your own player
+
+- **Prediction:** you move at once in your browser (`self.ts`), before the server hears about
+  it. Your aim is yours alone, so it never waits for the server.
+- **Corrections:** the server's answer is compared with where you were back then, and any
+  difference is blended in gently.
+- **Your shots** are drawn at once in your browser (tracers, sparks, flash, kick and sound),
+  checked against the map and against where you see everyone. Damage only comes from the
+  server.
+
+### Everything else
+
+- **Spacing updates:** the browser spaces updates by their `at` stamps, not by when they
+  arrive.
+- **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
+  they keep going in a straight line for up to one tick.
+- **Rockets** glide between updates the same way.
+
+### Drawing
+
+- **The map** is a handful of merged meshes (`world.ts`): ground, walls with windows, plain
+  boxes, crates, rocks and logs. Trees are instanced, with one mesh per part for each kind.
+- **Looks:** standard materials with ACES tone mapping, a gradient sky, fog that suits each
+  map, and a sun whose shadows follow you around.
+- **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
+  walls.
+- **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
+  far away and strong near the edge, and the screen goes purple while you're outside it.
+- **Names** over heads show within 60 units, and walls hide them, so they never give away
+  where someone is hiding.
+- **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing
+  and no shadows. Any device that can't keep up lowers its own pixel count as it goes.
+
+## Known issues
+
+- **Locking the mouse** hasn't been tried with a real click yet. Automated testing can't lock
+  the pointer, so only keyboard aiming and firing have been checked in a browser.
+- **Rockets and the flamethrower** have tests but haven't been checked by eye in a browser.
+- **House roofs:** the top of a pitched roof doesn't stop shots, because houses are solid only
+  up to 5.2 units.
+- **Your own tracers** are drawn where you see things, so now and then one looks like a hit
+  that the server counts as a miss, or the other way round.

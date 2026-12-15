@@ -16,6 +16,7 @@
     "@lobster/game-sdk": "workspace:*",
     "@lobster/kitty-dungeon": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
+    "@lobster/no-reload-rumble": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.0"

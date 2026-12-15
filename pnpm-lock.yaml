@@ -215,6 +215,9 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
+      '@lobster/no-reload-rumble':
+        specifier: workspace:*
+        version: link:../../games/no-reload-rumble
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -245,6 +248,9 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
+      '@lobster/no-reload-rumble':
+        specifier: workspace:*
+        version: link:../../games/no-reload-rumble
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -305,6 +311,19 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+
+  games/no-reload-rumble:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
 
   packages/game-sdk: {}
 
