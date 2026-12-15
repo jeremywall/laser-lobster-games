@@ -32,6 +32,12 @@ export type Place = [number, number, number, number];
 
 export interface State {
   phase: 'ready' | 'play' | 'done';
+  /**
+   * When this state was due, in milliseconds since the round began. Ticks run TICK_MS apart
+   * on the clock (see pace.ts), but after a long stall the server skips ahead, so browsers
+   * space states by this rather than by counting them or by when they arrived.
+   */
+  at: number;
   /** Seconds left in this phase. */
   clock: number;
   players: PlayerView[];

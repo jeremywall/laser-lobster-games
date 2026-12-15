@@ -3,7 +3,8 @@
  * joystick that appears under your thumb, and dragging anywhere else looks around.
  */
 
-export type Press = 'jump' | 'bonk' | 'bike';
+/** `act` is the easy-controls button: ride or bonk, whichever makes sense. */
+export type Press = 'jump' | 'bonk' | 'bike' | 'act';
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
@@ -17,7 +18,9 @@ const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, 1], KeyW: [0, 1],
   ArrowDown: [0, -1], KeyS: [0, -1],
 };
-const PRESSES: Record<string, Press> = { Space: 'jump', KeyF: 'bonk', KeyE: 'bike' };
+const PRESSES: Record<string, Press> = {
+  Space: 'jump', KeyF: 'bonk', KeyE: 'bike', Enter: 'act', NumpadEnter: 'act',
+};
 const STICK_SIZE = 48;
 /** A mouse press that moves less than this is a click, not a drag. */
 const CLICK_SLOP = 6;
@@ -27,6 +30,8 @@ export function createControls(
   knob: HTMLElement,
   onPress: (press: Press) => void,
   onLook: (dx: number, dy: number) => void,
+  /** Whether a mouse click bonks. Easy controls say no, as touchpads click by accident. */
+  clickBonks: () => boolean = () => true,
 ): Controls {
   const held = new Set<string>();
   let thumb: { id: number; x: number; y: number } | null = null;
@@ -39,7 +44,8 @@ export function createControls(
     if (e.code in KEYS) {
       held.add(e.code);
       e.preventDefault();
-    } else if (press && !(e.code === 'Space' && e.target instanceof HTMLButtonElement)) {
+    } else if (press && !(press !== 'bonk' && press !== 'bike' && e.target instanceof HTMLButtonElement)) {
+      // Space and Enter on a button press that button instead.
       e.preventDefault();
       if (!e.repeat) onPress(press);
     }
@@ -95,7 +101,7 @@ export function createControls(
   function onPointerEnd(e: PointerEvent) {
     if (e.pointerId === thumb?.id) endThumb();
     if (e.pointerId !== look?.id) return;
-    if (e.type === 'pointerup' && e.pointerType === 'mouse' && look.moved <= CLICK_SLOP) onPress('bonk');
+    if (e.type === 'pointerup' && e.pointerType === 'mouse' && look.moved <= CLICK_SLOP && clickBonks()) onPress('bonk');
     look = null;
   }
 
