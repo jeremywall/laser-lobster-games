@@ -29,7 +29,7 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 | `apps/server` | The lobby server: lobbies, codes, players, and running games |
 | `packages/game-sdk` | The contract every game follows |
 | `packages/protocol` | Messages between the website and the server |
-| `games/*` | One folder per game |
+| `games/*` | One folder per game, each with a `DESIGN.md` describing it |
 
 ## Add a game
 
@@ -45,6 +45,11 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
    mute button then works by itself.
 6. Add the package to the `dependencies` of `apps/web` and `apps/server`, and
    list the game in both `src/games.ts` files. Then run `pnpm install`.
+7. If the game has a loop that ticks, run it with `Pace` from
+   `@lobster/game-sdk/pace` rather than `ctx.every` alone, which runs slow. See
+   Bonk City or Laser Dodge.
+8. Write a `DESIGN.md` in the game's folder: the rules, controls, bots, tuning
+   numbers, and how it's built. Update it whenever the game changes.
 
 Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 

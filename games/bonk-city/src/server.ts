@@ -2,7 +2,7 @@ import type { ServerGame } from '@lobster/game-sdk';
 import { Bot } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
-import { Pace } from './pace.ts';
+import { Pace } from '@lobster/game-sdk/pace';
 import { TICK_MS } from './shared.ts';
 
 /** Windows timers fire no closer than about 15.6 ms anyway. */

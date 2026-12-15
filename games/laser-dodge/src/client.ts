@@ -3,7 +3,7 @@ import { createControls } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import { BURST_SECONDS, drawScene } from './draw.ts';
 import type { Burst } from './draw.ts';
-import { HEIGHT, move, POWERS, radiusOf, speedOf, SWEEP_SPEED, TICK_MS, WIDTH } from './shared.ts';
+import { clamp, HEIGHT, move, POWERS, radiusOf, speedOf, SWEEP_SPEED, TICK_MS, WIDTH } from './shared.ts';
 import type { Action, Laser, PlayerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
@@ -60,8 +60,15 @@ export const game: ClientGame<State, Action> = {
     const roundLabel = el('ld-round', top);
 
     let latest: State | null = null;
-    /** Recent states and when they arrived, oldest first. */
+    /**
+     * Recent states, oldest first, each at its time on the server's clock. Arrival times
+     * wobble, a lot on a slow laptop, and gliding between those made everyone judder.
+     */
     let history: { at: number; state: State }[] = [];
+    /** Our clock minus the server's, worked out from the earliest arrivals. */
+    let offset = 0;
+    /** The server's time right now, as far as the newest state can tell us. */
+    const serverNow = (now: number) => now - offset;
     let bursts: Burst[] = [];
     /** Where we think we are. Moving ourselves straight away hides the network delay. */
     let self: { x: number; y: number } | null = null;
@@ -90,14 +97,20 @@ export const game: ClientGame<State, Action> = {
     // --- Working out where things are right now ---
 
     function friendAt(player: PlayerView, when: number): { x: number; y: number; angle: number } {
-      const next = history.findIndex((h) => h.at >= when);
+      let next = history.findIndex((h) => h.at >= when);
+      // Past the newest state: carry on from the last two.
+      if (next === -1) next = history.length - 1;
       const find = (i: number) => history[i]?.state.players.find((p) => p.id === player.id);
-      const b = next === -1 ? player : find(next) ?? player;
+      const b = find(next) ?? player;
       const a = next > 0 ? find(next - 1) : undefined;
       // A big jump means a new round, so don't glide across the arena.
-      if (!a || Math.hypot(a.x - b.x, a.y - b.y) > 15) return b;
+      const step = a ? Math.hypot(a.x - b.x, a.y - b.y) : Infinity;
+      if (!a || step > 15) return b;
       const from = history[next - 1]!.at;
-      const t = (when - from) / Math.max(1, history[next]!.at - from);
+      const gap = Math.max(1, history[next]!.at - from);
+      // If a state comes a little late, keep them swimming in a straight line for up to one
+      // tick, rather than freezing. Not after a knock, which a straight line would overshoot.
+      const t = clamp((when - from) / gap, 0, 1 + (step < 6 ? TICK_MS / gap : 0));
       return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, angle: turn(a.angle, b.angle, t) };
     }
 
@@ -136,8 +149,9 @@ export const game: ClientGame<State, Action> = {
       if (!latest || canvas.width === 0) return;
 
       bursts = bursts.filter((b) => (b.age += dt) < BURST_SECONDS);
-      const age = Math.max(0, now - history.at(-1)!.at) / 1000;
-      const when = now - DELAY_MS;
+      // How long since the newest state was made, on the server's clock.
+      const age = Math.max(0, serverNow(now) - history.at(-1)!.at) / 1000;
+      const when = serverNow(now) - DELAY_MS;
       while (history.length > 2 && history[1]!.at < when) history.shift();
 
       drawScene(g, canvas.width / WIDTH, {
@@ -227,7 +241,23 @@ export const game: ClientGame<State, Action> = {
           history = [];
         }
         latest = state;
-        history.push({ at: now, state });
+        // A state can only arrive late, never early, so trust the earliest ones and
+        // drift slowly toward later ones in case the two clocks run at different speeds.
+        const seen = now - state.at;
+        const newest = history.at(-1);
+        if (newest?.at === state.at) {
+          newest.state = state;
+        } else {
+          if (!newest || state.at < newest.at || Math.abs(seen - offset) > 1000) {
+            history = [];
+            offset = seen;
+          } else {
+            offset += (seen - offset) * (seen < offset ? 0.3 : 0.01);
+          }
+          history.push({ at: state.at, state });
+          // Frames do the trimming, and a hidden tab draws none, so cap it here too.
+          if (history.length > 60) history.splice(0, history.length - 60);
+        }
 
         const best = Math.max(0, ...state.players.map((p) => p.score));
         for (const [id, { chip, score }] of chips) {
