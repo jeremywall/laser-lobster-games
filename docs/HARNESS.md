@@ -28,8 +28,9 @@ questions on the issue and labels it `harness:blocked`. Answer in a comment and 
 `harness:ready` again; the next run reads the whole thread.
 
 If a run crashes, times out or ends without a pull request, the issue is labeled
-`harness:failed` with a link to the run log. Adding `harness:ready` again continues from the
-branch the failed run pushed, if any.
+`harness:failed` with a link to the run log. If Claude was stopped by something other than a
+question about the work, such as a push or `gh` command that failed, the comment also says what
+failed. Adding `harness:ready` again continues from the branch the failed run pushed, if any.
 
 ## Labels
 
@@ -90,5 +91,9 @@ Done once, by the repo owner:
   run that hits the limit fails and is labeled `harness:failed`.
 - **No browser checks yet.** Claude checks with typecheck, tests and build only. Playing the
   game is up to the reviewer.
+- **Tokens.** Checkout runs with `persist-credentials: false`, so git pushes with the Claude
+  app token rather than the workflow's read-only `GITHUB_TOKEN`. In `harness.yml`, `GH_TOKEN` is
+  set only on the steps that label and comment, so Claude's own `gh` commands also use the app
+  token. Keep it that way when changing these workflows.
 - **Issue text is input, not instructions.** Only people with triage access can add labels, so
   only they can start a run. Keep it that way if the repository is ever made public.
