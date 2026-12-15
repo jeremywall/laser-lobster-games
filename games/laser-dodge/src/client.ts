@@ -194,7 +194,7 @@ export const game: ClientGame<State, Action> = {
       const names = (list: PlayerView[]) => list.map((p) => nameOf(p.id)).join(' & ');
       switch (state.phase) {
         case 'ready':
-          return `${solo ? 'Get ready' : `Round ${state.round}`}… ${Math.ceil(state.clock)}`;
+          return `${solo ? 'Get ready' : state.round === state.rounds ? 'Final round' : `Round ${state.round}`}… ${Math.ceil(state.clock)}`;
         case 'dodge':
           return '';
         case 'roundOver': {
