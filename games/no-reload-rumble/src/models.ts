@@ -58,50 +58,85 @@ export interface GunModel {
   muzzle: THREE.Vector3;
 }
 
-/** A weapon held at its grip, pointing along +z. */
+const along: Vec = [Math.PI / 2, 0, 0];
+
+/** A weapon held at its grip, pointing along +z. Real-ish metal with bright toy-coloured bits. */
 export function createGun(id: WeaponId): GunModel {
   const group = new THREE.Group();
-  const dark = paint(0x3a4048, 0.5, 0.25);
-  const steel = paint(0x9aa3ad, 0.35, 0.45);
-  const grip = paint(0x1c1f24, 0.8);
+  const dark = paint(0x2c3138, 0.38, 0.6);
+  const steel = paint(0xb4bcc6, 0.22, 0.9);
+  const grip = paint(0x1a1c20, 0.85);
+  const orange = paint(0xff8a1f, 0.45);
   let muzzle: Vec = [0, 0.06, 0.6];
   if (id === 'smg') {
-    part(group, cube, dark, [0, 0.06, 0.12], [0.09, 0.13, 0.42]);
-    part(group, rod, steel, [0, 0.08, 0.42], [0.025, 0.22, 0.025], [Math.PI / 2, 0, 0]);
-    part(group, cube, grip, [0, -0.06, 0.02], [0.06, 0.16, 0.07], [0.25, 0, 0]);
-    part(group, cube, paint(0xff9b26, 0.5), [0, -0.1, 0.17], [0.05, 0.2, 0.06], [-0.15, 0, 0]);
-    part(group, cube, dark, [0, 0.07, -0.16], [0.05, 0.08, 0.18]);
-    muzzle = [0, 0.08, 0.54];
+    part(group, cube, dark, [0, 0.06, 0.1], [0.085, 0.12, 0.42]);
+    part(group, cube, steel, [0, 0.13, 0.1], [0.05, 0.025, 0.38]);
+    for (let i = 0; i < 6; i++) part(group, cube, dark, [0, 0.145, -0.06 + i * 0.065], [0.055, 0.012, 0.03]);
+    part(group, rod, dark, [0, 0.075, 0.38], [0.04, 0.18, 0.04], along);
+    part(group, rod, steel, [0, 0.075, 0.5], [0.022, 0.12, 0.022], along);
+    part(group, rod, orange, [0, 0.075, 0.565], [0.026, 0.02, 0.026], along);
+    part(group, cube, grip, [0, -0.06, 0.0], [0.06, 0.17, 0.075], [0.28, 0, 0]);
+    part(group, cube, dark, [0, -0.1, 0.17], [0.045, 0.2, 0.07], [-0.18, 0, 0]);
+    part(group, cube, orange, [0, -0.06, 0.32], [0.05, 0.12, 0.05], [0.15, 0, 0]);
+    part(group, cube, steel, [0, 0.17, 0.27], [0.012, 0.05, 0.02]);
+    part(group, cube, steel, [0, 0.165, -0.05], [0.04, 0.04, 0.02]);
+    for (const side of [-1, 1]) part(group, rod, steel, [side * 0.025, 0.07, -0.12], [0.01, 0.1, 0.01], along);
+    part(group, cube, grip, [0, 0.07, -0.17], [0.05, 0.06, 0.02]);
+    muzzle = [0, 0.075, 0.58];
   } else if (id === 'shotgun') {
-    const wood = paint(0x8a5531, 0.6);
-    part(group, rod, steel, [0, 0.08, 0.38], [0.035, 0.7, 0.035], [Math.PI / 2, 0, 0]);
-    part(group, rod, dark, [0, 0.02, 0.34], [0.03, 0.5, 0.03], [Math.PI / 2, 0, 0]);
-    part(group, cube, wood, [0, 0.02, 0.3], [0.09, 0.08, 0.22]);
-    part(group, cube, dark, [0, 0.05, 0.03], [0.09, 0.12, 0.2]);
-    part(group, cube, wood, [0, -0.02, -0.2], [0.08, 0.14, 0.32], [0.15, 0, 0]);
-    muzzle = [0, 0.08, 0.74];
+    const wood = paint(0x9a5d33, 0.55);
+    part(group, rod, steel, [0, 0.09, 0.4], [0.034, 0.72, 0.034], along);
+    part(group, rod, dark, [0, 0.03, 0.34], [0.03, 0.56, 0.03], along);
+    part(group, cube, wood, [0, 0.03, 0.32], [0.085, 0.085, 0.22]);
+    for (let i = 0; i < 5; i++) part(group, cube, paint(0x6e3f20, 0.6), [0, 0.03, 0.23 + i * 0.045], [0.09, 0.09, 0.012]);
+    part(group, cube, dark, [0, 0.05, 0.03], [0.09, 0.13, 0.22]);
+    part(group, ball, orange, [0, 0.13, 0.75], [0.012, 0.012, 0.012]);
+    part(group, cube, grip, [0, -0.05, -0.04], [0.05, 0.1, 0.05], [0.4, 0, 0]);
+    part(group, cube, wood, [0, -0.02, -0.24], [0.075, 0.14, 0.34], [0.14, 0, 0]);
+    part(group, cube, grip, [0, -0.05, -0.42], [0.078, 0.17, 0.03], [0.14, 0, 0]);
+    muzzle = [0, 0.09, 0.76];
   } else if (id === 'sniper') {
-    const body = paint(0x3d5a3f, 0.55, 0.2);
-    part(group, cube, body, [0, 0.04, 0.1], [0.08, 0.12, 0.55]);
-    part(group, rod, steel, [0, 0.06, 0.62], [0.022, 0.6, 0.022], [Math.PI / 2, 0, 0]);
-    part(group, rod, dark, [0, 0.16, 0.12], [0.04, 0.28, 0.04], [Math.PI / 2, 0, 0]);
-    part(group, rod, paint(0x6fd3ff, 0.1, 0, 0.6), [0, 0.16, 0.265], [0.032, 0.01, 0.032], [Math.PI / 2, 0, 0]);
-    part(group, cube, body, [0, 0, -0.3], [0.07, 0.15, 0.3]);
-    muzzle = [0, 0.06, 0.92];
+    const body = paint(0x4a6b47, 0.6, 0.15);
+    part(group, cube, body, [0, 0.03, 0.12], [0.08, 0.11, 0.56]);
+    part(group, rod, steel, [0, 0.06, 0.66], [0.02, 0.64, 0.02], along);
+    part(group, cube, dark, [0, 0.06, 0.98], [0.045, 0.04, 0.07]);
+    part(group, rod, dark, [0, 0.17, 0.1], [0.038, 0.3, 0.038], along);
+    part(group, rod, dark, [0, 0.17, 0.27], [0.05, 0.06, 0.05], along);
+    part(group, rod, dark, [0, 0.17, -0.06], [0.045, 0.05, 0.045], along);
+    part(group, rod, paint(0x6fd3ff, 0.05, 0.3, 0.6), [0, 0.17, 0.3], [0.04, 0.005, 0.04], along);
+    for (const z of [0.02, 0.18]) part(group, cube, steel, [0, 0.12, z], [0.03, 0.06, 0.03]);
+    part(group, rod, steel, [0.06, 0.08, -0.02], [0.012, 0.08, 0.012], [0, 0, Math.PI / 2]);
+    part(group, ball, steel, [0.1, 0.08, -0.02], [0.02, 0.02, 0.02]);
+    for (const side of [-1, 1]) part(group, rod, dark, [side * 0.03, -0.01, 0.55], [0.01, 0.22, 0.01], [Math.PI / 2 - 0.15, 0, 0]);
+    part(group, cube, grip, [0, -0.06, -0.02], [0.05, 0.14, 0.06], [0.3, 0, 0]);
+    part(group, cube, body, [0, 0, -0.32], [0.07, 0.16, 0.32]);
+    part(group, cube, orange, [0, -0.01, -0.49], [0.074, 0.17, 0.03]);
+    muzzle = [0, 0.06, 1.02];
   } else if (id === 'rpg') {
-    const tube = paint(0x5d6b3a, 0.6, 0.1);
-    part(group, rod, tube, [0, 0.12, 0.1], [0.08, 1, 0.08], [Math.PI / 2, 0, 0]);
-    part(group, cone, paint(0xd94a3a, 0.5), [0, 0.12, 0.72], [0.09, 0.24, 0.09], [Math.PI / 2, 0, 0]);
-    part(group, cube, grip, [0, -0.04, 0.05], [0.05, 0.16, 0.06]);
-    part(group, cube, dark, [0.09, 0.2, 0.15], [0.04, 0.08, 0.1]);
-    muzzle = [0, 0.12, 0.85];
+    const tube = paint(0x5d6b3a, 0.65, 0.1);
+    part(group, rod, tube, [0, 0.12, 0.1], [0.075, 1.05, 0.075], along);
+    for (const z of [-0.3, 0.1, 0.5]) part(group, rod, dark, [0, 0.12, z], [0.082, 0.04, 0.082], along);
+    part(group, cone, tube, [0, 0.12, -0.49], [0.11, 0.14, 0.11], [-Math.PI / 2, 0, 0]);
+    part(group, rod, paint(0xd94a3a, 0.45), [0, 0.12, 0.7], [0.05, 0.12, 0.05], along);
+    part(group, cone, paint(0xd94a3a, 0.45), [0, 0.12, 0.86], [0.1, 0.22, 0.1], along);
+    part(group, cube, grip, [0, -0.04, 0.02], [0.05, 0.17, 0.06], [0.2, 0, 0]);
+    part(group, cube, grip, [0, -0.03, 0.32], [0.05, 0.14, 0.06]);
+    part(group, cube, dark, [0.09, 0.2, 0.18], [0.04, 0.09, 0.12]);
+    part(group, rod, paint(0xff4d4d, 0.1, 0, 1), [0.09, 0.22, 0.25], [0.012, 0.005, 0.012], along);
+    muzzle = [0, 0.12, 0.98];
   } else {
-    part(group, rod, paint(0xff7a1a, 0.45, 0.3), [0, 0.02, -0.05], [0.09, 0.36, 0.09], [Math.PI / 2, 0, 0]);
-    part(group, rod, steel, [0, 0.09, 0.32], [0.03, 0.45, 0.03], [Math.PI / 2, 0, 0]);
-    part(group, rod, dark, [0, 0.09, 0.56], [0.05, 0.08, 0.05], [Math.PI / 2, 0, 0]);
-    part(group, cube, grip, [0, -0.07, 0.12], [0.05, 0.14, 0.06]);
-    part(group, ball, paint(0x4fd3ff, 0.2, 0, 1.2), [0, 0.09, 0.61], [0.025, 0.025, 0.025]);
-    muzzle = [0, 0.09, 0.62];
+    const tank = paint(0xff7a1a, 0.4, 0.3);
+    part(group, rod, tank, [0, 0.0, -0.06], [0.09, 0.38, 0.09], along);
+    for (let i = 0; i < 4; i++) part(group, rod, i % 2 ? paint(0x111111, 0.6) : paint(0xffd23f, 0.5), [0, 0.0, -0.18 + i * 0.07], [0.093, 0.035, 0.093], along);
+    part(group, ball, tank, [0, 0, -0.25], [0.09, 0.09, 0.06]);
+    part(group, rod, steel, [0, 0.1, 0.32], [0.03, 0.5, 0.03], along);
+    part(group, rod, dark, [0, 0.1, 0.58], [0.052, 0.1, 0.052], along);
+    for (let i = 0; i < 3; i++) part(group, rod, dark, [0, 0.1, 0.2 + i * 0.08], [0.04, 0.02, 0.04], along);
+    part(group, rod, grip, [0, 0.05, 0.12], [0.015, 0.14, 0.015], [0.8, 0, 0]);
+    part(group, cube, grip, [0, -0.07, 0.12], [0.05, 0.15, 0.06]);
+    part(group, cube, grip, [0, -0.02, 0.38], [0.045, 0.11, 0.05]);
+    part(group, ball, paint(0x4fd3ff, 0.2, 0, 1.4), [0, 0.1, 0.64], [0.022, 0.022, 0.022]);
+    muzzle = [0, 0.1, 0.64];
   }
   return { group, muzzle: new THREE.Vector3(...muzzle) };
 }
@@ -117,37 +152,137 @@ export interface PersonModel {
   muzzle(target: THREE.Vector3): THREE.Vector3;
 }
 
-/** A player, in their own colour. `look` picks their skin and trousers. */
+/** A googly eye. Its pupil rolls around inside and settles at the bottom, like a real one. */
+function googlyEye(head: THREE.Object3D, x: number) {
+  const r = 0.052;
+  const eye = pivot(head, x, 0.035, 0.118);
+  part(eye, ball, paint(0xffffff, 0.15), [0, 0, 0], [r, r, r * 0.55]);
+  part(eye, rod, paint(0xdddddd, 0.3), [0, 0, -0.01], [r * 1.08, 0.012, r * 1.08], along);
+  const pupil = part(eye, ball, paint(0x111111, 0.2), [0, -r * 0.45, r * 0.42], [r * 0.5, r * 0.5, r * 0.2]);
+  const at = new THREE.Vector2(0, -0.45);
+  const speed = new THREE.Vector2();
+  return (dt: number, shake: number) => {
+    // Pulled down, slowed by friction, and knocked about by running and getting hit.
+    speed.y -= 9 * dt;
+    speed.x += (Math.random() - 0.5) * shake * dt * 60;
+    speed.y += (Math.random() - 0.45) * shake * dt * 60;
+    speed.multiplyScalar(Math.exp(-3 * dt));
+    at.addScaledVector(speed, dt);
+    if (at.length() > 0.55) {
+      at.setLength(0.55);
+      // Bounce off the rim, losing most of the speed.
+      const out = at.clone().normalize();
+      speed.addScaledVector(out, -1.6 * speed.dot(out));
+    }
+    pupil.position.set(at.x * r, at.y * r, r * 0.42);
+  };
+}
+
+/** A silly hat in the player's colour, different for each player. Returns something to call every frame. */
+function hat(head: THREE.Object3D, kind: number, team: THREE.Material): (dt: number) => void {
+  const white = paint(0xf6f3ea, 0.8);
+  switch (kind % 6) {
+    case 1: {
+      // A propeller beanie.
+      part(head, ball, team, [0, 0.05, -0.01], [0.168, 0.14, 0.172]);
+      part(head, cube, team, [0, 0.02, 0.15], [0.22, 0.02, 0.1]);
+      part(head, rod, paint(0x888888, 0.3, 0.8), [0, 0.22, 0], [0.012, 0.08, 0.012]);
+      const spinner = pivot(head, 0, 0.26, 0);
+      part(spinner, cube, paint(0xff3b3b, 0.5), [0.1, 0, 0], [0.2, 0.012, 0.05], [0.3, 0, 0]);
+      part(spinner, cube, paint(0x3b8bff, 0.5), [-0.1, 0, 0], [0.2, 0.012, 0.05], [-0.3, 0, 0]);
+      part(spinner, ball, paint(0xffd23f, 0.4), [0, 0, 0], [0.025, 0.025, 0.025]);
+      return (dt) => { spinner.rotation.y += dt * 14; };
+    }
+    case 2: {
+      // A party hat with spots and a pompom.
+      part(head, cone, team, [0, 0.33, -0.02], [0.13, 0.36, 0.13], [-0.12, 0, 0.1]);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const y = 0.22 + (i % 2) * 0.1;
+        const r = 0.105 - (y - 0.15) * 0.3;
+        part(head, ball, white, [Math.cos(a) * r + 0.01, y, Math.sin(a) * r - 0.01], [0.018, 0.018, 0.018]);
+      }
+      part(head, ball, white, [0.035, 0.51, -0.05], [0.045, 0.045, 0.045]);
+      return () => {};
+    }
+    case 3: {
+      // A viking helmet with horns.
+      part(head, ball, team, [0, 0.06, -0.01], [0.175, 0.15, 0.18]);
+      part(head, rod, paint(0xb8bcc2, 0.3, 0.8), [0, 0.01, 0], [0.178, 0.03, 0.183]);
+      const horn = paint(0xf2e6c8, 0.5);
+      for (const side of [-1, 1]) {
+        part(head, cone, horn, [side * 0.19, 0.12, 0], [0.04, 0.12, 0.04], [0, 0, -side * 1.1]);
+        part(head, cone, horn, [side * 0.245, 0.21, 0], [0.025, 0.1, 0.025], [0, 0, -side * 0.2]);
+      }
+      return () => {};
+    }
+    case 4: {
+      // A cowboy hat.
+      part(head, rod, team, [0, 0.1, 0], [0.3, 0.015, 0.27]);
+      part(head, rod, team, [0, 0.18, 0], [0.13, 0.15, 0.12]);
+      part(head, rod, paint(0x3a2a1c, 0.7), [0, 0.13, 0], [0.135, 0.03, 0.125]);
+      return () => {};
+    }
+    case 5: {
+      // A big puffy chef's hat.
+      part(head, rod, team, [0, 0.13, 0], [0.16, 0.1, 0.16]);
+      for (const [x, z] of [[0.06, 0.05], [-0.07, 0.04], [0.0, -0.07], [0.0, 0.0]]) {
+        part(head, ball, team, [x!, 0.27, z!], [0.12, 0.1, 0.12]);
+      }
+      return () => {};
+    }
+    default: {
+      // A helmet, with goggles pushed up.
+      part(head, ball, team, [0, 0.06, -0.01], [0.175, 0.15, 0.18]);
+      part(head, cube, team, [0, 0.03, 0.13], [0.3, 0.035, 0.1]);
+      part(head, rod, paint(0x6fd3ff, 0.1, 0.3), [-0.05, 0.13, 0.13], [0.045, 0.04, 0.045], along);
+      part(head, rod, paint(0x6fd3ff, 0.1, 0.3), [0.05, 0.13, 0.13], [0.045, 0.04, 0.045], along);
+      part(head, rod, paint(0x222222, 0.6), [0, 0.13, 0.0], [0.17, 0.02, 0.165]);
+      return () => {};
+    }
+  }
+}
+
+/** A player, in their own colour. \`look\` picks their skin, trousers and hat. */
 export function createPerson(color: string, look: number): PersonModel {
   const group = new THREE.Group();
-  const team = paint(color, 0.6);
-  const skin = paint(SKIN[look % SKIN.length]!, 0.75);
-  const pants = paint(PANTS[look % PANTS.length]!, 0.85);
-  const boots = paint(0x2b2520, 0.8);
+  const team = paint(color, 0.55);
+  const skin = paint(SKIN[look % SKIN.length]!, 0.6);
+  const pants = paint(PANTS[look % PANTS.length]!, 0.92);
+  const boots = paint(0x2b2520, 0.75);
   const strap = paint(0x2a2d33, 0.7);
-  const shirt = paint(0xe9e3d3, 0.9);
+  const shirt = paint(0xe9e3d3, 0.92);
+  const pouch = paint(0x4a5236, 0.9);
 
-  // Body: shirt, a vest in their colour, a belt, and a backpack.
+  // Body: shirt, a vest in their colour with pouches, a belt with a buckle, and a backpack.
   part(group, capsule, shirt, [0, 1.18, 0], [0.22, 0.22, 0.16]);
-  part(group, cube, team, [0, 1.22, 0], [0.47, 0.42, 0.34]);
+  part(group, capsule, team, [0, 1.2, 0], [0.235, 0.16, 0.175]);
+  for (const x of [-0.11, 0, 0.11]) part(group, cube, pouch, [x, 1.1, 0.17], [0.09, 0.11, 0.05]);
+  part(group, capsule, pants, [0, 0.9, 0], [0.21, 0.1, 0.15], [0, 0, Math.PI / 2]);
   part(group, cube, strap, [0, 0.96, 0], [0.45, 0.07, 0.31]);
-  part(group, cube, paint(0x55613f, 0.9), [0, 1.22, -0.25], [0.34, 0.38, 0.16]);
-  part(group, cube, strap, [0, 1.38, 0.17], [0.47, 0.05, 0.02]);
+  part(group, cube, paint(0xd9b23a, 0.3, 0.8), [0, 0.96, 0.157], [0.07, 0.05, 0.01]);
+  part(group, capsule, paint(0x55613f, 0.9), [0, 1.24, -0.24], [0.17, 0.12, 0.09]);
+  part(group, cube, paint(0x45502f, 0.9), [0, 1.08, -0.32], [0.22, 0.1, 0.06]);
+  for (const side of [-1, 1]) part(group, cube, strap, [side * 0.12, 1.3, 0], [0.05, 0.3, 0.36]);
+  part(group, rod, skin, [0, 1.47, 0], [0.065, 0.1, 0.065]);
 
   const head = pivot(group, 0, 1.6, 0);
   part(head, ball, skin, [0, 0, 0], [0.15, 0.17, 0.155]);
-  for (const side of [-1, 1]) part(head, ball, paint(0x1a1a1a, 0.3), [side * 0.055, 0.02, 0.14], [0.018, 0.022, 0.012]);
-  // A helmet in their colour, with goggles pushed up.
-  part(head, ball, team, [0, 0.06, -0.01], [0.175, 0.15, 0.18]);
-  part(head, cube, team, [0, 0.03, 0.13], [0.3, 0.035, 0.1]);
-  part(head, rod, paint(0x6fd3ff, 0.15, 0.2), [0, 0.12, 0.13], [0.11, 0.04, 0.04], [0, 0, Math.PI / 2]);
+  part(head, ball, skin, [0, -0.025, 0.155], [0.03, 0.035, 0.03]);
+  for (const side of [-1, 1]) part(head, ball, skin, [side * 0.15, 0, 0], [0.025, 0.045, 0.03]);
+  // A big goofy grin.
+  part(head, ball, paint(0x5a1f1f, 0.6), [0, -0.085, 0.12], [0.06, 0.022, 0.03]);
+  const eyes = [googlyEye(head, -0.06), googlyEye(head, 0.06)];
+  const hatTick = hat(head, look, team);
 
   const legs = [-1, 1].map((side) => {
     const leg = pivot(group, side * 0.12, 0.92, 0);
     part(leg, capsule, pants, [0, -0.25, 0], [0.085, 0.3, 0.085]);
     const knee = pivot(leg, 0, -0.47, 0);
     part(knee, capsule, pants, [0, -0.2, 0], [0.075, 0.24, 0.075]);
+    part(knee, ball, pants, [0, 0, 0.04], [0.07, 0.06, 0.05]);
     part(knee, cube, boots, [0, -0.41, 0.05], [0.13, 0.1, 0.26]);
+    part(knee, cube, paint(0x15120f, 0.9), [0, -0.455, 0.05], [0.14, 0.03, 0.28]);
     return { leg, knee };
   });
 
@@ -157,19 +292,24 @@ export function createPerson(color: string, look: number): PersonModel {
     [1, [0.2, -0.1, 0.12], [-1.25, 0, 0.35]],
     [-1, [-0.12, -0.08, 0.2], [-1.4, 0, -0.6]],
   ] as const) {
-    part(aim, capsule, team, [side * 0.22, -0.02, 0.02], [0.08, 0.08, 0.08]);
+    part(aim, capsule, team, [side * 0.22, -0.02, 0.02], [0.085, 0.085, 0.085]);
     part(aim, capsule, shirt, at as Vec, [0.06, 0.26, 0.06], turn as Vec);
   }
   const hands = pivot(aim, 0.03, -0.14, 0.36);
-  part(hands, ball, skin, [0.04, -0.02, -0.06], [0.05, 0.05, 0.05]);
-  part(hands, ball, skin, [-0.02, 0, 0.12], [0.05, 0.05, 0.05]);
+  const glove = paint(0x2b2520, 0.8);
+  part(hands, ball, glove, [0.04, -0.02, -0.06], [0.052, 0.052, 0.052]);
+  part(hands, ball, glove, [-0.02, 0, 0.12], [0.052, 0.052, 0.052]);
   const guns = new Map<WeaponId, GunModel>();
   let held: GunModel | null = null;
+  let last = performance.now();
 
   return {
     group,
     aim,
     pose({ stride, pace, pitch, weapon, airborne, hurt }) {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
       const swing = Math.sin(stride * 1.7) * pace * 0.75;
       legs.forEach(({ leg, knee }, i) => {
         const side = i ? 1 : -1;
@@ -179,6 +319,9 @@ export function createPerson(color: string, look: number): PersonModel {
       aim.rotation.x = -pitch * 0.85;
       head.rotation.x = -pitch * 0.4;
       group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20);
+      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0);
+      for (const eye of eyes) eye(dt, shake);
+      hatTick(dt);
       let gun = guns.get(weapon);
       if (!gun) {
         gun = createGun(weapon);

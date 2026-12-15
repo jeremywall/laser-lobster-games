@@ -30,7 +30,7 @@ export const SPECS: Record<WeaponId, WeaponSpec> = {
   shotgun: { name: 'Shotgun', every: 0.85, damage: 11, pellets: 8, spread: 0.09, range: 30 },
   sniper: { name: 'Sniper', every: 1.2, damage: 90, pellets: 1, spread: 0, range: 260 },
   rpg: { name: 'RPG', every: 1.4, damage: 85, pellets: 1, spread: 0, range: 200 },
-  flame: { name: 'Flamethrower', every: 0.05, damage: 3.5, pellets: 1, spread: 0.22, range: 11 },
+  flame: { name: 'Flamethrower', every: 0.05, damage: 5, pellets: 1, spread: 0.22, range: 18 },
 };
 
 export const ROCKET_SPEED = 45;

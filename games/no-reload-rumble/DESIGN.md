@@ -2,8 +2,9 @@
 
 Drop in, grab gear, and be the last one standing. Ammo never runs out!
 
-Levi's idea: a first-person battle royale (three.js), with graphics a little above cartoonish.
-1 to 8 players, with bots.
+Levi's idea: a first-person battle royale (three.js). The graphics lean realistic (brick,
+glass, grass, shiny cars) but stay silly: everyone has googly eyes and a goofy hat, and rubber
+ducks turn up in odd places. 1 to 8 players, with bots.
 
 ## A game
 
@@ -65,7 +66,7 @@ shoot is the only limit. Pressing R just says so.
 | Shotgun | 1 every 0.85 s | 8 pellets × 11 | 0.09 rad | 30 | Pellets lose up to half their damage with distance. |
 | Sniper | 1 every 1.2 s | 90 | none | 260 | Right mouse or Z zooms. |
 | RPG | 1 every 1.4 s | Up to 85 | none | 200 | The rocket flies at 45 a second and blows up on walls, the ground, or people. The blast reaches 5.5 units and does 40% at its edge. |
-| Flamethrower | 20 times a second | 3.5 | 0.22 rad cone | 11 | Burns everyone in the cone who isn't behind a wall. |
+| Flamethrower | 20 times a second | 5 | 0.22 rad cone | 18 | Burns everyone in the cone who isn't behind a wall. |
 
 - **Hitting people:** shots hit a standing cylinder 0.75 units wide from the feet to just over
   the head. It's a little generous, so hits feel fair.
@@ -114,7 +115,7 @@ middle, so each circle fits inside the last.
 - **Keyboard:** WASD or arrows move. Space jumps, F or Enter fires, 1–5 pick a weapon, and
   Q and E swap through the ones you have.
 - **Mouse:** click the game to lock the pointer, then move to aim and hold the left button to
-  fire. The right button zooms with the sniper, and the wheel swaps weapons. Escape lets go of
+  fire. The right button zooms with the sniper, and you can fire while zoomed. The wheel swaps weapons. Escape lets go of
   the pointer. If the browser won't lock it, dragging aims instead.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
@@ -146,8 +147,8 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
 - **Bursts:** they fire for 0.8–1.8 s, then rest for 0.8–1.8 s.
 - **Aim:** it wobbles, starting 0.13 radians off and settling to 0.045 the longer they track
   someone.
-- **Weapons:** they swap to whatever they have that suits the distance: the flamethrower or
-  shotgun up close, the SMG or RPG in the middle, and the sniper far away.
+- **Weapons:** they swap to whatever they have that suits the distance: the flamethrower
+  (under 14 units) or shotgun up close, the SMG or RPG in the middle, and the sniper far away.
 - **Getting around:** they head for the zone first, then for pickups they need within 45 units,
   then wander inside the next circle. They strafe while fighting, step around anything in the
   way, hop over low things, and jump and sidestep when stuck.
@@ -228,22 +229,39 @@ Some sounds come from elsewhere:
 
 ### Drawing
 
-- **The map** is a handful of merged meshes (`world.ts`): ground, walls with windows, plain
-  boxes, crates, rocks and logs. Trees are instanced, with one mesh per part for each kind.
-- **Looks:** standard materials with ACES tone mapping, a gradient sky, fog that suits each
-  map, and a sun whose shadows follow you around.
+- **The map** is a few dozen merged meshes (`world.ts`), one for each kind of surface: road,
+  paving, lawn, sand, gravel, brick with windows, shop fronts, siding, shingles, boards, hedges,
+  crates, car paint, glass, lamps, rocks, logs and tyres. Trees and grass tufts are instanced.
+- **Surfaces** are drawn on canvases when the map loads (`textures.ts`), so the game downloads
+  no pictures. Most are pale and take their colour from the faces they're on, so one brick
+  texture serves every building. Each one doubles as its own bump map. Windows have a roughness
+  map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
+  curtain, a plant, a light on, or a cat.
+- **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
+  which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
+  mapping, and fog that suits each map.
+- **Sky:** a gradient with a glowing sun and puffy clouds that drift slowly round.
+- **Silly bits:** rubber ducks sit on some rooftop air conditioners, some car roofs and every
+  fountain.
+- **People** (`models.ts`) are built from simple shapes. Everyone has googly eyes whose pupils
+  fall to the bottom and rattle about when they run or get hit, and a hat in their colour, by
+  their place in the lobby: a helmet with goggles, a propeller beanie (it spins), a party hat,
+  a viking helmet, a cowboy hat or a chef's hat. Hats are only for show and don't change hits.
+- **Guns** are metal with bright toy-coloured bits: orange tips, grips and stripes.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
   far away and strong near the edge, and the screen goes purple while you're outside it.
 - **Names** over heads show within 60 units, and walls hide them, so they never give away
   where someone is hiding.
-- **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing
-  and no shadows. Any device that can't keep up lowers its own pixel count as it goes.
+- **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing,
+  no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
 
 ## Known issues
 
-- **Locking the mouse** hasn't been tried with a real click yet. Automated testing can't lock
+- **Locking the mouse** hasn't been tried with a real click yet, and neither has firing while
+  holding the right button to zoom. The browser reports a second button only as a mouse move,
+  so the controls read which buttons are held from every mouse event. Automated testing can't lock
   the pointer, so only keyboard aiming and firing have been checked in a browser.
 - **Rockets and the flamethrower** have tests but haven't been checked by eye in a browser.
 - **House roofs:** the top of a pitched roof doesn't stop shots, because houses are solid only
