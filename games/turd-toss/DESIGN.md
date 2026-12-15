@@ -5,7 +5,7 @@ Apes in the jungle fling poop at each other. Last ape standing wins!
 A 3D, third-person brawl: everyone is a different colour of ape, and the camera follows yours from
 behind. 2 to 8 players, with bots. In the game browser it's tagged Party and Action
 (`src/manifest.ts`). It's meant to be silly and friendly for 8-year-olds: cartoon poop with a face,
-hearts instead of health bars, no gore. It came from issue #39.
+hearts instead of health bars, no gore. It came from issue #39; issue #41 made it easier to steer and aim and made rounds last longer.
 
 ## A game
 
@@ -14,11 +14,11 @@ hearts instead of health bars, no gore. It came from issue #39.
 | Phase | How long | What happens |
 |---|---|---|
 | `ready` | 5 s before the first round, 3 s before the others | Apes stand in a ring facing the middle and can already move. The banner reads "Round N…" or "Final round…", then the countdown. |
-| `play` | Until the round ends, at most 150 s | Throw poop, grab power-ups, stay out of the storm. The clock counts up. |
+| `play` | Until the round ends, at most 240 s | Throw poop, grab power-ups, stay out of the storm. The clock counts up. |
 | `roundOver` | 3 s | Who is the top ape. |
 | `done` | 6 s | The winner, then back to the lobby. |
 
-A round ends when one ape is left (or none), or after 150 seconds (the storm normally ends it
+A round ends when one ape is left (or none), or after 240 seconds (the storm normally ends it
 long before).
 
 ## Rules
@@ -27,30 +27,30 @@ long before).
 
 - A round ground of radius 40 units, with palm trees and bushes around it (just scenery).
 - Apes have radius 1.6, and can't walk through each other or off the edge.
-- They walk at 13 units a second, 20 with Banana Boost, and 60% of walking speed backwards. They turn
-  at 2.8 radians a second.
+- They walk at 11 units a second, 17 with Banana Boost, and 60% of walking speed backwards. They turn
+  at 2.0 radians a second.
 
 ### Throwing poop
 
-- **Poop is infinite, but there's a reload:** after a throw you wait 1.3 s for a fresh one. A poop
+- **Poop is infinite, but there's a reload:** after a throw you wait 1 s for a fresh one. A poop
   in hand is drawn raised above the ape's shoulder, and the Toss button fills while it loads.
 - A poop flies straight at 42 units a second for up to 55 units. It arcs a little, but that's just for
   looks: it hits the first other ape whose body it passes through (radius 1.6 + 0.9). It misses
   nobody by flying over them, and its thrower can't be hit by it.
-- **Aim help:** if someone is within about 12° of where you're facing (and in range), the throw bends
+- **Aim help:** if someone is within about 23° of where you're facing (and in range), the throw bends
   to hit them. Without it, small kids on touch screens could never hit anyone.
-- A hit takes one **heart**. Everyone starts with 3 (at most 5). After a hit you're safe for 1 s and
+- A hit takes one **heart**. Everyone starts with 5 (at most 7). After a hit you're safe for 1 s and
   flash; poops landing then just splat on the floor.
 - Out of hearts and you're out for the round: you vanish, the camera follows the first ape still in,
   and you wait.
 
 ### The storm
 
-- For the first 20 s the sky is clear (it darkens as the storm builds).
-- Then a calm circle shrinks from the whole ground to a radius of 7 over 60 s.
+- For the first 35 s the sky is clear (it darkens as the storm builds).
+- Then a calm circle shrinks from the whole ground to a radius of 7 over 90 s.
 - Outside the circle (shown with a glowing purple edge and dark swirly ground) you lose a heart every
   2 s, starting 2 s after you step out. A coconut shield doesn't help against the storm.
-- The calm circle's tiny final size means the storm ends every round by about 80–90 s.
+- The calm circle's tiny final size means the storm ends every round by about 130–140 s.
 
 ### Power-ups
 
@@ -60,9 +60,9 @@ long before).
 | Power | Does | Lasts |
 |---|---|---|
 | 🥥 Coconut Shield | Blocks one splat, then 0.6 s safe | Until used |
-| 🍌 Banana Boost | Run at 20 instead of 13 | 6 s |
+| 🍌 Banana Boost | Run at 17 instead of 11 | 6 s |
 | 💩 Triple Toss | Each throw is three poops, 15° apart | 8 s |
-| ❤️ Heart | Get a heart back (not picked up at 5 hearts) | Instant |
+| ❤️ Heart | Get a heart back (not picked up at 7 hearts) | Instant |
 
 ### Scoring
 
@@ -74,7 +74,7 @@ long before).
 
 - **Keyboard:** W and S (or the up and down arrows) walk forward and back, A and D (or left and
   right) turn. Space throws.
-- **Mouse or touch:** drag anywhere: a joystick appears under your finger. Up walks, left and right
+- **Mouse or touch:** drag anywhere: a joystick appears under your finger (a big, gentle one, with a small dead zone). Up walks, left and right
   turn. There's a big Toss button.
 - **Aiming:** the white dots on the ground show which way you throw.
 - **Lost connection:** if a player's browser goes quiet for 1.5 s, their ape stops.
@@ -103,13 +103,13 @@ Most settings are at the top of `src/match.ts`. Sizes, speeds and the storm star
 | Setting | Value |
 |---|---|
 | `ROUNDS` | 3 |
-| `MAX_ROUND` | 150 s |
-| `RELOAD` | 1.3 s |
-| `HEARTS` / `MAX_HEARTS` | 3 / 5 |
-| `AIM_ASSIST` | 0.22 rad |
+| `MAX_ROUND` | 240 s |
+| `RELOAD` | 1 s |
+| `HEARTS` / `MAX_HEARTS` | 5 / 7 |
+| `AIM_ASSIST` | 0.4 rad |
 | `FAN` (Triple Toss) | 0.26 rad |
 | `SAFE_AFTER_HIT` | 1 s |
-| `STORM_START` / `STORM_SHRINK` / `STORM_MIN` | 20 s / 60 s / 7 units |
+| `STORM_START` / `STORM_SHRINK` / `STORM_MIN` | 35 s / 90 s / 7 units |
 | `STORM_HURT` | a heart every 2 s |
 | `PICKUP_EVERY` / `MAX_PICKUPS` / `PICKUP_LASTS` | 6 s / 3 / 15 s |
 | `POOP_SPEED` / `POOP_RANGE` | 42 / 55 units |

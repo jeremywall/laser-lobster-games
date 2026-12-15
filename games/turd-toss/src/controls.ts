@@ -8,7 +8,7 @@ export interface Controls {
   destroy(): void;
 }
 
-const STICK_SIZE = 44;
+const STICK_SIZE = 60;
 
 export function createControls(area: HTMLElement, stick: HTMLElement, onThrow: () => void): Controls {
   const held = new Set<string>();
@@ -59,7 +59,7 @@ export function createControls(area: HTMLElement, stick: HTMLElement, onThrow: (
     const shrink = Math.max(1, Math.hypot(x, y));
     const dead = (n: number) => (Math.abs(n) < 0.2 ? 0 : n);
     // Ignore tiny wobbles. Turning is a bit hair-trigger, so it saturates a little sooner.
-    dragSteer = { turn: Math.max(-1, Math.min(1, dead(x / shrink) * 1.4)), walk: -dead(y / shrink) };
+    dragSteer = { turn: Math.max(-1, Math.min(1, dead(x / shrink) * 1.1)), walk: -dead(y / shrink) };
     stick.style.setProperty('--x', `${(x / shrink) * STICK_SIZE}px`);
     stick.style.setProperty('--y', `${(y / shrink) * STICK_SIZE}px`);
   }

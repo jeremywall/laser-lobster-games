@@ -11,18 +11,18 @@ const READY = 3;
 const ROUND_OVER = 3;
 const DONE = 6;
 /** A round this long ends with everyone left sharing the glory. The storm ends it sooner. */
-const MAX_ROUND = 150;
+const MAX_ROUND = 240;
 /** The wait for a fresh poop after a throw. */
-export const RELOAD = 1.3;
+export const RELOAD = 1.0;
 /** A throw bends toward a friend this close to where you're aiming, in radians. */
-const AIM_ASSIST = 0.22;
+const AIM_ASSIST = 0.4;
 /** Triple Toss throws these angles apart, in radians. */
 const FAN = 0.26;
 /** After a splat you're safe this long, or this long after a coconut breaks. */
 const SAFE_AFTER_HIT = 1;
 const SAFE_AFTER_COCONUT = 0.6;
 /** Calm circle: full size until STORM_START, then shrinks to STORM_MIN over STORM_SHRINK. */
-const STORM_SHRINK = 60;
+const STORM_SHRINK = 90;
 const STORM_MIN = 7;
 /** Outside the calm circle you lose a heart this often, and get a head start of the same. */
 const STORM_HURT = 2;

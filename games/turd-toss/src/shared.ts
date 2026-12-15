@@ -5,22 +5,22 @@ export const TICK_MS = 50;
 /** The ground is a circle of this radius, in made-up units, centred on (0, 0). */
 export const ARENA = 40;
 export const APE_RADIUS = 1.6;
-export const WALK_SPEED = 13;
-export const FAST_SPEED = 20;
+export const WALK_SPEED = 11;
+export const FAST_SPEED = 17;
 /** Walking backwards is slower. */
 export const BACK_FACTOR = 0.6;
 /** Radians a second. */
-export const TURN_SPEED = 2.8;
+export const TURN_SPEED = 2.0;
 
 /** Seconds into a round before the storm arrives and the calm circle starts to shrink. */
-export const STORM_START = 20;
+export const STORM_START = 35;
 
 export const POOP_SPEED = 42;
 export const POOP_RANGE = 55;
 export const POOP_RADIUS = 0.9;
 /** Hearts everyone starts with, and the most they can have. */
-export const HEARTS = 3;
-export const MAX_HEARTS = 5;
+export const HEARTS = 5;
+export const MAX_HEARTS = 7;
 
 export type Power = 'shield' | 'fast' | 'triple' | 'heal';
 export const POWERS: Record<Power, { icon: string; name: string; does: string }> = {

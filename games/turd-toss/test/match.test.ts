@@ -117,7 +117,7 @@ test('walking and turning follow the steering, and stop when the player goes qui
   assert.ok(match.apes[0]!.x > x + 4 && Math.abs(match.apes[0]!.z - z) < 0.01);
   match.steer('a', 1, 0);
   run(match, 0.5);
-  assert.ok(match.apes[0]!.angle > 1);
+  assert.ok(match.apes[0]!.angle > 0.9);
   const stopped = match.apes[0]!.angle;
   run(match, 2);
   assert.ok(match.apes[0]!.angle < stopped + 3);
@@ -142,13 +142,13 @@ test('the storm shrinks the circle and hurts apes outside it', () => {
   assert.equal(match.safeRadius, ARENA);
   match.apes[0]!.x = match.apes[0]!.z = 0;
   match.apes[1]!.x = match.apes[1]!.z = 0.5;
-  run(match, 20 + 60);
+  run(match, 35 + 90);
   assert.ok(match.safeRadius < 8);
   match.apes[0]!.x = 20;
   match.apes[0]!.z = 0;
   match.apes[1]!.x = 0;
   match.apes[1]!.z = 0;
-  run(match, 7);
+  run(match, 11);
   assert.equal(match.apes[0]!.alive, false);
   assert.equal(match.apes[1]!.alive, true);
 });
