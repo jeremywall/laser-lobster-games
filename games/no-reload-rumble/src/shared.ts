@@ -1,0 +1,151 @@
+/** Everything the server and the browser must agree on. */
+
+import type { MapKind } from './arena.ts';
+
+export const TICK_MS = 50;
+export const MAX_HP = 100;
+export const MAX_SHIELD = 50;
+export const MAX_ARMOR = 50;
+/** Armor soaks up this share of each hit, until it runs out. */
+export const ARMOR_SOAKS = 0.5;
+
+export type WeaponId = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame';
+/** In slot order: key 1 is the SMG, and so on. */
+export const WEAPONS: WeaponId[] = ['smg', 'shotgun', 'sniper', 'rpg', 'flame'];
+
+export interface WeaponSpec {
+  name: string;
+  /** Seconds between shots. Ammo never runs out, so this is the only limit. */
+  every: number;
+  /** Per pellet, or the most a rocket's blast can do. */
+  damage: number;
+  pellets: number;
+  /** How far shots wander from where you aim, in radians. */
+  spread: number;
+  range: number;
+}
+
+export const SPECS: Record<WeaponId, WeaponSpec> = {
+  smg: { name: 'SMG', every: 0.1, damage: 8, pellets: 1, spread: 0.035, range: 70 },
+  shotgun: { name: 'Shotgun', every: 0.85, damage: 11, pellets: 8, spread: 0.09, range: 30 },
+  sniper: { name: 'Sniper', every: 1.2, damage: 90, pellets: 1, spread: 0, range: 260 },
+  rpg: { name: 'RPG', every: 1.4, damage: 85, pellets: 1, spread: 0, range: 200 },
+  flame: { name: 'Flamethrower', every: 0.05, damage: 3.5, pellets: 1, spread: 0.22, range: 11 },
+};
+
+export const ROCKET_SPEED = 45;
+export const BLAST_RADIUS = 5.5;
+
+export type PickupKind = 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor';
+export const PICKUPS: PickupKind[] = ['shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor'];
+/** How much a health, shield, or armor pickup gives. */
+export const BOOST = { health: 40, shield: 25, armor: 25 } as const;
+
+/** What the vote at the start offers. The last one picks for you. */
+export const CHOICES = ['city', 'island', 'suburbs', 'forest', 'random'] as const;
+export type Choice = (typeof CHOICES)[number];
+export const CHOICE_NAMES: Record<Choice, string> = {
+  city: 'City', island: 'Island', suburbs: 'Suburbs', forest: 'Forest', random: 'Random',
+};
+
+export type Phase = 'pick' | 'ready' | 'play' | 'done';
+
+export interface PlayerView {
+  id: string;
+  alive: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vy: number;
+  yaw: number;
+  /** Looking up (+) or down (-), in radians. */
+  pitch: number;
+  hp: number;
+  shield: number;
+  armor: number;
+  /** Index into WEAPONS. */
+  weapon: number;
+  /** A bit for each weapon in WEAPONS that they've picked up. */
+  owned: number;
+  firing: boolean;
+  /** Still floating down at the start. */
+  gliding: boolean;
+  kills: number;
+  /** 1 for the winner, 2 for the last one knocked out, and so on. 0 while still in. */
+  place: number;
+  /** Who knocked them out: a player id, 'zone', or '' while they're still in. */
+  by: string;
+  /** The last `n` the server got from them, so their browser can work out the delay. */
+  seen: number;
+}
+
+export interface Zone {
+  /** The safe circle right now. */
+  x: number;
+  z: number;
+  r: number;
+  /** Where it's heading next. */
+  nx: number;
+  nz: number;
+  nr: number;
+  shrinking: boolean;
+  /** Seconds until it next starts shrinking, or 0 while it is. */
+  wait: number;
+  /** Damage a second outside it. */
+  hurts: number;
+}
+
+export interface State {
+  phase: Phase;
+  /**
+   * When this state was due, in milliseconds since the round began. Ticks run TICK_MS apart
+   * on the clock (see pace.ts), but after a long stall the server skips ahead, so browsers
+   * space states by this rather than by counting them or by when they arrived.
+   */
+  at: number;
+  /** Seconds left in this phase. While playing, it's seconds left before time runs out. */
+  clock: number;
+  /** Index into CHOICES for each player who has voted. */
+  votes: Record<string, number>;
+  /** The map, once chosen. Every browser builds the same one from the seed. */
+  map: { kind: MapKind; seed: number } | null;
+  players: PlayerView[];
+  zone: Zone | null;
+  /** Which of the map's pickup spots are empty right now. */
+  gone: number[];
+  /** Things knocked-out players left behind: [id, index into PICKUPS, x, y, z]. */
+  drops: [number, number, number, number, number][];
+  /** [id, x, y, z, yaw, pitch] */
+  rockets: [number, number, number, number, number, number][];
+  /** What happened this tick. */
+  shots: Shot[];
+  /** [by, on, damage] */
+  hits: [string, string, number][];
+  /** Rocket blasts: [x, y, z] */
+  booms: [number, number, number][];
+  /** [by, on, weapon]: `by` is 'zone' and `weapon` is -1 when the zone did it. */
+  outs: [string, string, number][];
+  /** Started with one player, so it's about surviving rather than winning. */
+  solo: boolean;
+}
+
+/** [shooter, weapon, from x, y, z, to x, y, z] */
+export type Shot = [string, number, number, number, number, number, number, number];
+
+export type Action =
+  | { vote: number }
+  /**
+   * `move` is [x, z] across the ground, never longer than 1. `aim` is [yaw, pitch].
+   * `view` is the server time, in `at` units, that the player's screen was showing.
+   */
+  | { move: [number, number]; aim: [number, number]; fire: boolean; n: number; view: number }
+  | { press: 'jump' }
+  | { weapon: number };
+
+/** The way a yaw and pitch point. A yaw of 0 faces +z. */
+export function aimDirection(yaw: number, pitch: number): [number, number, number] {
+  const flat = Math.cos(pitch);
+  return [Math.sin(yaw) * flat, Math.sin(pitch), Math.cos(yaw) * flat];
+}
+
+export const hasWeapon = (owned: number, weapon: number) => (owned & (1 << weapon)) !== 0;

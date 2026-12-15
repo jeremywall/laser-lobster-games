@@ -1,0 +1,1262 @@
+import * as THREE from 'three';
+import type { ClientGame, Player } from '@lobster/game-sdk';
+import { buildArena, canSee, rayHit } from './arena.ts';
+import type { Arena } from './arena.ts';
+import { createControls } from './controls.ts';
+import type { Press } from './controls.ts';
+import { cuesFor } from './cues.ts';
+import { createMap } from './map.ts';
+import { hitPerson } from './match.ts';
+import { createGun, createLabel, createPerson, createPickup, paint } from './models.ts';
+import type { GunModel } from './models.ts';
+import { angleTo, clamp, EYE } from './physics.ts';
+import { Self } from './self.ts';
+import {
+  aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
+  TICK_MS, WEAPONS,
+} from './shared.ts';
+import type { Action, PlayerView, State, WeaponId } from './shared.ts';
+import { createSounds } from './sounds.ts';
+import './style.css';
+import { createWorld, disposeAll } from './world.ts';
+import type { World } from './world.ts';
+
+/** Others are drawn slightly in the past, so there's always a next spot to glide to. */
+const DELAY_MS = TICK_MS * 2;
+/** The server ignores players who send too much, so space messages out. */
+const SEND_EVERY_MS = 50;
+const REPEAT_MS = 400;
+const EASY_KEY = 'no-reload-rumble-easy-controls';
+/** How fast easy controls turn you, in radians a second. */
+const EASY_TURN = 2.2;
+const MOUSE_TURN = 0.0022;
+const TOUCH_TURN = 0.006;
+const FOV = 75;
+const ZOOM_FOV = 22;
+/** Names further away than this aren't shown. */
+const LABEL_RANGE = 60;
+
+const ICONS: Record<WeaponId, string> = { smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', flame: '🔥' };
+const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
+  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', random: '🎲',
+};
+/** How far each shot kicks the view up, in radians. */
+const KICK: Record<WeaponId, number> = { smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, flame: 0 };
+
+function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  parent.append(node);
+  return node;
+}
+
+function setText(node: HTMLElement, text: string) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const mixAngle = (a: number, b: number, t: number) => a + angleTo(a, b) * t;
+const clock = (seconds: number) => {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+type Spot = { x: number; y: number; z: number; yaw: number; pitch: number };
+
+/** One player's body, with their name and their parachute. */
+function createActor(player: Player, look: number, scene: THREE.Scene) {
+  const root = new THREE.Group();
+  const person = createPerson(player.color, look);
+  const label = createLabel(player.name, player.color);
+  label.position.y = 2.35;
+  const chute = new THREE.Group();
+  const canopy = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4),
+    new THREE.MeshStandardMaterial({ color: player.color, roughness: 0.6, side: THREE.DoubleSide }),
+  );
+  canopy.scale.y = 0.55;
+  canopy.position.y = 4.4;
+  const cord = new THREE.MeshBasicMaterial({ color: 0xeeeeee });
+  for (const [x, z] of [[1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]] as const) {
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3.2), cord);
+    line.position.set(x / 2, 2.9, z / 2);
+    line.rotation.set(-z * 0.25, 0, x * 0.25);
+    chute.add(line);
+  }
+  chute.add(canopy);
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(1.05, 20, 14),
+    new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  glow.position.y = 0.95;
+  glow.scale.set(0.75, 1.05, 0.75);
+  root.add(person.group, label, chute, glow);
+  scene.add(root);
+
+  let last: { x: number; z: number } | null = null;
+  let stride = 0;
+  let pace = 0;
+  let hurt = 0;
+  let shieldFlash = 0;
+
+  return {
+    root,
+    person,
+    show(at: Spot, view: PlayerView, dt: number, nearby: boolean) {
+      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      last = { x: at.x, z: at.z };
+      stride += moved;
+      pace += ((moved / Math.max(dt, 0.001) > 1.5 ? 1 : 0) - pace) * (1 - Math.exp(-10 * dt));
+      hurt = Math.max(0, hurt - dt * 3);
+      shieldFlash = Math.max(0, shieldFlash - dt * 2.5);
+      root.visible = true;
+      root.position.set(at.x, at.y, at.z);
+      root.rotation.y = at.yaw;
+      person.pose({
+        stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt,
+      });
+      chute.visible = view.gliding;
+      label.visible = nearby;
+      (glow.material as THREE.MeshBasicMaterial).opacity = shieldFlash * 0.45;
+    },
+    ouch(shielded: boolean) {
+      hurt = 1;
+      if (shielded) shieldFlash = 1;
+    },
+    hide() {
+      root.visible = false;
+      last = null;
+    },
+  };
+}
+
+/** Short-lived bright things: tracers, flashes, fire, smoke, and sparks. */
+function createEffects(scene: THREE.Scene) {
+  const up = new THREE.Vector3(0, 1, 0);
+  const tracers = Array.from({ length: 48 }, () => {
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(1, 1, 1, 5).translate(0, 0.5, 0),
+      new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, left: 0, lasts: 1 };
+  });
+  let nextTracer = 0;
+
+  const flashes = Array.from({ length: 6 }, () => {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 16, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    mesh.visible = false;
+    scene.add(mesh);
+    return { mesh, left: 0 };
+  });
+  let nextFlash = 0;
+
+  interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; lasts: number; size: number; grow: number; fall: number; color: THREE.Color }
+  const POOL = 700;
+  const make = (blending: THREE.Blending, opacity: number) => {
+    const mesh = new THREE.InstancedMesh(
+      new THREE.IcosahedronGeometry(1, 0),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity, blending, depthWrite: false }),
+      POOL,
+    );
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    mesh.setColorAt(0, new THREE.Color());
+    scene.add(mesh);
+    return { mesh, bits: [] as Bit[] };
+  };
+  const fire = make(THREE.AdditiveBlending, 0.85);
+  const smoke = make(THREE.NormalBlending, 0.45);
+  const spot = new THREE.Object3D();
+
+  function add(into: typeof fire, bit: Omit<Bit, 'color' | 'lasts'> & { color: number }) {
+    if (into.bits.length >= POOL) into.bits.shift();
+    into.bits.push({ ...bit, lasts: bit.left, color: new THREE.Color(bit.color) });
+  }
+  function step(into: typeof fire, dt: number) {
+    into.bits = into.bits.filter((b) => (b.left -= dt) > 0);
+    into.bits.forEach((b, i) => {
+      b.vy -= b.fall * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      const t = b.left / b.lasts;
+      spot.position.set(b.x, b.y, b.z);
+      spot.scale.setScalar(Math.max(0.01, b.size * (1 + b.grow * (1 - t)) * (into === fire ? Math.min(1, t * 2.5) : 1)));
+      spot.rotation.set(b.left * 5, b.left * 3, 0);
+      spot.updateMatrix();
+      into.mesh.setMatrixAt(i, spot.matrix);
+      into.mesh.setColorAt(i, b.color);
+    });
+    into.mesh.count = into.bits.length;
+    into.mesh.instanceMatrix.needsUpdate = true;
+    if (into.mesh.instanceColor) into.mesh.instanceColor.needsUpdate = true;
+  }
+
+  const ball = () => (Math.random() - 0.5) * 2;
+  return {
+    tracer(from: THREE.Vector3, to: THREE.Vector3, width = 0.03, lasts = 0.08, color = 0xfff1a8) {
+      const t = tracers[nextTracer++ % tracers.length]!;
+      const dir = to.clone().sub(from);
+      const length = dir.length();
+      if (length < 0.1) return;
+      t.mesh.position.copy(from);
+      t.mesh.quaternion.setFromUnitVectors(up, dir.normalize());
+      t.mesh.scale.set(width, length, width);
+      (t.mesh.material as THREE.MeshBasicMaterial).color.set(color);
+      t.mesh.visible = true;
+      t.left = t.lasts = lasts;
+    },
+    flash(at: THREE.Vector3, size: number) {
+      const f = flashes[nextFlash++ % flashes.length]!;
+      f.mesh.position.copy(at);
+      f.mesh.scale.setScalar(size);
+      f.mesh.visible = true;
+      f.left = 0.06;
+    },
+    /** A ball of fire and smoke. */
+    boom(x: number, y: number, z: number) {
+      for (let i = 0; i < 46; i++) {
+        const speed = 4 + Math.random() * 9;
+        const [dx, dy, dz] = [ball(), ball() * 0.6 + 0.5, ball()];
+        const length = Math.hypot(dx, dy, dz) || 1;
+        add(fire, {
+          x, y, z, vx: (dx / length) * speed, vy: (dy / length) * speed, vz: (dz / length) * speed,
+          left: 0.35 + Math.random() * 0.35, size: 0.5 + Math.random() * 0.6, grow: 1.5, fall: 4,
+          color: [0xffd34f, 0xff8a2a, 0xff5a1f][i % 3]!,
+        });
+      }
+      for (let i = 0; i < 22; i++) {
+        add(smoke, {
+          x: x + ball(), y: y + Math.random(), z: z + ball(), vx: ball() * 2.5, vy: 1.5 + Math.random() * 2.5, vz: ball() * 2.5,
+          left: 1.2 + Math.random() * 0.9, size: 0.9 + Math.random() * 0.7, grow: 2.2, fall: -0.5, color: 0x5c5c5c,
+        });
+      }
+      const f = flashes[nextFlash++ % flashes.length]!;
+      f.mesh.position.set(x, y, z);
+      f.mesh.scale.setScalar(BLAST_RADIUS * 0.6);
+      f.mesh.visible = true;
+      f.left = 0.12;
+    },
+    /** Fire from a flamethrower nozzle. */
+    flame(from: THREE.Vector3, dir: THREE.Vector3, count: number) {
+      for (let i = 0; i < count; i++) {
+        const speed = 16 + Math.random() * 6;
+        add(fire, {
+          x: from.x, y: from.y, z: from.z,
+          vx: (dir.x + ball() * 0.16) * speed, vy: (dir.y + ball() * 0.16) * speed + 0.8, vz: (dir.z + ball() * 0.16) * speed,
+          left: 0.42 + Math.random() * 0.15, size: 0.18 + Math.random() * 0.12, grow: 5, fall: -2,
+          color: [0xffe08a, 0xff9a2e, 0xff5a1f, 0xffc24f][i % 4]!,
+        });
+      }
+    },
+    /** A trail behind a rocket. */
+    puff(x: number, y: number, z: number) {
+      add(smoke, { x, y, z, vx: ball() * 0.4, vy: 0.4, vz: ball() * 0.4, left: 0.8, size: 0.25, grow: 3, fall: 0, color: 0xc9c9c9 });
+      add(fire, { x, y, z, vx: 0, vy: 0, vz: 0, left: 0.08, size: 0.2, grow: 0, fall: 0, color: 0xffb347 });
+    },
+    /** Sparks where a shot lands, or a cloud in someone's colour when they're knocked out. */
+    sparks(x: number, y: number, z: number, color: number, count: number, speed = 5) {
+      for (let i = 0; i < count; i++) {
+        add(fire, {
+          x, y, z, vx: ball() * speed, vy: Math.random() * speed, vz: ball() * speed,
+          left: 0.25 + Math.random() * 0.25, size: 0.06 + Math.random() * 0.08, grow: 0, fall: 18, color,
+        });
+      }
+    },
+    poof(x: number, y: number, z: number, color: string) {
+      for (let i = 0; i < 26; i++) {
+        add(smoke, {
+          x: x + ball() * 0.5, y: y + Math.random() * 1.8, z: z + ball() * 0.5, vx: ball() * 3, vy: Math.random() * 3, vz: ball() * 3,
+          left: 0.9 + Math.random() * 0.5, size: 0.4 + Math.random() * 0.3, grow: 1.6, fall: 1,
+          color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35).getHex(),
+        });
+      }
+      this.sparks(x, y + 1, z, 0xfff3a0, 24, 7);
+    },
+    update(dt: number) {
+      for (const t of tracers) {
+        if (!t.mesh.visible) continue;
+        t.left -= dt;
+        t.mesh.visible = t.left > 0;
+        (t.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, t.left / t.lasts);
+      }
+      for (const f of flashes) {
+        if (!f.mesh.visible) continue;
+        f.left -= dt;
+        f.mesh.visible = f.left > 0;
+        (f.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, f.left / 0.06);
+      }
+      step(fire, dt);
+      step(smoke, dt);
+    },
+  };
+}
+
+function createRocket(): THREE.Group {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.7, 10).rotateX(Math.PI / 2), paint(0x5d6b3a, 0.6));
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.25, 10).rotateX(Math.PI / 2), paint(0xd94a3a, 0.5));
+  tip.position.z = 0.47;
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc24f }));
+  glow.position.z = -0.4;
+  group.add(body, tip, glow);
+  return group;
+}
+
+export const game: ClientGame<State, Action> = {
+  mount({ root, me, players, send, audio }) {
+    // First, because it throws if this device can't do 3D.
+    // Chromebooks and other modest laptops start with fewer pixels, no edge smoothing, and no shadows.
+    const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 2;
+    const renderer = new THREE.WebGLRenderer({ antialias: !modest, powerPreference: 'high-performance' });
+    let sharpness = Math.min(modest ? 1 : 1.75, window.devicePixelRatio || 1);
+    renderer.setPixelRatio(sharpness);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = !modest;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.autoClear = false;
+
+    const wrap = el('nr', root);
+    renderer.domElement.className = 'nr-canvas';
+    wrap.append(renderer.domElement);
+
+    // --- The scene ---
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 1400);
+    camera.rotation.order = 'YXZ';
+    /** Wider on a tall screen. */
+    let baseFov = FOV;
+
+    // The weapon in your hands has its own little scene, drawn on top so it never pokes into walls.
+    const handScene = new THREE.Scene();
+    const handCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
+    handScene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 2.4));
+    const handSun = new THREE.DirectionalLight(0xffffff, 1.6);
+    handSun.position.set(0.4, 1, 1.2);
+    handScene.add(handSun);
+    const hand = new THREE.Group();
+    handScene.add(hand);
+    const myColor = players.find((p) => p.id === me)?.color ?? '#ffffff';
+    // Your right forearm, coming in from the bottom corner to hold the grip.
+    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.3, 4, 10), paint(myColor, 0.7));
+    sleeve.position.set(0.05, -0.1, 0.2);
+    sleeve.rotation.set(Math.PI / 2 + 0.35, 0.25, 0);
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), paint(0x2b2520, 0.8));
+    glove.position.set(0, -0.05, 0.02);
+    hand.add(sleeve, glove);
+    hand.scale.setScalar(0.72);
+    const handGuns = new Map<WeaponId, GunModel>(WEAPONS.map((w) => {
+      const gun = createGun(w);
+      gun.group.rotation.y = Math.PI;
+      gun.group.visible = false;
+      hand.add(gun.group);
+      return [w, gun];
+    }));
+    const handFlash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    handFlash.visible = false;
+    hand.add(handFlash);
+
+    const effects = createEffects(scene);
+    const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene)]));
+    const rocketModels = new Map<number, THREE.Group>();
+    const dropModels = new Map<number, THREE.Group>();
+
+    let arena: Arena | null = null;
+    let world: World | null = null;
+    let map: ReturnType<typeof createMap> | null = null;
+    let pickupModels: THREE.Group[] = [];
+
+    const zoneWall = (() => {
+      const texture = (() => {
+        // Strongest at the ground and fading out higher up, with stripes that slide along.
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 64;
+        const g = canvas.getContext('2d')!;
+        const fade = g.createLinearGradient(0, 64, 0, 0);
+        fade.addColorStop(0, '#ffffffee');
+        fade.addColorStop(0.35, '#ffffff66');
+        fade.addColorStop(1, '#ffffff00');
+        g.fillStyle = fade;
+        g.fillRect(0, 0, 64, 64);
+        g.globalCompositeOperation = 'source-atop';
+        g.fillStyle = '#ffffff';
+        for (let x = 0; x < 64; x += 16) g.fillRect(x, 0, 5, 64);
+        const t = new THREE.CanvasTexture(canvas);
+        t.wrapS = THREE.RepeatWrapping;
+        return t;
+      })();
+      const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(1, 1, 24, 120, 1, true).translate(0, 12, 0),
+        new THREE.MeshBasicMaterial({
+          color: 0x9a6bff, map: texture, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false,
+        }),
+      );
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, texture };
+    })();
+
+    function buildMap(kind: Arena['kind'], seed: number) {
+      arena = buildArena(kind, seed);
+      world = createWorld(arena, !modest);
+      scene.add(world.group);
+      scene.fog = new THREE.Fog(world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
+      map = createMap(mapCanvas, arena);
+      pickupModels = arena.pickups.map((p) => {
+        const model = createPickup(p.kind);
+        model.position.set(p.x, 1, p.z);
+        scene.add(model);
+        return model;
+      });
+      vote.hidden = true;
+    }
+
+    // --- Words and buttons on top ---
+
+    const solo = players.length === 1;
+    const infoOf = new Map(players.map((p) => [p.id, p]));
+    const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
+    const colorOf = (id: string) => infoOf.get(id)?.color ?? '#fff';
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+
+    const hurtTint = el('nr-hurt', wrap);
+    const outsideTint = el('nr-outside', wrap);
+    const scope = el('nr-scope', wrap);
+    const cross = el('nr-cross', wrap);
+    const marker = el('nr-marker', wrap);
+    const pops = el('nr-pops', wrap);
+
+    const top = el('nr-top', wrap);
+    const feed = el('nr-feed', top);
+    const status = el('nr-status', top);
+    const aliveLabel = el('nr-alive', status);
+    const zoneLabel = el('nr-zone', status);
+    const side = el('nr-side', top);
+    const mapCanvas = el('nr-map', side, 'canvas') as HTMLCanvasElement;
+    const banner = el('nr-banner', wrap);
+    banner.setAttribute('role', 'status');
+    const bannerMain = el('nr-banner-main', banner, 'span');
+    const bannerSub = el('nr-sub', banner, 'span');
+    const toast = el('nr-toast', wrap);
+    toast.hidden = true;
+    const lockHint = el('nr-lock', wrap);
+    lockHint.textContent = 'Click to aim with the mouse · Esc lets go';
+
+    const bottom = el('nr-bottom', wrap);
+    const corner = el('nr-corner', bottom);
+    const help = el('nr-help', corner);
+    const pills = el('nr-pills', corner);
+    const bars = el('nr-bars', corner);
+    function bar(kind: string, label: string) {
+      const node = el(`nr-bar is-${kind}`, bars);
+      const fill = el('nr-bar-fill', node);
+      const text = el('nr-bar-text', node);
+      el('', text, 'span').textContent = label;
+      const value = el('', text, 'span');
+      return { node, fill, value };
+    }
+    const shieldBar = bar('shield', 'Shield');
+    const armorBar = bar('armor', 'Armor');
+    const hpBar = bar('hp', 'Health');
+
+    const slotList = el('nr-slots', bottom);
+    const slots = WEAPONS.map((w, i) => {
+      const node = el('nr-slot', slotList);
+      el('nr-slot-icon', node, 'span').textContent = ICONS[w];
+      el('nr-slot-name', node, 'span').textContent = SPECS[w].name;
+      el('nr-slot-key', node, 'span').textContent = String(i + 1);
+      node.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        choose(i);
+      });
+      return node;
+    });
+
+    const buttons = el('nr-buttons', bottom);
+    function button(label: string, className: string) {
+      const node = el(`nr-button ${className}`, buttons, 'button') as HTMLButtonElement;
+      node.textContent = label;
+      node.addEventListener('mousedown', (e) => e.preventDefault());
+      return node;
+    }
+    const swapButton = button('Swap', 'nr-swap');
+    const jumpButton = button('Jump', 'nr-jump');
+    const fireButton = button('Fire', 'nr-fire');
+    swapButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('next'); });
+    jumpButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('jump'); });
+    const fireDown = (on: boolean) => (e: PointerEvent) => {
+      e.preventDefault();
+      controls.setTouchFire(on);
+      fireButton.classList.toggle('is-down', on);
+    };
+    fireButton.addEventListener('pointerdown', fireDown(true));
+    fireButton.addEventListener('pointerup', fireDown(false));
+    fireButton.addEventListener('pointercancel', fireDown(false));
+    fireButton.addEventListener('pointerleave', fireDown(false));
+
+    /** Easy controls, for younger players on a laptop: arrows move and turn, Enter fires, and aiming helps out. */
+    let easy = false;
+    {
+      const node = el('nr-pill', pills, 'button') as HTMLButtonElement;
+      try { easy = localStorage.getItem(EASY_KEY) === '1'; } catch { /* Private browsing. */ }
+      const set = (on: boolean) => {
+        easy = on;
+        try { localStorage.setItem(EASY_KEY, on ? '1' : '0'); } catch { /* Private browsing. */ }
+        node.setAttribute('aria-pressed', String(on));
+        setText(node, `Easy controls: ${on ? 'on' : 'off'}`);
+        if (on && document.pointerLockElement) document.exitPointerLock();
+      };
+      set(easy);
+      node.addEventListener('mousedown', (e) => e.preventDefault());
+      node.addEventListener('click', () => {
+        set(!easy);
+        node.blur();
+      });
+    }
+
+    // The map vote.
+    const vote = el('nr-vote', wrap);
+    el('', vote, 'h2').textContent = 'Pick a map!';
+    const voteHelp = el('', vote, 'p');
+    const cardList = el('nr-cards', vote);
+    let focusCard = 0;
+    const cards = CHOICES.map((choice, i) => {
+      const card = el('nr-card', cardList, 'button') as HTMLButtonElement;
+      el('nr-card-icon', card, 'span').textContent = MAP_ICONS[choice];
+      el('', card, 'span').textContent = CHOICE_NAMES[choice];
+      const dots = el('nr-card-votes', card);
+      card.addEventListener('click', () => castVote(i));
+      return { card, dots };
+    });
+    const voteClock = el('', vote, 'p');
+    function castVote(choice: number) {
+      if (latest?.phase !== 'pick') return;
+      focusCard = choice;
+      send({ vote: choice });
+      sounds.click();
+    }
+    function onVoteKey(e: KeyboardEvent) {
+      if (latest?.phase !== 'pick' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        focusCard = (focusCard + (e.code === 'ArrowLeft' ? -1 : 1) + CHOICES.length) % CHOICES.length;
+        e.preventDefault();
+      } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+        castVote(focusCard);
+        e.preventDefault();
+      }
+    }
+    window.addEventListener('keydown', onVoteKey);
+
+    // --- What we know ---
+
+    const sounds = createSounds(audio());
+    let latest: State | null = null;
+    /** Recent states, oldest first, each at its time on the server's clock. */
+    let history: { at: number; state: State }[] = [];
+    /** Our clock minus the server's, worked out from the earliest arrivals. */
+    let offset = 0;
+    /** The server time to draw others at: a little in the past, so there's a next spot to glide to. */
+    const playback = (now: number) => now - offset - DELAY_MS;
+    /** Null while we're out, or before we have a map. */
+    let self: Self | null = null;
+    let shown: Spot = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+    let slack = { x: 0, y: 0, z: 0 };
+    const view = { yaw: 0, pitch: 0 };
+    let aimed = false;
+    /** The weapon we're holding, which we change before the server hears about it. */
+    let weapon = 0;
+    let serverWeapon = 0;
+    let watching: string | null = null;
+    let hurtLevel = 0;
+    let recoil = 0;
+    let bob = 0;
+
+    function onPress(press: Press) {
+      if (typeof press === 'number') {
+        if (latest?.phase === 'pick') castVote(press);
+        else choose(press);
+        return;
+      }
+      if (press === 'reload') {
+        showToast('No reloading in No Reload Rumble! 😎');
+        return;
+      }
+      if (!latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return;
+      if (!self) {
+        // Out of the game: these watch someone else instead.
+        if (press === 'jump' || press === 'next') watchNext();
+        return;
+      }
+      if (press === 'jump' && latest.phase === 'play' && self.jump()) send({ press: 'jump' });
+      if (press === 'next' || press === 'prev') {
+        const mine = latest.players.find((p) => p.id === me);
+        if (!mine) return;
+        for (let step = 1; step < WEAPONS.length; step++) {
+          const i = (weapon + (press === 'next' ? step : -step) + WEAPONS.length) % WEAPONS.length;
+          if (hasWeapon(mine.owned, i)) {
+            choose(i);
+            break;
+          }
+        }
+      }
+    }
+    function choose(i: number) {
+      const mine = latest?.players.find((p) => p.id === me);
+      if (!mine || !self || !hasWeapon(mine.owned, i) || i === weapon) return;
+      weapon = i;
+      send({ weapon: i });
+      sounds.click();
+    }
+
+    const controls = createControls(wrap, el('nr-stick', wrap), onPress, (dx, dy) => {
+      if (!self) return;
+      const zoomed = camera.fov / baseFov;
+      const turn = (controls.locked ? MOUSE_TURN : TOUCH_TURN) * zoomed;
+      view.yaw -= dx * turn;
+      view.pitch = clamp(view.pitch - dy * turn, -1.45, 1.45);
+    }, () => easy);
+
+    let toastTimer = 0;
+    function showToast(text: string) {
+      setText(toast, text);
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => { toast.hidden = true; }, 2200);
+    }
+
+    /** Which way the controls point, as [x, z] across the ground. */
+    function wantedMove(): [number, number] {
+      const [x, y] = controls.stick;
+      if (!self || !latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return [0, 0];
+      const sin = Math.sin(view.yaw);
+      const cos = Math.cos(view.yaw);
+      // With easy controls, left and right turn instead (see the frame loop), so up always walks straight ahead.
+      if (easy) return [y * sin, y * cos];
+      return [y * sin - x * cos, y * cos + x * sin];
+    }
+
+    /** Gently steers your aim onto someone near the crosshair, for touch screens and easy controls. */
+    function helpAim(dt: number, others: Map<string, Spot>) {
+      if (!(easy || touch) || !self || !arena) return;
+      const reach = easy ? 0.3 : 0.12;
+      const eye = { x: shown.x, y: shown.y + EYE, z: shown.z };
+      let best: { yaw: number; pitch: number } | null = null;
+      let bestOff = reach;
+      for (const [, at] of others) {
+        const dx = at.x - eye.x;
+        const dz = at.z - eye.z;
+        const flat = Math.hypot(dx, dz);
+        if (flat > 90 || flat < 0.5) continue;
+        const yaw = Math.atan2(dx, dz);
+        const off = Math.abs(angleTo(view.yaw, yaw));
+        if (off >= bestOff || !canSee(arena, eye.x, eye.y, eye.z, at.x, at.y + 1.1, at.z)) continue;
+        bestOff = off;
+        best = { yaw, pitch: Math.atan2(at.y + 1.1 - eye.y, flat) };
+      }
+      if (best) {
+        view.pitch += (best.pitch - view.pitch) * (1 - Math.exp(-6 * dt));
+        if (easy) view.yaw += angleTo(view.yaw, best.yaw) * (1 - Math.exp(-2.5 * dt));
+      } else if (easy) {
+        view.pitch *= Math.exp(-2 * dt);
+      }
+    }
+
+    // --- Telling the server, and timing its answers ---
+
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false };
+    let sentAt = 0;
+    let n = 0;
+    const sentTimes = new Map<number, number>();
+    /** How old the server's answers are, in milliseconds. */
+    let lag = 80;
+
+    function sendInput(move: [number, number], fire: boolean, now: number) {
+      if (!self) return;
+      const changed = fire !== sent.fire || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
+        || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - view.pitch) > 0.004;
+      const busy = fire || move[0] !== 0 || move[1] !== 0;
+      if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
+      sent = { move, yaw: view.yaw, pitch: view.pitch, fire };
+      sentAt = now;
+      sentTimes.set(++n, now);
+      send({ move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(view.pitch * 1000) / 1000], fire, n, view: Math.round(playback(now)) });
+    }
+
+    function timeAnswer(seen: number, now: number) {
+      const at = sentTimes.get(seen);
+      if (at === undefined) return;
+      lag += (Math.min(600, now - at) - lag) * 0.15;
+      for (const key of sentTimes.keys()) if (key <= seen) sentTimes.delete(key);
+    }
+
+    // --- Working out where things are right now ---
+
+    /** The two states either side of `when`. Past the newest, carry on in a straight line for up to one tick. */
+    function around(when: number) {
+      let i = history.findIndex((h) => h.at >= when);
+      if (i === -1) i = history.length - 1;
+      const b = history[i]!;
+      const a = history[i - 1] ?? b;
+      const gap = b.at - a.at;
+      return { a: a.state, b: b.state, t: gap > 0 ? clamp((when - a.at) / gap, 0, 1 + TICK_MS / gap) : 1 };
+    }
+
+    function friendAt(id: string, moment: ReturnType<typeof around>, now: PlayerView): Spot {
+      const b = moment.b.players.find((p) => p.id === id) ?? now;
+      const a = moment.a.players.find((p) => p.id === id) ?? b;
+      const smooth = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 3;
+      const t = smooth ? moment.t : Math.min(1, moment.t);
+      return {
+        x: mix(a.x, b.x, t), y: Math.max(0, mix(a.y, b.y, t)), z: mix(a.z, b.z, t),
+        yaw: mixAngle(a.yaw, b.yaw, Math.min(1, t)), pitch: mix(a.pitch, b.pitch, Math.min(1, t)),
+      };
+    }
+
+    // --- Firing, as seen from here ---
+
+    let nextShot = 0;
+    const eye = new THREE.Vector3();
+    const forward = new THREE.Vector3();
+    const muzzle = new THREE.Vector3();
+    const target = new THREE.Vector3();
+
+    /** Where the barrel of the gun in your hands would be, out in the world. */
+    function handMuzzle(out: THREE.Vector3): THREE.Vector3 {
+      const right = new THREE.Vector3(-Math.cos(view.yaw), 0, Math.sin(view.yaw));
+      return out.copy(eye).addScaledVector(forward, 0.7).addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.18, 0));
+    }
+
+    function fireLocally(now: number, others: Map<string, Spot>) {
+      const id = WEAPONS[weapon]!;
+      const spec = SPECS[id];
+      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play';
+      if (!firing) {
+        nextShot = Math.max(nextShot, now);
+        return;
+      }
+      if (nextShot < now - TICK_MS) nextShot = now;
+      if (id === 'flame') effects.flame(handMuzzle(muzzle), forward, 3);
+      while (nextShot <= now) {
+        nextShot += spec.every * 1000;
+        if (id === 'flame') continue;
+        sounds.fire(id);
+        recoil = Math.min(1, recoil + (id === 'smg' ? 0.35 : 1));
+        const kick = KICK[id] * (0.6 + Math.random() * 0.4);
+        view.pitch = clamp(view.pitch + kick, -1.45, 1.45);
+        kicked += kick;
+        handFlash.visible = true;
+        flashUntil = now + 50;
+        if (id === 'rpg') continue;
+        for (let i = 0; i < spec.pellets; i++) {
+          const [dx, dy, dz] = aimDirection(
+            view.yaw + (Math.random() - 0.5) * 2 * spec.spread, view.pitch + (Math.random() - 0.5) * 2 * spec.spread,
+          );
+          let reach = rayHit(arena!, eye.x, eye.y, eye.z, dx, dy, dz, spec.range);
+          let struck = false;
+          for (const [, at] of others) {
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z]);
+            if (t !== null && t < reach) {
+              reach = t;
+              struck = true;
+            }
+          }
+          target.set(eye.x + dx * reach, eye.y + dy * reach, eye.z + dz * reach);
+          effects.tracer(handMuzzle(muzzle), target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
+          if (reach < spec.range - 0.01) effects.sparks(target.x, target.y, target.z, struck ? 0xffe14d : 0xffffff, struck ? 6 : 4);
+        }
+      }
+    }
+    let flashUntil = 0;
+    /** How far shots have kicked the view up. It settles back down by itself. */
+    let kicked = 0;
+
+    function watchNext() {
+      const alive = latest?.players.filter((p) => p.alive && p.id !== me) ?? [];
+      if (alive.length === 0) return;
+      const i = alive.findIndex((p) => p.id === watching);
+      watching = alive[(i + 1) % alive.length]!.id;
+    }
+    let wasFiring = false;
+
+    // --- Every frame ---
+
+    let lastFrame = performance.now();
+    let slowness = 0;
+    /** Draws fewer pixels if this device can't keep up. */
+    function easeOff(dt: number) {
+      slowness = clamp(slowness + (dt > 1 / 38 ? dt : -dt), 0, 3);
+      if (slowness < 3 || sharpness <= 0.6) return;
+      slowness = 0;
+      sharpness = Math.max(0.6, sharpness * 0.75);
+      renderer.setPixelRatio(sharpness);
+    }
+
+    let frame = requestAnimationFrame(function draw(now) {
+      frame = requestAnimationFrame(draw);
+      const elapsed = Math.max(0, now - lastFrame) / 1000;
+      const dt = Math.min(0.05, elapsed);
+      lastFrame = now;
+      renderer.clear();
+      const state = latest;
+      const mine = state?.players.find((p) => p.id === me);
+      if (!state || !mine || !arena || !world || history.length === 0) return;
+      if (elapsed < 0.5) easeOff(elapsed);
+      const time = now / 1000;
+
+      const moment = around(playback(now));
+      while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
+
+      // Where everyone else is.
+      const others = new Map<string, Spot>();
+      for (const p of state.players) if (p.id !== me && p.alive) others.set(p.id, friendAt(p.id, moment, p));
+
+      if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
+      const settle = kicked * (1 - Math.exp(-5 * dt));
+      view.pitch -= settle;
+      kicked -= settle;
+      helpAim(dt, others);
+      const move = wantedMove();
+      const firing = controls.firing && !!self && state.phase === 'play';
+      sendInput(move, firing, now);
+      // Catch up in small steps, so a slow device still hits the same walls.
+      if (self) for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now);
+      const fade = Math.exp(-9 * dt);
+      slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
+      const base = self ? self.body : friendAt(me, moment, mine);
+      shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
+      if (!aimed) {
+        view.yaw = shown.yaw = mine.yaw;
+        aimed = true;
+      }
+      eye.set(shown.x, shown.y + EYE, shown.z);
+      forward.set(...aimDirection(view.yaw, view.pitch));
+      fireLocally(now, others);
+
+      // Everyone's bodies.
+      for (const [id, actor] of actors) {
+        const p = state.players.find((player) => player.id === id);
+        const at = id === me ? shown : others.get(id);
+        if (!p || !p.alive || !at || (id === me && self)) {
+          actor.hide();
+          continue;
+        }
+        actor.show(at, p, dt, Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE);
+        if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
+          actor.root.updateMatrixWorld(true);
+          const from = actor.person.muzzle(new THREE.Vector3());
+          effects.flame(from, new THREE.Vector3(...aimDirection(at.yaw, at.pitch)), 2);
+        }
+      }
+
+      // Pickups, bobbing and turning.
+      const gone = new Set(state.gone);
+      pickupModels.forEach((model, i) => {
+        model.visible = !gone.has(i);
+        if (!model.visible) return;
+        const item = model.getObjectByName('item')!;
+        item.position.y = Math.sin(time * 2 + i) * 0.12;
+        item.rotation.y = time * 1.4 + i;
+      });
+      const drops = new Set<number>();
+      for (const [id, kind, x, y, z] of state.drops) {
+        drops.add(id);
+        let model = dropModels.get(id);
+        if (!model) {
+          model = createPickup(PICKUPS[kind] ?? 'health');
+          scene.add(model);
+          dropModels.set(id, model);
+        }
+        model.position.set(x, y + 1, z);
+        model.getObjectByName('item')!.rotation.y = time * 1.4 + id;
+      }
+      for (const [id, model] of dropModels) {
+        if (drops.has(id)) continue;
+        scene.remove(model);
+        dropModels.delete(id);
+      }
+
+      // Rockets, gliding between updates.
+      const flying = new Set<number>();
+      for (const b of moment.b.rockets) {
+        const a = moment.a.rockets.find((r) => r[0] === b[0]) ?? b;
+        flying.add(b[0]);
+        let model = rocketModels.get(b[0]);
+        if (!model) {
+          model = createRocket();
+          scene.add(model);
+          rocketModels.set(b[0], model);
+        }
+        const t = Math.min(1, moment.t);
+        model.position.set(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t));
+        model.rotation.set(-b[5], b[4], 0, 'YXZ');
+        effects.puff(model.position.x, model.position.y, model.position.z);
+      }
+      for (const [id, model] of rocketModels) {
+        if (flying.has(id)) continue;
+        scene.remove(model);
+        rocketModels.delete(id);
+      }
+
+      effects.update(dt);
+      moveCamera(state, mine, others, dt, now);
+
+      // The zone's wall.
+      const zone = state.zone;
+      zoneWall.mesh.visible = !!zone && state.phase !== 'ready';
+      if (zone) {
+        zoneWall.mesh.position.set(zone.x, 0, zone.z);
+        zoneWall.mesh.scale.set(Math.max(0.1, zone.r), 1, Math.max(0.1, zone.r));
+        zoneWall.texture.offset.x = time * 0.05;
+        zoneWall.texture.repeat.x = Math.max(1, Math.round(zone.r / 2));
+        // Faint from far away, and strong when you're close to the edge.
+        const edge = Math.abs(Math.hypot(shown.x - zone.x, shown.z - zone.z) - zone.r);
+        (zoneWall.mesh.material as THREE.MeshBasicMaterial).opacity = clamp(0.75 - edge / 70, 0.12, 0.75);
+      }
+      const outside = !!zone && !!self && state.phase === 'play' && Math.hypot(shown.x - zone.x, shown.z - zone.z) > zone.r;
+      outsideTint.classList.toggle('is-on', outside);
+
+      world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
+      world.update(time);
+      map?.draw(zone, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
+
+      // The flamethrower roar: loudest when it's yours.
+      let roar = firing && WEAPONS[weapon] === 'flame' ? 1 : 0;
+      for (const p of state.players) {
+        if (p.id === me || !p.firing || WEAPONS[p.weapon] !== 'flame') continue;
+        roar = Math.max(roar, 0.5 * (1 - Math.hypot(p.x - shown.x, p.z - shown.z) / 40));
+      }
+      sounds.flame(roar);
+
+      hurtLevel = Math.max(0, hurtLevel - dt * 2);
+      hurtTint.style.opacity = String(hurtLevel);
+      drawHands(state, dt, now, move);
+      updateHud(state, mine);
+
+      renderer.render(scene, camera);
+      if (self && !zoomedIn) {
+        renderer.clearDepth();
+        renderer.render(handScene, handCamera);
+      }
+    });
+
+    let watchingSpot: Spot | null = null;
+    let zoomedIn = false;
+
+    function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
+      zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play';
+      const fov = zoomedIn ? ZOOM_FOV : baseFov;
+      if (Math.abs(camera.fov - fov) > 0.01) {
+        camera.fov += (fov - camera.fov) * (1 - Math.exp(-18 * dt));
+        camera.updateProjectionMatrix();
+      }
+      if (self || state.phase === 'ready') {
+        watchingSpot = null;
+        camera.position.copy(eye);
+        camera.rotation.set(view.pitch, view.yaw + Math.PI, 0);
+        return;
+      }
+      // Out of the game: watch someone else from behind.
+      const firing = controls.firing;
+      if (firing && !wasFiring) watchNext();
+      wasFiring = firing;
+      if (!watching || !others.has(watching)) {
+        watching = others.has(mine.by) ? mine.by : null;
+        if (!watching) watchNext();
+      }
+      const at = watching ? others.get(watching) : null;
+      watchingSpot = at ?? null;
+      const centre = at ?? shown;
+      const yaw = at?.yaw ?? view.yaw;
+      const head = new THREE.Vector3(centre.x, centre.y + 1.7, centre.z);
+      const back = new THREE.Vector3(-Math.sin(yaw) * 5.5, 2.2, -Math.cos(yaw) * 5.5);
+      const length = back.length();
+      const room = arena ? rayHit(arena, head.x, head.y, head.z, back.x / length, back.y / length, back.z / length, length) : length;
+      const wanted = head.clone().addScaledVector(back, Math.max(0.15, room - 0.3) / length);
+      camera.position.lerp(wanted, 1 - Math.exp(-8 * dt));
+      camera.lookAt(head);
+      void now;
+    }
+
+    function drawHands(state: State, dt: number, now: number, move: [number, number]) {
+      const id = WEAPONS[weapon]!;
+      for (const [w, gun] of handGuns) gun.group.visible = w === id;
+      recoil = Math.max(0, recoil - dt * 6);
+      const walking = self && (move[0] || move[1]) && !self.gliding ? 1 : 0;
+      bob += dt * walking * 9;
+      const gun = handGuns.get(id)!;
+      hand.position.set(
+        0.27 + Math.sin(bob) * 0.012,
+        -0.27 + Math.abs(Math.cos(bob)) * 0.012 * walking,
+        -0.7 + recoil * 0.06,
+      );
+      hand.rotation.set(recoil * 0.12, 0, 0);
+      handFlash.position.copy(gun.muzzle).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+      handFlash.position.add(gun.group.position);
+      handFlash.scale.setScalar(0.8 + Math.random() * 0.8);
+      if (now > flashUntil) handFlash.visible = false;
+      if (id === 'flame' && controls.firing && state.phase === 'play' && self) {
+        handFlash.visible = true;
+        handFlash.scale.setScalar(1.6 + Math.random());
+      }
+    }
+
+    const resizer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = wrap;
+      if (!width || !height) return;
+      renderer.setSize(width, height, false);
+      camera.aspect = handCamera.aspect = width / height;
+      baseFov = width < height ? 88 : FOV;
+      camera.fov = baseFov;
+      camera.updateProjectionMatrix();
+      handCamera.updateProjectionMatrix();
+    });
+    resizer.observe(wrap);
+
+    // --- Words ---
+
+    function updateHud(state: State, mine: PlayerView) {
+      const playing = state.phase === 'play' || state.phase === 'ready';
+      const alive = !!self;
+      const sniper = WEAPONS[weapon] === 'sniper';
+      cross.hidden = !alive || !playing;
+      cross.classList.toggle('is-wide', WEAPONS[weapon] === 'shotgun' || WEAPONS[weapon] === 'flame');
+      cross.classList.toggle('is-scope', sniper && zoomedIn);
+      scope.hidden = !(sniper && zoomedIn);
+      wrap.classList.toggle('is-locked', controls.locked);
+      lockHint.hidden = touch || easy || controls.locked || !alive || !playing;
+
+      bars.hidden = !alive;
+      const fill = (b: ReturnType<typeof bar>, value: number, max: number) => {
+        b.fill.style.width = `${(100 * value) / max}%`;
+        setText(b.value, String(value));
+      };
+      fill(hpBar, mine.hp, MAX_HP);
+      fill(shieldBar, mine.shield, MAX_SHIELD);
+      fill(armorBar, mine.armor, MAX_ARMOR);
+      hpBar.node.classList.toggle('is-low', mine.hp <= 30);
+
+      slotList.hidden = !alive;
+      slots.forEach((node, i) => {
+        node.classList.toggle('is-owned', hasWeapon(mine.owned, i));
+        node.classList.toggle('is-held', i === weapon);
+      });
+
+      const text = helpText(state);
+      setText(help, text);
+      help.hidden = text === '';
+    }
+
+    function helpText(state: State): string {
+      if (state.phase === 'ready') {
+        if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap.';
+        if (touch) return 'Left thumb moves. Right thumb aims. Steer while you float down!';
+        return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap.';
+      }
+      if (state.phase !== 'play' || !self) return '';
+      return state.clock > 225 ? 'Grab weapons and gear! Stay inside the zone.' : '';
+    }
+
+    function bannerText(state: State): [string, string] {
+      const mine = state.players.find((p) => p.id === me);
+      if (state.phase === 'pick') return ['', ''];
+      if (state.phase === 'ready') return [`Dropping in… ${Math.ceil(state.clock)}`, ''];
+      if (state.phase === 'play') {
+        if (!mine || mine.alive) return ['', ''];
+        const by = mine.by === 'zone' ? 'the zone' : nameOf(mine.by);
+        const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
+        return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
+      }
+      const kos = mine ? `${mine.kills} knockout${mine.kills === 1 ? '' : 's'}` : '';
+      if (solo) return [mine?.alive ? 'You survived!' : 'Knocked out!', kos];
+      const won = state.players.filter((p) => p.place === 1);
+      const place = mine ? `You came #${mine.place} with ${kos}.` : '';
+      if (won.length === 0) return ['Nobody won!', place];
+      if (won.length > 1) return [`Tie! ${won.map((p) => nameOf(p.id)).join(' & ')}`, place];
+      return [won[0]!.id === me ? 'You win! 🏆' : `${nameOf(won[0]!.id)} wins!`, won[0]!.id === me ? kos : place];
+    }
+
+    function addFeed(by: string, on: string, weaponIndex: number) {
+      const line = el('nr-feed-line', feed);
+      line.style.setProperty('--who', colorOf(by));
+      line.style.setProperty('--whom', colorOf(on));
+      if (by === 'zone') {
+        line.append('The zone got ');
+      } else {
+        el('', line, 'b').textContent = nameOf(by);
+        line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
+      }
+      el('', line, 'i').textContent = nameOf(on);
+      while (feed.children.length > 5) feed.firstElementChild!.remove();
+      window.setTimeout(() => line.remove(), 6000);
+    }
+
+    function popNumber(damage: number) {
+      const node = el('nr-pop', pops);
+      node.textContent = String(damage);
+      node.style.left = `${20 + Math.random() * 20}px`;
+      window.setTimeout(() => node.remove(), 800);
+    }
+
+    let markerAnimation: Animation | null = null;
+    function showMarker(ko: boolean) {
+      marker.classList.toggle('is-ko', ko);
+      markerAnimation?.cancel();
+      markerAnimation = marker.animate([{ opacity: 1, scale: '1.3' }, { opacity: 0, scale: '1' }], { duration: ko ? 450 : 220 });
+    }
+
+    function updateVote(state: State) {
+      vote.hidden = state.phase !== 'pick';
+      if (vote.hidden) return;
+      const myVote = state.votes[me];
+      cards.forEach(({ card, dots }, i) => {
+        card.classList.toggle('is-mine', myVote === i);
+        card.classList.toggle('is-focus', focusCard === i);
+        const voters = Object.entries(state.votes).filter(([, v]) => v === i).map(([id]) => id);
+        if (dots.dataset.who !== voters.join()) {
+          dots.dataset.who = voters.join();
+          dots.replaceChildren(...voters.map((id) => {
+            const dot = document.createElement('span');
+            dot.className = 'nr-dot';
+            dot.style.setProperty('--player', colorOf(id));
+            dot.title = nameOf(id);
+            return dot;
+          }));
+        }
+      });
+      setText(voteHelp, touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
+      setText(voteClock, `Starting in ${Math.ceil(state.clock)}…`);
+    }
+
+    return {
+      update(state) {
+        const now = performance.now();
+        const before = latest;
+        latest = state;
+        if (state.map && !arena) buildMap(state.map.kind, state.map.seed);
+        updateVote(state);
+
+        // A state can only arrive late, never early, so trust the earliest ones and
+        // drift slowly toward later ones in case the two clocks run at different speeds.
+        const { at } = state;
+        const seen = now - at;
+        const newest = history[history.length - 1];
+        if (newest?.at === at) {
+          newest.state = state;
+        } else {
+          if (!newest || at < newest.at || Math.abs(seen - offset) > 1000) {
+            history = [];
+            offset = seen;
+          } else {
+            offset += (seen - offset) * (seen < offset ? 0.3 : 0.01);
+          }
+          history.push({ at, state });
+          // Frames do the trimming, and a hidden tab draws none, so cap it here too.
+          if (history.length > 60) history.splice(0, history.length - 60);
+        }
+
+        const mine = state.players.find((p) => p.id === me);
+        if (before) {
+          for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+          // Other people's shots, from their barrels.
+          for (const [by, w, x0, y0, z0, x1, y1, z1] of state.shots) {
+            if (by === me) continue;
+            const actor = actors.get(by);
+            const from = actor?.root.visible ? actor.person.muzzle(new THREE.Vector3()) : new THREE.Vector3(x0, y0, z0);
+            const id = WEAPONS[w];
+            effects.flash(from, id === 'shotgun' ? 0.35 : 0.22);
+            if (id === 'rpg') continue;
+            const to = new THREE.Vector3(x1, y1, z1);
+            effects.tracer(from, to, id === 'sniper' ? 0.06 : 0.03, id === 'sniper' ? 0.3 : 0.08);
+            if (to.distanceTo(new THREE.Vector3(x0, y0, z0)) < SPECS[id ?? 'smg'].range - 0.1) effects.sparks(x1, y1, z1, 0xffffff, 3);
+          }
+          for (const [x, y, z] of state.booms) effects.boom(x, y, z);
+          for (const [by, on, damage] of state.hits) {
+            const victim = state.players.find((p) => p.id === on);
+            const old = before.players.find((p) => p.id === on);
+            actors.get(on)?.ouch(!!old && old.shield > 0);
+            if (by === me && on !== me) {
+              popNumber(damage);
+              showMarker(!!victim && !victim.alive);
+            }
+            if (on === me) hurtLevel = Math.min(0.9, hurtLevel + 0.25 + damage / 100);
+          }
+          for (const [by, on, w] of state.outs) {
+            addFeed(by, on, w);
+            const p = state.players.find((q) => q.id === on);
+            if (p) effects.poof(p.x, p.y, p.z, colorOf(on));
+          }
+          const old = before.players.find((p) => p.id === me);
+          if (mine && old && mine.alive && mine.hp < old.hp && !state.hits.some(([, on]) => on === me)) {
+            hurtLevel = Math.min(0.6, hurtLevel + 0.12); // The zone.
+          }
+        }
+
+        if (mine) {
+          timeAnswer(mine.seen, now);
+          const active = mine.alive && !!arena && (state.phase === 'ready' || state.phase === 'play' || state.phase === 'done');
+          if (active && !self) {
+            self = new Self(arena!, mine);
+            slack = { x: 0, y: 0, z: 0 };
+          } else if (!active && self) {
+            self = null;
+            if (document.pointerLockElement) document.exitPointerLock();
+          } else if (self) {
+            const { x, y, z } = self.body;
+            self.correct(mine, now - lag);
+            slack.x += x - self.body.x;
+            slack.y += y - self.body.y;
+            slack.z += z - self.body.z;
+          }
+          if (mine.weapon !== serverWeapon) {
+            // Picking up a new weapon switches to it.
+            serverWeapon = mine.weapon;
+            weapon = mine.weapon;
+          }
+          if (!hasWeapon(mine.owned, weapon)) weapon = 0;
+        }
+
+        const alive = state.players.filter((p) => p.alive).length;
+        aliveLabel.hidden = zoneLabel.hidden = state.phase === 'pick';
+        setText(aliveLabel, solo ? '🎯 Survive!' : `👥 ${alive} left`);
+        const zone = state.zone;
+        zoneLabel.classList.toggle('is-closing', !!zone?.shrinking);
+        const zoneText = !zone || state.phase !== 'play' ? ''
+          : zone.shrinking ? '⚠️ Zone closing!'
+            : zone.nr < zone.r ? `Zone shrinks in ${clock(zone.wait)}` : '';
+        setText(zoneLabel, zoneText);
+        if (zoneText === '') zoneLabel.hidden = true;
+
+        const seconds = Math.ceil(state.clock);
+        if (before && state.phase === 'ready' && seconds <= 3 && seconds >= 1 && Math.ceil(before.clock) !== seconds) sounds.play('tick');
+        const [main, sub] = bannerText(state);
+        setText(bannerMain, main);
+        setText(bannerSub, sub);
+        banner.hidden = main === '';
+      },
+      destroy() {
+        cancelAnimationFrame(frame);
+        clearTimeout(toastTimer);
+        resizer.disconnect();
+        controls.destroy();
+        window.removeEventListener('keydown', onVoteKey);
+        sounds.destroy();
+        disposeAll(scene);
+        disposeAll(handScene);
+        renderer.dispose();
+        renderer.forceContextLoss();
+        wrap.remove();
+      },
+    };
+  },
+};

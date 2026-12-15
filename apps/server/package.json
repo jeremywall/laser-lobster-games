@@ -14,6 +14,7 @@
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
+    "@lobster/no-reload-rumble": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "ws": "^8.23.2"
   }
