@@ -352,6 +352,7 @@ export class Match {
   view(): State {
     return {
       phase: this.phase,
+      tick: Math.round(this.now / DT),
       clock: round(Math.max(0, this.phaseEnds - this.now)),
       players: this.players.map((p) => ({
         id: p.id,

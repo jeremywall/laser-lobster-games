@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** People, motorcycles, and cars, built from simple shapes. They all face +z. */
 
@@ -156,7 +157,32 @@ export function createBike(color: string | number = 0xff4f4f): BikeModel {
   };
 }
 
+const carPaint = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+/**
+ * A car is a dozen boxes and wheels, but they're welded into one mesh so the
+ * graphics chip draws it in one go. Twenty cars were 240 draws, which slow laptops felt.
+ */
 export function createCar(index: number): THREE.Group {
+  const parts = carParts(index);
+  parts.updateMatrixWorld(true);
+  const pieces: THREE.BufferGeometry[] = [];
+  parts.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const piece = (node.geometry as THREE.BufferGeometry).clone().applyMatrix4(node.matrixWorld);
+    const { r, g, b } = (node.material as THREE.MeshLambertMaterial).color;
+    const count = piece.getAttribute('position').count;
+    piece.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [r, g, b]).flat(), 3));
+    pieces.push(piece);
+    (node.material as THREE.Material).dispose();
+  });
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(mergeGeometries(pieces), carPaint));
+  for (const piece of pieces) piece.dispose();
+  return group;
+}
+
+function carParts(index: number): THREE.Group {
   const group = new THREE.Group();
   const body = paint(CAR_COLORS[index % CAR_COLORS.length]!);
   const glass = paint(0x2b4a63);

@@ -32,6 +32,8 @@ export type Place = [number, number, number, number];
 
 export interface State {
   phase: 'ready' | 'play' | 'done';
+  /** Counts up by one every TICK_MS, so browsers can space states evenly however late they arrive. */
+  tick: number;
   /** Seconds left in this phase. */
   clock: number;
   players: PlayerView[];
