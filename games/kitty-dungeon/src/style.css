@@ -1,0 +1,111 @@
+.kd {
+  position: relative; height: 100%; overflow: hidden; border-radius: 18px; background: #05030a;
+  /* Drags walk and turn, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.kd [hidden] { display: none !important; }
+.kd-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.kd-top {
+  position: absolute; inset: 10px 10px auto; display: flex; align-items: flex-start; gap: 10px; pointer-events: none;
+}
+.kd-chips { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; }
+.kd-chip {
+  display: flex; gap: 7px; padding: 2px 11px; border-radius: 99px; border: 2px solid var(--player);
+  background: #05030acc; font-weight: 800; font-size: 0.9rem;
+}
+.kd-chip.is-me { background: var(--player); color: #05030a; }
+.kd-chip.is-gone { opacity: 0.5; }
+.kd-chip.is-best .kd-chip-name::after { content: ' 🏆'; }
+.kd-clock {
+  padding: 4px 14px; border-radius: 99px; background: #05030acc;
+  font: 400 1.5rem/1.1 'Lilita One', sans-serif; font-variant-numeric: tabular-nums;
+}
+.kd-clock.is-low { background: #ff4d6d; }
+
+.kd-compass {
+  position: absolute; top: 58px; left: 50%; translate: -50% 0; width: 64px; aspect-ratio: 1; border-radius: 50%;
+  background: #05030acc; border: 3px solid #fff1a8; pointer-events: none;
+}
+.kd-compass-arrow {
+  position: absolute; inset: 8px; rotate: var(--turn, 0rad); transition: rotate 0.08s linear;
+  background: #fff1a8; clip-path: polygon(50% 0, 82% 46%, 60% 46%, 60% 100%, 40% 100%, 40% 46%, 18% 46%);
+}
+.kd-compass.is-startled { opacity: 0.4; }
+
+.kd-banner {
+  position: absolute; inset: 18% 0 auto; padding: 0 20px; text-align: center; pointer-events: none; overflow-wrap: anywhere;
+  font: 400 clamp(1.9rem, 7vmin, 4rem)/1.1 'Lilita One', sans-serif; text-shadow: 0 3px 0 #05030a, 0 0 18px #05030a;
+}
+.kd-map {
+  position: absolute; top: 50%; left: 50%; translate: -50% -35%; border-radius: 10px; border: 4px solid #05030acc;
+  box-shadow: 0 0 30px #05030a; image-rendering: pixelated; pointer-events: none;
+}
+
+.kd-bottom {
+  position: absolute; inset: auto 12px 12px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+  pointer-events: none;
+}
+.kd-help { padding: 8px 14px; border-radius: 12px; background: #05030acc; font-weight: 800; max-width: 34em; }
+.kd-glow {
+  display: grid; justify-items: center; align-content: center; min-width: 96px; min-height: 76px; padding: 6px 12px;
+  margin-left: auto; border: 0; border-radius: 18px; cursor: pointer; pointer-events: auto; touch-action: none;
+  background: #ffd27a; color: #05030a; font: 400 1.3rem/1.15 'Lilita One', sans-serif;
+  box-shadow: 0 0 24px #ffb34799;
+}
+.kd-glow:active { translate: 0 2px; }
+.kd-glow:focus-visible { outline: 3px solid #05030a; outline-offset: -6px; }
+.kd-glow:disabled { opacity: 0.45; cursor: default; box-shadow: none; }
+.kd-key { font: 800 0.75rem/1.3 'Nunito Variable', sans-serif; opacity: 0.75; }
+
+.kd-stick {
+  position: absolute; width: 112px; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  border: 3px solid #ffffffb3; background: #ffffff1a; pointer-events: none;
+}
+.kd-stick::after {
+  content: ''; position: absolute; inset: 32px; border-radius: 50%; background: #ffffffd9; translate: var(--x) var(--y);
+}
+
+/* The jump scare: a kitten leaps at the screen, roaring, then turns out to be adorable. */
+.kd-scare {
+  position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; pointer-events: none;
+  background: radial-gradient(circle, #5a0f2acc, #05030af2 70%);
+}
+.kd-scare.is-happy { background: radial-gradient(circle, #ff9fc0d9, #3a1a40f2 75%); transition: background 0.3s; }
+.kd-scare-kitten { grid-area: 1 / 1; width: min(96vmin, 100%); height: auto; max-height: 100%; aspect-ratio: 1; }
+.kd-scare.is-on .kd-scare-kitten { animation: kd-pounce 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.kd-scare.is-happy .kd-scare-kitten { animation: kd-wiggle 0.6s ease-in-out both; }
+.kd-scare-word {
+  grid-area: 1 / 1; align-self: end; margin-bottom: 6%; color: #fff; text-shadow: 0 4px 0 #05030a, 0 0 22px #05030a;
+  font: 400 clamp(2.4rem, 12vmin, 7rem)/1 'Lilita One', sans-serif;
+}
+.kd-scare.is-on .kd-scare-word { animation: kd-shout 0.9s ease-out both; }
+@keyframes kd-pounce {
+  0% { scale: 0.15; rotate: -8deg; }
+  35% { scale: 1.12; rotate: 4deg; translate: 0 0; }
+  45% { translate: -12px 6px; }
+  55% { translate: 12px -6px; }
+  65% { translate: -8px 4px; }
+  75%, 100% { scale: 1; rotate: 0deg; translate: 0 0; }
+}
+@keyframes kd-wiggle {
+  0%, 100% { rotate: 0deg; scale: 1; }
+  30% { rotate: -6deg; scale: 0.92; }
+  60% { rotate: 6deg; }
+}
+@keyframes kd-shout {
+  0% { scale: 0.3; opacity: 0; }
+  30% { scale: 1.25; opacity: 1; }
+  100% { scale: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kd-scare-kitten, .kd-scare-word { animation: none !important; }
+}
+
+@media (max-width: 640px) {
+  .kd-chip { font-size: 0.78rem; padding: 1px 8px; }
+  .kd-help { font-size: 0.9rem; }
+}
+@media (pointer: coarse) {
+  .kd-key { display: none; }
+}
