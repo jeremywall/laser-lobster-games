@@ -1,10 +1,13 @@
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import type { IncomingMessage } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { parseClientMessage } from '@lobster/protocol';
 import type { ServerMessage } from '@lobster/protocol';
 import { games } from './games.ts';
 import { Hub } from './hub.ts';
+import { staticHandler } from './static.ts';
 import type { Session } from './hub.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -19,9 +22,18 @@ const MAX_WAITING_BYTES = 1_000_000;
 
 const hub = new Hub(games);
 
+/** The built website. In development Vite serves it instead, and this folder is absent. */
+const WEB_DIST = process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
+const serveWeb = existsSync(WEB_DIST) ? staticHandler(WEB_DIST) : null;
+
 const http = createServer((req, res) => {
-  const ok = req.url === '/health';
-  res.writeHead(ok ? 200 : 404, { 'content-type': 'text/plain' }).end(ok ? 'ok' : 'not found');
+  if (req.url === '/health') {
+    res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+  } else if (serveWeb) {
+    serveWeb(req, res).catch(() => res.headersSent ? res.destroy() : res.writeHead(500).end());
+  } else {
+    res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+  }
 });
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4_096 });
 
