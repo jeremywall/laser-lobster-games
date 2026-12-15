@@ -72,7 +72,7 @@ export class Match {
   coinsBackAt: number[] = coinSpots.map(() => 0);
   dropped: Dropped[] = [];
   now = 0;
-  /** The server's clock when this tick ran, in milliseconds. Set by the server; tests leave it at 0. */
+  /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
   finished = false;
   private phaseEnds = READY_SECONDS;

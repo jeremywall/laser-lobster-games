@@ -295,7 +295,8 @@ export const game: ClientGame<State, Action> = {
     let hasShown = false;
     let bonkUntil = 0;
 
-    const view = { yaw: 0, pitch: 0.34, distance: 9, touchedAt: -9999 };
+    /** `pitch` tips the camera behind you; `tilt` is looking up (-) or down (+) through your own eyes. */
+    const view = { yaw: 0, pitch: 0.34, tilt: 0.05, distance: 9, touchedAt: -9999 };
     const eye = new THREE.Vector3();
 
     function onPress(pressed: Press) {
@@ -308,6 +309,7 @@ export const game: ClientGame<State, Action> = {
     const controls = createControls(wrap, el('bc-stick', wrap), onPress, (dx, dy) => {
       view.yaw -= dx * 0.006;
       view.pitch = clamp(view.pitch + dy * 0.004, 0.06, 1.2);
+      view.tilt = clamp(view.tilt + dy * 0.004, -0.9, 0.9);
       view.touchedAt = performance.now();
     }, () => !easy);
 
@@ -338,10 +340,13 @@ export const game: ClientGame<State, Action> = {
 
     /** What the easy-controls button does right now. */
     function actionFor(state: State): 'bike' | 'bonk' {
-      const { nearBike, canBonk } = whatsAround(state);
+      const { nearBike, canBonk, closeBy } = whatsAround(state);
       // Hopping on wins: a friend wandering close by mustn't stop you getting on.
       if (nearBike) return 'bike';
-      if (self?.mode === 'ride') return canBonk ? 'bonk' : 'bike';
+      // Riding, only hop off when nobody is anywhere near. We see ourselves a moment ahead of
+      // the server, so near enough to bonk on screen and on the server can disagree, and
+      // landing in the street by mistake is much worse than a swing that misses.
+      if (self?.mode === 'ride') return canBonk || closeBy ? 'bonk' : 'bike';
       return 'bonk';
     }
 
@@ -350,14 +355,18 @@ export const game: ClientGame<State, Action> = {
       const nearBike = self?.mode === 'walk' && state.bikes.some((b) =>
         Math.hypot(b[0] - shown.x, b[2] - shown.z) < MOUNT_REACH && Math.abs(b[1] - shown.y) < 2);
       const reach = BONK_REACH + (self?.mode === 'ride' ? 0.8 : 0);
-      const canBonk = !!self && state.players.some((p) => {
-        if (p.id === me || p.safe || (p.mode !== 'walk' && p.mode !== 'ride') || Math.abs(p.y - shown.y) > 2) return false;
+      let canBonk = false;
+      /** Anyone bonkable within a generous distance, whichever way we face. */
+      let closeBy = false;
+      for (const p of self ? state.players : []) {
+        if (p.id === me || p.safe || (p.mode !== 'walk' && p.mode !== 'ride') || Math.abs(p.y - shown.y) > 2) continue;
         const dx = p.x - shown.x;
         const dz = p.z - shown.z;
         const far = Math.hypot(dx, dz);
-        return far < reach && (far < 1 || dx * Math.sin(shown.yaw) + dz * Math.cos(shown.yaw) > 0);
-      });
-      return { nearBike, canBonk };
+        if (far < reach + 3) closeBy = true;
+        if (far < reach && (far < 1 || dx * Math.sin(shown.yaw) + dz * Math.cos(shown.yaw) > 0)) canBonk = true;
+      }
+      return { nearBike, canBonk, closeBy };
     }
 
     // --- Telling the server, and timing its answers ---
@@ -392,11 +401,8 @@ export const game: ClientGame<State, Action> = {
 
     // --- Working out where things are right now ---
 
-    /**
-     * The two states either side of `when`. Past the newest, carry on in a straight line for up
-     * to `reach` ms. Friends get none, since a straight line overshoots their sudden jumps.
-     */
-    function around(when: number, reach = 0) {
+    /** The two states either side of `when`. Past the newest, carry on in a straight line for up to `reach` ms. */
+    function around(when: number, reach = TICK_MS) {
       let i = history.findIndex((h) => h.at >= when);
       if (i === -1) i = history.length - 1;
       const b = history[i]!;
@@ -408,8 +414,14 @@ export const game: ClientGame<State, Action> = {
     function friendAt(id: string, moment: ReturnType<typeof around>, now: PlayerView) {
       const b = moment.b.players.find((p) => p.id === id) ?? now;
       const a = moment.a.players.find((p) => p.id === id) ?? b;
-      const { t } = moment;
-      return { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), z: mix(a.z, b.z, t), yaw: mixAngle(a.yaw, b.yaw, t) };
+      // A state that comes a little late shouldn't freeze them, so keep them going in a
+      // straight line, but only when that's how they were moving. Hopping on or off, or
+      // getting launched, is a sudden jump that a straight line would overshoot.
+      const smooth = a.mode === b.mode && Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 2;
+      const t = smooth ? moment.t : Math.min(1, moment.t);
+      return {
+        x: mix(a.x, b.x, t), y: Math.max(0, mix(a.y, b.y, t)), z: mix(a.z, b.z, t), yaw: mixAngle(a.yaw, b.yaw, t),
+      };
     }
 
     let honkAt = 0;
@@ -491,9 +503,8 @@ export const game: ClientGame<State, Action> = {
         camera.updateProjectionMatrix();
       }
       if (ownEyes) {
-        // Dragging down looks down, as it tips the camera up when it's behind you. Pitch
-        // runs from 0.06 to 1.2 with 0.34 as level, so stretch the short upward side.
-        const tilt = view.pitch < 0.34 ? (view.pitch - 0.34) * 2.5 : (view.pitch - 0.34) * 1.05;
+        // Dragging down looks down, the same way it tips the camera up when it is behind you.
+        const { tilt } = view;
         const sin = Math.sin(view.yaw);
         const cos = Math.cos(view.yaw);
         eye.set(shown.x + sin * 0.1, shown.y + (riding ? 1.95 : 1.75), shown.z + cos * 0.1);
