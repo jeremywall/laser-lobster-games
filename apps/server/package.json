@@ -13,6 +13,7 @@
     "@lobster/bonk-city": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
+    "@lobster/kitty-dungeon": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/no-reload-rumble": "workspace:*",
     "@lobster/protocol": "workspace:*",

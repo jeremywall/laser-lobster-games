@@ -209,6 +209,9 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/kitty-dungeon':
+        specifier: workspace:*
+        version: link:../../games/kitty-dungeon
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
@@ -239,6 +242,9 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/kitty-dungeon':
+        specifier: workspace:*
+        version: link:../../games/kitty-dungeon
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
@@ -286,6 +292,19 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+
+  games/kitty-dungeon:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
 
   games/laser-dodge:
     dependencies:
