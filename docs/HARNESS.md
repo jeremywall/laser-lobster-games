@@ -1,0 +1,94 @@
+# The harness
+
+Work on this project starts as a GitHub issue. Claude Code does the work in GitHub Actions and
+opens a pull request, and a person reviews and merges it. Runs use the Claude subscription,
+not API credits.
+
+Keep this file in sync with the workflows, the same way each game keeps its `DESIGN.md`.
+
+## How it works
+
+1. **File an issue** from a template: Bug, New game or Feature. The template adds a `ticket:`
+   label.
+2. **Add the `harness:ready` label.** This is the only thing that starts work. Opening or
+   editing an issue does nothing.
+3. **`harness.yml` runs.** It takes the oldest open issue labeled `harness:ready`, swaps that
+   label for `harness:in-progress`, and runs Claude Code on the branch `harness/issue-<number>`.
+4. **Claude works the issue.** It follows CLAUDE.md, runs typecheck, tests and build, pushes,
+   and opens a pull request that closes the issue. The pull request is opened by `claude[bot]`,
+   so `checks.yml` runs on it.
+5. **The workflow reports.** It labels the issue `harness:pr-review-ready` and links the pull
+   request.
+6. **Review it.** Comment `@claude …` on the pull request to ask for changes; `claude.yml`
+   pushes them to the same branch.
+7. **Merge it** when it's right. Claude never merges.
+
+If Claude can't do the work without guessing, it changes nothing. The workflow posts its
+questions on the issue and labels it `harness:blocked`. Answer in a comment and add
+`harness:ready` again; the next run reads the whole thread.
+
+If a run crashes, times out or ends without a pull request, the issue is labeled
+`harness:failed` with a link to the run log. Adding `harness:ready` again continues from the
+branch the failed run pushed, if any.
+
+## Labels
+
+| Label | Set by | Meaning |
+| --- | --- | --- |
+| `harness:ready` | You | Start work. The only label that starts a run. |
+| `harness:in-progress` | Workflow | Claude is working on it. |
+| `harness:pr-review-ready` | Workflow | A pull request is open and waiting for review. |
+| `harness:blocked` | Workflow | Claude's questions are on the issue. Answer, then add `harness:ready`. |
+| `harness:failed` | Workflow | The run ended without a pull request. Check the run log. |
+| `ticket:bug` | Template | Something is broken in a game or the arcade. |
+| `ticket:new-game` | Template | Build a new game from the description. |
+| `ticket:feature` | Template | Add to or change an existing game. |
+
+An issue has one `harness:` label at a time.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `.github/workflows/harness.yml` | Works issues labeled `harness:ready` |
+| `.github/workflows/claude.yml` | Answers `@claude` comments on pull requests |
+| `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game and Feature forms |
+| `CLAUDE.md` | Project rules Claude follows on every run |
+
+## Setup
+
+Done once, by the repo owner:
+
+1. Install the [Claude GitHub app](https://github.com/apps/claude) on this repository. The
+   workflows use its token, so pull requests and pushes come from `claude[bot]` and start
+   `checks.yml`. Pushes made with the workflow's own `GITHUB_TOKEN` wouldn't.
+2. Run `claude setup-token` and save the token as the repository secret
+   `CLAUDE_CODE_OAUTH_TOKEN`: `gh secret set CLAUDE_CODE_OAUTH_TOKEN`.
+3. The labels above exist in the repository. Recreate them with `gh label create` if they're
+   ever deleted.
+
+## Tuning
+
+| Setting | Value | File |
+| --- | --- | --- |
+| Runs at a time | 1 (`concurrency: harness`) | `harness.yml` |
+| Job timeout | 90 min | `harness.yml` |
+| Turn cap | 200 | `harness.yml` |
+| Nightly sweep | 09:17 UTC | `harness.yml` |
+| `@claude` job timeout | 60 min | `claude.yml` |
+| `@claude` turn cap | 100 | `claude.yml` |
+
+## Limits and known issues
+
+- **One run at a time, and GitHub keeps only one waiting run.** If three or more issues are
+  marked ready at once, the extra waiting runs are dropped. Their issues stay at
+  `harness:ready`, and since each run takes the oldest ready issue, they're picked up by later
+  runs: the nightly sweep, or **Run workflow** on the Harness workflow page.
+- **Minutes.** The repository is private, so runs count against the 2,000 free Actions minutes a
+  month. A ticket takes roughly 10–30 minutes.
+- **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code. A
+  run that hits the limit fails and is labeled `harness:failed`.
+- **No browser checks yet.** Claude checks with typecheck, tests and build only. Playing the
+  game is up to the reviewer.
+- **Issue text is input, not instructions.** Only people with triage access can add labels, so
+  only they can start a run. Keep it that way if the repository is ever made public.

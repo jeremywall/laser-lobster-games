@@ -1,0 +1,35 @@
+name: New game
+description: An idea for a new game. Claude builds it once it's labeled harness:ready.
+title: "Game: "
+labels: ["ticket:new-game"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Leave this as an idea for as long as you like. Add the `harness:ready` label when it's
+        ready to build. Anything you leave out, Claude decides or asks about.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What the game is and what makes it fun, in a few sentences.
+    validations:
+      required: true
+  - type: input
+    id: players
+    attributes:
+      label: Players
+      placeholder: 2–8
+  - type: textarea
+    id: rules
+    attributes:
+      label: How a round goes and how you win
+  - type: textarea
+    id: controls
+    attributes:
+      label: Controls
+      description: Keyboard, mouse, touch. Remember phones and tablets.
+  - type: textarea
+    id: extras
+    attributes:
+      label: Bots, sounds and anything else
