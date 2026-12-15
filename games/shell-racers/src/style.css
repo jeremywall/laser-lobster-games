@@ -1,0 +1,52 @@
+.sr {
+  position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 18px;
+  /* Touches steer the kart, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.sr [hidden] { display: none !important; }
+.sr-canvas { display: block; width: 100%; height: 100%; }
+.sr-hud { position: absolute; inset: 0; pointer-events: none; font-weight: 800; }
+.sr-place {
+  position: absolute; top: 10px; left: 14px; font: 400 clamp(2rem, 8vmin, 4rem)/1 'Lilita One', sans-serif;
+  text-shadow: 0 3px 0 #04182a, 0 0 14px #04182a;
+}
+.sr-place small { font-size: 0.45em; opacity: 0.85; }
+.sr-lap {
+  position: absolute; top: calc(10px + clamp(2rem, 8vmin, 4rem)); left: 16px;
+  font: 400 clamp(1.1rem, 3.4vmin, 1.7rem)/1.2 'Lilita One', sans-serif; text-shadow: 0 2px 0 #04182a;
+}
+.sr-board {
+  position: absolute; top: 10px; right: 10px; display: grid; gap: 3px; padding: 6px 10px; border-radius: 12px;
+  background: #04182a99; font-size: 0.85rem; min-width: 120px;
+}
+.sr-row { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.sr-row.is-me { color: #ffe066; }
+.sr-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--player); flex: none; }
+.sr-time { margin-left: auto; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.sr-map { position: absolute; left: 10px; bottom: 10px; width: 130px; height: 130px; border-radius: 12px; background: #04182a88; }
+.sr-banner {
+  position: absolute; left: 0; right: 0; top: 22%; padding: 0 20px; text-align: center; overflow-wrap: anywhere;
+  font: 400 clamp(1.8rem, 8vmin, 4.2rem)/1.1 'Lilita One', sans-serif; text-shadow: 0 3px 0 #04182a, 0 0 18px #04182a;
+}
+.sr-banner.is-wrong { color: #ff8a80; }
+.sr-slot {
+  position: absolute; right: 14px; bottom: 14px; width: 84px; height: 84px; border-radius: 18px; border: 4px solid #fff;
+  background: #04182acc; color: #fff; font-size: 2.6rem; display: grid; place-items: center; pointer-events: auto; cursor: pointer;
+  touch-action: manipulation; padding: 0;
+}
+.sr-slot:empty::before { content: '?'; opacity: 0.3; }
+.sr-slot:not(:empty) { animation: sr-pop 0.5s ease-in-out infinite alternate; border-color: #ffe066; }
+@keyframes sr-pop { to { scale: 1.08; } }
+.sr-pad { position: absolute; left: 0; right: 0; bottom: 14px; display: none; pointer-events: none; }
+.sr[data-touch] .sr-pad { display: block; }
+.sr-btn {
+  position: absolute; bottom: 0; width: 84px; height: 84px; border-radius: 50%; border: 4px solid #fff;
+  background: #ffffff33; color: #fff; font-size: 2.2rem; pointer-events: auto; padding: 0; touch-action: none;
+}
+.sr-btn:active { background: #ffffff77; }
+.sr-left { left: 150px; }
+.sr-right { left: 250px; }
+.sr-brake { right: 112px; width: 64px; height: 64px; font-size: 1.6rem; }
+.sr-help {
+  position: absolute; bottom: 10px; left: 0; right: 0; text-align: center; font-size: 0.95rem; text-shadow: 0 2px 0 #04182a;
+}

@@ -5,7 +5,8 @@ import { game as bonkCity } from '@lobster/bonk-city/server';
 import { game as bonkHideSeek } from '@lobster/bonk-hide-seek/server';
 import { game as kittyDungeon } from '@lobster/kitty-dungeon/server';
 import { game as turdToss } from '@lobster/turd-toss/server';
+import { game as shellRacers } from '@lobster/shell-racers/server';
 import { game as noReloadRumble } from '@lobster/no-reload-rumble/server';
 
 /** Add new games here and in apps/web/src/games.ts. */
-export const games: ServerGame[] = [turdToss, noReloadRumble, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];
+export const games: ServerGame[] = [shellRacers, turdToss, noReloadRumble, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];

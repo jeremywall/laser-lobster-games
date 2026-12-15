@@ -19,6 +19,7 @@
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/no-reload-rumble": "workspace:*",
     "@lobster/protocol": "workspace:*",
+    "@lobster/shell-racers": "workspace:*",
     "@lobster/turd-toss": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.0"
