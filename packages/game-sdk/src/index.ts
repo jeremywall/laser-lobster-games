@@ -23,6 +23,17 @@ export interface GameManifest {
   tagline: string;
   /** Shown on the game's card. */
   emoji: string;
+  /** A few sentences for the game's details panel. Without it, the tagline is shown. */
+  about?: string;
+  /**
+   * Shelves the game sits on in the game browser, such as 'Action' or 'Racing'. Reuse the
+   * names other games use, so shelves fill up. The first one is the game's main kind.
+   */
+  tags?: string[];
+  /** Two CSS colours for the game's card, from top to bottom. Without them, some are made up. */
+  colors?: [string, string];
+  /** The day the game was added, as 'YYYY-MM-DD'. Recent games get a New badge and the spotlight. */
+  added?: string;
   minPlayers: number;
   maxPlayers: number;
   /** Set this if the game can play for bots. Without it, rounds leave them out. */

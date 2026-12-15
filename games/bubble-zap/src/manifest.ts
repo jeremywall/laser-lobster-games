@@ -5,6 +5,11 @@ export const manifest: GameManifest = {
   name: 'Bubble Zap',
   tagline: 'Zap bubbles before your friends do. Gold ones are worth 3!',
   emoji: '🫧',
+  about:
+    'Bubbles float up and everyone races to zap them first. Gold bubbles are worth 3, so keep your eyes peeled. Quick to learn and quick to play.',
+  tags: ['Party', 'Quick'],
+  colors: ['#7fe6ff', '#2a5bd7'],
+  added: '2026-12-13',
   minPlayers: 1,
   maxPlayers: 8,
   bots: true,

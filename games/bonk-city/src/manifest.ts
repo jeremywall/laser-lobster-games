@@ -5,6 +5,11 @@ export const manifest: GameManifest = {
   name: 'Bonk City',
   tagline: 'Ride motorcycles, grab coins, bonk your friends, and watch out for cars!',
   emoji: '🏍️',
+  about:
+    'Run around a 3D city collecting coins, hop on a motorcycle, and knock your friends over. Look both ways: the cars don’t stop for anyone.',
+  tags: ['Racing', 'Action'],
+  colors: ['#ffcf3d', '#d6452f'],
+  added: '2026-12-13',
   minPlayers: 1,
   maxPlayers: 8,
   bots: true,

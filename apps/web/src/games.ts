@@ -5,7 +5,7 @@ import { manifest as bonkCity } from '@lobster/bonk-city/manifest';
 import { manifest as kittyDungeon } from '@lobster/kitty-dungeon/manifest';
 import { manifest as noReloadRumble } from '@lobster/no-reload-rumble/manifest';
 
-interface GameEntry {
+export interface GameEntry {
   manifest: GameManifest;
   /** Downloaded only when someone plays it, so the site stays quick. */
   load(): Promise<{ game: ClientGame }>;
@@ -21,3 +21,88 @@ export const games: GameEntry[] = [
 ];
 
 export const findGame = (id: string) => games.find((g) => g.manifest.id === id);
+
+const DAY = 86_400_000;
+/** Games added this many days ago or less get a New badge. */
+const NEW_FOR_DAYS = 21;
+/** The spotlight cycles through at most this many of the newest games. */
+const SPOTLIGHT_COUNT = 5;
+/** A tag gets its own shelf once this many games have it. The rest are under All games. */
+const MIN_SHELF = 2;
+const PLAYED_KEY = 'laser-lobster-played';
+
+const addedTime = (g: GameManifest) => (g.added ? Date.parse(g.added) : 0);
+
+export const isNew = (g: GameManifest, now = Date.now()) =>
+  g.added !== undefined && now - addedTime(g) <= NEW_FOR_DAYS * DAY;
+
+/** Newest first; games without a date go last, in registry order. */
+export const newestFirst = () => [...games].sort((a, b) => addedTime(b.manifest) - addedTime(a.manifest));
+
+export const spotlightGames = () => newestFirst().slice(0, SPOTLIGHT_COUNT);
+
+/** The card's two colours, made up from the id when the game has none. */
+export function gameColors(g: GameManifest): [string, string] {
+  if (g.colors) return g.colors;
+  let hue = 0;
+  for (const ch of g.id) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
+  return [`hsl(${hue} 80% 58%)`, `hsl(${(hue + 50) % 360} 70% 24%)`];
+}
+
+export const playerRange = (g: GameManifest) =>
+  g.minPlayers === g.maxPlayers ? `${g.maxPlayers} players` : `${g.minPlayers}–${g.maxPlayers} players`;
+
+/** Why the host can't start this game right now, or null if they can. */
+export function cantStart(g: GameManifest, online: number, bots: number): string | null {
+  if (online + (g.bots ? bots : 0) < g.minPlayers) return `Needs ${g.minPlayers} players`;
+  if (online > g.maxPlayers) return `Only ${g.maxPlayers} can play`;
+  return null;
+}
+
+export interface Shelf {
+  title: string;
+  entries: GameEntry[];
+}
+
+/** The rows of the game browser: what you played, what's new, then one per tag, biggest first. */
+export function shelves(played: string[]): Shelf[] {
+  const result: Shelf[] = [];
+  const lately = played.map(findGame).filter((g): g is GameEntry => g !== undefined);
+  if (lately.length > 0) result.push({ title: 'Played lately', entries: lately });
+  const fresh = newestFirst().filter((g) => isNew(g.manifest));
+  if (fresh.length > 0) result.push({ title: 'New', entries: fresh });
+  const byTag = new Map<string, GameEntry[]>();
+  for (const g of games) {
+    for (const tag of g.manifest.tags ?? []) byTag.set(tag, [...(byTag.get(tag) ?? []), g]);
+  }
+  const tagShelves = [...byTag].sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b));
+  for (const [title, entries] of tagShelves) if (entries.length >= MIN_SHELF) result.push({ title, entries });
+  return result;
+}
+
+export function searchGames(query: string): GameEntry[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return games.filter(({ manifest: g }) => {
+    const text = [g.name, g.tagline, g.about ?? '', ...(g.tags ?? [])].join(' ').toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+}
+
+export const allByName = () => [...games].sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
+
+/** Game ids this browser played, most recent first. */
+export function loadPlayed(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PLAYED_KEY) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((id) => typeof id === 'string' && findGame(id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberPlayed(id: string) {
+  const played = [id, ...loadPlayed().filter((p) => p !== id)].slice(0, 10);
+  try {
+    localStorage.setItem(PLAYED_KEY, JSON.stringify(played));
+  } catch { /* Storage is blocked; the shelf just stays empty. */ }
+}

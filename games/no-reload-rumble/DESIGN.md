@@ -5,6 +5,7 @@ Drop in, grab gear, and be the last one standing. Ammo never runs out!
 Levi's idea: a first-person battle royale (three.js). The graphics lean realistic (brick,
 glass, grass, shiny cars) but stay silly: everyone has googly eyes and a goofy hat, and rubber
 ducks turn up in odd places. 1 to 8 players, with bots.
+In the game browser it's tagged Shooter and Action (`src/manifest.ts`).
 
 ## A game
 
