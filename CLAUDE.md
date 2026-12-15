@@ -22,6 +22,13 @@ Keep it in sync:
   template.
 - **The doc and the code disagree:** the code is the truth. Fix the doc and mention it.
 
+## Game ideas
+
+- **New game ideas:** open a GitHub issue titled `Game: <name>`. Issues hold games not yet
+  built; `DESIGN.md` holds games that exist.
+- **Building one:** carry the issue's idea into the new game's `DESIGN.md`, and close the
+  issue from the pull request that adds the game.
+
 ## Game servers
 
 - **Game loops:** run them with `Pace` from `@lobster/game-sdk/pace`, not a bare `ctx.every`
