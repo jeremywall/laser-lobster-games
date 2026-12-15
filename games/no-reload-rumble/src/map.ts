@@ -1,0 +1,106 @@
+import { HALF, SHORE, trunkRadius } from './arena.ts';
+import type { Arena } from './arena.ts';
+import type { Zone } from './shared.ts';
+
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it. */
+
+const SIZE = 240;
+const SPAN = HALF + 6;
+const SCALE = SIZE / (SPAN * 2);
+// Seen from above with +z going up, +x goes to the left.
+const at = (n: number) => SIZE / 2 - n * SCALE;
+
+const COLORS: Record<string, string> = {
+  building: '#6d6a66', house: '#9a5b48', cabin: '#6b4a32', hut: '#b98b5a', tower: '#d8312a', shed: '#8f6a48',
+  crate: '#c79a62', rock: '#8a8a86', car: '#3b6fa8', fence: '#eeeeee', hedge: '#2f6a32', log: '#6e4a2e',
+  fountain: '#7fd0ee', bench: '#8a5a36',
+};
+const STRIPS = { road: '#4a4d52', sidewalk: '#b4b0a6', lawn: '#6fa84f', sand: '#e3cf98', path: '#9c8a6a' };
+const GROUND = { city: '#8a8578', island: '#7fb85a', suburbs: '#7d8f5a', forest: '#3f5233' };
+
+export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
+  canvas.width = canvas.height = SIZE;
+  const g = canvas.getContext('2d')!;
+
+  const base = document.createElement('canvas');
+  base.width = base.height = SIZE;
+  const b = base.getContext('2d')!;
+  const rect = (x0: number, x1: number, z0: number, z1: number) =>
+    b.fillRect(at(x1), at(z1), (x1 - x0) * SCALE, (z1 - z0) * SCALE);
+  if (arena.round) {
+    b.fillStyle = '#1f8fc9';
+    b.fillRect(0, 0, SIZE, SIZE);
+    b.fillStyle = '#e3cf98';
+    b.beginPath();
+    b.arc(at(0), at(0), (SHORE + 4) * SCALE, 0, Math.PI * 2);
+    b.fill();
+    b.fillStyle = GROUND.island;
+    b.beginPath();
+    b.arc(at(0), at(0), 78 * SCALE, 0, Math.PI * 2);
+    b.fill();
+  } else {
+    b.fillStyle = '#26303a';
+    b.fillRect(0, 0, SIZE, SIZE);
+    b.fillStyle = GROUND[arena.kind];
+    rect(-HALF, HALF, -HALF, HALF);
+  }
+  for (const s of arena.strips) {
+    b.fillStyle = STRIPS[s.look];
+    rect(Math.max(s.x0, -HALF), Math.min(s.x1, HALF), Math.max(s.z0, -HALF), Math.min(s.z1, HALF));
+  }
+  for (const t of arena.trees) {
+    b.fillStyle = t.kind === 'pine' ? '#24502c' : '#3f8a3a';
+    b.beginPath();
+    b.arc(at(t.x), at(t.z), Math.max(1.4, trunkRadius(t) * 4 * SCALE), 0, Math.PI * 2);
+    b.fill();
+  }
+  for (const box of arena.boxes) {
+    b.fillStyle = COLORS[box.look] ?? '#777';
+    rect(box.x0, box.x1, box.z0, box.z1);
+  }
+
+  return {
+    draw(zone: Zone | null, me: { x: number; z: number; yaw: number; color: string } | null) {
+      g.drawImage(base, 0, 0);
+      if (zone) {
+        // Shade everything outside the safe circle.
+        g.save();
+        g.beginPath();
+        g.rect(0, 0, SIZE, SIZE);
+        g.arc(at(zone.x), at(zone.z), zone.r * SCALE, 0, Math.PI * 2, true);
+        g.fillStyle = '#7a3cff55';
+        g.fill();
+        g.restore();
+        g.lineWidth = 2;
+        g.strokeStyle = '#ffffff';
+        g.beginPath();
+        g.arc(at(zone.x), at(zone.z), zone.r * SCALE, 0, Math.PI * 2);
+        g.stroke();
+        if (zone.nr < zone.r) {
+          g.setLineDash([5, 4]);
+          g.strokeStyle = '#ffffffcc';
+          g.beginPath();
+          g.arc(at(zone.nx), at(zone.nz), Math.max(1, zone.nr * SCALE), 0, Math.PI * 2);
+          g.stroke();
+          g.setLineDash([]);
+        }
+      }
+      if (!me) return;
+      g.save();
+      g.translate(at(me.x), at(me.z));
+      g.rotate(-me.yaw);
+      g.beginPath();
+      g.moveTo(0, -11);
+      g.lineTo(8, 8);
+      g.lineTo(0, 3);
+      g.lineTo(-8, 8);
+      g.closePath();
+      g.fillStyle = me.color;
+      g.fill();
+      g.lineWidth = 2.5;
+      g.strokeStyle = '#fff';
+      g.stroke();
+      g.restore();
+    },
+  };
+}

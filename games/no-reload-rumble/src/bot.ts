@@ -1,0 +1,243 @@
+import { canSee, floorAt, rayHit } from './arena.ts';
+import type { Fighter, Match } from './match.ts';
+import { angleTo, EYE } from './physics.ts';
+import { CHOICES, hasWeapon, MAX_ARMOR, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
+import type { PickupKind, WeaponId } from './shared.ts';
+
+/**
+ * A computer player. It grabs gear, keeps inside the zone, and shoots at people
+ * it can see, but it waits a while before its first shot, pauses between bursts,
+ * and doesn't aim perfectly, so it's fun rather than mean.
+ */
+
+const DT = TICK_MS / 1000;
+const THINK_EVERY = 0.25;
+/** Seconds into the fight before its first shot, so everyone can grab some gear. */
+const FIRST_SHOT: [number, number] = [15, 25];
+/** Seconds of seeing someone before it starts shooting at them. */
+const REACTION: [number, number] = [0.5, 1.1];
+const BURST: [number, number] = [0.8, 1.8];
+const REST: [number, number] = [0.8, 1.8];
+/** How far off its aim starts, in radians, and how far off it gets after tracking someone a while. */
+const WOBBLE_START = 0.13;
+const WOBBLE_BEST = 0.045;
+/** It doesn't notice anyone further away than this. */
+const SIGHT = 75;
+/** It goes for pickups within this distance. */
+const LOOT_REACH = 45;
+
+interface Point { x: number; z: number }
+const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Which weapons it likes at each distance, best first. */
+function favourites(distance: number): WeaponId[] {
+  if (distance < 9) return ['flame', 'shotgun', 'smg', 'rpg'];
+  if (distance < 22) return ['shotgun', 'smg', 'rpg', 'flame'];
+  if (distance < 45) return ['smg', 'rpg', 'sniper', 'shotgun'];
+  return ['sniper', 'rpg', 'smg'];
+}
+
+export class Bot {
+  readonly id: string;
+  private random: () => number;
+  private now = 0;
+  private play = 0;
+  private voteAt: number;
+  private nextThought = 0;
+  private shootFrom: number;
+  private target: Fighter | null = null;
+  private seenSince = 0;
+  private reaction = 1;
+  private burstUntil = 0;
+  private restUntil = 0;
+  private goal: Point | null = null;
+  private goalUntil = 0;
+  private strafe = 1;
+  private strafeUntil = 0;
+  private checkAt = 2;
+  private checkSpot: Point = { x: Infinity, z: 0 };
+  private unstickUntil = 0;
+  private unstickTurn = 1;
+  private wobble: number;
+
+  constructor(id: string, random: () => number = Math.random) {
+    this.id = id;
+    this.random = random;
+    this.voteAt = this.between(1, 4);
+    this.shootFrom = this.between(...FIRST_SHOT);
+    this.wobble = this.random() * 100;
+  }
+
+  private between(min: number, max: number) {
+    return min + this.random() * (max - min);
+  }
+
+  think(match: Match): void {
+    this.now += DT;
+    if (match.phase === 'pick') {
+      if (this.now > this.voteAt && !match.votes.has(this.id)) match.vote(this.id, Math.floor(this.random() * CHOICES.length));
+      return;
+    }
+    const me = match.players.find((p) => p.id === this.id);
+    if (!me?.alive || !match.arena || (match.phase !== 'ready' && match.phase !== 'play')) return;
+    if (match.phase === 'play') this.play += DT;
+
+    if (this.now >= this.nextThought) {
+      this.nextThought = this.now + THINK_EVERY;
+      this.plan(match, me);
+    }
+
+    // Aim at the target with a wobble that settles down the longer it watches them.
+    const target = this.target;
+    let aim: [number, number] = [me.yaw, 0];
+    let fire = false;
+    if (target) {
+      const watched = this.now - this.seenSince;
+      const error = WOBBLE_BEST + (WOBBLE_START - WOBBLE_BEST) * Math.exp(-watched / 1.5);
+      const t = this.now * 2.3 + this.wobble;
+      const dx = target.x - me.x;
+      const dz = target.z - me.z;
+      const dy = target.y + 1.1 - (me.y + EYE);
+      aim = [
+        Math.atan2(dx, dz) + Math.sin(t) * error,
+        Math.atan2(dy, Math.hypot(dx, dz)) + Math.sin(t * 1.3 + 2) * error * 0.6,
+      ];
+      fire = this.wantsToShoot(match, watched);
+    }
+    const move = this.steer(match, me, aim[0]);
+    match.input(this.id, move, aim, fire, 0, match.madeAt);
+  }
+
+  private wantsToShoot(match: Match, watched: number): boolean {
+    if (match.phase !== 'play' || this.play < this.shootFrom || watched < this.reaction) return false;
+    if (this.now < this.restUntil) return false;
+    if (this.now < this.burstUntil) return true;
+    if (this.burstUntil > 0 && this.now - this.burstUntil < 0.1) {
+      this.restUntil = this.now + this.between(...REST);
+      this.burstUntil = 0;
+      return false;
+    }
+    this.burstUntil = this.now + this.between(...BURST);
+    return true;
+  }
+
+  // --- Deciding what to do ---
+
+  private plan(match: Match, me: Fighter): void {
+    const arena = match.arena!;
+    this.noticeIfStuck(match, me);
+    // The nearest person it can see.
+    const seen = match.players
+      .filter((p) => p !== me && p.alive && far(p, me) < SIGHT
+        && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z))
+      .sort((a, b) => far(a, me) - far(b, me))[0] ?? null;
+    if (seen !== this.target) {
+      this.seenSince = this.now;
+      this.reaction = this.between(...REACTION);
+    }
+    this.target = seen;
+
+    if (seen) {
+      const choice = favourites(far(seen, me)).map((w) => WEAPONS.indexOf(w)).find((i) => hasWeapon(me.owned, i));
+      if (choice !== undefined && choice !== me.weapon) match.pickWeapon(this.id, choice);
+    }
+
+    const zone = match.zone();
+    const centre = { x: zone.nx, z: zone.nz };
+    const safe = (p: Point, margin: number) => far(p, centre) < Math.max(4, zone.nr - margin)
+      || (zone.wait > 20 && far(p, zone) < zone.r - margin);
+    if (!safe(me, 4)) {
+      // Head for safety before anything else.
+      this.goal = { x: centre.x + (me.x - centre.x) * 0.3, z: centre.z + (me.z - centre.z) * 0.3 };
+      this.goalUntil = this.now + 2;
+      return;
+    }
+    const loot = this.lootNear(match, me);
+    if (loot && safe(loot, 2)) {
+      this.goal = loot;
+      this.goalUntil = this.now + 3;
+      return;
+    }
+    if (!this.goal || this.now > this.goalUntil || far(me, this.goal) < 3) {
+      const angle = this.random() * Math.PI * 2;
+      const out = this.random() * Math.max(5, Math.min(zone.nr, zone.r) * 0.7);
+      this.goal = { x: centre.x + Math.sin(angle) * out, z: centre.z + Math.cos(angle) * out };
+      this.goalUntil = this.now + this.between(6, 12);
+    }
+  }
+
+  /** The nearest pickup that would do it some good. */
+  private lootNear(match: Match, me: Fighter): Point | null {
+    const arena = match.arena!;
+    const wants = (kind: PickupKind) => {
+      if (kind === 'health') return me.hp < 80;
+      if (kind === 'shield') return me.shield < MAX_SHIELD;
+      if (kind === 'armor') return me.armor < MAX_ARMOR;
+      return !hasWeapon(me.owned, WEAPONS.indexOf(kind));
+    };
+    const options: Point[] = [
+      ...arena.pickups.filter((p, i) => match.pickupBackAt[i]! <= match.now && wants(p.kind)),
+      ...match.drops.filter((d) => wants(d.kind)),
+    ];
+    return options.filter((p) => far(p, me) < LOOT_REACH).sort((a, b) => far(a, me) - far(b, me))[0] ?? null;
+  }
+
+  private noticeIfStuck(match: Match, me: Fighter): void {
+    if (this.now < this.checkAt) return;
+    this.checkAt = this.now + 1.5;
+    if (!me.gliding && far(me, this.checkSpot) < 1) {
+      this.unstickUntil = this.now + 0.8;
+      this.unstickTurn = this.random() < 0.5 ? -1 : 1;
+      this.goal = null;
+      match.jump(this.id);
+    }
+    this.checkSpot = { x: me.x, z: me.z };
+  }
+
+  // --- Getting there ---
+
+  /** Which way to walk: toward the goal, around anything in the way, dodging while fighting. */
+  private steer(match: Match, me: Fighter, facing: number): [number, number] {
+    const arena = match.arena!;
+    let heading: number | null = this.goal ? Math.atan2(this.goal.x - me.x, this.goal.z - me.z) : null;
+    const target = this.target;
+    if (target && match.phase === 'play' && this.play >= this.shootFrom) {
+      // Sidestep back and forth, keeping a comfortable distance.
+      if (this.now > this.strafeUntil) {
+        this.strafe = -this.strafe;
+        this.strafeUntil = this.now + this.between(0.8, 2);
+      }
+      const spec = SPECS[WEAPONS[me.weapon]!];
+      const ideal = Math.min(spec.range * 0.6, 30);
+      const distance = far(target, me);
+      if (distance > ideal + 5) heading = facing + this.strafe * 0.6;
+      else if (distance < ideal - 5) heading = facing + Math.PI - this.strafe * 0.6;
+      else heading = facing + this.strafe * (Math.PI / 2);
+    }
+    if (heading === null) return [0, 0];
+    if (this.now < this.unstickUntil) heading += this.unstickTurn * Math.PI / 2;
+
+    // Try straight ahead, then wider and wider turns, until one is clear for a bit.
+    let best = heading;
+    let bestRoom = -1;
+    for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
+      const angle = heading + turn;
+      const room = rayHit(arena, me.x, me.y + 0.7, me.z, Math.sin(angle), 0, Math.cos(angle), 4);
+      if (room >= 4) {
+        best = angle;
+        bestRoom = room;
+        break;
+      }
+      if (room > bestRoom) {
+        best = angle;
+        bestRoom = room;
+      }
+    }
+    // Hop over anything low that's right in front.
+    if (bestRoom < 1.5 && Math.abs(angleTo(heading, best)) < 0.6) {
+      const ahead = floorAt(arena, me.x + Math.sin(best) * 1.2, me.z + Math.cos(best) * 1.2, 99);
+      if (ahead > 0 && ahead - me.y < 1.6) match.jump(this.id);
+    }
+    return [Math.sin(best), Math.cos(best)];
+  }
+}
