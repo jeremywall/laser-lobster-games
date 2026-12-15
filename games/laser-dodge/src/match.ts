@@ -66,6 +66,8 @@ export class Match {
   pickups: (Pickup & { until: number })[] = [];
   private random: () => number;
   private now = 0;
+  /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
+  madeAt = 0;
   private phaseEnds = 0;
   private roundStart = 0;
   private nextLaser = 0;
@@ -339,6 +341,7 @@ export class Match {
     const short = (n: number) => Math.round(n * 100) / 100;
     return {
       phase: this.phase,
+      at: Math.round(this.madeAt),
       clock: short(this.phase === 'dodge'
         ? this.now - this.roundStart
         : Math.max(0, this.phaseEnds - this.now)),

@@ -3,8 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": { "test": "node --test \"test/*.test.ts\"" },
   "exports": {
     ".": "./src/index.ts",
-    "./synth": "./src/synth.ts"
+    "./synth": "./src/synth.ts",
+    "./pace": "./src/pace.ts"
   }
 }

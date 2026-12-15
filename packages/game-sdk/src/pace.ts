@@ -1,7 +1,16 @@
 /**
- * Keeps ticks on the clock. setInterval runs late (about 62 ms for a 50 ms interval on
- * Windows) and never catches up, which ran the whole game at 80% speed. So the server
- * checks often, and runs a tick whenever one is due.
+ * Keeps a game's ticks on the clock. `ctx.every(50)` is setInterval, which runs late (about
+ * 62 ms on Windows) and never catches up, so a game that moves 50 ms per tick runs at 80%
+ * speed. Instead, check often and run a tick whenever one is due:
+ *
+ *   const pace = new Pace(performance.now(), TICK_MS);
+ *   ctx.every(10, () => {
+ *     for (let n = pace.due(performance.now()); n > 0; n--) {
+ *       match.madeAt = pace.next(); // When this tick was due: send it, so browsers can space states.
+ *       match.tick();
+ *       ctx.sync();
+ *     }
+ *   });
  */
 
 /** Further behind than this, after a long stall, and we skip ahead rather than race to catch up. */

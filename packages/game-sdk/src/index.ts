@@ -43,7 +43,11 @@ export interface GameContext {
   sync(): void;
   /** Like setTimeout, but cleaned up when the round ends. Returns a cancel function. */
   after(ms: number, fn: () => void): () => void;
-  /** Like setInterval, but cleaned up when the round ends. Returns a cancel function. */
+  /**
+   * Like setInterval, but cleaned up when the round ends. Returns a cancel function.
+   * Like setInterval it runs late and never catches up, so for a game loop use `Pace`
+   * from '@lobster/game-sdk/pace'.
+   */
   every(ms: number, fn: () => void): () => void;
   /** End the round and take everyone back to the lobby. */
   finish(result: GameResult): void;

@@ -56,6 +56,11 @@ export interface Pickup { id: number; power: Power; x: number; y: number }
 
 export interface State {
   phase: 'ready' | 'dodge' | 'roundOver' | 'done';
+  /**
+   * When this state was due, in ms since the game began. Browsers space states by this,
+   * not by when they arrive, which bunches up on slow laptops.
+   */
+  at: number;
   /** Seconds left in this phase. Counts up while dodging. */
   clock: number;
   round: number;
