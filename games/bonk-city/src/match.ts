@@ -72,6 +72,8 @@ export class Match {
   coinsBackAt: number[] = coinSpots.map(() => 0);
   dropped: Dropped[] = [];
   now = 0;
+  /** The server's clock when this tick ran, in milliseconds. Set by the server; tests leave it at 0. */
+  madeAt = 0;
   finished = false;
   private phaseEnds = READY_SECONDS;
   private random: () => number;
@@ -352,7 +354,7 @@ export class Match {
   view(): State {
     return {
       phase: this.phase,
-      tick: Math.round(this.now / DT),
+      at: Math.round(this.madeAt),
       clock: round(Math.max(0, this.phaseEnds - this.now)),
       players: this.players.map((p) => ({
         id: p.id,

@@ -32,8 +32,12 @@ export type Place = [number, number, number, number];
 
 export interface State {
   phase: 'ready' | 'play' | 'done';
-  /** Counts up by one every TICK_MS, so browsers can space states evenly however late they arrive. */
-  tick: number;
+  /**
+   * When the server made this state, in its own milliseconds, so browsers can space states
+   * by when they were made rather than when they arrived. Real time, not ticks times TICK_MS:
+   * the server's timer runs late (about 62 ms a tick on Windows) and never catches up.
+   */
+  at: number;
   /** Seconds left in this phase. */
   clock: number;
   players: PlayerView[];

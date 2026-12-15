@@ -119,7 +119,8 @@ export const game: ClientGame<State, Action> = {
     // First, because it throws if this device can't do 3D.
     // Chromebooks and other modest laptops start with fewer pixels and no edge smoothing,
     // rather than stuttering for a few seconds while easeOff works that out.
-    const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4;
+    // Not every 4-core device: phones and tablets often report that, and need their sharp screens.
+    const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 2;
     const renderer = new THREE.WebGLRenderer({ antialias: !modest, powerPreference: 'high-performance' });
     let sharpness = Math.min(modest ? 1 : 1.75, window.devicePixelRatio || 1);
     renderer.setPixelRatio(sharpness);
@@ -133,8 +134,7 @@ export const game: ClientGame<State, Action> = {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(SKY);
     scene.fog = new THREE.Fog(SKY, 90, 330);
-    // Past the end of the fog everything is sky-coloured anyway, so don't draw it.
-    const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 340);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 700);
     /** Wider on a tall screen, and wider again through your own eyes. */
     let baseFov = 60;
     const world = createWorld();
@@ -220,7 +220,11 @@ export const game: ClientGame<State, Action> = {
       set(on);
       // Clicking shouldn't leave the keyboard on the button, or Enter and Space would press it.
       node.addEventListener('mousedown', (e) => e.preventDefault());
-      node.addEventListener('click', () => set(!on));
+      node.addEventListener('click', () => {
+        set(!on);
+        // Reached with Tab, it would otherwise keep Space and Enter from jumping and bonking.
+        node.blur();
+      });
       return { flip: () => set(!on) };
     }
 
@@ -335,16 +339,24 @@ export const game: ClientGame<State, Action> = {
     /** What the easy-controls button does right now. */
     function actionFor(state: State): 'bike' | 'bonk' {
       const { nearBike, canBonk } = whatsAround(state);
+      // Hopping on wins: a friend wandering close by mustn't stop you getting on.
+      if (nearBike) return 'bike';
       if (self?.mode === 'ride') return canBonk ? 'bonk' : 'bike';
-      return nearBike && !canBonk ? 'bike' : 'bonk';
+      return 'bonk';
     }
 
+    /** Matches the server's Match.canBonk, so the button only says Bonk! when a swing would land. */
     function whatsAround(state: State) {
       const nearBike = self?.mode === 'walk' && state.bikes.some((b) =>
         Math.hypot(b[0] - shown.x, b[2] - shown.z) < MOUNT_REACH && Math.abs(b[1] - shown.y) < 2);
-      const canBonk = !!self && state.players.some((p) =>
-        p.id !== me && !p.safe && (p.mode === 'walk' || p.mode === 'ride')
-        && Math.hypot(p.x - shown.x, p.z - shown.z) < BONK_REACH + 0.5);
+      const reach = BONK_REACH + (self?.mode === 'ride' ? 0.8 : 0);
+      const canBonk = !!self && state.players.some((p) => {
+        if (p.id === me || p.safe || (p.mode !== 'walk' && p.mode !== 'ride') || Math.abs(p.y - shown.y) > 2) return false;
+        const dx = p.x - shown.x;
+        const dz = p.z - shown.z;
+        const far = Math.hypot(dx, dz);
+        return far < reach && (far < 1 || dx * Math.sin(shown.yaw) + dz * Math.cos(shown.yaw) > 0);
+      });
       return { nearBike, canBonk };
     }
 
@@ -380,8 +392,11 @@ export const game: ClientGame<State, Action> = {
 
     // --- Working out where things are right now ---
 
-    /** The two states either side of `when`. Past the newest, carry on in a straight line for up to `reach` ms. */
-    function around(when: number, reach = TICK_MS) {
+    /**
+     * The two states either side of `when`. Past the newest, carry on in a straight line for up
+     * to `reach` ms. Friends get none, since a straight line overshoots their sudden jumps.
+     */
+    function around(when: number, reach = 0) {
       let i = history.findIndex((h) => h.at >= when);
       if (i === -1) i = history.length - 1;
       const b = history[i]!;
@@ -407,7 +422,9 @@ export const game: ClientGame<State, Action> = {
         const car = cars[i] ??= createCar(i);
         if (!car.parent) scene.add(car);
         car.position.set(mix(a[0], b[0], t), 0, mix(a[1], b[1], t));
-        car.rotation.y = mixAngle(a[2], b[2], t);
+        // Turning carries on a little past the newest state, but not far, or cars finishing a
+        // turn would swing past straight and snap back.
+        car.rotation.y = mixAngle(a[2], b[2], Math.min(t, 1.5));
         const speed = Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.max(1, moment.gap);
         const dx = shown.x - car.position.x;
         const dz = shown.z - car.position.z;
@@ -466,16 +483,20 @@ export const game: ClientGame<State, Action> = {
         if (!riding && !easy && !ownEyes && (move[0] || move[1])) view.yaw += Math.sin(off) * 1.5 * dt;
       }
       const fov = baseFov + (ownEyes ? 12 : 0);
-      if (camera.fov !== fov) {
+      // Close up to walls in first person, the near edge of the view must stay inside your body.
+      const near = ownEyes ? 0.1 : 0.3;
+      if (camera.fov !== fov || camera.near !== near) {
         camera.fov = fov;
+        camera.near = near;
         camera.updateProjectionMatrix();
       }
       if (ownEyes) {
-        // Dragging down looks down, as it tips the camera up when it's behind you.
-        const tilt = clamp((view.pitch - 0.34) * 1.2, -0.9, 0.9);
+        // Dragging down looks down, as it tips the camera up when it's behind you. Pitch
+        // runs from 0.06 to 1.2 with 0.34 as level, so stretch the short upward side.
+        const tilt = view.pitch < 0.34 ? (view.pitch - 0.34) * 2.5 : (view.pitch - 0.34) * 1.05;
         const sin = Math.sin(view.yaw);
         const cos = Math.cos(view.yaw);
-        eye.set(shown.x + sin * 0.3, shown.y + (riding ? 1.95 : 1.75), shown.z + cos * 0.3);
+        eye.set(shown.x + sin * 0.1, shown.y + (riding ? 1.95 : 1.75), shown.z + cos * 0.1);
         camera.position.copy(eye);
         camera.lookAt(eye.x + sin * Math.cos(tilt), eye.y - Math.sin(tilt), eye.z + cos * Math.cos(tilt));
         world.clearView(eye, shown, dt);
@@ -642,7 +663,7 @@ export const game: ClientGame<State, Action> = {
         latest = state;
         // A state can only arrive late, never early, so trust the earliest ones and
         // drift slowly toward later ones in case the two clocks run at different speeds.
-        const at = state.tick * TICK_MS;
+        const { at } = state;
         const seen = now - at;
         const newest = history[history.length - 1];
         if (newest?.at === at) {
@@ -655,6 +676,8 @@ export const game: ClientGame<State, Action> = {
             offset += (seen - offset) * (seen < offset ? 0.3 : 0.01);
           }
           history.push({ at, state });
+          // Frames do the trimming, and a hidden tab draws none, so cap it here too.
+          if (history.length > 60) history.splice(0, history.length - 60);
         }
         if (before) {
           for (const cue of cuesFor(before, state, me)) sounds.play(cue);

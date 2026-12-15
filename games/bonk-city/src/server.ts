@@ -8,9 +8,11 @@ export const game: ServerGame = {
   manifest,
   create(ctx) {
     const match = new Match(ctx.players.map((p) => p.id));
+    const start = performance.now();
     const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
     ctx.every(TICK_MS, () => {
       for (const bot of bots) bot.think(match);
+      match.madeAt = performance.now() - start;
       match.tick();
       if (match.finished) ctx.finish({ winnerIds: match.winnerIds() });
       else ctx.sync();
