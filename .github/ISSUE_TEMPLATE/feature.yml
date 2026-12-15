@@ -1,0 +1,21 @@
+name: Feature
+description: Add to or change an existing game or the arcade.
+labels: ["ticket:feature"]
+body:
+  - type: markdown
+    attributes:
+      value: Add the `harness:ready` label when this is ready for Claude to work on.
+  - type: input
+    id: where
+    attributes:
+      label: Game or page
+      placeholder: Laser Dodge
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What to add or change
+      description: A new mode, a tuning change, a new control... Say why if it isn't obvious.
+    validations:
+      required: true

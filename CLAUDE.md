@@ -22,12 +22,17 @@ Keep it in sync:
   template.
 - **The doc and the code disagree:** the code is the truth. Fix the doc and mention it.
 
-## Game ideas
+## Work comes from issues
 
-- **New game ideas:** open a GitHub issue titled `Game: <name>`. Issues hold games not yet
-  built; `DESIGN.md` holds games that exist.
-- **Building one:** carry the issue's idea into the new game's `DESIGN.md`, and close the
-  issue from the pull request that adds the game.
+Every change starts as a GitHub issue, and Claude works it in GitHub Actions. How that runs is
+in `docs/HARNESS.md`; keep that file in sync when you change the harness workflows.
+
+- **Kinds of work:** `ticket:bug`, `ticket:new-game` (titled `Game: <name>`) and
+  `ticket:feature`. Issues hold games not yet built; `DESIGN.md` holds games that exist.
+- **Building a game:** carry the issue's idea into the new game's `DESIGN.md`.
+- **Pull requests:** one per issue, ending with `Closes #<number>`.
+- **Unclear tickets:** ask on the issue instead of guessing at anything a player would notice.
+- **Never merge** a pull request or push to `main`. A person reviews and merges.
 
 ## Game servers
 

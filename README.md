@@ -30,6 +30,7 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 | `packages/game-sdk` | The contract every game follows |
 | `packages/protocol` | Messages between the website and the server |
 | `games/*` | One folder per game, each with a `DESIGN.md` describing it |
+| `docs/HARNESS.md` | How issues become pull requests: Claude Code works issues labeled `harness:ready` |
 
 ## Add a game
 
