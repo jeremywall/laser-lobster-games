@@ -221,6 +221,9 @@ importers:
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@lobster/shell-racers':
+        specifier: workspace:*
+        version: link:../../games/shell-racers
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
@@ -257,6 +260,9 @@ importers:
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@lobster/shell-racers':
+        specifier: workspace:*
+        version: link:../../games/shell-racers
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
@@ -319,6 +325,19 @@ importers:
         version: link:../../packages/game-sdk
 
   games/no-reload-rumble:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+
+  games/shell-racers:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
