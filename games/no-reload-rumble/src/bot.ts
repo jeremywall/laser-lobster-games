@@ -31,7 +31,7 @@ const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Which weapons it likes at each distance, best first. */
 function favourites(distance: number): WeaponId[] {
-  if (distance < 9) return ['flame', 'shotgun', 'smg', 'rpg'];
+  if (distance < 14) return ['flame', 'shotgun', 'smg', 'rpg'];
   if (distance < 22) return ['shotgun', 'smg', 'rpg', 'flame'];
   if (distance < 45) return ['smg', 'rpg', 'sniper', 'shotgun'];
   return ['sniper', 'rpg', 'smg'];

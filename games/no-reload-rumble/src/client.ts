@@ -245,11 +245,11 @@ function createEffects(scene: THREE.Scene) {
     /** Fire from a flamethrower nozzle. */
     flame(from: THREE.Vector3, dir: THREE.Vector3, count: number) {
       for (let i = 0; i < count; i++) {
-        const speed = 16 + Math.random() * 6;
+        const speed = 28 + Math.random() * 7;
         add(fire, {
           x: from.x, y: from.y, z: from.z,
           vx: (dir.x + ball() * 0.16) * speed, vy: (dir.y + ball() * 0.16) * speed + 0.8, vz: (dir.z + ball() * 0.16) * speed,
-          left: 0.42 + Math.random() * 0.15, size: 0.18 + Math.random() * 0.12, grow: 5, fall: -2,
+          left: 0.5 + Math.random() * 0.15, size: 0.2 + Math.random() * 0.14, grow: 6, fall: -2,
           color: [0xffe08a, 0xff9a2e, 0xff5a1f, 0xffc24f][i % 4]!,
         });
       }
@@ -319,7 +319,7 @@ export const game: ClientGame<State, Action> = {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = !modest;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.autoClear = false;
 
     const wrap = el('nr', root);
@@ -337,7 +337,7 @@ export const game: ClientGame<State, Action> = {
     // The weapon in your hands has its own little scene, drawn on top so it never pokes into walls.
     const handScene = new THREE.Scene();
     const handCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
-    handScene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 2.4));
+    handScene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.4));
     const handSun = new THREE.DirectionalLight(0xffffff, 1.6);
     handSun.position.set(0.4, 1, 1.2);
     handScene.add(handSun);
@@ -411,6 +411,10 @@ export const game: ClientGame<State, Action> = {
       world = createWorld(arena, !modest);
       scene.add(world.group);
       scene.fog = new THREE.Fog(world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
+      // The sky lights the world and shows in anything shiny, including the gun in your hands.
+      scene.environment = handScene.environment = world.environment(renderer);
+      scene.environmentIntensity = 0.75;
+      handScene.environmentIntensity = 0.9;
       map = createMap(mapCanvas, arena);
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind);
@@ -746,7 +750,7 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       if (nextShot < now - TICK_MS) nextShot = now;
-      if (id === 'flame') effects.flame(handMuzzle(muzzle), forward, 3);
+      if (id === 'flame') effects.flame(handMuzzle(muzzle), forward, 4);
       while (nextShot <= now) {
         nextShot += spec.every * 1000;
         if (id === 'flame') continue;
@@ -855,7 +859,7 @@ export const game: ClientGame<State, Action> = {
         if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
           actor.root.updateMatrixWorld(true);
           const from = actor.person.muzzle(new THREE.Vector3());
-          effects.flame(from, new THREE.Vector3(...aimDirection(at.yaw, at.pitch)), 2);
+          effects.flame(from, new THREE.Vector3(...aimDirection(at.yaw, at.pitch)), 3);
         }
       }
 
@@ -1251,6 +1255,7 @@ export const game: ClientGame<State, Action> = {
         controls.destroy();
         window.removeEventListener('keydown', onVoteKey);
         sounds.destroy();
+        scene.environment?.dispose();
         disposeAll(scene);
         disposeAll(handScene);
         renderer.dispose();

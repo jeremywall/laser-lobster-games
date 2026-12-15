@@ -132,11 +132,11 @@ test('rockets blow up on walls and hurt people nearby, but never the shooter', (
   assert.equal(match.rockets.length, 0);
 });
 
-test('the flamethrower only reaches a short way', () => {
+test('the flamethrower reaches 18 units and no further', () => {
   const match = fight('a', 'b', 'c');
   put(match, 0, 0, 0);
-  put(match, 1, 0, 6);
-  put(match, 2, 0, 30);
+  put(match, 1, 0, 15);
+  put(match, 2, 0, 22);
   match.players[0]!.owned = 0b11111;
   match.players[0]!.weapon = WEAPONS.indexOf('flame');
   hold(match, 'a', [0, -0.1], 0.5);

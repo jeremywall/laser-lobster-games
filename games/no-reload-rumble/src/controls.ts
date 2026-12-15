@@ -95,13 +95,22 @@ export function createControls(
     look = null;
   }
 
+  /**
+   * Browsers send pointerdown and pointerup only for the first button pressed and the last one
+   * let go. Pressing fire while already holding zoom arrives as a pointermove, so read which
+   * buttons are held from every mouse event.
+   */
+  function readButtons(e: PointerEvent) {
+    mouseFire = (e.buttons & 1) !== 0;
+    zoomMouse = (e.buttons & 2) !== 0;
+  }
+
   function onPointerDown(e: PointerEvent) {
     if ((e.target as Element).closest('button')) return;
     if (e.pointerType === 'mouse') {
       if (isEasy()) return;
       if (isLocked()) {
-        if (e.button === 0) mouseFire = true;
-        if (e.button === 2) zoomMouse = true;
+        readButtons(e);
         return;
       }
       if (e.button !== 0) return;
@@ -128,6 +137,7 @@ export function createControls(
   }
   function onPointerMove(e: PointerEvent) {
     if (isLocked() && e.pointerType === 'mouse') {
+      readButtons(e);
       onLook(e.movementX, e.movementY);
       return;
     }
@@ -146,8 +156,8 @@ export function createControls(
   }
   function onPointerEnd(e: PointerEvent) {
     if (e.pointerType === 'mouse') {
-      if (e.button === 0) mouseFire = false;
-      if (e.button === 2) zoomMouse = false;
+      if (isLocked()) readButtons(e);
+      else mouseFire = zoomMouse = false;
     }
     if (e.pointerId === thumb?.id) endThumb();
     if (e.pointerId === look?.id) look = null;
