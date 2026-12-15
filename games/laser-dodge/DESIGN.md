@@ -31,6 +31,9 @@ everyone left shares the glory.
 ### Lasers
 
 - **Every laser warns before it turns on.** It's harmless while it warns.
+  - In the last 0.35 s of the warning it **charges up**: a flickering neon flash that grows
+    brighter, then the beam fires. Looks only, and nothing about hits changes.
+  - Live lasers glow neon: a soft halo, the colored beam and a white-hot core.
 - **Line lasers** cross the whole arena at a random angle, stay on for 0.45 s, then go.
   - Half of them go through a random living lobster, so standing still never works for long.
   - The warning shrinks from 1.7 s at the start to 0.75 s at 45 seconds in.
@@ -132,4 +135,5 @@ bot skill is in `src/bot.ts`.
   late, they keep swimming in a straight line for up to one tick, but not after a knock or
   across a new round.
 - **Sweeping lasers** keep gliding for up to 0.15 s past the newest update.
-- **Drawing** is on a canvas (`draw.ts`).
+- **Drawing** is on a canvas (`draw.ts`). Laser glow and the charge-up flash use canvas
+  `shadowBlur`; `CHARGE_SECONDS` there sets the flash length.
