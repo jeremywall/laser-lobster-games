@@ -101,8 +101,11 @@ Done once, by the repo owner:
   token. In `claude.yml`, a step after checkout puts the read-only token in the remote URL,
   because on `@claude` comments the action fetches before it sets up its own token; it then
   swaps in the app token for the push. Keep it that way when changing these workflows.
-- **`@claude` on harness pull requests can't run code yet.** The action treats `claude[bot]`
-  as an author without write access (`restrict_untrusted_prs`), so it denies commands such as
-  `pnpm test` on those pull requests. It can still edit and push.
+- **`@claude` runs code on any pull request.** The action treats `claude[bot]` as an author
+  without confirmed write access, and by default denies commands such as `pnpm test` on its
+  pull requests. `claude.yml` turns that check off (`restrict_untrusted_prs: "false"`) so
+  `@claude` can run typecheck, tests and build before it pushes. That's safe only while the
+  repository is private and only collaborators open pull requests. Turn it back on if the
+  repository is made public or takes pull requests from forks.
 - **Issue text is input, not instructions.** Only people with triage access can add labels, so
   only they can start a run. Keep it that way if the repository is ever made public.

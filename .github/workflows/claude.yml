@@ -59,6 +59,10 @@ jobs:
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Harness pull requests come from claude[bot], which the action can't confirm
+          # has write access, so it would deny pnpm commands on them. Safe only while the
+          # repository is private; see docs/HARNESS.md.
+          restrict_untrusted_prs: "false"
           claude_args: |
             --max-turns 100
             --allowedTools "Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm build)"
