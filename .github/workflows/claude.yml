@@ -39,6 +39,14 @@ jobs:
           # Claude app token is refused.
           persist-credentials: false
 
+      # On @claude comments the action fetches the branch before it sets up its own
+      # token, so give that fetch this read-only token in the remote URL. The action
+      # then replaces the URL with one that has the app token, which it pushes with.
+      - name: Let the Claude action fetch
+        env:
+          TOKEN: ${{ github.token }}
+        run: git remote set-url origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
       - uses: actions/setup-node@v7
         with:
           node-version: 24
