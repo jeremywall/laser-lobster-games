@@ -12,6 +12,7 @@
     "@fontsource-variable/nunito": "^5.3.1",
     "@fontsource/lilita-one": "^5.3.1",
     "@lobster/bonk-city": "workspace:*",
+    "@lobster/bonk-hide-seek": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
     "@lobster/kitty-dungeon": "workspace:*",

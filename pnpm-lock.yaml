@@ -203,6 +203,9 @@ importers:
       '@lobster/bonk-city':
         specifier: workspace:*
         version: link:../../games/bonk-city
+      '@lobster/bonk-hide-seek':
+        specifier: workspace:*
+        version: link:../../games/bonk-hide-seek
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -239,6 +242,9 @@ importers:
       '@lobster/bonk-city':
         specifier: workspace:*
         version: link:../../games/bonk-city
+      '@lobster/bonk-hide-seek':
+        specifier: workspace:*
+        version: link:../../games/bonk-hide-seek
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -281,6 +287,19 @@ importers:
         version: 8.4.2(@types/node@24.19.5)
 
   games/bonk-city:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+
+  games/bonk-hide-seek:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
