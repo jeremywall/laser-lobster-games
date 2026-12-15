@@ -12,7 +12,7 @@ In the game browser it's tagged Party and Action (`src/manifest.ts`).
 
 | Phase | How long | What happens |
 |---|---|---|
-| `ready` | 5 s before the first round, 3 s before the others | Everyone is placed around a ring, facing out, and can already swim. The banner reads "Round N… 3" with friends, "Final round… 3" before the last round, and "Get ready… 3" solo, counting down from the phase length (so "… 5" before the first round). |
+| `ready` | 5 s before the first round, 3 s before the others | Everyone is placed around a ring, facing out, and can already swim. The banner reads "Round N…" with friends, "Final round…" before the last round, and "Get ready…" solo, followed by the countdown. |
 | `dodge` | Until the round ends, at most 90 s | Lasers and power-ups appear. The clock counts up. |
 | `roundOver` | 3 s | Who survived. |
 | `done` | 6 s | The winner, then back to the lobby. |
