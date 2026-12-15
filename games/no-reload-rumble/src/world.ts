@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, SHORE, seeded, trunkHeight } from './arena.ts';
-import type { Arena, Box, MapKind } from './arena.ts';
+import { HALF, SHORE, isFree, seeded, trunkHeight } from './arena.ts';
+import type { Arena, Box, MapKind, Strip } from './arena.ts';
+import * as surfaces from './textures.ts';
+import type { Surface } from './textures.ts';
 
 /** Merging needs every piece the same way, and some shapes come without an index already. */
 const unindexed = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g);
@@ -75,7 +77,8 @@ class Faces {
   }
 
   /** A pitched roof over a rectangle, with the ridge along its longer side. */
-  roof(b: { x0: number; x1: number; z0: number; z1: number }, y: number, rise: number, overhang: number) {
+  /** A pitched roof over a rectangle, with the ridge along its longer side. `tile` is the size of one texture repeat. */
+  roof(b: { x0: number; x1: number; z0: number; z1: number }, y: number, rise: number, overhang: number, tile = 2) {
     const x0 = b.x0 - overhang;
     const x1 = b.x1 + overhang;
     const z0 = b.z0 - overhang;
@@ -83,27 +86,34 @@ class Faces {
     const top = y + rise;
     if (x1 - x0 >= z1 - z0) {
       const mid = (z0 + z1) / 2;
-      this.quad([[x0, y, z1], [x1, y, z1], [x1, top, mid], [x0, top, mid]]);
-      this.quad([[x1, y, z0], [x0, y, z0], [x0, top, mid], [x1, top, mid]]);
-      this.quad([[x1, y, z1], [x1, y, z0], [x1, top, mid]]);
-      this.quad([[x0, y, z0], [x0, y, z1], [x0, top, mid]]);
+      const [u, v] = [(x1 - x0) / tile, Math.hypot(rise, mid - z0) / tile];
+      this.quad([[x0, y, z1], [x1, y, z1], [x1, top, mid], [x0, top, mid]], u, v);
+      this.quad([[x1, y, z0], [x0, y, z0], [x0, top, mid], [x1, top, mid]], u, v);
+      this.quad([[x1, y, z1], [x1, y, z0], [x1, top, mid]], 0.2, 0.2);
+      this.quad([[x0, y, z0], [x0, y, z1], [x0, top, mid]], 0.2, 0.2);
     } else {
       const mid = (x0 + x1) / 2;
-      this.quad([[x1, y, z1], [x1, y, z0], [mid, top, z0], [mid, top, z1]]);
-      this.quad([[x0, y, z0], [x0, y, z1], [mid, top, z1], [mid, top, z0]]);
-      this.quad([[x0, y, z1], [x1, y, z1], [mid, top, z1]]);
-      this.quad([[x1, y, z0], [x0, y, z0], [mid, top, z0]]);
+      const [u, v] = [(z1 - z0) / tile, Math.hypot(rise, mid - x0) / tile];
+      this.quad([[x1, y, z1], [x1, y, z0], [mid, top, z0], [mid, top, z1]], u, v);
+      this.quad([[x0, y, z0], [x0, y, z1], [mid, top, z1], [mid, top, z0]], u, v);
+      this.quad([[x0, y, z1], [x1, y, z1], [mid, top, z1]], 0.2, 0.2);
+      this.quad([[x1, y, z0], [x0, y, z0], [mid, top, z0]], 0.2, 0.2);
     }
   }
 
   /** A four-sided pointed roof, for huts. */
-  pyramid(x0: number, x1: number, z0: number, z1: number, y: number, top: number) {
+  pyramid(x0: number, x1: number, z0: number, z1: number, y: number, top: number, tile = 2) {
     const mx = (x0 + x1) / 2;
     const mz = (z0 + z1) / 2;
-    this.quad([[x0, y, z1], [x1, y, z1], [mx, top, mz]]);
-    this.quad([[x1, y, z0], [x0, y, z0], [mx, top, mz]]);
-    this.quad([[x1, y, z1], [x1, y, z0], [mx, top, mz]]);
-    this.quad([[x0, y, z0], [x0, y, z1], [mx, top, mz]]);
+    const [u, v] = [(x1 - x0) / tile, Math.hypot(top - y, (z1 - z0) / 2) / tile];
+    this.quad([[x0, y, z1], [x1, y, z1], [mx, top, mz]], u, v);
+    this.quad([[x1, y, z0], [x0, y, z0], [mx, top, mz]], u, v);
+    this.quad([[x1, y, z1], [x1, y, z0], [mx, top, mz]], u, v);
+    this.quad([[x0, y, z0], [x0, y, z1], [mx, top, mz]], u, v);
+  }
+
+  get empty() {
+    return this.positions.length === 0;
   }
 
   mesh(material: THREE.Material): THREE.Mesh {
@@ -120,92 +130,87 @@ class Faces {
   }
 }
 
-function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D) => void, repeat = true): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  draw(canvas.getContext('2d')!);
-  const texture = new THREE.CanvasTexture(canvas);
-  if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
+/** A stone's or crown's corners nudged in and out, the same way wherever two faces share one. */
+function lumpy(geometry: THREE.BufferGeometry, amount: number, seed: number): THREE.BufferGeometry {
+  const position = geometry.getAttribute('position');
+  const v = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    v.fromBufferAttribute(position, i);
+    const n = Math.sin(v.x * 12.9898 + v.y * 78.233 + v.z * 37.719 + seed) * 43758.5453;
+    v.multiplyScalar(1 + (n - Math.floor(n) - 0.5) * 2 * amount);
+    position.setXYZ(i, v.x, v.y, v.z);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
-/** Soft speckles, so big flat areas don't look like plastic. */
-function grainTexture(): THREE.Texture {
-  const random = seeded(5);
-  return canvasTexture(256, (g) => {
-    g.fillStyle = '#e8e8e8';
-    g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2600; i++) {
-      const shade = 200 + Math.floor(random() * 55);
-      g.fillStyle = `rgb(${shade},${shade},${shade})`;
-      const r = 1 + random() * 4;
-      g.beginPath();
-      g.arc(random() * 256, random() * 256, r, 0, Math.PI * 2);
-      g.fill();
-    }
-  });
-}
-
-/** Windows on a white wall, so the wall's own colour shows around them. */
-function windowTexture(): THREE.Texture {
-  return canvasTexture(128, (g) => {
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#e4e4e4';
-    g.fillRect(0, 120, 128, 8);
-    for (const x of [14, 74]) {
-      g.fillStyle = '#d8d8d8';
-      g.fillRect(x - 4, 20, 48, 76);
-      const glass = g.createLinearGradient(0, 24, 0, 92);
-      glass.addColorStop(0, '#5d7f99');
-      glass.addColorStop(1, '#2c4256');
-      g.fillStyle = glass;
-      g.fillRect(x, 24, 40, 68);
-      g.fillStyle = '#ffffff40';
-      g.fillRect(x + 4, 28, 10, 60);
-    }
-  });
-}
-
-function plankTexture(): THREE.Texture {
-  return canvasTexture(64, (g) => {
-    g.fillStyle = '#d9b07a';
-    g.fillRect(0, 0, 64, 64);
-    g.strokeStyle = '#8a6237';
-    g.lineWidth = 6;
-    g.strokeRect(3, 3, 58, 58);
-    g.lineWidth = 3;
-    for (const y of [22, 42]) {
-      g.beginPath();
-      g.moveTo(6, y);
-      g.lineTo(58, y);
-      g.stroke();
-    }
-    g.lineWidth = 5;
-    g.beginPath();
-    g.moveTo(6, 6);
-    g.lineTo(58, 58);
-    g.stroke();
-  }, false);
-}
-
-/** A sky that fades from blue overhead to pale at the horizon. */
-function createSky(mood: Mood): THREE.Mesh {
-  const geometry = new THREE.SphereGeometry(900, 24, 12);
+/** A sky that fades from blue overhead to pale at the horizon, and to the ground below it. */
+function createSky(mood: Mood, below = mood.horizon): THREE.Mesh {
+  const geometry = new THREE.SphereGeometry(900, 32, 16);
   const top = new THREE.Color(mood.sky);
   const bottom = new THREE.Color(mood.horizon);
+  const ground = new THREE.Color(below);
   const colors: number[] = [];
   const position = geometry.getAttribute('position');
   const c = new THREE.Color();
   for (let i = 0; i < position.count; i++) {
-    const t = Math.max(0, position.getY(i) / 900);
-    c.copy(bottom).lerp(top, Math.pow(t, 0.6));
+    const t = position.getY(i) / 900;
+    if (t >= 0) c.copy(bottom).lerp(top, Math.pow(t, 0.6));
+    else c.copy(bottom).lerp(ground, Math.min(1, -t * 6));
     colors.push(c.r, c.g, c.b);
   }
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+}
+
+/** A soft glowing disc, for the sun. */
+function glowSprite(color: string, size: number): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  fade.addColorStop(0, '#ffffff');
+  fade.addColorStop(0.12, color);
+  fade.addColorStop(0.3, `${color}55`);
+  fade.addColorStop(1, `${color}00`);
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 128, 128);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false, depthWrite: false, transparent: true }));
+  sprite.scale.setScalar(size);
+  return sprite;
+}
+
+/** Puffy clouds, each a handful of squashed balls. */
+function createClouds(random: () => number): THREE.Mesh {
+  const puffs: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 16; i++) {
+    const angle = random() * Math.PI * 2;
+    const far = 260 + random() * 380;
+    const [cx, cy, cz] = [Math.cos(angle) * far, 120 + random() * 80, Math.sin(angle) * far];
+    const size = 14 + random() * 16;
+    for (let k = 0; k < 6; k++) {
+      const r = size * (0.5 + random() * 0.5);
+      const puff = new THREE.IcosahedronGeometry(r, 2);
+      puff.scale(1, 0.62, 1);
+      puff.translate(cx + (k - 2.5) * size * 0.55 + random() * 6, cy + random() * size * 0.3, cz + (random() - 0.5) * size);
+      puffs.push(puff);
+    }
+  }
+  const mesh = new THREE.Mesh(
+    mergeGeometries(puffs),
+    new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xdde4ec, fog: false }),
+  );
+  for (const g of puffs) g.dispose();
+  return mesh;
+}
+
+function surfaceMaterial(surface: Surface, rough = 0.95, tint = true): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    vertexColors: tint, map: surface.map, roughness: rough, metalness: 0,
+    roughnessMap: surface.rough ?? null, bumpMap: surface.map, bumpScale: surface.bump ?? 1,
+  });
 }
 
 export interface World {
@@ -214,90 +219,142 @@ export interface World {
   /** Keeps the sun's shadows around the player. */
   follow(x: number, z: number): void;
   update(time: number): void;
+  /** Light from the whole sky, for shiny things to reflect. Free it when the map goes. */
+  environment(renderer: THREE.WebGLRenderer): THREE.Texture;
 }
 
-export function createWorld(arena: Arena, shadows: boolean): World {
+const STRIP_LOOKS = ['road', 'sidewalk', 'lawn', 'sand', 'path'] as const;
+
+/**
+ * Builds the map. \`fancy\` adds shadows and the little things that cost a bit more to draw:
+ * grass tufts and clouds.
+ */
+export function createWorld(arena: Arena, fancy: boolean): World {
   const world = new THREE.Group();
   const mood = MOODS[arena.kind];
   const random = seeded(arena.seed + 11);
   const pick = <T>(list: readonly T[], n: number) => list[n % list.length]!;
-  const grain = grainTexture();
-  const solid = (map: THREE.Texture | null = null, rough = 0.85) =>
-    new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: rough, metalness: 0 });
+  const solid = (rough = 0.8, metal = 0) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal });
+  const look = {
+    asphalt: surfaces.asphalt(), grass: surfaces.grass(), paving: surfaces.paving(), sand: surfaces.sand(),
+    gravel: surfaces.gravel(), dirt: surfaces.dirt(), office: surfaces.officeWall(), shop: surfaces.shopFront(),
+    siding: surfaces.siding(), shingles: surfaces.shingles(), crate: surfaces.crateWood(), bark: surfaces.bark(),
+    leaves: surfaces.leaves(), boards: surfaces.boards(),
+  };
 
   world.add(createSky(mood));
+  const toSun = new THREE.Vector3(55, 95, 35);
+  const sunGlow = glowSprite('#fff4d6', 160);
+  sunGlow.position.copy(toSun).setLength(820);
+  world.add(sunGlow);
+  const clouds = fancy ? createClouds(random) : null;
+  if (clouds) world.add(clouds);
 
   // --- The ground ---
-  const ground = new Faces();
   const far = 700;
   let water: THREE.Mesh | null = null;
+  let waterNormals: THREE.Texture | null = null;
+  const baseGrass = arena.kind === 'suburbs' || arena.kind === 'forest';
   if (arena.round) {
+    waterNormals = surfaces.waves();
+    waterNormals.repeat.set(90, 90);
     water = new THREE.Mesh(
       new THREE.PlaneGeometry(far * 2, far * 2).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x1f8fc9, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.92 }),
+      new THREE.MeshStandardMaterial({
+        color: 0x1d84bd, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.9,
+        normalMap: waterNormals, normalScale: new THREE.Vector2(0.45, 0.45),
+      }),
     );
     water.position.y = -0.6;
     water.receiveShadow = true;
     world.add(water);
-    // Round ground has 0 to 1 texture coordinates, so it needs its own, repeated copy.
-    const sand = grain.clone();
-    sand.repeat.set(40, 40);
-    sand.needsUpdate = true;
-    const disc = (radius: number, y: number, color: number) => {
-      const mesh = new THREE.Mesh(
-        new THREE.CircleGeometry(radius, 72).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color, map: sand, roughness: 0.95 }),
-      );
-      (mesh.material.map as THREE.Texture).repeat.set(40, 40);
+    // Round ground has 0 to 1 texture coordinates, so it needs its own, repeated copies.
+    const disc = (radius: number, y: number, color: number, surface: Surface, repeat: number) => {
+      const map = surface.map.clone();
+      map.repeat.set(repeat, repeat);
+      map.needsUpdate = true;
+      const material = surfaceMaterial({ ...surface, map }, 0.95, false);
+      material.color.set(color);
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 96).rotateX(-Math.PI / 2), material);
       mesh.position.y = y;
       mesh.receiveShadow = true;
       world.add(mesh);
     };
-    disc(SHORE + 10, -0.25, 0xe3cf98);
-    disc(SHORE + 4, -0.02, 0xead8a4);
-    disc(78, 0, 0x7fb85a);
-  } else {
-    ground.setColor(mood.ground);
-    ground.top(-far, far, -0.02, -far, far, 4);
+    disc(SHORE + 10, -0.25, 0xd9c58e, look.sand, 30);
+    disc(SHORE + 4, -0.02, 0xead8a4, look.sand, 30);
+    disc(78, 0, 0x7fb85a, look.grass, 26);
+  }
+  const ground = {
+    base: new Faces(), road: new Faces(), sidewalk: new Faces(), lawn: new Faces(), sand: new Faces(), path: new Faces(),
+    paint: new Faces(),
+  };
+  if (!arena.round) {
+    ground.base.setColor(mood.ground);
+    ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
     // A low wall around the edge, so it's clear where the map ends.
-    ground.setColor(0xb8b2a6);
+    ground.paint.setColor(0xb8b2a6);
     const e = HALF;
     for (const [x0, x1, z0, z1] of [[-e - 1, e + 1, e, e + 1], [-e - 1, e + 1, -e - 1, -e], [e, e + 1, -e, e], [-e - 1, -e, -e, e]] as const) {
-      ground.box(x0, x1, 0, 1.1, z0, z1);
+      ground.paint.box(x0, x1, 0, 1.1, z0, z1);
     }
   }
-  const STRIPS = { road: 0x4a4d52, sidewalk: 0xb4b0a6, lawn: 0x6fa84f, sand: 0xe3cf98, path: 0x9c8a6a };
+  const STRIPS = { road: 0x5a5d62, sidewalk: 0xbdb8ad, lawn: 0x6fa84f, sand: 0xe3cf98, path: 0xa8946f };
   const lift = { lawn: 0.005, sidewalk: 0.04, road: 0.02, sand: 0.01, path: 0.01 };
+  const tile = { road: 8, sidewalk: 4, lawn: 6, sand: 6, path: 4 };
   for (const s of arena.strips) {
-    ground.setColor(STRIPS[s.look], 0.95 + random() * 0.1);
-    ground.top(s.x0, s.x1, lift[s.look], s.z0, s.z1, 4);
+    ground[s.look].setColor(STRIPS[s.look], 0.95 + random() * 0.1);
+    ground[s.look].top(s.x0, s.x1, lift[s.look], s.z0, s.z1, tile[s.look]);
   }
   // Dashes down the middle of the roads.
-  ground.setColor(0xf2d24b);
+  ground.paint.setColor(0xf2d24b);
   for (const s of arena.strips) {
     if (s.look !== 'road') continue;
     const alongX = s.x1 - s.x0 > s.z1 - s.z0;
     const mid = alongX ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2;
     for (let at = -HALF; at < HALF; at += 6) {
-      if (alongX) ground.top(at, at + 3, 0.03, mid - 0.12, mid + 0.12);
-      else ground.top(mid - 0.12, mid + 0.12, 0.03, at, at + 3);
+      if (alongX) ground.paint.top(at, at + 3, 0.03, mid - 0.12, mid + 0.12);
+      else ground.paint.top(mid - 0.12, mid + 0.12, 0.03, at, at + 3);
     }
   }
-  const groundMesh = ground.mesh(solid(grain, 0.95));
-  groundMesh.castShadow = false;
-  world.add(groundMesh);
+  const groundSurface = { base: baseGrass ? look.grass : look.dirt, road: look.asphalt, sidewalk: look.paving, lawn: look.grass, sand: look.sand, path: look.gravel };
+  for (const kind of ['base', ...STRIP_LOOKS] as const) {
+    if (ground[kind].empty) continue;
+    const mesh = ground[kind].mesh(surfaceMaterial(groundSurface[kind], 0.95));
+    mesh.castShadow = false;
+    world.add(mesh);
+  }
+  if (!ground.paint.empty) {
+    const paint = ground.paint.mesh(solid(0.7));
+    paint.castShadow = false;
+    world.add(paint);
+  }
 
   // --- Everything solid ---
-  const walls = new Faces();
+  const office = new Faces();
+  const shops = new Faces();
+  const siding = new Faces();
+  const roofs = new Faces();
+  const hedges = new Faces();
+  const wood = new Faces();
   const plain = new Faces();
   const crates = new Faces();
+  const carPaint = new Faces();
+  const glass = new Faces();
+  const lamps = new Faces();
   const rocks: THREE.BufferGeometry[] = [];
   const logs: THREE.BufferGeometry[] = [];
+  const smooth: THREE.BufferGeometry[] = [];
+  const tires: THREE.BufferGeometry[] = [];
   const c = new THREE.Color();
-  const shaded = (geometry: THREE.BufferGeometry, color: number) => {
-    c.set(color);
+  const shaded = (geometry: THREE.BufferGeometry, color: number, vary = 0) => {
     const count = geometry.getAttribute('position').count;
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [c.r, c.g, c.b]).flat(), 3));
+    const colors: number[] = [];
+    for (let i = 0; i < count; i++) {
+      // With \`vary\`, each face gets its own shade, so stone looks like stone.
+      if (i % 3 === 0) c.set(color).multiplyScalar(1 - vary / 2 + random() * vary);
+      colors.push(c.r, c.g, c.b);
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     return geometry;
   };
 
@@ -308,95 +365,96 @@ export function createWorld(arena: Arena, shadows: boolean): World {
     const mz = (z0 + z1) / 2;
     switch (b.look) {
       case 'building': {
-        walls.setColor(pick(BUILDING, b.tint));
-        walls.sides(x0, x1, 3.5, h, z0, z1, 3.5);
-        plain.setColor(0x3b4652);
-        plain.sides(x0, x1, 0, 3.5, z0, z1);
+        office.setColor(pick(BUILDING, b.tint));
+        office.sides(x0, x1, 3.5, h, z0, z1, 7);
+        shops.setColor(0xe8e4dc, 0.85 + (b.tint % 4) * 0.05);
+        shops.sides(x0, x1, 0, 3.5, z0, z1, 7);
         plain.setColor(pick(BUILDING, b.tint + 3), 0.8);
         plain.box(x0 - 0.3, x1 + 0.3, 3.3, 3.7, z0 - 0.3, z1 + 0.3);
-        plain.setColor(0x9a9a94);
+        plain.setColor(0x8f8f8a);
         plain.top(x0, x1, h, z0, z1);
         plain.setColor(0xd6d0c4);
         plain.sides(x0 - 0.2, x1 + 0.2, h - 0.6, h + 0.5, z0 - 0.2, z1 + 0.2);
         if (b.tint % 3 === 0) {
+          // An air conditioner, with a rubber duck that somebody left up there.
           plain.setColor(0x8f969c);
           plain.box(mx - 1.5, mx + 1.5, h, h + 1.6, mz - 1.2, mz + 1.2);
+          if (b.tint % 2 === 0) duck(mx, h + 1.6, mz, 1.4, b.tint);
         }
         break;
       }
       case 'house': {
         const wallTop = h - 1.2;
-        walls.setColor(pick(HOUSE, b.tint));
-        walls.sides(x0, x1, 0, wallTop, z0, z1, 3.4);
-        plain.setColor(pick(ROOF, b.tint));
-        plain.roof(b, wallTop, 2.6, 0.6);
+        siding.setColor(pick(HOUSE, b.tint));
+        siding.sides(x0, x1, 0, wallTop, z0, z1, 3.4);
+        roofs.setColor(pick(ROOF, b.tint));
+        roofs.roof(b, wallTop, 2.6, 0.6);
         plain.setColor(0x6b4a32);
         plain.box(mx - 0.6, mx + 0.6, 0, 2.2, z0 - 0.08, z1 + 0.08);
+        lamps.setColor(0xd9b23a);
+        lamps.box(mx + 0.35, mx + 0.45, 1.0, 1.15, z1 + 0.08, z1 + 0.12);
         plain.setColor(0xf3f0e8);
         plain.box(x1 - 2.5, x1 - 1.5, wallTop, wallTop + 2.6, mz - 0.5, mz + 0.5);
+        plain.setColor(0x4a4a4a);
+        plain.top(x1 - 2.4, x1 - 1.6, wallTop + 2.61, mz - 0.4, mz + 0.4);
         break;
       }
       case 'cabin': {
-        plain.setColor(0x7a5233);
-        plain.sides(x0, x1, 0, h, z0, z1);
-        for (let y = 0.4; y < h; y += 0.55) {
-          plain.setColor(0x5e3d24);
-          plain.box(x0 - 0.12, x1 + 0.12, y, y + 0.12, z0 - 0.12, z1 + 0.12);
-        }
-        plain.setColor(0x3e4a3a);
-        plain.roof(b, h, 2.2, 0.7);
+        wood.setColor(0x9a6e48);
+        wood.sides(x0, x1, 0, h, z0, z1, 2);
+        logs.push(...[...Array(Math.floor(h / 0.55))].map((_, i) => {
+          const y = 0.45 + i * 0.55;
+          const geometries: THREE.BufferGeometry[] = [];
+          for (const [along, length, cx, cz] of [[true, x1 - x0 + 0.5, mx, z0], [true, x1 - x0 + 0.5, mx, z1], [false, z1 - z0 + 0.5, x0, mz], [false, z1 - z0 + 0.5, x1, mz]] as const) {
+            const log = new THREE.CylinderGeometry(0.2, 0.2, length, 8).rotateZ(Math.PI / 2);
+            if (!along) log.rotateY(Math.PI / 2);
+            geometries.push(shaded(unindexed(log.translate(cx, y, cz)), 0x6e4a2e, 0.15));
+          }
+          return mergeGeometries(geometries);
+        }));
+        roofs.setColor(0x4a5a46);
+        roofs.roof(b, h, 2.2, 0.7);
         plain.setColor(0x3b2a1c);
-        plain.box(mx - 0.6, mx + 0.6, 0, 2.2, z0 - 0.15, z1 + 0.15);
+        plain.box(mx - 0.6, mx + 0.6, 0, 2.2, z0 - 0.25, z1 + 0.25);
         break;
       }
       case 'hut': {
-        plain.setColor(0xb98b5a);
-        plain.sides(x0, x1, 0, h, z0, z1);
-        plain.setColor(0xd9b86a);
-        plain.pyramid(x0 - 0.9, x1 + 0.9, z0 - 0.9, z1 + 0.9, h, h + 2.6);
+        wood.setColor(0xd2a676);
+        wood.sides(x0, x1, 0, h, z0, z1, 2);
+        roofs.setColor(0xe0c27a);
+        roofs.pyramid(x0 - 0.9, x1 + 0.9, z0 - 0.9, z1 + 0.9, h, h + 2.6, 1.2);
         plain.setColor(0x4a3423);
         plain.box(mx - 0.7, mx + 0.7, 0, 2.2, z0 - 0.08, z1 + 0.08);
         break;
       }
       case 'shed':
-        plain.setColor(0x8f6a48);
-        plain.sides(x0, x1, 0, h, z0, z1);
+        wood.setColor(0xa8805a);
+        wood.sides(x0, x1, 0, h, z0, z1, 2);
         plain.setColor(0x5a5f66);
         plain.box(x0 - 0.2, x1 + 0.2, h, h + 0.15, z0 - 0.2, z1 + 0.2);
         break;
       case 'crate':
-        crates.setColor(0xffffff, 0.9 + (b.tint % 10) / 50);
+        crates.setColor(0xffffff, 0.85 + (b.tint % 10) / 40);
         crates.box(x0, x1, 0, h, z0, z1);
         break;
-      case 'car': {
-        const color = pick(CAR, b.tint);
-        const alongX = x1 - x0 > z1 - z0;
-        const shrink = (n: number) => (alongX ? [x0 + n, x1 - n, z0, z1] : [x0, x1, z0 + n, z1 - n]) as [number, number, number, number];
-        const [a0, a1, b0, b1] = shrink(0);
-        plain.setColor(0x1d1f22);
-        plain.box(a0, a1, 0, 0.45, b0, b1);
-        plain.setColor(color);
-        plain.box(a0, a1, 0.35, 0.95, b0, b1);
-        const [c0, c1, d0, d1] = shrink(1);
-        plain.setColor(0x2b3a48);
-        plain.box(c0 + 0.1, c1 - 0.1, 0.95, 1.45, d0 + 0.1, d1 - 0.1);
-        plain.setColor(color);
-        plain.top(c0 + 0.1, c1 - 0.1, h, d0 + 0.1, d1 - 0.1);
+      case 'car':
+        drawCar(b);
         break;
-      }
       case 'fence':
         plain.setColor(0xefe9dc);
         plain.box(x0, x1, 0.15, h, z0, z1);
         break;
       case 'hedge':
-        plain.setColor(0x3f7d3a, 0.9 + random() * 0.2);
-        plain.box(x0, x1, 0, h, z0, z1);
+        hedges.setColor(0x3f7d3a, 0.9 + random() * 0.2);
+        hedges.sides(x0, x1, 0, h, z0, z1, 1.5);
+        hedges.top(x0, x1, h, z0, z1, 1.5);
         break;
       case 'fountain':
         plain.setColor(0xd7d0c2);
         plain.box(x0, x1, 0, h, z0, z1);
-        plain.setColor(0x4fb3d9);
-        plain.top(x0 + 0.4, x1 - 0.4, h + 0.02, z0 + 0.4, z1 - 0.4);
+        glass.setColor(0x4fb3d9);
+        glass.top(x0 + 0.4, x1 - 0.4, h + 0.02, z0 + 0.4, z1 - 0.4);
+        duck(mx, h + 0.05, mz, 0.9, b.tint);
         break;
       case 'bench':
         plain.setColor(0x8a5a36);
@@ -409,42 +467,133 @@ export function createWorld(arena: Arena, shadows: boolean): World {
         const stripes = 6;
         for (let i = 0; i < stripes; i++) {
           const y0 = (h / stripes) * i;
-          const piece = new THREE.CylinderGeometry(radius * (1 - (i + 1) * 0.04), radius * (1 - i * 0.04), h / stripes, 20);
+          const piece = new THREE.CylinderGeometry(radius * (1 - (i + 1) * 0.04), radius * (1 - i * 0.04), h / stripes, 24);
           piece.translate(mx, y0 + h / stripes / 2, mz);
-          rocks.push(shaded(piece, i % 2 ? 0xd8312a : 0xf5f2ea));
+          smooth.push(shaded(unindexed(piece), i % 2 ? 0xd8312a : 0xf5f2ea));
         }
-        const lamp = new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, 1.6, 16).translate(mx, h + 0.8, mz);
-        rocks.push(shaded(lamp, 0xfff3a0));
-        rocks.push(shaded(new THREE.ConeGeometry(radius * 0.8, 1.4, 16).translate(mx, h + 2.3, mz), 0xd8312a));
+        lamps.setColor(0xfff3a0);
+        lamps.sides(mx - radius * 0.5, mx + radius * 0.5, h, h + 1.6, mz - radius * 0.5, mz + radius * 0.5);
+        smooth.push(shaded(unindexed(new THREE.ConeGeometry(radius * 0.8, 1.4, 16).translate(mx, h + 2.3, mz)), 0xd8312a));
         break;
       }
       case 'rock': {
-        const shape = new THREE.DodecahedronGeometry(1, 0);
+        const shape = lumpy(new THREE.DodecahedronGeometry(1, 1), 0.18, b.tint);
         shape.scale((x1 - x0) / 1.6, h / 1.2, (z1 - z0) / 1.6);
         shape.rotateY(random() * Math.PI);
         shape.translate(mx, h * 0.42, mz);
-        const grey = 0x8a8a86 + Math.floor(random() * 3) * 0x080808;
-        rocks.push(shaded(unindexed(shape), grey));
+        const stone = 0x8a8a86 + Math.floor(random() * 3) * 0x080808;
+        rocks.push(shaded(unindexed(shape), stone, 0.22));
         break;
       }
       case 'log': {
         const alongX = x1 - x0 > z1 - z0;
         const length = Math.max(x1 - x0, z1 - z0);
-        const shape = new THREE.CylinderGeometry(h / 2, h / 2, length, 10);
+        const shape = new THREE.CylinderGeometry(h / 2, h / 2, length, 12);
         shape.rotateZ(Math.PI / 2);
         if (!alongX) shape.rotateY(Math.PI / 2);
         shape.translate(mx, h / 2, mz);
-        logs.push(shaded(shape, 0x6e4a2e));
+        logs.push(shaded(unindexed(shape), 0x6e4a2e, 0.12));
         break;
       }
     }
   }
-  const wallTexture = windowTexture();
-  world.add(walls.mesh(solid(wallTexture, 0.8)), plain.mesh(solid(null, 0.75)), crates.mesh(solid(plankTexture(), 0.9)));
-  for (const list of [rocks, logs]) {
-    if (list.length === 0) continue;
-    const mesh = new THREE.Mesh(mergeGeometries(list.map(unindexed)), solid(null, 0.9));
-    (mesh.material as THREE.MeshStandardMaterial).flatShading = true;
+
+  /** A parked car: shiny paint, glass all round, four wheels, and lights at each end. */
+  function drawCar(b: Box) {
+    const { x0, x1, z0, z1, h } = b;
+    const color = pick(CAR, b.tint);
+    const alongX = x1 - x0 > z1 - z0;
+    // Works in the car's own terms: along its length (a) and across it (w), then turns that into x and z.
+    const [a0, a1, w0, w1] = alongX ? [x0, x1, z0, z1] : [z0, z1, x0, x1];
+    const xz = (a: number, w: number): [number, number] => (alongX ? [a, w] : [w, a]);
+    const bx = (faces: Faces, a: number, b2: number, y0: number, y1: number, c0: number, c1: number) => {
+      const [p0, q0] = xz(a, c0);
+      const [p1, q1] = xz(b2, c1);
+      faces.box(Math.min(p0, p1), Math.max(p0, p1), y0, y1, Math.min(q0, q1), Math.max(q0, q1));
+    };
+    const front = b.tint % 2 ? 1 : -1;
+    plain.setColor(0x1d1f22);
+    bx(plain, a0 + 0.1, a1 - 0.1, 0.25, 0.5, w0 + 0.05, w1 - 0.05);
+    carPaint.setColor(color);
+    bx(carPaint, a0 + 0.15, a1 - 0.15, 0.45, 0.95, w0 + 0.05, w1 - 0.05);
+    // Bumpers.
+    plain.setColor(0x2a2c30);
+    bx(plain, a0, a0 + 0.2, 0.35, 0.6, w0 + 0.15, w1 - 0.15);
+    bx(plain, a1 - 0.2, a1, 0.35, 0.6, w0 + 0.15, w1 - 0.15);
+    // The cabin sits a little back from the bonnet.
+    const [c0, c1] = front > 0 ? [a0 + 0.9, a1 - 1.4] : [a0 + 1.4, a1 - 0.9];
+    glass.setColor(0x2a3a48);
+    bx(glass, c0 + 0.1, c1 - 0.1, 0.95, h - 0.08, w0 + 0.2, w1 - 0.2);
+    carPaint.setColor(color);
+    bx(carPaint, c0, c1, h - 0.08, h, w0 + 0.15, w1 - 0.15);
+    for (const end of [a0, a1]) {
+      const isFront = (end === a1) === front > 0;
+      lamps.setColor(isFront ? 0xfff4c8 : 0xe0302a);
+      const out = end === a0 ? -1 : 1;
+      for (const w of [w0 + 0.3, w1 - 0.55]) bx(lamps, end - out * 0.16, end + out * 0.01, 0.7, 0.85, w, w + 0.25);
+    }
+    for (const a of [a0 + 0.95, a1 - 0.95]) {
+      for (const w of [w0 + 0.12, w1 - 0.12]) {
+        const [px, pz] = xz(a, w);
+        const wheel = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16).rotateX(Math.PI / 2);
+        if (alongX) wheel.rotateY(0);
+        else wheel.rotateY(Math.PI / 2);
+        tires.push(shaded(unindexed(wheel.translate(px, 0.38, pz)), 0x1a1a1a));
+        const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 12).rotateX(Math.PI / 2);
+        if (!alongX) hub.rotateY(Math.PI / 2);
+        smooth.push(shaded(unindexed(hub.translate(px, 0.38, pz)), 0xc8ccd0));
+      }
+    }
+    if (b.tint % 5 === 0) {
+      const [px, pz] = xz((c0 + c1) / 2, (w0 + w1) / 2);
+      duck(px, h, pz, 0.9, b.tint);
+    }
+  }
+
+  /** A rubber duck, because why not. \`size\` is its height. */
+  function duck(x: number, y: number, z: number, size: number, tint: number) {
+    const turn = (tint * 1.7) % (Math.PI * 2);
+    const parts = [
+      shaded(new THREE.SphereGeometry(0.5, 16, 12).scale(1.25, 0.85, 1).translate(0, 0.42, 0), 0xffd23f),
+      shaded(new THREE.SphereGeometry(0.34, 16, 12).translate(0.42, 0.95, 0), 0xffd23f),
+      shaded(new THREE.ConeGeometry(0.06, 0.25, 10).rotateZ(Math.PI / 4).translate(0.48, 1.3, 0), 0xffd23f),
+      shaded(new THREE.SphereGeometry(0.17, 12, 8).scale(1.4, 0.5, 1.1).translate(0.78, 0.9, 0), 0xff8a1f),
+      shaded(new THREE.SphereGeometry(0.06, 8, 6).translate(0.66, 1.04, 0.17), 0x111111),
+      shaded(new THREE.SphereGeometry(0.06, 8, 6).translate(0.66, 1.04, -0.17), 0x111111),
+    ];
+    for (const g of parts) smooth.push(unindexed(g.scale(size, size, size).rotateY(turn).translate(x, y, z)));
+  }
+
+  const glossy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.15 });
+  const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.2 });
+  const glowing = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const shingleMaterial = surfaceMaterial(look.shingles, 0.9);
+  const meshes: [Faces, THREE.Material][] = [
+    [office, surfaceMaterial(look.office, 1)], [shops, surfaceMaterial(look.shop, 1)], [siding, surfaceMaterial(look.siding, 1)],
+    [roofs, shingleMaterial], [hedges, surfaceMaterial(look.leaves, 0.95)], [wood, surfaceMaterial(look.boards, 0.9)], [plain, solid(0.75)],
+    [crates, surfaceMaterial(look.crate, 0.85)], [carPaint, glossy], [glass, shiny], [lamps, glowing],
+  ];
+  for (const [faces, material] of meshes) {
+    if (faces.empty) {
+      material.dispose();
+      continue;
+    }
+    const mesh = faces.mesh(material);
+    if (faces === lamps || faces === glass) mesh.castShadow = false;
+    world.add(mesh);
+  }
+  const merged: [THREE.BufferGeometry[], THREE.Material][] = [
+    [rocks, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true })],
+    [logs, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: look.bark.map, bumpMap: look.bark.map, bumpScale: 2 })],
+    [smooth, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.05 })],
+    [tires, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })],
+  ];
+  for (const [list, material] of merged) {
+    if (list.length === 0) {
+      material.dispose();
+      continue;
+    }
+    const mesh = new THREE.Mesh(mergeGeometries(list.map(unindexed)), material);
     mesh.castShadow = mesh.receiveShadow = true;
     world.add(mesh);
     for (const g of list) g.dispose();
@@ -453,13 +602,19 @@ export function createWorld(arena: Arena, shadows: boolean): World {
   // --- Trees, one instanced mesh per part ---
   const spot = new THREE.Object3D();
   const color = new THREE.Color();
-  const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.95 });
-  const leaves = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
+  const barkMap = look.bark.map.clone();
+  barkMap.repeat.set(2, 2);
+  barkMap.needsUpdate = true;
+  const barkMaterial = new THREE.MeshStandardMaterial({ color: 0x8a6a4e, roughness: 0.95, map: barkMap, bumpMap: barkMap, bumpScale: 3 });
+  const leafMap = look.leaves.map.clone();
+  leafMap.repeat.set(3, 3);
+  leafMap.needsUpdate = true;
+  const leafMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true, map: leafMap, bumpMap: leafMap, bumpScale: 3 });
   function plant(kind: 'pine' | 'round' | 'palm', trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[]) {
     const list = arena.trees.filter((t) => t.kind === kind);
     if (list.length === 0) return;
-    const trunks = new THREE.InstancedMesh(trunk, bark, list.length);
-    const crowns = new THREE.InstancedMesh(crown, leaves, list.length);
+    const trunks = new THREE.InstancedMesh(trunk, barkMaterial, list.length);
+    const crowns = new THREE.InstancedMesh(crown, leafMaterial, list.length);
     list.forEach((t, i) => {
       spot.position.set(t.x, 0, t.z);
       spot.rotation.set(0, (t.x * 13 + t.z * 7) % Math.PI, 0);
@@ -467,43 +622,101 @@ export function createWorld(arena: Arena, shadows: boolean): World {
       spot.updateMatrix();
       trunks.setMatrixAt(i, spot.matrix);
       crowns.setMatrixAt(i, spot.matrix);
-      crowns.setColorAt(i, color.set(tints[i % tints.length]!).multiplyScalar(0.9 + ((i * 37) % 20) / 100));
+      crowns.setColorAt(i, color.set(tints[i % tints.length]!).multiplyScalar(0.85 + ((i * 37) % 30) / 100));
     });
     for (const mesh of [trunks, crowns]) mesh.castShadow = mesh.receiveShadow = true;
     world.add(trunks, crowns);
   }
   plant('pine',
-    new THREE.CylinderGeometry(0.28, 0.42, 3.2, 8).translate(0, 1.6, 0),
+    new THREE.CylinderGeometry(0.22, 0.42, 3.6, 10).translate(0, 1.8, 0),
     mergeGeometries([
-      new THREE.ConeGeometry(2.3, 3.2, 9).translate(0, 3.6, 0),
-      new THREE.ConeGeometry(1.8, 2.8, 9).translate(0, 5.2, 0),
-      new THREE.ConeGeometry(1.2, 2.4, 9).translate(0, 6.7, 0),
+      lumpy(new THREE.ConeGeometry(2.5, 2.8, 12, 2).translate(0, 3.2, 0), 0.08, 1),
+      lumpy(new THREE.ConeGeometry(2.1, 2.6, 12, 2).translate(0, 4.5, 0), 0.08, 2),
+      lumpy(new THREE.ConeGeometry(1.6, 2.4, 12, 2).translate(0, 5.8, 0), 0.08, 3),
+      lumpy(new THREE.ConeGeometry(1.0, 2.0, 10, 2).translate(0, 7.0, 0), 0.08, 4),
     ].map(unindexed)),
     [0x2f6b3a, 0x295e35, 0x3a7a44]);
   plant('round',
-    new THREE.CylinderGeometry(0.28, 0.42, trunkHeight({ kind: 'round', size: 1, x: 0, z: 0 }) + 0.5, 8).translate(0, 1.75, 0),
+    new THREE.CylinderGeometry(0.24, 0.42, trunkHeight({ kind: 'round', size: 1, x: 0, z: 0 }) + 0.5, 10).translate(0, 1.75, 0),
     mergeGeometries([
-      new THREE.IcosahedronGeometry(1.9, 1).translate(0, 4.4, 0),
-      new THREE.IcosahedronGeometry(1.4, 1).translate(1.1, 3.8, 0.5),
-      new THREE.IcosahedronGeometry(1.3, 1).translate(-1, 3.9, -0.6),
-    ].map(unindexed)),
+      [1.9, 0, 4.5, 0], [1.4, 1.2, 3.9, 0.5], [1.3, -1.1, 4.0, -0.6], [1.2, 0.3, 3.8, -1.2], [1.1, -0.4, 5.3, 0.6],
+    ].map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r!, 2), 0.12, i).translate(x!, y!, z!)))),
     [0x4f9a3f, 0x5fae48, 0x3f8a3a, 0x7aa83a]);
-  const fronds = Array.from({ length: 7 }, (_, i) => {
-    const leaf = new THREE.BoxGeometry(0.7, 0.06, 3.2).translate(0, 0, 1.6).rotateX(0.35);
-    return unindexed(leaf.rotateY((i / 7) * Math.PI * 2).translate(0.5, 6.1, 0));
+  const fronds = Array.from({ length: 9 }, (_, i) => {
+    const leaf = new THREE.BoxGeometry(0.6, 0.05, 3.4, 1, 1, 4);
+    // Each frond droops toward its tip.
+    const position = leaf.getAttribute('position');
+    for (let k = 0; k < position.count; k++) {
+      const along = position.getZ(k) + 1.7;
+      position.setY(k, position.getY(k) - along * along * 0.09);
+      position.setX(k, position.getX(k) * (1 - along / 4.2));
+    }
+    leaf.translate(0, 0, 1.7).rotateX(-0.25);
+    return unindexed(leaf.rotateY((i / 9) * Math.PI * 2).translate(0.5, 6.1, 0));
   });
   plant('palm',
     mergeGeometries([0, 1, 2, 3].map((i) =>
-      unindexed(new THREE.CylinderGeometry(0.26, 0.32, 1.6, 8).translate(0, 0.8, 0).rotateZ(-0.05 * i).translate(i * 0.12, i * 1.55, 0)))),
-    mergeGeometries([...fronds, unindexed(new THREE.IcosahedronGeometry(0.45, 0).translate(0.5, 6.1, 0))]),
+      unindexed(new THREE.CylinderGeometry(0.24, 0.32, 1.6, 10).translate(0, 0.8, 0).rotateZ(-0.05 * i).translate(i * 0.12, i * 1.55, 0)))),
+    mergeGeometries([
+      ...fronds,
+      ...[[0.25, 0.15], [-0.15, 0.25], [0.05, -0.28]].map(([dx, dz]) => unindexed(new THREE.SphereGeometry(0.22, 8, 6).translate(0.5 + dx!, 5.85, dz!))),
+    ]),
     [0x4f9a3f, 0x5aa845]);
 
+  // --- Grass tufts on the lawns, close up only ---
+  if (fancy) {
+    const lawns: Strip[] = arena.strips.filter((s) => s.look === 'lawn');
+    const covered = (x: number, z: number) =>
+      arena.strips.some((s) => s.look !== 'lawn' && x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1);
+    const spots: [number, number][] = [];
+    const tryAt = (x: number, z: number) => {
+      if (spots.length < 5000 && !covered(x, z) && isFree(arena, x, z, 0.4)) spots.push([x, z]);
+    };
+    for (const s of lawns) {
+      const count = Math.floor(((s.x1 - s.x0) * (s.z1 - s.z0)) / 7);
+      for (let i = 0; i < count; i++) tryAt(s.x0 + random() * (s.x1 - s.x0), s.z0 + random() * (s.z1 - s.z0));
+    }
+    if (arena.round) {
+      for (let i = 0; i < 2600; i++) {
+        const angle = random() * Math.PI * 2;
+        const r = Math.sqrt(random()) * 76;
+        tryAt(Math.cos(angle) * r, Math.sin(angle) * r);
+      }
+    } else if (baseGrass) {
+      for (let i = 0; i < 3000; i++) {
+        const x = (random() - 0.5) * 2 * (HALF - 1);
+        const z = (random() - 0.5) * 2 * (HALF - 1);
+        tryAt(x, z);
+      }
+    }
+    if (spots.length > 0) {
+      const blades = mergeGeometries([0, 1, 2].map((i) => new THREE.PlaneGeometry(0.7, 0.42).translate(0, 0.21, 0).rotateY((i * Math.PI) / 3)));
+      const tufts = new THREE.InstancedMesh(
+        blades,
+        new THREE.MeshStandardMaterial({
+          map: surfaces.tuft(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
+          color: arena.kind === 'forest' ? 0x9fb08a : 0xd8e8c0,
+        }),
+        spots.length,
+      );
+      spots.forEach(([x, z], i) => {
+        spot.position.set(x, 0, z);
+        spot.rotation.set(0, random() * Math.PI, 0);
+        spot.scale.setScalar(0.5 + random() * 0.6);
+        spot.updateMatrix();
+        tufts.setMatrixAt(i, spot.matrix);
+      });
+      tufts.receiveShadow = true;
+      world.add(tufts);
+    }
+  }
+
   // --- Light ---
-  const sun = new THREE.DirectionalLight(mood.sun, 2.6);
-  const toSun = new THREE.Vector3(55, 95, 35);
+  // The sky lights things too (see environment()), so the sun and the fill light are a bit gentler.
+  const sun = new THREE.DirectionalLight(mood.sun, 2.4);
   sun.position.copy(toSun);
-  const hemi = new THREE.HemisphereLight(mood.horizon, mood.ground, 1.25);
-  if (shadows) {
+  const hemi = new THREE.HemisphereLight(mood.horizon, mood.ground, 0.55);
+  if (fancy) {
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const cam = sun.shadow.camera;
@@ -513,6 +726,7 @@ export function createWorld(arena: Arena, shadows: boolean): World {
     cam.far = 260;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.04;
+    sun.shadow.radius = 3;
   }
   world.add(sun, sun.target, hemi);
 
@@ -528,6 +742,20 @@ export function createWorld(arena: Arena, shadows: boolean): World {
     },
     update(time) {
       if (water) water.position.y = -0.6 + Math.sin(time * 0.8) * 0.08;
+      if (waterNormals) waterNormals.offset.set(time * 0.004, time * 0.0025);
+      if (clouds) clouds.rotation.y = time * 0.002;
+    },
+    environment(renderer) {
+      const room = new THREE.Scene();
+      const sky = createSky(mood, mood.ground);
+      const glow = glowSprite('#fff4d6', 400);
+      glow.position.copy(toSun).setLength(800);
+      room.add(sky, glow);
+      const maker = new THREE.PMREMGenerator(renderer);
+      const target = maker.fromScene(room, 0.02);
+      maker.dispose();
+      disposeAll(room);
+      return target.texture;
     },
   };
 }
