@@ -32,6 +32,8 @@ export interface Scene {
 const LIME = '#c6ff3d';
 const INK = '#04182a';
 export const BURST_SECONDS = 0.6;
+/** How long before a laser turns on that its charge-up flash builds. */
+const CHARGE_SECONDS = 0.35;
 
 export function drawScene(g: CanvasRenderingContext2D, scale: number, scene: Scene) {
   g.setTransform(scale, 0, 0, scale, 0, 0);
@@ -121,11 +123,27 @@ function drawLaser(g: CanvasRenderingContext2D, laser: Laser, scene: Scene) {
     g.setLineDash([2.4, 2.4]);
     stroke(color, 0.7);
     if (laser.kind === 'sweep') drawSweepArrows(g, laser, color);
+    // Charge-up: a flickering flash that builds over the last moments of the warning.
+    const charge = 1 - Math.max(0, laser.left) / CHARGE_SECONDS;
+    if (charge > 0) {
+      const flicker = 0.65 + 0.35 * Math.sin(scene.time * 70);
+      g.setLineDash([]);
+      g.shadowColor = color;
+      g.shadowBlur = 6 + 14 * charge;
+      g.globalAlpha = Math.min(1, charge * flicker);
+      stroke(color, LASER_WIDTH * (0.5 + 0.9 * charge));
+      g.globalAlpha = Math.min(1, charge * charge * flicker);
+      stroke('#fff', LASER_WIDTH * 0.3);
+    }
   } else {
+    // Neon glow: a soft halo, then the bright colored beam, then a white-hot core.
+    g.shadowColor = color;
+    g.shadowBlur = 18;
     g.globalAlpha = 0.3;
     stroke(color, LASER_WIDTH * 1.9);
     g.globalAlpha = 1;
     stroke(color, LASER_WIDTH);
+    g.shadowBlur = 6;
     stroke('#fff', LASER_WIDTH * 0.4);
   }
   g.restore();
