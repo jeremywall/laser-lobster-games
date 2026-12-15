@@ -21,7 +21,8 @@ Keep this file in sync with the workflows, the same way each game keeps its `DES
    request.
 6. **Review it.** Comment `@claude …` on the pull request to ask for changes; `claude.yml`
    pushes them to the same branch.
-7. **Merge it** when it's right. Claude never merges.
+7. **Merge it** when it's right. Claude never merges. The merge closes the issue, and
+   `harness-cleanup.yml` removes its `harness:` label.
 
 If Claude can't do the work without guessing, it changes nothing. The workflow posts its
 questions on the issue and labels it `harness:blocked`. Answer in a comment and add
@@ -45,7 +46,9 @@ failed. Adding `harness:ready` again continues from the branch the failed run pu
 | `ticket:new-game` | Template | Build a new game from the description. |
 | `ticket:feature` | Template | Add to or change an existing game. |
 
-An issue has one `harness:` label at a time.
+An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
+its `harness:` label is removed. An issue closed by hand, or by a pull request closed without
+merging, keeps its label.
 
 ## Files
 
@@ -53,6 +56,7 @@ An issue has one `harness:` label at a time.
 | --- | --- |
 | `.github/workflows/harness.yml` | Works issues labeled `harness:ready` |
 | `.github/workflows/claude.yml` | Answers `@claude` comments on pull requests |
+| `.github/workflows/harness-cleanup.yml` | Removes the `harness:` label from issues a merged pull request closes |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game and Feature forms |
 | `CLAUDE.md` | Project rules Claude follows on every run |
 

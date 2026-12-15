@@ -1,0 +1,42 @@
+# Clears the harness: label from issues a merged pull request closes. See docs/HARNESS.md.
+#
+# Kept apart from harness.yml so it never waits behind, or pushes out, a harness run.
+# Issues closed by hand, or by a pull request closed without merging, keep their labels.
+
+name: Harness cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  issues: write
+  pull-requests: read
+
+jobs:
+  clear-labels:
+    if: github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Clear harness labels from the issues it closed
+        run: |
+          issues=$(gh pr view "$PR" --json closingIssuesReferences --jq \
+            '.closingIssuesReferences[] | select(.url | startswith("https://github.com/" + $ENV.GH_REPO + "/issues/")) | .number')
+          if [ -z "$issues" ]; then
+            echo "Pull request #$PR closes no issues here."
+            exit 0
+          fi
+          for number in $issues; do
+            labels=$(gh issue view "$number" --json labels --jq '[.labels[].name | select(startswith("harness:"))] | join(",")')
+            if [ -z "$labels" ]; then
+              echo "#$number has no harness label."
+            else
+              gh issue edit "$number" --remove-label "$labels"
+              echo "#$number: removed $labels"
+            fi
+          done
