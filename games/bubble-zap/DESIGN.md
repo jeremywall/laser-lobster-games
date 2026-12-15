@@ -4,6 +4,7 @@ Zap bubbles before your friends do. Gold ones are worth 3!
 
 The simplest game in the arcade, and the example to copy when starting a new one.
 1 to 8 players, with bots.
+In the game browser it's tagged Party and Quick (`src/manifest.ts`).
 
 ## A round
 

@@ -3,7 +3,8 @@ import { MAX_PLAYERS } from '@lobster/protocol';
 import type { LobbySnapshot } from '@lobster/protocol';
 import { Lobster } from './Lobster.tsx';
 import { leaveLobby, send } from './connection.ts';
-import { findGame, games } from './games.ts';
+import { GameBrowser } from './GameBrowser.tsx';
+import { findGame } from './games.ts';
 
 function resultText({ gameId, winnerNames }: NonNullable<LobbySnapshot['lastResult']>): string {
   const name = findGame(gameId)?.manifest.name ?? 'the game';
@@ -77,31 +78,9 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
             </p>
           )}
           {lobby.lastResult && <p className="result" role="status">🏆 {resultText(lobby.lastResult)}</p>}
-          <ul>
-            {games.map(({ manifest: g }) => {
-              const ready = online + (g.bots ? lobby.bots.length : 0);
-              const needs = ready < g.minPlayers ? `Needs ${g.minPlayers} players`
-                : online > g.maxPlayers ? `Only ${g.maxPlayers} can play` : null;
-              return (
-                <li key={g.id} className="game-card">
-                  <span className="game-emoji" aria-hidden="true">{g.emoji}</span>
-                  <div>
-                    <h3>{g.name}</h3>
-                    <p>{g.tagline}</p>
-                    {!g.bots && lobby.bots.length > 0 && <p>Bots can’t play this one.</p>}
-                  </div>
-                  {isHost && !lobby.game && (
-                    <button
-                      className="button is-main" disabled={needs !== null}
-                      onClick={() => send({ type: 'start', gameId: g.id })}
-                    >
-                      {needs ?? 'Play'}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <GameBrowser
+            room={{ isHost, hostName, canPick: !lobby.game, online, bots: lobby.bots.length }}
+          />
         </section>
       </div>
 

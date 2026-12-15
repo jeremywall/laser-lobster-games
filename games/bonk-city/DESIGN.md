@@ -4,6 +4,7 @@ Ride motorcycles, grab coins, bonk your friends, and watch out for cars!
 
 A 3D city (three.js) where people run around collecting coins, hop on motorcycles, and knock
 each other over. 1 to 8 players, with bots.
+In the game browser it's tagged Racing and Action (`src/manifest.ts`).
 
 ## A game
 

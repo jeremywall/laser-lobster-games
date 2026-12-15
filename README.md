@@ -25,7 +25,7 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 
 | Folder | What it is |
 |---|---|
-| `apps/web` | The website: home page, lobby page, and the frame games run in |
+| `apps/web` | The website: home page, lobby page with the game browser, and the frame games run in |
 | `apps/server` | The lobby server: lobbies, codes, players, and running games |
 | `packages/game-sdk` | The contract every game follows |
 | `packages/protocol` | Messages between the website and the server |
@@ -34,7 +34,10 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 ## Add a game
 
 1. Copy `games/bubble-zap`, then change the name in `package.json` and the
-   details in `manifest.ts`.
+   details in `manifest.ts`. Those details fill the game's card in the game
+   browser: `tags` puts it on shelves (reuse tags other games have), `colors`
+   paints its card, `about` goes in its details panel, and `added` (today's date)
+   gives it a New badge and a turn in the spotlight.
 2. Put the rules in `server.ts`. The server holds the real state, and `view()`
    decides what each player may see.
 3. Draw the state in `client.ts`, and `send()` what the player tries to do.

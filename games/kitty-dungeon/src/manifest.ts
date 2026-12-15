@@ -5,6 +5,11 @@ export const manifest: GameManifest = {
   name: 'Itty Bitty Kitty Dungeon',
   tagline: 'Find the way out of a dark maze. Watch out for the monsters… they’re kittens!',
   emoji: '🐱',
+  about:
+    'Everyone explores the same dark maze by lantern light. Something roars around the corner… but it’s only a kitten! The first one out wins.',
+  tags: ['Adventure', 'Spooky'],
+  colors: ['#7a5cff', '#1c1240'],
+  added: '2026-12-14',
   minPlayers: 1,
   maxPlayers: 8,
   bots: true,

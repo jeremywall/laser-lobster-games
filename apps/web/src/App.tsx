@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { GameStage } from './GameStage.tsx';
+import { rememberPlayed } from './games.ts';
 import { Home } from './Home.tsx';
 import { LobbyRoom } from './LobbyRoom.tsx';
 import { clearNotice, useConnection } from './connection.ts';
@@ -7,6 +9,10 @@ export function App() {
   const connection = useConnection();
   const { lobby, you } = connection;
   const playing = lobby?.game && you && lobby.game.players.some((p) => p.id === you);
+  const playingId = playing ? lobby.game!.id : null;
+  useEffect(() => {
+    if (playingId) rememberPlayed(playingId);
+  }, [playingId]);
 
   return (
     <>

@@ -5,6 +5,7 @@ Find the way out of a dark maze. Watch out for the monsters… they're kittens!
 A first-person 3D maze (three.js) in low light. Around corners and in dead ends, kittens jump
 out with a monster roar: a jump scare that turns out adorable. Everyone explores the same maze
 and can see each other's lanterns. The first one out wins. 1 to 8 players, with bots.
+In the game browser it's tagged Adventure and Spooky (`src/manifest.ts`).
 
 The idea came from issue #16.
 
