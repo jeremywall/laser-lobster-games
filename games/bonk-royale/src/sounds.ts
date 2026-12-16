@@ -2,6 +2,7 @@ import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
 import { COO_GAP, COO_JITTER, cooAt, GROWL_JITTER, growlAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
 import type { Cue } from './cues.ts';
+import { DISCO_BPM } from './disco.ts';
 import { CANNON_FLIGHT } from './pirates.ts';
 import type { WeaponId } from './shared.ts';
 
@@ -21,6 +22,11 @@ export interface Sounds {
    * you're out. Call it every frame: it coos now and then, louder the closer it is.
    */
   coo(distance: number | null): void;
+  /**
+   * How loud the disco storm's dance music is, from 0 (off) to 1 (out dancing in it). Call it
+   * every frame: it keeps a beat going while it's above 0.
+   */
+  music(level: number): void;
   /** A beep for a vote or a weapon swap. */
   click(): void;
   destroy(): void;
@@ -39,6 +45,53 @@ export function createSounds(audio: GameAudio): Sounds {
   const roarVolume = new GainNode(context, { gain: 0 });
   roar.connect(roarFilter).connect(roarVolume).connect(output);
   roar.start();
+
+  // The disco storm's dance music has its own volume knob, so it can swell and fade smoothly.
+  const musicVolume = new GainNode(context, { gain: 0 });
+  musicVolume.connect(output);
+  /** One synth note in the music, at a set time on the audio clock. */
+  function note(wave: OscillatorType, from: number, to: number, at: number, lasts: number, volume: number) {
+    const source = new OscillatorNode(context, { type: wave, frequency: from });
+    if (to !== from) source.frequency.exponentialRampToValueAtTime(to, at + lasts);
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(volume, at + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0005, at + lasts);
+    source.connect(gain).connect(musicVolume);
+    source.start(at);
+    source.stop(at + lasts);
+  }
+  /** A hiss in the music: a hi-hat or a clap. */
+  function hit(at: number, lasts: number, type: BiquadFilterType, frequency: number, volume: number) {
+    const source = new AudioBufferSourceNode(context, { buffer: hiss });
+    const filter = new BiquadFilterNode(context, { type, frequency, Q: 0.8 });
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.exponentialRampToValueAtTime(0.0005, at + lasts);
+    source.connect(filter).connect(gain).connect(musicVolume);
+    source.start(at, Math.random() * 0.5);
+    source.stop(at + lasts);
+  }
+  // Our own little four-bar disco loop, in eighth notes: [bass root, chord] for each bar.
+  const BARS: [number, number[]][] = [
+    [110, [440, 523, 659]],
+    [87.3, [349, 440, 523]],
+    [130.8, [392, 523, 659]],
+    [98, [392, 494, 587]],
+  ];
+  /** One eighth note of the loop: four on the floor, open hats on the offbeat, an octave-jumping bass, and chord stabs. */
+  function groove(step: number, at: number) {
+    const eighth = 30 / DISCO_BPM;
+    const [root, chord] = BARS[Math.floor(step / 8) % BARS.length]!;
+    const i = step % 8;
+    if (i % 2 === 0) note('sine', 150, 45, at, 0.22, 0.9);
+    else hit(at, 0.12, 'highpass', 7000, 0.35);
+    if (i === 2 || i === 6) hit(at, 0.15, 'bandpass', 1500, 0.5);
+    note('square', i % 2 ? root * 2 : root, i % 2 ? root * 2 : root, at, eighth * 0.8, 0.18);
+    if (i === 3 || i === 7) for (const n of chord) note('sawtooth', n, n, at, eighth * 0.9, 0.05);
+  }
+  let musicStep = -1;
+  let musicAt = 0;
 
   /** A wobbly, spooky whistle, like an old film's flying saucer. */
   function spooky(from: number, to: number, lasts: number, volume: number) {
@@ -236,6 +289,22 @@ export function createSounds(audio: GameAudio): Sounds {
   let lastCoo = -1;
   let cooAfter = 1;
   const sounds: Record<Cue, () => void> = {
+    /** The disco storm starts: a funky rising sweep and a bright chord, heard by everyone. */
+    disco() {
+      tone({ wave: 'sawtooth', from: 110, to: 880, lasts: 0.7, volume: 0.12 });
+      noise(400, 6000, 0.7, 0.2);
+      for (const n of [523, 659, 784, 1047]) tone({ wave: 'square', from: n, at: 0.7, lasts: 0.5, volume: 0.05 });
+    },
+    /** It's nearly over: three falling beeps, so people get back in. */
+    discoSoon() {
+      tune([988, 784, 587], 0.16, 0.18, 'square');
+    },
+    /** It's over: a record scratch, and the zone hurts again. */
+    discoOver() {
+      tone({ wave: 'sawtooth', from: 900, to: 180, lasts: 0.18, volume: 0.14 });
+      tone({ wave: 'sawtooth', from: 220, to: 700, at: 0.18, lasts: 0.14, volume: 0.12 });
+      noise(3000, 800, 0.3, 0.25);
+    },
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
     go() {
       tone({ wave: 'square', from: 523, lasts: 0.12, volume: 0.12 });
@@ -436,12 +505,31 @@ export function createSounds(audio: GameAudio): Sounds {
       lastCoo = now;
       cooAfter = 1 + (Math.random() * 2 - 1) * COO_JITTER;
     },
+    music(level) {
+      const now = context.currentTime;
+      musicVolume.gain.setTargetAtTime(isReady() ? level * 0.22 : 0, now, 0.25);
+      if (level <= 0 || !isReady()) {
+        musicStep = -1;
+        return;
+      }
+      if (musicStep < 0) {
+        musicStep = 0;
+        musicAt = now + 0.05;
+      }
+      // Each eighth note is set up a little ahead, on the audio clock, so a slow frame never drags the beat.
+      for (let ahead = 0; musicAt < now + 0.2 && ahead < 8; ahead++) {
+        if (musicAt < now) musicAt = now + 0.01;
+        groove(musicStep++, musicAt);
+        musicAt += 30 / DISCO_BPM;
+      }
+    },
     click: () => {
       if (isReady()) tone({ wave: 'triangle', from: 880, lasts: 0.06, volume: 0.15 });
     },
     destroy() {
       roar.stop();
       roarVolume.disconnect();
+      musicVolume.disconnect();
     },
   };
 }

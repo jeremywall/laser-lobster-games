@@ -14,6 +14,8 @@
 .nr-hurt { background: radial-gradient(ellipse at center, transparent 45%, #ff1f1fcc 100%); transition: opacity 0.4s; }
 .nr-outside { background: radial-gradient(ellipse at center, #7a3cff22 30%, #7a3cffaa 100%); }
 .nr-outside.is-on { opacity: 1; }
+/* Out dancing in a disco storm: the edge glows a different colour on every beat (set from client.ts). */
+.nr-outside.is-disco { background: radial-gradient(ellipse at center, transparent 45%, var(--disco, #ff3bd8aa) 100%); }
 
 .nr-cross {
   position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; translate: -50% -50%; pointer-events: none;
@@ -80,6 +82,8 @@
 .nr-zone.is-squatch { background: #7a4a22; }
 .nr-zone.is-pigeon { background: #5a6378; }
 .nr-zone.is-pirates { background: #2a2a33; }
+.nr-zone.is-disco { background: linear-gradient(90deg, #ff3b6b, #b83bff, #3bb8ff); }
+.nr-zone.is-disco.is-ending { background: #ff3b2f; }
 .nr-zone.is-test { background: #ff5a3c; font-size: 0.85rem; }
 .nr-side { display: grid; justify-items: center; gap: 6px; flex: 1; justify-content: end; }
 .nr-clock {

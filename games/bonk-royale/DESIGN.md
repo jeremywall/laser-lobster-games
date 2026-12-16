@@ -31,6 +31,8 @@ game's details panel, and it's beside the game's name at the top while playing.
   knockout (see "The giant pigeon").
 - **The pirate ship** never counts as standing, and a cannonball knockout is nobody's (see "The
   pirate ship").
+- **The disco storm** only heals, never ends the game by itself, and doesn't change who wins
+  beyond the health and shield it gives (see "The disco storm").
 
 ## The vote
 
@@ -372,6 +374,41 @@ Whether it comes and when are picked at random when the map is built (`pirateMom
 - **Others:** if UFOs come in the same game, their aliens ignore the ship and the cannonballs
   don't hurt them.
 
+### The disco storm
+
+A surprise party in about **1 game in 5** (`DISCO_CHANCE`), on any map. Whether it comes, and
+which zone stage it takes over, are picked at random when the map is built (`discoStage` in
+`disco.ts`). For that one stage the zone stops hurting and heals instead, so it's worth running
+out into.
+
+- **When:** for one whole zone stage: a stage is the wait after the circle stops shrinking, then
+  its next shrink. It takes over the 2nd stage (105–180 s) or the 3rd (180–248 s)
+  (`DISCO_STAGES`), at random: from when the circle stops shrinking until it next stops. It never
+  takes the first stage (the circle covers the whole map until 60 s) or the last (so it never
+  holds up the end of the game). It comes at most once a game.
+- **What it does:** while it's on, anyone outside the safe circle gains 5 health and 3 shield a
+  second (`DISCO_HEAL`, `DISCO_SHIELD`), up to full (100 and 50). Nobody outside is hurt, and
+  neither are aliens. Inside the circle nothing changes. It doesn't touch armor.
+- **The circle:** it doesn't move or grow, and keeps shrinking on time. When the stage ends, the
+  zone goes back to normal and hurts again at that stage's next rate.
+- **Heads-up:** everyone hears a funky rising sweep and a bright chord, and sees "🪩 Disco storm!
+  The zone heals you. Go dance in it!". While it's on, a rainbow "🪩 Disco! 0:45" label under the
+  zone timer counts down how long is left; it turns red for the last 10 s (`DISCO_WARN`). At 10 s
+  left everyone hears three falling beeps and sees "🪩 The disco ends in 10 s. Get back in the
+  circle!". When it ends there's a record scratch and "🪩 The disco is over. The zone hurts
+  again!".
+- **Looks:** the zone's wall cycles through the rainbow, and a giant mirror ball, about 12 across,
+  hangs 55 up over the middle of the safe circle (`DISCO_BALL_HEIGHT` in `client.ts`), spinning,
+  with six rainbow beams of light sweeping round under it. Out in the storm, the screen's edge
+  glows a different colour on every beat instead of the zone's purple. On the minimap the
+  outside of the circle and its edge cycle through the rainbow, and a silver disco ball with a
+  pulsing rainbow ring marks the middle of the circle.
+- **Dancing:** anyone out in the storm dances: they bob and bend their knees on every beat, sway
+  their hips, and wave their gun from side to side (120 beats a minute, `DISCO_BPM`). Your own
+  gun dances too. Walking and shooting still work as usual.
+- **Music:** dance music plays while it's on (see "Sounds"), loudest out in the storm.
+- **Kid-friendly and fair:** it never counts as standing and never hurts anyone.
+
 ## Test options (beta only)
 
 On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
@@ -386,6 +423,7 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, but only on the Forest; the panel says so when the map isn't Forest. Never keeps it away. |
 | Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), but only on the Island; the panel says so when the map isn't Island. Never keeps it away. |
 | Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), but only in the City; the panel says so when the map isn't City. Never keeps it away. |
+| Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
 
 - **Defaults** play exactly like prod: the same random rolls, in the same order.
 - **Everything else** plays normally: damage, the zone, bots and who wins.
@@ -458,6 +496,12 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   (`CANNON_DODGE`, the blast plus 2.5), they run straight away from it, before anything else. With the chest within 110 (`CHEST_HUNT`) and inside the zone, they
   head for it before any other pickup, cannons or not. In bot games they rarely hang about on
   the beach, so the cannons mostly hit whoever goes for the chest.
+- **The disco storm:** they use it. While it's on, being outside the circle counts as safe as
+  long as the time left is more than 1.5 times what they need to walk back in, plus 5 s
+  (`DISCO_HURRY`). When they're down 10 health or 5 shield, they go and dance 10 units out past
+  the circle's edge (`DISCO_DIP`) until they're healed (on the map, never in the water). When
+  the time gets short they head back in like they would from the zone. In bot games a stranded
+  bot or two is sometimes just outside when it ends, but gets back in.
 
 With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
 
@@ -494,6 +538,8 @@ the next to work out what happened:
   louder as it drops, lasting its whole flight; then its landing within 70 units is a blast
   with a watery, sandy splash on top
 - opening the treasure chest yourself: a bright, sparkly chime
+- the disco storm starting (a funky rising sweep and a bright chord), 10 s before it ends (three
+  falling beeps), and ending (a record scratch), all heard by everyone
 
 Some sounds come from elsewhere:
 
@@ -524,6 +570,13 @@ Some sounds come from elsewhere:
   - **Closer:** louder the closer it is, from volume 0.04 at 110 to 0.4 within 15
     (`COO_CLOSE`, `COO_VOLUME`).
   - About every 2.6 s (`COO_GAP`), each gap 35% longer or shorter at random (`COO_JITTER`).
+
+- **The disco storm's dance music** comes from `sounds.ts` (`music`), called every frame with how
+  loud it should be. It's our own four-bar loop at 120 beats a minute (`DISCO_BPM`): a kick on
+  every beat, open hi-hats on the offbeats, claps on 2 and 4, an octave-jumping bass and short
+  chord stabs. Each eighth note is set up a little ahead on the audio clock, so a slow frame
+  never drags the beat. It's full volume out in the storm, fading to 0.3 of that 80 units inside
+  the circle, and 0.22 of the game's volume at most. It stops when the disco ends.
 
 ## Slanted roofs
 
@@ -556,7 +609,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon or a forced pirate ship turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship or a forced disco storm turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -594,6 +647,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `pirates.ts` | `CHEST_RING` / `CHEST_WEAPONS` / `CHEST_ARMOR` | 172 from the middle / sniper, RPG, flamethrower / 50 |
 | `cues.ts` | `CANNON_EARSHOT` / `WHISTLE_EARSHOT` | 150 from the ship / 40 from where it lands |
 | `bot.ts` | `CHEST_HUNT` / `CANNON_DODGE` / `CANNON_NOTICE` | 110 / 7.5 / 6 in 10 |
+| `disco.ts` | `DISCO_CHANCE` / `DISCO_STAGES` | 1 in 5 games, any map / the 2nd or 3rd zone stage |
+| `disco.ts` | `DISCO_HEAL` / `DISCO_SHIELD` / `DISCO_WARN` / `DISCO_BPM` | 5 health / 3 shield a second / 10 s / 120 |
+| `bot.ts` | `DISCO_DIP` / `DISCO_HURRY` | 10 / 5 s |
+| `client.ts` | `DISCO_BALL_HEIGHT` / `DISCO_GLOWS` | 55 / six rainbow colours |
 | `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
 | `cues.ts` | `GROWL_VOLUME` / `GROWL_GAP` / `GROWL_JITTER` / `SNARL_GAP` | faint 0.05, far 0.1, close 0.5 / faint 10 s, far 6 s, close 1.6 s / ±30% / 0.8 s |
 | `bot.ts` | `FLEE_REACH` | 20 |
@@ -663,6 +720,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   marker), `chest` ([x, z], or null) and `looted` (who opened it this tick, and the weapon). A
   landing is a blast in `booms` by `'pirates'`, and its damage shows in `hits` and `outs` by
   `'pirates'`, so it isn't anyone's knockout.
+- **The disco storm** is on the server too: `disco.ts` has whether it comes and which stage
+  (`discoStage`), when a stage ends (`stageEnds`) and the healing (`discoHeal`). `Match` keeps
+  `discoAt` and `discoEnds` (seconds into the fight), and `hurtOutsideZone` heals instead of
+  hurting between them. The zone itself (`zone()`) never knows about it. Each state carries
+  `disco`: seconds left, or null. Browsers work out who is outside and dancing from that and the
+  zone (`dancing` in `cues.ts`), so nothing more crosses the network. Healing a point at a time
+  doesn't play the pickup sound.
 - **Bounce pads** are in the arena (`pads`, with `padAt` in `arena.ts`). The bounce itself is
   `stepFlight` in `physics.ts`, shared by the server and your browser: it walks you, packs the
   parachute away on landing, opens it near the top of a bounce, and throws you off a pad. Each
@@ -734,6 +798,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   and bobbing, with its flag swinging. Cannonballs and their markers come from a small pool and
   are reused. Cannon smoke, the splash and the chest's sparkles are particles from the same
   pools as smoke and sparks.
+- **The disco ball** (`createDiscoBall` in `models.ts`) is a faceted mirror sphere, a chain and six
+  see-through additive cones that ignore the fog: 8 meshes, made the first time there's a disco
+  storm and hidden afterwards. The rainbow zone wall is the same wall with its colour changed.
+  The screen's coloured edge is a CSS variable changed twice a second.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -747,7 +815,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest. Bounce pads are pink dots on it.
+  treasure chest, and the disco ball. Bounce pads are pink dots on it.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -797,6 +865,14 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   (at most 2 or 3 at once, pooled), which should be cheap but hasn't been measured. The cannons
   only aim at people near the shore or the chest, so a fight inland doesn't notice the ship
   beyond the toast, the sting and distant booms.
+- **The disco storm** has only had its mirror ball and a dancing person drawn on their own in a
+  headless browser, not in a real game, and hasn't been heard or tried by people, on a phone or
+  a Chromebook. The dance music, its other sounds, the rainbow wall and screen edge, and the
+  dancing in motion are only checked by typechecking and the build; the healing, timing, test
+  option, cues and bots by tests and bot games. It adds 8 meshes and a few short synth notes a
+  beat, which should be cheap but hasn't been measured. How long it lasts (about 70 s) and how
+  strongly it heals haven't been tried by people; in bot games most fights end before the 3rd
+  stage, so it often comes too late to matter.
 - **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
   haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
   (size, colours, against a bright sky) is untried.

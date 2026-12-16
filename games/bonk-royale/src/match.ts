@@ -17,6 +17,7 @@ import {
   pirateMoment, sailIn,
 } from './pirates.ts';
 import type { Cannonball, Chest, Ship } from './pirates.ts';
+import { discoHeal, discoStage, stageEnds } from './disco.ts';
 import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
@@ -96,7 +97,7 @@ export interface Drop { id: number; kind: PickupKind; x: number; y: number; z: n
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon or pirate ship (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship or disco storm (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -111,6 +112,8 @@ export interface TestPicks {
   pigeon?: boolean;
   /** Whether an Island game has a pirate ship. If it does, it sails in TEST_SOON seconds in. */
   pirates?: boolean;
+  /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage. */
+  disco?: boolean;
 }
 
 /** Reads the test options the server passed on. Anything it doesn't know plays normally. */
@@ -126,6 +129,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.pigeon === 'always') picks.pigeon = true;
   if (options.pirates === 'never') picks.pirates = false;
   else if (options.pirates === 'always') picks.pirates = true;
+  if (options.disco === 'never') picks.disco = false;
+  else if (options.disco === 'always') picks.disco = true;
   return picks;
 }
 
@@ -161,6 +166,9 @@ export class Match {
   chest: Chest | null = null;
   /** Seconds into the fight that it sails in: Infinity in games without one. Tests can set it. */
   pirateAt = Infinity;
+  /** Seconds into the fight that the disco storm starts and ends: Infinity in games without one. Tests can set them. */
+  discoAt = Infinity;
+  discoEnds = Infinity;
   now = 0;
   /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
@@ -341,8 +349,10 @@ export class Match {
     this.pigeonAt = pigeonMoment(kind, this.random);
     // And only some Island games have a pirate ship.
     this.pirateAt = pirateMoment(kind, this.random);
+    // And some games, on any map, have a disco storm for one zone stage.
+    [this.discoAt, this.discoEnds] = discoStage(ZONE_STAGES, this.random) ?? [Infinity, Infinity];
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, disco } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -350,6 +360,7 @@ export class Match {
     if (sasquatch !== undefined) this.squatchAt = sasquatch && kind === 'forest' ? TEST_SOON : Infinity;
     if (pigeon !== undefined) this.pigeonAt = pigeon && kind === 'city' ? TEST_SOON : Infinity;
     if (pirates !== undefined) this.pirateAt = pirates && kind === 'island' ? TEST_SOON : Infinity;
+    if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -872,15 +883,28 @@ export class Match {
     return { x: now.x, z: now.z, r, nx: then.x, nz: then.z, nr: next, shrinking, wait, hurts };
   }
 
+  /** Seconds left of the disco storm while it's on, or 0. */
+  discoLeft(): number {
+    if (this.phase !== 'play' || this.playTime < this.discoAt || this.playTime >= this.discoEnds) return 0;
+    return this.discoEnds - this.playTime;
+  }
+
   private hurtOutsideZone(): void {
     const zone = this.zone();
+    // In a disco storm the zone heals instead, and hurts nobody.
+    const disco = this.discoLeft() > 0;
     for (const p of this.players) {
       if (!p.alive || Math.hypot(p.x - zone.x, p.z - zone.z) <= zone.r) continue;
+      if (disco) {
+        discoHeal(p, DT);
+        continue;
+      }
       // The zone goes straight through shields and armor.
       p.hp -= zone.hurts * DT;
       if (p.hp <= 0.001) this.knockOut(p, 'zone', -1);
     }
-    // It hurts aliens too.
+    // It hurts aliens too, but not in a disco storm.
+    if (disco) return;
     for (const a of [...this.aliens]) {
       if (a.mode === 1 && Math.hypot(a.x - zone.x, a.z - zone.z) > zone.r) this.hurtAlien(a, zone.hurts * DT, 'zone');
     }
@@ -985,6 +1009,7 @@ export class Match {
       ]),
       chest: this.chest && [round(this.chest.x), round(this.chest.z)],
       looted: this.looted,
+      disco: this.discoLeft() > 0 ? round(this.discoLeft()) : null,
       bounces: this.bounces,
       shrugs: this.shrugs,
       solo: this.solo,

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DISCO_BPM } from './disco.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 /** People, weapons, and pickups, built from simple shapes. They all face +z. */
@@ -147,7 +148,8 @@ export interface PersonModel {
   group: THREE.Group;
   /** Turns the arms and weapon to look up or down. */
   aim: THREE.Group;
-  pose(p: { stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number }): void;
+  /** `dance` is 0 to 1: how much they're dancing, out in a disco storm. */
+  pose(p: { stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: THREE.Vector3): THREE.Vector3;
 }
@@ -306,20 +308,27 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ stride, pace, pitch, weapon, airborne, hurt }) {
+    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0 }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const swing = Math.sin(stride * 1.7) * pace * 0.75;
+      // Dancing: a bounce on every beat, hips swaying and a knee bend, the gun waved side to side.
+      const beat = (now / 1000) * (DISCO_BPM / 60) * Math.PI;
+      const groove = airborne ? 0 : dance;
       legs.forEach(({ leg, knee }, i) => {
         const side = i ? 1 : -1;
-        leg.rotation.x = airborne ? -0.5 + side * 0.25 : side * swing;
-        knee.rotation.x = airborne ? 0.7 : Math.max(0, -side * swing) * 1.1;
+        leg.rotation.x = airborne ? -0.5 + side * 0.25 : side * swing - groove * 0.25 * Math.abs(Math.sin(beat));
+        knee.rotation.x = airborne ? 0.7 : Math.max(0, -side * swing) * 1.1 + groove * 0.5 * Math.abs(Math.sin(beat));
       });
+      group.position.y = -groove * 0.08 * Math.abs(Math.sin(beat));
+      group.rotation.y = groove * 0.3 * Math.sin(beat / 2);
       aim.rotation.x = -pitch * 0.85;
+      aim.rotation.z = groove * 0.35 * Math.sin(beat / 2);
       head.rotation.x = -pitch * 0.4;
-      group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20);
-      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0);
+      head.rotation.z = groove * 0.2 * Math.sin(beat);
+      group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1);
+      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5;
       for (const eye of eyes) eye(dt, shake);
       hatTick(dt);
       let gun = guns.get(weapon);
@@ -893,4 +902,57 @@ export function createTargetMarker(radius: number): { group: THREE.Group; fill: 
   }
   group.position.y = 0.06;
   return { group, fill, ring };
+}
+
+// --- The disco storm ---
+
+export interface DiscoBallModel {
+  group: THREE.Group;
+  /** Spins the ball and sweeps its rainbow beams round, `time` in seconds. */
+  pose(time: number): void;
+}
+
+/**
+ * A giant mirror ball, about 12 across, hanging from a short chain, with six rainbow beams of
+ * light that sweep round under it. The beams are cheap see-through cones that ignore the fog.
+ */
+export function createDiscoBall(): DiscoBallModel {
+  const group = new THREE.Group();
+  const spin = new THREE.Group();
+  group.add(spin);
+  const mirror = new THREE.MeshStandardMaterial({
+    color: 0xd8dde6, roughness: 0.12, metalness: 1, flatShading: true, emissive: 0x332244, fog: false,
+  });
+  spin.add(new THREE.Mesh(new THREE.IcosahedronGeometry(6, 2), mirror));
+  const chain = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0x777777, fog: false }));
+  chain.scale.set(0.25, 14, 0.25);
+  chain.position.y = 6 + 7;
+  group.add(chain);
+  const sweep = new THREE.Group();
+  group.add(sweep);
+  const beam = new THREE.ConeGeometry(9, 80, 12, 1, true).translate(0, -40, 0);
+  const colors = [0xff3b6b, 0xffa63b, 0xfff13b, 0x3bff8a, 0x3bb8ff, 0xb83bff];
+  const beams = colors.map((color, i) => {
+    const mesh = new THREE.Mesh(beam, new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    }));
+    const arm = pivot(sweep, 0, 0, 0);
+    arm.rotation.y = (i / colors.length) * Math.PI * 2;
+    mesh.rotation.x = 0.55;
+    arm.add(mesh);
+    return mesh;
+  });
+  return {
+    group,
+    pose(time) {
+      spin.rotation.y = time * 0.6;
+      sweep.rotation.y = -time * 0.45;
+      const beat = Math.abs(Math.sin(time * (DISCO_BPM / 60) * Math.PI));
+      beams.forEach((mesh, i) => {
+        mesh.rotation.x = 0.45 + 0.25 * Math.sin(time * 0.7 + i);
+        (mesh.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.08 * beat;
+      });
+      mirror.emissive.setHSL((time * 0.15) % 1, 0.8, 0.04 + 0.08 * beat);
+    },
+  };
 }

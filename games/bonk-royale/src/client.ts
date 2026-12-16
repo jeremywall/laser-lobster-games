@@ -4,13 +4,14 @@ import { buildArena, canSee, PAD_RADIUS, rayHit } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
-import { cuesFor } from './cues.ts';
+import { cuesFor, dancing } from './cues.ts';
+import { DISCO_BPM, DISCO_WARN } from './disco.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
-  createAlien, createCannonball, createChest, createGun, createLabel, createPad, createPerson, createPickup, createPigeon, createSasquatch,
+  createAlien, createCannonball, createChest, createDiscoBall, createGun, createLabel, createPad, createPerson, createPickup, createPigeon, createSasquatch,
   createShip, createTargetMarker, createUfo, paint,
 } from './models.ts';
 import type { GunModel } from './models.ts';
@@ -45,6 +46,10 @@ const FOV = 75;
 const ZOOM_FOV = 22;
 /** Names further away than this aren't shown. */
 const LABEL_RANGE = 60;
+/** How high the disco storm's mirror ball hangs over the middle of the safe circle. */
+const DISCO_BALL_HEIGHT = 55;
+/** The colours the screen's edge glows, a beat each, while you're out dancing in a disco storm. */
+const DISCO_GLOWS = ['#ff3b6baa', '#ffa63baa', '#fff13baa', '#3bff8aaa', '#3bb8ffaa', '#b83bffaa'];
 /** Pickups further away than this aren't drawn. */
 const PICKUP_SHOW = 110;
 /** A bounce pad further away than this only shows its beam of light. */
@@ -114,11 +119,13 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   let pace = 0;
   let hurt = 0;
   let shieldFlash = 0;
+  let dance = 0;
 
   return {
     root,
     person,
-    show(at: Spot, view: PlayerView, dt: number, nearby: boolean) {
+    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false) {
+      dance += ((grooving ? 1 : 0) - dance) * (1 - Math.exp(-4 * dt));
       const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
       last = { x: at.x, z: at.z };
       stride += moved;
@@ -129,7 +136,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       root.position.set(at.x, at.y, at.z);
       root.rotation.y = at.yaw;
       person.pose({
-        stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt,
+        stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
       });
       chute.visible = view.gliding;
       label.visible = nearby;
@@ -707,6 +714,8 @@ export const game: ClientGame<State, Action> = {
     let pigeonSpot: Spot | null = null;
     // The Island's pirate ship, its cannonballs and its treasure, made the first time it comes.
     let pirates: ReturnType<typeof createPirates> | null = null;
+    // The disco storm's mirror ball, made the first time there's one.
+    let discoBall: ReturnType<typeof createDiscoBall> | null = null;
 
     let arena: Arena | null = null;
     let world: World | null = null;
@@ -808,6 +817,7 @@ export const game: ClientGame<State, Action> = {
     const squatchLabel = el('nr-zone is-squatch', status);
     const pigeonLabel = el('nr-zone is-pigeon', status);
     const pirateLabel = el('nr-zone is-pirates', status);
+    const discoLabel = el('nr-zone is-disco', status);
     const testLabel = el('nr-zone is-test', status);
     testLabel.textContent = '🧪 test';
     testLabel.title = 'The host forced something with a beta test option';
@@ -952,6 +962,10 @@ export const game: ClientGame<State, Action> = {
     let hurtLevel = 0;
     let recoil = 0;
     let bob = 0;
+    /** Whether you're out dancing in a disco storm, and how much your gun is dancing (0 to 1). */
+    let meDancing = false;
+    let groove = 0;
+    let discoBeat = -1;
 
     function onPress(press: Press) {
       if (typeof press === 'number') {
@@ -1295,7 +1309,7 @@ export const game: ClientGame<State, Action> = {
           actor.hide();
           continue;
         }
-        actor.show(at, p, dt, Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE);
+        actor.show(at, p, dt, Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE, state.phase === 'play' && dancing(state, at));
         if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
           actor.root.updateMatrixWorld(true);
           const from = actor.person.muzzle(new THREE.Vector3());
@@ -1384,13 +1398,43 @@ export const game: ClientGame<State, Action> = {
         const edge = Math.abs(Math.hypot(shown.x - zone.x, shown.z - zone.z) - zone.r);
         (zoneWall.mesh.material as THREE.MeshBasicMaterial).opacity = clamp(0.75 - edge / 70, 0.12, 0.75);
       }
+      // In a disco storm the wall cycles through the rainbow, and a mirror ball hangs over the safe circle.
+      const disco = state.phase === 'play' && !!state.disco && !!zone;
+      const wallColor = (zoneWall.mesh.material as THREE.MeshBasicMaterial).color;
+      if (disco) wallColor.setHSL((time * 0.25) % 1, 1, 0.6);
+      else wallColor.set(0x9a6bff);
+      if (disco && zone) {
+        if (!discoBall) {
+          discoBall = createDiscoBall();
+          scene.add(discoBall.group);
+        }
+        discoBall.group.visible = true;
+        discoBall.group.position.set(zone.x, DISCO_BALL_HEIGHT, zone.z);
+        discoBall.pose(time);
+      } else if (discoBall) {
+        discoBall.group.visible = false;
+      }
       const outside = !!zone && !!self && state.phase === 'play' && Math.hypot(shown.x - zone.x, shown.z - zone.z) > zone.r;
       outsideTint.classList.toggle('is-on', outside);
+      outsideTint.classList.toggle('is-disco', outside && disco);
+      // Out dancing, the glow at the screen's edge changes colour on every beat.
+      const beat = Math.floor(time * (DISCO_BPM / 60));
+      if (outside && disco && beat !== discoBeat) {
+        discoBeat = beat;
+        outsideTint.style.setProperty('--disco', DISCO_GLOWS[beat % DISCO_GLOWS.length]!);
+      }
+      meDancing = outside && disco;
+      // The dance music: loudest out in the storm, quieter further inside the circle.
+      const fromEdge = zone ? zone.r - Math.hypot((watchingSpot ?? shown).x - zone.x, (watchingSpot ?? shown).z - zone.z) : 0;
+      sounds.music(disco ? (fromEdge < 0 ? 1 : clamp(1 - fromEdge / 80, 0.3, 1)) : 0);
 
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
       const chestAt = state.chest && { x: state.chest[0], z: state.chest[1] };
-      map?.draw(zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
+      map?.draw(
+        zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
+        self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
+      );
 
       // The flamethrower roar: loudest when it's yours.
       let roar = firing && WEAPONS[weapon] === 'flame' ? 1 : 0;
@@ -1551,7 +1595,12 @@ export const game: ClientGame<State, Action> = {
         -0.27 + Math.abs(Math.cos(bob)) * 0.012 * walking,
         -0.7 + recoil * 0.06,
       );
-      hand.rotation.set(recoil * 0.12, 0, 0);
+      // Out in a disco storm, your gun dances too.
+      groove += ((meDancing ? 1 : 0) - groove) * (1 - Math.exp(-4 * dt));
+      const swing = Math.sin((now / 1000) * (DISCO_BPM / 60) * Math.PI);
+      hand.position.x += groove * swing * 0.03;
+      hand.position.y += groove * Math.abs(swing) * 0.02;
+      hand.rotation.set(recoil * 0.12, 0, groove * swing * 0.15);
       handFlash.position.copy(gun.muzzle).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
       handFlash.position.add(gun.group.position);
       handFlash.scale.setScalar(0.8 + Math.random() * 0.8);
@@ -1799,6 +1848,11 @@ export const game: ClientGame<State, Action> = {
             showToast(who === me ? `💰 Treasure! You got the ${SPECS[WEAPONS[gift] ?? 'sniper'].name} and armor!` : `💰 ${nameOf(who)} grabbed the treasure!`);
           }
           if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
+          if (state.disco && !before.disco) showToast('🪩 Disco storm! The zone heals you. Go dance in it!');
+          if (state.disco && before.disco && state.disco <= DISCO_WARN && before.disco > DISCO_WARN) {
+            showToast(`🪩 The disco ends in ${DISCO_WARN} s. Get back in the circle!`);
+          }
+          if (!state.disco && before.disco && state.phase === 'play') showToast('🪩 The disco is over. The zone hurts again!');
           if (state.ufos.length > 0 && before.ufos.length === 0) {
             showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
           }
@@ -1867,6 +1921,10 @@ export const game: ClientGame<State, Action> = {
         const pirateText = state.phase === 'play' && state.ship && state.ship[3] <= 1 ? '🏴‍☠️ Pirates!' : '';
         setText(pirateLabel, pirateText);
         pirateLabel.hidden = pirateText === '';
+        const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
+        setText(discoLabel, discoText);
+        discoLabel.hidden = discoText === '';
+        discoLabel.classList.toggle('is-ending', !!state.disco && state.disco <= DISCO_WARN);
         testLabel.hidden = !state.test;
 
         const seconds = Math.ceil(state.clock);
