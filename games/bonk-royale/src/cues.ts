@@ -4,12 +4,16 @@ import type { PlayerView, State } from './shared.ts';
 export type Cue =
   | 'tick' | 'go' | 'drop' | 'land' | 'hit' | 'hurt' | 'ko' | 'out' | 'pickup' | 'gear' | 'boom' | 'farBoom'
   | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug' | 'boing'
-  | 'pigeon' | 'flap' | 'squawk' | 'flutter';
+  | 'pigeon' | 'flap' | 'squawk' | 'flutter' | 'shanty' | 'cannon' | 'whistle' | 'splash' | 'treasure' | 'bell';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
 /** Alien lasers are quieter, so they're only heard closer. */
 const LASER_EARSHOT = 45;
+/** The pirate ship's cannons carry across the water: heard this far from the ship. */
+export const CANNON_EARSHOT = 150;
+/** A cannonball whistles as it falls, for anyone within this distance of where it will land. */
+export const WHISTLE_EARSHOT = 40;
 
 /** Compares two updates and works out what just happened. Countdown ticks come from elsewhere. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -35,6 +39,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     if (stage === 3) cues.add('squawk');
     if (stage === 4) cues.add('flutter');
   }
+  // And the pirate ship sailing in with a sea shanty, and its bell as it sails away.
+  if (after.ship && !before.ship) cues.add('shanty');
+  if (after.ship?.[3] === 2 && before.ship?.[3] !== 2) cues.add('bell');
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
@@ -57,6 +64,14 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   // Its flaps whump for anyone in earshot, and always for anyone its gust blows.
   const pigeon = after.pigeon;
   if (after.gusts.includes(me) || (after.flapped && pigeon && near(pigeon[0], pigeon[2]))) cues.add('flap');
+  // The ship's cannons boom across the water, and a cannonball coming down near you whistles.
+  const flying = new Set(before.cannonballs.map(([id]) => id));
+  const fresh = after.cannonballs.filter(([id]) => !flying.has(id));
+  const ship = after.ship;
+  if (fresh.length > 0 && ship && Math.hypot(ship[0] - mine.x, ship[1] - mine.z) < CANNON_EARSHOT) cues.add('cannon');
+  if (fresh.some(([, , , , x, , z]) => Math.hypot(x - mine.x, z - mine.z) < WHISTLE_EARSHOT)) cues.add('whistle');
+  if (after.booms.some(([x, , z, by]) => by === 'pirates' && near(x, z))) cues.add('splash');
+  if (after.looted?.[0] === me) cues.add('treasure');
   // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
   if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');

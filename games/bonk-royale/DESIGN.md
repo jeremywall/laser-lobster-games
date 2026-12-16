@@ -29,6 +29,8 @@ game's details panel, and it's beside the game's name at the top while playing.
 - **The sasquatch** never counts as standing either (see "The sasquatch").
 - **The giant pigeon** never hurts anyone, never counts as standing, and scaring it off isn't a
   knockout (see "The giant pigeon").
+- **The pirate ship** never counts as standing, and a cannonball knockout is nobody's (see "The
+  pirate ship").
 
 ## The vote
 
@@ -322,6 +324,54 @@ Whether it comes and when are picked at random when the map is built (`pigeonMom
   leaving, shots pass through it.
 - **Others:** if UFOs come in the same game, the aliens ignore it and their lasers fly through it.
 
+### The pirate ship
+
+A surprise visitor in about **1 Island game in 3** (`PIRATE_CHANCE`). Other maps never have one.
+Whether it comes and when are picked at random when the map is built (`pirateMoment` in
+`pirates.ts`).
+
+- **When:** at a random moment between 30 s and 120 s into the fight (`PIRATE_WINDOW`), while
+  the beach is still mostly inside the zone.
+- **Heads-up:** everyone hears a short sea-shanty sting and sees "🏴‍☠️ Pirate ship ahoy! Watch
+  out for cannonballs!". While it's circling, a dark "🏴‍☠️ Pirates!" label shows under the zone
+  timer, and the minimap shows it as a little brown boat with a black flag and a pulsing white
+  ring (pulled in to the map's edge, since it's out past it).
+- **Sailing:** it sails in from 340 out (`SHIP_FAR`) over 8 s (`SHIP_ARRIVE`), circles the
+  island 235 from the middle (`SHIP_ORBIT`; the shore is at 200), going round at 0.05 radians a
+  second (`SHIP_TURN`, about 12 units a second, half way round in its minute), for 60 s
+  (`SHIP_STAYS`), then rings its bell ("🏴‍☠️ The pirate ship is sailing away") and sails back out
+  over 8 s (`SHIP_LEAVE`). It's always out at sea: nobody can reach it, and shots don't touch it.
+- **Looks:** a cartoon pirate ship about 22 long, rocking on the waves: a round wooden hull with
+  a gold stripe, a cabin at the back with glowing windows, two masts with billowing cream sails,
+  three cannons a side, and a black flag with a white skull and crossbones that flaps at the top.
+- **Cannons:** while it circles, one fires every 2.5–4 s (`CANNON_EVERY`), with a puff of smoke
+  from the side facing its target. It aims at someone within 20 of the treasure chest
+  (`CHEST_GUARD`) wherever the ship is, or else at someone within 95 of the ship (`CANNON_REACH`,
+  so only people near the shore), landing up to 3 from where they stood (`CANNON_MISS`). With
+  nobody to aim at, it fires at the beach in front of it anyway.
+- **Cannonballs:** each one flies for 2.6 s (`CANNON_FLIGHT`) in a high arc (`CANNON_ARC`, 22
+  above a straight line), and a red ring with a cross shows where it will land the whole time,
+  filling in and pulsing faster as it comes down. It lands with a whistle, a blast like a small
+  rocket's and a spray of water and sand. The blast reaches 5 (`CANNON_BLAST`), doing 40
+  (`CANNON_DAMAGE`) right underneath and 40% of that at the edge, taken by shield and armor first
+  like any hit, and not through walls. Step out of the marker in time and it can't hurt you. A
+  knockout shows as "Knocked out by a cannonball 🏴‍☠️" and "🏴‍☠️ A cannonball got …", and nobody
+  gets a knockout for it.
+- **Treasure:** when it reaches its circle, it leaves a treasure chest on the sand, 172 from
+  the middle (`CHEST_RING`), on the side of the island nearest where the zone is heading, just
+  off where the ship arrives. Everyone sees "💰 The pirates left a treasure chest on the beach!".
+  It's a wooden chest with gold bands and coins peeking out, with a tall gold beam above it and
+  gold sparkles, and a gold box on the minimap. Walk into it to open it: you get a sniper, RPG or
+  flamethrower (`CHEST_WEAPONS`; one you haven't got, if there is one, and you switch to it) and
+  armor topped up to 50 (`CHEST_ARMOR`). You hear a sparkly chime and see "💰 Treasure! You got
+  the Sniper and armor!"; everyone else sees "💰 Lobster grabbed the treasure!". It stays until
+  someone opens it, even after the ship has gone. The cannons aim at anyone near it, so grabbing
+  it while the ship is there is risky.
+- **Never decides the game:** it never counts as standing, and leaving doesn't end anything. A
+  cannonball can knock someone out, like the zone can.
+- **Others:** if UFOs come in the same game, their aliens ignore the ship and the cannonballs
+  don't hurt them.
+
 ## Test options (beta only)
 
 On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
@@ -334,6 +384,7 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
 | Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, but only on the Forest; the panel says so when the map isn't Forest. Never keeps it away. |
+| Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), but only on the Island; the panel says so when the map isn't Island. Never keeps it away. |
 | Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), but only in the City; the panel says so when the map isn't City. Never keeps it away. |
 
 - **Defaults** play exactly like prod: the same random rolls, in the same order.
@@ -402,6 +453,11 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   its roof's edge doesn't hide it. With no person or alien in sight, they shoot it, and once it
   panics they go for the loot like any other pickup. In bot games it's usually scared off within
   15–30 s of landing.
+- **The pirate ship:** they dodge its cannonballs and use its treasure. They notice about 6
+  cannonball markers in 10 (`CANNON_NOTICE`), and when one they notice is within 7.5 of them
+  (`CANNON_DODGE`, the blast plus 2.5), they run straight away from it, before anything else. With the chest within 110 (`CHEST_HUNT`) and inside the zone, they
+  head for it before any other pickup, cannons or not. In bot games they rarely hang about on
+  the beach, so the cannons mostly hit whoever goes for the chest.
 
 With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
 
@@ -430,6 +486,14 @@ the next to work out what happened:
   startled squawk and a frantic flutter, heard by everyone), and leaving by itself (a few calm
   wingbeats, heard by everyone)
 - the giant pigeon cooing while it sits (see below)
+- the pirate ship sailing in (a jaunty sea-shanty sting on a squeezebox over an oom-pah bass,
+  heard by everyone) and sailing away (two rings of a ship's bell, heard by everyone)
+- its cannons firing, when the ship is within 150 units (`CANNON_EARSHOT`; a deep boom across
+  the water)
+- a cannonball coming down within 40 units of you (`WHISTLE_EARSHOT`): a long falling whistle,
+  louder as it drops, lasting its whole flight; then its landing within 70 units is a blast
+  with a watery, sandy splash on top
+- opening the treasure chest yourself: a bright, sparkly chime
 
 Some sounds come from elsewhere:
 
@@ -492,7 +556,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch or a forced pigeon turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon or a forced pirate ship turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -523,6 +587,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, each weapon 1 / lands 3 out from the wall |
 | `cues.ts` | `COO_EARSHOT` / `COO_CLOSE` / `COO_VOLUME` / `COO_GAP` / `COO_JITTER` | 110 / 15 / 0.04 to 0.4 / 2.6 s / ±35% |
 | `bot.ts` | `PIGEON_WATCH` / `PIGEON_WATCH_FROM` | 90 / 8 past where the loot lands |
+| `pirates.ts` | `PIRATE_CHANCE` / `PIRATE_WINDOW` | 1 in 3 Island games / 30–120 s into the fight |
+| `pirates.ts` | `SHIP_ORBIT` / `SHIP_FAR` / `SHIP_ARRIVE` / `SHIP_LEAVE` / `SHIP_STAYS` / `SHIP_TURN` | 235 / 340 / 8 s / 8 s / 60 s / 0.05 radians a second |
+| `pirates.ts` | `CANNON_EVERY` / `CANNON_REACH` / `CANNON_MISS` / `CHEST_GUARD` | 2.5–4 s / 95 from the ship / up to 3 / 20 from the chest |
+| `pirates.ts` | `CANNON_FLIGHT` / `CANNON_ARC` / `CANNON_BLAST` / `CANNON_DAMAGE` | 2.6 s / 22 / 5 / 40, down to 40% at the edge |
+| `pirates.ts` | `CHEST_RING` / `CHEST_WEAPONS` / `CHEST_ARMOR` | 172 from the middle / sniper, RPG, flamethrower / 50 |
+| `cues.ts` | `CANNON_EARSHOT` / `WHISTLE_EARSHOT` | 150 from the ship / 40 from where it lands |
+| `bot.ts` | `CHEST_HUNT` / `CANNON_DODGE` / `CANNON_NOTICE` | 110 / 7.5 / 6 in 10 |
 | `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
 | `cues.ts` | `GROWL_VOLUME` / `GROWL_GAP` / `GROWL_JITTER` / `SNARL_GAP` | faint 0.05, far 0.1, close 0.5 / faint 10 s, far 6 s, close 1.6 s / ±30% / 0.8 s |
 | `bot.ts` | `FLEE_REACH` | 20 |
@@ -582,6 +653,16 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   swipe; your browser doesn't know about it, so it's corrected in from the server's answer.
   Each state carries `pigeon` ([x, y, z, yaw, stage, hp], or null), `flapped` (a gust went out
   this tick) and `gusts` (who it blew). In `hits`, shots on it show up as `on: 'pigeon'`.
+- **The pirate ship** is all on the server too: `pirates.ts` has its sailing (`sailIn`,
+  `moveShip`), where its cannons aim (`aimCannon`), each cannonball's arc (`moveCannonball`),
+  the blast (`cannonDamage`), where the chest lands (`chestSpot`) and what's in it
+  (`chestWeapon`). `Match` brings it in, runs it each tick (`sail`), lands the cannonballs
+  (`splash`) and opens the chest when someone walks into it (`openChest`). It's never in
+  `players`, so it can't count toward winning. Each state carries `ship` ([x, z, yaw, stage], or
+  null), `cannonballs` ([id, x, y, z, landing x, y and z, seconds left]: the landing spot is the
+  marker), `chest` ([x, z], or null) and `looted` (who opened it this tick, and the weapon). A
+  landing is a blast in `booms` by `'pirates'`, and its damage shows in `hits` and `outs` by
+  `'pirates'`, so it isn't anyone's knockout.
 - **Bounce pads** are in the arena (`pads`, with `padAt` in `arena.ts`). The bounce itself is
   `stepFlight` in `physics.ts`, shared by the server and your browser: it walks you, packs the
   parachute away on landing, opens it near the top of a bounce, and throws you off a pad. Each
@@ -608,7 +689,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   arrive.
 - **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
   they keep going in a straight line for up to one tick.
-- **Rockets**, aliens, laser bolts, the UFOs, the sasquatch and the giant pigeon glide between updates the same way.
+- **Rockets**, aliens, laser bolts, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its cannonballs glide between updates the same way.
 
 ### Drawing
 
@@ -647,6 +728,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   cooing are worked out from its stage: beating while it flies (faster when it panics), lifting
   slowly and beating down once for a flap, and puffing and bobbing while it sits. Feathers are
   a few particles from the same pool as smoke.
+- **The pirate ship** (`createShip`, `createChest`, `createCannonball` and `createTargetMarker`
+  in `models.ts`, run by `createPirates` in `client.ts`) is made the first time it comes. The
+  ship is about 40 simple shapes in shared materials, floating at the water's level and rocking
+  and bobbing, with its flag swinging. Cannonballs and their markers come from a small pool and
+  are reused. Cannon smoke, the splash and the chest's sparkles are particles from the same
+  pools as smoke and sparks.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -659,7 +746,8 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
-  else shows on it, except the UFOs, the sasquatch and the giant pigeon. Bounce pads are pink dots on it.
+  else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
+  treasure chest. Bounce pads are pink dots on it.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -700,6 +788,15 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   about them from the server, so a strong push may look a little jumpy), the coo, and how hard
   it is to scare off are only checked by tests and bot games. It sits on a roof, so from right
   under its wall you can't see or shoot it; step out into the street. It adds one model of about 27 meshes.
+- **The pirate ship** has only been drawn on its own in a headless browser (the ship, chest,
+  a cannonball and a marker), not in a real game, and hasn't been heard or tried by people, on a
+  phone or a Chromebook. The sea shanty, whistle and bell, and how easy the markers are to see
+  and dodge are only checked by typechecking and the build; its
+  sailing, aim, blasts, chest and bots only by tests and bot games. It adds a ship of about 40
+  meshes, a chest of about 9, and a cannonball and a 4-part marker for each cannonball in the air
+  (at most 2 or 3 at once, pooled), which should be cheap but hasn't been measured. The cannons
+  only aim at people near the shore or the chest, so a fight inland doesn't notice the ship
+  beyond the toast, the sting and distant booms.
 - **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
   haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
   (size, colours, against a bright sky) is untried.

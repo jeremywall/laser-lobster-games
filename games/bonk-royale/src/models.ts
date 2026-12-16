@@ -754,3 +754,143 @@ export function createPigeon(): PigeonModel {
     },
   };
 }
+
+// --- The pirates ---
+
+export interface ShipModel {
+  group: THREE.Group;
+  /** Where its cannons are along each side, in the ship's own space (x is out to starboard). */
+  cannons: Vec[];
+  /** Rocks it on the waves and waves its flag. Call it every frame. */
+  pose(time: number): void;
+}
+
+/**
+ * A cartoon pirate ship about 22 long, facing +z, its waterline at y 0: a round wooden hull, a
+ * cabin at the back, two masts with billowing sails, six cannons, and a black flag with a skull
+ * and crossbones up top. About 35 simple shapes.
+ */
+export function createShip(): ShipModel {
+  const group = new THREE.Group();
+  const hull = pivot(group, 0, 0, 0);
+  const wood = paint(0x7a4a26, 0.8);
+  const darkWood = paint(0x4f2e17, 0.85);
+  const gold = paint(0xe8b44a, 0.35, 0.6);
+  const sail = paint(0xf3ead2, 0.9);
+  const black = paint(0x1b1b1f, 0.6);
+  const bone = paint(0xf6f3ea, 0.5);
+  const iron = paint(0x2b2b30, 0.45, 0.6);
+
+  // The hull: a squashed egg, half under the water, with a gold stripe and a raised deck.
+  part(hull, ball, wood, [0, 0.4, 0], [3.6, 2.6, 11]);
+  part(hull, cube, gold, [0, 1.9, 0], [6.4, 0.25, 15.5]);
+  part(hull, cube, darkWood, [0, 2.2, -0.5], [6, 0.35, 16]);
+  part(hull, cone, wood, [0, 1.8, 11.3], [0.5, 4, 0.5], [Math.PI / 2 - 0.35, 0, 0]);
+  // The captain's cabin at the back, with gold windows.
+  part(hull, cube, wood, [0, 3.6, -6.2], [5.6, 2.6, 4]);
+  part(hull, cube, darkWood, [0, 5, -6.2], [6, 0.3, 4.4]);
+  for (const x of [-1.6, 0, 1.6]) part(hull, cube, paint(0xffd27a, 0.4, 0, 0.6), [x, 3.8, -8.22], [0.8, 0.8, 0.05]);
+  // Railings along the sides.
+  for (const side of [-1, 1]) part(hull, cube, darkWood, [side * 2.9, 2.7, 1.2], [0.25, 0.8, 12]);
+
+  // Three cannons a side, poking out of the hull.
+  const cannons: Vec[] = [];
+  for (const side of [-1, 1]) {
+    for (const z of [-2.5, 1, 4.5]) {
+      part(hull, rod, iron, [side * 3.4, 1.5, z], [0.32, 1.2, 0.32], [0, 0, Math.PI / 2]);
+      cannons.push([side * 4, 1.5, z]);
+    }
+  }
+
+  // Two masts with billowing sails, turned to catch the wind so they show from the side too.
+  for (const [z, h] of [[3, 15], [-2.5, 12]] as const) {
+    part(hull, rod, darkWood, [0, 2 + h / 2, z], [0.28, h, 0.28]);
+    const rig = pivot(hull, 0, 0, z);
+    rig.rotation.y = 0.6;
+    part(rig, rod, darkWood, [0, 2 + h * 0.75, 0], [0.15, 7, 0.15], [0, 0, Math.PI / 2]);
+    part(rig, ball, sail, [0, 2 + h * 0.55, 0.35], [3.3, h * 0.27, 0.55]);
+    part(rig, cube, sail, [0, 2 + h * 0.55, 0], [6.4, h * 0.48, 0.1]);
+  }
+  part(hull, ball, darkWood, [0, 13.6, 3], [0.8, 0.5, 0.8]);
+
+  // The Jolly Roger: a black flag at the top of the main mast with a skull and crossbones.
+  part(hull, rod, darkWood, [0, 17.8, 3], [0.12, 1.6, 0.12]);
+  const flag = pivot(hull, 0, 18.1, 3);
+  part(flag, cube, black, [0, 0, -1.4], [0.06, 1.8, 2.8]);
+  for (const side of [-1, 1]) {
+    part(flag, ball, bone, [side * 0.05, 0.25, -1.4], [0.03, 0.42, 0.4]);
+    part(flag, cube, bone, [side * 0.05, 0.02, -1.4], [0.03, 0.2, 0.42]);
+    part(flag, ball, black, [side * 0.07, 0.3, -1.25], [0.02, 0.1, 0.09]);
+    part(flag, ball, black, [side * 0.07, 0.3, -1.55], [0.02, 0.1, 0.09]);
+    part(flag, cube, bone, [side * 0.05, -0.45, -1.4], [0.03, 0.14, 1.3], [Math.PI / 4, 0, 0]);
+    part(flag, cube, bone, [side * 0.05, -0.45, -1.4], [0.03, 0.14, 1.3], [-Math.PI / 4, 0, 0]);
+  }
+
+  return {
+    group,
+    cannons,
+    pose(time) {
+      hull.rotation.z = Math.sin(time * 0.9) * 0.05;
+      hull.rotation.x = Math.sin(time * 0.7 + 1) * 0.025;
+      hull.position.y = Math.sin(time * 1.1) * 0.25;
+      flag.rotation.y = Math.sin(time * 3.1) * 0.25;
+    },
+  };
+}
+
+/**
+ * The pirates' treasure chest: a wooden box with gold bands, its lid open a crack to show the
+ * gold inside, and a tall gold beam above it so it's easy to spot from far away.
+ */
+export function createChest(): THREE.Group {
+  const group = new THREE.Group();
+  const wood = paint(0x8a5528, 0.75);
+  const gold = paint(0xffc93c, 0.3, 0.7, 0.25);
+  part(group, cube, wood, [0, 0.4, 0], [1.6, 0.8, 1]);
+  const lid = pivot(group, 0, 0.8, -0.5);
+  lid.rotation.x = -0.35;
+  part(lid, rod, wood, [0, 0, 0.5], [0.5, 1.6, 0.5], [0, 0, Math.PI / 2]);
+  for (const x of [-0.6, 0.6]) {
+    part(group, cube, gold, [x, 0.4, 0], [0.14, 0.84, 1.04]);
+    part(lid, rod, gold, [x, 0, 0.5], [0.52, 0.14, 0.52], [0, 0, Math.PI / 2]);
+  }
+  part(group, cube, gold, [0, 0.62, 0.52], [0.26, 0.3, 0.06]);
+  // Gold coins peeking out.
+  part(group, ball, paint(0xffd94f, 0.25, 0.8, 0.5), [0, 0.82, 0.1], [0.6, 0.15, 0.3]);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.8, 1.3, 26, 16, 1, true).translate(0, 13, 0),
+    new THREE.MeshBasicMaterial({
+      color: 0xffc93c, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    }),
+  );
+  group.add(beam);
+  return group;
+}
+
+/** A cannonball: a plain black iron ball. */
+export function createCannonball(): THREE.Mesh {
+  const mesh = new THREE.Mesh(ball, paint(0x1d1d22, 0.4, 0.6));
+  mesh.scale.setScalar(0.45);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/**
+ * Where a cannonball will land: a red ring the size of its blast with a cross in the middle,
+ * lying on the ground. The client fills it in as the cannonball comes down.
+ */
+export function createTargetMarker(radius: number): { group: THREE.Group; fill: THREE.Mesh; ring: THREE.Mesh } {
+  const group = new THREE.Group();
+  const look = (opacity: number) => new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity, depthWrite: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.35, radius, 40).rotateX(-Math.PI / 2), look(0.9));
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 40).rotateX(-Math.PI / 2), look(0.25));
+  group.add(ring, fill);
+  for (const turn of [Math.PI / 4, -Math.PI / 4]) {
+    const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.35, radius * 1.2).rotateX(-Math.PI / 2), look(0.9));
+    bar.rotation.y = turn;
+    bar.position.y = 0.01;
+    group.add(bar);
+  }
+  group.position.y = 0.06;
+  return { group, fill, ring };
+}

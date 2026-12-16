@@ -74,7 +74,7 @@ export class IncomingFire {
         if (by !== me && near(x, z)) this.add({ key: `boom:${by}`, x, z, hit: false, at: now });
       }
       for (const [by, on] of after.hits) {
-        if (on !== me || by === me || by === 'zone' || by === 'sasquatch') continue;
+        if (on !== me || by === me || by === 'zone' || by === 'sasquatch' || by === 'pirates') continue;
         const from = by === 'alien' ? this.laserThatHit(before, after, mine) : this.shooter(after, by);
         if (from) this.add({ ...from, hit: true, at: now });
       }

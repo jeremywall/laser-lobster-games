@@ -12,6 +12,11 @@ import {
 import type { Sasquatch } from './sasquatch.ts';
 import { arrive as swoopIn, gustAt, isHittable, leave, movePigeon, PIGEON_HEIGHT, PIGEON_RADIUS, pigeonLoot, pigeonMoment } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
+import {
+  aimCannon, cannonDamage, CANNON_BLAST, CANNON_FLIGHT, chestSpot, chestWeapon, CHEST_ARMOR, fireCannon, moveCannonball, moveShip,
+  pirateMoment, sailIn,
+} from './pirates.ts';
+import type { Cannonball, Chest, Ship } from './pirates.ts';
 import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
@@ -91,7 +96,7 @@ export interface Drop { id: number; kind: PickupKind; x: number; y: number; z: n
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch or pigeon (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon or pirate ship (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -104,6 +109,8 @@ export interface TestPicks {
   sasquatch?: boolean;
   /** Whether a City game has a giant pigeon. If it does, it swoops in TEST_SOON seconds in. */
   pigeon?: boolean;
+  /** Whether an Island game has a pirate ship. If it does, it sails in TEST_SOON seconds in. */
+  pirates?: boolean;
 }
 
 /** Reads the test options the server passed on. Anything it doesn't know plays normally. */
@@ -117,6 +124,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.sasquatch === 'always') picks.sasquatch = true;
   if (options.pigeon === 'never') picks.pigeon = false;
   else if (options.pigeon === 'always') picks.pigeon = true;
+  if (options.pirates === 'never') picks.pirates = false;
+  else if (options.pirates === 'always') picks.pirates = true;
   return picks;
 }
 
@@ -145,6 +154,13 @@ export class Match {
   pigeon: Pigeon | null = null;
   /** Seconds into the fight that it swoops in: Infinity in games without one. Tests can set it. */
   pigeonAt = Infinity;
+  /** The Island's pirate ship, from when it sails in until it has sailed off, and its cannonballs in the air. */
+  ship: Ship | null = null;
+  cannonballs: Cannonball[] = [];
+  /** The treasure chest it left on the beach, until someone grabs it. */
+  chest: Chest | null = null;
+  /** Seconds into the fight that it sails in: Infinity in games without one. Tests can set it. */
+  pirateAt = Infinity;
   now = 0;
   /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
@@ -164,6 +180,9 @@ export class Match {
   private shrugs: [string, number, number, number][] = [];
   private gusts: string[] = [];
   private flapped = false;
+  /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
+  private chestDue: Chest | null = null;
+  private looted: [string, number] | null = null;
   private phaseEnds = PICK_SECONDS;
   private allVotedAt = Infinity;
   private random: () => number;
@@ -251,6 +270,7 @@ export class Match {
     this.shrugs = [];
     this.gusts = [];
     this.flapped = false;
+    this.looted = null;
 
     if (this.phase === 'pick') {
       if (this.now >= this.phaseEnds - 1e-6 || this.now >= this.allVotedAt + PICK_SETTLE) this.start();
@@ -262,6 +282,7 @@ export class Match {
       this.invade();
       this.prowl();
       this.roost();
+      this.sail();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveLasers();
@@ -318,14 +339,17 @@ export class Match {
     this.squatchAt = squatchMoment(kind, this.random);
     // And only some City games have a giant pigeon.
     this.pigeonAt = pigeonMoment(kind, this.random);
+    // And only some Island games have a pirate ship.
+    this.pirateAt = pirateMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon } = this.test;
+    const { ufos, sasquatch, pigeon, pirates } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
     }
     if (sasquatch !== undefined) this.squatchAt = sasquatch && kind === 'forest' ? TEST_SOON : Infinity;
     if (pigeon !== undefined) this.pigeonAt = pigeon && kind === 'city' ? TEST_SOON : Infinity;
+    if (pirates !== undefined) this.pirateAt = pirates && kind === 'island' ? TEST_SOON : Infinity;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -646,6 +670,59 @@ export class Match {
     });
   }
 
+  // --- The pirate ship ---
+
+  /** Brings the ship in when it's due, sails it round, fires its cannons, and lands the cannonballs. */
+  private sail(): void {
+    const arena = this.arena!;
+    if (!this.ship && this.playTime >= this.pirateAt) {
+      this.chestDue = chestSpot(arena, this.zone(), this.random);
+      this.ship = sailIn(this.chestDue, this.now);
+      this.pirateAt = Infinity;
+    }
+    const ship = this.ship;
+    if (ship) {
+      const what = moveShip(ship, this.now, DT, this.random);
+      if (what === 'gone') this.ship = null;
+      if (what === 'anchored' && this.chestDue) {
+        this.chest = this.chestDue;
+        this.chestDue = null;
+      }
+      if (what === 'fire') {
+        const to = aimCannon(arena, ship, this.players, this.chest, this.random);
+        this.cannonballs.push(fireCannon(this.nextId++, ship, to, this.now));
+      }
+    }
+    this.cannonballs = this.cannonballs.filter((ball) => {
+      if (!moveCannonball(ball, this.now)) return true;
+      this.splash(ball);
+      return false;
+    });
+  }
+
+  /** A cannonball lands: a splash-explosion like a small rocket blast. It never counts as anyone's knockout. */
+  private splash(ball: Cannonball): void {
+    const arena = this.arena!;
+    const { x, y, z } = ball.to;
+    this.booms.push([round(x), round(y), round(z), 'pirates']);
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      const far = Math.hypot(p.x - x, p.y + 1 - (y + 0.5), p.z - z);
+      if (far > CANNON_BLAST || !canSee(arena, x, y + 0.5, z, p.x, p.y + 1, p.z)) continue;
+      this.hurt(p, cannonDamage(far), 'pirates', -1);
+    }
+  }
+
+  /** Opens the treasure chest: a good weapon (one they haven't got, if it can) and full armor. */
+  private openChest(p: Fighter): void {
+    const weapon = chestWeapon(p.owned, this.random);
+    p.owned |= 1 << weapon;
+    p.weapon = weapon;
+    p.armor = Math.max(p.armor, CHEST_ARMOR);
+    this.chest = null;
+    this.looted = [p.id, weapon];
+  }
+
   // --- The UFO and its aliens ---
 
   /** Brings the UFOs when they're due, moves them and the aliens along, and fires their lasers. */
@@ -819,6 +896,7 @@ export class Match {
         this.pickupBackAt[i] = this.now + PICKUP_BACK_AFTER;
       });
       this.drops = this.drops.filter((d) => !(near(d.x, d.y, d.z) && this.take(p, d.kind)));
+      if (this.chest && near(this.chest.x, 0, this.chest.z)) this.openChest(p);
     }
   }
 
@@ -900,6 +978,13 @@ export class Match {
       ],
       gusts: this.gusts,
       flapped: this.flapped,
+      ship: this.ship && [round(this.ship.x), round(this.ship.z), round(this.ship.yaw), this.ship.stage],
+      cannonballs: this.cannonballs.map((b) => [
+        b.id, round(b.x), round(b.y), round(b.z), round(b.to.x), round(b.to.y), round(b.to.z),
+        round(Math.max(0, b.firedAt + CANNON_FLIGHT - this.now)),
+      ]),
+      chest: this.chest && [round(this.chest.x), round(this.chest.z)],
+      looted: this.looted,
       bounces: this.bounces,
       shrugs: this.shrugs,
       solo: this.solo,
