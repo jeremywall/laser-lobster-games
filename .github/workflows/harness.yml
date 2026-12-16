@@ -50,6 +50,14 @@ jobs:
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "branch=harness/issue-$number" >> "$GITHUB_OUTPUT"
+          # New games and features are big, open-ended jobs: they get Opus. The rest get Sonnet.
+          labels=$(gh issue view "$number" --json labels --jq '[.labels[].name] | join(",")')
+          case ",$labels," in
+            *,ticket:new-game,*|*,ticket:feature,*) model=claude-opus-5-5 ;;
+            *) model=claude-sonnet-5-5 ;;
+          esac
+          echo "Using $model for #$number ($labels)."
+          echo "model=$model" >> "$GITHUB_OUTPUT"
           echo "CLAUDE_BRANCH=harness/issue-$number" >> "$GITHUB_ENV"
 
       - name: Mark it in progress
@@ -126,6 +134,7 @@ jobs:
             If something else stops you, such as a push or `gh` command that fails for a reason you can't fix,
             finish with outcome "failed" and say in the summary what failed and the error it gave.
           claude_args: |
+            --model ${{ steps.pick.outputs.model }}
             --max-turns 200
             --allowedTools "Bash(gh issue view:*),Bash(gh pr list:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm build),Bash(git push -u origin ${{ steps.pick.outputs.branch }})"
             --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["done","blocked","failed"]},"questions":{"type":"string","description":"Markdown list of what you need answered. Only when blocked."},"summary":{"type":"string","description":"One or two sentences on what you did."}},"required":["outcome","summary"]}'
