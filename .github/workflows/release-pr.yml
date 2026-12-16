@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false
       - name: Open or update the release pull request
         run: |
-          git fetch --quiet origin release
+          # fetch-depth: 0 already brought every branch, so origin/release is here.
           ahead=$(git rev-list --count origin/release..origin/main)
           open=$(gh pr list --base release --head main --state open --json number --jq '.[0].number // empty')
           if [ "$ahead" = 0 ]; then
