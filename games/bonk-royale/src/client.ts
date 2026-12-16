@@ -1122,6 +1122,10 @@ export const game: ClientGame<State, Action> = {
       }
       sounds.flame(roar);
 
+      // The sasquatch growls louder and more often as it closes in on you, once it's done roaring.
+      const hunting = !!self && mine.alive && state.phase === 'play' && !!squatchSpot && state.squatch?.[4] === 1;
+      sounds.growl(hunting ? Math.hypot(squatchSpot!.x - shown.x, squatchSpot!.z - shown.z) : null);
+
       hurtLevel = Math.max(0, hurtLevel - dt * 2);
       hurtTint.style.opacity = String(hurtLevel);
       drawHands(state, dt, now, move);

@@ -49,3 +49,31 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');
   return [...cues];
 }
+
+// Change these to tune the sasquatch's growl. Distances are from it to you, across the ground.
+/** Further than this, it's silent. */
+export const GROWL_EARSHOT = 60;
+/** Further than this (up to GROWL_EARSHOT), only a faint growl now and then. */
+export const GROWL_FAR = 40;
+/** Closer than this, it's as loud and frequent as it gets. */
+export const GROWL_CLOSE = 10;
+/** How loud a growl is: faint when far, up to loud when close. */
+export const GROWL_VOLUME = { faint: 0.05, far: 0.1, close: 0.5 };
+/** Seconds between growls: faint when far, down to close. Each gap is jittered by GROWL_JITTER either way. */
+export const GROWL_GAP = { faint: 10, far: 6, close: 1.6 };
+export const GROWL_JITTER = 0.3;
+/** This close, it breathes heavily and snarls between growls, because it's about to swipe. */
+export const SNARL_REACH = 5;
+/** Seconds between snarls or breaths that close. */
+export const SNARL_GAP = 0.8;
+
+/** How loud the sasquatch's growls are this far away, and how long between them, or null when it's too far to hear. */
+export function growlAt(distance: number): { volume: number; gap: number } | null {
+  if (distance >= GROWL_EARSHOT) return null;
+  if (distance > GROWL_FAR) return { volume: GROWL_VOLUME.faint, gap: GROWL_GAP.faint };
+  const close = Math.min(1, (GROWL_FAR - distance) / (GROWL_FAR - GROWL_CLOSE));
+  return {
+    volume: GROWL_VOLUME.far + (GROWL_VOLUME.close - GROWL_VOLUME.far) * close,
+    gap: GROWL_GAP.far + (GROWL_GAP.close - GROWL_GAP.far) * close,
+  };
+}
