@@ -3,7 +3,7 @@ import { MAX_PLAYERS } from '@lobster/protocol';
 import type { LobbySnapshot } from '@lobster/protocol';
 import { Lobster } from './Lobster.tsx';
 import { leaveLobby, send } from './connection.ts';
-import { GameBrowser } from './GameBrowser.tsx';
+import { GameBrowser, GameSearch } from './GameBrowser.tsx';
 import { findGame } from './games.ts';
 
 function resultText({ gameId, winnerNames }: NonNullable<LobbySnapshot['lastResult']>): string {
@@ -35,6 +35,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
   const online = lobby.players.filter((p) => p.connected).length;
   const total = lobby.players.length + lobby.bots.length;
   const setBots = (count: number) => send({ type: 'bots', count });
+  const [query, setQuery] = useState('');
 
   function kick(id: string, name: string) {
     if (window.confirm(`Remove ${name}? This also locks the lobby so they can’t come back.`)) {
@@ -45,6 +46,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
   return (
     <main className="lobby">
       <div className="lobby-top">
+        <GameSearch query={query} onChange={setQuery} />
         <section className="sign" aria-labelledby="code-title">
           <h1 id="code-title">Lobby code</h1>
           <p className="sign-code">{lobby.code}</p>
@@ -79,7 +81,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
           )}
           {lobby.lastResult && <p className="result" role="status">🏆 {resultText(lobby.lastResult)}</p>}
           <GameBrowser
-            room={{ isHost, hostName, canPick: !lobby.game, online, bots: lobby.bots.length }}
+            room={{ isHost, hostName, canPick: !lobby.game, online, bots: lobby.bots.length }} query={query}
           />
         </section>
       </div>
