@@ -1,0 +1,45 @@
+.pp {
+  position: relative; display: flex; flex-direction: column; gap: 10px; height: 100%;
+  /* Drags steer the painter, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.pp [hidden] { display: none; }
+.pp-top { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+.pp-scores { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.pp-chip {
+  display: flex; gap: 8px; align-items: center; padding: 3px 12px; border-radius: 99px;
+  background: #04182acc; border: 2px solid var(--player); font-weight: 800; font-size: 0.95rem;
+}
+.pp-chip.is-me { background: var(--player); color: #04182a; }
+.pp-chip.is-gone { opacity: 0.4; }
+.pp-chip.is-best .pp-chip-score::after { content: ' 👑'; }
+.pp-chip-score { font-variant-numeric: tabular-nums; }
+.pp-clock { font: 400 1.8rem/1 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
+.pp-clock.is-low { color: #ff8a70; }
+
+.pp-board { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+.pp-canvas { display: block; border-radius: 18px; grid-area: 1 / 1; box-shadow: 0 0 0 4px #04182a66; }
+.pp-banner {
+  grid-area: 1 / 1; z-index: 1; padding: 12px 24px; text-align: center; pointer-events: none;
+  font: 400 clamp(1.8rem, 7vmin, 3.8rem)/1.1 'Lilita One', sans-serif; overflow-wrap: anywhere;
+  text-shadow: 0 3px 0 #04182a, 0 0 18px #04182a;
+}
+
+.pp-bottom { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 60px; }
+.pp-help { text-align: center; font-weight: 800; }
+.pp-dash {
+  min-width: 120px; min-height: 60px; padding: 8px 24px; border: 0; border-radius: 16px; cursor: pointer;
+  background: #ff7ad9; color: #04182a; font: 400 1.6rem/1 'Lilita One', sans-serif;
+  touch-action: manipulation;
+}
+.pp-dash:disabled { opacity: 0.5; cursor: default; }
+.pp-dash:focus-visible { outline: 4px solid #c6ff3d; outline-offset: 3px; }
+
+.pp-stick {
+  position: absolute; width: 104px; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  border: 3px solid #ffffff80; background: #ffffff1f; pointer-events: none; z-index: 2;
+}
+.pp-stick::after {
+  content: ''; position: absolute; inset: 30px; border-radius: 50%; background: #ffffffb3;
+  translate: var(--x) var(--y);
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@lobster/iceberg-sumo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./manifest": "./src/manifest.ts",
+    "./server": "./src/server.ts",
+    "./client": "./src/client.ts"
+  },
+  "scripts": { "test": "node --test \"test/*.test.ts\"" },
+  "dependencies": { "@lobster/game-sdk": "workspace:*" }
+}

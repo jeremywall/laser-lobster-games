@@ -18,16 +18,18 @@ const HOST = process.env.HOST ?? '127.0.0.1';
 const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS?.split(',').map((o) => o.trim());
 /** Set to 1 only behind a proxy that sets X-Forwarded-For itself. */
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+/** Set to 1 only on the beta site: lets hosts pick games' test options, such as forcing events. */
+const TEST_TOOLS = process.env.TEST_TOOLS === '1';
 const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_WAITING_BYTES = 1_000_000;
 
-const hub = new Hub(games);
+const hub = new Hub(games, { testTools: TEST_TOOLS });
 
 /** The built website. In development Vite serves it instead, and this folder is absent. */
 const WEB_DIST = process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
 const serveWeb = existsSync(WEB_DIST) ? staticHandler(WEB_DIST) : null;
 /** The platform version, build, environment and every game's version. */
-const VERSION = JSON.stringify(versionInfo(readBuildStamp(WEB_DIST), games));
+const VERSION = JSON.stringify(versionInfo(readBuildStamp(WEB_DIST), games, TEST_TOOLS));
 
 const http = createServer((req, res) => {
   if (req.url === '/health') {

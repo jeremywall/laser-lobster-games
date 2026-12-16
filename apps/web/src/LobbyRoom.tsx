@@ -82,7 +82,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
           )}
           {lobby.lastResult && <p className="result" role="status">🏆 {resultText(lobby.lastResult)}</p>}
           <GameBrowser
-            room={{ isHost, hostName, canPick: !lobby.game, online, bots: lobby.bots.length }} query={query}
+            room={{ isHost, hostName, canPick: !lobby.game, online, bots: lobby.bots.length, testTools: lobby.testTools }} query={query}
           />
         </section>
       </div>

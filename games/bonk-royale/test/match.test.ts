@@ -4,7 +4,9 @@ import { buildArena, HALF, isFree, MAP_KINDS, rayHit, SHORE } from '../src/arena
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { GAME_SECONDS, hitPerson, Match, ZONE_DRIFT, ZONE_START, ZONE_STAGES } from '../src/match.ts';
-import { ALIEN_HP, LASER_DAMAGE, UFO_STAYS, UFO_WINDOW, ufoMoment } from '../src/invasion.ts';
+import {
+  ALIEN_CAP, ALIEN_HP, alienCount, alienGroups, LASER_DAMAGE, UFO_APART, UFO_STAYS, UFO_WINDOW, ufoCount, ufoMoment,
+} from '../src/invasion.ts';
 import { RADIUS } from '../src/physics.ts';
 import { CHOICES, MAX_HP, WEAPONS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
@@ -24,11 +26,13 @@ function run(match: Match, seconds: number) {
 function fight(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('city', 7);
-  // No surprise UFO unless a test asks for one.
+  // No surprise UFO unless a test asks for one, and then just one unless it asks for more.
   match.ufoAt = Infinity;
+  match.ufoCount = 1;
   match.arena!.boxes = [];
   match.arena!.trees = [];
   match.arena!.pickups = [];
+  match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
   return match;
@@ -269,12 +273,17 @@ test('sounds: your shots, your hits, getting hurt, and the end', () => {
   assert.ok(cuesFor(before, after, 'b').includes('hurt'));
 });
 
-/** Brings the UFO now, and waits until it has beamed every alien down onto the ground. */
+/** Brings the UFOs now, and waits until they have beamed every alien down onto the ground. */
 function invade(match: Match) {
   match.ufoAt = match.playTime;
+  landed(match);
+}
+
+/** Waits until the UFOs have beamed every alien down onto the ground. */
+function landed(match: Match) {
   for (let i = 0; i < 20 * 20; i++) {
     match.tick();
-    if (match.ufo && match.ufo.stage >= 2 && match.aliens.every((a) => a.mode === 1)) return;
+    if (match.ufos.length > 0 && match.ufos.every((u) => u.stage >= 2) && match.aliens.every((a) => a.mode === 1)) return;
   }
   throw new Error('the aliens never landed');
 }
@@ -307,7 +316,7 @@ test('the UFO beams down aliens inside the zone, and they chase and shoot people
   }
   const view = match.view();
   assert.equal(view.aliens.length, 5);
-  assert.ok(view.ufo);
+  assert.equal(view.ufos.length, 1);
   run(match, 10);
   assert.ok(match.players.some((p) => p.hp < 1e6), 'nobody got hit by a laser');
 });
@@ -365,10 +374,73 @@ test('the UFO beams up the aliens that are left and leaves, and only comes once'
   for (const p of match.players) p.hp = 1e9;
   invade(match);
   run(match, UFO_STAYS + 15);
-  assert.equal(match.ufo, null);
+  assert.equal(match.ufos.length, 0);
   assert.equal(match.aliens.length, 0);
   run(match, 60);
-  assert.equal(match.ufo, null);
+  assert.equal(match.ufos.length, 0);
+});
+
+test('an invasion has 1, 2 or 3 UFOs, mostly 1 and rarely 3', () => {
+  const random = seeded(23);
+  const counts = [0, 0, 0, 0];
+  for (let i = 0; i < 4000; i++) counts[ufoCount(random)]!++;
+  assert.equal(counts[0], 0);
+  assert.ok(counts[1]! > 1800 && counts[1]! < 2200, `${counts[1]} with one`);
+  assert.ok(counts[2]! > 1200 && counts[2]! < 1600, `${counts[2]} with two`);
+  assert.ok(counts[3]! > 450 && counts[3]! < 750, `${counts[3]} with three`);
+  // And a real game picks it too.
+  const seen = new Set<number>();
+  for (let seed = 1; seen.size < 3 && seed < 500; seed++) {
+    const match = new Match(['a', 'b'], seeded(seed));
+    match.useMap('city', 7);
+    if (match.ufoAt !== Infinity) seen.add(match.ufoCount);
+  }
+  assert.deepEqual([...seen].sort(), [1, 2, 3]);
+});
+
+test('several UFOs each bring fewer aliens, and never more than the cap in all', () => {
+  for (let alive = 1; alive <= 12; alive++) {
+    const one = alienCount(alive);
+    assert.deepEqual(alienGroups(alive, 1), [one]);
+    assert.ok(one >= 4 && one <= 6);
+    for (const ufos of [2, 3]) {
+      const groups = alienGroups(alive, ufos);
+      const total = groups.reduce((sum, n) => sum + n, 0);
+      assert.equal(groups.length, ufos);
+      assert.ok(total > one && total <= ALIEN_CAP, `${total} aliens from ${ufos} UFOs with ${alive} in`);
+      for (const n of groups) assert.ok(n >= 2 && n < one, `a group of ${n}`);
+      assert.ok(Math.max(...groups) - Math.min(...groups) <= 1);
+    }
+  }
+});
+
+test('three UFOs come together, spread apart, each beam down their own aliens, and leave on their own', () => {
+  const match = fight('a', 'b', 'c', 'd', 'e', 'f');
+  match.players.forEach((p, i) => put(match, i, Math.sin(i) * 30, Math.cos(i) * 30));
+  for (const p of match.players) p.hp = 1e9;
+  match.ufoCount = 3;
+  const before = match.view();
+  match.ufoAt = match.playTime;
+  match.tick();
+  const after = match.view();
+  assert.equal(after.ufos.length, 3);
+  assert.ok(cuesFor(before, after, 'a').includes('ufo'));
+  const [u0, u1, u2] = match.ufos;
+  for (const [p, q] of [[u0!, u1!], [u0!, u2!], [u1!, u2!]] as const) {
+    assert.ok(Math.hypot(p.spot.x - q.spot.x, p.spot.z - q.spot.z) >= UFO_APART - 3, 'UFOs too close together');
+  }
+  landed(match);
+  assert.equal(match.aliens.length, ALIEN_CAP);
+  for (const u of match.ufos) assert.equal(match.aliens.filter((a) => a.ufo === u.id).length, 4);
+  // Knock out one UFO's aliens: that one leaves, and the others stay.
+  for (const a of match.aliens.filter((o) => o.ufo === u0!.id)) a.hp = 0;
+  match.aliens = match.aliens.filter((a) => a.hp > 0);
+  run(match, 15);
+  assert.ok(!match.ufos.includes(u0!), 'the UFO with no aliens left stays');
+  assert.equal(match.ufos.length, 2);
+  run(match, UFO_STAYS + 15);
+  assert.equal(match.ufos.length, 0);
+  assert.equal(match.aliens.length, 0);
 });
 
 test('the zone hurts aliens too', () => {

@@ -3,7 +3,7 @@ import type { PlayerView, State } from './shared.ts';
 /** Something worth making a noise about. Your own shots play the moment you fire, so they aren't here. */
 export type Cue =
   | 'tick' | 'go' | 'drop' | 'land' | 'hit' | 'hurt' | 'ko' | 'out' | 'pickup' | 'gear' | 'boom' | 'farBoom'
-  | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat';
+  | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug' | 'boing';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -21,9 +21,12 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     if (after.phase === 'play') cues.add('go');
     if (after.phase === 'done') cues.add(mine?.place === 1 ? 'win' : 'finish');
   }
-  // The UFO is loud enough for everyone, even anyone watching.
-  if (after.ufo && !before.ufo) cues.add('ufo');
-  if (after.ufo && before.ufo && after.ufo[3] === 3 && before.ufo[3] !== 3) cues.add('ufoLeave');
+  // UFOs are loud enough for everyone, even anyone watching.
+  const was = new Map(before.ufos.map((u) => [u[0], u[4]]));
+  if (after.ufos.some(([id]) => !was.has(id))) cues.add('ufo');
+  if (after.ufos.some(([id, , , , stage]) => stage === 3 && was.has(id) && was.get(id) !== 3)) cues.add('ufoLeave');
+  // So is the sasquatch's roar when it comes out of the trees.
+  if (after.squatch && !before.squatch) cues.add('roar');
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
@@ -39,6 +42,40 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   const fired = new Set(before.lasers.map(([id]) => id));
   if (after.lasers.some(([id, x, , z]) => !fired.has(id) && Math.hypot(x - mine.x, z - mine.z) < LASER_EARSHOT)) cues.add('laser');
   if (after.pops.some(([by, x, , z]) => by === me || near(x, z))) cues.add('splat');
+  // Its swipes thump, and your shots bounce off it.
+  const squatch = after.squatch;
+  if (after.swipes.includes(me) || (squatch && after.swipes.length > 0 && near(squatch[0], squatch[2]))) cues.add('thump');
+  if (after.shrugs.some(([by]) => by === me)) cues.add('shrug');
+  // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
+  if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');
   return [...cues];
+}
+
+// Change these to tune the sasquatch's growl. Distances are from it to you, across the ground.
+/** Further than this, it's silent. */
+export const GROWL_EARSHOT = 60;
+/** Further than this (up to GROWL_EARSHOT), only a faint growl now and then. */
+export const GROWL_FAR = 40;
+/** Closer than this, it's as loud and frequent as it gets. */
+export const GROWL_CLOSE = 10;
+/** How loud a growl is: faint when far, up to loud when close. */
+export const GROWL_VOLUME = { faint: 0.05, far: 0.1, close: 0.5 };
+/** Seconds between growls: faint when far, down to close. Each gap is jittered by GROWL_JITTER either way. */
+export const GROWL_GAP = { faint: 10, far: 6, close: 1.6 };
+export const GROWL_JITTER = 0.3;
+/** This close, it breathes heavily and snarls between growls, because it's about to swipe. */
+export const SNARL_REACH = 5;
+/** Seconds between snarls or breaths that close. */
+export const SNARL_GAP = 0.8;
+
+/** How loud the sasquatch's growls are this far away, and how long between them, or null when it's too far to hear. */
+export function growlAt(distance: number): { volume: number; gap: number } | null {
+  if (distance >= GROWL_EARSHOT) return null;
+  if (distance > GROWL_FAR) return { volume: GROWL_VOLUME.faint, gap: GROWL_GAP.faint };
+  const close = Math.min(1, (GROWL_FAR - distance) / (GROWL_FAR - GROWL_CLOSE));
+  return {
+    volume: GROWL_VOLUME.far + (GROWL_VOLUME.close - GROWL_VOLUME.far) * close,
+    gap: GROWL_GAP.far + (GROWL_GAP.close - GROWL_GAP.far) * close,
+  };
 }

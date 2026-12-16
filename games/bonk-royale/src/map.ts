@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but a UFO does. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -59,9 +59,25 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fillStyle = COLORS[box.look] ?? '#777';
     rect(box.x0, box.x1, box.z0, box.z1);
   }
+  // Bounce pads: a pink ring with a white middle, big enough to spot.
+  for (const pad of arena.pads) {
+    b.fillStyle = '#ff3fc8';
+    b.strokeStyle = '#ffffff';
+    b.lineWidth = 1.5;
+    b.beginPath();
+    b.arc(at(pad.x), at(pad.z), 5, 0, Math.PI * 2);
+    b.fill();
+    b.stroke();
+    b.fillStyle = '#ffffff';
+    b.beginPath();
+    b.arc(at(pad.x), at(pad.z), 1.6, 0, Math.PI * 2);
+    b.fill();
+  }
 
   return {
-    draw(zone: Zone | null, ufo: readonly number[] | null, me: { x: number; z: number; yaw: number; color: string } | null) {
+    draw(
+      zone: Zone | null, ufos: readonly (readonly number[])[], squatch: { x: number; z: number } | null,
+      me: { x: number; z: number; yaw: number; color: string } | null) {
       g.drawImage(base, 0, 0);
       if (zone) {
         // Shade everything outside the safe circle.
@@ -86,10 +102,10 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
           g.setLineDash([]);
         }
       }
-      if (ufo) {
-        // A green saucer, with a ring that pulses so it catches the eye.
-        const [x, , z] = ufo as [number, number, number];
-        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+      // Each UFO is a green saucer, with a ring that pulses so it catches the eye.
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+      for (const ufo of ufos) {
+        const [, x, , z] = ufo as [number, number, number, number];
         g.fillStyle = '#7dff6a';
         g.strokeStyle = '#0b2a06';
         g.lineWidth = 2;
@@ -101,6 +117,25 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.lineWidth = 3;
         g.beginPath();
         g.arc(at(x!), at(z!), 10 + pulse * 14, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // The sasquatch is a brown footprint, shown the whole time it's out, so you can keep away.
+      if (squatch) {
+        const [x, z] = [at(squatch.x), at(squatch.z)];
+        g.fillStyle = '#8a5a30';
+        g.strokeStyle = '#fff3d6';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(x, z + 1, 5, 7, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.beginPath();
+        for (const t of [-1, 0, 1]) g.arc(x + t * 4, z - 8 + Math.abs(t) * 1.5, 2, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = `rgba(192, 138, 79, ${1 - pulse})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, z, 9 + pulse * 10, 0, Math.PI * 2);
         g.stroke();
       }
       if (!me) return;

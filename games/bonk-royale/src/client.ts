@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
-import { buildArena, canSee, rayHit } from './arena.ts';
+import { buildArena, canSee, PAD_RADIUS, rayHit } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
+import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
-import { ALIEN_HEIGHT, ALIEN_HP } from './invasion.ts';
-import { createAlien, createGun, createLabel, createPerson, createPickup, createUfo, paint } from './models.ts';
+import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
+import { createAlien, createGun, createLabel, createPad, createPerson, createPickup, createSasquatch, createUfo, paint } from './models.ts';
 import type { GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
+import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { Self } from './self.ts';
 import {
   aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
@@ -40,6 +42,10 @@ const ZOOM_FOV = 22;
 const LABEL_RANGE = 60;
 /** Pickups further away than this aren't drawn. */
 const PICKUP_SHOW = 110;
+/** A bounce pad further away than this only shows its beam of light. */
+const PAD_DETAIL = 70;
+/** How long a pad wobbles after it throws someone. */
+const PAD_WOBBLE = 0.7;
 
 const ICONS: Record<WeaponId, string> = { smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', flame: '🔥' };
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
@@ -264,6 +270,16 @@ function createEffects(scene: THREE.Scene) {
       add(smoke, { x, y, z, vx: ball() * 0.4, vy: 0.4, vz: ball() * 0.4, left: 0.8, size: 0.25, grow: 3, fall: 0, color: 0xc9c9c9 });
       add(fire, { x, y, z, vx: 0, vy: 0, vz: 0, left: 0.08, size: 0.2, grow: 0, fall: 0, color: 0xffb347 });
     },
+    /** A little puff of fur where a shot bounces off the sasquatch, to show it did nothing. */
+    fluff(x: number, y: number, z: number) {
+      for (let i = 0; i < 4; i++) {
+        add(smoke, {
+          x, y, z, vx: ball() * 1.2, vy: 0.6 + Math.random(), vz: ball() * 1.2, left: 0.5 + Math.random() * 0.3, size: 0.18, grow: 1.4,
+          fall: 0, color: 0xc9b39a,
+        });
+      }
+      this.sparks(x, y, z, 0x8a5a30, 3, 3);
+    },
     /** Sparks where a shot lands, or a cloud in someone's colour when they're knocked out. */
     sparks(x: number, y: number, z: number, color: number, count: number, speed = 5) {
       for (let i = 0; i < count; i++) {
@@ -347,6 +363,47 @@ function createAlienActor(scene: THREE.Scene) {
       hurt = 1;
     },
     hide,
+  };
+}
+
+/** The sasquatch, lumbering about, swiping, and flinching when shots bounce off it. */
+function createSquatchActor(scene: THREE.Scene) {
+  const root = new THREE.Group();
+  const model = createSasquatch();
+  root.add(model.group);
+  root.visible = false;
+  scene.add(root);
+  let last: { x: number; z: number } | null = null;
+  let stride = 0;
+  let pace = 0;
+  let swipe = 0;
+  let flinch = 0;
+  let roar = 0;
+  return {
+    root,
+    show(at: Spot, roaring: boolean, dt: number, time: number) {
+      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      last = { x: at.x, z: at.z };
+      stride += moved;
+      pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - pace) * (1 - Math.exp(-6 * dt));
+      swipe = Math.max(0, swipe - dt * 2.8);
+      flinch = Math.max(0, flinch - dt * 4);
+      roar += ((roaring ? 1 : 0) - roar) * (1 - Math.exp(-5 * dt));
+      root.visible = true;
+      root.position.set(at.x, at.y, at.z);
+      root.rotation.set(0, at.yaw, flinch * 0.06 * Math.sin(flinch * 25));
+      model.pose({ stride, pace, swipe, roar, time });
+    },
+    swipe() {
+      swipe = 1;
+    },
+    flinch() {
+      flinch = 1;
+    },
+    hide() {
+      root.visible = false;
+      last = null;
+    },
   };
 }
 
@@ -440,18 +497,31 @@ export const game: ClientGame<State, Action> = {
     const rocketModels = new Map<number, THREE.Group>();
     const dropModels = new Map<number, THREE.Group>();
     // The surprise invasion. Aliens and lasers come and go, so their models are kept and reused.
-    const ufoModel = createUfo();
-    ufoModel.group.visible = false;
-    scene.add(ufoModel.group);
+    const spareUfos = Array.from({ length: MOST_UFOS }, () => {
+      const model = createUfo();
+      model.group.visible = false;
+      scene.add(model.group);
+      return model;
+    });
+    const ufoModels = new Map<number, ReturnType<typeof createUfo>>();
     const alienActors = new Map<number, ReturnType<typeof createAlienActor>>();
     const spareAliens: ReturnType<typeof createAlienActor>[] = [];
     const laserModels = new Map<number, THREE.Group>();
     const spareLasers: THREE.Group[] = [];
+    // The Forest's sasquatch, made the first time it comes out.
+    let squatchActor: ReturnType<typeof createSquatchActor> | null = null;
+    let squatchSpot: Spot | null = null;
 
     let arena: Arena | null = null;
     let world: World | null = null;
     let map: ReturnType<typeof createMap> | null = null;
     let pickupModels: THREE.Group[] = [];
+    /** The bounce pads, and when each last threw someone, in seconds of page time. */
+    let padModels: { model: THREE.Group; bouncedAt: number }[] = [];
+    const squashPad = (pad: number) => {
+      const p = padModels[pad];
+      if (p) p.bouncedAt = performance.now() / 1000;
+    };
 
     const zoneWall = (() => {
       const texture = (() => {
@@ -499,6 +569,12 @@ export const game: ClientGame<State, Action> = {
         scene.add(model);
         return model;
       });
+      padModels = arena.pads.map((p) => {
+        const model = createPad(PAD_RADIUS);
+        model.position.set(p.x, 0, p.z);
+        scene.add(model);
+        return { model, bouncedAt: -Infinity };
+      });
       vote.hidden = true;
     }
 
@@ -507,7 +583,7 @@ export const game: ClientGame<State, Action> = {
     const solo = players.length === 1;
     const infoOf = new Map(players.map((p) => [p.id, p]));
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
-    const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : '#fff');
+    const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : id === 'sasquatch' ? '#c08a4f' : '#fff');
     const touch = window.matchMedia('(pointer: coarse)').matches;
 
     const hurtTint = el('nr-hurt', wrap);
@@ -515,6 +591,16 @@ export const game: ClientGame<State, Action> = {
     const scope = el('nr-scope', wrap);
     const cross = el('nr-cross', wrap);
     const marker = el('nr-marker', wrap);
+    // Arcs on a ring round the crosshair, pointing at gunfire nearby.
+    const incomingRing = el('nr-incoming', wrap);
+    incomingRing.style.setProperty('--hit', INCOMING_COLORS.hit);
+    incomingRing.style.setProperty('--near', INCOMING_COLORS.near);
+    const incomingArcs = Array.from({ length: INCOMING_MOST }, () => {
+      const arc = el('nr-incoming-arc', incomingRing);
+      arc.hidden = true;
+      return arc;
+    });
+    const incoming = new IncomingFire();
     const pops = el('nr-pops', wrap);
 
     const top = el('nr-top', wrap);
@@ -523,6 +609,11 @@ export const game: ClientGame<State, Action> = {
     const aliveLabel = el('nr-alive', status);
     const zoneLabel = el('nr-zone', status);
     const alienLabel = el('nr-zone is-aliens', status);
+    const squatchLabel = el('nr-zone is-squatch', status);
+    const testLabel = el('nr-zone is-test', status);
+    testLabel.textContent = '🧪 test';
+    testLabel.title = 'The host forced something with a beta test option';
+    testLabel.hidden = true;
     const side = el('nr-side', top);
     const mapCanvas = el('nr-map', side, 'canvas') as HTMLCanvasElement;
     const banner = el('nr-banner', wrap);
@@ -861,6 +952,10 @@ export const game: ClientGame<State, Action> = {
               struck = true;
             }
           }
+          if (squatchSpot) {
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [squatchSpot.x, squatchSpot.y, squatchSpot.z], SQUATCH_HEIGHT, SQUATCH_RADIUS);
+            if (t !== null && t < reach) reach = t;
+          }
           target.set(eye.x + dx * reach, eye.y + dy * reach, eye.z + dz * reach);
           effects.tracer(handMuzzle(muzzle), target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
           if (reach < spec.range - 0.01) effects.sparks(target.x, target.y, target.z, struck ? 0xffe14d : 0xffffff, struck ? 6 : 4);
@@ -920,6 +1015,20 @@ export const game: ClientGame<State, Action> = {
         });
       }
 
+      // And the sasquatch.
+      const sb = moment.b.squatch;
+      const sa = moment.a.squatch ?? sb;
+      squatchSpot = sb && sa ? {
+        x: mix(sa[0], sb[0], Math.min(1, moment.t)), y: Math.max(0, mix(sa[1], sb[1], Math.min(1, moment.t))),
+        z: mix(sa[2], sb[2], Math.min(1, moment.t)), yaw: mixAngle(sa[3], sb[3], Math.min(1, moment.t)), pitch: 0,
+      } : null;
+      if (squatchSpot && sb) {
+        squatchActor ??= createSquatchActor(scene);
+        squatchActor.show(squatchSpot, sb[4] === 0, dt, time);
+      } else {
+        squatchActor?.hide();
+      }
+
       if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
       const settle = kicked * (1 - Math.exp(-5 * dt));
       view.pitch -= settle;
@@ -929,7 +1038,16 @@ export const game: ClientGame<State, Action> = {
       const firing = controls.firing && !!self && state.phase === 'play';
       sendInput(move, firing, now);
       // Catch up in small steps, so a slow device still hits the same walls.
-      if (self) for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now);
+      if (self) {
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
+          // Your own bounce boings straight away, not when the server hears about it.
+          const pad = self.step(move, Math.min(0.05, left), now, state.phase === 'play');
+          if (pad >= 0) {
+            squashPad(pad);
+            sounds.play('boing');
+          }
+        }
+      }
       const fade = Math.exp(-9 * dt);
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
       const base = self ? self.body : friendAt(me, moment, mine);
@@ -956,6 +1074,20 @@ export const game: ClientGame<State, Action> = {
           const from = actor.person.muzzle(new THREE.Vector3());
           effects.flame(from, new THREE.Vector3(...aimDirection(at.yaw, at.pitch)), 3);
         }
+      }
+
+      // Bounce pads: the mat squashes and springs back after a bounce, and the ring pulses.
+      const viewer = watchingSpot ?? shown;
+      for (const { model, bouncedAt } of padModels) {
+        const near = Math.hypot(model.position.x - viewer.x, model.position.z - viewer.z) < PAD_DETAIL;
+        const detail = model.getObjectByName('near')!;
+        detail.visible = near;
+        if (!near) continue;
+        const since = time - bouncedAt;
+        const wobble = since < PAD_WOBBLE ? Math.cos(since * 22) * Math.exp(-since * 6) : 0;
+        model.getObjectByName('spring')!.scale.y = 1 - 0.7 * wobble;
+        const ring = model.getObjectByName('ring') as THREE.Mesh;
+        (ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.25 * Math.sin(time * 4) + 0.2 * Math.abs(wobble);
       }
 
       // Pickups, bobbing and turning.
@@ -1030,7 +1162,7 @@ export const game: ClientGame<State, Action> = {
 
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
-      map?.draw(zone, state.ufo, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
+      map?.draw(zone, state.ufos, squatchSpot, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
 
       // The flamethrower roar: loudest when it's yours.
       let roar = firing && WEAPONS[weapon] === 'flame' ? 1 : 0;
@@ -1040,10 +1172,15 @@ export const game: ClientGame<State, Action> = {
       }
       sounds.flame(roar);
 
+      // The sasquatch growls louder and more often as it closes in on you, once it's done roaring.
+      const hunting = !!self && mine.alive && state.phase === 'play' && !!squatchSpot && state.squatch?.[4] === 1;
+      sounds.growl(hunting ? Math.hypot(squatchSpot!.x - shown.x, squatchSpot!.z - shown.z) : null);
+
       hurtLevel = Math.max(0, hurtLevel - dt * 2);
       hurtTint.style.opacity = String(hurtLevel);
       drawHands(state, dt, now, move);
       updateHud(state, mine);
+      drawIncoming(state, now);
 
       renderer.render(scene, camera);
       if (self && !zoomedIn) {
@@ -1055,17 +1192,29 @@ export const game: ClientGame<State, Action> = {
     let watchingSpot: Spot | null = null;
     let zoomedIn = false;
 
-    /** The UFO, its aliens, and their laser bolts. */
+    /** The UFOs, their aliens, and their laser bolts. */
     function drawInvasion(moment: ReturnType<typeof around>, aliens: Map<number, Spot>, dt: number, time: number) {
       const t = Math.min(1, moment.t);
-      const b = moment.b.ufo;
-      const a = moment.a.ufo ?? b;
-      ufoModel.group.visible = !!b;
-      if (a && b) {
-        const y = mix(a[1], b[1], t);
-        ufoModel.group.position.set(mix(a[0], b[0], t), y, mix(a[2], b[2], t));
-        ufoModel.group.rotation.z = Math.sin(time * 0.9) * 0.04;
-        ufoModel.update(time, b[3] === 1 || b[3] === 3 ? 1 : 0, y);
+      for (const [id, model] of ufoModels) {
+        if (moment.b.ufos.some((u) => u[0] === id)) continue;
+        model.group.visible = false;
+        ufoModels.delete(id);
+        spareUfos.push(model);
+      }
+      for (const b of moment.b.ufos) {
+        const a = moment.a.ufos.find((u) => u[0] === b[0]) ?? b;
+        let model = ufoModels.get(b[0]);
+        if (!model) {
+          model = spareUfos.pop() ?? createUfo();
+          if (!model.group.parent) scene.add(model.group);
+          ufoModels.set(b[0], model);
+        }
+        const y = mix(a[2], b[2], t);
+        model.group.visible = true;
+        model.group.position.set(mix(a[1], b[1], t), y, mix(a[3], b[3], t));
+        // Each wobbles a little out of step with the others.
+        model.group.rotation.z = Math.sin(time * 0.9 + b[0]) * 0.04;
+        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y);
       }
 
       const near = watchingSpot ?? shown;
@@ -1108,6 +1257,20 @@ export const game: ClientGame<State, Action> = {
         laserModels.delete(id);
         spareLasers.push(model);
       }
+    }
+
+    /** Points an arc at each bit of gunfire nearby, following as you turn, and fading. */
+    function drawIncoming(state: State, now: number) {
+      const showing = !!self && state.phase === 'play' ? incoming.live(now / 1000) : [];
+      if (!self) incoming.clear();
+      incomingArcs.forEach((arc, i) => {
+        const m = showing[i];
+        arc.hidden = !m;
+        if (!m) return;
+        arc.classList.toggle('is-hit', m.hit);
+        arc.style.transform = `rotate(${markerAngle(shown.x, shown.z, view.yaw, m.x, m.z).toFixed(3)}rad)`;
+        arc.style.opacity = m.strength.toFixed(2);
+      });
     }
 
     function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
@@ -1230,7 +1393,8 @@ export const game: ClientGame<State, Action> = {
       if (state.phase === 'ready') return [`Dropping in… ${Math.ceil(state.clock)}`, ''];
       if (state.phase === 'play') {
         if (!mine || mine.alive) return ['', ''];
-        const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽' : nameOf(mine.by);
+        const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽'
+          : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : nameOf(mine.by);
         const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
         return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
       }
@@ -1251,6 +1415,8 @@ export const game: ClientGame<State, Action> = {
         line.append('The zone got ');
       } else if (by === 'alien') {
         line.append('👽 An alien got ');
+      } else if (by === 'sasquatch') {
+        line.append('🦶 The sasquatch got ');
       } else {
         el('', line, 'b').textContent = nameOf(by);
         line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
@@ -1260,7 +1426,7 @@ export const game: ClientGame<State, Action> = {
       window.setTimeout(() => line.remove(), 6000);
     }
 
-    function popNumber(damage: number) {
+    function popNumber(damage: number | string) {
       const node = el('nr-pop', pops);
       node.textContent = String(damage);
       node.style.left = `${20 + Math.random() * 20}px`;
@@ -1327,6 +1493,9 @@ export const game: ClientGame<State, Action> = {
         const mine = state.players.find((p) => p.id === me);
         if (before) {
           for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+          incoming.note(before, state, me, now / 1000);
+          // Your own bounces squashed their pad already, when your browser saw them.
+          for (const [by, pad] of state.bounces) if (by !== me || !self) squashPad(pad);
           // Other people's shots, from their barrels.
           for (const [by, w, x0, y0, z0, x1, y1, z1] of state.shots) {
             if (by === me) continue;
@@ -1357,7 +1526,22 @@ export const game: ClientGame<State, Action> = {
             effects.sparks(x, y + 0.8, z, 0x7dff6a, 20, 6);
             if (by === me) showMarker(true);
           }
-          if (state.ufo && !before.ufo) showToast('👽 UFO incoming!');
+          // Shots bounce off the sasquatch's fur and do nothing.
+          let shrugged = false;
+          for (const [by, x, y, z] of state.shrugs) {
+            effects.fluff(x, y, z);
+            if (by === me) shrugged = true;
+          }
+          if (state.shrugs.length > 0) squatchActor?.flinch();
+          if (shrugged && !pops.querySelector('.is-shrug')) {
+            popNumber('No effect!');
+            pops.lastElementChild?.classList.add('is-shrug');
+          }
+          if (state.swipes.length > 0) squatchActor?.swipe();
+          if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
+          if (state.ufos.length > 0 && before.ufos.length === 0) {
+            showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
+          }
           for (const [by, on, w] of state.outs) {
             addFeed(by, on, w);
             const p = state.players.find((q) => q.id === on);
@@ -1404,13 +1588,18 @@ export const game: ClientGame<State, Action> = {
         setText(zoneLabel, zoneText);
         if (zoneText === '') zoneLabel.hidden = true;
         const aliensLeft = state.aliens.filter((a) => a[6] !== 2).length;
-        const ufoStage = state.ufo?.[3] ?? -1;
+        const coming = state.ufos.filter((u) => u[4] === 0).length;
+        const leaving = state.ufos.filter((u) => u[4] >= 3).length;
         const alienText = state.phase !== 'play' ? ''
-          : ufoStage === 0 ? '👽 UFO incoming!'
+          : coming > 0 ? (coming === 1 ? '👽 UFO incoming!' : `👽 ${coming} UFOs incoming!`)
             : aliensLeft > 0 ? `👽 ${aliensLeft} alien${aliensLeft === 1 ? '' : 's'}`
-              : ufoStage >= 3 ? '👽 UFO leaving' : '';
+              : leaving > 0 ? (leaving === 1 ? '👽 UFO leaving' : `👽 ${leaving} UFOs leaving`) : '';
         setText(alienLabel, alienText);
         alienLabel.hidden = alienText === '';
+        const squatchText = state.phase === 'play' && state.squatch ? '🦶 Sasquatch!' : '';
+        setText(squatchLabel, squatchText);
+        squatchLabel.hidden = squatchText === '';
+        testLabel.hidden = !state.test;
 
         const seconds = Math.ceil(state.clock);
         if (before && state.phase === 'ready' && seconds <= 3 && seconds >= 1 && Math.ceil(before.clock) !== seconds) sounds.play('tick');

@@ -379,6 +379,46 @@ export function createPickup(kind: PickupKind): THREE.Group {
   return group;
 }
 
+/** The bounce pads' colour: a hot pink nothing else on the maps uses. */
+export const PAD_COLOR = 0xff3fc8;
+
+/**
+ * A bounce pad: a squat trampoline with a glowing pink mat, a ring round it, and a faint
+ * beam of light above it so it's easy to spot from a distance. `radius` is how far it reaches.
+ * The 'spring' part squashes when someone bounces (see client.ts), and 'near' holds the parts
+ * only worth drawing close up.
+ */
+export function createPad(radius: number): THREE.Group {
+  const group = new THREE.Group();
+  const near = pivot(group, 0, 0, 0);
+  near.name = 'near';
+  part(near, rod, paint(0x2b3445, 0.5, 0.6), [0, 0.12, 0], [radius + 0.2, 0.24, radius + 0.2]);
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    part(near, rod, paint(0xffd23f, 0.35, 0.5), [Math.sin(angle) * (radius + 0.25), 0.2, Math.cos(angle) * (radius + 0.25)], [0.1, 0.4, 0.1]);
+  }
+  const spring = pivot(near, 0, 0.26, 0);
+  spring.name = 'spring';
+  part(spring, rod, paint(PAD_COLOR, 0.35, 0, 0.6), [0, 0.06, 0], [radius - 0.1, 0.12, radius - 0.1]);
+  part(spring, rod, paint(0xffffff, 0.3, 0, 0.8), [0, 0.125, 0], [0.45, 0.01, 0.45]);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius + 0.45, radius + 0.85, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: PAD_COLOR, transparent: true, opacity: 0.8, depthWrite: false }),
+  );
+  ring.name = 'ring';
+  ring.position.y = 0.04;
+  near.add(ring);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.55, radius * 0.9, 14, 16, 1, true).translate(0, 7, 0),
+    new THREE.MeshBasicMaterial({
+      color: PAD_COLOR, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    }),
+  );
+  beam.name = 'beam';
+  group.add(beam);
+  return group;
+}
+
 /** A name that floats over someone's head and stays the same size on screen. */
 export function createLabel(text: string, color: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
@@ -502,10 +542,11 @@ export function createUfo(): UfoModel {
 
   const ring = new THREE.Group();
   group.add(ring);
-  const COLORS = [0xffe14d, 0xff4d6d, 0x4fd3ff, 0xb46bff];
+  // One material per colour, shared by its bulbs, so several saucers stay cheap to draw.
+  const COLORS = [0xffe14d, 0xff4d6d, 0x4fd3ff, 0xb46bff].map((color) => lit(color));
   const bulbs = Array.from({ length: 18 }, (_, i) => {
     const a = (i / 18) * Math.PI * 2;
-    const bulb = new THREE.Mesh(ball, lit(COLORS[i % COLORS.length]!));
+    const bulb = new THREE.Mesh(ball, COLORS[i % COLORS.length]!);
     bulb.position.set(Math.sin(a) * 9.05, 0.05, Math.cos(a) * 9.05);
     bulb.scale.setScalar(0.42);
     ring.add(bulb);
@@ -531,6 +572,96 @@ export function createUfo(): UfoModel {
       beam.visible = level > 0.01;
       beam.scale.y = Math.max(1, height - 1.5);
       (beam.material as THREE.MeshBasicMaterial).opacity = level * (0.16 + 0.05 * Math.sin(time * 11));
+    },
+  };
+}
+
+// --- The Forest's sasquatch ---
+
+export interface SasquatchModel {
+  group: THREE.Group;
+  /**
+   * `pace` is 0 standing to 1 running. `swipe` runs from 1 down to 0 through a swipe, and
+   * `roar` is 1 while it roars. Call it every frame.
+   */
+  pose(p: { stride: number; pace: number; swipe: number; roar: number; time: number }): void;
+}
+
+/**
+ * A big, brown, hairy sasquatch, about 3.9 tall: broad shoulders, a barrel chest, long thick
+ * arms, and big hands and feet. Cartoonish, with googly eyes like everyone else.
+ */
+export function createSasquatch(): SasquatchModel {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const fur = paint(0x6b4423, 1);
+  const shaggy = paint(0x4a2d16, 1);
+  const face = paint(0xa77b55, 0.9);
+  const sole = paint(0x3a2414, 0.9);
+  const white = paint(0xffffff, 0.3);
+  const black = paint(0x080808, 0.2);
+
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(body, side * 0.42, 1.55, 0);
+    part(leg, capsule, fur, [0, -0.7, 0], [0.3, 0.42, 0.3]);
+    // Big flat feet.
+    part(leg, ball, sole, [0, -1.47, 0.18], [0.3, 0.12, 0.5]);
+    return leg;
+  });
+  part(body, ball, fur, [0, 1.7, 0], [0.62, 0.42, 0.46]);
+  // A barrel chest and a lighter belly.
+  part(body, ball, fur, [0, 2.45, 0.05], [0.88, 0.78, 0.66]);
+  part(body, ball, face, [0, 2.25, 0.38], [0.5, 0.48, 0.32]);
+  // Broad shoulders, with a hump of fur behind.
+  part(body, ball, fur, [0, 2.95, -0.05], [1.12, 0.38, 0.56]);
+  part(body, ball, shaggy, [0, 3.0, -0.3], [0.7, 0.4, 0.4]);
+  // Tufts of shaggy hair sticking out here and there.
+  for (const [x, y, z, rx, rz] of [
+    [-0.75, 3.15, -0.15, -0.3, 0.9], [0.75, 3.15, -0.15, -0.3, -0.9], [-0.3, 2.9, -0.55, -2, 0.3], [0.3, 2.9, -0.55, -2, -0.3],
+    [0, 2.4, -0.62, -1.9, 0], [-0.8, 2.2, -0.1, 0, 1.4], [0.8, 2.2, -0.1, 0, -1.4],
+  ] as const) part(body, cone, shaggy, [x, y, z], [0.16, 0.34, 0.16], [rx, 0, rz]);
+
+  const head = pivot(body, 0, 3.22, 0.12);
+  part(head, ball, fur, [0, 0.27, 0], [0.42, 0.43, 0.4]);
+  part(head, cone, shaggy, [0, 0.72, -0.05], [0.16, 0.22, 0.16], [-0.3, 0, 0]);
+  part(head, ball, face, [0, 0.2, 0.25], [0.3, 0.27, 0.2]);
+  part(head, ball, shaggy, [0, 0.38, 0.34], [0.32, 0.07, 0.11]);
+  part(head, ball, sole, [0, 0.2, 0.45], [0.09, 0.07, 0.06]);
+  const mouth = part(head, ball, black, [0, 0.07, 0.4], [0.13, 0.035, 0.05]);
+  for (const side of [-1, 1]) {
+    part(head, ball, white, [side * 0.13, 0.29, 0.41], [0.1, 0.1, 0.06]);
+    part(head, ball, black, [side * 0.12, 0.27, 0.46], [0.045, 0.045, 0.03]);
+  }
+
+  // Long, thick arms that hang nearly to its knees, with big hands.
+  const arms = [-1, 1].map((side) => {
+    const arm = pivot(body, side * 1.02, 2.95, 0);
+    part(arm, capsule, fur, [0, -0.55, 0], [0.26, 0.32, 0.26]);
+    part(arm, capsule, fur, [0, -1.2, 0.05], [0.23, 0.26, 0.23]);
+    part(arm, cone, shaggy, [side * 0.22, -0.6, -0.08], [0.11, 0.26, 0.11], [0, 0, -side * 1.8]);
+    part(arm, ball, face, [0, -1.68, 0.08], [0.3, 0.32, 0.26]);
+    for (const f of [-1, 0, 1]) part(arm, capsule, face, [f * 0.13, -1.95, 0.12], [0.06, 0.07, 0.06]);
+    arm.rotation.z = side * 0.18;
+    return arm;
+  });
+
+  return {
+    group,
+    pose({ stride, pace, swipe, roar, time }) {
+      const swing = Math.sin(stride * 0.9) * pace;
+      legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.7; });
+      // A heavy, lumbering run: it rolls side to side and leans in.
+      body.rotation.z = Math.sin(stride * 0.9) * pace * 0.09;
+      body.rotation.x = pace * 0.18 - roar * 0.15;
+      body.position.y = Math.abs(Math.sin(stride * 0.9)) * pace * 0.18;
+      const [left, right] = arms;
+      left!.rotation.x = swing * 0.8 - roar * 2.4;
+      right!.rotation.x = -swing * 0.8 - roar * 2.4;
+      // A swipe winds the right arm high, then brings it down hard in front.
+      if (swipe > 0) right!.rotation.x = swipe > 0.6 ? -2.8 * ((1 - swipe) / 0.4) : -2.8 + 2.4 * (1 - swipe / 0.6);
+      head.rotation.x = -roar * 0.5 + Math.sin(time * 1.3) * 0.05;
+      mouth.scale.y = 0.035 + roar * 0.1 + (swipe > 0 ? 0.05 : 0);
     },
   };
 }

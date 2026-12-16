@@ -25,7 +25,8 @@ game's details panel, and it's beside the game's name at the top while playing.
 - **Alone:** with one player it's about surviving. The game ends when you're knocked out or
   time runs out, and you win if you're still standing.
 - **Aliens** never count as standing, and knocking them out doesn't count toward winning
-  (see "The UFO").
+  (see "The UFOs").
+- **The sasquatch** never counts as standing either (see "The sasquatch").
 
 ## The vote
 
@@ -54,6 +55,12 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse.
 - **Pickups:** every map has 160 pickup spots out in the open, at least 9 units apart.
+- **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
+  come from the seed like everything else, placed after the rest of the map so adding them moved
+  nothing. Each is in the open, at least 20 units from the edge, at least 50 from the next pad
+  (`PAD_SPREAD`), with nothing solid within 5 units of its 4-unit square and no tree trunk
+  within about 7 of its middle (`PAD_ROOM`), so nothing hangs over it. No pickup sits on one. See
+  "Bounce pads" below.
 
 ## Rules
 
@@ -63,6 +70,32 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **Jumping:** high enough to get onto a crate or car, or over a fence (up to about 1.6).
 - **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
   edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
+- **Landing** never hurts, from any height.
+
+### Bounce pads
+
+A bright pink trampoline with yellow springs, a glowing ring round it, and a faint pink beam of
+light above it so you can spot it from far away. Pads show on the minimap as pink dots.
+
+- **The launch:** walk (or jump) onto a pad, within 1.7 units of its middle (`PAD_RADIUS`),
+  and it throws you straight up at 36 units a second (`LAUNCH`). You top out about 27 units up,
+  a little under the drop's 34. The mat squashes and springs back, and it goes "boing".
+- **The parachute** opens by itself just before the top, once you're rising slower than 3 units a
+  second (`CHUTE_OPENS`). It's the drop's parachute: you fall no faster than 7 a second
+  (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
+  5–6 s in the air, so you can glide 40–50 units, straight over buildings, fences and trees.
+- **Landing** packs the parachute away, with no damage, and you're back to normal.
+- **Cooldown:** after you land from a glide, a pad waits 1 s (`PAD_COOLDOWN`) before it throws
+  you again, so you can step off if you land on one. Stand on it longer and up you go again.
+  A normal jump onto a pad doesn't wait.
+- **When:** pads only work during the fight, not while everyone's dropping in. They work for
+  players and bots alike.
+- **Shooting while gliding** is allowed, and you can be shot. Mid-fight, a bounce is a way to
+  escape or to get the drop on someone, and shooting down from the sky is fun. It's fair
+  because someone gliding is easy to hit: they fall slowly and steadily, can't jump or dodge
+  up and down, and stand out against the sky under a big parachute. At the drop nobody can
+  shoot, because the fight hasn't started.
+- **Pickups** can't be grabbed while gliding, same as at the drop.
 
 ### Weapons
 
@@ -82,6 +115,28 @@ shoot is the only limit. Pressing R just says so.
 - **Delay:** shots are checked against where people were on the shooter's screen, up to
   0.35 s back (see "How it's built").
 - **Your own rockets** never hurt you.
+
+### Where shots come from
+
+Arcs on a ring around the crosshair show which way nearby gunfire is coming from, so you can
+turn and react even when you can't see the shooter, or have the sound off (`incoming.ts`).
+
+- **What counts:** shots from other players and bots, rockets being fired, rocket blasts,
+  other people's flamethrowers, and alien lasers, fired within 60 units of you
+  (`INCOMING_RANGE`). Your own shots and blasts never count, and neither do the zone or the
+  sasquatch's swipes.
+- **Hits on you** always show, however far away the shooter is, as a thicker red arc
+  (`#ff2b2b`). Near misses are a thinner, soft amber arc (`#ffcf70`) (`INCOMING_COLORS`).
+- **Pointing:** each arc points at where the shot was fired from, or at the blast, and stays
+  pointing there as you turn and move. Straight up on the ring is ahead and straight down is
+  behind. A laser hit points back at where the laser was fired.
+- **Fading:** an arc stays full for 0.25 s (`INCOMING_HOLD`), then fades out by 1.2 s
+  (`INCOMING_FADE`). More fire from the same shooter keeps it fresh.
+- **Not flooding:** each shooter has one arc, so a stream of SMG fire is one marker, and each
+  alien's lasers are one too. A near miss doesn't turn a fresh red arc amber. There are never more
+  than 6 at once (`INCOMING_MOST`); the oldest goes first.
+- **When:** only while you're in and fighting, not while watching after you're knocked out.
+  The same with easy controls, touch and the mouse.
 
 ### Health, shield and armor
 
@@ -119,25 +174,40 @@ used to, so the zone is gone after 315 s instead of 210 s.
 | 270–315 s | Shrinks to nothing | 20 a second |
 | After 315 s | Gone | 25 a second |
 
-### The UFO
+### The UFOs
 
-A surprise alien invasion in about **1 game in 3** (`UFO_CHANCE`). Whether it comes, and when,
-is picked at random when the map is built (`ufoMoment` in `invasion.ts`).
+A surprise alien invasion in about **1 game in 3** (`UFO_CHANCE`). Whether it comes, when, and
+how many UFOs it brings are picked at random when the map is built (`ufoMoment` and `ufoCount`
+in `invasion.ts`).
 
+- **How many:** 1 UFO (50%), 2 (35%) or 3 (15%) (`UFO_COUNTS`). They all arrive at the same
+  moment, and each one is on its own from then on.
 - **When:** at a random moment between 30 s and 180 s into the fight (`UFO_WINDOW`), so never
   in the first 30 s, and never once the zone is small (its edge is still at least 84 units out by then).
-  It comes at most once a game.
-- **Heads-up:** everyone hears a spooky wobbling whistle, sees "👽 UFO incoming!", and the
-  minimap shows a pulsing green saucer. While it's here, a green label under the zone timer
-  says how many aliens are left, and anyone an alien knocks out shows in the feed as
-  "👽 An alien got …".
-- **Arriving:** a giant saucer, 18 units across with spinning coloured lights round its rim,
-  flies in over 5 s to hover 45 units up over a random open spot inside the next safe circle.
-- **Beaming down:** a glowing green beam comes on, and one alien floats down it every 0.6 s:
-  4 aliens with 1–2 people still in, 5 with 3–5, and 6 with 6 or more (`alienCount`).
-- **Leaving:** once every alien is knocked out, or 60 s after it started beaming (`UFO_STAYS`),
-  the beam comes back on and any aliens left float up into it. Then it flies away over 5 s,
-  with a rising whoosh.
+  An invasion comes at most once a game.
+- **Heads-up:** everyone hears a spooky wobbling whistle and sees "👽 UFO incoming!" (or
+  "👽 3 UFOs incoming!"), and the minimap shows a pulsing green saucer for each UFO. While
+  they're here, a green label under the zone timer says how many aliens are left in all, and
+  anyone an alien knocks out shows in the feed as "👽 An alien got …".
+- **Arriving:** each is a giant saucer, 18 units across with spinning coloured lights round its
+  rim. It flies in over 5 s from its own direction to hover 45 units up over a random open spot
+  inside the next safe circle. Each UFO's spot is at least 40 units from the others
+  (`UFO_APART`), so they cover different parts of the map. If the circle is too crowded for
+  that, it takes the furthest spot it found, and it may be nudged a few units off a building.
+- **Beaming down:** a glowing green beam comes on under each UFO, and one alien floats down
+  each beam every 0.6 s. One UFO brings 4 aliens with 1–2 people still in, 5 with 3–5, and 6
+  with 6 or more (`alienCount`). Each UFO after the first adds 60% of that, shared evenly
+  between them, and there are never more than 12 in all (`alienGroups`, `ALIEN_CAP`):
+
+  | People still in | 1 UFO | 2 UFOs | 3 UFOs |
+  |---|---|---|---|
+  | 1–2 | 4 | 3 + 3 | 3 + 3 + 3 |
+  | 3–5 | 5 | 4 + 4 | 4 + 4 + 3 |
+  | 6 or more | 6 | 5 + 5 | 4 + 4 + 4 |
+
+- **Leaving:** each UFO leaves on its own, once all its own aliens are knocked out, or 60 s
+  after it started beaming (`UFO_STAYS`). Its beam comes back on and any of its aliens left
+  float up into it. Then it flies away over 5 s, with a rising whoosh.
 
 **The aliens** are little green aliens with big heads, large black eyes, and a laser gun.
 
@@ -157,6 +227,69 @@ is picked at random when the map is built (`ufoMoment` in `invasion.ts`).
 - **Knocked out:** they pop in a cartoon puff of green smoke and leave a pickup that lasts
   60 s: health (30%), shield (30%), armor (20%), or a random weapon (20%).
 - **Their size to shots:** the same cylinder as people, but 1.5 tall instead of 1.8.
+
+### The sasquatch
+
+A surprise monster in about **1 Forest game in 2** (`SQUATCH_CHANCE`). Other maps never have
+one. Whether it comes and when are picked at random when the map is built (`squatchMoment` in
+`sasquatch.ts`). It can't be knocked out, so the only answer is to run.
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`SQUATCH_WINDOW`).
+- **Where:** it steps out of the trees at an open spot inside the safe zone, as far from
+  everyone as it can find, and at least 40 units away if there's room (`SQUATCH_AWAY`).
+- **Heads-up:** everyone hears a deep roar and sees "🦶 Something big is in the woods…". It
+  stands and roars for 1.5 s (`SQUATCH_ROAR`), arms up, before it starts hunting. While it's out,
+  a brown "🦶 Sasquatch!" label shows under the zone timer, and the minimap shows it the whole
+  time as a brown footprint with a pulsing ring, so you can keep away from it.
+- **Looks:** a big, brown, hairy cartoon, about 3.9 tall (`SQUATCH_HEIGHT`, more than twice a
+  person's 1.8): broad shoulders with a hump of fur, a barrel chest, long thick arms down to its
+  knees, big hands and big flat feet, shaggy tufts, and googly eyes like everyone else. It runs
+  with a heavy, rolling lumber.
+- **Hunting:** it chases the nearest person still in who has landed, bots included, and finds
+  its way round trees, rocks and cabins with the same `findWay` as bots and aliens. It walks at
+  0.85 of a person's speed (`SQUATCH_SPEED`), so you can get away if you run and don't get
+  cornered.
+- **Mauling:** anyone within 2.7 units of its middle (`SQUATCH_REACH`) gets a big overhead swipe
+  for 45 damage (`SQUATCH_DAMAGE`); shield and armor take it as usual. Then it waits 1.5 s
+  before it can swipe again (`SQUATCH_SWIPE_EVERY`), so one catch isn't instant death; standing
+  still next to it, three swipes knock out someone with full health and nothing else. Each
+  swipe knocks you back about 2.8 units, away from it and a little up (`SQUATCH_SHOVE`,
+  `SQUATCH_SHOVE_UP`, `SQUATCH_SHOVE_FADE`), with a whoosh and a heavy thump.
+- **Can't be hurt:** bullets, shotgun pellets, sniper shots and rockets stop on it (so it shields
+  anyone behind it) and do nothing, and flames don't bother it. Each hit makes it flinch and
+  puffs a little tuft of fur, a dull thud plays, and "No effect!" pops up by your crosshair.
+  It's a cylinder 1.1 wide (`SQUATCH_RADIUS`) and 3.9 tall to shots, checked back in time like
+  people. The zone never hurts it.
+- **Losing interest:** if it chases someone for 12 s without landing a swipe
+  (`SQUATCH_BORED_AFTER`), it gives up on them for 10 s (`SQUATCH_BORED_FOR`) and goes after
+  the next nearest person, or ambles about inside the zone. Every swipe that lands resets that
+  clock.
+- **Staying in the action:** it won't chase anyone more than 8 units outside the safe circle
+  (`SQUATCH_ZONE_SLACK`), and if it ends up that far out itself it heads back to the middle of
+  the next circle.
+- **Knockouts:** someone it knocks out shows in the feed as "🦶 The sasquatch got …", and their
+  screen says "Knocked out by the sasquatch 🦶!". Nobody gets a knockout for it.
+- **Aliens:** if UFOs come in the same game, however many, the aliens and the sasquatch ignore
+  each other. Aliens only chase and shoot people, their lasers fly straight through the
+  sasquatch, and it only swipes people.
+
+## Test options (beta only)
+
+On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
+the host sees a **🧪 Test options** panel in Bonk Royale's details panel, above Play. Nobody else
+sees it, and on play.laserlobster.com it isn't there and the server ignores any test options a
+browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` reads them.
+
+| Option | Choices | What it does |
+|---|---|---|
+| Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
+| UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
+| Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, but only on the Forest; the panel says so when the map isn't Forest. Never keeps it away. |
+
+- **Defaults** play exactly like prod: the same random rolls, in the same order.
+- **Everything else** plays normally: damage, the zone, bots and who wins.
+- **A forced game** shows a small orange "🧪 test" note under the HUD's status, for everyone,
+  so it isn't mistaken for a normal game (`test` in the state).
 
 ## Controls
 
@@ -203,9 +336,16 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
 - **Getting around:** they head for the zone first, then for pickups they need within 60 units,
   then wander inside the next circle. They strafe while fighting, step around anything in the
   way, hop over low things, and jump and sidestep when stuck.
+- **Bounce pads:** when where they're heading (the zone, a pickup, or a wander spot) is more
+  than 45 units away (`PAD_GOAL`), they take a pad within 35 units (`PAD_REACH`) that's no more
+  than 10 units out of their way (`PAD_DETOUR`), then glide on toward it. That gets them back
+  into the zone or across to a fight over whatever's in the way. While fighting they strafe
+  instead. In bot games, each map sees a handful of bounces.
 - **Aliens:** they shoot whichever is nearest, a person or an alien. They notice about 60% of
   the alien lasers coming at them (`DODGE_SHARE`) from within 14 units, and step sideways out
   of the way.
+- **The sasquatch:** they never shoot it. Within 20 units of it (`FLEE_REACH`) they run
+  straight away from it, weaving a little, before anything else except dodging lasers.
 
 With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
 
@@ -220,16 +360,37 @@ the next to work out what happened:
 - rocket blasts (quieter far away) and other people's shots nearby
 - the zone starting to shrink
 - the end: a fanfare if you won
-- the UFO arriving (a spooky wobbling whistle over a low hum, heard by everyone) and leaving
+- UFOs arriving (once, however many come; a spooky wobbling whistle over a low hum, heard by everyone) and leaving
   (a rising whistle and whoosh)
 - alien lasers fired within 45 units (a "pew"), and aliens popping nearby or by your hand
   (a cartoon bloop)
+- the sasquatch coming out (a deep, rumbling howl, heard by everyone), its swipes when they hit
+  you or land within 70 units (a whoosh and a heavy thump), and your own shots bouncing off it
+  (a dull thud)
+- the sasquatch growling as it hunts (see below)
+- other people bouncing on a pad within 70 units: a springy "boing" that swoops up and wobbles
 
 Some sounds come from elsewhere:
 
 - **Your own shots** play the moment you fire, from `sounds.ts`.
+- **Your own bounce** boings the moment your browser throws you up, not when the server hears
+  about it. Landing after it plays the usual landing thud.
 - **The flamethrower** is a roar that's loudest when it's yours, and quieter for anyone else
   flaming within 40 units.
+- **The sasquatch's growl** warns you it's near, from `sounds.ts` (`growl`), called every frame
+  with how far it is from you across the ground. It starts once it's done roaring, and stops
+  when you're knocked out, the fight ends, or it's gone. Each growl is a low, muffled buzz with
+  a rattling flutter and a breathy rasp, picked from 4 variations (never the same twice in a
+  row) at a slightly different pitch each time, separate from its roar.
+  - **Over 60 units** (`GROWL_EARSHOT`): silent.
+  - **40–60** (`GROWL_FAR`): a faint growl (volume 0.05) about every 10 s.
+  - **10–40:** louder and more often as it gets closer, from volume 0.1 every 6 s at 40 to
+    0.5 every 1.6 s at 10 (`GROWL_CLOSE`), and the same within 10.
+  - Each gap is 30% longer or shorter at random (`GROWL_JITTER`), and shrinks at once if it
+    closes in mid-gap.
+  - **Within 5** (`SNARL_REACH`), about to swipe: heavy breathing or a short snarl between growls,
+    about every 0.8 s (`SNARL_GAP`).
+  - It doesn't pan left and right, because no sounds in the game do.
 
 ## Tuning
 
@@ -237,11 +398,14 @@ Some sounds come from elsewhere:
 |---|---|---|
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
 | `arena.ts` | `PICKUP_COUNT` | 160 |
+| `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
+| `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` / `DONE_SECONDS` | 12 / 5 / 360 / 7 s |
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs or a forced sasquatch turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -250,16 +414,30 @@ Some sounds come from elsewhere:
 | `bot.ts` | `WOBBLE_START` / `WOBBLE_BEST` / `SIGHT` / `LOOT_REACH` | 0.13 / 0.045 rad / 75 / 60 |
 | `bot.ts` | `DODGE_REACH` / `DODGE_SHARE` | 14 / 0.6 of lasers |
 | `invasion.ts` | `UFO_CHANCE` / `UFO_WINDOW` | 1 in 3 / 30–180 s into the fight |
+| `invasion.ts` | `UFO_COUNTS` / `UFO_APART` | 1 UFO 50%, 2 35%, 3 15% / 40 units apart |
 | `invasion.ts` | `UFO_HEIGHT` / `UFO_ARRIVE` / `UFO_STAYS` / `UFO_LEAVE` | 45 / 5 s / 60 s / 5 s |
 | `invasion.ts` | `UFO_SPOT` / `BEAM_EVERY` / `BEAM_SPEED` | 0.6 of the next circle / 0.6 s / 14 a second |
-| `invasion.ts` | `alienCount` | 4, 5 from 3 people, 6 from 6 people |
+| `invasion.ts` | `alienCount` | 4, 5 from 3 people, 6 from 6 people, for one UFO |
+| `invasion.ts` | `EXTRA_UFO_ALIENS` / `ALIEN_CAP` | each extra UFO adds 0.6 of one UFO's aliens / 12 in all |
 | `invasion.ts` | `ALIEN_HP` / `ALIEN_HEIGHT` / `ALIEN_GUN` / `ALIEN_SPEED` / `ALIEN_KEEP` | 60 / 1.5 / 0.7 / 0.65 of walking / 9 |
 | `invasion.ts` | `ALIEN_SIGHT` / `ALIEN_REACTION` / `ALIEN_EVERY` / `ALIEN_WOBBLE` / `ALIEN_LEAD` | 50 / 0.8–1.4 s / 1–1.6 s / 0.05 rad / 0.6 |
 | `invasion.ts` | `LASER_DAMAGE` / `LASER_SPEED` / `LASER_LASTS` | 10 / 26 / 2.2 s |
 | `invasion.ts` | `ALIEN_DROPS` | health 30%, shield 30%, armor 20%, weapon 20% |
+| `sasquatch.ts` | `SQUATCH_CHANCE` / `SQUATCH_WINDOW` / `SQUATCH_AWAY` / `SQUATCH_ROAR` | 1 in 2 Forest games / 30–200 s into the fight / 40 / 1.5 s |
+| `sasquatch.ts` | `SQUATCH_HEIGHT` / `SQUATCH_RADIUS` / `SQUATCH_SPEED` | 3.9 / 1.1 / 0.85 of walking |
+| `sasquatch.ts` | `SQUATCH_REACH` / `SQUATCH_DAMAGE` / `SQUATCH_SWIPE_EVERY` | 2.7 / 45 / 1.5 s |
+| `sasquatch.ts` | `SQUATCH_SHOVE` / `SQUATCH_SHOVE_UP` / `SQUATCH_SHOVE_FADE` | 14 a second / 5 up / fades at 5 (about 2.8 units) |
+| `sasquatch.ts` | `SQUATCH_BORED_AFTER` / `SQUATCH_BORED_FOR` / `SQUATCH_ZONE_SLACK` | 12 s / 10 s / 8 |
+| `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
+| `cues.ts` | `GROWL_VOLUME` / `GROWL_GAP` / `GROWL_JITTER` / `SNARL_GAP` | faint 0.05, far 0.1, close 0.5 / faint 10 s, far 6 s, close 1.6 s / ±30% / 0.8 s |
+| `bot.ts` | `FLEE_REACH` | 20 |
+| `bot.ts` | `PAD_GOAL` / `PAD_REACH` / `PAD_DETOUR` | 45 / 35 / 10 |
+| `incoming.ts` | `INCOMING_RANGE` / `INCOMING_HOLD` / `INCOMING_FADE` / `INCOMING_MOST` | 60 / 0.25 s / 1.2 s / 6 arcs |
+| `incoming.ts` | `INCOMING_COLORS` | hit `#ff2b2b`, near miss `#ffcf70` |
 | `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
+| `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
 | `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 70 |
 
 ## How it's built
@@ -267,6 +445,10 @@ Some sounds come from elsewhere:
 ### Server
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly.
+- **Test options:** `server.ts` passes `ctx.testOptions` through `testPicks` to `Match`. The
+  lobby server only fills it in when test tools are on, and only with the manifest's own
+  choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
+  are applied after the normal random rolls, so the defaults change nothing.
 - **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
   the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
   everyone, stamped with `at`, the time the tick was due.
@@ -280,12 +462,29 @@ Some sounds come from elsewhere:
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
 - **Each state** carries what happened that tick (`shots`, `hits`, `booms`, `outs`, `pops`), so
-  browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom.
-- **The invasion** is all on the server: `invasion.ts` has the UFO's flight and the aliens'
-  minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each state
-  carries `ufo`, `aliens` and `lasers`. In `hits` and `outs`, a laser shows up as `by: 'alien'`;
+  browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom. Each
+  blast in `booms` says whose rocket it was, so your own don't show as incoming fire.
+- **The invasion** is all on the server: `invasion.ts` has the UFOs' flight and the aliens'
+  minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each alien
+  remembers which UFO brought it (`ufo`), goes back up to that one, and only that UFO's aliens
+  decide when it leaves. Each state carries `ufos` (with ids, so browsers can tell them apart),
+  `aliens` and `lasers`. In `hits` and `outs`, a laser shows up as `by: 'alien'`;
   a hit on an alien shows up as `on: 'alien:<id>'`. Shots at aliens are checked back in time
   like shots at people. Aliens and bots find their way with the same `findWay` (`physics.ts`).
+- **The sasquatch** is all on the server too: `sasquatch.ts` has where it comes out and its
+  mind, and `Match` brings it out, runs it each tick (`prowl`), stops shots on it, and does the
+  damage. It's never in `players` or `aliens`, so it can't count toward winning, and aliens
+  never see it. A swipe sets the victim's `shove`, a knock back that `moveFighter` adds to their
+  walking until it fades. Each state carries `squatch` (or null), `swipes` (who it hit this
+  tick) and `shrugs` (who hit it, and where, for the fur puffs). In `hits` and `outs` it shows
+  up as `by: 'sasquatch'`. Your browser doesn't know about the knock back, so it's corrected
+  in from the server's answer like any other surprise.
+- **Bounce pads** are in the arena (`pads`, with `padAt` in `arena.ts`). The bounce itself is
+  `stepFlight` in `physics.ts`, shared by the server and your browser: it walks you, packs the
+  parachute away on landing, opens it near the top of a bounce, and throws you off a pad. Each
+  fighter carries a `Flight`: `gliding`, `rising` (thrown up, parachute not open yet), and
+  `padReady` (when a pad can throw them next). Each state carries `bounces` (who a pad threw
+  this tick, and which pad), for the boing and the squash.
 
 ### Your own player
 
@@ -293,6 +492,9 @@ Some sounds come from elsewhere:
   it. Your aim is yours alone, so it never waits for the server.
 - **Corrections:** the server's answer is compared with where you were back then, and any
   difference is blended in gently.
+- **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
+  on a pad. The server's "landed" only packs your parachute away once you're near the ground in
+  your own browser as well, because during a bounce the server's news is a little behind yours.
 - **Your shots** are drawn at once in your browser (tracers, sparks, flash, kick and sound),
   checked against the map and against where you see everyone. Damage only comes from the
   server.
@@ -303,7 +505,7 @@ Some sounds come from elsewhere:
   arrive.
 - **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
   they keep going in a straight line for up to one tick.
-- **Rockets**, aliens, laser bolts and the UFO glide between updates the same way.
+- **Rockets**, aliens, laser bolts, the UFOs and the sasquatch glide between updates the same way.
 
 ### Drawing
 
@@ -330,21 +532,40 @@ Some sounds come from elsewhere:
   their place in the lobby: a helmet with goggles, a propeller beanie (it spins), a party hat,
   a viking helmet, a cowboy hat or a chef's hat. Hats are only for show and don't change hits.
 - **Guns** are metal with bright toy-coloured bits: orange tips, grips and stripes.
-- **Aliens and the UFO** (`createAlien` and `createUfo` in `models.ts`) are built from simple
+- **Aliens and the UFOs** (`createAlien` and `createUfo` in `models.ts`) are built from simple
   shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
-  Alien and laser models are kept and reused rather than built for each one.
+  Three UFO models are built up front and shared out to the UFOs that come; their bulbs share
+  one material per colour. Alien and laser models are kept and reused rather than built for each one.
+- **The sasquatch** (`createSasquatch` in `models.ts`) is about 45 simple shapes in shared
+  materials, built the first time it comes out. Its swing, roll, swipe and roar are worked out
+  from how far it's moved and what the server says it's doing.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
   far away and strong near the edge, and the screen goes purple while you're outside it.
 - **Names** over heads show within 60 units, and walls hide them, so they never give away
   where someone is hiding.
+- **Incoming fire:** `IncomingFire` (`incoming.ts`) is fed every state, compares it with the
+  one before, and keeps one marker per shooter with where they fired from. It remembers where
+  each alien laser started, so a laser hit can point back at it. Each frame, `drawIncoming` in
+  `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
+  only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
-  else shows on it, except the UFO.
+  else shows on it, except the UFOs and the sasquatch. Bounce pads are pink dots on it.
+- **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
+  Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
+  add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
+  bounce (`PAD_WOBBLE`), and the ring pulses.
 - **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing,
   no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
 
 ## Known issues
+
+- **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
+  the cooldown, being shot while gliding, the boing cue, and a bot using one) but haven't been
+  seen, heard or played in a browser yet, nor tried on a phone or Chromebook. Gliding goes at
+  walking speed like the drop, so a bounce is a straight line over everything rather than
+  faster across open ground.
 
 - **The big maps** have only been drawn in a headless browser, where the busiest views take
   about 100–210 draws (50–130 without shadows) and up to twice the triangles of the old maps.
@@ -358,7 +579,16 @@ Some sounds come from elsewhere:
   the real client states from a `Match`. Laser bolts and the green puffs weren't seen there,
   and nothing about the invasion has been heard or tried on a phone or Chromebook. How hard the
   aliens are hasn't been tried by people either: in bot games the bots usually knock all the
-  aliens out within 30 s, and the aliens land only about 1 laser in 6.
+  aliens out within 30 s, and the aliens land only about 1 laser in 6. Two or three UFOs at
+  once (up to 12 aliens) haven't been drawn in a browser at all yet, nor tried on a phone or
+  Chromebook.
+- **The sasquatch** hasn't been drawn in a browser, heard, or tried by people, on a phone or a
+  Chromebook. Its look, sounds (including how loud and often the growl gets) and swipe animation are only checked by typechecking and the
+  build, and its speed, damage and how often it gives up only by tests and bot games. It adds
+  one model of about 45 meshes, which should be cheap, but hasn't been measured.
+- **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
+  haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
+  (size, colours, against a bright sky) is untried.
 - **House roofs:** the top of a pitched roof doesn't stop shots, because houses are solid only
   up to 5.2 units.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit

@@ -1,5 +1,6 @@
 import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
+import { GROWL_JITTER, growlAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
 import type { Cue } from './cues.ts';
 import type { WeaponId } from './shared.ts';
 
@@ -9,6 +10,11 @@ export interface Sounds {
   fire(weapon: WeaponId): void;
   /** How loud the flamethrower roar is, from 0 (silent) to 1 (yours). Call it every frame. */
   flame(level: number): void;
+  /**
+   * How far the sasquatch is from you, or null when it's gone or you're out. Call it every frame:
+   * it growls louder and more often the closer it is, and snarls when it's about to swipe.
+   */
+  growl(distance: number | null): void;
   /** A beep for a vote or a weapon swap. */
   click(): void;
   destroy(): void;
@@ -49,6 +55,112 @@ export function createSounds(audio: GameAudio): Sounds {
     }
   }
 
+  /** A cartoon spring: a pitch that swoops up while it wobbles fast, like a ruler twanged on a desk. */
+  function boing(volume: number) {
+    const start = context.currentTime;
+    const lasts = 0.55;
+    const source = new OscillatorNode(context, { type: 'triangle', frequency: 160 });
+    source.frequency.setValueAtTime(160, start);
+    source.frequency.exponentialRampToValueAtTime(520, start + lasts * 0.6);
+    source.frequency.exponentialRampToValueAtTime(420, start + lasts);
+    const wobble = new OscillatorNode(context, { type: 'sine', frequency: 18 });
+    const depth = new GainNode(context, { gain: 60 });
+    depth.gain.setValueAtTime(60, start);
+    depth.gain.exponentialRampToValueAtTime(4, start + lasts);
+    wobble.connect(depth).connect(source.frequency);
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0005, start + lasts);
+    source.connect(gain).connect(output);
+    for (const node of [source, wobble]) {
+      node.start(start);
+      node.stop(start + lasts);
+    }
+  }
+
+  /** A deep, rumbly growl: a low buzz, muffled, with a rattle in its throat. */
+  function rumble(at: number, lasts: number, from: number, to: number, rattle: number, volume: number) {
+    const start = context.currentTime + at;
+    const source = new OscillatorNode(context, { type: 'sawtooth', frequency: from });
+    source.frequency.setValueAtTime(from, start);
+    source.frequency.exponentialRampToValueAtTime(to, start + lasts);
+    const muffle = new BiquadFilterNode(context, { type: 'lowpass', frequency: 420, Q: 3 });
+    // The rattle: its volume flutters quickly.
+    const flutter = new OscillatorNode(context, { type: 'triangle', frequency: rattle });
+    const depth = new GainNode(context, { gain: 0.5 });
+    const throat = new GainNode(context, { gain: 0.5 });
+    flutter.connect(depth).connect(throat.gain);
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + Math.min(0.15, lasts * 0.25));
+    gain.gain.setValueAtTime(volume, start + lasts * 0.6);
+    gain.gain.exponentialRampToValueAtTime(0.0005, start + lasts);
+    source.connect(muffle).connect(throat).connect(gain).connect(output);
+    for (const node of [source, flutter]) {
+      node.start(start);
+      node.stop(start + lasts);
+    }
+  }
+
+  /** Breath through a big throat: soft hiss that swells and fades. */
+  function breath(at: number, lasts: number, from: number, to: number, volume: number) {
+    const start = context.currentTime + at;
+    const source = new AudioBufferSourceNode(context, { buffer: hiss, loop: true });
+    const filter = new BiquadFilterNode(context, { type: 'bandpass', frequency: from, Q: 0.9 });
+    filter.frequency.setValueAtTime(from, start);
+    filter.frequency.exponentialRampToValueAtTime(to, start + lasts);
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + lasts * 0.4);
+    gain.gain.exponentialRampToValueAtTime(0.0005, start + lasts);
+    source.connect(filter).connect(gain).connect(output);
+    source.start(start, Math.random());
+    source.stop(start + lasts);
+  }
+
+  /** A few different growls, so it never sounds like one clip on repeat. Each is pitched a little differently every time. */
+  const growls: ((volume: number, pitch: number) => void)[] = [
+    // A long, low growl.
+    (v, p) => {
+      rumble(0, 1.2, 68 * p, 50 * p, 21, v);
+      breath(0, 1.1, 260, 160, v * 0.35);
+    },
+    // Rising, then falling away.
+    (v, p) => {
+      rumble(0, 0.5, 58 * p, 82 * p, 27, v * 0.8);
+      rumble(0.42, 0.9, 82 * p, 48 * p, 18, v);
+      breath(0.1, 1.1, 320, 150, v * 0.3);
+    },
+    // A short huff, then a growl.
+    (v, p) => {
+      breath(0, 0.3, 500, 250, v * 0.5);
+      rumble(0.22, 0.8, 92 * p, 60 * p, 32, v);
+    },
+    // A deep grumble with a growl on top.
+    (v, p) => {
+      rumble(0, 1.4, 46 * p, 42 * p, 14, v);
+      rumble(0.1, 1.1, 95 * p, 78 * p, 16, v * 0.45);
+    },
+  ];
+  /** Right before a swipe: heavy breathing, or a snarl. */
+  const snarls: ((volume: number) => void)[] = [
+    (v) => {
+      breath(0, 0.45, 600, 280, v * 0.7);
+      breath(0.45, 0.35, 300, 520, v * 0.5);
+    },
+    (v) => {
+      rumble(0, 0.45, 120, 95, 38, v * 0.9);
+      breath(0, 0.4, 900, 400, v * 0.4);
+    },
+  ];
+  let lastGrowl = -1;
+  let growlAfter = 0;
+  let snarlAfter = 0;
+  let lastGrowlKind = -1;
+  const jitter = () => 1 + (Math.random() * 2 - 1) * GROWL_JITTER;
+
+  let shrugUntil = 0;
   const sounds: Record<Cue, () => void> = {
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
     go() {
@@ -90,6 +202,29 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(300, 3000, 1.4, 0.12);
     },
     laser: () => tone({ wave: 'square', from: 1800, to: 260, lasts: 0.16, volume: 0.07 }),
+    /** A deep, rumbling howl from the trees. */
+    roar() {
+      tone({ wave: 'sawtooth', from: 95, to: 150, lasts: 0.6, volume: 0.22 });
+      tone({ wave: 'sawtooth', from: 150, to: 60, at: 0.55, lasts: 1.5, volume: 0.26 });
+      tone({ wave: 'square', from: 71, to: 45, at: 0.3, lasts: 1.8, volume: 0.1 });
+      noise(500, 120, 2.1, 0.35);
+    },
+    /** A big swipe landing: a whoosh and a heavy thump. */
+    thump() {
+      noise(400, 1800, 0.14, 0.25);
+      tone({ from: 110, to: 38, lasts: 0.35, volume: 0.85 });
+      noise(700, 80, 0.3, 0.5);
+    },
+    /** A dull, furry thud: your shot did nothing. No more than a few a second, for fast weapons. */
+    shrug() {
+      if (context.currentTime < shrugUntil) return;
+      shrugUntil = context.currentTime + 0.18;
+      tone({ wave: 'triangle', from: 170, to: 110, lasts: 0.1, volume: 0.14 });
+    },
+    /** A bounce pad: a springy, wobbling boing that swoops up. */
+    boing() {
+      boing(0.3);
+    },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
       tone({ wave: 'triangle', from: 900, to: 220, at: 0.1, lasts: 0.22, volume: 0.22 });
@@ -128,6 +263,33 @@ export function createSounds(audio: GameAudio): Sounds {
       const now = context.currentTime;
       roarVolume.gain.setTargetAtTime(level * 0.4, now, 0.06);
       roarFilter.frequency.setTargetAtTime(500 + level * 900, now, 0.1);
+    },
+    growl(distance) {
+      const now = context.currentTime;
+      const plan = distance === null ? null : growlAt(distance);
+      if (!plan || !isReady()) {
+        // Out of earshot, gone, or you're out: silent. Coming back in earshot starts partway through a gap.
+        lastGrowl = -1;
+        return;
+      }
+      if (lastGrowl < 0) {
+        lastGrowl = now - plan.gap * Math.random();
+        growlAfter = jitter();
+      }
+      // The gap shrinks as it closes in, so a growl can come sooner than planned.
+      if (now - lastGrowl >= plan.gap * growlAfter) {
+        // Never the same one twice in a row.
+        let kind = Math.floor(Math.random() * (growls.length - (lastGrowlKind < 0 ? 0 : 1)));
+        if (lastGrowlKind >= 0 && kind >= lastGrowlKind) kind++;
+        lastGrowlKind = kind;
+        growls[kind]!(plan.volume, 0.9 + Math.random() * 0.2);
+        lastGrowl = now;
+        growlAfter = jitter();
+        snarlAfter = Math.max(snarlAfter, now + 0.9);
+      } else if (distance! < SNARL_REACH && now >= snarlAfter) {
+        snarls[Math.floor(Math.random() * snarls.length)]!(plan.volume);
+        snarlAfter = now + SNARL_GAP * jitter();
+      }
     },
     click: () => {
       if (isReady()) tone({ wave: 'triangle', from: 880, lasts: 0.06, volume: 0.15 });
