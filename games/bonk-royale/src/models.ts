@@ -379,6 +379,46 @@ export function createPickup(kind: PickupKind): THREE.Group {
   return group;
 }
 
+/** The bounce pads' colour: a hot pink nothing else on the maps uses. */
+export const PAD_COLOR = 0xff3fc8;
+
+/**
+ * A bounce pad: a squat trampoline with a glowing pink mat, a ring round it, and a faint
+ * beam of light above it so it's easy to spot from a distance. `radius` is how far it reaches.
+ * The 'spring' part squashes when someone bounces (see client.ts), and 'near' holds the parts
+ * only worth drawing close up.
+ */
+export function createPad(radius: number): THREE.Group {
+  const group = new THREE.Group();
+  const near = pivot(group, 0, 0, 0);
+  near.name = 'near';
+  part(near, rod, paint(0x2b3445, 0.5, 0.6), [0, 0.12, 0], [radius + 0.2, 0.24, radius + 0.2]);
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    part(near, rod, paint(0xffd23f, 0.35, 0.5), [Math.sin(angle) * (radius + 0.25), 0.2, Math.cos(angle) * (radius + 0.25)], [0.1, 0.4, 0.1]);
+  }
+  const spring = pivot(near, 0, 0.26, 0);
+  spring.name = 'spring';
+  part(spring, rod, paint(PAD_COLOR, 0.35, 0, 0.6), [0, 0.06, 0], [radius - 0.1, 0.12, radius - 0.1]);
+  part(spring, rod, paint(0xffffff, 0.3, 0, 0.8), [0, 0.125, 0], [0.45, 0.01, 0.45]);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius + 0.45, radius + 0.85, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: PAD_COLOR, transparent: true, opacity: 0.8, depthWrite: false }),
+  );
+  ring.name = 'ring';
+  ring.position.y = 0.04;
+  near.add(ring);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.55, radius * 0.9, 14, 16, 1, true).translate(0, 7, 0),
+    new THREE.MeshBasicMaterial({
+      color: PAD_COLOR, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    }),
+  );
+  beam.name = 'beam';
+  group.add(beam);
+  return group;
+}
+
 /** A name that floats over someone's head and stays the same size on screen. */
 export function createLabel(text: string, color: string): THREE.Sprite {
   const canvas = document.createElement('canvas');

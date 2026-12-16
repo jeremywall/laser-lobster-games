@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
-import { buildArena, canSee, rayHit } from './arena.ts';
+import { buildArena, canSee, PAD_RADIUS, rayHit } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
@@ -9,7 +9,7 @@ import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './inc
 import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
-import { createAlien, createGun, createLabel, createPerson, createPickup, createSasquatch, createUfo, paint } from './models.ts';
+import { createAlien, createGun, createLabel, createPad, createPerson, createPickup, createSasquatch, createUfo, paint } from './models.ts';
 import type { GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
@@ -42,6 +42,10 @@ const ZOOM_FOV = 22;
 const LABEL_RANGE = 60;
 /** Pickups further away than this aren't drawn. */
 const PICKUP_SHOW = 110;
+/** A bounce pad further away than this only shows its beam of light. */
+const PAD_DETAIL = 70;
+/** How long a pad wobbles after it throws someone. */
+const PAD_WOBBLE = 0.7;
 
 const ICONS: Record<WeaponId, string> = { smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', flame: '🔥' };
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
@@ -512,6 +516,12 @@ export const game: ClientGame<State, Action> = {
     let world: World | null = null;
     let map: ReturnType<typeof createMap> | null = null;
     let pickupModels: THREE.Group[] = [];
+    /** The bounce pads, and when each last threw someone, in seconds of page time. */
+    let padModels: { model: THREE.Group; bouncedAt: number }[] = [];
+    const squashPad = (pad: number) => {
+      const p = padModels[pad];
+      if (p) p.bouncedAt = performance.now() / 1000;
+    };
 
     const zoneWall = (() => {
       const texture = (() => {
@@ -558,6 +568,12 @@ export const game: ClientGame<State, Action> = {
         model.position.set(p.x, 1, p.z);
         scene.add(model);
         return model;
+      });
+      padModels = arena.pads.map((p) => {
+        const model = createPad(PAD_RADIUS);
+        model.position.set(p.x, 0, p.z);
+        scene.add(model);
+        return { model, bouncedAt: -Infinity };
       });
       vote.hidden = true;
     }
@@ -1022,7 +1038,16 @@ export const game: ClientGame<State, Action> = {
       const firing = controls.firing && !!self && state.phase === 'play';
       sendInput(move, firing, now);
       // Catch up in small steps, so a slow device still hits the same walls.
-      if (self) for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now);
+      if (self) {
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
+          // Your own bounce boings straight away, not when the server hears about it.
+          const pad = self.step(move, Math.min(0.05, left), now, state.phase === 'play');
+          if (pad >= 0) {
+            squashPad(pad);
+            sounds.play('boing');
+          }
+        }
+      }
       const fade = Math.exp(-9 * dt);
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
       const base = self ? self.body : friendAt(me, moment, mine);
@@ -1049,6 +1074,20 @@ export const game: ClientGame<State, Action> = {
           const from = actor.person.muzzle(new THREE.Vector3());
           effects.flame(from, new THREE.Vector3(...aimDirection(at.yaw, at.pitch)), 3);
         }
+      }
+
+      // Bounce pads: the mat squashes and springs back after a bounce, and the ring pulses.
+      const viewer = watchingSpot ?? shown;
+      for (const { model, bouncedAt } of padModels) {
+        const near = Math.hypot(model.position.x - viewer.x, model.position.z - viewer.z) < PAD_DETAIL;
+        const detail = model.getObjectByName('near')!;
+        detail.visible = near;
+        if (!near) continue;
+        const since = time - bouncedAt;
+        const wobble = since < PAD_WOBBLE ? Math.cos(since * 22) * Math.exp(-since * 6) : 0;
+        model.getObjectByName('spring')!.scale.y = 1 - 0.7 * wobble;
+        const ring = model.getObjectByName('ring') as THREE.Mesh;
+        (ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.25 * Math.sin(time * 4) + 0.2 * Math.abs(wobble);
       }
 
       // Pickups, bobbing and turning.
@@ -1455,6 +1494,8 @@ export const game: ClientGame<State, Action> = {
         if (before) {
           for (const cue of cuesFor(before, state, me)) sounds.play(cue);
           incoming.note(before, state, me, now / 1000);
+          // Your own bounces squashed their pad already, when your browser saw them.
+          for (const [by, pad] of state.bounces) if (by !== me || !self) squashPad(pad);
           // Other people's shots, from their barrels.
           for (const [by, w, x0, y0, z0, x1, y1, z1] of state.shots) {
             if (by === me) continue;

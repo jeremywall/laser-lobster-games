@@ -3,7 +3,7 @@ import type { PlayerView, State } from './shared.ts';
 /** Something worth making a noise about. Your own shots play the moment you fire, so they aren't here. */
 export type Cue =
   | 'tick' | 'go' | 'drop' | 'land' | 'hit' | 'hurt' | 'ko' | 'out' | 'pickup' | 'gear' | 'boom' | 'farBoom'
-  | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug';
+  | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug' | 'boing';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -46,6 +46,8 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   const squatch = after.squatch;
   if (after.swipes.includes(me) || (squatch && after.swipes.length > 0 && near(squatch[0], squatch[2]))) cues.add('thump');
   if (after.shrugs.some(([by]) => by === me)) cues.add('shrug');
+  // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
+  if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');
   return [...cues];
 }

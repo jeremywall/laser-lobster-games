@@ -10,8 +10,8 @@ import {
   squatchMoment,
 } from './sasquatch.ts';
 import type { Sasquatch } from './sasquatch.ts';
-import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepWalk, WALK_SPEED } from './physics.ts';
-import type { Body } from './physics.ts';
+import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
+import type { Body, Flight } from './physics.ts';
 import {
   aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
   ROCKET_SPEED, SPECS, TICK_MS, WEAPONS,
@@ -56,7 +56,7 @@ const ZONE_FINAL_HURTS = 25;
 
 const DT = TICK_MS / 1000;
 
-export interface Fighter extends Body {
+export interface Fighter extends Body, Flight {
   id: string;
   alive: boolean;
   yaw: number;
@@ -74,7 +74,6 @@ export interface Fighter extends Body {
   seen: number;
   jump: boolean;
   nextShot: number;
-  gliding: boolean;
   kills: number;
   place: number;
   by: string;
@@ -151,6 +150,7 @@ export class Match {
   private outs: [string, string, number][] = [];
   private pops: [string, number, number, number][] = [];
   private swipes: string[] = [];
+  private bounces: [string, number][] = [];
   private shrugs: [string, number, number, number][] = [];
   private phaseEnds = PICK_SECONDS;
   private allVotedAt = Infinity;
@@ -166,7 +166,7 @@ export class Match {
     this.players = ids.map((id): Fighter => ({
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, inputUntil: 0,
-      rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
+      rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -235,6 +235,7 @@ export class Match {
     this.outs = [];
     this.pops = [];
     this.swipes = [];
+    this.bounces = [];
     this.shrugs = [];
 
     if (this.phase === 'pick') {
@@ -293,7 +294,7 @@ export class Match {
     this.players.forEach((p, i) => {
       const a = turn + (i / this.players.length) * Math.PI * 2;
       const spot = nearestFree(arena, Math.sin(a) * ring, Math.cos(a) * ring, 1);
-      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, yaw: a + Math.PI, past: [] });
+      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, rising: false, padReady: 0, yaw: a + Math.PI, past: [] });
     });
     // Only some games have an invasion, of one, two or three UFOs.
     this.ufoAt = ufoMoment(this.random);
@@ -317,7 +318,10 @@ export class Match {
       const listening = p.inputUntil > this.now;
       const [dx, dz] = listening ? p.move : [0, 0];
       if (p.jump && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
-      if (stepWalk(arena, p, dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED, DT, p.gliding)) p.gliding = false;
+      const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
+      // Bounce pads only work once the fight is on.
+      const pad = stepFlight(arena, p, p, mx, mz, DT, this.now, this.phase === 'play');
+      if (pad >= 0) this.bounces.push([p.id, pad]);
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
       if (!listening) p.firing = false;
@@ -779,6 +783,7 @@ export class Match {
       pops: this.pops,
       squatch: this.squatch && [round(this.squatch.x), round(this.squatch.y), round(this.squatch.z), round(this.squatch.yaw), this.squatch.mode],
       swipes: this.swipes,
+      bounces: this.bounces,
       shrugs: this.shrugs,
       solo: this.solo,
       test: Object.keys(this.test).length > 0,

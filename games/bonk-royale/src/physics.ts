@@ -1,4 +1,4 @@
-import { floorAt, pushOut, rayHit } from './arena.ts';
+import { floorAt, padAt, pushOut, rayHit } from './arena.ts';
 import type { Arena } from './arena.ts';
 
 /**
@@ -19,6 +19,15 @@ export const EYE = 1.55;
 export const GLIDE_FALL = 7;
 /** Where everyone starts the drop from. */
 export const DROP_HEIGHT = 34;
+/**
+ * How fast a bounce pad throws you straight up. You top out LAUNCH² / (2 × GRAVITY) above it,
+ * about 27 units: a little under the drop.
+ */
+export const LAUNCH = 36;
+/** The parachute opens by itself once you're rising slower than this, just before the top. */
+export const CHUTE_OPENS = 3;
+/** After you land from a glide, a pad waits this long before it throws you again. */
+export const PAD_COOLDOWN = 1;
 
 export interface Body {
   x: number;
@@ -51,6 +60,40 @@ export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, 
   b.y = floor;
   b.vy = 0;
   return landed;
+}
+
+/** Where you are in a bounce, shared by the server and your own browser. */
+export interface Flight {
+  /** Floating down under a parachute, at the drop or after a bounce. */
+  gliding: boolean;
+  /** Thrown up by a pad, before the parachute opens. */
+  rising: boolean;
+  /** No pad throws you before this time, in seconds. */
+  padReady: number;
+}
+
+/**
+ * A step of walking, plus the bounce pads. Landing from a glide packs the parachute away (no
+ * fall damage, ever), the parachute opens near the top of a bounce, and stepping onto a pad
+ * while `pads` is on throws you up. Returns the pad that threw you this step, or -1.
+ */
+export function stepFlight(
+  a: Arena, b: Body, f: Flight, dx: number, dz: number, dt: number, now: number, pads: boolean,
+): number {
+  if (stepWalk(a, b, dx, dz, dt, f.gliding)) {
+    if (f.gliding || f.rising) f.padReady = now + PAD_COOLDOWN;
+    f.gliding = f.rising = false;
+  }
+  if (f.rising && b.vy < CHUTE_OPENS) {
+    f.rising = false;
+    f.gliding = true;
+  }
+  if (!pads || f.gliding || f.rising || now < f.padReady || !isGrounded(a, b)) return -1;
+  const pad = padAt(a, b.x, b.z, b.y);
+  if (pad < 0) return -1;
+  b.vy = LAUNCH;
+  f.rising = true;
+  return pad;
 }
 
 /**

@@ -18,6 +18,13 @@ export const SHORE = 200;
 /** How far the island's grass reaches from the middle. Sand runs from here to the shore. */
 export const INLAND = 162;
 const PICKUP_COUNT = 160;
+/** Change these to tune the bounce pads: how many each map tries for, and how far apart they keep. */
+export const PAD_COUNT = 10;
+const PAD_SPREAD = 50;
+/** How much open ground a pad needs around it, so nothing hangs over it and nothing's in the way. */
+const PAD_ROOM = 7;
+/** Step this close to a pad's middle and it throws you up. */
+export const PAD_RADIUS = 1.7;
 
 export type Look =
   | 'building' | 'house' | 'shed' | 'crate' | 'rock' | 'car' | 'fence' | 'hedge' | 'hut' | 'cabin' | 'log'
@@ -29,6 +36,8 @@ export interface Tree { x: number; z: number; size: number; kind: 'pine' | 'roun
 /** Flat ground markings, drawn but not solid. */
 export interface Strip { x0: number; x1: number; z0: number; z1: number; look: 'road' | 'sidewalk' | 'lawn' | 'sand' | 'path' }
 export interface PickupSpot { x: number; z: number; kind: PickupKind }
+/** A bounce pad, flat on the ground. */
+export interface Pad { x: number; z: number }
 
 export interface Arena {
   kind: MapKind;
@@ -39,6 +48,7 @@ export interface Arena {
   trees: Tree[];
   strips: Strip[];
   pickups: PickupSpot[];
+  pads: Pad[];
 }
 
 export const trunkRadius = (t: Tree) => 0.4 * t.size;
@@ -82,7 +92,7 @@ export function isFree(a: Arena, x: number, z: number, radius: number): boolean 
 }
 
 export function buildArena(kind: MapKind, seed: number): Arena {
-  const a: Arena = { kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [] };
+  const a: Arena = { kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], pads: [] };
   const random = seeded(seed);
   const between = (min: number, max: number) => min + random() * (max - min);
   const tint = () => Math.floor(random() * 1000);
@@ -165,7 +175,23 @@ export function buildArena(kind: MapKind, seed: number): Arena {
     const kind = weights.find(([, w]) => (roll -= w) < 0)?.[0] ?? 'health';
     a.pickups.push({ x, z, kind });
   }
+
+  // Bounce pads come last, so adding them didn't move anything else on the maps. They go in the
+  // open, spread out, well away from walls, and never under a tree.
+  for (let i = 0; i < 8000 && a.pads.length < PAD_COUNT; i++) {
+    const { x, z } = anywhere(20);
+    if (!isClear(a, x - 2, x + 2, z - 2, z + 2, PAD_ROOM - 2)) continue;
+    if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_SPREAD)) continue;
+    if (a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
+    a.pads.push({ x, z });
+  }
   return a;
+}
+
+/** The bounce pad someone standing here is on, or -1. */
+export function padAt(a: Arena, x: number, z: number, y: number): number {
+  if (y > 0.3) return -1;
+  return a.pads.findIndex((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS);
 }
 
 type Place = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap?: number) => boolean;

@@ -32,6 +32,11 @@ const DODGE_REACH = 14;
 const DODGE_SHARE = 0.6;
 /** It runs from the sasquatch once it's this close. */
 const FLEE_REACH = 20;
+/** It takes a bounce pad within this distance, when its goal is further than PAD_GOAL. */
+const PAD_REACH = 35;
+const PAD_GOAL = 45;
+/** How far out of its way it'll go for a pad. */
+const PAD_DETOUR = 10;
 
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -226,10 +231,28 @@ export class Bot {
     return away;
   }
 
+  /**
+   * Where to head for the goal: a bounce pad on the way, if there's one close by and the goal is
+   * far, so it can sail over whatever's in between. That's handy for reaching a fight or getting
+   * back into the zone. Otherwise, the goal itself.
+   */
+  private viaPad(match: Match, me: Fighter, goal: Point): Point {
+    if (match.phase !== 'play' || me.gliding || me.rising || me.padReady > match.now + 0.5) return goal;
+    const distance = far(me, goal);
+    if (distance < PAD_GOAL) return goal;
+    let best: Point | null = null;
+    for (const pad of match.arena!.pads) {
+      const near = far(pad, me);
+      if (near < PAD_REACH && near + far(pad, goal) < distance + PAD_DETOUR && (!best || near < far(best, me))) best = pad;
+    }
+    return best ?? goal;
+  }
+
   /** Which way to walk: toward the goal, around anything in the way, dodging while fighting. */
   private steer(match: Match, me: Fighter, facing: number): [number, number] {
     const arena = match.arena!;
-    let heading: number | null = this.goal ? Math.atan2(this.goal.x - me.x, this.goal.z - me.z) : null;
+    const goal = this.goal && this.viaPad(match, me, this.goal);
+    let heading: number | null = goal ? Math.atan2(goal.x - me.x, goal.z - me.z) : null;
     const target = this.target;
     if (target && match.phase === 'play' && this.play >= this.shootFrom) {
       // Sidestep back and forth, keeping a comfortable distance.
