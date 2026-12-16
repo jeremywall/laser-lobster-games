@@ -1,7 +1,7 @@
 import { steerAlong } from './driver.ts';
 import { clamp, KART_RADIUS, stepKart } from './physics.ts';
 import {
-  DONE_SECONDS, LAPS, LAST_CHANCE_SECONDS, MAX_RACE_SECONDS, READY_SECONDS, TICK_MS,
+  DONE_SECONDS, LAPS, LAST_CHANCE_SECONDS, MAX_RACE_SECONDS, READY_SECONDS, TICK_MS, VEHICLES,
 } from './shared.ts';
 import type { Item, KartView, State } from './shared.ts';
 import { boxSpots, gap, gridSpot, LENGTH, locate } from './track.ts';
@@ -23,6 +23,8 @@ const DROP_BEHIND = 3.2;
 
 export interface Kart {
   id: string;
+  /** Looks only (an index into VEHICLES). */
+  vehicle: number;
   x: number;
   z: number;
   yaw: number;
@@ -73,11 +75,12 @@ export class Match {
 
   constructor(ids: string[], random: Random = Math.random) {
     this.random = random;
+    const vehicles = shuffled(VEHICLES.map((_, i) => i), random);
     this.karts = ids.map((id, slot) => {
       const g = gridSpot(slot);
       const s = locate(g.x, g.z).s;
       return {
-        id, x: g.x, z: g.z, yaw: g.yaw, speed: 0, steer: 0, gas: 0, seen: 0,
+        id, vehicle: vehicles[slot % vehicles.length]!, x: g.x, z: g.z, yaw: g.yaw, speed: 0, steer: 0, gas: 0, seen: 0,
         boost: 0, slip: 0, safe: 0, shield: 0, held: null,
         progress: gap(0, s), s, finishedAt: -1,
       };
@@ -270,7 +273,7 @@ export class Match {
   view(playerId?: string): State {
     const places = this.places();
     const karts: KartView[] = this.karts.map((k) => ({
-      id: k.id,
+      id: k.id, vehicle: k.vehicle,
       x: round(k.x), z: round(k.z), yaw: round(k.yaw, 100), speed: round(k.speed),
       boost: round(k.boost, 10), slip: round(k.slip, 10), shield: k.shield > 0,
       lap: this.lapOf(k), place: places.get(k.id) ?? 1,
@@ -293,4 +296,14 @@ export class Match {
 
 function round(n: number, by = 20): number {
   return Math.round(n * by) / by;
+}
+
+/** A shuffled copy, so nobody shares a vehicle until every one has been given out. */
+function shuffled<T>(items: T[], random: Random): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
 }

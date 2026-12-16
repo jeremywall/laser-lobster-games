@@ -7,7 +7,8 @@ import {
 } from '../src/match.ts';
 import { GRASS_SPEED, stepKart, TOP_SPEED } from '../src/physics.ts';
 import type { Body } from '../src/physics.ts';
-import { LAPS, READY_SECONDS } from '../src/shared.ts';
+import { easeSteer } from '../src/controls.ts';
+import { LAPS, READY_SECONDS, VEHICLES } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
 import { Self } from '../src/self.ts';
 import {
@@ -348,6 +349,44 @@ test('sounds are picked from what changed for you', () => {
 
 test('the scene builds without throwing', async () => {
   const { createWorld } = await import('../src/scene.ts');
-  const world = createWorld();
+  const { world } = createWorld(0);
   assert.ok(world.children.length > 0);
+});
+
+test('every vehicle builds, and everyone gets their own while there are enough', async () => {
+  const { createKart } = await import('../src/scene.ts');
+  for (let i = 0; i < VEHICLES.length; i++) assert.ok(createKart('#ff0000', i).root.children.length > 0);
+  assert.ok(VEHICLES.length >= 8);
+  for (let seed = 1; seed < 20; seed++) {
+    const match = new Match(Array.from({ length: 8 }, (_, n) => String(n)), seeded(seed));
+    const shapes = match.view().karts.map((k) => k.vehicle);
+    assert.equal(new Set(shapes).size, 8);
+    assert.ok(shapes.every((v) => Number.isInteger(v) && v >= 0 && v < VEHICLES.length));
+  }
+  const many = new Match(Array.from({ length: 12 }, (_, n) => String(n)), seeded(2));
+  assert.equal(new Set(many.view().karts.map((k) => k.vehicle)).size, VEHICLES.length);
+});
+
+test('vehicles are only for looks: every kart drives the same', () => {
+  const a = started('a', 'b');
+  a.karts[0]!.vehicle = 0;
+  a.karts[1]!.vehicle = 5;
+  a.steer('a', 0, 1, 1);
+  a.steer('b', 0, 1, 1);
+  run(a, 3);
+  assert.equal(a.karts[0]!.speed, a.karts[1]!.speed);
+});
+
+test('steering eases in and out at any frame rate', () => {
+  let steer = 0;
+  for (let i = 0; i < 3; i++) steer = easeSteer(steer, 1, 1 / 60);
+  assert.ok(steer > 0 && steer < 1);
+  let slow = 0;
+  for (let i = 0; i < 6; i++) slow = easeSteer(slow, 1, 1 / 30);
+  let fast = 0;
+  for (let i = 0; i < 12; i++) fast = easeSteer(fast, 1, 1 / 60);
+  assert.ok(Math.abs(slow - fast) < 1e-9);
+  assert.equal(easeSteer(0.9, 1, 1), 1);
+  assert.ok(easeSteer(1, -1, 0.1) < 1 && easeSteer(1, -1, 0.1) > 0);
+  assert.equal(easeSteer(0.05, 0, 1), 0);
 });
