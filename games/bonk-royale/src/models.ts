@@ -402,3 +402,135 @@ export function createLabel(text: string, color: string): THREE.Sprite {
   label.scale.set((0.04 * canvas.width) / canvas.height, 0.04, 1);
   return label;
 }
+
+// --- The surprise invasion ---
+
+export interface AlienModel {
+  group: THREE.Group;
+  /** `pace` is 0 standing to 1 running. `hp` is from 0 to 1. Call it every frame. */
+  pose(p: { stride: number; pace: number; hp: number; floating: boolean; time: number }): void;
+  /** Where the laser gun's tip is, in the world. */
+  muzzle(target: THREE.Vector3): THREE.Vector3;
+}
+
+/** A little green alien with a big head, big black eyes, and a laser gun. About 1.5 tall. */
+export function createAlien(): AlienModel {
+  const group = new THREE.Group();
+  const skin = paint(0x6fdc4a, 0.5);
+  const suit = paint(0xb4bcc6, 0.3, 0.8);
+  const eye = paint(0x050505, 0.05, 0.3);
+  const glow = paint(0x7dff6a, 0.3, 0, 1.6);
+
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(group, side * 0.09, 0.42, 0);
+    part(leg, capsule, skin, [0, -0.2, 0], [0.06, 0.24, 0.06]);
+    part(leg, ball, suit, [0, -0.4, 0.04], [0.075, 0.045, 0.11]);
+    return leg;
+  });
+  part(group, capsule, suit, [0, 0.62, 0], [0.16, 0.2, 0.13]);
+  part(group, rod, paint(0x2c3138, 0.4, 0.6), [0, 0.5, 0], [0.165, 0.04, 0.135]);
+  part(group, rod, skin, [0, 0.83, 0], [0.04, 0.08, 0.04]);
+
+  const head = pivot(group, 0, 1.12, 0);
+  part(head, ball, skin, [0, 0.02, 0], [0.3, 0.27, 0.27]);
+  part(head, ball, skin, [0, -0.13, 0.08], [0.16, 0.12, 0.16]);
+  // Big black almond eyes, tilted up at the outside.
+  for (const side of [-1, 1]) part(head, ball, eye, [side * 0.13, -0.02, 0.21], [0.1, 0.06, 0.05], [0, side * 0.35, side * 0.5]);
+  part(head, cube, paint(0x2b6a1f, 0.6), [0, -0.17, 0.22], [0.05, 0.008, 0.01]);
+  const antennae = [-1, 1].map((side) => {
+    const stalk = pivot(head, side * 0.1, 0.22, 0);
+    part(stalk, rod, skin, [0, 0.08, 0], [0.012, 0.16, 0.012]);
+    part(stalk, ball, glow, [0, 0.17, 0], [0.035, 0.035, 0.035]);
+    stalk.rotation.z = -side * 0.35;
+    return stalk;
+  });
+
+  // Both arms hold the laser gun out in front.
+  const arms = pivot(group, 0, 0.74, 0);
+  for (const side of [-1, 1]) part(arms, capsule, skin, [side * 0.11, -0.04, 0.13], [0.035, 0.12, 0.035], [-1.3, 0, -side * 0.4]);
+  const gun = pivot(arms, 0, -0.06, 0.3);
+  part(gun, rod, suit, [0, 0, 0.05], [0.04, 0.26, 0.04], along);
+  for (const z of [-0.02, 0.06, 0.14]) part(gun, rod, paint(0x2c3138, 0.4, 0.6), [0, 0, z], [0.055, 0.015, 0.055], along);
+  part(gun, cube, paint(0x2c3138, 0.4, 0.6), [0, -0.06, -0.04], [0.03, 0.1, 0.04], [0.3, 0, 0]);
+  part(gun, ball, glow, [0, 0, 0.2], [0.04, 0.04, 0.04]);
+  const tip = new THREE.Vector3(0, 0, 0.22);
+
+  return {
+    group,
+    pose({ stride, pace, hp, floating, time }) {
+      const swing = Math.sin(stride * 2.4) * pace * 0.8;
+      legs.forEach((leg, i) => { leg.rotation.x = floating ? 0.25 : (i ? swing : -swing); });
+      head.rotation.z = Math.sin(time * 3) * 0.06 + (1 - hp) * 0.15 * Math.sin(time * 9);
+      antennae.forEach((a, i) => { a.rotation.x = Math.sin(time * 5 + i) * 0.25 + swing * 0.3; });
+      group.position.y = floating ? Math.sin(time * 4) * 0.05 : Math.abs(Math.sin(stride * 2.4)) * pace * 0.05;
+    },
+    muzzle(target) {
+      return gun.localToWorld(target.copy(tip));
+    },
+  };
+}
+
+export interface UfoModel {
+  group: THREE.Group;
+  /** Spins the lights and shows the beam down to the ground, which is `height` below. */
+  update(time: number, beam: number, height: number): void;
+}
+
+/** A giant flying saucer, with spinning lights round its rim and a glowing beam. They face down. */
+export function createUfo(): UfoModel {
+  const group = new THREE.Group();
+  // Only partly metal, so it stays bright even underneath, where it can't reflect the sky.
+  const hull = paint(0xc8d0da, 0.3, 0.45);
+  const dark = paint(0x7a828e, 0.4, 0.4);
+  // Lights and the beam aren't faded by fog, so the saucer is easy to spot from far off.
+  const lit = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({
+    color, fog: false, transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
+  });
+  const piece = (shape: THREE.BufferGeometry, material: THREE.Material, at: Vec, size: Vec) => {
+    const mesh = part(group, shape, material, at, size);
+    mesh.castShadow = false;
+    return mesh;
+  };
+  // Smoother than the shared shapes, because it's so big.
+  const saucer = new THREE.SphereGeometry(1, 48, 16);
+  const rim = new THREE.CylinderGeometry(1, 1, 1, 48);
+  piece(saucer, hull, [0, 0, 0], [9, 1.5, 9]);
+  piece(rim, dark, [0, 0, 0], [9.3, 0.35, 9.3]);
+  piece(ball, dark, [0, -0.9, 0], [4.5, 0.9, 4.5]);
+  piece(ball, paint(0x7fe8ff, 0.05, 0.2, 0.5), [0, 1.1, 0], [3.6, 2.6, 3.6]);
+  piece(ball, lit(0x7dff6a), [0, -1.55, 0], [2.4, 0.4, 2.4]);
+
+  const ring = new THREE.Group();
+  group.add(ring);
+  const COLORS = [0xffe14d, 0xff4d6d, 0x4fd3ff, 0xb46bff];
+  const bulbs = Array.from({ length: 18 }, (_, i) => {
+    const a = (i / 18) * Math.PI * 2;
+    const bulb = new THREE.Mesh(ball, lit(COLORS[i % COLORS.length]!));
+    bulb.position.set(Math.sin(a) * 9.05, 0.05, Math.cos(a) * 9.05);
+    bulb.scale.setScalar(0.42);
+    ring.add(bulb);
+    return bulb;
+  });
+
+  // The beam's top is at the saucer, and it's stretched down to the ground.
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.4, 6, 1, 24, 1, true).translate(0, -0.5, 0),
+    new THREE.MeshBasicMaterial({
+      color: 0x7dff6a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false,
+      side: THREE.DoubleSide, fog: false,
+    }),
+  );
+  beam.position.y = -1.5;
+  group.add(beam);
+
+  return {
+    group,
+    update(time, level, height) {
+      ring.rotation.y = time * 1.6;
+      bulbs.forEach((bulb, i) => bulb.scale.setScalar(0.32 + 0.14 * (0.5 + 0.5 * Math.sin(time * 8 - i * 0.9))));
+      beam.visible = level > 0.01;
+      beam.scale.y = Math.max(1, height - 1.5);
+      (beam.material as THREE.MeshBasicMaterial).opacity = level * (0.16 + 0.05 * Math.sin(time * 11));
+    },
+  };
+}

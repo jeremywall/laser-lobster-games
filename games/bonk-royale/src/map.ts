@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but a UFO does. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -61,7 +61,7 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
   }
 
   return {
-    draw(zone: Zone | null, me: { x: number; z: number; yaw: number; color: string } | null) {
+    draw(zone: Zone | null, ufo: readonly number[] | null, me: { x: number; z: number; yaw: number; color: string } | null) {
       g.drawImage(base, 0, 0);
       if (zone) {
         // Shade everything outside the safe circle.
@@ -85,6 +85,23 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
           g.stroke();
           g.setLineDash([]);
         }
+      }
+      if (ufo) {
+        // A green saucer, with a ring that pulses so it catches the eye.
+        const [x, , z] = ufo as [number, number, number];
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+        g.fillStyle = '#7dff6a';
+        g.strokeStyle = '#0b2a06';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(at(x!), at(z!), 9, 5, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.strokeStyle = `rgba(125, 255, 106, ${1 - pulse})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(at(x!), at(z!), 10 + pulse * 14, 0, Math.PI * 2);
+        g.stroke();
       }
       if (!me) return;
       g.save();

@@ -28,6 +28,27 @@ export function createSounds(audio: GameAudio): Sounds {
   roar.connect(roarFilter).connect(roarVolume).connect(output);
   roar.start();
 
+  /** A wobbly, spooky whistle, like an old film's flying saucer. */
+  function spooky(from: number, to: number, lasts: number, volume: number) {
+    const start = context.currentTime;
+    const source = new OscillatorNode(context, { type: 'sine', frequency: from });
+    source.frequency.setValueAtTime(from, start);
+    source.frequency.exponentialRampToValueAtTime(to, start + lasts);
+    const wobble = new OscillatorNode(context, { type: 'sine', frequency: 6 });
+    const depth = new GainNode(context, { gain: from * 0.06 });
+    wobble.connect(depth).connect(source.frequency);
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + lasts * 0.25);
+    gain.gain.setValueAtTime(volume, start + lasts * 0.7);
+    gain.gain.exponentialRampToValueAtTime(0.0005, start + lasts);
+    source.connect(gain).connect(output);
+    for (const node of [source, wobble]) {
+      node.start(start);
+      node.stop(start + lasts);
+    }
+  }
+
   const sounds: Record<Cue, () => void> = {
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
     go() {
@@ -59,6 +80,21 @@ export function createSounds(audio: GameAudio): Sounds {
     },
     win: () => tune([523, 659, 784, 1047, 784, 1047], 0.13, 0.32),
     finish: () => tune([392, 440, 523], 0.17, 0.26),
+    ufo() {
+      spooky(520, 900, 1.4, 0.16);
+      spooky(780, 620, 2.2, 0.1);
+      tone({ wave: 'sawtooth', from: 55, to: 70, lasts: 2.4, volume: 0.08 });
+    },
+    ufoLeave() {
+      spooky(600, 1600, 1.6, 0.14);
+      noise(300, 3000, 1.4, 0.12);
+    },
+    laser: () => tone({ wave: 'square', from: 1800, to: 260, lasts: 0.16, volume: 0.07 }),
+    splat() {
+      tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
+      tone({ wave: 'triangle', from: 900, to: 220, at: 0.1, lasts: 0.22, volume: 0.22 });
+      noise(1200, 300, 0.3, 0.2);
+    },
   };
 
   const shots: Record<WeaponId, () => void> = {

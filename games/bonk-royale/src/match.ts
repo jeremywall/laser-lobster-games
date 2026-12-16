@@ -1,5 +1,10 @@
 import { buildArena, canSee, HALF, MAP_KINDS, nearestFree, rayHit, SHORE } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
+import {
+  ALIEN_GUN, ALIEN_HEIGHT, alienCount, alienDrop, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
+  moveUfo, ufoMoment,
+} from './invasion.ts';
+import type { Alien, Laser, Ufo } from './invasion.ts';
 import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepWalk } from './physics.ts';
 import type { Body } from './physics.ts';
 import {
@@ -87,6 +92,12 @@ export class Match {
   pickupBackAt: number[] = [];
   drops: Drop[] = [];
   rockets: Rocket[] = [];
+  /** The surprise UFO, while it's here, and the aliens and laser bolts it brought. */
+  ufo: Ufo | null = null;
+  aliens: Alien[] = [];
+  lasers: Laser[] = [];
+  /** Seconds into the fight that the UFO turns up: Infinity in games without one. Tests can set it. */
+  ufoAt = Infinity;
   now = 0;
   /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
@@ -100,6 +111,7 @@ export class Match {
   private hits = new Map<string, [string, string, number]>();
   private booms: [number, number, number][] = [];
   private outs: [string, string, number][] = [];
+  private pops: [string, number, number, number][] = [];
   private phaseEnds = PICK_SECONDS;
   private allVotedAt = Infinity;
   private random: () => number;
@@ -176,6 +188,7 @@ export class Match {
     this.hits.clear();
     this.booms = [];
     this.outs = [];
+    this.pops = [];
 
     if (this.phase === 'pick') {
       if (this.now >= this.phaseEnds - 1e-6 || this.now >= this.allVotedAt + PICK_SETTLE) this.start();
@@ -184,8 +197,10 @@ export class Match {
     if (this.phase === 'play') this.playTime += DT;
     for (const p of this.players) this.moveFighter(p);
     if (this.phase === 'play') {
+      this.invade();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
+      this.moveLasers();
       this.hurtOutsideZone();
       this.grabPickups();
       this.drops = this.drops.filter((d) => d.until > this.now);
@@ -232,6 +247,8 @@ export class Match {
       const spot = nearestFree(arena, Math.sin(a) * ring, Math.cos(a) * ring, 1);
       Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, yaw: a + Math.PI, past: [] });
     });
+    // Only some games have a UFO.
+    this.ufoAt = ufoMoment(this.random);
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -285,9 +302,9 @@ export class Match {
     }
 
     if (weapon === 'flame') {
-      // A cone of fire: everyone in it, in reach, and not behind a wall gets burned.
-      for (const other of this.players) {
-        if (other === p || !other.alive) continue;
+      // A cone of fire: everyone in it, in reach, and not behind a wall gets burned. Aliens too.
+      for (const other of [...this.players, ...this.aliens]) {
+        if (other === p || ('kills' in other ? !other.alive : other.mode === 2)) continue;
         const cx = other.x - eye[0];
         const cy = other.y + 1 - eye[1];
         const cz = other.z - eye[2];
@@ -297,7 +314,8 @@ export class Match {
         const wide = spec.spread + Math.atan(HIT_RADIUS / far);
         if (Math.acos(clamp(along, -1, 1)) > wide) continue;
         if (!canSee(arena, eye[0], eye[1], eye[2], other.x, other.y + 1, other.z)) continue;
-        this.hurt(other, spec.damage, p.id, p.weapon);
+        if ('kills' in other) this.hurt(other, spec.damage, p.id, p.weapon);
+        else this.hurtAlien(other, spec.damage, p.id);
       }
       return;
     }
@@ -307,7 +325,7 @@ export class Match {
       const pitch = p.pitch + (this.random() - 0.5) * 2 * spec.spread;
       const [ax, ay, az] = aimDirection(yaw, pitch);
       let reach = rayHit(arena, eye[0], eye[1], eye[2], ax, ay, az, spec.range);
-      let target: Fighter | null = null;
+      let target: Fighter | Alien | null = null;
       for (const other of this.players) {
         if (other === p || !other.alive) continue;
         const at = this.whereWas(other, p.rewind);
@@ -317,10 +335,19 @@ export class Match {
           target = other;
         }
       }
+      for (const alien of this.aliens) {
+        if (alien.mode === 2) continue;
+        const t = hitPerson(eye, [ax, ay, az], this.whereWas(alien, p.rewind), ALIEN_HEIGHT);
+        if (t !== null && t < reach) {
+          reach = t;
+          target = alien;
+        }
+      }
       if (target) {
         // Shotgun pellets lose some punch with distance.
         const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
-        this.hurt(target, spec.damage * falloff, p.id, p.weapon);
+        if ('kills' in target) this.hurt(target, spec.damage * falloff, p.id, p.weapon);
+        else this.hurtAlien(target, spec.damage * falloff, p.id);
       }
       this.shots.push([
         p.id, p.weapon, round(eye[0]), round(eye[1]), round(eye[2]),
@@ -330,7 +357,7 @@ export class Match {
   }
 
   /** Where someone was `ago` seconds back, from the last few ticks. */
-  private whereWas(p: Fighter, ago: number): [number, number, number] {
+  private whereWas(p: Fighter | Alien, ago: number): [number, number, number] {
     const back = Math.round(ago / DT);
     return p.past[p.past.length - 1 - back] ?? p.past[0] ?? [p.x, p.y, p.z];
   }
@@ -347,7 +374,9 @@ export class Match {
         r.y += dy * wall;
         r.z += dz * wall;
         const person = this.players.some((p) => p.alive && p.id !== r.owner
-          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + HEIGHT + 0.2);
+          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + HEIGHT + 0.2)
+          || this.aliens.some((a) => a.mode !== 2
+            && Math.hypot(a.x - r.x, a.z - r.z) < HIT_RADIUS + 0.2 && r.y > a.y - 0.2 && r.y < a.y + ALIEN_HEIGHT + 0.2);
         if (wall < step - 1e-6 || person) {
           this.explode(r);
           return false;
@@ -375,6 +404,90 @@ export class Match {
       if (!canSee(arena, ...from, p.x, p.y + 1, p.z)) continue;
       this.hurt(p, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner, rpg);
     }
+    for (const a of [...this.aliens]) {
+      if (a.mode === 2) continue;
+      const far = Math.hypot(a.x - r.x, a.y + 0.8 - r.y, a.z - r.z);
+      if (far > BLAST_RADIUS) continue;
+      const back = Math.hypot(r.vx, r.vy, r.vz) || 1;
+      const from = [r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3] as const;
+      if (!canSee(arena, ...from, a.x, a.y + 0.8, a.z)) continue;
+      this.hurtAlien(a, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
+    }
+  }
+
+  // --- The UFO and its aliens ---
+
+  /** Brings the UFO when it's due, moves it and the aliens along, and fires their lasers. */
+  private invade(): void {
+    const arena = this.arena!;
+    if (!this.ufo && this.playTime >= this.ufoAt) {
+      this.ufo = arrive(arena, this.zone(), this.now, this.random);
+      this.ufoAt = Infinity;
+    }
+    const ufo = this.ufo;
+    if (ufo?.stage === 1 && this.now >= ufo.nextBeam) {
+      if (ufo.toBeam === 0 && ufo.nextBeam === ufo.since) ufo.toBeam = alienCount(this.players.filter((p) => p.alive).length);
+      if (ufo.toBeam > 0) {
+        this.aliens.push(beamDown(ufo, this.nextId++, this.random));
+        ufo.toBeam--;
+        ufo.nextBeam = this.now + BEAM_EVERY;
+      }
+    }
+    for (const alien of this.aliens) {
+      const aim = moveAlien(arena, alien, this.players, ufo, this.now, this.random);
+      alien.past.push([alien.x, alien.y, alien.z]);
+      if (alien.past.length > Math.ceil(MAX_REWIND / DT) + 2) alien.past.shift();
+      if (!aim) continue;
+      const [dx, dy, dz] = aim;
+      const gun = [alien.x + dx * 0.6, alien.y + ALIEN_GUN + dy * 0.6, alien.z + dz * 0.6] as const;
+      this.lasers.push({
+        id: this.nextId++, x: gun[0], y: gun[1], z: gun[2],
+        vx: dx * LASER_SPEED, vy: dy * LASER_SPEED, vz: dz * LASER_SPEED, until: this.now + LASER_LASTS,
+      });
+    }
+    // Aliens beamed back up are gone once they reach the saucer.
+    this.aliens = this.aliens.filter((a) => a.mode !== 2 || a.y < (ufo?.y ?? 0) - 2);
+    if (ufo && !moveUfo(ufo, this.aliens, this.now)) this.ufo = null;
+  }
+
+  /** Laser bolts fly straight, and stop at walls, the ground, or a person. */
+  private moveLasers(): void {
+    const arena = this.arena!;
+    const STEPS = 2;
+    const step = (LASER_SPEED * DT) / STEPS;
+    this.lasers = this.lasers.filter((l) => {
+      const [dx, dy, dz] = [l.vx / LASER_SPEED, l.vy / LASER_SPEED, l.vz / LASER_SPEED];
+      for (let s = 0; s < STEPS; s++) {
+        const wall = rayHit(arena, l.x, l.y, l.z, dx, dy, dz, step);
+        l.x += dx * wall;
+        l.y += dy * wall;
+        l.z += dz * wall;
+        const person = this.players.find((p) => p.alive
+          && Math.hypot(p.x - l.x, p.z - l.z) < HIT_RADIUS + 0.15 && l.y > p.y - 0.1 && l.y < p.y + HEIGHT + 0.1);
+        if (person) {
+          this.hurt(person, LASER_DAMAGE, 'alien', -1);
+          return false;
+        }
+        if (wall < step - 1e-6) return false;
+      }
+      return l.until > this.now;
+    });
+  }
+
+  /** Aliens have no shield or armor. A knocked-out one pops and leaves a pickup behind. */
+  private hurtAlien(a: Alien, amount: number, by: string): void {
+    if (a.hp <= 0 || amount <= 0 || !this.aliens.includes(a)) return;
+    a.hp -= amount;
+    if (by !== 'zone') {
+      const key = `${by}>alien:${a.id}`;
+      const hit = this.hits.get(key) ?? [by, `alien:${a.id}`, 0];
+      hit[2] += amount;
+      this.hits.set(key, hit);
+    }
+    if (a.hp > 0.001) return;
+    this.aliens = this.aliens.filter((o) => o !== a);
+    this.pops.push([by, round(a.x), round(a.y), round(a.z)]);
+    this.drops.push({ id: this.nextId++, kind: alienDrop(this.random), x: a.x, y: a.y, z: a.z, until: this.now + DROP_LASTS });
   }
 
   /** Shields take hits first, then armor soaks up half of what's left. */
@@ -455,6 +568,10 @@ export class Match {
       p.hp -= zone.hurts * DT;
       if (p.hp <= 0.001) this.knockOut(p, 'zone', -1);
     }
+    // It hurts aliens too.
+    for (const a of [...this.aliens]) {
+      if (a.mode === 1 && Math.hypot(a.x - zone.x, a.z - zone.z) > zone.r) this.hurtAlien(a, zone.hurts * DT, 'zone');
+    }
   }
 
   private grabPickups(): void {
@@ -534,6 +651,12 @@ export class Match {
       hits: [...this.hits.values()].map(([by, on, damage]) => [by, on, Math.round(damage)]),
       booms: this.booms,
       outs: this.outs,
+      ufo: this.ufo && [round(this.ufo.x), round(this.ufo.y), round(this.ufo.z), this.ufo.stage],
+      aliens: this.aliens.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), Math.ceil(Math.max(0, a.hp)), a.mode]),
+      lasers: this.lasers.map((l) => [
+        l.id, round(l.x), round(l.y), round(l.z), round(Math.atan2(l.vx, l.vz)), round(Math.asin(l.vy / LASER_SPEED)),
+      ]),
+      pops: this.pops,
       solo: this.solo,
     };
   }
@@ -545,6 +668,7 @@ export class Match {
  */
 export function hitPerson(
   eye: readonly [number, number, number], dir: readonly [number, number, number], at: readonly [number, number, number],
+  height = HEIGHT,
 ): number | null {
   const [ox, oy, oz] = eye;
   const [dx, dy, dz] = dir;
@@ -565,7 +689,7 @@ export function hitPerson(
   }
   // And between their feet and the top of their head.
   const bottom = at[1] - 0.1;
-  const top = at[1] + HEIGHT + 0.1;
+  const top = at[1] + height + 0.1;
   if (Math.abs(dy) > 1e-9) {
     const t0 = (bottom - oy) / dy;
     const t1 = (top - oy) / dy;
