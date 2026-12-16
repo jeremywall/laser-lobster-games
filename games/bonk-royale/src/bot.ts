@@ -4,6 +4,7 @@ import type { Fighter, Match } from './match.ts';
 import { EYE, findWay } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
+import { CANNON_BLAST } from './pirates.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -38,6 +39,12 @@ const FLEE_REACH = 20;
 const PIGEON_WATCH = 90;
 /** ...to a spot this far out past where its loot will land, so the roof's edge doesn't hide it. */
 const PIGEON_WATCH_FROM = 8;
+/** It goes for the pirates' treasure chest from this far away, cannons or not. */
+const CHEST_HUNT = 110;
+/** It runs from where a cannonball will land once it's this close to the marker. */
+const CANNON_DODGE = CANNON_BLAST + 2.5;
+/** The share of cannonball markers it notices. */
+const CANNON_NOTICE = 0.6;
 /** It takes a bounce pad within this distance, when its goal is further than PAD_GOAL. */
 const PAD_REACH = 35;
 const PAD_GOAL = 45;
@@ -176,6 +183,13 @@ export class Bot {
       this.goalUntil = this.now + 2;
       return;
     }
+    // The pirates' treasure is worth the risk.
+    const chest = match.chest;
+    if (chest && match.phase === 'play' && far(chest, me) < CHEST_HUNT && safe(chest, 2)) {
+      this.goal = chest;
+      this.goalUntil = this.now + 2;
+      return;
+    }
     const loot = this.lootNear(match, me);
     if (loot && safe(loot, 2)) {
       this.goal = loot;
@@ -294,6 +308,12 @@ export class Bot {
     }
     const dodge = this.dodge(match, me);
     if (dodge !== null) heading = dodge;
+    // It runs from where a cannonball is about to land.
+    const ball = match.cannonballs.find((b) => (b.id * 0.618 + this.wobble) % 1 < CANNON_NOTICE
+      && far(b.to, me) < CANNON_DODGE && Math.abs(b.to.y - me.y) < 3);
+    if (ball) {
+      heading = far(ball.to, me) > 0.3 ? Math.atan2(me.x - ball.to.x, me.z - ball.to.z) : Math.atan2(-me.x, -me.z);
+    }
     if (heading === null) return [0, 0];
     if (this.now < this.unstickUntil) heading += this.unstickTurn * Math.PI / 2;
 

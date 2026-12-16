@@ -73,7 +73,7 @@ export interface PlayerView {
   kills: number;
   /** 1 for the winner, 2 for the last one knocked out, and so on. 0 while still in. */
   place: number;
-  /** Who knocked them out: a player id, 'zone', 'alien', 'sasquatch', or '' while they're still in. */
+  /** Who knocked them out: a player id, 'zone', 'alien', 'sasquatch', 'pirates', or '' while they're still in. */
   by: string;
   /** The last `n` the server got from them, so their browser can work out the delay. */
   seen: number;
@@ -120,11 +120,12 @@ export interface State {
   /** What happened this tick. */
   shots: Shot[];
   /**
-   * [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, and `on` is
+   * [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, 'pirates' for a
+   * cannonball, and `on` is
    * 'alien:<id>' for an alien, or 'pigeon' for the giant pigeon.
    */
   hits: [string, string, number][];
-  /** Rocket blasts: [x, y, z, whose rocket it was] */
+  /** Rocket blasts: [x, y, z, whose rocket it was], or 'pirates' for a cannonball landing. */
   booms: [number, number, number, string][];
   /** [by, on, weapon]: `by` is 'zone', 'alien' or 'sasquatch', and `weapon` is -1, when one of those did it. */
   outs: [string, string, number][];
@@ -152,6 +153,17 @@ export interface State {
   /** Whether the pigeon's flap sent out a gust this tick, and who it blew. */
   flapped: boolean;
   gusts: string[];
+  /** The Island's pirate ship, while it's here: [x, z, yaw, stage]. See ShipStage in pirates.ts. It floats at sea level. */
+  ship: [number, number, number, number] | null;
+  /**
+   * Its cannonballs in the air: [id, x, y, z, landing x, landing y, landing z, seconds until it lands].
+   * Each lands as a blast in `booms`, by 'pirates'.
+   */
+  cannonballs: [number, number, number, number, number, number, number, number][];
+  /** The treasure chest on the beach, until someone grabs it: [x, z]. */
+  chest: [number, number] | null;
+  /** Who opened the chest this tick, and the weapon (index into WEAPONS) it gave them. */
+  looted: [string, number] | null;
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */

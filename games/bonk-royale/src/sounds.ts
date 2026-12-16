@@ -2,6 +2,7 @@ import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
 import { COO_GAP, COO_JITTER, cooAt, GROWL_JITTER, growlAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
 import type { Cue } from './cues.ts';
+import { CANNON_FLIGHT } from './pirates.ts';
 import type { WeaponId } from './shared.ts';
 
 export interface Sounds {
@@ -160,6 +161,36 @@ export function createSounds(audio: GameAudio): Sounds {
     }
   }
 
+  /** A ship's bell: a bright ding that rings on. */
+  function ding(at: number, volume: number) {
+    tone({ from: 1046, at, lasts: 1.4, volume });
+    tone({ from: 2637, at, lasts: 0.6, volume: volume * 0.35 });
+  }
+
+  /**
+   * A jaunty sea-shanty sting: a squeezebox tune in 6/8 over an oom-pah bass, with a splash of
+   * waves under it. Our own little tune.
+   */
+  function shanty() {
+    const beat = 0.15;
+    // [note in hertz, how many beats]
+    const tune: [number, number][] = [
+      [294, 1], [370, 1], [440, 1], [587, 2], [440, 1], [494, 1], [440, 1], [370, 1], [440, 3],
+      [392, 1], [370, 1], [330, 1], [294, 3],
+    ];
+    let at = 0;
+    for (const [note, beats] of tune) {
+      const lasts = beat * beats * 0.95;
+      tone({ wave: 'square', from: note, at, lasts, volume: 0.07 });
+      tone({ wave: 'triangle', from: note * 1.005, at, lasts, volume: 0.12 });
+      at += beat * beats;
+    }
+    for (let i = 0; i * beat * 3 < at; i++) {
+      tone({ wave: 'triangle', from: i % 2 === 0 ? 147 : 110, at: i * beat * 3, lasts: beat * 1.6, volume: 0.2 });
+    }
+    noise(300, 900, at, 0.08);
+  }
+
   /** A few different growls, so it never sounds like one clip on repeat. Each is pitched a little differently every time. */
   const growls: ((volume: number, pitch: number) => void)[] = [
     // A long, low growl.
@@ -288,6 +319,43 @@ export function createSounds(audio: GameAudio): Sounds {
     /** Bored, it flies off: a few calm wingbeats. */
     flutter() {
       wings(4, 0.32, 0.2);
+    },
+    /** The pirate ship sails in: a sea-shanty sting, heard by everyone. */
+    shanty,
+    /** Its cannons, booming across the water. */
+    cannon() {
+      tone({ from: 75, to: 32, lasts: 0.7, volume: 0.35 });
+      noise(700, 90, 0.6, 0.3);
+    },
+    /** A cannonball coming down near you: a long falling whistle, louder as it drops. */
+    whistle() {
+      const start = context.currentTime;
+      const lasts = CANNON_FLIGHT;
+      const source = new OscillatorNode(context, { type: 'sine', frequency: 1500 });
+      source.frequency.setValueAtTime(1500, start);
+      source.frequency.exponentialRampToValueAtTime(450, start + lasts);
+      const gain = new GainNode(context, { gain: 0 });
+      gain.gain.setValueAtTime(0.0005, start);
+      gain.gain.exponentialRampToValueAtTime(0.12, start + lasts * 0.9);
+      gain.gain.linearRampToValueAtTime(0, start + lasts);
+      source.connect(gain).connect(output);
+      source.start(start);
+      source.stop(start + lasts);
+    },
+    /** It lands near you: a watery, sandy splash on top of the blast. */
+    splash() {
+      noise(2600, 400, 0.7, 0.4);
+      tone({ wave: 'triangle', from: 320, to: 110, lasts: 0.3, volume: 0.2 });
+    },
+    /** You opened the treasure chest: a bright, sparkly chime. */
+    treasure() {
+      tune([784, 988, 1175, 1568, 1976], 0.08, 0.2);
+      tone({ wave: 'triangle', from: 2093, at: 0.4, lasts: 0.8, volume: 0.1 });
+    },
+    /** The ship sails away: two rings of its bell. */
+    bell() {
+      ding(0, 0.14);
+      ding(0.4, 0.12);
     },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
