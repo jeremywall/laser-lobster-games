@@ -131,7 +131,9 @@ Done once, by the repo owner:
 - **One run at a time, and GitHub keeps only one waiting run.** If several issues are marked
   ready at once, the extra waiting runs are dropped, but their issues stay at `harness:ready`.
   So each run that worked an issue ends by starting another run (`gh workflow run`) while any
-  issue is still ready, and the queue works through them oldest first. Cancelling a run stops
+  issue is still ready, and the queue works through them oldest first. Those runs are started by
+  `github-actions`, so the Claude step lists it in `allowed_bots`; the action refuses bot-started
+  runs otherwise. Cancelling a run stops
   the chain; the nightly sweep, or **Run workflow** on the Harness workflow page, starts it again.
 - **Minutes.** The repository is private, so runs count against the 2,000 free Actions minutes a
   month. A ticket takes roughly 10–30 minutes.
