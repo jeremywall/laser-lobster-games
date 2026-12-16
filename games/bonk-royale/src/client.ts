@@ -5,6 +5,7 @@ import type { Arena } from './arena.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
+import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
@@ -574,6 +575,16 @@ export const game: ClientGame<State, Action> = {
     const scope = el('nr-scope', wrap);
     const cross = el('nr-cross', wrap);
     const marker = el('nr-marker', wrap);
+    // Arcs on a ring round the crosshair, pointing at gunfire nearby.
+    const incomingRing = el('nr-incoming', wrap);
+    incomingRing.style.setProperty('--hit', INCOMING_COLORS.hit);
+    incomingRing.style.setProperty('--near', INCOMING_COLORS.near);
+    const incomingArcs = Array.from({ length: INCOMING_MOST }, () => {
+      const arc = el('nr-incoming-arc', incomingRing);
+      arc.hidden = true;
+      return arc;
+    });
+    const incoming = new IncomingFire();
     const pops = el('nr-pops', wrap);
 
     const top = el('nr-top', wrap);
@@ -1130,6 +1141,7 @@ export const game: ClientGame<State, Action> = {
       hurtTint.style.opacity = String(hurtLevel);
       drawHands(state, dt, now, move);
       updateHud(state, mine);
+      drawIncoming(state, now);
 
       renderer.render(scene, camera);
       if (self && !zoomedIn) {
@@ -1206,6 +1218,20 @@ export const game: ClientGame<State, Action> = {
         laserModels.delete(id);
         spareLasers.push(model);
       }
+    }
+
+    /** Points an arc at each bit of gunfire nearby, following as you turn, and fading. */
+    function drawIncoming(state: State, now: number) {
+      const showing = !!self && state.phase === 'play' ? incoming.live(now / 1000) : [];
+      if (!self) incoming.clear();
+      incomingArcs.forEach((arc, i) => {
+        const m = showing[i];
+        arc.hidden = !m;
+        if (!m) return;
+        arc.classList.toggle('is-hit', m.hit);
+        arc.style.transform = `rotate(${markerAngle(shown.x, shown.z, view.yaw, m.x, m.z).toFixed(3)}rad)`;
+        arc.style.opacity = m.strength.toFixed(2);
+      });
     }
 
     function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
@@ -1428,6 +1454,7 @@ export const game: ClientGame<State, Action> = {
         const mine = state.players.find((p) => p.id === me);
         if (before) {
           for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+          incoming.note(before, state, me, now / 1000);
           // Other people's shots, from their barrels.
           for (const [by, w, x0, y0, z0, x1, y1, z1] of state.shots) {
             if (by === me) continue;

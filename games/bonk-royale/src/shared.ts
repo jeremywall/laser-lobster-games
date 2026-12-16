@@ -121,8 +121,8 @@ export interface State {
   shots: Shot[];
   /** [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, and `on` is 'alien:<id>' for an alien. */
   hits: [string, string, number][];
-  /** Rocket blasts: [x, y, z] */
-  booms: [number, number, number][];
+  /** Rocket blasts: [x, y, z, whose rocket it was] */
+  booms: [number, number, number, string][];
   /** [by, on, weapon]: `by` is 'zone', 'alien' or 'sasquatch', and `weapon` is -1, when one of those did it. */
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */

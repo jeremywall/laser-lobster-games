@@ -147,7 +147,7 @@ export class Match {
   zoneEnd = { x: 0, z: 0 };
   private shots: Shot[] = [];
   private hits = new Map<string, [string, string, number]>();
-  private booms: [number, number, number][] = [];
+  private booms: [number, number, number, string][] = [];
   private outs: [string, string, number][] = [];
   private pops: [string, number, number, number][] = [];
   private swipes: string[] = [];
@@ -477,7 +477,7 @@ export class Match {
 
   private explode(r: Rocket): void {
     const arena = this.arena!;
-    this.booms.push([round(r.x), round(r.y), round(r.z)]);
+    this.booms.push([round(r.x), round(r.y), round(r.z), r.owner]);
     const spec = SPECS.rpg;
     const rpg = WEAPONS.indexOf('rpg');
     for (const p of this.players) {
