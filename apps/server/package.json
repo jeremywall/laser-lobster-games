@@ -14,6 +14,7 @@
     "@lobster/bonk-hide-seek": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
+    "@lobster/iceberg-sumo": "workspace:*",
     "@lobster/kitty-dungeon": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/bonk-royale": "workspace:*",
