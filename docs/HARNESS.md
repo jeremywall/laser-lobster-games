@@ -8,8 +8,8 @@ Keep this file in sync with the workflows, the same way each game keeps its `DES
 
 ## How it works
 
-1. **File an issue** from a template: Bug, New game or Feature. The template adds a `ticket:`
-   label.
+1. **File an issue** from a template: Bug, New game, Feature or Harness. The template adds a
+   `ticket:` label.
 2. **Add the `harness:ready` label.** This is the only thing that starts work. Opening or
    editing an issue does nothing.
 3. **`harness.yml` runs.** It takes the oldest open issue labeled `harness:ready`, swaps that
@@ -45,6 +45,7 @@ failed. Adding `harness:ready` again continues from the branch the failed run pu
 | `ticket:bug` | Template | Something is broken in a game or the arcade. |
 | `ticket:new-game` | Template | Build a new game from the description. |
 | `ticket:feature` | Template | Add to or change an existing game. |
+| `ticket:harness` | Template | Change how the harness works: workflows, prompt, labels, templates. |
 
 An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
 its `harness:` label is removed. An issue closed by hand, or by a pull request closed without
@@ -57,7 +58,7 @@ merging, keeps its label.
 | `.github/workflows/harness.yml` | Works issues labeled `harness:ready` |
 | `.github/workflows/claude.yml` | Answers `@claude` comments on pull requests |
 | `.github/workflows/harness-cleanup.yml` | Removes the `harness:` label from issues a merged pull request closes |
-| `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game and Feature forms |
+| `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
 | `CLAUDE.md` | Project rules Claude follows on every run |
 
 ## Setup

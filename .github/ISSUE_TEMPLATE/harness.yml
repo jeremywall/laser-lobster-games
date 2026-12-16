@@ -1,0 +1,17 @@
+name: Harness
+description: Change how the harness works (workflows, prompt, labels, issue templates).
+title: "Harness: "
+labels: ["ticket:harness"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For changes to how issues become pull requests, not to the games or the arcade.
+        See docs/HARNESS.md. Add the `harness:ready` label when this is ready for Claude to work on.
+  - type: textarea
+    id: change
+    attributes:
+      label: What to change
+      description: What the harness should do differently, and why.
+    validations:
+      required: true
