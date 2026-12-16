@@ -1,0 +1,60 @@
+# Keeps one "Release to prod" pull request open from main into release. See docs/HARNESS.md.
+#
+# Beta (beta.laserlobster.com) deploys from main and prod (play.laserlobster.com) from release.
+# Merging this pull request is how a person releases. The workflow never merges it.
+
+name: Release PR
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: true
+
+jobs:
+  release-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Open or update the release pull request
+        run: |
+          git fetch --quiet origin release
+          ahead=$(git rev-list --count origin/release..origin/main)
+          open=$(gh pr list --base release --head main --state open --json number --jq '.[0].number // empty')
+          if [ "$ahead" = 0 ]; then
+            echo "main has nothing that release doesn't."
+            exit 0
+          fi
+
+          version=$(node -p 'require("./package.json").version')
+          {
+            echo "Merging this releases to prod: **play.laserlobster.com** updates a few minutes later."
+            echo "Try it first on beta: https://beta.laserlobster.com"
+            echo
+            echo "Use **Create a merge commit**, so the next release lists only what's new."
+            echo
+            .github/scripts/release-notes.sh origin/release origin/main
+            echo
+            echo "_Kept up to date by \`release-pr.yml\` on every merge to \`main\`._"
+          } > notes.md
+
+          if [ -n "$open" ]; then
+            gh pr edit "$open" --title "Release to prod: v$version" --body-file notes.md
+            echo "Updated #$open."
+          else
+            gh pr create --base release --head main --title "Release to prod: v$version" --body-file notes.md
+          fi

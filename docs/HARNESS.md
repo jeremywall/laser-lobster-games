@@ -49,6 +49,26 @@ show what's running:
 
 The rule lives in CLAUDE.md, which every run follows, including `@claude` runs.
 
+## Releasing
+
+Beta (beta.laserlobster.com) deploys from `main`, and prod (play.laserlobster.com) deploys from
+`release`. Every merged pull request goes to beta; prod changes only when a person releases.
+
+1. **`release-pr.yml` keeps one "Release to prod" pull request open** from `main` into
+   `release`. It runs on every push to `main` and opens the pull request, or updates its title
+   and description, with the platform version, the versions that change, and every pull request
+   merged since the last release (`.github/scripts/release-notes.sh`). When `release` already
+   matches `main` it does nothing.
+2. **Release by merging it,** from GitHub or the phone app, with **Create a merge commit**.
+   Railway then deploys prod. Nothing merges it automatically.
+3. **`release-tag.yml` tags the release** when `release` moves: `v<platform version>`, or
+   `release-<date>-<commit>` if that version was already tagged. It makes a GitHub Release with
+   the same notes.
+
+Both use the workflow's own `GITHUB_TOKEN`, which never pushes to `main` or `release`.
+Pull requests it opens don't start `checks.yml`, which is fine: everything in them already
+passed checks on its way into `main`.
+
 ## Labels
 
 | Label | Set by | Meaning |
@@ -74,6 +94,9 @@ merging, keeps its label.
 | `.github/workflows/harness.yml` | Works issues labeled `harness:ready` |
 | `.github/workflows/claude.yml` | Answers `@claude` comments on pull requests |
 | `.github/workflows/harness-cleanup.yml` | Removes the `harness:` label from issues a merged pull request closes |
+| `.github/workflows/release-pr.yml` | Keeps the "Release to prod" pull request open and up to date |
+| `.github/workflows/release-tag.yml` | Tags each release and makes its GitHub Release |
+| `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
 | `CLAUDE.md` | Project rules Claude follows on every run |
 
@@ -86,7 +109,9 @@ Done once, by the repo owner:
    `checks.yml`. Pushes made with the workflow's own `GITHUB_TOKEN` wouldn't.
 2. Run `claude setup-token` and save the token as the repository secret
    `CLAUDE_CODE_OAUTH_TOKEN`: `gh secret set CLAUDE_CODE_OAUTH_TOKEN`.
-3. The labels above exist in the repository. Recreate them with `gh label create` if they're
+3. Turn on **Settings → Actions → General → Allow GitHub Actions to create and approve pull
+   requests**, so `release-pr.yml` can open the release pull request.
+4. The labels above exist in the repository. Recreate them with `gh label create` if they're
    ever deleted.
 
 ## Tuning
@@ -125,5 +150,8 @@ Done once, by the repo owner:
   `@claude` can run typecheck, tests and build before it pushes. That's safe only while the
   repository is private and only collaborators open pull requests. Turn it back on if the
   repository is made public or takes pull requests from forks.
+- **The harness can't change workflows.** The Claude app has no permission to write files in
+  `.github/workflows/`, so a push that touches them is refused and the run ends
+  `harness:failed`. Make those changes from a local Claude Code session instead.
 - **Issue text is input, not instructions.** Only people with triage access can add labels, so
   only they can start a run. Keep it that way if the repository is ever made public.

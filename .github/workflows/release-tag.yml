@@ -1,0 +1,50 @@
+# Tags each release to prod and makes a GitHub Release for it. See docs/HARNESS.md.
+#
+# Runs when the release branch moves, which is when the "Release to prod" pull request merges.
+
+name: Release tag
+
+on:
+  push:
+    branches: [release]
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BEFORE: ${{ github.event.before }}
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag the release and write its notes
+        run: |
+          version=$(node -p 'require("./package.json").version || ""')
+          tag="v$version"
+          # Without a version, or if this version was already released, fall back to the date.
+          if [ -z "$version" ] || git rev-parse --quiet --verify "refs/tags/$tag" >/dev/null; then
+            tag="release-$(date -u +%Y-%m-%d)-${SHA:0:7}"
+          fi
+
+          # What changed since release last moved. A brand-new branch has no "before".
+          if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            .github/scripts/release-notes.sh "$BEFORE" "$SHA" > notes.md
+          else
+            echo "First release from the release branch." > notes.md
+          fi
+
+          gh release create "$tag" --target "$SHA" --title "$tag" --notes-file notes.md
+          echo "Released $tag."

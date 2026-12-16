@@ -103,8 +103,9 @@ There are two Railway environments:
 | beta.laserlobster.com | `beta` | `main` |
 | play.laserlobster.com | `prod` | `release` |
 
-Every merge to `main` goes to beta. To release to prod, open a pull request merging `main`
-into `release`, and merge it once beta looks good.
+Every merge to `main` goes to beta. A "Release to prod" pull request from `main` into `release`
+is always open and lists what's waiting; merge it once beta looks good, and prod updates. Each
+release gets a tag and a GitHub Release. See "Releasing" in `docs/HARNESS.md`.
 
 Railway passes `RAILWAY_GIT_COMMIT_SHA` and `RAILWAY_ENVIRONMENT_NAME` to the build because the
 Dockerfile declares them as `ARG`s. The build bakes them into the website and writes them to
