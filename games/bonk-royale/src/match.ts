@@ -1,4 +1,4 @@
-import { buildArena, canSee, HALF, MAP_KINDS, nearestFree, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import {
   ALIEN_GUN, ALIEN_HEIGHT, alienDrop, alienGroups, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
@@ -18,7 +18,8 @@ import {
 } from './pirates.ts';
 import type { Cannonball, Chest, Ship } from './pirates.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
-import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
+import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
+import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
   aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
@@ -48,6 +49,9 @@ const MAX_REWIND = 0.35;
 const INPUT_LASTS = 1;
 /** How far from the middle everyone lands, as a share of the map. */
 const DROP_RING = 0.62;
+/** What a knocked-out player leaves is tossed out sideways this fast, and up this fast, then falls. */
+const DROP_TOSS = 2;
+const DROP_POP = 4;
 
 /** The safe zone starts big enough to cover every corner (210 × √2 is about 297). */
 export const ZONE_START = 305;
@@ -93,11 +97,12 @@ export interface Fighter extends Body, Flight {
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
-export interface Drop { id: number; kind: PickupKind; x: number; y: number; z: number; until: number }
+/** Something left lying about. It falls (slowly in low gravity) until it lands, then stays put. */
+export interface Drop { id: number; kind: PickupKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship or disco storm (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -114,6 +119,8 @@ export interface TestPicks {
   pirates?: boolean;
   /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage. */
   disco?: boolean;
+  /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
+  gravity?: boolean;
 }
 
 /** Reads the test options the server passed on. Anything it doesn't know plays normally. */
@@ -131,6 +138,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.pirates === 'always') picks.pirates = true;
   if (options.disco === 'never') picks.disco = false;
   else if (options.disco === 'always') picks.disco = true;
+  if (options.gravity === 'never') picks.gravity = false;
+  else if (options.gravity === 'always') picks.gravity = true;
   return picks;
 }
 
@@ -169,6 +178,8 @@ export class Match {
   /** Seconds into the fight that the disco storm starts and ends: Infinity in games without one. Tests can set them. */
   discoAt = Infinity;
   discoEnds = Infinity;
+  /** Seconds into the fight that low gravity starts: Infinity in games without it. Tests can set it. */
+  lowGravityAt = Infinity;
   now = 0;
   /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
@@ -293,6 +304,7 @@ export class Match {
       this.sail();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
+      this.moveDrops();
       this.moveLasers();
       this.hurtOutsideZone();
       this.grabPickups();
@@ -351,8 +363,10 @@ export class Match {
     this.pirateAt = pirateMoment(kind, this.random);
     // And some games, on any map, have a disco storm for one zone stage.
     [this.discoAt, this.discoEnds] = discoStage(ZONE_STAGES, this.random) ?? [Infinity, Infinity];
+    // And some games, on any map, have low gravity for a while.
+    this.lowGravityAt = gravityMoment(this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, disco } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, disco, gravity } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -361,8 +375,14 @@ export class Match {
     if (pigeon !== undefined) this.pigeonAt = pigeon && kind === 'city' ? TEST_SOON : Infinity;
     if (pirates !== undefined) this.pirateAt = pirates && kind === 'island' ? TEST_SOON : Infinity;
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
+    if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
+  }
+
+  /** Gravity right now, as a share of normal: below 1 only while low gravity is on (see gravity.ts). */
+  gravity(): number {
+    return this.phase === 'play' ? gravityAt(this.playTime - this.lowGravityAt) : 1;
   }
 
   private moveFighter(p: Fighter): void {
@@ -373,7 +393,7 @@ export class Match {
       if (p.jump && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
       // Bounce pads only work once the fight is on.
-      const pad = stepFlight(arena, p, p, mx, mz, DT, this.now, this.phase === 'play');
+      const pad = stepFlight(arena, p, p, mx, mz, DT, this.now, this.phase === 'play', this.gravity());
       if (pad >= 0) this.bounces.push([p.id, pad]);
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
@@ -410,9 +430,11 @@ export class Match {
     const [dx, dy, dz] = aimDirection(p.yaw, p.pitch);
 
     if (weapon === 'rpg') {
+      // In low gravity rockets float on further before they blow up by themselves.
+      const reach = spec.range * (isLow(this.gravity()) ? LOW_ROCKET_REACH : 1);
       this.rockets.push({
         id: this.nextId++, owner: p.id, x: eye[0] + dx * 0.8, y: eye[1] + dy * 0.8, z: eye[2] + dz * 0.8,
-        vx: dx * ROCKET_SPEED, vy: dy * ROCKET_SPEED, vz: dz * ROCKET_SPEED, until: this.now + spec.range / ROCKET_SPEED,
+        vx: dx * ROCKET_SPEED, vy: dy * ROCKET_SPEED, vz: dz * ROCKET_SPEED, until: this.now + reach / ROCKET_SPEED,
       });
       this.shots.push([p.id, p.weapon, ...eye.map(round) as [number, number, number], ...eye.map(round) as [number, number, number]]);
       return;
@@ -598,6 +620,24 @@ export class Match {
     }
   }
 
+  /** Drops fall until they land, slowly in low gravity, and then stay put. */
+  private moveDrops(): void {
+    const arena = this.arena!;
+    const gravity = this.gravity();
+    for (const d of this.drops) {
+      if (d.vy === 0 && d.vx === 0 && d.vz === 0 && floorAt(arena, d.x, d.z, d.y) >= d.y - 0.01) continue;
+      d.x += d.vx * DT;
+      d.z += d.vz * DT;
+      pushOut(arena, d, 0.3);
+      const floor = floorAt(arena, d.x, d.z, d.y);
+      d.vy -= GRAVITY * gravity * DT;
+      d.y += d.vy * DT;
+      if (d.y > floor) continue;
+      d.y = floor;
+      d.vx = d.vy = d.vz = 0;
+    }
+  }
+
   // --- The sasquatch ---
 
   /** Brings the sasquatch out when it's due, and lets it hunt. It never hurts or chases aliens. */
@@ -677,7 +717,7 @@ export class Match {
     pigeonLoot(this.random).forEach((kind, i, all) => {
       const a = (i / all.length) * Math.PI * 2;
       const spot = nearestFree(this.arena!, g.loot.x + Math.sin(a) * 1.6, g.loot.z + Math.cos(a) * 1.6, 0.6);
-      this.drops.push({ id: this.nextId++, kind, x: spot.x, y: 0, z: spot.z, until: this.now + DROP_LASTS });
+      this.drops.push({ id: this.nextId++, kind, x: spot.x, y: 0, z: spot.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
     });
   }
 
@@ -810,7 +850,9 @@ export class Match {
     if (a.hp > 0.001) return;
     this.aliens = this.aliens.filter((o) => o !== a);
     this.pops.push([by, round(a.x), round(a.y), round(a.z)]);
-    this.drops.push({ id: this.nextId++, kind: alienDrop(this.random), x: a.x, y: a.y, z: a.z, until: this.now + DROP_LASTS });
+    this.drops.push({
+      id: this.nextId++, kind: alienDrop(this.random), x: a.x, y: a.y, z: a.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS,
+    });
   }
 
   /** Shields take hits first, then armor soaks up half of what's left. */
@@ -843,9 +885,13 @@ export class Match {
     // Leave something useful behind: their best weapon, and some health.
     const best = WEAPONS.findLastIndex((_, i) => i > 0 && hasWeapon(p.owned, i));
     const leave: PickupKind[] = best > 0 ? [WEAPONS[best] as PickupKind, 'health'] : ['health'];
+    // Tossed out either side, so they float further in low gravity.
     leave.forEach((kind, i) => {
+      const side = i ? 1 : -1;
+      const spot = { x: p.x + side * 1.2, y: p.y, z: p.z };
+      pushOut(this.arena!, spot, 0.3);
       this.drops.push({
-        id: this.nextId++, kind, x: p.x + (i ? 1.2 : -1.2), y: p.y, z: p.z, until: this.now + DROP_LASTS,
+        id: this.nextId++, kind, ...spot, vx: side * DROP_TOSS, vy: DROP_POP, vz: 0, until: this.now + DROP_LASTS,
       });
     });
   }
@@ -949,6 +995,16 @@ export class Match {
     for (const p of this.players) if (p.alive) p.place = 1;
   }
 
+  /**
+   * When low gravity starts, in `at` units, from LOW_GRAVITY_NOTICE before it starts until a
+   * moment after it's over, so browsers can change gravity at the same moment as the server.
+   */
+  private lowGravityView(): number | null {
+    const since = this.playTime - this.lowGravityAt;
+    if (this.phase !== 'play' || since < -LOW_GRAVITY_NOTICE || since > LOW_GRAVITY_LASTS + LOW_GRAVITY_EASE + 1) return null;
+    return Math.round(this.madeAt - since * 1000);
+  }
+
   view(): State {
     return {
       phase: this.phase,
@@ -1012,6 +1068,7 @@ export class Match {
       disco: this.discoLeft() > 0 ? round(this.discoLeft()) : null,
       bounces: this.bounces,
       shrugs: this.shrugs,
+      lowGravity: this.lowGravityView(),
       solo: this.solo,
       test: Object.keys(this.test).length > 0,
     };

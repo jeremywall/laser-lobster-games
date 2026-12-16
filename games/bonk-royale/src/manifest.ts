@@ -79,5 +79,14 @@ export const manifest: GameManifest = {
         { value: 'always', label: 'Always, soon' },
       ],
     },
+    {
+      key: 'gravity',
+      label: 'Low gravity',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+    },
   ],
 };

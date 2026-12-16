@@ -33,6 +33,8 @@ game's details panel, and it's beside the game's name at the top while playing.
   pirate ship").
 - **The disco storm** only heals, never ends the game by itself, and doesn't change who wins
   beyond the health and shield it gives (see "The disco storm").
+- **Low gravity** changes how everyone moves for a while, but never hurts anyone or ends the game
+  (see "Low gravity").
 
 ## The vote
 
@@ -77,6 +79,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
   edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
 - **Landing** never hurts, from any height.
+- **Low gravity** makes jumps about 3 times as high, and slower to come down (see "Low gravity").
 
 ### Bounce pads
 
@@ -102,6 +105,7 @@ light above it so you can spot it from far away. Pads show on the minimap as pin
   up and down, and stand out against the sky under a big parachute. At the drop nobody can
   shoot, because the fight hasn't started.
 - **Pickups** can't be grabbed while gliding, same as at the drop.
+- **Low gravity** throws you about twice as high, about 54 up (see "Low gravity").
 
 ### Weapons
 
@@ -121,6 +125,7 @@ shoot is the only limit. Pressing R just says so.
 - **Delay:** shots are checked against where people were on the shooter's screen, up to
   0.35 s back (see "How it's built").
 - **Your own rockets** never hurt you.
+- **Low gravity:** rockets fired then fly 1.5 times as far (300) before they blow up by themselves.
 
 ### Where shots come from
 
@@ -147,7 +152,10 @@ turn and react even when you can't see the shooter, or have the sound off (`inco
 ### Health, shield and armor
 
 - **Health:** 100. At 0 you're knocked out: you vanish in a puff of smoke and drop your best
-  weapon and a health pack, which last 60 s.
+  weapon and a health pack, which last 60 s. They're tossed out a little either side of you and
+  fall to the ground (or a roof) below, so someone knocked out in the air no longer leaves them
+  hanging there. In low gravity they float down slowly and land further out. Things aliens
+  drop fall too.
 - **Shield:** up to 50, blue. It takes hits first.
 - **Armor:** up to 50, gold. It soaks up half of what gets past the shield, until it runs out.
 - **The zone** goes straight through shield and armor.
@@ -409,6 +417,35 @@ out into.
 - **Music:** dance music plays while it's on (see "Sounds"), loudest out in the storm.
 - **Kid-friendly and fair:** it never counts as standing and never hurts anyone.
 
+### Low gravity
+
+A surprise in about **1 game in 3** (`LOW_GRAVITY_CHANCE`), on any map. Whether it comes and when
+are picked at random when the map is built (`gravityMoment` in `gravity.ts`).
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`LOW_GRAVITY_WINDOW`), for
+  30 s (`LOW_GRAVITY_LASTS`). At most once a game.
+- **Heads-up:** everyone hears a dreamy, floaty swoop with twinkly bells and sees "🌙 Low gravity!
+  Jump!". While it's on, an indigo "🌙 Low gravity 23s" label under the zone timer counts down.
+  It has no place, so it isn't on the minimap. When it ends everyone hears a heavy thunk and sees
+  "🌍 Gravity is back!".
+- **What it does:** gravity drops to a third (`LOW_GRAVITY`), easing down over 1 s and back over
+  1 s at the end (`LOW_GRAVITY_EASE`) so nobody lurches.
+  - **Jumping:** the same push off the ground goes about 3 times as high (about 4.8 instead of
+    1.6) and stays up about 3 times as long (about 2.2 s), so you can hop onto cars, sheds and low
+    roofs, and float over fences.
+  - **Bounce pads** throw you about twice as high as usual, about 54 up (`LOW_PAD_TOP`), well above
+    the drop. The parachute opens near the top as usual, and you glide down for about 8 s.
+  - **Rockets** fired while it's on fly 1.5 times as far (`LOW_ROCKET_REACH`), 300 instead of 200,
+    before they blow up by themselves.
+  - **Drops** from someone knocked out float down slowly and land further out.
+  - Walking speed, the parachute's fall speed (7 a second), shots and damage don't change. The
+    sasquatch, aliens and cannonballs aren't affected.
+- **Never hurts:** landing never hurts, so it ending mid-jump or mid-bounce just brings you down
+  faster. It never counts toward winning and doesn't end anything.
+- **No rubber-banding:** your own browser predicts your jumps with the same gravity as the server,
+  changing at the same moment (see "How it's built").
+- **Others:** it can come in the same game as any other surprise.
+
 ## Test options (beta only)
 
 On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
@@ -424,6 +461,7 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
 | Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), but only on the Island; the panel says so when the map isn't Island. Never keeps it away. |
 | Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), but only in the City; the panel says so when the map isn't City. Never keeps it away. |
 | Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
+| Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
 
 - **Defaults** play exactly like prod: the same random rolls, in the same order.
 - **Everything else** plays normally: damage, the zone, bots and who wins.
@@ -502,6 +540,10 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   the circle's edge (`DISCO_DIP`) until they're healed (on the map, never in the water). When
   the time gets short they head back in like they would from the zone. In bot games a stranded
   bot or two is sometimes just outside when it ends, but gets back in.
+- **Low gravity:** they use it. While fighting they jump each time they switch which way they
+  strafe, floating about so they're harder to hit. They also take bounce pads for shorter trips:
+  a pad within 50 units (`LOW_PAD_REACH`) when where they're heading is more than 25 away
+  (`LOW_PAD_GOAL`).
 
 With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
 
@@ -540,6 +582,9 @@ the next to work out what happened:
 - opening the treasure chest yourself: a bright, sparkly chime
 - the disco storm starting (a funky rising sweep and a bright chord), 10 s before it ends (three
   falling beeps), and ending (a record scratch), all heard by everyone
+- low gravity starting (a dreamy swoop up with twinkly bells, heard by everyone) and ending (a
+  deep, heavy thunk, heard by everyone). Both play when the state's `at` passes the moment,
+  so they're on time for everyone.
 
 Some sounds come from elsewhere:
 
@@ -610,6 +655,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
 | `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship or a forced disco storm turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship or forced low gravity turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -651,6 +697,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `disco.ts` | `DISCO_HEAL` / `DISCO_SHIELD` / `DISCO_WARN` / `DISCO_BPM` | 5 health / 3 shield a second / 10 s / 120 |
 | `bot.ts` | `DISCO_DIP` / `DISCO_HURRY` | 10 / 5 s |
 | `client.ts` | `DISCO_BALL_HEIGHT` / `DISCO_GLOWS` | 55 / six rainbow colours |
+| `gravity.ts` | `LOW_GRAVITY_CHANCE` / `LOW_GRAVITY_WINDOW` / `LOW_GRAVITY_LASTS` | 1 in 3 games, any map / 30–200 s into the fight / 30 s |
+| `gravity.ts` | `LOW_GRAVITY` / `LOW_GRAVITY_EASE` / `LOW_GRAVITY_NOTICE` | a third of normal / 1 s each way / told to browsers 1 s ahead |
+| `gravity.ts` | `LOW_ROCKET_REACH` | 1.5 (rockets fly 300) |
+| `physics.ts` | `LOW_PAD_TOP` | 2 (a pad tops out about 54 up) |
+| `match.ts` | `DROP_TOSS` / `DROP_POP` | 2 a second sideways / 4 a second up |
+| `bot.ts` | `LOW_PAD_REACH` / `LOW_PAD_GOAL` | 50 / 25 |
 | `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
 | `cues.ts` | `GROWL_VOLUME` / `GROWL_GAP` / `GROWL_JITTER` / `SNARL_GAP` | faint 0.05, far 0.1, close 0.5 / faint 10 s, far 6 s, close 1.6 s / ±30% / 0.8 s |
 | `bot.ts` | `FLEE_REACH` | 20 |
@@ -727,6 +779,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   `disco`: seconds left, or null. Browsers work out who is outside and dancing from that and the
   zone (`dancing` in `cues.ts`), so nothing more crosses the network. Healing a point at a time
   doesn't play the pickup sound.
+- **Low gravity** is in `gravity.ts`: when it comes (`gravityMoment`) and how strong gravity is
+  any moment into it (`gravityAt`, with the eases). `Match.gravity()` passes it to `stepFlight`
+  for everyone, to the drops as they fall (`moveDrops`) and to rockets as they're fired. Each
+  state carries `lowGravity`: when it starts, in `at` units, from 1 s before it starts
+  (`LOW_GRAVITY_NOTICE`) until just after it's over, or null. The start and end toasts and sounds
+  play when `at` passes the start, and the start plus `LOW_GRAVITY_LASTS`.
+- **Drops** carry a speed and fall until they land (`moveDrops`), then stay put.
 - **Bounce pads** are in the arena (`pads`, with `padAt` in `arena.ts`). The bounce itself is
   `stepFlight` in `physics.ts`, shared by the server and your browser: it walks you, packs the
   parachute away on landing, opens it near the top of a bounce, and throws you off a pad. Each
@@ -743,6 +802,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
   on a pad. The server's "landed" only packs your parachute away once you're near the ground in
   your own browser as well, because during a bounce the server's news is a little behind yours.
+- **Low gravity** is predicted too. Your browser works out the server's time for the step it's
+  taking (its clock, less the offset, plus the lag) and uses the same `gravityAt` against the
+  state's `lowGravity` start, so it changes gravity at the same moment as the server. Because the
+  start is sent 1 s ahead, a jump that crosses the start (or the end) lands where the server says.
 - **Your shots** are drawn at once in your browser (tracers, sparks, flash, kick and sound),
   checked against the map and against where you see everyone. Damage only comes from the
   server.
@@ -753,7 +816,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   arrive.
 - **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
   they keep going in a straight line for up to one tick.
-- **Rockets**, aliens, laser bolts, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its cannonballs glide between updates the same way.
+- **Drops**, rockets, aliens, laser bolts, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its cannonballs glide between updates the same way.
 
 ### Drawing
 
@@ -873,6 +936,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   beat, which should be cheap but hasn't been measured. How long it lasts (about 70 s) and how
   strongly it heals haven't been tried by people; in bot games most fights end before the 3rd
   stage, so it often comes too late to matter.
+- **Low gravity** has only been checked by tests, typechecking and the build. It hasn't been
+  seen, heard or played in a browser, on a phone or a Chromebook. It draws nothing new (just a
+  label and a toast), so it should cost nothing, but how floaty it feels, whether 3× jumps make
+  some roofs too easy to reach, and the floaty and thunk sounds are untried. Prediction is tested
+  against the server's own steps; real lag of more than 1 s could make a jump across the start
+  land a little off, which is blended in like any other correction.
 - **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
   haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
   (size, colours, against a bright sky) is untried.

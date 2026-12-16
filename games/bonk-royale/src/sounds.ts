@@ -426,6 +426,18 @@ export function createSounds(audio: GameAudio): Sounds {
       ding(0, 0.14);
       ding(0.4, 0.12);
     },
+    /** Low gravity starts: a dreamy, floaty swoop up, with twinkly bells drifting over it. Heard by everyone. */
+    floaty() {
+      spooky(220, 660, 1.6, 0.14);
+      tone({ wave: 'triangle', from: 330, to: 990, lasts: 1.4, volume: 0.08 });
+      tune([1319, 1568, 1760, 2093, 2637], 0.16, 0.06, 'sine');
+    },
+    /** It ends: everything gets heavy again with a deep, solid thunk. Heard by everyone. */
+    thunk() {
+      tone({ from: 140, to: 38, lasts: 0.45, volume: 0.55 });
+      tone({ wave: 'triangle', from: 260, to: 90, lasts: 0.12, volume: 0.25 });
+      noise(500, 60, 0.25, 0.35);
+    },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
       tone({ wave: 'triangle', from: 900, to: 220, at: 0.1, lasts: 0.22, volume: 0.22 });
