@@ -32,6 +32,7 @@ function fight(...ids: string[]) {
   match.arena!.boxes = [];
   match.arena!.trees = [];
   match.arena!.pickups = [];
+  match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
   return match;

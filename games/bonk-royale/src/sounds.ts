@@ -55,6 +55,30 @@ export function createSounds(audio: GameAudio): Sounds {
     }
   }
 
+  /** A cartoon spring: a pitch that swoops up while it wobbles fast, like a ruler twanged on a desk. */
+  function boing(volume: number) {
+    const start = context.currentTime;
+    const lasts = 0.55;
+    const source = new OscillatorNode(context, { type: 'triangle', frequency: 160 });
+    source.frequency.setValueAtTime(160, start);
+    source.frequency.exponentialRampToValueAtTime(520, start + lasts * 0.6);
+    source.frequency.exponentialRampToValueAtTime(420, start + lasts);
+    const wobble = new OscillatorNode(context, { type: 'sine', frequency: 18 });
+    const depth = new GainNode(context, { gain: 60 });
+    depth.gain.setValueAtTime(60, start);
+    depth.gain.exponentialRampToValueAtTime(4, start + lasts);
+    wobble.connect(depth).connect(source.frequency);
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0005, start + lasts);
+    source.connect(gain).connect(output);
+    for (const node of [source, wobble]) {
+      node.start(start);
+      node.stop(start + lasts);
+    }
+  }
+
   /** A deep, rumbly growl: a low buzz, muffled, with a rattle in its throat. */
   function rumble(at: number, lasts: number, from: number, to: number, rattle: number, volume: number) {
     const start = context.currentTime + at;
@@ -196,6 +220,10 @@ export function createSounds(audio: GameAudio): Sounds {
       if (context.currentTime < shrugUntil) return;
       shrugUntil = context.currentTime + 0.18;
       tone({ wave: 'triangle', from: 170, to: 110, lasts: 0.1, volume: 0.14 });
+    },
+    /** A bounce pad: a springy, wobbling boing that swoops up. */
+    boing() {
+      boing(0.3);
     },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });

@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -58,6 +58,20 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
   for (const box of arena.boxes) {
     b.fillStyle = COLORS[box.look] ?? '#777';
     rect(box.x0, box.x1, box.z0, box.z1);
+  }
+  // Bounce pads: a pink ring with a white middle, big enough to spot.
+  for (const pad of arena.pads) {
+    b.fillStyle = '#ff3fc8';
+    b.strokeStyle = '#ffffff';
+    b.lineWidth = 1.5;
+    b.beginPath();
+    b.arc(at(pad.x), at(pad.z), 5, 0, Math.PI * 2);
+    b.fill();
+    b.stroke();
+    b.fillStyle = '#ffffff';
+    b.beginPath();
+    b.arc(at(pad.x), at(pad.z), 1.6, 0, Math.PI * 2);
+    b.fill();
   }
 
   return {

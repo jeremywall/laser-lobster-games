@@ -1,6 +1,7 @@
 import type { Arena } from './arena.ts';
-import { isGrounded, JUMP, stepWalk } from './physics.ts';
-import type { Body } from './physics.ts';
+import { floorAt } from './arena.ts';
+import { isGrounded, JUMP, stepFlight } from './physics.ts';
+import type { Body, Flight } from './physics.ts';
 import type { PlayerView } from './shared.ts';
 
 /**
@@ -17,7 +18,8 @@ type Spot = { x: number; y: number; z: number; at: number };
 
 export class Self {
   body: Body;
-  gliding: boolean;
+  /** Floating down, rising off a bounce pad, and when the next pad can throw us. */
+  flight: Flight;
   private arena: Arena;
   private past: Spot[] = [];
 
@@ -25,25 +27,37 @@ export class Self {
     const { x, y, z, vy } = view;
     this.arena = arena;
     this.body = { x, y, z, vy };
-    this.gliding = view.gliding;
+    this.flight = { gliding: view.gliding, rising: false, padReady: 0 };
+  }
+
+  get gliding(): boolean {
+    return this.flight.gliding;
   }
 
   jump(): boolean {
-    if (this.gliding || !isGrounded(this.arena, this.body)) return false;
+    if (this.flight.gliding || this.flight.rising || !isGrounded(this.arena, this.body)) return false;
     this.body.vy = JUMP;
     return true;
   }
 
-  step(move: [number, number], dt: number, now: number): void {
-    if (stepWalk(this.arena, this.body, move[0], move[1], dt, this.gliding)) this.gliding = false;
+  /**
+   * `now` is in milliseconds. `pads` says whether bounce pads work yet. Returns the pad that
+   * threw us this step, or -1.
+   */
+  step(move: [number, number], dt: number, now: number, pads: boolean): number {
+    const pad = stepFlight(this.arena, this.body, this.flight, move[0], move[1], dt, now / 1000, pads);
     const { x, y, z } = this.body;
     this.past.push({ at: now, x, y, z });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
+    return pad;
   }
 
   /** `then` is the moment in our own past that the server's answer is about. */
   correct(view: PlayerView, then: number): void {
-    if (!view.gliding) this.gliding = false;
+    // The server says we've landed. Only believe it once we're down here too: during a bounce
+    // its news is a little old, and it hasn't seen our parachute open yet.
+    const { body } = this;
+    if (!view.gliding && !this.flight.rising && body.y - floorAt(this.arena, body.x, body.z, body.y) < 0.3) this.flight.gliding = false;
     const i = this.past.findIndex((p) => p.at >= then);
     const was = this.past[i];
     if (!was || i === 0) return;

@@ -135,6 +135,8 @@ export interface State {
   pops: [string, number, number, number][];
   /** The Forest's sasquatch, once it's out: [x, y, z, yaw, mode]. Mode 0 is roaring where it came out, 1 hunting. */
   squatch: [number, number, number, number, number] | null;
+  /** Who a bounce pad threw up this tick: [who, index into the map's pads]. */
+  bounces: [string, number][];
   /** Who the sasquatch swiped this tick. */
   swipes: string[];
   /** Shots, rockets or flames that hit the sasquatch this tick, and did nothing: [by, x, y, z]. */

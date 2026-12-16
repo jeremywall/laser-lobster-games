@@ -55,6 +55,12 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse.
 - **Pickups:** every map has 160 pickup spots out in the open, at least 9 units apart.
+- **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
+  come from the seed like everything else, placed after the rest of the map so adding them moved
+  nothing. Each is in the open, at least 20 units from the edge, at least 50 from the next pad
+  (`PAD_SPREAD`), with nothing solid within 5 units of its 4-unit square and no tree trunk
+  within about 7 of its middle (`PAD_ROOM`), so nothing hangs over it. No pickup sits on one. See
+  "Bounce pads" below.
 
 ## Rules
 
@@ -64,6 +70,32 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **Jumping:** high enough to get onto a crate or car, or over a fence (up to about 1.6).
 - **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
   edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
+- **Landing** never hurts, from any height.
+
+### Bounce pads
+
+A bright pink trampoline with yellow springs, a glowing ring round it, and a faint pink beam of
+light above it so you can spot it from far away. Pads show on the minimap as pink dots.
+
+- **The launch:** walk (or jump) onto a pad, within 1.7 units of its middle (`PAD_RADIUS`),
+  and it throws you straight up at 36 units a second (`LAUNCH`). You top out about 27 units up,
+  a little under the drop's 34. The mat squashes and springs back, and it goes "boing".
+- **The parachute** opens by itself just before the top, once you're rising slower than 3 units a
+  second (`CHUTE_OPENS`). It's the drop's parachute: you fall no faster than 7 a second
+  (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
+  5–6 s in the air, so you can glide 40–50 units, straight over buildings, fences and trees.
+- **Landing** packs the parachute away, with no damage, and you're back to normal.
+- **Cooldown:** after you land from a glide, a pad waits 1 s (`PAD_COOLDOWN`) before it throws
+  you again, so you can step off if you land on one. Stand on it longer and up you go again.
+  A normal jump onto a pad doesn't wait.
+- **When:** pads only work during the fight, not while everyone's dropping in. They work for
+  players and bots alike.
+- **Shooting while gliding** is allowed, and you can be shot. Mid-fight, a bounce is a way to
+  escape or to get the drop on someone, and shooting down from the sky is fun. It's fair
+  because someone gliding is easy to hit: they fall slowly and steadily, can't jump or dodge
+  up and down, and stand out against the sky under a big parachute. At the drop nobody can
+  shoot, because the fight hasn't started.
+- **Pickups** can't be grabbed while gliding, same as at the drop.
 
 ### Weapons
 
@@ -304,6 +336,11 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
 - **Getting around:** they head for the zone first, then for pickups they need within 60 units,
   then wander inside the next circle. They strafe while fighting, step around anything in the
   way, hop over low things, and jump and sidestep when stuck.
+- **Bounce pads:** when where they're heading (the zone, a pickup, or a wander spot) is more
+  than 45 units away (`PAD_GOAL`), they take a pad within 35 units (`PAD_REACH`) that's no more
+  than 10 units out of their way (`PAD_DETOUR`), then glide on toward it. That gets them back
+  into the zone or across to a fight over whatever's in the way. While fighting they strafe
+  instead. In bot games, each map sees a handful of bounces.
 - **Aliens:** they shoot whichever is nearest, a person or an alien. They notice about 60% of
   the alien lasers coming at them (`DODGE_SHARE`) from within 14 units, and step sideways out
   of the way.
@@ -331,10 +368,13 @@ the next to work out what happened:
   you or land within 70 units (a whoosh and a heavy thump), and your own shots bouncing off it
   (a dull thud)
 - the sasquatch growling as it hunts (see below)
+- other people bouncing on a pad within 70 units: a springy "boing" that swoops up and wobbles
 
 Some sounds come from elsewhere:
 
 - **Your own shots** play the moment you fire, from `sounds.ts`.
+- **Your own bounce** boings the moment your browser throws you up, not when the server hears
+  about it. Landing after it plays the usual landing thud.
 - **The flamethrower** is a roar that's loudest when it's yours, and quieter for anyone else
   flaming within 40 units.
 - **The sasquatch's growl** warns you it's near, from `sounds.ts` (`growl`), called every frame
@@ -358,6 +398,8 @@ Some sounds come from elsewhere:
 |---|---|---|
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
 | `arena.ts` | `PICKUP_COUNT` | 160 |
+| `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
+| `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` / `DONE_SECONDS` | 12 / 5 / 360 / 7 s |
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
@@ -389,11 +431,13 @@ Some sounds come from elsewhere:
 | `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
 | `cues.ts` | `GROWL_VOLUME` / `GROWL_GAP` / `GROWL_JITTER` / `SNARL_GAP` | faint 0.05, far 0.1, close 0.5 / faint 10 s, far 6 s, close 1.6 s / ±30% / 0.8 s |
 | `bot.ts` | `FLEE_REACH` | 20 |
+| `bot.ts` | `PAD_GOAL` / `PAD_REACH` / `PAD_DETOUR` | 45 / 35 / 10 |
 | `incoming.ts` | `INCOMING_RANGE` / `INCOMING_HOLD` / `INCOMING_FADE` / `INCOMING_MOST` | 60 / 0.25 s / 1.2 s / 6 arcs |
 | `incoming.ts` | `INCOMING_COLORS` | hit `#ff2b2b`, near miss `#ffcf70` |
 | `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
+| `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
 | `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 70 |
 
 ## How it's built
@@ -435,6 +479,12 @@ Some sounds come from elsewhere:
   tick) and `shrugs` (who hit it, and where, for the fur puffs). In `hits` and `outs` it shows
   up as `by: 'sasquatch'`. Your browser doesn't know about the knock back, so it's corrected
   in from the server's answer like any other surprise.
+- **Bounce pads** are in the arena (`pads`, with `padAt` in `arena.ts`). The bounce itself is
+  `stepFlight` in `physics.ts`, shared by the server and your browser: it walks you, packs the
+  parachute away on landing, opens it near the top of a bounce, and throws you off a pad. Each
+  fighter carries a `Flight`: `gliding`, `rising` (thrown up, parachute not open yet), and
+  `padReady` (when a pad can throw them next). Each state carries `bounces` (who a pad threw
+  this tick, and which pad), for the boing and the squash.
 
 ### Your own player
 
@@ -442,6 +492,9 @@ Some sounds come from elsewhere:
   it. Your aim is yours alone, so it never waits for the server.
 - **Corrections:** the server's answer is compared with where you were back then, and any
   difference is blended in gently.
+- **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
+  on a pad. The server's "landed" only packs your parachute away once you're near the ground in
+  your own browser as well, because during a bounce the server's news is a little behind yours.
 - **Your shots** are drawn at once in your browser (tracers, sparks, flash, kick and sound),
   checked against the map and against where you see everyone. Damage only comes from the
   server.
@@ -498,11 +551,21 @@ Some sounds come from elsewhere:
   `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
-  else shows on it, except the UFOs and the sasquatch.
+  else shows on it, except the UFOs and the sasquatch. Bounce pads are pink dots on it.
+- **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
+  Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
+  add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
+  bounce (`PAD_WOBBLE`), and the ring pulses.
 - **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing,
   no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
 
 ## Known issues
+
+- **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
+  the cooldown, being shot while gliding, the boing cue, and a bot using one) but haven't been
+  seen, heard or played in a browser yet, nor tried on a phone or Chromebook. Gliding goes at
+  walking speed like the drop, so a bounce is a straight line over everything rather than
+  faster across open ground.
 
 - **The big maps** have only been drawn in a headless browser, where the busiest views take
   about 100–210 draws (50–130 without shadows) and up to twice the triangles of the old maps.
