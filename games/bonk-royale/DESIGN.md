@@ -392,12 +392,30 @@ Some sounds come from elsewhere:
     about every 0.8 s (`SNARL_GAP`).
   - It doesn't pan left and right, because no sounds in the game do.
 
+## Slanted roofs
+
+Houses (Suburbs), cabins (Forest) and huts (Island) have pitched roofs: houses and cabins a
+ridge along the longer side, huts a four-sided point. They're solid, and the same shape for
+what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena.ts`).
+
+- **Walls** are solid up to `h` (houses 4, cabins 4, huts 3.4). The roof sits on top, rising
+  2.6 (houses), 2.2 (cabins) or 2.6 (huts) and hanging out past the walls by 0.6, 0.7 or 0.9.
+- **Standing:** your feet are on the slope, wherever you are on it (`floorAt`). You can walk up
+  it (a step lifts you up to 0.6, `ROOF_STEP`), and walking down follows it instead of hopping
+  (`roofBelow`, used by `stepWalk`). Off the edge you fall. The server and your own browser
+  (`self.ts`) run the same `stepWalk`, so they agree.
+- **Shooting:** a roof is a solid wedge from the wall top up to the slope, so a shot hits it
+  where it's drawn (`rayHit`). The eave's underside is open: shots pass under it.
+- **Drawing:** the shingles are drawn from both sides, so no roof is ever see-through.
+
 ## Tuning
 
 | Where | Setting | Value |
 |---|---|---|
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
 | `arena.ts` | `PICKUP_COUNT` | 160 |
+| `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
+| `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` / `DONE_SECONDS` | 12 / 5 / 360 / 7 s |
@@ -589,7 +607,9 @@ Some sounds come from elsewhere:
 - **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
   haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
   (size, colours, against a bright sky) is untried.
-- **House roofs:** the top of a pitched roof doesn't stop shots, because houses are solid only
-  up to 5.2 units.
+- **Slanted roofs** (houses, cabins, huts) have tests for standing height, walking up and off,
+  and shots, but haven't been seen or walked on in a browser yet. The underside of a roof is
+  drawn (the shingles show from both sides), but the space under an eave is open: you can walk
+  and shoot under it.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.

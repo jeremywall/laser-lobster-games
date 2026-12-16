@@ -30,8 +30,56 @@ export type Look =
   | 'building' | 'house' | 'shed' | 'crate' | 'rock' | 'car' | 'fence' | 'hedge' | 'hut' | 'cabin' | 'log'
   | 'tower' | 'fountain' | 'bench';
 
-/** Everything solid is a box standing on the ground. */
-export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; look: Look; tint: number }
+/**
+ * A pitched roof on top of a box's walls. It's a solid wedge from `base` (the wall top) up to
+ * the slope: the roof reaches `overhang` past the walls and rises `rise` to a ridge, or a point
+ * for a pyramid. Each slope is a plane `ny·y + nx·x + nz·z <= d`, with ny always 1, so the
+ * roof's height at (x, z) is the lowest of `d - nx·x - nz·z`.
+ */
+export interface Roof {
+  x0: number; x1: number; z0: number; z1: number;
+  base: number;
+  top: number;
+  slopes: [nx: number, nz: number, d: number][];
+}
+/** Everything solid is a box standing on the ground. `h` is the walls' height, and a roof sits on top. */
+export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; look: Look; tint: number; roof?: Roof }
+
+/** The pitched roofs: how high each rises, how far it hangs over the walls, and its shape. */
+export const ROOFS: Partial<Record<Look, { rise: number; overhang: number; pyramid: boolean }>> = {
+  house: { rise: 2.6, overhang: 0.6, pyramid: false },
+  cabin: { rise: 2.2, overhang: 0.7, pyramid: false },
+  hut: { rise: 2.6, overhang: 0.9, pyramid: true },
+};
+
+/** Builds the roof for a box, if its look has one. The ridge runs along the longer side. */
+function roofFor(b: { x0: number; x1: number; z0: number; z1: number; h: number; look: Look }): Roof | undefined {
+  const spec = ROOFS[b.look];
+  if (!spec) return undefined;
+  const { rise, overhang: o } = spec;
+  const [x0, x1, z0, z1] = [b.x0 - o, b.x1 + o, b.z0 - o, b.z1 + o];
+  const [mx, mz, hx, hz] = [(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (z1 - z0) / 2];
+  const top = b.h + rise;
+  const slopes: Roof['slopes'] = [];
+  const along = hx >= hz ? 'x' : 'z';
+  if (spec.pyramid || along === 'x') {
+    const s = rise / hz;
+    slopes.push([0, s, top + s * mz], [0, -s, top - s * mz]);
+  }
+  if (spec.pyramid || along === 'z') {
+    const s = rise / hx;
+    slopes.push([s, 0, top + s * mx], [-s, 0, top - s * mx]);
+  }
+  return { x0, x1, z0, z1, base: b.h, top, slopes };
+}
+
+/** How high a roof is at (x, z), or -1 if that's off its edge. */
+export function roofAt(r: Roof, x: number, z: number): number {
+  if (x <= r.x0 || x >= r.x1 || z <= r.z0 || z >= r.z1) return -1;
+  let y = r.top;
+  for (const [nx, nz, d] of r.slopes) y = Math.min(y, d - nx * x - nz * z);
+  return y;
+}
 export interface Tree { x: number; z: number; size: number; kind: 'pine' | 'round' | 'palm' }
 /** Flat ground markings, drawn but not solid. */
 export interface Strip { x0: number; x1: number; z0: number; z1: number; look: 'road' | 'sidewalk' | 'lawn' | 'sand' | 'path' }
@@ -99,8 +147,10 @@ export function buildArena(kind: MapKind, seed: number): Arena {
 
   /** Adds a box centred on (x, z) if there's room, keeping `gap` from everything else. */
   const box = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap = 0): boolean => {
-    const b = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint() };
+    const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint() };
     if (!isClear(a, b.x0, b.x1, b.z0, b.z1, gap)) return false;
+    const roof = roofFor(b);
+    if (roof) b.roof = roof;
     a.boxes.push(b);
     return true;
   };
@@ -276,7 +326,7 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
           for (let n = 0; n < 3; n++) tree(x + between(-6, 6), z + between(-4, 4), between(1, 1.4), 'round', 3.5);
           continue;
         }
-        box(x, z, 10, 10, 5.2, 'house', 1);
+        box(x, z, 10, 10, 4, 'house', 1);
         const back = z + facing * 5;
         if (random() < 0.5) box(x + between(-4, 4), back + facing * between(5, 10), 3, 3, 2.4, 'shed', 1.5);
         // Fences between back yards, low enough to hop over.
@@ -297,9 +347,31 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
 export function floorAt(a: Arena, x: number, z: number, y: number): number {
   let floor = 0;
   for (const s of a.boxes) {
+    if (s.roof) {
+      // A slope is walked up and down, so it lifts you a little further than a ledge does.
+      const top = roofAt(s.roof, x, z);
+      if (top > floor && y >= top - ROOF_STEP) floor = top;
+    }
     if (s.h > floor && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && y >= s.h - 0.3) floor = s.h;
   }
   return floor;
+}
+
+/** How far up a roof's slope one step can lift you. */
+const ROOF_STEP = 0.6;
+
+/**
+ * If you were standing on a roof and its surface now drops away under (x, z) by no more than a
+ * step, the height to follow it down to. Otherwise -1.
+ */
+export function roofBelow(a: Arena, x: number, z: number, y: number): number {
+  let best = -1;
+  for (const s of a.boxes) {
+    if (!s.roof) continue;
+    const top = roofAt(s.roof, x, z);
+    if (top >= 0 && top <= y && top >= y - ROOF_STEP && top > best) best = top;
+  }
+  return best;
 }
 
 /** Moves something out of walls and trees, and back onto the map. Returns true if it got pushed. */
@@ -355,6 +427,29 @@ export function pushOut(a: Arena, b: { x: number; y: number; z: number }, radius
   return pushed;
 }
 
+/** How far a ray goes before it hits a roof's wedge, or `max` if it doesn't. */
+function roofHit(r: Roof, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
+  let from = 0;
+  let to = max;
+  // Each plane is `n·p <= d`: the sides and floor of the wedge, then the slopes.
+  const planes: [number, number, number, number][] = [
+    [1, 0, 0, r.x1], [-1, 0, 0, -r.x0], [0, 0, 1, r.z1], [0, 0, -1, -r.z0], [0, -1, 0, -r.base],
+    ...r.slopes.map(([nx, nz, d]) => [nx, 1, nz, d] as [number, number, number, number]),
+  ];
+  for (const [nx, ny, nz, d] of planes) {
+    const slow = nx * dx + ny * dy + nz * dz;
+    const room = d - (nx * ox + ny * oy + nz * oz);
+    if (Math.abs(slow) < 1e-9) {
+      if (room < 0) return max;
+      continue;
+    }
+    if (slow > 0) to = Math.min(to, room / slow);
+    else from = Math.max(from, room / slow);
+  }
+  // Starting inside (pressed up against it) shouldn't stop every shot.
+  return from <= to && from > 0 ? from : max;
+}
+
 /**
  * How far a ray goes before it hits the ground, a box, or a tree trunk, up to `max`.
  * `d` must be a unit vector.
@@ -366,7 +461,8 @@ export function rayHit(a: Arena, ox: number, oy: number, oz: number, dx: number,
   const [ex, ez] = [ox + dx * best, oz + dz * best];
   const [minX, maxX, minZ, maxZ] = [Math.min(ox, ex), Math.max(ox, ex), Math.min(oz, ez), Math.max(oz, ez)];
   for (const s of a.boxes) {
-    if (s.x1 < minX || s.x0 > maxX || s.z1 < minZ || s.z0 > maxZ) continue;
+    const reach = s.roof ?? s;
+    if (reach.x1 < minX || reach.x0 > maxX || reach.z1 < minZ || reach.z0 > maxZ) continue;
     let from = 0;
     let to = best;
     for (const [o, d, min, maxV] of [[ox, dx, s.x0, s.x1], [oy, dy, 0, s.h], [oz, dz, s.z0, s.z1]] as const) {
@@ -382,6 +478,7 @@ export function rayHit(a: Arena, ox: number, oy: number, oz: number, dx: number,
     // Starting inside a box (pressed up against it) shouldn't stop every shot.
     const inside = ox > s.x0 && ox < s.x1 && oz > s.z0 && oz < s.z1 && oy < s.h;
     if (from <= to && !inside) best = Math.min(best, from);
+    if (s.roof) best = Math.min(best, roofHit(s.roof, ox, oy, oz, dx, dy, dz, best));
   }
   const flat = dx * dx + dz * dz;
   if (flat > 1e-9) {

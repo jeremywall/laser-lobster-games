@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, INLAND, SHORE, isFree, seeded, trunkHeight } from './arena.ts';
+import { HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
@@ -100,7 +100,6 @@ class Faces {
     this.top(x0, x1, y1, z0, z1);
   }
 
-  /** A pitched roof over a rectangle, with the ridge along its longer side. */
   /** A pitched roof over a rectangle, with the ridge along its longer side. `tile` is the size of one texture repeat. */
   roof(b: { x0: number; x1: number; z0: number; z1: number }, y: number, rise: number, overhang: number, tile = 2) {
     const x0 = b.x0 - overhang;
@@ -430,11 +429,11 @@ export function createWorld(arena: Arena, fancy: boolean): World {
         break;
       }
       case 'house': {
-        const wallTop = h - 1.2;
+        const wallTop = h;
         siding.setColor(pick(HOUSE, b.tint));
         siding.sides(x0, x1, 0, wallTop, z0, z1, 3.4);
         roofs.setColor(pick(ROOF, b.tint));
-        roofs.roof(b, wallTop, 2.6, 0.6);
+        roofs.roof(b, wallTop, ROOFS.house!.rise, ROOFS.house!.overhang);
         plain.setColor(0x6b4a32);
         plain.box(mx - 0.6, mx + 0.6, 0, 2.2, z0 - 0.08, z1 + 0.08);
         lamps.setColor(0xd9b23a);
@@ -459,7 +458,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
           return mergeGeometries(geometries);
         }));
         roofs.setColor(0x4a5a46);
-        roofs.roof(b, h, 2.2, 0.7);
+        roofs.roof(b, h, ROOFS.cabin!.rise, ROOFS.cabin!.overhang);
         plain.setColor(0x3b2a1c);
         plain.box(mx - 0.6, mx + 0.6, 0, 2.2, z0 - 0.25, z1 + 0.25);
         break;
@@ -468,7 +467,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
         wood.setColor(0xd2a676);
         wood.sides(x0, x1, 0, h, z0, z1, 2);
         roofs.setColor(0xe0c27a);
-        roofs.pyramid(x0 - 0.9, x1 + 0.9, z0 - 0.9, z1 + 0.9, h, h + 2.6, 1.2);
+        roofs.pyramid(x0 - ROOFS.hut!.overhang, x1 + ROOFS.hut!.overhang, z0 - ROOFS.hut!.overhang, z1 + ROOFS.hut!.overhang, h, h + ROOFS.hut!.rise, 1.2);
         plain.setColor(0x4a3423);
         plain.box(mx - 0.7, mx + 0.7, 0, 2.2, z0 - 0.08, z1 + 0.08);
         break;
@@ -613,7 +612,9 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   const glossy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.15 });
   const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.2 });
   const glowing = new THREE.MeshBasicMaterial({ vertexColors: true });
+  // Seen from every side, so no roof is ever see-through.
   const shingleMaterial = surfaceMaterial(look.shingles, 0.9);
+  shingleMaterial.side = THREE.DoubleSide;
   const meshes: [Faces, THREE.Material][] = [
     [office, surfaceMaterial(look.office, 1)], [shops, surfaceMaterial(look.shop, 1)], [siding, surfaceMaterial(look.siding, 1)],
     [roofs, shingleMaterial], [hedges, surfaceMaterial(look.leaves, 0.95)], [wood, surfaceMaterial(look.boards, 0.9)], [plain, solid(0.75)],

@@ -1,4 +1,4 @@
-import { floorAt, padAt, pushOut, rayHit } from './arena.ts';
+import { floorAt, padAt, pushOut, rayHit, roofBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
 
 /**
@@ -48,9 +48,16 @@ export const isGrounded = (a: Arena, b: Body) => b.vy <= 0 && b.y - floorAt(a, b
  * Returns true on the step that lands on something.
  */
 export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, glide: boolean): boolean {
+  const [ox, oz] = [b.x, b.z];
   b.x += dx * WALK_SPEED * dt;
   b.z += dz * WALK_SPEED * dt;
+  const standing = b.vy <= 0 && b.y - floorAt(a, ox, oz, b.y) < 0.05;
   pushOut(a, b, RADIUS);
+  // Walking down a slanted roof follows it, rather than dropping off every step.
+  if (standing && !glide) {
+    const down = roofBelow(a, b.x, b.z, b.y);
+    if (down >= 0) b.y = down;
+  }
   const floor = floorAt(a, b.x, b.z, b.y);
   b.vy -= GRAVITY * dt;
   if (glide) b.vy = Math.max(b.vy, -GLIDE_FALL);
