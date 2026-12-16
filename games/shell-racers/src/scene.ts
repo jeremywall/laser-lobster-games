@@ -121,7 +121,10 @@ export function createWorld(): THREE.Group {
   trunks.count = crowns.count = placed;
   world.add(trunks, crowns);
 
-  world.add(new THREE.HemisphereLight(0xffffff, 0x4a8a4a, 1.9), Object.assign(new THREE.DirectionalLight(0xffffff, 1.6), { position: new THREE.Vector3(60, 120, 40) }));
+  // `position` is read-only on Object3D, so it can't go through Object.assign.
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(60, 120, 40);
+  world.add(new THREE.HemisphereLight(0xffffff, 0x4a8a4a, 1.9), sun);
   return world;
 }
 
