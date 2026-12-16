@@ -1,8 +1,10 @@
 import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
   id: 'bonk-city',
   name: 'Bonk City',
+  version: pkg.version,
   tagline: 'Ride motorcycles, grab coins, bonk your friends, and watch out for cars!',
   emoji: '🏍️',
   about:

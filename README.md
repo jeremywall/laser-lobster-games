@@ -34,8 +34,8 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 
 ## Add a game
 
-1. Copy `games/bubble-zap`, then change the name in `package.json` and the
-   details in `manifest.ts`. Those details fill the game's card in the game
+1. Copy `games/bubble-zap`, then change the name in `package.json` (and set its
+   `version` to `1.0.0`) and the details in `manifest.ts`. Those details fill the game's card in the game
    browser: `tags` puts it on shelves (reuse tags other games have), `colors`
    paints its card, `about` goes in its details panel, and `added` (today's date)
    gives it a New badge and a turn in the spotlight.
@@ -73,10 +73,43 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 | `ALLOWED_ORIGINS` | same site only | e.g. `https://laserlobster.com` |
 | `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` |
 
+## Versions
+
+The platform's version is in the root `package.json`, and each game's is in its own
+`package.json`. A bug fix raises the last number and a feature the middle one; see
+"Versions" in `CLAUDE.md`.
+
+The home and lobby pages end with a quiet line like `v1.2.0 · build 305f23b · beta`: the
+platform version, the git commit it was built from, and the environment. A local build says
+`dev` instead of a build. Any environment other than prod also gets a badge, such as **BETA**.
+A game's version is in its details panel and beside its name while playing. The server's
+`/version` returns all of it as JSON:
+
+```json
+{ "version": "1.2.0", "build": "305f23b", "builtAt": "2026-12-16T03:52:00.000Z",
+  "environment": "beta", "games": { "bubble-zap": "1.0.0" } }
+```
+
 ## Deploy
 
-The `Dockerfile` builds the website and runs the server, which serves the site, `/ws`
-and `/health` from one address. It is set up for Railway (deploys from the Dockerfile).
+The `Dockerfile` builds the website and runs the server, which serves the site, `/ws`,
+`/health` and `/version` from one address. It is set up for Railway (deploys from the
+Dockerfile).
+
+There are two Railway environments:
+
+| Site | Railway environment | Deploys from |
+|---|---|---|
+| beta.laserlobster.com | `beta` | `main` |
+| play.laserlobster.com | `prod` | `release` |
+
+Every merge to `main` goes to beta. A "Release to prod" pull request from `main` into `release`
+is always open and lists what's waiting; merge it once beta looks good, and prod updates. Each
+release gets a tag and a GitHub Release. See "Releasing" in `docs/HARNESS.md`.
+
+Railway passes `RAILWAY_GIT_COMMIT_SHA` and `RAILWAY_ENVIRONMENT_NAME` to the build because the
+Dockerfile declares them as `ARG`s. The build bakes them into the website and writes them to
+`apps/web/dist/build.json`, which the server reads for `/version`.
 
 Try it locally:
 

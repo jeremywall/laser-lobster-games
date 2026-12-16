@@ -6,6 +6,9 @@ The simplest game in the arcade, and the example to copy when starting a new one
 1 to 8 players, with bots.
 In the game browser it's tagged Party and Quick (`src/manifest.ts`).
 
+Its version is in `package.json`, read by `src/manifest.ts`. The game browser shows it in the
+game's details panel, and it's beside the game's name at the top while playing.
+
 ## A round
 
 | Phase | How long | What happens |

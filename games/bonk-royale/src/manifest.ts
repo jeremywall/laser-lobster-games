@@ -1,8 +1,10 @@
 import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
   id: 'bonk-royale',
   name: 'Bonk Royale',
+  version: pkg.version,
   tagline: 'Drop in, grab gear, and be the last one standing. Ammo never runs out!',
   emoji: '🎯',
   about:

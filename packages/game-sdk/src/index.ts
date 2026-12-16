@@ -19,6 +19,12 @@ export interface GameManifest {
   /** Kebab-case and unique, e.g. "bubble-zap". */
   id: string;
   name: string;
+  /**
+   * The game's version, like '1.2.0'. Keep it in the game's package.json and read it from
+   * there: `import pkg from '../package.json' with { type: 'json' }`, then `version: pkg.version`.
+   * The game browser and the top bar while playing show it.
+   */
+  version: string;
   /** One short sentence saying what you do. */
   tagline: string;
   /** Shown on the game's card. */

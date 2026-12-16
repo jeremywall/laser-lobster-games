@@ -1,8 +1,10 @@
 import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
   id: 'kitty-dungeon',
   name: 'Itty Bitty Kitty Dungeon',
+  version: pkg.version,
   tagline: 'Find the way out of a dark maze. Watch out for the monsters… they’re kittens!',
   emoji: '🐱',
   about:

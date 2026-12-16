@@ -22,6 +22,19 @@ Keep it in sync:
   template.
 - **The doc and the code disagree:** the code is the truth. Fix the doc and mention it.
 
+## Versions
+
+The platform (the site and server, everything in `apps/` and `packages/`) has one version, in
+the root `package.json`. Each game has its own, in its `package.json`; its manifest reads it from
+there. Every pull request bumps what it changes, in the same change:
+
+- **A bug fix** raises the last number: `1.0.0` → `1.0.1`.
+- **A feature or new content** raises the middle number and resets the last: `1.0.1` → `1.1.0`.
+- **A PR that changes a game** bumps that game's version. **A PR that changes `apps/` or
+  `packages/`** bumps the platform version. A PR that changes both bumps both.
+- **A new game** starts at `1.0.0`.
+- Changes only to docs, tests or the harness don't need a bump.
+
 ## Work comes from issues
 
 Every change starts as a GitHub issue, and Claude works it in GitHub Actions. How that runs is
@@ -31,7 +44,8 @@ in `docs/HARNESS.md`; keep that file in sync when you change the harness workflo
   `ticket:feature` and `ticket:harness` (changes to the harness itself). Issues hold games not
   yet built; `DESIGN.md` holds games that exist.
 - **Building a game:** carry the issue's idea into the new game's `DESIGN.md`.
-- **Pull requests:** one per issue, ending with `Closes #<number>`.
+- **Pull requests:** one per issue, ending with `Closes #<number>`. Bump versions as in
+  "Versions" above, and say in the pull request which versions changed.
 - **Unclear tickets:** ask on the issue instead of guessing at anything a player would notice.
 - **Never merge** a pull request or push to `main`. A person reviews and merges.
 

@@ -177,6 +177,7 @@ function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; 
         <Chips game={game} />
         <p>{game.about ?? game.tagline}</p>
         {!game.bots && room.bots > 0 && <p className="hint">Bots can’t play this one.</p>}
+        <p className="details-version">Version {game.version}</p>
         <div className="details-actions">
           <PlayButton game={game} room={room} onStart={() => dialog.current?.close()} />
           <button className="button is-quiet" onClick={() => dialog.current?.close()}>Back</button>
