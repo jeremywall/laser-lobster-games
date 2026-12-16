@@ -1,8 +1,8 @@
 import type { GameManifest } from '@lobster/game-sdk';
 
 export const manifest: GameManifest = {
-  id: 'shell-racers',
-  name: 'Shell Racers',
+  id: 'road-rascals',
+  name: 'Road Rascals',
   tagline: 'Race turtle karts around the track, grab item boxes, and slip up your friends!',
   emoji: '🐢',
   about:

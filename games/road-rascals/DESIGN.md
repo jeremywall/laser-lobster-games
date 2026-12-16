@@ -1,4 +1,4 @@
-# Shell Racers
+# Road Rascals
 
 Turtle karts race round a closed track with item boxes. Three laps, and everyone's place is shown
 live.
@@ -142,6 +142,6 @@ The track's control points are `POINTS` in `src/track.ts`.
 
 ## Known issues
 
-- Shell Racers hasn't been play-tested by a person yet. Check the feel of steering, how fast bots
+- Road Rascals hasn't been play-tested by a person yet. Check the feel of steering, how fast bots
   are, and how it looks on touch screens.
 - You can't see other players' held items, so bananas come as a surprise (on purpose).

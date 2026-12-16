@@ -224,9 +224,9 @@ importers:
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@lobster/shell-racers':
+      '@lobster/road-rascals':
         specifier: workspace:*
-        version: link:../../games/shell-racers
+        version: link:../../games/road-rascals
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
@@ -266,9 +266,9 @@ importers:
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
-      '@lobster/shell-racers':
+      '@lobster/road-rascals':
         specifier: workspace:*
-        version: link:../../games/shell-racers
+        version: link:../../games/road-rascals
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
@@ -356,7 +356,7 @@ importers:
         specifier: ^0.187.0
         version: 0.187.0
 
-  games/shell-racers:
+  games/road-rascals:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*

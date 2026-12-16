@@ -5,7 +5,7 @@ import { manifest as bonkCity } from '@lobster/bonk-city/manifest';
 import { manifest as bonkHideSeek } from '@lobster/bonk-hide-seek/manifest';
 import { manifest as kittyDungeon } from '@lobster/kitty-dungeon/manifest';
 import { manifest as turdToss } from '@lobster/turd-toss/manifest';
-import { manifest as shellRacers } from '@lobster/shell-racers/manifest';
+import { manifest as roadRascals } from '@lobster/road-rascals/manifest';
 import { manifest as noReloadRumble } from '@lobster/no-reload-rumble/manifest';
 
 export interface GameEntry {
@@ -16,7 +16,7 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
-  { manifest: shellRacers, load: () => import('@lobster/shell-racers/client') },
+  { manifest: roadRascals, load: () => import('@lobster/road-rascals/client') },
   { manifest: turdToss, load: () => import('@lobster/turd-toss/client') },
   { manifest: noReloadRumble, load: () => import('@lobster/no-reload-rumble/client') },
   { manifest: bonkCity, load: () => import('@lobster/bonk-city/client') },
