@@ -187,8 +187,20 @@ function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; 
   );
 }
 
-export function GameBrowser({ room }: { room: Room }) {
-  const [query, setQuery] = useState('');
+/** The "Find a game" box. It sits at the top of the lobby page, and the browser below filters by it. */
+export function GameSearch({ query, onChange }: { query: string; onChange: (query: string) => void }) {
+  return (
+    <search className="browser-search">
+      <label htmlFor="game-search" className="visually-hidden">Find a game</label>
+      <input
+        id="game-search" type="search" placeholder="🔎 Find a game" value={query} autoComplete="off"
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </search>
+  );
+}
+
+export function GameBrowser({ room, query }: { room: Room; query: string }) {
   const [open, setOpen] = useState<string | null>(null);
   // Read once: it only changes after a game, and the lobby page reopens then.
   const [rows] = useState(() => shelves(loadPlayed()));
@@ -202,14 +214,6 @@ export function GameBrowser({ room }: { room: Room }) {
 
   return (
     <div className="browser">
-      <div className="browser-search">
-        <label htmlFor="game-search" className="visually-hidden">Find a game</label>
-        <input
-          id="game-search" type="search" placeholder="🔎 Find a game" value={query} autoComplete="off"
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-
       <div className="browser-list" ref={list}>
         {results ? (
           <section className="shelf" aria-labelledby="results-title">
