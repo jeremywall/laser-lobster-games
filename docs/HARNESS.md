@@ -14,6 +14,9 @@ Keep this file in sync with the workflows, the same way each game keeps its `DES
    editing an issue does nothing.
 3. **`harness.yml` runs.** It takes the oldest open issue labeled `harness:ready`, swaps that
    label for `harness:in-progress`, and runs Claude Code on the branch `harness/issue-<number>`.
+   The model comes from the issue's labels: Opus (`claude-opus-5-5`) for `ticket:new-game` and
+   `ticket:feature`, which are big and open-ended, and Sonnet (`claude-sonnet-5-5`) for
+   everything else.
 4. **Claude works the issue.** It follows CLAUDE.md, runs typecheck, tests and build, pushes,
    and opens a pull request that closes the issue. The pull request is opened by `claude[bot]`,
    so `checks.yml` runs on it.
@@ -93,7 +96,8 @@ Done once, by the repo owner:
 - **Minutes.** The repository is private, so runs count against the 2,000 free Actions minutes a
   month. A ticket takes roughly 10–30 minutes.
 - **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code. A
-  run that hits the limit fails and is labeled `harness:failed`.
+  run that hits the limit fails and is labeled `harness:failed`. Opus runs (new games and
+  features) use the limits up faster than Sonnet runs.
 - **No browser checks yet.** Claude checks with typecheck, tests and build only. Playing the
   game is up to the reviewer.
 - **Tokens.** Checkout runs with `persist-credentials: false`, so git pushes with the Claude
