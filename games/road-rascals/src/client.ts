@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { ClientGame } from '@lobster/game-sdk';
 import { createControls } from './controls.ts';
 import { cuesFor } from './cues.ts';
-import { angleTo } from './physics.ts';
+import { angleTo, BUMP_FELT } from './physics.ts';
+import type { Body } from './physics.ts';
 import { Self } from './self.ts';
 import { LAPS, TICK_MS } from './shared.ts';
 import type { Action, Item, KartView, State } from './shared.ts';
@@ -30,6 +31,15 @@ const REPEAT_MS = 400;
 /** Your own kart is driven in steps no longer than this, however slow the frames. */
 const STEP_S = 1 / 45;
 const ICONS: Record<Item, string> = { boost: '🚀', banana: '🍌', shield: '🛡️' };
+/** A bump's jolt and the camera's shake fade at these rates per second. */
+const JOLT_FADE = 6;
+const SHAKE_FADE = 8;
+/** How far the camera shakes on your hardest bump, in units. */
+const SHAKE_SIZE = 0.35;
+/** A closing speed this big gives the biggest jolt. */
+const HARD_HIT = 25;
+/** The server's word on a bump we already showed ourselves is ignored for this long. */
+const OWN_BUMP_MS = 500;
 const NAMES: Record<Item, string> = { boost: 'speed boost', banana: 'banana', shield: 'shield' };
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
@@ -133,6 +143,12 @@ export const game: ClientGame<State, Action> = {
       label?: THREE.Sprite;
       x: number;
       z: number;
+      /** How many bumps we've shown for it, and how much it's still jolting (0 to 1). */
+      bumps: number;
+      jolt: number;
+      /** A bump the server told us about, waiting until the moment it's drawn at. */
+      joltAt: number;
+      joltSize: number;
     }
     const tagPos = new THREE.Vector3();
     const karts = new Map<string, Drawn>();
@@ -153,7 +169,7 @@ export const game: ClientGame<State, Action> = {
         labelOf = label;
       }
       scene.add(kart.root);
-      d = { kart, vehicle: k.vehicle, yaw: 0, lean: 0, turn: 0, near: undefined, puff: 0, label: labelOf, x: NaN, z: NaN };
+      d = { kart, vehicle: k.vehicle, yaw: 0, lean: 0, turn: 0, near: undefined, puff: 0, label: labelOf, x: NaN, z: NaN, bumps: k.bumps, jolt: 0, joltAt: 0, joltSize: 0 };
       karts.set(k.id, d);
       return d;
     }
@@ -236,6 +252,9 @@ export const game: ClientGame<State, Action> = {
     const sentTimes = new Map<number, number>();
     /** How old the server's answers are, in milliseconds. */
     let lag = 80;
+    /** When our own kart last bumped someone in the browser, so the server's echo isn't played twice. */
+    let ownBumpAt = -Infinity;
+    let shake = 0;
 
     function useItem() {
       if (latest?.phase === 'play' && latest.held) send({ press: 'item' });
@@ -301,6 +320,13 @@ export const game: ClientGame<State, Action> = {
       delay += Math.max(-30 * dt, Math.min(150 * dt, wantDelay - delay));
       const when = serverNow(now) - delay;
       while (history.length > 2 && history[1]!.at < when) history.shift();
+      // Where the others are drawn, so our own kart bumps off them, not off where they were.
+      const others: Body[] = [];
+      for (const k of state.karts) {
+        if (k.id === me) continue;
+        const spot = spotAt(k.id, when);
+        if (spot) others.push({ ...spot });
+      }
 
       for (const k of state.karts) {
         const d = drawnFor(k);
@@ -310,7 +336,15 @@ export const game: ClientGame<State, Action> = {
           if (driving(state, mine)) {
             if (!self) self = new Self(mine);
             // Small steps, however slow the frames are, so we drive like the server does.
-            for (let left = dt; left > 1e-6; left -= STEP_S) self.step(drive, Math.min(left, STEP_S), now);
+            let hit = -1;
+            for (let left = dt; left > 1e-6; left -= STEP_S) hit = Math.max(hit, self.step(drive, Math.min(left, STEP_S), now, others));
+            if (hit >= BUMP_FELT && now - ownBumpAt > OWN_BUMP_MS / 2) {
+              play('bump');
+              const size = Math.min(1, hit / HARD_HIT);
+              d.jolt = Math.max(d.jolt, size);
+              shake = Math.max(shake, size);
+              ownBumpAt = now;
+            }
             at = self.body;
           } else {
             self = null;
@@ -329,6 +363,22 @@ export const game: ClientGame<State, Action> = {
           at = spotAt(k.id, when);
         }
         if (!at) continue;
+        // A bump from the server: jolt when the kart is drawn at that moment (now for our own).
+        if (k.bumps > d.bumps) {
+          d.bumps = k.bumps;
+          if (k.id !== me) {
+            d.joltAt = now + delay;
+            d.joltSize = Math.min(1, k.hit / HARD_HIT);
+          } else if (now - ownBumpAt > OWN_BUMP_MS) {
+            d.jolt = Math.max(d.jolt, Math.min(1, k.hit / HARD_HIT));
+            shake = Math.max(shake, d.jolt);
+          }
+        }
+        if (d.joltAt > 0 && now >= d.joltAt) {
+          d.jolt = Math.max(d.jolt, d.joltSize);
+          d.joltAt = 0;
+        }
+        d.jolt *= Math.exp(-dt * JOLT_FADE);
         const spinning = k.slip > 0;
         const jumped = Number.isNaN(d.x) || Math.hypot(at.x - d.x, at.z - d.z) > 20;
         const yawRate = jumped || dt <= 0 || spinning ? 0 : angleTo(d.yaw, at.yaw) / dt;
@@ -339,13 +389,14 @@ export const game: ClientGame<State, Action> = {
         kart.root.position.set(at.x, 0, at.z);
         kart.root.rotation.y = at.yaw;
         kart.body.rotation.y = spinning ? now / 60 : 0;
-        kart.body.position.y = spinning ? 0.3 + Math.abs(Math.sin(now / 90)) * 0.5 : 0;
+        kart.body.position.y = (spinning ? 0.3 + Math.abs(Math.sin(now / 90)) * 0.5 : 0) + d.jolt * 0.35 * Math.abs(Math.sin(now / 45));
         // Lean out of the corner, and turn the front wheels into it.
         const ease = 1 - Math.exp(-dt * 8);
         const leanWant = Math.max(-MAX_LEAN, Math.min(MAX_LEAN, -yawRate * Math.abs(at.speed) * 0.0025));
         d.lean += (leanWant - d.lean) * ease;
         d.turn += (Math.max(-1, Math.min(1, yawRate / 2.3)) * MAX_WHEEL_TURN - d.turn) * ease;
-        kart.body.rotation.z = d.lean;
+        kart.body.rotation.z = d.lean + d.jolt * 0.18 * Math.sin(now / 28);
+        kart.body.rotation.x = d.jolt * 0.1 * Math.sin(now / 37);
         kart.steer(d.turn);
         kart.bubble.visible = k.shield;
         kart.flame.visible = k.boost > 0;
@@ -397,6 +448,12 @@ export const game: ClientGame<State, Action> = {
         if (!camPos || camPos.distanceTo(want) > 60) camPos = want.clone();
         camPos.lerp(want, 1 - Math.exp(-dt * 9));
         camera.position.copy(camPos);
+        // A gentle shake when we're bumped.
+        shake *= Math.exp(-dt * SHAKE_FADE);
+        if (shake > 0.01) {
+          camera.position.x += Math.sin(now / 23) * shake * SHAKE_SIZE;
+          camera.position.y += Math.sin(now / 31) * shake * SHAKE_SIZE * 0.6;
+        }
         const look = new THREE.Vector3(shown.x + Math.sin(camYaw) * 9, 1.5, shown.z + Math.cos(camYaw) * 9);
         if (first) camLook.copy(look);
         camLook.lerp(look, 1 - Math.exp(-dt * 10));
@@ -499,7 +556,12 @@ export const game: ClientGame<State, Action> = {
       update(state) {
         const now = performance.now();
         const before = latest;
-        if (before) for (const cue of cuesFor(before, state, me)) play(cue);
+        if (before) {
+          for (const cue of cuesFor(before, state, me)) {
+            // We already made the noise when our own kart bumped in the browser.
+            if (cue !== 'bump' || now - ownBumpAt > OWN_BUMP_MS) play(cue);
+          }
+        }
         latest = state;
         if (before && before.phase === 'ready' && state.phase === 'play') self = null;
 
@@ -531,8 +593,8 @@ export const game: ClientGame<State, Action> = {
             slack.x += x - self.body.x;
             slack.z += z - self.body.z;
             slack.yaw += yaw - self.body.yaw;
-            // A sudden big move (a bump, or back to the track) is shown as it is.
-            if (Math.hypot(slack.x, slack.z) > 8) slack = { x: 0, z: 0, yaw: 0 };
+            // Bumps we didn't see coming are blended in; only a jump across the track is shown as it is.
+            if (Math.hypot(slack.x, slack.z) > 16) slack = { x: 0, z: 0, yaw: 0 };
           }
         }
 
