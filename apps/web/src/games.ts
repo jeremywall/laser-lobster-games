@@ -31,8 +31,6 @@ export const findGame = (id: string) => games.find((g) => g.manifest.id === id);
 const DAY = 86_400_000;
 /** Games added this many days ago or less get a New badge. */
 const NEW_FOR_DAYS = 21;
-/** The spotlight cycles through at most this many of the newest games. */
-const SPOTLIGHT_COUNT = 5;
 /** A tag gets its own shelf once this many games have it. The rest are under All games. */
 const MIN_SHELF = 2;
 const PLAYED_KEY = 'laser-lobster-played';
@@ -44,8 +42,6 @@ export const isNew = (g: GameManifest, now = Date.now()) =>
 
 /** Newest first; games without a date go last, in registry order. */
 export const newestFirst = () => [...games].sort((a, b) => addedTime(b.manifest) - addedTime(a.manifest));
-
-export const spotlightGames = () => newestFirst().slice(0, SPOTLIGHT_COUNT);
 
 /** The card's two colours, made up from the id when the game has none. */
 export function gameColors(g: GameManifest): [string, string] {
