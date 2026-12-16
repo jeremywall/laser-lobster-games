@@ -46,6 +46,23 @@ export interface GameManifest {
   bots?: boolean;
   /** Set this if the game makes noise, so players get a mute button. */
   sound?: boolean;
+  /**
+   * Settings for testing, such as forcing a rare event. Only the host sees them, and only on a
+   * server with test tools turned on (the beta site). The game reads the picks from
+   * `ctx.testOptions`.
+   */
+  testOptions?: TestOption[];
+}
+
+/** One test setting, shown as a drop-down. */
+export interface TestOption {
+  /** The key in `ctx.testOptions`. */
+  key: string;
+  label: string;
+  /** The first choice is the default, and must mean normal play. */
+  choices: { value: string; label: string }[];
+  /** A note shown beside the option while option `key` isn't one of `values`. */
+  needs?: { key: string; values: string[]; note: string };
 }
 
 export interface GameResult {
@@ -56,6 +73,11 @@ export interface GameResult {
 export interface GameContext {
   /** Players still in this round. Shrinks if someone leaves. */
   readonly players: readonly Player[];
+  /**
+   * The host's picks for the manifest's `testOptions`, by key. Only valid choices that aren't the
+   * default are here, and it's always empty unless the server has test tools turned on.
+   */
+  readonly testOptions: Readonly<Record<string, string>>;
   /** Send every player their current view(). Call it after changing state. */
   sync(): void;
   /** Like setTimeout, but cleaned up when the round ends. Returns a cancel function. */

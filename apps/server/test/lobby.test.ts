@@ -12,7 +12,12 @@ import { HOST_GRACE_MS, LEAVE_GRACE_MS } from '../src/lobby.ts';
 let ctx: GameContext;
 let ticks = 0;
 const testGame: ServerGame = {
-  manifest: { id: 'test', name: 'Test', version: '1.0.0', tagline: '', emoji: '', minPlayers: 2, maxPlayers: 8 },
+  manifest: {
+    id: 'test', name: 'Test', version: '1.0.0', tagline: '', emoji: '', minPlayers: 2, maxPlayers: 8,
+    testOptions: [
+      { key: 'boss', label: 'Boss', choices: [{ value: 'random', label: 'Random' }, { value: 'always', label: 'Always' }] },
+    ],
+  },
   create(context) {
     ctx = context;
     ctx.every(1_000, () => { ticks++; });
@@ -272,4 +277,36 @@ test('messages from browsers are checked', () => {
   for (const bad of ['', 'null', '[]', '{"type":"nope"}', '{"type":"join"}', '{"type":"lock","locked":1}', '{"type":"bots","count":1.5}']) {
     assert.equal(parseClientMessage(bad), null);
   }
+});
+
+test('test options reach the game only when the server has test tools on', () => {
+  const sent = { boss: 'always', sneaky: 'yes' };
+  const a = host();
+  join(a.lobby.code);
+  assert.equal(a.lobby.testTools, false);
+  a.do({ type: 'start', gameId: 'test', testOptions: sent });
+  assert.ok(a.lobby.game);
+  assert.deepEqual(ctx.testOptions, {});
+
+  hub = new Hub([testGame], { testTools: true });
+  const b = host();
+  const friend = join(b.lobby.code);
+  assert.equal(b.lobby.testTools, true);
+  // Only the host's start counts.
+  friend.do({ type: 'start', gameId: 'test', testOptions: sent });
+  assert.equal(b.lobby.game, null);
+  b.do({ type: 'start', gameId: 'test', testOptions: sent });
+  assert.deepEqual(ctx.testOptions, { boss: 'always' }); // Unknown options are dropped.
+  b.do({ type: 'endGame' }).do({ type: 'start', gameId: 'test', testOptions: { boss: 'random' } });
+  assert.deepEqual(ctx.testOptions, {}); // So are defaults.
+  b.do({ type: 'endGame' }).do({ type: 'start', gameId: 'test', testOptions: { boss: 'sometimes' } });
+  assert.deepEqual(ctx.testOptions, {}); // And choices the game doesn't have.
+});
+
+test('test options from a browser are checked', () => {
+  const start = (testOptions: unknown) =>
+    parseClientMessage(JSON.stringify({ type: 'start', gameId: 'x', testOptions }));
+  assert.deepEqual(parseClientMessage('{"type":"start","gameId":"x"}'), { type: 'start', gameId: 'x' });
+  assert.deepEqual(start({ map: 'forest', bad: 3 }), { type: 'start', gameId: 'x', testOptions: { map: 'forest' } });
+  assert.deepEqual(start('forest'), { type: 'start', gameId: 'x', testOptions: {} });
 });

@@ -22,8 +22,12 @@ export class Hub {
   readonly wrongCodes = new Limiter(15, 60_000);
   readonly newLobbies = new Limiter(10, 60_000);
 
-  constructor(games: ServerGame[]) {
+  /** Test tools are on (TEST_TOOLS=1, only on the beta site). */
+  readonly testTools: boolean;
+
+  constructor(games: ServerGame[], { testTools = false }: { testTools?: boolean } = {}) {
     this.games = games;
+    this.testTools = testTools;
   }
 
   get lobbyCount(): number {
@@ -54,7 +58,7 @@ export class Hub {
       case 'kick':
         return lobby.kick(playerId, message.playerId);
       case 'start': {
-        const error = lobby.start(playerId, message.gameId);
+        const error = lobby.start(playerId, message.gameId, message.testOptions);
         return error ? fail(error) : undefined;
       }
       case 'endGame':
@@ -102,7 +106,7 @@ export class Hub {
     if (this.lobbies.size >= MAX_LOBBIES) return 'server-full';
     this.newLobbies.hit(ip);
     const code = makeCode((c) => this.lobbies.has(c));
-    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code));
+    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code), this.testTools);
     this.lobbies.set(code, lobby);
     return lobby;
   }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import type { GameManifest } from '@lobster/game-sdk';
+import type { GameManifest, TestOption } from '@lobster/game-sdk';
 import { send } from './connection.ts';
 import {
   allByName, cantStart, gameColors, isNew, loadPlayed, playerRange, searchGames, shelves,
@@ -14,6 +14,8 @@ interface Room {
   canPick: boolean;
   online: number;
   bots: number;
+  /** The server has test tools on (the beta site), so the host sees games' test options. */
+  testTools: boolean;
 }
 
 const artStyle = (g: GameManifest) => {
@@ -40,13 +42,18 @@ function Chips({ game }: { game: GameManifest }) {
   );
 }
 
-function PlayButton({ game, room, onStart }: { game: GameManifest; room: Room; onStart?: () => void }) {
+function PlayButton({ game, room, testOptions, onStart }: {
+  game: GameManifest; room: Room; testOptions: Record<string, string>; onStart?: () => void;
+}) {
   if (!room.isHost || !room.canPick) return null;
   const problem = cantStart(game, room.online, room.bots);
+  const start = Object.keys(testOptions).length > 0
+    ? { type: 'start', gameId: game.id, testOptions } as const
+    : { type: 'start', gameId: game.id } as const;
   return (
     <button
       className="button is-main" disabled={problem !== null}
-      onClick={() => { onStart?.(); send({ type: 'start', gameId: game.id }); }}
+      onClick={() => { onStart?.(); send(start); }}
     >
       {problem ?? 'Play'}
     </button>
@@ -102,8 +109,40 @@ function ShelfRow({ title, entries, onOpen }: { title: string; entries: GameEntr
   );
 }
 
+/** Picks from the game's test options, left out while on their defaults. */
+const chosen = (options: TestOption[], picks: Record<string, string>) =>
+  Object.fromEntries(options.flatMap((o) => (picks[o.key] && picks[o.key] !== o.choices[0]?.value ? [[o.key, picks[o.key]!]] : [])));
+
+/** The host's test options, only on a server with test tools on (the beta site). */
+function TestPanel({ options, picks, onPick }: {
+  options: TestOption[]; picks: Record<string, string>; onPick: (key: string, value: string) => void;
+}) {
+  const valueOf = (o: TestOption) => picks[o.key] ?? o.choices[0]?.value ?? '';
+  return (
+    <fieldset className="test-panel">
+      <legend><span className="env-badge">🧪 Test options</span></legend>
+      <p className="test-panel-hint">Beta only. Leave them on the first choice to play normally.</p>
+      {options.map((o) => {
+        const other = o.needs && options.find((n) => n.key === o.needs!.key);
+        const note = o.needs && other && !o.needs.values.includes(valueOf(other)) ? o.needs.note : null;
+        return (
+          <label key={o.key} className="test-option">
+            <span>{o.label}</span>
+            <select value={valueOf(o)} onChange={(e) => onPick(o.key, e.target.value)}>
+              {o.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select>
+            {note && <small>{note}</small>}
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
 function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  const testOptions = room.testTools && room.isHost && room.canPick ? (game.testOptions ?? []) : [];
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -120,8 +159,13 @@ function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; 
         <p>{game.about ?? game.tagline}</p>
         {!game.bots && room.bots > 0 && <p className="hint">Bots can’t play this one.</p>}
         <p className="details-version">Version {game.version}</p>
+        {testOptions.length > 0 && (
+          <TestPanel options={testOptions} picks={picks} onPick={(key, value) => setPicks({ ...picks, [key]: value })} />
+        )}
         <div className="details-actions">
-          <PlayButton game={game} room={room} onStart={() => dialog.current?.close()} />
+          <PlayButton
+            game={game} room={room} testOptions={chosen(testOptions, picks)} onStart={() => dialog.current?.close()}
+          />
           <button className="button is-quiet" onClick={() => dialog.current?.close()}>Back</button>
         </div>
         {!room.isHost && room.canPick && <p className="hint">Want to play it? Ask {room.hostName} to pick it.</p>}

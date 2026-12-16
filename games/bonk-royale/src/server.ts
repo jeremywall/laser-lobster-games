@@ -2,7 +2,7 @@ import type { ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
 import { Bot } from './bot.ts';
 import { manifest } from './manifest.ts';
-import { Match } from './match.ts';
+import { Match, testPicks } from './match.ts';
 import { TICK_MS } from './shared.ts';
 
 /** Windows timers fire no closer than about 15.6 ms anyway. */
@@ -14,7 +14,7 @@ const isPair = (v: unknown): v is [number, number] =>
 export const game: ServerGame = {
   manifest,
   create(ctx) {
-    const match = new Match(ctx.players.map((p) => p.id));
+    const match = new Match(ctx.players.map((p) => p.id), Math.random, testPicks(ctx.testOptions));
     const pace = new Pace(performance.now(), TICK_MS);
     const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
     // Check often and tick when one is due, so ticks really are TICK_MS apart.

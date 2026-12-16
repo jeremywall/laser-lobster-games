@@ -27,6 +27,6 @@ export function readBuildStamp(webDist: string, env: NodeJS.ProcessEnv = process
   };
 }
 
-export function versionInfo(stamp: BuildStamp, games: readonly ServerGame[]): VersionInfo {
-  return { ...stamp, games: Object.fromEntries(games.map((g) => [g.manifest.id, g.manifest.version])) };
+export function versionInfo(stamp: BuildStamp, games: readonly ServerGame[], testTools = false): VersionInfo {
+  return { ...stamp, games: Object.fromEntries(games.map((g) => [g.manifest.id, g.manifest.version])), testTools };
 }

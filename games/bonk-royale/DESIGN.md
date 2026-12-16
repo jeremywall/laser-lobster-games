@@ -219,6 +219,24 @@ one. Whether it comes and when are picked at random when the map is built (`squa
   each other. Aliens only chase and shoot people, their lasers fly straight through the
   sasquatch, and it only swipes people.
 
+## Test options (beta only)
+
+On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
+the host sees a **🧪 Test options** panel in Bonk Royale's details panel, above Play. Nobody else
+sees it, and on play.laserlobster.com it isn't there and the server ignores any test options a
+browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` reads them.
+
+| Option | Choices | What it does |
+|---|---|---|
+| Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
+| UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
+| Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, but only on the Forest; the panel says so when the map isn't Forest. Never keeps it away. |
+
+- **Defaults** play exactly like prod: the same random rolls, in the same order.
+- **Everything else** plays normally: damage, the zone, bots and who wins.
+- **A forced game** shows a small orange "🧪 test" note under the HUD's status, for everyone,
+  so it isn't mistaken for a normal game (`test` in the state).
+
 ## Controls
 
 ### Normal
@@ -308,6 +326,7 @@ Some sounds come from elsewhere:
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs or a forced sasquatch turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -341,6 +360,10 @@ Some sounds come from elsewhere:
 ### Server
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly.
+- **Test options:** `server.ts` passes `ctx.testOptions` through `testPicks` to `Match`. The
+  lobby server only fills it in when test tools are on, and only with the manifest's own
+  choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
+  are applied after the normal random rolls, so the defaults change nothing.
 - **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
   the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
   everyone, stamped with `at`, the time the tick was due.

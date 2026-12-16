@@ -90,6 +90,31 @@ export interface Drop { id: number; kind: PickupKind; x: number; y: number; z: n
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** A forced UFO or sasquatch (a beta test option) turns up this many seconds into the fight. */
+export const TEST_SOON = 10;
+
+/** The host's test options (beta only). Anything left out plays normally. */
+export interface TestPicks {
+  /** Skip the vote and use this map. */
+  map?: MapKind;
+  /** 0 for no UFOs, or how many come, TEST_SOON seconds in. */
+  ufos?: number;
+  /** Whether a Forest game has a sasquatch. If it does, it comes out TEST_SOON seconds in. */
+  sasquatch?: boolean;
+}
+
+/** Reads the test options the server passed on. Anything it doesn't know plays normally. */
+export function testPicks(options: Readonly<Record<string, string>>): TestPicks {
+  const picks: TestPicks = {};
+  const map = options.map;
+  if (map && (MAP_KINDS as string[]).includes(map)) picks.map = map as MapKind;
+  if (options.ufos === 'never') picks.ufos = 0;
+  else if (['1', '2', '3'].includes(options.ufos ?? '')) picks.ufos = Number(options.ufos);
+  if (options.sasquatch === 'never') picks.sasquatch = false;
+  else if (options.sasquatch === 'always') picks.sasquatch = true;
+  return picks;
+}
+
 export class Match {
   phase: Phase = 'pick';
   players: Fighter[];
@@ -131,15 +156,20 @@ export class Match {
   private allVotedAt = Infinity;
   private random: () => number;
   private nextId = 1;
+  /** The host's test options, if any (beta only). */
+  readonly test: TestPicks;
 
-  constructor(ids: string[], random: () => number = Math.random) {
+  constructor(ids: string[], random: () => number = Math.random, test: TestPicks = {}) {
     this.random = random;
+    this.test = test;
     this.solo = ids.length === 1;
     this.players = ids.map((id): Fighter => ({
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
     }));
+    // A forced map skips the vote.
+    if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
   }
 
   // --- What players can do ---
@@ -270,6 +300,13 @@ export class Match {
     this.ufoCount = this.ufoAt === Infinity ? 1 : ufoCount(this.random);
     // And only some Forest games have a sasquatch.
     this.squatchAt = squatchMoment(kind, this.random);
+    // Test options (beta only) can force them, soon, or keep them away.
+    const { ufos, sasquatch } = this.test;
+    if (ufos !== undefined) {
+      this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
+      this.ufoCount = Math.max(1, ufos);
+    }
+    if (sasquatch !== undefined) this.squatchAt = sasquatch && kind === 'forest' ? TEST_SOON : Infinity;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -744,6 +781,7 @@ export class Match {
       swipes: this.swipes,
       shrugs: this.shrugs,
       solo: this.solo,
+      test: Object.keys(this.test).length > 0,
     };
   }
 }
