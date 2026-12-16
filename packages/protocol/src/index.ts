@@ -98,3 +98,24 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return null;
   }
 }
+
+/**
+ * Which build of the site is running. The website has it baked in when it's built, and the
+ * build writes it beside the website as build.json for the server to read.
+ */
+export interface BuildStamp {
+  /** The platform's version, from the root package.json. */
+  version: string;
+  /** The short git commit it was built from, or 'dev' for a local build. */
+  build: string;
+  /** When it was built, as an ISO date, or null in development. */
+  builtAt: string | null;
+  /** Railway's environment name, such as 'beta' or 'prod', or null when not on Railway. */
+  environment: string | null;
+}
+
+/** What the server's /version returns. */
+export interface VersionInfo extends BuildStamp {
+  /** Each game's version, by game id. */
+  games: Record<string, string>;
+}

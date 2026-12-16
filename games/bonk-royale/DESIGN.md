@@ -7,6 +7,9 @@ glass, grass, shiny cars) but stay silly: everyone has googly eyes and a goofy h
 ducks turn up in odd places. 1 to 8 players, with bots. It was first called No Reload Rumble.
 In the game browser it's tagged Shooter and Action (`src/manifest.ts`).
 
+Its version is in `package.json`, read by `src/manifest.ts`. The game browser shows it in the
+game's details panel, and it's beside the game's name at the top while playing.
+
 ## A game
 
 | Phase | How long | What happens |

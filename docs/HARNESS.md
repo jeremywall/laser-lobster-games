@@ -17,8 +17,9 @@ Keep this file in sync with the workflows, the same way each game keeps its `DES
    The model comes from the issue's labels: Opus (`claude-opus-5-5`) for `ticket:new-game` and
    `ticket:feature`, which are big and open-ended, and Sonnet (`claude-sonnet-5-5`) for
    everything else.
-4. **Claude works the issue.** It follows CLAUDE.md, runs typecheck, tests and build, pushes,
-   and opens a pull request that closes the issue. The pull request is opened by `claude[bot]`,
+4. **Claude works the issue.** It follows CLAUDE.md, bumps the version of the platform or game
+   it changes (see "Versions" in CLAUDE.md), runs typecheck, tests and build, pushes, and opens
+   a pull request that closes the issue. The pull request is opened by `claude[bot]`,
    so `checks.yml` runs on it.
 5. **The workflow reports.** It labels the issue `harness:pr-review-ready` and links the pull
    request.
@@ -35,6 +36,18 @@ If a run crashes, times out or ends without a pull request, the issue is labeled
 `harness:failed` with a link to the run log. If Claude was stopped by something other than a
 question about the work, such as a push or `gh` command that failed, the comment also says what
 failed. Adding `harness:ready` again continues from the branch the failed run pushed, if any.
+
+## Versions
+
+Every pull request the harness opens bumps the version of what it changes, so beta and prod
+show what's running:
+
+- A bug fix raises the last number (`1.0.0` → `1.0.1`); a feature or new content raises the
+  middle one (`1.0.0` → `1.1.0`).
+- A change to a game bumps that game's `package.json`. A change to `apps/` or `packages/` bumps
+  the root `package.json` (the platform). A new game starts at `1.0.0`.
+
+The rule lives in CLAUDE.md, which every run follows, including `@claude` runs.
 
 ## Labels
 

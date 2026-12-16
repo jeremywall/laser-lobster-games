@@ -5,6 +5,7 @@ import { Lobster } from './Lobster.tsx';
 import { leaveLobby, send } from './connection.ts';
 import { GameBrowser, GameSearch } from './GameBrowser.tsx';
 import { findGame } from './games.ts';
+import { BuildFooter, EnvironmentBadge } from './version.tsx';
 
 function resultText({ gameId, winnerNames }: NonNullable<LobbySnapshot['lastResult']>): string {
   const name = findGame(gameId)?.manifest.name ?? 'the game';
@@ -48,7 +49,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
       <div className="lobby-top">
         <GameSearch query={query} onChange={setQuery} />
         <section className="sign" aria-labelledby="code-title">
-          <h1 id="code-title">Lobby code</h1>
+          <h1 id="code-title">Lobby code <EnvironmentBadge /></h1>
           <p className="sign-code">{lobby.code}</p>
           <div className="sign-actions">
             <InviteButton code={lobby.code} />
@@ -124,6 +125,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
             </li>
           ))}
         </ul>
+        <BuildFooter />
       </section>
     </main>
   );

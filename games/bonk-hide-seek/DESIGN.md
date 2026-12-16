@@ -9,6 +9,9 @@ the same 3D city, people, motorcycles, traffic, controls and camera, with differ
 here too.) 1 to 8 players, with bots. In the game browser it's tagged Action and Racing
 (`src/manifest.ts`).
 
+Its version is in `package.json`, read by `src/manifest.ts`. The game browser shows it in the
+game's details panel, and it's beside the game's name at the top while playing.
+
 ## A game
 
 | Phase | How long | What happens |

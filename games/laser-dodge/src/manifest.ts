@@ -1,8 +1,10 @@
 import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
   id: 'laser-dodge',
   name: 'Laser Dodge',
+  version: pkg.version,
   tagline: 'Dodge the lasers and grab power-ups. Get zapped and you haunt everyone else!',
   emoji: '🦞',
   about:

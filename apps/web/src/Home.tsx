@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { cleanCode, cleanName, COLORS, MAX_NAME_LENGTH } from '@lobster/protocol';
 import { Lobster } from './Lobster.tsx';
 import { enterLobby } from './connection.ts';
+import { BuildFooter, EnvironmentBadge } from './version.tsx';
 
 const COLOR_NAMES = ['Red', 'Orange', 'Pink', 'Purple', 'Blue', 'Green', 'White', 'Brown'];
 const PROFILE_KEY = 'laser-lobster-profile';
@@ -51,6 +52,7 @@ export function Home({ busy }: { busy: boolean }) {
   return (
     <main className="home">
       <header className="hero">
+        <EnvironmentBadge />
         <h1><span>Laser</span> <span>Lobster</span> <small>Games</small></h1>
         <Lobster color={color} lasers />
       </header>
@@ -103,6 +105,8 @@ export function Home({ busy }: { busy: boolean }) {
           <p className="hint">Only friends with your code can get in.</p>
         </form>
       </div>
+
+      <footer className="home-footer"><BuildFooter /></footer>
     </main>
   );
 }
