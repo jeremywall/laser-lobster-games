@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -77,6 +77,7 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
   return {
     draw(
       zone: Zone | null, ufos: readonly (readonly number[])[], squatch: { x: number; z: number } | null,
+      pigeon: { x: number; z: number } | null, ship: { x: number; z: number } | null, chest: { x: number; z: number } | null,
       me: { x: number; z: number; yaw: number; color: string } | null) {
       g.drawImage(base, 0, 0);
       if (zone) {
@@ -133,6 +134,73 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         for (const t of [-1, 0, 1]) g.arc(x + t * 4, z - 8 + Math.abs(t) * 1.5, 2, 0, Math.PI * 2);
         g.fill();
         g.strokeStyle = `rgba(192, 138, 79, ${1 - pulse})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, z, 9 + pulse * 10, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // The giant pigeon is a grey bird with a pulsing white ring, shown the whole time it's here.
+      if (pigeon) {
+        const [x, z] = [at(pigeon.x), at(pigeon.z)];
+        g.fillStyle = '#8b95aa';
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(x, z + 1, 7, 5, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#4f9a7c';
+        g.beginPath();
+        g.arc(x, z - 5, 3.5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#2d2e36';
+        g.beginPath();
+        g.moveTo(x - 1.5, z - 8);
+        g.lineTo(x + 1.5, z - 8);
+        g.lineTo(x, z - 11);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = `rgba(255, 255, 255, ${1 - pulse})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, z, 10 + pulse * 12, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // The pirate ship is a little brown boat with a black flag, pulled in to the map's edge when
+      // it's further out, and its treasure chest is a gold box with a pulsing gold ring.
+      if (ship) {
+        const out = Math.hypot(ship.x, ship.z);
+        const pull = out > SPAN - 8 ? (SPAN - 8) / out : 1;
+        const [x, z] = [at(ship.x * pull), at(ship.z * pull)];
+        g.fillStyle = '#7a4a26';
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(x - 9, z);
+        g.lineTo(x + 9, z);
+        g.lineTo(x + 6, z + 5);
+        g.lineTo(x - 6, z + 5);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#1b1b1f';
+        g.fillRect(x - 1, z - 10, 2, 10);
+        g.fillRect(x + 1, z - 10, 7, 5);
+        g.strokeStyle = `rgba(255, 255, 255, ${1 - pulse})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, z, 11 + pulse * 12, 0, Math.PI * 2);
+        g.stroke();
+      }
+      if (chest) {
+        const [x, z] = [at(chest.x), at(chest.z)];
+        g.fillStyle = '#ffc93c';
+        g.strokeStyle = '#5a3412';
+        g.lineWidth = 2;
+        g.fillRect(x - 6, z - 4, 12, 8);
+        g.strokeRect(x - 6, z - 4, 12, 8);
+        g.strokeStyle = `rgba(255, 201, 60, ${1 - pulse})`;
         g.lineWidth = 3;
         g.beginPath();
         g.arc(x, z, 9 + pulse * 10, 0, Math.PI * 2);

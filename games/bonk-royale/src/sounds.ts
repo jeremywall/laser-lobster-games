@@ -1,7 +1,8 @@
 import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
-import { GROWL_JITTER, growlAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
+import { COO_GAP, COO_JITTER, cooAt, GROWL_JITTER, growlAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
 import type { Cue } from './cues.ts';
+import { CANNON_FLIGHT } from './pirates.ts';
 import type { WeaponId } from './shared.ts';
 
 export interface Sounds {
@@ -15,6 +16,11 @@ export interface Sounds {
    * it growls louder and more often the closer it is, and snarls when it's about to swipe.
    */
   growl(distance: number | null): void;
+  /**
+   * How far the giant pigeon is from you while it's perched, or null when it's gone, flying, or
+   * you're out. Call it every frame: it coos now and then, louder the closer it is.
+   */
+  coo(distance: number | null): void;
   /** A beep for a vote or a weapon swap. */
   click(): void;
   destroy(): void;
@@ -119,6 +125,72 @@ export function createSounds(audio: GameAudio): Sounds {
     source.stop(start + lasts);
   }
 
+  /** A deep, throaty pigeon hoot: a soft round note with a quick warble in it. */
+  function hoot(at: number, from: number, to: number, lasts: number, volume: number) {
+    const start = context.currentTime + at;
+    const source = new OscillatorNode(context, { type: 'sine', frequency: from });
+    source.frequency.setValueAtTime(from, start);
+    source.frequency.exponentialRampToValueAtTime(to, start + lasts);
+    const warble = new OscillatorNode(context, { type: 'sine', frequency: 11 });
+    const depth = new GainNode(context, { gain: from * 0.05 });
+    warble.connect(depth).connect(source.frequency);
+    const throat = new BiquadFilterNode(context, { type: 'lowpass', frequency: 900, Q: 2 });
+    const gain = new GainNode(context, { gain: 0 });
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(volume, start + lasts * 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.0005, start + lasts);
+    source.connect(throat).connect(gain).connect(output);
+    for (const node of [source, warble]) {
+      node.start(start);
+      node.stop(start + lasts);
+    }
+  }
+
+  /** "Hroo-roo-roooo": a pigeon's coo, pitched down because this one is enormous. */
+  function coo(volume: number, pitch: number) {
+    hoot(0, 210 * pitch, 260 * pitch, 0.22, volume * 0.8);
+    hoot(0.24, 260 * pitch, 200 * pitch, 0.2, volume * 0.7);
+    hoot(0.48, 240 * pitch, 160 * pitch, 0.6, volume);
+  }
+
+  /** Big wings beating: a few soft whumps of air, quicker for a panicked flutter. */
+  function wings(beats: number, gap: number, volume: number) {
+    for (let i = 0; i < beats; i++) {
+      tone({ from: 90, to: 50, at: i * gap, lasts: gap * 0.9, volume: volume * 0.8 });
+      breath(i * gap, gap * 0.9, 700, 250, volume);
+    }
+  }
+
+  /** A ship's bell: a bright ding that rings on. */
+  function ding(at: number, volume: number) {
+    tone({ from: 1046, at, lasts: 1.4, volume });
+    tone({ from: 2637, at, lasts: 0.6, volume: volume * 0.35 });
+  }
+
+  /**
+   * A jaunty sea-shanty sting: a squeezebox tune in 6/8 over an oom-pah bass, with a splash of
+   * waves under it. Our own little tune.
+   */
+  function shanty() {
+    const beat = 0.15;
+    // [note in hertz, how many beats]
+    const tune: [number, number][] = [
+      [294, 1], [370, 1], [440, 1], [587, 2], [440, 1], [494, 1], [440, 1], [370, 1], [440, 3],
+      [392, 1], [370, 1], [330, 1], [294, 3],
+    ];
+    let at = 0;
+    for (const [note, beats] of tune) {
+      const lasts = beat * beats * 0.95;
+      tone({ wave: 'square', from: note, at, lasts, volume: 0.07 });
+      tone({ wave: 'triangle', from: note * 1.005, at, lasts, volume: 0.12 });
+      at += beat * beats;
+    }
+    for (let i = 0; i * beat * 3 < at; i++) {
+      tone({ wave: 'triangle', from: i % 2 === 0 ? 147 : 110, at: i * beat * 3, lasts: beat * 1.6, volume: 0.2 });
+    }
+    noise(300, 900, at, 0.08);
+  }
+
   /** A few different growls, so it never sounds like one clip on repeat. Each is pitched a little differently every time. */
   const growls: ((volume: number, pitch: number) => void)[] = [
     // A long, low growl.
@@ -161,6 +233,8 @@ export function createSounds(audio: GameAudio): Sounds {
   const jitter = () => 1 + (Math.random() * 2 - 1) * GROWL_JITTER;
 
   let shrugUntil = 0;
+  let lastCoo = -1;
+  let cooAfter = 1;
   const sounds: Record<Cue, () => void> = {
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
     go() {
@@ -224,6 +298,64 @@ export function createSounds(audio: GameAudio): Sounds {
     /** A bounce pad: a springy, wobbling boing that swoops up. */
     boing() {
       boing(0.3);
+    },
+    /** The giant pigeon swooping in: big wingbeats and a loud coo, heard by everyone. */
+    pigeon() {
+      wings(4, 0.28, 0.35);
+      coo(0.35, 0.85);
+    },
+    /** Its flap: a huge whump of wings and a rush of wind. */
+    flap() {
+      tone({ from: 70, to: 35, lasts: 0.5, volume: 0.6 });
+      noise(250, 1400, 0.9, 0.5);
+      breath(0.1, 0.8, 900, 300, 0.35);
+    },
+    /** Shot enough, it panics: a startled squawk and a frantic flutter. */
+    squawk() {
+      tone({ wave: 'sawtooth', from: 500, to: 900, lasts: 0.12, volume: 0.15 });
+      tone({ wave: 'sawtooth', from: 850, to: 380, at: 0.12, lasts: 0.3, volume: 0.17 });
+      wings(8, 0.11, 0.3);
+    },
+    /** Bored, it flies off: a few calm wingbeats. */
+    flutter() {
+      wings(4, 0.32, 0.2);
+    },
+    /** The pirate ship sails in: a sea-shanty sting, heard by everyone. */
+    shanty,
+    /** Its cannons, booming across the water. */
+    cannon() {
+      tone({ from: 75, to: 32, lasts: 0.7, volume: 0.35 });
+      noise(700, 90, 0.6, 0.3);
+    },
+    /** A cannonball coming down near you: a long falling whistle, louder as it drops. */
+    whistle() {
+      const start = context.currentTime;
+      const lasts = CANNON_FLIGHT;
+      const source = new OscillatorNode(context, { type: 'sine', frequency: 1500 });
+      source.frequency.setValueAtTime(1500, start);
+      source.frequency.exponentialRampToValueAtTime(450, start + lasts);
+      const gain = new GainNode(context, { gain: 0 });
+      gain.gain.setValueAtTime(0.0005, start);
+      gain.gain.exponentialRampToValueAtTime(0.12, start + lasts * 0.9);
+      gain.gain.linearRampToValueAtTime(0, start + lasts);
+      source.connect(gain).connect(output);
+      source.start(start);
+      source.stop(start + lasts);
+    },
+    /** It lands near you: a watery, sandy splash on top of the blast. */
+    splash() {
+      noise(2600, 400, 0.7, 0.4);
+      tone({ wave: 'triangle', from: 320, to: 110, lasts: 0.3, volume: 0.2 });
+    },
+    /** You opened the treasure chest: a bright, sparkly chime. */
+    treasure() {
+      tune([784, 988, 1175, 1568, 1976], 0.08, 0.2);
+      tone({ wave: 'triangle', from: 2093, at: 0.4, lasts: 0.8, volume: 0.1 });
+    },
+    /** The ship sails away: two rings of its bell. */
+    bell() {
+      ding(0, 0.14);
+      ding(0.4, 0.12);
     },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
@@ -290,6 +422,19 @@ export function createSounds(audio: GameAudio): Sounds {
         snarls[Math.floor(Math.random() * snarls.length)]!(plan.volume);
         snarlAfter = now + SNARL_GAP * jitter();
       }
+    },
+    coo(distance) {
+      const now = context.currentTime;
+      const volume = distance === null ? null : cooAt(distance);
+      if (volume === null || !isReady()) {
+        lastCoo = -1;
+        return;
+      }
+      if (lastCoo < 0) lastCoo = now - COO_GAP * Math.random();
+      if (now - lastCoo < COO_GAP * cooAfter) return;
+      coo(volume, 0.85 + Math.random() * 0.15);
+      lastCoo = now;
+      cooAfter = 1 + (Math.random() * 2 - 1) * COO_JITTER;
     },
     click: () => {
       if (isReady()) tone({ wave: 'triangle', from: 880, lasts: 0.06, volume: 0.15 });

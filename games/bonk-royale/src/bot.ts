@@ -1,7 +1,10 @@
-import { canSee } from './arena.ts';
+import { canSee, nearestFree } from './arena.ts';
 import type { Alien } from './invasion.ts';
 import type { Fighter, Match } from './match.ts';
 import { EYE, findWay } from './physics.ts';
+import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
+import type { Pigeon } from './pigeon.ts';
+import { CANNON_BLAST } from './pirates.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -32,6 +35,16 @@ const DODGE_REACH = 14;
 const DODGE_SHARE = 0.6;
 /** It runs from the sasquatch once it's this close. */
 const FLEE_REACH = 20;
+/** With the giant pigeon perched this close, it goes out in front of it to shoot at it... */
+const PIGEON_WATCH = 90;
+/** ...to a spot this far out past where its loot will land, so the roof's edge doesn't hide it. */
+const PIGEON_WATCH_FROM = 8;
+/** It goes for the pirates' treasure chest from this far away, cannons or not. */
+const CHEST_HUNT = 110;
+/** It runs from where a cannonball will land once it's this close to the marker. */
+const CANNON_DODGE = CANNON_BLAST + 2.5;
+/** The share of cannonball markers it notices. */
+const CANNON_NOTICE = 0.6;
 /** It takes a bounce pad within this distance, when its goal is further than PAD_GOAL. */
 const PAD_REACH = 35;
 const PAD_GOAL = 45;
@@ -57,7 +70,7 @@ export class Bot {
   private voteAt: number;
   private nextThought = 0;
   private shootFrom: number;
-  private target: Fighter | Alien | null = null;
+  private target: Fighter | Alien | Pigeon | null = null;
   private seenSince = 0;
   private reaction = 1;
   private burstUntil = 0;
@@ -109,7 +122,7 @@ export class Bot {
       const t = this.now * 2.3 + this.wobble;
       const dx = target.x - me.x;
       const dz = target.z - me.z;
-      const chest = match.aliens.includes(target as Alien) ? 0.8 : 1.1;
+      const chest = target === match.pigeon ? PIGEON_HEIGHT * 0.45 : match.aliens.includes(target as Alien) ? 0.8 : 1.1;
       const dy = target.y + chest - (me.y + EYE);
       aim = [
         Math.atan2(dx, dz) + Math.sin(t) * error,
@@ -144,7 +157,11 @@ export class Bot {
       && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z));
     const aliens = match.aliens.filter((a) => a.mode !== 2 && far(a, me) < SIGHT
       && canSee(arena, me.x, me.y + EYE, me.z, a.x, a.y + 0.9, a.z));
-    const seen = [...people, ...aliens].sort((a, b) => far(a, me) - far(b, me))[0] ?? null;
+    // With nobody else about, it shoots the giant pigeon, to scare it into dropping its loot.
+    const pigeon = match.pigeon;
+    const scare = pigeon && isHittable(pigeon) && far(pigeon, me) < SIGHT
+      && canSee(arena, me.x, me.y + EYE, me.z, pigeon.x, pigeon.y + PIGEON_HEIGHT * 0.45, pigeon.z) ? pigeon : null;
+    const seen = [...people, ...aliens].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare;
     if (seen !== this.target) {
       this.seenSince = this.now;
       this.reaction = this.between(...REACTION);
@@ -166,11 +183,28 @@ export class Bot {
       this.goalUntil = this.now + 2;
       return;
     }
+    // The pirates' treasure is worth the risk.
+    const chest = match.chest;
+    if (chest && match.phase === 'play' && far(chest, me) < CHEST_HUNT && safe(chest, 2)) {
+      this.goal = chest;
+      this.goalUntil = this.now + 2;
+      return;
+    }
     const loot = this.lootNear(match, me);
     if (loot && safe(loot, 2)) {
       this.goal = loot;
       this.goalUntil = this.now + 3;
       return;
+    }
+    // The giant pigeon is worth scaring off for its loot, from out in front where it can be seen.
+    if (pigeon && isHittable(pigeon) && match.phase === 'play' && far(pigeon, me) < PIGEON_WATCH) {
+      const out = nearestFree(arena, pigeon.loot.x + Math.sin(pigeon.yaw) * PIGEON_WATCH_FROM,
+        pigeon.loot.z + Math.cos(pigeon.yaw) * PIGEON_WATCH_FROM, 1);
+      if (safe(out, 2)) {
+        this.goal = out;
+        this.goalUntil = this.now + 2;
+        return;
+      }
     }
     if (!this.goal || this.now > this.goalUntil || far(me, this.goal) < 3) {
       const angle = this.random() * Math.PI * 2;
@@ -274,6 +308,12 @@ export class Bot {
     }
     const dodge = this.dodge(match, me);
     if (dodge !== null) heading = dodge;
+    // It runs from where a cannonball is about to land.
+    const ball = match.cannonballs.find((b) => (b.id * 0.618 + this.wobble) % 1 < CANNON_NOTICE
+      && far(b.to, me) < CANNON_DODGE && Math.abs(b.to.y - me.y) < 3);
+    if (ball) {
+      heading = far(ball.to, me) > 0.3 ? Math.atan2(me.x - ball.to.x, me.z - ball.to.z) : Math.atan2(-me.x, -me.z);
+    }
     if (heading === null) return [0, 0];
     if (this.now < this.unstickUntil) heading += this.unstickTurn * Math.PI / 2;
 
