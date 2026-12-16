@@ -27,6 +27,13 @@ export interface KartView {
   z: number;
   yaw: number;
   speed: number;
+  /** The slide from a bump, in units/s, fading away. */
+  kx: number;
+  kz: number;
+  /** How many hard bumps this kart has had; when it goes up, browsers play a bump. */
+  bumps: number;
+  /** How hard the last bump was (closing speed, units/s). */
+  hit: number;
   /** Seconds of speed boost left. */
   boost: number;
   /** Seconds of spinning out left. */

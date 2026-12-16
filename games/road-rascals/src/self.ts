@@ -1,4 +1,4 @@
-import { angleTo, stepKart } from './physics.ts';
+import { angleTo, collide, stepKart } from './physics.ts';
 import type { Body, Effects } from './physics.ts';
 import type { KartView } from './shared.ts';
 
@@ -12,7 +12,7 @@ import type { KartView } from './shared.ts';
 const BIG_MISS = 4;
 const KEEP_MS = 1500;
 
-type Spot = { x: number; z: number; yaw: number; speed: number };
+type Spot = { x: number; z: number; yaw: number; speed: number; kx: number; kz: number };
 
 export class Self {
   body: Body;
@@ -22,19 +22,27 @@ export class Self {
   private past: (Spot & { at: number })[] = [];
 
   constructor(view: KartView) {
-    const { x, z, yaw, speed } = view;
-    this.body = { x, z, yaw, speed };
+    const { x, z, yaw, speed, kx, kz } = view;
+    this.body = { x, z, yaw, speed, kx, kz };
     this.fx = { boost: view.boost, slip: view.slip };
   }
 
-  step(drive: [number, number], dt: number, now: number): void {
+  /**
+   * `others` are the other karts where they're drawn, so your kart bumps off them straight away
+   * instead of driving into them and being pushed out later. Returns how hard the hardest bump
+   * was (closing speed), or -1 if there wasn't one.
+   */
+  step(drive: [number, number], dt: number, now: number, others: Body[] = []): number {
     const spot = stepKart(this.body, drive[1], drive[0], this.fx, dt, this.near);
     this.near = spot.s;
     this.fx.boost = Math.max(0, this.fx.boost - dt);
     this.fx.slip = Math.max(0, this.fx.slip - dt);
+    let hit = -1;
+    for (const o of others) hit = Math.max(hit, collide(this.body, o, true));
     const { x, z, yaw, speed } = this.body;
-    this.past.push({ at: now, x, z, yaw, speed });
+    this.past.push({ at: now, x, z, yaw, speed, kx: this.body.kx ?? 0, kz: this.body.kz ?? 0 });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
+    return hit;
   }
 
   /** `then` is the moment in our own past that the server's answer is about. */
@@ -52,12 +60,20 @@ export class Self {
       z: (view.z - was.z) * share,
       yaw: angleTo(was.yaw, view.yaw) * share,
       speed: (view.speed - was.speed) * share,
+      kx: (view.kx - was.kx) * share,
+      kz: (view.kz - was.kz) * share,
     };
+    this.body.kx = (this.body.kx ?? 0) + fix.kx;
+    this.body.kz = (this.body.kz ?? 0) + fix.kz;
     for (const spot of [this.body, ...this.past.slice(i)]) {
       spot.x += fix.x;
       spot.z += fix.z;
       spot.yaw += fix.yaw;
       spot.speed += fix.speed;
+    }
+    for (const spot of this.past.slice(i)) {
+      spot.kx += fix.kx;
+      spot.kz += fix.kz;
     }
     this.near = undefined;
   }

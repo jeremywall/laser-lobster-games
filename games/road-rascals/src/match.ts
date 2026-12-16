@@ -1,5 +1,5 @@
 import { steerAlong } from './driver.ts';
-import { clamp, KART_RADIUS, stepKart } from './physics.ts';
+import { BUMP_FELT, clamp, collide, KART_RADIUS, stepKart } from './physics.ts';
 import {
   DONE_SECONDS, LAPS, LAST_CHANCE_SECONDS, MAX_RACE_SECONDS, READY_SECONDS, TICK_MS, VEHICLES,
 } from './shared.ts';
@@ -29,6 +29,9 @@ export interface Kart {
   z: number;
   yaw: number;
   speed: number;
+  /** A sideways (or backwards) slide from a bump, fading away. */
+  kx: number;
+  kz: number;
   steer: number;
   gas: number;
   /** The last `n` we got from their browser. */
@@ -44,6 +47,10 @@ export interface Kart {
   s: number;
   /** Seconds into the race when they finished, or -1. */
   finishedAt: number;
+  /** How many hard bumps they've had, so browsers know when to play a sound and a jolt. */
+  bumps: number;
+  /** How hard the last one was (closing speed). */
+  hit: number;
   /** Bots set this below 1, so they top out a little slower than a good human. */
   skill?: number;
 }
@@ -80,7 +87,7 @@ export class Match {
       const g = gridSpot(slot);
       const s = locate(g.x, g.z).s;
       return {
-        id, vehicle: vehicles[slot % vehicles.length]!, x: g.x, z: g.z, yaw: g.yaw, speed: 0, steer: 0, gas: 0, seen: 0,
+        id, vehicle: vehicles[slot % vehicles.length]!, x: g.x, z: g.z, yaw: g.yaw, speed: 0, kx: 0, kz: 0, steer: 0, gas: 0, seen: 0, bumps: 0, hit: 0,
         boost: 0, slip: 0, safe: 0, shield: 0, held: null,
         progress: gap(0, s), s, finishedAt: -1,
       };
@@ -240,32 +247,18 @@ export class Match {
     }
   }
 
-  /** Karts bounce off each other. */
+  /** Karts bounce off each other like bumper cars (`collide` in physics.ts). */
   private bump(): void {
-    const reach = KART_RADIUS * 2;
     for (let i = 0; i < this.karts.length; i++) {
       for (let j = i + 1; j < this.karts.length; j++) {
         const a = this.karts[i]!;
         const b = this.karts[j]!;
-        let dx = b.x - a.x;
-        let dz = b.z - a.z;
-        let d = Math.hypot(dx, dz);
-        if (d >= reach) continue;
-        if (d < 0.01) {
-          dx = 1;
-          dz = 0;
-          d = 1;
+        const hit = collide(a, b);
+        if (hit < BUMP_FELT) continue;
+        for (const k of [a, b]) {
+          k.bumps++;
+          k.hit = hit;
         }
-        const push = (reach - d) / 2;
-        a.x -= (dx / d) * push;
-        a.z -= (dz / d) * push;
-        b.x += (dx / d) * push;
-        b.z += (dz / d) * push;
-        // The one behind slows a little, the one in front gets a nudge.
-        const aheadA = Math.sin(a.yaw) * dx + Math.cos(a.yaw) * dz > 0;
-        const [back, front] = aheadA ? [a, b] : [b, a];
-        back.speed *= 0.97;
-        front.speed = Math.max(front.speed, Math.min(back.speed + 1, front.speed + 0.5));
       }
     }
   }
@@ -274,7 +267,8 @@ export class Match {
     const places = this.places();
     const karts: KartView[] = this.karts.map((k) => ({
       id: k.id, vehicle: k.vehicle,
-      x: round(k.x), z: round(k.z), yaw: round(k.yaw, 100), speed: round(k.speed),
+      x: round(k.x), z: round(k.z), yaw: round(k.yaw, 100), speed: round(k.speed), kx: round(k.kx), kz: round(k.kz),
+      bumps: k.bumps, hit: round(k.hit, 10),
       boost: round(k.boost, 10), slip: round(k.slip, 10), shield: k.shield > 0,
       lap: this.lapOf(k), place: places.get(k.id) ?? 1,
       finished: k.finishedAt >= 0 ? round(k.finishedAt, 100) : -1,

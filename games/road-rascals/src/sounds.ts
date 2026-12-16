@@ -19,6 +19,10 @@ export function createSounds(audio: GameAudio): (cue: Cue) => void {
       tone({ wave: 'sine', from: 900, to: 150, lasts: 0.7, volume: 0.35 });
       noise(1500, 300, 0.5, 0.25);
     },
+    bump() {
+      noise(900, 120, 0.16, 0.4);
+      tone({ wave: 'square', from: 170, to: 70, lasts: 0.14, volume: 0.22 });
+    },
     lap: () => tune([523, 659, 784], 0.08, 0.25),
     finish: () => tune([392, 440, 523], 0.17, 0.26),
     win: () => tune([523, 659, 784, 1047, 784, 1047], 0.13, 0.32),

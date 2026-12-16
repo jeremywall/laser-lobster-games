@@ -5,7 +5,7 @@ import { cuesFor } from '../src/cues.ts';
 import {
   BANANA_ARM, Match, SHIELD_SECONDS, SLIP_SECONDS,
 } from '../src/match.ts';
-import { GRASS_SPEED, stepKart, TOP_SPEED } from '../src/physics.ts';
+import { BUMP_MIN, collide, GRASS_SPEED, KART_RADIUS, stepKart, TOP_SPEED } from '../src/physics.ts';
 import type { Body } from '../src/physics.ts';
 import { easeSteer } from '../src/controls.ts';
 import { LAPS, READY_SECONDS, VEHICLES } from '../src/shared.ts';
@@ -251,6 +251,100 @@ test('karts bump instead of driving through each other', () => {
   match.tick();
   const [a, b] = match.karts;
   assert.ok(Math.hypot(a!.x - b!.x, a!.z - b!.z) >= 2.9);
+  // Even a gentle touch sends them apart, so they don't stay stuck together.
+  run(match, 0.5);
+  assert.ok(Math.hypot(a!.x - b!.x, a!.z - b!.z) > KART_RADIUS * 2 + 0.3);
+});
+
+const along = (yaw: number, speed: number, x = 0, z = 0): Body => ({ x, z, yaw, speed, kx: 0, kz: 0 });
+
+test('rear-ending someone pushes them on and slows you', () => {
+  const back = along(0, 30, 0, 0);
+  const front = along(0, 10, 0, 2.8);
+  const hit = collide(back, front);
+  assert.ok(Math.abs(hit - 20) < 1e-9);
+  assert.ok(back.speed < 20 && front.speed > 20);
+  assert.ok(Math.abs(back.kx!) < 1e-9 && Math.abs(front.kx!) < 1e-9);
+  assert.ok(Math.hypot(back.x - front.x, back.z - front.z) >= KART_RADIUS * 2 - 1e-9);
+});
+
+test('a side hit knocks you sideways, harder the faster it was', () => {
+  const knock = (speed: number) => {
+    const hitter = along(Math.PI / 2, speed, -2.8, 0);
+    const victim = along(0, 20, 0, 0);
+    collide(hitter, victim);
+    assert.equal(victim.speed, 20);
+    return victim.kx!;
+  };
+  assert.ok(knock(10) > BUMP_MIN / 2);
+  assert.ok(knock(30) > knock(10) * 2);
+});
+
+test('a head-on crash bounces both karts back', () => {
+  const a = along(0, 30, 0, 0);
+  const b = along(Math.PI, 30, 0, 2.5);
+  collide(a, b);
+  assert.ok(a.speed < 0 && b.speed < 0);
+  // Moving away from each other.
+  const va = Math.cos(a.yaw) * a.speed + a.kz!;
+  const vb = Math.cos(b.yaw) * b.speed + b.kz!;
+  assert.ok(vb - va > 20);
+});
+
+test('a bump knock fades and moves you', () => {
+  const b: Body = { ...pointAt(200, 0), speed: 0, kx: 10, kz: 0 };
+  const x = b.x;
+  stepKart(b, 0, 0, { boost: 0, slip: 0 }, 0.05, 200);
+  assert.ok(b.x > x + 0.4);
+  for (let i = 0; i < 40; i++) stepKart(b, 0, 0, { boost: 0, slip: 0 }, 0.05);
+  assert.ok(Math.hypot(b.kx!, b.kz!) < 1);
+});
+
+test('a hard bump counts, so both browsers play a bump', () => {
+  const match = started('a', 'b');
+  put(match, 0, 100);
+  put(match, 1, 103);
+  match.karts[0]!.speed = 30;
+  const before = stateOf(match, 'b');
+  run(match, 0.2);
+  const after = stateOf(match, 'b');
+  assert.equal(match.karts[0]!.bumps, 1);
+  assert.equal(match.karts[1]!.bumps, 1);
+  assert.ok(after.karts[1]!.hit > 10);
+  assert.ok(cuesFor(before, after, 'b').includes('bump'));
+});
+
+test('your own kart bumps off where the others are drawn, straight away', () => {
+  const match = started('a');
+  match.steer('a', 0, 1, 1);
+  const self = new Self(match.view('a').karts[0]!);
+  self.body.speed = 20;
+  const k = self.body;
+  const parked = along(k.yaw, 0, k.x + Math.sin(k.yaw) * 4, k.z + Math.cos(k.yaw) * 4);
+  let hit = -1;
+  for (let i = 0; i < 20; i++) {
+    hit = Math.max(hit, self.step([0, 1], 0.02, i * 20, [parked]));
+    assert.ok(Math.hypot(self.body.x - parked.x, self.body.z - parked.z) >= KART_RADIUS * 2 - 1e-6);
+  }
+  assert.ok(hit > 10);
+  assert.ok(self.body.speed < 10);
+  // The parked kart is only where it's drawn; the browser doesn't move it.
+  assert.equal(parked.speed, 0);
+});
+
+test('bots in a queue get round each other', () => {
+  const match = started('a', 'b');
+  put(match, 0, 100);
+  put(match, 1, 104);
+  const bots = [new Bot('a', seeded(5)), new Bot('b', seeded(9))];
+  (match.kart('b') as { skill?: number }).skill = 0.3;
+  for (let i = 0; i < 20 * 20; i++) {
+    for (const bot of bots) bot.think(match);
+    match.kart('b')!.skill = 0.3;
+    match.tick();
+  }
+  const [a, b] = match.karts;
+  assert.ok(a!.progress > b!.progress + 50);
 });
 
 test('back markers get better items', () => {

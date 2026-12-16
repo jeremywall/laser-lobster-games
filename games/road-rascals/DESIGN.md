@@ -48,8 +48,18 @@ the track, out of everyone's way.
 - Gas speeds you up 20 units/s² to a top speed of 34. Letting go slows you slowly. Brake slows you at
   45 and then reverses (up to 9).
 - Steering only bites when you're moving, and turns less the faster you go.
-- Karts are circles of radius 1.5, whatever the vehicle looks like. Bumping another kart pushes you both apart, and slows the one
-  behind slightly.
+- **Bumps** (from issue #65): karts are circles of radius 1.5, whatever the vehicle looks like, and
+  bounce off each other like bumper cars (`collide` in `src/physics.ts`). They never overlap: on
+  contact they're moved apart until they just touch. Then both get an equal and opposite kick along
+  the line between them, harder the faster they closed (bounciness `BUMP_BOUNCE` 0.6), and always at
+  least enough to part them at `BUMP_MIN` 4 units/s so nobody stays wedged together.
+  - The part of the kick along a kart's nose changes its speed: rear-ending someone pushes them
+    on and slows you; a head-on crash sends you both backwards.
+  - The rest is a **knock**: a sideways (or, past full reverse, backwards) slide that isn't steered
+    and fades (`KNOCK_FADE` 4 per second, at most `KNOCK_MAX` 22 units/s). A side hit nudges you
+    sideways. A knock into the wall stops at the wall.
+  - A bump closing at `BUMP_FELT` 4 units/s or more makes a thump, a jolt on both karts (a hop
+    and a wobble), and a gentle camera shake if it's yours.
 
 ### Item boxes
 
@@ -116,12 +126,17 @@ Bots see only what a person would see (`src/bot.ts`), and each is a bit differen
 - Each is slightly slower than a good human: top speed is 90–97% (`skill`).
 - They use boosts and shields after 0.6–3 s of holding, and drop bananas only when a kart is within
   35 units behind.
+- A slower kart up to 14 units ahead in their lane makes them move over 5 units to go round it
+  rather than push into it.
+- If they're nearly stopped (under 2 units/s) for 1.2 s while trying to go, they back off for
+  0.6 s, then carry on, so they don't stay stuck nose to nose with another kart or a wall.
 - They don't dodge bananas or look for item boxes.
 
 ## Sounds
 
 Made with the SDK's synth (`src/sounds.ts`, chosen by `src/cues.ts`): countdown ticks and go, item
-pickup, boost whoosh, shield chime, banana drop, a falling slide when you trip, lap and finish
+pickup, boost whoosh, shield chime, banana drop, a falling slide when you trip, a thump when you
+bump another kart, lap and finish
 tunes, and a win tune.
 
 ## Tuning
@@ -130,6 +145,12 @@ tunes, and a win tune.
 |---|---|---|
 | `TOP_SPEED` / `BOOST_SPEED` / `GRASS_SPEED` | 34 / 50 / 17 | `src/physics.ts` |
 | `KART_RADIUS` | 1.5 | `src/physics.ts` |
+| `BUMP_BOUNCE` / `BUMP_MIN` | 0.6 / 4 units/s | `src/physics.ts` |
+| `KNOCK_FADE` / `KNOCK_MAX` | 4 per second / 22 units/s | `src/physics.ts` |
+| `BUMP_FELT` (sound and jolt) | 4 units/s closing | `src/physics.ts` |
+| `JOLT_FADE` / `SHAKE_FADE` / `SHAKE_SIZE` / `HARD_HIT` | 6 / 8 per second / 0.35 units / 25 units/s | `src/client.ts` |
+| `OWN_BUMP_MS` (ignore the server's echo of a bump you already saw) | 500 ms | `src/client.ts` |
+| Bot passing / un-sticking | 14 units ahead, 5 over / under 2 units/s for 1.2 s, back 0.6 s | `src/bot.ts` |
 | `HALF_WIDTH` / `WALL_AT` | 11 / 17 | `src/track.ts` |
 | `LAPS` | 3 | `src/shared.ts` |
 | `READY_SECONDS` / `LAST_CHANCE_SECONDS` / `MAX_RACE_SECONDS` / `DONE_SECONDS` | 4 / 25 / 300 / 7 | `src/shared.ts` |
@@ -158,8 +179,10 @@ The track's control points are `POINTS` in `src/track.ts`.
   driving (`track.ts`, `physics.ts`) are shared with the browser.
 - **Ticks:** one every 50 ms, kept on the clock by `Pace` from the game SDK. Each state is stamped
   with `at`, the time it was due.
-- The server holds all the truth: positions, laps, items, bananas. Clients only send their steering
-  (`{ drive: [steer, gas], n }`) and `{ press: 'item' }`.
+- The server holds all the truth: positions, laps, items, bananas, bumps. After every kart has
+  moved, each pair is run through `collide`. A hard bump adds one to both karts' `bumps` and sets
+  `hit` (how hard), and each kart's knock (`kx`, `kz`) is in the state.
+- Clients only send their steering (`{ drive: [steer, gas], n }`) and `{ press: 'item' }`.
 - `view(playerId)` includes only your own held item.
 
 ### Browser
@@ -184,7 +207,13 @@ The track's control points are `POINTS` in `src/track.ts`.
 - **Your own kart** is driven straight away with the same `stepKart` code (`self.ts`), in steps of at
   most 1/45 s, then nudged toward where the server says it was, so steering feels instant. The
   drawn kart closes any remaining gap smoothly (`slack` in `client.ts`) instead of jumping, unless
-  it's a big bump.
+  it's more than 16 units (a jump across the track).
+- **Bumping in the browser:** your own kart is bumped (with `collide`, moving only yours) off the
+  other karts where they're drawn, so it bounces straight away and never visibly sinks into them.
+  Its sound, jolt and shake play then; the server's report of the same bump within 500 ms is
+  ignored. If the server saw the bump differently (it's comparing karts at a slightly different
+  moment), the correction is blended in like any other. Other karts' jolts are held back by the
+  drawing delay, so they jolt when they're drawn touching.
 - **Camera:** 11 to 13.5 units behind (the distance eases with speed) and 5.6 up, looking ahead. Its
   turn rate and the look-at point are smoothed, and it never lags more than 0.7 rad behind where
   the kart points. It holds still while you spin out.
@@ -197,4 +226,9 @@ The track's control points are `POINTS` in `src/track.ts`.
   on a phone and a tablet: do all 10 vehicles read well from behind, is the frame rate smooth with
   shadows and dust, is the tone mapping too dark or washed out (exposure), does the steering ease
   feel right, and does your own kart stay smooth on a slow Wi-Fi?
+- Bumps (issue #65) haven't been felt by a person yet. Play-test on a phone and on a slow
+  connection: do karts ever look like they sink into each other, do bumps feel punchy without
+  sending you flying (`BUMP_BOUNCE`, `KNOCK_MAX`), is the camera shake gentle enough, and does a
+  bump with someone on a laggy connection rubber-band? Two people both predicting the same bump
+  each see their own kart bounce first, and the server then settles it.
 - You can't see other players' held items, so bananas come as a surprise (on purpose).

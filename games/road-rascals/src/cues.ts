@@ -1,7 +1,7 @@
 import type { State } from './shared.ts';
 
 /** Something worth making a noise about. */
-export type Cue = 'tick' | 'go' | 'item' | 'boost' | 'shield' | 'drop' | 'slip' | 'lap' | 'finish' | 'win';
+export type Cue = 'tick' | 'go' | 'item' | 'boost' | 'shield' | 'drop' | 'slip' | 'bump' | 'lap' | 'finish' | 'win';
 
 /** Compares two updates and works out what just happened to you. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -20,5 +20,6 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     else cues.add('drop');
   }
   if (now.slip > 0 && was.slip === 0) cues.add('slip');
+  else if (now.bumps > was.bumps) cues.add('bump');
   return [...cues];
 }
