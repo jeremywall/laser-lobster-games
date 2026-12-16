@@ -12,10 +12,12 @@ export type MapKind = 'city' | 'island' | 'suburbs' | 'forest';
 export const MAP_KINDS: MapKind[] = ['city', 'island', 'suburbs', 'forest'];
 
 /** Square maps run from -HALF to HALF both ways. */
-export const HALF = 100;
+export const HALF = 210;
 /** The island's walkable edge, from the middle. */
-export const SHORE = 96;
-const PICKUP_COUNT = 40;
+export const SHORE = 200;
+/** How far the island's grass reaches from the middle. Sand runs from here to the shore. */
+export const INLAND = 162;
+const PICKUP_COUNT = 160;
 
 export type Look =
   | 'building' | 'house' | 'shed' | 'crate' | 'rock' | 'car' | 'fence' | 'hedge' | 'hut' | 'cabin' | 'log'
@@ -120,25 +122,35 @@ export function buildArena(kind: MapKind, seed: number): Arena {
   if (kind === 'city') buildCity(a, random, box, tree, crate);
   else if (kind === 'suburbs') buildSuburbs(a, random, box, tree);
   else if (kind === 'forest') {
-    for (let i = 0; i < 4; i++) {
+    // A clearing in the middle and four more further out, so there's somewhere open to fight.
+    const turn = random() * Math.PI * 2;
+    const clearings = [{ x: 0, z: 0, r: 16 }, ...[0, 1, 2, 3].map((i) => {
+      const angle = turn + (i / 4) * Math.PI * 2 + between(-0.3, 0.3);
+      const out = between(105, 135);
+      return { x: Math.round(Math.sin(angle) * out), z: Math.round(Math.cos(angle) * out), r: 12 };
+    })];
+    const inClearing = (x: number, z: number) => clearings.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
+    for (let i = 0; i < 16; i++) {
       const { x, z } = anywhere(15);
       if (Math.hypot(x, z) > 25) box(x, z, 8, 6, 4, 'cabin', 6);
     }
-    scatter(35, 400, rock);
-    scatter(18, 300, (x, z) => (random() < 0.5 ? box(x, z, 6, 0.9, 0.9, 'log', 2.5) : box(x, z, 0.9, 6, 0.9, 'log', 2.5)));
-    scatter(10, 200, crate);
-    // A clearing in the middle, so there's somewhere open to fight.
-    scatter(260, 3000, (x, z) => Math.hypot(x, z) > 16
+    scatter(150, 1600, rock);
+    scatter(75, 1200, (x, z) => (random() < 0.5 ? box(x, z, 6, 0.9, 0.9, 'log', 2.5) : box(x, z, 0.9, 6, 0.9, 'log', 2.5)));
+    scatter(45, 900, crate);
+    scatter(1100, 13000, (x, z) => !inClearing(x, z)
       && tree(x, z, between(0.9, 1.5), random() < 0.7 ? 'pine' : 'round', 3.4));
-    a.strips.push({ x0: -14, x1: 14, z0: -14, z1: 14, look: 'lawn' });
+    for (const c of clearings) {
+      const r = c.r - 2;
+      a.strips.push({ x0: c.x - r, x1: c.x + r, z0: c.z - r, z1: c.z + r, look: 'lawn' });
+    }
   } else {
     const angle = random() * Math.PI * 2;
-    box(Math.sin(angle) * 72, Math.cos(angle) * 72, 5, 5, 16, 'tower', 4);
-    scatter(6, 200, (x, z) => Math.hypot(x, z) < 80 && box(x, z, 6, 6, 3.4, 'hut', 6));
-    scatter(25, 400, rock);
-    scatter(14, 300, crate);
-    scatter(70, 2000, (x, z) => Math.hypot(x, z) > 55 && tree(x, z, between(0.9, 1.3), 'palm', 4));
-    scatter(35, 1000, (x, z) => Math.hypot(x, z) < 55 && tree(x, z, between(0.9, 1.4), 'round', 4));
+    box(Math.sin(angle) * 150, Math.cos(angle) * 150, 5, 5, 16, 'tower', 4);
+    scatter(24, 800, (x, z) => Math.hypot(x, z) < 168 && box(x, z, 6, 6, 3.4, 'hut', 6));
+    scatter(105, 1600, rock);
+    scatter(60, 1200, crate);
+    scatter(300, 8000, (x, z) => Math.hypot(x, z) > 115 && tree(x, z, between(0.9, 1.3), 'palm', 4));
+    scatter(150, 4000, (x, z) => Math.hypot(x, z) < 115 && tree(x, z, between(0.9, 1.4), 'round', 4));
   }
 
   // Pickups go anywhere open, spread out, and stay the same for everyone.
@@ -146,7 +158,7 @@ export function buildArena(kind: MapKind, seed: number): Arena {
     ['shotgun', 3], ['sniper', 2], ['rpg', 2], ['flame', 2], ['health', 4], ['shield', 3], ['armor', 3],
   ];
   const total = weights.reduce((sum, [, w]) => sum + w, 0);
-  for (let i = 0; i < 4000 && a.pickups.length < PICKUP_COUNT; i++) {
+  for (let i = 0; i < 16000 && a.pickups.length < PICKUP_COUNT; i++) {
     const { x, z } = anywhere(6);
     if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
     let roll = random() * total;
@@ -161,7 +173,8 @@ type Plant = (x: number, z: number, size: number, kind: Tree['kind'], spacing: n
 
 function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crate: (x: number, z: number) => boolean) {
   const between = (min: number, max: number) => min + random() * (max - min);
-  const lines = [-80, -40, 0, 40, 80];
+  // Ten streets each way, 40 apart, with a block in the very middle.
+  const lines = [-180, -140, -100, -60, -20, 20, 60, 100, 140, 180];
   const ROAD = 10;
   for (const at of lines) {
     a.strips.push({ x0: -HALF, x1: HALF, z0: at - ROAD / 2, z1: at + ROAD / 2, look: 'road' });
@@ -169,22 +182,23 @@ function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crat
   }
 
   // Parked cars first, so buildings never cover the road.
-  for (let i = 0; i < 40 && a.boxes.filter((b) => b.look === 'car').length < 18; i++) {
+  let cars = 0;
+  for (let i = 0; i < 300 && cars < 80; i++) {
     const at = lines[Math.floor(random() * lines.length)]!;
-    const along = between(-95, 95);
+    const along = between(-HALF + 5, HALF - 5);
     if (lines.some((l) => Math.abs(along - l) < 9)) continue;
     const side = (random() < 0.5 ? -1 : 1) * 2.6;
-    if (random() < 0.5) box(along, at + side, 4.6, 2.2, 1.5, 'car', 2);
-    else box(at + side, along, 2.2, 4.6, 1.5, 'car', 2);
+    if (random() < 0.5 ? box(along, at + side, 4.6, 2.2, 1.5, 'car', 2) : box(at + side, along, 2.2, 4.6, 1.5, 'car', 2)) cars++;
   }
 
-  const centres = [-60, -20, 20, 60];
-  const plazas = new Set([`${1 + Math.floor(random() * 2)},${1 + Math.floor(random() * 2)}`]);
-  while (plazas.size < 3) plazas.add(`${Math.floor(random() * 4)},${Math.floor(random() * 4)}`);
+  const centres = [-160, -120, -80, -40, 0, 40, 80, 120, 160];
+  // One plaza near the middle, and more scattered about.
+  const plazas = new Set([`${3 + Math.floor(random() * 3)},${3 + Math.floor(random() * 3)}`]);
+  while (plazas.size < 12) plazas.add(`${Math.floor(random() * 9)},${Math.floor(random() * 9)}`);
   centres.forEach((x, i) => centres.forEach((z, j) => {
     a.strips.push({ x0: x - 15, x1: x + 15, z0: z - 15, z1: z + 15, look: plazas.has(`${i},${j}`) ? 'lawn' : 'sidewalk' });
     // Taller toward the middle of town.
-    const tall = 1.25 - Math.hypot(x, z) / 160;
+    const tall = 1.25 - Math.hypot(x, z) / 340;
     if (plazas.has(`${i},${j}`)) {
       box(x, z, 5, 5, 1, 'fountain');
       for (const [dx, dz] of [[-10, -10], [10, -10], [-10, 10], [10, 10]] as const) tree(x + dx, z + dz, between(1, 1.3), 'round', 3);
@@ -207,22 +221,24 @@ function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crat
   // A row of shops around the edge, with gaps to slip between.
   for (const x of centres) {
     for (const side of [-1, 1]) {
-      if (random() < 0.75) box(x, side * 93, 24, 9, between(6, 13), 'building');
-      if (random() < 0.75) box(side * 93, x, 9, 24, between(6, 13), 'building');
+      if (random() < 0.75) box(x, side * 197, 24, 12, between(6, 13), 'building');
+      if (random() < 0.75) box(side * 197, x, 12, 24, between(6, 13), 'building');
     }
   }
-  for (let n = 0; n < 14; n++) crate(between(-95, 95), lines[Math.floor(random() * 5)]! + between(-4, 4));
+  for (let n = 0; n < 60; n++) crate(between(-HALF + 5, HALF - 5), lines[Math.floor(random() * lines.length)]! + between(-4, 4));
 }
 
 function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
   const between = (min: number, max: number) => min + random() * (max - min);
   const ROAD = 9;
-  const streets = [-64, 0, 64];
-  const avenues = [-70, 0, 70];
+  const streets = [-160, -96, -32, 32, 96, 160];
+  const avenues = [-140, -70, 0, 70, 140];
   for (const z of streets) a.strips.push({ x0: -HALF, x1: HALF, z0: z - ROAD / 2, z1: z + ROAD / 2, look: 'road' });
   for (const x of avenues) a.strips.push({ x0: x - ROAD / 2, x1: x + ROAD / 2, z0: -HALF, z1: HALF, look: 'road' });
 
-  const lots = [-87, -57, -42, -27, -12, 12, 27, 42, 57, 87];
+  // Four lots between each pair of avenues, and four more past the last one.
+  const out = [0, 70, 140].flatMap((avenue) => [12, 27, 42, 57].map((n) => avenue + n));
+  const lots = [...out.map((n) => -n).reverse(), ...out];
   for (const street of streets) {
     for (const facing of [-1, 1]) {
       // Houses face the street, with the back yard behind them.
@@ -320,7 +336,11 @@ export function pushOut(a: Arena, b: { x: number; y: number; z: number }, radius
 export function rayHit(a: Arena, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
   let best = max;
   if (dy < -1e-6) best = Math.min(best, -oy / dy);
+  // Only things near the ray's path can stop it, which skips most of a big map at once.
+  const [ex, ez] = [ox + dx * best, oz + dz * best];
+  const [minX, maxX, minZ, maxZ] = [Math.min(ox, ex), Math.max(ox, ex), Math.min(oz, ez), Math.max(oz, ez)];
   for (const s of a.boxes) {
+    if (s.x1 < minX || s.x0 > maxX || s.z1 < minZ || s.z0 > maxZ) continue;
     let from = 0;
     let to = best;
     for (const [o, d, min, maxV] of [[ox, dx, s.x0, s.x1], [oy, dy, 0, s.h], [oz, dz, s.z0, s.z1]] as const) {
@@ -340,9 +360,10 @@ export function rayHit(a: Arena, ox: number, oy: number, oz: number, dx: number,
   const flat = dx * dx + dz * dz;
   if (flat > 1e-9) {
     for (const t of a.trees) {
+      const r = trunkRadius(t);
+      if (t.x + r < minX || t.x - r > maxX || t.z + r < minZ || t.z - r > maxZ) continue;
       const fx = ox - t.x;
       const fz = oz - t.z;
-      const r = trunkRadius(t);
       const b = 2 * (fx * dx + fz * dz);
       const c = fx * fx + fz * fz - r * r;
       const disc = b * b - 4 * flat * c;

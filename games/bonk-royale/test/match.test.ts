@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildArena, isFree, MAP_KINDS, rayHit } from '../src/arena.ts';
+import { buildArena, HALF, isFree, MAP_KINDS, rayHit, SHORE } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
-import { hitPerson, Match, ZONE_START, ZONE_STAGES } from '../src/match.ts';
+import { GAME_SECONDS, hitPerson, Match, ZONE_DRIFT, ZONE_START, ZONE_STAGES } from '../src/match.ts';
 import { RADIUS } from '../src/physics.ts';
 import { CHOICES, MAX_HP, WEAPONS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
@@ -180,6 +180,31 @@ test('the zone shrinks in stages, each circle inside the last, and hurts anyone 
   assert.ok(match.players.every((p) => !p.alive) || match.phase === 'done');
 });
 
+test('the zone starts over every corner, closes on the map, and is gone before time runs out', () => {
+  // Square maps were 200 across and the island's edge was 96 out: every map is more than twice as wide now.
+  assert.ok(HALF * 2 > 400 && SHORE > 192);
+  assert.ok(ZONE_START >= Math.hypot(HALF, HALF));
+  assert.ok(ZONE_DRIFT < SHORE - 20);
+  let last = 0;
+  for (const [from, to] of ZONE_STAGES) {
+    assert.ok(from >= last && to > from);
+    last = to;
+  }
+  assert.ok(last < GAME_SECONDS);
+  // A zone that ends as far out as it can still shrinks each circle inside the last.
+  const match = fight('a');
+  match.zoneEnd = { x: ZONE_DRIFT, z: 0 };
+  match.players[0]!.hp = 1e9;
+  let previous = match.zone();
+  for (let t = 0; t < last; t++) {
+    run(match, 1);
+    const zone = match.zone();
+    assert.ok(Math.hypot(zone.x - previous.x, zone.z - previous.z) + zone.r <= previous.r + 1e-6, `at ${t}`);
+    previous = zone;
+  }
+  assert.equal(previous.r, 0);
+});
+
 test('weapons are picked up once and switched to; health only when hurt', () => {
   const match = fight('a');
   const a = match.players[0]!;
@@ -217,7 +242,7 @@ test('bots play a whole game to the end on every map', () => {
     const random = seeded(kind.length * 7);
     const match = new Match(ids, random);
     const bots = ids.map((id) => new Bot(id, random));
-    for (let i = 0; i < 20 * 400 && !match.finished; i++) {
+    for (let i = 0; i < 20 * (GAME_SECONDS + 30) && !match.finished; i++) {
       for (const bot of bots) bot.think(match);
       if (match.phase === 'pick' && i === 0) match.useMap(kind, 5);
       match.tick();

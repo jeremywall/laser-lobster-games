@@ -6,7 +6,7 @@ import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import { createMap } from './map.ts';
-import { hitPerson } from './match.ts';
+import { GAME_SECONDS, hitPerson } from './match.ts';
 import { createGun, createLabel, createPerson, createPickup, paint } from './models.ts';
 import type { GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
@@ -37,6 +37,8 @@ const FOV = 75;
 const ZOOM_FOV = 22;
 /** Names further away than this aren't shown. */
 const LABEL_RANGE = 60;
+/** Pickups further away than this aren't drawn. */
+const PICKUP_SHOW = 110;
 
 const ICONS: Record<WeaponId, string> = { smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', flame: '🔥' };
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
@@ -398,7 +400,7 @@ export const game: ClientGame<State, Action> = {
         return t;
       })();
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(1, 1, 24, 120, 1, true).translate(0, 12, 0),
+        new THREE.CylinderGeometry(1, 1, 24, 200, 1, true).translate(0, 12, 0),
         new THREE.MeshBasicMaterial({
           color: 0x9a6bff, map: texture, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false,
         }),
@@ -867,8 +869,10 @@ export const game: ClientGame<State, Action> = {
 
       // Pickups, bobbing and turning.
       const gone = new Set(state.gone);
+      const near = watchingSpot ?? shown;
       pickupModels.forEach((model, i) => {
-        model.visible = !gone.has(i);
+        // Far-off pickups are only a few pixels, so they're skipped to save drawing.
+        model.visible = !gone.has(i) && Math.hypot(model.position.x - near.x, model.position.z - near.z) < PICKUP_SHOW;
         if (!model.visible) return;
         const item = model.getObjectByName('item')!;
         item.position.y = Math.sin(time * 2 + i) * 0.12;
@@ -1070,7 +1074,7 @@ export const game: ClientGame<State, Action> = {
         return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap.';
       }
       if (state.phase !== 'play' || !self) return '';
-      return state.clock > 225 ? 'Grab weapons and gear! Stay inside the zone.' : '';
+      return state.clock > GAME_SECONDS - 15 ? 'Grab weapons and gear! Stay inside the zone.' : '';
     }
 
     function bannerText(state: State): [string, string] {

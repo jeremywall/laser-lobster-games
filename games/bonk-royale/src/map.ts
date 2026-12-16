@@ -1,10 +1,11 @@
-import { HALF, SHORE, trunkRadius } from './arena.ts';
+import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
 /** The little map in the corner. Up on the map is always the same way. Nobody else shows on it. */
 
-const SIZE = 240;
+/** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
+const SIZE = 320;
 const SPAN = HALF + 6;
 const SCALE = SIZE / (SPAN * 2);
 // Seen from above with +z going up, +x goes to the left.
@@ -36,7 +37,7 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fill();
     b.fillStyle = GROUND.island;
     b.beginPath();
-    b.arc(at(0), at(0), 78 * SCALE, 0, Math.PI * 2);
+    b.arc(at(0), at(0), INLAND * SCALE, 0, Math.PI * 2);
     b.fill();
   } else {
     b.fillStyle = '#26303a';
@@ -71,13 +72,13 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.fillStyle = '#7a3cff55';
         g.fill();
         g.restore();
-        g.lineWidth = 2;
+        g.lineWidth = 3;
         g.strokeStyle = '#ffffff';
         g.beginPath();
         g.arc(at(zone.x), at(zone.z), zone.r * SCALE, 0, Math.PI * 2);
         g.stroke();
         if (zone.nr < zone.r) {
-          g.setLineDash([5, 4]);
+          g.setLineDash([7, 5]);
           g.strokeStyle = '#ffffffcc';
           g.beginPath();
           g.arc(at(zone.nx), at(zone.nz), Math.max(1, zone.nr * SCALE), 0, Math.PI * 2);
@@ -89,6 +90,7 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
       g.save();
       g.translate(at(me.x), at(me.z));
       g.rotate(-me.yaw);
+      g.scale(SIZE / 240, SIZE / 240);
       g.beginPath();
       g.moveTo(0, -11);
       g.lineTo(8, 8);
