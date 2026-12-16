@@ -27,8 +27,9 @@ Keep it in sync:
 Every change starts as a GitHub issue, and Claude works it in GitHub Actions. How that runs is
 in `docs/HARNESS.md`; keep that file in sync when you change the harness workflows.
 
-- **Kinds of work:** `ticket:bug`, `ticket:new-game` (titled `Game: <name>`) and
-  `ticket:feature`. Issues hold games not yet built; `DESIGN.md` holds games that exist.
+- **Kinds of work:** `ticket:bug`, `ticket:new-game` (titled `Game: <name>`),
+  `ticket:feature` and `ticket:harness` (changes to the harness itself). Issues hold games not
+  yet built; `DESIGN.md` holds games that exist.
 - **Building a game:** carry the issue's idea into the new game's `DESIGN.md`.
 - **Pull requests:** one per issue, ending with `Closes #<number>`.
 - **Unclear tickets:** ask on the issue instead of guessing at anything a player would notice.
