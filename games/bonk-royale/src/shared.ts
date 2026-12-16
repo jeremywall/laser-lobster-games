@@ -125,8 +125,8 @@ export interface State {
   booms: [number, number, number][];
   /** [by, on, weapon]: `by` is 'zone' or 'alien', and `weapon` is -1, when one of those did it. */
   outs: [string, string, number][];
-  /** The surprise UFO while it's here: [x, y, z, stage]. See UfoStage in invasion.ts. */
-  ufo: [number, number, number, number] | null;
+  /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */
+  ufos: [number, number, number, number, number][];
   /** [id, x, y, z, yaw, hp, mode]: mode 0 is floating down the beam, 1 on the ground, 2 floating back up. */
   aliens: [number, number, number, number, number, number, number][];
   /** Alien laser bolts: [id, x, y, z, yaw, pitch] */
