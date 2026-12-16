@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, SHORE, isFree, seeded, trunkHeight } from './arena.ts';
+import { HALF, INLAND, SHORE, isFree, seeded, trunkHeight } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
@@ -9,9 +9,30 @@ import type { Surface } from './textures.ts';
 const unindexed = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g);
 
 /**
- * Draws the parts of the map that never move. Everything of one kind is merged
- * into a single mesh, so the whole map is a couple of dozen draws.
+ * Draws the parts of the map that never move. Everything of one kind in one square of the
+ * map (a chunk) is merged into a single mesh. That keeps the draws down, and lets the
+ * browser skip chunks that are behind you, out in the fog, or outside the sun's shadows.
  */
+const CHUNK = 105;
+/** Grass tufts further away than this aren't drawn. */
+const TUFT_RANGE = 70;
+const chunkOf = (x: number, z: number) => `${Math.floor((x + HALF) / CHUNK)},${Math.floor((z + HALF) / CHUNK)}`;
+/** Splits things up by the chunk they're in. */
+function byChunk<T>(list: readonly T[], where: (item: T) => [number, number]): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of list) {
+    const key = chunkOf(...where(item));
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.values()];
+}
+const centreOf = (g: THREE.BufferGeometry): [number, number] => {
+  g.computeBoundingBox();
+  const c = g.boundingBox!.getCenter(new THREE.Vector3());
+  return [c.x, c.z];
+};
 
 export interface Mood { sky: number; horizon: number; ground: number; sun: number; fogNear: number; fogFar: number }
 export const MOODS: Record<MapKind, Mood> = {
@@ -26,12 +47,11 @@ const HOUSE = [0xf2e8d5, 0xc9d8e6, 0xe8d7a8, 0xd9b8a8, 0xbfd3b7, 0xf0f0ea];
 const ROOF = [0x7a3b2e, 0x4a4f57, 0x6b4a32, 0x3f5a6b];
 const CAR = [0xc8372d, 0x2f6fb5, 0xe8e8e8, 0x2b2b2b, 0xd9b23a, 0x3c8a5a, 0x8a8f96];
 
-/** Collects flat faces into one mesh, each with its own colour. */
+interface Part { positions: number[]; normals: number[]; colors: number[]; uvs: number[] }
+
+/** Collects flat faces into one mesh for each chunk, each face with its own colour. */
 class Faces {
-  private positions: number[] = [];
-  private normals: number[] = [];
-  private colors: number[] = [];
-  private uvs: number[] = [];
+  private parts = new Map<string, Part>();
   private color = new THREE.Color();
 
   setColor(color: number, shade = 1) {
@@ -47,11 +67,15 @@ class Faces {
       )
       .normalize();
     const uv = [[0, 0], [u, 0], [u, v], [0, v]];
+    // Each face goes in the chunk its middle is in.
+    const key = chunkOf(c.reduce((sum, p) => sum + p[0]!, 0) / c.length, c.reduce((sum, p) => sum + p[2]!, 0) / c.length);
+    let part = this.parts.get(key);
+    if (!part) this.parts.set(key, (part = { positions: [], normals: [], colors: [], uvs: [] }));
     for (const i of c.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) {
-      this.positions.push(...c[i]!);
-      this.normals.push(normal.x, normal.y, normal.z);
-      this.colors.push(this.color.r, this.color.g, this.color.b);
-      this.uvs.push(...uv[i]!);
+      part.positions.push(...c[i]!);
+      part.normals.push(normal.x, normal.y, normal.z);
+      part.colors.push(this.color.r, this.color.g, this.color.b);
+      part.uvs.push(...uv[i]!);
     }
   }
 
@@ -113,20 +137,23 @@ class Faces {
   }
 
   get empty() {
-    return this.positions.length === 0;
+    return this.parts.size === 0;
   }
 
-  mesh(material: THREE.Material): THREE.Mesh {
-    const geometry = new THREE.BufferGeometry();
-    const add = (name: string, values: number[], size: number) =>
-      geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
-    add('position', this.positions, 3);
-    add('normal', this.normals, 3);
-    add('color', this.colors, 3);
-    add('uv', this.uvs, 2);
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = mesh.receiveShadow = true;
-    return mesh;
+  /** One mesh for each chunk, all sharing the material. */
+  meshes(material: THREE.Material): THREE.Mesh[] {
+    return [...this.parts.values()].map((part) => {
+      const geometry = new THREE.BufferGeometry();
+      const add = (name: string, values: number[], size: number) =>
+        geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size));
+      add('position', part.positions, 3);
+      add('normal', part.normals, 3);
+      add('color', part.colors, 3);
+      add('uv', part.uvs, 2);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      return mesh;
+    });
   }
 }
 
@@ -243,6 +270,23 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   };
 
   world.add(createSky(mood));
+  /**
+   * Map pieces, with how close you must be for each to be drawn. Anything solid goes out to the
+   * fog, where it's fully hidden anyway, so cover never vanishes, even through the scope.
+   */
+  const parts: { mesh: THREE.Mesh; x: number; z: number; r: number; range: number }[] = [];
+  const addPart = (mesh: THREE.Mesh, range = mood.fogFar + 8) => {
+    let sphere: THREE.Sphere;
+    if (mesh instanceof THREE.InstancedMesh) {
+      mesh.computeBoundingSphere();
+      sphere = mesh.boundingSphere!;
+    } else {
+      mesh.geometry.computeBoundingSphere();
+      sphere = mesh.geometry.boundingSphere!;
+    }
+    parts.push({ mesh, x: sphere.center.x, z: sphere.center.z, r: sphere.radius, range });
+    world.add(mesh);
+  };
   const toSun = new THREE.Vector3(55, 95, 35);
   const sunGlow = glowSprite('#fff4d6', 160);
   sunGlow.position.copy(toSun).setLength(820);
@@ -275,14 +319,14 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       map.needsUpdate = true;
       const material = surfaceMaterial({ ...surface, map }, 0.95, false);
       material.color.set(color);
-      const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 96).rotateX(-Math.PI / 2), material);
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 160).rotateX(-Math.PI / 2), material);
       mesh.position.y = y;
       mesh.receiveShadow = true;
       world.add(mesh);
     };
-    disc(SHORE + 10, -0.25, 0xd9c58e, look.sand, 30);
-    disc(SHORE + 4, -0.02, 0xead8a4, look.sand, 30);
-    disc(78, 0, 0x7fb85a, look.grass, 26);
+    disc(SHORE + 10, -0.25, 0xd9c58e, look.sand, 62);
+    disc(SHORE + 4, -0.02, 0xead8a4, look.sand, 62);
+    disc(INLAND, 0, 0x7fb85a, look.grass, 54);
   }
   const ground = {
     base: new Faces(), road: new Faces(), sidewalk: new Faces(), lawn: new Faces(), sand: new Faces(), path: new Faces(),
@@ -319,14 +363,16 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   const groundSurface = { base: baseGrass ? look.grass : look.dirt, road: look.asphalt, sidewalk: look.paving, lawn: look.grass, sand: look.sand, path: look.gravel };
   for (const kind of ['base', ...STRIP_LOOKS] as const) {
     if (ground[kind].empty) continue;
-    const mesh = ground[kind].mesh(surfaceMaterial(groundSurface[kind], 0.95));
-    mesh.castShadow = false;
-    world.add(mesh);
+    for (const mesh of ground[kind].meshes(surfaceMaterial(groundSurface[kind], 0.95))) {
+      mesh.castShadow = false;
+      addPart(mesh);
+    }
   }
   if (!ground.paint.empty) {
-    const paint = ground.paint.mesh(solid(0.7));
-    paint.castShadow = false;
-    world.add(paint);
+    for (const paint of ground.paint.meshes(solid(0.7))) {
+      paint.castShadow = false;
+      addPart(paint);
+    }
   }
 
   // --- Everything solid ---
@@ -578,9 +624,10 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       material.dispose();
       continue;
     }
-    const mesh = faces.mesh(material);
-    if (faces === lamps || faces === glass) mesh.castShadow = false;
-    world.add(mesh);
+    for (const mesh of faces.meshes(material)) {
+      if (faces === lamps || faces === glass) mesh.castShadow = false;
+      addPart(mesh);
+    }
   }
   const merged: [THREE.BufferGeometry[], THREE.Material][] = [
     [rocks, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true })],
@@ -593,9 +640,11 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       material.dispose();
       continue;
     }
-    const mesh = new THREE.Mesh(mergeGeometries(list.map(unindexed)), material);
-    mesh.castShadow = mesh.receiveShadow = true;
-    world.add(mesh);
+    for (const group of byChunk(list, centreOf)) {
+      const mesh = new THREE.Mesh(mergeGeometries(group.map(unindexed)), material);
+      mesh.castShadow = mesh.receiveShadow = true;
+      addPart(mesh);
+    }
     for (const g of list) g.dispose();
   }
 
@@ -611,21 +660,25 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   leafMap.needsUpdate = true;
   const leafMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true, map: leafMap, bumpMap: leafMap, bumpScale: 3 });
   function plant(kind: 'pine' | 'round' | 'palm', trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[]) {
-    const list = arena.trees.filter((t) => t.kind === kind);
-    if (list.length === 0) return;
-    const trunks = new THREE.InstancedMesh(trunk, barkMaterial, list.length);
-    const crowns = new THREE.InstancedMesh(crown, leafMaterial, list.length);
-    list.forEach((t, i) => {
-      spot.position.set(t.x, 0, t.z);
-      spot.rotation.set(0, (t.x * 13 + t.z * 7) % Math.PI, 0);
-      spot.scale.setScalar(t.size);
-      spot.updateMatrix();
-      trunks.setMatrixAt(i, spot.matrix);
-      crowns.setMatrixAt(i, spot.matrix);
-      crowns.setColorAt(i, color.set(tints[i % tints.length]!).multiplyScalar(0.85 + ((i * 37) % 30) / 100));
-    });
-    for (const mesh of [trunks, crowns]) mesh.castShadow = mesh.receiveShadow = true;
-    world.add(trunks, crowns);
+    let n = 0;
+    for (const list of byChunk(arena.trees.filter((t) => t.kind === kind), (t) => [t.x, t.z])) {
+      const trunks = new THREE.InstancedMesh(trunk, barkMaterial, list.length);
+      const crowns = new THREE.InstancedMesh(crown, leafMaterial, list.length);
+      list.forEach((t, k) => {
+        const i = n++;
+        spot.position.set(t.x, 0, t.z);
+        spot.rotation.set(0, (t.x * 13 + t.z * 7) % Math.PI, 0);
+        spot.scale.setScalar(t.size);
+        spot.updateMatrix();
+        trunks.setMatrixAt(k, spot.matrix);
+        crowns.setMatrixAt(k, spot.matrix);
+        crowns.setColorAt(k, color.set(tints[i % tints.length]!).multiplyScalar(0.85 + ((i * 37) % 30) / 100));
+      });
+      for (const mesh of [trunks, crowns]) {
+        mesh.castShadow = mesh.receiveShadow = true;
+        addPart(mesh);
+      }
+    }
   }
   plant('pine',
     new THREE.CylinderGeometry(0.22, 0.42, 3.6, 10).translate(0, 1.8, 0),
@@ -670,20 +723,20 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       arena.strips.some((s) => s.look !== 'lawn' && x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1);
     const spots: [number, number][] = [];
     const tryAt = (x: number, z: number) => {
-      if (spots.length < 5000 && !covered(x, z) && isFree(arena, x, z, 0.4)) spots.push([x, z]);
+      if (spots.length < 16000 && !covered(x, z) && isFree(arena, x, z, 0.4)) spots.push([x, z]);
     };
     for (const s of lawns) {
       const count = Math.floor(((s.x1 - s.x0) * (s.z1 - s.z0)) / 7);
       for (let i = 0; i < count; i++) tryAt(s.x0 + random() * (s.x1 - s.x0), s.z0 + random() * (s.z1 - s.z0));
     }
     if (arena.round) {
-      for (let i = 0; i < 2600; i++) {
+      for (let i = 0; i < 11000; i++) {
         const angle = random() * Math.PI * 2;
-        const r = Math.sqrt(random()) * 76;
+        const r = Math.sqrt(random()) * (INLAND - 2);
         tryAt(Math.cos(angle) * r, Math.sin(angle) * r);
       }
     } else if (baseGrass) {
-      for (let i = 0; i < 3000; i++) {
+      for (let i = 0; i < 13000; i++) {
         const x = (random() - 0.5) * 2 * (HALF - 1);
         const z = (random() - 0.5) * 2 * (HALF - 1);
         tryAt(x, z);
@@ -691,23 +744,23 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     }
     if (spots.length > 0) {
       const blades = mergeGeometries([0, 1, 2].map((i) => new THREE.PlaneGeometry(0.7, 0.42).translate(0, 0.21, 0).rotateY((i * Math.PI) / 3)));
-      const tufts = new THREE.InstancedMesh(
-        blades,
-        new THREE.MeshStandardMaterial({
-          map: surfaces.tuft(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
-          color: arena.kind === 'forest' ? 0x9fb08a : 0xd8e8c0,
-        }),
-        spots.length,
-      );
-      spots.forEach(([x, z], i) => {
-        spot.position.set(x, 0, z);
-        spot.rotation.set(0, random() * Math.PI, 0);
-        spot.scale.setScalar(0.5 + random() * 0.6);
-        spot.updateMatrix();
-        tufts.setMatrixAt(i, spot.matrix);
+      const tuftMaterial = new THREE.MeshStandardMaterial({
+        map: surfaces.tuft(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
+        color: arena.kind === 'forest' ? 0x9fb08a : 0xd8e8c0,
       });
-      tufts.receiveShadow = true;
-      world.add(tufts);
+      for (const group of byChunk(spots, (p) => p)) {
+        const tufts = new THREE.InstancedMesh(blades, tuftMaterial, group.length);
+        group.forEach(([x, z], i) => {
+          spot.position.set(x, 0, z);
+          spot.rotation.set(0, random() * Math.PI, 0);
+          spot.scale.setScalar(0.5 + random() * 0.6);
+          spot.updateMatrix();
+          tufts.setMatrixAt(i, spot.matrix);
+        });
+        tufts.receiveShadow = true;
+        // Tufts are tiny, so they're only drawn close up.
+        addPart(tufts, TUFT_RANGE);
+      }
     }
   }
 
@@ -739,6 +792,8 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       const sz = Math.round(z);
       sun.position.set(sx + toSun.x, toSun.y, sz + toSun.z);
       sun.target.position.set(sx, 0, sz);
+      // Chunks lost in the fog aren't drawn at all.
+      for (const p of parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) - p.r < p.range;
     },
     update(time) {
       if (water) water.position.y = -0.6 + Math.sin(time * 0.8) * 0.08;

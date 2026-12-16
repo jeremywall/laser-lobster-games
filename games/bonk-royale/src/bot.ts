@@ -24,7 +24,7 @@ const WOBBLE_BEST = 0.045;
 /** It doesn't notice anyone further away than this. */
 const SIGHT = 75;
 /** It goes for pickups within this distance. */
-const LOOT_REACH = 45;
+const LOOT_REACH = 60;
 
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);

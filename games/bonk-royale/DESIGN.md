@@ -13,7 +13,7 @@ In the game browser it's tagged Shooter and Action (`src/manifest.ts`).
 |---|---|---|
 | `pick` | Up to 12 s | Everyone votes for a map. It ends 1.2 s after the last vote. |
 | `ready` | 5 s | "Dropping in… 5". Everyone floats down by parachute and can steer. Nobody can shoot. |
-| `play` | Until one is left, at most 240 s | Fight. The zone shrinks in stages. |
+| `play` | Until one is left, at most 360 s | Fight. The zone shrinks in stages. |
 | `done` | 7 s | The winner and your place, then back to the lobby. |
 
 - **Winning:** the last one standing wins. If the last two are knocked out on the same tick,
@@ -32,20 +32,23 @@ In the game browser it's tagged Shooter and Action (`src/manifest.ts`).
 ## The maps
 
 Every map is built from its kind and a seed. Only those two numbers cross the network, and
-every browser builds the same map from them (`arena.ts`). Square maps are 200 × 200 units, and
-the island is round with its edge 96 units from the middle.
+every browser builds the same map from them (`arena.ts`). Square maps are 420 × 420 units, and
+the island is round with its edge 200 units from the middle. (Before, they were 200 × 200 and
+96 out.)
 
-- **City:** a grid of streets with 4 × 4 blocks. Most blocks have tall buildings with alleys
-  between them, and 3 are plazas with a fountain, trees, crates and benches. There are parked
-  cars to hide behind and a row of shops around the edge.
-- **Suburbs:** three streets and three avenues lined with houses facing the road. There are
+- **City:** a grid of ten streets each way with 9 × 9 blocks, one of them right in the middle.
+  Most blocks have buildings with alleys between them, tallest toward the middle of town, and
+  12 are plazas with a fountain, trees, crates and benches. There are about 80 parked cars to
+  hide behind, crates along the roads, and a row of shops around the edge.
+- **Suburbs:** six streets and five avenues lined with houses facing the road. There are
   sheds, hedges, and trees in the yards, low fences between back yards that you can hop over,
   and cars along the curb. A few lots are empty and have trees instead.
-- **Forest:** about 260 pines and leafy trees, with rocks, logs, a few cabins, and a clearing in
-  the middle.
-- **Island:** a round island surrounded by water, with palms near the beach, leafy trees
-  inland, huts, rocks, crates, and a red-and-white lighthouse.
-- **Pickups:** every map has 40 pickup spots out in the open, at least 9 units apart.
+- **Forest:** about 1,100 pines and leafy trees, with rocks, logs, cabins, a clearing in the
+  middle and four smaller ones further out.
+- **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
+  to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
+  red-and-white lighthouse.
+- **Pickups:** every map has 160 pickup spots out in the open, at least 9 units apart.
 
 ## Rules
 
@@ -54,7 +57,7 @@ the island is round with its edge 96 units from the middle.
 - **Walking:** 9 units a second.
 - **Jumping:** high enough to get onto a crate or car, or over a fence (up to about 1.6).
 - **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
-  edge, facing the middle. You fall no faster than 7 units a second until you land.
+  edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
 
 ### Weapons
 
@@ -93,21 +96,22 @@ shoot is the only limit. Pressing R just says so.
 
 ### The zone
 
-The safe circle starts 145 units across from the middle, enough to cover every corner. It
-shrinks in stages, and its centre slides toward a random end point up to 35 units from the
-middle, so each circle fits inside the last.
+The safe circle starts 305 units out from the middle, enough to cover every corner. It
+shrinks in stages, and its centre slides toward a random end point up to 74 units from the
+middle, so each circle fits inside the last. Each stage takes about 1.5 times as long as it
+used to, so the zone is gone after 315 s instead of 210 s.
 
 | Play time | What happens | Damage outside |
 |---|---|---|
-| 0–40 s | Waits | 3 a second |
-| 40–70 s | Shrinks to 75 | 3 a second |
-| 70–95 s | Waits | 6 a second |
-| 95–120 s | Shrinks to 40 | 6 a second |
-| 120–140 s | Waits | 10 a second |
-| 140–165 s | Shrinks to 16 | 10 a second |
-| 165–180 s | Waits | 20 a second |
-| 180–210 s | Shrinks to nothing | 20 a second |
-| After 210 s | Gone | 25 a second |
+| 0–60 s | Waits | 3 a second |
+| 60–105 s | Shrinks to 158 | 3 a second |
+| 105–143 s | Waits | 6 a second |
+| 143–180 s | Shrinks to 84 | 6 a second |
+| 180–210 s | Waits | 10 a second |
+| 210–248 s | Shrinks to 34 | 10 a second |
+| 248–270 s | Waits | 20 a second |
+| 270–315 s | Shrinks to nothing | 20 a second |
+| After 315 s | Gone | 25 a second |
 
 ## Controls
 
@@ -151,11 +155,11 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   someone.
 - **Weapons:** they swap to whatever they have that suits the distance: the flamethrower
   (under 14 units) or shotgun up close, the SMG or RPG in the middle, and the sniper far away.
-- **Getting around:** they head for the zone first, then for pickups they need within 45 units,
+- **Getting around:** they head for the zone first, then for pickups they need within 60 units,
   then wander inside the next circle. They strafe while fighting, step around anything in the
   way, hop over low things, and jump and sidestep when stuck.
 
-With 8 bots, a game usually ends after 1–2 minutes of fighting.
+With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
 
 ## Sounds
 
@@ -179,18 +183,23 @@ Some sounds come from elsewhere:
 
 | Where | Setting | Value |
 |---|---|---|
-| `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` / `DONE_SECONDS` | 12 / 5 / 240 / 7 s |
+| `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
+| `arena.ts` | `PICKUP_COUNT` | 160 |
+| `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` / `DONE_SECONDS` | 12 / 5 / 360 / 7 s |
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
-| `match.ts` | `ZONE_START` / `ZONE_STAGES` | 145 / see the zone table |
+| `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
+| `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
 | `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` / `DROP_HEIGHT` | 9 / 8.8 / 24 / 7 / 34 |
 | `bot.ts` | `FIRST_SHOT` / `REACTION` / `BURST` / `REST` | 15–25 / 0.5–1.1 / 0.8–1.8 / 0.8–1.8 s |
-| `bot.ts` | `WOBBLE_START` / `WOBBLE_BEST` / `SIGHT` / `LOOT_REACH` | 0.13 / 0.045 rad / 75 / 45 |
+| `bot.ts` | `WOBBLE_START` / `WOBBLE_BEST` / `SIGHT` / `LOOT_REACH` | 0.13 / 0.045 rad / 75 / 60 |
 | `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
+| `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
+| `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 70 |
 
 ## How it's built
 
@@ -205,6 +214,7 @@ Some sounds come from elsewhere:
   clock while `fire` is held. Shots never save up while you're not firing.
 - **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
+  A ray only checks things that are near its path, so the big maps stay quick.
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
@@ -231,9 +241,13 @@ Some sounds come from elsewhere:
 
 ### Drawing
 
-- **The map** is a few dozen merged meshes (`world.ts`), one for each kind of surface: road,
+- **The map** is merged meshes (`world.ts`), one for each kind of surface: road,
   paving, lawn, sand, gravel, brick with windows, shop fronts, siding, shingles, boards, hedges,
   crates, car paint, glass, lamps, rocks, logs and tyres. Trees and grass tufts are instanced.
+- **Chunks:** the map is cut into squares 105 units wide (`CHUNK`), each with its own meshes.
+  That lets the browser skip chunks behind you, outside the sun's shadows, or past the fog.
+  Anything that stops shots is drawn out to the fog, so cover is never invisible, even through
+  the scope. Grass tufts stop being drawn 70 units away, and pickups at 110.
 - **Surfaces** are drawn on canvases when the map loads (`textures.ts`), so the game downloads
   no pictures. Most are pale and take their colour from the faces they're on, so one brick
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
@@ -256,11 +270,15 @@ Some sounds come from elsewhere:
   far away and strong near the edge, and the screen goes purple while you're outside it.
 - **Names** over heads show within 60 units, and walls hide them, so they never give away
   where someone is hiding.
+- **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp.
 - **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing,
   no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
 
 ## Known issues
 
+- **The big maps** have only been drawn in a headless browser, where the busiest views take
+  about 100–210 draws (50–130 without shadows) and up to twice the triangles of the old maps.
+  They haven't been tried on a real phone or Chromebook yet.
 - **Locking the mouse** hasn't been tried with a real click yet, and neither has firing while
   holding the right button to zoom. The browser reports a second button only as a mouse move,
   so the controls read which buttons are held from every mouse event. Automated testing can't lock

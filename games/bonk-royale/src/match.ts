@@ -14,7 +14,7 @@ const PICK_SECONDS = 12;
 const PICK_SETTLE = 1.2;
 /** Long enough to float all the way down. */
 const READY_SECONDS = 5;
-const GAME_SECONDS = 240;
+export const GAME_SECONDS = 360;
 const DONE_SECONDS = 7;
 /** Pickups come back this long after someone takes them. */
 const PICKUP_BACK_AFTER = 30;
@@ -31,15 +31,17 @@ const INPUT_LASTS = 1;
 /** How far from the middle everyone lands, as a share of the map. */
 const DROP_RING = 0.62;
 
-/** The safe zone starts big enough to cover every corner. */
-export const ZONE_START = 145;
+/** The safe zone starts big enough to cover every corner (210 × √2 is about 297). */
+export const ZONE_START = 305;
 /** [starts shrinking, stops shrinking, radius after, damage a second outside until then] */
 export const ZONE_STAGES: [number, number, number, number][] = [
-  [40, 70, 75, 3],
-  [95, 120, 40, 6],
-  [140, 165, 16, 10],
-  [180, 210, 0, 20],
+  [60, 105, 158, 3],
+  [143, 180, 84, 6],
+  [210, 248, 34, 10],
+  [270, 315, 0, 20],
 ];
+/** How far from the middle the zone can end up. */
+export const ZONE_DRIFT = 74;
 const ZONE_FINAL_HURTS = 25;
 
 const DT = TICK_MS / 1000;
@@ -221,7 +223,7 @@ export class Match {
     this.pickupBackAt = arena.pickups.map(() => 0);
     // The zone closes in somewhere near the middle, but not always the very middle.
     const angle = this.random() * Math.PI * 2;
-    const far = this.random() * 35;
+    const far = this.random() * ZONE_DRIFT;
     this.zoneEnd = { x: Math.sin(angle) * far, z: Math.cos(angle) * far };
     const ring = (arena.round ? SHORE : HALF) * DROP_RING;
     const turn = this.random() * Math.PI * 2;
