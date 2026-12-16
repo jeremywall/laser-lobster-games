@@ -215,6 +215,9 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/iceberg-sumo':
+        specifier: workspace:*
+        version: link:../../games/iceberg-sumo
       '@lobster/kitty-dungeon':
         specifier: workspace:*
         version: link:../../games/kitty-dungeon
@@ -260,6 +263,9 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/iceberg-sumo':
+        specifier: workspace:*
+        version: link:../../games/iceberg-sumo
       '@lobster/kitty-dungeon':
         specifier: workspace:*
         version: link:../../games/kitty-dungeon
@@ -338,6 +344,12 @@ importers:
         version: 0.187.0
 
   games/bubble-zap:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+
+  games/iceberg-sumo:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
