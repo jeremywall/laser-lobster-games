@@ -5,7 +5,12 @@ import {
   moveUfo, ufoCount, ufoMoment,
 } from './invasion.ts';
 import type { Alien, Laser, Ufo } from './invasion.ts';
-import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepWalk } from './physics.ts';
+import {
+  emerge, moveSquatch, SQUATCH_DAMAGE, SQUATCH_HEIGHT, SQUATCH_RADIUS, SQUATCH_SHOVE, SQUATCH_SHOVE_FADE, SQUATCH_SHOVE_UP,
+  squatchMoment,
+} from './sasquatch.ts';
+import type { Sasquatch } from './sasquatch.ts';
+import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepWalk, WALK_SPEED } from './physics.ts';
 import type { Body } from './physics.ts';
 import {
   aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
@@ -76,6 +81,8 @@ export interface Fighter extends Body {
   outAt: number;
   /** Where they were on recent ticks, newest last, for checking shots back in time. */
   past: [number, number, number][];
+  /** A knock back across the ground that fades away, from a sasquatch swipe. */
+  shove: [number, number];
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -100,6 +107,10 @@ export class Match {
   ufoAt = Infinity;
   /** How many UFOs come. Tests can set it. */
   ufoCount = 1;
+  /** The Forest's sasquatch, once it's out. */
+  squatch: Sasquatch | null = null;
+  /** Seconds into the fight that it comes out: Infinity in games without one. Tests can set it. */
+  squatchAt = Infinity;
   now = 0;
   /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
@@ -114,6 +125,8 @@ export class Match {
   private booms: [number, number, number][] = [];
   private outs: [string, string, number][] = [];
   private pops: [string, number, number, number][] = [];
+  private swipes: string[] = [];
+  private shrugs: [string, number, number, number][] = [];
   private phaseEnds = PICK_SECONDS;
   private allVotedAt = Infinity;
   private random: () => number;
@@ -125,7 +138,7 @@ export class Match {
     this.players = ids.map((id): Fighter => ({
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, inputUntil: 0,
-      rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, kills: 0, place: 0, by: '', outAt: 0, past: [],
+      rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
     }));
   }
 
@@ -191,6 +204,8 @@ export class Match {
     this.booms = [];
     this.outs = [];
     this.pops = [];
+    this.swipes = [];
+    this.shrugs = [];
 
     if (this.phase === 'pick') {
       if (this.now >= this.phaseEnds - 1e-6 || this.now >= this.allVotedAt + PICK_SETTLE) this.start();
@@ -200,6 +215,7 @@ export class Match {
     for (const p of this.players) this.moveFighter(p);
     if (this.phase === 'play') {
       this.invade();
+      this.prowl();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveLasers();
@@ -252,6 +268,8 @@ export class Match {
     // Only some games have an invasion, of one, two or three UFOs.
     this.ufoAt = ufoMoment(this.random);
     this.ufoCount = this.ufoAt === Infinity ? 1 : ufoCount(this.random);
+    // And only some Forest games have a sasquatch.
+    this.squatchAt = squatchMoment(kind, this.random);
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -262,7 +280,9 @@ export class Match {
       const listening = p.inputUntil > this.now;
       const [dx, dz] = listening ? p.move : [0, 0];
       if (p.jump && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
-      if (stepWalk(arena, p, dx, dz, DT, p.gliding)) p.gliding = false;
+      if (stepWalk(arena, p, dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED, DT, p.gliding)) p.gliding = false;
+      const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
+      p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
       if (!listening) p.firing = false;
     }
     p.jump = false;
@@ -320,6 +340,19 @@ export class Match {
         if ('kills' in other) this.hurt(other, spec.damage, p.id, p.weapon);
         else this.hurtAlien(other, spec.damage, p.id);
       }
+      // Fire just makes the sasquatch shake its fur.
+      const s = this.squatch;
+      if (s) {
+        const cx = s.x - eye[0];
+        const cy = s.y + SQUATCH_HEIGHT / 2 - eye[1];
+        const cz = s.z - eye[2];
+        const far = Math.hypot(cx, cy, cz);
+        const wide = spec.spread + Math.atan(SQUATCH_RADIUS / Math.max(far, 1e-6));
+        if (far < spec.range + SQUATCH_RADIUS && Math.acos(clamp((cx * dx + cy * dy + cz * dz) / Math.max(far, 1e-6), -1, 1)) < wide
+          && canSee(arena, eye[0], eye[1], eye[2], s.x, s.y + SQUATCH_HEIGHT / 2, s.z)) {
+          this.shrug(p.id, s.x - (cx / far) * SQUATCH_RADIUS, eye[1] + cy, s.z - (cz / far) * SQUATCH_RADIUS);
+        }
+      }
       return;
     }
 
@@ -346,6 +379,17 @@ export class Match {
           target = alien;
         }
       }
+      // The sasquatch stops bullets, but they don't hurt it.
+      let shrugged = false;
+      if (this.squatch) {
+        const t = hitPerson(eye, [ax, ay, az], this.whereWas(this.squatch, p.rewind), SQUATCH_HEIGHT, SQUATCH_RADIUS);
+        if (t !== null && t < reach) {
+          reach = t;
+          target = null;
+          shrugged = true;
+        }
+      }
+      if (shrugged) this.shrug(p.id, eye[0] + ax * reach, eye[1] + ay * reach, eye[2] + az * reach);
       if (target) {
         // Shotgun pellets lose some punch with distance.
         const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
@@ -360,7 +404,7 @@ export class Match {
   }
 
   /** Where someone was `ago` seconds back, from the last few ticks. */
-  private whereWas(p: Fighter | Alien, ago: number): [number, number, number] {
+  private whereWas(p: { x: number; y: number; z: number; past: [number, number, number][] }, ago: number): [number, number, number] {
     const back = Math.round(ago / DT);
     return p.past[p.past.length - 1 - back] ?? p.past[0] ?? [p.x, p.y, p.z];
   }
@@ -380,7 +424,10 @@ export class Match {
           && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + HEIGHT + 0.2)
           || this.aliens.some((a) => a.mode !== 2
             && Math.hypot(a.x - r.x, a.z - r.z) < HIT_RADIUS + 0.2 && r.y > a.y - 0.2 && r.y < a.y + ALIEN_HEIGHT + 0.2);
-        if (wall < step - 1e-6 || person) {
+        const s = this.squatch;
+        const squatch = !!s && Math.hypot(s.x - r.x, s.z - r.z) < SQUATCH_RADIUS + 0.2 && r.y > s.y - 0.2 && r.y < s.y + SQUATCH_HEIGHT + 0.2;
+        if (squatch) this.shrug(r.owner, r.x, r.y, r.z);
+        if (wall < step - 1e-6 || person || squatch) {
           this.explode(r);
           return false;
         }
@@ -416,6 +463,35 @@ export class Match {
       if (!canSee(arena, ...from, a.x, a.y + 0.8, a.z)) continue;
       this.hurtAlien(a, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
+  }
+
+  // --- The sasquatch ---
+
+  /** Brings the sasquatch out when it's due, and lets it hunt. It never hurts or chases aliens. */
+  private prowl(): void {
+    const arena = this.arena!;
+    if (!this.squatch && this.playTime >= this.squatchAt) {
+      this.squatch = emerge(arena, this.zone(), this.players, this.now, this.random);
+      this.squatchAt = Infinity;
+    }
+    const s = this.squatch;
+    if (!s) return;
+    const victim = moveSquatch(arena, s, this.players, this.zone(), this.now, this.random);
+    s.past.push([s.x, s.y, s.z]);
+    if (s.past.length > Math.ceil(MAX_REWIND / DT) + 2) s.past.shift();
+    if (!victim) return;
+    this.swipes.push(victim.id);
+    // Knocked back, away from it, and a little up.
+    const far = Math.hypot(victim.x - s.x, victim.z - s.z) || 1;
+    const [ax, az] = far > 0.01 ? [(victim.x - s.x) / far, (victim.z - s.z) / far] : [Math.sin(s.yaw), Math.cos(s.yaw)];
+    victim.shove = [ax * SQUATCH_SHOVE, az * SQUATCH_SHOVE];
+    if (isGrounded(arena, victim)) victim.vy = SQUATCH_SHOVE_UP;
+    this.hurt(victim, SQUATCH_DAMAGE, 'sasquatch', -1);
+  }
+
+  /** Something hit the sasquatch, and did nothing. */
+  private shrug(by: string, x: number, y: number, z: number): void {
+    if (this.shrugs.length < 6) this.shrugs.push([by, round(x), round(y), round(z)]);
   }
 
   // --- The UFO and its aliens ---
@@ -664,6 +740,9 @@ export class Match {
         l.id, round(l.x), round(l.y), round(l.z), round(Math.atan2(l.vx, l.vz)), round(Math.asin(l.vy / LASER_SPEED)),
       ]),
       pops: this.pops,
+      squatch: this.squatch && [round(this.squatch.x), round(this.squatch.y), round(this.squatch.z), round(this.squatch.yaw), this.squatch.mode],
+      swipes: this.swipes,
+      shrugs: this.shrugs,
       solo: this.solo,
     };
   }
@@ -675,14 +754,14 @@ export class Match {
  */
 export function hitPerson(
   eye: readonly [number, number, number], dir: readonly [number, number, number], at: readonly [number, number, number],
-  height = HEIGHT,
+  height = HEIGHT, radius = HIT_RADIUS,
 ): number | null {
   const [ox, oy, oz] = eye;
   const [dx, dy, dz] = dir;
   const fx = ox - at[0];
   const fz = oz - at[2];
   const flat = dx * dx + dz * dz;
-  const c = fx * fx + fz * fz - HIT_RADIUS * HIT_RADIUS;
+  const c = fx * fx + fz * fz - radius * radius;
   let enter = 0;
   let exit = Infinity;
   if (flat > 1e-9) {

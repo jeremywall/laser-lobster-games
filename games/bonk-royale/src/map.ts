@@ -61,7 +61,9 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
   }
 
   return {
-    draw(zone: Zone | null, ufos: readonly (readonly number[])[], me: { x: number; z: number; yaw: number; color: string } | null) {
+    draw(
+      zone: Zone | null, ufos: readonly (readonly number[])[], squatch: { x: number; z: number } | null,
+      me: { x: number; z: number; yaw: number; color: string } | null) {
       g.drawImage(base, 0, 0);
       if (zone) {
         // Shade everything outside the safe circle.
@@ -101,6 +103,25 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.lineWidth = 3;
         g.beginPath();
         g.arc(at(x!), at(z!), 10 + pulse * 14, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // The sasquatch is a brown footprint, shown the whole time it's out, so you can keep away.
+      if (squatch) {
+        const [x, z] = [at(squatch.x), at(squatch.z)];
+        g.fillStyle = '#8a5a30';
+        g.strokeStyle = '#fff3d6';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(x, z + 1, 5, 7, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.beginPath();
+        for (const t of [-1, 0, 1]) g.arc(x + t * 4, z - 8 + Math.abs(t) * 1.5, 2, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = `rgba(192, 138, 79, ${1 - pulse})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, z, 9 + pulse * 10, 0, Math.PI * 2);
         g.stroke();
       }
       if (!me) return;

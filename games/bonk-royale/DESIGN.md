@@ -26,6 +26,7 @@ game's details panel, and it's beside the game's name at the top while playing.
   time runs out, and you win if you're still standing.
 - **Aliens** never count as standing, and knocking them out doesn't count toward winning
   (see "The UFOs").
+- **The sasquatch** never counts as standing either (see "The sasquatch").
 
 ## The vote
 
@@ -173,6 +174,51 @@ in `invasion.ts`).
   60 s: health (30%), shield (30%), armor (20%), or a random weapon (20%).
 - **Their size to shots:** the same cylinder as people, but 1.5 tall instead of 1.8.
 
+### The sasquatch
+
+A surprise monster in about **1 Forest game in 2** (`SQUATCH_CHANCE`). Other maps never have
+one. Whether it comes and when are picked at random when the map is built (`squatchMoment` in
+`sasquatch.ts`). It can't be knocked out, so the only answer is to run.
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`SQUATCH_WINDOW`).
+- **Where:** it steps out of the trees at an open spot inside the safe zone, as far from
+  everyone as it can find, and at least 40 units away if there's room (`SQUATCH_AWAY`).
+- **Heads-up:** everyone hears a deep roar and sees "🦶 Something big is in the woods…". It
+  stands and roars for 1.5 s (`SQUATCH_ROAR`), arms up, before it starts hunting. While it's out,
+  a brown "🦶 Sasquatch!" label shows under the zone timer, and the minimap shows it the whole
+  time as a brown footprint with a pulsing ring, so you can keep away from it.
+- **Looks:** a big, brown, hairy cartoon, about 3.9 tall (`SQUATCH_HEIGHT`, more than twice a
+  person's 1.8): broad shoulders with a hump of fur, a barrel chest, long thick arms down to its
+  knees, big hands and big flat feet, shaggy tufts, and googly eyes like everyone else. It runs
+  with a heavy, rolling lumber.
+- **Hunting:** it chases the nearest person still in who has landed, bots included, and finds
+  its way round trees, rocks and cabins with the same `findWay` as bots and aliens. It walks at
+  0.85 of a person's speed (`SQUATCH_SPEED`), so you can get away if you run and don't get
+  cornered.
+- **Mauling:** anyone within 2.7 units of its middle (`SQUATCH_REACH`) gets a big overhead swipe
+  for 45 damage (`SQUATCH_DAMAGE`); shield and armor take it as usual. Then it waits 1.5 s
+  before it can swipe again (`SQUATCH_SWIPE_EVERY`), so one catch isn't instant death; standing
+  still next to it, three swipes knock out someone with full health and nothing else. Each
+  swipe knocks you back about 2.8 units, away from it and a little up (`SQUATCH_SHOVE`,
+  `SQUATCH_SHOVE_UP`, `SQUATCH_SHOVE_FADE`), with a whoosh and a heavy thump.
+- **Can't be hurt:** bullets, shotgun pellets, sniper shots and rockets stop on it (so it shields
+  anyone behind it) and do nothing, and flames don't bother it. Each hit makes it flinch and
+  puffs a little tuft of fur, a dull thud plays, and "No effect!" pops up by your crosshair.
+  It's a cylinder 1.1 wide (`SQUATCH_RADIUS`) and 3.9 tall to shots, checked back in time like
+  people. The zone never hurts it.
+- **Losing interest:** if it chases someone for 12 s without landing a swipe
+  (`SQUATCH_BORED_AFTER`), it gives up on them for 10 s (`SQUATCH_BORED_FOR`) and goes after
+  the next nearest person, or ambles about inside the zone. Every swipe that lands resets that
+  clock.
+- **Staying in the action:** it won't chase anyone more than 8 units outside the safe circle
+  (`SQUATCH_ZONE_SLACK`), and if it ends up that far out itself it heads back to the middle of
+  the next circle.
+- **Knockouts:** someone it knocks out shows in the feed as "🦶 The sasquatch got …", and their
+  screen says "Knocked out by the sasquatch 🦶!". Nobody gets a knockout for it.
+- **Aliens:** if UFOs come in the same game, however many, the aliens and the sasquatch ignore
+  each other. Aliens only chase and shoot people, their lasers fly straight through the
+  sasquatch, and it only swipes people.
+
 ## Controls
 
 ### Normal
@@ -221,6 +267,8 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
 - **Aliens:** they shoot whichever is nearest, a person or an alien. They notice about 60% of
   the alien lasers coming at them (`DODGE_SHARE`) from within 14 units, and step sideways out
   of the way.
+- **The sasquatch:** they never shoot it. Within 20 units of it (`FLEE_REACH`) they run
+  straight away from it, weaving a little, before anything else except dodging lasers.
 
 With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
 
@@ -239,6 +287,9 @@ the next to work out what happened:
   (a rising whistle and whoosh)
 - alien lasers fired within 45 units (a "pew"), and aliens popping nearby or by your hand
   (a cartoon bloop)
+- the sasquatch coming out (a deep, rumbling howl, heard by everyone), its swipes when they hit
+  you or land within 70 units (a whoosh and a heavy thump), and your own shots bouncing off it
+  (a dull thud)
 
 Some sounds come from elsewhere:
 
@@ -274,6 +325,12 @@ Some sounds come from elsewhere:
 | `invasion.ts` | `ALIEN_SIGHT` / `ALIEN_REACTION` / `ALIEN_EVERY` / `ALIEN_WOBBLE` / `ALIEN_LEAD` | 50 / 0.8–1.4 s / 1–1.6 s / 0.05 rad / 0.6 |
 | `invasion.ts` | `LASER_DAMAGE` / `LASER_SPEED` / `LASER_LASTS` | 10 / 26 / 2.2 s |
 | `invasion.ts` | `ALIEN_DROPS` | health 30%, shield 30%, armor 20%, weapon 20% |
+| `sasquatch.ts` | `SQUATCH_CHANCE` / `SQUATCH_WINDOW` / `SQUATCH_AWAY` / `SQUATCH_ROAR` | 1 in 2 Forest games / 30–200 s into the fight / 40 / 1.5 s |
+| `sasquatch.ts` | `SQUATCH_HEIGHT` / `SQUATCH_RADIUS` / `SQUATCH_SPEED` | 3.9 / 1.1 / 0.85 of walking |
+| `sasquatch.ts` | `SQUATCH_REACH` / `SQUATCH_DAMAGE` / `SQUATCH_SWIPE_EVERY` | 2.7 / 45 / 1.5 s |
+| `sasquatch.ts` | `SQUATCH_SHOVE` / `SQUATCH_SHOVE_UP` / `SQUATCH_SHOVE_FADE` | 14 a second / 5 up / fades at 5 (about 2.8 units) |
+| `sasquatch.ts` | `SQUATCH_BORED_AFTER` / `SQUATCH_BORED_FOR` / `SQUATCH_ZONE_SLACK` | 12 s / 10 s / 8 |
+| `bot.ts` | `FLEE_REACH` | 20 |
 | `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
@@ -305,6 +362,14 @@ Some sounds come from elsewhere:
   `aliens` and `lasers`. In `hits` and `outs`, a laser shows up as `by: 'alien'`;
   a hit on an alien shows up as `on: 'alien:<id>'`. Shots at aliens are checked back in time
   like shots at people. Aliens and bots find their way with the same `findWay` (`physics.ts`).
+- **The sasquatch** is all on the server too: `sasquatch.ts` has where it comes out and its
+  mind, and `Match` brings it out, runs it each tick (`prowl`), stops shots on it, and does the
+  damage. It's never in `players` or `aliens`, so it can't count toward winning, and aliens
+  never see it. A swipe sets the victim's `shove`, a knock back that `moveFighter` adds to their
+  walking until it fades. Each state carries `squatch` (or null), `swipes` (who it hit this
+  tick) and `shrugs` (who hit it, and where, for the fur puffs). In `hits` and `outs` it shows
+  up as `by: 'sasquatch'`. Your browser doesn't know about the knock back, so it's corrected
+  in from the server's answer like any other surprise.
 
 ### Your own player
 
@@ -322,7 +387,7 @@ Some sounds come from elsewhere:
   arrive.
 - **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
   they keep going in a straight line for up to one tick.
-- **Rockets**, aliens, laser bolts and the UFOs glide between updates the same way.
+- **Rockets**, aliens, laser bolts, the UFOs and the sasquatch glide between updates the same way.
 
 ### Drawing
 
@@ -353,6 +418,9 @@ Some sounds come from elsewhere:
   shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
   Three UFO models are built up front and shared out to the UFOs that come; their bulbs share
   one material per colour. Alien and laser models are kept and reused rather than built for each one.
+- **The sasquatch** (`createSasquatch` in `models.ts`) is about 45 simple shapes in shared
+  materials, built the first time it comes out. Its swing, roll, swipe and roar are worked out
+  from how far it's moved and what the server says it's doing.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -360,7 +428,7 @@ Some sounds come from elsewhere:
 - **Names** over heads show within 60 units, and walls hide them, so they never give away
   where someone is hiding.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
-  else shows on it, except the UFOs.
+  else shows on it, except the UFOs and the sasquatch.
 - **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing,
   no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
 
@@ -381,6 +449,10 @@ Some sounds come from elsewhere:
   aliens out within 30 s, and the aliens land only about 1 laser in 6. Two or three UFOs at
   once (up to 12 aliens) haven't been drawn in a browser at all yet, nor tried on a phone or
   Chromebook.
+- **The sasquatch** hasn't been drawn in a browser, heard, or tried by people, on a phone or a
+  Chromebook. Its look, sounds and swipe animation are only checked by typechecking and the
+  build, and its speed, damage and how often it gives up only by tests and bot games. It adds
+  one model of about 45 meshes, which should be cheap, but hasn't been measured.
 - **House roofs:** the top of a pitched roof doesn't stop shots, because houses are solid only
   up to 5.2 units.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit

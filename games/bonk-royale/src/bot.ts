@@ -30,6 +30,8 @@ const LOOT_REACH = 60;
 const DODGE_REACH = 14;
 /** The share of lasers it notices. */
 const DODGE_SHARE = 0.6;
+/** It runs from the sasquatch once it's this close. */
+const FLEE_REACH = 20;
 
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -241,6 +243,11 @@ export class Bot {
       if (distance > ideal + 5) heading = facing + this.strafe * 0.6;
       else if (distance < ideal - 5) heading = facing + Math.PI - this.strafe * 0.6;
       else heading = facing + this.strafe * (Math.PI / 2);
+    }
+    // Nothing hurts the sasquatch, so it runs.
+    const squatch = match.squatch;
+    if (squatch && match.phase === 'play' && far(squatch, me) < FLEE_REACH) {
+      heading = Math.atan2(me.x - squatch.x, me.z - squatch.z) + this.strafe * 0.35;
     }
     const dodge = this.dodge(match, me);
     if (dodge !== null) heading = dodge;

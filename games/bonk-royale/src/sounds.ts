@@ -49,6 +49,7 @@ export function createSounds(audio: GameAudio): Sounds {
     }
   }
 
+  let shrugUntil = 0;
   const sounds: Record<Cue, () => void> = {
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
     go() {
@@ -90,6 +91,25 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(300, 3000, 1.4, 0.12);
     },
     laser: () => tone({ wave: 'square', from: 1800, to: 260, lasts: 0.16, volume: 0.07 }),
+    /** A deep, rumbling howl from the trees. */
+    roar() {
+      tone({ wave: 'sawtooth', from: 95, to: 150, lasts: 0.6, volume: 0.22 });
+      tone({ wave: 'sawtooth', from: 150, to: 60, at: 0.55, lasts: 1.5, volume: 0.26 });
+      tone({ wave: 'square', from: 71, to: 45, at: 0.3, lasts: 1.8, volume: 0.1 });
+      noise(500, 120, 2.1, 0.35);
+    },
+    /** A big swipe landing: a whoosh and a heavy thump. */
+    thump() {
+      noise(400, 1800, 0.14, 0.25);
+      tone({ from: 110, to: 38, lasts: 0.35, volume: 0.85 });
+      noise(700, 80, 0.3, 0.5);
+    },
+    /** A dull, furry thud: your shot did nothing. No more than a few a second, for fast weapons. */
+    shrug() {
+      if (context.currentTime < shrugUntil) return;
+      shrugUntil = context.currentTime + 0.18;
+      tone({ wave: 'triangle', from: 170, to: 110, lasts: 0.1, volume: 0.14 });
+    },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
       tone({ wave: 'triangle', from: 900, to: 220, at: 0.1, lasts: 0.22, volume: 0.22 });
