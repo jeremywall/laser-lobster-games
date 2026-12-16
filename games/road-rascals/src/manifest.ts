@@ -3,10 +3,10 @@ import type { GameManifest } from '@lobster/game-sdk';
 export const manifest: GameManifest = {
   id: 'road-rascals',
   name: 'Road Rascals',
-  tagline: 'Race turtle karts around the track, grab item boxes, and slip up your friends!',
-  emoji: '🐢',
+  tagline: 'Race wacky vehicles (bathtubs, hot dogs, rubber ducks…) round the track, grab item boxes, and slip up your friends!',
+  emoji: '🛁',
   about:
-    'Kart racing for up to 8: three laps round a twisty track, with your place shown live. Drive through item boxes for a speed boost, a slippery banana to drop behind you, or a shield. Stay on the road, because the grass is slow.',
+    'Wacky racing for up to 8: everyone gets a random silly vehicle, like a bathtub, a hot dog or a rocket on wheels. Three laps round a twisty track, with your place shown live. Drive through item boxes for a speed boost, a slippery banana to drop behind you, or a shield. Stay on the road, because the grass is slow.',
   tags: ['Racing', 'Action'],
   colors: ['#4fd1c5', '#1d4e89'],
   added: '2026-12-15',

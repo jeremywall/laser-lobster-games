@@ -1,11 +1,12 @@
 # Road Rascals
 
-Turtle karts race round a closed track with item boxes. Three laps, and everyone's place is shown
+Wacky vehicles race round a closed track with item boxes. Three laps, and everyone's place is shown
 live.
 
-A 3D, third-person kart race: everyone drives a turtle in a shell-shaped kart in their own colour,
-and the camera follows yours from behind. 1 to 8 players, with bots. In the game browser it's tagged
-Racing and Action (`src/manifest.ts`). It came from issue #13.
+A 3D, third-person kart race: everyone drives a randomly chosen silly vehicle (a bathtub, a hot dog,
+a rubber duck...) painted in their own colour, and the camera follows yours from behind. 1 to 8
+players, with bots. In the game browser it's tagged Racing and Action (`src/manifest.ts`). It came
+from issue #13; the vehicles, graphics and smoother driving came from issue #53.
 
 ## A game
 
@@ -47,7 +48,7 @@ the track, out of everyone's way.
 - Gas speeds you up 20 units/s² to a top speed of 34. Letting go slows you slowly. Brake slows you at
   45 and then reverses (up to 9).
 - Steering only bites when you're moving, and turns less the faster you go.
-- Karts are circles of radius 1.5. Bumping another kart pushes you both apart, and slows the one
+- Karts are circles of radius 1.5, whatever the vehicle looks like. Bumping another kart pushes you both apart, and slows the one
   behind slightly.
 
 ### Item boxes
@@ -68,6 +69,25 @@ the track, out of everyone's way.
 - **Slipping:** a tripped kart spins for 1.4 s with no steering and no gas, and loses its boost. For
   1.2 s after that it can't be tripped again.
 
+## Vehicles
+
+When the race starts the server gives every kart (bots too) a random vehicle, and it keeps it for the
+whole race. The next race deals again. Nobody shares a shape until all 10 have been given out
+(`Match` constructor, a shuffle). The shape is `vehicle` in each kart's state, so every screen shows
+the same one. It's **looks only**: every vehicle has the same collision radius, speed and handling.
+
+| # | Vehicle | # | Vehicle |
+|---|---|---|---|
+| 0 | Bathtub (with tap and bubbles) | 5 | Rubber duck |
+| 1 | Hot dog (mustard on top) | 6 | Armchair |
+| 2 | Giant shoe | 7 | Teacup on a saucer |
+| 3 | Toaster (toast popping up) | 8 | Bumper car (with its pole) |
+| 4 | Shopping cart | 9 | Rocket on wheels |
+
+The names are `VEHICLES` in `src/shared.ts`, and each is built from three.js shapes in
+`src/vehicles.ts` (add a name there and a builder in the other to add one). All face +z and fit about
+2.8 wide by 4.4 long. The paint colour is the player's lobby colour.
+
 ## Controls
 
 - **Keyboard:** up arrow (or W) is gas, down (or S) is brake and reverse, left and right (or A and D)
@@ -75,6 +95,9 @@ the track, out of everyone's way.
 - **Touch:** the kart drives itself. ◀ and ▶ buttons steer, the 🛑 button brakes, and the item box
   (bottom right) uses your item. Touch controls appear once you touch the screen, and go away if you
   press a key.
+- **Steering eases:** the steering value ramps toward full lock in 0.2 s (`STEER_IN`) and back to
+  centre in 0.125 s (`STEER_OUT`), the same at any frame rate. It's sent as a number between -1 and 1,
+  so the server follows it.
 - **Lost connection:** the server keeps your last steering until you send more.
 
 ## Screen
@@ -115,6 +138,14 @@ tunes, and a win tune.
 | `SHIELD_SECONDS` | 8 s | `src/match.ts` |
 | `BOX_RESPAWN` / `BOX_REACH` | 5 s / 3.2 | `src/match.ts` |
 | `BANANA_ARM` / `BANANA_LIFE` / `BANANA_REACH` | 0.8 s / 30 s / 2.2 | `src/match.ts` |
+| `STEER_IN` / `STEER_OUT` | 5 / 8 per second | `src/controls.ts` |
+| `DELAY_MS` / `MAX_DELAY_MS` | 100 / 350 ms | `src/client.ts` |
+| `STEP_S` (own-kart physics step) | 1/45 s | `src/client.ts` |
+| `MAX_LEAN` / `MAX_WHEEL_TURN` | 0.12 / 0.5 rad | `src/client.ts` |
+| Shadow map size / `SHADOW_SPAN` | 2048 (1024 on touch, none on weak machines) / 110 units | `src/client.ts`, `src/scene.ts` |
+| Tone mapping exposure | 1.2 (ACES) | `src/client.ts` |
+| Dust puffs in the pool | 64 (36 on touch, 20 on weak machines) | `src/client.ts` |
+| Camera follow rates | yaw 3.5, position 9, look-at 10 per second | `src/client.ts` |
 
 The track's control points are `POINTS` in `src/track.ts`.
 
@@ -133,15 +164,36 @@ The track's control points are `POINTS` in `src/track.ts`.
 ### Browser
 
 - **Three.js**, as in Bonk City. The track, kerbs and walls are generated from the centre line
-  (`scene.ts`), and the karts, boxes and bananas are built from shapes, so there are no assets.
+  (`scene.ts`), and the vehicles, boxes and bananas are built from shapes, so there are no assets.
+  The road, grass and sky are drawn on canvases at start-up.
+- **Look:** ACES tone mapping and sRGB output; a hazy-horizon sky dome with a sun and clouds, and
+  fog fading to the same haze; a road texture with edge lines and a dashed middle, and a grass
+  texture. The sun casts shadows from karts, trees, barriers and the start arch; the shadow area
+  follows you, snapped to whole texels so it doesn't shimmer.
+- **Small screens:** touch screens get a 1024 shadow map, a lower pixel ratio and fewer dust puffs.
+  Weak machines (Chromebooks, 2 cores or fewer) get no shadows and no antialiasing. If a phone still
+  drops frames, lower these first.
+- **Motion touches:** wheels spin with the speed and the front ones turn into corners; the body
+  leans out of corners; puffs of dust come from the back when spinning out, sliding round a corner
+  or on the grass.
 - **Spacing updates:** the browser spaces states by their `at` stamps, not by when they arrive.
-- **Other karts** are drawn 100 ms in the past, gliding between states.
-- **Your own kart** is driven straight away with the same `stepKart` code (`self.ts`), then
-  nudged toward where the server says it was, so steering feels instant.
-- **Camera:** 11 to 13.5 units behind and 5.6 up, looking ahead. It holds still while you spin out.
+- **Other karts** are drawn 100 ms in the past, gliding between states. If states start arriving
+  late (a slow connection), the delay grows by up to 350 ms so there is still a next state to glide
+  to, grows fast and shrinks slowly (30 ms a second).
+- **Your own kart** is driven straight away with the same `stepKart` code (`self.ts`), in steps of at
+  most 1/45 s, then nudged toward where the server says it was, so steering feels instant. The
+  drawn kart closes any remaining gap smoothly (`slack` in `client.ts`) instead of jumping, unless
+  it's a big bump.
+- **Camera:** 11 to 13.5 units behind (the distance eases with speed) and 5.6 up, looking ahead. Its
+  turn rate and the look-at point are smoothed, and it never lags more than 0.7 rad behind where
+  the kart points. It holds still while you spin out.
 
 ## Known issues
 
 - Road Rascals hasn't been play-tested by a person yet. Check the feel of steering, how fast bots
   are, and how it looks on touch screens.
+- The graphics and vehicles of issue #53 were built without a browser to look at. Play-test, ideally
+  on a phone and a tablet: do all 10 vehicles read well from behind, is the frame rate smooth with
+  shadows and dust, is the tone mapping too dark or washed out (exposure), does the steering ease
+  feel right, and does your own kart stay smooth on a slow Wi-Fi?
 - You can't see other players' held items, so bananas come as a surprise (on purpose).

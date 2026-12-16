@@ -6,16 +6,23 @@ import { angleTo } from './physics.ts';
 import { Self } from './self.ts';
 import { LAPS, TICK_MS } from './shared.ts';
 import type { Action, Item, KartView, State } from './shared.ts';
-import { createBanana, createBox, createKart, createLabel, createWorld, disposeAll, SKY } from './scene.ts';
+import { createBanana, createBox, createDust, createKart, createLabel, createSky, createWorld, disposeAll, SHADOW_SPAN, SKY } from './scene.ts';
 import { createSounds } from './sounds.ts';
-import { boxSpots, centre, LENGTH, locate } from './track.ts';
+import { boxSpots, centre, HALF_WIDTH, LENGTH, locate } from './track.ts';
 import './style.css';
 
 /** Other karts are drawn slightly in the past, so there's always a next spot to glide to. */
 const DELAY_MS = TICK_MS * 2;
+/** On a slow or bumpy connection the delay grows, up to this, so there's still a next spot to glide to. */
+const MAX_DELAY_MS = 350;
+/** How far a kart leans in a corner, and how far the front wheels turn, in radians. */
+const MAX_LEAN = 0.12;
+const MAX_WHEEL_TURN = 0.5;
 /** The server ignores players who send too much, so space messages out. */
 const SEND_EVERY_MS = 50;
 const REPEAT_MS = 400;
+/** Your own kart is driven in steps no longer than this, however slow the frames. */
+const STEP_S = 1 / 45;
 const ICONS: Record<Item, string> = { boost: '🚀', banana: '🍌', shield: '🛡️' };
 const NAMES: Record<Item, string> = { boost: 'speed boost', banana: 'banana', shield: 'shield' };
 
@@ -40,8 +47,18 @@ export const game: ClientGame<State, Action> = {
   mount({ root, me, players, send, audio }) {
     // First, because it throws if this device can't do 3D.
     const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 2;
+    // Phones and tablets get cheaper shadows, and weak machines get none, so it stays smooth.
+    const small = window.matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
+    const shadowSize = modest ? 0 : small ? 1024 : 2048;
     const renderer = new THREE.WebGLRenderer({ antialias: !modest, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(modest ? 1 : 1.75, window.devicePixelRatio || 1));
+    renderer.setPixelRatio(Math.min(modest || small ? 1.25 : 1.75, window.devicePixelRatio || 1));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
+    if (shadowSize > 0) {
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = small ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    }
     const play = createSounds(audio());
 
     const wrap = el('sr', root);
@@ -87,20 +104,49 @@ export const game: ClientGame<State, Action> = {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(SKY);
-    scene.fog = new THREE.Fog(SKY, 120, 420);
-    const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 900);
-    scene.add(createWorld());
+    scene.fog = new THREE.Fog(SKY, 140, 520);
+    const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 1000);
+    const { world, sun } = createWorld(shadowSize);
+    const sky = createSky();
+    const dust = createDust(modest ? 20 : small ? 36 : 64);
+    scene.add(world, sky, dust.group);
+    const sunOffset = sun.position.clone();
+    // The shadow picture is only as big as the ground around you, so it moves with you, in steps
+    // of one texel so the shadows don't shimmer.
+    const texel = shadowSize > 0 ? SHADOW_SPAN / shadowSize : 1;
 
-    const karts = new Map(players.map((p) => {
-      const kart = createKart(p.color);
-      if (p.id !== me) {
-        const label = createLabel(p.name, p.color);
-        label.position.y = 4.4;
+    /** What each kart looks like and where it's been, made when its first state arrives. */
+    interface Drawn {
+      kart: ReturnType<typeof createKart>;
+      vehicle: number;
+      yaw: number;
+      lean: number;
+      turn: number;
+      near: number | undefined;
+      puff: number;
+      x: number;
+      z: number;
+    }
+    const karts = new Map<string, Drawn>();
+    function drawnFor(k: KartView): Drawn {
+      let d = karts.get(k.id);
+      if (d && d.vehicle === k.vehicle) return d;
+      if (d) {
+        scene.remove(d.kart.root);
+        disposeAll(d.kart.root);
+      }
+      const color = colorOf(k.id);
+      const kart = createKart(color, k.vehicle);
+      if (k.id !== me) {
+        const label = createLabel(nameOf(k.id), color);
+        label.position.y = 4.8;
         kart.root.add(label);
       }
       scene.add(kart.root);
-      return [p.id, kart] as const;
-    }));
+      d = { kart, vehicle: k.vehicle, yaw: 0, lean: 0, turn: 0, near: undefined, puff: 0, x: NaN, z: NaN };
+      karts.set(k.id, d);
+      return d;
+    }
     const boxes = boxSpots.map((spot) => {
       const box = createBox();
       box.position.set(spot.x, 2, spot.z);
@@ -164,7 +210,13 @@ export const game: ClientGame<State, Action> = {
     let slack = { x: 0, z: 0, yaw: 0 };
     let shown: Spot | null = null;
     let camYaw = 0;
+    let camBack = 11;
     let camPos: THREE.Vector3 | null = null;
+    const camLook = new THREE.Vector3();
+    /** How far in the past other karts are drawn, grown on a bumpy connection. */
+    let delay = DELAY_MS;
+    /** How late states have lately been, beyond the usual, in milliseconds. */
+    let jitter = 0;
 
     // --- Telling the server, and timing its answers ---
 
@@ -228,21 +280,27 @@ export const game: ClientGame<State, Action> = {
       if (!latest || history.length === 0 || wrap.clientWidth === 0) return;
       const state = latest;
       const mine = state.karts.find((k) => k.id === me);
+      controls.update(dt);
       const drive = controls.drive;
       if (driving(state, mine)) sendDrive(drive, now);
       else if (state.phase !== 'play') sendDrive([0, 0], now);
 
-      const when = serverNow(now) - DELAY_MS;
+      // Slow connections get a longer delay, so there's still a next state to glide to. It
+      // grows quickly and shrinks slowly, so the glide itself never speeds up or slows down much.
+      const wantDelay = Math.min(MAX_DELAY_MS, DELAY_MS + jitter);
+      delay += Math.max(-30 * dt, Math.min(150 * dt, wantDelay - delay));
+      const when = serverNow(now) - delay;
       while (history.length > 2 && history[1]!.at < when) history.shift();
 
       for (const k of state.karts) {
-        const kart = karts.get(k.id);
-        if (!kart) continue;
+        const d = drawnFor(k);
+        const kart = d.kart;
         let at: Spot | null;
         if (k.id === me && mine) {
           if (driving(state, mine)) {
             if (!self) self = new Self(mine);
-            self.step(drive, dt, now);
+            // Small steps, however slow the frames are, so we drive like the server does.
+            for (let left = dt; left > 1e-6; left -= STEP_S) self.step(drive, Math.min(left, STEP_S), now);
             at = self.body;
           } else {
             self = null;
@@ -250,7 +308,7 @@ export const game: ClientGame<State, Action> = {
           }
           if (at) {
             // Carry on from where we were drawn, closing the gap over a moment.
-            const pull = Math.exp(-dt * 10);
+            const pull = Math.exp(-dt * 7);
             slack.x *= pull;
             slack.z *= pull;
             slack.yaw *= pull;
@@ -262,31 +320,86 @@ export const game: ClientGame<State, Action> = {
         }
         if (!at) continue;
         const spinning = k.slip > 0;
+        const jumped = Number.isNaN(d.x) || Math.hypot(at.x - d.x, at.z - d.z) > 20;
+        const yawRate = jumped || dt <= 0 || spinning ? 0 : angleTo(d.yaw, at.yaw) / dt;
+        if (jumped) d.near = undefined;
+        d.x = at.x;
+        d.z = at.z;
+        d.yaw = at.yaw;
         kart.root.position.set(at.x, 0, at.z);
         kart.root.rotation.y = at.yaw;
         kart.body.rotation.y = spinning ? now / 60 : 0;
         kart.body.position.y = spinning ? 0.3 + Math.abs(Math.sin(now / 90)) * 0.5 : 0;
+        // Lean out of the corner, and turn the front wheels into it.
+        const ease = 1 - Math.exp(-dt * 8);
+        const leanWant = Math.max(-MAX_LEAN, Math.min(MAX_LEAN, -yawRate * Math.abs(at.speed) * 0.0025));
+        d.lean += (leanWant - d.lean) * ease;
+        d.turn += (Math.max(-1, Math.min(1, yawRate / 2.3)) * MAX_WHEEL_TURN - d.turn) * ease;
+        kart.body.rotation.z = d.lean;
+        kart.steer(d.turn);
         kart.bubble.visible = k.shield;
         kart.flame.visible = k.boost > 0;
         kart.flame.scale.z = 0.8 + Math.sin(now / 40) * 0.25;
         kart.roll(at.speed * dt);
+
+        // Dust and smoke: when spinning, when sliding round a corner, and on the grass.
+        let rate = 0;
+        let color = 0xeeeeee;
+        let size = 2;
+        if (spinning) {
+          rate = 40;
+          size = 2.6;
+        } else if (Math.abs(at.speed) > 6) {
+          const loc = locate(at.x, at.z, d.near);
+          d.near = loc.s;
+          if (Math.abs(loc.side) > HALF_WIDTH) {
+            rate = 32;
+            color = 0xa89868;
+            size = 2.2;
+          } else if (Math.abs(yawRate * at.speed) > 55) {
+            rate = 22;
+            size = 1.8;
+          }
+        }
+        d.puff += rate * dt;
+        for (; d.puff >= 1; d.puff--) {
+          const sx = Math.sin(at.yaw);
+          const sz = Math.cos(at.yaw);
+          dust.emit(at.x - sx * 2.1, at.z - sz * 2.1, -sx * at.speed * 0.15, -sz * at.speed * 0.15, color, size);
+        }
+        d.puff = Math.min(d.puff, 1);
       }
+      dust.update(dt);
 
       // The camera follows from behind, and keeps looking ahead while we spin.
       if (shown) {
         const slipping = (mine?.slip ?? 0) > 0;
         if (!camPos) camYaw = shown.yaw;
-        if (!slipping) camYaw = mixAngle(camYaw, shown.yaw, 1 - Math.exp(-dt * 5));
-        const back = 11 + Math.min(1, Math.abs(shown.speed) / 34) * 2.5;
-        const want = new THREE.Vector3(shown.x - Math.sin(camYaw) * back, 5.6, shown.z - Math.cos(camYaw) * back);
+        if (!slipping) {
+          camYaw = mixAngle(camYaw, shown.yaw, 1 - Math.exp(-dt * 3.5));
+          // Never swing far from where the kart points, whatever the frame rate.
+          camYaw = shown.yaw - Math.max(-0.7, Math.min(0.7, angleTo(camYaw, shown.yaw)));
+        }
+        const backWant = 11 + Math.min(1, Math.abs(shown.speed) / 34) * 2.5;
+        camBack += (backWant - camBack) * (1 - Math.exp(-dt * 3));
+        const want = new THREE.Vector3(shown.x - Math.sin(camYaw) * camBack, 5.6, shown.z - Math.cos(camYaw) * camBack);
+        const first = !camPos;
         if (!camPos || camPos.distanceTo(want) > 60) camPos = want.clone();
-        camPos.lerp(want, 1 - Math.exp(-dt * 12));
+        camPos.lerp(want, 1 - Math.exp(-dt * 9));
         camera.position.copy(camPos);
-        camera.lookAt(shown.x + Math.sin(camYaw) * 9, 1.5, shown.z + Math.cos(camYaw) * 9);
+        const look = new THREE.Vector3(shown.x + Math.sin(camYaw) * 9, 1.5, shown.z + Math.cos(camYaw) * 9);
+        if (first) camLook.copy(look);
+        camLook.lerp(look, 1 - Math.exp(-dt * 10));
+        camera.lookAt(camLook);
         const boosting = (mine?.boost ?? 0) > 0;
         const fov = (wrap.clientWidth / wrap.clientHeight < 1 ? 80 : 65) + (boosting ? 10 : 0);
         camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 6));
         camera.updateProjectionMatrix();
+
+        // The sky and the sun's shadows follow the camera.
+        sky.position.copy(camera.position);
+        sun.target.position.set(Math.round(shown.x / texel) * texel, 0, Math.round(shown.z / texel) * texel);
+        sun.position.copy(sun.target.position).add(sunOffset);
       }
 
       boxes.forEach((box, i) => {
@@ -372,6 +485,8 @@ export const game: ClientGame<State, Action> = {
         // drift slowly toward later ones in case the two clocks run at different speeds.
         const seen = now - state.at;
         const newest = history.at(-1);
+        // How much later than usual this one is. A bumpy connection pushes this up, then it fades.
+        jitter = Math.max(Math.max(0, seen - offset) * 1.5, jitter * 0.97);
         if (newest?.at === state.at) {
           newest.state = state;
         } else {

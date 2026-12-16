@@ -13,8 +13,16 @@ export const DONE_SECONDS = 7;
 export type Item = 'boost' | 'banana' | 'shield';
 export const ITEMS: Item[] = ['boost', 'banana', 'shield'];
 
+/** The wacky vehicles, in the order `KartView.vehicle` counts them. Drawn in `vehicles.ts`. */
+export const VEHICLES = [
+  'bathtub', 'hot dog', 'giant shoe', 'toaster', 'shopping cart',
+  'rubber duck', 'armchair', 'teacup', 'bumper car', 'rocket',
+] as const;
+
 export interface KartView {
   id: string;
+  /** Which vehicle they drive (an index into VEHICLES). Only looks; it never changes how they drive. */
+  vehicle: number;
   x: number;
   z: number;
   yaw: number;
