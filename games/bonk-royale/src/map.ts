@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -77,7 +77,7 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
   return {
     draw(
       zone: Zone | null, ufos: readonly (readonly number[])[], squatch: { x: number; z: number } | null,
-      me: { x: number; z: number; yaw: number; color: string } | null) {
+      pigeon: { x: number; z: number } | null, me: { x: number; z: number; yaw: number; color: string } | null) {
       g.drawImage(base, 0, 0);
       if (zone) {
         // Shade everything outside the safe circle.
@@ -136,6 +136,34 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.lineWidth = 3;
         g.beginPath();
         g.arc(x, z, 9 + pulse * 10, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // The giant pigeon is a grey bird with a pulsing white ring, shown the whole time it's here.
+      if (pigeon) {
+        const [x, z] = [at(pigeon.x), at(pigeon.z)];
+        g.fillStyle = '#8b95aa';
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(x, z + 1, 7, 5, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#4f9a7c';
+        g.beginPath();
+        g.arc(x, z - 5, 3.5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#2d2e36';
+        g.beginPath();
+        g.moveTo(x - 1.5, z - 8);
+        g.lineTo(x + 1.5, z - 8);
+        g.lineTo(x, z - 11);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = `rgba(255, 255, 255, ${1 - pulse})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, z, 10 + pulse * 12, 0, Math.PI * 2);
         g.stroke();
       }
       if (!me) return;

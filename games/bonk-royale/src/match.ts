@@ -10,6 +10,8 @@ import {
   squatchMoment,
 } from './sasquatch.ts';
 import type { Sasquatch } from './sasquatch.ts';
+import { arrive as swoopIn, gustAt, isHittable, leave, movePigeon, PIGEON_HEIGHT, PIGEON_RADIUS, pigeonLoot, pigeonMoment } from './pigeon.ts';
+import type { Pigeon } from './pigeon.ts';
 import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
@@ -80,7 +82,7 @@ export interface Fighter extends Body, Flight {
   outAt: number;
   /** Where they were on recent ticks, newest last, for checking shots back in time. */
   past: [number, number, number][];
-  /** A knock back across the ground that fades away, from a sasquatch swipe. */
+  /** A knock back across the ground that fades away, from a sasquatch swipe or a pigeon's gust. */
   shove: [number, number];
 }
 
@@ -89,7 +91,7 @@ export interface Drop { id: number; kind: PickupKind; x: number; y: number; z: n
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO or sasquatch (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch or pigeon (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -100,6 +102,8 @@ export interface TestPicks {
   ufos?: number;
   /** Whether a Forest game has a sasquatch. If it does, it comes out TEST_SOON seconds in. */
   sasquatch?: boolean;
+  /** Whether a City game has a giant pigeon. If it does, it swoops in TEST_SOON seconds in. */
+  pigeon?: boolean;
 }
 
 /** Reads the test options the server passed on. Anything it doesn't know plays normally. */
@@ -111,6 +115,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (['1', '2', '3'].includes(options.ufos ?? '')) picks.ufos = Number(options.ufos);
   if (options.sasquatch === 'never') picks.sasquatch = false;
   else if (options.sasquatch === 'always') picks.sasquatch = true;
+  if (options.pigeon === 'never') picks.pigeon = false;
+  else if (options.pigeon === 'always') picks.pigeon = true;
   return picks;
 }
 
@@ -135,6 +141,10 @@ export class Match {
   squatch: Sasquatch | null = null;
   /** Seconds into the fight that it comes out: Infinity in games without one. Tests can set it. */
   squatchAt = Infinity;
+  /** The City's giant pigeon, from when it swoops in until it has flown off. */
+  pigeon: Pigeon | null = null;
+  /** Seconds into the fight that it swoops in: Infinity in games without one. Tests can set it. */
+  pigeonAt = Infinity;
   now = 0;
   /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
@@ -152,6 +162,8 @@ export class Match {
   private swipes: string[] = [];
   private bounces: [string, number][] = [];
   private shrugs: [string, number, number, number][] = [];
+  private gusts: string[] = [];
+  private flapped = false;
   private phaseEnds = PICK_SECONDS;
   private allVotedAt = Infinity;
   private random: () => number;
@@ -237,6 +249,8 @@ export class Match {
     this.swipes = [];
     this.bounces = [];
     this.shrugs = [];
+    this.gusts = [];
+    this.flapped = false;
 
     if (this.phase === 'pick') {
       if (this.now >= this.phaseEnds - 1e-6 || this.now >= this.allVotedAt + PICK_SETTLE) this.start();
@@ -247,6 +261,7 @@ export class Match {
     if (this.phase === 'play') {
       this.invade();
       this.prowl();
+      this.roost();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveLasers();
@@ -301,13 +316,16 @@ export class Match {
     this.ufoCount = this.ufoAt === Infinity ? 1 : ufoCount(this.random);
     // And only some Forest games have a sasquatch.
     this.squatchAt = squatchMoment(kind, this.random);
+    // And only some City games have a giant pigeon.
+    this.pigeonAt = pigeonMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch } = this.test;
+    const { ufos, sasquatch, pigeon } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
     }
     if (sasquatch !== undefined) this.squatchAt = sasquatch && kind === 'forest' ? TEST_SOON : Infinity;
+    if (pigeon !== undefined) this.pigeonAt = pigeon && kind === 'city' ? TEST_SOON : Infinity;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -394,6 +412,19 @@ export class Match {
           this.shrug(p.id, s.x - (cx / far) * SQUATCH_RADIUS, eye[1] + cy, s.z - (cz / far) * SQUATCH_RADIUS);
         }
       }
+      // Fire singes the pigeon's tail feathers, which counts as scaring it.
+      const g = this.pigeon;
+      if (g && isHittable(g)) {
+        const cx = g.x - eye[0];
+        const cy = g.y + PIGEON_HEIGHT / 2 - eye[1];
+        const cz = g.z - eye[2];
+        const far = Math.max(Math.hypot(cx, cy, cz), 1e-6);
+        const wide = spec.spread + Math.atan(PIGEON_RADIUS / far);
+        if (far < spec.range + PIGEON_RADIUS && Math.acos(clamp((cx * dx + cy * dy + cz * dz) / far, -1, 1)) < wide
+          && canSee(arena, eye[0], eye[1], eye[2], g.x, g.y + PIGEON_HEIGHT / 2, g.z)) {
+          this.hurtPigeon(spec.damage, p.id);
+        }
+      }
       return;
     }
 
@@ -430,7 +461,22 @@ export class Match {
           shrugged = true;
         }
       }
+      // So does the pigeon, and it doesn't like it.
+      let startled = false;
+      if (this.pigeon && isHittable(this.pigeon)) {
+        const t = hitPerson(eye, [ax, ay, az], this.whereWas(this.pigeon, p.rewind), PIGEON_HEIGHT, PIGEON_RADIUS);
+        if (t !== null && t < reach) {
+          reach = t;
+          target = null;
+          shrugged = false;
+          startled = true;
+        }
+      }
       if (shrugged) this.shrug(p.id, eye[0] + ax * reach, eye[1] + ay * reach, eye[2] + az * reach);
+      if (startled) {
+        const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
+        this.hurtPigeon(spec.damage * falloff, p.id);
+      }
       if (target) {
         // Shotgun pellets lose some punch with distance.
         const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
@@ -468,7 +514,10 @@ export class Match {
         const s = this.squatch;
         const squatch = !!s && Math.hypot(s.x - r.x, s.z - r.z) < SQUATCH_RADIUS + 0.2 && r.y > s.y - 0.2 && r.y < s.y + SQUATCH_HEIGHT + 0.2;
         if (squatch) this.shrug(r.owner, r.x, r.y, r.z);
-        if (wall < step - 1e-6 || person || squatch) {
+        const g = this.pigeon;
+        const pigeon = !!g && isHittable(g) && Math.hypot(g.x - r.x, g.z - r.z) < PIGEON_RADIUS + 0.2
+          && r.y > g.y - 0.2 && r.y < g.y + PIGEON_HEIGHT + 0.2;
+        if (wall < step - 1e-6 || person || squatch || pigeon) {
           this.explode(r);
           return false;
         }
@@ -504,6 +553,14 @@ export class Match {
       if (!canSee(arena, ...from, a.x, a.y + 0.8, a.z)) continue;
       this.hurtAlien(a, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
+    // The pigeon is big, so the blast is measured to the nearest bit of it.
+    const g = this.pigeon;
+    if (g && isHittable(g)) {
+      const across = Math.max(0, Math.hypot(g.x - r.x, g.z - r.z) - PIGEON_RADIUS);
+      const up = r.y < g.y ? g.y - r.y : r.y > g.y + PIGEON_HEIGHT ? r.y - g.y - PIGEON_HEIGHT : 0;
+      const far = Math.hypot(across, up);
+      if (far <= BLAST_RADIUS) this.hurtPigeon(spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
+    }
   }
 
   // --- The sasquatch ---
@@ -533,6 +590,60 @@ export class Match {
   /** Something hit the sasquatch, and did nothing. */
   private shrug(by: string, x: number, y: number, z: number): void {
     if (this.shrugs.length < 6) this.shrugs.push([by, round(x), round(y), round(z)]);
+  }
+
+  // --- The giant pigeon ---
+
+  /** Brings the pigeon in when it's due, lets it flap, and sends out its gusts. */
+  private roost(): void {
+    const arena = this.arena!;
+    if (!this.pigeon && this.playTime >= this.pigeonAt) {
+      const people = this.players.filter((p) => p.alive);
+      this.pigeon = swoopIn(arena, this.zone(), people, this.now, this.random);
+      this.pigeonAt = Infinity;
+    }
+    const g = this.pigeon;
+    if (!g) return;
+    const what = movePigeon(g, this.now, this.random);
+    if (what === 'gone') {
+      this.pigeon = null;
+      return;
+    }
+    g.past.push([g.x, g.y, g.z]);
+    if (g.past.length > Math.ceil(MAX_REWIND / DT) + 2) g.past.shift();
+    if (what !== 'gust') return;
+    this.flapped = true;
+    // Everyone near enough, and not behind a wall from it, is blown away from it across the ground.
+    const chest = g.y + PIGEON_HEIGHT / 2;
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      const push = gustAt(Math.hypot(p.x - g.x, p.y + 1 - chest, p.z - g.z));
+      if (push <= 0 || !canSee(arena, g.x, chest, g.z, p.x, p.y + 1, p.z)) continue;
+      const across = Math.hypot(p.x - g.x, p.z - g.z);
+      const [ax, az] = across > 0.3 ? [(p.x - g.x) / across, (p.z - g.z) / across] : [Math.sin(g.yaw), Math.cos(g.yaw)];
+      p.shove = [p.shove[0] + ax * push, p.shove[1] + az * push];
+      this.gusts.push(p.id);
+    }
+  }
+
+  /** Being shot scares the pigeon. Enough of it and it panics, flies off, and drops its loot. */
+  private hurtPigeon(amount: number, by: string): void {
+    const g = this.pigeon;
+    if (!g || !isHittable(g) || amount <= 0) return;
+    g.hp -= amount;
+    const key = `${by}>pigeon`;
+    const hit = this.hits.get(key) ?? [by, 'pigeon', 0];
+    hit[2] += amount;
+    this.hits.set(key, hit);
+    if (g.hp > 0.001) return;
+    g.hp = 0;
+    leave(g, this.now, 3);
+    // A pile of loot tumbles down onto the street below where it sat.
+    pigeonLoot(this.random).forEach((kind, i, all) => {
+      const a = (i / all.length) * Math.PI * 2;
+      const spot = nearestFree(this.arena!, g.loot.x + Math.sin(a) * 1.6, g.loot.z + Math.cos(a) * 1.6, 0.6);
+      this.drops.push({ id: this.nextId++, kind, x: spot.x, y: 0, z: spot.z, until: this.now + DROP_LASTS });
+    });
   }
 
   // --- The UFO and its aliens ---
@@ -783,6 +894,12 @@ export class Match {
       pops: this.pops,
       squatch: this.squatch && [round(this.squatch.x), round(this.squatch.y), round(this.squatch.z), round(this.squatch.yaw), this.squatch.mode],
       swipes: this.swipes,
+      pigeon: this.pigeon && [
+        round(this.pigeon.x), round(this.pigeon.y), round(this.pigeon.z), round(this.pigeon.yaw), this.pigeon.stage,
+        Math.ceil(Math.max(0, this.pigeon.hp)),
+      ],
+      gusts: this.gusts,
+      flapped: this.flapped,
       bounces: this.bounces,
       shrugs: this.shrugs,
       solo: this.solo,

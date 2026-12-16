@@ -9,10 +9,13 @@ import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './inc
 import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
-import { createAlien, createGun, createLabel, createPad, createPerson, createPickup, createSasquatch, createUfo, paint } from './models.ts';
+import {
+  createAlien, createGun, createLabel, createPad, createPerson, createPickup, createPigeon, createSasquatch, createUfo, paint,
+} from './models.ts';
 import type { GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
+import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { Self } from './self.ts';
 import {
   aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
@@ -280,6 +283,16 @@ function createEffects(scene: THREE.Scene) {
       }
       this.sparks(x, y, z, 0x8a5a30, 3, 3);
     },
+    /** Grey and white feathers drifting down, where the giant pigeon is hit or panics. */
+    feathers(x: number, y: number, z: number, count: number, spread = 1) {
+      for (let i = 0; i < count; i++) {
+        add(smoke, {
+          x: x + ball() * spread, y: y + ball() * spread, z: z + ball() * spread, vx: ball() * 2.5, vy: 0.5 + Math.random() * 1.5,
+          vz: ball() * 2.5, left: 1 + Math.random() * 0.8, size: 0.16 + Math.random() * 0.12, grow: 0.3, fall: 1.2,
+          color: [0xf4f4f4, 0xb9c0cf, 0x8b95aa][i % 3]!,
+        });
+      }
+    },
     /** Sparks where a shot lands, or a cloud in someone's colour when they're knocked out. */
     sparks(x: number, y: number, z: number, color: number, count: number, speed = 5) {
       for (let i = 0; i < count; i++) {
@@ -407,6 +420,57 @@ function createSquatchActor(scene: THREE.Scene) {
   };
 }
 
+/** The City's giant pigeon: swooping, cooing, flapping, and flinching when it's shot. */
+function createPigeonActor(scene: THREE.Scene) {
+  const root = new THREE.Group();
+  const model = createPigeon();
+  model.group.scale.setScalar(PIGEON_HEIGHT);
+  root.add(model.group);
+  root.visible = false;
+  scene.add(root);
+  let stage = -1;
+  /** Seconds since its flap began, or -1 when it isn't flapping. */
+  let flapping = -1;
+  let flying = 1;
+  let flinch = 0;
+  return {
+    show(at: Spot, next: number, dt: number, time: number) {
+      if (next === 2 && stage !== 2) flapping = 0;
+      stage = next;
+      flinch = Math.max(0, flinch - dt * 3);
+      const inAir = stage === 0 || stage >= 3;
+      flying += ((inAir ? 1 : 0) - flying) * (1 - Math.exp(-4 * dt));
+      let wings = 0.05;
+      if (inAir) {
+        // Beating hard: frantic when it's panicking.
+        const speed = stage === 3 ? 16 : 9;
+        wings = 0.5 + 0.5 * Math.sin(time * speed);
+      } else if (flapping >= 0) {
+        // Wings up slowly, one big beat down when the gust goes out, then settling.
+        flapping += dt;
+        const t = flapping;
+        if (t < PIGEON_FLAP_WARN) wings = t / PIGEON_FLAP_WARN;
+        else if (t < PIGEON_FLAP_WARN + 0.15) wings = 1 - (t - PIGEON_FLAP_WARN) / 0.15;
+        else if (t < PIGEON_FLAP_LASTS) wings = 0.25 * Math.abs(Math.sin((t - PIGEON_FLAP_WARN) * 10));
+        else flapping = -1;
+      }
+      root.visible = true;
+      root.position.set(at.x, at.y, at.z);
+      root.rotation.set(0, at.yaw, flinch * 0.05 * Math.sin(flinch * 30));
+      model.pose({ wings, flying, coo: inAir || flapping >= 0 ? 0 : 1, time });
+    },
+    flinch() {
+      flinch = 1;
+    },
+    hide() {
+      root.visible = false;
+      stage = -1;
+      flapping = -1;
+      flying = 1;
+    },
+  };
+}
+
 /** A glowing green laser bolt, pointing along +z. */
 function createLaser(): THREE.Group {
   const group = new THREE.Group();
@@ -511,6 +575,9 @@ export const game: ClientGame<State, Action> = {
     // The Forest's sasquatch, made the first time it comes out.
     let squatchActor: ReturnType<typeof createSquatchActor> | null = null;
     let squatchSpot: Spot | null = null;
+    // The City's giant pigeon, made the first time it swoops in. Shots stop on it while it's in reach.
+    let pigeonActor: ReturnType<typeof createPigeonActor> | null = null;
+    let pigeonSpot: Spot | null = null;
 
     let arena: Arena | null = null;
     let world: World | null = null;
@@ -610,6 +677,7 @@ export const game: ClientGame<State, Action> = {
     const zoneLabel = el('nr-zone', status);
     const alienLabel = el('nr-zone is-aliens', status);
     const squatchLabel = el('nr-zone is-squatch', status);
+    const pigeonLabel = el('nr-zone is-pigeon', status);
     const testLabel = el('nr-zone is-test', status);
     testLabel.textContent = '🧪 test';
     testLabel.title = 'The host forced something with a beta test option';
@@ -956,6 +1024,13 @@ export const game: ClientGame<State, Action> = {
             const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [squatchSpot.x, squatchSpot.y, squatchSpot.z], SQUATCH_HEIGHT, SQUATCH_RADIUS);
             if (t !== null && t < reach) reach = t;
           }
+          if (pigeonSpot && (latest?.pigeon?.[4] ?? 3) <= 2) {
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [pigeonSpot.x, pigeonSpot.y, pigeonSpot.z], PIGEON_HEIGHT, PIGEON_RADIUS);
+            if (t !== null && t < reach) {
+              reach = t;
+              struck = true;
+            }
+          }
           target.set(eye.x + dx * reach, eye.y + dy * reach, eye.z + dz * reach);
           effects.tracer(handMuzzle(muzzle), target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
           if (reach < spec.range - 0.01) effects.sparks(target.x, target.y, target.z, struck ? 0xffe14d : 0xffffff, struck ? 6 : 4);
@@ -1027,6 +1102,20 @@ export const game: ClientGame<State, Action> = {
         squatchActor.show(squatchSpot, sb[4] === 0, dt, time);
       } else {
         squatchActor?.hide();
+      }
+
+      // And the pigeon, if it's here. It moves fast when it swoops, so it always glides.
+      const gb = moment.b.pigeon;
+      const ga = moment.a.pigeon ?? gb;
+      const gt = Math.min(1, moment.t);
+      pigeonSpot = gb && ga ? {
+        x: mix(ga[0], gb[0], gt), y: mix(ga[1], gb[1], gt), z: mix(ga[2], gb[2], gt), yaw: mixAngle(ga[3], gb[3], gt), pitch: 0,
+      } : null;
+      if (pigeonSpot && gb) {
+        pigeonActor ??= createPigeonActor(scene);
+        pigeonActor.show(pigeonSpot, gb[4], dt, time);
+      } else {
+        pigeonActor?.hide();
       }
 
       if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
@@ -1162,7 +1251,7 @@ export const game: ClientGame<State, Action> = {
 
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
-      map?.draw(zone, state.ufos, squatchSpot, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
+      map?.draw(zone, state.ufos, squatchSpot, pigeonSpot, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
 
       // The flamethrower roar: loudest when it's yours.
       let roar = firing && WEAPONS[weapon] === 'flame' ? 1 : 0;
@@ -1175,6 +1264,9 @@ export const game: ClientGame<State, Action> = {
       // The sasquatch growls louder and more often as it closes in on you, once it's done roaring.
       const hunting = !!self && mine.alive && state.phase === 'play' && !!squatchSpot && state.squatch?.[4] === 1;
       sounds.growl(hunting ? Math.hypot(squatchSpot!.x - shown.x, squatchSpot!.z - shown.z) : null);
+      // The pigeon coos while it sits on its roof.
+      const cooing = !!self && mine.alive && state.phase === 'play' && !!pigeonSpot && (state.pigeon?.[4] === 1 || state.pigeon?.[4] === 2);
+      sounds.coo(cooing ? Math.hypot(pigeonSpot!.x - shown.x, pigeonSpot!.z - shown.z) : null);
 
       hurtLevel = Math.max(0, hurtLevel - dt * 2);
       hurtTint.style.opacity = String(hurtLevel);
@@ -1538,6 +1630,23 @@ export const game: ClientGame<State, Action> = {
             pops.lastElementChild?.classList.add('is-shrug');
           }
           if (state.swipes.length > 0) squatchActor?.swipe();
+          // Hits on the pigeon ruffle its feathers.
+          const ruffled = state.hits.filter(([, on]) => on === 'pigeon').length;
+          if (ruffled > 0 && pigeonSpot) {
+            pigeonActor?.flinch();
+            effects.feathers(pigeonSpot.x, pigeonSpot.y + PIGEON_HEIGHT * 0.5, pigeonSpot.z, Math.min(6, 2 + ruffled), PIGEON_RADIUS * 0.6);
+          }
+          const pigeonNow = state.pigeon;
+          const pigeonWas = before.pigeon;
+          if (pigeonNow && !pigeonWas) showToast('🐦 A giant pigeon is landing on a roof!');
+          if (pigeonNow && pigeonWas && pigeonNow[4] !== pigeonWas[4]) {
+            if (pigeonNow[4] === 3) {
+              showToast('🐦 The pigeon panicked and dropped its loot!');
+              effects.feathers(pigeonNow[0], pigeonNow[1] + PIGEON_HEIGHT * 0.5, pigeonNow[2], 30, PIGEON_RADIUS);
+            }
+            if (pigeonNow[4] === 4) showToast('🐦 The pigeon flew away');
+          }
+          if (state.gusts.includes(me)) showToast('💨 Whoosh! Blown by the pigeon!');
           if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
           if (state.ufos.length > 0 && before.ufos.length === 0) {
             showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
@@ -1599,6 +1708,11 @@ export const game: ClientGame<State, Action> = {
         const squatchText = state.phase === 'play' && state.squatch ? '🦶 Sasquatch!' : '';
         setText(squatchLabel, squatchText);
         squatchLabel.hidden = squatchText === '';
+        const pigeon = state.pigeon;
+        const pigeonText = state.phase === 'play' && pigeon && pigeon[4] <= 2
+          ? `🐦 Giant pigeon! ${Math.ceil((100 * pigeon[5]) / PIGEON_HP)}%` : '';
+        setText(pigeonLabel, pigeonText);
+        pigeonLabel.hidden = pigeonText === '';
         testLabel.hidden = !state.test;
 
         const seconds = Math.ceil(state.clock);

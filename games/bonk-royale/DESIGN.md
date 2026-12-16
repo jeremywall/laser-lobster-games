@@ -27,6 +27,8 @@ game's details panel, and it's beside the game's name at the top while playing.
 - **Aliens** never count as standing, and knocking them out doesn't count toward winning
   (see "The UFOs").
 - **The sasquatch** never counts as standing either (see "The sasquatch").
+- **The giant pigeon** never hurts anyone, never counts as standing, and scaring it off isn't a
+  knockout (see "The giant pigeon").
 
 ## The vote
 
@@ -273,6 +275,53 @@ one. Whether it comes and when are picked at random when the map is built (`squa
   each other. Aliens only chase and shoot people, their lasers fly straight through the
   sasquatch, and it only swipes people.
 
+### The giant pigeon
+
+A surprise visitor in about **1 City game in 3** (`PIGEON_CHANCE`). Other maps never have one.
+Whether it comes and when are picked at random when the map is built (`pigeonMoment` in
+`pigeon.ts`). It never hurts anyone: it just gets in the way, and it's worth scaring off.
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`PIGEON_WINDOW`).
+- **Where:** it lands on the edge of a building's roof, 6 to 32 tall (`PIGEON_ROOFS`), inside
+  the next safe circle (or the building nearest it, if the circle is too small for one). It
+  prefers a building within 70 units of someone still in (`PIGEON_NEAR`). It sits on the edge
+  that faces the middle of the next circle and has open ground below, facing out over the
+  street (`perchFor`).
+- **Heads-up:** everyone hears big wingbeats and a loud coo, and sees "🐦 A giant pigeon is
+  landing on a roof!". It swoops down over 4 s (`PIGEON_ARRIVE`) from 120 units behind its
+  roof and 50 up (`PIGEON_FLY_FROM`, `PIGEON_FLY_UP`). While it's here, a grey "🐦 Giant
+  pigeon! 100%" label under the zone timer shows how much more it takes to scare it off (it
+  counts down as it's shot),
+  and the minimap shows it the whole time as a grey bird with a pulsing white ring.
+- **Looks:** a cartoon pigeon 9 tall (`PIGEON_HEIGHT`, as tall as a small building): plump and
+  grey-blue, a shiny green and purple neck, black bars on its wings, pink feet and big googly
+  eyes. While it sits it puffs its chest and bobs its head as it coos.
+- **Cooing:** loud, and heard up to 110 units away, about every 2.6 s (see "Sounds").
+- **Flapping:** every 4–7 s (`PIGEON_FLAP_EVERY`) it lifts its wings for 0.6 s
+  (`PIGEON_FLAP_WARN`, so you can see it coming), then beats them down with a whump. The gust
+  blows everyone within 32 units of its middle (`PIGEON_GUST_REACH`, counting height) who isn't
+  behind a wall from it, away from it across the ground. Right next to it you slide about 3.6
+  units (`PIGEON_GUST`, fading like the sasquatch's knock back), less further out, and nothing
+  past 32. It never does damage, but it can blow you off its roof (no fall damage) or a little
+  way across the zone's edge. Anyone it blows sees "💨 Whoosh! Blown by the pigeon!".
+- **Scaring it off:** shots, shotgun pellets, rockets (their blast counts from the nearest bit
+  of it) and flames all scare it. It takes 400 (`PIGEON_HP`): about 5 s of SMG fire alone, or 5
+  sniper shots, much less with friends. Each hit ruffles its feathers, puffs a few loose ones
+  out, pops your damage number up, and plays your usual hit sound. It's a cylinder 3.2 wide
+  (`PIGEON_RADIUS`) and 9 tall to shots, checked back in time like people, and it stops shots
+  like a wall, so it shields anyone behind it.
+- **Panicking:** once it's scared enough it squawks, bursts into a cloud of feathers, and flaps
+  off forward and up over 4 s (`PIGEON_LEAVE`). Everyone sees "🐦 The pigeon panicked and
+  dropped its loot!". A pile of 6 pickups (`PIGEON_LOOT`) lands on the ground just below the
+  edge it sat on: health, shield, armor or a weapon, picked at random (`PIGEON_LOOT_KINDS`:
+  health 3, shield 3, armor 2, and each weapon 1, out of 12). They last 60 s like other drops.
+  Nobody gets a knockout for it.
+- **Leaving by itself:** if nobody scares it off, it flies away 60 s after landing
+  (`PIGEON_STAYS`), with a few calm wingbeats and "🐦 The pigeon flew away", and drops nothing.
+- **Flying:** while it swoops in it can be shot and scared like it's sitting; once it's
+  leaving, shots pass through it.
+- **Others:** if UFOs come in the same game, the aliens ignore it and their lasers fly through it.
+
 ## Test options (beta only)
 
 On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
@@ -285,6 +334,7 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
 | Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, but only on the Forest; the panel says so when the map isn't Forest. Never keeps it away. |
+| Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), but only in the City; the panel says so when the map isn't City. Never keeps it away. |
 
 - **Defaults** play exactly like prod: the same random rolls, in the same order.
 - **Everything else** plays normally: damage, the zone, bots and who wins.
@@ -346,6 +396,12 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   of the way.
 - **The sasquatch:** they never shoot it. Within 20 units of it (`FLEE_REACH`) they run
   straight away from it, weaving a little, before anything else except dodging lasers.
+- **The giant pigeon:** they use it. Once it's in and they're within 90 units
+  (`PIGEON_WATCH`), and nothing more urgent (the zone, pickups they need) is going on, they head
+  for the street in front of it, 8 units past where its loot will land (`PIGEON_WATCH_FROM`), so
+  its roof's edge doesn't hide it. With no person or alien in sight, they shoot it, and once it
+  panics they go for the loot like any other pickup. In bot games it's usually scared off within
+  15–30 s of landing.
 
 With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
 
@@ -369,6 +425,11 @@ the next to work out what happened:
   (a dull thud)
 - the sasquatch growling as it hunts (see below)
 - other people bouncing on a pad within 70 units: a springy "boing" that swoops up and wobbles
+- the giant pigeon landing (big wingbeats and a loud coo, heard by everyone), its flaps when
+  they blow you or happen within 70 units (a deep whump and a rush of wind), panicking (a
+  startled squawk and a frantic flutter, heard by everyone), and leaving by itself (a few calm
+  wingbeats, heard by everyone)
+- the giant pigeon cooing while it sits (see below)
 
 Some sounds come from elsewhere:
 
@@ -391,6 +452,14 @@ Some sounds come from elsewhere:
   - **Within 5** (`SNARL_REACH`), about to swipe: heavy breathing or a short snarl between growls,
     about every 0.8 s (`SNARL_GAP`).
   - It doesn't pan left and right, because no sounds in the game do.
+- **The giant pigeon's coo** comes from `sounds.ts` (`coo`), called every frame with how far it
+  is from you across the ground, while it sits on its roof (not while it flies) and you're in
+  the fight. Each coo is "hroo-roo-roooo": three round, warbling hoots, pitched low because it's
+  enormous, a little differently each time.
+  - **Over 110 units** (`COO_EARSHOT`): silent.
+  - **Closer:** louder the closer it is, from volume 0.04 at 110 to 0.4 within 15
+    (`COO_CLOSE`, `COO_VOLUME`).
+  - About every 2.6 s (`COO_GAP`), each gap 35% longer or shorter at random (`COO_JITTER`).
 
 ## Slanted roofs
 
@@ -423,7 +492,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs or a forced sasquatch turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch or a forced pigeon turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -446,6 +515,14 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `sasquatch.ts` | `SQUATCH_REACH` / `SQUATCH_DAMAGE` / `SQUATCH_SWIPE_EVERY` | 2.7 / 45 / 1.5 s |
 | `sasquatch.ts` | `SQUATCH_SHOVE` / `SQUATCH_SHOVE_UP` / `SQUATCH_SHOVE_FADE` | 14 a second / 5 up / fades at 5 (about 2.8 units) |
 | `sasquatch.ts` | `SQUATCH_BORED_AFTER` / `SQUATCH_BORED_FOR` / `SQUATCH_ZONE_SLACK` | 12 s / 10 s / 8 |
+| `pigeon.ts` | `PIGEON_CHANCE` / `PIGEON_WINDOW` / `PIGEON_ROOFS` / `PIGEON_NEAR` | 1 in 3 City games / 30–200 s into the fight / roofs 6–32 tall / 70 |
+| `pigeon.ts` | `PIGEON_ARRIVE` / `PIGEON_LEAVE` / `PIGEON_FLY_FROM` / `PIGEON_FLY_UP` / `PIGEON_STAYS` | 4 s / 4 s / 120 / 50 up / 60 s after landing |
+| `pigeon.ts` | `PIGEON_HEIGHT` / `PIGEON_RADIUS` / `PIGEON_HP` | 9 / 3.2 / 400 |
+| `pigeon.ts` | `PIGEON_FLAP_EVERY` / `PIGEON_FLAP_WARN` / `PIGEON_FLAP_LASTS` | 4–7 s / 0.6 s / 1.4 s |
+| `pigeon.ts` | `PIGEON_GUST_REACH` / `PIGEON_GUST` | 32 / 18 a second up close, fading to nothing at 32 (about 3.6 units up close) |
+| `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, each weapon 1 / lands 3 out from the wall |
+| `cues.ts` | `COO_EARSHOT` / `COO_CLOSE` / `COO_VOLUME` / `COO_GAP` / `COO_JITTER` | 110 / 15 / 0.04 to 0.4 / 2.6 s / ±35% |
+| `bot.ts` | `PIGEON_WATCH` / `PIGEON_WATCH_FROM` | 90 / 8 past where the loot lands |
 | `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
 | `cues.ts` | `GROWL_VOLUME` / `GROWL_GAP` / `GROWL_JITTER` / `SNARL_GAP` | faint 0.05, far 0.1, close 0.5 / faint 10 s, far 6 s, close 1.6 s / ±30% / 0.8 s |
 | `bot.ts` | `FLEE_REACH` | 20 |
@@ -497,6 +574,14 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   tick) and `shrugs` (who hit it, and where, for the fur puffs). In `hits` and `outs` it shows
   up as `by: 'sasquatch'`. Your browser doesn't know about the knock back, so it's corrected
   in from the server's answer like any other surprise.
+- **The giant pigeon** is all on the server too: `pigeon.ts` has where it lands (`perchFor`),
+  its flight and flaps (`movePigeon`), how hard a gust pushes (`gustAt`) and its loot, and
+  `Match` brings it in, runs it each tick (`roost`), sends out the gusts, stops shots on it and
+  counts how scared it is (`hurtPigeon`). It's never in `players` or `aliens`, so it can't count
+  toward winning. A gust adds to each person's `shove`, the same fading knock back as a sasquatch
+  swipe; your browser doesn't know about it, so it's corrected in from the server's answer.
+  Each state carries `pigeon` ([x, y, z, yaw, stage, hp], or null), `flapped` (a gust went out
+  this tick) and `gusts` (who it blew). In `hits`, shots on it show up as `on: 'pigeon'`.
 - **Bounce pads** are in the arena (`pads`, with `padAt` in `arena.ts`). The bounce itself is
   `stepFlight` in `physics.ts`, shared by the server and your browser: it walks you, packs the
   parachute away on landing, opens it near the top of a bounce, and throws you off a pad. Each
@@ -523,7 +608,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   arrive.
 - **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
   they keep going in a straight line for up to one tick.
-- **Rockets**, aliens, laser bolts, the UFOs and the sasquatch glide between updates the same way.
+- **Rockets**, aliens, laser bolts, the UFOs, the sasquatch and the giant pigeon glide between updates the same way.
 
 ### Drawing
 
@@ -557,6 +642,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **The sasquatch** (`createSasquatch` in `models.ts`) is about 45 simple shapes in shared
   materials, built the first time it comes out. Its swing, roll, swipe and roar are worked out
   from how far it's moved and what the server says it's doing.
+- **The giant pigeon** (`createPigeon` in `models.ts`) is about 27 simple shapes in shared
+  materials, built 1 tall and scaled up, the first time it comes. Its wings, tucked feet and
+  cooing are worked out from its stage: beating while it flies (faster when it panics), lifting
+  slowly and beating down once for a flap, and puffing and bobbing while it sits. Feathers are
+  a few particles from the same pool as smoke.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -569,7 +659,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
-  else shows on it, except the UFOs and the sasquatch. Bounce pads are pink dots on it.
+  else shows on it, except the UFOs, the sasquatch and the giant pigeon. Bounce pads are pink dots on it.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -604,6 +694,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   Chromebook. Its look, sounds (including how loud and often the growl gets) and swipe animation are only checked by typechecking and the
   build, and its speed, damage and how often it gives up only by tests and bot games. It adds
   one model of about 45 meshes, which should be cheap, but hasn't been measured.
+- **The giant pigeon** has only been drawn on its own in a headless browser (perched, flapping
+  and flying), not in a real game, and hasn't been heard or tried by people, on a phone or a
+  Chromebook. How it swoops and lands, how strong the gusts feel (your browser only learns
+  about them from the server, so a strong push may look a little jumpy), the coo, and how hard
+  it is to scare off are only checked by tests and bot games. It sits on a roof, so from right
+  under its wall you can't see or shoot it; step out into the street. It adds one model of about 27 meshes.
 - **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
   haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
   (size, colours, against a bright sky) is untried.

@@ -665,3 +665,92 @@ export function createSasquatch(): SasquatchModel {
     },
   };
 }
+
+export interface PigeonModel {
+  group: THREE.Group;
+  /**
+   * `wings` is 0 folded to 1 raised high. `flying` is 0 perched to 1 in the air (feet tucked,
+   * body level). `coo` is 0 to 1 as it puffs its chest and bobs its head. Call it every frame.
+   */
+  pose(p: { wings: number; flying: number; coo: number; time: number }): void;
+}
+
+/**
+ * A pigeon, 1 unit tall and facing +z, to be scaled up to the size of a building: a plump
+ * grey-blue body, a shiny green and purple neck, black bars on its wings, pink feet and
+ * googly eyes. About 25 simple shapes.
+ */
+export function createPigeon(): PigeonModel {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const grey = paint(0x8b95aa, 0.85);
+  const dark = paint(0x6c7589, 0.85);
+  const bar = paint(0x2d2e36, 0.8);
+  const sheenGreen = paint(0x4f9a7c, 0.35, 0.3);
+  const sheenPurple = paint(0x8a5aa8, 0.35, 0.3);
+  const pink = paint(0xe07a8a, 0.7);
+  const beak = paint(0x3a3a3a, 0.5);
+  const cere = paint(0xf2efe8, 0.6);
+  const white = paint(0xffffff, 0.15);
+  const black = paint(0x111111, 0.2);
+
+  // Pink legs and toes, tucked away in flight.
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(group, side * 0.09, 0.2, 0.02);
+    part(leg, rod, pink, [0, -0.1, 0], [0.022, 0.2, 0.022]);
+    for (const turn of [-0.5, 0, 0.5]) part(leg, capsule, pink, [Math.sin(turn) * 0.05, -0.19, Math.cos(turn) * 0.05], [0.016, 0.04, 0.016], [Math.PI / 2, turn, 0]);
+    return leg;
+  });
+
+  // A plump body that slopes down to the tail, and a lighter belly.
+  part(body, ball, grey, [0, 0.44, -0.02], [0.3, 0.27, 0.42], [-0.25, 0, 0]);
+  part(body, ball, paint(0xa3adc0, 0.9), [0, 0.38, 0.1], [0.24, 0.2, 0.26]);
+  // The tail: a fan of dark feathers with a black tip.
+  part(body, ball, dark, [0, 0.36, -0.44], [0.15, 0.04, 0.22], [-0.35, 0, 0]);
+  part(body, ball, bar, [0, 0.3, -0.6], [0.14, 0.035, 0.06], [-0.35, 0, 0]);
+  // The shiny neck, green on top of purple, that puffs up when it coos.
+  const neck = pivot(body, 0, 0.6, 0.15);
+  part(neck, ball, sheenPurple, [0, -0.04, 0], [0.21, 0.17, 0.19]);
+  part(neck, ball, sheenGreen, [0, 0.06, 0.01], [0.18, 0.14, 0.16]);
+
+  const head = pivot(body, 0, 0.78, 0.2);
+  part(head, ball, dark, [0, 0, 0], [0.12, 0.12, 0.13]);
+  part(head, cone, beak, [0, -0.02, 0.17], [0.03, 0.09, 0.03], [Math.PI / 2, 0, 0]);
+  part(head, ball, cere, [0, 0.0, 0.12], [0.035, 0.025, 0.035]);
+  // Big googly eyes, one on each side, looking forward-ish.
+  const pupils = [-1, 1].map((side) => {
+    part(head, ball, white, [side * 0.085, 0.035, 0.07], [0.055, 0.055, 0.045]);
+    return part(head, ball, black, [side * 0.11, 0.02, 0.095], [0.024, 0.024, 0.02]);
+  });
+
+  // Wings hinge at the shoulders, lie along the back when folded, and swing up and out to flap.
+  const wings = [-1, 1].map((side) => {
+    const wing = pivot(body, side * 0.26, 0.56, 0.06);
+    part(wing, ball, dark, [side * 0.02, -0.24, -0.14], [0.05, 0.3, 0.34], [-0.2, 0, 0]);
+    part(wing, ball, bar, [side * 0.04, -0.27, -0.26], [0.02, 0.24, 0.04], [-0.2, 0, 0]);
+    part(wing, ball, bar, [side * 0.04, -0.27, -0.36], [0.02, 0.22, 0.035], [-0.2, 0, 0]);
+    return { wing, side };
+  });
+
+  return {
+    group,
+    pose({ wings: up, flying, coo, time }) {
+      for (const { wing, side } of wings) {
+        wing.rotation.z = side * (0.12 + up * 2.3);
+        wing.rotation.x = -up * 0.25;
+      }
+      for (const leg of legs) {
+        leg.rotation.x = flying * 1.3;
+        leg.position.y = 0.2 + flying * 0.12;
+      }
+      body.rotation.x = flying * 0.35;
+      body.position.y = flying * 0.1;
+      // Cooing: the chest swells and the head bobs back and forth.
+      neck.scale.setScalar(1 + coo * 0.18);
+      head.position.z = 0.2 + coo * Math.sin(time * 9) * 0.035;
+      head.rotation.x = coo * Math.sin(time * 9 + 1) * 0.15;
+      pupils.forEach((p, i) => { p.position.y = 0.02 + Math.sin(time * 3 + i * 2) * 0.008; });
+    },
+  };
+}
