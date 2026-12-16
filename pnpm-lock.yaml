@@ -206,6 +206,9 @@ importers:
       '@lobster/bonk-hide-seek':
         specifier: workspace:*
         version: link:../../games/bonk-hide-seek
+      '@lobster/bonk-royale':
+        specifier: workspace:*
+        version: link:../../games/bonk-royale
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -218,9 +221,6 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
-      '@lobster/no-reload-rumble':
-        specifier: workspace:*
-        version: link:../../games/no-reload-rumble
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -248,6 +248,9 @@ importers:
       '@lobster/bonk-hide-seek':
         specifier: workspace:*
         version: link:../../games/bonk-hide-seek
+      '@lobster/bonk-royale':
+        specifier: workspace:*
+        version: link:../../games/bonk-royale
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -260,9 +263,6 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
-      '@lobster/no-reload-rumble':
-        specifier: workspace:*
-        version: link:../../games/no-reload-rumble
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -318,6 +318,19 @@ importers:
         specifier: ^0.187.0
         version: 0.187.0
 
+  games/bonk-royale:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+
   games/bubble-zap:
     dependencies:
       '@lobster/game-sdk':
@@ -342,19 +355,6 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
-
-  games/no-reload-rumble:
-    dependencies:
-      '@lobster/game-sdk':
-        specifier: workspace:*
-        version: link:../../packages/game-sdk
-      three:
-        specifier: ^0.187.0
-        version: 0.187.0
-    devDependencies:
-      '@types/three':
-        specifier: ^0.187.0
-        version: 0.187.0
 
   games/road-rascals:
     dependencies:

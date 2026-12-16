@@ -26,7 +26,9 @@ const DELAY_MS = TICK_MS * 2;
 /** The server ignores players who send too much, so space messages out. */
 const SEND_EVERY_MS = 50;
 const REPEAT_MS = 400;
-const EASY_KEY = 'no-reload-rumble-easy-controls';
+const EASY_KEY = 'bonk-royale-easy-controls';
+/** Where easy controls were saved before the game was renamed. */
+const OLD_EASY_KEY = 'no-reload-rumble-easy-controls';
 /** How fast easy controls turn you, in radians a second. */
 const EASY_TURN = 2.2;
 const MOUSE_TURN = 0.0022;
@@ -513,7 +515,7 @@ export const game: ClientGame<State, Action> = {
     let easy = false;
     {
       const node = el('nr-pill', pills, 'button') as HTMLButtonElement;
-      try { easy = localStorage.getItem(EASY_KEY) === '1'; } catch { /* Private browsing. */ }
+      try { easy = (localStorage.getItem(EASY_KEY) ?? localStorage.getItem(OLD_EASY_KEY)) === '1'; } catch { /* Private browsing. */ }
       const set = (on: boolean) => {
         easy = on;
         try { localStorage.setItem(EASY_KEY, on ? '1' : '0'); } catch { /* Private browsing. */ }
@@ -593,7 +595,7 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       if (press === 'reload') {
-        showToast('No reloading in No Reload Rumble! 😎');
+        showToast('No reloading in Bonk Royale! 😎');
         return;
       }
       if (!latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return;
