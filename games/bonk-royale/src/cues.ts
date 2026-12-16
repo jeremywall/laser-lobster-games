@@ -3,7 +3,8 @@ import type { PlayerView, State } from './shared.ts';
 /** Something worth making a noise about. Your own shots play the moment you fire, so they aren't here. */
 export type Cue =
   | 'tick' | 'go' | 'drop' | 'land' | 'hit' | 'hurt' | 'ko' | 'out' | 'pickup' | 'gear' | 'boom' | 'farBoom'
-  | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug' | 'boing';
+  | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug' | 'boing'
+  | 'pigeon' | 'flap' | 'squawk' | 'flutter';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -27,6 +28,13 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.ufos.some(([id, , , , stage]) => stage === 3 && was.has(id) && was.get(id) !== 3)) cues.add('ufoLeave');
   // So is the sasquatch's roar when it comes out of the trees.
   if (after.squatch && !before.squatch) cues.add('roar');
+  // And the giant pigeon swooping in, panicking, or flying off by itself.
+  if (after.pigeon && !before.pigeon) cues.add('pigeon');
+  const stage = after.pigeon?.[4];
+  if (stage !== before.pigeon?.[4]) {
+    if (stage === 3) cues.add('squawk');
+    if (stage === 4) cues.add('flutter');
+  }
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
@@ -46,6 +54,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   const squatch = after.squatch;
   if (after.swipes.includes(me) || (squatch && after.swipes.length > 0 && near(squatch[0], squatch[2]))) cues.add('thump');
   if (after.shrugs.some(([by]) => by === me)) cues.add('shrug');
+  // Its flaps whump for anyone in earshot, and always for anyone its gust blows.
+  const pigeon = after.pigeon;
+  if (after.gusts.includes(me) || (after.flapped && pigeon && near(pigeon[0], pigeon[2]))) cues.add('flap');
   // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
   if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');
@@ -78,4 +89,22 @@ export function growlAt(distance: number): { volume: number; gap: number } | nul
     volume: GROWL_VOLUME.far + (GROWL_VOLUME.close - GROWL_VOLUME.far) * close,
     gap: GROWL_GAP.far + (GROWL_GAP.close - GROWL_GAP.far) * close,
   };
+}
+
+// Change these to tune the giant pigeon's cooing. Distances are from it to you, across the ground.
+/** Further than this, it's silent. It's loud, so it carries a long way. */
+export const COO_EARSHOT = 110;
+/** Closer than this, it's as loud as it gets. */
+export const COO_CLOSE = 15;
+/** How loud a coo is: faint at the edge of earshot, up to loud when close. */
+export const COO_VOLUME = { far: 0.04, close: 0.4 };
+/** Seconds between coos. Each gap is jittered by COO_JITTER either way. */
+export const COO_GAP = 2.6;
+export const COO_JITTER = 0.35;
+
+/** How loud the pigeon's coo is this far away, or null when it's too far to hear. */
+export function cooAt(distance: number): number | null {
+  if (distance >= COO_EARSHOT) return null;
+  const close = Math.min(1, (COO_EARSHOT - distance) / (COO_EARSHOT - COO_CLOSE));
+  return COO_VOLUME.far + (COO_VOLUME.close - COO_VOLUME.far) * close;
 }

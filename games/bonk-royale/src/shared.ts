@@ -119,7 +119,10 @@ export interface State {
   rockets: [number, number, number, number, number, number][];
   /** What happened this tick. */
   shots: Shot[];
-  /** [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, and `on` is 'alien:<id>' for an alien. */
+  /**
+   * [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, and `on` is
+   * 'alien:<id>' for an alien, or 'pigeon' for the giant pigeon.
+   */
   hits: [string, string, number][];
   /** Rocket blasts: [x, y, z, whose rocket it was] */
   booms: [number, number, number, string][];
@@ -141,6 +144,14 @@ export interface State {
   swipes: string[];
   /** Shots, rockets or flames that hit the sasquatch this tick, and did nothing: [by, x, y, z]. */
   shrugs: [string, number, number, number][];
+  /**
+   * The City's giant pigeon, while it's here: [x, y, z, yaw, stage, hp]. See PigeonStage in
+   * pigeon.ts. Its feet are at (x, y, z); hp counts down from PIGEON_HP.
+   */
+  pigeon: [number, number, number, number, number, number] | null;
+  /** Whether the pigeon's flap sent out a gust this tick, and who it blew. */
+  flapped: boolean;
+  gusts: string[];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */

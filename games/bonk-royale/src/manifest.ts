@@ -50,5 +50,15 @@ export const manifest: GameManifest = {
       ],
       needs: { key: 'map', values: ['forest'], note: 'Only on the Forest. Pick Forest as the map to be sure.' },
     },
+    {
+      key: 'pigeon',
+      label: 'Giant pigeon',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+      needs: { key: 'map', values: ['city'], note: 'Only in the City. Pick City as the map to be sure.' },
+    },
   ],
 };

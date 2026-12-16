@@ -78,6 +78,7 @@
 .nr-zone.is-closing { background: #7a3cff; }
 .nr-zone.is-aliens { background: #2f8a1f; }
 .nr-zone.is-squatch { background: #7a4a22; }
+.nr-zone.is-pigeon { background: #5a6378; }
 .nr-zone.is-test { background: #ff5a3c; font-size: 0.85rem; }
 .nr-side { display: grid; justify-items: center; gap: 6px; flex: 1; justify-content: end; }
 .nr-clock {
