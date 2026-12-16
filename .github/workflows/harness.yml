@@ -110,6 +110,9 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The run that starts the next one ("Start the next ready issue") does it as
+          # github-actions, and the action refuses bot-started runs unless listed here.
+          allowed_bots: github-actions
           prompt: |
             You are working GitHub issue #${{ steps.pick.outputs.number }} in ${{ github.repository }}, unattended.
             Nobody is watching this session; nobody can answer questions until it ends.
