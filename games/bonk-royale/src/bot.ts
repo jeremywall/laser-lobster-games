@@ -1,11 +1,11 @@
-import { canSee, nearestFree } from './arena.ts';
+import { canSee, HALF, nearestFree, SHORE } from './arena.ts';
 import type { Alien } from './invasion.ts';
 import type { Fighter, Match } from './match.ts';
-import { EYE, findWay } from './physics.ts';
+import { EYE, findWay, WALK_SPEED } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
 import { CANNON_BLAST } from './pirates.ts';
-import { CHOICES, hasWeapon, MAX_ARMOR, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
+import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 /**
@@ -45,6 +45,10 @@ const CHEST_HUNT = 110;
 const CANNON_DODGE = CANNON_BLAST + 2.5;
 /** The share of cannonball markers it notices. */
 const CANNON_NOTICE = 0.6;
+/** In a disco storm, it goes this far out past the safe circle's edge to heal, when it's hurt... */
+const DISCO_DIP = 10;
+/** ...and heads back in once the time left is under this much more than it needs to walk back, times 1.5. */
+const DISCO_HURRY = 5;
 /** It takes a bounce pad within this distance, when its goal is further than PAD_GOAL. */
 const PAD_REACH = 35;
 const PAD_GOAL = 45;
@@ -175,13 +179,28 @@ export class Bot {
 
     const zone = match.zone();
     const centre = { x: zone.nx, z: zone.nz };
+    // In a disco storm, outside is fine as long as there's plenty of time to get back in.
+    const disco = match.discoLeft();
+    const dancing = (p: Point) => disco > (Math.max(0, far(p, zone) - zone.r) / WALK_SPEED) * 1.5 + DISCO_HURRY;
     const safe = (p: Point, margin: number) => far(p, centre) < Math.max(4, zone.nr - margin)
-      || (zone.wait > 20 && far(p, zone) < zone.r - margin);
+      || (zone.wait > 20 && far(p, zone) < zone.r - margin) || dancing(p);
     if (!safe(me, 4)) {
       // Head for safety before anything else.
       this.goal = { x: centre.x + (me.x - centre.x) * 0.3, z: centre.z + (me.z - centre.z) * 0.3 };
       this.goalUntil = this.now + 2;
       return;
+    }
+    // A disco storm heals, so when it's hurt it goes and dances just outside the circle.
+    if (disco > 0 && (me.hp < MAX_HP - 10 || me.shield < MAX_SHIELD - 5)) {
+      const out = Math.max(1, far(me, zone));
+      const reach = zone.r + DISCO_DIP;
+      const spot = nearestFree(arena, zone.x + ((me.x - zone.x) / out) * reach, zone.z + ((me.z - zone.z) / out) * reach, 1);
+      const onMap = arena.round ? Math.hypot(spot.x, spot.z) < SHORE - 6 : Math.max(Math.abs(spot.x), Math.abs(spot.z)) < HALF - 6;
+      if (onMap && dancing(spot)) {
+        this.goal = spot;
+        this.goalUntil = this.now + 2;
+        return;
+      }
     }
     // The pirates' treasure is worth the risk.
     const chest = match.chest;
