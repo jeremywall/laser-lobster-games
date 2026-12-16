@@ -38,7 +38,7 @@ export interface GameManifest {
   tags?: string[];
   /** Two CSS colours for the game's card, from top to bottom. Without them, some are made up. */
   colors?: [string, string];
-  /** The day the game was added, as 'YYYY-MM-DD'. Recent games get a New badge and the spotlight. */
+  /** The day the game was added, as 'YYYY-MM-DD'. Recent games get a New badge and a place on the New shelf. */
   added?: string;
   minPlayers: number;
   maxPlayers: number;

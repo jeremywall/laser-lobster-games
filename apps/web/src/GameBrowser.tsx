@@ -3,12 +3,9 @@ import type { CSSProperties } from 'react';
 import type { GameManifest } from '@lobster/game-sdk';
 import { send } from './connection.ts';
 import {
-  allByName, cantStart, gameColors, isNew, loadPlayed, playerRange, searchGames, shelves, spotlightGames,
+  allByName, cantStart, gameColors, isNew, loadPlayed, playerRange, searchGames, shelves,
 } from './games.ts';
 import type { GameEntry } from './games.ts';
-
-/** How long the spotlight shows each game before moving on. */
-const SPOTLIGHT_MS = 8_000;
 
 interface Room {
   isHost: boolean;
@@ -105,61 +102,6 @@ function ShelfRow({ title, entries, onOpen }: { title: string; entries: GameEntr
   );
 }
 
-function Spotlight({ room, paused, onOpen }: { room: Room; paused: boolean; onOpen: (id: string) => void }) {
-  const picks = spotlightGames();
-  const [index, setIndex] = useState(0);
-  const [held, setHeld] = useState(false);
-  const still = paused || held || picks.length < 2;
-
-  useEffect(() => {
-    if (still || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const timer = setTimeout(() => setIndex((i) => (i + 1) % picks.length), SPOTLIGHT_MS);
-    return () => clearTimeout(timer);
-  }, [still, index, picks.length]);
-
-  const shown = index % picks.length;
-  const game = picks[shown]?.manifest;
-  if (!game) return null;
-  // Every slide is drawn in the same spot, so the banner is as tall as the tallest one
-  // and nothing below jumps when it moves on.
-  return (
-    <section
-      className="spotlight" style={artStyle(game)} aria-roledescription="carousel" aria-label="Spotlight"
-      onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHeld(false); }}
-    >
-      {picks.map(({ manifest: g }, i) => (
-        <div
-          key={g.id} className={i === shown ? 'spotlight-body is-shown' : 'spotlight-body'}
-          aria-roledescription="slide" aria-label={`${i + 1} of ${picks.length}`} inert={i !== shown}
-        >
-          <div className="spotlight-text">
-            <p className="spotlight-kicker">{isNew(g) ? 'New in the arcade' : 'Spotlight'}</p>
-            <h3>{g.name}</h3>
-            <p>{g.tagline}</p>
-            <Chips game={g} />
-            <div className="spotlight-actions">
-              <PlayButton game={g} room={room} />
-              <button className="button" onClick={() => onOpen(g.id)}>More info</button>
-            </div>
-          </div>
-          <span className="spotlight-emoji" aria-hidden="true">{g.emoji}</span>
-        </div>
-      ))}
-      {picks.length > 1 && (
-        <div className="spotlight-dots">
-          {picks.map(({ manifest: g }, i) => (
-            <button
-              key={g.id} aria-label={`Show ${g.name}`} aria-current={i === shown}
-              onClick={() => setIndex(i)}
-            />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
 function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -188,7 +130,7 @@ function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; 
   );
 }
 
-/** The "Find a game" box. It sits at the top of the lobby page, and the browser below filters by it. */
+/** The "Find a game" box. It sits along the bottom of the lobby-code panel, and the browser below filters by it. */
 export function GameSearch({ query, onChange }: { query: string; onChange: (query: string) => void }) {
   return (
     <search className="browser-search">
@@ -227,7 +169,6 @@ export function GameBrowser({ room, query }: { room: Room; query: string }) {
           </section>
         ) : (
           <>
-            <Spotlight room={room} paused={open !== null} onOpen={setOpen} />
             {rows.map((shelf) => <ShelfRow key={shelf.title} {...shelf} onOpen={setOpen} />)}
             <section className="shelf" aria-labelledby="all-title">
               <h3 id="all-title">All games</h3>

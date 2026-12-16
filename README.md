@@ -38,7 +38,7 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
    `version` to `1.0.0`) and the details in `manifest.ts`. Those details fill the game's card in the game
    browser: `tags` puts it on shelves (reuse tags other games have), `colors`
    paints its card, `about` goes in its details panel, and `added` (today's date)
-   gives it a New badge and a turn in the spotlight.
+   gives it a New badge and a place on the New shelf.
 2. Put the rules in `server.ts`. The server holds the real state, and `view()`
    decides what each player may see.
 3. Draw the state in `client.ts`, and `send()` what the player tries to do.

@@ -47,7 +47,6 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
   return (
     <main className="lobby">
       <div className="lobby-top">
-        <GameSearch query={query} onChange={setQuery} />
         <section className="sign" aria-labelledby="code-title">
           <h1 id="code-title">Lobby code <EnvironmentBadge /></h1>
           <p className="sign-code">{lobby.code}</p>
@@ -66,6 +65,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
           <p className="hint" role="status">
             {lobby.locked ? '🔒 Locked. Nobody new can join.' : 'Only share this with friends you know.'}
           </p>
+          <GameSearch query={query} onChange={setQuery} />
         </section>
 
         <section className="games" aria-labelledby="games-title">
