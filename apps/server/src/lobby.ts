@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { GameContext, GameInstance, GameResult, Player, ServerGame } from '@lobster/game-sdk';
+import type { GameContext, GameInstance, GameManifest, GameResult, Player, ServerGame } from '@lobster/game-sdk';
 import { COLORS, MAX_PLAYERS } from '@lobster/protocol';
 import type { ErrorCode, ServerMessage, LobbySnapshot } from '@lobster/protocol';
 
@@ -22,10 +22,28 @@ interface Member extends Player {
   timers: NodeJS.Timeout[];
 }
 
+/**
+ * The test options a game gets: only the manifest's own keys and choices, leaving out defaults.
+ * Always empty when test tools are off, whatever a browser sent.
+ */
+export function pickTestOptions(
+  manifest: GameManifest, sent: Readonly<Record<string, string>> | undefined, testTools: boolean,
+): Record<string, string> {
+  const picked: Record<string, string> = {};
+  if (!testTools || !sent) return picked;
+  for (const option of manifest.testOptions ?? []) {
+    const value = Object.hasOwn(sent, option.key) ? sent[option.key] : undefined;
+    const known = option.choices.findIndex((c) => c.value === value);
+    if (known > 0) picked[option.key] = value!;
+  }
+  return picked;
+}
+
 interface Round {
   number: number;
   def: ServerGame;
   players: Player[];
+  testOptions: Record<string, string>;
   instance: GameInstance | null;
   timers: Set<NodeJS.Timeout>;
 }
@@ -43,11 +61,14 @@ export class Lobby {
   private lastResult: LobbySnapshot['lastResult'] = null;
   private games: ServerGame[];
   private onEmpty: () => void;
+  /** Test tools are on, so the host's test options reach games. Only on the beta site. */
+  private testTools: boolean;
 
-  constructor(code: string, games: ServerGame[], onEmpty: () => void) {
+  constructor(code: string, games: ServerGame[], onEmpty: () => void, testTools = false) {
     this.code = code;
     this.games = games;
     this.onEmpty = onEmpty;
+    this.testTools = testTools;
   }
 
   // --- Coming and going ---
@@ -179,7 +200,7 @@ export class Lobby {
     this.remove(playerId);
   }
 
-  start(byId: string, gameId: string): ErrorCode | null {
+  start(byId: string, gameId: string, testOptions?: Record<string, string>): ErrorCode | null {
     const def = this.games.find((g) => g.manifest.id === gameId);
     if (byId !== this.hostId || this.round || !def) return 'cant-start';
     const { minPlayers, maxPlayers } = def.manifest;
@@ -193,6 +214,7 @@ export class Lobby {
 
     const round: Round = {
       number: ++this.roundCount, def, players, instance: null, timers: new Set(),
+      testOptions: pickTestOptions(def.manifest, testOptions, this.testTools),
     };
     this.round = round;
     this.lastResult = null;
@@ -228,6 +250,7 @@ export class Lobby {
     };
     return {
       get players() { return round.players; },
+      testOptions: round.testOptions,
       sync: () => this.syncRound(round),
       after: (ms, fn) => {
         if (this.round !== round) return () => {};
@@ -307,6 +330,7 @@ export class Lobby {
         players: this.round.players,
       },
       lastResult: this.lastResult,
+      testTools: this.testTools,
     };
   }
 

@@ -16,4 +16,39 @@ export const manifest: GameManifest = {
   maxPlayers: 8,
   bots: true,
   sound: true,
+  // Beta only: the host can force the rare events. Read in server.ts; see testPicks in match.ts.
+  testOptions: [
+    {
+      key: 'map',
+      label: 'Map',
+      choices: [
+        { value: 'vote', label: 'Normal vote' },
+        { value: 'city', label: 'City' },
+        { value: 'island', label: 'Island' },
+        { value: 'suburbs', label: 'Suburbs' },
+        { value: 'forest', label: 'Forest' },
+      ],
+    },
+    {
+      key: 'ufos',
+      label: 'UFOs',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: '1', label: 'Always, 1 UFO, soon' },
+        { value: '2', label: 'Always, 2 UFOs, soon' },
+        { value: '3', label: 'Always, 3 UFOs, soon' },
+      ],
+    },
+    {
+      key: 'sasquatch',
+      label: 'Sasquatch',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+      needs: { key: 'map', values: ['forest'], note: 'Only on the Forest. Pick Forest as the map to be sure.' },
+    },
+  ],
 };

@@ -72,6 +72,7 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 | `HOST` | `127.0.0.1` | Use `0.0.0.0` when hosted |
 | `ALLOWED_ORIGINS` | same site only | e.g. `https://laserlobster.com` |
 | `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` |
+| `TEST_TOOLS` | off | `1` only on beta: hosts see games' 🧪 test options, such as forcing events |
 
 ## Versions
 
@@ -87,7 +88,7 @@ A game's version is in its details panel and beside its name while playing. The 
 
 ```json
 { "version": "1.2.0", "build": "305f23b", "builtAt": "2026-12-16T03:52:00.000Z",
-  "environment": "beta", "games": { "bubble-zap": "1.0.0" } }
+  "environment": "beta", "games": { "bubble-zap": "1.0.0" }, "testTools": false }
 ```
 
 ## Deploy
@@ -125,6 +126,18 @@ On Railway, set these variables (it assigns `PORT` itself, and the server uses i
 | `HOST` | `0.0.0.0` (the image already sets it) |
 | `ALLOWED_ORIGINS` | the site's https address, e.g. `https://laserlobster.com` |
 | `TRUST_PROXY` | `1` (Railway's proxy sets `X-Forwarded-For`) |
+
+### Test options on beta
+
+Games can offer **test options**, such as Bonk Royale's forced map, UFOs and sasquatch, so you
+can try a rare event without waiting for it. They're off unless the server has `TEST_TOOLS=1`.
+Set it in Railway's **beta** environment only (Variables, then redeploy), never in prod. With
+it on, the host sees a 🧪 Test options panel in a game's details panel, and `/version` says
+`"testTools": true`. With it off, the panel is hidden and the server ignores any test options a
+browser sends. Local `pnpm dev` has it off too; run `TEST_TOOLS=1 pnpm dev` to try them.
+
+A game adds its own by listing `testOptions` in its manifest (the first choice of each is the
+default and must mean normal play) and reading the host's picks from `ctx.testOptions`.
 
 Run **exactly one instance**: lobbies live in the server's memory, so a second instance
 would have its own separate lobbies. Restarting or redeploying closes every lobby.

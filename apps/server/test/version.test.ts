@@ -29,6 +29,8 @@ test('reports the build the website was built with', () => {
   assert.equal(info.builtAt, builtAt);
   assert.equal(info.environment, 'beta');
   assert.equal(Object.keys(info.games).length, games.length);
+  assert.equal(info.testTools, false);
+  assert.equal(versionInfo(readBuildStamp(dist), games, true).testTools, true);
 });
 
 test('every game shows the version in its package.json', () => {

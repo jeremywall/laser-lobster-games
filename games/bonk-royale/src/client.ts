@@ -583,6 +583,10 @@ export const game: ClientGame<State, Action> = {
     const zoneLabel = el('nr-zone', status);
     const alienLabel = el('nr-zone is-aliens', status);
     const squatchLabel = el('nr-zone is-squatch', status);
+    const testLabel = el('nr-zone is-test', status);
+    testLabel.textContent = '🧪 test';
+    testLabel.title = 'The host forced something with a beta test option';
+    testLabel.hidden = true;
     const side = el('nr-side', top);
     const mapCanvas = el('nr-map', side, 'canvas') as HTMLCanvasElement;
     const banner = el('nr-banner', wrap);
@@ -1523,6 +1527,7 @@ export const game: ClientGame<State, Action> = {
         const squatchText = state.phase === 'play' && state.squatch ? '🦶 Sasquatch!' : '';
         setText(squatchLabel, squatchText);
         squatchLabel.hidden = squatchText === '';
+        testLabel.hidden = !state.test;
 
         const seconds = Math.ceil(state.clock);
         if (before && state.phase === 'ready' && seconds <= 3 && seconds >= 1 && Math.ceil(before.clock) !== seconds) sounds.play('tick');

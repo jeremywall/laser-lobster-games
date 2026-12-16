@@ -141,6 +141,8 @@ export interface State {
   shrugs: [string, number, number, number][];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
+  /** The host forced something with a test option (beta only), so this isn't a normal game. */
+  test: boolean;
 }
 
 /** [shooter, weapon, from x, y, z, to x, y, z] */

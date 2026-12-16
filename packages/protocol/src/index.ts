@@ -25,6 +25,8 @@ export interface LobbySnapshot {
   bots: Player[];
   game: { id: string; round: number; players: Player[] } | null;
   lastResult: { gameId: string; winnerNames: string[] } | null;
+  /** The server has test tools on (only the beta site), so the host may pick games' test options. */
+  testTools: boolean;
 }
 
 export type ClientMessage =
@@ -35,7 +37,7 @@ export type ClientMessage =
   | { type: 'lock'; locked: boolean }
   | { type: 'bots'; count: number }
   | { type: 'kick'; playerId: string }
-  | { type: 'start'; gameId: string }
+  | { type: 'start'; gameId: string; testOptions?: Record<string, string> }
   | { type: 'endGame' }
   | { type: 'action'; round: number; action: unknown };
 
@@ -60,6 +62,13 @@ export function cleanName(raw: string): string {
 export function cleanCode(raw: string): string | null {
   const match = /^([A-Z]{3,6})(\d{4})$/.exec(raw.toUpperCase().replace(/[^A-Z0-9]/g, ''));
   return match ? `${match[1]}-${match[2]}` : null;
+}
+
+/** Keeps only string picks, and only a few. The server then checks them against the game's options. */
+function cleanTestOptions(raw: unknown): Record<string, string> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const entries = Object.entries(raw).filter(([, v]) => typeof v === 'string').slice(0, 20);
+  return Object.fromEntries(entries) as Record<string, string>;
 }
 
 /** Checks the shape of anything a browser sends. Returns null if it's wrong. */
@@ -87,7 +96,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case 'kick':
       return str('playerId') ? { type: 'kick', playerId: m.playerId } : null;
     case 'start':
-      return str('gameId') ? { type: 'start', gameId: m.gameId } : null;
+      if (!str('gameId')) return null;
+      return m.testOptions === undefined
+        ? { type: 'start', gameId: m.gameId }
+        : { type: 'start', gameId: m.gameId, testOptions: cleanTestOptions(m.testOptions) };
     case 'action':
       return typeof m.round === 'number'
         ? { type: 'action', round: m.round, action: m.action } : null;
@@ -118,4 +130,6 @@ export interface BuildStamp {
 export interface VersionInfo extends BuildStamp {
   /** Each game's version, by game id. */
   games: Record<string, string>;
+  /** Test tools are on (TEST_TOOLS=1), so hosts can pick games' test options. */
+  testTools: boolean;
 }
