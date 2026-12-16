@@ -354,13 +354,17 @@ Whether it comes and when are picked at random when the map is built (`pirateMom
 - **Looks:** a cartoon pirate ship about 22 long, rocking on the waves: a round wooden hull with
   a gold stripe, a cabin at the back with glowing windows, two masts with billowing cream sails,
   three cannons a side, and a black flag with a white skull and crossbones that flaps at the top.
-- **Cannons:** while it circles, one fires every 2.5–4 s (`CANNON_EVERY`), with a puff of smoke
-  from the side facing its target. It aims at someone within 20 of the treasure chest
-  (`CHEST_GUARD`) wherever the ship is, or else at someone within 95 of the ship (`CANNON_REACH`,
-  so only people near the shore), landing up to 3 from where they stood (`CANNON_MISS`). With
-  nobody to aim at, it fires at the beach in front of it anyway.
+- **Cannons:** while it circles, it fires a broadside every 1.5–2.5 s (`CANNON_EVERY`): 3 to 5
+  cannonballs at once (`CANNON_VOLLEY`), each with a puff of smoke from the side facing where it's
+  going, so about 100 come down in the minute it stays. They can land anywhere on the island, not
+  just the shore. The first of each broadside goes at someone within 20 of the treasure chest
+  (`CHEST_GUARD`), if anyone is. Otherwise each one goes at someone, wherever they are, 6 times in
+  10 (`CANNON_AIMED`), landing up to 4 from where they stood (`CANNON_MISS`), and the rest land at
+  random open spots spread evenly over the whole island. With nobody to aim at, they all land at
+  random. Nowhere is safe while it's here.
 - **Cannonballs:** each one flies for 2.6 s (`CANNON_FLIGHT`) in a high arc (`CANNON_ARC`, 22
-  above a straight line), and a red ring with a cross shows where it will land the whole time,
+  above a straight line, plus `CANNON_LOFT`, 0.2 for every unit it travels, so shots across the
+  island go about 110 up), and a red ring with a cross shows where it will land the whole time,
   filling in and pulsing faster as it comes down. It lands with a whistle, a blast like a small
   rocket's and a spray of water and sand. The blast reaches 5 (`CANNON_BLAST`), doing 40
   (`CANNON_DAMAGE`) right underneath and 40% of that at the edge, taken by shield and armor first
@@ -532,8 +536,8 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
 - **The pirate ship:** they dodge its cannonballs and use its treasure. They notice about 6
   cannonball markers in 10 (`CANNON_NOTICE`), and when one they notice is within 7.5 of them
   (`CANNON_DODGE`, the blast plus 2.5), they run straight away from it, before anything else. With the chest within 110 (`CHEST_HUNT`) and inside the zone, they
-  head for it before any other pickup, cannons or not. In bot games they rarely hang about on
-  the beach, so the cannons mostly hit whoever goes for the chest.
+  head for it before any other pickup, cannons or not. They miss the ones they don't notice, so
+  the cannons still knock bots out now and then, wherever they are.
 - **The disco storm:** they use it. While it's on, being outside the circle counts as safe as
   long as the time left is more than 1.5 times what they need to walk back in, plus 5 s
   (`DISCO_HURRY`). When they're down 10 health or 5 shield, they go and dance 10 units out past
@@ -688,8 +692,8 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `bot.ts` | `PIGEON_WATCH` / `PIGEON_WATCH_FROM` | 90 / 8 past where the loot lands |
 | `pirates.ts` | `PIRATE_CHANCE` / `PIRATE_WINDOW` | 1 in 3 Island games / 30–120 s into the fight |
 | `pirates.ts` | `SHIP_ORBIT` / `SHIP_FAR` / `SHIP_ARRIVE` / `SHIP_LEAVE` / `SHIP_STAYS` / `SHIP_TURN` | 235 / 340 / 8 s / 8 s / 60 s / 0.05 radians a second |
-| `pirates.ts` | `CANNON_EVERY` / `CANNON_REACH` / `CANNON_MISS` / `CHEST_GUARD` | 2.5–4 s / 95 from the ship / up to 3 / 20 from the chest |
-| `pirates.ts` | `CANNON_FLIGHT` / `CANNON_ARC` / `CANNON_BLAST` / `CANNON_DAMAGE` | 2.6 s / 22 / 5 / 40, down to 40% at the edge |
+| `pirates.ts` | `CANNON_EVERY` / `CANNON_VOLLEY` / `CANNON_AIMED` / `CANNON_MISS` / `CHEST_GUARD` | 1.5–2.5 s / 3–5 a broadside / 6 in 10 at someone / up to 4 / 20 from the chest |
+| `pirates.ts` | `CANNON_FLIGHT` / `CANNON_ARC` / `CANNON_LOFT` / `CANNON_BLAST` / `CANNON_DAMAGE` | 2.6 s / 22 / 0.2 a unit travelled / 5 / 40, down to 40% at the edge |
 | `pirates.ts` | `CHEST_RING` / `CHEST_WEAPONS` / `CHEST_ARMOR` | 172 from the middle / sniper, RPG, flamethrower / 50 |
 | `cues.ts` | `CANNON_EARSHOT` / `WHISTLE_EARSHOT` | 150 from the ship / 40 from where it lands |
 | `bot.ts` | `CHEST_HUNT` / `CANNON_DODGE` / `CANNON_NOTICE` | 110 / 7.5 / 6 in 10 |
@@ -763,7 +767,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   Each state carries `pigeon` ([x, y, z, yaw, stage, hp], or null), `flapped` (a gust went out
   this tick) and `gusts` (who it blew). In `hits`, shots on it show up as `on: 'pigeon'`.
 - **The pirate ship** is all on the server too: `pirates.ts` has its sailing (`sailIn`,
-  `moveShip`), where its cannons aim (`aimCannon`), each cannonball's arc (`moveCannonball`),
+  `moveShip`), how many each broadside fires (`volleySize`), where each cannonball aims (`aimCannon`), each cannonball's arc (`moveCannonball`),
   the blast (`cannonDamage`), where the chest lands (`chestSpot`) and what's in it
   (`chestWeapon`). `Match` brings it in, runs it each tick (`sail`), lands the cannonballs
   (`splash`) and opens the chest when someone walks into it (`openChest`). It's never in
@@ -925,9 +929,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   and dodge are only checked by typechecking and the build; its
   sailing, aim, blasts, chest and bots only by tests and bot games. It adds a ship of about 40
   meshes, a chest of about 9, and a cannonball and a 4-part marker for each cannonball in the air
-  (at most 2 or 3 at once, pooled), which should be cheap but hasn't been measured. The cannons
-  only aim at people near the shore or the chest, so a fight inland doesn't notice the ship
-  beyond the toast, the sting and distant booms.
+  (pooled; with broadsides, usually 5 to 10 at once and up to about 15), which should be cheap
+  but hasn't been measured. How chaotic the broadsides feel (about 100 cannonballs a minute over
+  the whole island, at 40 damage each) hasn't been played: if it's too much or too little, tune
+  `CANNON_EVERY`, `CANNON_VOLLEY` and `CANNON_AIMED`. The cannons are only heard within 150 of the
+  ship, so inland you hear the whistles of cannonballs coming down near you but not the booms.
 - **The disco storm** has only had its mirror ball and a dancing person drawn on their own in a
   headless browser, not in a real game, and hasn't been heard or tried by people, on a phone or
   a Chromebook. The dance music, its other sounds, the rainbow wall and screen edge, and the

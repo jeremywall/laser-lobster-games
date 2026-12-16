@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { INLAND, MAP_KINDS, SHORE } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
-import { cuesFor } from '../src/cues.ts';
+import { cuesFor, WHISTLE_EARSHOT } from '../src/cues.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match, TEST_SOON, testPicks } from '../src/match.ts';
 import {
-  CANNON_BLAST, CANNON_DAMAGE, CANNON_FLIGHT, CANNON_MISS, cannonDamage, CHEST_ARMOR, CHEST_WEAPONS, chestWeapon, PIRATE_WINDOW,
+  aimCannon, CANNON_BLAST, CANNON_DAMAGE, CANNON_EVERY, CANNON_FLIGHT, CANNON_MISS, CANNON_VOLLEY, cannonDamage, CHEST_ARMOR, CHEST_WEAPONS, CHEST_GUARD, chestWeapon, PIRATE_WINDOW,
   pirateMoment, SHIP_ARRIVE, SHIP_LEAVE, SHIP_ORBIT, SHIP_STAYS,
 } from '../src/pirates.ts';
 import { MAX_HP, WEAPONS } from '../src/shared.ts';
@@ -107,6 +107,7 @@ test('the beta test option can force the pirates soon on the Island, or keep the
 test('it sails in, circles the island out at sea for a minute, then sails away', () => {
   const match = island('a');
   put(match, 0, 0, 0);
+  match.players[0]!.hp = 1e9;
   match.pirateAt = match.playTime;
   match.tick();
   const ship = match.ship!;
@@ -176,29 +177,44 @@ test('it leaves a treasure chest on the beach that gives a good weapon and full 
   }
 });
 
-test('its cannons fire at people near the shore, and land where the marker shows', () => {
-  const match = island('shore', 'inland');
+test('its cannons fire broadsides all over the island, at people wherever they are, landing where the marker shows', () => {
+  const match = island('shore', 'middle', 'far');
   put(match, 0, 0, 0);
-  put(match, 1, 0, 0);
   const ship = anchor(match);
-  // One on the beach right by the ship, one safe in the middle.
+  // One on the beach by the ship, one in the middle, one on the far side of the island.
   const angle = Math.atan2(ship.x, ship.z);
-  const beach = { x: Math.sin(angle) * 185, z: Math.cos(angle) * 185 };
-  put(match, 0, beach.x, beach.z);
-  put(match, 1, 0, 0);
-  match.players[0]!.hp = 1e9;
+  const spots = [
+    { x: Math.sin(angle) * 185, z: Math.cos(angle) * 185 },
+    { x: 0, z: 0 },
+    { x: -Math.sin(angle) * 170, z: -Math.cos(angle) * 170 },
+  ];
+  spots.forEach((s, i) => put(match, i, s.x, s.z));
+  for (const p of match.players) p.hp = 1e9;
   ship.nextShot = match.now;
+  const fired = new Set<number>();
   const landings: { x: number; z: number }[] = [];
-  hold(match, 6, () => {
-    // Keep the ship where it is, so the beach stays close.
-    Object.assign(match.ship!, { angle });
+  const seconds = 20;
+  hold(match, seconds, () => {
+    for (const [id] of match.view().cannonballs) fired.add(id);
     for (const [x, , z, by] of match.view().booms) if (by === 'pirates') landings.push({ x, z });
   });
-  assert.ok(landings.length >= 1, 'it fired');
-  for (const l of landings) {
-    assert.ok(Math.hypot(l.x - beach.x, l.z - beach.z) <= CANNON_MISS + 0.01, 'near the one on the shore');
-  }
-  assert.equal(match.players[1]!.hp, MAX_HP, 'nobody fires at the middle');
+  // Many more than one every few seconds: whole broadsides.
+  const shots = seconds / CANNON_EVERY[1];
+  assert.ok(fired.size >= shots * CANNON_VOLLEY[0], `${fired.size} cannonballs in ${seconds} s`);
+  for (const l of landings) assert.ok(Math.hypot(l.x, l.z) <= SHORE, 'on the island');
+  // Everyone gets shot at, wherever they are, and some land elsewhere at random.
+  const near = (s: { x: number; z: number }) => landings.filter((l) => Math.hypot(l.x - s.x, l.z - s.z) <= CANNON_MISS + 0.01).length;
+  for (const s of spots) assert.ok(near(s) >= 2, `near ${s.x}, ${s.z}: ${near(s)}`);
+  const random = landings.filter((l) => spots.every((s) => Math.hypot(l.x - s.x, l.z - s.z) > CANNON_MISS + 0.01));
+  assert.ok(random.length >= 5, `${random.length} at random spots`);
+  const quarters = new Set(random.map((l) => `${Math.sign(l.x)},${Math.sign(l.z)}`));
+  assert.ok(quarters.size >= 3, 'spread over the island');
+
+  // With nobody to aim at, they still land all over the island.
+  const anyRandom = seeded(3);
+  const empty = Array.from({ length: 40 }, () => aimCannon(match.arena!, [], null, false, anyRandom));
+  for (const to of empty) assert.ok(Math.hypot(to.x, to.z) <= SHORE);
+  assert.equal(new Set(empty.map((to) => `${Math.sign(to.x)},${Math.sign(to.z)}`)).size, 4);
 
   // A cannonball in the air shows where it will land, and lands there.
   ship.nextShot = match.now;
@@ -215,6 +231,22 @@ test('its cannons fire at people near the shore, and land where the marker shows
   }
   assert.ok(boom);
   assert.deepEqual([boom[0], boom[2]], [tx, tz]);
+});
+
+test('the first cannonball of each broadside goes at whoever is by the chest', () => {
+  const match = island('a');
+  const arena = match.arena!;
+  const chest = { x: 180, z: 0 };
+  const random = seeded(9);
+  const grabber = { x: 182, y: 0, z: 1, alive: true };
+  const other = { x: -100, y: 0, z: 0, alive: true };
+  for (let i = 0; i < 30; i++) {
+    const to = aimCannon(arena, [other, grabber], chest, true, random);
+    assert.ok(Math.hypot(to.x - grabber.x, to.z - grabber.z) <= CANNON_MISS + 0.01);
+  }
+  const far = { ...grabber, x: chest.x - CHEST_GUARD - 5 };
+  const spread = Array.from({ length: 60 }, () => aimCannon(arena, [other, far], chest, true, random));
+  assert.ok(spread.some((to) => Math.hypot(to.x - other.x, to.z - other.z) <= CANNON_MISS + 0.01), 'nobody guarding: anyone');
 });
 
 test('a cannonball blast hurts people near where it lands, less further out, and knocks out for nobody', () => {
@@ -287,10 +319,15 @@ test('cues: a sea shanty for everyone when it comes, cannons, a whistle near whe
   ship.nextShot = match.now;
   before = match.view();
   match.tick();
-  const shoreCues = cuesFor(before, match.view(), 'a');
-  const middleCues = cuesFor(before, match.view(), 'b');
-  assert.ok(shoreCues.includes('cannon') && shoreCues.includes('whistle'));
-  assert.ok(!middleCues.includes('whistle') && !middleCues.includes('cannon'));
+  const after = match.view();
+  assert.ok(cuesFor(before, after, 'a').includes('cannon'), 'the shore hears the cannons');
+  assert.ok(!cuesFor(before, after, 'b').includes('cannon'), 'the middle is too far off');
+  // Anyone a cannonball is coming down near hears it whistle, wherever they are.
+  for (const [id, at] of [['a', 0], ['b', 1]] as const) {
+    const me = match.players[at]!;
+    const close = after.cannonballs.some(([, , , , x, , z]) => Math.hypot(x - me.x, z - me.z) < WHISTLE_EARSHOT);
+    assert.equal(cuesFor(before, after, id).includes('whistle'), close, id);
+  }
   ship.since = match.now - SHIP_STAYS;
   ship.nextShot = Infinity;
   before = match.view();
