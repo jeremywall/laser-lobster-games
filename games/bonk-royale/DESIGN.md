@@ -1,10 +1,10 @@
-# No Reload Rumble
+# Bonk Royale
 
 Drop in, grab gear, and be the last one standing. Ammo never runs out!
 
 Levi's idea: a first-person battle royale (three.js). The graphics lean realistic (brick,
 glass, grass, shiny cars) but stay silly: everyone has googly eyes and a goofy hat, and rubber
-ducks turn up in odd places. 1 to 8 players, with bots.
+ducks turn up in odd places. 1 to 8 players, with bots. It was first called No Reload Rumble.
 In the game browser it's tagged Shooter and Action (`src/manifest.ts`).
 
 ## A game
@@ -126,7 +126,8 @@ middle, so each circle fits inside the last.
 ### Easy controls
 
 For younger players on laptops. Switch them on with the button in the bottom-left corner, and
-the device remembers it in `localStorage`.
+the device remembers it in `localStorage` (`bonk-royale-easy-controls`; a setting saved under
+the old name, `no-reload-rumble-easy-controls`, still counts).
 
 - **Moving:** up and down move, and left and right turn.
 - **Firing:** Enter.

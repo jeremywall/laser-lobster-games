@@ -16,7 +16,7 @@
     "@lobster/game-sdk": "workspace:*",
     "@lobster/kitty-dungeon": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
-    "@lobster/no-reload-rumble": "workspace:*",
+    "@lobster/bonk-royale": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "@lobster/road-rascals": "workspace:*",
     "@lobster/turd-toss": "workspace:*",
