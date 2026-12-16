@@ -2,15 +2,15 @@
 #
 # Adding the harness:ready label starts a run. Each run takes the oldest issue
 # labeled harness:ready, so an issue that missed its own run is picked up by a
-# later one. Runs go one at a time.
+# later one. Runs go one at a time, and each starts the next while any are ready.
 
 name: Harness
 
 on:
   issues:
     types: [labeled]
-  # Picks up anything left at harness:ready, for example when several issues
-  # were marked ready at once and GitHub dropped the extra waiting runs.
+  # A backstop: picks up anything left at harness:ready, for example if a chain
+  # of runs was cancelled.
   schedule:
     - cron: "17 9 * * *"
   workflow_dispatch:
@@ -23,7 +23,8 @@ permissions:
   contents: read
   issues: write
   pull-requests: read
-  actions: read
+  # write lets a run start the next one (the last step).
+  actions: write
   # Lets the action get a token for the Claude GitHub app.
   id-token: write
 
@@ -170,3 +171,21 @@ jobs:
           }
           Fix the cause, then add \`harness:ready\` again."
           fi
+
+      # GitHub keeps only one waiting run, so issues marked ready together lose their runs.
+      # Each run that worked an issue starts the next one itself while any are still ready.
+      # Cancelling a run stops the chain.
+      - name: Start the next ready issue
+        if: ${{ !cancelled() && steps.pick.outputs.number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: |
+          next=$(gh issue list --state open --label "harness:ready" \
+            --search "sort:created-asc" --limit 1 --json number --jq '.[0].number // empty')
+          if [ -z "$next" ]; then
+            echo "Nothing else is labeled harness:ready."
+            exit 0
+          fi
+          gh workflow run harness.yml --ref "$REF"
+          echo "Started a run for the next ready issue, #$next."
