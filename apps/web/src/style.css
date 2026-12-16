@@ -55,6 +55,11 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .hero .env-badge { font-size: 0.95rem; padding: 5px 12px; }
 .build-line { font-size: 0.75rem; font-weight: 600; opacity: 0.6; text-align: center; font-variant-numeric: tabular-nums; }
 .home-footer { grid-column: 1 / -1; }
+/* On laptops the home page fits the window, so the version line is pinned to the bottom edge
+   instead of adding a row that makes the page scroll. */
+@media (min-width: 821px) {
+  .home-footer { position: fixed; left: 0; right: 0; bottom: 8px; pointer-events: none; }
+}
 .sand .build-line { margin-top: 20px; }
 .details-version { font-size: 0.8rem; opacity: 0.6; }
 .stage-version { font: 600 0.75rem 'Nunito Variable', sans-serif; opacity: 0.5; }
@@ -265,8 +270,13 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
     display: flex; flex-direction: column;
   }
   .sand ul { gap: 14px 8px; }
-  /* The version line sits at the bottom of the beach, not after the last player. */
-  .sand .build-line { margin-top: auto; padding-top: 16px; }
+  /* The version line is pinned to the bottom of the beach, out of the flow, so it never adds a
+     scroll. The beach keeps room for it at the bottom. */
+  .sand { padding-bottom: 28px; }
+  .sand .build-line {
+    position: fixed; left: 0; bottom: 6px; width: clamp(272px, 22vw, 340px); margin: 0;
+    pointer-events: none;
+  }
 }
 /* Short laptop windows: shrink the fixed top a little so the list keeps room to scroll. */
 @media (min-width: 1100px) and (orientation: landscape) and (max-height: 820px) {
@@ -281,12 +291,11 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 /* Short laptop windows: tighten the player rows so a full lobby (8 players) fits the beach without
    scrolling, with the version line still showing. Names stay readable. */
 @media (min-width: 1100px) and (orientation: landscape) and (max-height: 820px) {
-  .sand { padding-block: 16px 10px; }
+  .sand { padding-block: 16px 28px; }
   .sand ul { gap: 8px 8px; margin-top: 8px; }
   .bot-controls { margin-top: 8px; }
   .player .lobster { width: 60px; margin-bottom: 2px; }
   .player-tags { font-size: 0.8rem; min-height: 1rem; }
-  .sand .build-line { padding-top: 8px; }
 }
 @media (min-width: 1100px) and (orientation: landscape) and (max-height: 700px) {
   .player .lobster { width: 44px; }
