@@ -1,4 +1,4 @@
-import { floorAt, pushOut } from './arena.ts';
+import { floorAt, pushOut, rayHit } from './arena.ts';
 import type { Arena } from './arena.ts';
 
 /**
@@ -51,4 +51,33 @@ export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, 
   b.y = floor;
   b.vy = 0;
   return landed;
+}
+
+/**
+ * Which way to walk to go roughly toward `heading` without bumping into things: straight
+ * ahead, then wider and wider turns, until one is clear for a bit. `hop` says there's
+ * something low right in front to jump over.
+ */
+export function findWay(a: Arena, b: Body, heading: number): { heading: number; hop: boolean } {
+  let best = heading;
+  let bestRoom = -1;
+  for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
+    const angle = heading + turn;
+    const room = rayHit(a, b.x, b.y + 0.7, b.z, Math.sin(angle), 0, Math.cos(angle), 4);
+    if (room >= 4) {
+      best = angle;
+      bestRoom = room;
+      break;
+    }
+    if (room > bestRoom) {
+      best = angle;
+      bestRoom = room;
+    }
+  }
+  let hop = false;
+  if (bestRoom < 1.5 && Math.abs(angleTo(heading, best)) < 0.6) {
+    const ahead = floorAt(a, b.x + Math.sin(best) * 1.2, b.z + Math.cos(best) * 1.2, 99);
+    hop = ahead > 0 && ahead - b.y < 1.6;
+  }
+  return { heading: best, hop };
 }

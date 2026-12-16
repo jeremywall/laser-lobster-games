@@ -119,12 +119,20 @@ export interface State {
   rockets: [number, number, number, number, number, number][];
   /** What happened this tick. */
   shots: Shot[];
-  /** [by, on, damage] */
+  /** [by, on, damage]. `by` is 'alien' for a laser, and `on` is 'alien:<id>' for an alien. */
   hits: [string, string, number][];
   /** Rocket blasts: [x, y, z] */
   booms: [number, number, number][];
-  /** [by, on, weapon]: `by` is 'zone' and `weapon` is -1 when the zone did it. */
+  /** [by, on, weapon]: `by` is 'zone' or 'alien', and `weapon` is -1, when one of those did it. */
   outs: [string, string, number][];
+  /** The surprise UFO while it's here: [x, y, z, stage]. See UfoStage in invasion.ts. */
+  ufo: [number, number, number, number] | null;
+  /** [id, x, y, z, yaw, hp, mode]: mode 0 is floating down the beam, 1 on the ground, 2 floating back up. */
+  aliens: [number, number, number, number, number, number, number][];
+  /** Alien laser bolts: [id, x, y, z, yaw, pitch] */
+  lasers: [number, number, number, number, number, number][];
+  /** Aliens knocked out this tick: [by, x, y, z]. `by` is 'zone' if the zone did it. */
+  pops: [string, number, number, number][];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
 }

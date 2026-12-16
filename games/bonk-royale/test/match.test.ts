@@ -4,6 +4,7 @@ import { buildArena, HALF, isFree, MAP_KINDS, rayHit, SHORE } from '../src/arena
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { GAME_SECONDS, hitPerson, Match, ZONE_DRIFT, ZONE_START, ZONE_STAGES } from '../src/match.ts';
+import { ALIEN_HP, LASER_DAMAGE, UFO_STAYS, UFO_WINDOW, ufoMoment } from '../src/invasion.ts';
 import { RADIUS } from '../src/physics.ts';
 import { CHOICES, MAX_HP, WEAPONS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
@@ -23,6 +24,8 @@ function run(match: Match, seconds: number) {
 function fight(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('city', 7);
+  // No surprise UFO unless a test asks for one.
+  match.ufoAt = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
   match.arena!.pickups = [];
@@ -264,4 +267,133 @@ test('sounds: your shots, your hits, getting hurt, and the end', () => {
   const after = match.view();
   assert.ok(cuesFor(before, after, 'a').includes('hit'));
   assert.ok(cuesFor(before, after, 'b').includes('hurt'));
+});
+
+/** Brings the UFO now, and waits until it has beamed every alien down onto the ground. */
+function invade(match: Match) {
+  match.ufoAt = match.playTime;
+  for (let i = 0; i < 20 * 20; i++) {
+    match.tick();
+    if (match.ufo && match.ufo.stage >= 2 && match.aliens.every((a) => a.mode === 1)) return;
+  }
+  throw new Error('the aliens never landed');
+}
+
+test('about one game in three has a UFO, never in the first 30 seconds or near the end', () => {
+  const random = seeded(11);
+  const moments = Array.from({ length: 3000 }, () => ufoMoment(random));
+  const some = moments.filter((t) => t !== Infinity);
+  assert.ok(some.length > 850 && some.length < 1150, `${some.length} of 3000`);
+  for (const t of some) assert.ok(t >= 30 && t <= UFO_WINDOW[1]);
+  // By the latest it can come, the zone is still a good size.
+  const match = fight('a');
+  match.players[0]!.hp = 1e9;
+  run(match, UFO_WINDOW[1]);
+  assert.ok(match.zone().r >= 80);
+});
+
+test('the UFO beams down aliens inside the zone, and they chase and shoot people', () => {
+  const match = fight('a', 'b', 'c');
+  put(match, 0, 0, 0);
+  put(match, 1, 40, 0);
+  put(match, 2, -40, 0);
+  for (const p of match.players) p.hp = 1e6;
+  invade(match);
+  assert.equal(match.aliens.length, 5);
+  const zone = match.zone();
+  for (const a of match.aliens) {
+    assert.equal(a.hp, ALIEN_HP);
+    assert.ok(Math.hypot(a.x - zone.x, a.z - zone.z) < zone.r);
+  }
+  const view = match.view();
+  assert.equal(view.aliens.length, 5);
+  assert.ok(view.ufo);
+  run(match, 10);
+  assert.ok(match.players.some((p) => p.hp < 1e6), 'nobody got hit by a laser');
+});
+
+test('aliens go down to any weapon, pop, leave a pickup, and never count as standing', () => {
+  const match = fight('a', 'b');
+  put(match, 0, 0, 0);
+  put(match, 1, 150, 150);
+  invade(match);
+  const alien = match.aliens[0]!;
+  Object.assign(alien, { x: 0, z: 20, y: 0, past: [] });
+  match.players[0]!.owned = 0b11111;
+  match.players[0]!.weapon = WEAPONS.indexOf('sniper');
+  const drops = match.drops.length;
+  const before = match.view();
+  match.input('a', [0, 0], [0, 0.0], true, 0, 0);
+  match.tick();
+  const after = match.view();
+  assert.ok(!match.aliens.includes(alien), 'one sniper shot knocks an alien out');
+  assert.equal(after.pops.length, 1);
+  assert.equal(after.pops[0]![0], 'a');
+  assert.equal(match.drops.length, drops + 1);
+  assert.ok(cuesFor(before, after, 'a').includes('hit'));
+  // An alien laser knocks out the other player: the aliens still about don't stop 'a' winning.
+  put(match, 1, 150, 150);
+  match.players[1]!.hp = 1;
+  match.lasers.push({ id: 999, x: 150, y: 1, z: 155, vx: 0, vy: 0, vz: -26, until: match.now + 2 });
+  run(match, 0.4);
+  assert.deepEqual(match.players[1]!.by, 'alien');
+  assert.ok(match.aliens.length > 0);
+  assert.equal(match.phase, 'done');
+  assert.deepEqual(match.winnerIds(), ['a']);
+});
+
+test('lasers do moderate damage, shields take it first, and walls stop them', () => {
+  const match = fight('a');
+  put(match, 0, 0, 0);
+  const a = match.players[0]!;
+  a.shield = 50;
+  match.lasers.push({ id: 999, x: 0, y: 1, z: 10, vx: 0, vy: 0, vz: -26, until: match.now + 2 });
+  run(match, 0.6);
+  assert.equal(a.shield, 50 - LASER_DAMAGE);
+  assert.equal(a.hp, MAX_HP);
+  match.arena!.boxes.push({ x0: -5, x1: 5, z0: 4, z1: 5, h: 6, look: 'building', tint: 0 });
+  match.lasers.push({ id: 1000, x: 0, y: 1, z: 10, vx: 0, vy: 0, vz: -26, until: match.now + 2 });
+  run(match, 0.6);
+  assert.equal(a.shield, 50 - LASER_DAMAGE);
+  assert.equal(match.lasers.length, 0);
+});
+
+test('the UFO beams up the aliens that are left and leaves, and only comes once', () => {
+  const match = fight('a', 'b');
+  put(match, 0, 0, 0);
+  put(match, 1, 30, 0);
+  for (const p of match.players) p.hp = 1e9;
+  invade(match);
+  run(match, UFO_STAYS + 15);
+  assert.equal(match.ufo, null);
+  assert.equal(match.aliens.length, 0);
+  run(match, 60);
+  assert.equal(match.ufo, null);
+});
+
+test('the zone hurts aliens too', () => {
+  const match = fight('a');
+  match.players[0]!.hp = 1e9;
+  invade(match);
+  const alien = match.aliens[0]!;
+  Object.assign(alien, { x: 400, z: 400, heading: null, nextThought: Infinity });
+  match.playTime = 300;
+  run(match, 1);
+  assert.ok(alien.hp < ALIEN_HP);
+});
+
+test('bots shoot aliens too', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+  const random = seeded(5);
+  const match = new Match(ids, random);
+  const bots = ids.map((id) => new Bot(id, random));
+  match.useMap('suburbs', 3);
+  match.ufoAt = 30;
+  let hurtAliens = 0;
+  for (let i = 0; i < 20 * 120 && match.phase !== 'done'; i++) {
+    for (const bot of bots) bot.think(match);
+    match.tick();
+    hurtAliens += match.view().hits.filter(([by, on]) => on.startsWith('alien:') && ids.includes(by)).length;
+  }
+  assert.ok(hurtAliens > 0);
 });

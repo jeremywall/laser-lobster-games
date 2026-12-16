@@ -1,6 +1,7 @@
-import { canSee, floorAt, rayHit } from './arena.ts';
+import { canSee } from './arena.ts';
+import type { Alien } from './invasion.ts';
 import type { Fighter, Match } from './match.ts';
-import { angleTo, EYE } from './physics.ts';
+import { EYE, findWay } from './physics.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -25,6 +26,10 @@ const WOBBLE_BEST = 0.045;
 const SIGHT = 75;
 /** It goes for pickups within this distance. */
 const LOOT_REACH = 60;
+/** It sidesteps alien lasers heading its way from this close, when it notices them. */
+const DODGE_REACH = 14;
+/** The share of lasers it notices. */
+const DODGE_SHARE = 0.6;
 
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -45,7 +50,7 @@ export class Bot {
   private voteAt: number;
   private nextThought = 0;
   private shootFrom: number;
-  private target: Fighter | null = null;
+  private target: Fighter | Alien | null = null;
   private seenSince = 0;
   private reaction = 1;
   private burstUntil = 0;
@@ -97,7 +102,8 @@ export class Bot {
       const t = this.now * 2.3 + this.wobble;
       const dx = target.x - me.x;
       const dz = target.z - me.z;
-      const dy = target.y + 1.1 - (me.y + EYE);
+      const chest = match.aliens.includes(target as Alien) ? 0.8 : 1.1;
+      const dy = target.y + chest - (me.y + EYE);
       aim = [
         Math.atan2(dx, dz) + Math.sin(t) * error,
         Math.atan2(dy, Math.hypot(dx, dz)) + Math.sin(t * 1.3 + 2) * error * 0.6,
@@ -126,11 +132,12 @@ export class Bot {
   private plan(match: Match, me: Fighter): void {
     const arena = match.arena!;
     this.noticeIfStuck(match, me);
-    // The nearest person it can see.
-    const seen = match.players
-      .filter((p) => p !== me && p.alive && far(p, me) < SIGHT
-        && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z))
-      .sort((a, b) => far(a, me) - far(b, me))[0] ?? null;
+    // The nearest person or alien it can see.
+    const people = match.players.filter((p) => p !== me && p.alive && far(p, me) < SIGHT
+      && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z));
+    const aliens = match.aliens.filter((a) => a.mode !== 2 && far(a, me) < SIGHT
+      && canSee(arena, me.x, me.y + EYE, me.z, a.x, a.y + 0.9, a.z));
+    const seen = [...people, ...aliens].sort((a, b) => far(a, me) - far(b, me))[0] ?? null;
     if (seen !== this.target) {
       this.seenSince = this.now;
       this.reaction = this.between(...REACTION);
@@ -196,6 +203,27 @@ export class Bot {
 
   // --- Getting there ---
 
+  /** Which way to step to get out of the way of an alien laser coming at it, if one is. */
+  private dodge(match: Match, me: Fighter): number | null {
+    let nearest = DODGE_REACH;
+    let away: number | null = null;
+    for (const l of match.lasers) {
+      // It doesn't notice every one.
+      if ((l.id * 0.618 + this.wobble) % 1 >= DODGE_SHARE) continue;
+      const speed = Math.hypot(l.vx, l.vz);
+      if (speed < 1e-6) continue;
+      const [ux, uz] = [l.vx / speed, l.vz / speed];
+      const [rx, rz] = [me.x - l.x, me.z - l.z];
+      const along = rx * ux + rz * uz;
+      const side = rx * uz - rz * ux;
+      if (along < 0 || along > nearest || Math.abs(side) > 2) continue;
+      nearest = along;
+      const sign = side >= 0 ? 1 : -1;
+      away = Math.atan2(uz * sign, -ux * sign);
+    }
+    return away;
+  }
+
   /** Which way to walk: toward the goal, around anything in the way, dodging while fighting. */
   private steer(match: Match, me: Fighter, facing: number): [number, number] {
     const arena = match.arena!;
@@ -214,30 +242,14 @@ export class Bot {
       else if (distance < ideal - 5) heading = facing + Math.PI - this.strafe * 0.6;
       else heading = facing + this.strafe * (Math.PI / 2);
     }
+    const dodge = this.dodge(match, me);
+    if (dodge !== null) heading = dodge;
     if (heading === null) return [0, 0];
     if (this.now < this.unstickUntil) heading += this.unstickTurn * Math.PI / 2;
 
-    // Try straight ahead, then wider and wider turns, until one is clear for a bit.
-    let best = heading;
-    let bestRoom = -1;
-    for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
-      const angle = heading + turn;
-      const room = rayHit(arena, me.x, me.y + 0.7, me.z, Math.sin(angle), 0, Math.cos(angle), 4);
-      if (room >= 4) {
-        best = angle;
-        bestRoom = room;
-        break;
-      }
-      if (room > bestRoom) {
-        best = angle;
-        bestRoom = room;
-      }
-    }
-    // Hop over anything low that's right in front.
-    if (bestRoom < 1.5 && Math.abs(angleTo(heading, best)) < 0.6) {
-      const ahead = floorAt(arena, me.x + Math.sin(best) * 1.2, me.z + Math.cos(best) * 1.2, 99);
-      if (ahead > 0 && ahead - me.y < 1.6) match.jump(this.id);
-    }
+    const way = findWay(arena, me, heading);
+    if (way.hop) match.jump(this.id);
+    const best = way.heading;
     return [Math.sin(best), Math.cos(best)];
   }
 }

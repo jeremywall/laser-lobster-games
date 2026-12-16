@@ -7,7 +7,8 @@ import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
-import { createGun, createLabel, createPerson, createPickup, paint } from './models.ts';
+import { ALIEN_HEIGHT, ALIEN_HP } from './invasion.ts';
+import { createAlien, createGun, createLabel, createPerson, createPickup, createUfo, paint } from './models.ts';
 import type { GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
 import { Self } from './self.ts';
@@ -301,6 +302,70 @@ function createEffects(scene: THREE.Scene) {
   };
 }
 
+/** An alien, with a little health bar over its head that always faces you. */
+function createAlienActor(scene: THREE.Scene) {
+  const root = new THREE.Group();
+  const alien = createAlien();
+  root.add(alien.group);
+  const bar = new THREE.Group();
+  const back = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.8, 0.12),
+    new THREE.MeshBasicMaterial({ color: 0x10200c, transparent: true, opacity: 0.65, depthWrite: false }),
+  );
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.08).translate(0.38, 0, 0), new THREE.MeshBasicMaterial({ color: 0x7dff6a }));
+  fill.position.set(-0.38, 0, 0.002);
+  bar.add(back, fill);
+  scene.add(root, bar);
+  let last: { x: number; z: number } | null = null;
+  let stride = 0;
+  let pace = 0;
+  let hurt = 0;
+  const hide = () => {
+    root.visible = bar.visible = false;
+    last = null;
+  };
+  hide();
+  return {
+    root,
+    alien,
+    show(at: Spot, hp: number, floating: boolean, dt: number, time: number, camera: THREE.Camera, nearby: boolean) {
+      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      last = { x: at.x, z: at.z };
+      stride += moved;
+      pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - pace) * (1 - Math.exp(-10 * dt));
+      hurt = Math.max(0, hurt - dt * 3);
+      root.visible = true;
+      root.position.set(at.x, at.y, at.z);
+      root.rotation.set(0, at.yaw, hurt * 0.15 * Math.sin(hurt * 20));
+      alien.pose({ stride, pace, hp: hp / ALIEN_HP, floating, time });
+      bar.visible = nearby;
+      bar.position.set(at.x, at.y + ALIEN_HEIGHT + 0.35, at.z);
+      bar.quaternion.copy(camera.quaternion);
+      fill.scale.x = Math.max(0.001, hp / ALIEN_HP);
+    },
+    ouch() {
+      hurt = 1;
+    },
+    hide,
+  };
+}
+
+/** A glowing green laser bolt, pointing along +z. */
+function createLaser(): THREE.Group {
+  const group = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.06, 0.9, 3, 6).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xeaffe0 }),
+  );
+  const glow = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.16, 1.1, 3, 8).rotateX(Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x5dff4a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  group.add(core, glow);
+  group.visible = false;
+  return group;
+}
+
 function createRocket(): THREE.Group {
   const group = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.7, 10).rotateX(Math.PI / 2), paint(0x5d6b3a, 0.6));
@@ -374,6 +439,14 @@ export const game: ClientGame<State, Action> = {
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene)]));
     const rocketModels = new Map<number, THREE.Group>();
     const dropModels = new Map<number, THREE.Group>();
+    // The surprise invasion. Aliens and lasers come and go, so their models are kept and reused.
+    const ufoModel = createUfo();
+    ufoModel.group.visible = false;
+    scene.add(ufoModel.group);
+    const alienActors = new Map<number, ReturnType<typeof createAlienActor>>();
+    const spareAliens: ReturnType<typeof createAlienActor>[] = [];
+    const laserModels = new Map<number, THREE.Group>();
+    const spareLasers: THREE.Group[] = [];
 
     let arena: Arena | null = null;
     let world: World | null = null;
@@ -434,7 +507,7 @@ export const game: ClientGame<State, Action> = {
     const solo = players.length === 1;
     const infoOf = new Map(players.map((p) => [p.id, p]));
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
-    const colorOf = (id: string) => infoOf.get(id)?.color ?? '#fff';
+    const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : '#fff');
     const touch = window.matchMedia('(pointer: coarse)').matches;
 
     const hurtTint = el('nr-hurt', wrap);
@@ -449,6 +522,7 @@ export const game: ClientGame<State, Action> = {
     const status = el('nr-status', top);
     const aliveLabel = el('nr-alive', status);
     const zoneLabel = el('nr-zone', status);
+    const alienLabel = el('nr-zone is-aliens', status);
     const side = el('nr-side', top);
     const mapCanvas = el('nr-map', side, 'canvas') as HTMLCanvasElement;
     const banner = el('nr-banner', wrap);
@@ -655,22 +729,23 @@ export const game: ClientGame<State, Action> = {
     }
 
     /** Gently steers your aim onto someone near the crosshair, for touch screens and easy controls. */
-    function helpAim(dt: number, others: Map<string, Spot>) {
+    function helpAim(dt: number, others: Map<string, Spot>, aliens: Map<number, Spot>) {
       if (!(easy || touch) || !self || !arena) return;
       const reach = easy ? 0.3 : 0.12;
       const eye = { x: shown.x, y: shown.y + EYE, z: shown.z };
       let best: { yaw: number; pitch: number } | null = null;
       let bestOff = reach;
-      for (const [, at] of others) {
+      const chest = (at: Spot, alien: boolean) => at.y + (alien ? 0.8 : 1.1);
+      for (const [at, alien] of [...[...others.values()].map((o) => [o, false] as const), ...[...aliens.values()].map((a) => [a, true] as const)]) {
         const dx = at.x - eye.x;
         const dz = at.z - eye.z;
         const flat = Math.hypot(dx, dz);
         if (flat > 90 || flat < 0.5) continue;
         const yaw = Math.atan2(dx, dz);
         const off = Math.abs(angleTo(view.yaw, yaw));
-        if (off >= bestOff || !canSee(arena, eye.x, eye.y, eye.z, at.x, at.y + 1.1, at.z)) continue;
+        if (off >= bestOff || !canSee(arena, eye.x, eye.y, eye.z, at.x, chest(at, alien), at.z)) continue;
         bestOff = off;
-        best = { yaw, pitch: Math.atan2(at.y + 1.1 - eye.y, flat) };
+        best = { yaw, pitch: Math.atan2(chest(at, alien) - eye.y, flat) };
       }
       if (best) {
         view.pitch += (best.pitch - view.pitch) * (1 - Math.exp(-6 * dt));
@@ -745,7 +820,7 @@ export const game: ClientGame<State, Action> = {
       return out.copy(eye).addScaledVector(forward, 0.7).addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.18, 0));
     }
 
-    function fireLocally(now: number, others: Map<string, Spot>) {
+    function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>) {
       const id = WEAPONS[weapon]!;
       const spec = SPECS[id];
       const firing = controls.firing && !!self && !!arena && latest?.phase === 'play';
@@ -774,6 +849,13 @@ export const game: ClientGame<State, Action> = {
           let struck = false;
           for (const [, at] of others) {
             const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z]);
+            if (t !== null && t < reach) {
+              reach = t;
+              struck = true;
+            }
+          }
+          for (const [, at] of aliens) {
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z], ALIEN_HEIGHT);
             if (t !== null && t < reach) {
               reach = t;
               struck = true;
@@ -828,12 +910,21 @@ export const game: ClientGame<State, Action> = {
       // Where everyone else is.
       const others = new Map<string, Spot>();
       for (const p of state.players) if (p.id !== me && p.alive) others.set(p.id, friendAt(p.id, moment, p));
+      // And every alien, gliding between updates the same way.
+      const aliens = new Map<number, Spot>();
+      for (const b of moment.b.aliens) {
+        const a = moment.a.aliens.find((o) => o[0] === b[0]) ?? b;
+        const t = Math.hypot(b[1] - a[1], b[3] - a[3]) < 3 ? moment.t : Math.min(1, moment.t);
+        aliens.set(b[0], {
+          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
+        });
+      }
 
       if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
       const settle = kicked * (1 - Math.exp(-5 * dt));
       view.pitch -= settle;
       kicked -= settle;
-      helpAim(dt, others);
+      helpAim(dt, others, aliens);
       const move = wantedMove();
       const firing = controls.firing && !!self && state.phase === 'play';
       sendInput(move, firing, now);
@@ -849,7 +940,7 @@ export const game: ClientGame<State, Action> = {
       }
       eye.set(shown.x, shown.y + EYE, shown.z);
       forward.set(...aimDirection(view.yaw, view.pitch));
-      fireLocally(now, others);
+      fireLocally(now, others, aliens);
 
       // Everyone's bodies.
       for (const [id, actor] of actors) {
@@ -918,6 +1009,7 @@ export const game: ClientGame<State, Action> = {
         rocketModels.delete(id);
       }
 
+      drawInvasion(moment, aliens, dt, time);
       effects.update(dt);
       moveCamera(state, mine, others, dt, now);
 
@@ -938,7 +1030,7 @@ export const game: ClientGame<State, Action> = {
 
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
-      map?.draw(zone, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
+      map?.draw(zone, state.ufo, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
 
       // The flamethrower roar: loudest when it's yours.
       let roar = firing && WEAPONS[weapon] === 'flame' ? 1 : 0;
@@ -962,6 +1054,61 @@ export const game: ClientGame<State, Action> = {
 
     let watchingSpot: Spot | null = null;
     let zoomedIn = false;
+
+    /** The UFO, its aliens, and their laser bolts. */
+    function drawInvasion(moment: ReturnType<typeof around>, aliens: Map<number, Spot>, dt: number, time: number) {
+      const t = Math.min(1, moment.t);
+      const b = moment.b.ufo;
+      const a = moment.a.ufo ?? b;
+      ufoModel.group.visible = !!b;
+      if (a && b) {
+        const y = mix(a[1], b[1], t);
+        ufoModel.group.position.set(mix(a[0], b[0], t), y, mix(a[2], b[2], t));
+        ufoModel.group.rotation.z = Math.sin(time * 0.9) * 0.04;
+        ufoModel.update(time, b[3] === 1 || b[3] === 3 ? 1 : 0, y);
+      }
+
+      const near = watchingSpot ?? shown;
+      const byId = new Map(moment.b.aliens.map((v) => [v[0], v]));
+      for (const [id, actor] of alienActors) {
+        if (aliens.has(id)) continue;
+        actor.hide();
+        alienActors.delete(id);
+        spareAliens.push(actor);
+      }
+      for (const [id, at] of aliens) {
+        let actor = alienActors.get(id);
+        if (!actor) {
+          actor = spareAliens.pop() ?? createAlienActor(scene);
+          alienActors.set(id, actor);
+        }
+        const v = byId.get(id)!;
+        actor.show(at, v[5], v[6] !== 1, dt, time, camera, Math.hypot(at.x - near.x, at.z - near.z) < LABEL_RANGE);
+        // A green glow while they float down the beam, or back up it.
+        if (v[6] !== 1 && Math.random() < dt * 20) effects.sparks(at.x, at.y + 0.7, at.z, 0x7dff6a, 1, 1.5);
+      }
+
+      const flying = new Set<number>();
+      for (const lb of moment.b.lasers) {
+        const la = moment.a.lasers.find((l) => l[0] === lb[0]) ?? lb;
+        flying.add(lb[0]);
+        let model = laserModels.get(lb[0]);
+        if (!model) {
+          model = spareLasers.pop() ?? createLaser();
+          if (!model.parent) scene.add(model);
+          laserModels.set(lb[0], model);
+        }
+        model.visible = true;
+        model.position.set(mix(la[1], lb[1], t), mix(la[2], lb[2], t), mix(la[3], lb[3], t));
+        model.rotation.set(-lb[5], lb[4], 0, 'YXZ');
+      }
+      for (const [id, model] of laserModels) {
+        if (flying.has(id)) continue;
+        model.visible = false;
+        laserModels.delete(id);
+        spareLasers.push(model);
+      }
+    }
 
     function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
       zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play';
@@ -1083,7 +1230,7 @@ export const game: ClientGame<State, Action> = {
       if (state.phase === 'ready') return [`Dropping in… ${Math.ceil(state.clock)}`, ''];
       if (state.phase === 'play') {
         if (!mine || mine.alive) return ['', ''];
-        const by = mine.by === 'zone' ? 'the zone' : nameOf(mine.by);
+        const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽' : nameOf(mine.by);
         const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
         return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
       }
@@ -1102,6 +1249,8 @@ export const game: ClientGame<State, Action> = {
       line.style.setProperty('--whom', colorOf(on));
       if (by === 'zone') {
         line.append('The zone got ');
+      } else if (by === 'alien') {
+        line.append('👽 An alien got ');
       } else {
         el('', line, 'b').textContent = nameOf(by);
         line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
@@ -1195,12 +1344,20 @@ export const game: ClientGame<State, Action> = {
             const victim = state.players.find((p) => p.id === on);
             const old = before.players.find((p) => p.id === on);
             actors.get(on)?.ouch(!!old && old.shield > 0);
+            if (on.startsWith('alien:')) alienActors.get(Number(on.slice(6)))?.ouch();
             if (by === me && on !== me) {
               popNumber(damage);
               showMarker(!!victim && !victim.alive);
             }
             if (on === me) hurtLevel = Math.min(0.9, hurtLevel + 0.25 + damage / 100);
           }
+          // Aliens pop in a cartoon puff of green smoke.
+          for (const [by, x, y, z] of state.pops) {
+            effects.poof(x, y, z, '#5dff4a');
+            effects.sparks(x, y + 0.8, z, 0x7dff6a, 20, 6);
+            if (by === me) showMarker(true);
+          }
+          if (state.ufo && !before.ufo) showToast('👽 UFO incoming!');
           for (const [by, on, w] of state.outs) {
             addFeed(by, on, w);
             const p = state.players.find((q) => q.id === on);
@@ -1246,6 +1403,14 @@ export const game: ClientGame<State, Action> = {
             : zone.nr < zone.r ? `Zone shrinks in ${clock(zone.wait)}` : '';
         setText(zoneLabel, zoneText);
         if (zoneText === '') zoneLabel.hidden = true;
+        const aliensLeft = state.aliens.filter((a) => a[6] !== 2).length;
+        const ufoStage = state.ufo?.[3] ?? -1;
+        const alienText = state.phase !== 'play' ? ''
+          : ufoStage === 0 ? '👽 UFO incoming!'
+            : aliensLeft > 0 ? `👽 ${aliensLeft} alien${aliensLeft === 1 ? '' : 's'}`
+              : ufoStage >= 3 ? '👽 UFO leaving' : '';
+        setText(alienLabel, alienText);
+        alienLabel.hidden = alienText === '';
 
         const seconds = Math.ceil(state.clock);
         if (before && state.phase === 'ready' && seconds <= 3 && seconds >= 1 && Math.ceil(before.clock) !== seconds) sounds.play('tick');

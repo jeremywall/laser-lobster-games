@@ -3,10 +3,12 @@ import type { PlayerView, State } from './shared.ts';
 /** Something worth making a noise about. Your own shots play the moment you fire, so they aren't here. */
 export type Cue =
   | 'tick' | 'go' | 'drop' | 'land' | 'hit' | 'hurt' | 'ko' | 'out' | 'pickup' | 'gear' | 'boom' | 'farBoom'
-  | 'farShot' | 'zone' | 'win' | 'finish';
+  | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
+/** Alien lasers are quieter, so they're only heard closer. */
+const LASER_EARSHOT = 45;
 
 /** Compares two updates and works out what just happened. Countdown ticks come from elsewhere. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -19,6 +21,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     if (after.phase === 'play') cues.add('go');
     if (after.phase === 'done') cues.add(mine?.place === 1 ? 'win' : 'finish');
   }
+  // The UFO is loud enough for everyone, even anyone watching.
+  if (after.ufo && !before.ufo) cues.add('ufo');
+  if (after.ufo && before.ufo && after.ufo[3] === 3 && before.ufo[3] !== 3) cues.add('ufoLeave');
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
@@ -31,6 +36,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   else if (mine.hp > old.hp || mine.shield > old.shield || mine.armor > old.armor) cues.add('gear');
   for (const [x, , z] of after.booms) cues.add(near(x, z) ? 'boom' : 'farBoom');
   if (after.shots.some(([by, , x, , z]) => by !== me && near(x, z))) cues.add('farShot');
+  const fired = new Set(before.lasers.map(([id]) => id));
+  if (after.lasers.some(([id, x, , z]) => !fired.has(id) && Math.hypot(x - mine.x, z - mine.z) < LASER_EARSHOT)) cues.add('laser');
+  if (after.pops.some(([by, x, , z]) => by === me || near(x, z))) cues.add('splat');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');
   return [...cues];
 }
