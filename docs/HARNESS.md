@@ -121,20 +121,16 @@ Done once, by the repo owner:
 | Runs at a time | 1 (`concurrency: harness`) | `harness.yml` |
 | Job timeout | 90 min | `harness.yml` |
 | Turn cap | 200 | `harness.yml` |
-| Next run | Started by each run while issues are ready | `harness.yml` |
 | Nightly sweep | 09:17 UTC | `harness.yml` |
 | `@claude` job timeout | 60 min | `claude.yml` |
 | `@claude` turn cap | 100 | `claude.yml` |
 
 ## Limits and known issues
 
-- **One run at a time, and GitHub keeps only one waiting run.** If several issues are marked
-  ready at once, the extra waiting runs are dropped, but their issues stay at `harness:ready`.
-  So each run that worked an issue ends by starting another run (`gh workflow run`) while any
-  issue is still ready, and the queue works through them oldest first. Those runs are started by
-  `github-actions`, so the Claude step lists it in `allowed_bots`; the action refuses bot-started
-  runs otherwise. Cancelling a run stops
-  the chain; the nightly sweep, or **Run workflow** on the Harness workflow page, starts it again.
+- **One run at a time, and GitHub keeps only one waiting run.** If three or more issues are
+  marked ready at once, the extra waiting runs are dropped. Their issues stay at
+  `harness:ready`, and since each run takes the oldest ready issue, they're picked up by later
+  runs: the nightly sweep, or **Run workflow** on the Harness workflow page.
 - **Minutes.** The repository is private, so runs count against the 2,000 free Actions minutes a
   month. A ticket takes roughly 10–30 minutes.
 - **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code. A
