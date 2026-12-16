@@ -13,7 +13,7 @@ import type { Sasquatch } from './sasquatch.ts';
 import { arrive as swoopIn, gustAt, isHittable, leave, movePigeon, PIGEON_HEIGHT, PIGEON_RADIUS, pigeonLoot, pigeonMoment } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
 import {
-  aimCannon, cannonDamage, CANNON_BLAST, CANNON_FLIGHT, chestSpot, chestWeapon, CHEST_ARMOR, fireCannon, moveCannonball, moveShip,
+  aimCannon, cannonDamage, CANNON_BLAST, CANNON_FLIGHT, chestSpot, chestWeapon, CHEST_ARMOR, fireCannon, moveCannonball, moveShip, volleySize,
   pirateMoment, sailIn,
 } from './pirates.ts';
 import type { Cannonball, Chest, Ship } from './pirates.ts';
@@ -740,8 +740,11 @@ export class Match {
         this.chestDue = null;
       }
       if (what === 'fire') {
-        const to = aimCannon(arena, ship, this.players, this.chest, this.random);
-        this.cannonballs.push(fireCannon(this.nextId++, ship, to, this.now));
+        const count = volleySize(this.random);
+        for (let i = 0; i < count; i++) {
+          const to = aimCannon(arena, this.players, this.chest, i === 0, this.random);
+          this.cannonballs.push(fireCannon(this.nextId++, ship, to, this.now));
+        }
       }
     }
     this.cannonballs = this.cannonballs.filter((ball) => {

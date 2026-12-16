@@ -5,8 +5,8 @@ import type { WeaponId } from './shared.ts';
 
 /**
  * The Island's surprise visitor: in some Island games a pirate ship sails in and circles the
- * island out at sea for a minute. Its cannons lob cannonballs at people near the shore, each one
- * landing where a marker shows, and it leaves a treasure chest on the beach with a good weapon and
+ * island out at sea for a minute. Its cannons fire broadsides of cannonballs all over the island,
+ * at people wherever they are and at random spots, each one landing where a marker shows, and it leaves a treasure chest on the beach with a good weapon and
  * armor in it. Then it sails away. The server decides all of it; `Match` runs it, lands the
  * cannonballs and hands out the treasure.
  */
@@ -26,19 +26,26 @@ export const SHIP_LEAVE = 8;
 export const SHIP_STAYS = 60;
 /** How fast it goes round, in radians a second: about 12 units a second, half way round in a minute. */
 export const SHIP_TURN = 0.05;
-/** Seconds between cannon shots, picked at random in this range each time. */
-export const CANNON_EVERY: [number, number] = [2.5, 4];
-/** It aims at people within this distance of it, across the ground. */
-export const CANNON_REACH = 95;
-/** How far off a cannonball can land from where its target was standing. */
-export const CANNON_MISS = 3;
-/** How long a cannonball flies, and how high it arcs above a straight line. Its marker shows all that time. */
+/** Seconds between broadsides, picked at random in this range each time. */
+export const CANNON_EVERY: [number, number] = [1.5, 2.5];
+/** How many cannonballs each broadside fires, picked at random in this range (inclusive). */
+export const CANNON_VOLLEY: [number, number] = [3, 5];
+/** The share of cannonballs aimed at someone, anywhere on the island. The rest land at random spots on it. */
+export const CANNON_AIMED = 0.6;
+/** How far off an aimed cannonball can land from where its target was standing. */
+export const CANNON_MISS = 4;
+/**
+ * How long a cannonball flies, and how high it arcs above a straight line: `CANNON_ARC`, plus
+ * `CANNON_LOFT` for every unit it travels, so the long shots across the island go high. Its marker
+ * shows all that time.
+ */
 export const CANNON_FLIGHT = 2.6;
 export const CANNON_ARC = 22;
+export const CANNON_LOFT = 0.2;
 /** Its splash-explosion: how far it reaches, and the most it does (right in the middle; 40% at the edge). */
 export const CANNON_BLAST = 5;
 export const CANNON_DAMAGE = 40;
-/** Anyone this close to the treasure chest is a target wherever the ship is: grabbing it is risky. */
+/** The first cannonball of every broadside goes at someone this close to the treasure chest, if anyone is: grabbing it is risky. */
 export const CHEST_GUARD = 20;
 /** The chest lands this far from the middle: on the sand, which runs from 162 to the shore at 200. */
 export const CHEST_RING = INLAND + 10;
@@ -136,15 +143,21 @@ export function moveShip(ship: Ship, now: number, dt: number, random: () => numb
   return what;
 }
 
+/** How many cannonballs the next broadside fires. */
+export function volleySize(random: () => number): number {
+  const [min, max] = CANNON_VOLLEY;
+  return min + Math.floor(random() * (max - min + 1));
+}
+
 /**
- * Where the next cannonball lands: near someone close to the chest, or near the shore within
- * reach of the ship, or (with nobody to aim at) somewhere on the beach in front of it.
+ * Where one cannonball of a broadside lands, anywhere on the island. The first of each broadside
+ * goes at someone close to the chest, if anyone is. Otherwise most go at someone, wherever they
+ * are, and the rest (and all of them, with nobody to aim at) at a random open spot on the island.
  */
-export function aimCannon(arena: Arena, ship: Ship, people: Person[], chest: Chest | null, random: () => number) {
+export function aimCannon(arena: Arena, people: Person[], chest: Chest | null, first: boolean, random: () => number) {
   const alive = people.filter((p) => p.alive);
   const guarding = chest ? alive.filter((p) => Math.hypot(p.x - chest.x, p.z - chest.z) < CHEST_GUARD) : [];
-  const near = alive.filter((p) => Math.hypot(p.x - ship.x, p.z - ship.z) < CANNON_REACH);
-  const pool = guarding.length > 0 ? guarding : near;
+  const pool = first && guarding.length > 0 ? guarding : random() < CANNON_AIMED ? alive : [];
   const target = pool[Math.floor(random() * pool.length)];
   const miss = random() * CANNON_MISS;
   const turn = random() * Math.PI * 2;
@@ -154,9 +167,10 @@ export function aimCannon(arena: Arena, ship: Ship, people: Person[], chest: Che
     if (!isInside(arena, x, z)) [x, z] = [target.x, target.z];
     return { x, y: target.y, z };
   }
-  const angle = Math.atan2(ship.x, ship.z) + (random() - 0.5) * 0.4;
-  const out = CHEST_RING + random() * (SHORE - 4 - CHEST_RING);
-  return { x: Math.sin(angle) * out, y: 0, z: Math.cos(angle) * out };
+  // Spread evenly over the island, out to just short of the shore.
+  const out = Math.sqrt(random()) * (SHORE - 4);
+  const spot = nearestFree(arena, Math.sin(turn) * out, Math.cos(turn) * out, 0.5);
+  return { x: spot.x, y: 0, z: spot.z };
 }
 
 /** A cannonball leaving the ship's side, for `to`. */
@@ -171,7 +185,8 @@ export function moveCannonball(ball: Cannonball, now: number): boolean {
   const { from, to } = ball;
   ball.x = from.x + (to.x - from.x) * t;
   ball.z = from.z + (to.z - from.z) * t;
-  ball.y = from.y + (to.y - from.y) * t + 4 * CANNON_ARC * t * (1 - t);
+  const arc = CANNON_ARC + CANNON_LOFT * Math.hypot(to.x - from.x, to.z - from.z);
+  ball.y = from.y + (to.y - from.y) * t + 4 * arc * t * (1 - t);
   return t >= 1;
 }
 
