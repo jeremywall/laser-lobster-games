@@ -345,3 +345,9 @@ test('sounds are picked from what changed for you', () => {
   run(ready, READY_SECONDS + 0.1);
   assert.deepEqual(cuesFor(first, stateOf(ready, 'a'), 'a'), ['go']);
 });
+
+test('the scene builds without throwing', async () => {
+  const { createWorld } = await import('../src/scene.ts');
+  const world = createWorld();
+  assert.ok(world.children.length > 0);
+});
