@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAP_KINDS } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
-import { cuesFor } from '../src/cues.ts';
+import { cuesFor, GROWL_CLOSE, GROWL_EARSHOT, GROWL_FAR, GROWL_GAP, GROWL_VOLUME, growlAt } from '../src/cues.ts';
 import { Match } from '../src/match.ts';
 import {
   SQUATCH_BORED_AFTER, SQUATCH_DAMAGE, SQUATCH_HEIGHT, SQUATCH_SPEED, SQUATCH_SWIPE_EVERY, SQUATCH_WINDOW,
@@ -285,4 +285,19 @@ test('bots run from it, and a whole Forest game with one plays to the end', () =
   assert.ok(seen);
   assert.ok(match.finished);
   assert.ok(match.winnerIds().length >= 1);
+});
+
+test('the growl gets louder and more frequent as the sasquatch closes in, and is silent far away', () => {
+  assert.equal(growlAt(GROWL_EARSHOT), null);
+  assert.equal(growlAt(200), null);
+  let last = growlAt(GROWL_EARSHOT - 1)!;
+  assert.equal(last.volume, GROWL_VOLUME.faint);
+  for (const d of [GROWL_FAR, 30, 20, GROWL_CLOSE]) {
+    const now = growlAt(d)!;
+    assert.ok(now.volume > last.volume, `louder at ${d}`);
+    assert.ok(now.gap < last.gap, `more often at ${d}`);
+    last = now;
+  }
+  const close = growlAt(2)!;
+  assert.ok(Math.abs(close.volume - GROWL_VOLUME.close) < 1e-9 && Math.abs(close.gap - GROWL_GAP.close) < 1e-9);
 });

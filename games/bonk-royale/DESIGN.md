@@ -308,12 +308,27 @@ the next to work out what happened:
 - the sasquatch coming out (a deep, rumbling howl, heard by everyone), its swipes when they hit
   you or land within 70 units (a whoosh and a heavy thump), and your own shots bouncing off it
   (a dull thud)
+- the sasquatch growling as it hunts (see below)
 
 Some sounds come from elsewhere:
 
 - **Your own shots** play the moment you fire, from `sounds.ts`.
 - **The flamethrower** is a roar that's loudest when it's yours, and quieter for anyone else
   flaming within 40 units.
+- **The sasquatch's growl** warns you it's near, from `sounds.ts` (`growl`), called every frame
+  with how far it is from you across the ground. It starts once it's done roaring, and stops
+  when you're knocked out, the fight ends, or it's gone. Each growl is a low, muffled buzz with
+  a rattling flutter and a breathy rasp, picked from 4 variations (never the same twice in a
+  row) at a slightly different pitch each time, separate from its roar.
+  - **Over 60 units** (`GROWL_EARSHOT`): silent.
+  - **40–60** (`GROWL_FAR`): a faint growl (volume 0.05) about every 10 s.
+  - **10–40:** louder and more often as it gets closer, from volume 0.1 every 6 s at 40 to
+    0.5 every 1.6 s at 10 (`GROWL_CLOSE`), and the same within 10.
+  - Each gap is 30% longer or shorter at random (`GROWL_JITTER`), and shrinks at once if it
+    closes in mid-gap.
+  - **Within 5** (`SNARL_REACH`), about to swipe: heavy breathing or a short snarl between growls,
+    about every 0.8 s (`SNARL_GAP`).
+  - It doesn't pan left and right, because no sounds in the game do.
 
 ## Tuning
 
@@ -349,6 +364,8 @@ Some sounds come from elsewhere:
 | `sasquatch.ts` | `SQUATCH_REACH` / `SQUATCH_DAMAGE` / `SQUATCH_SWIPE_EVERY` | 2.7 / 45 / 1.5 s |
 | `sasquatch.ts` | `SQUATCH_SHOVE` / `SQUATCH_SHOVE_UP` / `SQUATCH_SHOVE_FADE` | 14 a second / 5 up / fades at 5 (about 2.8 units) |
 | `sasquatch.ts` | `SQUATCH_BORED_AFTER` / `SQUATCH_BORED_FOR` / `SQUATCH_ZONE_SLACK` | 12 s / 10 s / 8 |
+| `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
+| `cues.ts` | `GROWL_VOLUME` / `GROWL_GAP` / `GROWL_JITTER` / `SNARL_GAP` | faint 0.05, far 0.1, close 0.5 / faint 10 s, far 6 s, close 1.6 s / ±30% / 0.8 s |
 | `bot.ts` | `FLEE_REACH` | 20 |
 | `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
@@ -473,7 +490,7 @@ Some sounds come from elsewhere:
   once (up to 12 aliens) haven't been drawn in a browser at all yet, nor tried on a phone or
   Chromebook.
 - **The sasquatch** hasn't been drawn in a browser, heard, or tried by people, on a phone or a
-  Chromebook. Its look, sounds and swipe animation are only checked by typechecking and the
+  Chromebook. Its look, sounds (including how loud and often the growl gets) and swipe animation are only checked by typechecking and the
   build, and its speed, damage and how often it gives up only by tests and bot games. It adds
   one model of about 45 meshes, which should be cheap, but hasn't been measured.
 - **House roofs:** the top of a pitched roof doesn't stop shots, because houses are solid only
