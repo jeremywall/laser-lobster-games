@@ -502,10 +502,11 @@ export function createUfo(): UfoModel {
 
   const ring = new THREE.Group();
   group.add(ring);
-  const COLORS = [0xffe14d, 0xff4d6d, 0x4fd3ff, 0xb46bff];
+  // One material per colour, shared by its bulbs, so several saucers stay cheap to draw.
+  const COLORS = [0xffe14d, 0xff4d6d, 0x4fd3ff, 0xb46bff].map((color) => lit(color));
   const bulbs = Array.from({ length: 18 }, (_, i) => {
     const a = (i / 18) * Math.PI * 2;
-    const bulb = new THREE.Mesh(ball, lit(COLORS[i % COLORS.length]!));
+    const bulb = new THREE.Mesh(ball, COLORS[i % COLORS.length]!);
     bulb.position.set(Math.sin(a) * 9.05, 0.05, Math.cos(a) * 9.05);
     bulb.scale.setScalar(0.42);
     ring.add(bulb);

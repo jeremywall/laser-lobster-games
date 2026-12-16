@@ -6,22 +6,28 @@ import { TICK_MS } from './shared.ts';
 import type { PickupKind } from './shared.ts';
 
 /**
- * The surprise alien invasion: now and then a flying saucer turns up, beams down a few
- * little green aliens with laser guns, and later flies off again. The aliens chase and
+ * The surprise alien invasion: now and then one, two or three flying saucers turn up, each
+ * beams down a few little green aliens with laser guns, and later flies off again. The aliens chase and
  * shoot everyone. The server decides all of it; `Match` runs it and does the damage.
  */
 
 // Change these to tune the invasion. Times are in seconds into the fight.
-/** How often a game has a UFO. */
+/** How often a game has an invasion. */
 export const UFO_CHANCE = 1 / 3;
-/** It turns up at a random moment in this stretch: never in the first 30 s, nor once the zone is small. */
+/** When it does, how likely each number of UFOs is. They all arrive together. */
+export const UFO_COUNTS: [number, number][] = [[1, 0.5], [2, 0.35], [3, 0.15]];
+/** The most UFOs an invasion can have. */
+export const MOST_UFOS = UFO_COUNTS.length;
+/** UFOs hover at least this far from each other, if the safe zone has room. */
+export const UFO_APART = 40;
+/** They turn up at a random moment in this stretch: never in the first 30 s, nor once the zone is small. */
 export const UFO_WINDOW: [number, number] = [30, 180];
 /** How high it hovers: over the tallest buildings. */
 export const UFO_HEIGHT = 45;
 /** How long it takes to fly in, and to fly away. */
 export const UFO_ARRIVE = 5;
 export const UFO_LEAVE = 5;
-/** It leaves this long after it starts beaming aliens down, if they aren't all gone first. */
+/** Each leaves this long after it starts beaming aliens down, if its aliens aren't all gone first. */
 export const UFO_STAYS = 60;
 /** It hovers somewhere within this share of the way out from the middle of the safe zone. */
 const UFO_SPOT = 0.6;
@@ -65,6 +71,7 @@ const DT = TICK_MS / 1000;
 export type UfoStage = 0 | 1 | 2 | 3 | 4;
 
 export interface Ufo {
+  id: number;
   x: number;
   y: number;
   z: number;
@@ -84,6 +91,8 @@ export interface Ufo {
 
 export interface Alien extends Body {
   id: number;
+  /** The UFO that brought it, and that it goes back up to. */
+  ufo: number;
   hp: number;
   yaw: number;
   /** 0 floating down the beam, 1 on the ground, 2 floating back up. */
@@ -108,40 +117,75 @@ interface Prey {
   past?: [number, number, number][];
 }
 
-/** How many aliens come, by how many people are still in. */
+/** How many aliens one UFO on its own brings, by how many people are still in. */
 export const alienCount = (alive: number) => 4 + (alive >= 3 ? 1 : 0) + (alive >= 6 ? 1 : 0);
+/** Each UFO after the first adds this share of one UFO's aliens, so several don't flood a small game. */
+const EXTRA_UFO_ALIENS = 0.6;
+/** The most aliens across every UFO. */
+export const ALIEN_CAP = 12;
 
-/** Picks a moment for the UFO, or Infinity if this game has none. */
+/**
+ * How many aliens each UFO beams down, by how many people are still in. One UFO brings 4–6;
+ * several share a bigger crowd, each bringing fewer, and never more than ALIEN_CAP in all.
+ */
+export function alienGroups(alive: number, ufos: number): number[] {
+  const total = Math.min(ALIEN_CAP, Math.round(alienCount(alive) * (1 + EXTRA_UFO_ALIENS * (ufos - 1))));
+  return Array.from({ length: ufos }, (_, i) => Math.floor(total / ufos) + (i < total % ufos ? 1 : 0));
+}
+
+/** Picks a moment for the invasion, or Infinity if this game has none. */
 export function ufoMoment(random: () => number): number {
   if (random() >= UFO_CHANCE) return Infinity;
   return UFO_WINDOW[0] + random() * (UFO_WINDOW[1] - UFO_WINDOW[0]);
 }
 
-/** A UFO on its way to a random open spot inside the next safe circle. */
-export function arrive(arena: Arena, zone: { nx: number; nz: number; nr: number; x: number; z: number; r: number }, now: number, random: () => number): Ufo {
+/** Picks how many UFOs an invasion has. */
+export function ufoCount(random: () => number): number {
+  let roll = random();
+  for (const [count, chance] of UFO_COUNTS) {
+    roll -= chance;
+    if (roll < 0) return count;
+  }
+  return 1;
+}
+
+/**
+ * A UFO on its way to a random open spot inside the next safe circle, as far as it can from
+ * the spots other UFOs have `taken`. It brings `aliens` aliens.
+ */
+export function arrive(
+  arena: Arena, zone: { nx: number; nz: number; nr: number; x: number; z: number; r: number }, now: number,
+  random: () => number, { id = 0, aliens = 0, taken = [] }: { id?: number; aliens?: number; taken?: { x: number; z: number }[] } = {},
+): Ufo {
   const reach = Math.min(zone.nr, zone.r) * UFO_SPOT;
+  const apart = (x: number, z: number) => Math.min(Infinity, ...taken.map((o) => Math.hypot(o.x - x, o.z - z)));
   let spot = { x: zone.nx, z: zone.nz };
-  for (let tries = 0; tries < 20; tries++) {
+  let best = -1;
+  for (let tries = 0; tries < 30; tries++) {
     const a = random() * Math.PI * 2;
     const out = Math.sqrt(random()) * reach;
     const x = zone.nx + Math.sin(a) * out;
     const z = zone.nz + Math.cos(a) * out;
-    if (isInside(arena, x, z, 30)) {
+    if (!isInside(arena, x, z, 30)) continue;
+    // The first open spot far enough from the others, or failing that the furthest one found.
+    const far = apart(x, z);
+    if (far > best) {
       spot = { x, z };
-      break;
+      best = far;
     }
+    if (far >= UFO_APART) break;
   }
   spot = nearestFree(arena, spot.x, spot.z, 3);
   const from = random() * Math.PI * 2;
   const away = { x: spot.x + Math.sin(from) * 260, z: spot.z + Math.cos(from) * 260 };
   return {
-    x: away.x, y: UFO_HEIGHT * 2, z: away.z, stage: 0, spot, away, since: now, toBeam: 0, nextBeam: 0, leaveAt: Infinity,
+    id, x: away.x, y: UFO_HEIGHT * 2, z: away.z, stage: 0, spot, away, since: now, toBeam: aliens, nextBeam: 0, leaveAt: Infinity,
   };
 }
 
 const ease = (t: number) => t * t * (3 - 2 * t);
 
-/** Moves the UFO along. Returns false once it's gone. */
+/** Moves a UFO along, given the aliens it brought. Returns false once it's gone. */
 export function moveUfo(ufo: Ufo, aliens: Alien[], now: number): boolean {
   const t = now - ufo.since;
   if (ufo.stage === 0) {
@@ -175,7 +219,7 @@ export function beamDown(ufo: Ufo, id: number, random: () => number): Alien {
   const a = random() * Math.PI * 2;
   const out = 1 + random() * 3;
   return {
-    id, x: ufo.spot.x + Math.sin(a) * out, y: ufo.y - 3, z: ufo.spot.z + Math.cos(a) * out, vy: 0,
+    id, ufo: ufo.id, x: ufo.spot.x + Math.sin(a) * out, y: ufo.y - 3, z: ufo.spot.z + Math.cos(a) * out, vy: 0,
     hp: ALIEN_HP, yaw: a, mode: 0, target: null, seenSince: 0, reaction: 1, nextShot: 0, nextThought: 0,
     heading: null, circle: random() < 0.5 ? -1 : 1, past: [],
   };

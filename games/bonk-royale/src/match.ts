@@ -1,8 +1,8 @@
 import { buildArena, canSee, HALF, MAP_KINDS, nearestFree, rayHit, SHORE } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import {
-  ALIEN_GUN, ALIEN_HEIGHT, alienCount, alienDrop, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
-  moveUfo, ufoMoment,
+  ALIEN_GUN, ALIEN_HEIGHT, alienDrop, alienGroups, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
+  moveUfo, ufoCount, ufoMoment,
 } from './invasion.ts';
 import type { Alien, Laser, Ufo } from './invasion.ts';
 import { clamp, DROP_HEIGHT, EYE, HEIGHT, isGrounded, JUMP, stepWalk } from './physics.ts';
@@ -92,12 +92,14 @@ export class Match {
   pickupBackAt: number[] = [];
   drops: Drop[] = [];
   rockets: Rocket[] = [];
-  /** The surprise UFO, while it's here, and the aliens and laser bolts it brought. */
-  ufo: Ufo | null = null;
+  /** The surprise UFOs, while they're here, and the aliens and laser bolts they brought. */
+  ufos: Ufo[] = [];
   aliens: Alien[] = [];
   lasers: Laser[] = [];
-  /** Seconds into the fight that the UFO turns up: Infinity in games without one. Tests can set it. */
+  /** Seconds into the fight that the UFOs turn up: Infinity in games without them. Tests can set it. */
   ufoAt = Infinity;
+  /** How many UFOs come. Tests can set it. */
+  ufoCount = 1;
   now = 0;
   /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
@@ -247,8 +249,9 @@ export class Match {
       const spot = nearestFree(arena, Math.sin(a) * ring, Math.cos(a) * ring, 1);
       Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, yaw: a + Math.PI, past: [] });
     });
-    // Only some games have a UFO.
+    // Only some games have an invasion, of one, two or three UFOs.
     this.ufoAt = ufoMoment(this.random);
+    this.ufoCount = this.ufoAt === Infinity ? 1 : ufoCount(this.random);
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -417,24 +420,27 @@ export class Match {
 
   // --- The UFO and its aliens ---
 
-  /** Brings the UFO when it's due, moves it and the aliens along, and fires their lasers. */
+  /** Brings the UFOs when they're due, moves them and the aliens along, and fires their lasers. */
   private invade(): void {
     const arena = this.arena!;
-    if (!this.ufo && this.playTime >= this.ufoAt) {
-      this.ufo = arrive(arena, this.zone(), this.now, this.random);
+    if (this.ufos.length === 0 && this.playTime >= this.ufoAt) {
+      // They all come at once, each to its own spot, and each brings its own share of the aliens.
+      const zone = this.zone();
+      for (const aliens of alienGroups(this.players.filter((p) => p.alive).length, this.ufoCount)) {
+        const taken = this.ufos.map((u) => u.spot);
+        this.ufos.push(arrive(arena, zone, this.now, this.random, { id: this.nextId++, aliens, taken }));
+      }
       this.ufoAt = Infinity;
     }
-    const ufo = this.ufo;
-    if (ufo?.stage === 1 && this.now >= ufo.nextBeam) {
-      if (ufo.toBeam === 0 && ufo.nextBeam === ufo.since) ufo.toBeam = alienCount(this.players.filter((p) => p.alive).length);
-      if (ufo.toBeam > 0) {
-        this.aliens.push(beamDown(ufo, this.nextId++, this.random));
-        ufo.toBeam--;
-        ufo.nextBeam = this.now + BEAM_EVERY;
-      }
+    for (const ufo of this.ufos) {
+      if (ufo.stage !== 1 || this.now < ufo.nextBeam || ufo.toBeam <= 0) continue;
+      this.aliens.push(beamDown(ufo, this.nextId++, this.random));
+      ufo.toBeam--;
+      ufo.nextBeam = this.now + BEAM_EVERY;
     }
+    const ufoOf = (a: Alien) => this.ufos.find((u) => u.id === a.ufo) ?? null;
     for (const alien of this.aliens) {
-      const aim = moveAlien(arena, alien, this.players, ufo, this.now, this.random);
+      const aim = moveAlien(arena, alien, this.players, ufoOf(alien), this.now, this.random);
       alien.past.push([alien.x, alien.y, alien.z]);
       if (alien.past.length > Math.ceil(MAX_REWIND / DT) + 2) alien.past.shift();
       if (!aim) continue;
@@ -445,9 +451,10 @@ export class Match {
         vx: dx * LASER_SPEED, vy: dy * LASER_SPEED, vz: dz * LASER_SPEED, until: this.now + LASER_LASTS,
       });
     }
-    // Aliens beamed back up are gone once they reach the saucer.
-    this.aliens = this.aliens.filter((a) => a.mode !== 2 || a.y < (ufo?.y ?? 0) - 2);
-    if (ufo && !moveUfo(ufo, this.aliens, this.now)) this.ufo = null;
+    // Aliens beamed back up are gone once they reach their saucer.
+    this.aliens = this.aliens.filter((a) => a.mode !== 2 || a.y < (ufoOf(a)?.y ?? 0) - 2);
+    // Each UFO leaves on its own, once its own aliens are gone or its time is up.
+    this.ufos = this.ufos.filter((u) => moveUfo(u, this.aliens.filter((a) => a.ufo === u.id), this.now));
   }
 
   /** Laser bolts fly straight, and stop at walls, the ground, or a person. */
@@ -651,7 +658,7 @@ export class Match {
       hits: [...this.hits.values()].map(([by, on, damage]) => [by, on, Math.round(damage)]),
       booms: this.booms,
       outs: this.outs,
-      ufo: this.ufo && [round(this.ufo.x), round(this.ufo.y), round(this.ufo.z), this.ufo.stage],
+      ufos: this.ufos.map((u) => [u.id, round(u.x), round(u.y), round(u.z), u.stage]),
       aliens: this.aliens.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), Math.ceil(Math.max(0, a.hp)), a.mode]),
       lasers: this.lasers.map((l) => [
         l.id, round(l.x), round(l.y), round(l.z), round(Math.atan2(l.vx, l.vz)), round(Math.asin(l.vy / LASER_SPEED)),

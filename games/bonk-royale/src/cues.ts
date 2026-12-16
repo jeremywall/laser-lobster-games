@@ -21,9 +21,10 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     if (after.phase === 'play') cues.add('go');
     if (after.phase === 'done') cues.add(mine?.place === 1 ? 'win' : 'finish');
   }
-  // The UFO is loud enough for everyone, even anyone watching.
-  if (after.ufo && !before.ufo) cues.add('ufo');
-  if (after.ufo && before.ufo && after.ufo[3] === 3 && before.ufo[3] !== 3) cues.add('ufoLeave');
+  // UFOs are loud enough for everyone, even anyone watching.
+  const was = new Map(before.ufos.map((u) => [u[0], u[4]]));
+  if (after.ufos.some(([id]) => !was.has(id))) cues.add('ufo');
+  if (after.ufos.some(([id, , , , stage]) => stage === 3 && was.has(id) && was.get(id) !== 3)) cues.add('ufoLeave');
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
