@@ -5,6 +5,7 @@ import { getAudio, isMuted, setMuted } from './audio.ts';
 import { leaveLobby, send } from './connection.ts';
 import type { ConnectionState } from './connection.ts';
 import { findGame } from './games.ts';
+import { EnvironmentBadge } from './version.tsx';
 
 interface Props {
   lobby: LobbySnapshot;
@@ -72,7 +73,11 @@ export function GameStage({ lobby, you, game }: Props) {
   return (
     <main className="stage">
       <header>
-        <h1>{entry?.manifest.name}</h1>
+        <h1>
+          {entry?.manifest.name}
+          {entry && <small className="stage-version"> v{entry.manifest.version}</small>}
+          {' '}<EnvironmentBadge />
+        </h1>
         {entry?.manifest.sound && <MuteButton />}
         {lobby.hostId === you && (
           <button className="button is-small" onClick={() => send({ type: 'endGame' })}>End game</button>

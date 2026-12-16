@@ -47,6 +47,18 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 
 .lobster { display: block; width: 100%; overflow: visible; }
 
+/* Version, build and environment */
+.env-badge {
+  display: inline-block; vertical-align: middle; padding: 3px 8px; border-radius: 8px;
+  background: #ff5a3c; color: #fff; font: 800 0.75rem/1 'Nunito Variable', sans-serif; letter-spacing: 0.08em;
+}
+.hero .env-badge { font-size: 0.95rem; padding: 5px 12px; }
+.build-line { font-size: 0.75rem; font-weight: 600; opacity: 0.6; text-align: center; font-variant-numeric: tabular-nums; }
+.home-footer { grid-column: 1 / -1; }
+.sand .build-line { margin-top: 20px; }
+.details-version { font-size: 0.8rem; opacity: 0.6; }
+.stage-version { font: 600 0.75rem 'Nunito Variable', sans-serif; opacity: 0.5; }
+
 /* Home */
 .home {
   display: grid; grid-template-columns: 1.1fr minmax(320px, 440px); align-items: center;

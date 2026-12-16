@@ -1,8 +1,10 @@
 import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
   id: 'bubble-zap',
   name: 'Bubble Zap',
+  version: pkg.version,
   tagline: 'Zap bubbles before your friends do. Gold ones are worth 3!',
   emoji: '🫧',
   about:

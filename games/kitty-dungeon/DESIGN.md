@@ -9,6 +9,9 @@ In the game browser it's tagged Adventure and Spooky (`src/manifest.ts`).
 
 The idea came from issue #16.
 
+Its version is in `package.json`, read by `src/manifest.ts`. The game browser shows it in the
+game's details panel, and it's beside the game's name at the top while playing.
+
 ## A game
 
 There is one maze per game.

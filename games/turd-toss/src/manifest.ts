@@ -1,8 +1,10 @@
 import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
   id: 'turd-toss',
   name: 'Turd Toss',
+  version: pkg.version,
   tagline: 'Apes in the jungle fling poop at each other. Last ape standing wins!',
   emoji: '🐵',
   about:

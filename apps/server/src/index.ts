@@ -9,6 +9,7 @@ import { games } from './games.ts';
 import { Hub } from './hub.ts';
 import { staticHandler } from './static.ts';
 import type { Session } from './hub.ts';
+import { readBuildStamp, versionInfo } from './version.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 /** In development only the website's dev server needs to reach this. */
@@ -25,10 +26,14 @@ const hub = new Hub(games);
 /** The built website. In development Vite serves it instead, and this folder is absent. */
 const WEB_DIST = process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
 const serveWeb = existsSync(WEB_DIST) ? staticHandler(WEB_DIST) : null;
+/** The platform version, build, environment and every game's version. */
+const VERSION = JSON.stringify(versionInfo(readBuildStamp(WEB_DIST), games));
 
 const http = createServer((req, res) => {
   if (req.url === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+  } else if (req.url === '/version') {
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(VERSION);
   } else if (serveWeb) {
     serveWeb(req, res).catch(() => res.headersSent ? res.destroy() : res.writeHead(500).end());
   } else {
@@ -104,4 +109,4 @@ setInterval(() => {
   hub.newLobbies.sweep();
 }, 20_000);
 
-http.listen(PORT, HOST, () => console.log(`Lobby server on http://${HOST}:${PORT}`));
+http.listen(PORT, HOST, () => console.log(`Lobby server on http://${HOST}:${PORT}`, VERSION));

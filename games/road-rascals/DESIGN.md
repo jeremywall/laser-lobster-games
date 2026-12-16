@@ -8,6 +8,9 @@ a rubber duck...) painted in their own colour, and the camera follows yours from
 players, with bots. In the game browser it's tagged Racing and Action (`src/manifest.ts`). It came
 from issue #13; the vehicles, graphics and smoother driving came from issue #53.
 
+Its version is in `package.json`, read by `src/manifest.ts`. The game browser shows it in the
+game's details panel, and it's beside the game's name at the top while playing.
+
 ## A game
 
 One race. It's built on Bonk City's motorcycle handling and 3D set-up.

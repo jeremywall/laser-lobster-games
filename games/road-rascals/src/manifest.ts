@@ -1,8 +1,10 @@
 import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
   id: 'road-rascals',
   name: 'Road Rascals',
+  version: pkg.version,
   tagline: 'Race wacky vehicles (bathtubs, hot dogs, rubber ducks…) round the track, grab item boxes, and slip up your friends!',
   emoji: '🛁',
   about:

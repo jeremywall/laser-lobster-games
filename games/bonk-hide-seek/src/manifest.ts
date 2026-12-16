@@ -1,8 +1,10 @@
 import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
   id: 'bonk-hide-seek',
   name: 'Bonk City Hide & Seek',
+  version: pkg.version,
   tagline: 'One seeker, everyone else hides. Get tagged and you join the hunt!',
   emoji: '🙈',
   about:

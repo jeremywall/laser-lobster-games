@@ -12,7 +12,7 @@ import { HOST_GRACE_MS, LEAVE_GRACE_MS } from '../src/lobby.ts';
 let ctx: GameContext;
 let ticks = 0;
 const testGame: ServerGame = {
-  manifest: { id: 'test', name: 'Test', tagline: '', emoji: '', minPlayers: 2, maxPlayers: 8 },
+  manifest: { id: 'test', name: 'Test', version: '1.0.0', tagline: '', emoji: '', minPlayers: 2, maxPlayers: 8 },
   create(context) {
     ctx = context;
     ctx.every(1_000, () => { ticks++; });
