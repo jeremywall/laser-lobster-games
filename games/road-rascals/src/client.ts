@@ -13,6 +13,12 @@ import './style.css';
 
 /** Other karts are drawn slightly in the past, so there's always a next spot to glide to. */
 const DELAY_MS = TICK_MS * 2;
+/** Name tags: height in world units is distance times TAG_PER_UNIT, kept between TAG_MIN and TAG_MAX; hidden inside TAG_HIDE, fully shown past TAG_FADE. */
+const TAG_PER_UNIT = 0.05;
+const TAG_MIN = 0.7;
+const TAG_MAX = 1.8;
+const TAG_HIDE = 9;
+const TAG_FADE = 16;
 /** On a slow or bumpy connection the delay grows, up to this, so there's still a next spot to glide to. */
 const MAX_DELAY_MS = 350;
 /** How far a kart leans in a corner, and how far the front wheels turn, in radians. */
@@ -124,9 +130,11 @@ export const game: ClientGame<State, Action> = {
       turn: number;
       near: number | undefined;
       puff: number;
+      label?: THREE.Sprite;
       x: number;
       z: number;
     }
+    const tagPos = new THREE.Vector3();
     const karts = new Map<string, Drawn>();
     function drawnFor(k: KartView): Drawn {
       let d = karts.get(k.id);
@@ -136,14 +144,16 @@ export const game: ClientGame<State, Action> = {
         disposeAll(d.kart.root);
       }
       const color = colorOf(k.id);
+      let labelOf: THREE.Sprite | undefined;
       const kart = createKart(color, k.vehicle);
       if (k.id !== me) {
         const label = createLabel(nameOf(k.id), color);
         label.position.y = 4.8;
         kart.root.add(label);
+        labelOf = label;
       }
       scene.add(kart.root);
-      d = { kart, vehicle: k.vehicle, yaw: 0, lean: 0, turn: 0, near: undefined, puff: 0, x: NaN, z: NaN };
+      d = { kart, vehicle: k.vehicle, yaw: 0, lean: 0, turn: 0, near: undefined, puff: 0, label: labelOf, x: NaN, z: NaN };
       karts.set(k.id, d);
       return d;
     }
@@ -417,6 +427,18 @@ export const game: ClientGame<State, Action> = {
         peel.visible = !!b;
         if (b) peel.position.set(b[0], 0.3, b[1]);
       });
+
+      // Name tags keep a modest size on screen and fade out when a kart is close.
+      for (const d of karts.values()) {
+        const tag = d.label;
+        if (!tag) continue;
+        const dist = tag.getWorldPosition(tagPos).distanceTo(camera.position);
+        const size = Math.max(TAG_MIN, Math.min(TAG_MAX, dist * TAG_PER_UNIT));
+        tag.scale.set(size * 4, size, 1);
+        const fade = Math.max(0, Math.min(1, (dist - TAG_HIDE) / (TAG_FADE - TAG_HIDE)));
+        tag.visible = fade > 0;
+        (tag.material as THREE.SpriteMaterial).opacity = fade;
+      }
 
       renderer.render(scene, camera);
       drawMap(state);

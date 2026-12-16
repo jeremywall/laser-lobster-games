@@ -146,6 +146,7 @@ tunes, and a win tune.
 | Tone mapping exposure | 1.2 (ACES) | `src/client.ts` |
 | Dust puffs in the pool | 64 (36 on touch, 20 on weak machines) | `src/client.ts` |
 | Camera follow rates | yaw 3.5, position 9, look-at 10 per second | `src/client.ts` |
+| Name tag height | distance × 0.05, kept between 0.7 and 1.8 units (so a steady size on screen); hidden closer than 9 units, fading in to full by 16; none on your own kart | `src/client.ts` |
 
 The track's control points are `POINTS` in `src/track.ts`.
 
