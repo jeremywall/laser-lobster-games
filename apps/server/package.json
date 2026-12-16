@@ -17,6 +17,7 @@
     "@lobster/kitty-dungeon": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/bonk-royale": "workspace:*",
+    "@lobster/paint-party": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "@lobster/road-rascals": "workspace:*",
     "@lobster/turd-toss": "workspace:*",

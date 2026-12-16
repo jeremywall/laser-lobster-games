@@ -221,6 +221,9 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
+      '@lobster/paint-party':
+        specifier: workspace:*
+        version: link:../../games/paint-party
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -263,6 +266,9 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
+      '@lobster/paint-party':
+        specifier: workspace:*
+        version: link:../../games/paint-party
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -351,6 +357,12 @@ importers:
         version: 0.187.0
 
   games/laser-dodge:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+
+  games/paint-party:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
