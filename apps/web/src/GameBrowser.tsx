@@ -194,6 +194,11 @@ export function GameBrowser({ room }: { room: Room }) {
   const [rows] = useState(() => shelves(loadPlayed()));
   const openGame = allByName().find((g) => g.manifest.id === open)?.manifest;
   const results = query.trim() ? searchGames(query) : null;
+  // On big screens the list scrolls by itself, so start new search results at the top.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.scrollTo({ top: 0 });
+  }, [query]);
 
   return (
     <div className="browser">
@@ -205,27 +210,29 @@ export function GameBrowser({ room }: { room: Room }) {
         />
       </div>
 
-      {results ? (
-        <section className="shelf" aria-labelledby="results-title">
-          <h3 id="results-title" role="status">
-            {results.length === 0 ? `No games match “${query.trim()}”` : `${results.length} found`}
-          </h3>
-          <ul className="tile-grid">
-            {results.map(({ manifest: g }) => <li key={g.id}><GameTile game={g} onOpen={setOpen} /></li>)}
-          </ul>
-        </section>
-      ) : (
-        <>
-          <Spotlight room={room} paused={open !== null} onOpen={setOpen} />
-          {rows.map((shelf) => <ShelfRow key={shelf.title} {...shelf} onOpen={setOpen} />)}
-          <section className="shelf" aria-labelledby="all-title">
-            <h3 id="all-title">All games</h3>
+      <div className="browser-list" ref={list}>
+        {results ? (
+          <section className="shelf" aria-labelledby="results-title">
+            <h3 id="results-title" role="status">
+              {results.length === 0 ? `No games match “${query.trim()}”` : `${results.length} found`}
+            </h3>
             <ul className="tile-grid">
-              {allByName().map(({ manifest: g }) => <li key={g.id}><GameTile game={g} onOpen={setOpen} /></li>)}
+              {results.map(({ manifest: g }) => <li key={g.id}><GameTile game={g} onOpen={setOpen} /></li>)}
             </ul>
           </section>
-        </>
-      )}
+        ) : (
+          <>
+            <Spotlight room={room} paused={open !== null} onOpen={setOpen} />
+            {rows.map((shelf) => <ShelfRow key={shelf.title} {...shelf} onOpen={setOpen} />)}
+            <section className="shelf" aria-labelledby="all-title">
+              <h3 id="all-title">All games</h3>
+              <ul className="tile-grid">
+                {allByName().map(({ manifest: g }) => <li key={g.id}><GameTile game={g} onOpen={setOpen} /></li>)}
+              </ul>
+            </section>
+          </>
+        )}
+      </div>
 
       {openGame && <GameDetails key={openGame.id} game={openGame} room={room} onClose={() => setOpen(null)} />}
     </div>

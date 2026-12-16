@@ -126,7 +126,8 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-.browser { display: grid; gap: clamp(20px, 3vw, 32px); min-width: 0; margin-top: 4px; }
+.browser, .browser-list { display: grid; gap: clamp(20px, 3vw, 32px); min-width: 0; }
+.browser { margin-top: 4px; }
 .browser-search input { max-width: 420px; border-radius: 999px; }
 .browser-search input::-webkit-search-cancel-button { filter: invert(1); }
 .game-art {
@@ -253,16 +254,43 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .toast-close { border: 0; background: none; width: 40px; height: 40px; color: inherit; font-weight: 800; cursor: pointer; }
 .toast :focus-visible { outline-color: var(--ink); }
 
-/* Laptops and bigger, held landscape: the players stay on a beach down the left while the games scroll. */
+/* Laptops and bigger, held landscape: the page fills the window and never scrolls. The players stay
+   on a beach down the left, the lobby code, heading and search stay at the top, and only the game
+   list scrolls in the space that's left. */
 @media (min-width: 1100px) and (orientation: landscape) {
-  .lobby { grid-template-columns: clamp(272px, 22vw, 340px) minmax(0, 1fr); grid-template-rows: auto; }
-  .lobby-top { grid-column: 2; grid-row: 1; }
+  .lobby {
+    grid-template-columns: clamp(272px, 22vw, 340px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+    height: 100dvh; min-height: 0; overflow: hidden;
+  }
+  .lobby-top {
+    grid-column: 2; grid-row: 1; display: flex; flex-direction: column; min-height: 0;
+    padding-bottom: 0;
+  }
+  .sign { flex: none; }
+  .games, .browser { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .games > :not(.browser), .browser > :not(.browser-list) { flex: none; }
+  .browser-list {
+    flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    grid-auto-rows: max-content; /* or a banner with overflow: hidden would squash to nothing */
+    /* Room inside the scroll area for focus rings, hover lifts and shadows, so they aren't cut off. */
+    padding: 8px 10px clamp(20px, 4vw, 48px); margin: -8px -10px 0;
+  }
   .sand {
-    grid-column: 1; grid-row: 1; position: sticky; top: 0; height: 100dvh; overflow-y: auto;
+    grid-column: 1; grid-row: 1; height: 100dvh; overflow-y: auto;
     margin: 0; padding: 28px 12px 24px; border-radius: 0 40px 40px 0;
     box-shadow: 6px 0 0 #00000026; scrollbar-width: thin;
   }
   .sand ul { gap: 14px 8px; }
+}
+/* Short laptop windows: shrink the fixed top a little so the list keeps room to scroll. */
+@media (min-width: 1100px) and (orientation: landscape) and (max-height: 820px) {
+  .lobby-top { gap: 14px; padding-top: 16px; }
+  .sign { padding-block: 10px; }
+  .sign-code { font-size: clamp(2.2rem, 4vw, 3rem); }
+  .sign .hint { margin-top: 4px; }
+  .games, .browser { gap: 10px; }
+  .browser-search input { min-height: 44px; }
+  .spotlight-body { min-height: 220px; }
 }
 @media (max-width: 820px) {
   .home { grid-template-columns: 1fr; align-items: start; padding-top: 24px; }
