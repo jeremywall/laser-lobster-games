@@ -262,8 +262,11 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
     grid-column: 1; grid-row: 1; height: 100dvh; overflow-y: auto;
     margin: 0; padding: 28px 12px 24px; border-radius: 0 40px 40px 0;
     box-shadow: 6px 0 0 #00000026; scrollbar-width: thin;
+    display: flex; flex-direction: column;
   }
   .sand ul { gap: 14px 8px; }
+  /* The version line sits at the bottom of the beach, not after the last player. */
+  .sand .build-line { margin-top: auto; padding-top: 16px; }
 }
 /* Short laptop windows: shrink the fixed top a little so the list keeps room to scroll. */
 @media (min-width: 1100px) and (orientation: landscape) and (max-height: 820px) {
@@ -274,6 +277,21 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   .games, .browser { gap: 10px; }
   .browser-search { margin-top: 8px; }
   .browser-search input { min-height: 44px; }
+}
+/* Short laptop windows: tighten the player rows so a full lobby (8 players) fits the beach without
+   scrolling, with the version line still showing. Names stay readable. */
+@media (min-width: 1100px) and (orientation: landscape) and (max-height: 820px) {
+  .sand { padding-block: 16px 10px; }
+  .sand ul { gap: 8px 8px; margin-top: 8px; }
+  .bot-controls { margin-top: 8px; }
+  .player .lobster { width: 60px; margin-bottom: 2px; }
+  .player-tags { font-size: 0.8rem; min-height: 1rem; }
+  .sand .build-line { padding-top: 8px; }
+}
+@media (min-width: 1100px) and (orientation: landscape) and (max-height: 700px) {
+  .player .lobster { width: 44px; }
+  .player-tags { min-height: 0; }
+  .bot-hint { margin-top: 4px; }
 }
 /* Short laptop windows (1280 x 600 and up): squeeze the empty space on the home page so it all fits
    without scrolling. Text and tap targets keep their size. */
