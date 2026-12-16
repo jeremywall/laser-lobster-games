@@ -84,6 +84,28 @@ shoot is the only limit. Pressing R just says so.
   0.35 s back (see "How it's built").
 - **Your own rockets** never hurt you.
 
+### Where shots come from
+
+Arcs on a ring around the crosshair show which way nearby gunfire is coming from, so you can
+turn and react even when you can't see the shooter, or have the sound off (`incoming.ts`).
+
+- **What counts:** shots from other players and bots, rockets being fired, rocket blasts,
+  other people's flamethrowers, and alien lasers, fired within 60 units of you
+  (`INCOMING_RANGE`). Your own shots and blasts never count, and neither do the zone or the
+  sasquatch's swipes.
+- **Hits on you** always show, however far away the shooter is, as a thicker red arc
+  (`#ff2b2b`). Near misses are a thinner, soft amber arc (`#ffcf70`) (`INCOMING_COLORS`).
+- **Pointing:** each arc points at where the shot was fired from, or at the blast, and stays
+  pointing there as you turn and move. Straight up on the ring is ahead and straight down is
+  behind. A laser hit points back at where the laser was fired.
+- **Fading:** an arc stays full for 0.25 s (`INCOMING_HOLD`), then fades out by 1.2 s
+  (`INCOMING_FADE`). More fire from the same shooter keeps it fresh.
+- **Not flooding:** each shooter has one arc, so a stream of SMG fire is one marker, and each
+  alien's lasers are one too. A near miss doesn't turn a fresh red arc amber. There are never more
+  than 6 at once (`INCOMING_MOST`); the oldest goes first.
+- **When:** only while you're in and fighting, not while watching after you're knocked out.
+  The same with easy controls, touch and the mouse.
+
 ### Health, shield and armor
 
 - **Health:** 100. At 0 you're knocked out: you vanish in a puff of smoke and drop your best
@@ -367,6 +389,8 @@ Some sounds come from elsewhere:
 | `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
 | `cues.ts` | `GROWL_VOLUME` / `GROWL_GAP` / `GROWL_JITTER` / `SNARL_GAP` | faint 0.05, far 0.1, close 0.5 / faint 10 s, far 6 s, close 1.6 s / ±30% / 0.8 s |
 | `bot.ts` | `FLEE_REACH` | 20 |
+| `incoming.ts` | `INCOMING_RANGE` / `INCOMING_HOLD` / `INCOMING_FADE` / `INCOMING_MOST` | 60 / 0.25 s / 1.2 s / 6 arcs |
+| `incoming.ts` | `INCOMING_COLORS` | hit `#ff2b2b`, near miss `#ffcf70` |
 | `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
@@ -394,7 +418,8 @@ Some sounds come from elsewhere:
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
 - **Each state** carries what happened that tick (`shots`, `hits`, `booms`, `outs`, `pops`), so
-  browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom.
+  browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom. Each
+  blast in `booms` says whose rocket it was, so your own don't show as incoming fire.
 - **The invasion** is all on the server: `invasion.ts` has the UFOs' flight and the aliens'
   minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each alien
   remembers which UFO brought it (`ufo`), goes back up to that one, and only that UFO's aliens
@@ -467,6 +492,11 @@ Some sounds come from elsewhere:
   far away and strong near the edge, and the screen goes purple while you're outside it.
 - **Names** over heads show within 60 units, and walls hide them, so they never give away
   where someone is hiding.
+- **Incoming fire:** `IncomingFire` (`incoming.ts`) is fed every state, compares it with the
+  one before, and keeps one marker per shooter with where they fired from. It remembers where
+  each alien laser started, so a laser hit can point back at it. Each frame, `drawIncoming` in
+  `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
+  only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except the UFOs and the sasquatch.
 - **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing,
@@ -493,6 +523,9 @@ Some sounds come from elsewhere:
   Chromebook. Its look, sounds (including how loud and often the growl gets) and swipe animation are only checked by typechecking and the
   build, and its speed, damage and how often it gives up only by tests and bot games. It adds
   one model of about 45 meshes, which should be cheap, but hasn't been measured.
+- **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
+  haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
+  (size, colours, against a bright sky) is untried.
 - **House roofs:** the top of a pitched roof doesn't stop shots, because houses are solid only
   up to 5.2 units.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
