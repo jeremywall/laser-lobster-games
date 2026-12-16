@@ -41,11 +41,12 @@ export class Self {
   }
 
   /**
-   * `now` is in milliseconds. `pads` says whether bounce pads work yet. Returns the pad that
-   * threw us this step, or -1.
+   * `now` is in milliseconds. `pads` says whether bounce pads work yet. `gravity` is a share of
+   * normal, worked out the same way as the server's (see gravity.ts). Returns the pad that threw
+   * us this step, or -1.
    */
-  step(move: [number, number], dt: number, now: number, pads: boolean): number {
-    const pad = stepFlight(this.arena, this.body, this.flight, move[0], move[1], dt, now / 1000, pads);
+  step(move: [number, number], dt: number, now: number, pads: boolean, gravity = 1): number {
+    const pad = stepFlight(this.arena, this.body, this.flight, move[0], move[1], dt, now / 1000, pads, gravity);
     const { x, y, z } = this.body;
     this.past.push({ at: now, x, y, z });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();

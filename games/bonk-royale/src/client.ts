@@ -4,8 +4,9 @@ import { buildArena, canSee, PAD_RADIUS, rayHit } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
-import { cuesFor, dancing } from './cues.ts';
+import { cuesFor, dancing, gravityChange } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
+import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
@@ -818,6 +819,7 @@ export const game: ClientGame<State, Action> = {
     const pigeonLabel = el('nr-zone is-pigeon', status);
     const pirateLabel = el('nr-zone is-pirates', status);
     const discoLabel = el('nr-zone is-disco', status);
+    const gravityLabel = el('nr-zone is-gravity', status);
     const testLabel = el('nr-zone is-test', status);
     testLabel.textContent = '🧪 test';
     testLabel.title = 'The host forced something with a beta test option';
@@ -1079,6 +1081,17 @@ export const game: ClientGame<State, Action> = {
       send({ move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(view.pitch * 1000) / 1000], fire, n, view: Math.round(playback(now)) });
     }
 
+    /**
+     * Gravity for our own player, as a share of normal. We're ahead of the server by about our
+     * lag, so this works out the server's time for the step we're taking now, and uses the same
+     * gravityAt as the server, so a jump lands where the server says it does.
+     */
+    function gravityNow(now: number): number {
+      const low = latest?.lowGravity;
+      if (low === null || low === undefined || latest?.phase !== 'play') return 1;
+      return gravityAt((now - offset + lag - low) / 1000);
+    }
+
     function timeAnswer(seen: number, now: number) {
       const at = sentTimes.get(seen);
       if (at === undefined) return;
@@ -1282,7 +1295,7 @@ export const game: ClientGame<State, Action> = {
       if (self) {
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
           // Your own bounce boings straight away, not when the server hears about it.
-          const pad = self.step(move, Math.min(0.05, left), now, state.phase === 'play');
+          const pad = self.step(move, Math.min(0.05, left), now, state.phase === 'play', gravityNow(now));
           if (pad >= 0) {
             squashPad(pad);
             sounds.play('boing');
@@ -1343,8 +1356,13 @@ export const game: ClientGame<State, Action> = {
         item.rotation.y = time * 1.4 + i;
       });
       const drops = new Set<number>();
-      for (const [id, kind, x, y, z] of state.drops) {
+      for (const [id, kind, lx, ly, lz] of state.drops) {
         drops.add(id);
+        // They can fall, so they glide between updates too.
+        const db = moment.b.drops.find((d) => d[0] === id);
+        const da = moment.a.drops.find((d) => d[0] === id) ?? db;
+        const dropT = Math.min(1, moment.t);
+        const [x, y, z] = db && da ? [mix(da[2], db[2], dropT), mix(da[3], db[3], dropT), mix(da[4], db[4], dropT)] : [lx, ly, lz];
         let model = dropModels.get(id);
         if (!model) {
           model = createPickup(PICKUPS[kind] ?? 'health');
@@ -1853,6 +1871,9 @@ export const game: ClientGame<State, Action> = {
             showToast(`🪩 The disco ends in ${DISCO_WARN} s. Get back in the circle!`);
           }
           if (!state.disco && before.disco && state.phase === 'play') showToast('🪩 The disco is over. The zone hurts again!');
+          const gravity = gravityChange(before, state);
+          if (gravity === 'start') showToast('🌙 Low gravity! Jump!');
+          if (gravity === 'end') showToast('🌍 Gravity is back!');
           if (state.ufos.length > 0 && before.ufos.length === 0) {
             showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
           }
@@ -1925,6 +1946,12 @@ export const game: ClientGame<State, Action> = {
         setText(discoLabel, discoText);
         discoLabel.hidden = discoText === '';
         discoLabel.classList.toggle('is-ending', !!state.disco && state.disco <= DISCO_WARN);
+        const low = state.lowGravity;
+        const lowLeft = low === null ? 0 : (low + LOW_GRAVITY_LASTS * 1000 - state.at) / 1000;
+        const gravityText = state.phase === 'play' && low !== null && state.at >= low && lowLeft > 0
+          ? `🌙 Low gravity ${Math.ceil(lowLeft)}s` : '';
+        setText(gravityLabel, gravityText);
+        gravityLabel.hidden = gravityText === '';
         testLabel.hidden = !state.test;
 
         const seconds = Math.ceil(state.clock);

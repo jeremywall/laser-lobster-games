@@ -169,6 +169,11 @@ export interface State {
    * instead of hurting while it's on (see disco.ts).
    */
   disco: number | null;
+  /**
+   * When low gravity starts (or started), in `at` units, from a moment before it starts until a
+   * moment after it's over; null otherwise. See gravity.ts: gravity is gravityAt(seconds since).
+   */
+  lowGravity: number | null;
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */

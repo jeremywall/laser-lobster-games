@@ -28,6 +28,17 @@ export const LAUNCH = 36;
 export const CHUTE_OPENS = 3;
 /** After you land from a glide, a pad waits this long before it throws you again. */
 export const PAD_COOLDOWN = 1;
+/**
+ * In low gravity a pad throws you at most this many times as high as usual (about 54 up), so
+ * you top out high above the drop but still float back down in under 10 s.
+ */
+export const LOW_PAD_TOP = 2;
+
+/**
+ * How fast a pad throws you with gravity at `gravity` times normal. Lower gravity throws you
+ * higher, up to LOW_PAD_TOP times as high.
+ */
+export const launchSpeed = (gravity: number) => LAUNCH * Math.sqrt(Math.min(1, LOW_PAD_TOP * gravity));
 
 export interface Body {
   x: number;
@@ -44,10 +55,10 @@ export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - fr
 export const isGrounded = (a: Arena, b: Body) => b.vy <= 0 && b.y - floorAt(a, b.x, b.z, b.y) < 0.05;
 
 /**
- * `dx` and `dz` say which way to walk, and are never longer than 1 together.
- * Returns true on the step that lands on something.
+ * `dx` and `dz` say which way to walk, and are never longer than 1 together. `gravity` is a
+ * share of normal (see gravity.ts). Returns true on the step that lands on something.
  */
-export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, glide: boolean): boolean {
+export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, glide: boolean, gravity = 1): boolean {
   const [ox, oz] = [b.x, b.z];
   b.x += dx * WALK_SPEED * dt;
   b.z += dz * WALK_SPEED * dt;
@@ -59,7 +70,7 @@ export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, 
     if (down >= 0) b.y = down;
   }
   const floor = floorAt(a, b.x, b.z, b.y);
-  b.vy -= GRAVITY * dt;
+  b.vy -= GRAVITY * gravity * dt;
   if (glide) b.vy = Math.max(b.vy, -GLIDE_FALL);
   b.y += b.vy * dt;
   if (b.y > floor) return false;
@@ -82,12 +93,13 @@ export interface Flight {
 /**
  * A step of walking, plus the bounce pads. Landing from a glide packs the parachute away (no
  * fall damage, ever), the parachute opens near the top of a bounce, and stepping onto a pad
- * while `pads` is on throws you up. Returns the pad that threw you this step, or -1.
+ * while `pads` is on throws you up. `gravity` is a share of normal (see gravity.ts). Returns the
+ * pad that threw you this step, or -1.
  */
 export function stepFlight(
-  a: Arena, b: Body, f: Flight, dx: number, dz: number, dt: number, now: number, pads: boolean,
+  a: Arena, b: Body, f: Flight, dx: number, dz: number, dt: number, now: number, pads: boolean, gravity = 1,
 ): number {
-  if (stepWalk(a, b, dx, dz, dt, f.gliding)) {
+  if (stepWalk(a, b, dx, dz, dt, f.gliding, gravity)) {
     if (f.gliding || f.rising) f.padReady = now + PAD_COOLDOWN;
     f.gliding = f.rising = false;
   }
@@ -98,7 +110,7 @@ export function stepFlight(
   if (!pads || f.gliding || f.rising || now < f.padReady || !isGrounded(a, b)) return -1;
   const pad = padAt(a, b.x, b.z, b.y);
   if (pad < 0) return -1;
-  b.vy = LAUNCH;
+  b.vy = launchSpeed(gravity);
   f.rising = true;
   return pad;
 }
