@@ -47,6 +47,7 @@
   text-shadow: 0 2px 0 #000a; animation: nr-pop 0.8s ease-out forwards;
 }
 @keyframes nr-pop { to { translate: 14px -34px; opacity: 0; } }
+.nr-pop.is-shrug { color: #e0c49a; font-size: 1.05rem; white-space: nowrap; }
 
 .nr-top {
   position: absolute; inset: 10px 10px auto; display: flex; align-items: flex-start; gap: 10px; pointer-events: none;
@@ -66,6 +67,7 @@
 }
 .nr-zone.is-closing { background: #7a3cff; }
 .nr-zone.is-aliens { background: #2f8a1f; }
+.nr-zone.is-squatch { background: #7a4a22; }
 .nr-side { display: grid; justify-items: center; gap: 6px; flex: 1; justify-content: end; }
 .nr-clock {
   padding: 4px 14px; border-radius: 99px; background: #04182acc;

@@ -73,7 +73,7 @@ export interface PlayerView {
   kills: number;
   /** 1 for the winner, 2 for the last one knocked out, and so on. 0 while still in. */
   place: number;
-  /** Who knocked them out: a player id, 'zone', or '' while they're still in. */
+  /** Who knocked them out: a player id, 'zone', 'alien', 'sasquatch', or '' while they're still in. */
   by: string;
   /** The last `n` the server got from them, so their browser can work out the delay. */
   seen: number;
@@ -119,11 +119,11 @@ export interface State {
   rockets: [number, number, number, number, number, number][];
   /** What happened this tick. */
   shots: Shot[];
-  /** [by, on, damage]. `by` is 'alien' for a laser, and `on` is 'alien:<id>' for an alien. */
+  /** [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, and `on` is 'alien:<id>' for an alien. */
   hits: [string, string, number][];
   /** Rocket blasts: [x, y, z] */
   booms: [number, number, number][];
-  /** [by, on, weapon]: `by` is 'zone' or 'alien', and `weapon` is -1, when one of those did it. */
+  /** [by, on, weapon]: `by` is 'zone', 'alien' or 'sasquatch', and `weapon` is -1, when one of those did it. */
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */
   ufos: [number, number, number, number, number][];
@@ -133,6 +133,12 @@ export interface State {
   lasers: [number, number, number, number, number, number][];
   /** Aliens knocked out this tick: [by, x, y, z]. `by` is 'zone' if the zone did it. */
   pops: [string, number, number, number][];
+  /** The Forest's sasquatch, once it's out: [x, y, z, yaw, mode]. Mode 0 is roaring where it came out, 1 hunting. */
+  squatch: [number, number, number, number, number] | null;
+  /** Who the sasquatch swiped this tick. */
+  swipes: string[];
+  /** Shots, rockets or flames that hit the sasquatch this tick, and did nothing: [by, x, y, z]. */
+  shrugs: [string, number, number, number][];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
 }

@@ -8,9 +8,10 @@ import { cuesFor } from './cues.ts';
 import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
-import { createAlien, createGun, createLabel, createPerson, createPickup, createUfo, paint } from './models.ts';
+import { createAlien, createGun, createLabel, createPerson, createPickup, createSasquatch, createUfo, paint } from './models.ts';
 import type { GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
+import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { Self } from './self.ts';
 import {
   aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
@@ -264,6 +265,16 @@ function createEffects(scene: THREE.Scene) {
       add(smoke, { x, y, z, vx: ball() * 0.4, vy: 0.4, vz: ball() * 0.4, left: 0.8, size: 0.25, grow: 3, fall: 0, color: 0xc9c9c9 });
       add(fire, { x, y, z, vx: 0, vy: 0, vz: 0, left: 0.08, size: 0.2, grow: 0, fall: 0, color: 0xffb347 });
     },
+    /** A little puff of fur where a shot bounces off the sasquatch, to show it did nothing. */
+    fluff(x: number, y: number, z: number) {
+      for (let i = 0; i < 4; i++) {
+        add(smoke, {
+          x, y, z, vx: ball() * 1.2, vy: 0.6 + Math.random(), vz: ball() * 1.2, left: 0.5 + Math.random() * 0.3, size: 0.18, grow: 1.4,
+          fall: 0, color: 0xc9b39a,
+        });
+      }
+      this.sparks(x, y, z, 0x8a5a30, 3, 3);
+    },
     /** Sparks where a shot lands, or a cloud in someone's colour when they're knocked out. */
     sparks(x: number, y: number, z: number, color: number, count: number, speed = 5) {
       for (let i = 0; i < count; i++) {
@@ -347,6 +358,47 @@ function createAlienActor(scene: THREE.Scene) {
       hurt = 1;
     },
     hide,
+  };
+}
+
+/** The sasquatch, lumbering about, swiping, and flinching when shots bounce off it. */
+function createSquatchActor(scene: THREE.Scene) {
+  const root = new THREE.Group();
+  const model = createSasquatch();
+  root.add(model.group);
+  root.visible = false;
+  scene.add(root);
+  let last: { x: number; z: number } | null = null;
+  let stride = 0;
+  let pace = 0;
+  let swipe = 0;
+  let flinch = 0;
+  let roar = 0;
+  return {
+    root,
+    show(at: Spot, roaring: boolean, dt: number, time: number) {
+      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      last = { x: at.x, z: at.z };
+      stride += moved;
+      pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - pace) * (1 - Math.exp(-6 * dt));
+      swipe = Math.max(0, swipe - dt * 2.8);
+      flinch = Math.max(0, flinch - dt * 4);
+      roar += ((roaring ? 1 : 0) - roar) * (1 - Math.exp(-5 * dt));
+      root.visible = true;
+      root.position.set(at.x, at.y, at.z);
+      root.rotation.set(0, at.yaw, flinch * 0.06 * Math.sin(flinch * 25));
+      model.pose({ stride, pace, swipe, roar, time });
+    },
+    swipe() {
+      swipe = 1;
+    },
+    flinch() {
+      flinch = 1;
+    },
+    hide() {
+      root.visible = false;
+      last = null;
+    },
   };
 }
 
@@ -451,6 +503,9 @@ export const game: ClientGame<State, Action> = {
     const spareAliens: ReturnType<typeof createAlienActor>[] = [];
     const laserModels = new Map<number, THREE.Group>();
     const spareLasers: THREE.Group[] = [];
+    // The Forest's sasquatch, made the first time it comes out.
+    let squatchActor: ReturnType<typeof createSquatchActor> | null = null;
+    let squatchSpot: Spot | null = null;
 
     let arena: Arena | null = null;
     let world: World | null = null;
@@ -511,7 +566,7 @@ export const game: ClientGame<State, Action> = {
     const solo = players.length === 1;
     const infoOf = new Map(players.map((p) => [p.id, p]));
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
-    const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : '#fff');
+    const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : id === 'sasquatch' ? '#c08a4f' : '#fff');
     const touch = window.matchMedia('(pointer: coarse)').matches;
 
     const hurtTint = el('nr-hurt', wrap);
@@ -527,6 +582,7 @@ export const game: ClientGame<State, Action> = {
     const aliveLabel = el('nr-alive', status);
     const zoneLabel = el('nr-zone', status);
     const alienLabel = el('nr-zone is-aliens', status);
+    const squatchLabel = el('nr-zone is-squatch', status);
     const side = el('nr-side', top);
     const mapCanvas = el('nr-map', side, 'canvas') as HTMLCanvasElement;
     const banner = el('nr-banner', wrap);
@@ -865,6 +921,10 @@ export const game: ClientGame<State, Action> = {
               struck = true;
             }
           }
+          if (squatchSpot) {
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [squatchSpot.x, squatchSpot.y, squatchSpot.z], SQUATCH_HEIGHT, SQUATCH_RADIUS);
+            if (t !== null && t < reach) reach = t;
+          }
           target.set(eye.x + dx * reach, eye.y + dy * reach, eye.z + dz * reach);
           effects.tracer(handMuzzle(muzzle), target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
           if (reach < spec.range - 0.01) effects.sparks(target.x, target.y, target.z, struck ? 0xffe14d : 0xffffff, struck ? 6 : 4);
@@ -922,6 +982,20 @@ export const game: ClientGame<State, Action> = {
         aliens.set(b[0], {
           x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
         });
+      }
+
+      // And the sasquatch.
+      const sb = moment.b.squatch;
+      const sa = moment.a.squatch ?? sb;
+      squatchSpot = sb && sa ? {
+        x: mix(sa[0], sb[0], Math.min(1, moment.t)), y: Math.max(0, mix(sa[1], sb[1], Math.min(1, moment.t))),
+        z: mix(sa[2], sb[2], Math.min(1, moment.t)), yaw: mixAngle(sa[3], sb[3], Math.min(1, moment.t)), pitch: 0,
+      } : null;
+      if (squatchSpot && sb) {
+        squatchActor ??= createSquatchActor(scene);
+        squatchActor.show(squatchSpot, sb[4] === 0, dt, time);
+      } else {
+        squatchActor?.hide();
       }
 
       if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
@@ -1034,7 +1108,7 @@ export const game: ClientGame<State, Action> = {
 
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
-      map?.draw(zone, state.ufos, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
+      map?.draw(zone, state.ufos, squatchSpot, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
 
       // The flamethrower roar: loudest when it's yours.
       let roar = firing && WEAPONS[weapon] === 'flame' ? 1 : 0;
@@ -1246,7 +1320,8 @@ export const game: ClientGame<State, Action> = {
       if (state.phase === 'ready') return [`Dropping in… ${Math.ceil(state.clock)}`, ''];
       if (state.phase === 'play') {
         if (!mine || mine.alive) return ['', ''];
-        const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽' : nameOf(mine.by);
+        const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽'
+          : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : nameOf(mine.by);
         const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
         return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
       }
@@ -1267,6 +1342,8 @@ export const game: ClientGame<State, Action> = {
         line.append('The zone got ');
       } else if (by === 'alien') {
         line.append('👽 An alien got ');
+      } else if (by === 'sasquatch') {
+        line.append('🦶 The sasquatch got ');
       } else {
         el('', line, 'b').textContent = nameOf(by);
         line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
@@ -1276,7 +1353,7 @@ export const game: ClientGame<State, Action> = {
       window.setTimeout(() => line.remove(), 6000);
     }
 
-    function popNumber(damage: number) {
+    function popNumber(damage: number | string) {
       const node = el('nr-pop', pops);
       node.textContent = String(damage);
       node.style.left = `${20 + Math.random() * 20}px`;
@@ -1373,6 +1450,19 @@ export const game: ClientGame<State, Action> = {
             effects.sparks(x, y + 0.8, z, 0x7dff6a, 20, 6);
             if (by === me) showMarker(true);
           }
+          // Shots bounce off the sasquatch's fur and do nothing.
+          let shrugged = false;
+          for (const [by, x, y, z] of state.shrugs) {
+            effects.fluff(x, y, z);
+            if (by === me) shrugged = true;
+          }
+          if (state.shrugs.length > 0) squatchActor?.flinch();
+          if (shrugged && !pops.querySelector('.is-shrug')) {
+            popNumber('No effect!');
+            pops.lastElementChild?.classList.add('is-shrug');
+          }
+          if (state.swipes.length > 0) squatchActor?.swipe();
+          if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
           if (state.ufos.length > 0 && before.ufos.length === 0) {
             showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
           }
@@ -1430,6 +1520,9 @@ export const game: ClientGame<State, Action> = {
               : leaving > 0 ? (leaving === 1 ? '👽 UFO leaving' : `👽 ${leaving} UFOs leaving`) : '';
         setText(alienLabel, alienText);
         alienLabel.hidden = alienText === '';
+        const squatchText = state.phase === 'play' && state.squatch ? '🦶 Sasquatch!' : '';
+        setText(squatchLabel, squatchText);
+        squatchLabel.hidden = squatchText === '';
 
         const seconds = Math.ceil(state.clock);
         if (before && state.phase === 'ready' && seconds <= 3 && seconds >= 1 && Math.ceil(before.clock) !== seconds) sounds.play('tick');
