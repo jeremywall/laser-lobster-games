@@ -7,7 +7,7 @@ import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
-import { ALIEN_HEIGHT, ALIEN_HP } from './invasion.ts';
+import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import { createAlien, createGun, createLabel, createPerson, createPickup, createUfo, paint } from './models.ts';
 import type { GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
@@ -440,9 +440,13 @@ export const game: ClientGame<State, Action> = {
     const rocketModels = new Map<number, THREE.Group>();
     const dropModels = new Map<number, THREE.Group>();
     // The surprise invasion. Aliens and lasers come and go, so their models are kept and reused.
-    const ufoModel = createUfo();
-    ufoModel.group.visible = false;
-    scene.add(ufoModel.group);
+    const spareUfos = Array.from({ length: MOST_UFOS }, () => {
+      const model = createUfo();
+      model.group.visible = false;
+      scene.add(model.group);
+      return model;
+    });
+    const ufoModels = new Map<number, ReturnType<typeof createUfo>>();
     const alienActors = new Map<number, ReturnType<typeof createAlienActor>>();
     const spareAliens: ReturnType<typeof createAlienActor>[] = [];
     const laserModels = new Map<number, THREE.Group>();
@@ -1030,7 +1034,7 @@ export const game: ClientGame<State, Action> = {
 
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
-      map?.draw(zone, state.ufo, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
+      map?.draw(zone, state.ufos, self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null);
 
       // The flamethrower roar: loudest when it's yours.
       let roar = firing && WEAPONS[weapon] === 'flame' ? 1 : 0;
@@ -1055,17 +1059,29 @@ export const game: ClientGame<State, Action> = {
     let watchingSpot: Spot | null = null;
     let zoomedIn = false;
 
-    /** The UFO, its aliens, and their laser bolts. */
+    /** The UFOs, their aliens, and their laser bolts. */
     function drawInvasion(moment: ReturnType<typeof around>, aliens: Map<number, Spot>, dt: number, time: number) {
       const t = Math.min(1, moment.t);
-      const b = moment.b.ufo;
-      const a = moment.a.ufo ?? b;
-      ufoModel.group.visible = !!b;
-      if (a && b) {
-        const y = mix(a[1], b[1], t);
-        ufoModel.group.position.set(mix(a[0], b[0], t), y, mix(a[2], b[2], t));
-        ufoModel.group.rotation.z = Math.sin(time * 0.9) * 0.04;
-        ufoModel.update(time, b[3] === 1 || b[3] === 3 ? 1 : 0, y);
+      for (const [id, model] of ufoModels) {
+        if (moment.b.ufos.some((u) => u[0] === id)) continue;
+        model.group.visible = false;
+        ufoModels.delete(id);
+        spareUfos.push(model);
+      }
+      for (const b of moment.b.ufos) {
+        const a = moment.a.ufos.find((u) => u[0] === b[0]) ?? b;
+        let model = ufoModels.get(b[0]);
+        if (!model) {
+          model = spareUfos.pop() ?? createUfo();
+          if (!model.group.parent) scene.add(model.group);
+          ufoModels.set(b[0], model);
+        }
+        const y = mix(a[2], b[2], t);
+        model.group.visible = true;
+        model.group.position.set(mix(a[1], b[1], t), y, mix(a[3], b[3], t));
+        // Each wobbles a little out of step with the others.
+        model.group.rotation.z = Math.sin(time * 0.9 + b[0]) * 0.04;
+        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y);
       }
 
       const near = watchingSpot ?? shown;
@@ -1357,7 +1373,9 @@ export const game: ClientGame<State, Action> = {
             effects.sparks(x, y + 0.8, z, 0x7dff6a, 20, 6);
             if (by === me) showMarker(true);
           }
-          if (state.ufo && !before.ufo) showToast('👽 UFO incoming!');
+          if (state.ufos.length > 0 && before.ufos.length === 0) {
+            showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
+          }
           for (const [by, on, w] of state.outs) {
             addFeed(by, on, w);
             const p = state.players.find((q) => q.id === on);
@@ -1404,11 +1422,12 @@ export const game: ClientGame<State, Action> = {
         setText(zoneLabel, zoneText);
         if (zoneText === '') zoneLabel.hidden = true;
         const aliensLeft = state.aliens.filter((a) => a[6] !== 2).length;
-        const ufoStage = state.ufo?.[3] ?? -1;
+        const coming = state.ufos.filter((u) => u[4] === 0).length;
+        const leaving = state.ufos.filter((u) => u[4] >= 3).length;
         const alienText = state.phase !== 'play' ? ''
-          : ufoStage === 0 ? '👽 UFO incoming!'
+          : coming > 0 ? (coming === 1 ? '👽 UFO incoming!' : `👽 ${coming} UFOs incoming!`)
             : aliensLeft > 0 ? `👽 ${aliensLeft} alien${aliensLeft === 1 ? '' : 's'}`
-              : ufoStage >= 3 ? '👽 UFO leaving' : '';
+              : leaving > 0 ? (leaving === 1 ? '👽 UFO leaving' : `👽 ${leaving} UFOs leaving`) : '';
         setText(alienLabel, alienText);
         alienLabel.hidden = alienText === '';
 

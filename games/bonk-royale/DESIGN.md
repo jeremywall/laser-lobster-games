@@ -25,7 +25,7 @@ game's details panel, and it's beside the game's name at the top while playing.
 - **Alone:** with one player it's about surviving. The game ends when you're knocked out or
   time runs out, and you win if you're still standing.
 - **Aliens** never count as standing, and knocking them out doesn't count toward winning
-  (see "The UFO").
+  (see "The UFOs").
 
 ## The vote
 
@@ -119,25 +119,40 @@ used to, so the zone is gone after 315 s instead of 210 s.
 | 270–315 s | Shrinks to nothing | 20 a second |
 | After 315 s | Gone | 25 a second |
 
-### The UFO
+### The UFOs
 
-A surprise alien invasion in about **1 game in 3** (`UFO_CHANCE`). Whether it comes, and when,
-is picked at random when the map is built (`ufoMoment` in `invasion.ts`).
+A surprise alien invasion in about **1 game in 3** (`UFO_CHANCE`). Whether it comes, when, and
+how many UFOs it brings are picked at random when the map is built (`ufoMoment` and `ufoCount`
+in `invasion.ts`).
 
+- **How many:** 1 UFO (50%), 2 (35%) or 3 (15%) (`UFO_COUNTS`). They all arrive at the same
+  moment, and each one is on its own from then on.
 - **When:** at a random moment between 30 s and 180 s into the fight (`UFO_WINDOW`), so never
   in the first 30 s, and never once the zone is small (its edge is still at least 84 units out by then).
-  It comes at most once a game.
-- **Heads-up:** everyone hears a spooky wobbling whistle, sees "👽 UFO incoming!", and the
-  minimap shows a pulsing green saucer. While it's here, a green label under the zone timer
-  says how many aliens are left, and anyone an alien knocks out shows in the feed as
-  "👽 An alien got …".
-- **Arriving:** a giant saucer, 18 units across with spinning coloured lights round its rim,
-  flies in over 5 s to hover 45 units up over a random open spot inside the next safe circle.
-- **Beaming down:** a glowing green beam comes on, and one alien floats down it every 0.6 s:
-  4 aliens with 1–2 people still in, 5 with 3–5, and 6 with 6 or more (`alienCount`).
-- **Leaving:** once every alien is knocked out, or 60 s after it started beaming (`UFO_STAYS`),
-  the beam comes back on and any aliens left float up into it. Then it flies away over 5 s,
-  with a rising whoosh.
+  An invasion comes at most once a game.
+- **Heads-up:** everyone hears a spooky wobbling whistle and sees "👽 UFO incoming!" (or
+  "👽 3 UFOs incoming!"), and the minimap shows a pulsing green saucer for each UFO. While
+  they're here, a green label under the zone timer says how many aliens are left in all, and
+  anyone an alien knocks out shows in the feed as "👽 An alien got …".
+- **Arriving:** each is a giant saucer, 18 units across with spinning coloured lights round its
+  rim. It flies in over 5 s from its own direction to hover 45 units up over a random open spot
+  inside the next safe circle. Each UFO's spot is at least 40 units from the others
+  (`UFO_APART`), so they cover different parts of the map. If the circle is too crowded for
+  that, it takes the furthest spot it found, and it may be nudged a few units off a building.
+- **Beaming down:** a glowing green beam comes on under each UFO, and one alien floats down
+  each beam every 0.6 s. One UFO brings 4 aliens with 1–2 people still in, 5 with 3–5, and 6
+  with 6 or more (`alienCount`). Each UFO after the first adds 60% of that, shared evenly
+  between them, and there are never more than 12 in all (`alienGroups`, `ALIEN_CAP`):
+
+  | People still in | 1 UFO | 2 UFOs | 3 UFOs |
+  |---|---|---|---|
+  | 1–2 | 4 | 3 + 3 | 3 + 3 + 3 |
+  | 3–5 | 5 | 4 + 4 | 4 + 4 + 3 |
+  | 6 or more | 6 | 5 + 5 | 4 + 4 + 4 |
+
+- **Leaving:** each UFO leaves on its own, once all its own aliens are knocked out, or 60 s
+  after it started beaming (`UFO_STAYS`). Its beam comes back on and any of its aliens left
+  float up into it. Then it flies away over 5 s, with a rising whoosh.
 
 **The aliens** are little green aliens with big heads, large black eyes, and a laser gun.
 
@@ -220,7 +235,7 @@ the next to work out what happened:
 - rocket blasts (quieter far away) and other people's shots nearby
 - the zone starting to shrink
 - the end: a fanfare if you won
-- the UFO arriving (a spooky wobbling whistle over a low hum, heard by everyone) and leaving
+- UFOs arriving (once, however many come; a spooky wobbling whistle over a low hum, heard by everyone) and leaving
   (a rising whistle and whoosh)
 - alien lasers fired within 45 units (a "pew"), and aliens popping nearby or by your hand
   (a cartoon bloop)
@@ -250,9 +265,11 @@ Some sounds come from elsewhere:
 | `bot.ts` | `WOBBLE_START` / `WOBBLE_BEST` / `SIGHT` / `LOOT_REACH` | 0.13 / 0.045 rad / 75 / 60 |
 | `bot.ts` | `DODGE_REACH` / `DODGE_SHARE` | 14 / 0.6 of lasers |
 | `invasion.ts` | `UFO_CHANCE` / `UFO_WINDOW` | 1 in 3 / 30–180 s into the fight |
+| `invasion.ts` | `UFO_COUNTS` / `UFO_APART` | 1 UFO 50%, 2 35%, 3 15% / 40 units apart |
 | `invasion.ts` | `UFO_HEIGHT` / `UFO_ARRIVE` / `UFO_STAYS` / `UFO_LEAVE` | 45 / 5 s / 60 s / 5 s |
 | `invasion.ts` | `UFO_SPOT` / `BEAM_EVERY` / `BEAM_SPEED` | 0.6 of the next circle / 0.6 s / 14 a second |
-| `invasion.ts` | `alienCount` | 4, 5 from 3 people, 6 from 6 people |
+| `invasion.ts` | `alienCount` | 4, 5 from 3 people, 6 from 6 people, for one UFO |
+| `invasion.ts` | `EXTRA_UFO_ALIENS` / `ALIEN_CAP` | each extra UFO adds 0.6 of one UFO's aliens / 12 in all |
 | `invasion.ts` | `ALIEN_HP` / `ALIEN_HEIGHT` / `ALIEN_GUN` / `ALIEN_SPEED` / `ALIEN_KEEP` | 60 / 1.5 / 0.7 / 0.65 of walking / 9 |
 | `invasion.ts` | `ALIEN_SIGHT` / `ALIEN_REACTION` / `ALIEN_EVERY` / `ALIEN_WOBBLE` / `ALIEN_LEAD` | 50 / 0.8–1.4 s / 1–1.6 s / 0.05 rad / 0.6 |
 | `invasion.ts` | `LASER_DAMAGE` / `LASER_SPEED` / `LASER_LASTS` | 10 / 26 / 2.2 s |
@@ -281,9 +298,11 @@ Some sounds come from elsewhere:
   they were then, up to 0.35 s back.
 - **Each state** carries what happened that tick (`shots`, `hits`, `booms`, `outs`, `pops`), so
   browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom.
-- **The invasion** is all on the server: `invasion.ts` has the UFO's flight and the aliens'
-  minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each state
-  carries `ufo`, `aliens` and `lasers`. In `hits` and `outs`, a laser shows up as `by: 'alien'`;
+- **The invasion** is all on the server: `invasion.ts` has the UFOs' flight and the aliens'
+  minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each alien
+  remembers which UFO brought it (`ufo`), goes back up to that one, and only that UFO's aliens
+  decide when it leaves. Each state carries `ufos` (with ids, so browsers can tell them apart),
+  `aliens` and `lasers`. In `hits` and `outs`, a laser shows up as `by: 'alien'`;
   a hit on an alien shows up as `on: 'alien:<id>'`. Shots at aliens are checked back in time
   like shots at people. Aliens and bots find their way with the same `findWay` (`physics.ts`).
 
@@ -303,7 +322,7 @@ Some sounds come from elsewhere:
   arrive.
 - **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
   they keep going in a straight line for up to one tick.
-- **Rockets**, aliens, laser bolts and the UFO glide between updates the same way.
+- **Rockets**, aliens, laser bolts and the UFOs glide between updates the same way.
 
 ### Drawing
 
@@ -330,9 +349,10 @@ Some sounds come from elsewhere:
   their place in the lobby: a helmet with goggles, a propeller beanie (it spins), a party hat,
   a viking helmet, a cowboy hat or a chef's hat. Hats are only for show and don't change hits.
 - **Guns** are metal with bright toy-coloured bits: orange tips, grips and stripes.
-- **Aliens and the UFO** (`createAlien` and `createUfo` in `models.ts`) are built from simple
+- **Aliens and the UFOs** (`createAlien` and `createUfo` in `models.ts`) are built from simple
   shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
-  Alien and laser models are kept and reused rather than built for each one.
+  Three UFO models are built up front and shared out to the UFOs that come; their bulbs share
+  one material per colour. Alien and laser models are kept and reused rather than built for each one.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -340,7 +360,7 @@ Some sounds come from elsewhere:
 - **Names** over heads show within 60 units, and walls hide them, so they never give away
   where someone is hiding.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
-  else shows on it, except the UFO.
+  else shows on it, except the UFOs.
 - **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing,
   no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
 
@@ -358,7 +378,9 @@ Some sounds come from elsewhere:
   the real client states from a `Match`. Laser bolts and the green puffs weren't seen there,
   and nothing about the invasion has been heard or tried on a phone or Chromebook. How hard the
   aliens are hasn't been tried by people either: in bot games the bots usually knock all the
-  aliens out within 30 s, and the aliens land only about 1 laser in 6.
+  aliens out within 30 s, and the aliens land only about 1 laser in 6. Two or three UFOs at
+  once (up to 12 aliens) haven't been drawn in a browser at all yet, nor tried on a phone or
+  Chromebook.
 - **House roofs:** the top of a pitched roof doesn't stop shots, because houses are solid only
   up to 5.2 units.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
