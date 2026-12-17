@@ -482,6 +482,34 @@ export function waves(): THREE.Texture {
   return texture(c, false);
 }
 
+/**
+ * HD: broken white foam, for where the sea meets the sand: thick along the bottom edge (the
+ * shore), in patches, thinning out to nothing at the top. Wraps sideways. Used as an alpha map.
+ */
+export function foam(): THREE.Texture {
+  const t = texture(canvas(256, 19, (g, s, r) => {
+    g.fillStyle = 'black';
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 1400; i++) {
+      // Most blobs near the bottom, fewer and fainter further up.
+      const up = Math.pow(r(), 2.2);
+      const y = s * (1 - up * 0.9);
+      const x = r() * s;
+      const v = Math.floor(255 * (1 - up) * (0.6 + r() * 0.4));
+      g.fillStyle = grey(v, 0.85);
+      const rx = 3 + r() * 9;
+      const ry = 1.5 + r() * 3;
+      for (const dx of [-s, 0, s]) {
+        g.beginPath();
+        g.ellipse(x + dx, y, rx, ry, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }), false);
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
 /** A tuft of grass blades on a clear background, for little clumps scattered on lawns. */
 export function tuft(): THREE.Texture {
   const t = texture(canvas(128, 16, (g, s, r) => {

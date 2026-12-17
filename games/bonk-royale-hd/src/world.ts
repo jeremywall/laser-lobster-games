@@ -16,6 +16,47 @@ const unindexed = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g);
 const CHUNK = 105;
 /** Grass tufts further away than this aren't drawn. */
 const TUFT_RANGE = 95;
+/** HD: how far tree tops and grass tufts sway in the wind, at their tips, in units. */
+export const LEAF_SWAY = 0.16;
+export const GRASS_SWAY = 0.08;
+/** HD: how far the foam where the sea meets the sand washes in and out, as a share of its width. */
+const FOAM_WASH = 0.12;
+
+/**
+ * HD: makes a material's corners sway in the wind, the more the higher they are above where the
+ * thing stands (from \`from\` to \`to\` up, before it's scaled). Neighbours sway together and gusts
+ * roll across the map. Done on the graphics card, so it costs nothing on the main thread.
+ */
+function sway(material: THREE.Material, time: { value: number }, amount: number, from: number, to: number, key: string, lawn = false): void {
+  material.onBeforeCompile = (shader) => {
+    // Grass is lit like the lawn it grows on, from above, on both sides of every blade, so a tuft
+    // with the sun behind it isn't a dark smudge.
+    if (lawn) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3( 0.0, 1.0, 0.0 );');
+    if (lawn) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize( vNormal );');
+    shader.uniforms.uWindTime = time;
+    shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        vec3 root = vec3(0.0);
+        #ifdef USE_INSTANCING
+          root = instanceMatrix[3].xyz;
+        #endif
+        root = (modelMatrix * vec4(root, 1.0)).xyz;
+        float bend = smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, transformed.y);
+        float phase = root.x * 0.21 + root.z * 0.17;
+        float gust = 0.55 + 0.45 * sin(uWindTime * 0.35 + root.x * 0.013 + root.z * 0.009);
+        float s = sin(uWindTime * 1.7 + phase) * 0.75 + sin(uWindTime * 3.9 + phase * 2.3 + transformed.y) * 0.25;
+        transformed.xz += vec2(s, s * 0.6) * ${amount.toFixed(3)} * bend * gust;
+      }`);
+  };
+  material.customProgramCacheKey = () => key;
+}
+
+/** A material's shadow that sways with it, so the shadows on itself stay put. */
+function swayingShadow(time: { value: number }, amount: number, from: number, to: number, key: string): THREE.MeshDepthMaterial {
+  const depth = new THREE.MeshDepthMaterial();
+  sway(depth, time, amount, from, to, key);
+  return depth;
+}
 const chunkOf = (x: number, z: number) => `${Math.floor((x + HALF) / CHUNK)},${Math.floor((z + HALF) / CHUNK)}`;
 /** Splits things up by the chunk they're in. */
 function byChunk<T>(list: readonly T[], where: (item: T) => [number, number]): T[][] {
@@ -334,6 +375,10 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   const far = 700;
   let water: THREE.Mesh | null = null;
   let waterNormals: THREE.Texture | null = null;
+  let foam: THREE.Mesh | null = null;
+  let foamMap: THREE.Texture | null = null;
+  /** Seconds, for the wind and the waves, which move on the graphics card. */
+  const clock = { value: 0 };
   const baseGrass = arena.kind === 'suburbs' || arena.kind === 'forest';
   const groundSurface = { base: baseGrass ? look.grass : look.dirt, road: look.asphalt, sidewalk: look.paving, lawn: look.grass, sand: look.sand, path: look.gravel };
   if (arena.round) {
@@ -346,9 +391,39 @@ export function createWorld(arena: Arena, fancy: boolean): World {
         normalMap: waterNormals, normalScale: new THREE.Vector2(0.45, 0.45),
       }),
     );
+    // HD: a second, smaller set of ripples drifts across the first, so the sea never looks tiled.
+    const waterMaterial = water.material as THREE.MeshStandardMaterial;
+    waterMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uWaveTime = clock;
+      shader.fragmentShader = 'uniform float uWaveTime;\n' + shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        THREE.ShaderChunk.normal_fragment_maps.replace(
+          'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+          `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+          vec3 mapN2 = texture2D( normalMap, vNormalMapUv * 2.3 + vec2( uWaveTime * -0.007, uWaveTime * 0.005 ) ).xyz * 2.0 - 1.0;
+          mapN = normalize( vec3( mapN.xy + mapN2.xy * 0.6, mapN.z * mapN2.z ) );`,
+        ),
+      );
+    };
+    waterMaterial.customProgramCacheKey = () => 'hd-water';
     water.position.y = -0.6;
     water.receiveShadow = true;
     world.add(water);
+    // HD: white foam where the waves meet the sand, washing in and out.
+    foamMap = surfaces.foam();
+    const inner = SHORE + 9;
+    const outer = SHORE + 16;
+    const around = 360;
+    const ring = new THREE.RingGeometry(inner, outer, around, 1);
+    const uv = ring.getAttribute('uv');
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, ((k % (around + 1)) / around) * 70, Math.floor(k / (around + 1)));
+    foam = new THREE.Mesh(
+      ring.rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: foamMap, transparent: true, depthWrite: false, roughness: 0.9 }),
+    );
+    foam.position.y = -0.56;
+    foam.renderOrder = 1;
+    world.add(foam);
     // Round ground has 0 to 1 texture coordinates, so it needs its own, repeated copies.
     const disc = (radius: number, y: number, color: number, surface: Surface, repeat: number) => {
       const map = surface.map.clone();
@@ -730,6 +805,9 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   leafMap.repeat.set(3, 3);
   leafMap.needsUpdate = true;
   const leafMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true, map: leafMap, bumpMap: leafMap, bumpScale: 3 });
+  // HD: tree tops sway in the wind; trunks stay put.
+  sway(leafMaterial, clock, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
+  const leafShadow = swayingShadow(clock, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow');
   function plant(kind: 'pine' | 'round' | 'palm', trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[]) {
     let n = 0;
     for (const list of byChunk(arena.trees.filter((t) => t.kind === kind), (t) => [t.x, t.z])) {
@@ -749,6 +827,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
         crowns.setMatrixAt(k, spot.matrix);
         crowns.setColorAt(k, color.set(tints[i % tints.length]!).multiplyScalar(0.85 + ((i * 37) % 30) / 100));
       });
+      crowns.customDepthMaterial = leafShadow;
       for (const mesh of [trunks, crowns]) {
         mesh.castShadow = mesh.receiveShadow = true;
         addPart(mesh);
@@ -823,6 +902,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
         map: surfaces.tuft(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
         color: arena.kind === 'forest' ? 0x9fb08a : 0xd8e8c0,
       });
+      sway(tuftMaterial, clock, GRASS_SWAY, 0, 0.42, 'hd-tufts', true);
       for (const group of byChunk(spots, (p) => p)) {
         const tufts = new THREE.InstancedMesh(blades, tuftMaterial, group.length);
         group.forEach(([x, z], i) => {
@@ -872,8 +952,14 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       for (const p of parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) - p.r < p.range;
     },
     update(time) {
+      clock.value = time;
       if (water) water.position.y = -0.6 + Math.sin(time * 0.8) * 0.08;
       if (waterNormals) waterNormals.offset.set(time * 0.004, time * 0.0025);
+      if (foam && foamMap) {
+        foam.position.y = -0.56 + Math.sin(time * 0.8) * 0.08;
+        foamMap.offset.set(time * 0.003, Math.sin(time * 0.8) * FOAM_WASH);
+        (foam.material as THREE.MeshStandardMaterial).opacity = 0.8 + Math.sin(time * 0.8 + 1) * 0.15;
+      }
       if (clouds) clouds.rotation.y = time * 0.002;
     },
     environment(renderer) {
@@ -895,6 +981,7 @@ export function disposeAll(root: THREE.Object3D): void {
     geometry?.dispose();
     for (const m of material ? [material].flat() : []) {
       (m as THREE.MeshStandardMaterial).map?.dispose();
+      (m as THREE.MeshStandardMaterial).alphaMap?.dispose();
       m.dispose();
     }
     if (node instanceof THREE.InstancedMesh) node.dispose();
