@@ -981,7 +981,7 @@ export class Match {
       const c = { ...this.chest, y: groundAt(arena, this.chest.x, this.chest.z) };
       if (!this.chestWashed && isCaught(wave.side, front, c)) this.chestWashed = true;
       if (this.chestWashed) {
-        if (!carry(arena, c, wave.side, front, 1.2)) this.chestWashed = false;
+        if (!carry(arena, c, wave.side, front, 1.2) || groundAt(arena, c.x, c.z) >= TSUNAMI_DEPTH) this.chestWashed = false;
         this.chest = { x: c.x, z: c.z };
       }
     }
