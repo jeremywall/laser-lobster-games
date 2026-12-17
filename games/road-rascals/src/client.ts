@@ -101,7 +101,7 @@ export const game: ClientGame<State, Action> = {
     const nameOf = (id: string) => byId.get(id)?.name ?? '?';
     const colorOf = (id: string) => byId.get(id)?.color ?? '#fff';
 
-    // --- Touch or keyboard? Whichever you used last. ---
+    // --- Touch, keyboard or controller? Whichever you used last. ---
     let touching = window.matchMedia('(pointer: coarse)').matches;
     const setTouch = (on: boolean) => {
       touching = on;
@@ -310,6 +310,7 @@ export const game: ClientGame<State, Action> = {
       const state = latest;
       const mine = state.karts.find((k) => k.id === me);
       controls.update(dt);
+      if (controls.pad && touching) setTouch(false);
       const drive = controls.drive;
       if (driving(state, mine)) sendDrive(drive, now);
       else if (state.phase !== 'play') sendDrive([0, 0], now);
@@ -533,6 +534,7 @@ export const game: ClientGame<State, Action> = {
     function helpText(state: State, mine: KartView | undefined): string {
       if (!mine) return '';
       if (state.phase === 'ready') {
+        if (controls.pad) return 'Steer with the stick. A (✕) or RT is gas, B (○) or LT brakes. LB uses your item.';
         return touching
           ? 'Steer with ◀ ▶. Tap the box to use your item.'
           : 'Arrow keys drive (↑ gas, ↓ brake). Space or Enter uses your item.';
