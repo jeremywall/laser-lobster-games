@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { shownTestOptions } from '@lobster/game-sdk';
 import type { GameContext, GameInstance, GameManifest, GameResult, Player, ServerGame } from '@lobster/game-sdk';
 import { COLORS, MAX_PLAYERS } from '@lobster/protocol';
 import type { ErrorCode, ServerMessage, LobbySnapshot } from '@lobster/protocol';
@@ -23,15 +24,16 @@ interface Member extends Player {
 }
 
 /**
- * The test options a game gets: only the manifest's own keys and choices, leaving out defaults.
- * Always empty when test tools are off, whatever a browser sent.
+ * The test options a game gets: only the manifest's own keys and choices, leaving out defaults
+ * and options whose `needs` aren't met (the panel hides those). Always empty when test tools are
+ * off, whatever a browser sent.
  */
 export function pickTestOptions(
   manifest: GameManifest, sent: Readonly<Record<string, string>> | undefined, testTools: boolean,
 ): Record<string, string> {
   const picked: Record<string, string> = {};
   if (!testTools || !sent) return picked;
-  for (const option of manifest.testOptions ?? []) {
+  for (const option of shownTestOptions(manifest.testOptions ?? [], sent)) {
     const value = Object.hasOwn(sent, option.key) ? sent[option.key] : undefined;
     const known = option.choices.findIndex((c) => c.value === value);
     if (known > 0) picked[option.key] = value!;

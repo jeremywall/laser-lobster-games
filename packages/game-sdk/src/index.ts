@@ -61,8 +61,23 @@ export interface TestOption {
   label: string;
   /** The first choice is the default, and must mean normal play. */
   choices: { value: string; label: string }[];
-  /** A note shown beside the option while option `key` isn't one of `values`. */
-  needs?: { key: string; values: string[]; note: string };
+  /**
+   * Only offer this option while the earlier option `key` is one of `values`, such as an event
+   * that only happens on one map. Otherwise the panel hides it and the game never gets it.
+   */
+  needs?: { key: string; values: string[] };
+}
+
+/**
+ * The test options to offer for these picks: those whose `needs` are met. A missing pick counts
+ * as that option's default.
+ */
+export function shownTestOptions(options: readonly TestOption[], picks: Readonly<Record<string, string>>): TestOption[] {
+  const valueOf = (key: string) => {
+    const o = options.find((n) => n.key === key);
+    return (Object.hasOwn(picks, key) ? picks[key] : undefined) ?? o?.choices[0]?.value;
+  };
+  return options.filter((o) => !o.needs || o.needs.values.includes(valueOf(o.needs.key) ?? ''));
 }
 
 export interface GameResult {
