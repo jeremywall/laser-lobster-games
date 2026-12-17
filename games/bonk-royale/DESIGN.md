@@ -150,6 +150,12 @@ shoot is the only limit. Pressing R just says so.
   the head. It's a little generous, so hits feel fair.
 - **Delay:** shots are checked against where people were on the shooter's screen, up to
   0.35 s back (see "How it's built").
+- **Aiming (controller only):** holding L2 brings the gun up to the middle of the view and
+  narrows the view a little (to 80%). While it's up you walk at half speed (`AIM_WALK`), and
+  shots wander only 40% as far (`AIM_STEADY`: the SMG to 0.014 rad, the shotgun to 0.036 rad)
+  and kick the view up only 40% as much. The flamethrower's cone stays as wide. With the sniper,
+  L2 zooms the scope as well. The server slows you and steadies the shots; your browser does the
+  same for its own prediction.
 - **Your own rockets** never hurt you.
 - **Low gravity:** rockets fired then fly 1.5 times as far (300) before they blow up by themselves.
 
@@ -706,7 +712,8 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
   pad. Plug one in or pair it and press any button; no setup.
   - Left stick moves, right stick aims (gently at small pushes, faster at full tilt; slower
     while zoomed).
-  - R2 fires (hold), L2 zooms with the sniper.
+  - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
+    steadier (see "Weapons"), and with the sniper it zooms.
   - ✕ jumps. □ is reload, which just makes the joke.
   - L1 and R1, or the d-pad's left and right, swap weapons.
   - In the map vote, L1 and R1 (or the d-pad) move along the maps and ✕ votes.
@@ -1020,6 +1027,8 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `client.ts` | `PAD_TURN` / `PAD_TILT` | 3.2 / 2.2 radians a second at full tilt, curved (squared) and scaled by zoom |
 | `gamepad.ts` | `DEADZONE` / `TRIGGER` | 0.15 of a stick's travel / 0.3 of a trigger's |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
+| `shared.ts` | `AIM_WALK` / `AIM_STEADY` | aiming with L2: 0.5 of walking speed / 0.4 of the spread and kick |
+| `client.ts` | `AIM_FOV` | aiming with L2 narrows the view to 0.8 of it |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
 | `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 70 |
@@ -1036,9 +1045,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
   the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
   everyone, stamped with `at`, the time the tick was due.
-- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, n, view }`, at most
-  every 50 ms and at least every 400 ms while moving or firing. The server fires on its own
-  clock while `fire` is held. Shots never save up while you're not firing.
+- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, aiming, n, view }`,
+  at most every 50 ms and at least every 400 ms while moving or firing. The server fires on its
+  own clock while `fire` is held. Shots never save up while you're not firing. While `aiming`
+  (L2) is held, the server scales `move` by `AIM_WALK` and the spread by `AIM_STEADY`
+  (`spreadOf` in `shared.ts`), and the browser scales its own predicted walk the same way.
 - **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
   A ray only checks things that are near its path, so the big maps stay quick. On a map with

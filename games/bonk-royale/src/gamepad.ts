@@ -2,7 +2,7 @@
  * Game controllers, laid out like a console battle royale on a PlayStation pad.
  *
  * - Left stick moves, right stick aims.
- * - R2 fires, L2 zooms the sniper.
+ * - R2 fires. L2 aims: the gun comes up, you walk slower and shoot steadier, and the sniper zooms.
  * - Cross jumps. Square is reload, which only makes a joke.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  *
@@ -48,6 +48,8 @@ export interface PadState {
   look: [number, number];
   firing: boolean;
   zooming: boolean;
+  /** Holding the gun up to aim (L2), which slows walking and steadies shots. */
+  aiming: boolean;
   /** Which buttons are down, by number. */
   down: Set<number>;
 }
@@ -90,6 +92,7 @@ export function readPads(pads: readonly (PadLike | null)[]): PadState {
     look: shapeStick(rx, ry, 2),
     firing: down.has(BUTTON.r2),
     zooming: down.has(BUTTON.l2),
+    aiming: down.has(BUTTON.l2),
     down,
   };
 }

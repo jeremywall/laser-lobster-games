@@ -33,6 +33,18 @@ export const SPECS: Record<WeaponId, WeaponSpec> = {
   flame: { name: 'Flamethrower', every: 0.05, damage: 5, pellets: 1, spread: 0.22, range: 18 },
 };
 
+/**
+ * Aiming, by holding L2 on a controller: the gun comes up to your eye, you walk at this share
+ * of your usual speed, and shots wander only this share as far and kick up only this share as much.
+ */
+export const AIM_WALK = 0.5;
+export const AIM_STEADY = 0.4;
+
+/** How far a weapon's shots wander, in radians, aiming or not. */
+export function spreadOf(spec: WeaponSpec, aiming: boolean): number {
+  return aiming ? spec.spread * AIM_STEADY : spec.spread;
+}
+
 export const ROCKET_SPEED = 45;
 export const BLAST_RADIUS = 5.5;
 
@@ -239,8 +251,9 @@ export type Action =
   /**
    * `move` is [x, z] across the ground, never longer than 1. `aim` is [yaw, pitch].
    * `view` is the server time, in `at` units, that the player's screen was showing.
+   * `aiming` is holding the gun up (L2): slower walking, steadier shots.
    */
-  | { move: [number, number]; aim: [number, number]; fire: boolean; n: number; view: number }
+  | { move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; n: number; view: number }
   | { press: 'jump' }
   | { weapon: number };
 

@@ -39,8 +39,8 @@ import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, L
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
-  aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
-  ROCKET_SPEED, SPECS, TICK_MS, WEAPONS,
+  AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
+  ROCKET_SPEED, SPECS, spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { PickupKind, Phase, Shot, State, Zone } from './shared.ts';
 
@@ -97,6 +97,8 @@ export interface Fighter extends Body, Flight {
   owned: number;
   move: [number, number];
   firing: boolean;
+  /** Holding the gun up to aim: slower walking, steadier shots. */
+  aiming: boolean;
   inputUntil: number;
   /** How far back to check this player's shots, in seconds. */
   rewind: number;
@@ -289,7 +291,7 @@ export class Match {
     this.solo = ids.length === 1;
     this.players = ids.map((id): Fighter => ({
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
-      hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, inputUntil: 0,
+      hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0,
     }));
@@ -305,7 +307,7 @@ export class Match {
     if (this.players.every((p) => this.votes.has(p.id)) && this.allVotedAt === Infinity) this.allVotedAt = this.now;
   }
 
-  input(id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number): void {
+  input(id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number, aiming = false): void {
     const p = this.find(id);
     if (!p) return;
     p.seen = n;
@@ -314,6 +316,7 @@ export class Match {
     p.yaw = Math.atan2(Math.sin(aim[0]), Math.cos(aim[0]));
     p.pitch = clamp(aim[1], -1.45, 1.45);
     p.firing = fire;
+    p.aiming = aiming;
     p.inputUntil = this.now + INPUT_LASTS;
     p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
   }
@@ -487,7 +490,8 @@ export class Match {
       const listening = p.inputUntil > this.now;
       // Washed along by the tsunami, or tumbling where it dumped you, you can't walk or jump.
       if (p.washed === 2 && this.now >= p.tumbleUntil) p.washed = 0;
-      const [dx, dz] = listening && p.washed === 0 ? p.move : [0, 0];
+      const pace = p.aiming ? AIM_WALK : 1;
+      const [dx, dz] = listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0];
       if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
       // Bounce pads only work once the fight is on.
@@ -495,7 +499,7 @@ export class Match {
       if (pad >= 0) this.bounces.push([p.id, pad]);
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
-      if (!listening) p.firing = false;
+      if (!listening) p.firing = p.aiming = false;
     }
     p.jump = false;
     p.past.push([p.x, p.y, p.z]);
@@ -608,9 +612,10 @@ export class Match {
       return;
     }
 
+    const spread = spreadOf(spec, p.aiming);
     for (let i = 0; i < spec.pellets; i++) {
-      const yaw = p.yaw + (this.random() - 0.5) * 2 * spec.spread;
-      const pitch = p.pitch + (this.random() - 0.5) * 2 * spec.spread;
+      const yaw = p.yaw + (this.random() - 0.5) * 2 * spread;
+      const pitch = p.pitch + (this.random() - 0.5) * 2 * spread;
       const [ax, ay, az] = aimDirection(yaw, pitch);
       let reach = rayHit(arena, eye[0], eye[1], eye[2], ax, ay, az, spec.range);
       let target: Fighter | Alien | Gnome | null = null;
