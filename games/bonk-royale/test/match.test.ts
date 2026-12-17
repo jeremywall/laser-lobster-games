@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildArena, HALF, isFree, MAP_KINDS, rayHit, SHORE } from '../src/arena.ts';
+import { buildArena, groundAt, HALF, isFree, MAP_KINDS, rayHit, SHORE } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { GAME_SECONDS, hitPerson, Match, ZONE_DRIFT, ZONE_START, ZONE_STAGES } from '../src/match.ts';
@@ -31,6 +31,7 @@ function fight(...ids: string[]) {
   match.ufoCount = 1;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];
@@ -170,7 +171,9 @@ test('a ray along a person hits them, and one beside them misses', () => {
   assert.ok(hitPerson([0, 1.5, 0], [0, 0, 1], [0, 0, 10]) !== null);
   assert.equal(hitPerson([0, 1.5, 0], [0, 0, 1], [2, 0, 10]), null);
   assert.equal(hitPerson([0, 5, 0], [0, 0, 1], [0, 0, 10]), null);
-  assert.equal(rayHit(buildArena('forest', 1), 0, 1, 0, 0, -1, 0, 50), 1);
+  const forest = buildArena('forest', 1);
+  const ground = groundAt(forest, 0, 0);
+  assert.ok(Math.abs(rayHit(forest, 0, ground + 1, 0, 0, -1, 0, 50) - 1) < 1e-3);
 });
 
 test('the zone shrinks in stages, each circle inside the last, and hurts anyone outside', () => {
@@ -215,7 +218,7 @@ test('the zone starts over every corner, closes on the map, and is gone before t
 test('weapons are picked up once and switched to; health only when hurt', () => {
   const match = fight('a');
   const a = match.players[0]!;
-  match.arena!.pickups = [{ x: 0, z: 5, kind: 'shotgun' }, { x: 0, z: 10, kind: 'health' }];
+  match.arena!.pickups = [{ x: 0, z: 5, y: 0, kind: 'shotgun' }, { x: 0, z: 10, y: 0, kind: 'health' }];
   match.pickupBackAt = [0, 0];
   put(match, 0, 0, 5);
   run(match, 0.1);

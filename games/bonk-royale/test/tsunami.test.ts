@@ -32,6 +32,7 @@ function island(...ids: string[]) {
   match.ufoAt = match.chickenAt = match.pirateAt = match.tsunamiAt = match.krakenAt = match.lowGravityAt = match.discoAt = match.discoEnds = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];

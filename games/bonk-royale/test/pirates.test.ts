@@ -32,6 +32,7 @@ function island(...ids: string[]) {
   match.krakenAt = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];

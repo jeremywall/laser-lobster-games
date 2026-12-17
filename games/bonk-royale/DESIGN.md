@@ -70,10 +70,21 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   have a garden gnome on the front lawn or out the back (about 110–130 a map). They're just for
   show, and nothing bumps into them, until the gnome uprising.
 - **Forest:** about 1,100 pines and leafy trees, with rocks, logs, cabins, a clearing in the
-  middle and four smaller ones further out.
+  middle and four smaller ones further out, all over rolling hills (see "Hills").
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
-  red-and-white lighthouse.
+  red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
+- **Hills:** the Island and the Forest have hills; the City and the Suburbs stay flat. Each map
+  gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
+  in the middle and easing off to nothing at its edge (`Hill` and `groundAt` in `arena.ts`). The
+  Island has 9, 26–50 units across their radius, kept 8 inside the grass so the sand and beach
+  stay flat; the Forest has 16, 26–58, kept 12 from the edge so the low wall round it stays on
+  flat ground (`HILLS`). Each is its radius times 0.1–0.19 high (`HILL_STEEP`), so the
+  tallest are about 10, and they can run into each other but never pile up into one mountain
+  (`HILL_APART`). Huts, cabins, rocks, crates and logs only go where the ground under them is
+  within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
+  point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
+  that's flat across them.
 - **Pickups:** every map has 160 pickup spots out in the open, at least 9 units apart.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
   come from the seed like everything else, placed after the rest of the map so adding them moved
@@ -91,6 +102,9 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
   edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
 - **Landing** never hurts, from any height.
+- **Hills:** you walk up and down them at the same speed as on the flat, with your feet on the
+  ground the whole way, so you can jump from anywhere on a slope. Hills block shots and hide
+  people behind them, so the top of one sees further and the far side is cover.
 - **Low gravity** makes jumps about 3 times as high, and slower to come down (see "Low gravity").
 
 ### Bounce pads
@@ -428,8 +442,10 @@ and so is the side it comes from, anywhere round the island (`tsunamiSide`).
   jump while their view rolls about. A bounce pad throwing you up also gets you out of it.
 - **No damage:** it never hurts anyone, knocks anyone out or ends the game. It's chaos, not a
   kill. Its flood behind the front is shallow: stepping into it after the front has passed is safe.
-- **Staying dry:** anything with your feet 2 or more up keeps you dry: big rocks, hut roofs and
-  the lighthouse. Crates (1.5) and small rocks aren't high enough.
+- **Staying dry:** anything with your feet 2 or more up keeps you dry: big rocks, hut roofs, the
+  lighthouse, and any hill where the ground is 2 or more up. Crates (1.5) and small rocks aren't
+  high enough. Anyone or anything the wave carries up a hill is let go once the ground there is 2
+  up: the water can't climb any higher.
 - **Loose things:** drops lying on the ground (what knocked-out people leave, and anything else
   dropped) get washed along too, and pop up and fall back down when it lets go. So does the
   pirates' treasure chest, if it's still on the beach: it ends up at the nearest open spot to
@@ -897,6 +913,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `arena.ts` | `PICKUP_COUNT` | 160 |
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
+| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; none on the City or Suburbs |
+| `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
+| `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the Forest's edge |
+| `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` / `DONE_SECONDS` | 12 / 5 / 360 / 7 s |
@@ -1014,7 +1034,15 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   clock while `fire` is held. Shots never save up while you're not firing.
 - **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
-  A ray only checks things that are near its path, so the big maps stay quick.
+  A ray only checks things that are near its path, so the big maps stay quick. On a map with
+  hills, the ground check (`groundHit`) steps along the part of the ray low enough to touch one,
+  0.75 apart, and narrows down where it went in; bots finding their way (`findWay`) leave the
+  ground out, so a slope isn't a wall to them.
+- **The ground** is `groundAt` (`arena.ts`): 0, plus each hill close enough. `floorAt` starts
+  from it, and walking down a hill follows it (`slopeBelow`, used by `stepWalk`, the sasquatch
+  and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
+  start, and its `h` is still measured from y = 0, so a box's top is the same number for
+  standing, bumping and shots as before.
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
@@ -1165,6 +1193,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
   map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
   curtain, a plant, a light on, or a cat.
+- **Hills:** on the Forest the map is a grid of 3-unit squares raised to the ground's height,
+  over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
+  The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
+  flat ground and then lifted to where they stand, and tree trunks go down to the lowest ground
+  round them so none float.
 - **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
   which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
   mapping, and fog that suits each map.
@@ -1240,7 +1273,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -1348,5 +1381,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   and shots, but haven't been seen or walked on in a browser yet. The underside of a roof is
   drawn (the shingles show from both sides), but the space under an eave is open: you can walk
   and shoot under it.
+- **Hills** have tests (which maps get them, the flat beach and edge, everything standing on the
+  ground, walking up and down, shots and sight, bots' way-finding and the tsunami) and have been
+  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. How
+  steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
+  the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
+  purpose.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.

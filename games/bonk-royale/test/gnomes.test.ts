@@ -32,6 +32,7 @@ function suburbs(...ids: string[]) {
   match.lowGravityAt = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.arena!.pads = [];
   match.arena!.gnomes = Array.from({ length: 12 }, (_, i) => {

@@ -29,6 +29,7 @@ function playing(kind: MapKind, ...ids: string[]) {
   match.discoAt = match.discoEnds = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];

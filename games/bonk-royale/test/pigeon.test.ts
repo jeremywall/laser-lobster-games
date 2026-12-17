@@ -35,6 +35,7 @@ function city(...ids: string[]) {
   match.pigeonAt = Infinity;
   match.arena!.boxes = [{ ...BUILDING }];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];

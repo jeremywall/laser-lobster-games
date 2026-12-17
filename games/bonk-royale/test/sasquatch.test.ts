@@ -31,6 +31,7 @@ function fight(...ids: string[]) {
   match.squatchAt = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
