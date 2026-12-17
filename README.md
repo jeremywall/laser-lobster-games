@@ -141,8 +141,8 @@ default and must mean normal play) and reading the host's picks from `ctx.testOp
 option with `needs`, such as an event that only happens on one map, stays hidden until the
 earlier option it needs is picked, and the server drops it otherwise.
 
-A whole game can be beta-only too: set `testOnly: true` in its manifest, as Input Test 2D (a
-sandbox for trying keyboards, mice, touch and controllers) does. With test tools off, the game
+A whole game can be beta-only too: set `testOnly: true` in its manifest, as Input Test 2D and
+Input Test 3D (sandboxes for trying keyboards, mice, touch and controllers) do. With test tools off, the game
 browser hides it and the server won't start it.
 
 Run **exactly one instance**: lobbies live in the server's memory, so a second instance

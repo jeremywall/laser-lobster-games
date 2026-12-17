@@ -96,8 +96,9 @@ A controller doesn't show up until you press one of its buttons.
 
 ## How it's built
 
-- Its name is "Input Test 2D", ahead of a 3D version to come. The id and folder stay
-  `input-test`, so existing links and lobbies still find it.
+- Its name is "Input Test 2D", to tell it from Input Test 3D (`games/input-test-3d`), which is
+  the same field seen in first or third person. The id and folder stay `input-test`, so existing
+  links and lobbies still find it.
 
 - **It all runs in the browser.** `src/server.ts` only holds the round open; `view()` is empty and
   actions are ignored. That way what you feel is the input, not the network.

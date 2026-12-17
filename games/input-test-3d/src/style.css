@@ -1,0 +1,85 @@
+.it3 {
+  position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 18px; color: #fff;
+  /* Touches are the controls, so they mustn't scroll, zoom or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.it3 [hidden] { display: none !important; }
+.it3-canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+.it3-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.it3-hud {
+  position: absolute; top: 10px; left: 12px; right: 12px; pointer-events: none; font-weight: 800;
+  text-shadow: 0 2px 0 #0009, 0 0 8px #0008; max-width: calc(100% - min(290px, 46%) - 36px);
+}
+.it3-status { font: 400 clamp(1.1rem, 3.6vmin, 1.7rem)/1.1 'Lilita One', sans-serif; }
+.it3-stats { font-size: 0.9rem; opacity: 0.9; margin-top: 2px; }
+.it3-hint { font-size: 0.8rem; opacity: 0.85; margin-top: 4px; font-weight: 600; }
+.it3-prompt {
+  position: absolute; left: 50%; bottom: 18%; translate: -50% 0; pointer-events: none; padding: 6px 14px;
+  border-radius: 999px; background: #000a; font-weight: 800; white-space: nowrap;
+}
+
+/* A plus in the middle of the view: red when a shot lands, tighter while scoped. */
+.it3-cross {
+  position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; translate: -50% -50%; pointer-events: none;
+  --c: #fff; --gap: 5px;
+  background:
+    linear-gradient(var(--c), var(--c)) center top / 2px calc(50% - var(--gap)) no-repeat,
+    linear-gradient(var(--c), var(--c)) center bottom / 2px calc(50% - var(--gap)) no-repeat,
+    linear-gradient(var(--c), var(--c)) left center / calc(50% - var(--gap)) 2px no-repeat,
+    linear-gradient(var(--c), var(--c)) right center / calc(50% - var(--gap)) 2px no-repeat;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+}
+.it3-cross.is-scoped { --gap: 2px; width: 18px; height: 18px; }
+.it3-cross.is-hit { --c: #ff5252; }
+
+/* The sniper scope: black round a clear circle, with fine cross lines. */
+.it3-scope {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(#000, #000) center / 1px 100% no-repeat,
+    linear-gradient(#000, #000) center / 100% 1px no-repeat,
+    radial-gradient(circle at center, transparent 0 calc(min(42vw, 42vh) - 2px), #000 min(42vw, 42vh));
+}
+.it3-scope::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; translate: -50% -50%;
+  border-radius: 50%; background: #ff3b3b;
+}
+.it3-scope.is-reloading::after { background: #ff3b3b55; }
+
+.it3-panel {
+  position: absolute; top: 10px; right: 10px; width: min(290px, 46%); max-height: calc(100% - 20px); overflow: auto;
+  background: #0b1420cc; border-radius: 12px; font-size: 0.75rem; touch-action: pan-y;
+}
+.it3-toggle {
+  display: block; width: 100%; border: 0; background: none; color: inherit; font: inherit; font-weight: 800;
+  text-align: left; padding: 6px 10px; cursor: pointer;
+}
+.it3-readout { padding: 0 10px 8px; display: grid; gap: 4px; }
+.it3-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; overflow-wrap: anywhere; }
+.it3-row b { width: 100%; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
+.it3-chip { padding: 1px 5px; border-radius: 5px; background: #ffffff1a; font-variant-numeric: tabular-nums; }
+.it3-chip.is-on { background: #ffd34d; color: #231b00; }
+.it3-axis { position: relative; display: inline-block; width: 38px; height: 8px; border-radius: 4px; background: #ffffff1a; }
+.it3-axis::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #fff6; }
+.it3-axis i { position: absolute; top: 0; bottom: 0; background: #7cf; border-radius: 4px; }
+
+/* Touch buttons: a column up the right edge, with fire and jump big at the bottom. */
+.it3-pad {
+  position: absolute; right: 12px; bottom: 12px; display: none; width: 152px;
+  flex-wrap: wrap-reverse; justify-content: flex-end; align-items: flex-end; gap: 10px;
+}
+.it3.is-touch .it3-pad { display: flex; }
+.it3-btn {
+  width: 56px; height: 56px; border-radius: 50%; border: 3px solid #fff; background: #ffffff33; color: #fff;
+  font-size: 1.5rem; padding: 0; touch-action: none;
+}
+.it3-btn-fire, .it3-btn-jump { width: 72px; height: 72px; font-size: 2rem; }
+.it3-btn-fire { background: #ff525255; }
+.it3-btn:active, .it3-btn.is-on { background: #ffd34d99; }
+.it3.is-driving :is(.it3-btn-fire, .it3-btn-jump, .it3-btn-scope, .it3-btn-swap) { display: none; }
+.it3:not(.is-driving) .it3-btn-handbrake { display: none; }
+.it3.is-driving .it3-btn-handbrake { width: 72px; height: 72px; font-size: 2rem; }
+@media (max-width: 640px) {
+  .it3-hint { display: none; }
+  .it3-hud { max-width: 50%; }
+}
