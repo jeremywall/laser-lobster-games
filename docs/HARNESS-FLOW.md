@@ -53,15 +53,15 @@ flowchart TB
   rel -- "Railway deploys" --> prod
   rel -- starts --> tag
 
-  classDef person fill:#0b1f4b,color:#fff,stroke:#0b1f4b
-  classDef hot fill:#e0115f,color:#fff,stroke:#e0115f
+  classDef person fill:#10223a,color:#fff,stroke:#10223a
+  classDef hot fill:#ff7a1a,color:#10223a,stroke:#ff7a1a
   class ready,mention,release person
   class automerge hot
-  linkStyle 5,6,7,8 stroke:#e0115f,stroke-width:2px
+  linkStyle 5,6,7,8 stroke:#ff7a1a,stroke-width:2px
 ```
 
 Dark boxes are what you do, square boxes are workflows in `.github/workflows/`, and rounded boxes
-are branches, pull requests and sites. The magenta path is auto-merge and the queue.
+are branches, pull requests and sites. The orange path is auto-merge and the queue.
 
 ## The life of an issue
 
@@ -70,9 +70,11 @@ are branches, pull requests and sites. The magenta path is auto-merge and the qu
 2. **Add `harness:ready`.** The only thing that starts work. `harness.yml` takes the oldest
    ready issue and marks it `harness:in-progress`.
 3. **Claude builds it** on `harness/issue-<n>`: Opus for new games and features, Sonnet for the
-   rest. It bumps versions, runs typecheck, test and build, and opens a pull request.
+   rest. It commits and pushes as it goes, bumps versions, runs typecheck, test and build, and
+   opens a pull request.
 4. **Blocked or failed?** If it has questions it changes nothing and labels the issue
-   `harness:blocked`. Answer, then add `harness:ready` again.
+   `harness:blocked`. Answer, then add `harness:ready` again; the next run builds on whatever the
+   last one pushed.
 5. **Checks run.** `checks.yml` runs typecheck, test and build on the pull request. Comment
    `@claude` to ask for changes; each push runs checks again.
 6. **It merges itself.** `harness-automerge.yml` merges the pull request into `main` once
@@ -110,5 +112,12 @@ are branches, pull requests and sites. The magenta path is auto-merge and the qu
 - **A stuck pull request holds the queue for 20 minutes at most.** If it fails checks, has a
   conflict or is a draft, the run stops waiting and the next issue starts. Fix it with
   `@claude`, or close it.
+- **It saves progress as it goes.** Until the branch has a pull request, Claude commits and
+  pushes each finished part, so a run cut short by the turn cap, the time limit or a usage limit
+  leaves work the next run builds on. Once a pull request exists it pushes only finished work,
+  because a push whose checks pass merges itself.
+- **No helper agents.** A run ends when Claude's turn does, so work handed to background agents
+  was lost (#172). `harness.yml` and `claude.yml` turn the Agent tool off, and the harness is
+  told not to run commands in the background. Big jobs take longer, but nothing is stranded.
 - **No branch protection.** The repository is private on the Free plan, so GitHub's own
   auto-merge can't wait for checks. `harness-automerge.yml` does the waiting.

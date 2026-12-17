@@ -6,6 +6,12 @@ not API credits.
 
 Keep this file in sync with the workflows, the same way each game keeps its `DESIGN.md`.
 [HARNESS-FLOW.md](HARNESS-FLOW.md) draws the same thing as a flow chart; keep it in sync too.
+A shareable copy is in the public
+[laser-lobster-public](https://github.com/jeremywall/laser-lobster-public) repo: its README, and
+`harness-flow.html`, served at
+<https://jeremywall.github.io/laser-lobster-public/harness-flow.html>. That page is a copy of the
+Harness flow artifact on claude.ai. Update both when the flow changes; they say "Beta site" and
+"Prod site" instead of the real addresses.
 
 ## How it works
 
