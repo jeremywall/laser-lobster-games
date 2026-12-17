@@ -50,6 +50,9 @@ const OLD_EASY_KEY = 'no-reload-rumble-easy-controls';
 const EASY_TURN = 2.2;
 const MOUSE_TURN = 0.0022;
 const TOUCH_TURN = 0.006;
+/** How fast a controller's right stick turns you at full tilt, in radians a second, side to side and up and down. */
+const PAD_TURN = 3.2;
+const PAD_TILT = 2.2;
 const FOV = 75;
 const ZOOM_FOV = 22;
 /** Names further away than this aren't shown. */
@@ -1429,7 +1432,8 @@ export const game: ClientGame<State, Action> = {
       if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
         focusCard = (focusCard + (e.code === 'ArrowLeft' ? -1 : 1) + CHOICES.length) % CHOICES.length;
         e.preventDefault();
-      } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+      } else if (e.code === 'Enter' && !e.repeat) {
+        // Space comes through onPress as a jump, like a controller's Cross.
         castVote(focusCard);
         e.preventDefault();
       }
@@ -1468,6 +1472,15 @@ export const game: ClientGame<State, Action> = {
       if (typeof press === 'number') {
         if (latest?.phase === 'pick') castVote(press);
         else choose(press);
+        return;
+      }
+      if (latest?.phase === 'pick') {
+        // Swapping moves along the maps, and jumping votes for the one picked.
+        if (press === 'next' || press === 'prev') {
+          focusCard = (focusCard + (press === 'prev' ? -1 : 1) + CHOICES.length) % CHOICES.length;
+        } else if (press === 'jump') {
+          castVote(focusCard);
+        }
         return;
       }
       if (press === 'reload') {
@@ -1529,9 +1542,9 @@ export const game: ClientGame<State, Action> = {
       return [y * sin - x * cos, y * cos + x * sin];
     }
 
-    /** Gently steers your aim onto someone near the crosshair, for touch screens and easy controls. */
+    /** Gently steers your aim onto someone near the crosshair, for touch screens, controllers and easy controls. */
     function helpAim(dt: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
-      if (!(easy || touch) || !self || !arena) return;
+      if (!(easy || touch || controls.pad) || !self || !arena) return;
       const reach = easy ? 0.3 : 0.12;
       const eye = { x: shown.x, y: shown.y + EYE, z: shown.z };
       let best: { yaw: number; pitch: number } | null = null;
@@ -1756,6 +1769,7 @@ export const game: ClientGame<State, Action> = {
       const elapsed = Math.max(0, now - lastFrame) / 1000;
       const dt = Math.min(0.05, elapsed);
       lastFrame = now;
+      controls.poll();
       renderer.clear();
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
@@ -1857,6 +1871,12 @@ export const game: ClientGame<State, Action> = {
       }
 
       if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
+      if (self) {
+        const [lookX, lookY] = controls.look;
+        const zoomed = camera.fov / baseFov;
+        view.yaw -= lookX * PAD_TURN * zoomed * dt;
+        view.pitch = clamp(view.pitch - lookY * PAD_TILT * zoomed * dt, -1.45, 1.45);
+      }
       const settle = kicked * (1 - Math.exp(-5 * dt));
       view.pitch -= settle;
       kicked -= settle;
@@ -2234,7 +2254,7 @@ export const game: ClientGame<State, Action> = {
       cross.classList.toggle('is-scope', sniper && zoomedIn);
       scope.hidden = !(sniper && zoomedIn);
       wrap.classList.toggle('is-locked', controls.locked);
-      lockHint.hidden = touch || easy || controls.locked || !alive || !playing;
+      lockHint.hidden = touch || easy || controls.pad || controls.locked || !alive || !playing;
 
       bars.hidden = !alive;
       const fill = (b: ReturnType<typeof bar>, value: number, max: number) => {
@@ -2259,6 +2279,7 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
+        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, ✕ jumps, L1 and R1 swap.';
         if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap.';
         if (touch) return 'Left thumb moves. Right thumb aims. Steer while you float down!';
         return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap.';
@@ -2349,7 +2370,8 @@ export const game: ClientGame<State, Action> = {
           }));
         }
       });
-      setText(voteHelp, touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
+      setText(voteHelp, controls.pad ? 'L1 and R1 pick a map, ✕ votes.'
+        : touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
       setText(voteClock, `Starting in ${Math.ceil(state.clock)}…`);
     }
 

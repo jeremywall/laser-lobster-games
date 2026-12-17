@@ -5,7 +5,10 @@
  *   The right button zooms. Escape lets go of the pointer.
  * - **Touch:** dragging on the left half is a joystick that appears under your thumb, and
  *   dragging anywhere else aims. Fire, Jump, and Swap are buttons on screen.
+ * - **Game controllers:** see gamepad.ts. They're read once a frame, in `poll`.
  */
+import { isActive, newPresses, readPads } from './gamepad.ts';
+import type { PadState } from './gamepad.ts';
 
 /** A number picks that weapon slot. `reload` does nothing but make a joke. */
 export type Press = 'jump' | 'next' | 'prev' | 'reload' | number;
@@ -17,6 +20,12 @@ export interface Controls {
   readonly zooming: boolean;
   /** Whether the mouse pointer is locked to the game. */
   readonly locked: boolean;
+  /** The controller's right stick: [right, down], each -1 to 1. */
+  readonly look: [number, number];
+  /** Whether a game controller was the last thing used. */
+  readonly pad: boolean;
+  /** Reads game controllers. Call once a frame. */
+  poll(): void;
   /** For the on-screen Fire button. */
   setTouchFire(on: boolean): void;
   destroy(): void;
@@ -54,6 +63,9 @@ export function createControls(
   let look: { id: number; x: number; y: number } | null = null;
   /** Some browsers refuse to lock the pointer. Then dragging aims instead. */
   let canLock = 'requestPointerLock' in area;
+  let padState: PadState = readPads([]);
+  let usingPad = false;
+  const notPad = () => { usingPad = false; };
 
   const isLocked = () => document.pointerLockElement === area;
 
@@ -61,6 +73,7 @@ export function createControls(
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // Space and Enter on a button press that button instead.
     if (e.target instanceof HTMLButtonElement && (e.code === 'Space' || e.code === 'Enter')) return;
+    usingPad = false;
     if (e.code in KEYS) {
       held.add(e.code);
       e.preventDefault();
@@ -91,6 +104,7 @@ export function createControls(
     held.clear();
     fireKeys = 0;
     mouseFire = touchFire = zoomKey = zoomMouse = false;
+    padState = readPads([]);
     endThumb();
     look = null;
   }
@@ -106,6 +120,7 @@ export function createControls(
   }
 
   function onPointerDown(e: PointerEvent) {
+    usingPad = false;
     if ((e.target as Element).closest('button')) return;
     if (e.pointerType === 'mouse') {
       if (isEasy()) return;
@@ -184,11 +199,13 @@ export function createControls(
   area.addEventListener('pointercancel', onPointerEnd);
   area.addEventListener('contextmenu', noMenu);
   area.addEventListener('wheel', onWheel, { passive: false });
+  area.addEventListener('mousemove', notPad);
   knob.hidden = true;
 
   return {
     get stick(): [number, number] {
       if (thumb) return thumbStick;
+      if (padState.move[0] !== 0 || padState.move[1] !== 0) return padState.move;
       let x = 0;
       let y = 0;
       for (const code of held) {
@@ -202,10 +219,25 @@ export function createControls(
       return [x / length, y / length];
     },
     get firing() {
-      return fireKeys > 0 || mouseFire || touchFire;
+      return fireKeys > 0 || mouseFire || touchFire || padState.firing;
     },
     get zooming() {
-      return zoomKey || zoomMouse;
+      return zoomKey || zoomMouse || padState.zooming;
+    },
+    get look() {
+      return padState.look;
+    },
+    get pad() {
+      return usingPad;
+    },
+    poll() {
+      let pads: (Gamepad | null)[] = [];
+      // Browsers only offer controllers to secure (https or localhost) pages; elsewhere this is missing or throws.
+      try { pads = navigator.getGamepads?.() ?? []; } catch { /* No controllers here. */ }
+      const before = padState.down;
+      padState = readPads([...pads]);
+      if (isActive(padState)) usingPad = true;
+      for (const press of newPresses(before, padState.down)) onPress(press);
     },
     get locked() {
       return isLocked();

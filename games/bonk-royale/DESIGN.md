@@ -49,6 +49,8 @@ game's details panel, and it's beside the game's name at the top while playing.
 - **Choices:** City, Island, Suburbs, Forest, or Random.
 - **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the four.
   Nobody voting picks at random too.
+- **Voting:** click or tap a map, or press 1–5. The arrows or Q and E move along the maps, and
+  Enter or Space votes. On a controller, L1 and R1 (or the d-pad) move and ✕ votes.
 - **Bots** vote at random 1–4 seconds in.
 
 ## The maps
@@ -681,6 +683,19 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
   weapon slots. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
+- **Game controller** (`gamepad.ts`), laid out like a console battle royale on a PlayStation
+  pad. Plug one in or pair it and press any button; no setup.
+  - Left stick moves, right stick aims (gently at small pushes, faster at full tilt; slower
+    while zoomed).
+  - R2 fires (hold), L2 zooms with the sniper.
+  - ✕ jumps. □ is reload, which just makes the joke.
+  - L1 and R1, or the d-pad's left and right, swap weapons.
+  - In the map vote, L1 and R1 (or the d-pad) move along the maps and ✕ votes.
+  - Xbox and other pads work too, by the browser's standard layout: A is ✕, X is □, LB/RB are
+    L1/R1 and LT/RT are L2/R2. Several pads on one device count as one.
+  - While a controller was the last thing used, aim gets the same help as touch (the view tilts
+    toward someone near the crosshair), the help text shows the controller buttons, and the
+    mouse hint hides.
 
 ### Easy controls
 
@@ -697,7 +712,7 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 ### Watching
 
 When you're out, the camera follows whoever knocked you out from behind, or else someone still
-in. Space, Fire or Swap moves on to the next person.
+in. Space, Fire or Swap (✕, R2 or R1 on a controller) moves on to the next person.
 
 ## Bots
 
@@ -975,6 +990,8 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `incoming.ts` | `INCOMING_RANGE` / `INCOMING_HOLD` / `INCOMING_FADE` / `INCOMING_MOST` | 60 / 0.25 s / 1.2 s / 6 arcs |
 | `incoming.ts` | `INCOMING_COLORS` | hit `#ff2b2b`, near miss `#ffcf70` |
 | `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
+| `client.ts` | `PAD_TURN` / `PAD_TILT` | 3.2 / 2.2 radians a second at full tilt, curved (squared) and scaled by zoom |
+| `gamepad.ts` | `DEADZONE` / `TRIGGER` | 0.15 of a stick's travel / 0.3 of a trigger's |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
@@ -1232,6 +1249,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
 
 ## Known issues
+
+- **Game controllers** have tests (dead zones, stick directions and curve, triggers, presses,
+  several pads) but haven't been tried with a real controller in a browser. Browsers only offer
+  controllers to secure pages (https or localhost), so over plain http on home Wi-Fi a
+  controller may do nothing; the game then carries on without it. Controllers don't rumble.
 
 - **The tsunami** has tests (when it comes, the test option, the front's timing, who it catches,
   being washed inland without damage, high ground, drops, snagging, the cues and a bot running
