@@ -16,6 +16,10 @@ const testGame: ServerGame = {
     id: 'test', name: 'Test', version: '1.0.0', tagline: '', emoji: '', minPlayers: 2, maxPlayers: 8,
     testOptions: [
       { key: 'boss', label: 'Boss', choices: [{ value: 'random', label: 'Random' }, { value: 'always', label: 'Always' }] },
+      {
+        key: 'lava', label: 'Lava', choices: [{ value: 'random', label: 'Random' }, { value: 'always', label: 'Always' }],
+        needs: { key: 'boss', values: ['always'] },
+      },
     ],
   },
   create(context) {
@@ -301,6 +305,10 @@ test('test options reach the game only when the server has test tools on', () =>
   assert.deepEqual(ctx.testOptions, {}); // So are defaults.
   b.do({ type: 'endGame' }).do({ type: 'start', gameId: 'test', testOptions: { boss: 'sometimes' } });
   assert.deepEqual(ctx.testOptions, {}); // And choices the game doesn't have.
+  b.do({ type: 'endGame' }).do({ type: 'start', gameId: 'test', testOptions: { lava: 'always' } });
+  assert.deepEqual(ctx.testOptions, {}); // And options whose needs aren't met.
+  b.do({ type: 'endGame' }).do({ type: 'start', gameId: 'test', testOptions: { boss: 'always', lava: 'always' } });
+  assert.deepEqual(ctx.testOptions, { boss: 'always', lava: 'always' });
 });
 
 test('test options from a browser are checked', () => {
