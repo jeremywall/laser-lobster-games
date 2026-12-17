@@ -1,5 +1,6 @@
 import type { Arena } from './arena.ts';
 import { floorAt } from './arena.ts';
+import { floatGhost } from './ghost.ts';
 import { isGrounded, JUMP, stepFlight } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import type { PlayerView } from './shared.ts';
@@ -73,6 +74,44 @@ export class Self {
       y: Math.abs(dy) > BIG_MISS || view.gliding ? dy * share : 0,
       z: (view.z - was.z) * share,
     };
+    for (const spot of [this.body, ...this.past.slice(i)]) {
+      spot.x += fix.x;
+      spot.y += fix.y;
+      spot.z += fix.z;
+    }
+  }
+}
+
+/**
+ * Your own ghost, moved straight away like your player (see Self), with the server's answer
+ * blended in the same way. Ghosts float through everything, so up and down are blended too.
+ */
+export class GhostSelf {
+  body: { x: number; y: number; z: number };
+  private arena: Arena;
+  private past: Spot[] = [];
+
+  constructor(arena: Arena, view: PlayerView) {
+    this.arena = arena;
+    this.body = { x: view.x, y: view.y, z: view.z };
+  }
+
+  /** `rise` is -1 (down) to 1 (up). `now` is in milliseconds. */
+  step(move: readonly [number, number], rise: number, dt: number, now: number): void {
+    floatGhost(this.arena, this.body, move, rise, dt);
+    const { x, y, z } = this.body;
+    this.past.push({ at: now, x, y, z });
+    while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
+  }
+
+  /** `then` is the moment in our own past that the server's answer is about. */
+  correct(view: PlayerView, then: number): void {
+    const i = this.past.findIndex((p) => p.at >= then);
+    const was = this.past[i];
+    if (!was || i === 0) return;
+    const missed = Math.hypot(view.x - was.x, view.y - was.y, view.z - was.z);
+    const share = missed > BIG_MISS ? 1 : 0.2;
+    const fix = { x: (view.x - was.x) * share, y: (view.y - was.y) * share, z: (view.z - was.z) * share };
     for (const spot of [this.body, ...this.past.slice(i)]) {
       spot.x += fix.x;
       spot.y += fix.y;

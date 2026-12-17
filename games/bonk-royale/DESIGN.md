@@ -43,6 +43,8 @@ game's details panel, and it's beside the game's name at the top while playing.
   beyond the health and shield it gives (see "The disco storm").
 - **Low gravity** changes how everyone moves for a while, but never hurts anyone or ends the game
   (see "Low gravity").
+- **Ghosts** (players already knocked out) never count as standing and never change who wins
+  (see "Ghosts").
 
 ## The vote
 
@@ -200,9 +202,54 @@ turn and react even when you can't see the shooter, or have the sound off (`inco
 - **The zone** goes straight through shield and armor.
 - **Alien lasers** hit shield and armor like any other shot.
 
+### Ghosts
+
+Players who are knocked out don't just watch: they come back as a ghost and can keep playing in a
+small, friendly way until the game ends (`ghost.ts`). It matters most for kids who go out early.
+
+- **Coming back:** 1.5 s after the puff of smoke (`GHOST_DELAY`), during which you watch as
+  before, you come back where you went out as a see-through, glowing cartoon ghost in your own
+  colour, with big eyes, an "oo" mouth and stubby arms. "👻 You're a ghost!" shows for 4 s, with
+  who knocked you out and your place.
+- **Floating:** the same controls as walking, at 1.2 × walking speed (`GHOST_SPEED`, 10.8 a
+  second). Jump floats up and crouch floats down, at 10 a second (`GHOST_RISE`), from 2 over the
+  ground (`GHOST_LOW`, where you start) up to 40 (`GHOST_HIGH`), so you can float over the map.
+  You go straight through walls, buildings and trees, and stay over the map (out to 20 past the
+  Island's shore, `GHOST_SEA`). Your view is from the ghost's eyes, 1.2 above it (`GHOST_EYE`); in
+  3rd person you see your own ghost from behind.
+- **Can't be hurt:** nothing hurts a ghost, the zone included. Ghosts don't block shots, aren't
+  chased or targeted by anything (bots, aliens, the sasquatch, gnomes, the pirates, the kraken,
+  chickens, the tsunami), and can't pick anything up or open the chest.
+- **Tricks:** one every 20 s (`GHOST_COOLDOWN`), a gift or a pie. The first is ready as soon as
+  you're a ghost. A ring at the bottom of the screen fills up until the next is ready, then turns
+  green, pulses and shows the buttons, with a soft ding.
+  - **Drop a gift:** a small wrapped present (purple with a gold ribbon and a green cross) falls
+    to the ground, or a roof, right below you. It's a health pack worth +20 (`GIFT_HEAL`; a normal
+    one is +40) that anyone still in can grab, bots included, like any drop, and it lasts 60 s.
+  - **Throw a pie:** a slow, glowing cream pie flies straight from your eyes the way you're
+    looking, at 14 a second (`PIE_SPEED`) for up to 3 s (`PIE_LASTS`). It does no damage. It hits
+    the first player still in that it touches (it's 0.35 wide, `PIE_RADIUS`, on top of the usual
+    hit size), and for 1 s (`PIE_SPLAT`) cream splats across their screen and their view goes
+    blurry, then slides off. It splats harmlessly on walls, the ground, or when its time is up,
+    so throw from out in the open, not from inside a building.
+  - **Not nonstop:** after a pie hits someone, pies fly straight through them for 8 s
+    (`PIE_AGAIN`), so nobody can be pied over and over, even by several ghosts.
+  - Tricks only work during the fight.
+- **Seeing them:** everyone sees ghosts, faded, bobbing gently, with "👻" and their name over
+  them (within the usual 60 units), so the players still in know who's floating around.
+- **Watching:** swapping (E or Q, the mouse wheel, R1 or L1, or the Watch button) switches to
+  watching the players still in, like before, and swapping again moves along. Jump or Fire (Space,
+  F or a click, ✕ or R2, the Jump button) goes back to floating, where you left your ghost.
+- **Bots** don't become ghosts, to keep things simple and fair. Nor does anyone in a game on their
+  own: there, being knocked out ends the game.
+- **Fair:** ghosts are never `alive`, so they never count as standing, can't win, and don't change
+  anyone's place. A gift is less than one health pack and a pie does no damage, so ghosts can't
+  decide a game. There's no option to turn them off.
+
 ### Pickups
 
-- **Kinds:** shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25).
+- **Kinds:** shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25). Ghosts drop gifts
+  (+20 health, see "Ghosts").
 - **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
 - **Leaving them:** you can't pick up a weapon you already have, or health, shield or armor
   you're already full of.
@@ -778,13 +825,36 @@ shots and hits are the same either way.
 ### Watching
 
 When you're out, the camera follows whoever knocked you out from behind, or else someone still
-in. Space, Fire or Swap (✕, R2 or R1 on a controller) moves on to the next person.
+in. Space, Fire or Swap (✕, R2 or R1 on a controller) moves on to the next person. Once you're
+back as a ghost, swapping watches and Jump or Fire floats again (see "Ghosts" below).
+
+### Ghosts
+
+| | Keyboard and mouse | Easy controls | Touch | Controller |
+|---|---|---|---|---|
+| Float | WASD or arrows | up and down float, left and right turn | left thumb | left stick |
+| Look | mouse | — | right thumb | right stick |
+| Up | hold Space | tap Space (floats up about 3) | hold Up (the Jump button) | hold ✕ |
+| Down | hold C or Shift | hold Space (or C or Shift) | hold Down | hold ○ |
+| Throw a pie | click, F or Enter | Enter | 🥧 Pie (the Fire button) | R2 |
+| Drop a gift | G (or R) | G | 🎁 Gift | □ |
+| Watch others | E, Q or the wheel | E or Q | Watch (the Swap button) | R1 or L1 |
+
+- **On screen:** the help text in the corner shows the ghost's controls for whatever you're
+  using. On touch screens, Jump becomes Up, Fire becomes 🥧 Pie and Swap becomes Watch, and Down
+  and 🎁 Gift buttons appear, only while you're floating.
+- **Easy controls:** a tap of Space (under 0.25 s, `EASY_TAP`) floats up for 0.3 s
+  (`EASY_TAP_RISE`), and holding it longer sinks.
+- **The mouse** stays locked when you're knocked out in a game with others, since you'll be a
+  ghost in a moment.
 
 ## Bots
 
 Bots grab gear, keep inside the zone, and fight, but they're built to be fun rather than mean:
 
 - **First shot:** they wait 15–25 seconds into the fight, so everyone can grab some gear.
+- **Ghosts:** knocked-out bots don't come back as ghosts. Bots ignore ghosts, and grab ghosts'
+  gifts like health packs (under 80 health).
 - **Reacting:** they watch someone for 0.5–1.1 s before shooting.
 - **Bursts:** they fire for 0.8–1.8 s, then rest for 0.8–1.8 s.
 - **Aim:** it wobbles, starting 0.13 radians off and settling to 0.045 the longer they track
@@ -855,6 +925,10 @@ All sounds are made by the synth, so there are no audio files. `cues.ts` compare
 the next to work out what happened:
 
 - the drop, landing, the start, and the countdown
+- ghosts: a wobbly rising "woooo" as you come back as one, a sparkly chime when a gift is dropped
+  and a soft whoosh when a pie is thrown (yours, or a ghost's within 70 units), a wet splat when a
+  pie hits you, is yours, or lands within 70 units, and a soft ding when your next trick is ready
+  (played by your browser, not from `cues.ts`)
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - pickups
 - rocket blasts (quieter far away) and other people's shots nearby
@@ -1078,6 +1152,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
 | `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 70 |
+| `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.2 × walking (10.8 a second) / 10 a second |
+| `ghost.ts` | `GHOST_LOW` / `GHOST_HIGH` / `GHOST_SEA` / `GHOST_EYE` | 2 / 40 over the ground / 20 past the Island's shore / 1.2 |
+| `ghost.ts` | `GHOST_COOLDOWN` / `GIFT_HEAL` | one trick every 20 s / a gift gives 20 health |
+| `ghost.ts` | `PIE_SPEED` / `PIE_LASTS` / `PIE_RADIUS` | 14 a second / 3 s / 0.35 |
+| `ghost.ts` | `PIE_SPLAT` / `PIE_AGAIN` | cream for 1 s / nobody pied again for 8 s |
+| `client.ts` | `EASY_TAP` / `EASY_TAP_RISE` | easy controls: a tap is under 0.25 s, and floats up for 0.3 s |
 
 ## How it's built
 
@@ -1213,6 +1293,15 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   `padReady` (when a pad can throw them next). Each state carries `bounces` (who a pad threw
   this tick, and which pad), for the boing and the squash.
 
+- **Ghosts:** `knockOut` sets `ghostAt`, `GHOST_DELAY` on (Infinity for bots, which `server.ts`
+  puts in `noGhosts`, and in solo games). `haunt` turns them into ghosts when it's time and flies
+  the pies. A ghost stays `alive: false`, so everything that checks `alive` (damage, the zone,
+  pickups, bots, the surprises, who wins) leaves it alone. Its input carries `rise` (-1 to 1) as
+  well as `move`, and `floatGhost` (`ghost.ts`) moves it. A trick arrives as `{ trick: 'gift' |
+  'pie' }`. A gift is a drop of kind `gift` (the last in `PICKUPS`). Each player's view has `ghost`
+  and `trick` (seconds until their next trick), and each state has `pies` in the air, `splats`
+  (who hit whom), `misses` and `tricks` (played since the last tick).
+
 ### Your own player
 
 - **Prediction:** you move at once in your browser (`self.ts`), before the server hears about
@@ -1236,6 +1325,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   server. The shot and its tracer go along where the crosshair pointed *before* that shot's kick,
   and while aiming the tracer leaves from the middle of the view (not the side), so the sniper's
   line runs from the barrel to the spot under the crosshair.
+- **Your ghost** is predicted too (`GhostSelf` in `self.ts`), with the same `floatGhost`, and
+  corrected the same way, up and down included. Your browser keeps the trick's cooldown from the
+  server's `trick`, and after sending a trick it waits for the server before sending another.
+  A pie hitting you shows `.nr-cream` over the screen and blurs the game's canvas with a CSS
+  filter, for 1 s.
 - **3rd person** (`camera.ts`, `moveCamera` in `client.ts`): the camera is put behind your
   eyes with `shoulderOffset`, and `rayHit` from your eyes out to it finds how much room there is;
   `pullOut` pulls it in or eases it out. Then it looks at the `THIRD_FOCUS` spot along your aim.
@@ -1249,6 +1343,9 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   arrive.
 - **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
   they keep going in a straight line for up to one tick.
+- **Ghosts** (`createGhost` in `models.ts`) are one shared lathed sheet, a few small shapes and
+  their name, see-through and glowing in their colour; each is made the first time that player
+  is a ghost. **Pies** (`createPie`) glide between updates like rockets.
 - **Drops**, rockets, aliens, laser bolts, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its cannonballs, and garden gnomes glide between updates the same way.
 
 ### Drawing
@@ -1355,6 +1452,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
 
 ## Known issues
+
+- **Ghosts** have tests (coming back, bots and solo games, floating speed and height, through
+  walls, can't be hurt or win, the cooldown, the gift, the pie and its 8 s limit, pies on walls,
+  and the sounds) but haven't been seen, heard or played in a browser, on a phone, a Chromebook or
+  with a controller. How the ghost, the pie, the cream and the trick ring look, how the blur
+  performs on slow devices, and the easy-controls tap-to-rise are only checked by typechecking and
+  the build. A ghost inside a building that throws a pie splats it on the wall it's in.
 
 - **3rd person** has tests (where the camera sits, pulling in at walls, the saved setting and △)
   but hasn't been played in a browser, on a phone, a Chromebook or with a controller. Shots still

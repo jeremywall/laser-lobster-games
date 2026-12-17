@@ -16,17 +16,18 @@ import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
-  createPigeon, createSasquatch,
+  createGhost, createPie, createPigeon, createSasquatch,
   createShip, createTargetMarker, createUfo, paint,
 } from './models.ts';
-import type { GunModel } from './models.ts';
+import type { GhostModel, GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
-import { Self } from './self.ts';
+import { GhostSelf, Self } from './self.ts';
+import { GHOST_EYE, PIE_SPLAT, trickCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
 } from './kraken.ts';
@@ -78,6 +79,10 @@ const PICKUP_SHOW = 110;
 const PAD_DETAIL = 70;
 /** How long a pad wobbles after it throws someone. */
 const PAD_WOBBLE = 0.7;
+/** With easy controls, a ghost floats up while Space was tapped for less than this many seconds, and down while it's held longer. */
+const EASY_TAP = 0.25;
+/** A tap of Space floats a ghost up for this long, with easy controls: about 3 units. */
+const EASY_TAP_RISE = 0.3;
 /** Lawn gnomes further away than this aren't drawn: they're small, and there are over a hundred. */
 const GNOME_SHOW = 70;
 
@@ -1202,6 +1207,9 @@ export const game: ClientGame<State, Action> = {
     const effects = createEffects(scene);
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene)]));
     const rocketModels = new Map<number, THREE.Group>();
+    /** Everyone's ghost, made the first time they're one, with their name over it; and the ghosts' pies. */
+    const ghostModels = new Map<string, { model: GhostModel; label: THREE.Sprite }>();
+    const pieModels = new Map<number, THREE.Group>();
     const dropModels = new Map<number, THREE.Group>();
     // The surprise invasion. Aliens and lasers come and go, so their models are kept and reused.
     const spareUfos = Array.from({ length: MOST_UFOS }, () => {
@@ -1327,6 +1335,13 @@ export const game: ClientGame<State, Action> = {
     });
     const incoming = new IncomingFire();
     const pops = el('nr-pops', wrap);
+    // A ghost's trick: a ring that fills up until the next gift or pie is ready.
+    const trickRing = el('nr-trick', wrap);
+    el('nr-trick-icon', trickRing, 'span').textContent = '👻';
+    const trickText = el('nr-trick-text', trickRing, 'span');
+    trickRing.hidden = true;
+    // Cream across the screen when a ghost's pie hits you.
+    const cream = el('nr-cream', wrap);
 
     const top = el('nr-top', wrap);
     const feed = el('nr-feed', top);
@@ -1396,11 +1411,29 @@ export const game: ClientGame<State, Action> = {
       node.addEventListener('mousedown', (e) => e.preventDefault());
       return node;
     }
+    const giftButton = button('🎁 Gift', 'nr-gift');
     const swapButton = button('Swap', 'nr-swap');
+    const downButton = button('Down', 'nr-down');
     const jumpButton = button('Jump', 'nr-jump');
     const fireButton = button('Fire', 'nr-fire');
+    giftButton.hidden = downButton.hidden = true;
     swapButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('next'); });
-    jumpButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('jump'); });
+    giftButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('gift'); });
+    /** The on-screen Jump and Down buttons, held: a ghost floats up or down while they are. */
+    let touchUp = false;
+    let touchDown = false;
+    const holdButton = (node: HTMLButtonElement, set: (on: boolean) => void) => {
+      const hold = (on: boolean) => (e: PointerEvent) => {
+        e.preventDefault();
+        set(on);
+        node.classList.toggle('is-down', on);
+      };
+      node.addEventListener('pointerdown', hold(true));
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) node.addEventListener(type, hold(false));
+    };
+    holdButton(jumpButton, (on) => { touchUp = on; });
+    holdButton(downButton, (on) => { touchDown = on; });
+    jumpButton.addEventListener('pointerdown', () => onPress('jump'));
     const fireDown = (on: boolean) => (e: PointerEvent) => {
       e.preventDefault();
       controls.setTouchFire(on);
@@ -1505,6 +1538,20 @@ export const game: ClientGame<State, Action> = {
     let weapon = 0;
     let serverWeapon = 0;
     let watching: string | null = null;
+    /** Our own ghost, once we're back as one, and whether we're floating it or watching someone else. */
+    let ghostSelf: GhostSelf | null = null;
+    let ghostMode: 'float' | 'watch' = 'float';
+    /** When we came back as a ghost, in page time (ms): the banner says so for a few seconds. */
+    let ghostSince = 0;
+    const floating = () => !!ghostSelf && ghostMode === 'float';
+    /** When our next trick is ready, in page time (ms), and whether we've played its "ready" sound. */
+    let trickReadyAt = 0;
+    let trickRang = true;
+    /** When the cream from a pie slides off our screen, in page time (ms). */
+    let creamUntil = 0;
+    /** With easy controls: when Space went down (page time, ms, or -1), and until when a tap floats us up. */
+    let spaceSince = -1;
+    let tapRiseUntil = 0;
     let hurtLevel = 0;
     let recoil = 0;
     let bob = 0;
@@ -1533,6 +1580,16 @@ export const game: ClientGame<State, Action> = {
         }
         return;
       }
+      if (ghostSelf && latest?.phase === 'play') {
+        // A ghost: swapping watches someone else, and jumping (or firing, see moveCamera) floats again.
+        if (press === 'gift' || (press === 'reload' && floating())) playTrick('gift');
+        else if (press === 'next' || press === 'prev') {
+          ghostMode = 'watch';
+          watchNext(press === 'prev' ? -1 : 1);
+        } else if (press === 'jump' && ghostMode === 'watch') ghostMode = 'float';
+        return;
+      }
+      if (press === 'gift') return;
       if (press === 'reload') {
         showToast('No reloading in Bonk Royale! 😎');
         return;
@@ -1557,6 +1614,13 @@ export const game: ClientGame<State, Action> = {
         }
       }
     }
+    /** A ghost's trick, if it's ready: drop a gift, or throw a pie the way we're looking. */
+    function playTrick(kind: 'gift' | 'pie') {
+      if (!floating() || latest?.phase !== 'play' || performance.now() < trickReadyAt) return;
+      send({ trick: kind });
+      // The server says when the next one's ready; until it does, don't send another.
+      trickReadyAt = performance.now() + 1000;
+    }
     function choose(i: number) {
       const mine = latest?.players.find((p) => p.id === me);
       if (!mine || !self || !hasWeapon(mine.owned, i) || i === weapon) return;
@@ -1566,7 +1630,7 @@ export const game: ClientGame<State, Action> = {
     }
 
     const controls = createControls(wrap, el('nr-stick', wrap), onPress, (dx, dy) => {
-      if (!self) return;
+      if (!self && !floating()) return;
       const zoomed = camera.fov / baseFov;
       const turn = (controls.locked ? MOUSE_TURN : TOUCH_TURN) * zoomed;
       view.yaw -= dx * turn;
@@ -1584,7 +1648,8 @@ export const game: ClientGame<State, Action> = {
     /** Which way the controls point, as [x, z] across the ground. */
     function wantedMove(): [number, number] {
       const [x, y] = controls.stick;
-      if (!self || !latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return [0, 0];
+      const walking = !!self && (latest?.phase === 'play' || latest?.phase === 'ready');
+      if (!walking && !floating()) return [0, 0];
       const sin = Math.sin(view.yaw);
       const cos = Math.cos(view.yaw);
       // With easy controls, left and right turn instead (see the frame loop), so up always walks straight ahead.
@@ -1626,23 +1691,26 @@ export const game: ClientGame<State, Action> = {
 
     // --- Telling the server, and timing its answers ---
 
-    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false };
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0 };
     let sentAt = 0;
     let n = 0;
     const sentTimes = new Map<number, number>();
     /** How old the server's answers are, in milliseconds. */
     let lag = 80;
 
-    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number) {
-      if (!self) return;
-      const changed = fire !== sent.fire || aiming !== sent.aiming || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
+    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0) {
+      if (!self && !ghostSelf) return;
+      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
         || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - view.pitch) > 0.004;
-      const busy = fire || move[0] !== 0 || move[1] !== 0;
+      const busy = fire || rise !== 0 || move[0] !== 0 || move[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: view.yaw, pitch: view.pitch, fire, aiming };
+      sent = { move, yaw: view.yaw, pitch: view.pitch, fire, aiming, rise };
       sentAt = now;
       sentTimes.set(++n, now);
-      send({ move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(view.pitch * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)) });
+      send({
+        move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(view.pitch * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)),
+        ...(rise !== 0 ? { rise } : {}),
+      });
     }
 
     /**
@@ -1805,11 +1873,29 @@ export const game: ClientGame<State, Action> = {
     /** How far shots have kicked the view up. It settles back down by itself. */
     let kicked = 0;
 
-    function watchNext() {
+    /**
+     * Which way a ghost floats: 1 up, -1 down. Jump (Space, ✕ or the Jump button) goes up and
+     * crouch (C or Shift, ○ or the Down button) goes down. With easy controls, a tap of Space
+     * floats up a little and holding it goes down.
+     */
+    function ghostRise(now: number): number {
+      const down = controls.sinking || touchDown ? 1 : 0;
+      if (!easy) return (controls.rising || touchUp ? 1 : 0) - down;
+      const space = controls.rising;
+      if (space && spaceSince < 0) spaceSince = now;
+      if (!space && spaceSince >= 0) {
+        if (now - spaceSince < EASY_TAP * 1000) tapRiseUntil = now + EASY_TAP_RISE * 1000;
+        spaceSince = -1;
+      }
+      const holding = spaceSince >= 0 && now - spaceSince >= EASY_TAP * 1000;
+      return clamp((now < tapRiseUntil || touchUp ? 1 : 0) - (holding ? 1 : 0) - down, -1, 1);
+    }
+
+    function watchNext(step = 1) {
       const alive = latest?.players.filter((p) => p.alive && p.id !== me) ?? [];
       if (alive.length === 0) return;
       const i = alive.findIndex((p) => p.id === watching);
-      watching = alive[(i + 1) % alive.length]!.id;
+      watching = alive[i < 0 ? 0 : (i + step + alive.length) % alive.length]!.id;
     }
     let wasFiring = false;
 
@@ -1933,8 +2019,9 @@ export const game: ClientGame<State, Action> = {
         chickens?.hide();
       }
 
-      if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
-      if (self) {
+      const steering = !!self || floating();
+      if (steering && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
+      if (steering) {
         const [lookX, lookY] = controls.look;
         const zoomed = camera.fov / baseFov;
         view.yaw -= lookX * PAD_TURN * zoomed * dt;
@@ -1947,7 +2034,8 @@ export const game: ClientGame<State, Action> = {
       const move = wantedMove();
       const firing = controls.firing && !!self && state.phase === 'play';
       aiming = controls.aiming && !!self && (state.phase === 'play' || state.phase === 'ready');
-      sendInput(move, firing, aiming, now);
+      const rise = floating() ? ghostRise(now) : 0;
+      sendInput(move, firing, aiming, now, rise);
       // Aiming walks slower, just as the server has it.
       const pace = aiming ? AIM_WALK : 1;
       const walk: [number, number] = [move[0] * pace, move[1] * pace];
@@ -1962,15 +2050,19 @@ export const game: ClientGame<State, Action> = {
           }
         }
       }
+      // A ghost floats straight away too, through everything.
+      if (ghostSelf && floating()) {
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) ghostSelf.step(move, rise, Math.min(0.05, left), now);
+      }
       const fade = Math.exp(-9 * dt);
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
-      const base = self ? self.body : friendAt(me, moment, mine);
+      const base = self ? self.body : ghostSelf ? ghostSelf.body : friendAt(me, moment, mine);
       shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
       if (!aimed) {
         view.yaw = shown.yaw = mine.yaw;
         aimed = true;
       }
-      eye.set(shown.x, shown.y + EYE, shown.z);
+      eye.set(shown.x, shown.y + (ghostSelf ? GHOST_EYE : EYE), shown.z);
       forward.set(...aimDirection(view.yaw, view.pitch));
       fireLocally(now, others, aliens, gnomeSpots);
 
@@ -1994,6 +2086,54 @@ export const game: ClientGame<State, Action> = {
           const from = actor.person.muzzle(new THREE.Vector3());
           effects.flame(from, new THREE.Vector3(...aimDirection(at.yaw, at.pitch)), 3);
         }
+      }
+
+      // Ghosts, faded, with their names. Your own only shows from behind, in 3rd person.
+      for (const p of state.players) {
+        const mineNow = p.id === me;
+        let ghost = ghostModels.get(p.id);
+        if (!p.ghost || (mineNow && !(floating() && behind))) {
+          if (ghost) ghost.model.group.visible = false;
+          continue;
+        }
+        const at = mineNow ? shown : friendAt(p.id, moment, p);
+        if (!ghost) {
+          const info = infoOf.get(p.id);
+          const model = createGhost(info?.color ?? '#ffffff');
+          const label = createLabel(`👻 ${info?.name ?? 'Ghost'}`, info?.color ?? '#ffffff');
+          label.position.y = 2.1;
+          label.material.opacity = 0.75;
+          model.group.add(label);
+          scene.add(model.group);
+          ghost = { model, label };
+          ghostModels.set(p.id, ghost);
+        }
+        ghost.model.group.visible = true;
+        ghost.model.group.position.set(at.x, at.y, at.z);
+        ghost.model.group.rotation.y = at.yaw;
+        ghost.model.float(time + p.id.length);
+        ghost.label.visible = !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE;
+      }
+
+      // Ghosts' pies, gliding between updates and spinning as they fly.
+      const pieing = new Set<number>();
+      for (const b of moment.b.pies) {
+        const a = moment.a.pies.find((v) => v[0] === b[0]) ?? b;
+        pieing.add(b[0]);
+        let model = pieModels.get(b[0]);
+        if (!model) {
+          model = createPie();
+          scene.add(model);
+          pieModels.set(b[0], model);
+        }
+        const t = Math.min(1, moment.t);
+        model.position.set(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t));
+        model.rotation.y = time * 6 + b[0];
+      }
+      for (const [id, model] of pieModels) {
+        if (pieing.has(id)) continue;
+        scene.remove(model);
+        pieModels.delete(id);
       }
 
       // Bounce pads: the mat squashes and springs back after a bounce, and the ring pulses.
@@ -2117,7 +2257,7 @@ export const game: ClientGame<State, Action> = {
       const chestAt = state.chest && { x: state.chest[0], z: state.chest[1] };
       map?.draw(
         zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
-        self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
+        self || floating() ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
         [...gnomeSpots.values()].filter((g) => g.mode !== 2),
         wave && tsunamiStage((playback(now) - wave[0]) / 1000) <= 1
           ? { side: wave[1], front: frontAt((playback(now) - wave[0]) / 1000) } : null,
@@ -2253,7 +2393,7 @@ export const game: ClientGame<State, Action> = {
         camera.updateProjectionMatrix();
       }
       // In 3rd person, the sniper's scope still looks out of your own eyes.
-      behind = pov === 'third' && !!self && !zoomedIn;
+      behind = pov === 'third' && (!!self || floating()) && !zoomedIn;
       if (self || state.phase === 'ready') {
         watchingSpot = null;
         // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
@@ -2274,10 +2414,27 @@ export const game: ClientGame<State, Action> = {
         camera.rotation.set(view.pitch, view.yaw + Math.PI, roll);
         return;
       }
-      // Out of the game: watch someone else from behind.
       const firing = controls.firing;
-      if (firing && !wasFiring) watchNext();
+      const pressed = firing && !wasFiring;
       wasFiring = firing;
+      if (floating()) {
+        // A ghost looks out of its own eyes (or from behind it, in 3rd person), through walls and all. Fire throws a pie.
+        watchingSpot = null;
+        if (pressed) playTrick('pie');
+        camera.position.copy(eye);
+        if (behind) {
+          camera.position.add(new THREE.Vector3(...shoulderOffset(view.yaw, view.pitch)));
+          camera.lookAt(eye.clone().addScaledVector(forward, THIRD_FOCUS));
+        } else {
+          camera.rotation.set(view.pitch, view.yaw + Math.PI, 0);
+        }
+        return;
+      }
+      // Out of the game: watch someone else from behind. As a ghost, Fire floats again instead.
+      if (pressed) {
+        if (ghostSelf && state.phase === 'play') ghostMode = 'float';
+        else watchNext();
+      }
       if (!watching || !others.has(watching)) {
         watching = others.has(mine.by) ? mine.by : null;
         if (!watching) watchNext();
@@ -2348,13 +2505,39 @@ export const game: ClientGame<State, Action> = {
     function updateHud(state: State, mine: PlayerView) {
       const playing = state.phase === 'play' || state.phase === 'ready';
       const alive = !!self;
+      const ghosting = floating() && state.phase === 'play';
       const sniper = WEAPONS[weapon] === 'sniper';
-      cross.hidden = !alive || !playing;
+      cross.hidden = !(alive || ghosting) || !playing;
       cross.classList.toggle('is-wide', WEAPONS[weapon] === 'shotgun' || WEAPONS[weapon] === 'flame');
       cross.classList.toggle('is-scope', sniper && zoomedIn);
       scope.hidden = !(sniper && zoomedIn);
       wrap.classList.toggle('is-locked', controls.locked);
-      lockHint.hidden = touch || easy || controls.pad || controls.locked || !alive || !playing;
+      lockHint.hidden = touch || easy || controls.pad || controls.locked || !(alive || ghosting) || !playing;
+
+      // A ghost's trick ring fills up until the next gift or pie is ready, and the touch buttons change to suit.
+      const now = performance.now();
+      trickRing.hidden = !ghosting;
+      if (ghosting) {
+        const left = Math.max(0, trickReadyAt - now) / 1000;
+        const ready = left <= 0;
+        trickRing.style.setProperty('--charge', trickCharge(left).toFixed(3));
+        trickRing.classList.toggle('is-ready', ready);
+        setText(trickText, ready ? (controls.pad ? '□ 🎁  R2 🥧' : touch ? '🎁 or 🥧' : easy ? 'G 🎁  Enter 🥧' : 'G 🎁  Click 🥧') : String(Math.ceil(left)));
+        if (ready && !trickRang) {
+          trickRang = true;
+          sounds.play('trickReady');
+        }
+      }
+      giftButton.hidden = downButton.hidden = !ghosting;
+      setText(jumpButton, ghosting ? 'Up' : 'Jump');
+      setText(fireButton, ghosting ? '🥧 Pie' : 'Fire');
+      setText(swapButton, ghostSelf && state.phase === 'play' ? 'Watch' : 'Swap');
+      // A pie's cream covers the screen and blurs the view for a moment, then slides off.
+      const creamy = clamp((creamUntil - now) / (PIE_SPLAT * 1000), 0, 1);
+      const covered = creamy > 0 ? Math.min(1, creamy * 2.5).toFixed(2) : '0';
+      if (cream.style.opacity !== covered) cream.style.opacity = covered;
+      const blur = creamy > 0 ? `blur(${(creamy * 6).toFixed(1)}px)` : '';
+      if (renderer.domElement.style.filter !== blur) renderer.domElement.style.filter = blur;
 
       bars.hidden = !alive;
       const fill = (b: ReturnType<typeof bar>, value: number, max: number) => {
@@ -2386,6 +2569,16 @@ export const game: ClientGame<State, Action> = {
         if (touch) return 'Left thumb moves. Right thumb aims. Steer while you float down!';
         return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view.';
       }
+      if (state.phase === 'play' && ghostSelf) {
+        if (ghostMode === 'watch') {
+          return controls.pad ? '✕ or R2 floats again, L1 and R1 watch someone else.' : touch ? 'Jump floats again, Watch for someone else.'
+            : 'Space or Fire floats again, Q and E watch someone else.';
+        }
+        if (controls.pad) return 'Left stick floats, ✕ up, ○ down. R2 throws a pie, □ drops a gift, R1 watches.';
+        if (easy) return 'Up and down float, left and right turn. Tap Space to rise, hold it to sink. Enter throws a pie, G drops a gift, E watches.';
+        if (touch) return 'Left thumb floats, Up and Down rise and sink. 🥧 throws a pie, 🎁 drops a gift, Watch watches.';
+        return 'WASD floats, Space up, C or Shift down. Click throws a pie, G drops a gift, E watches.';
+      }
       if (state.phase !== 'play' || !self) return '';
       return state.clock > GAME_SECONDS - 15 ? 'Grab weapons and gear! Stay inside the zone.' : '';
     }
@@ -2400,7 +2593,11 @@ export const game: ClientGame<State, Action> = {
           : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : mine.by === 'pirates' ? 'a cannonball 🏴‍☠️'
             : mine.by === 'gnome' ? 'a garden gnome 🍄' : mine.by === 'kraken' ? 'the kraken 🐙' : mine.by === 'chicken' ? 'an egg 🥚'
               : nameOf(mine.by);
-        const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
+        if (floating()) {
+          return performance.now() - ghostSince < 4000 ? ["👻 You're a ghost!", `Knocked out by ${by}. You came #${mine.place}.`] : ['', ''];
+        }
+        const watch = !watching ? '' : ghostSelf ? `Watching ${nameOf(watching)}.`
+          : `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.`;
         return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
       }
       const kos = mine ? `${mine.kills} knockout${mine.kills === 1 ? '' : 's'}` : '';
@@ -2630,6 +2827,24 @@ export const game: ClientGame<State, Action> = {
           if (state.ufos.length > 0 && before.ufos.length === 0) {
             showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
           }
+          // Pies: cream all over whoever they hit, and a splat where they miss.
+          for (const [by, on] of state.splats) {
+            const p = state.players.find((q) => q.id === on);
+            if (p) effects.sparks(p.x, p.y + 1.4, p.z, 0xfffbf0, 14, 4);
+            if (on === me) {
+              creamUntil = now + PIE_SPLAT * 1000;
+              showToast(`🥧 Splat! ${nameOf(by)}'s ghost got you with a pie!`);
+            } else if (by === me) {
+              showToast(`🥧 You pied ${nameOf(on)}!`);
+            }
+          }
+          for (const [x, y, z] of state.misses) effects.sparks(x, y, z, 0xfffbf0, 8, 3);
+          for (const [who, kind] of state.tricks) {
+            const p = state.players.find((q) => q.id === who);
+            if (kind === 'gift' && p) effects.sparks(p.x, p.y + 0.8, p.z, 0xc77dff, 12, 3);
+            if (kind === 'gift' && who === me) showToast('🎁 You dropped a gift of health!');
+          }
+          if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Float about and play tricks");
           for (const [by, on, w] of state.outs) {
             addFeed(by, on, w);
             const p = state.players.find((q) => q.id === on);
@@ -2649,13 +2864,40 @@ export const game: ClientGame<State, Action> = {
             slack = { x: 0, y: 0, z: 0 };
           } else if (!active && self) {
             self = null;
-            if (document.pointerLockElement) document.exitPointerLock();
+            // Out of a game with others, you'll be back as a ghost in a moment, so the mouse stays locked.
+            if (document.pointerLockElement && (solo || state.phase !== 'play')) document.exitPointerLock();
           } else if (self) {
             const { x, y, z } = self.body;
             self.correct(mine, now - lag);
             slack.x += x - self.body.x;
             slack.y += y - self.body.y;
             slack.z += z - self.body.z;
+          }
+          // Back as a ghost: float about until the game ends.
+          const haunting = mine.ghost && !!arena && (state.phase === 'play' || state.phase === 'done');
+          if (haunting && !ghostSelf) {
+            ghostSelf = new GhostSelf(arena!, mine);
+            ghostMode = 'float';
+            ghostSince = now;
+            watching = null;
+            slack = { x: 0, y: 0, z: 0 };
+            trickRang = true;
+          } else if (!haunting && ghostSelf) {
+            ghostSelf = null;
+          } else if (ghostSelf) {
+            const { x, y, z } = ghostSelf.body;
+            ghostSelf.correct(mine, now - lag);
+            slack.x += x - ghostSelf.body.x;
+            slack.y += y - ghostSelf.body.y;
+            slack.z += z - ghostSelf.body.z;
+          }
+          if (mine.ghost) {
+            // We may have just used it, so wait for the server to say when it's ready again.
+            const ready = now + mine.trick * 1000;
+            if (mine.trick > 0 || now >= trickReadyAt) {
+              if (mine.trick > 0) trickRang = false;
+              trickReadyAt = ready;
+            }
           }
           if (mine.weapon !== serverWeapon) {
             // Picking up a new weapon switches to it.

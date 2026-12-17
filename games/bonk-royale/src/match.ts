@@ -36,6 +36,10 @@ import {
 import type { Chicken, Egg } from './chickens.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
+import {
+  floatGhost, GHOST_COOLDOWN, GHOST_DELAY, GHOST_EYE, ghostStart, GIFT_HEAL, PIE_AGAIN, PIE_LASTS, PIE_RADIUS, PIE_SPEED,
+} from './ghost.ts';
+import type { Trick } from './ghost.ts';
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
@@ -119,7 +123,20 @@ export interface Fighter extends Body, Flight {
   washed: 0 | 1 | 2;
   /** When they stop tumbling. */
   tumbleUntil: number;
+  /** Knocked out and back as a ghost (see ghost.ts). Ghosts are never `alive`. */
+  ghost: boolean;
+  /** When they come back as a ghost: Infinity if they won't (bots, solo games, or not out yet). */
+  ghostAt: number;
+  /** As a ghost: -1 floating down, 1 floating up. */
+  rise: number;
+  /** As a ghost, when their next trick is ready. */
+  trickAt: number;
+  /** Pies can't hit them again until then. */
+  pieSafe: number;
 }
+
+/** A ghost's pie, flying in a straight line until it hits someone or something. */
+export interface Pie { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
 /** Something left lying about. It falls (slowly in low gravity) until it lands, then stays put. */
@@ -250,6 +267,10 @@ export class Match {
   discoEnds = Infinity;
   /** Seconds into the fight that low gravity starts: Infinity in games without it. Tests can set it. */
   lowGravityAt = Infinity;
+  /** Players who don't come back as ghosts when they're knocked out: the bots. */
+  readonly noGhosts = new Set<string>();
+  /** Ghosts' pies in the air. */
+  pies: Pie[] = [];
   now = 0;
   /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
@@ -277,6 +298,12 @@ export class Match {
   private cracks: [number, number, number][] = [];
   private puffs: [number, number, number][] = [];
   private flapped = false;
+  /** Pies that hit someone this tick, ones that splatted on something, and ghosts' tricks. */
+  private splats: [string, string][] = [];
+  private misses: [number, number, number][] = [];
+  private tricks: [string, Trick][] = [];
+  /** Tricks played since the last tick, which go out with the next one. */
+  private played: [string, Trick][] = [];
   /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
   private chestDue: Chest | null = null;
   private looted: [string, number] | null = null;
@@ -295,7 +322,7 @@ export class Match {
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
-      washed: 0, tumbleUntil: 0,
+      washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, trickAt: 0, pieSafe: 0,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -309,7 +336,7 @@ export class Match {
     if (this.players.every((p) => this.votes.has(p.id)) && this.allVotedAt === Infinity) this.allVotedAt = this.now;
   }
 
-  input(id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number, aiming = false): void {
+  input(id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number, aiming = false, rise = 0): void {
     const p = this.find(id);
     if (!p) return;
     p.seen = n;
@@ -319,6 +346,7 @@ export class Match {
     p.pitch = clamp(aim[1], -1.45, 1.45);
     p.firing = fire;
     p.aiming = aiming;
+    p.rise = Number.isFinite(rise) ? clamp(rise, -1, 1) : 0;
     p.inputUntil = this.now + INPUT_LASTS;
     p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
   }
@@ -326,6 +354,24 @@ export class Match {
   jump(id: string): void {
     const p = this.find(id);
     if (p?.alive) p.jump = true;
+  }
+
+  /** A ghost's trick: drop a gift right below it, or throw a pie the way it's facing. One every GHOST_COOLDOWN. */
+  trick(id: string, kind: Trick): void {
+    const p = this.find(id);
+    if (!p?.ghost || this.phase !== 'play' || this.now < p.trickAt - 1e-6) return;
+    p.trickAt = this.now + GHOST_COOLDOWN;
+    this.played.push([id, kind]);
+    if (kind === 'gift') {
+      // It falls to the ground, or a roof, below.
+      this.drops.push({ id: this.nextId++, kind: 'gift', x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
+      return;
+    }
+    const [dx, dy, dz] = aimDirection(p.yaw, p.pitch);
+    this.pies.push({
+      id: this.nextId++, owner: id, x: p.x, y: p.y + GHOST_EYE, z: p.z, vx: dx * PIE_SPEED, vy: dy * PIE_SPEED, vz: dz * PIE_SPEED,
+      until: this.now + PIE_LASTS,
+    });
   }
 
   pickWeapon(id: string, weapon: number): void {
@@ -375,6 +421,10 @@ export class Match {
     this.puffs = [];
     this.flapped = false;
     this.looted = null;
+    this.splats = [];
+    this.misses = [];
+    this.tricks = this.played;
+    this.played = [];
 
     if (this.phase === 'pick') {
       if (this.now >= this.phaseEnds - 1e-6 || this.now >= this.allVotedAt + PICK_SETTLE) this.start();
@@ -383,6 +433,7 @@ export class Match {
     if (this.phase === 'play') this.playTime += DT;
     for (const p of this.players) this.moveFighter(p);
     if (this.phase === 'play') {
+      this.haunt();
       this.invade();
       this.prowl();
       this.roost();
@@ -409,6 +460,7 @@ export class Match {
     } else if (this.phase === 'play') {
       this.phase = 'done';
       this.phaseEnds = this.now + DONE_SECONDS;
+      this.pies = [];
       this.placeSurvivors();
     } else if (this.phase === 'done') {
       this.finished = true;
@@ -509,10 +561,50 @@ export class Match {
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
       if (!listening) p.firing = p.aiming = false;
+    } else if (p.ghost && p.inputUntil > this.now) {
+      floatGhost(arena, p, p.move, p.rise, DT);
     }
     p.jump = false;
     p.past.push([p.x, p.y, p.z]);
     if (p.past.length > Math.ceil(MAX_REWIND / DT) + 2) p.past.shift();
+  }
+
+  // --- Ghosts ---
+
+  /** Brings knocked-out players back as ghosts when it's time, and flies their pies. */
+  private haunt(): void {
+    const arena = this.arena!;
+    for (const p of this.players) {
+      if (p.alive || p.ghost || this.now < p.ghostAt - 1e-6) continue;
+      Object.assign(p, ghostStart(arena, p), { ghost: true, vy: 0, gliding: false, shove: [0, 0], move: [0, 0], rise: 0, trickAt: this.now });
+    }
+    for (const pie of [...this.pies]) {
+      const speed = Math.hypot(pie.vx, pie.vy, pie.vz) || 1;
+      const dir: [number, number, number] = [pie.vx / speed, pie.vy / speed, pie.vz / speed];
+      const step = speed * DT;
+      // It hits the first person in its way who hasn't been pied lately, unless a wall or the ground is nearer.
+      let reach = rayHit(arena, pie.x, pie.y, pie.z, dir[0], dir[1], dir[2], step);
+      let victim: Fighter | null = null;
+      for (const p of this.players) {
+        if (!p.alive || p.id === pie.owner || p.pieSafe > this.now) continue;
+        const at = hitPerson([pie.x, pie.y, pie.z], dir, [p.x, p.y, p.z], HEIGHT, HIT_RADIUS + PIE_RADIUS);
+        if (at !== null && at <= reach) {
+          reach = at;
+          victim = p;
+        }
+      }
+      const [x, y, z] = [pie.x + dir[0] * reach, pie.y + dir[1] * reach, pie.z + dir[2] * reach];
+      if (victim) {
+        victim.pieSafe = this.now + PIE_AGAIN;
+        this.splats.push([pie.owner, victim.id]);
+      } else if (reach < step - 1e-6 || this.now >= pie.until) {
+        this.misses.push([round(x), round(y), round(z)]);
+      } else {
+        Object.assign(pie, { x, y, z });
+        continue;
+      }
+      this.pies.splice(this.pies.indexOf(pie), 1);
+    }
   }
 
   // --- Shooting ---
@@ -1311,6 +1403,8 @@ export class Match {
     p.place = this.players.filter((o) => o.alive).length + 1;
     p.by = by;
     p.outAt = this.now;
+    // After the puff of smoke they come back as a ghost, unless they're a bot or it's a solo game.
+    p.ghostAt = this.solo || this.noGhosts.has(p.id) ? Infinity : this.now + GHOST_DELAY;
     const killer = this.find(by);
     if (killer && killer !== p) killer.kills++;
     this.outs.push([by, p.id, weapon]);
@@ -1404,9 +1498,9 @@ export class Match {
 
   /** Uses a pickup, if it would do any good. */
   private take(p: Fighter, kind: PickupKind): boolean {
-    if (kind === 'health') {
+    if (kind === 'health' || kind === 'gift') {
       if (p.hp >= MAX_HP) return false;
-      p.hp = Math.min(MAX_HP, p.hp + BOOST.health);
+      p.hp = Math.min(MAX_HP, p.hp + (kind === 'gift' ? GIFT_HEAL : BOOST.health));
     } else if (kind === 'shield') {
       if (p.shield >= MAX_SHIELD) return false;
       p.shield = Math.min(MAX_SHIELD, p.shield + BOOST.shield);
@@ -1465,6 +1559,8 @@ export class Match {
         by: p.by,
         seen: p.seen,
         washed: p.washed,
+        ghost: p.ghost,
+        trick: p.ghost ? round(Math.max(0, p.trickAt - this.now)) : 0,
       })),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
@@ -1517,6 +1613,10 @@ export class Match {
       eggs: this.eggs.map((e) => [e.id, round(e.x), round(e.y), round(e.z), round(Math.max(0, e.popAt - this.now))]),
       cracks: this.cracks,
       puffs: this.puffs,
+      pies: this.pies.map((pie) => [pie.id, round(pie.x), round(pie.y), round(pie.z)]),
+      splats: this.splats,
+      misses: this.misses,
+      tricks: this.tricks,
       solo: this.solo,
       test: Object.keys(this.test).length > 0,
     };
