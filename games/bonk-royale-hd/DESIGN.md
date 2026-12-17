@@ -786,6 +786,12 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
   - While a controller was the last thing used, aim gets the same help as touch (the view tilts
     toward someone near the crosshair), the help text shows the controller buttons, and the
     mouse hint hides.
+  - The controller rumbles (`rumble.ts`) when you're hit by anything, even when your shield or
+    armor soaks it all and you lose no health: a short light buzz for a small hit like an SMG
+    bullet, up to a hard 0.35 s shake for a sniper shot, a rocket or a sasquatch swipe. Being
+    blown by the giant pigeon's gust or caught by the tsunami, which don't hurt, rumble too.
+    Only while a controller was the last thing used, and only on pads and browsers that can
+    rumble; the zone doesn't.
 
 ### Easy controls
 
@@ -1117,6 +1123,8 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
 | `client.ts` | `PAD_TURN` / `PAD_TILT` | 3.2 / 2.2 radians a second at full tilt, curved (squared) and scaled by zoom |
 | `gamepad.ts` | `DEADZONE` / `TRIGGER` | 0.15 of a stick's travel / 0.3 of a trigger's |
+| `rumble.ts` | `RUMBLE_TAP` / `RUMBLE_HEAVY` / `RUMBLE_FULL_HIT` | a hit rumbles strong 0.25, weak 0.45 for 90 ms at 0 damage, up to 1, 1 for 350 ms at 60 damage or more |
+| `rumble.ts` | `RUMBLE_GUST` / `RUMBLE_WASH` | the pigeon's gust: 0.5, 0.8 for 300 ms; the tsunami: 0.8, 1 for 600 ms |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `shared.ts` | `AIM_WALK` / `AIM_STEADY` | aiming with L2: 0.5 of walking speed / 0.4 of the spread and kick |
 | `client.ts` | `AIM_FOV` | aiming with L2 narrows the view to 0.8 of it |
@@ -1428,9 +1436,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   (`bonk-royale-easy-controls`), so turning it on in one turns it on in the other.
 
 - **Game controllers** have tests (dead zones, stick directions and curve, triggers, presses,
-  several pads) but haven't been tried with a real controller in a browser. Browsers only offer
-  controllers to secure pages (https or localhost), so over plain http on home Wi-Fi a
-  controller may do nothing; the game then carries on without it. Controllers don't rumble.
+  several pads, and what rumbles and how hard) but haven't been tried with a real controller in
+  a browser, so how the rumble feels is untried. Browsers only offer controllers to secure pages
+  (https or localhost), so over plain http on home Wi-Fi a controller may do nothing; the game
+  then carries on without it.
 
 - **The tsunami** has tests (when it comes, the test option, the front's timing, who it catches,
   being washed across the island without damage, high ground and hills, drops, snagging, the cues,
