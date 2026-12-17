@@ -33,6 +33,8 @@ game's details panel, and it's beside the game's name at the top while playing.
   pirate ship").
 - **The tsunami** never hurts anyone, never counts as standing, and never ends the game (see
   "The tsunami").
+- **The kraken** never counts as standing, pulling a tentacle back isn't a knockout, a slam
+  knockout is nobody's, and it never ends the game by itself (see "The kraken").
 - **Garden gnomes** never count as standing, popping one isn't a knockout, and a gnome knockout
   is nobody's (see "The gnome uprising").
 - **The disco storm** only heals, never ends the game by itself, and doesn't change who wins
@@ -431,6 +433,53 @@ and so is the side it comes from, anywhere round the island (`tsunamiSide`).
 - **Others:** aliens (UFOs can come on any map) aren't washed along: it only moves people, drops
   and the chest.
 
+### The kraken
+
+A surprise in about **1 Island game in 3** (`KRAKEN_CHANCE`). Other maps never have one. Whether
+it comes and when are picked at random when the map is built (`krakenMoment` in `kraken.ts`),
+and so are where its tentacles come up (`wake`).
+
+- **When:** at a random moment between 30 s and 120 s into the fight (`KRAKEN_WINDOW`), while the
+  beach is still mostly inside the zone. It stays awake for 60 s (`KRAKEN_LASTS`). It can come in
+  the same game as the pirate ship or the tsunami.
+- **Heads-up:** everyone hears a deep, bubbly groan from under the sea and sees "🐙 The kraken is
+  awake! Watch out for tentacles on the beach!". While it's awake, a purple "🐙 Kraken! 0:45"
+  label counts down under the zone timer, and the minimap shows each tentacle that's up as a
+  purple blob with a pulsing ring on the shore, and a little red circle where one is about to
+  slam.
+- **Tentacles:** 4 of them (`KRAKEN_ARMS`), spread round the island a little unevenly, each
+  coming up 203 from the middle (`KRAKEN_OUT`), just off the shore (the shore is at 200). They
+  burst up out of the water one after another, 0.7 s apart (`KRAKEN_STAGGER`), each taking 1.2 s
+  to rise (`KRAKEN_RISE`), with a gush of water.
+- **Looks:** big cartoon tentacles, purple with pink suckers down their inside, about 9 tall
+  (`KRAKEN_HEIGHT`), with a ring of white foam round them where they come out of the water. They
+  sway about, curling in over the beach. No gore: it's all wobbly and rubbery.
+- **Slams:** each tentacle sways for 1.5–3.5 s (`KRAKEN_EVERY`), then picks where to slam: on
+  someone low down within 28 of where it comes up (`KRAKEN_REACH`), up to 1 off (`KRAKEN_MISS`),
+  or, with nobody in reach, a random spot on the sand within reach, towards the middle. It rears
+  back for 1.4 s (`KRAKEN_WARN`), shaking harder and harder, while a red ring with a cross marks
+  its shadow on the sand, filling in and pulsing faster. Then it slaps down onto the sand with a
+  wet, rubbery splat, a thud and a spray of water and sand, and lies there 1.2 s
+  (`KRAKEN_DOWN`) before lifting back up. Walking is 9 a second, so there's plenty of time to step
+  out of the shadow.
+- **Getting slammed:** anyone within 3 of where it lands (`KRAKEN_SLAM_RADIUS`) with their feet
+  lower than 2.5 (`KRAKEN_SLAM_HIGH`) takes 30 (`KRAKEN_DAMAGE`), shield and armor first like any
+  hit, and is knocked back away from it (`KRAKEN_SHOVE`, 16 a second, dying away like the
+  sasquatch's, and 6 a second up, `KRAKEN_SHOVE_UP`). They see "🐙 Splat! Slammed by a
+  tentacle!". A knockout shows as "Knocked out by the kraken 🐙" and "🐙 The kraken got …", and
+  nobody gets a knockout for it. Standing on a big rock keeps you out of its way.
+- **Fighting back:** shots, rockets and flames stop on a tentacle while it's up out of the
+  water, including its tip while it lies on the sand. Each one takes 150 (`KRAKEN_HP`, about 2 s
+  of SMG, or two sniper shots or rockets) before it pulls back under the water with a slurp and a
+  bloop, cancelling a slam it was about to make. It stays under for 12 s (`KRAKEN_HIDE`) after it
+  has sunk (1 s, `KRAKEN_SINK`), then comes up again, whole. Hits show as damage numbers and
+  hit markers, like shooting the pigeon.
+- **Inland is safe:** a slam never lands more than 28 from where its tentacle comes up, so
+  anywhere more than about 175 from the middle is out of reach (the sand runs from 162 to 200).
+- **Going back to sleep:** after its 60 s every tentacle sinks back under, everyone hears a
+  sleepy blub-blub-bloop and sees "🐙 The kraken went back to sleep", and it doesn't come back.
+- **Others:** slams only hurt people. Aliens (UFOs can come on any map) aren't hurt or chased by it.
+
 ### The gnome uprising
 
 A surprise in about **1 Suburbs game in 3** (`GNOME_CHANCE`). Other maps never have one. Whether
@@ -545,7 +594,7 @@ sees it, and on play.laserlobster.com it isn't there and the server ignores any 
 browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` reads them.
 
 Map comes first. The events that only happen on one map (Sasquatch, Giant pigeon, Pirate ship,
-Gnome uprising and Tsunami) are hidden until that map is picked, so with Normal vote only Map,
+Gnome uprising, Tsunami and Kraken) are hidden until that map is picked, so with Normal vote only Map,
 UFOs, Disco storm and Low gravity show. Switching to another map hides them again and
 leaves them out of the game, and the server ignores them too (`needs` in the manifest).
 
@@ -558,6 +607,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 | Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), only shown with the City as the map. Never keeps it away. |
 | Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, only shown with the Suburbs as the map. Never keeps them asleep. |
 | Tsunami | Random (default), Never, Always | Always sounds its siren `TEST_SOON` (10 s) into the fight (it hits the beach 10 s later), only shown with the Island as the map. Never keeps it away. |
+| Kraken | Random (default), Never, Always | Always wakes it `TEST_SOON` (10 s) into the fight (its first tentacle comes up at once), only shown with the Island as the map. Never keeps it away. |
 | Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
 | Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
 
@@ -641,6 +691,12 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   8 (`TSUNAMI_MARGIN`) of where the wave will stop, and still ahead of its front, runs straight
   inland, away from it, before anything else but dodging cannonballs. In tests a bot on the beach
   gets well clear before it arrives.
+- **The kraken:** they keep out of its reach and shoot it. While it's awake, a bot within 31 of
+  a tentacle that's up (`KRAKEN_REACH` plus `KRAKEN_MARGIN`, 3) walks straight away from it,
+  weaving a little, and one within 5.5 of a slam's shadow (`SLAM_DODGE`, the slam plus 2.5) runs
+  straight out of it, before anything else but the tsunami. With no person, alien, gnome or
+  pigeon in sight, they shoot a tentacle they can see within 45, aiming 3 up, to make it pull
+  back.
 - **The disco storm:** they use it. While it's on, being outside the circle counts as safe as
   long as the time left is more than 1.5 times what they need to walk back in, plus 5 s
   (`DISCO_HURRY`). When they're down 10 health or 5 shield, they go and dance 10 units out past
@@ -694,6 +750,11 @@ the next to work out what happened:
   heard by everyone) and its wave crashing onto the beach (a long, deep, roaring whoosh, heard by
   everyone). Both play when the state's `at` passes the moment, like low gravity. It catching you
   or anyone within 70 units is a big bubbly sploosh with a little run of bloops.
+- the kraken waking (a deep, slow, bubbly groan with a rumble under it, heard by everyone) and
+  going back to sleep (a sleepy falling blub-blub-bloop, heard by everyone); a tentacle bursting
+  up within 70 units (a whooshing gush of water); one slamming within 70 units or on you (a big,
+  wet, rubbery splat and a thud); and one pulling back under within 70 units or after you shot it
+  (a quick slurp and a bloop)
 - the disco storm starting (a funky rising sweep and a bright chord), 10 s before it ends (three
   falling beeps), and ending (a record scratch), all heard by everyone
 - low gravity starting (a dreamy swoop up with twinkly bells, heard by everyone) and ending (a
@@ -768,7 +829,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced disco storm or forced low gravity turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, a forced disco storm or forced low gravity turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -818,6 +879,15 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `tsunami.ts` | `TSUNAMI_FAR` / `TSUNAMI_WARNING` / `TSUNAMI_REACH` / `TSUNAMI_DRAIN` | 340 / 10 s to the shore (`TSUNAMI_SPEED` 14 a second) / 75 past the shore (`TSUNAMI_END` 125, `TSUNAMI_LAND` about 10.7 s) / 4 s |
 | `tsunami.ts` | `TSUNAMI_DEPTH` / `TSUNAMI_RIDE` / `TSUNAMI_LOSE` / `TSUNAMI_POP` / `TSUNAMI_TUMBLE` | feet 2 up stay dry / 0.8 ahead of the front / let go 3 behind / 5 a second up / 1.2 s |
 | `bot.ts` | `TSUNAMI_MARGIN` | 8 |
+| `kraken.ts` | `KRAKEN_CHANCE` / `KRAKEN_WINDOW` / `KRAKEN_LASTS` | 1 in 3 Island games / 30–120 s into the fight / 60 s |
+| `kraken.ts` | `KRAKEN_ARMS` / `KRAKEN_OUT` / `KRAKEN_STAGGER` / `KRAKEN_RISE` / `KRAKEN_SINK` | 4 / 203 from the middle / 0.7 s / 1.2 s / 1 s |
+| `kraken.ts` | `KRAKEN_EVERY` / `KRAKEN_WARN` / `KRAKEN_DOWN` | 1.5–3.5 s / 1.4 s / 1.2 s |
+| `kraken.ts` | `KRAKEN_REACH` / `KRAKEN_MISS` / `KRAKEN_SLAM_RADIUS` / `KRAKEN_SLAM_HIGH` | 28 / 1 / 3 / feet under 2.5 |
+| `kraken.ts` | `KRAKEN_DAMAGE` / `KRAKEN_SHOVE` / `KRAKEN_SHOVE_UP` | 30 / 16 a second / 6 a second up |
+| `kraken.ts` | `KRAKEN_HP` / `KRAKEN_HIDE` | 150 / 12 s under |
+| `kraken.ts` | `KRAKEN_HEIGHT` / `KRAKEN_RADIUS` / `KRAKEN_TIP_HEIGHT` / `KRAKEN_BOTTOM` | 9 / 1.4 / 1.6 / 1 under the water |
+| `bot.ts` | `SLAM_DODGE` / `KRAKEN_MARGIN` | 5.5 / 3 |
+| `client.ts` | `ARM_BALLS` / `ARM_SUCKERS` | 16 balls / 7 suckers a tentacle |
 | `client.ts` | `WAVE_WIDTH` | 460 (the island and a bit) |
 | `disco.ts` | `DISCO_CHANCE` / `DISCO_STAGES` | 1 in 5 games, any map / the 2nd or 3rd zone stage |
 | `disco.ts` | `DISCO_HEAL` / `DISCO_SHIELD` / `DISCO_WARN` / `DISCO_BPM` | 5 health / 3 shield a second / 10 s / 120 |
@@ -909,6 +979,18 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   side], from the siren until it has drained, or null), `washes` (who it caught this tick), and
   each player's `washed`. Everything else about it follows from those two numbers, the same way
   in every browser.
+- **The kraken** is all on the server too: `kraken.ts` has when it comes (`krakenMoment`), where
+  its tentacles come up (`wake`), each tentacle's mind (`moveTentacle`: 0 under the water, 1
+  rising, 2 swaying, 3 rearing, 4 lying on the sand, 5 sinking), where a slam lands (`aimSlam`),
+  who it hits (`isSlammed`), and the bits of a tentacle that stop shots (`partsOf`: a standing
+  cylinder where it comes up, half as tall plus its tip on the sand while it's lying down).
+  `Match` wakes it, runs it each tick (`lurk`), hurts and shoves whoever a slam lands on, stops
+  shots, rockets, blasts and flames on tentacles (`hurtTentacle`, which sends one under with
+  `retreat`), and puts it to sleep after `KRAKEN_LASTS`. Tentacles stand still, so shots on them
+  aren't checked back in time. Each state carries `kraken` (seconds left, 0 while it sinks away,
+  or null), `tentacles` ([id, x, z, mode, seconds into the mode, slam x, slam z] for each one out
+  of the water) and `slams` ([x, z] this tick). Its damage shows in `hits` and `outs` by
+  `'kraken'`, so it isn't anyone's knockout, and hits on a tentacle show as `'tentacle:<id>'`.
 - **The gnome uprising** is all on the server too: the lawn gnomes are in the arena (`gnomes`,
   placed by `placeGnomes` in `arena.ts` after everything else, so adding them moved nothing),
   and `gnomes.ts` has when it comes (`gnomeMoment`), who wakes (`wakeGnomes`), their minds
@@ -1029,6 +1111,15 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   horizon to 7.5 as it hits the beach, shrinks to 2.5 as it stops, and collapses as the flood
   drains and fades. While it rolls over the land, a splash of white spray is thrown up at its
   foot near you every 0.15 s, from the same particle pool as the cannonball splash.
+- **The kraken** (`createKraken` in `client.ts`) is two instanced meshes for all 4 tentacles,
+  made the first time there's one: 16 purple balls a tentacle (`ARM_BALLS`), shrinking from 1.5
+  across to 0.3 along a curve from under the water to its tip, and 7 small pink suckers
+  (`ARM_SUCKERS`) on the side facing the island (underneath when it's lying down). Each tentacle
+  also has a white foam ring and a target marker for its shadow. The curve's middle and tip are
+  worked out from its mode and how far into it it is (rising and sinking just move it up and
+  down), and ease towards that, quickly for a slam. A tentacle that's shot wiggles. Splashes
+  come from the cannonball splash's particles. Shots you fire stop on tentacles in your browser
+  too.
 - **The disco ball** (`createDiscoBall` in `models.ts`) is a faceted mirror sphere, a chain and six
   see-through additive cones that ignore the fog: 8 meshes, made the first time there's a disco
   storm and hidden afterwards. The rainbow zone wall is the same wall with its colour changed.
@@ -1046,7 +1137,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -1062,6 +1153,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   The wave's look, the spray, the bobbing and tumbling view and the sounds are only checked by
   typechecking and the build. How it looks where its straight front runs past the round island's
   edge out over the sea hasn't been checked by eye.
+
+- **The kraken** has tests (when it comes, the test option, where its tentacles come up,
+  slamming and knocking back, dodging, high ground, where slams land, being shot back under,
+  going back to sleep, inland being safe, the cues and bots dodging) but hasn't been seen, heard
+  or played in a browser, nor tried on a phone or Chromebook. The tentacles' look and
+  animation, the shadows, splashes, the minimap marks and the sounds are only checked by
+  typechecking and the build.
 
 - **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
   the cooldown, being shot while gliding, the boing cue, and a bot using one) but haven't been

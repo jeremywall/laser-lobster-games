@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the disco ball and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -79,7 +79,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
       zone: Zone | null, ufos: readonly (readonly number[])[], squatch: { x: number; z: number } | null,
       pigeon: { x: number; z: number } | null, ship: { x: number; z: number } | null, chest: { x: number; z: number } | null,
       me: { x: number; z: number; yaw: number; color: string } | null, disco = false,
-      gnomes: readonly { x: number; z: number }[] = [], wave: { side: number; front: number } | null = null) {
+      gnomes: readonly { x: number; z: number }[] = [], wave: { side: number; front: number } | null = null,
+      tentacles: readonly { x: number; z: number; slam: { x: number; z: number } | null }[] = []) {
       g.drawImage(base, 0, 0);
       // In a disco storm, the outside cycles through the rainbow.
       const hue = Math.floor(performance.now() / 8) % 360;
@@ -256,6 +257,30 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.strokeStyle = '#1d6fb8';
         g.lineWidth = 3;
         g.stroke();
+      }
+      // Each of the kraken's tentacles is a purple blob with a pulsing ring, on the shore where it
+      // comes up, and where one is about to slam is a little red circle on the sand.
+      for (const arm of tentacles) {
+        const [x, z] = [at(arm.x), at(arm.z)];
+        g.fillStyle = '#9b4fd1';
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x, z, 6, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.strokeStyle = `rgba(155, 79, 209, ${1 - pulse})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, z, 8 + pulse * 10, 0, Math.PI * 2);
+        g.stroke();
+        if (arm.slam) {
+          g.strokeStyle = '#ff3b2f';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.arc(at(arm.slam.x), at(arm.slam.z), 5, 0, Math.PI * 2);
+          g.stroke();
+        }
       }
       // Each gnome that's up and about is a little red pointy hat, so you can see them coming.
       for (const gnome of gnomes) {

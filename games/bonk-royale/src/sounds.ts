@@ -461,6 +461,37 @@ export function createSounds(audio: GameAudio): Sounds {
       tune([330, 494, 392, 587], 0.06, 0.08, 'sine');
       tone({ wave: 'triangle', from: 260, to: 90, lasts: 0.4, volume: 0.2 });
     },
+    /**
+     * The kraken wakes: a deep, slow, bubbly groan from under the sea, with a rumble under it.
+     * Heard by everyone.
+     */
+    kraken() {
+      rumble(0, 2.4, 70, 45, 7, 0.3);
+      for (let i = 0; i < 8; i++) tone({ wave: 'sine', from: 160 + Math.random() * 200, to: 500 + Math.random() * 300, at: 0.3 + i * 0.22, lasts: 0.09, volume: 0.1 });
+      breath(0.2, 2.2, 400, 150, 0.15);
+    },
+    /** It goes back to sleep: a sleepy, sinking blub-blub-bloop. Heard by everyone. */
+    krakenSleep() {
+      tune([392, 330, 262], 0.22, 0.2, 'sine');
+      for (let i = 0; i < 4; i++) tone({ wave: 'sine', from: 300 - i * 40, to: 600 - i * 60, at: 0.7 + i * 0.16, lasts: 0.08, volume: 0.08 });
+    },
+    /** A tentacle bursts up out of the water near you: a whooshing gush of water. */
+    emerge() {
+      breath(0, 0.9, 900, 2400, 0.25);
+      noise(1800, 400, 0.5, 0.15);
+    },
+    /** A tentacle slams onto the sand near you: a big, wet, rubbery splat and a thud. */
+    slam() {
+      tone({ from: 110, to: 40, lasts: 0.45, volume: 0.45 });
+      noise(1500, 200, 0.35, 0.4);
+      tone({ wave: 'triangle', from: 420, to: 140, lasts: 0.18, volume: 0.18 });
+    },
+    /** A tentacle you shot, or one near you, pulls back under the water: a quick slurp and a bloop. */
+    retreat() {
+      tone({ wave: 'sine', from: 700, to: 180, lasts: 0.35, volume: 0.2 });
+      tone({ wave: 'sine', from: 240, to: 520, at: 0.38, lasts: 0.1, volume: 0.15 });
+      breath(0, 0.6, 1600, 500, 0.15);
+    },
     /** The garden gnomes come alive: a chorus of squeaky giggles and a bouncy little march. Heard by everyone. */
     gnomes() {
       for (let i = 0; i < 4; i++) {
