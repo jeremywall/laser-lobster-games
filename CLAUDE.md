@@ -47,7 +47,8 @@ in `docs/HARNESS.md`; keep that file in sync when you change the harness workflo
 - **Pull requests:** one per issue, ending with `Closes #<number>`. Bump versions as in
   "Versions" above, and say in the pull request which versions changed.
 - **Unclear tickets:** ask on the issue instead of guessing at anything a player would notice.
-- **Never merge** a pull request or push to `main`. A person reviews and merges.
+- **Never merge** a pull request or push to `main` yourself. `harness-automerge.yml` merges
+  harness pull requests into `main` once checks pass, and a person releases to prod.
 
 ## Game servers
 
