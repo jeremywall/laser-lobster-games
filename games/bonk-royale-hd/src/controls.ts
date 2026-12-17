@@ -10,8 +10,8 @@
 import { isActive, newPresses, readPads } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
-/** A number picks that weapon slot. `reload` does nothing but make a joke. */
-export type Press = 'jump' | 'next' | 'prev' | 'reload' | number;
+/** A number picks that weapon slot. `reload` does nothing but make a joke. `view` switches between 1st and 3rd person. */
+export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | number;
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
@@ -40,7 +40,7 @@ const KEYS: Record<string, [number, number]> = {
   ArrowDown: [0, -1], KeyS: [0, -1],
 };
 const PRESSES: Record<string, Press> = {
-  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload',
+  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view',
   Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4,
 };
 const FIRE_KEYS = new Set(['KeyF', 'Enter', 'NumpadEnter']);

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { buildArena, canSee, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { pullOut, readView, shoulderOffset, THIRD_FOCUS, THIRD_INSIDE } from './camera.ts';
+import type { View } from './camera.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
 import { cuesFor, dancing, gravityChange } from './cues.ts';
@@ -45,6 +47,8 @@ const DELAY_MS = TICK_MS * 2;
 const SEND_EVERY_MS = 50;
 const REPEAT_MS = 400;
 const EASY_KEY = 'bonk-royale-easy-controls';
+/** Whether you last played in 1st or 3rd person, saved on the device. */
+const VIEW_KEY = 'bonk-royale-hd-view';
 /** Where easy controls were saved before the game was renamed. */
 const OLD_EASY_KEY = 'no-reload-rumble-easy-controls';
 /** How fast easy controls turn you, in radians a second. */
@@ -1447,6 +1451,26 @@ export const game: ClientGame<State, Action> = {
       });
     }
 
+    /** 1st person, looking out of your own eyes, or 3rd person, from behind your shoulder. */
+    let pov: View = 'first';
+    const viewPill = el('nr-pill', pills, 'button') as HTMLButtonElement;
+    function setView(next: View) {
+      pov = next;
+      try { localStorage.setItem(VIEW_KEY, next); } catch { /* Private browsing. */ }
+      viewPill.setAttribute('aria-pressed', String(next === 'third'));
+      setText(viewPill, `View: ${next === 'third' ? '3rd' : '1st'} person`);
+    }
+    {
+      let saved: string | null = null;
+      try { saved = localStorage.getItem(VIEW_KEY); } catch { /* Private browsing. */ }
+      setView(readView(saved));
+      viewPill.addEventListener('mousedown', (e) => e.preventDefault());
+      viewPill.addEventListener('click', () => {
+        setView(pov === 'third' ? 'first' : 'third');
+        viewPill.blur();
+      });
+    }
+
     // The map vote.
     const vote = el('nr-vote', wrap);
     el('', vote, 'h2').textContent = 'Pick a map!';
@@ -1510,6 +1534,11 @@ export const game: ClientGame<State, Action> = {
     let discoBeat = -1;
 
     function onPress(press: Press) {
+      if (press === 'view') {
+        setView(pov === 'third' ? 'first' : 'third');
+        showToast(pov === 'third' ? '3rd person view' : '1st person view');
+        return;
+      }
       if (typeof press === 'number') {
         if (latest?.phase === 'pick') castVote(press);
         else choose(press);
@@ -1702,6 +1731,12 @@ export const game: ClientGame<State, Action> = {
 
     /** Where the barrel of the gun in your hands would be, out in the world. */
     function handMuzzle(out: THREE.Vector3): THREE.Vector3 {
+      // From behind, shots come out of your own body's gun.
+      const body = actors.get(me);
+      if (behind && body?.root.visible) {
+        body.root.updateMatrixWorld(true);
+        return body.person.muzzle(out);
+      }
       const right = new THREE.Vector3(-Math.cos(view.yaw), 0, Math.sin(view.yaw));
       return out.copy(eye).addScaledVector(forward, 0.7).addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.18, 0));
     }
@@ -1726,6 +1761,7 @@ export const game: ClientGame<State, Action> = {
         kicked += kick;
         handFlash.visible = true;
         flashUntil = now + 50;
+        if (behind) effects.flash(handMuzzle(muzzle), id === 'shotgun' ? 0.35 : 0.22);
         // HD: your shot lights up the world in front of you for a moment.
         const lit = handMuzzle(new THREE.Vector3()).addScaledVector(forward, 0.6);
         effects.glow(lit.x, lit.y, lit.z, id === 'smg' ? 10 : 22, 12, 0.06);
@@ -1963,11 +1999,17 @@ export const game: ClientGame<State, Action> = {
       for (const [id, actor] of actors) {
         const p = state.players.find((player) => player.id === id);
         const at = id === me ? shown : others.get(id);
-        if (!p || !p.alive || !at || (id === me && self)) {
+        // Your own body only shows from behind, and not once the camera's backed right up to you.
+        if (!p || !p.alive || !at || (id === me && self && (!behind || pulled < THIRD_INSIDE))) {
           actor.hide();
           continue;
         }
-        actor.show(at, p, dt, Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE, state.phase === 'play' && dancing(state, at));
+        // Your body holds the weapon you've picked, before the server hears about it, and has no name over it.
+        const mineNow = id === me && self;
+        actor.show(
+          at, mineNow ? { ...p, weapon } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
+          state.phase === 'play' && dancing(state, at),
+        );
         if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
           actor.root.updateMatrixWorld(true);
           const from = actor.person.muzzle(new THREE.Vector3());
@@ -2127,11 +2169,14 @@ export const game: ClientGame<State, Action> = {
       updateHud(state, mine);
       drawIncoming(state, now);
 
-      pipeline.render(!!self && !zoomedIn);
+      pipeline.render(!!self && !zoomedIn && !behind);
     });
 
     let watchingSpot: Spot | null = null;
     let zoomedIn = false;
+    /** Whether the camera is behind you in 3rd person just now, and how far out from your eyes it is. */
+    let behind = false;
+    let pulled = 0;
     /** Holding the gun up to aim (L2), and how far up it is, 0 to 1. */
     let aiming = false;
     let raised = 0;
@@ -2224,11 +2269,25 @@ export const game: ClientGame<State, Action> = {
         camera.fov += (fov - camera.fov) * (1 - Math.exp(-18 * dt));
         camera.updateProjectionMatrix();
       }
+      // In 3rd person, the sniper's scope still looks out of your own eyes.
+      behind = pov === 'third' && !!self && !zoomedIn;
       if (self || state.phase === 'ready') {
         watchingSpot = null;
-        camera.position.copy(eye);
         // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
         const roll = mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0;
+        if (behind) {
+          // Behind your shoulder, pulled in front of any wall or ground in the way.
+          const back = new THREE.Vector3(...shoulderOffset(view.yaw, view.pitch));
+          const length = back.length();
+          const room = arena ? rayHit(arena, eye.x, eye.y, eye.z, back.x / length, back.y / length, back.z / length, length) : length;
+          pulled = pullOut(pulled, room, length, dt);
+          camera.position.copy(eye).addScaledVector(back, pulled / length);
+          camera.lookAt(eye.clone().addScaledVector(forward, THIRD_FOCUS));
+          camera.rotateZ(roll);
+          return;
+        }
+        pulled = 0;
+        camera.position.copy(eye);
         camera.rotation.set(view.pitch, view.yaw + Math.PI, roll);
         return;
       }
@@ -2334,10 +2393,10 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap.';
-        if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap.';
+        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view.';
+        if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap, V switches the view.';
         if (touch) return 'Left thumb moves. Right thumb aims. Steer while you float down!';
-        return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap.';
+        return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view.';
       }
       if (state.phase !== 'play' || !self) return '';
       return state.clock > GAME_SECONDS - 15 ? 'Grab weapons and gear! Stay inside the zone.' : '';
