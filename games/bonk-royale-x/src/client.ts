@@ -1746,7 +1746,7 @@ export const game: ClientGame<State, Action> = {
       const body = actors.get(me);
       if (behind && body && isShown(body.root)) return body.person.muzzle(out);
       const right = new Vector3(-Math.cos(view.yaw), 0, Math.sin(view.yaw));
-      return out.copyFrom(eye).addInPlace(forward.scale(0.7)).addInPlace(right.scale(0.2)).addInPlaceFromFloats(0, -0.18, 0);
+      return out.copyFrom(eye).addInPlace(forward.scale(0.7)).addInPlace(right.scale(0.2 * (1 - raised))).addInPlaceFromFloats(0, -0.18, 0);
     }
 
     function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
@@ -1765,6 +1765,8 @@ export const game: ClientGame<State, Action> = {
         sounds.fire(id);
         recoil = Math.min(1, recoil + (id === 'smg' ? 0.35 : 1));
         const kick = KICK[id] * (0.6 + Math.random() * 0.4) * (aiming ? AIM_STEADY : 1);
+        // The shot goes where the crosshair was pointing, before the gun kicked up.
+        const aimedPitch = view.pitch;
         view.pitch = clamp(view.pitch + kick, -1.45, 1.45);
         kicked += kick;
         show(handFlash, true);
@@ -1777,7 +1779,7 @@ export const game: ClientGame<State, Action> = {
         const spread = spreadOf(spec, aiming);
         for (let i = 0; i < spec.pellets; i++) {
           const [dx, dy, dz] = aimDirection(
-            view.yaw + (Math.random() - 0.5) * 2 * spread, view.pitch + (Math.random() - 0.5) * 2 * spread,
+            view.yaw + (Math.random() - 0.5) * 2 * spread, aimedPitch + (Math.random() - 0.5) * 2 * spread,
           );
           let reach = rayHit(arena!, eye.x, eye.y, eye.z, dx, dy, dz, spec.range);
           let struck = false;

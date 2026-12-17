@@ -1278,7 +1278,9 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   any other correction.
 - **Your shots** are drawn at once in your browser (tracers, sparks, flash, kick and sound),
   checked against the map and against where you see everyone. Damage only comes from the
-  server.
+  server. The shot and its tracer go along where the crosshair pointed *before* that shot's kick,
+  and while aiming the tracer leaves from the middle of the view (not the side), so the sniper's
+  line runs from the barrel to the spot under the crosshair.
 - **3rd person** (`camera.ts`, `moveCamera` in `client.ts`): the camera is put behind your
   eyes with `shoulderOffset`, and `rayHit` from your eyes out to it finds how much room there is;
   `pullOut` pulls it in or eases it out. Then it looks at the `THIRD_FOCUS` spot along your aim.
