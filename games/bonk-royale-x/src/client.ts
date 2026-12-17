@@ -94,6 +94,10 @@ const FOV = 75;
 const ZOOM_FOV = 22;
 /** Aiming (L2) narrows the view to this share, and brings the gun up to the middle. */
 const AIM_FOV = 0.8;
+/** The way your left arm runs back from the hand holding the front of the gun: down, left, and toward you. */
+const OFF_ARM = new Vector3(-0.35, -0.55, 0.75).normalize();
+/** How long your left forearm is, before the round ends. */
+const OFF_ARM_LENGTH = 0.5;
 /** How wide the view of the gun in your hands is, in degrees, whatever the view of the world. */
 const HAND_FOV = 62;
 /** How long after a map is built before slow frames count, in ms: the first frames build shaders. */
@@ -1209,6 +1213,12 @@ export const game: ClientGame<State, Action> = {
     // Your right forearm, coming in from the bottom corner to hold the grip.
     part(hand, shapes.capsule(0.045, 0.3, 10), paint(myColor, 0.7), [0.05, -0.1, 0.2], [1, 1, 1], [Math.PI / 2 + 0.35, 0.25, 0]);
     part(hand, shapes.sphere(0.045, 10), paint(0x2b2520, 0.8), [0, -0.05, 0.02], [1, 1, 1]);
+    // Your left arm, which comes up from below to hold the front of the gun while you aim.
+    const offHand = pivot(hand, 0, 0, 0, 'off hand');
+    const offSleeve = part(offHand, shapes.capsule(0.045, OFF_ARM_LENGTH, 10), paint(myColor, 0.7), OFF_ARM.scale(OFF_ARM_LENGTH / 2 + 0.04).asArray() as [number, number, number], [1, 1, 1]);
+    offSleeve.rotationQuaternion = Quaternion.FromUnitVectorsToRef(Vector3.Up(), OFF_ARM, new Quaternion());
+    part(offHand, shapes.sphere(0.045, 10), paint(0x2b2520, 0.8), [0, 0, 0], [1, 1, 1]);
+    show(offHand, false);
     hand.scaling.setAll(0.72);
     const handGuns = new Map<WeaponId, GunModel>(WEAPONS.map((w) => {
       const gun = createGun(w);
@@ -2362,6 +2372,10 @@ export const game: ClientGame<State, Action> = {
       hand.position.x += groove * swing * 0.03;
       hand.position.y += groove * Math.abs(swing) * 0.02;
       hand.rotation.set(recoil * 0.12, 0, groove * swing * 0.15);
+      // The left hand rises with the gun and takes hold of its front, turned round with it.
+      show(offHand, raised > 0.02);
+      const lower = 1 - raised;
+      offHand.position.set(-gun.fore.x - lower * 0.15, gun.fore.y - lower * 0.4, -gun.fore.z + lower * 0.2).addInPlace(gun.group.position);
       // The muzzle, turned round with the gun to point away from you.
       handFlash.position.set(-gun.muzzle.x, gun.muzzle.y, -gun.muzzle.z).addInPlace(gun.group.position);
       handFlash.scaling.setAll(0.8 + Math.random() * 0.8);
