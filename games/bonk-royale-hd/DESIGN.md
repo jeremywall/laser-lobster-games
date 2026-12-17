@@ -797,8 +797,8 @@ You can play in 1st person (the default), looking out of your own eyes with your
 hands, or in 3rd person, from behind your shoulder, seeing your own body. Switch any time, even
 mid-fight, with V on the keyboard, △ (Y on Xbox) on a controller, or the "View: 1st person" /
 "View: 3rd person" button beside "Easy controls" in the bottom-left corner, which is also how to
-switch on a touch screen. A note pops up saying which view you're in, and the device remembers it
-in `localStorage` (`VIEW_KEY` in `client.ts`). It's only how you see the game: moving, aiming,
+switch on a touch screen. V and △ pop up a note saying which view you're in (the button says so
+itself), and the device remembers it in `localStorage` (`VIEW_KEY` in `client.ts`). It's only how you see the game: moving, aiming,
 shots and hits are the same either way.
 
 - **The camera** (`camera.ts`) sits 3.2 units behind your eyes (`THIRD_BACK`), 0.55 over your

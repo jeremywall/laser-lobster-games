@@ -3,11 +3,11 @@
  *
  * - Left stick moves, right stick aims.
  * - R2 fires. L2 aims: the gun comes up, you walk slower and shoot steadier, and the sniper zooms.
- * - Cross jumps. Square is reload, which only makes a joke.
+ * - Cross jumps. Square is reload, which only makes a joke. Triangle switches 1st and 3rd person.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A,
- * Square is X, L1/R1 are LB/RB and L2/R2 are LT/RT.
+ * Square is X, Triangle is Y, L1/R1 are LB/RB and L2/R2 are LT/RT.
  *
  * Everything here works on plain numbers, so the tests can run it without a browser.
  */
@@ -29,6 +29,7 @@ export const BUTTON = {
 export const PAD_PRESSES: [number, Press][] = [
   [BUTTON.cross, 'jump'],
   [BUTTON.square, 'reload'],
+  [BUTTON.triangle, 'view'],
   [BUTTON.l1, 'prev'],
   [BUTTON.r1, 'next'],
   [BUTTON.left, 'prev'],
