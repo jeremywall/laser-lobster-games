@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -78,19 +78,21 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     draw(
       zone: Zone | null, ufos: readonly (readonly number[])[], squatch: { x: number; z: number } | null,
       pigeon: { x: number; z: number } | null, ship: { x: number; z: number } | null, chest: { x: number; z: number } | null,
-      me: { x: number; z: number; yaw: number; color: string } | null) {
+      me: { x: number; z: number; yaw: number; color: string } | null, disco = false) {
       g.drawImage(base, 0, 0);
+      // In a disco storm, the outside cycles through the rainbow.
+      const hue = Math.floor(performance.now() / 8) % 360;
       if (zone) {
         // Shade everything outside the safe circle.
         g.save();
         g.beginPath();
         g.rect(0, 0, SIZE, SIZE);
         g.arc(at(zone.x), at(zone.z), zone.r * SCALE, 0, Math.PI * 2, true);
-        g.fillStyle = '#7a3cff55';
+        g.fillStyle = disco ? `hsla(${hue}, 100%, 60%, 0.35)` : '#7a3cff55';
         g.fill();
         g.restore();
         g.lineWidth = 3;
-        g.strokeStyle = '#ffffff';
+        g.strokeStyle = disco ? `hsl(${(hue + 180) % 360}, 100%, 70%)` : '#ffffff';
         g.beginPath();
         g.arc(at(zone.x), at(zone.z), zone.r * SCALE, 0, Math.PI * 2);
         g.stroke();
@@ -103,8 +105,30 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
           g.setLineDash([]);
         }
       }
-      // Each UFO is a green saucer, with a ring that pulses so it catches the eye.
+      // The disco ball hangs over the middle of the safe circle: a silver ball with a pulsing rainbow ring.
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+      if (zone && disco) {
+        const [x, z] = [at(zone.x), at(zone.z)];
+        g.fillStyle = '#d8dde6';
+        g.strokeStyle = '#33334a';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x, z, 7, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.beginPath();
+        g.moveTo(x - 7, z);
+        g.lineTo(x + 7, z);
+        g.moveTo(x, z - 7);
+        g.lineTo(x, z + 7);
+        g.stroke();
+        g.strokeStyle = `hsla(${hue}, 100%, 65%, ${1 - pulse})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(x, z, 9 + pulse * 12, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // Each UFO is a green saucer, with a ring that pulses so it catches the eye.
       for (const ufo of ufos) {
         const [, x, , z] = ufo as [number, number, number, number];
         g.fillStyle = '#7dff6a';

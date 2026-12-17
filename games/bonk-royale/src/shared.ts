@@ -164,6 +164,16 @@ export interface State {
   chest: [number, number] | null;
   /** Who opened the chest this tick, and the weapon (index into WEAPONS) it gave them. */
   looted: [string, number] | null;
+  /**
+   * Seconds left of the disco storm while it's on, or null. Outside the safe circle heals
+   * instead of hurting while it's on (see disco.ts).
+   */
+  disco: number | null;
+  /**
+   * When low gravity starts (or started), in `at` units, from a moment before it starts until a
+   * moment after it's over; null otherwise. See gravity.ts: gravity is gravityAt(seconds since).
+   */
+  lowGravity: number | null;
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */

@@ -1,10 +1,14 @@
+import { DISCO_WARN } from './disco.ts';
+import { LOW_GRAVITY_LASTS } from './gravity.ts';
 import type { PlayerView, State } from './shared.ts';
 
 /** Something worth making a noise about. Your own shots play the moment you fire, so they aren't here. */
 export type Cue =
   | 'tick' | 'go' | 'drop' | 'land' | 'hit' | 'hurt' | 'ko' | 'out' | 'pickup' | 'gear' | 'boom' | 'farBoom'
   | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug' | 'boing'
-  | 'pigeon' | 'flap' | 'squawk' | 'flutter' | 'shanty' | 'cannon' | 'whistle' | 'splash' | 'treasure' | 'bell';
+  | 'pigeon' | 'flap' | 'squawk' | 'flutter' | 'shanty' | 'cannon' | 'whistle' | 'splash' | 'treasure' | 'bell'
+  | 'disco' | 'discoSoon' | 'discoOver'
+  | 'floaty' | 'thunk';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -14,6 +18,19 @@ const LASER_EARSHOT = 45;
 export const CANNON_EARSHOT = 150;
 /** A cannonball whistles as it falls, for anyone within this distance of where it will land. */
 export const WHISTLE_EARSHOT = 40;
+
+/**
+ * Whether low gravity started ('start') or began to end ('end') between two updates, by their
+ * `at` stamps, or null.
+ */
+export function gravityChange(before: State, after: State): 'start' | 'end' | null {
+  const low = after.lowGravity;
+  if (low === null) return null;
+  const crossed = (when: number) => before.at < when && after.at >= when;
+  if (crossed(low)) return 'start';
+  if (crossed(low + LOW_GRAVITY_LASTS * 1000)) return 'end';
+  return null;
+}
 
 /** Compares two updates and works out what just happened. Countdown ticks come from elsewhere. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -42,6 +59,14 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   // And the pirate ship sailing in with a sea shanty, and its bell as it sails away.
   if (after.ship && !before.ship) cues.add('shanty');
   if (after.ship?.[3] === 2 && before.ship?.[3] !== 2) cues.add('bell');
+  // And the disco storm starting, nearly over, and over.
+  if (after.disco && !before.disco) cues.add('disco');
+  if (after.disco && before.disco && after.disco <= DISCO_WARN && before.disco > DISCO_WARN) cues.add('discoSoon');
+  if (!after.disco && before.disco && after.phase === 'play') cues.add('discoOver');
+  // And low gravity: a floaty swoop as it starts, and a heavy thunk as it ends.
+  const gravity = gravityChange(before, after);
+  if (gravity === 'start') cues.add('floaty');
+  if (gravity === 'end') cues.add('thunk');
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
@@ -51,7 +76,11 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.outs.some(([by, on]) => by === me && on !== me)) cues.add('ko');
   if (old.alive && !mine.alive) cues.add('out');
   if (mine.owned !== old.owned) cues.add('pickup');
-  else if (mine.hp > old.hp || mine.shield > old.shield || mine.armor > old.armor) cues.add('gear');
+  // Healing in a disco storm comes a point at a time, so that isn't a pickup.
+  else {
+    const step = dancing(after, mine) ? 2 : 0;
+    if (mine.hp > old.hp + step || mine.shield > old.shield + step || mine.armor > old.armor) cues.add('gear');
+  }
   for (const [x, , z] of after.booms) cues.add(near(x, z) ? 'boom' : 'farBoom');
   if (after.shots.some(([by, , x, , z]) => by !== me && near(x, z))) cues.add('farShot');
   const fired = new Set(before.lasers.map(([id]) => id));
@@ -122,4 +151,10 @@ export function cooAt(distance: number): number | null {
   if (distance >= COO_EARSHOT) return null;
   const close = Math.min(1, (COO_EARSHOT - distance) / (COO_EARSHOT - COO_CLOSE));
   return COO_VOLUME.far + (COO_VOLUME.close - COO_VOLUME.far) * close;
+}
+
+/** Whether someone is out in the disco storm, healing (and dancing), in this update. */
+export function dancing(state: State, p: { x: number; z: number }): boolean {
+  const zone = state.zone;
+  return !!state.disco && !!zone && Math.hypot(p.x - zone.x, p.z - zone.z) > zone.r;
 }

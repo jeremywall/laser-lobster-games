@@ -70,5 +70,23 @@ export const manifest: GameManifest = {
       ],
       needs: { key: 'map', values: ['island'], note: 'Only on the Island. Pick Island as the map to be sure.' },
     },
+    {
+      key: 'disco',
+      label: 'Disco storm',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+    },
+    {
+      key: 'gravity',
+      label: 'Low gravity',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+    },
   ],
 };
