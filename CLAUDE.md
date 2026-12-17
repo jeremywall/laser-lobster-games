@@ -38,7 +38,8 @@ there. Every pull request bumps what it changes, in the same change:
 ## Plans
 
 Ideas are worked out in `plans/`, one Markdown file each, before they're settled. When a
-plan is final, move it to `docs/` and rewrite it as how things are. See `plans/README.md`.
+plan is final, move it to `docs/` and rewrite it as how things are, and create the
+GitHub issues needed to build it, each linking the doc. See `plans/README.md`.
 
 ## Work comes from issues
 
