@@ -1,7 +1,7 @@
 # The harness
 
 Work on this project starts as a GitHub issue. Claude Code does the work in GitHub Actions and
-opens a pull request, and a person reviews and merges it. Runs use the Claude subscription,
+opens a pull request, which merges into `main` by itself once checks pass. Runs use the Claude subscription,
 not API credits.
 
 Keep this file in sync with the workflows, the same way each game keeps its `DESIGN.md`.
@@ -25,8 +25,10 @@ Keep this file in sync with the workflows, the same way each game keeps its `DES
    request.
 6. **Review it.** Comment `@claude …` on the pull request to ask for changes; `claude.yml`
    pushes them to the same branch.
-7. **Merge it** when it's right. Claude never merges. The merge closes the issue, and
-   `harness-cleanup.yml` removes its `harness:` label.
+7. **It merges itself.** When `checks.yml` passes on the pull request, `harness-automerge.yml`
+   merges it into `main`, which puts it on beta. Claude's own session never merges. The merge
+   closes the issue and removes its `harness:` label. To stop a pull request from merging, mark
+   it as a draft or close it before its checks finish.
 
 If Claude can't do the work without guessing, it changes nothing. The workflow posts its
 questions on the issue and labels it `harness:blocked`. Answer in a comment and add
@@ -69,6 +71,26 @@ Both use the workflow's own `GITHUB_TOKEN`, which never pushes to `main` or `rel
 Pull requests it opens don't start `checks.yml`, which is fine: everything in them already
 passed checks on its way into `main`.
 
+## Auto-merge
+
+`harness-automerge.yml` runs whenever a `checks.yml` run on a pull request finishes. It merges
+the pull request, with a merge commit, only when:
+
+- the checks passed;
+- it's open, not a draft, from this repository's `harness/issue-<number>` branch into `main`,
+  and opened by `claude[bot]`;
+- its head is still the commit that passed. A later push, such as an `@claude` change, waits
+  for its own checks.
+
+It never merges pull requests a person opens, or the "Release to prod" pull request into
+`release`. Branch protection isn't available for a private repository on the free plan, so
+GitHub's own auto-merge can't wait for checks; this workflow does the waiting instead.
+
+It merges with the workflow's own `GITHUB_TOKEN`, and a merge made that way starts no other
+workflows. So it also clears the issue's `harness:` label, as `harness-cleanup.yml` would, and
+starts `release-pr.yml` itself. A merge doesn't start the next harness run: the Claude action
+refuses runs that a workflow starts.
+
 ## Labels
 
 | Label | Set by | Meaning |
@@ -93,6 +115,7 @@ merging, keeps its label.
 | --- | --- |
 | `.github/workflows/harness.yml` | Works issues labeled `harness:ready` |
 | `.github/workflows/claude.yml` | Answers `@claude` comments on pull requests |
+| `.github/workflows/harness-automerge.yml` | Merges harness pull requests into `main` once checks pass |
 | `.github/workflows/harness-cleanup.yml` | Removes the `harness:` label from issues a merged pull request closes |
 | `.github/workflows/release-pr.yml` | Keeps the "Release to prod" pull request open and up to date |
 | `.github/workflows/release-tag.yml` | Tags each release and makes its GitHub Release |
