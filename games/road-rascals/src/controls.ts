@@ -1,12 +1,17 @@
 /**
  * Keys and touch buttons. Arrow keys (or WASD) steer and drive, and Space or Enter uses your
  * item. On a touch screen, there are left and right buttons, a brake, and an item button, and
- * the kart drives itself.
+ * the kart drives itself. Game controllers are read once a frame, in `update` (see gamepad.ts).
  */
+import { isActive, pressedItem, readPads } from './gamepad.ts';
+import type { PadState } from './gamepad.ts';
+
 export interface Controls {
   /** [steer, gas]: steer is -1 (left) to 1 (right), and gas is -1 (brake) to 1. */
   readonly drive: [number, number];
-  /** Call once per frame with the seconds since the last, so steering can ease in and out. */
+  /** Whether a game controller was the last thing used. */
+  readonly pad: boolean;
+  /** Call once per frame with the seconds since the last, so steering can ease in and out. Reads controllers too. */
   update(dt: number): void;
   destroy(): void;
 }
@@ -34,9 +39,13 @@ export function createControls(
   const held = new Set<string>();
   const pressed = new Set<string>();
   const has = (...codes: string[]) => codes.some((c) => held.has(c));
+  let padState: PadState = readPads([]);
+  let usingPad = false;
+  const notPad = () => { usingPad = false; };
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    usingPad = false;
     if (KEYS.includes(e.code)) {
       held.add(e.code);
       e.preventDefault();
@@ -51,6 +60,7 @@ export function createControls(
   const letGo = () => {
     held.clear();
     pressed.clear();
+    padState = readPads([]);
   };
 
   const cleanups: (() => void)[] = [];
@@ -76,22 +86,41 @@ export function createControls(
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', letGo);
+  window.addEventListener('pointerdown', notPad);
 
   let steer = 0;
-  const wanted = () => (has('ArrowRight', 'KeyD') || pressed.has('right') ? 1 : 0) - (has('ArrowLeft', 'KeyA') || pressed.has('left') ? 1 : 0);
+  const wanted = () => {
+    const keys = (has('ArrowRight', 'KeyD') || pressed.has('right') ? 1 : 0) - (has('ArrowLeft', 'KeyA') || pressed.has('left') ? 1 : 0);
+    return keys !== 0 ? keys : padState.steer;
+  };
 
   return {
     get drive(): [number, number] {
-      const gas = (has('ArrowUp', 'KeyW') ? 1 : 0) - (has('ArrowDown', 'KeyS') || pressed.has('brake') ? 1 : 0);
-      return [steer, touch() && !has(...KEYS) ? (pressed.has('brake') ? -1 : 1) : gas];
+      if (has(...KEYS) || !(touch() || usingPad)) {
+        const gas = (has('ArrowUp', 'KeyW') ? 1 : 0) - (has('ArrowDown', 'KeyS') || pressed.has('brake') ? 1 : 0);
+        return [steer, gas];
+      }
+      if (usingPad) return [steer, padState.gas];
+      return [steer, pressed.has('brake') ? -1 : 1];
+    },
+    get pad() {
+      return usingPad;
     },
     update(dt: number) {
+      let pads: (Gamepad | null)[] = [];
+      // Browsers only offer controllers to secure (https or localhost) pages; elsewhere this is missing or throws.
+      try { pads = navigator.getGamepads?.() ?? []; } catch { /* No controllers here. */ }
+      const before = padState.down;
+      padState = readPads([...pads]);
+      if (isActive(padState)) usingPad = true;
+      if (pressedItem(before, padState.down)) onItem();
       steer = easeSteer(steer, wanted(), dt);
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', letGo);
+      window.removeEventListener('pointerdown', notPad);
       cleanups.forEach((fn) => fn());
     },
   };
