@@ -190,15 +190,15 @@ used to, so the zone is gone after 315 s instead of 210 s.
 
 | Play time | What happens | Damage outside |
 |---|---|---|
-| 0–60 s | Waits | 3 a second |
-| 60–105 s | Shrinks to 158 | 3 a second |
-| 105–143 s | Waits | 6 a second |
-| 143–180 s | Shrinks to 84 | 6 a second |
-| 180–210 s | Waits | 10 a second |
-| 210–248 s | Shrinks to 34 | 10 a second |
-| 248–270 s | Waits | 20 a second |
-| 270–315 s | Shrinks to nothing | 20 a second |
-| After 315 s | Gone | 25 a second |
+| 0–60 s | Waits | 0.75 a second |
+| 60–105 s | Shrinks to 158 | 0.75 a second |
+| 105–143 s | Waits | 1.5 a second |
+| 143–180 s | Shrinks to 84 | 1.5 a second |
+| 180–210 s | Waits | 2.5 a second |
+| 210–248 s | Shrinks to 34 | 2.5 a second |
+| 248–270 s | Waits | 5 a second |
+| 270–315 s | Shrinks to nothing | 5 a second |
+| After 315 s | Gone | 6.25 a second |
 
 ### The UFOs
 

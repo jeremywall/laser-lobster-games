@@ -74,14 +74,14 @@ const DROP_POP = 4;
 export const ZONE_START = 305;
 /** [starts shrinking, stops shrinking, radius after, damage a second outside until then] */
 export const ZONE_STAGES: [number, number, number, number][] = [
-  [60, 105, 158, 3],
-  [143, 180, 84, 6],
-  [210, 248, 34, 10],
-  [270, 315, 0, 20],
+  [60, 105, 158, 0.75],
+  [143, 180, 84, 1.5],
+  [210, 248, 34, 2.5],
+  [270, 315, 0, 5],
 ];
 /** How far from the middle the zone can end up. */
 export const ZONE_DRIFT = 74;
-const ZONE_FINAL_HURTS = 25;
+const ZONE_FINAL_HURTS = 6.25;
 
 const DT = TICK_MS / 1000;
 
