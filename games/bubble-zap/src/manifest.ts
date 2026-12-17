@@ -16,4 +16,6 @@ export const manifest: GameManifest = {
   maxPlayers: 8,
   bots: true,
   sound: true,
+  // Archived: only on the beta site.
+  testOnly: true,
 };
