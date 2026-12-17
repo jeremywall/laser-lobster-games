@@ -21,6 +21,7 @@
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/bonk-royale": "workspace:*",
     "@lobster/bonk-royale-hd": "workspace:*",
+    "@lobster/bonk-royale-x": "workspace:*",
     "@lobster/paint-party": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "@lobster/road-rascals": "workspace:*",

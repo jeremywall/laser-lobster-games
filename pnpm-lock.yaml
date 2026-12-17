@@ -212,6 +212,9 @@ importers:
       '@lobster/bonk-royale-hd':
         specifier: workspace:*
         version: link:../../games/bonk-royale-hd
+      '@lobster/bonk-royale-x':
+        specifier: workspace:*
+        version: link:../../games/bonk-royale-x
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -269,6 +272,9 @@ importers:
       '@lobster/bonk-royale-hd':
         specifier: workspace:*
         version: link:../../games/bonk-royale-hd
+      '@lobster/bonk-royale-x':
+        specifier: workspace:*
+        version: link:../../games/bonk-royale-x
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -374,6 +380,18 @@ importers:
         specifier: ^0.187.0
         version: 0.187.0
 
+  games/bonk-royale-x:
+    dependencies:
+      '@babylonjs/core':
+        specifier: 9.38.1
+        version: 9.38.1
+      '@babylonjs/materials':
+        specifier: 9.38.1
+        version: 9.38.1(@babylonjs/core@9.38.1)
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+
   games/bubble-zap:
     dependencies:
       '@lobster/game-sdk':
@@ -458,6 +476,14 @@ importers:
         version: link:../game-sdk
 
 packages:
+
+  '@babylonjs/core@9.38.1':
+    resolution: {integrity: sha512-IMzIzPi2MgDmj673WZTEyXIN7M4Q/m5A/+A1w9ls68bUDa3Julj834ceaalw56J5xC+/p31bjQJAb7JtzxHL2g==}
+
+  '@babylonjs/materials@9.38.1':
+    resolution: {integrity: sha512-ltqEwzRQ8uwYFNguJXHkU5+kOlSe03Qwmf1M8CAS17pmO3l7wDea1YAMxhbMlC+JMlt/oWvZG8Ipscqx5mU8Tw==}
+    peerDependencies:
+      '@babylonjs/core': ^9.0.0
 
   '@dimforge/rapier3d-compat@0.12.0':
     resolution: {integrity: sha512-uekIGetywIgopfD97oDL5PfeezkFpNhwlzlaEYNOA0N6ghdsOvh/HYjSMek5Q2O1PYvRSDFcqFVJl4r4ZBwOow==}
@@ -952,6 +978,12 @@ packages:
         optional: true
 
 snapshots:
+
+  '@babylonjs/core@9.38.1': {}
+
+  '@babylonjs/materials@9.38.1(@babylonjs/core@9.38.1)':
+    dependencies:
+      '@babylonjs/core': 9.38.1
 
   '@dimforge/rapier3d-compat@0.12.0': {}
 
