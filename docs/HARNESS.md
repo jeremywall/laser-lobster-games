@@ -190,9 +190,8 @@ Done once, by the repo owner:
 - **No helper agents in harness runs.** The session ends when Claude's turn does, so work
   handed to background agents was lost when it stopped to wait for them (#172).
   `harness.yml` and `claude.yml` turn the Agent tool off (`--disallowedTools Agent`), and the
-  harness prompt says not
-  to run commands in the background. Big jobs take longer done in one session, but nothing is
-  stranded.
+  harness prompt says not to run commands in the background. Big jobs take longer done in one
+  session, but nothing is stranded.
 - **Tokens.** Checkout runs with `persist-credentials: false`, so git pushes with the Claude
   app token rather than the workflow's read-only `GITHUB_TOKEN`. In `harness.yml`, `GH_TOKEN` is
   set only on the steps that label and comment, so Claude's own `gh` commands also use the app
