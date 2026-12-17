@@ -5,6 +5,7 @@ opens a pull request, which merges into `main` by itself once checks pass. Runs 
 not API credits.
 
 Keep this file in sync with the workflows, the same way each game keeps its `DESIGN.md`.
+[HARNESS-FLOW.md](HARNESS-FLOW.md) draws the same thing as a flow chart; keep it in sync too.
 
 ## How it works
 
