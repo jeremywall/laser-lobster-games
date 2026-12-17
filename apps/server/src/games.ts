@@ -11,6 +11,7 @@ import { game as bonkRoyaleHd } from '@lobster/bonk-royale-hd/server';
 import { game as paintParty } from '@lobster/paint-party/server';
 import { game as icebergSumo } from '@lobster/iceberg-sumo/server';
 import { game as inputTest } from '@lobster/input-test/server';
+import { game as inputTest3d } from '@lobster/input-test-3d/server';
 
 /** Add new games here and in apps/web/src/games.ts. */
-export const games: ServerGame[] = [inputTest, icebergSumo, paintParty, roadRascals, turdToss, bonkRoyaleHd, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];
+export const games: ServerGame[] = [inputTest3d, inputTest, icebergSumo, paintParty, roadRascals, turdToss, bonkRoyaleHd, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];

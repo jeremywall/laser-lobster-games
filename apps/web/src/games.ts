@@ -12,6 +12,7 @@ import { manifest as bonkRoyaleHd } from '@lobster/bonk-royale-hd/manifest';
 import { manifest as paintParty } from '@lobster/paint-party/manifest';
 import { manifest as icebergSumo } from '@lobster/iceberg-sumo/manifest';
 import { manifest as inputTest } from '@lobster/input-test/manifest';
+import { manifest as inputTest3d } from '@lobster/input-test-3d/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -21,6 +22,7 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: inputTest3d, load: () => import('@lobster/input-test-3d/client') },
   { manifest: inputTest, load: () => import('@lobster/input-test/client') },
   { manifest: icebergSumo, load: () => import('@lobster/iceberg-sumo/client') },
   { manifest: paintParty, load: () => import('@lobster/paint-party/client') },

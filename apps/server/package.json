@@ -16,6 +16,7 @@
     "@lobster/game-sdk": "workspace:*",
     "@lobster/iceberg-sumo": "workspace:*",
     "@lobster/input-test": "workspace:*",
+    "@lobster/input-test-3d": "workspace:*",
     "@lobster/kitty-dungeon": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/bonk-royale": "workspace:*",
