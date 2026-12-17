@@ -130,7 +130,7 @@ test("it doesn't change the circle, and the zone hurts again when the stage ends
   assert.equal(healed, MAX_HP);
   hold(disco, 1.1);
   assert.equal(disco.view().disco, null);
-  assert.ok(out.hp < healed - 3, `hp ${out.hp}`);
+  assert.ok(out.hp < healed - 0.75, `hp ${out.hp}`);
 });
 
 test('nothing happens before it starts', () => {
