@@ -1,4 +1,4 @@
-# Input Test
+# Input Test 2D
 
 A test ground: run around with a machine gun and a sniper rifle, hop in a car, and see every key,
 click, touch and controller button you press.
@@ -95,6 +95,9 @@ A controller doesn't show up until you press one of its buttons.
 | Keyboard steering | 6 per second to full lock | `src/input.ts` `KEY_STEER_RATE` |
 
 ## How it's built
+
+- Its name is "Input Test 2D", ahead of a 3D version to come. The id and folder stay
+  `input-test`, so existing links and lobbies still find it.
 
 - **It all runs in the browser.** `src/server.ts` only holds the round open; `view()` is empty and
   actions are ignored. That way what you feel is the input, not the network.

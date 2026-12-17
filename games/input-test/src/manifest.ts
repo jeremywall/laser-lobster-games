@@ -3,7 +3,7 @@ import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
   id: 'input-test',
-  name: 'Input Test',
+  name: 'Input Test 2D',
   version: pkg.version,
   tagline: 'A test ground: run around with a machine gun and a sniper rifle, hop in a car, and see every key, click, touch and controller button you press.',
   emoji: '🕹️',
