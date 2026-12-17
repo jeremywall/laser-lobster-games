@@ -35,6 +35,11 @@ there. Every pull request bumps what it changes, in the same change:
 - **A new game** starts at `1.0.0`.
 - Changes only to docs, tests or the harness don't need a bump.
 
+## Plans
+
+Ideas are worked out in `plans/`, one Markdown file each, before they're settled. When a
+plan is final, move it to `docs/` and rewrite it as how things are. See `plans/README.md`.
+
 ## Work comes from issues
 
 Every change starts as a GitHub issue, and Claude works it in GitHub Actions. How that runs is
