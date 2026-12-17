@@ -7,6 +7,8 @@ behind. 2 to 8 players, with bots. In the game browser it's tagged Party and Act
 (`src/manifest.ts`). It's meant to be silly and friendly for 8-year-olds: cartoon poop with a face,
 hearts instead of health bars, no gore. It came from issue #39; issue #41 made it easier to steer and aim and made rounds last longer.
 
+**Archived:** it's only on the beta site. The manifest sets `testOnly: true`, so the game browser hides it and the server won't start it unless test tools are on (see the README).
+
 Its version is in `package.json`, read by `src/manifest.ts`. The game browser shows it in the
 game's details panel, and it's beside the game's name at the top while playing.
 

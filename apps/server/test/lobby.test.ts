@@ -37,7 +37,9 @@ let hub: Hub;
 beforeEach(() => {
   mock.timers.reset();
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
-  hub = new Hub([testGame, bubbleZap]);
+  // Bubble Zap is archived (beta only); the lobby tests just need a real game, so show it here.
+  const zap = { ...bubbleZap, manifest: { ...bubbleZap.manifest, testOnly: false } };
+  hub = new Hub([testGame, zap]);
   ticks = 0;
 });
 
