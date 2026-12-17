@@ -359,6 +359,11 @@ export interface World {
   update(time: number): void;
   /** Light from the whole sky, for shiny things to reflect. */
   environment: BaseTexture;
+  /**
+   * Stops the sea mirroring the island, the costliest thing to draw: it draws the island again
+   * every frame. The sea keeps its shine and waves, reflecting the sky. False if there's no mirror.
+   */
+  dropMirror(): boolean;
 }
 
 const STRIP_LOOKS = ['road', 'sidewalk', 'lawn', 'sand', 'path'] as const;
@@ -406,6 +411,8 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   let foam: Mesh | null = null;
   let foamLook: PBRMaterial | null = null;
   let foamMap: Texture | null = null;
+  let seaLook: PBRMaterial | null = null;
+  let seaMirror: MirrorTexture | null = null;
   const baseGrass = arena.kind === 'suburbs' || arena.kind === 'forest';
   const groundSurface = { base: baseGrass ? look.grass : look.dirt, road: look.asphalt, sidewalk: look.paving, lawn: look.grass, sand: look.sand, path: look.gravel };
   if (arena.round) {
@@ -425,6 +432,8 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     mirror.adaptiveBlurKernel = 12;
     mirror.level = 0.6;
     sea.reflectionTexture = mirror;
+    seaLook = sea;
+    seaMirror = mirror;
     // White foam where the waves meet the sand, washing in and out.
     foamMap = surfaces.foam();
     foamMap.uScale = 70;
@@ -957,6 +966,13 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     mood,
     sun,
     environment: probe.cubeTexture,
+    dropMirror() {
+      if (!seaMirror || !seaLook) return false;
+      seaLook.reflectionTexture = null;
+      seaMirror.dispose();
+      seaMirror = null;
+      return true;
+    },
     follow(x, z) {
       // Chunks lost in the fog aren't drawn at all.
       for (const p of parts) p.mesh.setEnabled(Math.hypot(p.x - x, p.z - z) - p.r < p.range);

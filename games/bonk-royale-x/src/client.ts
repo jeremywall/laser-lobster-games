@@ -55,6 +55,32 @@ const REPEAT_MS = 400;
 const EASY_KEY = 'bonk-royale-easy-controls';
 /** Whether you last played in 1st or 3rd person, saved on the device. */
 const VIEW_KEY = 'bonk-royale-x-view';
+/** How far this device had to ease off, so the next map starts there instead of stuttering first. */
+const EASE_KEY = 'bonk-royale-x-ease';
+
+interface Eased {
+  /** The sea stopped mirroring the island. */
+  mirror: boolean;
+  /** How many of the finishing touches in pipeline.ts were turned off. */
+  steps: number;
+  /** The sharpness it came down to. */
+  sharpness: number;
+}
+
+function loadEased(): Eased {
+  const none = { mirror: false, steps: 0, sharpness: MOST_SHARPNESS };
+  try {
+    const saved = JSON.parse(localStorage.getItem(EASE_KEY) ?? 'null') as Partial<Eased> | null;
+    if (!saved) return none;
+    return {
+      mirror: saved.mirror === true,
+      steps: typeof saved.steps === 'number' ? clamp(Math.floor(saved.steps), 0, 10) : 0,
+      sharpness: typeof saved.sharpness === 'number' ? clamp(saved.sharpness, 0.6, MOST_SHARPNESS) : MOST_SHARPNESS,
+    };
+  } catch {
+    return none; // Private browsing, or something unreadable.
+  }
+}
 /** Where easy controls were saved before the game was renamed. */
 const OLD_EASY_KEY = 'no-reload-rumble-easy-controls';
 /** How fast easy controls turn you, in radians a second. */
@@ -1149,6 +1175,7 @@ export const game: ClientGame<State, Action> = {
     canvas.className = 'nr-canvas';
     const engine = new Engine(canvas, false, { powerPreference: 'high-performance', stencil: true, preserveDrawingBuffer: false }, false);
     let sharpness = Math.min(MOST_SHARPNESS, window.devicePixelRatio || 1);
+    const eased = loadEased();
     engine.setHardwareScalingLevel(1 / sharpness);
 
     const wrap = el('nr', root);
@@ -1280,6 +1307,13 @@ export const game: ClientGame<State, Action> = {
       scene.environmentTexture = world.environment;
       scene.environmentIntensity = 0.75;
       pipeline = createPipeline(scene, camera);
+      // Start as eased off as this device ended up last time.
+      if (eased.mirror) world.dropMirror();
+      for (let i = 0; i < eased.steps; i++) pipeline.ease();
+      if (eased.sharpness < sharpness) {
+        sharpness = eased.sharpness;
+        engine.setHardwareScalingLevel(1 / sharpness);
+      }
       settledAt = performance.now() + SETTLE_MS;
       map = createMap(mapCanvas, arena);
       if (arena.gnomes.length > 0) gnomeView = createGnomes(arena);
@@ -1813,18 +1847,22 @@ export const game: ClientGame<State, Action> = {
     let slowness = 0;
     /** When the map has settled enough to judge how fast this device draws it, in page time. */
     let settledAt = Infinity;
-    /** Turns off the costliest finishing touches, then draws fewer pixels, if this device can't keep up. */
+    /**
+     * If this device can't keep up, stops the sea mirroring the island, then turns off the costliest
+     * finishing touches, then draws fewer pixels. Remembers how far it went for the next map.
+     */
     function easeOff(dt: number) {
       slowness = clamp(slowness + (dt > 1 / 38 ? dt : -dt), 0, 3);
       if (slowness < 3) return;
-      if (pipeline?.ease()) {
-        slowness = 0;
-        return;
-      }
-      if (sharpness <= 0.6) return;
+      if (world?.dropMirror()) eased.mirror = true;
+      else if (pipeline?.ease()) eased.steps++;
+      else if (sharpness > 0.6) {
+        sharpness = Math.max(0.6, sharpness * 0.75);
+        engine.setHardwareScalingLevel(1 / sharpness);
+        eased.sharpness = sharpness;
+      } else return;
       slowness = 0;
-      sharpness = Math.max(0.6, sharpness * 0.75);
-      engine.setHardwareScalingLevel(1 / sharpness);
+      try { localStorage.setItem(EASE_KEY, JSON.stringify(eased)); } catch { /* Private browsing. */ }
     }
 
     let frame = requestAnimationFrame(function draw(now) {

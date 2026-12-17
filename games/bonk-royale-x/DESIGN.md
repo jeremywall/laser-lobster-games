@@ -65,11 +65,20 @@ draw few of them. These are the rules; break one and a laptop loses many frames 
 - **Pickups are drawn out to 75 units** (`PICKUP_SHOW`; HD: 110).
 - **No screen-space reflections, glow layer or sun shafts.** Each was tried and drew the whole
   scene again, for little you'd notice.
-- **A device that can't keep up eases off** (`easeOff` in `client.ts` and `ease()` in
-  `pipeline.ts`), one step every few slow seconds: ambient occlusion off; then 1 edge sample with
-  FXAA in place of 4; then grain, sharpening and colour splitting off; then fewer pixels, down to
-  0.6 a screen pixel. It waits 6 s after a map is built (`SETTLE_MS`), while shaders compile, and
-  ignores one-off hitches over 0.2 s.
+- **A device that can't keep up eases off** (`easeOff` in `client.ts`, `dropMirror()` in
+  `world.ts` and `ease()` in `pipeline.ts`), one step every few slow seconds: on the Island, the
+  sea stops mirroring the island and reflects only the sky; then ambient occlusion off; then 1
+  edge sample with FXAA in place of 4; then grain, sharpening and colour splitting off; then
+  fewer pixels, down to 0.6 a screen pixel. It waits 6 s after a map is built (`SETTLE_MS`), while
+  shaders compile, and ignores one-off hitches over 0.2 s.
+- **It remembers how far it eased** (`EASE_KEY`, `bonk-royale-x-ease` in the browser's
+  storage), and the next map starts there, so a slow device doesn't stutter through the first
+  seconds of every round. It only ever eases further; clearing the site's data resets it.
+- **What costs what** (measured on an Intel Iris Xe laptop, in each frame's drawing time): the
+  sea mirror about 12 ms, ambient occlusion about 6 ms, shadows about 1.5 ms, bloom about 1 ms;
+  fewer pixels, cheaper shadow maps and the grain, sharpening and colour splitting, nothing you
+  could measure. Each costly one draws the whole scene again. The two flash lights are always
+  on: switching a light on or off makes Babylon rebuild every material's shaders.
 
 | File | Name | Value |
 |---|---|---|
@@ -1442,7 +1451,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   fewer effects barely help, so easing off doesn't save it. A full game still draws about
   210–330 meshes a frame, most of them players and pickups. The next step would be thin
   instances for players and pickups; it hasn't been tried. Phones, Chromebooks and computers
-  with their own graphics card haven't been measured.
+  with their own graphics card haven't been measured. Playing alone with the camera held still,
+  once eased off the City takes about 6 ms a frame to draw, and the Island about 7 ms without
+  its mirror and 19 ms with it. Babylon's WebGPU engine was tried too: about 10% faster and
+  steadier, but its snapshot rendering, the part that would help most, can't work while the
+  game shows and hides things every frame.
 - **Seen in a browser** (Chrome on that laptop): the City, the Island and the
   Forest, alone and with bots, with no errors. Not yet seen: most of the events (UFOs, sasquatch,
   pigeon, pirates, kraken, chicken rain, disco storm, gnomes, tsunami), the sniper's zoom, being
