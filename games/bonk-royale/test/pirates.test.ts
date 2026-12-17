@@ -26,7 +26,7 @@ function run(match: Match, seconds: number) {
 function island(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('island', 7);
-  match.ufoAt = Infinity;
+  match.ufoAt = match.chickenAt = Infinity;
   match.pirateAt = Infinity;
   match.tsunamiAt = Infinity;
   match.krakenAt = Infinity;

@@ -23,7 +23,7 @@ function seeded(seed: number) {
 function field(...ids: string[]) {
   const match = new Match(ids, seeded(3));
   match.useMap('city', 11);
-  for (const key of ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'lowGravityAt'] as const) match[key] = Infinity;
+  for (const key of ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'lowGravityAt', 'chickenAt'] as const) match[key] = Infinity;
   Object.assign(match.arena!, { boxes: [], trees: [], pickups: [], pads: [{ x: 0, z: 0 }] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') tick(match);
@@ -268,7 +268,7 @@ test('bots hop about and use bounce pads more in low gravity', () => {
   const hops = (low: boolean) => {
     const match = new Match(['a', 'b'], seeded(9));
     match.useMap('suburbs', 21);
-    for (const key of ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'lowGravityAt'] as const) match[key] = Infinity;
+    for (const key of ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'lowGravityAt', 'chickenAt'] as const) match[key] = Infinity;
     const bots = match.players.map((p, i) => new Bot(p.id, seeded(100 + i)));
     while (match.phase !== 'play') {
       for (const b of bots) b.think(match);

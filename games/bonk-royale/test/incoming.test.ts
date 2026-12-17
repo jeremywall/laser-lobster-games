@@ -15,7 +15,7 @@ function seeded(seed: number) {
 function fight(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('city', 7);
-  match.ufoAt = Infinity;
+  match.ufoAt = match.chickenAt = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
   match.arena!.pickups = [];

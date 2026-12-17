@@ -8,6 +8,7 @@ import { EYE, findWay, isGrounded, WALK_SPEED } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
 import { CANNON_BLAST } from './pirates.ts';
+import { EGG_BLAST } from './chickens.ts';
 import { isUp, KRAKEN_REACH, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
 import type { Tentacle } from './kraken.ts';
 import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, tsunamiStage } from './tsunami.ts';
@@ -55,6 +56,8 @@ const CHEST_HUNT = 110;
 const CANNON_DODGE = CANNON_BLAST + 2.5;
 /** The share of cannonball markers it notices. */
 const CANNON_NOTICE = 0.6;
+/** It runs from a wobbling egg once it's this close to it. */
+const EGG_DODGE = EGG_BLAST + 2.5;
 /** With a tsunami coming, it runs inland if it's within this far of where the wave will stop. */
 const TSUNAMI_MARGIN = 8;
 /** It runs from where a tentacle is about to slam once it's this close to the shadow... */
@@ -366,6 +369,9 @@ export class Bot {
     if (ball) {
       heading = far(ball.to, me) > 0.3 ? Math.atan2(me.x - ball.to.x, me.z - ball.to.z) : Math.atan2(-me.x, -me.z);
     }
+    // It runs from a wobbling egg before it pops. Chickens themselves are harmless, so it ignores them.
+    const egg = match.eggs.find((e) => far(e, me) < EGG_DODGE && Math.abs(e.y - me.y) < 3);
+    if (egg) heading = far(egg, me) > 0.3 ? Math.atan2(me.x - egg.x, me.z - egg.z) : facing + Math.PI;
     // It keeps out of a kraken's tentacles' reach, and runs from where one is about to slam.
     if (match.kraken && match.phase === 'play') {
       const reach = match.kraken.tentacles.find((t) => isUp(t) && far(t, me) < KRAKEN_REACH + KRAKEN_MARGIN);

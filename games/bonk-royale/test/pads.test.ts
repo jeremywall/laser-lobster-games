@@ -19,7 +19,7 @@ function seeded(seed: number) {
 function field(...ids: string[]) {
   const match = new Match(ids, seeded(3));
   match.useMap('city', 11);
-  match.ufoAt = Infinity;
+  match.ufoAt = match.chickenAt = Infinity;
   match.squatchAt = Infinity;
   const arena = match.arena!;
   Object.assign(arena, { boxes: [], trees: [], pickups: [], pads: [{ x: 0, z: 0 }] });

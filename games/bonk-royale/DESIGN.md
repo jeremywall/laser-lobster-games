@@ -37,6 +37,8 @@ game's details panel, and it's beside the game's name at the top while playing.
   knockout is nobody's, and it never ends the game by itself (see "The kraken").
 - **Garden gnomes** never count as standing, popping one isn't a knockout, and a gnome knockout
   is nobody's (see "The gnome uprising").
+- **The chicken rain** never counts as standing, chickens can't be hurt, and an egg knockout is
+  nobody's (see "The chicken rain").
 - **The disco storm** only heals, never ends the game by itself, and doesn't change who wins
   beyond the health and shield it gives (see "The disco storm").
 - **Low gravity** changes how everyone moves for a while, but never hurts anyone or ends the game
@@ -522,6 +524,55 @@ it comes and when are picked at random when the map is built (`gnomeMoment` in `
   ends the game by itself.
 - **Others:** the zone doesn't hurt gnomes, and aliens and gnomes ignore each other.
 
+### The chicken rain
+
+A surprise in about **1 game in 4** (`CHICKEN_CHANCE`), on any map. Whether it comes and when are
+picked at random when the map is built (`chickenMoment` in `chickens.ts`), after all the other
+surprises, so adding it didn't change their rolls.
+
+- **When:** at a random moment between 40 s and 220 s into the fight (`CHICKEN_WINDOW`). It rains
+  chickens for 20 s (`CHICKEN_RAIN`), and the last of them vanish 45 s after it started
+  (`CHICKEN_LASTS`).
+- **Heads-up:** everyone hears a racket of clucking from all over with a flurry of flapping wings,
+  and sees "🐔 It's raining chickens! Look out for their eggs!". While it lasts, an orange
+  "🐔 Chickens! 0:32" label shows under the zone timer, counting down to when they vanish. The
+  chickens are everywhere, so they aren't on the minimap, but their eggs are (see below).
+- **Coming down:** one chicken every 0.65 s (`CHICKEN_EVERY`), about 30 in all, at most 32 at once
+  (`CHICKEN_MOST`). Each appears 28 up (`CHICKEN_FROM`) and flaps down at 6 a second
+  (`CHICKEN_FALL`), wings beating, so it takes about 4.7 s to land. 6 in 10 (`CHICKEN_NEAR_SHARE`)
+  come down 5–30 from someone who has landed (`CHICKEN_NEAR`), so everyone sees some; the rest
+  land anywhere in the safe circle on the map. They always land inside the safe circle, on open
+  ground (`dropChicken`).
+- **Looks:** a cartoon chicken about 0.6 tall (`CHICKEN_HEIGHT`): a plump white body with a perky
+  tail, a red comb and wattle, a yellow beak, little black eyes and thin yellow legs, with two
+  wings that flap. Strutting, its head bobs with each step; standing still, it pecks at the
+  ground now and then.
+- **Strutting about:** once down, each struts off a different way every 1–3 s at 0.3 of walking
+  speed (`CHICKEN_STRUT`), or stands and pecks for a bit (3 times in 10), turning away from walls.
+  A chicken landing near you clucks.
+- **Bumping one:** walking within 1.1 of a chicken (`CHICKEN_BUMP`) sends it flapping off away
+  from you for 0.9 s (`CHICKEN_FLAP`) at 1.1 times walking speed (`CHICKEN_FLEE`) with a little
+  hop (`CHICKEN_HOP`), squawking and losing a few feathers. It does nothing to you: no damage, no
+  push. A rocket blast or an egg popping nearby startles chickens the same way.
+- **Shooting:** chickens can't be hurt. Shots, rockets and flames go straight through them.
+- **Eggs:** 35 in 100 chickens (`EGG_CHANCE`) lay one egg, 3–8 s after landing (`EGG_AFTER`),
+  where they stand, and never another. At most 8 are wobbling at once (`EGG_MOST`). An egg is a
+  grenade: it sits there wobbling for 2.5 s (`EGG_FUSE`), wobbling harder and flashing red as it
+  gets close, with a red ring round it on the ground showing how far its pop reaches, and a
+  little white egg in a red ring on the minimap. Then it pops with a crack, a small flash and
+  a burst of shell and yolk.
+- **The pop:** like a weak rocket. Anyone within 3.5 of it (`EGG_BLAST`), and not behind a wall
+  from it, takes up to 25 (`EGG_DAMAGE`) right on top of it, down to 10 at the edge (shield and
+  armor first, as usual). They see "🥚 Splat! An egg went off!". Eggs only hurt people.
+- **Vanishing:** 45 s after it started, the chickens vanish one by one over 3 s
+  (`CHICKEN_GOING`), each in a puff of feathers with a last little cluck, and everyone sees
+  "🐔 The chickens have flown the coop". Eggs still wobbling pop as usual.
+- **Knockouts:** someone an egg knocks out shows in the feed as "🥚 An egg got …", and their
+  screen says "Knocked out by an egg 🥚!". Nobody gets a knockout for it. The rain itself never
+  ends the game.
+- **Others:** the zone and other surprises don't touch chickens or eggs, and low gravity and the
+  tsunami don't move them.
+
 ### The disco storm
 
 A surprise party in about **1 game in 5** (`DISCO_CHANCE`), on any map. Whether it comes, and
@@ -595,7 +646,7 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
 
 Map comes first. The events that only happen on one map (Sasquatch, Giant pigeon, Pirate ship,
 Gnome uprising, Tsunami and Kraken) are hidden until that map is picked, so with Normal vote only Map,
-UFOs, Disco storm and Low gravity show. Switching to another map hides them again and
+UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
 leaves them out of the game, and the server ignores them too (`needs` in the manifest).
 
 | Option | Choices | What it does |
@@ -608,6 +659,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 | Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, only shown with the Suburbs as the map. Never keeps them asleep. |
 | Tsunami | Random (default), Never, Always | Always sounds its siren `TEST_SOON` (10 s) into the fight (it hits the beach 10 s later), only shown with the Island as the map. Never keeps it away. |
 | Kraken | Random (default), Never, Always | Always wakes it `TEST_SOON` (10 s) into the fight (its first tentacle comes up at once), only shown with the Island as the map. Never keeps it away. |
+| Chicken rain | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map (the first chickens land about 5 s later). Never keeps it away. |
 | Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
 | Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
 
@@ -697,6 +749,9 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   straight out of it, before anything else but the tsunami. With no person, alien, gnome or
   pigeon in sight, they shoot a tentacle they can see within 45, aiming 3 up, to make it pull
   back.
+- **The chicken rain:** they run from eggs. A bot within 6 of a wobbling egg (`EGG_DODGE`, the
+  pop plus 2.5) runs straight away from it, before anything else but the kraken and the tsunami.
+  They ignore the chickens, which are harmless, and never shoot them.
 - **The disco storm:** they use it. While it's on, being outside the circle counts as safe as
   long as the time left is more than 1.5 times what they need to walk back in, plus 5 s
   (`DISCO_HURRY`). When they're down 10 health or 5 shield, they go and dance 10 units out past
@@ -755,6 +810,11 @@ the next to work out what happened:
   up within 70 units (a whooshing gush of water); one slamming within 70 units or on you (a big,
   wet, rubbery splat and a thud); and one pulling back under within 70 units or after you shot it
   (a quick slurp and a bloop)
+- the chicken rain starting (a racket of clucking from all over and a flurry of flapping wings,
+  heard by everyone); a chicken landing within 30 units (`CHICKEN_EARSHOT`; a little bok-bok-bok
+  cluck); one being bumped or startled within 30 (an indignant squawk and a flutter); an egg
+  popping within 70 or on you (a sharp crack and a soft, splatty pop); and chickens vanishing
+  within 30 (a soft, feathery poof and a last little cluck)
 - the disco storm starting (a funky rising sweep and a bright chord), 10 s before it ends (three
   falling beeps), and ending (a record scratch), all heard by everyone
 - low gravity starting (a dreamy swoop up with twinkly bells, heard by everyone) and ending (a
@@ -829,7 +889,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, a forced disco storm or forced low gravity turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm or forced low gravity turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -889,6 +949,15 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `bot.ts` | `SLAM_DODGE` / `KRAKEN_MARGIN` | 5.5 / 3 |
 | `client.ts` | `ARM_BALLS` / `ARM_SUCKERS` | 16 balls / 7 suckers a tentacle |
 | `client.ts` | `WAVE_WIDTH` | 460 (the island and a bit) |
+| `chickens.ts` | `CHICKEN_CHANCE` / `CHICKEN_WINDOW` / `CHICKEN_RAIN` / `CHICKEN_LASTS` / `CHICKEN_GOING` | 1 in 4 games, any map / 40–220 s into the fight / 20 s / 45 s / over the last 3 s |
+| `chickens.ts` | `CHICKEN_EVERY` / `CHICKEN_MOST` / `CHICKEN_FROM` / `CHICKEN_FALL` | 0.65 s (about 30) / 32 at once / 28 up / 6 a second |
+| `chickens.ts` | `CHICKEN_NEAR_SHARE` / `CHICKEN_NEAR` | 6 in 10 / 5–30 from someone |
+| `chickens.ts` | `CHICKEN_STRUT` / `CHICKEN_FLEE` / `CHICKEN_BUMP` / `CHICKEN_FLAP` / `CHICKEN_HOP` | 0.3 / 1.1 of walking speed / 1.1 / 0.9 s / 4 a second up |
+| `chickens.ts` | `CHICKEN_HEIGHT` / `CHICKEN_RADIUS` | 0.6 / 0.3 |
+| `chickens.ts` | `EGG_CHANCE` / `EGG_AFTER` / `EGG_FUSE` / `EGG_MOST` | 35 in 100 / 3–8 s after landing / 2.5 s / 8 at once |
+| `chickens.ts` | `EGG_DAMAGE` / `EGG_BLAST` | 25, down to 10 at the edge / 3.5 |
+| `bot.ts` | `EGG_DODGE` | 6 |
+| `cues.ts` | `CHICKEN_EARSHOT` | 30 |
 | `disco.ts` | `DISCO_CHANCE` / `DISCO_STAGES` | 1 in 5 games, any map / the 2nd or 3rd zone stage |
 | `disco.ts` | `DISCO_HEAL` / `DISCO_SHIELD` / `DISCO_WARN` / `DISCO_BPM` | 5 health / 3 shield a second / 10 s / 120 |
 | `bot.ts` | `DISCO_DIP` / `DISCO_HURRY` | 10 / 5 s |
@@ -991,6 +1060,17 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   or null), `tentacles` ([id, x, z, mode, seconds into the mode, slam x, slam z] for each one out
   of the water) and `slams` ([x, z] this tick). Its damage shows in `hits` and `outs` by
   `'kraken'`, so it isn't anyone's knockout, and hits on a tentacle show as `'tentacle:<id>'`.
+- **The chicken rain** is all on the server too: `chickens.ts` has when it comes
+  (`chickenMoment`), where each chicken comes down (`dropChicken`), their minds (`moveChicken`: 0
+  flapping down, 1 strutting, 2 flapping off), `scare`, `layEgg` and `eggDamage`. `Match` starts
+  it, brings chickens down and runs them each tick (`rain`), pops eggs (`crack`, by `'chicken'`
+  in `hits` and `outs`, so it isn't anyone's knockout), and startles chickens near a rocket blast
+  or an egg (`startle`). Chickens aren't in shots' way at all. Each state carries `chickenRain`
+  (seconds left until they vanish, 0 while eggs are still to pop, or null), `chickens` ([id, x,
+  y, z, yaw, mode]), `eggs` ([id, x, y, z, seconds until it pops]), `cracks` ([x, y, z] of eggs
+  that popped this tick) and `puffs` ([x, y, z] of chickens that vanished this tick). Chickens
+  move every tick, so they glide between updates like aliens; `findWay` (a few ray checks) only
+  runs when one changes its mind, so 32 of them stay cheap.
 - **The gnome uprising** is all on the server too: the lawn gnomes are in the arena (`gnomes`,
   placed by `placeGnomes` in `arena.ts` after everything else, so adding them moved nothing),
   and `gnomes.ts` has when it comes (`gnomeMoment`), who wakes (`wakeGnomes`), their minds
@@ -1120,6 +1200,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   down), and ease towards that, quickly for a slam. A tentacle that's shot wiggles. Splashes
   come from the cannonball splash's particles. Shots you fire stop on tentacles in your browser
   too.
+- **The chicken rain** (`createChickens` in `client.ts`) is three instanced meshes made the first
+  time there's one: every chicken's body (`createChickenGeometry` in `models.ts`, one shape with
+  its colours painted on), their wings (`createWingGeometry`, two instances a chicken, hinged at
+  the shoulder and mirrored for the left), and the eggs (`createEggGeometry`, coloured per egg so
+  they can flash red). That's 3 draws for up to 32 chickens and 8 eggs, plus a pooled target
+  marker for each egg. Egg pops and feather puffs come from the shared particle pools.
 - **The disco ball** (`createDiscoBall` in `models.ts`) is a faceted mirror sphere, a chain and six
   see-through additive cones that ignore the fog: 8 meshes, made the first time there's a disco
   storm and hidden afterwards. The rainbow zone wall is the same wall with its colour changed.
@@ -1137,7 +1223,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -1159,6 +1245,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   going back to sleep, inland being safe, the cues and bots dodging) but hasn't been seen, heard
   or played in a browser, nor tried on a phone or Chromebook. The tentacles' look and
   animation, the shadows, splashes, the minimap marks and the sounds are only checked by
+  typechecking and the build.
+
+- **The chicken rain** has tests (when it comes, on any map, the test option, chickens coming
+  down in the circle and vanishing, bumping one, eggs and their pop, an egg knockout being
+  nobody's, keeping away being safe, the cues and bots running from eggs) but hasn't been seen,
+  heard or played in a browser, nor tried on a phone or Chromebook. The chickens' and eggs' look
+  and animation, the feathers, the egg pops, the minimap marks and the sounds are only checked by
   typechecking and the build.
 
 - **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
