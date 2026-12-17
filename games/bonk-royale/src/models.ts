@@ -434,8 +434,6 @@ export interface GhostModel {
   group: THREE.Group;
   /** Bobs and wiggles. `time` is in seconds. */
   float(time: number): void;
-  /** How see-through it is: 0 invisible to 1 as solid as a ghost gets. */
-  fade(amount: number): void;
 }
 
 /**
@@ -460,17 +458,12 @@ export function createGhost(color: string): GhostModel {
   }
   part(body, ball, face, [0, 0.86, 0.6], [0.08, 0.1, 0.05]).castShadow = false;
   sheetMesh.castShadow = false;
-  const materials = [glow, face];
-  const solid = materials.map((m) => m.opacity);
   return {
     group,
     float(time) {
       body.position.y = Math.sin(time * 2.2) * 0.12;
       body.rotation.z = Math.sin(time * 1.6) * 0.06;
       sheetMesh.rotation.y = Math.sin(time * 3) * 0.25;
-    },
-    fade(amount) {
-      materials.forEach((m, i) => { m.opacity = solid[i]! * amount; });
     },
   };
 }
