@@ -189,7 +189,8 @@ Done once, by the repo owner:
   game is up to the reviewer.
 - **No helper agents in harness runs.** The session ends when Claude's turn does, so work
   handed to background agents was lost when it stopped to wait for them (#172).
-  `harness.yml` turns the Agent tool off (`--disallowedTools Agent`), and the prompt says not
+  `harness.yml` and `claude.yml` turn the Agent tool off (`--disallowedTools Agent`), and the
+  harness prompt says not
   to run commands in the background. Big jobs take longer done in one session, but nothing is
   stranded.
 - **Tokens.** Checkout runs with `persist-credentials: false`, so git pushes with the Claude
