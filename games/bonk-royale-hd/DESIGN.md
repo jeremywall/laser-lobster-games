@@ -756,7 +756,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Space jumps, F or Enter fires, 1–5 pick a weapon, and
-  Q and E swap through the ones you have.
+  Q and E swap through the ones you have. V switches between 1st and 3rd person (see "View").
 - **Mouse:** click the game to lock the pointer, then move to aim and hold the left button to
   fire. The right button zooms with the sniper, and you can fire while zoomed. The wheel swaps weapons. Escape lets go of
   the pointer. If the browser won't lock it, dragging aims instead.
@@ -770,7 +770,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
     while zoomed).
   - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
     steadier (see "Weapons"), and with the sniper it zooms.
-  - ✕ jumps. □ is reload, which just makes the joke.
+  - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person.
   - L1 and R1, or the d-pad's left and right, swap weapons.
   - In the map vote, L1 and R1 (or the d-pad) move along the maps and ✕ votes.
   - Xbox and other pads work too, by the browser's standard layout: A is ✕, X is □, LB/RB are
@@ -790,6 +790,32 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 - **Aim help:** stronger aim help, which also turns you toward anyone within about 17° of the
   crosshair who isn't behind a wall. With nobody there, the view levels itself out.
 - **The mouse** isn't used, so it never locks.
+
+### View
+
+You can play in 1st person (the default), looking out of your own eyes with your gun in your
+hands, or in 3rd person, from behind your shoulder, seeing your own body. Switch any time, even
+mid-fight, with V on the keyboard, △ (Y on Xbox) on a controller, or the "View: 1st person" /
+"View: 3rd person" button beside "Easy controls" in the bottom-left corner, which is also how to
+switch on a touch screen. V and △ pop up a note saying which view you're in (the button says so
+itself), and the device remembers it in `localStorage` (`VIEW_KEY` in `client.ts`). It's only how you see the game: moving, aiming,
+shots and hits are the same either way.
+
+- **The camera** (`camera.ts`) sits 3.2 units behind your eyes (`THIRD_BACK`), 0.55 over your
+  right shoulder (`THIRD_SIDE`) and 0.35 up (`THIRD_UP`), and swings round with your aim, down
+  behind you as you look up and up as you look down.
+- **The crosshair** stays in the middle. The camera looks at the spot 25 units along your aim
+  (`THIRD_FOCUS`), so there it's spot on; much nearer or further, shots land a little off it
+  (see "Known issues").
+- **Walls and the ground:** when something's behind you, the camera pulls in to 0.3 units in
+  front of it (`THIRD_GAP`) at once, so it never sees through a wall, and eases back out after.
+  Pulled in nearer than 0.9 units (`THIRD_INSIDE`), your body isn't drawn, so it doesn't fill the
+  screen.
+- **Your body** is drawn like everyone else's, holding the weapon you've picked, without a name
+  over it. Your shots, flashes, tracers and flamethrower come out of its gun.
+- **The sniper's scope** still looks out of your own eyes while you zoom, and goes back behind
+  you when you let go.
+- **Easy controls, touch and the mouse** all work the same in either view.
 
 ### Watching
 
@@ -1085,6 +1111,8 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `shared.ts` | `AIM_WALK` / `AIM_STEADY` | aiming with L2: 0.5 of walking speed / 0.4 of the spread and kick |
 | `client.ts` | `AIM_FOV` | aiming with L2 narrows the view to 0.8 of it |
+| `camera.ts` | `THIRD_BACK` / `THIRD_SIDE` / `THIRD_UP` | the 3rd-person camera: 3.2 behind your eyes / 0.55 to the right / 0.35 up |
+| `camera.ts` | `THIRD_FOCUS` / `THIRD_GAP` / `THIRD_INSIDE` | looks 25 along your aim / stays 0.3 off walls / hides your body nearer than 0.9 |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
 | `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 95 |
@@ -1244,6 +1272,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **Your shots** are drawn at once in your browser (tracers, sparks, flash, kick and sound),
   checked against the map and against where you see everyone. Damage only comes from the
   server.
+- **3rd person** (`camera.ts`, `moveCamera` in `client.ts`): the camera is put behind your
+  eyes with `shoulderOffset`, and `rayHit` from your eyes out to it finds how much room there is;
+  `pullOut` pulls it in or eases it out. Then it looks at the `THIRD_FOCUS` spot along your aim.
+  Your own body is shown with the others' instead of the gun in your hands (that little scene
+  isn't drawn), and `handMuzzle` gives your body's barrel for where your shots come from. Aiming
+  and shots still go from your eyes, so the server needs nothing new.
 
 ### Everything else
 
@@ -1361,6 +1395,14 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   can't keep up lowers its own pixel count as it goes, down to 0.6 pixels per screen pixel.
 
 ## Known issues
+
+- **3rd person** has tests (where the camera sits, pulling in at walls, the saved setting and △)
+  but hasn't been played in a browser, on a phone, a Chromebook or with a controller. Shots still
+  go from your eyes, not from where the camera is, so the crosshair is only spot on 25 units away
+  (`THIRD_FOCUS`); up close, shots land a little left of it and a little low. Your eyes can see
+  over or round something the camera can't, and the other way round. How the camera feels up
+  against walls, in tight rooms, under a parachute and when washed about by the tsunami is
+  untried.
 
 - **HD's speed is untried.** It was first seen in a headless browser drawing in software (the
   Forest, with bots): the sky, clouds, shadows, bloom and vignette drew with no errors. Issue
