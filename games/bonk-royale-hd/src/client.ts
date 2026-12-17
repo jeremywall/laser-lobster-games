@@ -29,8 +29,8 @@ import {
 } from './kraken.ts';
 import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
-  aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
-  TICK_MS, WEAPONS,
+  AIM_STEADY, AIM_WALK, aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
+  spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { Action, PlayerView, State, WeaponId } from './shared.ts';
 import { createSounds } from './sounds.ts';
@@ -56,6 +56,8 @@ const PAD_TURN = 3.2;
 const PAD_TILT = 2.2;
 const FOV = 75;
 const ZOOM_FOV = 22;
+/** Aiming (L2) narrows the view to this share, and brings the gun up to the middle. */
+const AIM_FOV = 0.8;
 /** Names further away than this aren't shown. */
 const LABEL_RANGE = 60;
 /** How high the disco storm's mirror ball hangs over the middle of the safe circle. */
@@ -1615,23 +1617,23 @@ export const game: ClientGame<State, Action> = {
 
     // --- Telling the server, and timing its answers ---
 
-    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false };
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false };
     let sentAt = 0;
     let n = 0;
     const sentTimes = new Map<number, number>();
     /** How old the server's answers are, in milliseconds. */
     let lag = 80;
 
-    function sendInput(move: [number, number], fire: boolean, now: number) {
+    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number) {
       if (!self) return;
-      const changed = fire !== sent.fire || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
+      const changed = fire !== sent.fire || aiming !== sent.aiming || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
         || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - view.pitch) > 0.004;
       const busy = fire || move[0] !== 0 || move[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: view.yaw, pitch: view.pitch, fire };
+      sent = { move, yaw: view.yaw, pitch: view.pitch, fire, aiming };
       sentAt = now;
       sentTimes.set(++n, now);
-      send({ move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(view.pitch * 1000) / 1000], fire, n, view: Math.round(playback(now)) });
+      send({ move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(view.pitch * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)) });
     }
 
     /**
@@ -1719,7 +1721,7 @@ export const game: ClientGame<State, Action> = {
         if (id === 'flame') continue;
         sounds.fire(id);
         recoil = Math.min(1, recoil + (id === 'smg' ? 0.35 : 1));
-        const kick = KICK[id] * (0.6 + Math.random() * 0.4);
+        const kick = KICK[id] * (0.6 + Math.random() * 0.4) * (aiming ? AIM_STEADY : 1);
         view.pitch = clamp(view.pitch + kick, -1.45, 1.45);
         kicked += kick;
         handFlash.visible = true;
@@ -1728,9 +1730,10 @@ export const game: ClientGame<State, Action> = {
         const lit = handMuzzle(new THREE.Vector3()).addScaledVector(forward, 0.6);
         effects.glow(lit.x, lit.y, lit.z, id === 'smg' ? 10 : 22, 12, 0.06);
         if (id === 'rpg') continue;
+        const spread = spreadOf(spec, aiming);
         for (let i = 0; i < spec.pellets; i++) {
           const [dx, dy, dz] = aimDirection(
-            view.yaw + (Math.random() - 0.5) * 2 * spec.spread, view.pitch + (Math.random() - 0.5) * 2 * spec.spread,
+            view.yaw + (Math.random() - 0.5) * 2 * spread, view.pitch + (Math.random() - 0.5) * 2 * spread,
           );
           let reach = rayHit(arena!, eye.x, eye.y, eye.z, dx, dy, dz, spec.range);
           let struck = false;
@@ -1928,12 +1931,16 @@ export const game: ClientGame<State, Action> = {
       helpAim(dt, others, aliens, gnomeSpots);
       const move = wantedMove();
       const firing = controls.firing && !!self && state.phase === 'play';
-      sendInput(move, firing, now);
+      aiming = controls.aiming && !!self && (state.phase === 'play' || state.phase === 'ready');
+      sendInput(move, firing, aiming, now);
+      // Aiming walks slower, just as the server has it.
+      const pace = aiming ? AIM_WALK : 1;
+      const walk: [number, number] = [move[0] * pace, move[1] * pace];
       // Catch up in small steps, so a slow device still hits the same walls.
       if (self) {
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
           // Your own bounce boings straight away, not when the server hears about it.
-          const pad = self.step(mine.washed === 0 ? move : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine));
+          const pad = self.step(mine.washed === 0 ? walk : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine));
           if (pad >= 0) {
             squashPad(pad);
             sounds.play('boing');
@@ -2116,7 +2123,7 @@ export const game: ClientGame<State, Action> = {
 
       hurtLevel = Math.max(0, hurtLevel - dt * 2);
       hurtTint.style.opacity = String(hurtLevel);
-      drawHands(state, dt, now, move);
+      drawHands(state, dt, now, walk);
       updateHud(state, mine);
       drawIncoming(state, now);
 
@@ -2125,6 +2132,9 @@ export const game: ClientGame<State, Action> = {
 
     let watchingSpot: Spot | null = null;
     let zoomedIn = false;
+    /** Holding the gun up to aim (L2), and how far up it is, 0 to 1. */
+    let aiming = false;
+    let raised = 0;
 
     /** The UFOs, their aliens, and their laser bolts. */
     function drawInvasion(moment: ReturnType<typeof around>, aliens: Map<number, Spot>, dt: number, time: number) {
@@ -2209,7 +2219,7 @@ export const game: ClientGame<State, Action> = {
 
     function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
       zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play';
-      const fov = zoomedIn ? ZOOM_FOV : baseFov;
+      const fov = zoomedIn ? ZOOM_FOV : aiming ? baseFov * AIM_FOV : baseFov;
       if (Math.abs(camera.fov - fov) > 0.01) {
         camera.fov += (fov - camera.fov) * (1 - Math.exp(-18 * dt));
         camera.updateProjectionMatrix();
@@ -2251,10 +2261,13 @@ export const game: ClientGame<State, Action> = {
       const walking = self && (move[0] || move[1]) && !self.gliding ? 1 : 0;
       bob += dt * walking * 9;
       const gun = handGuns.get(id)!;
+      // Aiming brings the gun up to the middle of the view, where it hardly bobs.
+      raised += ((aiming ? 1 : 0) - raised) * (1 - Math.exp(-14 * dt));
+      const sway = 1 - raised * 0.7;
       hand.position.set(
-        0.27 + Math.sin(bob) * 0.012,
-        -0.27 + Math.abs(Math.cos(bob)) * 0.012 * walking,
-        -0.7 + recoil * 0.06,
+        0.27 - raised * 0.27 + Math.sin(bob) * 0.012 * sway,
+        -0.27 + raised * 0.09 + Math.abs(Math.cos(bob)) * 0.012 * walking * sway,
+        -0.7 + recoil * 0.06 * (aiming ? AIM_STEADY : 1),
       );
       // Out in a disco storm, your gun dances too.
       groove += ((meDancing ? 1 : 0) - groove) * (1 - Math.exp(-4 * dt));
@@ -2321,7 +2334,7 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, ✕ jumps, L1 and R1 swap.';
+        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap.';
         if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap.';
         if (touch) return 'Left thumb moves. Right thumb aims. Steer while you float down!';
         return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap.';

@@ -31,10 +31,13 @@ test('the right stick aims finely when pushed a little', () => {
   assert.equal(readPads([pad([0, 0, 1, 0])]).look[0], 1);
 });
 
-test('R2 fires and L2 zooms once squeezed past a little', () => {
+test('R2 fires and L2 aims and zooms once squeezed past a little', () => {
   assert.equal(readPads([pad([0, 0, 0, 0], { [BUTTON.r2]: 0.2 })]).firing, false);
   assert.equal(readPads([pad([0, 0, 0, 0], { [BUTTON.r2]: 0.8 })]).firing, true);
   assert.equal(readPads([pad([0, 0, 0, 0], { [BUTTON.l2]: 1 })]).zooming, true);
+  assert.equal(readPads([pad([0, 0, 0, 0], { [BUTTON.l2]: 0.2 })]).aiming, false);
+  assert.equal(readPads([pad([0, 0, 0, 0], { [BUTTON.l2]: 1 })]).aiming, true);
+  assert.equal(readPads([pad([0, 0, 0, 0], { [BUTTON.r2]: 1 })]).aiming, false);
 });
 
 test('buttons press once when they go down', () => {

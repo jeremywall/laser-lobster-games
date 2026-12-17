@@ -39,7 +39,7 @@ export const game: ServerGame = {
         if (isPair(a.move) && isPair(a.aim)) {
           const n = Number.isSafeInteger(a.n) ? (a.n as number) : 0;
           const view = typeof a.view === 'number' ? a.view : NaN;
-          match.input(playerId, a.move, a.aim, a.fire === true, n, view);
+          match.input(playerId, a.move, a.aim, a.fire === true, n, view, a.aiming === true);
         }
       },
       onPlayerLeave: (playerId) => match.leave(playerId),

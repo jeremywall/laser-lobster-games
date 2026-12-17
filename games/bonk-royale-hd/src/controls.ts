@@ -18,6 +18,8 @@ export interface Controls {
   readonly stick: [number, number];
   readonly firing: boolean;
   readonly zooming: boolean;
+  /** Holding the gun up to aim, which only a controller does (L2). */
+  readonly aiming: boolean;
   /** Whether the mouse pointer is locked to the game. */
   readonly locked: boolean;
   /** The controller's right stick: [right, down], each -1 to 1. */
@@ -223,6 +225,9 @@ export function createControls(
     },
     get zooming() {
       return zoomKey || zoomMouse || padState.zooming;
+    },
+    get aiming() {
+      return padState.aiming;
     },
     get look() {
       return padState.look;

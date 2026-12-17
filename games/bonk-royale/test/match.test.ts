@@ -8,7 +8,7 @@ import {
   ALIEN_CAP, ALIEN_HP, alienCount, alienGroups, LASER_DAMAGE, UFO_APART, UFO_STAYS, UFO_WINDOW, ufoCount, ufoMoment,
 } from '../src/invasion.ts';
 import { RADIUS } from '../src/physics.ts';
-import { CHOICES, MAX_HP, WEAPONS } from '../src/shared.ts';
+import { AIM_WALK, CHOICES, MAX_HP, WEAPONS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
 
 function seeded(seed: number) {
@@ -108,6 +108,40 @@ test('the SMG hits someone in front, but not through a wall', () => {
   match.arena!.boxes.push({ x0: -5, x1: 5, z0: 9, z1: 11, h: 6, look: 'building', tint: 0 });
   hold(match, 'a', [0, 0], 1);
   assert.equal(b.hp, hp);
+});
+
+test('aiming walks at half speed and shoots steadier', () => {
+  const walked = (aiming: boolean) => {
+    const match = fight('a', 'b');
+    put(match, 0, 0, 0);
+    put(match, 1, 30, 30);
+    for (let i = 0; i < 20; i++) {
+      match.input('a', [0, 1], [0, 0], false, 0, 0, aiming);
+      match.tick();
+    }
+    return match.players[0]!.z;
+  };
+  const ratio = walked(true) / walked(false);
+  assert.ok(Math.abs(ratio - AIM_WALK) < 0.05, `ratio ${ratio}`);
+
+  // Far off, the SMG's wander misses a lot; aiming lands more of the same number of shots.
+  const landed = (aiming: boolean) => {
+    const match = fight('a', 'b');
+    put(match, 0, 0, 0);
+    put(match, 1, 0, 60);
+    const b = match.players[1]!;
+    let total = 0;
+    for (let i = 0; i < 160; i++) {
+      b.hp = MAX_HP;
+      match.input('a', [0, 0], [0, 0], true, 0, 0, aiming);
+      match.tick();
+      total += MAX_HP - b.hp;
+    }
+    return total;
+  };
+  const steady = landed(true);
+  const loose = landed(false);
+  assert.ok(steady > loose * 1.3, `aiming ${steady}, not ${loose}`);
 });
 
 test('shields take hits first, then armor soaks half', () => {
