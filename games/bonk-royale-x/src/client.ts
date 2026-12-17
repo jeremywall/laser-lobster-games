@@ -1,0 +1,2672 @@
+import {
+  Color3, Color4, DynamicTexture, Engine, Matrix, Mesh, PBRMaterial, PointLight, Quaternion, Scene, ScenePerformancePriority, TargetCamera, Texture, TransformNode, Vector3,
+} from '@babylonjs/core';
+import type { AbstractMesh, Material } from '@babylonjs/core';
+import type { ClientGame, Player } from '@lobster/game-sdk';
+import { buildArena, canSee, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
+import type { Arena } from './arena.ts';
+import { createControls } from './controls.ts';
+import type { Press } from './controls.ts';
+import { cuesFor, dancing, gravityChange } from './cues.ts';
+import { DISCO_BPM, DISCO_WARN } from './disco.ts';
+import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
+import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
+import { createMap } from './map.ts';
+import { GAME_SECONDS, hitPerson } from './match.ts';
+import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
+import {
+  createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
+  createPigeon, createSasquatch,
+  createShip, createTargetMarker, createUfo, paint,
+} from './models.ts';
+import type { GunModel } from './models.ts';
+import { angleTo, clamp, EYE } from './physics.ts';
+import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
+import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
+import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
+import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
+import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
+import { Self } from './self.ts';
+import {
+  fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
+} from './kraken.ts';
+import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
+import {
+  aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
+  TICK_MS, WEAPONS,
+} from './shared.ts';
+import type { Action, PlayerView, State, WeaponId } from './shared.ts';
+import { createSounds } from './sounds.ts';
+import './style.css';
+import {
+  caster, Copies, Geo, hsl, lin, named, ownParts, part, pbr, pivot, placeAt, scene, setScene, shapes, shine, show, shown, shown as isShown, srgb, toWorld,
+} from './engine.ts';
+import { createPipeline, MOST_SHARPNESS } from './pipeline.ts';
+import { createWorld } from './world.ts';
+import type { World } from './world.ts';
+
+/** Others are drawn slightly in the past, so there's always a next spot to glide to. */
+const DELAY_MS = TICK_MS * 2;
+/** The server ignores players who send too much, so space messages out. */
+const SEND_EVERY_MS = 50;
+const REPEAT_MS = 400;
+const EASY_KEY = 'bonk-royale-easy-controls';
+/** Where easy controls were saved before the game was renamed. */
+const OLD_EASY_KEY = 'no-reload-rumble-easy-controls';
+/** How fast easy controls turn you, in radians a second. */
+const EASY_TURN = 2.2;
+const MOUSE_TURN = 0.0022;
+const TOUCH_TURN = 0.006;
+/** How fast a controller's right stick turns you at full tilt, in radians a second, side to side and up and down. */
+const PAD_TURN = 3.2;
+const PAD_TILT = 2.2;
+const FOV = 75;
+const ZOOM_FOV = 22;
+/** How wide the view of the gun in your hands is, in degrees, whatever the view of the world. */
+const HAND_FOV = 62;
+/** How long after a map is built before slow frames count, in ms: the first frames build shaders. */
+const SETTLE_MS = 6000;
+/** Names further away than this aren't shown. */
+const LABEL_RANGE = 60;
+/** How high the disco storm's mirror ball hangs over the middle of the safe circle. */
+const DISCO_BALL_HEIGHT = 55;
+/** The colours the screen's edge glows, a beat each, while you're out dancing in a disco storm. */
+const DISCO_GLOWS = ['#ff3b6baa', '#ffa63baa', '#fff13baa', '#3bff8aaa', '#3bb8ffaa', '#b83bffaa'];
+/**
+ * Pickups further away than this aren't drawn. X: 75, not HD's 110: each one costs Babylon more
+ * to draw, and past where the fog starts (70) one is only a few pixels.
+ */
+const PICKUP_SHOW = 75;
+/** A bounce pad further away than this only shows its beam of light. */
+const PAD_DETAIL = 70;
+/** How long a pad wobbles after it throws someone. */
+const PAD_WOBBLE = 0.7;
+/** Lawn gnomes further away than this aren't drawn: they're small, and there are over a hundred. */
+const GNOME_SHOW = 70;
+
+const ICONS: Record<WeaponId, string> = { smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', flame: '🔥' };
+const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
+  city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', random: '🎲',
+};
+/** How far each shot kicks the view up, in radians. */
+const KICK: Record<WeaponId, number> = { smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, flame: 0 };
+
+function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  parent.append(node);
+  return node;
+}
+
+function setText(node: HTMLElement, text: string) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const mixAngle = (a: number, b: number, t: number) => a + angleTo(a, b) * t;
+const clock = (seconds: number) => {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+/** Sets how see-through a mesh's own material is. */
+const setAlpha = (mesh: AbstractMesh, alpha: number) => {
+  (mesh.material as Material).alpha = alpha;
+};
+
+type Spot = { x: number; y: number; z: number; yaw: number; pitch: number };
+
+/** The top of a ball, down to `reach` radians from straight up: a parachute's canopy. */
+function dome(radius: number, reach: number, around = 16, rings = 8): Geo {
+  const g = new Geo([], [], [], []);
+  for (let r = 0; r <= rings; r++) {
+    const down = (r / rings) * reach;
+    for (let a = 0; a <= around; a++) {
+      const angle = (a / around) * Math.PI * 2;
+      const [x, y, z] = [Math.sin(down) * Math.cos(angle), Math.cos(down), -Math.sin(down) * Math.sin(angle)];
+      g.positions.push(x * radius, y * radius, z * radius);
+      g.normals.push(x, y, z);
+      g.uvs.push(a / around, r / rings);
+    }
+  }
+  for (let r = 0; r < rings; r++) {
+    for (let a = 0; a < around; a++) {
+      const i = r * (around + 1) + a;
+      const j = i + around + 1;
+      g.indices.push(i, j, j + 1, i, j + 1, i + 1);
+    }
+  }
+  return g;
+}
+
+/** One player's body, with their name and their parachute. */
+function createActor(player: Player, look: number) {
+  const root = pivot(null, 0, 0, 0, 'actor');
+  const person = createPerson(player.color, look);
+  person.group.parent = root;
+  const label = createLabel(player.name, player.color);
+  label.parent = root;
+  label.position.y = 2.35;
+  const chute = pivot(root);
+  const canopy = dome(2.2, Math.PI / 2.4).mesh('canopy', pbr('canopy', { color: player.color, rough: 0.6, doubleSide: true }), chute);
+  canopy.scaling.y = 0.55;
+  canopy.position.y = 4.4;
+  caster(canopy);
+  const cord = shine('cord', 0xeeeeee);
+  const line = shapes.cylinder(0.015, 0.015, 3.2, 5);
+  for (const [x, z] of [[1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]] as const) {
+    const mesh = line.mesh('cord', cord, chute);
+    mesh.position.set(x / 2, 2.9, z / 2);
+    mesh.rotation.set(-z * 0.25, 0, x * 0.25);
+  }
+  const glowLook = shine('shield flash', 0x4fc3ff, { alpha: 0, bright: 1.5 });
+  const glow = shapes.sphere(1.05, 16).mesh('shield flash', glowLook, root);
+  glow.position.y = 0.95;
+  glow.scaling.set(0.75, 1.05, 0.75);
+
+  let last: { x: number; z: number } | null = null;
+  let stride = 0;
+  let pace = 0;
+  let hurt = 0;
+  let shieldFlash = 0;
+  let dance = 0;
+
+  return {
+    root,
+    person,
+    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false) {
+      dance += ((grooving ? 1 : 0) - dance) * (1 - Math.exp(-4 * dt));
+      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      last = { x: at.x, z: at.z };
+      stride += moved;
+      pace += ((moved / Math.max(dt, 0.001) > 1.5 ? 1 : 0) - pace) * (1 - Math.exp(-10 * dt));
+      hurt = Math.max(0, hurt - dt * 3);
+      shieldFlash = Math.max(0, shieldFlash - dt * 2.5);
+      show(root, true);
+      root.position.set(at.x, at.y, at.z);
+      // Washed along by the tsunami they bob and sway; dumped, they tumble about.
+      const tumble = view.washed === 2 ? 0.7 : view.washed === 1 ? 0.25 : 0;
+      root.rotation.set(0, at.yaw, tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4)));
+      person.pose({
+        stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
+      });
+      show(chute, view.gliding);
+      show(label, nearby);
+      glowLook.alpha = shieldFlash * 0.45;
+      show(glow, shieldFlash > 0);
+    },
+    ouch(shielded: boolean) {
+      hurt = 1;
+      if (shielded) shieldFlash = 1;
+    },
+    hide() {
+      show(root, false);
+      last = null;
+    },
+  };
+}
+
+/** The colours of a gnome's confetti. */
+const CONFETTI = [0xff3b6b, 0xffd23b, 0x3bd16f, 0x3b9dff, 0xb86bff, 0xff8a3b];
+
+/**
+ * The Suburbs' garden gnomes: every ornament on the lawns, drawn all at once, and the ones that
+ * have come alive, waddling about. One shape each, so they're cheap to draw.
+ */
+function createGnomes(arena: Arena) {
+  const geometry = createGnomeGeometry();
+  const material = pbr('gnome', { rough: 0.55 });
+  const ornaments = new Copies(geometry.mesh('ornament gnomes', material), arena.gnomes.length);
+  caster(ornaments.mesh);
+  ornaments.mesh.receiveShadows = true;
+  const live = new Copies(geometry.mesh('live gnomes', material), GNOME_COUNT[1]);
+  caster(live.mesh);
+  live.mesh.receiveShadows = true;
+  const hidden = new Set<number>();
+  const walks = new Map<number, { x: number; z: number; stride: number; pace: number }>();
+  /** Where the ornaments near you were last worked out from. */
+  let from: { x: number; z: number } | null = null;
+  return {
+    /**
+     * Draws the ornaments within GNOME_SHOW of (x, z), except at these spots, whose gnomes came
+     * alive. It only works them out again once you've moved a few steps.
+     */
+    ornaments(x: number, z: number, woke: readonly number[]) {
+      let changed = false;
+      for (const i of woke) {
+        if (hidden.has(i)) continue;
+        hidden.add(i);
+        changed = true;
+      }
+      if (!changed && from && Math.hypot(x - from.x, z - from.z) < 4) return;
+      from = { x, z };
+      let n = 0;
+      arena.gnomes.forEach((g, i) => {
+        if (hidden.has(i) || Math.hypot(g.x - x, g.z - z) > GNOME_SHOW + 4) return;
+        ornaments.set(n++, placeAt(g.x, 0, g.z, 0, g.yaw, 0));
+      });
+      ornaments.done(n);
+    },
+    /** Draws the live gnomes: waddling with a side to side rock, wiggling as they wake, or stock still once frozen. */
+    draw(gnomes: Map<number, Spot & { mode: number }>, dt: number, time: number) {
+      let n = 0;
+      for (const [id, at] of gnomes) {
+        if (n >= GNOME_COUNT[1]) break;
+        const walk = walks.get(id) ?? { x: at.x, z: at.z, stride: 0, pace: 0 };
+        const moved = Math.hypot(at.x - walk.x, at.z - walk.z);
+        walk.stride += moved;
+        walk.pace += ((moved / Math.max(dt, 0.001) > 0.5 ? 1 : 0) - walk.pace) * (1 - Math.exp(-8 * dt));
+        walk.x = at.x;
+        walk.z = at.z;
+        walks.set(id, walk);
+        const rock = at.mode === 2 ? 0 : at.mode === 0 ? Math.sin(time * 28) * 0.12 : Math.sin(walk.stride * 5) * 0.28 * walk.pace;
+        const bob = at.mode === 1 ? Math.abs(Math.sin(walk.stride * 5)) * 0.08 * walk.pace : 0;
+        live.set(n++, placeAt(at.x, at.y + bob, at.z, 0, at.yaw, rock, 1, 'YXZ'));
+      }
+      for (const id of walks.keys()) if (!gnomes.has(id)) walks.delete(id);
+      live.done(n);
+    },
+  };
+}
+
+/** Short-lived bright things: tracers, flashes, fire, smoke, and sparks. */
+function createEffects() {
+  const up = new Vector3(0, 1, 0);
+  // Flashes, blasts and fire are brighter than white, so they glow, and light up what's round them.
+  const GLOW = 4;
+  const beam = shapes.cylinder(1, 1, 1, 5).translate(0, 0.5, 0);
+  const tracers = Array.from({ length: 48 }, () => {
+    const look = shine('tracer', 0xfff1a8, { additive: true, bright: GLOW });
+    const mesh = beam.mesh('tracer', look);
+    mesh.rotationQuaternion = new Quaternion();
+    show(mesh, false);
+    return { mesh, look, left: 0, lasts: 1 };
+  });
+  let nextTracer = 0;
+
+  const ball = shapes.sphere(1, 12);
+  const flashes = Array.from({ length: 6 }, () => {
+    const look = shine('flash', 0xffb347, { additive: true, bright: GLOW });
+    const mesh = ball.mesh('flash', look);
+    show(mesh, false);
+    return { mesh, look, left: 0 };
+  });
+  let nextFlash = 0;
+  /** How many real lights the flashes and blasts share. */
+  const FLASH_LIGHTS = 2;
+  /**
+   * Real lights for muzzle flashes and blasts, all made now and switched off: the number of
+   * lights never changes, so the graphics card never has to rebuild its shaders mid-fight.
+   * X: two, not HD's four. Each light, lit or not, adds to every draw in Babylon, about 1.7 ms a
+   * frame on a laptop. A flash only lasts a moment, so in a busy fight they're just reused sooner.
+   */
+  const lights = Array.from({ length: FLASH_LIGHTS }, (_, i) => {
+    const light = new PointLight(`flash light ${i}`, Vector3.Zero(), scene());
+    light.intensity = 0;
+    light.range = 14;
+    light.diffuse = lin(0xffa040);
+    light.specular = lin(0xffa040);
+    return { light, left: 0, lasts: 1, peak: 0 };
+  });
+  let nextLight = 0;
+  function glowAt(x: number, y: number, z: number, peak: number, reach: number, lasts: number, color = 0xffa040) {
+    const l = lights[nextLight++ % lights.length]!;
+    l.light.position.set(x, y, z);
+    l.light.diffuse = lin(color);
+    l.light.specular = lin(color);
+    l.light.range = reach;
+    l.peak = peak;
+    l.light.intensity = peak;
+    l.left = l.lasts = lasts;
+  }
+
+  interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; lasts: number; size: number; grow: number; fall: number; color: Color3 }
+  const POOL = 700;
+  const speck = shapes.ico(1, 1, true);
+  const make = (name: string, material: PBRMaterial) => ({ copies: new Copies(speck.mesh(name, material), POOL, true), bits: [] as Bit[] });
+  const fire = make('fire', shine('fire', 0xffffff, { alpha: 0.85, additive: true, bright: GLOW }));
+  const smoke = make('smoke', shine('smoke', 0xffffff, { alpha: 0.45 }));
+  const paper = make('paper', shine('paper', 0xffffff));
+
+  function add(into: typeof fire, bit: Omit<Bit, 'color' | 'lasts'> & { color: number | Color3 }) {
+    if (into.bits.length >= POOL) into.bits.shift();
+    into.bits.push({ ...bit, lasts: bit.left, color: bit.color instanceof Color3 ? bit.color : lin(bit.color) });
+  }
+  const spot = new Matrix();
+  const size = new Vector3();
+  const turn = new Quaternion();
+  const at = new Vector3();
+  function step(into: typeof fire, dt: number) {
+    into.bits = into.bits.filter((b) => (b.left -= dt) > 0);
+    into.bits.forEach((b, i) => {
+      b.vy -= b.fall * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      const t = b.left / b.lasts;
+      size.setAll(Math.max(0.01, b.size * (1 + b.grow * (1 - t)) * (into === fire ? Math.min(1, t * 2.5) : 1)));
+      Quaternion.RotationYawPitchRollToRef(b.left * 3, b.left * 5, 0, turn);
+      at.set(b.x, b.y, b.z);
+      Matrix.ComposeToRef(size, turn, at, spot);
+      into.copies.set(i, spot);
+      into.copies.color(i, b.color);
+    });
+    into.copies.done(into.bits.length);
+  }
+
+  const rnd = () => (Math.random() - 0.5) * 2;
+  const effects = {
+    tracer(from: Vector3, to: Vector3, width = 0.03, lasts = 0.08, color = 0xfff1a8) {
+      const t = tracers[nextTracer++ % tracers.length]!;
+      const dir = to.subtract(from);
+      const length = dir.length();
+      if (length < 0.1) return;
+      t.mesh.position.copyFrom(from);
+      Quaternion.FromUnitVectorsToRef(up, dir.normalize(), t.mesh.rotationQuaternion!);
+      t.mesh.scaling.set(width, length, width);
+      t.look.albedoColor = lin(color).scale(GLOW);
+      show(t.mesh, true);
+      t.left = t.lasts = lasts;
+    },
+    flash(where: Vector3, scale: number) {
+      const f = flashes[nextFlash++ % flashes.length]!;
+      f.mesh.position.copyFrom(where);
+      f.mesh.scaling.setAll(scale);
+      show(f.mesh, true);
+      f.left = 0.06;
+      glowAt(where.x, where.y, where.z, 18, 10, 0.07);
+    },
+    /** A ball of fire and smoke. */
+    boom(x: number, y: number, z: number) {
+      for (let i = 0; i < 46; i++) {
+        const speed = 4 + Math.random() * 9;
+        const [dx, dy, dz] = [rnd(), rnd() * 0.6 + 0.5, rnd()];
+        const length = Math.hypot(dx, dy, dz) || 1;
+        add(fire, {
+          x, y, z, vx: (dx / length) * speed, vy: (dy / length) * speed, vz: (dz / length) * speed,
+          left: 0.35 + Math.random() * 0.35, size: 0.5 + Math.random() * 0.6, grow: 1.5, fall: 4,
+          color: [0xffd34f, 0xff8a2a, 0xff5a1f][i % 3]!,
+        });
+      }
+      for (let i = 0; i < 22; i++) {
+        add(smoke, {
+          x: x + rnd(), y: y + Math.random(), z: z + rnd(), vx: rnd() * 2.5, vy: 1.5 + Math.random() * 2.5, vz: rnd() * 2.5,
+          left: 1.2 + Math.random() * 0.9, size: 0.9 + Math.random() * 0.7, grow: 2.2, fall: -0.5, color: 0x5c5c5c,
+        });
+      }
+      const f = flashes[nextFlash++ % flashes.length]!;
+      f.mesh.position.set(x, y, z);
+      f.mesh.scaling.setAll(BLAST_RADIUS * 0.6);
+      show(f.mesh, true);
+      f.left = 0.12;
+      glowAt(x, y + 1, z, 260, BLAST_RADIUS * 6, 0.45, 0xff8a2a);
+    },
+    /** Fire from a flamethrower nozzle. */
+    flame(from: Vector3, dir: Vector3, count: number) {
+      for (let i = 0; i < count; i++) {
+        const speed = 28 + Math.random() * 7;
+        add(fire, {
+          x: from.x, y: from.y, z: from.z,
+          vx: (dir.x + rnd() * 0.16) * speed, vy: (dir.y + rnd() * 0.16) * speed + 0.8, vz: (dir.z + rnd() * 0.16) * speed,
+          left: 0.5 + Math.random() * 0.15, size: 0.2 + Math.random() * 0.14, grow: 6, fall: -2,
+          color: [0xffe08a, 0xff9a2e, 0xff5a1f, 0xffc24f][i % 4]!,
+        });
+      }
+    },
+    /** A trail behind a rocket. */
+    puff(x: number, y: number, z: number) {
+      add(smoke, { x, y, z, vx: rnd() * 0.4, vy: 0.4, vz: rnd() * 0.4, left: 0.8, size: 0.25, grow: 3, fall: 0, color: 0xc9c9c9 });
+      add(fire, { x, y, z, vx: 0, vy: 0, vz: 0, left: 0.08, size: 0.2, grow: 0, fall: 0, color: 0xffb347 });
+    },
+    /** A little puff of fur where a shot bounces off the sasquatch, to show it did nothing. */
+    fluff(x: number, y: number, z: number) {
+      for (let i = 0; i < 4; i++) {
+        add(smoke, {
+          x, y, z, vx: rnd() * 1.2, vy: 0.6 + Math.random(), vz: rnd() * 1.2, left: 0.5 + Math.random() * 0.3, size: 0.18, grow: 1.4,
+          fall: 0, color: 0xc9b39a,
+        });
+      }
+      effects.sparks(x, y, z, 0x8a5a30, 3, 3);
+    },
+    /** Grey and white feathers drifting down, where the giant pigeon is hit or panics. */
+    feathers(x: number, y: number, z: number, count: number, spread = 1) {
+      for (let i = 0; i < count; i++) {
+        add(smoke, {
+          x: x + rnd() * spread, y: y + rnd() * spread, z: z + rnd() * spread, vx: rnd() * 2.5, vy: 0.5 + Math.random() * 1.5,
+          vz: rnd() * 2.5, left: 1 + Math.random() * 0.8, size: 0.16 + Math.random() * 0.12, grow: 0.3, fall: 1.2,
+          color: [0xf4f4f4, 0xb9c0cf, 0x8b95aa][i % 3]!,
+        });
+      }
+    },
+    /** A burst of bright paper confetti, fluttering down, where a garden gnome pops. */
+    confetti(x: number, y: number, z: number) {
+      for (let i = 0; i < 36; i++) {
+        add(paper, {
+          x, y: y + 0.5, z, vx: rnd() * 3.5, vy: 2.5 + Math.random() * 4, vz: rnd() * 3.5, left: 1 + Math.random() * 0.7,
+          size: 0.05 + Math.random() * 0.04, grow: 0, fall: 5, color: CONFETTI[i % CONFETTI.length]!,
+        });
+      }
+      effects.sparks(x, y + 0.5, z, 0xffffff, 10, 5);
+    },
+    /** An egg popping: a small flash, bits of shell and yolk flying out, and a puff of smoke. */
+    eggPop(x: number, y: number, z: number) {
+      for (let i = 0; i < 24; i++) {
+        add(paper, {
+          x, y: y + 0.2, z, vx: rnd() * 5, vy: 2 + Math.random() * 5, vz: rnd() * 5, left: 0.6 + Math.random() * 0.5,
+          size: 0.05 + Math.random() * 0.05, grow: 0, fall: 14, color: [0xfff3dc, 0xffd23b, 0xffffff][i % 3]!,
+        });
+      }
+      for (let i = 0; i < 8; i++) {
+        add(smoke, {
+          x: x + rnd() * 0.4, y: y + 0.3, z: z + rnd() * 0.4, vx: rnd() * 1.5, vy: 1 + Math.random() * 1.5, vz: rnd() * 1.5,
+          left: 0.7 + Math.random() * 0.4, size: 0.35 + Math.random() * 0.25, grow: 2, fall: -0.3, color: 0xeeeeee,
+        });
+      }
+      effects.sparks(x, y + 0.3, z, 0xffd23b, 12, 6);
+      const f = flashes[nextFlash++ % flashes.length]!;
+      f.mesh.position.set(x, y + 0.3, z);
+      f.mesh.scaling.setAll(EGG_BLAST * 0.5);
+      show(f.mesh, true);
+      f.left = 0.1;
+    },
+    /** Spray where a cannonball lands: white water and sand thrown up, on top of its blast. */
+    splash(x: number, y: number, z: number) {
+      for (let i = 0; i < 26; i++) {
+        const speed = 3 + Math.random() * 5;
+        add(smoke, {
+          x: x + rnd() * 0.8, y: y + 0.2, z: z + rnd() * 0.8, vx: rnd() * speed * 0.5, vy: 6 + Math.random() * 7, vz: rnd() * speed * 0.5,
+          left: 0.7 + Math.random() * 0.5, size: 0.25 + Math.random() * 0.25, grow: 1.2, fall: 14,
+          color: [0xffffff, 0xd8f3ff, 0xe8d8a8][i % 3]!,
+        });
+      }
+    },
+    /** A puff of grey smoke and a flash from a cannon's mouth. */
+    cannonSmoke(x: number, y: number, z: number, outX: number, outZ: number) {
+      for (let i = 0; i < 12; i++) {
+        add(smoke, {
+          x, y, z, vx: outX * (3 + Math.random() * 3) + rnd(), vy: 0.6 + Math.random(), vz: outZ * (3 + Math.random() * 3) + rnd(),
+          left: 1.2 + Math.random() * 0.8, size: 0.8 + Math.random() * 0.6, grow: 2.5, fall: -0.3, color: 0xd6d6d6,
+        });
+      }
+      const f = flashes[nextFlash++ % flashes.length]!;
+      f.mesh.position.set(x, y, z);
+      f.mesh.scaling.setAll(1.4);
+      show(f.mesh, true);
+      f.left = 0.08;
+    },
+    /** Sparks where a shot lands, or a cloud in someone's colour when they're knocked out. */
+    sparks(x: number, y: number, z: number, color: number, count: number, speed = 5) {
+      for (let i = 0; i < count; i++) {
+        add(fire, {
+          x, y, z, vx: rnd() * speed, vy: Math.random() * speed, vz: rnd() * speed,
+          left: 0.25 + Math.random() * 0.25, size: 0.06 + Math.random() * 0.08, grow: 0, fall: 18, color,
+        });
+      }
+    },
+    poof(x: number, y: number, z: number, color: string) {
+      const tint = Color3.Lerp(srgb(color), Color3.White(), 0.35).toLinearSpace();
+      for (let i = 0; i < 26; i++) {
+        add(smoke, {
+          x: x + rnd() * 0.5, y: y + Math.random() * 1.8, z: z + rnd() * 0.5, vx: rnd() * 3, vy: Math.random() * 3, vz: rnd() * 3,
+          left: 0.9 + Math.random() * 0.5, size: 0.4 + Math.random() * 0.3, grow: 1.6, fall: 1, color: tint,
+        });
+      }
+      effects.sparks(x, y + 1, z, 0xfff3a0, 24, 7);
+    },
+    update(dt: number) {
+      for (const t of tracers) {
+        if (!shown(t.mesh)) continue;
+        t.left -= dt;
+        show(t.mesh, t.left > 0);
+        t.look.alpha = Math.max(0, t.left / t.lasts);
+      }
+      for (const f of flashes) {
+        if (!shown(f.mesh)) continue;
+        f.left -= dt;
+        show(f.mesh, f.left > 0);
+        f.look.alpha = Math.max(0, f.left / 0.06);
+      }
+      for (const l of lights) {
+        if (l.left <= 0) continue;
+        l.left -= dt;
+        l.light.intensity = l.left > 0 ? l.peak * (l.left / l.lasts) ** 2 : 0;
+      }
+      step(fire, dt);
+      step(smoke, dt);
+      step(paper, dt);
+    },
+    /** A short flash of real light, such as from your own gun. */
+    glow: glowAt,
+  };
+  return effects;
+}
+
+/** An alien, with a little health bar over its head that always faces you. */
+function createAlienActor() {
+  const root = pivot(null, 0, 0, 0, 'alien');
+  const alien = createAlien();
+  alien.group.parent = root;
+  const bar = pivot(null, 0, 0, 0, 'health bar');
+  bar.billboardMode = TransformNode.BILLBOARDMODE_ALL;
+  shapes.plane(0.8, 0.12).mesh('bar back', shine('bar back', 0x10200c, { alpha: 0.65, doubleSide: true }), bar);
+  const fill = shapes.plane(0.76, 0.08).translate(0.38, 0, 0).mesh('bar fill', shine('bar fill', 0x7dff6a, { doubleSide: true }), bar);
+  fill.position.set(-0.38, 0, 0.002);
+  let last: { x: number; z: number } | null = null;
+  let stride = 0;
+  let pace = 0;
+  let hurt = 0;
+  const hide = () => {
+    show(root, false);
+    show(bar, false);
+    last = null;
+  };
+  hide();
+  return {
+    root,
+    alien,
+    show(at: Spot, hp: number, floating: boolean, dt: number, time: number, nearby: boolean) {
+      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      last = { x: at.x, z: at.z };
+      stride += moved;
+      pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - pace) * (1 - Math.exp(-10 * dt));
+      hurt = Math.max(0, hurt - dt * 3);
+      show(root, true);
+      root.position.set(at.x, at.y, at.z);
+      root.rotation.set(0, at.yaw, hurt * 0.15 * Math.sin(hurt * 20));
+      alien.pose({ stride, pace, hp: hp / ALIEN_HP, floating, time });
+      show(bar, nearby);
+      bar.position.set(at.x, at.y + ALIEN_HEIGHT + 0.35, at.z);
+      fill.scaling.x = Math.max(0.001, hp / ALIEN_HP);
+    },
+    ouch() {
+      hurt = 1;
+    },
+    hide,
+  };
+}
+
+/** The sasquatch, lumbering about, swiping, and flinching when shots bounce off it. */
+function createSquatchActor() {
+  const root = pivot(null, 0, 0, 0, 'sasquatch');
+  const model = createSasquatch();
+  model.group.parent = root;
+  show(root, false);
+  let last: { x: number; z: number } | null = null;
+  let stride = 0;
+  let pace = 0;
+  let swipe = 0;
+  let flinch = 0;
+  let roar = 0;
+  return {
+    root,
+    show(at: Spot, roaring: boolean, dt: number, time: number) {
+      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      last = { x: at.x, z: at.z };
+      stride += moved;
+      pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - pace) * (1 - Math.exp(-6 * dt));
+      swipe = Math.max(0, swipe - dt * 2.8);
+      flinch = Math.max(0, flinch - dt * 4);
+      roar += ((roaring ? 1 : 0) - roar) * (1 - Math.exp(-5 * dt));
+      show(root, true);
+      root.position.set(at.x, at.y, at.z);
+      root.rotation.set(0, at.yaw, flinch * 0.06 * Math.sin(flinch * 25));
+      model.pose({ stride, pace, swipe, roar, time });
+    },
+    swipe() {
+      swipe = 1;
+    },
+    flinch() {
+      flinch = 1;
+    },
+    hide() {
+      show(root, false);
+      last = null;
+    },
+  };
+}
+
+/** The City's giant pigeon: swooping, cooing, flapping, and flinching when it's shot. */
+function createPigeonActor() {
+  const root = pivot(null, 0, 0, 0, 'pigeon');
+  const model = createPigeon();
+  model.group.scaling.setAll(PIGEON_HEIGHT);
+  model.group.parent = root;
+  show(root, false);
+  let stage = -1;
+  /** Seconds since its flap began, or -1 when it isn't flapping. */
+  let flapping = -1;
+  let flying = 1;
+  let flinch = 0;
+  return {
+    show(at: Spot, next: number, dt: number, time: number) {
+      if (next === 2 && stage !== 2) flapping = 0;
+      stage = next;
+      flinch = Math.max(0, flinch - dt * 3);
+      const inAir = stage === 0 || stage >= 3;
+      flying += ((inAir ? 1 : 0) - flying) * (1 - Math.exp(-4 * dt));
+      let wings = 0.05;
+      if (inAir) {
+        // Beating hard: frantic when it's panicking.
+        const speed = stage === 3 ? 16 : 9;
+        wings = 0.5 + 0.5 * Math.sin(time * speed);
+      } else if (flapping >= 0) {
+        // Wings up slowly, one big beat down when the gust goes out, then settling.
+        flapping += dt;
+        const t = flapping;
+        if (t < PIGEON_FLAP_WARN) wings = t / PIGEON_FLAP_WARN;
+        else if (t < PIGEON_FLAP_WARN + 0.15) wings = 1 - (t - PIGEON_FLAP_WARN) / 0.15;
+        else if (t < PIGEON_FLAP_LASTS) wings = 0.25 * Math.abs(Math.sin((t - PIGEON_FLAP_WARN) * 10));
+        else flapping = -1;
+      }
+      show(root, true);
+      root.position.set(at.x, at.y, at.z);
+      root.rotation.set(0, at.yaw, flinch * 0.05 * Math.sin(flinch * 30));
+      model.pose({ wings, flying, coo: inAir || flapping >= 0 ? 0 : 1, time });
+    },
+    flinch() {
+      flinch = 1;
+    },
+    hide() {
+      show(root, false);
+      stage = -1;
+      flapping = -1;
+      flying = 1;
+    },
+  };
+}
+
+/**
+ * The Island's pirates: the ship rocking as it sails round, smoke from its cannons when they
+ * fire, the cannonballs in the air with a marker where each will land, and the treasure chest.
+ */
+function createPirates(effects: ReturnType<typeof createEffects>) {
+  const ship = createShip();
+  show(ship.group, false);
+  const chest = createChest();
+  show(chest, false);
+  interface Flying { ball: TransformNode; marker: ReturnType<typeof createTargetMarker> }
+  const flying = new Map<number, Flying>();
+  const spare: Flying[] = [];
+  const fired = new Set<number>();
+  const cannon = new Vector3();
+  let shipAt: { x: number; z: number } | null = null;
+  return {
+    /** Where the ship is right now, for the minimap, or null. */
+    get ship() {
+      return shipAt;
+    },
+    /** `ground` says how high the ground is, for where the chest sits. */
+    draw(a: State, b: State, t: number, dt: number, time: number, ground: (x: number, z: number) => number) {
+      const sb = b.ship;
+      const sa = a.ship ?? sb;
+      shipAt = null;
+      if (sb && sa) {
+        const st = Math.min(1, t);
+        shipAt = { x: mix(sa[0], sb[0], st), z: mix(sa[1], sb[1], st) };
+        show(ship.group, true);
+        ship.group.position.set(shipAt.x, -0.6, shipAt.z);
+        ship.group.rotation.y = mixAngle(sa[2], sb[2], st);
+        ship.pose(time);
+      } else {
+        show(ship.group, false);
+      }
+
+      const live = new Set<number>();
+      for (const cb of b.cannonballs) {
+        const [id, , , , tx, ty, tz, left] = cb;
+        live.add(id);
+        let f = flying.get(id);
+        if (!f) {
+          f = spare.pop() ?? { ball: createCannonball(), marker: createTargetMarker(CANNON_BLAST) };
+          flying.set(id, f);
+          show(f.ball, true);
+          show(f.marker.group, true);
+        }
+        // Smoke from the cannon on the side it fired from, the first time we see it.
+        if (!fired.has(id) && sb) {
+          fired.add(id);
+          const right = (tx - ship.group.position.x) * Math.cos(sb[2]) - (tz - ship.group.position.z) * Math.sin(sb[2]);
+          const sides = ship.cannons.filter(([x]) => (right >= 0 ? x > 0 : x < 0));
+          const [cx, cy, cz] = sides[Math.floor(Math.random() * sides.length)] ?? [0, 2, 0];
+          toWorld(ship.group, new Vector3(cx, cy, cz), cannon);
+          const out = Math.hypot(tx - cannon.x, tz - cannon.z) || 1;
+          effects.cannonSmoke(cannon.x, cannon.y, cannon.z, (tx - cannon.x) / out, (tz - cannon.z) / out);
+        }
+        const ca = a.cannonballs.find((o) => o[0] === id) ?? cb;
+        const bt = Math.min(1, t);
+        f.ball.position.set(mix(ca[1], cb[1], bt), mix(ca[2], cb[2], bt), mix(ca[3], cb[3], bt));
+        // The marker fills in and pulses faster as it comes down.
+        const soon = clamp(1 - left / CANNON_FLIGHT, 0, 1);
+        f.marker.group.position.set(tx, ty + 0.06, tz);
+        setAlpha(f.marker.fill, 0.12 + soon * 0.4);
+        setAlpha(f.marker.ring, 0.55 + 0.4 * Math.abs(Math.sin(time * (4 + soon * 10))));
+      }
+      for (const [id, f] of flying) {
+        if (live.has(id)) continue;
+        show(f.ball, false);
+        show(f.marker.group, false);
+        spare.push(f);
+        flying.delete(id);
+      }
+      for (const id of fired) if (!live.has(id)) fired.delete(id);
+
+      const box = b.chest;
+      show(chest, !!box);
+      if (box) {
+        const y = ground(box[0], box[1]);
+        chest.position.set(box[0], y, box[1]);
+        chest.rotation.y = Math.sin(time * 0.8) * 0.3;
+        if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, y + 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
+      }
+    },
+    hide() {
+      show(ship.group, false);
+      show(chest, false);
+      shipAt = null;
+      for (const f of flying.values()) {
+        show(f.ball, false);
+        show(f.marker.group, false);
+        spare.push(f);
+      }
+      flying.clear();
+    },
+  };
+}
+
+/** How many balls make up each tentacle, and how many of them carry a sucker. */
+const ARM_BALLS = 60;
+const ARM_SUCKERS = 20;
+
+/**
+ * The Island's kraken: big purple cartoon tentacles made of a chain of balls, with pink suckers
+ * along their inside, swaying up out of the water with a ring of foam round them. Each rears back
+ * with its shadow marked on the sand, then slaps down onto it. Two sets of copies for all of them,
+ * so it's cheap to draw.
+ */
+function createKraken() {
+  const most = KRAKEN_ARMS;
+  const body = new Copies(shapes.sphere(1, 10).mesh('kraken', pbr('kraken', { color: 0x9b4fd1, rough: 0.5 })), most * ARM_BALLS);
+  const suckers = new Copies(shapes.sphere(1, 8).mesh('suckers', pbr('suckers', { color: 0xf8b8e4, rough: 0.6 })), most * ARM_SUCKERS);
+  caster(body.mesh);
+  body.mesh.receiveShadows = true;
+  interface Arm {
+    id: number;
+    foam: Mesh;
+    marker: ReturnType<typeof createTargetMarker>;
+    /** The curve's middle and tip as drawn, easing towards where they should be. */
+    mid: Vector3;
+    tip: Vector3;
+    fresh: boolean;
+    ouch: number;
+  }
+  const foamShape = shapes.ring(1.6, 3.2, 24);
+  const arms: Arm[] = Array.from({ length: most }, () => {
+    const foam = foamShape.mesh('kraken foam', shine('kraken foam', 0xffffff, { alpha: 0.7 }));
+    const marker = createTargetMarker(KRAKEN_SLAM_RADIUS);
+    show(foam, false);
+    show(marker.group, false);
+    return { id: -1, foam, marker, mid: new Vector3(), tip: new Vector3(), fresh: true, ouch: -10 };
+  });
+  const hidden = Matrix.Scaling(0, 0, 0);
+  const matrix = new Matrix();
+  const spin = Quaternion.Identity();
+  const size = new Vector3();
+  const base = new Vector3();
+  const mid = new Vector3();
+  const tip = new Vector3();
+  const at = new Vector3();
+  const ahead = new Vector3();
+  const tangent = new Vector3();
+  const across = new Vector3();
+  const out = new Vector3();
+  const curve = (s: number, into: Vector3, arm: Arm, lift: number) => into.set(
+    (1 - s) ** 2 * base.x + 2 * (1 - s) * s * arm.mid.x + s * s * arm.tip.x,
+    (1 - s) ** 2 * base.y + 2 * (1 - s) * s * arm.mid.y + s * s * arm.tip.y + lift,
+    (1 - s) ** 2 * base.z + 2 * (1 - s) * s * arm.mid.z + s * s * arm.tip.z,
+  );
+
+  return {
+    /** A tentacle was shot: it flinches. */
+    ouch(id: number, time: number) {
+      const arm = arms.find((a) => a.id === id);
+      if (arm) arm.ouch = time;
+    },
+    /** `a` and `b` are the tentacles in the updates either side of now, `t` how far between them. */
+    draw(a: State['tentacles'], b: State['tentacles'], t: number, dt: number, time: number) {
+      // Each tentacle keeps its arm while it's out of the water.
+      for (const arm of arms) if (!b.some((v) => v[0] === arm.id)) arm.id = -1;
+      for (const view of b) {
+        if (arms.some((arm) => arm.id === view[0])) continue;
+        const free = arms.find((arm) => arm.id === -1);
+        if (free) Object.assign(free, { id: view[0], fresh: true });
+      }
+      arms.forEach((arm, slot) => {
+        const view = b.find((v) => v[0] === arm.id);
+        if (!view) {
+          for (let i = 0; i < ARM_BALLS; i++) body.set(slot * ARM_BALLS + i, hidden);
+          for (let i = 0; i < ARM_SUCKERS; i++) suckers.set(slot * ARM_SUCKERS + i, hidden);
+          show(arm.foam, false);
+          show(arm.marker.group, false);
+          return;
+        }
+        const [id, x, z, mode, since, tx, tz] = view;
+        const before = a.find((v) => v[0] === id);
+        // Seconds into its mode, gliding between updates while the mode stays the same.
+        const into = before && before[3] === mode ? mix(before[4], since, Math.min(1, t)) : since;
+        const inward = Math.hypot(x, z) || 1;
+        const [nx, nz] = [-x / inward, -z / inward];
+        const [sx, sz] = [nz, -nx];
+        base.set(x, -1.6, z);
+        const sway = Math.sin(time * 1.7 + id) * 1.5 + (time - arm.ouch < 0.4 ? Math.sin(time * 40) * 0.8 : 0);
+        const H = KRAKEN_HEIGHT;
+        let lift = 0;
+        if (mode === 3) {
+          // Rearing back, shaking harder as it's about to slam.
+          const k = Math.min(1, into / KRAKEN_WARN);
+          const shake = Math.sin(time * 16) * 0.5 * k;
+          tip.set(x - nx * (1 + 8 * k) + sx * shake * 3, base.y + H + 2 * k, z - nz * (1 + 3 * k) + sz * shake);
+          mid.set(x + nx * 0.5, base.y + H * 0.65, z + nz * 0.5);
+        } else if (mode === 4) {
+          // Lying on the sand where it slammed, arching up out of the water.
+          tip.set(tx, 0.45, tz);
+          mid.set(x + (tx - x) * 0.4, H * 0.5 + Math.hypot(tx - x, tz - z) * 0.5, z + (tz - z) * 0.4);
+        } else {
+          // Swaying about, curling in over the beach.
+          tip.set(x + nx * 8 + sx * sway * 3, base.y + H, z + nz * 2.5 + sz * sway);
+          mid.set(x - nx + sx * sway, base.y + H * 0.6, z - nz + sz * sway * 0.3);
+          if (mode === 1) lift = -(1 - Math.min(1, into / KRAKEN_RISE)) * (H + 2);
+          if (mode === 5) lift = -Math.min(1, into / KRAKEN_SINK) * (H + 2);
+        }
+        if (arm.fresh) {
+          arm.mid.copyFrom(mid);
+          arm.tip.copyFrom(tip);
+          arm.fresh = false;
+        } else {
+          const ease = 1 - Math.exp(-dt * (mode === 4 ? 28 : 9));
+          Vector3.LerpToRef(arm.mid, mid, ease, arm.mid);
+          Vector3.LerpToRef(arm.tip, tip, ease, arm.tip);
+        }
+        across.set(sx, 0, sz);
+        let sucker = 0;
+        for (let i = 0; i < ARM_BALLS; i++) {
+          const s = i / (ARM_BALLS - 1);
+          curve(s, at, arm, lift);
+          const r = 3.5 + (1.6 - 3.5) * s;
+          size.setAll(r);
+          Matrix.ComposeToRef(size, spin, at, matrix);
+          body.set(slot * ARM_BALLS + i, matrix);
+          if (i % 2 === 1 && sucker < ARM_SUCKERS) {
+            // Suckers on its inside: up and down it's the side facing the island, lying down it's underneath.
+            curve(Math.min(1, s + 0.02), ahead, arm, lift);
+            ahead.subtractToRef(at, tangent);
+            tangent.normalize();
+            Vector3.CrossToRef(tangent, across, out);
+            out.scaleInPlace(-1).normalize();
+            at.addInPlace(out.scale(r * 0.8));
+            size.setAll(r * 0.38);
+            Matrix.ComposeToRef(size, spin, at, matrix);
+            suckers.set(slot * ARM_SUCKERS + sucker++, matrix);
+          }
+        }
+        for (; sucker < ARM_SUCKERS; sucker++) suckers.set(slot * ARM_SUCKERS + sucker, hidden);
+        // Foam where it comes out of the water.
+        show(arm.foam, true);
+        arm.foam.position.set(x, 0.05, z);
+        arm.foam.scaling.setAll(2.2 + 0.3 * Math.sin(time * 5 + id));
+        // Its shadow on the sand while it rears up: it darkens and pulses faster as the slam comes.
+        show(arm.marker.group, mode === 3);
+        if (mode === 3) {
+          const soon = clamp(into / KRAKEN_WARN, 0, 1);
+          arm.marker.group.position.set(tx, 0.06, tz);
+          setAlpha(arm.marker.fill, 0.15 + soon * 0.45);
+          setAlpha(arm.marker.ring, 0.55 + 0.4 * Math.abs(Math.sin(time * (4 + soon * 10))));
+        }
+      });
+      body.done(most * ARM_BALLS);
+      suckers.done(most * ARM_SUCKERS);
+    },
+    hide() {
+      for (const arm of arms) {
+        arm.id = -1;
+        show(arm.foam, false);
+        show(arm.marker.group, false);
+      }
+      body.done(0);
+      suckers.done(0);
+    },
+  };
+}
+
+/**
+ * The chicken rain: every chicken and egg, drawn all at once with a few sets of copies so it stays
+ * smooth. Chickens flap down out of the sky, strut about bobbing their heads and pecking, and flap
+ * their wings madly when they're bumped. Eggs wobble harder and flash red as they're about to pop,
+ * with a red circle on the ground showing how far the pop reaches.
+ */
+function createChickens() {
+  const bodies = new Copies(createChickenGeometry().mesh('chickens', pbr('chickens', { rough: 0.7 })), CHICKEN_MOST);
+  const wings = new Copies(createWingGeometry().mesh('wings', pbr('wings', { rough: 0.7, doubleSide: true })), CHICKEN_MOST * 2);
+  const eggs = new Copies(createEggGeometry().mesh('eggs', pbr('eggs', { rough: 0.4 })), EGG_MOST, true);
+  caster(bodies.mesh);
+  for (const c of [bodies, wings, eggs]) c.mesh.receiveShadows = true;
+  const markers = Array.from({ length: EGG_MOST }, () => {
+    const marker = createTargetMarker(EGG_BLAST);
+    show(marker.group, false);
+    return marker;
+  });
+  const cream = lin(0xfff3dc);
+  const danger = lin(0xff3b2f);
+  const tint = new Color3();
+  const wing = new Matrix();
+  /** How far each chicken has strutted, to time its head bobs, and where it was last frame. */
+  const walks = new Map<number, { x: number; z: number; stride: number; pace: number }>();
+
+  return {
+    /** `a` and `b` are the chickens and eggs in the updates either side of now, `t` how far between them. */
+    draw(a: State, b: State, t: number, dt: number, time: number) {
+      const k = Math.min(1, t);
+      let n = 0;
+      for (const view of b.chickens) {
+        if (n >= CHICKEN_MOST) break;
+        const [id, , , , , mode] = view;
+        const old = a.chickens.find((c) => c[0] === id) ?? view;
+        const x = mix(old[1], view[1], k);
+        const y = mix(old[2], view[2], k);
+        const z = mix(old[3], view[3], k);
+        const yaw = mixAngle(old[4], view[4], k);
+        const walk = walks.get(id) ?? { x, z, stride: 0, pace: 0 };
+        const moved = Math.hypot(x - walk.x, z - walk.z);
+        walk.stride += moved;
+        walk.pace += ((moved / Math.max(dt, 0.001) > 0.4 ? 1 : 0) - walk.pace) * (1 - Math.exp(-8 * dt));
+        walk.x = x;
+        walk.z = z;
+        walks.set(id, walk);
+        // Strutting, its head bobs with each step; standing still, it pecks at the ground now and then.
+        const peck = Math.max(0, Math.sin(time * 3 + id * 1.7)) ** 6 * 0.6 * (1 - walk.pace);
+        const bob = mode === 1 ? Math.abs(Math.sin(walk.stride * 6)) * 0.04 * walk.pace : 0;
+        const tilt = mode === 0 ? -0.25 : mode === 2 ? -0.35 : peck + Math.sin(walk.stride * 6) * 0.08 * walk.pace;
+        const body = placeAt(x, y + bob, z, tilt, yaw, mode === 0 ? Math.sin(time * 3 + id) * 0.2 : 0, 1, 'YXZ');
+        bodies.set(n, body);
+        // Flapping down or flapping off, its wings beat fast; otherwise they're tucked in, with a twitch now and then.
+        const flap = mode === 1 ? 0.1 + Math.max(0, Math.sin(time * 2 + id * 2.3)) ** 12 * 0.6 : 0.3 + 0.9 * Math.abs(Math.sin(time * (mode === 0 ? 14 : 20) + id));
+        [-1, 1].forEach((side, i) => {
+          placeAt(side * 0.15, 0.36, -0.02, 0, 0, side * flap, [side, 1, 1]).multiplyToRef(body, wing);
+          wings.set(n * 2 + i, wing);
+        });
+        n++;
+      }
+      for (const id of walks.keys()) if (!b.chickens.some((c) => c[0] === id)) walks.delete(id);
+      bodies.done(n);
+      wings.done(n * 2);
+
+      let e = 0;
+      for (const [id, x, y, z, left] of b.eggs) {
+        if (e >= EGG_MOST) break;
+        const was = a.eggs.find((o) => o[0] === id);
+        const soon = 1 - clamp((was ? mix(was[4], left, k) : left) / EGG_FUSE, 0, 1);
+        const wobble = Math.sin(time * (10 + 25 * soon) + id) * (0.12 + 0.4 * soon);
+        eggs.set(e, placeAt(x, y, z, 0, id, wobble, 1, 'YXZ'));
+        const flash = soon > 0.4 ? Math.abs(Math.sin(time * (6 + 18 * soon))) * soon : 0;
+        Color3.LerpToRef(cream, danger, flash, tint);
+        eggs.color(e, tint);
+        const marker = markers[e]!;
+        show(marker.group, true);
+        marker.group.position.set(x, y + 0.06, z);
+        setAlpha(marker.fill, 0.1 + soon * 0.35);
+        setAlpha(marker.ring, 0.5 + 0.45 * Math.abs(Math.sin(time * (4 + soon * 12))));
+        e++;
+      }
+      for (let i = e; i < markers.length; i++) show(markers[i]!.group, false);
+      eggs.done(e);
+    },
+    hide() {
+      bodies.done(0);
+      wings.done(0);
+      eggs.done(0);
+      for (const marker of markers) show(marker.group, false);
+      walks.clear();
+    },
+  };
+}
+
+/** How wide the tsunami is drawn: right across the island and a bit more. */
+const WAVE_WIDTH = 2 * SHORE + 60;
+
+/**
+ * The Island's tsunami: a big cartoon wave with a white foamy lip, rolling in across the whole
+ * island from one side, with flood water behind it that drains away at the end. Three meshes and
+ * a little spray, so it's cheap to draw.
+ */
+function createTsunami(effects: ReturnType<typeof createEffects>) {
+  // The wave's side-on shape: from the sea behind it (-) up to its crest and curling over its face, which is at 0.
+  const outline: [number, number][] = [
+    [-10.4, 0], [-6.4, 0.5], [-3.4, 0.88], [-1.4, 1], [-0.2, 0.92], [0.4, 0.72], [0, 0.55], [-0.3, 0.42], [-0.2, 0.2], [0.2, 0],
+  ];
+  // Swept across the island, then turned so it runs along x, with its face towards -z.
+  const body = new Geo([], [], [], []);
+  outline.forEach(([u, v], i) => {
+    body.positions.push(u, v, 0, u, v, WAVE_WIDTH);
+    body.uvs.push(i / (outline.length - 1), 0, i / (outline.length - 1), 1);
+    if (i > 0) {
+      const [a, b, c, d] = [(i - 1) * 2, (i - 1) * 2 + 1, i * 2, i * 2 + 1];
+      body.indices.push(a, c, d, a, d, b);
+    }
+  });
+  body.computeNormals().rotateY(Math.PI / 2).translate(-WAVE_WIDTH / 2, 0, 0);
+  const root = pivot(null, 0, 0, 0, 'tsunami');
+  const crest = pivot(root);
+  const waterLook = pbr('wave', { color: 0x2b8fd6, rough: 0.25, metal: 0.05, alpha: 0.88, doubleSide: true });
+  caster(body.mesh('wave', waterLook, crest));
+  const foam = shapes.cylinder(0.16, 0.16, WAVE_WIDTH, 6).rotateZ(Math.PI / 2).mesh('wave foam', pbr('wave foam', { color: 0xffffff, rough: 0.8 }), crest);
+  foam.position.set(0, 0.95, 0.2);
+  // The flood water behind it: a flat sheet from its foot back out to sea.
+  const sheetLook = pbr('flood', { color: 0x3aa0e0, rough: 0.15, alpha: 0.7 });
+  sheetLook.disableDepthWrite = true;
+  const sheet = shapes.plane(WAVE_WIDTH, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5).mesh('flood', sheetLook, root);
+  show(root, false);
+  let sprayed = 0;
+  return {
+    /** `since` is seconds since the siren, `side` the way it comes from. (x, z) is where you are, for the spray. */
+    draw(since: number, side: number, x: number, z: number, time: number) {
+      const stage = tsunamiStage(since);
+      show(root, stage < 3);
+      if (stage === 3) return;
+      const front = frontAt(since);
+      // Seen from above, +z in the group points out to sea, the way the wave comes from.
+      root.rotation.y = side;
+      root.position.set(Math.sin(side) * front, 0, Math.cos(side) * front);
+      // It rises out of the sea on the horizon, is tallest as it hits the beach, settles a little
+      // as it sweeps across the land, shrinks as it slows on the far beach, and collapses as the
+      // water drains.
+      const land = since - TSUNAMI_WARNING;
+      const height = stage === 0 ? 2.5 + 5 * (since / TSUNAMI_WARNING)
+        : stage === 1 ? (land < TSUNAMI_STEADY ? 7.5 - 1.5 * (land / TSUNAMI_STEADY)
+          : 6 - 3.5 * ((land - TSUNAMI_STEADY) / (TSUNAMI_LAND - TSUNAMI_STEADY)))
+          : 2.5 * (1 - (since - TSUNAMI_WARNING - TSUNAMI_LAND) / TSUNAMI_DRAIN);
+      show(crest, height > 0.05);
+      crest.scaling.set(1, Math.max(0.01, height), Math.max(1, height * 0.6));
+      crest.position.y = -0.6 + Math.sin(time * 2.2) * 0.1;
+      // The flood behind it reaches back past the shore, and drains away at the end.
+      const back = SHORE + 30 - front;
+      show(sheet, back > 0);
+      sheet.scaling.z = Math.max(1, back);
+      const drained = stage === 2 ? (since - TSUNAMI_WARNING - TSUNAMI_LAND) / TSUNAMI_DRAIN : 0;
+      sheet.position.y = 0.35 * (1 - drained) - 0.6 * drained + 0.08;
+      sheetLook.alpha = 0.7 * (1 - drained);
+      // White spray thrown up along its foot, near you, while it's rolling over the land.
+      const near = along(side + Math.PI / 2, x, z);
+      if (stage === 1 && time - sprayed > 0.15) {
+        sprayed = time;
+        const across = near + (Math.random() - 0.5) * 60;
+        const sx = Math.sin(side) * (front - 1) + Math.sin(side + Math.PI / 2) * across;
+        const sz = Math.cos(side) * (front - 1) + Math.cos(side + Math.PI / 2) * across;
+        effects.splash(sx, 0, sz);
+      }
+    },
+    hide() {
+      show(root, false);
+    },
+  };
+}
+
+const laserCore = shapes.capsule(0.06, 0.9, 6).rotateX(Math.PI / 2);
+const laserGlow = shapes.capsule(0.16, 1.1, 8).rotateX(Math.PI / 2);
+
+/** A glowing green laser bolt, pointing along +z. */
+function createLaser(): TransformNode {
+  const group = pivot(null, 0, 0, 0, 'laser');
+  laserCore.mesh('laser core', shine('laser core', 0xeaffe0, { bright: 3 }), group);
+  laserGlow.mesh('laser glow', shine('laser glow', 0x5dff4a, { alpha: 0.55, additive: true, bright: 2 }), group);
+  show(group, false);
+  return group;
+}
+
+const rocketBody = shapes.cylinder(0.08, 0.08, 0.7, 10).rotateX(Math.PI / 2);
+const rocketTip = shapes.cone(0.09, 0.25, 10).rotateX(Math.PI / 2);
+const rocketGlow = shapes.sphere(0.12, 8);
+
+function createRocket(): TransformNode {
+  const group = pivot(null, 0, 0, 0, 'rocket');
+  part(group, rocketBody, paint(0x5d6b3a, 0.6), [0, 0, 0], [1, 1, 1]);
+  part(group, rocketTip, paint(0xd94a3a, 0.5), [0, 0, 0.47], [1, 1, 1]);
+  const glow = rocketGlow.mesh('rocket glow', shine('rocket glow', 0xffc24f, { bright: 3 }), group);
+  glow.position.z = -0.4;
+  return group;
+}
+
+export const game: ClientGame<State, Action> = {
+  mount({ root, me, players, send, audio }) {
+    // First, because it throws if this device can't do 3D.
+    // X: every device gets the full picture: all the pixels, shadows and the finishing touches in
+    // pipeline.ts. The edge smoothing happens there, so the screen itself doesn't need it.
+    const canvas = document.createElement('canvas');
+    canvas.className = 'nr-canvas';
+    const engine = new Engine(canvas, false, { powerPreference: 'high-performance', stencil: true, preserveDrawingBuffer: false }, false);
+    let sharpness = Math.min(MOST_SHARPNESS, window.devicePixelRatio || 1);
+    engine.setHardwareScalingLevel(1 / sharpness);
+
+    const wrap = el('nr', root);
+    wrap.append(canvas);
+
+    // --- The scene ---
+
+    const scene = new Scene(engine);
+    // Right-handed, like three.js and the game's own maths: +y up, and the camera looks down -z.
+    scene.useRightHandedSystem = true;
+    // Babylon skips work it can tell is unchanged, about 3 ms a frame on a laptop. It also stops
+    // clearing the picture each frame (the sky covers it) and picking under the pointer (unused).
+    scene.performancePriority = ScenePerformancePriority.Intermediate;
+    scene.clearColor = new Color4(0, 0, 0, 1);
+    setScene(scene);
+    const camera = new TargetCamera('eye', new Vector3(0, 2, 0), scene);
+    camera.minZ = 0.05;
+    camera.maxZ = 1400;
+    /** Wider on a tall screen, in degrees. */
+    let baseFov = FOV;
+    let fov = FOV;
+    camera.fov = toRadians(fov);
+
+    // The weapon in your hands rides on the camera, drawn after the world with the depth cleared,
+    // so it never pokes into walls. It's squashed sideways to look as it would through a 62° lens,
+    // whatever the world's lens is.
+    const handView = pivot(camera, 0, 0, 0, 'hand view');
+    const hand = pivot(handView, 0, 0, 0, 'hand');
+    scene.setRenderingAutoClearDepthStencil(1, true, true, true);
+    const myColor = players.find((p) => p.id === me)?.color ?? '#ffffff';
+    // Your right forearm, coming in from the bottom corner to hold the grip.
+    part(hand, shapes.capsule(0.045, 0.3, 10), paint(myColor, 0.7), [0.05, -0.1, 0.2], [1, 1, 1], [Math.PI / 2 + 0.35, 0.25, 0]);
+    part(hand, shapes.sphere(0.045, 10), paint(0x2b2520, 0.8), [0, -0.05, 0.02], [1, 1, 1]);
+    hand.scaling.setAll(0.72);
+    const handGuns = new Map<WeaponId, GunModel>(WEAPONS.map((w) => {
+      const gun = createGun(w);
+      gun.group.rotation.y = Math.PI;
+      show(gun.group, false);
+      gun.group.parent = hand;
+      return [w, gun];
+    }));
+    const handFlash = shapes.sphere(0.07, 10).mesh('hand flash', shine('hand flash', 0xffd27a, { additive: true, bright: 4 }), hand);
+    show(handFlash, false);
+    ownParts(hand, 1);
+    for (const mesh of hand.getChildMeshes()) caster(mesh, false);
+
+    let pipeline: ReturnType<typeof createPipeline> | null = null;
+    const effects = createEffects();
+    const actors = new Map(players.map((p, i) => [p.id, createActor(p, i)]));
+    const rocketModels = new Map<number, TransformNode>();
+    const dropModels = new Map<number, TransformNode>();
+    // The surprise invasion. Aliens and lasers come and go, so their models are kept and reused.
+    const spareUfos = Array.from({ length: MOST_UFOS }, () => {
+      const model = createUfo();
+      show(model.group, false);
+      return model;
+    });
+    const ufoModels = new Map<number, ReturnType<typeof createUfo>>();
+    const alienActors = new Map<number, ReturnType<typeof createAlienActor>>();
+    const spareAliens: ReturnType<typeof createAlienActor>[] = [];
+    const laserModels = new Map<number, TransformNode>();
+    const spareLasers: TransformNode[] = [];
+    // The Forest's sasquatch, made the first time it comes out.
+    let squatchActor: ReturnType<typeof createSquatchActor> | null = null;
+    let squatchSpot: Spot | null = null;
+    // The City's giant pigeon, made the first time it swoops in. Shots stop on it while it's in reach.
+    let pigeonActor: ReturnType<typeof createPigeonActor> | null = null;
+    let pigeonSpot: Spot | null = null;
+    // The Island's pirate ship, its cannonballs and its treasure, made the first time it comes.
+    let pirates: ReturnType<typeof createPirates> | null = null;
+    // The Suburbs' garden gnomes, made with the map, and where the live ones are this frame.
+    let gnomeView: ReturnType<typeof createGnomes> | null = null;
+    let gnomeSpots = new Map<number, Spot & { mode: number }>();
+    // The Island's tsunami, made the first time there's one.
+    let tsunami: ReturnType<typeof createTsunami> | null = null;
+    // The Island's kraken, made the first time there's one.
+    let kraken: ReturnType<typeof createKraken> | null = null;
+    // The chicken rain's chickens and eggs, made the first time there's one.
+    let chickens: ReturnType<typeof createChickens> | null = null;
+    // The disco storm's mirror ball, made the first time there's one.
+    let discoBall: ReturnType<typeof createDiscoBall> | null = null;
+
+    let arena: Arena | null = null;
+    let world: World | null = null;
+    let map: ReturnType<typeof createMap> | null = null;
+    let pickupModels: TransformNode[] = [];
+    /** The bounce pads, and when each last threw someone, in seconds of page time. */
+    let padModels: { model: TransformNode; bouncedAt: number }[] = [];
+    const squashPad = (pad: number) => {
+      const p = padModels[pad];
+      if (p) p.bouncedAt = performance.now() / 1000;
+    };
+
+    const zoneWall = (() => {
+      // Strongest at the ground and fading out higher up, with stripes that slide along.
+      const stripes = document.createElement('canvas');
+      stripes.width = stripes.height = 64;
+      const g = stripes.getContext('2d')!;
+      const fadeOut = g.createLinearGradient(0, 64, 0, 0);
+      fadeOut.addColorStop(0, '#ffffffee');
+      fadeOut.addColorStop(0.35, '#ffffff66');
+      fadeOut.addColorStop(1, '#ffffff00');
+      g.fillStyle = fadeOut;
+      g.fillRect(0, 0, 64, 64);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = '#ffffff';
+      for (let x = 0; x < 64; x += 16) g.fillRect(x, 0, 5, 64);
+      const texture = new DynamicTexture('zone', stripes, scene, true);
+      texture.update(true);
+      texture.hasAlpha = true;
+      texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+      const look = shine('zone wall', 0x9a6bff, { alpha: 0.6, doubleSide: true, bright: 1.6 });
+      look.albedoTexture = texture;
+      look.useAlphaFromAlbedoTexture = true;
+      const mesh = shapes.cylinder(1, 1, 24, 200, true).translate(0, 12, 0).mesh('zone wall', look);
+      mesh.metadata = { noMirror: true };
+      show(mesh, false);
+      return { mesh, texture, look };
+    })();
+
+    function buildMap(kind: Arena['kind'], seed: number) {
+      arena = buildArena(kind, seed);
+      world = createWorld(arena, true);
+      scene.fogMode = Scene.FOGMODE_LINEAR;
+      scene.fogColor = lin(world.mood.horizon);
+      scene.fogStart = world.mood.fogNear;
+      scene.fogEnd = world.mood.fogFar;
+      // The sky lights the world and shows in anything shiny, including the gun in your hands.
+      scene.environmentTexture = world.environment;
+      scene.environmentIntensity = 0.75;
+      pipeline = createPipeline(scene, camera);
+      settledAt = performance.now() + SETTLE_MS;
+      map = createMap(mapCanvas, arena);
+      if (arena.gnomes.length > 0) gnomeView = createGnomes(arena);
+      pickupModels = arena.pickups.map((p) => {
+        const model = createPickup(p.kind);
+        model.position.set(p.x, p.y + 1, p.z);
+        // Small and floating, so they cast no shadows: every caster is drawn again for each shadow cascade.
+        for (const mesh of model.getChildMeshes()) caster(mesh, false);
+        return model;
+      });
+      padModels = arena.pads.map((p) => {
+        const model = createPad(PAD_RADIUS);
+        model.position.set(p.x, p.y ?? 0, p.z);
+        for (const mesh of model.getChildMeshes()) caster(mesh, false);
+        return { model, bouncedAt: -Infinity };
+      });
+      vote.hidden = true;
+    }
+
+    // --- Words and buttons on top ---
+
+    const solo = players.length === 1;
+    const infoOf = new Map(players.map((p) => [p.id, p]));
+    const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
+    const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : id === 'sasquatch' ? '#c08a4f' : id === 'pirates' ? '#e8b44a'
+      : id === 'gnome' ? '#e8413c' : id === 'kraken' ? '#b06be0' : id === 'chicken' ? '#f2a81d' : '#fff');
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+
+    const hurtTint = el('nr-hurt', wrap);
+    const outsideTint = el('nr-outside', wrap);
+    const scope = el('nr-scope', wrap);
+    const cross = el('nr-cross', wrap);
+    const marker = el('nr-marker', wrap);
+    // Arcs on a ring round the crosshair, pointing at gunfire nearby.
+    const incomingRing = el('nr-incoming', wrap);
+    incomingRing.style.setProperty('--hit', INCOMING_COLORS.hit);
+    incomingRing.style.setProperty('--near', INCOMING_COLORS.near);
+    const incomingArcs = Array.from({ length: INCOMING_MOST }, () => {
+      const arc = el('nr-incoming-arc', incomingRing);
+      arc.hidden = true;
+      return arc;
+    });
+    const incoming = new IncomingFire();
+    const pops = el('nr-pops', wrap);
+
+    const top = el('nr-top', wrap);
+    const feed = el('nr-feed', top);
+    const status = el('nr-status', top);
+    const aliveLabel = el('nr-alive', status);
+    const zoneLabel = el('nr-zone', status);
+    const alienLabel = el('nr-zone is-aliens', status);
+    const squatchLabel = el('nr-zone is-squatch', status);
+    const pigeonLabel = el('nr-zone is-pigeon', status);
+    const gnomeLabel = el('nr-zone is-gnomes', status);
+    const pirateLabel = el('nr-zone is-pirates', status);
+    const tsunamiLabel = el('nr-zone is-tsunami', status);
+    const krakenLabel = el('nr-zone is-kraken', status);
+    const chickenLabel = el('nr-zone is-chickens', status);
+    const discoLabel = el('nr-zone is-disco', status);
+    const gravityLabel = el('nr-zone is-gravity', status);
+    const testLabel = el('nr-zone is-test', status);
+    testLabel.textContent = '🧪 test';
+    testLabel.title = 'The host forced something with a beta test option';
+    testLabel.hidden = true;
+    const side = el('nr-side', top);
+    const mapCanvas = el('nr-map', side, 'canvas') as HTMLCanvasElement;
+    const banner = el('nr-banner', wrap);
+    banner.setAttribute('role', 'status');
+    const bannerMain = el('nr-banner-main', banner, 'span');
+    const bannerSub = el('nr-sub', banner, 'span');
+    const toast = el('nr-toast', wrap);
+    toast.hidden = true;
+    const lockHint = el('nr-lock', wrap);
+    lockHint.textContent = 'Click to aim with the mouse · Esc lets go';
+
+    const bottom = el('nr-bottom', wrap);
+    const corner = el('nr-corner', bottom);
+    const help = el('nr-help', corner);
+    const pills = el('nr-pills', corner);
+    const bars = el('nr-bars', corner);
+    function bar(kind: string, label: string) {
+      const node = el(`nr-bar is-${kind}`, bars);
+      const fill = el('nr-bar-fill', node);
+      const text = el('nr-bar-text', node);
+      el('', text, 'span').textContent = label;
+      const value = el('', text, 'span');
+      return { node, fill, value };
+    }
+    const shieldBar = bar('shield', 'Shield');
+    const armorBar = bar('armor', 'Armor');
+    const hpBar = bar('hp', 'Health');
+
+    const slotList = el('nr-slots', bottom);
+    const slots = WEAPONS.map((w, i) => {
+      const node = el('nr-slot', slotList);
+      el('nr-slot-icon', node, 'span').textContent = ICONS[w];
+      el('nr-slot-name', node, 'span').textContent = SPECS[w].name;
+      el('nr-slot-key', node, 'span').textContent = String(i + 1);
+      node.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        choose(i);
+      });
+      return node;
+    });
+
+    const buttons = el('nr-buttons', bottom);
+    function button(label: string, className: string) {
+      const node = el(`nr-button ${className}`, buttons, 'button') as HTMLButtonElement;
+      node.textContent = label;
+      node.addEventListener('mousedown', (e) => e.preventDefault());
+      return node;
+    }
+    const swapButton = button('Swap', 'nr-swap');
+    const jumpButton = button('Jump', 'nr-jump');
+    const fireButton = button('Fire', 'nr-fire');
+    swapButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('next'); });
+    jumpButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('jump'); });
+    const fireDown = (on: boolean) => (e: PointerEvent) => {
+      e.preventDefault();
+      controls.setTouchFire(on);
+      fireButton.classList.toggle('is-down', on);
+    };
+    fireButton.addEventListener('pointerdown', fireDown(true));
+    fireButton.addEventListener('pointerup', fireDown(false));
+    fireButton.addEventListener('pointercancel', fireDown(false));
+    fireButton.addEventListener('pointerleave', fireDown(false));
+
+    /** Easy controls, for younger players on a laptop: arrows move and turn, Enter fires, and aiming helps out. */
+    let easy = false;
+    {
+      const node = el('nr-pill', pills, 'button') as HTMLButtonElement;
+      try { easy = (localStorage.getItem(EASY_KEY) ?? localStorage.getItem(OLD_EASY_KEY)) === '1'; } catch { /* Private browsing. */ }
+      const set = (on: boolean) => {
+        easy = on;
+        try { localStorage.setItem(EASY_KEY, on ? '1' : '0'); } catch { /* Private browsing. */ }
+        node.setAttribute('aria-pressed', String(on));
+        setText(node, `Easy controls: ${on ? 'on' : 'off'}`);
+        if (on && document.pointerLockElement) document.exitPointerLock();
+      };
+      set(easy);
+      node.addEventListener('mousedown', (e) => e.preventDefault());
+      node.addEventListener('click', () => {
+        set(!easy);
+        node.blur();
+      });
+    }
+
+    // The map vote.
+    const vote = el('nr-vote', wrap);
+    el('', vote, 'h2').textContent = 'Pick a map!';
+    const voteHelp = el('', vote, 'p');
+    const cardList = el('nr-cards', vote);
+    let focusCard = 0;
+    const cards = CHOICES.map((choice, i) => {
+      const card = el('nr-card', cardList, 'button') as HTMLButtonElement;
+      el('nr-card-icon', card, 'span').textContent = MAP_ICONS[choice];
+      el('', card, 'span').textContent = CHOICE_NAMES[choice];
+      const dots = el('nr-card-votes', card);
+      card.addEventListener('click', () => castVote(i));
+      return { card, dots };
+    });
+    const voteClock = el('', vote, 'p');
+    function castVote(choice: number) {
+      if (latest?.phase !== 'pick') return;
+      focusCard = choice;
+      send({ vote: choice });
+      sounds.click();
+    }
+    function onVoteKey(e: KeyboardEvent) {
+      if (latest?.phase !== 'pick' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        focusCard = (focusCard + (e.code === 'ArrowLeft' ? -1 : 1) + CHOICES.length) % CHOICES.length;
+        e.preventDefault();
+      } else if (e.code === 'Enter' && !e.repeat) {
+        // Space comes through onPress as a jump, like a controller's Cross.
+        castVote(focusCard);
+        e.preventDefault();
+      }
+    }
+    window.addEventListener('keydown', onVoteKey);
+
+    // --- What we know ---
+
+    const sounds = createSounds(audio());
+    let latest: State | null = null;
+    /** Recent states, oldest first, each at its time on the server's clock. */
+    let history: { at: number; state: State }[] = [];
+    /** Our clock minus the server's, worked out from the earliest arrivals. */
+    let offset = 0;
+    /** The server time to draw others at: a little in the past, so there's a next spot to glide to. */
+    const playback = (now: number) => now - offset - DELAY_MS;
+    /** Null while we're out, or before we have a map. */
+    let self: Self | null = null;
+    let shown: Spot = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+    let slack = { x: 0, y: 0, z: 0 };
+    const view = { yaw: 0, pitch: 0 };
+    let aimed = false;
+    /** The weapon we're holding, which we change before the server hears about it. */
+    let weapon = 0;
+    let serverWeapon = 0;
+    let watching: string | null = null;
+    let hurtLevel = 0;
+    let recoil = 0;
+    let bob = 0;
+    /** Whether you're out dancing in a disco storm, and how much your gun is dancing (0 to 1). */
+    let meDancing = false;
+    let groove = 0;
+    let discoBeat = -1;
+
+    function onPress(press: Press) {
+      if (typeof press === 'number') {
+        if (latest?.phase === 'pick') castVote(press);
+        else choose(press);
+        return;
+      }
+      if (latest?.phase === 'pick') {
+        // Swapping moves along the maps, and jumping votes for the one picked.
+        if (press === 'next' || press === 'prev') {
+          focusCard = (focusCard + (press === 'prev' ? -1 : 1) + CHOICES.length) % CHOICES.length;
+        } else if (press === 'jump') {
+          castVote(focusCard);
+        }
+        return;
+      }
+      if (press === 'reload') {
+        showToast('No reloading in Bonk Royale X! 😎');
+        return;
+      }
+      if (!latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return;
+      if (!self) {
+        // Out of the game: these watch someone else instead.
+        if (press === 'jump' || press === 'next') watchNext();
+        return;
+      }
+      const dry = latest.players.find((p) => p.id === me)?.washed === 0;
+      if (press === 'jump' && latest.phase === 'play' && dry && self.jump()) send({ press: 'jump' });
+      if (press === 'next' || press === 'prev') {
+        const mine = latest.players.find((p) => p.id === me);
+        if (!mine) return;
+        for (let step = 1; step < WEAPONS.length; step++) {
+          const i = (weapon + (press === 'next' ? step : -step) + WEAPONS.length) % WEAPONS.length;
+          if (hasWeapon(mine.owned, i)) {
+            choose(i);
+            break;
+          }
+        }
+      }
+    }
+    function choose(i: number) {
+      const mine = latest?.players.find((p) => p.id === me);
+      if (!mine || !self || !hasWeapon(mine.owned, i) || i === weapon) return;
+      weapon = i;
+      send({ weapon: i });
+      sounds.click();
+    }
+
+    const controls = createControls(wrap, el('nr-stick', wrap), onPress, (dx, dy) => {
+      if (!self) return;
+      const zoomed = fov / baseFov;
+      const turn = (controls.locked ? MOUSE_TURN : TOUCH_TURN) * zoomed;
+      view.yaw -= dx * turn;
+      view.pitch = clamp(view.pitch - dy * turn, -1.45, 1.45);
+    }, () => easy);
+
+    let toastTimer = 0;
+    function showToast(text: string) {
+      setText(toast, text);
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => { toast.hidden = true; }, 2200);
+    }
+
+    /** Which way the controls point, as [x, z] across the ground. */
+    function wantedMove(): [number, number] {
+      const [x, y] = controls.stick;
+      if (!self || !latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return [0, 0];
+      const sin = Math.sin(view.yaw);
+      const cos = Math.cos(view.yaw);
+      // With easy controls, left and right turn instead (see the frame loop), so up always walks straight ahead.
+      if (easy) return [y * sin, y * cos];
+      return [y * sin - x * cos, y * cos + x * sin];
+    }
+
+    /** Gently steers your aim onto someone near the crosshair, for touch screens, controllers and easy controls. */
+    function helpAim(dt: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
+      if (!(easy || touch || controls.pad) || !self || !arena) return;
+      const reach = easy ? 0.3 : 0.12;
+      const eye = { x: shown.x, y: shown.y + EYE, z: shown.z };
+      let best: { yaw: number; pitch: number } | null = null;
+      let bestOff = reach;
+      const targets: [Spot, number][] = [
+        ...[...others.values()].map((o): [Spot, number] => [o, 1.1]),
+        ...[...aliens.values()].map((a): [Spot, number] => [a, 0.8]),
+        ...[...gnomes.values()].filter((g) => g.mode !== 2).map((g): [Spot, number] => [g, GNOME_HEIGHT * 0.5]),
+      ];
+      const chest = (at: Spot, up: number) => at.y + up;
+      for (const [at, up] of targets) {
+        const dx = at.x - eye.x;
+        const dz = at.z - eye.z;
+        const flat = Math.hypot(dx, dz);
+        if (flat > 90 || flat < 0.5) continue;
+        const yaw = Math.atan2(dx, dz);
+        const off = Math.abs(angleTo(view.yaw, yaw));
+        if (off >= bestOff || !canSee(arena, eye.x, eye.y, eye.z, at.x, chest(at, up), at.z)) continue;
+        bestOff = off;
+        best = { yaw, pitch: Math.atan2(chest(at, up) - eye.y, flat) };
+      }
+      if (best) {
+        view.pitch += (best.pitch - view.pitch) * (1 - Math.exp(-6 * dt));
+        if (easy) view.yaw += angleTo(view.yaw, best.yaw) * (1 - Math.exp(-2.5 * dt));
+      } else if (easy) {
+        view.pitch *= Math.exp(-2 * dt);
+      }
+    }
+
+    // --- Telling the server, and timing its answers ---
+
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false };
+    let sentAt = 0;
+    let n = 0;
+    const sentTimes = new Map<number, number>();
+    /** How old the server's answers are, in milliseconds. */
+    let lag = 80;
+
+    function sendInput(move: [number, number], fire: boolean, now: number) {
+      if (!self) return;
+      const changed = fire !== sent.fire || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
+        || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - view.pitch) > 0.004;
+      const busy = fire || move[0] !== 0 || move[1] !== 0;
+      if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
+      sent = { move, yaw: view.yaw, pitch: view.pitch, fire };
+      sentAt = now;
+      sentTimes.set(++n, now);
+      send({ move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(view.pitch * 1000) / 1000], fire, n, view: Math.round(playback(now)) });
+    }
+
+    /**
+     * Gravity for our own player, as a share of normal. We're ahead of the server by about our
+     * lag, so this works out the server's time for the step we're taking now, and uses the same
+     * gravityAt as the server, so a jump lands where the server says it does.
+     */
+    function gravityNow(now: number): number {
+      const low = latest?.lowGravity;
+      if (low === null || low === undefined || latest?.phase !== 'play') return 1;
+      return gravityAt((now - offset + lag - low) / 1000);
+    }
+
+    /**
+     * While the tsunami is washing us along, a step that carries our own player with its front,
+     * timed like gravityNow so it matches the server's. Otherwise undefined.
+     */
+    function washNow(now: number, mine: PlayerView) {
+      const wave = latest?.tsunami;
+      if (mine.washed !== 1 || !wave || !arena) return undefined;
+      const front = frontAt((now - offset + lag - wave[0]) / 1000);
+      const ground = arena;
+      return (body: { x: number; y: number; z: number }) => {
+        // Washed up a hill, the server lets go of us, so we stop here too.
+        if (groundAt(ground, body.x, body.z) < TSUNAMI_DEPTH) carry(ground, body, wave[1], front);
+      };
+    }
+
+    function timeAnswer(seen: number, now: number) {
+      const at = sentTimes.get(seen);
+      if (at === undefined) return;
+      lag += (Math.min(600, now - at) - lag) * 0.15;
+      for (const key of sentTimes.keys()) if (key <= seen) sentTimes.delete(key);
+    }
+
+    // --- Working out where things are right now ---
+
+    /** The two states either side of `when`. Past the newest, carry on in a straight line for up to one tick. */
+    function around(when: number) {
+      let i = history.findIndex((h) => h.at >= when);
+      if (i === -1) i = history.length - 1;
+      const b = history[i]!;
+      const a = history[i - 1] ?? b;
+      const gap = b.at - a.at;
+      return { a: a.state, b: b.state, t: gap > 0 ? clamp((when - a.at) / gap, 0, 1 + TICK_MS / gap) : 1 };
+    }
+
+    function friendAt(id: string, moment: ReturnType<typeof around>, now: PlayerView): Spot {
+      const b = moment.b.players.find((p) => p.id === id) ?? now;
+      const a = moment.a.players.find((p) => p.id === id) ?? b;
+      const smooth = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 3;
+      const t = smooth ? moment.t : Math.min(1, moment.t);
+      return {
+        x: mix(a.x, b.x, t), y: Math.max(0, mix(a.y, b.y, t)), z: mix(a.z, b.z, t),
+        yaw: mixAngle(a.yaw, b.yaw, Math.min(1, t)), pitch: mix(a.pitch, b.pitch, Math.min(1, t)),
+      };
+    }
+
+    // --- Firing, as seen from here ---
+
+    let nextShot = 0;
+    const eye = new Vector3();
+    const forward = new Vector3();
+    const muzzle = new Vector3();
+    const target = new Vector3();
+
+    /** Where the barrel of the gun in your hands would be, out in the world. */
+    function handMuzzle(out: Vector3): Vector3 {
+      const right = new Vector3(-Math.cos(view.yaw), 0, Math.sin(view.yaw));
+      return out.copyFrom(eye).addInPlace(forward.scale(0.7)).addInPlace(right.scale(0.2)).addInPlaceFromFloats(0, -0.18, 0);
+    }
+
+    function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
+      const id = WEAPONS[weapon]!;
+      const spec = SPECS[id];
+      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play';
+      if (!firing) {
+        nextShot = Math.max(nextShot, now);
+        return;
+      }
+      if (nextShot < now - TICK_MS) nextShot = now;
+      if (id === 'flame') effects.flame(handMuzzle(muzzle), forward, 4);
+      while (nextShot <= now) {
+        nextShot += spec.every * 1000;
+        if (id === 'flame') continue;
+        sounds.fire(id);
+        recoil = Math.min(1, recoil + (id === 'smg' ? 0.35 : 1));
+        const kick = KICK[id] * (0.6 + Math.random() * 0.4);
+        view.pitch = clamp(view.pitch + kick, -1.45, 1.45);
+        kicked += kick;
+        show(handFlash, true);
+        flashUntil = now + 50;
+        // HD: your shot lights up the world in front of you for a moment.
+        const lit = handMuzzle(new Vector3()).addInPlace(forward.scale(0.6));
+        effects.glow(lit.x, lit.y, lit.z, id === 'smg' ? 10 : 22, 12, 0.06);
+        if (id === 'rpg') continue;
+        for (let i = 0; i < spec.pellets; i++) {
+          const [dx, dy, dz] = aimDirection(
+            view.yaw + (Math.random() - 0.5) * 2 * spec.spread, view.pitch + (Math.random() - 0.5) * 2 * spec.spread,
+          );
+          let reach = rayHit(arena!, eye.x, eye.y, eye.z, dx, dy, dz, spec.range);
+          let struck = false;
+          for (const [, at] of others) {
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z]);
+            if (t !== null && t < reach) {
+              reach = t;
+              struck = true;
+            }
+          }
+          for (const [, at] of aliens) {
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z], ALIEN_HEIGHT);
+            if (t !== null && t < reach) {
+              reach = t;
+              struck = true;
+            }
+          }
+          for (const [, at] of gnomes) {
+            if (at.mode === 2) continue;
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z], GNOME_HEIGHT, GNOME_HIT_RADIUS);
+            if (t !== null && t < reach) {
+              reach = t;
+              struck = true;
+            }
+          }
+          if (squatchSpot) {
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [squatchSpot.x, squatchSpot.y, squatchSpot.z], SQUATCH_HEIGHT, SQUATCH_RADIUS);
+            if (t !== null && t < reach) reach = t;
+          }
+          if (pigeonSpot && (latest?.pigeon?.[4] ?? 3) <= 2) {
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [pigeonSpot.x, pigeonSpot.y, pigeonSpot.z], PIGEON_HEIGHT, PIGEON_RADIUS);
+            if (t !== null && t < reach) {
+              reach = t;
+              struck = true;
+            }
+          }
+          for (const view of latest?.tentacles ?? []) {
+            for (const part of partsOf(fromView(view))) {
+              const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [part.x, part.y, part.z], part.height, KRAKEN_RADIUS);
+              if (t !== null && t < reach) {
+                reach = t;
+                struck = true;
+              }
+            }
+          }
+          target.set(eye.x + dx * reach, eye.y + dy * reach, eye.z + dz * reach);
+          effects.tracer(handMuzzle(muzzle), target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
+          if (reach < spec.range - 0.01) effects.sparks(target.x, target.y, target.z, struck ? 0xffe14d : 0xffffff, struck ? 6 : 4);
+        }
+      }
+    }
+    let flashUntil = 0;
+    /** How far shots have kicked the view up. It settles back down by itself. */
+    let kicked = 0;
+
+    function watchNext() {
+      const alive = latest?.players.filter((p) => p.alive && p.id !== me) ?? [];
+      if (alive.length === 0) return;
+      const i = alive.findIndex((p) => p.id === watching);
+      watching = alive[(i + 1) % alive.length]!.id;
+    }
+    let wasFiring = false;
+
+    // --- Every frame ---
+
+    let lastFrame = performance.now();
+    let slowness = 0;
+    /** When the map has settled enough to judge how fast this device draws it, in page time. */
+    let settledAt = Infinity;
+    /** Turns off the costliest finishing touches, then draws fewer pixels, if this device can't keep up. */
+    function easeOff(dt: number) {
+      slowness = clamp(slowness + (dt > 1 / 38 ? dt : -dt), 0, 3);
+      if (slowness < 3) return;
+      if (pipeline?.ease()) {
+        slowness = 0;
+        return;
+      }
+      if (sharpness <= 0.6) return;
+      slowness = 0;
+      sharpness = Math.max(0.6, sharpness * 0.75);
+      engine.setHardwareScalingLevel(1 / sharpness);
+    }
+
+    let frame = requestAnimationFrame(function draw(now) {
+      frame = requestAnimationFrame(draw);
+      const elapsed = Math.max(0, now - lastFrame) / 1000;
+      const dt = Math.min(0.05, elapsed);
+      lastFrame = now;
+      controls.poll();
+      const state = latest;
+      const mine = state?.players.find((p) => p.id === me);
+      if (!state || !mine || !arena || !world || history.length === 0) return;
+      // Skip one-off hitches, and the first seconds of a map while the graphics card builds its shaders.
+      if (elapsed < 0.2 && now > settledAt) easeOff(elapsed);
+      const time = now / 1000;
+
+      const moment = around(playback(now));
+      while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
+
+      // Where everyone else is.
+      const others = new Map<string, Spot>();
+      for (const p of state.players) if (p.id !== me && p.alive) others.set(p.id, friendAt(p.id, moment, p));
+      // And every alien, gliding between updates the same way.
+      const aliens = new Map<number, Spot>();
+      for (const b of moment.b.aliens) {
+        const a = moment.a.aliens.find((o) => o[0] === b[0]) ?? b;
+        const t = Math.hypot(b[1] - a[1], b[3] - a[3]) < 3 ? moment.t : Math.min(1, moment.t);
+        aliens.set(b[0], {
+          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
+        });
+      }
+
+      // And the sasquatch.
+      const sb = moment.b.squatch;
+      const sa = moment.a.squatch ?? sb;
+      squatchSpot = sb && sa ? {
+        x: mix(sa[0], sb[0], Math.min(1, moment.t)), y: Math.max(0, mix(sa[1], sb[1], Math.min(1, moment.t))),
+        z: mix(sa[2], sb[2], Math.min(1, moment.t)), yaw: mixAngle(sa[3], sb[3], Math.min(1, moment.t)), pitch: 0,
+      } : null;
+      if (squatchSpot && sb) {
+        squatchActor ??= createSquatchActor();
+        squatchActor.show(squatchSpot, sb[4] === 0, dt, time);
+      } else {
+        squatchActor?.hide();
+      }
+
+      // And the pigeon, if it's here. It moves fast when it swoops, so it always glides.
+      const gb = moment.b.pigeon;
+      const ga = moment.a.pigeon ?? gb;
+      const gt = Math.min(1, moment.t);
+      pigeonSpot = gb && ga ? {
+        x: mix(ga[0], gb[0], gt), y: mix(ga[1], gb[1], gt), z: mix(ga[2], gb[2], gt), yaw: mixAngle(ga[3], gb[3], gt), pitch: 0,
+      } : null;
+      if (pigeonSpot && gb) {
+        pigeonActor ??= createPigeonActor();
+        pigeonActor.show(pigeonSpot, gb[4], dt, time);
+      } else {
+        pigeonActor?.hide();
+      }
+
+      // And the garden gnomes that have come alive, gliding between updates like the aliens.
+      gnomeSpots = new Map();
+      for (const b of moment.b.gnomes) {
+        const a = moment.a.gnomes.find((o) => o[0] === b[0]) ?? b;
+        const t = Math.min(1, moment.t);
+        gnomeSpots.set(b[0], {
+          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
+        });
+      }
+      if (gnomeView) {
+        const viewer = watchingSpot ?? shown;
+        gnomeView.ornaments(viewer.x, viewer.z, moment.b.gnomeSpots);
+        gnomeView.draw(gnomeSpots, dt, time);
+      }
+
+      // And the pirates, while their ship, a cannonball or their treasure is about.
+      if (moment.b.ship || moment.b.chest || moment.b.cannonballs.length > 0) {
+        pirates ??= createPirates(effects);
+        const ground = arena;
+        pirates.draw(moment.a, moment.b, moment.t, dt, time, (x, z) => (ground ? groundAt(ground, x, z) : 0));
+      } else {
+        pirates?.hide();
+      }
+
+      // And the tsunami, timed by the server's clock like everyone in it.
+      const wave = moment.b.tsunami;
+      if (wave) {
+        tsunami ??= createTsunami(effects);
+        const viewer = watchingSpot ?? shown;
+        tsunami.draw((playback(now) - wave[0]) / 1000, wave[1], viewer.x, viewer.z, time);
+      } else {
+        tsunami?.hide();
+      }
+
+      // And the kraken's tentacles, while any are out of the water.
+      if (moment.b.tentacles.length > 0) {
+        kraken ??= createKraken();
+        kraken.draw(moment.a.tentacles, moment.b.tentacles, moment.t, dt, time);
+      } else {
+        kraken?.hide();
+      }
+
+      // And the chickens and their eggs, while there are any.
+      if (moment.b.chickens.length > 0 || moment.b.eggs.length > 0) {
+        chickens ??= createChickens();
+        chickens.draw(moment.a, moment.b, moment.t, dt, time);
+      } else {
+        chickens?.hide();
+      }
+
+      if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
+      if (self) {
+        const [lookX, lookY] = controls.look;
+        const zoomed = fov / baseFov;
+        view.yaw -= lookX * PAD_TURN * zoomed * dt;
+        view.pitch = clamp(view.pitch - lookY * PAD_TILT * zoomed * dt, -1.45, 1.45);
+      }
+      const settle = kicked * (1 - Math.exp(-5 * dt));
+      view.pitch -= settle;
+      kicked -= settle;
+      helpAim(dt, others, aliens, gnomeSpots);
+      const move = wantedMove();
+      const firing = controls.firing && !!self && state.phase === 'play';
+      sendInput(move, firing, now);
+      // Catch up in small steps, so a slow device still hits the same walls.
+      if (self) {
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
+          // Your own bounce boings straight away, not when the server hears about it.
+          const pad = self.step(mine.washed === 0 ? move : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine));
+          if (pad >= 0) {
+            squashPad(pad);
+            sounds.play('boing');
+          }
+        }
+      }
+      const fade = Math.exp(-9 * dt);
+      slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
+      const base = self ? self.body : friendAt(me, moment, mine);
+      shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
+      if (!aimed) {
+        view.yaw = shown.yaw = mine.yaw;
+        aimed = true;
+      }
+      eye.set(shown.x, shown.y + EYE, shown.z);
+      forward.set(...aimDirection(view.yaw, view.pitch));
+      fireLocally(now, others, aliens, gnomeSpots);
+
+      // Everyone's bodies.
+      for (const [id, actor] of actors) {
+        const p = state.players.find((player) => player.id === id);
+        const at = id === me ? shown : others.get(id);
+        if (!p || !p.alive || !at || (id === me && self)) {
+          actor.hide();
+          continue;
+        }
+        actor.show(at, p, dt, Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE, state.phase === 'play' && dancing(state, at));
+        if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
+          const from = actor.person.muzzle(new Vector3());
+          effects.flame(from, new Vector3(...aimDirection(at.yaw, at.pitch)), 3);
+        }
+      }
+
+      // Bounce pads: the mat squashes and springs back after a bounce, and the ring pulses.
+      const viewer = watchingSpot ?? shown;
+      for (const { model, bouncedAt } of padModels) {
+        const near = Math.hypot(model.position.x - viewer.x, model.position.z - viewer.z) < PAD_DETAIL;
+        show(named(model, 'near'), near);
+        if (!near) continue;
+        const since = time - bouncedAt;
+        const wobble = since < PAD_WOBBLE ? Math.cos(since * 22) * Math.exp(-since * 6) : 0;
+        named(model, 'spring').scaling.y = 1 - 0.7 * wobble;
+        setAlpha(named(model, 'ring') as AbstractMesh, 0.55 + 0.25 * Math.sin(time * 4) + 0.2 * Math.abs(wobble));
+      }
+
+      // Pickups, bobbing and turning.
+      const gone = new Set(state.gone);
+      const near = watchingSpot ?? shown;
+      pickupModels.forEach((model, i) => {
+        // Far-off pickups are only a few pixels, so they're skipped to save drawing.
+        show(model, !gone.has(i) && Math.hypot(model.position.x - near.x, model.position.z - near.z) < PICKUP_SHOW);
+        if (!isShown(model)) return;
+        const item = (model.metadata ??= { item: named(model, 'item') }).item as TransformNode;
+        item.position.y = Math.sin(time * 2 + i) * 0.12;
+        item.rotation.y = time * 1.4 + i;
+      });
+      const drops = new Set<number>();
+      for (const [id, kind, lx, ly, lz] of state.drops) {
+        drops.add(id);
+        // They can fall, so they glide between updates too.
+        const db = moment.b.drops.find((d) => d[0] === id);
+        const da = moment.a.drops.find((d) => d[0] === id) ?? db;
+        const dropT = Math.min(1, moment.t);
+        const [x, y, z] = db && da ? [mix(da[2], db[2], dropT), mix(da[3], db[3], dropT), mix(da[4], db[4], dropT)] : [lx, ly, lz];
+        let model = dropModels.get(id);
+        if (!model) {
+          model = createPickup(PICKUPS[kind] ?? 'health');
+          dropModels.set(id, model);
+        }
+        model.position.set(x, y + 1, z);
+        named(model, 'item').rotation.y = time * 1.4 + id;
+      }
+      for (const [id, model] of dropModels) {
+        if (drops.has(id)) continue;
+        model.dispose();
+        dropModels.delete(id);
+      }
+
+      // Rockets, gliding between updates.
+      const flying = new Set<number>();
+      for (const b of moment.b.rockets) {
+        const a = moment.a.rockets.find((r) => r[0] === b[0]) ?? b;
+        flying.add(b[0]);
+        let model = rocketModels.get(b[0]);
+        if (!model) {
+          model = createRocket();
+          rocketModels.set(b[0], model);
+        }
+        const t = Math.min(1, moment.t);
+        model.position.set(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t));
+        model.rotation.set(-b[5], b[4], 0);
+        effects.puff(model.position.x, model.position.y, model.position.z);
+      }
+      for (const [id, model] of rocketModels) {
+        if (flying.has(id)) continue;
+        model.dispose();
+        rocketModels.delete(id);
+      }
+
+      drawInvasion(moment, aliens, dt, time);
+      effects.update(dt);
+      moveCamera(state, mine, others, dt, now);
+
+      // The zone's wall.
+      const zone = state.zone;
+      show(zoneWall.mesh, !!zone && state.phase !== 'ready');
+      if (zone) {
+        zoneWall.mesh.position.set(zone.x, 0, zone.z);
+        zoneWall.mesh.scaling.set(Math.max(0.1, zone.r), 1, Math.max(0.1, zone.r));
+        zoneWall.texture.uOffset = time * 0.05;
+        zoneWall.texture.uScale = Math.max(1, Math.round(zone.r / 2));
+        // Faint from far away, and strong when you're close to the edge.
+        const edge = Math.abs(Math.hypot(shown.x - zone.x, shown.z - zone.z) - zone.r);
+        zoneWall.look.alpha = clamp(0.75 - edge / 70, 0.12, 0.75);
+      }
+      // In a disco storm the wall cycles through the rainbow, and a mirror ball hangs over the safe circle.
+      const disco = state.phase === 'play' && !!state.disco && !!zone;
+      zoneWall.look.albedoColor = (disco ? hsl((time * 0.25) % 1, 1, 0.6) : lin(0x9a6bff)).scale(1.6);
+      if (disco && zone) {
+        if (!discoBall) {
+          discoBall = createDiscoBall();
+        }
+        show(discoBall.group, true);
+        discoBall.group.position.set(zone.x, DISCO_BALL_HEIGHT, zone.z);
+        discoBall.pose(time);
+      } else if (discoBall) {
+        show(discoBall.group, false);
+      }
+      const outside = !!zone && !!self && state.phase === 'play' && Math.hypot(shown.x - zone.x, shown.z - zone.z) > zone.r;
+      outsideTint.classList.toggle('is-on', outside);
+      outsideTint.classList.toggle('is-disco', outside && disco);
+      // Out dancing, the glow at the screen's edge changes colour on every beat.
+      const beat = Math.floor(time * (DISCO_BPM / 60));
+      if (outside && disco && beat !== discoBeat) {
+        discoBeat = beat;
+        outsideTint.style.setProperty('--disco', DISCO_GLOWS[beat % DISCO_GLOWS.length]!);
+      }
+      meDancing = outside && disco;
+      // The dance music: loudest out in the storm, quieter further inside the circle.
+      const fromEdge = zone ? zone.r - Math.hypot((watchingSpot ?? shown).x - zone.x, (watchingSpot ?? shown).z - zone.z) : 0;
+      sounds.music(disco ? (fromEdge < 0 ? 1 : clamp(1 - fromEdge / 80, 0.3, 1)) : 0);
+
+      world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
+      world.update(time);
+      const chestAt = state.chest && { x: state.chest[0], z: state.chest[1] };
+      map?.draw(
+        zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
+        self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
+        [...gnomeSpots.values()].filter((g) => g.mode !== 2),
+        wave && tsunamiStage((playback(now) - wave[0]) / 1000) <= 1
+          ? { side: wave[1], front: frontAt((playback(now) - wave[0]) / 1000) } : null,
+        state.tentacles.filter((v) => v[3] >= 1 && v[3] <= 4).map(([, x, z, mode, , tx, tz]) => ({
+          x, z, slam: mode === 3 ? { x: tx, z: tz } : null,
+        })),
+        state.eggs.map(([, x, , z]) => ({ x, z })),
+      );
+
+      // The flamethrower roar: loudest when it's yours.
+      let roar = firing && WEAPONS[weapon] === 'flame' ? 1 : 0;
+      for (const p of state.players) {
+        if (p.id === me || !p.firing || WEAPONS[p.weapon] !== 'flame') continue;
+        roar = Math.max(roar, 0.5 * (1 - Math.hypot(p.x - shown.x, p.z - shown.z) / 40));
+      }
+      sounds.flame(roar);
+
+      // The sasquatch growls louder and more often as it closes in on you, once it's done roaring.
+      const hunting = !!self && mine.alive && state.phase === 'play' && !!squatchSpot && state.squatch?.[4] === 1;
+      sounds.growl(hunting ? Math.hypot(squatchSpot!.x - shown.x, squatchSpot!.z - shown.z) : null);
+      // The pigeon coos while it sits on its roof.
+      const cooing = !!self && mine.alive && state.phase === 'play' && !!pigeonSpot && (state.pigeon?.[4] === 1 || state.pigeon?.[4] === 2);
+      sounds.coo(cooing ? Math.hypot(pigeonSpot!.x - shown.x, pigeonSpot!.z - shown.z) : null);
+
+      hurtLevel = Math.max(0, hurtLevel - dt * 2);
+      hurtTint.style.opacity = String(hurtLevel);
+      drawHands(state, dt, now, move);
+      updateHud(state, mine);
+      drawIncoming(state, now);
+
+      show(hand, !!self && !zoomedIn);
+      scene.render();
+    });
+
+    let watchingSpot: Spot | null = null;
+    let zoomedIn = false;
+
+    /** The UFOs, their aliens, and their laser bolts. */
+    function drawInvasion(moment: ReturnType<typeof around>, aliens: Map<number, Spot>, dt: number, time: number) {
+      const t = Math.min(1, moment.t);
+      for (const [id, model] of ufoModels) {
+        if (moment.b.ufos.some((u) => u[0] === id)) continue;
+        show(model.group, false);
+        ufoModels.delete(id);
+        spareUfos.push(model);
+      }
+      for (const b of moment.b.ufos) {
+        const a = moment.a.ufos.find((u) => u[0] === b[0]) ?? b;
+        let model = ufoModels.get(b[0]);
+        if (!model) {
+          model = spareUfos.pop() ?? createUfo();
+          ufoModels.set(b[0], model);
+        }
+        const y = mix(a[2], b[2], t);
+        show(model.group, true);
+        model.group.position.set(mix(a[1], b[1], t), y, mix(a[3], b[3], t));
+        // Each wobbles a little out of step with the others.
+        model.group.rotation.z = Math.sin(time * 0.9 + b[0]) * 0.04;
+        model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y);
+      }
+
+      const near = watchingSpot ?? shown;
+      const byId = new Map(moment.b.aliens.map((v) => [v[0], v]));
+      for (const [id, actor] of alienActors) {
+        if (aliens.has(id)) continue;
+        actor.hide();
+        alienActors.delete(id);
+        spareAliens.push(actor);
+      }
+      for (const [id, at] of aliens) {
+        let actor = alienActors.get(id);
+        if (!actor) {
+          actor = spareAliens.pop() ?? createAlienActor();
+          alienActors.set(id, actor);
+        }
+        const v = byId.get(id)!;
+        actor.show(at, v[5], v[6] !== 1, dt, time, Math.hypot(at.x - near.x, at.z - near.z) < LABEL_RANGE);
+        // A green glow while they float down the beam, or back up it.
+        if (v[6] !== 1 && Math.random() < dt * 20) effects.sparks(at.x, at.y + 0.7, at.z, 0x7dff6a, 1, 1.5);
+      }
+
+      const flying = new Set<number>();
+      for (const lb of moment.b.lasers) {
+        const la = moment.a.lasers.find((l) => l[0] === lb[0]) ?? lb;
+        flying.add(lb[0]);
+        let model = laserModels.get(lb[0]);
+        if (!model) {
+          model = spareLasers.pop() ?? createLaser();
+          laserModels.set(lb[0], model);
+        }
+        show(model, true);
+        model.position.set(mix(la[1], lb[1], t), mix(la[2], lb[2], t), mix(la[3], lb[3], t));
+        model.rotation.set(-lb[5], lb[4], 0);
+      }
+      for (const [id, model] of laserModels) {
+        if (flying.has(id)) continue;
+        show(model, false);
+        laserModels.delete(id);
+        spareLasers.push(model);
+      }
+    }
+
+    /** Points an arc at each bit of gunfire nearby, following as you turn, and fading. */
+    function drawIncoming(state: State, now: number) {
+      const showing = !!self && state.phase === 'play' ? incoming.live(now / 1000) : [];
+      if (!self) incoming.clear();
+      incomingArcs.forEach((arc, i) => {
+        const m = showing[i];
+        arc.hidden = !m;
+        if (!m) return;
+        arc.classList.toggle('is-hit', m.hit);
+        arc.style.transform = `rotate(${markerAngle(shown.x, shown.z, view.yaw, m.x, m.z).toFixed(3)}rad)`;
+        arc.style.opacity = m.strength.toFixed(2);
+      });
+    }
+
+    function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
+      zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play';
+      const wanted = zoomedIn ? ZOOM_FOV : baseFov;
+      if (Math.abs(fov - wanted) > 0.01) setFov(fov + (wanted - fov) * (1 - Math.exp(-18 * dt)));
+      if (self || state.phase === 'ready') {
+        watchingSpot = null;
+        camera.position.copyFrom(eye);
+        // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
+        const roll = mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0;
+        look(eye.add(forward), roll);
+        return;
+      }
+      // Out of the game: watch someone else from behind.
+      const firing = controls.firing;
+      if (firing && !wasFiring) watchNext();
+      wasFiring = firing;
+      if (!watching || !others.has(watching)) {
+        watching = others.has(mine.by) ? mine.by : null;
+        if (!watching) watchNext();
+      }
+      const at = watching ? others.get(watching) : null;
+      watchingSpot = at ?? null;
+      const centre = at ?? shown;
+      const yaw = at?.yaw ?? view.yaw;
+      const head = new Vector3(centre.x, centre.y + 1.7, centre.z);
+      const back = new Vector3(-Math.sin(yaw) * 5.5, 2.2, -Math.cos(yaw) * 5.5);
+      const length = back.length();
+      const room = arena ? rayHit(arena, head.x, head.y, head.z, back.x / length, back.y / length, back.z / length, length) : length;
+      const behind = head.add(back.scale(Math.max(0.15, room - 0.3) / length));
+      Vector3.LerpToRef(camera.position, behind, 1 - Math.exp(-8 * dt), camera.position);
+      look(head, 0);
+      void now;
+    }
+
+    /** Points the camera at `at`, rolled `roll` radians round the way it looks. */
+    function look(at: Vector3, roll: number) {
+      if (roll) {
+        const ahead = at.subtract(camera.position).normalize();
+        const right = Vector3.Cross(ahead, Vector3.Up()).normalize();
+        const upright = Vector3.Cross(right, ahead);
+        camera.upVector = upright.scale(Math.cos(roll)).add(right.scale(Math.sin(roll)));
+      } else if (camera.upVector.y !== 1) {
+        camera.upVector = Vector3.Up();
+      }
+      camera.setTarget(at);
+    }
+
+    /** Sets how wide the view is, in degrees, keeping the gun in your hands the same. */
+    function setFov(degrees: number) {
+      fov = degrees;
+      camera.fov = toRadians(degrees);
+      const k = Math.tan(camera.fov / 2) / Math.tan(toRadians(HAND_FOV) / 2);
+      handView.scaling.set(k, k, 1);
+    }
+
+    function drawHands(state: State, dt: number, now: number, move: [number, number]) {
+      const id = WEAPONS[weapon]!;
+      for (const [w, gun] of handGuns) show(gun.group, w === id);
+      recoil = Math.max(0, recoil - dt * 6);
+      const walking = self && (move[0] || move[1]) && !self.gliding ? 1 : 0;
+      bob += dt * walking * 9;
+      const gun = handGuns.get(id)!;
+      hand.position.set(
+        0.27 + Math.sin(bob) * 0.012,
+        -0.27 + Math.abs(Math.cos(bob)) * 0.012 * walking,
+        -0.7 + recoil * 0.06,
+      );
+      // Out in a disco storm, your gun dances too.
+      groove += ((meDancing ? 1 : 0) - groove) * (1 - Math.exp(-4 * dt));
+      const swing = Math.sin((now / 1000) * (DISCO_BPM / 60) * Math.PI);
+      hand.position.x += groove * swing * 0.03;
+      hand.position.y += groove * Math.abs(swing) * 0.02;
+      hand.rotation.set(recoil * 0.12, 0, groove * swing * 0.15);
+      // The muzzle, turned round with the gun to point away from you.
+      handFlash.position.set(-gun.muzzle.x, gun.muzzle.y, -gun.muzzle.z).addInPlace(gun.group.position);
+      handFlash.scaling.setAll(0.8 + Math.random() * 0.8);
+      if (now > flashUntil) show(handFlash, false);
+      if (id === 'flame' && controls.firing && state.phase === 'play' && self) {
+        show(handFlash, true);
+        handFlash.scaling.setAll(1.6 + Math.random());
+      }
+    }
+
+    const resizer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = wrap;
+      if (!width || !height) return;
+      engine.resize();
+      baseFov = width < height ? 88 : FOV;
+      setFov(baseFov);
+    });
+    resizer.observe(wrap);
+
+    // --- Words ---
+
+    function updateHud(state: State, mine: PlayerView) {
+      const playing = state.phase === 'play' || state.phase === 'ready';
+      const alive = !!self;
+      const sniper = WEAPONS[weapon] === 'sniper';
+      cross.hidden = !alive || !playing;
+      cross.classList.toggle('is-wide', WEAPONS[weapon] === 'shotgun' || WEAPONS[weapon] === 'flame');
+      cross.classList.toggle('is-scope', sniper && zoomedIn);
+      scope.hidden = !(sniper && zoomedIn);
+      wrap.classList.toggle('is-locked', controls.locked);
+      lockHint.hidden = touch || easy || controls.pad || controls.locked || !alive || !playing;
+
+      bars.hidden = !alive;
+      const fill = (b: ReturnType<typeof bar>, value: number, max: number) => {
+        b.fill.style.width = `${(100 * value) / max}%`;
+        setText(b.value, String(value));
+      };
+      fill(hpBar, mine.hp, MAX_HP);
+      fill(shieldBar, mine.shield, MAX_SHIELD);
+      fill(armorBar, mine.armor, MAX_ARMOR);
+      hpBar.node.classList.toggle('is-low', mine.hp <= 30);
+
+      slotList.hidden = !alive;
+      slots.forEach((node, i) => {
+        node.classList.toggle('is-owned', hasWeapon(mine.owned, i));
+        node.classList.toggle('is-held', i === weapon);
+      });
+
+      const text = helpText(state);
+      setText(help, text);
+      help.hidden = text === '';
+    }
+
+    function helpText(state: State): string {
+      if (state.phase === 'ready') {
+        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, ✕ jumps, L1 and R1 swap.';
+        if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap.';
+        if (touch) return 'Left thumb moves. Right thumb aims. Steer while you float down!';
+        return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap.';
+      }
+      if (state.phase !== 'play' || !self) return '';
+      return state.clock > GAME_SECONDS - 15 ? 'Grab weapons and gear! Stay inside the zone.' : '';
+    }
+
+    function bannerText(state: State): [string, string] {
+      const mine = state.players.find((p) => p.id === me);
+      if (state.phase === 'pick') return ['', ''];
+      if (state.phase === 'ready') return [`Dropping in… ${Math.ceil(state.clock)}`, ''];
+      if (state.phase === 'play') {
+        if (!mine || mine.alive) return ['', ''];
+        const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽'
+          : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : mine.by === 'pirates' ? 'a cannonball 🏴‍☠️'
+            : mine.by === 'gnome' ? 'a garden gnome 🍄' : mine.by === 'kraken' ? 'the kraken 🐙' : mine.by === 'chicken' ? 'an egg 🥚'
+              : nameOf(mine.by);
+        const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
+        return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
+      }
+      const kos = mine ? `${mine.kills} knockout${mine.kills === 1 ? '' : 's'}` : '';
+      if (solo) return [mine?.alive ? 'You survived!' : 'Knocked out!', kos];
+      const won = state.players.filter((p) => p.place === 1);
+      const place = mine ? `You came #${mine.place} with ${kos}.` : '';
+      if (won.length === 0) return ['Nobody won!', place];
+      if (won.length > 1) return [`Tie! ${won.map((p) => nameOf(p.id)).join(' & ')}`, place];
+      return [won[0]!.id === me ? 'You win! 🏆' : `${nameOf(won[0]!.id)} wins!`, won[0]!.id === me ? kos : place];
+    }
+
+    function addFeed(by: string, on: string, weaponIndex: number) {
+      const line = el('nr-feed-line', feed);
+      line.style.setProperty('--who', colorOf(by));
+      line.style.setProperty('--whom', colorOf(on));
+      if (by === 'zone') {
+        line.append('The zone got ');
+      } else if (by === 'alien') {
+        line.append('👽 An alien got ');
+      } else if (by === 'sasquatch') {
+        line.append('🦶 The sasquatch got ');
+      } else if (by === 'pirates') {
+        line.append('🏴‍☠️ A cannonball got ');
+      } else if (by === 'gnome') {
+        line.append('🍄 A garden gnome got ');
+      } else if (by === 'kraken') {
+        line.append('🐙 The kraken got ');
+      } else if (by === 'chicken') {
+        line.append('🥚 An egg got ');
+      } else {
+        el('', line, 'b').textContent = nameOf(by);
+        line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
+      }
+      el('', line, 'i').textContent = nameOf(on);
+      while (feed.children.length > 5) feed.firstElementChild!.remove();
+      window.setTimeout(() => line.remove(), 6000);
+    }
+
+    function popNumber(damage: number | string) {
+      const node = el('nr-pop', pops);
+      node.textContent = String(damage);
+      node.style.left = `${20 + Math.random() * 20}px`;
+      window.setTimeout(() => node.remove(), 800);
+    }
+
+    let markerAnimation: Animation | null = null;
+    function showMarker(ko: boolean) {
+      marker.classList.toggle('is-ko', ko);
+      markerAnimation?.cancel();
+      markerAnimation = marker.animate([{ opacity: 1, scale: '1.3' }, { opacity: 0, scale: '1' }], { duration: ko ? 450 : 220 });
+    }
+
+    function updateVote(state: State) {
+      vote.hidden = state.phase !== 'pick';
+      if (vote.hidden) return;
+      const myVote = state.votes[me];
+      cards.forEach(({ card, dots }, i) => {
+        card.classList.toggle('is-mine', myVote === i);
+        card.classList.toggle('is-focus', focusCard === i);
+        const voters = Object.entries(state.votes).filter(([, v]) => v === i).map(([id]) => id);
+        if (dots.dataset.who !== voters.join()) {
+          dots.dataset.who = voters.join();
+          dots.replaceChildren(...voters.map((id) => {
+            const dot = document.createElement('span');
+            dot.className = 'nr-dot';
+            dot.style.setProperty('--player', colorOf(id));
+            dot.title = nameOf(id);
+            return dot;
+          }));
+        }
+      });
+      setText(voteHelp, controls.pad ? 'L1 and R1 pick a map, ✕ votes.'
+        : touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
+      setText(voteClock, `Starting in ${Math.ceil(state.clock)}…`);
+    }
+
+    return {
+      update(state) {
+        const now = performance.now();
+        const before = latest;
+        latest = state;
+        if (state.map && !arena) buildMap(state.map.kind, state.map.seed);
+        updateVote(state);
+
+        // A state can only arrive late, never early, so trust the earliest ones and
+        // drift slowly toward later ones in case the two clocks run at different speeds.
+        const { at } = state;
+        const seen = now - at;
+        const newest = history[history.length - 1];
+        if (newest?.at === at) {
+          newest.state = state;
+        } else {
+          if (!newest || at < newest.at || Math.abs(seen - offset) > 1000) {
+            history = [];
+            offset = seen;
+          } else {
+            offset += (seen - offset) * (seen < offset ? 0.3 : 0.01);
+          }
+          history.push({ at, state });
+          // Frames do the trimming, and a hidden tab draws none, so cap it here too.
+          if (history.length > 60) history.splice(0, history.length - 60);
+        }
+
+        const mine = state.players.find((p) => p.id === me);
+        if (before) {
+          for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+          incoming.note(before, state, me, now / 1000);
+          // Your own bounces squashed their pad already, when your browser saw them.
+          for (const [by, pad] of state.bounces) if (by !== me || !self) squashPad(pad);
+          // Other people's shots, from their barrels.
+          for (const [by, w, x0, y0, z0, x1, y1, z1] of state.shots) {
+            if (by === me) continue;
+            const actor = actors.get(by);
+            const from = actor && isShown(actor.root) ? actor.person.muzzle(new Vector3()) : new Vector3(x0, y0, z0);
+            const id = WEAPONS[w];
+            effects.flash(from, id === 'shotgun' ? 0.35 : 0.22);
+            if (id === 'rpg') continue;
+            const to = new Vector3(x1, y1, z1);
+            effects.tracer(from, to, id === 'sniper' ? 0.06 : 0.03, id === 'sniper' ? 0.3 : 0.08);
+            if (Vector3.Distance(to, new Vector3(x0, y0, z0)) < SPECS[id ?? 'smg'].range - 0.1) effects.sparks(x1, y1, z1, 0xffffff, 3);
+          }
+          for (const [x, y, z, by] of state.booms) {
+            effects.boom(x, y, z);
+            if (by === 'pirates') effects.splash(x, y, z);
+          }
+          for (const [by, on, damage] of state.hits) {
+            const victim = state.players.find((p) => p.id === on);
+            const old = before.players.find((p) => p.id === on);
+            actors.get(on)?.ouch(!!old && old.shield > 0);
+            if (on.startsWith('alien:')) alienActors.get(Number(on.slice(6)))?.ouch();
+            if (by === me && on !== me) {
+              popNumber(damage);
+              showMarker(!!victim && !victim.alive);
+            }
+            if (on === me) hurtLevel = Math.min(0.9, hurtLevel + 0.25 + damage / 100);
+          }
+          // Aliens pop in a cartoon puff of green smoke.
+          for (const [by, x, y, z] of state.pops) {
+            effects.poof(x, y, z, '#5dff4a');
+            effects.sparks(x, y + 0.8, z, 0x7dff6a, 20, 6);
+            if (by === me) showMarker(true);
+          }
+          // Garden gnomes pop in a burst of confetti.
+          for (const [by, x, y, z] of state.confetti) {
+            effects.confetti(x, y, z);
+            if (by === me) showMarker(true);
+          }
+          if (state.gnomeSpots.length > 0 && before.gnomeSpots.length === 0) showToast('🍄 The garden gnomes have come alive!');
+          if (state.gnomes.some((g) => g[5] === 2) && !before.gnomes.some((g) => g[5] === 2)) {
+            showToast('🍄 The gnomes froze back into lawn ornaments');
+          }
+          if (state.confetti.some(([by]) => by === 'gnome') && state.hits.some(([by, on]) => by === 'gnome' && on === me)) {
+            showToast('🎉 Boop! A gnome got you!');
+          }
+          // Shots bounce off the sasquatch's fur and do nothing.
+          let shrugged = false;
+          for (const [by, x, y, z] of state.shrugs) {
+            effects.fluff(x, y, z);
+            if (by === me) shrugged = true;
+          }
+          if (state.shrugs.length > 0) squatchActor?.flinch();
+          if (shrugged && !pops.querySelector('.is-shrug')) {
+            popNumber('No effect!');
+            pops.lastElementChild?.classList.add('is-shrug');
+          }
+          if (state.swipes.length > 0) squatchActor?.swipe();
+          // Hits on the pigeon ruffle its feathers.
+          const ruffled = state.hits.filter(([, on]) => on === 'pigeon').length;
+          if (ruffled > 0 && pigeonSpot) {
+            pigeonActor?.flinch();
+            effects.feathers(pigeonSpot.x, pigeonSpot.y + PIGEON_HEIGHT * 0.5, pigeonSpot.z, Math.min(6, 2 + ruffled), PIGEON_RADIUS * 0.6);
+          }
+          const pigeonNow = state.pigeon;
+          const pigeonWas = before.pigeon;
+          if (pigeonNow && !pigeonWas) showToast('🐦 A giant pigeon is landing on a roof!');
+          if (pigeonNow && pigeonWas && pigeonNow[4] !== pigeonWas[4]) {
+            if (pigeonNow[4] === 3) {
+              showToast('🐦 The pigeon panicked and dropped its loot!');
+              effects.feathers(pigeonNow[0], pigeonNow[1] + PIGEON_HEIGHT * 0.5, pigeonNow[2], 30, PIGEON_RADIUS);
+            }
+            if (pigeonNow[4] === 4) showToast('🐦 The pigeon flew away');
+          }
+          if (state.gusts.includes(me)) showToast('💨 Whoosh! Blown by the pigeon!');
+          if (state.ship && !before.ship) showToast('🏴‍☠️ Pirate ship ahoy! Watch out for cannonballs!');
+          if (state.ship?.[3] === 2 && before.ship?.[3] !== 2) showToast('🏴‍☠️ The pirate ship is sailing away');
+          if (state.tsunami && !before.tsunami) showToast('🌊 Tsunami warning! Get to high ground!');
+          if (state.washes.includes(me)) showToast('🌊 Whoa! Washed away by the wave!');
+          if (state.kraken !== null && before.kraken === null) showToast('🐙 The kraken is awake! Watch out for tentacles on the beach!');
+          if (state.kraken === 0 && (before.kraken ?? 0) > 0) showToast('🐙 The kraken went back to sleep');
+          if (state.hits.some(([by, on]) => by === 'kraken' && on === me)) showToast('🐙 Splat! Slammed by a tentacle!');
+          // Tentacles splash up out of the water, slap the sand, and splash back under when they're shot.
+          const wasUp = new Map(before.tentacles.map((v) => [v[0], v[3]]));
+          for (const [id, x, z, mode] of state.tentacles) {
+            const was = wasUp.get(id);
+            if (was === undefined || (mode === 5 && was !== 5)) effects.splash(x, 0, z);
+          }
+          for (const [x, z] of state.slams) {
+            effects.splash(x, 0, z);
+            effects.sparks(x, 0.4, z, 0xe8d8a8, 10, 5);
+          }
+          for (const [, on] of state.hits) if (on.startsWith('tentacle:')) kraken?.ouch(Number(on.slice(9)), now / 1000);
+          if (state.chickenRain !== null && before.chickenRain === null) showToast("🐔 It's raining chickens! Look out for their eggs!");
+          if (state.chickenRain === 0 && (before.chickenRain ?? 0) > 0) showToast('🐔 The chickens have flown the coop');
+          if (state.hits.some(([by, on]) => by === 'chicken' && on === me)) showToast('🥚 Splat! An egg went off!');
+          for (const [x, y, z] of state.cracks) effects.eggPop(x, y, z);
+          // Chickens vanish in a puff of feathers, and lose a few when they're bumped.
+          for (const [x, y, z] of state.puffs) effects.feathers(x, y + 0.3, z, 10, 0.3);
+          const strutting = new Set(before.chickens.filter((c) => c[5] === 1).map((c) => c[0]));
+          for (const [id, x, y, z, , mode] of state.chickens) if (mode === 2 && strutting.has(id)) effects.feathers(x, y + 0.35, z, 3, 0.2);
+          if (state.chest && !before.chest) showToast('💰 The pirates left a treasure chest on the beach!');
+          if (state.looted) {
+            const [who, gift] = state.looted;
+            showToast(who === me ? `💰 Treasure! You got the ${SPECS[WEAPONS[gift] ?? 'sniper'].name} and armor!` : `💰 ${nameOf(who)} grabbed the treasure!`);
+          }
+          if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
+          if (state.disco && !before.disco) showToast('🪩 Disco storm! The zone heals you. Go dance in it!');
+          if (state.disco && before.disco && state.disco <= DISCO_WARN && before.disco > DISCO_WARN) {
+            showToast(`🪩 The disco ends in ${DISCO_WARN} s. Get back in the circle!`);
+          }
+          if (!state.disco && before.disco && state.phase === 'play') showToast('🪩 The disco is over. The zone hurts again!');
+          const gravity = gravityChange(before, state);
+          if (gravity === 'start') showToast('🌙 Low gravity! Jump!');
+          if (gravity === 'end') showToast('🌍 Gravity is back!');
+          if (state.ufos.length > 0 && before.ufos.length === 0) {
+            showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
+          }
+          for (const [by, on, w] of state.outs) {
+            addFeed(by, on, w);
+            const p = state.players.find((q) => q.id === on);
+            if (p) effects.poof(p.x, p.y, p.z, colorOf(on));
+          }
+          const old = before.players.find((p) => p.id === me);
+          if (mine && old && mine.alive && mine.hp < old.hp && !state.hits.some(([, on]) => on === me)) {
+            hurtLevel = Math.min(0.6, hurtLevel + 0.12); // The zone.
+          }
+        }
+
+        if (mine) {
+          timeAnswer(mine.seen, now);
+          const active = mine.alive && !!arena && (state.phase === 'ready' || state.phase === 'play' || state.phase === 'done');
+          if (active && !self) {
+            self = new Self(arena!, mine);
+            slack = { x: 0, y: 0, z: 0 };
+          } else if (!active && self) {
+            self = null;
+            if (document.pointerLockElement) document.exitPointerLock();
+          } else if (self) {
+            const { x, y, z } = self.body;
+            self.correct(mine, now - lag);
+            slack.x += x - self.body.x;
+            slack.y += y - self.body.y;
+            slack.z += z - self.body.z;
+          }
+          if (mine.weapon !== serverWeapon) {
+            // Picking up a new weapon switches to it.
+            serverWeapon = mine.weapon;
+            weapon = mine.weapon;
+          }
+          if (!hasWeapon(mine.owned, weapon)) weapon = 0;
+        }
+
+        const alive = state.players.filter((p) => p.alive).length;
+        aliveLabel.hidden = zoneLabel.hidden = state.phase === 'pick';
+        setText(aliveLabel, solo ? '🎯 Survive!' : `👥 ${alive} left`);
+        const zone = state.zone;
+        zoneLabel.classList.toggle('is-closing', !!zone?.shrinking);
+        const zoneText = !zone || state.phase !== 'play' ? ''
+          : zone.shrinking ? '⚠️ Zone closing!'
+            : zone.nr < zone.r ? `Zone shrinks in ${clock(zone.wait)}` : '';
+        setText(zoneLabel, zoneText);
+        if (zoneText === '') zoneLabel.hidden = true;
+        const aliensLeft = state.aliens.filter((a) => a[6] !== 2).length;
+        const coming = state.ufos.filter((u) => u[4] === 0).length;
+        const leaving = state.ufos.filter((u) => u[4] >= 3).length;
+        const alienText = state.phase !== 'play' ? ''
+          : coming > 0 ? (coming === 1 ? '👽 UFO incoming!' : `👽 ${coming} UFOs incoming!`)
+            : aliensLeft > 0 ? `👽 ${aliensLeft} alien${aliensLeft === 1 ? '' : 's'}`
+              : leaving > 0 ? (leaving === 1 ? '👽 UFO leaving' : `👽 ${leaving} UFOs leaving`) : '';
+        setText(alienLabel, alienText);
+        alienLabel.hidden = alienText === '';
+        const squatchText = state.phase === 'play' && state.squatch ? '🦶 Sasquatch!' : '';
+        setText(squatchLabel, squatchText);
+        squatchLabel.hidden = squatchText === '';
+        const pigeon = state.pigeon;
+        const pigeonText = state.phase === 'play' && pigeon && pigeon[4] <= 2
+          ? `🐦 Giant pigeon! ${Math.ceil((100 * pigeon[5]) / PIGEON_HP)}%` : '';
+        setText(pigeonLabel, pigeonText);
+        pigeonLabel.hidden = pigeonText === '';
+        const awake = state.gnomes.filter((g) => g[5] !== 2).length;
+        const gnomeText = state.phase === 'play' && awake > 0 ? `🍄 ${awake} gnome${awake === 1 ? '' : 's'}` : '';
+        setText(gnomeLabel, gnomeText);
+        gnomeLabel.hidden = gnomeText === '';
+        const pirateText = state.phase === 'play' && state.ship && state.ship[3] <= 1 ? '🏴‍☠️ Pirates!' : '';
+        setText(pirateLabel, pirateText);
+        pirateLabel.hidden = pirateText === '';
+        const flood = state.tsunami;
+        const floodStage = flood ? tsunamiStage((state.at - flood[0]) / 1000) : 3;
+        const tsunamiText = state.phase === 'play' && floodStage <= 1 ? '🌊 Tsunami!' : '';
+        setText(tsunamiLabel, tsunamiText);
+        tsunamiLabel.hidden = tsunamiText === '';
+        const krakenText = state.phase === 'play' && state.kraken ? `🐙 Kraken! ${clock(state.kraken)}` : '';
+        setText(krakenLabel, krakenText);
+        krakenLabel.hidden = krakenText === '';
+        const chickenText = state.phase === 'play' && state.chickenRain ? `🐔 Chickens! ${clock(state.chickenRain)}` : '';
+        setText(chickenLabel, chickenText);
+        chickenLabel.hidden = chickenText === '';
+        const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
+        setText(discoLabel, discoText);
+        discoLabel.hidden = discoText === '';
+        discoLabel.classList.toggle('is-ending', !!state.disco && state.disco <= DISCO_WARN);
+        const low = state.lowGravity;
+        const lowLeft = low === null ? 0 : (low + LOW_GRAVITY_LASTS * 1000 - state.at) / 1000;
+        const gravityText = state.phase === 'play' && low !== null && state.at >= low && lowLeft > 0
+          ? `🌙 Low gravity ${Math.ceil(lowLeft)}s` : '';
+        setText(gravityLabel, gravityText);
+        gravityLabel.hidden = gravityText === '';
+        testLabel.hidden = !state.test;
+
+        const seconds = Math.ceil(state.clock);
+        if (before && state.phase === 'ready' && seconds <= 3 && seconds >= 1 && Math.ceil(before.clock) !== seconds) sounds.play('tick');
+        const [main, sub] = bannerText(state);
+        setText(bannerMain, main);
+        setText(bannerSub, sub);
+        banner.hidden = main === '';
+      },
+      destroy() {
+        cancelAnimationFrame(frame);
+        clearTimeout(toastTimer);
+        resizer.disconnect();
+        controls.destroy();
+        window.removeEventListener('keydown', onVoteKey);
+        sounds.destroy();
+        pipeline?.dispose();
+        scene.dispose();
+        setScene(null);
+        engine.dispose();
+        wrap.remove();
+      },
+    };
+  },
+};
