@@ -92,6 +92,16 @@ export const manifest: GameManifest = {
       needs: { key: 'map', values: ['island'] },
     },
     {
+      key: 'kraken',
+      label: 'Kraken',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+      needs: { key: 'map', values: ['island'] },
+    },
+    {
       key: 'disco',
       label: 'Disco storm',
       choices: [

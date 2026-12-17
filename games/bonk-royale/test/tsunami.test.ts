@@ -29,7 +29,7 @@ function run(match: Match, seconds: number, each?: () => void) {
 function island(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('island', 7);
-  match.ufoAt = match.pirateAt = match.tsunamiAt = match.lowGravityAt = match.discoAt = match.discoEnds = Infinity;
+  match.ufoAt = match.pirateAt = match.tsunamiAt = match.krakenAt = match.lowGravityAt = match.discoAt = match.discoEnds = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
   match.arena!.pickups = [];

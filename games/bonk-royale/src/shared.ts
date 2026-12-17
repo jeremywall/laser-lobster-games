@@ -123,13 +123,14 @@ export interface State {
   shots: Shot[];
   /**
    * [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, 'pirates' for a
-   * cannonball, 'gnome' for a gnome popping on someone, and `on` is 'alien:<id>' for an alien,
-   * 'gnome:<id>' for a gnome, or 'pigeon' for the giant pigeon.
+   * cannonball, 'gnome' for a gnome popping on someone, 'kraken' for a tentacle's slam, and `on` is
+   * 'alien:<id>' for an alien, 'gnome:<id>' for a gnome, 'pigeon' for the giant pigeon, or
+   * 'tentacle:<id>' for one of the kraken's tentacles.
    */
   hits: [string, string, number][];
   /** Rocket blasts: [x, y, z, whose rocket it was], or 'pirates' for a cannonball landing. */
   booms: [number, number, number, string][];
-  /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates' or 'gnome', and `weapon` is -1, when one of those did it. */
+  /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates', 'gnome' or 'kraken', and `weapon` is -1, when one of those did it. */
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */
   ufos: [number, number, number, number, number][];
@@ -197,6 +198,18 @@ export interface State {
   tsunami: [number, number] | null;
   /** Who the tsunami caught this tick. */
   washes: string[];
+  /**
+   * The Island's kraken, while it's awake: seconds left before it goes back to sleep, then 0
+   * while its tentacles sink away. Null with no kraken.
+   */
+  kraken: number | null;
+  /**
+   * Its tentacles that are out of the water: [id, x, z, mode, seconds into that mode, slam x,
+   * slam z]. (x, z) is where it comes up, just off the shore. See TentacleMode in kraken.ts.
+   */
+  tentacles: [number, number, number, number, number, number, number][];
+  /** Where tentacles slammed onto the sand this tick: [x, z]. Anyone hit is in `hits`, by 'kraken'. */
+  slams: [number, number][];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */

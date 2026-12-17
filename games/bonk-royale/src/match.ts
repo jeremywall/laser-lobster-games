@@ -24,6 +24,11 @@ import {
 import type { Gnome } from './gnomes.ts';
 import { carry, frontAt, isCaught, TSUNAMI_POP, TSUNAMI_TUMBLE, tsunamiMoment, tsunamiSide, tsunamiStage } from './tsunami.ts';
 import type { Tsunami } from './tsunami.ts';
+import {
+  isSlammed, isUp, KRAKEN_DAMAGE, KRAKEN_LASTS, KRAKEN_RADIUS, KRAKEN_SHOVE, KRAKEN_SHOVE_UP, krakenMoment, moveTentacle, partsOf, retreat,
+  wake,
+} from './kraken.ts';
+import type { Kraken, Tentacle } from './kraken.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
@@ -117,7 +122,7 @@ export interface Drop {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -136,6 +141,8 @@ export interface TestPicks {
   gnomes?: boolean;
   /** Whether an Island game has a tsunami. If it does, the siren sounds TEST_SOON seconds in. */
   tsunami?: boolean;
+  /** Whether an Island game has a kraken. If it does, it wakes TEST_SOON seconds in. */
+  kraken?: boolean;
   /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage. */
   disco?: boolean;
   /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
@@ -159,6 +166,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.gnomes === 'always') picks.gnomes = true;
   if (options.tsunami === 'never') picks.tsunami = false;
   else if (options.tsunami === 'always') picks.tsunami = true;
+  if (options.kraken === 'never') picks.kraken = false;
+  else if (options.kraken === 'always') picks.kraken = true;
   if (options.disco === 'never') picks.disco = false;
   else if (options.disco === 'always') picks.disco = true;
   if (options.gravity === 'never') picks.gravity = false;
@@ -210,6 +219,10 @@ export class Match {
   tsunamiAt = Infinity;
   /** Whether the chest is being washed along by it. */
   private chestWashed = false;
+  /** The Island's kraken, from when it wakes until its last tentacle is back under the water. */
+  kraken: Kraken | null = null;
+  /** Seconds into the fight that it wakes: Infinity in games without one. Tests can set it. */
+  krakenAt = Infinity;
   /** Seconds into the fight that the disco storm starts and ends: Infinity in games without one. Tests can set them. */
   discoAt = Infinity;
   discoEnds = Infinity;
@@ -236,6 +249,8 @@ export class Match {
   private confetti: [string, number, number, number][] = [];
   /** Who the tsunami caught this tick. */
   private washes: string[] = [];
+  /** Where the kraken's tentacles slammed onto the sand this tick. */
+  private slams: [number, number][] = [];
   private flapped = false;
   /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
   private chestDue: Chest | null = null;
@@ -329,6 +344,7 @@ export class Match {
     this.gusts = [];
     this.confetti = [];
     this.washes = [];
+    this.slams = [];
     this.flapped = false;
     this.looted = null;
 
@@ -345,6 +361,7 @@ export class Match {
       this.sail();
       this.uprising();
       this.flood();
+      this.lurk();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveDrops();
@@ -412,8 +429,10 @@ export class Match {
     this.gnomeAt = gnomeMoment(kind, this.random);
     // And only some Island games have a tsunami.
     this.tsunamiAt = tsunamiMoment(kind, this.random);
+    // And only some Island games have a kraken.
+    this.krakenAt = krakenMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, disco, gravity } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, disco, gravity } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -423,6 +442,7 @@ export class Match {
     if (pirates !== undefined) this.pirateAt = pirates && kind === 'island' ? TEST_SOON : Infinity;
     if (gnomes !== undefined) this.gnomeAt = gnomes && kind === 'suburbs' ? TEST_SOON : Infinity;
     if (tsunami !== undefined) this.tsunamiAt = tsunami && kind === 'island' ? TEST_SOON : Infinity;
+    if (kraken !== undefined) this.krakenAt = kraken && kind === 'island' ? TEST_SOON : Infinity;
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     this.phase = 'ready';
@@ -545,6 +565,19 @@ export class Match {
           this.hurtPigeon(spec.damage, p.id);
         }
       }
+      // And it makes the kraken's tentacles pull back, aimed at the middle of each bit of them.
+      for (const t of this.kraken?.tentacles ?? []) {
+        const burnt = partsOf(t).some((part) => {
+          const cx = part.x - eye[0];
+          const cy = part.y + part.height / 2 - eye[1];
+          const cz = part.z - eye[2];
+          const far = Math.max(Math.hypot(cx, cy, cz), 1e-6);
+          const wide = spec.spread + Math.atan(KRAKEN_RADIUS / far);
+          return far < spec.range + KRAKEN_RADIUS && Math.acos(clamp((cx * dx + cy * dy + cz * dz) / far, -1, 1)) < wide
+            && canSee(arena, eye[0], eye[1], eye[2], part.x, Math.max(0.3, part.y + part.height / 2), part.z);
+        });
+        if (burnt) this.hurtTentacle(t, spec.damage, p.id);
+      }
       return;
     }
 
@@ -600,6 +633,23 @@ export class Match {
           startled = true;
         }
       }
+      // And so do the kraken's tentacles, which pull back under the water if they're shot enough.
+      let poked: Tentacle | null = null;
+      for (const t of this.kraken?.tentacles ?? []) {
+        for (const part of partsOf(t)) {
+          const hit = hitPerson(eye, [ax, ay, az], [part.x, part.y, part.z], part.height, KRAKEN_RADIUS);
+          if (hit !== null && hit < reach) {
+            reach = hit;
+            target = null;
+            shrugged = startled = false;
+            poked = t;
+          }
+        }
+      }
+      if (poked) {
+        const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
+        this.hurtTentacle(poked, spec.damage * falloff, p.id);
+      }
       if (shrugged) this.shrug(p.id, eye[0] + ax * reach, eye[1] + ay * reach, eye[2] + az * reach);
       if (startled) {
         const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
@@ -648,7 +698,9 @@ export class Match {
         const g = this.pigeon;
         const pigeon = !!g && isHittable(g) && Math.hypot(g.x - r.x, g.z - r.z) < PIGEON_RADIUS + 0.2
           && r.y > g.y - 0.2 && r.y < g.y + PIGEON_HEIGHT + 0.2;
-        if (wall < step - 1e-6 || person || squatch || pigeon) {
+        const tentacle = this.kraken?.tentacles.some((t) => partsOf(t).some((part) => Math.hypot(part.x - r.x, part.z - r.z) < KRAKEN_RADIUS + 0.2
+          && r.y > part.y - 0.2 && r.y < part.y + part.height + 0.2)) ?? false;
+        if (wall < step - 1e-6 || person || squatch || pigeon || tentacle) {
           this.explode(r);
           return false;
         }
@@ -700,6 +752,15 @@ export class Match {
       const up = r.y < g.y ? g.y - r.y : r.y > g.y + PIGEON_HEIGHT ? r.y - g.y - PIGEON_HEIGHT : 0;
       const far = Math.hypot(across, up);
       if (far <= BLAST_RADIUS) this.hurtPigeon(spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
+    }
+    // So are tentacles, to the nearest bit of each.
+    for (const t of this.kraken?.tentacles ?? []) {
+      const far = Math.min(...partsOf(t).map((part) => {
+        const across = Math.max(0, Math.hypot(part.x - r.x, part.z - r.z) - KRAKEN_RADIUS);
+        const up = r.y < part.y ? part.y - r.y : r.y > part.y + part.height ? r.y - part.y - part.height : 0;
+        return Math.hypot(across, up);
+      }));
+      if (far <= BLAST_RADIUS) this.hurtTentacle(t, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
   }
 
@@ -927,6 +988,56 @@ export class Match {
     if (!wave || this.phase !== 'play') return null;
     const since = this.playTime - wave.since;
     return [Math.round(this.madeAt - since * 1000), round(wave.side)];
+  }
+
+  // --- The kraken ---
+
+  /**
+   * Wakes the kraken when it's due, sways its tentacles, slams them down on the sand, and puts it
+   * back to sleep after KRAKEN_LASTS. A slam never counts as anyone's knockout.
+   */
+  private lurk(): void {
+    const arena = this.arena!;
+    if (!this.kraken && this.playTime >= this.krakenAt) {
+      this.kraken = wake(this.now, this.playTime, this.random, () => this.nextId++);
+      this.krakenAt = Infinity;
+    }
+    const kraken = this.kraken;
+    if (!kraken) return;
+    if (this.playTime - kraken.since >= KRAKEN_LASTS) kraken.sleeping = true;
+    for (const t of kraken.tentacles) {
+      if (moveTentacle(arena, t, this.players, this.now, kraken.sleeping, this.random) !== 'slam') continue;
+      this.slams.push([round(t.tx), round(t.tz)]);
+      for (const p of this.players) {
+        if (!isSlammed(t.tx, t.tz, p)) continue;
+        // Knocked back away from where it landed, or inland if it landed right on them.
+        const far = Math.hypot(p.x - t.tx, p.z - t.tz);
+        const inland = Math.hypot(t.x, t.z) || 1;
+        const [ax, az] = far > 0.3 ? [(p.x - t.tx) / far, (p.z - t.tz) / far] : [-t.x / inland, -t.z / inland];
+        p.shove = [p.shove[0] + ax * KRAKEN_SHOVE, p.shove[1] + az * KRAKEN_SHOVE];
+        if (isGrounded(arena, p)) p.vy = Math.max(p.vy, KRAKEN_SHOVE_UP);
+        this.hurt(p, KRAKEN_DAMAGE, 'kraken', -1);
+      }
+    }
+    if (kraken.sleeping && kraken.tentacles.every((t) => t.mode === 0)) this.kraken = null;
+  }
+
+  /** Being shot hurts a tentacle. Enough of it and it pulls back under the water for a while. */
+  private hurtTentacle(t: Tentacle, amount: number, by: string): void {
+    if (!isUp(t) || amount <= 0) return;
+    t.hp -= amount;
+    const key = `${by}>tentacle:${t.id}`;
+    const hit = this.hits.get(key) ?? [by, `tentacle:${t.id}`, 0];
+    hit[2] += amount;
+    this.hits.set(key, hit);
+    if (t.hp <= 0.001) retreat(t, this.now);
+  }
+
+  /** Seconds left before the kraken goes back to sleep, or 0 once it has, or null with no kraken. */
+  private krakenLeft(): number | null {
+    const kraken = this.kraken;
+    if (!kraken || this.phase !== 'play') return null;
+    return kraken.sleeping ? 0 : round(Math.max(0, kraken.since + KRAKEN_LASTS - this.playTime));
   }
 
   // --- The pirate ship ---
@@ -1287,6 +1398,11 @@ export class Match {
       lowGravity: this.lowGravityView(),
       tsunami: this.tsunamiView(),
       washes: this.washes,
+      kraken: this.krakenLeft(),
+      tentacles: this.phase === 'play' ? (this.kraken?.tentacles ?? []).filter((t) => t.mode !== 0).map((t) => [
+        t.id, round(t.x), round(t.z), t.mode, round(this.now - t.since), round(t.tx), round(t.tz),
+      ]) : [],
+      slams: this.slams,
       solo: this.solo,
       test: Object.keys(this.test).length > 0,
     };

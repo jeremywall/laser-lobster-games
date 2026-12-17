@@ -8,6 +8,8 @@ import { EYE, findWay, isGrounded, WALK_SPEED } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
 import { CANNON_BLAST } from './pirates.ts';
+import { isUp, KRAKEN_REACH, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
+import type { Tentacle } from './kraken.ts';
 import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, tsunamiStage } from './tsunami.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
@@ -55,6 +57,10 @@ const CANNON_DODGE = CANNON_BLAST + 2.5;
 const CANNON_NOTICE = 0.6;
 /** With a tsunami coming, it runs inland if it's within this far of where the wave will stop. */
 const TSUNAMI_MARGIN = 8;
+/** It runs from where a tentacle is about to slam once it's this close to the shadow... */
+const SLAM_DODGE = KRAKEN_SLAM_RADIUS + 2.5;
+/** ...and keeps this much further away than a tentacle can reach. */
+const KRAKEN_MARGIN = 3;
 /** In a disco storm, it goes this far out past the safe circle's edge to heal, when it's hurt... */
 const DISCO_DIP = 10;
 /** ...and heads back in once the time left is under this much more than it needs to walk back, times 1.5. */
@@ -87,7 +93,7 @@ export class Bot {
   private voteAt: number;
   private nextThought = 0;
   private shootFrom: number;
-  private target: Fighter | Alien | Gnome | Pigeon | null = null;
+  private target: Fighter | Alien | Gnome | Pigeon | Tentacle | null = null;
   private seenSince = 0;
   private reaction = 1;
   private burstUntil = 0;
@@ -140,7 +146,7 @@ export class Bot {
       const dx = target.x - me.x;
       const dz = target.z - me.z;
       const chest = target === match.pigeon ? PIGEON_HEIGHT * 0.45 : match.aliens.includes(target as Alien) ? 0.8
-        : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 1.1;
+        : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 'tx' in target ? 3 : 1.1;
       const dy = target.y + chest - (me.y + EYE);
       aim = [
         Math.atan2(dx, dz) + Math.sin(t) * error,
@@ -182,7 +188,10 @@ export class Bot {
     const pigeon = match.pigeon;
     const scare = pigeon && isHittable(pigeon) && far(pigeon, me) < SIGHT
       && canSee(arena, me.x, me.y + EYE, me.z, pigeon.x, pigeon.y + PIGEON_HEIGHT * 0.45, pigeon.z) ? pigeon : null;
-    const seen = [...people, ...aliens, ...gnomes].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare;
+    // Or a kraken's tentacle it can see, to make it pull back under.
+    const tentacle = match.kraken?.tentacles.find((t) => isUp(t) && far(t, me) < SIGHT * 0.6
+      && partsOf(t).length > 0 && canSee(arena, me.x, me.y + EYE, me.z, t.x, 3, t.z)) ?? null;
+    const seen = [...people, ...aliens, ...gnomes].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare ?? tentacle;
     if (seen !== this.target) {
       this.seenSince = this.now;
       this.reaction = this.between(...REACTION);
@@ -356,6 +365,16 @@ export class Bot {
       && far(b.to, me) < CANNON_DODGE && Math.abs(b.to.y - me.y) < 3);
     if (ball) {
       heading = far(ball.to, me) > 0.3 ? Math.atan2(me.x - ball.to.x, me.z - ball.to.z) : Math.atan2(-me.x, -me.z);
+    }
+    // It keeps out of a kraken's tentacles' reach, and runs from where one is about to slam.
+    if (match.kraken && match.phase === 'play') {
+      const reach = match.kraken.tentacles.find((t) => isUp(t) && far(t, me) < KRAKEN_REACH + KRAKEN_MARGIN);
+      if (reach) heading = Math.atan2(me.x - reach.x, me.z - reach.z) + this.strafe * 0.3;
+      const slam = match.kraken.tentacles.find((t) => t.mode === 3 && far({ x: t.tx, z: t.tz }, me) < SLAM_DODGE);
+      if (slam) {
+        const d = far({ x: slam.tx, z: slam.tz }, me);
+        heading = d > 0.3 ? Math.atan2(me.x - slam.tx, me.z - slam.tz) : Math.atan2(-me.x, -me.z);
+      }
     }
     // With a tsunami coming, it runs inland, straight away from the wave, unless it's up high.
     const wave = match.tsunami;
