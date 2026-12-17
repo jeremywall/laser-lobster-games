@@ -73,10 +73,12 @@ export interface PlayerView {
   kills: number;
   /** 1 for the winner, 2 for the last one knocked out, and so on. 0 while still in. */
   place: number;
-  /** Who knocked them out: a player id, 'zone', 'alien', 'sasquatch', 'pirates', or '' while they're still in. */
+  /** Who knocked them out: a player id, 'zone', 'alien', 'sasquatch', 'pirates', 'gnome', or '' while they're still in. */
   by: string;
   /** The last `n` the server got from them, so their browser can work out the delay. */
   seen: number;
+  /** 0 dry, 1 being washed along by the tsunami, 2 tumbling where it dumped them. Unless dry, they can't walk or jump. */
+  washed: number;
 }
 
 export interface Zone {
@@ -121,13 +123,13 @@ export interface State {
   shots: Shot[];
   /**
    * [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, 'pirates' for a
-   * cannonball, and `on` is
-   * 'alien:<id>' for an alien, or 'pigeon' for the giant pigeon.
+   * cannonball, 'gnome' for a gnome popping on someone, and `on` is 'alien:<id>' for an alien,
+   * 'gnome:<id>' for a gnome, or 'pigeon' for the giant pigeon.
    */
   hits: [string, string, number][];
   /** Rocket blasts: [x, y, z, whose rocket it was], or 'pirates' for a cannonball landing. */
   booms: [number, number, number, string][];
-  /** [by, on, weapon]: `by` is 'zone', 'alien' or 'sasquatch', and `weapon` is -1, when one of those did it. */
+  /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates' or 'gnome', and `weapon` is -1, when one of those did it. */
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */
   ufos: [number, number, number, number, number][];
@@ -153,6 +155,19 @@ export interface State {
   /** Whether the pigeon's flap sent out a gust this tick, and who it blew. */
   flapped: boolean;
   gusts: string[];
+  /**
+   * The Suburbs' garden gnomes that came alive: [id, x, y, z, yaw, mode]. `id` is the index of
+   * the map's gnome spot it came from. Mode 0 is hopping off its spot, 1 waddling, 2 frozen back
+   * into an ornament (just for show). See gnomes.ts.
+   */
+  gnomes: [number, number, number, number, number, number][];
+  /** Every gnome spot whose gnome came alive this game, so its ornament isn't drawn there any more. */
+  gnomeSpots: number[];
+  /**
+   * Gnomes that popped this tick, in a burst of confetti: [by, x, y, z]. `by` is whoever shot
+   * it, or 'gnome' when it popped on someone it reached.
+   */
+  confetti: [string, number, number, number][];
   /** The Island's pirate ship, while it's here: [x, z, yaw, stage]. See ShipStage in pirates.ts. It floats at sea level. */
   ship: [number, number, number, number] | null;
   /**
@@ -174,6 +189,14 @@ export interface State {
    * moment after it's over; null otherwise. See gravity.ts: gravity is gravityAt(seconds since).
    */
   lowGravity: number | null;
+  /**
+   * The Island's tsunami, from its siren until the water has drained away: [when the siren
+   * sounded, in `at` units, the side it comes from as a yaw]. Everything else about it follows
+   * from those: see frontAt and tsunamiStage in tsunami.ts.
+   */
+  tsunami: [number, number] | null;
+  /** Who the tsunami caught this tick. */
+  washes: string[];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */

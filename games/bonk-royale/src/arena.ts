@@ -86,6 +86,8 @@ export interface Strip { x0: number; x1: number; z0: number; z1: number; look: '
 export interface PickupSpot { x: number; z: number; kind: PickupKind }
 /** A bounce pad, flat on the ground. */
 export interface Pad { x: number; z: number }
+/** A garden gnome standing on a lawn, facing `yaw`. Just for show: nothing bumps into it. */
+export interface Ornament { x: number; z: number; yaw: number }
 
 export interface Arena {
   kind: MapKind;
@@ -97,6 +99,8 @@ export interface Arena {
   strips: Strip[];
   pickups: PickupSpot[];
   pads: Pad[];
+  /** The Suburbs' garden gnomes. Other maps have none. */
+  gnomes: Ornament[];
 }
 
 export const trunkRadius = (t: Tree) => 0.4 * t.size;
@@ -140,7 +144,7 @@ export function isFree(a: Arena, x: number, z: number, radius: number): boolean 
 }
 
 export function buildArena(kind: MapKind, seed: number): Arena {
-  const a: Arena = { kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], pads: [] };
+  const a: Arena = { kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], pads: [], gnomes: [] };
   const random = seeded(seed);
   const between = (min: number, max: number) => min + random() * (max - min);
   const tint = () => Math.floor(random() * 1000);
@@ -235,6 +239,9 @@ export function buildArena(kind: MapKind, seed: number): Arena {
     if (a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
     a.pads.push({ x, z });
   }
+
+  // Garden gnomes come after that, for the same reason. They aren't solid, so they move nothing.
+  if (kind === 'suburbs') placeGnomes(a, random);
   return a;
 }
 
@@ -304,10 +311,33 @@ function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crat
   for (let n = 0; n < 60; n++) crate(between(-HALF + 5, HALF - 5), lines[Math.floor(random() * lines.length)]! + between(-4, 4));
 }
 
+/** Where the Suburbs' streets run across the map, along x. */
+const STREETS = [-160, -96, -32, 32, 96, 160];
+/** The share of Suburbs houses with a garden gnome in the front or back yard. */
+const GNOME_SHARE = 0.55;
+
+/** Puts a garden gnome on about half the lawns, in front of a house or out the back, facing the street. */
+function placeGnomes(a: Arena, random: () => number) {
+  const between = (min: number, max: number) => min + random() * (max - min);
+  for (const house of a.boxes.filter((b) => b.look === 'house')) {
+    if (random() >= GNOME_SHARE) continue;
+    const x = (house.x0 + house.x1) / 2;
+    const z = (house.z0 + house.z1) / 2;
+    const street = STREETS.reduce((best, s) => (Math.abs(s - z) < Math.abs(best - z) ? s : best));
+    const facing = Math.sign(z - street) || 1;
+    // The front lawn is the strip between the road and the house; the back yard is behind it.
+    const front = random() < 0.6;
+    const gx = x + (random() < 0.5 ? -1 : 1) * between(2, 4.2);
+    const gz = front ? street + facing * 6.95 : street + facing * between(19.5, 24);
+    if (!isFree(a, gx, gz, 0.45) || a.gnomes.some((g) => Math.hypot(g.x - gx, g.z - gz) < 2)) continue;
+    a.gnomes.push({ x: gx, z: gz, yaw: (facing > 0 ? Math.PI : 0) + between(-0.5, 0.5) });
+  }
+}
+
 function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
   const between = (min: number, max: number) => min + random() * (max - min);
   const ROAD = 9;
-  const streets = [-160, -96, -32, 32, 96, 160];
+  const streets = STREETS;
   const avenues = [-140, -70, 0, 70, 140];
   for (const z of streets) a.strips.push({ x0: -HALF, x1: HALF, z0: z - ROAD / 2, z1: z + ROAD / 2, look: 'road' });
   for (const x of avenues) a.strips.push({ x0: x - ROAD / 2, x1: x + ROAD / 2, z0: -HALF, z1: HALF, look: 'road' });

@@ -1,4 +1,6 @@
 import { canSee, HALF, nearestFree, SHORE } from './arena.ts';
+import { GNOME_HEIGHT } from './gnomes.ts';
+import type { Gnome } from './gnomes.ts';
 import type { Alien } from './invasion.ts';
 import type { Fighter, Match } from './match.ts';
 import { isLow } from './gravity.ts';
@@ -6,6 +8,7 @@ import { EYE, findWay, isGrounded, WALK_SPEED } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
 import { CANNON_BLAST } from './pirates.ts';
+import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, tsunamiStage } from './tsunami.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -36,6 +39,10 @@ const DODGE_REACH = 14;
 const DODGE_SHARE = 0.6;
 /** It runs from the sasquatch once it's this close. */
 const FLEE_REACH = 20;
+/** It shoots garden gnomes coming for it from this close... */
+const GNOME_SHOOT = 30;
+/** ...and backs away from any this close, so they don't reach it. */
+const GNOME_BACK_OFF = 5;
 /** With the giant pigeon perched this close, it goes out in front of it to shoot at it... */
 const PIGEON_WATCH = 90;
 /** ...to a spot this far out past where its loot will land, so the roof's edge doesn't hide it. */
@@ -46,6 +53,8 @@ const CHEST_HUNT = 110;
 const CANNON_DODGE = CANNON_BLAST + 2.5;
 /** The share of cannonball markers it notices. */
 const CANNON_NOTICE = 0.6;
+/** With a tsunami coming, it runs inland if it's within this far of where the wave will stop. */
+const TSUNAMI_MARGIN = 8;
 /** In a disco storm, it goes this far out past the safe circle's edge to heal, when it's hurt... */
 const DISCO_DIP = 10;
 /** ...and heads back in once the time left is under this much more than it needs to walk back, times 1.5. */
@@ -78,7 +87,7 @@ export class Bot {
   private voteAt: number;
   private nextThought = 0;
   private shootFrom: number;
-  private target: Fighter | Alien | Pigeon | null = null;
+  private target: Fighter | Alien | Gnome | Pigeon | null = null;
   private seenSince = 0;
   private reaction = 1;
   private burstUntil = 0;
@@ -130,7 +139,8 @@ export class Bot {
       const t = this.now * 2.3 + this.wobble;
       const dx = target.x - me.x;
       const dz = target.z - me.z;
-      const chest = target === match.pigeon ? PIGEON_HEIGHT * 0.45 : match.aliens.includes(target as Alien) ? 0.8 : 1.1;
+      const chest = target === match.pigeon ? PIGEON_HEIGHT * 0.45 : match.aliens.includes(target as Alien) ? 0.8
+        : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 1.1;
       const dy = target.y + chest - (me.y + EYE);
       aim = [
         Math.atan2(dx, dz) + Math.sin(t) * error,
@@ -165,11 +175,14 @@ export class Bot {
       && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z));
     const aliens = match.aliens.filter((a) => a.mode !== 2 && far(a, me) < SIGHT
       && canSee(arena, me.x, me.y + EYE, me.z, a.x, a.y + 0.9, a.z));
+    // Garden gnomes waddling its way are worth popping before they reach it.
+    const gnomes = match.gnomes.filter((g) => g.mode !== 2 && far(g, me) < GNOME_SHOOT
+      && canSee(arena, me.x, me.y + EYE, me.z, g.x, g.y + GNOME_HEIGHT * 0.5, g.z));
     // With nobody else about, it shoots the giant pigeon, to scare it into dropping its loot.
     const pigeon = match.pigeon;
     const scare = pigeon && isHittable(pigeon) && far(pigeon, me) < SIGHT
       && canSee(arena, me.x, me.y + EYE, me.z, pigeon.x, pigeon.y + PIGEON_HEIGHT * 0.45, pigeon.z) ? pigeon : null;
-    const seen = [...people, ...aliens].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare;
+    const seen = [...people, ...aliens, ...gnomes].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare;
     if (seen !== this.target) {
       this.seenSince = this.now;
       this.reaction = this.between(...REACTION);
@@ -332,6 +345,10 @@ export class Bot {
     if (squatch && match.phase === 'play' && far(squatch, me) < FLEE_REACH) {
       heading = Math.atan2(me.x - squatch.x, me.z - squatch.z) + this.strafe * 0.35;
     }
+    // And it keeps out of reach of gnomes, which are slower than it is.
+    const gnome = match.phase === 'play'
+      ? match.gnomes.find((g) => g.mode !== 2 && far(g, me) < GNOME_BACK_OFF && Math.abs(g.y - me.y) < 2) : undefined;
+    if (gnome) heading = Math.atan2(me.x - gnome.x, me.z - gnome.z) + this.strafe * 0.35;
     const dodge = this.dodge(match, me);
     if (dodge !== null) heading = dodge;
     // It runs from where a cannonball is about to land.
@@ -339,6 +356,13 @@ export class Bot {
       && far(b.to, me) < CANNON_DODGE && Math.abs(b.to.y - me.y) < 3);
     if (ball) {
       heading = far(ball.to, me) > 0.3 ? Math.atan2(me.x - ball.to.x, me.z - ball.to.z) : Math.atan2(-me.x, -me.z);
+    }
+    // With a tsunami coming, it runs inland, straight away from the wave, unless it's up high.
+    const wave = match.tsunami;
+    if (wave && match.phase === 'play' && me.y < TSUNAMI_DEPTH) {
+      const since = match.playTime - wave.since;
+      const at = along(wave.side, me.x, me.z);
+      if (tsunamiStage(since) <= 1 && at > TSUNAMI_END - TSUNAMI_MARGIN && at < frontAt(since)) heading = wave.side + Math.PI;
     }
     if (heading === null) return [0, 0];
     if (this.now < this.unstickUntil) heading += this.unstickTurn * Math.PI / 2;

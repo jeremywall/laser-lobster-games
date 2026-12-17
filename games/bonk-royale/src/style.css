@@ -81,7 +81,9 @@
 .nr-zone.is-aliens { background: #2f8a1f; }
 .nr-zone.is-squatch { background: #7a4a22; }
 .nr-zone.is-pigeon { background: #5a6378; }
+.nr-zone.is-gnomes { background: #b8322e; }
 .nr-zone.is-pirates { background: #2a2a33; }
+.nr-zone.is-tsunami { background: #1d6fb8; }
 .nr-zone.is-disco { background: linear-gradient(90deg, #ff3b6b, #b83bff, #3bb8ff); }
 .nr-zone.is-disco.is-ending { background: #ff3b2f; }
 .nr-zone.is-gravity { background: #3b3f8f; }

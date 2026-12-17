@@ -71,6 +71,26 @@ export const manifest: GameManifest = {
       needs: { key: 'map', values: ['island'], note: 'Only on the Island. Pick Island as the map to be sure.' },
     },
     {
+      key: 'gnomes',
+      label: 'Gnome uprising',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+      needs: { key: 'map', values: ['suburbs'], note: 'Only in the Suburbs. Pick Suburbs as the map to be sure.' },
+    },
+    {
+      key: 'tsunami',
+      label: 'Tsunami',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+      needs: { key: 'map', values: ['island'], note: 'Only on the Island. Pick Island as the map to be sure.' },
+    },
+    {
       key: 'disco',
       label: 'Disco storm',
       choices: [

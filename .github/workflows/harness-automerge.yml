@@ -1,0 +1,85 @@
+# Merges harness pull requests into main once checks pass. See docs/HARNESS.md.
+#
+# The repository is private on the free plan, which has no branch protection, so GitHub's own
+# auto-merge can't wait for checks. This workflow waits instead: it runs when a Checks run on a
+# pull request finishes, and merges only when
+#   - the checks passed,
+#   - the pull request is open, not a draft, from this repository's harness/issue-<n> branch
+#     into main, and was opened by claude[bot],
+#   - its head is still the commit that passed. A later push waits for its own checks.
+# The "Release to prod" pull request (main into release) is never merged here.
+#
+# A merge made with the workflow's GITHUB_TOKEN starts no other workflows, so this one also
+# clears the issue's harness: label, as harness-cleanup.yml would, and starts release-pr.yml.
+
+name: Harness auto-merge
+
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  # To start release-pr.yml.
+  actions: write
+
+concurrency:
+  group: harness-automerge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'harness/issue-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Merge the pull request
+        id: merge
+        run: |
+          pr=$(gh pr list --state open --base main --head "$BRANCH" \
+            --json number,author,isDraft,isCrossRepository,headRefOid \
+            --jq '.[] | select(.author.login == "app/claude" and .isDraft == false and .isCrossRepository == false) | "\(.number) \(.headRefOid)"' \
+            | head -n 1)
+          if [ -z "$pr" ]; then
+            echo "No open harness pull request from $BRANCH into main."
+            exit 0
+          fi
+          number=${pr% *}
+          head=${pr#* }
+          if [ "$head" != "$SHA" ]; then
+            echo "#$number has moved on to $head since $SHA passed; its own checks will decide."
+            exit 0
+          fi
+          gh pr merge "$number" --merge --match-head-commit "$SHA"
+          gh pr comment "$number" --body "Checks passed, so \`harness-automerge.yml\` merged this into \`main\`."
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: Clear harness labels from the issues it closed
+        if: steps.merge.outputs.number
+        env:
+          PR: ${{ steps.merge.outputs.number }}
+        run: |
+          issues=$(gh pr view "$PR" --json closingIssuesReferences --jq \
+            '.closingIssuesReferences[] | select(.url | startswith("https://github.com/" + $ENV.GH_REPO + "/issues/")) | .number')
+          for number in $issues; do
+            labels=$(gh issue view "$number" --json labels --jq '[.labels[].name | select(startswith("harness:"))] | join(",")')
+            if [ -n "$labels" ]; then
+              gh issue edit "$number" --remove-label "$labels"
+              echo "#$number: removed $labels"
+            fi
+          done
+
+      - name: Update the release pull request
+        if: steps.merge.outputs.number
+        run: gh workflow run release-pr.yml --ref main
