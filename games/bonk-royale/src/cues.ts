@@ -8,7 +8,8 @@ export type Cue =
   | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug' | 'boing'
   | 'pigeon' | 'flap' | 'squawk' | 'flutter' | 'shanty' | 'cannon' | 'whistle' | 'splash' | 'treasure' | 'bell'
   | 'disco' | 'discoSoon' | 'discoOver'
-  | 'floaty' | 'thunk';
+  | 'floaty' | 'thunk'
+  | 'gnomes' | 'boop' | 'freeze';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -59,6 +60,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   // And the pirate ship sailing in with a sea shanty, and its bell as it sails away.
   if (after.ship && !before.ship) cues.add('shanty');
   if (after.ship?.[3] === 2 && before.ship?.[3] !== 2) cues.add('bell');
+  // And the garden gnomes coming alive with a giggle, and freezing again at the end.
+  if (after.gnomeSpots.length > 0 && before.gnomeSpots.length === 0) cues.add('gnomes');
+  if (after.gnomes.some((g) => g[5] === 2) && !before.gnomes.some((g) => g[5] === 2)) cues.add('freeze');
   // And the disco storm starting, nearly over, and over.
   if (after.disco && !before.disco) cues.add('disco');
   if (after.disco && before.disco && after.disco <= DISCO_WARN && before.disco > DISCO_WARN) cues.add('discoSoon');
@@ -90,7 +94,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   const squatch = after.squatch;
   if (after.swipes.includes(me) || (squatch && after.swipes.length > 0 && near(squatch[0], squatch[2]))) cues.add('thump');
   if (after.shrugs.some(([by]) => by === me)) cues.add('shrug');
-  // Its flaps whump for anyone in earshot, and always for anyone its gust blows.
+  // A gnome popping boops for whoever popped it, whoever it popped on, and anyone near.
+  if (after.confetti.some(([by, x, , z]) => by === me || near(x, z))) cues.add('boop');
+  // The giant pigeon's flaps whump for anyone in earshot, and always for anyone its gust blows.
   const pigeon = after.pigeon;
   if (after.gusts.includes(me) || (after.flapped && pigeon && near(pigeon[0], pigeon[2]))) cues.add('flap');
   // The ship's cannons boom across the water, and a cannonball coming down near you whistles.

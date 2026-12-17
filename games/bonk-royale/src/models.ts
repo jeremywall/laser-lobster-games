@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DISCO_BPM } from './disco.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -517,6 +518,50 @@ export function createAlien(): AlienModel {
       return gun.localToWorld(target.copy(tip));
     },
   };
+}
+
+// --- The Suburbs' garden gnomes ---
+
+/**
+ * A garden gnome, about 0.95 tall and facing +z: a tall red pointy hat, a round pink face with
+ * a button nose, a big white beard, a blue coat with a belt, and brown boots. It's one shape with
+ * the colours painted on its corners, so lots of them can be drawn at once (see client.ts).
+ */
+export function createGnomeGeometry(): THREE.BufferGeometry {
+  const lowBall = new THREE.SphereGeometry(1, 10, 8);
+  const lowCone = new THREE.ConeGeometry(1, 1, 10);
+  const lowRod = new THREE.CylinderGeometry(1, 1, 1, 10);
+  const coat = new THREE.CylinderGeometry(0.6, 1, 1, 10);
+  const bits: THREE.BufferGeometry[] = [];
+  const piece = (shape: THREE.BufferGeometry, color: number, at: Vec, size: Vec, turn: Vec = [0, 0, 0]) => {
+    const g = shape.clone();
+    g.applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size),
+    ));
+    const c = new THREE.Color(color);
+    const count = g.getAttribute('position').count;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [c.r, c.g, c.b]).flat(), 3));
+    bits.push(g);
+  };
+  for (const side of [-1, 1]) piece(lowBall, 0x5a3418, [side * 0.08, 0.05, 0.04], [0.085, 0.055, 0.13]);
+  piece(coat, 0x2f6fc8, [0, 0.27, 0], [0.2, 0.38, 0.2]);
+  piece(lowRod, 0x3a2414, [0, 0.27, 0], [0.165, 0.04, 0.165]);
+  piece(lowRod, 0xf2d04a, [0, 0.27, 0.16], [0.035, 0.05, 0.02], [Math.PI / 2, 0, 0]);
+  for (const side of [-1, 1]) {
+    piece(lowBall, 0x2f6fc8, [side * 0.16, 0.36, 0.03], [0.05, 0.11, 0.05], [0.3, 0, side * 0.4]);
+    piece(lowBall, 0xf6c7a8, [side * 0.2, 0.26, 0.07], [0.045, 0.045, 0.045]);
+  }
+  piece(lowBall, 0xf6c7a8, [0, 0.56, 0], [0.12, 0.12, 0.12]);
+  piece(lowBall, 0xffffff, [0, 0.47, 0.085], [0.125, 0.13, 0.075]);
+  piece(lowCone, 0xffffff, [0, 0.33, 0.1], [0.085, 0.16, 0.05], [Math.PI - 0.15, 0, 0]);
+  piece(lowBall, 0xffffff, [0, 0.53, 0.11], [0.1, 0.035, 0.04]);
+  piece(lowBall, 0xe98a7a, [0, 0.56, 0.12], [0.04, 0.04, 0.04]);
+  for (const side of [-1, 1]) piece(lowBall, 0x101010, [side * 0.045, 0.6, 0.105], [0.018, 0.022, 0.015]);
+  piece(lowRod, 0xd8322e, [0, 0.64, 0], [0.13, 0.04, 0.13]);
+  piece(lowCone, 0xd8322e, [0, 0.79, -0.02], [0.13, 0.32, 0.13], [-0.18, 0, 0]);
+  const merged = mergeGeometries(bits);
+  for (const g of [...bits, lowBall, lowCone, lowRod, coat]) g.dispose();
+  return merged;
 }
 
 export interface UfoModel {

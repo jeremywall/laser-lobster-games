@@ -12,11 +12,13 @@ import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
-  createAlien, createCannonball, createChest, createDiscoBall, createGun, createLabel, createPad, createPerson, createPickup, createPigeon, createSasquatch,
+  createAlien, createCannonball, createChest, createDiscoBall, createGnomeGeometry, createGun, createLabel, createPad, createPerson, createPickup,
+  createPigeon, createSasquatch,
   createShip, createTargetMarker, createUfo, paint,
 } from './models.ts';
 import type { GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
+import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
@@ -57,6 +59,8 @@ const PICKUP_SHOW = 110;
 const PAD_DETAIL = 70;
 /** How long a pad wobbles after it throws someone. */
 const PAD_WOBBLE = 0.7;
+/** Lawn gnomes further away than this aren't drawn: they're small, and there are over a hundred. */
+const GNOME_SHOW = 70;
 
 const ICONS: Record<WeaponId, string> = { smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', flame: '🔥' };
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
@@ -154,6 +158,80 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   };
 }
 
+/** The colours of a gnome's confetti. */
+const CONFETTI = [0xff3b6b, 0xffd23b, 0x3bd16f, 0x3b9dff, 0xb86bff, 0xff8a3b];
+
+/**
+ * The Suburbs' garden gnomes: every ornament on the lawns, drawn all at once, and the ones that
+ * have come alive, waddling about. One shape each, so they're cheap to draw on phones.
+ */
+function createGnomes(scene: THREE.Scene, arena: Arena) {
+  const geometry = createGnomeGeometry();
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+  const place = new THREE.Object3D();
+  const ornaments = new THREE.InstancedMesh(geometry, material, Math.max(1, arena.gnomes.length));
+  ornaments.count = 0;
+  ornaments.frustumCulled = false;
+  const live = new THREE.InstancedMesh(geometry, material, GNOME_COUNT[1]);
+  live.count = 0;
+  live.castShadow = true;
+  live.frustumCulled = false;
+  scene.add(ornaments, live);
+  const hidden = new Set<number>();
+  const walks = new Map<number, { x: number; z: number; stride: number; pace: number }>();
+  /** Where the ornaments near you were last worked out from. */
+  let from: { x: number; z: number } | null = null;
+  return {
+    /**
+     * Draws the ornaments within GNOME_SHOW of (x, z), except at these spots, whose gnomes came
+     * alive. It only works them out again once you've moved a few steps.
+     */
+    ornaments(x: number, z: number, woke: readonly number[]) {
+      let changed = false;
+      for (const i of woke) {
+        if (hidden.has(i)) continue;
+        hidden.add(i);
+        changed = true;
+      }
+      if (!changed && from && Math.hypot(x - from.x, z - from.z) < 4) return;
+      from = { x, z };
+      let n = 0;
+      arena.gnomes.forEach((g, i) => {
+        if (hidden.has(i) || Math.hypot(g.x - x, g.z - z) > GNOME_SHOW + 4) return;
+        place.position.set(g.x, 0, g.z);
+        place.rotation.set(0, g.yaw, 0);
+        place.updateMatrix();
+        ornaments.setMatrixAt(n++, place.matrix);
+      });
+      ornaments.count = n;
+      ornaments.instanceMatrix.needsUpdate = true;
+    },
+    /** Draws the live gnomes: waddling with a side to side rock, wiggling as they wake, or stock still once frozen. */
+    draw(gnomes: Map<number, Spot & { mode: number }>, dt: number, time: number) {
+      let n = 0;
+      for (const [id, at] of gnomes) {
+        if (n >= GNOME_COUNT[1]) break;
+        const walk = walks.get(id) ?? { x: at.x, z: at.z, stride: 0, pace: 0 };
+        const moved = Math.hypot(at.x - walk.x, at.z - walk.z);
+        walk.stride += moved;
+        walk.pace += ((moved / Math.max(dt, 0.001) > 0.5 ? 1 : 0) - walk.pace) * (1 - Math.exp(-8 * dt));
+        walk.x = at.x;
+        walk.z = at.z;
+        walks.set(id, walk);
+        const rock = at.mode === 2 ? 0 : at.mode === 0 ? Math.sin(time * 28) * 0.12 : Math.sin(walk.stride * 5) * 0.28 * walk.pace;
+        const bob = at.mode === 1 ? Math.abs(Math.sin(walk.stride * 5)) * 0.08 * walk.pace : 0;
+        place.position.set(at.x, at.y + bob, at.z);
+        place.rotation.set(0, at.yaw, rock, 'YXZ');
+        place.updateMatrix();
+        live.setMatrixAt(n++, place.matrix);
+      }
+      for (const id of walks.keys()) if (!gnomes.has(id)) walks.delete(id);
+      live.count = n;
+      live.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
 /** Short-lived bright things: tracers, flashes, fire, smoke, and sparks. */
 function createEffects(scene: THREE.Scene) {
   const up = new THREE.Vector3(0, 1, 0);
@@ -195,6 +273,7 @@ function createEffects(scene: THREE.Scene) {
   };
   const fire = make(THREE.AdditiveBlending, 0.85);
   const smoke = make(THREE.NormalBlending, 0.45);
+  const paper = make(THREE.NormalBlending, 1);
   const spot = new THREE.Object3D();
 
   function add(into: typeof fire, bit: Omit<Bit, 'color' | 'lasts'> & { color: number }) {
@@ -303,6 +382,16 @@ function createEffects(scene: THREE.Scene) {
         });
       }
     },
+    /** A burst of bright paper confetti, fluttering down, where a garden gnome pops. */
+    confetti(x: number, y: number, z: number) {
+      for (let i = 0; i < 36; i++) {
+        add(paper, {
+          x, y: y + 0.5, z, vx: ball() * 3.5, vy: 2.5 + Math.random() * 4, vz: ball() * 3.5, left: 1 + Math.random() * 0.7,
+          size: 0.05 + Math.random() * 0.04, grow: 0, fall: 5, color: CONFETTI[i % CONFETTI.length]!,
+        });
+      }
+      this.sparks(x, y + 0.5, z, 0xffffff, 10, 5);
+    },
     /** Spray where a cannonball lands: white water and sand thrown up, on top of its blast. */
     splash(x: number, y: number, z: number) {
       for (let i = 0; i < 26; i++) {
@@ -362,6 +451,7 @@ function createEffects(scene: THREE.Scene) {
       }
       step(fire, dt);
       step(smoke, dt);
+      step(paper, dt);
     },
   };
 }
@@ -715,6 +805,9 @@ export const game: ClientGame<State, Action> = {
     let pigeonSpot: Spot | null = null;
     // The Island's pirate ship, its cannonballs and its treasure, made the first time it comes.
     let pirates: ReturnType<typeof createPirates> | null = null;
+    // The Suburbs' garden gnomes, made with the map, and where the live ones are this frame.
+    let gnomeView: ReturnType<typeof createGnomes> | null = null;
+    let gnomeSpots = new Map<number, Spot & { mode: number }>();
     // The disco storm's mirror ball, made the first time there's one.
     let discoBall: ReturnType<typeof createDiscoBall> | null = null;
 
@@ -769,6 +862,7 @@ export const game: ClientGame<State, Action> = {
       scene.environmentIntensity = 0.75;
       handScene.environmentIntensity = 0.9;
       map = createMap(mapCanvas, arena);
+      if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind);
         model.position.set(p.x, 1, p.z);
@@ -789,7 +883,8 @@ export const game: ClientGame<State, Action> = {
     const solo = players.length === 1;
     const infoOf = new Map(players.map((p) => [p.id, p]));
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
-    const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : id === 'sasquatch' ? '#c08a4f' : id === 'pirates' ? '#e8b44a' : '#fff');
+    const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : id === 'sasquatch' ? '#c08a4f' : id === 'pirates' ? '#e8b44a'
+      : id === 'gnome' ? '#e8413c' : '#fff');
     const touch = window.matchMedia('(pointer: coarse)').matches;
 
     const hurtTint = el('nr-hurt', wrap);
@@ -817,6 +912,7 @@ export const game: ClientGame<State, Action> = {
     const alienLabel = el('nr-zone is-aliens', status);
     const squatchLabel = el('nr-zone is-squatch', status);
     const pigeonLabel = el('nr-zone is-pigeon', status);
+    const gnomeLabel = el('nr-zone is-gnomes', status);
     const pirateLabel = el('nr-zone is-pirates', status);
     const discoLabel = el('nr-zone is-disco', status);
     const gravityLabel = el('nr-zone is-gravity', status);
@@ -1034,23 +1130,28 @@ export const game: ClientGame<State, Action> = {
     }
 
     /** Gently steers your aim onto someone near the crosshair, for touch screens and easy controls. */
-    function helpAim(dt: number, others: Map<string, Spot>, aliens: Map<number, Spot>) {
+    function helpAim(dt: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
       if (!(easy || touch) || !self || !arena) return;
       const reach = easy ? 0.3 : 0.12;
       const eye = { x: shown.x, y: shown.y + EYE, z: shown.z };
       let best: { yaw: number; pitch: number } | null = null;
       let bestOff = reach;
-      const chest = (at: Spot, alien: boolean) => at.y + (alien ? 0.8 : 1.1);
-      for (const [at, alien] of [...[...others.values()].map((o) => [o, false] as const), ...[...aliens.values()].map((a) => [a, true] as const)]) {
+      const targets: [Spot, number][] = [
+        ...[...others.values()].map((o): [Spot, number] => [o, 1.1]),
+        ...[...aliens.values()].map((a): [Spot, number] => [a, 0.8]),
+        ...[...gnomes.values()].filter((g) => g.mode !== 2).map((g): [Spot, number] => [g, GNOME_HEIGHT * 0.5]),
+      ];
+      const chest = (at: Spot, up: number) => at.y + up;
+      for (const [at, up] of targets) {
         const dx = at.x - eye.x;
         const dz = at.z - eye.z;
         const flat = Math.hypot(dx, dz);
         if (flat > 90 || flat < 0.5) continue;
         const yaw = Math.atan2(dx, dz);
         const off = Math.abs(angleTo(view.yaw, yaw));
-        if (off >= bestOff || !canSee(arena, eye.x, eye.y, eye.z, at.x, chest(at, alien), at.z)) continue;
+        if (off >= bestOff || !canSee(arena, eye.x, eye.y, eye.z, at.x, chest(at, up), at.z)) continue;
         bestOff = off;
-        best = { yaw, pitch: Math.atan2(chest(at, alien) - eye.y, flat) };
+        best = { yaw, pitch: Math.atan2(chest(at, up) - eye.y, flat) };
       }
       if (best) {
         view.pitch += (best.pitch - view.pitch) * (1 - Math.exp(-6 * dt));
@@ -1136,7 +1237,7 @@ export const game: ClientGame<State, Action> = {
       return out.copy(eye).addScaledVector(forward, 0.7).addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.18, 0));
     }
 
-    function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>) {
+    function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
       const id = WEAPONS[weapon]!;
       const spec = SPECS[id];
       const firing = controls.firing && !!self && !!arena && latest?.phase === 'play';
@@ -1172,6 +1273,14 @@ export const game: ClientGame<State, Action> = {
           }
           for (const [, at] of aliens) {
             const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z], ALIEN_HEIGHT);
+            if (t !== null && t < reach) {
+              reach = t;
+              struck = true;
+            }
+          }
+          for (const [, at] of gnomes) {
+            if (at.mode === 2) continue;
+            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z], GNOME_HEIGHT, GNOME_HIT_RADIUS);
             if (t !== null && t < reach) {
               reach = t;
               struck = true;
@@ -1275,6 +1384,21 @@ export const game: ClientGame<State, Action> = {
         pigeonActor?.hide();
       }
 
+      // And the garden gnomes that have come alive, gliding between updates like the aliens.
+      gnomeSpots = new Map();
+      for (const b of moment.b.gnomes) {
+        const a = moment.a.gnomes.find((o) => o[0] === b[0]) ?? b;
+        const t = Math.min(1, moment.t);
+        gnomeSpots.set(b[0], {
+          x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5],
+        });
+      }
+      if (gnomeView) {
+        const viewer = watchingSpot ?? shown;
+        gnomeView.ornaments(viewer.x, viewer.z, moment.b.gnomeSpots);
+        gnomeView.draw(gnomeSpots, dt, time);
+      }
+
       // And the pirates, while their ship, a cannonball or their treasure is about.
       if (moment.b.ship || moment.b.chest || moment.b.cannonballs.length > 0) {
         pirates ??= createPirates(scene, effects);
@@ -1287,7 +1411,7 @@ export const game: ClientGame<State, Action> = {
       const settle = kicked * (1 - Math.exp(-5 * dt));
       view.pitch -= settle;
       kicked -= settle;
-      helpAim(dt, others, aliens);
+      helpAim(dt, others, aliens, gnomeSpots);
       const move = wantedMove();
       const firing = controls.firing && !!self && state.phase === 'play';
       sendInput(move, firing, now);
@@ -1312,7 +1436,7 @@ export const game: ClientGame<State, Action> = {
       }
       eye.set(shown.x, shown.y + EYE, shown.z);
       forward.set(...aimDirection(view.yaw, view.pitch));
-      fireLocally(now, others, aliens);
+      fireLocally(now, others, aliens, gnomeSpots);
 
       // Everyone's bodies.
       for (const [id, actor] of actors) {
@@ -1452,6 +1576,7 @@ export const game: ClientGame<State, Action> = {
       map?.draw(
         zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
         self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
+        [...gnomeSpots.values()].filter((g) => g.mode !== 2),
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -1692,7 +1817,8 @@ export const game: ClientGame<State, Action> = {
       if (state.phase === 'play') {
         if (!mine || mine.alive) return ['', ''];
         const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽'
-          : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : mine.by === 'pirates' ? 'a cannonball 🏴‍☠️' : nameOf(mine.by);
+          : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : mine.by === 'pirates' ? 'a cannonball 🏴‍☠️'
+            : mine.by === 'gnome' ? 'a garden gnome 🍄' : nameOf(mine.by);
         const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
         return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
       }
@@ -1717,6 +1843,8 @@ export const game: ClientGame<State, Action> = {
         line.append('🦶 The sasquatch got ');
       } else if (by === 'pirates') {
         line.append('🏴‍☠️ A cannonball got ');
+      } else if (by === 'gnome') {
+        line.append('🍄 A garden gnome got ');
       } else {
         el('', line, 'b').textContent = nameOf(by);
         line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
@@ -1829,6 +1957,18 @@ export const game: ClientGame<State, Action> = {
             effects.sparks(x, y + 0.8, z, 0x7dff6a, 20, 6);
             if (by === me) showMarker(true);
           }
+          // Garden gnomes pop in a burst of confetti.
+          for (const [by, x, y, z] of state.confetti) {
+            effects.confetti(x, y, z);
+            if (by === me) showMarker(true);
+          }
+          if (state.gnomeSpots.length > 0 && before.gnomeSpots.length === 0) showToast('🍄 The garden gnomes have come alive!');
+          if (state.gnomes.some((g) => g[5] === 2) && !before.gnomes.some((g) => g[5] === 2)) {
+            showToast('🍄 The gnomes froze back into lawn ornaments');
+          }
+          if (state.confetti.some(([by]) => by === 'gnome') && state.hits.some(([by, on]) => by === 'gnome' && on === me)) {
+            showToast('🎉 Boop! A gnome got you!');
+          }
           // Shots bounce off the sasquatch's fur and do nothing.
           let shrugged = false;
           for (const [by, x, y, z] of state.shrugs) {
@@ -1939,6 +2079,10 @@ export const game: ClientGame<State, Action> = {
           ? `🐦 Giant pigeon! ${Math.ceil((100 * pigeon[5]) / PIGEON_HP)}%` : '';
         setText(pigeonLabel, pigeonText);
         pigeonLabel.hidden = pigeonText === '';
+        const awake = state.gnomes.filter((g) => g[5] !== 2).length;
+        const gnomeText = state.phase === 'play' && awake > 0 ? `🍄 ${awake} gnome${awake === 1 ? '' : 's'}` : '';
+        setText(gnomeLabel, gnomeText);
+        gnomeLabel.hidden = gnomeText === '';
         const pirateText = state.phase === 'play' && state.ship && state.ship[3] <= 1 ? '🏴‍☠️ Pirates!' : '';
         setText(pirateLabel, pirateText);
         pirateLabel.hidden = pirateText === '';
