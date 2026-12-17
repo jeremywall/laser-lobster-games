@@ -1,4 +1,4 @@
-import { buildArena, canSee, floorAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import {
   ALIEN_GUN, ALIEN_HEIGHT, alienDrop, alienGroups, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
@@ -22,7 +22,7 @@ import {
   spreadOut, wakeGnomes,
 } from './gnomes.ts';
 import type { Gnome } from './gnomes.ts';
-import { carry, frontAt, isCaught, TSUNAMI_POP, TSUNAMI_TUMBLE, tsunamiMoment, tsunamiSide, tsunamiStage } from './tsunami.ts';
+import { carry, frontAt, isCaught, TSUNAMI_DEPTH, TSUNAMI_POP, TSUNAMI_TUMBLE, tsunamiMoment, tsunamiSide, tsunamiStage } from './tsunami.ts';
 import type { Tsunami } from './tsunami.ts';
 import {
   isSlammed, isUp, KRAKEN_DAMAGE, KRAKEN_LASTS, KRAKEN_RADIUS, KRAKEN_SHOVE, KRAKEN_SHOVE_UP, krakenMoment, moveTentacle, partsOf, retreat,
@@ -970,15 +970,15 @@ export class Match {
         this.washes.push(p.id);
       }
       if (p.washed !== 1) continue;
-      // Bounced up off a pad, or snagged behind something: the wave lets go.
-      if (p.rising || !carry(arena, p, wave.side, front)) this.release(p);
+      // Bounced up off a pad, snagged behind something, or washed up a hill: the wave lets go.
+      if (p.rising || !carry(arena, p, wave.side, front) || groundAt(arena, p.x, p.z) >= TSUNAMI_DEPTH) this.release(p);
     }
     for (const d of this.drops) {
       if (!d.washed && isCaught(wave.side, front, d)) d.washed = true;
-      if (d.washed && !carry(arena, d, wave.side, front, 0.3)) this.releaseDrop(d);
+      if (d.washed && (!carry(arena, d, wave.side, front, 0.3) || groundAt(arena, d.x, d.z) >= TSUNAMI_DEPTH)) this.releaseDrop(d);
     }
     if (this.chest) {
-      const c = { ...this.chest, y: 0 };
+      const c = { ...this.chest, y: groundAt(arena, this.chest.x, this.chest.z) };
       if (!this.chestWashed && isCaught(wave.side, front, c)) this.chestWashed = true;
       if (this.chestWashed) {
         if (!carry(arena, c, wave.side, front, 1.2)) this.chestWashed = false;
@@ -1380,11 +1380,11 @@ export class Match {
       if (!p.alive || p.gliding) continue;
       const near = (x: number, y: number, z: number) => Math.hypot(p.x - x, p.z - z) < PICKUP_REACH && Math.abs(p.y - y) < 2;
       arena.pickups.forEach((spot, i) => {
-        if (this.pickupBackAt[i]! > this.now || !near(spot.x, 0, spot.z) || !this.take(p, spot.kind)) return;
+        if (this.pickupBackAt[i]! > this.now || !near(spot.x, spot.y, spot.z) || !this.take(p, spot.kind)) return;
         this.pickupBackAt[i] = this.now + PICKUP_BACK_AFTER;
       });
       this.drops = this.drops.filter((d) => !(near(d.x, d.y, d.z) && this.take(p, d.kind)));
-      if (this.chest && near(this.chest.x, 0, this.chest.z)) this.openChest(p);
+      if (this.chest && near(this.chest.x, groundAt(arena, this.chest.x, this.chest.z), this.chest.z)) this.openChest(p);
     }
   }
 

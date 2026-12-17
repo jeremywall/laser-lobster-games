@@ -18,6 +18,7 @@ function fight(...ids: string[]) {
   match.ufoAt = match.chickenAt = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();

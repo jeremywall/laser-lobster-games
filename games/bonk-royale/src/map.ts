@@ -1,4 +1,4 @@
-import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
+import { groundAt, HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
@@ -44,6 +44,19 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     b.fillRect(0, 0, SIZE, SIZE);
     b.fillStyle = GROUND[arena.kind];
     rect(-HALF, HALF, -HALF, HALF);
+  }
+  // Hills are lighter the higher they go, so you can find high ground.
+  if (arena.hills.length > 0) {
+    const cell = 4;
+    for (let px = 0; px < SIZE; px += cell) {
+      for (let pz = 0; pz < SIZE; pz += cell) {
+        const [x, z] = [(SIZE / 2 - px - cell / 2) / SCALE, (SIZE / 2 - pz - cell / 2) / SCALE];
+        const height = groundAt(arena, x, z);
+        if (height < 0.3) continue;
+        b.fillStyle = `rgba(255, 248, 214, ${Math.min(0.4, (height / arena.peak) * 0.4).toFixed(3)})`;
+        b.fillRect(px, pz, cell, cell);
+      }
+    }
   }
   for (const s of arena.strips) {
     b.fillStyle = STRIPS[s.look];

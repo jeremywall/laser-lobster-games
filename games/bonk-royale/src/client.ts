@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
-import { buildArena, canSee, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
@@ -27,7 +27,7 @@ import { Self } from './self.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
 } from './kraken.ts';
-import { along, carry, frontAt, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
+import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
   aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
   TICK_MS, WEAPONS,
@@ -650,7 +650,8 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
     get ship() {
       return shipAt;
     },
-    draw(a: State, b: State, t: number, dt: number, time: number) {
+    /** `ground` says how high the ground is, for where the chest sits. */
+    draw(a: State, b: State, t: number, dt: number, time: number, ground: (x: number, z: number) => number) {
       const sb = b.ship;
       const sa = a.ship ?? sb;
       shipAt = null;
@@ -710,9 +711,10 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
       const box = b.chest;
       chest.visible = !!box;
       if (box) {
-        chest.position.set(box[0], 0, box[1]);
+        const y = ground(box[0], box[1]);
+        chest.position.set(box[0], y, box[1]);
         chest.rotation.y = Math.sin(time * 0.8) * 0.3;
-        if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
+        if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, y + 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
       }
     },
     hide() {
@@ -1264,13 +1266,13 @@ export const game: ClientGame<State, Action> = {
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind);
-        model.position.set(p.x, 1, p.z);
+        model.position.set(p.x, p.y + 1, p.z);
         scene.add(model);
         return model;
       });
       padModels = arena.pads.map((p) => {
         const model = createPad(PAD_RADIUS);
-        model.position.set(p.x, 0, p.z);
+        model.position.set(p.x, p.y ?? 0, p.z);
         scene.add(model);
         return { model, bouncedAt: -Infinity };
       });
@@ -1616,7 +1618,8 @@ export const game: ClientGame<State, Action> = {
       const front = frontAt((now - offset + lag - wave[0]) / 1000);
       const ground = arena;
       return (body: { x: number; y: number; z: number }) => {
-        carry(ground, body, wave[1], front);
+        // Washed up a hill, the server lets go of us, so we stop here too.
+        if (groundAt(ground, body.x, body.z) < TSUNAMI_DEPTH) carry(ground, body, wave[1], front);
       };
     }
 
@@ -1839,7 +1842,8 @@ export const game: ClientGame<State, Action> = {
       // And the pirates, while their ship, a cannonball or their treasure is about.
       if (moment.b.ship || moment.b.chest || moment.b.cannonballs.length > 0) {
         pirates ??= createPirates(scene, effects);
-        pirates.draw(moment.a, moment.b, moment.t, dt, time);
+        const ground = arena;
+        pirates.draw(moment.a, moment.b, moment.t, dt, time, (x, z) => (ground ? groundAt(ground, x, z) : 0));
       } else {
         pirates?.hide();
       }

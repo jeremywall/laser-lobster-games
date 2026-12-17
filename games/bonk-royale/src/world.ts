@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight } from './arena.ts';
+import { groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
@@ -49,6 +49,9 @@ const CAR = [0xc8372d, 0x2f6fb5, 0xe8e8e8, 0x2b2b2b, 0xd9b23a, 0x3c8a5a, 0x8a8f9
 
 interface Part { positions: number[]; normals: number[]; colors: number[]; uvs: number[] }
 
+/** Lifts every face drawn while it's set, for something standing on a hill. */
+let lift = 0;
+
 /** Collects flat faces into one mesh for each chunk, each face with its own colour. */
 class Faces {
   private parts = new Map<string, Part>();
@@ -72,7 +75,7 @@ class Faces {
     let part = this.parts.get(key);
     if (!part) this.parts.set(key, (part = { positions: [], normals: [], colors: [], uvs: [] }));
     for (const i of c.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) {
-      part.positions.push(...c[i]!);
+      part.positions.push(c[i]![0]!, c[i]![1]! + lift, c[i]![2]!);
       part.normals.push(normal.x, normal.y, normal.z);
       part.colors.push(this.color.r, this.color.g, this.color.b);
       part.uvs.push(...uv[i]!);
@@ -87,6 +90,22 @@ class Faces {
     this.quad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], u, v);
     this.quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], w, v);
     this.quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], w, v);
+  }
+
+  /**
+   * Flat ground marking laid over the hills: split into squares about `cell` across, each corner
+   * `y` above the ground there.
+   */
+  draped(x0: number, x1: number, y: number, z0: number, z1: number, tile: number, ground: (x: number, z: number) => number, cell = 2) {
+    const [nx, nz] = [Math.max(1, Math.ceil((x1 - x0) / cell)), Math.max(1, Math.ceil((z1 - z0) / cell))];
+    const [sx, sz] = [(x1 - x0) / nx, (z1 - z0) / nz];
+    const at = (x: number, z: number) => [x, ground(x, z) + y, z];
+    for (let i = 0; i < nx; i++) {
+      for (let k = 0; k < nz; k++) {
+        const [a, b, c0, c1] = [x0 + i * sx, x0 + (i + 1) * sx, z0 + k * sz, z0 + (k + 1) * sz];
+        this.quad([at(a, c1), at(b, c1), at(b, c0), at(a, c0)], sx / tile, sz / tile);
+      }
+    }
   }
 
   top(x0: number, x1: number, y: number, z0: number, z1: number, tile = 0) {
@@ -294,10 +313,19 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   if (clouds) world.add(clouds);
 
   // --- The ground ---
+  const height = (x: number, z: number) => groundAt(arena, x, z);
+  /** Lifts a flat, lying-down shape's corners up to the ground, hills and all. */
+  const raised = (geometry: THREE.BufferGeometry) => {
+    const position = geometry.getAttribute('position');
+    for (let i = 0; i < position.count; i++) position.setY(i, position.getY(i) + height(position.getX(i), position.getZ(i)));
+    geometry.computeVertexNormals();
+    return geometry;
+  };
   const far = 700;
   let water: THREE.Mesh | null = null;
   let waterNormals: THREE.Texture | null = null;
   const baseGrass = arena.kind === 'suburbs' || arena.kind === 'forest';
+  const groundSurface = { base: baseGrass ? look.grass : look.dirt, road: look.asphalt, sidewalk: look.paving, lawn: look.grass, sand: look.sand, path: look.gravel };
   if (arena.round) {
     waterNormals = surfaces.waves();
     waterNormals.repeat.set(90, 90);
@@ -325,7 +353,18 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     };
     disc(SHORE + 10, -0.25, 0xd9c58e, look.sand, 62);
     disc(SHORE + 4, -0.02, 0xead8a4, look.sand, 62);
-    disc(INLAND, 0, 0x7fb85a, look.grass, 54);
+    if (arena.hills.length === 0) disc(INLAND, 0, 0x7fb85a, look.grass, 54);
+    else {
+      // The grass is a disc of rings, raised over the hills.
+      const map = look.grass.map.clone();
+      map.repeat.set(54, 54);
+      map.needsUpdate = true;
+      const material = surfaceMaterial({ ...look.grass, map }, 0.95, false);
+      material.color.set(0x7fb85a);
+      const mesh = new THREE.Mesh(raised(new THREE.RingGeometry(0.01, INLAND, 180, 80).rotateX(-Math.PI / 2)), material);
+      mesh.receiveShadow = true;
+      world.add(mesh);
+    }
   }
   const ground = {
     base: new Faces(), road: new Faces(), sidewalk: new Faces(), lawn: new Faces(), sand: new Faces(), path: new Faces(),
@@ -334,6 +373,18 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   if (!arena.round) {
     ground.base.setColor(mood.ground);
     ground.base.top(-far, far, -0.02, -far, far, baseGrass ? 6 : 5);
+    if (arena.hills.length > 0) {
+      // The map itself is a grid raised over the hills, on top of the flat ground round it.
+      const tile = baseGrass ? 6 : 5;
+      const map = groundSurface.base.map.clone();
+      map.repeat.set((HALF * 2) / tile, (HALF * 2) / tile);
+      map.needsUpdate = true;
+      const material = surfaceMaterial({ ...groundSurface.base, map }, 0.95, false);
+      material.color.set(mood.ground);
+      const mesh = new THREE.Mesh(raised(new THREE.PlaneGeometry(HALF * 2, HALF * 2, 140, 140).rotateX(-Math.PI / 2)), material);
+      mesh.receiveShadow = true;
+      world.add(mesh);
+    }
     // A low wall around the edge, so it's clear where the map ends.
     ground.paint.setColor(0xb8b2a6);
     const e = HALF;
@@ -342,11 +393,12 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     }
   }
   const STRIPS = { road: 0x5a5d62, sidewalk: 0xbdb8ad, lawn: 0x6fa84f, sand: 0xe3cf98, path: 0xa8946f };
-  const lift = { lawn: 0.005, sidewalk: 0.04, road: 0.02, sand: 0.01, path: 0.01 };
+  const raise = { lawn: 0.005, sidewalk: 0.04, road: 0.02, sand: 0.01, path: 0.01 };
   const tile = { road: 8, sidewalk: 4, lawn: 6, sand: 6, path: 4 };
   for (const s of arena.strips) {
     ground[s.look].setColor(STRIPS[s.look], 0.95 + random() * 0.1);
-    ground[s.look].top(s.x0, s.x1, lift[s.look], s.z0, s.z1, tile[s.look]);
+    if (arena.hills.length > 0) ground[s.look].draped(s.x0, s.x1, raise[s.look] + 0.05, s.z0, s.z1, tile[s.look], height);
+    else ground[s.look].top(s.x0, s.x1, raise[s.look], s.z0, s.z1, tile[s.look]);
   }
   // Dashes down the middle of the roads.
   ground.paint.setColor(0xf2d24b);
@@ -359,7 +411,6 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       else ground.paint.top(mid - 0.12, mid + 0.12, 0.03, at, at + 3);
     }
   }
-  const groundSurface = { base: baseGrass ? look.grass : look.dirt, road: look.asphalt, sidewalk: look.paving, lawn: look.grass, sand: look.sand, path: look.gravel };
   for (const kind of ['base', ...STRIP_LOOKS] as const) {
     if (ground[kind].empty) continue;
     for (const mesh of ground[kind].meshes(surfaceMaterial(groundSurface[kind], 0.95))) {
@@ -403,7 +454,16 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     return geometry;
   };
 
-  for (const b of arena.boxes) drawBox(b);
+  for (const b of arena.boxes) {
+    // On a hill, it's drawn as if on flat ground, then lifted to where it stands.
+    const y = b.y ?? 0;
+    const lists = [rocks, logs, smooth, tires];
+    const before = lists.map((list) => list.length);
+    lift = y;
+    drawBox(y ? { ...b, h: b.h - y } : b);
+    lift = 0;
+    if (y) lists.forEach((list, i) => list.slice(before[i]).forEach((g) => g.translate(0, y, 0)));
+  }
   function drawBox(b: Box) {
     const { x0, x1, z0, z1, h } = b;
     const mx = (x0 + x1) / 2;
@@ -667,7 +727,11 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       const crowns = new THREE.InstancedMesh(crown, leafMaterial, list.length);
       list.forEach((t, k) => {
         const i = n++;
-        spot.position.set(t.x, 0, t.z);
+        // On a slope, the trunk goes down to the lowest ground round it, so it never floats.
+        const r = trunkRadius(t) * 1.2;
+        const foot = arena.hills.length === 0 ? t.y
+          : Math.min(t.y, height(t.x + r, t.z), height(t.x - r, t.z), height(t.x, t.z + r), height(t.x, t.z - r));
+        spot.position.set(t.x, foot, t.z);
         spot.rotation.set(0, (t.x * 13 + t.z * 7) % Math.PI, 0);
         spot.scale.setScalar(t.size);
         spot.updateMatrix();
@@ -691,7 +755,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     ].map(unindexed)),
     [0x2f6b3a, 0x295e35, 0x3a7a44]);
   plant('round',
-    new THREE.CylinderGeometry(0.24, 0.42, trunkHeight({ kind: 'round', size: 1, x: 0, z: 0 }) + 0.5, 10).translate(0, 1.75, 0),
+    new THREE.CylinderGeometry(0.24, 0.42, trunkHeight({ kind: 'round', size: 1 }) + 0.5, 10).translate(0, 1.75, 0),
     mergeGeometries([
       [1.9, 0, 4.5, 0], [1.4, 1.2, 3.9, 0.5], [1.3, -1.1, 4.0, -0.6], [1.2, 0.3, 3.8, -1.2], [1.1, -0.4, 5.3, 0.6],
     ].map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r!, 2), 0.12, i).translate(x!, y!, z!)))),
@@ -752,7 +816,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       for (const group of byChunk(spots, (p) => p)) {
         const tufts = new THREE.InstancedMesh(blades, tuftMaterial, group.length);
         group.forEach(([x, z], i) => {
-          spot.position.set(x, 0, z);
+          spot.position.set(x, height(x, z), z);
           spot.rotation.set(0, random() * Math.PI, 0);
           spot.scale.setScalar(0.5 + random() * 0.6);
           spot.updateMatrix();

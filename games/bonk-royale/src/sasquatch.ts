@@ -1,4 +1,4 @@
-import { floorAt, isFree, isInside, pushOut } from './arena.ts';
+import { floorAt, isFree, isInside, pushOut, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { findWay, GRAVITY, isGrounded, JUMP, WALK_SPEED } from './physics.ts';
 import type { Body } from './physics.ts';
@@ -175,9 +175,13 @@ export function moveSquatch<P extends Prey>(
 
 /** Walks like a person, but wider. */
 function step(arena: Arena, s: Sasquatch, dx: number, dz: number): void {
+  const standing = s.vy <= 0 && s.y - floorAt(arena, s.x, s.z, s.y) < 0.05;
   s.x += dx * WALK_SPEED * DT;
   s.z += dz * WALK_SPEED * DT;
   pushOut(arena, s, SQUATCH_RADIUS);
+  // Downhill, it follows the slope.
+  const down = standing ? slopeBelow(arena, s.x, s.z, s.y) : -1;
+  if (down >= 0) s.y = down;
   const floor = floorAt(arena, s.x, s.z, s.y);
   s.vy -= GRAVITY * DT;
   s.y += s.vy * DT;

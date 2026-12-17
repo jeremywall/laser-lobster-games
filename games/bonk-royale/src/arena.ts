@@ -26,6 +26,27 @@ const PAD_ROOM = 7;
 /** Step this close to a pad's middle and it throws you up. */
 export const PAD_RADIUS = 1.7;
 
+/**
+ * Change these to tune the hills on the Island and in the Forest: how many each map gets, how
+ * wide they are (the radius, picked at random in this range) and how steep (each one's height is
+ * its radius times a share picked in this range). The other maps stay flat.
+ */
+export const HILLS: Partial<Record<MapKind, { count: number; radius: [number, number] }>> = {
+  island: { count: 9, radius: [26, 50] },
+  forest: { count: 16, radius: [26, 58] },
+};
+export const HILL_STEEP: [number, number] = [0.1, 0.19];
+/** Two hills' middles stay at least this share of their radii added together apart. */
+const HILL_APART = 0.7;
+/** Island hills stay this far inside the grass, so the beach stays flat. */
+const HILL_BEACH = 8;
+/** Forest hills stay this far inside the map's edge, so the low wall round it stays on flat ground. */
+const HILL_EDGE = 12;
+/** Walking downhill follows the ground down, rather than hopping off it, for drops up to this much a step. */
+const SLOPE_STEP = 1;
+/** How much higher one side of a box's ground can be than the other: no more than this, or half its height. */
+const BOX_TILT = 0.8;
+
 export type Look =
   | 'building' | 'house' | 'shed' | 'crate' | 'rock' | 'car' | 'fence' | 'hedge' | 'hut' | 'cabin' | 'log'
   | 'tower' | 'fountain' | 'bench';
@@ -42,8 +63,12 @@ export interface Roof {
   top: number;
   slopes: [nx: number, nz: number, d: number][];
 }
-/** Everything solid is a box standing on the ground. `h` is the walls' height, and a roof sits on top. */
-export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; look: Look; tint: number; roof?: Roof }
+/**
+ * Everything solid is a box standing on the ground. `y` is where its walls start (the lowest
+ * ground under it, or 0 if left out, as on flat maps) and `h` is how high they reach, from y = 0
+ * like everything else. A roof sits on top.
+ */
+export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; y?: number; look: Look; tint: number; roof?: Roof }
 
 /** The pitched roofs: how high each rises, how far it hangs over the walls, and its shape. */
 export const ROOFS: Partial<Record<Look, { rise: number; overhang: number; pyramid: boolean }>> = {
@@ -80,12 +105,15 @@ export function roofAt(r: Roof, x: number, z: number): number {
   for (const [nx, nz, d] of r.slopes) y = Math.min(y, d - nx * x - nz * z);
   return y;
 }
-export interface Tree { x: number; z: number; size: number; kind: 'pine' | 'round' | 'palm' }
+/** `y` is the ground at its foot. */
+export interface Tree { x: number; z: number; y: number; size: number; kind: 'pine' | 'round' | 'palm' }
 /** Flat ground markings, drawn but not solid. */
 export interface Strip { x0: number; x1: number; z0: number; z1: number; look: 'road' | 'sidewalk' | 'lawn' | 'sand' | 'path' }
-export interface PickupSpot { x: number; z: number; kind: PickupKind }
-/** A bounce pad, flat on the ground. */
-export interface Pad { x: number; z: number }
+export interface PickupSpot { x: number; z: number; y: number; kind: PickupKind }
+/** A bounce pad, flat on the ground at `y` (0 if left out). */
+export interface Pad { x: number; z: number; y?: number }
+/** A round hill: `h` high in the middle, easing smoothly down to nothing `r` from it. */
+export interface Hill { x: number; z: number; r: number; h: number }
 /** A garden gnome standing on a lawn, facing `yaw`. Just for show: nothing bumps into it. */
 export interface Ornament { x: number; z: number; yaw: number }
 
@@ -101,11 +129,15 @@ export interface Arena {
   pads: Pad[];
   /** The Suburbs' garden gnomes. Other maps have none. */
   gnomes: Ornament[];
+  /** The Island's and the Forest's hills. The other maps are flat, so they have none. */
+  hills: Hill[];
+  /** No ground anywhere is higher than this. */
+  peak: number;
 }
 
-export const trunkRadius = (t: Tree) => 0.4 * t.size;
+export const trunkRadius = (t: Pick<Tree, 'size'>) => 0.4 * t.size;
 /** How high a trunk stops bullets and people. */
-export const trunkHeight = (t: Tree) => (t.kind === 'palm' ? 6 : 3) * t.size;
+export const trunkHeight = (t: Pick<Tree, 'kind' | 'size'>) => (t.kind === 'palm' ? 6 : 3) * t.size;
 
 export function seeded(seed: number) {
   return () => {
@@ -117,6 +149,53 @@ export function seeded(seed: number) {
 }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
+/** How high the ground is at (x, z): 0, except on a hill. */
+export function groundAt(a: Pick<Arena, 'hills'>, x: number, z: number): number {
+  let y = 0;
+  for (const hill of a.hills) {
+    const dx = x - hill.x;
+    const dz = z - hill.z;
+    const near = (dx * dx + dz * dz) / (hill.r * hill.r);
+    if (near >= 1) continue;
+    y += hill.h * (1 - near) * (1 - near);
+  }
+  return y;
+}
+
+/** The hills for a map, from their own random numbers. They come first, so everything else can stand on them. */
+function buildHills(kind: MapKind, seed: number): Hill[] {
+  const spec = HILLS[kind];
+  if (!spec) return [];
+  const random = seeded(seed ^ 0x5bd1e995);
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const hills: Hill[] = [];
+  for (let i = 0; i < spec.count * 30 && hills.length < spec.count; i++) {
+    const r = between(...spec.radius);
+    const h = r * between(...HILL_STEEP);
+    let hill: Hill;
+    if (kind === 'island') {
+      const angle = random() * Math.PI * 2;
+      const out = Math.sqrt(random()) * (INLAND - HILL_BEACH - r);
+      hill = { x: Math.sin(angle) * out, z: Math.cos(angle) * out, r, h };
+    } else {
+      const room = HALF - HILL_EDGE - r;
+      hill = { x: between(-room, room), z: between(-room, room), r, h };
+    }
+    // Hills can run into each other, but not pile up into one big mountain.
+    if (hills.some((o) => Math.hypot(o.x - hill.x, o.z - hill.z) < (o.r + hill.r) * HILL_APART)) continue;
+    hills.push(hill);
+  }
+  return hills;
+}
+
+/** The highest the ground gets, found by looking all over the map, with a little to spare. */
+function peakOf(a: Pick<Arena, 'hills'>): number {
+  if (a.hills.length === 0) return 0;
+  let top = 0;
+  for (let x = -HALF; x <= HALF; x += 2) for (let z = -HALF; z <= HALF; z += 2) top = Math.max(top, groundAt(a, x, z));
+  return top + 0.5;
+}
 
 /** Whether a point is on the map at all, keeping `margin` from the edge. */
 export function isInside(a: Arena, x: number, z: number, margin = 0): boolean {
@@ -144,7 +223,16 @@ export function isFree(a: Arena, x: number, z: number, radius: number): boolean 
 }
 
 export function buildArena(kind: MapKind, seed: number): Arena {
-  const a: Arena = { kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], pads: [], gnomes: [] };
+  const hills = buildHills(kind, seed);
+  const a: Arena = {
+    kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], pads: [], gnomes: [], hills, peak: 0,
+  };
+  a.peak = peakOf(a);
+  /** The lowest and highest ground under a rectangle: its corners and middle. */
+  const groundUnder = (x0: number, x1: number, z0: number, z1: number): [number, number] => {
+    const heights = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].map(([x, z]) => groundAt(a, x!, z!));
+    return [Math.min(...heights), Math.max(...heights)];
+  };
   const random = seeded(seed);
   const between = (min: number, max: number) => min + random() * (max - min);
   const tint = () => Math.floor(random() * 1000);
@@ -153,13 +241,18 @@ export function buildArena(kind: MapKind, seed: number): Arena {
   const box = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap = 0): boolean => {
     const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint() };
     if (!isClear(a, b.x0, b.x1, b.z0, b.z1, gap)) return false;
+    // On a hill it stands on the lowest ground under it, and only where it's not too steep.
+    const [low, high] = groundUnder(b.x0, b.x1, b.z0, b.z1);
+    if (high - low > Math.min(BOX_TILT, h / 2)) return false;
+    b.y = low;
+    b.h = low + h;
     const roof = roofFor(b);
     if (roof) b.roof = roof;
     a.boxes.push(b);
     return true;
   };
   const tree = (x: number, z: number, size: number, kind: Tree['kind'], spacing: number): boolean => {
-    const t = { x, z, size, kind };
+    const t = { x, z, y: groundAt(a, x, z), size, kind };
     if (!isClear(a, x - trunkRadius(t), x + trunkRadius(t), z - trunkRadius(t), z + trunkRadius(t), 1.2)) return false;
     if (a.trees.some((o) => Math.hypot(o.x - x, o.z - z) < spacing)) return false;
     a.trees.push(t);
@@ -194,9 +287,10 @@ export function buildArena(kind: MapKind, seed: number): Arena {
       return { x: Math.round(Math.sin(angle) * out), z: Math.round(Math.cos(angle) * out), r: 12 };
     })];
     const inClearing = (x: number, z: number) => clearings.some((c) => Math.hypot(x - c.x, z - c.z) < c.r);
-    for (let i = 0; i < 16; i++) {
+      // Up to 16 cabins. Hills leave less room, so it keeps trying a while.
+    for (let i = 0, built = 0; i < 80 && built < 16; i++) {
       const { x, z } = anywhere(15);
-      if (Math.hypot(x, z) > 25) box(x, z, 8, 6, 4, 'cabin', 6);
+      if (Math.hypot(x, z) > 25 && box(x, z, 8, 6, 4, 'cabin', 6)) built++;
     }
     scatter(150, 1600, rock);
     scatter(75, 1200, (x, z) => (random() < 0.5 ? box(x, z, 6, 0.9, 0.9, 'log', 2.5) : box(x, z, 0.9, 6, 0.9, 'log', 2.5)));
@@ -227,7 +321,7 @@ export function buildArena(kind: MapKind, seed: number): Arena {
     if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
     let roll = random() * total;
     const kind = weights.find(([, w]) => (roll -= w) < 0)?.[0] ?? 'health';
-    a.pickups.push({ x, z, kind });
+    a.pickups.push({ x, z, y: groundAt(a, x, z), kind });
   }
 
   // Bounce pads come last, so adding them didn't move anything else on the maps. They go in the
@@ -237,7 +331,10 @@ export function buildArena(kind: MapKind, seed: number): Arena {
     if (!isClear(a, x - 2, x + 2, z - 2, z + 2, PAD_ROOM - 2)) continue;
     if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_SPREAD)) continue;
     if (a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
-    a.pads.push({ x, z });
+    // A pad lies flat, so it needs flat ground.
+    const [low, high] = groundUnder(x - 2, x + 2, z - 2, z + 2);
+    if (high - low > 0.2) continue;
+    a.pads.push({ x, z, y: groundAt(a, x, z) });
   }
 
   // Garden gnomes come after that, for the same reason. They aren't solid, so they move nothing.
@@ -247,8 +344,7 @@ export function buildArena(kind: MapKind, seed: number): Arena {
 
 /** The bounce pad someone standing here is on, or -1. */
 export function padAt(a: Arena, x: number, z: number, y: number): number {
-  if (y > 0.3) return -1;
-  return a.pads.findIndex((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS);
+  return a.pads.findIndex((p) => y <= (p.y ?? 0) + 0.3 && Math.hypot(p.x - x, p.z - z) < PAD_RADIUS);
 }
 
 type Place = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap?: number) => boolean;
@@ -375,7 +471,7 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
 
 /** The height of the floor: the top of a box if you're above one, otherwise the ground. */
 export function floorAt(a: Arena, x: number, z: number, y: number): number {
-  let floor = 0;
+  let floor = groundAt(a, x, z);
   for (const s of a.boxes) {
     if (s.roof) {
       // A slope is walked up and down, so it lifts you a little further than a ledge does.
@@ -402,6 +498,18 @@ export function roofBelow(a: Arena, x: number, z: number, y: number): number {
     if (top >= 0 && top <= y && top >= y - ROOF_STEP && top > best) best = top;
   }
   return best;
+}
+
+/**
+ * If you were standing on the ground and it now drops away under (x, z) by no more than
+ * SLOPE_STEP, with nothing in between, the height to follow it down to. Otherwise -1. That's
+ * walking down a hill.
+ */
+export function slopeBelow(a: Arena, x: number, z: number, y: number): number {
+  if (a.hills.length === 0) return -1;
+  const ground = groundAt(a, x, z);
+  if (ground >= y || ground < y - SLOPE_STEP || floorAt(a, x, z, y) > ground) return -1;
+  return ground;
 }
 
 /** Moves something out of walls and trees, and back onto the map. Returns true if it got pushed. */
@@ -433,7 +541,7 @@ export function pushOut(a: Arena, b: { x: number; y: number; z: number }, radius
     const dx = b.x - t.x;
     const dz = b.z - t.z;
     const reach = radius + trunkRadius(t);
-    if (b.y > trunkHeight(t) || Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+    if (b.y > t.y + trunkHeight(t) || Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
     const distance = Math.hypot(dx, dz);
     if (distance >= reach || distance === 0) continue;
     pushed = true;
@@ -480,13 +588,57 @@ function roofHit(r: Roof, ox: number, oy: number, oz: number, dx: number, dy: nu
   return from <= to && from > 0 ? from : max;
 }
 
+/** How far apart a ray checks the ground on a hilly map, before it narrows down where it went in. */
+const GROUND_STEP = 0.75;
+
+/**
+ * How far a ray goes before it hits the ground, up to `max`. On flat maps that's where it reaches
+ * y = 0. With hills, it steps along the part of the ray low enough to hit one, then narrows down
+ * where it went in.
+ */
+function groundHit(a: Arena, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
+  if (a.hills.length === 0) return dy < -1e-6 ? Math.min(max, -oy / dy) : max;
+  // Only the part of the ray below the highest hilltop can hit one.
+  let from = 0;
+  let to = max;
+  if (oy > a.peak) {
+    if (dy > -1e-6) return max;
+    from = (oy - a.peak) / -dy;
+  }
+  if (dy < -1e-6) to = Math.min(to, oy / -dy);
+  else if (dy > 1e-6) to = Math.min(to, (a.peak - oy) / dy);
+  if (from >= to) return max;
+  const above = (t: number) => oy + dy * t - groundAt(a, ox + dx * t, oz + dz * t);
+  let was = above(from);
+  // Starting right in the ground and heading down, it's stopped at once, as on flat ground.
+  if (from === 0 && was < 0 && dy < 0) return 0;
+  for (let t = from; t < to;) {
+    const next = Math.min(to, t + GROUND_STEP);
+    const now = above(next);
+    if (was >= 0 && now < 0) {
+      let [lo, hi] = [t, next];
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2;
+        if (above(mid) >= 0) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    }
+    [t, was] = [next, now];
+  }
+  // Below y = 0 is always under the ground.
+  return dy < -1e-6 && oy / -dy <= max && was >= 0 ? oy / -dy : max;
+}
+
 /**
  * How far a ray goes before it hits the ground, a box, or a tree trunk, up to `max`.
- * `d` must be a unit vector.
+ * `d` must be a unit vector. `ground: false` leaves the ground out, for looking across a slope.
  */
-export function rayHit(a: Arena, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
+export function rayHit(
+  a: Arena, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, ground = true,
+): number {
   let best = max;
-  if (dy < -1e-6) best = Math.min(best, -oy / dy);
+  if (ground) best = groundHit(a, ox, oy, oz, dx, dy, dz, best);
   // Only things near the ray's path can stop it, which skips most of a big map at once.
   const [ex, ez] = [ox + dx * best, oz + dz * best];
   const [minX, maxX, minZ, maxZ] = [Math.min(ox, ex), Math.max(ox, ex), Math.min(oz, ez), Math.max(oz, ez)];
@@ -495,7 +647,8 @@ export function rayHit(a: Arena, ox: number, oy: number, oz: number, dx: number,
     if (reach.x1 < minX || reach.x0 > maxX || reach.z1 < minZ || reach.z0 > maxZ) continue;
     let from = 0;
     let to = best;
-    for (const [o, d, min, maxV] of [[ox, dx, s.x0, s.x1], [oy, dy, 0, s.h], [oz, dz, s.z0, s.z1]] as const) {
+    const bottom = s.y ?? 0;
+    for (const [o, d, min, maxV] of [[ox, dx, s.x0, s.x1], [oy, dy, bottom, s.h], [oz, dz, s.z0, s.z1]] as const) {
       if (Math.abs(d) < 1e-9) {
         if (o < min || o > maxV) to = -1;
         continue;
@@ -506,7 +659,7 @@ export function rayHit(a: Arena, ox: number, oy: number, oz: number, dx: number,
       to = Math.min(to, Math.max(t0, t1));
     }
     // Starting inside a box (pressed up against it) shouldn't stop every shot.
-    const inside = ox > s.x0 && ox < s.x1 && oz > s.z0 && oz < s.z1 && oy < s.h;
+    const inside = ox > s.x0 && ox < s.x1 && oz > s.z0 && oz < s.z1 && oy < s.h && (bottom === 0 || oy > bottom);
     if (from <= to && !inside) best = Math.min(best, from);
     if (s.roof) best = Math.min(best, roofHit(s.roof, ox, oy, oz, dx, dy, dz, best));
   }
@@ -524,7 +677,7 @@ export function rayHit(a: Arena, ox: number, oy: number, oz: number, dx: number,
       const hit = (-b - Math.sqrt(disc)) / (2 * flat);
       if (hit < 0 || hit >= best) continue;
       const y = oy + dy * hit;
-      if (y >= 0 && y <= trunkHeight(t)) best = hit;
+      if (y >= t.y - 1 && y <= t.y + trunkHeight(t)) best = hit;
     }
   }
   return Math.max(0, best);

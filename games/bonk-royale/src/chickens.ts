@@ -1,4 +1,4 @@
-import { floorAt, HALF, isInside, nearestFree, pushOut, SHORE } from './arena.ts';
+import { floorAt, HALF, isInside, nearestFree, pushOut, SHORE, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { findWay, GRAVITY, WALK_SPEED } from './physics.ts';
 import { TICK_MS } from './shared.ts';
@@ -169,12 +169,16 @@ export function moveChicken(arena: Arena, c: Chicken, people: Person[], now: num
     c.nextThought = now + 1 + random() * 2;
   }
   const speed = c.mode === 2 ? CHICKEN_FLEE : CHICKEN_STRUT;
+  const standing = c.vy <= 0 && c.y - floorAt(arena, c.x, c.z, c.y) < 0.05;
   if (c.heading !== null) {
     c.yaw = c.heading;
     c.x += Math.sin(c.heading) * speed * WALK_SPEED * DT;
     c.z += Math.cos(c.heading) * speed * WALK_SPEED * DT;
     // Walked into something: think again next tick.
     if (pushOut(arena, c, CHICKEN_RADIUS) && c.mode === 1) c.nextThought = now;
+    // Downhill, it follows the slope.
+    const down = standing ? slopeBelow(arena, c.x, c.z, c.y) : -1;
+    if (down >= 0) c.y = down;
   }
   const floor = floorAt(arena, c.x, c.z, c.y);
   c.vy -= GRAVITY * DT;
