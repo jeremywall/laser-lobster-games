@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the disco ball and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -79,7 +79,7 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
       zone: Zone | null, ufos: readonly (readonly number[])[], squatch: { x: number; z: number } | null,
       pigeon: { x: number; z: number } | null, ship: { x: number; z: number } | null, chest: { x: number; z: number } | null,
       me: { x: number; z: number; yaw: number; color: string } | null, disco = false,
-      gnomes: readonly { x: number; z: number }[] = []) {
+      gnomes: readonly { x: number; z: number }[] = [], wave: { side: number; front: number } | null = null) {
       g.drawImage(base, 0, 0);
       // In a disco storm, the outside cycles through the rainbow.
       const hue = Math.floor(performance.now() / 8) % 360;
@@ -229,6 +229,32 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.lineWidth = 3;
         g.beginPath();
         g.arc(x, z, 9 + pulse * 10, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // The tsunami is a thick, pulsing blue line across the map where its front is, with the flood
+      // shaded behind it. Out at sea it's pulled in to the map's edge, like the ship.
+      if (wave) {
+        const front = Math.min(wave.front, SPAN - 4);
+        const [sx, sz] = [Math.sin(wave.side), Math.cos(wave.side)];
+        const [ax, az] = [Math.cos(wave.side), -Math.sin(wave.side)];
+        const reach = SPAN * 1.5;
+        const corner = (out: number, across: number) => [at(sx * out + ax * across), at(sz * out + az * across)] as const;
+        g.fillStyle = '#3aa0e066';
+        g.beginPath();
+        g.moveTo(...corner(front, -reach));
+        g.lineTo(...corner(front, reach));
+        g.lineTo(...corner(front + reach, reach));
+        g.lineTo(...corner(front + reach, -reach));
+        g.closePath();
+        g.fill();
+        g.strokeStyle = `rgba(255, 255, 255, ${0.6 + 0.4 * pulse})`;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.moveTo(...corner(front, -reach));
+        g.lineTo(...corner(front, reach));
+        g.stroke();
+        g.strokeStyle = '#1d6fb8';
+        g.lineWidth = 3;
         g.stroke();
       }
       // Each gnome that's up and about is a little red pointy hat, so you can see them coming.

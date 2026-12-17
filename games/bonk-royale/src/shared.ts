@@ -77,6 +77,8 @@ export interface PlayerView {
   by: string;
   /** The last `n` the server got from them, so their browser can work out the delay. */
   seen: number;
+  /** 0 dry, 1 being washed along by the tsunami, 2 tumbling where it dumped them. Unless dry, they can't walk or jump. */
+  washed: number;
 }
 
 export interface Zone {
@@ -187,6 +189,14 @@ export interface State {
    * moment after it's over; null otherwise. See gravity.ts: gravity is gravityAt(seconds since).
    */
   lowGravity: number | null;
+  /**
+   * The Island's tsunami, from its siren until the water has drained away: [when the siren
+   * sounded, in `at` units, the side it comes from as a yaw]. Everything else about it follows
+   * from those: see frontAt and tsunamiStage in tsunami.ts.
+   */
+  tsunami: [number, number] | null;
+  /** Who the tsunami caught this tick. */
+  washes: string[];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */

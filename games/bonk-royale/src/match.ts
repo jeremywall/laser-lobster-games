@@ -22,6 +22,8 @@ import {
   spreadOut, wakeGnomes,
 } from './gnomes.ts';
 import type { Gnome } from './gnomes.ts';
+import { carry, frontAt, isCaught, TSUNAMI_POP, TSUNAMI_TUMBLE, tsunamiMoment, tsunamiSide, tsunamiStage } from './tsunami.ts';
+import type { Tsunami } from './tsunami.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
@@ -99,15 +101,23 @@ export interface Fighter extends Body, Flight {
   past: [number, number, number][];
   /** A knock back across the ground that fades away, from a sasquatch swipe, a pigeon's gust or a gnome popping. */
   shove: [number, number];
+  /** 0 dry, 1 being washed along by the tsunami, 2 tumbling where it dumped them. They can't walk or jump unless dry. */
+  washed: 0 | 1 | 2;
+  /** When they stop tumbling. */
+  tumbleUntil: number;
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
 /** Something left lying about. It falls (slowly in low gravity) until it lands, then stays put. */
-export interface Drop { id: number; kind: PickupKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
+export interface Drop {
+  id: number; kind: PickupKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number;
+  /** Being washed along by the tsunami. */
+  washed?: boolean;
+}
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -124,6 +134,8 @@ export interface TestPicks {
   pirates?: boolean;
   /** Whether a Suburbs game has a gnome uprising. If it does, it starts TEST_SOON seconds in. */
   gnomes?: boolean;
+  /** Whether an Island game has a tsunami. If it does, the siren sounds TEST_SOON seconds in. */
+  tsunami?: boolean;
   /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage. */
   disco?: boolean;
   /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
@@ -145,6 +157,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.pirates === 'always') picks.pirates = true;
   if (options.gnomes === 'never') picks.gnomes = false;
   else if (options.gnomes === 'always') picks.gnomes = true;
+  if (options.tsunami === 'never') picks.tsunami = false;
+  else if (options.tsunami === 'always') picks.tsunami = true;
   if (options.disco === 'never') picks.disco = false;
   else if (options.disco === 'always') picks.disco = true;
   if (options.gravity === 'never') picks.gravity = false;
@@ -190,6 +204,12 @@ export class Match {
   gnomeSpots: number[] = [];
   /** Seconds into the fight that they come alive: Infinity in games without an uprising. Tests can set it. */
   gnomeAt = Infinity;
+  /** The Island's tsunami, from the siren until the water has drained away. */
+  tsunami: Tsunami | null = null;
+  /** Seconds into the fight that its siren sounds: Infinity in games without one. Tests can set it. */
+  tsunamiAt = Infinity;
+  /** Whether the chest is being washed along by it. */
+  private chestWashed = false;
   /** Seconds into the fight that the disco storm starts and ends: Infinity in games without one. Tests can set them. */
   discoAt = Infinity;
   discoEnds = Infinity;
@@ -214,6 +234,8 @@ export class Match {
   private shrugs: [string, number, number, number][] = [];
   private gusts: string[] = [];
   private confetti: [string, number, number, number][] = [];
+  /** Who the tsunami caught this tick. */
+  private washes: string[] = [];
   private flapped = false;
   /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
   private chestDue: Chest | null = null;
@@ -233,6 +255,7 @@ export class Match {
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
+      washed: 0, tumbleUntil: 0,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -305,6 +328,7 @@ export class Match {
     this.shrugs = [];
     this.gusts = [];
     this.confetti = [];
+    this.washes = [];
     this.flapped = false;
     this.looted = null;
 
@@ -320,6 +344,7 @@ export class Match {
       this.roost();
       this.sail();
       this.uprising();
+      this.flood();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveDrops();
@@ -385,8 +410,10 @@ export class Match {
     this.lowGravityAt = gravityMoment(this.random);
     // And only some Suburbs games have a gnome uprising.
     this.gnomeAt = gnomeMoment(kind, this.random);
+    // And only some Island games have a tsunami.
+    this.tsunamiAt = tsunamiMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, disco, gravity } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, disco, gravity } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -395,6 +422,7 @@ export class Match {
     if (pigeon !== undefined) this.pigeonAt = pigeon && kind === 'city' ? TEST_SOON : Infinity;
     if (pirates !== undefined) this.pirateAt = pirates && kind === 'island' ? TEST_SOON : Infinity;
     if (gnomes !== undefined) this.gnomeAt = gnomes && kind === 'suburbs' ? TEST_SOON : Infinity;
+    if (tsunami !== undefined) this.tsunamiAt = tsunami && kind === 'island' ? TEST_SOON : Infinity;
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     this.phase = 'ready';
@@ -410,8 +438,10 @@ export class Match {
     const arena = this.arena!;
     if (p.alive) {
       const listening = p.inputUntil > this.now;
-      const [dx, dz] = listening ? p.move : [0, 0];
-      if (p.jump && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
+      // Washed along by the tsunami, or tumbling where it dumped you, you can't walk or jump.
+      if (p.washed === 2 && this.now >= p.tumbleUntil) p.washed = 0;
+      const [dx, dz] = listening && p.washed === 0 ? p.move : [0, 0];
+      if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
       // Bounce pads only work once the fight is on.
       const pad = stepFlight(arena, p, p, mx, mz, DT, this.now, this.phase === 'play', this.gravity());
@@ -820,6 +850,85 @@ export class Match {
     if (kind) this.drops.push({ id: this.nextId++, kind, x: g.x, y: g.y, z: g.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
   }
 
+  // --- The tsunami ---
+
+  /**
+   * Sounds the siren when it's due, rolls the wave in, washes along everyone and everything low
+   * down at its front, and dumps them in a tumbling heap when it stops. It never hurts anyone.
+   */
+  private flood(): void {
+    const arena = this.arena!;
+    if (!this.tsunami && this.playTime >= this.tsunamiAt) {
+      this.tsunami = { side: tsunamiSide(this.random), since: this.playTime };
+      this.tsunamiAt = Infinity;
+    }
+    const wave = this.tsunami;
+    if (!wave) return;
+    const since = this.playTime - wave.since;
+    const stage = tsunamiStage(since);
+    if (stage >= 2) {
+      this.dump();
+      if (stage === 3) this.tsunami = null;
+      return;
+    }
+    if (stage === 0) return;
+    const front = frontAt(since);
+    for (const p of this.players) {
+      if (!p.alive || p.gliding) continue;
+      if (p.washed !== 1 && isCaught(wave.side, front, p)) {
+        p.washed = 1;
+        this.washes.push(p.id);
+      }
+      if (p.washed !== 1) continue;
+      // Bounced up off a pad, or snagged behind something: the wave lets go.
+      if (p.rising || !carry(arena, p, wave.side, front)) this.release(p);
+    }
+    for (const d of this.drops) {
+      if (!d.washed && isCaught(wave.side, front, d)) d.washed = true;
+      if (d.washed && !carry(arena, d, wave.side, front, 0.3)) this.releaseDrop(d);
+    }
+    if (this.chest) {
+      const c = { ...this.chest, y: 0 };
+      if (!this.chestWashed && isCaught(wave.side, front, c)) this.chestWashed = true;
+      if (this.chestWashed) {
+        if (!carry(arena, c, wave.side, front, 1.2)) this.chestWashed = false;
+        this.chest = { x: c.x, z: c.z };
+      }
+    }
+  }
+
+  /** The wave has stopped: everyone and everything it was carrying tumbles out where it is. */
+  private dump(): void {
+    for (const p of this.players) if (p.washed === 1) this.release(p);
+    for (const d of this.drops) if (d.washed) this.releaseDrop(d);
+    if (this.chestWashed) {
+      this.chestWashed = false;
+      this.chest = this.chest && nearestFree(this.arena!, this.chest.x, this.chest.z, 1.2);
+    }
+  }
+
+  /** Let go by the wave: thrown up a little, and tumbling for a moment. */
+  private release(p: Fighter): void {
+    if (p.washed !== 1) return;
+    p.washed = 2;
+    p.tumbleUntil = this.now + TSUNAMI_TUMBLE;
+    if (!p.rising) p.vy = Math.max(p.vy, TSUNAMI_POP);
+  }
+
+  /** A drop let go by the wave pops up a little and falls back down. */
+  private releaseDrop(d: Drop): void {
+    d.washed = false;
+    d.vy = Math.max(d.vy, TSUNAMI_POP * 0.6);
+  }
+
+  /** When the siren sounded, in `at` units, and the side the wave comes from, until a moment after it's over. */
+  private tsunamiView(): [number, number] | null {
+    const wave = this.tsunami;
+    if (!wave || this.phase !== 'play') return null;
+    const since = this.playTime - wave.since;
+    return [Math.round(this.madeAt - since * 1000), round(wave.side)];
+  }
+
   // --- The pirate ship ---
 
   /** Brings the ship in when it's due, sails it round, fires its cannons, and lands the cannonballs. */
@@ -976,6 +1085,7 @@ export class Match {
 
   private knockOut(p: Fighter, by: string, weapon: number): void {
     p.alive = false;
+    p.washed = 0;
     p.hp = 0;
     p.firing = false;
     p.place = this.players.filter((o) => o.alive).length + 1;
@@ -1134,6 +1244,7 @@ export class Match {
         place: p.place,
         by: p.by,
         seen: p.seen,
+        washed: p.washed,
       })),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
@@ -1174,6 +1285,8 @@ export class Match {
       bounces: this.bounces,
       shrugs: this.shrugs,
       lowGravity: this.lowGravityView(),
+      tsunami: this.tsunamiView(),
+      washes: this.washes,
       solo: this.solo,
       test: Object.keys(this.test).length > 0,
     };
