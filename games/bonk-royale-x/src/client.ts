@@ -2406,6 +2406,8 @@ export const game: ClientGame<State, Action> = {
       slots.forEach((node, i) => {
         node.classList.toggle('is-owned', hasWeapon(mine.owned, i));
         node.classList.toggle('is-held', i === weapon);
+        // The flamethrower is archived: nothing hands it out, so keep its slot out of the way.
+        node.style.display = WEAPONS[i] === 'flame' && !hasWeapon(mine.owned, i) ? 'none' : '';
       });
 
       const text = helpText(state);

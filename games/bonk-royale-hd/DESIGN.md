@@ -200,8 +200,13 @@ shoot is the only limit. Pressing R just says so.
 | Shotgun | 1 every 0.85 s | 8 pellets × 11 | 0.09 rad | 30 | Pellets lose up to half their damage with distance. |
 | Sniper | 1 every 1.2 s | 90 | none | 260 | Right mouse or Z zooms. |
 | RPG | 1 every 1.4 s | Up to 85 | none | 200 | The rocket flies at 45 a second and blows up on walls, the ground, or people. The blast reaches 5.5 units and does 40% at its edge. |
-| Flamethrower | 20 times a second | 5 | 0.22 rad cone | 18 | Burns everyone in the cone who isn't behind a wall. |
+| Flamethrower | 20 times a second | 5 | 0.22 rad cone | 18 | Burns everyone in the cone who isn't behind a wall. Archived: see below. |
 
+- **The flamethrower is archived.** Nothing hands it out: it isn't a map pickup, pigeon loot,
+  an alien drop or in the pirates' chest, and its weapon slot stays hidden unless you have it.
+  Its code (firing, flames, sound, bots using it) is all still there, so it can come back by
+  adding it to those lists again (`arena.ts`, `PIGEON_LOOT_KINDS`, `DROP_WEAPONS`,
+  `CHEST_WEAPONS`).
 - **Hitting people:** shots hit a standing cylinder 0.75 units wide from the feet to just over
   the head. It's a little generous, so hits feel fair.
 - **Delay:** shots are checked against where people were on the shooter's screen, up to
@@ -251,7 +256,7 @@ turn and react even when you can't see the shooter, or have the sound off (`inco
 
 ### Pickups
 
-- **Kinds:** shotgun, sniper, RPG, flamethrower, health (+40), shield (+25) and armor (+25).
+- **Kinds:** shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25).
 - **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
 - **Leaving them:** you can't pick up a weapon you already have, or health, shield or armor
   you're already full of.
@@ -327,7 +332,7 @@ in `invasion.ts`).
   That's 8 SMG bullets, one close shotgun blast, one sniper shot, or one rocket. Every weapon
   hurts them, and so does the zone.
 - **Knocked out:** they pop in a cartoon puff of green smoke and leave a pickup that lasts
-  60 s: health (30%), shield (30%), armor (20%), or a random weapon (20%).
+  60 s: health (30%), shield (30%), armor (20%), or a random weapon: shotgun, sniper or RPG (20%).
 - **Their size to shots:** the same cylinder as people, but 1.5 tall instead of 1.8.
 
 ### The sasquatch
@@ -414,7 +419,7 @@ Whether it comes and when are picked at random when the map is built (`pigeonMom
   off forward and up over 4 s (`PIGEON_LEAVE`). Everyone sees "🐦 The pigeon panicked and
   dropped its loot!". A pile of 6 pickups (`PIGEON_LOOT`) lands on the ground just below the
   edge it sat on: health, shield, armor or a weapon, picked at random (`PIGEON_LOOT_KINDS`:
-  health 3, shield 3, armor 2, and each weapon 1, out of 12). They last 60 s like other drops.
+  health 3, shield 3, armor 2, and shotgun, sniper and RPG 1 each, out of 11). They last 60 s like other drops.
   Nobody gets a knockout for it.
 - **Leaving by itself:** if nobody scares it off, it flies away 60 s after landing
   (`PIGEON_STAYS`), with a few calm wingbeats and "🐦 The pigeon flew away", and drops nothing.
@@ -463,8 +468,8 @@ Whether it comes and when are picked at random when the map is built (`pirateMom
   the middle (`CHEST_RING`), on the side of the island nearest where the zone is heading, just
   off where the ship arrives. Everyone sees "💰 The pirates left a treasure chest on the beach!".
   It's a wooden chest with gold bands and coins peeking out, with a tall gold beam above it and
-  gold sparkles, and a gold box on the minimap. Walk into it to open it: you get a sniper, RPG or
-  flamethrower (`CHEST_WEAPONS`; one you haven't got, if there is one, and you switch to it) and
+  gold sparkles, and a gold box on the minimap. Walk into it to open it: you get a sniper or RPG
+  (`CHEST_WEAPONS`; one you haven't got, if there is one, and you switch to it) and
   armor topped up to 50 (`CHEST_ARMOR`). You hear a sparkly chime and see "💰 Treasure! You got
   the Sniper and armor!"; everyone else sees "💰 Lobster grabbed the treasure!". It stays until
   someone opens it, even after the ship has gone. The cannons aim at anyone near it, so grabbing
@@ -1047,14 +1052,14 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `pigeon.ts` | `PIGEON_HEIGHT` / `PIGEON_RADIUS` / `PIGEON_HP` | 9 / 3.2 / 400 |
 | `pigeon.ts` | `PIGEON_FLAP_EVERY` / `PIGEON_FLAP_WARN` / `PIGEON_FLAP_LASTS` | 4–7 s / 0.6 s / 1.4 s |
 | `pigeon.ts` | `PIGEON_GUST_REACH` / `PIGEON_GUST` | 32 / 18 a second up close, fading to nothing at 32 (about 3.6 units up close) |
-| `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, each weapon 1 / lands 3 out from the wall |
+| `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, shotgun, sniper and RPG 1 each / lands 3 out from the wall |
 | `cues.ts` | `COO_EARSHOT` / `COO_CLOSE` / `COO_VOLUME` / `COO_GAP` / `COO_JITTER` | 110 / 15 / 0.04 to 0.4 / 2.6 s / ±35% |
 | `bot.ts` | `PIGEON_WATCH` / `PIGEON_WATCH_FROM` | 90 / 8 past where the loot lands |
 | `pirates.ts` | `PIRATE_CHANCE` / `PIRATE_WINDOW` | 1 in 3 Island games / 30–120 s into the fight |
 | `pirates.ts` | `SHIP_ORBIT` / `SHIP_FAR` / `SHIP_ARRIVE` / `SHIP_LEAVE` / `SHIP_STAYS` / `SHIP_TURN` | 235 / 340 / 8 s / 8 s / 60 s / 0.05 radians a second |
 | `pirates.ts` | `CANNON_EVERY` / `CANNON_VOLLEY` / `CANNON_AIMED` / `CANNON_MISS` / `CHEST_GUARD` | 1.5–2.5 s / 3–5 a broadside / 6 in 10 at someone / up to 4 / 20 from the chest |
 | `pirates.ts` | `CANNON_FLIGHT` / `CANNON_ARC` / `CANNON_LOFT` / `CANNON_BLAST` / `CANNON_DAMAGE` | 2.6 s / 22 / 0.2 a unit travelled / 5 / 40, down to 40% at the edge |
-| `pirates.ts` | `CHEST_RING` / `CHEST_WEAPONS` / `CHEST_ARMOR` | 172 from the middle / sniper, RPG, flamethrower / 50 |
+| `pirates.ts` | `CHEST_RING` / `CHEST_WEAPONS` / `CHEST_ARMOR` | 172 from the middle / sniper, RPG / 50 |
 | `cues.ts` | `CANNON_EARSHOT` / `WHISTLE_EARSHOT` | 150 from the ship / 40 from where it lands |
 | `bot.ts` | `CHEST_HUNT` / `CANNON_DODGE` / `CANNON_NOTICE` | 110 / 7.5 / 6 in 10 |
 | `arena.ts` | `GNOME_SHARE` | 0.55 of Suburbs houses try for a lawn gnome (6 in 10 out front, the rest out back) |

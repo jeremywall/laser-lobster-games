@@ -63,7 +63,7 @@ export const LASER_LASTS = 2.2;
 
 /** What a knocked-out alien leaves behind, and how likely each is. Weapons are picked at random. */
 const ALIEN_DROPS: [PickupKind | 'weapon', number][] = [['health', 0.3], ['shield', 0.3], ['armor', 0.2], ['weapon', 0.2]];
-const DROP_WEAPONS: PickupKind[] = ['shotgun', 'sniper', 'rpg', 'flame'];
+const DROP_WEAPONS: PickupKind[] = ['shotgun', 'sniper', 'rpg'];
 
 const DT = TICK_MS / 1000;
 

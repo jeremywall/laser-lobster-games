@@ -50,7 +50,7 @@ export const CHEST_GUARD = 20;
 /** The chest lands this far from the middle: on the sand, which runs from 162 to the shore at 200. */
 export const CHEST_RING = INLAND + 10;
 /** The chest holds one of these (one you don't have yet, if it can), and armor up to this much. */
-export const CHEST_WEAPONS: WeaponId[] = ['sniper', 'rpg', 'flame'];
+export const CHEST_WEAPONS: WeaponId[] = ['sniper', 'rpg'];
 export const CHEST_ARMOR = MAX_ARMOR;
 
 /** 0 sailing in, 1 circling and firing, 2 sailing away. */
