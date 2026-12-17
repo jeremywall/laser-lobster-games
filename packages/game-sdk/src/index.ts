@@ -52,6 +52,16 @@ export interface GameManifest {
    * `ctx.testOptions`.
    */
   testOptions?: TestOption[];
+  /**
+   * Only offered on a server with test tools turned on (the beta site), such as a sandbox for
+   * trying out controls. Elsewhere the game browser hides it and the server won't start it.
+   */
+  testOnly?: boolean;
+}
+
+/** The games a server offers: all of them with test tools on, and otherwise all but the test-only ones. */
+export function offeredGames<G extends { manifest: GameManifest }>(games: readonly G[], testTools: boolean): G[] {
+  return games.filter((g) => testTools || !g.manifest.testOnly);
 }
 
 /** One test setting, shown as a drop-down. */

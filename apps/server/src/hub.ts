@@ -1,3 +1,4 @@
+import { offeredGames } from '@lobster/game-sdk';
 import type { ServerGame } from '@lobster/game-sdk';
 import { cleanCode, cleanName } from '@lobster/protocol';
 import type { ClientMessage, ErrorCode } from '@lobster/protocol';
@@ -26,7 +27,8 @@ export class Hub {
   readonly testTools: boolean;
 
   constructor(games: ServerGame[], { testTools = false }: { testTools?: boolean } = {}) {
-    this.games = games;
+    // Test-only games can't be started unless test tools are on.
+    this.games = offeredGames(games, testTools);
     this.testTools = testTools;
   }
 

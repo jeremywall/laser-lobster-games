@@ -9,6 +9,7 @@ import { game as roadRascals } from '@lobster/road-rascals/server';
 import { game as bonkRoyale } from '@lobster/bonk-royale/server';
 import { game as paintParty } from '@lobster/paint-party/server';
 import { game as icebergSumo } from '@lobster/iceberg-sumo/server';
+import { game as inputTest } from '@lobster/input-test/server';
 
 /** Add new games here and in apps/web/src/games.ts. */
-export const games: ServerGame[] = [icebergSumo, paintParty, roadRascals, turdToss, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];
+export const games: ServerGame[] = [inputTest, icebergSumo, paintParty, roadRascals, turdToss, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];

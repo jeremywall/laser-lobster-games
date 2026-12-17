@@ -39,6 +39,7 @@ function Chips({ game }: { game: GameManifest }) {
       {game.tags?.map((tag) => <li key={tag}>{tag}</li>)}
       <li>👥 {playerRange(game)}</li>
       {game.bots && <li>🤖 Bots</li>}
+      {game.testOnly && <li>🧪 Beta only</li>}
     </ul>
   );
 }
@@ -190,9 +191,9 @@ export function GameSearch({ query, onChange }: { query: string; onChange: (quer
 export function GameBrowser({ room, query }: { room: Room; query: string }) {
   const [open, setOpen] = useState<string | null>(null);
   // Read once: it only changes after a game, and the lobby page reopens then.
-  const [rows] = useState(() => shelves(loadPlayed()));
-  const openGame = allByName().find((g) => g.manifest.id === open)?.manifest;
-  const results = query.trim() ? searchGames(query) : null;
+  const [rows] = useState(() => shelves(loadPlayed(), room.testTools));
+  const openGame = allByName(room.testTools).find((g) => g.manifest.id === open)?.manifest;
+  const results = query.trim() ? searchGames(query, room.testTools) : null;
   // On big screens the list scrolls by itself, so start new search results at the top.
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -217,7 +218,7 @@ export function GameBrowser({ room, query }: { room: Room; query: string }) {
             <section className="shelf" aria-labelledby="all-title">
               <h3 id="all-title">All games</h3>
               <ul className="tile-grid">
-                {allByName().map(({ manifest: g }) => <li key={g.id}><GameTile game={g} onOpen={setOpen} /></li>)}
+                {allByName(room.testTools).map(({ manifest: g }) => <li key={g.id}><GameTile game={g} onOpen={setOpen} /></li>)}
               </ul>
             </section>
           </>

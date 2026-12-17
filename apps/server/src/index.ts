@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
+import { offeredGames } from '@lobster/game-sdk';
 import { parseClientMessage } from '@lobster/protocol';
 import type { ServerMessage } from '@lobster/protocol';
 import { games } from './games.ts';
@@ -29,7 +30,7 @@ const hub = new Hub(games, { testTools: TEST_TOOLS });
 const WEB_DIST = process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
 const serveWeb = existsSync(WEB_DIST) ? staticHandler(WEB_DIST) : null;
 /** The platform version, build, environment and every game's version. */
-const VERSION = JSON.stringify(versionInfo(readBuildStamp(WEB_DIST), games, TEST_TOOLS));
+const VERSION = JSON.stringify(versionInfo(readBuildStamp(WEB_DIST), offeredGames(games, TEST_TOOLS), TEST_TOOLS));
 
 const http = createServer((req, res) => {
   if (req.url === '/health') {
