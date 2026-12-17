@@ -12,7 +12,7 @@ import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
-  createAlien, createCannonball, createChest, createDiscoBall, createGnomeGeometry, createGun, createLabel, createPad, createPerson, createPickup,
+  createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
   createPigeon, createSasquatch,
   createShip, createTargetMarker, createUfo, paint,
 } from './models.ts';
@@ -22,6 +22,7 @@ import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
+import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { Self } from './self.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
@@ -398,6 +399,27 @@ function createEffects(scene: THREE.Scene) {
         });
       }
       this.sparks(x, y + 0.5, z, 0xffffff, 10, 5);
+    },
+    /** An egg popping: a small flash, bits of shell and yolk flying out, and a puff of smoke. */
+    eggPop(x: number, y: number, z: number) {
+      for (let i = 0; i < 24; i++) {
+        add(paper, {
+          x, y: y + 0.2, z, vx: ball() * 5, vy: 2 + Math.random() * 5, vz: ball() * 5, left: 0.6 + Math.random() * 0.5,
+          size: 0.05 + Math.random() * 0.05, grow: 0, fall: 14, color: [0xfff3dc, 0xffd23b, 0xffffff][i % 3]!,
+        });
+      }
+      for (let i = 0; i < 8; i++) {
+        add(smoke, {
+          x: x + ball() * 0.4, y: y + 0.3, z: z + ball() * 0.4, vx: ball() * 1.5, vy: 1 + Math.random() * 1.5, vz: ball() * 1.5,
+          left: 0.7 + Math.random() * 0.4, size: 0.35 + Math.random() * 0.25, grow: 2, fall: -0.3, color: 0xeeeeee,
+        });
+      }
+      this.sparks(x, y + 0.3, z, 0xffd23b, 12, 6);
+      const f = flashes[nextFlash++ % flashes.length]!;
+      f.mesh.position.set(x, y + 0.3, z);
+      f.mesh.scale.setScalar(EGG_BLAST * 0.5);
+      f.mesh.visible = true;
+      f.left = 0.1;
     },
     /** Spray where a cannonball lands: white water and sand thrown up, on top of its blast. */
     splash(x: number, y: number, z: number) {
@@ -870,6 +892,121 @@ function createKraken(scene: THREE.Scene) {
   };
 }
 
+/**
+ * The chicken rain: every chicken and egg, drawn all at once with a few instanced meshes so it
+ * stays smooth on phones. Chickens flap down out of the sky, strut about bobbing their heads and
+ * pecking, and flap their wings madly when they're bumped. Eggs wobble harder and flash red as
+ * they're about to pop, with a red circle on the ground showing how far the pop reaches.
+ */
+function createChickens(scene: THREE.Scene) {
+  const bodies = new THREE.InstancedMesh(
+    createChickenGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST,
+  );
+  const wings = new THREE.InstancedMesh(
+    createWingGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2,
+  );
+  const eggs = new THREE.InstancedMesh(createEggGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.4 }), EGG_MOST);
+  eggs.setColorAt(0, new THREE.Color());
+  bodies.castShadow = true;
+  for (const mesh of [bodies, wings, eggs]) {
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+  }
+  const markers = Array.from({ length: EGG_MOST }, () => {
+    const marker = createTargetMarker(EGG_BLAST);
+    marker.group.visible = false;
+    scene.add(marker.group);
+    return marker;
+  });
+  const cream = new THREE.Color(0xfff3dc);
+  const danger = new THREE.Color(0xff3b2f);
+  const tint = new THREE.Color();
+  const body = new THREE.Matrix4();
+  const wing = new THREE.Matrix4();
+  const place = new THREE.Object3D();
+  /** How far each chicken has strutted, to time its head bobs, and where it was last frame. */
+  const walks = new Map<number, { x: number; z: number; stride: number; pace: number }>();
+
+  return {
+    /** `a` and `b` are the chickens and eggs in the updates either side of now, `t` how far between them. */
+    draw(a: State, b: State, t: number, dt: number, time: number) {
+      const k = Math.min(1, t);
+      let n = 0;
+      for (const view of b.chickens) {
+        if (n >= CHICKEN_MOST) break;
+        const [id, , , , , mode] = view;
+        const old = a.chickens.find((c) => c[0] === id) ?? view;
+        const x = mix(old[1], view[1], k);
+        const y = mix(old[2], view[2], k);
+        const z = mix(old[3], view[3], k);
+        const yaw = mixAngle(old[4], view[4], k);
+        const walk = walks.get(id) ?? { x, z, stride: 0, pace: 0 };
+        const moved = Math.hypot(x - walk.x, z - walk.z);
+        walk.stride += moved;
+        walk.pace += ((moved / Math.max(dt, 0.001) > 0.4 ? 1 : 0) - walk.pace) * (1 - Math.exp(-8 * dt));
+        walk.x = x;
+        walk.z = z;
+        walks.set(id, walk);
+        // Strutting, its head bobs with each step; standing still, it pecks at the ground now and then.
+        const peck = Math.max(0, Math.sin(time * 3 + id * 1.7)) ** 6 * 0.6 * (1 - walk.pace);
+        const bob = mode === 1 ? Math.abs(Math.sin(walk.stride * 6)) * 0.04 * walk.pace : 0;
+        const tilt = mode === 0 ? -0.25 : mode === 2 ? -0.35 : peck + Math.sin(walk.stride * 6) * 0.08 * walk.pace;
+        place.position.set(x, y + bob, z);
+        place.rotation.set(tilt, yaw, mode === 0 ? Math.sin(time * 3 + id) * 0.2 : 0, 'YXZ');
+        place.updateMatrix();
+        body.copy(place.matrix);
+        bodies.setMatrixAt(n, body);
+        // Flapping down or flapping off, its wings beat fast; otherwise they're tucked in, with a twitch now and then.
+        const flap = mode === 1 ? 0.1 + Math.max(0, Math.sin(time * 2 + id * 2.3)) ** 12 * 0.6 : 0.3 + 0.9 * Math.abs(Math.sin(time * (mode === 0 ? 14 : 20) + id));
+        [-1, 1].forEach((side, i) => {
+          place.position.set(side * 0.15, 0.36, -0.02);
+          place.rotation.set(0, 0, side * flap);
+          place.scale.set(side, 1, 1);
+          place.updateMatrix();
+          wing.multiplyMatrices(body, place.matrix);
+          wings.setMatrixAt(n * 2 + i, wing);
+        });
+        place.scale.set(1, 1, 1);
+        n++;
+      }
+      for (const id of walks.keys()) if (!b.chickens.some((c) => c[0] === id)) walks.delete(id);
+      bodies.count = n;
+      wings.count = n * 2;
+      bodies.instanceMatrix.needsUpdate = wings.instanceMatrix.needsUpdate = true;
+
+      let e = 0;
+      for (const [id, x, y, z, left] of b.eggs) {
+        if (e >= EGG_MOST) break;
+        const was = a.eggs.find((o) => o[0] === id);
+        const soon = 1 - clamp((was ? mix(was[4], left, k) : left) / EGG_FUSE, 0, 1);
+        const wobble = Math.sin(time * (10 + 25 * soon) + id) * (0.12 + 0.4 * soon);
+        place.position.set(x, y, z);
+        place.rotation.set(0, id, wobble, 'YXZ');
+        place.updateMatrix();
+        eggs.setMatrixAt(e, place.matrix);
+        const flash = soon > 0.4 ? Math.abs(Math.sin(time * (6 + 18 * soon))) * soon : 0;
+        eggs.setColorAt(e, tint.copy(cream).lerp(danger, flash));
+        const marker = markers[e]!;
+        marker.group.visible = true;
+        marker.group.position.set(x, y + 0.06, z);
+        (marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.1 + soon * 0.35;
+        (marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.45 * Math.abs(Math.sin(time * (4 + soon * 12)));
+        e++;
+      }
+      for (let i = e; i < markers.length; i++) markers[i]!.group.visible = false;
+      eggs.count = e;
+      eggs.instanceMatrix.needsUpdate = true;
+      if (eggs.instanceColor) eggs.instanceColor.needsUpdate = true;
+    },
+    hide() {
+      bodies.count = wings.count = eggs.count = 0;
+      for (const marker of markers) marker.group.visible = false;
+      walks.clear();
+    },
+  };
+}
+
 /** How wide the tsunami is drawn: right across the island and a bit more. */
 const WAVE_WIDTH = 2 * SHORE + 60;
 
@@ -1065,6 +1202,8 @@ export const game: ClientGame<State, Action> = {
     let tsunami: ReturnType<typeof createTsunami> | null = null;
     // The Island's kraken, made the first time there's one.
     let kraken: ReturnType<typeof createKraken> | null = null;
+    // The chicken rain's chickens and eggs, made the first time there's one.
+    let chickens: ReturnType<typeof createChickens> | null = null;
     // The disco storm's mirror ball, made the first time there's one.
     let discoBall: ReturnType<typeof createDiscoBall> | null = null;
 
@@ -1141,7 +1280,7 @@ export const game: ClientGame<State, Action> = {
     const infoOf = new Map(players.map((p) => [p.id, p]));
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
     const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : id === 'sasquatch' ? '#c08a4f' : id === 'pirates' ? '#e8b44a'
-      : id === 'gnome' ? '#e8413c' : id === 'kraken' ? '#b06be0' : '#fff');
+      : id === 'gnome' ? '#e8413c' : id === 'kraken' ? '#b06be0' : id === 'chicken' ? '#f2a81d' : '#fff');
     const touch = window.matchMedia('(pointer: coarse)').matches;
 
     const hurtTint = el('nr-hurt', wrap);
@@ -1173,6 +1312,7 @@ export const game: ClientGame<State, Action> = {
     const pirateLabel = el('nr-zone is-pirates', status);
     const tsunamiLabel = el('nr-zone is-tsunami', status);
     const krakenLabel = el('nr-zone is-kraken', status);
+    const chickenLabel = el('nr-zone is-chickens', status);
     const discoLabel = el('nr-zone is-disco', status);
     const gravityLabel = el('nr-zone is-gravity', status);
     const testLabel = el('nr-zone is-test', status);
@@ -1708,6 +1848,14 @@ export const game: ClientGame<State, Action> = {
         kraken?.hide();
       }
 
+      // And the chickens and their eggs, while there are any.
+      if (moment.b.chickens.length > 0 || moment.b.eggs.length > 0) {
+        chickens ??= createChickens(scene);
+        chickens.draw(moment.a, moment.b, moment.t, dt, time);
+      } else {
+        chickens?.hide();
+      }
+
       if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
       const settle = kicked * (1 - Math.exp(-5 * dt));
       view.pitch -= settle;
@@ -1883,6 +2031,7 @@ export const game: ClientGame<State, Action> = {
         state.tentacles.filter((v) => v[3] >= 1 && v[3] <= 4).map(([, x, z, mode, , tx, tz]) => ({
           x, z, slam: mode === 3 ? { x: tx, z: tz } : null,
         })),
+        state.eggs.map(([, x, , z]) => ({ x, z })),
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -2126,7 +2275,8 @@ export const game: ClientGame<State, Action> = {
         if (!mine || mine.alive) return ['', ''];
         const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽'
           : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : mine.by === 'pirates' ? 'a cannonball 🏴‍☠️'
-            : mine.by === 'gnome' ? 'a garden gnome 🍄' : mine.by === 'kraken' ? 'the kraken 🐙' : nameOf(mine.by);
+            : mine.by === 'gnome' ? 'a garden gnome 🍄' : mine.by === 'kraken' ? 'the kraken 🐙' : mine.by === 'chicken' ? 'an egg 🥚'
+              : nameOf(mine.by);
         const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
         return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
       }
@@ -2155,6 +2305,8 @@ export const game: ClientGame<State, Action> = {
         line.append('🍄 A garden gnome got ');
       } else if (by === 'kraken') {
         line.append('🐙 The kraken got ');
+      } else if (by === 'chicken') {
+        line.append('🥚 An egg got ');
       } else {
         el('', line, 'b').textContent = nameOf(by);
         line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
@@ -2326,6 +2478,14 @@ export const game: ClientGame<State, Action> = {
             effects.sparks(x, 0.4, z, 0xe8d8a8, 10, 5);
           }
           for (const [, on] of state.hits) if (on.startsWith('tentacle:')) kraken?.ouch(Number(on.slice(9)), now / 1000);
+          if (state.chickenRain !== null && before.chickenRain === null) showToast("🐔 It's raining chickens! Look out for their eggs!");
+          if (state.chickenRain === 0 && (before.chickenRain ?? 0) > 0) showToast('🐔 The chickens have flown the coop');
+          if (state.hits.some(([by, on]) => by === 'chicken' && on === me)) showToast('🥚 Splat! An egg went off!');
+          for (const [x, y, z] of state.cracks) effects.eggPop(x, y, z);
+          // Chickens vanish in a puff of feathers, and lose a few when they're bumped.
+          for (const [x, y, z] of state.puffs) effects.feathers(x, y + 0.3, z, 10, 0.3);
+          const strutting = new Set(before.chickens.filter((c) => c[5] === 1).map((c) => c[0]));
+          for (const [id, x, y, z, , mode] of state.chickens) if (mode === 2 && strutting.has(id)) effects.feathers(x, y + 0.35, z, 3, 0.2);
           if (state.chest && !before.chest) showToast('💰 The pirates left a treasure chest on the beach!');
           if (state.looted) {
             const [who, gift] = state.looted;
@@ -2420,6 +2580,9 @@ export const game: ClientGame<State, Action> = {
         const krakenText = state.phase === 'play' && state.kraken ? `🐙 Kraken! ${clock(state.kraken)}` : '';
         setText(krakenLabel, krakenText);
         krakenLabel.hidden = krakenText === '';
+        const chickenText = state.phase === 'play' && state.chickenRain ? `🐔 Chickens! ${clock(state.chickenRain)}` : '';
+        setText(chickenLabel, chickenText);
+        chickenLabel.hidden = chickenText === '';
         const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
         setText(discoLabel, discoText);
         discoLabel.hidden = discoText === '';

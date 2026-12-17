@@ -26,7 +26,7 @@ function run(match: Match, seconds: number) {
 function fight(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('forest', 7);
-  match.ufoAt = Infinity;
+  match.ufoAt = match.chickenAt = Infinity;
   match.ufoCount = 1;
   match.squatchAt = Infinity;
   match.arena!.boxes = [];

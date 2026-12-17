@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, the disco ball and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -80,7 +80,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
       pigeon: { x: number; z: number } | null, ship: { x: number; z: number } | null, chest: { x: number; z: number } | null,
       me: { x: number; z: number; yaw: number; color: string } | null, disco = false,
       gnomes: readonly { x: number; z: number }[] = [], wave: { side: number; front: number } | null = null,
-      tentacles: readonly { x: number; z: number; slam: { x: number; z: number } | null }[] = []) {
+      tentacles: readonly { x: number; z: number; slam: { x: number; z: number } | null }[] = [],
+      eggs: readonly { x: number; z: number }[] = []) {
       g.drawImage(base, 0, 0);
       // In a disco storm, the outside cycles through the rainbow.
       const hue = Math.floor(performance.now() / 8) % 360;
@@ -281,6 +282,19 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
           g.arc(at(arm.slam.x), at(arm.slam.z), 5, 0, Math.PI * 2);
           g.stroke();
         }
+      }
+      // Each egg about to pop is a little white egg in a red ring, so you can steer clear.
+      for (const egg of eggs) {
+        const [x, z] = [at(egg.x), at(egg.z)];
+        g.strokeStyle = '#ff3b2f';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x, z, 5 + pulse * 2, 0, Math.PI * 2);
+        g.stroke();
+        g.fillStyle = '#fff3dc';
+        g.beginPath();
+        g.ellipse(x, z, 2.2, 3, 0, 0, Math.PI * 2);
+        g.fill();
       }
       // Each gnome that's up and about is a little red pointy hat, so you can see them coming.
       for (const gnome of gnomes) {

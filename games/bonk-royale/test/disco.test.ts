@@ -25,7 +25,7 @@ function playing(kind: MapKind, ...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap(kind, 7);
   match.zoneEnd = { x: 0, z: 0 };
-  match.ufoAt = match.squatchAt = match.pigeonAt = match.pirateAt = Infinity;
+  match.ufoAt = match.chickenAt = match.squatchAt = match.pigeonAt = match.pirateAt = Infinity;
   match.discoAt = match.discoEnds = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];

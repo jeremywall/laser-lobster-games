@@ -31,7 +31,7 @@ const BUILDING: Box = { x0: -12, x1: 12, z0: -12, z1: 12, h: 10, look: 'building
 function city(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('city', 7);
-  match.ufoAt = Infinity;
+  match.ufoAt = match.chickenAt = Infinity;
   match.pigeonAt = Infinity;
   match.arena!.boxes = [{ ...BUILDING }];
   match.arena!.trees = [];

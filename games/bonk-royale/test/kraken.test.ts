@@ -30,7 +30,7 @@ function run(match: Match, seconds: number, each?: () => void) {
 function island(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('island', 7);
-  match.ufoAt = match.pirateAt = match.tsunamiAt = match.krakenAt = match.lowGravityAt = match.discoAt = match.discoEnds = Infinity;
+  match.ufoAt = match.chickenAt = match.pirateAt = match.tsunamiAt = match.krakenAt = match.lowGravityAt = match.discoAt = match.discoEnds = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
   match.arena!.pickups = [];
@@ -243,6 +243,8 @@ test('browsers hear it wake, its tentacles splash up and slam, and hear it go ba
     match.madeAt += 50;
     const after = match.view();
     heard.push(...cuesFor(before, after, 'a'));
+    // Stay in the game, so the kraken is still about to be heard going back to sleep.
+    match.players[0]!.hp = MAX_HP;
     before = after;
   };
   match.krakenAt = match.playTime;

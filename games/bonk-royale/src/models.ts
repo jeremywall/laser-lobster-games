@@ -564,6 +564,70 @@ export function createGnomeGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
+// --- The chicken rain ---
+
+/** Paints a shape one colour on its corners, sized, turned and moved into place, ready to merge. */
+function painted(shape: THREE.BufferGeometry, color: number, at: Vec, size: Vec, turn: Vec = [0, 0, 0]): THREE.BufferGeometry {
+  const g = shape.clone();
+  g.applyMatrix4(new THREE.Matrix4().compose(
+    new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size),
+  ));
+  const c = new THREE.Color(color);
+  const count = g.getAttribute('position').count;
+  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [c.r, c.g, c.b]).flat(), 3));
+  return g;
+}
+
+/**
+ * A cartoon chicken, about 0.6 tall and facing +z, without its wings: a plump white body with a
+ * perky tail, a round head with a red comb and wattle, a yellow beak, little black eyes, and thin
+ * yellow legs. One shape with its colours painted on, so lots can be drawn at once (see client.ts).
+ */
+export function createChickenGeometry(): THREE.BufferGeometry {
+  const lowBall = new THREE.SphereGeometry(1, 10, 8);
+  const lowCone = new THREE.ConeGeometry(1, 1, 8);
+  const lowRod = new THREE.CylinderGeometry(1, 1, 1, 6);
+  const bits = [
+    painted(lowBall, 0xfafaf2, [0, 0.3, -0.02], [0.17, 0.15, 0.21]),
+    painted(lowCone, 0xf0efe4, [0, 0.4, -0.2], [0.1, 0.18, 0.06], [-0.6, 0, 0]),
+    painted(lowBall, 0xfafaf2, [0, 0.47, 0.13], [0.09, 0.09, 0.09]),
+    painted(lowCone, 0xf2a81d, [0, 0.47, 0.25], [0.035, 0.08, 0.035], [Math.PI / 2, 0, 0]),
+    painted(lowBall, 0xe02a2a, [0, 0.4, 0.2], [0.025, 0.045, 0.025]),
+    ...[-0.03, 0.01, 0.05].map((z) => painted(lowBall, 0xe02a2a, [0, 0.56, 0.12 + z], [0.022, 0.045, 0.03])),
+    ...[-1, 1].map((side) => painted(lowBall, 0x111111, [side * 0.06, 0.49, 0.19], [0.016, 0.02, 0.016])),
+    ...[-1, 1].map((side) => painted(lowRod, 0xf2a81d, [side * 0.06, 0.08, 0], [0.015, 0.16, 0.015])),
+    ...[-1, 1].map((side) => painted(lowCone, 0xf2a81d, [side * 0.06, 0.01, 0.04], [0.04, 0.08, 0.02], [Math.PI / 2, 0, 0])),
+  ];
+  const merged = mergeGeometries(bits);
+  for (const g of [...bits, lowBall, lowCone, lowRod]) g.dispose();
+  return merged;
+}
+
+/** One of a chicken's wings, the right one, hinged at its shoulder (the origin): a flat white oval out to +x. */
+export function createWingGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.SphereGeometry(1, 8, 6);
+  const wing = painted(shape, 0xeeeee2, [0.07, -0.03, -0.03], [0.09, 0.03, 0.14], [0, 0, -0.3]);
+  shape.dispose();
+  return wing;
+}
+
+/** An egg, about 0.25 tall, sitting on the ground. Its colour is set per egg (see client.ts). */
+export function createEggGeometry(): THREE.BufferGeometry {
+  const egg = new THREE.SphereGeometry(1, 12, 10);
+  // Narrower at the top, like a real one.
+  const at = egg.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const y = at.getY(i);
+    const squeeze = y > 0 ? 1 - 0.25 * y : 1;
+    at.setX(i, at.getX(i) * squeeze);
+    at.setZ(i, at.getZ(i) * squeeze);
+  }
+  egg.scale(0.09, 0.125, 0.09);
+  egg.translate(0, 0.125, 0);
+  egg.computeVertexNormals();
+  return egg;
+}
+
 export interface UfoModel {
   group: THREE.Group;
   /** Spins the lights and shows the beam down to the ground, which is `height` below. */

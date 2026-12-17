@@ -27,7 +27,7 @@ function fight(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('city', 7);
   // No surprise UFO unless a test asks for one, and then just one unless it asks for more.
-  match.ufoAt = Infinity;
+  match.ufoAt = match.chickenAt = Infinity;
   match.ufoCount = 1;
   match.arena!.boxes = [];
   match.arena!.trees = [];

@@ -29,6 +29,11 @@ import {
   wake,
 } from './kraken.ts';
 import type { Kraken, Tentacle } from './kraken.ts';
+import {
+  CHICKEN_EVERY, CHICKEN_LASTS, CHICKEN_MOST, chickenMoment, dropChicken, EGG_BLAST, EGG_MOST, eggDamage, isRaining, layEgg,
+  moveChicken, scare,
+} from './chickens.ts';
+import type { Chicken, Egg } from './chickens.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
@@ -122,7 +127,7 @@ export interface Drop {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -143,6 +148,8 @@ export interface TestPicks {
   tsunami?: boolean;
   /** Whether an Island game has a kraken. If it does, it wakes TEST_SOON seconds in. */
   kraken?: boolean;
+  /** Whether the game has chicken rain. If it does, it starts TEST_SOON seconds in. */
+  chickens?: boolean;
   /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage. */
   disco?: boolean;
   /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
@@ -168,6 +175,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.tsunami === 'always') picks.tsunami = true;
   if (options.kraken === 'never') picks.kraken = false;
   else if (options.kraken === 'always') picks.kraken = true;
+  if (options.chickens === 'never') picks.chickens = false;
+  else if (options.chickens === 'always') picks.chickens = true;
   if (options.disco === 'never') picks.disco = false;
   else if (options.disco === 'always') picks.disco = true;
   if (options.gravity === 'never') picks.gravity = false;
@@ -223,6 +232,15 @@ export class Match {
   kraken: Kraken | null = null;
   /** Seconds into the fight that it wakes: Infinity in games without one. Tests can set it. */
   krakenAt = Infinity;
+  /** The chickens from the chicken rain, and the eggs they've laid, until they vanish or pop. */
+  chickens: Chicken[] = [];
+  eggs: Egg[] = [];
+  /** Seconds into the fight that it starts raining chickens: Infinity in games without it. Tests can set it. */
+  chickenAt = Infinity;
+  /** Seconds into the fight that it started, from then until the last chicken and egg are gone. */
+  private chickenSince: number | null = null;
+  /** Seconds into the fight that the next chicken comes down. */
+  private nextChicken = 0;
   /** Seconds into the fight that the disco storm starts and ends: Infinity in games without one. Tests can set them. */
   discoAt = Infinity;
   discoEnds = Infinity;
@@ -251,6 +269,9 @@ export class Match {
   private washes: string[] = [];
   /** Where the kraken's tentacles slammed onto the sand this tick. */
   private slams: [number, number][] = [];
+  /** Eggs that popped this tick, and chickens that vanished in a puff of feathers. */
+  private cracks: [number, number, number][] = [];
+  private puffs: [number, number, number][] = [];
   private flapped = false;
   /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
   private chestDue: Chest | null = null;
@@ -345,6 +366,8 @@ export class Match {
     this.confetti = [];
     this.washes = [];
     this.slams = [];
+    this.cracks = [];
+    this.puffs = [];
     this.flapped = false;
     this.looted = null;
 
@@ -362,6 +385,7 @@ export class Match {
       this.uprising();
       this.flood();
       this.lurk();
+      this.rain();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveDrops();
@@ -431,8 +455,10 @@ export class Match {
     this.tsunamiAt = tsunamiMoment(kind, this.random);
     // And only some Island games have a kraken.
     this.krakenAt = krakenMoment(kind, this.random);
+    // And some games, on any map, have chicken rain.
+    this.chickenAt = chickenMoment(this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, disco, gravity } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -443,6 +469,7 @@ export class Match {
     if (gnomes !== undefined) this.gnomeAt = gnomes && kind === 'suburbs' ? TEST_SOON : Infinity;
     if (tsunami !== undefined) this.tsunamiAt = tsunami && kind === 'island' ? TEST_SOON : Infinity;
     if (kraken !== undefined) this.krakenAt = kraken && kind === 'island' ? TEST_SOON : Infinity;
+    if (chickens !== undefined) this.chickenAt = chickens ? TEST_SOON : Infinity;
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     this.phase = 'ready';
@@ -745,6 +772,8 @@ export class Match {
       if (!canSee(arena, ...from, g.x, g.y + GNOME_HEIGHT / 2, g.z)) continue;
       this.hurtGnome(g, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
+    // Chickens near it flap off in a fright, unhurt.
+    this.startle(r.x, r.y, r.z, BLAST_RADIUS);
     // The pigeon is big, so the blast is measured to the nearest bit of it.
     const g = this.pigeon;
     if (g && isHittable(g)) {
@@ -1038,6 +1067,72 @@ export class Match {
     const kraken = this.kraken;
     if (!kraken || this.phase !== 'play') return null;
     return kraken.sleeping ? 0 : round(Math.max(0, kraken.since + KRAKEN_LASTS - this.playTime));
+  }
+
+  // --- The chicken rain ---
+
+  /**
+   * Starts the chicken rain when it's due, brings chickens down while it rains, struts them about,
+   * lays and pops their eggs, and makes them vanish in the end. An egg never counts as anyone's knockout.
+   */
+  private rain(): void {
+    const arena = this.arena!;
+    if (this.chickenSince === null && this.playTime >= this.chickenAt) {
+      this.chickenSince = this.nextChicken = this.playTime;
+      this.chickenAt = Infinity;
+    }
+    if (this.chickenSince === null) return;
+    const since = this.playTime - this.chickenSince;
+    while (isRaining(since) && this.playTime >= this.nextChicken - 1e-6) {
+      this.nextChicken += CHICKEN_EVERY;
+      if (this.chickens.length >= CHICKEN_MOST) continue;
+      this.chickens.push(dropChicken(arena, this.zone(), this.players, this.nextId++, this.now, since, this.random));
+    }
+    for (const c of [...this.chickens]) {
+      if (this.now >= c.goAt) {
+        this.chickens = this.chickens.filter((o) => o !== c);
+        this.puffs.push([round(c.x), round(c.y), round(c.z)]);
+        continue;
+      }
+      if (moveChicken(arena, c, this.players, this.now, this.random) === 'egg' && this.eggs.length < EGG_MOST) {
+        this.eggs.push(layEgg(c, this.nextId++, this.now));
+      }
+    }
+    this.eggs = this.eggs.filter((e) => {
+      if (this.now < e.popAt) return true;
+      this.crack(e);
+      return false;
+    });
+    if (since >= CHICKEN_LASTS && this.chickens.length === 0 && this.eggs.length === 0) this.chickenSince = null;
+  }
+
+  /** An egg pops: a small blast, like a weak rocket's, that hurts anyone near and not behind a wall. */
+  private crack(e: Egg): void {
+    const arena = this.arena!;
+    const mid = e.y + 0.3;
+    this.cracks.push([round(e.x), round(e.y), round(e.z)]);
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      const damage = eggDamage(Math.hypot(p.x - e.x, p.y + 1 - mid, p.z - e.z));
+      if (damage <= 0 || !canSee(arena, e.x, mid, e.z, p.x, p.y + 1, p.z)) continue;
+      this.hurt(p, damage, 'chicken', -1);
+    }
+    this.startle(e.x, mid, e.z, EGG_BLAST * 2);
+  }
+
+  /** Every chicken on the ground within `reach` of a bang flaps off away from it. */
+  private startle(x: number, y: number, z: number, reach: number): void {
+    for (const c of this.chickens) {
+      const far = Math.hypot(c.x - x, c.y - y, c.z - z);
+      if (far > reach) continue;
+      scare(c, far > 0.1 ? Math.atan2(c.x - x, c.z - z) : c.yaw, this.now);
+    }
+  }
+
+  /** Seconds left before the last chickens vanish, or 0 once they have, while there's chicken rain; null otherwise. */
+  private chickenLeft(): number | null {
+    if (this.chickenSince === null || this.phase !== 'play') return null;
+    return round(Math.max(0, this.chickenSince + CHICKEN_LASTS - this.playTime));
   }
 
   // --- The pirate ship ---
@@ -1403,6 +1498,11 @@ export class Match {
         t.id, round(t.x), round(t.z), t.mode, round(this.now - t.since), round(t.tx), round(t.tz),
       ]) : [],
       slams: this.slams,
+      chickenRain: this.chickenLeft(),
+      chickens: this.chickens.map((c) => [c.id, round(c.x), round(c.y), round(c.z), round(c.yaw), c.mode]),
+      eggs: this.eggs.map((e) => [e.id, round(e.x), round(e.y), round(e.z), round(Math.max(0, e.popAt - this.now))]),
+      cracks: this.cracks,
+      puffs: this.puffs,
       solo: this.solo,
       test: Object.keys(this.test).length > 0,
     };
