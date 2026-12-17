@@ -405,10 +405,11 @@ Whether it comes and when are picked at random when the map is built (`pigeonMom
 - **Flapping:** every 4–7 s (`PIGEON_FLAP_EVERY`) it lifts its wings for 0.6 s
   (`PIGEON_FLAP_WARN`, so you can see it coming), then beats them down with a whump. The gust
   blows everyone within 32 units of its middle (`PIGEON_GUST_REACH`, counting height) who isn't
-  behind a wall from it, away from it across the ground. Right next to it you slide about 3.6
-  units (`PIGEON_GUST`, fading like the sasquatch's knock back), less further out, and nothing
-  past 32. It never does damage, but it can blow you off its roof (no fall damage) or a little
-  way across the zone's edge. Anyone it blows sees "💨 Whoosh! Blown by the pigeon!".
+  behind a wall from it, away from it across the ground. Right next to it you're thrown about
+  12 units (`PIGEON_GUST`, fading like the sasquatch's knock back), less further out (about 4–6
+  from the street 15–20 away), and nothing past 32. A push that big is taken in short steps
+  (`SHOVE_STEP`), so it can't carry you through a wall. It never does damage, but it can blow
+  you off its roof (no fall damage) or well across the zone's edge. Anyone it blows sees "💨 Whoosh! Blown by the pigeon!".
 - **Scaring it off:** shots, shotgun pellets, rockets (their blast counts from the nearest bit
   of it) and flames all scare it. It takes 400 (`PIGEON_HP`): about 5 s of SMG fire alone, or 5
   sniper shots, much less with friends. Each hit ruffles its feathers, puffs a few loose ones
@@ -1025,6 +1026,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
 | `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm or forced low gravity turn up (beta test options) |
+| `match.ts` | `SHOVE_STEP` | 0.5: a knock back that moves you further than this in a tick is split into steps this long, so it can't carry you through a wall |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -1051,7 +1053,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `pigeon.ts` | `PIGEON_ARRIVE` / `PIGEON_LEAVE` / `PIGEON_FLY_FROM` / `PIGEON_FLY_UP` / `PIGEON_STAYS` | 4 s / 4 s / 120 / 50 up / 60 s after landing |
 | `pigeon.ts` | `PIGEON_HEIGHT` / `PIGEON_RADIUS` / `PIGEON_HP` | 9 / 3.2 / 400 |
 | `pigeon.ts` | `PIGEON_FLAP_EVERY` / `PIGEON_FLAP_WARN` / `PIGEON_FLAP_LASTS` | 4–7 s / 0.6 s / 1.4 s |
-| `pigeon.ts` | `PIGEON_GUST_REACH` / `PIGEON_GUST` | 32 / 18 a second up close, fading to nothing at 32 (about 3.6 units up close) |
+| `pigeon.ts` | `PIGEON_GUST_REACH` / `PIGEON_GUST` | 32 / 60 a second up close, fading to nothing at 32 (about 12 units up close, 4–6 at 15–20 away) |
 | `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, shotgun, sniper and RPG 1 each / lands 3 out from the wall |
 | `cues.ts` | `COO_EARSHOT` / `COO_CLOSE` / `COO_VOLUME` / `COO_GAP` / `COO_JITTER` | 110 / 15 / 0.04 to 0.4 / 2.6 s / ±35% |
 | `bot.ts` | `PIGEON_WATCH` / `PIGEON_WATCH_FROM` | 90 / 8 past where the loot lands |

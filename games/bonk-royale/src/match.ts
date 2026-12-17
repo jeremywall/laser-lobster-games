@@ -84,6 +84,8 @@ export const ZONE_DRIFT = 74;
 const ZONE_FINAL_HURTS = 6.25;
 
 const DT = TICK_MS / 1000;
+/** The furthest anyone moves in one go across the ground; bigger moves in a tick are split up. */
+const SHOVE_STEP = 0.5;
 
 export interface Fighter extends Body, Flight {
   id: string;
@@ -494,8 +496,15 @@ export class Match {
       const [dx, dz] = listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0];
       if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
-      // Bounce pads only work once the fight is on.
-      const pad = stepFlight(arena, p, p, mx, mz, DT, this.now, this.phase === 'play', this.gravity());
+      // A strong shove (a pigeon's gust) carries you a few units a tick: take it in short steps
+      // so it can't carry you through a wall or fence. Plain walking is always one step.
+      const steps = Math.max(1, Math.ceil((Math.hypot(mx, mz) * WALK_SPEED * DT) / SHOVE_STEP));
+      let pad = -1;
+      for (let i = 0; i < steps; i++) {
+        // Bounce pads only work once the fight is on.
+        const hit = stepFlight(arena, p, p, mx, mz, DT / steps, this.now, this.phase === 'play', this.gravity());
+        if (pad < 0) pad = hit;
+      }
       if (pad >= 0) this.bounces.push([p.id, pad]);
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
