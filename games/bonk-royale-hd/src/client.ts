@@ -5,6 +5,7 @@ import type { Arena } from './arena.ts';
 import { pullOut, readView, shoulderOffset, THIRD_FOCUS, THIRD_INSIDE } from './camera.ts';
 import type { View } from './camera.ts';
 import { createControls } from './controls.ts';
+import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
 import { cuesFor, dancing, gravityChange } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
@@ -2541,6 +2542,9 @@ export const game: ClientGame<State, Action> = {
         const mine = state.players.find((p) => p.id === me);
         if (before) {
           for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+          // The controller shakes when you're shot, blown or knocked about, even for no damage.
+          const shake = controls.pad ? rumbleFor(state, me) : null;
+          if (shake) shakePads(shake);
           incoming.note(before, state, me, now / 1000);
           // Your own bounces squashed their pad already, when your browser saw them.
           for (const [by, pad] of state.bounces) if (by !== me || !self) squashPad(pad);
