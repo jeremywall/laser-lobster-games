@@ -428,10 +428,12 @@ and so is the side it comes from, anywhere round the island (`tsunamiSide`).
   sea).
 - **The wave:** its front is a straight line right across the island. It comes in steadily over
   the sea and reaches the shore 10 s after the siren (`TSUNAMI_WARNING`, so 14 a second), with a
-  deep roaring whoosh. Then it sweeps over the sand and a bit inland, slowing to a stop 75 past
-  the shore (`TSUNAMI_REACH`), 125 from the middle (`TSUNAMI_END`), about 10.7 s later
-  (`TSUNAMI_LAND`). It hits the beach faster than you can run (walking is 9 a second), so the
-  warning is the time to move. Then the water drains away over 4 s (`TSUNAMI_DRAIN`).
+  deep roaring whoosh. Then it sweeps right across the whole island at the same speed, slowing
+  to a stop over its last 40 (`TSUNAMI_SLOW`) on the far beach, 20 in from the far shore
+  (`TSUNAMI_STOP`, so 180 past the middle, `TSUNAMI_END`). Crossing the land takes about 30 s
+  (`TSUNAMI_LAND`). Nowhere low down is safe: it's faster than you can run (walking is 9 a
+  second), so the warning is the time to get to high ground. Then the water drains away over 4 s
+  (`TSUNAMI_DRAIN`). (Before, it stopped 75 past the shore, 125 from the middle.)
 - **Washed away:** anyone whose feet are lower than 2 (`TSUNAMI_DEPTH`) when the front reaches
   them is caught, with a big bubbly sploosh and "🌊 Whoa! Washed away by the wave!". The wave
   carries them along just ahead of its front (`TSUNAMI_RIDE`, 0.8): they can't walk or jump, but
@@ -439,13 +441,15 @@ and so is the side it comes from, anywhere round the island (`tsunamiSide`).
   hut, a rock or a tree trunk and left more than 3 behind the front (`TSUNAMI_LOSE`), the wave lets
   them go. When it stops, everyone it's still carrying is dumped where it stopped: thrown up a
   little (`TSUNAMI_POP`, 5 a second) and tumbling for 1.2 s (`TSUNAMI_TUMBLE`), unable to walk or
-  jump while their view rolls about. A bounce pad throwing you up also gets you out of it.
+  jump while their view rolls about. A bounce pad throwing you up also gets you out of it. Carried
+  all the way, you end up on the far beach, which may be outside the zone.
 - **No damage:** it never hurts anyone, knocks anyone out or ends the game. It's chaos, not a
   kill. Its flood behind the front is shallow: stepping into it after the front has passed is safe.
-- **Staying dry:** anything with your feet 2 or more up keeps you dry: big rocks, hut roofs, the
-  lighthouse, and any hill where the ground is 2 or more up. Crates (1.5) and small rocks aren't
-  high enough. Anyone or anything the wave carries up a hill is let go once the ground there is 2
-  up: the water can't climb any higher.
+- **Staying dry:** high ground is the way to stay dry. Anything with your feet 2 or more up
+  keeps you dry: the hills (anywhere the ground is 2 or more up), big rocks, hut roofs and the
+  lighthouse. Crates (1.5) and small rocks aren't high enough. Anyone or anything the wave
+  carries up a hill (people, drops and the chest) is let go once the ground there is 2 up: the
+  water can't climb any higher.
 - **Loose things:** drops lying on the ground (what knocked-out people leave, and anything else
   dropped) get washed along too, and pop up and fall back down when it lets go. So does the
   pirates' treasure chest, if it's still on the beach: it ends up at the nearest open spot to
@@ -770,10 +774,14 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   nearest; they aim at its middle. Any gnome within 5 units (`GNOME_BACK_OFF`) and they back
   straight away from it, weaving a little; they walk twice as fast, so it never catches them
   unless they're cornered or stuck.
-- **The tsunami:** they run from it. From the siren until it stops, a bot on the ground within
-  8 (`TSUNAMI_MARGIN`) of where the wave will stop, and still ahead of its front, runs straight
-  inland, away from it, before anything else but dodging cannonballs. In tests a bot on the beach
-  gets well clear before it arrives.
+- **The tsunami:** they head for high ground. From the siren until it stops, a bot on the
+  ground within 8 (`TSUNAMI_MARGIN`) of where the wave will stop, and ahead of its front (or less
+  than 8 behind it), heads for the nearest hill at least 3 high whose middle it can reach before
+  the wave does (`highGround` in `bot.ts`), before anything else but dodging cannonballs. Once
+  the ground under it is 2.5 up (`HIGH_ENOUGH`, 0.5 above the water) it stands still there until
+  the wave has gone by, still shooting. With no such hill it runs straight away from the wave.
+  A bot already up on something high that isn't a hill (a rock, a roof) carries on as usual. In
+  tests a bot climbs the near hill and stays dry.
 - **The kraken:** they keep out of its reach and shoot it. While it's awake, a bot within 31 of
   a tentacle that's up (`KRAKEN_REACH` plus `KRAKEN_MARGIN`, 3) walks straight away from it,
   weaving a little, and one within 5.5 of a slam's shadow (`SLAM_DODGE`, the slam plus 2.5) runs
@@ -971,9 +979,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `bot.ts` | `GNOME_SHOOT` / `GNOME_BACK_OFF` | 30 / 5 |
 | `client.ts` | `GNOME_SHOW` / `CONFETTI` | 70 (lawn gnomes further off aren't drawn) / six bright colours |
 | `tsunami.ts` | `TSUNAMI_CHANCE` / `TSUNAMI_WINDOW` | 1 in 3 Island games / 30–150 s into the fight |
-| `tsunami.ts` | `TSUNAMI_FAR` / `TSUNAMI_WARNING` / `TSUNAMI_REACH` / `TSUNAMI_DRAIN` | 340 / 10 s to the shore (`TSUNAMI_SPEED` 14 a second) / 75 past the shore (`TSUNAMI_END` 125, `TSUNAMI_LAND` about 10.7 s) / 4 s |
+| `tsunami.ts` | `TSUNAMI_FAR` / `TSUNAMI_WARNING` / `TSUNAMI_DRAIN` | 340 / 10 s to the shore (`TSUNAMI_SPEED` 14 a second, the same across the land) / 4 s |
+| `tsunami.ts` | `TSUNAMI_STOP` / `TSUNAMI_SLOW` | stops 20 in from the far shore (`TSUNAMI_END` −180, `TSUNAMI_REACH` 380 over the land) / slows to a stop over its last 40 (`TSUNAMI_LAND` 30 s, steady for the first `TSUNAMI_STEADY` 24.3 s) |
 | `tsunami.ts` | `TSUNAMI_DEPTH` / `TSUNAMI_RIDE` / `TSUNAMI_LOSE` / `TSUNAMI_POP` / `TSUNAMI_TUMBLE` | feet 2 up stay dry / 0.8 ahead of the front / let go 3 behind / 5 a second up / 1.2 s |
-| `bot.ts` | `TSUNAMI_MARGIN` | 8 |
+| `bot.ts` | `TSUNAMI_MARGIN` / `HIGH_ENOUGH` | 8 / 0.5 (stops climbing once the ground is 2.5 up; only hills at least 3 high count) |
 | `kraken.ts` | `KRAKEN_CHANCE` / `KRAKEN_WINDOW` / `KRAKEN_LASTS` | 1 in 3 Island games / 30–120 s into the fight / 60 s |
 | `kraken.ts` | `KRAKEN_ARMS` / `KRAKEN_OUT` / `KRAKEN_STAGGER` / `KRAKEN_RISE` / `KRAKEN_SINK` | 4 / 203 from the middle / 0.7 s / 1.2 s / 1 s |
 | `kraken.ts` | `KRAKEN_EVERY` / `KRAKEN_WARN` / `KRAKEN_DOWN` | 1.5–3.5 s / 1.4 s / 1.2 s |
@@ -1238,8 +1247,9 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   one: the wave (a curling side-on outline extruded 460 wide, see-through blue), a white foam
   roll along its lip, and a flat see-through sheet of flood water behind it, stretched back past
   the shore. It's drawn at the server's time, like everyone in it. It grows from 2.5 tall on the
-  horizon to 7.5 as it hits the beach, shrinks to 2.5 as it stops, and collapses as the flood
-  drains and fades. While it rolls over the land, a splash of white spray is thrown up at its
+  horizon to 7.5 as it hits the beach, settles to 6 as it crosses the island, shrinks to 2.5 as
+  it slows on the far beach, and collapses as the flood drains and fades. Hills stick up through
+  the wave and the flood sheet. While it rolls over the land, a splash of white spray is thrown up at its
   foot near you every 0.15 s, from the same particle pool as the cannonball splash.
 - **The kraken** (`createKraken` in `client.ts`) is two instanced meshes for all 4 tentacles,
   made the first time there's one: 16 purple balls a tentacle (`ARM_BALLS`), shrinking from 1.5
@@ -1289,8 +1299,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   controller may do nothing; the game then carries on without it. Controllers don't rumble.
 
 - **The tsunami** has tests (when it comes, the test option, the front's timing, who it catches,
-  being washed inland without damage, high ground, drops, snagging, the cues and a bot running
-  inland) but hasn't been seen, heard or played in a browser, nor tried on a phone or Chromebook.
+  being washed across the island without damage, high ground and hills, drops, snagging, the cues,
+  a bot running away and a bot climbing a hill) but hasn't been seen, heard or played in a
+  browser, nor tried on a phone or Chromebook. Whether 30 s is a good length for it to cross, and
+  how often being dumped on the far beach leaves people outside the zone, are untried. Its spray
+  is thrown up at y = 0, so it's hidden where the front crosses a hill.
   The wave's look, the spray, the bobbing and tumbling view and the sounds are only checked by
   typechecking and the build. How it looks where its straight front runs past the round island's
   edge out over the sea hasn't been checked by eye.
@@ -1386,6 +1399,6 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. How
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
-  purpose.
+  purpose, except to get out of the tsunami's way.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.

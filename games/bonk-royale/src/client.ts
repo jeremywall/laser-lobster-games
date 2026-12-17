@@ -27,7 +27,7 @@ import { Self } from './self.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
 } from './kraken.ts';
-import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
+import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
   aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
   TICK_MS, WEAPONS,
@@ -1060,10 +1060,13 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
       // Seen from above, +z in the group points out to sea, the way the wave comes from.
       root.rotation.y = side;
       root.position.set(Math.sin(side) * front, 0, Math.cos(side) * front);
-      // It rises out of the sea on the horizon, is tallest as it hits the beach, shrinks as it slows
-      // on land, and collapses as the water drains.
+      // It rises out of the sea on the horizon, is tallest as it hits the beach, settles a little
+      // as it sweeps across the land, shrinks as it slows on the far beach, and collapses as the
+      // water drains.
+      const land = since - TSUNAMI_WARNING;
       const height = stage === 0 ? 2.5 + 5 * (since / TSUNAMI_WARNING)
-        : stage === 1 ? 7.5 - 5 * ((since - TSUNAMI_WARNING) / TSUNAMI_LAND)
+        : stage === 1 ? (land < TSUNAMI_STEADY ? 7.5 - 1.5 * (land / TSUNAMI_STEADY)
+          : 6 - 3.5 * ((land - TSUNAMI_STEADY) / (TSUNAMI_LAND - TSUNAMI_STEADY)))
           : 2.5 * (1 - (since - TSUNAMI_WARNING - TSUNAMI_LAND) / TSUNAMI_DRAIN);
       crest.visible = height > 0.05;
       crest.scale.set(1, Math.max(0.01, height), Math.max(1, height * 0.6));
