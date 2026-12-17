@@ -1,0 +1,1067 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DISCO_BPM } from './disco.ts';
+import type { PickupKind, WeaponId } from './shared.ts';
+
+/** People, weapons, and pickups, built from simple shapes. They all face +z. */
+
+const SKIN = [0xf2c9a1, 0x8d5a3b, 0xd9a272, 0x5f3b28, 0xffdcc0, 0xb97a50];
+const PANTS = [0x3b4a3a, 0x2f3b52, 0x4a3f33, 0x3d3d46];
+
+const ball = new THREE.SphereGeometry(1, 18, 14);
+const cube = new THREE.BoxGeometry(1, 1, 1);
+const rod = new THREE.CylinderGeometry(1, 1, 1, 12);
+const capsule = new THREE.CapsuleGeometry(1, 1, 6, 12);
+const cone = new THREE.ConeGeometry(1, 1, 14);
+
+type Vec = [number, number, number];
+
+const materials = new Map<string, THREE.MeshStandardMaterial>();
+/** Slightly glossy paint, shared between everything of the same colour. */
+export function paint(color: THREE.ColorRepresentation, rough = 0.7, metal = 0, glow = 0): THREE.MeshStandardMaterial {
+  const key = `${new THREE.Color(color).getHex()}/${rough}/${metal}/${glow}`;
+  let material = materials.get(key);
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
+    if (glow) {
+      material.emissive = new THREE.Color(color);
+      material.emissiveIntensity = glow;
+    }
+    materials.set(key, material);
+  }
+  return material;
+}
+
+function part(
+  parent: THREE.Object3D, shape: THREE.BufferGeometry, material: THREE.Material,
+  at: Vec, size: Vec, turn: Vec = [0, 0, 0],
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(shape, material);
+  mesh.position.set(...at);
+  mesh.scale.set(...size);
+  mesh.rotation.set(...turn);
+  mesh.castShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function pivot(parent: THREE.Object3D, ...at: Vec): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(...at);
+  parent.add(group);
+  return group;
+}
+
+// --- Weapons ---
+
+export interface GunModel {
+  group: THREE.Group;
+  /** Where shots leave the barrel, in the gun's own space. */
+  muzzle: THREE.Vector3;
+}
+
+const along: Vec = [Math.PI / 2, 0, 0];
+
+/** A weapon held at its grip, pointing along +z. Real-ish metal with bright toy-coloured bits. */
+export function createGun(id: WeaponId): GunModel {
+  const group = new THREE.Group();
+  const dark = paint(0x2c3138, 0.38, 0.6);
+  const steel = paint(0xb4bcc6, 0.22, 0.9);
+  const grip = paint(0x1a1c20, 0.85);
+  const orange = paint(0xff8a1f, 0.45);
+  let muzzle: Vec = [0, 0.06, 0.6];
+  if (id === 'smg') {
+    part(group, cube, dark, [0, 0.06, 0.1], [0.085, 0.12, 0.42]);
+    part(group, cube, steel, [0, 0.13, 0.1], [0.05, 0.025, 0.38]);
+    for (let i = 0; i < 6; i++) part(group, cube, dark, [0, 0.145, -0.06 + i * 0.065], [0.055, 0.012, 0.03]);
+    part(group, rod, dark, [0, 0.075, 0.38], [0.04, 0.18, 0.04], along);
+    part(group, rod, steel, [0, 0.075, 0.5], [0.022, 0.12, 0.022], along);
+    part(group, rod, orange, [0, 0.075, 0.565], [0.026, 0.02, 0.026], along);
+    part(group, cube, grip, [0, -0.06, 0.0], [0.06, 0.17, 0.075], [0.28, 0, 0]);
+    part(group, cube, dark, [0, -0.1, 0.17], [0.045, 0.2, 0.07], [-0.18, 0, 0]);
+    part(group, cube, orange, [0, -0.06, 0.32], [0.05, 0.12, 0.05], [0.15, 0, 0]);
+    part(group, cube, steel, [0, 0.17, 0.27], [0.012, 0.05, 0.02]);
+    part(group, cube, steel, [0, 0.165, -0.05], [0.04, 0.04, 0.02]);
+    for (const side of [-1, 1]) part(group, rod, steel, [side * 0.025, 0.07, -0.12], [0.01, 0.1, 0.01], along);
+    part(group, cube, grip, [0, 0.07, -0.17], [0.05, 0.06, 0.02]);
+    muzzle = [0, 0.075, 0.58];
+  } else if (id === 'shotgun') {
+    const wood = paint(0x9a5d33, 0.55);
+    part(group, rod, steel, [0, 0.09, 0.4], [0.034, 0.72, 0.034], along);
+    part(group, rod, dark, [0, 0.03, 0.34], [0.03, 0.56, 0.03], along);
+    part(group, cube, wood, [0, 0.03, 0.32], [0.085, 0.085, 0.22]);
+    for (let i = 0; i < 5; i++) part(group, cube, paint(0x6e3f20, 0.6), [0, 0.03, 0.23 + i * 0.045], [0.09, 0.09, 0.012]);
+    part(group, cube, dark, [0, 0.05, 0.03], [0.09, 0.13, 0.22]);
+    part(group, ball, orange, [0, 0.13, 0.75], [0.012, 0.012, 0.012]);
+    part(group, cube, grip, [0, -0.05, -0.04], [0.05, 0.1, 0.05], [0.4, 0, 0]);
+    part(group, cube, wood, [0, -0.02, -0.24], [0.075, 0.14, 0.34], [0.14, 0, 0]);
+    part(group, cube, grip, [0, -0.05, -0.42], [0.078, 0.17, 0.03], [0.14, 0, 0]);
+    muzzle = [0, 0.09, 0.76];
+  } else if (id === 'sniper') {
+    const body = paint(0x4a6b47, 0.6, 0.15);
+    part(group, cube, body, [0, 0.03, 0.12], [0.08, 0.11, 0.56]);
+    part(group, rod, steel, [0, 0.06, 0.66], [0.02, 0.64, 0.02], along);
+    part(group, cube, dark, [0, 0.06, 0.98], [0.045, 0.04, 0.07]);
+    part(group, rod, dark, [0, 0.17, 0.1], [0.038, 0.3, 0.038], along);
+    part(group, rod, dark, [0, 0.17, 0.27], [0.05, 0.06, 0.05], along);
+    part(group, rod, dark, [0, 0.17, -0.06], [0.045, 0.05, 0.045], along);
+    part(group, rod, paint(0x6fd3ff, 0.05, 0.3, 0.6), [0, 0.17, 0.3], [0.04, 0.005, 0.04], along);
+    for (const z of [0.02, 0.18]) part(group, cube, steel, [0, 0.12, z], [0.03, 0.06, 0.03]);
+    part(group, rod, steel, [0.06, 0.08, -0.02], [0.012, 0.08, 0.012], [0, 0, Math.PI / 2]);
+    part(group, ball, steel, [0.1, 0.08, -0.02], [0.02, 0.02, 0.02]);
+    for (const side of [-1, 1]) part(group, rod, dark, [side * 0.03, -0.01, 0.55], [0.01, 0.22, 0.01], [Math.PI / 2 - 0.15, 0, 0]);
+    part(group, cube, grip, [0, -0.06, -0.02], [0.05, 0.14, 0.06], [0.3, 0, 0]);
+    part(group, cube, body, [0, 0, -0.32], [0.07, 0.16, 0.32]);
+    part(group, cube, orange, [0, -0.01, -0.49], [0.074, 0.17, 0.03]);
+    muzzle = [0, 0.06, 1.02];
+  } else if (id === 'rpg') {
+    const tube = paint(0x5d6b3a, 0.65, 0.1);
+    part(group, rod, tube, [0, 0.12, 0.1], [0.075, 1.05, 0.075], along);
+    for (const z of [-0.3, 0.1, 0.5]) part(group, rod, dark, [0, 0.12, z], [0.082, 0.04, 0.082], along);
+    part(group, cone, tube, [0, 0.12, -0.49], [0.11, 0.14, 0.11], [-Math.PI / 2, 0, 0]);
+    part(group, rod, paint(0xd94a3a, 0.45), [0, 0.12, 0.7], [0.05, 0.12, 0.05], along);
+    part(group, cone, paint(0xd94a3a, 0.45), [0, 0.12, 0.86], [0.1, 0.22, 0.1], along);
+    part(group, cube, grip, [0, -0.04, 0.02], [0.05, 0.17, 0.06], [0.2, 0, 0]);
+    part(group, cube, grip, [0, -0.03, 0.32], [0.05, 0.14, 0.06]);
+    part(group, cube, dark, [0.09, 0.2, 0.18], [0.04, 0.09, 0.12]);
+    part(group, rod, paint(0xff4d4d, 0.1, 0, 1), [0.09, 0.22, 0.25], [0.012, 0.005, 0.012], along);
+    muzzle = [0, 0.12, 0.98];
+  } else {
+    const tank = paint(0xff7a1a, 0.4, 0.3);
+    part(group, rod, tank, [0, 0.0, -0.06], [0.09, 0.38, 0.09], along);
+    for (let i = 0; i < 4; i++) part(group, rod, i % 2 ? paint(0x111111, 0.6) : paint(0xffd23f, 0.5), [0, 0.0, -0.18 + i * 0.07], [0.093, 0.035, 0.093], along);
+    part(group, ball, tank, [0, 0, -0.25], [0.09, 0.09, 0.06]);
+    part(group, rod, steel, [0, 0.1, 0.32], [0.03, 0.5, 0.03], along);
+    part(group, rod, dark, [0, 0.1, 0.58], [0.052, 0.1, 0.052], along);
+    for (let i = 0; i < 3; i++) part(group, rod, dark, [0, 0.1, 0.2 + i * 0.08], [0.04, 0.02, 0.04], along);
+    part(group, rod, grip, [0, 0.05, 0.12], [0.015, 0.14, 0.015], [0.8, 0, 0]);
+    part(group, cube, grip, [0, -0.07, 0.12], [0.05, 0.15, 0.06]);
+    part(group, cube, grip, [0, -0.02, 0.38], [0.045, 0.11, 0.05]);
+    part(group, ball, paint(0x4fd3ff, 0.2, 0, 1.4), [0, 0.1, 0.64], [0.022, 0.022, 0.022]);
+    muzzle = [0, 0.1, 0.64];
+  }
+  return { group, muzzle: new THREE.Vector3(...muzzle) };
+}
+
+// --- People ---
+
+export interface PersonModel {
+  group: THREE.Group;
+  /** Turns the arms and weapon to look up or down. */
+  aim: THREE.Group;
+  /** `dance` is 0 to 1: how much they're dancing, out in a disco storm. */
+  pose(p: { stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number }): void;
+  /** Where the weapon's barrel ends, in the world. */
+  muzzle(target: THREE.Vector3): THREE.Vector3;
+}
+
+/** A googly eye. Its pupil rolls around inside and settles at the bottom, like a real one. */
+function googlyEye(head: THREE.Object3D, x: number) {
+  const r = 0.052;
+  const eye = pivot(head, x, 0.035, 0.118);
+  part(eye, ball, paint(0xffffff, 0.15), [0, 0, 0], [r, r, r * 0.55]);
+  part(eye, rod, paint(0xdddddd, 0.3), [0, 0, -0.01], [r * 1.08, 0.012, r * 1.08], along);
+  const pupil = part(eye, ball, paint(0x111111, 0.2), [0, -r * 0.45, r * 0.42], [r * 0.5, r * 0.5, r * 0.2]);
+  const at = new THREE.Vector2(0, -0.45);
+  const speed = new THREE.Vector2();
+  return (dt: number, shake: number) => {
+    // Pulled down, slowed by friction, and knocked about by running and getting hit.
+    speed.y -= 9 * dt;
+    speed.x += (Math.random() - 0.5) * shake * dt * 60;
+    speed.y += (Math.random() - 0.45) * shake * dt * 60;
+    speed.multiplyScalar(Math.exp(-3 * dt));
+    at.addScaledVector(speed, dt);
+    if (at.length() > 0.55) {
+      at.setLength(0.55);
+      // Bounce off the rim, losing most of the speed.
+      const out = at.clone().normalize();
+      speed.addScaledVector(out, -1.6 * speed.dot(out));
+    }
+    pupil.position.set(at.x * r, at.y * r, r * 0.42);
+  };
+}
+
+/** A silly hat in the player's colour, different for each player. Returns something to call every frame. */
+function hat(head: THREE.Object3D, kind: number, team: THREE.Material): (dt: number) => void {
+  const white = paint(0xf6f3ea, 0.8);
+  switch (kind % 6) {
+    case 1: {
+      // A propeller beanie.
+      part(head, ball, team, [0, 0.05, -0.01], [0.168, 0.14, 0.172]);
+      part(head, cube, team, [0, 0.02, 0.15], [0.22, 0.02, 0.1]);
+      part(head, rod, paint(0x888888, 0.3, 0.8), [0, 0.22, 0], [0.012, 0.08, 0.012]);
+      const spinner = pivot(head, 0, 0.26, 0);
+      part(spinner, cube, paint(0xff3b3b, 0.5), [0.1, 0, 0], [0.2, 0.012, 0.05], [0.3, 0, 0]);
+      part(spinner, cube, paint(0x3b8bff, 0.5), [-0.1, 0, 0], [0.2, 0.012, 0.05], [-0.3, 0, 0]);
+      part(spinner, ball, paint(0xffd23f, 0.4), [0, 0, 0], [0.025, 0.025, 0.025]);
+      return (dt) => { spinner.rotation.y += dt * 14; };
+    }
+    case 2: {
+      // A party hat with spots and a pompom.
+      part(head, cone, team, [0, 0.33, -0.02], [0.13, 0.36, 0.13], [-0.12, 0, 0.1]);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const y = 0.22 + (i % 2) * 0.1;
+        const r = 0.105 - (y - 0.15) * 0.3;
+        part(head, ball, white, [Math.cos(a) * r + 0.01, y, Math.sin(a) * r - 0.01], [0.018, 0.018, 0.018]);
+      }
+      part(head, ball, white, [0.035, 0.51, -0.05], [0.045, 0.045, 0.045]);
+      return () => {};
+    }
+    case 3: {
+      // A viking helmet with horns.
+      part(head, ball, team, [0, 0.06, -0.01], [0.175, 0.15, 0.18]);
+      part(head, rod, paint(0xb8bcc2, 0.3, 0.8), [0, 0.01, 0], [0.178, 0.03, 0.183]);
+      const horn = paint(0xf2e6c8, 0.5);
+      for (const side of [-1, 1]) {
+        part(head, cone, horn, [side * 0.19, 0.12, 0], [0.04, 0.12, 0.04], [0, 0, -side * 1.1]);
+        part(head, cone, horn, [side * 0.245, 0.21, 0], [0.025, 0.1, 0.025], [0, 0, -side * 0.2]);
+      }
+      return () => {};
+    }
+    case 4: {
+      // A cowboy hat.
+      part(head, rod, team, [0, 0.1, 0], [0.3, 0.015, 0.27]);
+      part(head, rod, team, [0, 0.18, 0], [0.13, 0.15, 0.12]);
+      part(head, rod, paint(0x3a2a1c, 0.7), [0, 0.13, 0], [0.135, 0.03, 0.125]);
+      return () => {};
+    }
+    case 5: {
+      // A big puffy chef's hat.
+      part(head, rod, team, [0, 0.13, 0], [0.16, 0.1, 0.16]);
+      for (const [x, z] of [[0.06, 0.05], [-0.07, 0.04], [0.0, -0.07], [0.0, 0.0]]) {
+        part(head, ball, team, [x!, 0.27, z!], [0.12, 0.1, 0.12]);
+      }
+      return () => {};
+    }
+    default: {
+      // A helmet, with goggles pushed up.
+      part(head, ball, team, [0, 0.06, -0.01], [0.175, 0.15, 0.18]);
+      part(head, cube, team, [0, 0.03, 0.13], [0.3, 0.035, 0.1]);
+      part(head, rod, paint(0x6fd3ff, 0.1, 0.3), [-0.05, 0.13, 0.13], [0.045, 0.04, 0.045], along);
+      part(head, rod, paint(0x6fd3ff, 0.1, 0.3), [0.05, 0.13, 0.13], [0.045, 0.04, 0.045], along);
+      part(head, rod, paint(0x222222, 0.6), [0, 0.13, 0.0], [0.17, 0.02, 0.165]);
+      return () => {};
+    }
+  }
+}
+
+/** A player, in their own colour. \`look\` picks their skin, trousers and hat. */
+export function createPerson(color: string, look: number): PersonModel {
+  const group = new THREE.Group();
+  const team = paint(color, 0.55);
+  const skin = paint(SKIN[look % SKIN.length]!, 0.6);
+  const pants = paint(PANTS[look % PANTS.length]!, 0.92);
+  const boots = paint(0x2b2520, 0.75);
+  const strap = paint(0x2a2d33, 0.7);
+  const shirt = paint(0xe9e3d3, 0.92);
+  const pouch = paint(0x4a5236, 0.9);
+
+  // Body: shirt, a vest in their colour with pouches, a belt with a buckle, and a backpack.
+  part(group, capsule, shirt, [0, 1.18, 0], [0.22, 0.22, 0.16]);
+  part(group, capsule, team, [0, 1.2, 0], [0.235, 0.16, 0.175]);
+  for (const x of [-0.11, 0, 0.11]) part(group, cube, pouch, [x, 1.1, 0.17], [0.09, 0.11, 0.05]);
+  part(group, capsule, pants, [0, 0.9, 0], [0.21, 0.1, 0.15], [0, 0, Math.PI / 2]);
+  part(group, cube, strap, [0, 0.96, 0], [0.45, 0.07, 0.31]);
+  part(group, cube, paint(0xd9b23a, 0.3, 0.8), [0, 0.96, 0.157], [0.07, 0.05, 0.01]);
+  part(group, capsule, paint(0x55613f, 0.9), [0, 1.24, -0.24], [0.17, 0.12, 0.09]);
+  part(group, cube, paint(0x45502f, 0.9), [0, 1.08, -0.32], [0.22, 0.1, 0.06]);
+  for (const side of [-1, 1]) part(group, cube, strap, [side * 0.12, 1.3, 0], [0.05, 0.3, 0.36]);
+  part(group, rod, skin, [0, 1.47, 0], [0.065, 0.1, 0.065]);
+
+  const head = pivot(group, 0, 1.6, 0);
+  part(head, ball, skin, [0, 0, 0], [0.15, 0.17, 0.155]);
+  part(head, ball, skin, [0, -0.025, 0.155], [0.03, 0.035, 0.03]);
+  for (const side of [-1, 1]) part(head, ball, skin, [side * 0.15, 0, 0], [0.025, 0.045, 0.03]);
+  // A big goofy grin.
+  part(head, ball, paint(0x5a1f1f, 0.6), [0, -0.085, 0.12], [0.06, 0.022, 0.03]);
+  const eyes = [googlyEye(head, -0.06), googlyEye(head, 0.06)];
+  const hatTick = hat(head, look, team);
+
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(group, side * 0.12, 0.92, 0);
+    part(leg, capsule, pants, [0, -0.25, 0], [0.085, 0.3, 0.085]);
+    const knee = pivot(leg, 0, -0.47, 0);
+    part(knee, capsule, pants, [0, -0.2, 0], [0.075, 0.24, 0.075]);
+    part(knee, ball, pants, [0, 0, 0.04], [0.07, 0.06, 0.05]);
+    part(knee, cube, boots, [0, -0.41, 0.05], [0.13, 0.1, 0.26]);
+    part(knee, cube, paint(0x15120f, 0.9), [0, -0.455, 0.05], [0.14, 0.03, 0.28]);
+    return { leg, knee };
+  });
+
+  // The arms and weapon turn together to aim up and down.
+  const aim = pivot(group, 0, 1.38, 0);
+  for (const [side, at, turn] of [
+    [1, [0.2, -0.1, 0.12], [-1.25, 0, 0.35]],
+    [-1, [-0.12, -0.08, 0.2], [-1.4, 0, -0.6]],
+  ] as const) {
+    part(aim, capsule, team, [side * 0.22, -0.02, 0.02], [0.085, 0.085, 0.085]);
+    part(aim, capsule, shirt, at as Vec, [0.06, 0.26, 0.06], turn as Vec);
+  }
+  const hands = pivot(aim, 0.03, -0.14, 0.36);
+  const glove = paint(0x2b2520, 0.8);
+  part(hands, ball, glove, [0.04, -0.02, -0.06], [0.052, 0.052, 0.052]);
+  part(hands, ball, glove, [-0.02, 0, 0.12], [0.052, 0.052, 0.052]);
+  const guns = new Map<WeaponId, GunModel>();
+  let held: GunModel | null = null;
+  let last = performance.now();
+
+  return {
+    group,
+    aim,
+    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0 }) {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const swing = Math.sin(stride * 1.7) * pace * 0.75;
+      // Dancing: a bounce on every beat, hips swaying and a knee bend, the gun waved side to side.
+      const beat = (now / 1000) * (DISCO_BPM / 60) * Math.PI;
+      const groove = airborne ? 0 : dance;
+      legs.forEach(({ leg, knee }, i) => {
+        const side = i ? 1 : -1;
+        leg.rotation.x = airborne ? -0.5 + side * 0.25 : side * swing - groove * 0.25 * Math.abs(Math.sin(beat));
+        knee.rotation.x = airborne ? 0.7 : Math.max(0, -side * swing) * 1.1 + groove * 0.5 * Math.abs(Math.sin(beat));
+      });
+      group.position.y = -groove * 0.08 * Math.abs(Math.sin(beat));
+      group.rotation.y = groove * 0.3 * Math.sin(beat / 2);
+      aim.rotation.x = -pitch * 0.85;
+      aim.rotation.z = groove * 0.35 * Math.sin(beat / 2);
+      head.rotation.x = -pitch * 0.4;
+      head.rotation.z = groove * 0.2 * Math.sin(beat);
+      group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1);
+      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5;
+      for (const eye of eyes) eye(dt, shake);
+      hatTick(dt);
+      let gun = guns.get(weapon);
+      if (!gun) {
+        gun = createGun(weapon);
+        gun.group.position.set(0.04, -0.1, 0.32);
+        guns.set(weapon, gun);
+        aim.add(gun.group);
+      }
+      if (held !== gun) {
+        if (held) held.group.visible = false;
+        gun.group.visible = true;
+        held = gun;
+      }
+    },
+    muzzle(target) {
+      if (!held) return group.localToWorld(target.set(0, 1.4, 0.6));
+      return held.group.localToWorld(target.copy(held.muzzle));
+    },
+  };
+}
+
+// --- Pickups ---
+
+/** A pickup floating over the ground. Weapons show the weapon; the rest have their own shapes. */
+export function createPickup(kind: PickupKind): THREE.Group {
+  const group = new THREE.Group();
+  const item = pivot(group, 0, 0, 0);
+  item.name = 'item';
+  const ringColor = kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
+  if (kind === 'health') {
+    part(item, cube, paint(0xf7f7f2, 0.5), [0, 0, 0], [0.62, 0.42, 0.42]);
+    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0, 0, 0.215], [0.36, 0.11, 0.01]);
+    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0, 0, 0.215], [0.11, 0.36, 0.01]);
+    part(item, cube, paint(0x888888, 0.6), [0, 0.25, 0], [0.24, 0.06, 0.08]);
+  } else if (kind === 'shield') {
+    part(item, capsule, paint(0x4fc3ff, 0.15, 0.1, 0.9), [0, 0, 0], [0.18, 0.3, 0.18]);
+    part(item, rod, paint(0xdfe8ef, 0.3, 0.7), [0, 0.38, 0], [0.09, 0.12, 0.09]);
+  } else if (kind === 'armor') {
+    const vest = paint(0x4b5563, 0.6, 0.3);
+    part(item, cube, vest, [0, 0, 0], [0.55, 0.6, 0.22]);
+    part(item, cube, paint(0xffd34f, 0.4, 0.4, 0.4), [0, 0.12, 0.115], [0.4, 0.08, 0.01]);
+    for (const side of [-1, 1]) part(item, cube, vest, [side * 0.18, 0.36, 0], [0.12, 0.14, 0.2]);
+  } else {
+    const gun = createGun(kind);
+    gun.group.scale.setScalar(1.5);
+    gun.group.rotation.y = Math.PI / 2;
+    gun.group.position.x = 0.3;
+    item.add(gun.group);
+  }
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.55, 0.75, 28).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.75, depthWrite: false }),
+  );
+  ring.position.y = -0.95;
+  group.add(ring);
+  return group;
+}
+
+/** The bounce pads' colour: a hot pink nothing else on the maps uses. */
+export const PAD_COLOR = 0xff3fc8;
+
+/**
+ * A bounce pad: a squat trampoline with a glowing pink mat, a ring round it, and a faint
+ * beam of light above it so it's easy to spot from a distance. `radius` is how far it reaches.
+ * The 'spring' part squashes when someone bounces (see client.ts), and 'near' holds the parts
+ * only worth drawing close up.
+ */
+export function createPad(radius: number): THREE.Group {
+  const group = new THREE.Group();
+  const near = pivot(group, 0, 0, 0);
+  near.name = 'near';
+  part(near, rod, paint(0x2b3445, 0.5, 0.6), [0, 0.12, 0], [radius + 0.2, 0.24, radius + 0.2]);
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    part(near, rod, paint(0xffd23f, 0.35, 0.5), [Math.sin(angle) * (radius + 0.25), 0.2, Math.cos(angle) * (radius + 0.25)], [0.1, 0.4, 0.1]);
+  }
+  const spring = pivot(near, 0, 0.26, 0);
+  spring.name = 'spring';
+  part(spring, rod, paint(PAD_COLOR, 0.35, 0, 0.6), [0, 0.06, 0], [radius - 0.1, 0.12, radius - 0.1]);
+  part(spring, rod, paint(0xffffff, 0.3, 0, 0.8), [0, 0.125, 0], [0.45, 0.01, 0.45]);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(radius + 0.45, radius + 0.85, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: PAD_COLOR, transparent: true, opacity: 0.8, depthWrite: false }),
+  );
+  ring.name = 'ring';
+  ring.position.y = 0.04;
+  near.add(ring);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.55, radius * 0.9, 14, 16, 1, true).translate(0, 7, 0),
+    new THREE.MeshBasicMaterial({
+      color: PAD_COLOR, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    }),
+  );
+  beam.name = 'beam';
+  group.add(beam);
+  return group;
+}
+
+/** A name that floats over someone's head and stays the same size on screen. */
+export function createLabel(text: string, color: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d')!;
+  const font = '800 44px "Nunito Variable", sans-serif';
+  g.font = font;
+  canvas.width = Math.ceil(g.measureText(text).width) + 36;
+  canvas.height = 64;
+  g.font = font;
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 12;
+  g.strokeStyle = '#04182a';
+  g.strokeText(text, 18, 34);
+  g.fillStyle = color;
+  g.fillText(text, 18, 34);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  // Hidden behind walls like everything else, so names don't give away where people hide.
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, fog: false }));
+  label.scale.set((0.04 * canvas.width) / canvas.height, 0.04, 1);
+  return label;
+}
+
+// --- The surprise invasion ---
+
+export interface AlienModel {
+  group: THREE.Group;
+  /** `pace` is 0 standing to 1 running. `hp` is from 0 to 1. Call it every frame. */
+  pose(p: { stride: number; pace: number; hp: number; floating: boolean; time: number }): void;
+  /** Where the laser gun's tip is, in the world. */
+  muzzle(target: THREE.Vector3): THREE.Vector3;
+}
+
+/** A little green alien with a big head, big black eyes, and a laser gun. About 1.5 tall. */
+export function createAlien(): AlienModel {
+  const group = new THREE.Group();
+  const skin = paint(0x6fdc4a, 0.5);
+  const suit = paint(0xb4bcc6, 0.3, 0.8);
+  const eye = paint(0x050505, 0.05, 0.3);
+  const glow = paint(0x7dff6a, 0.3, 0, 1.6);
+
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(group, side * 0.09, 0.42, 0);
+    part(leg, capsule, skin, [0, -0.2, 0], [0.06, 0.24, 0.06]);
+    part(leg, ball, suit, [0, -0.4, 0.04], [0.075, 0.045, 0.11]);
+    return leg;
+  });
+  part(group, capsule, suit, [0, 0.62, 0], [0.16, 0.2, 0.13]);
+  part(group, rod, paint(0x2c3138, 0.4, 0.6), [0, 0.5, 0], [0.165, 0.04, 0.135]);
+  part(group, rod, skin, [0, 0.83, 0], [0.04, 0.08, 0.04]);
+
+  const head = pivot(group, 0, 1.12, 0);
+  part(head, ball, skin, [0, 0.02, 0], [0.3, 0.27, 0.27]);
+  part(head, ball, skin, [0, -0.13, 0.08], [0.16, 0.12, 0.16]);
+  // Big black almond eyes, tilted up at the outside.
+  for (const side of [-1, 1]) part(head, ball, eye, [side * 0.13, -0.02, 0.21], [0.1, 0.06, 0.05], [0, side * 0.35, side * 0.5]);
+  part(head, cube, paint(0x2b6a1f, 0.6), [0, -0.17, 0.22], [0.05, 0.008, 0.01]);
+  const antennae = [-1, 1].map((side) => {
+    const stalk = pivot(head, side * 0.1, 0.22, 0);
+    part(stalk, rod, skin, [0, 0.08, 0], [0.012, 0.16, 0.012]);
+    part(stalk, ball, glow, [0, 0.17, 0], [0.035, 0.035, 0.035]);
+    stalk.rotation.z = -side * 0.35;
+    return stalk;
+  });
+
+  // Both arms hold the laser gun out in front.
+  const arms = pivot(group, 0, 0.74, 0);
+  for (const side of [-1, 1]) part(arms, capsule, skin, [side * 0.11, -0.04, 0.13], [0.035, 0.12, 0.035], [-1.3, 0, -side * 0.4]);
+  const gun = pivot(arms, 0, -0.06, 0.3);
+  part(gun, rod, suit, [0, 0, 0.05], [0.04, 0.26, 0.04], along);
+  for (const z of [-0.02, 0.06, 0.14]) part(gun, rod, paint(0x2c3138, 0.4, 0.6), [0, 0, z], [0.055, 0.015, 0.055], along);
+  part(gun, cube, paint(0x2c3138, 0.4, 0.6), [0, -0.06, -0.04], [0.03, 0.1, 0.04], [0.3, 0, 0]);
+  part(gun, ball, glow, [0, 0, 0.2], [0.04, 0.04, 0.04]);
+  const tip = new THREE.Vector3(0, 0, 0.22);
+
+  return {
+    group,
+    pose({ stride, pace, hp, floating, time }) {
+      const swing = Math.sin(stride * 2.4) * pace * 0.8;
+      legs.forEach((leg, i) => { leg.rotation.x = floating ? 0.25 : (i ? swing : -swing); });
+      head.rotation.z = Math.sin(time * 3) * 0.06 + (1 - hp) * 0.15 * Math.sin(time * 9);
+      antennae.forEach((a, i) => { a.rotation.x = Math.sin(time * 5 + i) * 0.25 + swing * 0.3; });
+      group.position.y = floating ? Math.sin(time * 4) * 0.05 : Math.abs(Math.sin(stride * 2.4)) * pace * 0.05;
+    },
+    muzzle(target) {
+      return gun.localToWorld(target.copy(tip));
+    },
+  };
+}
+
+// --- The Suburbs' garden gnomes ---
+
+/**
+ * A garden gnome, about 0.95 tall and facing +z: a tall red pointy hat, a round pink face with
+ * a button nose, a big white beard, a blue coat with a belt, and brown boots. It's one shape with
+ * the colours painted on its corners, so lots of them can be drawn at once (see client.ts).
+ */
+export function createGnomeGeometry(): THREE.BufferGeometry {
+  const lowBall = new THREE.SphereGeometry(1, 10, 8);
+  const lowCone = new THREE.ConeGeometry(1, 1, 10);
+  const lowRod = new THREE.CylinderGeometry(1, 1, 1, 10);
+  const coat = new THREE.CylinderGeometry(0.6, 1, 1, 10);
+  const bits: THREE.BufferGeometry[] = [];
+  const piece = (shape: THREE.BufferGeometry, color: number, at: Vec, size: Vec, turn: Vec = [0, 0, 0]) => {
+    const g = shape.clone();
+    g.applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size),
+    ));
+    const c = new THREE.Color(color);
+    const count = g.getAttribute('position').count;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [c.r, c.g, c.b]).flat(), 3));
+    bits.push(g);
+  };
+  for (const side of [-1, 1]) piece(lowBall, 0x5a3418, [side * 0.08, 0.05, 0.04], [0.085, 0.055, 0.13]);
+  piece(coat, 0x2f6fc8, [0, 0.27, 0], [0.2, 0.38, 0.2]);
+  piece(lowRod, 0x3a2414, [0, 0.27, 0], [0.165, 0.04, 0.165]);
+  piece(lowRod, 0xf2d04a, [0, 0.27, 0.16], [0.035, 0.05, 0.02], [Math.PI / 2, 0, 0]);
+  for (const side of [-1, 1]) {
+    piece(lowBall, 0x2f6fc8, [side * 0.16, 0.36, 0.03], [0.05, 0.11, 0.05], [0.3, 0, side * 0.4]);
+    piece(lowBall, 0xf6c7a8, [side * 0.2, 0.26, 0.07], [0.045, 0.045, 0.045]);
+  }
+  piece(lowBall, 0xf6c7a8, [0, 0.56, 0], [0.12, 0.12, 0.12]);
+  piece(lowBall, 0xffffff, [0, 0.47, 0.085], [0.125, 0.13, 0.075]);
+  piece(lowCone, 0xffffff, [0, 0.33, 0.1], [0.085, 0.16, 0.05], [Math.PI - 0.15, 0, 0]);
+  piece(lowBall, 0xffffff, [0, 0.53, 0.11], [0.1, 0.035, 0.04]);
+  piece(lowBall, 0xe98a7a, [0, 0.56, 0.12], [0.04, 0.04, 0.04]);
+  for (const side of [-1, 1]) piece(lowBall, 0x101010, [side * 0.045, 0.6, 0.105], [0.018, 0.022, 0.015]);
+  piece(lowRod, 0xd8322e, [0, 0.64, 0], [0.13, 0.04, 0.13]);
+  piece(lowCone, 0xd8322e, [0, 0.79, -0.02], [0.13, 0.32, 0.13], [-0.18, 0, 0]);
+  const merged = mergeGeometries(bits);
+  for (const g of [...bits, lowBall, lowCone, lowRod, coat]) g.dispose();
+  return merged;
+}
+
+// --- The chicken rain ---
+
+/** Paints a shape one colour on its corners, sized, turned and moved into place, ready to merge. */
+function painted(shape: THREE.BufferGeometry, color: number, at: Vec, size: Vec, turn: Vec = [0, 0, 0]): THREE.BufferGeometry {
+  const g = shape.clone();
+  g.applyMatrix4(new THREE.Matrix4().compose(
+    new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size),
+  ));
+  const c = new THREE.Color(color);
+  const count = g.getAttribute('position').count;
+  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [c.r, c.g, c.b]).flat(), 3));
+  return g;
+}
+
+/**
+ * A cartoon chicken, about 0.6 tall and facing +z, without its wings: a plump white body with a
+ * perky tail, a round head with a red comb and wattle, a yellow beak, little black eyes, and thin
+ * yellow legs. One shape with its colours painted on, so lots can be drawn at once (see client.ts).
+ */
+export function createChickenGeometry(): THREE.BufferGeometry {
+  const lowBall = new THREE.SphereGeometry(1, 10, 8);
+  const lowCone = new THREE.ConeGeometry(1, 1, 8);
+  const lowRod = new THREE.CylinderGeometry(1, 1, 1, 6);
+  const bits = [
+    painted(lowBall, 0xfafaf2, [0, 0.3, -0.02], [0.17, 0.15, 0.21]),
+    painted(lowCone, 0xf0efe4, [0, 0.4, -0.2], [0.1, 0.18, 0.06], [-0.6, 0, 0]),
+    painted(lowBall, 0xfafaf2, [0, 0.47, 0.13], [0.09, 0.09, 0.09]),
+    painted(lowCone, 0xf2a81d, [0, 0.47, 0.25], [0.035, 0.08, 0.035], [Math.PI / 2, 0, 0]),
+    painted(lowBall, 0xe02a2a, [0, 0.4, 0.2], [0.025, 0.045, 0.025]),
+    ...[-0.03, 0.01, 0.05].map((z) => painted(lowBall, 0xe02a2a, [0, 0.56, 0.12 + z], [0.022, 0.045, 0.03])),
+    ...[-1, 1].map((side) => painted(lowBall, 0x111111, [side * 0.06, 0.49, 0.19], [0.016, 0.02, 0.016])),
+    ...[-1, 1].map((side) => painted(lowRod, 0xf2a81d, [side * 0.06, 0.08, 0], [0.015, 0.16, 0.015])),
+    ...[-1, 1].map((side) => painted(lowCone, 0xf2a81d, [side * 0.06, 0.01, 0.04], [0.04, 0.08, 0.02], [Math.PI / 2, 0, 0])),
+  ];
+  const merged = mergeGeometries(bits);
+  for (const g of [...bits, lowBall, lowCone, lowRod]) g.dispose();
+  return merged;
+}
+
+/** One of a chicken's wings, the right one, hinged at its shoulder (the origin): a flat white oval out to +x. */
+export function createWingGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.SphereGeometry(1, 8, 6);
+  const wing = painted(shape, 0xeeeee2, [0.07, -0.03, -0.03], [0.09, 0.03, 0.14], [0, 0, -0.3]);
+  shape.dispose();
+  return wing;
+}
+
+/** An egg, about 0.25 tall, sitting on the ground. Its colour is set per egg (see client.ts). */
+export function createEggGeometry(): THREE.BufferGeometry {
+  const egg = new THREE.SphereGeometry(1, 12, 10);
+  // Narrower at the top, like a real one.
+  const at = egg.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const y = at.getY(i);
+    const squeeze = y > 0 ? 1 - 0.25 * y : 1;
+    at.setX(i, at.getX(i) * squeeze);
+    at.setZ(i, at.getZ(i) * squeeze);
+  }
+  egg.scale(0.09, 0.125, 0.09);
+  egg.translate(0, 0.125, 0);
+  egg.computeVertexNormals();
+  return egg;
+}
+
+export interface UfoModel {
+  group: THREE.Group;
+  /** Spins the lights and shows the beam down to the ground, which is `height` below. */
+  update(time: number, beam: number, height: number): void;
+}
+
+/** A giant flying saucer, with spinning lights round its rim and a glowing beam. They face down. */
+export function createUfo(): UfoModel {
+  const group = new THREE.Group();
+  // Only partly metal, so it stays bright even underneath, where it can't reflect the sky.
+  const hull = paint(0xc8d0da, 0.3, 0.45);
+  const dark = paint(0x7a828e, 0.4, 0.4);
+  // Lights and the beam aren't faded by fog, so the saucer is easy to spot from far off.
+  const lit = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({
+    color, fog: false, transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
+  });
+  const piece = (shape: THREE.BufferGeometry, material: THREE.Material, at: Vec, size: Vec) => {
+    const mesh = part(group, shape, material, at, size);
+    mesh.castShadow = false;
+    return mesh;
+  };
+  // Smoother than the shared shapes, because it's so big.
+  const saucer = new THREE.SphereGeometry(1, 48, 16);
+  const rim = new THREE.CylinderGeometry(1, 1, 1, 48);
+  piece(saucer, hull, [0, 0, 0], [9, 1.5, 9]);
+  piece(rim, dark, [0, 0, 0], [9.3, 0.35, 9.3]);
+  piece(ball, dark, [0, -0.9, 0], [4.5, 0.9, 4.5]);
+  piece(ball, paint(0x7fe8ff, 0.05, 0.2, 0.5), [0, 1.1, 0], [3.6, 2.6, 3.6]);
+  piece(ball, lit(0x7dff6a), [0, -1.55, 0], [2.4, 0.4, 2.4]);
+
+  const ring = new THREE.Group();
+  group.add(ring);
+  // One material per colour, shared by its bulbs, so several saucers stay cheap to draw.
+  const COLORS = [0xffe14d, 0xff4d6d, 0x4fd3ff, 0xb46bff].map((color) => lit(color));
+  const bulbs = Array.from({ length: 18 }, (_, i) => {
+    const a = (i / 18) * Math.PI * 2;
+    const bulb = new THREE.Mesh(ball, COLORS[i % COLORS.length]!);
+    bulb.position.set(Math.sin(a) * 9.05, 0.05, Math.cos(a) * 9.05);
+    bulb.scale.setScalar(0.42);
+    ring.add(bulb);
+    return bulb;
+  });
+
+  // The beam's top is at the saucer, and it's stretched down to the ground.
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.4, 6, 1, 24, 1, true).translate(0, -0.5, 0),
+    new THREE.MeshBasicMaterial({
+      color: 0x7dff6a, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false,
+      side: THREE.DoubleSide, fog: false,
+    }),
+  );
+  beam.position.y = -1.5;
+  group.add(beam);
+
+  return {
+    group,
+    update(time, level, height) {
+      ring.rotation.y = time * 1.6;
+      bulbs.forEach((bulb, i) => bulb.scale.setScalar(0.32 + 0.14 * (0.5 + 0.5 * Math.sin(time * 8 - i * 0.9))));
+      beam.visible = level > 0.01;
+      beam.scale.y = Math.max(1, height - 1.5);
+      (beam.material as THREE.MeshBasicMaterial).opacity = level * (0.16 + 0.05 * Math.sin(time * 11));
+    },
+  };
+}
+
+// --- The Forest's sasquatch ---
+
+export interface SasquatchModel {
+  group: THREE.Group;
+  /**
+   * `pace` is 0 standing to 1 running. `swipe` runs from 1 down to 0 through a swipe, and
+   * `roar` is 1 while it roars. Call it every frame.
+   */
+  pose(p: { stride: number; pace: number; swipe: number; roar: number; time: number }): void;
+}
+
+/**
+ * A big, brown, hairy sasquatch, about 3.9 tall: broad shoulders, a barrel chest, long thick
+ * arms, and big hands and feet. Cartoonish, with googly eyes like everyone else.
+ */
+export function createSasquatch(): SasquatchModel {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const fur = paint(0x6b4423, 1);
+  const shaggy = paint(0x4a2d16, 1);
+  const face = paint(0xa77b55, 0.9);
+  const sole = paint(0x3a2414, 0.9);
+  const white = paint(0xffffff, 0.3);
+  const black = paint(0x080808, 0.2);
+
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(body, side * 0.42, 1.55, 0);
+    part(leg, capsule, fur, [0, -0.7, 0], [0.3, 0.42, 0.3]);
+    // Big flat feet.
+    part(leg, ball, sole, [0, -1.47, 0.18], [0.3, 0.12, 0.5]);
+    return leg;
+  });
+  part(body, ball, fur, [0, 1.7, 0], [0.62, 0.42, 0.46]);
+  // A barrel chest and a lighter belly.
+  part(body, ball, fur, [0, 2.45, 0.05], [0.88, 0.78, 0.66]);
+  part(body, ball, face, [0, 2.25, 0.38], [0.5, 0.48, 0.32]);
+  // Broad shoulders, with a hump of fur behind.
+  part(body, ball, fur, [0, 2.95, -0.05], [1.12, 0.38, 0.56]);
+  part(body, ball, shaggy, [0, 3.0, -0.3], [0.7, 0.4, 0.4]);
+  // Tufts of shaggy hair sticking out here and there.
+  for (const [x, y, z, rx, rz] of [
+    [-0.75, 3.15, -0.15, -0.3, 0.9], [0.75, 3.15, -0.15, -0.3, -0.9], [-0.3, 2.9, -0.55, -2, 0.3], [0.3, 2.9, -0.55, -2, -0.3],
+    [0, 2.4, -0.62, -1.9, 0], [-0.8, 2.2, -0.1, 0, 1.4], [0.8, 2.2, -0.1, 0, -1.4],
+  ] as const) part(body, cone, shaggy, [x, y, z], [0.16, 0.34, 0.16], [rx, 0, rz]);
+
+  const head = pivot(body, 0, 3.22, 0.12);
+  part(head, ball, fur, [0, 0.27, 0], [0.42, 0.43, 0.4]);
+  part(head, cone, shaggy, [0, 0.72, -0.05], [0.16, 0.22, 0.16], [-0.3, 0, 0]);
+  part(head, ball, face, [0, 0.2, 0.25], [0.3, 0.27, 0.2]);
+  part(head, ball, shaggy, [0, 0.38, 0.34], [0.32, 0.07, 0.11]);
+  part(head, ball, sole, [0, 0.2, 0.45], [0.09, 0.07, 0.06]);
+  const mouth = part(head, ball, black, [0, 0.07, 0.4], [0.13, 0.035, 0.05]);
+  for (const side of [-1, 1]) {
+    part(head, ball, white, [side * 0.13, 0.29, 0.41], [0.1, 0.1, 0.06]);
+    part(head, ball, black, [side * 0.12, 0.27, 0.46], [0.045, 0.045, 0.03]);
+  }
+
+  // Long, thick arms that hang nearly to its knees, with big hands.
+  const arms = [-1, 1].map((side) => {
+    const arm = pivot(body, side * 1.02, 2.95, 0);
+    part(arm, capsule, fur, [0, -0.55, 0], [0.26, 0.32, 0.26]);
+    part(arm, capsule, fur, [0, -1.2, 0.05], [0.23, 0.26, 0.23]);
+    part(arm, cone, shaggy, [side * 0.22, -0.6, -0.08], [0.11, 0.26, 0.11], [0, 0, -side * 1.8]);
+    part(arm, ball, face, [0, -1.68, 0.08], [0.3, 0.32, 0.26]);
+    for (const f of [-1, 0, 1]) part(arm, capsule, face, [f * 0.13, -1.95, 0.12], [0.06, 0.07, 0.06]);
+    arm.rotation.z = side * 0.18;
+    return arm;
+  });
+
+  return {
+    group,
+    pose({ stride, pace, swipe, roar, time }) {
+      const swing = Math.sin(stride * 0.9) * pace;
+      legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.7; });
+      // A heavy, lumbering run: it rolls side to side and leans in.
+      body.rotation.z = Math.sin(stride * 0.9) * pace * 0.09;
+      body.rotation.x = pace * 0.18 - roar * 0.15;
+      body.position.y = Math.abs(Math.sin(stride * 0.9)) * pace * 0.18;
+      const [left, right] = arms;
+      left!.rotation.x = swing * 0.8 - roar * 2.4;
+      right!.rotation.x = -swing * 0.8 - roar * 2.4;
+      // A swipe winds the right arm high, then brings it down hard in front.
+      if (swipe > 0) right!.rotation.x = swipe > 0.6 ? -2.8 * ((1 - swipe) / 0.4) : -2.8 + 2.4 * (1 - swipe / 0.6);
+      head.rotation.x = -roar * 0.5 + Math.sin(time * 1.3) * 0.05;
+      mouth.scale.y = 0.035 + roar * 0.1 + (swipe > 0 ? 0.05 : 0);
+    },
+  };
+}
+
+export interface PigeonModel {
+  group: THREE.Group;
+  /**
+   * `wings` is 0 folded to 1 raised high. `flying` is 0 perched to 1 in the air (feet tucked,
+   * body level). `coo` is 0 to 1 as it puffs its chest and bobs its head. Call it every frame.
+   */
+  pose(p: { wings: number; flying: number; coo: number; time: number }): void;
+}
+
+/**
+ * A pigeon, 1 unit tall and facing +z, to be scaled up to the size of a building: a plump
+ * grey-blue body, a shiny green and purple neck, black bars on its wings, pink feet and
+ * googly eyes. About 25 simple shapes.
+ */
+export function createPigeon(): PigeonModel {
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const grey = paint(0x8b95aa, 0.85);
+  const dark = paint(0x6c7589, 0.85);
+  const bar = paint(0x2d2e36, 0.8);
+  const sheenGreen = paint(0x4f9a7c, 0.35, 0.3);
+  const sheenPurple = paint(0x8a5aa8, 0.35, 0.3);
+  const pink = paint(0xe07a8a, 0.7);
+  const beak = paint(0x3a3a3a, 0.5);
+  const cere = paint(0xf2efe8, 0.6);
+  const white = paint(0xffffff, 0.15);
+  const black = paint(0x111111, 0.2);
+
+  // Pink legs and toes, tucked away in flight.
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(group, side * 0.09, 0.2, 0.02);
+    part(leg, rod, pink, [0, -0.1, 0], [0.022, 0.2, 0.022]);
+    for (const turn of [-0.5, 0, 0.5]) part(leg, capsule, pink, [Math.sin(turn) * 0.05, -0.19, Math.cos(turn) * 0.05], [0.016, 0.04, 0.016], [Math.PI / 2, turn, 0]);
+    return leg;
+  });
+
+  // A plump body that slopes down to the tail, and a lighter belly.
+  part(body, ball, grey, [0, 0.44, -0.02], [0.3, 0.27, 0.42], [-0.25, 0, 0]);
+  part(body, ball, paint(0xa3adc0, 0.9), [0, 0.38, 0.1], [0.24, 0.2, 0.26]);
+  // The tail: a fan of dark feathers with a black tip.
+  part(body, ball, dark, [0, 0.36, -0.44], [0.15, 0.04, 0.22], [-0.35, 0, 0]);
+  part(body, ball, bar, [0, 0.3, -0.6], [0.14, 0.035, 0.06], [-0.35, 0, 0]);
+  // The shiny neck, green on top of purple, that puffs up when it coos.
+  const neck = pivot(body, 0, 0.6, 0.15);
+  part(neck, ball, sheenPurple, [0, -0.04, 0], [0.21, 0.17, 0.19]);
+  part(neck, ball, sheenGreen, [0, 0.06, 0.01], [0.18, 0.14, 0.16]);
+
+  const head = pivot(body, 0, 0.78, 0.2);
+  part(head, ball, dark, [0, 0, 0], [0.12, 0.12, 0.13]);
+  part(head, cone, beak, [0, -0.02, 0.17], [0.03, 0.09, 0.03], [Math.PI / 2, 0, 0]);
+  part(head, ball, cere, [0, 0.0, 0.12], [0.035, 0.025, 0.035]);
+  // Big googly eyes, one on each side, looking forward-ish.
+  const pupils = [-1, 1].map((side) => {
+    part(head, ball, white, [side * 0.085, 0.035, 0.07], [0.055, 0.055, 0.045]);
+    return part(head, ball, black, [side * 0.11, 0.02, 0.095], [0.024, 0.024, 0.02]);
+  });
+
+  // Wings hinge at the shoulders, lie along the back when folded, and swing up and out to flap.
+  const wings = [-1, 1].map((side) => {
+    const wing = pivot(body, side * 0.26, 0.56, 0.06);
+    part(wing, ball, dark, [side * 0.02, -0.24, -0.14], [0.05, 0.3, 0.34], [-0.2, 0, 0]);
+    part(wing, ball, bar, [side * 0.04, -0.27, -0.26], [0.02, 0.24, 0.04], [-0.2, 0, 0]);
+    part(wing, ball, bar, [side * 0.04, -0.27, -0.36], [0.02, 0.22, 0.035], [-0.2, 0, 0]);
+    return { wing, side };
+  });
+
+  return {
+    group,
+    pose({ wings: up, flying, coo, time }) {
+      for (const { wing, side } of wings) {
+        wing.rotation.z = side * (0.12 + up * 2.3);
+        wing.rotation.x = -up * 0.25;
+      }
+      for (const leg of legs) {
+        leg.rotation.x = flying * 1.3;
+        leg.position.y = 0.2 + flying * 0.12;
+      }
+      body.rotation.x = flying * 0.35;
+      body.position.y = flying * 0.1;
+      // Cooing: the chest swells and the head bobs back and forth.
+      neck.scale.setScalar(1 + coo * 0.18);
+      head.position.z = 0.2 + coo * Math.sin(time * 9) * 0.035;
+      head.rotation.x = coo * Math.sin(time * 9 + 1) * 0.15;
+      pupils.forEach((p, i) => { p.position.y = 0.02 + Math.sin(time * 3 + i * 2) * 0.008; });
+    },
+  };
+}
+
+// --- The pirates ---
+
+export interface ShipModel {
+  group: THREE.Group;
+  /** Where its cannons are along each side, in the ship's own space (x is out to starboard). */
+  cannons: Vec[];
+  /** Rocks it on the waves and waves its flag. Call it every frame. */
+  pose(time: number): void;
+}
+
+/**
+ * A cartoon pirate ship about 22 long, facing +z, its waterline at y 0: a round wooden hull, a
+ * cabin at the back, two masts with billowing sails, six cannons, and a black flag with a skull
+ * and crossbones up top. About 35 simple shapes.
+ */
+export function createShip(): ShipModel {
+  const group = new THREE.Group();
+  const hull = pivot(group, 0, 0, 0);
+  const wood = paint(0x7a4a26, 0.8);
+  const darkWood = paint(0x4f2e17, 0.85);
+  const gold = paint(0xe8b44a, 0.35, 0.6);
+  const sail = paint(0xf3ead2, 0.9);
+  const black = paint(0x1b1b1f, 0.6);
+  const bone = paint(0xf6f3ea, 0.5);
+  const iron = paint(0x2b2b30, 0.45, 0.6);
+
+  // The hull: a squashed egg, half under the water, with a gold stripe and a raised deck.
+  part(hull, ball, wood, [0, 0.4, 0], [3.6, 2.6, 11]);
+  part(hull, cube, gold, [0, 1.9, 0], [6.4, 0.25, 15.5]);
+  part(hull, cube, darkWood, [0, 2.2, -0.5], [6, 0.35, 16]);
+  part(hull, cone, wood, [0, 1.8, 11.3], [0.5, 4, 0.5], [Math.PI / 2 - 0.35, 0, 0]);
+  // The captain's cabin at the back, with gold windows.
+  part(hull, cube, wood, [0, 3.6, -6.2], [5.6, 2.6, 4]);
+  part(hull, cube, darkWood, [0, 5, -6.2], [6, 0.3, 4.4]);
+  for (const x of [-1.6, 0, 1.6]) part(hull, cube, paint(0xffd27a, 0.4, 0, 0.6), [x, 3.8, -8.22], [0.8, 0.8, 0.05]);
+  // Railings along the sides.
+  for (const side of [-1, 1]) part(hull, cube, darkWood, [side * 2.9, 2.7, 1.2], [0.25, 0.8, 12]);
+
+  // Three cannons a side, poking out of the hull.
+  const cannons: Vec[] = [];
+  for (const side of [-1, 1]) {
+    for (const z of [-2.5, 1, 4.5]) {
+      part(hull, rod, iron, [side * 3.4, 1.5, z], [0.32, 1.2, 0.32], [0, 0, Math.PI / 2]);
+      cannons.push([side * 4, 1.5, z]);
+    }
+  }
+
+  // Two masts with billowing sails, turned to catch the wind so they show from the side too.
+  for (const [z, h] of [[3, 15], [-2.5, 12]] as const) {
+    part(hull, rod, darkWood, [0, 2 + h / 2, z], [0.28, h, 0.28]);
+    const rig = pivot(hull, 0, 0, z);
+    rig.rotation.y = 0.6;
+    part(rig, rod, darkWood, [0, 2 + h * 0.75, 0], [0.15, 7, 0.15], [0, 0, Math.PI / 2]);
+    part(rig, ball, sail, [0, 2 + h * 0.55, 0.35], [3.3, h * 0.27, 0.55]);
+    part(rig, cube, sail, [0, 2 + h * 0.55, 0], [6.4, h * 0.48, 0.1]);
+  }
+  part(hull, ball, darkWood, [0, 13.6, 3], [0.8, 0.5, 0.8]);
+
+  // The Jolly Roger: a black flag at the top of the main mast with a skull and crossbones.
+  part(hull, rod, darkWood, [0, 17.8, 3], [0.12, 1.6, 0.12]);
+  const flag = pivot(hull, 0, 18.1, 3);
+  part(flag, cube, black, [0, 0, -1.4], [0.06, 1.8, 2.8]);
+  for (const side of [-1, 1]) {
+    part(flag, ball, bone, [side * 0.05, 0.25, -1.4], [0.03, 0.42, 0.4]);
+    part(flag, cube, bone, [side * 0.05, 0.02, -1.4], [0.03, 0.2, 0.42]);
+    part(flag, ball, black, [side * 0.07, 0.3, -1.25], [0.02, 0.1, 0.09]);
+    part(flag, ball, black, [side * 0.07, 0.3, -1.55], [0.02, 0.1, 0.09]);
+    part(flag, cube, bone, [side * 0.05, -0.45, -1.4], [0.03, 0.14, 1.3], [Math.PI / 4, 0, 0]);
+    part(flag, cube, bone, [side * 0.05, -0.45, -1.4], [0.03, 0.14, 1.3], [-Math.PI / 4, 0, 0]);
+  }
+
+  return {
+    group,
+    cannons,
+    pose(time) {
+      hull.rotation.z = Math.sin(time * 0.9) * 0.05;
+      hull.rotation.x = Math.sin(time * 0.7 + 1) * 0.025;
+      hull.position.y = Math.sin(time * 1.1) * 0.25;
+      flag.rotation.y = Math.sin(time * 3.1) * 0.25;
+    },
+  };
+}
+
+/**
+ * The pirates' treasure chest: a wooden box with gold bands, its lid open a crack to show the
+ * gold inside, and a tall gold beam above it so it's easy to spot from far away.
+ */
+export function createChest(): THREE.Group {
+  const group = new THREE.Group();
+  const wood = paint(0x8a5528, 0.75);
+  const gold = paint(0xffc93c, 0.3, 0.7, 0.25);
+  part(group, cube, wood, [0, 0.4, 0], [1.6, 0.8, 1]);
+  const lid = pivot(group, 0, 0.8, -0.5);
+  lid.rotation.x = -0.35;
+  part(lid, rod, wood, [0, 0, 0.5], [0.5, 1.6, 0.5], [0, 0, Math.PI / 2]);
+  for (const x of [-0.6, 0.6]) {
+    part(group, cube, gold, [x, 0.4, 0], [0.14, 0.84, 1.04]);
+    part(lid, rod, gold, [x, 0, 0.5], [0.52, 0.14, 0.52], [0, 0, Math.PI / 2]);
+  }
+  part(group, cube, gold, [0, 0.62, 0.52], [0.26, 0.3, 0.06]);
+  // Gold coins peeking out.
+  part(group, ball, paint(0xffd94f, 0.25, 0.8, 0.5), [0, 0.82, 0.1], [0.6, 0.15, 0.3]);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.8, 1.3, 26, 16, 1, true).translate(0, 13, 0),
+    new THREE.MeshBasicMaterial({
+      color: 0xffc93c, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    }),
+  );
+  group.add(beam);
+  return group;
+}
+
+/** A cannonball: a plain black iron ball. */
+export function createCannonball(): THREE.Mesh {
+  const mesh = new THREE.Mesh(ball, paint(0x1d1d22, 0.4, 0.6));
+  mesh.scale.setScalar(0.45);
+  mesh.castShadow = true;
+  return mesh;
+}
+
+/**
+ * Where a cannonball will land: a red ring the size of its blast with a cross in the middle,
+ * lying on the ground. The client fills it in as the cannonball comes down.
+ */
+export function createTargetMarker(radius: number): { group: THREE.Group; fill: THREE.Mesh; ring: THREE.Mesh } {
+  const group = new THREE.Group();
+  const look = (opacity: number) => new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity, depthWrite: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.35, radius, 40).rotateX(-Math.PI / 2), look(0.9));
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 40).rotateX(-Math.PI / 2), look(0.25));
+  group.add(ring, fill);
+  for (const turn of [Math.PI / 4, -Math.PI / 4]) {
+    const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.35, radius * 1.2).rotateX(-Math.PI / 2), look(0.9));
+    bar.rotation.y = turn;
+    bar.position.y = 0.01;
+    group.add(bar);
+  }
+  group.position.y = 0.06;
+  return { group, fill, ring };
+}
+
+// --- The disco storm ---
+
+export interface DiscoBallModel {
+  group: THREE.Group;
+  /** Spins the ball and sweeps its rainbow beams round, `time` in seconds. */
+  pose(time: number): void;
+}
+
+/**
+ * A giant mirror ball, about 12 across, hanging from a short chain, with six rainbow beams of
+ * light that sweep round under it. The beams are cheap see-through cones that ignore the fog.
+ */
+export function createDiscoBall(): DiscoBallModel {
+  const group = new THREE.Group();
+  const spin = new THREE.Group();
+  group.add(spin);
+  const mirror = new THREE.MeshStandardMaterial({
+    color: 0xd8dde6, roughness: 0.12, metalness: 1, flatShading: true, emissive: 0x332244, fog: false,
+  });
+  spin.add(new THREE.Mesh(new THREE.IcosahedronGeometry(6, 2), mirror));
+  const chain = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0x777777, fog: false }));
+  chain.scale.set(0.25, 14, 0.25);
+  chain.position.y = 6 + 7;
+  group.add(chain);
+  const sweep = new THREE.Group();
+  group.add(sweep);
+  const beam = new THREE.ConeGeometry(9, 80, 12, 1, true).translate(0, -40, 0);
+  const colors = [0xff3b6b, 0xffa63b, 0xfff13b, 0x3bff8a, 0x3bb8ff, 0xb83bff];
+  const beams = colors.map((color, i) => {
+    const mesh = new THREE.Mesh(beam, new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    }));
+    const arm = pivot(sweep, 0, 0, 0);
+    arm.rotation.y = (i / colors.length) * Math.PI * 2;
+    mesh.rotation.x = 0.55;
+    arm.add(mesh);
+    return mesh;
+  });
+  return {
+    group,
+    pose(time) {
+      spin.rotation.y = time * 0.6;
+      sweep.rotation.y = -time * 0.45;
+      const beat = Math.abs(Math.sin(time * (DISCO_BPM / 60) * Math.PI));
+      beams.forEach((mesh, i) => {
+        mesh.rotation.x = 0.45 + 0.25 * Math.sin(time * 0.7 + i);
+        (mesh.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.08 * beat;
+      });
+      mirror.emissive.setHSL((time * 0.15) % 1, 0.8, 0.04 + 0.08 * beat);
+    },
+  };
+}
