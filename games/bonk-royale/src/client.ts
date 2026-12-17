@@ -2522,7 +2522,7 @@ export const game: ClientGame<State, Action> = {
         const ready = left <= 0;
         trickRing.style.setProperty('--charge', trickCharge(left).toFixed(3));
         trickRing.classList.toggle('is-ready', ready);
-        setText(trickText, ready ? (controls.pad ? '□ 🎁  R2 🥧' : touch ? '🎁 or 🥧' : 'G 🎁  Click 🥧') : String(Math.ceil(left)));
+        setText(trickText, ready ? (controls.pad ? '□ 🎁  R2 🥧' : touch ? '🎁 or 🥧' : easy ? 'G 🎁  Enter 🥧' : 'G 🎁  Click 🥧') : String(Math.ceil(left)));
         if (ready && !trickRang) {
           trickRang = true;
           sounds.play('trickReady');
@@ -2534,8 +2534,10 @@ export const game: ClientGame<State, Action> = {
       setText(swapButton, ghostSelf && state.phase === 'play' ? 'Watch' : 'Swap');
       // A pie's cream covers the screen and blurs the view for a moment, then slides off.
       const creamy = clamp((creamUntil - now) / (PIE_SPLAT * 1000), 0, 1);
-      cream.style.opacity = creamy > 0 ? Math.min(1, creamy * 2.5).toFixed(2) : '0';
-      renderer.domElement.style.filter = creamy > 0 ? `blur(${(creamy * 6).toFixed(1)}px)` : '';
+      const covered = creamy > 0 ? Math.min(1, creamy * 2.5).toFixed(2) : '0';
+      if (cream.style.opacity !== covered) cream.style.opacity = covered;
+      const blur = creamy > 0 ? `blur(${(creamy * 6).toFixed(1)}px)` : '';
+      if (renderer.domElement.style.filter !== blur) renderer.domElement.style.filter = blur;
 
       bars.hidden = !alive;
       const fill = (b: ReturnType<typeof bar>, value: number, max: number) => {

@@ -302,6 +302,8 @@ export class Match {
   private splats: [string, string][] = [];
   private misses: [number, number, number][] = [];
   private tricks: [string, Trick][] = [];
+  /** Tricks played since the last tick, which go out with the next one. */
+  private played: [string, Trick][] = [];
   /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
   private chestDue: Chest | null = null;
   private looted: [string, number] | null = null;
@@ -359,7 +361,7 @@ export class Match {
     const p = this.find(id);
     if (!p?.ghost || this.phase !== 'play' || this.now < p.trickAt - 1e-6) return;
     p.trickAt = this.now + GHOST_COOLDOWN;
-    this.tricks.push([id, kind]);
+    this.played.push([id, kind]);
     if (kind === 'gift') {
       // It falls to the ground, or a roof, below.
       this.drops.push({ id: this.nextId++, kind: 'gift', x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
@@ -421,7 +423,8 @@ export class Match {
     this.looted = null;
     this.splats = [];
     this.misses = [];
-    this.tricks = [];
+    this.tricks = this.played;
+    this.played = [];
 
     if (this.phase === 'pick') {
       if (this.now >= this.phaseEnds - 1e-6 || this.now >= this.allVotedAt + PICK_SETTLE) this.start();
