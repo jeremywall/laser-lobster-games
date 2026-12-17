@@ -18,7 +18,9 @@ All of it is in how things are drawn; nothing about the rules changed.
   high-range picture, with each edge smoothed by 4 samples (`EDGE_SAMPLES`), so anything
   brighter than white keeps its brightness. Then the brightest parts glow (bloom: the sun,
   muzzle flashes, blasts, fire, tracers and lasers), ACES tone mapping brings it down to the
-  screen, and the corners darken a touch (`VIGNETTE`).
+  screen, and the corners darken a touch (`VIGNETTE`). The same last step gives colours a little
+  more richness and contrast (`SATURATION`, `CONTRAST`), leans the light parts warm and the dark
+  parts cool (`WARMTH`), and adds half a shade of noise so the sky's gradient doesn't show steps.
 - **Every device gets everything:** up to 2 pixels per screen pixel (`MOST_SHARPNESS`), with
   shadows, grass tufts and clouds always on. Bonk Royale cut these on Chromebooks and 2-core
   devices; HD doesn't. A device that can't keep up still lowers its own pixel count as it goes.
@@ -31,7 +33,14 @@ All of it is in how things are drawn; nothing about the rules changed.
   patterns only crisper, with as much anisotropic filtering as the graphics card allows, so
   roads and floors stay sharp at a slant.
 - **Grass:** tufts are over twice as thick on the lawns and the Island, and drawn out to 95
-  units (70).
+  units (70). They're lit from above like the lawn they grow on, so a tuft with the sun behind
+  it is green, not a dark smudge.
+- **Wind** (`sway` in `world.ts`, added for issue #169): tree tops and grass tufts sway, the
+  tips the most, neighbours together, with slow gusts rolling across the map. It's done on the
+  graphics card, and tree shadows sway with them.
+- **The sea** (the Island): a second, smaller set of ripples drifts across the first, so the
+  water doesn't look tiled, and white foam (`foam()` in `textures.ts`) washes in and out where
+  the waves meet the sand.
 - **Light from fire:** muzzle flashes and blasts light up what's round them with real lights,
   and so does your own gun when it fires. There are always 4 of these lights, switched off
   when not in use, so the graphics card never has to rebuild its shaders mid-fight. Flashes,
@@ -42,6 +51,9 @@ All of it is in how things are drawn; nothing about the rules changed.
 | `hd.ts` | `EDGE_SAMPLES` / `MOST_SHARPNESS` | 4 / 2 |
 | `hd.ts` | `BLOOM_THRESHOLD` / `BLOOM_STRENGTH` / `BLOOM_RADIUS` | 2.2 / 0.55 / 0.45 |
 | `hd.ts` | `VIGNETTE` | 0.28 |
+| `hd.ts` | `SATURATION` / `CONTRAST` / `WARMTH` | 1.12 / 1.06 / 0.025 |
+| `world.ts` | `LEAF_SWAY` / `GRASS_SWAY` (units at the tips) | 0.16 / 0.08 |
+| `world.ts` | `FOAM_WASH` (share of the foam's width) | 0.12 |
 | `textures.ts` | `TEXTURE_SCALE` | 2 |
 | `client.ts` | `GLOW` (in `createEffects`) | 4 |
 | `world.ts` | sun shadow map / reach | 4096 / ±80 |
@@ -1253,6 +1265,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   which also shows up as reflections in glass, car paint, water and gun metal. Then bloom, ACES
   tone mapping and a vignette (see "What HD adds"), and fog that suits each map.
 - **Sky:** a per-pixel gradient with a glowing sun, and puffy clouds that drift slowly round.
+- **Wind and waves** move on the graphics card: tree tops and grass tufts are bent in their
+  shaders (`sway` in `world.ts`, with a matching shadow material for tree tops), and the sea's
+  shader mixes in a second, smaller drift of its ripples. The shore's foam is one ring 7 units
+  wide whose see-through pattern slides in and out with the waves.
 - **Silly bits:** rubber ducks sit on some rooftop air conditioners, some car roofs and every
   fountain.
 - **People** (`models.ts`) are built from simple shapes. Everyone has googly eyes whose pupils
@@ -1335,9 +1351,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 
 ## Known issues
 
-- **HD's speed is untried.** It was only seen in a headless browser drawing in software (the
-  Forest, with bots): the sky, clouds, shadows, bloom and vignette drew with no errors. It hasn't
-  been played on a real computer, phone or Chromebook. It will be much slower than Bonk Royale on
+- **HD's speed is untried.** It was first seen in a headless browser drawing in software (the
+  Forest, with bots): the sky, clouds, shadows, bloom and vignette drew with no errors. Issue
+  #169 says it looks great on a phone; how fast it runs there and on Chromebooks hasn't been
+  measured. The wind, the sea's second ripples, the foam and the colour step (1.1.0) were only
+  seen still, in a headless browser (the Island's shore and a Forest slope); how the swaying
+  and the washing foam look in motion, and whether the colours are too strong, are untried. It will be much slower than Bonk Royale on
   modest devices: 4096 shadows, edge smoothing, bloom and twice the pixels all cost. Bloom
   strength, how bright flashes and blasts light things up, and the vignette are first guesses.
 - **HD and Bonk Royale share the "easy controls" setting** saved in the browser

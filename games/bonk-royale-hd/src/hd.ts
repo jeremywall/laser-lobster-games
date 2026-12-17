@@ -8,8 +8,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 /**
  * HD: how each frame is finished off. The world and the gun in your hands are drawn into a
  * high-range, edge-smoothed picture first, so things brighter than white stay brighter than
- * white. Then the brightest parts glow, colours are mapped down to the screen, and the corners
- * are darkened a touch.
+ * white. Then the brightest parts glow, colours are mapped down to the screen, given a little
+ * more colour and contrast, the corners are darkened a touch, and a faint dither hides banding in
+ * the sky.
  */
 
 /** How many samples smooth each edge. */
@@ -22,9 +23,19 @@ export const BLOOM_STRENGTH = 0.55;
 export const BLOOM_RADIUS = 0.45;
 /** How much the corners of the screen darken, 0 for none. */
 export const VIGNETTE = 0.28;
+/** How much richer colours are than they'd be, 1 for no change. */
+export const SATURATION = 1.12;
+/** How much stronger the contrast is, 1 for no change. */
+export const CONTRAST = 1.06;
+/** Light parts lean warm and dark parts cool, by this much (0 for none). */
+export const WARMTH = 0.025;
 
-const Vignette = {
-  uniforms: { tDiffuse: { value: null }, amount: { value: VIGNETTE } },
+/** The last step: colour, contrast, the vignette and a dither, all in one cheap pass. */
+const Finish = {
+  uniforms: {
+    tDiffuse: { value: null }, amount: { value: VIGNETTE }, saturation: { value: SATURATION },
+    contrast: { value: CONTRAST }, warmth: { value: WARMTH },
+  },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() {
@@ -34,12 +45,22 @@ const Vignette = {
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform float amount;
+    uniform float saturation;
+    uniform float contrast;
+    uniform float warmth;
     varying vec2 vUv;
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
+      float light = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      c.rgb = mix(vec3(light), c.rgb, saturation);
+      c.rgb = (c.rgb - 0.5) * contrast + 0.5;
+      c.rgb += vec3(1.0, 0.2, -1.0) * warmth * (light - 0.5);
       vec2 d = vUv - 0.5;
       c.rgb *= 1.0 - amount * smoothstep(0.25, 0.75, length(d) * 1.2);
-      gl_FragColor = c;
+      // Half a shade of noise, so the sky's smooth gradient doesn't show steps.
+      float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+      c.rgb += (noise - 0.5) / 255.0;
+      gl_FragColor = vec4(clamp(c.rgb, 0.0, 1.0), c.a);
     }`,
 };
 
@@ -65,8 +86,8 @@ export function createPipeline(
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM_STRENGTH, BLOOM_RADIUS, BLOOM_THRESHOLD);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  const vignette = new ShaderPass(Vignette);
-  composer.addPass(vignette);
+  const finish = new ShaderPass(Finish);
+  composer.addPass(finish);
 
   return {
     render(hands) {
@@ -81,7 +102,7 @@ export function createPipeline(
     },
     dispose() {
       bloom.dispose();
-      vignette.dispose();
+      finish.dispose();
       composer.dispose();
       target.dispose();
     },
