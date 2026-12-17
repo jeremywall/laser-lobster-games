@@ -103,7 +103,8 @@ It never merges pull requests a person opens, or the "Release to prod" pull requ
 GitHub's own auto-merge can't wait for checks; this workflow does the waiting instead.
 
 It merges with the workflow's own `GITHUB_TOKEN`, and a merge made that way starts no other
-workflows. So it also clears the issue's `harness:` label, as `harness-cleanup.yml` would, and
+workflows and doesn't close the issues the pull request links. So it also closes those issues
+(with a "Closed by #n" comment), clears their `harness:` labels, as `harness-cleanup.yml` would, and
 starts `release-pr.yml` itself. The merge doesn't start a harness run, which the Claude action would
 refuse as started by a workflow; the waiting run in the queue (see "The queue") starts instead.
 
