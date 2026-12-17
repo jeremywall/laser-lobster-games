@@ -8,6 +8,7 @@ import { manifest as kittyDungeon } from '@lobster/kitty-dungeon/manifest';
 import { manifest as turdToss } from '@lobster/turd-toss/manifest';
 import { manifest as roadRascals } from '@lobster/road-rascals/manifest';
 import { manifest as bonkRoyale } from '@lobster/bonk-royale/manifest';
+import { manifest as bonkRoyaleHd } from '@lobster/bonk-royale-hd/manifest';
 import { manifest as paintParty } from '@lobster/paint-party/manifest';
 import { manifest as icebergSumo } from '@lobster/iceberg-sumo/manifest';
 import { manifest as inputTest } from '@lobster/input-test/manifest';
@@ -25,6 +26,7 @@ export const games: GameEntry[] = [
   { manifest: paintParty, load: () => import('@lobster/paint-party/client') },
   { manifest: roadRascals, load: () => import('@lobster/road-rascals/client') },
   { manifest: turdToss, load: () => import('@lobster/turd-toss/client') },
+  { manifest: bonkRoyaleHd, load: () => import('@lobster/bonk-royale-hd/client') },
   { manifest: bonkRoyale, load: () => import('@lobster/bonk-royale/client') },
   { manifest: bonkCity, load: () => import('@lobster/bonk-city/client') },
   { manifest: bonkHideSeek, load: () => import('@lobster/bonk-hide-seek/client') },

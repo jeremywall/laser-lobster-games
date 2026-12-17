@@ -209,6 +209,9 @@ importers:
       '@lobster/bonk-royale':
         specifier: workspace:*
         version: link:../../games/bonk-royale
+      '@lobster/bonk-royale-hd':
+        specifier: workspace:*
+        version: link:../../games/bonk-royale-hd
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -260,6 +263,9 @@ importers:
       '@lobster/bonk-royale':
         specifier: workspace:*
         version: link:../../games/bonk-royale
+      '@lobster/bonk-royale-hd':
+        specifier: workspace:*
+        version: link:../../games/bonk-royale-hd
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -337,6 +343,19 @@ importers:
         version: 0.187.0
 
   games/bonk-royale:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+
+  games/bonk-royale-hd:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
