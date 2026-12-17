@@ -1,5 +1,6 @@
 import { DISCO_WARN } from './disco.ts';
 import { LOW_GRAVITY_LASTS } from './gravity.ts';
+import { TSUNAMI_WARNING } from './tsunami.ts';
 import type { PlayerView, State } from './shared.ts';
 
 /** Something worth making a noise about. Your own shots play the moment you fire, so they aren't here. */
@@ -9,7 +10,8 @@ export type Cue =
   | 'pigeon' | 'flap' | 'squawk' | 'flutter' | 'shanty' | 'cannon' | 'whistle' | 'splash' | 'treasure' | 'bell'
   | 'disco' | 'discoSoon' | 'discoOver'
   | 'floaty' | 'thunk'
-  | 'gnomes' | 'boop' | 'freeze';
+  | 'gnomes' | 'boop' | 'freeze'
+  | 'siren' | 'surge' | 'washed';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -30,6 +32,16 @@ export function gravityChange(before: State, after: State): 'start' | 'end' | nu
   const crossed = (when: number) => before.at < when && after.at >= when;
   if (crossed(low)) return 'start';
   if (crossed(low + LOW_GRAVITY_LASTS * 1000)) return 'end';
+  return null;
+}
+
+/** Whether the tsunami's siren sounded ('siren') or its wave reached the shore ('surge') between two updates, or null. */
+export function tsunamiChange(before: State, after: State): 'siren' | 'surge' | null {
+  const wave = after.tsunami;
+  if (!wave) return null;
+  const crossed = (when: number) => before.at < when && after.at >= when;
+  if (!before.tsunami) return 'siren';
+  if (crossed(wave[0] + TSUNAMI_WARNING * 1000)) return 'surge';
   return null;
 }
 
@@ -71,6 +83,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   const gravity = gravityChange(before, after);
   if (gravity === 'start') cues.add('floaty');
   if (gravity === 'end') cues.add('thunk');
+  // And the tsunami: a siren as it appears on the horizon, and a roar as it crashes onto the beach.
+  const wave = tsunamiChange(before, after);
+  if (wave) cues.add(wave);
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
@@ -107,6 +122,8 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (fresh.some(([, , , , x, , z]) => Math.hypot(x - mine.x, z - mine.z) < WHISTLE_EARSHOT)) cues.add('whistle');
   if (after.booms.some(([x, , z, by]) => by === 'pirates' && near(x, z))) cues.add('splash');
   if (after.looted?.[0] === me) cues.add('treasure');
+  // The tsunami catching you, or anyone near, is a big watery sploosh.
+  if (after.washes.some((id) => id === me || after.players.some((p) => p.id === id && near(p.x, p.z)))) cues.add('washed');
   // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
   if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');

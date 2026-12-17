@@ -31,6 +31,8 @@ game's details panel, and it's beside the game's name at the top while playing.
   knockout (see "The giant pigeon").
 - **The pirate ship** never counts as standing, and a cannonball knockout is nobody's (see "The
   pirate ship").
+- **The tsunami** never hurts anyone, never counts as standing, and never ends the game (see
+  "The tsunami").
 - **Garden gnomes** never count as standing, popping one isn't a knockout, and a gnome knockout
   is nobody's (see "The gnome uprising").
 - **The disco storm** only heals, never ends the game by itself, and doesn't change who wins
@@ -390,6 +392,45 @@ Whether it comes and when are picked at random when the map is built (`pirateMom
 - **Others:** if UFOs come in the same game, their aliens ignore the ship and the cannonballs
   don't hurt them.
 
+### The tsunami
+
+A surprise in about **1 Island game in 3** (`TSUNAMI_CHANCE`). Other maps never have one. Whether
+it comes and when are picked at random when the map is built (`tsunamiMoment` in `tsunami.ts`),
+and so is the side it comes from, anywhere round the island (`tsunamiSide`).
+
+- **When:** at a random moment between 30 s and 150 s into the fight (`TSUNAMI_WINDOW`). It can
+  come in the same game as the pirate ship; the ship just rides it out.
+- **Heads-up:** a cartoon siren wails up and down three times over a wash of surf, everyone sees
+  "🌊 Tsunami warning! Get to high ground!", and a big wave rises out of the sea on the horizon,
+  340 out (`TSUNAMI_FAR`). While it's coming in and rolling over the land, a blue "🌊 Tsunami!"
+  label shows under the zone timer, and the minimap shows its front as a thick blue line with a
+  pulsing white edge, the flood shaded behind it (pulled in to the map's edge while it's out at
+  sea).
+- **The wave:** its front is a straight line right across the island. It comes in steadily over
+  the sea and reaches the shore 10 s after the siren (`TSUNAMI_WARNING`, so 14 a second), with a
+  deep roaring whoosh. Then it sweeps over the sand and a bit inland, slowing to a stop 75 past
+  the shore (`TSUNAMI_REACH`), 125 from the middle (`TSUNAMI_END`), about 10.7 s later
+  (`TSUNAMI_LAND`). It hits the beach faster than you can run (walking is 9 a second), so the
+  warning is the time to move. Then the water drains away over 4 s (`TSUNAMI_DRAIN`).
+- **Washed away:** anyone whose feet are lower than 2 (`TSUNAMI_DEPTH`) when the front reaches
+  them is caught, with a big bubbly sploosh and "🌊 Whoa! Washed away by the wave!". The wave
+  carries them along just ahead of its front (`TSUNAMI_RIDE`, 0.8): they can't walk or jump, but
+  they can still look about and shoot. Their view bobs, and others see them sway. Snagged on a
+  hut, a rock or a tree trunk and left more than 3 behind the front (`TSUNAMI_LOSE`), the wave lets
+  them go. When it stops, everyone it's still carrying is dumped where it stopped: thrown up a
+  little (`TSUNAMI_POP`, 5 a second) and tumbling for 1.2 s (`TSUNAMI_TUMBLE`), unable to walk or
+  jump while their view rolls about. A bounce pad throwing you up also gets you out of it.
+- **No damage:** it never hurts anyone, knocks anyone out or ends the game. It's chaos, not a
+  kill. Its flood behind the front is shallow: stepping into it after the front has passed is safe.
+- **Staying dry:** anything with your feet 2 or more up keeps you dry: big rocks, hut roofs and
+  the lighthouse. Crates (1.5) and small rocks aren't high enough.
+- **Loose things:** drops lying on the ground (what knocked-out people leave, and anything else
+  dropped) get washed along too, and pop up and fall back down when it lets go. So does the
+  pirates' treasure chest, if it's still on the beach: it ends up at the nearest open spot to
+  where it stopped. The map's own pickups stay where they are.
+- **Others:** aliens (UFOs can come on any map) aren't washed along: it only moves people, drops
+  and the chest.
+
 ### The gnome uprising
 
 A surprise in about **1 Suburbs game in 3** (`GNOME_CHANCE`). Other maps never have one. Whether
@@ -511,6 +552,7 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
 | Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), but only on the Island; the panel says so when the map isn't Island. Never keeps it away. |
 | Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), but only in the City; the panel says so when the map isn't City. Never keeps it away. |
 | Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, but only in the Suburbs; the panel says so when the map isn't Suburbs. Never keeps them asleep. |
+| Tsunami | Random (default), Never, Always | Always sounds its siren `TEST_SOON` (10 s) into the fight (it hits the beach 10 s later), but only on the Island; the panel says so when the map isn't Island. Never keeps it away. |
 | Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
 | Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
 
@@ -590,6 +632,10 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   nearest; they aim at its middle. Any gnome within 5 units (`GNOME_BACK_OFF`) and they back
   straight away from it, weaving a little; they walk twice as fast, so it never catches them
   unless they're cornered or stuck.
+- **The tsunami:** they run from it. From the siren until it stops, a bot on the ground within
+  8 (`TSUNAMI_MARGIN`) of where the wave will stop, and still ahead of its front, runs straight
+  inland, away from it, before anything else but dodging cannonballs. In tests a bot on the beach
+  gets well clear before it arrives.
 - **The disco storm:** they use it. While it's on, being outside the circle counts as safe as
   long as the time left is more than 1.5 times what they need to walk back in, plus 5 s
   (`DISCO_HURRY`). When they're down 10 health or 5 shield, they go and dance 10 units out past
@@ -639,6 +685,10 @@ the next to work out what happened:
 - the garden gnomes coming alive (a chorus of squeaky giggles and a bouncy little march, heard by
   everyone), one popping by your hand, on you, or within 70 units (a squeaky rubber-toy boop and
   a papery burst), and the rest freezing (a falling slide and a stony clunk, heard by everyone)
+- the tsunami's siren (a cartoon siren wailing up and down three times over a wash of surf,
+  heard by everyone) and its wave crashing onto the beach (a long, deep, roaring whoosh, heard by
+  everyone). Both play when the state's `at` passes the moment, like low gravity. It catching you
+  or anyone within 70 units is a big bubbly sploosh with a little run of bloops.
 - the disco storm starting (a funky rising sweep and a bright chord), 10 s before it ends (three
   falling beeps), and ending (a record scratch), all heard by everyone
 - low gravity starting (a dreamy swoop up with twinkly bells, heard by everyone) and ending (a
@@ -713,7 +763,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced disco storm or forced low gravity turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced disco storm or forced low gravity turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -759,6 +809,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `gnomes.ts` | `GNOME_DROP_CHANCE` / `GNOME_DROP_KINDS` | 4 in 10 / health 3, shield 3, armor 2 |
 | `bot.ts` | `GNOME_SHOOT` / `GNOME_BACK_OFF` | 30 / 5 |
 | `client.ts` | `GNOME_SHOW` / `CONFETTI` | 70 (lawn gnomes further off aren't drawn) / six bright colours |
+| `tsunami.ts` | `TSUNAMI_CHANCE` / `TSUNAMI_WINDOW` | 1 in 3 Island games / 30–150 s into the fight |
+| `tsunami.ts` | `TSUNAMI_FAR` / `TSUNAMI_WARNING` / `TSUNAMI_REACH` / `TSUNAMI_DRAIN` | 340 / 10 s to the shore (`TSUNAMI_SPEED` 14 a second) / 75 past the shore (`TSUNAMI_END` 125, `TSUNAMI_LAND` about 10.7 s) / 4 s |
+| `tsunami.ts` | `TSUNAMI_DEPTH` / `TSUNAMI_RIDE` / `TSUNAMI_LOSE` / `TSUNAMI_POP` / `TSUNAMI_TUMBLE` | feet 2 up stay dry / 0.8 ahead of the front / let go 3 behind / 5 a second up / 1.2 s |
+| `bot.ts` | `TSUNAMI_MARGIN` | 8 |
+| `client.ts` | `WAVE_WIDTH` | 460 (the island and a bit) |
 | `disco.ts` | `DISCO_CHANCE` / `DISCO_STAGES` | 1 in 5 games, any map / the 2nd or 3rd zone stage |
 | `disco.ts` | `DISCO_HEAL` / `DISCO_SHIELD` / `DISCO_WARN` / `DISCO_BPM` | 5 health / 3 shield a second / 10 s / 120 |
 | `bot.ts` | `DISCO_DIP` / `DISCO_HURRY` | 10 / 5 s |
@@ -838,6 +893,17 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   marker), `chest` ([x, z], or null) and `looted` (who opened it this tick, and the weapon). A
   landing is a blast in `booms` by `'pirates'`, and its damage shows in `hits` and `outs` by
   `'pirates'`, so it isn't anyone's knockout.
+- **The tsunami** is all on the server too: `tsunami.ts` has when it comes (`tsunamiMoment`),
+  where its front is any moment after the siren (`frontAt`, with `tsunamiStage`), who it catches
+  (`isCaught`: low down and within a few units of the front) and the carry (`carry`, which moves
+  something up to the front a little at a time, pushing it out of walls as it goes, and says when
+  it's snagged). `Match` sounds the siren, then each tick (`flood`) catches and carries people,
+  drops and the chest, and dumps them when it stops (`dump`, `release`). Each fighter has `washed`
+  (0 dry, 1 carried, 2 tumbling until `tumbleUntil`); unless it's 0, `moveFighter` ignores their
+  walking and jumping. Each state carries `tsunami` ([when the siren sounded, in `at` units, its
+  side], from the siren until it has drained, or null), `washes` (who it caught this tick), and
+  each player's `washed`. Everything else about it follows from those two numbers, the same way
+  in every browser.
 - **The gnome uprising** is all on the server too: the lawn gnomes are in the arena (`gnomes`,
   placed by `placeGnomes` in `arena.ts` after everything else, so adding them moved nothing),
   and `gnomes.ts` has when it comes (`gnomeMoment`), who wakes (`wakeGnomes`), their minds
@@ -884,6 +950,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   taking (its clock, less the offset, plus the lag) and uses the same `gravityAt` against the
   state's `lowGravity` start, so it changes gravity at the same moment as the server. Because the
   start is sent 1 s ahead, a jump that crosses the start (or the end) lands where the server says.
+- **The tsunami** is predicted too, once the server says it's carrying you: each step your
+  browser runs the same `carry` against `frontAt` at the server's time for that step (worked out
+  like low gravity's), and while you're carried or tumbling it doesn't walk you or let you jump.
+  Being caught shows up a moment late (when the server's answer arrives), and is blended in like
+  any other correction.
 - **Your shots** are drawn at once in your browser (tracers, sparks, flash, kick and sound),
   checked against the map and against where you see everyone. Damage only comes from the
   server.
@@ -946,6 +1017,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   map cost one draw. Live and frozen gnomes are a second instanced mesh of up to 10; their waddle
   (a side to side rock and bob) and their wake-up wiggle are worked out from how far each has
   moved. Confetti is particles from a third pool, like smoke but solid.
+- **The tsunami** (`createTsunami` in `client.ts`) is three meshes, made the first time there's
+  one: the wave (a curling side-on outline extruded 460 wide, see-through blue), a white foam
+  roll along its lip, and a flat see-through sheet of flood water behind it, stretched back past
+  the shore. It's drawn at the server's time, like everyone in it. It grows from 2.5 tall on the
+  horizon to 7.5 as it hits the beach, shrinks to 2.5 as it stops, and collapses as the flood
+  drains and fades. While it rolls over the land, a splash of white spray is thrown up at its
+  foot near you every 0.15 s, from the same particle pool as the cannonball splash.
 - **The disco ball** (`createDiscoBall` in `models.ts`) is a faceted mirror sphere, a chain and six
   see-through additive cones that ignore the fog: 8 meshes, made the first time there's a disco
   storm and hidden afterwards. The rainbow zone wall is the same wall with its colour changed.
@@ -963,7 +1041,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it.
+  treasure chest, the tsunami's front, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -972,6 +1050,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
 
 ## Known issues
+
+- **The tsunami** has tests (when it comes, the test option, the front's timing, who it catches,
+  being washed inland without damage, high ground, drops, snagging, the cues and a bot running
+  inland) but hasn't been seen, heard or played in a browser, nor tried on a phone or Chromebook.
+  The wave's look, the spray, the bobbing and tumbling view and the sounds are only checked by
+  typechecking and the build. How it looks where its straight front runs past the round island's
+  edge out over the sea hasn't been checked by eye.
 
 - **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
   the cooldown, being shot while gliding, the boing cue, and a bot using one) but haven't been

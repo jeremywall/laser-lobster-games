@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
-import { buildArena, canSee, PAD_RADIUS, rayHit } from './arena.ts';
+import { buildArena, canSee, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
@@ -23,6 +23,7 @@ import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { Self } from './self.ts';
+import { along, carry, frontAt, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
   aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
   TICK_MS, WEAPONS,
@@ -140,6 +141,9 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       root.visible = true;
       root.position.set(at.x, at.y, at.z);
       root.rotation.y = at.yaw;
+      // Washed along by the tsunami they bob and sway; dumped, they tumble about.
+      const tumble = view.washed === 2 ? 0.7 : view.washed === 1 ? 0.25 : 0;
+      root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4));
       person.pose({
         stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
       });
@@ -696,6 +700,85 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
   };
 }
 
+/** How wide the tsunami is drawn: right across the island and a bit more. */
+const WAVE_WIDTH = 2 * SHORE + 60;
+
+/**
+ * The Island's tsunami: a big cartoon wave with a white foamy lip, rolling in across the whole
+ * island from one side, with flood water behind it that drains away at the end. Three meshes and
+ * a little spray, so it's cheap to draw on phones.
+ */
+function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffects>) {
+  // The wave's side-on shape: from the sea behind it (-) up to its crest and curling over its face, which is at 0.
+  const shape = new THREE.Shape();
+  const outline: [number, number][] = [
+    [-10.4, 0], [-6.4, 0.5], [-3.4, 0.88], [-1.4, 1], [-0.2, 0.92], [0.4, 0.72], [0, 0.55], [-0.3, 0.42], [-0.2, 0.2], [0.2, 0],
+  ];
+  outline.forEach(([u, v], i) => (i === 0 ? shape.moveTo(u, v) : shape.lineTo(u, v)));
+  // Extruded across the island, then turned so it runs along x, with its face towards -z.
+  const body = new THREE.ExtrudeGeometry(shape, { depth: WAVE_WIDTH, bevelEnabled: false, curveSegments: 1 })
+    .rotateY(Math.PI / 2).translate(-WAVE_WIDTH / 2, 0, 0);
+  const wave = new THREE.Mesh(body, new THREE.MeshStandardMaterial({
+    color: 0x2b8fd6, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
+  }));
+  const foam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.16, WAVE_WIDTH, 6, 1).rotateZ(Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+  );
+  foam.position.set(0, 0.95, 0.2);
+  const crest = new THREE.Group();
+  crest.add(wave, foam);
+  // The flood water behind it: a flat sheet from its foot back out to sea.
+  const sheet = new THREE.Mesh(
+    new THREE.PlaneGeometry(WAVE_WIDTH, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5),
+    new THREE.MeshStandardMaterial({ color: 0x3aa0e0, roughness: 0.15, transparent: true, opacity: 0.7, depthWrite: false }),
+  );
+  const root = new THREE.Group();
+  root.add(crest, sheet);
+  root.visible = false;
+  scene.add(root);
+  let sprayed = 0;
+  return {
+    /** `since` is seconds since the siren, `side` the way it comes from. (x, z) is where you are, for the spray. */
+    draw(since: number, side: number, x: number, z: number, time: number) {
+      const stage = tsunamiStage(since);
+      root.visible = stage < 3;
+      if (stage === 3) return;
+      const front = frontAt(since);
+      // Seen from above, +z in the group points out to sea, the way the wave comes from.
+      root.rotation.y = side;
+      root.position.set(Math.sin(side) * front, 0, Math.cos(side) * front);
+      // It rises out of the sea on the horizon, is tallest as it hits the beach, shrinks as it slows
+      // on land, and collapses as the water drains.
+      const height = stage === 0 ? 2.5 + 5 * (since / TSUNAMI_WARNING)
+        : stage === 1 ? 7.5 - 5 * ((since - TSUNAMI_WARNING) / TSUNAMI_LAND)
+          : 2.5 * (1 - (since - TSUNAMI_WARNING - TSUNAMI_LAND) / TSUNAMI_DRAIN);
+      crest.visible = height > 0.05;
+      crest.scale.set(1, Math.max(0.01, height), Math.max(1, height * 0.6));
+      crest.position.y = -0.6 + Math.sin(time * 2.2) * 0.1;
+      // The flood behind it reaches back past the shore, and drains away at the end.
+      const back = SHORE + 30 - front;
+      sheet.visible = back > 0;
+      sheet.scale.z = Math.max(1, back);
+      const drained = stage === 2 ? (since - TSUNAMI_WARNING - TSUNAMI_LAND) / TSUNAMI_DRAIN : 0;
+      sheet.position.y = 0.35 * (1 - drained) - 0.6 * drained + 0.08;
+      (sheet.material as THREE.MeshStandardMaterial).opacity = 0.7 * (1 - drained);
+      // White spray thrown up along its foot, near you, while it's rolling over the land.
+      const near = along(side + Math.PI / 2, x, z);
+      if (stage === 1 && time - sprayed > 0.15) {
+        sprayed = time;
+        const across = near + (Math.random() - 0.5) * 60;
+        const sx = Math.sin(side) * (front - 1) + Math.sin(side + Math.PI / 2) * across;
+        const sz = Math.cos(side) * (front - 1) + Math.cos(side + Math.PI / 2) * across;
+        effects.splash(sx, 0, sz);
+      }
+    },
+    hide() {
+      root.visible = false;
+    },
+  };
+}
+
 /** A glowing green laser bolt, pointing along +z. */
 function createLaser(): THREE.Group {
   const group = new THREE.Group();
@@ -808,6 +891,8 @@ export const game: ClientGame<State, Action> = {
     // The Suburbs' garden gnomes, made with the map, and where the live ones are this frame.
     let gnomeView: ReturnType<typeof createGnomes> | null = null;
     let gnomeSpots = new Map<number, Spot & { mode: number }>();
+    // The Island's tsunami, made the first time there's one.
+    let tsunami: ReturnType<typeof createTsunami> | null = null;
     // The disco storm's mirror ball, made the first time there's one.
     let discoBall: ReturnType<typeof createDiscoBall> | null = null;
 
@@ -914,6 +999,7 @@ export const game: ClientGame<State, Action> = {
     const pigeonLabel = el('nr-zone is-pigeon', status);
     const gnomeLabel = el('nr-zone is-gnomes', status);
     const pirateLabel = el('nr-zone is-pirates', status);
+    const tsunamiLabel = el('nr-zone is-tsunami', status);
     const discoLabel = el('nr-zone is-disco', status);
     const gravityLabel = el('nr-zone is-gravity', status);
     const testLabel = el('nr-zone is-test', status);
@@ -1081,7 +1167,8 @@ export const game: ClientGame<State, Action> = {
         if (press === 'jump' || press === 'next') watchNext();
         return;
       }
-      if (press === 'jump' && latest.phase === 'play' && self.jump()) send({ press: 'jump' });
+      const dry = latest.players.find((p) => p.id === me)?.washed === 0;
+      if (press === 'jump' && latest.phase === 'play' && dry && self.jump()) send({ press: 'jump' });
       if (press === 'next' || press === 'prev') {
         const mine = latest.players.find((p) => p.id === me);
         if (!mine) return;
@@ -1191,6 +1278,20 @@ export const game: ClientGame<State, Action> = {
       const low = latest?.lowGravity;
       if (low === null || low === undefined || latest?.phase !== 'play') return 1;
       return gravityAt((now - offset + lag - low) / 1000);
+    }
+
+    /**
+     * While the tsunami is washing us along, a step that carries our own player with its front,
+     * timed like gravityNow so it matches the server's. Otherwise undefined.
+     */
+    function washNow(now: number, mine: PlayerView) {
+      const wave = latest?.tsunami;
+      if (mine.washed !== 1 || !wave || !arena) return undefined;
+      const front = frontAt((now - offset + lag - wave[0]) / 1000);
+      const ground = arena;
+      return (body: { x: number; y: number; z: number }) => {
+        carry(ground, body, wave[1], front);
+      };
     }
 
     function timeAnswer(seen: number, now: number) {
@@ -1407,6 +1508,16 @@ export const game: ClientGame<State, Action> = {
         pirates?.hide();
       }
 
+      // And the tsunami, timed by the server's clock like everyone in it.
+      const wave = moment.b.tsunami;
+      if (wave) {
+        tsunami ??= createTsunami(scene, effects);
+        const viewer = watchingSpot ?? shown;
+        tsunami.draw((playback(now) - wave[0]) / 1000, wave[1], viewer.x, viewer.z, time);
+      } else {
+        tsunami?.hide();
+      }
+
       if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
       const settle = kicked * (1 - Math.exp(-5 * dt));
       view.pitch -= settle;
@@ -1419,7 +1530,7 @@ export const game: ClientGame<State, Action> = {
       if (self) {
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
           // Your own bounce boings straight away, not when the server hears about it.
-          const pad = self.step(move, Math.min(0.05, left), now, state.phase === 'play', gravityNow(now));
+          const pad = self.step(mine.washed === 0 ? move : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine));
           if (pad >= 0) {
             squashPad(pad);
             sounds.play('boing');
@@ -1577,6 +1688,8 @@ export const game: ClientGame<State, Action> = {
         zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
         self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
         [...gnomeSpots.values()].filter((g) => g.mode !== 2),
+        wave && tsunamiStage((playback(now) - wave[0]) / 1000) <= 1
+          ? { side: wave[1], front: frontAt((playback(now) - wave[0]) / 1000) } : null,
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -1701,7 +1814,9 @@ export const game: ClientGame<State, Action> = {
       if (self || state.phase === 'ready') {
         watchingSpot = null;
         camera.position.copy(eye);
-        camera.rotation.set(view.pitch, view.yaw + Math.PI, 0);
+        // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
+        const roll = mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0;
+        camera.rotation.set(view.pitch, view.yaw + Math.PI, roll);
         return;
       }
       // Out of the game: watch someone else from behind.
@@ -2000,6 +2115,8 @@ export const game: ClientGame<State, Action> = {
           if (state.gusts.includes(me)) showToast('💨 Whoosh! Blown by the pigeon!');
           if (state.ship && !before.ship) showToast('🏴‍☠️ Pirate ship ahoy! Watch out for cannonballs!');
           if (state.ship?.[3] === 2 && before.ship?.[3] !== 2) showToast('🏴‍☠️ The pirate ship is sailing away');
+          if (state.tsunami && !before.tsunami) showToast('🌊 Tsunami warning! Get to high ground!');
+          if (state.washes.includes(me)) showToast('🌊 Whoa! Washed away by the wave!');
           if (state.chest && !before.chest) showToast('💰 The pirates left a treasure chest on the beach!');
           if (state.looted) {
             const [who, gift] = state.looted;
@@ -2086,6 +2203,11 @@ export const game: ClientGame<State, Action> = {
         const pirateText = state.phase === 'play' && state.ship && state.ship[3] <= 1 ? '🏴‍☠️ Pirates!' : '';
         setText(pirateLabel, pirateText);
         pirateLabel.hidden = pirateText === '';
+        const flood = state.tsunami;
+        const floodStage = flood ? tsunamiStage((state.at - flood[0]) / 1000) : 3;
+        const tsunamiText = state.phase === 'play' && floodStage <= 1 ? '🌊 Tsunami!' : '';
+        setText(tsunamiLabel, tsunamiText);
+        tsunamiLabel.hidden = tsunamiText === '';
         const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
         setText(discoLabel, discoText);
         discoLabel.hidden = discoText === '';

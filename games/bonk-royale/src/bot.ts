@@ -8,6 +8,7 @@ import { EYE, findWay, isGrounded, WALK_SPEED } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
 import { CANNON_BLAST } from './pirates.ts';
+import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, tsunamiStage } from './tsunami.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -52,6 +53,8 @@ const CHEST_HUNT = 110;
 const CANNON_DODGE = CANNON_BLAST + 2.5;
 /** The share of cannonball markers it notices. */
 const CANNON_NOTICE = 0.6;
+/** With a tsunami coming, it runs inland if it's within this far of where the wave will stop. */
+const TSUNAMI_MARGIN = 8;
 /** In a disco storm, it goes this far out past the safe circle's edge to heal, when it's hurt... */
 const DISCO_DIP = 10;
 /** ...and heads back in once the time left is under this much more than it needs to walk back, times 1.5. */
@@ -353,6 +356,13 @@ export class Bot {
       && far(b.to, me) < CANNON_DODGE && Math.abs(b.to.y - me.y) < 3);
     if (ball) {
       heading = far(ball.to, me) > 0.3 ? Math.atan2(me.x - ball.to.x, me.z - ball.to.z) : Math.atan2(-me.x, -me.z);
+    }
+    // With a tsunami coming, it runs inland, straight away from the wave, unless it's up high.
+    const wave = match.tsunami;
+    if (wave && match.phase === 'play' && me.y < TSUNAMI_DEPTH) {
+      const since = match.playTime - wave.since;
+      const at = along(wave.side, me.x, me.z);
+      if (tsunamiStage(since) <= 1 && at > TSUNAMI_END - TSUNAMI_MARGIN && at < frontAt(since)) heading = wave.side + Math.PI;
     }
     if (heading === null) return [0, 0];
     if (this.now < this.unstickUntil) heading += this.unstickTurn * Math.PI / 2;
