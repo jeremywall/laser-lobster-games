@@ -438,6 +438,28 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ wave: 'triangle', from: 260, to: 90, lasts: 0.12, volume: 0.25 });
       noise(500, 60, 0.25, 0.35);
     },
+    /** The garden gnomes come alive: a chorus of squeaky giggles and a bouncy little march. Heard by everyone. */
+    gnomes() {
+      for (let i = 0; i < 4; i++) {
+        const pitch = 1 + i * 0.12;
+        for (let n = 0; n < 3; n++) {
+          tone({ wave: 'triangle', from: 1100 * pitch, to: 1500 * pitch, at: i * 0.09 + n * 0.11, lasts: 0.08, volume: 0.07 });
+        }
+      }
+      tune([392, 523, 392, 523, 659, 784], 0.12, 0.12, 'square');
+    },
+    /** A gnome pops: a squeaky rubber-toy boop and a papery burst of confetti. */
+    boop() {
+      tone({ from: 700, to: 1400, lasts: 0.09, volume: 0.28 });
+      tone({ from: 1400, to: 600, at: 0.09, lasts: 0.14, volume: 0.24 });
+      noise(5000, 2500, 0.18, 0.18);
+    },
+    /** The rest give up: a stony clunk and a falling slide, as they freeze into ornaments again. */
+    freeze() {
+      tone({ wave: 'triangle', from: 880, to: 220, lasts: 0.5, volume: 0.12 });
+      tone({ from: 160, to: 90, at: 0.45, lasts: 0.2, volume: 0.35 });
+      noise(1500, 400, 0.12, 0.15);
+    },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
       tone({ wave: 'triangle', from: 900, to: 220, at: 0.1, lasts: 0.22, volume: 0.22 });

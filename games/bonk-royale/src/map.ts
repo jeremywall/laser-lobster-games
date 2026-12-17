@@ -2,7 +2,7 @@ import { HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, the disco ball and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -78,7 +78,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
     draw(
       zone: Zone | null, ufos: readonly (readonly number[])[], squatch: { x: number; z: number } | null,
       pigeon: { x: number; z: number } | null, ship: { x: number; z: number } | null, chest: { x: number; z: number } | null,
-      me: { x: number; z: number; yaw: number; color: string } | null, disco = false) {
+      me: { x: number; z: number; yaw: number; color: string } | null, disco = false,
+      gnomes: readonly { x: number; z: number }[] = []) {
       g.drawImage(base, 0, 0);
       // In a disco storm, the outside cycles through the rainbow.
       const hue = Math.floor(performance.now() / 8) % 360;
@@ -228,6 +229,20 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.lineWidth = 3;
         g.beginPath();
         g.arc(x, z, 9 + pulse * 10, 0, Math.PI * 2);
+        g.stroke();
+      }
+      // Each gnome that's up and about is a little red pointy hat, so you can see them coming.
+      for (const gnome of gnomes) {
+        const [x, z] = [at(gnome.x), at(gnome.z)];
+        g.fillStyle = '#e8413c';
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(x, z - 5);
+        g.lineTo(x + 3.5, z + 3);
+        g.lineTo(x - 3.5, z + 3);
+        g.closePath();
+        g.fill();
         g.stroke();
       }
       if (!me) return;

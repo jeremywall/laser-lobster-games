@@ -17,6 +17,11 @@ import {
   pirateMoment, sailIn,
 } from './pirates.ts';
 import type { Cannonball, Chest, Ship } from './pirates.ts';
+import {
+  freeze, GNOME_DAMAGE, GNOME_HEIGHT, GNOME_HIT_RADIUS, GNOME_LASTS, GNOME_SHOVE, GNOME_SHOVE_UP, gnomeDrop, gnomeMoment, moveGnome,
+  spreadOut, wakeGnomes,
+} from './gnomes.ts';
+import type { Gnome } from './gnomes.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
@@ -92,7 +97,7 @@ export interface Fighter extends Body, Flight {
   outAt: number;
   /** Where they were on recent ticks, newest last, for checking shots back in time. */
   past: [number, number, number][];
-  /** A knock back across the ground that fades away, from a sasquatch swipe or a pigeon's gust. */
+  /** A knock back across the ground that fades away, from a sasquatch swipe, a pigeon's gust or a gnome popping. */
   shove: [number, number];
 }
 
@@ -102,7 +107,7 @@ export interface Drop { id: number; kind: PickupKind; x: number; y: number; z: n
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -117,6 +122,8 @@ export interface TestPicks {
   pigeon?: boolean;
   /** Whether an Island game has a pirate ship. If it does, it sails in TEST_SOON seconds in. */
   pirates?: boolean;
+  /** Whether a Suburbs game has a gnome uprising. If it does, it starts TEST_SOON seconds in. */
+  gnomes?: boolean;
   /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage. */
   disco?: boolean;
   /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
@@ -136,6 +143,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.pigeon === 'always') picks.pigeon = true;
   if (options.pirates === 'never') picks.pirates = false;
   else if (options.pirates === 'always') picks.pirates = true;
+  if (options.gnomes === 'never') picks.gnomes = false;
+  else if (options.gnomes === 'always') picks.gnomes = true;
   if (options.disco === 'never') picks.disco = false;
   else if (options.disco === 'always') picks.disco = true;
   if (options.gravity === 'never') picks.gravity = false;
@@ -175,6 +184,12 @@ export class Match {
   chest: Chest | null = null;
   /** Seconds into the fight that it sails in: Infinity in games without one. Tests can set it. */
   pirateAt = Infinity;
+  /** The Suburbs' garden gnomes that came alive, until each pops. Frozen ones stay for the rest of the game. */
+  gnomes: Gnome[] = [];
+  /** Which of the map's gnome spots they came from, so browsers stop drawing those ornaments. */
+  gnomeSpots: number[] = [];
+  /** Seconds into the fight that they come alive: Infinity in games without an uprising. Tests can set it. */
+  gnomeAt = Infinity;
   /** Seconds into the fight that the disco storm starts and ends: Infinity in games without one. Tests can set them. */
   discoAt = Infinity;
   discoEnds = Infinity;
@@ -198,6 +213,7 @@ export class Match {
   private bounces: [string, number][] = [];
   private shrugs: [string, number, number, number][] = [];
   private gusts: string[] = [];
+  private confetti: [string, number, number, number][] = [];
   private flapped = false;
   /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
   private chestDue: Chest | null = null;
@@ -288,6 +304,7 @@ export class Match {
     this.bounces = [];
     this.shrugs = [];
     this.gusts = [];
+    this.confetti = [];
     this.flapped = false;
     this.looted = null;
 
@@ -302,6 +319,7 @@ export class Match {
       this.prowl();
       this.roost();
       this.sail();
+      this.uprising();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveDrops();
@@ -365,8 +383,10 @@ export class Match {
     [this.discoAt, this.discoEnds] = discoStage(ZONE_STAGES, this.random) ?? [Infinity, Infinity];
     // And some games, on any map, have low gravity for a while.
     this.lowGravityAt = gravityMoment(this.random);
+    // And only some Suburbs games have a gnome uprising.
+    this.gnomeAt = gnomeMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, disco, gravity } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, disco, gravity } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -374,6 +394,7 @@ export class Match {
     if (sasquatch !== undefined) this.squatchAt = sasquatch && kind === 'forest' ? TEST_SOON : Infinity;
     if (pigeon !== undefined) this.pigeonAt = pigeon && kind === 'city' ? TEST_SOON : Infinity;
     if (pirates !== undefined) this.pirateAt = pirates && kind === 'island' ? TEST_SOON : Infinity;
+    if (gnomes !== undefined) this.gnomeAt = gnomes && kind === 'suburbs' ? TEST_SOON : Infinity;
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     this.phase = 'ready';
@@ -456,6 +477,18 @@ export class Match {
         if ('kills' in other) this.hurt(other, spec.damage, p.id, p.weapon);
         else this.hurtAlien(other, spec.damage, p.id);
       }
+      // Gnomes are small, so they're burned if they're low down in the cone too.
+      for (const g of [...this.gnomes]) {
+        if (g.mode === 2) continue;
+        const cx = g.x - eye[0];
+        const cy = g.y + GNOME_HEIGHT / 2 - eye[1];
+        const cz = g.z - eye[2];
+        const far = Math.max(Math.hypot(cx, cy, cz), 1e-6);
+        const wide = spec.spread + Math.atan(GNOME_HIT_RADIUS / far);
+        if (far > spec.range || Math.acos(clamp((cx * dx + cy * dy + cz * dz) / far, -1, 1)) > wide) continue;
+        if (!canSee(arena, eye[0], eye[1], eye[2], g.x, g.y + GNOME_HEIGHT / 2, g.z)) continue;
+        this.hurtGnome(g, spec.damage, p.id);
+      }
       // Fire just makes the sasquatch shake its fur.
       const s = this.squatch;
       if (s) {
@@ -490,7 +523,7 @@ export class Match {
       const pitch = p.pitch + (this.random() - 0.5) * 2 * spec.spread;
       const [ax, ay, az] = aimDirection(yaw, pitch);
       let reach = rayHit(arena, eye[0], eye[1], eye[2], ax, ay, az, spec.range);
-      let target: Fighter | Alien | null = null;
+      let target: Fighter | Alien | Gnome | null = null;
       for (const other of this.players) {
         if (other === p || !other.alive) continue;
         const at = this.whereWas(other, p.rewind);
@@ -506,6 +539,14 @@ export class Match {
         if (t !== null && t < reach) {
           reach = t;
           target = alien;
+        }
+      }
+      for (const g of this.gnomes) {
+        if (g.mode === 2) continue;
+        const t = hitPerson(eye, [ax, ay, az], this.whereWas(g, p.rewind), GNOME_HEIGHT, GNOME_HIT_RADIUS);
+        if (t !== null && t < reach) {
+          reach = t;
+          target = g;
         }
       }
       // The sasquatch stops bullets, but they don't hurt it.
@@ -538,7 +579,8 @@ export class Match {
         // Shotgun pellets lose some punch with distance.
         const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
         if ('kills' in target) this.hurt(target, spec.damage * falloff, p.id, p.weapon);
-        else this.hurtAlien(target, spec.damage * falloff, p.id);
+        else if ('ufo' in target) this.hurtAlien(target, spec.damage * falloff, p.id);
+        else this.hurtGnome(target, spec.damage * falloff, p.id);
       }
       this.shots.push([
         p.id, p.weapon, round(eye[0]), round(eye[1]), round(eye[2]),
@@ -567,7 +609,9 @@ export class Match {
         const person = this.players.some((p) => p.alive && p.id !== r.owner
           && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + HEIGHT + 0.2)
           || this.aliens.some((a) => a.mode !== 2
-            && Math.hypot(a.x - r.x, a.z - r.z) < HIT_RADIUS + 0.2 && r.y > a.y - 0.2 && r.y < a.y + ALIEN_HEIGHT + 0.2);
+            && Math.hypot(a.x - r.x, a.z - r.z) < HIT_RADIUS + 0.2 && r.y > a.y - 0.2 && r.y < a.y + ALIEN_HEIGHT + 0.2)
+          || this.gnomes.some((g) => g.mode !== 2
+            && Math.hypot(g.x - r.x, g.z - r.z) < GNOME_HIT_RADIUS + 0.2 && r.y > g.y - 0.2 && r.y < g.y + GNOME_HEIGHT + 0.2);
         const s = this.squatch;
         const squatch = !!s && Math.hypot(s.x - r.x, s.z - r.z) < SQUATCH_RADIUS + 0.2 && r.y > s.y - 0.2 && r.y < s.y + SQUATCH_HEIGHT + 0.2;
         if (squatch) this.shrug(r.owner, r.x, r.y, r.z);
@@ -609,6 +653,15 @@ export class Match {
       const from = [r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3] as const;
       if (!canSee(arena, ...from, a.x, a.y + 0.8, a.z)) continue;
       this.hurtAlien(a, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
+    }
+    for (const g of [...this.gnomes]) {
+      if (g.mode === 2) continue;
+      const far = Math.hypot(g.x - r.x, g.y + GNOME_HEIGHT / 2 - r.y, g.z - r.z);
+      if (far > BLAST_RADIUS) continue;
+      const back = Math.hypot(r.vx, r.vy, r.vz) || 1;
+      const from = [r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3] as const;
+      if (!canSee(arena, ...from, g.x, g.y + GNOME_HEIGHT / 2, g.z)) continue;
+      this.hurtGnome(g, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
     // The pigeon is big, so the blast is measured to the nearest bit of it.
     const g = this.pigeon;
@@ -719,6 +772,52 @@ export class Match {
       const spot = nearestFree(this.arena!, g.loot.x + Math.sin(a) * 1.6, g.loot.z + Math.cos(a) * 1.6, 0.6);
       this.drops.push({ id: this.nextId++, kind, x: spot.x, y: 0, z: spot.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
     });
+  }
+
+  // --- The garden gnomes ---
+
+  /** Wakes the gnomes when they're due, waddles them after people, pops them on whoever they reach, and freezes the rest in the end. */
+  private uprising(): void {
+    const arena = this.arena!;
+    if (this.gnomeSpots.length === 0 && this.playTime >= this.gnomeAt) {
+      this.gnomes = wakeGnomes(arena, this.zone(), this.players, this.now, this.random);
+      this.gnomeSpots = this.gnomes.map((g) => g.id);
+      // Nothing to wake (no lawns left in the zone): it just doesn't happen.
+      this.gnomeAt = this.gnomes.length > 0 ? this.playTime : Infinity;
+    }
+    if (this.gnomes.length === 0) return;
+    if (this.playTime >= this.gnomeAt + GNOME_LASTS) for (const g of this.gnomes) freeze(g);
+    for (const g of [...this.gnomes]) {
+      if (g.mode === 2) continue;
+      const victim = moveGnome(arena, g, this.players, this.now);
+      g.past.push([g.x, g.y, g.z]);
+      if (g.past.length > Math.ceil(MAX_REWIND / DT) + 2) g.past.shift();
+      if (!victim) continue;
+      // It pops on them in a burst of confetti, and knocks them back a little, away from it.
+      this.gnomes = this.gnomes.filter((o) => o !== g);
+      this.confetti.push(['gnome', round(g.x), round(g.y), round(g.z)]);
+      const far = Math.hypot(victim.x - g.x, victim.z - g.z);
+      const [ax, az] = far > 0.01 ? [(victim.x - g.x) / far, (victim.z - g.z) / far] : [Math.sin(g.yaw), Math.cos(g.yaw)];
+      victim.shove = [victim.shove[0] + ax * GNOME_SHOVE, victim.shove[1] + az * GNOME_SHOVE];
+      if (isGrounded(arena, victim)) victim.vy = Math.max(victim.vy, GNOME_SHOVE_UP);
+      this.hurt(victim, GNOME_DAMAGE, 'gnome', -1);
+    }
+    spreadOut(this.gnomes);
+  }
+
+  /** Gnomes have no shield or armor. A shot one pops in confetti, and sometimes leaves a pickup. */
+  private hurtGnome(g: Gnome, amount: number, by: string): void {
+    if (g.mode === 2 || amount <= 0 || !this.gnomes.includes(g)) return;
+    g.hp -= amount;
+    const key = `${by}>gnome:${g.id}`;
+    const hit = this.hits.get(key) ?? [by, `gnome:${g.id}`, 0];
+    hit[2] += amount;
+    this.hits.set(key, hit);
+    if (g.hp > 0.001) return;
+    this.gnomes = this.gnomes.filter((o) => o !== g);
+    this.confetti.push([by, round(g.x), round(g.y), round(g.z)]);
+    const kind = gnomeDrop(this.random);
+    if (kind) this.drops.push({ id: this.nextId++, kind, x: g.x, y: g.y, z: g.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
   }
 
   // --- The pirate ship ---
@@ -1060,6 +1159,9 @@ export class Match {
         Math.ceil(Math.max(0, this.pigeon.hp)),
       ],
       gusts: this.gusts,
+      gnomes: this.gnomes.map((g) => [g.id, round(g.x), round(g.y), round(g.z), round(g.yaw), g.mode]),
+      gnomeSpots: this.gnomeSpots,
+      confetti: this.confetti,
       flapped: this.flapped,
       ship: this.ship && [round(this.ship.x), round(this.ship.z), round(this.ship.yaw), this.ship.stage],
       cannonballs: this.cannonballs.map((b) => [
