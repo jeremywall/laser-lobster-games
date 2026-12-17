@@ -1,3 +1,4 @@
+import { offeredGames } from '@lobster/game-sdk';
 import type { ClientGame, GameManifest } from '@lobster/game-sdk';
 import { manifest as bubbleZap } from '@lobster/bubble-zap/manifest';
 import { manifest as laserDodge } from '@lobster/laser-dodge/manifest';
@@ -9,6 +10,7 @@ import { manifest as roadRascals } from '@lobster/road-rascals/manifest';
 import { manifest as bonkRoyale } from '@lobster/bonk-royale/manifest';
 import { manifest as paintParty } from '@lobster/paint-party/manifest';
 import { manifest as icebergSumo } from '@lobster/iceberg-sumo/manifest';
+import { manifest as inputTest } from '@lobster/input-test/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -18,6 +20,7 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: inputTest, load: () => import('@lobster/input-test/client') },
   { manifest: icebergSumo, load: () => import('@lobster/iceberg-sumo/client') },
   { manifest: paintParty, load: () => import('@lobster/paint-party/client') },
   { manifest: roadRascals, load: () => import('@lobster/road-rascals/client') },
@@ -29,6 +32,9 @@ export const games: GameEntry[] = [
   { manifest: laserDodge, load: () => import('@lobster/laser-dodge/client') },
   { manifest: bubbleZap, load: () => import('@lobster/bubble-zap/client') },
 ];
+
+/** The games this lobby can play: test-only ones only show up when the server has test tools on (the beta site). */
+export const offered = (testTools: boolean) => offeredGames(games, testTools);
 
 export const findGame = (id: string) => games.find((g) => g.manifest.id === id);
 
@@ -45,7 +51,7 @@ export const isNew = (g: GameManifest, now = Date.now()) =>
   g.added !== undefined && now - addedTime(g) <= NEW_FOR_DAYS * DAY;
 
 /** Newest first; games without a date go last, in registry order. */
-export const newestFirst = () => [...games].sort((a, b) => addedTime(b.manifest) - addedTime(a.manifest));
+export const newestFirst = (testTools: boolean) => offered(testTools).sort((a, b) => addedTime(b.manifest) - addedTime(a.manifest));
 
 /** The card's two colours, made up from the id when the game has none. */
 export function gameColors(g: GameManifest): [string, string] {
@@ -71,14 +77,14 @@ export interface Shelf {
 }
 
 /** The rows of the game browser: what you played, what's new, then one per tag, biggest first. */
-export function shelves(played: string[]): Shelf[] {
+export function shelves(played: string[], testTools: boolean): Shelf[] {
   const result: Shelf[] = [];
-  const lately = played.map(findGame).filter((g): g is GameEntry => g !== undefined);
+  const lately = played.map(findGame).filter((g): g is GameEntry => g !== undefined && (testTools || !g.manifest.testOnly));
   if (lately.length > 0) result.push({ title: 'Played lately', entries: lately });
-  const fresh = newestFirst().filter((g) => isNew(g.manifest));
+  const fresh = newestFirst(testTools).filter((g) => isNew(g.manifest));
   if (fresh.length > 0) result.push({ title: 'New', entries: fresh });
   const byTag = new Map<string, GameEntry[]>();
-  for (const g of games) {
+  for (const g of offered(testTools)) {
     for (const tag of g.manifest.tags ?? []) byTag.set(tag, [...(byTag.get(tag) ?? []), g]);
   }
   const tagShelves = [...byTag].sort(([a, x], [b, y]) => y.length - x.length || a.localeCompare(b));
@@ -86,15 +92,15 @@ export function shelves(played: string[]): Shelf[] {
   return result;
 }
 
-export function searchGames(query: string): GameEntry[] {
+export function searchGames(query: string, testTools: boolean): GameEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return games.filter(({ manifest: g }) => {
+  return offered(testTools).filter(({ manifest: g }) => {
     const text = [g.name, g.tagline, g.about ?? '', ...(g.tags ?? [])].join(' ').toLowerCase();
     return words.every((w) => text.includes(w));
   });
 }
 
-export const allByName = () => [...games].sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
+export const allByName = (testTools: boolean) => offered(testTools).sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
 
 /** Game ids this browser played, most recent first. */
 export function loadPlayed(): string[] {

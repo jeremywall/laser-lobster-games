@@ -1,4 +1,4 @@
-import { INLAND, isInside, nearestFree, SHORE } from './arena.ts';
+import { groundAt, INLAND, isInside, nearestFree, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { MAX_ARMOR, WEAPONS } from './shared.ts';
 import type { WeaponId } from './shared.ts';
@@ -165,12 +165,12 @@ export function aimCannon(arena: Arena, people: Person[], chest: Chest | null, f
     let x = target.x + Math.sin(turn) * miss;
     let z = target.z + Math.cos(turn) * miss;
     if (!isInside(arena, x, z)) [x, z] = [target.x, target.z];
-    return { x, y: target.y, z };
+    return { x, y: Math.max(target.y, groundAt(arena, x, z)), z };
   }
   // Spread evenly over the island, out to just short of the shore.
   const out = Math.sqrt(random()) * (SHORE - 4);
   const spot = nearestFree(arena, Math.sin(turn) * out, Math.cos(turn) * out, 0.5);
-  return { x: spot.x, y: 0, z: spot.z };
+  return { x: spot.x, y: groundAt(arena, spot.x, spot.z), z: spot.z };
 }
 
 /** A cannonball leaving the ship's side, for `to`. */

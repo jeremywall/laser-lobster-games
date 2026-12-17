@@ -33,8 +33,12 @@ game's details panel, and it's beside the game's name at the top while playing.
   pirate ship").
 - **The tsunami** never hurts anyone, never counts as standing, and never ends the game (see
   "The tsunami").
+- **The kraken** never counts as standing, pulling a tentacle back isn't a knockout, a slam
+  knockout is nobody's, and it never ends the game by itself (see "The kraken").
 - **Garden gnomes** never count as standing, popping one isn't a knockout, and a gnome knockout
   is nobody's (see "The gnome uprising").
+- **The chicken rain** never counts as standing, chickens can't be hurt, and an egg knockout is
+  nobody's (see "The chicken rain").
 - **The disco storm** only heals, never ends the game by itself, and doesn't change who wins
   beyond the health and shield it gives (see "The disco storm").
 - **Low gravity** changes how everyone moves for a while, but never hurts anyone or ends the game
@@ -45,6 +49,8 @@ game's details panel, and it's beside the game's name at the top while playing.
 - **Choices:** City, Island, Suburbs, Forest, or Random.
 - **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the four.
   Nobody voting picks at random too.
+- **Voting:** click or tap a map, or press 1–5. The arrows or Q and E move along the maps, and
+  Enter or Space votes. On a controller, L1 and R1 (or the d-pad) move and ✕ votes.
 - **Bots** vote at random 1–4 seconds in.
 
 ## The maps
@@ -64,10 +70,21 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   have a garden gnome on the front lawn or out the back (about 110–130 a map). They're just for
   show, and nothing bumps into them, until the gnome uprising.
 - **Forest:** about 1,100 pines and leafy trees, with rocks, logs, cabins, a clearing in the
-  middle and four smaller ones further out.
+  middle and four smaller ones further out, all over rolling hills (see "Hills").
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
-  red-and-white lighthouse.
+  red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
+- **Hills:** the Island and the Forest have hills; the City and the Suburbs stay flat. Each map
+  gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
+  in the middle and easing off to nothing at its edge (`Hill` and `groundAt` in `arena.ts`). The
+  Island has 9, 26–50 units across their radius, kept 8 inside the grass so the sand and beach
+  stay flat; the Forest has 16, 26–58, kept 12 from the edge so the low wall round it stays on
+  flat ground (`HILLS`). Each is its radius times 0.1–0.19 high (`HILL_STEEP`), so the
+  tallest are about 10, and they can run into each other but never pile up into one mountain
+  (`HILL_APART`). Huts, cabins, rocks, crates and logs only go where the ground under them is
+  within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
+  point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
+  that's flat across them.
 - **Pickups:** every map has 160 pickup spots out in the open, at least 9 units apart.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
   come from the seed like everything else, placed after the rest of the map so adding them moved
@@ -85,6 +102,9 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
   edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
 - **Landing** never hurts, from any height.
+- **Hills:** you walk up and down them at the same speed as on the flat, with your feet on the
+  ground the whole way, so you can jump from anywhere on a slope. Hills block shots and hide
+  people behind them, so the top of one sees further and the far side is cover.
 - **Low gravity** makes jumps about 3 times as high, and slower to come down (see "Low gravity").
 
 ### Bounce pads
@@ -184,15 +204,15 @@ used to, so the zone is gone after 315 s instead of 210 s.
 
 | Play time | What happens | Damage outside |
 |---|---|---|
-| 0–60 s | Waits | 3 a second |
-| 60–105 s | Shrinks to 158 | 3 a second |
-| 105–143 s | Waits | 6 a second |
-| 143–180 s | Shrinks to 84 | 6 a second |
-| 180–210 s | Waits | 10 a second |
-| 210–248 s | Shrinks to 34 | 10 a second |
-| 248–270 s | Waits | 20 a second |
-| 270–315 s | Shrinks to nothing | 20 a second |
-| After 315 s | Gone | 25 a second |
+| 0–60 s | Waits | 0.75 a second |
+| 60–105 s | Shrinks to 158 | 0.75 a second |
+| 105–143 s | Waits | 1.5 a second |
+| 143–180 s | Shrinks to 84 | 1.5 a second |
+| 180–210 s | Waits | 2.5 a second |
+| 210–248 s | Shrinks to 34 | 2.5 a second |
+| 248–270 s | Waits | 5 a second |
+| 270–315 s | Shrinks to nothing | 5 a second |
+| After 315 s | Gone | 6.25 a second |
 
 ### The UFOs
 
@@ -408,10 +428,12 @@ and so is the side it comes from, anywhere round the island (`tsunamiSide`).
   sea).
 - **The wave:** its front is a straight line right across the island. It comes in steadily over
   the sea and reaches the shore 10 s after the siren (`TSUNAMI_WARNING`, so 14 a second), with a
-  deep roaring whoosh. Then it sweeps over the sand and a bit inland, slowing to a stop 75 past
-  the shore (`TSUNAMI_REACH`), 125 from the middle (`TSUNAMI_END`), about 10.7 s later
-  (`TSUNAMI_LAND`). It hits the beach faster than you can run (walking is 9 a second), so the
-  warning is the time to move. Then the water drains away over 4 s (`TSUNAMI_DRAIN`).
+  deep roaring whoosh. Then it sweeps right across the whole island at the same speed, slowing
+  to a stop over its last 40 (`TSUNAMI_SLOW`) on the far beach, 20 in from the far shore
+  (`TSUNAMI_STOP`, so 180 past the middle, `TSUNAMI_END`). Crossing the land takes about 30 s
+  (`TSUNAMI_LAND`). Nowhere low down is safe: it's faster than you can run (walking is 9 a
+  second), so the warning is the time to get to high ground. Then the water drains away over 4 s
+  (`TSUNAMI_DRAIN`). (Before, it stopped 75 past the shore, 125 from the middle.)
 - **Washed away:** anyone whose feet are lower than 2 (`TSUNAMI_DEPTH`) when the front reaches
   them is caught, with a big bubbly sploosh and "🌊 Whoa! Washed away by the wave!". The wave
   carries them along just ahead of its front (`TSUNAMI_RIDE`, 0.8): they can't walk or jump, but
@@ -419,17 +441,67 @@ and so is the side it comes from, anywhere round the island (`tsunamiSide`).
   hut, a rock or a tree trunk and left more than 3 behind the front (`TSUNAMI_LOSE`), the wave lets
   them go. When it stops, everyone it's still carrying is dumped where it stopped: thrown up a
   little (`TSUNAMI_POP`, 5 a second) and tumbling for 1.2 s (`TSUNAMI_TUMBLE`), unable to walk or
-  jump while their view rolls about. A bounce pad throwing you up also gets you out of it.
+  jump while their view rolls about. A bounce pad throwing you up also gets you out of it. Carried
+  all the way, you end up on the far beach, which may be outside the zone.
 - **No damage:** it never hurts anyone, knocks anyone out or ends the game. It's chaos, not a
   kill. Its flood behind the front is shallow: stepping into it after the front has passed is safe.
-- **Staying dry:** anything with your feet 2 or more up keeps you dry: big rocks, hut roofs and
-  the lighthouse. Crates (1.5) and small rocks aren't high enough.
+- **Staying dry:** high ground is the way to stay dry. Anything with your feet 2 or more up
+  keeps you dry: the hills (anywhere the ground is 2 or more up), big rocks, hut roofs and the
+  lighthouse. Crates (1.5) and small rocks aren't high enough. Anyone or anything the wave
+  carries up a hill (people, drops and the chest) is let go once the ground there is 2 up: the
+  water can't climb any higher.
 - **Loose things:** drops lying on the ground (what knocked-out people leave, and anything else
   dropped) get washed along too, and pop up and fall back down when it lets go. So does the
   pirates' treasure chest, if it's still on the beach: it ends up at the nearest open spot to
   where it stopped. The map's own pickups stay where they are.
 - **Others:** aliens (UFOs can come on any map) aren't washed along: it only moves people, drops
   and the chest.
+
+### The kraken
+
+A surprise in about **1 Island game in 3** (`KRAKEN_CHANCE`). Other maps never have one. Whether
+it comes and when are picked at random when the map is built (`krakenMoment` in `kraken.ts`),
+and so are where its tentacles come up (`wake`).
+
+- **When:** at a random moment between 30 s and 120 s into the fight (`KRAKEN_WINDOW`), while the
+  beach is still mostly inside the zone. It stays awake for 60 s (`KRAKEN_LASTS`). It can come in
+  the same game as the pirate ship or the tsunami.
+- **Heads-up:** everyone hears a deep, bubbly groan from under the sea and sees "🐙 The kraken is
+  awake! Watch out for tentacles!". While it's awake, a purple "🐙 Kraken! 0:45"
+  label counts down under the zone timer, and the minimap shows each tentacle that's up as a
+  purple blob with a pulsing ring on the shore, and a little red circle where one is about to
+  slam.
+- **Tentacles:** 4 of them (`KRAKEN_ARMS`), spread round the island a little unevenly, each
+  coming up 203 from the middle (`KRAKEN_OUT`), just off the shore (the shore is at 200). They
+  burst up out of the water one after another, 0.7 s apart (`KRAKEN_STAGGER`), each taking 1.2 s
+  to rise (`KRAKEN_RISE`), with a gush of water.
+- **Looks:** big cartoon tentacles, purple with pink suckers down their inside, about 40 tall
+  (`KRAKEN_HEIGHT`), with a ring of white foam round them where they come out of the water. They
+  sway about, curling in over the beach, and arch high over the island when they slam. No gore: it's all wobbly and rubbery.
+- **Slams:** each tentacle sways for 1.5–3.5 s (`KRAKEN_EVERY`), then picks where to slam: on
+  someone low down within 180 of where it comes up (`KRAKEN_REACH`), so nearly the whole island, up to 1 off (`KRAKEN_MISS`),
+  or, with nobody in reach, a random spot within reach, towards the middle. It rears
+  back for 1.4 s (`KRAKEN_WARN`), shaking harder and harder, while a red ring with a cross marks
+  its shadow on the sand, filling in and pulsing faster. Then it slaps down onto the sand with a
+  wet, rubbery splat, a thud and a spray of water and sand, and lies there 1.2 s
+  (`KRAKEN_DOWN`) before lifting back up. Walking is 9 a second, so there's plenty of time to step
+  out of the shadow.
+- **Getting slammed:** anyone within 3 of where it lands (`KRAKEN_SLAM_RADIUS`) with their feet
+  lower than 2.5 (`KRAKEN_SLAM_HIGH`) takes 30 (`KRAKEN_DAMAGE`), shield and armor first like any
+  hit, and is knocked back away from it (`KRAKEN_SHOVE`, 16 a second, dying away like the
+  sasquatch's, and 6 a second up, `KRAKEN_SHOVE_UP`). They see "🐙 Splat! Slammed by a
+  tentacle!". A knockout shows as "Knocked out by the kraken 🐙" and "🐙 The kraken got …", and
+  nobody gets a knockout for it. Standing on a big rock keeps you out of its way.
+- **Fighting back:** shots, rockets and flames stop on a tentacle while it's up out of the
+  water, including its tip while it lies on the sand. Each one takes 150 (`KRAKEN_HP`, about 2 s
+  of SMG, or two sniper shots or rockets) before it pulls back under the water with a slurp and a
+  bloop, cancelling a slam it was about to make. It stays under for 12 s (`KRAKEN_HIDE`) after it
+  has sunk (1 s, `KRAKEN_SINK`), then comes up again, whole. Hits show as damage numbers and
+  hit markers, like shooting the pigeon.
+- **Reach:** a slam never lands more than 180 from where its tentacle comes up, so only the very middle of the island (within about 20 of the centre) is out of reach.
+- **Going back to sleep:** after its 60 s every tentacle sinks back under, everyone hears a
+  sleepy blub-blub-bloop and sees "🐙 The kraken went back to sleep", and it doesn't come back.
+- **Others:** slams only hurt people. Aliens (UFOs can come on any map) aren't hurt or chased by it.
 
 ### The gnome uprising
 
@@ -472,6 +544,55 @@ it comes and when are picked at random when the map is built (`gnomeMoment` in `
   their screen says "Knocked out by a garden gnome 🍄!". Nobody gets a knockout for it. It never
   ends the game by itself.
 - **Others:** the zone doesn't hurt gnomes, and aliens and gnomes ignore each other.
+
+### The chicken rain
+
+A surprise in about **1 game in 4** (`CHICKEN_CHANCE`), on any map. Whether it comes and when are
+picked at random when the map is built (`chickenMoment` in `chickens.ts`), after all the other
+surprises, so adding it didn't change their rolls.
+
+- **When:** at a random moment between 40 s and 220 s into the fight (`CHICKEN_WINDOW`). It rains
+  chickens for 20 s (`CHICKEN_RAIN`), and the last of them vanish 45 s after it started
+  (`CHICKEN_LASTS`).
+- **Heads-up:** everyone hears a racket of clucking from all over with a flurry of flapping wings,
+  and sees "🐔 It's raining chickens! Look out for their eggs!". While it lasts, an orange
+  "🐔 Chickens! 0:32" label shows under the zone timer, counting down to when they vanish. The
+  chickens are everywhere, so they aren't on the minimap, but their eggs are (see below).
+- **Coming down:** one chicken every 0.65 s (`CHICKEN_EVERY`), about 30 in all, at most 32 at once
+  (`CHICKEN_MOST`). Each appears 28 up (`CHICKEN_FROM`) and flaps down at 6 a second
+  (`CHICKEN_FALL`), wings beating, so it takes about 4.7 s to land. 6 in 10 (`CHICKEN_NEAR_SHARE`)
+  come down 5–30 from someone who has landed (`CHICKEN_NEAR`), so everyone sees some; the rest
+  land anywhere in the safe circle on the map. They always land inside the safe circle, on open
+  ground (`dropChicken`).
+- **Looks:** a cartoon chicken about 0.6 tall (`CHICKEN_HEIGHT`): a plump white body with a perky
+  tail, a red comb and wattle, a yellow beak, little black eyes and thin yellow legs, with two
+  wings that flap. Strutting, its head bobs with each step; standing still, it pecks at the
+  ground now and then.
+- **Strutting about:** once down, each struts off a different way every 1–3 s at 0.3 of walking
+  speed (`CHICKEN_STRUT`), or stands and pecks for a bit (3 times in 10), turning away from walls.
+  A chicken landing near you clucks.
+- **Bumping one:** walking within 1.1 of a chicken (`CHICKEN_BUMP`) sends it flapping off away
+  from you for 0.9 s (`CHICKEN_FLAP`) at 1.1 times walking speed (`CHICKEN_FLEE`) with a little
+  hop (`CHICKEN_HOP`), squawking and losing a few feathers. It does nothing to you: no damage, no
+  push. A rocket blast or an egg popping nearby startles chickens the same way.
+- **Shooting:** chickens can't be hurt. Shots, rockets and flames go straight through them.
+- **Eggs:** 35 in 100 chickens (`EGG_CHANCE`) lay one egg, 3–8 s after landing (`EGG_AFTER`),
+  where they stand, and never another. At most 8 are wobbling at once (`EGG_MOST`). An egg is a
+  grenade: it sits there wobbling for 2.5 s (`EGG_FUSE`), wobbling harder and flashing red as it
+  gets close, with a red ring round it on the ground showing how far its pop reaches, and a
+  little white egg in a red ring on the minimap. Then it pops with a crack, a small flash and
+  a burst of shell and yolk.
+- **The pop:** like a weak rocket. Anyone within 3.5 of it (`EGG_BLAST`), and not behind a wall
+  from it, takes up to 25 (`EGG_DAMAGE`) right on top of it, down to 10 at the edge (shield and
+  armor first, as usual). They see "🥚 Splat! An egg went off!". Eggs only hurt people.
+- **Vanishing:** 45 s after it started, the chickens vanish one by one over 3 s
+  (`CHICKEN_GOING`), each in a puff of feathers with a last little cluck, and everyone sees
+  "🐔 The chickens have flown the coop". Eggs still wobbling pop as usual.
+- **Knockouts:** someone an egg knocks out shows in the feed as "🥚 An egg got …", and their
+  screen says "Knocked out by an egg 🥚!". Nobody gets a knockout for it. The rain itself never
+  ends the game.
+- **Others:** the zone and other surprises don't touch chickens or eggs, and low gravity and the
+  tsunami don't move them.
 
 ### The disco storm
 
@@ -544,15 +665,22 @@ the host sees a **🧪 Test options** panel in Bonk Royale's details panel, abov
 sees it, and on play.laserlobster.com it isn't there and the server ignores any test options a
 browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` reads them.
 
+Map comes first. The events that only happen on one map (Sasquatch, Giant pigeon, Pirate ship,
+Gnome uprising, Tsunami and Kraken) are hidden until that map is picked, so with Normal vote only Map,
+UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
+leaves them out of the game, and the server ignores them too (`needs` in the manifest).
+
 | Option | Choices | What it does |
 |---|---|---|
 | Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
-| Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, but only on the Forest; the panel says so when the map isn't Forest. Never keeps it away. |
-| Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), but only on the Island; the panel says so when the map isn't Island. Never keeps it away. |
-| Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), but only in the City; the panel says so when the map isn't City. Never keeps it away. |
-| Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, but only in the Suburbs; the panel says so when the map isn't Suburbs. Never keeps them asleep. |
-| Tsunami | Random (default), Never, Always | Always sounds its siren `TEST_SOON` (10 s) into the fight (it hits the beach 10 s later), but only on the Island; the panel says so when the map isn't Island. Never keeps it away. |
+| Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, only shown with the Forest as the map. Never keeps it away. |
+| Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), only shown with the Island as the map. Never keeps it away. |
+| Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), only shown with the City as the map. Never keeps it away. |
+| Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, only shown with the Suburbs as the map. Never keeps them asleep. |
+| Tsunami | Random (default), Never, Always | Always sounds its siren `TEST_SOON` (10 s) into the fight (it hits the beach 10 s later), only shown with the Island as the map. Never keeps it away. |
+| Kraken | Random (default), Never, Always | Always wakes it `TEST_SOON` (10 s) into the fight (its first tentacle comes up at once), only shown with the Island as the map. Never keeps it away. |
+| Chicken rain | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map (the first chickens land about 5 s later). Never keeps it away. |
 | Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
 | Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
 
@@ -574,6 +702,19 @@ browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` r
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
   weapon slots. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
+- **Game controller** (`gamepad.ts`), laid out like a console battle royale on a PlayStation
+  pad. Plug one in or pair it and press any button; no setup.
+  - Left stick moves, right stick aims (gently at small pushes, faster at full tilt; slower
+    while zoomed).
+  - R2 fires (hold), L2 zooms with the sniper.
+  - ✕ jumps. □ is reload, which just makes the joke.
+  - L1 and R1, or the d-pad's left and right, swap weapons.
+  - In the map vote, L1 and R1 (or the d-pad) move along the maps and ✕ votes.
+  - Xbox and other pads work too, by the browser's standard layout: A is ✕, X is □, LB/RB are
+    L1/R1 and LT/RT are L2/R2. Several pads on one device count as one.
+  - While a controller was the last thing used, aim gets the same help as touch (the view tilts
+    toward someone near the crosshair), the help text shows the controller buttons, and the
+    mouse hint hides.
 
 ### Easy controls
 
@@ -590,7 +731,7 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 ### Watching
 
 When you're out, the camera follows whoever knocked you out from behind, or else someone still
-in. Space, Fire or Swap moves on to the next person.
+in. Space, Fire or Swap (✕, R2 or R1 on a controller) moves on to the next person.
 
 ## Bots
 
@@ -632,10 +773,22 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   nearest; they aim at its middle. Any gnome within 5 units (`GNOME_BACK_OFF`) and they back
   straight away from it, weaving a little; they walk twice as fast, so it never catches them
   unless they're cornered or stuck.
-- **The tsunami:** they run from it. From the siren until it stops, a bot on the ground within
-  8 (`TSUNAMI_MARGIN`) of where the wave will stop, and still ahead of its front, runs straight
-  inland, away from it, before anything else but dodging cannonballs. In tests a bot on the beach
-  gets well clear before it arrives.
+- **The tsunami:** they head for high ground. From the siren until it stops, a bot on the
+  ground within 8 (`TSUNAMI_MARGIN`) of where the wave will stop, and ahead of its front (or less
+  than 8 behind it), heads for the nearest hill at least 3 high whose middle it can reach before
+  the wave does (`highGround` in `bot.ts`), before anything else but dodging cannonballs. Once
+  the ground under it is 2.5 up (`HIGH_ENOUGH`, 0.5 above the water) it stands still there until
+  the wave has gone by, still shooting. With no such hill it runs straight away from the wave.
+  A bot already up on something high that isn't a hill (a rock, a roof) carries on as usual. In
+  tests a bot climbs the near hill and stays dry.
+- **The kraken:** they shoot it and dodge its slams. Its tentacles reach almost
+  everywhere, so bots don't try to stay out of reach. One within 5.5 of a slam's shadow (`SLAM_DODGE`, the slam plus 2.5) runs
+  straight out of it, before anything else but the tsunami. With no person, alien, gnome or
+  pigeon in sight, they shoot a tentacle they can see within 45, aiming 3 up, to make it pull
+  back.
+- **The chicken rain:** they run from eggs. A bot within 6 of a wobbling egg (`EGG_DODGE`, the
+  pop plus 2.5) runs straight away from it, before anything else but the kraken and the tsunami.
+  They ignore the chickens, which are harmless, and never shoot them.
 - **The disco storm:** they use it. While it's on, being outside the circle counts as safe as
   long as the time left is more than 1.5 times what they need to walk back in, plus 5 s
   (`DISCO_HURRY`). When they're down 10 health or 5 shield, they go and dance 10 units out past
@@ -689,6 +842,16 @@ the next to work out what happened:
   heard by everyone) and its wave crashing onto the beach (a long, deep, roaring whoosh, heard by
   everyone). Both play when the state's `at` passes the moment, like low gravity. It catching you
   or anyone within 70 units is a big bubbly sploosh with a little run of bloops.
+- the kraken waking (a deep, slow, bubbly groan with a rumble under it, heard by everyone) and
+  going back to sleep (a sleepy falling blub-blub-bloop, heard by everyone); a tentacle bursting
+  up within 70 units (a whooshing gush of water); one slamming within 70 units or on you (a big,
+  wet, rubbery splat and a thud); and one pulling back under within 70 units or after you shot it
+  (a quick slurp and a bloop)
+- the chicken rain starting (a racket of clucking from all over and a flurry of flapping wings,
+  heard by everyone); a chicken landing within 30 units (`CHICKEN_EARSHOT`; a little bok-bok-bok
+  cluck); one being bumped or startled within 30 (an indignant squawk and a flutter); an egg
+  popping within 70 or on you (a sharp crack and a soft, splatty pop); and chickens vanishing
+  within 30 (a soft, feathery poof and a last little cluck)
 - the disco storm starting (a funky rising sweep and a bright chord), 10 s before it ends (three
   falling beeps), and ending (a record scratch), all heard by everyone
 - low gravity starting (a dreamy swoop up with twinkly bells, heard by everyone) and ending (a
@@ -756,6 +919,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `arena.ts` | `PICKUP_COUNT` | 160 |
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
+| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; none on the City or Suburbs |
+| `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
+| `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the Forest's edge |
+| `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` / `DONE_SECONDS` | 12 / 5 / 360 / 7 s |
@@ -763,7 +930,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced disco storm or forced low gravity turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm or forced low gravity turn up (beta test options) |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
@@ -810,10 +977,29 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `bot.ts` | `GNOME_SHOOT` / `GNOME_BACK_OFF` | 30 / 5 |
 | `client.ts` | `GNOME_SHOW` / `CONFETTI` | 70 (lawn gnomes further off aren't drawn) / six bright colours |
 | `tsunami.ts` | `TSUNAMI_CHANCE` / `TSUNAMI_WINDOW` | 1 in 3 Island games / 30–150 s into the fight |
-| `tsunami.ts` | `TSUNAMI_FAR` / `TSUNAMI_WARNING` / `TSUNAMI_REACH` / `TSUNAMI_DRAIN` | 340 / 10 s to the shore (`TSUNAMI_SPEED` 14 a second) / 75 past the shore (`TSUNAMI_END` 125, `TSUNAMI_LAND` about 10.7 s) / 4 s |
+| `tsunami.ts` | `TSUNAMI_FAR` / `TSUNAMI_WARNING` / `TSUNAMI_DRAIN` | 340 / 10 s to the shore (`TSUNAMI_SPEED` 14 a second, the same across the land) / 4 s |
+| `tsunami.ts` | `TSUNAMI_STOP` / `TSUNAMI_SLOW` | stops 20 in from the far shore (`TSUNAMI_END` −180, `TSUNAMI_REACH` 380 over the land) / slows to a stop over its last 40 (`TSUNAMI_LAND` 30 s, steady for the first `TSUNAMI_STEADY` 24.3 s) |
 | `tsunami.ts` | `TSUNAMI_DEPTH` / `TSUNAMI_RIDE` / `TSUNAMI_LOSE` / `TSUNAMI_POP` / `TSUNAMI_TUMBLE` | feet 2 up stay dry / 0.8 ahead of the front / let go 3 behind / 5 a second up / 1.2 s |
-| `bot.ts` | `TSUNAMI_MARGIN` | 8 |
+| `bot.ts` | `TSUNAMI_MARGIN` / `HIGH_ENOUGH` | 8 / 0.5 (stops climbing once the ground is 2.5 up; only hills at least 3 high count) |
+| `kraken.ts` | `KRAKEN_CHANCE` / `KRAKEN_WINDOW` / `KRAKEN_LASTS` | 1 in 3 Island games / 30–120 s into the fight / 60 s |
+| `kraken.ts` | `KRAKEN_ARMS` / `KRAKEN_OUT` / `KRAKEN_STAGGER` / `KRAKEN_RISE` / `KRAKEN_SINK` | 4 / 203 from the middle / 0.7 s / 1.2 s / 1 s |
+| `kraken.ts` | `KRAKEN_EVERY` / `KRAKEN_WARN` / `KRAKEN_DOWN` | 1.5–3.5 s / 1.4 s / 1.2 s |
+| `kraken.ts` | `KRAKEN_REACH` / `KRAKEN_MISS` / `KRAKEN_SLAM_RADIUS` / `KRAKEN_SLAM_HIGH` | 180 / 1 / 3 / feet under 2.5 |
+| `kraken.ts` | `KRAKEN_DAMAGE` / `KRAKEN_SHOVE` / `KRAKEN_SHOVE_UP` | 30 / 16 a second / 6 a second up |
+| `kraken.ts` | `KRAKEN_HP` / `KRAKEN_HIDE` | 150 / 12 s under |
+| `kraken.ts` | `KRAKEN_HEIGHT` / `KRAKEN_RADIUS` / `KRAKEN_TIP_HEIGHT` / `KRAKEN_BOTTOM` | 40 / 3 / 1.6 / 1 under the water |
+| `bot.ts` | `SLAM_DODGE` | 5.5 |
+| `client.ts` | `ARM_BALLS` / `ARM_SUCKERS` | 60 balls / 20 suckers a tentacle |
 | `client.ts` | `WAVE_WIDTH` | 460 (the island and a bit) |
+| `chickens.ts` | `CHICKEN_CHANCE` / `CHICKEN_WINDOW` / `CHICKEN_RAIN` / `CHICKEN_LASTS` / `CHICKEN_GOING` | 1 in 4 games, any map / 40–220 s into the fight / 20 s / 45 s / over the last 3 s |
+| `chickens.ts` | `CHICKEN_EVERY` / `CHICKEN_MOST` / `CHICKEN_FROM` / `CHICKEN_FALL` | 0.65 s (about 30) / 32 at once / 28 up / 6 a second |
+| `chickens.ts` | `CHICKEN_NEAR_SHARE` / `CHICKEN_NEAR` | 6 in 10 / 5–30 from someone |
+| `chickens.ts` | `CHICKEN_STRUT` / `CHICKEN_FLEE` / `CHICKEN_BUMP` / `CHICKEN_FLAP` / `CHICKEN_HOP` | 0.3 / 1.1 of walking speed / 1.1 / 0.9 s / 4 a second up |
+| `chickens.ts` | `CHICKEN_HEIGHT` / `CHICKEN_RADIUS` | 0.6 / 0.3 |
+| `chickens.ts` | `EGG_CHANCE` / `EGG_AFTER` / `EGG_FUSE` / `EGG_MOST` | 35 in 100 / 3–8 s after landing / 2.5 s / 8 at once |
+| `chickens.ts` | `EGG_DAMAGE` / `EGG_BLAST` | 25, down to 10 at the edge / 3.5 |
+| `bot.ts` | `EGG_DODGE` | 6 |
+| `cues.ts` | `CHICKEN_EARSHOT` | 30 |
 | `disco.ts` | `DISCO_CHANCE` / `DISCO_STAGES` | 1 in 5 games, any map / the 2nd or 3rd zone stage |
 | `disco.ts` | `DISCO_HEAL` / `DISCO_SHIELD` / `DISCO_WARN` / `DISCO_BPM` | 5 health / 3 shield a second / 10 s / 120 |
 | `bot.ts` | `DISCO_DIP` / `DISCO_HURRY` | 10 / 5 s |
@@ -831,6 +1017,8 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `incoming.ts` | `INCOMING_RANGE` / `INCOMING_HOLD` / `INCOMING_FADE` / `INCOMING_MOST` | 60 / 0.25 s / 1.2 s / 6 arcs |
 | `incoming.ts` | `INCOMING_COLORS` | hit `#ff2b2b`, near miss `#ffcf70` |
 | `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
+| `client.ts` | `PAD_TURN` / `PAD_TILT` | 3.2 / 2.2 radians a second at full tilt, curved (squared) and scaled by zoom |
+| `gamepad.ts` | `DEADZONE` / `TRIGGER` | 0.15 of a stick's travel / 0.3 of a trigger's |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
@@ -853,7 +1041,15 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   clock while `fire` is held. Shots never save up while you're not firing.
 - **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
-  A ray only checks things that are near its path, so the big maps stay quick.
+  A ray only checks things that are near its path, so the big maps stay quick. On a map with
+  hills, the ground check (`groundHit`) steps along the part of the ray low enough to touch one,
+  0.75 apart, and narrows down where it went in; bots finding their way (`findWay`) leave the
+  ground out, so a slope isn't a wall to them.
+- **The ground** is `groundAt` (`arena.ts`): 0, plus each hill close enough. `floorAt` starts
+  from it, and walking down a hill follows it (`slopeBelow`, used by `stepWalk`, the sasquatch
+  and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
+  start, and its `h` is still measured from y = 0, so a box's top is the same number for
+  standing, bumping and shots as before.
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
@@ -904,6 +1100,29 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   side], from the siren until it has drained, or null), `washes` (who it caught this tick), and
   each player's `washed`. Everything else about it follows from those two numbers, the same way
   in every browser.
+- **The kraken** is all on the server too: `kraken.ts` has when it comes (`krakenMoment`), where
+  its tentacles come up (`wake`), each tentacle's mind (`moveTentacle`: 0 under the water, 1
+  rising, 2 swaying, 3 rearing, 4 lying on the sand, 5 sinking), where a slam lands (`aimSlam`),
+  who it hits (`isSlammed`), and the bits of a tentacle that stop shots (`partsOf`: a standing
+  cylinder where it comes up, half as tall plus its tip on the sand while it's lying down).
+  `Match` wakes it, runs it each tick (`lurk`), hurts and shoves whoever a slam lands on, stops
+  shots, rockets, blasts and flames on tentacles (`hurtTentacle`, which sends one under with
+  `retreat`), and puts it to sleep after `KRAKEN_LASTS`. Tentacles stand still, so shots on them
+  aren't checked back in time. Each state carries `kraken` (seconds left, 0 while it sinks away,
+  or null), `tentacles` ([id, x, z, mode, seconds into the mode, slam x, slam z] for each one out
+  of the water) and `slams` ([x, z] this tick). Its damage shows in `hits` and `outs` by
+  `'kraken'`, so it isn't anyone's knockout, and hits on a tentacle show as `'tentacle:<id>'`.
+- **The chicken rain** is all on the server too: `chickens.ts` has when it comes
+  (`chickenMoment`), where each chicken comes down (`dropChicken`), their minds (`moveChicken`: 0
+  flapping down, 1 strutting, 2 flapping off), `scare`, `layEgg` and `eggDamage`. `Match` starts
+  it, brings chickens down and runs them each tick (`rain`), pops eggs (`crack`, by `'chicken'`
+  in `hits` and `outs`, so it isn't anyone's knockout), and startles chickens near a rocket blast
+  or an egg (`startle`). Chickens aren't in shots' way at all. Each state carries `chickenRain`
+  (seconds left until they vanish, 0 while eggs are still to pop, or null), `chickens` ([id, x,
+  y, z, yaw, mode]), `eggs` ([id, x, y, z, seconds until it pops]), `cracks` ([x, y, z] of eggs
+  that popped this tick) and `puffs` ([x, y, z] of chickens that vanished this tick). Chickens
+  move every tick, so they glide between updates like aliens; `findWay` (a few ray checks) only
+  runs when one changes its mind, so 32 of them stay cheap.
 - **The gnome uprising** is all on the server too: the lawn gnomes are in the arena (`gnomes`,
   placed by `placeGnomes` in `arena.ts` after everything else, so adding them moved nothing),
   and `gnomes.ts` has when it comes (`gnomeMoment`), who wakes (`wakeGnomes`), their minds
@@ -981,6 +1200,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
   map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
   curtain, a plant, a light on, or a cat.
+- **Hills:** on the Forest the map is a grid of 3-unit squares raised to the ground's height,
+  over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
+  The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
+  flat ground and then lifted to where they stand, and tree trunks go down to the lowest ground
+  round them so none float.
 - **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
   which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
   mapping, and fog that suits each map.
@@ -1021,9 +1245,25 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   one: the wave (a curling side-on outline extruded 460 wide, see-through blue), a white foam
   roll along its lip, and a flat see-through sheet of flood water behind it, stretched back past
   the shore. It's drawn at the server's time, like everyone in it. It grows from 2.5 tall on the
-  horizon to 7.5 as it hits the beach, shrinks to 2.5 as it stops, and collapses as the flood
-  drains and fades. While it rolls over the land, a splash of white spray is thrown up at its
+  horizon to 7.5 as it hits the beach, settles to 6 as it crosses the island, shrinks to 2.5 as
+  it slows on the far beach, and collapses as the flood drains and fades. Hills stick up through
+  the wave and the flood sheet. While it rolls over the land, a splash of white spray is thrown up at its
   foot near you every 0.15 s, from the same particle pool as the cannonball splash.
+- **The kraken** (`createKraken` in `client.ts`) is two instanced meshes for all 4 tentacles,
+  made the first time there's one: 16 purple balls a tentacle (`ARM_BALLS`), shrinking from 1.5
+  across to 0.3 along a curve from under the water to its tip, and 7 small pink suckers
+  (`ARM_SUCKERS`) on the side facing the island (underneath when it's lying down). Each tentacle
+  also has a white foam ring and a target marker for its shadow. The curve's middle and tip are
+  worked out from its mode and how far into it it is (rising and sinking just move it up and
+  down), and ease towards that, quickly for a slam. A tentacle that's shot wiggles. Splashes
+  come from the cannonball splash's particles. Shots you fire stop on tentacles in your browser
+  too.
+- **The chicken rain** (`createChickens` in `client.ts`) is three instanced meshes made the first
+  time there's one: every chicken's body (`createChickenGeometry` in `models.ts`, one shape with
+  its colours painted on), their wings (`createWingGeometry`, two instances a chicken, hinged at
+  the shoulder and mirrored for the left), and the eggs (`createEggGeometry`, coloured per egg so
+  they can flash red). That's 3 draws for up to 32 chickens and 8 eggs, plus a pooled target
+  marker for each egg. Egg pops and feather puffs come from the shared particle pools.
 - **The disco ball** (`createDiscoBall` in `models.ts`) is a faceted mirror sphere, a chain and six
   see-through additive cones that ignore the fog: 8 meshes, made the first time there's a disco
   storm and hidden afterwards. The rainbow zone wall is the same wall with its colour changed.
@@ -1041,7 +1281,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -1051,12 +1291,34 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 
 ## Known issues
 
+- **Game controllers** have tests (dead zones, stick directions and curve, triggers, presses,
+  several pads) but haven't been tried with a real controller in a browser. Browsers only offer
+  controllers to secure pages (https or localhost), so over plain http on home Wi-Fi a
+  controller may do nothing; the game then carries on without it. Controllers don't rumble.
+
 - **The tsunami** has tests (when it comes, the test option, the front's timing, who it catches,
-  being washed inland without damage, high ground, drops, snagging, the cues and a bot running
-  inland) but hasn't been seen, heard or played in a browser, nor tried on a phone or Chromebook.
+  being washed across the island without damage, high ground and hills, drops, snagging, the cues,
+  a bot running away and a bot climbing a hill) but hasn't been seen, heard or played in a
+  browser, nor tried on a phone or Chromebook. Whether 30 s is a good length for it to cross, and
+  how often being dumped on the far beach leaves people outside the zone, are untried. Its spray
+  is thrown up at y = 0, so it's hidden where the front crosses a hill.
   The wave's look, the spray, the bobbing and tumbling view and the sounds are only checked by
   typechecking and the build. How it looks where its straight front runs past the round island's
   edge out over the sea hasn't been checked by eye.
+
+- **The kraken** has tests (when it comes, the test option, where its tentacles come up,
+  slamming and knocking back, dodging, high ground, where slams land, being shot back under,
+  going back to sleep, the middle being out of reach, the cues and bots dodging) but hasn't been seen, heard
+  or played in a browser, nor tried on a phone or Chromebook. The tentacles' look and
+  animation, the shadows, splashes, the minimap marks and the sounds are only checked by
+  typechecking and the build.
+
+- **The chicken rain** has tests (when it comes, on any map, the test option, chickens coming
+  down in the circle and vanishing, bumping one, eggs and their pop, an egg knockout being
+  nobody's, keeping away being safe, the cues and bots running from eggs) but hasn't been seen,
+  heard or played in a browser, nor tried on a phone or Chromebook. The chickens' and eggs' look
+  and animation, the feathers, the egg pops, the minimap marks and the sounds are only checked by
+  typechecking and the build.
 
 - **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
   the cooldown, being shot while gliding, the boing cue, and a bot using one) but haven't been
@@ -1130,5 +1392,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   and shots, but haven't been seen or walked on in a browser yet. The underside of a roof is
   drawn (the shingles show from both sides), but the space under an eave is open: you can walk
   and shoot under it.
+- **Hills** have tests (which maps get them, the flat beach and edge, everything standing on the
+  ground, walking up and down, shots and sight, bots' way-finding and the tsunami) and have been
+  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. How
+  steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
+  the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
+  purpose, except to get out of the tsunami's way.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.

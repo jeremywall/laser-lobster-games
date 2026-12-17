@@ -7,8 +7,8 @@ import { manifest } from '../src/manifest.ts';
 import { Match, TEST_SOON, testPicks } from '../src/match.ts';
 import { MAX_HP } from '../src/shared.ts';
 import {
-  along, carry, frontAt, isCaught, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_FAR, TSUNAMI_LAND, TSUNAMI_LASTS, TSUNAMI_WARNING, TSUNAMI_WINDOW,
-  tsunamiMoment, tsunamiStage,
+  along, carry, frontAt, isCaught, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_FAR, TSUNAMI_LAND, TSUNAMI_LASTS, TSUNAMI_SLOW, TSUNAMI_STEADY, TSUNAMI_WARNING,
+  TSUNAMI_WINDOW, tsunamiMoment, tsunamiStage,
 } from '../src/tsunami.ts';
 
 function seeded(seed: number) {
@@ -29,9 +29,10 @@ function run(match: Match, seconds: number, each?: () => void) {
 function island(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('island', 7);
-  match.ufoAt = match.pirateAt = match.tsunamiAt = match.lowGravityAt = match.discoAt = match.discoEnds = Infinity;
+  match.ufoAt = match.chickenAt = match.pirateAt = match.tsunamiAt = match.krakenAt = match.lowGravityAt = match.discoAt = match.discoEnds = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];
@@ -87,12 +88,17 @@ test('the tsunami is a beta test option: Random, Never or Always, Island only', 
   }
 });
 
-test('the wave comes from the horizon to the shore in the warning, then slows to a stop a bit inland', () => {
+test('the wave comes from the horizon to the shore in the warning, sweeps right across the island, and slows to a stop on the far beach', () => {
   assert.equal(frontAt(0), TSUNAMI_FAR);
   assert.ok(Math.abs(frontAt(TSUNAMI_WARNING) - SHORE) < 1e-9);
   assert.ok(Math.abs(frontAt(TSUNAMI_WARNING + TSUNAMI_LAND) - TSUNAMI_END) < 1e-9);
   assert.equal(frontAt(TSUNAMI_LASTS), TSUNAMI_END);
-  assert.ok(TSUNAMI_END > 100 && TSUNAMI_END < 162, 'past the sand, but not far inland');
+  assert.ok(TSUNAMI_END < -162 && TSUNAMI_END > -SHORE, 'on the far beach');
+  // Steady over the land at the speed it hit the shore, then easing off.
+  const speed = (TSUNAMI_FAR - SHORE) / TSUNAMI_WARNING;
+  assert.ok(Math.abs(frontAt(TSUNAMI_WARNING + 10) - (SHORE - 10 * speed)) < 1e-9);
+  assert.ok(Math.abs(frontAt(TSUNAMI_WARNING + TSUNAMI_STEADY) - (TSUNAMI_END + TSUNAMI_SLOW)) < 1e-9);
+  assert.ok(TSUNAMI_LAND < 40, `it crosses in ${TSUNAMI_LAND} s`);
   for (let t = 0; t < TSUNAMI_LASTS; t += 0.05) assert.ok(frontAt(t + 0.05) <= frontAt(t) + 1e-9);
   assert.deepEqual([0, TSUNAMI_WARNING, TSUNAMI_WARNING + TSUNAMI_LAND, TSUNAMI_LASTS].map(tsunamiStage), [0, 1, 2, 3]);
 });
@@ -107,10 +113,10 @@ test('it only catches things low down, right at its front', () => {
   assert.ok(!isCaught(Math.PI, front, { x: 0, y: 0, z: 151 }), 'the far side of the island is dry');
 });
 
-test('someone on the beach is washed inland and dumped in a heap, without a scratch', () => {
+test('someone on the beach is washed right across the island and dumped in a heap, without a scratch', () => {
   const match = island('a', 'b');
   put(match, 0, 0, 185);
-  put(match, 1, 0, -185);
+  put(match, 1, 0, -190);
   siren(match);
   run(match, TSUNAMI_WARNING - 0.2);
   assert.equal(match.players[0]!.washed, 0, 'not before it reaches the shore');
@@ -126,9 +132,9 @@ test('someone on the beach is washed inland and dumped in a heap, without a scra
   assert.ok(a.z < TSUNAMI_END + 4 && a.z > TSUNAMI_END - 6, `dumped near where it stopped, at ${a.z}`);
   assert.equal(a.hp, MAX_HP);
   assert.ok(a.alive);
-  // The far side never got wet.
+  // Right at the far shore, past where it stops, never got wet.
   assert.equal(match.players[1]!.washed, 0);
-  assert.ok(Math.abs(match.players[1]!.z + 185) < 0.5);
+  assert.ok(Math.abs(match.players[1]!.z + 190) < 0.5);
   // It soon gets back up, and the wave is gone once it's drained.
   run(match, TSUNAMI_LASTS);
   assert.equal(a.washed, 0);
@@ -208,7 +214,7 @@ test('browsers hear a siren as it appears and a roar as it hits the beach, and a
   assert.equal(tsunamiChange(before, before), null);
 });
 
-test('bots on the beach run inland when the siren sounds', () => {
+test('bots with no hill to climb run away from the wave when the siren sounds', () => {
   const match = island('a');
   put(match, 0, 0, 185);
   match.players[0]!.weapon = 0;
@@ -216,4 +222,39 @@ test('bots on the beach run inland when the siren sounds', () => {
   siren(match);
   run(match, TSUNAMI_WARNING - 0.5, () => bot.think(match));
   assert.ok(match.players[0]!.z < 185 - 40, `got to ${match.players[0]!.z}`);
+});
+
+test('anyone in the middle of the island is washed away too, unless they climb a hill', () => {
+  const match = island('a', 'b');
+  match.arena!.hills = [{ x: 30, z: 0, r: 40, h: 6 }];
+  put(match, 0, -40, 0);
+  put(match, 1, 30, 0, 6);
+  siren(match);
+  run(match, TSUNAMI_LASTS - 1);
+  assert.ok(match.players[0]!.z < -150, `the one in the middle was washed to ${match.players[0]!.z}`);
+  assert.equal(match.players[1]!.washed, 0, 'the one up the hill stayed dry');
+  assert.ok(Math.abs(match.players[1]!.x - 30) < 0.5 && Math.abs(match.players[1]!.z) < 0.5);
+});
+
+test('bots climb the nearest hill ahead of the wave and wait up there', () => {
+  const match = island('a');
+  match.arena!.hills = [{ x: 0, z: 60, r: 40, h: 7 }, { x: 0, z: -60, r: 40, h: 7 }];
+  put(match, 0, 0, 120);
+  match.players[0]!.weapon = 0;
+  const bot = new Bot('a', seeded(9));
+  siren(match);
+  const a = match.players[0]!;
+  let wet = false;
+  let passing: { x: number; y: number; z: number } | null = null;
+  run(match, TSUNAMI_LASTS - 1, () => {
+    bot.think(match);
+    if (a.washed) wet = true;
+    const front = frontAt(match.playTime - match.tsunami!.since);
+    if (!passing && front < 60) passing = { x: a.x, y: a.y, z: a.z };
+  });
+  assert.ok(passing, 'the wave went by');
+  const { x, y, z } = passing as { x: number; y: number; z: number };
+  assert.ok(Math.hypot(x, z - 60) < 30, `up the near hill as the wave went by, at ${x}, ${z}`);
+  assert.ok(y >= TSUNAMI_DEPTH, 'high enough');
+  assert.ok(!wet, 'and it stayed dry');
 });

@@ -4,10 +4,10 @@ import { RADIUS } from './physics.ts';
 
 /**
  * The Island's surprise wave: in some Island games a siren sounds and a big wave appears on the
- * horizon on one side. It rolls in, sweeps across the beach and a bit inland, and washes anyone
- * it catches along with it, dumping them in a tumbling heap further inland. It does no damage.
- * Anyone standing high enough (on a big rock, a hut roof or the lighthouse) stays dry. Then the
- * water drains away. The server decides all of it; `Match` runs it.
+ * horizon on one side. It rolls in and sweeps right across the island to the far beach, washing
+ * anyone it catches along with it and dumping them in a tumbling heap where it stops. It does no
+ * damage. Anyone standing high enough (up a hill, on a big rock, a hut roof or the lighthouse)
+ * stays dry. Then the water drains away. The server decides all of it; `Match` runs it.
  *
  * The wave's front is a straight line across the island. `along` measures how far something is
  * towards the side the wave comes from, so the front starts far out at sea and its `along` falls
@@ -23,8 +23,10 @@ export const TSUNAMI_WINDOW: [number, number] = [30, 150];
 export const TSUNAMI_FAR = 340;
 /** ...and takes this long to reach the shore: the warning. */
 export const TSUNAMI_WARNING = 10;
-/** How far past the shore it reaches: over the sand (38 deep) and a bit inland. */
-export const TSUNAMI_REACH = 75;
+/** It sweeps right across the island and stops on the far beach, this far in from the far shore (the sand is 38 deep). */
+export const TSUNAMI_STOP = 20;
+/** It crosses the land as fast as it hit the shore, then slows to a stop over its last this far. */
+export const TSUNAMI_SLOW = 40;
 /** Anyone whose feet are this high or higher stays dry. A person is 1.8 tall. */
 export const TSUNAMI_DEPTH = 2;
 /** How long the water takes to drain away once the wave has stopped. */
@@ -39,12 +41,16 @@ export const TSUNAMI_TUMBLE = 1.2;
 
 /** How fast it comes in over the sea: from the horizon to the shore in TSUNAMI_WARNING. */
 export const TSUNAMI_SPEED = (TSUNAMI_FAR - SHORE) / TSUNAMI_WARNING;
-/** How long it rolls over the land, slowing to a stop. It hits the shore at TSUNAMI_SPEED. */
-export const TSUNAMI_LAND = (2 * TSUNAMI_REACH) / TSUNAMI_SPEED;
+/** Where the front stops, as an `along`: on the far beach, across the island from where it came in. */
+export const TSUNAMI_END = -(SHORE - TSUNAMI_STOP);
+/** How far it rolls over the land, from the shore to where it stops. */
+export const TSUNAMI_REACH = SHORE - TSUNAMI_END;
+/** How long it rolls over the land at TSUNAMI_SPEED before it starts slowing down. */
+export const TSUNAMI_STEADY = (TSUNAMI_REACH - TSUNAMI_SLOW) / TSUNAMI_SPEED;
+/** How long it rolls over the land in all: steadily, then slowing to a stop over TSUNAMI_SLOW. */
+export const TSUNAMI_LAND = TSUNAMI_STEADY + (2 * TSUNAMI_SLOW) / TSUNAMI_SPEED;
 /** From the siren until the water has drained away. */
 export const TSUNAMI_LASTS = TSUNAMI_WARNING + TSUNAMI_LAND + TSUNAMI_DRAIN;
-/** The furthest inland the front gets. */
-export const TSUNAMI_END = SHORE - TSUNAMI_REACH;
 
 /** 0 coming in over the sea, 1 rolling over the land, 2 draining away, 3 over. */
 export type TsunamiStage = 0 | 1 | 2 | 3;
@@ -76,14 +82,15 @@ export function tsunamiStage(since: number): TsunamiStage {
 }
 
 /**
- * Where the front is this long after the siren, as an `along`. It comes in steadily over the sea,
- * then slows to a stop at TSUNAMI_END, and stays there while the water drains.
+ * Where the front is this long after the siren, as an `along`. It comes in steadily over the sea
+ * and on across the land at the same speed, then slows to a stop at TSUNAMI_END on the far beach,
+ * and stays there while the water drains.
  */
 export function frontAt(since: number): number {
   if (since <= 0) return TSUNAMI_FAR;
-  if (since < TSUNAMI_WARNING) return TSUNAMI_FAR - TSUNAMI_SPEED * since;
-  const t = Math.min(1, (since - TSUNAMI_WARNING) / TSUNAMI_LAND);
-  return SHORE - TSUNAMI_REACH * (1 - (1 - t) * (1 - t));
+  if (since < TSUNAMI_WARNING + TSUNAMI_STEADY) return TSUNAMI_FAR - TSUNAMI_SPEED * since;
+  const t = Math.min(1, (since - TSUNAMI_WARNING - TSUNAMI_STEADY) / (TSUNAMI_LAND - TSUNAMI_STEADY));
+  return TSUNAMI_END + TSUNAMI_SLOW * (1 - t) * (1 - t);
 }
 
 /**

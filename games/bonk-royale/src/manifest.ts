@@ -17,6 +17,7 @@ export const manifest: GameManifest = {
   bots: true,
   sound: true,
   // Beta only: the host can force the rare events. Read in server.ts; see testPicks in match.ts.
+  // Map comes first: the events that only happen on one map stay hidden until that map is picked.
   testOptions: [
     {
       key: 'map',
@@ -48,7 +49,7 @@ export const manifest: GameManifest = {
         { value: 'never', label: 'Never' },
         { value: 'always', label: 'Always, soon' },
       ],
-      needs: { key: 'map', values: ['forest'], note: 'Only on the Forest. Pick Forest as the map to be sure.' },
+      needs: { key: 'map', values: ['forest'] },
     },
     {
       key: 'pigeon',
@@ -58,7 +59,7 @@ export const manifest: GameManifest = {
         { value: 'never', label: 'Never' },
         { value: 'always', label: 'Always, soon' },
       ],
-      needs: { key: 'map', values: ['city'], note: 'Only in the City. Pick City as the map to be sure.' },
+      needs: { key: 'map', values: ['city'] },
     },
     {
       key: 'pirates',
@@ -68,7 +69,7 @@ export const manifest: GameManifest = {
         { value: 'never', label: 'Never' },
         { value: 'always', label: 'Always, soon' },
       ],
-      needs: { key: 'map', values: ['island'], note: 'Only on the Island. Pick Island as the map to be sure.' },
+      needs: { key: 'map', values: ['island'] },
     },
     {
       key: 'gnomes',
@@ -78,7 +79,7 @@ export const manifest: GameManifest = {
         { value: 'never', label: 'Never' },
         { value: 'always', label: 'Always, soon' },
       ],
-      needs: { key: 'map', values: ['suburbs'], note: 'Only in the Suburbs. Pick Suburbs as the map to be sure.' },
+      needs: { key: 'map', values: ['suburbs'] },
     },
     {
       key: 'tsunami',
@@ -88,7 +89,26 @@ export const manifest: GameManifest = {
         { value: 'never', label: 'Never' },
         { value: 'always', label: 'Always, soon' },
       ],
-      needs: { key: 'map', values: ['island'], note: 'Only on the Island. Pick Island as the map to be sure.' },
+      needs: { key: 'map', values: ['island'] },
+    },
+    {
+      key: 'kraken',
+      label: 'Kraken',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+      needs: { key: 'map', values: ['island'] },
+    },
+    {
+      key: 'chickens',
+      label: 'Chicken rain',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
     },
     {
       key: 'disco',

@@ -137,7 +137,13 @@ it on, the host sees a 🧪 Test options panel in a game's details panel, and `/
 browser sends. Local `pnpm dev` has it off too; run `TEST_TOOLS=1 pnpm dev` to try them.
 
 A game adds its own by listing `testOptions` in its manifest (the first choice of each is the
-default and must mean normal play) and reading the host's picks from `ctx.testOptions`.
+default and must mean normal play) and reading the host's picks from `ctx.testOptions`. An
+option with `needs`, such as an event that only happens on one map, stays hidden until the
+earlier option it needs is picked, and the server drops it otherwise.
+
+A whole game can be beta-only too: set `testOnly: true` in its manifest, as Input Test 2D (a
+sandbox for trying keyboards, mice, touch and controllers) does. With test tools off, the game
+browser hides it and the server won't start it.
 
 Run **exactly one instance**: lobbies live in the server's memory, so a second instance
 would have its own separate lobbies. Restarting or redeploying closes every lobby.

@@ -9,8 +9,9 @@
 #   - its head is still the commit that passed. A later push waits for its own checks.
 # The "Release to prod" pull request (main into release) is never merged here.
 #
-# A merge made with the workflow's GITHUB_TOKEN starts no other workflows, so this one also
-# clears the issue's harness: label, as harness-cleanup.yml would, and starts release-pr.yml.
+# A merge made with the workflow's GITHUB_TOKEN starts no other workflows and doesn't close the
+# issues the pull request links ("Closes #n"). So this one also closes those issues, clears
+# their harness: labels as harness-cleanup.yml would, and starts release-pr.yml.
 
 name: Harness auto-merge
 
@@ -65,7 +66,7 @@ jobs:
           gh pr comment "$number" --body "Checks passed, so \`harness-automerge.yml\` merged this into \`main\`."
           echo "number=$number" >> "$GITHUB_OUTPUT"
 
-      - name: Clear harness labels from the issues it closed
+      - name: Close the issues it links and clear their harness labels
         if: steps.merge.outputs.number
         env:
           PR: ${{ steps.merge.outputs.number }}
@@ -77,6 +78,10 @@ jobs:
             if [ -n "$labels" ]; then
               gh issue edit "$number" --remove-label "$labels"
               echo "#$number: removed $labels"
+            fi
+            if [ "$(gh issue view "$number" --json state --jq .state)" = "OPEN" ]; then
+              gh issue close "$number" --reason completed --comment "Closed by #$PR."
+              echo "#$number: closed"
             fi
           done
 

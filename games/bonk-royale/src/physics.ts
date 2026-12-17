@@ -1,4 +1,4 @@
-import { floorAt, padAt, pushOut, rayHit, roofBelow } from './arena.ts';
+import { floorAt, groundAt, padAt, pushOut, rayHit, roofBelow, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
 
 /**
@@ -64,10 +64,12 @@ export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, 
   b.z += dz * WALK_SPEED * dt;
   const standing = b.vy <= 0 && b.y - floorAt(a, ox, oz, b.y) < 0.05;
   pushOut(a, b, RADIUS);
-  // Walking down a slanted roof follows it, rather than dropping off every step.
+  // Walking down a slanted roof or a hill follows it, rather than dropping off every step.
   if (standing && !glide) {
     const down = roofBelow(a, b.x, b.z, b.y);
+    const slope = down >= 0 ? -1 : slopeBelow(a, b.x, b.z, b.y);
     if (down >= 0) b.y = down;
+    else if (slope >= 0) b.y = slope;
   }
   const floor = floorAt(a, b.x, b.z, b.y);
   b.vy -= GRAVITY * gravity * dt;
@@ -125,7 +127,8 @@ export function findWay(a: Arena, b: Body, heading: number): { heading: number; 
   let bestRoom = -1;
   for (const turn of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4]) {
     const angle = heading + turn;
-    const room = rayHit(a, b.x, b.y + 0.7, b.z, Math.sin(angle), 0, Math.cos(angle), 4);
+    // Hills don't count as in the way: walking just goes up them.
+    const room = rayHit(a, b.x, b.y + 0.7, b.z, Math.sin(angle), 0, Math.cos(angle), 4, false);
     if (room >= 4) {
       best = angle;
       bestRoom = room;
@@ -138,8 +141,9 @@ export function findWay(a: Arena, b: Body, heading: number): { heading: number; 
   }
   let hop = false;
   if (bestRoom < 1.5 && Math.abs(angleTo(heading, best)) < 0.6) {
-    const ahead = floorAt(a, b.x + Math.sin(best) * 1.2, b.z + Math.cos(best) * 1.2, 99);
-    hop = ahead > 0 && ahead - b.y < 1.6;
+    const [ax, az] = [b.x + Math.sin(best) * 1.2, b.z + Math.cos(best) * 1.2];
+    const ahead = floorAt(a, ax, az, 99);
+    hop = ahead > groundAt(a, ax, az) && ahead - b.y < 1.6;
   }
   return { heading: best, hop };
 }

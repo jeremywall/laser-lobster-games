@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { shownTestOptions } from '@lobster/game-sdk';
 import type { GameManifest, TestOption } from '@lobster/game-sdk';
 import { send } from './connection.ts';
 import {
@@ -38,6 +39,7 @@ function Chips({ game }: { game: GameManifest }) {
       {game.tags?.map((tag) => <li key={tag}>{tag}</li>)}
       <li>👥 {playerRange(game)}</li>
       {game.bots && <li>🤖 Bots</li>}
+      {game.testOnly && <li>🧪 Beta only</li>}
     </ul>
   );
 }
@@ -109,11 +111,15 @@ function ShelfRow({ title, entries, onOpen }: { title: string; entries: GameEntr
   );
 }
 
-/** Picks from the game's test options, left out while on their defaults. */
+/** Picks from the test options on show, left out while on their defaults. */
 const chosen = (options: TestOption[], picks: Record<string, string>) =>
-  Object.fromEntries(options.flatMap((o) => (picks[o.key] && picks[o.key] !== o.choices[0]?.value ? [[o.key, picks[o.key]!]] : [])));
+  Object.fromEntries(shownTestOptions(options, picks).flatMap((o) =>
+    (picks[o.key] && picks[o.key] !== o.choices[0]?.value ? [[o.key, picks[o.key]!]] : [])));
 
-/** The host's test options, only on a server with test tools on (the beta site). */
+/**
+ * The host's test options, only on a server with test tools on (the beta site). Options that
+ * need another pick first, such as an event only on one map, stay hidden until it's made.
+ */
 function TestPanel({ options, picks, onPick }: {
   options: TestOption[]; picks: Record<string, string>; onPick: (key: string, value: string) => void;
 }) {
@@ -122,19 +128,14 @@ function TestPanel({ options, picks, onPick }: {
     <fieldset className="test-panel">
       <legend><span className="env-badge">🧪 Test options</span></legend>
       <p className="test-panel-hint">Beta only. Leave them on the first choice to play normally.</p>
-      {options.map((o) => {
-        const other = o.needs && options.find((n) => n.key === o.needs!.key);
-        const note = o.needs && other && !o.needs.values.includes(valueOf(other)) ? o.needs.note : null;
-        return (
-          <label key={o.key} className="test-option">
-            <span>{o.label}</span>
-            <select value={valueOf(o)} onChange={(e) => onPick(o.key, e.target.value)}>
-              {o.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
-            {note && <small>{note}</small>}
-          </label>
-        );
-      })}
+      {shownTestOptions(options, picks).map((o) => (
+        <label key={o.key} className="test-option">
+          <span>{o.label}</span>
+          <select value={valueOf(o)} onChange={(e) => onPick(o.key, e.target.value)}>
+            {o.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </label>
+      ))}
     </fieldset>
   );
 }
@@ -190,9 +191,9 @@ export function GameSearch({ query, onChange }: { query: string; onChange: (quer
 export function GameBrowser({ room, query }: { room: Room; query: string }) {
   const [open, setOpen] = useState<string | null>(null);
   // Read once: it only changes after a game, and the lobby page reopens then.
-  const [rows] = useState(() => shelves(loadPlayed()));
-  const openGame = allByName().find((g) => g.manifest.id === open)?.manifest;
-  const results = query.trim() ? searchGames(query) : null;
+  const [rows] = useState(() => shelves(loadPlayed(), room.testTools));
+  const openGame = allByName(room.testTools).find((g) => g.manifest.id === open)?.manifest;
+  const results = query.trim() ? searchGames(query, room.testTools) : null;
   // On big screens the list scrolls by itself, so start new search results at the top.
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -217,7 +218,7 @@ export function GameBrowser({ room, query }: { room: Room; query: string }) {
             <section className="shelf" aria-labelledby="all-title">
               <h3 id="all-title">All games</h3>
               <ul className="tile-grid">
-                {allByName().map(({ manifest: g }) => <li key={g.id}><GameTile game={g} onOpen={setOpen} /></li>)}
+                {allByName(room.testTools).map(({ manifest: g }) => <li key={g.id}><GameTile game={g} onOpen={setOpen} /></li>)}
               </ul>
             </section>
           </>

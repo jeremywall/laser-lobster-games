@@ -108,7 +108,17 @@ The names are `VEHICLES` in `src/shared.ts`, and each is built from three.js sha
 - **Touch:** the kart drives itself. ◀ and ▶ buttons steer, the 🛑 button brakes, and the item box
   (bottom right) uses your item. Touch controls appear once you touch the screen, and go away if you
   press a key.
-- **Steering eases:** the steering value ramps toward full lock in 0.2 s (`STEER_IN`) and back to
+- **Game controller** (`src/gamepad.ts`, from issue #145), laid out like a console kart racer.
+  Plug one in or pair it and press any button; no setup.
+  - The left stick steers, by how far it's pushed; the d-pad's left and right steer at full lock.
+  - A (✕ on a PlayStation pad) is gas, B (○) brakes and then reverses.
+  - The right trigger is gas and the left trigger brakes too, by how far they're squeezed.
+  - LB (L1), or X (□), uses your item.
+  - Xbox, PlayStation and other pads work by the browser's standard layout. Several pads on one
+    device count as one.
+  - While a controller was the last thing used, the touch buttons hide and the help text shows
+    the controller buttons.
+- **Steering eases:** the steering value ramps toward full lock (or toward where the stick is) in 0.2 s (`STEER_IN`) and back to
   centre in 0.125 s (`STEER_OUT`), the same at any frame rate. It's sent as a number between -1 and 1,
   so the server follows it.
 - **Lost connection:** the server keeps your last steering until you send more.
@@ -163,6 +173,7 @@ tunes, and a win tune.
 | `BOX_RESPAWN` / `BOX_REACH` | 5 s / 3.2 | `src/match.ts` |
 | `BANANA_ARM` / `BANANA_LIFE` / `BANANA_REACH` | 0.8 s / 30 s / 2.2 | `src/match.ts` |
 | `STEER_IN` / `STEER_OUT` | 5 / 8 per second | `src/controls.ts` |
+| `DEADZONE` / `TRIGGER` | 0.15 of a stick's travel / 0.1 of a trigger's | `src/gamepad.ts` |
 | `DELAY_MS` / `MAX_DELAY_MS` | 100 / 350 ms | `src/client.ts` |
 | `STEP_S` (own-kart physics step) | 1/45 s | `src/client.ts` |
 | `MAX_LEAN` / `MAX_WHEEL_TURN` | 0.12 / 0.5 rad | `src/client.ts` |
@@ -222,6 +233,12 @@ The track's control points are `POINTS` in `src/track.ts`.
   the kart points. It holds still while you spin out.
 
 ## Known issues
+
+- **Game controllers** have tests (dead zone, stick and d-pad steering, buttons and triggers,
+  the item button, several pads) but haven't been tried with a real controller in a browser.
+  Browsers only offer controllers to secure pages (https or localhost), so over plain http on
+  home Wi-Fi a controller may do nothing; the game then carries on without it. Controllers don't
+  rumble, and there's no drift button (the game has no drifting).
 
 - Road Rascals hasn't been play-tested by a person yet. Check the feel of steering, how fast bots
   are, and how it looks on touch screens.

@@ -1,4 +1,4 @@
-import { buildArena, canSee, floorAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import {
   ALIEN_GUN, ALIEN_HEIGHT, alienDrop, alienGroups, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
@@ -22,8 +22,18 @@ import {
   spreadOut, wakeGnomes,
 } from './gnomes.ts';
 import type { Gnome } from './gnomes.ts';
-import { carry, frontAt, isCaught, TSUNAMI_POP, TSUNAMI_TUMBLE, tsunamiMoment, tsunamiSide, tsunamiStage } from './tsunami.ts';
+import { carry, frontAt, isCaught, TSUNAMI_DEPTH, TSUNAMI_POP, TSUNAMI_TUMBLE, tsunamiMoment, tsunamiSide, tsunamiStage } from './tsunami.ts';
 import type { Tsunami } from './tsunami.ts';
+import {
+  isSlammed, isUp, KRAKEN_DAMAGE, KRAKEN_LASTS, KRAKEN_RADIUS, KRAKEN_SHOVE, KRAKEN_SHOVE_UP, krakenMoment, moveTentacle, partsOf, retreat,
+  wake,
+} from './kraken.ts';
+import type { Kraken, Tentacle } from './kraken.ts';
+import {
+  CHICKEN_EVERY, CHICKEN_LASTS, CHICKEN_MOST, chickenMoment, dropChicken, EGG_BLAST, EGG_MOST, eggDamage, isRaining, layEgg,
+  moveChicken, scare,
+} from './chickens.ts';
+import type { Chicken, Egg } from './chickens.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
@@ -64,14 +74,14 @@ const DROP_POP = 4;
 export const ZONE_START = 305;
 /** [starts shrinking, stops shrinking, radius after, damage a second outside until then] */
 export const ZONE_STAGES: [number, number, number, number][] = [
-  [60, 105, 158, 3],
-  [143, 180, 84, 6],
-  [210, 248, 34, 10],
-  [270, 315, 0, 20],
+  [60, 105, 158, 0.75],
+  [143, 180, 84, 1.5],
+  [210, 248, 34, 2.5],
+  [270, 315, 0, 5],
 ];
 /** How far from the middle the zone can end up. */
 export const ZONE_DRIFT = 74;
-const ZONE_FINAL_HURTS = 25;
+const ZONE_FINAL_HURTS = 6.25;
 
 const DT = TICK_MS / 1000;
 
@@ -117,7 +127,7 @@ export interface Drop {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -136,6 +146,10 @@ export interface TestPicks {
   gnomes?: boolean;
   /** Whether an Island game has a tsunami. If it does, the siren sounds TEST_SOON seconds in. */
   tsunami?: boolean;
+  /** Whether an Island game has a kraken. If it does, it wakes TEST_SOON seconds in. */
+  kraken?: boolean;
+  /** Whether the game has chicken rain. If it does, it starts TEST_SOON seconds in. */
+  chickens?: boolean;
   /** Whether the game has a disco storm. If it does, it starts TEST_SOON seconds in and lasts to the end of that zone stage. */
   disco?: boolean;
   /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
@@ -159,6 +173,10 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.gnomes === 'always') picks.gnomes = true;
   if (options.tsunami === 'never') picks.tsunami = false;
   else if (options.tsunami === 'always') picks.tsunami = true;
+  if (options.kraken === 'never') picks.kraken = false;
+  else if (options.kraken === 'always') picks.kraken = true;
+  if (options.chickens === 'never') picks.chickens = false;
+  else if (options.chickens === 'always') picks.chickens = true;
   if (options.disco === 'never') picks.disco = false;
   else if (options.disco === 'always') picks.disco = true;
   if (options.gravity === 'never') picks.gravity = false;
@@ -210,6 +228,19 @@ export class Match {
   tsunamiAt = Infinity;
   /** Whether the chest is being washed along by it. */
   private chestWashed = false;
+  /** The Island's kraken, from when it wakes until its last tentacle is back under the water. */
+  kraken: Kraken | null = null;
+  /** Seconds into the fight that it wakes: Infinity in games without one. Tests can set it. */
+  krakenAt = Infinity;
+  /** The chickens from the chicken rain, and the eggs they've laid, until they vanish or pop. */
+  chickens: Chicken[] = [];
+  eggs: Egg[] = [];
+  /** Seconds into the fight that it starts raining chickens: Infinity in games without it. Tests can set it. */
+  chickenAt = Infinity;
+  /** Seconds into the fight that it started, from then until the last chicken and egg are gone. */
+  private chickenSince: number | null = null;
+  /** Seconds into the fight that the next chicken comes down. */
+  private nextChicken = 0;
   /** Seconds into the fight that the disco storm starts and ends: Infinity in games without one. Tests can set them. */
   discoAt = Infinity;
   discoEnds = Infinity;
@@ -236,6 +267,11 @@ export class Match {
   private confetti: [string, number, number, number][] = [];
   /** Who the tsunami caught this tick. */
   private washes: string[] = [];
+  /** Where the kraken's tentacles slammed onto the sand this tick. */
+  private slams: [number, number][] = [];
+  /** Eggs that popped this tick, and chickens that vanished in a puff of feathers. */
+  private cracks: [number, number, number][] = [];
+  private puffs: [number, number, number][] = [];
   private flapped = false;
   /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
   private chestDue: Chest | null = null;
@@ -329,6 +365,9 @@ export class Match {
     this.gusts = [];
     this.confetti = [];
     this.washes = [];
+    this.slams = [];
+    this.cracks = [];
+    this.puffs = [];
     this.flapped = false;
     this.looted = null;
 
@@ -345,6 +384,8 @@ export class Match {
       this.sail();
       this.uprising();
       this.flood();
+      this.lurk();
+      this.rain();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveDrops();
@@ -412,8 +453,12 @@ export class Match {
     this.gnomeAt = gnomeMoment(kind, this.random);
     // And only some Island games have a tsunami.
     this.tsunamiAt = tsunamiMoment(kind, this.random);
+    // And only some Island games have a kraken.
+    this.krakenAt = krakenMoment(kind, this.random);
+    // And some games, on any map, have chicken rain.
+    this.chickenAt = chickenMoment(this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, disco, gravity } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -423,6 +468,8 @@ export class Match {
     if (pirates !== undefined) this.pirateAt = pirates && kind === 'island' ? TEST_SOON : Infinity;
     if (gnomes !== undefined) this.gnomeAt = gnomes && kind === 'suburbs' ? TEST_SOON : Infinity;
     if (tsunami !== undefined) this.tsunamiAt = tsunami && kind === 'island' ? TEST_SOON : Infinity;
+    if (kraken !== undefined) this.krakenAt = kraken && kind === 'island' ? TEST_SOON : Infinity;
+    if (chickens !== undefined) this.chickenAt = chickens ? TEST_SOON : Infinity;
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     this.phase = 'ready';
@@ -545,6 +592,19 @@ export class Match {
           this.hurtPigeon(spec.damage, p.id);
         }
       }
+      // And it makes the kraken's tentacles pull back, aimed at the middle of each bit of them.
+      for (const t of this.kraken?.tentacles ?? []) {
+        const burnt = partsOf(t).some((part) => {
+          const cx = part.x - eye[0];
+          const cy = part.y + part.height / 2 - eye[1];
+          const cz = part.z - eye[2];
+          const far = Math.max(Math.hypot(cx, cy, cz), 1e-6);
+          const wide = spec.spread + Math.atan(KRAKEN_RADIUS / far);
+          return far < spec.range + KRAKEN_RADIUS && Math.acos(clamp((cx * dx + cy * dy + cz * dz) / far, -1, 1)) < wide
+            && canSee(arena, eye[0], eye[1], eye[2], part.x, Math.max(0.3, part.y + part.height / 2), part.z);
+        });
+        if (burnt) this.hurtTentacle(t, spec.damage, p.id);
+      }
       return;
     }
 
@@ -600,6 +660,23 @@ export class Match {
           startled = true;
         }
       }
+      // And so do the kraken's tentacles, which pull back under the water if they're shot enough.
+      let poked: Tentacle | null = null;
+      for (const t of this.kraken?.tentacles ?? []) {
+        for (const part of partsOf(t)) {
+          const hit = hitPerson(eye, [ax, ay, az], [part.x, part.y, part.z], part.height, KRAKEN_RADIUS);
+          if (hit !== null && hit < reach) {
+            reach = hit;
+            target = null;
+            shrugged = startled = false;
+            poked = t;
+          }
+        }
+      }
+      if (poked) {
+        const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
+        this.hurtTentacle(poked, spec.damage * falloff, p.id);
+      }
       if (shrugged) this.shrug(p.id, eye[0] + ax * reach, eye[1] + ay * reach, eye[2] + az * reach);
       if (startled) {
         const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
@@ -648,7 +725,9 @@ export class Match {
         const g = this.pigeon;
         const pigeon = !!g && isHittable(g) && Math.hypot(g.x - r.x, g.z - r.z) < PIGEON_RADIUS + 0.2
           && r.y > g.y - 0.2 && r.y < g.y + PIGEON_HEIGHT + 0.2;
-        if (wall < step - 1e-6 || person || squatch || pigeon) {
+        const tentacle = this.kraken?.tentacles.some((t) => partsOf(t).some((part) => Math.hypot(part.x - r.x, part.z - r.z) < KRAKEN_RADIUS + 0.2
+          && r.y > part.y - 0.2 && r.y < part.y + part.height + 0.2)) ?? false;
+        if (wall < step - 1e-6 || person || squatch || pigeon || tentacle) {
           this.explode(r);
           return false;
         }
@@ -693,6 +772,8 @@ export class Match {
       if (!canSee(arena, ...from, g.x, g.y + GNOME_HEIGHT / 2, g.z)) continue;
       this.hurtGnome(g, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
+    // Chickens near it flap off in a fright, unhurt.
+    this.startle(r.x, r.y, r.z, BLAST_RADIUS);
     // The pigeon is big, so the blast is measured to the nearest bit of it.
     const g = this.pigeon;
     if (g && isHittable(g)) {
@@ -700,6 +781,15 @@ export class Match {
       const up = r.y < g.y ? g.y - r.y : r.y > g.y + PIGEON_HEIGHT ? r.y - g.y - PIGEON_HEIGHT : 0;
       const far = Math.hypot(across, up);
       if (far <= BLAST_RADIUS) this.hurtPigeon(spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
+    }
+    // So are tentacles, to the nearest bit of each.
+    for (const t of this.kraken?.tentacles ?? []) {
+      const far = Math.min(...partsOf(t).map((part) => {
+        const across = Math.max(0, Math.hypot(part.x - r.x, part.z - r.z) - KRAKEN_RADIUS);
+        const up = r.y < part.y ? part.y - r.y : r.y > part.y + part.height ? r.y - part.y - part.height : 0;
+        return Math.hypot(across, up);
+      }));
+      if (far <= BLAST_RADIUS) this.hurtTentacle(t, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
   }
 
@@ -880,18 +970,18 @@ export class Match {
         this.washes.push(p.id);
       }
       if (p.washed !== 1) continue;
-      // Bounced up off a pad, or snagged behind something: the wave lets go.
-      if (p.rising || !carry(arena, p, wave.side, front)) this.release(p);
+      // Bounced up off a pad, snagged behind something, or washed up a hill: the wave lets go.
+      if (p.rising || !carry(arena, p, wave.side, front) || groundAt(arena, p.x, p.z) >= TSUNAMI_DEPTH) this.release(p);
     }
     for (const d of this.drops) {
       if (!d.washed && isCaught(wave.side, front, d)) d.washed = true;
-      if (d.washed && !carry(arena, d, wave.side, front, 0.3)) this.releaseDrop(d);
+      if (d.washed && (!carry(arena, d, wave.side, front, 0.3) || groundAt(arena, d.x, d.z) >= TSUNAMI_DEPTH)) this.releaseDrop(d);
     }
     if (this.chest) {
-      const c = { ...this.chest, y: 0 };
+      const c = { ...this.chest, y: groundAt(arena, this.chest.x, this.chest.z) };
       if (!this.chestWashed && isCaught(wave.side, front, c)) this.chestWashed = true;
       if (this.chestWashed) {
-        if (!carry(arena, c, wave.side, front, 1.2)) this.chestWashed = false;
+        if (!carry(arena, c, wave.side, front, 1.2) || groundAt(arena, c.x, c.z) >= TSUNAMI_DEPTH) this.chestWashed = false;
         this.chest = { x: c.x, z: c.z };
       }
     }
@@ -927,6 +1017,122 @@ export class Match {
     if (!wave || this.phase !== 'play') return null;
     const since = this.playTime - wave.since;
     return [Math.round(this.madeAt - since * 1000), round(wave.side)];
+  }
+
+  // --- The kraken ---
+
+  /**
+   * Wakes the kraken when it's due, sways its tentacles, slams them down on the sand, and puts it
+   * back to sleep after KRAKEN_LASTS. A slam never counts as anyone's knockout.
+   */
+  private lurk(): void {
+    const arena = this.arena!;
+    if (!this.kraken && this.playTime >= this.krakenAt) {
+      this.kraken = wake(this.now, this.playTime, this.random, () => this.nextId++);
+      this.krakenAt = Infinity;
+    }
+    const kraken = this.kraken;
+    if (!kraken) return;
+    if (this.playTime - kraken.since >= KRAKEN_LASTS) kraken.sleeping = true;
+    for (const t of kraken.tentacles) {
+      if (moveTentacle(arena, t, this.players, this.now, kraken.sleeping, this.random) !== 'slam') continue;
+      this.slams.push([round(t.tx), round(t.tz)]);
+      for (const p of this.players) {
+        if (!isSlammed(t.tx, t.tz, p)) continue;
+        // Knocked back away from where it landed, or inland if it landed right on them.
+        const far = Math.hypot(p.x - t.tx, p.z - t.tz);
+        const inland = Math.hypot(t.x, t.z) || 1;
+        const [ax, az] = far > 0.3 ? [(p.x - t.tx) / far, (p.z - t.tz) / far] : [-t.x / inland, -t.z / inland];
+        p.shove = [p.shove[0] + ax * KRAKEN_SHOVE, p.shove[1] + az * KRAKEN_SHOVE];
+        if (isGrounded(arena, p)) p.vy = Math.max(p.vy, KRAKEN_SHOVE_UP);
+        this.hurt(p, KRAKEN_DAMAGE, 'kraken', -1);
+      }
+    }
+    if (kraken.sleeping && kraken.tentacles.every((t) => t.mode === 0)) this.kraken = null;
+  }
+
+  /** Being shot hurts a tentacle. Enough of it and it pulls back under the water for a while. */
+  private hurtTentacle(t: Tentacle, amount: number, by: string): void {
+    if (!isUp(t) || amount <= 0) return;
+    t.hp -= amount;
+    const key = `${by}>tentacle:${t.id}`;
+    const hit = this.hits.get(key) ?? [by, `tentacle:${t.id}`, 0];
+    hit[2] += amount;
+    this.hits.set(key, hit);
+    if (t.hp <= 0.001) retreat(t, this.now);
+  }
+
+  /** Seconds left before the kraken goes back to sleep, or 0 once it has, or null with no kraken. */
+  private krakenLeft(): number | null {
+    const kraken = this.kraken;
+    if (!kraken || this.phase !== 'play') return null;
+    return kraken.sleeping ? 0 : round(Math.max(0, kraken.since + KRAKEN_LASTS - this.playTime));
+  }
+
+  // --- The chicken rain ---
+
+  /**
+   * Starts the chicken rain when it's due, brings chickens down while it rains, struts them about,
+   * lays and pops their eggs, and makes them vanish in the end. An egg never counts as anyone's knockout.
+   */
+  private rain(): void {
+    const arena = this.arena!;
+    if (this.chickenSince === null && this.playTime >= this.chickenAt) {
+      this.chickenSince = this.nextChicken = this.playTime;
+      this.chickenAt = Infinity;
+    }
+    if (this.chickenSince === null) return;
+    const since = this.playTime - this.chickenSince;
+    while (isRaining(since) && this.playTime >= this.nextChicken - 1e-6) {
+      this.nextChicken += CHICKEN_EVERY;
+      if (this.chickens.length >= CHICKEN_MOST) continue;
+      this.chickens.push(dropChicken(arena, this.zone(), this.players, this.nextId++, this.now, since, this.random));
+    }
+    for (const c of [...this.chickens]) {
+      if (this.now >= c.goAt) {
+        this.chickens = this.chickens.filter((o) => o !== c);
+        this.puffs.push([round(c.x), round(c.y), round(c.z)]);
+        continue;
+      }
+      if (moveChicken(arena, c, this.players, this.now, this.random) === 'egg' && this.eggs.length < EGG_MOST) {
+        this.eggs.push(layEgg(c, this.nextId++, this.now));
+      }
+    }
+    this.eggs = this.eggs.filter((e) => {
+      if (this.now < e.popAt) return true;
+      this.crack(e);
+      return false;
+    });
+    if (since >= CHICKEN_LASTS && this.chickens.length === 0 && this.eggs.length === 0) this.chickenSince = null;
+  }
+
+  /** An egg pops: a small blast, like a weak rocket's, that hurts anyone near and not behind a wall. */
+  private crack(e: Egg): void {
+    const arena = this.arena!;
+    const mid = e.y + 0.3;
+    this.cracks.push([round(e.x), round(e.y), round(e.z)]);
+    for (const p of this.players) {
+      if (!p.alive) continue;
+      const damage = eggDamage(Math.hypot(p.x - e.x, p.y + 1 - mid, p.z - e.z));
+      if (damage <= 0 || !canSee(arena, e.x, mid, e.z, p.x, p.y + 1, p.z)) continue;
+      this.hurt(p, damage, 'chicken', -1);
+    }
+    this.startle(e.x, mid, e.z, EGG_BLAST * 2);
+  }
+
+  /** Every chicken on the ground within `reach` of a bang flaps off away from it. */
+  private startle(x: number, y: number, z: number, reach: number): void {
+    for (const c of this.chickens) {
+      const far = Math.hypot(c.x - x, c.y - y, c.z - z);
+      if (far > reach) continue;
+      scare(c, far > 0.1 ? Math.atan2(c.x - x, c.z - z) : c.yaw, this.now);
+    }
+  }
+
+  /** Seconds left before the last chickens vanish, or 0 once they have, while there's chicken rain; null otherwise. */
+  private chickenLeft(): number | null {
+    if (this.chickenSince === null || this.phase !== 'play') return null;
+    return round(Math.max(0, this.chickenSince + CHICKEN_LASTS - this.playTime));
   }
 
   // --- The pirate ship ---
@@ -1174,11 +1380,11 @@ export class Match {
       if (!p.alive || p.gliding) continue;
       const near = (x: number, y: number, z: number) => Math.hypot(p.x - x, p.z - z) < PICKUP_REACH && Math.abs(p.y - y) < 2;
       arena.pickups.forEach((spot, i) => {
-        if (this.pickupBackAt[i]! > this.now || !near(spot.x, 0, spot.z) || !this.take(p, spot.kind)) return;
+        if (this.pickupBackAt[i]! > this.now || !near(spot.x, spot.y, spot.z) || !this.take(p, spot.kind)) return;
         this.pickupBackAt[i] = this.now + PICKUP_BACK_AFTER;
       });
       this.drops = this.drops.filter((d) => !(near(d.x, d.y, d.z) && this.take(p, d.kind)));
-      if (this.chest && near(this.chest.x, 0, this.chest.z)) this.openChest(p);
+      if (this.chest && near(this.chest.x, groundAt(arena, this.chest.x, this.chest.z), this.chest.z)) this.openChest(p);
     }
   }
 
@@ -1287,6 +1493,16 @@ export class Match {
       lowGravity: this.lowGravityView(),
       tsunami: this.tsunamiView(),
       washes: this.washes,
+      kraken: this.krakenLeft(),
+      tentacles: this.phase === 'play' ? (this.kraken?.tentacles ?? []).filter((t) => t.mode !== 0).map((t) => [
+        t.id, round(t.x), round(t.z), t.mode, round(this.now - t.since), round(t.tx), round(t.tz),
+      ]) : [],
+      slams: this.slams,
+      chickenRain: this.chickenLeft(),
+      chickens: this.chickens.map((c) => [c.id, round(c.x), round(c.y), round(c.z), round(c.yaw), c.mode]),
+      eggs: this.eggs.map((e) => [e.id, round(e.x), round(e.y), round(e.z), round(Math.max(0, e.popAt - this.now))]),
+      cracks: this.cracks,
+      puffs: this.puffs,
       solo: this.solo,
       test: Object.keys(this.test).length > 0,
     };

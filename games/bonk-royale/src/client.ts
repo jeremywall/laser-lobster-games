@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
-import { buildArena, canSee, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
@@ -12,7 +12,7 @@ import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
-  createAlien, createCannonball, createChest, createDiscoBall, createGnomeGeometry, createGun, createLabel, createPad, createPerson, createPickup,
+  createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
   createPigeon, createSasquatch,
   createShip, createTargetMarker, createUfo, paint,
 } from './models.ts';
@@ -22,8 +22,12 @@ import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
+import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { Self } from './self.ts';
-import { along, carry, frontAt, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
+import {
+  fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
+} from './kraken.ts';
+import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
   aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
   TICK_MS, WEAPONS,
@@ -46,6 +50,9 @@ const OLD_EASY_KEY = 'no-reload-rumble-easy-controls';
 const EASY_TURN = 2.2;
 const MOUSE_TURN = 0.0022;
 const TOUCH_TURN = 0.006;
+/** How fast a controller's right stick turns you at full tilt, in radians a second, side to side and up and down. */
+const PAD_TURN = 3.2;
+const PAD_TILT = 2.2;
 const FOV = 75;
 const ZOOM_FOV = 22;
 /** Names further away than this aren't shown. */
@@ -396,6 +403,27 @@ function createEffects(scene: THREE.Scene) {
       }
       this.sparks(x, y + 0.5, z, 0xffffff, 10, 5);
     },
+    /** An egg popping: a small flash, bits of shell and yolk flying out, and a puff of smoke. */
+    eggPop(x: number, y: number, z: number) {
+      for (let i = 0; i < 24; i++) {
+        add(paper, {
+          x, y: y + 0.2, z, vx: ball() * 5, vy: 2 + Math.random() * 5, vz: ball() * 5, left: 0.6 + Math.random() * 0.5,
+          size: 0.05 + Math.random() * 0.05, grow: 0, fall: 14, color: [0xfff3dc, 0xffd23b, 0xffffff][i % 3]!,
+        });
+      }
+      for (let i = 0; i < 8; i++) {
+        add(smoke, {
+          x: x + ball() * 0.4, y: y + 0.3, z: z + ball() * 0.4, vx: ball() * 1.5, vy: 1 + Math.random() * 1.5, vz: ball() * 1.5,
+          left: 0.7 + Math.random() * 0.4, size: 0.35 + Math.random() * 0.25, grow: 2, fall: -0.3, color: 0xeeeeee,
+        });
+      }
+      this.sparks(x, y + 0.3, z, 0xffd23b, 12, 6);
+      const f = flashes[nextFlash++ % flashes.length]!;
+      f.mesh.position.set(x, y + 0.3, z);
+      f.mesh.scale.setScalar(EGG_BLAST * 0.5);
+      f.mesh.visible = true;
+      f.left = 0.1;
+    },
     /** Spray where a cannonball lands: white water and sand thrown up, on top of its blast. */
     splash(x: number, y: number, z: number) {
       for (let i = 0; i < 26; i++) {
@@ -622,7 +650,8 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
     get ship() {
       return shipAt;
     },
-    draw(a: State, b: State, t: number, dt: number, time: number) {
+    /** `ground` says how high the ground is, for where the chest sits. */
+    draw(a: State, b: State, t: number, dt: number, time: number, ground: (x: number, z: number) => number) {
       const sb = b.ship;
       const sa = a.ship ?? sb;
       shipAt = null;
@@ -682,9 +711,10 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
       const box = b.chest;
       chest.visible = !!box;
       if (box) {
-        chest.position.set(box[0], 0, box[1]);
+        const y = ground(box[0], box[1]);
+        chest.position.set(box[0], y, box[1]);
         chest.rotation.y = Math.sin(time * 0.8) * 0.3;
-        if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
+        if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, y + 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
       }
     },
     hide() {
@@ -696,6 +726,288 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
         spare.push(f);
       }
       flying.clear();
+    },
+  };
+}
+
+/** How many balls make up each tentacle, and how many of them carry a sucker. */
+const ARM_BALLS = 60;
+const ARM_SUCKERS = 20;
+
+/**
+ * The Island's kraken: big purple cartoon tentacles made of a chain of balls, with pink suckers
+ * along their inside, swaying up out of the water with a ring of foam round them. Each rears back
+ * with its shadow marked on the sand, then slaps down onto it. Two instanced meshes for all of
+ * them, so it's cheap to draw on phones.
+ */
+function createKraken(scene: THREE.Scene) {
+  const most = KRAKEN_ARMS;
+  const body = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: 0x9b4fd1, roughness: 0.5 }), most * ARM_BALLS,
+  );
+  const suckers = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0xf8b8e4, roughness: 0.6 }), most * ARM_SUCKERS,
+  );
+  // They're spread right round the island, so never skip drawing them.
+  body.frustumCulled = suckers.frustumCulled = false;
+  scene.add(body, suckers);
+  interface Arm {
+    id: number;
+    foam: THREE.Mesh;
+    marker: ReturnType<typeof createTargetMarker>;
+    /** The curve's middle and tip as drawn, easing towards where they should be. */
+    mid: THREE.Vector3;
+    tip: THREE.Vector3;
+    fresh: boolean;
+    ouch: number;
+  }
+  const arms: Arm[] = Array.from({ length: most }, () => {
+    const foam = new THREE.Mesh(
+      new THREE.RingGeometry(1.6, 3.2, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }),
+    );
+    const marker = createTargetMarker(KRAKEN_SLAM_RADIUS);
+    foam.visible = marker.group.visible = false;
+    scene.add(foam, marker.group);
+    return { id: -1, foam, marker, mid: new THREE.Vector3(), tip: new THREE.Vector3(), fresh: true, ouch: -10 };
+  });
+  const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+  const matrix = new THREE.Matrix4();
+  const spin = new THREE.Quaternion();
+  const size = new THREE.Vector3();
+  const base = new THREE.Vector3();
+  const mid = new THREE.Vector3();
+  const tip = new THREE.Vector3();
+  const at = new THREE.Vector3();
+  const ahead = new THREE.Vector3();
+  const tangent = new THREE.Vector3();
+  const across = new THREE.Vector3();
+  const out = new THREE.Vector3();
+  const curve = (s: number, into: THREE.Vector3, arm: Arm, lift: number) => into.set(
+    (1 - s) ** 2 * base.x + 2 * (1 - s) * s * arm.mid.x + s * s * arm.tip.x,
+    (1 - s) ** 2 * base.y + 2 * (1 - s) * s * arm.mid.y + s * s * arm.tip.y + lift,
+    (1 - s) ** 2 * base.z + 2 * (1 - s) * s * arm.mid.z + s * s * arm.tip.z,
+  );
+
+  return {
+    /** A tentacle was shot: it flinches. */
+    ouch(id: number, time: number) {
+      const arm = arms.find((a) => a.id === id);
+      if (arm) arm.ouch = time;
+    },
+    /** `a` and `b` are the tentacles in the updates either side of now, `t` how far between them. */
+    draw(a: State['tentacles'], b: State['tentacles'], t: number, dt: number, time: number) {
+      // Each tentacle keeps its arm while it's out of the water.
+      for (const arm of arms) if (!b.some((v) => v[0] === arm.id)) arm.id = -1;
+      for (const view of b) {
+        if (arms.some((arm) => arm.id === view[0])) continue;
+        const free = arms.find((arm) => arm.id === -1);
+        if (free) Object.assign(free, { id: view[0], fresh: true });
+      }
+      arms.forEach((arm, slot) => {
+        const view = b.find((v) => v[0] === arm.id);
+        if (!view) {
+          for (let i = 0; i < ARM_BALLS; i++) body.setMatrixAt(slot * ARM_BALLS + i, hidden);
+          for (let i = 0; i < ARM_SUCKERS; i++) suckers.setMatrixAt(slot * ARM_SUCKERS + i, hidden);
+          arm.foam.visible = arm.marker.group.visible = false;
+          return;
+        }
+        const [id, x, z, mode, since, tx, tz] = view;
+        const before = a.find((v) => v[0] === id);
+        // Seconds into its mode, gliding between updates while the mode stays the same.
+        const into = before && before[3] === mode ? mix(before[4], since, Math.min(1, t)) : since;
+        const inward = Math.hypot(x, z) || 1;
+        const [nx, nz] = [-x / inward, -z / inward];
+        const [sx, sz] = [nz, -nx];
+        base.set(x, -1.6, z);
+        const sway = Math.sin(time * 1.7 + id) * 1.5 + (time - arm.ouch < 0.4 ? Math.sin(time * 40) * 0.8 : 0);
+        const H = KRAKEN_HEIGHT;
+        let lift = 0;
+        if (mode === 3) {
+          // Rearing back, shaking harder as it's about to slam.
+          const k = Math.min(1, into / KRAKEN_WARN);
+          const shake = Math.sin(time * 16) * 0.5 * k;
+          tip.set(x - nx * (1 + 8 * k) + sx * shake * 3, base.y + H + 2 * k, z - nz * (1 + 3 * k) + sz * shake);
+          mid.set(x + nx * 0.5, base.y + H * 0.65, z + nz * 0.5);
+        } else if (mode === 4) {
+          // Lying on the sand where it slammed, arching up out of the water.
+          tip.set(tx, 0.45, tz);
+          mid.set(x + (tx - x) * 0.4, H * 0.5 + Math.hypot(tx - x, tz - z) * 0.5, z + (tz - z) * 0.4);
+        } else {
+          // Swaying about, curling in over the beach.
+          tip.set(x + nx * 8 + sx * sway * 3, base.y + H, z + nz * 2.5 + sz * sway);
+          mid.set(x - nx + sx * sway, base.y + H * 0.6, z - nz + sz * sway * 0.3);
+          if (mode === 1) lift = -(1 - Math.min(1, into / KRAKEN_RISE)) * (H + 2);
+          if (mode === 5) lift = -Math.min(1, into / KRAKEN_SINK) * (H + 2);
+        }
+        if (arm.fresh) {
+          arm.mid.copy(mid);
+          arm.tip.copy(tip);
+          arm.fresh = false;
+        } else {
+          const ease = 1 - Math.exp(-dt * (mode === 4 ? 28 : 9));
+          arm.mid.lerp(mid, ease);
+          arm.tip.lerp(tip, ease);
+        }
+        across.set(sx, 0, sz);
+        let sucker = 0;
+        for (let i = 0; i < ARM_BALLS; i++) {
+          const s = i / (ARM_BALLS - 1);
+          curve(s, at, arm, lift);
+          const r = 3.5 + (1.6 - 3.5) * s;
+          size.setScalar(r);
+          body.setMatrixAt(slot * ARM_BALLS + i, matrix.compose(at, spin, size));
+          if (i % 2 === 1 && sucker < ARM_SUCKERS) {
+            // Suckers on its inside: up and down it's the side facing the island, lying down it's underneath.
+            curve(Math.min(1, s + 0.02), ahead, arm, lift);
+            tangent.subVectors(ahead, at).normalize();
+            out.crossVectors(tangent, across).negate().normalize();
+            at.addScaledVector(out, r * 0.8);
+            size.setScalar(r * 0.38);
+            suckers.setMatrixAt(slot * ARM_SUCKERS + sucker++, matrix.compose(at, spin, size));
+          }
+        }
+        for (; sucker < ARM_SUCKERS; sucker++) suckers.setMatrixAt(slot * ARM_SUCKERS + sucker, hidden);
+        // Foam where it comes out of the water.
+        arm.foam.visible = true;
+        arm.foam.position.set(x, 0.05, z);
+        arm.foam.scale.setScalar(2.2 + 0.3 * Math.sin(time * 5 + id));
+        // Its shadow on the sand while it rears up: it darkens and pulses faster as the slam comes.
+        arm.marker.group.visible = mode === 3;
+        if (mode === 3) {
+          const soon = clamp(into / KRAKEN_WARN, 0, 1);
+          arm.marker.group.position.set(tx, 0.06, tz);
+          (arm.marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.15 + soon * 0.45;
+          (arm.marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.4 * Math.abs(Math.sin(time * (4 + soon * 10)));
+        }
+      });
+      body.instanceMatrix.needsUpdate = true;
+      suckers.instanceMatrix.needsUpdate = true;
+    },
+    hide() {
+      for (const arm of arms) {
+        arm.id = -1;
+        arm.foam.visible = arm.marker.group.visible = false;
+      }
+      for (let i = 0; i < most * ARM_BALLS; i++) body.setMatrixAt(i, hidden);
+      for (let i = 0; i < most * ARM_SUCKERS; i++) suckers.setMatrixAt(i, hidden);
+      body.instanceMatrix.needsUpdate = true;
+      suckers.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+/**
+ * The chicken rain: every chicken and egg, drawn all at once with a few instanced meshes so it
+ * stays smooth on phones. Chickens flap down out of the sky, strut about bobbing their heads and
+ * pecking, and flap their wings madly when they're bumped. Eggs wobble harder and flash red as
+ * they're about to pop, with a red circle on the ground showing how far the pop reaches.
+ */
+function createChickens(scene: THREE.Scene) {
+  const bodies = new THREE.InstancedMesh(
+    createChickenGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST,
+  );
+  const wings = new THREE.InstancedMesh(
+    createWingGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2,
+  );
+  const eggs = new THREE.InstancedMesh(createEggGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.4 }), EGG_MOST);
+  eggs.setColorAt(0, new THREE.Color());
+  bodies.castShadow = true;
+  for (const mesh of [bodies, wings, eggs]) {
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+  }
+  const markers = Array.from({ length: EGG_MOST }, () => {
+    const marker = createTargetMarker(EGG_BLAST);
+    marker.group.visible = false;
+    scene.add(marker.group);
+    return marker;
+  });
+  const cream = new THREE.Color(0xfff3dc);
+  const danger = new THREE.Color(0xff3b2f);
+  const tint = new THREE.Color();
+  const body = new THREE.Matrix4();
+  const wing = new THREE.Matrix4();
+  const place = new THREE.Object3D();
+  /** How far each chicken has strutted, to time its head bobs, and where it was last frame. */
+  const walks = new Map<number, { x: number; z: number; stride: number; pace: number }>();
+
+  return {
+    /** `a` and `b` are the chickens and eggs in the updates either side of now, `t` how far between them. */
+    draw(a: State, b: State, t: number, dt: number, time: number) {
+      const k = Math.min(1, t);
+      let n = 0;
+      for (const view of b.chickens) {
+        if (n >= CHICKEN_MOST) break;
+        const [id, , , , , mode] = view;
+        const old = a.chickens.find((c) => c[0] === id) ?? view;
+        const x = mix(old[1], view[1], k);
+        const y = mix(old[2], view[2], k);
+        const z = mix(old[3], view[3], k);
+        const yaw = mixAngle(old[4], view[4], k);
+        const walk = walks.get(id) ?? { x, z, stride: 0, pace: 0 };
+        const moved = Math.hypot(x - walk.x, z - walk.z);
+        walk.stride += moved;
+        walk.pace += ((moved / Math.max(dt, 0.001) > 0.4 ? 1 : 0) - walk.pace) * (1 - Math.exp(-8 * dt));
+        walk.x = x;
+        walk.z = z;
+        walks.set(id, walk);
+        // Strutting, its head bobs with each step; standing still, it pecks at the ground now and then.
+        const peck = Math.max(0, Math.sin(time * 3 + id * 1.7)) ** 6 * 0.6 * (1 - walk.pace);
+        const bob = mode === 1 ? Math.abs(Math.sin(walk.stride * 6)) * 0.04 * walk.pace : 0;
+        const tilt = mode === 0 ? -0.25 : mode === 2 ? -0.35 : peck + Math.sin(walk.stride * 6) * 0.08 * walk.pace;
+        place.position.set(x, y + bob, z);
+        place.rotation.set(tilt, yaw, mode === 0 ? Math.sin(time * 3 + id) * 0.2 : 0, 'YXZ');
+        place.updateMatrix();
+        body.copy(place.matrix);
+        bodies.setMatrixAt(n, body);
+        // Flapping down or flapping off, its wings beat fast; otherwise they're tucked in, with a twitch now and then.
+        const flap = mode === 1 ? 0.1 + Math.max(0, Math.sin(time * 2 + id * 2.3)) ** 12 * 0.6 : 0.3 + 0.9 * Math.abs(Math.sin(time * (mode === 0 ? 14 : 20) + id));
+        [-1, 1].forEach((side, i) => {
+          place.position.set(side * 0.15, 0.36, -0.02);
+          place.rotation.set(0, 0, side * flap);
+          place.scale.set(side, 1, 1);
+          place.updateMatrix();
+          wing.multiplyMatrices(body, place.matrix);
+          wings.setMatrixAt(n * 2 + i, wing);
+        });
+        place.scale.set(1, 1, 1);
+        n++;
+      }
+      for (const id of walks.keys()) if (!b.chickens.some((c) => c[0] === id)) walks.delete(id);
+      bodies.count = n;
+      wings.count = n * 2;
+      bodies.instanceMatrix.needsUpdate = wings.instanceMatrix.needsUpdate = true;
+
+      let e = 0;
+      for (const [id, x, y, z, left] of b.eggs) {
+        if (e >= EGG_MOST) break;
+        const was = a.eggs.find((o) => o[0] === id);
+        const soon = 1 - clamp((was ? mix(was[4], left, k) : left) / EGG_FUSE, 0, 1);
+        const wobble = Math.sin(time * (10 + 25 * soon) + id) * (0.12 + 0.4 * soon);
+        place.position.set(x, y, z);
+        place.rotation.set(0, id, wobble, 'YXZ');
+        place.updateMatrix();
+        eggs.setMatrixAt(e, place.matrix);
+        const flash = soon > 0.4 ? Math.abs(Math.sin(time * (6 + 18 * soon))) * soon : 0;
+        eggs.setColorAt(e, tint.copy(cream).lerp(danger, flash));
+        const marker = markers[e]!;
+        marker.group.visible = true;
+        marker.group.position.set(x, y + 0.06, z);
+        (marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.1 + soon * 0.35;
+        (marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.45 * Math.abs(Math.sin(time * (4 + soon * 12)));
+        e++;
+      }
+      for (let i = e; i < markers.length; i++) markers[i]!.group.visible = false;
+      eggs.count = e;
+      eggs.instanceMatrix.needsUpdate = true;
+      if (eggs.instanceColor) eggs.instanceColor.needsUpdate = true;
+    },
+    hide() {
+      bodies.count = wings.count = eggs.count = 0;
+      for (const marker of markers) marker.group.visible = false;
+      walks.clear();
     },
   };
 }
@@ -748,10 +1060,13 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
       // Seen from above, +z in the group points out to sea, the way the wave comes from.
       root.rotation.y = side;
       root.position.set(Math.sin(side) * front, 0, Math.cos(side) * front);
-      // It rises out of the sea on the horizon, is tallest as it hits the beach, shrinks as it slows
-      // on land, and collapses as the water drains.
+      // It rises out of the sea on the horizon, is tallest as it hits the beach, settles a little
+      // as it sweeps across the land, shrinks as it slows on the far beach, and collapses as the
+      // water drains.
+      const land = since - TSUNAMI_WARNING;
       const height = stage === 0 ? 2.5 + 5 * (since / TSUNAMI_WARNING)
-        : stage === 1 ? 7.5 - 5 * ((since - TSUNAMI_WARNING) / TSUNAMI_LAND)
+        : stage === 1 ? (land < TSUNAMI_STEADY ? 7.5 - 1.5 * (land / TSUNAMI_STEADY)
+          : 6 - 3.5 * ((land - TSUNAMI_STEADY) / (TSUNAMI_LAND - TSUNAMI_STEADY)))
           : 2.5 * (1 - (since - TSUNAMI_WARNING - TSUNAMI_LAND) / TSUNAMI_DRAIN);
       crest.visible = height > 0.05;
       crest.scale.set(1, Math.max(0.01, height), Math.max(1, height * 0.6));
@@ -893,6 +1208,10 @@ export const game: ClientGame<State, Action> = {
     let gnomeSpots = new Map<number, Spot & { mode: number }>();
     // The Island's tsunami, made the first time there's one.
     let tsunami: ReturnType<typeof createTsunami> | null = null;
+    // The Island's kraken, made the first time there's one.
+    let kraken: ReturnType<typeof createKraken> | null = null;
+    // The chicken rain's chickens and eggs, made the first time there's one.
+    let chickens: ReturnType<typeof createChickens> | null = null;
     // The disco storm's mirror ball, made the first time there's one.
     let discoBall: ReturnType<typeof createDiscoBall> | null = null;
 
@@ -950,13 +1269,13 @@ export const game: ClientGame<State, Action> = {
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind);
-        model.position.set(p.x, 1, p.z);
+        model.position.set(p.x, p.y + 1, p.z);
         scene.add(model);
         return model;
       });
       padModels = arena.pads.map((p) => {
         const model = createPad(PAD_RADIUS);
-        model.position.set(p.x, 0, p.z);
+        model.position.set(p.x, p.y ?? 0, p.z);
         scene.add(model);
         return { model, bouncedAt: -Infinity };
       });
@@ -969,7 +1288,7 @@ export const game: ClientGame<State, Action> = {
     const infoOf = new Map(players.map((p) => [p.id, p]));
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
     const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : id === 'sasquatch' ? '#c08a4f' : id === 'pirates' ? '#e8b44a'
-      : id === 'gnome' ? '#e8413c' : '#fff');
+      : id === 'gnome' ? '#e8413c' : id === 'kraken' ? '#b06be0' : id === 'chicken' ? '#f2a81d' : '#fff');
     const touch = window.matchMedia('(pointer: coarse)').matches;
 
     const hurtTint = el('nr-hurt', wrap);
@@ -1000,6 +1319,8 @@ export const game: ClientGame<State, Action> = {
     const gnomeLabel = el('nr-zone is-gnomes', status);
     const pirateLabel = el('nr-zone is-pirates', status);
     const tsunamiLabel = el('nr-zone is-tsunami', status);
+    const krakenLabel = el('nr-zone is-kraken', status);
+    const chickenLabel = el('nr-zone is-chickens', status);
     const discoLabel = el('nr-zone is-disco', status);
     const gravityLabel = el('nr-zone is-gravity', status);
     const testLabel = el('nr-zone is-test', status);
@@ -1116,7 +1437,8 @@ export const game: ClientGame<State, Action> = {
       if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
         focusCard = (focusCard + (e.code === 'ArrowLeft' ? -1 : 1) + CHOICES.length) % CHOICES.length;
         e.preventDefault();
-      } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+      } else if (e.code === 'Enter' && !e.repeat) {
+        // Space comes through onPress as a jump, like a controller's Cross.
         castVote(focusCard);
         e.preventDefault();
       }
@@ -1155,6 +1477,15 @@ export const game: ClientGame<State, Action> = {
       if (typeof press === 'number') {
         if (latest?.phase === 'pick') castVote(press);
         else choose(press);
+        return;
+      }
+      if (latest?.phase === 'pick') {
+        // Swapping moves along the maps, and jumping votes for the one picked.
+        if (press === 'next' || press === 'prev') {
+          focusCard = (focusCard + (press === 'prev' ? -1 : 1) + CHOICES.length) % CHOICES.length;
+        } else if (press === 'jump') {
+          castVote(focusCard);
+        }
         return;
       }
       if (press === 'reload') {
@@ -1216,9 +1547,9 @@ export const game: ClientGame<State, Action> = {
       return [y * sin - x * cos, y * cos + x * sin];
     }
 
-    /** Gently steers your aim onto someone near the crosshair, for touch screens and easy controls. */
+    /** Gently steers your aim onto someone near the crosshair, for touch screens, controllers and easy controls. */
     function helpAim(dt: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
-      if (!(easy || touch) || !self || !arena) return;
+      if (!(easy || touch || controls.pad) || !self || !arena) return;
       const reach = easy ? 0.3 : 0.12;
       const eye = { x: shown.x, y: shown.y + EYE, z: shown.z };
       let best: { yaw: number; pitch: number } | null = null;
@@ -1290,7 +1621,8 @@ export const game: ClientGame<State, Action> = {
       const front = frontAt((now - offset + lag - wave[0]) / 1000);
       const ground = arena;
       return (body: { x: number; y: number; z: number }) => {
-        carry(ground, body, wave[1], front);
+        // Washed up a hill, the server lets go of us, so we stop here too.
+        if (groundAt(ground, body.x, body.z) < TSUNAMI_DEPTH) carry(ground, body, wave[1], front);
       };
     }
 
@@ -1398,6 +1730,15 @@ export const game: ClientGame<State, Action> = {
               struck = true;
             }
           }
+          for (const view of latest?.tentacles ?? []) {
+            for (const part of partsOf(fromView(view))) {
+              const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [part.x, part.y, part.z], part.height, KRAKEN_RADIUS);
+              if (t !== null && t < reach) {
+                reach = t;
+                struck = true;
+              }
+            }
+          }
           target.set(eye.x + dx * reach, eye.y + dy * reach, eye.z + dz * reach);
           effects.tracer(handMuzzle(muzzle), target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
           if (reach < spec.range - 0.01) effects.sparks(target.x, target.y, target.z, struck ? 0xffe14d : 0xffffff, struck ? 6 : 4);
@@ -1434,6 +1775,7 @@ export const game: ClientGame<State, Action> = {
       const elapsed = Math.max(0, now - lastFrame) / 1000;
       const dt = Math.min(0.05, elapsed);
       lastFrame = now;
+      controls.poll();
       renderer.clear();
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
@@ -1503,7 +1845,8 @@ export const game: ClientGame<State, Action> = {
       // And the pirates, while their ship, a cannonball or their treasure is about.
       if (moment.b.ship || moment.b.chest || moment.b.cannonballs.length > 0) {
         pirates ??= createPirates(scene, effects);
-        pirates.draw(moment.a, moment.b, moment.t, dt, time);
+        const ground = arena;
+        pirates.draw(moment.a, moment.b, moment.t, dt, time, (x, z) => (ground ? groundAt(ground, x, z) : 0));
       } else {
         pirates?.hide();
       }
@@ -1518,7 +1861,29 @@ export const game: ClientGame<State, Action> = {
         tsunami?.hide();
       }
 
+      // And the kraken's tentacles, while any are out of the water.
+      if (moment.b.tentacles.length > 0) {
+        kraken ??= createKraken(scene);
+        kraken.draw(moment.a.tentacles, moment.b.tentacles, moment.t, dt, time);
+      } else {
+        kraken?.hide();
+      }
+
+      // And the chickens and their eggs, while there are any.
+      if (moment.b.chickens.length > 0 || moment.b.eggs.length > 0) {
+        chickens ??= createChickens(scene);
+        chickens.draw(moment.a, moment.b, moment.t, dt, time);
+      } else {
+        chickens?.hide();
+      }
+
       if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
+      if (self) {
+        const [lookX, lookY] = controls.look;
+        const zoomed = camera.fov / baseFov;
+        view.yaw -= lookX * PAD_TURN * zoomed * dt;
+        view.pitch = clamp(view.pitch - lookY * PAD_TILT * zoomed * dt, -1.45, 1.45);
+      }
       const settle = kicked * (1 - Math.exp(-5 * dt));
       view.pitch -= settle;
       kicked -= settle;
@@ -1690,6 +2055,10 @@ export const game: ClientGame<State, Action> = {
         [...gnomeSpots.values()].filter((g) => g.mode !== 2),
         wave && tsunamiStage((playback(now) - wave[0]) / 1000) <= 1
           ? { side: wave[1], front: frontAt((playback(now) - wave[0]) / 1000) } : null,
+        state.tentacles.filter((v) => v[3] >= 1 && v[3] <= 4).map(([, x, z, mode, , tx, tz]) => ({
+          x, z, slam: mode === 3 ? { x: tx, z: tz } : null,
+        })),
+        state.eggs.map(([, x, , z]) => ({ x, z })),
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -1892,7 +2261,7 @@ export const game: ClientGame<State, Action> = {
       cross.classList.toggle('is-scope', sniper && zoomedIn);
       scope.hidden = !(sniper && zoomedIn);
       wrap.classList.toggle('is-locked', controls.locked);
-      lockHint.hidden = touch || easy || controls.locked || !alive || !playing;
+      lockHint.hidden = touch || easy || controls.pad || controls.locked || !alive || !playing;
 
       bars.hidden = !alive;
       const fill = (b: ReturnType<typeof bar>, value: number, max: number) => {
@@ -1917,6 +2286,7 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
+        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, ✕ jumps, L1 and R1 swap.';
         if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap.';
         if (touch) return 'Left thumb moves. Right thumb aims. Steer while you float down!';
         return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap.';
@@ -1933,7 +2303,8 @@ export const game: ClientGame<State, Action> = {
         if (!mine || mine.alive) return ['', ''];
         const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽'
           : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : mine.by === 'pirates' ? 'a cannonball 🏴‍☠️'
-            : mine.by === 'gnome' ? 'a garden gnome 🍄' : nameOf(mine.by);
+            : mine.by === 'gnome' ? 'a garden gnome 🍄' : mine.by === 'kraken' ? 'the kraken 🐙' : mine.by === 'chicken' ? 'an egg 🥚'
+              : nameOf(mine.by);
         const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
         return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
       }
@@ -1960,6 +2331,10 @@ export const game: ClientGame<State, Action> = {
         line.append('🏴‍☠️ A cannonball got ');
       } else if (by === 'gnome') {
         line.append('🍄 A garden gnome got ');
+      } else if (by === 'kraken') {
+        line.append('🐙 The kraken got ');
+      } else if (by === 'chicken') {
+        line.append('🥚 An egg got ');
       } else {
         el('', line, 'b').textContent = nameOf(by);
         line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
@@ -2002,7 +2377,8 @@ export const game: ClientGame<State, Action> = {
           }));
         }
       });
-      setText(voteHelp, touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
+      setText(voteHelp, controls.pad ? 'L1 and R1 pick a map, ✕ votes.'
+        : touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
       setText(voteClock, `Starting in ${Math.ceil(state.clock)}…`);
     }
 
@@ -2117,6 +2493,28 @@ export const game: ClientGame<State, Action> = {
           if (state.ship?.[3] === 2 && before.ship?.[3] !== 2) showToast('🏴‍☠️ The pirate ship is sailing away');
           if (state.tsunami && !before.tsunami) showToast('🌊 Tsunami warning! Get to high ground!');
           if (state.washes.includes(me)) showToast('🌊 Whoa! Washed away by the wave!');
+          if (state.kraken !== null && before.kraken === null) showToast('🐙 The kraken is awake! Watch out for tentacles on the beach!');
+          if (state.kraken === 0 && (before.kraken ?? 0) > 0) showToast('🐙 The kraken went back to sleep');
+          if (state.hits.some(([by, on]) => by === 'kraken' && on === me)) showToast('🐙 Splat! Slammed by a tentacle!');
+          // Tentacles splash up out of the water, slap the sand, and splash back under when they're shot.
+          const wasUp = new Map(before.tentacles.map((v) => [v[0], v[3]]));
+          for (const [id, x, z, mode] of state.tentacles) {
+            const was = wasUp.get(id);
+            if (was === undefined || (mode === 5 && was !== 5)) effects.splash(x, 0, z);
+          }
+          for (const [x, z] of state.slams) {
+            effects.splash(x, 0, z);
+            effects.sparks(x, 0.4, z, 0xe8d8a8, 10, 5);
+          }
+          for (const [, on] of state.hits) if (on.startsWith('tentacle:')) kraken?.ouch(Number(on.slice(9)), now / 1000);
+          if (state.chickenRain !== null && before.chickenRain === null) showToast("🐔 It's raining chickens! Look out for their eggs!");
+          if (state.chickenRain === 0 && (before.chickenRain ?? 0) > 0) showToast('🐔 The chickens have flown the coop');
+          if (state.hits.some(([by, on]) => by === 'chicken' && on === me)) showToast('🥚 Splat! An egg went off!');
+          for (const [x, y, z] of state.cracks) effects.eggPop(x, y, z);
+          // Chickens vanish in a puff of feathers, and lose a few when they're bumped.
+          for (const [x, y, z] of state.puffs) effects.feathers(x, y + 0.3, z, 10, 0.3);
+          const strutting = new Set(before.chickens.filter((c) => c[5] === 1).map((c) => c[0]));
+          for (const [id, x, y, z, , mode] of state.chickens) if (mode === 2 && strutting.has(id)) effects.feathers(x, y + 0.35, z, 3, 0.2);
           if (state.chest && !before.chest) showToast('💰 The pirates left a treasure chest on the beach!');
           if (state.looted) {
             const [who, gift] = state.looted;
@@ -2208,6 +2606,12 @@ export const game: ClientGame<State, Action> = {
         const tsunamiText = state.phase === 'play' && floodStage <= 1 ? '🌊 Tsunami!' : '';
         setText(tsunamiLabel, tsunamiText);
         tsunamiLabel.hidden = tsunamiText === '';
+        const krakenText = state.phase === 'play' && state.kraken ? `🐙 Kraken! ${clock(state.kraken)}` : '';
+        setText(krakenLabel, krakenText);
+        krakenLabel.hidden = krakenText === '';
+        const chickenText = state.phase === 'play' && state.chickenRain ? `🐔 Chickens! ${clock(state.chickenRain)}` : '';
+        setText(chickenLabel, chickenText);
+        chickenLabel.hidden = chickenText === '';
         const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
         setText(discoLabel, discoText);
         discoLabel.hidden = discoText === '';

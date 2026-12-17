@@ -4,6 +4,7 @@ import type { GameContext, ServerGame } from '@lobster/game-sdk';
 import { cleanCode, cleanName, COLORS, parseClientMessage } from '@lobster/protocol';
 import type { ServerMessage, LobbySnapshot } from '@lobster/protocol';
 import { game as bubbleZap } from '@lobster/bubble-zap/server';
+import { game as inputTest } from '@lobster/input-test/server';
 import { Hub } from '../src/hub.ts';
 import type { Session } from '../src/hub.ts';
 import { HOST_GRACE_MS, LEAVE_GRACE_MS } from '../src/lobby.ts';
@@ -16,6 +17,10 @@ const testGame: ServerGame = {
     id: 'test', name: 'Test', version: '1.0.0', tagline: '', emoji: '', minPlayers: 2, maxPlayers: 8,
     testOptions: [
       { key: 'boss', label: 'Boss', choices: [{ value: 'random', label: 'Random' }, { value: 'always', label: 'Always' }] },
+      {
+        key: 'lava', label: 'Lava', choices: [{ value: 'random', label: 'Random' }, { value: 'always', label: 'Always' }],
+        needs: { key: 'boss', values: ['always'] },
+      },
     ],
   },
   create(context) {
@@ -32,7 +37,9 @@ let hub: Hub;
 beforeEach(() => {
   mock.timers.reset();
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
-  hub = new Hub([testGame, bubbleZap]);
+  // Bubble Zap is archived (beta only); the lobby tests just need a real game, so show it here.
+  const zap = { ...bubbleZap, manifest: { ...bubbleZap.manifest, testOnly: false } };
+  hub = new Hub([testGame, zap]);
   ticks = 0;
 });
 
@@ -301,6 +308,10 @@ test('test options reach the game only when the server has test tools on', () =>
   assert.deepEqual(ctx.testOptions, {}); // So are defaults.
   b.do({ type: 'endGame' }).do({ type: 'start', gameId: 'test', testOptions: { boss: 'sometimes' } });
   assert.deepEqual(ctx.testOptions, {}); // And choices the game doesn't have.
+  b.do({ type: 'endGame' }).do({ type: 'start', gameId: 'test', testOptions: { lava: 'always' } });
+  assert.deepEqual(ctx.testOptions, {}); // And options whose needs aren't met.
+  b.do({ type: 'endGame' }).do({ type: 'start', gameId: 'test', testOptions: { boss: 'always', lava: 'always' } });
+  assert.deepEqual(ctx.testOptions, { boss: 'always', lava: 'always' });
 });
 
 test('test options from a browser are checked', () => {
@@ -309,4 +320,12 @@ test('test options from a browser are checked', () => {
   assert.deepEqual(parseClientMessage('{"type":"start","gameId":"x"}'), { type: 'start', gameId: 'x' });
   assert.deepEqual(start({ map: 'forest', bad: 3 }), { type: 'start', gameId: 'x', testOptions: { map: 'forest' } });
   assert.deepEqual(start('forest'), { type: 'start', gameId: 'x', testOptions: {} });
+});
+
+test('test-only games only start when the server has test tools on', () => {
+  hub = new Hub([inputTest]);
+  assert.equal(host().do({ type: 'start', gameId: 'input-test' }).error, 'cant-start');
+  hub = new Hub([inputTest], { testTools: true });
+  const a = host().do({ type: 'start', gameId: 'input-test' });
+  assert.equal(a.lobby.game?.id, 'input-test');
 });

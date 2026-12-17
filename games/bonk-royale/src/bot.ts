@@ -1,4 +1,5 @@
-import { canSee, HALF, nearestFree, SHORE } from './arena.ts';
+import { canSee, groundAt, HALF, nearestFree, SHORE } from './arena.ts';
+import type { Arena } from './arena.ts';
 import { GNOME_HEIGHT } from './gnomes.ts';
 import type { Gnome } from './gnomes.ts';
 import type { Alien } from './invasion.ts';
@@ -8,7 +9,10 @@ import { EYE, findWay, isGrounded, WALK_SPEED } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
 import { CANNON_BLAST } from './pirates.ts';
-import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, tsunamiStage } from './tsunami.ts';
+import { EGG_BLAST } from './chickens.ts';
+import { isUp, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
+import type { Tentacle } from './kraken.ts';
+import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_SPEED, tsunamiStage } from './tsunami.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -53,8 +57,31 @@ const CHEST_HUNT = 110;
 const CANNON_DODGE = CANNON_BLAST + 2.5;
 /** The share of cannonball markers it notices. */
 const CANNON_NOTICE = 0.6;
-/** With a tsunami coming, it runs inland if it's within this far of where the wave will stop. */
+/** It runs from a wobbling egg once it's this close to it. */
+const EGG_DODGE = EGG_BLAST + 2.5;
+/** With a tsunami coming, it heads for high ground if it's within this far of where the wave will stop, and isn't this far behind its front. */
 const TSUNAMI_MARGIN = 8;
+/** Climbing a hill to get away from the tsunami, it stops once the ground is this much higher than the water can reach. */
+const HIGH_ENOUGH = 0.5;
+
+/**
+ * The nearest hill a bot can climb to get out of the tsunami's way: high enough at the top, and
+ * far enough ahead of the wave's front to get up it in time. Null if there's none.
+ */
+function highGround(arena: Arena, me: Point, side: number, front: number): Point | null {
+  let best: Point | null = null;
+  let bestFar = Infinity;
+  for (const hill of arena.hills) {
+    if (hill.h < TSUNAMI_DEPTH + 2 * HIGH_ENOUGH) continue;
+    const d = far(hill, me);
+    // The wave gets there in (front - along) / speed; walking up takes about d / WALK_SPEED.
+    if (front - along(side, hill.x, hill.z) < d * (TSUNAMI_SPEED / WALK_SPEED) * 0.8) continue;
+    if (d < bestFar) [best, bestFar] = [hill, d];
+  }
+  return best;
+}
+/** It runs from where a tentacle is about to slam once it's this close to the shadow... */
+const SLAM_DODGE = KRAKEN_SLAM_RADIUS + 2.5;
 /** In a disco storm, it goes this far out past the safe circle's edge to heal, when it's hurt... */
 const DISCO_DIP = 10;
 /** ...and heads back in once the time left is under this much more than it needs to walk back, times 1.5. */
@@ -87,7 +114,7 @@ export class Bot {
   private voteAt: number;
   private nextThought = 0;
   private shootFrom: number;
-  private target: Fighter | Alien | Gnome | Pigeon | null = null;
+  private target: Fighter | Alien | Gnome | Pigeon | Tentacle | null = null;
   private seenSince = 0;
   private reaction = 1;
   private burstUntil = 0;
@@ -140,7 +167,7 @@ export class Bot {
       const dx = target.x - me.x;
       const dz = target.z - me.z;
       const chest = target === match.pigeon ? PIGEON_HEIGHT * 0.45 : match.aliens.includes(target as Alien) ? 0.8
-        : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 1.1;
+        : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 'tx' in target ? 3 : 1.1;
       const dy = target.y + chest - (me.y + EYE);
       aim = [
         Math.atan2(dx, dz) + Math.sin(t) * error,
@@ -182,7 +209,10 @@ export class Bot {
     const pigeon = match.pigeon;
     const scare = pigeon && isHittable(pigeon) && far(pigeon, me) < SIGHT
       && canSee(arena, me.x, me.y + EYE, me.z, pigeon.x, pigeon.y + PIGEON_HEIGHT * 0.45, pigeon.z) ? pigeon : null;
-    const seen = [...people, ...aliens, ...gnomes].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare;
+    // Or a kraken's tentacle it can see, to make it pull back under.
+    const tentacle = match.kraken?.tentacles.find((t) => isUp(t) && far(t, me) < SIGHT * 0.6
+      && partsOf(t).length > 0 && canSee(arena, me.x, me.y + EYE, me.z, t.x, 3, t.z)) ?? null;
+    const seen = [...people, ...aliens, ...gnomes].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare ?? tentacle;
     if (seen !== this.target) {
       this.seenSince = this.now;
       this.reaction = this.between(...REACTION);
@@ -357,12 +387,32 @@ export class Bot {
     if (ball) {
       heading = far(ball.to, me) > 0.3 ? Math.atan2(me.x - ball.to.x, me.z - ball.to.z) : Math.atan2(-me.x, -me.z);
     }
-    // With a tsunami coming, it runs inland, straight away from the wave, unless it's up high.
+    // It runs from a wobbling egg before it pops. Chickens themselves are harmless, so it ignores them.
+    const egg = match.eggs.find((e) => far(e, me) < EGG_DODGE && Math.abs(e.y - me.y) < 3);
+    if (egg) heading = far(egg, me) > 0.3 ? Math.atan2(me.x - egg.x, me.z - egg.z) : facing + Math.PI;
+    // A kraken's tentacles reach almost everywhere, so it just runs from where one is about to slam.
+    if (match.kraken && match.phase === 'play') {
+      const slam = match.kraken.tentacles.find((t) => t.mode === 3 && far({ x: t.tx, z: t.tz }, me) < SLAM_DODGE);
+      if (slam) {
+        const d = far({ x: slam.tx, z: slam.tz }, me);
+        heading = d > 0.3 ? Math.atan2(me.x - slam.tx, me.z - slam.tz) : Math.atan2(-me.x, -me.z);
+      }
+    }
+    // With a tsunami coming, it heads for high ground: up the nearest hill ahead of the wave, and
+    // it stays up there until the wave has gone by. With no hill to climb, it runs straight away
+    // from the wave. Already up on something high (a rock, a roof), it carries on as usual.
     const wave = match.tsunami;
-    if (wave && match.phase === 'play' && me.y < TSUNAMI_DEPTH) {
+    if (wave && match.phase === 'play') {
       const since = match.playTime - wave.since;
+      const front = frontAt(since);
       const at = along(wave.side, me.x, me.z);
-      if (tsunamiStage(since) <= 1 && at > TSUNAMI_END - TSUNAMI_MARGIN && at < frontAt(since)) heading = wave.side + Math.PI;
+      if (tsunamiStage(since) <= 1 && at > TSUNAMI_END - TSUNAMI_MARGIN && at < front + TSUNAMI_MARGIN) {
+        if (groundAt(arena, me.x, me.z) >= TSUNAMI_DEPTH + HIGH_ENOUGH) heading = null;
+        else if (me.y < TSUNAMI_DEPTH) {
+          const hill = highGround(arena, me, wave.side, front);
+          heading = hill ? Math.atan2(hill.x - me.x, hill.z - me.z) : wave.side + Math.PI;
+        }
+      }
     }
     if (heading === null) return [0, 0];
     if (this.now < this.unstickUntil) heading += this.unstickTurn * Math.PI / 2;

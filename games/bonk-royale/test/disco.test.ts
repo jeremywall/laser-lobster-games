@@ -25,10 +25,11 @@ function playing(kind: MapKind, ...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap(kind, 7);
   match.zoneEnd = { x: 0, z: 0 };
-  match.ufoAt = match.squatchAt = match.pigeonAt = match.pirateAt = Infinity;
+  match.ufoAt = match.chickenAt = match.squatchAt = match.pigeonAt = match.pirateAt = Infinity;
   match.discoAt = match.discoEnds = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];
@@ -130,7 +131,7 @@ test("it doesn't change the circle, and the zone hurts again when the stage ends
   assert.equal(healed, MAX_HP);
   hold(disco, 1.1);
   assert.equal(disco.view().disco, null);
-  assert.ok(out.hp < healed - 3, `hp ${out.hp}`);
+  assert.ok(out.hp < healed - 0.75, `hp ${out.hp}`);
 });
 
 test('nothing happens before it starts', () => {

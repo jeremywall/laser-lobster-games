@@ -214,6 +214,15 @@ export function createSounds(audio: GameAudio): Sounds {
     }
   }
 
+  /** A cartoon cluck: a few quick, reedy bok-boks, a little higher or lower each time. */
+  function cluck(at: number, volume: number, pitch = 1) {
+    for (let i = 0; i < 3; i++) {
+      const p = pitch * (1 + (i === 2 ? 0.25 : 0));
+      tone({ wave: 'square', from: 620 * p, to: 380 * p, at: at + i * 0.1, lasts: 0.07, volume: volume * 0.6 });
+      tone({ wave: 'triangle', from: 900 * p, to: 500 * p, at: at + i * 0.1, lasts: 0.06, volume });
+    }
+  }
+
   /** A ship's bell: a bright ding that rings on. */
   function ding(at: number, volume: number) {
     tone({ from: 1046, at, lasts: 1.4, volume });
@@ -460,6 +469,64 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(2200, 300, 0.6, 0.35);
       tune([330, 494, 392, 587], 0.06, 0.08, 'sine');
       tone({ wave: 'triangle', from: 260, to: 90, lasts: 0.4, volume: 0.2 });
+    },
+    /**
+     * The kraken wakes: a deep, slow, bubbly groan from under the sea, with a rumble under it.
+     * Heard by everyone.
+     */
+    kraken() {
+      rumble(0, 2.4, 70, 45, 7, 0.3);
+      for (let i = 0; i < 8; i++) tone({ wave: 'sine', from: 160 + Math.random() * 200, to: 500 + Math.random() * 300, at: 0.3 + i * 0.22, lasts: 0.09, volume: 0.1 });
+      breath(0.2, 2.2, 400, 150, 0.15);
+    },
+    /** It goes back to sleep: a sleepy, sinking blub-blub-bloop. Heard by everyone. */
+    krakenSleep() {
+      tune([392, 330, 262], 0.22, 0.2, 'sine');
+      for (let i = 0; i < 4; i++) tone({ wave: 'sine', from: 300 - i * 40, to: 600 - i * 60, at: 0.7 + i * 0.16, lasts: 0.08, volume: 0.08 });
+    },
+    /** A tentacle bursts up out of the water near you: a whooshing gush of water. */
+    emerge() {
+      breath(0, 0.9, 900, 2400, 0.25);
+      noise(1800, 400, 0.5, 0.15);
+    },
+    /** A tentacle slams onto the sand near you: a big, wet, rubbery splat and a thud. */
+    slam() {
+      tone({ from: 110, to: 40, lasts: 0.45, volume: 0.45 });
+      noise(1500, 200, 0.35, 0.4);
+      tone({ wave: 'triangle', from: 420, to: 140, lasts: 0.18, volume: 0.18 });
+    },
+    /** A tentacle you shot, or one near you, pulls back under the water: a quick slurp and a bloop. */
+    retreat() {
+      tone({ wave: 'sine', from: 700, to: 180, lasts: 0.35, volume: 0.2 });
+      tone({ wave: 'sine', from: 240, to: 520, at: 0.38, lasts: 0.1, volume: 0.15 });
+      breath(0, 0.6, 1600, 500, 0.15);
+    },
+    /** Chicken rain: a racket of clucking from all over and a flurry of flapping wings. Heard by everyone. */
+    chickens() {
+      for (let i = 0; i < 6; i++) cluck(i * 0.22 + Math.random() * 0.08, 0.1, 0.85 + Math.random() * 0.4);
+      wings(6, 0.12, 0.12);
+      tone({ wave: 'sawtooth', from: 700, to: 1300, at: 1.4, lasts: 0.25, volume: 0.08 });
+    },
+    /** A chicken lands near you: a little cluck. */
+    cluck() {
+      cluck(0, 0.09, 0.9 + Math.random() * 0.3);
+    },
+    /** One near you gets bumped or startled: an indignant squawk and a flutter. */
+    bawk() {
+      tone({ wave: 'sawtooth', from: 900, to: 1500, lasts: 0.1, volume: 0.1 });
+      tone({ wave: 'sawtooth', from: 1400, to: 700, at: 0.1, lasts: 0.22, volume: 0.1 });
+      wings(3, 0.08, 0.1);
+    },
+    /** An egg pops near you: a sharp crack and a soft, splatty pop. */
+    crack() {
+      noise(3500, 1200, 0.08, 0.35);
+      tone({ from: 260, to: 70, at: 0.03, lasts: 0.3, volume: 0.4 });
+      noise(900, 250, 0.3, 0.3);
+    },
+    /** Chickens near you vanish: a soft feathery poof and a last little bok. */
+    feathers() {
+      breath(0, 0.4, 2500, 900, 0.15);
+      cluck(0.05, 0.05, 1.2);
     },
     /** The garden gnomes come alive: a chorus of squeaky giggles and a bouncy little march. Heard by everyone. */
     gnomes() {

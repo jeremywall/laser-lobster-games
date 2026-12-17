@@ -11,10 +11,14 @@ export type Cue =
   | 'disco' | 'discoSoon' | 'discoOver'
   | 'floaty' | 'thunk'
   | 'gnomes' | 'boop' | 'freeze'
-  | 'siren' | 'surge' | 'washed';
+  | 'siren' | 'surge' | 'washed'
+  | 'kraken' | 'krakenSleep' | 'emerge' | 'slam' | 'retreat'
+  | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
+/** Chickens are quiet, so they're only heard closer. */
+export const CHICKEN_EARSHOT = 30;
 /** Alien lasers are quieter, so they're only heard closer. */
 const LASER_EARSHOT = 45;
 /** The pirate ship's cannons carry across the water: heard this far from the ship. */
@@ -86,6 +90,11 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   // And the tsunami: a siren as it appears on the horizon, and a roar as it crashes onto the beach.
   const wave = tsunamiChange(before, after);
   if (wave) cues.add(wave);
+  // And the kraken waking with a deep gurgling groan, and sinking back to sleep.
+  if (after.kraken !== null && before.kraken === null) cues.add('kraken');
+  if (after.kraken === 0 && (before.kraken ?? 0) > 0) cues.add('krakenSleep');
+  // And the chicken rain starting, with a racket of clucking and flapping.
+  if (after.chickenRain !== null && before.chickenRain === null) cues.add('chickens');
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
@@ -124,6 +133,23 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.looted?.[0] === me) cues.add('treasure');
   // The tsunami catching you, or anyone near, is a big watery sploosh.
   if (after.washes.some((id) => id === me || after.players.some((p) => p.id === id && near(p.x, p.z)))) cues.add('washed');
+  // The kraken's tentacles burst up, slam down and pull back with a splash, for anyone near, and
+  // always for anyone a slam lands on or who shot one back under.
+  const up = new Map(before.tentacles.map((t) => [t[0], t[3]]));
+  if (after.tentacles.some(([id, x, z]) => !up.has(id) && near(x, z))) cues.add('emerge');
+  if (after.slams.some(([x, z]) => near(x, z)) || after.hits.some(([by, on]) => by === 'kraken' && on === me)) cues.add('slam');
+  const shot = (id: number) => before.hits.concat(after.hits).some(([by, on]) => by === me && on === `tentacle:${id}`);
+  if (after.kraken && after.tentacles.some(([id, x, z, mode]) => mode === 5 && (up.get(id) ?? 5) !== 5 && (near(x, z) || shot(id)))) {
+    cues.add('retreat');
+  }
+  // Chickens: one landing near you clucks, one bumped near you squawks and flaps, an egg near you
+  // (or one that hurt you) pops, and they vanish near you in a feathery poof.
+  const chickens = new Map(before.chickens.map((c) => [c[0], c[5]]));
+  const closeBy = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < CHICKEN_EARSHOT;
+  if (after.chickens.some(([id, x, , z, , mode]) => mode === 1 && chickens.get(id) === 0 && closeBy(x, z))) cues.add('cluck');
+  if (after.chickens.some(([id, x, , z, , mode]) => mode === 2 && chickens.get(id) === 1 && closeBy(x, z))) cues.add('bawk');
+  if (after.cracks.some(([x, , z]) => near(x, z)) || after.hits.some(([by, on]) => by === 'chicken' && on === me)) cues.add('crack');
+  if (after.puffs.some(([x, , z]) => closeBy(x, z))) cues.add('feathers');
   // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
   if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');

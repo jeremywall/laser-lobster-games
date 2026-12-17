@@ -26,12 +26,13 @@ function run(match: Match, seconds: number) {
 function suburbs(...ids: string[]) {
   const match = new Match(ids, seeded(1));
   match.useMap('suburbs', 7);
-  match.ufoAt = Infinity;
+  match.ufoAt = match.chickenAt = Infinity;
   match.gnomeAt = Infinity;
   match.discoAt = match.discoEnds = Infinity;
   match.lowGravityAt = Infinity;
   match.arena!.boxes = [];
   match.arena!.trees = [];
+  match.arena!.hills = [];
   match.arena!.pickups = [];
   match.arena!.pads = [];
   match.arena!.gnomes = Array.from({ length: 12 }, (_, i) => {
