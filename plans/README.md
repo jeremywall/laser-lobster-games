@@ -13,5 +13,6 @@ and change a lot.
    into a doc that says how things are, not what might be.
 4. **Make the issues:** in the same step, create the GitHub issues to build it, as many as
    the work needs, each linking the doc. The work itself always starts from issues.
+
 A plan for a game that doesn't exist yet goes into its issue and, once built, its `DESIGN.md`,
 rather than `docs/`. A plan that's dropped can be deleted; git keeps it.
