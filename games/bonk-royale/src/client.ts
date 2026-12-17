@@ -61,6 +61,10 @@ const FOV = 75;
 const ZOOM_FOV = 22;
 /** Aiming (L2) narrows the view to this share, and brings the gun up to the middle. */
 const AIM_FOV = 0.8;
+/** The way your left arm runs back from the hand holding the front of the gun: down, left, and toward you. */
+const OFF_ARM = new THREE.Vector3(-0.35, -0.55, 0.75).normalize();
+/** How long your left forearm is, before the round ends. */
+const OFF_ARM_LENGTH = 0.5;
 /** Names further away than this aren't shown. */
 const LABEL_RANGE = 60;
 /** How high the disco storm's mirror ball hangs over the middle of the safe circle. */
@@ -1170,6 +1174,15 @@ export const game: ClientGame<State, Action> = {
     const glove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), paint(0x2b2520, 0.8));
     glove.position.set(0, -0.05, 0.02);
     hand.add(sleeve, glove);
+    // Your left arm, which comes up from below to hold the front of the gun while you aim.
+    const offHand = new THREE.Group();
+    const offSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, OFF_ARM_LENGTH, 4, 10), paint(myColor, 0.7));
+    offSleeve.position.copy(OFF_ARM).multiplyScalar(OFF_ARM_LENGTH / 2 + 0.04);
+    offSleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), OFF_ARM);
+    const offGlove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), paint(0x2b2520, 0.8));
+    offHand.add(offSleeve, offGlove);
+    offHand.visible = false;
+    hand.add(offHand);
     hand.scale.setScalar(0.72);
     const handGuns = new Map<WeaponId, GunModel>(WEAPONS.map((w) => {
       const gun = createGun(w);
@@ -2303,6 +2316,10 @@ export const game: ClientGame<State, Action> = {
       hand.position.x += groove * swing * 0.03;
       hand.position.y += groove * Math.abs(swing) * 0.02;
       hand.rotation.set(recoil * 0.12, 0, groove * swing * 0.15);
+      // The left hand rises with the gun and takes hold of its front, turned round with it.
+      offHand.visible = raised > 0.02;
+      const lower = 1 - raised;
+      offHand.position.set(-gun.fore.x - lower * 0.15, gun.fore.y - lower * 0.4, -gun.fore.z + lower * 0.2).add(gun.group.position);
       handFlash.position.copy(gun.muzzle).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
       handFlash.position.add(gun.group.position);
       handFlash.scale.setScalar(0.8 + Math.random() * 0.8);

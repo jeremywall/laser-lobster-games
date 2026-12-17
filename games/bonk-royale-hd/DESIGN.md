@@ -212,7 +212,9 @@ shoot is the only limit. Pressing R just says so.
 - **Delay:** shots are checked against where people were on the shooter's screen, up to
   0.35 s back (see "How it's built").
 - **Aiming (controller only):** holding L2 brings the gun up to the middle of the view and
-  narrows the view a little (to 80%). While it's up you walk at half speed (`AIM_WALK`), and
+  narrows the view a little (to 80%). Your left arm comes up from below with it, and its hand
+  holds the front of the gun (each gun's `fore` spot, in `createGun`), dropping away again when
+  you let go. While it's up you walk at half speed (`AIM_WALK`), and
   shots wander only 40% as far (`AIM_STEADY`: the SMG to 0.014 rad, the shotgun to 0.036 rad)
   and kick the view up only 40% as much. The flamethrower's cone stays as wide. With the sniper,
   L2 zooms the scope as well. The server slows you and steadies the shots; your browser does the
@@ -1118,6 +1120,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `shared.ts` | `AIM_WALK` / `AIM_STEADY` | aiming with L2: 0.5 of walking speed / 0.4 of the spread and kick |
 | `client.ts` | `AIM_FOV` | aiming with L2 narrows the view to 0.8 of it |
+| `client.ts` | `OFF_ARM`, `OFF_ARM_LENGTH` | which way your left forearm runs back from the gun's front while aiming (down, left and toward you), and how long it is (0.5) |
 | `camera.ts` | `THIRD_BACK` / `THIRD_SIDE` / `THIRD_UP` | the 3rd-person camera: 3.2 behind your eyes / 0.55 to the right / 0.35 up |
 | `camera.ts` | `THIRD_FOCUS` / `THIRD_GAP` / `THIRD_INSIDE` | looks 25 along your aim / stays 0.3 off walls / hides your body nearer than 0.9 |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |

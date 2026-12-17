@@ -58,6 +58,8 @@ export interface GunModel {
   group: THREE.Group;
   /** Where shots leave the barrel, in the gun's own space. */
   muzzle: THREE.Vector3;
+  /** Where the other hand holds the front of the gun when aiming, in the gun's own space. */
+  fore: THREE.Vector3;
 }
 
 const along: Vec = [Math.PI / 2, 0, 0];
@@ -70,6 +72,7 @@ export function createGun(id: WeaponId): GunModel {
   const grip = paint(0x1a1c20, 0.85);
   const orange = paint(0xff8a1f, 0.45);
   let muzzle: Vec = [0, 0.06, 0.6];
+  let fore: Vec = [0, -0.05, 0.3];
   if (id === 'smg') {
     part(group, cube, dark, [0, 0.06, 0.1], [0.085, 0.12, 0.42]);
     part(group, cube, steel, [0, 0.13, 0.1], [0.05, 0.025, 0.38]);
@@ -85,6 +88,7 @@ export function createGun(id: WeaponId): GunModel {
     for (const side of [-1, 1]) part(group, rod, steel, [side * 0.025, 0.07, -0.12], [0.01, 0.1, 0.01], along);
     part(group, cube, grip, [0, 0.07, -0.17], [0.05, 0.06, 0.02]);
     muzzle = [0, 0.075, 0.58];
+    fore = [0, -0.1, 0.32];
   } else if (id === 'shotgun') {
     const wood = paint(0x9a5d33, 0.55);
     part(group, rod, steel, [0, 0.09, 0.4], [0.034, 0.72, 0.034], along);
@@ -97,6 +101,7 @@ export function createGun(id: WeaponId): GunModel {
     part(group, cube, wood, [0, -0.02, -0.24], [0.075, 0.14, 0.34], [0.14, 0, 0]);
     part(group, cube, grip, [0, -0.05, -0.42], [0.078, 0.17, 0.03], [0.14, 0, 0]);
     muzzle = [0, 0.09, 0.76];
+    fore = [0, -0.03, 0.32];
   } else if (id === 'sniper') {
     const body = paint(0x4a6b47, 0.6, 0.15);
     part(group, cube, body, [0, 0.03, 0.12], [0.08, 0.11, 0.56]);
@@ -114,6 +119,7 @@ export function createGun(id: WeaponId): GunModel {
     part(group, cube, body, [0, 0, -0.32], [0.07, 0.16, 0.32]);
     part(group, cube, orange, [0, -0.01, -0.49], [0.074, 0.17, 0.03]);
     muzzle = [0, 0.06, 1.02];
+    fore = [0, -0.06, 0.34];
   } else if (id === 'rpg') {
     const tube = paint(0x5d6b3a, 0.65, 0.1);
     part(group, rod, tube, [0, 0.12, 0.1], [0.075, 1.05, 0.075], along);
@@ -126,6 +132,7 @@ export function createGun(id: WeaponId): GunModel {
     part(group, cube, dark, [0.09, 0.2, 0.18], [0.04, 0.09, 0.12]);
     part(group, rod, paint(0xff4d4d, 0.1, 0, 1), [0.09, 0.22, 0.25], [0.012, 0.005, 0.012], along);
     muzzle = [0, 0.12, 0.98];
+    fore = [0, -0.08, 0.32];
   } else {
     const tank = paint(0xff7a1a, 0.4, 0.3);
     part(group, rod, tank, [0, 0.0, -0.06], [0.09, 0.38, 0.09], along);
@@ -139,8 +146,9 @@ export function createGun(id: WeaponId): GunModel {
     part(group, cube, grip, [0, -0.02, 0.38], [0.045, 0.11, 0.05]);
     part(group, ball, paint(0x4fd3ff, 0.2, 0, 1.4), [0, 0.1, 0.64], [0.022, 0.022, 0.022]);
     muzzle = [0, 0.1, 0.64];
+    fore = [0, -0.06, 0.38];
   }
-  return { group, muzzle: new THREE.Vector3(...muzzle) };
+  return { group, muzzle: new THREE.Vector3(...muzzle), fore: new THREE.Vector3(...fore) };
 }
 
 // --- People ---
