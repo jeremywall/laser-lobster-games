@@ -29,6 +29,22 @@ Keep this file in sync with the workflows, the same way each game keeps its `DES
    merges it into `main`, which puts it on beta. Claude's own session never merges. The merge
    closes the issue and removes its `harness:` label. To stop a pull request from merging, mark
    it as a draft or close it before its checks finish.
+8. **The next issue starts.** The run waits for its pull request to merge before it ends, then
+   the next queued run takes the next oldest ready issue, starting from a `main` that has the
+   change.
+
+## The queue
+
+Every `harness:ready` label starts a run, and runs go one at a time. `queue: max` on the
+`harness` concurrency group keeps up to 100 waiting runs, so marking several issues ready at
+once queues a run for each. Each run takes the oldest ready issue when it starts, which may not
+be the one whose label started it; the order still comes out oldest first.
+
+A run doesn't end when it opens its pull request. Its last step waits, for up to 20 minutes,
+until the pull request merges or can't merge by itself: closed, a draft, a merge conflict or a
+failed check. Only then does the next run start, so issues don't branch from the same `main`
+and conflict over the same files, such as a game's `package.json`. A pull request that doesn't
+merge doesn't hold up the queue for longer than that.
 
 If Claude can't do the work without guessing, it changes nothing. The workflow posts its
 questions on the issue and labels it `harness:blocked`. Answer in a comment and add
@@ -88,8 +104,8 @@ GitHub's own auto-merge can't wait for checks; this workflow does the waiting in
 
 It merges with the workflow's own `GITHUB_TOKEN`, and a merge made that way starts no other
 workflows. So it also clears the issue's `harness:` label, as `harness-cleanup.yml` would, and
-starts `release-pr.yml` itself. A merge doesn't start the next harness run: the Claude action
-refuses runs that a workflow starts.
+starts `release-pr.yml` itself. The merge doesn't start a harness run, which the Claude action would
+refuse as started by a workflow; the waiting run in the queue (see "The queue") starts instead.
 
 ## Labels
 
@@ -142,7 +158,9 @@ Done once, by the repo owner:
 | Setting | Value | File |
 | --- | --- | --- |
 | Runs at a time | 1 (`concurrency: harness`) | `harness.yml` |
-| Job timeout | 90 min | `harness.yml` |
+| Waiting runs kept | 100 (`queue: max`) | `harness.yml` |
+| Wait for the pull request to merge | 20 min | `harness.yml` |
+| Job timeout | 110 min | `harness.yml` |
 | Turn cap | 200 | `harness.yml` |
 | Nightly sweep | 09:17 UTC | `harness.yml` |
 | `@claude` job timeout | 60 min | `claude.yml` |
@@ -150,10 +168,11 @@ Done once, by the repo owner:
 
 ## Limits and known issues
 
-- **One run at a time, and GitHub keeps only one waiting run.** If three or more issues are
-  marked ready at once, the extra waiting runs are dropped. Their issues stay at
-  `harness:ready`, and since each run takes the oldest ready issue, they're picked up by later
-  runs: the nightly sweep, or **Run workflow** on the Harness workflow page.
+- **One run at a time, up to 100 waiting.** Past 100 waiting runs, GitHub cancels the extra
+  ones. Their issues stay at `harness:ready` and are picked up by later runs: the nightly sweep,
+  or **Run workflow** on the Harness workflow page.
+- **Queued runs still use minutes while they wait for a merge,** about 5 minutes per issue for
+  checks and the merge.
 - **Minutes.** The repository is private, so runs count against the 2,000 free Actions minutes a
   month. A ticket takes roughly 10–30 minutes.
 - **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code. A

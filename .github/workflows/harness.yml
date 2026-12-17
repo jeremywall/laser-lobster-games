@@ -1,16 +1,17 @@
 # Works GitHub issues with Claude Code. See docs/HARNESS.md.
 #
-# Adding the harness:ready label starts a run. Each run takes the oldest issue
-# labeled harness:ready, so an issue that missed its own run is picked up by a
-# later one. Runs go one at a time.
+# Adding the harness:ready label starts a run. Runs wait in a queue and go one at
+# a time. Each takes the oldest issue labeled harness:ready, opens a pull request,
+# and waits for it to merge before it ends, so the next run starts from a main
+# that has it.
 
 name: Harness
 
 on:
   issues:
     types: [labeled]
-  # Picks up anything left at harness:ready, for example when several issues
-  # were marked ready at once and GitHub dropped the extra waiting runs.
+  # Picks up anything left at harness:ready, for example an issue whose run
+  # gave up waiting on another pull request.
   schedule:
     - cron: "17 9 * * *"
   workflow_dispatch:
@@ -18,12 +19,18 @@ on:
 concurrency:
   group: harness
   cancel-in-progress: false
+  # Keeps up to 100 waiting runs instead of one, so marking several issues ready
+  # at once queues a run for each.
+  queue: max
 
 permissions:
   contents: read
   issues: write
   pull-requests: read
   actions: read
+  # To see a pull request's checks while waiting for it to merge.
+  checks: read
+  statuses: read
   # Lets the action get a token for the Claude GitHub app.
   id-token: write
 
@@ -31,7 +38,8 @@ jobs:
   work:
     if: github.event_name != 'issues' || github.event.label.name == 'harness:ready'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Claude's work, plus up to 20 minutes waiting for the pull request to merge.
+    timeout-minutes: 110
     # GH_TOKEN is set only on the steps that label and comment. In "Run Claude" it
     # would win over the app token, and the workflow's token can't open pull requests.
     env:
@@ -74,6 +82,9 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.pick.outputs.number
         with:
+          # main as it is now. A queued run would otherwise check out main as it was
+          # when its label was added, without the merges of the runs before it.
+          ref: main
           fetch-depth: 0
           # Otherwise git keeps sending this read-only token, and the push with the
           # Claude app token is refused.
@@ -170,3 +181,38 @@ jobs:
           }
           Fix the cause, then add \`harness:ready\` again."
           fi
+
+      # The next queued run starts when this one ends. Waiting here for the merge
+      # means it starts from a main that already has this change.
+      - name: Wait for the pull request to merge
+        if: always() && steps.pick.outputs.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.pick.outputs.branch }}
+        run: |
+          pr=$(gh pr list --state open --base main --head "$BRANCH" --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "No open pull request from $BRANCH."
+            exit 0
+          fi
+          # Checks take a few minutes; harness-automerge.yml merges about a minute after.
+          for _ in $(seq 1 40); do
+            sleep 30
+            read -r state mergeable draft < <(gh pr view "$pr" --json state,mergeable,isDraft \
+              --jq '"\(.state) \(.mergeable) \(.isDraft)"')
+            if [ "$state" != "OPEN" ]; then
+              echo "#$pr is $state."
+              exit 0
+            fi
+            if [ "$draft" = "true" ] || [ "$mergeable" = "CONFLICTING" ]; then
+              echo "#$pr won't merge by itself (draft: $draft, mergeable: $mergeable)."
+              exit 0
+            fi
+            failed=$(gh pr view "$pr" --json statusCheckRollup --jq \
+              '[.statusCheckRollup[] | select(.conclusion == "FAILURE" or .conclusion == "CANCELLED" or .conclusion == "TIMED_OUT" or .state == "FAILURE" or .state == "ERROR")] | length')
+            if [ "$failed" != "0" ]; then
+              echo "#$pr has failed checks, so it won't merge by itself."
+              exit 0
+            fi
+          done
+          echo "#$pr didn't merge within 20 minutes. Moving on."
