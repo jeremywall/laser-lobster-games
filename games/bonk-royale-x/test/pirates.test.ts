@@ -173,10 +173,9 @@ test('it leaves a treasure chest on the beach that gives a good weapon and full 
   const random = seeded(2);
   const sniper = WEAPONS.indexOf('sniper');
   const rpg = WEAPONS.indexOf('rpg');
-  const flame = WEAPONS.indexOf('flame');
   for (let i = 0; i < 30; i++) {
-    assert.equal(chestWeapon(1 | (1 << sniper) | (1 << rpg), random), flame);
-    assert.ok([sniper, rpg, flame].includes(chestWeapon(0b11111, random)));
+    assert.equal(chestWeapon(1 | (1 << sniper), random), rpg);
+    assert.ok([sniper, rpg].includes(chestWeapon(0b11111, random)));
   }
 });
 

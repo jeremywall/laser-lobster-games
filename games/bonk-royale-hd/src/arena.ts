@@ -311,9 +311,10 @@ export function buildArena(kind: MapKind, seed: number): Arena {
     scatter(150, 4000, (x, z) => Math.hypot(x, z) < 115 && tree(x, z, between(0.9, 1.4), 'round', 4));
   }
 
-  // Pickups go anywhere open, spread out, and stay the same for everyone.
+  // Pickups go anywhere open, spread out, and stay the same for everyone. The flamethrower is
+  // archived: it still works, but nothing hands it out (here, pigeon loot, alien drops or the chest).
   const weights: [PickupKind, number][] = [
-    ['shotgun', 3], ['sniper', 2], ['rpg', 2], ['flame', 2], ['health', 4], ['shield', 3], ['armor', 3],
+    ['shotgun', 3], ['sniper', 2], ['rpg', 2], ['health', 4], ['shield', 3], ['armor', 3],
   ];
   const total = weights.reduce((sum, [, w]) => sum + w, 0);
   for (let i = 0; i < 16000 && a.pickups.length < PICKUP_COUNT; i++) {
