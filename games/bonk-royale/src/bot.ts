@@ -10,7 +10,7 @@ import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
 import { CANNON_BLAST } from './pirates.ts';
 import { EGG_BLAST } from './chickens.ts';
-import { isUp, KRAKEN_REACH, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
+import { isUp, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
 import type { Tentacle } from './kraken.ts';
 import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_SPEED, tsunamiStage } from './tsunami.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
@@ -82,8 +82,6 @@ function highGround(arena: Arena, me: Point, side: number, front: number): Point
 }
 /** It runs from where a tentacle is about to slam once it's this close to the shadow... */
 const SLAM_DODGE = KRAKEN_SLAM_RADIUS + 2.5;
-/** ...and keeps this much further away than a tentacle can reach. */
-const KRAKEN_MARGIN = 3;
 /** In a disco storm, it goes this far out past the safe circle's edge to heal, when it's hurt... */
 const DISCO_DIP = 10;
 /** ...and heads back in once the time left is under this much more than it needs to walk back, times 1.5. */
@@ -392,10 +390,8 @@ export class Bot {
     // It runs from a wobbling egg before it pops. Chickens themselves are harmless, so it ignores them.
     const egg = match.eggs.find((e) => far(e, me) < EGG_DODGE && Math.abs(e.y - me.y) < 3);
     if (egg) heading = far(egg, me) > 0.3 ? Math.atan2(me.x - egg.x, me.z - egg.z) : facing + Math.PI;
-    // It keeps out of a kraken's tentacles' reach, and runs from where one is about to slam.
+    // A kraken's tentacles reach almost everywhere, so it just runs from where one is about to slam.
     if (match.kraken && match.phase === 'play') {
-      const reach = match.kraken.tentacles.find((t) => isUp(t) && far(t, me) < KRAKEN_REACH + KRAKEN_MARGIN);
-      if (reach) heading = Math.atan2(me.x - reach.x, me.z - reach.z) + this.strafe * 0.3;
       const slam = match.kraken.tentacles.find((t) => t.mode === 3 && far({ x: t.tx, z: t.tz }, me) < SLAM_DODGE);
       if (slam) {
         const d = far({ x: slam.tx, z: slam.tz }, me);

@@ -227,12 +227,8 @@ test('after a minute it goes back to sleep and is gone', () => {
   assert.equal(match.kraken, null);
 });
 
-test('heading inland is safe: nothing reaches the middle of the island in a whole kraken', () => {
-  const match = island('a');
-  put(match, 0, 0, SHORE - KRAKEN_REACH - 10);
-  wakeUp(match);
-  run(match, KRAKEN_LASTS + 3, () => Object.assign(match.players[0]!, { x: 0, z: SHORE - KRAKEN_REACH - 10 }));
-  assert.equal(match.players[0]!.hp, MAX_HP);
+test('its reach runs almost to the middle of the island', () => {
+  assert.ok(KRAKEN_OUT - KRAKEN_REACH < 30);
 });
 
 test('browsers hear it wake, its tentacles splash up and slam, and hear it go back to sleep', () => {
@@ -265,7 +261,7 @@ test('browsers hear it wake, its tentacles splash up and slam, and hear it go ba
   assert.ok(heard.includes('slam'));
 });
 
-test('bots run from where a tentacle is about to slam, and keep out of its reach', () => {
+test('bots run from where a tentacle is about to slam', () => {
   const match = island('a');
   wakeUp(match);
   const arm = onlyArm(match);
@@ -275,7 +271,4 @@ test('bots run from where a tentacle is about to slam, and keep out of its reach
   arm.until = match.now;
   run(match, KRAKEN_WARN + 0.2, () => bot.think(match));
   assert.equal(match.players[0]!.hp, MAX_HP);
-  run(match, 3, () => bot.think(match));
-  const me = match.players[0]!;
-  assert.ok(Math.hypot(me.x - arm.x, me.z - arm.z) > KRAKEN_REACH, `still ${Math.hypot(me.x - arm.x, me.z - arm.z)} away`);
 });
