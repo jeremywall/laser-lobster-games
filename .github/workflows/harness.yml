@@ -135,6 +135,13 @@ jobs:
                commits from an earlier run on this issue; build on them. Follow CLAUDE.md, including keeping
                the game's DESIGN.md in sync. A new game also follows "Add a game" in README.md.
                A harness change keeps docs/HARNESS.md in sync.
+               Do all of it yourself, in this session: don't run commands in the background. The run ends
+               when your turn does, and anything still running then is lost.
+               Save progress as you go, so a run that is cut short leaves work the next run can build on:
+               while no pull request exists for this branch, commit and
+               `git push -u origin ${{ steps.pick.outputs.branch }}` after each part that's done, even if
+               typecheck or tests don't pass yet. Once a pull request exists, push only finished work,
+               because a push whose checks pass is merged automatically.
             4. Run `pnpm typecheck`, `pnpm test` and `pnpm build`, and fix what fails.
             5. Commit, then `git push -u origin ${{ steps.pick.outputs.branch }}`.
             6. If no pull request exists for this branch (`gh pr list --head ${{ steps.pick.outputs.branch }}`),
@@ -147,6 +154,7 @@ jobs:
           claude_args: |
             --model ${{ steps.pick.outputs.model }}
             --max-turns 200
+            --disallowedTools "Agent"
             --allowedTools "Bash(gh issue view:*),Bash(gh pr list:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm build),Bash(git push -u origin ${{ steps.pick.outputs.branch }})"
             --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["done","blocked","failed"]},"questions":{"type":"string","description":"Markdown list of what you need answered. Only when blocked."},"summary":{"type":"string","description":"One or two sentences on what you did."}},"required":["outcome","summary"]}'
 

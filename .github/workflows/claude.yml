@@ -63,6 +63,8 @@ jobs:
           # has write access, so it would deny pnpm commands on them. Safe only while the
           # repository is private; see docs/HARNESS.md.
           restrict_untrusted_prs: "false"
+          # No helper agents: the run ends when Claude's turn does, so their work would be lost.
           claude_args: |
             --max-turns 100
+            --disallowedTools "Agent"
             --allowedTools "Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm build)"

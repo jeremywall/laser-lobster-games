@@ -56,6 +56,11 @@ If a run crashes, times out or ends without a pull request, the issue is labeled
 question about the work, such as a push or `gh` command that failed, the comment also says what
 failed. Adding `harness:ready` again continues from the branch the failed run pushed, if any.
 
+Claude saves progress as it goes: until the branch has a pull request, it commits and pushes
+after each part that's done, even if checks wouldn't pass yet. So a run cut short by the turn
+cap, the job timeout or a usage limit leaves a branch the next run builds on. Once a pull
+request exists, it pushes only finished work, because a push whose checks pass merges itself.
+
 ## Versions
 
 Every pull request the harness opens bumps the version of what it changes, so beta and prod
@@ -182,6 +187,11 @@ Done once, by the repo owner:
   features) use the limits up faster than Sonnet runs.
 - **No browser checks yet.** Claude checks with typecheck, tests and build only. Playing the
   game is up to the reviewer.
+- **No helper agents in harness runs.** The session ends when Claude's turn does, so work
+  handed to background agents was lost when it stopped to wait for them (#172).
+  `harness.yml` and `claude.yml` turn the Agent tool off (`--disallowedTools Agent`), and the
+  harness prompt says not to run commands in the background. Big jobs take longer done in one
+  session, but nothing is stranded.
 - **Tokens.** Checkout runs with `persist-credentials: false`, so git pushes with the Claude
   app token rather than the workflow's read-only `GITHUB_TOKEN`. In `harness.yml`, `GH_TOKEN` is
   set only on the steps that label and comment, so Claude's own `gh` commands also use the app
