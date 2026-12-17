@@ -6,8 +6,8 @@ import type { Arena } from './arena.ts';
  * its giant cartoon tentacles burst out of the water just off the beach at a few spots round the
  * island. Each one sways, rears up, and slams down onto the sand, hurting and knocking back
  * anyone it lands on. A shadow on the sand shows where each slam will land, so it can be dodged.
- * Shooting a tentacle enough makes it pull back under the water for a while. It can't reach far
- * inland, and after a minute it goes back to sleep. The server decides all of it; `Match` runs
+ * Shooting a tentacle enough makes it pull back under the water for a while. It reaches almost to
+ * the middle of the island, and after a minute it goes back to sleep. The server decides all of it; `Match` runs
  * it, stops shots on the tentacles and does the hurting.
  */
 
@@ -33,8 +33,8 @@ export const KRAKEN_EVERY: [number, number] = [1.5, 3.5];
 export const KRAKEN_WARN = 1.4;
 /** And lies on the sand this long after a slam, before lifting back up. */
 export const KRAKEN_DOWN = 1.2;
-/** How far from where it comes up a slam can land: over the sand, which runs from 162 to 200. */
-export const KRAKEN_REACH = 28;
+/** How far from where it comes up a slam can land: right across the island, to almost the middle (it comes up 203 out). */
+export const KRAKEN_REACH = 180;
 /** A slam hurts anyone within this far of where it lands... */
 export const KRAKEN_SLAM_RADIUS = 3;
 /** ...whose feet are lower than this (a person is 1.8 tall, so big rocks are safe)... */
@@ -51,8 +51,8 @@ export const KRAKEN_HP = 150;
 /** Shot back under, it stays down this long before it comes up again. */
 export const KRAKEN_HIDE = 12;
 /** How tall a tentacle is to shots, from just under the water, and how wide. */
-export const KRAKEN_HEIGHT = 9;
-export const KRAKEN_RADIUS = 1.4;
+export const KRAKEN_HEIGHT = 40;
+export const KRAKEN_RADIUS = 3;
 /** Lying on the sand after a slam, its tip is this tall to shots. */
 export const KRAKEN_TIP_HEIGHT = 1.6;
 /** The bottom of a tentacle, under the water. */

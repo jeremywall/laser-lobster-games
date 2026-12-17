@@ -731,8 +731,8 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
 }
 
 /** How many balls make up each tentacle, and how many of them carry a sucker. */
-const ARM_BALLS = 16;
-const ARM_SUCKERS = 7;
+const ARM_BALLS = 60;
+const ARM_SUCKERS = 20;
 
 /**
  * The Island's kraken: big purple cartoon tentacles made of a chain of balls, with pink suckers
@@ -827,16 +827,16 @@ function createKraken(scene: THREE.Scene) {
           // Rearing back, shaking harder as it's about to slam.
           const k = Math.min(1, into / KRAKEN_WARN);
           const shake = Math.sin(time * 16) * 0.5 * k;
-          tip.set(x - nx * (1 + 3 * k) + sx * shake, base.y + H + 2 * k, z - nz * (1 + 3 * k) + sz * shake);
+          tip.set(x - nx * (1 + 8 * k) + sx * shake * 3, base.y + H + 2 * k, z - nz * (1 + 3 * k) + sz * shake);
           mid.set(x + nx * 0.5, base.y + H * 0.65, z + nz * 0.5);
         } else if (mode === 4) {
           // Lying on the sand where it slammed, arching up out of the water.
           tip.set(tx, 0.45, tz);
-          mid.set(x + (tx - x) * 0.4, 6.5, z + (tz - z) * 0.4);
+          mid.set(x + (tx - x) * 0.4, H * 0.5 + Math.hypot(tx - x, tz - z) * 0.5, z + (tz - z) * 0.4);
         } else {
           // Swaying about, curling in over the beach.
-          tip.set(x + nx * 2.5 + sx * sway, base.y + H, z + nz * 2.5 + sz * sway);
-          mid.set(x - nx + sx * sway * 0.3, base.y + H * 0.6, z - nz + sz * sway * 0.3);
+          tip.set(x + nx * 8 + sx * sway * 3, base.y + H, z + nz * 2.5 + sz * sway);
+          mid.set(x - nx + sx * sway, base.y + H * 0.6, z - nz + sz * sway * 0.3);
           if (mode === 1) lift = -(1 - Math.min(1, into / KRAKEN_RISE)) * (H + 2);
           if (mode === 5) lift = -Math.min(1, into / KRAKEN_SINK) * (H + 2);
         }
@@ -854,7 +854,7 @@ function createKraken(scene: THREE.Scene) {
         for (let i = 0; i < ARM_BALLS; i++) {
           const s = i / (ARM_BALLS - 1);
           curve(s, at, arm, lift);
-          const r = 1.5 + (0.32 - 1.5) * s;
+          const r = 3.5 + (1.6 - 3.5) * s;
           size.setScalar(r);
           body.setMatrixAt(slot * ARM_BALLS + i, matrix.compose(at, spin, size));
           if (i % 2 === 1 && sucker < ARM_SUCKERS) {
@@ -871,7 +871,7 @@ function createKraken(scene: THREE.Scene) {
         // Foam where it comes out of the water.
         arm.foam.visible = true;
         arm.foam.position.set(x, 0.05, z);
-        arm.foam.scale.setScalar(1 + 0.15 * Math.sin(time * 5 + id));
+        arm.foam.scale.setScalar(2.2 + 0.3 * Math.sin(time * 5 + id));
         // Its shadow on the sand while it rears up: it darkens and pulses faster as the slam comes.
         arm.marker.group.visible = mode === 3;
         if (mode === 3) {

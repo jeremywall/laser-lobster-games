@@ -467,7 +467,7 @@ and so are where its tentacles come up (`wake`).
   beach is still mostly inside the zone. It stays awake for 60 s (`KRAKEN_LASTS`). It can come in
   the same game as the pirate ship or the tsunami.
 - **Heads-up:** everyone hears a deep, bubbly groan from under the sea and sees "🐙 The kraken is
-  awake! Watch out for tentacles on the beach!". While it's awake, a purple "🐙 Kraken! 0:45"
+  awake! Watch out for tentacles!". While it's awake, a purple "🐙 Kraken! 0:45"
   label counts down under the zone timer, and the minimap shows each tentacle that's up as a
   purple blob with a pulsing ring on the shore, and a little red circle where one is about to
   slam.
@@ -475,12 +475,12 @@ and so are where its tentacles come up (`wake`).
   coming up 203 from the middle (`KRAKEN_OUT`), just off the shore (the shore is at 200). They
   burst up out of the water one after another, 0.7 s apart (`KRAKEN_STAGGER`), each taking 1.2 s
   to rise (`KRAKEN_RISE`), with a gush of water.
-- **Looks:** big cartoon tentacles, purple with pink suckers down their inside, about 9 tall
+- **Looks:** big cartoon tentacles, purple with pink suckers down their inside, about 40 tall
   (`KRAKEN_HEIGHT`), with a ring of white foam round them where they come out of the water. They
-  sway about, curling in over the beach. No gore: it's all wobbly and rubbery.
+  sway about, curling in over the beach, and arch high over the island when they slam. No gore: it's all wobbly and rubbery.
 - **Slams:** each tentacle sways for 1.5–3.5 s (`KRAKEN_EVERY`), then picks where to slam: on
-  someone low down within 28 of where it comes up (`KRAKEN_REACH`), up to 1 off (`KRAKEN_MISS`),
-  or, with nobody in reach, a random spot on the sand within reach, towards the middle. It rears
+  someone low down within 180 of where it comes up (`KRAKEN_REACH`), so nearly the whole island, up to 1 off (`KRAKEN_MISS`),
+  or, with nobody in reach, a random spot within reach, towards the middle. It rears
   back for 1.4 s (`KRAKEN_WARN`), shaking harder and harder, while a red ring with a cross marks
   its shadow on the sand, filling in and pulsing faster. Then it slaps down onto the sand with a
   wet, rubbery splat, a thud and a spray of water and sand, and lies there 1.2 s
@@ -498,8 +498,7 @@ and so are where its tentacles come up (`wake`).
   bloop, cancelling a slam it was about to make. It stays under for 12 s (`KRAKEN_HIDE`) after it
   has sunk (1 s, `KRAKEN_SINK`), then comes up again, whole. Hits show as damage numbers and
   hit markers, like shooting the pigeon.
-- **Inland is safe:** a slam never lands more than 28 from where its tentacle comes up, so
-  anywhere more than about 175 from the middle is out of reach (the sand runs from 162 to 200).
+- **Reach:** a slam never lands more than 180 from where its tentacle comes up, so only the very middle of the island (within about 20 of the centre) is out of reach.
 - **Going back to sleep:** after its 60 s every tentacle sinks back under, everyone hears a
   sleepy blub-blub-bloop and sees "🐙 The kraken went back to sleep", and it doesn't come back.
 - **Others:** slams only hurt people. Aliens (UFOs can come on any map) aren't hurt or chased by it.
@@ -782,9 +781,8 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   the wave has gone by, still shooting. With no such hill it runs straight away from the wave.
   A bot already up on something high that isn't a hill (a rock, a roof) carries on as usual. In
   tests a bot climbs the near hill and stays dry.
-- **The kraken:** they keep out of its reach and shoot it. While it's awake, a bot within 31 of
-  a tentacle that's up (`KRAKEN_REACH` plus `KRAKEN_MARGIN`, 3) walks straight away from it,
-  weaving a little, and one within 5.5 of a slam's shadow (`SLAM_DODGE`, the slam plus 2.5) runs
+- **The kraken:** they shoot it and dodge its slams. Its tentacles reach almost
+  everywhere, so bots don't try to stay out of reach. One within 5.5 of a slam's shadow (`SLAM_DODGE`, the slam plus 2.5) runs
   straight out of it, before anything else but the tsunami. With no person, alien, gnome or
   pigeon in sight, they shoot a tentacle they can see within 45, aiming 3 up, to make it pull
   back.
@@ -986,12 +984,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `kraken.ts` | `KRAKEN_CHANCE` / `KRAKEN_WINDOW` / `KRAKEN_LASTS` | 1 in 3 Island games / 30–120 s into the fight / 60 s |
 | `kraken.ts` | `KRAKEN_ARMS` / `KRAKEN_OUT` / `KRAKEN_STAGGER` / `KRAKEN_RISE` / `KRAKEN_SINK` | 4 / 203 from the middle / 0.7 s / 1.2 s / 1 s |
 | `kraken.ts` | `KRAKEN_EVERY` / `KRAKEN_WARN` / `KRAKEN_DOWN` | 1.5–3.5 s / 1.4 s / 1.2 s |
-| `kraken.ts` | `KRAKEN_REACH` / `KRAKEN_MISS` / `KRAKEN_SLAM_RADIUS` / `KRAKEN_SLAM_HIGH` | 28 / 1 / 3 / feet under 2.5 |
+| `kraken.ts` | `KRAKEN_REACH` / `KRAKEN_MISS` / `KRAKEN_SLAM_RADIUS` / `KRAKEN_SLAM_HIGH` | 180 / 1 / 3 / feet under 2.5 |
 | `kraken.ts` | `KRAKEN_DAMAGE` / `KRAKEN_SHOVE` / `KRAKEN_SHOVE_UP` | 30 / 16 a second / 6 a second up |
 | `kraken.ts` | `KRAKEN_HP` / `KRAKEN_HIDE` | 150 / 12 s under |
-| `kraken.ts` | `KRAKEN_HEIGHT` / `KRAKEN_RADIUS` / `KRAKEN_TIP_HEIGHT` / `KRAKEN_BOTTOM` | 9 / 1.4 / 1.6 / 1 under the water |
-| `bot.ts` | `SLAM_DODGE` / `KRAKEN_MARGIN` | 5.5 / 3 |
-| `client.ts` | `ARM_BALLS` / `ARM_SUCKERS` | 16 balls / 7 suckers a tentacle |
+| `kraken.ts` | `KRAKEN_HEIGHT` / `KRAKEN_RADIUS` / `KRAKEN_TIP_HEIGHT` / `KRAKEN_BOTTOM` | 40 / 3 / 1.6 / 1 under the water |
+| `bot.ts` | `SLAM_DODGE` | 5.5 |
+| `client.ts` | `ARM_BALLS` / `ARM_SUCKERS` | 60 balls / 20 suckers a tentacle |
 | `client.ts` | `WAVE_WIDTH` | 460 (the island and a bit) |
 | `chickens.ts` | `CHICKEN_CHANCE` / `CHICKEN_WINDOW` / `CHICKEN_RAIN` / `CHICKEN_LASTS` / `CHICKEN_GOING` | 1 in 4 games, any map / 40–220 s into the fight / 20 s / 45 s / over the last 3 s |
 | `chickens.ts` | `CHICKEN_EVERY` / `CHICKEN_MOST` / `CHICKEN_FROM` / `CHICKEN_FALL` | 0.65 s (about 30) / 32 at once / 28 up / 6 a second |
@@ -1310,7 +1308,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 
 - **The kraken** has tests (when it comes, the test option, where its tentacles come up,
   slamming and knocking back, dodging, high ground, where slams land, being shot back under,
-  going back to sleep, inland being safe, the cues and bots dodging) but hasn't been seen, heard
+  going back to sleep, the middle being out of reach, the cues and bots dodging) but hasn't been seen, heard
   or played in a browser, nor tried on a phone or Chromebook. The tentacles' look and
   animation, the shadows, splashes, the minimap marks and the sounds are only checked by
   typechecking and the build.
