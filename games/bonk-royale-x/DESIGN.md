@@ -186,7 +186,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | 🐔 Chicken Magnet | hit by the most eggs from the chicken rain | 1 |
 | 👽 Alien Hunter | the most aliens knocked out | 1 |
 | 🎯 Sharpshooter | the longest-range hit on someone, in metres | 30 m (`SHARP_RANGE`) |
-| 🥧 Pie Chef | the most ghost pies that hit someone | 1 |
+| 🟢 Slime Time | the most players slimed as a ghost | 1 |
 | 🦶 Bigfoot's Buddy | swiped by the sasquatch the most | 1 |
 | 🏄 Surf's Up | washed along by the tsunami the most | 1 |
 | 🍄 Gnome Popper | the most garden gnomes popped | 1 |
@@ -206,8 +206,8 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 - **Counting:** `Match` keeps a `Tally` for each player (`awards.ts`) during the fight: pads, air
   time, eggs, slams, aliens, gnomes, longest hit (the shooter's distance from who they hit, for
   rockets when it blows up), damage taken (before shields and armor, the zone too), gear, metres
-  walked, shots (a shotgun blast is one, a flamethrower puff is one), seconds lasted, pies,
-  gifts, washes and swipes.
+  walked, shots (a shotgun blast is one, a flamethrower puff is one), seconds lasted, players
+  slimed, gifts, washes and swipes.
 
 ## The vote
 
@@ -374,30 +374,42 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
   before, you come back where you went out as a see-through, glowing cartoon ghost in your own
   colour, with big eyes, an "oo" mouth and stubby arms. "👻 You're a ghost!" shows for 4 s, with
   who knocked you out and your place.
-- **Floating:** the same controls as walking, at 1.2 × walking speed (`GHOST_SPEED`, 10.8 a
-  second). Jump floats up and crouch floats down, at 10 a second (`GHOST_RISE`), from 2 over the
-  ground (`GHOST_LOW`, where you start) up to 40 (`GHOST_HIGH`), so you can float over the map.
+- **Floating:** the same controls as walking, at 1.65 × walking speed (`GHOST_SPEED`, about 15 a
+  second): a bit faster than sprinting, so a ghost slowly gains on a sprinter and easily catches a
+  walker. Keep it just above the sprint speed if that changes. Jump floats up and crouch floats
+  down, at 10 a second (`GHOST_RISE`), from 1 over the ground (`GHOST_LOW`, where you start, low
+  enough to fly into someone standing) up to 40 (`GHOST_HIGH`), so you can float over the map.
   You go straight through walls, buildings and trees, and stay over the map (out to 20 past the
   Island's shore, `GHOST_SEA`). Your view is from the ghost's eyes, 1.2 above it (`GHOST_EYE`); in
   3rd person you see your own ghost from behind.
 - **Can't be hurt:** nothing hurts a ghost, the zone included. Ghosts don't block shots, aren't
   chased or targeted by anything (bots, aliens, the sasquatch, gnomes, the pirates, the kraken,
   chickens, the tsunami), and can't pick anything up or open the chest.
-- **Tricks:** one every 20 s (`GHOST_COOLDOWN`), a gift or a pie. The first is ready as soon as
-  you're a ghost. A ring at the bottom of the screen fills up until the next is ready, then turns
-  green, pulses and shows the buttons, with a soft ding.
-  - **Drop a gift:** a small wrapped present (purple with a gold ribbon and a green cross) falls
-    to the ground, or a roof, right below you. It's a health pack worth +20 (`GIFT_HEAL`; a normal
-    one is +40) that anyone still in can grab, bots included, like any drop, and it lasts 60 s.
-  - **Throw a pie:** a slow, glowing cream pie flies straight from your eyes the way you're
-    looking, at 14 a second (`PIE_SPEED`) for up to 3 s (`PIE_LASTS`). It does no damage. It hits
-    the first player still in that it touches (it's 0.35 wide, `PIE_RADIUS`, on top of the usual
-    hit size), and for 1 s (`PIE_SPLAT`) cream splats across their screen and their view goes
-    blurry, then slides off. It splats harmlessly on walls, the ground, or when its time is up,
-    so throw from out in the open, not from inside a building.
-  - **Not nonstop:** after a pie hits someone, pies fly straight through them for 8 s
-    (`PIE_AGAIN`), so nobody can be pied over and over, even by several ghosts.
-  - Tricks only work during the fight.
+- **Gifts:** one every 20 s (`GIFT_COOLDOWN`), on their own countdown. The first is ready as
+  soon as you're a ghost. A small wrapped present (purple with a gold ribbon and a green cross)
+  falls to the ground, or a roof, right below you. It's a health pack worth +20 (`GIFT_HEAL`; a
+  normal one is +40) that anyone still in can grab, bots included, like any drop, and it lasts
+  60 s.
+- **Sliming:** a ghost slimes a player by flying into them: the ghost's body (0.6 round its
+  middle, `GHOST_RADIUS`, and 1.6 tall, `GHOST_TALL`) overlapping someone still in, bots
+  included. No button: chasing them down is the game. The server works out the touches, so every
+  screen agrees on who was slimed.
+  - **What they get:** green, gooey slime splats across their screen and their view blurs for
+    1.5 s (`SLIME_SPLAT`), then it slides down and drips off; a wet squelch, for them and anyone
+    within 70 units; "🟢 Slimed! <name>'s ghost flew right into you!"; and their body is coated
+    in dripping green goo for 2 s (`SLIME_DRIP`), so others see who got slimed.
+  - **No damage:** slime never hurts and never counts as a knockout. It doesn't slow them or stop
+    them shooting, though it does stop a dance.
+  - **The ghost** hears a happy little whoosh and sees "👻 Slimed <name>!".
+  - **Recharge:** after sliming someone, that ghost waits 5 s (`SLIME_COOLDOWN`) before it can
+    slime anyone again. A ring at the bottom of the screen fills up until it's ready, then turns
+    green, pulses and says "Slime!", with a soft ding; under it, the gift's countdown, or the gift
+    button once it's ready. A ghost that's ready to slime glows a brighter slime green, for
+    everyone to see; while recharging it's in its own colour.
+  - **Not nonstop:** nobody can be slimed again, by any ghost, for 8 s after being slimed
+    (`SLIME_AGAIN`). Ghosts pass straight through them meanwhile, and they show a faint green
+    shimmer so ghosts know.
+  - Gifts and slime only work during the fight.
 - **Seeing them:** everyone sees ghosts, faded, bobbing gently, with "👻" and their name over
   them (within the usual 60 units), so the players still in know who's floating around.
 - **Watching:** swapping (E or Q, the mouse wheel, R1 or L1, or the Watch button) switches to
@@ -406,7 +418,7 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
 - **Bots** don't become ghosts, to keep things simple and fair. Nor does anyone in a game on their
   own: there, being knocked out ends the game.
 - **Fair:** ghosts are never `alive`, so they never count as standing, can't win, and don't change
-  anyone's place. A gift is less than one health pack and a pie does no damage, so ghosts can't
+  anyone's place. A gift is less than one health pack and slime does no damage, so ghosts can't
   decide a game. There's no option to turn them off.
 
 ### Dance emotes
@@ -427,7 +439,7 @@ for fun: they never help or hurt anyone.
   else still standing) can dance at the end. The award cards don't get in the way.
 - **While dancing:** the gun is put away and you can't shoot; pulling the trigger says "No
   shooting while dancing! Move to stop. 💃". The dance loops until you move (pushing the stick
-  past 0.2, `DANCE_STOP_MOVE`), jump, get hit by anything that hurts, are pied, or are washed
+  past 0.2, `DANCE_STOP_MOVE`), jump, get hit by anything that hurts, are slimed, or are washed
   away. Picking another dance switches to it. Looking around doesn't stop it.
 - **Everyone sees it:** others see your body dance, with a burst of colourful music notes (♪ ♫)
   over your head as it starts and another note every 0.5 s while you dance (`NOTE_EVERY`), and
@@ -1041,12 +1053,12 @@ back as a ghost, swapping watches and Jump or Fire floats again (see "Ghosts" be
 | Look | mouse | — | right thumb | right stick |
 | Up | hold Space | tap Space (floats up about 3) | hold Up (the Jump button) | hold ✕ |
 | Down | hold C or Shift | hold Space (or C or Shift) | hold Down | hold ○ |
-| Throw a pie | click, F or Enter | Enter | 🥧 Pie (the Fire button) | R2 |
+| Slime someone | fly into them | fly into them | fly into them | fly into them |
 | Drop a gift | G (or R) | G | 🎁 Gift | □ |
 | Watch others | E, Q or the wheel | E or Q | Watch (the Swap button) | R1 or L1 |
 
 - **On screen:** the help text in the corner shows the ghost's controls for whatever you're
-  using. On touch screens, Jump becomes Up, Fire becomes 🥧 Pie and Swap becomes Watch, and Down
+  using. On touch screens, Jump becomes Up, Swap becomes Watch, Fire is hidden, and Down
   and 🎁 Gift buttons appear, only while you're floating.
 - **Easy controls:** a tap of Space (under 0.25 s, `EASY_TAP`) floats up for 0.3 s
   (`EASY_TAP_RISE`), and holding it longer sinks.
@@ -1137,9 +1149,9 @@ the next to work out what happened:
 - each award card at the end: a little pop and a ding as it pops in (played by your browser when
   the card comes up, not from `cues.ts`)
 - ghosts: a wobbly rising "woooo" as you come back as one, a sparkly chime when a gift is dropped
-  and a soft whoosh when a pie is thrown (yours, or a ghost's within 70 units), a wet splat when a
-  pie hits you, is yours, or lands within 70 units, and a soft ding when your next trick is ready
-  (played by your browser, not from `cues.ts`)
+  (yours, or a ghost's within 70 units), a happy little swooping whoosh when your ghost slimes
+  someone, a wet, gooey squelch when you're slimed or someone within 70 units is, and a soft ding
+  when your slime is ready again (played by your browser, not from `cues.ts`)
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - a dance starting (yours, or anyone's within 40 units, `DANCE_EARSHOT`): a bouncy four-note
   square-wave tune with a cymbal tap
@@ -1370,11 +1382,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
 | `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 95 |
-| `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.2 × walking (10.8 a second) / 10 a second |
-| `ghost.ts` | `GHOST_LOW` / `GHOST_HIGH` / `GHOST_SEA` / `GHOST_EYE` | 2 / 40 over the ground / 20 past the Island's shore / 1.2 |
-| `ghost.ts` | `GHOST_COOLDOWN` / `GIFT_HEAL` | one trick every 20 s / a gift gives 20 health |
-| `ghost.ts` | `PIE_SPEED` / `PIE_LASTS` / `PIE_RADIUS` | 14 a second / 3 s / 0.35 |
-| `ghost.ts` | `PIE_SPLAT` / `PIE_AGAIN` | cream for 1 s / nobody pied again for 8 s |
+| `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.65 × walking (about 15 a second, just above sprinting) / 10 a second |
+| `ghost.ts` | `GHOST_LOW` / `GHOST_HIGH` / `GHOST_SEA` / `GHOST_EYE` | 1 / 40 over the ground / 20 past the Island's shore / 1.2 |
+| `ghost.ts` | `GIFT_COOLDOWN` / `GIFT_HEAL` | a gift every 20 s / a gift gives 20 health |
+| `ghost.ts` | `SLIME_COOLDOWN` / `SLIME_AGAIN` | a ghost slimes again after 5 s / nobody slimed again for 8 s |
+| `ghost.ts` | `SLIME_SPLAT` / `SLIME_DRIP` | slime on your screen for 1.5 s / a slimed body drips for 2 s |
+| `ghost.ts` | `GHOST_RADIUS` / `GHOST_TALL` | a ghost's body for touching: 0.6 round, 1.6 tall |
 | `client.ts` | `EASY_TAP` / `EASY_TAP_RISE` | easy controls: a tap is under 0.25 s, and floats up for 0.3 s |
 | `models.ts` | `GLINT` | the glints in a ghost's eyes: 2 × as bright as white |
 | `dances.ts` | `DANCE_LOOP` / `DANCE_STOP_MOVE` / `DANCE_EARSHOT` | a dance loops every 2 s / the stick past 0.2 stops it / heard within 40 |
@@ -1524,13 +1537,16 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   this tick, and which pad), for the boing and the squash.
 
 - **Ghosts:** `knockOut` sets `ghostAt`, `GHOST_DELAY` on (Infinity for bots, which `server.ts`
-  puts in `noGhosts`, and in solo games). `haunt` turns them into ghosts when it's time and flies
-  the pies. A ghost stays `alive: false`, so everything that checks `alive` (damage, the zone,
+  puts in `noGhosts`, and in solo games). `haunt` turns them into ghosts when it's time, and slimes: each ghost whose
+  `slimeAt` has come slimes the first player still in it `touches` (`ghost.ts`) whose `slimeSafe`
+  has passed, then sets its own `slimeAt` (`SLIME_COOLDOWN` on) and their `slimeSafe`
+  (`SLIME_AGAIN` on). A ghost stays `alive: false`, so everything that checks `alive` (damage, the zone,
   pickups, bots, the surprises, who wins) leaves it alone. Its input carries `rise` (-1 to 1) as
-  well as `move`, and `floatGhost` (`ghost.ts`) moves it. A trick arrives as `{ trick: 'gift' |
-  'pie' }`. A gift is a drop of kind `gift` (the last in `PICKUPS`). Each player's view has `ghost`
-  and `trick` (seconds until their next trick), and each state has `pies` in the air, `splats`
-  (who hit whom), `misses` and `tricks` (played since the last tick).
+  well as `move`, and `floatGhost` (`ghost.ts`) moves it. A gift arrives as `{ gift: true }`, and
+  is a drop of kind `gift` (the last in `PICKUPS`). Each player's view has `ghost`, `gift` and
+  `slime` (seconds until a ghost's next gift and slime) and `slimed` (seconds until someone still
+  in can be slimed again), and each state has `slimes` ([ghost, who] this tick) and `gifts`
+  (ghosts who dropped one since the last tick).
 
 ### Your own player
 
@@ -1563,10 +1579,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   to the side in that narrow view). The tracer and flash start from where the barrel is when you
   fire, before the kick.
 - **Your ghost** is predicted too (`GhostSelf` in `self.ts`), with the same `floatGhost`, and
-  corrected the same way, up and down included. Your browser keeps the trick's cooldown from the
-  server's `trick`, and after sending a trick it waits for the server before sending another.
-  A pie hitting you shows `.nr-cream` over the screen and blurs the game's canvas with a CSS
-  filter, for 1 s.
+  corrected the same way, up and down included. Your browser keeps the gift's and slime's countdowns from the
+  server's `gift` and `slime`, and after sending a gift it waits for the server before sending
+  another. Being slimed shows `.nr-slime` over the screen, sliding down as it fades (`--drip`), and
+  blurs the game's canvas with a CSS filter, for 1.5 s.
 - **Your dance** starts the moment you pick it (`myDance` in `client.ts`), so your body,
   camera and gun react at once; the browser sends `{ dance }` and stops firing. It stops itself
   the moment you move or jump, like the server does, and takes the server's word otherwise: if the
@@ -1586,7 +1602,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
   they keep going in a straight line for up to one tick.
 - **Dances:** the server keeps each player's `dance` (`Match.dance`), stops it in `moveFighter`
-  (moving, jumping, washed), `hurt`, `knockOut` and on a pie hit, and skips `shoot` while it's
+  (moving, jumping, washed), `hurt`, `knockOut` and on being slimed, and skips `shoot` while it's
   on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
   Each browser poses dancers with `danceMoves` (`dances.ts`), timed from when it saw the dance
   start, which `createPerson`'s `pose` takes as `emote`: it moves the legs, knees, arms (the aim
@@ -1598,11 +1614,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   little in the bloom. That's two draws at most while someone's dancing, and none otherwise.
 - **Ghosts** (`createGhost` in `models.ts`) are one shared lathed sheet (a `Geo` turned round
   its middle), a few small shapes and their name, see-through and glowing in their colour; each
-  is made the first time that player is a ghost. **Pies** (`createPie`) glide between updates
-  like rockets.
+  is made the first time that player is a ghost. Ready to slime, its sheet and arms swap to one
+  shared, brighter slime-green material (`ready`). A slimed player's body has a green see-through
+  coat (`slimeCoat` in `createActor`), and green specks drip off it.
 - **X, kept fast:** ghosts are baked like people (`bakeEach`): the sheet on its own pivot, so it
   can wiggle, and the rest on the body, a few meshes a ghost. Each player colour has one frozen
-  see-through material (`ghostLooks`), shared by all its parts and copies. Ghosts and pies cast
+  see-through material (`ghostLooks`), shared by all its parts and copies. Ghosts cast
   no shadow. The glints in a ghost's eyes shine twice as bright as white (`GLINT` in
   `models.ts`), so they twinkle in the bloom, and a dropped gift lights up the ground round it in
   a soft purple for half a second with one of the flash lights that are always on, so no
@@ -1725,11 +1742,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   browser or on a laptop, or skipped with a controller.
 
 - **Ghosts** have tests (coming back, bots and solo games, floating speed and height, through
-  walls, can't be hurt or win, the cooldown, the gift, the pie and its 8 s limit, pies on walls,
-  and the sounds), carried over from Bonk Royale (#192, #195), but haven't been seen, heard or
-  played in a browser, on a laptop or with a controller. How the ghost, the pie, the cream and the
-  trick ring look in Babylon, how many frames they cost on a laptop's built-in graphics, and the easy-controls tap-to-rise are only checked by typechecking and
-  the build. A ghost inside a building that throws a pie splats it on the wall it's in.
+  walls, can't be hurt or win, the gift and its own countdown, sliming by touch, the 5 s recharge and 8 s
+  protection, that slime does no damage, the Slime Time award, and the sounds), carried over from
+  Bonk Royale (#192, #195, #216), but haven't been seen, heard or played in a browser, on a laptop
+  or with a controller. How the ghost and its green glow, the slime on screen and on bodies, and
+  the trick ring look in Babylon, how many frames they cost on a laptop's built-in graphics, how
+  the ghost speed feels against a sprinter, and the easy-controls tap-to-rise are only checked by
+  typechecking and the build.
 
 - **3rd person** has tests (the default, where the camera sits, how much ground ahead it shows,
   the crosshair hitting people 5 to 50 away, pulling in at walls, trees and overhangs, the saved
