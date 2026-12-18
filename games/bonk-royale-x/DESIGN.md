@@ -87,6 +87,11 @@ draw few of them. These are the rules; break one and a laptop loses many frames 
 - **It remembers how far it eased** (`EASE_KEY`, `bonk-royale-x-ease` in the browser's
   storage), and the next map starts there, so a slow device doesn't stutter through the first
   seconds of every round. It only ever eases further; clearing the site's data resets it.
+- **On the beta site's frame counter** (the platform's frames-per-second counter in the top bar,
+  only with test tools on): the game adds a line with `ctx.stats()` (`showStats` in
+  `client.ts`) saying whether the sea mirror is still on, how many finishing touches it has
+  eased off and the pixels per screen pixel, such as "Mirror · eased 0 · 2.00× px". X has no
+  Quality levels, so this stands in for Bonk Royale's level line.
 - **What costs what** (measured on an Intel Iris Xe laptop, in each frame's drawing time): the
   sea mirror about 12 ms, ambient occlusion about 6 ms, shadows about 1.5 ms, bloom about 1 ms;
   fewer pixels, cheaper shadow maps and the grain, sharpening and colour splitting, nothing you

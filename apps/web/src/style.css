@@ -334,3 +334,14 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   .shelf-track { scroll-behavior: auto; }
   .button { transition: none; }
 }
+
+/* The beta site's frames-per-second counter, in the top bar while playing (fps.ts). It sits
+   above the game, so it never covers a game's HUD, minimap or touch controls, and takes no taps. */
+.frame-counter {
+  display: grid; justify-items: end; flex: none; padding: 2px 8px; border-radius: 6px;
+  background: #0006; color: #fff; opacity: 0.75; pointer-events: none; user-select: none;
+  font: 600 0.72rem/1.25 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.frame-counter-button { opacity: 0.6; }
+.frame-counter-button.is-on { opacity: 1; }

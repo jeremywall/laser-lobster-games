@@ -1342,7 +1342,7 @@ function createRocket(): TransformNode {
 }
 
 export const game: ClientGame<State, Action> = {
-  mount({ root, me, players, send, audio }) {
+  mount({ root, me, players, send, audio, stats }) {
     // First, because it throws if this device can't do 3D.
     // X: every device gets the full picture: all the pixels, shadows and the finishing touches in
     // pipeline.ts. The edge smoothing happens there, so the screen itself doesn't need it.
@@ -1352,6 +1352,11 @@ export const game: ClientGame<State, Action> = {
     let sharpness = Math.min(MOST_SHARPNESS, window.devicePixelRatio || 1);
     const eased = loadEased();
     engine.setHardwareScalingLevel(1 / sharpness);
+    /** The beta site's frame counter gets how far this device has eased off and the pixels drawn. */
+    const showStats = () => stats(
+      `${eased.mirror ? 'No mirror' : 'Mirror'} · eased ${eased.steps} · ${sharpness.toFixed(2)}× px`,
+    );
+    showStats();
 
     const wrap = el('nr', root);
     wrap.append(canvas);
@@ -1500,6 +1505,7 @@ export const game: ClientGame<State, Action> = {
         sharpness = eased.sharpness;
         engine.setHardwareScalingLevel(1 / sharpness);
       }
+      showStats();
       settledAt = performance.now() + SETTLE_MS;
       map = createMap(mapCanvas, arena);
       if (arena.gnomes.length > 0) gnomeView = createGnomes(arena);
@@ -2311,6 +2317,7 @@ export const game: ClientGame<State, Action> = {
         eased.sharpness = sharpness;
       } else return;
       slowness = 0;
+      showStats();
       try { localStorage.setItem(EASE_KEY, JSON.stringify(eased)); } catch { /* Private browsing. */ }
     }
 

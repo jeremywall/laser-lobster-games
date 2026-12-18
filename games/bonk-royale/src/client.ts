@@ -1367,7 +1367,7 @@ function graphicsChip(): string {
 }
 
 export const game: ClientGame<State, Action> = {
-  mount({ root, me, players, send, audio }) {
+  mount({ root, me, players, send, audio, stats }) {
     // --- How much to draw (see quality.ts) ---
     const touch = window.matchMedia('(pointer: coarse)').matches;
     let quality: Choice = 'auto';
@@ -1780,6 +1780,12 @@ export const game: ClientGame<State, Action> = {
     const qualityPill = el('nr-pill', pills, 'button') as HTMLButtonElement;
     function showQuality() {
       setText(qualityPill, `Quality: ${QUALITY_NAMES[quality]}${quality === 'auto' ? ` (${QUALITY_NAMES[levelAt(rung)]})` : ''}`);
+      showStats();
+    }
+    /** The beta site's frame counter gets the quality, the rung and the pixels drawn. */
+    function showStats() {
+      const level = quality === 'auto' ? `Auto (${QUALITY_NAMES[levelAt(rung)]})` : QUALITY_NAMES[quality];
+      stats(`${level} · step ${rung}/${LADDER.length} · ${sharpness.toFixed(2)}× px`);
     }
     function nextQuality() {
       quality = QUALITIES[(QUALITIES.indexOf(quality) + 1) % QUALITIES.length]!;
@@ -2404,6 +2410,7 @@ export const game: ClientGame<State, Action> = {
       sharpness = next;
       renderer.setPixelRatio(sharpness);
       pipeline?.setPixelRatio(sharpness);
+      showStats();
     }
 
     /**

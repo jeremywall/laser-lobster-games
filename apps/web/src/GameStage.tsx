@@ -5,6 +5,8 @@ import { getAudio, isMuted, setMuted } from './audio.ts';
 import { leaveLobby, send } from './connection.ts';
 import type { ConnectionState } from './connection.ts';
 import { findGame } from './games.ts';
+import { counterShown, isToggleKey } from './fps.ts';
+import { FrameCounter, loadHidden, saveHidden } from './FrameCounter.tsx';
 import { EnvironmentBadge } from './version.tsx';
 
 interface Props {
@@ -32,6 +34,26 @@ function MuteButton() {
   );
 }
 
+/** Hides and shows the frames-per-second counter on the beta site. F3 does the same. */
+function FrameCounterButton({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+  const label = shown ? 'Hide the frame counter (F3)' : 'Show the frame counter (F3)';
+  return (
+    <button
+      className={`button is-small is-quiet is-icon frame-counter-button${shown ? ' is-on' : ''}`}
+      aria-label={label}
+      aria-pressed={shown}
+      title={label}
+      onClick={(e) => {
+        onToggle();
+        // Give the keyboard back to the game.
+        if (e.detail > 0) e.currentTarget.blur();
+      }}
+    >
+      📊
+    </button>
+  );
+}
+
 /** Opens a game and feeds it state. Rendered with a new key for every round. */
 export function GameStage({ lobby, you, game }: Props) {
   const { id, round } = lobby.game!;
@@ -40,6 +62,25 @@ export function GameStage({ lobby, you, game }: Props) {
   const [mounted, setMounted] = useState<MountedGame<unknown> | null>(null);
   const [failed, setFailed] = useState(false);
   const players = useRef(lobby.game!.players);
+  /** The line the game adds to the frame counter with `ctx.stats()`. */
+  const gameLine = useRef('');
+  const testTools = lobby.testTools;
+  const [counter, setCounter] = useState(() => counterShown(testTools, loadHidden()));
+  const toggleCounter = () => setCounter((shown) => {
+    saveHidden(shown);
+    return !shown;
+  });
+
+  useEffect(() => {
+    if (!testTools) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isToggleKey(e)) return;
+      e.preventDefault(); // F3 is the browser's "find next".
+      toggleCounter();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [testTools]);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,6 +95,7 @@ export function GameStage({ lobby, you, game }: Props) {
         players: players.current,
         audio: getAudio,
         send: (action) => send({ type: 'action', round, action }),
+        stats: (text) => { gameLine.current = text; },
       });
       setMounted(instance);
     })().catch((error) => {
@@ -78,6 +120,8 @@ export function GameStage({ lobby, you, game }: Props) {
           {entry && <small className="stage-version"> v{entry.manifest.version}</small>}
           {' '}<EnvironmentBadge />
         </h1>
+        {testTools && counter && <FrameCounter gameLine={gameLine} />}
+        {testTools && <FrameCounterButton shown={counter} onToggle={toggleCounter} />}
         {entry?.manifest.sound && <MuteButton />}
         {lobby.hostId === you && (
           <button className="button is-small" onClick={() => send({ type: 'endGame' })}>End game</button>
