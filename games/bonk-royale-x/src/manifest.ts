@@ -102,6 +102,16 @@ export const manifest: GameManifest = {
       needs: { key: 'map', values: ['island'] },
     },
     {
+      key: 'zoo',
+      label: 'Zoo animals',
+      choices: [
+        { value: 'random', label: 'Random' },
+        { value: 'never', label: 'Never' },
+        { value: 'always', label: 'Always, soon' },
+      ],
+      needs: { key: 'map', values: ['suburbs', 'city'] },
+    },
+    {
       key: 'chickens',
       label: 'Chicken rain',
       choices: [
