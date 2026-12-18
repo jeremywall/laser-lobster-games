@@ -431,6 +431,65 @@ export function createPerson(color: string, look: number): PersonModel {
   };
 }
 
+// --- The Forest's magic mushroom ring ---
+
+/** The caps' colours, big ones and small ones, taking turns round the ring: cheerful fairy-tale colours. */
+export const MUSHROOM_COLORS = [0xff4d6d, 0xb06bff, 0x3fa9ff, 0xff8a3d, 0x3fdc8a, 0xffd23f];
+
+const mushroomPaints = new Map<number, THREE.MeshStandardMaterial>();
+/** One glowing paint for each cap colour, shared by every mushroom that colour, so their glow is set once a frame. */
+function mushroomPaint(color: number): THREE.MeshStandardMaterial {
+  let material = mushroomPaints.get(color);
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({ color, roughness: 0.45, emissive: new THREE.Color(color), emissiveIntensity: 0.15 });
+    mushroomPaints.set(color, material);
+  }
+  return material;
+}
+
+/** How brightly the mushrooms glow: a little by day, and brightly at night (`dark` 0 to 1), with a slow shimmer. */
+export function glowMushrooms(dark: number, time: number): void {
+  let i = 0;
+  for (const material of mushroomPaints.values()) material.emissiveIntensity = 0.15 + dark * (0.9 + 0.25 * Math.sin(time * 2 + i++));
+}
+
+let spotShape: THREE.BufferGeometry | null = null;
+/** The white spots on a cap, all one shape, on a cap 1 across and 1 high. */
+function mushroomSpots(): THREE.BufferGeometry {
+  if (spotShape) return spotShape;
+  const spots: THREE.BufferGeometry[] = [];
+  // [round the cap, up from its rim, size]: one on top and a ring of them lower down.
+  const dots: [number, number, number][] = [[0, 1.5, 0.16], [0.3, 0.6, 0.14], [1.5, 0.75, 0.12], [2.6, 0.55, 0.15], [3.7, 0.7, 0.12], [4.9, 0.6, 0.14]];
+  for (const [a, e, r] of dots) {
+    const out = Math.cos(e) * 1.01;
+    spots.push(new THREE.SphereGeometry(r, 8, 6).scale(1, 0.45, 1).translate(Math.sin(a) * out, Math.sin(e) * 1.01, Math.cos(a) * out));
+  }
+  spotShape = mergeGeometries(spots);
+  return spotShape;
+}
+
+/**
+ * A magic mushroom: a big bouncy one (`big`), as wide as CAP_RADIUS and as high as CAP_TOP, or a
+ * small one to eat. A pale, chunky stem under a round, spotty cap in a bright colour that glows
+ * in the dark. Squash `cap` (its y scale) for a bounce. Just three shapes, so a ring is cheap.
+ */
+export function createMushroom(big: boolean, color: number, radius: number, top: number): { group: THREE.Group; cap: THREE.Group } {
+  const group = new THREE.Group();
+  const stemHigh = top * 0.7;
+  const stemWide = big ? radius * 0.32 : radius * 0.35;
+  part(group, rod, paint(0xfff3dc, 0.8), [0, stemHigh / 2, 0], [stemWide, stemHigh, stemWide]);
+  const cap = pivot(group, 0, stemHigh - 0.02, 0);
+  const dome = top - stemHigh + 0.1;
+  const domeShape = new THREE.Group();
+  domeShape.scale.set(radius, dome, radius);
+  cap.add(domeShape);
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mushroomPaint(color));
+  shell.castShadow = true;
+  const spots = new THREE.Mesh(mushroomSpots(), paint(0xffffff, 0.5, 0, 0.3));
+  domeShape.add(shell, spots);
+  return { group, cap };
+}
+
 // --- Pickups ---
 
 /** A pickup floating over the ground. Weapons show the weapon; the rest have their own shapes. */
@@ -873,6 +932,8 @@ export interface SasquatchModel {
    * `roar` is 1 while it roars. Call it every frame.
    */
   pose(p: { stride: number; pace: number; swipe: number; roar: number; time: number }): void;
+  /** How much its eyes glow, 0 to 1: in the Forest's night they shine yellow. */
+  eyes(level: number): void;
 }
 
 /**
@@ -917,10 +978,15 @@ export function createSasquatch(): SasquatchModel {
   part(head, ball, shaggy, [0, 0.38, 0.34], [0.32, 0.07, 0.11]);
   part(head, ball, sole, [0, 0.2, 0.45], [0.09, 0.07, 0.06]);
   const mouth = part(head, ball, black, [0, 0.07, 0.4], [0.13, 0.035, 0.05]);
+  // At night its eyes glow: a bright yellow shine over each one, brighter than white so it blooms.
+  const shine = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe56a).multiplyScalar(2.5), transparent: true, opacity: 0, depthWrite: false });
+  const glints: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     part(head, ball, white, [side * 0.13, 0.29, 0.41], [0.1, 0.1, 0.06]);
     part(head, ball, black, [side * 0.12, 0.27, 0.46], [0.045, 0.045, 0.03]);
+    glints.push(part(head, ball, shine, [side * 0.13, 0.29, 0.43], [0.105, 0.105, 0.06]));
   }
+  for (const g of glints) g.visible = false;
 
   // Long, thick arms that hang nearly to its knees, with big hands.
   const arms = [-1, 1].map((side) => {
@@ -950,6 +1016,10 @@ export function createSasquatch(): SasquatchModel {
       if (swipe > 0) right!.rotation.x = swipe > 0.6 ? -2.8 * ((1 - swipe) / 0.4) : -2.8 + 2.4 * (1 - swipe / 0.6);
       head.rotation.x = -roar * 0.5 + Math.sin(time * 1.3) * 0.05;
       mouth.scale.y = 0.035 + roar * 0.1 + (swipe > 0 ? 0.05 : 0);
+    },
+    eyes(level) {
+      shine.opacity = Math.min(1, level * 0.9);
+      for (const g of glints) g.visible = level > 0.05;
     },
   };
 }

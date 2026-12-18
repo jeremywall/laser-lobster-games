@@ -7,17 +7,17 @@
  *   dragging anywhere else aims. Fire, Jump, and Swap are buttons on screen. Pushing the
  *   joystick right out to the edge of its circle sprints.
  * - **Sprint** (see sprint.ts): hold Left Shift, or double-tap forward (W or ↑) and keep holding it.
- * - **Slide** (see slide.ts): press C while sprinting, and hold it to keep sliding. Not Ctrl:
+ * - **Slide** (see slide.ts): press C while sprinting; it runs on once you let go, and a second press cancels it. Not Ctrl:
  *   with W held, Ctrl+W would close the tab.
  * - **Game controllers:** see gamepad.ts. They're read once a frame, in `poll`.
  */
-import { BUTTON, isActive, newPresses, readPads } from './gamepad.ts';
+import { BUTTON, CROUCH_BUTTONS, isActive, newPresses, readPads } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
 /**
  * A number picks that weapon slot (or, with the dance wheel open, that dance). `reload` does
  * nothing but make a joke (and drops a gift, as a ghost). `view` switches between 1st and 3rd
- * person, and `shoulder` swaps which shoulder the 3rd-person camera looks over (X, or a controller's R3). `gift` drops a ghost's gift. `emote` opens or closes the dance wheel (B). `up` and
+ * person, and `shoulder` swaps which shoulder the 3rd-person camera looks over (X). `gift` drops a ghost's gift. `emote` opens or closes the dance wheel (B). `up` and
  * `down` are a controller's d-pad: up opens the dance wheel, and with it open, the d-pad picks a
  * dance (see dances.ts). `sprint` is a controller's L3, which turns sprinting on (see sprint.ts). `quality` steps the Quality setting on to the next one (a controller's
  * Share button).
@@ -41,7 +41,7 @@ export interface Controls {
   readonly rising: boolean;
   /** Holding crouch (C or Shift, or ○), which floats a ghost down. */
   readonly sinking: boolean;
-  /** Holding crouch to slide (C or ○, not Shift, which sprints): while sprinting it slides (see slide.ts). */
+  /** Holding crouch to slide (C, R3 or ○, not Shift, which sprints): a press while sprinting slides (see slide.ts). */
   readonly crouching: boolean;
   /**
    * Asking to sprint from the keyboard or a touch screen: holding Shift, holding forward after a
@@ -290,7 +290,7 @@ export function createControls(
       return tapSprint || [...held].some((c) => SPRINT_KEYS.has(c));
     },
     get crouching() {
-      return held.has('KeyC') || padState.down.has(BUTTON.circle);
+      return held.has('KeyC') || CROUCH_BUTTONS.some((b) => padState.down.has(b));
     },
     get sinking() {
       return [...held].some((c) => DOWN_KEYS.has(c)) || padState.down.has(BUTTON.circle);

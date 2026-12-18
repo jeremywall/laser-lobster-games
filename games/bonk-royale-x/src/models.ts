@@ -407,6 +407,82 @@ export function createPerson(color: string, look: number): PersonModel {
   };
 }
 
+// --- The Forest's magic mushroom ring ---
+
+/** The caps' colours, big ones and small ones, taking turns round the ring: cheerful fairy-tale colours. */
+export const MUSHROOM_COLORS = [0xff4d6d, 0xb06bff, 0x3fa9ff, 0xff8a3d, 0x3fdc8a, 0xffd23f];
+
+const mushroomPaints = new Map<number, PBRMaterial>();
+/** One glowing paint for each cap colour, shared by every mushroom that colour, so their glow is set once a frame. */
+function mushroomPaint(color: number): PBRMaterial {
+  let material = mushroomPaints.get(color);
+  if (!material) {
+    material = pbr(`mushroom ${color}`, { color, rough: 0.45, glow: 0.15 });
+    mushroomPaints.set(color, material);
+  }
+  return material;
+}
+
+/** How brightly the mushrooms glow: a little by day, and brightly at night (`dark` 0 to 1), with a slow shimmer. */
+export function glowMushrooms(dark: number, time: number): void {
+  let i = 0;
+  for (const [color, material] of mushroomPaints) {
+    material.emissiveColor = srgb(color).toLinearSpace().scale(0.15 + dark * (0.9 + 0.25 * Math.sin(time * 2 + i++)));
+  }
+}
+
+let capShape: Geo | null = null;
+/** The top half of a ball, 1 across: a mushroom's cap. */
+function capDome(): Geo {
+  if (capShape) return capShape;
+  const g = new Geo([], [], [], []);
+  const [around, rings] = [20, 8];
+  for (let r = 0; r <= rings; r++) {
+    const down = (r / rings) * (Math.PI / 2);
+    for (let a = 0; a <= around; a++) {
+      const angle = (a / around) * Math.PI * 2;
+      const [x, y, z] = [Math.sin(down) * Math.cos(angle), Math.cos(down), -Math.sin(down) * Math.sin(angle)];
+      g.positions.push(x, y, z);
+      g.normals.push(x, y, z);
+      g.uvs.push(a / around, r / rings);
+    }
+  }
+  for (let r = 0; r < rings; r++) {
+    for (let a = 0; a < around; a++) {
+      const i = r * (around + 1) + a;
+      const j = i + around + 1;
+      g.indices.push(i, j, j + 1, i, j + 1, i + 1);
+    }
+  }
+  capShape = g;
+  return g;
+}
+
+/**
+ * A magic mushroom: a big bouncy one (`big`), as wide as CAP_RADIUS and as high as CAP_TOP, or a
+ * small one to eat. A pale, chunky stem under a round, spotty cap in a bright colour that glows
+ * in the dark. Squash `cap` (its y scaling) for a bounce.
+ */
+export function createMushroom(big: boolean, color: number, radius: number, top: number): { group: TransformNode; cap: TransformNode } {
+  const group = root('mushroom');
+  const stemHigh = top * 0.7;
+  const stemWide = big ? radius * 0.32 : radius * 0.35;
+  part(group, rod, paint(0xfff3dc, 0.8), [0, stemHigh / 2, 0], [stemWide, stemHigh, stemWide]);
+  const cap = pivot(group, 0, stemHigh - 0.02, 0);
+  const dome = top - stemHigh + 0.1;
+  part(cap, capDome(), mushroomPaint(color), [0, 0, 0], [radius, dome, radius]);
+  // Its pale underside.
+  part(cap, shapes.disc(1, 20), paint(0xf5e6c8, 0.8), [0, 0.001, 0], [radius, 1, radius], [Math.PI, 0, 0]);
+  // White spots: one on top and a ring lower down. [round the cap, up from its rim, size]
+  const spots: [number, number, number][] = [[0, 1.5, 0.16], [0.3, 0.6, 0.14], [1.5, 0.75, 0.12], [2.6, 0.55, 0.15], [3.7, 0.7, 0.12], [4.9, 0.6, 0.14]];
+  const white = paint(0xffffff, 0.5, 0, 0.3);
+  for (const [a, e, r] of spots) {
+    const out = Math.cos(e) * 1.01;
+    part(cap, ball, white, [Math.sin(a) * out * radius, Math.sin(e) * 1.01 * dome, Math.cos(a) * out * radius], [r * radius, r * 0.45 * radius, r * radius]);
+  }
+  return { group, cap };
+}
+
 // --- Pickups ---
 
 /** A pickup floating over the ground. Weapons show the weapon; the rest have their own shapes. */
@@ -859,6 +935,8 @@ export interface SasquatchModel {
    * `roar` is 1 while it roars. Call it every frame.
    */
   pose(p: { stride: number; pace: number; swipe: number; roar: number; time: number }): void;
+  /** How much its eyes glow, 0 to 1: in the Forest's night they shine yellow. */
+  eyes(level: number): void;
 }
 
 /**
@@ -920,8 +998,22 @@ export function createSasquatch(): SasquatchModel {
   });
 
   bakeEach(group);
+  // At night its eyes glow: a bright yellow shine over each one, brighter than white so it blooms.
+  // Made after baking, so they can fade in on their own.
+  const shineLook = shine('glowing eyes', 0xffe56a, { bright: 2.5, alpha: 0, fog: false });
+  const glints = [-1, 1].map((side) => {
+    const glint = shapes.sphere(1, 10).mesh('glowing eye', shineLook, head);
+    glint.position.set(side * 0.13, 0.29, 0.43);
+    glint.scaling.set(0.105, 0.105, 0.06);
+    glint.setEnabled(false);
+    return glint;
+  });
   return {
     group,
+    eyes(level) {
+      shineLook.alpha = Math.min(1, level * 0.9);
+      for (const g of glints) if (g.isEnabled(false) !== level > 0.05) g.setEnabled(level > 0.05);
+    },
     pose({ stride, pace, swipe, roar, time }) {
       const swing = Math.sin(stride * 0.9) * pace;
       legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.7; });

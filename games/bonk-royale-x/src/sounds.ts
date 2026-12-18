@@ -414,6 +414,42 @@ export function createSounds(audio: GameAudio): Sounds {
     boing() {
       boing(0.3);
     },
+    /**
+     * The magic mushroom ring pops up: a run of soft pops, low to high, under a twinkly sparkle of
+     * bells. Heard by everyone.
+     */
+    mushrooms() {
+      for (let i = 0; i < 6; i++) tone({ wave: 'sine', from: 260 + i * 60, to: 700 + i * 120, at: i * 0.12, lasts: 0.09, volume: 0.22 });
+      for (let i = 0; i < 8; i++) {
+        const pitch = [1568, 2093, 1760, 2349, 1976, 2637, 2093, 3136][i]!;
+        tone({ wave: 'sine', from: pitch, to: pitch, at: 0.35 + i * 0.08, lasts: 0.35, volume: 0.05 });
+      }
+    },
+    /** It shrinks back into the ground: a soft, falling slide down, with one last sparkle. Heard by everyone. */
+    mushroomsGone() {
+      tone({ wave: 'triangle', from: 700, to: 140, lasts: 0.9, volume: 0.14 });
+      tone({ wave: 'sine', from: 2637, to: 2637, at: 0.2, lasts: 0.4, volume: 0.04 });
+    },
+    /** Eating a mushroom that makes you tiny: a quick, rising "bloop" and a squeaky trill. */
+    tiny() {
+      tone({ wave: 'sine', from: 300, to: 1400, lasts: 0.18, volume: 0.3 });
+      for (let i = 0; i < 4; i++) tone({ wave: 'sine', from: 1800 + i * 200, to: 2000 + i * 200, at: 0.2 + i * 0.05, lasts: 0.05, volume: 0.06 });
+    },
+    /** Eating one that makes you giant: a deep, slow, wobbly "boing" that swoops down. */
+    giant() {
+      tone({ wave: 'triangle', from: 320, to: 70, lasts: 0.7, volume: 0.4 });
+      tone({ from: 90, to: 50, at: 0.1, lasts: 0.5, volume: 0.35 });
+    },
+    /** Back to your normal size: a little pop. */
+    sizeBack() {
+      tone({ wave: 'sine', from: 500, to: 900, lasts: 0.08, volume: 0.25 });
+      noise(3000, 1500, 0.05, 0.1);
+    },
+    /** A mushroom cap: a softer, rounder boing than a bounce pad's. */
+    capBoing() {
+      boing(0.18);
+      tone({ wave: 'sine', from: 200, to: 120, lasts: 0.15, volume: 0.2 });
+    },
     /** The giant pigeon swooping in: big wingbeats and a loud coo, heard by everyone. */
     pigeon() {
       wings(4, 0.28, 0.35);
@@ -483,6 +519,20 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ from: 140, to: 38, lasts: 0.45, volume: 0.55 });
       tone({ wave: 'triangle', from: 260, to: 90, lasts: 0.12, volume: 0.25 });
       noise(500, 60, 0.25, 0.35);
+    },
+    /**
+     * Dusk in the Forest: a soft owl's "hoo, hoo-hoooo" over a chorus of crickets chirping in
+     * little trills. Cosy rather than scary. Heard by everyone.
+     */
+    nightfall() {
+      hoot(0.1, 400, 360, 0.45, 0.2);
+      hoot(0.75, 420, 390, 0.22, 0.16);
+      hoot(1.0, 410, 330, 0.8, 0.2);
+      for (let i = 0; i < 9; i++) {
+        const at = 0.3 + i * 0.42 + (i % 3) * 0.05;
+        const pitch = i % 2 ? 4300 : 4700;
+        for (let k = 0; k < 4; k++) tone({ wave: 'sine', from: pitch, to: pitch * 0.97, at: at + k * 0.045, lasts: 0.03, volume: 0.025 });
+      }
     },
     /**
      * The tsunami appears on the horizon: a cartoon warning siren wailing up and down three times,

@@ -246,6 +246,29 @@ const ringedCone = (radius: number, height: number, sides: number, rings: number
 /** Which way the sun is, from anywhere on the map. */
 export const TO_SUN = new Vector3(55, 95, 35);
 
+/**
+ * The Forest's nightfall (see nightfall.ts): the colours it fades through. Dark blue and cosy,
+ * never black, so everything can still be made out up close.
+ */
+export const NIGHT = {
+  /** The night sky: overhead, at the horizon, and below it. */
+  sky: 0x0a1442, horizon: 0x2b3f86, below: 0x0d1530,
+  /** The sunset sky, at its most orange. */
+  sunsetSky: 0xb06a78, sunsetHorizon: 0xff9a45, sunsetBelow: 0x5a3a38,
+  /** The fog: deep blue at night, and warm at sunset. */
+  fog: 0x1a2756, sunsetFog: 0xc98063,
+  /** The fog closes in a bit at night, so far things fade into the dark. */
+  fogNear: 22, fogFar: 135,
+  /** The moon's light, which takes over from the sun, and the orange of the low sun at sunset. */
+  moon: 0x9db4ff, moonStrength: 0.6, sunset: 0xff9a55,
+  /** The moon's soft haze in the sky, where the sun was, as a share of the moon's colour. */
+  moonHaze: 0.12,
+  /** The light from the night sky all round, from above and from the ground. */
+  skyLight: 0x6378c4, groundLight: 0x1c2446, skyLightStrength: 0.9,
+  /** How much the sky still lights shiny things at night, as a share of the day's. */
+  shine: 0.25,
+};
+
 /** The sky's colour in every direction, worked out per pixel on the graphics card. */
 const SKY_VERTEX = `
   precision highp float;
@@ -263,6 +286,7 @@ const SKY_FRAGMENT = `
   uniform vec3 ground;
   uniform vec3 sunColor;
   uniform vec3 toSun;
+  uniform float stars;
   varying vec3 vDirection;
   void main() {
     vec3 d = normalize(vDirection);
@@ -272,6 +296,13 @@ const SKY_FRAGMENT = `
     c += horizon * 0.12 * exp(-abs(d.y) * 18.0);
     c += sunColor * (pow(s, 6.0) * 0.22 + pow(s, 48.0) * 0.5 + pow(s, 600.0) * 1.5);
     c += sunColor * smoothstep(0.99955, 0.9998, s) * 12.0;
+    // At night, stars: a few of the tiny patches of sky light up, fading in near the horizon.
+    if (stars > 0.0 && d.y > 0.04) {
+      vec3 cell = floor(d * 240.0);
+      float pick = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+      float spot = 1.0 - smoothstep(0.15, 0.5, length(fract(d * 240.0) - 0.5));
+      c += vec3(0.8, 0.86, 1.0) * stars * step(0.9965, pick) * spot * min(1.0, d.y * 6.0);
+    }
     gl_FragColor = vec4(c, 1.0);
   }`;
 
@@ -283,8 +314,9 @@ const SKY_FRAGMENT = `
 function createSky(mood: Mood, parent: TransformNode, below = mood.horizon): Mesh {
   const material = new ShaderMaterial('sky', scene(), { vertexSource: SKY_VERTEX, fragmentSource: SKY_FRAGMENT }, {
     attributes: ['position'],
-    uniforms: ['worldViewProjection', 'top', 'horizon', 'ground', 'sunColor', 'toSun'],
+    uniforms: ['worldViewProjection', 'top', 'horizon', 'ground', 'sunColor', 'toSun', 'stars'],
   });
+  material.setFloat('stars', 0);
   material.setColor3('top', lin(mood.sky));
   material.setColor3('horizon', lin(mood.horizon));
   material.setColor3('ground', lin(below));
@@ -357,6 +389,11 @@ export interface World {
   /** Shows the chunks near (x, z), and hides those lost in the fog. */
   follow(x: number, z: number): void;
   update(time: number): void;
+  /**
+   * The Forest's nightfall: `dark` from 0 (day) to 1 (night), `sunset` how orange the sky is (see
+   * nightfall.ts). Fades the sky, the light, the clouds and the fog. Call it every frame.
+   */
+  night(dark: number, sunset: number): void;
   /** Light from the whole sky, for shiny things to reflect. */
   environment: BaseTexture;
   /**
@@ -386,7 +423,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     leaves: surfaces.leaves(), boards: surfaces.boards(),
   };
 
-  createSky(mood, world);
+  const sky = createSky(mood, world);
   /**
    * Map pieces, with how close you must be for each to be drawn. Anything solid goes out to the
    * fog, where it's fully hidden anyway, so cover never vanishes, even through the scope.
@@ -961,10 +998,51 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     if (material && !live.has(material) && !(material as PBRMaterial).pluginManager?.getPlugin('Sway')) material.freeze();
   }
 
+  // --- Nightfall ---
+  /** Whether night has begun to fall, so the sky and the clouds are thawed to change them. */
+  let dusk = false;
+  const mixed = (day: number | Color3, sunsetColor: number, sunsetShare: number, nightColor: number, dark: number) => {
+    const from = typeof day === 'number' ? lin(day) : day;
+    return Color3.Lerp(Color3.Lerp(from, lin(sunsetColor), sunsetShare), lin(nightColor), dark);
+  };
+  function night(dark: number, sunset: number) {
+    if (!dusk && dark <= 0 && sunset <= 0) return;
+    const s = scene();
+    if (!dusk) {
+      dusk = true;
+      sky.material!.unfreeze();
+      clouds?.material?.unfreeze();
+    }
+    const skyLook = sky.material as ShaderMaterial;
+    skyLook.setColor3('top', mixed(mood.sky, NIGHT.sunsetSky, sunset, NIGHT.sky, dark));
+    skyLook.setColor3('horizon', mixed(mood.horizon, NIGHT.sunsetHorizon, sunset, NIGHT.horizon, dark));
+    skyLook.setColor3('ground', mixed(mood.horizon, NIGHT.sunsetBelow, sunset, NIGHT.below, dark));
+    skyLook.setColor3('sunColor', Color3.Lerp(Color3.Lerp(lin(mood.sun), lin(NIGHT.sunset), sunset), lin(NIGHT.moon).scale(NIGHT.moonHaze), dark));
+    skyLook.setFloat('stars', Math.max(0, dark * 1.4 - 0.4));
+    // The sun goes orange and low, then the moon takes over, dimmer and blue.
+    sun.diffuse = mixed(mood.sun, NIGHT.sunset, sunset * 0.8, NIGHT.moon, dark);
+    sun.specular = sun.diffuse;
+    sun.intensity = 2.6 + (NIGHT.moonStrength - 2.6) * dark;
+    hemi.diffuse = mixed(mood.horizon, NIGHT.sunsetHorizon, sunset * 0.3, NIGHT.skyLight, dark);
+    hemi.groundColor = Color3.Lerp(lin(mood.ground), lin(NIGHT.groundLight), dark);
+    hemi.intensity = 0.5 + (NIGHT.skyLightStrength - 0.5) * dark;
+    // The clouds go pink at sunset, then dim to dark grey-blue.
+    if (clouds) {
+      const look = clouds.material as PBRMaterial;
+      look.albedoColor = Color3.Lerp(Color3.White().scale(1 - 0.85 * dark), lin(NIGHT.sunsetHorizon), sunset * 0.35);
+      look.emissiveColor = Color3.Lerp(lin(0x8d98a6).scale(1 - 0.93 * dark), lin(NIGHT.sunsetHorizon), sunset * 0.3);
+    }
+    s.fogColor = mixed(mood.horizon, NIGHT.sunsetFog, sunset * 0.7, NIGHT.fog, dark);
+    s.fogStart = mood.fogNear + (NIGHT.fogNear - mood.fogNear) * dark;
+    s.fogEnd = mood.fogFar + (NIGHT.fogFar - mood.fogFar) * dark;
+    s.environmentIntensity = 0.75 * (1 - (1 - NIGHT.shine) * dark);
+  }
+
   return {
     group: world,
     mood,
     sun,
+    night,
     environment: probe.cubeTexture,
     dropMirror() {
       if (!seaMirror || !seaLook) return false;
