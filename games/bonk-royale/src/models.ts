@@ -339,8 +339,10 @@ export function createPerson(color: string, look: number): PersonModel {
       group.position.y = -groove * 0.08 * Math.abs(Math.sin(beat));
       group.rotation.y = groove * 0.3 * Math.sin(beat / 2);
       aim.rotation.x = -pitch * 0.85;
+      aim.rotation.y = 0;
       aim.rotation.z = groove * 0.35 * Math.sin(beat / 2);
       head.rotation.x = -pitch * 0.4;
+      head.rotation.y = 0;
       head.rotation.z = groove * 0.2 * Math.sin(beat);
       group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1);
       group.rotation.x = 0;

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type * as THREE from 'three';
+import { createPerson } from '../src/models.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { DANCE_EARSHOT, DANCE_LOOP, danceMoves, DANCES, isDance, wheelPick } from '../src/dances.ts';
@@ -240,4 +242,26 @@ test('bots sometimes dance after a knockout, standing still, and when they win',
   assert.equal(match.phase, 'done');
   bot.think(match);
   assert.ok(me.dance > 0);
+});
+
+test('after a dance the body goes back to its normal pose, as if it never danced', () => {
+  const stance = { stride: 0.7, pace: 0.5, pitch: 0.2, weapon: 'smg' as const, airborne: false, hurt: 0 };
+  const turns = (body: ReturnType<typeof createPerson>) => {
+    const out: number[] = [];
+    // The body and its limbs (the pupils move on their own, so not those; the viking hat stands still).
+    const add = (o: THREE.Object3D, depth: number) => {
+      out.push(...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z);
+      if (depth < 2) o.children.forEach((c) => add(c, depth + 1));
+    };
+    add(body.group, 0);
+    return out;
+  };
+  const plain = createPerson('#ff0000', 3);
+  plain.pose(stance);
+  const dancer = createPerson('#ff0000', 3);
+  for (let d = 1; d <= DANCES.length; d++) {
+    dancer.pose({ ...stance, emote: danceMoves(d, 0.37 * d) });
+    dancer.pose(stance);
+    assert.deepEqual(turns(dancer), turns(plain), `dance ${d}`);
+  }
 });

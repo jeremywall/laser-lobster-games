@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { NullEngine, Scene } from '@babylonjs/core';
+import { setScene } from '../src/engine.ts';
+import { createPerson } from '../src/models.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { DANCE_EARSHOT, DANCE_LOOP, danceMoves, DANCES, isDance, wheelPick } from '../src/dances.ts';
@@ -240,4 +243,28 @@ test('bots sometimes dance after a knockout, standing still, and when they win',
   assert.equal(match.phase, 'done');
   bot.think(match);
   assert.ok(me.dance > 0);
+});
+
+test('after a dance the body goes back to its normal pose, as if it never danced', () => {
+  setScene(new Scene(new NullEngine()));
+  const stance = { stride: 0.7, pace: 0.5, pitch: 0.2, weapon: 'smg' as const, airborne: false, hurt: 0 };
+  const turns = (body: ReturnType<typeof createPerson>) => {
+    const out: number[] = [];
+    // The body and its limbs (the pupils move on their own, so not those; the viking hat stands still).
+    const add = (o: typeof body.group, depth: number) => {
+      out.push(...o.position.asArray(), ...o.rotation.asArray());
+      if (depth < 2) o.getChildren((n) => 'rotation' in n, true).forEach((c) => add(c as typeof o, depth + 1));
+    };
+    add(body.group, 0);
+    return out;
+  };
+  const plain = createPerson('#ff0000', 3);
+  plain.pose(stance);
+  const dancer = createPerson('#ff0000', 3);
+  for (let d = 1; d <= DANCES.length; d++) {
+    dancer.pose({ ...stance, emote: danceMoves(d, 0.37 * d) });
+    dancer.pose(stance);
+    assert.deepEqual(turns(dancer), turns(plain), `dance ${d}`);
+  }
+  setScene(null);
 });
