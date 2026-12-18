@@ -18,7 +18,10 @@ export const game: ServerGame = {
     const pace = new Pace(performance.now(), TICK_MS);
     const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
     // Knocked-out bots don't come back as ghosts.
-    for (const bot of bots) match.noGhosts.add(bot.id);
+    for (const bot of bots) {
+      match.noGhosts.add(bot.id);
+      match.bots.add(bot.id);
+    }
     // Check often and tick when one is due, so ticks really are TICK_MS apart.
     ctx.every(CHECK_MS, () => {
       for (let n = pace.due(performance.now()); n > 0 && !match.finished; n--) {

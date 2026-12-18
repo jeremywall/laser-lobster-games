@@ -7,6 +7,7 @@ import { buildArena, canSee, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena
 import type { Arena } from './arena.ts';
 import { pullOut, readView, shoulderOffset, THIRD_FOCUS, THIRD_INSIDE } from './camera.ts';
 import type { View } from './camera.ts';
+import { AWARD_LOOKS, AWARD_REVEAL } from './awards.ts';
 import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
@@ -36,7 +37,7 @@ import {
 } from './kraken.ts';
 import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
-  AIM_STEADY, AIM_WALK, aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
+  AIM_STEADY, AIM_WALK, aimDirection, awardAt, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
   spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { Action, PlayerView, State, WeaponId } from './shared.ts';
@@ -1412,6 +1413,68 @@ export const game: ClientGame<State, Action> = {
     const bannerSub = el('nr-sub', banner, 'span');
     const toast = el('nr-toast', wrap);
     toast.hidden = true;
+
+    // The funny awards at the end of a round, one at a time (see awards.ts). Anyone can skip them on their own screen.
+    const awardsBox = el('nr-awards', wrap);
+    awardsBox.setAttribute('role', 'status');
+    awardsBox.hidden = true;
+    el('nr-awards-head', awardsBox).textContent = '🏅 Awards';
+    const awardCard = el('nr-award', awardsBox);
+    const awardEmoji = el('nr-award-emoji', awardCard, 'span');
+    const awardTitle = el('nr-award-title', awardCard, 'span');
+    const awardName = el('nr-award-name', awardCard, 'span');
+    const awardSays = el('nr-award-says', awardCard, 'span');
+    const awardDots = el('nr-award-dots', awardsBox);
+    const awardSkip = el('nr-award-skip', awardsBox);
+    /** Which award is up (-1 for none), and whether we've skipped them this round. */
+    let awardShown = -1;
+    let awardsSkipped = false;
+    const showingAwards = () => !awardsBox.hidden;
+    function skipAwards() {
+      awardsSkipped = true;
+      awardsBox.hidden = true;
+    }
+    function updateAwards(state: State) {
+      if (state.phase !== 'done') {
+        awardsSkipped = false;
+        awardShown = -1;
+      }
+      const at = state.phase === 'done' && !awardsSkipped ? awardAt(state.clock, state.awards.length) : null;
+      awardsBox.hidden = !at;
+      if (!at) return;
+      const award = state.awards[at.index]!;
+      if (at.index !== awardShown) {
+        awardShown = at.index;
+        const [kind, id, value] = award;
+        const look = AWARD_LOOKS[kind];
+        setText(awardEmoji, look.emoji);
+        setText(awardTitle, look.title);
+        const name = infoOf.get(id)?.name ?? 'Someone';
+        setText(awardName, id === me ? `${name} (you!)` : name);
+        awardName.style.setProperty('--player', colorOf(id));
+        setText(awardSays, look.says(value));
+        setText(awardSkip, touch ? 'Tap to skip' : controls.pad ? 'Press any button to skip' : 'Click or press a key to skip');
+        awardDots.replaceChildren(...state.awards.map((_, i) => {
+          const dot = el('nr-award-dot', awardDots, 'span');
+          dot.classList.toggle('is-on', i <= at.index);
+          return dot;
+        }));
+        // Start its pop-in again.
+        awardCard.classList.remove('is-in');
+        void awardCard.offsetWidth;
+        awardCard.classList.add('is-in');
+        sounds.play('award');
+      }
+      awardCard.classList.toggle('is-named', at.since >= AWARD_REVEAL);
+    }
+    // A tap or click anywhere (even with the mouse locked), or any key, skips them.
+    wrap.addEventListener('pointerdown', () => {
+      if (showingAwards()) skipAwards();
+    }, true);
+    const onAwardKey = (e: KeyboardEvent) => {
+      if (showingAwards() && !e.repeat) skipAwards();
+    };
+    window.addEventListener('keydown', onAwardKey);
     const lockHint = el('nr-lock', wrap);
     lockHint.textContent = 'Click to aim with the mouse · Esc lets go';
 
@@ -1603,6 +1666,11 @@ export const game: ClientGame<State, Action> = {
     let discoBeat = -1;
 
     function onPress(press: Press) {
+      // Any button skips the awards.
+      if (showingAwards()) {
+        skipAwards();
+        return;
+      }
       if (press === 'view') {
         setView(pov === 'third' ? 'first' : 'third');
         showToast(pov === 'third' ? '3rd person view' : '1st person view');
@@ -1964,12 +2032,16 @@ export const game: ClientGame<State, Action> = {
       try { localStorage.setItem(EASE_KEY, JSON.stringify(eased)); } catch { /* Private browsing. */ }
     }
 
+    let firingBefore = false;
     let frame = requestAnimationFrame(function draw(now) {
       frame = requestAnimationFrame(draw);
       const elapsed = Math.max(0, now - lastFrame) / 1000;
       const dt = Math.min(0.05, elapsed);
       lastFrame = now;
       controls.poll();
+      // So does pulling the trigger (a fresh pull: not one held since the fight ended).
+      if (controls.firing && !firingBefore && showingAwards()) skipAwards();
+      firingBefore = controls.firing;
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
       if (!state || !mine || !arena || !world || history.length === 0) return;
@@ -3020,10 +3092,12 @@ export const game: ClientGame<State, Action> = {
 
         const seconds = Math.ceil(state.clock);
         if (before && state.phase === 'ready' && seconds <= 3 && seconds >= 1 && Math.ceil(before.clock) !== seconds) sounds.play('tick');
+        updateAwards(state);
         const [main, sub] = bannerText(state);
         setText(bannerMain, main);
         setText(bannerSub, sub);
-        banner.hidden = main === '';
+        // The awards take the result's place while they're on.
+        banner.hidden = main === '' || showingAwards();
       },
       destroy() {
         cancelAnimationFrame(frame);
@@ -3031,6 +3105,7 @@ export const game: ClientGame<State, Action> = {
         resizer.disconnect();
         controls.destroy();
         window.removeEventListener('keydown', onVoteKey);
+        window.removeEventListener('keydown', onAwardKey);
         sounds.destroy();
         pipeline?.dispose();
         scene.dispose();

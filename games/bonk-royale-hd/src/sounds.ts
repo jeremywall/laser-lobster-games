@@ -2,6 +2,7 @@ import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
 import { COO_GAP, COO_JITTER, cooAt, GROWL_JITTER, growlAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
 import type { Cue } from './cues.ts';
+import { AWARD_REVEAL } from './awards.ts';
 import { DISCO_BPM } from './disco.ts';
 import { CANNON_FLIGHT } from './pirates.ts';
 import type { WeaponId } from './shared.ts';
@@ -315,6 +316,17 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(3000, 800, 0.3, 0.25);
     },
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
+    /** An award comes up: a quick drumroll that gets louder, then a ding as the name shows. */
+    award() {
+      const beats = Math.floor(AWARD_REVEAL / 0.032);
+      for (let i = 0; i < beats; i++) {
+        const swell = 0.04 + 0.16 * (i / beats);
+        tone({ wave: 'triangle', from: 190 + Math.random() * 30, to: 110, at: i * 0.032, lasts: 0.045, volume: swell });
+      }
+      tone({ wave: 'triangle', from: 90, to: 55, at: AWARD_REVEAL, lasts: 0.25, volume: 0.35 });
+      ding(AWARD_REVEAL, 0.16);
+      tone({ from: 1568, at: AWARD_REVEAL + 0.08, lasts: 0.8, volume: 0.07 });
+    },
     /** Back as a ghost: a wobbly, rising "woooo". */
     ghost: () => spooky(260, 520, 1.1, 0.16),
     /** A ghost drops a gift: a sparkly little chime. */
