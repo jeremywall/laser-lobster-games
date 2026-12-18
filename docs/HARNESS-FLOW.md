@@ -90,7 +90,7 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 | Workflow | Starts when | Does |
 | --- | --- | --- |
 | `harness.yml` | `harness:ready` added to an issue; daily at 09:17 UTC; **Run workflow**. Runs queue, up to 100 | Works the oldest ready issue with Claude Code, opens a pull request and waits for it to merge. One run at a time. |
-| `checks.yml` | Any pull request; any push to `main` | `pnpm typecheck`, `test` and `build`. |
+| `checks.yml` | Any pull request except into `release`; any push to `main` | `pnpm typecheck`, `test` and `build`. |
 | `harness-automerge.yml` | A `checks.yml` run on a pull request finishes | Merges a passing `claude[bot]` pull request from `harness/issue-<n>` into `main`, closes the issues it links, clears their labels and runs `release-pr.yml`. |
 | `claude.yml` | A comment or review on a pull request that mentions `@claude` | Makes the asked change and pushes it to the same branch. |
 | `harness-cleanup.yml` | A pull request is merged by a person | Removes the `harness:` label from the issues it closes. |

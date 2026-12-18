@@ -1,7 +1,11 @@
 name: Checks
 
 on:
+  # Not on "Release to prod" pull requests (main into release): main has already passed these
+  # checks, and that pull request is opened by github-actions[bot], so GitHub would wait for
+  # someone to approve the run.
   pull_request:
+    branches-ignore: [release]
   push:
     branches: [main]
 
