@@ -46,16 +46,3 @@ export function sunsetAt(since: number): number {
 export function sightIn(dark: number, day: number): number {
   return day * (1 - (1 - NIGHT_SIGHT) * Math.min(1, Math.max(0, dark)));
 }
-
-/**
- * Nightfall has two looks, made by two Claude models from the same issue, so they can be compared
- * in play: Opus's (night.ts and the night in world.ts) and Sonnet's (night-sonnet.ts). The
- * gameplay is the same for both; only the drawing differs. A game with nightfall gets one of them.
- */
-export const NIGHT_LOOKS = ['opus', 'sonnet'] as const;
-export type NightLook = (typeof NIGHT_LOOKS)[number];
-
-/** Picks a game's look: a coin toss. */
-export function nightLookOf(random: () => number): NightLook {
-  return random() < 0.5 ? 'opus' : 'sonnet';
-}

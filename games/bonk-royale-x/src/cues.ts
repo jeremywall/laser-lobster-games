@@ -11,7 +11,7 @@ export type Cue =
   | 'pigeon' | 'flap' | 'squawk' | 'flutter' | 'shanty' | 'cannon' | 'whistle' | 'splash' | 'treasure' | 'bell'
   | 'disco' | 'discoSoon' | 'discoOver'
   | 'floaty' | 'thunk'
-  | 'nightfall' | 'nightfallSonnet'
+  | 'nightfall'
   | 'gnomes' | 'boop' | 'freeze'
   | 'siren' | 'surge' | 'washed'
   | 'kraken' | 'krakenSleep' | 'emerge' | 'slam' | 'retreat'
@@ -94,8 +94,8 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   const gravity = gravityChange(before, after);
   if (gravity === 'start') cues.add('floaty');
   if (gravity === 'end') cues.add('thunk');
-  // And the Forest's nightfall: an owl and the crickets as dusk begins (each look has its own).
-  if (after.night !== null && before.night === null) cues.add(after.nightLook === 'sonnet' ? 'nightfallSonnet' : 'nightfall');
+  // And the Forest's nightfall: an owl and the crickets as dusk begins.
+  if (after.night !== null && before.night === null) cues.add('nightfall');
   // And the tsunami: a siren as it appears on the horizon, and a roar as it crashes onto the beach.
   const wave = tsunamiChange(before, after);
   if (wave) cues.add(wave);

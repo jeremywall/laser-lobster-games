@@ -57,8 +57,7 @@ export const manifest: GameManifest = {
       choices: [
         { value: 'random', label: 'Random' },
         { value: 'never', label: 'Never' },
-        { value: 'always', label: 'Opus look, soon' },
-        { value: 'sonnet', label: 'Sonnet look, soon' },
+        { value: 'always', label: 'Always, soon' },
       ],
       needs: { key: 'map', values: ['forest'] },
     },

@@ -1,5 +1,5 @@
 import { DANCE_STOP_MOVE, isDance } from './dances.ts';
-import { buildArena, canSee, floorAt, groundAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, seeded, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import {
   ALIEN_GUN, ALIEN_HEIGHT, alienDrop, alienGroups, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
@@ -38,8 +38,7 @@ import {
 } from './chickens.ts';
 import type { Chicken, Egg } from './chickens.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
-import { darkAt, nightLookOf, nightMoment } from './nightfall.ts';
-import type { NightLook } from './nightfall.ts';
+import { darkAt, nightMoment } from './nightfall.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import { floatGhost, GHOST_DELAY, ghostStart, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, touches } from './ghost.ts';
 import { newTally, pickAwards } from './awards.ts';
@@ -194,8 +193,6 @@ export interface TestPicks {
   zoo?: boolean;
   /** Whether a Forest game has nightfall. If it does, dusk starts TEST_SOON seconds in. */
   night?: boolean;
-  /** Which of the two nightfall looks it has (see nightfall.ts). Left out: a coin toss. */
-  nightLook?: NightLook;
 }
 
 /** Reads the test options the server passed on. Anything it doesn't know plays normally. */
@@ -226,8 +223,7 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   if (options.zoo === 'never') picks.zoo = false;
   else if (options.zoo === 'always') picks.zoo = true;
   if (options.night === 'never') picks.night = false;
-  else if (options.night === 'always') [picks.night, picks.nightLook] = [true, 'opus'];
-  else if (options.night === 'sonnet') [picks.night, picks.nightLook] = [true, 'sonnet'];
+  else if (options.night === 'always') picks.night = true;
   return picks;
 }
 
@@ -301,8 +297,6 @@ export class Match {
   private zooSince: number | null = null;
   /** Seconds into the fight that dusk starts in the Forest: Infinity in games without nightfall. Tests can set it. */
   nightAt = Infinity;
-  /** Which way nightfall is drawn: Opus's look or Sonnet's (see nightfall.ts). Tests can set it. */
-  nightLook: NightLook = 'opus';
   /** Players who don't come back as ghosts when they're knocked out: the bots. */
   readonly noGhosts = new Set<string>();
   /** The bots, who lose ties for awards to people. */
@@ -587,10 +581,8 @@ export class Match {
     this.zooAt = zooMoment(kind, this.random);
     // And only some Forest games have nightfall. Rolled after the zoo, so adding it didn't change the rest.
     this.nightAt = nightMoment(kind, this.random);
-    // And which of the two looks it has: rolled from the map's own seed, so no other roll changes.
-    this.nightLook = nightLookOf(seeded(arena.seed ^ 0x6e1647));
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo, night, nightLook } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo, night } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -606,7 +598,6 @@ export class Match {
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     if (zoo !== undefined) this.zooAt = zoo && (kind === 'suburbs' || kind === 'city') ? TEST_SOON : Infinity;
     if (night !== undefined) this.nightAt = night && kind === 'forest' ? TEST_SOON : Infinity;
-    if (nightLook !== undefined) this.nightLook = nightLook;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -1837,7 +1828,6 @@ export class Match {
       shrugs: this.shrugs,
       lowGravity: this.lowGravityView(),
       night: this.nightView(),
-      nightLook: this.nightLook,
       tsunami: this.tsunamiView(),
       washes: this.washes,
       kraken: this.krakenLeft(),
