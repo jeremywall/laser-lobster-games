@@ -41,7 +41,7 @@ export const game: ServerGame = {
         if (typeof a.vote === 'number') match.vote(playerId, a.vote);
         if (typeof a.weapon === 'number') match.pickWeapon(playerId, a.weapon);
         if (a.press === 'jump') match.jump(playerId);
-        if (a.trick === 'gift' || a.trick === 'pie') match.trick(playerId, a.trick);
+        if (a.gift === true) match.gift(playerId);
         if (typeof a.dance === 'number') match.dance(playerId, a.dance);
         if (isPair(a.move) && isPair(a.aim)) {
           const n = Number.isSafeInteger(a.n) ? (a.n as number) : 0;

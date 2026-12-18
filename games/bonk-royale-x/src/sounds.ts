@@ -329,18 +329,20 @@ export function createSounds(audio: GameAudio): Sounds {
     ghost: () => spooky(260, 520, 1.1, 0.16),
     /** A ghost drops a gift: a sparkly little chime. */
     gift: () => tune([1047, 1319, 1568, 2093], 0.06, 0.12, 'triangle'),
-    /** A ghost throws a pie: a soft whoosh. */
-    pie() {
-      noise(600, 2400, 0.25, 0.18);
-      tone({ from: 300, to: 500, lasts: 0.2, volume: 0.06 });
+    /** Your ghost slimes someone: a happy little whoosh that swoops up. */
+    slime() {
+      noise(600, 2600, 0.28, 0.16);
+      tone({ wave: 'sine', from: 420, to: 880, lasts: 0.22, volume: 0.08 });
+      tune([784, 1047], 0.07, 0.08, 'triangle');
     },
-    /** A pie lands, on someone or something: a wet, squelchy splat. */
-    pied() {
-      noise(1400, 200, 0.22, 0.45);
-      tone({ from: 220, to: 70, lasts: 0.18, volume: 0.3 });
+    /** Someone's slimed, you or someone near: a wet, gooey squelch. */
+    slimed() {
+      noise(1400, 180, 0.3, 0.45);
+      tone({ from: 240, to: 60, lasts: 0.26, volume: 0.3 });
+      tone({ wave: 'sine', from: 160, to: 320, lasts: 0.18, volume: 0.12 });
     },
-    /** Your ghost's next trick is ready: a soft, bright ding. */
-    trickReady: () => tone({ wave: 'sine', from: 1320, lasts: 0.25, volume: 0.12 }),
+    /** Your ghost can slime again: a soft, bright ding. */
+    slimeReady: () => tone({ wave: 'sine', from: 1320, lasts: 0.25, volume: 0.12 }),
     go() {
       tone({ wave: 'square', from: 523, lasts: 0.12, volume: 0.12 });
       tone({ wave: 'square', from: 784, at: 0.12, lasts: 0.4, volume: 0.14 });

@@ -30,8 +30,8 @@ export interface Tally {
   shots: number;
   /** Seconds they lasted in the fight: until they were knocked out, or the end. */
   lasted: number;
-  /** As a ghost: pies that hit someone, and gifts dropped. */
-  pies: number;
+  /** As a ghost: players slimed, and gifts dropped. */
+  slimes: number;
   gifts: number;
   /** Times the tsunami washed them along. */
   washes: number;
@@ -41,7 +41,7 @@ export interface Tally {
 
 export const newTally = (): Tally => ({
   pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, shots: 0,
-  lasted: 0, pies: 0, gifts: 0, washes: 0, swipes: 0,
+  lasted: 0, slimes: 0, gifts: 0, washes: 0, swipes: 0,
 });
 
 /** Someone who could win an award: what they did, and how their round went. */
@@ -61,7 +61,7 @@ export interface Entrant {
  * and 'glider' seconds in the air; 'tank' counts damage taken and 'armored' gear picked up.
  */
 export type AwardKind =
-  | 'bonk' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'sharp' | 'pies' | 'squatch' | 'surf' | 'gnomes'
+  | 'bonk' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
   | 'flyer' | 'glider' | 'tank' | 'armored' | 'marathon' | 'gifts' | 'pacifist';
 
 /** [kind, player id, the number behind it]. */
@@ -75,7 +75,7 @@ export const AWARD_LOOKS: Record<AwardKind, { emoji: string; title: string; says
   eggs: { emoji: '🐔', title: 'Chicken Magnet', says: (n) => `${plural(n, 'egg')} to the face` },
   aliens: { emoji: '👽', title: 'Alien Hunter', says: (n) => `${plural(n, 'alien')} sent home` },
   sharp: { emoji: '🎯', title: 'Sharpshooter', says: (n) => `a hit from ${n} m away` },
-  pies: { emoji: '🥧', title: 'Pie Chef', says: (n) => `${plural(n, 'pie')} served (as a ghost)` },
+  slimes: { emoji: '🟢', title: 'Slime Time', says: (n) => `slimed ${plural(n, 'player')} (as a ghost)` },
   squatch: { emoji: '🦶', title: "Bigfoot's Buddy", says: (n) => `swiped by the sasquatch ${plural(n, 'time')}` },
   surf: { emoji: '🏄', title: "Surf's Up", says: (n) => `washed away ${plural(n, 'time')}` },
   gnomes: { emoji: '🍄', title: 'Gnome Popper', says: (n) => plural(n, 'garden gnome') },
@@ -127,7 +127,7 @@ const RULES: Rule[] = [
   { kind: 'eggs', score: (e) => (e.tally.eggs >= 1 ? e.tally.eggs : null) },
   { kind: 'aliens', score: (e) => (e.tally.aliens >= 1 ? e.tally.aliens : null) },
   { kind: 'sharp', score: (e) => (e.tally.longest >= SHARP_RANGE ? Math.round(e.tally.longest) : null) },
-  { kind: 'pies', score: (e) => (e.tally.pies >= 1 ? e.tally.pies : null) },
+  { kind: 'slimes', score: (e) => (e.tally.slimes >= 1 ? e.tally.slimes : null) },
   { kind: 'squatch', score: (e) => (e.tally.swipes >= 1 ? e.tally.swipes : null) },
   { kind: 'surf', score: (e) => (e.tally.washes >= 1 ? e.tally.washes : null) },
   { kind: 'gnomes', score: (e) => (e.tally.gnomes >= 1 ? e.tally.gnomes : null) },

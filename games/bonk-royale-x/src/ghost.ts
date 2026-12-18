@@ -1,8 +1,9 @@
 /**
  * Ghosts: players who are knocked out come back as a see-through cartoon ghost in their own
  * colour, and float about until the game ends. They can't be hurt, never count as standing, and
- * can't pick anything up. Every GHOST_COOLDOWN they get one trick: drop a small gift of health,
- * or throw a pie that splats cream across someone's screen for a moment.
+ * can't pick anything up. Every GIFT_COOLDOWN they can drop a small gift of health, and they chase
+ * players to slime them: flying into someone splats green slime across their screen for a moment.
+ * Slime never hurts. The server works out the touches (see `touches`), so every screen agrees.
  *
  * The server and your own browser both move ghosts with `floatGhost`, so yours answers the
  * controls straight away.
@@ -14,32 +15,35 @@ import { WALK_SPEED } from './physics.ts';
 // Change these to tune ghosts. Times are in seconds, distances in units.
 /** How long after the puff of smoke you come back as a ghost. Until then you watch, as before. */
 export const GHOST_DELAY = 1.5;
-/** How fast a ghost floats across the ground: a little quicker than walking. */
-export const GHOST_SPEED = WALK_SPEED * 1.2;
+/**
+ * How fast a ghost floats across the ground: a bit faster than sprinting, so it slowly gains on a
+ * sprinter and easily catches a walker. Keep it just above the sprint speed.
+ */
+export const GHOST_SPEED = WALK_SPEED * 1.65;
 /** How fast it floats up or down. */
 export const GHOST_RISE = 10;
-/** The lowest and highest it floats, over the ground. It starts at the lowest. */
-export const GHOST_LOW = 2;
+/** The lowest and highest it floats, over the ground. It starts at the lowest, low enough to fly into someone standing. */
+export const GHOST_LOW = 1;
 export const GHOST_HIGH = 40;
 /** How far past the shore a ghost can float out over the Island's sea. */
 export const GHOST_SEA = 20;
-/** One trick, a gift or a pie, this often. */
-export const GHOST_COOLDOWN = 20;
+/** A ghost can drop a gift this often. */
+export const GIFT_COOLDOWN = 20;
 /** How much health a ghost's gift gives (a normal health pack gives 40). */
 export const GIFT_HEAL = 20;
-/** A pie flies this fast, for this long, in a straight line, and hits anyone within PIE_RADIUS of it. */
-export const PIE_SPEED = 14;
-export const PIE_LASTS = 3;
-export const PIE_RADIUS = 0.35;
-/** How long the cream covers your screen. */
-export const PIE_SPLAT = 1;
-/** Nobody can be pied again for this long after a pie hits them. */
-export const PIE_AGAIN = 8;
+/** After sliming someone, a ghost waits this long before it can slime anyone again. */
+export const SLIME_COOLDOWN = 5;
+/** How long the slime covers your screen and blurs your view, before it drips off. */
+export const SLIME_SPLAT = 1.5;
+/** Nobody can be slimed again, by any ghost, for this long after being slimed. Ghosts pass through them meanwhile. */
+export const SLIME_AGAIN = 8;
+/** How long a slimed player's body drips green, for others to see. */
+export const SLIME_DRIP = 2;
+/** A ghost's body, for touching: this wide round its middle, and this tall from where it floats. */
+export const GHOST_RADIUS = 0.6;
+export const GHOST_TALL = 1.6;
 /** How high a ghost's eyes are over where it floats. */
 export const GHOST_EYE = 1.2;
-
-export type Trick = 'gift' | 'pie';
-export const TRICKS: Trick[] = ['gift', 'pie'];
 
 export interface Floating {
   x: number;
@@ -80,7 +84,16 @@ export function ghostStart(arena: Arena, at: Floating): Floating {
   return { x: at.x, y: groundAt(arena, at.x, at.z) + high, z: at.z };
 }
 
-/** How far through its cooldown a ghost's trick is, 0 (just used) to 1 (ready), from the seconds left. */
-export function trickCharge(left: number): number {
-  return Math.max(0, Math.min(1, 1 - left / GHOST_COOLDOWN));
+/**
+ * Whether a ghost floating at `g` touches a player standing at `p` (`radius` round, `height`
+ * tall): the ghost's body overlaps theirs, across the ground and up and down.
+ */
+export function touches(g: Floating, p: Floating, radius: number, height: number): boolean {
+  if (Math.hypot(g.x - p.x, g.z - p.z) > GHOST_RADIUS + radius) return false;
+  return g.y < p.y + height && g.y + GHOST_TALL > p.y;
+}
+
+/** How far through its recharge a ghost's slime is, 0 (just used) to 1 (ready), from the seconds left. */
+export function slimeCharge(left: number): number {
+  return Math.max(0, Math.min(1, 1 - left / SLIME_COOLDOWN));
 }
