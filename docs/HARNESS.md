@@ -24,7 +24,9 @@ Harness flow artifact on claude.ai. Update both when the flow changes; they say 
    Only issues written by someone with write access are worked; one written by anyone else is
    set aside with `harness:blocked`. The model comes from the issue's labels: Opus (`claude-opus-5-5`) for `ticket:new-game` and
    `ticket:feature`, which are big and open-ended, and Sonnet (`claude-sonnet-5-5`) for
-   everything else.
+   everything else. A `model:` label on the issue overrides that: `model:sonnet`,
+   `model:opus` or `model:fable` (`claude-fable-5-2`). If there's more than one, Fable wins,
+   then Opus. Use it to run a small feature on Sonnet, or a tricky bug on Opus.
 4. **Claude works the issue.** It reads the issue from a file the workflow writes, holding only
    what people with write access wrote and the harness's own comments (see "Whose words Claude
    reads" below). It follows CLAUDE.md, bumps the version of the platform or game
@@ -103,6 +105,13 @@ Both use the workflow's own `GITHUB_TOKEN`, which never pushes to `main` or `rel
 passed checks on its way into `main`. Without that, GitHub held their runs for someone to
 approve, because `github-actions[bot]` opens them, and showed an "Approve workflow run" button.
 
+**Saving Actions minutes.** The private repository gets 2,000 minutes a month, and harness runs
+and checks use most of them. So `checks.yml` runs only on pull requests, not again on the push to
+`main` when one merges. It also tests only the packages a pull request changed and the ones that
+use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's and Bonk
+Royale X's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
+touch them checks in well under a minute.
+
 ## Auto-merge
 
 `harness-automerge.yml` runs whenever a `checks.yml` run on a pull request finishes. It merges
@@ -112,7 +121,11 @@ the pull request, with a merge commit, only when:
 - it's open, not a draft, from this repository's `harness/issue-<number>` branch into `main`,
   and opened by `claude[bot]`;
 - its head is still the commit that passed. A later push, such as an `@claude` change, waits
-  for its own checks.
+  for its own checks;
+- neither it nor an issue it closes is labeled `no-automerge`. That label holds a pull request
+  for a person to review and merge, for example to compare two models' takes on the same
+  feature (two copies of an issue, each with its own `model:` label). The harness run doesn't
+  wait for a held pull request either, so the queue moves straight on.
 
 It never merges pull requests a person opens, or the "Release to prod" pull request into
 `release`. Branch protection isn't available for a private repository on the free plan, so
@@ -137,6 +150,8 @@ refuse as started by a workflow; the waiting run in the queue (see "The queue") 
 | `ticket:new-game` | Template | Build a new game from the description. |
 | `ticket:feature` | Template | Add to or change an existing game. |
 | `ticket:harness` | Template | Change how the harness works: workflows, prompt, labels, templates. |
+| `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue, instead of the one its `ticket:` label picks. |
+| `no-automerge` | You | Optional: the pull request waits for a person to merge it, instead of merging when checks pass. |
 
 An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
 its `harness:` label is removed. An issue closed by hand, or by a pull request closed without

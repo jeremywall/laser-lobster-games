@@ -7,6 +7,8 @@
  *   dragging anywhere else aims. Fire, Jump, and Swap are buttons on screen. Pushing the
  *   joystick right out to the edge of its circle sprints.
  * - **Sprint** (see sprint.ts): hold Left Shift, or double-tap forward (W or ↑) and keep holding it.
+ * - **Slide** (see slide.ts): press C while sprinting, and hold it to keep sliding. Not Ctrl:
+ *   with W held, Ctrl+W would close the tab.
  * - **Game controllers:** see gamepad.ts. They're read once a frame, in `poll`.
  */
 import { BUTTON, isActive, newPresses, readPads } from './gamepad.ts';
@@ -39,6 +41,8 @@ export interface Controls {
   readonly rising: boolean;
   /** Holding crouch (C or Shift, or ○), which floats a ghost down. */
   readonly sinking: boolean;
+  /** Holding crouch to slide (C or ○, not Shift, which sprints): while sprinting it slides (see slide.ts). */
+  readonly crouching: boolean;
   /**
    * Asking to sprint from the keyboard or a touch screen: holding Shift, holding forward after a
    * double-tap, or the touch joystick pushed out to the edge. A controller's L3 is a press instead.
@@ -284,6 +288,9 @@ export function createControls(
     get sprinting() {
       if (thumb) return thumbEdge;
       return tapSprint || [...held].some((c) => SPRINT_KEYS.has(c));
+    },
+    get crouching() {
+      return held.has('KeyC') || padState.down.has(BUTTON.circle);
     },
     get sinking() {
       return [...held].some((c) => DOWN_KEYS.has(c)) || padState.down.has(BUTTON.circle);

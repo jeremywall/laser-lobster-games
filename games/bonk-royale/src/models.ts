@@ -164,11 +164,12 @@ export interface PersonModel {
    * `dance` is 0 to 1: how much they're dancing, out in a disco storm. `emote` is a dance emote's
    * pose (see dances.ts), which takes over the whole body and puts the gun away. `sprint` is 0 to
    * 1: how much they're sprinting, for a bigger arm swing and a lean forward. `gait` is how
-   * they're walking (see gait.ts): the steps, and the bob and sway of the body.
+   * they're walking (see gait.ts): the steps, and the bob and sway of the body. `slide` is 0 to 1:
+   * how far into a slide's pose they are (see slide.ts), low and leaning back with one leg out in front.
    */
   pose(p: {
     gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
-    sprint?: number;
+    sprint?: number; slide?: number;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: THREE.Vector3): THREE.Vector3;
@@ -332,7 +333,7 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0 }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0 }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -377,6 +378,23 @@ export function createPerson(color: string, look: number): PersonModel {
       group.rotation.x = run * 0.16 + body.lean * ground;
       aim.rotation.x += Math.sin(cycle) * run * 0.3;
       aim.rotation.z += Math.cos(cycle) * run * 0.18;
+      if (slide > 0.001 && !emote) {
+        // Sliding: dropped low and leaning back, one leg out straight in front and the other
+        // tucked under. The arms keep aiming where they look.
+        const mix = (from: number, to: number) => from + (to - from) * slide;
+        legs.forEach(({ leg, knee, ankle }, i) => {
+          leg.position.z = mix(leg.position.z, 0);
+          leg.rotation.set(mix(leg.rotation.x, i ? -1.15 : -0.15), mix(leg.rotation.y, 0), mix(leg.rotation.z, i ? 0 : -0.15));
+          knee.rotation.x = mix(knee.rotation.x, i ? 0.1 : 1.9);
+          ankle.rotation.x = mix(ankle.rotation.x, i ? -0.2 : 0);
+        });
+        group.position.y = mix(group.position.y, -0.55);
+        group.rotation.x = mix(group.rotation.x, -0.45);
+        group.rotation.z = mix(group.rotation.z, 0);
+        // Leaning back tips the arms up: turn them back down so the gun stays on the aim.
+        aim.rotation.x += 0.45 * slide;
+        head.rotation.x += 0.3 * slide;
+      }
       if (emote) {
         // A dance emote: the whole body follows it, and the gun is put away.
         legs.forEach(({ leg, knee, ankle }, i) => {

@@ -8,6 +8,7 @@ import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
+import { chuteCords } from './chute.ts';
 import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
@@ -22,18 +23,20 @@ import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
-  createGhost, createPigeon, createSasquatch,
+  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createSasquatch,
   createShip, createTargetMarker, createUfo, paint, SLIME_GREEN,
 } from './models.ts';
 import type { GhostModel, GunModel } from './models.ts';
-import { angleTo, clamp, EYE, isGrounded } from './physics.ts';
+import { angleTo, clamp, EYE, HEIGHT, isGrounded } from './physics.ts';
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
+import { ANIMALS, ZOO_KINDS } from './zoo.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
+import { SLIDE_EYE, SLIDE_HEIGHT } from './slide.ts';
 import { GHOST_EYE, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
@@ -104,6 +107,12 @@ const AIM_FOV = 0.8;
 const SPRINT_FOV = 6;
 /** While sprinting, a footstep and a puff of dust this often, in seconds. */
 const SPRINT_STEP = 0.24;
+/** While sliding, a puff of dust this often, in seconds. */
+const SLIDE_DUST = 0.07;
+/** Sliding tilts the view this far, in radians. */
+const SLIDE_ROLL = 0.06;
+/** Someone else starting a slide this close is heard. */
+const SLIDE_EARSHOT = 30;
 /** The way your left arm runs back from the hand holding the front of the gun: down, left, and toward you. */
 const OFF_ARM = new Vector3(-0.35, -0.55, 0.75).normalize();
 /** How long your left forearm is, before the round ends. */
@@ -168,7 +177,8 @@ const setAlpha = (mesh: AbstractMesh, alpha: number) => {
   (mesh.material as Material).alpha = alpha;
 };
 
-type Spot = { x: number; y: number; z: number; yaw: number; pitch: number };
+/** `low` is sliding (see slide.ts), so shots aimed at standing height go over them. */
+type Spot = { x: number; y: number; z: number; yaw: number; pitch: number; low?: boolean };
 
 /** The top of a ball, down to `reach` radians from straight up: a parachute's canopy. */
 function dome(radius: number, reach: number, around = 16, rings = 8): Geo {
@@ -207,11 +217,12 @@ function createActor(player: Player, look: number) {
   canopy.position.y = 4.4;
   caster(canopy);
   const cord = shine('cord', 0xeeeeee);
-  const line = shapes.cylinder(0.015, 0.015, 3.2, 5);
-  for (const [x, z] of [[1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]] as const) {
+  const line = shapes.cylinder(0.015, 0.015, 1, 5);
+  for (const c of chuteCords()) {
     const mesh = line.mesh('cord', cord, chute);
-    mesh.position.set(x / 2, 2.9, z / 2);
-    mesh.rotation.set(-z * 0.25, 0, x * 0.25);
+    mesh.position.set(c.mid.x, c.mid.y, c.mid.z);
+    mesh.scaling.y = c.length;
+    mesh.rotationQuaternion = new Quaternion(c.turn.x, c.turn.y, c.turn.z, c.turn.w);
   }
   const glowLook = shine('shield flash', 0x4fc3ff, { alpha: 0, bright: 1.5 });
   const glow = shapes.sphere(1.05, 16).mesh('shield flash', glowLook, root);
@@ -232,6 +243,8 @@ function createActor(player: Player, look: number) {
   let dance = 0;
   /** How much they're sprinting, 0 to 1, eased in and out. */
   let run = 0;
+  /** How low they are for a slide, 0 to 1, eased in and out. */
+  let low = 0;
   /** The dance emote they're doing (see dances.ts), when it started (page time, s), and when they next puff out a note. */
   let emote = 0;
   let emoteFrom = 0;
@@ -250,6 +263,7 @@ function createActor(player: Player, look: number) {
       }
       dance += ((grooving ? 1 : 0) - dance) * (1 - Math.exp(-4 * dt));
       run += ((view.alive && view.sprinting ? 1 : 0) - run) * (1 - Math.exp(-8 * dt));
+      low += ((view.alive && view.sliding ? 1 : 0) - low) * (1 - Math.exp(-14 * dt));
       stepGait(gait, last ? at.x - last.x : 0, last ? at.z - last.z : 0, at.yaw, dt);
       last = { x: at.x, z: at.z };
       hurt = Math.max(0, hurt - dt * 3);
@@ -261,7 +275,7 @@ function createActor(player: Player, look: number) {
       root.rotation.set(0, at.yaw, tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4)));
       person.pose({
         gait, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
-        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run,
+        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low,
       });
       show(chute, view.gliding);
       show(label, nearby);
@@ -789,6 +803,48 @@ function createSquatchActor() {
   };
 }
 
+/** The escaped zoo animals, each running its own way, bumping into people and bolting when shot. */
+function createZooActors() {
+  const actors = ZOO_KINDS.map((kind) => {
+    const root = pivot(null, 0, 0, 0, kind);
+    const model = kind === 'ostrich' ? createOstrich() : kind === 'kangaroo' ? createKangaroo() : createGorilla();
+    model.group.parent = root;
+    show(root, false);
+    return { root, model, last: null as { x: number; z: number } | null, stride: 0, pace: 0, bump: 0, flinch: 0 };
+  });
+  return {
+    /** Draws each animal that's out at `at`. `air` is how high it is off the ground. */
+    show(animals: Map<number, Spot & { mode: number; air: number }>, dt: number, time: number) {
+      actors.forEach((a, id) => {
+        const at = animals.get(id);
+        if (!at) {
+          show(a.root, false);
+          a.last = null;
+          return;
+        }
+        const moved = a.last ? Math.hypot(at.x - a.last.x, at.z - a.last.z) : 0;
+        a.last = { x: at.x, z: at.z };
+        a.stride += moved;
+        a.pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - a.pace) * (1 - Math.exp(-8 * dt));
+        a.bump = Math.max(0, a.bump - dt * 3);
+        a.flinch = Math.max(0, a.flinch - dt * 4);
+        show(a.root, true);
+        a.root.position.set(at.x, at.y, at.z);
+        a.root.rotation.set(0, at.yaw, a.flinch * 0.15 * Math.sin(a.flinch * 25));
+        a.model.pose({ stride: a.stride, pace: a.pace, air: clamp(at.air, 0, 1), bump: a.bump, burst: at.mode === 0 ? 1 : 0, time });
+      });
+    },
+    bump(id: number) {
+      const a = actors[id];
+      if (a) a.bump = 1;
+    },
+    flinch(id: number) {
+      const a = actors[id];
+      if (a) a.flinch = 1;
+    },
+  };
+}
+
 /** The City's giant pigeon: swooping, cooing, flapping, and flinching when it's shot. */
 function createPigeonActor() {
   const root = pivot(null, 0, 0, 0, 'pigeon');
@@ -1299,7 +1355,7 @@ function createRocket(): TransformNode {
 }
 
 export const game: ClientGame<State, Action> = {
-  mount({ root, me, players, send, audio }) {
+  mount({ root, me, players, send, audio, stats }) {
     // First, because it throws if this device can't do 3D.
     // X: every device gets the full picture: all the pixels, shadows and the finishing touches in
     // pipeline.ts. The edge smoothing happens there, so the screen itself doesn't need it.
@@ -1309,6 +1365,11 @@ export const game: ClientGame<State, Action> = {
     let sharpness = Math.min(MOST_SHARPNESS, window.devicePixelRatio || 1);
     const eased = loadEased();
     engine.setHardwareScalingLevel(1 / sharpness);
+    /** The beta site's frame counter gets how far this device has eased off and the pixels drawn. */
+    const showStats = () => stats(
+      `${eased.mirror ? 'No mirror' : 'Mirror'} · eased ${eased.steps} · ${sharpness.toFixed(2)}× px`,
+    );
+    showStats();
 
     const wrap = el('nr', root);
     wrap.append(canvas);
@@ -1393,6 +1454,9 @@ export const game: ClientGame<State, Action> = {
     let tsunami: ReturnType<typeof createTsunami> | null = null;
     // The Island's kraken, made the first time there's one.
     let kraken: ReturnType<typeof createKraken> | null = null;
+    // The escaped zoo animals, made the first time they break out, and where they are this frame.
+    let zooActors: ReturnType<typeof createZooActors> | null = null;
+    let animalSpots = new Map<number, Spot & { mode: number; air: number }>();
     // The chicken rain's chickens and eggs, made the first time there's one.
     let chickens: ReturnType<typeof createChickens> | null = null;
     // The disco storm's mirror ball, made the first time there's one.
@@ -1454,6 +1518,7 @@ export const game: ClientGame<State, Action> = {
         sharpness = eased.sharpness;
         engine.setHardwareScalingLevel(1 / sharpness);
       }
+      showStats();
       settledAt = performance.now() + SETTLE_MS;
       map = createMap(mapCanvas, arena);
       if (arena.gnomes.length > 0) gnomeView = createGnomes(arena);
@@ -1520,6 +1585,7 @@ export const game: ClientGame<State, Action> = {
     const tsunamiLabel = el('nr-zone is-tsunami', status);
     const krakenLabel = el('nr-zone is-kraken', status);
     const chickenLabel = el('nr-zone is-chickens', status);
+    const zooLabel = el('nr-zone is-zoo', status);
     const discoLabel = el('nr-zone is-disco', status);
     const gravityLabel = el('nr-zone is-gravity', status);
     const testLabel = el('nr-zone is-test', status);
@@ -1613,9 +1679,10 @@ export const game: ClientGame<State, Action> = {
     const giftButton = button('🎁 Gift', 'nr-gift');
     const swapButton = button('Swap', 'nr-swap');
     const downButton = button('Down', 'nr-down');
+    const slideButton = button('Slide', 'nr-slide');
     const jumpButton = button('Jump', 'nr-jump');
     const fireButton = button('Fire', 'nr-fire');
-    giftButton.hidden = downButton.hidden = true;
+    giftButton.hidden = downButton.hidden = slideButton.hidden = true;
     swapButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('next'); });
     giftButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('gift'); });
     /** The on-screen Jump and Down buttons, held: a ghost floats up or down while they are. */
@@ -1632,6 +1699,9 @@ export const game: ClientGame<State, Action> = {
     };
     holdButton(jumpButton, (on) => { touchUp = on; });
     holdButton(downButton, (on) => { touchDown = on; });
+    /** The on-screen Slide button, held: it shows while you sprint, and you slide for as long as you hold it. */
+    let touchSlide = false;
+    holdButton(slideButton, (on) => { touchSlide = on; });
     jumpButton.addEventListener('pointerdown', () => onPress('jump'));
     const fireDown = (on: boolean) => (e: PointerEvent) => {
       e.preventDefault();
@@ -1917,6 +1987,11 @@ export const game: ClientGame<State, Action> = {
     }
 
     /** Which way the controls point, as [x, z] across the ground. */
+    /** From your feet to your eyes: lower while you slide, as the server has it. */
+    function eyeHeight(): number {
+      return EYE - (EYE - SLIDE_EYE) * lowered;
+    }
+
     function wantedMove(): [number, number] {
       const [x, y] = controls.stick;
       const walking = !!self && (latest?.phase === 'play' || latest?.phase === 'ready');
@@ -1932,7 +2007,7 @@ export const game: ClientGame<State, Action> = {
     function helpAim(dt: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
       if (!(easy || touch || controls.pad) || !self || !arena) return;
       const reach = easy ? 0.3 : 0.12;
-      const eye = { x: shown.x, y: shown.y + EYE, z: shown.z };
+      const eye = { x: shown.x, y: shown.y + eyeHeight(), z: shown.z };
       // In 3rd person the crosshair is the middle of the camera's view, so steer it from there.
       const from = behind ? shoulderSpot(view.yaw, aimedNow()) : eye;
       let best: { yaw: number; pitch: number } | null = null;
@@ -1973,26 +2048,27 @@ export const game: ClientGame<State, Action> = {
      */
     let aim = { yaw: 0, pitch: 0 };
 
-    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false };
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false, crouch: false };
     let sentAt = 0;
     let n = 0;
     const sentTimes = new Map<number, number>();
     /** How old the server's answers are, in milliseconds. */
     let lag = 80;
 
-    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false) {
+    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false, crouch = false) {
       if (!self && !ghostSelf) return;
-      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
+      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || crouch !== sent.crouch || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
         || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004;
-      const busy = fire || rise !== 0 || move[0] !== 0 || move[1] !== 0;
+      const busy = fire || crouch || rise !== 0 || move[0] !== 0 || move[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint };
+      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch };
       sentAt = now;
       sentTimes.set(++n, now);
       send({
         move, aim: [Math.round(aim.yaw * 1000) / 1000, Math.round(aim.pitch * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)),
         ...(rise !== 0 ? { rise } : {}),
         ...(sprint ? { sprint } : {}),
+        ...(crouch ? { crouch } : {}),
       });
     }
 
@@ -2086,7 +2162,7 @@ export const game: ClientGame<State, Action> = {
       let reach = arena ? rayHit(arena, ox, oy, oz, dx, dy, dz, range) : range;
       let struck = false;
       for (const [, at] of others) {
-        const t = hitPerson(o, d, [at.x, at.y, at.z]);
+        const t = hitPerson(o, d, [at.x, at.y, at.z], at.low ? SLIDE_HEIGHT : HEIGHT);
         if (t !== null && t < reach) {
           reach = t;
           struck = true;
@@ -2110,6 +2186,14 @@ export const game: ClientGame<State, Action> = {
       if (squatchSpot) {
         const t = hitPerson(o, d, [squatchSpot.x, squatchSpot.y, squatchSpot.z], SQUATCH_HEIGHT, SQUATCH_RADIUS);
         if (t !== null && t < reach) reach = t;
+      }
+      for (const [id, at] of animalSpots) {
+        const kind = ANIMALS[ZOO_KINDS[id] ?? 'gorilla'];
+        const t = hitPerson(o, d, [at.x, at.y, at.z], kind.height, kind.radius);
+        if (t !== null && t < reach) {
+          reach = t;
+          struck = false;
+        }
       }
       if (pigeonSpot && (latest?.pigeon?.[4] ?? 3) <= 2) {
         const t = hitPerson(o, d, [pigeonSpot.x, pigeonSpot.y, pigeonSpot.z], PIGEON_HEIGHT, PIGEON_RADIUS);
@@ -2232,6 +2316,11 @@ export const game: ClientGame<State, Action> = {
     /** Whether we're sprinting right now (our own guess, ahead of the server), and the next footstep. */
     let sprintingNow = false;
     let nextFootstep = 0;
+    /** Whether we're sliding right now (our own guess, ahead of the server), and how far down the view has dropped for it, 0 to 1. */
+    let slidingNow = false;
+    let lowered = 0;
+    /** Who was sliding on the last frame, to hear others start. */
+    const sliders = new Set<string>();
     /** The next puff of dust at each sprinting player's feet, in page time. */
     const dustAt = new Map<string, number>();
 
@@ -2256,6 +2345,7 @@ export const game: ClientGame<State, Action> = {
         eased.sharpness = sharpness;
       } else return;
       slowness = 0;
+      showStats();
       try { localStorage.setItem(EASE_KEY, JSON.stringify(eased)); } catch { /* Private browsing. */ }
     }
 
@@ -2287,7 +2377,7 @@ export const game: ClientGame<State, Action> = {
 
       // Where everyone else is.
       const others = new Map<string, Spot>();
-      for (const p of state.players) if (p.id !== me && p.alive) others.set(p.id, friendAt(p.id, moment, p));
+      for (const p of state.players) if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding });
       // And every alien, gliding between updates the same way.
       const aliens = new Map<number, Spot>();
       for (const b of moment.b.aliens) {
@@ -2325,6 +2415,18 @@ export const game: ClientGame<State, Action> = {
       } else {
         pigeonActor?.hide();
       }
+
+      // And the zoo animals, gliding between updates too.
+      animalSpots = new Map();
+      for (const b of moment.b.animals) {
+        const a = moment.a.animals.find((o) => o[0] === b[0]) ?? b;
+        const t = Math.min(1, moment.t);
+        const [x, y, z] = [mix(a[1], b[1], t), Math.max(0, mix(a[2], b[2], t)), mix(a[3], b[3], t)];
+        const air = arena ? y - floorAt(arena, x, z, y + 0.01) : 0;
+        animalSpots.set(b[0], { x, y, z, yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5], air });
+      }
+      if (animalSpots.size > 0) zooActors ??= createZooActors();
+      zooActors?.show(animalSpots, dt, time);
 
       // And the garden gnomes that have come alive, gliding between updates like the aliens.
       gnomeSpots = new Map();
@@ -2397,17 +2499,27 @@ export const game: ClientGame<State, Action> = {
       // A controller's sprint stays on until we stop moving, fire, aim or the bar runs out.
       if (!self || Math.hypot(move[0], move[1]) < SPRINT_MOVING || firing || aiming || self.sprint.spent) padSprint = false;
       const wantSprint = !!self && (controls.sprinting || padSprint);
-      sendInput(move, firing, aiming, now, rise, wantSprint);
+      // Crouch (C, ○ or the Slide button) slides while sprinting (see slide.ts).
+      const crouch = !!self && (controls.crouching || touchSlide);
+      sendInput(move, firing, aiming, now, rise, wantSprint, crouch);
       const sprintBlocked = aiming || firing || myDance !== 0 || mine.washed !== 0;
+      const slideBlocked = aiming || myDance !== 0 || mine.washed !== 0 || state.phase !== 'play';
       const wasSpent = self?.sprint.spent ?? false;
+      const wasSliding = slidingNow;
       let walk: [number, number] = [move[0], move[1]];
       // Catch up in small steps, so a slow device still hits the same walls.
       if (self) {
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
-          // Sprinting goes faster and aiming walks slower, just as the server has it.
-          sprintingNow = self.sprintStep(wantSprint, sprintBlocked, move, view.yaw, Math.min(0.05, left));
-          const pace = sprintingNow ? SPRINT_PACE : aiming ? AIM_WALK : 1;
-          walk = [move[0] * pace, move[1] * pace];
+          // Sliding, sprinting goes faster and aiming walks slower, just as the server has it.
+          const glide = self.slideStep(crouch, wantSprint, slideBlocked, move, Math.min(0.05, left));
+          if (glide) {
+            sprintingNow = false;
+            walk = glide;
+          } else {
+            sprintingNow = self.sprintStep(wantSprint, sprintBlocked, move, view.yaw, Math.min(0.05, left));
+            const pace = sprintingNow ? SPRINT_PACE : aiming ? AIM_WALK : 1;
+            walk = [move[0] * pace, move[1] * pace];
+          }
           // Your own bounce boings straight away, not when the server hears about it.
           const pad = self.step(mine.washed === 0 ? walk : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine));
           if (pad >= 0) {
@@ -2417,6 +2529,10 @@ export const game: ClientGame<State, Action> = {
         }
       }
       if (!self) sprintingNow = false;
+      slidingNow = !!self && self.slide.on;
+      // The view drops low with you as you slide, and comes back up after.
+      lowered += ((slidingNow ? 1 : 0) - lowered) * (1 - Math.exp(-14 * dt));
+      if (slidingNow && !wasSliding) sounds.play('slide');
       // Sprinting: quick footsteps on the ground, and a puff of breath when the bar runs out.
       if (self && !wasSpent && self.sprint.spent) sounds.play('winded');
       if (sprintingNow && self && arena && isGrounded(arena, self.body) && now >= nextFootstep) {
@@ -2435,7 +2551,7 @@ export const game: ClientGame<State, Action> = {
         view.yaw = shown.yaw = mine.yaw;
         aimed = true;
       }
-      eye.set(shown.x, shown.y + (ghostSelf ? GHOST_EYE : EYE), shown.z);
+      eye.set(shown.x, shown.y + (ghostSelf ? GHOST_EYE : eyeHeight()), shown.z);
       forward.set(...aimDirection(view.yaw, view.pitch));
       takeAim(others, aliens, gnomeSpots);
       fireLocally(now, others, aliens, gnomeSpots);
@@ -2453,14 +2569,18 @@ export const game: ClientGame<State, Action> = {
         const mineNow = id === me && self;
         // Your own dance shows the moment you pick it.
         const note = actor.show(
-          at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
+          at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow, sliding: slidingNow } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
           state.phase === 'play' && dancing(state, at),
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
-        // Sprinting kicks up a light puff of dust at their feet.
+        // Sprinting kicks up a light puff of dust at their feet, and sliding a trail of it.
         const running = mineNow ? sprintingNow : p.sprinting;
-        if (running && !p.gliding && (dustAt.get(id) ?? 0) <= now && arena && at.y - floorAt(arena, at.x, at.z, at.y + 0.5) < 0.2) {
-          dustAt.set(id, now + SPRINT_STEP * 1000);
+        const sliding = mineNow ? slidingNow : p.sliding;
+        if (!mineNow && sliding && !sliders.has(id) && Math.hypot(at.x - eye.x, at.z - eye.z) < SLIDE_EARSHOT) sounds.play('slide');
+        if (sliding) sliders.add(id);
+        else sliders.delete(id);
+        if ((running || sliding) && !p.gliding && (dustAt.get(id) ?? 0) <= now && arena && at.y - floorAt(arena, at.x, at.z, at.y + 0.5) < 0.2) {
+          dustAt.set(id, now + (sliding ? SLIDE_DUST : SPRINT_STEP) * 1000);
           effects.dust(at.x, at.y, at.z);
         }
         // Just slimed: green goo drips off them.
@@ -2620,6 +2740,7 @@ export const game: ClientGame<State, Action> = {
           x, z, slam: mode === 3 ? { x: tx, z: tz } : null,
         })),
         state.eggs.map(([, x, , z]) => ({ x, z })),
+        [...animalSpots.entries()].map(([id, at]) => ({ id, x: at.x, z: at.z })),
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -2751,12 +2872,14 @@ export const game: ClientGame<State, Action> = {
       const tight = behind && !!self && (aiming || controls.zooming);
       shoulderZoom += ((tight ? 1 : 0) - shoulderZoom) * (1 - Math.exp(-12 * dt));
       shoulderSide += (shoulderWant - shoulderSide) * (1 - Math.exp(-10 * dt));
-      const wanted = zoomedIn ? ZOOM_FOV : aiming || tight ? baseFov * AIM_FOV : sprintingNow ? baseFov + SPRINT_FOV : baseFov;
+      const wanted = zoomedIn ? ZOOM_FOV : aiming || tight ? baseFov * AIM_FOV : sprintingNow || slidingNow ? baseFov + SPRINT_FOV : baseFov;
       if (Math.abs(fov - wanted) > 0.01) setFov(fov + (wanted - fov) * (1 - Math.exp(-18 * dt)));
       if (self || state.phase === 'ready') {
         watchingSpot = null;
         // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
-        const roll = mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0;
+        // Sliding, it tilts a touch.
+        const roll = (mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0)
+          + lowered * SLIDE_ROLL;
         if (behind) {
           // Behind your shoulder, pulled in front of any wall or ground in the way.
           const back = new Vector3(...shoulderOffset(view.yaw, view.pitch, shoulderZoom, shoulderSide));
@@ -2912,6 +3035,8 @@ export const game: ClientGame<State, Action> = {
       fireButton.hidden = ghosting;
       danceButton.hidden = !canDance();
       setText(jumpButton, ghosting ? 'Up' : 'Jump');
+      // Slide shows while you sprint, and stays while you're holding it.
+      slideButton.hidden = !self || !(sprintingNow || slidingNow || touchSlide);
       swapButton.hidden = !!ghostSelf;
       // Slime covers the screen and blurs the view for a moment, then drips off.
       const slimy = clamp((slimeUntil - now) / (SLIME_SPLAT * 1000), 0, 1);
@@ -2951,10 +3076,10 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, click it (L3) to sprint, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, R3 swaps shoulders, d-pad ↑ dances.';
-        if (easy) return 'Up and down move, left and right turn, double-tap up to sprint. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
-        if (touch) return 'Left thumb moves: push it right to the edge to sprint. Right thumb aims. 💃 dances. Steer while you float down!';
-        return 'WASD moves, hold Shift to sprint, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, X swaps shoulders, B dances.';
+        if (controls.pad) return 'Left stick moves, click it (L3) to sprint, ○ slides, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, R3 swaps shoulders, d-pad ↑ dances.';
+        if (easy) return 'Up and down move, left and right turn, double-tap up to sprint, C slides. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
+        if (touch) return 'Left thumb moves: push it right to the edge to sprint, then hold Slide to slide. Right thumb aims. 💃 dances. Steer while you float down!';
+        return 'WASD moves, hold Shift to sprint, C slides, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, X swaps shoulders, B dances.';
       }
       if (state.phase === 'play' && ghostSelf) {
         if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';
@@ -3199,6 +3324,27 @@ export const game: ClientGame<State, Action> = {
             showToast(who === me ? `💰 Treasure! You got the ${SPECS[WEAPONS[gift] ?? 'sniper'].name} and armor!` : `💰 ${nameOf(who)} grabbed the treasure!`);
           }
           if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
+          // The zoo animals: bursting in, bumping people, bolting when they're shot, and rounded up.
+          if (state.zoo !== null && before.zoo === null) showToast('🦍 Zoo animals on the loose! Watch out for bumps!');
+          if (state.animals.length === 0 && before.animals.length > 0 && state.phase === 'play') {
+            showToast('🦍 The zookeepers rounded up the animals');
+            for (const [, x, y, z] of before.animals) effects.poof(x, y, z, '#e8d8a8');
+          }
+          for (const [id, on] of state.bumps) {
+            zooActors?.bump(id);
+            const p = state.players.find((q) => q.id === on);
+            if (p) effects.sparks(p.x, p.y + 0.4, p.z, 0xd8c8a0, 8, 4);
+            if (on === me) {
+              showToast(id === 2 ? '🦍 Whoa! Tossed by the gorilla!' : id === 1 ? '🦘 Boing! Kicked by the kangaroo!' : '🪶 Oof! Bumped by the ostrich!');
+            }
+          }
+          for (const [id, by] of state.spooks) {
+            zooActors?.flinch(id);
+            if (by === me && !pops.querySelector('.is-shrug')) {
+              popNumber('Spooked!');
+              pops.lastElementChild?.classList.add('is-shrug');
+            }
+          }
           if (state.disco && !before.disco) showToast('🪩 Disco storm! The zone heals you. Go dance in it!');
           if (state.disco && before.disco && state.disco <= DISCO_WARN && before.disco > DISCO_WARN) {
             showToast(`🪩 The disco ends in ${DISCO_WARN} s. Get back in the circle!`);
@@ -3339,6 +3485,9 @@ export const game: ClientGame<State, Action> = {
         const chickenText = state.phase === 'play' && state.chickenRain ? `🐔 Chickens! ${clock(state.chickenRain)}` : '';
         setText(chickenLabel, chickenText);
         chickenLabel.hidden = chickenText === '';
+        const zooText = state.phase === 'play' && state.zoo ? `🦍 Zoo escape! ${clock(state.zoo)}` : '';
+        setText(zooLabel, zooText);
+        zooLabel.hidden = zooText === '';
         const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
         setText(discoLabel, discoText);
         discoLabel.hidden = discoText === '';

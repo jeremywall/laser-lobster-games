@@ -87,6 +87,11 @@ draw few of them. These are the rules; break one and a laptop loses many frames 
 - **It remembers how far it eased** (`EASE_KEY`, `bonk-royale-x-ease` in the browser's
   storage), and the next map starts there, so a slow device doesn't stutter through the first
   seconds of every round. It only ever eases further; clearing the site's data resets it.
+- **On the beta site's frame counter** (the platform's frames-per-second counter in the top bar,
+  only with test tools on): the game adds a line with `ctx.stats()` (`showStats` in
+  `client.ts`) saying whether the sea mirror is still on, how many finishing touches it has
+  eased off and the pixels per screen pixel, such as "Mirror · eased 0 · 2.00× px". X has no
+  Quality levels, so this stands in for Bonk Royale's level line.
 - **What costs what** (measured on an Intel Iris Xe laptop, in each frame's drawing time): the
   sea mirror about 12 ms, ambient occlusion about 6 ms, shadows about 1.5 ms, bloom about 1 ms;
   fewer pixels, cheaper shadow maps and the grain, sharpening and colour splitting, nothing you
@@ -147,6 +152,8 @@ game's details panel, and it's beside the game's name at the top while playing.
   is nobody's (see "The gnome uprising").
 - **The chicken rain** never counts as standing, chickens can't be hurt, and an egg knockout is
   nobody's (see "The chicken rain").
+- **The zoo animals** never count as standing, can't be hurt, and their bumps never knock
+  anyone out (see "The escaped zoo animals").
 - **The disco storm** only heals, never ends the game by itself, and doesn't change who wins
   beyond the health and shield it gives (see "The disco storm").
 - **Low gravity** changes how everyone moves for a while, but never hurts anyone or ends the game
@@ -303,6 +310,8 @@ console battle royale's (see "Controls").
 - **Stops it:** firing, or starting to aim. Holding Shift, the sprint carries on once you stop;
   a controller's L3 sprint has to be clicked again.
 - **Doesn't stop it:** jumping. A jump mid-sprint keeps the sprint's speed in the air.
+- **Sliding:** crouch while sprinting slides (see "Sliding"). After a slide, still holding sprint,
+  you sprint on.
 - **Ghosts** float a bit faster than sprinting (see "Ghosts"), so sprinting slows a ghost down
   but doesn't escape one.
 - **The bar on screen:** a thin yellow bar under Health. It only shows while it's draining or
@@ -311,6 +320,46 @@ console battle royale's (see "Controls").
   faster, you hear quick footsteps, and a light puff of dust kicks up at your feet. Everyone sees
   sprinters take longer, bouncier strides, with both feet off the ground between steps, a bigger
   arm swing, a lean forward, and dust.
+
+### Sliding
+
+Press crouch while sprinting and you drop low and slide along the ground, faster than running at
+first, then slowing down (`slide.ts`, issue #240). It's a quick way into cover, under a shot, or
+down a hill. The server decides it, so everyone sees the same slide.
+
+- **Starting:** press crouch (C, a controller's ○, or the touch Slide button; see "Controls")
+  while sprinting, on the ground. It has to be a fresh press while you're already sprinting:
+  walking and pressing crouch does nothing, and holding crouch before you start sprinting doesn't
+  slide either. You slide the way you were running.
+- **Speed:** it starts with a burst of 16 a second (`SLIDE_SPEED`; sprinting is 13.5) and on flat
+  ground slows by 7 a second (`SLIDE_FRICTION`), down to walking speed in about 1 s, when it ends.
+- **Hills:** a slope pulls it along: 60 (`SLIDE_PULL`) times how steep the ground is, a second.
+  Downhill, most hills (0.1 to 0.3 steep) keep it going or speed it up, up to 22 a second
+  (`SLIDE_TOP`), for as long as you hold crouch, up to 4 s (`SLIDE_LONGEST`). Uphill it stops sooner.
+- **Steering:** only a slight turn: the move keys or stick turn it at most 0.9 radians (about 50°)
+  a second (`SLIDE_STEER`). Pulling back doesn't turn it. You look and aim freely.
+- **Low:** you're 0.95 tall while sliding (`SLIDE_HEIGHT`, about half of 1.8), so shots aimed at
+  standing height go over you, and your eyes (where your shots start) are 0.75 up (`SLIDE_EYE`,
+  1.55 standing). The server checks this back in time like everything else about a shot. Rockets,
+  alien lasers and ghosts' sliming use the lower height too.
+- **Shooting while sliding** is allowed, with the usual walking spread. Firing doesn't stop it.
+- **Ending it:** letting go of crouch, slowing to walking speed, hitting a wall (moving less than
+  0.4 of the way it should in a step, `SLIDE_STUCK`), aiming, being washed along, or after 4 s.
+  Afterwards you're back to walking, or sprinting if you're still holding sprint.
+- **Jumping out** keeps the slide's speed into the jump, along the way you were sliding (with the
+  same slight steering), until you land: the slide-jump. Sliding off a ledge does the same.
+- **The sprint bar:** a slide takes 0.2 of it when it starts (`SLIDE_COST`), and you need that
+  much to start one. While sliding (and in a slide-jump) the bar neither drains nor refills. So
+  you can't chain slides for ever.
+- **Cooldown:** 1 s (`SLIDE_COOLDOWN`) after a slide ends before you can slide again.
+- **Can't slide:** while aiming, floating down (at the start or after a bounce pad), dancing,
+  being washed along by the tsunami, as a ghost, in the air, or before the fight starts. You can't
+  start a dance mid-slide.
+- **Feel:** your body drops low and leans back with one leg straight out in front and the other
+  tucked under, the gun still on your aim. The view drops with you, tilts a touch and widens like a
+  sprint, and you hear a scrape with a little whoosh on top (others within 30 units hear theirs
+  too). A trail of dust kicks up behind anyone sliding, using the same cheap puffs as sprinting,
+  so it costs nothing extra at Low quality. Everyone sees others slide.
 
 ### Bounce pads
 
@@ -324,6 +373,9 @@ light above it so you can spot it from far away. Pads show on the minimap as pin
   second (`CHUTE_OPENS`). It's the drop's parachute: you fall no faster than 7 a second
   (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
   5–6 s in the air, so you can glide 40–50 units, straight over buildings, fences and trees.
+- **The parachute's look** (`chute.ts`, the same in both games): a squashed dome with four white
+  cords, each running from a point on the dome's rim (2.1 out, y 4.7) down to the player's harness
+  (0.3 out, y 1.4). `cordBetween` works each cord's length, middle and turn from its two ends.
 - **Landing** packs the parachute away, with no damage, and you're back to normal.
 - **Cooldown:** after you land from a glide, a pad waits 1 s (`PAD_COOLDOWN`) before it throws
   you again, so you can step off if you land on one. Stand on it longer and up you go again.
@@ -970,6 +1022,73 @@ are picked at random when the map is built (`gravityMoment` in `gravity.ts`).
   changing at the same moment (see "How it's built").
 - **Others:** it can come in the same game as any other surprise.
 
+### The escaped zoo animals
+
+A surprise in about **1 Suburbs or City game in 4** (`ZOO_CHANCE`). Other maps never have it.
+Whether it comes and when are picked at random when the map is built (`zooMoment` in `zoo.ts`),
+after all the other surprises, so adding it didn't change their rolls. It can come in the same
+game as any other surprise.
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`ZOO_WINDOW`). They're on
+  the loose for 60 s (`ZOO_LASTS`).
+- **Who:** three animals (`ZOO_KINDS`): an ostrich, a kangaroo and a gorilla.
+- **Where:** they burst in together at an open spot inside the safe zone, as far from everyone as
+  it can find, and at least 30 units away if there's room (`ZOO_AWAY`), then fan out, each its own
+  way. They stand there for 1.2 s first (`ZOO_BURST`): the ostrich flaps, the kangaroo looks
+  about, and the gorilla stands up and beats its chest.
+- **Heads-up:** everyone hears an alarm whoop, an ostrich's deep boom, a gorilla drumming its
+  chest and a jungly hoot, and sees "🦍 Zoo animals on the loose! Watch out for bumps!". While
+  they're out, a green "🦍 Zoo escape! 0:45" label under the zone timer counts down, and the
+  minimap shows each animal the whole time as a round face in its own colour with a pulsing ring:
+  black with a pink dot for the ostrich, sandy for the kangaroo, dark grey with a silver ring for
+  the gorilla.
+- **Looks:** cartoon animals made of simple shapes, with googly eyes like everyone else. No gore.
+  - **The ostrich**, 2.4 tall: a round black body with fluffy white wing tips and tail, a long
+    pink neck, a little head with an orange beak, and long pink legs. Its neck bobs as it runs.
+  - **The kangaroo**, 2 tall: sandy brown with a pale belly, tall ears, little arms, big feet and
+    a thick tail. Its legs stretch out behind it in each hop.
+  - **The gorilla**, 2.3 tall: dark and furry with a silver back, a grey chest and face, long
+    strong arms and short legs. It leans forward onto its knuckles to run.
+- **Running about:** they don't chase anyone. Each heads its own way, and every 3–6 s
+  (`ZOO_TURN_EVERY`) turns somewhere new, mostly onward and now and then right round. They find
+  their way round houses, buildings and cars with the same `findWay` as bots, and anything that
+  makes one go round keeps it going that way. Further than 4 units outside the safe circle
+  (`ZOO_ZONE_SLACK`) they head back to the middle of the next one, so they stay in the action.
+  Each moves its own way (`ANIMALS` in `zoo.ts`; people walk at 9 a second and sprint at 13.5):
+  - **The ostrich** is fast, 1.6 times walking (14.4 a second), and zig-zags, swerving 0.6
+    radians to one side then the other every 0.45 s (`OSTRICH_ZIG`, `OSTRICH_ZIG_EVERY`). That
+    still gets it along at about 12 a second, faster than you can sprint for long.
+  - **The kangaroo** bounds along at about walking speed (1.05), hopping every time it lands
+    (`KANGAROO_HOP`, 10 a second up, about 2 high). It goes straight over fences, hedges, cars
+    and anything else it can clear, and only goes round houses and walls.
+  - **The gorilla** is slow, 0.6 of walking, so it's easy to get out of its way.
+- **Bumps:** they don't attack, but anyone they run into (their middle within the animal's
+  width plus a person's, 0.15 to spare) gets knocked back, away from it and up, with a soft
+  springy thud and a puff of dust. The same animal can't bump the same person again for 1.2 s
+  (`ZOO_BUMP_AGAIN`). Shield and armor take the damage first, as usual.
+
+  | Animal | Damage | Knock back | Up | What you see |
+  |---|---|---|---|---|
+  | Ostrich | 4 | 10 a second (about 2 units) | 3 | "🪶 Oof! Bumped by the ostrich!" |
+  | Kangaroo | 6 | 13 a second (about 2.6 units) | 4 | "🦘 Boing! Kicked by the kangaroo!" |
+  | Gorilla | 10 | 16 a second (about 3.2 units) | 10 (about 2 high) | "🦍 Whoa! Tossed by the gorilla!" |
+
+  The knock back fades like the sasquatch's. The gorilla throws its arms up as it tosses you.
+- **Never a knockout:** a bump never takes anyone below 1 health (`ZOO_LEAVES`), so the animals
+  never knock anyone out or end the game. They never count as standing either.
+- **Can't be hurt:** bullets, shotgun pellets, sniper shots and rockets stop on them (so they
+  shield anyone behind them) and do nothing, and so do flames. A rocket's blast within 5 of one
+  counts too. Each hit makes it flinch and bolt: it runs off away from whoever shot it (or the
+  rocket's blast), a little to one side, 1.5 times as fast (`ZOO_SPOOK_PACE`) for 2 s
+  (`ZOO_SPOOK_FOR`). The shooter hears a startled honk and sees "Spooked!" by their crosshair.
+  To shots, each is a cylinder its height tall and as wide as it is (0.6 across for the ostrich
+  and the kangaroo, 0.95 for the gorilla), checked back in time like people.
+- **Rounded up:** 60 s after they burst in, the zookeepers round them up: they vanish in a puff
+  of dust, everyone hears two blasts on a whistle and sees "🦍 The zookeepers rounded up the
+  animals". They don't come back.
+- **Others:** the zone doesn't bother them, aliens and gnomes ignore them and the aliens' lasers
+  fly through them, and low gravity doesn't change how they run or hop.
+
 ## Test options (beta only)
 
 On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
@@ -977,9 +1096,9 @@ the host sees a **🧪 Test options** panel in Bonk Royale X's details panel, ab
 sees it, and on play.laserlobster.com it isn't there and the server ignores any test options a
 browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` reads them.
 
-Map comes first. The events that only happen on one map (Sasquatch, Giant pigeon, Pirate ship,
-Gnome uprising, Tsunami and Kraken) are hidden until that map is picked, so with Normal vote only Map,
-UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
+Map comes first. The events that only happen on some maps (Sasquatch, Giant pigeon, Pirate ship,
+Gnome uprising, Tsunami, Kraken and Zoo animals) are hidden until one of their maps is picked, so
+with Normal vote only Map, UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
 leaves them out of the game, and the server ignores them too (`needs` in the manifest).
 
 | Option | Choices | What it does |
@@ -992,6 +1111,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 | Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, only shown with the Suburbs as the map. Never keeps them asleep. |
 | Tsunami | Random (default), Never, Always | Always sounds its siren `TEST_SOON` (10 s) into the fight (it hits the beach 10 s later), only shown with the Island as the map. Never keeps it away. |
 | Kraken | Random (default), Never, Always | Always wakes it `TEST_SOON` (10 s) into the fight (its first tentacle comes up at once), only shown with the Island as the map. Never keeps it away. |
+| Zoo animals | Random (default), Never, Always | Always lets them out `TEST_SOON` (10 s) into the fight, only shown with the Suburbs or the City as the map. Never keeps them away. |
 | Chicken rain | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map (the first chickens land about 5 s later). Never keeps it away. |
 | Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
 | Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
@@ -1006,7 +1126,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
-  holding it). Space jumps, F or Enter fires, 1–5 pick a weapon, and
+  holding it), and press C while sprinting to slide (see "Sliding"). Space jumps, F or Enter fires, 1–5 pick a weapon, and
   Q and E swap through the ones you have. V switches between 1st and 3rd person, and X swaps
   which shoulder the 3rd-person camera looks over (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
@@ -1017,14 +1137,14 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
   weapon slots. Pushing the joystick right out to the edge of its circle sprints; ease back to
-  walk. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
+  walk. While you sprint a Slide button shows: hold it to slide. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
   while you can dance. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
 - **Game controller** (`gamepad.ts`), laid out like a console battle royale on a PlayStation
   pad. Plug one in or pair it and press any button; no setup.
   - Left stick moves, right stick aims (gently at small pushes, faster at full tilt; slower
     while zoomed). Clicking the left stick (L3) sprints, and it stays on until you stop moving,
-    fire, aim or the bar runs out.
+    fire, aim or the bar runs out. ○ while sprinting slides, for as long as you hold it.
   - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
     steadier (see "Weapons"), and with the sniper it zooms.
   - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person.
@@ -1052,7 +1172,7 @@ the device remembers it in `localStorage` (`bonk-royale-easy-controls`; a settin
 the old name, `no-reload-rumble-easy-controls`, still counts).
 
 - **Moving:** up and down move, and left and right turn.
-- **Sprinting:** double-tap up and keep holding it (or hold Shift).
+- **Sprinting:** double-tap up and keep holding it (or hold Shift). C while sprinting slides.
 - **Firing:** Enter.
 - **Aim help:** stronger aim help, which also turns you toward anyone within about 17° of the
   crosshair who isn't behind a wall. With nobody there, the view levels itself out.
@@ -1063,7 +1183,11 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 | | Keyboard and mouse | Easy controls | Touch | Controller |
 |---|---|---|---|---|
 | Sprint | hold Left Shift, or double-tap W or ↑ and hold it | double-tap up and hold it | push the move thumb right out to the edge of its circle; ease back to walk | click the left stick (L3): it stays on until you stop moving, fire, aim or the bar runs out |
+| Slide (while sprinting) | press C, hold it to keep sliding | press C | hold the Slide button, which shows while you sprint | press ○, hold it to keep sliding |
 
+- **Slide keys:** C only. Ctrl isn't one, because with W held, Ctrl+W closes the browser tab, and
+  Shift is already sprint (and floating down, for a ghost). R3 stays shoulder swap. On touch it's
+  a button rather than a swipe, so it can't be mistaken for aiming down.
 - **Shift** still floats a ghost down: a player still in uses it to sprint, and a ghost uses it
   to float down. C floats a ghost down too.
 - **Double-tap:** two presses of forward within 0.3 s (`DOUBLE_TAP_MS` in `controls.ts`).
@@ -1164,6 +1288,10 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   get into a hurry. Running away or back to the zone, they turn to face where they're going and
   stop shooting. They only start with at least 0.35 of a bar (`SPRINT_MIN`), and let go when it
   runs out, so they sprint again once it's refilled a bit.
+- **Sliding:** sprinting back to the zone or away from danger (never while chasing), a bot slides
+  now and then: a 2.5% chance each tick (`SLIDE_CHANCE` in `bot.ts`, about once every 2 s of
+  sprinting), held for 0.5–1.2 s (`SLIDE_HOLD`), and only with enough bar to sprint on after
+  (0.55). It keeps holding sprint through the slide, so it sprints on afterwards.
 - **Ghosts:** knocked-out bots don't come back as ghosts. Bots ignore ghosts, and grab ghosts'
   gifts like health packs (under 80 health).
 - **Reacting:** they watch someone for 0.5–1.1 s before shooting.
@@ -1223,6 +1351,12 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   the circle's edge (`DISCO_DIP`) until they're healed (on the map, never in the water). When
   the time gets short they head back in like they would from the zone. In bot games a stranded
   bot or two is sometimes just outside when it ends, but gets back in.
+- **The zoo animals:** they get out of the way, and never shoot them. An animal within 8 units
+  (`ZOO_DODGE`) running at them (heading within 0.8 radians of them), or any within 3
+  (`ZOO_BACK_OFF`), and they step off to the side of its path, the side they're already on (or
+  straight away from it, that close), before anything else but dodging lasers, cannonballs, eggs
+  and slams. In tests a bot standing in a gorilla's path steps aside, and whole Suburbs and City
+  bot games with the animals play to the end.
 - **Low gravity:** they use it. While fighting they jump each time they switch which way they
   strafe, floating about so they're harder to hit. They also take bounce pads for shorter trips:
   a pad within 50 units (`LOW_PAD_REACH`) when where they're heading is more than 25 away
@@ -1245,6 +1379,9 @@ the next to work out what happened:
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
   your bar runs out (played by your browser, not from `cues.ts`)
+- sliding: a low scrape along the ground that fades over about half a second, with a little
+  whoosh on top, when you start a slide or someone within 30 units does (`SLIDE_EARSHOT`; played
+  by your browser, not from `cues.ts`)
 - a dance starting (yours, or anyone's within 40 units, `DANCE_EARSHOT`): a bouncy four-note
   square-wave tune with a cymbal tap
 - pickups
@@ -1290,6 +1427,10 @@ the next to work out what happened:
   cluck); one being bumped or startled within 30 (an indignant squawk and a flutter); an egg
   popping within 70 or on you (a sharp crack and a soft, splatty pop); and chickens vanishing
   within 30 (a soft, feathery poof and a last little cluck)
+- the zoo animals bursting in (an alarm whoop, an ostrich's deep boom, a gorilla drumming its
+  chest and a jungly hoot, heard by everyone) and being rounded up (two blasts on a whistle,
+  heard by everyone); one bumping you or anyone within 70 units (a soft, springy thud); and your
+  own shots spooking one (a startled honk and a scamper, no more than about three a second)
 - the disco storm starting (a funky rising sweep and a bright chord), 10 s before it ends (three
   falling beeps), and ending (a record scratch), all heard by everyone
 - low gravity starting (a dreamy swoop up with twinkly bells, heard by everyone) and ending (a
@@ -1373,7 +1514,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm or forced low gravity turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm, forced low gravity or forced zoo animals turn up (beta test options) |
 | `match.ts` | `SHOVE_STEP` | 0.5: a knock back that moves you further than this in a tick is split into steps this long, so it can't carry you through a wall |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
@@ -1452,6 +1593,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `gravity.ts` | `LOW_GRAVITY` / `LOW_GRAVITY_EASE` / `LOW_GRAVITY_NOTICE` | a third of normal / 1 s each way / told to browsers 1 s ahead |
 | `gravity.ts` | `LOW_ROCKET_REACH` | 1.5 (rockets fly 300) |
 | `physics.ts` | `LOW_PAD_TOP` | 2 (a pad tops out about 54 up) |
+| `zoo.ts` | `ZOO_CHANCE` / `ZOO_MAPS` / `ZOO_WINDOW` / `ZOO_LASTS` | 1 in 4 games / Suburbs and City / 30–200 s into the fight / 60 s |
+| `zoo.ts` | `ZOO_AWAY` / `ZOO_BURST` / `ZOO_TURN_EVERY` / `ZOO_ZONE_SLACK` | 30 / 1.2 s / 3–6 s / 4 |
+| `zoo.ts` | `ZOO_SPOOK_PACE` / `ZOO_SPOOK_FOR` / `ZOO_BUMP_AGAIN` / `ZOO_LEAVES` | 1.5 × / 2 s / 1.2 s / 1 health |
+| `zoo.ts` | `ANIMALS` (height / radius / speed / damage / knock back / up) | ostrich 2.4 / 0.6 / 1.6 / 4 / 10 / 3, kangaroo 2 / 0.6 / 1.05 / 6 / 13 / 4, gorilla 2.3 / 0.95 / 0.6 / 10 / 16 / 10 |
+| `zoo.ts` | `OSTRICH_ZIG` / `OSTRICH_ZIG_EVERY` / `KANGAROO_HOP` | 0.6 radians / 0.45 s / 10 a second up |
+| `bot.ts` | `ZOO_DODGE` / `ZOO_BACK_OFF` | 8 / 3 |
 | `match.ts` | `DROP_TOSS` / `DROP_POP` | 2 a second sideways / 4 a second up |
 | `bot.ts` | `LOW_PAD_REACH` / `LOW_PAD_GOAL` | 50 / 25 |
 | `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
@@ -1484,6 +1631,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `gait.ts` | `LEG_TURN` / `TELEPORT_SPEED` | legs turn up to 1.0 (about 57°) toward the way you go / faster than 40 a second is a teleport, not a run |
 | `controls.ts` | `DOUBLE_TAP_MS` / `TOUCH_SPRINT_EDGE` | a double-tap of forward is within 300 ms / the touch thumb sprints 0.95 of the way out |
 | `client.ts` | `SPRINT_FOV` / `SPRINT_STEP` | sprinting widens the view 6° / a footstep and a puff of dust every 0.24 s |
+| `slide.ts` | `SLIDE_SPEED` / `SLIDE_FRICTION` / `SLIDE_PULL` / `SLIDE_TOP` | a slide starts at 16 a second / slows 7 a second on the flat / a slope pulls it 60 × its steepness a second / never past 22 |
+| `slide.ts` | `SLIDE_LONGEST` / `SLIDE_COOLDOWN` / `SLIDE_COST` | a slide ends after 4 s at most / 1 s before the next / takes 0.2 of the sprint bar, and needs it |
+| `slide.ts` | `SLIDE_STEER` / `SLIDE_STUCK` | steering turns it 0.9 radians a second at most / it's hit something when it moves under 0.4 of the way it should |
+| `slide.ts` | `SLIDE_HEIGHT` / `SLIDE_EYE` | 0.95 tall while sliding / eyes 0.75 up |
+| `client.ts` | `SLIDE_DUST` / `SLIDE_ROLL` / `SLIDE_EARSHOT` | a puff of dust every 0.07 s while sliding / the view tilts 0.06 radians / others' slides are heard within 30 |
+| `bot.ts` | `SLIDE_CHANCE` / `SLIDE_HOLD` | bots sprinting into the zone or from danger slide 2.5% of ticks / for 0.5–1.2 s |
 | `bot.ts` | `SPRINT_CHANCE` / `SPRINT_MIN` / `CHASE_GAP` | bots sprint into the zone 80%, from danger 70%, to close in 40% of the time / with 0.35 of a bar / 12 past their liked distance |
 | `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.1 × `SPRINT_SPEED` (about 14.85 a second, just above sprinting) / 10 a second |
 | `ghost.ts` | `GHOST_LOW` / `GHOST_HIGH` / `GHOST_SEA` / `GHOST_EYE` | 1 / 40 over the ground / 20 past the Island's shore / 1.2 |
@@ -1517,7 +1670,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
   the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
   everyone, stamped with `at`, the time the tick was due.
-- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, aiming, sprint, n, view }`,
+- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, aiming, sprint, crouch, n, view }`,
   at most every 50 ms and at least every 400 ms while moving or firing. The server fires on its
   own clock while `fire` is held. Shots never save up while you're not firing. While `aiming`
   (L2) is held, the server scales `move` by `AIM_WALK` and the spread by `AIM_STEADY`
@@ -1527,6 +1680,20 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   `stepSprint` (`sprint.ts`), which decides whether they're sprinting and drains or refills the
   bar, and scales `move` by `SPRINT_PACE`. Each player's view has `sprinting` and `sprint` (the
   bar, 0 to 1), for others' strides and dust.
+- **Sliding:** `crouch` only says the player is holding crouch (C, ○ or the Slide button). Each
+  tick, after any jump, the server runs `stepSlide` (`slide.ts`) before the sprint: it starts a
+  slide on a fresh press while the last tick was a sprint, ends one, and while sliding (or in a
+  slide-jump) gives the move to make instead of walking, and holds the sprint bar still
+  (`holdSprint`). After the move, `slideAfter` slows it (or speeds it up downhill, from how far
+  the step rose or fell) and ends it at walking speed or against a wall. `jumpOut` turns a slide
+  into a slide-jump. Each player's `past` positions have a matching `lows`, so a shot checked back
+  in time uses the height they were then (`heightWas`), and `heightOf` and `eyeOf` (`match.ts`)
+  give the low height and eyes for rockets, lasers, ghosts and a slider's own shots. The view has
+  `sliding`, for others' pose, dust and sound, and for the browser's own guess at hits.
+- **Fast moves are split up:** a move of more than 0.5 (`MOST_STEP` in `physics.ts`) in a tick,
+  such as a sprint, a slide or a strong shove, is taken in pieces (`stepsFor`), so it can't carry
+  anyone through a wall. Your own browser splits its moves the same way, so its jumps land on the
+  same tick as the server's.
 - **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
   A ray only checks things that are near its path, so the big maps stay quick. On a map with
@@ -1600,6 +1767,15 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   or null), `tentacles` ([id, x, z, mode, seconds into the mode, slam x, slam z] for each one out
   of the water) and `slams` ([x, z] this tick). Its damage shows in `hits` and `outs` by
   `'kraken'`, so it isn't anyone's knockout, and hits on a tentacle show as `'tentacle:<id>'`.
+- **The zoo animals** are all on the server too: `zoo.ts` has when they come (`zooMoment`),
+  where they burst in (`breakOut`), how each runs and who it bumps (`moveAnimal`: mode 0 bursting
+  in, 1 running about, 2 spooked) and `spook`. `Match` lets them out, runs them, knocks back
+  whoever they bump and rounds them up (`stampede`), and spooks them when shots, flames or a
+  rocket's blast hit them (`spookAnimal`); shots and rockets stop on them like on the sasquatch,
+  checked back in time. A bump goes through `hurt` with a floor of `ZOO_LEAVES` health, by
+  `'zoo'` in `hits`, so it can never be a knockout. Each state carries `zoo` (seconds left, or
+  null), `animals` ([id, x, y, z, yaw, mode], where id indexes `ZOO_KINDS`), `bumps` ([animal id,
+  who] this tick) and `spooks` ([animal id, by] this tick).
 - **The chicken rain** is all on the server too: `chickens.ts` has when it comes
   (`chickenMoment`), where each chicken comes down (`dropChicken`), their minds (`moveChicken`: 0
   flapping down, 1 strutting, 2 flapping off), `scare`, `layEgg` and `eggDamage`. `Match` starts
@@ -1665,6 +1841,9 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **Sprinting** is predicted too: each step your browser runs the same `stepSprint` on its own
   bar (`Self.sprintStep`) with the same blocks, before walking. The server's bar is compared with
   ours back then, and if they're more than 0.1 apart, ours is moved by the difference.
+- **Sliding** is predicted too: each step your browser runs the same `stepSlide` (`Self.slideStep`)
+  before the sprint, and `slideAfter` after the move, and a jump calls `jumpOut`, so your slide
+  starts the moment you press crouch. Your view drops to the slide's eye height, eased in and out.
 - **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
   on a pad. The server's "landed" only packs your parachute away once you're near the ground in
   your own browser as well, because during a bounce the server's news is a little behind yours.
@@ -1830,6 +2009,14 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   down), and ease towards that, quickly for a slam. A tentacle that's shot wiggles. Splashes
   come from the cannonball splash's particles. Shots you fire stop on tentacles in your browser
   too.
+- **The zoo animals** (`createOstrich`, `createKangaroo` and `createGorilla` in `models.ts`,
+  run by `createZooActors` in `client.ts`) are the same shapes as Bonk Royale's, about 20 each
+  in shared `paint` materials, made the first time they break out. Each model's parts are baked
+  per joint (`bakeEach`), so the legs, wings, arms, neck, head and body each draw as one mesh:
+  about 20 meshes for all three rather than Bonk Royale's 60. They glide between updates like the
+  gnomes, and each is posed every frame from how far it has gone, how high it is off the ground
+  (the kangaroo's hops), whether it just bumped someone and whether it's still bursting in. Shots
+  you fire stop on them in your browser too.
 - **The chicken rain** (`createChickens` in `client.ts`) is three instanced meshes made the first
   time there's one: every chicken's body (`createChickenGeometry` in `models.ts`, one shape with
   its colours painted on), their wings (`createWingGeometry`, two instances a chicken, hinged at
@@ -1853,7 +2040,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, and escaped zoo animals. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -1862,6 +2049,17 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   step by step (see "Keeping it fast").
 
 ## Known issues
+
+- **Sliding** (#240) has tests (starting only from a fresh press while sprinting, the speed curve
+  on the flat, downhill and uphill, walls and letting go, steering, the slide-jump keeping its
+  speed, the sprint bar cost and the cooldown, shots at standing height missing a slider and shots
+  aimed down hitting, every case where you can't slide, your browser agreeing with the server, and
+  bots sliding) but hasn't been seen or played in a browser, on a phone or with a controller. How
+  the slide pose looks (the lean back and leg out are first guesses at the angles), the camera's
+  dip and tilt, the sound, the dust trail, the touch Slide button's place, and how the speeds feel
+  are untried. If the server never hears a quick tap of crouch that your browser slid on (or the
+  other way round), your browser's slide isn't put right except by the usual blending of where you
+  are.
 
 - **The walk** (#229) has tests (the step rate against speed, planted feet not sliding, backwards
   and sideways) and was looked at in a headless browser as still frames through a stride, from
@@ -1907,7 +2105,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   game shows and hides things every frame.
 - **Seen in a browser** (Chrome on that laptop): the City, the Island and the
   Forest, alone and with bots, with no errors. Not yet seen: most of the events (UFOs, sasquatch,
-  pigeon, pirates, kraken, chicken rain, disco storm, gnomes, tsunami), the sniper's zoom, being
+  pigeon, pirates, kraken, chicken rain, disco storm, gnomes, tsunami, zoo animals), the sniper's zoom, being
   knocked out and watching, and the sea mirror since models were baked. Bloom, ambient
   occlusion, the colour finish and the 2 flash lights are first guesses, not tuned side by side
   with HD.
@@ -1950,6 +2148,13 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   heard or played in a browser, nor tried on a phone or Chromebook. The chickens' and eggs' look
   and animation, the feathers, the egg pops, the minimap marks and the sounds are only checked by
   typechecking and the build.
+
+- **The zoo animals** have tests (when they come, only on the Suburbs and the City, the test
+  option, bursting in away from everyone and being rounded up, how each moves, the kangaroo
+  clearing a fence, bumps and the gorilla's toss, a bump never knocking anyone out, shots
+  stopping on them and spooking them, the cues, a bot stepping aside, and whole bot games) but
+  haven't been seen, heard or played in a browser. Their look and animation in Babylon.js, the
+  toasts, the minimap marks and the sounds are only checked by typechecking and the build.
 
 - **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
   the cooldown, being shot while gliding, the boing cue, and a bot using one) but haven't been

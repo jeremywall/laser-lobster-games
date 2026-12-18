@@ -19,7 +19,7 @@ export type Cue =
   | 'ghost' | 'gift' | 'slime' | 'slimed' | 'slimeReady'
   | 'award'
   | 'dance'
-  | 'footstep' | 'winded';
+  | 'footstep' | 'winded' | 'slide';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;

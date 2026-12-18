@@ -23,6 +23,8 @@ import {
   spreadOut, wakeGnomes,
 } from './gnomes.ts';
 import type { Gnome } from './gnomes.ts';
+import { ANIMALS, breakOut, moveAnimal, spook, ZOO_LASTS, ZOO_LEAVES, zooMoment } from './zoo.ts';
+import type { Animal } from './zoo.ts';
 import { carry, frontAt, isCaught, TSUNAMI_DEPTH, TSUNAMI_POP, TSUNAMI_TUMBLE, tsunamiMoment, tsunamiSide, tsunamiStage } from './tsunami.ts';
 import type { Tsunami } from './tsunami.ts';
 import {
@@ -42,7 +44,9 @@ import { newTally, pickAwards } from './awards.ts';
 import type { Award, Tally } from './awards.ts';
 import { newSprint, SPRINT_PACE, stepSprint } from './sprint.ts';
 import type { Sprint } from './sprint.ts';
-import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
+import { holdSprint, jumpOut, newSlide, SLIDE_EYE, SLIDE_HEIGHT, slideAfter, stepSlide } from './slide.ts';
+import type { Slide } from './slide.ts';
+import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
   AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
@@ -89,8 +93,6 @@ export const ZONE_DRIFT = 74;
 const ZONE_FINAL_HURTS = 6.25;
 
 const DT = TICK_MS / 1000;
-/** The furthest anyone moves in one go across the ground; bigger moves in a tick are split up. */
-const SHOVE_STEP = 0.5;
 
 export interface Fighter extends Body, Flight {
   id: string;
@@ -142,6 +144,11 @@ export interface Fighter extends Body, Flight {
   /** Asking to sprint, and their sprint bar (see sprint.ts). */
   wantSprint: boolean;
   sprint: Sprint;
+  /** Holding crouch, and their slide (see slide.ts). */
+  wantCrouch: boolean;
+  slide: Slide;
+  /** Whether they were sliding (and so low) on each of the ticks in `past`, newest last. */
+  lows: boolean[];
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -154,7 +161,7 @@ export interface Drop {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity or zoo breakout (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -181,6 +188,8 @@ export interface TestPicks {
   disco?: boolean;
   /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
   gravity?: boolean;
+  /** Whether a Suburbs or City game has escaped zoo animals. If it does, they burst in TEST_SOON seconds in. */
+  zoo?: boolean;
 }
 
 /** Reads the test options the server passed on. Anything it doesn't know plays normally. */
@@ -208,6 +217,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.disco === 'always') picks.disco = true;
   if (options.gravity === 'never') picks.gravity = false;
   else if (options.gravity === 'always') picks.gravity = true;
+  if (options.zoo === 'never') picks.zoo = false;
+  else if (options.zoo === 'always') picks.zoo = true;
   return picks;
 }
 
@@ -273,6 +284,12 @@ export class Match {
   discoEnds = Infinity;
   /** Seconds into the fight that low gravity starts: Infinity in games without it. Tests can set it. */
   lowGravityAt = Infinity;
+  /** The escaped zoo animals, while they're on the loose. */
+  animals: Animal[] = [];
+  /** Seconds into the fight that they burst in: Infinity in games without them. Tests can set it. */
+  zooAt = Infinity;
+  /** Seconds into the fight that they burst in, once they have. */
+  private zooSince: number | null = null;
   /** Players who don't come back as ghosts when they're knocked out: the bots. */
   readonly noGhosts = new Set<string>();
   /** The bots, who lose ties for awards to people. */
@@ -298,6 +315,8 @@ export class Match {
   private shrugs: [string, number, number, number][] = [];
   private gusts: string[] = [];
   private confetti: [string, number, number, number][] = [];
+  private bumps: [number, string][] = [];
+  private spooks: [number, string][] = [];
   /** Who the tsunami caught this tick. */
   private washes: string[] = [];
   /** Where the kraken's tentacles slammed onto the sand this tick. */
@@ -333,7 +352,7 @@ export class Match {
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
-      wantSprint: false, sprint: newSprint(),
+      wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [],
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -349,6 +368,7 @@ export class Match {
 
   input(
     id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number, aiming = false, rise = 0, sprint = false,
+    crouch = false,
   ): void {
     const p = this.find(id);
     if (!p) return;
@@ -360,6 +380,7 @@ export class Match {
     p.firing = fire;
     p.aiming = aiming;
     p.wantSprint = sprint;
+    p.wantCrouch = crouch;
     p.rise = Number.isFinite(rise) ? clamp(rise, -1, 1) : 0;
     p.inputUntil = this.now + INPUT_LASTS;
     p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
@@ -392,7 +413,7 @@ export class Match {
       p.dance = 0;
       return;
     }
-    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || (this.phase !== 'play' && this.phase !== 'done')) return;
+    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || (this.phase !== 'play' && this.phase !== 'done')) return;
     p.dance = dance;
     // Let go of the trigger and the stick: a walk sent just before the dance shouldn't stop it.
     p.firing = false;
@@ -441,6 +462,8 @@ export class Match {
     this.shrugs = [];
     this.gusts = [];
     this.confetti = [];
+    this.bumps = [];
+    this.spooks = [];
     this.washes = [];
     this.slams = [];
     this.cracks = [];
@@ -469,6 +492,7 @@ export class Match {
       this.flood();
       this.lurk();
       this.rain();
+      this.stampede();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveDrops();
@@ -522,7 +546,7 @@ export class Match {
     this.players.forEach((p, i) => {
       const a = turn + (i / this.players.length) * Math.PI * 2;
       const spot = nearestFree(arena, Math.sin(a) * ring, Math.cos(a) * ring, 1);
-      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, rising: false, padReady: 0, yaw: a + Math.PI, past: [], sprint: newSprint() });
+      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, rising: false, padReady: 0, yaw: a + Math.PI, past: [], sprint: newSprint(), slide: newSlide() });
     });
     // Only some games have an invasion, of one, two or three UFOs.
     this.ufoAt = ufoMoment(this.random);
@@ -545,8 +569,11 @@ export class Match {
     this.krakenAt = krakenMoment(kind, this.random);
     // And some games, on any map, have chicken rain.
     this.chickenAt = chickenMoment(this.random);
+    // And only some Suburbs and City games have escaped zoo animals. Rolled last, so adding it
+    // didn't change the other surprises' rolls.
+    this.zooAt = zooMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -560,6 +587,7 @@ export class Match {
     if (chickens !== undefined) this.chickenAt = chickens ? TEST_SOON : Infinity;
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
+    if (zoo !== undefined) this.zooAt = zoo && (kind === 'suburbs' || kind === 'city') ? TEST_SOON : Infinity;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -580,15 +608,31 @@ export class Match {
       // Sprinting goes faster, until the bar runs out. Aiming, firing, floating down, dancing or
       // being washed along stops it.
       const blocked = p.aiming || p.firing || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0;
-      const sprinting = stepSprint(p.sprint, listening && p.wantSprint, blocked, listening ? p.move : [0, 0], p.yaw, DT);
+      // A jump out of a slide keeps the slide's speed (see slide.ts).
+      if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) {
+        p.vy = JUMP;
+        jumpOut(p.slide);
+      }
+      const want = listening && p.wantSprint;
+      const move: [number, number] = listening ? p.move : [0, 0];
+      // Crouching while sprinting slides. Aiming, floating down, dancing or being washed along
+      // stops a slide or keeps one from starting; firing doesn't.
+      const glide = stepSlide(p.slide, p.sprint, {
+        crouch: listening && p.wantCrouch,
+        blocked: p.aiming || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0 || this.phase !== 'play',
+        grounded: isGrounded(arena, p),
+        move,
+      }, DT);
+      let sprinting = false;
+      if (glide) holdSprint(p.sprint, want);
+      else sprinting = stepSprint(p.sprint, want, blocked, move, p.yaw, DT);
       const pace = sprinting ? SPRINT_PACE : p.aiming ? AIM_WALK : 1;
-      const [dx, dz] = listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0];
-      if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
+      const [dx, dz] = glide ?? (listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0]);
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
-      const [fromX, fromZ] = [p.x, p.z];
+      const [fromX, fromY, fromZ] = [p.x, p.y, p.z];
       // A strong shove (a pigeon's gust) carries you a few units a tick: take it in short steps
       // so it can't carry you through a wall or fence. Plain walking is always one step.
-      const steps = Math.max(1, Math.ceil((Math.hypot(mx, mz) * WALK_SPEED * DT) / SHOVE_STEP));
+      const steps = stepsFor(mx, mz, DT);
       let pad = -1;
       for (let i = 0; i < steps; i++) {
         // Bounce pads only work once the fight is on.
@@ -599,6 +643,7 @@ export class Match {
         this.bounces.push([p.id, pad]);
         p.tally.pads++;
       }
+      slideAfter(p.slide, Math.hypot(p.x - fromX, p.z - fromZ), p.y - fromY, isGrounded(arena, p), DT, this.gravity());
       if (this.phase === 'play') {
         // For the awards: walking is on the ground, under your own steam.
         if (!isGrounded(arena, p)) p.tally.air += DT;
@@ -606,13 +651,15 @@ export class Match {
       }
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
-      if (!listening) p.firing = p.aiming = p.wantSprint = false;
+      if (!listening) p.firing = p.aiming = p.wantSprint = p.wantCrouch = false;
     } else if (p.ghost && p.inputUntil > this.now) {
       floatGhost(arena, p, p.move, p.rise, DT);
     }
     p.jump = false;
     p.past.push([p.x, p.y, p.z]);
+    p.lows.push(p.alive && p.slide.on);
     if (p.past.length > Math.ceil(MAX_REWIND / DT) + 2) p.past.shift();
+    if (p.lows.length > Math.ceil(MAX_REWIND / DT) + 2) p.lows.shift();
   }
 
   // --- Ghosts ---
@@ -631,7 +678,7 @@ export class Match {
     }
     for (const g of this.players) {
       if (!g.ghost || this.now < g.slimeAt - 1e-6) continue;
-      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(arena, g, p, HIT_RADIUS, HEIGHT));
+      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(arena, g, p, HIT_RADIUS, heightOf(p)));
       if (!victim) continue;
       g.slimeAt = this.now + SLIME_COOLDOWN;
       g.tally.slimes++;
@@ -665,7 +712,7 @@ export class Match {
     const arena = this.arena!;
     const weapon = WEAPONS[p.weapon]!;
     const spec = SPECS[weapon];
-    const eye: [number, number, number] = [p.x, p.y + EYE, p.z];
+    const eye: [number, number, number] = [p.x, p.y + eyeOf(p), p.z];
     const [dx, dy, dz] = aimDirection(p.yaw, p.pitch);
 
     if (weapon === 'rpg') {
@@ -720,6 +767,19 @@ export class Match {
           this.shrug(p.id, s.x - (cx / far) * SQUATCH_RADIUS, eye[1] + cy, s.z - (cz / far) * SQUATCH_RADIUS);
         }
       }
+      // Fire sends zoo animals running off the other way.
+      for (const a of this.animals) {
+        const { height, radius } = ANIMALS[a.kind];
+        const cx = a.x - eye[0];
+        const cy = a.y + height / 2 - eye[1];
+        const cz = a.z - eye[2];
+        const far = Math.max(Math.hypot(cx, cy, cz), 1e-6);
+        const wide = spec.spread + Math.atan(radius / far);
+        if (far < spec.range + radius && Math.acos(clamp((cx * dx + cy * dy + cz * dz) / far, -1, 1)) < wide
+          && canSee(arena, eye[0], eye[1], eye[2], a.x, a.y + height / 2, a.z)) {
+          this.spookAnimal(a, p.id, p);
+        }
+      }
       // Fire singes the pigeon's tail feathers, which counts as scaring it.
       const g = this.pigeon;
       if (g && isHittable(g)) {
@@ -759,7 +819,8 @@ export class Match {
       for (const other of this.players) {
         if (other === p || !other.alive) continue;
         const at = this.whereWas(other, p.rewind);
-        const t = hitPerson(eye, [ax, ay, az], at);
+        // Someone sliding is low, so shots at standing height go over them.
+        const t = hitPerson(eye, [ax, ay, az], at, this.heightWas(other, p.rewind));
         if (t !== null && t < reach) {
           reach = t;
           target = other;
@@ -802,6 +863,17 @@ export class Match {
           startled = true;
         }
       }
+      // So do zoo animals, which run off another way.
+      let spooked: Animal | null = null;
+      for (const a of this.animals) {
+        const t = hitPerson(eye, [ax, ay, az], this.whereWas(a, p.rewind), ANIMALS[a.kind].height, ANIMALS[a.kind].radius);
+        if (t !== null && t < reach) {
+          reach = t;
+          target = null;
+          shrugged = startled = false;
+          spooked = a;
+        }
+      }
       // And so do the kraken's tentacles, which pull back under the water if they're shot enough.
       let poked: Tentacle | null = null;
       for (const t of this.kraken?.tentacles ?? []) {
@@ -811,6 +883,7 @@ export class Match {
             reach = hit;
             target = null;
             shrugged = startled = false;
+            spooked = null;
             poked = t;
           }
         }
@@ -820,6 +893,7 @@ export class Match {
         this.hurtTentacle(poked, spec.damage * falloff, p.id);
       }
       if (shrugged) this.shrug(p.id, eye[0] + ax * reach, eye[1] + ay * reach, eye[2] + az * reach);
+      if (spooked) this.spookAnimal(spooked, p.id, p);
       if (startled) {
         const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
         this.hurtPigeon(spec.damage * falloff, p.id);
@@ -836,6 +910,13 @@ export class Match {
         round(eye[0] + ax * reach), round(eye[1] + ay * reach), round(eye[2] + az * reach),
       ]);
     }
+  }
+
+  /** How tall a player was `ago` seconds back: lower if they were sliding. */
+  private heightWas(p: Fighter, ago: number): number {
+    const back = Math.round(ago / DT);
+    const low = p.lows[p.lows.length - 1 - back] ?? p.lows[0] ?? p.slide.on;
+    return low ? SLIDE_HEIGHT : HEIGHT;
   }
 
   /** Where someone was `ago` seconds back, from the last few ticks. */
@@ -856,7 +937,7 @@ export class Match {
         r.y += dy * wall;
         r.z += dz * wall;
         const person = this.players.some((p) => p.alive && p.id !== r.owner
-          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + HEIGHT + 0.2)
+          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + heightOf(p) + 0.2)
           || this.aliens.some((a) => a.mode !== 2
             && Math.hypot(a.x - r.x, a.z - r.z) < HIT_RADIUS + 0.2 && r.y > a.y - 0.2 && r.y < a.y + ALIEN_HEIGHT + 0.2)
           || this.gnomes.some((g) => g.mode !== 2
@@ -869,7 +950,9 @@ export class Match {
           && r.y > g.y - 0.2 && r.y < g.y + PIGEON_HEIGHT + 0.2;
         const tentacle = this.kraken?.tentacles.some((t) => partsOf(t).some((part) => Math.hypot(part.x - r.x, part.z - r.z) < KRAKEN_RADIUS + 0.2
           && r.y > part.y - 0.2 && r.y < part.y + part.height + 0.2)) ?? false;
-        if (wall < step - 1e-6 || person || squatch || pigeon || tentacle) {
+        const animal = this.animals.some((a) => Math.hypot(a.x - r.x, a.z - r.z) < ANIMALS[a.kind].radius + 0.2
+          && r.y > a.y - 0.2 && r.y < a.y + ANIMALS[a.kind].height + 0.2);
+        if (wall < step - 1e-6 || person || squatch || pigeon || tentacle || animal) {
           this.explode(r);
           return false;
         }
@@ -916,6 +999,13 @@ export class Match {
     }
     // Chickens near it flap off in a fright, unhurt.
     this.startle(r.x, r.y, r.z, BLAST_RADIUS);
+    // And zoo animals run off, away from it.
+    for (const a of this.animals) {
+      const { height, radius } = ANIMALS[a.kind];
+      const across = Math.max(0, Math.hypot(a.x - r.x, a.z - r.z) - radius);
+      const up = r.y < a.y ? a.y - r.y : r.y > a.y + height ? r.y - a.y - height : 0;
+      if (Math.hypot(across, up) <= BLAST_RADIUS) this.spookAnimal(a, r.owner, r);
+    }
     // The pigeon is big, so the blast is measured to the nearest bit of it.
     const g = this.pigeon;
     if (g && isHittable(g)) {
@@ -976,6 +1066,52 @@ export class Match {
     victim.shove = [ax * SQUATCH_SHOVE, az * SQUATCH_SHOVE];
     if (isGrounded(arena, victim)) victim.vy = SQUATCH_SHOVE_UP;
     this.hurt(victim, SQUATCH_DAMAGE, 'sasquatch', -1);
+  }
+
+  // --- The escaped zoo animals ---
+
+  /** Lets the animals out when they're due, runs them about, bumps anyone in their way, and rounds them up in the end. */
+  private stampede(): void {
+    const arena = this.arena!;
+    if (this.zooSince === null && this.playTime >= this.zooAt) {
+      this.animals = breakOut(arena, this.zone(), this.players, this.now, this.random);
+      this.zooSince = this.playTime;
+      this.zooAt = Infinity;
+    }
+    if (this.zooSince === null || this.animals.length === 0) return;
+    // The zookeepers round them up.
+    if (this.playTime >= this.zooSince + ZOO_LASTS - 1e-6) {
+      this.animals = [];
+      return;
+    }
+    const zone = this.zone();
+    const since = this.now - (this.playTime - this.zooSince);
+    for (const a of this.animals) {
+      const spec = ANIMALS[a.kind];
+      for (const victim of moveAnimal(arena, a, this.players, zone, this.now, since, this.random)) {
+        // Knocked back, away from it, and up: the gorilla tosses you.
+        const far = Math.hypot(victim.x - a.x, victim.z - a.z);
+        const [ax, az] = far > 0.01 ? [(victim.x - a.x) / far, (victim.z - a.z) / far] : [Math.sin(a.yaw), Math.cos(a.yaw)];
+        victim.shove = [victim.shove[0] + ax * spec.shove, victim.shove[1] + az * spec.shove];
+        if (isGrounded(arena, victim)) victim.vy = Math.max(victim.vy, spec.shoveUp);
+        this.bumps.push([a.id, victim.id]);
+        this.hurt(victim, spec.damage, 'zoo', -1, ZOO_LEAVES);
+      }
+      a.past.push([a.x, a.y, a.z]);
+      if (a.past.length > Math.ceil(MAX_REWIND / DT) + 2) a.past.shift();
+    }
+  }
+
+  /** Something hit a zoo animal: it doesn't hurt, but it runs off away from it. */
+  private spookAnimal(a: Animal, by: string, from: { x: number; z: number }): void {
+    spook(a, from, this.now, this.random);
+    if (!this.spooks.some(([id, who]) => id === a.id && who === by)) this.spooks.push([a.id, by]);
+  }
+
+  /** Seconds left before the zookeepers round the animals up, while they're on the loose; null otherwise. */
+  private zooLeft(): number | null {
+    if (this.zooSince === null || this.animals.length === 0 || this.phase !== 'play') return null;
+    return round(Math.max(0, this.zooSince + ZOO_LASTS - this.playTime));
   }
 
   /** Something hit the sasquatch, and did nothing. */
@@ -1392,7 +1528,7 @@ export class Match {
         l.y += dy * wall;
         l.z += dz * wall;
         const person = this.players.find((p) => p.alive
-          && Math.hypot(p.x - l.x, p.z - l.z) < HIT_RADIUS + 0.15 && l.y > p.y - 0.1 && l.y < p.y + HEIGHT + 0.1);
+          && Math.hypot(p.x - l.x, p.z - l.z) < HIT_RADIUS + 0.15 && l.y > p.y - 0.1 && l.y < p.y + heightOf(p) + 0.1);
         if (person) {
           this.hurt(person, LASER_DAMAGE, 'alien', -1);
           return false;
@@ -1423,8 +1559,11 @@ export class Match {
     });
   }
 
-  /** Shields take hits first, then armor soaks up half of what's left. */
-  private hurt(p: Fighter, amount: number, by: string, weapon: number): void {
+  /**
+   * Shields take hits first, then armor soaks up half of what's left. With `leaves`, it never
+   * takes them below that much health, so it can't knock them out.
+   */
+  private hurt(p: Fighter, amount: number, by: string, weapon: number, leaves = 0): void {
     if (!p.alive || amount <= 0) return;
     // Getting hit stops a dance.
     p.dance = 0;
@@ -1437,7 +1576,7 @@ export class Match {
     const soak = Math.min(p.armor, left * ARMOR_SOAKS);
     p.armor -= soak;
     left -= soak;
-    p.hp -= left;
+    p.hp = leaves > 0 ? Math.max(Math.min(p.hp, leaves), p.hp - left) : p.hp - left;
     const key = `${by}>${p.id}`;
     const hit = this.hits.get(key) ?? [by, p.id, 0];
     hit[2] += amount;
@@ -1449,6 +1588,7 @@ export class Match {
     p.alive = false;
     p.dance = 0;
     p.washed = 0;
+    p.slide = newSlide();
     p.hp = 0;
     p.firing = false;
     p.place = this.players.filter((o) => o.alive).length + 1;
@@ -1621,6 +1761,7 @@ export class Match {
         dance: p.dance,
         sprinting: p.alive && p.sprint.on,
         sprint: round(p.sprint.bar),
+        sliding: p.alive && p.slide.on,
       })),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
@@ -1670,6 +1811,10 @@ export class Match {
       slams: this.slams,
       chickenRain: this.chickenLeft(),
       chickens: this.chickens.map((c) => [c.id, round(c.x), round(c.y), round(c.z), round(c.yaw), c.mode]),
+      zoo: this.zooLeft(),
+      animals: this.animals.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), a.mode]),
+      bumps: this.bumps,
+      spooks: this.spooks,
       eggs: this.eggs.map((e) => [e.id, round(e.x), round(e.y), round(e.z), round(Math.max(0, e.popAt - this.now))]),
       cracks: this.cracks,
       puffs: this.puffs,
@@ -1683,6 +1828,11 @@ export class Match {
     };
   }
 }
+
+/** How tall a player is right now: about half height while sliding (see slide.ts). */
+export const heightOf = (p: { slide: Slide }) => (p.slide.on ? SLIDE_HEIGHT : HEIGHT);
+/** From a player's feet to their eyes right now, where their shots start. */
+export const eyeOf = (p: { slide: Slide }) => (p.slide.on ? SLIDE_EYE : EYE);
 
 /**
  * How far along a ray it first touches a standing person, who is a cylinder from their

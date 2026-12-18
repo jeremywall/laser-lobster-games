@@ -136,6 +136,16 @@ it on, the host sees a 🧪 Test options panel in a game's details panel, and `/
 `"testTools": true`. With it off, the panel is hidden and the server ignores any test options a
 browser sends. Local `pnpm dev` has it off too; run `TEST_TOOLS=1 pnpm dev` to try them.
 
+With test tools on, every game also shows a small **frames-per-second counter** in the top bar
+while playing: frames per second over the last half second and the slowest frame in the last
+second, updated twice a second. It's for seeing how games run on Chromebooks, phones and
+controllers without dev tools. The 📊 button beside it, or F3, hides and shows it, and the device
+remembers. It sits in the top bar, above the game, so it never covers a game's HUD, minimap or
+touch controls. It shows when the lobby's `testTools` is on (the same switch as test options), so
+it never shows on prod and does show in a local `TEST_TOOLS=1 pnpm dev`. A game can add a line
+under it with `ctx.stats('…')`, as Bonk Royale does with its quality level. The counting is in
+`apps/web/src/fps.ts`.
+
 A game adds its own by listing `testOptions` in its manifest (the first choice of each is the
 default and must mean normal play) and reading the host's picks from `ctx.testOptions`. An
 option with `needs`, such as an event that only happens on one map, stays hidden until the

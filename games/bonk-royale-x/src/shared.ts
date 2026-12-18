@@ -127,6 +127,8 @@ export interface PlayerView {
   sprinting: boolean;
   /** How full their sprint bar is, 0 to 1. */
   sprint: number;
+  /** Sliding right now (see slide.ts): low, about half height. */
+  sliding: boolean;
 }
 
 export interface Zone {
@@ -172,7 +174,7 @@ export interface State {
   /**
    * [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, 'pirates' for a
    * cannonball, 'gnome' for a gnome popping on someone, 'kraken' for a tentacle's slam, 'chicken' for
-   * an egg popping, and `on` is
+   * an egg popping, 'zoo' for a zoo animal bumping into someone, and `on` is
    * 'alien:<id>' for an alien, 'gnome:<id>' for a gnome, 'pigeon' for the giant pigeon, or
    * 'tentacle:<id>' for one of the kraken's tentacles.
    */
@@ -267,6 +269,20 @@ export interface State {
   chickenRain: number | null;
   /** [id, x, y, z, yaw, mode]. Mode 0 is flapping down from the sky, 1 strutting about, 2 flapping off after a bump. */
   chickens: [number, number, number, number, number, number][];
+  /**
+   * While escaped zoo animals are on the loose (Suburbs and City): seconds left before the
+   * zookeepers round them up. Null otherwise. See zoo.ts.
+   */
+  zoo: number | null;
+  /**
+   * The zoo animals: [id, x, y, z, yaw, mode]. `id` is the index into ZOO_KINDS (0 the ostrich,
+   * 1 the kangaroo, 2 the gorilla). Mode 0 is bursting in, 1 running about, 2 spooked by a shot.
+   */
+  animals: [number, number, number, number, number, number][];
+  /** Who a zoo animal bumped into this tick: [animal id, who]. Any damage is in `hits`, by 'zoo'. */
+  bumps: [number, string][];
+  /** Zoo animals that were shot this tick, and ran off: [animal id, by]. They can't be hurt. */
+  spooks: [number, string][];
   /** Eggs about to pop: [id, x, y, z, seconds until it pops]. */
   eggs: [number, number, number, number, number][];
   /** Eggs that popped this tick: [x, y, z]. Anyone hurt is in `hits`, by 'chicken'. */
@@ -297,9 +313,10 @@ export type Action =
    * `view` is the server time, in `at` units, that the player's screen was showing.
    * `aiming` is holding the gun up (L2): slower walking, steadier shots.
    * `sprint` is asking to sprint: the server decides whether they are (see sprint.ts).
+   * `crouch` is holding crouch, which slides while sprinting (see slide.ts).
    */
   | {
-    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; sprint?: boolean; n: number; view: number;
+    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; sprint?: boolean; crouch?: boolean; n: number; view: number;
     /** As a ghost: -1 floats down, 1 floats up. */
     rise?: number;
   }

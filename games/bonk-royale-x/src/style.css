@@ -88,6 +88,7 @@
 .nr-zone.is-tsunami { background: #1d6fb8; }
 .nr-zone.is-kraken { background: #7b3aa8; }
 .nr-zone.is-chickens { background: #c9821a; }
+.nr-zone.is-zoo { background: #5f7a2e; }
 .nr-zone.is-disco { background: linear-gradient(90deg, #ff3b6b, #b83bff, #3bb8ff); }
 .nr-zone.is-disco.is-ending { background: #ff3b2f; }
 .nr-zone.is-gravity { background: #3b3f8f; }
@@ -245,6 +246,7 @@
   .nr-wheel-dance { width: 68px; }
 }
 .nr-down { min-width: 64px; }
+.nr-slide { min-width: 64px; background: #ffa94de6; }
 
 /* Green slime from a ghost flying into you, splatted across the screen. client.ts sets its opacity, and
    --drip (0 to 1) as it slides down and drips off. */
