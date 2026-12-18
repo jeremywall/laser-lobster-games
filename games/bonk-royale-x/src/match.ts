@@ -1,3 +1,4 @@
+import { DANCE_STOP_MOVE, isDance } from './dances.ts';
 import { buildArena, canSee, floorAt, groundAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import {
@@ -136,6 +137,8 @@ export interface Fighter extends Body, Flight {
   pieSafe: number;
   /** What they did this fight, for the awards at the end (see awards.ts). */
   tally: Tally;
+  /** The dance they're doing (1 to DANCES.length, see dances.ts), or 0. */
+  dance: number;
 }
 
 /** A ghost's pie, flying in a straight line until it hits someone or something. */
@@ -311,6 +314,9 @@ export class Match {
   private tricks: [string, Trick][] = [];
   /** Tricks played since the last tick, which go out with the next one. */
   private played: [string, Trick][] = [];
+  /** Dances started since the last tick, which go out with the next one. */
+  private danced: [string, number][] = [];
+  private dances: [string, number][] = [];
   /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
   private chestDue: Chest | null = null;
   private looted: [string, number] | null = null;
@@ -329,7 +335,7 @@ export class Match {
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
-      washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, trickAt: 0, pieSafe: 0, tally: newTally(),
+      washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, trickAt: 0, pieSafe: 0, tally: newTally(), dance: 0,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -380,6 +386,25 @@ export class Match {
       id: this.nextId++, owner: id, x: p.x, y: p.y + GHOST_EYE, z: p.z, vx: dx * PIE_SPEED, vy: dy * PIE_SPEED, vz: dz * PIE_SPEED,
       until: this.now + PIE_LASTS,
     });
+  }
+
+  /**
+   * Starts a dance (see dances.ts), or stops one with 0. Only while in the fight or on the
+   * end-of-round screen, standing in it: not floating down, washed along, or out.
+   */
+  dance(id: string, dance: number): void {
+    const p = this.find(id);
+    if (!p) return;
+    if (dance === 0) {
+      p.dance = 0;
+      return;
+    }
+    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || (this.phase !== 'play' && this.phase !== 'done')) return;
+    p.dance = dance;
+    // Let go of the trigger and the stick: a walk sent just before the dance shouldn't stop it.
+    p.firing = false;
+    p.move = [0, 0];
+    this.danced.push([id, dance]);
   }
 
   pickWeapon(id: string, weapon: number): void {
@@ -433,6 +458,8 @@ export class Match {
     this.misses = [];
     this.tricks = this.played;
     this.played = [];
+    this.dances = this.danced;
+    this.danced = [];
 
     if (this.phase === 'pick') {
       if (this.now >= this.phaseEnds - 1e-6 || this.now >= this.allVotedAt + PICK_SETTLE) this.start();
@@ -557,6 +584,8 @@ export class Match {
       const listening = p.inputUntil > this.now;
       // Washed along by the tsunami, or tumbling where it dumped you, you can't walk or jump.
       if (p.washed === 2 && this.now >= p.tumbleUntil) p.washed = 0;
+      // Moving, jumping or being washed away stops a dance.
+      if (p.dance && ((listening && Math.hypot(p.move[0], p.move[1]) > DANCE_STOP_MOVE) || p.jump || p.washed !== 0)) p.dance = 0;
       const pace = p.aiming ? AIM_WALK : 1;
       const [dx, dz] = listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0];
       if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
@@ -618,6 +647,7 @@ export class Match {
       const [x, y, z] = [pie.x + dir[0] * reach, pie.y + dir[1] * reach, pie.z + dir[2] * reach];
       if (victim) {
         victim.pieSafe = this.now + PIE_AGAIN;
+        victim.dance = 0;
         this.splats.push([pie.owner, victim.id]);
         const thrower = this.find(pie.owner);
         if (thrower) thrower.tally.pies++;
@@ -634,7 +664,8 @@ export class Match {
   // --- Shooting ---
 
   private shoot(p: Fighter): void {
-    if (!p.alive || !p.firing) {
+    // No shooting while dancing.
+    if (!p.alive || !p.firing || p.dance) {
       p.nextShot = Math.max(p.nextShot, this.now);
       return;
     }
@@ -1415,6 +1446,8 @@ export class Match {
   /** Shields take hits first, then armor soaks up half of what's left. */
   private hurt(p: Fighter, amount: number, by: string, weapon: number): void {
     if (!p.alive || amount <= 0) return;
+    // Getting hit stops a dance.
+    p.dance = 0;
     p.tally.taken += amount;
     const shooter = weapon >= 0 ? this.find(by) : undefined;
     if (shooter && shooter !== p) shooter.tally.longest = Math.max(shooter.tally.longest, Math.hypot(shooter.x - p.x, shooter.y - p.y, shooter.z - p.z));
@@ -1434,6 +1467,7 @@ export class Match {
 
   private knockOut(p: Fighter, by: string, weapon: number): void {
     p.alive = false;
+    p.dance = 0;
     p.washed = 0;
     p.hp = 0;
     p.firing = false;
@@ -1593,7 +1627,7 @@ export class Match {
         armor: Math.ceil(p.armor),
         weapon: p.weapon,
         owned: p.owned,
-        firing: p.alive && p.firing && this.phase === 'play',
+        firing: p.alive && p.firing && !p.dance && this.phase === 'play',
         gliding: p.gliding,
         kills: p.kills,
         place: p.place,
@@ -1602,6 +1636,7 @@ export class Match {
         washed: p.washed,
         ghost: p.ghost,
         trick: p.ghost ? round(Math.max(0, p.trickAt - this.now)) : 0,
+        dance: p.dance,
       })),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
@@ -1658,6 +1693,8 @@ export class Match {
       splats: this.splats,
       misses: this.misses,
       tricks: this.tricks,
+      // Only dances still going: one stopped in the same tick it started isn't worth a tune.
+      dances: this.dances.filter(([id, dance]) => this.find(id)?.dance === dance),
       awards: this.phase === 'done' ? this.awards : [],
       solo: this.solo,
       test: Object.keys(this.test).length > 0,

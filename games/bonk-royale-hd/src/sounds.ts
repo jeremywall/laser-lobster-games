@@ -327,6 +327,11 @@ export function createSounds(audio: GameAudio): Sounds {
       ding(AWARD_REVEAL, 0.16);
       tone({ from: 1568, at: AWARD_REVEAL + 0.08, lasts: 0.8, volume: 0.07 });
     },
+    /** Someone starts a dance: a bouncy little four-note tune with a cymbal tap. */
+    dance() {
+      tune([523, 659, 784, 1047], 0.09, 0.14, 'square');
+      noise(5000, 9000, 0.12, 0.08);
+    },
     /** Back as a ghost: a wobbly, rising "woooo". */
     ghost: () => spooky(260, 520, 1.1, 0.16),
     /** A ghost drops a gift: a sparkly little chime. */

@@ -215,6 +215,24 @@
 }
 @keyframes nr-trick-ready { 50% { scale: 1.08; } }
 .nr-gift { background: #c77dffe6; color: #fff; }
+.nr-dance { min-width: 64px; font-size: 1.6rem; background: #ffd23fe6; }
+
+/* The dance wheel: four dances in a row, picked with 1–4, a tap, or the d-pad. */
+.nr-wheel {
+  position: absolute; left: 50%; bottom: 26%; translate: -50% 0; display: flex; gap: 10px; padding: 10px;
+  border-radius: 20px; background: #04182acc; pointer-events: auto; z-index: 5;
+}
+.nr-wheel-dance {
+  display: grid; justify-items: center; gap: 2px; width: 84px; padding: 8px 4px; border: 2px solid #ffffff33; border-radius: 14px;
+  background: #ffffff14; color: #fff; cursor: pointer; touch-action: none; font: 400 0.85rem/1.1 'Lilita One', sans-serif;
+}
+.nr-wheel-dance:hover, .nr-wheel-dance:active { border-color: #c6ff3d; background: #c6ff3d26; }
+.nr-wheel-icon { font-size: 1.8rem; line-height: 1.1; }
+.nr-wheel-key { font: 800 0.75rem/1 'Nunito Variable', sans-serif; opacity: 0.75; min-height: 0.75rem; }
+@media (max-width: 700px) {
+  .nr-wheel { gap: 6px; padding: 6px; }
+  .nr-wheel-dance { width: 68px; }
+}
 .nr-down { min-width: 64px; }
 
 /* Cream from a ghost's pie, splatted across the screen. Its opacity is set from client.ts. */

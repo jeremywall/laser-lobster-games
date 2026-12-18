@@ -3,6 +3,7 @@ import type { AbstractMesh, Node } from '@babylonjs/core';
 import { DISCO_BPM } from './disco.ts';
 import { bakeEach, caster, Geo, hsl, moving, part, paint, pbr, pivot, scene, shapes, shine, show, srgb, toWorld } from './engine.ts';
 import type { Vec } from './engine.ts';
+import type { Moves } from './dances.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 export { paint } from './engine.ts';
@@ -127,8 +128,13 @@ export interface PersonModel {
   group: TransformNode;
   /** Turns the arms and weapon to look up or down. */
   aim: TransformNode;
-  /** `dance` is 0 to 1: how much they're dancing, out in a disco storm. */
-  pose(p: { stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number }): void;
+  /**
+   * `dance` is 0 to 1: how much they're dancing, out in a disco storm. `emote` is a dance emote's
+   * pose (see dances.ts), which takes over the whole body and puts the gun away.
+   */
+  pose(p: {
+    stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
+  }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: Vector3): Vector3;
 }
@@ -295,7 +301,7 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0 }) {
+    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0, emote = null }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -315,7 +321,19 @@ export function createPerson(color: string, look: number): PersonModel {
       head.rotation.x = -pitch * 0.4;
       head.rotation.z = groove * 0.2 * Math.sin(beat);
       group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1);
-      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5;
+      group.rotation.x = 0;
+      if (emote) {
+        // A dance emote: the whole body follows it, and the gun is put away.
+        legs.forEach(({ leg, knee }, i) => {
+          leg.rotation.x = -emote.legs[i]!;
+          knee.rotation.x = emote.knees[i]!;
+        });
+        group.position.y = emote.lift;
+        group.rotation.set(emote.tip, emote.turn, emote.lean + hurt * 0.08 * Math.sin(hurt * 20));
+        aim.rotation.set(-emote.arms, emote.armsTwist, emote.armsTilt);
+        head.rotation.set(0, emote.headTurn, emote.headTilt);
+      }
+      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? 0.8 : 0);
       for (const eye of eyes) eye(dt, shake);
       hatTick(dt);
       let gun = guns.get(weapon);
@@ -327,9 +345,9 @@ export function createPerson(color: string, look: number): PersonModel {
       }
       if (held !== gun) {
         if (held) show(held.group, false);
-        show(gun.group, true);
         held = gun;
       }
+      show(gun.group, !emote);
     },
     muzzle(target) {
       if (!held) return toWorld(group, new Vector3(0, 1.4, 0.6), target);

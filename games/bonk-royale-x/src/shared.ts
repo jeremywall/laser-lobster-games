@@ -116,6 +116,8 @@ export interface PlayerView {
   ghost: boolean;
   /** As a ghost, seconds until their next trick (a gift or a pie) is ready: 0 when it is. */
   trick: number;
+  /** The dance they're doing (1 to DANCES.length, see dances.ts), or 0. */
+  dance: number;
 }
 
 export interface Zone {
@@ -270,6 +272,8 @@ export interface State {
   misses: [number, number, number][];
   /** Ghosts' tricks this tick: [ghost, 'gift' or 'pie']. */
   tricks: [string, 'gift' | 'pie'][];
+  /** Dances that started this tick: [who, dance]. Everyone near hears a little tune and sees a burst of music notes. */
+  dances: [string, number][];
   /** The round's funny awards, once it's `done` (see awards.ts); empty before then. */
   awards: Award[];
   /** Started with one player, so it's about surviving rather than winning. */
@@ -296,6 +300,8 @@ export type Action =
   /** As a ghost: drop a gift, or throw a pie the way you're facing. */
   | { trick: 'gift' | 'pie' }
   | { press: 'jump' }
+  /** Start a dance (1 to DANCES.length, see dances.ts), or 0 to stop. */
+  | { dance: number }
   | { weapon: number };
 
 /** The way a yaw and pitch point. A yaw of 0 faces +z. */
