@@ -251,6 +251,27 @@ function lumpy(geometry: THREE.BufferGeometry, amount: number, seed: number): TH
 /** Which way the sun is, from anywhere on the map. */
 const TO_SUN = new THREE.Vector3(55, 95, 35);
 
+/**
+ * The Forest's nightfall (see nightfall.ts): the colours it fades through. Dark blue and cosy,
+ * never black, so everything can still be made out up close.
+ */
+export const NIGHT = {
+  /** The night sky: overhead, at the horizon, and below it. */
+  sky: 0x0a1442, horizon: 0x2b3f86, below: 0x0d1530,
+  /** The sunset sky, at its most orange. */
+  sunsetSky: 0x4f4a9e, sunsetHorizon: 0xff8a45, sunsetBelow: 0x4a3038,
+  /** The fog: deep blue at night, and warm at sunset. */
+  fog: 0x1a2756, sunsetFog: 0xc98063,
+  /** The fog closes in a bit at night, so far things fade into the dark. */
+  fogNear: 22, fogFar: 135,
+  /** The moon's light, which takes over from the sun, and the orange of the low sun at sunset. */
+  moon: 0x9db4ff, moonStrength: 0.55, sunset: 0xff9a55,
+  /** The light from the night sky all round, from above and from the ground. */
+  skyLight: 0x6378c4, groundLight: 0x1c2446, skyLightStrength: 0.95,
+  /** How much the sky still lights shiny things at night, as a share of the day's. */
+  shine: 0.25,
+};
+
 /** A sky that fades from blue overhead to pale at the horizon, and to the ground below it. */
 function createSky(mood: Mood, below = mood.horizon): THREE.Mesh {
   const geometry = new THREE.SphereGeometry(900, 32, 16);
@@ -405,6 +426,11 @@ function surfaceMaterial(surface: Surface, rough = 0.95, tint = true): THREE.Mes
 export interface World {
   group: THREE.Group;
   mood: Mood;
+  /**
+   * The Forest's nightfall: `dark` from 0 (day) to 1 (night), `sunset` how orange the sky is (see
+   * nightfall.ts). Fades the sky, the light, the clouds and the fog in `scene`. Call it every frame.
+   */
+  night(dark: number, sunset: number, scene: THREE.Scene): void;
   /** Keeps the sun's shadows around the player. */
   follow(x: number, z: number): void;
   update(time: number): void;
@@ -1090,9 +1116,84 @@ export function createWorld(arena: Arena, rung: number): World {
   }
   setRung(rung);
 
+  // --- Nightfall ---
+  /** The sunset and night skies over the day's, the stars and the moon: made the first time dusk comes. */
+  let nightSky: { sunset: THREE.Mesh; night: THREE.Mesh; stars: THREE.Points; moon: THREE.Sprite } | null = null;
+  const dayFog = new THREE.Color(mood.horizon);
+  const tint = new THREE.Color();
+  function night(dark: number, sunset: number, scene: THREE.Scene) {
+    if (!nightSky && dark <= 0 && sunset <= 0) return;
+    if (!nightSky) {
+      const sky = (top: number, horizon: number, below: number, radius: number) => {
+        const dome = createSky({ ...mood, sky: top, horizon }, below);
+        dome.geometry.scale(radius / 900, radius / 900, radius / 900);
+        const material = dome.material as THREE.MeshBasicMaterial;
+        material.transparent = true;
+        material.opacity = 0;
+        dome.renderOrder = -3;
+        world.add(dome);
+        return dome;
+      };
+      const starRandom = seeded(arena.seed + 13);
+      const spots: number[] = [];
+      for (let i = 0; i < 500; i++) {
+        const a = starRandom() * Math.PI * 2;
+        const up = 0.08 + Math.pow(starRandom(), 0.7) * 0.92;
+        const flat = Math.sqrt(1 - up * up);
+        spots.push(Math.cos(a) * flat * 840, up * 840, Math.sin(a) * flat * 840);
+      }
+      const starShape = new THREE.BufferGeometry();
+      starShape.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3));
+      const stars = new THREE.Points(starShape, new THREE.PointsMaterial({
+        color: 0xe8eeff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false,
+      }));
+      stars.renderOrder = -2;
+      const moon = glowSprite('#dfe8ff', 70);
+      moon.position.set(-0.45, 0.55, -0.7).setLength(820);
+      moon.material.opacity = 0;
+      moon.renderOrder = -2;
+      world.add(stars, moon);
+      nightSky = {
+        sunset: sky(NIGHT.sunsetSky, NIGHT.sunsetHorizon, NIGHT.sunsetBelow, 870),
+        night: sky(NIGHT.sky, NIGHT.horizon, NIGHT.below, 860),
+        stars, moon,
+      };
+    }
+    const show = (mesh: THREE.Mesh | THREE.Points | THREE.Sprite, opacity: number) => {
+      (mesh.material as THREE.Material).opacity = opacity;
+      mesh.visible = opacity > 0.002;
+    };
+    show(nightSky.sunset, Math.min(1, sunset) * (1 - dark * 0.6));
+    show(nightSky.night, dark);
+    show(nightSky.stars, Math.max(0, dark * 1.4 - 0.4));
+    show(nightSky.moon, Math.max(0, dark * 1.4 - 0.4));
+    // The plain sky's sun sets.
+    const sunGlow = plainSky?.children[1] as THREE.Sprite | undefined;
+    if (sunGlow) sunGlow.material.opacity = 1 - Math.max(dark, sunset * 0.5);
+    // The sun goes orange and low, then the moon takes over, dimmer and blue.
+    sun.color.set(mood.sun).lerp(tint.set(NIGHT.sunset), sunset * 0.8).lerp(tint.set(NIGHT.moon), dark);
+    sun.intensity = 2.4 + (NIGHT.moonStrength - 2.4) * dark;
+    hemi.color.set(mood.horizon).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.3).lerp(tint.set(NIGHT.skyLight), dark);
+    hemi.groundColor.set(mood.ground).lerp(tint.set(NIGHT.groundLight), dark);
+    hemi.intensity = 0.55 + (NIGHT.skyLightStrength - 0.55) * dark;
+    // The clouds go pink at sunset, then dim to dark grey-blue.
+    if (clouds) {
+      const material = clouds.material as THREE.MeshStandardMaterial;
+      material.color.setScalar(1 - 0.75 * dark).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.35);
+      material.emissive.set(cloudsLit ? 0x8d98a6 : 0xdde4ec).multiplyScalar(1 - 0.88 * dark).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.3);
+    }
+    if (scene.fog instanceof THREE.Fog) {
+      scene.fog.color.copy(dayFog).lerp(tint.set(NIGHT.sunsetFog), sunset * 0.7).lerp(tint.set(NIGHT.fog), dark);
+      scene.fog.near = mood.fogNear + (NIGHT.fogNear - mood.fogNear) * dark;
+      scene.fog.far = mood.fogFar + (NIGHT.fogFar - mood.fogFar) * dark;
+    }
+    scene.environmentIntensity = 0.75 * (1 - (1 - NIGHT.shine) * dark);
+  }
+
   return {
     group: world,
     mood,
+    night,
     follow(x, z) {
       // Snap to whole units so shadows don't shimmer as you walk.
       const sx = Math.round(x);

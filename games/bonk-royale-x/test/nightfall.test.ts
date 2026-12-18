@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAP_KINDS } from '../src/arena.ts';
 import { Bot, sightOf } from '../src/bot.ts';
+import { cuesFor } from '../src/cues.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match, TEST_SOON, testPicks } from '../src/match.ts';
 import { darkAt, DUSK, NIGHT_CHANCE, NIGHT_SIGHT, NIGHT_WINDOW, nightMoment, sightIn, sunsetAt } from '../src/nightfall.ts';
@@ -136,6 +137,21 @@ test('it can be forced soon in the Forest, or kept away, from the beta test opti
   assert.ok(match.view().night !== null);
   run(match, DUSK);
   assert.equal(match.darkness(), 1);
+});
+
+test('cues: an owl and crickets for everyone as dusk begins, and only then', () => {
+  const match = clearing('a', 'b');
+  match.nightAt = match.playTime + 1;
+  let heard = 0;
+  let before = match.view();
+  for (let i = 0; i < 20 * 20; i++) {
+    tick(match);
+    const after = match.view();
+    // Even a knocked-out player watching hears it.
+    if (cuesFor(before, after, 'nobody').includes('nightfall')) heard++;
+    before = after;
+  }
+  assert.equal(heard, 1);
 });
 
 test('it can come with the sasquatch and the other surprises', () => {
