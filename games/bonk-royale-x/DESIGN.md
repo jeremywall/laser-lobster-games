@@ -983,22 +983,29 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 
 ### View
 
-You can play in 1st person (the default), looking out of your own eyes with your gun in your
-hands, or in 3rd person, from behind your shoulder, seeing your own body. Switch any time, even
+You can play in 3rd person (the default), from behind and above your shoulder, seeing your own
+body, or in 1st person, looking out of your own eyes with your gun in your hands. Switch any time, even
 mid-fight, with V on the keyboard, △ (Y on Xbox) on a controller, or the "View: 1st person" /
 "View: 3rd person" button beside "Easy controls" in the bottom-left corner, which is also how to
 switch on a touch screen. V and △ pop up a note saying which view you're in (the button says so
-itself), and the device remembers it in `localStorage` (`VIEW_KEY` in `client.ts`). It's only how you see the game: moving, aiming,
+itself), and the device remembers it in `localStorage` (`VIEW_KEY` in `client.ts`). Someone who
+has never picked a view starts in 3rd person; someone who has keeps the one they picked. It's only how you see the game: moving, aiming,
 shots and hits are the same either way.
 
-- **The camera** (`camera.ts`) sits 3.2 units behind your eyes (`THIRD_BACK`), 0.55 over your
-  right shoulder (`THIRD_SIDE`) and 0.35 up (`THIRD_UP`), and swings round with your aim, down
-  behind you as you look up and up as you look down.
-- **The crosshair** stays in the middle. The camera looks at the spot 25 units along your aim
-  (`THIRD_FOCUS`), so there it's spot on; much nearer or further, shots land a little off it
-  (see "Known issues").
+- **The camera** (`camera.ts`) sits 4.3 units behind your eyes (`THIRD_BACK`), 0.55 over your
+  right shoulder (`THIRD_SIDE`) and 1.3 up (`THIRD_UP`), and swings round with your aim, down
+  behind you as you look up and up as you look down. It looks over your head, so you're in the
+  lower part of the screen and your body hides only the ground within about 7 units ahead: you
+  see the ground, pickups and people behind low cover in front of you. It's still over your
+  shoulder, not looking down from above.
+- **The crosshair** stays in the middle. The camera looks at the spot 28 units along your aim
+  (`THIRD_FOCUS`), so there it's spot on; nearer or further, shots land a little off it, but with
+  the crosshair on the middle of someone 5 to 50 units away, the shot still hits them (see
+  "Known issues").
 - **Walls and the ground:** when something's behind you, the camera pulls in to 0.3 units in
-  front of it (`THIRD_GAP`) at once, so it never sees through a wall, and eases back out after.
+  front of it (`THIRD_GAP`) at once, so it never sees through a wall, roof, hill, tree trunk or
+  overhang, and eases back out after (smoothly, never in and out again, as you walk out from
+  under a roof).
   Pulled in nearer than 0.9 units (`THIRD_INSIDE`), your body isn't drawn, so it doesn't fill the
   screen.
 - **Your body** is drawn like everyone else's, holding the weapon you've picked, without a name
@@ -1344,8 +1351,8 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `shared.ts` | `AIM_WALK` / `AIM_STEADY` | aiming with L2: 0.5 of walking speed / 0.4 of the spread and kick |
 | `client.ts` | `AIM_FOV` | aiming with L2 narrows the view to 0.8 of it |
 | `client.ts` | `OFF_ARM`, `OFF_ARM_LENGTH` | which way your left forearm runs back from the gun's front while aiming (down, left and toward you), and how long it is (0.5) |
-| `camera.ts` | `THIRD_BACK` / `THIRD_SIDE` / `THIRD_UP` | the 3rd-person camera: 3.2 behind your eyes / 0.55 to the right / 0.35 up |
-| `camera.ts` | `THIRD_FOCUS` / `THIRD_GAP` / `THIRD_INSIDE` | looks 25 along your aim / stays 0.3 off walls / hides your body nearer than 0.9 |
+| `camera.ts` | `THIRD_BACK` / `THIRD_SIDE` / `THIRD_UP` | the 3rd-person camera: 4.3 behind your eyes / 0.55 to the right / 1.3 up |
+| `camera.ts` | `THIRD_FOCUS` / `THIRD_GAP` / `THIRD_INSIDE` | looks 28 along your aim / stays 0.3 off walls / hides your body nearer than 0.9 |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
 | `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 95 |
@@ -1702,10 +1709,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   trick ring look in Babylon, how many frames they cost on a laptop's built-in graphics, and the easy-controls tap-to-rise are only checked by typechecking and
   the build. A ghost inside a building that throws a pie splats it on the wall it's in.
 
-- **3rd person** has tests (where the camera sits, pulling in at walls, the saved setting and △)
-  but hasn't been played in a browser, on a phone, a Chromebook or with a controller. Shots still
-  go from your eyes, not from where the camera is, so the crosshair is only spot on 25 units away
-  (`THIRD_FOCUS`); up close, shots land a little left of it and a little low. Your eyes can see
+- **3rd person** has tests (the default, where the camera sits, how much ground ahead it shows,
+  the crosshair hitting people 5 to 50 away, pulling in at walls, trees and overhangs, the saved
+  setting and △) but the higher camera hasn't been played in a browser, on a phone, a Chromebook
+  or with a controller. Shots still go from your eyes, not from where the camera is, so the
+  crosshair is only spot on 28 units away (`THIRD_FOCUS`); up close, shots land a little left of
+  it and low (about 0.9 low at 5 units), and far off a little high. Your eyes can see
   over or round something the camera can't, and the other way round. How the camera feels up
   against walls, in tight rooms, under a parachute and when washed about by the tsunami is
   untried.
