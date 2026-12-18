@@ -126,6 +126,12 @@
 .nr-bar.is-hp.is-low .nr-bar-fill { background: linear-gradient(#ff7b6b, #e23b2e); }
 .nr-bar.is-shield .nr-bar-fill { background: linear-gradient(#7fd8ff, #2f9ee8); }
 .nr-bar.is-armor .nr-bar-fill { background: linear-gradient(#ffe27a, #e0a92a); }
+/* The sprint bar: thin, under Health. Only shown while it's draining or refilling; it fades out when full and flashes when empty. */
+.nr-sprint { position: relative; height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; opacity: 0; transition: opacity 0.6s; }
+.nr-sprint.is-shown { opacity: 1; transition: opacity 0.15s; }
+.nr-sprint-fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: linear-gradient(#fff38a, #ffc93d); }
+.nr-sprint.is-empty { animation: nr-sprint-flash 0.4s steps(2, jump-none) infinite; }
+@keyframes nr-sprint-flash { from { background: #ff5a4a; } to { background: #ffffff1f; } }
 .nr-help { padding: 8px 14px; border-radius: 12px; background: #04182acc; font-weight: 800; max-width: 30em; }
 .nr-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .nr-pill {

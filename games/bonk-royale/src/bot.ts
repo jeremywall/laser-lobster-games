@@ -96,6 +96,17 @@ const PAD_DETOUR = 10;
 const LOW_PAD_REACH = 50;
 const LOW_PAD_GOAL = 25;
 
+/**
+ * Why it might sprint: to get back into the zone, to run from danger, or to close in on someone
+ * it's fighting. The share of times it does, for each.
+ */
+type Rush = 'zone' | 'flee' | 'chase';
+const SPRINT_CHANCE: Record<Rush, number> = { zone: 0.8, flee: 0.7, chase: 0.4 };
+/** It only starts a sprint with at least this much bar, so it doesn't stutter on a nearly empty one. */
+const SPRINT_MIN = 0.35;
+/** It sprints to close in on someone only when they're this much further than it likes. */
+const CHASE_GAP = 12;
+
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -135,6 +146,12 @@ export class Bot {
   private danceUntil = 0;
   /** Whether it's had its chance to dance for winning. */
   private celebrated = false;
+  /** Heading for safety, out of the zone. */
+  private outside = false;
+  /** Why it's in a hurry this tick, if it is; and the last reason, and whether it chose to sprint for it. */
+  private rush: Rush | null = null;
+  private lastRush: Rush | null = null;
+  private keen = false;
 
   constructor(id: string, random: () => number = Math.random) {
     this.id = id;
@@ -202,7 +219,29 @@ export class Bot {
       fire = this.wantsToShoot(match, watched);
     }
     const move = this.steer(match, me, aim[0]);
-    match.input(this.id, move, aim, fire, 0, match.madeAt);
+    const sprint = this.wantsToSprint(me, fire);
+    // Running away or back to the zone, it turns to face where it's going, so it can sprint there.
+    if (sprint && this.rush !== 'chase' && (move[0] !== 0 || move[1] !== 0)) {
+      aim = [Math.atan2(move[0], move[1]), 0];
+      fire = false;
+    }
+    match.input(this.id, move, aim, fire, 0, match.madeAt, false, 0, sprint);
+  }
+
+  /**
+   * Whether it asks to sprint this tick: only when it's in a hurry, and not every time. It
+   * follows the same bar as everyone, and when the bar runs out it lets go, so it can press again
+   * once it's refilled a bit. It never sprints while shooting, which would stop the sprint anyway.
+   */
+  private wantsToSprint(me: Fighter, fire: boolean): boolean {
+    const rush = this.rush;
+    if (rush !== this.lastRush) {
+      this.lastRush = rush;
+      this.keen = rush !== null && this.random() < SPRINT_CHANCE[rush];
+    }
+    if (!rush || !this.keen || me.sprint.spent || me.gliding || me.rising) return false;
+    if (rush === 'chase' && fire) return false;
+    return me.sprint.on || me.sprint.bar >= SPRINT_MIN;
   }
 
   private startDance(match: Match): void {
@@ -269,7 +308,8 @@ export class Bot {
     const dancing = (p: Point) => disco > (Math.max(0, far(p, zone) - zone.r) / WALK_SPEED) * 1.5 + DISCO_HURRY;
     const safe = (p: Point, margin: number) => far(p, centre) < Math.max(4, zone.nr - margin)
       || (zone.wait > 20 && far(p, zone) < zone.r - margin) || dancing(p);
-    if (!safe(me, 4)) {
+    this.outside = !safe(me, 4);
+    if (this.outside) {
       // Head for safety before anything else.
       this.goal = { x: centre.x + (me.x - centre.x) * 0.3, z: centre.z + (me.z - centre.z) * 0.3 };
       this.goalUntil = this.now + 2;
@@ -393,7 +433,10 @@ export class Bot {
     const goal = this.goal && this.viaPad(match, me, this.goal);
     let heading: number | null = goal ? Math.atan2(goal.x - me.x, goal.z - me.z) : null;
     const target = this.target;
-    if (target && match.phase === 'play' && this.play >= this.shootFrom) {
+    const fighting = !!target && match.phase === 'play' && this.play >= this.shootFrom;
+    this.rush = this.outside && heading !== null && !fighting ? 'zone' : null;
+    let flee = false;
+    if (fighting) {
       // Sidestep back and forth, keeping a comfortable distance.
       if (this.now > this.strafeUntil) {
         this.strafe = -this.strafe;
@@ -405,6 +448,7 @@ export class Bot {
       const ideal = Math.min(spec.range * 0.6, 30);
       const distance = far(target, me);
       if (distance > ideal + 5) heading = facing + this.strafe * 0.6;
+      if (distance > ideal + CHASE_GAP) this.rush = 'chase';
       else if (distance < ideal - 5) heading = facing + Math.PI - this.strafe * 0.6;
       else heading = facing + this.strafe * (Math.PI / 2);
     }
@@ -412,11 +456,15 @@ export class Bot {
     const squatch = match.squatch;
     if (squatch && match.phase === 'play' && far(squatch, me) < FLEE_REACH) {
       heading = Math.atan2(me.x - squatch.x, me.z - squatch.z) + this.strafe * 0.35;
+      flee = true;
     }
     // And it keeps out of reach of gnomes, which are slower than it is.
     const gnome = match.phase === 'play'
       ? match.gnomes.find((g) => g.mode !== 2 && far(g, me) < GNOME_BACK_OFF && Math.abs(g.y - me.y) < 2) : undefined;
-    if (gnome) heading = Math.atan2(me.x - gnome.x, me.z - gnome.z) + this.strafe * 0.35;
+    if (gnome) {
+      heading = Math.atan2(me.x - gnome.x, me.z - gnome.z) + this.strafe * 0.35;
+      flee = true;
+    }
     const dodge = this.dodge(match, me);
     if (dodge !== null) heading = dodge;
     // It runs from where a cannonball is about to land.
@@ -424,16 +472,21 @@ export class Bot {
       && far(b.to, me) < CANNON_DODGE && Math.abs(b.to.y - me.y) < 3);
     if (ball) {
       heading = far(ball.to, me) > 0.3 ? Math.atan2(me.x - ball.to.x, me.z - ball.to.z) : Math.atan2(-me.x, -me.z);
+      flee = true;
     }
     // It runs from a wobbling egg before it pops. Chickens themselves are harmless, so it ignores them.
     const egg = match.eggs.find((e) => far(e, me) < EGG_DODGE && Math.abs(e.y - me.y) < 3);
-    if (egg) heading = far(egg, me) > 0.3 ? Math.atan2(me.x - egg.x, me.z - egg.z) : facing + Math.PI;
+    if (egg) {
+      heading = far(egg, me) > 0.3 ? Math.atan2(me.x - egg.x, me.z - egg.z) : facing + Math.PI;
+      flee = true;
+    }
     // A kraken's tentacles reach almost everywhere, so it just runs from where one is about to slam.
     if (match.kraken && match.phase === 'play') {
       const slam = match.kraken.tentacles.find((t) => t.mode === 3 && far({ x: t.tx, z: t.tz }, me) < SLAM_DODGE);
       if (slam) {
         const d = far({ x: slam.tx, z: slam.tz }, me);
         heading = d > 0.3 ? Math.atan2(me.x - slam.tx, me.z - slam.tz) : Math.atan2(-me.x, -me.z);
+        flee = true;
       }
     }
     // With a tsunami coming, it heads for high ground: up the nearest hill ahead of the wave, and
@@ -449,10 +502,15 @@ export class Bot {
         else if (me.y < TSUNAMI_DEPTH) {
           const hill = highGround(arena, me, wave.side, front);
           heading = hill ? Math.atan2(hill.x - me.x, hill.z - me.z) : wave.side + Math.PI;
+          flee = true;
         }
       }
     }
-    if (heading === null) return [0, 0];
+    if (flee) this.rush = 'flee';
+    if (heading === null) {
+      this.rush = null;
+      return [0, 0];
+    }
     if (this.now < this.unstickUntil) heading += this.unstickTurn * Math.PI / 2;
 
     const way = findWay(arena, me, heading);

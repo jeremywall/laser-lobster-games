@@ -40,6 +40,8 @@ import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, L
 import { floatGhost, GHOST_DELAY, ghostStart, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, touches } from './ghost.ts';
 import { newTally, pickAwards } from './awards.ts';
 import type { Award, Tally } from './awards.ts';
+import { newSprint, SPRINT_PACE, stepSprint } from './sprint.ts';
+import type { Sprint } from './sprint.ts';
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
@@ -137,6 +139,9 @@ export interface Fighter extends Body, Flight {
   tally: Tally;
   /** The dance they're doing (1 to DANCES.length, see dances.ts), or 0. */
   dance: number;
+  /** Asking to sprint, and their sprint bar (see sprint.ts). */
+  wantSprint: boolean;
+  sprint: Sprint;
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -328,6 +333,7 @@ export class Match {
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
+      wantSprint: false, sprint: newSprint(),
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -341,7 +347,9 @@ export class Match {
     if (this.players.every((p) => this.votes.has(p.id)) && this.allVotedAt === Infinity) this.allVotedAt = this.now;
   }
 
-  input(id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number, aiming = false, rise = 0): void {
+  input(
+    id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number, aiming = false, rise = 0, sprint = false,
+  ): void {
     const p = this.find(id);
     if (!p) return;
     p.seen = n;
@@ -351,6 +359,7 @@ export class Match {
     p.pitch = clamp(aim[1], -1.45, 1.45);
     p.firing = fire;
     p.aiming = aiming;
+    p.wantSprint = sprint;
     p.rise = Number.isFinite(rise) ? clamp(rise, -1, 1) : 0;
     p.inputUntil = this.now + INPUT_LASTS;
     p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
@@ -513,7 +522,7 @@ export class Match {
     this.players.forEach((p, i) => {
       const a = turn + (i / this.players.length) * Math.PI * 2;
       const spot = nearestFree(arena, Math.sin(a) * ring, Math.cos(a) * ring, 1);
-      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, rising: false, padReady: 0, yaw: a + Math.PI, past: [] });
+      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, rising: false, padReady: 0, yaw: a + Math.PI, past: [], sprint: newSprint() });
     });
     // Only some games have an invasion, of one, two or three UFOs.
     this.ufoAt = ufoMoment(this.random);
@@ -568,7 +577,11 @@ export class Match {
       if (p.washed === 2 && this.now >= p.tumbleUntil) p.washed = 0;
       // Moving, jumping or being washed away stops a dance.
       if (p.dance && ((listening && Math.hypot(p.move[0], p.move[1]) > DANCE_STOP_MOVE) || p.jump || p.washed !== 0)) p.dance = 0;
-      const pace = p.aiming ? AIM_WALK : 1;
+      // Sprinting goes faster, until the bar runs out. Aiming, firing, floating down, dancing or
+      // being washed along stops it.
+      const blocked = p.aiming || p.firing || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0;
+      const sprinting = stepSprint(p.sprint, listening && p.wantSprint, blocked, listening ? p.move : [0, 0], p.yaw, DT);
+      const pace = sprinting ? SPRINT_PACE : p.aiming ? AIM_WALK : 1;
       const [dx, dz] = listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0];
       if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
@@ -593,7 +606,7 @@ export class Match {
       }
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
-      if (!listening) p.firing = p.aiming = false;
+      if (!listening) p.firing = p.aiming = p.wantSprint = false;
     } else if (p.ghost && p.inputUntil > this.now) {
       floatGhost(arena, p, p.move, p.rise, DT);
     }
@@ -1606,6 +1619,8 @@ export class Match {
         slime: p.ghost ? round(Math.max(0, p.slimeAt - this.now)) : 0,
         slimed: p.alive ? round(Math.max(0, p.slimeSafe - this.now)) : 0,
         dance: p.dance,
+        sprinting: p.alive && p.sprint.on,
+        sprint: round(p.sprint.bar),
       })),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),

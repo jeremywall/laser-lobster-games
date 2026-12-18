@@ -349,6 +349,10 @@ export function createSounds(audio: GameAudio): Sounds {
     },
     drop: () => noise(300, 1500, 1.2, 0.25),
     land: () => tone({ from: 150, to: 60, lasts: 0.2, volume: 0.45 }),
+    /** A quick soft footfall, played with every stride while you sprint. */
+    footstep: () => noise(700, 150, 0.06, 0.1),
+    /** Your sprint bar ran out: a short puff of breath. */
+    winded: () => noise(2400, 700, 0.35, 0.08),
     hit: () => tone({ wave: 'square', from: 1400, lasts: 0.05, volume: 0.09 }),
     hurt() {
       tone({ from: 220, to: 90, lasts: 0.16, volume: 0.4 });

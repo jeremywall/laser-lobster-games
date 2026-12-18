@@ -17,7 +17,8 @@ export type Cue =
   | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers'
   | 'ghost' | 'gift' | 'slime' | 'slimed' | 'slimeReady'
   | 'award'
-  | 'dance';
+  | 'dance'
+  | 'footstep' | 'winded';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;

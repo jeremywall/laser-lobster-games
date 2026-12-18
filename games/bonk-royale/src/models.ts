@@ -160,10 +160,12 @@ export interface PersonModel {
   aim: THREE.Group;
   /**
    * `dance` is 0 to 1: how much they're dancing, out in a disco storm. `emote` is a dance emote's
-   * pose (see dances.ts), which takes over the whole body and puts the gun away.
+   * pose (see dances.ts), which takes over the whole body and puts the gun away. `sprint` is 0 to
+   * 1: how much they're sprinting, for a longer stride, a bigger arm swing and a lean forward.
    */
   pose(p: {
     stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
+    sprint?: number;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: THREE.Vector3): THREE.Vector3;
@@ -323,11 +325,14 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0, emote = null }) {
+    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0 }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const swing = Math.sin(stride * 1.7) * pace * 0.75;
+      // Sprinting takes longer strides, so the legs swing further and a little less often.
+      const run = airborne ? 0 : sprint * pace;
+      const cycle = (stride * 1.7) / (1 + sprint * 0.25);
+      const swing = Math.sin(cycle) * pace * 0.75 * (1 + run * 0.5);
       // Dancing: a bounce on every beat, hips swaying and a knee bend, the gun waved side to side.
       const beat = (now / 1000) * (DISCO_BPM / 60) * Math.PI;
       const groove = airborne ? 0 : dance;
@@ -345,7 +350,10 @@ export function createPerson(color: string, look: number): PersonModel {
       head.rotation.y = 0;
       head.rotation.z = groove * 0.2 * Math.sin(beat);
       group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1);
-      group.rotation.x = 0;
+      // Sprinting: leaning into it, with the arms (and the gun in them) pumping in time with the legs.
+      group.rotation.x = run * 0.16;
+      aim.rotation.x += Math.sin(cycle) * run * 0.3;
+      aim.rotation.z += Math.cos(cycle) * run * 0.18;
       if (emote) {
         // A dance emote: the whole body follows it, and the gun is put away.
         legs.forEach(({ leg, knee }, i) => {

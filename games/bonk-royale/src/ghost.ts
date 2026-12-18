@@ -10,16 +10,16 @@
  */
 import { groundAt, HALF, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
-import { WALK_SPEED } from './physics.ts';
+import { SPRINT_SPEED } from './sprint.ts';
 
 // Change these to tune ghosts. Times are in seconds, distances in units.
 /** How long after the puff of smoke you come back as a ghost. Until then you watch, as before. */
 export const GHOST_DELAY = 1.5;
 /**
  * How fast a ghost floats across the ground: a bit faster than sprinting, so it slowly gains on a
- * sprinter and easily catches a walker. Keep it just above the sprint speed.
+ * sprinter and easily catches a walker. It follows SPRINT_SPEED (sprint.ts), staying just above it.
  */
-export const GHOST_SPEED = WALK_SPEED * 1.65;
+export const GHOST_SPEED = SPRINT_SPEED * 1.1;
 /** How fast it floats up or down. */
 export const GHOST_RISE = 10;
 /** The lowest and highest it floats, over the ground. It starts at the lowest, low enough to fly into someone standing. */
