@@ -162,6 +162,16 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
   edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
 - **Landing** never hurts, from any height.
+- **How people walk:** everyone (you, other players and bots) steps in time with how fast they
+  go, so their feet stay put on the ground. Each step lifts the knee and bends it, straightens it
+  to plant the heel, and pushes off the back foot, with the boot tipping at the ankle. The body
+  bobs (lowest as each foot plants), sways over the planted foot and leans a little into the
+  way they're going, and the hips and shoulders twist against each other. The gun stays where
+  they aim, nodding and swaying a little with each step. Going backwards plays the steps
+  backwards; going sideways turns the legs up to about 57° toward the way they're going and
+  swings them across for the rest, while the upper body keeps facing the aim. Standing, walking
+  and sprinting blend smoothly with speed; stopping gives a little dip of the knees, and standing
+  still they breathe. In the air, the legs tuck up instead.
 - **Hills:** you walk up and down them at the same speed as on the flat, with your feet on the
   ground the whole way, so you can jump from anywhere on a slope. Hills block shots and hide
   people behind them, so the top of one sees further and the far side is cover.
@@ -194,7 +204,8 @@ console battle royale's (see "Controls").
   refilling, fades out once it's full, and flashes red while it's empty.
 - **Feel:** while you sprint the view widens by 6° (`SPRINT_FOV`), the gun in your hands bobs
   faster, you hear quick footsteps, and a light puff of dust kicks up at your feet. Everyone sees
-  sprinters take longer strides with a bigger arm swing, lean forward, and kick up dust.
+  sprinters take longer, bouncier strides, with both feet off the ground between steps, a bigger
+  arm swing, a lean forward, and dust.
 
 ### Bounce pads
 
@@ -1585,6 +1596,10 @@ which is dropped last, to the top, which is dropped first:
 | `world.ts` | `CHUNK` | 105 (grass tuft ranges are in "Quality tuning") |
 | `sprint.ts` | `SPRINT_SPEED` / `SPRINT_LASTS` / `SPRINT_REST` / `SPRINT_REFILL` | 13.5 a second / a full bar lasts 4 s / refills 0.75 s after you stop / empty to full in 6 s |
 | `sprint.ts` | `SPRINT_FORWARD` / `SPRINT_MOVING` | sprint counts within about 55° of where you face (cosine 0.57) / with the stick pushed 0.3 |
+| `gait.ts` | `LEG_LENGTH` / `MAX_SWING` / `SWING_SPEED` | 0.92 / legs swing up to 0.82 forward and back / about two thirds of that at 5 a second (0.68 walking, 0.76 sprinting) |
+| `gait.ts` | `DUTY_STILL` / `DUTY_DROP` / `DUTY_SPRINT` | a foot's on the ground 0.62 of a stride, 0.02 less for each unit a second, down to 0.33 (0.44 walking: about 6.8 steps a second; 0.35 sprinting: about 7.4) |
+| `gait.ts` | `KNEE_LIFT` / `BOB` / `BODY_SPEED` | the knee bends 1.0 in the air at walking speed / the body bobs 0.035 / full size at 9 a second, 1.5 times sprinting |
+| `gait.ts` | `LEG_TURN` / `TELEPORT_SPEED` | legs turn up to 1.0 (about 57°) toward the way you go / faster than 40 a second is a teleport, not a run |
 | `controls.ts` | `DOUBLE_TAP_MS` / `TOUCH_SPRINT_EDGE` | a double-tap of forward is within 300 ms / the touch thumb sprints 0.95 of the way out |
 | `client.ts` | `SPRINT_FOV` / `SPRINT_STEP` | sprinting widens the view 6° / a footstep and a puff of dust every 0.24 s |
 | `bot.ts` | `SPRINT_CHANCE` / `SPRINT_MIN` / `CHASE_GAP` | bots sprint into the zone 80%, from danger 70%, to close in 40% of the time / with 0.35 of a bar / 12 past their liked distance |
@@ -1876,6 +1891,15 @@ which is dropped last, to the top, which is dropped first:
   fall to the bottom and rattle about when they run or get hit, and a hat in their colour, by
   their place in the lobby: a helmet with goggles, a propeller beanie (it spins), a party hat,
   a viking helmet, a cowboy hat or a chef's hat. Hats are only for show and don't change hits.
+- **Walking** (`gait.ts`): each browser keeps a `Gait` for every person it draws, stepped each
+  frame in `createActor` with how far they moved and which way they face (`stepGait`).
+  `createPerson`'s `pose` reads the legs (`legPose`) and body (`bodyPose`) from it. A foot is
+  planted for the first `dutyAt(speed)` share of its stride and slides straight back under the
+  hip at the body's speed, so `strideLength` is twice `reachAt(speed)` over that share. The legs
+  turn (rotation.y, three.js order `'YXZ'`, which is Babylon's own) toward the way they're going
+  by up to `LEG_TURN`, with `back` switching only well past sideways so strafing doesn't
+  flicker. It's all rotations of the parts already there, plus one ankle pivot a leg for the
+  boot; no extra meshes. Bonk Royale and Bonk Royale X have the same `gait.ts`.
 - **Guns** are metal with bright toy-coloured bits: orange tips, grips and stripes.
 - **Aliens and the UFOs** (`createAlien` and `createUfo` in `models.ts`) are built from simple
   shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
@@ -1958,6 +1982,12 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **The walk** (#229) has tests (the step rate against speed, planted feet not sliding, backwards
+  and sideways) and was looked at in a headless browser as still frames through a stride, from
+  the side and from behind, walking, sprinting, backwards, sideways and standing, in both Bonk
+  Royale and Bonk Royale X. It hasn't been played: how it looks in motion, on hills, landing, in
+  the tsunami and for other players arriving over the network is untried. Strafing, the legs swing
+  across each other and can pass through each other for a moment.
 - **Quality levels** (#215) have tests (where Auto starts on each kind of device, the levels,
   the step-down order, slow frames and hitches, the saved setting and climbing back up) but
   haven't been seen or played in a browser, or tried on a real Chromebook or phone: the Lenovo
