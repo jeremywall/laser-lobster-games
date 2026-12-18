@@ -198,7 +198,7 @@
   .nr-slots { pointer-events: auto; }
 }
 
-/* A ghost's trick ring: it fills up until the next gift or pie is ready (--charge, 0 to 1, from client.ts). */
+/* A ghost's trick ring: it fills up until the ghost can slime again (--charge, 0 to 1, from client.ts), and shows the gift's countdown. */
 .nr-trick {
   position: absolute; left: 50%; bottom: 22%; translate: -50% 0; width: 86px; aspect-ratio: 1; border-radius: 50%;
   display: grid; place-content: center; justify-items: center; pointer-events: none;
@@ -209,6 +209,9 @@
 }
 .nr-trick-icon { font-size: 1.6rem; line-height: 1; }
 .nr-trick-text { font: 400 0.9rem/1.1 'Lilita One', sans-serif; white-space: nowrap; }
+.nr-trick-gift { font: 400 0.75rem/1.1 'Lilita One', sans-serif; white-space: nowrap; opacity: 0.7; }
+.nr-trick-gift.is-ready { opacity: 1; }
+.nr-gift.is-waiting { opacity: 0.5; }
 .nr-trick.is-ready {
   background: radial-gradient(circle, #04182acc 58%, transparent 60%), conic-gradient(#c6ff3d 360deg, #c6ff3d 0);
   animation: nr-trick-ready 1.2s ease-in-out infinite;
@@ -235,16 +238,20 @@
 }
 .nr-down { min-width: 64px; }
 
-/* Cream from a ghost's pie, splatted across the screen. Its opacity is set from client.ts. */
-.nr-cream {
-  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+/* Green slime from a ghost flying into you, splatted across the screen. client.ts sets its opacity, and
+   --drip (0 to 1) as it slides down and drips off. */
+.nr-slime {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; translate: 0 calc(var(--drip, 0) * 18%);
   background:
-    radial-gradient(circle at 30% 40%, #fffbf0 0 11%, transparent 12%),
-    radial-gradient(circle at 62% 32%, #fff6e0 0 9%, transparent 10%),
-    radial-gradient(circle at 48% 58%, #fffbf0 0 16%, transparent 17%),
-    radial-gradient(circle at 72% 64%, #fff6e0 0 8%, transparent 9%),
-    radial-gradient(circle at 22% 70%, #fffbf0 0 7%, transparent 8%),
-    radial-gradient(circle at 50% 50%, #fffbf088 0 30%, transparent 55%);
+    radial-gradient(ellipse 7% 16% at 26% 52%, #4fe02c 0 60%, transparent 62%),
+    radial-gradient(ellipse 5% 12% at 66% 46%, #4fe02c 0 60%, transparent 62%),
+    radial-gradient(circle at 30% 40%, #6dff45 0 11%, transparent 12%),
+    radial-gradient(circle at 62% 32%, #58f034 0 9%, transparent 10%),
+    radial-gradient(circle at 48% 58%, #6dff45 0 16%, transparent 17%),
+    radial-gradient(circle at 72% 64%, #58f034 0 8%, transparent 9%),
+    radial-gradient(circle at 22% 70%, #6dff45 0 7%, transparent 8%),
+    radial-gradient(circle at 50% 50%, #5cff3a88 0 30%, transparent 55%);
+  filter: drop-shadow(0 6px 0 #2a9a1488);
 }
 
 /* The funny awards at the end of a round: small cards under the result, all at once, wrapping onto

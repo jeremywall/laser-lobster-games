@@ -6,7 +6,7 @@
  * - Cross jumps. Square is reload, which only makes a joke. Triangle switches 1st and 3rd person.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  * - D-pad up opens the dance wheel; with it open, d-pad up, right, down and left pick dances 1 to 4.
- * - As a ghost: ✕ held floats up and ○ held floats down, R2 throws a pie, □ drops a gift, and
+ * - As a ghost: ✕ held floats up and ○ held floats down, □ drops a gift (they slime players by flying into them), and
  *   L1 or R1 watches someone else (see ghost.ts).
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A,
