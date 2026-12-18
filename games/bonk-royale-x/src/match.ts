@@ -38,6 +38,7 @@ import {
 } from './chickens.ts';
 import type { Chicken, Egg } from './chickens.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
+import { darkAt, nightMoment } from './nightfall.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import { floatGhost, GHOST_DELAY, ghostStart, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, touches } from './ghost.ts';
 import { newTally, pickAwards } from './awards.ts';
@@ -161,7 +162,7 @@ export interface Drop {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity or zoo breakout (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity, zoo breakout or nightfall (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -190,6 +191,8 @@ export interface TestPicks {
   gravity?: boolean;
   /** Whether a Suburbs or City game has escaped zoo animals. If it does, they burst in TEST_SOON seconds in. */
   zoo?: boolean;
+  /** Whether a Forest game has nightfall. If it does, dusk starts TEST_SOON seconds in. */
+  night?: boolean;
 }
 
 /** Reads the test options the server passed on. Anything it doesn't know plays normally. */
@@ -219,6 +222,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.gravity === 'always') picks.gravity = true;
   if (options.zoo === 'never') picks.zoo = false;
   else if (options.zoo === 'always') picks.zoo = true;
+  if (options.night === 'never') picks.night = false;
+  else if (options.night === 'always') picks.night = true;
   return picks;
 }
 
@@ -290,6 +295,8 @@ export class Match {
   zooAt = Infinity;
   /** Seconds into the fight that they burst in, once they have. */
   private zooSince: number | null = null;
+  /** Seconds into the fight that dusk starts in the Forest: Infinity in games without nightfall. Tests can set it. */
+  nightAt = Infinity;
   /** Players who don't come back as ghosts when they're knocked out: the bots. */
   readonly noGhosts = new Set<string>();
   /** The bots, who lose ties for awards to people. */
@@ -572,8 +579,10 @@ export class Match {
     // And only some Suburbs and City games have escaped zoo animals. Rolled last, so adding it
     // didn't change the other surprises' rolls.
     this.zooAt = zooMoment(kind, this.random);
+    // And only some Forest games have nightfall. Rolled after the zoo, so adding it didn't change the rest.
+    this.nightAt = nightMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo, night } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -588,6 +597,7 @@ export class Match {
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     if (zoo !== undefined) this.zooAt = zoo && (kind === 'suburbs' || kind === 'city') ? TEST_SOON : Infinity;
+    if (night !== undefined) this.nightAt = night && kind === 'forest' ? TEST_SOON : Infinity;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -595,6 +605,21 @@ export class Match {
   /** Gravity right now, as a share of normal: below 1 only while low gravity is on (see gravity.ts). */
   gravity(): number {
     return this.phase === 'play' ? gravityAt(this.playTime - this.lowGravityAt) : 1;
+  }
+
+  /**
+   * How dark it is, from 0 (day) to 1 (night): only in Forest games with nightfall, from dusk on.
+   * Once night falls it stays for the rest of the game, through the end screen too.
+   */
+  darkness(): number {
+    return this.phase === 'pick' || this.phase === 'ready' ? 0 : darkAt(this.playTime - this.nightAt);
+  }
+
+  /** When dusk began, in `at` units, once it has; null before, and in games without it. */
+  private nightView(): number | null {
+    const since = this.playTime - this.nightAt;
+    if (this.phase === 'pick' || this.phase === 'ready' || !(since >= 0)) return null;
+    return Math.round(this.madeAt - since * 1000);
   }
 
   private moveFighter(p: Fighter): void {
@@ -1802,6 +1827,7 @@ export class Match {
       bounces: this.bounces,
       shrugs: this.shrugs,
       lowGravity: this.lowGravityView(),
+      night: this.nightView(),
       tsunami: this.tsunamiView(),
       washes: this.washes,
       kraken: this.krakenLeft(),

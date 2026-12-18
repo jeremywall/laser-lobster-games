@@ -52,6 +52,8 @@ and server entry are gone; its rules were the same as these all along. Bonk Roya
   beyond the health and shield it gives (see "The disco storm").
 - **Low gravity** changes how everyone moves for a while, but never hurts anyone or ends the game
   (see "Low gravity").
+- **Nightfall** never hurts anyone, never counts toward winning and never ends the game (see
+  "Nightfall").
 - **Ghosts** (players already knocked out) never count as standing and never change who wins
   (see "Ghosts").
 
@@ -977,6 +979,50 @@ game as any other surprise.
 - **Others:** the zone doesn't bother them, aliens and gnomes ignore them and the aliens' lasers
   fly through them, and low gravity doesn't change how they run or hop.
 
+### Nightfall
+
+A surprise in about **1 Forest game in 3** (`NIGHT_CHANCE`). Other maps never have it. Whether it
+comes and when are picked at random when the map is built (`nightMoment` in `nightfall.ts`),
+after all the other surprises, so adding it didn't change their rolls. It can come in the same
+game as the sasquatch and any of the any-map surprises.
+
+- **When:** dusk starts at a random moment between 30 s and 200 s into the fight
+  (`NIGHT_WINDOW`) and takes 10 s (`DUSK`): the sky turns orange, then deep blue. After that it's
+  night **for the rest of the game**, the end screen too. It never comes back to day.
+- **Heads-up:** as dusk starts, everyone hears a soft owl's "hoo, hoo-hoooo" over a chorus of
+  crickets, and sees "🌙 Night is falling…".
+- **Looks** (`night.ts`, and `night` in `world.ts`): dark blue and cosy, never black.
+  - **The sky:** over the first third of dusk an orange-pink sunset sky fades in over the day's
+    (`sunsetAt`), then a deep blue night sky over that (`NIGHT` in `world.ts`), with 500 stars and
+    a soft pale moon. The plain sky's sun sets. The clouds go pink, then dim to dark grey-blue.
+  - **The light:** the sun goes orange, then hands over to a dim blue moonlight (0.55, from 2.4),
+    still casting shadows. The light from the sky all round turns blue and a little stronger
+    (0.95), so everything up close can still be made out. Shiny things reflect a quarter as much
+    sky, and the gun in your hands is lit a cooler, dimmer blue. The fog turns deep blue and
+    closes in, from 35–170 to 22–135 units, so far things fade into the dark.
+  - **Fireflies** drift in clusters through the trees and clearings: 90 clusters of 9 spread over
+    the Forest from its seed (`FIREFLY_CLUSTERS`, `FIREFLIES_EACH`), 0.5–3 up, each blinking on
+    its own and wandering a couple of units round its cluster. They're soft yellow-green points
+    and fade out between 60 and 110 units away (`FIREFLY_FADE`). Under each cluster a soft
+    yellow-green glow lies on the ground, tilted to the hill, out to 70 units from you
+    (`POOL_RANGE`). None of it is a real light. **At Low** the glow on the ground is left out;
+    the fireflies and the night stay.
+  - **People** get a faint glow round them, a soft sprite in a pale tint of their colour:
+    brightest close up and down to a quarter of that 80 units away (`personGlow`). Trees and
+    walls still hide it, so you can sneak about, but nobody is invisible. Name tags are drawn the
+    same as by day, so they stay readable.
+  - **Muzzle flashes** are 1.8 times as big at night, and (with `fireLights`, High) their real
+    light is twice as bright, reaches half as far again and lasts a little longer, so shooting
+    gives you away. Your own shot's light in front of you is brighter too.
+  - **Things that already glow** stand out: pickups' rings, the zone's wall, bounce pads' rings,
+    UFO lights and the disco storm are unlit, so they keep their colour in the dark. The
+    sasquatch's eyes glow yellow.
+  - **The minimap** works as normal.
+- **Bots** see less far at night: they notice people and aliens within 70% of the usual 75 units
+  (`NIGHT_SIGHT`), so about 52, easing down through dusk. Closer than that they see you as well
+  as by day.
+- **Fair:** it never hurts anyone, never counts toward winning and never ends the game.
+
 ## Test options (beta only)
 
 On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
@@ -984,8 +1030,8 @@ the host sees a **🧪 Test options** panel in Bonk Royale's details panel, abov
 sees it, and on play.laserlobster.com it isn't there and the server ignores any test options a
 browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` reads them.
 
-Map comes first. The events that only happen on some maps (Sasquatch, Giant pigeon, Pirate ship,
-Gnome uprising, Tsunami, Kraken and Zoo animals) are hidden until one of their maps is picked, so
+Map comes first. The events that only happen on some maps (Sasquatch, Nightfall, Giant pigeon,
+Pirate ship, Gnome uprising, Tsunami, Kraken and Zoo animals) are hidden until one of their maps is picked, so
 with Normal vote only Map, UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
 leaves them out of the game, and the server ignores them too (`needs` in the manifest).
 
@@ -994,6 +1040,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 | Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, only shown with the Forest as the map. Never keeps it away. |
+| Nightfall | Random (default), Never, Always | Always starts dusk `TEST_SOON` (10 s) into the fight (full night 10 s later), only shown with the Forest as the map. Never keeps it day. |
 | Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), only shown with the Island as the map. Never keeps it away. |
 | Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), only shown with the City as the map. Never keeps it away. |
 | Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, only shown with the Suburbs as the map. Never keeps them asleep. |
@@ -1260,6 +1307,10 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   a pad within 50 units (`LOW_PAD_REACH`) when where they're heading is more than 25 away
   (`LOW_PAD_GOAL`).
 
+- **Nightfall:** they see less far in the dark: 70% as far (`NIGHT_SIGHT`, about 52 units
+  instead of 75), so they're fair, not blind. In tests a bot ignores someone 60 away at night
+  and still spots someone 40 away, and a whole Forest bot game at night plays to the end.
+
 With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
 
 ## Sounds
@@ -1334,6 +1385,8 @@ the next to work out what happened:
 - low gravity starting (a dreamy swoop up with twinkly bells, heard by everyone) and ending (a
   deep, heavy thunk, heard by everyone). Both play when the state's `at` passes the moment,
   so they're on time for everyone.
+- nightfall starting (a soft owl's "hoo, hoo-hoooo" over a chorus of chirping crickets, heard by
+  everyone)
 
 Some sounds come from elsewhere:
 
@@ -1545,7 +1598,7 @@ which is dropped last, to the top, which is dropped first:
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm, forced low gravity or forced zoo animals turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm, forced low gravity, forced zoo animals or forced nightfall turn up (beta test options) |
 | `match.ts` | `SHOVE_STEP` | 0.5: a knock back that moves you further than this in a tick is split into steps this long, so it can't carry you through a wall |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
@@ -1623,6 +1676,14 @@ which is dropped last, to the top, which is dropped first:
 | `gravity.ts` | `LOW_GRAVITY_CHANCE` / `LOW_GRAVITY_WINDOW` / `LOW_GRAVITY_LASTS` | 1 in 3 games, any map / 30–200 s into the fight / 30 s |
 | `gravity.ts` | `LOW_GRAVITY` / `LOW_GRAVITY_EASE` / `LOW_GRAVITY_NOTICE` | a third of normal / 1 s each way / told to browsers 1 s ahead |
 | `gravity.ts` | `LOW_ROCKET_REACH` | 1.5 (rockets fly 300) |
+| `nightfall.ts` | `NIGHT_CHANCE` / `NIGHT_WINDOW` / `DUSK` | 1 in 3 Forest games / 30–200 s into the fight / 10 s |
+| `nightfall.ts` | `NIGHT_SIGHT` | 0.7 (bots notice people about 52 away, not 75) |
+| `night.ts` | `FIREFLY_CLUSTERS` / `FIREFLIES_EACH` / `FIREFLY_SPREAD` / `FIREFLY_HEIGHT` | 90 / 9 / 3.5 / 0.5–3 up |
+| `night.ts` | `FIREFLY_SIZE` / `FIREFLY_FADE` / `FIREFLY_COLOR` | 0.7 / 60–110 away / yellow-green |
+| `night.ts` | `POOL_SIZE` / `POOL_STRENGTH` / `POOL_RANGE` | 8 across / 0.28 / out to 70 |
+| `night.ts` | `PERSON_GLOW` / `PERSON_GLOW_FAR` / `PERSON_GLOW_FADE` | 0.5 / a quarter, far away / over 80 |
+| `world.ts` | `NIGHT` | the night's colours, fog (22–135), moonlight and sky light |
+| `client.ts` | `NIGHT_FLASH` / `NIGHT_FLASH_LIGHT` | flashes 1.8× as big / their light 2× as bright at night |
 | `physics.ts` | `LOW_PAD_TOP` | 2 (a pad tops out about 54 up) |
 | `zoo.ts` | `ZOO_CHANCE` / `ZOO_MAPS` / `ZOO_WINDOW` / `ZOO_LASTS` | 1 in 4 games / Suburbs and City / 30–200 s into the fight / 60 s |
 | `zoo.ts` | `ZOO_AWAY` / `ZOO_BURST` / `ZOO_TURN_EVERY` / `ZOO_ZONE_SLACK` | 30 / 1.2 s / 3–6 s / 4 |
@@ -1841,6 +1902,13 @@ which is dropped last, to the top, which is dropped first:
   state carries `lowGravity`: when it starts, in `at` units, from 1 s before it starts
   (`LOW_GRAVITY_NOTICE`) until just after it's over, or null. The start and end toasts and sounds
   play when `at` passes the start, and the start plus `LOW_GRAVITY_LASTS`.
+- **Nightfall** is in `nightfall.ts`: when it comes (`nightMoment`, Forest only), how dark it is
+  any moment into it (`darkAt`, easing over `DUSK`, then 1 for good) and how orange the sky is
+  (`sunsetAt`). `Match.darkness()` gives bots how dark it is now (`sightOf` in `bot.ts` scales how
+  far they see by it); it stays 1 on the end screen. Each state carries `night`: when dusk began,
+  in `at` units, from then to the end of the game, or null. Browsers work out how dark it is from
+  that on their own clock, so it's smooth and the same for everyone; the toast and the owl play
+  when it first shows up.
 - **Drops** carry a speed and fall until they land (`moveDrops`), then stay put.
 - **Bounce pads** are in the arena (`pads`, with `padAt` in `arena.ts`). The bounce itself is
   `stepFlight` in `physics.ts`, shared by the server and your browser: it walks you, packs the
@@ -1991,6 +2059,13 @@ which is dropped last, to the top, which is dropped first:
 - **The sasquatch** (`createSasquatch` in `models.ts`) is about 45 simple shapes in shared
   materials, built the first time it comes out. Its swing, roll, swipe and roar are worked out
   from how far it's moved and what the server says it's doing.
+- **Nightfall** (`night.ts`, and `night` in `world.ts`) changes no meshes in the world: two
+  extra sky domes (the sunset's and the night's), the stars (one cloud of 500 points) and the
+  moon are made the first time dusk comes, and the sun, the sky light, the fog, the clouds and the
+  reflections fade every frame from how dark it is. The fireflies are one cloud of 810 points,
+  made with the Forest, drawn by a small shader that moves and blinks them on the graphics card;
+  the glows on the ground are one instanced mesh of 90 squares, faded by distance; each person's
+  glow is one sprite. No real lights are added, so nothing changes the shaders mid-fight.
 - **The giant pigeon** (`createPigeon` in `models.ts`) is about 27 simple shapes in shared
   materials, built 1 tall and scaled up, the first time it comes. Its wings, tucked feet and
   cooing are worked out from its stage: beating while it flies (faster when it panics), lifting
@@ -2219,6 +2294,10 @@ which is dropped last, to the top, which is dropped first:
   some roofs too easy to reach, and the floaty and thunk sounds are untried. Prediction is tested
   against the server's own steps; real lag of more than 1 s could make a jump across the start
   land a little off, which is blended in like any other correction.
+- **Nightfall** has been checked by tests, typechecking and the build, and drawn in a headless browser (software graphics) at dusk and at night, which is how its colours were picked. It
+  hasn't been played, heard or seen on a real device. The frame rate on a phone or a Chromebook at Low hasn't been measured with the beta FPS counter; the fireflies and their glow are one draw each, and Low already leaves out the glow on the ground. Whether bots seeing 70% as far is
+  fair, whether the night is too dark or not dark enough on a dim screen, and the owl and cricket
+  sound are untried.
 - **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
   haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
   (size, colours, against a bright sky) is untried.

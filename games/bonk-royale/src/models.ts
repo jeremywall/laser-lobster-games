@@ -873,6 +873,8 @@ export interface SasquatchModel {
    * `roar` is 1 while it roars. Call it every frame.
    */
   pose(p: { stride: number; pace: number; swipe: number; roar: number; time: number }): void;
+  /** How much its eyes glow, 0 to 1: in the Forest's night they shine yellow. */
+  eyes(level: number): void;
 }
 
 /**
@@ -917,10 +919,15 @@ export function createSasquatch(): SasquatchModel {
   part(head, ball, shaggy, [0, 0.38, 0.34], [0.32, 0.07, 0.11]);
   part(head, ball, sole, [0, 0.2, 0.45], [0.09, 0.07, 0.06]);
   const mouth = part(head, ball, black, [0, 0.07, 0.4], [0.13, 0.035, 0.05]);
+  // At night its eyes glow: a bright yellow shine over each one, brighter than white so it blooms.
+  const shine = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe56a).multiplyScalar(2.5), transparent: true, opacity: 0, depthWrite: false });
+  const glints: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     part(head, ball, white, [side * 0.13, 0.29, 0.41], [0.1, 0.1, 0.06]);
     part(head, ball, black, [side * 0.12, 0.27, 0.46], [0.045, 0.045, 0.03]);
+    glints.push(part(head, ball, shine, [side * 0.13, 0.29, 0.43], [0.105, 0.105, 0.06]));
   }
+  for (const g of glints) g.visible = false;
 
   // Long, thick arms that hang nearly to its knees, with big hands.
   const arms = [-1, 1].map((side) => {
@@ -950,6 +957,10 @@ export function createSasquatch(): SasquatchModel {
       if (swipe > 0) right!.rotation.x = swipe > 0.6 ? -2.8 * ((1 - swipe) / 0.4) : -2.8 + 2.4 * (1 - swipe / 0.6);
       head.rotation.x = -roar * 0.5 + Math.sin(time * 1.3) * 0.05;
       mouth.scale.y = 0.035 + roar * 0.1 + (swipe > 0 ? 0.05 : 0);
+    },
+    eyes(level) {
+      shine.opacity = Math.min(1, level * 0.9);
+      for (const g of glints) g.visible = level > 0.05;
     },
   };
 }

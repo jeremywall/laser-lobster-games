@@ -859,6 +859,8 @@ export interface SasquatchModel {
    * `roar` is 1 while it roars. Call it every frame.
    */
   pose(p: { stride: number; pace: number; swipe: number; roar: number; time: number }): void;
+  /** How much its eyes glow, 0 to 1: in the Forest's night they shine yellow. */
+  eyes(level: number): void;
 }
 
 /**
@@ -920,8 +922,22 @@ export function createSasquatch(): SasquatchModel {
   });
 
   bakeEach(group);
+  // At night its eyes glow: a bright yellow shine over each one, brighter than white so it blooms.
+  // Made after baking, so they can fade in on their own.
+  const shineLook = shine('glowing eyes', 0xffe56a, { bright: 2.5, alpha: 0, fog: false });
+  const glints = [-1, 1].map((side) => {
+    const glint = shapes.sphere(1, 10).mesh('glowing eye', shineLook, head);
+    glint.position.set(side * 0.13, 0.29, 0.43);
+    glint.scaling.set(0.105, 0.105, 0.06);
+    glint.setEnabled(false);
+    return glint;
+  });
   return {
     group,
+    eyes(level) {
+      shineLook.alpha = Math.min(1, level * 0.9);
+      for (const g of glints) if (g.isEnabled(false) !== level > 0.05) g.setEnabled(level > 0.05);
+    },
     pose({ stride, pace, swipe, roar, time }) {
       const swing = Math.sin(stride * 0.9) * pace;
       legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.7; });

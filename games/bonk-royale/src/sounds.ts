@@ -485,6 +485,20 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(500, 60, 0.25, 0.35);
     },
     /**
+     * Dusk in the Forest: a soft owl's "hoo, hoo-hoooo" over a chorus of crickets chirping in
+     * little trills. Cosy rather than scary. Heard by everyone.
+     */
+    nightfall() {
+      hoot(0.1, 400, 360, 0.45, 0.2);
+      hoot(0.75, 420, 390, 0.22, 0.16);
+      hoot(1.0, 410, 330, 0.8, 0.2);
+      for (let i = 0; i < 9; i++) {
+        const at = 0.3 + i * 0.42 + (i % 3) * 0.05;
+        const pitch = i % 2 ? 4300 : 4700;
+        for (let k = 0; k < 4; k++) tone({ wave: 'sine', from: pitch, to: pitch * 0.97, at: at + k * 0.045, lasts: 0.03, volume: 0.025 });
+      }
+    },
+    /**
      * The tsunami appears on the horizon: a cartoon warning siren wailing up and down three times,
      * with a low wash of surf under it. Heard by everyone.
      */
