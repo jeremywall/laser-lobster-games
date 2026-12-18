@@ -14,6 +14,7 @@ import { EGG_BLAST } from './chickens.ts';
 import { isUp, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
 import type { Tentacle } from './kraken.ts';
 import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_SPEED, tsunamiStage } from './tsunami.ts';
+import { SLIDE_COST } from './slide.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -246,7 +247,9 @@ export class Bot {
    */
   private wantsToSlide(me: Fighter, sprint: boolean): boolean {
     if (me.slide.on) return this.now < this.slideUntil;
-    if (!sprint || !me.sprint.on || this.rush === 'chase' || me.slide.cooldown > 0 || this.random() >= SLIDE_CHANCE) return false;
+    // Only with bar to spare, so a slide doesn't leave it too little to sprint on.
+    if (!sprint || !me.sprint.on || this.rush === 'chase' || me.slide.cooldown > 0 || me.sprint.bar < SPRINT_MIN + SLIDE_COST) return false;
+    if (this.random() >= SLIDE_CHANCE) return false;
     this.slideUntil = this.now + this.between(...SLIDE_HOLD);
     return true;
   }
@@ -264,7 +267,8 @@ export class Bot {
     }
     if (!rush || !this.keen || me.sprint.spent || me.gliding || me.rising) return false;
     if (rush === 'chase' && fire) return false;
-    return me.sprint.on || me.sprint.bar >= SPRINT_MIN;
+    // Mid-slide it keeps holding sprint, so it sprints on afterwards.
+    return me.sprint.on || me.slide.on || me.sprint.bar >= SPRINT_MIN;
   }
 
   private startDance(match: Match): void {

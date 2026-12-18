@@ -1,7 +1,7 @@
 import type { Arena } from './arena.ts';
 import { floorAt } from './arena.ts';
 import { floatGhost } from './ghost.ts';
-import { isGrounded, JUMP, stepFlight } from './physics.ts';
+import { isGrounded, JUMP, stepFlight, stepsFor } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import type { PlayerView } from './shared.ts';
 import { holdSprint, jumpOut, newSlide, slideAfter, stepSlide } from './slide.ts';
@@ -86,7 +86,13 @@ export class Self {
    */
   step(move: [number, number], dt: number, now: number, pads: boolean, gravity = 1, wash?: (body: Body) => void): number {
     const from = { ...this.body };
-    const pad = stepFlight(this.arena, this.body, this.flight, move[0], move[1], dt, now / 1000, pads, gravity);
+    // Split up just as the server splits it (see stepsFor), so jumps land when the server's do.
+    const steps = stepsFor(move[0], move[1], dt);
+    let pad = -1;
+    for (let i = 0; i < steps; i++) {
+      const hit = stepFlight(this.arena, this.body, this.flight, move[0], move[1], dt / steps, now / 1000, pads, gravity);
+      if (pad < 0) pad = hit;
+    }
     const { body } = this;
     slideAfter(this.slide, Math.hypot(body.x - from.x, body.z - from.z), body.y - from.y, isGrounded(this.arena, body), dt, gravity);
     wash?.(this.body);

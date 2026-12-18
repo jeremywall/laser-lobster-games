@@ -46,7 +46,7 @@ import { newSprint, SPRINT_PACE, stepSprint } from './sprint.ts';
 import type { Sprint } from './sprint.ts';
 import { holdSprint, jumpOut, newSlide, SLIDE_EYE, SLIDE_HEIGHT, slideAfter, stepSlide } from './slide.ts';
 import type { Slide } from './slide.ts';
-import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
+import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
   AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
@@ -93,8 +93,6 @@ export const ZONE_DRIFT = 74;
 const ZONE_FINAL_HURTS = 6.25;
 
 const DT = TICK_MS / 1000;
-/** The furthest anyone moves in one go across the ground; bigger moves in a tick are split up. */
-const SHOVE_STEP = 0.5;
 
 export interface Fighter extends Body, Flight {
   id: string;
@@ -634,7 +632,7 @@ export class Match {
       const [fromX, fromY, fromZ] = [p.x, p.y, p.z];
       // A strong shove (a pigeon's gust) carries you a few units a tick: take it in short steps
       // so it can't carry you through a wall or fence. Plain walking is always one step.
-      const steps = Math.max(1, Math.ceil((Math.hypot(mx, mz) * WALK_SPEED * DT) / SHOVE_STEP));
+      const steps = stepsFor(mx, mz, DT);
       let pad = -1;
       for (let i = 0; i < steps; i++) {
         // Bounce pads only work once the fight is on.
