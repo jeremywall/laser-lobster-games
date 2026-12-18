@@ -125,8 +125,6 @@ interface Rule {
 /** In order of how notable they are: the first ones are picked, and shown, first. */
 const RULES: Rule[] = [
   { kind: 'bonk', score: (e) => (e.kills >= 1 ? e.kills : null) },
-  // The first one knocked out: the shortest time lasted.
-  { kind: 'speedrun', score: (e) => (e.alive ? null : Math.round(e.tally.lasted)), fewest: true },
   { kind: 'kraken', score: (e) => (e.by === 'kraken' ? Math.max(1, e.tally.slams) : null) },
   { kind: 'eggs', score: (e) => (e.tally.eggs >= 1 ? e.tally.eggs : null) },
   { kind: 'aliens', score: (e) => (e.tally.aliens >= 1 ? e.tally.aliens : null) },
@@ -135,6 +133,8 @@ const RULES: Rule[] = [
   { kind: 'squatch', score: (e) => (e.tally.swipes >= 1 ? e.tally.swipes : null) },
   { kind: 'surf', score: (e) => (e.tally.washes >= 1 ? e.tally.washes : null) },
   { kind: 'gnomes', score: (e) => (e.tally.gnomes >= 1 ? e.tally.gnomes : null) },
+  // The first one knocked out: the shortest time lasted.
+  { kind: 'speedrun', score: (e) => (e.alive ? null : Math.round(e.tally.lasted)), fewest: true },
   { kind: 'flyer', score: (e) => (e.tally.pads >= 1 ? e.tally.pads : null) },
   { kind: 'glider', score: (e) => (e.tally.air >= GLIDER_AIR ? Math.round(e.tally.air) : null) },
   { kind: 'tank', score: (e) => (e.alive && e.tally.taken >= TANK_TAKEN ? Math.round(e.tally.taken) : null) },
