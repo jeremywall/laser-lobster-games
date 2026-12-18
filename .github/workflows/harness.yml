@@ -69,9 +69,13 @@ jobs:
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "branch=harness/issue-$number" >> "$GITHUB_OUTPUT"
-          # New games and features are big, open-ended jobs: they get Opus. The rest get Sonnet.
+          # A model: label picks the model for this issue. Without one, new games and features
+          # (big, open-ended jobs) get Opus, and the rest get Sonnet.
           labels=$(gh issue view "$number" --json labels --jq '[.labels[].name] | join(",")')
           case ",$labels," in
+            *,model:fable,*) model=claude-fable-5-2 ;;
+            *,model:opus,*) model=claude-opus-5-5 ;;
+            *,model:sonnet,*) model=claude-sonnet-5-5 ;;
             *,ticket:new-game,*|*,ticket:feature,*) model=claude-opus-5-5 ;;
             *) model=claude-sonnet-5-5 ;;
           esac
