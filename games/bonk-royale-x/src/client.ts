@@ -33,7 +33,7 @@ import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
-import { GHOST_EYE, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
+import { GHOST_EYE, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
 } from './kraken.ts';
@@ -1785,12 +1785,11 @@ export const game: ClientGame<State, Action> = {
     let weapon = 0;
     let serverWeapon = 0;
     let watching: string | null = null;
-    /** Our own ghost, once we're back as one, and whether we're floating it or watching someone else. */
+    /** Our own ghost, once we're back as one. A ghost just floats: it never watches anyone. */
     let ghostSelf: GhostSelf | null = null;
-    let ghostMode: 'float' | 'watch' = 'float';
     /** When we came back as a ghost, in page time (ms): the banner says so for a few seconds. */
     let ghostSince = 0;
-    const floating = () => !!ghostSelf && ghostMode === 'float';
+    const floating = () => !!ghostSelf;
     /** As a ghost, when we can next drop a gift and slime someone, in page time (ms), and whether we've played the slime's "ready" sound. */
     let giftReadyAt = 0;
     let slimeReadyAt = 0;
@@ -1848,12 +1847,8 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       if (ghostSelf && latest?.phase === 'play') {
-        // A ghost: swapping watches someone else, and jumping (or firing, see moveCamera) floats again.
-        if (press === 'gift' || (press === 'reload' && floating())) dropGift();
-        else if (press === 'next' || press === 'prev') {
-          ghostMode = 'watch';
-          watchNext(press === 'prev' ? -1 : 1);
-        } else if (press === 'jump' && ghostMode === 'watch') ghostMode = 'float';
+        // A ghost just floats: only the gift does anything here (watching others is gone).
+        if (press === 'gift' || press === 'reload') dropGift();
         return;
       }
       if (press === 'gift') return;
@@ -1863,8 +1858,8 @@ export const game: ClientGame<State, Action> = {
       }
       if (!latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return;
       if (!self) {
-        // Out of the game: these watch someone else instead.
-        if (press === 'jump' || press === 'next') watchNext();
+        // Out of the game: these watch someone else instead (but not while a ghost is on its way).
+        if ((press === 'jump' || press === 'next') && mayWatch(!!ghostSelf, solo, latest.phase)) watchNext();
         return;
       }
       const dry = latest.players.find((p) => p.id === me)?.washed === 0;
@@ -2730,11 +2725,8 @@ export const game: ClientGame<State, Action> = {
         }
         return;
       }
-      // Out of the game: watch someone else from behind. As a ghost, Fire floats again instead.
-      if (pressed) {
-        if (ghostSelf && state.phase === 'play') ghostMode = 'float';
-        else watchNext();
-      }
+      // Out of the game: watch someone else from behind.
+      if (pressed && mayWatch(!!ghostSelf, solo, state.phase)) watchNext();
       if (!watching || !others.has(watching)) {
         watching = others.has(mine.by) ? mine.by : null;
         if (!watching) watchNext();
@@ -2856,7 +2848,7 @@ export const game: ClientGame<State, Action> = {
       fireButton.hidden = ghosting;
       danceButton.hidden = !canDance();
       setText(jumpButton, ghosting ? 'Up' : 'Jump');
-      setText(swapButton, ghostSelf && state.phase === 'play' ? 'Watch' : 'Swap');
+      swapButton.hidden = !!ghostSelf;
       // Slime covers the screen and blurs the view for a moment, then drips off.
       const slimy = clamp((slimeUntil - now) / (SLIME_SPLAT * 1000), 0, 1);
       const covered = slimy > 0 ? Math.min(1, slimy * 2.5).toFixed(2) : '0';
@@ -2901,14 +2893,10 @@ export const game: ClientGame<State, Action> = {
         return 'WASD moves, hold Shift to sprint, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, B dances.';
       }
       if (state.phase === 'play' && ghostSelf) {
-        if (ghostMode === 'watch') {
-          return controls.pad ? '✕ or R2 floats again, L1 and R1 watch someone else.' : touch ? 'Jump floats again, Watch for someone else.'
-            : 'Space or Fire floats again, Q and E watch someone else.';
-        }
-        if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift, R1 watches.';
-        if (easy) return 'Up and down float, left and right turn. Tap Space to rise, hold it to sink. Fly into players to slime them. G drops a gift, E watches.';
-        if (touch) return 'Left thumb floats, Up and Down rise and sink. Fly into players to slime them. 🎁 drops a gift, Watch watches.';
-        return 'WASD floats, Space up, C or Shift down. Fly into players to slime them. G drops a gift, E watches.';
+        if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';
+        if (easy) return 'Up and down float, left and right turn. Tap Space to rise, hold it to sink. Fly into players to slime them. G drops a gift.';
+        if (touch) return 'Left thumb floats, Up and Down rise and sink. Fly into players to slime them. 🎁 drops a gift.';
+        return 'WASD floats, Space up, C or Shift down. Fly into players to slime them. G drops a gift.';
       }
       if (state.phase !== 'play' || !self) return '';
       return state.clock > GAME_SECONDS - 15 ? 'Grab weapons and gear! Stay inside the zone.' : '';
@@ -2927,7 +2915,7 @@ export const game: ClientGame<State, Action> = {
         if (floating()) {
           return performance.now() - ghostSince < 4000 ? ["👻 You're a ghost!", `Knocked out by ${by}. You came #${mine.place}.`] : ['', ''];
         }
-        const watch = !watching ? '' : ghostSelf ? `Watching ${nameOf(watching)}.`
+        const watch = !watching ? '' : !mayWatch(false, solo, state.phase) ? `Watching ${nameOf(watching)}.`
           : `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.`;
         return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
       }
@@ -3214,7 +3202,6 @@ export const game: ClientGame<State, Action> = {
           const haunting = mine.ghost && !!arena && (state.phase === 'play' || state.phase === 'done');
           if (haunting && !ghostSelf) {
             ghostSelf = new GhostSelf(arena!, mine);
-            ghostMode = 'float';
             ghostSince = now;
             watching = null;
             slack = { x: 0, y: 0, z: 0 };
