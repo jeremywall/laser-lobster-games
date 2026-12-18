@@ -411,9 +411,9 @@ export interface World {
   /** Light from the whole sky, for shiny things to reflect. Free it when the map goes. */
   environment(renderer: THREE.WebGLRenderer): THREE.Texture;
   /**
-   * Switches off what's above this rung of the quality ladder (see quality.ts), straight away.
-   * Things the map was built without stay off, except the plain sky and clouds, which are made
-   * when needed; anything else comes back with the next map.
+   * Draws at this rung of the quality ladder (see quality.ts), straight away. Shadows, the sky
+   * and the clouds follow it either way; grass, wind and the sea's extras only come back on if
+   * the map was built with them, and otherwise wait for the next map.
    */
   setRung(rung: number): void;
 }
@@ -438,11 +438,9 @@ export function createWorld(arena: Arena, rung: number): World {
     leaves: surfaces.leaves(), boards: surfaces.boards(),
   };
 
-  // The plain sky is made the first time it's needed.
-  const hdSky = built('hdSky') ? createHdSky(mood) : null;
+  // Each sky is made the first time it's needed (see setRung).
+  let hdSky: THREE.Mesh | null = null;
   let plainSky: THREE.Group | null = null;
-  if (hdSky) world.add(hdSky);
-  else world.add(plainSky = createPlainSky(mood));
   /**
    * Map pieces, with how close you must be for each to be drawn. Anything solid goes out to the
    * fog, where it's fully hidden anyway, so cover never vanishes, even through the scope.
@@ -461,9 +459,9 @@ export function createWorld(arena: Arena, rung: number): World {
     world.add(mesh);
   };
   const toSun = TO_SUN;
-  let clouds = built('clouds') ? createClouds(arena.seed + 12, built('litClouds')) : null;
-  let cloudsLit = built('litClouds');
-  if (clouds) world.add(clouds);
+  // Made in setRung.
+  let clouds: THREE.Mesh | null = null;
+  let cloudsLit = false;
 
   // --- The ground ---
   const height = (x: number, z: number) => groundAt(arena, x, z);
@@ -1061,30 +1059,30 @@ export function createWorld(arena: Arena, rung: number): World {
   }
   world.add(sun, sun.target, hemi);
 
-  /** The rung it's drawn at now: never above the one it was built for. */
+  /** The rung it's drawn at now. */
   let now = rung;
   function setRung(next: number) {
-    now = Math.min(next, rung);
+    now = next;
     const on = (step: Parameters<typeof has>[1]) => has(now, step);
+    // These can come and go at any time.
     setShadows(on('shadows') ? (on('bigShadows') ? 'big' : 'normal') : 'none');
-    wind.strength.value = on('wind') ? 1 : 0;
-    ripples.value = on('sea') ? 0.6 : 0;
-    if (foam) foam.visible = on('sea');
-    if (hdSky && !on('hdSky')) {
-      hdSky.visible = false;
-      if (!plainSky) world.add(plainSky = createPlainSky(mood));
-    }
-    if (clouds && (!on('clouds') || (cloudsLit && !on('litClouds')))) {
+    if (on('hdSky') && !hdSky) world.add(hdSky = createHdSky(mood));
+    if (!on('hdSky') && !plainSky) world.add(plainSky = createPlainSky(mood));
+    if (hdSky) hdSky.visible = on('hdSky');
+    if (plainSky) plainSky.visible = !on('hdSky');
+    if (clouds && (!on('clouds') || cloudsLit !== on('litClouds'))) {
       world.remove(clouds);
       disposeAll(clouds);
       clouds = null;
-      if (on('clouds')) {
-        // The lit clouds swap for plain ones.
-        cloudsLit = false;
-        clouds = createClouds(arena.seed + 12, false);
-        world.add(clouds);
-      }
     }
+    if (on('clouds') && !clouds) {
+      cloudsLit = on('litClouds');
+      world.add(clouds = createClouds(arena.seed + 12, cloudsLit));
+    }
+    // These switch off, but only come back on if the map was built with them.
+    wind.strength.value = on('wind') ? 1 : 0;
+    ripples.value = on('sea') ? 0.6 : 0;
+    if (foam) foam.visible = on('sea');
     for (const t of tuftChunks) {
       t.mesh.count = !thick || on('thickGrass') ? t.all : Math.round(t.all * THIN_TUFTS);
       t.part.range = !on('tufts') ? -Infinity : thick && on('thickGrass') ? TUFT_RANGE : THIN_TUFT_RANGE;
@@ -1118,7 +1116,7 @@ export function createWorld(arena: Arena, rung: number): World {
     setRung,
     environment(renderer) {
       const room = new THREE.Scene();
-      room.add(hdSky && has(now, 'hdSky') ? createHdSky(mood, mood.ground) : createPlainSky(mood, mood.ground, 400, 800));
+      room.add(has(now, 'hdSky') ? createHdSky(mood, mood.ground) : createPlainSky(mood, mood.ground, 400, 800));
       const maker = new THREE.PMREMGenerator(renderer);
       const target = maker.fromScene(room, 0.02);
       maker.dispose();
