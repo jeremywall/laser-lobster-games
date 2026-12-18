@@ -284,7 +284,7 @@ export class Bot {
   private lootNear(match: Match, me: Fighter): Point | null {
     const arena = match.arena!;
     const wants = (kind: PickupKind) => {
-      if (kind === 'health') return me.hp < 80;
+      if (kind === 'health' || kind === 'gift') return me.hp < 80;
       if (kind === 'shield') return me.shield < MAX_SHIELD;
       if (kind === 'armor') return me.armor < MAX_ARMOR;
       return !hasWeapon(me.owned, WEAPONS.indexOf(kind));

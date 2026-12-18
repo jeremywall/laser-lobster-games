@@ -48,8 +48,9 @@ export function spreadOf(spec: WeaponSpec, aiming: boolean): number {
 export const ROCKET_SPEED = 45;
 export const BLAST_RADIUS = 5.5;
 
-export type PickupKind = 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor';
-export const PICKUPS: PickupKind[] = ['shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor'];
+/** A 'gift' is the small health pack a ghost drops (see ghost.ts). Only ghosts leave them. */
+export type PickupKind = 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift';
+export const PICKUPS: PickupKind[] = ['shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift'];
 /** How much a health, shield, or armor pickup gives. */
 export const BOOST = { health: 40, shield: 25, armor: 25 } as const;
 
@@ -91,6 +92,10 @@ export interface PlayerView {
   seen: number;
   /** 0 dry, 1 being washed along by the tsunami, 2 tumbling where it dumped them. Unless dry, they can't walk or jump. */
   washed: number;
+  /** Knocked out and back as a ghost, floating about (see ghost.ts). Never `alive`. */
+  ghost: boolean;
+  /** As a ghost, seconds until their next trick (a gift or a pie) is ready: 0 when it is. */
+  trick: number;
 }
 
 export interface Zone {
@@ -237,6 +242,14 @@ export interface State {
   cracks: [number, number, number][];
   /** Chickens that vanished in a puff of feathers this tick: [x, y, z]. */
   puffs: [number, number, number][];
+  /** Ghosts' pies in the air: [id, x, y, z]. */
+  pies: [number, number, number, number][];
+  /** Pies that hit someone this tick: [ghost who threw it, who it hit]. Their screen is covered in cream for PIE_SPLAT. */
+  splats: [string, string][];
+  /** Pies that missed and splatted on something this tick: [x, y, z]. */
+  misses: [number, number, number][];
+  /** Ghosts' tricks this tick: [ghost, 'gift' or 'pie']. */
+  tricks: [string, 'gift' | 'pie'][];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */
@@ -253,7 +266,13 @@ export type Action =
    * `view` is the server time, in `at` units, that the player's screen was showing.
    * `aiming` is holding the gun up (L2): slower walking, steadier shots.
    */
-  | { move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; n: number; view: number }
+  | {
+    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; n: number; view: number;
+    /** As a ghost: -1 floats down, 1 floats up. */
+    rise?: number;
+  }
+  /** As a ghost: drop a gift, or throw a pie the way you're facing. */
+  | { trick: 'gift' | 'pie' }
   | { press: 'jump' }
   | { weapon: number };
 
