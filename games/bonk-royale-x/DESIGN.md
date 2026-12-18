@@ -63,6 +63,8 @@ draw few of them. These are the rules; break one and a laptop loses many frames 
 - **Shadows are redrawn every other frame** (`SHADOW_EVERY`). Pickups and pads cast none.
 - **The awards draw nothing in 3D:** they're an HTML card over the game, with no blur behind
   it (`backdrop-filter` over the canvas would cost every frame).
+- **Dances add at most two draws:** a dancer is the same baked player with its joints turned,
+  and the music notes are two meshes of copies, not a sprite each (see "How it's built").
 - **Ghosts are baked** like people, share one frozen material per colour, and cast no shadow;
   a gift's purple flash borrows an always-on flash light (see "X, kept fast" under "How it's built").
 - **The map's chunks are 210 units** (HD: 105), so the map is 4 chunks and fewer draws.
@@ -395,6 +397,35 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
 - **Fair:** ghosts are never `alive`, so they never count as standing, can't win, and don't change
   anyone's place. A gift is less than one health pack and a pie does no damage, so ghosts can't
   decide a game. There's no option to turn them off.
+
+### Dance emotes
+
+Short cartoon dances (`dances.ts`) to show off, celebrate and tease each other. They're just
+for fun: they never help or hurt anyone.
+
+- **The dances** (`DANCES`), each a 2 s loop (`DANCE_LOOP`):
+  1. 🐰 **Happy bounce:** hopping on every beat with arms up and waving, head bobbing.
+  2. 🤖 **Robot:** stiff moves that snap from pose to pose, arms and head turning opposite ways.
+  3. 🌀 **Spin:** a full twirl on one foot with arms out, then a pose.
+  4. 🕺 **Wiggle:** a floss-style wiggle, hips one way and arms the other, fast.
+- **Picking one:** open the dance wheel (B, the 💃 button, or d-pad ↑) and pick with 1–4, a
+  tap, a click, or the d-pad (↑ → ↓ ←). It shows the four dances with their key, and closes by
+  itself after 4 s (`WHEEL_LASTS` in `client.ts`) or on any other key. See "Controls".
+- **When:** during the fight and on the end-of-round screen, standing in it: not while floating
+  down, being washed along by the tsunami, knocked out, or as a ghost. The winner (and anyone
+  else still standing) can dance at the end. The awards cover the screen, so any key skips them
+  first, as before.
+- **While dancing:** the gun is put away and you can't shoot; pulling the trigger says "No
+  shooting while dancing! Move to stop. 💃". The dance loops until you move (pushing the stick
+  past 0.2, `DANCE_STOP_MOVE`), jump, get hit by anything that hurts, are pied, or are washed
+  away. Picking another dance switches to it. Looking around doesn't stop it.
+- **Everyone sees it:** others see your body dance, with a burst of colourful music notes (♪ ♫)
+  over your head as it starts and another note every 0.5 s while you dance (`NOTE_EVERY`), and
+  hear a bouncy little tune if they're within 40 units (`DANCE_EARSHOT`).
+- **Camera:** in 1st person, dancing swings the camera round behind you (as in 3rd person) so you
+  can see yourself, and back to your eyes when you stop.
+- **The disco storm** still makes people out in it bob along (see "The disco storm"); that's
+  separate, and a dance emote takes over from it while you do one.
 
 ### Pickups
 
@@ -906,12 +937,14 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 
 - **Keyboard:** WASD or arrows move. Space jumps, F or Enter fires, 1–5 pick a weapon, and
   Q and E swap through the ones you have. V switches between 1st and 3rd person (see "View").
+  B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
 - **Mouse:** click the game to lock the pointer, then move to aim and hold the left button to
   fire. The right button zooms with the sniper, and you can fire while zoomed. The wheel swaps weapons. Escape lets go of
   the pointer. If the browser won't lock it, dragging aims instead.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
-  weapon slots. Aiming gets a little help: the view tilts up or down toward someone near the
+  weapon slots. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
+  while you can dance. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
 - **Game controller** (`gamepad.ts`), laid out like a console battle royale on a PlayStation
   pad. Plug one in or pair it and press any button; no setup.
@@ -921,6 +954,8 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
     steadier (see "Weapons"), and with the sniper it zooms.
   - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person.
   - L1 and R1, or the d-pad's left and right, swap weapons.
+  - D-pad ↑ opens the dance wheel; then ↑, →, ↓ or ← picks dance 1 to 4 (L1 and R1 pick 4 and
+    2 too, while it's open).
   - In the map vote, L1 and R1 (or the d-pad) move along the maps and ✕ votes.
   - Xbox and other pads work too, by the browser's standard layout: A is ✕, X is □, LB/RB are
     L1/R1 and LT/RT are L2/R2. Several pads on one device count as one.
@@ -1003,6 +1038,10 @@ back as a ghost, swapping watches and Jump or Fire floats again (see "Ghosts" be
 Bots grab gear, keep inside the zone, and fight, but they're built to be fun rather than mean:
 
 - **First shot:** they wait 15–25 seconds into the fight, so everyone can grab some gear.
+- **Dancing:** after knocking someone out, a bot with nobody else within 30 (`BOT_DANCE_SAFE`)
+  dances 35% of the time (`BOT_DANCE_KO`), a random dance for 2–4 s (`BOT_DANCE_SECONDS`),
+  standing still and not shooting; getting hit stops it like anyone's. A bot that wins dances
+  80% of the time (`BOT_DANCE_WIN`) on the end-of-round screen.
 - **Ghosts:** knocked-out bots don't come back as ghosts. Bots ignore ghosts, and grab ghosts'
   gifts like health packs (under 80 health).
 - **Reacting:** they watch someone for 0.5–1.1 s before shooting.
@@ -1082,6 +1121,8 @@ the next to work out what happened:
   pie hits you, is yours, or lands within 70 units, and a soft ding when your next trick is ready
   (played by your browser, not from `cues.ts`)
 - your hits landing, getting hurt, knocking someone out, and being knocked out
+- a dance starting (yours, or anyone's within 40 units, `DANCE_EARSHOT`): a bouncy four-note
+  square-wave tune with a cymbal tap
 - pickups
 - rocket blasts (quieter far away) and other people's shots nearby
 - the zone starting to shrink
@@ -1315,6 +1356,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `ghost.ts` | `PIE_SPLAT` / `PIE_AGAIN` | cream for 1 s / nobody pied again for 8 s |
 | `client.ts` | `EASY_TAP` / `EASY_TAP_RISE` | easy controls: a tap is under 0.25 s, and floats up for 0.3 s |
 | `models.ts` | `GLINT` | the glints in a ghost's eyes: 2 × as bright as white |
+| `dances.ts` | `DANCE_LOOP` / `DANCE_STOP_MOVE` / `DANCE_EARSHOT` | a dance loops every 2 s / the stick past 0.2 stops it / heard within 40 |
+| `dances.ts` | `BOT_DANCE_KO` / `BOT_DANCE_SAFE` / `BOT_DANCE_WIN` / `BOT_DANCE_SECONDS` | bots dance after 35% of knockouts with nobody within 30, after 80% of wins, for 2–4 s |
+| `client.ts` | `WHEEL_LASTS` / `DANCE_CONFIRM` | the dance wheel closes after 4 s / a dance the server hasn't confirmed in 1.2 s didn't happen |
+| `client.ts` | `NOTE_POOL` / `NOTE_LASTS` / `NOTE_EVERY` | up to 40 music notes at once / each lasts 1.3 s / a dancer puffs one out every 0.5 s |
+| `client.ts` | `NOTE_GLOW` | music notes: 1.6 × as bright as white |
 
 ## How it's built
 
@@ -1492,6 +1538,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   server's `trick`, and after sending a trick it waits for the server before sending another.
   A pie hitting you shows `.nr-cream` over the screen and blurs the game's canvas with a CSS
   filter, for 1 s.
+- **Your dance** starts the moment you pick it (`myDance` in `client.ts`), so your body,
+  camera and gun react at once; the browser sends `{ dance }` and stops firing. It stops itself
+  the moment you move or jump, like the server does, and takes the server's word otherwise: if the
+  server says you've stopped (you were hit), or hasn't said you're dancing within 1.2 s
+  (`DANCE_CONFIRM`), you aren't.
 - **3rd person** (`camera.ts`, `moveCamera` in `client.ts`): the camera is put behind your
   eyes with `shoulderOffset`, and `rayHit` from your eyes out to it finds how much room there is;
   `pullOut` pulls it in or eases it out. Then it looks at the `THIRD_FOCUS` spot along your aim.
@@ -1505,6 +1556,17 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   arrive.
 - **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
   they keep going in a straight line for up to one tick.
+- **Dances:** the server keeps each player's `dance` (`Match.dance`), stops it in `moveFighter`
+  (moving, jumping, washed), `hurt`, `knockOut` and on a pie hit, and skips `shoot` while it's
+  on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
+  Each browser poses dancers with `danceMoves` (`dances.ts`), timed from when it saw the dance
+  start, which `createPerson`'s `pose` takes as `emote`: it moves the legs, knees, arms (the aim
+  pivot), head and whole body, and hides the gun. **X, kept fast:** the dancing
+  person is the same baked player, its joints turned; the gun is hidden with `show`. Music notes
+  aren't a sprite each, as in HD: they're two meshes of copies (`Copies`), one for ♪ and one
+  for ♫, up to 20 of each (`noteKinds` in `createEffects`), turned each frame to face the
+  camera, faded by each copy's colour, and 1.6 × as bright as white (`NOTE_GLOW`) so they glow a
+  little in the bloom. That's two draws at most while someone's dancing, and none otherwise.
 - **Ghosts** (`createGhost` in `models.ts`) are one shared lathed sheet (a `Geo` turned round
   its middle), a few small shapes and their name, see-through and glowing in their colour; each
   is made the first time that player is a ghost. **Pies** (`createPie`) glide between updates
