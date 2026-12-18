@@ -71,7 +71,7 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
    ready issue written by someone with write access and marks it `harness:in-progress`. Claude
    reads only the issue and comments from people with write access, and the harness's own.
 3. **Claude builds it** on `harness/issue-<n>`: Opus for new games and features, Sonnet for the
-   rest. It commits and pushes as it goes, bumps versions, runs typecheck, test and build, and
+   rest, unless a `model:sonnet`, `model:opus` or `model:fable` label picks one. It commits and pushes as it goes, bumps versions, runs typecheck, test and build, and
    opens a pull request.
 4. **Blocked or failed?** If it has questions it changes nothing and labels the issue
    `harness:blocked`. Answer, then add `harness:ready` again; the next run builds on whatever the

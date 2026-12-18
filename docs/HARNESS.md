@@ -24,7 +24,9 @@ Harness flow artifact on claude.ai. Update both when the flow changes; they say 
    Only issues written by someone with write access are worked; one written by anyone else is
    set aside with `harness:blocked`. The model comes from the issue's labels: Opus (`claude-opus-5-5`) for `ticket:new-game` and
    `ticket:feature`, which are big and open-ended, and Sonnet (`claude-sonnet-5-5`) for
-   everything else.
+   everything else. A `model:` label on the issue overrides that: `model:sonnet`,
+   `model:opus` or `model:fable` (`claude-fable-5-2`). If there's more than one, Fable wins,
+   then Opus. Use it to run a small feature on Sonnet, or a tricky bug on Opus.
 4. **Claude works the issue.** It reads the issue from a file the workflow writes, holding only
    what people with write access wrote and the harness's own comments (see "Whose words Claude
    reads" below). It follows CLAUDE.md, bumps the version of the platform or game
@@ -144,6 +146,7 @@ refuse as started by a workflow; the waiting run in the queue (see "The queue") 
 | `ticket:new-game` | Template | Build a new game from the description. |
 | `ticket:feature` | Template | Add to or change an existing game. |
 | `ticket:harness` | Template | Change how the harness works: workflows, prompt, labels, templates. |
+| `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue, instead of the one its `ticket:` label picks. |
 
 An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
 its `harness:` label is removed. An issue closed by hand, or by a pull request closed without
