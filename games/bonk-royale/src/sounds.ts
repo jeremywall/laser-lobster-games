@@ -498,6 +498,16 @@ export function createSounds(audio: GameAudio): Sounds {
         for (let k = 0; k < 4; k++) tone({ wave: 'sine', from: pitch, to: pitch * 0.97, at: at + k * 0.045, lasts: 0.03, volume: 0.025 });
       }
     },
+    /** Nightfall begins, in Sonnet's look: a low, two-note owl hoot, then a chorus of crickets chirping. Heard by everyone. */
+    nightfallSonnet() {
+      tone({ wave: 'sine', from: 392, to: 330, lasts: 0.45, volume: 0.16 });
+      tone({ wave: 'sine', from: 330, to: 294, at: 0.6, lasts: 0.7, volume: 0.16 });
+      for (let i = 0; i < 12; i++) {
+        const at = 1.5 + i * 0.17 + (i % 3) * 0.04;
+        tone({ wave: 'sine', from: 4200 + (i % 4) * 150, lasts: 0.05, at, volume: 0.04 });
+        tone({ wave: 'sine', from: 4200 + (i % 4) * 150, lasts: 0.05, at: at + 0.07, volume: 0.04 });
+      }
+    },
     /**
      * The tsunami appears on the horizon: a cartoon warning siren wailing up and down three times,
      * with a low wash of surf under it. Heard by everyone.

@@ -29,6 +29,7 @@ function clearing(...ids: string[]) {
   const match = new Match(ids, seeded(3));
   match.useMap('forest', 11);
   for (const key of ['ufoAt', 'squatchAt', 'lowGravityAt', 'chickenAt', 'discoAt', 'nightAt'] as const) match[key] = Infinity;
+  match.nightLook = 'opus';
   Object.assign(match.arena!, { boxes: [], trees: [], hills: [], pickups: [], pads: [] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') tick(match);
@@ -119,9 +120,9 @@ test('it can be forced soon in the Forest, or kept away, from the beta test opti
   const option = manifest.testOptions!.find((o) => o.key === 'night');
   assert.ok(option);
   assert.equal(option.label, 'Nightfall');
-  assert.equal(option.choices.map((c) => c.value).join(), 'random,never,always');
+  assert.equal(option.choices.map((c) => c.value).join(), 'random,never,always,sonnet');
   assert.deepEqual(option.needs, { key: 'map', values: ['forest'] });
-  assert.deepEqual(testPicks({ night: 'always' }), { night: true });
+  assert.deepEqual(testPicks({ night: 'always' }), { night: true, nightLook: 'opus' });
   assert.deepEqual(testPicks({ night: 'never' }), { night: false });
   assert.deepEqual(testPicks({ night: 'sometimes' }), {});
   assert.equal(new Match(['a'], seeded(1), { map: 'forest', night: true }).nightAt, TEST_SOON);

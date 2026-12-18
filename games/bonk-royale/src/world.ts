@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
+import { createNightSky, lookAt } from './night-sonnet.ts';
+import type { Look } from './night-sonnet.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { has } from './quality.ts';
 import * as surfaces from './textures.ts';
@@ -431,6 +433,8 @@ export interface World {
    * nightfall.ts). Fades the sky, the light, the clouds and the fog in `scene`. Call it every frame.
    */
   night(dark: number, sunset: number, scene: THREE.Scene): void;
+  /** Sonnet's look of the night: draws the sky and the light at this darkness (0 day, 1 night), and tells what the fog and sky-light should do. */
+  setNightSonnet(dark: number): Look;
   /** Keeps the sun's shadows around the player. */
   follow(x: number, z: number): void;
   update(time: number): void;
@@ -1085,6 +1089,13 @@ export function createWorld(arena: Arena, rung: number): World {
   }
   world.add(sun, sun.target, hemi);
 
+  // Sonnet's look of the night: a night sky over the day sky, drawn only while it's getting dark.
+  const sonnetSky = createNightSky();
+  world.add(sonnetSky.mesh);
+  const sonnetDay = { top: mood.sky, horizon: mood.horizon, sun: mood.sun, ground: mood.ground, sunIntensity: 2.4, hemiIntensity: 0.55 };
+  /** Whether Sonnet's night sky fully covers the day sky, so the day sky needn't be drawn. */
+  let covered = false;
+
   /** The rung it's drawn at now. */
   let now = rung;
   function setRung(next: number) {
@@ -1094,8 +1105,8 @@ export function createWorld(arena: Arena, rung: number): World {
     setShadows(on('shadows') ? (on('bigShadows') ? 'big' : 'normal') : 'none');
     if (on('hdSky') && !hdSky) world.add(hdSky = createHdSky(mood));
     if (!on('hdSky') && !plainSky) world.add(plainSky = createPlainSky(mood));
-    if (hdSky) hdSky.visible = on('hdSky');
-    if (plainSky) plainSky.visible = !on('hdSky');
+    if (hdSky) hdSky.visible = on('hdSky') && !covered;
+    if (plainSky) plainSky.visible = !on('hdSky') && !covered;
     if (clouds && (!on('clouds') || cloudsLit !== on('litClouds'))) {
       world.remove(clouds);
       disposeAll(clouds);
@@ -1194,6 +1205,21 @@ export function createWorld(arena: Arena, rung: number): World {
     group: world,
     mood,
     night,
+    setNightSonnet(dark) {
+      const look = lookAt(dark, sonnetDay);
+      sun.color.copy(look.sun);
+      sun.intensity = look.sunIntensity;
+      hemi.color.copy(look.hemiSky);
+      hemi.groundColor.copy(look.hemiGround);
+      hemi.intensity = look.hemiIntensity;
+      sonnetSky.set(look);
+      covered = look.cover >= 1;
+      if (hdSky) hdSky.visible = has(now, 'hdSky') && !covered;
+      if (plainSky) plainSky.visible = !has(now, 'hdSky') && !covered;
+      // Clouds in the day sky would hang there lit; they go while it's dark.
+      if (clouds) clouds.visible = dark < 0.6;
+      return look;
+    },
     follow(x, z) {
       // Snap to whole units so shadows don't shimmer as you walk.
       const sx = Math.round(x);

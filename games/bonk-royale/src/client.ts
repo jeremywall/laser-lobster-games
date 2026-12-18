@@ -49,13 +49,16 @@ import './style.css';
 import { createPipeline } from './finish.ts';
 import type { Pipeline } from './finish.ts';
 import {
-  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
+  addSlowness, has, LADDER, LEAST_SHARPNESS, LEVELS, levelAt, mostSharpness, readChoice, readSettled, settle,
   QUALITIES, QUALITY_NAMES, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
 } from './quality.ts';
 import type { Choice, Device, Settled } from './quality.ts';
 import { setTextureScale } from './textures.ts';
 import { createWorld, disposeAll } from './world.ts';
 import { createFireflies, createPersonGlow, personGlow } from './night.ts';
+import { auraTexture, createAura, createFireflies as createSonnetFireflies } from './night-sonnet.ts';
+import type { Fireflies as SonnetFireflies } from './night-sonnet.ts';
+import { NIGHT_FLASH as SONNET_FLASH } from './nightfall-sonnet.ts';
 import type { Fireflies } from './night.ts';
 import { darkAt, sunsetAt } from './nightfall.ts';
 import type { World } from './world.ts';
@@ -187,7 +190,9 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   slimeCoat.visible = false;
   // At night, a faint glow round them, so they can still be seen in the dark.
   const nightGlow = createPersonGlow(player.color);
-  root.add(person.group, label, chute, glow, slimeCoat, nightGlow);
+  // Sonnet's look of the night: its own faint glow round them.
+  const aura = createAura(player.color, auraTexture());
+  root.add(person.group, label, chute, glow, slimeCoat, nightGlow, aura);
   scene.add(root);
 
   let last: { x: number; z: number } | null = null;
@@ -249,6 +254,11 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       if (shielded) shieldFlash = 1;
     },
     /** How brightly they glow in the Forest's night (see night.ts), 0 for not at all. */
+    nightSonnet(dark: number) {
+      aura.visible = dark > 0.02;
+      aura.material.opacity = 0.42 * dark;
+    },
+    /** How brightly they glow in Opus's look of the night (see night.ts), 0 for not at all. */
     glowAtNight(level: number) {
       nightGlow.visible = level > 0.005;
       nightGlow.material.opacity = level;
@@ -384,6 +394,8 @@ function createEffects(scene: THREE.Scene) {
   let glow = 1;
   /** How dark the Forest's night is, 0 to 1: muzzle flashes are bigger and brighter in the dark. */
   let dark = 0;
+  /** In Sonnet's look of the night, muzzle flashes and blasts are this much brighter (1 in the day). */
+  let flashBoost = 1;
   /**
    * The \`fireLights\` step: real lights for muzzle flashes and blasts, all made at once and
    * switched off between flashes. The number of lights only changes when the quality does, so
@@ -394,6 +406,7 @@ function createEffects(scene: THREE.Scene) {
   let nextLight = 0;
   function glowAt(x: number, y: number, z: number, peak: number, reach: number, lasts: number, color = 0xffa040) {
     if (!lightsOn) return;
+    peak *= flashBoost;
     const l = lights[nextLight++ % lights.length]!;
     l.light.position.set(x, y, z);
     l.light.color.set(color);
@@ -501,7 +514,7 @@ function createEffects(scene: THREE.Scene) {
     flash(at: THREE.Vector3, size: number) {
       const f = flashes[nextFlash++ % flashes.length]!;
       f.mesh.position.copy(at);
-      f.mesh.scale.setScalar(size * (1 + NIGHT_FLASH * dark));
+      f.mesh.scale.setScalar(size * (1 + NIGHT_FLASH * dark) * flashBoost);
       f.mesh.visible = true;
       f.left = 0.06;
       glowAt(at.x, at.y, at.z, 18 * (1 + NIGHT_FLASH_LIGHT * dark), 10 * (1 + 0.5 * dark), 0.07 + 0.04 * dark);
@@ -509,6 +522,10 @@ function createEffects(scene: THREE.Scene) {
     /** How dark it is, 0 (day) to 1 (the Forest's night). */
     setNight(level: number) {
       dark = level;
+    },
+    /** How dark it is in Sonnet's look of the night (0 to 1): muzzle flashes and blasts light up brighter. */
+    setDarkSonnet(level: number) {
+      flashBoost = 1 + (SONNET_FLASH - 1) * level;
     },
     /** A ball of fire and smoke. */
     boom(x: number, y: number, z: number) {
@@ -1580,6 +1597,35 @@ export const game: ClientGame<State, Action> = {
 
     /** The Forest's fireflies, made with the map, hidden until night falls. */
     let fireflies: Fireflies | null = null;
+    /** Sonnet's look of the night: its fireflies (fewer at Low, with no glow on the ground), and how dark it was last drawn. */
+    let sonnetFireflies: SonnetFireflies | null = null;
+    let sonnetFirefliesLow = false;
+    let sonnetDark = 0;
+    function makeSonnetFireflies() {
+      if (!arena || arena.kind !== 'forest') return;
+      const low = rung < LEVELS.medium;
+      if (sonnetFireflies && sonnetFirefliesLow === low) return;
+      if (sonnetFireflies) {
+        scene.remove(sonnetFireflies.group);
+        sonnetFireflies.dispose();
+      }
+      sonnetFirefliesLow = low;
+      sonnetFireflies = createSonnetFireflies(arena, low);
+      scene.add(sonnetFireflies.group);
+    }
+    /** Sonnet's look: lights, sky and fog for this darkness. */
+    function applySonnetDark(level: number) {
+      if (!world) return;
+      const look = world.setNightSonnet(level);
+      const fog = scene.fog as THREE.Fog;
+      fog.color.copy(look.horizon);
+      fog.near = world.mood.fogNear * look.fog;
+      fog.far = world.mood.fogFar * look.fog;
+      scene.environmentIntensity = 0.75 * look.environment;
+      handScene.environmentIntensity = 0.9 * look.environment;
+      handSky.intensity = 1.4 * (1 - level * 0.6);
+      effects.setDarkSonnet(level);
+    }
 
     function buildMap(kind: Arena['kind'], seed: number) {
       arena = buildArena(kind, seed);
@@ -1595,6 +1641,7 @@ export const game: ClientGame<State, Action> = {
       map = createMap(mapCanvas, arena);
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
       if (kind === 'forest') fireflies = createFireflies(scene, arena);
+      makeSonnetFireflies();
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind);
         model.position.set(p.x, p.y + 1, p.z);
@@ -2377,7 +2424,7 @@ export const game: ClientGame<State, Action> = {
         if (behind) effects.flash(from, id === 'shotgun' ? 0.35 : 0.22);
         // HD: your shot lights up the world in front of you for a moment, more so at night.
         const lit = from.clone().addScaledVector(forward, 0.6);
-        const nightNow = darkAt(latest?.night == null ? -1 : (playback(now) - latest.night) / 1000);
+        const nightNow = darkAt(latest?.night == null || latest.nightLook !== 'opus' ? -1 : (playback(now) - latest.night) / 1000);
         effects.glow(lit.x, lit.y, lit.z, (id === 'smg' ? 10 : 22) * (1 + nightNow), 12 * (1 + 0.5 * nightNow), 0.06 + 0.04 * nightNow);
         if (id === 'rpg') continue;
         const spread = spreadOf(spec, aiming);
@@ -2451,6 +2498,7 @@ export const game: ClientGame<State, Action> = {
       rung = next;
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
+      makeSonnetFireflies();
       renderer.shadowMap.enabled = on('shadows');
       effects.setDetail(on('bloom') && on('finish'), on('fireLights'));
       if (on('finish') && !pipeline) {
@@ -2526,7 +2574,8 @@ export const game: ClientGame<State, Action> = {
 
       const moment = around(playback(now));
       // The Forest's nightfall: how dark it is and how orange the sky, on the server's clock.
-      const nightSince = state.night === null ? -1 : (playback(now) - state.night) / 1000;
+      // Each game has one of two looks for it (see nightfall.ts): this is Opus's; Sonnet's is further down.
+      const nightSince = state.night === null || state.nightLook !== 'opus' ? -1 : (playback(now) - state.night) / 1000;
       const dark = darkAt(nightSince);
       const sunset = sunsetAt(nightSince);
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
@@ -2861,7 +2910,7 @@ export const game: ClientGame<State, Action> = {
         zoneWall.texture.repeat.x = Math.max(1, Math.round(zone.r / 2));
         // Faint from far away, and strong when you're close to the edge.
         const edge = Math.abs(Math.hypot(shown.x - zone.x, shown.z - zone.z) - zone.r);
-        (zoneWall.mesh.material as THREE.MeshBasicMaterial).opacity = clamp(0.75 - edge / 70, 0.12, 0.75);
+        (zoneWall.mesh.material as THREE.MeshBasicMaterial).opacity = clamp(0.75 - edge / 70, 0.12, 0.75) * (1 + sonnetDark * 0.3);
       }
       // In a disco storm the wall cycles through the rainbow, and a mirror ball hangs over the safe circle.
       const disco = state.phase === 'play' && !!state.disco && !!zone;
@@ -2900,10 +2949,22 @@ export const game: ClientGame<State, Action> = {
       fireflies?.update(dark, time, watchingSpot ?? shown, (renderer.domElement.height || 1) / (2 * Math.tan((camera.fov * Math.PI) / 360)), rung > 0);
       squatchActor?.eyes(dark);
       // The gun in your hands darkens too, a little less than the world so it stays clear.
-      handScene.environmentIntensity = 0.9 * (1 - 0.65 * dark);
-      handSky.intensity = 1.4 * (1 - 0.55 * dark);
-      handSky.color.setHex(0xffffff).lerp(NIGHT_HAND, dark);
-      handSun.intensity = 1.6 * (1 - 0.6 * dark);
+      if (state.nightLook === 'opus') {
+        handScene.environmentIntensity = 0.9 * (1 - 0.65 * dark);
+        handSky.intensity = 1.4 * (1 - 0.55 * dark);
+        handSky.color.setHex(0xffffff).lerp(NIGHT_HAND, dark);
+        handSun.intensity = 1.6 * (1 - 0.6 * dark);
+      }
+      // Sonnet's look of the night comes on over the dusk and then stays.
+      if (state.night !== null && state.nightLook === 'sonnet') {
+        const level = darkAt((playback(now) - state.night) / 1000);
+        if (Math.abs(level - sonnetDark) > 0.002) {
+          sonnetDark = level;
+          applySonnetDark(level);
+        }
+        sonnetFireflies?.update(sonnetDark, time);
+        for (const actor of actors.values()) actor.nightSonnet(sonnetDark);
+      }
       const chestAt = state.chest && { x: state.chest[0], z: state.chest[1] };
       map?.draw(
         zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
