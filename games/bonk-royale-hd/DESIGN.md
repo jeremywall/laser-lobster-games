@@ -383,6 +383,9 @@ for fun: they never help or hurt anyone.
   can see yourself, and back to your eyes when you stop.
 - **The disco storm** still makes people out in it bob along (see "The disco storm"); that's
   separate, and a dance emote takes over from it while you do one.
+- **When a dance stops** (for any reason), the next pose sets every turn of the arms, gun and head
+  again (including the arms' twist and the head's turn), so the body is exactly as if it had
+  never danced. A test in `dances.test.ts` checks it.
 
 ### Pickups
 
