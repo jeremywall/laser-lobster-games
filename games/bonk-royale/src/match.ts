@@ -401,7 +401,9 @@ export class Match {
     }
     if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || (this.phase !== 'play' && this.phase !== 'done')) return;
     p.dance = dance;
+    // Let go of the trigger and the stick: a walk sent just before the dance shouldn't stop it.
     p.firing = false;
+    p.move = [0, 0];
     this.danced.push([id, dance]);
   }
 
@@ -1625,7 +1627,7 @@ export class Match {
         armor: Math.ceil(p.armor),
         weapon: p.weapon,
         owned: p.owned,
-        firing: p.alive && p.firing && this.phase === 'play',
+        firing: p.alive && p.firing && !p.dance && this.phase === 'play',
         gliding: p.gliding,
         kills: p.kills,
         place: p.place,
