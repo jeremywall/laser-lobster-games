@@ -242,6 +242,11 @@ export interface State {
    */
   lowGravity: number | null;
   /**
+   * When the Forest's nightfall began, in `at` units, once dusk has started; null otherwise. It
+   * stays dark from then to the end. See nightfall.ts: darkness is darkAt(seconds since).
+   */
+  night: number | null;
+  /**
    * The Island's tsunami, from its siren until the water has drained away: [when the siren
    * sounded, in `at` units, the side it comes from as a yaw]. Everything else about it follows
    * from those: see frontAt and tsunamiStage in tsunami.ts.

@@ -6,6 +6,7 @@ import type { Gnome } from './gnomes.ts';
 import type { Alien } from './invasion.ts';
 import type { Fighter, Match } from './match.ts';
 import { isLow } from './gravity.ts';
+import { sightIn } from './nightfall.ts';
 import { angleTo, EYE, findWay, isGrounded, WALK_SPEED } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
@@ -37,6 +38,8 @@ const WOBBLE_START = 0.13;
 const WOBBLE_BEST = 0.045;
 /** It doesn't notice anyone further away than this. */
 const SIGHT = 75;
+/** How far it notices people right now, from how dark it is (see nightfall.ts). */
+export const sightOf = (match: Pick<Match, 'darkness'>) => sightIn(match.darkness(), SIGHT);
 /** It goes for pickups within this distance. */
 const LOOT_REACH = 60;
 /** It sidesteps alien lasers heading its way from this close, when it notices them. */
@@ -301,10 +304,11 @@ export class Bot {
   private plan(match: Match, me: Fighter): void {
     const arena = match.arena!;
     this.noticeIfStuck(match, me);
-    // The nearest person or alien it can see.
-    const people = match.players.filter((p) => p !== me && p.alive && far(p, me) < SIGHT
+    // The nearest person or alien it can see: not so far at night.
+    const sight = sightOf(match);
+    const people = match.players.filter((p) => p !== me && p.alive && far(p, me) < sight
       && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z));
-    const aliens = match.aliens.filter((a) => a.mode !== 2 && far(a, me) < SIGHT
+    const aliens = match.aliens.filter((a) => a.mode !== 2 && far(a, me) < sight
       && canSee(arena, me.x, me.y + EYE, me.z, a.x, a.y + 0.9, a.z));
     // Garden gnomes waddling its way are worth popping before they reach it.
     const gnomes = match.gnomes.filter((g) => g.mode !== 2 && far(g, me) < GNOME_SHOOT
