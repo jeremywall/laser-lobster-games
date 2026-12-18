@@ -1542,9 +1542,16 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   any other correction.
 - **Your shots** are drawn at once in your browser (tracers, sparks, flash, kick and sound),
   checked against the map and against where you see everyone. Damage only comes from the
-  server. The shot and its tracer go along where the crosshair pointed *before* that shot's kick,
-  and while aiming the tracer leaves from the middle of the view (not the side), so the sniper's
-  line runs from the barrel to the spot under the crosshair.
+  server. The shot, its tracer and its spark land where the crosshair pointed *before* that
+  shot's kick; the kick only moves the view afterwards. The browser also tells the server that
+  un-kicked pitch (`aimedPitch` in `camera.ts`: the view's pitch minus what's still kicked), so
+  the server's hit goes the same way, and bots, which don't kick, agree. The tracer starts at the
+  end of the gun you're holding: in 1st person, the gun model's own `muzzle` point as drawn in
+  your hand, moved across and up by `lensScale` so it lines up through the view's lens (the hand
+  is drawn through a 62° lens); in 3rd person, your body's gun; and looking through the sniper's
+  scope, `SCOPE_MUZZLE`, just below the middle of the scope (the real barrel would be well off
+  to the side in that narrow view). The tracer and flash start from where the barrel is when you
+  fire, before the kick.
 - **Your ghost** is predicted too (`GhostSelf` in `self.ts`), with the same `floatGhost`, and
   corrected the same way, up and down included. Your browser keeps the trick's cooldown from the
   server's `trick`, and after sending a trick it waits for the server before sending another.
@@ -1861,3 +1868,6 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   purpose, except to get out of the tsunami's way.
 - **Your own tracers** are drawn where you see things, so now and then one looks like a hit
   that the server counts as a miss, or the other way round.
+- **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer
+  starts from a spot just below the middle of the view, not from the gun, which isn't drawn
+  there. Not play-tested.

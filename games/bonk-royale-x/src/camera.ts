@@ -48,3 +48,47 @@ export function pullOut(was: number, room: number, length: number, dt: number): 
 /** The view setting, as saved on the device. 3rd person unless you've picked 1st. */
 export type View = 'first' | 'third';
 export const readView = (saved: string | null): View => (saved === 'first' ? 'first' : 'third');
+
+/** The field of view, in degrees, that the gun in your hands is drawn with. */
+export const HAND_FOV = 62;
+
+/**
+ * Where, across the view, a sniper's tracer starts while you look through the scope: a touch
+ * below the middle, straight ahead. In the scope's narrow view, the real barrel would be well off to the side.
+ */
+export const SCOPE_MUZZLE = { right: 0, up: -0.03, ahead: 0.6 } as const;
+
+/**
+ * The gun is drawn through a 62° lens whatever the view's lens is. A point in front of it
+ * (across and up as seen from the view, `ahead` of the eye) shows in the same spot on screen
+ * through the view's own lens (`fov`, in degrees) if it's moved across and up by this much.
+ */
+export function lensScale(fov: number, handFov = HAND_FOV): number {
+  return Math.tan((fov * Math.PI) / 360) / Math.tan((handFov * Math.PI) / 360);
+}
+
+/**
+ * A point seen from your eye: `right` and `up` across the view and `ahead` of you, with the
+ * view turned to `yaw` and `pitch` (as `aimDirection` and the camera do), as a point in the world.
+ */
+export function viewPoint(
+  eye: { x: number; y: number; z: number }, yaw: number, pitch: number, right: number, up: number, ahead: number,
+): [number, number, number] {
+  const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+  // Forward, right and up of the view; right is the world's -x when facing +z.
+  const f = [sy * cp, sp, cy * cp];
+  const r = [-cy, 0, sy];
+  const u = [-sp * sy, cp, -sp * cy];
+  return [
+    eye.x + r[0]! * right + u[0]! * up + f[0]! * ahead,
+    eye.y + r[1]! * right + u[1]! * up + f[1]! * ahead,
+    eye.z + r[2]! * right + u[2]! * up + f[2]! * ahead,
+  ];
+}
+
+/**
+ * Where the crosshair points: the view's pitch without the kick of recent shots, which settles
+ * back by itself. Shots are fired along this, and it's what the server is told, so the kick only
+ * moves the view after the shot.
+ */
+export const aimedPitch = (pitch: number, kicked: number): number => pitch - kicked;

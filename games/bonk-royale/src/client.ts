@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { buildArena, canSee, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
-import { pullOut, readView, shoulderOffset, THIRD_FOCUS, THIRD_INSIDE } from './camera.ts';
+import { aimedPitch, lensScale, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_FOCUS, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
 import { createControls } from './controls.ts';
@@ -1864,6 +1864,9 @@ export const game: ClientGame<State, Action> = {
 
     // --- Telling the server, and timing its answers ---
 
+    /** Where the crosshair points, without the kick of recent shots: what the server fires along. */
+    const aimedNow = () => aimedPitch(view.pitch, kicked);
+
     let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0 };
     let sentAt = 0;
     let n = 0;
@@ -1874,14 +1877,14 @@ export const game: ClientGame<State, Action> = {
     function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0) {
       if (!self && !ghostSelf) return;
       const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
-        || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - view.pitch) > 0.004;
+        || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - aimedNow()) > 0.004;
       const busy = fire || rise !== 0 || move[0] !== 0 || move[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: view.yaw, pitch: view.pitch, fire, aiming, rise };
+      sent = { move, yaw: view.yaw, pitch: aimedNow(), fire, aiming, rise };
       sentAt = now;
       sentTimes.set(++n, now);
       send({
-        move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(view.pitch * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)),
+        move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(aimedNow() * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)),
         ...(rise !== 0 ? { rise } : {}),
       });
     }
@@ -1958,9 +1961,15 @@ export const game: ClientGame<State, Action> = {
         body.root.updateMatrixWorld(true);
         return body.person.muzzle(out);
       }
-      const right = new THREE.Vector3(-Math.cos(view.yaw), 0, Math.sin(view.yaw));
-      // Aiming brings the gun to the middle of the view, so the barrel comes in line with the crosshair.
-      return out.copy(eye).addScaledVector(forward, 0.7).addScaledVector(right, 0.2 * (1 - raised)).add(new THREE.Vector3(0, -0.18, 0));
+      // Looking through the scope, it starts just below the middle of the view.
+      if (zoomedIn) return out.set(...viewPoint(eye, view.yaw, view.pitch, SCOPE_MUZZLE.right, SCOPE_MUZZLE.up, SCOPE_MUZZLE.ahead));
+      // Otherwise it's the end of the gun model's barrel, where it's drawn: this gun's own muzzle, in the hand's space.
+      const gun = handGuns.get(WEAPONS[weapon]!)!;
+      hand.updateMatrixWorld(true);
+      gun.group.localToWorld(out.copy(gun.muzzle));
+      // The hand is drawn through its own lens; move the point so it lines up through the view's.
+      const scale = lensScale(camera.fov);
+      return out.set(...viewPoint(eye, view.yaw, view.pitch, out.x * scale, out.y * scale, -out.z));
     }
 
     function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
@@ -1980,17 +1989,19 @@ export const game: ClientGame<State, Action> = {
         recoil = Math.min(1, recoil + (id === 'smg' ? 0.35 : 1));
         const kick = KICK[id] * (0.6 + Math.random() * 0.4) * (aiming ? AIM_STEADY : 1);
         // The shot goes where the crosshair was pointing, before the gun kicked up.
-        const aimedPitch = view.pitch;
+        const shotPitch = aimedNow();
+        // The tracer and the flash start from the barrel where it is as you fire, before the kick.
+        const from = handMuzzle(muzzle);
         view.pitch = clamp(view.pitch + kick, -1.45, 1.45);
         kicked += kick;
         handFlash.visible = true;
         flashUntil = now + 50;
-        if (behind) effects.flash(handMuzzle(muzzle), id === 'shotgun' ? 0.35 : 0.22);
+        if (behind) effects.flash(from, id === 'shotgun' ? 0.35 : 0.22);
         if (id === 'rpg') continue;
         const spread = spreadOf(spec, aiming);
         for (let i = 0; i < spec.pellets; i++) {
           const [dx, dy, dz] = aimDirection(
-            view.yaw + (Math.random() - 0.5) * 2 * spread, aimedPitch + (Math.random() - 0.5) * 2 * spread,
+            view.yaw + (Math.random() - 0.5) * 2 * spread, shotPitch + (Math.random() - 0.5) * 2 * spread,
           );
           let reach = rayHit(arena!, eye.x, eye.y, eye.z, dx, dy, dz, spec.range);
           let struck = false;
@@ -2037,7 +2048,7 @@ export const game: ClientGame<State, Action> = {
             }
           }
           target.set(eye.x + dx * reach, eye.y + dy * reach, eye.z + dz * reach);
-          effects.tracer(handMuzzle(muzzle), target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
+          effects.tracer(from, target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
           if (reach < spec.range - 0.01) effects.sparks(target.x, target.y, target.z, struck ? 0xffe14d : 0xffffff, struck ? 6 : 4);
         }
       }
