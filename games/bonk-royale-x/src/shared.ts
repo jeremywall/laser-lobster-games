@@ -129,6 +129,10 @@ export interface PlayerView {
   sprint: number;
   /** Sliding right now (see slide.ts): low, about half height. */
   sliding: boolean;
+  /** 0 normal size, 1 tiny, 2 giant, from a magic mushroom (see mushrooms.ts). */
+  size: number;
+  /** While tiny or giant, seconds until it wears off; 0 otherwise. */
+  sizeLeft: number;
 }
 
 export interface Zone {
@@ -246,6 +250,19 @@ export interface State {
    * stays dark from then to the end. See nightfall.ts: darkness is darkAt(seconds since).
    */
   night: number | null;
+  /**
+   * When the Forest's magic mushroom ring sprouted, in `at` units, until it has shrunk away; null
+   * otherwise. See mushrooms.ts: how far up they are is grownAt(seconds since).
+   */
+  mushrooms: number | null;
+  /** Its mushrooms, leaving out small ones that have been eaten and not grown back: [id, kind, x, y, z]. Kind 0 is a bounce cap, 1 a small one to eat. */
+  shrooms: [number, number, number, number, number][];
+  /** Who ate a small mushroom this tick: [who, the size it made them (1 tiny, 2 giant), mushroom id]. */
+  munches: [string, number, number][];
+  /** Who a mushroom cap bounced up this tick: [who, mushroom id]. */
+  boings: [string, number][];
+  /** Whose tiny or giant size wore off this tick. */
+  shrunk: string[];
   /**
    * The Island's tsunami, from its siren until the water has drained away: [when the siren
    * sounded, in `at` units, the side it comes from as a yaw]. Everything else about it follows

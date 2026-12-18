@@ -1,5 +1,6 @@
 import { floorAt, groundAt, padAt, pushOut, rayHit, roofBelow, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { CAP_LAUNCH, CAP_RADIUS, CAP_TOP } from './mushrooms.ts';
 
 /**
  * How people move. The browser runs the same code for your own player, so it
@@ -101,14 +102,25 @@ export interface Flight {
   padReady: number;
 }
 
+/** A big bouncy mushroom cap (see mushrooms.ts): its stem's middle, and the ground at its foot. */
+export interface Cap { id: number; x: number; y: number; z: number }
+
+/** stepFlight returns CAP_HIT + a cap's id when a mushroom cap threw you, to tell it from a pad. */
+export const CAP_HIT = 1000;
+
+/** How fast a mushroom cap throws you, with gravity at `gravity` times normal: higher in low gravity, like a pad. */
+export const capSpeed = (gravity: number) => CAP_LAUNCH * Math.sqrt(Math.min(1, LOW_PAD_TOP * gravity));
+
 /**
- * A step of walking, plus the bounce pads. Landing from a glide packs the parachute away (no
- * fall damage, ever), the parachute opens near the top of a bounce, and stepping onto a pad
- * while `pads` is on throws you up. `gravity` is a share of normal (see gravity.ts). Returns the
- * pad that threw you this step, or -1.
+ * A step of walking, plus the bounce pads and mushroom caps. Landing from a glide packs the
+ * parachute away (no fall damage, ever), the parachute opens near the top of a bounce, and
+ * stepping onto a pad while `pads` is on throws you up. Walking into a cap, or falling onto one
+ * (even under a parachute), throws you up off its top. `gravity` is a share of normal (see
+ * gravity.ts). Returns the pad that threw you this step, CAP_HIT + the cap's id for a cap, or -1.
  */
 export function stepFlight(
   a: Arena, b: Body, f: Flight, dx: number, dz: number, dt: number, now: number, pads: boolean, gravity = 1,
+  caps: readonly Cap[] = [],
 ): number {
   if (stepWalk(a, b, dx, dz, dt, f.gliding, gravity)) {
     if (f.gliding || f.rising) f.padReady = now + PAD_COOLDOWN;
@@ -117,6 +129,16 @@ export function stepFlight(
   if (f.rising && b.vy < CHUTE_OPENS) {
     f.rising = false;
     f.gliding = true;
+  }
+  if (pads && !f.rising && now >= f.padReady && b.vy <= 0) {
+    const cap = caps.find((c) => Math.hypot(b.x - c.x, b.z - c.z) < CAP_RADIUS && b.y <= c.y + CAP_TOP + 0.05 && b.y >= c.y - 0.5);
+    if (cap) {
+      b.y = cap.y + CAP_TOP;
+      b.vy = capSpeed(gravity);
+      f.gliding = false;
+      f.rising = true;
+      return CAP_HIT + cap.id;
+    }
   }
   if (!pads || f.gliding || f.rising || now < f.padReady || !isGrounded(a, b)) return -1;
   const pad = padAt(a, b.x, b.z, b.y);

@@ -160,6 +160,8 @@ game's details panel, and it's beside the game's name at the top while playing.
   (see "Low gravity").
 - **Nightfall** never hurts anyone, never counts toward winning and never ends the game (see
   "Nightfall").
+- **The magic mushroom ring** never hurts anyone, never counts toward winning and never ends the
+  game; being tiny or giant has a catch either way (see "The magic mushroom ring").
 - **Ghosts** (players already knocked out) never count as standing and never change who wins
   (see "Ghosts").
 
@@ -1140,6 +1142,69 @@ game as the sasquatch and any of the any-map surprises.
   as by day.
 - **Fair:** it never hurts anyone, never counts toward winning and never ends the game.
 
+### The magic mushroom ring
+
+A surprise in about **1 Forest game in 3** (`MUSHROOM_CHANCE`). Other maps never have it. Whether
+it comes and when are picked at random when the map is built (`mushroomMoment` in
+`mushrooms.ts`), after all the other surprises, so adding it didn't change their rolls. It can
+come in the same game as the sasquatch, nightfall and any of the any-map surprises. "Magic"
+here is the fairy-tale kind: a fairy ring of bouncy, glowing toadstools, nothing more.
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`MUSHROOM_WINDOW`). They
+  take 1 s to pop up (`MUSHROOM_SPROUT`), stay 90 s from sprouting (`MUSHROOM_LASTS`), then take
+  2 s to shrink back into the ground (`MUSHROOM_SHRINK`). They don't come back.
+- **Where:** one fairy ring, 9 units across from the middle to each mushroom (`RING_RADIUS`), in a
+  clearing inside the safe zone. The server tries 60 spots and picks the one where the most
+  mushrooms have room (nothing solid within 1.2), then the one furthest from
+  people, up to 25 units (`RING_AWAY`). Any mushroom that would still land on a trunk or a wall is left out.
+  Round the ring, 6 big mushrooms and 6 small ones take turns (`CAP_COUNT`, `SMALL_COUNT`).
+- **Heads-up:** everyone hears a run of soft pops, low to high, under a twinkle of bells, and
+  sees "🍄 Mushrooms are sprouting!" and a sparkle over each one. While they're up, a purple
+  "🍄 Mushrooms! 1:20" label under the zone timer counts down, and the minimap shows each big one
+  as a red dot and each small one as a little gold dot, under a pulsing purple ring.
+- **Looks:** cartoon toadstools: a chunky cream stem under a round cap in a bright colour (red,
+  purple, blue, orange, green or yellow) with white spots, and a pale underside. They pop up with
+  a springy overshoot. The caps glow a little by day and brightly at night (nightfall), with a slow
+  shimmer, so the ring is a beacon in the dark. The small ones bob and turn slowly.
+- **Big mushrooms (bounce caps):** 3.6 across (`CAP_RADIUS`, 1.8, is where they bounce from the
+  middle) and 1.4 high (`CAP_TOP`). Walk into one, or fall onto one (under a parachute too), and
+  it springs you up off its top at 26 a second (`CAP_LAUNCH`), about 14 units over the cap: over
+  the treetops, so you can spot people, but half as high as a bounce pad. Then your parachute
+  opens and you float down, as after a pad. Floating straight back down onto a cap bounces you
+  again, like a trampoline, until you steer off it. In low gravity they throw you higher, like
+  pads. The cap squashes and wobbles, and you hear a softer, rounder boing than a pad's (others'
+  bounces within 70 units too). They only bounce while fully up, not while popping up or
+  shrinking. Cap bounces count toward the bounce award.
+- **Small mushrooms:** about knee high. Walk over one (within 1.6, `EAT_REACH`, and not floating
+  down) and you eat it: it vanishes in a sparkle and grows back 20 s later (`SMALL_REGROW`) while
+  the ring lasts. It makes you **tiny** or **giant**, half and half, for 15 s (`SIZE_LASTS`).
+  Eating another while you're tiny or giant rolls again and starts the 15 s over.
+  - **Tiny** (half size): your hit box is half as tall and half as wide, so you're much harder to
+    hit (a level shot at someone's chest goes over you), and you're a bit faster (1.15 times, for
+    walking, sprinting and sliding). But your shots do 60% of their damage to people
+    (`SIZE_DEALS`). You hear a quick rising "bloop" and see "🍄 Bloop! You're tiny! Harder to hit
+    and quicker, but your shots are weaker".
+  - **Giant** (double size): your hit box is twice as tall and twice as wide, so you're easier to
+    hit, but you take half damage from shots, rockets, flames, and the sasquatch, the zoo animals
+    and every other surprise (`SIZE_TAKES`; the zone still hurts you the same). You take bigger
+    steps (1.1 times as fast) and look silly. You hear a deep, wobbly "boing" and see "🍄 Boing!
+    You're a giant! Tougher, but easier to hit".
+  - **Everyone sees it:** your body grows or shrinks with a springy wobble (your name stays the
+    same size, just above your head), and your own view drops or rises to your new eye height,
+    which is also where your shots start. A pink "🐭 Tiny 12s" or "🦣 Giant 12s" label under the
+    zone timer counts down. When it wears off you hear a little pop and see "🍄 Pop! Back to your
+    normal size". Being knocked out puts you back to normal at once.
+  - Only your size, speed and damage change: you bump into walls and trees, jump and pick things
+    up the same as ever (`SIZE_SCALE`, `SIZE_SPEED`, `SIZE_DEALS`, `SIZE_TAKES` in `mushrooms.ts`).
+- **Shrinking away:** 90 s after sprouting they shrink back into the ground with a soft falling
+  slide and a puff, and everyone sees "🍄 The mushrooms shrank back into the ground". Anyone tiny
+  or giant stays that way until their 15 s runs out.
+- **Bots** eat small mushrooms within 20 units (`MUSHROOM_GRAB`) when there's no gear they want,
+  and each time they pick somewhere new to wander, 35% of the time (`CAP_CHANCE`) they head for a
+  cap within 35 (`CAP_REACH`) instead and bounce off it.
+- **Fair:** it never hurts anyone, never counts toward winning and never ends the game. Neither
+  size is always best: tiny is hard to hit but hits softly, giant is tough but an easy target.
+
 ## Test options (beta only)
 
 On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
@@ -1147,7 +1212,7 @@ the host sees a **🧪 Test options** panel in Bonk Royale X's details panel, ab
 sees it, and on play.laserlobster.com it isn't there and the server ignores any test options a
 browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` reads them.
 
-Map comes first. The events that only happen on some maps (Sasquatch, Nightfall, Giant pigeon,
+Map comes first. The events that only happen on some maps (Sasquatch, Nightfall, Mushrooms, Giant pigeon,
 Pirate ship, Gnome uprising, Tsunami, Kraken and Zoo animals) are hidden until one of their maps is picked, so
 with Normal vote only Map, UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
 leaves them out of the game, and the server ignores them too (`needs` in the manifest).
@@ -1158,6 +1223,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, only shown with the Forest as the map. Never keeps it away. |
 | Nightfall | Random (default), Never, Always | Always starts dusk `TEST_SOON` (10 s) into the fight (full night 10 s later), only shown with the Forest as the map. Never keeps it day. |
+| Mushrooms | Random (default), Never, Always | Always sprouts the mushroom ring `TEST_SOON` (10 s) into the fight (fully up 1 s later), only shown with the Forest as the map. Never keeps it away. |
 | Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), only shown with the Island as the map. Never keeps it away. |
 | Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), only shown with the City as the map. Never keeps it away. |
 | Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, only shown with the Suburbs as the map. Never keeps them asleep. |
@@ -1414,6 +1480,11 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   a pad within 50 units (`LOW_PAD_REACH`) when where they're heading is more than 25 away
   (`LOW_PAD_GOAL`).
 
+- **The magic mushroom ring:** they eat a small mushroom within 20 units (`MUSHROOM_GRAB`) when
+  there's no gear they want, and when picking somewhere new to wander they go for a bounce on a
+  cap within 35 (`CAP_REACH`) 35% of the time (`CAP_CHANCE`). They aim at a tiny or giant
+  person's chest at their size. In tests a bot eats one 10 units away, and whole Forest bot games
+  with the ring forced play to the end, with bots bouncing and eating.
 - **Nightfall:** they see less far in the dark: 70% as far (`NIGHT_SIGHT`, about 52 units
   instead of 75), so they're fair, not blind. In tests a bot ignores someone 60 away at night
   and still spots someone 40 away, and a whole Forest bot game at night plays to the end.
@@ -1494,6 +1565,12 @@ the next to work out what happened:
   so they're on time for everyone.
 - nightfall starting (a soft owl's "hoo, hoo-hoooo" over a chorus of chirping crickets, heard by
   everyone)
+- the magic mushroom ring popping up (a run of soft pops, low to high, under a twinkle of bells)
+  and shrinking away (a soft falling slide and one last sparkle), both heard by everyone; someone
+  else bouncing off a cap within 70 units (a softer, rounder boing than a pad's; your own plays
+  the moment your browser bounces you); eating a small mushroom, for you and anyone within 70
+  units (a quick rising "bloop" for tiny, a deep wobbly "boing" for giant); and your size wearing
+  off (a little pop)
 
 Some sounds come from elsewhere:
 
@@ -1572,7 +1649,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
 | `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
-| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm, forced low gravity, forced zoo animals or forced nightfall turn up (beta test options) |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm, forced low gravity, forced zoo animals, forced nightfall or a forced mushroom ring turn up (beta test options) |
 | `match.ts` | `SHOVE_STEP` | 0.5: a knock back that moves you further than this in a tick is split into steps this long, so it can't carry you through a wall |
 | `shared.ts` | `SPECS` | see the weapons table |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
@@ -1652,6 +1729,16 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `gravity.ts` | `LOW_ROCKET_REACH` | 1.5 (rockets fly 300) |
 | `nightfall.ts` | `NIGHT_CHANCE` / `NIGHT_WINDOW` / `DUSK` | 1 in 3 Forest games / 30–200 s into the fight / 10 s |
 | `nightfall.ts` | `NIGHT_SIGHT` | 0.7 (bots notice people about 52 away, not 75) |
+| `mushrooms.ts` | `MUSHROOM_CHANCE` / `MUSHROOM_WINDOW` | 1 in 3 Forest games / 30–200 s into the fight |
+| `mushrooms.ts` | `MUSHROOM_SPROUT` / `MUSHROOM_LASTS` / `MUSHROOM_SHRINK` | 1 s to pop up / 90 s from sprouting / 2 s to shrink away |
+| `mushrooms.ts` | `RING_RADIUS` / `CAP_COUNT` / `SMALL_COUNT` / `RING_AWAY` | 9 / 6 big / 6 small / 25 from people if there's room |
+| `mushrooms.ts` | `CAP_RADIUS` / `CAP_TOP` / `CAP_LAUNCH` | 1.8 / 1.4 high / 26 a second (about 14 up; a pad's is 36, about 27 up) |
+| `mushrooms.ts` | `EAT_REACH` / `SMALL_REGROW` / `SIZE_LASTS` | 1.6 / 20 s / 15 s |
+| `mushrooms.ts` | `SIZE_SCALE` | tiny 0.5 / giant 2 (hit box height and width, and eye height) |
+| `mushrooms.ts` | `SIZE_SPEED` | tiny 1.15 / giant 1.1 |
+| `mushrooms.ts` | `SIZE_DEALS` / `SIZE_TAKES` | tiny's shots do 0.6 to people / giants take 0.5 |
+| `bot.ts` | `MUSHROOM_GRAB` / `CAP_CHANCE` / `CAP_REACH` | 20 / 35% / 35 |
+| `models.ts` | `MUSHROOM_COLORS` | red, purple, blue, orange, green, yellow |
 | `night.ts` | `FIREFLY_CLUSTERS` / `FIREFLIES_EACH` / `FIREFLY_SPREAD` / `FIREFLY_HEIGHT` | 90 / 9 / 3.5 / 0.5–3 up |
 | `night.ts` | `FIREFLY_SIZE` / `FIREFLY_FADE` / `FIREFLY_COLOR` / `FIREFLY_BRIGHT` | 0.7 / 60–110 away / yellow-green / 1.6 |
 | `night.ts` | `POOL_SIZE` / `POOL_STRENGTH` / `POOL_RANGE` | 8 across / 0.28 / out to 70 |
@@ -1879,6 +1966,20 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   state carries `lowGravity`: when it starts, in `at` units, from 1 s before it starts
   (`LOW_GRAVITY_NOTICE`) until just after it's over, or null. The start and end toasts and sounds
   play when `at` passes the start, and the start plus `LOW_GRAVITY_LASTS`.
+- **The magic mushroom ring** is in `mushrooms.ts`: when it comes (`mushroomMoment`, Forest
+  only), where (`sproutRing`), how far up it is (`grownAt`, `areUp`) and the sizes' tuning.
+  `Match.sprout()` sprouts it, lets people eat the small ones, grows them back, wears sizes off
+  and clears the ring away. The caps go to `stepFlight` in `physics.ts` (as `Cap`s, only while
+  `areUp`), which bounces anyone walking or falling into one off its top with `capSpeed`
+  (`CAP_LAUNCH`, scaled for low gravity like a pad's) and returns `CAP_HIT` plus the cap's id.
+  Each fighter carries `size` (0, 1 tiny, 2 giant) and `sizeUntil`. `heightOf` and `eyeOf` scale
+  by `SIZE_SCALE`, and so does the hit radius everywhere a person can be hit (shots, flames,
+  rockets and their blasts, lasers, ghosts' slime). `moveFighter` scales the move by `SIZE_SPEED`
+  and `hurt` scales damage by `SIZE_TAKES` and, for a shooter's weapon, `SIZE_DEALS`. Each state
+  carries `mushrooms` (when it sprouted, in `at` units, until it's gone, or null), `shrooms`
+  ([id, kind, x, y, z], leaving out eaten ones), `munches` (who ate which, and the size it gave
+  them), `boings` (who a cap bounced) and `shrunk` (whose size wore off), and each player
+  `size` and `sizeLeft`.
 - **Nightfall** is in `nightfall.ts`: when it comes (`nightMoment`, Forest only), how dark it is
   any moment into it (`darkAt`, easing over `DUSK`, then 1 for good) and how orange the sky is
   (`sunsetAt`). `Match.darkness()` gives bots how dark it is now (`sightOf` in `bot.ts` scales how
@@ -1921,6 +2022,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
   on a pad. The server's "landed" only packs your parachute away once you're near the ground in
   your own browser as well, because during a bounce the server's news is a little behind yours.
+- **Mushroom caps and your size** are predicted too. Your browser passes the caps to the same
+  `stepFlight` while the ring is up at the server's time for that step (`capsNow`, worked out like
+  low gravity's), so a cap throws you the moment you reach it, with a boing and a squash. It walks
+  you at your size's speed (`SIZE_SPEED`) and puts your eyes at your size's height, eased, as soon
+  as the server says what size you are.
 - **Low gravity** is predicted too. Your browser works out the server's time for the step it's
   taking (its clock, less the offset, plus the lag) and uses the same `gravityAt` against the
   state's `lowGravity` start, so it changes gravity at the same moment as the server. Because the
@@ -2048,6 +2154,12 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **The sasquatch** (`createSasquatch` in `models.ts`) is about 45 simple shapes in shared
   materials, built the first time it comes out. Its swing, roll, swipe and roar are worked out
   from how far it's moved and what the server says it's doing.
+- **The magic mushroom ring** (`createMushroom` in `models.ts`, `createMushroomRing` in
+  `client.ts`) is made the first time it sprouts, from instanced parts (a stem, a half-ball cap,
+  a pale underside and six spots), so every stem is drawn at once, and every cap of a colour. One
+  material per cap colour (not frozen) has its glow (`glowMushrooms`) set once a frame from how
+  dark it is, so the bloom makes them glow at night. A person's size is the scaling of a pivot
+  holding everything but their name, eased with a little spring.
 - **Nightfall** (`night.ts`, and `night` in `world.ts`) changes no meshes in the world: the sky
   shader gets new colours and its stars switched on, the sun, the sky light, the fog and the
   clouds' colours fade (the sky's and the clouds' materials are thawed for it, the rest stay
@@ -2309,6 +2421,15 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   hasn't been played, heard or seen on a real device. Bonk Royale X has no quality levels; the fireflies and their glow are cheap (one draw each), but the frame rate on a laptop with the night on hasn't been measured. Whether bots seeing 70% as far is
   fair, whether the night is too dark or not dark enough on a dim screen, and the owl and cricket
   sound are untried.
+- **The magic mushroom ring** has been checked by tests (when it comes, the test option, sprouting
+  and shrinking, the bounce and your browser's matching bounce, eating, both sizes' hit box,
+  speed and damage, wearing off, sounds and bots), typechecking and the build. It hasn't been
+  seen, heard or played in a browser, on a phone or a Chromebook at Low, so the mushrooms' look,
+  how bright they glow at night, how the bounce height feels, whether tiny or giant is too strong,
+  and the sounds are untried. Shots are checked against a tiny or giant person at their size now,
+  even when checked back in time, so a shot fired just as someone grows or shrinks may count a
+  little differently from what the shooter saw. Your own browser doesn't know you've eaten a
+  mushroom until the server says so, so your speed and eye height change a moment late.
 - **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
   haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
   (size, colours, against a bright sky) is untried.

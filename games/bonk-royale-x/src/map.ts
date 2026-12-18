@@ -5,7 +5,7 @@ import type { Zone } from './shared.ts';
 /** The zoo animals' colours on the map, by id: [face, head and ring]. */
 const ANIMAL_COLORS: [string, string][] = [['#262326', '#e8a39a'], ['#b7804a', '#f3dcb8'], ['#3a383c', '#c8c4cc']];
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, the disco ball and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, the magic mushroom ring, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -98,7 +98,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
       gnomes: readonly { x: number; z: number }[] = [], wave: { side: number; front: number } | null = null,
       tentacles: readonly { x: number; z: number; slam: { x: number; z: number } | null }[] = [],
       eggs: readonly { x: number; z: number }[] = [],
-      animals: readonly { id: number; x: number; z: number }[] = []) {
+      animals: readonly { id: number; x: number; z: number }[] = [],
+      shrooms: readonly { big: boolean; x: number; z: number }[] = []) {
       g.drawImage(base, 0, 0);
       // In a disco storm, the outside cycles through the rainbow.
       const hue = Math.floor(performance.now() / 8) % 360;
@@ -350,6 +351,29 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.arc(x, z, 7 + pulse * 7, 0, Math.PI * 2);
         g.stroke();
         g.globalAlpha = 1;
+      }
+      // The magic mushroom ring: a red, white-spotted dot for each bouncy cap and a little gold one
+      // for each mushroom to eat, under a soft pulsing purple ring so it's easy to spot.
+      if (shrooms.length > 0) {
+        const cx = shrooms.reduce((sum, m) => sum + m.x, 0) / shrooms.length;
+        const cz = shrooms.reduce((sum, m) => sum + m.z, 0) / shrooms.length;
+        g.strokeStyle = '#d98bff';
+        g.globalAlpha = 1 - pulse;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(at(cx), at(cz), 10 + pulse * 10, 0, Math.PI * 2);
+        g.stroke();
+        g.globalAlpha = 1;
+      }
+      for (const m of shrooms) {
+        const [x, z] = [at(m.x), at(m.z)];
+        g.fillStyle = m.big ? '#ff4d6d' : '#ffd23f';
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.arc(x, z, m.big ? 4 : 2.5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
       }
       if (!me) return;
       g.save();

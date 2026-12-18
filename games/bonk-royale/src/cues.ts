@@ -12,6 +12,7 @@ export type Cue =
   | 'disco' | 'discoSoon' | 'discoOver'
   | 'floaty' | 'thunk'
   | 'nightfall'
+  | 'mushrooms' | 'mushroomsGone' | 'tiny' | 'giant' | 'sizeBack' | 'capBoing'
   | 'gnomes' | 'boop' | 'freeze'
   | 'siren' | 'surge' | 'washed'
   | 'kraken' | 'krakenSleep' | 'emerge' | 'slam' | 'retreat'
@@ -96,6 +97,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (gravity === 'end') cues.add('thunk');
   // And the Forest's nightfall: an owl and the crickets as dusk begins.
   if (after.night !== null && before.night === null) cues.add('nightfall');
+  // And the magic mushroom ring popping up with a sparkly fanfare, and shrinking away with a slide down.
+  if (after.mushrooms !== null && before.mushrooms === null) cues.add('mushrooms');
+  if (after.mushrooms === null && before.mushrooms !== null && after.phase === 'play') cues.add('mushroomsGone');
   // And the tsunami: a siren as it appears on the horizon, and a roar as it crashes onto the beach.
   const wave = tsunamiChange(before, after);
   if (wave) cues.add(wave);
@@ -179,7 +183,13 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     return who === me || (!!p && Math.hypot(p.x - mine.x, p.z - mine.z) < DANCE_EARSHOT);
   })) cues.add('dance');
   // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
-  if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
+  if (after.bounces.some(([by]) => by !== me && nearWho(by))) cues.add('boing');
+  if (after.boings.some(([by]) => by !== me && nearWho(by))) cues.add('capBoing');
+  // Eating a magic mushroom: a "bloop" as you shrink, a deep "boing" as you grow, for you and anyone near. And a pop as yours wears off.
+  for (const [who, size] of after.munches) {
+    if (who === me || nearWho(who)) cues.add(size === 1 ? 'tiny' : 'giant');
+  }
+  if (after.shrunk.includes(me) && mine.alive) cues.add('sizeBack');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');
   return [...cues];
 }

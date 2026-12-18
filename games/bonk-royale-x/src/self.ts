@@ -2,7 +2,7 @@ import type { Arena } from './arena.ts';
 import { floorAt } from './arena.ts';
 import { floatGhost } from './ghost.ts';
 import { isGrounded, JUMP, stepFlight, stepsFor } from './physics.ts';
-import type { Body, Flight } from './physics.ts';
+import type { Body, Cap, Flight } from './physics.ts';
 import type { PlayerView } from './shared.ts';
 import { holdSprint, jumpOut, newSlide, slideAfter, stepSlide } from './slide.ts';
 import type { Slide } from './slide.ts';
@@ -81,16 +81,19 @@ export class Self {
   /**
    * `now` is in milliseconds. `pads` says whether bounce pads work yet. `gravity` is a share of
    * normal, worked out the same way as the server's (see gravity.ts). `wash`, while the tsunami is
-   * washing us along, carries us with it (see tsunami.ts). Returns the pad that threw us this
-   * step, or -1.
+   * washing us along, carries us with it (see tsunami.ts). `caps` are the mushroom caps that
+   * bounce right now (see mushrooms.ts). Returns the pad that threw us this step, CAP_HIT + the
+   * cap's id for a mushroom cap, or -1.
    */
-  step(move: [number, number], dt: number, now: number, pads: boolean, gravity = 1, wash?: (body: Body) => void): number {
+  step(
+    move: [number, number], dt: number, now: number, pads: boolean, gravity = 1, wash?: (body: Body) => void, caps: readonly Cap[] = [],
+  ): number {
     const from = { ...this.body };
     // Split up just as the server splits it (see stepsFor), so jumps land when the server's do.
     const steps = stepsFor(move[0], move[1], dt);
     let pad = -1;
     for (let i = 0; i < steps; i++) {
-      const hit = stepFlight(this.arena, this.body, this.flight, move[0], move[1], dt / steps, now / 1000, pads, gravity);
+      const hit = stepFlight(this.arena, this.body, this.flight, move[0], move[1], dt / steps, now / 1000, pads, gravity, caps);
       if (pad < 0) pad = hit;
     }
     const { body } = this;
