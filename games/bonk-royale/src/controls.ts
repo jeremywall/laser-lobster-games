@@ -11,10 +11,13 @@ import { BUTTON, isActive, newPresses, readPads } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
 /**
- * A number picks that weapon slot. `reload` does nothing but make a joke (and drops a gift, as a
- * ghost). `view` switches between 1st and 3rd person. `gift` drops a ghost's gift.
+ * A number picks that weapon slot (or, with the dance wheel open, that dance). `reload` does
+ * nothing but make a joke (and drops a gift, as a ghost). `view` switches between 1st and 3rd
+ * person. `gift` drops a ghost's gift. `emote` opens or closes the dance wheel (B). `up` and
+ * `down` are a controller's d-pad: up opens the dance wheel, and with it open, the d-pad picks a
+ * dance (see dances.ts).
  */
-export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'gift' | number;
+export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'gift' | 'emote' | 'up' | 'down' | number;
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
@@ -47,7 +50,7 @@ const KEYS: Record<string, [number, number]> = {
   ArrowDown: [0, -1], KeyS: [0, -1],
 };
 const PRESSES: Record<string, Press> = {
-  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view', KeyG: 'gift',
+  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view', KeyG: 'gift', KeyB: 'emote',
   Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4,
 };
 const FIRE_KEYS = new Set(['KeyF', 'Enter', 'NumpadEnter']);
