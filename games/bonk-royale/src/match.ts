@@ -40,10 +40,12 @@ import {
   floatGhost, GHOST_COOLDOWN, GHOST_DELAY, GHOST_EYE, ghostStart, GIFT_HEAL, PIE_AGAIN, PIE_LASTS, PIE_RADIUS, PIE_SPEED,
 } from './ghost.ts';
 import type { Trick } from './ghost.ts';
+import { newTally, pickAwards } from './awards.ts';
+import type { Award, Tally } from './awards.ts';
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
-  AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
+  AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
   ROCKET_SPEED, SPECS, spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { PickupKind, Phase, Shot, State, Zone } from './shared.ts';
@@ -55,7 +57,6 @@ const PICK_SETTLE = 1.2;
 /** Long enough to float all the way down. */
 const READY_SECONDS = 5;
 export const GAME_SECONDS = 360;
-const DONE_SECONDS = 7;
 /** Pickups come back this long after someone takes them. */
 const PICKUP_BACK_AFTER = 30;
 /** What knocked-out players leave behind lasts this long. */
@@ -133,6 +134,8 @@ export interface Fighter extends Body, Flight {
   trickAt: number;
   /** Pies can't hit them again until then. */
   pieSafe: number;
+  /** What they did this fight, for the awards at the end (see awards.ts). */
+  tally: Tally;
 }
 
 /** A ghost's pie, flying in a straight line until it hits someone or something. */
@@ -269,6 +272,10 @@ export class Match {
   lowGravityAt = Infinity;
   /** Players who don't come back as ghosts when they're knocked out: the bots. */
   readonly noGhosts = new Set<string>();
+  /** The bots, who lose ties for awards to people. */
+  readonly bots = new Set<string>();
+  /** The round's funny awards, picked when the fight ends. */
+  awards: Award[] = [];
   /** Ghosts' pies in the air. */
   pies: Pie[] = [];
   now = 0;
@@ -322,7 +329,7 @@ export class Match {
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
-      washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, trickAt: 0, pieSafe: 0,
+      washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, trickAt: 0, pieSafe: 0, tally: newTally(),
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -363,6 +370,7 @@ export class Match {
     p.trickAt = this.now + GHOST_COOLDOWN;
     this.played.push([id, kind]);
     if (kind === 'gift') {
+      p.tally.gifts++;
       // It falls to the ground, or a roof, below.
       this.drops.push({ id: this.nextId++, kind: 'gift', x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
       return;
@@ -459,9 +467,14 @@ export class Match {
       this.phaseEnds = this.now + GAME_SECONDS;
     } else if (this.phase === 'play') {
       this.phase = 'done';
-      this.phaseEnds = this.now + DONE_SECONDS;
       this.pies = [];
       this.placeSurvivors();
+      for (const p of this.players) if (p.alive) p.tally.lasted = this.playTime;
+      this.awards = pickAwards(this.players.map((p) => ({
+        id: p.id, bot: this.bots.has(p.id), kills: p.kills, alive: p.alive, by: p.by, tally: p.tally,
+      })), this.playTime, this.solo);
+      // Longer with awards to show, 1.5 s for each.
+      this.phaseEnds = this.now + doneSeconds(this.awards.length);
     } else if (this.phase === 'done') {
       this.finished = true;
     }
@@ -548,6 +561,7 @@ export class Match {
       const [dx, dz] = listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0];
       if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
+      const [fromX, fromZ] = [p.x, p.z];
       // A strong shove (a pigeon's gust) carries you a few units a tick: take it in short steps
       // so it can't carry you through a wall or fence. Plain walking is always one step.
       const steps = Math.max(1, Math.ceil((Math.hypot(mx, mz) * WALK_SPEED * DT) / SHOVE_STEP));
@@ -557,7 +571,15 @@ export class Match {
         const hit = stepFlight(arena, p, p, mx, mz, DT / steps, this.now, this.phase === 'play', this.gravity());
         if (pad < 0) pad = hit;
       }
-      if (pad >= 0) this.bounces.push([p.id, pad]);
+      if (pad >= 0) {
+        this.bounces.push([p.id, pad]);
+        p.tally.pads++;
+      }
+      if (this.phase === 'play') {
+        // For the awards: walking is on the ground, under your own steam.
+        if (!isGrounded(arena, p)) p.tally.air += DT;
+        else if (p.washed === 0 && (dx !== 0 || dz !== 0)) p.tally.walked += Math.hypot(p.x - fromX, p.z - fromZ);
+      }
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
       if (!listening) p.firing = p.aiming = false;
@@ -597,6 +619,8 @@ export class Match {
       if (victim) {
         victim.pieSafe = this.now + PIE_AGAIN;
         this.splats.push([pie.owner, victim.id]);
+        const thrower = this.find(pie.owner);
+        if (thrower) thrower.tally.pies++;
       } else if (reach < step - 1e-6 || this.now >= pie.until) {
         this.misses.push([round(x), round(y), round(z)]);
       } else {
@@ -620,6 +644,7 @@ export class Match {
     // Fast weapons can fire more than once a tick.
     while (p.nextShot <= this.now + 1e-6) {
       p.nextShot += spec.every;
+      p.tally.shots++;
       this.fire(p);
       if (!p.alive || this.phase !== 'play') return;
     }
@@ -933,6 +958,7 @@ export class Match {
     if (s.past.length > Math.ceil(MAX_REWIND / DT) + 2) s.past.shift();
     if (!victim) return;
     this.swipes.push(victim.id);
+    victim.tally.swipes++;
     // Knocked back, away from it, and a little up.
     const far = Math.hypot(victim.x - s.x, victim.z - s.z) || 1;
     const [ax, az] = far > 0.01 ? [(victim.x - s.x) / far, (victim.z - s.z) / far] : [Math.sin(s.yaw), Math.cos(s.yaw)];
@@ -1042,6 +1068,8 @@ export class Match {
     if (g.hp > 0.001) return;
     this.gnomes = this.gnomes.filter((o) => o !== g);
     this.confetti.push([by, round(g.x), round(g.y), round(g.z)]);
+    const popper = this.find(by);
+    if (popper) popper.tally.gnomes++;
     const kind = gnomeDrop(this.random);
     if (kind) this.drops.push({ id: this.nextId++, kind, x: g.x, y: g.y, z: g.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
   }
@@ -1074,6 +1102,7 @@ export class Match {
       if (p.washed !== 1 && isCaught(wave.side, front, p)) {
         p.washed = 1;
         this.washes.push(p.id);
+        p.tally.washes++;
       }
       if (p.washed !== 1) continue;
       // Bounced up off a pad, snagged behind something, or washed up a hill: the wave lets go.
@@ -1151,6 +1180,7 @@ export class Match {
         const [ax, az] = far > 0.3 ? [(p.x - t.tx) / far, (p.z - t.tz) / far] : [-t.x / inland, -t.z / inland];
         p.shove = [p.shove[0] + ax * KRAKEN_SHOVE, p.shove[1] + az * KRAKEN_SHOVE];
         if (isGrounded(arena, p)) p.vy = Math.max(p.vy, KRAKEN_SHOVE_UP);
+        if (p.alive) p.tally.slams++;
         this.hurt(p, KRAKEN_DAMAGE, 'kraken', -1);
       }
     }
@@ -1221,6 +1251,7 @@ export class Match {
       if (!p.alive) continue;
       const damage = eggDamage(Math.hypot(p.x - e.x, p.y + 1 - mid, p.z - e.z));
       if (damage <= 0 || !canSee(arena, e.x, mid, e.z, p.x, p.y + 1, p.z)) continue;
+      p.tally.eggs++;
       this.hurt(p, damage, 'chicken', -1);
     }
     this.startle(e.x, mid, e.z, EGG_BLAST * 2);
@@ -1292,6 +1323,7 @@ export class Match {
     const weapon = chestWeapon(p.owned, this.random);
     p.owned |= 1 << weapon;
     p.weapon = weapon;
+    p.tally.gear += Math.max(0, CHEST_ARMOR - p.armor);
     p.armor = Math.max(p.armor, CHEST_ARMOR);
     this.chest = null;
     this.looted = [p.id, weapon];
@@ -1373,6 +1405,8 @@ export class Match {
     if (a.hp > 0.001) return;
     this.aliens = this.aliens.filter((o) => o !== a);
     this.pops.push([by, round(a.x), round(a.y), round(a.z)]);
+    const hunter = this.find(by);
+    if (hunter) hunter.tally.aliens++;
     this.drops.push({
       id: this.nextId++, kind: alienDrop(this.random), x: a.x, y: a.y, z: a.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS,
     });
@@ -1381,6 +1415,9 @@ export class Match {
   /** Shields take hits first, then armor soaks up half of what's left. */
   private hurt(p: Fighter, amount: number, by: string, weapon: number): void {
     if (!p.alive || amount <= 0) return;
+    p.tally.taken += amount;
+    const shooter = weapon >= 0 ? this.find(by) : undefined;
+    if (shooter && shooter !== p) shooter.tally.longest = Math.max(shooter.tally.longest, Math.hypot(shooter.x - p.x, shooter.y - p.y, shooter.z - p.z));
     const shield = Math.min(p.shield, amount);
     p.shield -= shield;
     let left = amount - shield;
@@ -1403,6 +1440,7 @@ export class Match {
     p.place = this.players.filter((o) => o.alive).length + 1;
     p.by = by;
     p.outAt = this.now;
+    p.tally.lasted = this.playTime;
     // After the puff of smoke they come back as a ghost, unless they're a bot or it's a solo game.
     p.ghostAt = this.solo || this.noGhosts.has(p.id) ? Infinity : this.now + GHOST_DELAY;
     const killer = this.find(by);
@@ -1473,6 +1511,7 @@ export class Match {
       }
       // The zone goes straight through shields and armor.
       p.hp -= zone.hurts * DT;
+      p.tally.taken += zone.hurts * DT;
       if (p.hp <= 0.001) this.knockOut(p, 'zone', -1);
     }
     // It hurts aliens too, but not in a disco storm.
@@ -1503,9 +1542,11 @@ export class Match {
       p.hp = Math.min(MAX_HP, p.hp + (kind === 'gift' ? GIFT_HEAL : BOOST.health));
     } else if (kind === 'shield') {
       if (p.shield >= MAX_SHIELD) return false;
+      p.tally.gear += Math.min(MAX_SHIELD, p.shield + BOOST.shield) - p.shield;
       p.shield = Math.min(MAX_SHIELD, p.shield + BOOST.shield);
     } else if (kind === 'armor') {
       if (p.armor >= MAX_ARMOR) return false;
+      p.tally.gear += Math.min(MAX_ARMOR, p.armor + BOOST.armor) - p.armor;
       p.armor = Math.min(MAX_ARMOR, p.armor + BOOST.armor);
     } else {
       const weapon = WEAPONS.indexOf(kind);
@@ -1617,6 +1658,7 @@ export class Match {
       splats: this.splats,
       misses: this.misses,
       tricks: this.tricks,
+      awards: this.phase === 'done' ? this.awards : [],
       solo: this.solo,
       test: Object.keys(this.test).length > 0,
     };
