@@ -10,10 +10,30 @@ import { seeded } from './arena.ts';
 
 type Draw = (g: CanvasRenderingContext2D, size: number, random: () => number) => void;
 
-function canvas(size: number, seed: number, draw: Draw): HTMLCanvasElement {
+/**
+ * Every surface is painted at this many times its size in pixels: 2 at High (`bigTextures` in
+ * quality.ts), so it stays sharp up close, and 1 below. The drawing itself is scaled to match, so
+ * each pattern looks the same, only crisper. Set with `setTextureScale` before a map is built.
+ */
+export const BIG_TEXTURE_SCALE = 2;
+let TEXTURE_SCALE = 1;
+
+export function setTextureScale(big: boolean): void {
+  TEXTURE_SCALE = big ? BIG_TEXTURE_SCALE : 1;
+}
+
+/** A canvas \`size\` units across, \`TEXTURE_SCALE\` pixels to a unit. */
+function blank(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d')!, size, seeded(seed));
+  c.width = c.height = size * TEXTURE_SCALE;
+  const g = c.getContext('2d')!;
+  g.scale(TEXTURE_SCALE, TEXTURE_SCALE);
+  return [c, g];
+}
+
+function canvas(size: number, seed: number, draw: Draw): HTMLCanvasElement {
+  const [c, g] = blank(size);
+  draw(g, size, seeded(seed));
   return c;
 }
 
@@ -21,7 +41,8 @@ function texture(source: HTMLCanvasElement, color = true): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(source);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (color) t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  // Big textures get as much as the graphics card allows (three.js caps it there).
+  t.anisotropy = TEXTURE_SCALE > 1 ? 16 : 8;
   return t;
 }
 
@@ -240,9 +261,7 @@ function glass(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
 
 /** Two canvases drawn together: the colour, and how rough each part is. */
 function withRoughness(size: number, seed: number, draw: (g: CanvasRenderingContext2D, rough: CanvasRenderingContext2D, r: () => number) => void): Surface {
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = roughCanvas.height = size;
-  const rough = roughCanvas.getContext('2d')!;
+  const [roughCanvas, rough] = blank(size);
   rough.fillStyle = grey(235);
   rough.fillRect(0, 0, size, size);
   const color = canvas(size, seed, (g, _s, r) => draw(g, rough, r));
@@ -443,7 +462,7 @@ export function leaves(): Surface {
 
 /** Gentle waves, as a normal map. */
 export function waves(): THREE.Texture {
-  const size = 256;
+  const size = 256 * TEXTURE_SCALE;
   const height = (x: number, y: number) => {
     const u = (x / size) * Math.PI * 2;
     const v = (y / size) * Math.PI * 2;
@@ -457,7 +476,7 @@ export function waves(): THREE.Texture {
     for (let x = 0; x < size; x++) {
       const dx = height(x + 1, y) - height(x - 1, y);
       const dy = height(x, y + 1) - height(x, y - 1);
-      const n = new THREE.Vector3(-dx * 6, -dy * 6, 1).normalize();
+      const n = new THREE.Vector3(-dx * 6 * TEXTURE_SCALE, -dy * 6 * TEXTURE_SCALE, 1).normalize();
       const i = (y * size + x) * 4;
       image.data[i] = (n.x * 0.5 + 0.5) * 255;
       image.data[i + 1] = (n.y * 0.5 + 0.5) * 255;
@@ -467,6 +486,34 @@ export function waves(): THREE.Texture {
   }
   g.putImageData(image, 0, 0);
   return texture(c, false);
+}
+
+/**
+ * High only: broken white foam, for where the sea meets the sand: thick along the bottom edge (the
+ * shore), in patches, thinning out to nothing at the top. Wraps sideways. Used as an alpha map.
+ */
+export function foam(): THREE.Texture {
+  const t = texture(canvas(256, 19, (g, s, r) => {
+    g.fillStyle = 'black';
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 1400; i++) {
+      // Most blobs near the bottom, fewer and fainter further up.
+      const up = Math.pow(r(), 2.2);
+      const y = s * (1 - up * 0.9);
+      const x = r() * s;
+      const v = Math.floor(255 * (1 - up) * (0.6 + r() * 0.4));
+      g.fillStyle = grey(v, 0.85);
+      const rx = 3 + r() * 9;
+      const ry = 1.5 + r() * 3;
+      for (const dx of [-s, 0, s]) {
+        g.beginPath();
+        g.ellipse(x + dx, y, rx, ry, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }), false);
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
 }
 
 /** A tuft of grass blades on a clear background, for little clumps scattered on lawns. */

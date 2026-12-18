@@ -41,6 +41,14 @@ import {
 import type { Action, PlayerView, State, WeaponId } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
+import { createPipeline } from './finish.ts';
+import type { Pipeline } from './finish.ts';
+import {
+  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
+  QUALITIES, QUALITY_NAMES, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
+} from './quality.ts';
+import type { Choice, Device, Settled } from './quality.ts';
+import { setTextureScale } from './textures.ts';
 import { createWorld, disposeAll } from './world.ts';
 import type { World } from './world.ts';
 
@@ -52,6 +60,10 @@ const REPEAT_MS = 400;
 const EASY_KEY = 'bonk-royale-easy-controls';
 /** Whether you last played in 1st or 3rd person, saved on the device. */
 const VIEW_KEY = 'bonk-royale-view';
+/** The Quality setting (Auto, Low, Medium or High), saved on the device. */
+const QUALITY_KEY = 'bonk-royale-quality';
+/** Where Auto settled on this device, so the next round starts there (see quality.ts). */
+const SETTLED_KEY = 'bonk-royale-settled';
 /** Where easy controls were saved before the game was renamed. */
 const OLD_EASY_KEY = 'no-reload-rumble-easy-controls';
 /** How fast easy controls turn you, in radians a second. */
@@ -211,6 +223,8 @@ const NOTE_POOL = 40;
 const NOTE_LASTS = 1.3;
 /** Someone dancing near you puffs out a note this often, in seconds, on top of the burst as they start. */
 const NOTE_EVERY = 0.5;
+/** How brightly the music notes shine with bloom on: brighter than white, so they glow softly. */
+const NOTE_GLOW = 3;
 
 /** The colours of a gnome's confetti. */
 const CONFETTI = [0xff3b6b, 0xffd23b, 0x3bd16f, 0x3b9dff, 0xb86bff, 0xff8a3b];
@@ -310,6 +324,30 @@ function createEffects(scene: THREE.Scene) {
     return { mesh, left: 0 };
   });
   let nextFlash = 0;
+  /**
+   * With bloom on (High), flashes, fire and tracers are this many times brighter than white, so
+   * they glow. Without it they'd only look washed out, so they're plain.
+   */
+  const GLOW = 4;
+  let glow = 1;
+  /**
+   * The \`fireLights\` step: real lights for muzzle flashes and blasts, all made at once and
+   * switched off between flashes. The number of lights only changes when the quality does, so
+   * the graphics card never has to rebuild its shaders mid-fight.
+   */
+  const lights: { light: THREE.PointLight; left: number; lasts: number; peak: number }[] = [];
+  let lightsOn = false;
+  let nextLight = 0;
+  function glowAt(x: number, y: number, z: number, peak: number, reach: number, lasts: number, color = 0xffa040) {
+    if (!lightsOn) return;
+    const l = lights[nextLight++ % lights.length]!;
+    l.light.position.set(x, y, z);
+    l.light.color.set(color);
+    l.light.distance = reach;
+    l.peak = peak;
+    l.light.intensity = peak;
+    l.left = l.lasts = lasts;
+  }
 
   interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; lasts: number; size: number; grow: number; fall: number; color: THREE.Color }
   const POOL = 700;
@@ -390,7 +428,7 @@ function createEffects(scene: THREE.Scene) {
         n.vz = ball() * 0.9;
         n.left = NOTE_LASTS;
         n.wobble = Math.random() * 6;
-        n.sprite.material.color.set(CONFETTI[Math.floor(Math.random() * CONFETTI.length)]!);
+        n.sprite.material.color.set(CONFETTI[Math.floor(Math.random() * CONFETTI.length)]!).multiplyScalar(glow > 1 ? NOTE_GLOW : 1);
         n.sprite.visible = true;
       }
     },
@@ -402,7 +440,7 @@ function createEffects(scene: THREE.Scene) {
       t.mesh.position.copy(from);
       t.mesh.quaternion.setFromUnitVectors(up, dir.normalize());
       t.mesh.scale.set(width, length, width);
-      (t.mesh.material as THREE.MeshBasicMaterial).color.set(color);
+      (t.mesh.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(glow);
       t.mesh.visible = true;
       t.left = t.lasts = lasts;
     },
@@ -412,6 +450,7 @@ function createEffects(scene: THREE.Scene) {
       f.mesh.scale.setScalar(size);
       f.mesh.visible = true;
       f.left = 0.06;
+      glowAt(at.x, at.y, at.z, 18, 10, 0.07);
     },
     /** A ball of fire and smoke. */
     boom(x: number, y: number, z: number) {
@@ -436,6 +475,7 @@ function createEffects(scene: THREE.Scene) {
       f.mesh.scale.setScalar(BLAST_RADIUS * 0.6);
       f.mesh.visible = true;
       f.left = 0.12;
+      glowAt(x, y + 1, z, 260, BLAST_RADIUS * 6, 0.45, 0xff8a2a);
     },
     /** Fire from a flamethrower nozzle. */
     flame(from: THREE.Vector3, dir: THREE.Vector3, count: number) {
@@ -562,6 +602,11 @@ function createEffects(scene: THREE.Scene) {
         f.mesh.visible = f.left > 0;
         (f.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, f.left / 0.06);
       }
+      for (const l of lights) {
+        if (l.left <= 0) continue;
+        l.left -= dt;
+        l.light.intensity = l.left > 0 ? l.peak * (l.left / l.lasts) ** 2 : 0;
+      }
       step(fire, dt);
       step(smoke, dt);
       step(paper, dt);
@@ -574,6 +619,27 @@ function createEffects(scene: THREE.Scene) {
         n.sprite.position.y += n.vy * dt;
         n.sprite.position.z += n.vz * dt;
         n.sprite.material.opacity = Math.min(1, (n.left / NOTE_LASTS) * 2);
+      }
+    },
+    /** A short flash of real light, such as from your own gun. */
+    glow: glowAt,
+    /** Whether bright things glow (bloom is on) and whether fire lights things up. */
+    setDetail(bright: boolean, firelight: boolean) {
+      glow = bright ? GLOW : 1;
+      for (const f of flashes) (f.mesh.material as THREE.MeshBasicMaterial).color.set(0xffb347).multiplyScalar(glow);
+      (fire.mesh.material as THREE.MeshBasicMaterial).color.setScalar(glow);
+      if (firelight && lights.length === 0) {
+        for (let i = 0; i < 4; i++) {
+          const light = new THREE.PointLight(0xffa040, 0, 14, 2);
+          scene.add(light);
+          lights.push({ light, left: 0, lasts: 1, peak: 0 });
+        }
+      }
+      lightsOn = firelight;
+      for (const l of lights) {
+        l.light.visible = firelight;
+        l.left = 0;
+        l.light.intensity = 0;
       }
     },
   };
@@ -1212,18 +1278,52 @@ function createRocket(): THREE.Group {
   return group;
 }
 
+/** The graphics chip's name, if the browser tells: phone-class chips start at Low. */
+function graphicsChip(): string {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
+  } catch {
+    return '';
+  }
+}
+
 export const game: ClientGame<State, Action> = {
   mount({ root, me, players, send, audio }) {
-    // First, because it throws if this device can't do 3D.
-    // Chromebooks and other modest laptops start with fewer pixels, no edge smoothing, and no shadows.
-    const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 2;
-    const renderer = new THREE.WebGLRenderer({ antialias: !modest, powerPreference: 'high-performance' });
-    let sharpness = Math.min(modest ? 1 : 1.75, window.devicePixelRatio || 1);
+    // --- How much to draw (see quality.ts) ---
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    let quality: Choice = 'auto';
+    let settled: Settled | null = null;
+    try {
+      quality = readChoice(localStorage.getItem(QUALITY_KEY));
+      settled = readSettled(localStorage.getItem(SETTLED_KEY));
+    } catch { /* Private browsing. */ }
+    const device: Device = {
+      userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency || 0, gpu: graphicsChip(), handheld: touch,
+    };
+    const start = startAt(quality, device, settled);
+    /** How far up the quality ladder this round is now. */
+    let rung = start.rung;
+    /** Below Low, a slow device draws even fewer pixels than one per screen pixel: this many. */
+    let below = start.sharpness;
+    /** Where Auto stood when the round began, for what it saves when the round ends. */
+    const settledBefore = settled;
+    let steppedDown = false;
+
+    // First, because it throws if this device can't do 3D. Edge smoothing on the screen itself
+    // can't be changed once it's made, so it's on unless the round starts at Low. At High the
+    // finishing pass smooths edges on its own as well.
+    const renderer = new THREE.WebGLRenderer({ antialias: rung > 0, powerPreference: 'high-performance' });
+    const sharpnessAt = () => Math.min(mostSharpness(rung), window.devicePixelRatio || 1) * (rung === 0 ? below : 1);
+    let sharpness = sharpnessAt();
     renderer.setPixelRatio(sharpness);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = !modest;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = has(rung, 'shadows');
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.autoClear = false;
 
     const wrap = el('nr', root);
@@ -1279,6 +1379,8 @@ export const game: ClientGame<State, Action> = {
     handFlash.visible = false;
     hand.add(handFlash);
 
+    /** The finishing pass (finish.ts), made only while the \`finish\` step is on. */
+    let pipeline: Pipeline | null = null;
     const effects = createEffects(scene);
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene)]));
     const rocketModels = new Map<number, THREE.Group>();
@@ -1361,7 +1463,9 @@ export const game: ClientGame<State, Action> = {
 
     function buildMap(kind: Arena['kind'], seed: number) {
       arena = buildArena(kind, seed);
-      world = createWorld(arena, !modest);
+      setTextureScale(has(rung, 'bigTextures'));
+      world = createWorld(arena, rung);
+      settleAt = performance.now() + SETTLE_MS;
       scene.add(world.group);
       scene.fog = new THREE.Fog(world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
       // The sky lights the world and shows in anything shiny, including the gun in your hands.
@@ -1392,7 +1496,6 @@ export const game: ClientGame<State, Action> = {
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
     const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : id === 'sasquatch' ? '#c08a4f' : id === 'pirates' ? '#e8b44a'
       : id === 'gnome' ? '#e8413c' : id === 'kraken' ? '#b06be0' : id === 'chicken' ? '#f2a81d' : '#fff');
-    const touch = window.matchMedia('(pointer: coarse)').matches;
 
     const hurtTint = el('nr-hurt', wrap);
     const outsideTint = el('nr-outside', wrap);
@@ -1591,6 +1694,31 @@ export const game: ClientGame<State, Action> = {
       });
     }
 
+    /** Auto, Low, Medium or High: how much the game draws (see quality.ts). */
+    const qualityPill = el('nr-pill', pills, 'button') as HTMLButtonElement;
+    function showQuality() {
+      setText(qualityPill, `Quality: ${QUALITY_NAMES[quality]}${quality === 'auto' ? ` (${QUALITY_NAMES[levelAt(rung)]})` : ''}`);
+    }
+    function nextQuality() {
+      quality = QUALITIES[(QUALITIES.indexOf(quality) + 1) % QUALITIES.length]!;
+      try { localStorage.setItem(QUALITY_KEY, quality); } catch { /* Private browsing. */ }
+      // Auto goes back to where this device starts, and steps down from there if it must.
+      settled = null;
+      try { localStorage.removeItem(SETTLED_KEY); } catch { /* Private browsing. */ }
+      const next = startAt(quality, device, null);
+      below = next.sharpness;
+      applyRung(next.rung);
+      slowness = 0;
+      settleAt = performance.now() + SETTLE_MS;
+      return quality;
+    }
+    qualityPill.addEventListener('mousedown', (e) => e.preventDefault());
+    qualityPill.addEventListener('click', () => {
+      nextQuality();
+      qualityPill.blur();
+    });
+    applyRung(rung);
+
     // The dance wheel: B, the 💃 button, or d-pad up opens it, and then 1–4, a tap or the d-pad picks one.
     const wheel = el('nr-wheel', wrap);
     wheel.hidden = true;
@@ -1733,6 +1861,10 @@ export const game: ClientGame<State, Action> = {
       if (press === 'view') {
         setView(pov === 'third' ? 'first' : 'third');
         showToast(pov === 'third' ? '3rd person view' : '1st person view');
+        return;
+      }
+      if (press === 'quality') {
+        showToast(`Quality: ${QUALITY_NAMES[nextQuality()]}`);
         return;
       }
       if (typeof press === 'number') {
@@ -1997,6 +2129,9 @@ export const game: ClientGame<State, Action> = {
         handFlash.visible = true;
         flashUntil = now + 50;
         if (behind) effects.flash(from, id === 'shotgun' ? 0.35 : 0.22);
+        // HD: your shot lights up the world in front of you for a moment.
+        const lit = from.clone().addScaledVector(forward, 0.6);
+        effects.glow(lit.x, lit.y, lit.z, id === 'smg' ? 10 : 22, 12, 0.06);
         if (id === 'rpg') continue;
         const spread = spreadOf(spec, aiming);
         for (let i = 0; i < spec.pellets; i++) {
@@ -2087,13 +2222,57 @@ export const game: ClientGame<State, Action> = {
 
     let lastFrame = performance.now();
     let slowness = 0;
-    /** Draws fewer pixels if this device can't keep up. */
-    function easeOff(dt: number) {
-      slowness = clamp(slowness + (dt > 1 / 38 ? dt : -dt), 0, 3);
-      if (slowness < 3 || sharpness <= 0.6) return;
-      slowness = 0;
-      sharpness = Math.max(0.6, sharpness * 0.75);
+    /** When the map has settled enough to judge how fast this device draws it, in page time. */
+    let settleAt = Infinity;
+    /** Whether Auto has saved how this round went. */
+    let saved = false;
+
+    /** Draws at this rung of the quality ladder, switching things on and off to match. */
+    function applyRung(next: number) {
+      rung = next;
+      const on = (step: (typeof LADDER)[number]) => has(rung, step);
+      world?.setRung(rung);
+      renderer.shadowMap.enabled = on('shadows');
+      effects.setDetail(on('bloom') && on('finish'), on('fireLights'));
+      if (on('finish') && !pipeline) {
+        pipeline = createPipeline(renderer, scene, camera, handScene, handCamera);
+        pipeline.setPixelRatio(sharpness);
+        pipeline.setSize(wrap.clientWidth || 1, wrap.clientHeight || 1);
+      } else if (!on('finish') && pipeline) {
+        pipeline.dispose();
+        pipeline = null;
+      }
+      pipeline?.setBloom(on('bloom'));
+      setSharpness(sharpnessAt());
+      showQuality();
+    }
+    function setSharpness(next: number) {
+      if (next === sharpness) return;
+      sharpness = next;
       renderer.setPixelRatio(sharpness);
+      pipeline?.setPixelRatio(sharpness);
+    }
+
+    /**
+     * On Auto, if this device can't keep up, switches off the costliest thing still on, one step
+     * at a time, then draws fewer pixels. Remembers where it got to for the next round.
+     */
+    function easeOff(frameTime: number) {
+      slowness = addSlowness(slowness, frameTime);
+      if (slowness < SLOW_FOR) return;
+      if (rung > 0) applyRung(stepDown(rung));
+      else if (below > LEAST_SHARPNESS) {
+        below = Math.max(LEAST_SHARPNESS, below * SHARPNESS_STEP);
+        setSharpness(sharpnessAt());
+      } else return;
+      slowness = 0;
+      steppedDown = true;
+      saveSettled();
+    }
+    function saveSettled() {
+      if (quality !== 'auto') return;
+      settled = settle(settledBefore, rung, below, steppedDown);
+      try { localStorage.setItem(SETTLED_KEY, JSON.stringify(settled)); } catch { /* Private browsing. */ }
     }
 
     let firingBefore = false;
@@ -2110,7 +2289,13 @@ export const game: ClientGame<State, Action> = {
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
       if (!state || !mine || !arena || !world || history.length === 0) return;
-      if (elapsed < 0.5) easeOff(elapsed);
+      // Only on Auto, and not in the first seconds of a map, while the graphics card builds its shaders.
+      if (quality === 'auto' && now > settleAt) easeOff(elapsed);
+      // A round that ended without slowing down counts as a calm one.
+      if (state.phase === 'done' && !saved) {
+        saved = true;
+        saveSettled();
+      }
       const time = now / 1000;
       // Our dance, put right by the server: it stops one when we're hit, and may never have started it.
       if (myDance) {
@@ -2486,10 +2671,14 @@ export const game: ClientGame<State, Action> = {
       updateHud(state, mine);
       drawIncoming(state, now);
 
-      renderer.render(scene, camera);
-      if (self && !zoomedIn && !behind) {
-        renderer.clearDepth();
-        renderer.render(handScene, handCamera);
+      const hands = !!self && !zoomedIn && !behind;
+      if (pipeline) pipeline.render(hands);
+      else {
+        renderer.render(scene, camera);
+        if (hands) {
+          renderer.clearDepth();
+          renderer.render(handScene, handCamera);
+        }
       }
     });
 
@@ -2691,6 +2880,7 @@ export const game: ClientGame<State, Action> = {
       const { clientWidth: width, clientHeight: height } = wrap;
       if (!width || !height) return;
       renderer.setSize(width, height, false);
+      pipeline?.setSize(width, height);
       camera.aspect = handCamera.aspect = width / height;
       baseFov = width < height ? 88 : FOV;
       camera.fov = baseFov;
@@ -2764,7 +2954,7 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances.';
+        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances, Share sets the quality.';
         if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
         if (touch) return 'Left thumb moves. Right thumb aims. 💃 dances. Steer while you float down!';
         return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, B dances.';
@@ -3042,6 +3232,8 @@ export const game: ClientGame<State, Action> = {
           for (const [who, kind] of state.tricks) {
             const p = state.players.find((q) => q.id === who);
             if (kind === 'gift' && p) effects.sparks(p.x, p.y + 0.8, p.z, 0xc77dff, 12, 3);
+            // HD: the gift lights up the ground round it in a soft purple, with one of the flash lights that are always there.
+            if (kind === 'gift' && p) effects.glow(p.x, p.y + 0.8, p.z, 12, 8, 0.5, 0xc77dff);
             if (kind === 'gift' && who === me) showToast('🎁 You dropped a gift of health!');
           }
           if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Float about and play tricks");
@@ -3187,6 +3379,7 @@ export const game: ClientGame<State, Action> = {
         scene.environment?.dispose();
         disposeAll(scene);
         disposeAll(handScene);
+        pipeline?.dispose();
         renderer.dispose();
         renderer.forceContextLoss();
         wrap.remove();

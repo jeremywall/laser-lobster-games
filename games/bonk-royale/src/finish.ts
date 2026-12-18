@@ -6,17 +6,16 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 /**
- * HD: how each frame is finished off. The world and the gun in your hands are drawn into a
- * high-range, edge-smoothed picture first, so things brighter than white stay brighter than
- * white. Then the brightest parts glow, colours are mapped down to the screen, given a little
+ * How each frame is finished off at High: the `finish` and `bloom` steps in quality.ts, from
+ * Bonk Royale HD. Below them, the world is drawn straight to the screen, with tone mapping done
+ * in each material. The world and the gun in your hands are drawn into a high-range,
+ * edge-smoothed picture first, so things brighter than white stay brighter than white. Then the brightest parts glow, colours are mapped down to the screen, given a little
  * more colour and contrast, the corners are darkened a touch, and a faint dither hides banding in
  * the sky.
  */
 
 /** How many samples smooth each edge. */
 export const EDGE_SAMPLES = 4;
-/** The sharpest the picture gets, in pixels per screen pixel. Lowered on its own if frames run slow. */
-export const MOST_SHARPNESS = 2;
 /** Only parts of the picture brighter than this glow: the sun, flashes, blasts, lasers and tracers. */
 export const BLOOM_THRESHOLD = 2.2;
 export const BLOOM_STRENGTH = 0.55;
@@ -67,6 +66,8 @@ const Finish = {
 export interface Pipeline {
   /** Draws a frame. `hands` says whether the gun in your hands is drawn on top. */
   render(hands: boolean): void;
+  /** Whether the brightest parts glow. */
+  setBloom(on: boolean): void;
   setSize(width: number, height: number): void;
   setPixelRatio(ratio: number): void;
   dispose(): void;
@@ -93,6 +94,9 @@ export function createPipeline(
     render(hands) {
       handPass.enabled = hands;
       composer.render();
+    },
+    setBloom(on) {
+      bloom.enabled = on;
     },
     setSize(width, height) {
       composer.setSize(width, height);

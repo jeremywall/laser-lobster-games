@@ -1,6 +1,6 @@
 {
   "name": "@lobster/bonk-royale",
-  "version": "1.30.2",
+  "version": "1.31.0",
   "private": true,
   "type": "module",
   "exports": {

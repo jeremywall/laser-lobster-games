@@ -9,6 +9,13 @@ unchanged; everything below "What X adds" is carried over from HD's design doc, 
 parts brought up to date. The games are separate now: a change to one doesn't change the others.
 Its card is cyan and deep purple with a 💎, and it was added on 2026-12-17.
 
+**Bonk Royale HD has since been merged into Bonk Royale** (issue #215): HD's three.js graphics
+are now Bonk Royale's High quality level (see "Quality levels" in
+`games/bonk-royale/DESIGN.md`), and `games/bonk-royale-hd` is gone. Where this doc says "HD", it
+means Bonk Royale HD as it was when X was copied and compared, which is Bonk Royale at High now.
+X stays a separate game on Babylon.js. Its tagline in the game browser still says it's HD
+rebuilt, which is where it came from.
+
 ## What X adds
 
 All of it is in how things are drawn; nothing about the rules changed.
@@ -1758,8 +1765,9 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   once their scene parts are imported too, so it needs checking feature by feature.
 - **Tree shadows don't sway.** The `Sway` plugin bends tree tops and tufts, but Babylon's shadow
   pass draws them still. HD's tree shadows sway.
-- **X, HD and Bonk Royale share the "easy controls" setting** saved in the browser
-  (`bonk-royale-easy-controls`), so turning it on in one turns it on in the others.
+- **X and Bonk Royale share the "easy controls" setting** saved in the browser
+  (`bonk-royale-easy-controls`), so turning it on in one turns it on in the other (HD shared it
+  too, before it was merged into Bonk Royale).
 
 - **Game controllers** have tests (dead zones, stick directions and curve, triggers, presses,
   several pads, and what rumbles and how hard) but haven't been tried with a real controller in

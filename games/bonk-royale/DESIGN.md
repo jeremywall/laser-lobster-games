@@ -10,6 +10,13 @@ In the game browser it's tagged Shooter and Action (`src/manifest.ts`).
 Its version is in `package.json`, read by `src/manifest.ts`. The game browser shows it in the
 game's details panel, and it's beside the game's name at the top while playing.
 
+**Bonk Royale HD was merged into it** (issue #215, Bonk Royale 1.31.0). HD was a copy of Bonk
+Royale with the graphics turned all the way up (issue #163). Now there's one game that works
+out what the device can handle: HD's full look on a strong computer, and plain Bonk Royale's
+light settings on Chromebooks and phones. See "Quality levels". Bonk Royale HD's card, folder
+and server entry are gone; its rules were the same as these all along. Bonk Royale X
+(`games/bonk-royale-x`) began as a copy of HD and stays a separate game.
+
 ## A game
 
 | Phase | How long | What happens |
@@ -852,6 +859,8 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
   - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
     steadier (see "Weapons"), and with the sniper it zooms.
   - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person.
+  - Share (Create on newer pads, View or Back on Xbox) steps the Quality setting on: Auto, Low,
+    Medium, High (see "Quality levels"), with a note saying which.
   - L1 and R1, or the d-pad's left and right, swap weapons.
   - D-pad ↑ opens the dance wheel; then ↑, →, ↓ or ← picks dance 1 to 4 (L1 and R1 pick 4 and
     2 too, while it's open).
@@ -912,6 +921,14 @@ shots and hits are the same either way.
 - **The sniper's scope** still looks out of your own eyes while you zoom, and goes back behind
   you when you let go.
 - **Easy controls, touch and the mouse** all work the same in either view.
+
+### Quality
+
+The "Quality: Auto" button beside "View" and "Easy controls" in the bottom-left corner steps
+through Auto, Low, Medium and High, by mouse, touch, or Share on a controller. Auto is the
+default, and on Auto the button says where it stands, such as "Quality: Auto (High)". The
+device remembers the choice in `localStorage` (`bonk-royale-quality`). What each level draws is
+in "Quality levels".
 
 ### Watching
 
@@ -1131,6 +1148,135 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   where it's drawn (`rayHit`). The eave's underside is open: shots pass under it.
 - **Drawing:** the shingles are drawn from both sides, so no roof is ever see-through.
 
+## Quality levels
+
+How much the game draws (`quality.ts`), so it looks its best on a strong computer and still runs
+smoothly on a Chromebook or a phone. Everything else (the rules, the server, the bots, the sounds,
+the controls and the camera) is the same at every level.
+
+### The ladder
+
+The graphics are a ladder of steps (`LADDER` in `quality.ts`), each one thing that can be
+switched off on its own. Low has none, Medium is the first 4 (plain Bonk Royale on a computer
+before the merge), and High has them all (everything Bonk Royale HD had). From the bottom,
+which is dropped last, to the top, which is dropped first:
+
+| Step | What it adds | Level |
+|---|---|---|
+| `sharp` | up to 1.75 pixels per screen pixel, not 1 | Medium |
+| `tufts` | grass tufts on the lawns, out to 70 units | Medium |
+| `clouds` | 16 plain clouds | Medium |
+| `shadows` | the sun casts shadows: a 2048×2048 map over 110 units | Medium |
+| `sharpest` | up to 2 pixels per screen pixel | High |
+| `litClouds` | 30 rounder clouds lit by the sun, so their undersides are grey | High |
+| `hdSky` | the sky drawn per pixel, with a thin bright band along the horizon, a warm haze round the sun and a sun bright enough to glow | High |
+| `wind` | tree tops and grass tufts sway in the wind | High |
+| `sea` | the Island's sea gets a second, smaller set of ripples, and foam where the waves meet the sand | High |
+| `thickGrass` | grass over twice as thick, drawn out to 95 units | High |
+| `bigTextures` | surfaces painted at twice the pixels, with as much anisotropic filtering as the graphics card allows | High |
+| `fireLights` | 4 real lights from muzzle flashes, blasts, your own gun and dropped gifts | High |
+| `bigShadows` | a 4096×4096 shadow map over 160 units | High |
+| `finish` | the high-range picture with 4-sample edge smoothing, then tone mapping, grading and a vignette | High |
+| `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
+
+- **Low** (a Chromebook, a phone): 1 pixel per screen pixel, no edge smoothing, no shadows, no
+  grass tufts, no clouds, no finishing pass.
+- **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts and clouds.
+- **High:** all of the table. The edge smoothing is done by the finishing pass.
+
+### What High adds, from Bonk Royale HD
+
+- **Finishing each frame** (`finish.ts`, `finish` and `bloom`): the world and the gun in your
+  hands are drawn into a high-range picture, with each edge smoothed by 4 samples
+  (`EDGE_SAMPLES`), so anything brighter than white keeps its brightness. Then the brightest
+  parts glow (bloom), ACES tone mapping brings it down to the screen, and the corners darken a
+  touch (`VIGNETTE`). The same last step gives colours a little more richness and contrast
+  (`SATURATION`, `CONTRAST`), leans the light parts warm and the dark parts cool (`WARMTH`), and
+  adds half a shade of noise so the sky's gradient doesn't show steps. Without `finish`, the
+  world is drawn straight to the screen, with tone mapping done in each material, as plain Bonk
+  Royale always did; the finishing pass is only made while it's on.
+- **Glow:** with bloom on, flashes, fire and tracers are 4 times brighter than white (`GLOW` in
+  `createEffects`), music notes 3 times (`NOTE_GLOW`), so they glow. Without bloom they're plain,
+  as they'd only look washed out. The glints in a ghost's eyes are always 3 times brighter than
+  white (`GLINT` in `models.ts`); they're white either way.
+- **Light from fire** (`fireLights`): muzzle flashes and blasts light up what's round them with
+  real lights, and so does your own gun when it fires; a dropped gift lights the ground round it
+  in a soft purple for half a second. There are always 4 of these lights, switched off between
+  flashes, so the graphics card never has to rebuild its shaders mid-fight. They're only made
+  when the step is on, and switching the step off hides them (one rebuild).
+- **Shadows** (`bigShadows`): a 4096×4096 map covering 160 units round you, softer at the edges
+  (radius 4). Below it, 2048×2048 over 110 (radius 3). Both use three.js's PCF shadows.
+- **Sky** (`hdSky`, `createHdSky` in `world.ts`): see the table. The same sky lights the world
+  and shows in shiny things. Without it, the sky is a gradient on a sphere's corners with a soft
+  glowing disc for the sun (`createPlainSky`).
+- **Surfaces** (`bigTextures`): painted at twice the pixels (`setTextureScale` in
+  `textures.ts`), the same patterns only crisper, so roads and floors stay sharp at a slant.
+- **Grass** (`thickGrass`): tufts are over twice as thick on the lawns and the Island, and drawn
+  out to 95 units (`TUFT_RANGE`; 70 without, `THIN_TUFT_RANGE`). With wind on they're lit from
+  above like the lawn they grow on, so a tuft with the sun behind it is green, not a dark smudge.
+- **Wind** (`wind`, `sway` in `world.ts`, added to HD for issue #169): tree tops and grass tufts
+  sway, the tips the most, neighbours together, with slow gusts rolling across the map. It's done
+  on the graphics card, and tree shadows sway with them.
+- **The sea** (`sea`): a second, smaller set of ripples drifts across the first, so the water
+  doesn't look tiled, and white foam (`foam()` in `textures.ts`) washes in and out where the
+  waves meet the sand.
+
+### Picking the level
+
+- **Where Auto starts** (`startingLevel`): Low on Chromebooks (`CrOS` in the user agent), with
+  a phone-class graphics chip (Mali, Adreno, PowerVR, Apple GPU, Immortalis, Vivante, VideoCore
+  or Tegra in `WEBGL_debug_renderer_info`), on phones and tablets (a touch screen as the main
+  pointer, or Android, iPhone, iPad or Mobile in the user agent), and with 2 or fewer cores.
+  High everywhere else. The Lenovo Chromebook M from issue #210 (MediaTek Kompanio 540, Mali-G57
+  MC2, 8 cores) is caught by `CrOS` and by its Mali.
+- **Stepping down while playing** (`easeOff` in `client.ts`, like Bonk Royale X's ease-off):
+  only on Auto, and only 6 s after the map is built (`SETTLE_MS`), while the graphics card
+  builds its shaders. Each frame slower than 1/38 s adds its length to a count, and each faster
+  one takes its length away (`addSlowness`); frames over 0.2 s (`HITCH`) are one-off hitches and
+  don't count. When the count reaches 3 s (`SLOW_FOR`), the step at the top of what's still on
+  is switched off, and the count starts again. On the kind of graphics chip in that Chromebook,
+  the full-screen passes and the big shadow map cost far more than the pixel count, so they go
+  first, and the pixels last. `bigTextures` only changes when the next map is built, so it goes
+  along with the step under it (`stepDown`), and every step makes a difference straight away.
+  Below Low, it draws 0.75 as many pixels across each time (`SHARPNESS_STEP`), down to 0.6 per
+  screen pixel (`LEAST_SHARPNESS`).
+- **Remembering it:** where Auto settled is saved in `localStorage` (`bonk-royale-settled`,
+  `settle`) when it steps down and when the round ends, so the next round starts there instead
+  of stuttering first. It never starts above where this kind of device starts. After 3 rounds in
+  a row without stepping down (`CALM_MAPS`), it starts one step higher, to see if there's room,
+  so one slow moment can't hold a fast computer down for good. A Chromebook or phone never
+  climbs above Low this way.
+- **Picked by hand:** Low, Medium or High starts there and stays there, whatever the device,
+  with no stepping down. Picking one mid-round switches straight away. Picking Auto starts again
+  from where the device starts and forgets where it settled.
+- **What can't change mid-round:** the screen's own edge smoothing is chosen when the game
+  starts (on unless the round starts at Low), and anything the map was built without (bigger
+  textures, grass tufts or thick grass, wind, the sea's extras) waits for the next map. Shadows,
+  the sky, clouds, fire lights, the finishing pass and the pixel count follow the level straight
+  away (`setRung` in `world.ts`, `applyRung` in `client.ts`), and switching anything off always
+  works straight away.
+
+### Quality tuning
+
+| File | Name | Value |
+|---|---|---|
+| `quality.ts` | `LEVELS` | Low 0 steps / Medium 4 / High all 15 |
+| `quality.ts` | `mostSharpness` | Low 1 / Medium 1.75 / High 2 pixels per screen pixel |
+| `quality.ts` | `LEAST_SHARPNESS` / `SHARPNESS_STEP` | 0.6 / 0.75, below Low |
+| `quality.ts` | `SLOW_FRAME` / `SLOW_FOR` / `HITCH` / `SETTLE_MS` | 1/38 s / 3 s / 0.2 s / 6000 ms |
+| `quality.ts` | `CALM_MAPS` | 3 calm rounds before Auto tries a step up |
+| `finish.ts` | `EDGE_SAMPLES` | 4 |
+| `finish.ts` | `BLOOM_THRESHOLD` / `BLOOM_STRENGTH` / `BLOOM_RADIUS` | 2.2 / 0.55 / 0.45 |
+| `finish.ts` | `VIGNETTE` | 0.28 |
+| `finish.ts` | `SATURATION` / `CONTRAST` / `WARMTH` | 1.12 / 1.06 / 0.025 |
+| `world.ts` | `SHADOWS` / `BIG_SHADOWS` | 2048 over ±55 / 4096 over ±80 |
+| `world.ts` | `TUFT_RANGE` / `THIN_TUFT_RANGE` / `THIN_TUFTS` | 95 / 70 / 0.42 of the thick tufts, when thick grass is dropped mid-round |
+| `world.ts` | `LEAF_SWAY` / `GRASS_SWAY` (units at the tips) | 0.16 / 0.08 |
+| `world.ts` | `FOAM_WASH` (share of the foam's width) | 0.12 |
+| `textures.ts` | `BIG_TEXTURE_SCALE` | 2 |
+| `client.ts` | `GLOW` (in `createEffects`) / `NOTE_GLOW` | 4 / 3 |
+| `models.ts` | `GLINT` | the glints in a ghost's eyes: 3 × as bright as white |
+
 ## Tuning
 
 | Where | Setting | Value |
@@ -1255,7 +1401,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `camera.ts` | `THIRD_FOCUS` / `THIRD_GAP` / `THIRD_INSIDE` | looks 28 along your aim / stays 0.3 off walls / hides your body nearer than 0.9 |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
-| `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 70 |
+| `world.ts` | `CHUNK` | 105 (grass tuft ranges are in "Quality tuning") |
 | `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.2 × walking (10.8 a second) / 10 a second |
 | `ghost.ts` | `GHOST_LOW` / `GHOST_HIGH` / `GHOST_SEA` / `GHOST_EYE` | 2 / 40 over the ground / 20 past the Island's shore / 1.2 |
 | `ghost.ts` | `GHOST_COOLDOWN` / `GIFT_HEAL` | one trick every 20 s / a gift gives 20 health |
@@ -1489,7 +1635,7 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **Chunks:** the map is cut into squares 105 units wide (`CHUNK`), each with its own meshes.
   That lets the browser skip chunks behind you, outside the sun's shadows, or past the fog.
   Anything that stops shots is drawn out to the fog, so cover is never invisible, even through
-  the scope. Grass tufts stop being drawn 70 units away, and pickups at 110.
+  the scope. Grass tufts stop being drawn 70 units away (95 with thick grass), and pickups at 110.
 - **Surfaces** are drawn on canvases when the map loads (`textures.ts`), so the game downloads
   no pictures. Most are pale and take their colour from the faces they're on, so one brick
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
@@ -1502,8 +1648,14 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   round them so none float.
 - **Light:** the sun and its soft shadows, plus light from the whole sky (`environment()`),
   which also shows up as reflections in glass, car paint, water and gun metal. Then ACES tone
-  mapping, and fog that suits each map.
-- **Sky:** a gradient with a glowing sun and puffy clouds that drift slowly round.
+  mapping (with bloom and a vignette at High, see "Quality levels"), and fog that suits each map.
+- **Sky:** a gradient with a glowing sun and puffy clouds that drift slowly round (drawn per
+  pixel at High).
+- **Wind and waves** (High) move on the graphics card: tree tops and grass tufts are bent in
+  their shaders (`sway` in `world.ts`, with a matching shadow material for tree tops), and the
+  sea's shader mixes in a second, smaller drift of its ripples. Switching them off mid-round sets
+  their strength to 0 without rebuilding shaders. The shore's foam is one ring 7 units wide whose
+  see-through pattern slides in and out with the waves.
 - **Silly bits:** rubber ducks sit on some rooftop air conditioners, some car roofs and every
   fountain.
 - **People** (`models.ts`) are built from simple shapes. Everyone has googly eyes whose pupils
@@ -1581,10 +1733,23 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
   bounce (`PAD_WOBBLE`), and the ring pulses.
-- **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels, no edge smoothing,
-  no shadows, no grass tufts and no clouds. Any device that can't keep up lowers its own pixel count as it goes.
+- **Slow devices:** see "Quality levels". Chromebooks, phones, tablets and 2-core devices start
+  at Low; any device on Auto that can't keep up switches things off as it goes.
 
 ## Known issues
+
+- **Quality levels** (#215) have tests (where Auto starts on each kind of device, the levels,
+  the step-down order, slow frames and hitches, the saved setting and climbing back up) but
+  haven't been seen or played in a browser, or tried on a real Chromebook or phone: the Lenovo
+  Chromebook M from #210 will be checked by hand after this merges. How Medium and Low look is
+  plain Bonk Royale's look from before the merge; High is HD's, which was only seen in a headless
+  browser (the Forest, and the Island's shore). How smooth each step down is mid-round (switching
+  shadows, fire lights or the finishing pass rebuilds some shaders once, a short hitch), whether
+  the thresholds are right, and whether Auto steps down too eagerly or too lazily on a laptop are
+  untried. Bloom strength, how bright flashes and blasts light things up, and the vignette are
+  HD's first guesses.
+- **A round that starts at Low has no screen edge smoothing** even if you pick Medium or High in
+  it, as browsers can't add it later; it comes with the next round.
 
 - **Ghosts** have tests (coming back, bots and solo games, floating speed and height, through
   walls, can't be hurt or win, the cooldown, the gift, the pie and its 8 s limit, pies on walls,
