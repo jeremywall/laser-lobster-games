@@ -663,7 +663,7 @@ export class Match {
       // being washed along stops it.
       const blocked = p.aiming || p.firing || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0;
       // A jump out of a slide keeps the slide's speed (see slide.ts).
-      if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) {
+      if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p, true)) {
         p.vy = JUMP;
         jumpOut(p.slide);
       }
@@ -674,7 +674,7 @@ export class Match {
       const glide = stepSlide(p.slide, p.sprint, {
         crouch: listening && p.wantCrouch,
         blocked: p.aiming || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0 || this.phase !== 'play',
-        grounded: isGrounded(arena, p),
+        grounded: isGrounded(arena, p, true),
         move,
       }, DT);
       let sprinting = false;
@@ -703,10 +703,10 @@ export class Match {
         this.bounces.push([p.id, pad]);
         p.tally.pads++;
       }
-      slideAfter(p.slide, Math.hypot(p.x - fromX, p.z - fromZ), p.y - fromY, isGrounded(arena, p), DT, this.gravity());
+      slideAfter(p.slide, Math.hypot(p.x - fromX, p.z - fromZ), p.y - fromY, isGrounded(arena, p, true), DT, this.gravity());
       if (this.phase === 'play') {
         // For the awards: walking is on the ground, under your own steam.
-        if (!isGrounded(arena, p)) p.tally.air += DT;
+        if (!isGrounded(arena, p, true)) p.tally.air += DT;
         else if (p.washed === 0 && (dx !== 0 || dz !== 0)) p.tally.walked += Math.hypot(p.x - fromX, p.z - fromZ);
       }
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
@@ -1184,7 +1184,7 @@ export class Match {
     const far = Math.hypot(victim.x - s.x, victim.z - s.z) || 1;
     const [ax, az] = far > 0.01 ? [(victim.x - s.x) / far, (victim.z - s.z) / far] : [Math.sin(s.yaw), Math.cos(s.yaw)];
     victim.shove = [ax * SQUATCH_SHOVE, az * SQUATCH_SHOVE];
-    if (isGrounded(arena, victim)) victim.vy = SQUATCH_SHOVE_UP;
+    if (isGrounded(arena, victim, true)) victim.vy = SQUATCH_SHOVE_UP;
     this.hurt(victim, SQUATCH_DAMAGE, 'sasquatch', -1);
   }
 
@@ -1213,7 +1213,7 @@ export class Match {
         const far = Math.hypot(victim.x - a.x, victim.z - a.z);
         const [ax, az] = far > 0.01 ? [(victim.x - a.x) / far, (victim.z - a.z) / far] : [Math.sin(a.yaw), Math.cos(a.yaw)];
         victim.shove = [victim.shove[0] + ax * spec.shove, victim.shove[1] + az * spec.shove];
-        if (isGrounded(arena, victim)) victim.vy = Math.max(victim.vy, spec.shoveUp);
+        if (isGrounded(arena, victim, true)) victim.vy = Math.max(victim.vy, spec.shoveUp);
         this.bumps.push([a.id, victim.id]);
         this.hurt(victim, spec.damage, 'zoo', -1, ZOO_LEAVES);
       }
@@ -1318,7 +1318,7 @@ export class Match {
       const far = Math.hypot(victim.x - g.x, victim.z - g.z);
       const [ax, az] = far > 0.01 ? [(victim.x - g.x) / far, (victim.z - g.z) / far] : [Math.sin(g.yaw), Math.cos(g.yaw)];
       victim.shove = [victim.shove[0] + ax * GNOME_SHOVE, victim.shove[1] + az * GNOME_SHOVE];
-      if (isGrounded(arena, victim)) victim.vy = Math.max(victim.vy, GNOME_SHOVE_UP);
+      if (isGrounded(arena, victim, true)) victim.vy = Math.max(victim.vy, GNOME_SHOVE_UP);
       this.hurt(victim, GNOME_DAMAGE, 'gnome', -1);
     }
     spreadOut(this.gnomes);
@@ -1446,7 +1446,7 @@ export class Match {
         const inland = Math.hypot(t.x, t.z) || 1;
         const [ax, az] = far > 0.3 ? [(p.x - t.tx) / far, (p.z - t.tz) / far] : [-t.x / inland, -t.z / inland];
         p.shove = [p.shove[0] + ax * KRAKEN_SHOVE, p.shove[1] + az * KRAKEN_SHOVE];
-        if (isGrounded(arena, p)) p.vy = Math.max(p.vy, KRAKEN_SHOVE_UP);
+        if (isGrounded(arena, p, true)) p.vy = Math.max(p.vy, KRAKEN_SHOVE_UP);
         if (p.alive) p.tally.slams++;
         this.hurt(p, KRAKEN_DAMAGE, 'kraken', -1);
       }
