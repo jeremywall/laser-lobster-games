@@ -880,10 +880,6 @@ function createMushroomRing(scene: THREE.Scene) {
       const m = models.get(id);
       if (m) m.squash = 1;
     },
-    clear() {
-      for (const m of models.values()) root.remove(m.group);
-      models.clear();
-    },
   };
 }
 
