@@ -5,7 +5,7 @@ import {
 } from '../src/awards.ts';
 import type { Entrant, Tally } from '../src/awards.ts';
 import { Match } from '../src/match.ts';
-import { AWARD_SECONDS, AWARDS_AFTER, awardAt, DONE_SECONDS, doneSeconds } from '../src/shared.ts';
+import { AWARD_POP, AWARDS_AFTER, awardsShown, DONE_SECONDS, doneSeconds } from '../src/shared.ts';
 
 function entrant(id: string, more: Partial<Omit<Entrant, 'tally'>> = {}, tally: Partial<Tally> = {}): Entrant {
   return { id, bot: false, kills: 0, alive: true, by: '', ...more, tally: { ...newTally(), lasted: 100, ...tally } };
@@ -127,16 +127,17 @@ test('Pacifist: the fewest shots among those who lasted, the longest-lasting in 
   assert.equal(winnerOf(noShy, 'pacifist'), undefined);
 });
 
-test('the awards come one at a time after the result, and make the end longer', () => {
+test('the award cards all pop in within a second of the result, and stay to the end', () => {
   assert.equal(doneSeconds(0), DONE_SECONDS);
-  assert.ok(doneSeconds(AWARDS_MOST) - DONE_SECONDS <= 8);
-  const total = doneSeconds(3);
-  assert.equal(awardAt(total - 1, 3), null);
-  assert.deepEqual(awardAt(total - AWARDS_AFTER, 3), { index: 0, since: 0 });
-  assert.equal(awardAt(total - AWARDS_AFTER - AWARD_SECONDS * 2.5, 3)?.index, 2);
-  assert.equal(awardAt(total - AWARDS_AFTER - AWARD_SECONDS * 3, 3), null);
-  assert.equal(awardAt(0, 3), null);
-  assert.equal(awardAt(1, 0), null);
+  assert.equal(doneSeconds(AWARDS_FEWEST), doneSeconds(AWARDS_MOST));
+  assert.ok(doneSeconds(AWARDS_MOST) - DONE_SECONDS <= 5);
+  const total = doneSeconds(AWARDS_MOST);
+  assert.equal(awardsShown(total, AWARDS_MOST), 0);
+  assert.equal(awardsShown(total - AWARDS_AFTER, AWARDS_MOST), 1);
+  assert.equal(awardsShown(total - AWARDS_AFTER - AWARD_POP * 1.5, AWARDS_MOST), 2);
+  assert.equal(awardsShown(total - 1, AWARDS_MOST), AWARDS_MOST);
+  assert.equal(awardsShown(0, AWARDS_MOST), AWARDS_MOST);
+  assert.equal(awardsShown(1, 0), 0);
 });
 
 // --- Counting, in a real match ---

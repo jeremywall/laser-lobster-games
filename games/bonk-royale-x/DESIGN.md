@@ -118,7 +118,7 @@ game's details panel, and it's beside the game's name at the top while playing.
 | `pick` | Up to 12 s | Everyone votes for a map. It ends 1.2 s after the last vote. |
 | `ready` | 5 s | "Dropping in… 5". Everyone floats down by parachute and can steer. Nobody can shoot. |
 | `play` | Until one is left, at most 360 s | Fight. The zone shrinks in stages. |
-| `done` | 7 s, plus 1.5 s for each award | The winner and your place, then the funny awards (see "Awards"), then the result again, then back to the lobby. |
+| `done` | 7 s, or 12 s with awards | The winner and your place, with the funny awards as cards under it (see "Awards"), then back to the lobby. |
 
 - **Winning:** the last one standing wins. If the last two are knocked out on the same tick,
   they share it. If time runs out, whoever has the most health, shield and armor left wins,
@@ -155,16 +155,20 @@ three games. It draws nothing in the 3D scene (no meshes, lights or materials), 
 background is a plain see-through gradient with no blur, so it doesn't slow a laptop (see "Keeping
 it fast").
 
-At the end of a round with at least two players (bots count), after the result has shown for
-2.5 s (`AWARDS_AFTER`), an "Awards" screen shows 3 to 5 funny awards, one at a time, 1.5 s each
-(`AWARD_SECONDS`). The `done` phase is that much longer, so 7.5 s more at most. Each card shows a
-big emoji, the title, the player's name in their colour ("(you!)" if it's you), and the number
-behind it. Its emoji wobbles through a short drumroll, then the name pops up with a ding (0.5 s
-in, `AWARD_REVEAL`). Dots show how many are left. After the last one, the result shows again.
+At the end of a round with at least two players (bots count), 3 to 5 funny awards show as small
+cards in a row under the result, all at once, so everyone can read them at their own pace. Each
+card shows a big emoji, the title, the player's name in their colour ("(you!)" if it's you), and
+the number behind it. They pop in one after another, just after the result: the first 0.4 s in
+(`AWARDS_AFTER`), then one every 0.15 s (`AWARD_POP`), each with a little pop and a ding, so all
+five are up within a second. They stay until the round ends. With awards, the `done` phase is 5 s
+longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 
-- **Skipping:** a tap or click anywhere, any key, any controller button, or a fresh pull of the
-  trigger skips the rest, on your own screen only. Everyone else keeps watching, and the round
-  ends at the same time for everyone.
+- **Fitting the screen:** the cards wrap onto more rows when they don't fit across (two rows of
+  three on a phone held upright), and they and their text are sized with `vmin`, so they're
+  readable on a phone, a tablet, a Chromebook and a TV. On a round with awards the result sits a
+  little higher (12% from the top instead of 22%) to leave them room.
+- **No skipping:** nothing cycles, so there's nothing to skip; taps, keys and buttons on the end
+  screen do what they always do.
 - **The server picks them** when the fight ends (`pickAwards` in `awards.ts`) and sends them in
   every `done` state as `awards`, so every screen shows the same ones. Solo games have none.
 
@@ -413,8 +417,7 @@ for fun: they never help or hurt anyone.
   itself after 4 s (`WHEEL_LASTS` in `client.ts`) or on any other key. See "Controls".
 - **When:** during the fight and on the end-of-round screen, standing in it: not while floating
   down, being washed along by the tsunami, knocked out, or as a ghost. The winner (and anyone
-  else still standing) can dance at the end. The awards cover the screen, so any key skips them
-  first, as before.
+  else still standing) can dance at the end. The award cards don't get in the way.
 - **While dancing:** the gun is put away and you can't shoot; pulling the trigger says "No
   shooting while dancing! Move to stop. 💃". The dance loops until you move (pushing the stick
   past 0.2, `DANCE_STOP_MOVE`), jump, get hit by anything that hurts, are pied, or are washed
@@ -1121,8 +1124,8 @@ All sounds are made by the synth, so there are no audio files. `cues.ts` compare
 the next to work out what happened:
 
 - the drop, landing, the start, and the countdown
-- each award at the end: a quick drumroll that swells, then a ding as the name shows (played by
-  your browser when the award comes up, not from `cues.ts`)
+- each award card at the end: a little pop and a ding as it pops in (played by your browser when
+  the card comes up, not from `cues.ts`)
 - ghosts: a wobbly rising "woooo" as you come back as one, a sparkly chime when a gift is dropped
   and a soft whoosh when a pie is thrown (yours, or a ghost's within 70 units), a wet splat when a
   pie hits you, is yours, or lands within 70 units, and a soft ding when your next trick is ready
@@ -1247,8 +1250,9 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` | 12 / 5 / 360 s |
-| `shared.ts` | `DONE_SECONDS` / `AWARDS_AFTER` / `AWARD_SECONDS` | 7 s (plus 1.5 s an award) / 2.5 s / 1.5 s |
-| `awards.ts` | `AWARDS_MOST` / `AWARDS_FEWEST` / `AWARD_REVEAL` | 5 / 3 / 0.5 s |
+| `shared.ts` | `DONE_SECONDS` / `AWARDS_READ` | 7 s / 5 s more with awards |
+| `shared.ts` | `AWARDS_AFTER` / `AWARD_POP` | 0.4 s / 0.15 s |
+| `awards.ts` | `AWARDS_MOST` / `AWARDS_FEWEST` | 5 / 3 |
 | `awards.ts` | `SHARP_RANGE` / `GLIDER_AIR` / `TANK_TAKEN` / `ARMORED_GEAR` / `MARATHON_WALK` | 30 m / 4 s / 60 / 50 / 80 m |
 | `awards.ts` | `PACIFIST_LASTED` / `PACIFIST_SHOTS` | 40 s (and half the fight) / 30 |
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
@@ -1376,8 +1380,9 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly.
 - **Awards:** `Match` adds to each player's `Tally` as things happen, and calls `pickAwards`
   (`awards.ts`) as the fight ends. The `done` phase lasts `doneSeconds(count)` (`shared.ts`).
-  Browsers work out which award is up from the state's `clock` (`awardAt`), and draw it as a
-  plain HTML overlay (`.nr-awards` in `style.css`) sized with `vmin`, so it fits a phone and a TV.
+  Browsers work out how many cards are up from the state's `clock` (`awardsShown`), and draw
+  them as plain HTML cards inside the result banner (`.nr-awards` in `style.css`), wrapping and
+  sized with `vmin`, so they fit a phone and a TV.
   Bots are marked with `Match.bots` (set by `server.ts`), so people win ties.
 - **Test options:** `server.ts` passes `ctx.testOptions` through `testPicks` to `Match`. The
   lobby server only fills it in when test tools are on, and only with the manifest's own
