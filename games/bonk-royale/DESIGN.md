@@ -165,6 +165,35 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   people behind them, so the top of one sees further and the far side is cover.
 - **Low gravity** makes jumps about 3 times as high, and slower to come down (see "Low gravity").
 
+### Sprinting
+
+You can sprint in short bursts, limited by a sprint bar (`sprint.ts`). The controls work like a
+console battle royale's (see "Controls").
+
+- **Speed:** 13.5 a second (`SPRINT_SPEED`), 1.5 × walking.
+- **The bar:** a full bar lasts 4 s of sprinting (`SPRINT_LASTS`). It drains only while you're
+  actually sprinting.
+- **Refilling:** it starts refilling 0.75 s after you stop sprinting (`SPRINT_REST`), and goes
+  from empty to full in 6 s (`SPRINT_REFILL`).
+- **A partial bar:** you can sprint any time the bar isn't empty, and a partly refilled bar gives
+  a shorter sprint. When it runs out you drop back to walking, with a puff of breath, until you
+  let go of sprint and press it again.
+- **Forwards only:** sprint speeds up moving forwards and forwards-diagonally: within about 55°
+  of where you face (`SPRINT_FORWARD`), with the stick pushed at least 0.3 (`SPRINT_MOVING`).
+  Sideways and backwards stay at walking speed and don't drain the bar.
+- **Can't start:** while aiming (L2), floating down (at the start or after a bounce pad), dancing,
+  being washed along by the tsunami, or as a ghost.
+- **Stops it:** firing, or starting to aim. Holding Shift, the sprint carries on once you stop;
+  a controller's L3 sprint has to be clicked again.
+- **Doesn't stop it:** jumping. A jump mid-sprint keeps the sprint's speed in the air.
+- **Ghosts** float a bit faster than sprinting (see "Ghosts"), so sprinting slows a ghost down
+  but doesn't escape one.
+- **The bar on screen:** a thin yellow bar under Health. It only shows while it's draining or
+  refilling, fades out once it's full, and flashes red while it's empty.
+- **Feel:** while you sprint the view widens by 6° (`SPRINT_FOV`), the gun in your hands bobs
+  faster, you hear quick footsteps, and a light puff of dust kicks up at your feet. Everyone sees
+  sprinters take longer strides with a bigger arm swing, lean forward, and kick up dust.
+
 ### Bounce pads
 
 A bright pink trampoline with yellow springs, a glowing ring round it, and a faint pink beam of
@@ -267,9 +296,9 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
   before, you come back where you went out as a see-through, glowing cartoon ghost in your own
   colour, with big eyes, an "oo" mouth and stubby arms. "👻 You're a ghost!" shows for 4 s, with
   who knocked you out and your place.
-- **Floating:** the same controls as walking, at 1.65 × walking speed (`GHOST_SPEED`, about 15 a
-  second): a bit faster than sprinting, so a ghost slowly gains on a sprinter and easily catches a
-  walker. Keep it just above the sprint speed if that changes. Jump floats up and crouch floats
+- **Floating:** the same controls as walking, at 1.1 × sprinting speed (`GHOST_SPEED`, about 14.85
+  a second): a bit faster than sprinting, so a ghost slowly gains on a sprinter and easily catches a
+  walker. It follows `SPRINT_SPEED`, so it stays just above it if that changes. Jump floats up and crouch floats
   down, at 10 a second (`GHOST_RISE`), from 1 over the ground (`GHOST_LOW`, where you start, low
   enough to fly into someone standing) up to 40 (`GHOST_HIGH`), so you can float over the map.
   You go straight through walls, buildings and trees, and stay over the map (out to 20 past the
@@ -853,7 +882,8 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 
 ### Normal
 
-- **Keyboard:** WASD or arrows move. Space jumps, F or Enter fires, 1–5 pick a weapon, and
+- **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
+  holding it). Space jumps, F or Enter fires, 1–5 pick a weapon, and
   Q and E swap through the ones you have. V switches between 1st and 3rd person (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
 - **Mouse:** click the game to lock the pointer, then move to aim and hold the left button to
@@ -861,13 +891,15 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
   the pointer. If the browser won't lock it, dragging aims instead.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
-  weapon slots. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
+  weapon slots. Pushing the joystick right out to the edge of its circle sprints; ease back to
+  walk. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
   while you can dance. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
 - **Game controller** (`gamepad.ts`), laid out like a console battle royale on a PlayStation
   pad. Plug one in or pair it and press any button; no setup.
   - Left stick moves, right stick aims (gently at small pushes, faster at full tilt; slower
-    while zoomed).
+    while zoomed). Clicking the left stick (L3) sprints, and it stays on until you stop moving,
+    fire, aim or the bar runs out.
   - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
     steadier (see "Weapons"), and with the sniper it zooms.
   - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person.
@@ -896,10 +928,23 @@ the device remembers it in `localStorage` (`bonk-royale-easy-controls`; a settin
 the old name, `no-reload-rumble-easy-controls`, still counts).
 
 - **Moving:** up and down move, and left and right turn.
+- **Sprinting:** double-tap up and keep holding it (or hold Shift).
 - **Firing:** Enter.
 - **Aim help:** stronger aim help, which also turns you toward anyone within about 17° of the
   crosshair who isn't behind a wall. With nobody there, the view levels itself out.
 - **The mouse** isn't used, so it never locks.
+
+### Sprint
+
+| | Keyboard and mouse | Easy controls | Touch | Controller |
+|---|---|---|---|---|
+| Sprint | hold Left Shift, or double-tap W or ↑ and hold it | double-tap up and hold it | push the move thumb right out to the edge of its circle; ease back to walk | click the left stick (L3): it stays on until you stop moving, fire, aim or the bar runs out |
+
+- **Shift** still floats a ghost down: a player still in uses it to sprint, and a ghost uses it
+  to float down. C floats a ghost down too.
+- **Double-tap:** two presses of forward within 0.3 s (`DOUBLE_TAP_MS` in `controls.ts`).
+- **Touch:** the thumb counts as at the edge once it's 0.95 of the way out (`TOUCH_SPRINT_EDGE`).
+- **On screen:** the help text while dropping in says how to sprint with whatever you're using.
 
 ### View
 
@@ -977,6 +1022,13 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   dances 35% of the time (`BOT_DANCE_KO`), a random dance for 2–4 s (`BOT_DANCE_SECONDS`),
   standing still and not shooting; getting hit stops it like anyone's. A bot that wins dances
   80% of the time (`BOT_DANCE_WIN`) on the end-of-round screen.
+- **Sprinting:** bots sprint, on the same bar, when they're in a hurry: back into the zone (80% of
+  the time, `SPRINT_CHANCE` in `bot.ts`), running from danger such as the sasquatch, a gnome, an
+  egg, a cannonball, a tentacle or the tsunami (70%), or closing in on someone more than 12
+  further than they like (`CHASE_GAP`, 40%, only between bursts). They decide once each time they
+  get into a hurry. Running away or back to the zone, they turn to face where they're going and
+  stop shooting. They only start with at least 0.35 of a bar (`SPRINT_MIN`), and let go when it
+  runs out, so they sprint again once it's refilled a bit.
 - **Ghosts:** knocked-out bots don't come back as ghosts. Bots ignore ghosts, and grab ghosts'
   gifts like health packs (under 80 health).
 - **Reacting:** they watch someone for 0.5–1.1 s before shooting.
@@ -1056,6 +1108,8 @@ the next to work out what happened:
   someone, a wet, gooey squelch when you're slimed or someone within 70 units is, and a soft ding
   when your slime is ready again (played by your browser, not from `cues.ts`)
 - your hits landing, getting hurt, knocking someone out, and being knocked out
+- sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
+  your bar runs out (played by your browser, not from `cues.ts`)
 - a dance starting (yours, or anyone's within 40 units, `DANCE_EARSHOT`): a bouncy four-note
   square-wave tune with a cymbal tap
 - pickups
@@ -1414,7 +1468,12 @@ which is dropped last, to the top, which is dropped first:
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
 | `world.ts` | `CHUNK` | 105 (grass tuft ranges are in "Quality tuning") |
-| `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.65 × walking (about 15 a second, just above sprinting) / 10 a second |
+| `sprint.ts` | `SPRINT_SPEED` / `SPRINT_LASTS` / `SPRINT_REST` / `SPRINT_REFILL` | 13.5 a second / a full bar lasts 4 s / refills 0.75 s after you stop / empty to full in 6 s |
+| `sprint.ts` | `SPRINT_FORWARD` / `SPRINT_MOVING` | sprint counts within about 55° of where you face (cosine 0.57) / with the stick pushed 0.3 |
+| `controls.ts` | `DOUBLE_TAP_MS` / `TOUCH_SPRINT_EDGE` | a double-tap of forward is within 300 ms / the touch thumb sprints 0.95 of the way out |
+| `client.ts` | `SPRINT_FOV` / `SPRINT_STEP` | sprinting widens the view 6° / a footstep and a puff of dust every 0.24 s |
+| `bot.ts` | `SPRINT_CHANCE` / `SPRINT_MIN` / `CHASE_GAP` | bots sprint into the zone 80%, from danger 70%, to close in 40% of the time / with 0.35 of a bar / 12 past their liked distance |
+| `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.1 × `SPRINT_SPEED` (about 14.85 a second, just above sprinting) / 10 a second |
 | `ghost.ts` | `GHOST_LOW` / `GHOST_HIGH` / `GHOST_SEA` / `GHOST_EYE` | 1 / 40 over the ground / 20 past the Island's shore / 1.2 |
 | `ghost.ts` | `GIFT_COOLDOWN` / `GIFT_HEAL` | a gift every 20 s / a gift gives 20 health |
 | `ghost.ts` | `SLIME_COOLDOWN` / `SLIME_AGAIN` | a ghost slimes again after 5 s / nobody slimed again for 8 s |
@@ -1444,11 +1503,16 @@ which is dropped last, to the top, which is dropped first:
 - **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
   the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
   everyone, stamped with `at`, the time the tick was due.
-- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, aiming, n, view }`,
+- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, aiming, sprint, n, view }`,
   at most every 50 ms and at least every 400 ms while moving or firing. The server fires on its
   own clock while `fire` is held. Shots never save up while you're not firing. While `aiming`
   (L2) is held, the server scales `move` by `AIM_WALK` and the spread by `AIM_STEADY`
   (`spreadOf` in `shared.ts`), and the browser scales its own predicted walk the same way.
+- **Sprinting:** `sprint` only says the player is asking to sprint (Shift, the L3 toggle, or the
+  touch thumb at the edge; the browser works out the toggle). Each tick the server runs
+  `stepSprint` (`sprint.ts`), which decides whether they're sprinting and drains or refills the
+  bar, and scales `move` by `SPRINT_PACE`. Each player's view has `sprinting` and `sprint` (the
+  bar, 0 to 1), for others' strides and dust.
 - **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
   A ray only checks things that are near its path, so the big maps stay quick. On a map with
@@ -1584,6 +1648,9 @@ which is dropped last, to the top, which is dropped first:
   it. Your aim is yours alone, so it never waits for the server.
 - **Corrections:** the server's answer is compared with where you were back then, and any
   difference is blended in gently.
+- **Sprinting** is predicted too: each step your browser runs the same `stepSprint` on its own
+  bar (`Self.sprintStep`) with the same blocks, before walking. The server's bar is compared with
+  ours back then, and if they're more than 0.1 apart, ours is moved by the difference.
 - **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
   on a pad. The server's "landed" only packs your parachute away once you're near the ground in
   your own browser as well, because during a bounce the server's news is a little behind yours.
