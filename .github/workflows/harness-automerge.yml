@@ -6,7 +6,8 @@
 #   - the checks passed,
 #   - the pull request is open, not a draft, from this repository's harness/issue-<n> branch
 #     into main, and was opened by claude[bot],
-#   - its head is still the commit that passed. A later push waits for its own checks.
+#   - its head is still the commit that passed. A later push waits for its own checks,
+#   - neither it nor an issue it closes is labeled no-automerge.
 # The "Release to prod" pull request (main into release) is never merged here.
 #
 # A merge made with the workflow's GITHUB_TOKEN starts no other workflows and doesn't close the
@@ -60,6 +61,18 @@ jobs:
           head=${pr#* }
           if [ "$head" != "$SHA" ]; then
             echo "#$number has moved on to $head since $SHA passed; its own checks will decide."
+            exit 0
+          fi
+          # no-automerge on the pull request or an issue it closes holds it for a person to
+          # review and merge, for example when comparing two models' takes on the same feature.
+          held=$(gh pr view "$number" --json labels --jq '[.labels[].name] | index("no-automerge") != null')
+          for issue in $(gh pr view "$number" --json closingIssuesReferences --jq '.closingIssuesReferences[].number'); do
+            if gh issue view "$issue" --json labels --jq '[.labels[].name] | index("no-automerge") != null' | grep -qx true; then
+              held=true
+            fi
+          done
+          if [ "$held" = "true" ]; then
+            echo "#$number is labeled no-automerge (or closes an issue that is), so it waits for a person."
             exit 0
           fi
           gh pr merge "$number" --merge --match-head-commit "$SHA"

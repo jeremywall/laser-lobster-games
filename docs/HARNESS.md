@@ -121,7 +121,11 @@ the pull request, with a merge commit, only when:
 - it's open, not a draft, from this repository's `harness/issue-<number>` branch into `main`,
   and opened by `claude[bot]`;
 - its head is still the commit that passed. A later push, such as an `@claude` change, waits
-  for its own checks.
+  for its own checks;
+- neither it nor an issue it closes is labeled `no-automerge`. That label holds a pull request
+  for a person to review and merge, for example to compare two models' takes on the same
+  feature (two copies of an issue, each with its own `model:` label). The harness run doesn't
+  wait for a held pull request either, so the queue moves straight on.
 
 It never merges pull requests a person opens, or the "Release to prod" pull request into
 `release`. Branch protection isn't available for a private repository on the free plan, so
@@ -147,6 +151,7 @@ refuse as started by a workflow; the waiting run in the queue (see "The queue") 
 | `ticket:feature` | Template | Add to or change an existing game. |
 | `ticket:harness` | Template | Change how the harness works: workflows, prompt, labels, templates. |
 | `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue, instead of the one its `ticket:` label picks. |
+| `no-automerge` | You | Optional: the pull request waits for a person to merge it, instead of merging when checks pass. |
 
 An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
 its `harness:` label is removed. An issue closed by hand, or by a pull request closed without
