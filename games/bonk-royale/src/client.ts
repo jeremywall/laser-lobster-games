@@ -21,10 +21,12 @@ import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
   createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createSasquatch,
-  createShip, createTargetMarker, createUfo, paint, SLIME_GREEN,
+  createShip, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS,
 } from './models.ts';
 import type { GhostModel, GunModel } from './models.ts';
-import { angleTo, clamp, EYE, HEIGHT, isGrounded } from './physics.ts';
+import { angleTo, CAP_HIT, clamp, EYE, HEIGHT, isGrounded } from './physics.ts';
+import type { Cap } from './physics.ts';
+import { areUp, CAP_RADIUS, CAP_TOP, grownAt, MUSHROOM_LASTS, SIZE_SCALE, SIZE_SPEED, sizeOf } from './mushrooms.ts';
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { ANIMALS, ZOO_KINDS } from './zoo.ts';
@@ -149,8 +151,11 @@ const clock = (seconds: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
-/** `low` is sliding (see slide.ts), so shots aimed at standing height go over them. */
-type Spot = { x: number; y: number; z: number; yaw: number; pitch: number; low?: boolean };
+/**
+ * `low` is sliding (see slide.ts), so shots aimed at standing height go over them. `scale` is
+ * how big they are from a magic mushroom (see mushrooms.ts), 1 for normal.
+ */
+type Spot = { x: number; y: number; z: number; yaw: number; pitch: number; low?: boolean; scale?: number };
 
 /** One player's body, with their name and their parachute. */
 function createActor(player: Player, look: number, scene: THREE.Scene) {
@@ -189,8 +194,14 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   slimeCoat.visible = false;
   // At night, a faint glow round them, so they can still be seen in the dark.
   const nightGlow = createPersonGlow(player.color);
-  root.add(person.group, label, chute, glow, slimeCoat, nightGlow);
+  // Everything but their name grows and shrinks with a magic mushroom (see mushrooms.ts).
+  const body = new THREE.Group();
+  body.add(person.group, chute, glow, slimeCoat, nightGlow);
+  root.add(body, label);
   scene.add(root);
+  /** How big they're drawn, eased toward their size so they grow and shrink with a boing. */
+  let scale = 1;
+  let scaleSpeed = 0;
 
   let last: { x: number; z: number } | null = null;
   /** How they're walking: the steps their legs take (see gait.ts). */
@@ -225,6 +236,13 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       last = { x: at.x, z: at.z };
       hurt = Math.max(0, hurt - dt * 3);
       shieldFlash = Math.max(0, shieldFlash - dt * 2.5);
+      // A springy grow or shrink that overshoots a little and wobbles to a stop.
+      const size = view.alive ? SIZE_SCALE[sizeOf(view.size)] : 1;
+      const step = Math.min(dt, 0.05);
+      scaleSpeed += ((size - scale) * 90 - scaleSpeed * 9) * step;
+      scale = Math.max(0.2, scale + scaleSpeed * step);
+      body.scale.setScalar(scale);
+      label.position.y = 2.35 * scale + 0.1 * (1 - scale);
       root.visible = true;
       root.position.set(at.x, at.y, at.z);
       root.rotation.y = at.yaw;
@@ -803,6 +821,68 @@ function createSquatchActor(scene: THREE.Scene) {
     hide() {
       root.visible = false;
       last = null;
+    },
+  };
+}
+
+/**
+ * The Forest's magic mushroom ring: big bouncy caps and small ones to eat, popping up with an
+ * overshoot, wobbling when someone bounces, regrowing, and shrinking back into the ground.
+ */
+function createMushroomRing(scene: THREE.Scene) {
+  const root = new THREE.Group();
+  scene.add(root);
+  const models = new Map<number, { group: THREE.Group; cap: THREE.Group; big: boolean; squash: number; back: number; there: boolean }>();
+  /** A springy pop: overshoots past full size, then settles. */
+  const pop = (t: number) => (t >= 1 ? 1 : t <= 0 ? 0 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2);
+  return {
+    /** Draws them, `grown` how far up the ring is (see grownAt), glowing more in the dark. */
+    show(shrooms: State['shrooms'], grown: number, dark: number, dt: number, time: number) {
+      glowMushrooms(dark, time);
+      const seen = new Set<number>();
+      for (const [id, kind, x, y, z] of shrooms) {
+        let m = models.get(id);
+        if (!m) {
+          const big = kind === 0;
+          const model = big ? createMushroom(true, MUSHROOM_COLORS[(id / 2) % MUSHROOM_COLORS.length]!, CAP_RADIUS + 0.2, CAP_TOP + 0.05)
+            : createMushroom(false, MUSHROOM_COLORS[(id + 3) % MUSHROOM_COLORS.length]!, 0.38, 0.6);
+          model.group.position.set(x, y, z);
+          model.group.rotation.y = id * 1.7;
+          root.add(model.group);
+          m = { ...model, big, squash: 0, back: 1, there: true };
+          models.set(id, m);
+        }
+        seen.add(id);
+        // An eaten one popping back up.
+        if (!m.there) m.back = 0;
+        m.there = true;
+        m.back = Math.min(1, m.back + dt * 2.5);
+        m.squash = Math.max(0, m.squash - dt * 1.6);
+        const wobble = m.squash > 0 ? Math.sin((1 - m.squash) * 20) * m.squash : 0;
+        const size = pop(grown) * pop(m.back);
+        m.group.visible = size > 0.01;
+        m.group.scale.setScalar(Math.max(0.001, size));
+        m.cap.scale.set(1 + 0.25 * wobble, 1 - 0.45 * wobble, 1 + 0.25 * wobble);
+        // The small ones bob and turn, so they look tasty.
+        if (!m.big) {
+          m.group.position.y = y + 0.08 + 0.08 * Math.sin(time * 3 + id);
+          m.group.rotation.y = id * 1.7 + time * 0.8;
+        }
+      }
+      for (const [id, m] of models) {
+        if (seen.has(id)) continue;
+        m.group.visible = false;
+        m.there = false;
+      }
+    },
+    /** Someone bounced off this cap: it squashes and springs back. */
+    squash(id: number) {
+      const m = models.get(id);
+      if (m) m.squash = 1;
+    },
+    clear() {
+      for (const m of models.values()) root.remove(m.group);
+      models.clear();
     },
   };
 }
@@ -1533,6 +1613,10 @@ export const game: ClientGame<State, Action> = {
     let kraken: ReturnType<typeof createKraken> | null = null;
     // The escaped zoo animals, made the first time they break out, and where they are this frame.
     let zooActors: ReturnType<typeof createZooActors> | null = null;
+    // The Forest's magic mushroom ring, made the first time it sprouts.
+    let shroomRing: ReturnType<typeof createMushroomRing> | null = null;
+    /** How big your own view is from a magic mushroom, eased toward your size, for your eye height. */
+    let myScale = 1;
     let animalSpots = new Map<number, Spot & { mode: number; air: number }>();
     // The chicken rain's chickens and eggs, made the first time there's one.
     let chickens: ReturnType<typeof createChickens> | null = null;
@@ -1659,6 +1743,8 @@ export const game: ClientGame<State, Action> = {
     const krakenLabel = el('nr-zone is-kraken', status);
     const chickenLabel = el('nr-zone is-chickens', status);
     const zooLabel = el('nr-zone is-zoo', status);
+    const mushroomLabel = el('nr-zone is-mushrooms', status);
+    const sizeLabel = el('nr-zone is-size', status);
     const discoLabel = el('nr-zone is-disco', status);
     const gravityLabel = el('nr-zone is-gravity', status);
     const testLabel = el('nr-zone is-test', status);
@@ -2098,9 +2184,20 @@ export const game: ClientGame<State, Action> = {
     }
 
     /** Which way the controls point, as [x, z] across the ground. */
-    /** From your feet to your eyes: lower while you slide, as the server has it. */
+    /** From your feet to your eyes: lower while you slide, as the server has it, and scaled when you're tiny or giant. */
     function eyeHeight(): number {
-      return EYE - (EYE - SLIDE_EYE) * lowered;
+      return (EYE - (EYE - SLIDE_EYE) * lowered) * myScale;
+    }
+
+    /**
+     * The magic mushroom caps that bounce for our own player right now: timed like gravityNow,
+     * so we bounce when the server does (see mushrooms.ts).
+     */
+    function capsNow(now: number): Cap[] {
+      const sprouted = latest?.mushrooms;
+      if (sprouted === null || sprouted === undefined || latest?.phase !== 'play') return [];
+      if (!areUp((now - offset + lag - sprouted) / 1000)) return [];
+      return latest.shrooms.filter((m) => m[1] === 0).map(([id, , x, y, z]) => ({ id, x, y, z }));
     }
 
     function wantedMove(): [number, number] {
@@ -2124,7 +2221,7 @@ export const game: ClientGame<State, Action> = {
       let best: { yaw: number; pitch: number } | null = null;
       let bestOff = reach;
       const targets: [Spot, number][] = [
-        ...[...others.values()].map((o): [Spot, number] => [o, 1.1]),
+        ...[...others.values()].map((o): [Spot, number] => [o, 1.1 * (o.scale ?? 1)]),
         ...[...aliens.values()].map((a): [Spot, number] => [a, 0.8]),
         ...[...gnomes.values()].filter((g) => g.mode !== 2).map((g): [Spot, number] => [g, GNOME_HEIGHT * 0.5]),
       ];
@@ -2279,7 +2376,8 @@ export const game: ClientGame<State, Action> = {
       let reach = arena ? rayHit(arena, ox, oy, oz, dx, dy, dz, range) : range;
       let struck = false;
       for (const [, at] of others) {
-        const t = hitPerson(o, d, [at.x, at.y, at.z], at.low ? SLIDE_HEIGHT : HEIGHT);
+        const scale = at.scale ?? 1;
+        const t = hitPerson(o, d, [at.x, at.y, at.z], (at.low ? SLIDE_HEIGHT : HEIGHT) * scale, 0.75 * scale);
         if (t !== null && t < reach) {
           reach = t;
           struck = true;
@@ -2538,7 +2636,9 @@ export const game: ClientGame<State, Action> = {
 
       // Where everyone else is.
       const others = new Map<string, Spot>();
-      for (const p of state.players) if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding });
+      for (const p of state.players) {
+        if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding, scale: SIZE_SCALE[sizeOf(p.size)] });
+      }
       // And every alien, gliding between updates the same way.
       const aliens = new Map<number, Spot>();
       for (const b of moment.b.aliens) {
@@ -2588,6 +2688,11 @@ export const game: ClientGame<State, Action> = {
       }
       if (animalSpots.size > 0) zooActors ??= createZooActors(scene);
       zooActors?.show(animalSpots, dt, time);
+
+      // The magic mushroom ring, growing and shrinking on the server's clock.
+      const sprouted = state.mushrooms;
+      if (sprouted !== null) shroomRing ??= createMushroomRing(scene);
+      shroomRing?.show(state.shrooms, sprouted === null ? 0 : grownAt((playback(now) - sprouted) / 1000), dark, dt, time);
 
       // And the garden gnomes that have come alive, gliding between updates like the aliens.
       gnomeSpots = new Map();
@@ -2684,15 +2789,25 @@ export const game: ClientGame<State, Action> = {
             const pace = sprintingNow ? SPRINT_PACE : aiming ? AIM_WALK : 1;
             walk = [move[0] * pace, move[1] * pace];
           }
+          // Tiny and giant go a bit faster, just as the server has it.
+          const quick = SIZE_SPEED[sizeOf(mine.size)];
+          walk = [walk[0] * quick, walk[1] * quick];
           // Your own bounce boings straight away, not when the server hears about it.
-          const pad = self.step(mine.washed === 0 ? walk : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine));
-          if (pad >= 0) {
+          const pad = self.step(
+            mine.washed === 0 ? walk : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine), capsNow(now),
+          );
+          if (pad >= CAP_HIT) {
+            shroomRing?.squash(pad - CAP_HIT);
+            sounds.play('capBoing');
+          } else if (pad >= 0) {
             squashPad(pad);
             sounds.play('boing');
           }
         }
       }
       if (!self) sprintingNow = false;
+      // Your view grows and shrinks with you.
+      myScale += (SIZE_SCALE[mine.alive ? sizeOf(mine.size) : 0] - myScale) * (1 - Math.exp(-6 * dt));
       slidingNow = !!self && self.slide.on;
       // The view drops low with you as you slide, and comes back up after.
       lowered += ((slidingNow ? 1 : 0) - lowered) * (1 - Math.exp(-14 * dt));
@@ -2924,6 +3039,7 @@ export const game: ClientGame<State, Action> = {
         })),
         state.eggs.map(([, x, , z]) => ({ x, z })),
         [...animalSpots.entries()].map(([id, at]) => ({ id, x: at.x, z: at.z })),
+        state.shrooms.map(([, kind, x, , z]) => ({ big: kind === 0, x, z })),
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -3500,6 +3616,27 @@ export const game: ClientGame<State, Action> = {
           }
           if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
           if (state.night !== null && before.night === null) showToast('🌙 Night is falling…');
+          // The magic mushroom ring: sprouting in a sparkle, people bouncing and eating, and shrinking away.
+          if (state.mushrooms !== null && before.mushrooms === null) {
+            showToast('🍄 Mushrooms are sprouting!');
+            for (const [, kind, x, y, z] of state.shrooms) effects.sparks(x, y + (kind === 0 ? CAP_TOP : 0.5), z, 0xfff27a, kind === 0 ? 14 : 6, 4);
+          }
+          if (state.mushrooms === null && before.mushrooms !== null && state.phase === 'play') {
+            showToast('🍄 The mushrooms shrank back into the ground');
+            for (const [, , x, y, z] of before.shrooms) effects.poof(x, y + 0.5, z, '#e8d8ff');
+          }
+          // Your own bounces squashed their cap already, when your browser saw them.
+          for (const [by, id] of state.boings) if (by !== me || !self) shroomRing?.squash(id);
+          for (const [who, size, id] of state.munches) {
+            const spot = before.shrooms.find((m) => m[0] === id);
+            if (spot) effects.sparks(spot[2], spot[3] + 0.5, spot[4], size === 1 ? 0x7ae8ff : 0xff9a5a, 12, 5);
+            if (who === me) {
+              showToast(size === 1
+                ? '🍄 Bloop! You\'re tiny! Harder to hit and quicker, but your shots are weaker'
+                : '🍄 Boing! You\'re a giant! Tougher, but easier to hit');
+            }
+          }
+          if (state.shrunk.includes(me) && mine?.alive) showToast('🍄 Pop! Back to your normal size');
           // The zoo animals: bursting in, bumping people, bolting when they're shot, and rounded up.
           if (state.zoo !== null && before.zoo === null) showToast('🦍 Zoo animals on the loose! Watch out for bumps!');
           if (state.animals.length === 0 && before.animals.length > 0 && state.phase === 'play') {
@@ -3664,6 +3801,15 @@ export const game: ClientGame<State, Action> = {
         const zooText = state.phase === 'play' && state.zoo ? `🦍 Zoo escape! ${clock(state.zoo)}` : '';
         setText(zooLabel, zooText);
         zooLabel.hidden = zooText === '';
+        // The mushroom ring's time left, then how long you've got left at your size.
+        const shroomLeft = state.mushrooms === null ? 0 : MUSHROOM_LASTS - (state.at - state.mushrooms) / 1000;
+        const mushroomText = state.phase === 'play' && shroomLeft > 0 ? `🍄 Mushrooms! ${clock(shroomLeft)}` : '';
+        setText(mushroomLabel, mushroomText);
+        mushroomLabel.hidden = mushroomText === '';
+        const mySize = mine?.alive ? sizeOf(mine.size) : 0;
+        const sizeText = state.phase === 'play' && mySize ? `${mySize === 1 ? '🐭 Tiny' : '🦣 Giant'} ${Math.ceil(mine?.sizeLeft ?? 0)}s` : '';
+        setText(sizeLabel, sizeText);
+        sizeLabel.hidden = sizeText === '';
         const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
         setText(discoLabel, discoText);
         discoLabel.hidden = discoText === '';
