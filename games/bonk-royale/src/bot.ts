@@ -1,3 +1,4 @@
+import { BOT_DANCE_KO, BOT_DANCE_SAFE, BOT_DANCE_SECONDS, BOT_DANCE_WIN, DANCES } from './dances.ts';
 import { canSee, groundAt, HALF, nearestFree, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { GNOME_HEIGHT } from './gnomes.ts';
@@ -128,6 +129,12 @@ export class Bot {
   private unstickUntil = 0;
   private unstickTurn = 1;
   private wobble: number;
+  /** Knockouts it's seen, so it notices a new one. */
+  private kills = 0;
+  /** Dancing until then. */
+  private danceUntil = 0;
+  /** Whether it's had its chance to dance for winning. */
+  private celebrated = false;
 
   constructor(id: string, random: () => number = Math.random) {
     this.id = id;
@@ -148,8 +155,27 @@ export class Bot {
       return;
     }
     const me = match.players.find((p) => p.id === this.id);
+    if (me?.alive && match.phase === 'done') {
+      this.celebrate(match, me);
+      return;
+    }
     if (!me?.alive || !match.arena || (match.phase !== 'ready' && match.phase !== 'play')) return;
     if (match.phase === 'play') this.play += DT;
+
+    // Sometimes it dances after knocking someone out, if nobody else is close.
+    if (me.kills > this.kills) {
+      this.kills = me.kills;
+      const alone = !match.players.some((p) => p !== me && p.alive && far(p, me) < BOT_DANCE_SAFE);
+      if (alone && this.random() < BOT_DANCE_KO) this.startDance(match);
+    }
+    if (this.now < this.danceUntil) {
+      // Stood still dancing, until it's done or something stops it.
+      if (me.dance) {
+        match.input(this.id, [0, 0], [me.yaw, 0], false, 0, match.madeAt);
+        return;
+      }
+      this.danceUntil = 0;
+    }
 
     if (this.now >= this.nextThought) {
       this.nextThought = this.now + THINK_EVERY;
@@ -177,6 +203,18 @@ export class Bot {
     }
     const move = this.steer(match, me, aim[0]);
     match.input(this.id, move, aim, fire, 0, match.madeAt);
+  }
+
+  private startDance(match: Match): void {
+    match.dance(this.id, 1 + Math.floor(this.random() * DANCES.length));
+    this.danceUntil = this.now + this.between(...BOT_DANCE_SECONDS);
+  }
+
+  /** On the end-of-round screen: if it won, it usually dances, just once. */
+  private celebrate(match: Match, me: Fighter): void {
+    if (this.celebrated || me.dance) return;
+    this.celebrated = true;
+    if (match.winnerIds().includes(this.id) && this.random() < BOT_DANCE_WIN) this.startDance(match);
   }
 
   private wantsToShoot(match: Match, watched: number): boolean {
