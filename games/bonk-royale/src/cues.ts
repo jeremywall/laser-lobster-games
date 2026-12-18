@@ -1,3 +1,4 @@
+import { DANCE_EARSHOT } from './dances.ts';
 import { DISCO_WARN } from './disco.ts';
 import { LOW_GRAVITY_LASTS } from './gravity.ts';
 import { TSUNAMI_WARNING } from './tsunami.ts';
@@ -13,7 +14,11 @@ export type Cue =
   | 'gnomes' | 'boop' | 'freeze'
   | 'siren' | 'surge' | 'washed'
   | 'kraken' | 'krakenSleep' | 'emerge' | 'slam' | 'retreat'
-  | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers';
+  | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers'
+  | 'ghost' | 'gift' | 'slime' | 'slimed' | 'slimeReady'
+  | 'award'
+  | 'dance'
+  | 'footstep' | 'winded';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -150,6 +155,19 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.chickens.some(([id, x, , z, , mode]) => mode === 2 && chickens.get(id) === 1 && closeBy(x, z))) cues.add('bawk');
   if (after.cracks.some(([x, , z]) => near(x, z)) || after.hits.some(([by, on]) => by === 'chicken' && on === me)) cues.add('crack');
   if (after.puffs.some(([x, , z]) => closeBy(x, z))) cues.add('feathers');
+  // Ghosts: a spooky "woooo" as you come back as one, a sparkly chime for a gift, a happy whoosh
+  // for the ghost who slimes someone, and a squelch for whoever's slimed and anyone near.
+  if (mine.ghost && !old.ghost) cues.add('ghost');
+  const nearWho = (id: string) => after.players.some((p) => p.id === id && near(p.x, p.z));
+  if (after.gifts.some((who) => who === me || nearWho(who))) cues.add('gift');
+  if (after.slimes.some(([by]) => by === me)) cues.add('slime');
+  if (after.slimes.some(([, on]) => on === me || nearWho(on))) cues.add('slimed');
+  // Someone starting a dance plays a little tune, for them and anyone near.
+  const dancer = (id: string) => after.players.find((p) => p.id === id);
+  if (after.dances.some(([who]) => {
+    const p = dancer(who);
+    return who === me || (!!p && Math.hypot(p.x - mine.x, p.z - mine.z) < DANCE_EARSHOT);
+  })) cues.add('dance');
   // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
   if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');

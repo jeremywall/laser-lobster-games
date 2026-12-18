@@ -126,6 +126,12 @@
 .nr-bar.is-hp.is-low .nr-bar-fill { background: linear-gradient(#ff7b6b, #e23b2e); }
 .nr-bar.is-shield .nr-bar-fill { background: linear-gradient(#7fd8ff, #2f9ee8); }
 .nr-bar.is-armor .nr-bar-fill { background: linear-gradient(#ffe27a, #e0a92a); }
+/* The sprint bar: thin, under Health. Only shown while it's draining or refilling; it fades out when full and flashes when empty. */
+.nr-sprint { position: relative; height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; opacity: 0; transition: opacity 0.6s; }
+.nr-sprint.is-shown { opacity: 1; transition: opacity 0.15s; }
+.nr-sprint-fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: linear-gradient(#fff38a, #ffc93d); }
+.nr-sprint.is-empty { animation: nr-sprint-flash 0.4s steps(2, jump-none) infinite; }
+@keyframes nr-sprint-flash { from { background: #ff5a4a; } to { background: #ffffff1f; } }
 .nr-help { padding: 8px 14px; border-radius: 12px; background: #04182acc; font-weight: 800; max-width: 30em; }
 .nr-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .nr-pill {
@@ -197,3 +203,82 @@
   .nr-slot-key { display: none; }
   .nr-slots { pointer-events: auto; }
 }
+
+/* A ghost's trick ring: it fills up until the ghost can slime again (--charge, 0 to 1, from client.ts), and shows the gift's countdown. */
+.nr-trick {
+  position: absolute; left: 50%; bottom: 22%; translate: -50% 0; width: 86px; aspect-ratio: 1; border-radius: 50%;
+  display: grid; place-content: center; justify-items: center; pointer-events: none;
+  background:
+    radial-gradient(circle, #04182acc 58%, transparent 60%),
+    conic-gradient(#b98aff calc(var(--charge, 0) * 360deg), #ffffff26 0);
+  text-shadow: 0 2px 0 #04182a;
+}
+.nr-trick-icon { font-size: 1.6rem; line-height: 1; }
+.nr-trick-text { font: 400 0.9rem/1.1 'Lilita One', sans-serif; white-space: nowrap; }
+.nr-trick-gift { font: 400 0.75rem/1.1 'Lilita One', sans-serif; white-space: nowrap; opacity: 0.7; }
+.nr-trick-gift.is-ready { opacity: 1; }
+.nr-gift.is-waiting { opacity: 0.5; }
+.nr-trick.is-ready {
+  background: radial-gradient(circle, #04182acc 58%, transparent 60%), conic-gradient(#c6ff3d 360deg, #c6ff3d 0);
+  animation: nr-trick-ready 1.2s ease-in-out infinite;
+}
+@keyframes nr-trick-ready { 50% { scale: 1.08; } }
+.nr-gift { background: #c77dffe6; color: #fff; }
+.nr-dance { min-width: 64px; font-size: 1.6rem; background: #ffd23fe6; }
+
+/* The dance wheel: four dances in a row, picked with 1–4, a tap, or the d-pad. */
+.nr-wheel {
+  position: absolute; left: 50%; bottom: 26%; translate: -50% 0; display: flex; gap: 10px; padding: 10px;
+  border-radius: 20px; background: #04182acc; pointer-events: auto; z-index: 5;
+}
+.nr-wheel-dance {
+  display: grid; justify-items: center; gap: 2px; width: 84px; padding: 8px 4px; border: 2px solid #ffffff33; border-radius: 14px;
+  background: #ffffff14; color: #fff; cursor: pointer; touch-action: none; font: 400 0.85rem/1.1 'Lilita One', sans-serif;
+}
+.nr-wheel-dance:hover, .nr-wheel-dance:active { border-color: #c6ff3d; background: #c6ff3d26; }
+.nr-wheel-icon { font-size: 1.8rem; line-height: 1.1; }
+.nr-wheel-key { font: 800 0.75rem/1 'Nunito Variable', sans-serif; opacity: 0.75; min-height: 0.75rem; }
+@media (max-width: 700px) {
+  .nr-wheel { gap: 6px; padding: 6px; }
+  .nr-wheel-dance { width: 68px; }
+}
+.nr-down { min-width: 64px; }
+
+/* Green slime from a ghost flying into you, splatted across the screen. client.ts sets its opacity, and
+   --drip (0 to 1) as it slides down and drips off. */
+.nr-slime {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0; translate: 0 calc(var(--drip, 0) * 18%);
+  background:
+    radial-gradient(ellipse 7% 16% at 26% 52%, #4fe02c 0 60%, transparent 62%),
+    radial-gradient(ellipse 5% 12% at 66% 46%, #4fe02c 0 60%, transparent 62%),
+    radial-gradient(circle at 30% 40%, #6dff45 0 11%, transparent 12%),
+    radial-gradient(circle at 62% 32%, #58f034 0 9%, transparent 10%),
+    radial-gradient(circle at 48% 58%, #6dff45 0 16%, transparent 17%),
+    radial-gradient(circle at 72% 64%, #58f034 0 8%, transparent 9%),
+    radial-gradient(circle at 22% 70%, #6dff45 0 7%, transparent 8%),
+    radial-gradient(circle at 50% 50%, #5cff3a88 0 30%, transparent 55%);
+  filter: drop-shadow(0 6px 0 #2a9a1488);
+}
+
+/* The funny awards at the end of a round: small cards under the result, all at once, wrapping onto
+   more rows on narrow screens. Each pops in just after the one before. */
+.nr-banner.has-awards { top: 12%; }
+.nr-awards {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(6px, 1.6vmin, 14px);
+  max-width: 76rem; margin: clamp(10px, 2.5vmin, 24px) auto 0; text-shadow: none;
+}
+.nr-awards[hidden] { display: none; }
+.nr-award {
+  display: grid; justify-items: center; align-content: start; gap: 2px; flex: 0 1 clamp(6.4rem, 17vw, 13.5rem); min-width: 0;
+  padding: clamp(6px, 1.6vmin, 14px) clamp(6px, 1.4vmin, 12px); border-radius: 16px;
+  background: #0c2c48ee; border: 3px solid #ffd34f; box-shadow: 0 5px 0 #04182a;
+  animation: nr-award-in 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes nr-award-in { from { scale: 0.4; opacity: 0; } }
+.nr-award-emoji { font-size: clamp(1.7rem, 6.5vmin, 3.6rem); line-height: 1.1; }
+.nr-award-title { font: 400 clamp(0.95rem, 2.9vmin, 1.7rem)/1.05 'Lilita One', sans-serif; text-shadow: 0 2px 0 #04182a; }
+.nr-award-name {
+  font: 400 clamp(0.85rem, 2.6vmin, 1.5rem)/1.1 'Lilita One', sans-serif; color: var(--player, #fff);
+  text-shadow: 0 2px 0 #04182a, 0 0 8px #04182a;
+}
+.nr-award-says { font: 800 clamp(0.7rem, 2vmin, 1.05rem)/1.2 'Nunito Variable', sans-serif; opacity: 0.9; }

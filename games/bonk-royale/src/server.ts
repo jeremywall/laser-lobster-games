@@ -17,6 +17,11 @@ export const game: ServerGame = {
     const match = new Match(ctx.players.map((p) => p.id), Math.random, testPicks(ctx.testOptions));
     const pace = new Pace(performance.now(), TICK_MS);
     const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
+    // Knocked-out bots don't come back as ghosts.
+    for (const bot of bots) {
+      match.noGhosts.add(bot.id);
+      match.bots.add(bot.id);
+    }
     // Check often and tick when one is due, so ticks really are TICK_MS apart.
     ctx.every(CHECK_MS, () => {
       for (let n = pace.due(performance.now()); n > 0 && !match.finished; n--) {
@@ -36,10 +41,13 @@ export const game: ServerGame = {
         if (typeof a.vote === 'number') match.vote(playerId, a.vote);
         if (typeof a.weapon === 'number') match.pickWeapon(playerId, a.weapon);
         if (a.press === 'jump') match.jump(playerId);
+        if (a.gift === true) match.gift(playerId);
+        if (typeof a.dance === 'number') match.dance(playerId, a.dance);
         if (isPair(a.move) && isPair(a.aim)) {
           const n = Number.isSafeInteger(a.n) ? (a.n as number) : 0;
           const view = typeof a.view === 'number' ? a.view : NaN;
-          match.input(playerId, a.move, a.aim, a.fire === true, n, view);
+          const rise = typeof a.rise === 'number' && Number.isFinite(a.rise) ? a.rise : 0;
+          match.input(playerId, a.move, a.aim, a.fire === true, n, view, a.aiming === true, rise, a.sprint === true);
         }
       },
       onPlayerLeave: (playerId) => match.leave(playerId),

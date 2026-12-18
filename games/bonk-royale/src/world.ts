@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
+import { has } from './quality.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
 
@@ -14,8 +15,66 @@ const unindexed = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g);
  * browser skip chunks that are behind you, out in the fog, or outside the sun's shadows.
  */
 const CHUNK = 105;
-/** Grass tufts further away than this aren't drawn. */
-const TUFT_RANGE = 70;
+/** Grass tufts further away than this aren't drawn: with thick grass (High), and without. */
+export const TUFT_RANGE = 95;
+export const THIN_TUFT_RANGE = 70;
+/** Without thick grass, about this share of the tufts are drawn. */
+export const THIN_TUFTS = 0.42;
+/** High: how far tree tops and grass tufts sway in the wind, at their tips, in units. */
+export const LEAF_SWAY = 0.16;
+export const GRASS_SWAY = 0.08;
+/** High: how far the foam where the sea meets the sand washes in and out, as a share of its width. */
+const FOAM_WASH = 0.12;
+
+/** The sun's shadows: the map's size in pixels, and how far they reach each way from you. */
+export const SHADOWS = { size: 2048, reach: 55 };
+export const BIG_SHADOWS = { size: 4096, reach: 80 };
+
+/** The wind, and the waves that move on the graphics card. */
+interface Wind {
+  /** Seconds. */
+  time: { value: number };
+  /** 1 while the wind blows, 0 once it's switched off. */
+  strength: { value: number };
+}
+
+/**
+ * High: makes a material's corners sway in the wind, the more the higher they are above where the
+ * thing stands (from \`from\` to \`to\` up, before it's scaled). Neighbours sway together and gusts
+ * roll across the map. Done on the graphics card, so it costs nothing on the main thread.
+ */
+function sway(material: THREE.Material, wind: Wind, amount: number, from: number, to: number, key: string, lawn = false): void {
+  const time = wind.time;
+  material.onBeforeCompile = (shader) => {
+    // Grass is lit like the lawn it grows on, from above, on both sides of every blade, so a tuft
+    // with the sun behind it isn't a dark smudge.
+    if (lawn) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3( 0.0, 1.0, 0.0 );');
+    if (lawn) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize( vNormal );');
+    shader.uniforms.uWindTime = time;
+    shader.uniforms.uWindStrength = wind.strength;
+    shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindStrength;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      {
+        vec3 root = vec3(0.0);
+        #ifdef USE_INSTANCING
+          root = instanceMatrix[3].xyz;
+        #endif
+        root = (modelMatrix * vec4(root, 1.0)).xyz;
+        float bend = smoothstep(${from.toFixed(2)}, ${to.toFixed(2)}, transformed.y);
+        float phase = root.x * 0.21 + root.z * 0.17;
+        float gust = 0.55 + 0.45 * sin(uWindTime * 0.35 + root.x * 0.013 + root.z * 0.009);
+        float s = sin(uWindTime * 1.7 + phase) * 0.75 + sin(uWindTime * 3.9 + phase * 2.3 + transformed.y) * 0.25;
+        transformed.xz += vec2(s, s * 0.6) * ${amount.toFixed(3)} * bend * gust * uWindStrength;
+      }`);
+  };
+  material.customProgramCacheKey = () => key;
+}
+
+/** A material's shadow that sways with it, so the shadows on itself stay put. */
+function swayingShadow(wind: Wind, amount: number, from: number, to: number, key: string): THREE.MeshDepthMaterial {
+  const depth = new THREE.MeshDepthMaterial();
+  sway(depth, wind, amount, from, to, key);
+  return depth;
+}
 const chunkOf = (x: number, z: number) => `${Math.floor((x + HALF) / CHUNK)},${Math.floor((z + HALF) / CHUNK)}`;
 /** Splits things up by the chunk they're in. */
 function byChunk<T>(list: readonly T[], where: (item: T) => [number, number]): T[][] {
@@ -189,6 +248,9 @@ function lumpy(geometry: THREE.BufferGeometry, amount: number, seed: number): TH
   return geometry;
 }
 
+/** Which way the sun is, from anywhere on the map. */
+const TO_SUN = new THREE.Vector3(55, 95, 35);
+
 /** A sky that fades from blue overhead to pale at the horizon, and to the ground below it. */
 function createSky(mood: Mood, below = mood.horizon): THREE.Mesh {
   const geometry = new THREE.SphereGeometry(900, 32, 16);
@@ -208,7 +270,7 @@ function createSky(mood: Mood, below = mood.horizon): THREE.Mesh {
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
 }
 
-/** A soft glowing disc, for the sun. */
+/** A soft glowing disc, for the sun in the plain sky. */
 function glowSprite(color: string, size: number): THREE.Sprite {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -227,8 +289,90 @@ function glowSprite(color: string, size: number): THREE.Sprite {
   return sprite;
 }
 
-/** Puffy clouds, each a handful of squashed balls. */
-function createClouds(random: () => number): THREE.Mesh {
+/** The plain sky with its sun, as one group. */
+function createPlainSky(mood: Mood, below = mood.horizon, sunSize = 160, sunAt = 820): THREE.Group {
+  const group = new THREE.Group();
+  const glow = glowSprite('#fff4d6', sunSize);
+  glow.position.copy(TO_SUN).setLength(sunAt);
+  group.add(createSky(mood, below), glow);
+  return group;
+}
+
+/**
+ * High (\`hdSky\`): a sky drawn per pixel. It fades from blue overhead to pale at the horizon and
+ * to the ground below it, with a wide warm haze round the sun and a sun bright enough to glow.
+ */
+function createHdSky(mood: Mood, below = mood.horizon): THREE.Mesh {
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      top: { value: new THREE.Color(mood.sky) },
+      horizon: { value: new THREE.Color(mood.horizon) },
+      ground: { value: new THREE.Color(below) },
+      sunColor: { value: new THREE.Color(mood.sun) },
+      toSun: { value: TO_SUN.clone().normalize() },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorld = world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 top;
+      uniform vec3 horizon;
+      uniform vec3 ground;
+      uniform vec3 sunColor;
+      uniform vec3 toSun;
+      varying vec3 vWorld;
+      void main() {
+        vec3 d = normalize(vWorld - cameraPosition);
+        vec3 c = d.y >= 0.0 ? mix(horizon, top, pow(d.y, 0.55)) : mix(horizon, ground, min(1.0, -d.y * 6.0));
+        float s = max(dot(d, toSun), 0.0);
+        // A thin bright band just above the horizon.
+        c += horizon * 0.12 * exp(-abs(d.y) * 18.0);
+        c += sunColor * (pow(s, 6.0) * 0.22 + pow(s, 48.0) * 0.5 + pow(s, 600.0) * 1.5);
+        c += sunColor * smoothstep(0.99955, 0.9998, s) * 12.0;
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(900, 64, 32), material);
+  mesh.renderOrder = -1;
+  return mesh;
+}
+
+/** Puffy clouds, each a handful of squashed balls: 30 lit by the sun at High (\`litClouds\`), 16 plain ones below. */
+function createClouds(seed: number, lit: boolean): THREE.Mesh {
+  const random = seeded(seed);
+  if (!lit) return createPlainClouds(random);
+  const puffs: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 30; i++) {
+    const angle = random() * Math.PI * 2;
+    const far = 260 + random() * 380;
+    const [cx, cy, cz] = [Math.cos(angle) * far, 120 + random() * 80, Math.sin(angle) * far];
+    const size = 14 + random() * 16;
+    for (let k = 0; k < 8; k++) {
+      const r = size * (0.5 + random() * 0.5);
+      const puff = new THREE.IcosahedronGeometry(r, 4);
+      puff.scale(1, 0.62, 1);
+      puff.translate(cx + (k - 3.5) * size * 0.45 + random() * 6, cy + random() * size * 0.3, cz + (random() - 0.5) * size);
+      puffs.push(puff);
+    }
+  }
+  const mesh = new THREE.Mesh(
+    mergeGeometries(puffs),
+    // Lit by the sun, so each puff has a bright top and a soft grey underside.
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x8d98a6, roughness: 1, fog: false }),
+  );
+  for (const g of puffs) g.dispose();
+  return mesh;
+}
+
+function createPlainClouds(random: () => number): THREE.Mesh {
   const puffs: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 16; i++) {
     const angle = random() * Math.PI * 2;
@@ -266,15 +410,22 @@ export interface World {
   update(time: number): void;
   /** Light from the whole sky, for shiny things to reflect. Free it when the map goes. */
   environment(renderer: THREE.WebGLRenderer): THREE.Texture;
+  /**
+   * Draws at this rung of the quality ladder (see quality.ts), straight away. Shadows, the sky
+   * and the clouds follow it either way; grass, wind and the sea's extras only come back on if
+   * the map was built with them, and otherwise wait for the next map.
+   */
+  setRung(rung: number): void;
 }
 
 const STRIP_LOOKS = ['road', 'sidewalk', 'lawn', 'sand', 'path'] as const;
 
 /**
- * Builds the map. \`fancy\` adds shadows and the little things that cost a bit more to draw:
- * grass tufts and clouds.
+ * Builds the map, with as much as this rung of the quality ladder has (see quality.ts). The
+ * textures' size is set before this, with \`setTextureScale\`.
  */
-export function createWorld(arena: Arena, fancy: boolean): World {
+export function createWorld(arena: Arena, rung: number): World {
+  const built = (step: Parameters<typeof has>[1]) => has(rung, step);
   const world = new THREE.Group();
   const mood = MOODS[arena.kind];
   const random = seeded(arena.seed + 11);
@@ -287,7 +438,9 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     leaves: surfaces.leaves(), boards: surfaces.boards(),
   };
 
-  world.add(createSky(mood));
+  // Each sky is made the first time it's needed (see setRung).
+  let hdSky: THREE.Mesh | null = null;
+  let plainSky: THREE.Group | null = null;
   /**
    * Map pieces, with how close you must be for each to be drawn. Anything solid goes out to the
    * fog, where it's fully hidden anyway, so cover never vanishes, even through the scope.
@@ -305,12 +458,10 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     parts.push({ mesh, x: sphere.center.x, z: sphere.center.z, r: sphere.radius, range });
     world.add(mesh);
   };
-  const toSun = new THREE.Vector3(55, 95, 35);
-  const sunGlow = glowSprite('#fff4d6', 160);
-  sunGlow.position.copy(toSun).setLength(820);
-  world.add(sunGlow);
-  const clouds = fancy ? createClouds(random) : null;
-  if (clouds) world.add(clouds);
+  const toSun = TO_SUN;
+  // Made in setRung.
+  let clouds: THREE.Mesh | null = null;
+  let cloudsLit = false;
 
   // --- The ground ---
   const height = (x: number, z: number) => groundAt(arena, x, z);
@@ -324,6 +475,12 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   const far = 700;
   let water: THREE.Mesh | null = null;
   let waterNormals: THREE.Texture | null = null;
+  let foam: THREE.Mesh | null = null;
+  let foamMap: THREE.Texture | null = null;
+  /** How strong the sea's second ripples are: 0.6, or 0 once they're switched off. */
+  const ripples = { value: 0.6 };
+  const wind: Wind = { time: { value: 0 }, strength: { value: 1 } };
+  const clock = wind.time;
   const baseGrass = arena.kind === 'suburbs' || arena.kind === 'forest';
   const groundSurface = { base: baseGrass ? look.grass : look.dirt, road: look.asphalt, sidewalk: look.paving, lawn: look.grass, sand: look.sand, path: look.gravel };
   if (arena.round) {
@@ -336,9 +493,42 @@ export function createWorld(arena: Arena, fancy: boolean): World {
         normalMap: waterNormals, normalScale: new THREE.Vector2(0.45, 0.45),
       }),
     );
+    // High: a second, smaller set of ripples drifts across the first, so the sea never looks tiled.
+    const waterMaterial = water.material as THREE.MeshStandardMaterial;
+    if (built('sea')) waterMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uWaveTime = clock;
+      shader.uniforms.uRipples = ripples;
+      shader.fragmentShader = 'uniform float uWaveTime;\nuniform float uRipples;\n' + shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        THREE.ShaderChunk.normal_fragment_maps.replace(
+          'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+          `vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+          vec3 mapN2 = texture2D( normalMap, vNormalMapUv * 2.3 + vec2( uWaveTime * -0.007, uWaveTime * 0.005 ) ).xyz * 2.0 - 1.0;
+          mapN = normalize( vec3( mapN.xy + mapN2.xy * uRipples, mix( mapN.z, mapN.z * mapN2.z, uRipples / 0.6 ) ) );`,
+        ),
+      );
+    };
+    if (built('sea')) waterMaterial.customProgramCacheKey = () => 'hd-water';
     water.position.y = -0.6;
     water.receiveShadow = true;
     world.add(water);
+    // High: white foam where the waves meet the sand, washing in and out.
+    if (built('sea')) {
+      foamMap = surfaces.foam();
+      const inner = SHORE + 9;
+      const outer = SHORE + 16;
+      const around = 360;
+      const ring = new THREE.RingGeometry(inner, outer, around, 1);
+      const uv = ring.getAttribute('uv');
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, ((k % (around + 1)) / around) * 70, Math.floor(k / (around + 1)));
+      foam = new THREE.Mesh(
+        ring.rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, alphaMap: foamMap, transparent: true, depthWrite: false, roughness: 0.9 }),
+      );
+      foam.position.y = -0.56;
+      foam.renderOrder = 1;
+      world.add(foam);
+    }
     // Round ground has 0 to 1 texture coordinates, so it needs its own, repeated copies.
     const disc = (radius: number, y: number, color: number, surface: Surface, repeat: number) => {
       const map = surface.map.clone();
@@ -720,6 +910,9 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   leafMap.repeat.set(3, 3);
   leafMap.needsUpdate = true;
   const leafMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true, map: leafMap, bumpMap: leafMap, bumpScale: 3 });
+  // High: tree tops sway in the wind; trunks stay put.
+  if (built('wind')) sway(leafMaterial, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
+  const leafShadow = built('wind') ? swayingShadow(wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow') : null;
   function plant(kind: 'pine' | 'round' | 'palm', trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[]) {
     let n = 0;
     for (const list of byChunk(arena.trees.filter((t) => t.kind === kind), (t) => [t.x, t.z])) {
@@ -739,6 +932,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
         crowns.setMatrixAt(k, spot.matrix);
         crowns.setColorAt(k, color.set(tints[i % tints.length]!).multiplyScalar(0.85 + ((i * 37) % 30) / 100));
       });
+      if (leafShadow) crowns.customDepthMaterial = leafShadow;
       for (const mesh of [trunks, crowns]) {
         mesh.castShadow = mesh.receiveShadow = true;
         addPart(mesh);
@@ -782,20 +976,23 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     [0x4f9a3f, 0x5aa845]);
 
   // --- Grass tufts on the lawns, close up only ---
-  if (fancy) {
+  /** Each chunk of tufts, with how many it has. */
+  const tuftChunks: { part: (typeof parts)[number]; mesh: THREE.InstancedMesh; all: number }[] = [];
+  const thick = built('thickGrass');
+  if (built('tufts')) {
     const lawns: Strip[] = arena.strips.filter((s) => s.look === 'lawn');
     const covered = (x: number, z: number) =>
       arena.strips.some((s) => s.look !== 'lawn' && x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1);
     const spots: [number, number][] = [];
     const tryAt = (x: number, z: number) => {
-      if (spots.length < 16000 && !covered(x, z) && isFree(arena, x, z, 0.4)) spots.push([x, z]);
+      if (spots.length < (thick ? 40000 : 16000) && !covered(x, z) && isFree(arena, x, z, 0.4)) spots.push([x, z]);
     };
     for (const s of lawns) {
-      const count = Math.floor(((s.x1 - s.x0) * (s.z1 - s.z0)) / 7);
+      const count = Math.floor(((s.x1 - s.x0) * (s.z1 - s.z0)) / (thick ? 3 : 7));
       for (let i = 0; i < count; i++) tryAt(s.x0 + random() * (s.x1 - s.x0), s.z0 + random() * (s.z1 - s.z0));
     }
     if (arena.round) {
-      for (let i = 0; i < 11000; i++) {
+      for (let i = 0; i < (thick ? 26000 : 11000); i++) {
         const angle = random() * Math.PI * 2;
         const r = Math.sqrt(random()) * (INLAND - 2);
         tryAt(Math.cos(angle) * r, Math.sin(angle) * r);
@@ -813,6 +1010,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
         map: surfaces.tuft(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
         color: arena.kind === 'forest' ? 0x9fb08a : 0xd8e8c0,
       });
+      if (built('wind')) sway(tuftMaterial, wind, GRASS_SWAY, 0, 0.42, 'hd-tufts', true);
       for (const group of byChunk(spots, (p) => p)) {
         const tufts = new THREE.InstancedMesh(blades, tuftMaterial, group.length);
         group.forEach(([x, z], i) => {
@@ -824,7 +1022,8 @@ export function createWorld(arena: Arena, fancy: boolean): World {
         });
         tufts.receiveShadow = true;
         // Tufts are tiny, so they're only drawn close up.
-        addPart(tufts, TUFT_RANGE);
+        addPart(tufts, thick ? TUFT_RANGE : THIN_TUFT_RANGE);
+        tuftChunks.push({ part: parts[parts.length - 1]!, mesh: tufts, all: group.length });
       }
     }
   }
@@ -834,19 +1033,62 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   const sun = new THREE.DirectionalLight(mood.sun, 2.4);
   sun.position.copy(toSun);
   const hemi = new THREE.HemisphereLight(mood.horizon, mood.ground, 0.55);
-  if (fancy) {
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+  /** The shadows being cast now: none, normal or big. */
+  let shadows: 'none' | 'normal' | 'big' = 'none';
+  function setShadows(next: typeof shadows) {
+    if (next === shadows) return;
+    shadows = next;
+    sun.castShadow = next !== 'none';
+    if (next === 'none') return;
+    const big = next === 'big';
+    // High: a big, sharp shadow map that reaches further round you.
+    const { size, reach } = big ? BIG_SHADOWS : SHADOWS;
+    sun.shadow.mapSize.set(size, size);
+    // A new size needs a new map, made on the next frame.
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
     const cam = sun.shadow.camera;
-    cam.left = cam.bottom = -55;
-    cam.right = cam.top = 55;
+    cam.left = cam.bottom = -reach;
+    cam.right = cam.top = reach;
     cam.near = 10;
-    cam.far = 260;
-    sun.shadow.bias = -0.0006;
-    sun.shadow.normalBias = 0.04;
-    sun.shadow.radius = 3;
+    cam.far = big ? 300 : 260;
+    cam.updateProjectionMatrix();
+    sun.shadow.bias = big ? -0.0004 : -0.0006;
+    sun.shadow.normalBias = big ? 0.03 : 0.04;
+    sun.shadow.radius = big ? 4 : 3;
   }
   world.add(sun, sun.target, hemi);
+
+  /** The rung it's drawn at now. */
+  let now = rung;
+  function setRung(next: number) {
+    now = next;
+    const on = (step: Parameters<typeof has>[1]) => has(now, step);
+    // These can come and go at any time.
+    setShadows(on('shadows') ? (on('bigShadows') ? 'big' : 'normal') : 'none');
+    if (on('hdSky') && !hdSky) world.add(hdSky = createHdSky(mood));
+    if (!on('hdSky') && !plainSky) world.add(plainSky = createPlainSky(mood));
+    if (hdSky) hdSky.visible = on('hdSky');
+    if (plainSky) plainSky.visible = !on('hdSky');
+    if (clouds && (!on('clouds') || cloudsLit !== on('litClouds'))) {
+      world.remove(clouds);
+      disposeAll(clouds);
+      clouds = null;
+    }
+    if (on('clouds') && !clouds) {
+      cloudsLit = on('litClouds');
+      world.add(clouds = createClouds(arena.seed + 12, cloudsLit));
+    }
+    // These switch off, but only come back on if the map was built with them.
+    wind.strength.value = on('wind') ? 1 : 0;
+    ripples.value = on('sea') ? 0.6 : 0;
+    if (foam) foam.visible = on('sea');
+    for (const t of tuftChunks) {
+      t.mesh.count = !thick || on('thickGrass') ? t.all : Math.round(t.all * THIN_TUFTS);
+      t.part.range = !on('tufts') ? -Infinity : thick && on('thickGrass') ? TUFT_RANGE : THIN_TUFT_RANGE;
+    }
+  }
+  setRung(rung);
 
   return {
     group: world,
@@ -861,16 +1103,20 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       for (const p of parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) - p.r < p.range;
     },
     update(time) {
+      clock.value = time;
       if (water) water.position.y = -0.6 + Math.sin(time * 0.8) * 0.08;
       if (waterNormals) waterNormals.offset.set(time * 0.004, time * 0.0025);
+      if (foam && foamMap) {
+        foam.position.y = -0.56 + Math.sin(time * 0.8) * 0.08;
+        foamMap.offset.set(time * 0.003, Math.sin(time * 0.8) * FOAM_WASH);
+        (foam.material as THREE.MeshStandardMaterial).opacity = 0.8 + Math.sin(time * 0.8 + 1) * 0.15;
+      }
       if (clouds) clouds.rotation.y = time * 0.002;
     },
+    setRung,
     environment(renderer) {
       const room = new THREE.Scene();
-      const sky = createSky(mood, mood.ground);
-      const glow = glowSprite('#fff4d6', 400);
-      glow.position.copy(toSun).setLength(800);
-      room.add(sky, glow);
+      room.add(has(now, 'hdSky') ? createHdSky(mood, mood.ground) : createPlainSky(mood, mood.ground, 400, 800));
       const maker = new THREE.PMREMGenerator(renderer);
       const target = maker.fromScene(room, 0.02);
       maker.dispose();
@@ -887,6 +1133,7 @@ export function disposeAll(root: THREE.Object3D): void {
     geometry?.dispose();
     for (const m of material ? [material].flat() : []) {
       (m as THREE.MeshStandardMaterial).map?.dispose();
+      (m as THREE.MeshStandardMaterial).alphaMap?.dispose();
       m.dispose();
     }
     if (node instanceof THREE.InstancedMesh) node.dispose();

@@ -1,0 +1,358 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { groundAt } from '../src/arena.ts';
+import { cuesFor } from '../src/cues.ts';
+import {
+  floatGhost, GHOST_DELAY, GHOST_HIGH, GHOST_LOW, GHOST_SPEED, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, slimeCharge, touches,
+} from '../src/ghost.ts';
+import { pickAwards, AWARD_LOOKS, newTally } from '../src/awards.ts';
+import { Match } from '../src/match.ts';
+import { HEIGHT, WALK_SPEED } from '../src/physics.ts';
+import { MAX_HP, PICKUPS } from '../src/shared.ts';
+
+function seeded(seed: number) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+}
+
+function run(match: Match, seconds: number) {
+  for (let i = 0; i < Math.round(seconds * 20); i++) match.tick();
+}
+
+/** A match on the city map with nothing in the way, and no surprises. */
+function fight(...ids: string[]) {
+  const match = new Match(ids, seeded(1));
+  match.useMap('city', 7);
+  match.ufoAt = match.chickenAt = match.discoAt = match.lowGravityAt = Infinity;
+  match.arena!.boxes = [];
+  match.arena!.trees = [];
+  match.arena!.hills = [];
+  match.arena!.pickups = [];
+  match.arena!.pads = [];
+  match.pickupBackAt = [];
+  while (match.phase !== 'play') match.tick();
+  return match;
+}
+function put(match: Match, id: string, x: number, z: number) {
+  Object.assign(match.players.find((p) => p.id === id)!, { x, z, y: 0, vy: 0, gliding: false, past: [] });
+}
+const who = (match: Match, id: string) => match.players.find((p) => p.id === id)!;
+/** Knocks someone out (as the zone would), then waits until they're a ghost. */
+function haunt(match: Match, id: string) {
+  const p = who(match, id);
+  p.hp = 1;
+  match['hurt'](p, 5, 'zone', -1);
+  run(match, GHOST_DELAY + 0.1);
+}
+/** Keeps a ghost's (or anyone's) controls held for a while. */
+function steer(match: Match, id: string, move: [number, number], aim: [number, number], seconds: number, rise = 0) {
+  for (let i = 0; i < Math.round(seconds * 20); i++) {
+    match.input(id, move, aim, false, 0, 0, false, rise);
+    match.tick();
+  }
+}
+
+test('knocked-out players come back as a ghost where they went out, after the puff of smoke', () => {
+  const match = fight('a', 'b', 'c');
+  put(match, 'a', 10, 20);
+  const a = who(match, 'a');
+  a.hp = 1;
+  match['hurt'](a, 5, 'zone', -1);
+  assert.equal(a.alive, false);
+  run(match, GHOST_DELAY - 0.2);
+  assert.equal(match.view().players.find((p) => p.id === 'a')!.ghost, false, 'not straight away');
+  run(match, 0.3);
+  const view = match.view().players.find((p) => p.id === 'a')!;
+  assert.equal(view.ghost, true);
+  assert.equal(view.alive, false);
+  assert.deepEqual([view.x, view.z], [10, 20]);
+  assert.ok(Math.abs(view.y - GHOST_LOW) < 0.01, `floats ${view.y} up`);
+  assert.equal(view.gift, 0, 'its first gift is ready straight away');
+  assert.equal(view.slime, 0, 'and so is its slime');
+});
+
+test('bots and solo players never become ghosts', () => {
+  const match = fight('a', 'bot', 'c');
+  match.noGhosts.add('bot');
+  haunt(match, 'bot');
+  assert.equal(who(match, 'bot').ghost, false);
+
+  const solo = fight('me');
+  const me = who(solo, 'me');
+  me.hp = 1;
+  solo['hurt'](me, 5, 'zone', -1);
+  run(solo, GHOST_DELAY + 0.1);
+  assert.equal(me.ghost, false);
+});
+
+test('ghosts float a bit faster than sprinting, through walls, between their lowest and highest', () => {
+  const match = new Match(['a', 'b', 'c'], seeded(2));
+  match.useMap('city', 7);
+  match.ufoAt = match.chickenAt = Infinity;
+  while (match.phase !== 'play') match.tick();
+  haunt(match, 'a');
+  const a = who(match, 'a');
+  const start = { x: a.x, z: a.z };
+  // Straight ahead for 6 s, across a city full of buildings.
+  steer(match, 'a', [0, 1], [0, 0], 6);
+  assert.ok(Math.abs(a.z - start.z - GHOST_SPEED * 6) < 0.6, `went ${a.z - start.z}`);
+  steer(match, 'a', [0, 0], [0, 0], 10, 1);
+  assert.ok(Math.abs(a.y - groundAt(match.arena!, a.x, a.z) - GHOST_HIGH) < 0.01, 'no higher than GHOST_HIGH');
+  steer(match, 'a', [0, 0], [0, 0], 10, -1);
+  assert.ok(Math.abs(a.y - groundAt(match.arena!, a.x, a.z) - GHOST_LOW) < 0.01, 'no lower than GHOST_LOW');
+});
+
+test('floatGhost keeps a ghost over the map', () => {
+  const match = fight('a', 'b');
+  const g = { x: 205, y: 2, z: 0 };
+  for (let i = 0; i < 100; i++) floatGhost(match.arena!, g, [1, 0], 0, 0.05);
+  assert.ok(g.x <= 210);
+});
+
+test("ghosts can't be hurt by shots, rockets or the zone, and never win", () => {
+  const match = fight('a', 'b', 'c');
+  put(match, 'a', 0, 0);
+  put(match, 'b', 0, 10);
+  put(match, 'c', 40, 40);
+  haunt(match, 'b');
+  const b = who(match, 'b');
+  assert.equal(b.ghost, true);
+  // Float down in front of a's gun, and get shot at.
+  Object.assign(b, { x: 0, z: 10, y: 0 });
+  who(match, 'a').owned = 0b1111;
+  for (const weapon of [0, 2, 3]) {
+    who(match, 'a').weapon = weapon;
+    for (let i = 0; i < 20; i++) {
+      match.input('a', [0, 0], [0, 0], true, 0, 0);
+      match.tick();
+    }
+  }
+  assert.equal(match.view().hits.filter(([, on]) => on === 'b').length, 0);
+  assert.equal(b.place, 3, 'still in the place they went out in');
+  // Far outside the zone, for a long time.
+  match.playTime = 300;
+  Object.assign(b, { x: 200, z: 200 });
+  run(match, 1);
+  assert.equal(b.ghost, true);
+  assert.equal(b.alive, false);
+  // When the last one standing is decided, the ghost doesn't count.
+  const c = who(match, 'c');
+  c.hp = 1;
+  match['hurt'](c, 5, 'zone', -1);
+  run(match, 0.1);
+  assert.equal(match.phase, 'done');
+  assert.deepEqual(match.winnerIds(), ['a']);
+});
+
+test('a gift every GIFT_COOLDOWN, on its own countdown', () => {
+  const match = fight('a', 'b', 'c');
+  haunt(match, 'a');
+  match.gift('a');
+  match.tick();
+  assert.equal(match.drops.filter((d) => d.kind === 'gift').length, 1);
+  const a = () => match.view().players.find((p) => p.id === 'a')!;
+  assert.ok(Math.abs(a().gift - (GIFT_COOLDOWN - 0.05)) < 0.06);
+  assert.equal(a().slime, 0, "dropping a gift doesn't use up the slime");
+  match.gift('a');
+  match.tick();
+  assert.equal(match.drops.filter((d) => d.kind === 'gift').length, 1, 'not again until the countdown is up');
+  run(match, GIFT_COOLDOWN - 0.2);
+  match.gift('a');
+  assert.equal(match.drops.filter((d) => d.kind === 'gift').length, 1, 'still not quite ready');
+  run(match, 0.2);
+  match.gift('a');
+  assert.equal(match.drops.filter((d) => d.kind === 'gift').length, 2);
+});
+
+test("players still in can't drop gifts", () => {
+  const match = fight('a', 'b', 'c');
+  match.gift('a');
+  assert.equal(match.drops.length, 0);
+});
+
+test('a gift falls to the ground below the ghost and gives anyone still in GIFT_HEAL health', () => {
+  const match = fight('a', 'b', 'c');
+  put(match, 'a', 30, 30);
+  haunt(match, 'a');
+  steer(match, 'a', [0, 0], [0, 0], 1, 1);
+  const a = who(match, 'a');
+  assert.ok(a.y > GHOST_LOW + 5, 'floating up high');
+  match.gift('a');
+  run(match, 3);
+  const gift = match.drops.find((d) => d.kind === 'gift')!;
+  assert.ok(Math.abs(gift.y) < 0.01 && Math.abs(gift.x - 30) < 0.01 && Math.abs(gift.z - 30) < 0.01, 'landed right below');
+  assert.equal(match.view().drops.find((d) => d[0] === gift.id)![1], PICKUPS.indexOf('gift'));
+  // The ghost itself can't take it.
+  assert.ok(match.drops.includes(gift));
+  // Someone at full health leaves it, someone hurt takes it.
+  const b = who(match, 'b');
+  put(match, 'b', 30, 30);
+  run(match, 0.1);
+  assert.ok(match.drops.includes(gift));
+  b.hp = 50;
+  run(match, 0.1);
+  assert.equal(b.hp, 50 + GIFT_HEAL);
+  assert.ok(!match.drops.includes(gift));
+  assert.ok(GIFT_HEAL < MAX_HP / 2);
+});
+
+/** A match with ghost 'a' floating right on top of 'b', and 'c' and 'd' far away. */
+function slimeFight() {
+  const match = fight('a', 'b', 'c', 'd');
+  put(match, 'a', 0, 0);
+  put(match, 'b', 30, 30);
+  put(match, 'c', -60, -60);
+  put(match, 'd', 60, -60);
+  haunt(match, 'a');
+  const slimes: [string, string][] = [];
+  const watch = (seconds: number) => {
+    for (let i = 0; i < Math.round(seconds * 20); i++) {
+      match.tick();
+      slimes.push(...match.view().slimes);
+    }
+  };
+  return { match, a: who(match, 'a'), slimes, watch };
+}
+
+test('touches: the ghost has to overlap them, across the ground and up and down', () => {
+  const p = { x: 0, y: 0, z: 0 };
+  assert.ok(touches({ x: 0, y: GHOST_LOW, z: 0 }, p, 0.75, HEIGHT), 'at its lowest it reaches someone standing');
+  assert.ok(touches({ x: 1.2, y: 1, z: 0 }, p, 0.75, HEIGHT));
+  assert.ok(!touches({ x: 1.5, y: 1, z: 0 }, p, 0.75, HEIGHT), 'too far to the side');
+  assert.ok(!touches({ x: 0, y: HEIGHT + 0.1, z: 0 }, p, 0.75, HEIGHT), 'floating over their head');
+  assert.ok(!touches({ x: 0, y: -5, z: 0 }, p, 0.75, HEIGHT), 'under them');
+});
+
+test('a ghost flying into someone slimes them, and slime does no damage', () => {
+  const { match, a, slimes, watch } = slimeFight();
+  const b = who(match, 'b');
+  b.hp = 60;
+  b.dance = 1;
+  watch(0.5);
+  assert.equal(slimes.length, 0, 'nobody near');
+  // Fly straight at b, at its lowest.
+  Object.assign(a, { x: 30, z: 26 });
+  for (let i = 0; i < 40 && slimes.length === 0; i++) {
+    match.input('a', [0, 1], [0, 0], false, 0, 0);
+    match.tick();
+    slimes.push(...match.view().slimes);
+  }
+  assert.deepEqual(slimes, [['a', 'b']]);
+  assert.equal(b.hp, 60, 'no damage');
+  assert.equal(b.alive, true);
+  assert.equal(b.dance, 0, 'it stops a dance');
+  assert.equal(match.view().hits.length, 0, 'not a hit');
+  assert.ok(Math.abs(match.view().players.find((p) => p.id === 'b')!.slimed - SLIME_AGAIN) < 0.06);
+  // It doesn't slow them or stop them shooting.
+  const z = b.z;
+  for (let i = 0; i < 20; i++) {
+    match.input('b', [0, 1], [0, 0], true, 0, 0);
+    match.tick();
+  }
+  assert.ok(Math.abs(b.z - z - WALK_SPEED) < 0.3, `walked ${b.z - z}`);
+  assert.equal(match.view().players.find((p) => p.id === 'b')!.firing, true);
+  // The ghost's tally counts it for the awards; b's doesn't.
+  assert.equal(a.tally.slimes, 1);
+  assert.equal(b.tally.slimes, 0);
+});
+
+test('a ghost waits SLIME_COOLDOWN before it can slime anyone again', () => {
+  const { match, a, slimes, watch } = slimeFight();
+  Object.assign(a, { x: 30, z: 30 });
+  watch(0.1);
+  assert.deepEqual(slimes, [['a', 'b']]);
+  assert.ok(Math.abs(match.view().players.find((p) => p.id === 'a')!.slime - (SLIME_COOLDOWN - 0.05)) < 0.06);
+  // c is fair game, but the ghost isn't ready yet.
+  slimes.length = 0;
+  Object.assign(a, { x: -60, z: -60 });
+  watch(SLIME_COOLDOWN - 0.3);
+  assert.equal(slimes.length, 0);
+  watch(0.4);
+  assert.deepEqual(slimes, [['a', 'c']]);
+});
+
+test('nobody is slimed again, by any ghost, for SLIME_AGAIN', () => {
+  const { match, a, slimes, watch } = slimeFight();
+  // A second ghost, e, ready to slime.
+  const e = who(match, 'd');
+  haunt(match, 'd');
+  assert.equal(e.ghost, true);
+  Object.assign(a, { x: 30, z: 30 });
+  watch(0.1);
+  assert.deepEqual(slimes, [['a', 'b']]);
+  // a floats off, and the other ghost floats straight through b meanwhile.
+  slimes.length = 0;
+  Object.assign(a, { x: 0, z: 0 });
+  Object.assign(e, { x: 30, y: GHOST_LOW, z: 30 });
+  watch(SLIME_AGAIN - 0.3);
+  assert.equal(slimes.length, 0);
+  watch(0.4);
+  assert.deepEqual(slimes, [['d', 'b']]);
+});
+
+test("ghosts don't slime other ghosts", () => {
+  const { match, a, slimes, watch } = slimeFight();
+  haunt(match, 'c');
+  Object.assign(who(match, 'c'), { x: 0, y: GHOST_LOW, z: 0 });
+  watch(0.5);
+  assert.equal(slimes.length, 0);
+  assert.equal(a.tally.slimes, 0);
+});
+
+test('browsers hear a ghost appear, a gift, and slime: a whoosh for the ghost and a squelch near who it got', () => {
+  const match = fight('a', 'b', 'c');
+  put(match, 'a', 0, 0);
+  put(match, 'b', 0, 6);
+  put(match, 'c', 60, 60);
+  const a = who(match, 'a');
+  a.hp = 1;
+  match['hurt'](a, 5, 'zone', -1);
+  let before = match.view();
+  let after = before;
+  let spooked = false;
+  for (let i = 0; i < Math.round((GHOST_DELAY + 0.1) * 20); i++) {
+    before = match.view();
+    match.tick();
+    after = match.view();
+    if (cuesFor(before, after, 'a').includes('ghost')) spooked = true;
+  }
+  assert.ok(spooked);
+  before = match.view();
+  match.gift('a');
+  match.tick();
+  after = match.view();
+  assert.ok(cuesFor(before, after, 'a').includes('gift'));
+  assert.ok(cuesFor(before, after, 'b').includes('gift'), 'heard nearby');
+  Object.assign(a, { x: 0, z: 6 });
+  before = match.view();
+  match.tick();
+  after = match.view();
+  assert.deepEqual(after.slimes, [['a', 'b']]);
+  assert.ok(cuesFor(before, after, 'a').includes('slime'));
+  assert.ok(cuesFor(before, after, 'b').includes('slimed'));
+  assert.ok(!cuesFor(before, after, 'c').includes('slimed'), 'too far away to hear');
+});
+
+test('the trick ring fills from empty to ready over the slime recharge', () => {
+  assert.equal(slimeCharge(SLIME_COOLDOWN), 0);
+  assert.equal(slimeCharge(SLIME_COOLDOWN / 2), 0.5);
+  assert.equal(slimeCharge(0), 1);
+});
+
+test('ghosts are a bit faster than sprinting, so they slowly gain on a sprinter', () => {
+  assert.ok(GHOST_SPEED > 13.5 && GHOST_SPEED < 16, `${GHOST_SPEED}`);
+});
+
+test('the most players slimed wins Slime Time', () => {
+  const tally = (slimes: number) => ({ ...newTally(), slimes, lasted: 60 });
+  const awards = pickAwards([
+    { id: 'a', bot: false, kills: 0, alive: false, by: 'zone', tally: tally(3) },
+    { id: 'b', bot: false, kills: 0, alive: false, by: 'zone', tally: tally(1) },
+    { id: 'c', bot: false, kills: 0, alive: true, by: '', tally: tally(0) },
+  ], 60, false);
+  assert.ok(awards.some(([kind, id, n]) => kind === 'slimes' && id === 'a' && n === 3));
+  assert.equal(AWARD_LOOKS.slimes.title, 'Slime Time');
+  assert.equal(AWARD_LOOKS.slimes.says(3), 'slimed 3 players (as a ghost)');
+});

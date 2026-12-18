@@ -315,12 +315,44 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(3000, 800, 0.3, 0.25);
     },
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
+    /** An award card pops in: a little pop and a ding. */
+    award() {
+      tone({ wave: 'triangle', from: 220, to: 660, lasts: 0.06, volume: 0.18 });
+      ding(0.03, 0.09);
+    },
+    /** Someone starts a dance: a bouncy little four-note tune with a cymbal tap. */
+    dance() {
+      tune([523, 659, 784, 1047], 0.09, 0.14, 'square');
+      noise(5000, 9000, 0.12, 0.08);
+    },
+    /** Back as a ghost: a wobbly, rising "woooo". */
+    ghost: () => spooky(260, 520, 1.1, 0.16),
+    /** A ghost drops a gift: a sparkly little chime. */
+    gift: () => tune([1047, 1319, 1568, 2093], 0.06, 0.12, 'triangle'),
+    /** Your ghost slimes someone: a happy little whoosh that swoops up. */
+    slime() {
+      noise(600, 2600, 0.28, 0.16);
+      tone({ wave: 'sine', from: 420, to: 880, lasts: 0.22, volume: 0.08 });
+      tune([784, 1047], 0.07, 0.08, 'triangle');
+    },
+    /** Someone's slimed, you or someone near: a wet, gooey squelch. */
+    slimed() {
+      noise(1400, 180, 0.3, 0.45);
+      tone({ from: 240, to: 60, lasts: 0.26, volume: 0.3 });
+      tone({ wave: 'sine', from: 160, to: 320, lasts: 0.18, volume: 0.12 });
+    },
+    /** Your ghost can slime again: a soft, bright ding. */
+    slimeReady: () => tone({ wave: 'sine', from: 1320, lasts: 0.25, volume: 0.12 }),
     go() {
       tone({ wave: 'square', from: 523, lasts: 0.12, volume: 0.12 });
       tone({ wave: 'square', from: 784, at: 0.12, lasts: 0.4, volume: 0.14 });
     },
     drop: () => noise(300, 1500, 1.2, 0.25),
     land: () => tone({ from: 150, to: 60, lasts: 0.2, volume: 0.45 }),
+    /** A quick soft footfall, played with every stride while you sprint. */
+    footstep: () => noise(700, 150, 0.06, 0.1),
+    /** Your sprint bar ran out: a short puff of breath. */
+    winded: () => noise(2400, 700, 0.35, 0.08),
     hit: () => tone({ wave: 'square', from: 1400, lasts: 0.05, volume: 0.09 }),
     hurt() {
       tone({ from: 220, to: 90, lasts: 0.16, volume: 0.4 });

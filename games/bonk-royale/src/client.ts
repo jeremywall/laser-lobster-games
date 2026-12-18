@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
-import { buildArena, canSee, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { aimedPitch, lensScale, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_FOCUS, THIRD_INSIDE, viewPoint } from './camera.ts';
+import type { View } from './camera.ts';
+import { AWARD_LOOKS } from './awards.ts';
 import { createControls } from './controls.ts';
+import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
 import { cuesFor, dancing, gravityChange } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
+import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, wheelPick } from './dances.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
@@ -13,28 +18,38 @@ import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
-  createPigeon, createSasquatch,
-  createShip, createTargetMarker, createUfo, paint,
+  createGhost, createPigeon, createSasquatch,
+  createShip, createTargetMarker, createUfo, paint, SLIME_GREEN,
 } from './models.ts';
-import type { GunModel } from './models.ts';
-import { angleTo, clamp, EYE } from './physics.ts';
+import type { GhostModel, GunModel } from './models.ts';
+import { angleTo, clamp, EYE, isGrounded } from './physics.ts';
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
-import { Self } from './self.ts';
+import { GhostSelf, Self } from './self.ts';
+import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
+import { GHOST_EYE, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
 } from './kraken.ts';
 import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
-  aimDirection, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
-  TICK_MS, WEAPONS,
+  AIM_STEADY, AIM_WALK, aimDirection, awardsShown, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
+  spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { Action, PlayerView, State, WeaponId } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
+import { createPipeline } from './finish.ts';
+import type { Pipeline } from './finish.ts';
+import {
+  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
+  QUALITIES, QUALITY_NAMES, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
+} from './quality.ts';
+import type { Choice, Device, Settled } from './quality.ts';
+import { setTextureScale } from './textures.ts';
 import { createWorld, disposeAll } from './world.ts';
 import type { World } from './world.ts';
 
@@ -44,6 +59,12 @@ const DELAY_MS = TICK_MS * 2;
 const SEND_EVERY_MS = 50;
 const REPEAT_MS = 400;
 const EASY_KEY = 'bonk-royale-easy-controls';
+/** Whether you last played in 1st or 3rd person, saved on the device. */
+const VIEW_KEY = 'bonk-royale-view';
+/** The Quality setting (Auto, Low, Medium or High), saved on the device. */
+const QUALITY_KEY = 'bonk-royale-quality';
+/** Where Auto settled on this device, so the next round starts there (see quality.ts). */
+const SETTLED_KEY = 'bonk-royale-settled';
 /** Where easy controls were saved before the game was renamed. */
 const OLD_EASY_KEY = 'no-reload-rumble-easy-controls';
 /** How fast easy controls turn you, in radians a second. */
@@ -55,6 +76,16 @@ const PAD_TURN = 3.2;
 const PAD_TILT = 2.2;
 const FOV = 75;
 const ZOOM_FOV = 22;
+/** Aiming (L2) narrows the view to this share, and brings the gun up to the middle. */
+const AIM_FOV = 0.8;
+/** Sprinting widens the view by this many degrees. */
+const SPRINT_FOV = 6;
+/** While sprinting, a footstep and a puff of dust this often, in seconds. */
+const SPRINT_STEP = 0.24;
+/** The way your left arm runs back from the hand holding the front of the gun: down, left, and toward you. */
+const OFF_ARM = new THREE.Vector3(-0.35, -0.55, 0.75).normalize();
+/** How long your left forearm is, before the round ends. */
+const OFF_ARM_LENGTH = 0.5;
 /** Names further away than this aren't shown. */
 const LABEL_RANGE = 60;
 /** How high the disco storm's mirror ball hangs over the middle of the safe circle. */
@@ -67,6 +98,14 @@ const PICKUP_SHOW = 110;
 const PAD_DETAIL = 70;
 /** How long a pad wobbles after it throws someone. */
 const PAD_WOBBLE = 0.7;
+/** With easy controls, a ghost floats up while Space was tapped for less than this many seconds, and down while it's held longer. */
+const EASY_TAP = 0.25;
+/** A tap of Space floats a ghost up for this long, with easy controls: about 3 units. */
+const EASY_TAP_RISE = 0.3;
+/** The dance wheel closes by itself after this long, in ms, if nothing's picked. */
+const WHEEL_LASTS = 4000;
+/** If the server hasn't said we're dancing this long after we asked, in ms, we aren't. */
+const DANCE_CONFIRM = 1200;
 /** Lawn gnomes further away than this aren't drawn: they're small, and there are over a hundred. */
 const GNOME_SHOW = 70;
 
@@ -124,7 +163,15 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   );
   glow.position.y = 0.95;
   glow.scale.set(0.75, 1.05, 0.75);
-  root.add(person.group, label, chute, glow);
+  // Slimed by a ghost: a coat of green goo for a moment, then a faint shimmer while ghosts can't slime them again.
+  const slimeCoat = new THREE.Mesh(
+    new THREE.SphereGeometry(1.05, 20, 14),
+    new THREE.MeshBasicMaterial({ color: SLIME_GREEN, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  slimeCoat.position.y = 0.95;
+  slimeCoat.scale.set(0.68, 1, 0.68);
+  slimeCoat.visible = false;
+  root.add(person.group, label, chute, glow, slimeCoat);
   scene.add(root);
 
   let last: { x: number; z: number } | null = null;
@@ -133,12 +180,26 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   let hurt = 0;
   let shieldFlash = 0;
   let dance = 0;
+  /** How much they're sprinting, 0 to 1, eased in and out. */
+  let run = 0;
+  /** The dance emote they're doing (see dances.ts), when it started (page time, s), and when they next puff out a note. */
+  let emote = 0;
+  let emoteFrom = 0;
+  let noteAt = 0;
 
   return {
     root,
     person,
-    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false) {
+    /** Poses them for this frame. True when they're dancing and it's time to puff out a music note. */
+    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false): boolean {
+      const clockNow = performance.now() / 1000;
+      const doing = view.alive ? view.dance ?? 0 : 0;
+      if (doing !== emote) {
+        emote = doing;
+        emoteFrom = noteAt = clockNow;
+      }
       dance += ((grooving ? 1 : 0) - dance) * (1 - Math.exp(-4 * dt));
+      run += ((view.alive && view.sprinting ? 1 : 0) - run) * (1 - Math.exp(-8 * dt));
       const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
       last = { x: at.x, z: at.z };
       stride += moved;
@@ -153,10 +214,18 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4));
       person.pose({
         stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
+        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run,
       });
       chute.visible = view.gliding;
       label.visible = nearby;
       (glow.material as THREE.MeshBasicMaterial).opacity = shieldFlash * 0.45;
+      const slimed = view.alive ? view.slimed ?? 0 : 0;
+      const goo = slimed <= 0 ? 0 : isDripping(slimed) ? 0.5 : 0.1 + 0.07 * Math.sin(clockNow * 9);
+      slimeCoat.visible = goo > 0;
+      (slimeCoat.material as THREE.MeshBasicMaterial).opacity = goo;
+      if (!emote || clockNow < noteAt) return false;
+      noteAt = clockNow + NOTE_EVERY;
+      return true;
     },
     ouch(shielded: boolean) {
       hurt = 1;
@@ -168,6 +237,17 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
     },
   };
 }
+
+/** Whether someone slimed, with this many seconds of protection left, is still dripping green. */
+const isDripping = (slimed: number) => slimed > SLIME_AGAIN - SLIME_DRIP;
+
+/** How many music notes can float about at once, and how long each lasts, in seconds. */
+const NOTE_POOL = 40;
+const NOTE_LASTS = 1.3;
+/** Someone dancing near you puffs out a note this often, in seconds, on top of the burst as they start. */
+const NOTE_EVERY = 0.5;
+/** How brightly the music notes shine with bloom on: brighter than white, so they glow softly. */
+const NOTE_GLOW = 3;
 
 /** The colours of a gnome's confetti. */
 const CONFETTI = [0xff3b6b, 0xffd23b, 0x3bd16f, 0x3b9dff, 0xb86bff, 0xff8a3b];
@@ -267,6 +347,30 @@ function createEffects(scene: THREE.Scene) {
     return { mesh, left: 0 };
   });
   let nextFlash = 0;
+  /**
+   * With bloom on (High), flashes, fire and tracers are this many times brighter than white, so
+   * they glow. Without it they'd only look washed out, so they're plain.
+   */
+  const GLOW = 4;
+  let glow = 1;
+  /**
+   * The \`fireLights\` step: real lights for muzzle flashes and blasts, all made at once and
+   * switched off between flashes. The number of lights only changes when the quality does, so
+   * the graphics card never has to rebuild its shaders mid-fight.
+   */
+  const lights: { light: THREE.PointLight; left: number; lasts: number; peak: number }[] = [];
+  let lightsOn = false;
+  let nextLight = 0;
+  function glowAt(x: number, y: number, z: number, peak: number, reach: number, lasts: number, color = 0xffa040) {
+    if (!lightsOn) return;
+    const l = lights[nextLight++ % lights.length]!;
+    l.light.position.set(x, y, z);
+    l.light.color.set(color);
+    l.light.distance = reach;
+    l.peak = peak;
+    l.light.intensity = peak;
+    l.left = l.lasts = lasts;
+  }
 
   interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; left: number; lasts: number; size: number; grow: number; fall: number; color: THREE.Color }
   const POOL = 700;
@@ -311,8 +415,46 @@ function createEffects(scene: THREE.Scene) {
     if (into.mesh.instanceColor) into.mesh.instanceColor.needsUpdate = true;
   }
 
+  // Music notes, drawn as little sprites that float up and fade, over someone dancing.
+  const noteTextures = ['♪', '♫'].map((symbol) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const g = canvas.getContext('2d')!;
+    g.font = '700 54px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 8;
+    g.strokeStyle = '#04182a';
+    g.strokeText(symbol, 32, 34);
+    g.fillStyle = '#ffffff';
+    g.fillText(symbol, 32, 34);
+    return new THREE.CanvasTexture(canvas);
+  });
+  const notes = Array.from({ length: NOTE_POOL }, (_, i) => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: noteTextures[i % 2]!, transparent: true, depthWrite: false }));
+    sprite.visible = false;
+    sprite.scale.setScalar(0.45);
+    scene.add(sprite);
+    return { sprite, vx: 0, vy: 0, vz: 0, left: 0, wobble: 0 };
+  });
+  let nextNote = 0;
+
   const ball = () => (Math.random() - 0.5) * 2;
   return {
+    /** Music notes in bright colours, floating up from over someone's head as they dance. */
+    notes(x: number, y: number, z: number, count: number) {
+      for (let i = 0; i < count; i++) {
+        const n = notes[nextNote++ % notes.length]!;
+        n.sprite.position.set(x + ball() * 0.4, y + Math.random() * 0.3, z + ball() * 0.4);
+        n.vx = ball() * 0.9;
+        n.vy = 1.2 + Math.random() * 0.8;
+        n.vz = ball() * 0.9;
+        n.left = NOTE_LASTS;
+        n.wobble = Math.random() * 6;
+        n.sprite.material.color.set(CONFETTI[Math.floor(Math.random() * CONFETTI.length)]!).multiplyScalar(glow > 1 ? NOTE_GLOW : 1);
+        n.sprite.visible = true;
+      }
+    },
     tracer(from: THREE.Vector3, to: THREE.Vector3, width = 0.03, lasts = 0.08, color = 0xfff1a8) {
       const t = tracers[nextTracer++ % tracers.length]!;
       const dir = to.clone().sub(from);
@@ -321,7 +463,7 @@ function createEffects(scene: THREE.Scene) {
       t.mesh.position.copy(from);
       t.mesh.quaternion.setFromUnitVectors(up, dir.normalize());
       t.mesh.scale.set(width, length, width);
-      (t.mesh.material as THREE.MeshBasicMaterial).color.set(color);
+      (t.mesh.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(glow);
       t.mesh.visible = true;
       t.left = t.lasts = lasts;
     },
@@ -331,6 +473,7 @@ function createEffects(scene: THREE.Scene) {
       f.mesh.scale.setScalar(size);
       f.mesh.visible = true;
       f.left = 0.06;
+      glowAt(at.x, at.y, at.z, 18, 10, 0.07);
     },
     /** A ball of fire and smoke. */
     boom(x: number, y: number, z: number) {
@@ -355,6 +498,7 @@ function createEffects(scene: THREE.Scene) {
       f.mesh.scale.setScalar(BLAST_RADIUS * 0.6);
       f.mesh.visible = true;
       f.left = 0.12;
+      glowAt(x, y + 1, z, 260, BLAST_RADIUS * 6, 0.45, 0xff8a2a);
     },
     /** Fire from a flamethrower nozzle. */
     flame(from: THREE.Vector3, dir: THREE.Vector3, count: number) {
@@ -365,6 +509,15 @@ function createEffects(scene: THREE.Scene) {
           vx: (dir.x + ball() * 0.16) * speed, vy: (dir.y + ball() * 0.16) * speed + 0.8, vz: (dir.z + ball() * 0.16) * speed,
           left: 0.5 + Math.random() * 0.15, size: 0.2 + Math.random() * 0.14, grow: 6, fall: -2,
           color: [0xffe08a, 0xff9a2e, 0xff5a1f, 0xffc24f][i % 4]!,
+        });
+      }
+    },
+    /** A light puff of dust kicked up at someone's feet as they sprint. */
+    dust(x: number, y: number, z: number) {
+      for (let i = 0; i < 2; i++) {
+        add(smoke, {
+          x: x + ball() * 0.3, y: y + 0.08, z: z + ball() * 0.3, vx: ball() * 0.6, vy: 0.3 + Math.random() * 0.3, vz: ball() * 0.6,
+          left: 0.45 + Math.random() * 0.2, size: 0.16, grow: 2.2, fall: 0, color: 0xc8b48c,
         });
       }
     },
@@ -481,9 +634,45 @@ function createEffects(scene: THREE.Scene) {
         f.mesh.visible = f.left > 0;
         (f.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, f.left / 0.06);
       }
+      for (const l of lights) {
+        if (l.left <= 0) continue;
+        l.left -= dt;
+        l.light.intensity = l.left > 0 ? l.peak * (l.left / l.lasts) ** 2 : 0;
+      }
       step(fire, dt);
       step(smoke, dt);
       step(paper, dt);
+      for (const n of notes) {
+        if (!n.sprite.visible) continue;
+        n.left -= dt;
+        n.sprite.visible = n.left > 0;
+        n.wobble += dt * 6;
+        n.sprite.position.x += (n.vx + Math.sin(n.wobble) * 0.6) * dt;
+        n.sprite.position.y += n.vy * dt;
+        n.sprite.position.z += n.vz * dt;
+        n.sprite.material.opacity = Math.min(1, (n.left / NOTE_LASTS) * 2);
+      }
+    },
+    /** A short flash of real light, such as from your own gun. */
+    glow: glowAt,
+    /** Whether bright things glow (bloom is on) and whether fire lights things up. */
+    setDetail(bright: boolean, firelight: boolean) {
+      glow = bright ? GLOW : 1;
+      for (const f of flashes) (f.mesh.material as THREE.MeshBasicMaterial).color.set(0xffb347).multiplyScalar(glow);
+      (fire.mesh.material as THREE.MeshBasicMaterial).color.setScalar(glow);
+      if (firelight && lights.length === 0) {
+        for (let i = 0; i < 4; i++) {
+          const light = new THREE.PointLight(0xffa040, 0, 14, 2);
+          scene.add(light);
+          lights.push({ light, left: 0, lasts: 1, peak: 0 });
+        }
+      }
+      lightsOn = firelight;
+      for (const l of lights) {
+        l.light.visible = firelight;
+        l.left = 0;
+        l.light.intensity = 0;
+      }
     },
   };
 }
@@ -1121,18 +1310,52 @@ function createRocket(): THREE.Group {
   return group;
 }
 
+/** The graphics chip's name, if the browser tells: phone-class chips start at Low. */
+function graphicsChip(): string {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
+  } catch {
+    return '';
+  }
+}
+
 export const game: ClientGame<State, Action> = {
   mount({ root, me, players, send, audio }) {
-    // First, because it throws if this device can't do 3D.
-    // Chromebooks and other modest laptops start with fewer pixels, no edge smoothing, and no shadows.
-    const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 2;
-    const renderer = new THREE.WebGLRenderer({ antialias: !modest, powerPreference: 'high-performance' });
-    let sharpness = Math.min(modest ? 1 : 1.75, window.devicePixelRatio || 1);
+    // --- How much to draw (see quality.ts) ---
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    let quality: Choice = 'auto';
+    let settled: Settled | null = null;
+    try {
+      quality = readChoice(localStorage.getItem(QUALITY_KEY));
+      settled = readSettled(localStorage.getItem(SETTLED_KEY));
+    } catch { /* Private browsing. */ }
+    const device: Device = {
+      userAgent: navigator.userAgent, cores: navigator.hardwareConcurrency || 0, gpu: graphicsChip(), handheld: touch,
+    };
+    const start = startAt(quality, device, settled);
+    /** How far up the quality ladder this round is now. */
+    let rung = start.rung;
+    /** Below Low, a slow device draws even fewer pixels than one per screen pixel: this many. */
+    let below = start.sharpness;
+    /** Where Auto stood when the round began, for what it saves when the round ends. */
+    const settledBefore = settled;
+    let steppedDown = false;
+
+    // First, because it throws if this device can't do 3D. Edge smoothing on the screen itself
+    // can't be changed once it's made, so it's on unless the round starts at Low. At High the
+    // finishing pass smooths edges on its own as well.
+    const renderer = new THREE.WebGLRenderer({ antialias: rung > 0, powerPreference: 'high-performance' });
+    const sharpnessAt = () => Math.min(mostSharpness(rung), window.devicePixelRatio || 1) * (rung === 0 ? below : 1);
+    let sharpness = sharpnessAt();
     renderer.setPixelRatio(sharpness);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = !modest;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = has(rung, 'shadows');
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.autoClear = false;
 
     const wrap = el('nr', root);
@@ -1164,6 +1387,15 @@ export const game: ClientGame<State, Action> = {
     const glove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), paint(0x2b2520, 0.8));
     glove.position.set(0, -0.05, 0.02);
     hand.add(sleeve, glove);
+    // Your left arm, which comes up from below to hold the front of the gun while you aim.
+    const offHand = new THREE.Group();
+    const offSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, OFF_ARM_LENGTH, 4, 10), paint(myColor, 0.7));
+    offSleeve.position.copy(OFF_ARM).multiplyScalar(OFF_ARM_LENGTH / 2 + 0.04);
+    offSleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), OFF_ARM);
+    const offGlove = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), paint(0x2b2520, 0.8));
+    offHand.add(offSleeve, offGlove);
+    offHand.visible = false;
+    hand.add(offHand);
     hand.scale.setScalar(0.72);
     const handGuns = new Map<WeaponId, GunModel>(WEAPONS.map((w) => {
       const gun = createGun(w);
@@ -1179,9 +1411,13 @@ export const game: ClientGame<State, Action> = {
     handFlash.visible = false;
     hand.add(handFlash);
 
+    /** The finishing pass (finish.ts), made only while the \`finish\` step is on. */
+    let pipeline: Pipeline | null = null;
     const effects = createEffects(scene);
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, scene)]));
     const rocketModels = new Map<number, THREE.Group>();
+    /** Everyone's ghost, made the first time they're one, with their name over it. */
+    const ghostModels = new Map<string, { model: GhostModel; label: THREE.Sprite }>();
     const dropModels = new Map<number, THREE.Group>();
     // The surprise invasion. Aliens and lasers come and go, so their models are kept and reused.
     const spareUfos = Array.from({ length: MOST_UFOS }, () => {
@@ -1258,7 +1494,9 @@ export const game: ClientGame<State, Action> = {
 
     function buildMap(kind: Arena['kind'], seed: number) {
       arena = buildArena(kind, seed);
-      world = createWorld(arena, !modest);
+      setTextureScale(has(rung, 'bigTextures'));
+      world = createWorld(arena, rung);
+      settleAt = performance.now() + SETTLE_MS;
       scene.add(world.group);
       scene.fog = new THREE.Fog(world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
       // The sky lights the world and shows in anything shiny, including the gun in your hands.
@@ -1289,7 +1527,6 @@ export const game: ClientGame<State, Action> = {
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
     const colorOf = (id: string) => infoOf.get(id)?.color ?? (id === 'alien' ? '#7dff6a' : id === 'sasquatch' ? '#c08a4f' : id === 'pirates' ? '#e8b44a'
       : id === 'gnome' ? '#e8413c' : id === 'kraken' ? '#b06be0' : id === 'chicken' ? '#f2a81d' : '#fff');
-    const touch = window.matchMedia('(pointer: coarse)').matches;
 
     const hurtTint = el('nr-hurt', wrap);
     const outsideTint = el('nr-outside', wrap);
@@ -1307,6 +1544,14 @@ export const game: ClientGame<State, Action> = {
     });
     const incoming = new IncomingFire();
     const pops = el('nr-pops', wrap);
+    // A ghost's trick ring: it fills up until it can slime someone again, and says when the next gift's ready.
+    const trickRing = el('nr-trick', wrap);
+    el('nr-trick-icon', trickRing, 'span').textContent = '👻';
+    const trickText = el('nr-trick-text', trickRing, 'span');
+    const giftText = el('nr-trick-gift', trickRing, 'span');
+    trickRing.hidden = true;
+    // Green slime across the screen when a ghost flies into you.
+    const slimeSplat = el('nr-slime', wrap);
 
     const top = el('nr-top', wrap);
     const feed = el('nr-feed', top);
@@ -1335,6 +1580,35 @@ export const game: ClientGame<State, Action> = {
     const bannerSub = el('nr-sub', banner, 'span');
     const toast = el('nr-toast', wrap);
     toast.hidden = true;
+
+    // The funny awards at the end of a round (see awards.ts): small cards under the result, all at
+    // once. They pop in one after another, quickly, with a ding each.
+    const awardsBox = el('nr-awards', banner);
+    awardsBox.hidden = true;
+    /** How many cards are showing this round. */
+    let awardsUp = 0;
+    function updateAwards(state: State) {
+      const count = state.phase === 'done' ? awardsShown(state.clock, state.awards.length) : 0;
+      if (count === 0 && awardsUp > 0) awardsBox.replaceChildren();
+      for (let i = awardsUp; i < count; i++) {
+        const [kind, id, value] = state.awards[i]!;
+        const look = AWARD_LOOKS[kind];
+        const card = el('nr-award', awardsBox);
+        el('nr-award-emoji', card, 'span').textContent = look.emoji;
+        el('nr-award-title', card, 'span').textContent = look.title;
+        const who = el('nr-award-name', card, 'span');
+        const name = infoOf.get(id)?.name ?? 'Someone';
+        who.textContent = id === me ? `${name} (you!)` : name;
+        who.style.setProperty('--player', colorOf(id));
+        el('nr-award-says', card, 'span').textContent = look.says(value);
+      }
+      // One ding for however many came up since last time.
+      if (count > awardsUp) sounds.play('award');
+      awardsUp = count;
+      awardsBox.hidden = count === 0;
+      // The result sits higher on a round with awards, to leave room for them under it.
+      banner.classList.toggle('has-awards', state.phase === 'done' && state.awards.length > 0);
+    }
     const lockHint = el('nr-lock', wrap);
     lockHint.textContent = 'Click to aim with the mouse · Esc lets go';
 
@@ -1354,6 +1628,9 @@ export const game: ClientGame<State, Action> = {
     const shieldBar = bar('shield', 'Shield');
     const armorBar = bar('armor', 'Armor');
     const hpBar = bar('hp', 'Health');
+    // The sprint bar, under Health (see sprint.ts).
+    const sprintBar = el('nr-sprint', bars);
+    const sprintFill = el('nr-sprint-fill', sprintBar);
 
     const slotList = el('nr-slots', bottom);
     const slots = WEAPONS.map((w, i) => {
@@ -1376,11 +1653,32 @@ export const game: ClientGame<State, Action> = {
       node.addEventListener('mousedown', (e) => e.preventDefault());
       return node;
     }
+    const danceButton = button('💃', 'nr-dance');
+    danceButton.setAttribute('aria-label', 'Dance');
+    danceButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('emote'); });
+    const giftButton = button('🎁 Gift', 'nr-gift');
     const swapButton = button('Swap', 'nr-swap');
+    const downButton = button('Down', 'nr-down');
     const jumpButton = button('Jump', 'nr-jump');
     const fireButton = button('Fire', 'nr-fire');
+    giftButton.hidden = downButton.hidden = true;
     swapButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('next'); });
-    jumpButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('jump'); });
+    giftButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('gift'); });
+    /** The on-screen Jump and Down buttons, held: a ghost floats up or down while they are. */
+    let touchUp = false;
+    let touchDown = false;
+    const holdButton = (node: HTMLButtonElement, set: (on: boolean) => void) => {
+      const hold = (on: boolean) => (e: PointerEvent) => {
+        e.preventDefault();
+        set(on);
+        node.classList.toggle('is-down', on);
+      };
+      node.addEventListener('pointerdown', hold(true));
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave'] as const) node.addEventListener(type, hold(false));
+    };
+    holdButton(jumpButton, (on) => { touchUp = on; });
+    holdButton(downButton, (on) => { touchDown = on; });
+    jumpButton.addEventListener('pointerdown', () => onPress('jump'));
     const fireDown = (on: boolean) => (e: PointerEvent) => {
       e.preventDefault();
       controls.setTouchFire(on);
@@ -1409,6 +1707,98 @@ export const game: ClientGame<State, Action> = {
         set(!easy);
         node.blur();
       });
+    }
+
+    /** 1st person, looking out of your own eyes, or 3rd person, from behind your shoulder. */
+    let pov: View = 'third';
+    const viewPill = el('nr-pill', pills, 'button') as HTMLButtonElement;
+    function setView(next: View) {
+      pov = next;
+      try { localStorage.setItem(VIEW_KEY, next); } catch { /* Private browsing. */ }
+      viewPill.setAttribute('aria-pressed', String(next === 'third'));
+      setText(viewPill, `View: ${next === 'third' ? '3rd' : '1st'} person`);
+    }
+    {
+      let saved: string | null = null;
+      try { saved = localStorage.getItem(VIEW_KEY); } catch { /* Private browsing. */ }
+      setView(readView(saved));
+      viewPill.addEventListener('mousedown', (e) => e.preventDefault());
+      viewPill.addEventListener('click', () => {
+        setView(pov === 'third' ? 'first' : 'third');
+        viewPill.blur();
+      });
+    }
+
+    /** Auto, Low, Medium or High: how much the game draws (see quality.ts). */
+    const qualityPill = el('nr-pill', pills, 'button') as HTMLButtonElement;
+    function showQuality() {
+      setText(qualityPill, `Quality: ${QUALITY_NAMES[quality]}${quality === 'auto' ? ` (${QUALITY_NAMES[levelAt(rung)]})` : ''}`);
+    }
+    function nextQuality() {
+      quality = QUALITIES[(QUALITIES.indexOf(quality) + 1) % QUALITIES.length]!;
+      try { localStorage.setItem(QUALITY_KEY, quality); } catch { /* Private browsing. */ }
+      // Auto goes back to where this device starts, and steps down from there if it must.
+      settled = null;
+      try { localStorage.removeItem(SETTLED_KEY); } catch { /* Private browsing. */ }
+      const next = startAt(quality, device, null);
+      below = next.sharpness;
+      applyRung(next.rung);
+      slowness = 0;
+      settleAt = performance.now() + SETTLE_MS;
+      return quality;
+    }
+    qualityPill.addEventListener('mousedown', (e) => e.preventDefault());
+    qualityPill.addEventListener('click', () => {
+      nextQuality();
+      qualityPill.blur();
+    });
+    applyRung(rung);
+
+    // The dance wheel: B, the 💃 button, or d-pad up opens it, and then 1–4, a tap or the d-pad picks one.
+    const wheel = el('nr-wheel', wrap);
+    wheel.hidden = true;
+    /** The d-pad direction that picks each dance, in order. */
+    const PAD_ARROWS = ['↑', '→', '↓', '←'];
+    const wheelKeys: HTMLElement[] = [];
+    DANCES.forEach((d, i) => {
+      const node = el('nr-wheel-dance', wheel, 'button') as HTMLButtonElement;
+      el('nr-wheel-icon', node, 'span').textContent = d.icon;
+      el('nr-wheel-name', node, 'span').textContent = d.name;
+      wheelKeys.push(el('nr-wheel-key', node, 'span'));
+      node.addEventListener('mousedown', (e) => e.preventDefault());
+      node.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startDance(i + 1);
+      });
+    });
+    /** When the wheel closes by itself, in page time (ms), or 0 while it's shut. */
+    let wheelUntil = 0;
+    function openWheel(open: boolean) {
+      wheelUntil = open ? performance.now() + WHEEL_LASTS : 0;
+      wheel.hidden = !open;
+      if (open) wheelKeys.forEach((key, i) => setText(key, controls.pad ? PAD_ARROWS[i]! : touch ? '' : String(i + 1)));
+    }
+    /** Whether you could dance right now: in the fight or on the end-of-round screen, on your feet. */
+    function canDance(): boolean {
+      const mine = latest?.players.find((p) => p.id === me);
+      return !!self && !!mine?.alive && !mine.gliding && mine.washed === 0 && (latest?.phase === 'play' || latest?.phase === 'done');
+    }
+    /**
+     * The dance we're doing, as far as we know: set the moment we pick one, so the camera and gun
+     * react straight away, and put right by the server. When we asked, in page time (ms), and
+     * whether the server has said we're dancing since.
+     */
+    let myDance = 0;
+    let myDanceAt = 0;
+    let myDanceSeen = false;
+    function startDance(dance: number) {
+      openWheel(false);
+      if (!canDance()) return;
+      myDance = dance;
+      myDanceAt = performance.now();
+      myDanceSeen = false;
+      send({ dance });
     }
 
     // The map vote.
@@ -1465,6 +1855,21 @@ export const game: ClientGame<State, Action> = {
     let weapon = 0;
     let serverWeapon = 0;
     let watching: string | null = null;
+    /** Our own ghost, once we're back as one, and whether we're floating it or watching someone else. */
+    let ghostSelf: GhostSelf | null = null;
+    let ghostMode: 'float' | 'watch' = 'float';
+    /** When we came back as a ghost, in page time (ms): the banner says so for a few seconds. */
+    let ghostSince = 0;
+    const floating = () => !!ghostSelf && ghostMode === 'float';
+    /** As a ghost, when we can next drop a gift and slime someone, in page time (ms), and whether we've played the slime's "ready" sound. */
+    let giftReadyAt = 0;
+    let slimeReadyAt = 0;
+    let slimeRang = true;
+    /** When the slime on our screen has dripped off, in page time (ms). */
+    let slimeUntil = 0;
+    /** With easy controls: when Space went down (page time, ms, or -1), and until when a tap floats us up. */
+    let spaceSince = -1;
+    let tapRiseUntil = 0;
     let hurtLevel = 0;
     let recoil = 0;
     let bob = 0;
@@ -1474,6 +1879,34 @@ export const game: ClientGame<State, Action> = {
     let discoBeat = -1;
 
     function onPress(press: Press) {
+      if (press === 'sprint') {
+        padSprint = !!self;
+        return;
+      }
+      // The dance wheel, while it's open, gets first go at number keys and the d-pad.
+      if (wheelUntil) {
+        const pick = wheelPick(press);
+        if (pick) {
+          startDance(pick);
+          return;
+        }
+        openWheel(false);
+        if (press === 'emote') return;
+      }
+      if (press === 'emote' || press === 'up') {
+        if (canDance()) openWheel(true);
+        return;
+      }
+      if (press === 'down') return;
+      if (press === 'view') {
+        setView(pov === 'third' ? 'first' : 'third');
+        showToast(pov === 'third' ? '3rd person view' : '1st person view');
+        return;
+      }
+      if (press === 'quality') {
+        showToast(`Quality: ${QUALITY_NAMES[nextQuality()]}`);
+        return;
+      }
       if (typeof press === 'number') {
         if (latest?.phase === 'pick') castVote(press);
         else choose(press);
@@ -1488,6 +1921,16 @@ export const game: ClientGame<State, Action> = {
         }
         return;
       }
+      if (ghostSelf && latest?.phase === 'play') {
+        // A ghost: swapping watches someone else, and jumping (or firing, see moveCamera) floats again.
+        if (press === 'gift' || (press === 'reload' && floating())) dropGift();
+        else if (press === 'next' || press === 'prev') {
+          ghostMode = 'watch';
+          watchNext(press === 'prev' ? -1 : 1);
+        } else if (press === 'jump' && ghostMode === 'watch') ghostMode = 'float';
+        return;
+      }
+      if (press === 'gift') return;
       if (press === 'reload') {
         showToast('No reloading in Bonk Royale! 😎');
         return;
@@ -1499,7 +1942,11 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       const dry = latest.players.find((p) => p.id === me)?.washed === 0;
-      if (press === 'jump' && latest.phase === 'play' && dry && self.jump()) send({ press: 'jump' });
+      if (press === 'jump' && latest.phase === 'play' && dry && self.jump()) {
+        // Jumping stops a dance: the server stops it when it hears about the jump.
+        myDance = 0;
+        send({ press: 'jump' });
+      }
       if (press === 'next' || press === 'prev') {
         const mine = latest.players.find((p) => p.id === me);
         if (!mine) return;
@@ -1512,6 +1959,13 @@ export const game: ClientGame<State, Action> = {
         }
       }
     }
+    /** As a ghost, drop a gift if one's ready. */
+    function dropGift() {
+      if (!floating() || latest?.phase !== 'play' || performance.now() < giftReadyAt) return;
+      send({ gift: true });
+      // The server says when the next one's ready; until it does, don't send another.
+      giftReadyAt = performance.now() + 1000;
+    }
     function choose(i: number) {
       const mine = latest?.players.find((p) => p.id === me);
       if (!mine || !self || !hasWeapon(mine.owned, i) || i === weapon) return;
@@ -1521,7 +1975,7 @@ export const game: ClientGame<State, Action> = {
     }
 
     const controls = createControls(wrap, el('nr-stick', wrap), onPress, (dx, dy) => {
-      if (!self) return;
+      if (!self && !floating()) return;
       const zoomed = camera.fov / baseFov;
       const turn = (controls.locked ? MOUSE_TURN : TOUCH_TURN) * zoomed;
       view.yaw -= dx * turn;
@@ -1539,7 +1993,8 @@ export const game: ClientGame<State, Action> = {
     /** Which way the controls point, as [x, z] across the ground. */
     function wantedMove(): [number, number] {
       const [x, y] = controls.stick;
-      if (!self || !latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return [0, 0];
+      const walking = !!self && (latest?.phase === 'play' || latest?.phase === 'ready');
+      if (!walking && !floating()) return [0, 0];
       const sin = Math.sin(view.yaw);
       const cos = Math.cos(view.yaw);
       // With easy controls, left and right turn instead (see the frame loop), so up always walks straight ahead.
@@ -1581,23 +2036,30 @@ export const game: ClientGame<State, Action> = {
 
     // --- Telling the server, and timing its answers ---
 
-    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false };
+    /** Where the crosshair points, without the kick of recent shots: what the server fires along. */
+    const aimedNow = () => aimedPitch(view.pitch, kicked);
+
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false };
     let sentAt = 0;
     let n = 0;
     const sentTimes = new Map<number, number>();
     /** How old the server's answers are, in milliseconds. */
     let lag = 80;
 
-    function sendInput(move: [number, number], fire: boolean, now: number) {
-      if (!self) return;
-      const changed = fire !== sent.fire || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
-        || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - view.pitch) > 0.004;
-      const busy = fire || move[0] !== 0 || move[1] !== 0;
+    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false) {
+      if (!self && !ghostSelf) return;
+      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
+        || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - aimedNow()) > 0.004;
+      const busy = fire || rise !== 0 || move[0] !== 0 || move[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: view.yaw, pitch: view.pitch, fire };
+      sent = { move, yaw: view.yaw, pitch: aimedNow(), fire, aiming, rise, sprint };
       sentAt = now;
       sentTimes.set(++n, now);
-      send({ move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(view.pitch * 1000) / 1000], fire, n, view: Math.round(playback(now)) });
+      send({
+        move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(aimedNow() * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)),
+        ...(rise !== 0 ? { rise } : {}),
+        ...(sprint ? { sprint } : {}),
+      });
     }
 
     /**
@@ -1666,14 +2128,27 @@ export const game: ClientGame<State, Action> = {
 
     /** Where the barrel of the gun in your hands would be, out in the world. */
     function handMuzzle(out: THREE.Vector3): THREE.Vector3 {
-      const right = new THREE.Vector3(-Math.cos(view.yaw), 0, Math.sin(view.yaw));
-      return out.copy(eye).addScaledVector(forward, 0.7).addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.18, 0));
+      // From behind, shots come out of your own body's gun.
+      const body = actors.get(me);
+      if (behind && body?.root.visible) {
+        body.root.updateMatrixWorld(true);
+        return body.person.muzzle(out);
+      }
+      // Looking through the scope, it starts just below the middle of the view.
+      if (zoomedIn) return out.set(...viewPoint(eye, view.yaw, view.pitch, SCOPE_MUZZLE.right, SCOPE_MUZZLE.up, SCOPE_MUZZLE.ahead));
+      // Otherwise it's the end of the gun model's barrel, where it's drawn: this gun's own muzzle, in the hand's space.
+      const gun = handGuns.get(WEAPONS[weapon]!)!;
+      hand.updateMatrixWorld(true);
+      gun.group.localToWorld(out.copy(gun.muzzle));
+      // The hand is drawn through its own lens; move the point so it lines up through the view's.
+      const scale = lensScale(camera.fov);
+      return out.set(...viewPoint(eye, view.yaw, view.pitch, out.x * scale, out.y * scale, -out.z));
     }
 
     function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
       const id = WEAPONS[weapon]!;
       const spec = SPECS[id];
-      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play';
+      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play' && !myDance;
       if (!firing) {
         nextShot = Math.max(nextShot, now);
         return;
@@ -1685,15 +2160,24 @@ export const game: ClientGame<State, Action> = {
         if (id === 'flame') continue;
         sounds.fire(id);
         recoil = Math.min(1, recoil + (id === 'smg' ? 0.35 : 1));
-        const kick = KICK[id] * (0.6 + Math.random() * 0.4);
+        const kick = KICK[id] * (0.6 + Math.random() * 0.4) * (aiming ? AIM_STEADY : 1);
+        // The shot goes where the crosshair was pointing, before the gun kicked up.
+        const shotPitch = aimedNow();
+        // The tracer and the flash start from the barrel where it is as you fire, before the kick.
+        const from = handMuzzle(muzzle);
         view.pitch = clamp(view.pitch + kick, -1.45, 1.45);
         kicked += kick;
         handFlash.visible = true;
         flashUntil = now + 50;
+        if (behind) effects.flash(from, id === 'shotgun' ? 0.35 : 0.22);
+        // HD: your shot lights up the world in front of you for a moment.
+        const lit = from.clone().addScaledVector(forward, 0.6);
+        effects.glow(lit.x, lit.y, lit.z, id === 'smg' ? 10 : 22, 12, 0.06);
         if (id === 'rpg') continue;
+        const spread = spreadOf(spec, aiming);
         for (let i = 0; i < spec.pellets; i++) {
           const [dx, dy, dz] = aimDirection(
-            view.yaw + (Math.random() - 0.5) * 2 * spec.spread, view.pitch + (Math.random() - 0.5) * 2 * spec.spread,
+            view.yaw + (Math.random() - 0.5) * 2 * spread, shotPitch + (Math.random() - 0.5) * 2 * spread,
           );
           let reach = rayHit(arena!, eye.x, eye.y, eye.z, dx, dy, dz, spec.range);
           let struck = false;
@@ -1740,7 +2224,7 @@ export const game: ClientGame<State, Action> = {
             }
           }
           target.set(eye.x + dx * reach, eye.y + dy * reach, eye.z + dz * reach);
-          effects.tracer(handMuzzle(muzzle), target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
+          effects.tracer(from, target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
           if (reach < spec.range - 0.01) effects.sparks(target.x, target.y, target.z, struck ? 0xffe14d : 0xffffff, struck ? 6 : 4);
         }
       }
@@ -1749,39 +2233,127 @@ export const game: ClientGame<State, Action> = {
     /** How far shots have kicked the view up. It settles back down by itself. */
     let kicked = 0;
 
-    function watchNext() {
+    /**
+     * Which way a ghost floats: 1 up, -1 down. Jump (Space, ✕ or the Jump button) goes up and
+     * crouch (C or Shift, ○ or the Down button) goes down. With easy controls, a tap of Space
+     * floats up a little and holding it goes down.
+     */
+    function ghostRise(now: number): number {
+      const down = controls.sinking || touchDown ? 1 : 0;
+      if (!easy) return (controls.rising || touchUp ? 1 : 0) - down;
+      const space = controls.rising;
+      if (space && spaceSince < 0) spaceSince = now;
+      if (!space && spaceSince >= 0) {
+        if (now - spaceSince < EASY_TAP * 1000) tapRiseUntil = now + EASY_TAP_RISE * 1000;
+        spaceSince = -1;
+      }
+      const holding = spaceSince >= 0 && now - spaceSince >= EASY_TAP * 1000;
+      return clamp((now < tapRiseUntil || touchUp ? 1 : 0) - (holding ? 1 : 0) - down, -1, 1);
+    }
+
+    function watchNext(step = 1) {
       const alive = latest?.players.filter((p) => p.alive && p.id !== me) ?? [];
       if (alive.length === 0) return;
       const i = alive.findIndex((p) => p.id === watching);
-      watching = alive[(i + 1) % alive.length]!.id;
+      watching = alive[i < 0 ? 0 : (i + step + alive.length) % alive.length]!.id;
     }
     let wasFiring = false;
+    /**
+     * Sprinting from a controller: clicking L3 turns it on, and it stays on until you stop moving,
+     * fire, aim or the bar runs out.
+     */
+    let padSprint = false;
+    /** Whether we're sprinting right now (our own guess, ahead of the server), and the next footstep. */
+    let sprintingNow = false;
+    let nextFootstep = 0;
+    /** The next puff of dust at each sprinting player's feet, in page time. */
+    const dustAt = new Map<string, number>();
 
     // --- Every frame ---
 
     let lastFrame = performance.now();
     let slowness = 0;
-    /** Draws fewer pixels if this device can't keep up. */
-    function easeOff(dt: number) {
-      slowness = clamp(slowness + (dt > 1 / 38 ? dt : -dt), 0, 3);
-      if (slowness < 3 || sharpness <= 0.6) return;
-      slowness = 0;
-      sharpness = Math.max(0.6, sharpness * 0.75);
+    /** When the map has settled enough to judge how fast this device draws it, in page time. */
+    let settleAt = Infinity;
+    /** Whether Auto has saved how this round went. */
+    let saved = false;
+
+    /** Draws at this rung of the quality ladder, switching things on and off to match. */
+    function applyRung(next: number) {
+      rung = next;
+      const on = (step: (typeof LADDER)[number]) => has(rung, step);
+      world?.setRung(rung);
+      renderer.shadowMap.enabled = on('shadows');
+      effects.setDetail(on('bloom') && on('finish'), on('fireLights'));
+      if (on('finish') && !pipeline) {
+        pipeline = createPipeline(renderer, scene, camera, handScene, handCamera);
+        pipeline.setPixelRatio(sharpness);
+        pipeline.setSize(wrap.clientWidth || 1, wrap.clientHeight || 1);
+      } else if (!on('finish') && pipeline) {
+        pipeline.dispose();
+        pipeline = null;
+      }
+      pipeline?.setBloom(on('bloom'));
+      setSharpness(sharpnessAt());
+      showQuality();
+    }
+    function setSharpness(next: number) {
+      if (next === sharpness) return;
+      sharpness = next;
       renderer.setPixelRatio(sharpness);
+      pipeline?.setPixelRatio(sharpness);
     }
 
+    /**
+     * On Auto, if this device can't keep up, switches off the costliest thing still on, one step
+     * at a time, then draws fewer pixels. Remembers where it got to for the next round.
+     */
+    function easeOff(frameTime: number) {
+      slowness = addSlowness(slowness, frameTime);
+      if (slowness < SLOW_FOR) return;
+      if (rung > 0) applyRung(stepDown(rung));
+      else if (below > LEAST_SHARPNESS) {
+        below = Math.max(LEAST_SHARPNESS, below * SHARPNESS_STEP);
+        setSharpness(sharpnessAt());
+      } else return;
+      slowness = 0;
+      steppedDown = true;
+      saveSettled();
+    }
+    function saveSettled() {
+      if (quality !== 'auto') return;
+      settled = settle(settledBefore, rung, below, steppedDown);
+      try { localStorage.setItem(SETTLED_KEY, JSON.stringify(settled)); } catch { /* Private browsing. */ }
+    }
+
+    let firingBefore = false;
     let frame = requestAnimationFrame(function draw(now) {
       frame = requestAnimationFrame(draw);
       const elapsed = Math.max(0, now - lastFrame) / 1000;
       const dt = Math.min(0.05, elapsed);
       lastFrame = now;
       controls.poll();
+      // No shooting while dancing: say so, the first time you try.
+      if (controls.firing && !firingBefore && myDance) showToast('No shooting while dancing! Move to stop. 💃');
+      firingBefore = controls.firing;
       renderer.clear();
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
       if (!state || !mine || !arena || !world || history.length === 0) return;
-      if (elapsed < 0.5) easeOff(elapsed);
+      // Only on Auto, and not in the first seconds of a map, while the graphics card builds its shaders.
+      if (quality === 'auto' && now > settleAt) easeOff(elapsed);
+      // A round that ended without slowing down counts as a calm one.
+      if (state.phase === 'done' && !saved) {
+        saved = true;
+        saveSettled();
+      }
       const time = now / 1000;
+      // Our dance, put right by the server: it stops one when we're hit, and may never have started it.
+      if (myDance) {
+        if (mine.dance === myDance) myDanceSeen = true;
+        else if (!mine.alive || (mine.dance === 0 && (myDanceSeen || now - myDanceAt > DANCE_CONFIRM))) myDance = 0;
+      }
+      if (wheelUntil && (now > wheelUntil || !canDance())) openWheel(false);
 
       const moment = around(playback(now));
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
@@ -1877,8 +2449,9 @@ export const game: ClientGame<State, Action> = {
         chickens?.hide();
       }
 
-      if (self && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
-      if (self) {
+      const steering = !!self || floating();
+      if (steering && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
+      if (steering) {
         const [lookX, lookY] = controls.look;
         const zoomed = camera.fov / baseFov;
         view.yaw -= lookX * PAD_TURN * zoomed * dt;
@@ -1889,28 +2462,53 @@ export const game: ClientGame<State, Action> = {
       kicked -= settle;
       helpAim(dt, others, aliens, gnomeSpots);
       const move = wantedMove();
-      const firing = controls.firing && !!self && state.phase === 'play';
-      sendInput(move, firing, now);
+      // Moving stops a dance: the server stops it when it hears we're moving.
+      if (myDance && Math.hypot(move[0], move[1]) > DANCE_STOP_MOVE) myDance = 0;
+      const firing = controls.firing && !!self && state.phase === 'play' && !myDance;
+      aiming = controls.aiming && !!self && (state.phase === 'play' || state.phase === 'ready');
+      const rise = floating() ? ghostRise(now) : 0;
+      // A controller's sprint stays on until we stop moving, fire, aim or the bar runs out.
+      if (!self || Math.hypot(move[0], move[1]) < SPRINT_MOVING || firing || aiming || self.sprint.spent) padSprint = false;
+      const wantSprint = !!self && (controls.sprinting || padSprint);
+      sendInput(move, firing, aiming, now, rise, wantSprint);
+      const sprintBlocked = aiming || firing || myDance !== 0 || mine.washed !== 0;
+      const wasSpent = self?.sprint.spent ?? false;
+      let walk: [number, number] = [move[0], move[1]];
       // Catch up in small steps, so a slow device still hits the same walls.
       if (self) {
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
+          // Sprinting goes faster and aiming walks slower, just as the server has it.
+          sprintingNow = self.sprintStep(wantSprint, sprintBlocked, move, view.yaw, Math.min(0.05, left));
+          const pace = sprintingNow ? SPRINT_PACE : aiming ? AIM_WALK : 1;
+          walk = [move[0] * pace, move[1] * pace];
           // Your own bounce boings straight away, not when the server hears about it.
-          const pad = self.step(mine.washed === 0 ? move : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine));
+          const pad = self.step(mine.washed === 0 ? walk : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine));
           if (pad >= 0) {
             squashPad(pad);
             sounds.play('boing');
           }
         }
       }
+      if (!self) sprintingNow = false;
+      // Sprinting: quick footsteps on the ground, and a puff of breath when the bar runs out.
+      if (self && !wasSpent && self.sprint.spent) sounds.play('winded');
+      if (sprintingNow && self && arena && isGrounded(arena, self.body) && now >= nextFootstep) {
+        nextFootstep = now + SPRINT_STEP * 1000;
+        sounds.play('footstep');
+      }
+      // A ghost floats straight away too, through everything.
+      if (ghostSelf && floating()) {
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) ghostSelf.step(move, rise, Math.min(0.05, left), now);
+      }
       const fade = Math.exp(-9 * dt);
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
-      const base = self ? self.body : friendAt(me, moment, mine);
+      const base = self ? self.body : ghostSelf ? ghostSelf.body : friendAt(me, moment, mine);
       shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
       if (!aimed) {
         view.yaw = shown.yaw = mine.yaw;
         aimed = true;
       }
-      eye.set(shown.x, shown.y + EYE, shown.z);
+      eye.set(shown.x, shown.y + (ghostSelf ? GHOST_EYE : EYE), shown.z);
       forward.set(...aimDirection(view.yaw, view.pitch));
       fireLocally(now, others, aliens, gnomeSpots);
 
@@ -1918,16 +2516,60 @@ export const game: ClientGame<State, Action> = {
       for (const [id, actor] of actors) {
         const p = state.players.find((player) => player.id === id);
         const at = id === me ? shown : others.get(id);
-        if (!p || !p.alive || !at || (id === me && self)) {
+        // Your own body only shows from behind, and not once the camera's backed right up to you.
+        if (!p || !p.alive || !at || (id === me && self && (!behind || pulled < THIRD_INSIDE))) {
           actor.hide();
           continue;
         }
-        actor.show(at, p, dt, Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE, state.phase === 'play' && dancing(state, at));
+        // Your body holds the weapon you've picked, before the server hears about it, and has no name over it.
+        const mineNow = id === me && self;
+        // Your own dance shows the moment you pick it.
+        const note = actor.show(
+          at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
+          state.phase === 'play' && dancing(state, at),
+        );
+        if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
+        // Sprinting kicks up a light puff of dust at their feet.
+        const running = mineNow ? sprintingNow : p.sprinting;
+        if (running && !p.gliding && (dustAt.get(id) ?? 0) <= now && arena && at.y - floorAt(arena, at.x, at.z, at.y + 0.5) < 0.2) {
+          dustAt.set(id, now + SPRINT_STEP * 1000);
+          effects.dust(at.x, at.y, at.z);
+        }
+        // Just slimed: green goo drips off them.
+        if (isDripping(p.slimed) && Math.random() < dt * 10) effects.sparks(at.x, at.y + 1.3, at.z, SLIME_GREEN, 1, 1);
         if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
           actor.root.updateMatrixWorld(true);
           const from = actor.person.muzzle(new THREE.Vector3());
           effects.flame(from, new THREE.Vector3(...aimDirection(at.yaw, at.pitch)), 3);
         }
+      }
+
+      // Ghosts, faded, with their names. Your own only shows from behind, in 3rd person.
+      for (const p of state.players) {
+        const mineNow = p.id === me;
+        let ghost = ghostModels.get(p.id);
+        if (!p.ghost || (mineNow && !(floating() && behind))) {
+          if (ghost) ghost.model.group.visible = false;
+          continue;
+        }
+        const at = mineNow ? shown : friendAt(p.id, moment, p);
+        if (!ghost) {
+          const info = infoOf.get(p.id);
+          const model = createGhost(info?.color ?? '#ffffff');
+          const label = createLabel(`👻 ${info?.name ?? 'Ghost'}`, info?.color ?? '#ffffff');
+          label.position.y = 2.1;
+          label.material.opacity = 0.75;
+          model.group.add(label);
+          scene.add(model.group);
+          ghost = { model, label };
+          ghostModels.set(p.id, ghost);
+        }
+        ghost.model.group.visible = true;
+        ghost.model.group.position.set(at.x, at.y, at.z);
+        ghost.model.group.rotation.y = at.yaw;
+        ghost.model.float(time + p.id.length);
+        ghost.model.ready(state.phase === 'play' && (mineNow ? now >= slimeReadyAt : p.slime <= 0));
+        ghost.label.visible = !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE;
       }
 
       // Bounce pads: the mat squashes and springs back after a bounce, and the ring pulses.
@@ -2051,7 +2693,7 @@ export const game: ClientGame<State, Action> = {
       const chestAt = state.chest && { x: state.chest[0], z: state.chest[1] };
       map?.draw(
         zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
-        self ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
+        self || floating() ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
         [...gnomeSpots.values()].filter((g) => g.mode !== 2),
         wave && tsunamiStage((playback(now) - wave[0]) / 1000) <= 1
           ? { side: wave[1], front: frontAt((playback(now) - wave[0]) / 1000) } : null,
@@ -2078,19 +2720,29 @@ export const game: ClientGame<State, Action> = {
 
       hurtLevel = Math.max(0, hurtLevel - dt * 2);
       hurtTint.style.opacity = String(hurtLevel);
-      drawHands(state, dt, now, move);
+      drawHands(state, dt, now, walk);
       updateHud(state, mine);
       drawIncoming(state, now);
 
-      renderer.render(scene, camera);
-      if (self && !zoomedIn) {
-        renderer.clearDepth();
-        renderer.render(handScene, handCamera);
+      const hands = !!self && !zoomedIn && !behind;
+      if (pipeline) pipeline.render(hands);
+      else {
+        renderer.render(scene, camera);
+        if (hands) {
+          renderer.clearDepth();
+          renderer.render(handScene, handCamera);
+        }
       }
     });
 
     let watchingSpot: Spot | null = null;
     let zoomedIn = false;
+    /** Whether the camera is behind you in 3rd person just now, and how far out from your eyes it is. */
+    let behind = false;
+    let pulled = 0;
+    /** Holding the gun up to aim (L2), and how far up it is, 0 to 1. */
+    let aiming = false;
+    let raised = 0;
 
     /** The UFOs, their aliens, and their laser bolts. */
     function drawInvasion(moment: ReturnType<typeof around>, aliens: Map<number, Spot>, dt: number, time: number) {
@@ -2175,23 +2827,54 @@ export const game: ClientGame<State, Action> = {
 
     function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
       zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play';
-      const fov = zoomedIn ? ZOOM_FOV : baseFov;
+      const fov = zoomedIn ? ZOOM_FOV : aiming ? baseFov * AIM_FOV : sprintingNow ? baseFov + SPRINT_FOV : baseFov;
       if (Math.abs(camera.fov - fov) > 0.01) {
         camera.fov += (fov - camera.fov) * (1 - Math.exp(-18 * dt));
         camera.updateProjectionMatrix();
       }
+      // In 3rd person, the sniper's scope still looks out of your own eyes.
+      // Dancing, the camera swings round behind you so you can see yourself, and back when you stop.
+      behind = (pov === 'third' || (!!self && myDance > 0)) && (!!self || floating()) && !zoomedIn;
       if (self || state.phase === 'ready') {
         watchingSpot = null;
-        camera.position.copy(eye);
         // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
         const roll = mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0;
+        if (behind) {
+          // Behind your shoulder, pulled in front of any wall or ground in the way.
+          const back = new THREE.Vector3(...shoulderOffset(view.yaw, view.pitch));
+          const length = back.length();
+          const room = arena ? rayHit(arena, eye.x, eye.y, eye.z, back.x / length, back.y / length, back.z / length, length) : length;
+          pulled = pullOut(pulled, room, length, dt);
+          camera.position.copy(eye).addScaledVector(back, pulled / length);
+          camera.lookAt(eye.clone().addScaledVector(forward, THIRD_FOCUS));
+          camera.rotateZ(roll);
+          return;
+        }
+        pulled = 0;
+        camera.position.copy(eye);
         camera.rotation.set(view.pitch, view.yaw + Math.PI, roll);
         return;
       }
-      // Out of the game: watch someone else from behind.
       const firing = controls.firing;
-      if (firing && !wasFiring) watchNext();
+      const pressed = firing && !wasFiring;
       wasFiring = firing;
+      if (floating()) {
+        // A ghost looks out of its own eyes (or from behind it, in 3rd person), through walls and all.
+        watchingSpot = null;
+        camera.position.copy(eye);
+        if (behind) {
+          camera.position.add(new THREE.Vector3(...shoulderOffset(view.yaw, view.pitch)));
+          camera.lookAt(eye.clone().addScaledVector(forward, THIRD_FOCUS));
+        } else {
+          camera.rotation.set(view.pitch, view.yaw + Math.PI, 0);
+        }
+        return;
+      }
+      // Out of the game: watch someone else from behind. As a ghost, Fire floats again instead.
+      if (pressed) {
+        if (ghostSelf && state.phase === 'play') ghostMode = 'float';
+        else watchNext();
+      }
       if (!watching || !others.has(watching)) {
         watching = others.has(mine.by) ? mine.by : null;
         if (!watching) watchNext();
@@ -2215,12 +2898,15 @@ export const game: ClientGame<State, Action> = {
       for (const [w, gun] of handGuns) gun.group.visible = w === id;
       recoil = Math.max(0, recoil - dt * 6);
       const walking = self && (move[0] || move[1]) && !self.gliding ? 1 : 0;
-      bob += dt * walking * 9;
+      bob += dt * walking * (sprintingNow ? 14 : 9);
       const gun = handGuns.get(id)!;
+      // Aiming brings the gun up to the middle of the view, where it hardly bobs.
+      raised += ((aiming ? 1 : 0) - raised) * (1 - Math.exp(-14 * dt));
+      const sway = 1 - raised * 0.7;
       hand.position.set(
-        0.27 + Math.sin(bob) * 0.012,
-        -0.27 + Math.abs(Math.cos(bob)) * 0.012 * walking,
-        -0.7 + recoil * 0.06,
+        0.27 - raised * 0.27 + Math.sin(bob) * 0.012 * sway,
+        -0.27 + raised * 0.09 + Math.abs(Math.cos(bob)) * 0.012 * walking * sway,
+        -0.7 + recoil * 0.06 * (aiming ? AIM_STEADY : 1),
       );
       // Out in a disco storm, your gun dances too.
       groove += ((meDancing ? 1 : 0) - groove) * (1 - Math.exp(-4 * dt));
@@ -2228,6 +2914,10 @@ export const game: ClientGame<State, Action> = {
       hand.position.x += groove * swing * 0.03;
       hand.position.y += groove * Math.abs(swing) * 0.02;
       hand.rotation.set(recoil * 0.12, 0, groove * swing * 0.15);
+      // The left hand rises with the gun and takes hold of its front, turned round with it.
+      offHand.visible = raised > 0.02;
+      const lower = 1 - raised;
+      offHand.position.set(-gun.fore.x - lower * 0.15, gun.fore.y - lower * 0.4, -gun.fore.z + lower * 0.2).add(gun.group.position);
       handFlash.position.copy(gun.muzzle).applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
       handFlash.position.add(gun.group.position);
       handFlash.scale.setScalar(0.8 + Math.random() * 0.8);
@@ -2242,6 +2932,7 @@ export const game: ClientGame<State, Action> = {
       const { clientWidth: width, clientHeight: height } = wrap;
       if (!width || !height) return;
       renderer.setSize(width, height, false);
+      pipeline?.setSize(width, height);
       camera.aspect = handCamera.aspect = width / height;
       baseFov = width < height ? 88 : FOV;
       camera.fov = baseFov;
@@ -2255,13 +2946,47 @@ export const game: ClientGame<State, Action> = {
     function updateHud(state: State, mine: PlayerView) {
       const playing = state.phase === 'play' || state.phase === 'ready';
       const alive = !!self;
+      const ghosting = floating() && state.phase === 'play';
       const sniper = WEAPONS[weapon] === 'sniper';
-      cross.hidden = !alive || !playing;
+      cross.hidden = !(alive || ghosting) || !playing;
       cross.classList.toggle('is-wide', WEAPONS[weapon] === 'shotgun' || WEAPONS[weapon] === 'flame');
       cross.classList.toggle('is-scope', sniper && zoomedIn);
       scope.hidden = !(sniper && zoomedIn);
       wrap.classList.toggle('is-locked', controls.locked);
-      lockHint.hidden = touch || easy || controls.pad || controls.locked || !alive || !playing;
+      lockHint.hidden = touch || easy || controls.pad || controls.locked || !(alive || ghosting) || !playing;
+
+      // A ghost's trick ring fills up until it can slime someone again, and says when the next gift's ready.
+      const now = performance.now();
+      trickRing.hidden = !ghosting;
+      if (ghosting) {
+        const left = Math.max(0, slimeReadyAt - now) / 1000;
+        const ready = left <= 0;
+        trickRing.style.setProperty('--charge', slimeCharge(left).toFixed(3));
+        trickRing.classList.toggle('is-ready', ready);
+        setText(trickText, ready ? 'Slime!' : String(Math.ceil(left)));
+        const giftLeft = Math.max(0, giftReadyAt - now) / 1000;
+        const giftKey = controls.pad ? '□ ' : touch ? '' : 'G ';
+        setText(giftText, giftLeft <= 0 ? `${giftKey}🎁` : `🎁 ${Math.ceil(giftLeft)}`);
+        giftText.classList.toggle('is-ready', giftLeft <= 0);
+        if (ready && !slimeRang) {
+          slimeRang = true;
+          sounds.play('slimeReady');
+        }
+      }
+      giftButton.hidden = downButton.hidden = !ghosting;
+      giftButton.classList.toggle('is-waiting', ghosting && now < giftReadyAt);
+      // A floating ghost has nothing to fire: it slimes people by flying into them.
+      fireButton.hidden = ghosting;
+      danceButton.hidden = !canDance();
+      setText(jumpButton, ghosting ? 'Up' : 'Jump');
+      setText(swapButton, ghostSelf && state.phase === 'play' ? 'Watch' : 'Swap');
+      // Slime covers the screen and blurs the view for a moment, then drips off.
+      const slimy = clamp((slimeUntil - now) / (SLIME_SPLAT * 1000), 0, 1);
+      const covered = slimy > 0 ? Math.min(1, slimy * 2.5).toFixed(2) : '0';
+      if (slimeSplat.style.opacity !== covered) slimeSplat.style.opacity = covered;
+      slimeSplat.style.setProperty('--drip', (1 - slimy).toFixed(3));
+      const blur = slimy > 0 ? `blur(${(slimy * 6).toFixed(1)}px)` : '';
+      if (renderer.domElement.style.filter !== blur) renderer.domElement.style.filter = blur;
 
       bars.hidden = !alive;
       const fill = (b: ReturnType<typeof bar>, value: number, max: number) => {
@@ -2272,11 +2997,18 @@ export const game: ClientGame<State, Action> = {
       fill(shieldBar, mine.shield, MAX_SHIELD);
       fill(armorBar, mine.armor, MAX_ARMOR);
       hpBar.node.classList.toggle('is-low', mine.hp <= 30);
+      const stamina = self ? self.sprint.bar : mine.sprint;
+      const width = `${(100 * stamina).toFixed(1)}%`;
+      if (sprintFill.style.width !== width) sprintFill.style.width = width;
+      sprintBar.classList.toggle('is-shown', stamina < 0.999 || sprintingNow);
+      sprintBar.classList.toggle('is-empty', stamina <= 0.005);
 
       slotList.hidden = !alive;
       slots.forEach((node, i) => {
         node.classList.toggle('is-owned', hasWeapon(mine.owned, i));
         node.classList.toggle('is-held', i === weapon);
+        // The flamethrower is archived: nothing hands it out, so keep its slot out of the way.
+        node.style.display = WEAPONS[i] === 'flame' && !hasWeapon(mine.owned, i) ? 'none' : '';
       });
 
       const text = helpText(state);
@@ -2286,10 +3018,20 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, ✕ jumps, L1 and R1 swap.';
-        if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap.';
-        if (touch) return 'Left thumb moves. Right thumb aims. Steer while you float down!';
-        return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap.';
+        if (controls.pad) return 'Left stick moves, click it (L3) to sprint, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances, Share sets the quality.';
+        if (easy) return 'Up and down move, left and right turn, double-tap up to sprint. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
+        if (touch) return 'Left thumb moves: push it right to the edge to sprint. Right thumb aims. 💃 dances. Steer while you float down!';
+        return 'WASD moves, hold Shift to sprint, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, B dances.';
+      }
+      if (state.phase === 'play' && ghostSelf) {
+        if (ghostMode === 'watch') {
+          return controls.pad ? '✕ or R2 floats again, L1 and R1 watch someone else.' : touch ? 'Jump floats again, Watch for someone else.'
+            : 'Space or Fire floats again, Q and E watch someone else.';
+        }
+        if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift, R1 watches.';
+        if (easy) return 'Up and down float, left and right turn. Tap Space to rise, hold it to sink. Fly into players to slime them. G drops a gift, E watches.';
+        if (touch) return 'Left thumb floats, Up and Down rise and sink. Fly into players to slime them. 🎁 drops a gift, Watch watches.';
+        return 'WASD floats, Space up, C or Shift down. Fly into players to slime them. G drops a gift, E watches.';
       }
       if (state.phase !== 'play' || !self) return '';
       return state.clock > GAME_SECONDS - 15 ? 'Grab weapons and gear! Stay inside the zone.' : '';
@@ -2305,7 +3047,11 @@ export const game: ClientGame<State, Action> = {
           : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : mine.by === 'pirates' ? 'a cannonball 🏴‍☠️'
             : mine.by === 'gnome' ? 'a garden gnome 🍄' : mine.by === 'kraken' ? 'the kraken 🐙' : mine.by === 'chicken' ? 'an egg 🥚'
               : nameOf(mine.by);
-        const watch = watching ? `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.` : '';
+        if (floating()) {
+          return performance.now() - ghostSince < 4000 ? ["👻 You're a ghost!", `Knocked out by ${by}. You came #${mine.place}.`] : ['', ''];
+        }
+        const watch = !watching ? '' : ghostSelf ? `Watching ${nameOf(watching)}.`
+          : `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.`;
         return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
       }
       const kos = mine ? `${mine.kills} knockout${mine.kills === 1 ? '' : 's'}` : '';
@@ -2412,6 +3158,9 @@ export const game: ClientGame<State, Action> = {
         const mine = state.players.find((p) => p.id === me);
         if (before) {
           for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+          // The controller shakes when you're shot, blown or knocked about, even for no damage.
+          const shake = controls.pad ? rumbleFor(state, me) : null;
+          if (shake) shakePads(shake);
           incoming.note(before, state, me, now / 1000);
           // Your own bounces squashed their pad already, when your browser saw them.
           for (const [by, pad] of state.bounces) if (by !== me || !self) squashPad(pad);
@@ -2532,6 +3281,30 @@ export const game: ClientGame<State, Action> = {
           if (state.ufos.length > 0 && before.ufos.length === 0) {
             showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
           }
+          // Slime: a splash of green goo on whoever a ghost flew into, and all over their screen.
+          for (const [by, on] of state.slimes) {
+            const p = state.players.find((q) => q.id === on);
+            if (p) effects.sparks(p.x, p.y + 1.4, p.z, SLIME_GREEN, 16, 4);
+            if (on === me) {
+              slimeUntil = now + SLIME_SPLAT * 1000;
+              showToast(`🟢 Slimed! ${nameOf(by)}'s ghost flew right into you!`);
+            } else if (by === me) {
+              showToast(`👻 Slimed ${nameOf(on)}!`);
+            }
+          }
+          for (const who of state.gifts) {
+            const p = state.players.find((q) => q.id === who);
+            if (p) effects.sparks(p.x, p.y + 0.8, p.z, 0xc77dff, 12, 3);
+            // HD: the gift lights up the ground round it in a soft purple, with one of the flash lights that are always there.
+            if (p) effects.glow(p.x, p.y + 0.8, p.z, 12, 8, 0.5, 0xc77dff);
+            if (who === me) showToast('🎁 You dropped a gift of health!');
+          }
+          if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Fly into players to slime them");
+          // A dance starting: a burst of music notes over them.
+          for (const [who] of state.dances) {
+            const p = state.players.find((q) => q.id === who);
+            if (p && (who === me || Math.hypot(p.x - eye.x, p.z - eye.z) < DANCE_EARSHOT)) effects.notes(p.x, p.y + 2, p.z, 8);
+          }
           for (const [by, on, w] of state.outs) {
             addFeed(by, on, w);
             const p = state.players.find((q) => q.id === on);
@@ -2551,13 +3324,39 @@ export const game: ClientGame<State, Action> = {
             slack = { x: 0, y: 0, z: 0 };
           } else if (!active && self) {
             self = null;
-            if (document.pointerLockElement) document.exitPointerLock();
+            // Out of a game with others, you'll be back as a ghost in a moment, so the mouse stays locked.
+            if (document.pointerLockElement && (solo || state.phase !== 'play')) document.exitPointerLock();
           } else if (self) {
             const { x, y, z } = self.body;
             self.correct(mine, now - lag);
             slack.x += x - self.body.x;
             slack.y += y - self.body.y;
             slack.z += z - self.body.z;
+          }
+          // Back as a ghost: float about until the game ends.
+          const haunting = mine.ghost && !!arena && (state.phase === 'play' || state.phase === 'done');
+          if (haunting && !ghostSelf) {
+            ghostSelf = new GhostSelf(arena!, mine);
+            ghostMode = 'float';
+            ghostSince = now;
+            watching = null;
+            slack = { x: 0, y: 0, z: 0 };
+            slimeRang = true;
+          } else if (!haunting && ghostSelf) {
+            ghostSelf = null;
+          } else if (ghostSelf) {
+            const { x, y, z } = ghostSelf.body;
+            ghostSelf.correct(mine, now - lag);
+            slack.x += x - ghostSelf.body.x;
+            slack.y += y - ghostSelf.body.y;
+            slack.z += z - ghostSelf.body.z;
+          }
+          if (mine.ghost) {
+            // We may have just dropped a gift, so wait for the server to say when the next one's ready.
+            if (mine.gift > 0 || now >= giftReadyAt) giftReadyAt = now + mine.gift * 1000;
+            // Slime recharges after we fly into someone, which only the server knows.
+            if (mine.slime > 0 && now >= slimeReadyAt) slimeRang = false;
+            slimeReadyAt = now + mine.slime * 1000;
           }
           if (mine.weapon !== serverWeapon) {
             // Picking up a new weapon switches to it.
@@ -2626,6 +3425,7 @@ export const game: ClientGame<State, Action> = {
 
         const seconds = Math.ceil(state.clock);
         if (before && state.phase === 'ready' && seconds <= 3 && seconds >= 1 && Math.ceil(before.clock) !== seconds) sounds.play('tick');
+        updateAwards(state);
         const [main, sub] = bannerText(state);
         setText(bannerMain, main);
         setText(bannerSub, sub);
@@ -2641,6 +3441,7 @@ export const game: ClientGame<State, Action> = {
         scene.environment?.dispose();
         disposeAll(scene);
         disposeAll(handScene);
+        pipeline?.dispose();
         renderer.dispose();
         renderer.forceContextLoss();
         wrap.remove();

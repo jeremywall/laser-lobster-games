@@ -43,13 +43,13 @@ export const PIGEON_GUST_REACH = 32;
 /**
  * How fast the gust pushes you when you're right next to it, fading to nothing at
  * PIGEON_GUST_REACH. It dies away like the sasquatch's knock back: up close you slide about
- * PIGEON_GUST / SQUATCH_SHOVE_FADE (3.6) units.
+ * PIGEON_GUST / SQUATCH_SHOVE_FADE (12) units, and from the street below its roof several.
  */
-export const PIGEON_GUST = 18;
+export const PIGEON_GUST = 60;
 /** How many pickups it drops when it panics, and how likely each kind is. */
 export const PIGEON_LOOT = 6;
 export const PIGEON_LOOT_KINDS: [PickupKind, number][] = [
-  ['health', 3], ['shield', 3], ['armor', 2], ['shotgun', 1], ['sniper', 1], ['rpg', 1], ['flame', 1],
+  ['health', 3], ['shield', 3], ['armor', 2], ['shotgun', 1], ['sniper', 1], ['rpg', 1],
 ];
 /** How far out from the wall the loot lands. */
 const LOOT_OUT = 3;

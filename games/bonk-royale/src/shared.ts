@@ -1,6 +1,7 @@
 /** Everything the server and the browser must agree on. */
 
 import type { MapKind } from './arena.ts';
+import type { Award } from './awards.ts';
 
 export const TICK_MS = 50;
 export const MAX_HP = 100;
@@ -33,11 +34,24 @@ export const SPECS: Record<WeaponId, WeaponSpec> = {
   flame: { name: 'Flamethrower', every: 0.05, damage: 5, pellets: 1, spread: 0.22, range: 18 },
 };
 
+/**
+ * Aiming, by holding L2 on a controller: the gun comes up to your eye, you walk at this share
+ * of your usual speed, and shots wander only this share as far and kick up only this share as much.
+ */
+export const AIM_WALK = 0.5;
+export const AIM_STEADY = 0.4;
+
+/** How far a weapon's shots wander, in radians, aiming or not. */
+export function spreadOf(spec: WeaponSpec, aiming: boolean): number {
+  return aiming ? spec.spread * AIM_STEADY : spec.spread;
+}
+
 export const ROCKET_SPEED = 45;
 export const BLAST_RADIUS = 5.5;
 
-export type PickupKind = 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor';
-export const PICKUPS: PickupKind[] = ['shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor'];
+/** A 'gift' is the small health pack a ghost drops (see ghost.ts). Only ghosts leave them. */
+export type PickupKind = 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift';
+export const PICKUPS: PickupKind[] = ['shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift'];
 /** How much a health, shield, or armor pickup gives. */
 export const BOOST = { health: 40, shield: 25, armor: 25 } as const;
 
@@ -49,6 +63,26 @@ export const CHOICE_NAMES: Record<Choice, string> = {
 };
 
 export type Phase = 'pick' | 'ready' | 'play' | 'done';
+
+/** How long the `done` phase shows the result, in seconds, when there are no awards. */
+export const DONE_SECONDS = 7;
+/** Into the `done` phase, the first award card pops in this many seconds in, just after the result. */
+export const AWARDS_AFTER = 0.4;
+/** Then each next card pops in this much later, so five take well under a second. */
+export const AWARD_POP = 0.15;
+/** With awards, the `done` phase is this much longer, so there's time to read them all. */
+export const AWARDS_READ = 5;
+/** How long the `done` phase lasts with this many awards. */
+export const doneSeconds = (awards: number) => DONE_SECONDS + (awards > 0 ? AWARDS_READ : 0);
+/**
+ * How many of the `count` award cards are showing, `clock` seconds before the end of a `done`
+ * phase: none at first, then one more every AWARD_POP seconds until they all are.
+ */
+export function awardsShown(clock: number, count: number): number {
+  const into = doneSeconds(count) - clock - AWARDS_AFTER;
+  if (count === 0 || into < 0) return 0;
+  return Math.min(count, Math.floor(into / AWARD_POP) + 1);
+}
 
 export interface PlayerView {
   id: string;
@@ -79,6 +113,20 @@ export interface PlayerView {
   seen: number;
   /** 0 dry, 1 being washed along by the tsunami, 2 tumbling where it dumped them. Unless dry, they can't walk or jump. */
   washed: number;
+  /** Knocked out and back as a ghost, floating about (see ghost.ts). Never `alive`. */
+  ghost: boolean;
+  /** As a ghost, seconds until they can next drop a gift: 0 when they can. */
+  gift: number;
+  /** As a ghost, seconds until they can next slime someone: 0 when they can (and they glow brighter green). */
+  slime: number;
+  /** Still in, seconds until ghosts can slime them again: 0 when they can. They drip, then shimmer, meanwhile. */
+  slimed: number;
+  /** The dance they're doing (1 to DANCES.length, see dances.ts), or 0. */
+  dance: number;
+  /** Sprinting right now (see sprint.ts). */
+  sprinting: boolean;
+  /** How full their sprint bar is, 0 to 1. */
+  sprint: number;
 }
 
 export interface Zone {
@@ -225,6 +273,14 @@ export interface State {
   cracks: [number, number, number][];
   /** Chickens that vanished in a puff of feathers this tick: [x, y, z]. */
   puffs: [number, number, number][];
+  /** Ghosts that slimed someone this tick: [ghost, who]. Their screen is covered in slime for SLIME_SPLAT. */
+  slimes: [string, string][];
+  /** Ghosts that dropped a gift this tick. */
+  gifts: string[];
+  /** Dances that started this tick: [who, dance]. Everyone near hears a little tune and sees a burst of music notes. */
+  dances: [string, number][];
+  /** The round's funny awards, once it's `done` (see awards.ts); empty before then. */
+  awards: Award[];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */
@@ -239,9 +295,19 @@ export type Action =
   /**
    * `move` is [x, z] across the ground, never longer than 1. `aim` is [yaw, pitch].
    * `view` is the server time, in `at` units, that the player's screen was showing.
+   * `aiming` is holding the gun up (L2): slower walking, steadier shots.
+   * `sprint` is asking to sprint: the server decides whether they are (see sprint.ts).
    */
-  | { move: [number, number]; aim: [number, number]; fire: boolean; n: number; view: number }
+  | {
+    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; sprint?: boolean; n: number; view: number;
+    /** As a ghost: -1 floats down, 1 floats up. */
+    rise?: number;
+  }
+  /** As a ghost: drop a gift. */
+  | { gift: true }
   | { press: 'jump' }
+  /** Start a dance (1 to DANCES.length, see dances.ts), or 0 to stop. */
+  | { dance: number }
   | { weapon: number };
 
 /** The way a yaw and pitch point. A yaw of 0 faces +z. */

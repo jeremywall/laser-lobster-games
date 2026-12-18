@@ -1,0 +1,1970 @@
+# Bonk Royale X
+
+Bonk Royale HD rebuilt on Babylon.js, with even fancier graphics. Best on a computer.
+
+**Bonk Royale X is a copy of Bonk Royale HD** (`games/bonk-royale-hd`, copied at its 1.1.0)
+with the drawing moved from three.js to Babylon.js 9.38.1. Issue #172 asked for the port, using
+Babylon's features to look better. The server, rules, maps, events, bots and sounds are HD's,
+unchanged; everything below "What X adds" is carried over from HD's design doc, with the drawing
+parts brought up to date. The games are separate now: a change to one doesn't change the others.
+Its card is cyan and deep purple with a 💎, and it was added on 2026-12-17.
+
+**Bonk Royale HD has since been merged into Bonk Royale** (issue #215): HD's three.js graphics
+are now Bonk Royale's High quality level (see "Quality levels" in
+`games/bonk-royale/DESIGN.md`), and `games/bonk-royale-hd` is gone. Where this doc says "HD", it
+means Bonk Royale HD as it was when X was copied and compared, which is Bonk Royale at High now.
+X stays a separate game on Babylon.js. Its tagline in the game browser still says it's HD
+rebuilt, which is where it came from.
+
+## What X adds
+
+All of it is in how things are drawn; nothing about the rules changed.
+
+- **Babylon.js** (`src/engine.ts`): the scene is right-handed, so the game's three.js-style
+  maths carries over unchanged. `engine.ts` holds the building blocks: `Geo`, a shape that can be
+  moved about before it becomes a mesh, the materials, and textures drawn on canvases.
+- **Materials** are physically based (PBR) all through, so metal, glass, car paint, water and
+  plastic each catch the light their own way. Things that glow brighter than white (flashes,
+  fire, tracers, lasers, lamps) are unlit PBR (`shine()`), 4 times brighter than white (`GLOW`).
+- **Ambient occlusion** (SSAO, `pipeline.ts`): corners, creases and the ground under things
+  darken, so everything sits in the world rather than floating on it.
+- **Finishing each frame** (`pipeline.ts`): a high-range picture with each edge smoothed by 4
+  samples (`EDGE_SAMPLES`); bloom on the brightest parts; ACES film tone mapping; richer colours
+  and a touch more contrast (`SATURATION`, `CONTRAST`), warm light and cool shadows (colour
+  curves); a faint moving grain, sharpening, a vignette (`VIGNETTE`), and colours splitting a
+  hair at the very edges of the screen.
+- **Shadows:** cascaded shadow maps (2 cascades of 2048, `SHADOW_CASCADES`, `SHADOW_SIZE`)
+  covering 160 units (`SHADOW_REACH`), sharp up close and wide far off.
+- **Reflections:** a reflection probe sees the sky and clouds once, and everything shiny
+  reflects it. On the Island the sea is a live mirror (`MirrorTexture`), rippled by the waves,
+  so the island, its trees, players and the pirate ship show in it.
+- **Sky:** HD's per-pixel sky (blue overhead, pale at the horizon, a warm haze and a glowing
+  sun) as a Babylon shader, with HD's 30 lit clouds.
+- **Wind** (the `Sway` material plugin in `world.ts`): tree tops and grass tufts sway on the
+  graphics card, as in HD.
+- **Light from fire:** muzzle flashes and blasts light up what's round them with 2 real lights
+  (`FLASH_LIGHTS` in `client.ts`; HD has 4), always there and dark when not in use, so shaders
+  are never rebuilt mid-fight.
+- **Everything else** from HD carries over: twice the texture pixels (`TEXTURE_SCALE`), thick
+  grass drawn out to 95 units, the sea's second ripples and its washing foam.
+
+### Keeping it fast
+
+Babylon spends more of the computer's time on each mesh than three.js does, so X is built to
+draw few of them. These are the rules; break one and a laptop loses many frames a second.
+
+- **No `renderListPredicate`.** Babylon runs it every frame, and every mesh it lists marks its
+  materials as changed, so every material rebuilt its shader every frame. Shadows and the sea
+  mirror use `meshList()` (`engine.ts`), a list kept in step every 30 frames.
+- **Models are baked** (`bake` and `bakeEach` in `engine.ts`). A model is built from simple parts
+  as in HD; then the parts on each joint are merged into one mesh, shared by every copy of that
+  model, and each copy gets an instance of it. Parts in a plain paint all share one material,
+  `painted`: their colour is kept in the mesh's vertex colours, and their metalness and roughness
+  in a `paintFinish` vertex attribute, which the `Finish` material plugin reads in place of the
+  material's own. A player is 15 meshes. Parts that move on their own (googly
+  pupils, the sasquatch's mouth, the UFO's bulbs) are marked with `moving()` and kept apart.
+- **Shared materials are frozen**, and so is every material of the map except the sea, its foam
+  and the swaying ones, so Babylon doesn't check them again each frame.
+- **The scene's performance priority is "intermediate"**: Babylon skips work it can tell hasn't
+  changed, doesn't clear the picture (the sky covers it), and doesn't pick under the pointer.
+- **Shadows are redrawn every other frame** (`SHADOW_EVERY`). Pickups and pads cast none.
+- **The awards draw nothing in 3D:** they're an HTML card over the game, with no blur behind
+  it (`backdrop-filter` over the canvas would cost every frame).
+- **Dances add at most two draws:** a dancer is the same baked player with its joints turned,
+  and the music notes are two meshes of copies, not a sprite each (see "How it's built").
+- **Ghosts are baked** like people, share one frozen material per colour, and cast no shadow;
+  a gift's purple flash borrows an always-on flash light (see "X, kept fast" under "How it's built").
+- **The map's chunks are 210 units** (HD: 105), so the map is 4 chunks and fewer draws.
+- **Pickups are drawn out to 75 units** (`PICKUP_SHOW`; HD: 110).
+- **No screen-space reflections, glow layer or sun shafts.** Each was tried and drew the whole
+  scene again, for little you'd notice.
+- **A device that can't keep up eases off** (`easeOff` in `client.ts`, `dropMirror()` in
+  `world.ts` and `ease()` in `pipeline.ts`), one step every few slow seconds: on the Island, the
+  sea stops mirroring the island and reflects only the sky; then ambient occlusion off; then 1
+  edge sample with FXAA in place of 4; then grain, sharpening and colour splitting off; then
+  fewer pixels, down to 0.6 a screen pixel. It waits 6 s after a map is built (`SETTLE_MS`), while
+  shaders compile, and ignores one-off hitches over 0.2 s.
+- **It remembers how far it eased** (`EASE_KEY`, `bonk-royale-x-ease` in the browser's
+  storage), and the next map starts there, so a slow device doesn't stutter through the first
+  seconds of every round. It only ever eases further; clearing the site's data resets it.
+- **What costs what** (measured on an Intel Iris Xe laptop, in each frame's drawing time): the
+  sea mirror about 12 ms, ambient occlusion about 6 ms, shadows about 1.5 ms, bloom about 1 ms;
+  fewer pixels, cheaper shadow maps and the grain, sharpening and colour splitting, nothing you
+  could measure. Each costly one draws the whole scene again. The two flash lights are always
+  on: switching a light on or off makes Babylon rebuild every material's shaders.
+
+| File | Name | Value |
+|---|---|---|
+| `pipeline.ts` | `EDGE_SAMPLES` / `MOST_SHARPNESS` | 4 / 2 |
+| `pipeline.ts` | `BLOOM_THRESHOLD` / `BLOOM_WEIGHT` / `BLOOM_KERNEL` | 1.1 / 0.35 / 64 |
+| `pipeline.ts` | `VIGNETTE` | 1.4 |
+| `pipeline.ts` | `SATURATION` / `CONTRAST` / `EXPOSURE` | 14 / 1.08 / 1.05 |
+| `pipeline.ts` | `AO_STRENGTH` / `AO_RADIUS` / `AO_SAMPLES` | 1.1 / 1.6 / 8 |
+| `world.ts` | `SHADOW_SIZE` / `SHADOW_REACH` / `SHADOW_CASCADES` / `SHADOW_EVERY` | 2048 / 160 / 2 / 2 |
+| `world.ts` | `MIRROR_SHARPNESS` (the sea mirror's share of the screen's pixels) | 0.5 |
+| `world.ts` | `LEAF_SWAY` / `GRASS_SWAY` (units at the tips) | 0.16 / 0.08 |
+| `world.ts` | `FOAM_WASH` (share of the foam's width) | 0.12 |
+| `world.ts` | `CHUNK` | 210 |
+| `textures.ts` | `TEXTURE_SCALE` | 2 |
+| `client.ts` | `GLOW` / `FLASH_LIGHTS` | 4 / 2 |
+| `client.ts` | `PICKUP_SHOW` | 75 |
+| `client.ts` | `SETTLE_MS` | 6000 |
+
+Bonk Royale was Levi's idea: a first-person battle royale (three.js; X is Babylon.js). The graphics lean realistic (brick,
+glass, grass, shiny cars) but stay silly: everyone has googly eyes and a goofy hat, and rubber
+ducks turn up in odd places. 1 to 8 players, with bots. It was first called No Reload Rumble.
+Like Bonk Royale, it's tagged Shooter and Action in the game browser (`src/manifest.ts`).
+
+Its version is in `package.json`, read by `src/manifest.ts`. The game browser shows it in the
+game's details panel, and it's beside the game's name at the top while playing.
+
+## A game
+
+| Phase | How long | What happens |
+|---|---|---|
+| `pick` | Up to 12 s | Everyone votes for a map. It ends 1.2 s after the last vote. |
+| `ready` | 5 s | "Dropping in… 5". Everyone floats down by parachute and can steer. Nobody can shoot. |
+| `play` | Until one is left, at most 360 s | Fight. The zone shrinks in stages. |
+| `done` | 7 s, or 12 s with awards | The winner and your place, with the funny awards as cards under it (see "Awards"), then back to the lobby. |
+
+- **Winning:** the last one standing wins. If the last two are knocked out on the same tick,
+  they share it. If time runs out, whoever has the most health, shield and armor left wins,
+  and ties share.
+- **Alone:** with one player it's about surviving. The game ends when you're knocked out or
+  time runs out, and you win if you're still standing.
+- **Aliens** never count as standing, and knocking them out doesn't count toward winning
+  (see "The UFOs").
+- **The sasquatch** never counts as standing either (see "The sasquatch").
+- **The giant pigeon** never hurts anyone, never counts as standing, and scaring it off isn't a
+  knockout (see "The giant pigeon").
+- **The pirate ship** never counts as standing, and a cannonball knockout is nobody's (see "The
+  pirate ship").
+- **The tsunami** never hurts anyone, never counts as standing, and never ends the game (see
+  "The tsunami").
+- **The kraken** never counts as standing, pulling a tentacle back isn't a knockout, a slam
+  knockout is nobody's, and it never ends the game by itself (see "The kraken").
+- **Garden gnomes** never count as standing, popping one isn't a knockout, and a gnome knockout
+  is nobody's (see "The gnome uprising").
+- **The chicken rain** never counts as standing, chickens can't be hurt, and an egg knockout is
+  nobody's (see "The chicken rain").
+- **The disco storm** only heals, never ends the game by itself, and doesn't change who wins
+  beyond the health and shield it gives (see "The disco storm").
+- **Low gravity** changes how everyone moves for a while, but never hurts anyone or ends the game
+  (see "Low gravity").
+- **Ghosts** (players already knocked out) never count as standing and never change who wins
+  (see "Ghosts").
+
+## Awards
+
+Carried over from Bonk Royale (#193) by #196, with the same rules, numbers, sound and look. The
+awards are an HTML card over the game, like the banner and the vote, so they look the same in all
+three games. It draws nothing in the 3D scene (no meshes, lights or materials), and its dimmed
+background is a plain see-through gradient with no blur, so it doesn't slow a laptop (see "Keeping
+it fast").
+
+At the end of a round with at least two players (bots count), 3 to 5 funny awards show as small
+cards in a row under the result, all at once, so everyone can read them at their own pace. Each
+card shows a big emoji, the title, the player's name in their colour ("(you!)" if it's you), and
+the number behind it. They pop in one after another, just after the result: the first 0.4 s in
+(`AWARDS_AFTER`), then one every 0.15 s (`AWARD_POP`), each with a little pop and a ding, so all
+five are up within a second. They stay until the round ends. With awards, the `done` phase is 5 s
+longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
+
+- **Fitting the screen:** the cards wrap onto more rows when they don't fit across (two rows of
+  three on a phone held upright), and they and their text are sized with `vmin`, so they're
+  readable on a phone, a tablet, a Chromebook and a TV. On a round with awards the result sits a
+  little higher (12% from the top instead of 22%) to leave them room.
+- **No skipping:** nothing cycles, so there's nothing to skip; taps, keys and buttons on the end
+  screen do what they always do.
+- **The server picks them** when the fight ends (`pickAwards` in `awards.ts`) and sends them in
+  every `done` state as `awards`, so every screen shows the same ones. Solo games have none.
+
+| Award | Earned by | Needs |
+|---|---|---|
+| 🏆 Bonk Master | the most knockouts | 1 |
+| 🐙 Kraken Snack | knocked out by the kraken (the number is how many slams they took) | — |
+| 🐔 Chicken Magnet | hit by the most eggs from the chicken rain | 1 |
+| 👽 Alien Hunter | the most aliens knocked out | 1 |
+| 🎯 Sharpshooter | the longest-range hit on someone, in metres | 30 m (`SHARP_RANGE`) |
+| 🟢 Slime Time | the most players slimed as a ghost | 1 |
+| 🦶 Bigfoot's Buddy | swiped by the sasquatch the most | 1 |
+| 🏄 Surf's Up | washed along by the tsunami the most | 1 |
+| 🍄 Gnome Popper | the most garden gnomes popped | 1 |
+| 💨 Speed Run | the first one knocked out ("It happens to the best of us!") | — |
+| 🪂 Frequent Flyer | the most bounce pads; or, if nobody used one, the most seconds off the ground | 1 pad, or 4 s (`GLIDER_AIR`) |
+| 🛡️ Tank | the most damage taken by someone still standing at the end; or, if nobody qualifies, the most shield and armor picked up (the chest's armor counts) | 60 damage (`TANK_TAKEN`), or 50 gear (`ARMORED_GEAR`) |
+| 🏃 Marathon | the furthest walked, in metres (on the ground, under your own steam) | 80 m (`MARATHON_WALK`) |
+| 🎁 Secret Santa | the most ghost gifts dropped | 1 |
+| 🙈 Pacifist | the fewest shots fired by someone who lasted at least 40 s and half the fight; the longest-lasting wins a tie | at most 30 shots (`PACIFIST_SHOTS`) |
+
+- **Picking:** the table is in order of how notable each award is. Each goes to whoever did it
+  most; ties go to players before bots, then to whoever joined first. Going down the table, an
+  award is given only if its winner hasn't got one yet, up to 5 (`AWARDS_MOST`). If that's fewer
+  than 3 (`AWARDS_FEWEST`), the rest of the table is given out in order, doubling up, until there
+  are 3 or there's nothing left. An award never goes to someone who didn't do it most. They're
+  shown in the table's order.
+- **Counting:** `Match` keeps a `Tally` for each player (`awards.ts`) during the fight: pads, air
+  time, eggs, slams, aliens, gnomes, longest hit (the shooter's distance from who they hit, for
+  rockets when it blows up), damage taken (before shields and armor, the zone too), gear, metres
+  walked, shots (a shotgun blast is one, a flamethrower puff is one), seconds lasted, players
+  slimed, gifts, washes and swipes.
+
+## The vote
+
+- **Choices:** City, Island, Suburbs, Forest, or Random.
+- **Picking:** the most votes wins. A tie is broken at random, and Random picks one of the four.
+  Nobody voting picks at random too.
+- **Voting:** click or tap a map, or press 1–5. The arrows or Q and E move along the maps, and
+  Enter or Space votes. On a controller, L1 and R1 (or the d-pad) move and ✕ votes.
+- **Bots** vote at random 1–4 seconds in.
+
+## The maps
+
+Every map is built from its kind and a seed. Only those two numbers cross the network, and
+every browser builds the same map from them (`arena.ts`). Square maps are 420 × 420 units, and
+the island is round with its edge 200 units from the middle. (Before, they were 200 × 200 and
+96 out.)
+
+- **City:** a grid of ten streets each way with 9 × 9 blocks, one of them right in the middle.
+  Most blocks have buildings with alleys between them, tallest toward the middle of town, and
+  12 are plazas with a fountain, trees, crates and benches. There are about 80 parked cars to
+  hide behind, crates along the roads, and a row of shops around the edge.
+- **Suburbs:** six streets and five avenues lined with houses facing the road. There are
+  sheds, hedges, and trees in the yards, low fences between back yards that you can hop over,
+  and cars along the curb. A few lots are empty and have trees instead. About half the houses
+  have a garden gnome on the front lawn or out the back (about 110–130 a map). They're just for
+  show, and nothing bumps into them, until the gnome uprising.
+- **Forest:** about 1,100 pines and leafy trees, with rocks, logs, cabins, a clearing in the
+  middle and four smaller ones further out, all over rolling hills (see "Hills").
+- **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
+  to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
+  red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
+- **Hills:** the Island and the Forest have hills; the City and the Suburbs stay flat. Each map
+  gets its own from its seed, like everything else, and everything else stands on them. Each hill is round and smooth, highest
+  in the middle and easing off to nothing at its edge (`Hill` and `groundAt` in `arena.ts`). The
+  Island has 9, 26–50 units across their radius, kept 8 inside the grass so the sand and beach
+  stay flat; the Forest has 16, 26–58, kept 12 from the edge so the low wall round it stays on
+  flat ground (`HILLS`). Each is its radius times 0.1–0.19 high (`HILL_STEEP`), so the
+  tallest are about 10, and they can run into each other but never pile up into one mountain
+  (`HILL_APART`). Huts, cabins, rocks, crates and logs only go where the ground under them is
+  within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
+  point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
+  that's flat across them.
+- **Pickups:** every map has 160 pickup spots out in the open, at least 9 units apart.
+- **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
+  come from the seed like everything else, placed after the rest of the map so adding them moved
+  nothing. Each is in the open, at least 20 units from the edge, at least 50 from the next pad
+  (`PAD_SPREAD`), with nothing solid within 5 units of its 4-unit square and no tree trunk
+  within about 7 of its middle (`PAD_ROOM`), so nothing hangs over it. No pickup sits on one. See
+  "Bounce pads" below.
+
+## Rules
+
+### Moving
+
+- **Walking:** 9 units a second.
+- **Jumping:** high enough to get onto a crate or car, or over a fence (up to about 1.6).
+- **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
+  edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
+- **Landing** never hurts, from any height.
+- **Hills:** you walk up and down them at the same speed as on the flat, with your feet on the
+  ground the whole way, so you can jump from anywhere on a slope. Hills block shots and hide
+  people behind them, so the top of one sees further and the far side is cover.
+- **Low gravity** makes jumps about 3 times as high, and slower to come down (see "Low gravity").
+
+### Sprinting
+
+You can sprint in short bursts, limited by a sprint bar (`sprint.ts`). The controls work like a
+console battle royale's (see "Controls").
+
+- **Speed:** 13.5 a second (`SPRINT_SPEED`), 1.5 × walking.
+- **The bar:** a full bar lasts 4 s of sprinting (`SPRINT_LASTS`). It drains only while you're
+  actually sprinting.
+- **Refilling:** it starts refilling 0.75 s after you stop sprinting (`SPRINT_REST`), and goes
+  from empty to full in 6 s (`SPRINT_REFILL`).
+- **A partial bar:** you can sprint any time the bar isn't empty, and a partly refilled bar gives
+  a shorter sprint. When it runs out you drop back to walking, with a puff of breath, until you
+  let go of sprint and press it again.
+- **Forwards only:** sprint speeds up moving forwards and forwards-diagonally: within about 55°
+  of where you face (`SPRINT_FORWARD`), with the stick pushed at least 0.3 (`SPRINT_MOVING`).
+  Sideways and backwards stay at walking speed and don't drain the bar.
+- **Can't start:** while aiming (L2), floating down (at the start or after a bounce pad), dancing,
+  being washed along by the tsunami, or as a ghost.
+- **Stops it:** firing, or starting to aim. Holding Shift, the sprint carries on once you stop;
+  a controller's L3 sprint has to be clicked again.
+- **Doesn't stop it:** jumping. A jump mid-sprint keeps the sprint's speed in the air.
+- **Ghosts** float a bit faster than sprinting (see "Ghosts"), so sprinting slows a ghost down
+  but doesn't escape one.
+- **The bar on screen:** a thin yellow bar under Health. It only shows while it's draining or
+  refilling, fades out once it's full, and flashes red while it's empty.
+- **Feel:** while you sprint the view widens by 6° (`SPRINT_FOV`), the gun in your hands bobs
+  faster, you hear quick footsteps, and a light puff of dust kicks up at your feet. Everyone sees
+  sprinters take longer strides with a bigger arm swing, lean forward, and kick up dust.
+
+### Bounce pads
+
+A bright pink trampoline with yellow springs, a glowing ring round it, and a faint pink beam of
+light above it so you can spot it from far away. Pads show on the minimap as pink dots.
+
+- **The launch:** walk (or jump) onto a pad, within 1.7 units of its middle (`PAD_RADIUS`),
+  and it throws you straight up at 36 units a second (`LAUNCH`). You top out about 27 units up,
+  a little under the drop's 34. The mat squashes and springs back, and it goes "boing".
+- **The parachute** opens by itself just before the top, once you're rising slower than 3 units a
+  second (`CHUTE_OPENS`). It's the drop's parachute: you fall no faster than 7 a second
+  (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
+  5–6 s in the air, so you can glide 40–50 units, straight over buildings, fences and trees.
+- **Landing** packs the parachute away, with no damage, and you're back to normal.
+- **Cooldown:** after you land from a glide, a pad waits 1 s (`PAD_COOLDOWN`) before it throws
+  you again, so you can step off if you land on one. Stand on it longer and up you go again.
+  A normal jump onto a pad doesn't wait.
+- **When:** pads only work during the fight, not while everyone's dropping in. They work for
+  players and bots alike.
+- **Shooting while gliding** is allowed, and you can be shot. Mid-fight, a bounce is a way to
+  escape or to get the drop on someone, and shooting down from the sky is fun. It's fair
+  because someone gliding is easy to hit: they fall slowly and steadily, can't jump or dodge
+  up and down, and stand out against the sky under a big parachute. At the drop nobody can
+  shoot, because the fight hasn't started.
+- **Pickups** can't be grabbed while gliding, same as at the drop.
+- **Low gravity** throws you about twice as high, about 54 up (see "Low gravity").
+
+### Weapons
+
+Everyone starts with the SMG. Ammo never runs out and there's no reloading: how often you can
+shoot is the only limit. Pressing R just says so.
+
+| Weapon | Shots | Damage | Spread | Reach | Notes |
+|---|---|---|---|---|---|
+| SMG | 10 a second | 8 | 0.035 rad | 70 | |
+| Shotgun | 1 every 0.85 s | 8 pellets × 11 | 0.09 rad | 30 | Pellets lose up to half their damage with distance. |
+| Sniper | 1 every 1.2 s | 90 | none | 260 | Right mouse or Z zooms. |
+| RPG | 1 every 1.4 s | Up to 85 | none | 200 | The rocket flies at 45 a second and blows up on walls, the ground, or people. The blast reaches 5.5 units and does 40% at its edge. |
+| Flamethrower | 20 times a second | 5 | 0.22 rad cone | 18 | Burns everyone in the cone who isn't behind a wall. Archived: see below. |
+
+- **The flamethrower is archived.** Nothing hands it out: it isn't a map pickup, pigeon loot,
+  an alien drop or in the pirates' chest, and its weapon slot stays hidden unless you have it.
+  Its code (firing, flames, sound, bots using it) is all still there, so it can come back by
+  adding it to those lists again (`arena.ts`, `PIGEON_LOOT_KINDS`, `DROP_WEAPONS`,
+  `CHEST_WEAPONS`).
+- **Hitting people:** shots hit a standing cylinder 0.75 units wide from the feet to just over
+  the head. It's a little generous, so hits feel fair.
+- **Delay:** shots are checked against where people were on the shooter's screen, up to
+  0.35 s back (see "How it's built").
+- **Aiming (controller only):** holding L2 brings the gun up to the middle of the view and
+  narrows the view a little (to 80%). Your left arm comes up from below with it, and its hand
+  holds the front of the gun (each gun's `fore` spot, in `createGun`), dropping away again when
+  you let go. While it's up you walk at half speed (`AIM_WALK`), and
+  shots wander only 40% as far (`AIM_STEADY`: the SMG to 0.014 rad, the shotgun to 0.036 rad)
+  and kick the view up only 40% as much. The flamethrower's cone stays as wide. With the sniper,
+  L2 zooms the scope as well. The server slows you and steadies the shots; your browser does the
+  same for its own prediction.
+- **Your own rockets** never hurt you.
+- **Low gravity:** rockets fired then fly 1.5 times as far (300) before they blow up by themselves.
+
+### Where shots come from
+
+Arcs on a ring around the crosshair show which way nearby gunfire is coming from, so you can
+turn and react even when you can't see the shooter, or have the sound off (`incoming.ts`).
+
+- **What counts:** shots from other players and bots, rockets being fired, rocket blasts,
+  other people's flamethrowers, and alien lasers, fired within 60 units of you
+  (`INCOMING_RANGE`). Your own shots and blasts never count, and neither do the zone or the
+  sasquatch's swipes.
+- **Hits on you** always show, however far away the shooter is, as a thicker red arc
+  (`#ff2b2b`). Near misses are a thinner, soft amber arc (`#ffcf70`) (`INCOMING_COLORS`).
+- **Pointing:** each arc points at where the shot was fired from, or at the blast, and stays
+  pointing there as you turn and move. Straight up on the ring is ahead and straight down is
+  behind. A laser hit points back at where the laser was fired.
+- **Fading:** an arc stays full for 0.25 s (`INCOMING_HOLD`), then fades out by 1.2 s
+  (`INCOMING_FADE`). More fire from the same shooter keeps it fresh.
+- **Not flooding:** each shooter has one arc, so a stream of SMG fire is one marker, and each
+  alien's lasers are one too. A near miss doesn't turn a fresh red arc amber. There are never more
+  than 6 at once (`INCOMING_MOST`); the oldest goes first.
+- **When:** only while you're in and fighting, not while watching after you're knocked out.
+  The same with easy controls, touch and the mouse.
+
+### Health, shield and armor
+
+- **Health:** 100. At 0 you're knocked out: you vanish in a puff of smoke and drop your best
+  weapon and a health pack, which last 60 s. They're tossed out a little either side of you and
+  fall to the ground (or a roof) below, so someone knocked out in the air no longer leaves them
+  hanging there. In low gravity they float down slowly and land further out. Things aliens
+  drop fall too.
+- **Shield:** up to 50, blue. It takes hits first.
+- **Armor:** up to 50, gold. It soaks up half of what gets past the shield, until it runs out.
+- **The zone** goes straight through shield and armor.
+- **Alien lasers** hit shield and armor like any other shot.
+
+### Ghosts
+
+Players who are knocked out don't just watch: they come back as a ghost and can keep playing in a
+small, friendly way until the game ends (`ghost.ts`). It matters most for kids who go out early.
+
+- **Coming back:** 1.5 s after the puff of smoke (`GHOST_DELAY`), during which you watch as
+  before, you come back where you went out as a see-through, glowing cartoon ghost in your own
+  colour, with big eyes, an "oo" mouth and stubby arms. "👻 You're a ghost!" shows for 4 s, with
+  who knocked you out and your place.
+- **Floating:** the same controls as walking, at 1.1 × sprinting speed (`GHOST_SPEED`, about 14.85
+  a second): a bit faster than sprinting, so a ghost slowly gains on a sprinter and easily catches a
+  walker. It follows `SPRINT_SPEED`, so it stays just above it if that changes. Jump floats up and crouch floats
+  down, at 10 a second (`GHOST_RISE`), from 1 over the ground (`GHOST_LOW`, where you start, low
+  enough to fly into someone standing) up to 40 (`GHOST_HIGH`), so you can float over the map.
+  You go straight through walls, buildings and trees, and stay over the map (out to 20 past the
+  Island's shore, `GHOST_SEA`). Your view is from the ghost's eyes, 1.2 above it (`GHOST_EYE`); in
+  3rd person you see your own ghost from behind.
+- **Can't be hurt:** nothing hurts a ghost, the zone included. Ghosts don't block shots, aren't
+  chased or targeted by anything (bots, aliens, the sasquatch, gnomes, the pirates, the kraken,
+  chickens, the tsunami), and can't pick anything up or open the chest.
+- **Gifts:** one every 20 s (`GIFT_COOLDOWN`), on their own countdown. The first is ready as
+  soon as you're a ghost. A small wrapped present (purple with a gold ribbon and a green cross)
+  falls to the ground, or a roof, right below you. It's a health pack worth +20 (`GIFT_HEAL`; a
+  normal one is +40) that anyone still in can grab, bots included, like any drop, and it lasts
+  60 s.
+- **Sliming:** a ghost slimes a player by flying into them: the ghost's body (0.6 round its
+  middle, `GHOST_RADIUS`, and 1.6 tall, `GHOST_TALL`) overlapping someone still in, bots
+  included. No button: chasing them down is the game. The server works out the touches, so every
+  screen agrees on who was slimed.
+  - **What they get:** green, gooey slime splats across their screen and their view blurs for
+    1.5 s (`SLIME_SPLAT`), then it slides down and drips off; a wet squelch, for them and anyone
+    within 70 units; "🟢 Slimed! <name>'s ghost flew right into you!"; and their body is coated
+    in dripping green goo for 2 s (`SLIME_DRIP`), so others see who got slimed.
+  - **No damage:** slime never hurts and never counts as a knockout. It doesn't slow them or stop
+    them shooting, though it does stop a dance.
+  - **The ghost** hears a happy little whoosh and sees "👻 Slimed <name>!".
+  - **Recharge:** after sliming someone, that ghost waits 5 s (`SLIME_COOLDOWN`) before it can
+    slime anyone again. A ring at the bottom of the screen fills up until it's ready, then turns
+    green, pulses and says "Slime!", with a soft ding; under it, the gift's countdown, or the gift
+    button once it's ready. A ghost that's ready to slime glows a brighter slime green, for
+    everyone to see; while recharging it's in its own colour.
+  - **Not nonstop:** nobody can be slimed again, by any ghost, for 8 s after being slimed
+    (`SLIME_AGAIN`). Ghosts pass straight through them meanwhile, and they show a faint green
+    shimmer so ghosts know.
+  - Gifts and slime only work during the fight.
+- **Seeing them:** everyone sees ghosts, faded, bobbing gently, with "👻" and their name over
+  them (within the usual 60 units), so the players still in know who's floating around.
+- **Watching:** swapping (E or Q, the mouse wheel, R1 or L1, or the Watch button) switches to
+  watching the players still in, like before, and swapping again moves along. Jump or Fire (Space,
+  F or a click, ✕ or R2, the Jump button) goes back to floating, where you left your ghost.
+- **Bots** don't become ghosts, to keep things simple and fair. Nor does anyone in a game on their
+  own: there, being knocked out ends the game.
+- **Fair:** ghosts are never `alive`, so they never count as standing, can't win, and don't change
+  anyone's place. A gift is less than one health pack and slime does no damage, so ghosts can't
+  decide a game. There's no option to turn them off.
+
+### Dance emotes
+
+Short cartoon dances (`dances.ts`) to show off, celebrate and tease each other. They're just
+for fun: they never help or hurt anyone.
+
+- **The dances** (`DANCES`), each a 2 s loop (`DANCE_LOOP`):
+  1. 🐰 **Happy bounce:** hopping on every beat with arms up and waving, head bobbing.
+  2. 🤖 **Robot:** stiff moves that snap from pose to pose, arms and head turning opposite ways.
+  3. 🌀 **Spin:** a full twirl on one foot with arms out, then a pose.
+  4. 🕺 **Wiggle:** a floss-style wiggle, hips one way and arms the other, fast.
+- **Picking one:** open the dance wheel (B, the 💃 button, or d-pad ↑) and pick with 1–4, a
+  tap, a click, or the d-pad (↑ → ↓ ←). It shows the four dances with their key, and closes by
+  itself after 4 s (`WHEEL_LASTS` in `client.ts`) or on any other key. See "Controls".
+- **When:** during the fight and on the end-of-round screen, standing in it: not while floating
+  down, being washed along by the tsunami, knocked out, or as a ghost. The winner (and anyone
+  else still standing) can dance at the end. The award cards don't get in the way.
+- **While dancing:** the gun is put away and you can't shoot; pulling the trigger says "No
+  shooting while dancing! Move to stop. 💃". The dance loops until you move (pushing the stick
+  past 0.2, `DANCE_STOP_MOVE`), jump, get hit by anything that hurts, are slimed, or are washed
+  away. Picking another dance switches to it. Looking around doesn't stop it.
+- **Everyone sees it:** others see your body dance, with a burst of colourful music notes (♪ ♫)
+  over your head as it starts and another note every 0.5 s while you dance (`NOTE_EVERY`), and
+  hear a bouncy little tune if they're within 40 units (`DANCE_EARSHOT`).
+- **Camera:** in 1st person, dancing swings the camera round behind you (as in 3rd person) so you
+  can see yourself, and back to your eyes when you stop.
+- **The disco storm** still makes people out in it bob along (see "The disco storm"); that's
+  separate, and a dance emote takes over from it while you do one.
+- **When a dance stops** (for any reason), the next pose sets every turn of the arms, gun and head
+  again (including the arms' twist and the head's turn), so the body is exactly as if it had
+  never danced. A test in `dances.test.ts` checks it.
+
+### Pickups
+
+- **Kinds:** shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25). Ghosts drop gifts
+  (+20 health, see "Ghosts").
+- **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
+- **Leaving them:** you can't pick up a weapon you already have, or health, shield or armor
+  you're already full of.
+- **Coming back:** a pickup returns to its spot 30 s after someone takes it.
+
+### The zone
+
+The safe circle starts 305 units out from the middle, enough to cover every corner. It
+shrinks in stages, and its centre slides toward a random end point up to 74 units from the
+middle, so each circle fits inside the last. Each stage takes about 1.5 times as long as it
+used to, so the zone is gone after 315 s instead of 210 s.
+
+| Play time | What happens | Damage outside |
+|---|---|---|
+| 0–60 s | Waits | 0.75 a second |
+| 60–105 s | Shrinks to 158 | 0.75 a second |
+| 105–143 s | Waits | 1.5 a second |
+| 143–180 s | Shrinks to 84 | 1.5 a second |
+| 180–210 s | Waits | 2.5 a second |
+| 210–248 s | Shrinks to 34 | 2.5 a second |
+| 248–270 s | Waits | 5 a second |
+| 270–315 s | Shrinks to nothing | 5 a second |
+| After 315 s | Gone | 6.25 a second |
+
+### The UFOs
+
+A surprise alien invasion in about **1 game in 3** (`UFO_CHANCE`). Whether it comes, when, and
+how many UFOs it brings are picked at random when the map is built (`ufoMoment` and `ufoCount`
+in `invasion.ts`).
+
+- **How many:** 1 UFO (50%), 2 (35%) or 3 (15%) (`UFO_COUNTS`). They all arrive at the same
+  moment, and each one is on its own from then on.
+- **When:** at a random moment between 30 s and 180 s into the fight (`UFO_WINDOW`), so never
+  in the first 30 s, and never once the zone is small (its edge is still at least 84 units out by then).
+  An invasion comes at most once a game.
+- **Heads-up:** everyone hears a spooky wobbling whistle and sees "👽 UFO incoming!" (or
+  "👽 3 UFOs incoming!"), and the minimap shows a pulsing green saucer for each UFO. While
+  they're here, a green label under the zone timer says how many aliens are left in all, and
+  anyone an alien knocks out shows in the feed as "👽 An alien got …".
+- **Arriving:** each is a giant saucer, 18 units across with spinning coloured lights round its
+  rim. It flies in over 5 s from its own direction to hover 45 units up over a random open spot
+  inside the next safe circle. Each UFO's spot is at least 40 units from the others
+  (`UFO_APART`), so they cover different parts of the map. If the circle is too crowded for
+  that, it takes the furthest spot it found, and it may be nudged a few units off a building.
+- **Beaming down:** a glowing green beam comes on under each UFO, and one alien floats down
+  each beam every 0.6 s. One UFO brings 4 aliens with 1–2 people still in, 5 with 3–5, and 6
+  with 6 or more (`alienCount`). Each UFO after the first adds 60% of that, shared evenly
+  between them, and there are never more than 12 in all (`alienGroups`, `ALIEN_CAP`):
+
+  | People still in | 1 UFO | 2 UFOs | 3 UFOs |
+  |---|---|---|---|
+  | 1–2 | 4 | 3 + 3 | 3 + 3 + 3 |
+  | 3–5 | 5 | 4 + 4 | 4 + 4 + 3 |
+  | 6 or more | 6 | 5 + 5 | 4 + 4 + 4 |
+
+- **Leaving:** each UFO leaves on its own, once all its own aliens are knocked out, or 60 s
+  after it started beaming (`UFO_STAYS`). Its beam comes back on and any of its aliens left
+  float up into it. Then it flies away over 5 s, with a rising whoosh.
+
+**The aliens** are little green aliens with big heads, large black eyes, and a laser gun.
+
+- **Moving:** each chases the nearest person who has landed, bots included, at 65% of walking
+  speed (`ALIEN_SPEED`), so you can always outrun them. They take no sides. Within 9 units they
+  circle instead of coming closer. They step around things and hop over low things like bots do.
+- **Shooting:** at whoever they're chasing, if that person is within 50 units (`ALIEN_SIGHT`)
+  and not behind a wall. They wait 0.8–1.4 s after first seeing someone, then fire every
+  1–1.6 s. They aim a little ahead of anyone running (`ALIEN_LEAD`), and their aim wobbles by
+  up to 0.05 radians.
+- **Lasers:** glowing green bolts that do 10 damage each (`LASER_DAMAGE`, a little more than
+  an SMG bullet), fly at 26 units a second (`LASER_SPEED`, slow enough to sidestep) for up to
+  2.2 s, and stop at walls, trees and the ground. They don't hurt other aliens.
+- **Health:** 60 (`ALIEN_HP`), with no shield or armor, shown in a small bar over each head.
+  That's 8 SMG bullets, one close shotgun blast, one sniper shot, or one rocket. Every weapon
+  hurts them, and so does the zone.
+- **Knocked out:** they pop in a cartoon puff of green smoke and leave a pickup that lasts
+  60 s: health (30%), shield (30%), armor (20%), or a random weapon: shotgun, sniper or RPG (20%).
+- **Their size to shots:** the same cylinder as people, but 1.5 tall instead of 1.8.
+
+### The sasquatch
+
+A surprise monster in about **1 Forest game in 2** (`SQUATCH_CHANCE`). Other maps never have
+one. Whether it comes and when are picked at random when the map is built (`squatchMoment` in
+`sasquatch.ts`). It can't be knocked out, so the only answer is to run.
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`SQUATCH_WINDOW`).
+- **Where:** it steps out of the trees at an open spot inside the safe zone, as far from
+  everyone as it can find, and at least 40 units away if there's room (`SQUATCH_AWAY`).
+- **Heads-up:** everyone hears a deep roar and sees "🦶 Something big is in the woods…". It
+  stands and roars for 1.5 s (`SQUATCH_ROAR`), arms up, before it starts hunting. While it's out,
+  a brown "🦶 Sasquatch!" label shows under the zone timer, and the minimap shows it the whole
+  time as a brown footprint with a pulsing ring, so you can keep away from it.
+- **Looks:** a big, brown, hairy cartoon, about 3.9 tall (`SQUATCH_HEIGHT`, more than twice a
+  person's 1.8): broad shoulders with a hump of fur, a barrel chest, long thick arms down to its
+  knees, big hands and big flat feet, shaggy tufts, and googly eyes like everyone else. It runs
+  with a heavy, rolling lumber.
+- **Hunting:** it chases the nearest person still in who has landed, bots included, and finds
+  its way round trees, rocks and cabins with the same `findWay` as bots and aliens. It walks at
+  0.85 of a person's speed (`SQUATCH_SPEED`), so you can get away if you run and don't get
+  cornered.
+- **Mauling:** anyone within 2.7 units of its middle (`SQUATCH_REACH`) gets a big overhead swipe
+  for 45 damage (`SQUATCH_DAMAGE`); shield and armor take it as usual. Then it waits 1.5 s
+  before it can swipe again (`SQUATCH_SWIPE_EVERY`), so one catch isn't instant death; standing
+  still next to it, three swipes knock out someone with full health and nothing else. Each
+  swipe knocks you back about 2.8 units, away from it and a little up (`SQUATCH_SHOVE`,
+  `SQUATCH_SHOVE_UP`, `SQUATCH_SHOVE_FADE`), with a whoosh and a heavy thump.
+- **Can't be hurt:** bullets, shotgun pellets, sniper shots and rockets stop on it (so it shields
+  anyone behind it) and do nothing, and flames don't bother it. Each hit makes it flinch and
+  puffs a little tuft of fur, a dull thud plays, and "No effect!" pops up by your crosshair.
+  It's a cylinder 1.1 wide (`SQUATCH_RADIUS`) and 3.9 tall to shots, checked back in time like
+  people. The zone never hurts it.
+- **Losing interest:** if it chases someone for 12 s without landing a swipe
+  (`SQUATCH_BORED_AFTER`), it gives up on them for 10 s (`SQUATCH_BORED_FOR`) and goes after
+  the next nearest person, or ambles about inside the zone. Every swipe that lands resets that
+  clock.
+- **Staying in the action:** it won't chase anyone more than 8 units outside the safe circle
+  (`SQUATCH_ZONE_SLACK`), and if it ends up that far out itself it heads back to the middle of
+  the next circle.
+- **Knockouts:** someone it knocks out shows in the feed as "🦶 The sasquatch got …", and their
+  screen says "Knocked out by the sasquatch 🦶!". Nobody gets a knockout for it.
+- **Aliens:** if UFOs come in the same game, however many, the aliens and the sasquatch ignore
+  each other. Aliens only chase and shoot people, their lasers fly straight through the
+  sasquatch, and it only swipes people.
+
+### The giant pigeon
+
+A surprise visitor in about **1 City game in 3** (`PIGEON_CHANCE`). Other maps never have one.
+Whether it comes and when are picked at random when the map is built (`pigeonMoment` in
+`pigeon.ts`). It never hurts anyone: it just gets in the way, and it's worth scaring off.
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`PIGEON_WINDOW`).
+- **Where:** it lands on the edge of a building's roof, 6 to 32 tall (`PIGEON_ROOFS`), inside
+  the next safe circle (or the building nearest it, if the circle is too small for one). It
+  prefers a building within 70 units of someone still in (`PIGEON_NEAR`). It sits on the edge
+  that faces the middle of the next circle and has open ground below, facing out over the
+  street (`perchFor`).
+- **Heads-up:** everyone hears big wingbeats and a loud coo, and sees "🐦 A giant pigeon is
+  landing on a roof!". It swoops down over 4 s (`PIGEON_ARRIVE`) from 120 units behind its
+  roof and 50 up (`PIGEON_FLY_FROM`, `PIGEON_FLY_UP`). While it's here, a grey "🐦 Giant
+  pigeon! 100%" label under the zone timer shows how much more it takes to scare it off (it
+  counts down as it's shot),
+  and the minimap shows it the whole time as a grey bird with a pulsing white ring.
+- **Looks:** a cartoon pigeon 9 tall (`PIGEON_HEIGHT`, as tall as a small building): plump and
+  grey-blue, a shiny green and purple neck, black bars on its wings, pink feet and big googly
+  eyes. While it sits it puffs its chest and bobs its head as it coos.
+- **Cooing:** loud, and heard up to 110 units away, about every 2.6 s (see "Sounds").
+- **Flapping:** every 4–7 s (`PIGEON_FLAP_EVERY`) it lifts its wings for 0.6 s
+  (`PIGEON_FLAP_WARN`, so you can see it coming), then beats them down with a whump. The gust
+  blows everyone within 32 units of its middle (`PIGEON_GUST_REACH`, counting height) who isn't
+  behind a wall from it, away from it across the ground. Right next to it you're thrown about
+  12 units (`PIGEON_GUST`, fading like the sasquatch's knock back), less further out (about 4–6
+  from the street 15–20 away), and nothing past 32. A push that big is taken in short steps
+  (`SHOVE_STEP`), so it can't carry you through a wall. It never does damage, but it can blow
+  you off its roof (no fall damage) or well across the zone's edge. Anyone it blows sees "💨 Whoosh! Blown by the pigeon!".
+- **Scaring it off:** shots, shotgun pellets, rockets (their blast counts from the nearest bit
+  of it) and flames all scare it. It takes 400 (`PIGEON_HP`): about 5 s of SMG fire alone, or 5
+  sniper shots, much less with friends. Each hit ruffles its feathers, puffs a few loose ones
+  out, pops your damage number up, and plays your usual hit sound. It's a cylinder 3.2 wide
+  (`PIGEON_RADIUS`) and 9 tall to shots, checked back in time like people, and it stops shots
+  like a wall, so it shields anyone behind it.
+- **Panicking:** once it's scared enough it squawks, bursts into a cloud of feathers, and flaps
+  off forward and up over 4 s (`PIGEON_LEAVE`). Everyone sees "🐦 The pigeon panicked and
+  dropped its loot!". A pile of 6 pickups (`PIGEON_LOOT`) lands on the ground just below the
+  edge it sat on: health, shield, armor or a weapon, picked at random (`PIGEON_LOOT_KINDS`:
+  health 3, shield 3, armor 2, and shotgun, sniper and RPG 1 each, out of 11). They last 60 s like other drops.
+  Nobody gets a knockout for it.
+- **Leaving by itself:** if nobody scares it off, it flies away 60 s after landing
+  (`PIGEON_STAYS`), with a few calm wingbeats and "🐦 The pigeon flew away", and drops nothing.
+- **Flying:** while it swoops in it can be shot and scared like it's sitting; once it's
+  leaving, shots pass through it.
+- **Others:** if UFOs come in the same game, the aliens ignore it and their lasers fly through it.
+
+### The pirate ship
+
+A surprise visitor in about **1 Island game in 3** (`PIRATE_CHANCE`). Other maps never have one.
+Whether it comes and when are picked at random when the map is built (`pirateMoment` in
+`pirates.ts`).
+
+- **When:** at a random moment between 30 s and 120 s into the fight (`PIRATE_WINDOW`), while
+  the beach is still mostly inside the zone.
+- **Heads-up:** everyone hears a short sea-shanty sting and sees "🏴‍☠️ Pirate ship ahoy! Watch
+  out for cannonballs!". While it's circling, a dark "🏴‍☠️ Pirates!" label shows under the zone
+  timer, and the minimap shows it as a little brown boat with a black flag and a pulsing white
+  ring (pulled in to the map's edge, since it's out past it).
+- **Sailing:** it sails in from 340 out (`SHIP_FAR`) over 8 s (`SHIP_ARRIVE`), circles the
+  island 235 from the middle (`SHIP_ORBIT`; the shore is at 200), going round at 0.05 radians a
+  second (`SHIP_TURN`, about 12 units a second, half way round in its minute), for 60 s
+  (`SHIP_STAYS`), then rings its bell ("🏴‍☠️ The pirate ship is sailing away") and sails back out
+  over 8 s (`SHIP_LEAVE`). It's always out at sea: nobody can reach it, and shots don't touch it.
+- **Looks:** a cartoon pirate ship about 22 long, rocking on the waves: a round wooden hull with
+  a gold stripe, a cabin at the back with glowing windows, two masts with billowing cream sails,
+  three cannons a side, and a black flag with a white skull and crossbones that flaps at the top.
+- **Cannons:** while it circles, it fires a broadside every 1.5–2.5 s (`CANNON_EVERY`): 3 to 5
+  cannonballs at once (`CANNON_VOLLEY`), each with a puff of smoke from the side facing where it's
+  going, so about 100 come down in the minute it stays. They can land anywhere on the island, not
+  just the shore. The first of each broadside goes at someone within 20 of the treasure chest
+  (`CHEST_GUARD`), if anyone is. Otherwise each one goes at someone, wherever they are, 6 times in
+  10 (`CANNON_AIMED`), landing up to 4 from where they stood (`CANNON_MISS`), and the rest land at
+  random open spots spread evenly over the whole island. With nobody to aim at, they all land at
+  random. Nowhere is safe while it's here.
+- **Cannonballs:** each one flies for 2.6 s (`CANNON_FLIGHT`) in a high arc (`CANNON_ARC`, 22
+  above a straight line, plus `CANNON_LOFT`, 0.2 for every unit it travels, so shots across the
+  island go about 110 up), and a red ring with a cross shows where it will land the whole time,
+  filling in and pulsing faster as it comes down. It lands with a whistle, a blast like a small
+  rocket's and a spray of water and sand. The blast reaches 5 (`CANNON_BLAST`), doing 40
+  (`CANNON_DAMAGE`) right underneath and 40% of that at the edge, taken by shield and armor first
+  like any hit, and not through walls. Step out of the marker in time and it can't hurt you. A
+  knockout shows as "Knocked out by a cannonball 🏴‍☠️" and "🏴‍☠️ A cannonball got …", and nobody
+  gets a knockout for it.
+- **Treasure:** when it reaches its circle, it leaves a treasure chest on the sand, 172 from
+  the middle (`CHEST_RING`), on the side of the island nearest where the zone is heading, just
+  off where the ship arrives. Everyone sees "💰 The pirates left a treasure chest on the beach!".
+  It's a wooden chest with gold bands and coins peeking out, with a tall gold beam above it and
+  gold sparkles, and a gold box on the minimap. Walk into it to open it: you get a sniper or RPG
+  (`CHEST_WEAPONS`; one you haven't got, if there is one, and you switch to it) and
+  armor topped up to 50 (`CHEST_ARMOR`). You hear a sparkly chime and see "💰 Treasure! You got
+  the Sniper and armor!"; everyone else sees "💰 Lobster grabbed the treasure!". It stays until
+  someone opens it, even after the ship has gone. The cannons aim at anyone near it, so grabbing
+  it while the ship is there is risky.
+- **Never decides the game:** it never counts as standing, and leaving doesn't end anything. A
+  cannonball can knock someone out, like the zone can.
+- **Others:** if UFOs come in the same game, their aliens ignore the ship and the cannonballs
+  don't hurt them.
+
+### The tsunami
+
+A surprise in about **1 Island game in 3** (`TSUNAMI_CHANCE`). Other maps never have one. Whether
+it comes and when are picked at random when the map is built (`tsunamiMoment` in `tsunami.ts`),
+and so is the side it comes from, anywhere round the island (`tsunamiSide`).
+
+- **When:** at a random moment between 30 s and 150 s into the fight (`TSUNAMI_WINDOW`). It can
+  come in the same game as the pirate ship; the ship just rides it out.
+- **Heads-up:** a cartoon siren wails up and down three times over a wash of surf, everyone sees
+  "🌊 Tsunami warning! Get to high ground!", and a big wave rises out of the sea on the horizon,
+  340 out (`TSUNAMI_FAR`). While it's coming in and rolling over the land, a blue "🌊 Tsunami!"
+  label shows under the zone timer, and the minimap shows its front as a thick blue line with a
+  pulsing white edge, the flood shaded behind it (pulled in to the map's edge while it's out at
+  sea).
+- **The wave:** its front is a straight line right across the island. It comes in steadily over
+  the sea and reaches the shore 10 s after the siren (`TSUNAMI_WARNING`, so 14 a second), with a
+  deep roaring whoosh. Then it sweeps right across the whole island at the same speed, slowing
+  to a stop over its last 40 (`TSUNAMI_SLOW`) on the far beach, 20 in from the far shore
+  (`TSUNAMI_STOP`, so 180 past the middle, `TSUNAMI_END`). Crossing the land takes about 30 s
+  (`TSUNAMI_LAND`). Nowhere low down is safe: it's faster than you can run (walking is 9 a
+  second), so the warning is the time to get to high ground. Then the water drains away over 4 s
+  (`TSUNAMI_DRAIN`). (Before, it stopped 75 past the shore, 125 from the middle.)
+- **Washed away:** anyone whose feet are lower than 2 (`TSUNAMI_DEPTH`) when the front reaches
+  them is caught, with a big bubbly sploosh and "🌊 Whoa! Washed away by the wave!". The wave
+  carries them along just ahead of its front (`TSUNAMI_RIDE`, 0.8): they can't walk or jump, but
+  they can still look about and shoot. Their view bobs, and others see them sway. Snagged on a
+  hut, a rock or a tree trunk and left more than 3 behind the front (`TSUNAMI_LOSE`), the wave lets
+  them go. When it stops, everyone it's still carrying is dumped where it stopped: thrown up a
+  little (`TSUNAMI_POP`, 5 a second) and tumbling for 1.2 s (`TSUNAMI_TUMBLE`), unable to walk or
+  jump while their view rolls about. A bounce pad throwing you up also gets you out of it. Carried
+  all the way, you end up on the far beach, which may be outside the zone.
+- **No damage:** it never hurts anyone, knocks anyone out or ends the game. It's chaos, not a
+  kill. Its flood behind the front is shallow: stepping into it after the front has passed is safe.
+- **Staying dry:** high ground is the way to stay dry. Anything with your feet 2 or more up
+  keeps you dry: the hills (anywhere the ground is 2 or more up), big rocks, hut roofs and the
+  lighthouse. Crates (1.5) and small rocks aren't high enough. Anyone or anything the wave
+  carries up a hill (people, drops and the chest) is let go once the ground there is 2 up: the
+  water can't climb any higher.
+- **Loose things:** drops lying on the ground (what knocked-out people leave, and anything else
+  dropped) get washed along too, and pop up and fall back down when it lets go. So does the
+  pirates' treasure chest, if it's still on the beach: it ends up at the nearest open spot to
+  where it stopped. The map's own pickups stay where they are.
+- **Others:** aliens (UFOs can come on any map) aren't washed along: it only moves people, drops
+  and the chest.
+
+### The kraken
+
+A surprise in about **1 Island game in 3** (`KRAKEN_CHANCE`). Other maps never have one. Whether
+it comes and when are picked at random when the map is built (`krakenMoment` in `kraken.ts`),
+and so are where its tentacles come up (`wake`).
+
+- **When:** at a random moment between 30 s and 120 s into the fight (`KRAKEN_WINDOW`), while the
+  beach is still mostly inside the zone. It stays awake for 60 s (`KRAKEN_LASTS`). It can come in
+  the same game as the pirate ship or the tsunami.
+- **Heads-up:** everyone hears a deep, bubbly groan from under the sea and sees "🐙 The kraken is
+  awake! Watch out for tentacles!". While it's awake, a purple "🐙 Kraken! 0:45"
+  label counts down under the zone timer, and the minimap shows each tentacle that's up as a
+  purple blob with a pulsing ring on the shore, and a little red circle where one is about to
+  slam.
+- **Tentacles:** 4 of them (`KRAKEN_ARMS`), spread round the island a little unevenly, each
+  coming up 203 from the middle (`KRAKEN_OUT`), just off the shore (the shore is at 200). They
+  burst up out of the water one after another, 0.7 s apart (`KRAKEN_STAGGER`), each taking 1.2 s
+  to rise (`KRAKEN_RISE`), with a gush of water.
+- **Looks:** big cartoon tentacles, purple with pink suckers down their inside, about 40 tall
+  (`KRAKEN_HEIGHT`), with a ring of white foam round them where they come out of the water. They
+  sway about, curling in over the beach, and arch high over the island when they slam. No gore: it's all wobbly and rubbery.
+- **Slams:** each tentacle sways for 1.5–3.5 s (`KRAKEN_EVERY`), then picks where to slam: on
+  someone low down within 180 of where it comes up (`KRAKEN_REACH`), so nearly the whole island, up to 1 off (`KRAKEN_MISS`),
+  or, with nobody in reach, a random spot within reach, towards the middle. It rears
+  back for 1.4 s (`KRAKEN_WARN`), shaking harder and harder, while a red ring with a cross marks
+  its shadow on the sand, filling in and pulsing faster. Then it slaps down onto the sand with a
+  wet, rubbery splat, a thud and a spray of water and sand, and lies there 1.2 s
+  (`KRAKEN_DOWN`) before lifting back up. Walking is 9 a second, so there's plenty of time to step
+  out of the shadow.
+- **Getting slammed:** anyone within 3 of where it lands (`KRAKEN_SLAM_RADIUS`) with their feet
+  lower than 2.5 (`KRAKEN_SLAM_HIGH`) takes 30 (`KRAKEN_DAMAGE`), shield and armor first like any
+  hit, and is knocked back away from it (`KRAKEN_SHOVE`, 16 a second, dying away like the
+  sasquatch's, and 6 a second up, `KRAKEN_SHOVE_UP`). They see "🐙 Splat! Slammed by a
+  tentacle!". A knockout shows as "Knocked out by the kraken 🐙" and "🐙 The kraken got …", and
+  nobody gets a knockout for it. Standing on a big rock keeps you out of its way.
+- **Fighting back:** shots, rockets and flames stop on a tentacle while it's up out of the
+  water, including its tip while it lies on the sand. Each one takes 150 (`KRAKEN_HP`, about 2 s
+  of SMG, or two sniper shots or rockets) before it pulls back under the water with a slurp and a
+  bloop, cancelling a slam it was about to make. It stays under for 12 s (`KRAKEN_HIDE`) after it
+  has sunk (1 s, `KRAKEN_SINK`), then comes up again, whole. Hits show as damage numbers and
+  hit markers, like shooting the pigeon.
+- **Reach:** a slam never lands more than 180 from where its tentacle comes up, so only the very middle of the island (within about 20 of the centre) is out of reach.
+- **Going back to sleep:** after its 60 s every tentacle sinks back under, everyone hears a
+  sleepy blub-blub-bloop and sees "🐙 The kraken went back to sleep", and it doesn't come back.
+- **Others:** slams only hurt people. Aliens (UFOs can come on any map) aren't hurt or chased by it.
+
+### The gnome uprising
+
+A surprise in about **1 Suburbs game in 3** (`GNOME_CHANCE`). Other maps never have one. Whether
+it comes and when are picked at random when the map is built (`gnomeMoment` in `gnomes.ts`).
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`GNOME_WINDOW`).
+- **Who wakes:** 6 to 10 of the lawn gnomes (`GNOME_COUNT`), picked by taking turns: each
+  person still in gets the nearest gnome to them that's inside the safe circle and at least 12
+  units from everyone (`GNOME_AWAY`), so nobody is popped the moment it starts. If that isn't
+  enough, the rest come from anywhere in the circle, nearest its middle (`wakeGnomes`).
+- **Heads-up:** everyone hears a chorus of squeaky giggles and a bouncy little march, and sees
+  "🍄 The garden gnomes have come alive!". While any are up, a red "🍄 7 gnomes" label shows
+  under the zone timer, counting down as they pop, and the minimap shows each one as a little red
+  pointy hat.
+- **Looks:** a cartoon garden gnome about 0.95 tall (`GNOME_HEIGHT`): a tall red pointy hat, a
+  pink face with a button nose, a big white beard, a blue coat with a belt, and brown boots. They
+  wiggle and hop off their spots over 1.2 s (`GNOME_WAKE`, `GNOME_HOP`), then waddle, rocking
+  side to side. The ornament they came from is gone from its lawn for the rest of the game.
+- **Waddling:** each goes after the nearest person who has landed, within 80 units
+  (`GNOME_SIGHT`); anyone further off, it stands and waits. They walk at half a person's speed
+  (`GNOME_SPEED`), so you can always walk away, and find their way round houses and hop fences
+  with the same `findWay` as bots. They don't pile up on top of each other (`spreadOut`).
+- **Boop:** a gnome whose middle gets within 1.2 units of yours (`GNOME_REACH`) pops in a burst of
+  confetti with a squeaky boop, for 15 damage (`GNOME_DAMAGE`; shield and armor take it as usual)
+  and a small knock back of about 1.6 units, away from it and a little up (`GNOME_SHOVE`,
+  `GNOME_SHOVE_UP`). You see "🎉 Boop! A gnome got you!". The gnome is gone.
+- **Shooting them:** anything pops them: bullets, pellets, sniper shots, rockets (and their blast)
+  and flames. Each takes 15 (`GNOME_HP`): two SMG hits, or one shotgun blast or sniper shot. To
+  shots it's a cylinder 0.55 wide (`GNOME_HIT_RADIUS`, generous because they're small) and 0.95
+  tall, checked back in time like people. It pops in confetti with the same boop, your damage
+  number and the knockout marker show, and 4 in 10 times (`GNOME_DROP_CHANCE`) it leaves a small
+  pickup where it stood: health, shield or armor (`GNOME_DROP_KINDS`: 3, 3 and 2 out of 8). It
+  lasts 60 s like other drops. Popping a gnome isn't a knockout.
+- **Freezing:** 45 s after they wake (`GNOME_LASTS`), the rest give up and freeze back into lawn
+  ornaments where they stand, with a stony clunk and "🍄 The gnomes froze back into lawn
+  ornaments". Frozen gnomes stay there for the rest of the game, just for show: they don't move,
+  pop on anyone, or stop shots.
+- **Knockouts:** someone a gnome knocks out shows in the feed as "🍄 A garden gnome got …", and
+  their screen says "Knocked out by a garden gnome 🍄!". Nobody gets a knockout for it. It never
+  ends the game by itself.
+- **Others:** the zone doesn't hurt gnomes, and aliens and gnomes ignore each other.
+
+### The chicken rain
+
+A surprise in about **1 game in 4** (`CHICKEN_CHANCE`), on any map. Whether it comes and when are
+picked at random when the map is built (`chickenMoment` in `chickens.ts`), after all the other
+surprises, so adding it didn't change their rolls.
+
+- **When:** at a random moment between 40 s and 220 s into the fight (`CHICKEN_WINDOW`). It rains
+  chickens for 20 s (`CHICKEN_RAIN`), and the last of them vanish 45 s after it started
+  (`CHICKEN_LASTS`).
+- **Heads-up:** everyone hears a racket of clucking from all over with a flurry of flapping wings,
+  and sees "🐔 It's raining chickens! Look out for their eggs!". While it lasts, an orange
+  "🐔 Chickens! 0:32" label shows under the zone timer, counting down to when they vanish. The
+  chickens are everywhere, so they aren't on the minimap, but their eggs are (see below).
+- **Coming down:** one chicken every 0.65 s (`CHICKEN_EVERY`), about 30 in all, at most 32 at once
+  (`CHICKEN_MOST`). Each appears 28 up (`CHICKEN_FROM`) and flaps down at 6 a second
+  (`CHICKEN_FALL`), wings beating, so it takes about 4.7 s to land. 6 in 10 (`CHICKEN_NEAR_SHARE`)
+  come down 5–30 from someone who has landed (`CHICKEN_NEAR`), so everyone sees some; the rest
+  land anywhere in the safe circle on the map. They always land inside the safe circle, on open
+  ground (`dropChicken`).
+- **Looks:** a cartoon chicken about 0.6 tall (`CHICKEN_HEIGHT`): a plump white body with a perky
+  tail, a red comb and wattle, a yellow beak, little black eyes and thin yellow legs, with two
+  wings that flap. Strutting, its head bobs with each step; standing still, it pecks at the
+  ground now and then.
+- **Strutting about:** once down, each struts off a different way every 1–3 s at 0.3 of walking
+  speed (`CHICKEN_STRUT`), or stands and pecks for a bit (3 times in 10), turning away from walls.
+  A chicken landing near you clucks.
+- **Bumping one:** walking within 1.1 of a chicken (`CHICKEN_BUMP`) sends it flapping off away
+  from you for 0.9 s (`CHICKEN_FLAP`) at 1.1 times walking speed (`CHICKEN_FLEE`) with a little
+  hop (`CHICKEN_HOP`), squawking and losing a few feathers. It does nothing to you: no damage, no
+  push. A rocket blast or an egg popping nearby startles chickens the same way.
+- **Shooting:** chickens can't be hurt. Shots, rockets and flames go straight through them.
+- **Eggs:** 35 in 100 chickens (`EGG_CHANCE`) lay one egg, 3–8 s after landing (`EGG_AFTER`),
+  where they stand, and never another. At most 8 are wobbling at once (`EGG_MOST`). An egg is a
+  grenade: it sits there wobbling for 2.5 s (`EGG_FUSE`), wobbling harder and flashing red as it
+  gets close, with a red ring round it on the ground showing how far its pop reaches, and a
+  little white egg in a red ring on the minimap. Then it pops with a crack, a small flash and
+  a burst of shell and yolk.
+- **The pop:** like a weak rocket. Anyone within 3.5 of it (`EGG_BLAST`), and not behind a wall
+  from it, takes up to 25 (`EGG_DAMAGE`) right on top of it, down to 10 at the edge (shield and
+  armor first, as usual). They see "🥚 Splat! An egg went off!". Eggs only hurt people.
+- **Vanishing:** 45 s after it started, the chickens vanish one by one over 3 s
+  (`CHICKEN_GOING`), each in a puff of feathers with a last little cluck, and everyone sees
+  "🐔 The chickens have flown the coop". Eggs still wobbling pop as usual.
+- **Knockouts:** someone an egg knocks out shows in the feed as "🥚 An egg got …", and their
+  screen says "Knocked out by an egg 🥚!". Nobody gets a knockout for it. The rain itself never
+  ends the game.
+- **Others:** the zone and other surprises don't touch chickens or eggs, and low gravity and the
+  tsunami don't move them.
+
+### The disco storm
+
+A surprise party in about **1 game in 5** (`DISCO_CHANCE`), on any map. Whether it comes, and
+which zone stage it takes over, are picked at random when the map is built (`discoStage` in
+`disco.ts`). For that one stage the zone stops hurting and heals instead, so it's worth running
+out into.
+
+- **When:** for one whole zone stage: a stage is the wait after the circle stops shrinking, then
+  its next shrink. It takes over the 2nd stage (105–180 s) or the 3rd (180–248 s)
+  (`DISCO_STAGES`), at random: from when the circle stops shrinking until it next stops. It never
+  takes the first stage (the circle covers the whole map until 60 s) or the last (so it never
+  holds up the end of the game). It comes at most once a game.
+- **What it does:** while it's on, anyone outside the safe circle gains 5 health and 3 shield a
+  second (`DISCO_HEAL`, `DISCO_SHIELD`), up to full (100 and 50). Nobody outside is hurt, and
+  neither are aliens. Inside the circle nothing changes. It doesn't touch armor.
+- **The circle:** it doesn't move or grow, and keeps shrinking on time. When the stage ends, the
+  zone goes back to normal and hurts again at that stage's next rate.
+- **Heads-up:** everyone hears a funky rising sweep and a bright chord, and sees "🪩 Disco storm!
+  The zone heals you. Go dance in it!". While it's on, a rainbow "🪩 Disco! 0:45" label under the
+  zone timer counts down how long is left; it turns red for the last 10 s (`DISCO_WARN`). At 10 s
+  left everyone hears three falling beeps and sees "🪩 The disco ends in 10 s. Get back in the
+  circle!". When it ends there's a record scratch and "🪩 The disco is over. The zone hurts
+  again!".
+- **Looks:** the zone's wall cycles through the rainbow, and a giant mirror ball, about 12 across,
+  hangs 55 up over the middle of the safe circle (`DISCO_BALL_HEIGHT` in `client.ts`), spinning,
+  with six rainbow beams of light sweeping round under it. Out in the storm, the screen's edge
+  glows a different colour on every beat instead of the zone's purple. On the minimap the
+  outside of the circle and its edge cycle through the rainbow, and a silver disco ball with a
+  pulsing rainbow ring marks the middle of the circle.
+- **Dancing:** anyone out in the storm dances: they bob and bend their knees on every beat, sway
+  their hips, and wave their gun from side to side (120 beats a minute, `DISCO_BPM`). Your own
+  gun dances too. Walking and shooting still work as usual.
+- **Music:** dance music plays while it's on (see "Sounds"), loudest out in the storm.
+- **Kid-friendly and fair:** it never counts as standing and never hurts anyone.
+
+### Low gravity
+
+A surprise in about **1 game in 3** (`LOW_GRAVITY_CHANCE`), on any map. Whether it comes and when
+are picked at random when the map is built (`gravityMoment` in `gravity.ts`).
+
+- **When:** at a random moment between 30 s and 200 s into the fight (`LOW_GRAVITY_WINDOW`), for
+  30 s (`LOW_GRAVITY_LASTS`). At most once a game.
+- **Heads-up:** everyone hears a dreamy, floaty swoop with twinkly bells and sees "🌙 Low gravity!
+  Jump!". While it's on, an indigo "🌙 Low gravity 23s" label under the zone timer counts down.
+  It has no place, so it isn't on the minimap. When it ends everyone hears a heavy thunk and sees
+  "🌍 Gravity is back!".
+- **What it does:** gravity drops to a third (`LOW_GRAVITY`), easing down over 1 s and back over
+  1 s at the end (`LOW_GRAVITY_EASE`) so nobody lurches.
+  - **Jumping:** the same push off the ground goes about 3 times as high (about 4.8 instead of
+    1.6) and stays up about 3 times as long (about 2.2 s), so you can hop onto cars, sheds and low
+    roofs, and float over fences.
+  - **Bounce pads** throw you about twice as high as usual, about 54 up (`LOW_PAD_TOP`), well above
+    the drop. The parachute opens near the top as usual, and you glide down for about 8 s.
+  - **Rockets** fired while it's on fly 1.5 times as far (`LOW_ROCKET_REACH`), 300 instead of 200,
+    before they blow up by themselves.
+  - **Drops** from someone knocked out float down slowly and land further out.
+  - Walking speed, the parachute's fall speed (7 a second), shots and damage don't change. The
+    sasquatch, aliens and cannonballs aren't affected.
+- **Never hurts:** landing never hurts, so it ending mid-jump or mid-bounce just brings you down
+  faster. It never counts toward winning and doesn't end anything.
+- **No rubber-banding:** your own browser predicts your jumps with the same gravity as the server,
+  changing at the same moment (see "How it's built").
+- **Others:** it can come in the same game as any other surprise.
+
+## Test options (beta only)
+
+On the beta site the server has test tools on (`TEST_TOOLS=1`, see "Deploy" in the README), and
+the host sees a **🧪 Test options** panel in Bonk Royale X's details panel, above Play. Nobody else
+sees it, and on play.laserlobster.com it isn't there and the server ignores any test options a
+browser sends. The options are in `src/manifest.ts`; `testPicks` in `match.ts` reads them.
+
+Map comes first. The events that only happen on one map (Sasquatch, Giant pigeon, Pirate ship,
+Gnome uprising, Tsunami and Kraken) are hidden until that map is picked, so with Normal vote only Map,
+UFOs, Chicken rain, Disco storm and Low gravity show. Switching to another map hides them again and
+leaves them out of the game, and the server ignores them too (`needs` in the manifest).
+
+| Option | Choices | What it does |
+|---|---|---|
+| Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
+| UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
+| Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, only shown with the Forest as the map. Never keeps it away. |
+| Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), only shown with the Island as the map. Never keeps it away. |
+| Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), only shown with the City as the map. Never keeps it away. |
+| Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, only shown with the Suburbs as the map. Never keeps them asleep. |
+| Tsunami | Random (default), Never, Always | Always sounds its siren `TEST_SOON` (10 s) into the fight (it hits the beach 10 s later), only shown with the Island as the map. Never keeps it away. |
+| Kraken | Random (default), Never, Always | Always wakes it `TEST_SOON` (10 s) into the fight (its first tentacle comes up at once), only shown with the Island as the map. Never keeps it away. |
+| Chicken rain | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map (the first chickens land about 5 s later). Never keeps it away. |
+| Disco storm | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map, and it lasts the rest of the 1st zone stage (until 105 s). Until 60 s the circle covers the whole map, so there's nowhere outside it to dance until the zone starts closing. Never keeps it away. |
+| Low gravity | Random (default), Never, Always | Always starts it `TEST_SOON` (10 s) into the fight, on any map. Never keeps it away. |
+
+- **Defaults** play exactly like prod: the same random rolls, in the same order.
+- **Everything else** plays normally: damage, the zone, bots and who wins.
+- **A forced game** shows a small orange "🧪 test" note under the HUD's status, for everyone,
+  so it isn't mistaken for a normal game (`test` in the state).
+
+## Controls
+
+### Normal
+
+- **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
+  holding it). Space jumps, F or Enter fires, 1–5 pick a weapon, and
+  Q and E swap through the ones you have. V switches between 1st and 3rd person (see "View").
+  B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
+- **Mouse:** click the game to lock the pointer, then move to aim and hold the left button to
+  fire. The right button zooms with the sniper, and you can fire while zoomed. The wheel swaps weapons. Escape lets go of
+  the pointer. If the browser won't lock it, dragging aims instead.
+- **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
+  anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
+  weapon slots. Pushing the joystick right out to the edge of its circle sprints; ease back to
+  walk. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
+  while you can dance. Aiming gets a little help: the view tilts up or down toward someone near the
+  crosshair.
+- **Game controller** (`gamepad.ts`), laid out like a console battle royale on a PlayStation
+  pad. Plug one in or pair it and press any button; no setup.
+  - Left stick moves, right stick aims (gently at small pushes, faster at full tilt; slower
+    while zoomed). Clicking the left stick (L3) sprints, and it stays on until you stop moving,
+    fire, aim or the bar runs out.
+  - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
+    steadier (see "Weapons"), and with the sniper it zooms.
+  - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person.
+  - L1 and R1, or the d-pad's left and right, swap weapons.
+  - D-pad ↑ opens the dance wheel; then ↑, →, ↓ or ← picks dance 1 to 4 (L1 and R1 pick 4 and
+    2 too, while it's open).
+  - In the map vote, L1 and R1 (or the d-pad) move along the maps and ✕ votes.
+  - Xbox and other pads work too, by the browser's standard layout: A is ✕, X is □, LB/RB are
+    L1/R1 and LT/RT are L2/R2. Several pads on one device count as one.
+  - While a controller was the last thing used, aim gets the same help as touch (the view tilts
+    toward someone near the crosshair), the help text shows the controller buttons, and the
+    mouse hint hides.
+  - The controller rumbles (`rumble.ts`) when you're hit by anything, even when your shield or
+    armor soaks it all and you lose no health: a short light buzz for a small hit like an SMG
+    bullet, up to a hard 0.35 s shake for a sniper shot, a rocket or a sasquatch swipe. Being
+    blown by the giant pigeon's gust or caught by the tsunami, which don't hurt, rumble too.
+    Only while a controller was the last thing used, and only on pads and browsers that can
+    rumble; the zone doesn't.
+
+### Easy controls
+
+For younger players on laptops. Switch them on with the button in the bottom-left corner, and
+the device remembers it in `localStorage` (`bonk-royale-easy-controls`; a setting saved under
+the old name, `no-reload-rumble-easy-controls`, still counts).
+
+- **Moving:** up and down move, and left and right turn.
+- **Sprinting:** double-tap up and keep holding it (or hold Shift).
+- **Firing:** Enter.
+- **Aim help:** stronger aim help, which also turns you toward anyone within about 17° of the
+  crosshair who isn't behind a wall. With nobody there, the view levels itself out.
+- **The mouse** isn't used, so it never locks.
+
+### Sprint
+
+| | Keyboard and mouse | Easy controls | Touch | Controller |
+|---|---|---|---|---|
+| Sprint | hold Left Shift, or double-tap W or ↑ and hold it | double-tap up and hold it | push the move thumb right out to the edge of its circle; ease back to walk | click the left stick (L3): it stays on until you stop moving, fire, aim or the bar runs out |
+
+- **Shift** still floats a ghost down: a player still in uses it to sprint, and a ghost uses it
+  to float down. C floats a ghost down too.
+- **Double-tap:** two presses of forward within 0.3 s (`DOUBLE_TAP_MS` in `controls.ts`).
+- **Touch:** the thumb counts as at the edge once it's 0.95 of the way out (`TOUCH_SPRINT_EDGE`).
+- **On screen:** the help text while dropping in says how to sprint with whatever you're using.
+
+### View
+
+You can play in 3rd person (the default), from behind and above your shoulder, seeing your own
+body, or in 1st person, looking out of your own eyes with your gun in your hands. Switch any time, even
+mid-fight, with V on the keyboard, △ (Y on Xbox) on a controller, or the "View: 1st person" /
+"View: 3rd person" button beside "Easy controls" in the bottom-left corner, which is also how to
+switch on a touch screen. V and △ pop up a note saying which view you're in (the button says so
+itself), and the device remembers it in `localStorage` (`VIEW_KEY` in `client.ts`). Someone who
+has never picked a view starts in 3rd person; someone who has keeps the one they picked. It's only how you see the game: moving, aiming,
+shots and hits are the same either way.
+
+- **The camera** (`camera.ts`) sits 4.3 units behind your eyes (`THIRD_BACK`), 0.55 over your
+  right shoulder (`THIRD_SIDE`) and 1.3 up (`THIRD_UP`), and swings round with your aim, down
+  behind you as you look up and up as you look down. It looks over your head, so you're in the
+  lower part of the screen and your body hides only the ground within about 7 units ahead: you
+  see the ground, pickups and people behind low cover in front of you. It's still over your
+  shoulder, not looking down from above.
+- **The crosshair** stays in the middle. The camera looks at the spot 28 units along your aim
+  (`THIRD_FOCUS`), so there it's spot on; nearer or further, shots land a little off it, but with
+  the crosshair on the middle of someone 5 to 50 units away, the shot still hits them (see
+  "Known issues").
+- **Walls and the ground:** when something's behind you, the camera pulls in to 0.3 units in
+  front of it (`THIRD_GAP`) at once, so it never sees through a wall, roof, hill, tree trunk or
+  overhang, and eases back out after (smoothly, never in and out again, as you walk out from
+  under a roof).
+  Pulled in nearer than 0.9 units (`THIRD_INSIDE`), your body isn't drawn, so it doesn't fill the
+  screen.
+- **Your body** is drawn like everyone else's, holding the weapon you've picked, without a name
+  over it. Your shots, flashes, tracers and flamethrower come out of its gun.
+- **The sniper's scope** still looks out of your own eyes while you zoom, and goes back behind
+  you when you let go.
+- **Easy controls, touch and the mouse** all work the same in either view.
+
+### Watching
+
+When you're out, the camera follows whoever knocked you out from behind, or else someone still
+in. Space, Fire or Swap (✕, R2 or R1 on a controller) moves on to the next person. Once you're
+back as a ghost, swapping watches and Jump or Fire floats again (see "Ghosts" below).
+
+### Ghosts
+
+| | Keyboard and mouse | Easy controls | Touch | Controller |
+|---|---|---|---|---|
+| Float | WASD or arrows | up and down float, left and right turn | left thumb | left stick |
+| Look | mouse | — | right thumb | right stick |
+| Up | hold Space | tap Space (floats up about 3) | hold Up (the Jump button) | hold ✕ |
+| Down | hold C or Shift | hold Space (or C or Shift) | hold Down | hold ○ |
+| Slime someone | fly into them | fly into them | fly into them | fly into them |
+| Drop a gift | G (or R) | G | 🎁 Gift | □ |
+| Watch others | E, Q or the wheel | E or Q | Watch (the Swap button) | R1 or L1 |
+
+- **On screen:** the help text in the corner shows the ghost's controls for whatever you're
+  using. On touch screens, Jump becomes Up, Swap becomes Watch, Fire is hidden, and Down
+  and 🎁 Gift buttons appear, only while you're floating.
+- **Easy controls:** a tap of Space (under 0.25 s, `EASY_TAP`) floats up for 0.3 s
+  (`EASY_TAP_RISE`), and holding it longer sinks.
+- **The mouse** stays locked when you're knocked out in a game with others, since you'll be a
+  ghost in a moment.
+
+## Bots
+
+Bots grab gear, keep inside the zone, and fight, but they're built to be fun rather than mean:
+
+- **First shot:** they wait 15–25 seconds into the fight, so everyone can grab some gear.
+- **Dancing:** after knocking someone out, a bot with nobody else within 30 (`BOT_DANCE_SAFE`)
+  dances 35% of the time (`BOT_DANCE_KO`), a random dance for 2–4 s (`BOT_DANCE_SECONDS`),
+  standing still and not shooting; getting hit stops it like anyone's. A bot that wins dances
+  80% of the time (`BOT_DANCE_WIN`) on the end-of-round screen.
+- **Sprinting:** bots sprint, on the same bar, when they're in a hurry: back into the zone (80% of
+  the time, `SPRINT_CHANCE` in `bot.ts`), running from danger such as the sasquatch, a gnome, an
+  egg, a cannonball, a tentacle or the tsunami (70%), or closing in on someone more than 12
+  further than they like (`CHASE_GAP`, 40%, only between bursts). They decide once each time they
+  get into a hurry. Running away or back to the zone, they turn to face where they're going and
+  stop shooting. They only start with at least 0.35 of a bar (`SPRINT_MIN`), and let go when it
+  runs out, so they sprint again once it's refilled a bit.
+- **Ghosts:** knocked-out bots don't come back as ghosts. Bots ignore ghosts, and grab ghosts'
+  gifts like health packs (under 80 health).
+- **Reacting:** they watch someone for 0.5–1.1 s before shooting.
+- **Bursts:** they fire for 0.8–1.8 s, then rest for 0.8–1.8 s.
+- **Aim:** it wobbles, starting 0.13 radians off and settling to 0.045 the longer they track
+  someone.
+- **Weapons:** they swap to whatever they have that suits the distance: the flamethrower
+  (under 14 units) or shotgun up close, the SMG or RPG in the middle, and the sniper far away.
+- **Getting around:** they head for the zone first, then for pickups they need within 60 units,
+  then wander inside the next circle. They strafe while fighting, step around anything in the
+  way, hop over low things, and jump and sidestep when stuck.
+- **Bounce pads:** when where they're heading (the zone, a pickup, or a wander spot) is more
+  than 45 units away (`PAD_GOAL`), they take a pad within 35 units (`PAD_REACH`) that's no more
+  than 10 units out of their way (`PAD_DETOUR`), then glide on toward it. That gets them back
+  into the zone or across to a fight over whatever's in the way. While fighting they strafe
+  instead. In bot games, each map sees a handful of bounces.
+- **Aliens:** they shoot whichever is nearest, a person or an alien. They notice about 60% of
+  the alien lasers coming at them (`DODGE_SHARE`) from within 14 units, and step sideways out
+  of the way.
+- **The sasquatch:** they never shoot it. Within 20 units of it (`FLEE_REACH`) they run
+  straight away from it, weaving a little, before anything else except dodging lasers.
+- **The giant pigeon:** they use it. Once it's in and they're within 90 units
+  (`PIGEON_WATCH`), and nothing more urgent (the zone, pickups they need) is going on, they head
+  for the street in front of it, 8 units past where its loot will land (`PIGEON_WATCH_FROM`), so
+  its roof's edge doesn't hide it. With no person or alien in sight, they shoot it, and once it
+  panics they go for the loot like any other pickup. In bot games it's usually scared off within
+  15–30 s of landing.
+- **The pirate ship:** they dodge its cannonballs and use its treasure. They notice about 6
+  cannonball markers in 10 (`CANNON_NOTICE`), and when one they notice is within 7.5 of them
+  (`CANNON_DODGE`, the blast plus 2.5), they run straight away from it, before anything else. With the chest within 110 (`CHEST_HUNT`) and inside the zone, they
+  head for it before any other pickup, cannons or not. They miss the ones they don't notice, so
+  the cannons still knock bots out now and then, wherever they are.
+- **Garden gnomes:** they shoot them, and keep out of their reach. A gnome within 30 units that
+  they can see (`GNOME_SHOOT`) counts as a target like a person or an alien, whichever is
+  nearest; they aim at its middle. Any gnome within 5 units (`GNOME_BACK_OFF`) and they back
+  straight away from it, weaving a little; they walk twice as fast, so it never catches them
+  unless they're cornered or stuck.
+- **The tsunami:** they head for high ground. From the siren until it stops, a bot on the
+  ground within 8 (`TSUNAMI_MARGIN`) of where the wave will stop, and ahead of its front (or less
+  than 8 behind it), heads for the nearest hill at least 3 high whose middle it can reach before
+  the wave does (`highGround` in `bot.ts`), before anything else but dodging cannonballs. Once
+  the ground under it is 2.5 up (`HIGH_ENOUGH`, 0.5 above the water) it stands still there until
+  the wave has gone by, still shooting. With no such hill it runs straight away from the wave.
+  A bot already up on something high that isn't a hill (a rock, a roof) carries on as usual. In
+  tests a bot climbs the near hill and stays dry.
+- **The kraken:** they shoot it and dodge its slams. Its tentacles reach almost
+  everywhere, so bots don't try to stay out of reach. One within 5.5 of a slam's shadow (`SLAM_DODGE`, the slam plus 2.5) runs
+  straight out of it, before anything else but the tsunami. With no person, alien, gnome or
+  pigeon in sight, they shoot a tentacle they can see within 45, aiming 3 up, to make it pull
+  back.
+- **The chicken rain:** they run from eggs. A bot within 6 of a wobbling egg (`EGG_DODGE`, the
+  pop plus 2.5) runs straight away from it, before anything else but the kraken and the tsunami.
+  They ignore the chickens, which are harmless, and never shoot them.
+- **The disco storm:** they use it. While it's on, being outside the circle counts as safe as
+  long as the time left is more than 1.5 times what they need to walk back in, plus 5 s
+  (`DISCO_HURRY`). When they're down 10 health or 5 shield, they go and dance 10 units out past
+  the circle's edge (`DISCO_DIP`) until they're healed (on the map, never in the water). When
+  the time gets short they head back in like they would from the zone. In bot games a stranded
+  bot or two is sometimes just outside when it ends, but gets back in.
+- **Low gravity:** they use it. While fighting they jump each time they switch which way they
+  strafe, floating about so they're harder to hit. They also take bounce pads for shorter trips:
+  a pad within 50 units (`LOW_PAD_REACH`) when where they're heading is more than 25 away
+  (`LOW_PAD_GOAL`).
+
+With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
+
+## Sounds
+
+All sounds are made by the synth, so there are no audio files. `cues.ts` compares one state with
+the next to work out what happened:
+
+- the drop, landing, the start, and the countdown
+- each award card at the end: a little pop and a ding as it pops in (played by your browser when
+  the card comes up, not from `cues.ts`)
+- ghosts: a wobbly rising "woooo" as you come back as one, a sparkly chime when a gift is dropped
+  (yours, or a ghost's within 70 units), a happy little swooping whoosh when your ghost slimes
+  someone, a wet, gooey squelch when you're slimed or someone within 70 units is, and a soft ding
+  when your slime is ready again (played by your browser, not from `cues.ts`)
+- your hits landing, getting hurt, knocking someone out, and being knocked out
+- sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
+  your bar runs out (played by your browser, not from `cues.ts`)
+- a dance starting (yours, or anyone's within 40 units, `DANCE_EARSHOT`): a bouncy four-note
+  square-wave tune with a cymbal tap
+- pickups
+- rocket blasts (quieter far away) and other people's shots nearby
+- the zone starting to shrink
+- the end: a fanfare if you won
+- UFOs arriving (once, however many come; a spooky wobbling whistle over a low hum, heard by everyone) and leaving
+  (a rising whistle and whoosh)
+- alien lasers fired within 45 units (a "pew"), and aliens popping nearby or by your hand
+  (a cartoon bloop)
+- the sasquatch coming out (a deep, rumbling howl, heard by everyone), its swipes when they hit
+  you or land within 70 units (a whoosh and a heavy thump), and your own shots bouncing off it
+  (a dull thud)
+- the sasquatch growling as it hunts (see below)
+- other people bouncing on a pad within 70 units: a springy "boing" that swoops up and wobbles
+- the giant pigeon landing (big wingbeats and a loud coo, heard by everyone), its flaps when
+  they blow you or happen within 70 units (a deep whump and a rush of wind), panicking (a
+  startled squawk and a frantic flutter, heard by everyone), and leaving by itself (a few calm
+  wingbeats, heard by everyone)
+- the giant pigeon cooing while it sits (see below)
+- the pirate ship sailing in (a jaunty sea-shanty sting on a squeezebox over an oom-pah bass,
+  heard by everyone) and sailing away (two rings of a ship's bell, heard by everyone)
+- its cannons firing, when the ship is within 150 units (`CANNON_EARSHOT`; a deep boom across
+  the water)
+- a cannonball coming down within 40 units of you (`WHISTLE_EARSHOT`): a long falling whistle,
+  louder as it drops, lasting its whole flight; then its landing within 70 units is a blast
+  with a watery, sandy splash on top
+- opening the treasure chest yourself: a bright, sparkly chime
+- the garden gnomes coming alive (a chorus of squeaky giggles and a bouncy little march, heard by
+  everyone), one popping by your hand, on you, or within 70 units (a squeaky rubber-toy boop and
+  a papery burst), and the rest freezing (a falling slide and a stony clunk, heard by everyone)
+- the tsunami's siren (a cartoon siren wailing up and down three times over a wash of surf,
+  heard by everyone) and its wave crashing onto the beach (a long, deep, roaring whoosh, heard by
+  everyone). Both play when the state's `at` passes the moment, like low gravity. It catching you
+  or anyone within 70 units is a big bubbly sploosh with a little run of bloops.
+- the kraken waking (a deep, slow, bubbly groan with a rumble under it, heard by everyone) and
+  going back to sleep (a sleepy falling blub-blub-bloop, heard by everyone); a tentacle bursting
+  up within 70 units (a whooshing gush of water); one slamming within 70 units or on you (a big,
+  wet, rubbery splat and a thud); and one pulling back under within 70 units or after you shot it
+  (a quick slurp and a bloop)
+- the chicken rain starting (a racket of clucking from all over and a flurry of flapping wings,
+  heard by everyone); a chicken landing within 30 units (`CHICKEN_EARSHOT`; a little bok-bok-bok
+  cluck); one being bumped or startled within 30 (an indignant squawk and a flutter); an egg
+  popping within 70 or on you (a sharp crack and a soft, splatty pop); and chickens vanishing
+  within 30 (a soft, feathery poof and a last little cluck)
+- the disco storm starting (a funky rising sweep and a bright chord), 10 s before it ends (three
+  falling beeps), and ending (a record scratch), all heard by everyone
+- low gravity starting (a dreamy swoop up with twinkly bells, heard by everyone) and ending (a
+  deep, heavy thunk, heard by everyone). Both play when the state's `at` passes the moment,
+  so they're on time for everyone.
+
+Some sounds come from elsewhere:
+
+- **Your own shots** play the moment you fire, from `sounds.ts`.
+- **Your own bounce** boings the moment your browser throws you up, not when the server hears
+  about it. Landing after it plays the usual landing thud.
+- **The flamethrower** is a roar that's loudest when it's yours, and quieter for anyone else
+  flaming within 40 units.
+- **The sasquatch's growl** warns you it's near, from `sounds.ts` (`growl`), called every frame
+  with how far it is from you across the ground. It starts once it's done roaring, and stops
+  when you're knocked out, the fight ends, or it's gone. Each growl is a low, muffled buzz with
+  a rattling flutter and a breathy rasp, picked from 4 variations (never the same twice in a
+  row) at a slightly different pitch each time, separate from its roar.
+  - **Over 60 units** (`GROWL_EARSHOT`): silent.
+  - **40–60** (`GROWL_FAR`): a faint growl (volume 0.05) about every 10 s.
+  - **10–40:** louder and more often as it gets closer, from volume 0.1 every 6 s at 40 to
+    0.5 every 1.6 s at 10 (`GROWL_CLOSE`), and the same within 10.
+  - Each gap is 30% longer or shorter at random (`GROWL_JITTER`), and shrinks at once if it
+    closes in mid-gap.
+  - **Within 5** (`SNARL_REACH`), about to swipe: heavy breathing or a short snarl between growls,
+    about every 0.8 s (`SNARL_GAP`).
+  - It doesn't pan left and right, because no sounds in the game do.
+- **The giant pigeon's coo** comes from `sounds.ts` (`coo`), called every frame with how far it
+  is from you across the ground, while it sits on its roof (not while it flies) and you're in
+  the fight. Each coo is "hroo-roo-roooo": three round, warbling hoots, pitched low because it's
+  enormous, a little differently each time.
+  - **Over 110 units** (`COO_EARSHOT`): silent.
+  - **Closer:** louder the closer it is, from volume 0.04 at 110 to 0.4 within 15
+    (`COO_CLOSE`, `COO_VOLUME`).
+  - About every 2.6 s (`COO_GAP`), each gap 35% longer or shorter at random (`COO_JITTER`).
+
+- **The disco storm's dance music** comes from `sounds.ts` (`music`), called every frame with how
+  loud it should be. It's our own four-bar loop at 120 beats a minute (`DISCO_BPM`): a kick on
+  every beat, open hi-hats on the offbeats, claps on 2 and 4, an octave-jumping bass and short
+  chord stabs. Each eighth note is set up a little ahead on the audio clock, so a slow frame
+  never drags the beat. It's full volume out in the storm, fading to 0.3 of that 80 units inside
+  the circle, and 0.22 of the game's volume at most. It stops when the disco ends.
+
+## Slanted roofs
+
+Houses (Suburbs), cabins (Forest) and huts (Island) have pitched roofs: houses and cabins a
+ridge along the longer side, huts a four-sided point. They're solid, and the same shape for
+what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena.ts`).
+
+- **Walls** are solid up to `h` (houses 4, cabins 4, huts 3.4). The roof sits on top, rising
+  2.6 (houses), 2.2 (cabins) or 2.6 (huts) and hanging out past the walls by 0.6, 0.7 or 0.9.
+- **Standing:** your feet are on the slope, wherever you are on it (`floorAt`). You can walk up
+  it (a step lifts you up to 0.6, `ROOF_STEP`), and walking down follows it instead of hopping
+  (`roofBelow`, used by `stepWalk`). Off the edge you fall. The server and your own browser
+  (`self.ts`) run the same `stepWalk`, so they agree.
+- **Shooting:** a roof is a solid wedge from the wall top up to the slope, so a shot hits it
+  where it's drawn (`rayHit`). The eave's underside is open: shots pass under it.
+- **Drawing:** the shingles are drawn from both sides, so no roof is ever see-through.
+
+## Tuning
+
+| Where | Setting | Value |
+|---|---|---|
+| `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
+| `arena.ts` | `PICKUP_COUNT` | 160 |
+| `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
+| `arena.ts` | `ROOF_STEP` | 0.6 |
+| `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; none on the City or Suburbs |
+| `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
+| `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the Forest's edge |
+| `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
+| `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
+| `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
+| `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` | 12 / 5 / 360 s |
+| `shared.ts` | `DONE_SECONDS` / `AWARDS_READ` | 7 s / 5 s more with awards |
+| `shared.ts` | `AWARDS_AFTER` / `AWARD_POP` | 0.4 s / 0.15 s |
+| `awards.ts` | `AWARDS_MOST` / `AWARDS_FEWEST` | 5 / 3 |
+| `awards.ts` | `SHARP_RANGE` / `GLIDER_AIR` / `TANK_TAKEN` / `ARMORED_GEAR` / `MARATHON_WALK` | 30 m / 4 s / 60 / 50 / 80 m |
+| `awards.ts` | `PACIFIST_LASTED` / `PACIFIST_SHOTS` | 40 s (and half the fight) / 30 |
+| `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
+| `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
+| `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
+| `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
+| `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm or forced low gravity turn up (beta test options) |
+| `match.ts` | `SHOVE_STEP` | 0.5: a knock back that moves you further than this in a tick is split into steps this long, so it can't carry you through a wall |
+| `shared.ts` | `SPECS` | see the weapons table |
+| `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
+| `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
+| `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` / `DROP_HEIGHT` | 9 / 8.8 / 24 / 7 / 34 |
+| `bot.ts` | `FIRST_SHOT` / `REACTION` / `BURST` / `REST` | 15–25 / 0.5–1.1 / 0.8–1.8 / 0.8–1.8 s |
+| `bot.ts` | `WOBBLE_START` / `WOBBLE_BEST` / `SIGHT` / `LOOT_REACH` | 0.13 / 0.045 rad / 75 / 60 |
+| `bot.ts` | `DODGE_REACH` / `DODGE_SHARE` | 14 / 0.6 of lasers |
+| `invasion.ts` | `UFO_CHANCE` / `UFO_WINDOW` | 1 in 3 / 30–180 s into the fight |
+| `invasion.ts` | `UFO_COUNTS` / `UFO_APART` | 1 UFO 50%, 2 35%, 3 15% / 40 units apart |
+| `invasion.ts` | `UFO_HEIGHT` / `UFO_ARRIVE` / `UFO_STAYS` / `UFO_LEAVE` | 45 / 5 s / 60 s / 5 s |
+| `invasion.ts` | `UFO_SPOT` / `BEAM_EVERY` / `BEAM_SPEED` | 0.6 of the next circle / 0.6 s / 14 a second |
+| `invasion.ts` | `alienCount` | 4, 5 from 3 people, 6 from 6 people, for one UFO |
+| `invasion.ts` | `EXTRA_UFO_ALIENS` / `ALIEN_CAP` | each extra UFO adds 0.6 of one UFO's aliens / 12 in all |
+| `invasion.ts` | `ALIEN_HP` / `ALIEN_HEIGHT` / `ALIEN_GUN` / `ALIEN_SPEED` / `ALIEN_KEEP` | 60 / 1.5 / 0.7 / 0.65 of walking / 9 |
+| `invasion.ts` | `ALIEN_SIGHT` / `ALIEN_REACTION` / `ALIEN_EVERY` / `ALIEN_WOBBLE` / `ALIEN_LEAD` | 50 / 0.8–1.4 s / 1–1.6 s / 0.05 rad / 0.6 |
+| `invasion.ts` | `LASER_DAMAGE` / `LASER_SPEED` / `LASER_LASTS` | 10 / 26 / 2.2 s |
+| `invasion.ts` | `ALIEN_DROPS` | health 30%, shield 30%, armor 20%, weapon 20% |
+| `sasquatch.ts` | `SQUATCH_CHANCE` / `SQUATCH_WINDOW` / `SQUATCH_AWAY` / `SQUATCH_ROAR` | 1 in 2 Forest games / 30–200 s into the fight / 40 / 1.5 s |
+| `sasquatch.ts` | `SQUATCH_HEIGHT` / `SQUATCH_RADIUS` / `SQUATCH_SPEED` | 3.9 / 1.1 / 0.85 of walking |
+| `sasquatch.ts` | `SQUATCH_REACH` / `SQUATCH_DAMAGE` / `SQUATCH_SWIPE_EVERY` | 2.7 / 45 / 1.5 s |
+| `sasquatch.ts` | `SQUATCH_SHOVE` / `SQUATCH_SHOVE_UP` / `SQUATCH_SHOVE_FADE` | 14 a second / 5 up / fades at 5 (about 2.8 units) |
+| `sasquatch.ts` | `SQUATCH_BORED_AFTER` / `SQUATCH_BORED_FOR` / `SQUATCH_ZONE_SLACK` | 12 s / 10 s / 8 |
+| `pigeon.ts` | `PIGEON_CHANCE` / `PIGEON_WINDOW` / `PIGEON_ROOFS` / `PIGEON_NEAR` | 1 in 3 City games / 30–200 s into the fight / roofs 6–32 tall / 70 |
+| `pigeon.ts` | `PIGEON_ARRIVE` / `PIGEON_LEAVE` / `PIGEON_FLY_FROM` / `PIGEON_FLY_UP` / `PIGEON_STAYS` | 4 s / 4 s / 120 / 50 up / 60 s after landing |
+| `pigeon.ts` | `PIGEON_HEIGHT` / `PIGEON_RADIUS` / `PIGEON_HP` | 9 / 3.2 / 400 |
+| `pigeon.ts` | `PIGEON_FLAP_EVERY` / `PIGEON_FLAP_WARN` / `PIGEON_FLAP_LASTS` | 4–7 s / 0.6 s / 1.4 s |
+| `pigeon.ts` | `PIGEON_GUST_REACH` / `PIGEON_GUST` | 32 / 60 a second up close, fading to nothing at 32 (about 12 units up close, 4–6 at 15–20 away) |
+| `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, shotgun, sniper and RPG 1 each / lands 3 out from the wall |
+| `cues.ts` | `COO_EARSHOT` / `COO_CLOSE` / `COO_VOLUME` / `COO_GAP` / `COO_JITTER` | 110 / 15 / 0.04 to 0.4 / 2.6 s / ±35% |
+| `bot.ts` | `PIGEON_WATCH` / `PIGEON_WATCH_FROM` | 90 / 8 past where the loot lands |
+| `pirates.ts` | `PIRATE_CHANCE` / `PIRATE_WINDOW` | 1 in 3 Island games / 30–120 s into the fight |
+| `pirates.ts` | `SHIP_ORBIT` / `SHIP_FAR` / `SHIP_ARRIVE` / `SHIP_LEAVE` / `SHIP_STAYS` / `SHIP_TURN` | 235 / 340 / 8 s / 8 s / 60 s / 0.05 radians a second |
+| `pirates.ts` | `CANNON_EVERY` / `CANNON_VOLLEY` / `CANNON_AIMED` / `CANNON_MISS` / `CHEST_GUARD` | 1.5–2.5 s / 3–5 a broadside / 6 in 10 at someone / up to 4 / 20 from the chest |
+| `pirates.ts` | `CANNON_FLIGHT` / `CANNON_ARC` / `CANNON_LOFT` / `CANNON_BLAST` / `CANNON_DAMAGE` | 2.6 s / 22 / 0.2 a unit travelled / 5 / 40, down to 40% at the edge |
+| `pirates.ts` | `CHEST_RING` / `CHEST_WEAPONS` / `CHEST_ARMOR` | 172 from the middle / sniper, RPG / 50 |
+| `cues.ts` | `CANNON_EARSHOT` / `WHISTLE_EARSHOT` | 150 from the ship / 40 from where it lands |
+| `bot.ts` | `CHEST_HUNT` / `CANNON_DODGE` / `CANNON_NOTICE` | 110 / 7.5 / 6 in 10 |
+| `arena.ts` | `GNOME_SHARE` | 0.55 of Suburbs houses try for a lawn gnome (6 in 10 out front, the rest out back) |
+| `gnomes.ts` | `GNOME_CHANCE` / `GNOME_WINDOW` / `GNOME_COUNT` / `GNOME_AWAY` | 1 in 3 Suburbs games / 30–200 s into the fight / 6–10 / 12 from everyone |
+| `gnomes.ts` | `GNOME_WAKE` / `GNOME_HOP` / `GNOME_SPEED` / `GNOME_SIGHT` / `GNOME_LASTS` | 1.2 s / 5 a second up / 0.5 of walking / 80 / 45 s, then they freeze |
+| `gnomes.ts` | `GNOME_HEIGHT` / `GNOME_RADIUS` / `GNOME_HIT_RADIUS` / `GNOME_HP` | 0.95 / 0.35 / 0.55 to shots / 15 |
+| `gnomes.ts` | `GNOME_REACH` / `GNOME_DAMAGE` / `GNOME_SHOVE` / `GNOME_SHOVE_UP` | 1.2 / 15 / 8 a second (about 1.6 units) / 3 a second |
+| `gnomes.ts` | `GNOME_DROP_CHANCE` / `GNOME_DROP_KINDS` | 4 in 10 / health 3, shield 3, armor 2 |
+| `bot.ts` | `GNOME_SHOOT` / `GNOME_BACK_OFF` | 30 / 5 |
+| `client.ts` | `GNOME_SHOW` / `CONFETTI` | 70 (lawn gnomes further off aren't drawn) / six bright colours |
+| `tsunami.ts` | `TSUNAMI_CHANCE` / `TSUNAMI_WINDOW` | 1 in 3 Island games / 30–150 s into the fight |
+| `tsunami.ts` | `TSUNAMI_FAR` / `TSUNAMI_WARNING` / `TSUNAMI_DRAIN` | 340 / 10 s to the shore (`TSUNAMI_SPEED` 14 a second, the same across the land) / 4 s |
+| `tsunami.ts` | `TSUNAMI_STOP` / `TSUNAMI_SLOW` | stops 20 in from the far shore (`TSUNAMI_END` −180, `TSUNAMI_REACH` 380 over the land) / slows to a stop over its last 40 (`TSUNAMI_LAND` 30 s, steady for the first `TSUNAMI_STEADY` 24.3 s) |
+| `tsunami.ts` | `TSUNAMI_DEPTH` / `TSUNAMI_RIDE` / `TSUNAMI_LOSE` / `TSUNAMI_POP` / `TSUNAMI_TUMBLE` | feet 2 up stay dry / 0.8 ahead of the front / let go 3 behind / 5 a second up / 1.2 s |
+| `bot.ts` | `TSUNAMI_MARGIN` / `HIGH_ENOUGH` | 8 / 0.5 (stops climbing once the ground is 2.5 up; only hills at least 3 high count) |
+| `kraken.ts` | `KRAKEN_CHANCE` / `KRAKEN_WINDOW` / `KRAKEN_LASTS` | 1 in 3 Island games / 30–120 s into the fight / 60 s |
+| `kraken.ts` | `KRAKEN_ARMS` / `KRAKEN_OUT` / `KRAKEN_STAGGER` / `KRAKEN_RISE` / `KRAKEN_SINK` | 4 / 203 from the middle / 0.7 s / 1.2 s / 1 s |
+| `kraken.ts` | `KRAKEN_EVERY` / `KRAKEN_WARN` / `KRAKEN_DOWN` | 1.5–3.5 s / 1.4 s / 1.2 s |
+| `kraken.ts` | `KRAKEN_REACH` / `KRAKEN_MISS` / `KRAKEN_SLAM_RADIUS` / `KRAKEN_SLAM_HIGH` | 180 / 1 / 3 / feet under 2.5 |
+| `kraken.ts` | `KRAKEN_DAMAGE` / `KRAKEN_SHOVE` / `KRAKEN_SHOVE_UP` | 30 / 16 a second / 6 a second up |
+| `kraken.ts` | `KRAKEN_HP` / `KRAKEN_HIDE` | 150 / 12 s under |
+| `kraken.ts` | `KRAKEN_HEIGHT` / `KRAKEN_RADIUS` / `KRAKEN_TIP_HEIGHT` / `KRAKEN_BOTTOM` | 40 / 3 / 1.6 / 1 under the water |
+| `bot.ts` | `SLAM_DODGE` | 5.5 |
+| `client.ts` | `ARM_BALLS` / `ARM_SUCKERS` | 60 balls / 20 suckers a tentacle |
+| `client.ts` | `WAVE_WIDTH` | 460 (the island and a bit) |
+| `chickens.ts` | `CHICKEN_CHANCE` / `CHICKEN_WINDOW` / `CHICKEN_RAIN` / `CHICKEN_LASTS` / `CHICKEN_GOING` | 1 in 4 games, any map / 40–220 s into the fight / 20 s / 45 s / over the last 3 s |
+| `chickens.ts` | `CHICKEN_EVERY` / `CHICKEN_MOST` / `CHICKEN_FROM` / `CHICKEN_FALL` | 0.65 s (about 30) / 32 at once / 28 up / 6 a second |
+| `chickens.ts` | `CHICKEN_NEAR_SHARE` / `CHICKEN_NEAR` | 6 in 10 / 5–30 from someone |
+| `chickens.ts` | `CHICKEN_STRUT` / `CHICKEN_FLEE` / `CHICKEN_BUMP` / `CHICKEN_FLAP` / `CHICKEN_HOP` | 0.3 / 1.1 of walking speed / 1.1 / 0.9 s / 4 a second up |
+| `chickens.ts` | `CHICKEN_HEIGHT` / `CHICKEN_RADIUS` | 0.6 / 0.3 |
+| `chickens.ts` | `EGG_CHANCE` / `EGG_AFTER` / `EGG_FUSE` / `EGG_MOST` | 35 in 100 / 3–8 s after landing / 2.5 s / 8 at once |
+| `chickens.ts` | `EGG_DAMAGE` / `EGG_BLAST` | 25, down to 10 at the edge / 3.5 |
+| `bot.ts` | `EGG_DODGE` | 6 |
+| `cues.ts` | `CHICKEN_EARSHOT` | 30 |
+| `disco.ts` | `DISCO_CHANCE` / `DISCO_STAGES` | 1 in 5 games, any map / the 2nd or 3rd zone stage |
+| `disco.ts` | `DISCO_HEAL` / `DISCO_SHIELD` / `DISCO_WARN` / `DISCO_BPM` | 5 health / 3 shield a second / 10 s / 120 |
+| `bot.ts` | `DISCO_DIP` / `DISCO_HURRY` | 10 / 5 s |
+| `client.ts` | `DISCO_BALL_HEIGHT` / `DISCO_GLOWS` | 55 / six rainbow colours |
+| `gravity.ts` | `LOW_GRAVITY_CHANCE` / `LOW_GRAVITY_WINDOW` / `LOW_GRAVITY_LASTS` | 1 in 3 games, any map / 30–200 s into the fight / 30 s |
+| `gravity.ts` | `LOW_GRAVITY` / `LOW_GRAVITY_EASE` / `LOW_GRAVITY_NOTICE` | a third of normal / 1 s each way / told to browsers 1 s ahead |
+| `gravity.ts` | `LOW_ROCKET_REACH` | 1.5 (rockets fly 300) |
+| `physics.ts` | `LOW_PAD_TOP` | 2 (a pad tops out about 54 up) |
+| `match.ts` | `DROP_TOSS` / `DROP_POP` | 2 a second sideways / 4 a second up |
+| `bot.ts` | `LOW_PAD_REACH` / `LOW_PAD_GOAL` | 50 / 25 |
+| `cues.ts` | `GROWL_EARSHOT` / `GROWL_FAR` / `GROWL_CLOSE` / `SNARL_REACH` | 60 / 40 / 10 / 5 |
+| `cues.ts` | `GROWL_VOLUME` / `GROWL_GAP` / `GROWL_JITTER` / `SNARL_GAP` | faint 0.05, far 0.1, close 0.5 / faint 10 s, far 6 s, close 1.6 s / ±30% / 0.8 s |
+| `bot.ts` | `FLEE_REACH` | 20 |
+| `bot.ts` | `PAD_GOAL` / `PAD_REACH` / `PAD_DETOUR` | 45 / 35 / 10 |
+| `incoming.ts` | `INCOMING_RANGE` / `INCOMING_HOLD` / `INCOMING_FADE` / `INCOMING_MOST` | 60 / 0.25 s / 1.2 s / 6 arcs |
+| `incoming.ts` | `INCOMING_COLORS` | hit `#ff2b2b`, near miss `#ffcf70` |
+| `client.ts` | `MOUSE_TURN` / `TOUCH_TURN` | 0.0022 / 0.006 radians a pixel |
+| `client.ts` | `PAD_TURN` / `PAD_TILT` | 3.2 / 2.2 radians a second at full tilt, curved (squared) and scaled by zoom |
+| `gamepad.ts` | `DEADZONE` / `TRIGGER` | 0.15 of a stick's travel / 0.3 of a trigger's |
+| `rumble.ts` | `RUMBLE_TAP` / `RUMBLE_HEAVY` / `RUMBLE_FULL_HIT` | a hit rumbles strong 0.25, weak 0.45 for 90 ms at 0 damage, up to 1, 1 for 350 ms at 60 damage or more |
+| `rumble.ts` | `RUMBLE_GUST` / `RUMBLE_WASH` | the pigeon's gust: 0.5, 0.8 for 300 ms; the tsunami: 0.8, 1 for 600 ms |
+| `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
+| `shared.ts` | `AIM_WALK` / `AIM_STEADY` | aiming with L2: 0.5 of walking speed / 0.4 of the spread and kick |
+| `client.ts` | `AIM_FOV` | aiming with L2 narrows the view to 0.8 of it |
+| `client.ts` | `OFF_ARM`, `OFF_ARM_LENGTH` | which way your left forearm runs back from the gun's front while aiming (down, left and toward you), and how long it is (0.5) |
+| `camera.ts` | `THIRD_BACK` / `THIRD_SIDE` / `THIRD_UP` | the 3rd-person camera: 4.3 behind your eyes / 0.55 to the right / 1.3 up |
+| `camera.ts` | `THIRD_FOCUS` / `THIRD_GAP` / `THIRD_INSIDE` | looks 28 along your aim / stays 0.3 off walls / hides your body nearer than 0.9 |
+| `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
+| `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
+| `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 95 |
+| `sprint.ts` | `SPRINT_SPEED` / `SPRINT_LASTS` / `SPRINT_REST` / `SPRINT_REFILL` | 13.5 a second / a full bar lasts 4 s / refills 0.75 s after you stop / empty to full in 6 s |
+| `sprint.ts` | `SPRINT_FORWARD` / `SPRINT_MOVING` | sprint counts within about 55° of where you face (cosine 0.57) / with the stick pushed 0.3 |
+| `controls.ts` | `DOUBLE_TAP_MS` / `TOUCH_SPRINT_EDGE` | a double-tap of forward is within 300 ms / the touch thumb sprints 0.95 of the way out |
+| `client.ts` | `SPRINT_FOV` / `SPRINT_STEP` | sprinting widens the view 6° / a footstep and a puff of dust every 0.24 s |
+| `bot.ts` | `SPRINT_CHANCE` / `SPRINT_MIN` / `CHASE_GAP` | bots sprint into the zone 80%, from danger 70%, to close in 40% of the time / with 0.35 of a bar / 12 past their liked distance |
+| `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.1 × `SPRINT_SPEED` (about 14.85 a second, just above sprinting) / 10 a second |
+| `ghost.ts` | `GHOST_LOW` / `GHOST_HIGH` / `GHOST_SEA` / `GHOST_EYE` | 1 / 40 over the ground / 20 past the Island's shore / 1.2 |
+| `ghost.ts` | `GIFT_COOLDOWN` / `GIFT_HEAL` | a gift every 20 s / a gift gives 20 health |
+| `ghost.ts` | `SLIME_COOLDOWN` / `SLIME_AGAIN` | a ghost slimes again after 5 s / nobody slimed again for 8 s |
+| `ghost.ts` | `SLIME_SPLAT` / `SLIME_DRIP` | slime on your screen for 1.5 s / a slimed body drips for 2 s |
+| `ghost.ts` | `GHOST_RADIUS` / `GHOST_TALL` | a ghost's body for touching: 0.6 round, 1.6 tall |
+| `client.ts` | `EASY_TAP` / `EASY_TAP_RISE` | easy controls: a tap is under 0.25 s, and floats up for 0.3 s |
+| `models.ts` | `GLINT` | the glints in a ghost's eyes: 2 × as bright as white |
+| `dances.ts` | `DANCE_LOOP` / `DANCE_STOP_MOVE` / `DANCE_EARSHOT` | a dance loops every 2 s / the stick past 0.2 stops it / heard within 40 |
+| `dances.ts` | `BOT_DANCE_KO` / `BOT_DANCE_SAFE` / `BOT_DANCE_WIN` / `BOT_DANCE_SECONDS` | bots dance after 35% of knockouts with nobody within 30, after 80% of wins, for 2–4 s |
+| `client.ts` | `WHEEL_LASTS` / `DANCE_CONFIRM` | the dance wheel closes after 4 s / a dance the server hasn't confirmed in 1.2 s didn't happen |
+| `client.ts` | `NOTE_POOL` / `NOTE_LASTS` / `NOTE_EVERY` | up to 40 music notes at once / each lasts 1.3 s / a dancer puffs one out every 0.5 s |
+| `client.ts` | `NOTE_GLOW` | music notes: 1.6 × as bright as white |
+
+## How it's built
+
+### Server
+
+- **The rules** live in `Match` (`match.ts`), which the tests drive directly.
+- **Awards:** `Match` adds to each player's `Tally` as things happen, and calls `pickAwards`
+  (`awards.ts`) as the fight ends. The `done` phase lasts `doneSeconds(count)` (`shared.ts`).
+  Browsers work out how many cards are up from the state's `clock` (`awardsShown`), and draw
+  them as plain HTML cards inside the result banner (`.nr-awards` in `style.css`), wrapping and
+  sized with `vmin`, so they fit a phone and a TV.
+  Bots are marked with `Match.bots` (set by `server.ts`), so people win ties.
+- **Test options:** `server.ts` passes `ctx.testOptions` through `testPicks` to `Match`. The
+  lobby server only fills it in when test tools are on, and only with the manifest's own
+  choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
+  are applied after the normal random rolls, so the defaults change nothing.
+- **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
+  the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
+  everyone, stamped with `at`, the time the tick was due.
+- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, aiming, sprint, n, view }`,
+  at most every 50 ms and at least every 400 ms while moving or firing. The server fires on its
+  own clock while `fire` is held. Shots never save up while you're not firing. While `aiming`
+  (L2) is held, the server scales `move` by `AIM_WALK` and the spread by `AIM_STEADY`
+  (`spreadOf` in `shared.ts`), and the browser scales its own predicted walk the same way.
+- **Sprinting:** `sprint` only says the player is asking to sprint (Shift, the L3 toggle, or the
+  touch thumb at the edge; the browser works out the toggle). Each tick the server runs
+  `stepSprint` (`sprint.ts`), which decides whether they're sprinting and drains or refills the
+  bar, and scales `move` by `SPRINT_PACE`. Each player's view has `sprinting` and `sprint` (the
+  bar, 0 to 1), for others' strides and dust.
+- **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
+  `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
+  A ray only checks things that are near its path, so the big maps stay quick. On a map with
+  hills, the ground check (`groundHit`) steps along the part of the ray low enough to touch one,
+  0.75 apart, and narrows down where it went in; bots finding their way (`findWay`) leave the
+  ground out, so a slope isn't a wall to them.
+- **The ground** is `groundAt` (`arena.ts`): 0, plus each hill close enough. `floorAt` starts
+  from it, and walking down a hill follows it (`slopeBelow`, used by `stepWalk`, the sasquatch
+  and the chickens) rather than hopping off every step. Every box has a `y`, where its walls
+  start, and its `h` is still measured from y = 0, so a box's top is the same number for
+  standing, bumping and shots as before.
+- **Making up for delay:** `view` is the server time the shooter's screen was showing other
+  people at. The server keeps everyone's last few positions and checks the shot against where
+  they were then, up to 0.35 s back.
+- **Each state** carries what happened that tick (`shots`, `hits`, `booms`, `outs`, `pops`), so
+  browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom. Each
+  blast in `booms` says whose rocket it was, so your own don't show as incoming fire.
+- **The invasion** is all on the server: `invasion.ts` has the UFOs' flight and the aliens'
+  minds, and `Match` runs them each tick, moves the laser bolts, and does the damage. Each alien
+  remembers which UFO brought it (`ufo`), goes back up to that one, and only that UFO's aliens
+  decide when it leaves. Each state carries `ufos` (with ids, so browsers can tell them apart),
+  `aliens` and `lasers`. In `hits` and `outs`, a laser shows up as `by: 'alien'`;
+  a hit on an alien shows up as `on: 'alien:<id>'`. Shots at aliens are checked back in time
+  like shots at people. Aliens and bots find their way with the same `findWay` (`physics.ts`).
+- **The sasquatch** is all on the server too: `sasquatch.ts` has where it comes out and its
+  mind, and `Match` brings it out, runs it each tick (`prowl`), stops shots on it, and does the
+  damage. It's never in `players` or `aliens`, so it can't count toward winning, and aliens
+  never see it. A swipe sets the victim's `shove`, a knock back that `moveFighter` adds to their
+  walking until it fades. Each state carries `squatch` (or null), `swipes` (who it hit this
+  tick) and `shrugs` (who hit it, and where, for the fur puffs). In `hits` and `outs` it shows
+  up as `by: 'sasquatch'`. Your browser doesn't know about the knock back, so it's corrected
+  in from the server's answer like any other surprise.
+- **The giant pigeon** is all on the server too: `pigeon.ts` has where it lands (`perchFor`),
+  its flight and flaps (`movePigeon`), how hard a gust pushes (`gustAt`) and its loot, and
+  `Match` brings it in, runs it each tick (`roost`), sends out the gusts, stops shots on it and
+  counts how scared it is (`hurtPigeon`). It's never in `players` or `aliens`, so it can't count
+  toward winning. A gust adds to each person's `shove`, the same fading knock back as a sasquatch
+  swipe; your browser doesn't know about it, so it's corrected in from the server's answer.
+  Each state carries `pigeon` ([x, y, z, yaw, stage, hp], or null), `flapped` (a gust went out
+  this tick) and `gusts` (who it blew). In `hits`, shots on it show up as `on: 'pigeon'`.
+- **The pirate ship** is all on the server too: `pirates.ts` has its sailing (`sailIn`,
+  `moveShip`), how many each broadside fires (`volleySize`), where each cannonball aims (`aimCannon`), each cannonball's arc (`moveCannonball`),
+  the blast (`cannonDamage`), where the chest lands (`chestSpot`) and what's in it
+  (`chestWeapon`). `Match` brings it in, runs it each tick (`sail`), lands the cannonballs
+  (`splash`) and opens the chest when someone walks into it (`openChest`). It's never in
+  `players`, so it can't count toward winning. Each state carries `ship` ([x, z, yaw, stage], or
+  null), `cannonballs` ([id, x, y, z, landing x, y and z, seconds left]: the landing spot is the
+  marker), `chest` ([x, z], or null) and `looted` (who opened it this tick, and the weapon). A
+  landing is a blast in `booms` by `'pirates'`, and its damage shows in `hits` and `outs` by
+  `'pirates'`, so it isn't anyone's knockout.
+- **The tsunami** is all on the server too: `tsunami.ts` has when it comes (`tsunamiMoment`),
+  where its front is any moment after the siren (`frontAt`, with `tsunamiStage`), who it catches
+  (`isCaught`: low down and within a few units of the front) and the carry (`carry`, which moves
+  something up to the front a little at a time, pushing it out of walls as it goes, and says when
+  it's snagged). `Match` sounds the siren, then each tick (`flood`) catches and carries people,
+  drops and the chest, and dumps them when it stops (`dump`, `release`). Each fighter has `washed`
+  (0 dry, 1 carried, 2 tumbling until `tumbleUntil`); unless it's 0, `moveFighter` ignores their
+  walking and jumping. Each state carries `tsunami` ([when the siren sounded, in `at` units, its
+  side], from the siren until it has drained, or null), `washes` (who it caught this tick), and
+  each player's `washed`. Everything else about it follows from those two numbers, the same way
+  in every browser.
+- **The kraken** is all on the server too: `kraken.ts` has when it comes (`krakenMoment`), where
+  its tentacles come up (`wake`), each tentacle's mind (`moveTentacle`: 0 under the water, 1
+  rising, 2 swaying, 3 rearing, 4 lying on the sand, 5 sinking), where a slam lands (`aimSlam`),
+  who it hits (`isSlammed`), and the bits of a tentacle that stop shots (`partsOf`: a standing
+  cylinder where it comes up, half as tall plus its tip on the sand while it's lying down).
+  `Match` wakes it, runs it each tick (`lurk`), hurts and shoves whoever a slam lands on, stops
+  shots, rockets, blasts and flames on tentacles (`hurtTentacle`, which sends one under with
+  `retreat`), and puts it to sleep after `KRAKEN_LASTS`. Tentacles stand still, so shots on them
+  aren't checked back in time. Each state carries `kraken` (seconds left, 0 while it sinks away,
+  or null), `tentacles` ([id, x, z, mode, seconds into the mode, slam x, slam z] for each one out
+  of the water) and `slams` ([x, z] this tick). Its damage shows in `hits` and `outs` by
+  `'kraken'`, so it isn't anyone's knockout, and hits on a tentacle show as `'tentacle:<id>'`.
+- **The chicken rain** is all on the server too: `chickens.ts` has when it comes
+  (`chickenMoment`), where each chicken comes down (`dropChicken`), their minds (`moveChicken`: 0
+  flapping down, 1 strutting, 2 flapping off), `scare`, `layEgg` and `eggDamage`. `Match` starts
+  it, brings chickens down and runs them each tick (`rain`), pops eggs (`crack`, by `'chicken'`
+  in `hits` and `outs`, so it isn't anyone's knockout), and startles chickens near a rocket blast
+  or an egg (`startle`). Chickens aren't in shots' way at all. Each state carries `chickenRain`
+  (seconds left until they vanish, 0 while eggs are still to pop, or null), `chickens` ([id, x,
+  y, z, yaw, mode]), `eggs` ([id, x, y, z, seconds until it pops]), `cracks` ([x, y, z] of eggs
+  that popped this tick) and `puffs` ([x, y, z] of chickens that vanished this tick). Chickens
+  move every tick, so they glide between updates like aliens; `findWay` (a few ray checks) only
+  runs when one changes its mind, so 32 of them stay cheap.
+- **The gnome uprising** is all on the server too: the lawn gnomes are in the arena (`gnomes`,
+  placed by `placeGnomes` in `arena.ts` after everything else, so adding them moved nothing),
+  and `gnomes.ts` has when it comes (`gnomeMoment`), who wakes (`wakeGnomes`), their minds
+  (`moveGnome`), `spreadOut`, `freeze` and what they drop (`gnomeDrop`). `Match` wakes them, runs
+  them each tick (`uprising`), stops shots on them, and pops them (`hurtGnome`, or on reaching
+  someone). They're never in `players` or `aliens`, so they can't count toward winning. A pop
+  adds to the victim's `shove`, like a sasquatch swipe. Each state carries `gnomes` ([id, x, y,
+  z, yaw, mode]; the id is the index of the lawn spot it came from; mode 0 hopping off, 1
+  waddling, 2 frozen), `gnomeSpots` (every spot whose gnome woke, so browsers stop drawing those
+  ornaments) and `confetti` ([by, x, y, z] for each pop this tick; `by` is the shooter, or
+  `'gnome'` when it popped on someone). In `hits`, shots on one show up as `on: 'gnome:<id>'`,
+  and its pop on someone as `by: 'gnome'`, which is also how its knockouts show in `outs`.
+- **The disco storm** is on the server too: `disco.ts` has whether it comes and which stage
+  (`discoStage`), when a stage ends (`stageEnds`) and the healing (`discoHeal`). `Match` keeps
+  `discoAt` and `discoEnds` (seconds into the fight), and `hurtOutsideZone` heals instead of
+  hurting between them. The zone itself (`zone()`) never knows about it. Each state carries
+  `disco`: seconds left, or null. Browsers work out who is outside and dancing from that and the
+  zone (`dancing` in `cues.ts`), so nothing more crosses the network. Healing a point at a time
+  doesn't play the pickup sound.
+- **Low gravity** is in `gravity.ts`: when it comes (`gravityMoment`) and how strong gravity is
+  any moment into it (`gravityAt`, with the eases). `Match.gravity()` passes it to `stepFlight`
+  for everyone, to the drops as they fall (`moveDrops`) and to rockets as they're fired. Each
+  state carries `lowGravity`: when it starts, in `at` units, from 1 s before it starts
+  (`LOW_GRAVITY_NOTICE`) until just after it's over, or null. The start and end toasts and sounds
+  play when `at` passes the start, and the start plus `LOW_GRAVITY_LASTS`.
+- **Drops** carry a speed and fall until they land (`moveDrops`), then stay put.
+- **Bounce pads** are in the arena (`pads`, with `padAt` in `arena.ts`). The bounce itself is
+  `stepFlight` in `physics.ts`, shared by the server and your browser: it walks you, packs the
+  parachute away on landing, opens it near the top of a bounce, and throws you off a pad. Each
+  fighter carries a `Flight`: `gliding`, `rising` (thrown up, parachute not open yet), and
+  `padReady` (when a pad can throw them next). Each state carries `bounces` (who a pad threw
+  this tick, and which pad), for the boing and the squash.
+
+- **Ghosts:** `knockOut` sets `ghostAt`, `GHOST_DELAY` on (Infinity for bots, which `server.ts`
+  puts in `noGhosts`, and in solo games). `haunt` turns them into ghosts when it's time, and slimes: each ghost whose
+  `slimeAt` has come slimes the first player still in it `touches` (`ghost.ts`) whose `slimeSafe`
+  has passed, then sets its own `slimeAt` (`SLIME_COOLDOWN` on) and their `slimeSafe`
+  (`SLIME_AGAIN` on). A ghost stays `alive: false`, so everything that checks `alive` (damage, the zone,
+  pickups, bots, the surprises, who wins) leaves it alone. Its input carries `rise` (-1 to 1) as
+  well as `move`, and `floatGhost` (`ghost.ts`) moves it. A gift arrives as `{ gift: true }`, and
+  is a drop of kind `gift` (the last in `PICKUPS`). Each player's view has `ghost`, `gift` and
+  `slime` (seconds until a ghost's next gift and slime) and `slimed` (seconds until someone still
+  in can be slimed again), and each state has `slimes` ([ghost, who] this tick) and `gifts`
+  (ghosts who dropped one since the last tick).
+
+### Your own player
+
+- **Prediction:** you move at once in your browser (`self.ts`), before the server hears about
+  it. Your aim is yours alone, so it never waits for the server.
+- **Corrections:** the server's answer is compared with where you were back then, and any
+  difference is blended in gently.
+- **Sprinting** is predicted too: each step your browser runs the same `stepSprint` on its own
+  bar (`Self.sprintStep`) with the same blocks, before walking. The server's bar is compared with
+  ours back then, and if they're more than 0.1 apart, ours is moved by the difference.
+- **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
+  on a pad. The server's "landed" only packs your parachute away once you're near the ground in
+  your own browser as well, because during a bounce the server's news is a little behind yours.
+- **Low gravity** is predicted too. Your browser works out the server's time for the step it's
+  taking (its clock, less the offset, plus the lag) and uses the same `gravityAt` against the
+  state's `lowGravity` start, so it changes gravity at the same moment as the server. Because the
+  start is sent 1 s ahead, a jump that crosses the start (or the end) lands where the server says.
+- **The tsunami** is predicted too, once the server says it's carrying you: each step your
+  browser runs the same `carry` against `frontAt` at the server's time for that step (worked out
+  like low gravity's), and while you're carried or tumbling it doesn't walk you or let you jump.
+  Being caught shows up a moment late (when the server's answer arrives), and is blended in like
+  any other correction.
+- **Your shots** are drawn at once in your browser (tracers, sparks, flash, kick and sound),
+  checked against the map and against where you see everyone. Damage only comes from the
+  server. The shot, its tracer and its spark land where the crosshair pointed *before* that
+  shot's kick; the kick only moves the view afterwards. The browser also tells the server that
+  un-kicked pitch (`aimedPitch` in `camera.ts`: the view's pitch minus what's still kicked), so
+  the server's hit goes the same way, and bots, which don't kick, agree. The tracer starts at the
+  end of the gun you're holding: in 1st person, the gun model's own `muzzle` point as drawn in
+  your hand, moved across and up by `lensScale` so it lines up through the view's lens (the hand
+  is drawn through a 62° lens); in 3rd person, your body's gun; and looking through the sniper's
+  scope, `SCOPE_MUZZLE`, just below the middle of the scope (the real barrel would be well off
+  to the side in that narrow view). The tracer and flash start from where the barrel is when you
+  fire, before the kick.
+- **Your ghost** is predicted too (`GhostSelf` in `self.ts`), with the same `floatGhost`, and
+  corrected the same way, up and down included. Your browser keeps the gift's and slime's countdowns from the
+  server's `gift` and `slime`, and after sending a gift it waits for the server before sending
+  another. Being slimed shows `.nr-slime` over the screen, sliding down as it fades (`--drip`), and
+  blurs the game's canvas with a CSS filter, for 1.5 s.
+- **Your dance** starts the moment you pick it (`myDance` in `client.ts`), so your body,
+  camera and gun react at once; the browser sends `{ dance }` and stops firing. It stops itself
+  the moment you move or jump, like the server does, and takes the server's word otherwise: if the
+  server says you've stopped (you were hit), or hasn't said you're dancing within 1.2 s
+  (`DANCE_CONFIRM`), you aren't.
+- **3rd person** (`camera.ts`, `moveCamera` in `client.ts`): the camera is put behind your
+  eyes with `shoulderOffset`, and `rayHit` from your eyes out to it finds how much room there is;
+  `pullOut` pulls it in or eases it out. Then it looks at the `THIRD_FOCUS` spot along your aim.
+  Your own body is shown with the others' instead of the gun in your hands (which rides on the
+  camera, so it's hidden), and `handMuzzle` gives your body's barrel for where your shots come from. Aiming
+  and shots still go from your eyes, so the server needs nothing new.
+
+### Everything else
+
+- **Spacing updates:** the browser spaces updates by their `at` stamps, not by when they
+  arrive.
+- **Other players** are drawn 100 ms in the past, gliding between updates. If one is late,
+  they keep going in a straight line for up to one tick.
+- **Dances:** the server keeps each player's `dance` (`Match.dance`), stops it in `moveFighter`
+  (moving, jumping, washed), `hurt`, `knockOut` and on being slimed, and skips `shoot` while it's
+  on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
+  Each browser poses dancers with `danceMoves` (`dances.ts`), timed from when it saw the dance
+  start, which `createPerson`'s `pose` takes as `emote`: it moves the legs, knees, arms (the aim
+  pivot), head and whole body, and hides the gun. **X, kept fast:** the dancing
+  person is the same baked player, its joints turned; the gun is hidden with `show`. Music notes
+  aren't a sprite each, as in HD: they're two meshes of copies (`Copies`), one for ♪ and one
+  for ♫, up to 20 of each (`noteKinds` in `createEffects`), turned each frame to face the
+  camera, faded by each copy's colour, and 1.6 × as bright as white (`NOTE_GLOW`) so they glow a
+  little in the bloom. That's two draws at most while someone's dancing, and none otherwise.
+- **Ghosts** (`createGhost` in `models.ts`) are one shared lathed sheet (a `Geo` turned round
+  its middle), a few small shapes and their name, see-through and glowing in their colour; each
+  is made the first time that player is a ghost. Ready to slime, its sheet and arms swap to one
+  shared, brighter slime-green material (`ready`). A slimed player's body has a green see-through
+  coat (`slimeCoat` in `createActor`), and green specks drip off it.
+- **X, kept fast:** ghosts are baked like people (`bakeEach`): the sheet on its own pivot, so it
+  can wiggle, and the rest on the body, a few meshes a ghost. Each player colour has one frozen
+  see-through material (`ghostLooks`), shared by all its parts and copies. Ghosts cast
+  no shadow. The glints in a ghost's eyes shine twice as bright as white (`GLINT` in
+  `models.ts`), so they twinkle in the bloom, and a dropped gift lights up the ground round it in
+  a soft purple for half a second with one of the flash lights that are always on, so no
+  shaders are rebuilt. The cream's blur is a CSS filter on the canvas for 1 s, which costs the
+  graphics card nothing extra.
+- **Drops**, rockets, aliens, laser bolts, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its cannonballs, and garden gnomes glide between updates the same way.
+
+### Drawing
+
+- **The map** is merged meshes (`world.ts`), one for each kind of surface: road,
+  paving, lawn, sand, gravel, brick with windows, shop fronts, siding, shingles, boards, hedges,
+  crates, car paint, glass, lamps, rocks, logs and tyres. Trees and grass tufts are instanced.
+- **Chunks:** the map is cut into squares 210 units wide (`CHUNK`), each with its own meshes.
+  That lets the browser skip chunks behind you, outside the sun's shadows, or past the fog.
+  Anything that stops shots is drawn out to the fog, so cover is never invisible, even through
+  the scope. Grass tufts stop being drawn 95 units away, and pickups at 75.
+- **Surfaces** are drawn on canvases when the map loads (`textures.ts`), so the game downloads
+  no pictures. Most are pale and take their colour from the faces they're on, so one brick
+  texture serves every building. Each one doubles as its own bump map. Windows have a roughness
+  map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
+  curtain, a plant, a light on, or a cat.
+- **Hills:** on the Forest the map is a grid of 3-unit squares raised to the ground's height,
+  over the flat ground round it; on the Island the grass is a disc of rings raised the same way.
+  The Forest's clearings are laid over the slopes in 2-unit squares. Boxes are drawn as if on
+  flat ground and then lifted to where they stand, and tree trunks go down to the lowest ground
+  round them so none float.
+- **Light:** the sun and its cascaded shadows, a sky light, and the sky seen by a reflection probe
+  (`environment` from `createWorld`), which shows up as reflections in glass, car paint, water and
+  gun metal. Then ambient occlusion, bloom, ACES tone mapping and the rest (see "What X adds"),
+  and fog that suits each map.
+- **Sky:** a per-pixel gradient with a glowing sun, and puffy clouds that drift slowly round.
+- **Wind and waves** move on the graphics card: tree tops and grass tufts are bent in their
+  shaders (the `Sway` plugin in `world.ts`), and the sea mixes in a second, smaller drift of
+  its ripples. The shore's foam is one ring 7 units
+  wide whose see-through pattern slides in and out with the waves.
+- **Silly bits:** rubber ducks sit on some rooftop air conditioners, some car roofs and every
+  fountain.
+- **People** (`models.ts`) are built from simple shapes. Everyone has googly eyes whose pupils
+  fall to the bottom and rattle about when they run or get hit, and a hat in their colour, by
+  their place in the lobby: a helmet with goggles, a propeller beanie (it spins), a party hat,
+  a viking helmet, a cowboy hat or a chef's hat. Hats are only for show and don't change hits.
+- **Guns** are metal with bright toy-coloured bits: orange tips, grips and stripes.
+- **Aliens and the UFOs** (`createAlien` and `createUfo` in `models.ts`) are built from simple
+  shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
+  Three UFO models are built up front and shared out to the UFOs that come; their bulbs share
+  one material per colour. Alien and laser models are kept and reused rather than built for each one.
+- **The sasquatch** (`createSasquatch` in `models.ts`) is about 45 simple shapes in shared
+  materials, built the first time it comes out. Its swing, roll, swipe and roar are worked out
+  from how far it's moved and what the server says it's doing.
+- **The giant pigeon** (`createPigeon` in `models.ts`) is about 27 simple shapes in shared
+  materials, built 1 tall and scaled up, the first time it comes. Its wings, tucked feet and
+  cooing are worked out from its stage: beating while it flies (faster when it panics), lifting
+  slowly and beating down once for a flap, and puffing and bobbing while it sits. Feathers are
+  a few particles from the same pool as smoke.
+- **The pirate ship** (`createShip`, `createChest`, `createCannonball` and `createTargetMarker`
+  in `models.ts`, run by `createPirates` in `client.ts`) is made the first time it comes. The
+  ship is about 40 simple shapes in shared materials, floating at the water's level and rocking
+  and bobbing, with its flag swinging. Cannonballs and their markers come from a small pool and
+  are reused. Cannon smoke, the splash and the chest's sparkles are particles from the same
+  pools as smoke and sparks.
+- **Garden gnomes** (`createGnomeGeometry` in `models.ts`, run by `createGnomes` in `client.ts`)
+  are one merged shape of about 1,700 triangles with the colours painted on its corners, so they
+  all share one material. The lawn ornaments are one instanced mesh, holding only those within
+  70 units of you (`GNOME_SHOW`, worked out again every few steps you take), so the 110–130 on a
+  map cost one draw. Live and frozen gnomes are a second instanced mesh of up to 10; their waddle
+  (a side to side rock and bob) and their wake-up wiggle are worked out from how far each has
+  moved. Confetti is particles from a third pool, like smoke but solid.
+- **The tsunami** (`createTsunami` in `client.ts`) is three meshes, made the first time there's
+  one: the wave (a curling side-on outline extruded 460 wide, see-through blue), a white foam
+  roll along its lip, and a flat see-through sheet of flood water behind it, stretched back past
+  the shore. It's drawn at the server's time, like everyone in it. It grows from 2.5 tall on the
+  horizon to 7.5 as it hits the beach, settles to 6 as it crosses the island, shrinks to 2.5 as
+  it slows on the far beach, and collapses as the flood drains and fades. Hills stick up through
+  the wave and the flood sheet. While it rolls over the land, a splash of white spray is thrown up at its
+  foot near you every 0.15 s, from the same particle pool as the cannonball splash.
+- **The kraken** (`createKraken` in `client.ts`) is two instanced meshes for all 4 tentacles,
+  made the first time there's one: 16 purple balls a tentacle (`ARM_BALLS`), shrinking from 1.5
+  across to 0.3 along a curve from under the water to its tip, and 7 small pink suckers
+  (`ARM_SUCKERS`) on the side facing the island (underneath when it's lying down). Each tentacle
+  also has a white foam ring and a target marker for its shadow. The curve's middle and tip are
+  worked out from its mode and how far into it it is (rising and sinking just move it up and
+  down), and ease towards that, quickly for a slam. A tentacle that's shot wiggles. Splashes
+  come from the cannonball splash's particles. Shots you fire stop on tentacles in your browser
+  too.
+- **The chicken rain** (`createChickens` in `client.ts`) is three instanced meshes made the first
+  time there's one: every chicken's body (`createChickenGeometry` in `models.ts`, one shape with
+  its colours painted on), their wings (`createWingGeometry`, two instances a chicken, hinged at
+  the shoulder and mirrored for the left), and the eggs (`createEggGeometry`, coloured per egg so
+  they can flash red). That's 3 draws for up to 32 chickens and 8 eggs, plus a pooled target
+  marker for each egg. Egg pops and feather puffs come from the shared particle pools.
+- **The disco ball** (`createDiscoBall` in `models.ts`) is a faceted mirror sphere, a chain and six
+  see-through additive cones that ignore the fog: 8 meshes, made the first time there's a disco
+  storm and hidden afterwards. The rainbow zone wall is the same wall with its colour changed.
+  The screen's coloured edge is a CSS variable changed twice a second.
+- **Your gun** is drawn last, in its own rendering group with the depth cleared, so it never
+  pokes through walls.
+- **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
+  far away and strong near the edge, and the screen goes purple while you're outside it.
+- **Names** over heads show within 60 units, and walls hide them, so they never give away
+  where someone is hiding.
+- **Incoming fire:** `IncomingFire` (`incoming.ts`) is fed every state, compares it with the
+  one before, and keeps one marker per shooter with where they fired from. It remembers where
+  each alien laser started, so a laser hit can point back at it. Each frame, `drawIncoming` in
+  `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
+  only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
+- **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
+  else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, and garden gnomes that are up and about. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
+- **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
+  Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
+  add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
+  bounce (`PAD_WOBBLE`), and the ring pulses.
+- **Slow devices:** every device starts with everything on, and one that can't keep up eases off
+  step by step (see "Keeping it fast").
+
+## Known issues
+
+- **Awards** have tests (each award, picking, ties, solo games, the timing, and what the server
+  counts), carried over from Bonk Royale (#193, #196), but haven't been seen, heard or played in a
+  browser or on a laptop, or skipped with a controller.
+
+- **Ghosts** have tests (coming back, bots and solo games, floating speed and height, through
+  walls, can't be hurt or win, the gift and its own countdown, sliming by touch, the 5 s recharge and 8 s
+  protection, that slime does no damage, the Slime Time award, and the sounds), carried over from
+  Bonk Royale (#192, #195, #216), but haven't been seen, heard or played in a browser, on a laptop
+  or with a controller. How the ghost and its green glow, the slime on screen and on bodies, and
+  the trick ring look in Babylon, how many frames they cost on a laptop's built-in graphics, how
+  the ghost speed feels against a sprinter, and the easy-controls tap-to-rise are only checked by
+  typechecking and the build.
+
+- **3rd person** has tests (the default, where the camera sits, how much ground ahead it shows,
+  the crosshair hitting people 5 to 50 away, pulling in at walls, trees and overhangs, the saved
+  setting and △) but the higher camera hasn't been played in a browser, on a phone, a Chromebook
+  or with a controller. Shots still go from your eyes, not from where the camera is, so the
+  crosshair is only spot on 28 units away (`THIRD_FOCUS`); up close, shots land a little left of
+  it and low (about 0.9 low at 5 units), and far off a little high. Your eyes can see
+  over or round something the camera can't, and the other way round. How the camera feels up
+  against walls, in tight rooms, under a parachute and when washed about by the tsunami is
+  untried.
+
+- **X is slow on a laptop's built-in graphics.** On an Intel Iris Xe laptop (120 Hz screen),
+  where HD runs at about 140 fps, X runs at 31–39 fps playing alone on the City and about 20–29
+  with 8 players on the City or the Forest. Nearly all of it is Babylon's work for each mesh
+  (picking what to draw, setting up each draw, lights and shadows), not pixels: fewer pixels or
+  fewer effects barely help, so easing off doesn't save it. A full game still draws about
+  210–330 meshes a frame, most of them players and pickups. The next step would be thin
+  instances for players and pickups; it hasn't been tried. Phones, Chromebooks and computers
+  with their own graphics card haven't been measured. Playing alone with the camera held still,
+  once eased off the City takes about 6 ms a frame to draw, and the Island about 7 ms without
+  its mirror and 19 ms with it. Babylon's WebGPU engine was tried too: about 10% faster and
+  steadier, but its snapshot rendering, the part that would help most, can't work while the
+  game shows and hides things every frame.
+- **Seen in a browser** (Chrome on that laptop): the City, the Island and the
+  Forest, alone and with bots, with no errors. Not yet seen: most of the events (UFOs, sasquatch,
+  pigeon, pirates, kraken, chicken rain, disco storm, gnomes, tsunami), the sniper's zoom, being
+  knocked out and watching, and the sea mirror since models were baked. Bloom, ambient
+  occlusion, the colour finish and the 2 flash lights are first guesses, not tuned side by side
+  with HD.
+- **A big download:** the game's code is about 7.3 MB (1.6 MB compressed), because it imports
+  all of Babylon.js from `@babylonjs/core`. It's only fetched when someone opens the game.
+  Importing each class from its own file would shrink it, but some Babylon features only work
+  once their scene parts are imported too, so it needs checking feature by feature.
+- **Tree shadows don't sway.** The `Sway` plugin bends tree tops and tufts, but Babylon's shadow
+  pass draws them still. HD's tree shadows sway.
+- **X and Bonk Royale share the "easy controls" setting** saved in the browser
+  (`bonk-royale-easy-controls`), so turning it on in one turns it on in the other (HD shared it
+  too, before it was merged into Bonk Royale).
+
+- **Game controllers** have tests (dead zones, stick directions and curve, triggers, presses,
+  several pads, and what rumbles and how hard) but haven't been tried with a real controller in
+  a browser, so how the rumble feels is untried. Browsers only offer controllers to secure pages
+  (https or localhost), so over plain http on home Wi-Fi a controller may do nothing; the game
+  then carries on without it.
+
+- **The tsunami** has tests (when it comes, the test option, the front's timing, who it catches,
+  being washed across the island without damage, high ground and hills, drops, snagging, the cues,
+  a bot running away and a bot climbing a hill) but hasn't been seen, heard or played in a
+  browser, nor tried on a phone or Chromebook. Whether 30 s is a good length for it to cross, and
+  how often being dumped on the far beach leaves people outside the zone, are untried. Its spray
+  is thrown up at y = 0, so it's hidden where the front crosses a hill.
+  The wave's look, the spray, the bobbing and tumbling view and the sounds are only checked by
+  typechecking and the build. How it looks where its straight front runs past the round island's
+  edge out over the sea hasn't been checked by eye.
+
+- **The kraken** has tests (when it comes, the test option, where its tentacles come up,
+  slamming and knocking back, dodging, high ground, where slams land, being shot back under,
+  going back to sleep, the middle being out of reach, the cues and bots dodging) but hasn't been seen, heard
+  or played in a browser, nor tried on a phone or Chromebook. The tentacles' look and
+  animation, the shadows, splashes, the minimap marks and the sounds are only checked by
+  typechecking and the build.
+
+- **The chicken rain** has tests (when it comes, on any map, the test option, chickens coming
+  down in the circle and vanishing, bumping one, eggs and their pop, an egg knockout being
+  nobody's, keeping away being safe, the cues and bots running from eggs) but hasn't been seen,
+  heard or played in a browser, nor tried on a phone or Chromebook. The chickens' and eggs' look
+  and animation, the feathers, the egg pops, the minimap marks and the sounds are only checked by
+  typechecking and the build.
+
+- **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
+  the cooldown, being shot while gliding, the boing cue, and a bot using one) but haven't been
+  seen, heard or played in a browser yet, nor tried on a phone or Chromebook. Gliding goes at
+  walking speed like the drop, so a bounce is a straight line over everything rather than
+  faster across open ground.
+
+- **The big maps** have only been drawn in a headless browser, where the busiest views take
+  about 100–210 draws (50–130 without shadows) and up to twice the triangles of the old maps.
+  They haven't been tried on a real phone or Chromebook yet.
+- **Locking the mouse** hasn't been tried with a real click yet, and neither has firing while
+  holding the right button to zoom. The browser reports a second button only as a mouse move,
+  so the controls read which buttons are held from every mouse event. Automated testing can't lock
+  the pointer, so only keyboard aiming and firing have been checked in a browser.
+- **Rockets and the flamethrower** have tests but haven't been checked by eye in a browser.
+- **The UFO and aliens** have only been drawn in a headless browser, on a test page that fed
+  the real client states from a `Match`. Laser bolts and the green puffs weren't seen there,
+  and nothing about the invasion has been heard or tried on a phone or Chromebook. How hard the
+  aliens are hasn't been tried by people either: in bot games the bots usually knock all the
+  aliens out within 30 s, and the aliens land only about 1 laser in 6. Two or three UFOs at
+  once (up to 12 aliens) haven't been drawn in a browser at all yet, nor tried on a phone or
+  Chromebook.
+- **The sasquatch** hasn't been drawn in a browser, heard, or tried by people, on a phone or a
+  Chromebook. Its look, sounds (including how loud and often the growl gets) and swipe animation are only checked by typechecking and the
+  build, and its speed, damage and how often it gives up only by tests and bot games. It adds
+  one model of about 45 meshes, which should be cheap, but hasn't been measured.
+- **The giant pigeon** has only been drawn on its own in a headless browser (perched, flapping
+  and flying), not in a real game, and hasn't been heard or tried by people, on a phone or a
+  Chromebook. How it swoops and lands, how strong the gusts feel (your browser only learns
+  about them from the server, so a strong push may look a little jumpy), the coo, and how hard
+  it is to scare off are only checked by tests and bot games. It sits on a roof, so from right
+  under its wall you can't see or shoot it; step out into the street. It adds one model of about 27 meshes.
+- **The pirate ship** has only been drawn on its own in a headless browser (the ship, chest,
+  a cannonball and a marker), not in a real game, and hasn't been heard or tried by people, on a
+  phone or a Chromebook. The sea shanty, whistle and bell, and how easy the markers are to see
+  and dodge are only checked by typechecking and the build; its
+  sailing, aim, blasts, chest and bots only by tests and bot games. It adds a ship of about 40
+  meshes, a chest of about 9, and a cannonball and a 4-part marker for each cannonball in the air
+  (pooled; with broadsides, usually 5 to 10 at once and up to about 15), which should be cheap
+  but hasn't been measured. How chaotic the broadsides feel (about 100 cannonballs a minute over
+  the whole island, at 40 damage each) hasn't been played: if it's too much or too little, tune
+  `CANNON_EVERY`, `CANNON_VOLLEY` and `CANNON_AIMED`. The cannons are only heard within 150 of the
+  ship, so inland you hear the whistles of cannonballs coming down near you but not the booms.
+- **The disco storm** has only had its mirror ball and a dancing person drawn on their own in a
+  headless browser, not in a real game, and hasn't been heard or tried by people, on a phone or
+  a Chromebook. The dance music, its other sounds, the rainbow wall and screen edge, and the
+  dancing in motion are only checked by typechecking and the build; the healing, timing, test
+  option, cues and bots by tests and bot games. It adds 8 meshes and a few short synth notes a
+  beat, which should be cheap but hasn't been measured. How long it lasts (about 70 s) and how
+  strongly it heals haven't been tried by people; in bot games most fights end before the 3rd
+  stage, so it often comes too late to matter.
+- **The gnome uprising** has only had the gnome model drawn on its own in a headless browser,
+  not in a real game, and hasn't been heard or tried by people, on a phone or a Chromebook. The
+  waddle, confetti, minimap hats and sounds are only checked by typechecking and the build; when
+  it comes, who wakes, the chasing, popping, damage, drops, freezing, bots and cues by tests and
+  bot games. It adds two instanced draws (the nearby ornaments and the live gnomes), which should
+  be cheap but hasn't been measured. Whether 6–10 gnomes at half walking speed are a fun nuisance
+  or too easy to ignore hasn't been played: tune `GNOME_COUNT`, `GNOME_SPEED` and `GNOME_DAMAGE`.
+  Your browser only learns about a pop's knock back from the server, so it may look a little
+  jumpy, like the sasquatch's.
+- **Low gravity** has only been checked by tests, typechecking and the build. It hasn't been
+  seen, heard or played in a browser, on a phone or a Chromebook. It draws nothing new (just a
+  label and a toast), so it should cost nothing, but how floaty it feels, whether 3× jumps make
+  some roofs too easy to reach, and the floaty and thunk sounds are untried. Prediction is tested
+  against the server's own steps; real lag of more than 1 s could make a jump across the start
+  land a little off, which is blended in like any other correction.
+- **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
+  haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
+  (size, colours, against a bright sky) is untried.
+- **Slanted roofs** (houses, cabins, huts) have tests for standing height, walking up and off,
+  and shots, but haven't been seen or walked on in a browser yet. The underside of a roof is
+  drawn (the shingles show from both sides), but the space under an eave is open: you can walk
+  and shoot under it.
+- **Hills** have tests (which maps get them, the flat beach and edge, everything standing on the
+  ground, walking up and down, shots and sight, bots' way-finding and the tsunami) and have been
+  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. How
+  steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
+  the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
+  purpose, except to get out of the tsunami's way.
+- **Your own tracers** are drawn where you see things, so now and then one looks like a hit
+  that the server counts as a miss, or the other way round.
+- **The scope's tracer isn't from the barrel.** Looking through the sniper's scope, the tracer
+  starts from a spot just below the middle of the view, not from the gun, which isn't drawn
+  there. Not play-tested.

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DISCO_BPM } from './disco.ts';
+import type { Moves } from './dances.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 /** People, weapons, and pickups, built from simple shapes. They all face +z. */
@@ -58,6 +59,8 @@ export interface GunModel {
   group: THREE.Group;
   /** Where shots leave the barrel, in the gun's own space. */
   muzzle: THREE.Vector3;
+  /** Where the other hand holds the front of the gun when aiming, in the gun's own space. */
+  fore: THREE.Vector3;
 }
 
 const along: Vec = [Math.PI / 2, 0, 0];
@@ -70,6 +73,7 @@ export function createGun(id: WeaponId): GunModel {
   const grip = paint(0x1a1c20, 0.85);
   const orange = paint(0xff8a1f, 0.45);
   let muzzle: Vec = [0, 0.06, 0.6];
+  let fore: Vec = [0, -0.05, 0.3];
   if (id === 'smg') {
     part(group, cube, dark, [0, 0.06, 0.1], [0.085, 0.12, 0.42]);
     part(group, cube, steel, [0, 0.13, 0.1], [0.05, 0.025, 0.38]);
@@ -85,6 +89,7 @@ export function createGun(id: WeaponId): GunModel {
     for (const side of [-1, 1]) part(group, rod, steel, [side * 0.025, 0.07, -0.12], [0.01, 0.1, 0.01], along);
     part(group, cube, grip, [0, 0.07, -0.17], [0.05, 0.06, 0.02]);
     muzzle = [0, 0.075, 0.58];
+    fore = [0, -0.1, 0.32];
   } else if (id === 'shotgun') {
     const wood = paint(0x9a5d33, 0.55);
     part(group, rod, steel, [0, 0.09, 0.4], [0.034, 0.72, 0.034], along);
@@ -97,6 +102,7 @@ export function createGun(id: WeaponId): GunModel {
     part(group, cube, wood, [0, -0.02, -0.24], [0.075, 0.14, 0.34], [0.14, 0, 0]);
     part(group, cube, grip, [0, -0.05, -0.42], [0.078, 0.17, 0.03], [0.14, 0, 0]);
     muzzle = [0, 0.09, 0.76];
+    fore = [0, -0.03, 0.32];
   } else if (id === 'sniper') {
     const body = paint(0x4a6b47, 0.6, 0.15);
     part(group, cube, body, [0, 0.03, 0.12], [0.08, 0.11, 0.56]);
@@ -114,6 +120,7 @@ export function createGun(id: WeaponId): GunModel {
     part(group, cube, body, [0, 0, -0.32], [0.07, 0.16, 0.32]);
     part(group, cube, orange, [0, -0.01, -0.49], [0.074, 0.17, 0.03]);
     muzzle = [0, 0.06, 1.02];
+    fore = [0, -0.06, 0.34];
   } else if (id === 'rpg') {
     const tube = paint(0x5d6b3a, 0.65, 0.1);
     part(group, rod, tube, [0, 0.12, 0.1], [0.075, 1.05, 0.075], along);
@@ -126,6 +133,7 @@ export function createGun(id: WeaponId): GunModel {
     part(group, cube, dark, [0.09, 0.2, 0.18], [0.04, 0.09, 0.12]);
     part(group, rod, paint(0xff4d4d, 0.1, 0, 1), [0.09, 0.22, 0.25], [0.012, 0.005, 0.012], along);
     muzzle = [0, 0.12, 0.98];
+    fore = [0, -0.08, 0.32];
   } else {
     const tank = paint(0xff7a1a, 0.4, 0.3);
     part(group, rod, tank, [0, 0.0, -0.06], [0.09, 0.38, 0.09], along);
@@ -139,8 +147,9 @@ export function createGun(id: WeaponId): GunModel {
     part(group, cube, grip, [0, -0.02, 0.38], [0.045, 0.11, 0.05]);
     part(group, ball, paint(0x4fd3ff, 0.2, 0, 1.4), [0, 0.1, 0.64], [0.022, 0.022, 0.022]);
     muzzle = [0, 0.1, 0.64];
+    fore = [0, -0.06, 0.38];
   }
-  return { group, muzzle: new THREE.Vector3(...muzzle) };
+  return { group, muzzle: new THREE.Vector3(...muzzle), fore: new THREE.Vector3(...fore) };
 }
 
 // --- People ---
@@ -149,8 +158,15 @@ export interface PersonModel {
   group: THREE.Group;
   /** Turns the arms and weapon to look up or down. */
   aim: THREE.Group;
-  /** `dance` is 0 to 1: how much they're dancing, out in a disco storm. */
-  pose(p: { stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number }): void;
+  /**
+   * `dance` is 0 to 1: how much they're dancing, out in a disco storm. `emote` is a dance emote's
+   * pose (see dances.ts), which takes over the whole body and puts the gun away. `sprint` is 0 to
+   * 1: how much they're sprinting, for a longer stride, a bigger arm swing and a lean forward.
+   */
+  pose(p: {
+    stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
+    sprint?: number;
+  }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: THREE.Vector3): THREE.Vector3;
 }
@@ -309,11 +325,14 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0 }) {
+    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0 }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      const swing = Math.sin(stride * 1.7) * pace * 0.75;
+      // Sprinting takes longer strides, so the legs swing further and a little less often.
+      const run = airborne ? 0 : sprint * pace;
+      const cycle = (stride * 1.7) / (1 + sprint * 0.25);
+      const swing = Math.sin(cycle) * pace * 0.75 * (1 + run * 0.5);
       // Dancing: a bounce on every beat, hips swaying and a knee bend, the gun waved side to side.
       const beat = (now / 1000) * (DISCO_BPM / 60) * Math.PI;
       const groove = airborne ? 0 : dance;
@@ -325,11 +344,28 @@ export function createPerson(color: string, look: number): PersonModel {
       group.position.y = -groove * 0.08 * Math.abs(Math.sin(beat));
       group.rotation.y = groove * 0.3 * Math.sin(beat / 2);
       aim.rotation.x = -pitch * 0.85;
+      aim.rotation.y = 0;
       aim.rotation.z = groove * 0.35 * Math.sin(beat / 2);
       head.rotation.x = -pitch * 0.4;
+      head.rotation.y = 0;
       head.rotation.z = groove * 0.2 * Math.sin(beat);
       group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1);
-      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5;
+      // Sprinting: leaning into it, with the arms (and the gun in them) pumping in time with the legs.
+      group.rotation.x = run * 0.16;
+      aim.rotation.x += Math.sin(cycle) * run * 0.3;
+      aim.rotation.z += Math.cos(cycle) * run * 0.18;
+      if (emote) {
+        // A dance emote: the whole body follows it, and the gun is put away.
+        legs.forEach(({ leg, knee }, i) => {
+          leg.rotation.x = -emote.legs[i]!;
+          knee.rotation.x = emote.knees[i]!;
+        });
+        group.position.y = emote.lift;
+        group.rotation.set(emote.tip, emote.turn, emote.lean + hurt * 0.08 * Math.sin(hurt * 20));
+        aim.rotation.set(-emote.arms, emote.armsTwist, emote.armsTilt);
+        head.rotation.set(0, emote.headTurn, emote.headTilt);
+      }
+      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? 0.8 : 0);
       for (const eye of eyes) eye(dt, shake);
       hatTick(dt);
       let gun = guns.get(weapon);
@@ -341,9 +377,9 @@ export function createPerson(color: string, look: number): PersonModel {
       }
       if (held !== gun) {
         if (held) held.group.visible = false;
-        gun.group.visible = true;
         held = gun;
       }
+      gun.group.visible = !emote;
     },
     muzzle(target) {
       if (!held) return group.localToWorld(target.set(0, 1.4, 0.6));
@@ -359,8 +395,18 @@ export function createPickup(kind: PickupKind): THREE.Group {
   const group = new THREE.Group();
   const item = pivot(group, 0, 0, 0);
   item.name = 'item';
-  const ringColor = kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
-  if (kind === 'health') {
+  const ringColor = kind === 'health' || kind === 'gift' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
+  if (kind === 'gift') {
+    // A ghost's gift: a small wrapped present with a bow, and a green cross on the front.
+    const wrap = paint(0xc77dff, 0.45, 0, 0.25);
+    const ribbon = paint(0xffd23f, 0.35, 0.2, 0.3);
+    part(item, cube, wrap, [0, 0, 0], [0.42, 0.36, 0.42]);
+    part(item, cube, ribbon, [0, 0, 0], [0.44, 0.37, 0.08]);
+    part(item, cube, ribbon, [0, 0, 0], [0.08, 0.37, 0.44]);
+    for (const side of [-1, 1]) part(item, ball, ribbon, [side * 0.08, 0.24, 0], [0.09, 0.06, 0.05], [0, 0, side * 0.5]);
+    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0.12, -0.06, 0.215], [0.12, 0.04, 0.01]);
+    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0.12, -0.06, 0.215], [0.04, 0.12, 0.01]);
+  } else if (kind === 'health') {
     part(item, cube, paint(0xf7f7f2, 0.5), [0, 0, 0], [0.62, 0.42, 0.42]);
     part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0, 0, 0.215], [0.36, 0.11, 0.01]);
     part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0, 0, 0.215], [0.11, 0.36, 0.01]);
@@ -388,6 +434,87 @@ export function createPickup(kind: PickupKind): THREE.Group {
   group.add(ring);
   return group;
 }
+
+// --- Ghosts ---
+
+/** A ghost's wavy sheet, from its round top down to the scalloped hem, 1 unit tall. Shared by every ghost. */
+const sheet = (() => {
+  const outline: THREE.Vector2[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const a = (i / 10) * (Math.PI / 2);
+    outline.push(new THREE.Vector2(Math.sin(a) * 0.42, 0.62 + Math.cos(a) * 0.38));
+  }
+  outline.push(new THREE.Vector2(0.44, 0.2), new THREE.Vector2(0.48, 0));
+  const geometry = new THREE.LatheGeometry(outline.reverse(), 20);
+  // Scallop the hem: lift the bottom edge up and down round the ghost.
+  const at = geometry.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < at.count; i++) {
+    const y = at.getY(i);
+    if (y > 0.25) continue;
+    const angle = Math.atan2(at.getX(i), at.getZ(i));
+    at.setY(i, y + (0.25 - y) * 0.35 * (1 + Math.cos(angle * 6)));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+})();
+
+/** How brightly the glints in a ghost's eyes shine: brighter than white, so they twinkle in the bloom at High. */
+const GLINT = 3;
+
+export interface GhostModel {
+  group: THREE.Group;
+  /** Bobs and wiggles. `time` is in seconds. */
+  float(time: number): void;
+  /** Glows a brighter slime green while it's ready to slime someone, in its own colour while it recharges. */
+  ready(on: boolean): void;
+}
+
+/**
+ * A see-through, glowing cartoon ghost in a player's colour, with big round eyes, an "oo" mouth and
+ * stubby arms. It's 1.6 units tall, floating with its hem at its feet, facing +z.
+ */
+export function createGhost(color: string): GhostModel {
+  const group = new THREE.Group();
+  const body = pivot(group, 0, 0, 0);
+  const glow = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45), emissive: new THREE.Color(color), emissiveIntensity: 0.7,
+    roughness: 0.4, transparent: true, opacity: 0.55, depthWrite: false,
+  });
+  const face = new THREE.MeshBasicMaterial({ color: 0x1b1030, transparent: true, opacity: 0.85 });
+  const sheetMesh = new THREE.Mesh(sheet, glow);
+  sheetMesh.scale.set(1.5, 1.6, 1.5);
+  body.add(sheetMesh);
+  for (const side of [-1, 1]) {
+    part(body, ball, face, [side * 0.17, 1.12, 0.55], [0.1, 0.15, 0.06]).castShadow = false;
+    part(body, ball, paint(0xffffff, 0.2, 0, GLINT), [side * 0.15, 1.16, 0.6], [0.035, 0.035, 0.02]).castShadow = false;
+    part(body, capsule, glow, [side * 0.66, 0.75, 0.08], [0.1, 0.18, 0.1], [0.4, 0, side * 0.9]).castShadow = false;
+  }
+  part(body, ball, face, [0, 0.86, 0.6], [0.08, 0.1, 0.05]).castShadow = false;
+  sheetMesh.castShadow = false;
+  const own = { color: glow.color.clone(), emissive: glow.emissive.clone() };
+  const slimy = { color: new THREE.Color(SLIME_GREEN).lerp(new THREE.Color(0xffffff), 0.35), emissive: new THREE.Color(SLIME_GREEN) };
+  let lit: boolean | null = null;
+  return {
+    group,
+    float(time) {
+      body.position.y = Math.sin(time * 2.2) * 0.12;
+      body.rotation.z = Math.sin(time * 1.6) * 0.06;
+      sheetMesh.rotation.y = Math.sin(time * 3) * 0.25;
+    },
+    ready(on) {
+      if (on === lit) return;
+      lit = on;
+      const look = on ? slimy : own;
+      glow.color.copy(look.color);
+      glow.emissive.copy(look.emissive);
+      glow.emissiveIntensity = on ? 1.4 : 0.7;
+      glow.opacity = on ? 0.65 : 0.55;
+    },
+  };
+}
+
+/** Ghost slime's green: on a ghost ready to slime, on a slimed player's body, and splatted across their screen. */
+export const SLIME_GREEN = 0x5cff3a;
 
 /** The bounce pads' colour: a hot pink nothing else on the maps uses. */
 export const PAD_COLOR = 0xff3fc8;

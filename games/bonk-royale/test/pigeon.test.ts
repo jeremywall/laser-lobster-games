@@ -162,7 +162,9 @@ test('its flap blows nearby people away from it, harder up close, and never hurt
   assert.deepEqual(hidden!.shove, [0, 0]);
   run(match, 1);
   const moved = (i: number) => Math.hypot(match.players[i]!.x - before[i]!.x, match.players[i]!.z - before[i]!.z);
-  assert.ok(moved(0) > 2, `the near one slid ${moved(0)}`);
+  // Several units, not a nudge: the near one well over that, and the one further back too.
+  assert.ok(moved(0) > 8, `the near one slid ${moved(0)}`);
+  assert.ok(moved(1) > 4, `the one further back slid ${moved(1)}`);
   // Away from it.
   const away = (i: number) => Math.hypot(match.players[i]!.x - g.x, match.players[i]!.z - g.z);
   assert.ok(away(0) > 4 + 2);
@@ -170,6 +172,16 @@ test('its flap blows nearby people away from it, harder up close, and never hurt
     assert.equal(p.hp, MAX_HP);
     assert.ok(p.alive);
   }
+});
+
+test("a gust's push, however strong, can't carry anyone through a thin wall", () => {
+  const match = city('a', 'b');
+  match.arena!.boxes.push({ x0: 30, x1: 30.2, z0: -10, z1: 10, h: 1.5, look: 'fence', tint: 0 });
+  put(match, 0, 28.5, 0);
+  put(match, 1, -150, -150);
+  match.players[0]!.shove = [PIGEON_GUST, 0];
+  run(match, 1);
+  assert.ok(match.players[0]!.x < 30, `ended up at ${match.players[0]!.x}`);
 });
 
 test('shooting it enough makes it panic, fly off, and drop a pile of loot below where it sat', () => {
