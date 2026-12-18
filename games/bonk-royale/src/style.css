@@ -25,6 +25,8 @@
 }
 .nr-cross::before { left: 12px; top: 0; width: 2px; height: 26px; }
 .nr-cross::after { top: 12px; left: 0; height: 2px; width: 26px; }
+/* In 3rd person, cover in front of you would stop the shot: the crosshair turns red. */
+.nr-cross.is-blocked::before, .nr-cross.is-blocked::after { background: #ff5a5a; }
 .nr-cross.is-wide { width: 54px; height: 54px; }
 .nr-cross.is-wide::before { left: 26px; height: 54px; }
 .nr-cross.is-wide::after { top: 26px; width: 54px; }
@@ -86,6 +88,7 @@
 .nr-zone.is-tsunami { background: #1d6fb8; }
 .nr-zone.is-kraken { background: #7b3aa8; }
 .nr-zone.is-chickens { background: #c9821a; }
+.nr-zone.is-zoo { background: #5f7a2e; }
 .nr-zone.is-disco { background: linear-gradient(90deg, #ff3b6b, #b83bff, #3bb8ff); }
 .nr-zone.is-disco.is-ending { background: #ff3b2f; }
 .nr-zone.is-gravity { background: #3b3f8f; }

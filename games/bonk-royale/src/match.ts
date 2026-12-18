@@ -23,6 +23,8 @@ import {
   spreadOut, wakeGnomes,
 } from './gnomes.ts';
 import type { Gnome } from './gnomes.ts';
+import { ANIMALS, breakOut, moveAnimal, spook, ZOO_LASTS, ZOO_LEAVES, zooMoment } from './zoo.ts';
+import type { Animal } from './zoo.ts';
 import { carry, frontAt, isCaught, TSUNAMI_DEPTH, TSUNAMI_POP, TSUNAMI_TUMBLE, tsunamiMoment, tsunamiSide, tsunamiStage } from './tsunami.ts';
 import type { Tsunami } from './tsunami.ts';
 import {
@@ -154,7 +156,7 @@ export interface Drop {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm or low gravity (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity or zoo breakout (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -181,6 +183,8 @@ export interface TestPicks {
   disco?: boolean;
   /** Whether the game has low gravity. If it does, it starts TEST_SOON seconds in. */
   gravity?: boolean;
+  /** Whether a Suburbs or City game has escaped zoo animals. If it does, they burst in TEST_SOON seconds in. */
+  zoo?: boolean;
 }
 
 /** Reads the test options the server passed on. Anything it doesn't know plays normally. */
@@ -208,6 +212,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.disco === 'always') picks.disco = true;
   if (options.gravity === 'never') picks.gravity = false;
   else if (options.gravity === 'always') picks.gravity = true;
+  if (options.zoo === 'never') picks.zoo = false;
+  else if (options.zoo === 'always') picks.zoo = true;
   return picks;
 }
 
@@ -273,6 +279,12 @@ export class Match {
   discoEnds = Infinity;
   /** Seconds into the fight that low gravity starts: Infinity in games without it. Tests can set it. */
   lowGravityAt = Infinity;
+  /** The escaped zoo animals, while they're on the loose. */
+  animals: Animal[] = [];
+  /** Seconds into the fight that they burst in: Infinity in games without them. Tests can set it. */
+  zooAt = Infinity;
+  /** Seconds into the fight that they burst in, once they have. */
+  private zooSince: number | null = null;
   /** Players who don't come back as ghosts when they're knocked out: the bots. */
   readonly noGhosts = new Set<string>();
   /** The bots, who lose ties for awards to people. */
@@ -298,6 +310,8 @@ export class Match {
   private shrugs: [string, number, number, number][] = [];
   private gusts: string[] = [];
   private confetti: [string, number, number, number][] = [];
+  private bumps: [number, string][] = [];
+  private spooks: [number, string][] = [];
   /** Who the tsunami caught this tick. */
   private washes: string[] = [];
   /** Where the kraken's tentacles slammed onto the sand this tick. */
@@ -441,6 +455,8 @@ export class Match {
     this.shrugs = [];
     this.gusts = [];
     this.confetti = [];
+    this.bumps = [];
+    this.spooks = [];
     this.washes = [];
     this.slams = [];
     this.cracks = [];
@@ -469,6 +485,7 @@ export class Match {
       this.flood();
       this.lurk();
       this.rain();
+      this.stampede();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveDrops();
@@ -545,8 +562,11 @@ export class Match {
     this.krakenAt = krakenMoment(kind, this.random);
     // And some games, on any map, have chicken rain.
     this.chickenAt = chickenMoment(this.random);
+    // And only some Suburbs and City games have escaped zoo animals. Rolled last, so adding it
+    // didn't change the other surprises' rolls.
+    this.zooAt = zooMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -560,6 +580,7 @@ export class Match {
     if (chickens !== undefined) this.chickenAt = chickens ? TEST_SOON : Infinity;
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
+    if (zoo !== undefined) this.zooAt = zoo && (kind === 'suburbs' || kind === 'city') ? TEST_SOON : Infinity;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -720,6 +741,19 @@ export class Match {
           this.shrug(p.id, s.x - (cx / far) * SQUATCH_RADIUS, eye[1] + cy, s.z - (cz / far) * SQUATCH_RADIUS);
         }
       }
+      // Fire sends zoo animals running off the other way.
+      for (const a of this.animals) {
+        const { height, radius } = ANIMALS[a.kind];
+        const cx = a.x - eye[0];
+        const cy = a.y + height / 2 - eye[1];
+        const cz = a.z - eye[2];
+        const far = Math.max(Math.hypot(cx, cy, cz), 1e-6);
+        const wide = spec.spread + Math.atan(radius / far);
+        if (far < spec.range + radius && Math.acos(clamp((cx * dx + cy * dy + cz * dz) / far, -1, 1)) < wide
+          && canSee(arena, eye[0], eye[1], eye[2], a.x, a.y + height / 2, a.z)) {
+          this.spookAnimal(a, p.id, p);
+        }
+      }
       // Fire singes the pigeon's tail feathers, which counts as scaring it.
       const g = this.pigeon;
       if (g && isHittable(g)) {
@@ -802,6 +836,17 @@ export class Match {
           startled = true;
         }
       }
+      // So do zoo animals, which run off another way.
+      let spooked: Animal | null = null;
+      for (const a of this.animals) {
+        const t = hitPerson(eye, [ax, ay, az], this.whereWas(a, p.rewind), ANIMALS[a.kind].height, ANIMALS[a.kind].radius);
+        if (t !== null && t < reach) {
+          reach = t;
+          target = null;
+          shrugged = startled = false;
+          spooked = a;
+        }
+      }
       // And so do the kraken's tentacles, which pull back under the water if they're shot enough.
       let poked: Tentacle | null = null;
       for (const t of this.kraken?.tentacles ?? []) {
@@ -811,6 +856,7 @@ export class Match {
             reach = hit;
             target = null;
             shrugged = startled = false;
+            spooked = null;
             poked = t;
           }
         }
@@ -820,6 +866,7 @@ export class Match {
         this.hurtTentacle(poked, spec.damage * falloff, p.id);
       }
       if (shrugged) this.shrug(p.id, eye[0] + ax * reach, eye[1] + ay * reach, eye[2] + az * reach);
+      if (spooked) this.spookAnimal(spooked, p.id, p);
       if (startled) {
         const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
         this.hurtPigeon(spec.damage * falloff, p.id);
@@ -869,7 +916,9 @@ export class Match {
           && r.y > g.y - 0.2 && r.y < g.y + PIGEON_HEIGHT + 0.2;
         const tentacle = this.kraken?.tentacles.some((t) => partsOf(t).some((part) => Math.hypot(part.x - r.x, part.z - r.z) < KRAKEN_RADIUS + 0.2
           && r.y > part.y - 0.2 && r.y < part.y + part.height + 0.2)) ?? false;
-        if (wall < step - 1e-6 || person || squatch || pigeon || tentacle) {
+        const animal = this.animals.some((a) => Math.hypot(a.x - r.x, a.z - r.z) < ANIMALS[a.kind].radius + 0.2
+          && r.y > a.y - 0.2 && r.y < a.y + ANIMALS[a.kind].height + 0.2);
+        if (wall < step - 1e-6 || person || squatch || pigeon || tentacle || animal) {
           this.explode(r);
           return false;
         }
@@ -916,6 +965,13 @@ export class Match {
     }
     // Chickens near it flap off in a fright, unhurt.
     this.startle(r.x, r.y, r.z, BLAST_RADIUS);
+    // And zoo animals run off, away from it.
+    for (const a of this.animals) {
+      const { height, radius } = ANIMALS[a.kind];
+      const across = Math.max(0, Math.hypot(a.x - r.x, a.z - r.z) - radius);
+      const up = r.y < a.y ? a.y - r.y : r.y > a.y + height ? r.y - a.y - height : 0;
+      if (Math.hypot(across, up) <= BLAST_RADIUS) this.spookAnimal(a, r.owner, r);
+    }
     // The pigeon is big, so the blast is measured to the nearest bit of it.
     const g = this.pigeon;
     if (g && isHittable(g)) {
@@ -976,6 +1032,52 @@ export class Match {
     victim.shove = [ax * SQUATCH_SHOVE, az * SQUATCH_SHOVE];
     if (isGrounded(arena, victim)) victim.vy = SQUATCH_SHOVE_UP;
     this.hurt(victim, SQUATCH_DAMAGE, 'sasquatch', -1);
+  }
+
+  // --- The escaped zoo animals ---
+
+  /** Lets the animals out when they're due, runs them about, bumps anyone in their way, and rounds them up in the end. */
+  private stampede(): void {
+    const arena = this.arena!;
+    if (this.zooSince === null && this.playTime >= this.zooAt) {
+      this.animals = breakOut(arena, this.zone(), this.players, this.now, this.random);
+      this.zooSince = this.playTime;
+      this.zooAt = Infinity;
+    }
+    if (this.zooSince === null || this.animals.length === 0) return;
+    // The zookeepers round them up.
+    if (this.playTime >= this.zooSince + ZOO_LASTS - 1e-6) {
+      this.animals = [];
+      return;
+    }
+    const zone = this.zone();
+    const since = this.now - (this.playTime - this.zooSince);
+    for (const a of this.animals) {
+      const spec = ANIMALS[a.kind];
+      for (const victim of moveAnimal(arena, a, this.players, zone, this.now, since, this.random)) {
+        // Knocked back, away from it, and up: the gorilla tosses you.
+        const far = Math.hypot(victim.x - a.x, victim.z - a.z);
+        const [ax, az] = far > 0.01 ? [(victim.x - a.x) / far, (victim.z - a.z) / far] : [Math.sin(a.yaw), Math.cos(a.yaw)];
+        victim.shove = [victim.shove[0] + ax * spec.shove, victim.shove[1] + az * spec.shove];
+        if (isGrounded(arena, victim)) victim.vy = Math.max(victim.vy, spec.shoveUp);
+        this.bumps.push([a.id, victim.id]);
+        this.hurt(victim, spec.damage, 'zoo', -1, ZOO_LEAVES);
+      }
+      a.past.push([a.x, a.y, a.z]);
+      if (a.past.length > Math.ceil(MAX_REWIND / DT) + 2) a.past.shift();
+    }
+  }
+
+  /** Something hit a zoo animal: it doesn't hurt, but it runs off away from it. */
+  private spookAnimal(a: Animal, by: string, from: { x: number; z: number }): void {
+    spook(a, from, this.now, this.random);
+    if (!this.spooks.some(([id, who]) => id === a.id && who === by)) this.spooks.push([a.id, by]);
+  }
+
+  /** Seconds left before the zookeepers round the animals up, while they're on the loose; null otherwise. */
+  private zooLeft(): number | null {
+    if (this.zooSince === null || this.animals.length === 0 || this.phase !== 'play') return null;
+    return round(Math.max(0, this.zooSince + ZOO_LASTS - this.playTime));
   }
 
   /** Something hit the sasquatch, and did nothing. */
@@ -1423,8 +1525,11 @@ export class Match {
     });
   }
 
-  /** Shields take hits first, then armor soaks up half of what's left. */
-  private hurt(p: Fighter, amount: number, by: string, weapon: number): void {
+  /**
+   * Shields take hits first, then armor soaks up half of what's left. With `leaves`, it never
+   * takes them below that much health, so it can't knock them out.
+   */
+  private hurt(p: Fighter, amount: number, by: string, weapon: number, leaves = 0): void {
     if (!p.alive || amount <= 0) return;
     // Getting hit stops a dance.
     p.dance = 0;
@@ -1437,7 +1542,7 @@ export class Match {
     const soak = Math.min(p.armor, left * ARMOR_SOAKS);
     p.armor -= soak;
     left -= soak;
-    p.hp -= left;
+    p.hp = leaves > 0 ? Math.max(Math.min(p.hp, leaves), p.hp - left) : p.hp - left;
     const key = `${by}>${p.id}`;
     const hit = this.hits.get(key) ?? [by, p.id, 0];
     hit[2] += amount;
@@ -1670,6 +1775,10 @@ export class Match {
       slams: this.slams,
       chickenRain: this.chickenLeft(),
       chickens: this.chickens.map((c) => [c.id, round(c.x), round(c.y), round(c.z), round(c.yaw), c.mode]),
+      zoo: this.zooLeft(),
+      animals: this.animals.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), a.mode]),
+      bumps: this.bumps,
+      spooks: this.spooks,
       eggs: this.eggs.map((e) => [e.id, round(e.x), round(e.y), round(e.z), round(Math.max(0, e.popAt - this.now))]),
       cracks: this.cracks,
       puffs: this.puffs,

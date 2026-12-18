@@ -5,7 +5,7 @@ import type { AbstractMesh, Material } from '@babylonjs/core';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
-import { aimedPitch, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_FOCUS, THIRD_INSIDE, viewPoint } from './camera.ts';
+import { aimedPitch, blockedShot, crosshairAim, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
 import { createControls } from './controls.ts';
@@ -14,6 +14,7 @@ import type { Press } from './controls.ts';
 import { cuesFor, dancing, gravityChange } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
 import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, wheelPick } from './dances.ts';
+import { newGait, stepGait } from './gait.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
@@ -224,8 +225,8 @@ function createActor(player: Player, look: number) {
   show(slimeCoat, false);
 
   let last: { x: number; z: number } | null = null;
-  let stride = 0;
-  let pace = 0;
+  /** How they're walking: the steps their legs take (see gait.ts). */
+  const gait = newGait();
   let hurt = 0;
   let shieldFlash = 0;
   let dance = 0;
@@ -249,10 +250,8 @@ function createActor(player: Player, look: number) {
       }
       dance += ((grooving ? 1 : 0) - dance) * (1 - Math.exp(-4 * dt));
       run += ((view.alive && view.sprinting ? 1 : 0) - run) * (1 - Math.exp(-8 * dt));
-      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      stepGait(gait, last ? at.x - last.x : 0, last ? at.z - last.z : 0, at.yaw, dt);
       last = { x: at.x, z: at.z };
-      stride += moved;
-      pace += ((moved / Math.max(dt, 0.001) > 1.5 ? 1 : 0) - pace) * (1 - Math.exp(-10 * dt));
       hurt = Math.max(0, hurt - dt * 3);
       shieldFlash = Math.max(0, shieldFlash - dt * 2.5);
       show(root, true);
@@ -261,7 +260,7 @@ function createActor(player: Player, look: number) {
       const tumble = view.washed === 2 ? 0.7 : view.washed === 1 ? 0.25 : 0;
       root.rotation.set(0, at.yaw, tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4)));
       person.pose({
-        stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
+        gait, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run,
       });
       show(chute, view.gliding);
@@ -1827,6 +1826,12 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       if (press === 'down') return;
+      if (press === 'shoulder') {
+        if (pov !== 'third') return;
+        shoulderWant = -shoulderWant;
+        showToast(shoulderWant > 0 ? 'Camera over your right shoulder' : 'Camera over your left shoulder');
+        return;
+      }
       if (press === 'view') {
         setView(pov === 'third' ? 'first' : 'third');
         showToast(pov === 'third' ? '3rd person view' : '1st person view');
@@ -1928,6 +1933,8 @@ export const game: ClientGame<State, Action> = {
       if (!(easy || touch || controls.pad) || !self || !arena) return;
       const reach = easy ? 0.3 : 0.12;
       const eye = { x: shown.x, y: shown.y + EYE, z: shown.z };
+      // In 3rd person the crosshair is the middle of the camera's view, so steer it from there.
+      const from = behind ? shoulderSpot(view.yaw, aimedNow()) : eye;
       let best: { yaw: number; pitch: number } | null = null;
       let bestOff = reach;
       const targets: [Spot, number][] = [
@@ -1937,15 +1944,15 @@ export const game: ClientGame<State, Action> = {
       ];
       const chest = (at: Spot, up: number) => at.y + up;
       for (const [at, up] of targets) {
-        const dx = at.x - eye.x;
-        const dz = at.z - eye.z;
+        const dx = at.x - from.x;
+        const dz = at.z - from.z;
         const flat = Math.hypot(dx, dz);
-        if (flat > 90 || flat < 0.5) continue;
+        if (flat > 90 || flat < 0.5 || Math.hypot(at.x - eye.x, at.z - eye.z) < 0.5) continue;
         const yaw = Math.atan2(dx, dz);
         const off = Math.abs(angleTo(view.yaw, yaw));
         if (off >= bestOff || !canSee(arena, eye.x, eye.y, eye.z, at.x, chest(at, up), at.z)) continue;
         bestOff = off;
-        best = { yaw, pitch: Math.atan2(chest(at, up) - eye.y, flat) };
+        best = { yaw, pitch: Math.atan2(chest(at, up) - from.y, flat) };
       }
       if (best) {
         view.pitch += (best.pitch - view.pitch) * (1 - Math.exp(-6 * dt));
@@ -1959,6 +1966,12 @@ export const game: ClientGame<State, Action> = {
 
     /** Where the crosshair points, without the kick of recent shots: what the server fires along. */
     const aimedNow = () => aimedPitch(view.pitch, kicked);
+    /**
+     * Which way the server fires, from your eyes: in 1st person along the crosshair; in 3rd person
+     * at whatever the crosshair, in the middle of the view from over your shoulder, is on (see
+     * camera.ts). Worked out each frame by `takeAim`.
+     */
+    let aim = { yaw: 0, pitch: 0 };
 
     let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false };
     let sentAt = 0;
@@ -1970,14 +1983,14 @@ export const game: ClientGame<State, Action> = {
     function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false) {
       if (!self && !ghostSelf) return;
       const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
-        || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - aimedNow()) > 0.004;
+        || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004;
       const busy = fire || rise !== 0 || move[0] !== 0 || move[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: view.yaw, pitch: aimedNow(), fire, aiming, rise, sprint };
+      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint };
       sentAt = now;
       sentTimes.set(++n, now);
       send({
-        move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(aimedNow() * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)),
+        move, aim: [Math.round(aim.yaw * 1000) / 1000, Math.round(aim.pitch * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)),
         ...(rise !== 0 ? { rise } : {}),
         ...(sprint ? { sprint } : {}),
       });
@@ -2060,6 +2073,87 @@ export const game: ClientGame<State, Action> = {
       return out.copyFrom(handFlash.getAbsolutePosition());
     }
 
+    /**
+     * How far a shot from `o` along `d` goes before it hits the world or someone (or something)
+     * in it, up to `range`, and whether what it hit is someone a hit counts on.
+     */
+    function shotReach(
+      o: readonly [number, number, number], d: readonly [number, number, number], range: number,
+      others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>,
+    ) {
+      const [ox, oy, oz] = o;
+      const [dx, dy, dz] = d;
+      let reach = arena ? rayHit(arena, ox, oy, oz, dx, dy, dz, range) : range;
+      let struck = false;
+      for (const [, at] of others) {
+        const t = hitPerson(o, d, [at.x, at.y, at.z]);
+        if (t !== null && t < reach) {
+          reach = t;
+          struck = true;
+        }
+      }
+      for (const [, at] of aliens) {
+        const t = hitPerson(o, d, [at.x, at.y, at.z], ALIEN_HEIGHT);
+        if (t !== null && t < reach) {
+          reach = t;
+          struck = true;
+        }
+      }
+      for (const [, at] of gnomes) {
+        if (at.mode === 2) continue;
+        const t = hitPerson(o, d, [at.x, at.y, at.z], GNOME_HEIGHT, GNOME_HIT_RADIUS);
+        if (t !== null && t < reach) {
+          reach = t;
+          struck = true;
+        }
+      }
+      if (squatchSpot) {
+        const t = hitPerson(o, d, [squatchSpot.x, squatchSpot.y, squatchSpot.z], SQUATCH_HEIGHT, SQUATCH_RADIUS);
+        if (t !== null && t < reach) reach = t;
+      }
+      if (pigeonSpot && (latest?.pigeon?.[4] ?? 3) <= 2) {
+        const t = hitPerson(o, d, [pigeonSpot.x, pigeonSpot.y, pigeonSpot.z], PIGEON_HEIGHT, PIGEON_RADIUS);
+        if (t !== null && t < reach) {
+          reach = t;
+          struck = true;
+        }
+      }
+      for (const tentacle of latest?.tentacles ?? []) {
+        for (const part of partsOf(fromView(tentacle))) {
+          const t = hitPerson(o, d, [part.x, part.y, part.z], part.height, KRAKEN_RADIUS);
+          if (t !== null && t < reach) {
+            reach = t;
+            struck = true;
+          }
+        }
+      }
+      return { reach, struck };
+    }
+
+    /** Where the 3rd-person camera sits, looking this way: over your shoulder, pulled in front of any wall behind you. */
+    function shoulderSpot(yaw: number, pitch: number) {
+      const back = shoulderOffset(yaw, pitch, shoulderZoom, shoulderSide);
+      const k = Math.min(1, pulled / Math.hypot(...back));
+      return { x: eye.x + back[0] * k, y: eye.y + back[1] * k, z: eye.z + back[2] * k };
+    }
+
+    /** Works out `aim`, and marks the crosshair when cover in front of you would stop the shot. */
+    function takeAim(others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
+      const pitch = aimedNow();
+      if (!behind || !self) {
+        aim = { yaw: view.yaw, pitch };
+        cross.classList.remove('is-blocked');
+        return;
+      }
+      const found = crosshairAim(
+        eye, shoulderSpot(view.yaw, pitch), view.yaw, pitch, (o, d, far) => shotReach(o, d, far, others, aliens, gnomes).reach,
+      );
+      aim = { yaw: found.yaw, pitch: found.pitch };
+      const ground = arena;
+      const blocked = !!ground && blockedShot(eye, found, (o, d, far) => rayHit(ground, o[0], o[1], o[2], d[0], d[1], d[2], far));
+      cross.classList.toggle('is-blocked', blocked);
+    }
+
     function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
       const id = WEAPONS[weapon]!;
       const spec = SPECS[id];
@@ -2069,7 +2163,7 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       if (nextShot < now - TICK_MS) nextShot = now;
-      if (id === 'flame') effects.flame(handMuzzle(muzzle), forward, 4);
+      if (id === 'flame') effects.flame(handMuzzle(muzzle), new Vector3(...aimDirection(aim.yaw, aim.pitch)), 4);
       while (nextShot <= now) {
         nextShot += spec.every * 1000;
         if (id === 'flame') continue;
@@ -2077,7 +2171,7 @@ export const game: ClientGame<State, Action> = {
         recoil = Math.min(1, recoil + (id === 'smg' ? 0.35 : 1));
         const kick = KICK[id] * (0.6 + Math.random() * 0.4) * (aiming ? AIM_STEADY : 1);
         // The shot goes where the crosshair was pointing, before the gun kicked up.
-        const shotPitch = aimedNow();
+        const shotPitch = aim.pitch;
         // The tracer and the flash start from the barrel where it is as you fire, before the kick.
         const from = handMuzzle(muzzle).clone();
         view.pitch = clamp(view.pitch + kick, -1.45, 1.45);
@@ -2092,52 +2186,9 @@ export const game: ClientGame<State, Action> = {
         const spread = spreadOf(spec, aiming);
         for (let i = 0; i < spec.pellets; i++) {
           const [dx, dy, dz] = aimDirection(
-            view.yaw + (Math.random() - 0.5) * 2 * spread, shotPitch + (Math.random() - 0.5) * 2 * spread,
+            aim.yaw + (Math.random() - 0.5) * 2 * spread, shotPitch + (Math.random() - 0.5) * 2 * spread,
           );
-          let reach = rayHit(arena!, eye.x, eye.y, eye.z, dx, dy, dz, spec.range);
-          let struck = false;
-          for (const [, at] of others) {
-            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z]);
-            if (t !== null && t < reach) {
-              reach = t;
-              struck = true;
-            }
-          }
-          for (const [, at] of aliens) {
-            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z], ALIEN_HEIGHT);
-            if (t !== null && t < reach) {
-              reach = t;
-              struck = true;
-            }
-          }
-          for (const [, at] of gnomes) {
-            if (at.mode === 2) continue;
-            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [at.x, at.y, at.z], GNOME_HEIGHT, GNOME_HIT_RADIUS);
-            if (t !== null && t < reach) {
-              reach = t;
-              struck = true;
-            }
-          }
-          if (squatchSpot) {
-            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [squatchSpot.x, squatchSpot.y, squatchSpot.z], SQUATCH_HEIGHT, SQUATCH_RADIUS);
-            if (t !== null && t < reach) reach = t;
-          }
-          if (pigeonSpot && (latest?.pigeon?.[4] ?? 3) <= 2) {
-            const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [pigeonSpot.x, pigeonSpot.y, pigeonSpot.z], PIGEON_HEIGHT, PIGEON_RADIUS);
-            if (t !== null && t < reach) {
-              reach = t;
-              struck = true;
-            }
-          }
-          for (const view of latest?.tentacles ?? []) {
-            for (const part of partsOf(fromView(view))) {
-              const t = hitPerson([eye.x, eye.y, eye.z], [dx, dy, dz], [part.x, part.y, part.z], part.height, KRAKEN_RADIUS);
-              if (t !== null && t < reach) {
-                reach = t;
-                struck = true;
-              }
-            }
-          }
+          const { reach, struck } = shotReach([eye.x, eye.y, eye.z], [dx, dy, dz], spec.range, others, aliens, gnomes);
           target.set(eye.x + dx * reach, eye.y + dy * reach, eye.z + dz * reach);
           effects.tracer(from, target, id === 'sniper' ? 0.05 : 0.025, id === 'sniper' ? 0.25 : 0.07);
           if (reach < spec.range - 0.01) effects.sparks(target.x, target.y, target.z, struck ? 0xffe14d : 0xffffff, struck ? 6 : 4);
@@ -2386,6 +2437,7 @@ export const game: ClientGame<State, Action> = {
       }
       eye.set(shown.x, shown.y + (ghostSelf ? GHOST_EYE : EYE), shown.z);
       forward.set(...aimDirection(view.yaw, view.pitch));
+      takeAim(others, aliens, gnomeSpots);
       fireLocally(now, others, aliens, gnomeSpots);
 
       // Everyone's bodies.
@@ -2600,6 +2652,13 @@ export const game: ClientGame<State, Action> = {
     /** Whether the camera is behind you in 3rd person just now, and how far out from your eyes it is. */
     let behind = false;
     let pulled = 0;
+    /**
+     * How far the 3rd-person camera has moved in over your shoulder for aiming, 0 to 1, and which
+     * shoulder it's over: 1 right, -1 left (X or R3 swaps), and between while it swings across.
+     */
+    let shoulderZoom = 0;
+    let shoulderSide = 1;
+    let shoulderWant = 1;
     /** Holding the gun up to aim (L2), and how far up it is, 0 to 1. */
     let aiming = false;
     let raised = 0;
@@ -2685,23 +2744,28 @@ export const game: ClientGame<State, Action> = {
 
     function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
       zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play';
-      const wanted = zoomedIn ? ZOOM_FOV : aiming ? baseFov * AIM_FOV : sprintingNow ? baseFov + SPRINT_FOV : baseFov;
-      if (Math.abs(fov - wanted) > 0.01) setFov(fov + (wanted - fov) * (1 - Math.exp(-18 * dt)));
       // In 3rd person, the sniper's scope still looks out of your own eyes.
       // Dancing, the camera swings round behind you so you can see yourself, and back when you stop.
       behind = (pov === 'third' || (!!self && myDance > 0)) && (!!self || floating()) && !zoomedIn;
+      // Aiming (L2), or holding the right mouse button or Z, in 3rd person moves the camera in over your shoulder.
+      const tight = behind && !!self && (aiming || controls.zooming);
+      shoulderZoom += ((tight ? 1 : 0) - shoulderZoom) * (1 - Math.exp(-12 * dt));
+      shoulderSide += (shoulderWant - shoulderSide) * (1 - Math.exp(-10 * dt));
+      const wanted = zoomedIn ? ZOOM_FOV : aiming || tight ? baseFov * AIM_FOV : sprintingNow ? baseFov + SPRINT_FOV : baseFov;
+      if (Math.abs(fov - wanted) > 0.01) setFov(fov + (wanted - fov) * (1 - Math.exp(-18 * dt)));
       if (self || state.phase === 'ready') {
         watchingSpot = null;
         // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
         const roll = mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0;
         if (behind) {
           // Behind your shoulder, pulled in front of any wall or ground in the way.
-          const back = new Vector3(...shoulderOffset(view.yaw, view.pitch));
+          const back = new Vector3(...shoulderOffset(view.yaw, view.pitch, shoulderZoom, shoulderSide));
           const length = back.length();
           const room = arena ? rayHit(arena, eye.x, eye.y, eye.z, back.x / length, back.y / length, back.z / length, length) : length;
           pulled = pullOut(pulled, room, length, dt);
           camera.position.copyFrom(eye).addInPlace(back.scale(pulled / length));
-          look(eye.add(forward.scale(THIRD_FOCUS)), roll);
+          // It looks the same way you do, so the crosshair is the middle of its view.
+          look(camera.position.add(forward), roll);
           return;
         }
         pulled = 0;
@@ -2718,8 +2782,8 @@ export const game: ClientGame<State, Action> = {
         pulled = 0;
         camera.position.copyFrom(eye);
         if (behind) {
-          camera.position.addInPlace(new Vector3(...shoulderOffset(view.yaw, view.pitch)));
-          look(eye.add(forward.scale(THIRD_FOCUS)), 0);
+          camera.position.addInPlace(new Vector3(...shoulderOffset(view.yaw, view.pitch, 0, shoulderSide)));
+          look(camera.position.add(forward), 0);
         } else {
           look(eye.add(forward), 0);
         }
@@ -2887,10 +2951,10 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, click it (L3) to sprint, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances.';
+        if (controls.pad) return 'Left stick moves, click it (L3) to sprint, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, R3 swaps shoulders, d-pad ↑ dances.';
         if (easy) return 'Up and down move, left and right turn, double-tap up to sprint. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
         if (touch) return 'Left thumb moves: push it right to the edge to sprint. Right thumb aims. 💃 dances. Steer while you float down!';
-        return 'WASD moves, hold Shift to sprint, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, B dances.';
+        return 'WASD moves, hold Shift to sprint, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, X swaps shoulders, B dances.';
       }
       if (state.phase === 'play' && ghostSelf) {
         if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';

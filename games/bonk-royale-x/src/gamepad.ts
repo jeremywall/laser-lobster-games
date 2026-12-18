@@ -4,6 +4,7 @@
  * - Left stick moves, right stick aims.
  * - R2 fires. L2 aims: the gun comes up, you walk slower and shoot steadier, and the sniper zooms.
  * - Cross jumps. Square is reload, which only makes a joke. Triangle switches 1st and 3rd person.
+ * - Clicking the right stick (R3) swaps which shoulder the 3rd-person camera looks over.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  * - Clicking the left stick (L3) sprints, until you stop moving, fire, aim or the bar runs out (see sprint.ts).
  * - D-pad up opens the dance wheel; with it open, d-pad up, right, down and left pick dances 1 to 4.
@@ -34,6 +35,7 @@ export const PAD_PRESSES: [number, Press][] = [
   [BUTTON.cross, 'jump'],
   [BUTTON.square, 'reload'],
   [BUTTON.triangle, 'view'],
+  [BUTTON.r3, 'shoulder'],
   [BUTTON.l3, 'sprint'],
   [BUTTON.l1, 'prev'],
   [BUTTON.r1, 'next'],

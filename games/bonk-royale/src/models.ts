@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DISCO_BPM } from './disco.ts';
 import type { Moves } from './dances.ts';
+import { bodyPose, legPose, stepping } from './gait.ts';
+import type { Gait } from './gait.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 /** People, weapons, and pickups, built from simple shapes. They all face +z. */
@@ -161,10 +163,11 @@ export interface PersonModel {
   /**
    * `dance` is 0 to 1: how much they're dancing, out in a disco storm. `emote` is a dance emote's
    * pose (see dances.ts), which takes over the whole body and puts the gun away. `sprint` is 0 to
-   * 1: how much they're sprinting, for a longer stride, a bigger arm swing and a lean forward.
+   * 1: how much they're sprinting, for a bigger arm swing and a lean forward. `gait` is how
+   * they're walking (see gait.ts): the steps, and the bob and sway of the body.
    */
   pose(p: {
-    stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
+    gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
     sprint?: number;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
@@ -296,13 +299,17 @@ export function createPerson(color: string, look: number): PersonModel {
 
   const legs = [-1, 1].map((side) => {
     const leg = pivot(group, side * 0.12, 0.92, 0);
+    // Turned toward the way they're going first, then swung (see LegPose in gait.ts): the order Babylon uses, for Bonk Royale X.
+    leg.rotation.order = 'YXZ';
     part(leg, capsule, pants, [0, -0.25, 0], [0.085, 0.3, 0.085]);
     const knee = pivot(leg, 0, -0.47, 0);
     part(knee, capsule, pants, [0, -0.2, 0], [0.075, 0.24, 0.075]);
     part(knee, ball, pants, [0, 0, 0.04], [0.07, 0.06, 0.05]);
-    part(knee, cube, boots, [0, -0.41, 0.05], [0.13, 0.1, 0.26]);
-    part(knee, cube, paint(0x15120f, 0.9), [0, -0.455, 0.05], [0.14, 0.03, 0.28]);
-    return { leg, knee };
+    // The boot tips at the ankle, with the step.
+    const ankle = pivot(knee, 0, -0.39, 0);
+    part(ankle, cube, boots, [0, -0.02, 0.05], [0.13, 0.1, 0.26]);
+    part(ankle, cube, paint(0x15120f, 0.9), [0, -0.065, 0.05], [0.14, 0.03, 0.28]);
+    return { leg, knee, ankle };
   });
 
   // The arms and weapon turn together to aim up and down.
@@ -325,47 +332,65 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0 }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0 }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      // Sprinting takes longer strides, so the legs swing further and a little less often.
-      const run = airborne ? 0 : sprint * pace;
-      const cycle = (stride * 1.7) / (1 + sprint * 0.25);
-      const swing = Math.sin(cycle) * pace * 0.75 * (1 + run * 0.5);
+      const walking = stepping(gait);
+      const run = airborne ? 0 : sprint * walking;
+      const cycle = gait.phase * Math.PI * 2;
+      // The bob, sway and twist of the body with each step; none of it in the air.
+      const ground = airborne ? 0 : 1;
+      const body = bodyPose(gait);
+      // Standing still, a slow breath in and out.
+      const breathe = Math.sin((now / 1000) * 2.2) * (1 - walking) * ground;
       // Dancing: a bounce on every beat, hips swaying and a knee bend, the gun waved side to side.
       const beat = (now / 1000) * (DISCO_BPM / 60) * Math.PI;
       const groove = airborne ? 0 : dance;
-      legs.forEach(({ leg, knee }, i) => {
+      const dip = groove * Math.abs(Math.sin(beat));
+      legs.forEach(({ leg, knee, ankle }, i) => {
         const side = i ? 1 : -1;
-        leg.rotation.x = airborne ? -0.5 + side * 0.25 : side * swing - groove * 0.25 * Math.abs(Math.sin(beat));
-        knee.rotation.x = airborne ? 0.7 : Math.max(0, -side * swing) * 1.1 + groove * 0.5 * Math.abs(Math.sin(beat));
+        // The hips turn with the leg that's forward.
+        leg.position.z = -side * 0.12 * body.twist * ground;
+        if (airborne) {
+          leg.rotation.set(-0.5 + side * 0.25, 0, 0);
+          knee.rotation.x = 0.7;
+          ankle.rotation.x = 0.3;
+          return;
+        }
+        const step = legPose(gait, i);
+        leg.rotation.set(step.hip - dip * 0.25, step.turn, step.spread);
+        knee.rotation.x = step.knee + dip * 0.5;
+        ankle.rotation.x = step.ankle - dip * 0.25;
       });
-      group.position.y = -groove * 0.08 * Math.abs(Math.sin(beat));
+      group.position.y = body.bob * ground + breathe * 0.004 - groove * 0.08 * Math.abs(Math.sin(beat));
       group.rotation.y = groove * 0.3 * Math.sin(beat / 2);
-      aim.rotation.x = -pitch * 0.85;
-      aim.rotation.y = 0;
-      aim.rotation.z = groove * 0.35 * Math.sin(beat / 2);
-      head.rotation.x = -pitch * 0.4;
+      // The gun stays where they aim, nodding a little with each step, and the shoulders turn against the hips.
+      aim.rotation.x = -pitch * 0.85 + (0.035 * body.size * body.step + 0.012 * breathe) * ground;
+      aim.rotation.y = -0.35 * body.twist * ground;
+      aim.rotation.z = groove * 0.35 * Math.sin(beat / 2) + 0.03 * body.size * Math.sin(cycle) * ground;
+      head.rotation.x = -pitch * 0.4 + 0.01 * breathe;
       head.rotation.y = 0;
       head.rotation.z = groove * 0.2 * Math.sin(beat);
-      group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1);
+      group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1) + (body.sway + body.tilt) * ground;
       // Sprinting: leaning into it, with the arms (and the gun in them) pumping in time with the legs.
-      group.rotation.x = run * 0.16;
+      group.rotation.x = run * 0.16 + body.lean * ground;
       aim.rotation.x += Math.sin(cycle) * run * 0.3;
       aim.rotation.z += Math.cos(cycle) * run * 0.18;
       if (emote) {
         // A dance emote: the whole body follows it, and the gun is put away.
-        legs.forEach(({ leg, knee }, i) => {
-          leg.rotation.x = -emote.legs[i]!;
+        legs.forEach(({ leg, knee, ankle }, i) => {
+          leg.rotation.set(-emote.legs[i]!, 0, 0);
+          leg.position.z = 0;
           knee.rotation.x = emote.knees[i]!;
+          ankle.rotation.x = 0;
         });
         group.position.y = emote.lift;
         group.rotation.set(emote.tip, emote.turn, emote.lean + hurt * 0.08 * Math.sin(hurt * 20));
         aim.rotation.set(-emote.arms, emote.armsTwist, emote.armsTilt);
         head.rotation.set(0, emote.headTurn, emote.headTilt);
       }
-      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? 0.8 : 0);
+      const shake = walking * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? 0.8 : 0);
       for (const eye of eyes) eye(dt, shake);
       hatTick(dt);
       let gun = guns.get(weapon);
@@ -907,6 +932,174 @@ export function createSasquatch(): SasquatchModel {
       if (swipe > 0) right!.rotation.x = swipe > 0.6 ? -2.8 * ((1 - swipe) / 0.4) : -2.8 + 2.4 * (1 - swipe / 0.6);
       head.rotation.x = -roar * 0.5 + Math.sin(time * 1.3) * 0.05;
       mouth.scale.y = 0.035 + roar * 0.1 + (swipe > 0 ? 0.05 : 0);
+    },
+  };
+}
+
+// --- The escaped zoo animals (Suburbs and City) ---
+
+export interface AnimalModel {
+  group: THREE.Group;
+  /**
+   * `stride` is how far it has gone, `pace` 0 standing to 1 running, `air` 0 on the ground to 1
+   * high in a hop, `bump` from 1 down to 0 after it bumps someone, and `burst` 1 while it stands
+   * where it burst in. Call it every frame.
+   */
+  pose(p: { stride: number; pace: number; air: number; bump: number; burst: number; time: number }): void;
+}
+
+/** Big round googly eyes, like everyone else's, on a head facing +z. */
+function googly(head: THREE.Object3D, y: number, z: number, apart: number, size: number): void {
+  const white = paint(0xffffff, 0.3);
+  const black = paint(0x080808, 0.2);
+  for (const side of [-1, 1]) {
+    part(head, ball, white, [side * apart, y, z], [size, size, size * 0.6]);
+    part(head, ball, black, [side * apart * 0.95, y - size * 0.15, z + size * 0.45], [size * 0.45, size * 0.45, size * 0.3]);
+  }
+}
+
+/**
+ * A cartoon ostrich, about 2.4 tall: a round black body with fluffy white wing tips and tail, a
+ * long pink neck, a little head with an orange beak, and long pink legs.
+ */
+export function createOstrich(): AnimalModel {
+  const group = new THREE.Group();
+  const body = pivot(group, 0, 0, 0);
+  const black = paint(0x262326, 1);
+  const fluff = paint(0xf5f1e8, 1);
+  const pink = paint(0xe8a39a, 0.8);
+  const beak = paint(0xf0a030, 0.6);
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(body, side * 0.2, 1.25, 0);
+    part(leg, capsule, pink, [0, -0.35, 0], [0.09, 0.35, 0.09]);
+    part(leg, capsule, pink, [0, -0.95, 0.05], [0.06, 0.3, 0.06]);
+    part(leg, ball, pink, [0, -1.22, 0.16], [0.1, 0.04, 0.2]);
+    return leg;
+  });
+  part(body, ball, black, [0, 1.4, 0], [0.5, 0.38, 0.62]);
+  part(body, ball, fluff, [0, 1.55, -0.6], [0.35, 0.3, 0.25], [0.5, 0, 0]);
+  const wings = [-1, 1].map((side) => {
+    const wing = pivot(body, side * 0.45, 1.5, 0);
+    part(wing, ball, black, [side * 0.05, 0, -0.05], [0.12, 0.25, 0.45]);
+    part(wing, ball, fluff, [side * 0.08, -0.05, -0.4], [0.1, 0.18, 0.2]);
+    return wing;
+  });
+  const neck = pivot(body, 0, 1.6, 0.45);
+  part(neck, capsule, pink, [0, 0.35, 0], [0.08, 0.35, 0.08]);
+  const head = pivot(neck, 0, 0.8, 0);
+  part(head, ball, pink, [0, 0, 0], [0.15, 0.13, 0.17]);
+  part(head, cone, beak, [0, -0.03, 0.22], [0.06, 0.18, 0.04], [Math.PI / 2, 0, 0]);
+  googly(head, 0.05, 0.08, 0.09, 0.07);
+  return {
+    group,
+    pose({ stride, pace, bump, burst, time }) {
+      const swing = Math.sin(stride * 1.1) * pace;
+      legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.9; });
+      body.position.y = Math.abs(Math.cos(stride * 1.1)) * pace * 0.1;
+      body.rotation.x = pace * 0.15;
+      // The neck bobs as it runs, and pecks forward when it bumps someone.
+      neck.rotation.x = 0.15 + Math.sin(stride * 2.2) * pace * 0.15 + bump * 0.7;
+      // Wings flap while it bursts in, and stick out a little as it runs.
+      const flap = burst * (0.4 + 0.5 * Math.sin(time * 18)) + pace * 0.25;
+      wings.forEach((wing, i) => { wing.rotation.z = (i ? -1 : 1) * flap; });
+    },
+  };
+}
+
+/**
+ * A cartoon kangaroo, about 2 tall: sandy brown, a thick tail, big feet, little arms, tall ears
+ * and a pale belly.
+ */
+export function createKangaroo(): AnimalModel {
+  const group = new THREE.Group();
+  const body = pivot(group, 0, 0, 0);
+  const fur = paint(0xb7804a, 1);
+  const belly = paint(0xe8c9a0, 1);
+  const dark = paint(0x5a3a20, 0.8);
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(body, side * 0.25, 0.75, -0.05);
+    part(leg, ball, fur, [0, -0.15, 0.05], [0.2, 0.35, 0.28]);
+    part(leg, capsule, fur, [0, -0.55, -0.05], [0.08, 0.2, 0.08]);
+    part(leg, ball, fur, [0, -0.72, 0.18], [0.11, 0.06, 0.34]);
+    return leg;
+  });
+  const tail = pivot(body, 0, 0.7, -0.3);
+  part(tail, capsule, fur, [0, -0.15, -0.45], [0.12, 0.45, 0.12], [-1.2, 0, 0]);
+  part(body, ball, fur, [0, 1.05, 0], [0.38, 0.5, 0.33], [0.2, 0, 0]);
+  part(body, ball, belly, [0, 1.0, 0.18], [0.26, 0.38, 0.2], [0.2, 0, 0]);
+  const arms = [-1, 1].map((side) => {
+    const arm = pivot(body, side * 0.22, 1.3, 0.25);
+    part(arm, capsule, fur, [0, -0.15, 0.05], [0.05, 0.15, 0.05], [0.6, 0, 0]);
+    return arm;
+  });
+  const head = pivot(body, 0, 1.6, 0.12);
+  part(head, ball, fur, [0, 0.05, 0], [0.18, 0.17, 0.2]);
+  part(head, ball, fur, [0, 0, 0.2], [0.1, 0.09, 0.14]);
+  part(head, ball, dark, [0, 0.03, 0.33], [0.04, 0.03, 0.03]);
+  for (const side of [-1, 1]) part(head, ball, fur, [side * 0.1, 0.3, -0.05], [0.05, 0.16, 0.03], [0, 0, side * -0.2]);
+  googly(head, 0.1, 0.13, 0.08, 0.065);
+  return {
+    group,
+    pose({ air, bump, burst, time }) {
+      // Legs tuck under on the ground, and stretch out behind in a hop.
+      legs.forEach((leg) => { leg.rotation.x = -0.2 + air * -0.7 + bump * -0.8; });
+      body.rotation.x = air * 0.35 + burst * Math.sin(time * 8) * 0.05;
+      tail.rotation.x = air * 0.5;
+      arms.forEach((arm, i) => { arm.rotation.x = Math.sin(time * 3 + i) * 0.1 - burst * 0.6; });
+      head.rotation.y = burst * Math.sin(time * 5) * 0.4;
+    },
+  };
+}
+
+/**
+ * A cartoon gorilla, about 2.3 tall standing (it knuckle-walks lower): dark and furry, with a
+ * silver back, a big grey chest and face, long strong arms and short legs.
+ */
+export function createGorilla(): AnimalModel {
+  const group = new THREE.Group();
+  const body = pivot(group, 0, 0, 0);
+  const fur = paint(0x2d2b2e, 1);
+  const silver = paint(0x8d8a92, 1);
+  const skin = paint(0x55505a, 0.8);
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(body, side * 0.32, 0.8, 0);
+    part(leg, capsule, fur, [0, -0.4, 0], [0.2, 0.28, 0.2]);
+    part(leg, ball, skin, [0, -0.78, 0.1], [0.18, 0.07, 0.26]);
+    return leg;
+  });
+  const torso = pivot(body, 0, 0.85, 0);
+  part(torso, ball, fur, [0, 0.55, 0], [0.62, 0.65, 0.5]);
+  part(torso, ball, silver, [0, 0.65, -0.22], [0.5, 0.45, 0.32]);
+  part(torso, ball, skin, [0, 0.55, 0.3], [0.4, 0.42, 0.22]);
+  const head = pivot(torso, 0, 1.15, 0.15);
+  part(head, ball, fur, [0, 0.1, 0], [0.3, 0.3, 0.28]);
+  part(head, ball, fur, [0, 0.3, -0.05], [0.22, 0.14, 0.2]);
+  part(head, ball, skin, [0, 0.02, 0.2], [0.22, 0.18, 0.12]);
+  part(head, ball, paint(0x080808, 0.2), [0, -0.06, 0.3], [0.08, 0.02, 0.03]);
+  googly(head, 0.16, 0.22, 0.09, 0.07);
+  const arms = [-1, 1].map((side) => {
+    const arm = pivot(torso, side * 0.62, 0.85, 0.05);
+    part(arm, capsule, fur, [0, -0.4, 0], [0.18, 0.35, 0.18]);
+    part(arm, capsule, fur, [0, -0.95, 0.05], [0.16, 0.25, 0.16]);
+    part(arm, ball, skin, [0, -1.28, 0.08], [0.18, 0.14, 0.2]);
+    arm.rotation.z = side * 0.15;
+    return arm;
+  });
+  return {
+    group,
+    pose({ stride, pace, bump, burst, time }) {
+      const swing = Math.sin(stride * 0.9) * pace;
+      legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.6; });
+      // It leans forward onto its knuckles to run, and stands up tall to beat its chest.
+      torso.rotation.x = pace * 0.5 * (1 - burst) - bump * 0.2;
+      body.rotation.z = Math.sin(stride * 0.9) * pace * 0.08;
+      const [left, right] = arms;
+      const beat = Math.sin(time * 14);
+      left!.rotation.x = -swing * 0.7 - pace * 0.3 - burst * (1.6 + 0.4 * beat) - bump * 2.4;
+      right!.rotation.x = swing * 0.7 - pace * 0.3 - burst * (1.6 - 0.4 * beat) - bump * 2.4;
+      left!.rotation.z = -0.15 - burst * 0.9;
+      right!.rotation.z = 0.15 + burst * 0.9;
+      head.rotation.x = -burst * 0.3 + Math.sin(time * 1.1) * 0.05;
     },
   };
 }

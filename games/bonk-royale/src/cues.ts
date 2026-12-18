@@ -15,6 +15,7 @@ export type Cue =
   | 'siren' | 'surge' | 'washed'
   | 'kraken' | 'krakenSleep' | 'emerge' | 'slam' | 'retreat'
   | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers'
+  | 'zoo' | 'zooOver' | 'bump' | 'spooked'
   | 'ghost' | 'gift' | 'slime' | 'slimed' | 'slimeReady'
   | 'award'
   | 'dance'
@@ -100,6 +101,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.kraken === 0 && (before.kraken ?? 0) > 0) cues.add('krakenSleep');
   // And the chicken rain starting, with a racket of clucking and flapping.
   if (after.chickenRain !== null && before.chickenRain === null) cues.add('chickens');
+  // And the zoo animals bursting in with a racket of animal calls, and the zookeepers' whistle as they're rounded up.
+  if (after.zoo !== null && before.zoo === null) cues.add('zoo');
+  if (after.animals.length === 0 && before.animals.length > 0 && after.phase === 'play') cues.add('zooOver');
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
@@ -123,6 +127,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   const squatch = after.squatch;
   if (after.swipes.includes(me) || (squatch && after.swipes.length > 0 && near(squatch[0], squatch[2]))) cues.add('thump');
   if (after.shrugs.some(([by]) => by === me)) cues.add('shrug');
+  // A zoo animal bumping you, or anyone near, and your shots spooking one.
+  if (after.bumps.some(([id, on]) => on === me || after.animals.some((a) => a[0] === id && near(a[1], a[3])))) cues.add('bump');
+  if (after.spooks.some(([, by]) => by === me)) cues.add('spooked');
   // A gnome popping boops for whoever popped it, whoever it popped on, and anyone near.
   if (after.confetti.some(([by, x, , z]) => by === me || near(x, z))) cues.add('boop');
   // The giant pigeon's flaps whump for anyone in earshot, and always for anyone its gust blows.
