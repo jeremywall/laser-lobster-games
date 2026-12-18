@@ -22,6 +22,21 @@ Keep it in sync:
   template.
 - **The doc and the code disagree:** the code is the truth. Fix the doc and mention it.
 
+## Bonk Royale and Bonk Royale X
+
+The two are the same game drawn two ways: Bonk Royale with three.js (with quality levels for
+slower devices), Bonk Royale X with Babylon.js. They must keep the same features; only the
+graphics differ.
+
+- **Any change to one changes the other** in the same pull request, even when the issue names
+  only one: gameplay, rules, events, weapons, bots, controls, the HUD, sounds and test options.
+  Bump both versions, and update both `DESIGN.md` files.
+- **Gameplay files stay identical** (`match.ts`, `shared.ts`, `bot.ts`, `physics.ts`, the
+  events' own files and their tests): copy them across. Graphics (`models.ts`, `client.ts`,
+  `world.ts`, `quality.ts`, `finish.ts`, `engine.ts`, `pipeline.ts`) is written each game's own
+  way.
+- **Graphics-only changes** (how one game looks or how fast it draws) can be made to one game.
+
 ## Versions
 
 The platform (the site and server, everything in `apps/` and `packages/`) has one version, in
