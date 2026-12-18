@@ -331,6 +331,9 @@ light above it so you can spot it from far away. Pads show on the minimap as pin
   second (`CHUTE_OPENS`). It's the drop's parachute: you fall no faster than 7 a second
   (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
   5–6 s in the air, so you can glide 40–50 units, straight over buildings, fences and trees.
+- **The parachute's look** (`chute.ts`, the same in both games): a squashed dome with four white
+  cords, each running from a point on the dome's rim (2.1 out, y 4.7) down to the player's harness
+  (0.3 out, y 1.4). `cordBetween` works each cord's length, middle and turn from its two ends.
 - **Landing** packs the parachute away, with no damage, and you're back to normal.
 - **Cooldown:** after you land from a glide, a pad waits 1 s (`PAD_COOLDOWN`) before it throws
   you again, so you can step off if you land on one. Stand on it longer and up you go again.
