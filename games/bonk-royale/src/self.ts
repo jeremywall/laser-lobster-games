@@ -4,6 +4,8 @@ import { floatGhost } from './ghost.ts';
 import { isGrounded, JUMP, stepFlight } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import type { PlayerView } from './shared.ts';
+import { holdSprint, jumpOut, newSlide, slideAfter, stepSlide } from './slide.ts';
+import type { Slide } from './slide.ts';
 import { newSprint, stepSprint } from './sprint.ts';
 import type { Sprint } from './sprint.ts';
 
@@ -27,6 +29,8 @@ export class Self {
   flight: Flight;
   /** Our sprint bar, run just as the server runs it (see sprint.ts). */
   sprint: Sprint;
+  /** Our slide, run just as the server runs it (see slide.ts). */
+  slide: Slide = newSlide();
   private arena: Arena;
   private past: (Spot & { bar: number })[] = [];
 
@@ -48,6 +52,21 @@ export class Self {
     return stepSprint(this.sprint, want, blocked || floating, move, yaw, dt);
   }
 
+  /**
+   * Steps our slide the way the server does, before a `step` of the same length. `blocked` is
+   * aiming, dancing, being washed along or not being in the fight; floating down blocks it here
+   * too. Returns the move to make while sliding (or in a slide-jump), or null to walk or sprint as
+   * usual: then call `sprintStep`.
+   */
+  slideStep(crouch: boolean, wantSprint: boolean, blocked: boolean, move: readonly [number, number], dt: number): [number, number] | null {
+    const floating = this.flight.gliding || this.flight.rising;
+    const glide = stepSlide(this.slide, this.sprint, {
+      crouch, blocked: blocked || floating, grounded: isGrounded(this.arena, this.body), move,
+    }, dt);
+    if (glide) holdSprint(this.sprint, wantSprint);
+    return glide;
+  }
+
   get gliding(): boolean {
     return this.flight.gliding;
   }
@@ -55,6 +74,7 @@ export class Self {
   jump(): boolean {
     if (this.flight.gliding || this.flight.rising || !isGrounded(this.arena, this.body)) return false;
     this.body.vy = JUMP;
+    jumpOut(this.slide);
     return true;
   }
 
@@ -65,7 +85,10 @@ export class Self {
    * step, or -1.
    */
   step(move: [number, number], dt: number, now: number, pads: boolean, gravity = 1, wash?: (body: Body) => void): number {
+    const from = { ...this.body };
     const pad = stepFlight(this.arena, this.body, this.flight, move[0], move[1], dt, now / 1000, pads, gravity);
+    const { body } = this;
+    slideAfter(this.slide, Math.hypot(body.x - from.x, body.z - from.z), body.y - from.y, isGrounded(this.arena, body), dt, gravity);
     wash?.(this.body);
     const { x, y, z } = this.body;
     this.past.push({ at: now, x, y, z, bar: this.sprint.bar });

@@ -110,6 +110,12 @@ const SPRINT_CHANCE: Record<Rush, number> = { zone: 0.8, flee: 0.7, chase: 0.4 }
 const SPRINT_MIN = 0.35;
 /** It sprints to close in on someone only when they're this much further than it likes. */
 const CHASE_GAP = 12;
+/**
+ * Sprinting away from danger or back to the zone, the chance each tick that it slides (see
+ * slide.ts): about once every 2 s of sprinting. It holds the slide for a time in this range, in seconds.
+ */
+const SLIDE_CHANCE = 0.025;
+const SLIDE_HOLD: [number, number] = [0.5, 1.2];
 
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -156,6 +162,8 @@ export class Bot {
   private rush: Rush | null = null;
   private lastRush: Rush | null = null;
   private keen = false;
+  /** Holding crouch, to keep sliding, until then. */
+  private slideUntil = 0;
 
   constructor(id: string, random: () => number = Math.random) {
     this.id = id;
@@ -229,7 +237,18 @@ export class Bot {
       aim = [Math.atan2(move[0], move[1]), 0];
       fire = false;
     }
-    match.input(this.id, move, aim, fire, 0, match.madeAt, false, 0, sprint);
+    match.input(this.id, move, aim, fire, 0, match.madeAt, false, 0, sprint, this.wantsToSlide(me, sprint));
+  }
+
+  /**
+   * Whether it holds crouch this tick. Now and then, sprinting away from danger or back to the
+   * zone, it slides for a moment; never while chasing someone.
+   */
+  private wantsToSlide(me: Fighter, sprint: boolean): boolean {
+    if (me.slide.on) return this.now < this.slideUntil;
+    if (!sprint || !me.sprint.on || this.rush === 'chase' || me.slide.cooldown > 0 || this.random() >= SLIDE_CHANCE) return false;
+    this.slideUntil = this.now + this.between(...SLIDE_HOLD);
+    return true;
   }
 
   /**

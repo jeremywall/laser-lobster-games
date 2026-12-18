@@ -7,6 +7,7 @@
  * - Clicking the right stick (R3) swaps which shoulder the 3rd-person camera looks over.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  * - Clicking the left stick (L3) sprints, until you stop moving, fire, aim or the bar runs out (see sprint.ts).
+ * - Pressing ○ while sprinting slides, for as long as it's held (see slide.ts).
  * - D-pad up opens the dance wheel; with it open, d-pad up, right, down and left pick dances 1 to 4.
  * - As a ghost: ✕ held floats up and ○ held floats down, □ drops a gift (they slime players by flying into them). Ghosts
  *   don't watch anyone (see ghost.ts).
