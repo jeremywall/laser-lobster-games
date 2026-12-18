@@ -198,6 +198,8 @@ console battle royale's (see "Controls").
 - **Stops it:** firing, or starting to aim. Holding Shift, the sprint carries on once you stop;
   a controller's L3 sprint has to be clicked again.
 - **Doesn't stop it:** jumping. A jump mid-sprint keeps the sprint's speed in the air.
+- **Sliding:** crouch while sprinting slides (see "Sliding"). After a slide, still holding sprint,
+  you sprint on.
 - **Ghosts** float a bit faster than sprinting (see "Ghosts"), so sprinting slows a ghost down
   but doesn't escape one.
 - **The bar on screen:** a thin yellow bar under Health. It only shows while it's draining or
@@ -206,6 +208,46 @@ console battle royale's (see "Controls").
   faster, you hear quick footsteps, and a light puff of dust kicks up at your feet. Everyone sees
   sprinters take longer, bouncier strides, with both feet off the ground between steps, a bigger
   arm swing, a lean forward, and dust.
+
+### Sliding
+
+Press crouch while sprinting and you drop low and slide along the ground, faster than running at
+first, then slowing down (`slide.ts`, issue #240). It's a quick way into cover, under a shot, or
+down a hill. The server decides it, so everyone sees the same slide.
+
+- **Starting:** press crouch (C, a controller's ○, or the touch Slide button; see "Controls")
+  while sprinting, on the ground. It has to be a fresh press while you're already sprinting:
+  walking and pressing crouch does nothing, and holding crouch before you start sprinting doesn't
+  slide either. You slide the way you were running.
+- **Speed:** it starts with a burst of 16 a second (`SLIDE_SPEED`; sprinting is 13.5) and on flat
+  ground slows by 7 a second (`SLIDE_FRICTION`), down to walking speed in about 1 s, when it ends.
+- **Hills:** a slope pulls it along: 60 (`SLIDE_PULL`) times how steep the ground is, a second.
+  Downhill, most hills (0.1 to 0.3 steep) keep it going or speed it up, up to 22 a second
+  (`SLIDE_TOP`), for as long as you hold crouch, up to 4 s (`SLIDE_LONGEST`). Uphill it stops sooner.
+- **Steering:** only a slight turn: the move keys or stick turn it at most 0.9 radians (about 50°)
+  a second (`SLIDE_STEER`). Pulling back doesn't turn it. You look and aim freely.
+- **Low:** you're 0.95 tall while sliding (`SLIDE_HEIGHT`, about half of 1.8), so shots aimed at
+  standing height go over you, and your eyes (where your shots start) are 0.75 up (`SLIDE_EYE`,
+  1.55 standing). The server checks this back in time like everything else about a shot. Rockets,
+  alien lasers and ghosts' sliming use the lower height too.
+- **Shooting while sliding** is allowed, with the usual walking spread. Firing doesn't stop it.
+- **Ending it:** letting go of crouch, slowing to walking speed, hitting a wall (moving less than
+  0.4 of the way it should in a step, `SLIDE_STUCK`), aiming, being washed along, or after 4 s.
+  Afterwards you're back to walking, or sprinting if you're still holding sprint.
+- **Jumping out** keeps the slide's speed into the jump, along the way you were sliding (with the
+  same slight steering), until you land: the slide-jump. Sliding off a ledge does the same.
+- **The sprint bar:** a slide takes 0.2 of it when it starts (`SLIDE_COST`), and you need that
+  much to start one. While sliding (and in a slide-jump) the bar neither drains nor refills. So
+  you can't chain slides for ever.
+- **Cooldown:** 1 s (`SLIDE_COOLDOWN`) after a slide ends before you can slide again.
+- **Can't slide:** while aiming, floating down (at the start or after a bounce pad), dancing,
+  being washed along by the tsunami, as a ghost, in the air, or before the fight starts. You can't
+  start a dance mid-slide.
+- **Feel:** your body drops low and leans back with one leg straight out in front and the other
+  tucked under, the gun still on your aim. The view drops with you, tilts a touch and widens like a
+  sprint, and you hear a scrape with a little whoosh on top (others within 30 units hear theirs
+  too). A trail of dust kicks up behind anyone sliding, using the same cheap puffs as sprinting,
+  so it costs nothing extra at Low quality. Everyone sees others slide.
 
 ### Bounce pads
 
@@ -972,7 +1014,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
-  holding it). Space jumps, F or Enter fires, 1–5 pick a weapon, and
+  holding it), and press C while sprinting to slide (see "Sliding"). Space jumps, F or Enter fires, 1–5 pick a weapon, and
   Q and E swap through the ones you have. V switches between 1st and 3rd person, and X swaps
   which shoulder the 3rd-person camera looks over (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
@@ -983,14 +1025,14 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
   weapon slots. Pushing the joystick right out to the edge of its circle sprints; ease back to
-  walk. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
+  walk. While you sprint a Slide button shows: hold it to slide. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
   while you can dance. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
 - **Game controller** (`gamepad.ts`), laid out like a console battle royale on a PlayStation
   pad. Plug one in or pair it and press any button; no setup.
   - Left stick moves, right stick aims (gently at small pushes, faster at full tilt; slower
     while zoomed). Clicking the left stick (L3) sprints, and it stays on until you stop moving,
-    fire, aim or the bar runs out.
+    fire, aim or the bar runs out. ○ while sprinting slides, for as long as you hold it.
   - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
     steadier (see "Weapons"), and with the sniper it zooms.
   - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person.
@@ -1020,7 +1062,7 @@ the device remembers it in `localStorage` (`bonk-royale-easy-controls`; a settin
 the old name, `no-reload-rumble-easy-controls`, still counts).
 
 - **Moving:** up and down move, and left and right turn.
-- **Sprinting:** double-tap up and keep holding it (or hold Shift).
+- **Sprinting:** double-tap up and keep holding it (or hold Shift). C while sprinting slides.
 - **Firing:** Enter.
 - **Aim help:** stronger aim help, which also turns you toward anyone within about 17° of the
   crosshair who isn't behind a wall. With nobody there, the view levels itself out.
@@ -1031,7 +1073,11 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 | | Keyboard and mouse | Easy controls | Touch | Controller |
 |---|---|---|---|---|
 | Sprint | hold Left Shift, or double-tap W or ↑ and hold it | double-tap up and hold it | push the move thumb right out to the edge of its circle; ease back to walk | click the left stick (L3): it stays on until you stop moving, fire, aim or the bar runs out |
+| Slide (while sprinting) | press C, hold it to keep sliding | press C | hold the Slide button, which shows while you sprint | press ○, hold it to keep sliding |
 
+- **Slide keys:** C only. Ctrl isn't one, because with W held, Ctrl+W closes the browser tab, and
+  Shift is already sprint (and floating down, for a ghost). R3 stays shoulder swap. On touch it's
+  a button rather than a swipe, so it can't be mistaken for aiming down.
 - **Shift** still floats a ghost down: a player still in uses it to sprint, and a ghost uses it
   to float down. C floats a ghost down too.
 - **Double-tap:** two presses of forward within 0.3 s (`DOUBLE_TAP_MS` in `controls.ts`).
@@ -1140,6 +1186,10 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   get into a hurry. Running away or back to the zone, they turn to face where they're going and
   stop shooting. They only start with at least 0.35 of a bar (`SPRINT_MIN`), and let go when it
   runs out, so they sprint again once it's refilled a bit.
+- **Sliding:** sprinting back to the zone or away from danger (never while chasing), a bot slides
+  now and then: a 2.5% chance each tick (`SLIDE_CHANCE` in `bot.ts`, about once every 2 s of
+  sprinting), held for 0.5–1.2 s (`SLIDE_HOLD`), and only with enough bar to sprint on after
+  (0.55). It keeps holding sprint through the slide, so it sprints on afterwards.
 - **Ghosts:** knocked-out bots don't come back as ghosts. Bots ignore ghosts, and grab ghosts'
   gifts like health packs (under 80 health).
 - **Reacting:** they watch someone for 0.5–1.1 s before shooting.
@@ -1227,6 +1277,9 @@ the next to work out what happened:
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
   your bar runs out (played by your browser, not from `cues.ts`)
+- sliding: a low scrape along the ground that fades over about half a second, with a little
+  whoosh on top, when you start a slide or someone within 30 units does (`SLIDE_EARSHOT`; played
+  by your browser, not from `cues.ts`)
 - a dance starting (yours, or anyone's within 40 units, `DANCE_EARSHOT`): a bouncy four-note
   square-wave tune with a cymbal tap
 - pickups
@@ -1609,6 +1662,12 @@ which is dropped last, to the top, which is dropped first:
 | `gait.ts` | `LEG_TURN` / `TELEPORT_SPEED` | legs turn up to 1.0 (about 57°) toward the way you go / faster than 40 a second is a teleport, not a run |
 | `controls.ts` | `DOUBLE_TAP_MS` / `TOUCH_SPRINT_EDGE` | a double-tap of forward is within 300 ms / the touch thumb sprints 0.95 of the way out |
 | `client.ts` | `SPRINT_FOV` / `SPRINT_STEP` | sprinting widens the view 6° / a footstep and a puff of dust every 0.24 s |
+| `slide.ts` | `SLIDE_SPEED` / `SLIDE_FRICTION` / `SLIDE_PULL` / `SLIDE_TOP` | a slide starts at 16 a second / slows 7 a second on the flat / a slope pulls it 60 × its steepness a second / never past 22 |
+| `slide.ts` | `SLIDE_LONGEST` / `SLIDE_COOLDOWN` / `SLIDE_COST` | a slide ends after 4 s at most / 1 s before the next / takes 0.2 of the sprint bar, and needs it |
+| `slide.ts` | `SLIDE_STEER` / `SLIDE_STUCK` | steering turns it 0.9 radians a second at most / it's hit something when it moves under 0.4 of the way it should |
+| `slide.ts` | `SLIDE_HEIGHT` / `SLIDE_EYE` | 0.95 tall while sliding / eyes 0.75 up |
+| `client.ts` | `SLIDE_DUST` / `SLIDE_ROLL` / `SLIDE_EARSHOT` | a puff of dust every 0.07 s while sliding / the view tilts 0.06 radians / others' slides are heard within 30 |
+| `bot.ts` | `SLIDE_CHANCE` / `SLIDE_HOLD` | bots sprinting into the zone or from danger slide 2.5% of ticks / for 0.5–1.2 s |
 | `bot.ts` | `SPRINT_CHANCE` / `SPRINT_MIN` / `CHASE_GAP` | bots sprint into the zone 80%, from danger 70%, to close in 40% of the time / with 0.35 of a bar / 12 past their liked distance |
 | `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.1 × `SPRINT_SPEED` (about 14.85 a second, just above sprinting) / 10 a second |
 | `ghost.ts` | `GHOST_LOW` / `GHOST_HIGH` / `GHOST_SEA` / `GHOST_EYE` | 1 / 40 over the ground / 20 past the Island's shore / 1.2 |
@@ -1640,7 +1699,7 @@ which is dropped last, to the top, which is dropped first:
 - **Ticks:** the server runs one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from
   the game SDK. It checks every 10 ms and runs each tick when it's due, then sends the state to
   everyone, stamped with `at`, the time the tick was due.
-- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, aiming, sprint, n, view }`,
+- **Firing:** the browser sends what it's holding down as `{ move, aim, fire, aiming, sprint, crouch, n, view }`,
   at most every 50 ms and at least every 400 ms while moving or firing. The server fires on its
   own clock while `fire` is held. Shots never save up while you're not firing. While `aiming`
   (L2) is held, the server scales `move` by `AIM_WALK` and the spread by `AIM_STEADY`
@@ -1650,6 +1709,20 @@ which is dropped last, to the top, which is dropped first:
   `stepSprint` (`sprint.ts`), which decides whether they're sprinting and drains or refills the
   bar, and scales `move` by `SPRINT_PACE`. Each player's view has `sprinting` and `sprint` (the
   bar, 0 to 1), for others' strides and dust.
+- **Sliding:** `crouch` only says the player is holding crouch (C, ○ or the Slide button). Each
+  tick, after any jump, the server runs `stepSlide` (`slide.ts`) before the sprint: it starts a
+  slide on a fresh press while the last tick was a sprint, ends one, and while sliding (or in a
+  slide-jump) gives the move to make instead of walking, and holds the sprint bar still
+  (`holdSprint`). After the move, `slideAfter` slows it (or speeds it up downhill, from how far
+  the step rose or fell) and ends it at walking speed or against a wall. `jumpOut` turns a slide
+  into a slide-jump. Each player's `past` positions have a matching `lows`, so a shot checked back
+  in time uses the height they were then (`heightWas`), and `heightOf` and `eyeOf` (`match.ts`)
+  give the low height and eyes for rockets, lasers, ghosts and a slider's own shots. The view has
+  `sliding`, for others' pose, dust and sound, and for the browser's own guess at hits.
+- **Fast moves are split up:** a move of more than 0.5 (`MOST_STEP` in `physics.ts`) in a tick,
+  such as a sprint, a slide or a strong shove, is taken in pieces (`stepsFor`), so it can't carry
+  anyone through a wall. Your own browser splits its moves the same way, so its jumps land on the
+  same tick as the server's.
 - **Hits** are rays: against the map's boxes, tree trunks and the ground (`rayHit` in
   `arena.ts`), and against each person (`hitPerson` in `match.ts`). Leaves don't stop shots.
   A ray only checks things that are near its path, so the big maps stay quick. On a map with
@@ -1797,6 +1870,9 @@ which is dropped last, to the top, which is dropped first:
 - **Sprinting** is predicted too: each step your browser runs the same `stepSprint` on its own
   bar (`Self.sprintStep`) with the same blocks, before walking. The server's bar is compared with
   ours back then, and if they're more than 0.1 apart, ours is moved by the difference.
+- **Sliding** is predicted too: each step your browser runs the same `stepSlide` (`Self.slideStep`)
+  before the sprint, and `slideAfter` after the move, and a jump calls `jumpOut`, so your slide
+  starts the moment you press crouch. Your view drops to the slide's eye height, eased in and out.
 - **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
   on a pad. The server's "landed" only packs your parachute away once you're near the ground in
   your own browser as well, because during a bounce the server's news is a little behind yours.
@@ -1988,6 +2064,17 @@ which is dropped last, to the top, which is dropped first:
   at Low; any device on Auto that can't keep up switches things off as it goes.
 
 ## Known issues
+
+- **Sliding** (#240) has tests (starting only from a fresh press while sprinting, the speed curve
+  on the flat, downhill and uphill, walls and letting go, steering, the slide-jump keeping its
+  speed, the sprint bar cost and the cooldown, shots at standing height missing a slider and shots
+  aimed down hitting, every case where you can't slide, your browser agreeing with the server, and
+  bots sliding) but hasn't been seen or played in a browser, on a phone or with a controller. How
+  the slide pose looks (the lean back and leg out are first guesses at the angles), the camera's
+  dip and tilt, the sound, the dust trail, the touch Slide button's place, and how the speeds feel
+  are untried. If the server never hears a quick tap of crouch that your browser slid on (or the
+  other way round), your browser's slide isn't put right except by the usual blending of where you
+  are.
 
 - **The walk** (#229) has tests (the step rate against speed, planted feet not sliding, backwards
   and sideways) and was looked at in a headless browser as still frames through a stride, from

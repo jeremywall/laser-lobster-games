@@ -48,6 +48,15 @@ export interface Body {
   vy: number;
 }
 
+/** The furthest anyone moves in one go across the ground; bigger moves in a step are split up. */
+export const MOST_STEP = 0.5;
+/**
+ * How many pieces to split a step's move into (`dx`, `dz` in walking units, as stepWalk takes
+ * them), so a fast move (a sprint, a slide, a strong shove) can't carry you through a wall or
+ * fence. The server and your own browser split them the same way, so jumps land together.
+ */
+export const stepsFor = (dx: number, dz: number, dt: number) => Math.max(1, Math.ceil((Math.hypot(dx, dz) * WALK_SPEED * dt) / MOST_STEP - 1e-9));
+
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 /** The short way round from one angle to another. */
 export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));

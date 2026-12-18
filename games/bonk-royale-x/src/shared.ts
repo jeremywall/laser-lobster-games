@@ -127,6 +127,8 @@ export interface PlayerView {
   sprinting: boolean;
   /** How full their sprint bar is, 0 to 1. */
   sprint: number;
+  /** Sliding right now (see slide.ts): low, about half height. */
+  sliding: boolean;
 }
 
 export interface Zone {
@@ -311,9 +313,10 @@ export type Action =
    * `view` is the server time, in `at` units, that the player's screen was showing.
    * `aiming` is holding the gun up (L2): slower walking, steadier shots.
    * `sprint` is asking to sprint: the server decides whether they are (see sprint.ts).
+   * `crouch` is holding crouch, which slides while sprinting (see slide.ts).
    */
   | {
-    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; sprint?: boolean; n: number; view: number;
+    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; sprint?: boolean; crouch?: boolean; n: number; view: number;
     /** As a ghost: -1 floats down, 1 floats up. */
     rise?: number;
   }

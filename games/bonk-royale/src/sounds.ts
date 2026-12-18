@@ -353,6 +353,11 @@ export function createSounds(audio: GameAudio): Sounds {
     footstep: () => noise(700, 150, 0.06, 0.1),
     /** Your sprint bar ran out: a short puff of breath. */
     winded: () => noise(2400, 700, 0.35, 0.08),
+    /** A slide starts: a scrape along the ground that fades, with a little whoosh on top. */
+    slide() {
+      noise(500, 160, 0.55, 0.22);
+      noise(2600, 900, 0.3, 0.07);
+    },
     hit: () => tone({ wave: 'square', from: 1400, lasts: 0.05, volume: 0.09 }),
     hurt() {
       tone({ from: 220, to: 90, lasts: 0.16, volume: 0.4 });

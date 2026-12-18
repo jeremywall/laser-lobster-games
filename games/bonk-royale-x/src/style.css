@@ -246,6 +246,7 @@
   .nr-wheel-dance { width: 68px; }
 }
 .nr-down { min-width: 64px; }
+.nr-slide { min-width: 64px; background: #ffa94de6; }
 
 /* Green slime from a ghost flying into you, splatted across the screen. client.ts sets its opacity, and
    --drip (0 to 1) as it slides down and drips off. */

@@ -44,7 +44,9 @@ import { newTally, pickAwards } from './awards.ts';
 import type { Award, Tally } from './awards.ts';
 import { newSprint, SPRINT_PACE, stepSprint } from './sprint.ts';
 import type { Sprint } from './sprint.ts';
-import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
+import { holdSprint, jumpOut, newSlide, SLIDE_EYE, SLIDE_HEIGHT, slideAfter, stepSlide } from './slide.ts';
+import type { Slide } from './slide.ts';
+import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import {
   AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
@@ -91,8 +93,6 @@ export const ZONE_DRIFT = 74;
 const ZONE_FINAL_HURTS = 6.25;
 
 const DT = TICK_MS / 1000;
-/** The furthest anyone moves in one go across the ground; bigger moves in a tick are split up. */
-const SHOVE_STEP = 0.5;
 
 export interface Fighter extends Body, Flight {
   id: string;
@@ -144,6 +144,11 @@ export interface Fighter extends Body, Flight {
   /** Asking to sprint, and their sprint bar (see sprint.ts). */
   wantSprint: boolean;
   sprint: Sprint;
+  /** Holding crouch, and their slide (see slide.ts). */
+  wantCrouch: boolean;
+  slide: Slide;
+  /** Whether they were sliding (and so low) on each of the ticks in `past`, newest last. */
+  lows: boolean[];
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -347,7 +352,7 @@ export class Match {
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
-      wantSprint: false, sprint: newSprint(),
+      wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [],
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -363,6 +368,7 @@ export class Match {
 
   input(
     id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number, aiming = false, rise = 0, sprint = false,
+    crouch = false,
   ): void {
     const p = this.find(id);
     if (!p) return;
@@ -374,6 +380,7 @@ export class Match {
     p.firing = fire;
     p.aiming = aiming;
     p.wantSprint = sprint;
+    p.wantCrouch = crouch;
     p.rise = Number.isFinite(rise) ? clamp(rise, -1, 1) : 0;
     p.inputUntil = this.now + INPUT_LASTS;
     p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
@@ -406,7 +413,7 @@ export class Match {
       p.dance = 0;
       return;
     }
-    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || (this.phase !== 'play' && this.phase !== 'done')) return;
+    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || (this.phase !== 'play' && this.phase !== 'done')) return;
     p.dance = dance;
     // Let go of the trigger and the stick: a walk sent just before the dance shouldn't stop it.
     p.firing = false;
@@ -539,7 +546,7 @@ export class Match {
     this.players.forEach((p, i) => {
       const a = turn + (i / this.players.length) * Math.PI * 2;
       const spot = nearestFree(arena, Math.sin(a) * ring, Math.cos(a) * ring, 1);
-      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, rising: false, padReady: 0, yaw: a + Math.PI, past: [], sprint: newSprint() });
+      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, rising: false, padReady: 0, yaw: a + Math.PI, past: [], sprint: newSprint(), slide: newSlide() });
     });
     // Only some games have an invasion, of one, two or three UFOs.
     this.ufoAt = ufoMoment(this.random);
@@ -601,15 +608,31 @@ export class Match {
       // Sprinting goes faster, until the bar runs out. Aiming, firing, floating down, dancing or
       // being washed along stops it.
       const blocked = p.aiming || p.firing || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0;
-      const sprinting = stepSprint(p.sprint, listening && p.wantSprint, blocked, listening ? p.move : [0, 0], p.yaw, DT);
+      // A jump out of a slide keeps the slide's speed (see slide.ts).
+      if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) {
+        p.vy = JUMP;
+        jumpOut(p.slide);
+      }
+      const want = listening && p.wantSprint;
+      const move: [number, number] = listening ? p.move : [0, 0];
+      // Crouching while sprinting slides. Aiming, floating down, dancing or being washed along
+      // stops a slide or keeps one from starting; firing doesn't.
+      const glide = stepSlide(p.slide, p.sprint, {
+        crouch: listening && p.wantCrouch,
+        blocked: p.aiming || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0 || this.phase !== 'play',
+        grounded: isGrounded(arena, p),
+        move,
+      }, DT);
+      let sprinting = false;
+      if (glide) holdSprint(p.sprint, want);
+      else sprinting = stepSprint(p.sprint, want, blocked, move, p.yaw, DT);
       const pace = sprinting ? SPRINT_PACE : p.aiming ? AIM_WALK : 1;
-      const [dx, dz] = listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0];
-      if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p)) p.vy = JUMP;
+      const [dx, dz] = glide ?? (listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0]);
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
-      const [fromX, fromZ] = [p.x, p.z];
+      const [fromX, fromY, fromZ] = [p.x, p.y, p.z];
       // A strong shove (a pigeon's gust) carries you a few units a tick: take it in short steps
       // so it can't carry you through a wall or fence. Plain walking is always one step.
-      const steps = Math.max(1, Math.ceil((Math.hypot(mx, mz) * WALK_SPEED * DT) / SHOVE_STEP));
+      const steps = stepsFor(mx, mz, DT);
       let pad = -1;
       for (let i = 0; i < steps; i++) {
         // Bounce pads only work once the fight is on.
@@ -620,6 +643,7 @@ export class Match {
         this.bounces.push([p.id, pad]);
         p.tally.pads++;
       }
+      slideAfter(p.slide, Math.hypot(p.x - fromX, p.z - fromZ), p.y - fromY, isGrounded(arena, p), DT, this.gravity());
       if (this.phase === 'play') {
         // For the awards: walking is on the ground, under your own steam.
         if (!isGrounded(arena, p)) p.tally.air += DT;
@@ -627,13 +651,15 @@ export class Match {
       }
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
-      if (!listening) p.firing = p.aiming = p.wantSprint = false;
+      if (!listening) p.firing = p.aiming = p.wantSprint = p.wantCrouch = false;
     } else if (p.ghost && p.inputUntil > this.now) {
       floatGhost(arena, p, p.move, p.rise, DT);
     }
     p.jump = false;
     p.past.push([p.x, p.y, p.z]);
+    p.lows.push(p.alive && p.slide.on);
     if (p.past.length > Math.ceil(MAX_REWIND / DT) + 2) p.past.shift();
+    if (p.lows.length > Math.ceil(MAX_REWIND / DT) + 2) p.lows.shift();
   }
 
   // --- Ghosts ---
@@ -652,7 +678,7 @@ export class Match {
     }
     for (const g of this.players) {
       if (!g.ghost || this.now < g.slimeAt - 1e-6) continue;
-      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(arena, g, p, HIT_RADIUS, HEIGHT));
+      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(arena, g, p, HIT_RADIUS, heightOf(p)));
       if (!victim) continue;
       g.slimeAt = this.now + SLIME_COOLDOWN;
       g.tally.slimes++;
@@ -686,7 +712,7 @@ export class Match {
     const arena = this.arena!;
     const weapon = WEAPONS[p.weapon]!;
     const spec = SPECS[weapon];
-    const eye: [number, number, number] = [p.x, p.y + EYE, p.z];
+    const eye: [number, number, number] = [p.x, p.y + eyeOf(p), p.z];
     const [dx, dy, dz] = aimDirection(p.yaw, p.pitch);
 
     if (weapon === 'rpg') {
@@ -793,7 +819,8 @@ export class Match {
       for (const other of this.players) {
         if (other === p || !other.alive) continue;
         const at = this.whereWas(other, p.rewind);
-        const t = hitPerson(eye, [ax, ay, az], at);
+        // Someone sliding is low, so shots at standing height go over them.
+        const t = hitPerson(eye, [ax, ay, az], at, this.heightWas(other, p.rewind));
         if (t !== null && t < reach) {
           reach = t;
           target = other;
@@ -885,6 +912,13 @@ export class Match {
     }
   }
 
+  /** How tall a player was `ago` seconds back: lower if they were sliding. */
+  private heightWas(p: Fighter, ago: number): number {
+    const back = Math.round(ago / DT);
+    const low = p.lows[p.lows.length - 1 - back] ?? p.lows[0] ?? p.slide.on;
+    return low ? SLIDE_HEIGHT : HEIGHT;
+  }
+
   /** Where someone was `ago` seconds back, from the last few ticks. */
   private whereWas(p: { x: number; y: number; z: number; past: [number, number, number][] }, ago: number): [number, number, number] {
     const back = Math.round(ago / DT);
@@ -903,7 +937,7 @@ export class Match {
         r.y += dy * wall;
         r.z += dz * wall;
         const person = this.players.some((p) => p.alive && p.id !== r.owner
-          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + HEIGHT + 0.2)
+          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + heightOf(p) + 0.2)
           || this.aliens.some((a) => a.mode !== 2
             && Math.hypot(a.x - r.x, a.z - r.z) < HIT_RADIUS + 0.2 && r.y > a.y - 0.2 && r.y < a.y + ALIEN_HEIGHT + 0.2)
           || this.gnomes.some((g) => g.mode !== 2
@@ -1494,7 +1528,7 @@ export class Match {
         l.y += dy * wall;
         l.z += dz * wall;
         const person = this.players.find((p) => p.alive
-          && Math.hypot(p.x - l.x, p.z - l.z) < HIT_RADIUS + 0.15 && l.y > p.y - 0.1 && l.y < p.y + HEIGHT + 0.1);
+          && Math.hypot(p.x - l.x, p.z - l.z) < HIT_RADIUS + 0.15 && l.y > p.y - 0.1 && l.y < p.y + heightOf(p) + 0.1);
         if (person) {
           this.hurt(person, LASER_DAMAGE, 'alien', -1);
           return false;
@@ -1554,6 +1588,7 @@ export class Match {
     p.alive = false;
     p.dance = 0;
     p.washed = 0;
+    p.slide = newSlide();
     p.hp = 0;
     p.firing = false;
     p.place = this.players.filter((o) => o.alive).length + 1;
@@ -1726,6 +1761,7 @@ export class Match {
         dance: p.dance,
         sprinting: p.alive && p.sprint.on,
         sprint: round(p.sprint.bar),
+        sliding: p.alive && p.slide.on,
       })),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
@@ -1792,6 +1828,11 @@ export class Match {
     };
   }
 }
+
+/** How tall a player is right now: about half height while sliding (see slide.ts). */
+export const heightOf = (p: { slide: Slide }) => (p.slide.on ? SLIDE_HEIGHT : HEIGHT);
+/** From a player's feet to their eyes right now, where their shots start. */
+export const eyeOf = (p: { slide: Slide }) => (p.slide.on ? SLIDE_EYE : EYE);
 
 /**
  * How far along a ray it first touches a standing person, who is a cylinder from their

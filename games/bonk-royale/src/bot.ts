@@ -14,6 +14,7 @@ import { EGG_BLAST } from './chickens.ts';
 import { isUp, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
 import type { Tentacle } from './kraken.ts';
 import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_SPEED, tsunamiStage } from './tsunami.ts';
+import { SLIDE_COST } from './slide.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -110,6 +111,12 @@ const SPRINT_CHANCE: Record<Rush, number> = { zone: 0.8, flee: 0.7, chase: 0.4 }
 const SPRINT_MIN = 0.35;
 /** It sprints to close in on someone only when they're this much further than it likes. */
 const CHASE_GAP = 12;
+/**
+ * Sprinting away from danger or back to the zone, the chance each tick that it slides (see
+ * slide.ts): about once every 2 s of sprinting. It holds the slide for a time in this range, in seconds.
+ */
+const SLIDE_CHANCE = 0.025;
+const SLIDE_HOLD: [number, number] = [0.5, 1.2];
 
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -156,6 +163,8 @@ export class Bot {
   private rush: Rush | null = null;
   private lastRush: Rush | null = null;
   private keen = false;
+  /** Holding crouch, to keep sliding, until then. */
+  private slideUntil = 0;
 
   constructor(id: string, random: () => number = Math.random) {
     this.id = id;
@@ -229,7 +238,20 @@ export class Bot {
       aim = [Math.atan2(move[0], move[1]), 0];
       fire = false;
     }
-    match.input(this.id, move, aim, fire, 0, match.madeAt, false, 0, sprint);
+    match.input(this.id, move, aim, fire, 0, match.madeAt, false, 0, sprint, this.wantsToSlide(me, sprint));
+  }
+
+  /**
+   * Whether it holds crouch this tick. Now and then, sprinting away from danger or back to the
+   * zone, it slides for a moment; never while chasing someone.
+   */
+  private wantsToSlide(me: Fighter, sprint: boolean): boolean {
+    if (me.slide.on) return this.now < this.slideUntil;
+    // Only with bar to spare, so a slide doesn't leave it too little to sprint on.
+    if (!sprint || !me.sprint.on || this.rush === 'chase' || me.slide.cooldown > 0 || me.sprint.bar < SPRINT_MIN + SLIDE_COST) return false;
+    if (this.random() >= SLIDE_CHANCE) return false;
+    this.slideUntil = this.now + this.between(...SLIDE_HOLD);
+    return true;
   }
 
   /**
@@ -245,7 +267,8 @@ export class Bot {
     }
     if (!rush || !this.keen || me.sprint.spent || me.gliding || me.rising) return false;
     if (rush === 'chase' && fire) return false;
-    return me.sprint.on || me.sprint.bar >= SPRINT_MIN;
+    // Mid-slide it keeps holding sprint, so it sprints on afterwards.
+    return me.sprint.on || me.slide.on || me.sprint.bar >= SPRINT_MIN;
   }
 
   private startDance(match: Match): void {
