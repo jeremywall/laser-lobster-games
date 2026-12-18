@@ -4,7 +4,7 @@ import { buildArena, canSee, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena
 import type { Arena } from './arena.ts';
 import { pullOut, readView, shoulderOffset, THIRD_FOCUS, THIRD_INSIDE } from './camera.ts';
 import type { View } from './camera.ts';
-import { AWARD_LOOKS, AWARD_REVEAL } from './awards.ts';
+import { AWARD_LOOKS } from './awards.ts';
 import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
@@ -35,7 +35,7 @@ import {
 } from './kraken.ts';
 import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
-  AIM_STEADY, AIM_WALK, aimDirection, awardAt, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
+  AIM_STEADY, AIM_WALK, aimDirection, awardsShown, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
   spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { Action, PlayerView, State, WeaponId } from './shared.ts';
@@ -1446,67 +1446,34 @@ export const game: ClientGame<State, Action> = {
     const toast = el('nr-toast', wrap);
     toast.hidden = true;
 
-    // The funny awards at the end of a round, one at a time (see awards.ts). Anyone can skip them on their own screen.
-    const awardsBox = el('nr-awards', wrap);
-    awardsBox.setAttribute('role', 'status');
+    // The funny awards at the end of a round (see awards.ts): small cards under the result, all at
+    // once. They pop in one after another, quickly, with a ding each.
+    const awardsBox = el('nr-awards', banner);
     awardsBox.hidden = true;
-    el('nr-awards-head', awardsBox).textContent = '🏅 Awards';
-    const awardCard = el('nr-award', awardsBox);
-    const awardEmoji = el('nr-award-emoji', awardCard, 'span');
-    const awardTitle = el('nr-award-title', awardCard, 'span');
-    const awardName = el('nr-award-name', awardCard, 'span');
-    const awardSays = el('nr-award-says', awardCard, 'span');
-    const awardDots = el('nr-award-dots', awardsBox);
-    const awardSkip = el('nr-award-skip', awardsBox);
-    /** Which award is up (-1 for none), and whether we've skipped them this round. */
-    let awardShown = -1;
-    let awardsSkipped = false;
-    const showingAwards = () => !awardsBox.hidden;
-    function skipAwards() {
-      awardsSkipped = true;
-      awardsBox.hidden = true;
-    }
+    /** How many cards are showing this round. */
+    let awardsUp = 0;
     function updateAwards(state: State) {
-      if (state.phase !== 'done') {
-        awardsSkipped = false;
-        awardShown = -1;
-      }
-      const at = state.phase === 'done' && !awardsSkipped ? awardAt(state.clock, state.awards.length) : null;
-      awardsBox.hidden = !at;
-      if (!at) return;
-      const award = state.awards[at.index]!;
-      if (at.index !== awardShown) {
-        awardShown = at.index;
-        const [kind, id, value] = award;
+      const count = state.phase === 'done' ? awardsShown(state.clock, state.awards.length) : 0;
+      if (count === 0 && awardsUp > 0) awardsBox.replaceChildren();
+      for (let i = awardsUp; i < count; i++) {
+        const [kind, id, value] = state.awards[i]!;
         const look = AWARD_LOOKS[kind];
-        setText(awardEmoji, look.emoji);
-        setText(awardTitle, look.title);
+        const card = el('nr-award', awardsBox);
+        el('nr-award-emoji', card, 'span').textContent = look.emoji;
+        el('nr-award-title', card, 'span').textContent = look.title;
+        const who = el('nr-award-name', card, 'span');
         const name = infoOf.get(id)?.name ?? 'Someone';
-        setText(awardName, id === me ? `${name} (you!)` : name);
-        awardName.style.setProperty('--player', colorOf(id));
-        setText(awardSays, look.says(value));
-        setText(awardSkip, touch ? 'Tap to skip' : controls.pad ? 'Press any button to skip' : 'Click or press a key to skip');
-        awardDots.replaceChildren(...state.awards.map((_, i) => {
-          const dot = el('nr-award-dot', awardDots, 'span');
-          dot.classList.toggle('is-on', i <= at.index);
-          return dot;
-        }));
-        // Start its pop-in again.
-        awardCard.classList.remove('is-in');
-        void awardCard.offsetWidth;
-        awardCard.classList.add('is-in');
-        sounds.play('award');
+        who.textContent = id === me ? `${name} (you!)` : name;
+        who.style.setProperty('--player', colorOf(id));
+        el('nr-award-says', card, 'span').textContent = look.says(value);
       }
-      awardCard.classList.toggle('is-named', at.since >= AWARD_REVEAL);
+      // One ding for however many came up since last time.
+      if (count > awardsUp) sounds.play('award');
+      awardsUp = count;
+      awardsBox.hidden = count === 0;
+      // The result sits higher on a round with awards, to leave room for them under it.
+      banner.classList.toggle('has-awards', state.phase === 'done' && state.awards.length > 0);
     }
-    // A tap or click anywhere (even with the mouse locked), or any key, skips them.
-    wrap.addEventListener('pointerdown', () => {
-      if (showingAwards()) skipAwards();
-    }, true);
-    const onAwardKey = (e: KeyboardEvent) => {
-      if (showingAwards() && !e.repeat) skipAwards();
-    };
-    window.addEventListener('keydown', onAwardKey);
     const lockHint = el('nr-lock', wrap);
     lockHint.textContent = 'Click to aim with the mouse · Esc lets go';
 
@@ -1758,16 +1725,11 @@ export const game: ClientGame<State, Action> = {
         openWheel(false);
         if (press === 'emote') return;
       }
-      if ((press === 'emote' || press === 'up') && !showingAwards()) {
+      if (press === 'emote' || press === 'up') {
         if (canDance()) openWheel(true);
         return;
       }
       if (press === 'down') return;
-      // Any button skips the awards.
-      if (showingAwards()) {
-        skipAwards();
-        return;
-      }
       if (press === 'view') {
         setView(pov === 'third' ? 'first' : 'third');
         showToast(pov === 'third' ? '3rd person view' : '1st person view');
@@ -2130,10 +2092,8 @@ export const game: ClientGame<State, Action> = {
       const dt = Math.min(0.05, elapsed);
       lastFrame = now;
       controls.poll();
-      // So does pulling the trigger (a fresh pull: not one held since the fight ended).
-      if (controls.firing && !firingBefore && showingAwards()) skipAwards();
       // No shooting while dancing: say so, the first time you try.
-      if (controls.firing && !firingBefore && myDance && !showingAwards()) showToast('No shooting while dancing! Move to stop. 💃');
+      if (controls.firing && !firingBefore && myDance) showToast('No shooting while dancing! Move to stop. 💃');
       firingBefore = controls.firing;
       renderer.clear();
       const state = latest;
@@ -3204,8 +3164,7 @@ export const game: ClientGame<State, Action> = {
         const [main, sub] = bannerText(state);
         setText(bannerMain, main);
         setText(bannerSub, sub);
-        // The awards take the result's place while they're on.
-        banner.hidden = main === '' || showingAwards();
+        banner.hidden = main === '';
       },
       destroy() {
         cancelAnimationFrame(frame);
@@ -3213,7 +3172,6 @@ export const game: ClientGame<State, Action> = {
         resizer.disconnect();
         controls.destroy();
         window.removeEventListener('keydown', onVoteKey);
-        window.removeEventListener('keydown', onAwardKey);
         sounds.destroy();
         scene.environment?.dispose();
         disposeAll(scene);

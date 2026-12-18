@@ -64,23 +64,24 @@ export const CHOICE_NAMES: Record<Choice, string> = {
 
 export type Phase = 'pick' | 'ready' | 'play' | 'done';
 
-/** How long the `done` phase shows the result before anything else, in seconds. */
+/** How long the `done` phase shows the result, in seconds, when there are no awards. */
 export const DONE_SECONDS = 7;
-/** Into the `done` phase, the awards start this many seconds in, after the result has shown. */
-export const AWARDS_AFTER = 2.5;
-/** Each award is on screen this long. The `done` phase is this much longer for each one. */
-export const AWARD_SECONDS = 1.5;
+/** Into the `done` phase, the first award card pops in this many seconds in, just after the result. */
+export const AWARDS_AFTER = 0.4;
+/** Then each next card pops in this much later, so five take well under a second. */
+export const AWARD_POP = 0.15;
+/** With awards, the `done` phase is this much longer, so there's time to read them all. */
+export const AWARDS_READ = 5;
 /** How long the `done` phase lasts with this many awards. */
-export const doneSeconds = (awards: number) => DONE_SECONDS + awards * AWARD_SECONDS;
+export const doneSeconds = (awards: number) => DONE_SECONDS + (awards > 0 ? AWARDS_READ : 0);
 /**
- * Which award is showing, `clock` seconds before the end of a `done` phase with `count` awards:
- * its index, and seconds since it came up. Null before the first and after the last.
+ * How many of the `count` award cards are showing, `clock` seconds before the end of a `done`
+ * phase: none at first, then one more every AWARD_POP seconds until they all are.
  */
-export function awardAt(clock: number, count: number): { index: number; since: number } | null {
+export function awardsShown(clock: number, count: number): number {
   const into = doneSeconds(count) - clock - AWARDS_AFTER;
-  if (count === 0 || into < 0) return null;
-  const index = Math.floor(into / AWARD_SECONDS);
-  return index < count ? { index, since: into - index * AWARD_SECONDS } : null;
+  if (count === 0 || into < 0) return 0;
+  return Math.min(count, Math.floor(into / AWARD_POP) + 1);
 }
 
 export interface PlayerView {

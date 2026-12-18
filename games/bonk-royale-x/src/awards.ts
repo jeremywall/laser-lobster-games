@@ -92,9 +92,7 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
-// Change these to tune the awards. How long each is on screen is AWARD_SECONDS, in shared.ts.
-/** Each award's drumroll lasts this long, in seconds, then a ding and the name. */
-export const AWARD_REVEAL = 0.5;
+// Change these to tune the awards. When the cards pop in, and how long they stay, is in shared.ts.
 /** The most awards shown, and the fewest, if that many were earned. */
 export const AWARDS_MOST = 5;
 export const AWARDS_FEWEST = 3;
