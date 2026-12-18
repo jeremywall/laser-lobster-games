@@ -56,7 +56,7 @@ export interface AnimalSpec {
 
 export const ANIMALS: Record<ZooKind, AnimalSpec> = {
   // Fast, so you can't outrun it, but it zig-zags and only gives you a nudge.
-  ostrich: { height: 2.4, radius: 0.6, speed: 1.3, damage: 4, shove: 10, shoveUp: 3 },
+  ostrich: { height: 2.4, radius: 0.6, speed: 1.6, damage: 4, shove: 10, shoveUp: 3 },
   // Bounds along at about walking pace, hopping over fences, and kicks you away.
   kangaroo: { height: 2, radius: 0.6, speed: 1.05, damage: 6, shove: 13, shoveUp: 4 },
   // Slow but strong: it tosses you up and away.
@@ -64,7 +64,7 @@ export const ANIMALS: Record<ZooKind, AnimalSpec> = {
 };
 
 /** The ostrich swerves this far either side of the way it's going... */
-export const OSTRICH_ZIG = 0.7;
+export const OSTRICH_ZIG = 0.6;
 /** ...switching sides this often. */
 export const OSTRICH_ZIG_EVERY = 0.45;
 /** The kangaroo hops this fast every time it lands: about 2 high, clearing fences (1.25) and cars. */
