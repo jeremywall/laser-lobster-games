@@ -399,8 +399,8 @@ turn and react even when you can't see the shooter, or have the sound off (`inco
 Players who are knocked out don't just watch: they come back as a ghost and can keep playing in a
 small, friendly way until the game ends (`ghost.ts`). It matters most for kids who go out early.
 
-- **Coming back:** 1.5 s after the puff of smoke (`GHOST_DELAY`), during which you watch as
-  before, you come back where you went out as a see-through, glowing cartoon ghost in your own
+- **Coming back:** 1.5 s after the puff of smoke (`GHOST_DELAY`), during which you watch whoever
+  knocked you out, you come back where you went out as a see-through, glowing cartoon ghost in your own
   colour, with big eyes, an "oo" mouth and stubby arms. "👻 You're a ghost!" shows for 4 s, with
   who knocked you out and your place.
 - **Floating:** the same controls as walking, at 1.1 × sprinting speed (`GHOST_SPEED`, about 14.85
@@ -441,9 +441,14 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
   - Gifts and slime only work during the fight.
 - **Seeing them:** everyone sees ghosts, faded, bobbing gently, with "👻" and their name over
   them (within the usual 60 units), so the players still in know who's floating around.
-- **Watching:** swapping (E or Q, the mouse wheel, R1 or L1, or the Watch button) switches to
-  watching the players still in, like before, and swapping again moves along. Jump or Fire (Space,
-  F or a click, ✕ or R2, the Jump button) goes back to floating, where you left your ghost.
+- **No watching:** a ghost just floats. Swap, E, Q, the mouse wheel, R1, L1 and the touch Swap
+  button do nothing as a ghost (the button is hidden). Only someone who's out but not a ghost (the
+  round ending, say) can still watch others (see "Watching").
+- **Touching:** `touches` (`ghost.ts`) measures the ghost's height and the player's each over the
+  ground under it (`groundAt`), so on a hillside a ghost uphill or downhill of someone reaches them
+  as easily as on flat ground. A ghost's lowest height (`GHOST_LOW`, 1) is inside a standing
+  player's body anywhere. Roofs and jumps work too: a ghost floats up to them. The server and
+  `GhostSelf` use the same `floatGhost`, which keeps a steady height over the ground and follows hills.
 - **Bots** don't become ghosts, to keep things simple and fair. Nor does anyone in a game on their
   own: there, being knocked out ends the game.
 - **Fair:** ghosts are never `alive`, so they never count as standing, can't win, and don't change
@@ -1087,8 +1092,9 @@ shots and hits are the same either way.
 ### Watching
 
 When you're out, the camera follows whoever knocked you out from behind, or else someone still
-in. Space, Fire or Swap (✕, R2 or R1 on a controller) moves on to the next person. Once you're
-back as a ghost, swapping watches and Jump or Fire floats again (see "Ghosts" below).
+in. Space, Fire or Swap (✕, R2 or R1 on a controller) moves on to the next person. In the 1.5 s
+before you come back as a ghost, the camera stays on whoever knocked you out and doesn't cycle.
+Ghosts don't watch at all (see "Ghosts" below).
 
 ### Ghosts
 
@@ -1100,10 +1106,9 @@ back as a ghost, swapping watches and Jump or Fire floats again (see "Ghosts" be
 | Down | hold C or Shift | hold Space (or C or Shift) | hold Down | hold ○ |
 | Slime someone | fly into them | fly into them | fly into them | fly into them |
 | Drop a gift | G (or R) | G | 🎁 Gift | □ |
-| Watch others | E, Q or the wheel | E or Q | Watch (the Swap button) | R1 or L1 |
 
 - **On screen:** the help text in the corner shows the ghost's controls for whatever you're
-  using. On touch screens, Jump becomes Up, Swap becomes Watch, Fire is hidden, and Down
+  using. On touch screens, Jump becomes Up, Swap and Fire are hidden, and Down
   and 🎁 Gift buttons appear, only while you're floating.
 - **Easy controls:** a tap of Space (under 0.25 s, `EASY_TAP`) floats up for 0.3 s
   (`EASY_TAP_RISE`), and holding it longer sinks.

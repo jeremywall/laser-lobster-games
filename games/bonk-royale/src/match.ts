@@ -631,7 +631,7 @@ export class Match {
     }
     for (const g of this.players) {
       if (!g.ghost || this.now < g.slimeAt - 1e-6) continue;
-      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(g, p, HIT_RADIUS, HEIGHT));
+      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(arena, g, p, HIT_RADIUS, HEIGHT));
       if (!victim) continue;
       g.slimeAt = this.now + SLIME_COOLDOWN;
       g.tally.slimes++;

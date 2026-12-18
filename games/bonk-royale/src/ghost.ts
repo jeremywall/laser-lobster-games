@@ -13,7 +13,7 @@ import type { Arena } from './arena.ts';
 import { SPRINT_SPEED } from './sprint.ts';
 
 // Change these to tune ghosts. Times are in seconds, distances in units.
-/** How long after the puff of smoke you come back as a ghost. Until then you watch, as before. */
+/** How long after the puff of smoke you come back as a ghost. Until then you watch whoever knocked you out. */
 export const GHOST_DELAY = 1.5;
 /**
  * How fast a ghost floats across the ground: a bit faster than sprinting, so it slowly gains on a
@@ -86,11 +86,24 @@ export function ghostStart(arena: Arena, at: Floating): Floating {
 
 /**
  * Whether a ghost floating at `g` touches a player standing at `p` (`radius` round, `height`
- * tall): the ghost's body overlaps theirs, across the ground and up and down.
+ * tall): the ghost's body overlaps theirs, across the ground and up and down. Both heights are
+ * measured over the ground under each one, so a ghost uphill or downhill of someone on a slope
+ * (whose ground is higher or lower than theirs) reaches them as easily as on flat ground.
  */
-export function touches(g: Floating, p: Floating, radius: number, height: number): boolean {
+export function touches(arena: Arena, g: Floating, p: Floating, radius: number, height: number): boolean {
   if (Math.hypot(g.x - p.x, g.z - p.z) > GHOST_RADIUS + radius) return false;
-  return g.y < p.y + height && g.y + GHOST_TALL > p.y;
+  const ghostOver = g.y - groundAt(arena, g.x, g.z);
+  const playerOver = p.y - groundAt(arena, p.x, p.z);
+  return ghostOver < playerOver + height && ghostOver + GHOST_TALL > playerOver;
+}
+
+/**
+ * Whether a press of Swap, Jump or Fire may switch who you're watching. Ghosts never watch, and in a
+ * game with others, someone just knocked out in play (a ghost is on its way, GHOST_DELAY) stays on
+ * whoever got them. Anyone else who's out (a solo player, or once the round is over) can watch.
+ */
+export function mayWatch(isGhost: boolean, solo: boolean, phase: string): boolean {
+  return !isGhost && (solo || phase !== 'play');
 }
 
 /** How far through its recharge a ghost's slime is, 0 (just used) to 1 (ready), from the seconds left. */
