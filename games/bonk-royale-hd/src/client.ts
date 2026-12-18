@@ -1641,7 +1641,7 @@ export const game: ClientGame<State, Action> = {
     }
 
     /** 1st person, looking out of your own eyes, or 3rd person, from behind your shoulder. */
-    let pov: View = 'first';
+    let pov: View = 'third';
     const viewPill = el('nr-pill', pills, 'button') as HTMLButtonElement;
     function setView(next: View) {
       pov = next;

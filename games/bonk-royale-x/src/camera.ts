@@ -7,13 +7,16 @@
 import { aimDirection } from './shared.ts';
 
 /** How far behind your eyes the camera sits. */
-export const THIRD_BACK = 3.2;
+export const THIRD_BACK = 4.3;
 /** How far it sits over your right shoulder. */
 export const THIRD_SIDE = 0.55;
-/** How far above your eyes. */
-export const THIRD_UP = 0.35;
+/**
+ * How far above your eyes: high enough to look over your own head, so you sit in the lower part
+ * of the screen and can see the ground ahead and people behind low cover.
+ */
+export const THIRD_UP = 1.3;
 /** The camera looks at the spot this far along your aim, where the crosshair is spot on. */
-export const THIRD_FOCUS = 25;
+export const THIRD_FOCUS = 28;
 /** The camera stays this far in front of a wall or the ground behind you. */
 export const THIRD_GAP = 0.3;
 /** Closer than this, the camera would be inside your head, so your body isn't drawn. */
@@ -42,6 +45,6 @@ export function pullOut(was: number, room: number, length: number, dt: number): 
   return want < was ? want : was + (want - was) * (1 - Math.exp(-6 * dt));
 }
 
-/** The view setting, as saved on the device. */
+/** The view setting, as saved on the device. 3rd person unless you've picked 1st. */
 export type View = 'first' | 'third';
-export const readView = (saved: string | null): View => (saved === 'third' ? 'third' : 'first');
+export const readView = (saved: string | null): View => (saved === 'first' ? 'first' : 'third');
