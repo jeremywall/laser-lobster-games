@@ -582,6 +582,33 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ from: 160, to: 90, at: 0.45, lasts: 0.2, volume: 0.35 });
       noise(1500, 400, 0.12, 0.15);
     },
+    /** Zoo animals on the loose: an alarm whoop, then an ostrich's deep boom, a gorilla drumming its chest and a jungly hoot. Heard by everyone. */
+    zoo() {
+      for (let i = 0; i < 2; i++) tone({ wave: 'square', from: 500, to: 1000, at: i * 0.35, lasts: 0.3, volume: 0.07 });
+      tone({ from: 90, to: 70, at: 0.75, lasts: 0.5, volume: 0.35 });
+      for (let i = 0; i < 6; i++) tone({ from: 150, to: 70, at: 1.2 + i * 0.09, lasts: 0.08, volume: 0.4 });
+      tone({ wave: 'triangle', from: 600, to: 900, at: 1.85, lasts: 0.18, volume: 0.12 });
+      tone({ wave: 'triangle', from: 900, to: 500, at: 2.03, lasts: 0.25, volume: 0.12 });
+    },
+    /** The zookeepers round them up: two blasts on a whistle. */
+    zooOver() {
+      tone({ wave: 'square', from: 2300, to: 2200, lasts: 0.2, volume: 0.06 });
+      tone({ wave: 'square', from: 2300, to: 2100, at: 0.28, lasts: 0.45, volume: 0.06 });
+    },
+    /** A zoo animal bumps into someone: a soft, springy thud. */
+    bump() {
+      tone({ from: 180, to: 70, lasts: 0.25, volume: 0.5 });
+      tone({ wave: 'triangle', from: 300, to: 600, at: 0.05, lasts: 0.15, volume: 0.1 });
+      noise(600, 200, 0.15, 0.2);
+    },
+    /** Your shot spooks a zoo animal: a startled honk and a scamper. No more than a few a second, for fast weapons. */
+    spooked() {
+      if (context.currentTime < shrugUntil) return;
+      shrugUntil = context.currentTime + 0.3;
+      tone({ wave: 'sawtooth', from: 420, to: 620, lasts: 0.1, volume: 0.09 });
+      tone({ wave: 'sawtooth', from: 600, to: 380, at: 0.1, lasts: 0.15, volume: 0.08 });
+      noise(1500, 600, 0.2, 0.1);
+    },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
       tone({ wave: 'triangle', from: 900, to: 220, at: 0.1, lasts: 0.22, volume: 0.22 });
