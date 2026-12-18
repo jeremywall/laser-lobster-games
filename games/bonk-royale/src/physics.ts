@@ -62,17 +62,19 @@ export const clamp = (n: number, min: number, max: number) => Math.min(max, Math
 /** The short way round from one angle to another. */
 export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-export const isGrounded = (a: Arena, b: Body) => b.vy <= 0 && b.y - floorAt(a, b.x, b.z, b.y) < 0.05;
+/** `crowns` is for people, who can stand on tree tops (see floorAt). */
+export const isGrounded = (a: Arena, b: Body, crowns = false) => b.vy <= 0 && b.y - floorAt(a, b.x, b.z, b.y, crowns) < 0.05;
 
 /**
  * `dx` and `dz` say which way to walk, and are never longer than 1 together. `gravity` is a
- * share of normal (see gravity.ts). Returns true on the step that lands on something.
+ * share of normal (see gravity.ts). `crowns` lets you land on tree tops, for people only (see
+ * floorAt). Returns true on the step that lands on something.
  */
-export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, glide: boolean, gravity = 1): boolean {
+export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, glide: boolean, gravity = 1, crowns = false): boolean {
   const [ox, oz] = [b.x, b.z];
   b.x += dx * WALK_SPEED * dt;
   b.z += dz * WALK_SPEED * dt;
-  const standing = b.vy <= 0 && b.y - floorAt(a, ox, oz, b.y) < 0.05;
+  const standing = b.vy <= 0 && b.y - floorAt(a, ox, oz, b.y, crowns) < 0.05;
   pushOut(a, b, RADIUS);
   // Walking down a slanted roof or a hill follows it, rather than dropping off every step.
   if (standing && !glide) {
@@ -81,7 +83,7 @@ export function stepWalk(a: Arena, b: Body, dx: number, dz: number, dt: number, 
     if (down >= 0) b.y = down;
     else if (slope >= 0) b.y = slope;
   }
-  const floor = floorAt(a, b.x, b.z, b.y);
+  const floor = floorAt(a, b.x, b.z, b.y, crowns);
   b.vy -= GRAVITY * gravity * dt;
   if (glide) b.vy = Math.max(b.vy, -GLIDE_FALL);
   b.y += b.vy * dt;
@@ -116,13 +118,14 @@ export const capSpeed = (gravity: number) => CAP_LAUNCH * Math.sqrt(Math.min(1, 
  * parachute away (no fall damage, ever), the parachute opens near the top of a bounce, and
  * stepping onto a pad while `pads` is on throws you up. Walking into a cap, or falling onto one
  * (even under a parachute), throws you up off its top. `gravity` is a share of normal (see
- * gravity.ts). Returns the pad that threw you this step, CAP_HIT + the cap's id for a cap, or -1.
+ * gravity.ts). It's for people, so tree tops are a floor (see floorAt). Returns the pad that
+ * threw you this step, CAP_HIT + the cap's id for a cap, or -1.
  */
 export function stepFlight(
   a: Arena, b: Body, f: Flight, dx: number, dz: number, dt: number, now: number, pads: boolean, gravity = 1,
   caps: readonly Cap[] = [],
 ): number {
-  if (stepWalk(a, b, dx, dz, dt, f.gliding, gravity)) {
+  if (stepWalk(a, b, dx, dz, dt, f.gliding, gravity, true)) {
     if (f.gliding || f.rising) f.padReady = now + PAD_COOLDOWN;
     f.gliding = f.rising = false;
   }
@@ -140,7 +143,7 @@ export function stepFlight(
       return CAP_HIT + cap.id;
     }
   }
-  if (!pads || f.gliding || f.rising || now < f.padReady || !isGrounded(a, b)) return -1;
+  if (!pads || f.gliding || f.rising || now < f.padReady || !isGrounded(a, b, true)) return -1;
   const pad = padAt(a, b.x, b.z, b.y);
   if (pad < 0) return -1;
   b.vy = launchSpeed(gravity);

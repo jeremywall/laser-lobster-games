@@ -500,7 +500,7 @@ export class Bot {
         this.strafe = -this.strafe;
         this.strafeUntil = this.now + this.between(0.8, 2);
         // In low gravity it floats about in big hops while it fights, which makes it harder to hit.
-        if (isLow(match.gravity()) && !me.gliding && isGrounded(arena, me)) match.jump(this.id);
+        if (isLow(match.gravity()) && !me.gliding && isGrounded(arena, me, true)) match.jump(this.id);
       }
       const spec = SPECS[WEAPONS[me.weapon]!];
       const ideal = Math.min(spec.range * 0.6, 30);
