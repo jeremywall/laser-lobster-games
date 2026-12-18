@@ -2,7 +2,10 @@ import { groundAt, HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, the disco ball and bounce pads do. */
+/** The zoo animals' colours on the map, by id: [face, head and ring]. */
+const ANIMAL_COLORS: [string, string][] = [['#262326', '#e8a39a'], ['#b7804a', '#f3dcb8'], ['#3a383c', '#c8c4cc']];
+
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -94,7 +97,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
       me: { x: number; z: number; yaw: number; color: string } | null, disco = false,
       gnomes: readonly { x: number; z: number }[] = [], wave: { side: number; front: number } | null = null,
       tentacles: readonly { x: number; z: number; slam: { x: number; z: number } | null }[] = [],
-      eggs: readonly { x: number; z: number }[] = []) {
+      eggs: readonly { x: number; z: number }[] = [],
+      animals: readonly { id: number; x: number; z: number }[] = []) {
       g.drawImage(base, 0, 0);
       // In a disco storm, the outside cycles through the rainbow.
       const hue = Math.floor(performance.now() / 8) % 360;
@@ -322,6 +326,30 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.closePath();
         g.fill();
         g.stroke();
+      }
+      // Each escaped zoo animal is a round face in its own colour, with a pulsing ring: the ostrich
+      // black with a pink head, the kangaroo sandy, the gorilla dark grey with a silver ring.
+      for (const animal of animals) {
+        const [x, z] = [at(animal.x), at(animal.z)];
+        const [fill, ring] = ANIMAL_COLORS[animal.id] ?? ANIMAL_COLORS[0]!;
+        g.fillStyle = fill;
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x, z, 5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.fillStyle = ring;
+        g.beginPath();
+        g.arc(x, z - 1, 2, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = ring;
+        g.globalAlpha = 1 - pulse;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x, z, 7 + pulse * 7, 0, Math.PI * 2);
+        g.stroke();
+        g.globalAlpha = 1;
       }
       if (!me) return;
       g.save();

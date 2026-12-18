@@ -911,6 +911,174 @@ export function createSasquatch(): SasquatchModel {
   };
 }
 
+// --- The escaped zoo animals (Suburbs and City) ---
+
+export interface AnimalModel {
+  group: THREE.Group;
+  /**
+   * `stride` is how far it has gone, `pace` 0 standing to 1 running, `air` 0 on the ground to 1
+   * high in a hop, `bump` from 1 down to 0 after it bumps someone, and `burst` 1 while it stands
+   * where it burst in. Call it every frame.
+   */
+  pose(p: { stride: number; pace: number; air: number; bump: number; burst: number; time: number }): void;
+}
+
+/** Big round googly eyes, like everyone else's, on a head facing +z. */
+function googly(head: THREE.Object3D, y: number, z: number, apart: number, size: number): void {
+  const white = paint(0xffffff, 0.3);
+  const black = paint(0x080808, 0.2);
+  for (const side of [-1, 1]) {
+    part(head, ball, white, [side * apart, y, z], [size, size, size * 0.6]);
+    part(head, ball, black, [side * apart * 0.95, y - size * 0.15, z + size * 0.45], [size * 0.45, size * 0.45, size * 0.3]);
+  }
+}
+
+/**
+ * A cartoon ostrich, about 2.4 tall: a round black body with fluffy white wing tips and tail, a
+ * long pink neck, a little head with an orange beak, and long pink legs.
+ */
+export function createOstrich(): AnimalModel {
+  const group = new THREE.Group();
+  const body = pivot(group, 0, 0, 0);
+  const black = paint(0x262326, 1);
+  const fluff = paint(0xf5f1e8, 1);
+  const pink = paint(0xe8a39a, 0.8);
+  const beak = paint(0xf0a030, 0.6);
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(body, side * 0.2, 1.25, 0);
+    part(leg, capsule, pink, [0, -0.35, 0], [0.09, 0.35, 0.09]);
+    part(leg, capsule, pink, [0, -0.95, 0.05], [0.06, 0.3, 0.06]);
+    part(leg, ball, pink, [0, -1.22, 0.16], [0.1, 0.04, 0.2]);
+    return leg;
+  });
+  part(body, ball, black, [0, 1.4, 0], [0.5, 0.38, 0.62]);
+  part(body, ball, fluff, [0, 1.55, -0.6], [0.35, 0.3, 0.25], [0.5, 0, 0]);
+  const wings = [-1, 1].map((side) => {
+    const wing = pivot(body, side * 0.45, 1.5, 0);
+    part(wing, ball, black, [side * 0.05, 0, -0.05], [0.12, 0.25, 0.45]);
+    part(wing, ball, fluff, [side * 0.08, -0.05, -0.4], [0.1, 0.18, 0.2]);
+    return wing;
+  });
+  const neck = pivot(body, 0, 1.6, 0.45);
+  part(neck, capsule, pink, [0, 0.35, 0], [0.08, 0.35, 0.08]);
+  const head = pivot(neck, 0, 0.8, 0);
+  part(head, ball, pink, [0, 0, 0], [0.15, 0.13, 0.17]);
+  part(head, cone, beak, [0, -0.03, 0.22], [0.06, 0.18, 0.04], [Math.PI / 2, 0, 0]);
+  googly(head, 0.05, 0.08, 0.09, 0.07);
+  return {
+    group,
+    pose({ stride, pace, bump, burst, time }) {
+      const swing = Math.sin(stride * 1.1) * pace;
+      legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.9; });
+      body.position.y = Math.abs(Math.cos(stride * 1.1)) * pace * 0.1;
+      body.rotation.x = pace * 0.15;
+      // The neck bobs as it runs, and pecks forward when it bumps someone.
+      neck.rotation.x = 0.15 + Math.sin(stride * 2.2) * pace * 0.15 + bump * 0.7;
+      // Wings flap while it bursts in, and stick out a little as it runs.
+      const flap = burst * (0.4 + 0.5 * Math.sin(time * 18)) + pace * 0.25;
+      wings.forEach((wing, i) => { wing.rotation.z = (i ? -1 : 1) * flap; });
+    },
+  };
+}
+
+/**
+ * A cartoon kangaroo, about 2 tall: sandy brown, a thick tail, big feet, little arms, tall ears
+ * and a pale belly.
+ */
+export function createKangaroo(): AnimalModel {
+  const group = new THREE.Group();
+  const body = pivot(group, 0, 0, 0);
+  const fur = paint(0xb7804a, 1);
+  const belly = paint(0xe8c9a0, 1);
+  const dark = paint(0x5a3a20, 0.8);
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(body, side * 0.25, 0.75, -0.05);
+    part(leg, ball, fur, [0, -0.15, 0.05], [0.2, 0.35, 0.28]);
+    part(leg, capsule, fur, [0, -0.55, -0.05], [0.08, 0.2, 0.08]);
+    part(leg, ball, fur, [0, -0.72, 0.18], [0.11, 0.06, 0.34]);
+    return leg;
+  });
+  const tail = pivot(body, 0, 0.7, -0.3);
+  part(tail, capsule, fur, [0, -0.15, -0.45], [0.12, 0.45, 0.12], [-1.2, 0, 0]);
+  part(body, ball, fur, [0, 1.05, 0], [0.38, 0.5, 0.33], [0.2, 0, 0]);
+  part(body, ball, belly, [0, 1.0, 0.18], [0.26, 0.38, 0.2], [0.2, 0, 0]);
+  const arms = [-1, 1].map((side) => {
+    const arm = pivot(body, side * 0.22, 1.3, 0.25);
+    part(arm, capsule, fur, [0, -0.15, 0.05], [0.05, 0.15, 0.05], [0.6, 0, 0]);
+    return arm;
+  });
+  const head = pivot(body, 0, 1.6, 0.12);
+  part(head, ball, fur, [0, 0.05, 0], [0.18, 0.17, 0.2]);
+  part(head, ball, fur, [0, 0, 0.2], [0.1, 0.09, 0.14]);
+  part(head, ball, dark, [0, 0.03, 0.33], [0.04, 0.03, 0.03]);
+  for (const side of [-1, 1]) part(head, ball, fur, [side * 0.1, 0.3, -0.05], [0.05, 0.16, 0.03], [0, 0, side * -0.2]);
+  googly(head, 0.1, 0.13, 0.08, 0.065);
+  return {
+    group,
+    pose({ air, bump, burst, time }) {
+      // Legs tuck under on the ground, and stretch out behind in a hop.
+      legs.forEach((leg) => { leg.rotation.x = -0.2 + air * -0.7 + bump * -0.8; });
+      body.rotation.x = air * 0.35 + burst * Math.sin(time * 8) * 0.05;
+      tail.rotation.x = air * 0.5;
+      arms.forEach((arm, i) => { arm.rotation.x = Math.sin(time * 3 + i) * 0.1 - burst * 0.6; });
+      head.rotation.y = burst * Math.sin(time * 5) * 0.4;
+    },
+  };
+}
+
+/**
+ * A cartoon gorilla, about 2.3 tall standing (it knuckle-walks lower): dark and furry, with a
+ * silver back, a big grey chest and face, long strong arms and short legs.
+ */
+export function createGorilla(): AnimalModel {
+  const group = new THREE.Group();
+  const body = pivot(group, 0, 0, 0);
+  const fur = paint(0x2d2b2e, 1);
+  const silver = paint(0x8d8a92, 1);
+  const skin = paint(0x55505a, 0.8);
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(body, side * 0.32, 0.8, 0);
+    part(leg, capsule, fur, [0, -0.4, 0], [0.2, 0.28, 0.2]);
+    part(leg, ball, skin, [0, -0.78, 0.1], [0.18, 0.07, 0.26]);
+    return leg;
+  });
+  const torso = pivot(body, 0, 0.85, 0);
+  part(torso, ball, fur, [0, 0.55, 0], [0.62, 0.65, 0.5]);
+  part(torso, ball, silver, [0, 0.65, -0.22], [0.5, 0.45, 0.32]);
+  part(torso, ball, skin, [0, 0.55, 0.3], [0.4, 0.42, 0.22]);
+  const head = pivot(torso, 0, 1.15, 0.15);
+  part(head, ball, fur, [0, 0.1, 0], [0.3, 0.3, 0.28]);
+  part(head, ball, fur, [0, 0.3, -0.05], [0.22, 0.14, 0.2]);
+  part(head, ball, skin, [0, 0.02, 0.2], [0.22, 0.18, 0.12]);
+  part(head, ball, paint(0x080808, 0.2), [0, -0.06, 0.3], [0.08, 0.02, 0.03]);
+  googly(head, 0.16, 0.22, 0.09, 0.07);
+  const arms = [-1, 1].map((side) => {
+    const arm = pivot(torso, side * 0.62, 0.85, 0.05);
+    part(arm, capsule, fur, [0, -0.4, 0], [0.18, 0.35, 0.18]);
+    part(arm, capsule, fur, [0, -0.95, 0.05], [0.16, 0.25, 0.16]);
+    part(arm, ball, skin, [0, -1.28, 0.08], [0.18, 0.14, 0.2]);
+    arm.rotation.z = side * 0.15;
+    return arm;
+  });
+  return {
+    group,
+    pose({ stride, pace, bump, burst, time }) {
+      const swing = Math.sin(stride * 0.9) * pace;
+      legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.6; });
+      // It leans forward onto its knuckles to run, and stands up tall to beat its chest.
+      torso.rotation.x = pace * 0.5 * (1 - burst) - bump * 0.2;
+      body.rotation.z = Math.sin(stride * 0.9) * pace * 0.08;
+      const [left, right] = arms;
+      const beat = Math.sin(time * 14);
+      left!.rotation.x = -swing * 0.7 - pace * 0.3 - burst * (1.6 + 0.4 * beat) - bump * 2.4;
+      right!.rotation.x = swing * 0.7 - pace * 0.3 - burst * (1.6 - 0.4 * beat) - bump * 2.4;
+      left!.rotation.z = -0.15 - burst * 0.9;
+      right!.rotation.z = 0.15 + burst * 0.9;
+      head.rotation.x = -burst * 0.3 + Math.sin(time * 1.1) * 0.05;
+    },
+  };
+}
+
 export interface PigeonModel {
   group: THREE.Group;
   /**
