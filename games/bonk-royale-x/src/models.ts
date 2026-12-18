@@ -335,7 +335,7 @@ export function createPerson(color: string, look: number): PersonModel {
           return;
         }
         const step = legPose(gait, i);
-        leg.rotation.set(step.hip - dip * 0.25, 0, step.spread);
+        leg.rotation.set(step.hip - dip * 0.25, step.turn, step.spread);
         knee.rotation.x = step.knee + dip * 0.5;
         ankle.rotation.x = step.ankle - dip * 0.25;
       });

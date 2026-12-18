@@ -33,6 +33,8 @@ export const KNEE_LIFT = 1.0;
 export const BODY_SPEED = 9;
 /** How far the body bobs down as each foot plants, at walking speed. */
 export const BOB = 0.035;
+/** Going sideways, the legs turn up to this far (radians) toward the way they're going, and swing to the side for the rest. */
+export const LEG_TURN = 1.0;
 /** Faster than this is a teleport (respawning, a jump pad's landing), not walking. */
 export const TELEPORT_SPEED = 40;
 
@@ -50,10 +52,17 @@ export interface Gait {
   vz: number;
   /** A slower-easing speed, so stopping can be noticed: `settle` is how much faster they were a moment ago. */
   was: number;
+  /** How far the legs are turned toward the way they're going (rotation.y), eased. The upper body still faces the aim. */
+  turn: number;
+  /**
+   * True while they step backwards: going backwards at an angle, the legs turn toward the way
+   * they're going and walk backwards. It switches only well past sideways, so sidestepping doesn't flicker between the two.
+   */
+  back: boolean;
 }
 
 export function newGait(): Gait {
-  return { phase: 0, speed: 0, side: 0, ahead: 1, vx: 0, vz: 0, was: 0 };
+  return { phase: 0, speed: 0, side: 0, ahead: 1, vx: 0, vz: 0, was: 0, turn: 0, back: false };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -102,7 +111,8 @@ export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: numbe
     vx = (dx * c - dz * s) / dt;
     vz = (dx * s + dz * c) / dt;
   }
-  const ease = 1 - Math.exp(-10 * dt);
+  // Eased over about a sixth of a second, so starting, stopping and turning round blend.
+  const ease = 1 - Math.exp(-6 * dt);
   g.vx += (vx - g.vx) * ease;
   g.vz += (vz - g.vz) * ease;
   g.speed = Math.hypot(g.vx, g.vz);
@@ -111,11 +121,22 @@ export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: numbe
     g.side = g.vx / g.speed;
     g.ahead = g.vz / g.speed;
   }
+  if (g.back ? g.ahead > 0.3 : g.ahead < -0.3) g.back = !g.back;
+  // How far round from forwards (or backwards) they're going, turning the legs as far as they go toward it.
+  let angle = Math.atan2(g.side, g.ahead);
+  if (g.back) angle -= Math.PI * Math.sign(angle);
+  const turn = clamp(angle, -LEG_TURN, LEG_TURN) * stepping(g);
+  g.turn += (turn - g.turn) * (1 - Math.exp(-8 * dt));
   g.phase = (g.phase + (g.speed * dt) / strideLength(g.speed)) % 1;
 }
 
-/** How one leg is turned: `hip` forward/back (rotation.x), `spread` out to the side (rotation.z), `knee` and `ankle` bent (rotation.x). */
+/**
+ * How one leg is turned: `turn` toward the way they're going (rotation.y), then `hip` forward and
+ * back (rotation.x) and `spread` out to the side (rotation.z), in that order (three.js's 'YXZ',
+ * Babylon's own); `knee` and `ankle` bent (rotation.x).
+ */
 export interface LegPose {
+  turn: number;
   hip: number;
   spread: number;
   knee: number;
@@ -128,7 +149,8 @@ export interface LegPose {
 
 /** 0 standing still to 1 walking along: how much of the walk shows. */
 export function stepping(g: Gait): number {
-  return clamp(g.speed / 2, 0, 1);
+  const t = clamp(g.speed / 4, 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 /** How much they're stopping: 1 just after a run comes to a halt, easing off over a moment. */
@@ -145,7 +167,7 @@ export function legPose(g: Gait, leg: number): LegPose {
   let lift = 0;
   let toes: number;
   if (p < duty) {
-    // Planted, sliding straight back under the hip as fast as the body goes forward. The heel
+    // Planted, sliding straight back under the hip as fast as the body goes along. The heel
     // lands with the toes up, the sole goes flat, and the toes push off at the back.
     u = 1 - (2 * p) / duty;
     toes = 0.5 * clamp((-u - 0.5) / 0.5, 0, 1) ** 2 - 0.35 * clamp((u - 0.6) / 0.4, 0, 1);
@@ -156,22 +178,32 @@ export function legPose(g: Gait, leg: number): LegPose {
     lift = Math.sin(Math.PI * q);
     toes = 0.5 * (1 - q) ** 2 - 0.35 * q * q;
   }
+  // Which way they're going as the turned leg sees it.
+  const c = Math.cos(g.turn);
+  const s = Math.sin(g.turn);
+  const side = g.side * c - g.ahead * s;
+  const ahead = g.side * s + g.ahead * c;
   const reach = reachAt(g.speed);
-  const along = Math.asin(clamp((u * reach) / LEG_LENGTH, -1, 1));
   // A higher knee the faster they go.
   const knee = lift * KNEE_LIFT * on * (0.6 + 0.4 * clamp(g.speed / BODY_SPEED, 0, 1.5))
     // and a little give in the planted knee as the weight comes over it.
     + (lift ? 0 : 0.12 * on * (1 - Math.abs(u)));
   // Coming to a stop, the knees give a little.
   const give = 0.3 * settle(g);
-  // The thigh lifts forward with the knee, whichever way they're going.
-  const hip = -along * g.ahead - knee * 0.45 * lift - give * 0.5;
+  // Where the foot is from under the hip, out to the side and ahead, in the turned leg's own space.
   // Stepping sideways, the legs swing across, set a little wider apart.
   const out = leg ? 1 : -1;
-  const spread = along * g.side + out * 0.1 * Math.abs(g.side) * on;
+  const x = u * reach * side + out * 0.09 * Math.abs(side) * on;
+  const z = u * reach * ahead;
+  // Swinging the leg out to the side, then forward or back, puts the foot just there.
+  const spread = Math.asin(clamp(x / LEG_LENGTH, -1, 1));
+  const hip = -Math.asin(clamp(z / (LEG_LENGTH * Math.cos(spread)), -1, 1))
+    // The thigh lifts forward with the knee, whichever way they're going.
+    - knee * 0.45 * lift - give * 0.5;
   // The boot stays flat on the ground while planted, hangs a bit in the air, and tips with the step.
   const flat = -(hip + knee + give) * (1 - lift);
-  return { hip, spread, knee: knee + give, ankle: flat + toes * on, reach: u, planted: lift === 0 };
+  // Going backwards the boot tips the other way: landing on the toes, lifting the toes first.
+  return { turn: g.turn, hip, spread, knee: knee + give, ankle: flat + toes * ahead * on, reach: u, planted: lift === 0 };
 }
 
 /** How the body moves with the steps. All of it is 0 standing still. */

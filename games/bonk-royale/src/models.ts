@@ -299,6 +299,8 @@ export function createPerson(color: string, look: number): PersonModel {
 
   const legs = [-1, 1].map((side) => {
     const leg = pivot(group, side * 0.12, 0.92, 0);
+    // Turned toward the way they're going first, then swung (see LegPose in gait.ts): the order Babylon uses, for Bonk Royale X.
+    leg.rotation.order = 'YXZ';
     part(leg, capsule, pants, [0, -0.25, 0], [0.085, 0.3, 0.085]);
     const knee = pivot(leg, 0, -0.47, 0);
     part(knee, capsule, pants, [0, -0.2, 0], [0.075, 0.24, 0.075]);
@@ -357,7 +359,7 @@ export function createPerson(color: string, look: number): PersonModel {
           return;
         }
         const step = legPose(gait, i);
-        leg.rotation.set(step.hip - dip * 0.25, 0, step.spread);
+        leg.rotation.set(step.hip - dip * 0.25, step.turn, step.spread);
         knee.rotation.x = step.knee + dip * 0.5;
         ankle.rotation.x = step.ankle - dip * 0.25;
       });
