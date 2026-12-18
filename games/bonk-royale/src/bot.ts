@@ -16,6 +16,7 @@ import { isUp, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
 import type { Tentacle } from './kraken.ts';
 import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_SPEED, tsunamiStage } from './tsunami.ts';
 import { SLIDE_COST } from './slide.ts';
+import { areUp, SIZE_SCALE } from './mushrooms.ts';
 import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -103,6 +104,11 @@ const PAD_DETOUR = 10;
 /** In low gravity a pad throws it much higher and further, so it takes one from further away, for shorter trips. */
 const LOW_PAD_REACH = 50;
 const LOW_PAD_GOAL = 25;
+/** It grabs a small magic mushroom this close, when nothing better needs doing. */
+const MUSHROOM_GRAB = 20;
+/** Each time it picks somewhere new to wander, the chance it goes for a bounce on a mushroom cap this close instead. */
+const CAP_CHANCE = 0.35;
+const CAP_REACH = 35;
 
 /**
  * Why it might sprint: to get back into the zone, to run from danger, or to close in on someone
@@ -223,8 +229,8 @@ export class Bot {
       const dx = target.x - me.x;
       const dz = target.z - me.z;
       const chest = target === match.pigeon ? PIGEON_HEIGHT * 0.45 : match.aliens.includes(target as Alien) ? 0.8
-        : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 'tx' in target ? 3 : 1.1;
-      const dy = target.y + chest - (me.y + EYE);
+        : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 'tx' in target ? 3 : 1.1 * SIZE_SCALE[(target as Fighter).size];
+      const dy = target.y + chest - (me.y + EYE * SIZE_SCALE[me.size]);
       aim = [
         Math.atan2(dx, dz) + Math.sin(t) * error,
         Math.atan2(dy, Math.hypot(dx, dz)) + Math.sin(t * 1.3 + 2) * error * 0.6,
@@ -367,6 +373,13 @@ export class Bot {
       this.goalUntil = this.now + 3;
       return;
     }
+    // A magic mushroom close by is worth a nibble, to see what it does.
+    const shroom = this.mushroomNear(match, me, 1, MUSHROOM_GRAB);
+    if (shroom && safe(shroom, 2)) {
+      this.goal = shroom;
+      this.goalUntil = this.now + 3;
+      return;
+    }
     // The giant pigeon is worth scaring off for its loot, from out in front where it can be seen.
     if (pigeon && isHittable(pigeon) && match.phase === 'play' && far(pigeon, me) < PIGEON_WATCH) {
       const out = nearestFree(arena, pigeon.loot.x + Math.sin(pigeon.yaw) * PIGEON_WATCH_FROM,
@@ -378,6 +391,13 @@ export class Bot {
       }
     }
     if (!this.goal || this.now > this.goalUntil || far(me, this.goal) < 3) {
+      // Sometimes it goes for a bounce on a mushroom cap, for fun and to look about.
+      const cap = this.mushroomNear(match, me, 0, CAP_REACH);
+      if (cap && safe(cap, 2) && !me.gliding && !me.rising && this.random() < CAP_CHANCE) {
+        this.goal = cap;
+        this.goalUntil = this.now + 5;
+        return;
+      }
       const angle = this.random() * Math.PI * 2;
       const out = this.random() * Math.max(5, Math.min(zone.nr, zone.r) * 0.7);
       this.goal = { x: centre.x + Math.sin(angle) * out, z: centre.z + Math.cos(angle) * out };
@@ -399,6 +419,17 @@ export class Bot {
       ...match.drops.filter((d) => wants(d.kind)),
     ];
     return options.filter((p) => far(p, me) < LOOT_REACH).sort((a, b) => far(a, me) - far(b, me))[0] ?? null;
+  }
+
+  /** The nearest magic mushroom of this kind (0 a cap, 1 a small one) within `reach`, while they're up. */
+  private mushroomNear(match: Match, me: Fighter, kind: 0 | 1, reach: number): Point | null {
+    if (match.mushroomSince === null || match.phase !== 'play' || !areUp(match.playTime - match.mushroomSince)) return null;
+    let best: Point | null = null;
+    for (const m of match.shrooms) {
+      if (m.kind !== kind || m.backAt > 0 || far(m, me) > reach || Math.abs(m.y - me.y) > 3) continue;
+      if (!best || far(m, me) < far(best, me)) best = m;
+    }
+    return best;
   }
 
   private noticeIfStuck(match: Match, me: Fighter): void {

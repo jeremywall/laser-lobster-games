@@ -39,6 +39,11 @@ import {
 import type { Chicken, Egg } from './chickens.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
 import { darkAt, nightMoment } from './nightfall.ts';
+import {
+  areGone, areUp, EAT_REACH, mushroomMoment, rollSize, SIZE_DEALS, SIZE_LASTS, SIZE_SCALE, SIZE_SPEED, SIZE_TAKES,
+  SMALL_REGROW, sproutRing,
+} from './mushrooms.ts';
+import type { Shroom, Size } from './mushrooms.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import { floatGhost, GHOST_DELAY, ghostStart, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, touches } from './ghost.ts';
 import { newTally, pickAwards } from './awards.ts';
@@ -47,8 +52,8 @@ import { newSprint, SPRINT_PACE, stepSprint } from './sprint.ts';
 import type { Sprint } from './sprint.ts';
 import { holdSprint, jumpOut, newSlide, SLIDE_EYE, SLIDE_HEIGHT, slideAfter, stepSlide } from './slide.ts';
 import type { Slide } from './slide.ts';
-import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
-import type { Body, Flight } from './physics.ts';
+import { CAP_HIT, clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
+import type { Body, Cap, Flight } from './physics.ts';
 import {
   AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
   ROCKET_SPEED, SPECS, spreadOf, TICK_MS, WEAPONS,
@@ -150,6 +155,9 @@ export interface Fighter extends Body, Flight {
   slide: Slide;
   /** Whether they were sliding (and so low) on each of the ticks in `past`, newest last. */
   lows: boolean[];
+  /** Tiny or giant from a magic mushroom (see mushrooms.ts), or 0, and until when. */
+  size: Size;
+  sizeUntil: number;
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -162,7 +170,7 @@ export interface Drop {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity, zoo breakout or nightfall (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity, zoo breakout, nightfall or mushroom ring (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -193,6 +201,8 @@ export interface TestPicks {
   zoo?: boolean;
   /** Whether a Forest game has nightfall. If it does, dusk starts TEST_SOON seconds in. */
   night?: boolean;
+  /** Whether a Forest game has a magic mushroom ring. If it does, it sprouts TEST_SOON seconds in. */
+  mushrooms?: boolean;
 }
 
 /** Reads the test options the server passed on. Anything it doesn't know plays normally. */
@@ -224,6 +234,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (options.zoo === 'always') picks.zoo = true;
   if (options.night === 'never') picks.night = false;
   else if (options.night === 'always') picks.night = true;
+  if (options.mushrooms === 'never') picks.mushrooms = false;
+  else if (options.mushrooms === 'always') picks.mushrooms = true;
   return picks;
 }
 
@@ -297,6 +309,12 @@ export class Match {
   private zooSince: number | null = null;
   /** Seconds into the fight that dusk starts in the Forest: Infinity in games without nightfall. Tests can set it. */
   nightAt = Infinity;
+  /** The Forest's magic mushroom ring, from when it sprouts until it has shrunk away. */
+  shrooms: Shroom[] = [];
+  /** Seconds into the fight that it sprouts: Infinity in games without one. Tests can set it. */
+  mushroomAt = Infinity;
+  /** Seconds into the fight that it sprouted, until it's gone. */
+  mushroomSince: number | null = null;
   /** Players who don't come back as ghosts when they're knocked out: the bots. */
   readonly noGhosts = new Set<string>();
   /** The bots, who lose ties for awards to people. */
@@ -328,6 +346,10 @@ export class Match {
   private washes: string[] = [];
   /** Where the kraken's tentacles slammed onto the sand this tick. */
   private slams: [number, number][] = [];
+  /** Who ate a small mushroom this tick, what it did to them, and which one it was; whose cap bounced them; and whose size went back to normal. */
+  private munches: [string, number, number][] = [];
+  private boings: [string, number][] = [];
+  private shrunk: string[] = [];
   /** Eggs that popped this tick, and chickens that vanished in a puff of feathers. */
   private cracks: [number, number, number][] = [];
   private puffs: [number, number, number][] = [];
@@ -359,7 +381,7 @@ export class Match {
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
-      wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [],
+      wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -473,6 +495,9 @@ export class Match {
     this.spooks = [];
     this.washes = [];
     this.slams = [];
+    this.munches = [];
+    this.boings = [];
+    this.shrunk = [];
     this.cracks = [];
     this.puffs = [];
     this.flapped = false;
@@ -500,6 +525,7 @@ export class Match {
       this.lurk();
       this.rain();
       this.stampede();
+      this.sprout();
       for (const p of this.players) this.shoot(p);
       this.moveRockets();
       this.moveDrops();
@@ -581,8 +607,10 @@ export class Match {
     this.zooAt = zooMoment(kind, this.random);
     // And only some Forest games have nightfall. Rolled after the zoo, so adding it didn't change the rest.
     this.nightAt = nightMoment(kind, this.random);
+    // And only some Forest games have a magic mushroom ring. Rolled last, so adding it didn't change the rest.
+    this.mushroomAt = mushroomMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo, night } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo, night, mushrooms } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -598,6 +626,7 @@ export class Match {
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     if (zoo !== undefined) this.zooAt = zoo && (kind === 'suburbs' || kind === 'city') ? TEST_SOON : Infinity;
     if (night !== undefined) this.nightAt = night && kind === 'forest' ? TEST_SOON : Infinity;
+    if (mushrooms !== undefined) this.mushroomAt = mushrooms && kind === 'forest' ? TEST_SOON : Infinity;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -652,19 +681,25 @@ export class Match {
       if (glide) holdSprint(p.sprint, want);
       else sprinting = stepSprint(p.sprint, want, blocked, move, p.yaw, DT);
       const pace = sprinting ? SPRINT_PACE : p.aiming ? AIM_WALK : 1;
-      const [dx, dz] = glide ?? (listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0]);
+      // Tiny and giant both go a bit faster (see mushrooms.ts).
+      const [wx, wz] = glide ?? (listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0]);
+      const [dx, dz] = [wx * SIZE_SPEED[p.size], wz * SIZE_SPEED[p.size]];
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
       const [fromX, fromY, fromZ] = [p.x, p.y, p.z];
       // A strong shove (a pigeon's gust) carries you a few units a tick: take it in short steps
       // so it can't carry you through a wall or fence. Plain walking is always one step.
       const steps = stepsFor(mx, mz, DT);
       let pad = -1;
+      const caps = this.caps();
       for (let i = 0; i < steps; i++) {
         // Bounce pads only work once the fight is on.
-        const hit = stepFlight(arena, p, p, mx, mz, DT / steps, this.now, this.phase === 'play', this.gravity());
+        const hit = stepFlight(arena, p, p, mx, mz, DT / steps, this.now, this.phase === 'play', this.gravity(), caps);
         if (pad < 0) pad = hit;
       }
-      if (pad >= 0) {
+      if (pad >= CAP_HIT) {
+        this.boings.push([p.id, pad - CAP_HIT]);
+        p.tally.pads++;
+      } else if (pad >= 0) {
         this.bounces.push([p.id, pad]);
         p.tally.pads++;
       }
@@ -703,7 +738,7 @@ export class Match {
     }
     for (const g of this.players) {
       if (!g.ghost || this.now < g.slimeAt - 1e-6) continue;
-      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(arena, g, p, HIT_RADIUS, heightOf(p)));
+      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(arena, g, p, HIT_RADIUS * SIZE_SCALE[p.size], heightOf(p)));
       if (!victim) continue;
       g.slimeAt = this.now + SLIME_COOLDOWN;
       g.tally.slimes++;
@@ -755,15 +790,17 @@ export class Match {
       // A cone of fire: everyone in it, in reach, and not behind a wall gets burned. Aliens too.
       for (const other of [...this.players, ...this.aliens]) {
         if (other === p || ('kills' in other ? !other.alive : other.mode === 2)) continue;
+        // Tiny and giant people are smaller and bigger targets (see mushrooms.ts).
+        const scale = 'kills' in other ? SIZE_SCALE[other.size] : 1;
         const cx = other.x - eye[0];
-        const cy = other.y + 1 - eye[1];
+        const cy = other.y + scale - eye[1];
         const cz = other.z - eye[2];
         const far = Math.hypot(cx, cy, cz);
         if (far > spec.range || far < 1e-6) continue;
         const along = (cx * dx + cy * dy + cz * dz) / far;
-        const wide = spec.spread + Math.atan(HIT_RADIUS / far);
+        const wide = spec.spread + Math.atan((HIT_RADIUS * scale) / far);
         if (Math.acos(clamp(along, -1, 1)) > wide) continue;
-        if (!canSee(arena, eye[0], eye[1], eye[2], other.x, other.y + 1, other.z)) continue;
+        if (!canSee(arena, eye[0], eye[1], eye[2], other.x, other.y + scale, other.z)) continue;
         if ('kills' in other) this.hurt(other, spec.damage, p.id, p.weapon);
         else this.hurtAlien(other, spec.damage, p.id);
       }
@@ -845,7 +882,7 @@ export class Match {
         if (other === p || !other.alive) continue;
         const at = this.whereWas(other, p.rewind);
         // Someone sliding is low, so shots at standing height go over them.
-        const t = hitPerson(eye, [ax, ay, az], at, this.heightWas(other, p.rewind));
+        const t = hitPerson(eye, [ax, ay, az], at, this.heightWas(other, p.rewind), HIT_RADIUS * SIZE_SCALE[other.size]);
         if (t !== null && t < reach) {
           reach = t;
           target = other;
@@ -937,11 +974,11 @@ export class Match {
     }
   }
 
-  /** How tall a player was `ago` seconds back: lower if they were sliding. */
+  /** How tall a player was `ago` seconds back: lower if they were sliding. Tiny or giant, at their size now. */
   private heightWas(p: Fighter, ago: number): number {
     const back = Math.round(ago / DT);
     const low = p.lows[p.lows.length - 1 - back] ?? p.lows[0] ?? p.slide.on;
-    return low ? SLIDE_HEIGHT : HEIGHT;
+    return (low ? SLIDE_HEIGHT : HEIGHT) * SIZE_SCALE[p.size];
   }
 
   /** Where someone was `ago` seconds back, from the last few ticks. */
@@ -962,7 +999,7 @@ export class Match {
         r.y += dy * wall;
         r.z += dz * wall;
         const person = this.players.some((p) => p.alive && p.id !== r.owner
-          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS + 0.2 && r.y > p.y - 0.2 && r.y < p.y + heightOf(p) + 0.2)
+          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS * SIZE_SCALE[p.size] + 0.2 && r.y > p.y - 0.2 && r.y < p.y + heightOf(p) + 0.2)
           || this.aliens.some((a) => a.mode !== 2
             && Math.hypot(a.x - r.x, a.z - r.z) < HIT_RADIUS + 0.2 && r.y > a.y - 0.2 && r.y < a.y + ALIEN_HEIGHT + 0.2)
           || this.gnomes.some((g) => g.mode !== 2
@@ -996,12 +1033,14 @@ export class Match {
     for (const p of this.players) {
       // Your own rockets never hurt you.
       if (!p.alive || p.id === r.owner) continue;
-      const far = Math.hypot(p.x - r.x, p.y + 1 - r.y, p.z - r.z);
+      // Measured to their middle, which is higher on a giant and lower on someone tiny.
+      const middle = SIZE_SCALE[p.size];
+      const far = Math.hypot(p.x - r.x, p.y + middle - r.y, p.z - r.z);
       if (far > BLAST_RADIUS) continue;
       // Step back from the wall a little, so the wall it hit doesn't block it.
       const back = Math.hypot(r.vx, r.vy, r.vz) || 1;
       const from = [r.x - (r.vx / back) * 0.3, r.y - (r.vy / back) * 0.3 + 0.1, r.z - (r.vz / back) * 0.3] as const;
-      if (!canSee(arena, ...from, p.x, p.y + 1, p.z)) continue;
+      if (!canSee(arena, ...from, p.x, p.y + middle, p.z)) continue;
       this.hurt(p, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner, rpg);
     }
     for (const a of [...this.aliens]) {
@@ -1066,6 +1105,62 @@ export class Match {
       d.y = floor;
       d.vx = d.vy = d.vz = 0;
     }
+  }
+
+  // --- The magic mushroom ring ---
+
+  /**
+   * Sprouts the mushroom ring when it's due, lets people eat the small ones, grows eaten ones
+   * back, wears off anyone's size when it's time, and clears the ring away once it has shrunk.
+   */
+  private sprout(): void {
+    const arena = this.arena!;
+    if (this.mushroomSince === null && this.playTime >= this.mushroomAt) {
+      this.shrooms = sproutRing(arena, this.zone(), this.players, this.random);
+      this.mushroomSince = this.playTime;
+      this.mushroomAt = Infinity;
+    }
+    // Being tiny or giant wears off, ring or no ring.
+    for (const p of this.players) {
+      if (!p.size || this.now < p.sizeUntil - 1e-6) continue;
+      p.size = 0;
+      this.shrunk.push(p.id);
+    }
+    if (this.mushroomSince === null) return;
+    const since = this.playTime - this.mushroomSince;
+    if (areGone(since)) {
+      this.shrooms = [];
+      this.mushroomSince = null;
+      return;
+    }
+    if (!areUp(since)) return;
+    for (const m of this.shrooms) {
+      if (m.kind !== 1) continue;
+      if (m.backAt > 0) {
+        if (this.playTime >= m.backAt - 1e-6) m.backAt = 0;
+        continue;
+      }
+      const eater = this.players.find((p) => p.alive && !p.gliding && !p.rising
+        && Math.hypot(p.x - m.x, p.z - m.z) < EAT_REACH && Math.abs(p.y - m.y) < 1.5);
+      if (!eater) continue;
+      // A new roll every time, and the clock starts over.
+      eater.size = rollSize(this.random);
+      eater.sizeUntil = this.now + SIZE_LASTS;
+      m.backAt = this.playTime + SMALL_REGROW;
+      this.munches.push([eater.id, eater.size, m.id]);
+    }
+  }
+
+  /** The mushroom caps that bounce right now: only while the ring is fully up. */
+  private caps(): Cap[] {
+    if (this.mushroomSince === null || this.phase !== 'play' || !areUp(this.playTime - this.mushroomSince)) return [];
+    return this.shrooms.filter((m) => m.kind === 0);
+  }
+
+  /** When the mushroom ring sprouted, in `at` units, until it has shrunk away; null otherwise. */
+  private mushroomView(): number | null {
+    if (this.mushroomSince === null || this.phase !== 'play') return null;
+    return Math.round(this.madeAt - (this.playTime - this.mushroomSince) * 1000);
   }
 
   // --- The sasquatch ---
@@ -1553,7 +1648,7 @@ export class Match {
         l.y += dy * wall;
         l.z += dz * wall;
         const person = this.players.find((p) => p.alive
-          && Math.hypot(p.x - l.x, p.z - l.z) < HIT_RADIUS + 0.15 && l.y > p.y - 0.1 && l.y < p.y + heightOf(p) + 0.1);
+          && Math.hypot(p.x - l.x, p.z - l.z) < HIT_RADIUS * SIZE_SCALE[p.size] + 0.15 && l.y > p.y - 0.1 && l.y < p.y + heightOf(p) + 0.1);
         if (person) {
           this.hurt(person, LASER_DAMAGE, 'alien', -1);
           return false;
@@ -1590,10 +1685,12 @@ export class Match {
    */
   private hurt(p: Fighter, amount: number, by: string, weapon: number, leaves = 0): void {
     if (!p.alive || amount <= 0) return;
+    // A tiny shooter's shots are weaker, and giants take less from everything (see mushrooms.ts).
+    const shooter = weapon >= 0 ? this.find(by) : undefined;
+    amount *= SIZE_TAKES[p.size] * (shooter ? SIZE_DEALS[shooter.size] : 1);
     // Getting hit stops a dance.
     p.dance = 0;
     p.tally.taken += amount;
-    const shooter = weapon >= 0 ? this.find(by) : undefined;
     if (shooter && shooter !== p) shooter.tally.longest = Math.max(shooter.tally.longest, Math.hypot(shooter.x - p.x, shooter.y - p.y, shooter.z - p.z));
     const shield = Math.min(p.shield, amount);
     p.shield -= shield;
@@ -1611,6 +1708,8 @@ export class Match {
 
   private knockOut(p: Fighter, by: string, weapon: number): void {
     p.alive = false;
+    p.size = 0;
+    p.sizeUntil = 0;
     p.dance = 0;
     p.washed = 0;
     p.slide = newSlide();
@@ -1787,6 +1886,8 @@ export class Match {
         sprinting: p.alive && p.sprint.on,
         sprint: round(p.sprint.bar),
         sliding: p.alive && p.slide.on,
+        size: p.size,
+        sizeLeft: p.size ? round(Math.max(0, p.sizeUntil - this.now)) : 0,
       })),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
@@ -1828,6 +1929,11 @@ export class Match {
       shrugs: this.shrugs,
       lowGravity: this.lowGravityView(),
       night: this.nightView(),
+      mushrooms: this.mushroomView(),
+      shrooms: this.shrooms.filter((m) => m.backAt === 0).map((m) => [m.id, m.kind, round(m.x), round(m.y), round(m.z)]),
+      munches: this.munches,
+      boings: this.boings,
+      shrunk: this.shrunk,
       tsunami: this.tsunamiView(),
       washes: this.washes,
       kraken: this.krakenLeft(),
@@ -1855,10 +1961,10 @@ export class Match {
   }
 }
 
-/** How tall a player is right now: about half height while sliding (see slide.ts). */
-export const heightOf = (p: { slide: Slide }) => (p.slide.on ? SLIDE_HEIGHT : HEIGHT);
+/** How tall a player is right now: about half height while sliding (see slide.ts), and scaled when tiny or giant (see mushrooms.ts). */
+export const heightOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE_HEIGHT : HEIGHT) * SIZE_SCALE[p.size];
 /** From a player's feet to their eyes right now, where their shots start. */
-export const eyeOf = (p: { slide: Slide }) => (p.slide.on ? SLIDE_EYE : EYE);
+export const eyeOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE_EYE : EYE) * SIZE_SCALE[p.size];
 
 /**
  * How far along a ray it first touches a standing person, who is a cylinder from their
