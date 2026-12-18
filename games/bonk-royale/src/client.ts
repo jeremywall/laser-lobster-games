@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
-import { buildArena, canSee, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { aimedPitch, lensScale, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_FOCUS, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
@@ -22,13 +22,14 @@ import {
   createShip, createTargetMarker, createUfo, paint, SLIME_GREEN,
 } from './models.ts';
 import type { GhostModel, GunModel } from './models.ts';
-import { angleTo, clamp, EYE } from './physics.ts';
+import { angleTo, clamp, EYE, isGrounded } from './physics.ts';
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { GhostSelf, Self } from './self.ts';
+import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
 import { GHOST_EYE, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
@@ -77,6 +78,10 @@ const FOV = 75;
 const ZOOM_FOV = 22;
 /** Aiming (L2) narrows the view to this share, and brings the gun up to the middle. */
 const AIM_FOV = 0.8;
+/** Sprinting widens the view by this many degrees. */
+const SPRINT_FOV = 6;
+/** While sprinting, a footstep and a puff of dust this often, in seconds. */
+const SPRINT_STEP = 0.24;
 /** The way your left arm runs back from the hand holding the front of the gun: down, left, and toward you. */
 const OFF_ARM = new THREE.Vector3(-0.35, -0.55, 0.75).normalize();
 /** How long your left forearm is, before the round ends. */
@@ -175,6 +180,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   let hurt = 0;
   let shieldFlash = 0;
   let dance = 0;
+  /** How much they're sprinting, 0 to 1, eased in and out. */
+  let run = 0;
   /** The dance emote they're doing (see dances.ts), when it started (page time, s), and when they next puff out a note. */
   let emote = 0;
   let emoteFrom = 0;
@@ -192,6 +199,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
         emoteFrom = noteAt = clockNow;
       }
       dance += ((grooving ? 1 : 0) - dance) * (1 - Math.exp(-4 * dt));
+      run += ((view.alive && view.sprinting ? 1 : 0) - run) * (1 - Math.exp(-8 * dt));
       const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
       last = { x: at.x, z: at.z };
       stride += moved;
@@ -206,7 +214,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4));
       person.pose({
         stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
-        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null,
+        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run,
       });
       chute.visible = view.gliding;
       label.visible = nearby;
@@ -501,6 +509,15 @@ function createEffects(scene: THREE.Scene) {
           vx: (dir.x + ball() * 0.16) * speed, vy: (dir.y + ball() * 0.16) * speed + 0.8, vz: (dir.z + ball() * 0.16) * speed,
           left: 0.5 + Math.random() * 0.15, size: 0.2 + Math.random() * 0.14, grow: 6, fall: -2,
           color: [0xffe08a, 0xff9a2e, 0xff5a1f, 0xffc24f][i % 4]!,
+        });
+      }
+    },
+    /** A light puff of dust kicked up at someone's feet as they sprint. */
+    dust(x: number, y: number, z: number) {
+      for (let i = 0; i < 2; i++) {
+        add(smoke, {
+          x: x + ball() * 0.3, y: y + 0.08, z: z + ball() * 0.3, vx: ball() * 0.6, vy: 0.3 + Math.random() * 0.3, vz: ball() * 0.6,
+          left: 0.45 + Math.random() * 0.2, size: 0.16, grow: 2.2, fall: 0, color: 0xc8b48c,
         });
       }
     },
@@ -1611,6 +1628,9 @@ export const game: ClientGame<State, Action> = {
     const shieldBar = bar('shield', 'Shield');
     const armorBar = bar('armor', 'Armor');
     const hpBar = bar('hp', 'Health');
+    // The sprint bar, under Health (see sprint.ts).
+    const sprintBar = el('nr-sprint', bars);
+    const sprintFill = el('nr-sprint-fill', sprintBar);
 
     const slotList = el('nr-slots', bottom);
     const slots = WEAPONS.map((w, i) => {
@@ -1859,6 +1879,10 @@ export const game: ClientGame<State, Action> = {
     let discoBeat = -1;
 
     function onPress(press: Press) {
+      if (press === 'sprint') {
+        padSprint = !!self;
+        return;
+      }
       // The dance wheel, while it's open, gets first go at number keys and the d-pad.
       if (wheelUntil) {
         const pick = wheelPick(press);
@@ -2015,25 +2039,26 @@ export const game: ClientGame<State, Action> = {
     /** Where the crosshair points, without the kick of recent shots: what the server fires along. */
     const aimedNow = () => aimedPitch(view.pitch, kicked);
 
-    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0 };
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false };
     let sentAt = 0;
     let n = 0;
     const sentTimes = new Map<number, number>();
     /** How old the server's answers are, in milliseconds. */
     let lag = 80;
 
-    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0) {
+    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false) {
       if (!self && !ghostSelf) return;
-      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
+      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
         || Math.abs(angleTo(sent.yaw, view.yaw)) > 0.004 || Math.abs(sent.pitch - aimedNow()) > 0.004;
       const busy = fire || rise !== 0 || move[0] !== 0 || move[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: view.yaw, pitch: aimedNow(), fire, aiming, rise };
+      sent = { move, yaw: view.yaw, pitch: aimedNow(), fire, aiming, rise, sprint };
       sentAt = now;
       sentTimes.set(++n, now);
       send({
         move, aim: [Math.round(view.yaw * 1000) / 1000, Math.round(aimedNow() * 1000) / 1000], fire, aiming, n, view: Math.round(playback(now)),
         ...(rise !== 0 ? { rise } : {}),
+        ...(sprint ? { sprint } : {}),
       });
     }
 
@@ -2233,6 +2258,16 @@ export const game: ClientGame<State, Action> = {
       watching = alive[i < 0 ? 0 : (i + step + alive.length) % alive.length]!.id;
     }
     let wasFiring = false;
+    /**
+     * Sprinting from a controller: clicking L3 turns it on, and it stays on until you stop moving,
+     * fire, aim or the bar runs out.
+     */
+    let padSprint = false;
+    /** Whether we're sprinting right now (our own guess, ahead of the server), and the next footstep. */
+    let sprintingNow = false;
+    let nextFootstep = 0;
+    /** The next puff of dust at each sprinting player's feet, in page time. */
+    const dustAt = new Map<string, number>();
 
     // --- Every frame ---
 
@@ -2432,13 +2467,20 @@ export const game: ClientGame<State, Action> = {
       const firing = controls.firing && !!self && state.phase === 'play' && !myDance;
       aiming = controls.aiming && !!self && (state.phase === 'play' || state.phase === 'ready');
       const rise = floating() ? ghostRise(now) : 0;
-      sendInput(move, firing, aiming, now, rise);
-      // Aiming walks slower, just as the server has it.
-      const pace = aiming ? AIM_WALK : 1;
-      const walk: [number, number] = [move[0] * pace, move[1] * pace];
+      // A controller's sprint stays on until we stop moving, fire, aim or the bar runs out.
+      if (!self || Math.hypot(move[0], move[1]) < SPRINT_MOVING || firing || aiming || self.sprint.spent) padSprint = false;
+      const wantSprint = !!self && (controls.sprinting || padSprint);
+      sendInput(move, firing, aiming, now, rise, wantSprint);
+      const sprintBlocked = aiming || firing || myDance !== 0 || mine.washed !== 0;
+      const wasSpent = self?.sprint.spent ?? false;
+      let walk: [number, number] = [move[0], move[1]];
       // Catch up in small steps, so a slow device still hits the same walls.
       if (self) {
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
+          // Sprinting goes faster and aiming walks slower, just as the server has it.
+          sprintingNow = self.sprintStep(wantSprint, sprintBlocked, move, view.yaw, Math.min(0.05, left));
+          const pace = sprintingNow ? SPRINT_PACE : aiming ? AIM_WALK : 1;
+          walk = [move[0] * pace, move[1] * pace];
           // Your own bounce boings straight away, not when the server hears about it.
           const pad = self.step(mine.washed === 0 ? walk : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine));
           if (pad >= 0) {
@@ -2446,6 +2488,13 @@ export const game: ClientGame<State, Action> = {
             sounds.play('boing');
           }
         }
+      }
+      if (!self) sprintingNow = false;
+      // Sprinting: quick footsteps on the ground, and a puff of breath when the bar runs out.
+      if (self && !wasSpent && self.sprint.spent) sounds.play('winded');
+      if (sprintingNow && self && arena && isGrounded(arena, self.body) && now >= nextFootstep) {
+        nextFootstep = now + SPRINT_STEP * 1000;
+        sounds.play('footstep');
       }
       // A ghost floats straight away too, through everything.
       if (ghostSelf && floating()) {
@@ -2476,10 +2525,16 @@ export const game: ClientGame<State, Action> = {
         const mineNow = id === me && self;
         // Your own dance shows the moment you pick it.
         const note = actor.show(
-          at, mineNow ? { ...p, weapon, dance: myDance } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
+          at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
           state.phase === 'play' && dancing(state, at),
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
+        // Sprinting kicks up a light puff of dust at their feet.
+        const running = mineNow ? sprintingNow : p.sprinting;
+        if (running && !p.gliding && (dustAt.get(id) ?? 0) <= now && arena && at.y - floorAt(arena, at.x, at.z, at.y + 0.5) < 0.2) {
+          dustAt.set(id, now + SPRINT_STEP * 1000);
+          effects.dust(at.x, at.y, at.z);
+        }
         // Just slimed: green goo drips off them.
         if (isDripping(p.slimed) && Math.random() < dt * 10) effects.sparks(at.x, at.y + 1.3, at.z, SLIME_GREEN, 1, 1);
         if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
@@ -2772,7 +2827,7 @@ export const game: ClientGame<State, Action> = {
 
     function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
       zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play';
-      const fov = zoomedIn ? ZOOM_FOV : aiming ? baseFov * AIM_FOV : baseFov;
+      const fov = zoomedIn ? ZOOM_FOV : aiming ? baseFov * AIM_FOV : sprintingNow ? baseFov + SPRINT_FOV : baseFov;
       if (Math.abs(camera.fov - fov) > 0.01) {
         camera.fov += (fov - camera.fov) * (1 - Math.exp(-18 * dt));
         camera.updateProjectionMatrix();
@@ -2843,7 +2898,7 @@ export const game: ClientGame<State, Action> = {
       for (const [w, gun] of handGuns) gun.group.visible = w === id;
       recoil = Math.max(0, recoil - dt * 6);
       const walking = self && (move[0] || move[1]) && !self.gliding ? 1 : 0;
-      bob += dt * walking * 9;
+      bob += dt * walking * (sprintingNow ? 14 : 9);
       const gun = handGuns.get(id)!;
       // Aiming brings the gun up to the middle of the view, where it hardly bobs.
       raised += ((aiming ? 1 : 0) - raised) * (1 - Math.exp(-14 * dt));
@@ -2942,6 +2997,11 @@ export const game: ClientGame<State, Action> = {
       fill(shieldBar, mine.shield, MAX_SHIELD);
       fill(armorBar, mine.armor, MAX_ARMOR);
       hpBar.node.classList.toggle('is-low', mine.hp <= 30);
+      const stamina = self ? self.sprint.bar : mine.sprint;
+      const width = `${(100 * stamina).toFixed(1)}%`;
+      if (sprintFill.style.width !== width) sprintFill.style.width = width;
+      sprintBar.classList.toggle('is-shown', stamina < 0.999 || sprintingNow);
+      sprintBar.classList.toggle('is-empty', stamina <= 0.005);
 
       slotList.hidden = !alive;
       slots.forEach((node, i) => {
@@ -2958,10 +3018,10 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances, Share sets the quality.';
-        if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
-        if (touch) return 'Left thumb moves. Right thumb aims. 💃 dances. Steer while you float down!';
-        return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, B dances.';
+        if (controls.pad) return 'Left stick moves, click it (L3) to sprint, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances, Share sets the quality.';
+        if (easy) return 'Up and down move, left and right turn, double-tap up to sprint. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
+        if (touch) return 'Left thumb moves: push it right to the edge to sprint. Right thumb aims. 💃 dances. Steer while you float down!';
+        return 'WASD moves, hold Shift to sprint, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, B dances.';
       }
       if (state.phase === 'play' && ghostSelf) {
         if (ghostMode === 'watch') {

@@ -4,7 +4,9 @@
  * - **Mouse:** click the game to lock the pointer, then move to aim and hold the button to fire.
  *   The right button zooms. Escape lets go of the pointer.
  * - **Touch:** dragging on the left half is a joystick that appears under your thumb, and
- *   dragging anywhere else aims. Fire, Jump, and Swap are buttons on screen.
+ *   dragging anywhere else aims. Fire, Jump, and Swap are buttons on screen. Pushing the
+ *   joystick right out to the edge of its circle sprints.
+ * - **Sprint** (see sprint.ts): hold Left Shift, or double-tap forward (W or ↑) and keep holding it.
  * - **Game controllers:** see gamepad.ts. They're read once a frame, in `poll`.
  */
 import { BUTTON, isActive, newPresses, readPads } from './gamepad.ts';
@@ -15,10 +17,10 @@ import type { PadState } from './gamepad.ts';
  * nothing but make a joke (and drops a gift, as a ghost). `view` switches between 1st and 3rd
  * person. `gift` drops a ghost's gift. `emote` opens or closes the dance wheel (B). `up` and
  * `down` are a controller's d-pad: up opens the dance wheel, and with it open, the d-pad picks a
- * dance (see dances.ts). `quality` steps the Quality setting on to the next one (a controller's
+ * dance (see dances.ts). `sprint` is a controller's L3, which turns sprinting on (see sprint.ts). `quality` steps the Quality setting on to the next one (a controller's
  * Share button).
  */
-export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'quality' | 'gift' | 'emote' | 'up' | 'down' | number;
+export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'quality' | 'gift' | 'emote' | 'up' | 'down' | 'sprint' | number;
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
@@ -37,6 +39,11 @@ export interface Controls {
   readonly rising: boolean;
   /** Holding crouch (C or Shift, or ○), which floats a ghost down. */
   readonly sinking: boolean;
+  /**
+   * Asking to sprint from the keyboard or a touch screen: holding Shift, holding forward after a
+   * double-tap, or the touch joystick pushed out to the edge. A controller's L3 is a press instead.
+   */
+  readonly sprinting: boolean;
   /** Reads game controllers. Call once a frame. */
   poll(): void;
   /** For the on-screen Fire button. */
@@ -55,9 +62,15 @@ const PRESSES: Record<string, Press> = {
   Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4,
 };
 const FIRE_KEYS = new Set(['KeyF', 'Enter', 'NumpadEnter']);
-/** Crouch, which floats a ghost down. Nothing else uses it. */
+/** Crouch, which floats a ghost down. Shift also sprints, while you're still in. */
 const DOWN_KEYS = new Set(['KeyC', 'ShiftLeft', 'ShiftRight']);
+const SPRINT_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
+const FORWARD_KEYS = new Set(['KeyW', 'ArrowUp']);
+/** Two presses of forward this close together, in milliseconds, sprint for as long as it's held. */
+export const DOUBLE_TAP_MS = 300;
 const STICK_SIZE = 48;
+/** The touch joystick sprints once it's pushed this far out, as a share of its circle: right to the edge. */
+export const TOUCH_SPRINT_EDGE = 0.95;
 
 export function createControls(
   area: HTMLElement,
@@ -75,6 +88,11 @@ export function createControls(
   let zoomMouse = false;
   let thumb: { id: number; x: number; y: number } | null = null;
   let thumbStick: [number, number] = [0, 0];
+  /** The touch joystick is out at the edge of its circle. */
+  let thumbEdge = false;
+  /** When forward was last pressed, and whether it's held after a double-tap. */
+  let forwardAt = -Infinity;
+  let tapSprint = false;
   let look: { id: number; x: number; y: number } | null = null;
   /** Some browsers refuse to lock the pointer. Then dragging aims instead. */
   let canLock = 'requestPointerLock' in area;
@@ -92,6 +110,10 @@ export function createControls(
     if (e.code in KEYS) {
       held.add(e.code);
       e.preventDefault();
+      if (FORWARD_KEYS.has(e.code) && !e.repeat) {
+        if (e.timeStamp - forwardAt < DOUBLE_TAP_MS) tapSprint = true;
+        forwardAt = e.timeStamp;
+      }
     } else if (FIRE_KEYS.has(e.code)) {
       e.preventDefault();
       if (!e.repeat) held.add(e.code);
@@ -109,6 +131,7 @@ export function createControls(
   }
   function onKeyUp(e: KeyboardEvent) {
     held.delete(e.code);
+    if (![...held].some((c) => FORWARD_KEYS.has(c))) tapSprint = false;
     fireKeys = [...held].filter((c) => FIRE_KEYS.has(c)).length;
     if (e.code === 'KeyZ') zoomKey = false;
   }
@@ -116,11 +139,13 @@ export function createControls(
   function endThumb() {
     thumb = null;
     thumbStick = [0, 0];
+    thumbEdge = false;
     knob.hidden = true;
   }
   /** Letting go while the window is in the background never reaches us. */
   function letGo() {
     held.clear();
+    tapSprint = false;
     fireKeys = 0;
     mouseFire = touchFire = zoomKey = zoomMouse = false;
     padState = readPads([]);
@@ -181,6 +206,7 @@ export function createControls(
       const length = Math.hypot(x, y);
       const shrink = Math.max(1, length);
       thumbStick = length < 0.2 ? [0, 0] : [x / shrink, -y / shrink];
+      thumbEdge = length >= TOUCH_SPRINT_EDGE;
       knob.style.setProperty('--x', `${(x / shrink) * STICK_SIZE}px`);
       knob.style.setProperty('--y', `${(y / shrink) * STICK_SIZE}px`);
     } else if (e.pointerId === look?.id) {
@@ -254,6 +280,10 @@ export function createControls(
     },
     get rising() {
       return held.has('Space') || padState.down.has(BUTTON.cross);
+    },
+    get sprinting() {
+      if (thumb) return thumbEdge;
+      return tapSprint || [...held].some((c) => SPRINT_KEYS.has(c));
     },
     get sinking() {
       return [...held].some((c) => DOWN_KEYS.has(c)) || padState.down.has(BUTTON.circle);

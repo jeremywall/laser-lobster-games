@@ -4,6 +4,8 @@ import { floatGhost } from './ghost.ts';
 import { isGrounded, JUMP, stepFlight } from './physics.ts';
 import type { Body, Flight } from './physics.ts';
 import type { PlayerView } from './shared.ts';
+import { newSprint, stepSprint } from './sprint.ts';
+import type { Sprint } from './sprint.ts';
 
 /**
  * Moves your own player straight away, before the server has heard about it.
@@ -14,6 +16,8 @@ import type { PlayerView } from './shared.ts';
 /** Further out than this means something happened that we couldn't know about. */
 const BIG_MISS = 3;
 const KEEP_MS = 1500;
+/** Our sprint bar is put right when the server's is further off than this from ours back then. */
+const SPRINT_MISS = 0.1;
 
 type Spot = { x: number; y: number; z: number; at: number };
 
@@ -21,14 +25,27 @@ export class Self {
   body: Body;
   /** Floating down, rising off a bounce pad, and when the next pad can throw us. */
   flight: Flight;
+  /** Our sprint bar, run just as the server runs it (see sprint.ts). */
+  sprint: Sprint;
   private arena: Arena;
-  private past: Spot[] = [];
+  private past: (Spot & { bar: number })[] = [];
 
   constructor(arena: Arena, view: PlayerView) {
     const { x, y, z, vy } = view;
     this.arena = arena;
     this.body = { x, y, z, vy };
     this.flight = { gliding: view.gliding, rising: false, padReady: 0 };
+    this.sprint = { ...newSprint(), bar: view.sprint };
+  }
+
+  /**
+   * Steps our sprint the way the server does, before a `step` of the same length. `blocked` is
+   * aiming, firing, dancing or being washed along; floating down blocks it here too. Returns
+   * whether we're sprinting.
+   */
+  sprintStep(want: boolean, blocked: boolean, move: readonly [number, number], yaw: number, dt: number): boolean {
+    const floating = this.flight.gliding || this.flight.rising;
+    return stepSprint(this.sprint, want, blocked || floating, move, yaw, dt);
   }
 
   get gliding(): boolean {
@@ -51,7 +68,7 @@ export class Self {
     const pad = stepFlight(this.arena, this.body, this.flight, move[0], move[1], dt, now / 1000, pads, gravity);
     wash?.(this.body);
     const { x, y, z } = this.body;
-    this.past.push({ at: now, x, y, z });
+    this.past.push({ at: now, x, y, z, bar: this.sprint.bar });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
     return pad;
   }
@@ -65,6 +82,12 @@ export class Self {
     const i = this.past.findIndex((p) => p.at >= then);
     const was = this.past[i];
     if (!was || i === 0) return;
+    // The sprint bar too, when the server's has gone a different way from ours.
+    const barMiss = view.sprint - was.bar;
+    if (Math.abs(barMiss) > SPRINT_MISS) {
+      this.sprint.bar = Math.max(0, Math.min(1, this.sprint.bar + barMiss));
+      for (const spot of this.past.slice(i)) spot.bar += barMiss;
+    }
     const missed = Math.hypot(view.x - was.x, view.z - was.z);
     const share = missed > BIG_MISS ? 1 : 0.2;
     const dy = view.y - was.y;

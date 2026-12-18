@@ -123,6 +123,10 @@ export interface PlayerView {
   slimed: number;
   /** The dance they're doing (1 to DANCES.length, see dances.ts), or 0. */
   dance: number;
+  /** Sprinting right now (see sprint.ts). */
+  sprinting: boolean;
+  /** How full their sprint bar is, 0 to 1. */
+  sprint: number;
 }
 
 export interface Zone {
@@ -292,9 +296,10 @@ export type Action =
    * `move` is [x, z] across the ground, never longer than 1. `aim` is [yaw, pitch].
    * `view` is the server time, in `at` units, that the player's screen was showing.
    * `aiming` is holding the gun up (L2): slower walking, steadier shots.
+   * `sprint` is asking to sprint: the server decides whether they are (see sprint.ts).
    */
   | {
-    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; n: number; view: number;
+    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; sprint?: boolean; n: number; view: number;
     /** As a ghost: -1 floats down, 1 floats up. */
     rise?: number;
   }

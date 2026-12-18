@@ -6,6 +6,7 @@
  * - Cross jumps. Square is reload, which only makes a joke. Triangle switches 1st and 3rd person.
  * - Share (Create, or Back/View on an Xbox pad) steps the Quality setting: Auto, Low, Medium, High.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
+ * - Clicking the left stick (L3) sprints, until you stop moving, fire, aim or the bar runs out (see sprint.ts).
  * - D-pad up opens the dance wheel; with it open, d-pad up, right, down and left pick dances 1 to 4.
  * - As a ghost: ✕ held floats up and ○ held floats down, □ drops a gift (they slime players by flying into them), and
  *   L1 or R1 watches someone else (see ghost.ts).
@@ -35,6 +36,7 @@ export const PAD_PRESSES: [number, Press][] = [
   [BUTTON.square, 'reload'],
   [BUTTON.triangle, 'view'],
   [BUTTON.share, 'quality'],
+  [BUTTON.l3, 'sprint'],
   [BUTTON.l1, 'prev'],
   [BUTTON.r1, 'next'],
   [BUTTON.left, 'prev'],
