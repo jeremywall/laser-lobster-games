@@ -1,12 +1,14 @@
 /**
- * Sliding: press crouch while sprinting and you drop low and slide along the ground, faster than
- * running at first, then slowing down. Downhill it keeps going (or speeds up); uphill it stops
- * sooner. Jumping out of a slide carries its speed into the jump.
+ * Sliding, like Fortnite's on a controller: press crouch while sprinting and you drop low and
+ * slide along the ground, faster than running at first, then slowing down. Letting go of crouch
+ * doesn't end it: it runs on its momentum. Pressing crouch again cancels it. Downhill it keeps
+ * going (or speeds up); uphill it stops sooner. Jumping out of a slide carries its speed into the
+ * jump. Coming out of a slide, still holding sprint, you're sprinting again.
  *
  * The server decides it, like all movement, and your own browser runs the same code for your
  * own player (see self.ts), so your slide starts straight away. Each player only says whether
- * they're holding crouch (C, a controller's ○, or the touch Slide button); this works out whether
- * they slide.
+ * they're holding crouch (C, a controller's R3 or ○, or the touch Slide button); this works out
+ * whether they slide, from each fresh press.
  */
 import { angleTo, clamp, WALK_SPEED } from './physics.ts';
 import { SPRINT_MOVING, SPRINT_REST } from './sprint.ts';
@@ -15,8 +17,8 @@ import type { Sprint } from './sprint.ts';
 // Change these to tune sliding. Times are in seconds, speeds in units a second.
 /** How fast a slide starts: a burst a bit faster than sprinting (SPRINT_SPEED, 13.5). */
 export const SLIDE_SPEED = 16;
-/** On flat ground it slows by this much a second, so it's down to walking speed in about 1 s. */
-export const SLIDE_FRICTION = 7;
+/** On flat ground it slows by this much a second, so it's down to walking speed in about 1.5 s. */
+export const SLIDE_FRICTION = 4.7;
 /**
  * How much a slope speeds it up (downhill) or slows it down (uphill): this times how steep the
  * ground is (rise over run), a second. Hills are 0.1 to 0.3 steep, so most downhills keep it going.
@@ -50,7 +52,7 @@ export interface Slide {
   time: number;
   /** Seconds until they can slide again. */
   cooldown: number;
-  /** Holding crouch on the last step, so a slide starts only on a new press. */
+  /** Holding crouch on the last step, so a slide starts (or is cancelled) only on a new press. */
   held: boolean;
   /** Jumped (or slid off a ledge) out of a slide: the speed carried along `dir` until they land. 0 otherwise. */
   carry: number;
@@ -99,7 +101,8 @@ export function jumpOut(s: Slide): void {
 /**
  * Steps a slide by `dt` seconds, before the step's move. Starts one on a fresh press of crouch
  * while sprinting (as of the last step) on the ground, with the cooldown over and enough sprint
- * bar; ends one when crouch is let go or it's blocked. Returns the move to make this step, in
+ * bar; a fresh press while one's going cancels it, and so does it being blocked or running its
+ * longest. Letting go of crouch does nothing. Returns the move to make this step, in
  * walking units, while sliding or carrying a slide-jump's speed; null to walk (or sprint) as usual.
  */
 export function stepSlide(s: Slide, sprint: Sprint, i: SlideInput, dt: number): [number, number] | null {
@@ -107,7 +110,7 @@ export function stepSlide(s: Slide, sprint: Sprint, i: SlideInput, dt: number): 
   const pressed = i.crouch && !s.held;
   s.held = i.crouch;
   if (s.on) {
-    if (!i.crouch || i.blocked || s.time >= SLIDE_LONGEST) {
+    if (pressed || i.blocked || s.time >= SLIDE_LONGEST) {
       end(s);
     } else if (!i.grounded) {
       // Slid off a ledge: carry on through the air like a slide-jump.

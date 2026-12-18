@@ -7,7 +7,7 @@ import {
   THIRD_SIDE, THIRD_UP,
 } from '../src/camera.ts';
 import type { RayHit } from '../src/camera.ts';
-import { BUTTON, newPresses } from '../src/gamepad.ts';
+import { BUTTON, CROUCH_BUTTONS, newPresses } from '../src/gamepad.ts';
 import { hitPerson } from '../src/match.ts';
 import { EYE } from '../src/physics.ts';
 import { aimDirection } from '../src/shared.ts';
@@ -240,6 +240,8 @@ test('triangle switches the view', () => {
   assert.deepEqual(newPresses(new Set(), new Set([BUTTON.triangle])), ['view']);
 });
 
-test('X and R3 swap shoulders', () => {
-  assert.deepEqual(newPresses(new Set(), new Set([BUTTON.r3])), ['shoulder']);
+test('on a controller R3 crouches (it slides) instead of swapping shoulders', () => {
+  assert.deepEqual(newPresses(new Set(), new Set([BUTTON.r3])), []);
+  assert.ok(CROUCH_BUTTONS.includes(BUTTON.r3));
+  assert.ok(CROUCH_BUTTONS.includes(BUTTON.circle));
 });

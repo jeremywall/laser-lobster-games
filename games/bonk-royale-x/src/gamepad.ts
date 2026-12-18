@@ -4,10 +4,10 @@
  * - Left stick moves, right stick aims.
  * - R2 fires. L2 aims: the gun comes up, you walk slower and shoot steadier, and the sniper zooms.
  * - Cross jumps. Square is reload, which only makes a joke. Triangle switches 1st and 3rd person.
- * - Clicking the right stick (R3) swaps which shoulder the 3rd-person camera looks over.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  * - Clicking the left stick (L3) sprints, until you stop moving, fire, aim or the bar runs out (see sprint.ts).
- * - Pressing ○ while sprinting slides, for as long as it's held (see slide.ts).
+ * - Clicking the right stick (R3), or pressing ○, while sprinting slides. Let go and it carries on; press again to
+ *   cancel it and sprint on (see slide.ts).
  * - D-pad up opens the dance wheel; with it open, d-pad up, right, down and left pick dances 1 to 4.
  * - As a ghost: ✕ held floats up and ○ held floats down, □ drops a gift (they slime players by flying into them). Ghosts
  *   don't watch anyone (see ghost.ts).
@@ -31,12 +31,14 @@ export const BUTTON = {
   up: 12, down: 13, left: 14, right: 15,
 } as const;
 
+/** Buttons that crouch, which slides while sprinting: R3 (click the right stick), like Fortnite on a PS4 pad, and ○. */
+export const CROUCH_BUTTONS: readonly number[] = [BUTTON.r3, BUTTON.circle];
+
 /** What a button press does. Held buttons (the triggers) aren't here. */
 export const PAD_PRESSES: [number, Press][] = [
   [BUTTON.cross, 'jump'],
   [BUTTON.square, 'reload'],
   [BUTTON.triangle, 'view'],
-  [BUTTON.r3, 'shoulder'],
   [BUTTON.l3, 'sprint'],
   [BUTTON.l1, 'prev'],
   [BUTTON.r1, 'next'],

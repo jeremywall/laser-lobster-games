@@ -116,10 +116,9 @@ const SPRINT_MIN = 0.35;
 const CHASE_GAP = 12;
 /**
  * Sprinting away from danger or back to the zone, the chance each tick that it slides (see
- * slide.ts): about once every 2 s of sprinting. It holds the slide for a time in this range, in seconds.
+ * slide.ts): about once every 2 s of sprinting. It just taps crouch, and the slide runs on its own.
  */
 const SLIDE_CHANCE = 0.025;
-const SLIDE_HOLD: [number, number] = [0.5, 1.2];
 
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -166,8 +165,6 @@ export class Bot {
   private rush: Rush | null = null;
   private lastRush: Rush | null = null;
   private keen = false;
-  /** Holding crouch, to keep sliding, until then. */
-  private slideUntil = 0;
 
   constructor(id: string, random: () => number = Math.random) {
     this.id = id;
@@ -246,14 +243,13 @@ export class Bot {
 
   /**
    * Whether it holds crouch this tick. Now and then, sprinting away from danger or back to the
-   * zone, it slides for a moment; never while chasing someone.
+   * zone, it taps crouch to slide; never while chasing someone.
    */
   private wantsToSlide(me: Fighter, sprint: boolean): boolean {
-    if (me.slide.on) return this.now < this.slideUntil;
+    if (me.slide.on) return false;
     // Only with bar to spare, so a slide doesn't leave it too little to sprint on.
     if (!sprint || !me.sprint.on || this.rush === 'chase' || me.slide.cooldown > 0 || me.sprint.bar < SPRINT_MIN + SLIDE_COST) return false;
     if (this.random() >= SLIDE_CHANCE) return false;
-    this.slideUntil = this.now + this.between(...SLIDE_HOLD);
     return true;
   }
 
