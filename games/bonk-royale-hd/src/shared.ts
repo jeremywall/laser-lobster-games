@@ -1,6 +1,7 @@
 /** Everything the server and the browser must agree on. */
 
 import type { MapKind } from './arena.ts';
+import type { Award } from './awards.ts';
 
 export const TICK_MS = 50;
 export const MAX_HP = 100;
@@ -62,6 +63,25 @@ export const CHOICE_NAMES: Record<Choice, string> = {
 };
 
 export type Phase = 'pick' | 'ready' | 'play' | 'done';
+
+/** How long the `done` phase shows the result before anything else, in seconds. */
+export const DONE_SECONDS = 7;
+/** Into the `done` phase, the awards start this many seconds in, after the result has shown. */
+export const AWARDS_AFTER = 2.5;
+/** Each award is on screen this long. The `done` phase is this much longer for each one. */
+export const AWARD_SECONDS = 1.5;
+/** How long the `done` phase lasts with this many awards. */
+export const doneSeconds = (awards: number) => DONE_SECONDS + awards * AWARD_SECONDS;
+/**
+ * Which award is showing, `clock` seconds before the end of a `done` phase with `count` awards:
+ * its index, and seconds since it came up. Null before the first and after the last.
+ */
+export function awardAt(clock: number, count: number): { index: number; since: number } | null {
+  const into = doneSeconds(count) - clock - AWARDS_AFTER;
+  if (count === 0 || into < 0) return null;
+  const index = Math.floor(into / AWARD_SECONDS);
+  return index < count ? { index, since: into - index * AWARD_SECONDS } : null;
+}
 
 export interface PlayerView {
   id: string;
@@ -250,6 +270,8 @@ export interface State {
   misses: [number, number, number][];
   /** Ghosts' tricks this tick: [ghost, 'gift' or 'pie']. */
   tricks: [string, 'gift' | 'pie'][];
+  /** The round's funny awards, once it's `done` (see awards.ts); empty before then. */
+  awards: Award[];
   /** Started with one player, so it's about surviving rather than winning. */
   solo: boolean;
   /** The host forced something with a test option (beta only), so this isn't a normal game. */

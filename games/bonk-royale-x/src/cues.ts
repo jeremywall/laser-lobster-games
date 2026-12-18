@@ -14,7 +14,8 @@ export type Cue =
   | 'siren' | 'surge' | 'washed'
   | 'kraken' | 'krakenSleep' | 'emerge' | 'slam' | 'retreat'
   | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers'
-  | 'ghost' | 'gift' | 'pie' | 'pied' | 'trickReady';
+  | 'ghost' | 'gift' | 'pie' | 'pied' | 'trickReady'
+  | 'award';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
