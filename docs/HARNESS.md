@@ -99,8 +99,9 @@ Beta (beta.laserlobster.com) deploys from `main`, and prod (play.laserlobster.co
    the same notes.
 
 Both use the workflow's own `GITHUB_TOKEN`, which never pushes to `main` or `release`.
-Pull requests it opens don't start `checks.yml`, which is fine: everything in them already
-passed checks on its way into `main`.
+`checks.yml` skips pull requests into `release` (`branches-ignore`): everything in them already
+passed checks on its way into `main`. Without that, GitHub held their runs for someone to
+approve, because `github-actions[bot]` opens them, and showed an "Approve workflow run" button.
 
 ## Auto-merge
 
