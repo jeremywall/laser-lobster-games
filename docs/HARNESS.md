@@ -21,10 +21,13 @@ Harness flow artifact on claude.ai. Update both when the flow changes; they say 
    editing an issue does nothing.
 3. **`harness.yml` runs.** It takes the oldest open issue labeled `harness:ready`, swaps that
    label for `harness:in-progress`, and runs Claude Code on the branch `harness/issue-<number>`.
-   The model comes from the issue's labels: Opus (`claude-opus-5-5`) for `ticket:new-game` and
+   Only issues written by someone with write access are worked; one written by anyone else is
+   set aside with `harness:blocked`. The model comes from the issue's labels: Opus (`claude-opus-5-5`) for `ticket:new-game` and
    `ticket:feature`, which are big and open-ended, and Sonnet (`claude-sonnet-5-5`) for
    everything else.
-4. **Claude works the issue.** It follows CLAUDE.md, bumps the version of the platform or game
+4. **Claude works the issue.** It reads the issue from a file the workflow writes, holding only
+   what people with write access wrote and the harness's own comments (see "Whose words Claude
+   reads" below). It follows CLAUDE.md, bumps the version of the platform or game
    it changes (see "Versions" in CLAUDE.md), runs typecheck, tests and build, pushes, and opens
    a pull request that closes the issue. The pull request is opened by `claude[bot]`,
    so `checks.yml` runs on it.
@@ -55,7 +58,7 @@ merge doesn't hold up the queue for longer than that.
 
 If Claude can't do the work without guessing, it changes nothing. The workflow posts its
 questions on the issue and labels it `harness:blocked`. Answer in a comment and add
-`harness:ready` again; the next run reads the whole thread.
+`harness:ready` again; the next run reads the thread, leaving out anyone without write access.
 
 If a run crashes, times out or ends without a pull request, the issue is labeled
 `harness:failed` with a link to the run log. If Claude was stopped by something other than a
@@ -207,11 +210,22 @@ Done once, by the repo owner:
 - **`@claude` runs code on any pull request.** The action treats `claude[bot]` as an author
   without confirmed write access, and by default denies commands such as `pnpm test` on its
   pull requests. `claude.yml` turns that check off (`restrict_untrusted_prs: "false"`) so
-  `@claude` can run typecheck, tests and build before it pushes. That's safe only while the
-  repository is private and only collaborators open pull requests. Turn it back on if the
-  repository is made public or takes pull requests from forks.
+  `@claude` can run typecheck, tests and build before it pushes. That stays safe if the
+  repository is public: the action skips pull requests from forks (`allow_fork_prs` is off by
+  default), so every other pull request was opened by someone who can push here. Don't turn
+  `allow_fork_prs` on.
 - **The harness can't change workflows.** The Claude app has no permission to write files in
   `.github/workflows/`, so a push that touches them is refused and the run ends
   `harness:failed`. Make those changes from a local Claude Code session instead.
 - **Issue text is input, not instructions.** Only people with triage access can add labels, so
   only they can start a run. Keep it that way if the repository is ever made public.
+- **Whose words Claude reads** (#220). On a public repository anyone can open an issue or
+  comment on one, and what Claude reads becomes part of its prompt. So:
+  - `harness.yml` only works issues whose author has write access (`author_association`
+    `OWNER`, `MEMBER` or `COLLABORATOR`). Others are relabeled `harness:blocked` with a comment.
+  - Its "Read the issue" step writes the issue and the comments from those people, plus
+    `claude[bot]`'s and `github-actions[bot]`'s, to `$RUNNER_TEMP/issue/issue.md`, with a count
+    of the comments left out. Claude reads that file (`--add-dir`) and has no `gh issue view`.
+  - `@claude` only answers people with write access (the action's default), and
+    `include_comments_by_actor` in `claude.yml` keeps only the owner's and the bots' comments.
+    Add a collaborator's name there if one should be heard too.

@@ -60,9 +60,13 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Harness pull requests come from claude[bot], which the action can't confirm
-          # has write access, so it would deny pnpm commands on them. Safe only while the
-          # repository is private; see docs/HARNESS.md.
+          # has write access, so it would deny pnpm commands on them. Safe even if the
+          # repository is public: pull requests from forks are skipped (allow_fork_prs is
+          # off by default), so every other one was opened by someone who can push here.
           restrict_untrusted_prs: "false"
+          # Only the owner's and the harness's own comments reach Claude. On a public
+          # repository anyone can comment on a pull request. See docs/HARNESS.md.
+          include_comments_by_actor: "${{ github.repository_owner }},claude[bot],github-actions[bot]"
           # No helper agents: the run ends when Claude's turn does, so their work would be lost.
           claude_args: |
             --max-turns 100
