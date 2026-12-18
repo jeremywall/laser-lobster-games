@@ -996,10 +996,12 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
   holding it). Space jumps, F or Enter fires, 1–5 pick a weapon, and
-  Q and E swap through the ones you have. V switches between 1st and 3rd person (see "View").
+  Q and E swap through the ones you have. V switches between 1st and 3rd person, and X swaps
+  which shoulder the 3rd-person camera looks over (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
 - **Mouse:** click the game to lock the pointer, then move to aim and hold the left button to
-  fire. The right button zooms with the sniper, and you can fire while zoomed. The wheel swaps weapons. Escape lets go of
+  fire. The right button (or Z) zooms with the sniper, and you can fire while zoomed; with any
+  other weapon in 3rd person, it moves the camera in over your shoulder (see "View"). The wheel swaps weapons. Escape lets go of
   the pointer. If the browser won't lock it, dragging aims instead.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
@@ -1015,6 +1017,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
   - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
     steadier (see "Weapons"), and with the sniper it zooms.
   - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person.
+    Clicking the right stick (R3) swaps which shoulder the 3rd-person camera looks over.
   - L1 and R1, or the d-pad's left and right, swap weapons.
   - D-pad ↑ opens the dance wheel; then ↑, →, ↓ or ← picks dance 1 to 4 (L1 and R1 pick 4 and
     2 too, while it's open).
@@ -1058,25 +1061,41 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 
 ### View
 
-You can play in 3rd person (the default), from behind and above your shoulder, seeing your own
+You can play in 3rd person (the default), from over your right shoulder, seeing your own
 body, or in 1st person, looking out of your own eyes with your gun in your hands. Switch any time, even
 mid-fight, with V on the keyboard, △ (Y on Xbox) on a controller, or the "View: 1st person" /
 "View: 3rd person" button beside "Easy controls" in the bottom-left corner, which is also how to
 switch on a touch screen. V and △ pop up a note saying which view you're in (the button says so
 itself), and the device remembers it in `localStorage` (`VIEW_KEY` in `client.ts`). Someone who
-has never picked a view starts in 3rd person; someone who has keeps the one they picked. It's only how you see the game: moving, aiming,
-shots and hits are the same either way.
+has never picked a view starts in 3rd person; someone who has keeps the one they picked. It's only how you see the game: moving is the same either way, and
+the server works out hits the same way for both (in 3rd person you aim at what the crosshair is
+on; see below).
 
-- **The camera** (`camera.ts`) sits 4.3 units behind your eyes (`THIRD_BACK`), 0.55 over your
-  right shoulder (`THIRD_SIDE`) and 1.3 up (`THIRD_UP`), and swings round with your aim, down
-  behind you as you look up and up as you look down. It looks over your head, so you're in the
-  lower part of the screen and your body hides only the ground within about 7 units ahead: you
-  see the ground, pickups and people behind low cover in front of you. It's still over your
-  shoulder, not looking down from above.
-- **The crosshair** stays in the middle. The camera looks at the spot 28 units along your aim
-  (`THIRD_FOCUS`), so there it's spot on; nearer or further, shots land a little off it, but with
-  the crosshair on the middle of someone 5 to 50 units away, the shot still hits them (see
-  "Known issues").
+- **The camera** (`camera.ts`) sits 3.2 units behind your eyes (`THIRD_BACK`), 1 unit over your
+  right shoulder (`THIRD_SIDE`) and 0.7 up (`THIRD_UP`), and looks the same way you aim. Those
+  are measured along, across and up the view, so it turns round you with your aim: looking down
+  lifts it up and over you, looking up drops it low behind you, and you stay in the same spot on
+  the screen, left of the middle and in the lower part, clear of the crosshair. (#198 put the
+  camera 1.3 above your eyes to look over your head; over the shoulder it doesn't need to, so
+  it's 0.7: still high enough to see the ground and pickups ahead and over cover your eyes can
+  only just see over, but low enough to read as over the shoulder.)
+- **The crosshair is where you shoot.** It's always the middle of the screen. Each frame the
+  browser casts a ray from the camera through it (`crosshairAim`), starting level with your
+  eyes so nothing behind you counts, to the first wall, ground, person, alien, gnome or
+  anything else a shot can hit, or a spot 400 units out (`CROSSHAIR_FAR`) if there's nothing.
+  You aim from your eyes at that spot, and that's the way the browser tells the server, so the
+  shot lands on the crosshair at any range.
+- **Blocked shots:** shots still come from your eyes, so if something between your eyes and the
+  crosshair's spot is in the way (you're behind cover the camera sees over), the shot hits the
+  cover. The crosshair turns red while that would happen (`blockedShot`, `.nr-cross.is-blocked`).
+- **Aiming over the shoulder:** holding L2, the right mouse button or Z (with any weapon but the
+  sniper) moves the camera in to 1.9 behind your eyes (`AIM_BACK`), 0.8 across (`AIM_SIDE`) and
+  0.45 up (`AIM_UP`), easing in and out, and narrows the view a little (`AIM_FOV`, as L2 already
+  did). It stays 3rd person. Only L2 also slows your walk and steadies your shots (see
+  "Weapons"); the mouse and Z just move the camera.
+- **Swap shoulders:** X on the keyboard, or clicking the right stick (R3), swings the camera over
+  to your left shoulder (and back), for peeking round the left side of cover, with a note saying
+  which. Every match starts over the right; touch screens don't have a button for it.
 - **Walls and the ground:** when something's behind you, the camera pulls in to 0.3 units in
   front of it (`THIRD_GAP`) at once, so it never sees through a wall, roof, hill, tree trunk or
   overhang, and eases back out after (smoothly, never in and out again, as you walk out from
@@ -1084,10 +1103,13 @@ shots and hits are the same either way.
   Pulled in nearer than 0.9 units (`THIRD_INSIDE`), your body isn't drawn, so it doesn't fill the
   screen.
 - **Your body** is drawn like everyone else's, holding the weapon you've picked, without a name
-  over it. Your shots, flashes, tracers and flamethrower come out of its gun.
+  over it. Your tracers, flashes and flamethrower come out of its gun, and the tracer goes to
+  where the shot from your eyes lands.
 - **The sniper's scope** still looks out of your own eyes while you zoom, and goes back behind
   you when you let go.
-- **Easy controls, touch and the mouse** all work the same in either view.
+- **Easy controls, touch and the mouse** all work the same in either view. The aim help for
+  touch, controllers and easy controls steers the crosshair from where the camera is, so it
+  lands on the person it's helping you aim at.
 
 ### Watching
 
@@ -1436,8 +1458,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `shared.ts` | `AIM_WALK` / `AIM_STEADY` | aiming with L2: 0.5 of walking speed / 0.4 of the spread and kick |
 | `client.ts` | `AIM_FOV` | aiming with L2 narrows the view to 0.8 of it |
 | `client.ts` | `OFF_ARM`, `OFF_ARM_LENGTH` | which way your left forearm runs back from the gun's front while aiming (down, left and toward you), and how long it is (0.5) |
-| `camera.ts` | `THIRD_BACK` / `THIRD_SIDE` / `THIRD_UP` | the 3rd-person camera: 4.3 behind your eyes / 0.55 to the right / 1.3 up |
-| `camera.ts` | `THIRD_FOCUS` / `THIRD_GAP` / `THIRD_INSIDE` | looks 28 along your aim / stays 0.3 off walls / hides your body nearer than 0.9 |
+| `camera.ts` | `THIRD_BACK` / `THIRD_SIDE` / `THIRD_UP` | the 3rd-person camera: 3.2 behind your eyes / 1 over your shoulder / 0.7 up, along, across and up the view |
+| `camera.ts` | `AIM_BACK` / `AIM_SIDE` / `AIM_UP` | aiming over the shoulder: 1.9 behind / 0.8 across / 0.45 up |
+| `camera.ts` | `CROSSHAIR_FAR` / `BLOCKED_SLACK` | the crosshair's ray looks 400 out / a shot stopping 0.25 short of its spot counts as blocked |
+| `camera.ts` | `THIRD_GAP` / `THIRD_INSIDE` | stays 0.3 off walls / hides your body nearer than 0.9 |
 | `client.ts` | `LABEL_RANGE` / `PICKUP_SHOW` | 60 / 110 |
 | `client.ts` | `PAD_DETAIL` / `PAD_WOBBLE` | 70 (past it, only a pad's beam is drawn) / 0.7 s |
 | `world.ts` | `CHUNK` / `TUFT_RANGE` | 105 / 95 |
@@ -1661,11 +1685,17 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   server says you've stopped (you were hit), or hasn't said you're dancing within 1.2 s
   (`DANCE_CONFIRM`), you aren't.
 - **3rd person** (`camera.ts`, `moveCamera` in `client.ts`): the camera is put behind your
-  eyes with `shoulderOffset`, and `rayHit` from your eyes out to it finds how much room there is;
-  `pullOut` pulls it in or eases it out. Then it looks at the `THIRD_FOCUS` spot along your aim.
+  eyes with `shoulderOffset` (eased toward the aiming spot by `shoulderZoom`, and across to the
+  other shoulder by `shoulderSide`), and `rayHit` from your eyes out to it finds how much room
+  there is; `pullOut` pulls it in or eases it out. It's turned the same way as your view.
+  `takeAim` then works out `aim` each frame with `crosshairAim`, using `shotReach` (the same
+  test your own shots' tracers use) from where the camera is (`shoulderSpot`), and checks
+  `blockedShot` against the map. `aim` is what `sendInput` sends and what your own shots go
+  along; in 1st person, as a ghost and through the scope it's just the view's aim.
   Your own body is shown with the others' instead of the gun in your hands (which rides on the
-  camera, so it's hidden), and `handMuzzle` gives your body's barrel for where your shots come from. Aiming
-  and shots still go from your eyes, so the server needs nothing new.
+  camera, so it's hidden), and `handMuzzle` gives your body's barrel for where your tracers
+  start. Shots still go from your eyes along the aim the browser sends, so the server, bots and
+  1st person need nothing new.
 
 ### Everything else
 
@@ -1822,15 +1852,16 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   the ghost speed feels against a sprinter, and the easy-controls tap-to-rise are only checked by
   typechecking and the build.
 
-- **3rd person** has tests (the default, where the camera sits, how much ground ahead it shows,
-  the crosshair hitting people 5 to 50 away, pulling in at walls, trees and overhangs, the saved
-  setting and △) but the higher camera hasn't been played in a browser, on a phone, a Chromebook
-  or with a controller. Shots still go from your eyes, not from where the camera is, so the
-  crosshair is only spot on 28 units away (`THIRD_FOCUS`); up close, shots land a little left of
-  it and low (about 0.9 low at 5 units), and far off a little high. Your eyes can see
-  over or round something the camera can't, and the other way round. How the camera feels up
-  against walls, in tight rooms, under a parachute and when washed about by the tsunami is
-  untried.
+- **3rd person** has tests (the default, where the camera sits at several pitches, where you
+  are on screen, the aiming and swapped spots, the shot landing on the crosshair from 2 to 150
+  units away, a wall at your back, shots blocked by low cover, pulling in at walls, trees and
+  overhangs, the saved setting, △ and R3) but the over-the-shoulder camera hasn't been played in
+  a browser, on a phone, a Chromebook or with a controller. On a tall phone screen you're nearer
+  the middle and may cover more of it. Because you aim at whatever the crosshair is on, moving
+  the crosshair across a near edge (a doorway, a person close by) jumps your aim (and your body's
+  facing) a little, and the red blocked crosshair only counts the map, not people in the way. How
+  the camera feels up against walls, in tight rooms, under a parachute and when washed about by
+  the tsunami is untried.
 
 - **X is slow on a laptop's built-in graphics.** On an Intel Iris Xe laptop (120 Hz screen),
   where HD runs at about 140 fps, X runs at 31–39 fps playing alone on the City and about 20–29
