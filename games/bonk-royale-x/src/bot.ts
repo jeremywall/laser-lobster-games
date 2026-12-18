@@ -6,7 +6,7 @@ import type { Gnome } from './gnomes.ts';
 import type { Alien } from './invasion.ts';
 import type { Fighter, Match } from './match.ts';
 import { isLow } from './gravity.ts';
-import { EYE, findWay, isGrounded, WALK_SPEED } from './physics.ts';
+import { angleTo, EYE, findWay, isGrounded, WALK_SPEED } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
 import { CANNON_BLAST } from './pirates.ts';
@@ -44,6 +44,10 @@ const DODGE_REACH = 14;
 const DODGE_SHARE = 0.6;
 /** It runs from the sasquatch once it's this close. */
 const FLEE_REACH = 20;
+/** It gets out of the way of an escaped zoo animal heading for it from this close... */
+const ZOO_DODGE = 8;
+/** ...or right next to it, whichever way it's going. */
+const ZOO_BACK_OFF = 3;
 /** It shoots garden gnomes coming for it from this close... */
 const GNOME_SHOOT = 30;
 /** ...and backs away from any this close, so they don't reach it. */
@@ -463,6 +467,20 @@ export class Bot {
       ? match.gnomes.find((g) => g.mode !== 2 && far(g, me) < GNOME_BACK_OFF && Math.abs(g.y - me.y) < 2) : undefined;
     if (gnome) {
       heading = Math.atan2(me.x - gnome.x, me.z - gnome.z) + this.strafe * 0.35;
+      flee = true;
+    }
+    // Zoo animals can't be hurt, so it steps out of the way of any running at it.
+    const animal = match.phase === 'play' ? match.animals.find((a) => {
+      const d = far(a, me);
+      if (d > ZOO_DODGE || Math.abs(a.y - me.y) > 2.5) return false;
+      return d < ZOO_BACK_OFF || Math.abs(angleTo(a.yaw, Math.atan2(me.x - a.x, me.z - a.z))) < 0.8;
+    }) : undefined;
+    if (animal) {
+      // Off to the side of where it's going, the side it's already on.
+      const across = Math.sign(angleTo(animal.yaw, Math.atan2(me.x - animal.x, me.z - animal.z))) || this.strafe;
+      heading = far(animal, me) < ZOO_BACK_OFF
+        ? Math.atan2(me.x - animal.x, me.z - animal.z)
+        : animal.yaw + across * (Math.PI / 2);
       flee = true;
     }
     const dodge = this.dodge(match, me);

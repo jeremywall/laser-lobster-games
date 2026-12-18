@@ -22,13 +22,14 @@ import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
-  createGhost, createPigeon, createSasquatch,
+  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createSasquatch,
   createShip, createTargetMarker, createUfo, paint, SLIME_GREEN,
 } from './models.ts';
 import type { GhostModel, GunModel } from './models.ts';
 import { angleTo, clamp, EYE, isGrounded } from './physics.ts';
 import { GNOME_COUNT, GNOME_HEIGHT, GNOME_HIT_RADIUS } from './gnomes.ts';
 import { SQUATCH_HEIGHT, SQUATCH_RADIUS } from './sasquatch.ts';
+import { ANIMALS, ZOO_KINDS } from './zoo.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
@@ -789,6 +790,48 @@ function createSquatchActor() {
   };
 }
 
+/** The escaped zoo animals, each running its own way, bumping into people and bolting when shot. */
+function createZooActors() {
+  const actors = ZOO_KINDS.map((kind) => {
+    const root = pivot(null, 0, 0, 0, kind);
+    const model = kind === 'ostrich' ? createOstrich() : kind === 'kangaroo' ? createKangaroo() : createGorilla();
+    model.group.parent = root;
+    show(root, false);
+    return { root, model, last: null as { x: number; z: number } | null, stride: 0, pace: 0, bump: 0, flinch: 0 };
+  });
+  return {
+    /** Draws each animal that's out at `at`. `air` is how high it is off the ground. */
+    show(animals: Map<number, Spot & { mode: number; air: number }>, dt: number, time: number) {
+      actors.forEach((a, id) => {
+        const at = animals.get(id);
+        if (!at) {
+          show(a.root, false);
+          a.last = null;
+          return;
+        }
+        const moved = a.last ? Math.hypot(at.x - a.last.x, at.z - a.last.z) : 0;
+        a.last = { x: at.x, z: at.z };
+        a.stride += moved;
+        a.pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - a.pace) * (1 - Math.exp(-8 * dt));
+        a.bump = Math.max(0, a.bump - dt * 3);
+        a.flinch = Math.max(0, a.flinch - dt * 4);
+        show(a.root, true);
+        a.root.position.set(at.x, at.y, at.z);
+        a.root.rotation.set(0, at.yaw, a.flinch * 0.15 * Math.sin(a.flinch * 25));
+        a.model.pose({ stride: a.stride, pace: a.pace, air: clamp(at.air, 0, 1), bump: a.bump, burst: at.mode === 0 ? 1 : 0, time });
+      });
+    },
+    bump(id: number) {
+      const a = actors[id];
+      if (a) a.bump = 1;
+    },
+    flinch(id: number) {
+      const a = actors[id];
+      if (a) a.flinch = 1;
+    },
+  };
+}
+
 /** The City's giant pigeon: swooping, cooing, flapping, and flinching when it's shot. */
 function createPigeonActor() {
   const root = pivot(null, 0, 0, 0, 'pigeon');
@@ -1393,6 +1436,9 @@ export const game: ClientGame<State, Action> = {
     let tsunami: ReturnType<typeof createTsunami> | null = null;
     // The Island's kraken, made the first time there's one.
     let kraken: ReturnType<typeof createKraken> | null = null;
+    // The escaped zoo animals, made the first time they break out, and where they are this frame.
+    let zooActors: ReturnType<typeof createZooActors> | null = null;
+    let animalSpots = new Map<number, Spot & { mode: number; air: number }>();
     // The chicken rain's chickens and eggs, made the first time there's one.
     let chickens: ReturnType<typeof createChickens> | null = null;
     // The disco storm's mirror ball, made the first time there's one.
@@ -1520,6 +1566,7 @@ export const game: ClientGame<State, Action> = {
     const tsunamiLabel = el('nr-zone is-tsunami', status);
     const krakenLabel = el('nr-zone is-kraken', status);
     const chickenLabel = el('nr-zone is-chickens', status);
+    const zooLabel = el('nr-zone is-zoo', status);
     const discoLabel = el('nr-zone is-disco', status);
     const gravityLabel = el('nr-zone is-gravity', status);
     const testLabel = el('nr-zone is-test', status);
@@ -2111,6 +2158,14 @@ export const game: ClientGame<State, Action> = {
         const t = hitPerson(o, d, [squatchSpot.x, squatchSpot.y, squatchSpot.z], SQUATCH_HEIGHT, SQUATCH_RADIUS);
         if (t !== null && t < reach) reach = t;
       }
+      for (const [id, at] of animalSpots) {
+        const kind = ANIMALS[ZOO_KINDS[id] ?? 'gorilla'];
+        const t = hitPerson(o, d, [at.x, at.y, at.z], kind.height, kind.radius);
+        if (t !== null && t < reach) {
+          reach = t;
+          struck = false;
+        }
+      }
       if (pigeonSpot && (latest?.pigeon?.[4] ?? 3) <= 2) {
         const t = hitPerson(o, d, [pigeonSpot.x, pigeonSpot.y, pigeonSpot.z], PIGEON_HEIGHT, PIGEON_RADIUS);
         if (t !== null && t < reach) {
@@ -2325,6 +2380,18 @@ export const game: ClientGame<State, Action> = {
       } else {
         pigeonActor?.hide();
       }
+
+      // And the zoo animals, gliding between updates too.
+      animalSpots = new Map();
+      for (const b of moment.b.animals) {
+        const a = moment.a.animals.find((o) => o[0] === b[0]) ?? b;
+        const t = Math.min(1, moment.t);
+        const [x, y, z] = [mix(a[1], b[1], t), Math.max(0, mix(a[2], b[2], t)), mix(a[3], b[3], t)];
+        const air = arena ? y - floorAt(arena, x, z, y + 0.01) : 0;
+        animalSpots.set(b[0], { x, y, z, yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5], air });
+      }
+      if (animalSpots.size > 0) zooActors ??= createZooActors();
+      zooActors?.show(animalSpots, dt, time);
 
       // And the garden gnomes that have come alive, gliding between updates like the aliens.
       gnomeSpots = new Map();
@@ -2620,6 +2687,7 @@ export const game: ClientGame<State, Action> = {
           x, z, slam: mode === 3 ? { x: tx, z: tz } : null,
         })),
         state.eggs.map(([, x, , z]) => ({ x, z })),
+        [...animalSpots.entries()].map(([id, at]) => ({ id, x: at.x, z: at.z })),
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -3199,6 +3267,27 @@ export const game: ClientGame<State, Action> = {
             showToast(who === me ? `💰 Treasure! You got the ${SPECS[WEAPONS[gift] ?? 'sniper'].name} and armor!` : `💰 ${nameOf(who)} grabbed the treasure!`);
           }
           if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
+          // The zoo animals: bursting in, bumping people, bolting when they're shot, and rounded up.
+          if (state.zoo !== null && before.zoo === null) showToast('🦍 Zoo animals on the loose! Watch out for bumps!');
+          if (state.animals.length === 0 && before.animals.length > 0 && state.phase === 'play') {
+            showToast('🦍 The zookeepers rounded up the animals');
+            for (const [, x, y, z] of before.animals) effects.poof(x, y, z, '#e8d8a8');
+          }
+          for (const [id, on] of state.bumps) {
+            zooActors?.bump(id);
+            const p = state.players.find((q) => q.id === on);
+            if (p) effects.sparks(p.x, p.y + 0.4, p.z, 0xd8c8a0, 8, 4);
+            if (on === me) {
+              showToast(id === 2 ? '🦍 Whoa! Tossed by the gorilla!' : id === 1 ? '🦘 Boing! Kicked by the kangaroo!' : '🪶 Oof! Bumped by the ostrich!');
+            }
+          }
+          for (const [id, by] of state.spooks) {
+            zooActors?.flinch(id);
+            if (by === me && !pops.querySelector('.is-shrug')) {
+              popNumber('Spooked!');
+              pops.lastElementChild?.classList.add('is-shrug');
+            }
+          }
           if (state.disco && !before.disco) showToast('🪩 Disco storm! The zone heals you. Go dance in it!');
           if (state.disco && before.disco && state.disco <= DISCO_WARN && before.disco > DISCO_WARN) {
             showToast(`🪩 The disco ends in ${DISCO_WARN} s. Get back in the circle!`);
@@ -3339,6 +3428,9 @@ export const game: ClientGame<State, Action> = {
         const chickenText = state.phase === 'play' && state.chickenRain ? `🐔 Chickens! ${clock(state.chickenRain)}` : '';
         setText(chickenLabel, chickenText);
         chickenLabel.hidden = chickenText === '';
+        const zooText = state.phase === 'play' && state.zoo ? `🦍 Zoo escape! ${clock(state.zoo)}` : '';
+        setText(zooLabel, zooText);
+        zooLabel.hidden = zooText === '';
         const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
         setText(discoLabel, discoText);
         discoLabel.hidden = discoText === '';
