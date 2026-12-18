@@ -8,6 +8,7 @@ import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
+import { chuteCords } from './chute.ts';
 import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
@@ -216,11 +217,12 @@ function createActor(player: Player, look: number) {
   canopy.position.y = 4.4;
   caster(canopy);
   const cord = shine('cord', 0xeeeeee);
-  const line = shapes.cylinder(0.015, 0.015, 3.2, 5);
-  for (const [x, z] of [[1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]] as const) {
+  const line = shapes.cylinder(0.015, 0.015, 1, 5);
+  for (const c of chuteCords()) {
     const mesh = line.mesh('cord', cord, chute);
-    mesh.position.set(x / 2, 2.9, z / 2);
-    mesh.rotation.set(-z * 0.25, 0, x * 0.25);
+    mesh.position.set(c.mid.x, c.mid.y, c.mid.z);
+    mesh.scaling.y = c.length;
+    mesh.rotationQuaternion = new Quaternion(c.turn.x, c.turn.y, c.turn.z, c.turn.w);
   }
   const glowLook = shine('shield flash', 0x4fc3ff, { alpha: 0, bright: 1.5 });
   const glow = shapes.sphere(1.05, 16).mesh('shield flash', glowLook, root);

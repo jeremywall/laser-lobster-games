@@ -5,6 +5,7 @@ import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
+import { chuteCords } from './chute.ts';
 import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
@@ -160,10 +161,10 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   canopy.scale.y = 0.55;
   canopy.position.y = 4.4;
   const cord = new THREE.MeshBasicMaterial({ color: 0xeeeeee });
-  for (const [x, z] of [[1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]] as const) {
-    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3.2), cord);
-    line.position.set(x / 2, 2.9, z / 2);
-    line.rotation.set(-z * 0.25, 0, x * 0.25);
+  for (const c of chuteCords()) {
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, c.length), cord);
+    line.position.set(c.mid.x, c.mid.y, c.mid.z);
+    line.quaternion.set(c.turn.x, c.turn.y, c.turn.z, c.turn.w);
     chute.add(line);
   }
   chute.add(canopy);
