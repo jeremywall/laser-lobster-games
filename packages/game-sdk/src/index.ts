@@ -149,6 +149,12 @@ export interface ClientContext<Action> {
   /** Gets the shared sound output. Only call it if the game makes noise. */
   audio(): GameAudio;
   send(action: Action): void;
+  /**
+   * Sets a line of text under the frames-per-second counter that the beta site shows while
+   * playing, such as the graphics quality. Pass '' to clear it. Cheap to call: it only stores the
+   * text, and the counter shows it twice a second. Elsewhere it does nothing.
+   */
+  stats(text: string): void;
 }
 
 export interface MountedGame<State> {
