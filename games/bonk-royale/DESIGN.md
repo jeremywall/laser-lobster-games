@@ -1022,6 +1022,20 @@ game as the sasquatch and any of the any-map surprises.
   (`NIGHT_SIGHT`), so about 52, easing down through dusk. Closer than that they see you as well
   as by day.
 - **Fair:** it never hurts anyone, never counts toward winning and never ends the game.
+- **Two looks, to compare:** nightfall was built twice from the same issue, once by Claude Opus
+  (#244) and once by Claude Sonnet (#249), and both are kept for now so they can be played side by
+  side. The gameplay above is the same for both; only the drawing and the sound differ. Each game
+  with nightfall gets one look, a coin toss from the map seed (`nightLookOf` in `nightfall.ts`),
+  and states carry it as `nightLook` (`opus` or `sonnet`). The looks above are **Opus's**.
+  **Sonnet's** (`night-sonnet.ts`, tuned in `nightfall-sonnet.ts`, and `setNightSonnet` in
+  `world.ts`): the sky turns orange for the first 45% of dusk (`NIGHT_ORANGE`), then deep blue,
+  with stars drawn in the sky; the sun dims and turns blue, the sky light turns blue and
+  stronger, the fog closes in to 60% and the clouds go once it's dark. Its fireflies are
+  fewer and bigger clusters (14 of 12) with a disc of glow on the ground under each. **At Low** (below Medium) there are only 7 clusters of 7, with no glow on the ground. People get a
+  faint glow of the same strength near and far. Muzzle flashes and their light are 1.6 times
+  as bright (`NIGHT_FLASH`), and the zone wall is up to 30% stronger. The sasquatch's eyes don't
+  glow in it. It has its own sound (`nightfallSonnet`). Once one look is picked, the other is
+  taken out.
 
 ## Test options (beta only)
 
@@ -1040,7 +1054,7 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 | Map | Normal vote (default), City, Island, Suburbs, Forest | Anything but Normal skips the vote and drops straight in on that map. |
 | UFOs | Random (default), Never, Always with 1, 2 or 3 UFOs | Always brings that many UFOs `TEST_SOON` (10 s) into the fight. Never means no invasion. |
 | Sasquatch | Random (default), Never, Always | Always brings it out `TEST_SOON` (10 s) into the fight, only shown with the Forest as the map. Never keeps it away. |
-| Nightfall | Random (default), Never, Always | Always starts dusk `TEST_SOON` (10 s) into the fight (full night 10 s later), only shown with the Forest as the map. Never keeps it day. |
+| Nightfall | Random (default), Never, Opus look, Sonnet look | Opus look (`always`) or Sonnet look (`sonnet`) starts dusk `TEST_SOON` (10 s) into the fight (full night 10 s later), only shown with the Forest as the map. Never keeps it day. |
 | Pirate ship | Random (default), Never, Always | Always has it sail in `TEST_SOON` (10 s) into the fight (it reaches its circle and leaves the chest 8 s later), only shown with the Island as the map. Never keeps it away. |
 | Giant pigeon | Random (default), Never, Always | Always has it swoop in `TEST_SOON` (10 s) into the fight (it lands 4 s later), only shown with the City as the map. Never keeps it away. |
 | Gnome uprising | Random (default), Never, Always | Always wakes the gnomes `TEST_SOON` (10 s) into the fight, only shown with the Suburbs as the map. Never keeps them asleep. |
@@ -1386,7 +1400,7 @@ the next to work out what happened:
   deep, heavy thunk, heard by everyone). Both play when the state's `at` passes the moment,
   so they're on time for everyone.
 - nightfall starting (a soft owl's "hoo, hoo-hoooo" over a chorus of chirping crickets, heard by
-  everyone)
+  everyone); in Sonnet's look, a low two-note owl hoot, then twelve cricket chirps (`nightfallSonnet`)
 
 Some sounds come from elsewhere:
 
@@ -1684,6 +1698,8 @@ which is dropped last, to the top, which is dropped first:
 | `night.ts` | `PERSON_GLOW` / `PERSON_GLOW_FAR` / `PERSON_GLOW_FADE` | 0.5 / a quarter, far away / over 80 |
 | `world.ts` | `NIGHT` | the night's colours, fog (22–135), moonlight and sky light |
 | `client.ts` | `NIGHT_FLASH` / `NIGHT_FLASH_LIGHT` | flashes 1.8× as big / their light 2× as bright at night |
+| `nightfall-sonnet.ts` | `NIGHT_ORANGE` / `NIGHT_FLASH` | Sonnet's look: orange for the first 0.45 of dusk / flashes 1.6× as bright |
+| `night-sonnet.ts` | `FIREFLY_CLUSTERS` / `FIREFLIES_PER_CLUSTER` / `FIREFLY_DRIFT` / `FIREFLY_POOL` | Sonnet's look: 14 / 12 (7 / 7 at Low) / drift 4.5 / ground glow 7 across |
 | `physics.ts` | `LOW_PAD_TOP` | 2 (a pad tops out about 54 up) |
 | `zoo.ts` | `ZOO_CHANCE` / `ZOO_MAPS` / `ZOO_WINDOW` / `ZOO_LASTS` | 1 in 4 games / Suburbs and City / 30–200 s into the fight / 60 s |
 | `zoo.ts` | `ZOO_AWAY` / `ZOO_BURST` / `ZOO_TURN_EVERY` / `ZOO_ZONE_SLACK` | 30 / 1.2 s / 3–6 s / 4 |

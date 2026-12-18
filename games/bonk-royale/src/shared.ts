@@ -2,6 +2,7 @@
 
 import type { MapKind } from './arena.ts';
 import type { Award } from './awards.ts';
+import type { NightLook } from './nightfall.ts';
 
 export const TICK_MS = 50;
 export const MAX_HP = 100;
@@ -246,6 +247,8 @@ export interface State {
    * stays dark from then to the end. See nightfall.ts: darkness is darkAt(seconds since).
    */
   night: number | null;
+  /** Which way the night is drawn: Opus's look or Sonnet's (see nightfall.ts). */
+  nightLook: NightLook;
   /**
    * The Island's tsunami, from its siren until the water has drained away: [when the siren
    * sounded, in `at` units, the side it comes from as a yaw]. Everything else about it follows
