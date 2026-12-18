@@ -61,6 +61,8 @@ draw few of them. These are the rules; break one and a laptop loses many frames 
 - **The scene's performance priority is "intermediate"**: Babylon skips work it can tell hasn't
   changed, doesn't clear the picture (the sky covers it), and doesn't pick under the pointer.
 - **Shadows are redrawn every other frame** (`SHADOW_EVERY`). Pickups and pads cast none.
+- **The awards draw nothing in 3D:** they're an HTML card over the game, with no blur behind
+  it (`backdrop-filter` over the canvas would cost every frame).
 - **Ghosts are baked** like people, share one frozen material per colour, and cast no shadow;
   a gift's purple flash borrows an always-on flash light (see "X, kept fast" under "How it's built").
 - **The map's chunks are 210 units** (HD: 105), so the map is 4 chunks and fewer draws.
@@ -114,7 +116,7 @@ game's details panel, and it's beside the game's name at the top while playing.
 | `pick` | Up to 12 s | Everyone votes for a map. It ends 1.2 s after the last vote. |
 | `ready` | 5 s | "Dropping in… 5". Everyone floats down by parachute and can steer. Nobody can shoot. |
 | `play` | Until one is left, at most 360 s | Fight. The zone shrinks in stages. |
-| `done` | 7 s | The winner and your place, then back to the lobby. |
+| `done` | 7 s, plus 1.5 s for each award | The winner and your place, then the funny awards (see "Awards"), then the result again, then back to the lobby. |
 
 - **Winning:** the last one standing wins. If the last two are knocked out on the same tick,
   they share it. If time runs out, whoever has the most health, shield and armor left wins,
@@ -142,6 +144,57 @@ game's details panel, and it's beside the game's name at the top while playing.
   (see "Low gravity").
 - **Ghosts** (players already knocked out) never count as standing and never change who wins
   (see "Ghosts").
+
+## Awards
+
+Carried over from Bonk Royale (#193) by #196, with the same rules, numbers, sound and look. The
+awards are an HTML card over the game, like the banner and the vote, so they look the same in all
+three games. It draws nothing in the 3D scene (no meshes, lights or materials), and its dimmed
+background is a plain see-through gradient with no blur, so it doesn't slow a laptop (see "Keeping
+it fast").
+
+At the end of a round with at least two players (bots count), after the result has shown for
+2.5 s (`AWARDS_AFTER`), an "Awards" screen shows 3 to 5 funny awards, one at a time, 1.5 s each
+(`AWARD_SECONDS`). The `done` phase is that much longer, so 7.5 s more at most. Each card shows a
+big emoji, the title, the player's name in their colour ("(you!)" if it's you), and the number
+behind it. Its emoji wobbles through a short drumroll, then the name pops up with a ding (0.5 s
+in, `AWARD_REVEAL`). Dots show how many are left. After the last one, the result shows again.
+
+- **Skipping:** a tap or click anywhere, any key, any controller button, or a fresh pull of the
+  trigger skips the rest, on your own screen only. Everyone else keeps watching, and the round
+  ends at the same time for everyone.
+- **The server picks them** when the fight ends (`pickAwards` in `awards.ts`) and sends them in
+  every `done` state as `awards`, so every screen shows the same ones. Solo games have none.
+
+| Award | Earned by | Needs |
+|---|---|---|
+| 🏆 Bonk Master | the most knockouts | 1 |
+| 🐙 Kraken Snack | knocked out by the kraken (the number is how many slams they took) | — |
+| 🐔 Chicken Magnet | hit by the most eggs from the chicken rain | 1 |
+| 👽 Alien Hunter | the most aliens knocked out | 1 |
+| 🎯 Sharpshooter | the longest-range hit on someone, in metres | 30 m (`SHARP_RANGE`) |
+| 🥧 Pie Chef | the most ghost pies that hit someone | 1 |
+| 🦶 Bigfoot's Buddy | swiped by the sasquatch the most | 1 |
+| 🏄 Surf's Up | washed along by the tsunami the most | 1 |
+| 🍄 Gnome Popper | the most garden gnomes popped | 1 |
+| 💨 Speed Run | the first one knocked out ("It happens to the best of us!") | — |
+| 🪂 Frequent Flyer | the most bounce pads; or, if nobody used one, the most seconds off the ground | 1 pad, or 4 s (`GLIDER_AIR`) |
+| 🛡️ Tank | the most damage taken by someone still standing at the end; or, if nobody qualifies, the most shield and armor picked up (the chest's armor counts) | 60 damage (`TANK_TAKEN`), or 50 gear (`ARMORED_GEAR`) |
+| 🏃 Marathon | the furthest walked, in metres (on the ground, under your own steam) | 80 m (`MARATHON_WALK`) |
+| 🎁 Secret Santa | the most ghost gifts dropped | 1 |
+| 🙈 Pacifist | the fewest shots fired by someone who lasted at least 40 s and half the fight; the longest-lasting wins a tie | at most 30 shots (`PACIFIST_SHOTS`) |
+
+- **Picking:** the table is in order of how notable each award is. Each goes to whoever did it
+  most; ties go to players before bots, then to whoever joined first. Going down the table, an
+  award is given only if its winner hasn't got one yet, up to 5 (`AWARDS_MOST`). If that's fewer
+  than 3 (`AWARDS_FEWEST`), the rest of the table is given out in order, doubling up, until there
+  are 3 or there's nothing left. An award never goes to someone who didn't do it most. They're
+  shown in the table's order.
+- **Counting:** `Match` keeps a `Tally` for each player (`awards.ts`) during the fight: pads, air
+  time, eggs, slams, aliens, gnomes, longest hit (the shooter's distance from who they hit, for
+  rockets when it blows up), damage taken (before shields and armor, the zone too), gear, metres
+  walked, shots (a shotgun blast is one, a flamethrower puff is one), seconds lasted, pies,
+  gifts, washes and swipes.
 
 ## The vote
 
@@ -1022,6 +1075,8 @@ All sounds are made by the synth, so there are no audio files. `cues.ts` compare
 the next to work out what happened:
 
 - the drop, landing, the start, and the countdown
+- each award at the end: a quick drumroll that swells, then a ding as the name shows (played by
+  your browser when the award comes up, not from `cues.ts`)
 - ghosts: a wobbly rising "woooo" as you come back as one, a sparkly chime when a gift is dropped
   and a soft whoosh when a pie is thrown (yours, or a ghost's within 70 units), a wet splat when a
   pie hits you, is yours, or lands within 70 units, and a soft ding when your next trick is ready
@@ -1143,7 +1198,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
-| `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` / `DONE_SECONDS` | 12 / 5 / 360 / 7 s |
+| `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` | 12 / 5 / 360 s |
+| `shared.ts` | `DONE_SECONDS` / `AWARDS_AFTER` / `AWARD_SECONDS` | 7 s (plus 1.5 s an award) / 2.5 s / 1.5 s |
+| `awards.ts` | `AWARDS_MOST` / `AWARDS_FEWEST` / `AWARD_REVEAL` | 5 / 3 / 0.5 s |
+| `awards.ts` | `SHARP_RANGE` / `GLIDER_AIR` / `TANK_TAKEN` / `ARMORED_GEAR` / `MARATHON_WALK` | 30 m / 4 s / 60 / 50 / 80 m |
+| `awards.ts` | `PACIFIST_LASTED` / `PACIFIST_SHOTS` | 40 s (and half the fight) / 30 |
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
@@ -1262,6 +1321,11 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
 ### Server
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly.
+- **Awards:** `Match` adds to each player's `Tally` as things happen, and calls `pickAwards`
+  (`awards.ts`) as the fight ends. The `done` phase lasts `doneSeconds(count)` (`shared.ts`).
+  Browsers work out which award is up from the state's `clock` (`awardAt`), and draw it as a
+  plain HTML overlay (`.nr-awards` in `style.css`) sized with `vmin`, so it fits a phone and a TV.
+  Bots are marked with `Match.bots` (set by `server.ts`), so people win ties.
 - **Test options:** `server.ts` passes `ctx.testOptions` through `testPicks` to `Match`. The
   lobby server only fills it in when test tools are on, and only with the manifest's own
   choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
@@ -1564,6 +1628,10 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   step by step (see "Keeping it fast").
 
 ## Known issues
+
+- **Awards** have tests (each award, picking, ties, solo games, the timing, and what the server
+  counts), carried over from Bonk Royale (#193, #196), but haven't been seen, heard or played in a
+  browser or on a laptop, or skipped with a controller.
 
 - **Ghosts** have tests (coming back, bots and solo games, floating speed and height, through
   walls, can't be hurt or win, the cooldown, the gift, the pie and its 8 s limit, pies on walls,
