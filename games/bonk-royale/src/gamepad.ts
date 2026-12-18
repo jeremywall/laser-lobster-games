@@ -8,8 +8,8 @@
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  * - Clicking the left stick (L3) sprints, until you stop moving, fire, aim or the bar runs out (see sprint.ts).
  * - D-pad up opens the dance wheel; with it open, d-pad up, right, down and left pick dances 1 to 4.
- * - As a ghost: ✕ held floats up and ○ held floats down, □ drops a gift (they slime players by flying into them), and
- *   L1 or R1 watches someone else (see ghost.ts).
+ * - As a ghost: ✕ held floats up and ○ held floats down, □ drops a gift (they slime players by flying into them). Ghosts
+ *   don't watch anyone (see ghost.ts).
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A,
  * Square is X, Triangle is Y, L1/R1 are LB/RB and L2/R2 are LT/RT.

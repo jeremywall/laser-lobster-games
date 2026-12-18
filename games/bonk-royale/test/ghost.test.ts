@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { groundAt } from '../src/arena.ts';
+import type { Arena } from '../src/arena.ts';
 import { cuesFor } from '../src/cues.ts';
 import {
-  floatGhost, GHOST_DELAY, GHOST_HIGH, GHOST_LOW, GHOST_SPEED, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, slimeCharge, touches,
+  floatGhost, mayWatch, GHOST_DELAY, GHOST_HIGH, GHOST_LOW, GHOST_SPEED, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, slimeCharge, touches,
 } from '../src/ghost.ts';
 import { pickAwards, AWARD_LOOKS, newTally } from '../src/awards.ts';
 import { Match } from '../src/match.ts';
@@ -216,13 +217,60 @@ function slimeFight() {
   return { match, a: who(match, 'a'), slimes, watch };
 }
 
+/** An arena with no hills, and one with a steep hill at the middle (r 20, h 10). */
+const flat = { hills: [] } as unknown as Arena;
+const hilly = { hills: [{ x: 0, z: 0, r: 20, h: 10 }] } as unknown as Arena;
+
+test('touches: on a hillside, a ghost uphill or downhill of a player reaches them, as on flat ground', () => {
+  const at = (x: number) => ({ x, y: groundAt(hilly, x, 0), z: 0 });
+  const p = at(10);
+  assert.ok(groundAt(hilly, 10.9, 0) - p.y < 0 && groundAt(hilly, 9.1, 0) - p.y > 0, 'the hill really slopes there');
+  for (const x of [10, 10.9, 9.1]) {
+    const g = { x, y: groundAt(hilly, x, 0) + GHOST_LOW, z: 0 };
+    assert.ok(touches(hilly, g, p, 0.75, HEIGHT), `a ghost floating low at x=${x} touches`);
+  }
+  assert.ok(!touches(hilly, { x: 10, y: p.y + 4, z: 0 }, p, 0.75, HEIGHT), 'still not if it floats well over their head');
+  // Mid-jump or on a roof (higher over the ground): a ghost floating up to them reaches too.
+  const jumping = { ...p, y: p.y + 1.5 };
+  assert.ok(touches(hilly, { x: 9.1, y: groundAt(hilly, 9.1, 0) + 2.5, z: 0 }, jumping, 0.75, HEIGHT));
+});
+
+test('a ghost slimes a player standing on a hillside, from uphill and from downhill', () => {
+  for (const side of [-1, 1]) {
+    const match = fight('a', 'b', 'c');
+    match.arena!.hills = [{ x: 0, z: 0, r: 20, h: 10 }];
+    put(match, 'a', -60, -60);
+    put(match, 'b', 10, 0);
+    put(match, 'c', 60, 60);
+    who(match, 'b').y = groundAt(match.arena!, 10, 0);
+    haunt(match, 'a');
+    const a = who(match, 'a');
+    Object.assign(a, { x: 10 + side * 0.9, z: 0 });
+    a.y = groundAt(match.arena!, a.x, 0) + GHOST_LOW;
+    const slimes: [string, string][] = [];
+    for (let i = 0; i < 10; i++) {
+      match.tick();
+      slimes.push(...match.view().slimes);
+    }
+    assert.ok(slimes.some(([g, v]) => g === 'a' && v === 'b'), `slimed from ${side < 0 ? 'uphill' : 'downhill'}`);
+  }
+});
+
+test('swap and watch presses do nothing as a ghost, or while one is on its way', () => {
+  assert.equal(mayWatch(true, false, 'play'), false, 'ghosts never watch');
+  assert.equal(mayWatch(true, false, 'done'), false);
+  assert.equal(mayWatch(false, false, 'play'), false, 'in the wait before the ghost comes, the camera stays put');
+  assert.equal(mayWatch(false, true, 'play'), true, 'alone, there is no ghost, so you watch');
+  assert.equal(mayWatch(false, false, 'done'), true, 'out but not a ghost, once the round is over');
+});
+
 test('touches: the ghost has to overlap them, across the ground and up and down', () => {
   const p = { x: 0, y: 0, z: 0 };
-  assert.ok(touches({ x: 0, y: GHOST_LOW, z: 0 }, p, 0.75, HEIGHT), 'at its lowest it reaches someone standing');
-  assert.ok(touches({ x: 1.2, y: 1, z: 0 }, p, 0.75, HEIGHT));
-  assert.ok(!touches({ x: 1.5, y: 1, z: 0 }, p, 0.75, HEIGHT), 'too far to the side');
-  assert.ok(!touches({ x: 0, y: HEIGHT + 0.1, z: 0 }, p, 0.75, HEIGHT), 'floating over their head');
-  assert.ok(!touches({ x: 0, y: -5, z: 0 }, p, 0.75, HEIGHT), 'under them');
+  assert.ok(touches(flat, { x: 0, y: GHOST_LOW, z: 0 }, p, 0.75, HEIGHT), 'at its lowest it reaches someone standing');
+  assert.ok(touches(flat, { x: 1.2, y: 1, z: 0 }, p, 0.75, HEIGHT));
+  assert.ok(!touches(flat, { x: 1.5, y: 1, z: 0 }, p, 0.75, HEIGHT), 'too far to the side');
+  assert.ok(!touches(flat, { x: 0, y: HEIGHT + 0.1, z: 0 }, p, 0.75, HEIGHT), 'floating over their head');
+  assert.ok(!touches(flat, { x: 0, y: -5, z: 0 }, p, 0.75, HEIGHT), 'under them');
 });
 
 test('a ghost flying into someone slimes them, and slime does no damage', () => {
