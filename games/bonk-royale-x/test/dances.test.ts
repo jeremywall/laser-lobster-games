@@ -6,6 +6,7 @@ import { createPerson } from '../src/models.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { DANCE_EARSHOT, DANCE_LOOP, danceMoves, DANCES, isDance, wheelPick } from '../src/dances.ts';
+import { newGait } from '../src/gait.ts';
 import { Match } from '../src/match.ts';
 import { MAX_HP } from '../src/shared.ts';
 
@@ -247,12 +248,15 @@ test('bots sometimes dance after a knockout, standing still, and when they win',
 
 test('after a dance the body goes back to its normal pose, as if it never danced', () => {
   setScene(new Scene(new NullEngine()));
-  const stance = { stride: 0.7, pace: 0.5, pitch: 0.2, weapon: 'smg' as const, airborne: false, hurt: 0 };
+  // Walking along, so standing still's breathing (which goes by the clock) doesn't show.
+  const gait = { ...newGait(), phase: 0.3, speed: 4.5, vz: 4.5, was: 4.5 };
+  const stance = { gait, pitch: 0.2, weapon: 'smg' as const, airborne: false, hurt: 0 };
   const turns = (body: ReturnType<typeof createPerson>) => {
     const out: number[] = [];
     // The body and its limbs (the pupils move on their own, so not those; the viking hat stands still).
     const add = (o: typeof body.group, depth: number) => {
-      out.push(...o.position.asArray(), ...o.rotation.asArray());
+      // -0 and 0 are the same turn (a sway times a sine that can be either side of 0).
+      out.push(...[...o.position.asArray(), ...o.rotation.asArray()].map((v) => v + 0));
       if (depth < 2) o.getChildren((n) => 'rotation' in n, true).forEach((c) => add(c as typeof o, depth + 1));
     };
     add(body.group, 0);
