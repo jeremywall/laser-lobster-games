@@ -231,7 +231,7 @@ test('a ghost flying into someone slimes them, and slime does no damage', () => 
   b.hp = 60;
   b.dance = 1;
   watch(0.5);
-  assert.deepEqual(slimes, [], 'nobody near');
+  assert.equal(slimes.length, 0, 'nobody near');
   // Fly straight at b, at its lowest.
   Object.assign(a, { x: 30, z: 26 });
   for (let i = 0; i < 40 && slimes.length === 0; i++) {
@@ -268,7 +268,7 @@ test('a ghost waits SLIME_COOLDOWN before it can slime anyone again', () => {
   slimes.length = 0;
   Object.assign(a, { x: -60, z: -60 });
   watch(SLIME_COOLDOWN - 0.3);
-  assert.deepEqual(slimes, []);
+  assert.equal(slimes.length, 0);
   watch(0.4);
   assert.deepEqual(slimes, [['a', 'c']]);
 });
@@ -287,7 +287,7 @@ test('nobody is slimed again, by any ghost, for SLIME_AGAIN', () => {
   Object.assign(a, { x: 0, z: 0 });
   Object.assign(e, { x: 30, y: GHOST_LOW, z: 30 });
   watch(SLIME_AGAIN - 0.3);
-  assert.deepEqual(slimes, []);
+  assert.equal(slimes.length, 0);
   watch(0.4);
   assert.deepEqual(slimes, [['d', 'b']]);
 });
@@ -297,7 +297,7 @@ test("ghosts don't slime other ghosts", () => {
   haunt(match, 'c');
   Object.assign(who(match, 'c'), { x: 0, y: GHOST_LOW, z: 0 });
   watch(0.5);
-  assert.deepEqual(slimes, []);
+  assert.equal(slimes.length, 0);
   assert.equal(a.tally.slimes, 0);
 });
 

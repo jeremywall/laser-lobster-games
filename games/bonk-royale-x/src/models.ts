@@ -460,6 +460,8 @@ export interface GhostModel {
   group: TransformNode;
   /** Bobs and wiggles. `time` is in seconds. */
   float(time: number): void;
+  /** Glows a brighter slime green while it's ready to slime someone, in its own colour while it recharges. */
+  ready(on: boolean): void;
 }
 
 /**
@@ -495,6 +497,19 @@ export function createGhost(color: string): GhostModel {
   part(body, ball, face, [0, 0.86, 0.6], [0.08, 0.1, 0.05]);
   for (const mesh of group.getChildMeshes()) caster(mesh, false);
   bakeEach(group);
+  // Ready to slime, its sheet and arms swap to one shared, brighter slime-green look.
+  let slimy = ghostLooks.get('slimy');
+  if (!slimy || slimy.getScene() !== scene()) {
+    const green = srgb(SLIME_GREEN);
+    slimy = pbr('ghost slimy', { color: Color3.Lerp(green, Color3.White(), 0.35).toLinearSpace(), rough: 0.4, alpha: 0.65 });
+    slimy.emissiveColor = green.toLinearSpace().scale(1.4);
+    slimy.disableDepthWrite = true;
+    slimy.freeze();
+    ghostLooks.set('slimy', slimy);
+  }
+  const own = glow;
+  const sheets = group.getChildMeshes().filter((mesh) => mesh.material === own);
+  let lit: boolean | null = null;
   return {
     group,
     float(time) {
@@ -502,20 +517,16 @@ export function createGhost(color: string): GhostModel {
       body.rotation.z = Math.sin(time * 1.6) * 0.06;
       wobble.rotation.y = Math.sin(time * 3) * 0.25;
     },
+    ready(on) {
+      if (on === lit) return;
+      lit = on;
+      for (const mesh of sheets) mesh.material = on ? slimy : own;
+    },
   };
 }
 
-/** A ghost's pie: a golden crust heaped with cream, glowing a little so it's easy to see coming. */
-export function createPie(): TransformNode {
-  const group = root('pie');
-  const tilt = pivot(group, 0, 0, 0);
-  tilt.rotation.x = -0.5;
-  part(tilt, rod, paint(0xd99a4e, 0.6, 0, 0.35), [0, 0, 0], [0.32, 0.1, 0.32]);
-  part(tilt, ball, paint(0xfffbf0, 0.35, 0, 0.45), [0, 0.06, 0], [0.3, 0.12, 0.3]);
-  part(tilt, ball, paint(0xff3b6b, 0.3, 0, 0.6), [0, 0.18, 0], [0.06, 0.06, 0.06]);
-  bakeEach(group);
-  return group;
-}
+/** Ghost slime's green: on a ghost ready to slime, on a slimed player's body, and splatted across their screen. */
+export const SLIME_GREEN = 0x5cff3a;
 
 /** The bounce pads' colour: a hot pink nothing else on the maps uses. */
 export const PAD_COLOR = 0xff3fc8;

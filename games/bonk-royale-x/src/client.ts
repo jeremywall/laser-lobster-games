@@ -21,8 +21,8 @@ import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
-  createGhost, createPie, createPigeon, createSasquatch,
-  createShip, createTargetMarker, createUfo, paint,
+  createGhost, createPigeon, createSasquatch,
+  createShip, createTargetMarker, createUfo, paint, SLIME_GREEN,
 } from './models.ts';
 import type { GhostModel, GunModel } from './models.ts';
 import { angleTo, clamp, EYE } from './physics.ts';
@@ -32,7 +32,7 @@ import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_R
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { GhostSelf, Self } from './self.ts';
-import { GHOST_EYE, PIE_SPLAT, trickCharge } from './ghost.ts';
+import { GHOST_EYE, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
 } from './kraken.ts';
@@ -211,6 +211,12 @@ function createActor(player: Player, look: number) {
   const glow = shapes.sphere(1.05, 16).mesh('shield flash', glowLook, root);
   glow.position.y = 0.95;
   glow.scaling.set(0.75, 1.05, 0.75);
+  // Slimed by a ghost: a coat of green goo for a moment, then a faint shimmer while ghosts can't slime them again.
+  const slimeLook = shine('slime coat', SLIME_GREEN, { alpha: 0 });
+  const slimeCoat = shapes.sphere(1.05, 16).mesh('slime coat', slimeLook, root);
+  slimeCoat.position.y = 0.95;
+  slimeCoat.scaling.set(0.68, 1, 0.68);
+  show(slimeCoat, false);
 
   let last: { x: number; z: number } | null = null;
   let stride = 0;
@@ -254,6 +260,10 @@ function createActor(player: Player, look: number) {
       show(label, nearby);
       glowLook.alpha = shieldFlash * 0.45;
       show(glow, shieldFlash > 0);
+      const slimed = view.alive ? view.slimed ?? 0 : 0;
+      const goo = slimed <= 0 ? 0 : isDripping(slimed) ? 0.5 : 0.1 + 0.07 * Math.sin(clockNow * 9);
+      slimeLook.alpha = goo;
+      show(slimeCoat, goo > 0);
       if (!emote || clockNow < noteAt) return false;
       noteAt = clockNow + NOTE_EVERY;
       return true;
@@ -268,6 +278,9 @@ function createActor(player: Player, look: number) {
     },
   };
 }
+
+/** Whether someone slimed, with this many seconds of protection left, is still dripping green. */
+const isDripping = (slimed: number) => slimed > SLIME_AGAIN - SLIME_DRIP;
 
 /** How many music notes can float about at once, and how long each lasts, in seconds. */
 const NOTE_POOL = 40;
@@ -1335,9 +1348,8 @@ export const game: ClientGame<State, Action> = {
     const effects = createEffects();
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i)]));
     const rocketModels = new Map<number, TransformNode>();
-    /** Everyone's ghost, made the first time they're one, with their name over it; and the ghosts' pies. */
+    /** Everyone's ghost, made the first time they're one, with their name over it. */
     const ghostModels = new Map<string, { model: GhostModel; label: Mesh }>();
-    const pieModels = new Map<number, TransformNode>();
     const dropModels = new Map<number, TransformNode>();
     // The surprise invasion. Aliens and lasers come and go, so their models are kept and reused.
     const spareUfos = Array.from({ length: MOST_UFOS }, () => {
@@ -1470,13 +1482,14 @@ export const game: ClientGame<State, Action> = {
     });
     const incoming = new IncomingFire();
     const pops = el('nr-pops', wrap);
-    // A ghost's trick: a ring that fills up until the next gift or pie is ready.
+    // A ghost's trick ring: it fills up until it can slime someone again, and says when the next gift's ready.
     const trickRing = el('nr-trick', wrap);
     el('nr-trick-icon', trickRing, 'span').textContent = '👻';
     const trickText = el('nr-trick-text', trickRing, 'span');
+    const giftText = el('nr-trick-gift', trickRing, 'span');
     trickRing.hidden = true;
-    // Cream across the screen when a ghost's pie hits you.
-    const cream = el('nr-cream', wrap);
+    // Green slime across the screen when a ghost flies into you.
+    const slimeSplat = el('nr-slime', wrap);
 
     const top = el('nr-top', wrap);
     const feed = el('nr-feed', top);
@@ -1758,11 +1771,12 @@ export const game: ClientGame<State, Action> = {
     /** When we came back as a ghost, in page time (ms): the banner says so for a few seconds. */
     let ghostSince = 0;
     const floating = () => !!ghostSelf && ghostMode === 'float';
-    /** When our next trick is ready, in page time (ms), and whether we've played its "ready" sound. */
-    let trickReadyAt = 0;
-    let trickRang = true;
-    /** When the cream from a pie slides off our screen, in page time (ms). */
-    let creamUntil = 0;
+    /** As a ghost, when we can next drop a gift and slime someone, in page time (ms), and whether we've played the slime's "ready" sound. */
+    let giftReadyAt = 0;
+    let slimeReadyAt = 0;
+    let slimeRang = true;
+    /** When the slime on our screen has dripped off, in page time (ms). */
+    let slimeUntil = 0;
     /** With easy controls: when Space went down (page time, ms, or -1), and until when a tap floats us up. */
     let spaceSince = -1;
     let tapRiseUntil = 0;
@@ -1811,7 +1825,7 @@ export const game: ClientGame<State, Action> = {
       }
       if (ghostSelf && latest?.phase === 'play') {
         // A ghost: swapping watches someone else, and jumping (or firing, see moveCamera) floats again.
-        if (press === 'gift' || (press === 'reload' && floating())) playTrick('gift');
+        if (press === 'gift' || (press === 'reload' && floating())) dropGift();
         else if (press === 'next' || press === 'prev') {
           ghostMode = 'watch';
           watchNext(press === 'prev' ? -1 : 1);
@@ -1847,12 +1861,12 @@ export const game: ClientGame<State, Action> = {
         }
       }
     }
-    /** A ghost's trick, if it's ready: drop a gift, or throw a pie the way we're looking. */
-    function playTrick(kind: 'gift' | 'pie') {
-      if (!floating() || latest?.phase !== 'play' || performance.now() < trickReadyAt) return;
-      send({ trick: kind });
+    /** As a ghost, drop a gift if one's ready. */
+    function dropGift() {
+      if (!floating() || latest?.phase !== 'play' || performance.now() < giftReadyAt) return;
+      send({ gift: true });
       // The server says when the next one's ready; until it does, don't send another.
-      trickReadyAt = performance.now() + 1000;
+      giftReadyAt = performance.now() + 1000;
     }
     function choose(i: number) {
       const mine = latest?.players.find((p) => p.id === me);
@@ -2347,6 +2361,8 @@ export const game: ClientGame<State, Action> = {
           state.phase === 'play' && dancing(state, at),
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
+        // Just slimed: green goo drips off them.
+        if (isDripping(p.slimed) && Math.random() < dt * 10) effects.sparks(at.x, at.y + 1.3, at.z, SLIME_GREEN, 1, 1);
         if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
           const from = actor.person.muzzle(new Vector3());
           effects.flame(from, new Vector3(...aimDirection(at.yaw, at.pitch)), 3);
@@ -2376,27 +2392,8 @@ export const game: ClientGame<State, Action> = {
         ghost.model.group.position.set(at.x, at.y, at.z);
         ghost.model.group.rotation.y = at.yaw;
         ghost.model.float(time + p.id.length);
+        ghost.model.ready(state.phase === 'play' && (mineNow ? now >= slimeReadyAt : p.slime <= 0));
         show(ghost.label, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE);
-      }
-
-      // Ghosts' pies, gliding between updates and spinning as they fly.
-      const pieing = new Set<number>();
-      for (const b of moment.b.pies) {
-        const a = moment.a.pies.find((v) => v[0] === b[0]) ?? b;
-        pieing.add(b[0]);
-        let model = pieModels.get(b[0]);
-        if (!model) {
-          model = createPie();
-          pieModels.set(b[0], model);
-        }
-        const t = Math.min(1, moment.t);
-        model.position.set(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t));
-        model.rotation.y = time * 6 + b[0];
-      }
-      for (const [id, model] of pieModels) {
-        if (pieing.has(id)) continue;
-        model.dispose();
-        pieModels.delete(id);
       }
 
       // Bounce pads: the mat squashes and springs back after a bounce, and the ring pulses.
@@ -2666,9 +2663,8 @@ export const game: ClientGame<State, Action> = {
       const pressed = firing && !wasFiring;
       wasFiring = firing;
       if (floating()) {
-        // A ghost looks out of its own eyes (or from behind it, in 3rd person), through walls and all. Fire throws a pie.
+        // A ghost looks out of its own eyes (or from behind it, in 3rd person), through walls and all.
         watchingSpot = null;
-        if (pressed) playTrick('pie');
         pulled = 0;
         camera.position.copyFrom(eye);
         if (behind) {
@@ -2781,30 +2777,37 @@ export const game: ClientGame<State, Action> = {
       wrap.classList.toggle('is-locked', controls.locked);
       lockHint.hidden = touch || easy || controls.pad || controls.locked || !(alive || ghosting) || !playing;
 
-      // A ghost's trick ring fills up until the next gift or pie is ready, and the touch buttons change to suit.
+      // A ghost's trick ring fills up until it can slime someone again, and says when the next gift's ready.
       const now = performance.now();
       trickRing.hidden = !ghosting;
       if (ghosting) {
-        const left = Math.max(0, trickReadyAt - now) / 1000;
+        const left = Math.max(0, slimeReadyAt - now) / 1000;
         const ready = left <= 0;
-        trickRing.style.setProperty('--charge', trickCharge(left).toFixed(3));
+        trickRing.style.setProperty('--charge', slimeCharge(left).toFixed(3));
         trickRing.classList.toggle('is-ready', ready);
-        setText(trickText, ready ? (controls.pad ? '□ 🎁  R2 🥧' : touch ? '🎁 or 🥧' : easy ? 'G 🎁  Enter 🥧' : 'G 🎁  Click 🥧') : String(Math.ceil(left)));
-        if (ready && !trickRang) {
-          trickRang = true;
-          sounds.play('trickReady');
+        setText(trickText, ready ? 'Slime!' : String(Math.ceil(left)));
+        const giftLeft = Math.max(0, giftReadyAt - now) / 1000;
+        const giftKey = controls.pad ? '□ ' : touch ? '' : 'G ';
+        setText(giftText, giftLeft <= 0 ? `${giftKey}🎁` : `🎁 ${Math.ceil(giftLeft)}`);
+        giftText.classList.toggle('is-ready', giftLeft <= 0);
+        if (ready && !slimeRang) {
+          slimeRang = true;
+          sounds.play('slimeReady');
         }
       }
       giftButton.hidden = downButton.hidden = !ghosting;
+      giftButton.classList.toggle('is-waiting', ghosting && now < giftReadyAt);
+      // A floating ghost has nothing to fire: it slimes people by flying into them.
+      fireButton.hidden = ghosting;
       danceButton.hidden = !canDance();
       setText(jumpButton, ghosting ? 'Up' : 'Jump');
-      setText(fireButton, ghosting ? '🥧 Pie' : 'Fire');
       setText(swapButton, ghostSelf && state.phase === 'play' ? 'Watch' : 'Swap');
-      // A pie's cream covers the screen and blurs the view for a moment, then slides off.
-      const creamy = clamp((creamUntil - now) / (PIE_SPLAT * 1000), 0, 1);
-      const covered = creamy > 0 ? Math.min(1, creamy * 2.5).toFixed(2) : '0';
-      if (cream.style.opacity !== covered) cream.style.opacity = covered;
-      const blur = creamy > 0 ? `blur(${(creamy * 6).toFixed(1)}px)` : '';
+      // Slime covers the screen and blurs the view for a moment, then drips off.
+      const slimy = clamp((slimeUntil - now) / (SLIME_SPLAT * 1000), 0, 1);
+      const covered = slimy > 0 ? Math.min(1, slimy * 2.5).toFixed(2) : '0';
+      if (slimeSplat.style.opacity !== covered) slimeSplat.style.opacity = covered;
+      slimeSplat.style.setProperty('--drip', (1 - slimy).toFixed(3));
+      const blur = slimy > 0 ? `blur(${(slimy * 6).toFixed(1)}px)` : '';
       if (canvas.style.filter !== blur) canvas.style.filter = blur;
 
       bars.hidden = !alive;
@@ -2842,10 +2845,10 @@ export const game: ClientGame<State, Action> = {
           return controls.pad ? '✕ or R2 floats again, L1 and R1 watch someone else.' : touch ? 'Jump floats again, Watch for someone else.'
             : 'Space or Fire floats again, Q and E watch someone else.';
         }
-        if (controls.pad) return 'Left stick floats, ✕ up, ○ down. R2 throws a pie, □ drops a gift, R1 watches.';
-        if (easy) return 'Up and down float, left and right turn. Tap Space to rise, hold it to sink. Enter throws a pie, G drops a gift, E watches.';
-        if (touch) return 'Left thumb floats, Up and Down rise and sink. 🥧 throws a pie, 🎁 drops a gift, Watch watches.';
-        return 'WASD floats, Space up, C or Shift down. Click throws a pie, G drops a gift, E watches.';
+        if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift, R1 watches.';
+        if (easy) return 'Up and down float, left and right turn. Tap Space to rise, hold it to sink. Fly into players to slime them. G drops a gift, E watches.';
+        if (touch) return 'Left thumb floats, Up and Down rise and sink. Fly into players to slime them. 🎁 drops a gift, Watch watches.';
+        return 'WASD floats, Space up, C or Shift down. Fly into players to slime them. G drops a gift, E watches.';
       }
       if (state.phase !== 'play' || !self) return '';
       return state.clock > GAME_SECONDS - 15 ? 'Grab weapons and gear! Stay inside the zone.' : '';
@@ -3095,26 +3098,25 @@ export const game: ClientGame<State, Action> = {
           if (state.ufos.length > 0 && before.ufos.length === 0) {
             showToast(state.ufos.length === 1 ? '👽 UFO incoming!' : `👽 ${state.ufos.length} UFOs incoming!`);
           }
-          // Pies: cream all over whoever they hit, and a splat where they miss.
-          for (const [by, on] of state.splats) {
+          // Slime: a splash of green goo on whoever a ghost flew into, and all over their screen.
+          for (const [by, on] of state.slimes) {
             const p = state.players.find((q) => q.id === on);
-            if (p) effects.sparks(p.x, p.y + 1.4, p.z, 0xfffbf0, 14, 4);
+            if (p) effects.sparks(p.x, p.y + 1.4, p.z, SLIME_GREEN, 16, 4);
             if (on === me) {
-              creamUntil = now + PIE_SPLAT * 1000;
-              showToast(`🥧 Splat! ${nameOf(by)}'s ghost got you with a pie!`);
+              slimeUntil = now + SLIME_SPLAT * 1000;
+              showToast(`🟢 Slimed! ${nameOf(by)}'s ghost flew right into you!`);
             } else if (by === me) {
-              showToast(`🥧 You pied ${nameOf(on)}!`);
+              showToast(`👻 Slimed ${nameOf(on)}!`);
             }
           }
-          for (const [x, y, z] of state.misses) effects.sparks(x, y, z, 0xfffbf0, 8, 3);
-          for (const [who, kind] of state.tricks) {
+          for (const who of state.gifts) {
             const p = state.players.find((q) => q.id === who);
-            if (kind === 'gift' && p) effects.sparks(p.x, p.y + 0.8, p.z, 0xc77dff, 12, 3);
+            if (p) effects.sparks(p.x, p.y + 0.8, p.z, 0xc77dff, 12, 3);
             // X: the gift lights up the ground round it in a soft purple, with one of the flash lights that are always there.
-            if (kind === 'gift' && p) effects.glow(p.x, p.y + 0.8, p.z, 12, 8, 0.5, 0xc77dff);
-            if (kind === 'gift' && who === me) showToast('🎁 You dropped a gift of health!');
+            if (p) effects.glow(p.x, p.y + 0.8, p.z, 12, 8, 0.5, 0xc77dff);
+            if (who === me) showToast('🎁 You dropped a gift of health!');
           }
-          if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Float about and play tricks");
+          if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Fly into players to slime them");
           // A dance starting: a burst of music notes over them.
           for (const [who] of state.dances) {
             const p = state.players.find((q) => q.id === who);
@@ -3156,7 +3158,7 @@ export const game: ClientGame<State, Action> = {
             ghostSince = now;
             watching = null;
             slack = { x: 0, y: 0, z: 0 };
-            trickRang = true;
+            slimeRang = true;
           } else if (!haunting && ghostSelf) {
             ghostSelf = null;
           } else if (ghostSelf) {
@@ -3167,12 +3169,11 @@ export const game: ClientGame<State, Action> = {
             slack.z += z - ghostSelf.body.z;
           }
           if (mine.ghost) {
-            // We may have just used it, so wait for the server to say when it's ready again.
-            const ready = now + mine.trick * 1000;
-            if (mine.trick > 0 || now >= trickReadyAt) {
-              if (mine.trick > 0) trickRang = false;
-              trickReadyAt = ready;
-            }
+            // We may have just dropped a gift, so wait for the server to say when the next one's ready.
+            if (mine.gift > 0 || now >= giftReadyAt) giftReadyAt = now + mine.gift * 1000;
+            // Slime recharges after we fly into someone, which only the server knows.
+            if (mine.slime > 0 && now >= slimeReadyAt) slimeRang = false;
+            slimeReadyAt = now + mine.slime * 1000;
           }
           if (mine.weapon !== serverWeapon) {
             // Picking up a new weapon switches to it.

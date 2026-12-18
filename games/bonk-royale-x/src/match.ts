@@ -37,10 +37,7 @@ import {
 import type { Chicken, Egg } from './chickens.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
-import {
-  floatGhost, GHOST_COOLDOWN, GHOST_DELAY, GHOST_EYE, ghostStart, GIFT_HEAL, PIE_AGAIN, PIE_LASTS, PIE_RADIUS, PIE_SPEED,
-} from './ghost.ts';
-import type { Trick } from './ghost.ts';
+import { floatGhost, GHOST_DELAY, ghostStart, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, touches } from './ghost.ts';
 import { newTally, pickAwards } from './awards.ts';
 import type { Award, Tally } from './awards.ts';
 import { clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, WALK_SPEED } from './physics.ts';
@@ -131,18 +128,16 @@ export interface Fighter extends Body, Flight {
   ghostAt: number;
   /** As a ghost: -1 floating down, 1 floating up. */
   rise: number;
-  /** As a ghost, when their next trick is ready. */
-  trickAt: number;
-  /** Pies can't hit them again until then. */
-  pieSafe: number;
+  /** As a ghost, when they can next drop a gift, and when they can next slime someone. */
+  giftAt: number;
+  slimeAt: number;
+  /** Ghosts can't slime them again until then. */
+  slimeSafe: number;
   /** What they did this fight, for the awards at the end (see awards.ts). */
   tally: Tally;
   /** The dance they're doing (1 to DANCES.length, see dances.ts), or 0. */
   dance: number;
 }
-
-/** A ghost's pie, flying in a straight line until it hits someone or something. */
-export interface Pie { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
 /** Something left lying about. It falls (slowly in low gravity) until it lands, then stays put. */
@@ -279,8 +274,6 @@ export class Match {
   readonly bots = new Set<string>();
   /** The round's funny awards, picked when the fight ends. */
   awards: Award[] = [];
-  /** Ghosts' pies in the air. */
-  pies: Pie[] = [];
   now = 0;
   /** When this tick was due, in ms since the round began. Set by the server; tests leave it at 0. */
   madeAt = 0;
@@ -308,12 +301,11 @@ export class Match {
   private cracks: [number, number, number][] = [];
   private puffs: [number, number, number][] = [];
   private flapped = false;
-  /** Pies that hit someone this tick, ones that splatted on something, and ghosts' tricks. */
-  private splats: [string, string][] = [];
-  private misses: [number, number, number][] = [];
-  private tricks: [string, Trick][] = [];
-  /** Tricks played since the last tick, which go out with the next one. */
-  private played: [string, Trick][] = [];
+  /** Who ghosts slimed this tick ([ghost, who]), and the ghosts who dropped a gift. */
+  private slimes: [string, string][] = [];
+  private gifts: string[] = [];
+  /** Gifts dropped since the last tick, which go out with the next one. */
+  private gifted: string[] = [];
   /** Dances started since the last tick, which go out with the next one. */
   private danced: [string, number][] = [];
   private dances: [string, number][] = [];
@@ -335,7 +327,7 @@ export class Match {
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
-      washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, trickAt: 0, pieSafe: 0, tally: newTally(), dance: 0,
+      washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -369,23 +361,15 @@ export class Match {
     if (p?.alive) p.jump = true;
   }
 
-  /** A ghost's trick: drop a gift right below it, or throw a pie the way it's facing. One every GHOST_COOLDOWN. */
-  trick(id: string, kind: Trick): void {
+  /** A ghost drops a gift of health right below it. One every GIFT_COOLDOWN. */
+  gift(id: string): void {
     const p = this.find(id);
-    if (!p?.ghost || this.phase !== 'play' || this.now < p.trickAt - 1e-6) return;
-    p.trickAt = this.now + GHOST_COOLDOWN;
-    this.played.push([id, kind]);
-    if (kind === 'gift') {
-      p.tally.gifts++;
-      // It falls to the ground, or a roof, below.
-      this.drops.push({ id: this.nextId++, kind: 'gift', x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
-      return;
-    }
-    const [dx, dy, dz] = aimDirection(p.yaw, p.pitch);
-    this.pies.push({
-      id: this.nextId++, owner: id, x: p.x, y: p.y + GHOST_EYE, z: p.z, vx: dx * PIE_SPEED, vy: dy * PIE_SPEED, vz: dz * PIE_SPEED,
-      until: this.now + PIE_LASTS,
-    });
+    if (!p?.ghost || this.phase !== 'play' || this.now < p.giftAt - 1e-6) return;
+    p.giftAt = this.now + GIFT_COOLDOWN;
+    this.gifted.push(id);
+    p.tally.gifts++;
+    // It falls to the ground, or a roof, below.
+    this.drops.push({ id: this.nextId++, kind: 'gift', x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
   }
 
   /**
@@ -454,10 +438,9 @@ export class Match {
     this.puffs = [];
     this.flapped = false;
     this.looted = null;
-    this.splats = [];
-    this.misses = [];
-    this.tricks = this.played;
-    this.played = [];
+    this.slimes = [];
+    this.gifts = this.gifted;
+    this.gifted = [];
     this.dances = this.danced;
     this.danced = [];
 
@@ -494,7 +477,6 @@ export class Match {
       this.phaseEnds = this.now + GAME_SECONDS;
     } else if (this.phase === 'play') {
       this.phase = 'done';
-      this.pies = [];
       this.placeSurvivors();
       for (const p of this.players) if (p.alive) p.tally.lasted = this.playTime;
       this.awards = pickAwards(this.players.map((p) => ({
@@ -622,42 +604,27 @@ export class Match {
 
   // --- Ghosts ---
 
-  /** Brings knocked-out players back as ghosts when it's time, and flies their pies. */
+  /**
+   * Brings knocked-out players back as ghosts when it's time, and slimes anyone a ready ghost
+   * touches who hasn't been slimed lately. Slime does no damage: it only splats their screen.
+   */
   private haunt(): void {
     const arena = this.arena!;
     for (const p of this.players) {
       if (p.alive || p.ghost || this.now < p.ghostAt - 1e-6) continue;
-      Object.assign(p, ghostStart(arena, p), { ghost: true, vy: 0, gliding: false, shove: [0, 0], move: [0, 0], rise: 0, trickAt: this.now });
+      Object.assign(p, ghostStart(arena, p), {
+        ghost: true, vy: 0, gliding: false, shove: [0, 0], move: [0, 0], rise: 0, giftAt: this.now, slimeAt: this.now,
+      });
     }
-    for (const pie of [...this.pies]) {
-      const speed = Math.hypot(pie.vx, pie.vy, pie.vz) || 1;
-      const dir: [number, number, number] = [pie.vx / speed, pie.vy / speed, pie.vz / speed];
-      const step = speed * DT;
-      // It hits the first person in its way who hasn't been pied lately, unless a wall or the ground is nearer.
-      let reach = rayHit(arena, pie.x, pie.y, pie.z, dir[0], dir[1], dir[2], step);
-      let victim: Fighter | null = null;
-      for (const p of this.players) {
-        if (!p.alive || p.id === pie.owner || p.pieSafe > this.now) continue;
-        const at = hitPerson([pie.x, pie.y, pie.z], dir, [p.x, p.y, p.z], HEIGHT, HIT_RADIUS + PIE_RADIUS);
-        if (at !== null && at <= reach) {
-          reach = at;
-          victim = p;
-        }
-      }
-      const [x, y, z] = [pie.x + dir[0] * reach, pie.y + dir[1] * reach, pie.z + dir[2] * reach];
-      if (victim) {
-        victim.pieSafe = this.now + PIE_AGAIN;
-        victim.dance = 0;
-        this.splats.push([pie.owner, victim.id]);
-        const thrower = this.find(pie.owner);
-        if (thrower) thrower.tally.pies++;
-      } else if (reach < step - 1e-6 || this.now >= pie.until) {
-        this.misses.push([round(x), round(y), round(z)]);
-      } else {
-        Object.assign(pie, { x, y, z });
-        continue;
-      }
-      this.pies.splice(this.pies.indexOf(pie), 1);
+    for (const g of this.players) {
+      if (!g.ghost || this.now < g.slimeAt - 1e-6) continue;
+      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(g, p, HIT_RADIUS, HEIGHT));
+      if (!victim) continue;
+      g.slimeAt = this.now + SLIME_COOLDOWN;
+      g.tally.slimes++;
+      victim.slimeSafe = this.now + SLIME_AGAIN;
+      victim.dance = 0;
+      this.slimes.push([g.id, victim.id]);
     }
   }
 
@@ -1635,7 +1602,9 @@ export class Match {
         seen: p.seen,
         washed: p.washed,
         ghost: p.ghost,
-        trick: p.ghost ? round(Math.max(0, p.trickAt - this.now)) : 0,
+        gift: p.ghost ? round(Math.max(0, p.giftAt - this.now)) : 0,
+        slime: p.ghost ? round(Math.max(0, p.slimeAt - this.now)) : 0,
+        slimed: p.alive ? round(Math.max(0, p.slimeSafe - this.now)) : 0,
         dance: p.dance,
       })),
       zone: this.arena && this.zone(),
@@ -1689,10 +1658,8 @@ export class Match {
       eggs: this.eggs.map((e) => [e.id, round(e.x), round(e.y), round(e.z), round(Math.max(0, e.popAt - this.now))]),
       cracks: this.cracks,
       puffs: this.puffs,
-      pies: this.pies.map((pie) => [pie.id, round(pie.x), round(pie.y), round(pie.z)]),
-      splats: this.splats,
-      misses: this.misses,
-      tricks: this.tricks,
+      slimes: this.slimes,
+      gifts: this.gifts,
       // Only dances still going: one stopped in the same tick it started isn't worth a tune.
       dances: this.dances.filter(([id, dance]) => this.find(id)?.dance === dance),
       awards: this.phase === 'done' ? this.awards : [],

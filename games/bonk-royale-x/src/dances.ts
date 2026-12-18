@@ -2,7 +2,7 @@
  * Dance emotes: short cartoon dances anyone can do to show off, celebrate or tease, during the
  * fight and on the end-of-round screen.
  *
- * A dance loops until you move, jump, get hit (or pied), or pick another one. You can't shoot
+ * A dance loops until you move, jump, get hit (or slimed), or pick another one. You can't shoot
  * while dancing. The server passes each dance on to everyone (PlayerView.dance, and
  * State.dances for the moment one starts), so every screen shows the same dance.
  *

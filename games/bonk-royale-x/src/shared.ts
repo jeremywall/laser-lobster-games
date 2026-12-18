@@ -115,8 +115,12 @@ export interface PlayerView {
   washed: number;
   /** Knocked out and back as a ghost, floating about (see ghost.ts). Never `alive`. */
   ghost: boolean;
-  /** As a ghost, seconds until their next trick (a gift or a pie) is ready: 0 when it is. */
-  trick: number;
+  /** As a ghost, seconds until they can next drop a gift: 0 when they can. */
+  gift: number;
+  /** As a ghost, seconds until they can next slime someone: 0 when they can (and they glow brighter green). */
+  slime: number;
+  /** Still in, seconds until ghosts can slime them again: 0 when they can. They drip, then shimmer, meanwhile. */
+  slimed: number;
   /** The dance they're doing (1 to DANCES.length, see dances.ts), or 0. */
   dance: number;
 }
@@ -265,14 +269,10 @@ export interface State {
   cracks: [number, number, number][];
   /** Chickens that vanished in a puff of feathers this tick: [x, y, z]. */
   puffs: [number, number, number][];
-  /** Ghosts' pies in the air: [id, x, y, z]. */
-  pies: [number, number, number, number][];
-  /** Pies that hit someone this tick: [ghost who threw it, who it hit]. Their screen is covered in cream for PIE_SPLAT. */
-  splats: [string, string][];
-  /** Pies that missed and splatted on something this tick: [x, y, z]. */
-  misses: [number, number, number][];
-  /** Ghosts' tricks this tick: [ghost, 'gift' or 'pie']. */
-  tricks: [string, 'gift' | 'pie'][];
+  /** Ghosts that slimed someone this tick: [ghost, who]. Their screen is covered in slime for SLIME_SPLAT. */
+  slimes: [string, string][];
+  /** Ghosts that dropped a gift this tick. */
+  gifts: string[];
   /** Dances that started this tick: [who, dance]. Everyone near hears a little tune and sees a burst of music notes. */
   dances: [string, number][];
   /** The round's funny awards, once it's `done` (see awards.ts); empty before then. */
@@ -298,8 +298,8 @@ export type Action =
     /** As a ghost: -1 floats down, 1 floats up. */
     rise?: number;
   }
-  /** As a ghost: drop a gift, or throw a pie the way you're facing. */
-  | { trick: 'gift' | 'pie' }
+  /** As a ghost: drop a gift. */
+  | { gift: true }
   | { press: 'jump' }
   /** Start a dance (1 to DANCES.length, see dances.ts), or 0 to stop. */
   | { dance: number }
