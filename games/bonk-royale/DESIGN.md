@@ -268,7 +268,8 @@ light above it so you can spot it from far away. Pads show on the minimap as pin
 - **The parachute** opens by itself just before the top, once you're rising slower than 3 units a
   second (`CHUTE_OPENS`). It's the drop's parachute: you fall no faster than 7 a second
   (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
-  5–6 s in the air, so you can glide 40–50 units, straight over buildings, fences and trees.
+  5–6 s in the air, so you can glide 40–50 units, straight over buildings and fences. Come down onto a tree and you land on its top (see
+  "Tree tops").
 - **The parachute's look** (`chute.ts`, the same in both games): a squashed dome with four white
   cords, each running from a point on the dome's rim (2.1 out, y 4.7) down to the player's harness
   (0.3 out, y 1.4). `cordBetween` works each cord's length, middle and turn from its two ends.
@@ -1522,6 +1523,35 @@ what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena
   where it's drawn (`rayHit`). The eave's underside is open: shots pass under it.
 - **Drawing:** the shingles are drawn from both sides, so no roof is ever see-through.
 
+## Tree tops
+
+Every tree has a flat round top you can land on from above (`crownTop` and `crownRadius` in
+`arena.ts`, beside `trunkRadius` and `trunkHeight`). It's sized to the tree models in `world.ts`,
+so you stand on the leaves, and scales with the tree's size. At size 1:
+
+| Tree | Top (up from its foot) | Radius |
+|---|---|---|
+| Leafy | 6.2 (the top of the big crown ball) | 1.6 |
+| Pine | 6.5 (the top tier, below the point) | 1.0 |
+| Palm | 6.1 (the middle of the fronds) | 1.5 |
+
+- **Landing:** come down onto a top (from the drop's parachute, a pad's glide, or falling off
+  something higher) and you stop on it, the same as a box's top or a roof. Landing packs the
+  parachute away, with no damage.
+- **Only from above:** a top only catches you once you're already at or above it (within 0.3, as
+  box tops). Walking into a tree or jumping beside one still only meets the trunk.
+- **Up there** you can walk, turn, aim, shoot, sprint, slide and jump. Once your middle goes past
+  the top's radius you fall to the ground (no fall damage, no ledge-grab). A slide off the edge
+  carries you off like a slide off a roof, and you can jump from tree to tree if you can make it.
+- **People only:** tree tops are a floor for players and bots (`floorAt(..., crowns)`, passed by
+  `stepFlight` and people's `isGrounded`). Chickens, gnomes, aliens, the sasquatch, zoo animals and
+  dropped loot fall straight through the leaves to the ground, so loot never sticks out of reach.
+- **Bots** don't aim for trees. One that lands on a tree walks off it the way it walks off a roof:
+  `findWay` looks at head height, above the trunk, so the trunk below never blocks it.
+- **Shots:** leaves still don't stop bullets (`rayHit` only knows trunks), so someone up a tree
+  can be seen (`canSee`) and shot as usual, and can shoot back.
+- **The tsunami** doesn't reach a tree top: it's well above the water.
+
 ## Quality levels
 
 How much the game draws (`quality.ts`), so it looks its best on a strong computer and still runs
@@ -1663,6 +1693,7 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `PICKUP_COUNT` | 160 |
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
+| `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
 | `arena.ts` | `HILLS` (how many / radius) | Island 9 / 26–50, Forest 16 / 26–58; none on the City or Suburbs |
 | `arena.ts` | `HILL_STEEP` / `HILL_APART` | height is 0.1–0.19 of the radius / middles at least 0.7 of their radii added together apart |
 | `arena.ts` | `HILL_BEACH` / `HILL_EDGE` | 8 inside the Island's grass / 12 inside the Forest's edge |
