@@ -255,7 +255,8 @@ test('after a dance the body goes back to its normal pose, as if it never danced
     const out: number[] = [];
     // The body and its limbs (the pupils move on their own, so not those; the viking hat stands still).
     const add = (o: typeof body.group, depth: number) => {
-      out.push(...o.position.asArray(), ...o.rotation.asArray());
+      // -0 and 0 are the same turn (a sway times a sine that can be either side of 0).
+      out.push(...[...o.position.asArray(), ...o.rotation.asArray()].map((v) => v + 0));
       if (depth < 2) o.getChildren((n) => 'rotation' in n, true).forEach((c) => add(c as typeof o, depth + 1));
     };
     add(body.group, 0);

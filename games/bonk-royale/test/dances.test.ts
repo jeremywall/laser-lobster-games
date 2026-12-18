@@ -253,7 +253,8 @@ test('after a dance the body goes back to its normal pose, as if it never danced
     const out: number[] = [];
     // The body and its limbs (the pupils move on their own, so not those; the viking hat stands still).
     const add = (o: THREE.Object3D, depth: number) => {
-      out.push(...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z);
+      // -0 and 0 are the same turn (a sway times a sine that can be either side of 0).
+      out.push(...[...o.position.toArray(), o.rotation.x, o.rotation.y, o.rotation.z].map((v) => v + 0));
       if (depth < 2) o.children.forEach((c) => add(c, depth + 1));
     };
     add(body.group, 0);
