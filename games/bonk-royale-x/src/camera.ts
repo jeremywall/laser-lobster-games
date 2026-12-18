@@ -1,38 +1,95 @@
 /**
- * The 3rd-person view: the camera sits behind you and over your right shoulder, and looks at a
- * spot along your aim, so the crosshair in the middle still lands about where your shots go.
+ * The 3rd-person view: the camera sits behind you and over your right shoulder, and looks the
+ * same way you aim. You stand left of the middle and low on the screen, so the crosshair in the
+ * middle is clear.
+ *
+ * The crosshair is where you shoot: `crosshairAim` casts a ray from the camera through the
+ * middle of the screen to the first thing it meets, and you aim from your eyes at that spot. If
+ * something between your eyes and that spot is in the way (you're behind cover the camera sees
+ * over), `blockedShot` says so, and the shot hits the cover.
  *
  * Plain numbers only, so the tests can run it without a browser.
  */
 import { aimDirection } from './shared.ts';
 
-/** How far behind your eyes the camera sits. */
-export const THIRD_BACK = 4.3;
-/** How far it sits over your right shoulder. */
-export const THIRD_SIDE = 0.55;
+type Point = { readonly x: number; readonly y: number; readonly z: number };
+
+/** How far behind your eyes the camera sits, along your aim. */
+export const THIRD_BACK = 3.2;
+/** How far it sits over your right shoulder, across the view. */
+export const THIRD_SIDE = 1.0;
 /**
- * How far above your eyes: high enough to look over your own head, so you sit in the lower part
- * of the screen and can see the ground ahead and people behind low cover.
+ * How far above your eyes, up the view: enough to see the ground and pickups ahead, and people
+ * behind low cover, but low enough to read as over the shoulder.
  */
-export const THIRD_UP = 1.3;
-/** The camera looks at the spot this far along your aim, where the crosshair is spot on. */
-export const THIRD_FOCUS = 28;
+export const THIRD_UP = 0.7;
+/** Aiming (holding the right mouse button, Z or L2), the camera moves in to this far behind your eyes... */
+export const AIM_BACK = 1.9;
+/** ...this far over your shoulder... */
+export const AIM_SIDE = 0.8;
+/** ...and this far above your eyes. */
+export const AIM_UP = 0.45;
+/** The crosshair's ray looks this far for something to land on. Past it, you aim at a spot this far out. */
+export const CROSSHAIR_FAR = 400;
 /** The camera stays this far in front of a wall or the ground behind you. */
 export const THIRD_GAP = 0.3;
 /** Closer than this, the camera would be inside your head, so your body isn't drawn. */
 export const THIRD_INSIDE = 0.9;
 
-/** Where the camera sits, from your eyes, aiming this way: [x, y, z]. */
-export function shoulderOffset(yaw: number, pitch: number): [number, number, number] {
-  const [fx, fy, fz] = aimDirection(yaw, pitch);
-  // Your right, across the ground.
-  const rx = -Math.cos(yaw);
-  const rz = Math.sin(yaw);
-  return [
-    -fx * THIRD_BACK + rx * THIRD_SIDE,
-    -fy * THIRD_BACK + THIRD_UP,
-    -fz * THIRD_BACK + rz * THIRD_SIDE,
-  ];
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/**
+ * Where the camera sits, from your eyes, aiming this way: [x, y, z]. It's fixed to the view, so
+ * looking down swings it up and over you, looking up swings it down behind you, and you stay in
+ * the same spot on the screen. `zoom` is how far in it's moved for aiming, 0 to 1, and `side`
+ * is 1 over your right shoulder and -1 over your left (or anything between, while it swaps).
+ */
+export function shoulderOffset(yaw: number, pitch: number, zoom = 0, side = 1): [number, number, number] {
+  return viewPoint(
+    { x: 0, y: 0, z: 0 }, yaw, pitch,
+    mix(THIRD_SIDE, AIM_SIDE, zoom) * side, mix(THIRD_UP, AIM_UP, zoom), -mix(THIRD_BACK, AIM_BACK, zoom),
+  );
+}
+
+/**
+ * How far along a ray (from a point, in a direction) it first meets something, or `far` if it
+ * meets nothing.
+ */
+export type RayHit = (from: readonly [number, number, number], dir: readonly [number, number, number], far: number) => number;
+
+/** Which way to aim from your eyes, the spot the crosshair is on, and how far your eyes are from it. */
+export interface Aim {
+  yaw: number;
+  pitch: number;
+  point: [number, number, number];
+  reach: number;
+}
+
+/**
+ * Which way to aim from your `eye` so the shot lands where the crosshair is: the middle of the
+ * view from a camera at `cam`, looking along `yaw` and `pitch`. The ray starts level with your
+ * eyes, so nothing between the camera and you (a wall at your back) is ever aimed at.
+ */
+export function crosshairAim(eye: Point, cam: Point, yaw: number, pitch: number, hit: RayHit, far = CROSSHAIR_FAR): Aim {
+  const d = aimDirection(yaw, pitch);
+  const start = Math.max(0, (eye.x - cam.x) * d[0] + (eye.y - cam.y) * d[1] + (eye.z - cam.z) * d[2]);
+  const from: [number, number, number] = [cam.x + d[0] * start, cam.y + d[1] * start, cam.z + d[2] * start];
+  const t = start + hit(from, d, far);
+  const point: [number, number, number] = [cam.x + d[0] * t, cam.y + d[1] * t, cam.z + d[2] * t];
+  const ax = point[0] - eye.x, ay = point[1] - eye.y, az = point[2] - eye.z;
+  const reach = Math.hypot(ax, ay, az);
+  // Right up against something, there's no telling which way: aim along the view.
+  if (reach < 0.05) return { yaw, pitch, point, reach };
+  return { yaw: Math.atan2(ax, az), pitch: Math.asin(Math.max(-1, Math.min(1, ay / reach))), point, reach };
+}
+
+/** A shot from your eyes stops this much short of the crosshair's spot before it counts as blocked. */
+export const BLOCKED_SLACK = 0.25;
+
+/** Whether a shot from your `eye` along `aim` hits something well before the spot the crosshair is on. */
+export function blockedShot(eye: Point, aim: Aim, hit: RayHit): boolean {
+  if (aim.reach <= BLOCKED_SLACK) return false;
+  return hit([eye.x, eye.y, eye.z], aimDirection(aim.yaw, aim.pitch), aim.reach) < aim.reach - BLOCKED_SLACK;
 }
 
 /**
