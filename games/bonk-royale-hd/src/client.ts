@@ -2877,6 +2877,8 @@ export const game: ClientGame<State, Action> = {
           for (const [who, kind] of state.tricks) {
             const p = state.players.find((q) => q.id === who);
             if (kind === 'gift' && p) effects.sparks(p.x, p.y + 0.8, p.z, 0xc77dff, 12, 3);
+            // HD: the gift lights up the ground round it in a soft purple, with one of the flash lights that are always there.
+            if (kind === 'gift' && p) effects.glow(p.x, p.y + 0.8, p.z, 12, 8, 0.5, 0xc77dff);
             if (kind === 'gift' && who === me) showToast('🎁 You dropped a gift of health!');
           }
           if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Float about and play tricks");

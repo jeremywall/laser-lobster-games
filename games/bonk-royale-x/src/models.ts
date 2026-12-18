@@ -430,6 +430,9 @@ const sheet = (() => {
   return g.computeNormals();
 })();
 
+/** X: how brightly the glints in a ghost's eyes shine: brighter than white, so they twinkle in the bloom. */
+const GLINT = 2;
+
 /** One see-through glowing look for each player colour, shared by all its ghosts' parts. */
 const ghostLooks = new Map<string, PBRMaterial>();
 
@@ -466,7 +469,7 @@ export function createGhost(color: string): GhostModel {
   part(wobble, sheet, glow, [0, 0, 0], [1.5, 1.6, 1.5]);
   for (const side of [-1, 1]) {
     part(body, ball, face, [side * 0.17, 1.12, 0.55], [0.1, 0.15, 0.06]);
-    part(body, ball, paint(0xffffff, 0.2, 0, 1), [side * 0.15, 1.16, 0.6], [0.035, 0.035, 0.02]);
+    part(body, ball, paint(0xffffff, 0.2, 0, GLINT), [side * 0.15, 1.16, 0.6], [0.035, 0.035, 0.02]);
     part(body, capsule, glow, [side * 0.66, 0.75, 0.08], [0.1, 0.18, 0.1], [0.4, 0, side * 0.9]);
   }
   part(body, ball, face, [0, 0.86, 0.6], [0.08, 0.1, 0.05]);
