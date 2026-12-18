@@ -4,6 +4,8 @@ import { DISCO_BPM } from './disco.ts';
 import { bakeEach, caster, Geo, hsl, moving, part, paint, pbr, pivot, scene, shapes, shine, show, srgb, toWorld } from './engine.ts';
 import type { Vec } from './engine.ts';
 import type { Moves } from './dances.ts';
+import { bodyPose, legPose, stepping } from './gait.ts';
+import type { Gait } from './gait.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 export { paint } from './engine.ts';
@@ -131,10 +133,11 @@ export interface PersonModel {
   /**
    * `dance` is 0 to 1: how much they're dancing, out in a disco storm. `emote` is a dance emote's
    * pose (see dances.ts), which takes over the whole body and puts the gun away. `sprint` is 0 to
-   * 1: how much they're sprinting, for a longer stride, a bigger arm swing and a lean forward.
+   * 1: how much they're sprinting, for a bigger arm swing and a lean forward. `gait` is how
+   * they're walking (see gait.ts): the steps, and the bob and sway of the body.
    */
   pose(p: {
-    stride: number; pace: number; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
+    gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
     sprint?: number;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
@@ -277,9 +280,11 @@ export function createPerson(color: string, look: number): PersonModel {
     const knee = pivot(leg, 0, -0.47, 0);
     part(knee, capsule, pants, [0, -0.2, 0], [0.075, 0.24, 0.075]);
     part(knee, ball, pants, [0, 0, 0.04], [0.07, 0.06, 0.05]);
-    part(knee, cube, boots, [0, -0.41, 0.05], [0.13, 0.1, 0.26]);
-    part(knee, cube, paint(0x15120f, 0.9), [0, -0.455, 0.05], [0.14, 0.03, 0.28]);
-    return { leg, knee };
+    // The boot tips at the ankle, with the step.
+    const ankle = pivot(knee, 0, -0.39, 0);
+    part(ankle, cube, boots, [0, -0.02, 0.05], [0.13, 0.1, 0.26]);
+    part(ankle, cube, paint(0x15120f, 0.9), [0, -0.065, 0.05], [0.14, 0.03, 0.28]);
+    return { leg, knee, ankle };
   });
 
   // The arms and weapon turn together to aim up and down.
@@ -303,47 +308,65 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ stride, pace, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0 }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0 }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      // Sprinting takes longer strides, so the legs swing further and a little less often.
-      const run = airborne ? 0 : sprint * pace;
-      const cycle = (stride * 1.7) / (1 + sprint * 0.25);
-      const swing = Math.sin(cycle) * pace * 0.75 * (1 + run * 0.5);
+      const walking = stepping(gait);
+      const run = airborne ? 0 : sprint * walking;
+      const cycle = gait.phase * Math.PI * 2;
+      // The bob, sway and twist of the body with each step; none of it in the air.
+      const ground = airborne ? 0 : 1;
+      const body = bodyPose(gait);
+      // Standing still, a slow breath in and out.
+      const breathe = Math.sin((now / 1000) * 2.2) * (1 - walking) * ground;
       // Dancing: a bounce on every beat, hips swaying and a knee bend, the gun waved side to side.
       const beat = (now / 1000) * (DISCO_BPM / 60) * Math.PI;
       const groove = airborne ? 0 : dance;
-      legs.forEach(({ leg, knee }, i) => {
+      const dip = groove * Math.abs(Math.sin(beat));
+      legs.forEach(({ leg, knee, ankle }, i) => {
         const side = i ? 1 : -1;
-        leg.rotation.x = airborne ? -0.5 + side * 0.25 : side * swing - groove * 0.25 * Math.abs(Math.sin(beat));
-        knee.rotation.x = airborne ? 0.7 : Math.max(0, -side * swing) * 1.1 + groove * 0.5 * Math.abs(Math.sin(beat));
+        // The hips turn with the leg that's forward.
+        leg.position.z = -side * 0.12 * body.twist * ground;
+        if (airborne) {
+          leg.rotation.set(-0.5 + side * 0.25, 0, 0);
+          knee.rotation.x = 0.7;
+          ankle.rotation.x = 0.3;
+          return;
+        }
+        const step = legPose(gait, i);
+        leg.rotation.set(step.hip - dip * 0.25, 0, step.spread);
+        knee.rotation.x = step.knee + dip * 0.5;
+        ankle.rotation.x = step.ankle - dip * 0.25;
       });
-      group.position.y = -groove * 0.08 * Math.abs(Math.sin(beat));
+      group.position.y = body.bob * ground + breathe * 0.004 - groove * 0.08 * Math.abs(Math.sin(beat));
       group.rotation.y = groove * 0.3 * Math.sin(beat / 2);
-      aim.rotation.x = -pitch * 0.85;
-      aim.rotation.y = 0;
-      aim.rotation.z = groove * 0.35 * Math.sin(beat / 2);
-      head.rotation.x = -pitch * 0.4;
+      // The gun stays where they aim, nodding a little with each step, and the shoulders turn against the hips.
+      aim.rotation.x = -pitch * 0.85 + (0.035 * body.size * body.step + 0.012 * breathe) * ground;
+      aim.rotation.y = -0.35 * body.twist * ground;
+      aim.rotation.z = groove * 0.35 * Math.sin(beat / 2) + 0.03 * body.size * Math.sin(cycle) * ground;
+      head.rotation.x = -pitch * 0.4 + 0.01 * breathe;
       head.rotation.y = 0;
       head.rotation.z = groove * 0.2 * Math.sin(beat);
-      group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1);
+      group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1) + (body.sway + body.tilt) * ground;
       // Sprinting: leaning into it, with the arms (and the gun in them) pumping in time with the legs.
-      group.rotation.x = run * 0.16;
+      group.rotation.x = run * 0.16 + body.lean * ground;
       aim.rotation.x += Math.sin(cycle) * run * 0.3;
       aim.rotation.z += Math.cos(cycle) * run * 0.18;
       if (emote) {
         // A dance emote: the whole body follows it, and the gun is put away.
-        legs.forEach(({ leg, knee }, i) => {
-          leg.rotation.x = -emote.legs[i]!;
+        legs.forEach(({ leg, knee, ankle }, i) => {
+          leg.rotation.set(-emote.legs[i]!, 0, 0);
+          leg.position.z = 0;
           knee.rotation.x = emote.knees[i]!;
+          ankle.rotation.x = 0;
         });
         group.position.y = emote.lift;
         group.rotation.set(emote.tip, emote.turn, emote.lean + hurt * 0.08 * Math.sin(hurt * 20));
         aim.rotation.set(-emote.arms, emote.armsTwist, emote.armsTilt);
         head.rotation.set(0, emote.headTurn, emote.headTilt);
       }
-      const shake = pace * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? 0.8 : 0);
+      const shake = walking * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? 0.8 : 0);
       for (const eye of eyes) eye(dt, shake);
       hatTick(dt);
       let gun = guns.get(weapon);

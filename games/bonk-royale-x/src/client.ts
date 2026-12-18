@@ -14,6 +14,7 @@ import type { Press } from './controls.ts';
 import { cuesFor, dancing, gravityChange } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
 import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, wheelPick } from './dances.ts';
+import { newGait, stepGait } from './gait.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
@@ -224,8 +225,8 @@ function createActor(player: Player, look: number) {
   show(slimeCoat, false);
 
   let last: { x: number; z: number } | null = null;
-  let stride = 0;
-  let pace = 0;
+  /** How they're walking: the steps their legs take (see gait.ts). */
+  const gait = newGait();
   let hurt = 0;
   let shieldFlash = 0;
   let dance = 0;
@@ -249,10 +250,8 @@ function createActor(player: Player, look: number) {
       }
       dance += ((grooving ? 1 : 0) - dance) * (1 - Math.exp(-4 * dt));
       run += ((view.alive && view.sprinting ? 1 : 0) - run) * (1 - Math.exp(-8 * dt));
-      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      stepGait(gait, last ? at.x - last.x : 0, last ? at.z - last.z : 0, at.yaw, dt);
       last = { x: at.x, z: at.z };
-      stride += moved;
-      pace += ((moved / Math.max(dt, 0.001) > 1.5 ? 1 : 0) - pace) * (1 - Math.exp(-10 * dt));
       hurt = Math.max(0, hurt - dt * 3);
       shieldFlash = Math.max(0, shieldFlash - dt * 2.5);
       show(root, true);
@@ -261,7 +260,7 @@ function createActor(player: Player, look: number) {
       const tumble = view.washed === 2 ? 0.7 : view.washed === 1 ? 0.25 : 0;
       root.rotation.set(0, at.yaw, tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4)));
       person.pose({
-        stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
+        gait, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run,
       });
       show(chute, view.gliding);
