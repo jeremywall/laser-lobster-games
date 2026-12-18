@@ -10,6 +10,7 @@ import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
 import { cuesFor, dancing, gravityChange } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
+import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, wheelPick } from './dances.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
@@ -84,6 +85,10 @@ const PAD_WOBBLE = 0.7;
 const EASY_TAP = 0.25;
 /** A tap of Space floats a ghost up for this long, with easy controls: about 3 units. */
 const EASY_TAP_RISE = 0.3;
+/** The dance wheel closes by itself after this long, in ms, if nothing's picked. */
+const WHEEL_LASTS = 4000;
+/** If the server hasn't said we're dancing this long after we asked, in ms, we aren't. */
+const DANCE_CONFIRM = 1200;
 /** Lawn gnomes further away than this aren't drawn: they're small, and there are over a hundred. */
 const GNOME_SHOW = 70;
 
@@ -150,11 +155,22 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   let hurt = 0;
   let shieldFlash = 0;
   let dance = 0;
+  /** The dance emote they're doing (see dances.ts), when it started (page time, s), and when they next puff out a note. */
+  let emote = 0;
+  let emoteFrom = 0;
+  let noteAt = 0;
 
   return {
     root,
     person,
-    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false) {
+    /** Poses them for this frame. True when they're dancing and it's time to puff out a music note. */
+    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false): boolean {
+      const clockNow = performance.now() / 1000;
+      const doing = view.alive ? view.dance ?? 0 : 0;
+      if (doing !== emote) {
+        emote = doing;
+        emoteFrom = noteAt = clockNow;
+      }
       dance += ((grooving ? 1 : 0) - dance) * (1 - Math.exp(-4 * dt));
       const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
       last = { x: at.x, z: at.z };
@@ -170,10 +186,14 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4));
       person.pose({
         stride, pace, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
+        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null,
       });
       chute.visible = view.gliding;
       label.visible = nearby;
       (glow.material as THREE.MeshBasicMaterial).opacity = shieldFlash * 0.45;
+      if (!emote || clockNow < noteAt) return false;
+      noteAt = clockNow + NOTE_EVERY;
+      return true;
     },
     ouch(shielded: boolean) {
       hurt = 1;
@@ -185,6 +205,12 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
     },
   };
 }
+
+/** How many music notes can float about at once, and how long each lasts, in seconds. */
+const NOTE_POOL = 40;
+const NOTE_LASTS = 1.3;
+/** Someone dancing near you puffs out a note this often, in seconds, on top of the burst as they start. */
+const NOTE_EVERY = 0.5;
 
 /** The colours of a gnome's confetti. */
 const CONFETTI = [0xff3b6b, 0xffd23b, 0x3bd16f, 0x3b9dff, 0xb86bff, 0xff8a3b];
@@ -328,8 +354,46 @@ function createEffects(scene: THREE.Scene) {
     if (into.mesh.instanceColor) into.mesh.instanceColor.needsUpdate = true;
   }
 
+  // Music notes, drawn as little sprites that float up and fade, over someone dancing.
+  const noteTextures = ['♪', '♫'].map((symbol) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const g = canvas.getContext('2d')!;
+    g.font = '700 54px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 8;
+    g.strokeStyle = '#04182a';
+    g.strokeText(symbol, 32, 34);
+    g.fillStyle = '#ffffff';
+    g.fillText(symbol, 32, 34);
+    return new THREE.CanvasTexture(canvas);
+  });
+  const notes = Array.from({ length: NOTE_POOL }, (_, i) => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: noteTextures[i % 2]!, transparent: true, depthWrite: false }));
+    sprite.visible = false;
+    sprite.scale.setScalar(0.45);
+    scene.add(sprite);
+    return { sprite, vx: 0, vy: 0, vz: 0, left: 0, wobble: 0 };
+  });
+  let nextNote = 0;
+
   const ball = () => (Math.random() - 0.5) * 2;
   return {
+    /** Music notes in bright colours, floating up from over someone's head as they dance. */
+    notes(x: number, y: number, z: number, count: number) {
+      for (let i = 0; i < count; i++) {
+        const n = notes[nextNote++ % notes.length]!;
+        n.sprite.position.set(x + ball() * 0.4, y + Math.random() * 0.3, z + ball() * 0.4);
+        n.vx = ball() * 0.9;
+        n.vy = 1.2 + Math.random() * 0.8;
+        n.vz = ball() * 0.9;
+        n.left = NOTE_LASTS;
+        n.wobble = Math.random() * 6;
+        n.sprite.material.color.set(CONFETTI[Math.floor(Math.random() * CONFETTI.length)]!);
+        n.sprite.visible = true;
+      }
+    },
     tracer(from: THREE.Vector3, to: THREE.Vector3, width = 0.03, lasts = 0.08, color = 0xfff1a8) {
       const t = tracers[nextTracer++ % tracers.length]!;
       const dir = to.clone().sub(from);
@@ -501,6 +565,16 @@ function createEffects(scene: THREE.Scene) {
       step(fire, dt);
       step(smoke, dt);
       step(paper, dt);
+      for (const n of notes) {
+        if (!n.sprite.visible) continue;
+        n.left -= dt;
+        n.sprite.visible = n.left > 0;
+        n.wobble += dt * 6;
+        n.sprite.position.x += (n.vx + Math.sin(n.wobble) * 0.6) * dt;
+        n.sprite.position.y += n.vy * dt;
+        n.sprite.position.z += n.vz * dt;
+        n.sprite.material.opacity = Math.min(1, (n.left / NOTE_LASTS) * 2);
+      }
     },
   };
 }
@@ -1474,6 +1548,9 @@ export const game: ClientGame<State, Action> = {
       node.addEventListener('mousedown', (e) => e.preventDefault());
       return node;
     }
+    const danceButton = button('💃', 'nr-dance');
+    danceButton.setAttribute('aria-label', 'Dance');
+    danceButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('emote'); });
     const giftButton = button('🎁 Gift', 'nr-gift');
     const swapButton = button('Swap', 'nr-swap');
     const downButton = button('Down', 'nr-down');
@@ -1545,6 +1622,53 @@ export const game: ClientGame<State, Action> = {
         setView(pov === 'third' ? 'first' : 'third');
         viewPill.blur();
       });
+    }
+
+    // The dance wheel: B, the 💃 button, or d-pad up opens it, and then 1–4, a tap or the d-pad picks one.
+    const wheel = el('nr-wheel', wrap);
+    wheel.hidden = true;
+    /** The d-pad direction that picks each dance, in order. */
+    const PAD_ARROWS = ['↑', '→', '↓', '←'];
+    const wheelKeys: HTMLElement[] = [];
+    DANCES.forEach((d, i) => {
+      const node = el('nr-wheel-dance', wheel, 'button') as HTMLButtonElement;
+      el('nr-wheel-icon', node, 'span').textContent = d.icon;
+      el('nr-wheel-name', node, 'span').textContent = d.name;
+      wheelKeys.push(el('nr-wheel-key', node, 'span'));
+      node.addEventListener('mousedown', (e) => e.preventDefault());
+      node.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startDance(i + 1);
+      });
+    });
+    /** When the wheel closes by itself, in page time (ms), or 0 while it's shut. */
+    let wheelUntil = 0;
+    function openWheel(open: boolean) {
+      wheelUntil = open ? performance.now() + WHEEL_LASTS : 0;
+      wheel.hidden = !open;
+      if (open) wheelKeys.forEach((key, i) => setText(key, controls.pad ? PAD_ARROWS[i]! : touch ? '' : String(i + 1)));
+    }
+    /** Whether you could dance right now: in the fight or on the end-of-round screen, on your feet. */
+    function canDance(): boolean {
+      const mine = latest?.players.find((p) => p.id === me);
+      return !!self && !!mine?.alive && !mine.gliding && mine.washed === 0 && (latest?.phase === 'play' || latest?.phase === 'done');
+    }
+    /**
+     * The dance we're doing, as far as we know: set the moment we pick one, so the camera and gun
+     * react straight away, and put right by the server. When we asked, in page time (ms), and
+     * whether the server has said we're dancing since.
+     */
+    let myDance = 0;
+    let myDanceAt = 0;
+    let myDanceSeen = false;
+    function startDance(dance: number) {
+      openWheel(false);
+      if (!canDance()) return;
+      myDance = dance;
+      myDanceAt = performance.now();
+      myDanceSeen = false;
+      send({ dance });
     }
 
     // The map vote.
@@ -1624,6 +1748,21 @@ export const game: ClientGame<State, Action> = {
     let discoBeat = -1;
 
     function onPress(press: Press) {
+      // The dance wheel, while it's open, gets first go at number keys and the d-pad.
+      if (wheelUntil) {
+        const pick = wheelPick(press);
+        if (pick) {
+          startDance(pick);
+          return;
+        }
+        openWheel(false);
+        if (press === 'emote') return;
+      }
+      if ((press === 'emote' || press === 'up') && !showingAwards()) {
+        if (canDance()) openWheel(true);
+        return;
+      }
+      if (press === 'down') return;
       // Any button skips the awards.
       if (showingAwards()) {
         skipAwards();
@@ -1669,7 +1808,11 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       const dry = latest.players.find((p) => p.id === me)?.washed === 0;
-      if (press === 'jump' && latest.phase === 'play' && dry && self.jump()) send({ press: 'jump' });
+      if (press === 'jump' && latest.phase === 'play' && dry && self.jump()) {
+        // Jumping stops a dance: the server stops it when it hears about the jump.
+        myDance = 0;
+        send({ press: 'jump' });
+      }
       if (press === 'next' || press === 'prev') {
         const mine = latest.players.find((p) => p.id === me);
         if (!mine) return;
@@ -1861,7 +2004,7 @@ export const game: ClientGame<State, Action> = {
     function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
       const id = WEAPONS[weapon]!;
       const spec = SPECS[id];
-      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play';
+      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play' && !myDance;
       if (!firing) {
         nextShot = Math.max(nextShot, now);
         return;
@@ -1989,6 +2132,8 @@ export const game: ClientGame<State, Action> = {
       controls.poll();
       // So does pulling the trigger (a fresh pull: not one held since the fight ended).
       if (controls.firing && !firingBefore && showingAwards()) skipAwards();
+      // No shooting while dancing: say so, the first time you try.
+      if (controls.firing && !firingBefore && myDance && !showingAwards()) showToast('No shooting while dancing! Move to stop. 💃');
       firingBefore = controls.firing;
       renderer.clear();
       const state = latest;
@@ -1996,6 +2141,12 @@ export const game: ClientGame<State, Action> = {
       if (!state || !mine || !arena || !world || history.length === 0) return;
       if (elapsed < 0.5) easeOff(elapsed);
       const time = now / 1000;
+      // Our dance, put right by the server: it stops one when we're hit, and may never have started it.
+      if (myDance) {
+        if (mine.dance === myDance) myDanceSeen = true;
+        else if (!mine.alive || (mine.dance === 0 && (myDanceSeen || now - myDanceAt > DANCE_CONFIRM))) myDance = 0;
+      }
+      if (wheelUntil && (now > wheelUntil || !canDance())) openWheel(false);
 
       const moment = around(playback(now));
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
@@ -2104,7 +2255,9 @@ export const game: ClientGame<State, Action> = {
       kicked -= settle;
       helpAim(dt, others, aliens, gnomeSpots);
       const move = wantedMove();
-      const firing = controls.firing && !!self && state.phase === 'play';
+      // Moving stops a dance: the server stops it when it hears we're moving.
+      if (myDance && Math.hypot(move[0], move[1]) > DANCE_STOP_MOVE) myDance = 0;
+      const firing = controls.firing && !!self && state.phase === 'play' && !myDance;
       aiming = controls.aiming && !!self && (state.phase === 'play' || state.phase === 'ready');
       const rise = floating() ? ghostRise(now) : 0;
       sendInput(move, firing, aiming, now, rise);
@@ -2149,10 +2302,12 @@ export const game: ClientGame<State, Action> = {
         }
         // Your body holds the weapon you've picked, before the server hears about it, and has no name over it.
         const mineNow = id === me && self;
-        actor.show(
-          at, mineNow ? { ...p, weapon } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
+        // Your own dance shows the moment you pick it.
+        const note = actor.show(
+          at, mineNow ? { ...p, weapon, dance: myDance } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
           state.phase === 'play' && dancing(state, at),
         );
+        if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
         if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
           actor.root.updateMatrixWorld(true);
           const from = actor.person.muzzle(new THREE.Vector3());
@@ -2465,7 +2620,8 @@ export const game: ClientGame<State, Action> = {
         camera.updateProjectionMatrix();
       }
       // In 3rd person, the sniper's scope still looks out of your own eyes.
-      behind = pov === 'third' && (!!self || floating()) && !zoomedIn;
+      // Dancing, the camera swings round behind you so you can see yourself, and back when you stop.
+      behind = (pov === 'third' || (!!self && myDance > 0)) && (!!self || floating()) && !zoomedIn;
       if (self || state.phase === 'ready') {
         watchingSpot = null;
         // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
@@ -2601,6 +2757,7 @@ export const game: ClientGame<State, Action> = {
         }
       }
       giftButton.hidden = downButton.hidden = !ghosting;
+      danceButton.hidden = !canDance();
       setText(jumpButton, ghosting ? 'Up' : 'Jump');
       setText(fireButton, ghosting ? '🥧 Pie' : 'Fire');
       setText(swapButton, ghostSelf && state.phase === 'play' ? 'Watch' : 'Swap');
@@ -2636,10 +2793,10 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view.';
-        if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap, V switches the view.';
-        if (touch) return 'Left thumb moves. Right thumb aims. Steer while you float down!';
-        return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view.';
+        if (controls.pad) return 'Left stick moves, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances.';
+        if (easy) return 'Up and down move, left and right turn. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
+        if (touch) return 'Left thumb moves. Right thumb aims. 💃 dances. Steer while you float down!';
+        return 'WASD moves, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, B dances.';
       }
       if (state.phase === 'play' && ghostSelf) {
         if (ghostMode === 'watch') {
@@ -2917,6 +3074,11 @@ export const game: ClientGame<State, Action> = {
             if (kind === 'gift' && who === me) showToast('🎁 You dropped a gift of health!');
           }
           if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Float about and play tricks");
+          // A dance starting: a burst of music notes over them.
+          for (const [who] of state.dances) {
+            const p = state.players.find((q) => q.id === who);
+            if (p && (who === me || Math.hypot(p.x - eye.x, p.z - eye.z) < DANCE_EARSHOT)) effects.notes(p.x, p.y + 2, p.z, 8);
+          }
           for (const [by, on, w] of state.outs) {
             addFeed(by, on, w);
             const p = state.players.find((q) => q.id === on);

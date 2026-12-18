@@ -127,3 +127,12 @@ export function danceMoves(dance: number, t: number): Moves {
     }
   }
 }
+
+/**
+ * With the dance wheel open, the dance (1 to DANCES.length) a press picks, or 0 if it picks none.
+ * Keys 1 to 4 come as presses 0 to 3. On a controller the d-pad picks: up, right, down, left.
+ */
+export function wheelPick(press: string | number): number {
+  if (typeof press === 'number') return isDance(press + 1) ? press + 1 : 0;
+  return ({ up: 1, next: 2, down: 3, prev: 4 } as Record<string, number>)[press] ?? 0;
+}
