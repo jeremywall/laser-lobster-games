@@ -10,6 +10,7 @@ export type Cue =
   | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug' | 'boing'
   | 'pigeon' | 'flap' | 'squawk' | 'flutter' | 'shanty' | 'cannon' | 'whistle' | 'splash' | 'treasure' | 'bell'
   | 'disco' | 'discoSoon' | 'discoOver'
+  | 'nightfall'
   | 'floaty' | 'thunk'
   | 'gnomes' | 'boop' | 'freeze'
   | 'siren' | 'surge' | 'washed'
@@ -89,6 +90,8 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.disco && !before.disco) cues.add('disco');
   if (after.disco && before.disco && after.disco <= DISCO_WARN && before.disco > DISCO_WARN) cues.add('discoSoon');
   if (!after.disco && before.disco && after.phase === 'play') cues.add('discoOver');
+  // And nightfall: an owl hoots and crickets chirp as dusk begins.
+  if (after.night !== null && before.night === null) cues.add('nightfall');
   // And low gravity: a floaty swoop as it starts, and a heavy thunk as it ends.
   const gravity = gravityChange(before, after);
   if (gravity === 'start') cues.add('floaty');

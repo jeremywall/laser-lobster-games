@@ -304,6 +304,16 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(400, 6000, 0.7, 0.2);
       for (const n of [523, 659, 784, 1047]) tone({ wave: 'square', from: n, at: 0.7, lasts: 0.5, volume: 0.05 });
     },
+    /** Nightfall begins: a low, two-note owl hoot, then a chorus of crickets chirping. Heard by everyone. */
+    nightfall() {
+      tone({ wave: 'sine', from: 392, to: 330, lasts: 0.45, volume: 0.16 });
+      tone({ wave: 'sine', from: 330, to: 294, at: 0.6, lasts: 0.7, volume: 0.16 });
+      for (let i = 0; i < 12; i++) {
+        const at = 1.5 + i * 0.17 + (i % 3) * 0.04;
+        tone({ wave: 'sine', from: 4200 + (i % 4) * 150, lasts: 0.05, at, volume: 0.04 });
+        tone({ wave: 'sine', from: 4200 + (i % 4) * 150, lasts: 0.05, at: at + 0.07, volume: 0.04 });
+      }
+    },
     /** It's nearly over: three falling beeps, so people get back in. */
     discoSoon() {
       tune([988, 784, 587], 0.16, 0.18, 'square');

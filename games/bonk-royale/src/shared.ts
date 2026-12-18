@@ -237,6 +237,11 @@ export interface State {
    */
   disco: number | null;
   /**
+   * The Forest's nightfall: seconds since dusk began, once it has (it stays on to the end of the
+   * game), or null. Darkness is darkness(night) in nightfall.ts.
+   */
+  night: number | null;
+  /**
    * When low gravity starts (or started), in `at` units, from a moment before it starts until a
    * moment after it's over; null otherwise. See gravity.ts: gravity is gravityAt(seconds since).
    */

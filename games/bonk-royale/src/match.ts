@@ -38,6 +38,7 @@ import {
 } from './chickens.ts';
 import type { Chicken, Egg } from './chickens.ts';
 import { discoHeal, discoStage, stageEnds } from './disco.ts';
+import { darkness, nightMoment } from './nightfall.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import { floatGhost, GHOST_DELAY, ghostStart, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, touches } from './ghost.ts';
 import { newTally, pickAwards } from './awards.ts';
@@ -161,7 +162,7 @@ export interface Drop {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A forced UFO, sasquatch, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity or zoo breakout (a beta test option) turns up this many seconds into the fight. */
+/** A forced UFO, sasquatch, nightfall, pigeon, pirate ship, gnome uprising, tsunami, kraken, chicken rain, disco storm, low gravity or zoo breakout (a beta test option) turns up this many seconds into the fight. */
 export const TEST_SOON = 10;
 
 /** The host's test options (beta only). Anything left out plays normally. */
@@ -172,6 +173,8 @@ export interface TestPicks {
   ufos?: number;
   /** Whether a Forest game has a sasquatch. If it does, it comes out TEST_SOON seconds in. */
   sasquatch?: boolean;
+  /** Whether a Forest game has nightfall. If it does, dusk starts TEST_SOON seconds in. */
+  night?: boolean;
   /** Whether a City game has a giant pigeon. If it does, it swoops in TEST_SOON seconds in. */
   pigeon?: boolean;
   /** Whether an Island game has a pirate ship. If it does, it sails in TEST_SOON seconds in. */
@@ -201,6 +204,8 @@ export function testPicks(options: Readonly<Record<string, string>>): TestPicks 
   else if (['1', '2', '3'].includes(options.ufos ?? '')) picks.ufos = Number(options.ufos);
   if (options.sasquatch === 'never') picks.sasquatch = false;
   else if (options.sasquatch === 'always') picks.sasquatch = true;
+  if (options.night === 'never') picks.night = false;
+  else if (options.night === 'always') picks.night = true;
   if (options.pigeon === 'never') picks.pigeon = false;
   else if (options.pigeon === 'always') picks.pigeon = true;
   if (options.pirates === 'never') picks.pirates = false;
@@ -279,6 +284,8 @@ export class Match {
   private chickenSince: number | null = null;
   /** Seconds into the fight that the next chicken comes down. */
   private nextChicken = 0;
+  /** Seconds into the fight that dusk starts on the Forest: Infinity in games without nightfall. Tests can set it. */
+  nightAt = Infinity;
   /** Seconds into the fight that the disco storm starts and ends: Infinity in games without one. Tests can set them. */
   discoAt = Infinity;
   discoEnds = Infinity;
@@ -572,8 +579,10 @@ export class Match {
     // And only some Suburbs and City games have escaped zoo animals. Rolled last, so adding it
     // didn't change the other surprises' rolls.
     this.zooAt = zooMoment(kind, this.random);
+    // And only some Forest games have nightfall. Rolled after the zoo, for the same reason.
+    this.nightAt = nightMoment(kind, this.random);
     // Test options (beta only) can force them, soon, or keep them away.
-    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo } = this.test;
+    const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo, night } = this.test;
     if (ufos !== undefined) {
       this.ufoAt = ufos > 0 ? TEST_SOON : Infinity;
       this.ufoCount = Math.max(1, ufos);
@@ -588,6 +597,7 @@ export class Match {
     if (disco !== undefined) [this.discoAt, this.discoEnds] = disco ? [TEST_SOON, stageEnds(ZONE_STAGES, TEST_SOON)] : [Infinity, Infinity];
     if (gravity !== undefined) this.lowGravityAt = gravity ? TEST_SOON : Infinity;
     if (zoo !== undefined) this.zooAt = zoo && (kind === 'suburbs' || kind === 'city') ? TEST_SOON : Infinity;
+    if (night !== undefined) this.nightAt = night && kind === 'forest' ? TEST_SOON : Infinity;
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
   }
@@ -1647,6 +1657,11 @@ export class Match {
     return { x: now.x, z: now.z, r, nx: then.x, nz: then.z, nr: next, shrinking, wait, hurts };
   }
 
+  /** How dark the Forest is, from 0 (day) to 1 (full night). Once night falls it never lifts, to the end of the game. */
+  darkness(): number {
+    return this.phase === 'play' || this.phase === 'done' ? darkness(this.playTime - this.nightAt) : 0;
+  }
+
   /** Seconds left of the disco storm while it's on, or 0. */
   discoLeft(): number {
     if (this.phase !== 'play' || this.playTime < this.discoAt || this.playTime >= this.discoEnds) return 0;
@@ -1799,6 +1814,7 @@ export class Match {
       chest: this.chest && [round(this.chest.x), round(this.chest.z)],
       looted: this.looted,
       disco: this.discoLeft() > 0 ? round(this.discoLeft()) : null,
+      night: this.nightAt <= this.playTime && (this.phase === 'play' || this.phase === 'done') ? round(this.playTime - this.nightAt) : null,
       bounces: this.bounces,
       shrugs: this.shrugs,
       lowGravity: this.lowGravityView(),

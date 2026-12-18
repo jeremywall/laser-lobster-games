@@ -6,6 +6,7 @@ import type { Gnome } from './gnomes.ts';
 import type { Alien } from './invasion.ts';
 import type { Fighter, Match } from './match.ts';
 import { isLow } from './gravity.ts';
+import { sightAt } from './nightfall.ts';
 import { angleTo, EYE, findWay, isGrounded, WALK_SPEED } from './physics.ts';
 import { isHittable, PIGEON_HEIGHT } from './pigeon.ts';
 import type { Pigeon } from './pigeon.ts';
@@ -36,7 +37,7 @@ const REST: [number, number] = [0.8, 1.8];
 const WOBBLE_START = 0.13;
 const WOBBLE_BEST = 0.045;
 /** It doesn't notice anyone further away than this. */
-const SIGHT = 75;
+export const BOT_SIGHT = 75;
 /** It goes for pickups within this distance. */
 const LOOT_REACH = 60;
 /** It sidesteps alien lasers heading its way from this close, when it notices them. */
@@ -301,6 +302,8 @@ export class Bot {
   private plan(match: Match, me: Fighter): void {
     const arena = match.arena!;
     this.noticeIfStuck(match, me);
+    // At night it sees a bit less far (see nightfall.ts).
+    const SIGHT = BOT_SIGHT * sightAt(match.darkness());
     // The nearest person or alien it can see.
     const people = match.players.filter((p) => p !== me && p.alive && far(p, me) < SIGHT
       && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z));
