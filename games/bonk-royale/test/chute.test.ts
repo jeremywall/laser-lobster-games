@@ -5,7 +5,7 @@ import { CANOPY_RADIUS, CANOPY_REACH, CORDS, chuteCords, cordBetween, HARNESS_HE
 /** Turns (0, 1, 0) by a quaternion. */
 function up(q: { x: number; y: number; z: number; w: number }) {
   const { x, y, z, w } = q;
-  return { x: 2 * (x * y + z * w), y: 1 - 2 * (x * x + z * z), z: 2 * (y * z - x * w) };
+  return { x: 2 * (x * y - z * w), y: 1 - 2 * (x * x + z * z), z: 2 * (y * z + x * w) };
 }
 
 test('each cord runs from the canopy rim down to the player', () => {

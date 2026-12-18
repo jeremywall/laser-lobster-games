@@ -1442,6 +1442,10 @@ which is dropped last, to the top, which is dropped first:
   the sky, clouds, fire lights, the finishing pass and the pixel count follow the level straight
   away (`setRung` in `world.ts`, `applyRung` in `client.ts`), and switching anything off always
   works straight away.
+- **On the beta site's frame counter** (the platform's frames-per-second counter in the top bar,
+  only with test tools on): the game adds a line with `ctx.stats()` (`showStats` in
+  `client.ts`) saying the level, the rung and the pixels per screen pixel, such as
+  "Auto (Medium) · step 4/15 · 1.75× px". It changes whenever the level, rung or pixels do.
 
 ### Quality tuning
 
