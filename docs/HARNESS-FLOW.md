@@ -79,7 +79,8 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 5. **Checks run.** `checks.yml` runs typecheck, the tests of what changed, and build on the pull request. Comment
    `@claude` to ask for changes; each push runs checks again.
 6. **It merges itself.** `harness-automerge.yml` merges the pull request into `main` once
-   checks pass on its latest commit, and closes the issue. Mark it a draft to hold it.
+   checks pass on its latest commit, and closes the issue. Mark it a draft, or label the issue
+   `no-automerge`, to hold it.
 7. **The next one starts.** The run waits for its pull request to merge, up to 20 minutes, then
    ends. The next queued run takes the next oldest ready issue from the updated `main`.
 8. **Beta, then prod.** Railway deploys `main` to beta. Merge "Release to prod" when it looks

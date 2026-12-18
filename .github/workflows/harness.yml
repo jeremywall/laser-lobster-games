@@ -237,11 +237,16 @@ jobs:
         if: always() && steps.pick.outputs.number
         env:
           GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pick.outputs.number }}
           BRANCH: ${{ steps.pick.outputs.branch }}
         run: |
           pr=$(gh pr list --state open --base main --head "$BRANCH" --json number --jq '.[0].number // empty')
           if [ -z "$pr" ]; then
             echo "No open pull request from $BRANCH."
+            exit 0
+          fi
+          if gh issue view "$NUMBER" --json labels --jq '[.labels[].name] | index("no-automerge") != null' | grep -qx true; then
+            echo "#$NUMBER is labeled no-automerge: #$pr waits for a person, so this run doesn't wait for it."
             exit 0
           fi
           # Checks take a few minutes; harness-automerge.yml merges about a minute after.
