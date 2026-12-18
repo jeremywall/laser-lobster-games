@@ -54,6 +54,9 @@ import {
 } from './engine.ts';
 import { createPipeline, MOST_SHARPNESS } from './pipeline.ts';
 import { createWorld } from './world.ts';
+import { darkness, NIGHT_FLASH } from './nightfall.ts';
+import { createAura, createFireflies } from './night.ts';
+import type { Fireflies } from './night.ts';
 import type { World } from './world.ts';
 
 /** Others are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -211,6 +214,8 @@ function createActor(player: Player, look: number) {
   const label = createLabel(player.name, player.color);
   label.parent = root;
   label.position.y = 2.35;
+  // A faint glow round them for the Forest at night, so nobody is invisible.
+  const aura = createAura(player.color, root);
   const chute = pivot(root);
   const canopy = dome(2.2, Math.PI / 2.4).mesh('canopy', pbr('canopy', { color: player.color, rough: 0.6, doubleSide: true }), chute);
   canopy.scaling.y = 0.55;
@@ -253,6 +258,11 @@ function createActor(player: Player, look: number) {
   return {
     root,
     person,
+    /** How dark it is (0 to 1): the glow round them shows as it gets dark. */
+    night(dark: number) {
+      aura.mesh.setEnabled(dark > 0.02);
+      aura.look.alpha = 0.42 * dark;
+    },
     /** Poses them for this frame. True when they're dancing and it's time to puff out a music note. */
     show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false): boolean {
       const clockNow = performance.now() / 1000;
@@ -414,8 +424,11 @@ function createEffects() {
     return { light, left: 0, lasts: 1, peak: 0 };
   });
   let nextLight = 0;
+  /** Muzzle flashes are brighter at night (1 in the day). */
+  let flashBoost = 1;
   function glowAt(x: number, y: number, z: number, peak: number, reach: number, lasts: number, color = 0xffa040) {
     const l = lights[nextLight++ % lights.length]!;
+    peak *= flashBoost;
     l.light.position.set(x, y, z);
     l.light.diffuse = lin(color);
     l.light.specular = lin(color);
@@ -539,7 +552,7 @@ function createEffects() {
     flash(where: Vector3, scale: number) {
       const f = flashes[nextFlash++ % flashes.length]!;
       f.mesh.position.copyFrom(where);
-      f.mesh.scaling.setAll(scale);
+      f.mesh.scaling.setAll(scale * flashBoost);
       show(f.mesh, true);
       f.left = 0.06;
       glowAt(where.x, where.y, where.z, 18, 10, 0.07);
@@ -712,6 +725,10 @@ function createEffects() {
       step(smoke, dt);
       step(paper, dt);
       stepNotes(dt);
+    },
+    /** How dark it is (0 to 1): muzzle flashes and blasts light up brighter at night. */
+    setDark(dark: number) {
+      flashBoost = 1 + (NIGHT_FLASH - 1) * dark;
     },
     /** A short flash of real light, such as from your own gun. */
     glow: glowAt,
@@ -1500,6 +1517,23 @@ export const game: ClientGame<State, Action> = {
       return { mesh, texture, look };
     })();
 
+    // --- Nightfall (the Forest only, see nightfall.ts) ---
+    let fireflies: Fireflies | null = null;
+    /** Seconds since dusk began as of `nightStamp` (page time, ms), or null while it's day. */
+    let nightBase: number | null = null;
+    let nightStamp = 0;
+    let darkShown = 0;
+    /** Lights, sky and fog for this darkness. */
+    function applyDark(dark: number) {
+      if (!world) return;
+      const look = world.setNight(dark);
+      scene.fogColor = look.horizon.toLinearSpace();
+      scene.fogStart = world.mood.fogNear * look.fog;
+      scene.fogEnd = world.mood.fogFar * look.fog;
+      scene.environmentIntensity = 0.75 * look.environment;
+      effects.setDark(dark);
+    }
+
     function buildMap(kind: Arena['kind'], seed: number) {
       arena = buildArena(kind, seed);
       world = createWorld(arena, true);
@@ -1510,6 +1544,7 @@ export const game: ClientGame<State, Action> = {
       // The sky lights the world and shows in anything shiny, including the gun in your hands.
       scene.environmentTexture = world.environment;
       scene.environmentIntensity = 0.75;
+      if (arena.kind === 'forest') fireflies = createFireflies(arena, world.group);
       pipeline = createPipeline(scene, camera);
       // Start as eased off as this device ended up last time.
       if (eased.mirror) world.dropMirror();
@@ -2698,7 +2733,7 @@ export const game: ClientGame<State, Action> = {
         zoneWall.texture.uScale = Math.max(1, Math.round(zone.r / 2));
         // Faint from far away, and strong when you're close to the edge.
         const edge = Math.abs(Math.hypot(shown.x - zone.x, shown.z - zone.z) - zone.r);
-        zoneWall.look.alpha = clamp(0.75 - edge / 70, 0.12, 0.75);
+        zoneWall.look.alpha = clamp(0.75 - edge / 70, 0.12, 0.75) * (1 + darkShown * 0.3);
       }
       // In a disco storm the wall cycles through the rainbow, and a mirror ball hangs over the safe circle.
       const disco = state.phase === 'play' && !!state.disco && !!zone;
@@ -2729,6 +2764,16 @@ export const game: ClientGame<State, Action> = {
 
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
+      // Night comes on over the dusk and then stays. Browsers work it out from the seconds since dusk began.
+      if (nightBase !== null) {
+        const dark = darkness(Math.max(nightBase + (performance.now() - nightStamp) / 1000, 0));
+        if (Math.abs(dark - darkShown) > 0.002) {
+          darkShown = dark;
+          applyDark(dark);
+        }
+        fireflies?.update(darkShown, time);
+        for (const actor of actors.values()) actor.night(darkShown);
+      }
       const chestAt = state.chest && { x: state.chest[0], z: state.chest[1] };
       map?.draw(
         zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
@@ -3187,6 +3232,10 @@ export const game: ClientGame<State, Action> = {
         const now = performance.now();
         const before = latest;
         latest = state;
+        if (state.night !== null) {
+          nightBase = state.night;
+          nightStamp = now;
+        }
         if (state.map && !arena) buildMap(state.map.kind, state.map.seed);
         updateVote(state);
 
@@ -3323,6 +3372,7 @@ export const game: ClientGame<State, Action> = {
             const [who, gift] = state.looted;
             showToast(who === me ? `💰 Treasure! You got the ${SPECS[WEAPONS[gift] ?? 'sniper'].name} and armor!` : `💰 ${nameOf(who)} grabbed the treasure!`);
           }
+          if (state.night !== null && before.night === null) showToast('🌙 Night is falling…');
           if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
           // The zoo animals: bursting in, bumping people, bolting when they're shot, and rounded up.
           if (state.zoo !== null && before.zoo === null) showToast('🦍 Zoo animals on the loose! Watch out for bumps!');

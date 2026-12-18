@@ -49,12 +49,15 @@ import './style.css';
 import { createPipeline } from './finish.ts';
 import type { Pipeline } from './finish.ts';
 import {
-  addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, readChoice, readSettled, settle,
+  addSlowness, has, LADDER, LEAST_SHARPNESS, LEVELS, levelAt, mostSharpness, readChoice, readSettled, settle,
   QUALITIES, QUALITY_NAMES, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
 } from './quality.ts';
 import type { Choice, Device, Settled } from './quality.ts';
 import { setTextureScale } from './textures.ts';
 import { createWorld, disposeAll } from './world.ts';
+import { darkness, NIGHT_FLASH } from './nightfall.ts';
+import { auraTexture, createAura, createFireflies } from './night.ts';
+import type { Fireflies } from './night.ts';
 import type { World } from './world.ts';
 
 /** Others are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -182,7 +185,9 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   slimeCoat.position.y = 0.95;
   slimeCoat.scale.set(0.68, 1, 0.68);
   slimeCoat.visible = false;
-  root.add(person.group, label, chute, glow, slimeCoat);
+  // A faint glow round them for the Forest at night, so nobody is invisible.
+  const aura = createAura(player.color, auraTexture());
+  root.add(person.group, label, chute, glow, slimeCoat, aura);
   scene.add(root);
 
   let last: { x: number; z: number } | null = null;
@@ -203,6 +208,11 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   return {
     root,
     person,
+    /** How dark it is (0 to 1): the glow round them shows as it gets dark. */
+    night(dark: number) {
+      aura.visible = dark > 0.02;
+      aura.material.opacity = 0.42 * dark;
+    },
     /** Poses them for this frame. True when they're dancing and it's time to puff out a music note. */
     show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false): boolean {
       const clockNow = performance.now() / 1000;
@@ -365,6 +375,8 @@ function createEffects(scene: THREE.Scene) {
    */
   const GLOW = 4;
   let glow = 1;
+  /** Muzzle flashes are brighter at night (1 in the day). */
+  let flashBoost = 1;
   /**
    * The \`fireLights\` step: real lights for muzzle flashes and blasts, all made at once and
    * switched off between flashes. The number of lights only changes when the quality does, so
@@ -376,6 +388,7 @@ function createEffects(scene: THREE.Scene) {
   function glowAt(x: number, y: number, z: number, peak: number, reach: number, lasts: number, color = 0xffa040) {
     if (!lightsOn) return;
     const l = lights[nextLight++ % lights.length]!;
+    peak *= flashBoost;
     l.light.position.set(x, y, z);
     l.light.color.set(color);
     l.light.distance = reach;
@@ -482,7 +495,7 @@ function createEffects(scene: THREE.Scene) {
     flash(at: THREE.Vector3, size: number) {
       const f = flashes[nextFlash++ % flashes.length]!;
       f.mesh.position.copy(at);
-      f.mesh.scale.setScalar(size);
+      f.mesh.scale.setScalar(size * flashBoost);
       f.mesh.visible = true;
       f.left = 0.06;
       glowAt(at.x, at.y, at.z, 18, 10, 0.07);
@@ -664,6 +677,10 @@ function createEffects(scene: THREE.Scene) {
         n.sprite.position.z += n.vz * dt;
         n.sprite.material.opacity = Math.min(1, (n.left / NOTE_LASTS) * 2);
       }
+    },
+    /** How dark it is (0 to 1): muzzle flashes and blasts light up brighter at night. */
+    setDark(dark: number) {
+      flashBoost = 1 + (NIGHT_FLASH - 1) * dark;
     },
     /** A short flash of real light, such as from your own gun. */
     glow: glowAt,
@@ -1428,7 +1445,8 @@ export const game: ClientGame<State, Action> = {
     // The weapon in your hands has its own little scene, drawn on top so it never pokes into walls.
     const handScene = new THREE.Scene();
     const handCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
-    handScene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.4));
+    const handHemi = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.4);
+    handScene.add(handHemi);
     const handSun = new THREE.DirectionalLight(0xffffff, 1.6);
     handSun.position.set(0.4, 1, 1.2);
     handScene.add(handSun);
@@ -1550,6 +1568,40 @@ export const game: ClientGame<State, Action> = {
       return { mesh, texture };
     })();
 
+    // --- Nightfall (the Forest only, see nightfall.ts) ---
+    let fireflies: Fireflies | null = null;
+    /** Whether the fireflies were made for Low quality (fewer, no glow on the ground). */
+    let firefliesLow = false;
+    /** Seconds since dusk began as of `nightStamp` (page time, ms), or null while it's day. */
+    let nightBase: number | null = null;
+    let nightStamp = 0;
+    let darkShown = 0;
+    function makeFireflies() {
+      if (!arena || arena.kind !== 'forest') return;
+      const low = rung < LEVELS.medium;
+      if (fireflies && firefliesLow === low) return;
+      if (fireflies) {
+        scene.remove(fireflies.group);
+        fireflies.dispose();
+      }
+      firefliesLow = low;
+      fireflies = createFireflies(arena, low);
+      scene.add(fireflies.group);
+    }
+    /** Lights, sky and fog for this darkness. */
+    function applyDark(dark: number) {
+      if (!world) return;
+      const look = world.setNight(dark);
+      const fog = scene.fog as THREE.Fog;
+      fog.color.copy(look.horizon);
+      fog.near = world.mood.fogNear * look.fog;
+      fog.far = world.mood.fogFar * look.fog;
+      scene.environmentIntensity = 0.75 * look.environment;
+      handScene.environmentIntensity = 0.9 * look.environment;
+      handHemi.intensity = 1.4 * (1 - dark * 0.6);
+      effects.setDark(dark);
+    }
+
     function buildMap(kind: Arena['kind'], seed: number) {
       arena = buildArena(kind, seed);
       setTextureScale(has(rung, 'bigTextures'));
@@ -1557,6 +1609,7 @@ export const game: ClientGame<State, Action> = {
       settleAt = performance.now() + SETTLE_MS;
       scene.add(world.group);
       scene.fog = new THREE.Fog(world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
+      makeFireflies();
       // The sky lights the world and shows in anything shiny, including the gun in your hands.
       scene.environment = handScene.environment = world.environment(renderer);
       scene.environmentIntensity = 0.75;
@@ -2418,6 +2471,7 @@ export const game: ClientGame<State, Action> = {
       rung = next;
       const on = (step: (typeof LADDER)[number]) => has(rung, step);
       world?.setRung(rung);
+      makeFireflies();
       renderer.shadowMap.enabled = on('shadows');
       effects.setDetail(on('bloom') && on('finish'), on('fireLights'));
       if (on('finish') && !pipeline) {
@@ -2823,7 +2877,7 @@ export const game: ClientGame<State, Action> = {
         zoneWall.texture.repeat.x = Math.max(1, Math.round(zone.r / 2));
         // Faint from far away, and strong when you're close to the edge.
         const edge = Math.abs(Math.hypot(shown.x - zone.x, shown.z - zone.z) - zone.r);
-        (zoneWall.mesh.material as THREE.MeshBasicMaterial).opacity = clamp(0.75 - edge / 70, 0.12, 0.75);
+        (zoneWall.mesh.material as THREE.MeshBasicMaterial).opacity = clamp(0.75 - edge / 70, 0.12, 0.75) * (1 + darkShown * 0.3);
       }
       // In a disco storm the wall cycles through the rainbow, and a mirror ball hangs over the safe circle.
       const disco = state.phase === 'play' && !!state.disco && !!zone;
@@ -2857,6 +2911,16 @@ export const game: ClientGame<State, Action> = {
 
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
+      // Night comes on over the dusk and then stays. Browsers work it out from the seconds since dusk began.
+      if (nightBase !== null) {
+        const dark = darkness(Math.max(nightBase + (performance.now() - nightStamp) / 1000, 0));
+        if (Math.abs(dark - darkShown) > 0.002) {
+          darkShown = dark;
+          applyDark(dark);
+        }
+        fireflies?.update(darkShown, time);
+        for (const actor of actors.values()) actor.night(darkShown);
+      }
       const chestAt = state.chest && { x: state.chest[0], z: state.chest[1] };
       map?.draw(
         zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
@@ -3307,6 +3371,10 @@ export const game: ClientGame<State, Action> = {
         const now = performance.now();
         const before = latest;
         latest = state;
+        if (state.night !== null) {
+          nightBase = state.night;
+          nightStamp = now;
+        }
         if (state.map && !arena) buildMap(state.map.kind, state.map.seed);
         updateVote(state);
 
@@ -3443,6 +3511,7 @@ export const game: ClientGame<State, Action> = {
             const [who, gift] = state.looted;
             showToast(who === me ? `💰 Treasure! You got the ${SPECS[WEAPONS[gift] ?? 'sniper'].name} and armor!` : `💰 ${nameOf(who)} grabbed the treasure!`);
           }
+          if (state.night !== null && before.night === null) showToast('🌙 Night is falling…');
           if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
           // The zoo animals: bursting in, bumping people, bolting when they're shot, and rounded up.
           if (state.zoo !== null && before.zoo === null) showToast('🦍 Zoo animals on the loose! Watch out for bumps!');

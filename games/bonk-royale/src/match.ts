@@ -1,5 +1,5 @@
 import { DANCE_STOP_MOVE, isDance } from './dances.ts';
-import { buildArena, canSee, floorAt, groundAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, seeded, SHORE } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import {
   ALIEN_GUN, ALIEN_HEIGHT, alienDrop, alienGroups, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
@@ -579,8 +579,9 @@ export class Match {
     // And only some Suburbs and City games have escaped zoo animals. Rolled last, so adding it
     // didn't change the other surprises' rolls.
     this.zooAt = zooMoment(kind, this.random);
-    // And only some Forest games have nightfall. Rolled after the zoo, for the same reason.
-    this.nightAt = nightMoment(kind, this.random);
+    // And only some Forest games have nightfall. Rolled from the map's own seed, not this.random, so it
+    // changes nothing else in a game: every later roll comes out the same as before it existed.
+    this.nightAt = nightMoment(kind, seeded(arena.seed ^ 0x6e1647));
     // Test options (beta only) can force them, soon, or keep them away.
     const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo, night } = this.test;
     if (ufos !== undefined) {

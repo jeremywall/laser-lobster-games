@@ -1,3 +1,5 @@
+import { createNightSky, lookAt } from './night.ts';
+import type { Look } from './night.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
@@ -404,6 +406,8 @@ function surfaceMaterial(surface: Surface, rough = 0.95, tint = true): THREE.Mes
 
 export interface World {
   group: THREE.Group;
+  /** Draws the sky and the light at this darkness (0 day, 1 night, see nightfall.ts), and tells what the fog and sky-light should do. */
+  setNight(dark: number): Look;
   mood: Mood;
   /** Keeps the sun's shadows around the player. */
   follow(x: number, z: number): void;
@@ -1058,6 +1062,11 @@ export function createWorld(arena: Arena, rung: number): World {
     sun.shadow.radius = big ? 4 : 3;
   }
   world.add(sun, sun.target, hemi);
+  // Nightfall: a night sky over the day sky, drawn only while it's getting dark.
+  const nightSky = createNightSky();
+  world.add(nightSky.mesh);
+  const day = { top: mood.sky, horizon: mood.horizon, sun: mood.sun, ground: mood.ground, sunIntensity: 2.4, hemiIntensity: 0.55 };
+  let covered = false;
 
   /** The rung it's drawn at now. */
   let now = rung;
@@ -1068,8 +1077,8 @@ export function createWorld(arena: Arena, rung: number): World {
     setShadows(on('shadows') ? (on('bigShadows') ? 'big' : 'normal') : 'none');
     if (on('hdSky') && !hdSky) world.add(hdSky = createHdSky(mood));
     if (!on('hdSky') && !plainSky) world.add(plainSky = createPlainSky(mood));
-    if (hdSky) hdSky.visible = on('hdSky');
-    if (plainSky) plainSky.visible = !on('hdSky');
+    if (hdSky) hdSky.visible = on('hdSky') && !covered;
+    if (plainSky) plainSky.visible = !on('hdSky') && !covered;
     if (clouds && (!on('clouds') || cloudsLit !== on('litClouds'))) {
       world.remove(clouds);
       disposeAll(clouds);
@@ -1093,6 +1102,21 @@ export function createWorld(arena: Arena, rung: number): World {
   return {
     group: world,
     mood,
+    setNight(dark) {
+      const look = lookAt(dark, day);
+      sun.color.copy(look.sun);
+      sun.intensity = look.sunIntensity;
+      hemi.color.copy(look.hemiSky);
+      hemi.groundColor.copy(look.hemiGround);
+      hemi.intensity = look.hemiIntensity;
+      nightSky.set(look);
+      covered = look.cover >= 1;
+      if (hdSky) hdSky.visible = has(now, 'hdSky') && !covered;
+      if (plainSky) plainSky.visible = !has(now, 'hdSky') && !covered;
+      // Clouds in the day sky would hang there lit; they go while it's dark.
+      if (clouds) clouds.visible = dark < 0.6;
+      return look;
+    },
     follow(x, z) {
       // Snap to whole units so shadows don't shimmer as you walk.
       const sx = Math.round(x);

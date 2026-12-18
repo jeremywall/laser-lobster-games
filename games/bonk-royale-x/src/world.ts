@@ -6,6 +6,8 @@ import type { AbstractMesh, BaseTexture, Material, Mesh, UniformBuffer } from '@
 import { groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { bumpsFrom, canvasTexture, caster, casts, Copies, Geo, lin, meshList, pbr, placeAt, scene, shapes, shine } from './engine.ts';
+import { lookAt, STARS_GLSL } from './night.ts';
+import type { Look } from './night.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
 
@@ -258,6 +260,8 @@ const SKY_VERTEX = `
   }`;
 const SKY_FRAGMENT = `
   precision highp float;
+  ${STARS_GLSL}
+  uniform float stars;
   uniform vec3 top;
   uniform vec3 horizon;
   uniform vec3 ground;
@@ -272,6 +276,7 @@ const SKY_FRAGMENT = `
     c += horizon * 0.12 * exp(-abs(d.y) * 18.0);
     c += sunColor * (pow(s, 6.0) * 0.22 + pow(s, 48.0) * 0.5 + pow(s, 600.0) * 1.5);
     c += sunColor * smoothstep(0.99955, 0.9998, s) * 12.0;
+    c += vec3(1.0, 1.0, 0.85) * starsAt(d) * stars;
     gl_FragColor = vec4(c, 1.0);
   }`;
 
@@ -283,13 +288,14 @@ const SKY_FRAGMENT = `
 function createSky(mood: Mood, parent: TransformNode, below = mood.horizon): Mesh {
   const material = new ShaderMaterial('sky', scene(), { vertexSource: SKY_VERTEX, fragmentSource: SKY_FRAGMENT }, {
     attributes: ['position'],
-    uniforms: ['worldViewProjection', 'top', 'horizon', 'ground', 'sunColor', 'toSun'],
+    uniforms: ['worldViewProjection', 'top', 'horizon', 'ground', 'sunColor', 'toSun', 'stars'],
   });
   material.setColor3('top', lin(mood.sky));
   material.setColor3('horizon', lin(mood.horizon));
   material.setColor3('ground', lin(below));
   material.setColor3('sunColor', lin(mood.sun));
   material.setVector3('toSun', TO_SUN.normalizeToNew());
+  material.setFloat('stars', 0);
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
   const mesh = shapes.sphere(900, 48).mesh('sky', material, parent);
@@ -351,6 +357,8 @@ function fromAbove(geo: Geo, tile: number): Geo {
 
 export interface World {
   group: TransformNode;
+  /** Draws the sky and the light at this darkness (0 day, 1 night, see nightfall.ts), and tells what the fog and sky-light should do. */
+  setNight(dark: number): Look;
   mood: Mood;
   /** The sun, for its shadows and its light shafts. */
   sun: DirectionalLight;
@@ -386,7 +394,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     leaves: surfaces.leaves(), boards: surfaces.boards(),
   };
 
-  createSky(mood, world);
+  const daySky = createSky(mood, world);
   /**
    * Map pieces, with how close you must be for each to be drawn. Anything solid goes out to the
    * fog, where it's fully hidden anyway, so cover never vanishes, even through the scope.
@@ -961,9 +969,29 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     if (material && !live.has(material) && !(material as PBRMaterial).pluginManager?.getPlugin('Sway')) material.freeze();
   }
 
+  const day = { top: mood.sky, horizon: mood.horizon, sun: mood.sun, ground: mood.ground, sunIntensity: 2.6, hemiIntensity: 0.5 };
   return {
     group: world,
     mood,
+    setNight(dark) {
+      const look = lookAt(dark, day);
+      const sky = daySky.material as ShaderMaterial;
+      sky.setColor3('top', look.top.toLinearSpace());
+      sky.setColor3('horizon', look.horizon.toLinearSpace());
+      sky.setColor3('ground', look.horizon.toLinearSpace());
+      // The sun's glow goes with the daylight.
+      sky.setColor3('sunColor', lin(mood.sun).scale(Math.max(0, 1 - dark * 1.6)));
+      sky.setFloat('stars', look.stars);
+      sun.diffuse = look.sun.toLinearSpace();
+      sun.specular = look.sun.toLinearSpace();
+      sun.intensity = look.sunIntensity;
+      hemi.diffuse = look.hemiSky.toLinearSpace();
+      hemi.groundColor = look.hemiGround.toLinearSpace();
+      hemi.intensity = look.hemiIntensity;
+      // Clouds in the day sky would hang there lit; they go while it's dark.
+      clouds?.setEnabled(dark < 0.6);
+      return look;
+    },
     sun,
     environment: probe.cubeTexture,
     dropMirror() {

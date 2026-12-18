@@ -22,7 +22,7 @@ export const NIGHT_FLASH = 1.6;
 
 /** Picks a moment for dusk, or Infinity if this game has none. Only the Forest ever has one. */
 export function nightMoment(kind: string, random: () => number): number {
-  // Always two rolls on the Forest, so the rolls after it don't depend on whether it came.
+  // Always two rolls on the Forest, so the second doesn't depend on whether it came.
   const comes = kind === 'forest' && random() < NIGHT_CHANCE;
   const at = NIGHT_WINDOW[0] + random() * (NIGHT_WINDOW[1] - NIGHT_WINDOW[0]);
   return comes ? at : Infinity;
