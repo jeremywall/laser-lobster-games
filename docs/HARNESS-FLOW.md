@@ -68,7 +68,8 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 1. **File an issue.** Pick a template: Bug, New game, Feature or Harness. It adds a `ticket:`
    label.
 2. **Add `harness:ready`.** The only thing that starts work. `harness.yml` takes the oldest
-   ready issue and marks it `harness:in-progress`.
+   ready issue written by someone with write access and marks it `harness:in-progress`. Claude
+   reads only the issue and comments from people with write access, and the harness's own.
 3. **Claude builds it** on `harness/issue-<n>`: Opus for new games and features, Sonnet for the
    rest. It commits and pushes as it goes, bumps versions, runs typecheck, test and build, and
    opens a pull request.
