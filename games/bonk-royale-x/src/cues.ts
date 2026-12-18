@@ -1,3 +1,4 @@
+import { DANCE_EARSHOT } from './dances.ts';
 import { DISCO_WARN } from './disco.ts';
 import { LOW_GRAVITY_LASTS } from './gravity.ts';
 import { TSUNAMI_WARNING } from './tsunami.ts';
@@ -15,7 +16,8 @@ export type Cue =
   | 'kraken' | 'krakenSleep' | 'emerge' | 'slam' | 'retreat'
   | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers'
   | 'ghost' | 'gift' | 'pie' | 'pied' | 'trickReady'
-  | 'award';
+  | 'award'
+  | 'dance';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -159,6 +161,12 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.tricks.some(([who, kind]) => kind === 'gift' && (who === me || nearWho(who)))) cues.add('gift');
   if (after.tricks.some(([who, kind]) => kind === 'pie' && (who === me || nearWho(who)))) cues.add('pie');
   if (after.splats.some(([by, on]) => by === me || on === me || nearWho(on)) || after.misses.some(([x, , z]) => near(x, z))) cues.add('pied');
+  // Someone starting a dance plays a little tune, for them and anyone near.
+  const dancer = (id: string) => after.players.find((p) => p.id === id);
+  if (after.dances.some(([who]) => {
+    const p = dancer(who);
+    return who === me || (!!p && Math.hypot(p.x - mine.x, p.z - mine.z) < DANCE_EARSHOT);
+  })) cues.add('dance');
   // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
   if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');

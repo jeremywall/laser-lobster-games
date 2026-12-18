@@ -5,6 +5,7 @@
  * - R2 fires. L2 aims: the gun comes up, you walk slower and shoot steadier, and the sniper zooms.
  * - Cross jumps. Square is reload, which only makes a joke. Triangle switches 1st and 3rd person.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
+ * - D-pad up opens the dance wheel; with it open, d-pad up, right, down and left pick dances 1 to 4.
  * - As a ghost: ✕ held floats up and ○ held floats down, R2 throws a pie, □ drops a gift, and
  *   L1 or R1 watches someone else (see ghost.ts).
  *
@@ -36,6 +37,8 @@ export const PAD_PRESSES: [number, Press][] = [
   [BUTTON.r1, 'next'],
   [BUTTON.left, 'prev'],
   [BUTTON.right, 'next'],
+  [BUTTON.up, 'up'],
+  [BUTTON.down, 'down'],
 ];
 
 /** The parts of the browser's Gamepad we read. */
