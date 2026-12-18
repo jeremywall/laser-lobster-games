@@ -6,8 +6,6 @@ import type { AbstractMesh, BaseTexture, Material, Mesh, UniformBuffer } from '@
 import { groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { bumpsFrom, canvasTexture, caster, casts, Copies, Geo, lin, meshList, pbr, placeAt, scene, shapes, shine } from './engine.ts';
-import { lookAt, STARS_GLSL } from './night-sonnet.ts';
-import type { Look } from './night-sonnet.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
 
@@ -288,8 +286,6 @@ const SKY_FRAGMENT = `
   uniform vec3 ground;
   uniform vec3 sunColor;
   uniform vec3 toSun;
-  ${STARS_GLSL}
-  uniform float starsSonnet;
   uniform float stars;
   varying vec3 vDirection;
   void main() {
@@ -307,8 +303,6 @@ const SKY_FRAGMENT = `
       float spot = 1.0 - smoothstep(0.15, 0.5, length(fract(d * 240.0) - 0.5));
       c += vec3(0.8, 0.86, 1.0) * stars * step(0.9965, pick) * spot * min(1.0, d.y * 6.0);
     }
-    // Sonnet's look of the night has its own stars (see night-sonnet.ts).
-    c += vec3(1.0, 1.0, 0.85) * starsAt(d) * starsSonnet;
     gl_FragColor = vec4(c, 1.0);
   }`;
 
@@ -320,10 +314,9 @@ const SKY_FRAGMENT = `
 function createSky(mood: Mood, parent: TransformNode, below = mood.horizon): Mesh {
   const material = new ShaderMaterial('sky', scene(), { vertexSource: SKY_VERTEX, fragmentSource: SKY_FRAGMENT }, {
     attributes: ['position'],
-    uniforms: ['worldViewProjection', 'top', 'horizon', 'ground', 'sunColor', 'toSun', 'stars', 'starsSonnet'],
+    uniforms: ['worldViewProjection', 'top', 'horizon', 'ground', 'sunColor', 'toSun', 'stars'],
   });
   material.setFloat('stars', 0);
-  material.setFloat('starsSonnet', 0);
   material.setColor3('top', lin(mood.sky));
   material.setColor3('horizon', lin(mood.horizon));
   material.setColor3('ground', lin(below));
@@ -401,8 +394,6 @@ export interface World {
    * nightfall.ts). Fades the sky, the light, the clouds and the fog. Call it every frame.
    */
   night(dark: number, sunset: number): void;
-  /** Sonnet's look of the night: the sky and the light at this darkness (0 day, 1 night), and what the fog and sky-light should do. */
-  setNightSonnet(dark: number): Look;
   /** Light from the whole sky, for shiny things to reflect. */
   environment: BaseTexture;
   /**
@@ -1047,38 +1038,11 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     s.environmentIntensity = 0.75 * (1 - (1 - NIGHT.shine) * dark);
   }
 
-  /** Sonnet's look of the night starts from the day's colours and light. */
-  let sonnetThawed = false;
-  const sonnetDay = { top: mood.sky, horizon: mood.horizon, sun: mood.sun, ground: mood.ground, sunIntensity: 2.6, hemiIntensity: 0.5 };
-
   return {
     group: world,
     mood,
     sun,
     night,
-    setNightSonnet(dark) {
-      const look = lookAt(dark, sonnetDay);
-      if (!sonnetThawed) {
-        sonnetThawed = true;
-        sky.material!.unfreeze();
-      }
-      const skyLook = sky.material as ShaderMaterial;
-      skyLook.setColor3('top', look.top.toLinearSpace());
-      skyLook.setColor3('horizon', look.horizon.toLinearSpace());
-      skyLook.setColor3('ground', look.horizon.toLinearSpace());
-      // The sun's glow goes with the daylight.
-      skyLook.setColor3('sunColor', lin(mood.sun).scale(Math.max(0, 1 - dark * 1.6)));
-      skyLook.setFloat('starsSonnet', look.stars);
-      sun.diffuse = look.sun.toLinearSpace();
-      sun.specular = look.sun.toLinearSpace();
-      sun.intensity = look.sunIntensity;
-      hemi.diffuse = look.hemiSky.toLinearSpace();
-      hemi.groundColor = look.hemiGround.toLinearSpace();
-      hemi.intensity = look.hemiIntensity;
-      // Clouds in the day sky would hang there lit; they go while it's dark.
-      clouds?.setEnabled(dark < 0.6);
-      return look;
-    },
     environment: probe.cubeTexture,
     dropMirror() {
       if (!seaMirror || !seaLook) return false;
