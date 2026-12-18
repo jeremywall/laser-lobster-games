@@ -450,6 +450,9 @@ const sheet = (() => {
   return geometry;
 })();
 
+/** How brightly the glints in a ghost's eyes shine: brighter than white, so they twinkle in the bloom at High. */
+const GLINT = 3;
+
 export interface GhostModel {
   group: THREE.Group;
   /** Bobs and wiggles. `time` is in seconds. */
@@ -473,7 +476,7 @@ export function createGhost(color: string): GhostModel {
   body.add(sheetMesh);
   for (const side of [-1, 1]) {
     part(body, ball, face, [side * 0.17, 1.12, 0.55], [0.1, 0.15, 0.06]).castShadow = false;
-    part(body, ball, paint(0xffffff, 0.2, 0, 1), [side * 0.15, 1.16, 0.6], [0.035, 0.035, 0.02]).castShadow = false;
+    part(body, ball, paint(0xffffff, 0.2, 0, GLINT), [side * 0.15, 1.16, 0.6], [0.035, 0.035, 0.02]).castShadow = false;
     part(body, capsule, glow, [side * 0.66, 0.75, 0.08], [0.1, 0.18, 0.1], [0.4, 0, side * 0.9]).castShadow = false;
   }
   part(body, ball, face, [0, 0.86, 0.6], [0.08, 0.1, 0.05]).castShadow = false;

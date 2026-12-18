@@ -15,9 +15,10 @@ import type { PadState } from './gamepad.ts';
  * nothing but make a joke (and drops a gift, as a ghost). `view` switches between 1st and 3rd
  * person. `gift` drops a ghost's gift. `emote` opens or closes the dance wheel (B). `up` and
  * `down` are a controller's d-pad: up opens the dance wheel, and with it open, the d-pad picks a
- * dance (see dances.ts).
+ * dance (see dances.ts). `quality` steps the Quality setting on to the next one (a controller's
+ * Share button).
  */
-export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'gift' | 'emote' | 'up' | 'down' | number;
+export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'quality' | 'gift' | 'emote' | 'up' | 'down' | number;
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
