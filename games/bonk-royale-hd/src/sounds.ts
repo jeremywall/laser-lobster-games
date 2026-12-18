@@ -315,6 +315,22 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(3000, 800, 0.3, 0.25);
     },
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
+    /** Back as a ghost: a wobbly, rising "woooo". */
+    ghost: () => spooky(260, 520, 1.1, 0.16),
+    /** A ghost drops a gift: a sparkly little chime. */
+    gift: () => tune([1047, 1319, 1568, 2093], 0.06, 0.12, 'triangle'),
+    /** A ghost throws a pie: a soft whoosh. */
+    pie() {
+      noise(600, 2400, 0.25, 0.18);
+      tone({ from: 300, to: 500, lasts: 0.2, volume: 0.06 });
+    },
+    /** A pie lands, on someone or something: a wet, squelchy splat. */
+    pied() {
+      noise(1400, 200, 0.22, 0.45);
+      tone({ from: 220, to: 70, lasts: 0.18, volume: 0.3 });
+    },
+    /** Your ghost's next trick is ready: a soft, bright ding. */
+    trickReady: () => tone({ wave: 'sine', from: 1320, lasts: 0.25, volume: 0.12 }),
     go() {
       tone({ wave: 'square', from: 523, lasts: 0.12, volume: 0.12 });
       tone({ wave: 'square', from: 784, at: 0.12, lasts: 0.4, volume: 0.14 });

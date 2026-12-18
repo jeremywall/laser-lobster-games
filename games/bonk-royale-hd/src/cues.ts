@@ -13,7 +13,8 @@ export type Cue =
   | 'gnomes' | 'boop' | 'freeze'
   | 'siren' | 'surge' | 'washed'
   | 'kraken' | 'krakenSleep' | 'emerge' | 'slam' | 'retreat'
-  | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers';
+  | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers'
+  | 'ghost' | 'gift' | 'pie' | 'pied' | 'trickReady';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -150,6 +151,13 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.chickens.some(([id, x, , z, , mode]) => mode === 2 && chickens.get(id) === 1 && closeBy(x, z))) cues.add('bawk');
   if (after.cracks.some(([x, , z]) => near(x, z)) || after.hits.some(([by, on]) => by === 'chicken' && on === me)) cues.add('crack');
   if (after.puffs.some(([x, , z]) => closeBy(x, z))) cues.add('feathers');
+  // Ghosts: a spooky "woooo" as you come back as one, a sparkly chime for a gift, a whoosh for a
+  // pie thrown, and a squelchy splat where it lands, for you and anyone near.
+  if (mine.ghost && !old.ghost) cues.add('ghost');
+  const nearWho = (id: string) => after.players.some((p) => p.id === id && near(p.x, p.z));
+  if (after.tricks.some(([who, kind]) => kind === 'gift' && (who === me || nearWho(who)))) cues.add('gift');
+  if (after.tricks.some(([who, kind]) => kind === 'pie' && (who === me || nearWho(who)))) cues.add('pie');
+  if (after.splats.some(([by, on]) => by === me || on === me || nearWho(on)) || after.misses.some(([x, , z]) => near(x, z))) cues.add('pied');
   // Your own bounces boing the moment your browser sees them (client.ts), so only others' are here.
   if (after.bounces.some(([by]) => by !== me && after.players.some((p) => p.id === by && near(p.x, p.z)))) cues.add('boing');
   if (after.zone?.shrinking && !before.zone?.shrinking) cues.add('zone');

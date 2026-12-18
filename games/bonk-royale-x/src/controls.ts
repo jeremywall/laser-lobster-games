@@ -7,11 +7,14 @@
  *   dragging anywhere else aims. Fire, Jump, and Swap are buttons on screen.
  * - **Game controllers:** see gamepad.ts. They're read once a frame, in `poll`.
  */
-import { isActive, newPresses, readPads } from './gamepad.ts';
+import { BUTTON, isActive, newPresses, readPads } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
-/** A number picks that weapon slot. `reload` does nothing but make a joke. `view` switches between 1st and 3rd person. */
-export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | number;
+/**
+ * A number picks that weapon slot. `reload` does nothing but make a joke (and drops a gift, as a
+ * ghost). `view` switches between 1st and 3rd person. `gift` drops a ghost's gift.
+ */
+export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'gift' | number;
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
@@ -26,6 +29,10 @@ export interface Controls {
   readonly look: [number, number];
   /** Whether a game controller was the last thing used. */
   readonly pad: boolean;
+  /** Holding jump (Space or ✕), which floats a ghost up. */
+  readonly rising: boolean;
+  /** Holding crouch (C or Shift, or ○), which floats a ghost down. */
+  readonly sinking: boolean;
   /** Reads game controllers. Call once a frame. */
   poll(): void;
   /** For the on-screen Fire button. */
@@ -40,10 +47,12 @@ const KEYS: Record<string, [number, number]> = {
   ArrowDown: [0, -1], KeyS: [0, -1],
 };
 const PRESSES: Record<string, Press> = {
-  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view',
+  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view', KeyG: 'gift',
   Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4,
 };
 const FIRE_KEYS = new Set(['KeyF', 'Enter', 'NumpadEnter']);
+/** Crouch, which floats a ghost down. Nothing else uses it. */
+const DOWN_KEYS = new Set(['KeyC', 'ShiftLeft', 'ShiftRight']);
 const STICK_SIZE = 48;
 
 export function createControls(
@@ -85,8 +94,12 @@ export function createControls(
       fireKeys = [...held].filter((c) => FIRE_KEYS.has(c)).length;
     } else if (e.code === 'KeyZ') {
       zoomKey = true;
+    } else if (DOWN_KEYS.has(e.code)) {
+      held.add(e.code);
     } else if (e.code in PRESSES) {
       e.preventDefault();
+      // Space is also held, to float a ghost up.
+      if (e.code === 'Space') held.add(e.code);
       if (!e.repeat) onPress(PRESSES[e.code]!);
     }
   }
@@ -234,6 +247,12 @@ export function createControls(
     },
     get pad() {
       return usingPad;
+    },
+    get rising() {
+      return held.has('Space') || padState.down.has(BUTTON.cross);
+    },
+    get sinking() {
+      return [...held].some((c) => DOWN_KEYS.has(c)) || padState.down.has(BUTTON.circle);
     },
     poll() {
       let pads: (Gamepad | null)[] = [];

@@ -1,7 +1,7 @@
-import { DynamicTexture, Mesh, PBRMaterial, TransformNode, Vector3 } from '@babylonjs/core';
+import { Color3, DynamicTexture, Mesh, PBRMaterial, TransformNode, Vector3 } from '@babylonjs/core';
 import type { AbstractMesh, Node } from '@babylonjs/core';
 import { DISCO_BPM } from './disco.ts';
-import { bakeEach, caster, Geo, hsl, moving, part, paint, pbr, pivot, scene, shapes, shine, show, toWorld } from './engine.ts';
+import { bakeEach, caster, Geo, hsl, moving, part, paint, pbr, pivot, scene, shapes, shine, show, srgb, toWorld } from './engine.ts';
 import type { Vec } from './engine.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -341,9 +341,19 @@ export function createPerson(color: string, look: number): PersonModel {
 // --- Pickups ---
 
 /** A pickup floating over the ground. Weapons show the weapon; the rest have their own shapes. */
-/** What a pickup is: a med kit, a shield potion, a vest of armour or a gun, built on `item`. */
+/** What a pickup is: a med kit, a ghost's gift, a shield potion, a vest of armour or a gun, built on `item`. */
 function buildPickup(kind: PickupKind, item: TransformNode) {
-  if (kind === 'health') {
+  if (kind === 'gift') {
+    // A ghost's gift: a small wrapped present with a bow, and a green cross on the front.
+    const wrap = paint(0xc77dff, 0.45, 0, 0.25);
+    const ribbon = paint(0xffd23f, 0.35, 0.2, 0.3);
+    part(item, cube, wrap, [0, 0, 0], [0.42, 0.36, 0.42]);
+    part(item, cube, ribbon, [0, 0, 0], [0.44, 0.37, 0.08]);
+    part(item, cube, ribbon, [0, 0, 0], [0.08, 0.37, 0.44]);
+    for (const side of [-1, 1]) part(item, ball, ribbon, [side * 0.08, 0.24, 0], [0.09, 0.06, 0.05], [0, 0, side * 0.5]);
+    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0.12, -0.06, 0.215], [0.12, 0.04, 0.01]);
+    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0.12, -0.06, 0.215], [0.04, 0.12, 0.01]);
+  } else if (kind === 'health') {
     part(item, cube, paint(0xf7f7f2, 0.5), [0, 0, 0], [0.62, 0.42, 0.42]);
     part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0, 0, 0.215], [0.36, 0.11, 0.01]);
     part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0, 0, 0.215], [0.11, 0.36, 0.01]);
@@ -373,7 +383,7 @@ export function createPickup(kind: PickupKind): TransformNode {
   const item = pivot(group, 0, 0, 0);
   item.name = 'item';
   buildPickup(kind, item);
-  const ringColor = kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
+  const ringColor = kind === 'health' || kind === 'gift' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
   // One ring shape, and one material for each colour, so every pickup's ring is drawn together.
   let ringLook = ringLooks.get(ringColor);
   if (!ringLook || ringLook.getScene() !== scene()) {
@@ -381,6 +391,108 @@ export function createPickup(kind: PickupKind): TransformNode {
     ringLooks.set(ringColor, ringLook);
   }
   caster(part(group, pickupRing, ringLook, [0, -0.95, 0], [1, 1, 1]), false);
+  bakeEach(group);
+  return group;
+}
+
+// --- Ghosts ---
+
+/**
+ * A ghost's wavy sheet, from its round top down to the scalloped hem, 1 unit tall, facing +z.
+ * Shared by every ghost.
+ */
+const sheet = (() => {
+  // The outline from the hem up to the top of the head, turned round the y axis.
+  const outline: [number, number][] = [[0.48, 0], [0.44, 0.2]];
+  for (let i = 10; i >= 0; i--) {
+    const a = (i / 10) * (Math.PI / 2);
+    outline.push([Math.sin(a) * 0.42, 0.62 + Math.cos(a) * 0.38]);
+  }
+  const around = 20;
+  const g = new Geo([], [], [], []);
+  for (const [r, y] of outline) {
+    for (let s = 0; s <= around; s++) {
+      const angle = (s / around) * Math.PI * 2;
+      const x = Math.sin(angle) * r;
+      const z = Math.cos(angle) * r;
+      // Scallop the hem: lift the bottom edge up and down round the ghost.
+      g.positions.push(x, y > 0.25 ? y : y + (0.25 - y) * 0.35 * (1 + Math.cos(angle * 6)), z);
+      g.normals.push(0, 0, 0);
+    }
+  }
+  for (let k = 0; k < outline.length - 1; k++) {
+    for (let s = 0; s < around; s++) {
+      const a = k * (around + 1) + s;
+      const c = a + around + 1;
+      g.indices.push(a, a + 1, c, a + 1, c + 1, c);
+    }
+  }
+  return g.computeNormals();
+})();
+
+/** X: how brightly the glints in a ghost's eyes shine: brighter than white, so they twinkle in the bloom. */
+const GLINT = 2;
+
+/** One see-through glowing look for each player colour, shared by all its ghosts' parts. */
+const ghostLooks = new Map<string, PBRMaterial>();
+
+export interface GhostModel {
+  group: TransformNode;
+  /** Bobs and wiggles. `time` is in seconds. */
+  float(time: number): void;
+}
+
+/**
+ * A see-through, glowing cartoon ghost in a player's colour, with big round eyes, an "oo" mouth and
+ * stubby arms. It's 1.6 units tall, floating with its hem at its feet, facing +z. Baked like the
+ * people, into a few meshes, and it casts no shadow.
+ */
+export function createGhost(color: string): GhostModel {
+  const group = root('ghost');
+  const body = pivot(group, 0, 0, 0);
+  const wobble = pivot(body, 0, 0, 0);
+  let glow = ghostLooks.get(color);
+  if (!glow || glow.getScene() !== scene()) {
+    const tint = srgb(color);
+    glow = pbr(`ghost ${color}`, { color: Color3.Lerp(tint, Color3.White(), 0.45).toLinearSpace(), rough: 0.4, alpha: 0.55 });
+    glow.emissiveColor = tint.toLinearSpace().scale(0.7);
+    glow.disableDepthWrite = true;
+    glow.freeze();
+    ghostLooks.set(color, glow);
+  }
+  let face = ghostLooks.get('face');
+  if (!face || face.getScene() !== scene()) {
+    face = shine('ghost face', 0x1b1030, { alpha: 0.85 });
+    face.freeze();
+    ghostLooks.set('face', face);
+  }
+  part(wobble, sheet, glow, [0, 0, 0], [1.5, 1.6, 1.5]);
+  for (const side of [-1, 1]) {
+    part(body, ball, face, [side * 0.17, 1.12, 0.55], [0.1, 0.15, 0.06]);
+    part(body, ball, paint(0xffffff, 0.2, 0, GLINT), [side * 0.15, 1.16, 0.6], [0.035, 0.035, 0.02]);
+    part(body, capsule, glow, [side * 0.66, 0.75, 0.08], [0.1, 0.18, 0.1], [0.4, 0, side * 0.9]);
+  }
+  part(body, ball, face, [0, 0.86, 0.6], [0.08, 0.1, 0.05]);
+  for (const mesh of group.getChildMeshes()) caster(mesh, false);
+  bakeEach(group);
+  return {
+    group,
+    float(time) {
+      body.position.y = Math.sin(time * 2.2) * 0.12;
+      body.rotation.z = Math.sin(time * 1.6) * 0.06;
+      wobble.rotation.y = Math.sin(time * 3) * 0.25;
+    },
+  };
+}
+
+/** A ghost's pie: a golden crust heaped with cream, glowing a little so it's easy to see coming. */
+export function createPie(): TransformNode {
+  const group = root('pie');
+  const tilt = pivot(group, 0, 0, 0);
+  tilt.rotation.x = -0.5;
+  part(tilt, rod, paint(0xd99a4e, 0.6, 0, 0.35), [0, 0, 0], [0.32, 0.1, 0.32]);
+  part(tilt, ball, paint(0xfffbf0, 0.35, 0, 0.45), [0, 0.06, 0], [0.3, 0.12, 0.3]);
+  part(tilt, ball, paint(0xff3b6b, 0.3, 0, 0.6), [0, 0.18, 0], [0.06, 0.06, 0.06]);
   bakeEach(group);
   return group;
 }

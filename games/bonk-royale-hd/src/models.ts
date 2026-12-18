@@ -367,8 +367,18 @@ export function createPickup(kind: PickupKind): THREE.Group {
   const group = new THREE.Group();
   const item = pivot(group, 0, 0, 0);
   item.name = 'item';
-  const ringColor = kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
-  if (kind === 'health') {
+  const ringColor = kind === 'health' || kind === 'gift' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
+  if (kind === 'gift') {
+    // A ghost's gift: a small wrapped present with a bow, and a green cross on the front.
+    const wrap = paint(0xc77dff, 0.45, 0, 0.25);
+    const ribbon = paint(0xffd23f, 0.35, 0.2, 0.3);
+    part(item, cube, wrap, [0, 0, 0], [0.42, 0.36, 0.42]);
+    part(item, cube, ribbon, [0, 0, 0], [0.44, 0.37, 0.08]);
+    part(item, cube, ribbon, [0, 0, 0], [0.08, 0.37, 0.44]);
+    for (const side of [-1, 1]) part(item, ball, ribbon, [side * 0.08, 0.24, 0], [0.09, 0.06, 0.05], [0, 0, side * 0.5]);
+    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0.12, -0.06, 0.215], [0.12, 0.04, 0.01]);
+    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0.12, -0.06, 0.215], [0.04, 0.12, 0.01]);
+  } else if (kind === 'health') {
     part(item, cube, paint(0xf7f7f2, 0.5), [0, 0, 0], [0.62, 0.42, 0.42]);
     part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0, 0, 0.215], [0.36, 0.11, 0.01]);
     part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0, 0, 0.215], [0.11, 0.36, 0.01]);
@@ -394,6 +404,81 @@ export function createPickup(kind: PickupKind): THREE.Group {
   );
   ring.position.y = -0.95;
   group.add(ring);
+  return group;
+}
+
+// --- Ghosts ---
+
+/** A ghost's wavy sheet, from its round top down to the scalloped hem, 1 unit tall. Shared by every ghost. */
+const sheet = (() => {
+  const outline: THREE.Vector2[] = [];
+  for (let i = 0; i <= 10; i++) {
+    const a = (i / 10) * (Math.PI / 2);
+    outline.push(new THREE.Vector2(Math.sin(a) * 0.42, 0.62 + Math.cos(a) * 0.38));
+  }
+  outline.push(new THREE.Vector2(0.44, 0.2), new THREE.Vector2(0.48, 0));
+  const geometry = new THREE.LatheGeometry(outline.reverse(), 20);
+  // Scallop the hem: lift the bottom edge up and down round the ghost.
+  const at = geometry.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < at.count; i++) {
+    const y = at.getY(i);
+    if (y > 0.25) continue;
+    const angle = Math.atan2(at.getX(i), at.getZ(i));
+    at.setY(i, y + (0.25 - y) * 0.35 * (1 + Math.cos(angle * 6)));
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+})();
+
+/** HD: how brightly the glints in a ghost's eyes shine: brighter than white, so they twinkle in the bloom. */
+const GLINT = 3;
+
+export interface GhostModel {
+  group: THREE.Group;
+  /** Bobs and wiggles. `time` is in seconds. */
+  float(time: number): void;
+}
+
+/**
+ * A see-through, glowing cartoon ghost in a player's colour, with big round eyes, an "oo" mouth and
+ * stubby arms. It's 1.6 units tall, floating with its hem at its feet, facing +z.
+ */
+export function createGhost(color: string): GhostModel {
+  const group = new THREE.Group();
+  const body = pivot(group, 0, 0, 0);
+  const glow = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.45), emissive: new THREE.Color(color), emissiveIntensity: 0.7,
+    roughness: 0.4, transparent: true, opacity: 0.55, depthWrite: false,
+  });
+  const face = new THREE.MeshBasicMaterial({ color: 0x1b1030, transparent: true, opacity: 0.85 });
+  const sheetMesh = new THREE.Mesh(sheet, glow);
+  sheetMesh.scale.set(1.5, 1.6, 1.5);
+  body.add(sheetMesh);
+  for (const side of [-1, 1]) {
+    part(body, ball, face, [side * 0.17, 1.12, 0.55], [0.1, 0.15, 0.06]).castShadow = false;
+    part(body, ball, paint(0xffffff, 0.2, 0, GLINT), [side * 0.15, 1.16, 0.6], [0.035, 0.035, 0.02]).castShadow = false;
+    part(body, capsule, glow, [side * 0.66, 0.75, 0.08], [0.1, 0.18, 0.1], [0.4, 0, side * 0.9]).castShadow = false;
+  }
+  part(body, ball, face, [0, 0.86, 0.6], [0.08, 0.1, 0.05]).castShadow = false;
+  sheetMesh.castShadow = false;
+  return {
+    group,
+    float(time) {
+      body.position.y = Math.sin(time * 2.2) * 0.12;
+      body.rotation.z = Math.sin(time * 1.6) * 0.06;
+      sheetMesh.rotation.y = Math.sin(time * 3) * 0.25;
+    },
+  };
+}
+
+/** A ghost's pie: a golden crust heaped with cream, glowing a little so it's easy to see coming. */
+export function createPie(): THREE.Group {
+  const group = new THREE.Group();
+  const tilt = pivot(group, 0, 0, 0);
+  tilt.rotation.x = -0.5;
+  part(tilt, rod, paint(0xd99a4e, 0.6, 0, 0.35), [0, 0, 0], [0.32, 0.1, 0.32]);
+  part(tilt, ball, paint(0xfffbf0, 0.35, 0, 0.45), [0, 0.06, 0], [0.3, 0.12, 0.3]);
+  part(tilt, ball, paint(0xff3b6b, 0.3, 0, 0.6), [0, 0.18, 0], [0.06, 0.06, 0.06]);
   return group;
 }
 

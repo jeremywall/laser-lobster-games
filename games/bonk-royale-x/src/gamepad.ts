@@ -5,6 +5,8 @@
  * - R2 fires. L2 aims: the gun comes up, you walk slower and shoot steadier, and the sniper zooms.
  * - Cross jumps. Square is reload, which only makes a joke. Triangle switches 1st and 3rd person.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
+ * - As a ghost: ✕ held floats up and ○ held floats down, R2 throws a pie, □ drops a gift, and
+ *   L1 or R1 watches someone else (see ghost.ts).
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A,
  * Square is X, Triangle is Y, L1/R1 are LB/RB and L2/R2 are LT/RT.
