@@ -259,7 +259,7 @@ export const NIGHT = {
   /** The night sky: overhead, at the horizon, and below it. */
   sky: 0x0a1442, horizon: 0x2b3f86, below: 0x0d1530,
   /** The sunset sky, at its most orange. */
-  sunsetSky: 0x4f4a9e, sunsetHorizon: 0xff8a45, sunsetBelow: 0x4a3038,
+  sunsetSky: 0xb06a78, sunsetHorizon: 0xff9a45, sunsetBelow: 0x5a3a38,
   /** The fog: deep blue at night, and warm at sunset. */
   fog: 0x1a2756, sunsetFog: 0xc98063,
   /** The fog closes in a bit at night, so far things fade into the dark. */
@@ -1179,8 +1179,8 @@ export function createWorld(arena: Arena, rung: number): World {
     // The clouds go pink at sunset, then dim to dark grey-blue.
     if (clouds) {
       const material = clouds.material as THREE.MeshStandardMaterial;
-      material.color.setScalar(1 - 0.75 * dark).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.35);
-      material.emissive.set(cloudsLit ? 0x8d98a6 : 0xdde4ec).multiplyScalar(1 - 0.88 * dark).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.3);
+      material.color.setScalar(1 - 0.85 * dark).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.35);
+      material.emissive.set(cloudsLit ? 0x8d98a6 : 0xdde4ec).multiplyScalar(1 - 0.93 * dark).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.3);
     }
     if (scene.fog instanceof THREE.Fog) {
       scene.fog.color.copy(dayFog).lerp(tint.set(NIGHT.sunsetFog), sunset * 0.7).lerp(tint.set(NIGHT.fog), dark);

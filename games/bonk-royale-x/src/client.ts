@@ -54,6 +54,9 @@ import {
 } from './engine.ts';
 import { createPipeline, MOST_SHARPNESS } from './pipeline.ts';
 import { createWorld } from './world.ts';
+import { createFireflies, createPersonGlow, personGlow } from './night.ts';
+import type { Fireflies } from './night.ts';
+import { darkAt, sunsetAt } from './nightfall.ts';
 import type { World } from './world.ts';
 
 /** Others are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -234,6 +237,8 @@ function createActor(player: Player, look: number) {
   slimeCoat.position.y = 0.95;
   slimeCoat.scaling.set(0.68, 1, 0.68);
   show(slimeCoat, false);
+  // At night, a faint glow round them, so they can still be seen in the dark.
+  const nightGlow = createPersonGlow(player.color, root);
 
   let last: { x: number; z: number } | null = null;
   /** How they're walking: the steps their legs take (see gait.ts). */
@@ -292,6 +297,11 @@ function createActor(player: Player, look: number) {
     ouch(shielded: boolean) {
       hurt = 1;
       if (shielded) shieldFlash = 1;
+    },
+    /** How brightly they glow in the Forest's night (see night.ts), 0 for not at all. */
+    glowAtNight(level: number) {
+      nightGlow.look.alpha = level;
+      show(nightGlow.mesh, level > 0.005);
     },
     hide() {
       show(root, false);
@@ -375,8 +385,14 @@ function createGnomes(arena: Arena) {
 }
 
 /** Short-lived bright things: tracers, flashes, fire, smoke, and sparks. */
+/** At night a muzzle flash is this much bigger again, and its light this much brighter again. */
+const NIGHT_FLASH = 0.8;
+const NIGHT_FLASH_LIGHT = 1;
+
 function createEffects() {
   const up = new Vector3(0, 1, 0);
+  /** How dark the Forest's night is, 0 to 1: muzzle flashes are bigger and brighter in the dark. */
+  let dark = 0;
   // Flashes, blasts and fire are brighter than white, so they glow, and light up what's round them.
   const GLOW = 4;
   const beam = shapes.cylinder(1, 1, 1, 5).translate(0, 0.5, 0);
@@ -539,10 +555,14 @@ function createEffects() {
     flash(where: Vector3, scale: number) {
       const f = flashes[nextFlash++ % flashes.length]!;
       f.mesh.position.copyFrom(where);
-      f.mesh.scaling.setAll(scale);
+      f.mesh.scaling.setAll(scale * (1 + NIGHT_FLASH * dark));
       show(f.mesh, true);
       f.left = 0.06;
-      glowAt(where.x, where.y, where.z, 18, 10, 0.07);
+      glowAt(where.x, where.y, where.z, 18 * (1 + NIGHT_FLASH_LIGHT * dark), 10 * (1 + 0.5 * dark), 0.07 + 0.04 * dark);
+    },
+    /** How dark it is, 0 (day) to 1 (the Forest's night). */
+    setNight(level: number) {
+      dark = level;
     },
     /** A ball of fire and smoke. */
     boom(x: number, y: number, z: number) {
@@ -795,6 +815,10 @@ function createSquatchActor() {
     },
     flinch() {
       flinch = 1;
+    },
+    /** Its eyes glow in the dark, as much as it's dark (0 to 1). */
+    eyes(dark: number) {
+      model.eyes(dark);
     },
     hide() {
       show(root, false);
@@ -1500,6 +1524,9 @@ export const game: ClientGame<State, Action> = {
       return { mesh, texture, look };
     })();
 
+    /** The Forest's fireflies, made with the map, hidden until night falls. */
+    let fireflies: Fireflies | null = null;
+
     function buildMap(kind: Arena['kind'], seed: number) {
       arena = buildArena(kind, seed);
       world = createWorld(arena, true);
@@ -1522,6 +1549,7 @@ export const game: ClientGame<State, Action> = {
       settledAt = performance.now() + SETTLE_MS;
       map = createMap(mapCanvas, arena);
       if (arena.gnomes.length > 0) gnomeView = createGnomes(arena);
+      if (kind === 'forest') fireflies = createFireflies(arena);
       pickupModels = arena.pickups.map((p) => {
         const model = createPickup(p.kind);
         model.position.set(p.x, p.y + 1, p.z);
@@ -2263,9 +2291,10 @@ export const game: ClientGame<State, Action> = {
         show(handFlash, true);
         flashUntil = now + 50;
         if (behind) effects.flash(from, id === 'shotgun' ? 0.35 : 0.22);
-        // HD: your shot lights up the world in front of you for a moment.
+        // HD: your shot lights up the world in front of you for a moment, more so at night.
         const lit = from.add(forward.scale(0.6));
-        effects.glow(lit.x, lit.y, lit.z, id === 'smg' ? 10 : 22, 12, 0.06);
+        const nightNow = darkAt(latest?.night == null ? -1 : (playback(now) - latest.night) / 1000);
+        effects.glow(lit.x, lit.y, lit.z, (id === 'smg' ? 10 : 22) * (1 + nightNow), 12 * (1 + 0.5 * nightNow), 0.06 + 0.04 * nightNow);
         if (id === 'rpg') continue;
         const spread = spreadOf(spec, aiming);
         for (let i = 0; i < spec.pellets; i++) {
@@ -2373,6 +2402,10 @@ export const game: ClientGame<State, Action> = {
       if (wheelUntil && (now > wheelUntil || !canDance())) openWheel(false);
 
       const moment = around(playback(now));
+      // The Forest's nightfall: how dark it is and how orange the sky, on the server's clock.
+      const nightSince = state.night === null ? -1 : (playback(now) - state.night) / 1000;
+      const dark = darkAt(nightSince);
+      const sunset = sunsetAt(nightSince);
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
 
       // Where everyone else is.
@@ -2573,6 +2606,7 @@ export const game: ClientGame<State, Action> = {
           state.phase === 'play' && dancing(state, at),
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
+        actor.glowAtNight(personGlow(dark, Math.hypot(at.x - eye.x, at.z - eye.z)));
         // Sprinting kicks up a light puff of dust at their feet, and sliding a trail of it.
         const running = mineNow ? sprintingNow : p.sprinting;
         const sliding = mineNow ? slidingNow : p.sliding;
@@ -2729,6 +2763,10 @@ export const game: ClientGame<State, Action> = {
 
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
+      world.night(dark, sunset);
+      effects.setNight(dark);
+      fireflies?.update(dark, time, watchingSpot ?? shown, engine.getRenderHeight() / (2 * Math.tan(camera.fov / 2)));
+      squatchActor?.eyes(dark);
       const chestAt = state.chest && { x: state.chest[0], z: state.chest[1] };
       map?.draw(
         zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
@@ -3324,6 +3362,7 @@ export const game: ClientGame<State, Action> = {
             showToast(who === me ? `💰 Treasure! You got the ${SPECS[WEAPONS[gift] ?? 'sniper'].name} and armor!` : `💰 ${nameOf(who)} grabbed the treasure!`);
           }
           if (state.squatch && !before.squatch) showToast('🦶 Something big is in the woods…');
+          if (state.night !== null && before.night === null) showToast('🌙 Night is falling…');
           // The zoo animals: bursting in, bumping people, bolting when they're shot, and rounded up.
           if (state.zoo !== null && before.zoo === null) showToast('🦍 Zoo animals on the loose! Watch out for bumps!');
           if (state.animals.length === 0 && before.animals.length > 0 && state.phase === 'play') {

@@ -21,7 +21,7 @@ export const FIREFLIES_EACH = 9;
 export const FIREFLY_SPREAD = 3.5;
 export const FIREFLY_HEIGHT: [number, number] = [0.5, 3];
 /** How big each firefly's glow is, in units. */
-export const FIREFLY_SIZE = 0.55;
+export const FIREFLY_SIZE = 0.7;
 /** Fireflies fade out between these distances from you. */
 export const FIREFLY_FADE: [number, number] = [60, 110];
 /** Their colour: a soft yellow-green. */
