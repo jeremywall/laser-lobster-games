@@ -103,6 +103,13 @@ Both use the workflow's own `GITHUB_TOKEN`, which never pushes to `main` or `rel
 passed checks on its way into `main`. Without that, GitHub held their runs for someone to
 approve, because `github-actions[bot]` opens them, and showed an "Approve workflow run" button.
 
+**Saving Actions minutes.** The private repository gets 2,000 minutes a month, and harness runs
+and checks use most of them. So `checks.yml` runs only on pull requests, not again on the push to
+`main` when one merges. It also tests only the packages a pull request changed and the ones that
+use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's and Bonk
+Royale X's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
+touch them checks in well under a minute.
+
 ## Auto-merge
 
 `harness-automerge.yml` runs whenever a `checks.yml` run on a pull request finishes. It merges

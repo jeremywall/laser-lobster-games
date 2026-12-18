@@ -76,7 +76,7 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 4. **Blocked or failed?** If it has questions it changes nothing and labels the issue
    `harness:blocked`. Answer, then add `harness:ready` again; the next run builds on whatever the
    last one pushed.
-5. **Checks run.** `checks.yml` runs typecheck, test and build on the pull request. Comment
+5. **Checks run.** `checks.yml` runs typecheck, the tests of what changed, and build on the pull request. Comment
    `@claude` to ask for changes; each push runs checks again.
 6. **It merges itself.** `harness-automerge.yml` merges the pull request into `main` once
    checks pass on its latest commit, and closes the issue. Mark it a draft to hold it.
@@ -90,7 +90,7 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 | Workflow | Starts when | Does |
 | --- | --- | --- |
 | `harness.yml` | `harness:ready` added to an issue; daily at 09:17 UTC; **Run workflow**. Runs queue, up to 100 | Works the oldest ready issue with Claude Code, opens a pull request and waits for it to merge. One run at a time. |
-| `checks.yml` | Any pull request except into `release`; any push to `main` | `pnpm typecheck`, `test` and `build`. |
+| `checks.yml` | Any pull request except into `release` | `pnpm typecheck`, `test` (only the packages it changed, and what uses them) and `build`. |
 | `harness-automerge.yml` | A `checks.yml` run on a pull request finishes | Merges a passing `claude[bot]` pull request from `harness/issue-<n>` into `main`, closes the issues it links, clears their labels and runs `release-pr.yml`. |
 | `claude.yml` | A comment or review on a pull request that mentions `@claude` | Makes the asked change and pushes it to the same branch. |
 | `harness-cleanup.yml` | A pull request is merged by a person | Removes the `harness:` label from the issues it closes. |
