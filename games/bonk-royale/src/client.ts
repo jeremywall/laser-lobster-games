@@ -85,6 +85,8 @@ const FOV = 75;
 const ZOOM_FOV = 22;
 /** Aiming (L2) narrows the view to this share, and brings the gun up to the middle. */
 const AIM_FOV = 0.8;
+/** A tap of crouch counts as held for at least this long, so the server's next tick hears it (milliseconds). */
+const CROUCH_TAP_MS = 60;
 /** Sprinting widens the view by this many degrees. */
 const SPRINT_FOV = 6;
 /** While sprinting, a footstep and a puff of dust this often, in seconds. */
@@ -1770,9 +1772,12 @@ export const game: ClientGame<State, Action> = {
     };
     holdButton(jumpButton, (on) => { touchUp = on; });
     holdButton(downButton, (on) => { touchDown = on; });
-    /** The on-screen Slide button, held: it shows while you sprint, and you slide for as long as you hold it. */
+    /** The on-screen Slide button: it shows while you sprint. A tap slides, and a second tap cancels it. */
     let touchSlide = false;
     holdButton(slideButton, (on) => { touchSlide = on; });
+    /** Crouch counts as held until this page time (ms), so a quick tap is still there when the next input goes out. */
+    let crouchUntil = 0;
+    let crouchWas = false;
     jumpButton.addEventListener('pointerdown', () => onPress('jump'));
     const fireDown = (on: boolean) => (e: PointerEvent) => {
       e.preventDefault();
@@ -2655,8 +2660,11 @@ export const game: ClientGame<State, Action> = {
       // A controller's sprint stays on until we stop moving, fire, aim or the bar runs out.
       if (!self || Math.hypot(move[0], move[1]) < SPRINT_MOVING || firing || aiming || self.sprint.spent) padSprint = false;
       const wantSprint = !!self && (controls.sprinting || padSprint);
-      // Crouch (C, ○ or the Slide button) slides while sprinting (see slide.ts).
-      const crouch = !!self && (controls.crouching || touchSlide);
+      // A press of crouch (C, R3, ○ or the Slide button) slides while sprinting, and another cancels it (see slide.ts).
+      const crouchRaw = !!self && (controls.crouching || touchSlide);
+      if (crouchRaw && !crouchWas) crouchUntil = now + CROUCH_TAP_MS;
+      crouchWas = crouchRaw;
+      const crouch = crouchRaw || now < crouchUntil;
       sendInput(move, firing, aiming, now, rise, wantSprint, crouch);
       const sprintBlocked = aiming || firing || myDance !== 0 || mine.washed !== 0;
       const slideBlocked = aiming || myDance !== 0 || mine.washed !== 0 || state.phase !== 'play';
@@ -2957,7 +2965,7 @@ export const game: ClientGame<State, Action> = {
     let pulled = 0;
     /**
      * How far the 3rd-person camera has moved in over your shoulder for aiming, 0 to 1, and which
-     * shoulder it's over: 1 right, -1 left (X or R3 swaps), and between while it swings across.
+     * shoulder it's over: 1 right, -1 left (X swaps), and between while it swings across.
      */
     let shoulderZoom = 0;
     let shoulderSide = 1;
@@ -3243,10 +3251,10 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, click it (L3) to sprint, ○ slides, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, R3 swaps shoulders, d-pad ↑ dances, Share sets the quality.';
-        if (easy) return 'Up and down move, left and right turn, double-tap up to sprint, C slides. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
-        if (touch) return 'Left thumb moves: push it right to the edge to sprint, then hold Slide to slide. Right thumb aims. 💃 dances. Steer while you float down!';
-        return 'WASD moves, hold Shift to sprint, C slides, Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, X swaps shoulders, B dances.';
+        if (controls.pad) return 'Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances, Share sets the quality.';
+        if (easy) return 'Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
+        if (touch) return 'Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. 💃 dances. Steer while you float down!';
+        return 'WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, X swaps shoulders, B dances.';
       }
       if (state.phase === 'play' && ghostSelf) {
         if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';

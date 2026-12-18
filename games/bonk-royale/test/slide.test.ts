@@ -7,7 +7,7 @@ import { Match } from '../src/match.ts';
 import { JUMP, WALK_SPEED } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
 import {
-  newSlide, SLIDE_COOLDOWN, SLIDE_COST, SLIDE_HEIGHT, SLIDE_LONGEST, SLIDE_SPEED, slideAfter, stepSlide,
+  newSlide, SLIDE_COOLDOWN, SLIDE_COST, SLIDE_FRICTION, SLIDE_HEIGHT, SLIDE_LONGEST, SLIDE_SPEED, slideAfter, stepSlide,
 } from '../src/slide.ts';
 import { newSprint, SPRINT_PACE, SPRINT_SPEED } from '../src/sprint.ts';
 
@@ -45,7 +45,7 @@ function tick(match: Match, id: string, o: Hold = {}) {
 function hold(match: Match, id: string, seconds: number, o: Hold = {}) {
   for (let i = 0; i < Math.round(seconds * 20); i++) tick(match, id, o);
 }
-/** Sprints for a moment, then presses crouch: on the ground, with a full bar. */
+/** Sprints for a moment, then presses crouch: on the ground, with a full bar. Crouch is still down after. */
 function startSlide(match: Match, id: string, o: Hold = {}) {
   hold(match, id, 0.3, { ...o, sprint: true });
   tick(match, id, { ...o, sprint: true, crouch: true });
@@ -82,7 +82,7 @@ test('a slide starts with a burst a bit faster than sprinting, and only from a s
   assert.equal(who(match2, 'a').slide.on, false);
 });
 
-test('on flat ground it eases down to walking speed in about 1 s, then you sprint on if you hold sprint', () => {
+test('on flat ground it eases down to walking speed in about 1.5 s, then you sprint on if you hold sprint', () => {
   const match = fight('a', 'b');
   const a = who(match, 'a');
   put(match, 'a', 0, 0);
@@ -96,7 +96,7 @@ test('on flat ground it eases down to walking speed in about 1 s, then you sprin
     ticks++;
   }
   const lasted = (ticks + 1) * 0.05;
-  assert.ok(lasted > 0.8 && lasted < 1.3, `lasted ${lasted}`);
+  assert.ok(lasted > 1.3 && lasted < 1.7, `lasted ${lasted}`);
   for (let i = 1; i < speeds.length; i++) assert.ok(speeds[i]! <= speeds[i - 1]! + 1e-6, 'slows all the way');
   assert.ok(speeds.at(-1)! > WALK_SPEED - 0.5, `${speeds.at(-1)}`);
   // Still holding sprint (and crouch), it's back to sprinting, not sliding again.
@@ -105,14 +105,19 @@ test('on flat ground it eases down to walking speed in about 1 s, then you sprin
   assert.equal(a.sprint.on, true);
 });
 
-test('letting go of crouch or hitting a wall ends a slide', () => {
+test('letting go of crouch doesn\'t end a slide; a wall does', () => {
   const match = fight('a', 'b');
   const a = who(match, 'a');
   put(match, 'a', 0, 0);
   startSlide(match, 'a');
   assert.equal(a.slide.on, true);
-  tick(match, 'a', { sprint: true });
-  assert.equal(a.slide.on, false, 'let go of crouch');
+  // Let go of crouch (and the stick, and sprint): it carries on, slowing, until walking speed.
+  const from = a.z;
+  hold(match, 'a', 0.5, { move: [0, 0] });
+  assert.equal(a.slide.on, true, 'carries on after crouch is let go');
+  assert.ok(a.z - from > 5, `${a.z - from}`);
+  hold(match, 'a', 1.5, { move: [0, 0] });
+  assert.equal(a.slide.on, false, 'ran out of speed');
   // A wall just ahead.
   const wall = fight('a', 'b');
   wall.arena!.boxes = [{ x0: -5, x1: 5, z0: 8, z1: 10, h: 4 } as never];
@@ -121,6 +126,34 @@ test('letting go of crouch or hitting a wall ends a slide', () => {
   assert.equal(who(wall, 'a').slide.on, true);
   hold(wall, 'a', 0.6, { sprint: true, crouch: true });
   assert.equal(who(wall, 'a').slide.on, false, 'stopped by the wall');
+});
+
+test('a second press of crouch cancels a slide and you sprint on, without pressing sprint again', () => {
+  const match = fight('a', 'b');
+  const a = who(match, 'a');
+  put(match, 'a', 0, 0);
+  startSlide(match, 'a');
+  assert.equal(a.slide.on, true);
+  // Let go of crouch, still holding sprint: the slide carries on.
+  hold(match, 'a', 0.2, { sprint: true });
+  assert.equal(a.slide.on, true);
+  assert.equal(a.sprint.on, false);
+  // Press again: up and sprinting straight away.
+  tick(match, 'a', { sprint: true, crouch: true });
+  assert.equal(a.slide.on, false, 'cancelled');
+  tick(match, 'a', { sprint: true, crouch: true });
+  assert.equal(a.sprint.on, true, 'back to sprinting');
+  const from = a.z;
+  hold(match, 'a', 0.5, { sprint: true, crouch: true });
+  assert.ok(near((a.z - from) / 0.5, SPRINT_SPEED, 0.5), 'at sprint speed');
+  assert.equal(a.slide.on, false, 'holding crouch doesn\'t slide again');
+  // A slide that ends on its own does the same.
+  const own = fight('a', 'b');
+  put(own, 'a', 0, 0);
+  startSlide(own, 'a');
+  hold(own, 'a', 2, { sprint: true });
+  assert.equal(who(own, 'a').slide.on, false);
+  assert.equal(who(own, 'a').sprint.on, true, 'came out sprinting');
 });
 
 /** A slide that starts at `z` on one big hill in the middle, going +z: how long it lasts, and its speed after 0.6 s. */
@@ -144,7 +177,7 @@ function slideOnHill(z: number) {
   return { lasted, at06 };
 }
 
-test('downhill a slide keeps going (or speeds up) for as long as you hold it; uphill it stops sooner', () => {
+test('downhill a slide keeps going (or speeds up) for for as long as the hill lasts; uphill it stops sooner', () => {
   const flat = fight('a', 'b');
   put(flat, 'a', 0, 0);
   startSlide(flat, 'a');
@@ -173,12 +206,12 @@ test('the speed curve: flat slows steadily, downhill pulls it along, and it neve
     return s;
   };
   const flat = run(0);
-  assert.ok(near(flat.speed, SLIDE_SPEED - 7 * 0.5, 0.01), `${flat.speed}`);
+  assert.ok(near(flat.speed, SLIDE_SPEED - SLIDE_FRICTION * 0.5, 0.01), `${flat.speed}`);
   const gentle = run(-0.12);
   assert.ok(gentle.speed > SLIDE_SPEED, `${gentle.speed}`);
   const steep = run(-0.6);
   assert.ok(steep.speed <= 22 + 1e-9);
-  const uphill = run(0.15);
+  const uphill = run(0.2);
   assert.equal(uphill.on, false, 'stopped going uphill');
 });
 
@@ -217,9 +250,12 @@ test('a slide takes a chunk of the sprint bar, needs it to start, and has a cool
   // The bar neither drains nor refills while sliding.
   hold(match, 'a', 0.3, { sprint: true, crouch: true });
   assert.ok(near(a.sprint.bar, bar - SLIDE_COST, 0.001));
-  // Let go, and straight away press again while sprinting: not until the cooldown's over.
+  // Let go, then press again to cancel it, and straight away press again: not until the cooldown's over.
   tick(match, 'a', { sprint: true });
-  assert.equal(a.slide.on, false);
+  assert.equal(a.slide.on, true, 'letting go doesn\'t end it');
+  tick(match, 'a', { sprint: true, crouch: true });
+  assert.equal(a.slide.on, false, 'cancelled');
+  tick(match, 'a', { sprint: true });
   hold(match, 'a', 0.2, { sprint: true });
   tick(match, 'a', { sprint: true, crouch: true });
   assert.equal(a.slide.on, false, 'still cooling down');
