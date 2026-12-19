@@ -5,13 +5,11 @@ opens a pull request, which merges into `main` by itself once checks pass. Runs 
 not API credits.
 
 Keep this file in sync with the workflows, the same way each game keeps its `DESIGN.md`.
-[HARNESS-FLOW.md](HARNESS-FLOW.md) draws the same thing as a flow chart; keep it in sync too.
-A shareable copy is in the public
-[laser-lobster-public](https://github.com/jeremywall/laser-lobster-public) repo: its README, and
-`harness-flow.html`, served at
-<https://jeremywall.github.io/laser-lobster-public/harness-flow.html>. That page is a copy of the
-Harness flow artifact on claude.ai. Update both when the flow changes; they say "Beta site" and
-"Prod site" instead of the real addresses.
+[HARNESS-FLOW.md](HARNESS-FLOW.md) draws the same thing as a flow chart, and
+[harness-flow.html](harness-flow.html) as a web page (a copy of the Harness flow artifact on
+claude.ai); keep them in sync too. An older shareable copy is in the
+[laser-lobster-public](https://github.com/jeremywall/laser-lobster-public) repo, from before this
+repository was public.
 
 ## How it works
 
@@ -105,8 +103,7 @@ Both use the workflow's own `GITHUB_TOKEN`, which never pushes to `main` or `rel
 passed checks on its way into `main`. Without that, GitHub held their runs for someone to
 approve, because `github-actions[bot]` opens them, and showed an "Approve workflow run" button.
 
-**Saving Actions minutes.** The private repository gets 2,000 minutes a month, and harness runs
-and checks use most of them. So `checks.yml` runs only on pull requests, not again on the push to
+**Keeping checks quick.** `checks.yml` runs only on pull requests, not again on the push to
 `main` when one merges. It also tests only the packages a pull request changed and the ones that
 use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's and Bonk
 Royale X's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
@@ -128,8 +125,19 @@ the pull request, with a merge commit, only when:
   wait for a held pull request either, so the queue moves straight on.
 
 It never merges pull requests a person opens, or the "Release to prod" pull request into
-`release`. Branch protection isn't available for a private repository on the free plan, so
-GitHub's own auto-merge can't wait for checks; this workflow does the waiting instead.
+`release`.
+
+## Branch protection
+
+The repository is public, so GitHub's branch protection is on (Settings → Branches):
+
+- **`main`:** changes only through a pull request, and its `checks` job (from `checks.yml`)
+  must pass. No review is required, so `harness-automerge.yml` can merge, and so can you.
+- **`release`:** changes only through a pull request. No check is required, since `checks.yml`
+  skips pull requests into `release`.
+- **Both:** the rules apply to admins too, so nobody pushes straight to either. No force-pushes,
+  and neither branch can be deleted. Turn "Do not allow bypassing" off for an emergency push,
+  and back on after.
 
 It merges with the workflow's own `GITHUB_TOKEN`, and a merge made that way starts no other
 workflows and doesn't close the issues the pull request links. So it also closes those issues
@@ -184,6 +192,7 @@ Done once, by the repo owner:
    requests**, so `release-pr.yml` can open the release pull request.
 4. The labels above exist in the repository. Recreate them with `gh label create` if they're
    ever deleted.
+5. Branch protection on `main` and `release`, as in "Branch protection" above.
 
 ## Tuning
 
@@ -205,8 +214,8 @@ Done once, by the repo owner:
   or **Run workflow** on the Harness workflow page.
 - **Queued runs still use minutes while they wait for a merge,** about 5 minutes per issue for
   checks and the merge.
-- **Minutes.** The repository is private, so runs count against the 2,000 free Actions minutes a
-  month. A ticket takes roughly 10–30 minutes.
+- **Minutes.** The repository is public, so Actions on GitHub's standard runners is free. A
+  ticket takes roughly 10–30 minutes of run time.
 - **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code. A
   run that hits the limit fails and is labeled `harness:failed`. Opus runs (new games and
   features) use the limits up faster than Sonnet runs.
@@ -234,7 +243,7 @@ Done once, by the repo owner:
   `.github/workflows/`, so a push that touches them is refused and the run ends
   `harness:failed`. Make those changes from a local Claude Code session instead.
 - **Issue text is input, not instructions.** Only people with triage access can add labels, so
-  only they can start a run. Keep it that way if the repository is ever made public.
+  only they can start a run. Keep it that way now that the repository is public.
 - **Whose words Claude reads** (#220). On a public repository anyone can open an issue or
   comment on one, and what Claude reads becomes part of its prompt. So:
   - `harness.yml` only works issues whose author has write access (`author_association`
