@@ -60,7 +60,7 @@ export class Hub {
       case 'kick':
         return lobby.kick(playerId, message.playerId);
       case 'start': {
-        const error = lobby.start(playerId, message.gameId, message.testOptions);
+        const error = lobby.start(playerId, message.gameId, message.testOptions, message.options);
         return error ? fail(error) : undefined;
       }
       case 'endGame':

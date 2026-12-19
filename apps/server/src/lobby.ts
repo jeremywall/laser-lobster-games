@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { shownTestOptions } from '@lobster/game-sdk';
+import { optionRoom, pickOptions, shownTestOptions } from '@lobster/game-sdk';
 import type { GameContext, GameInstance, GameManifest, GameResult, Player, ServerGame } from '@lobster/game-sdk';
 import { COLORS, MAX_PLAYERS } from '@lobster/protocol';
 import type { ErrorCode, ServerMessage, LobbySnapshot } from '@lobster/protocol';
@@ -46,6 +46,7 @@ interface Round {
   def: ServerGame;
   players: Player[];
   testOptions: Record<string, string>;
+  options: Record<string, string>;
   instance: GameInstance | null;
   timers: Set<NodeJS.Timeout>;
 }
@@ -202,13 +203,19 @@ export class Lobby {
     this.remove(playerId);
   }
 
-  start(byId: string, gameId: string, testOptions?: Record<string, string>): ErrorCode | null {
+  start(
+    byId: string, gameId: string, testOptions?: Record<string, string>, options?: Record<string, string>,
+  ): ErrorCode | null {
     const def = this.games.find((g) => g.manifest.id === gameId);
     if (byId !== this.hostId || this.round || !def) return 'cant-start';
-    const { minPlayers, maxPlayers } = def.manifest;
     const players: Player[] = [...this.members.values()]
       .filter((m) => m.conn)
       .map(({ id, name, color }) => ({ id, name, color }));
+    // The game's options are checked like test options, and a choice such as "2v2" caps the players.
+    const gameOptions = def.manifest.options ?? [];
+    const picked = pickOptions(gameOptions, options, players.length);
+    const minPlayers = def.manifest.minPlayers;
+    const maxPlayers = Math.min(def.manifest.maxPlayers, optionRoom(gameOptions, picked));
     if (def.manifest.bots) {
       players.push(...this.bots().slice(0, Math.max(0, maxPlayers - players.length)));
     }
@@ -217,6 +224,7 @@ export class Lobby {
     const round: Round = {
       number: ++this.roundCount, def, players, instance: null, timers: new Set(),
       testOptions: pickTestOptions(def.manifest, testOptions, this.testTools),
+      options: picked,
     };
     this.round = round;
     this.lastResult = null;
@@ -253,6 +261,7 @@ export class Lobby {
     return {
       get players() { return round.players; },
       testOptions: round.testOptions,
+      options: round.options,
       sync: () => this.syncRound(round),
       after: (ms, fn) => {
         if (this.round !== round) return () => {};

@@ -37,7 +37,7 @@ export type ClientMessage =
   | { type: 'lock'; locked: boolean }
   | { type: 'bots'; count: number }
   | { type: 'kick'; playerId: string }
-  | { type: 'start'; gameId: string; testOptions?: Record<string, string> }
+  | { type: 'start'; gameId: string; testOptions?: Record<string, string>; options?: Record<string, string> }
   | { type: 'endGame' }
   | { type: 'action'; round: number; action: unknown };
 
@@ -64,7 +64,7 @@ export function cleanCode(raw: string): string | null {
   return match ? `${match[1]}-${match[2]}` : null;
 }
 
-/** Keeps only string picks, and only a few. The server then checks them against the game's options. */
+/** Keeps only string picks, and only a few. The server then checks them against the game's (test) options. */
 function cleanTestOptions(raw: unknown): Record<string, string> {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
   const entries = Object.entries(raw).filter(([, v]) => typeof v === 'string').slice(0, 20);
@@ -97,9 +97,11 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return str('playerId') ? { type: 'kick', playerId: m.playerId } : null;
     case 'start':
       if (!str('gameId')) return null;
-      return m.testOptions === undefined
-        ? { type: 'start', gameId: m.gameId }
-        : { type: 'start', gameId: m.gameId, testOptions: cleanTestOptions(m.testOptions) };
+      return {
+        type: 'start', gameId: m.gameId,
+        ...(m.testOptions === undefined ? {} : { testOptions: cleanTestOptions(m.testOptions) }),
+        ...(m.options === undefined ? {} : { options: cleanTestOptions(m.options) }),
+      };
     case 'action':
       return typeof m.round === 'number'
         ? { type: 'action', round: m.round, action: m.action } : null;

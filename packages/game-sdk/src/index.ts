@@ -53,6 +53,14 @@ export interface GameManifest {
    */
   testOptions?: TestOption[];
   /**
+   * Settings for everyone, such as the team size. The host picks them in the game's details panel
+   * (on every site, not just beta), and everyone else sees them read-only. The first choice of each
+   * is the default, except when a choice's `players` says it hasn't room for everyone in the
+   * lobby: then the first one that has. The server checks the picks against these, and the game
+   * reads them from `ctx.options`.
+   */
+  options?: GameOption[];
+  /**
    * Only offered on a server with test tools turned on (the beta site), such as a sandbox for
    * trying out controls. Elsewhere the game browser hides it and the server won't start it.
    */
@@ -76,6 +84,81 @@ export interface TestOption {
    * that only happens on one map. Otherwise the panel hides it and the game never gets it.
    */
   needs?: { key: string; values: string[] };
+}
+
+/** One choice of a game option. */
+export interface OptionChoice {
+  value: string;
+  label: string;
+  /**
+   * The most players this choice has room for, such as 4 for "2v2". With more people than that
+   * in the lobby, Play is off until the host picks a bigger one, and the lobby's bots only fill
+   * up to it. Leave it out for no limit beyond the manifest's `maxPlayers`.
+   */
+  players?: number;
+}
+
+/**
+ * A setting for everyone, such as the team size: the same shape as a test option, shown as a
+ * drop-down to the host. A choice can say how many players it holds.
+ */
+export interface GameOption extends TestOption {
+  /** The key in `ctx.options`. */
+  key: string;
+  /** The first choice is the default, unless it hasn't room for everyone (see `defaultChoice`). */
+  choices: OptionChoice[];
+}
+
+/** The choice an option starts on with `people` in the lobby: the first with room for them all, else the biggest. */
+export function defaultChoice(option: GameOption, people: number): OptionChoice | undefined {
+  return option.choices.find((c) => (c.players ?? Infinity) >= people)
+    ?? [...option.choices].sort((a, b) => (b.players ?? Infinity) - (a.players ?? Infinity))[0];
+}
+
+/**
+ * Every game option's pick, for `people` in the lobby: the valid ones from `sent`, and each
+ * option's default (see `defaultChoice`) for the rest. Options whose `needs` aren't met are left out.
+ */
+export function pickOptions(
+  options: readonly GameOption[], sent: Readonly<Record<string, string>> | undefined, people: number,
+): Record<string, string> {
+  const picks: Record<string, string> = {};
+  for (const o of options) {
+    const value = sent && Object.hasOwn(sent, o.key) ? sent[o.key] : undefined;
+    const choice = o.choices.find((c) => c.value === value) ?? defaultChoice(o, people);
+    if (choice) picks[o.key] = choice.value;
+  }
+  const shown = new Set(shownTestOptions(options, picks).map((o) => o.key));
+  return Object.fromEntries(Object.entries(picks).filter(([key]) => shown.has(key)));
+}
+
+/** The most players these picks have room for (each picked choice's `players`), or Infinity. */
+export function optionRoom(options: readonly GameOption[], picks: Readonly<Record<string, string>>): number {
+  let room = Infinity;
+  for (const o of options) {
+    const choice = o.choices.find((c) => c.value === (Object.hasOwn(picks, o.key) ? picks[o.key] : undefined));
+    if (choice?.players !== undefined) room = Math.min(room, choice.players);
+  }
+  return room;
+}
+
+/**
+ * Why these picks can't start with `people` in the lobby, such as "6 people: pick 3v3 or 4v4",
+ * or null if they can.
+ */
+export function optionProblem(
+  options: readonly GameOption[], picks: Readonly<Record<string, string>>, people: number,
+): string | null {
+  if (people <= optionRoom(options, picks)) return null;
+  for (const o of options) {
+    const choice = o.choices.find((c) => c.value === (Object.hasOwn(picks, o.key) ? picks[o.key] : undefined));
+    if ((choice?.players ?? Infinity) >= people) continue;
+    const fit = o.choices.filter((c) => (c.players ?? Infinity) >= people).map((c) => c.label);
+    if (fit.length === 0) return `Too many for ${o.label.toLowerCase()}`;
+    const list = fit.length === 1 ? fit[0] : `${fit.slice(0, -1).join(', ')} or ${fit.at(-1)}`;
+    return `${people} people: pick ${list}`;
+  }
+  return null;
 }
 
 /**
@@ -103,6 +186,11 @@ export interface GameContext {
    * default are here, and it's always empty unless the server has test tools turned on.
    */
   readonly testOptions: Readonly<Record<string, string>>;
+  /**
+   * The host's picks for the manifest's `options`, by key: every option (whose `needs` are met)
+   * is here, defaults included, and always one of its choices.
+   */
+  readonly options: Readonly<Record<string, string>>;
   /** Send every player their current view(). Call it after changing state. */
   sync(): void;
   /** Like setTimeout, but cleaned up when the round ends. Returns a cancel function. */
