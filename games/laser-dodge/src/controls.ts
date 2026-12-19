@@ -1,10 +1,20 @@
 /**
- * Turns keys and drags into a direction. Dragging anywhere in `area` works like
- * a joystick that appears under your finger or mouse.
+ * Turns keys, drags and game controllers into a direction. Dragging anywhere in `area` works
+ * like a joystick that appears under your finger or mouse.
+ *
+ * Game controllers: see gamepad.ts. They're read once a frame, in `poll`. Their push adds to
+ * the keys' or the drag's, and the whole is capped at length 1.
  */
+import { AT_REST, cap, firePressed, isActive, readPads } from './gamepad.ts';
+import type { PadState } from './gamepad.ts';
+
 export interface Controls {
   /** Each part is -1 to 1, and the whole is never longer than 1. */
   readonly dir: [number, number];
+  /** Whether a game controller has been used, for the help text. */
+  readonly usingPad: boolean;
+  /** Reads the game controllers. Call once a frame. */
+  poll(): void;
   destroy(): void;
 }
 
@@ -20,6 +30,8 @@ export function createControls(area: HTMLElement, stick: HTMLElement, onFire: ()
   const held = new Set<string>();
   let drag: { id: number; x: number; y: number } | null = null;
   let dragDir: [number, number] = [0, 0];
+  let padState: PadState = AT_REST;
+  let usingPad = false;
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -79,7 +91,8 @@ export function createControls(area: HTMLElement, stick: HTMLElement, onFire: ()
 
   return {
     get dir(): [number, number] {
-      if (drag) return dragDir;
+      const [px, py] = padState.dir;
+      if (drag) return cap(dragDir[0] + px, dragDir[1] + py);
       let x = 0;
       let y = 0;
       for (const code of held) {
@@ -89,7 +102,22 @@ export function createControls(area: HTMLElement, stick: HTMLElement, onFire: ()
       x = Math.sign(x);
       y = Math.sign(y);
       const length = Math.hypot(x, y) || 1;
-      return [x / length, y / length];
+      return cap(x / length + px, y / length + py);
+    },
+    get usingPad() { return usingPad; },
+    poll() {
+      // While the tab is in the background, the controller is ignored.
+      if (document.hidden) {
+        padState = { ...AT_REST, down: padState.down };
+        return;
+      }
+      let pads: readonly (Gamepad | null)[] = [];
+      // Browsers only offer controllers to secure (https or localhost) pages; elsewhere this is missing or throws.
+      try { pads = navigator.getGamepads?.() ?? []; } catch { /* No controllers here. */ }
+      const before = padState.down;
+      padState = readPads([...pads]);
+      if (isActive(padState)) usingPad = true;
+      if (firePressed(before, padState.down)) onFire();
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
