@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { games } from '../src/games.ts';
+
+const manifests = games.map((g) => g.manifest);
+const byId = (id: string) => manifests.find((m) => m.id === id);
+
+test('every game players can pick lists its controls', () => {
+  for (const m of manifests) {
+    if (m.testOnly) continue;
+    assert.ok(m.controls && m.controls.length > 0, `${m.id} has no controls`);
+  }
+});
+
+test('every control has an action and at least one input', () => {
+  for (const m of manifests) {
+    for (const c of m.controls ?? []) {
+      assert.ok(c.action.trim(), `${m.id} has a control with no action`);
+      assert.ok(c.keys?.trim() || c.pad?.trim() || c.touch?.trim(), `${m.id}: "${c.action}" has no input`);
+    }
+    const actions = (m.controls ?? []).map((c) => c.action);
+    assert.equal(new Set(actions).size, actions.length, `${m.id} lists an action twice`);
+  }
+});
+
+test('Bonk Royale and Bonk Royale X have the same controls', () => {
+  assert.ok(byId('bonk-royale')?.controls);
+  assert.deepEqual(byId('bonk-royale')?.controls, byId('bonk-royale-x')?.controls);
+});

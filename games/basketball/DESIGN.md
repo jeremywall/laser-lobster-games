@@ -127,6 +127,9 @@ up you face the hoop and move at a quarter of your speed.
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 Every control works on keyboard, controller and touch (the table of all games is in
 `docs/CONTROLS.md`). Moves are on screen: up is away from the camera.
 

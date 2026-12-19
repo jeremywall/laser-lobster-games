@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { pickOptions, shownTestOptions } from '@lobster/game-sdk';
-import type { GameManifest, GameOption, TestOption } from '@lobster/game-sdk';
+import type { GameControl, GameManifest, GameOption, TestOption } from '@lobster/game-sdk';
+import { CONTROLS_TABS, controlsFor, deviceTab } from './controlsTab.ts';
+import type { ControlsTab } from './controlsTab.ts';
 import { send } from './connection.ts';
 import { onPadStart, padFocusDefault, padInUse } from './padPages.ts';
 import {
@@ -170,6 +172,61 @@ function OptionsPanel({ options, picks, onPick, hostName }: {
   );
 }
 
+/** Small screens, where the controls start folded away so Play stays in sight. */
+const COMPACT = '(max-width: 820px), (max-height: 700px)';
+
+/**
+ * The game's controls, one input at a time: it starts on the input this device most likely uses,
+ * and switches to the controller when one turns up, until the person picks a tab themselves.
+ * On small screens it starts folded behind "Controls ▸".
+ */
+function ControlsPanel({ controls }: { controls: GameControl[] }) {
+  const [tab, setTab] = useState<ControlsTab>(() => deviceTab(padInUse()));
+  const picked = useRef(false);
+  const [compact] = useState(() => typeof matchMedia === 'function' && matchMedia(COMPACT).matches);
+  const [open, setOpen] = useState(!compact);
+  useEffect(() => {
+    const padOn = () => { if (!picked.current) setTab('pad'); };
+    window.addEventListener('gamepadconnected', padOn);
+    return () => window.removeEventListener('gamepadconnected', padOn);
+  }, []);
+  const rows = controlsFor(controls, tab);
+  const none = CONTROLS_TABS.find((t) => t.tab === tab)!.none;
+
+  return (
+    <section className="controls-panel" aria-labelledby="controls-title">
+      <h3 id="controls-title">
+        {compact ? (
+          <button className="controls-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Controls {open ? '▾' : '▸'}
+          </button>
+        ) : 'Controls'}
+      </h3>
+      {open && (
+        <>
+          <div className="controls-tabs" role="group" aria-label="Show the controls for">
+            {CONTROLS_TABS.map((t) => (
+              <button
+                key={t.tab} className="controls-tab" aria-pressed={tab === t.tab}
+                onClick={() => { picked.current = true; setTab(t.tab); }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {rows.length > 0 ? (
+            <dl className="controls-list">
+              {rows.map(([action, input]) => (
+                <div key={action}><dt>{action}</dt><dd>{input}</dd></div>
+              ))}
+            </dl>
+          ) : <p className="controls-none">{none}</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
 function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [picks, setPicks] = useState<Record<string, string>>({});
@@ -199,6 +256,7 @@ function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; 
         <p>{game.about ?? game.tagline}</p>
         {!game.bots && room.bots > 0 && <p className="hint">Bots can’t play this one.</p>}
         <p className="details-version">Version {game.version}</p>
+        {game.controls && game.controls.length > 0 && <ControlsPanel controls={game.controls} />}
         {gameOptions.length > 0 && (
           <OptionsPanel
             options={gameOptions} picks={options} hostName={room.isHost ? '' : room.hostName}

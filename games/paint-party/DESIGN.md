@@ -55,6 +55,9 @@ There is one round per game.
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 - **Keyboard:** arrow keys or WASD to run, Space or Enter to dash. No mouse or touchpad needed.
 - **Touch or mouse:** drag anywhere. A joystick appears under your finger or pointer. Tap the
   Dash! button to dash.

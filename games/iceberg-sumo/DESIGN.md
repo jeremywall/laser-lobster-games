@@ -77,6 +77,9 @@ real game.
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 - **Keyboard:** arrow keys or WASD to slide. Hold Space or Enter to charge; let go to shove.
 - **Touch or mouse:** drag anywhere to slide, with a joystick under your finger. Hold the big
   **Shove!** button to charge and let go to shove. It works alongside a drag, with two fingers.

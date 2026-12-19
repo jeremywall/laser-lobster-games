@@ -68,6 +68,9 @@ When you're knocked over:
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 ### Normal
 
 - **Keyboard:** arrow keys or WASD move, relative to the camera. E rides or hops off, F bonks,

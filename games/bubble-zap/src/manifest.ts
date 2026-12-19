@@ -18,4 +18,8 @@ export const manifest: GameManifest = {
   sound: true,
   // Archived: only on the beta site.
   testOnly: true,
+  controls: [
+    { action: 'Pick a bubble', keys: 'Tab' },
+    { action: 'Zap a bubble', keys: 'Enter or Space on the picked bubble', touch: 'Tap or click it' },
+  ],
 };

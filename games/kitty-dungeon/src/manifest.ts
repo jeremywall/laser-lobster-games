@@ -16,4 +16,9 @@ export const manifest: GameManifest = {
   maxPlayers: 8,
   bots: true,
   sound: true,
+  controls: [
+    { action: 'Walk forward and back', keys: '↑ and ↓, or W and S', pad: 'Left stick up and down, or d-pad ↑ and ↓', touch: 'Drag anywhere (a joystick appears under your finger or pointer), up and down' },
+    { action: 'Turn', keys: '← and →, or A and D', pad: 'Left stick or right stick side to side, or d-pad ← and →', touch: 'The same joystick, side to side (gentle near the middle)' },
+    { action: 'Make your lantern glow', keys: 'Space or Enter', pad: '✕ (A)', touch: 'Glow! button' },
+  ],
 };

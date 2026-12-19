@@ -43,6 +43,9 @@ The field (80 by 50 m) has:
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 Every device works at once, and the hint line under the counts changes to whichever you used last.
 
 | | Keyboard and mouse | Game controller | Touch |

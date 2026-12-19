@@ -16,4 +16,10 @@ export const manifest: GameManifest = {
   maxPlayers: 8,
   bots: true,
   sound: true,
+  controls: [
+    { action: 'Steer', keys: '← and →, or A and D', pad: 'Left stick, or d-pad ← and → (full lock)', touch: '◀ and ▶ buttons' },
+    { action: 'Gas', keys: '↑ or W', pad: '✕ (A), or R2 (RT) by how far it\'s squeezed', touch: 'Automatic on touch' },
+    { action: 'Brake, then reverse', keys: '↓ or S', pad: '○ (B), or L2 (LT) by how far it\'s squeezed', touch: '🛑 button' },
+    { action: 'Use your item', keys: 'Space or Enter', pad: 'L1 (LB) or □ (X)', touch: 'Tap or click the item box, bottom right' },
+  ],
 };
