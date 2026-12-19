@@ -108,7 +108,7 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
   `main` that has it and they don't conflict.
 - **Reorder the queue with labels.** `priority:high` moves an issue ahead of the rest and
   `priority:low` behind them; otherwise it's oldest first. Each run looks at the labels when it
-  starts, so relabel any time. The issue being worked now carries on.
+  starts, even runs already waiting, so relabel any time. The issue being worked now carries on.
 - **Auto-merge makes its own follow-ups.** It merges with the workflow token, and a merge made
   that way starts no other workflows and doesn't act on "Closes #n". So it closes the linked
   issues with a "Closed by #n" comment, clears their labels, runs `release-pr.yml` and deletes the

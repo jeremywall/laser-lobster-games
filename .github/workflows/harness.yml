@@ -50,41 +50,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Only issues written by someone with write access are worked. Anyone can open an
-          # issue on a public repository, so one written by someone else is set aside.
-          # The queue: priority:high issues first, then unlabeled ones, then priority:low ones,
-          # each oldest first. Relabeling an issue reorders the queue for the next run.
-          number=
-          for n in $(gh issue list --state open --label "harness:ready" --limit 100 \
-            --json number,labels,createdAt --jq '
-              sort_by(([.labels[].name] | if index("priority:high") then 0
-                elif index("priority:low") then 2 else 1 end), .createdAt) | .[].number'); do
-            trust=$(gh api "repos/$GH_REPO/issues/$n" --jq .author_association)
-            case "$trust" in
-              OWNER|MEMBER|COLLABORATOR) number=$n; break ;;
-            esac
-            echo "#$n was written by someone without write access ($trust). Setting it aside."
-            gh issue edit "$n" --remove-label "harness:ready" --add-label "harness:blocked"
-            gh issue comment "$n" --body "The harness only works issues written by someone with write access to this repository."
-          done
-          if [ -z "$number" ]; then
-            echo "No issues are labeled harness:ready."
-            exit 0
-          fi
-          echo "number=$number" >> "$GITHUB_OUTPUT"
-          echo "branch=harness/issue-$number" >> "$GITHUB_OUTPUT"
-          # Every issue gets Opus unless a model: label picks another: model:sonnet for Sonnet,
-          # or model:fable for Fable. If there's more than one, Fable wins, then Opus.
-          labels=$(gh issue view "$number" --json labels --jq '[.labels[].name] | join(",")')
-          case ",$labels," in
-            *,model:fable,*) model=claude-fable-5-2 ;;
-            *,model:opus,*) model=claude-opus-5-5 ;;
-            *,model:sonnet,*) model=claude-sonnet-5-5 ;;
-            *) model=claude-opus-5-5 ;;
-          esac
-          echo "Using $model for #$number ($labels)."
-          echo "model=$model" >> "$GITHUB_OUTPUT"
-          echo "CLAUDE_BRANCH=harness/issue-$number" >> "$GITHUB_ENV"
+          # The picking is in .github/scripts/pick-issue.sh, fetched from main now rather than
+          # taken from the commit that queued this run, so changes to how the queue is ordered
+          # apply to runs already waiting. If it can't be fetched, this run picks nothing and
+          # fails, and the issues stay ready for the next run.
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GH_REPO/contents/.github/scripts/pick-issue.sh?ref=main" > "$RUNNER_TEMP/pick-issue.sh"
+          bash "$RUNNER_TEMP/pick-issue.sh"
 
       - name: Mark it in progress
         if: steps.pick.outputs.number

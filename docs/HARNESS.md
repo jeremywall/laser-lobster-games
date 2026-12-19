@@ -55,6 +55,11 @@ afresh when it starts, so to reorder the queue, add or remove a priority label a
 next run to start goes by the labels as they are then. It never interrupts the issue being worked
 now. To take an issue out of the queue, remove `harness:ready`.
 
+The picking lives in `.github/scripts/pick-issue.sh`, and each run fetches it from `main` when it
+starts. GitHub runs a queued run with the workflow as it was when the run was queued, which can be
+hours earlier, so without this a change to the queue's rules would only reach runs queued after
+it.
+
 A run doesn't end when it opens its pull request. Its last step waits, for up to 20 minutes,
 until the pull request merges or can't merge by itself: closed, a draft, a merge conflict or a
 failed check. Only then does the next run start, so issues don't branch from the same `main`
@@ -186,6 +191,7 @@ merging, keeps its label.
 | `.github/workflows/harness-cleanup.yml` | Removes the `harness:` label from issues a merged pull request closes |
 | `.github/workflows/release-pr.yml` | Keeps the "Release to prod" pull request open and up to date |
 | `.github/workflows/release-tag.yml` | Tags each release and makes its GitHub Release |
+| `.github/scripts/pick-issue.sh` | Picks the next ready issue and its model; `harness.yml` fetches it from `main` at the start of each run |
 | `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
 | `CLAUDE.md` | Project rules Claude follows on every run |

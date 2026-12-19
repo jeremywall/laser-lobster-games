@@ -194,7 +194,7 @@ document.getElementById('wf').innerHTML=wf.map(([a,b,c,h])=>`<tr${h?' class="h"'
 
 const notes=[
  ['Ready issues queue up','Every harness:ready label queues a run (queue: max keeps up to 100). Each run waits for its PR to merge before ending, so the next starts from a main that has it and they don\u2019t conflict.'],
- ['Reorder the queue with labels','priority:high moves an issue ahead of the rest and priority:low behind them; otherwise it\u2019s oldest first. Each run looks at the labels when it starts, so relabel any time. The issue being worked now carries on.'],
+ ['Reorder the queue with labels','priority:high moves an issue ahead of the rest and priority:low behind them; otherwise it\u2019s oldest first. Each run looks at the labels when it starts, even runs already waiting, so relabel any time. The issue being worked now carries on.'],
  ['Auto-merge makes its own follow-ups','It merges with the workflow token, and a merge made that way starts no other workflows and doesn\u2019t act on Closes #n. So it closes the linked issues with a Closed by #n comment, clears their labels, runs release-pr.yml and deletes the harness/issue-n branch itself.'],
  ['Only harness PRs merge themselves','It needs a claude[bot] PR from this repo\u2019s harness/issue-n into main, not a draft, not labeled no-automerge, with checks passed on its current commit. Your own PRs and the release PR wait for you.'],
  ['Pick the model, or hold the merge','Every issue gets Opus. A model:sonnet or model:fable label picks another. no-automerge on an issue holds its PR for you, for example to compare two models\u2019 takes on one feature; the queue moves straight on.'],
