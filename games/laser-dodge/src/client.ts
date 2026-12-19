@@ -143,6 +143,7 @@ export const game: ClientGame<State, Action> = {
     let lastFrame = performance.now();
     let frame = requestAnimationFrame(function draw(now) {
       frame = requestAnimationFrame(draw);
+      controls.poll();
       const dt = Math.min(0.1, Math.max(0, now - lastFrame) / 1000);
       lastFrame = now;
       sendDirection(now);
@@ -219,11 +220,14 @@ export const game: ClientGame<State, Action> = {
     function helpText(state: State, player: PlayerView | undefined): string {
       if (!player) return '';
       if (state.phase === 'ready') {
+        if (controls.usingPad) return 'Left stick or d-pad swims.';
         return touch ? 'Drag anywhere to swim.' : 'Swim with the arrow keys or WASD, or drag the mouse.';
       }
       if (state.phase !== 'dodge') return '';
       if (!player.alive) {
-        return solo ? '' : `You’re a ghost! Point yourself, then zap${touch ? '.' : ' with the space bar.'}`;
+        if (solo) return '';
+        if (controls.usingPad) return 'You’re a ghost! Point yourself with the left stick, then zap with ✕, A, R1 or R2.';
+        return `You’re a ghost! Point yourself, then zap${touch ? '.' : ' with the space bar.'}`;
       }
       return player.powers.map((p) => `${POWERS[p].icon} ${POWERS[p].name}: ${POWERS[p].does}`).join('   ');
     }

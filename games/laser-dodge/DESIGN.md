@@ -89,6 +89,19 @@ again until it has mostly worn off.
 - **Keyboard:** arrow keys or WASD to swim. Space fires when you're a ghost.
 - **Mouse or touch:** drag anywhere. A joystick appears under your finger or pointer.
   There's a Zap! button for ghosts.
+- **Game controller** (PlayStation, Xbox or Switch Pro, on any page the browser offers
+  controllers to: https or localhost):
+  - Left stick: swims the way you push it, up the screen for up. Speed follows how far you
+    push, like the drag joystick.
+  - D-pad: swims in eight directions at full speed, like the arrow keys. Diagonals are as
+    fast as straight.
+  - ✕ / A, R1 / RB or R2 / RT: zaps when you're a ghost, once per press, like Space. When
+    you're not a ghost they do nothing.
+  - The stick ignores pushes under 0.15 (`DEADZONE` in `gamepad.ts`), so a worn stick doesn't
+    drift. With several controllers plugged in, any can drive, and their pushes add up,
+    capped at full speed. While the tab is in the background the controller is ignored.
+  - Once a controller has been used, the help text says how to swim and zap with it.
+- **Together:** the controller's push adds to the keys' or the drag's, capped at full speed.
 - **Aiming:** your lobster faces the way it swims, so ghosts aim by swimming.
 - **Lost connection:** if a player's browser goes quiet for 1.5 s, their lobster stops.
 
@@ -116,6 +129,7 @@ bot skill is in `src/bot.ts`.
 | `FIRST_SWEEP` | 10 s |
 | `FORGIVENESS` | 0.8 units |
 | `FIRE_COOLDOWN` | 5 s |
+| `DEADZONE` (in `gamepad.ts`) | 0.15 of the stick |
 
 ## How it's built
 
@@ -140,3 +154,7 @@ bot skill is in `src/bot.ts`.
 - **Sweeping lasers** keep gliding for up to 0.15 s past the newest update.
 - **Drawing** is on a canvas (`draw.ts`). Laser glow and the charge-up flash use canvas
   `shadowBlur`; `CHARGE_SECONDS` there sets the flash length.
+- **Controls** (`controls.ts`) turn keys and drags into a direction. Game controllers are read
+  once a frame with `navigator.getGamepads()` (guarded, since plain-http pages don't have it)
+  and turned into a direction and zaps by `gamepad.ts`, which works on plain numbers so the
+  tests can run it without a browser.
