@@ -17,7 +17,7 @@ repository was public.
    `ticket:` label.
 2. **Add the `harness:ready` label.** This is the only thing that starts work. Opening or
    editing an issue does nothing.
-3. **`harness.yml` runs.** It takes the oldest open issue labeled `harness:ready`, swaps that
+3. **`harness.yml` runs.** It takes the next open issue labeled `harness:ready` (see "The queue"), swaps that
    label for `harness:in-progress`, and runs Claude Code on the branch `harness/issue-<number>`.
    Only issues written by someone with write access are worked; one written by anyone else is
    set aside with `harness:blocked`. Every issue is worked by Opus (`claude-opus-5-5`), whatever its `ticket:` label. A `model:`
@@ -39,15 +39,21 @@ repository was public.
    closes the issue and removes its `harness:` label. To stop a pull request from merging, mark
    it as a draft or close it before its checks finish.
 8. **The next issue starts.** The run waits for its pull request to merge before it ends, then
-   the next queued run takes the next oldest ready issue, starting from a `main` that has the
+   the next queued run takes the next ready issue, starting from a `main` that has the
    change.
 
 ## The queue
 
 Every `harness:ready` label starts a run, and runs go one at a time. `queue: max` on the
 `harness` concurrency group keeps up to 100 waiting runs, so marking several issues ready at
-once queues a run for each. Each run takes the oldest ready issue when it starts, which may not
-be the one whose label started it; the order still comes out oldest first.
+once queues a run for each. Each run takes the next ready issue when it starts, which may not
+be the one whose label started it.
+
+**The order.** Issues labeled `priority:high` go first, then ones with no priority label, then
+ones labeled `priority:low`, each oldest first (by when the issue was filed). Each run looks
+afresh when it starts, so to reorder the queue, add or remove a priority label at any time: the
+next run to start goes by the labels as they are then. It never interrupts the issue being worked
+now. To take an issue out of the queue, remove `harness:ready`.
 
 A run doesn't end when it opens its pull request. Its last step waits, for up to 20 minutes,
 until the pull request merges or can't merge by itself: closed, a draft, a merge conflict or a
@@ -159,6 +165,7 @@ refuse as started by a workflow; the waiting run in the queue (see "The queue") 
 | `ticket:harness` | Template | Change how the harness works: workflows, prompt, labels, templates. |
 | `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue. Without one it's Opus. |
 | `no-automerge` | You | Optional: the pull request waits for a person to merge it, instead of merging when checks pass. |
+| `priority:high` / `priority:low` | You | Optional: work this issue before, or after, the other ready issues. |
 
 An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
 its `harness:` label is removed. An issue closed by hand, or by a pull request closed without
