@@ -635,7 +635,8 @@ export class Match {
     for (const l of this.lobsters) this.moveLobster(l, dt);
     this.separate();
     this.moveBall(dt);
-    if (this.phase === 'done') return;
+    // A basket in sudden death ends it.
+    if ((this.phase as State['phase']) === 'done') return;
 
     // The shot clock runs while the offense has the ball (or is passing it).
     if (!this.expired && (this.ball.holder || this.ball.flight?.kind === 'pass')) {
