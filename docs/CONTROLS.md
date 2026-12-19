@@ -20,6 +20,7 @@ taken from each game's input code (`controls.ts`, `gamepad.ts` or `pad.ts`, `inp
 The games players see first:
 
 - [Basketball](#basketball)
+- [Bonk Golf](#bonk-golf)
 - [Bonk Royale and Bonk Royale X](#bonk-royale-and-bonk-royale-x)
 - [Itty Bitty Kitty Dungeon](#itty-bitty-kitty-dungeon)
 - [Laser Dodge](#laser-dodge)
@@ -55,6 +56,25 @@ and hide if you press a key or use a controller.
 | On defence: switch to the bot teammate nearest the ball | Q | L1 (LB) | — |
 | Look around a bit | Mouse: where the pointer is on the game | Right stick | — |
 | Quality: Auto, Low, Medium, High | — | — | "Quality" button, top left (bottom middle on touch) |
+
+## Bonk Golf
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You can only aim and putt while your
+ball is at rest. The help line at the bottom shows the controls for whatever you used last.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Aim | Move the mouse, or A/D or ← → | Left stick (left and right) | Drag back from your ball like a slingshot |
+| Putt (hold to fill the swinging power meter, let go to putt) | Space or left click (hold) | ✕ (A) or R2 (RT) (hold) | Let go of the slingshot: the drag length is the power |
+| Look around | Hold the right mouse button and drag | Right stick | Drag with two fingers |
+| Overview of the hole, and back | C | △ (Y) | Map button |
+| Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, top left |
+
+- **The power meter** swings from empty to full and back every 1.6 s while you hold; the putt
+  goes at whatever it shows when you let go. A quick tap is a gentle putt.
+- **The slingshot:** the putt goes the opposite way to your drag, as seen from the camera when
+  you started dragging, and a drag of 170 pixels is full power. Dragging back to under 14 pixels
+  and letting go cancels it. Putting a second finger down cancels it too.
 
 ## Bonk Royale and Bonk Royale X
 

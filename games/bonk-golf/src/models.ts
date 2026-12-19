@@ -342,8 +342,8 @@ export function createPalm(height: number, lean: number): THREE.Group {
   return group;
 }
 
-/** A spinning power-up box with a question mark. */
-export function createBox(): THREE.Group {
+/** A spinning power-up box with a question mark. `glow` is how bright it shines (above 1 glows with bloom on). */
+export function createBox(glow = 0.4): THREE.Group {
   const group = new THREE.Group();
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
@@ -360,7 +360,7 @@ export function createBox(): THREE.Group {
   g.fillText('?', 32, 35);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.4, emissive: 0xffb000, emissiveIntensity: 0.4 });
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.4, emissive: 0xffb000, emissiveIntensity: glow });
   part(group, cube, material, [0, 0, 0], [0.7, 0.7, 0.7]);
   return group;
 }

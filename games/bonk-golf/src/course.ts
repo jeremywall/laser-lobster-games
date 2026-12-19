@@ -378,7 +378,7 @@ export function createCourse(hole: Hole, holeIndex: number, rung: number): Cours
 
   // --- Power-up boxes ---
   const boxes = hole.boxes.map(([x, z]) => {
-    const box = createBox();
+    const box = createBox(bloom ? GLOW * 0.7 : 0.4);
     place(box, x, floor0(x, z) + 0.65, z);
     return box;
   });

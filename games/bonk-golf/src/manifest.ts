@@ -53,7 +53,7 @@ export const manifest: GameManifest = {
     },
   ],
   controls: [
-    { action: 'Aim', keys: 'Move the mouse, or A/D or ← →', pad: 'Left stick', touch: 'Drag back from your ball like a slingshot' },
+    { action: 'Aim', keys: 'Move the mouse, or A/D or ← →', pad: 'Left stick (left and right)', touch: 'Drag back from your ball like a slingshot' },
     {
       action: 'Putt (hold to fill the swinging power meter, let go to putt)',
       keys: 'Space or left click (hold)',
@@ -62,6 +62,6 @@ export const manifest: GameManifest = {
     },
     { action: 'Look around', keys: 'Hold the right mouse button and drag', pad: 'Right stick', touch: 'Drag with two fingers' },
     { action: 'Overview of the hole, and back', keys: 'C', pad: '△ (Y)', touch: 'Map button' },
-    { action: 'Quality: Auto, Low, Medium, High', pad: 'Share (Back)', touch: '"Quality" button, top left' },
+    { action: 'Quality: Auto, Low, Medium, High', pad: 'Share (Create; Back or View on Xbox)', touch: '"Quality" button, top left' },
   ],
 };
