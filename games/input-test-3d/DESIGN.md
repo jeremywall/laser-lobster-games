@@ -79,7 +79,7 @@ Every device works at once, and the hint line under the counts changes to whiche
 | Fire | Left click | RT or RB | 🔥 (hold) |
 | Scope | Right click (hold) | LT or LB | 🔭 (toggles) |
 | Jump | Space | A (Cross) | ⤒ (hold to keep jumping) |
-| Sprint | Shift (hold) | Click the left stick (until you stop heading forward) | — |
+| Sprint | Shift (hold) | Click the left stick (until you click it again or stop heading forward) | — |
 | Swap weapon | Q, wheel, or 1 / 2 to pick | X (Square) | 🔁 |
 | Get in or out | E or F | Y (Triangle) | 🚗 |
 | First or third person | V | Back (View, Share) | 👁 |

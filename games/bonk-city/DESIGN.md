@@ -71,7 +71,8 @@ When you're knocked over:
 ### Normal
 
 - **Keyboard:** arrow keys or WASD move, relative to the camera. E rides or hops off, F bonks,
-  and Space jumps.
+  and Space jumps. Enter, the easy-controls action key, works here too: it rides
+  or bonks, whichever makes sense.
 - **Mouse:** drag to look around, and click to bonk.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to look. Ride, Bonk! and Jump buttons are on screen.
