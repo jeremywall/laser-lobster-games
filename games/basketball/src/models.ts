@@ -8,7 +8,7 @@ const ball = new THREE.SphereGeometry(1, 16, 12);
 const rod = new THREE.CylinderGeometry(1, 1, 1, 10);
 const capsule = new THREE.CapsuleGeometry(1, 1, 4, 10);
 const cube = new THREE.BoxGeometry(1, 1, 1);
-const fireCone = new THREE.ConeGeometry(0.09, 0.32, 8);
+const fireCone = new THREE.ConeGeometry(0.14, 0.5, 8);
 const flameTurn = new THREE.Quaternion();
 type Vec = [number, number, number];
 
@@ -209,10 +209,10 @@ export function createPerson(teamColor: string, trim: string, look: number): Per
     // Flames for being on fire, on the hands.
     const flame = new THREE.Group();
     const f = new THREE.Mesh(fireCone, fireMat);
-    f.position.set(0, 0.06, 0);
+    f.position.set(0, 0.16, 0);
     const core = new THREE.Mesh(fireCone, fireCore);
     core.scale.setScalar(0.5);
-    core.position.set(0, 0.01, 0);
+    core.position.set(0, 0.08, 0);
     flame.add(f, core);
     flame.visible = false;
     hand.add(flame);
