@@ -89,6 +89,16 @@ Which buttons do what in each game is in `docs/CONTROLS.md`.
    numbers, and how it's built. Update it whenever the game changes.
 9. Add the game's controls to `docs/CONTROLS.md`.
 
+**Game options.** A game can let the host pick settings before it starts, such as Basketball's
+team size, by listing `options` in its manifest (`packages/game-sdk`). They're the same shape as
+test options (below) but shown on every site: the host gets a drop-down for each in the game's
+details panel, and everyone else sees the choices read-only. The first choice is the default. A
+choice can say how many players it holds (`players`, such as 4 for "2v2"): then the default is the
+first choice with room for everyone in the lobby, Play is off with a hint like "6 people: pick
+3v3 or 4v4" while the pick is too small, and the lobby's bots only fill up to it. The server
+checks the picks against the manifest, like test options, and the game reads every option's pick
+(defaults included) from `ctx.options`.
+
 Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 
 ## Keeping it safe for kids

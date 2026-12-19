@@ -1,4 +1,4 @@
-import { offeredGames } from '@lobster/game-sdk';
+import { offeredGames, optionProblem, pickOptions } from '@lobster/game-sdk';
 import type { ClientGame, GameManifest } from '@lobster/game-sdk';
 import { manifest as bubbleZap } from '@lobster/bubble-zap/manifest';
 import { manifest as laserDodge } from '@lobster/laser-dodge/manifest';
@@ -68,11 +68,15 @@ export function gameColors(g: GameManifest): [string, string] {
 export const playerRange = (g: GameManifest) =>
   g.minPlayers === g.maxPlayers ? `${g.maxPlayers} players` : `${g.minPlayers}–${g.maxPlayers} players`;
 
-/** Why the host can't start this game right now, or null if they can. */
-export function cantStart(g: GameManifest, online: number, bots: number): string | null {
+/**
+ * Why the host can't start this game right now, or null if they can. `picks` are the host's
+ * choices of the game's options; any left out are on their defaults for this many people.
+ */
+export function cantStart(g: GameManifest, online: number, bots: number, picks: Record<string, string> = {}): string | null {
   if (online + (g.bots ? bots : 0) < g.minPlayers) return `Needs ${g.minPlayers} players`;
   if (online > g.maxPlayers) return `Only ${g.maxPlayers} can play`;
-  return null;
+  const options = g.options ?? [];
+  return optionProblem(options, pickOptions(options, picks, online), online);
 }
 
 export interface Shelf {

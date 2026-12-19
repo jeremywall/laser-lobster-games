@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { shownTestOptions } from '@lobster/game-sdk';
-import type { GameManifest, TestOption } from '@lobster/game-sdk';
+import { pickOptions, shownTestOptions } from '@lobster/game-sdk';
+import type { GameManifest, GameOption, TestOption } from '@lobster/game-sdk';
 import { send } from './connection.ts';
 import { onPadStart, padFocusDefault, padInUse } from './padPages.ts';
 import {
@@ -45,14 +45,16 @@ function Chips({ game }: { game: GameManifest }) {
   );
 }
 
-function PlayButton({ game, room, testOptions, onStart }: {
-  game: GameManifest; room: Room; testOptions: Record<string, string>; onStart?: () => void;
+function PlayButton({ game, room, testOptions, options, onStart }: {
+  game: GameManifest; room: Room; testOptions: Record<string, string>; options: Record<string, string>; onStart?: () => void;
 }) {
   if (!room.isHost || !room.canPick) return null;
-  const problem = cantStart(game, room.online, room.bots);
-  const start = Object.keys(testOptions).length > 0
-    ? { type: 'start', gameId: game.id, testOptions } as const
-    : { type: 'start', gameId: game.id } as const;
+  const problem = cantStart(game, room.online, room.bots, options);
+  const start = {
+    type: 'start', gameId: game.id,
+    ...(Object.keys(testOptions).length > 0 ? { testOptions } : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {}),
+  } as const;
   return (
     <button
       className="button is-main" disabled={problem !== null} data-pad-default="" data-pad-play=""
@@ -141,10 +143,42 @@ function TestPanel({ options, picks, onPick }: {
   );
 }
 
+/**
+ * The game's own options, such as the team size. The host picks them; everyone else sees what
+ * there is to pick from, read-only, since the host's picks stay in the host's browser until Play.
+ */
+function OptionsPanel({ options, picks, onPick, hostName }: {
+  options: GameOption[]; picks: Record<string, string>; onPick?: (key: string, value: string) => void; hostName: string;
+}) {
+  return (
+    <fieldset className="options-panel">
+      <legend>Options</legend>
+      {shownTestOptions(options, picks).map((o) => (
+        <label key={o.key} className="test-option">
+          <span>{o.label}</span>
+          {onPick ? (
+            <select value={picks[o.key] ?? ''} onChange={(e) => onPick(o.key, e.target.value)}>
+              {o.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select>
+          ) : (
+            <span className="option-choices">{o.choices.map((c) => c.label).join(' · ')}</span>
+          )}
+        </label>
+      ))}
+      {!onPick && <p className="test-panel-hint">{hostName === '' ? 'You pick these.' : `${hostName} picks these.`}</p>}
+    </fieldset>
+  );
+}
+
 function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [picks, setPicks] = useState<Record<string, string>>({});
   const testOptions = room.testTools && room.isHost && room.canPick ? (game.testOptions ?? []) : [];
+  const gameOptions = game.options ?? [];
+  // The host's own picks, and each option's default for how many are here for the rest.
+  const [optionPicks, setOptionPicks] = useState<Record<string, string>>({});
+  const options = pickOptions(gameOptions, optionPicks, room.online);
+  const picksOptions = room.isHost && room.canPick;
   useEffect(() => {
     const el = dialog.current;
     if (!el) return;
@@ -165,12 +199,18 @@ function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; 
         <p>{game.about ?? game.tagline}</p>
         {!game.bots && room.bots > 0 && <p className="hint">Bots can’t play this one.</p>}
         <p className="details-version">Version {game.version}</p>
+        {gameOptions.length > 0 && (
+          <OptionsPanel
+            options={gameOptions} picks={options} hostName={room.isHost ? '' : room.hostName}
+            onPick={picksOptions ? (key, value) => setOptionPicks({ ...optionPicks, [key]: value }) : undefined}
+          />
+        )}
         {testOptions.length > 0 && (
           <TestPanel options={testOptions} picks={picks} onPick={(key, value) => setPicks({ ...picks, [key]: value })} />
         )}
         <div className="details-actions">
           <PlayButton
-            game={game} room={room} testOptions={chosen(testOptions, picks)} onStart={() => dialog.current?.close()}
+            game={game} room={room} testOptions={chosen(testOptions, picks)} options={picksOptions ? options : {}} onStart={() => dialog.current?.close()}
           />
           <button className="button is-quiet" data-pad-default="" data-pad-back="" onClick={() => dialog.current?.close()}>Back</button>
         </div>

@@ -217,6 +217,9 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .test-panel { display: grid; gap: 8px; padding: 10px 14px 14px; border: 2px dashed #ff5a3c; border-radius: 12px; }
 .test-panel legend { padding: 0 6px; }
 .test-panel-hint { font-size: 0.85rem; opacity: 0.75; }
+.options-panel { display: grid; gap: 8px; padding: 10px 14px 14px; border: 2px solid #ffffff33; border-radius: 12px; }
+.options-panel legend { padding: 0 6px; font-weight: 800; }
+.option-choices { font-weight: 600; opacity: 0.85; }
 .test-option { display: grid; grid-template-columns: 7em 1fr; align-items: center; gap: 4px 10px; font-weight: 700; }
 .test-option select { font: inherit; font-weight: 600; padding: 4px 6px; border-radius: 8px; }
 @keyframes pop { from { opacity: 0; scale: 0.94; } }
