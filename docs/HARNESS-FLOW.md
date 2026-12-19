@@ -95,7 +95,7 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 | --- | --- | --- |
 | `harness.yml` | `harness:ready` added to an issue; daily at 09:17 UTC; **Run workflow**. Runs queue, up to 100 | Works the next ready issue (by priority label, then oldest) written by someone with write access with Claude Code, opens a pull request and waits for it to merge. One run at a time. |
 | `checks.yml` | Any pull request except into `release` | `pnpm typecheck`, `test` (only the packages it changed, and what uses them) and `build`. Its `checks` job must pass before anything merges into `main`. |
-| `harness-automerge.yml` | A `checks.yml` run on a pull request finishes | Merges a passing `claude[bot]` pull request from `harness/issue-<n>` into `main`, unless it or its issue is labeled `no-automerge`; closes the issues it links, clears their labels and runs `release-pr.yml`. |
+| `harness-automerge.yml` | A `checks.yml` run on a pull request finishes | Merges a passing `claude[bot]` pull request from `harness/issue-<n>` into `main`, unless it or its issue is labeled `no-automerge`; closes the issues it links, clears their labels, runs `release-pr.yml` and deletes the branch. |
 | `claude.yml` | A comment or review on a pull request that mentions `@claude`, from someone with write access | Makes the asked change and pushes it to the same branch. |
 | `harness-cleanup.yml` | A pull request is merged by a person | Removes the `harness:` label from the issues it closes. |
 | `release-pr.yml` | A push to `main`; run by `harness-automerge.yml` | Opens or updates the one "Release to prod" pull request with versions and changes. |
@@ -111,7 +111,8 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
   starts, so relabel any time. The issue being worked now carries on.
 - **Auto-merge makes its own follow-ups.** It merges with the workflow token, and a merge made
   that way starts no other workflows and doesn't act on "Closes #n". So it closes the linked
-  issues with a "Closed by #n" comment, clears their labels and runs `release-pr.yml` itself.
+  issues with a "Closed by #n" comment, clears their labels, runs `release-pr.yml` and deletes the
+  `harness/issue-<n>` branch itself.
 - **Only harness pull requests merge themselves.** It needs a `claude[bot]` pull request from
   this repository's `harness/issue-<n>` into `main`, not a draft, not labeled `no-automerge`, with
   checks passed on its current commit. Your own pull requests and the release pull request wait
