@@ -150,6 +150,11 @@ workflows and doesn't close the issues the pull request links. So it also closes
 starts `release-pr.yml` itself. The merge doesn't start a harness run, which the Claude action would
 refuse as started by a workflow; the waiting run in the queue (see "The queue") starts instead.
 
+The repository deletes a pull request's branch when a person merges it (**Settings → General →
+Automatically delete head branches**), but not when the workflow's token does. So
+`harness-automerge.yml` deletes the `harness/issue-<number>` branch itself after merging. The
+pull request keeps its commits and a **Restore branch** button.
+
 ## Labels
 
 | Label | Set by | Meaning |
