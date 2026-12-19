@@ -1,4 +1,5 @@
 import { HOLES } from './holes.ts';
+import { eruptionStarts } from './obstacles.ts';
 import type { Hole } from './holes.ts';
 import { bonkBalls, floorAt, loopProgress, newBall, STEP, stepBall, surfaceAt } from './physics.ts';
 import type { Ball } from './physics.ts';
@@ -262,6 +263,7 @@ export class Match {
       });
     }
     for (const g of this.golfers) this.afterStep(g);
+    if (eruptionStarts(hole.cup, t, t + DT)) this.emit('erupt', '', hole.cup.x, hole.cup.z);
   }
 
   private holed(g: Golfer): void {
