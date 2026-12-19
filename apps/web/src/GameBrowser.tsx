@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { shownTestOptions } from '@lobster/game-sdk';
-import type { GameManifest, TestOption } from '@lobster/game-sdk';
+import { pickOptions, shownTestOptions } from '@lobster/game-sdk';
+import type { GameControl, GameManifest, GameOption, TestOption } from '@lobster/game-sdk';
+import { CONTROLS_TABS, controlsFor, deviceTab } from './controlsTab.ts';
+import type { ControlsTab } from './controlsTab.ts';
 import { send } from './connection.ts';
+import { onPadStart, padFocusDefault, padInUse } from './padPages.ts';
 import {
   allByName, cantStart, gameColors, isNew, loadPlayed, playerRange, searchGames, shelves,
 } from './games.ts';
@@ -44,17 +47,19 @@ function Chips({ game }: { game: GameManifest }) {
   );
 }
 
-function PlayButton({ game, room, testOptions, onStart }: {
-  game: GameManifest; room: Room; testOptions: Record<string, string>; onStart?: () => void;
+function PlayButton({ game, room, testOptions, options, onStart }: {
+  game: GameManifest; room: Room; testOptions: Record<string, string>; options: Record<string, string>; onStart?: () => void;
 }) {
   if (!room.isHost || !room.canPick) return null;
-  const problem = cantStart(game, room.online, room.bots);
-  const start = Object.keys(testOptions).length > 0
-    ? { type: 'start', gameId: game.id, testOptions } as const
-    : { type: 'start', gameId: game.id } as const;
+  const problem = cantStart(game, room.online, room.bots, options);
+  const start = {
+    type: 'start', gameId: game.id,
+    ...(Object.keys(testOptions).length > 0 ? { testOptions } : {}),
+    ...(Object.keys(options).length > 0 ? { options } : {}),
+  } as const;
   return (
     <button
-      className="button is-main" disabled={problem !== null}
+      className="button is-main" disabled={problem !== null} data-pad-default="" data-pad-play=""
       onClick={() => { onStart?.(); send(start); }}
     >
       {problem ?? 'Play'}
@@ -64,7 +69,7 @@ function PlayButton({ game, room, testOptions, onStart }: {
 
 function GameTile({ game, onOpen }: { game: GameManifest; onOpen: (id: string) => void }) {
   return (
-    <button className="tile" onClick={() => onOpen(game.id)} aria-label={`${game.name}, ${game.tagline}`}>
+    <button className="tile" data-game-id={game.id} onClick={() => onOpen(game.id)} aria-label={`${game.name}, ${game.tagline}`}>
       <GameArt game={game} />
       {isNew(game) && <span className="tile-badge">New</span>}
       <span className="tile-name">{game.name}</span>
@@ -140,12 +145,103 @@ function TestPanel({ options, picks, onPick }: {
   );
 }
 
+/**
+ * The game's own options, such as the team size. The host picks them; everyone else sees what
+ * there is to pick from, read-only, since the host's picks stay in the host's browser until Play.
+ */
+function OptionsPanel({ options, picks, onPick, hostName }: {
+  options: GameOption[]; picks: Record<string, string>; onPick?: (key: string, value: string) => void; hostName: string;
+}) {
+  return (
+    <fieldset className="options-panel">
+      <legend>Options</legend>
+      {shownTestOptions(options, picks).map((o) => (
+        <label key={o.key} className="test-option">
+          <span>{o.label}</span>
+          {onPick ? (
+            <select value={picks[o.key] ?? ''} onChange={(e) => onPick(o.key, e.target.value)}>
+              {o.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select>
+          ) : (
+            <span className="option-choices">{o.choices.map((c) => c.label).join(' · ')}</span>
+          )}
+        </label>
+      ))}
+      {!onPick && <p className="test-panel-hint">{hostName === '' ? 'You pick these.' : `${hostName} picks these.`}</p>}
+    </fieldset>
+  );
+}
+
+/** Small screens, where the controls start folded away so Play stays in sight. */
+const COMPACT = '(max-width: 820px), (max-height: 700px)';
+
+/**
+ * The game's controls, one input at a time: it starts on the input this device most likely uses,
+ * and switches to the controller when one turns up, until the person picks a tab themselves.
+ * On small screens it starts folded behind "Controls ▸".
+ */
+function ControlsPanel({ controls }: { controls: GameControl[] }) {
+  const [tab, setTab] = useState<ControlsTab>(() => deviceTab(padInUse()));
+  const picked = useRef(false);
+  const [compact] = useState(() => typeof matchMedia === 'function' && matchMedia(COMPACT).matches);
+  const [open, setOpen] = useState(!compact);
+  useEffect(() => {
+    const padOn = () => { if (!picked.current) setTab('pad'); };
+    window.addEventListener('gamepadconnected', padOn);
+    return () => window.removeEventListener('gamepadconnected', padOn);
+  }, []);
+  const rows = controlsFor(controls, tab);
+  const none = CONTROLS_TABS.find((t) => t.tab === tab)!.none;
+
+  return (
+    <section className="controls-panel" aria-labelledby="controls-title">
+      <h3 id="controls-title">
+        {compact ? (
+          <button className="controls-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Controls {open ? '▾' : '▸'}
+          </button>
+        ) : 'Controls'}
+      </h3>
+      {open && (
+        <>
+          <div className="controls-tabs" role="group" aria-label="Show the controls for">
+            {CONTROLS_TABS.map((t) => (
+              <button
+                key={t.tab} className="controls-tab" aria-pressed={tab === t.tab}
+                onClick={() => { picked.current = true; setTab(t.tab); }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {rows.length > 0 ? (
+            <dl className="controls-list">
+              {rows.map(([action, input]) => (
+                <div key={action}><dt>{action}</dt><dd>{input}</dd></div>
+              ))}
+            </dl>
+          ) : <p className="controls-none">{none}</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
 function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [picks, setPicks] = useState<Record<string, string>>({});
   const testOptions = room.testTools && room.isHost && room.canPick ? (game.testOptions ?? []) : [];
+  const gameOptions = game.options ?? [];
+  // The host's own picks, and each option's default for how many are here for the rest.
+  const [optionPicks, setOptionPicks] = useState<Record<string, string>>({});
+  const options = pickOptions(gameOptions, optionPicks, room.online);
+  const picksOptions = room.isHost && room.canPick;
   useEffect(() => {
-    dialog.current?.showModal();
+    const el = dialog.current;
+    if (!el) return;
+    el.showModal();
+    // With a controller, start on Play (or Back, if you can't play).
+    if (padInUse()) padFocusDefault(el);
   }, []);
 
   return (
@@ -160,14 +256,21 @@ function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; 
         <p>{game.about ?? game.tagline}</p>
         {!game.bots && room.bots > 0 && <p className="hint">Bots can’t play this one.</p>}
         <p className="details-version">Version {game.version}</p>
+        {game.controls && game.controls.length > 0 && <ControlsPanel controls={game.controls} />}
+        {gameOptions.length > 0 && (
+          <OptionsPanel
+            options={gameOptions} picks={options} hostName={room.isHost ? '' : room.hostName}
+            onPick={picksOptions ? (key, value) => setOptionPicks({ ...optionPicks, [key]: value }) : undefined}
+          />
+        )}
         {testOptions.length > 0 && (
           <TestPanel options={testOptions} picks={picks} onPick={(key, value) => setPicks({ ...picks, [key]: value })} />
         )}
         <div className="details-actions">
           <PlayButton
-            game={game} room={room} testOptions={chosen(testOptions, picks)} onStart={() => dialog.current?.close()}
+            game={game} room={room} testOptions={chosen(testOptions, picks)} options={picksOptions ? options : {}} onStart={() => dialog.current?.close()}
           />
-          <button className="button is-quiet" onClick={() => dialog.current?.close()}>Back</button>
+          <button className="button is-quiet" data-pad-default="" data-pad-back="" onClick={() => dialog.current?.close()}>Back</button>
         </div>
         {!room.isHost && room.canPick && <p className="hint">Want to play it? Ask {room.hostName} to pick it.</p>}
       </div>
@@ -199,6 +302,21 @@ export function GameBrowser({ room, query }: { room: Room; query: string }) {
   useEffect(() => {
     list.current?.scrollTo({ top: 0 });
   }, [query]);
+
+  // Start / Options on a controller: the host plays the game whose details are open, or the
+  // focused tile's game, if they're allowed to start it.
+  useEffect(() => onPadStart((focused) => {
+    if (openGame) {
+      const play = document.querySelector('dialog.details[open] [data-pad-play]');
+      if (play instanceof HTMLButtonElement && !play.disabled) play.click();
+      return;
+    }
+    if (document.querySelector('dialog[open]')) return;
+    const id = focused?.closest<HTMLElement>('.tile')?.dataset.gameId;
+    const game = allByName(room.testTools).find((g) => g.manifest.id === id)?.manifest;
+    if (!game || !room.isHost || !room.canPick || cantStart(game, room.online, room.bots) !== null) return;
+    send({ type: 'start', gameId: game.id });
+  }));
 
   return (
     <div className="browser">

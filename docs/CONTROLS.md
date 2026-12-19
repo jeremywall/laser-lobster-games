@@ -1,0 +1,264 @@
+# Controls
+
+Every game's controls side by side: for each thing you can do in a game, its keyboard keys, its
+game controller buttons and its touch or mouse control. Each game's `DESIGN.md` has the full
+detail (tuning numbers, deadzones, how inputs combine); this page is the quick reference. It's
+taken from each game's input code (`controls.ts`, `gamepad.ts` or `pad.ts`, `input.ts`, and
+`client.ts`), and a change to a game's controls updates this page in the same change.
+
+- **Controller buttons** are read by the browser's "standard" layout, and named here the
+  PlayStation way with the Xbox name after, such as "✕ (A)" or "R2 (RT)". A PlayStation pad's
+  ✕ ○ □ △ are an Xbox pad's A B X Y. On a Switch Pro controller in Chrome, the buttons sit where
+  Xbox ones do, so the labels don't match: B is ✕, A is ○, Y is □ and X is △.
+- **Controllers only work on https pages or localhost.** On a plain-http LAN address the browser
+  doesn't offer them, and the games don't see them. Press any button once for the browser to
+  notice a controller.
+- **"—"** means that input can't do that action.
+- **Each game's `src/manifest.ts`** has the same list in `controls`, which the game's details
+  panel on the site shows. Change both together.
+
+The games players see first:
+
+- [Basketball](#basketball)
+- [Bonk Golf](#bonk-golf)
+- [Bonk Royale and Bonk Royale X](#bonk-royale-and-bonk-royale-x)
+- [Itty Bitty Kitty Dungeon](#itty-bitty-kitty-dungeon)
+- [Laser Dodge](#laser-dodge)
+- [Paint Party](#paint-party)
+- [Road Rascals](#road-rascals)
+
+Test tools only (`testOnly`, shown only on the beta site):
+
+- [Bonk City](#bonk-city)
+- [Bonk City Hide & Seek](#bonk-city-hide--seek)
+- [Bubble Zap](#bubble-zap)
+- [Iceberg Sumo](#iceberg-sumo)
+- [Turd Toss](#turd-toss)
+- [Input Test 2D](#input-test-2d)
+- [Input Test 3D](#input-test-3d)
+
+## Basketball
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up is away from
+the camera. The same button does different things with the ball and without it (on defence), and
+the touch buttons change their names to match. The touch buttons show once you touch the screen
+and hide if you press a key or use a controller.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick, or d-pad | Drag on the left half: a joystick appears where you touch |
+| Sprint (a bar that refills) | Shift (hold) | L2 (LT) (hold), or click L3: on until you stop moving | Tap the joystick twice and hold it |
+| With the ball: shoot (hold, let go at the meter's top) | Space or J | ✕ (A) or R2 (RT) | Shoot button |
+| With the ball: pass (to the teammate you face, else the nearest) | K or E | ○ (B) or R1 (RB) | Pass button |
+| With the ball: spin move | L | □ (X) | A quick flick on the joystick |
+| On defence: steal (a swipe of the hand) | K or E | ○ (B) or R1 (RB) | Steal button |
+| On defence: jump and block | Space or J | ✕ (A) | Jump button |
+| On defence: switch to the bot teammate nearest the ball | Q | L1 (LB) | — |
+| Look around a bit | Mouse: where the pointer is on the game | Right stick | — |
+| Quality: Auto, Low, Medium, High | — | — | "Quality" button, top left (bottom middle on touch) |
+
+## Bonk Golf
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You can only aim and putt while your
+ball is at rest. The help line at the bottom shows the controls for whatever you used last.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Aim | Move the mouse, or A/D or ← → | Left stick (left and right) | Drag back from your ball like a slingshot |
+| Putt (hold to fill the swinging power meter, let go to putt) | Space or left click (hold) | ✕ (A) or R2 (RT) (hold) | Let go of the slingshot: the drag length is the power |
+| Look around | Hold the right mouse button and drag | Right stick | Drag with two fingers |
+| Overview of the hole, and back | C | △ (Y) | Map button |
+| Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, top left |
+
+- **The power meter** swings from empty to full and back every 1.6 s while you hold; the putt
+  goes at whatever it shows when you let go. A quick tap is a gentle putt.
+- **The slingshot:** the putt goes the opposite way to your drag, as seen from the camera when
+  you started dragging, and a drag of 170 pixels is full power. Dragging back to under 14 pixels
+  and letting go cancels it. Putting a second finger down cancels it too.
+
+## Bonk Royale and Bonk Royale X
+
+The two have the same controls (`src/controls.ts`, `src/gamepad.ts`, `src/client.ts` in each).
+The one difference is the Quality setting, which only Bonk Royale has.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick | Left-half thumb joystick (appears where you touch) |
+| Aim | — (mouse) | Right stick (slower while zoomed) | Mouse: click the game to lock the pointer, then move it (Esc lets go; if the browser won't lock, drag). Touch: drag anywhere outside the joystick |
+| Fire | F or Enter (hold) | R2 (RT) (hold) | Mouse: left button (hold). Touch: Fire button (hold) |
+| Zoom (sniper scope; with other weapons in 3rd person, in over your shoulder) | Z (hold) | L2 (LT) (hold) | Mouse: right button (hold). Touch: — |
+| Aim steadier (gun up, half-speed walk) | — | L2 (LT) (hold) | — |
+| Jump | Space | ✕ (A) | Jump button |
+| Sprint | Hold Left Shift, or double-tap W or ↑ and keep holding it | L3 (click left stick); stays on until you stop moving, fire, aim or the bar runs out | Touch: push the joystick right out to the edge of its circle. Mouse: — |
+| Slide (while sprinting; again to cancel) | C | R3 (click right stick) or ○ (B) | Touch: Slide button (shows while you sprint). Mouse: — |
+| Pick a weapon | 1–5 | — | Tap or click a weapon slot |
+| Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
+| Reload (just a joke: there's no reloading) | R | □ (X) | — |
+| 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
+| Swap shoulders (3rd person) | X | — | — |
+| Easy controls on or off | — | — | "Easy controls" button, bottom left |
+| Quality: Auto, Low, Medium, High (Bonk Royale only) | — | Share (Create; Back or View on Xbox) | "Quality" button, bottom left |
+| Open or close the dance wheel | B | D-pad ↑ (opens) | 💃 button (shows while you can dance) |
+| Pick a dance (wheel open) | 1–4 (Q and E pick 4 and 2) | D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2) | Tap or click a dance |
+| Map vote: move along the maps | ← and →, or Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | — |
+| Map vote: vote | Enter or Space for the one picked, or 1–5 for that map | ✕ (A) | Tap or click a map card |
+| Watch someone else (knocked out in a solo game) | Space, E, F or Enter | ✕ (A), R1 (RB), d-pad → or R2 (RT) | Jump button, or fire |
+| Ghost: float around | WASD or arrows | Left stick | Left-half thumb joystick |
+| Ghost: look around | — (mouse) | Right stick | Mouse (locked) or drag |
+| Ghost: float up | Space (hold) | ✕ (A) (hold) | Up button (the Jump button, renamed) (hold) |
+| Ghost: float down | C or Shift (hold) | ○ (B) (hold) | Down button (hold) |
+| Ghost: drop a gift | G or R | □ (X) | 🎁 Gift button |
+| Ghost: slime someone | Fly into them | Fly into them | Fly into them |
+
+**Easy controls** (for younger players on a laptop; the button in the bottom-left corner): up
+and down move, left and right turn, Enter fires, and aiming helps out more. Double-tap up and
+hold it (or hold Shift) to sprint, and C slides. As a ghost, a tap of Space floats up a little
+and holding it floats down. The mouse isn't used, so it never locks.
+
+**Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
+help text shows its buttons, and it rumbles when you're hit.
+
+## Itty Bitty Kitty Dungeon
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Walk forward and back | ↑ and ↓, or W and S | Left stick up and down, or d-pad ↑ and ↓ | Drag anywhere (a joystick appears under your finger or pointer), up and down |
+| Turn | ← and →, or A and D | Left stick or right stick side to side, or d-pad ← and → | The same joystick, side to side (gentle near the middle) |
+| Make your lantern glow | Space or Enter | ✕ (A) | Glow! button |
+
+## Laser Dodge
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Your lobster faces the way it
+swims, so a ghost aims by swimming.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Swim | WASD or arrows | Left stick (speed follows the push) or d-pad | Drag anywhere (a joystick appears under your finger or pointer) |
+| Ghost: zap | Space | ✕ (A), R1 (RB) or R2 (RT) | Zap! button |
+
+## Paint Party
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Run | WASD or arrows | Left stick (speed follows the push) or d-pad | Drag anywhere (a joystick appears under your finger or pointer) |
+| Dash | Space or Enter | ✕ (A), R1 (RB) or R2 (RT) | Dash! button |
+
+## Road Rascals
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the kart drives
+itself; the touch buttons show once you touch the screen and hide if you press a key or use a
+controller.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Steer | ← and →, or A and D | Left stick, or d-pad ← and → (full lock) | ◀ and ▶ buttons |
+| Gas | ↑ or W | ✕ (A), or R2 (RT) by how far it's squeezed | Automatic on touch |
+| Brake, then reverse | ↓ or S | ○ (B), or L2 (LT) by how far it's squeezed | 🛑 button |
+| Use your item | Space or Enter | L1 (LB) or □ (X) | Tap or click the item box, bottom right |
+
+## Bonk City
+
+Test tools only. From `src/controls.ts` and `src/client.ts`.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move (relative to the camera) | WASD or arrows | No controller support yet | Left-half thumb joystick (appears where you touch) |
+| Look around | — | No controller support yet | Mouse: drag. Touch: drag anywhere outside the joystick |
+| Ride a motorcycle, or hop off | E | No controller support yet | Ride button |
+| Bonk | F | No controller support yet | Mouse: click. Touch: Bonk! button |
+| Ride or bonk, whichever makes sense | Enter | No controller support yet | The action button (easy controls) |
+| Jump | Space | No controller support yet | Jump button |
+| 1st or 3rd person | V | No controller support yet | "1st/3rd person" button, bottom left |
+| Easy controls on or off | — | No controller support yet | "Easy controls" button, bottom left |
+
+**Easy controls:** left and right turn you and the camera together, and up walks straight ahead.
+One action button (Enter) rides or bonks, and clicks don't bonk.
+
+## Bonk City Hide & Seek
+
+Test tools only. The same as Bonk City (`src/controls.ts` is the same file), except only seekers
+can bonk: the Bonk button says Tag! and hiders don't see it.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move (relative to the camera) | WASD or arrows | No controller support yet | Left-half thumb joystick (appears where you touch) |
+| Look around | — | No controller support yet | Mouse: drag. Touch: drag anywhere outside the joystick |
+| Ride a motorcycle, or hop off | E | No controller support yet | Ride button |
+| Tag (seekers) | F | No controller support yet | Mouse: click. Touch: Tag! button |
+| Ride or tag, whichever makes sense | Enter | No controller support yet | The action button (easy controls) |
+| Jump | Space | No controller support yet | Jump button |
+| 1st or 3rd person | V | No controller support yet | "1st/3rd person" button, bottom left |
+| Easy controls on or off | — | No controller support yet | "Easy controls" button, bottom left |
+
+## Bubble Zap
+
+Test tools only. From `src/client.ts`. Every bubble is a real button.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Pick a bubble | Tab | No controller support yet | — |
+| Zap a bubble | Enter or Space on the picked bubble | No controller support yet | Tap or click it |
+
+## Iceberg Sumo
+
+Test tools only. From `src/controls.ts` and `src/client.ts`.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Slide | WASD or arrows | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer) |
+| Charge a shove, then let go to shove | Space or Enter (hold, then let go) | No controller support yet | Shove! button (hold, then let go) |
+
+## Turd Toss
+
+Test tools only. From `src/controls.ts` and `src/client.ts`. The white dots on the ground show
+which way you throw.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Walk forward and back | W and S, or ↑ and ↓ | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer), up and down |
+| Turn | A and D, or ← and → | No controller support yet | The same joystick, side to side |
+| Throw | Space | No controller support yet | 💩 Toss! button |
+
+## Input Test 2D
+
+Test tools only. From `src/input.ts`, `src/pad.ts` and `src/client.ts`. Every device works at
+once. The touch buttons show on touch screens, or on anything once a finger is used.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick or d-pad | Left-half thumb stick (appears where it lands) |
+| Aim | — | Right stick | Mouse: point. Touch: right-half thumb stick |
+| Fire | Space | R2 (RT) or R1 (RB) | Mouse: left click. Touch: push the right stick past the red ring |
+| Scope | Shift (hold) | L2 (LT) or L1 (LB) | Mouse: right click (hold). Touch: 🔭 (toggles) |
+| Swap weapon | Q, or 1 / 2 to pick | □ (X) | Mouse: wheel. Touch: 🔁 |
+| Get in or out of the car | E or F | △ (Y) | 🚗 |
+| Car: steer | A and D, or ← and → (eases in) | Left stick or d-pad | Left thumb, side to side |
+| Car: gas | W or ↑ | R2 (RT) by how far, or ✕ (A) | Left thumb up |
+| Car: brake, then reverse | S or ↓ | L2 (LT) by how far | Left thumb down |
+| Car: handbrake | Space | ○ (B) | 🛑 (hold) |
+
+## Input Test 3D
+
+Test tools only. From `src/input.ts`, `src/pad.ts` and `src/client.ts`. Every device works at
+once. The touch buttons show on touch screens, or on anything once a finger is used.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick or d-pad | Left-half thumb stick (appears where it lands) |
+| Look | — | Right stick | Mouse: click to lock it to the game, then move it (Esc lets go; until then, drag). Touch: drag on the right half, or on 🔥 |
+| Fire | — | R2 (RT) or R1 (RB) | Mouse: left click. Touch: 🔥 (hold) |
+| Scope | — | L2 (LT) or L1 (LB) | Mouse: right click (hold). Touch: 🔭 (toggles) |
+| Jump | Space | ✕ (A) | ⤒ (hold to keep jumping) |
+| Sprint | Shift (hold) | L3 (click left stick): on until you click again or stop heading forward | — |
+| Swap weapon | Q, or 1 / 2 to pick | □ (X) | Mouse: wheel. Touch: 🔁 |
+| Get in or out of the car | E or F | △ (Y) | 🚗 |
+| 1st or 3rd person | V | Share (Back or View on Xbox) | 👁 |
+| Car: steer | A and D, or ← and → (eases in) | Left stick or d-pad | Left thumb, side to side |
+| Car: gas | W or ↑ | R2 (RT) by how far, or ✕ (A) | Left thumb up |
+| Car: brake, then reverse | S or ↓ | L2 (LT) by how far | Left thumb down |
+| Car: handbrake | Space | ○ (B) | 🛑 (hold) |
+| Car: look round | — | Right stick | Mouse, or drag on the right half |

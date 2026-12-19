@@ -31,6 +31,39 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 | `packages/protocol` | Messages between the website and the server |
 | `games/*` | One folder per game, each with a `DESIGN.md` describing it |
 | `docs/HARNESS.md` | How issues become pull requests: Claude Code works issues labeled `harness:ready` |
+| `docs/CONTROLS.md` | Every game's keyboard, controller and touch controls, side by side |
+
+## Playing with a game controller
+
+A controller (PlayStation, Xbox, or a Switch Pro controller in Chrome) drives the site's own pages
+as well as the games that support one, so someone on a couch can get from the lobby into a game
+and back without a mouse. Browsers only offer controllers on https or localhost; on a plain-http
+LAN address the pages just don't see them.
+
+Which buttons do what in each game is in `docs/CONTROLS.md`.
+
+| Button | On the home page, lobby and game browser |
+|---|---|
+| D-pad or left stick | Moves focus to the nearest thing that way, like a TV app. Held, it repeats after 0.4 s, then every 0.12 s. The stick needs a firm push (deadzone 0.5). |
+| ✕ / A | Presses the focused thing: a button, a colour, a game tile (opens its details). On a text box it focuses it, for an on-screen keyboard. |
+| ○ / B | Back: closes the game details panel or the remove-player question, else dismisses a toast. It never leaves a lobby. |
+| L1 / R1 | Jumps to the previous or next shelf row of the game browser. |
+| Start / Options | In the lobby, the host plays the focused game, or the one whose details are open. |
+
+- The first push on a page with nothing focused focuses the main action: "Make a new lobby" (or
+  "Join" if a code is typed), the first game tile, or "Play" (else "Back") in a game's details.
+- In a text box, up and down move out of it, and left and right move the caret. Typing stays
+  keyboard or touch; the nickname is remembered, so after the first time "Make a new lobby" is one
+  press. In a pick list (the beta's test options), left and right step through the choices.
+- Once the controller is used, `<html>` gets the `using-pad` class and focus gets a big ring.
+  The mouse, touch or keyboard takes it away again.
+- While a game is on, the game owns the controller and the pages read nothing. When the lobby
+  comes back, buttons still held are ignored until they're let go.
+- How it's built: `apps/web/src/pad.ts` reads buttons and the stick, `padNav.ts` picks where focus
+  goes, and `padPages.ts` does it to the page. It polls only while the page shows, a controller is
+  plugged in and no game is on.
+- Known issue: the lobby code can't be typed with the controller alone (no letter picker yet).
+  An invite link fills it in.
 
 ## Add a game
 
@@ -54,6 +87,20 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
    Bonk City or Laser Dodge.
 8. Write a `DESIGN.md` in the game's folder: the rules, controls, bots, tuning
    numbers, and how it's built. Update it whenever the game changes.
+9. Add the game's controls to `docs/CONTROLS.md`.
+10. Fill in `controls` in `manifest.ts`, one entry per thing you can do, with the
+    same wording as `docs/CONTROLS.md`. The game's details panel shows them, a tab each for
+    the controller, keyboard and touch.
+
+**Game options.** A game can let the host pick settings before it starts, such as Basketball's
+team size, by listing `options` in its manifest (`packages/game-sdk`). They're the same shape as
+test options (below) but shown on every site: the host gets a drop-down for each in the game's
+details panel, and everyone else sees the choices read-only. The first choice is the default. A
+choice can say how many players it holds (`players`, such as 4 for "2v2"): then the default is the
+first choice with room for everyone in the lobby, Play is off with a hint like "6 people: pick
+3v3 or 4v4" while the pick is too small, and the lobby's bots only fill up to it. The server
+checks the picks against the manifest, like test options, and the game reads every option's pick
+(defaults included) from `ctx.options`.
 
 Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 

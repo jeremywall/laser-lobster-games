@@ -329,3 +329,43 @@ test('test-only games only start when the server has test tools on', () => {
   const a = host().do({ type: 'start', gameId: 'input-test' });
   assert.equal(a.lobby.game?.id, 'input-test');
 });
+
+test('game options reach the game checked, with defaults, and cap the players', () => {
+  const sized: ServerGame = {
+    ...testGame,
+    manifest: {
+      ...testGame.manifest, id: 'sized', minPlayers: 1, bots: true,
+      options: [{
+        key: 'size', label: 'Size', choices: [
+          { value: 'small', label: 'Small', players: 2 }, { value: 'big', label: 'Big', players: 4 },
+        ],
+      }],
+    },
+  };
+  hub = new Hub([sized]);
+  const a = host();
+  a.do({ type: 'bots', count: 5 });
+  a.do({ type: 'start', gameId: 'sized' });
+  assert.deepEqual(ctx.options, { size: 'small' }); // The default, on every site.
+  assert.equal(ctx.players.length, 2); // Bots only fill up to the size picked.
+  a.do({ type: 'endGame' }).do({ type: 'start', gameId: 'sized', options: { size: 'big', sneaky: 'x' } });
+  assert.deepEqual(ctx.options, { size: 'big' });
+  assert.equal(ctx.players.length, 4);
+  a.do({ type: 'endGame' }).do({ type: 'start', gameId: 'sized', options: { size: 'huge' } });
+  assert.deepEqual(ctx.options, { size: 'small' }); // Choices the game doesn't have are dropped.
+
+  // Too many people for the size picked: it won't start. With nothing picked, the default fits.
+  const b = host();
+  join(b.lobby.code, 'Pinchy', COLORS[1]);
+  join(b.lobby.code, 'Snappy', COLORS[2]);
+  b.do({ type: 'start', gameId: 'sized', options: { size: 'small' } });
+  assert.equal(b.error, 'cant-start');
+  b.do({ type: 'start', gameId: 'sized' });
+  assert.deepEqual(ctx.options, { size: 'big' });
+});
+
+test('game options from a browser are checked', () => {
+  const start = (options: unknown) => parseClientMessage(JSON.stringify({ type: 'start', gameId: 'x', options }));
+  assert.deepEqual(start({ size: 'big', bad: 3 }), { type: 'start', gameId: 'x', options: { size: 'big' } });
+  assert.deepEqual(start(['big']), { type: 'start', gameId: 'x', options: {} });
+});

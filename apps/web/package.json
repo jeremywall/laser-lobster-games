@@ -12,7 +12,9 @@
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",
     "@fontsource/lilita-one": "^5.3.1",
+    "@lobster/basketball": "workspace:*",
     "@lobster/bonk-city": "workspace:*",
+    "@lobster/bonk-golf": "workspace:*",
     "@lobster/bonk-hide-seek": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/game-sdk": "workspace:*",

@@ -18,4 +18,8 @@ export const manifest: GameManifest = {
   sound: true,
   // Archived: only on the beta site.
   testOnly: true,
+  controls: [
+    { action: 'Slide', keys: 'WASD or arrows', touch: 'Drag anywhere (a joystick appears under your finger or pointer)' },
+    { action: 'Charge a shove, then let go to shove', keys: 'Space or Enter (hold, then let go)', touch: 'Shove! button (hold, then let go)' },
+  ],
 };

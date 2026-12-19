@@ -103,6 +103,9 @@ The names are `VEHICLES` in `src/shared.ts`, and each is built from three.js sha
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 - **Keyboard:** up arrow (or W) is gas, down (or S) is brake and reverse, left and right (or A and D)
   steer. Space or Enter uses your item. No touchpad needed.
 - **Touch:** the kart drives itself. ◀ and ▶ buttons steer, the 🛑 button brakes, and the item box

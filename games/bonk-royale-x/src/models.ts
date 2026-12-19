@@ -243,6 +243,10 @@ function hat(head: Node, kind: number, team: PBRMaterial): (dt: number) => void 
   }
 }
 
+/** Where each dancing arm's shoulder is on a person (x for the one on the +x side), and how far out from the body the arms hang at rest. */
+const DANCE_SHOULDER: Vec = [0.24, 1.36, 0];
+const DANCE_ARM_REST = 0.3;
+
 /** A player, in their own colour. \`look\` picks their skin, trousers and hat. */
 export function createPerson(color: string, look: number): PersonModel {
   const group = root();
@@ -301,11 +305,23 @@ export function createPerson(color: string, look: number): PersonModel {
   const glove = paint(0x2b2520, 0.8);
   part(hands, ball, glove, [0.04, -0.02, -0.06], [0.052, 0.052, 0.052]);
   part(hands, ball, glove, [-0.02, 0, 0.12], [0.052, 0.052, 0.052]);
+  // A second pair of arms for dance emotes, shown instead of the gun-holding ones: each turns at its
+  // own shoulder and bends at the elbow (see Moves in dances.ts), from hanging relaxed at the side.
+  const danceArms = [-1, 1].map((side) => {
+    const shoulder = pivot(group, side * DANCE_SHOULDER[0], DANCE_SHOULDER[1], DANCE_SHOULDER[2]);
+    part(shoulder, capsule, team, [0, -0.02, 0], [0.085, 0.07, 0.085]);
+    part(shoulder, capsule, shirt, [0, -0.13, 0], [0.06, 0.1, 0.06]);
+    const elbow = pivot(shoulder, 0, -0.26, 0);
+    part(elbow, capsule, shirt, [0, -0.12, 0], [0.055, 0.09, 0.055]);
+    part(elbow, ball, glove, [0, -0.28, 0], [0.052, 0.052, 0.052]);
+    return { shoulder, elbow };
+  });
   const guns = new Map<WeaponId, GunModel>();
   let held: GunModel | null = null;
   let last = performance.now();
 
   bakeEach(group);
+  for (const { shoulder } of danceArms) show(shoulder, false);
   return {
     group,
     aim,
@@ -372,7 +388,7 @@ export function createPerson(color: string, look: number): PersonModel {
         head.rotation.x += 0.3 * slide;
       }
       if (emote) {
-        // A dance emote: the whole body follows it, and the gun is put away.
+        // A dance emote: the whole body follows it, and the gun (and the arms holding it) is put away.
         legs.forEach(({ leg, knee, ankle }, i) => {
           leg.rotation.set(-emote.legs[i]!, 0, 0);
           leg.position.z = 0;
@@ -381,10 +397,17 @@ export function createPerson(color: string, look: number): PersonModel {
         });
         group.position.y = emote.lift;
         group.rotation.set(emote.tip, emote.turn, emote.lean + hurt * 0.08 * Math.sin(hurt * 20));
-        aim.rotation.set(-emote.arms, emote.armsTwist, emote.armsTilt);
         head.rotation.set(0, emote.headTurn, emote.headTilt);
       }
-      const shake = walking * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? 0.8 : 0);
+      // Dancing swaps the gun-holding arms for the dancing ones; when not, those hang at rest, hidden.
+      show(aim, !emote);
+      danceArms.forEach(({ shoulder, elbow }, i) => {
+        const side = i ? 1 : -1;
+        show(shoulder, !!emote);
+        shoulder.rotation.set(-(emote?.armsUp[i] ?? 0), 0, side * (DANCE_ARM_REST + (emote?.armsOut[i] ?? 0)));
+        elbow.rotation.x = -(emote?.elbows[i] ?? 0);
+      });
+      const shake = walking * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? emote.wobble : 0);
       for (const eye of eyes) eye(dt, shake);
       hatTick(dt);
       let gun = guns.get(weapon);

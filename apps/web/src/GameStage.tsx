@@ -7,6 +7,7 @@ import type { ConnectionState } from './connection.ts';
 import { findGame } from './games.ts';
 import { counterShown, isToggleKey } from './fps.ts';
 import { FrameCounter, loadHidden, saveHidden } from './FrameCounter.tsx';
+import { pausePad } from './padPages.ts';
 import { EnvironmentBadge } from './version.tsx';
 
 interface Props {
@@ -70,6 +71,9 @@ export function GameStage({ lobby, you, game }: Props) {
     saveHidden(shown);
     return !shown;
   });
+
+  // The game owns the controller while it's on; the pages pick it up again when it ends.
+  useEffect(() => pausePad(), []);
 
   useEffect(() => {
     if (!testTools) return;

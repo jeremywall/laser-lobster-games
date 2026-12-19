@@ -21,6 +21,9 @@ Keep it in sync:
 - **Adding a game:** write its `DESIGN.md` as part of building it, using the existing ones as a
   template.
 - **The doc and the code disagree:** the code is the truth. Fix the doc and mention it.
+- **Changing a game's controls:** also update `docs/CONTROLS.md`, the page listing every game's
+  keyboard, controller and touch controls side by side, in the same change. A new game gets a
+  section there too.
 
 ## Bonk Royale and Bonk Royale X
 

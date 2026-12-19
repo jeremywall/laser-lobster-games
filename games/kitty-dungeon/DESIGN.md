@@ -74,6 +74,9 @@ There is one maze per game.
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 - **Keyboard:** up and down (or W and S) walk forward and back, and left and right (or A and
   D) turn. Space or Enter makes your lantern glow. No mouse or touchpad needed.
 - **Touch or mouse:** drag anywhere. A joystick appears under your finger: up and down walk,

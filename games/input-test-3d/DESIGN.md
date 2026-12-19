@@ -70,6 +70,9 @@ Press the view button to switch between first and third person, on foot and in t
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 Every device works at once, and the hint line under the counts changes to whichever you used last.
 
 | | Keyboard and mouse | Game controller | Touch |
@@ -79,7 +82,7 @@ Every device works at once, and the hint line under the counts changes to whiche
 | Fire | Left click | RT or RB | 🔥 (hold) |
 | Scope | Right click (hold) | LT or LB | 🔭 (toggles) |
 | Jump | Space | A (Cross) | ⤒ (hold to keep jumping) |
-| Sprint | Shift (hold) | Click the left stick (until you stop heading forward) | — |
+| Sprint | Shift (hold) | Click the left stick (until you click it again or stop heading forward) | — |
 | Swap weapon | Q, wheel, or 1 / 2 to pick | X (Square) | 🔁 |
 | Get in or out | E or F | Y (Triangle) | 🚗 |
 | First or third person | V | Back (View, Share) | 👁 |

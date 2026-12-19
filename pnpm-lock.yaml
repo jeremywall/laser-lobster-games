@@ -200,9 +200,15 @@ importers:
 
   apps/server:
     dependencies:
+      '@lobster/basketball':
+        specifier: workspace:*
+        version: link:../../games/basketball
       '@lobster/bonk-city':
         specifier: workspace:*
         version: link:../../games/bonk-city
+      '@lobster/bonk-golf':
+        specifier: workspace:*
+        version: link:../../games/bonk-golf
       '@lobster/bonk-hide-seek':
         specifier: workspace:*
         version: link:../../games/bonk-hide-seek
@@ -257,9 +263,15 @@ importers:
       '@fontsource/lilita-one':
         specifier: ^5.3.1
         version: 5.3.1
+      '@lobster/basketball':
+        specifier: workspace:*
+        version: link:../../games/basketball
       '@lobster/bonk-city':
         specifier: workspace:*
         version: link:../../games/bonk-city
+      '@lobster/bonk-golf':
+        specifier: workspace:*
+        version: link:../../games/bonk-golf
       '@lobster/bonk-hide-seek':
         specifier: workspace:*
         version: link:../../games/bonk-hide-seek
@@ -322,7 +334,33 @@ importers:
         specifier: ^8.4.2
         version: 8.4.2(@types/node@24.19.5)
 
+  games/basketball:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+
   games/bonk-city:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+
+  games/bonk-golf:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*

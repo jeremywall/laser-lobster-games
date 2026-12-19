@@ -10,7 +10,9 @@
     "test": "node --test \"test/*.test.ts\""
   },
   "dependencies": {
+    "@lobster/basketball": "workspace:*",
     "@lobster/bonk-city": "workspace:*",
+    "@lobster/bonk-golf": "workspace:*",
     "@lobster/bonk-hide-seek": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/game-sdk": "workspace:*",

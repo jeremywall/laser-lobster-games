@@ -15,4 +15,16 @@ export const manifest: GameManifest = {
   minPlayers: 1,
   maxPlayers: 1,
   testOnly: true,
+  controls: [
+    { action: 'Move', keys: 'WASD or arrows', pad: 'Left stick or d-pad', touch: 'Left-half thumb stick (appears where it lands)' },
+    { action: 'Aim', pad: 'Right stick', touch: 'Mouse: point. Touch: right-half thumb stick' },
+    { action: 'Fire', keys: 'Space', pad: 'R2 (RT) or R1 (RB)', touch: 'Mouse: left click. Touch: push the right stick past the red ring' },
+    { action: 'Scope', keys: 'Shift (hold)', pad: 'L2 (LT) or L1 (LB)', touch: 'Mouse: right click (hold). Touch: 🔭 (toggles)' },
+    { action: 'Swap weapon', keys: 'Q, or 1 / 2 to pick', pad: '□ (X)', touch: 'Mouse: wheel. Touch: 🔁' },
+    { action: 'Get in or out of the car', keys: 'E or F', pad: '△ (Y)', touch: '🚗' },
+    { action: 'Car: steer', keys: 'A and D, or ← and → (eases in)', pad: 'Left stick or d-pad', touch: 'Left thumb, side to side' },
+    { action: 'Car: gas', keys: 'W or ↑', pad: 'R2 (RT) by how far, or ✕ (A)', touch: 'Left thumb up' },
+    { action: 'Car: brake, then reverse', keys: 'S or ↓', pad: 'L2 (LT) by how far', touch: 'Left thumb down' },
+    { action: 'Car: handbrake', keys: 'Space', pad: '○ (B)', touch: '🛑 (hold)' },
+  ],
 };

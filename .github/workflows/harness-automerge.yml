@@ -77,6 +77,11 @@ jobs:
           fi
           gh pr merge "$number" --merge --match-head-commit "$SHA"
           gh pr comment "$number" --body "Checks passed, so \`harness-automerge.yml\` merged this into \`main\`."
+          # The repo's "Automatically delete head branches" setting doesn't act on merges made
+          # with the workflow's token, so delete the branch here. The pull request keeps its
+          # commits and a Restore branch button. A failure here doesn't undo the merge.
+          gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH" \
+            || echo "Couldn't delete $BRANCH; delete it by hand."
           echo "number=$number" >> "$GITHUB_OUTPUT"
 
       - name: Close the issues it links and clear their harness labels

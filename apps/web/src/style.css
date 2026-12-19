@@ -214,12 +214,45 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .details-body { display: grid; gap: 14px; align-content: start; padding: clamp(20px, 4vw, 32px); }
 .details h2 { font-size: clamp(1.9rem, 4vw, 2.6rem); }
 .details-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+/* A long controls list scrolls the panel, so Play and Back stay pinned in sight at its bottom. */
+.details-actions {
+  position: sticky; bottom: 0; z-index: 1; padding-block: 8px 10px; margin-block-end: -10px;
+  background: linear-gradient(#04182a00, var(--ink) 10px);
+}
+.controls-panel { display: grid; gap: 8px; }
+.controls-panel h3 { font-size: 1.3rem; }
+.controls-toggle {
+  font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; min-height: 40px; cursor: pointer;
+}
+.controls-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.controls-tab {
+  font: 800 0.9rem/1 'Nunito Variable', sans-serif; color: inherit; background: none; cursor: pointer;
+  min-height: 40px; padding: 8px 12px; border: 2px solid #ffffff33; border-radius: 10px;
+}
+.controls-tab[aria-pressed='true'] { color: var(--ink); background: var(--laser); border-color: var(--laser); }
+.controls-list { display: grid; grid-template-columns: minmax(7em, 2fr) 3fr; gap: 6px 14px; margin: 0; font-size: 0.9rem; }
+.controls-list > div { display: contents; }
+.controls-list dt { font-weight: 800; }
+.controls-list dd { margin: 0; font-weight: 600; opacity: 0.9; }
+.controls-none { font-size: 0.9rem; opacity: 0.8; }
 .test-panel { display: grid; gap: 8px; padding: 10px 14px 14px; border: 2px dashed #ff5a3c; border-radius: 12px; }
 .test-panel legend { padding: 0 6px; }
 .test-panel-hint { font-size: 0.85rem; opacity: 0.75; }
+.options-panel { display: grid; gap: 8px; padding: 10px 14px 14px; border: 2px solid #ffffff33; border-radius: 12px; }
+.options-panel legend { padding: 0 6px; font-weight: 800; }
+.option-choices { font-weight: 600; opacity: 0.85; }
 .test-option { display: grid; grid-template-columns: 7em 1fr; align-items: center; gap: 4px 10px; font-weight: 700; }
 .test-option select { font: inherit; font-weight: 600; padding: 4px 6px; border-radius: 8px; }
 @keyframes pop { from { opacity: 0; scale: 0.94; } }
+
+/* Asking before removing a player */
+.confirm {
+  width: min(420px, calc(100vw - 32px)); padding: clamp(20px, 4vw, 28px); border: 0; border-radius: 22px;
+  color: var(--foam); background: var(--ink); box-shadow: 0 20px 60px #000a, inset 0 0 0 3px #ffffff1f;
+}
+.confirm[open] { display: grid; gap: 12px; animation: pop 0.2s ease-out; }
+.confirm::backdrop { background: #021019c0; backdrop-filter: blur(3px); }
+.confirm-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
 
 /* Playing */
 .stage {
@@ -329,7 +362,7 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   .details .game-art.is-big { min-height: 160px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lasers, .player .lobster, .details[open], .tile .game-art span { animation: none; }
+  .lasers, .player .lobster, .details[open], .confirm[open], .tile .game-art span { animation: none; }
   .tile, .tile .game-art span { transition: none; }
   .shelf-track { scroll-behavior: auto; }
   .button { transition: none; }
@@ -345,3 +378,17 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 }
 .frame-counter-button { opacity: 0.6; }
 .frame-counter-button.is-on { opacity: 1; }
+
+/* A game controller on the pages (padPages.ts). Focus that code sets doesn't always count as
+   :focus-visible, so once the controller is used, <html> has .using-pad and every focus gets a
+   big ring. The mouse, touch or keyboard takes the class away. */
+html.using-pad :focus { outline: 5px solid var(--laser); outline-offset: 4px; box-shadow: 0 0 0 12px #c6ff3d33; }
+html.using-pad dialog:focus { outline: none; box-shadow: 0 20px 60px #000a, inset 0 0 0 3px #ffffff1f; }
+html.using-pad .tile:focus { outline: none; box-shadow: none; translate: 0 -4px; }
+html.using-pad .tile:focus .game-art {
+  outline: 5px solid var(--laser); outline-offset: 4px;
+  box-shadow: inset 0 0 0 3px #fff, 0 0 0 12px #c6ff3d33;
+}
+html.using-pad .colors input:focus { outline: none; box-shadow: none; }
+html.using-pad .colors label:has(:focus) { outline: 5px solid var(--laser); outline-offset: 8px; }
+html.using-pad .sand :focus, html.using-pad .toast :focus { outline-color: var(--ink); box-shadow: 0 0 0 12px #04182a33; }

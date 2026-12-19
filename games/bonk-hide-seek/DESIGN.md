@@ -69,6 +69,9 @@ over or tag you through.
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 Same as Bonk City. Only seekers have anything to bonk with: hiders don't see the Bonk (Tag!)
 button, and with easy controls their action key only hops on a motorcycle. Hiders can already
 move and ride during the countdown; seekers can only look around.
@@ -76,7 +79,8 @@ move and ride during the countdown; seekers can only look around.
 ### Normal
 
 - **Keyboard:** arrow keys or WASD move, relative to the camera. E rides or hops off, F bonks,
-  and Space jumps.
+  and Space jumps. Enter, the easy-controls action key, works here too: it rides
+  or bonks, whichever makes sense.
 - **Mouse:** drag to look around, and click to bonk.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to look. Ride, Tag! (seekers only) and Jump buttons are on screen.

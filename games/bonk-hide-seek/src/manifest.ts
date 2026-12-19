@@ -18,4 +18,14 @@ export const manifest: GameManifest = {
   sound: true,
   // Archived: only on the beta site.
   testOnly: true,
+  controls: [
+    { action: 'Move (relative to the camera)', keys: 'WASD or arrows', touch: 'Left-half thumb joystick (appears where you touch)' },
+    { action: 'Look around', touch: 'Mouse: drag. Touch: drag anywhere outside the joystick' },
+    { action: 'Ride a motorcycle, or hop off', keys: 'E', touch: 'Ride button' },
+    { action: 'Tag (seekers)', keys: 'F', touch: 'Mouse: click. Touch: Tag! button' },
+    { action: 'Ride or tag, whichever makes sense', keys: 'Enter', touch: 'The action button (easy controls)' },
+    { action: 'Jump', keys: 'Space', touch: 'Jump button' },
+    { action: '1st or 3rd person', keys: 'V', touch: '"1st/3rd person" button, bottom left' },
+    { action: 'Easy controls on or off', touch: '"Easy controls" button, bottom left' },
+  ],
 };

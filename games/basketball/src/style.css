@@ -1,0 +1,91 @@
+.bb {
+  position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 18px;
+  /* Touches move and shoot, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  container-type: size;
+}
+.bb [hidden] { display: none !important; }
+.bb-canvas { display: block; width: 100%; height: 100%; }
+.bb-hud { position: absolute; inset: 0; pointer-events: none; font-weight: 800; color: #fff; }
+
+.bb-board {
+  position: absolute; top: 8px; left: 50%; translate: -50% 0; display: flex; align-items: stretch; gap: 6px;
+  padding: 5px; border-radius: 14px; background: #04182acc;
+}
+.bb-team { display: flex; align-items: center; gap: 8px; padding: 2px 12px; border-radius: 10px; border: 3px solid transparent; }
+.bb-team.is-red { background: #e8443a; }
+.bb-team.is-blue { background: #3b7ddd; }
+.bb-team.is-yours { border-color: #ffe14d; }
+.bb-team.has-ball .bb-team-name::after { content: ' 🏀'; font-size: 0.8em; }
+.bb-team-name { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.bb-team-score { font: 400 clamp(1.5rem, 5vmin, 2.3rem)/1 'Lilita One', sans-serif; min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.bb-middle { display: grid; place-items: center; min-width: 4.6em; padding: 0 4px; }
+.bb-clock { font: 400 clamp(1rem, 3.4vmin, 1.4rem)/1.1 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bb-shot { font-size: 0.9rem; color: #ffe14d; font-variant-numeric: tabular-nums; }
+.bb-shot.is-low { color: #ff6b5e; }
+
+.bb-banner {
+  position: absolute; left: 0; right: 0; top: 24%; padding: 0 20px; text-align: center; overflow-wrap: anywhere;
+  font: 400 clamp(1.8rem, 8vmin, 4.2rem)/1.1 'Lilita One', sans-serif; text-shadow: 0 3px 0 #04182a, 0 0 18px #04182a;
+}
+.bb-help {
+  position: absolute; bottom: 10px; left: 0; right: 0; padding: 0 12px; text-align: center; font-size: 0.95rem;
+  text-shadow: 0 2px 0 #04182a, 0 0 8px #04182a;
+}
+.bb[data-touch] .bb-help { bottom: 150px; }
+
+.bb-meter {
+  position: absolute; left: 0; top: 0; width: 16px; height: 80px; border-radius: 8px; overflow: hidden;
+  background: #04182acc; border: 2px solid #fff; will-change: transform;
+}
+.bb-meter-sweet { position: absolute; left: 0; right: 0; top: 0; background: #35d6a455; border-bottom: 2px solid #35d6a4; }
+.bb-meter-fill { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#ffe14d, #ff8a3d); }
+.bb-meter-fill.is-hot { background: #35d6a4; }
+.bb-meter-word {
+  position: absolute; left: 0; top: 0; width: 80px; text-align: center; font: 400 1.3rem/1 'Lilita One', sans-serif;
+  text-shadow: 0 2px 0 #04182a; color: #ffd0a0;
+}
+.bb-meter-word.is-perfect { color: #35d6a4; }
+.bb-sprint { position: absolute; left: 0; top: 0; width: 50px; height: 6px; border-radius: 3px; background: #04182aaa; overflow: hidden; }
+.bb-sprint-fill { height: 100%; background: #7cf2c8; }
+
+.bb-done {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; min-width: min(90%, 340px); padding: 16px 20px; border-radius: 18px;
+  background: #04182ae6; text-align: center;
+}
+.bb-done-head { margin: 0 0 10px; font: 400 clamp(1.6rem, 6vmin, 2.6rem)/1.1 'Lilita One', sans-serif; }
+.bb-awards { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bb-award { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; text-align: left; }
+.bb-award-title { font-size: 0.8rem; text-transform: uppercase; opacity: 0.75; grid-column: 1 / -1; }
+.bb-award-who { font-size: 1.1rem; }
+.bb-award-detail { font-size: 0.95rem; opacity: 0.85; align-self: center; }
+
+.bb-quality {
+  position: absolute; left: 10px; top: 10px; pointer-events: auto; padding: 4px 10px; border-radius: 999px; border: 0;
+  background: #04182a99; color: #fff; font: inherit; font-size: 0.75rem; cursor: pointer;
+}
+.bb[data-touch] .bb-quality { top: auto; bottom: 10px; left: 50%; translate: -50% 0; }
+
+.bb-stick {
+  position: absolute; width: 120px; height: 120px; translate: -50% -50%; border-radius: 50%;
+  border: 3px solid #ffffff88; background: #ffffff1a;
+}
+.bb-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; background: #ffffffaa; transform: translate(-50%, -50%); }
+.bb-btn {
+  position: absolute; display: none; border-radius: 50%; border: 4px solid #fff; background: #ffffff33; color: #fff;
+  font: 400 1.1rem/1 'Lilita One', sans-serif; pointer-events: auto; padding: 0; touch-action: none; text-shadow: 0 2px 0 #04182a;
+}
+.bb[data-touch] .bb-btn { display: grid; place-items: center; }
+.bb-btn:active { background: #ffffff77; }
+.bb-primary { right: 18px; bottom: 26px; width: 96px; height: 96px; }
+.bb-primary.is-ball { background: #ff8a3d88; }
+.bb-secondary { right: 128px; bottom: 18px; width: 72px; height: 72px; font-size: 0.95rem; }
+
+/* Narrow screens: a smaller scoreboard, and the quality button out of its way. */
+@container (max-width: 560px) {
+  .bb-board { gap: 3px; padding: 3px; top: 44px; }
+  .bb-team { padding: 2px 6px; gap: 4px; }
+  .bb-team-name { font-size: 0.65rem; }
+  .bb-middle { min-width: 3.6em; }
+  .bb-quality { top: 8px; }
+}

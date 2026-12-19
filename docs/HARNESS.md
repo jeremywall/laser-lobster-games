@@ -5,13 +5,11 @@ opens a pull request, which merges into `main` by itself once checks pass. Runs 
 not API credits.
 
 Keep this file in sync with the workflows, the same way each game keeps its `DESIGN.md`.
-[HARNESS-FLOW.md](HARNESS-FLOW.md) draws the same thing as a flow chart; keep it in sync too.
-A shareable copy is in the public
-[laser-lobster-public](https://github.com/jeremywall/laser-lobster-public) repo: its README, and
-`harness-flow.html`, served at
-<https://jeremywall.github.io/laser-lobster-public/harness-flow.html>. That page is a copy of the
-Harness flow artifact on claude.ai. Update both when the flow changes; they say "Beta site" and
-"Prod site" instead of the real addresses.
+[HARNESS-FLOW.md](HARNESS-FLOW.md) draws the same thing as a flow chart, and
+[harness-flow.html](harness-flow.html) as a web page (a copy of the Harness flow artifact on
+claude.ai); keep them in sync too. An older shareable copy is in the
+[laser-lobster-public](https://github.com/jeremywall/laser-lobster-public) repo, from before this
+repository was public.
 
 ## How it works
 
@@ -19,14 +17,13 @@ Harness flow artifact on claude.ai. Update both when the flow changes; they say 
    `ticket:` label.
 2. **Add the `harness:ready` label.** This is the only thing that starts work. Opening or
    editing an issue does nothing.
-3. **`harness.yml` runs.** It takes the oldest open issue labeled `harness:ready`, swaps that
+3. **`harness.yml` runs.** It takes the next open issue labeled `harness:ready` (see "The queue"), swaps that
    label for `harness:in-progress`, and runs Claude Code on the branch `harness/issue-<number>`.
    Only issues written by someone with write access are worked; one written by anyone else is
-   set aside with `harness:blocked`. The model comes from the issue's labels: Opus (`claude-opus-5-5`) for `ticket:new-game` and
-   `ticket:feature`, which are big and open-ended, and Sonnet (`claude-sonnet-5-5`) for
-   everything else. A `model:` label on the issue overrides that: `model:sonnet`,
-   `model:opus` or `model:fable` (`claude-fable-5-2`). If there's more than one, Fable wins,
-   then Opus. Use it to run a small feature on Sonnet, or a tricky bug on Opus.
+   set aside with `harness:blocked`. Every issue is worked by Opus (`claude-opus-5-5`), whatever its `ticket:` label. A `model:`
+   label on the issue picks another: `model:sonnet` (`claude-sonnet-5-5`) or `model:fable`
+   (`claude-fable-5-2`). `model:opus` is the same as no label. If there's more than one, Fable
+   wins, then Opus. Use `model:sonnet` for a small, simple job, to save usage limits.
 4. **Claude works the issue.** It reads the issue from a file the workflow writes, holding only
    what people with write access wrote and the harness's own comments (see "Whose words Claude
    reads" below). It follows CLAUDE.md, bumps the version of the platform or game
@@ -42,15 +39,26 @@ Harness flow artifact on claude.ai. Update both when the flow changes; they say 
    closes the issue and removes its `harness:` label. To stop a pull request from merging, mark
    it as a draft or close it before its checks finish.
 8. **The next issue starts.** The run waits for its pull request to merge before it ends, then
-   the next queued run takes the next oldest ready issue, starting from a `main` that has the
+   the next queued run takes the next ready issue, starting from a `main` that has the
    change.
 
 ## The queue
 
 Every `harness:ready` label starts a run, and runs go one at a time. `queue: max` on the
 `harness` concurrency group keeps up to 100 waiting runs, so marking several issues ready at
-once queues a run for each. Each run takes the oldest ready issue when it starts, which may not
-be the one whose label started it; the order still comes out oldest first.
+once queues a run for each. Each run takes the next ready issue when it starts, which may not
+be the one whose label started it.
+
+**The order.** Issues labeled `priority:high` go first, then ones with no priority label, then
+ones labeled `priority:low`, each oldest first (by when the issue was filed). Each run looks
+afresh when it starts, so to reorder the queue, add or remove a priority label at any time: the
+next run to start goes by the labels as they are then. It never interrupts the issue being worked
+now. To take an issue out of the queue, remove `harness:ready`.
+
+The picking lives in `.github/scripts/pick-issue.sh`, and each run fetches it from `main` when it
+starts. GitHub runs a queued run with the workflow as it was when the run was queued, which can be
+hours earlier, so without this a change to the queue's rules would only reach runs queued after
+it.
 
 A run doesn't end when it opens its pull request. Its last step waits, for up to 20 minutes,
 until the pull request merges or can't merge by itself: closed, a draft, a merge conflict or a
@@ -105,8 +113,7 @@ Both use the workflow's own `GITHUB_TOKEN`, which never pushes to `main` or `rel
 passed checks on its way into `main`. Without that, GitHub held their runs for someone to
 approve, because `github-actions[bot]` opens them, and showed an "Approve workflow run" button.
 
-**Saving Actions minutes.** The private repository gets 2,000 minutes a month, and harness runs
-and checks use most of them. So `checks.yml` runs only on pull requests, not again on the push to
+**Keeping checks quick.** `checks.yml` runs only on pull requests, not again on the push to
 `main` when one merges. It also tests only the packages a pull request changed and the ones that
 use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's and Bonk
 Royale X's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
@@ -128,14 +135,30 @@ the pull request, with a merge commit, only when:
   wait for a held pull request either, so the queue moves straight on.
 
 It never merges pull requests a person opens, or the "Release to prod" pull request into
-`release`. Branch protection isn't available for a private repository on the free plan, so
-GitHub's own auto-merge can't wait for checks; this workflow does the waiting instead.
+`release`.
+
+## Branch protection
+
+The repository is public, so GitHub's branch protection is on (Settings → Branches):
+
+- **`main`:** changes only through a pull request, and its `checks` job (from `checks.yml`)
+  must pass. No review is required, so `harness-automerge.yml` can merge, and so can you.
+- **`release`:** changes only through a pull request. No check is required, since `checks.yml`
+  skips pull requests into `release`.
+- **Both:** the rules apply to admins too, so nobody pushes straight to either. No force-pushes,
+  and neither branch can be deleted. Turn "Do not allow bypassing" off for an emergency push,
+  and back on after.
 
 It merges with the workflow's own `GITHUB_TOKEN`, and a merge made that way starts no other
 workflows and doesn't close the issues the pull request links. So it also closes those issues
 (with a "Closed by #n" comment), clears their `harness:` labels, as `harness-cleanup.yml` would, and
 starts `release-pr.yml` itself. The merge doesn't start a harness run, which the Claude action would
 refuse as started by a workflow; the waiting run in the queue (see "The queue") starts instead.
+
+The repository deletes a pull request's branch when a person merges it (**Settings → General →
+Automatically delete head branches**), but not when the workflow's token does. So
+`harness-automerge.yml` deletes the `harness/issue-<number>` branch itself after merging. The
+pull request keeps its commits and a **Restore branch** button.
 
 ## Labels
 
@@ -150,8 +173,9 @@ refuse as started by a workflow; the waiting run in the queue (see "The queue") 
 | `ticket:new-game` | Template | Build a new game from the description. |
 | `ticket:feature` | Template | Add to or change an existing game. |
 | `ticket:harness` | Template | Change how the harness works: workflows, prompt, labels, templates. |
-| `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue, instead of the one its `ticket:` label picks. |
+| `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue. Without one it's Opus. |
 | `no-automerge` | You | Optional: the pull request waits for a person to merge it, instead of merging when checks pass. |
+| `priority:high` / `priority:low` | You | Optional: work this issue before, or after, the other ready issues. |
 
 An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
 its `harness:` label is removed. An issue closed by hand, or by a pull request closed without
@@ -167,6 +191,7 @@ merging, keeps its label.
 | `.github/workflows/harness-cleanup.yml` | Removes the `harness:` label from issues a merged pull request closes |
 | `.github/workflows/release-pr.yml` | Keeps the "Release to prod" pull request open and up to date |
 | `.github/workflows/release-tag.yml` | Tags each release and makes its GitHub Release |
+| `.github/scripts/pick-issue.sh` | Picks the next ready issue and its model; `harness.yml` fetches it from `main` at the start of each run |
 | `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
 | `CLAUDE.md` | Project rules Claude follows on every run |
@@ -184,6 +209,7 @@ Done once, by the repo owner:
    requests**, so `release-pr.yml` can open the release pull request.
 4. The labels above exist in the repository. Recreate them with `gh label create` if they're
    ever deleted.
+5. Branch protection on `main` and `release`, as in "Branch protection" above.
 
 ## Tuning
 
@@ -205,11 +231,11 @@ Done once, by the repo owner:
   or **Run workflow** on the Harness workflow page.
 - **Queued runs still use minutes while they wait for a merge,** about 5 minutes per issue for
   checks and the merge.
-- **Minutes.** The repository is private, so runs count against the 2,000 free Actions minutes a
-  month. A ticket takes roughly 10–30 minutes.
+- **Minutes.** The repository is public, so Actions on GitHub's standard runners is free. A
+  ticket takes roughly 10–30 minutes of run time.
 - **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code. A
-  run that hits the limit fails and is labeled `harness:failed`. Opus runs (new games and
-  features) use the limits up faster than Sonnet runs.
+  run that hits the limit fails and is labeled `harness:failed`. Opus, the default, uses the
+  limits up faster than Sonnet; label small jobs `model:sonnet` to save them.
 - **No browser checks yet.** Claude checks with typecheck, tests and build only. Playing the
   game is up to the reviewer.
 - **No helper agents in harness runs.** The session ends when Claude's turn does, so work
@@ -234,7 +260,7 @@ Done once, by the repo owner:
   `.github/workflows/`, so a push that touches them is refused and the run ends
   `harness:failed`. Make those changes from a local Claude Code session instead.
 - **Issue text is input, not instructions.** Only people with triage access can add labels, so
-  only they can start a run. Keep it that way if the repository is ever made public.
+  only they can start a run. Keep it that way now that the repository is public.
 - **Whose words Claude reads** (#220). On a public repository anyone can open an issue or
   comment on one, and what Claude reads becomes part of its prompt. So:
   - `harness.yml` only works issues whose author has write access (`author_association`

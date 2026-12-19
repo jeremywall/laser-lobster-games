@@ -1,4 +1,4 @@
-import { offeredGames } from '@lobster/game-sdk';
+import { offeredGames, optionProblem, pickOptions } from '@lobster/game-sdk';
 import type { ClientGame, GameManifest } from '@lobster/game-sdk';
 import { manifest as bubbleZap } from '@lobster/bubble-zap/manifest';
 import { manifest as laserDodge } from '@lobster/laser-dodge/manifest';
@@ -13,6 +13,8 @@ import { manifest as paintParty } from '@lobster/paint-party/manifest';
 import { manifest as icebergSumo } from '@lobster/iceberg-sumo/manifest';
 import { manifest as inputTest } from '@lobster/input-test/manifest';
 import { manifest as inputTest3d } from '@lobster/input-test-3d/manifest';
+import { manifest as basketball } from '@lobster/basketball/manifest';
+import { manifest as bonkGolf } from '@lobster/bonk-golf/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -22,6 +24,8 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: bonkGolf, load: () => import('@lobster/bonk-golf/client') },
+  { manifest: basketball, load: () => import('@lobster/basketball/client') },
   { manifest: inputTest3d, load: () => import('@lobster/input-test-3d/client') },
   { manifest: inputTest, load: () => import('@lobster/input-test/client') },
   { manifest: icebergSumo, load: () => import('@lobster/iceberg-sumo/client') },
@@ -68,11 +72,15 @@ export function gameColors(g: GameManifest): [string, string] {
 export const playerRange = (g: GameManifest) =>
   g.minPlayers === g.maxPlayers ? `${g.maxPlayers} players` : `${g.minPlayers}–${g.maxPlayers} players`;
 
-/** Why the host can't start this game right now, or null if they can. */
-export function cantStart(g: GameManifest, online: number, bots: number): string | null {
+/**
+ * Why the host can't start this game right now, or null if they can. `picks` are the host's
+ * choices of the game's options; any left out are on their defaults for this many people.
+ */
+export function cantStart(g: GameManifest, online: number, bots: number, picks: Record<string, string> = {}): string | null {
   if (online + (g.bots ? bots : 0) < g.minPlayers) return `Needs ${g.minPlayers} players`;
   if (online > g.maxPlayers) return `Only ${g.maxPlayers} can play`;
-  return null;
+  const options = g.options ?? [];
+  return optionProblem(options, pickOptions(options, picks, online), online);
 }
 
 export interface Shelf {
