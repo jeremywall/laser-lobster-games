@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { shownTestOptions } from '@lobster/game-sdk';
 import type { GameManifest, TestOption } from '@lobster/game-sdk';
 import { send } from './connection.ts';
+import { onPadStart, padFocusDefault, padInUse } from './padPages.ts';
 import {
   allByName, cantStart, gameColors, isNew, loadPlayed, playerRange, searchGames, shelves,
 } from './games.ts';
@@ -54,7 +55,7 @@ function PlayButton({ game, room, testOptions, onStart }: {
     : { type: 'start', gameId: game.id } as const;
   return (
     <button
-      className="button is-main" disabled={problem !== null}
+      className="button is-main" disabled={problem !== null} data-pad-default="" data-pad-play=""
       onClick={() => { onStart?.(); send(start); }}
     >
       {problem ?? 'Play'}
@@ -64,7 +65,7 @@ function PlayButton({ game, room, testOptions, onStart }: {
 
 function GameTile({ game, onOpen }: { game: GameManifest; onOpen: (id: string) => void }) {
   return (
-    <button className="tile" onClick={() => onOpen(game.id)} aria-label={`${game.name}, ${game.tagline}`}>
+    <button className="tile" data-game-id={game.id} onClick={() => onOpen(game.id)} aria-label={`${game.name}, ${game.tagline}`}>
       <GameArt game={game} />
       {isNew(game) && <span className="tile-badge">New</span>}
       <span className="tile-name">{game.name}</span>
@@ -145,7 +146,11 @@ function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; 
   const [picks, setPicks] = useState<Record<string, string>>({});
   const testOptions = room.testTools && room.isHost && room.canPick ? (game.testOptions ?? []) : [];
   useEffect(() => {
-    dialog.current?.showModal();
+    const el = dialog.current;
+    if (!el) return;
+    el.showModal();
+    // With a controller, start on Play (or Back, if you can't play).
+    if (padInUse()) padFocusDefault(el);
   }, []);
 
   return (
@@ -167,7 +172,7 @@ function GameDetails({ game, room, onClose }: { game: GameManifest; room: Room; 
           <PlayButton
             game={game} room={room} testOptions={chosen(testOptions, picks)} onStart={() => dialog.current?.close()}
           />
-          <button className="button is-quiet" onClick={() => dialog.current?.close()}>Back</button>
+          <button className="button is-quiet" data-pad-default="" data-pad-back="" onClick={() => dialog.current?.close()}>Back</button>
         </div>
         {!room.isHost && room.canPick && <p className="hint">Want to play it? Ask {room.hostName} to pick it.</p>}
       </div>
@@ -199,6 +204,21 @@ export function GameBrowser({ room, query }: { room: Room; query: string }) {
   useEffect(() => {
     list.current?.scrollTo({ top: 0 });
   }, [query]);
+
+  // Start / Options on a controller: the host plays the game whose details are open, or the
+  // focused tile's game, if they're allowed to start it.
+  useEffect(() => onPadStart((focused) => {
+    if (openGame) {
+      const play = document.querySelector('dialog.details[open] [data-pad-play]');
+      if (play instanceof HTMLButtonElement && !play.disabled) play.click();
+      return;
+    }
+    if (document.querySelector('dialog[open]')) return;
+    const id = focused?.closest<HTMLElement>('.tile')?.dataset.gameId;
+    const game = allByName(room.testTools).find((g) => g.manifest.id === id)?.manifest;
+    if (!game || !room.isHost || !room.canPick || cantStart(game, room.online, room.bots) !== null) return;
+    send({ type: 'start', gameId: game.id });
+  }));
 
   return (
     <div className="browser">

@@ -92,7 +92,7 @@ export function Home({ busy }: { busy: boolean }) {
               aria-describedby="code-hint" aria-invalid={problem?.field === 'code'}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
             />
-            <button className="button is-main" disabled={busy}>Join</button>
+            <button className="button is-main" disabled={busy} data-pad-default={code.trim() ? '' : undefined}>Join</button>
           </div>
           <p id="code-hint" className={problem?.field === 'code' ? 'hint is-problem' : 'hint'}>
             {problem?.field === 'code' ? problem.text : 'Ask your friend for it.'}
@@ -101,7 +101,7 @@ export function Home({ busy }: { busy: boolean }) {
 
         <form onSubmit={(e) => enter(e, 'create')} aria-labelledby="make-title">
           <h2 id="make-title">Or make your own</h2>
-          <button className="button is-wide" disabled={busy}>Make a new lobby</button>
+          <button className="button is-wide" disabled={busy} data-pad-default="">Make a new lobby</button>
           <p className="hint">Only friends with your code can get in.</p>
         </form>
       </div>
