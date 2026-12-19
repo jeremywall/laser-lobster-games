@@ -285,6 +285,9 @@ export const game: ClientGame<State, Action> = {
         aim = slingYaw + Math.atan2(drag.dx, drag.dy);
         shoot(power);
       },
+      start() {
+        if (canPutt()) chargeFrom = performance.now();
+      },
       release() {
         if (chargeFrom === null) return;
         const power = meterAt((performance.now() - chargeFrom) / 1000);
@@ -419,7 +422,6 @@ export const game: ClientGame<State, Action> = {
 
     let lastFrame = performance.now();
     let drawT = 0;
-    let wasCharging = false;
     let frame = requestAnimationFrame(function draw(now) {
       frame = requestAnimationFrame(draw);
       const elapsed = Math.max(0, now - lastFrame) / 1000;
@@ -452,9 +454,7 @@ export const game: ClientGame<State, Action> = {
       const my = mine(shown);
       const ready = canPutt();
       if (ready) aim += input.turn;
-      if (controls.swinging && ready && chargeFrom === null && !wasCharging) chargeFrom = now;
       if (!ready) chargeFrom = null;
-      wasCharging = controls.swinging;
       const sling = controls.sling;
       if (sling && ready) {
         if (Math.hypot(sling.dx, sling.dy) > 4) aim = slingYaw + Math.atan2(sling.dx, sling.dy);
@@ -564,7 +564,8 @@ export const game: ClientGame<State, Action> = {
       const rightX = Math.cos(yaw);
       const rightZ = -Math.sin(yaw);
       const resting = b.still || b.done !== null || b.mode !== 'roll';
-      const goal = b.mode === 'roll' || b.mode === 'splash'
+      // Holed out, they go and stand by the cup to celebrate.
+      const goal = b.mode === 'roll' || b.mode === 'splash' || b.done === 'in'
         ? { x: b.sx + rightX * (STANCE + r), z: b.sz + rightZ * (STANCE + r) }
         : { x: actor.at.x, z: actor.at.z };
       const goalY = course!.groundAt(goal.x, goal.z, drawT);

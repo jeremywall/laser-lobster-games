@@ -49,7 +49,9 @@ export interface Handlers {
   press(press: PadPress): void;
   /** A slingshot let go: putt this hard (0 to 1), along the drag. */
   sling(drag: Sling, power: number): void;
-  /** The putt let go (keys, mouse or controller). */
+  /** The putt held down (keys, mouse or controller): the power meter starts. */
+  start(): void;
+  /** The putt let go. */
   release(): void;
 }
 
@@ -69,9 +71,16 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
   let padBefore = new Set<number>();
   let pad: PadState | null = null;
 
+  /** Keeps a drag coming here even off the game. Throws for a pointer that's already gone. */
+  const capture = (id: number) => {
+    try { area.setPointerCapture(id); } catch { /* Already let go. */ }
+  };
   const swinging = () => mouseSwing || keySwing || padSwing;
   function letGo(was: boolean) {
     if (was && !swinging()) handlers.release();
+  }
+  function holdDown(was: boolean) {
+    if (!was && swinging()) handlers.start();
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -80,7 +89,11 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
     if (e.code in TURN_KEYS || SWING_KEYS.has(e.code) || e.code === 'KeyC') e.preventDefault();
     if (e.repeat) return;
     held.add(e.code);
-    if (SWING_KEYS.has(e.code)) keySwing = true;
+    if (SWING_KEYS.has(e.code)) {
+      const was = swinging();
+      keySwing = true;
+      holdDown(was);
+    }
     if (e.code === 'KeyC') handlers.press('view');
   }
   function onKeyUp(e: KeyboardEvent) {
@@ -91,12 +104,10 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
       letGo(was);
     }
   }
+  /** Losing the window mid-swing lets go without putting. */
   function onBlur() {
     held.clear();
-    const was = swinging();
     keySwing = mouseSwing = false;
-    // Losing the window mid-swing shouldn't putt.
-    void was;
     sling = null;
     touches.clear();
   }
@@ -107,17 +118,19 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
       input = 'touch';
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
       sling = touches.size === 1 ? { dx: 0, dy: 0 } : null;
-      area.setPointerCapture?.(e.pointerId);
+      capture(e.pointerId);
       return;
     }
     input = 'keys';
     if (e.button === 0) {
+      const was = swinging();
       mouseSwing = true;
+      holdDown(was);
       e.preventDefault();
     } else if (e.button === 2) {
       looking = true;
     }
-    area.setPointerCapture?.(e.pointerId);
+    capture(e.pointerId);
   }
   function onPointerMove(e: PointerEvent) {
     if (e.pointerType === 'touch') {
@@ -193,6 +206,7 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
       for (const press of newPresses(padBefore, pad.down)) handlers.press(press);
       const wasSwinging = swinging();
       padSwing = pad.swing;
+      holdDown(wasSwinging);
       // A controller's putt goes when ✕ and R2 are both let go.
       if (padBefore.has(BUTTON.cross) || padBefore.has(BUTTON.r2)) letGo(wasSwinging);
       padBefore = pad.down;

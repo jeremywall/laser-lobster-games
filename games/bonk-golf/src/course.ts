@@ -513,7 +513,7 @@ export function createCourse(hole: Hole, holeIndex: number, rung: number): Cours
       case 'bumper': {
         const bumper = new THREE.Group();
         part(bumper, shapes.rod, paint(0xff3fc8, 0.35), [0, 0.35, 0], [m.r, 0.7, m.r]);
-        part(bumper, shapes.rod, paint(0xffffff, 0.3, 0, bloom ? GLOW : 0.6), [0, 0.72, 0], [m.r * 0.8, 0.06, m.r * 0.8]);
+        part(bumper, shapes.rod, paint(0xff8ae0, 0.3, 0, bloom ? 1.4 : 0.5), [0, 0.72, 0], [m.r * 0.8, 0.06, m.r * 0.8]);
         part(bumper, shapes.ball, paint(0xffd23f, 0.3), [0, 0.75, 0], [m.r * 0.4, m.r * 0.25, m.r * 0.4]);
         place(bumper, m.x, floor0(m.x, m.z), m.z);
         const b = { mesh: bumper, x: m.x, z: m.z, squash: 0 };
