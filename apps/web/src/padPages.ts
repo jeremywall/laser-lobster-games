@@ -15,6 +15,7 @@ import { mergePads, PadReader } from './pad.ts';
 import type { Dir, PadAction } from './pad.ts';
 import { pickNext, shelfStep } from './padNav.ts';
 import type { Rect } from './padNav.ts';
+import { rememberPad } from './controlsTab.ts';
 
 const USING_PAD = 'using-pad';
 const FOCUSABLE = 'button, input, select, textarea, a[href], [tabindex]';
@@ -60,6 +61,8 @@ export function startPadPages(): void {
   if (started || typeof window === 'undefined') return;
   started = true;
   window.addEventListener('gamepadconnected', schedule);
+  // So a game's details panel opens on its controller controls, now and on later visits.
+  window.addEventListener('gamepadconnected', rememberPad);
   window.addEventListener('gamepaddisconnected', schedule);
   document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? schedule() : stop()));
   const dropPad = () => document.documentElement.classList.remove(USING_PAD);

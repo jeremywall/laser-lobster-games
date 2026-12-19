@@ -36,6 +36,9 @@ There is one round per game.
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 - **Mouse or touch:** press a bubble. It zaps on pointer-down, not on release, so it feels quick.
 - **Keyboard:** Tab to a bubble and press Enter or Space. Each bubble is a real button.
 

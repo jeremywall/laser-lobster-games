@@ -65,6 +65,26 @@ export interface GameManifest {
    * trying out controls. Elsewhere the game browser hides it and the server won't start it.
    */
   testOnly?: boolean;
+  /**
+   * The game's controls, shown in its details panel: one entry per thing you can do, such as
+   * "Jump" or "Ghost: zap". Keep them the same as the game's section of `docs/CONTROLS.md`.
+   */
+  controls?: GameControl[];
+}
+
+/**
+ * One thing you can do in a game, and what does it on each kind of input. Leave out an input that
+ * can't do it. Name controller buttons the PlayStation way with the Xbox name after, such as
+ * "✕ (A)" or "R2 (RT)".
+ */
+export interface GameControl {
+  action: string;
+  /** The keyboard (and the mouse, where it goes with the keys). */
+  keys?: string;
+  /** A game controller. */
+  pad?: string;
+  /** Touch or the mouse. */
+  touch?: string;
 }
 
 /** The games a server offers: all of them with test tools on, and otherwise all but the test-only ones. */

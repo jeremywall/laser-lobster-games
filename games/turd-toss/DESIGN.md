@@ -77,6 +77,9 @@ long before).
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 - **Keyboard:** W and S (or the up and down arrows) walk forward and back, A and D (or left and
   right) turn. Space throws.
 - **Mouse or touch:** drag anywhere: a joystick appears under your finger (a big, gentle one, with a small dead zone). Up walks, left and right

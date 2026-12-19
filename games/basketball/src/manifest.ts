@@ -34,4 +34,16 @@ export const manifest: GameManifest = {
       ],
     },
   ],
+  controls: [
+    { action: 'Move', keys: 'WASD or arrows', pad: 'Left stick, or d-pad', touch: 'Drag on the left half: a joystick appears where you touch' },
+    { action: 'Sprint (a bar that refills)', keys: 'Shift (hold)', pad: 'L2 (LT) (hold), or click L3: on until you stop moving', touch: 'Tap the joystick twice and hold it' },
+    { action: 'With the ball: shoot (hold, let go at the meter\'s top)', keys: 'Space or J', pad: '✕ (A) or R2 (RT)', touch: 'Shoot button' },
+    { action: 'With the ball: pass (to the teammate you face, else the nearest)', keys: 'K or E', pad: '○ (B) or R1 (RB)', touch: 'Pass button' },
+    { action: 'With the ball: spin move', keys: 'L', pad: '□ (X)', touch: 'A quick flick on the joystick' },
+    { action: 'On defence: steal (a claw swipe)', keys: 'K or E', pad: '○ (B) or R1 (RB)', touch: 'Steal button' },
+    { action: 'On defence: jump and block', keys: 'Space or J', pad: '✕ (A)', touch: 'Jump button' },
+    { action: 'On defence: switch to the bot teammate nearest the ball', keys: 'Q', pad: 'L1 (LB)' },
+    { action: 'Look around a bit', keys: 'Mouse: where the pointer is on the game', pad: 'Right stick' },
+    { action: 'Quality: Auto, Low, Medium, High', touch: '"Quality" button, top left (bottom middle on touch)' },
+  ],
 };

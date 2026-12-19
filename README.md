@@ -88,6 +88,9 @@ Which buttons do what in each game is in `docs/CONTROLS.md`.
 8. Write a `DESIGN.md` in the game's folder: the rules, controls, bots, tuning
    numbers, and how it's built. Update it whenever the game changes.
 9. Add the game's controls to `docs/CONTROLS.md`.
+10. Fill in `controls` in `manifest.ts`, one entry per thing you can do, with the
+    same wording as `docs/CONTROLS.md`. The game's details panel shows them, a tab each for
+    the controller, keyboard and touch.
 
 **Game options.** A game can let the host pick settings before it starts, such as Basketball's
 team size, by listing `options` in its manifest (`packages/game-sdk`). They're the same shape as

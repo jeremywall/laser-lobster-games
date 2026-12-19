@@ -86,6 +86,9 @@ again until it has mostly worn off.
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
+
 - **Keyboard:** arrow keys or WASD to swim. Space fires when you're a ghost.
 - **Mouse or touch:** drag anywhere. A joystick appears under your finger or pointer.
   There's a Zap! button for ghosts.

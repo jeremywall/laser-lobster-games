@@ -1242,6 +1242,9 @@ leaves them out of the game, and the server ignores them too (`needs` in the man
 
 ## Controls
 
+The game's details panel on the site lists these controls too, from `controls` in
+`src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`. Bonk Royale's list is the same, and a test checks it.
+
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep

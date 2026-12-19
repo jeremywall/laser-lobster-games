@@ -14,6 +14,8 @@ taken from each game's input code (`controls.ts`, `gamepad.ts` or `pad.ts`, `inp
   doesn't offer them, and the games don't see them. Press any button once for the browser to
   notice a controller.
 - **"—"** means that input can't do that action.
+- **Each game's `src/manifest.ts`** has the same list in `controls`, which the game's details
+  panel on the site shows. Change both together.
 
 The games players see first:
 
