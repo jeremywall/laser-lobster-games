@@ -69,15 +69,14 @@ jobs:
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "branch=harness/issue-$number" >> "$GITHUB_OUTPUT"
-          # A model: label picks the model for this issue. Without one, new games and features
-          # (big, open-ended jobs) get Opus, and the rest get Sonnet.
+          # Every issue gets Opus unless a model: label picks another: model:sonnet for Sonnet,
+          # or model:fable for Fable. If there's more than one, Fable wins, then Opus.
           labels=$(gh issue view "$number" --json labels --jq '[.labels[].name] | join(",")')
           case ",$labels," in
             *,model:fable,*) model=claude-fable-5-2 ;;
             *,model:opus,*) model=claude-opus-5-5 ;;
             *,model:sonnet,*) model=claude-sonnet-5-5 ;;
-            *,ticket:new-game,*|*,ticket:feature,*) model=claude-opus-5-5 ;;
-            *) model=claude-sonnet-5-5 ;;
+            *) model=claude-opus-5-5 ;;
           esac
           echo "Using $model for #$number ($labels)."
           echo "model=$model" >> "$GITHUB_OUTPUT"
