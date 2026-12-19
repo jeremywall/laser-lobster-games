@@ -45,16 +45,20 @@ jobs:
     env:
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Pick the oldest ready issue
+      - name: Pick the next ready issue
         id: pick
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Only issues written by someone with write access are worked. Anyone can open an
           # issue on a public repository, so one written by someone else is set aside.
+          # The queue: priority:high issues first, then unlabeled ones, then priority:low ones,
+          # each oldest first. Relabeling an issue reorders the queue for the next run.
           number=
-          for n in $(gh issue list --state open --label "harness:ready" \
-            --search "sort:created-asc" --limit 20 --json number --jq '.[].number'); do
+          for n in $(gh issue list --state open --label "harness:ready" --limit 100 \
+            --json number,labels,createdAt --jq '
+              sort_by(([.labels[].name] | if index("priority:high") then 0
+                elif index("priority:low") then 2 else 1 end), .createdAt) | .[].number'); do
             trust=$(gh api "repos/$GH_REPO/issues/$n" --jq .author_association)
             case "$trust" in
               OWNER|MEMBER|COLLABORATOR) number=$n; break ;;

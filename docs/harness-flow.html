@@ -171,18 +171,18 @@ document.getElementById('edges').innerHTML=E.map(([d,,,,,h,x])=>`<path class="e$
 
 const steps=[
  ['File an issue','Pick a template: Bug, New game, Feature or Harness. It adds a ticket: label.'],
- ['Add harness:ready','The only thing that starts work. harness.yml takes the oldest ready issue written by someone with write access and marks it harness:in-progress. Claude reads only the issue and comments from people with write access, and the harness\u2019s own.'],
+ ['Add harness:ready','The only thing that starts work. harness.yml takes the next ready issue (priority:high first, priority:low last, otherwise oldest first) written by someone with write access and marks it harness:in-progress. Claude reads only the issue and comments from people with write access, and the harness\u2019s own.'],
  ['Claude builds it','On harness/issue-n: Opus for every kind of ticket, unless a model:sonnet or model:fable label picks another. It commits and pushes as it goes, bumps versions, runs typecheck, test and build, and opens a PR.'],
  ['Blocked or failed?','If it has questions it changes nothing and labels harness:blocked. Answer, then add harness:ready again; the next run builds on whatever the last one pushed.'],
  ['Checks run','checks.yml runs typecheck, the tests of what changed, and build on the PR. Comment @claude to ask for changes; each push runs checks again.'],
  ['It merges itself','harness-automerge.yml merges the PR into main once checks pass on its latest commit, and closes the issue. Mark it a draft, or label it or its issue no-automerge, to hold it for you.',1],
- ['The next one starts','The run waits for its PR to merge, up to 20 minutes, then ends. The next queued run takes the next oldest ready issue from the updated main.',1],
+ ['The next one starts','The run waits for its PR to merge, up to 20 minutes, then ends. The next queued run takes the next ready issue, by priority then age, from the updated main.',1],
  ['Beta, then prod','Railway deploys main to beta. Merge Release to prod when it looks good; Railway deploys prod and release-tag.yml tags it.']
 ];
 document.getElementById('steps').innerHTML=steps.map(([b,s,h])=>`<li${h?' class="h"':''}><b>${esc(b)}</b><span>${esc(s)}</span></li>`).join('');
 
 const wf=[
- ['harness.yml','harness:ready added to an issue; daily at 09:17 UTC; Run workflow. Runs queue, up to 100','Works the oldest ready issue by someone with write access with Claude Code, opens a PR and waits for it to merge. One run at a time.'],
+ ['harness.yml','harness:ready added to an issue; daily at 09:17 UTC; Run workflow. Runs queue, up to 100','Works the next ready issue (by priority label, then oldest) by someone with write access with Claude Code, opens a PR and waits for it to merge. One run at a time.'],
  ['checks.yml','Any pull request, except into release','pnpm typecheck, test (only the packages it changed, and what uses them) and build. Its checks job must pass before anything merges into main.'],
  ['harness-automerge.yml','A checks.yml run on a pull request finishes','Merges a passing claude[bot] PR from harness/issue-n into main, unless it or its issue is labeled no-automerge; closes the issues it links, clears their labels and runs release-pr.yml.',1],
  ['claude.yml','A comment or review on a PR that mentions @claude, from someone with write access','Makes the asked change and pushes it to the same branch.'],
@@ -194,6 +194,7 @@ document.getElementById('wf').innerHTML=wf.map(([a,b,c,h])=>`<tr${h?' class="h"'
 
 const notes=[
  ['Ready issues queue up','Every harness:ready label queues a run (queue: max keeps up to 100). Each run waits for its PR to merge before ending, so the next starts from a main that has it and they don\u2019t conflict.'],
+ ['Reorder the queue with labels','priority:high moves an issue ahead of the rest and priority:low behind them; otherwise it\u2019s oldest first. Each run looks at the labels when it starts, so relabel any time. The issue being worked now carries on.'],
  ['Auto-merge makes its own follow-ups','It merges with the workflow token, and a merge made that way starts no other workflows and doesn\u2019t act on Closes #n. So it closes the linked issues with a Closed by #n comment, clears their labels and runs release-pr.yml itself.'],
  ['Only harness PRs merge themselves','It needs a claude[bot] PR from this repo\u2019s harness/issue-n into main, not a draft, not labeled no-automerge, with checks passed on its current commit. Your own PRs and the release PR wait for you.'],
  ['Pick the model, or hold the merge','Every issue gets Opus. A model:sonnet or model:fable label picks another. no-automerge on an issue holds its PR for you, for example to compare two models\u2019 takes on one feature; the queue moves straight on.'],
