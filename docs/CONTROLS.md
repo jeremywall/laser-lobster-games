@@ -17,6 +17,7 @@ taken from each game's input code (`controls.ts`, `gamepad.ts` or `pad.ts`, `inp
 
 The games players see first:
 
+- [Basketball](#basketball)
 - [Bonk Royale and Bonk Royale X](#bonk-royale-and-bonk-royale-x)
 - [Itty Bitty Kitty Dungeon](#itty-bitty-kitty-dungeon)
 - [Laser Dodge](#laser-dodge)
@@ -32,6 +33,26 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Turd Toss](#turd-toss)
 - [Input Test 2D](#input-test-2d)
 - [Input Test 3D](#input-test-3d)
+
+## Basketball
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up is away from
+the camera. The same button does different things with the ball and without it (on defence), and
+the touch buttons change their names to match. The touch buttons show once you touch the screen
+and hide if you press a key or use a controller.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick, or d-pad | Drag on the left half: a joystick appears where you touch |
+| Sprint (a bar that refills) | Shift (hold) | L2 (LT) (hold), or click L3: on until you stop moving | Tap the joystick twice and hold it |
+| With the ball: shoot (hold, let go at the meter's top) | Space or J | ✕ (A) or R2 (RT) | Shoot button |
+| With the ball: pass (to the teammate you face, else the nearest) | K or E | ○ (B) or R1 (RB) | Pass button |
+| With the ball: spin move | L | □ (X) | A quick flick on the joystick |
+| On defence: steal (a claw swipe) | K or E | ○ (B) or R1 (RB) | Steal button |
+| On defence: jump and block | Space or J | ✕ (A) | Jump button |
+| On defence: switch to the bot teammate nearest the ball | Q | L1 (LB) | — |
+| Look around a bit | Mouse: where the pointer is on the game | Right stick | — |
+| Quality: Auto, Low, Medium, High | — | — | "Quality" button, top left (bottom middle on touch) |
 
 ## Bonk Royale and Bonk Royale X
 

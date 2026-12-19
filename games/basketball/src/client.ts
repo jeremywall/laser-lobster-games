@@ -35,9 +35,13 @@ const SNAP = 2.5;
 /** How far ahead of the server's last word your lobster is guessed to be, in seconds (about the round trip). */
 const LEAD_S = 0.08;
 /** The broadcast camera: back from the near sideline, up, and how much it follows the ball along the court. */
-const CAM_BACK = 16;
-const CAM_UP = 9.5;
+const CAM_BACK = 12;
+const CAM_UP = 7;
 const CAM_FOLLOW = 0.4;
+/** On a tall screen: up, how far out along the court, and where along it the camera looks. */
+const TALL_UP = 10.5;
+const TALL_BACK = 24;
+const TALL_LOOK = 5;
 /** The middle of the court the camera centres on, along its length. */
 const CAM_MIDDLE = 7;
 /** How far the mouse or right stick nudges the camera. */
@@ -137,7 +141,7 @@ export const game: ClientGame<State, Action> = {
     const ballMesh = createBall();
     scene.add(ballMesh);
     const ballShadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.16, 16),
+      new THREE.CircleGeometry(0.24, 16),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }),
     );
     ballShadow.rotation.x = -Math.PI / 2;
@@ -347,10 +351,12 @@ export const game: ClientGame<State, Action> = {
 
     // --- Drawing ---
     const hands = new THREE.Vector3();
+    const ahead = new THREE.Vector3();
     const headPos = new THREE.Vector3();
     const camPos = new THREE.Vector3(-3, 15, 26);
     const camLook = new THREE.Vector3(0, 0, 8);
     let camZ = CAM_MIDDLE;
+    let camX = 0;
     let lastFrame = performance.now();
     let lastHolder: string | null = null;
     let lastDribble = 0;
@@ -372,9 +378,15 @@ export const game: ClientGame<State, Action> = {
       if (meterStart !== null && (now - meterStart) / 1000 >= MAX_HOLD) release(now);
       if (meterStart !== null && !holding(state) && now - meterStart > 400) meterStart = null;
 
-      // Sending where we're going, in court units: up the screen is +x, right is +z.
+      // Sending where we're going, in court units: the stick's right is the screen's right, and
+      // up is away from the camera, along the floor.
       const [sx, sy] = controls.move;
-      const move: [number, number] = [Math.round(sy * 100) / 100, Math.round(sx * 100) / 100];
+      camera.getWorldDirection(ahead);
+      const flat = Math.hypot(ahead.x, ahead.z) || 1;
+      const [fx, fz] = [ahead.x / flat, ahead.z / flat];
+      // Right of looking along (fx, fz) is (-fz, fx).
+      const round = (v: number) => Math.round(v * 100) / 100;
+      const move: [number, number] = [round(-fz * sx + fx * sy), round(fx * sx + fz * sy)];
       const sprint = controls.sprint;
       const changed = Math.hypot(move[0] - sentMove[0], move[1] - sentMove[1]) > 0.05 || sprint !== sentSprint;
       const moving = move[0] !== 0 || move[1] !== 0;
@@ -531,13 +543,17 @@ export const game: ClientGame<State, Action> = {
       (world.clearRing.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.35 * Math.sin(time * 6);
 
       // The camera: a broadcast view from the near sideline, sliding along with the ball.
-      const portrait = wrap.clientWidth < wrap.clientHeight;
-      const back = portrait ? CAM_BACK * 1.45 : CAM_BACK;
-      const up = portrait ? CAM_UP * 1.4 : CAM_UP;
+      // On a tall screen the side doesn't fit, so it looks down the court from behind half court.
+      const portrait = wrap.clientWidth < wrap.clientHeight * 0.9;
       camZ += (CAM_MIDDLE + (Math.max(1, Math.min(13, bz)) - CAM_MIDDLE) * CAM_FOLLOW - camZ) * (1 - Math.exp(-dt * 2));
+      camX += (Math.max(-5, Math.min(5, bx)) * 0.3 - camX) * (1 - Math.exp(-dt * 2));
       const [lx, ly] = controls.look;
-      const wantPos = new THREE.Vector3(-back, up + ly * NUDGE_UP, camZ + lx * NUDGE_ALONG);
-      const wantLook = new THREE.Vector3(1, 0.6 + ly * NUDGE_UP * 0.5, camZ + lx * NUDGE_ALONG);
+      const wantPos = portrait
+        ? new THREE.Vector3(camX + lx * NUDGE_ALONG, TALL_UP + ly * NUDGE_UP, TALL_BACK)
+        : new THREE.Vector3(-CAM_BACK, CAM_UP + ly * NUDGE_UP, camZ + lx * NUDGE_ALONG);
+      const wantLook = portrait
+        ? new THREE.Vector3(camX * 0.6 + lx * NUDGE_ALONG, 0.5 + ly * NUDGE_UP * 0.5, TALL_LOOK)
+        : new THREE.Vector3(0.5, 0.8 + ly * NUDGE_UP * 0.5, camZ + lx * NUDGE_ALONG);
       if (state.phase === 'ready') {
         // The sweep: from high over half court down to the sideline.
         const k = Math.max(0, Math.min(1, 1 - state.clock / READY_SECONDS));
@@ -552,7 +568,7 @@ export const game: ClientGame<State, Action> = {
       }
       camera.position.copy(camPos);
       camera.lookAt(camLook);
-      const fov = portrait ? 58 : 42;
+      const fov = portrait ? 55 : 42;
       if (camera.fov !== fov) {
         camera.fov = fov;
         camera.updateProjectionMatrix();

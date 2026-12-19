@@ -2,6 +2,7 @@
   position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 18px;
   /* Touches move and shoot, so they mustn't scroll or select anything. */
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  container-type: size;
 }
 .bb [hidden] { display: none !important; }
 .bb-canvas { display: block; width: 100%; height: 100%; }
@@ -79,3 +80,12 @@
 .bb-primary { right: 18px; bottom: 26px; width: 96px; height: 96px; }
 .bb-primary.is-ball { background: #ff8a3d88; }
 .bb-secondary { right: 128px; bottom: 18px; width: 72px; height: 72px; font-size: 0.95rem; }
+
+/* Narrow screens: a smaller scoreboard, and the quality button out of its way. */
+@container (max-width: 560px) {
+  .bb-board { gap: 3px; padding: 3px; top: 44px; }
+  .bb-team { padding: 2px 6px; gap: 4px; }
+  .bb-team-name { font-size: 0.65rem; }
+  .bb-middle { min-width: 3.6em; }
+  .bb-quality { top: 8px; }
+}

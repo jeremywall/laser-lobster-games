@@ -58,7 +58,7 @@ export const FUMBLE_SECONDS = 0.5;
 export interface MatchOptions {
   teamSize: number;
   playSeconds?: number;
-  /** A test option: who starts on fire. */
+  /** A test option: who is on fire the whole game, to check how it looks. */
   onFire?: string | null;
   /** A test option: every shot goes in, or none. */
   shots?: 'normal' | 'make' | 'miss';
@@ -135,12 +135,14 @@ export class Match {
   finished = false;
   readonly playSeconds: number;
   private shots: 'normal' | 'make' | 'miss';
+  private keepOnFire: string | null;
   private random: () => number;
 
   constructor(players: readonly Player[], options: MatchOptions, random: () => number = Math.random) {
     this.random = random;
     this.playSeconds = options.playSeconds ?? PLAY_SECONDS;
     this.shots = options.shots ?? 'normal';
+    this.keepOnFire = options.onFire ?? null;
     this.roster = makeTeams(players, options.teamSize);
     this.lobsters = this.roster.map((r) => ({
       id: r.id, team: r.team, x: 0, z: 0, y: 0, vx: 0, vz: 0, yaw: 0, act: 'none', actT: 0, dunk: false,
@@ -456,7 +458,7 @@ export class Match {
     this.event(kind, { who: shot.by, team: shot.team, points: shot.points });
     // Scoring puts out the other team's fire.
     for (const o of this.lobsters) {
-      if (o.team !== shot.team && o.fire > 0) {
+      if (o.team !== shot.team && o.fire > 0 && o.id !== this.keepOnFire) {
         o.fire = 0;
         this.event('fireOut', { who: o.id });
       }
@@ -666,7 +668,9 @@ export class Match {
     l.stealCd = Math.max(0, l.stealCd - dt);
     l.spinCd = Math.max(0, l.spinCd - dt);
     l.jumpCd = Math.max(0, l.jumpCd - dt);
-    if (l.fire > 0) {
+    if (l.id === this.keepOnFire) {
+      l.fire = FIRE_SECONDS;
+    } else if (l.fire > 0) {
       l.fire = Math.max(0, l.fire - dt);
       if (l.fire === 0) this.event('fireOut', { who: l.id });
     }

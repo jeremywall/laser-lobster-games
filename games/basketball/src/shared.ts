@@ -22,7 +22,7 @@ export const HALF_LENGTH = 14;
 /** Where the live hoop is, on the floor, and how high its rim is. */
 export const HOOP = { x: 0, z: 1.6 } as const;
 export const RIM_Y = 3.05;
-export const RIM_RADIUS = 0.23;
+export const RIM_RADIUS = 0.3;
 /** The three-point arc's radius round the hoop. A shot from beyond it is worth 3, and a new team must clear the ball past it. */
 export const ARC = 6.2;
 /** Where the ball waits after a score or a shot-clock violation. */
@@ -31,7 +31,7 @@ export const TOP_OF_KEY = { x: 0, z: HOOP.z + ARC + 1.2 } as const;
 export const CENTRE = { x: 0, z: 11 } as const;
 /** Teams line up along here, at half court, before the tip-off. */
 export const LINEUP_Z = 12.4;
-export const BALL_RADIUS = 0.13;
+export const BALL_RADIUS = 0.2;
 /** How far a lobster is round, for bumping into each other. */
 export const LOBSTER_RADIUS = 0.45;
 

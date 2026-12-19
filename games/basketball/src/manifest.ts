@@ -27,7 +27,7 @@ export const manifest: GameManifest = {
   ],
   testOptions: [
     { key: 'length', label: 'Game length', choices: [{ value: 'normal', label: '3 min (normal)' }, { value: 'short', label: '30 s' }] },
-    { key: 'fire', label: 'On fire', choices: [{ value: 'normal', label: 'Normal' }, { value: 'first', label: 'Start the first person on fire' }] },
+    { key: 'fire', label: 'On fire', choices: [{ value: 'normal', label: 'Normal' }, { value: 'first', label: 'Keep the first person on fire' }] },
     {
       key: 'shots', label: 'Shots', choices: [
         { value: 'normal', label: 'Normal' }, { value: 'make', label: 'Always make' }, { value: 'miss', label: 'Always miss' },
