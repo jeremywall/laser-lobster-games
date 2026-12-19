@@ -79,6 +79,20 @@ There is one maze per game.
 - **Touch or mouse:** drag anywhere. A joystick appears under your finger: up and down walk,
   left and right turn, and turning is gentle near the middle so you can line up with a
   corridor. Tap Glow! for the lantern.
+- **Game controller** (PlayStation, Xbox or Switch Pro, on any page the browser offers
+  controllers to: https or localhost):
+  - Left stick: up and down walk forward and back. Any push past the deadzone walks at full
+    speed (backing up is slower, as always). Left and right turn, gentle near the middle and
+    full at the edge, like the drag stick.
+  - Right stick, left and right: also turns.
+  - D-pad: up and down walk, left and right turn at full speed, like the arrow keys.
+  - ✕ / A: makes your lantern glow, once per press.
+  - Sticks ignore pushes under 0.15 (`DEADZONE` in `gamepad.ts`), so a worn stick doesn't
+    drift. With several controllers plugged in, any can drive, and their stick pushes add up,
+    capped at 1. While the tab is in the background the controller is ignored.
+  - Once a controller has been used, the help text during `ready` says so.
+- **Together:** on each axis, whichever of the keys, the drag and the controller is pushed
+  furthest wins. During `ready` you can turn but not walk, whichever you use.
 
 ## What you see
 
@@ -145,6 +159,7 @@ somewhere in the dark every 3–9 s.
 | `client.ts` | `ROAR_MS` / `SCARE_MS` | 900 / 1550 ms |
 | `bot.ts` | `SLOWEST` / `FASTEST` | 60% / 85% |
 | `bot.ts` | `SEES_EXIT` / `FOLLOWS_HINT` | 6 blocks / 60% |
+| `gamepad.ts` | `DEADZONE` | 0.15 of the stick |
 
 ## How it's built
 
@@ -171,6 +186,10 @@ somewhere in the dark every 3–9 s.
 - **Drawing:** the maze is a single mesh of only the wall faces you could see, plus a floor
   and ceiling (`scene.ts`). Kittens are drawn on canvases (`kitten.ts`), so there are no
   pictures to download.
+- **Controls** (`controls.ts`): keys and the drag stick. Game controllers are read once a
+  frame with `navigator.getGamepads()` (guarded, since plain-http pages don't have it) and
+  turned into a turn and a walk by `gamepad.ts`, which works on plain numbers so the tests can
+  run it without a browser.
 - **Lights:** one per friend is made up front, so the shaders compile only once.
 - **Slow laptops:** Chromebooks and 2-core devices start with fewer pixels and no edge
   smoothing. Any device that can't keep up lowers its own pixel count as it goes.

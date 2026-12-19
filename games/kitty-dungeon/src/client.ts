@@ -253,6 +253,7 @@ export const game: ClientGame<State, Action> = {
 
     let frame = requestAnimationFrame(function draw(now) {
       frame = requestAnimationFrame(draw);
+      controls.poll();
       const elapsed = Math.max(0, now - lastFrame) / 1000;
       const dt = Math.min(0.1, elapsed);
       lastFrame = now;
@@ -388,6 +389,7 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State): string {
       if (state.phase === 'ready') {
+        if (controls.usingPad) return 'Left stick walks and turns, ✕ or A makes your lantern glow!';
         return touch
           ? 'Drag up to walk, and left or right to turn. Tap Glow! to light up your lantern.'
           : 'Up arrow walks, left and right turn. Space or Enter makes your lantern glow!';
