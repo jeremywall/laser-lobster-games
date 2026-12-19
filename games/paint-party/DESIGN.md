@@ -58,6 +58,19 @@ There is one round per game.
 - **Keyboard:** arrow keys or WASD to run, Space or Enter to dash. No mouse or touchpad needed.
 - **Touch or mouse:** drag anywhere. A joystick appears under your finger or pointer. Tap the
   Dash! button to dash.
+- **Game controller** (PlayStation, Xbox or Switch Pro, on any page the browser offers
+  controllers to: https or localhost):
+  - Left stick: runs the way you push it, up the screen for up. Speed follows how far you
+    push, like the drag joystick.
+  - D-pad: runs in eight directions at full speed, like the arrow keys. Diagonals are as fast
+    as straight.
+  - ✕ / A, R1 / RB or R2 / RT: dash, once per press.
+  - The stick ignores pushes under 0.15 (`DEADZONE` in `gamepad.ts`), so a worn stick doesn't
+    drift. With several controllers plugged in, any can drive, and their pushes add up,
+    capped at full speed. While the tab is in the background the controller is ignored.
+  - Once a controller has been used, the help text says how to run and dash with it.
+- **Together:** the controller's push adds to the keys' or the drag's, capped at full speed.
+  Nobody moves during `ready`, whichever you use.
 - **Lost connection:** if a player's browser goes quiet for 1.5 s, their painter stops.
 
 ## Bots
@@ -97,6 +110,7 @@ bot skill is in `src/bot.ts`.
 | `INPUT_TIMEOUT` | 1.5 s |
 | Bot `THINK_EVERY`, `LOOKS`, `DASH_CHANCE` | 0.3 s, 10 tiles, 25% |
 | `OWN_PAINT_MS` (in `client.ts`) | 0.6 s |
+| `DEADZONE` (in `gamepad.ts`) | 0.15 of the stick |
 
 ## How it's built
 
@@ -120,7 +134,12 @@ bot skill is in `src/bot.ts`.
   while the server catches up, so painting feels instant on a laggy connection.
 - **Other painters** are drawn 100 ms in the past, gliding between updates.
 - **Drawing** is on a canvas (`draw.ts`). Controls (`controls.ts`) are Laser Dodge's, with
-  Enter added for the dash.
+  Enter added for the dash. Game controllers are read once a frame with
+  `navigator.getGamepads()` (guarded, since plain-http pages don't have it) and turned into a
+  direction and dashes by `gamepad.ts`, which works on plain numbers so the tests can run it
+  without a browser.
+- **Dashes** are always full speed in the direction you're heading, even from a part-pushed
+  stick, on the server and in your browser alike.
 
 ## Known issues
 

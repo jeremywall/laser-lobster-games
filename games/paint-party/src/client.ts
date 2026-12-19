@@ -85,7 +85,9 @@ export const game: ClientGame<State, Action> = {
       if (latest?.phase !== 'paint' || !player || player.dashIn > 0 || !self || now < self.dashFrom) return;
       send({ dash: true });
       const [dx, dy] = controls.dir;
-      self.dashDir = dx || dy ? [dx, dy] : [Math.cos(player.angle), Math.sin(player.angle)];
+      // A dash is always full speed, even from a part-pushed stick, as on the server.
+      const length = Math.hypot(dx, dy) || 1;
+      self.dashDir = dx || dy ? [dx / length, dy / length] : [Math.cos(player.angle), Math.sin(player.angle)];
       self.dashUntil = now + DASH_TIME * 1000;
       self.dashFrom = now + DASH_COOLDOWN * 1000;
     }
@@ -151,6 +153,7 @@ export const game: ClientGame<State, Action> = {
     let lastFrame = performance.now();
     let frame = requestAnimationFrame(function draw(now) {
       frame = requestAnimationFrame(draw);
+      controls.poll();
       const dt = Math.min(0.1, Math.max(0, now - lastFrame) / 1000);
       lastFrame = now;
       sendDirection(now);
@@ -210,6 +213,7 @@ export const game: ClientGame<State, Action> = {
     const touch = window.matchMedia('(pointer: coarse)').matches;
     function helpText(state: State): string {
       if (state.phase === 'done') return '';
+      if (controls.usingPad) return 'Left stick or d-pad runs. ✕, A, R1 or R2 to dash.';
       return touch
         ? 'Drag anywhere to run. Tap Dash! for a burst of speed.'
         : 'Run with the arrow keys or WASD. Space or Enter to dash.';
