@@ -35,7 +35,7 @@ function started(options: Partial<MatchOptions> = {}, seed = 1) {
 }
 
 function put(match: Match, id: string, x: number, z: number) {
-  const l = match.lobster(id)!;
+  const l = match.hooper(id)!;
   Object.assign(l, { x, z, vx: 0, vz: 0, y: 0, act: 'none', actT: 0 });
   return l;
 }
@@ -43,7 +43,7 @@ function put(match: Match, id: string, x: number, z: number) {
 /** Gives `id` the ball, standing at (x, z), with everyone else far away on the other side. */
 function give(match: Match, id: string, x: number, z: number, cleared = true) {
   const l = put(match, id, x, z);
-  match.lobsters.forEach((o, i) => {
+  match.hoopers.forEach((o, i) => {
     if (o !== l) put(match, o.id, -7 + i * 0.9, 13.5);
   });
   match.ball.holder = id;
@@ -165,7 +165,7 @@ test('after a score the other team takes the ball at the top of the key', () => 
   run(match, 0.2);
   assert.equal(match.ball.holder, null);
   put(match, red.id, 5, 5);
-  // Nobody comes for it: it's handed to the nearest Blue lobster.
+  // Nobody comes for it: it's handed to the nearest Blue player.
   run(match, RESERVE_GIVE);
   assert.equal(match.holder?.team, 1);
 });
@@ -191,7 +191,7 @@ test('a missed shot comes off the rim, and a defensive rebound must be cleared',
   // Inside the arc they can't shoot yet.
   put(match, 'p2', 0, HOOP.z + 3);
   match.primary('p2');
-  assert.equal(match.lobster('p2')!.act, 'none');
+  assert.equal(match.hooper('p2')!.act, 'none');
   assert.ok(match.events.some((e) => e.kind === 'clear'));
   // Out past the arc, it's cleared, and then they can.
   put(match, 'p2', 0, HOOP.z + ARC + 0.5);
@@ -199,7 +199,7 @@ test('a missed shot comes off the rim, and a defensive rebound must be cleared',
   assert.equal(match.cleared, true);
   put(match, 'p2', 0, HOOP.z + 3);
   match.primary('p2');
-  assert.equal(match.lobster('p2')!.act, 'windup');
+  assert.equal(match.hooper('p2')!.act, 'windup');
 });
 
 test('a steal knocks the ball loose, and picking it up changes possession', () => {
@@ -254,11 +254,11 @@ test('three makes in a row sets you on fire, until the other team scores', () =>
     give(match, 'p1', 0, HOOP.z + 4);
     shootPerfect(match, 'p1');
   }
-  assert.ok(match.lobster('p1')!.fire > FIRE_SECONDS - 3);
+  assert.ok(match.hooper('p1')!.fire > FIRE_SECONDS - 3);
   assert.ok(match.events.some((e) => e.kind === 'fire'));
   give(match, 'p2', 0, HOOP.z + 4);
   shootPerfect(match, 'p2');
-  assert.equal(match.lobster('p1')!.fire, 0);
+  assert.equal(match.hooper('p1')!.fire, 0);
 
   // A miss breaks the run.
   const again = started({ shots: 'make' });
@@ -266,10 +266,10 @@ test('three makes in a row sets you on fire, until the other team scores', () =>
   shootPerfect(again, 'p1');
   give(again, 'p1', 0, HOOP.z + 4);
   shootPerfect(again, 'p1');
-  again.lobster('p1')!.streak = 0;
+  again.hooper('p1')!.streak = 0;
   give(again, 'p1', 0, HOOP.z + 4);
   shootPerfect(again, 'p1');
-  assert.equal(again.lobster('p1')!.fire, 0);
+  assert.equal(again.hooper('p1')!.fire, 0);
 });
 
 test('a well-timed jump close to the shooter blocks the shot', () => {
@@ -330,19 +330,19 @@ test('a shot in the air at the buzzer still counts', () => {
 test('on defence, a person can switch to the bot teammate nearest the ball', () => {
   const match = new Match(people(2), { teamSize: 2 }, seeded(3));
   run(match, READY_SECONDS + 0.05);
-  const mate = match.lobsters.find((l) => l.team === 0 && l.id !== 'p1')!;
+  const mate = match.hoopers.find((l) => l.team === 0 && l.id !== 'p1')!;
   give(match, 'p2', 0, 9);
   put(match, mate.id, 0.5, 9.5);
   match.switchTo('p1');
   assert.equal(match.controlled('p1')?.id, mate.id);
-  assert.equal(match.lobster('p1')!.owner, null);
+  assert.equal(match.hooper('p1')!.owner, null);
   assert.equal(match.view('p1').you, mate.id);
 });
 
 test('a pass goes to the teammate you face, and can be picked off', () => {
   const match = new Match(people(1), { teamSize: 2 }, seeded(4));
   run(match, READY_SECONDS + 0.05);
-  const mate = match.lobsters.find((l) => l.team === 0 && l.id !== 'p1')!;
+  const mate = match.hoopers.find((l) => l.team === 0 && l.id !== 'p1')!;
   const me = give(match, 'p1', 0, 9);
   put(match, mate.id, 3, 9);
   me.yaw = Math.PI / 2; // Facing +x, toward the teammate.
@@ -352,11 +352,11 @@ test('a pass goes to the teammate you face, and can be picked off', () => {
   assert.equal(match.ball.holder, mate.id);
 
   // A defender standing in the lane takes it.
-  const opp = match.lobsters.find((l) => l.team === 1)!;
+  const opp = match.hoopers.find((l) => l.team === 1)!;
   give(match, 'p1', 0, 9);
   put(match, mate.id, 4, 9);
   put(match, opp.id, 2, 9);
-  match.lobster('p1')!.yaw = Math.PI / 2;
+  match.hooper('p1')!.yaw = Math.PI / 2;
   match.secondary('p1');
   run(match, 1);
   assert.equal(match.holder?.team, 1);
@@ -365,7 +365,7 @@ test('a pass goes to the teammate you face, and can be picked off', () => {
 test('bots play whole games against each other without getting stuck', () => {
   for (const size of [2, 3, 4]) {
     const match = new Match(people(0, 0), { teamSize: size, playSeconds: 60 }, seeded(size * 7));
-    const bots = match.lobsters.map((l) => new Bot(l.id, seeded(size * 100 + l.id.length * 13 + l.id.charCodeAt(5))));
+    const bots = match.hoopers.map((l) => new Bot(l.id, seeded(size * 100 + l.id.length * 13 + l.id.charCodeAt(5))));
     let longest = 0;
     let since = 0;
     let last = '';

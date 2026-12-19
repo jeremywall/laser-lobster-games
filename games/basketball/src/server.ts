@@ -20,8 +20,8 @@ export const game: ServerGame = {
       onFire: ctx.testOptions.fire === 'first' ? firstPerson : null,
       shots: shots === 'make' || shots === 'miss' ? shots : 'normal',
     });
-    // Every lobster has a bot ready, which plays whenever nobody steers it.
-    const bots = match.lobsters.map((l) => new Bot(l.id));
+    // Every player has a bot ready, which plays whenever nobody steers it.
+    const bots = match.hoopers.map((l) => new Bot(l.id));
     const pace = new Pace(performance.now(), TICK_MS);
     // Check often and tick when one is due, so ticks really are TICK_MS apart (see Pace).
     ctx.every(CHECK_MS, () => {

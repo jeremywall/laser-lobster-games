@@ -5,7 +5,7 @@ export const manifest: GameManifest = {
   id: 'basketball',
   name: 'Basketball',
   version: pkg.version,
-  tagline: 'Fast, bouncy half-court hoops for two teams of lobsters on a court by the beach.',
+  tagline: 'Fast, bouncy half-court hoops, Red against Blue, on a court by the beach.',
   emoji: '🏀',
   about:
     'Arcade basketball in 3D: Red against Blue, 2v2, 3v3 or 4v4, with bots filling every spot nobody takes. Hold shoot and let go when the meter peaks; dunk when you drive at the hoop. Steal, block and spin past defenders, and three makes in a row sets you on fire. Three minutes on the clock, and the team with more points wins.',
@@ -40,7 +40,7 @@ export const manifest: GameManifest = {
     { action: 'With the ball: shoot (hold, let go at the meter\'s top)', keys: 'Space or J', pad: '✕ (A) or R2 (RT)', touch: 'Shoot button' },
     { action: 'With the ball: pass (to the teammate you face, else the nearest)', keys: 'K or E', pad: '○ (B) or R1 (RB)', touch: 'Pass button' },
     { action: 'With the ball: spin move', keys: 'L', pad: '□ (X)', touch: 'A quick flick on the joystick' },
-    { action: 'On defence: steal (a claw swipe)', keys: 'K or E', pad: '○ (B) or R1 (RB)', touch: 'Steal button' },
+    { action: 'On defence: steal (a swipe of the hand)', keys: 'K or E', pad: '○ (B) or R1 (RB)', touch: 'Steal button' },
     { action: 'On defence: jump and block', keys: 'Space or J', pad: '✕ (A)', touch: 'Jump button' },
     { action: 'On defence: switch to the bot teammate nearest the ball', keys: 'Q', pad: 'L1 (LB)' },
     { action: 'Look around a bit', keys: 'Mouse: where the pointer is on the game', pad: 'Right stick' },

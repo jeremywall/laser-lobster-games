@@ -32,8 +32,8 @@ export const CENTRE = { x: 0, z: 11 } as const;
 /** Teams line up along here, at half court, before the tip-off. */
 export const LINEUP_Z = 12.4;
 export const BALL_RADIUS = 0.2;
-/** How far a lobster is round, for bumping into each other. */
-export const LOBSTER_RADIUS = 0.45;
+/** How far a player is round, for bumping into each other. */
+export const BODY_RADIUS = 0.45;
 
 // --- The shot meter ---
 /** Seconds of holding when the meter is full: let go here for a perfect shot. */
@@ -65,11 +65,11 @@ export const distToHoop = (x: number, z: number) => Math.hypot(x - HOOP.x, z - H
 export const beyondArc = (x: number, z: number) => distToHoop(x, z) > ARC;
 export const inBounds = (x: number, z: number) => Math.abs(x) <= HALF_WIDTH && z >= 0 && z <= HALF_LENGTH;
 
-/** One lobster on the court, people's and bots'. */
+/** One player on the court, people's and bots'. */
 export interface RosterEntry {
   id: string;
   name: string;
-  /** Their own lobster colour, shown as a trim. */
+  /** Their own lobby colour, shown as a trim. */
   color: string;
   team: Team;
   /** A bot from the start (from the lobby, or made to fill the team). */
@@ -87,7 +87,7 @@ export type Act =
   | 'spin'
   | 'jump';
 
-export interface LobsterView {
+export interface HooperView {
   id: string;
   x: number;
   z: number;
@@ -106,7 +106,7 @@ export interface LobsterView {
   fire: number;
   /** Sprint left, 0 to 1. */
   sprint: number;
-  /** The person steering this lobster, or null for a bot. */
+  /** The person steering this player, or null for a bot. */
   owner: string | null;
 }
 
@@ -122,7 +122,7 @@ export interface Flight {
   start: number;
   lasts: number;
   peak: number;
-  /** A pass flies to this lobster wherever they go, so it's always caught (or picked off). */
+  /** A pass flies to this player wherever they go, so it's always caught (or picked off). */
   target?: string;
   /** A shot that will go in. */
   make?: boolean;
@@ -130,7 +130,7 @@ export interface Flight {
 }
 
 export interface BallView {
-  /** The lobster holding it, or null. */
+  /** The player holding it, or null. */
   holder: string | null;
   flight: Flight | null;
   /** Where it rests on the floor when nobody holds it and it isn't flying. */
@@ -152,7 +152,7 @@ export interface GameEvent {
   kind: EventKind;
   /** The match time it happened. */
   time: number;
-  /** The lobster it's about, if any. */
+  /** The player it's about, if any. */
   who?: string;
   team?: Team;
   points?: number;
@@ -160,7 +160,7 @@ export interface GameEvent {
 
 export interface Award {
   title: string;
-  /** Lobster id. */
+  /** Hooper id. */
   who: string;
   /** Like "12 points". */
   detail: string;
@@ -195,13 +195,13 @@ export interface State {
   cleared: boolean;
   score: [number, number];
   roster: RosterEntry[];
-  lobsters: LobsterView[];
+  hoopers: HooperView[];
   ball: BallView;
   /** The last few things that happened, oldest first. */
   events: GameEvent[];
-  /** The lobster you steer, or null if you only watch. */
+  /** The player you steer, or null if you only watch. */
   you: string | null;
-  /** Per lobster, by id. Only filled in `done`. */
+  /** Per player, by id. Only filled in `done`. */
   stats: Record<string, Stats> | null;
   awards: Award[];
   /** The winning team, once `done`. */

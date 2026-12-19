@@ -2,7 +2,7 @@ import type { Player } from '@lobster/game-sdk';
 import type { RosterEntry, Team } from './shared.ts';
 
 /** Names for the bots the game makes to fill the teams. */
-export const FILL_NAMES = ['Pinchy', 'Snapper', 'Coral', 'Bisque', 'Barnacle', 'Krill', 'Shelly', 'Tidepool'];
+export const FILL_NAMES = ['Swish', 'Buckets', 'Ace', 'Jazz', 'Rocket', 'Hops', 'Dash', 'Skye'];
 /** Trims for the bots the game makes, after the ones people have. */
 const FILL_COLORS = ['#ffd23f', '#7cf2c8', '#ff8fd8', '#c7f464', '#b28dff', '#ffffff', '#ff9a3c', '#6fd3ff'];
 

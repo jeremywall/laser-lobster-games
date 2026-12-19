@@ -1,10 +1,10 @@
 import { DUNK_RANGE, STEAL_RANGE } from './match.ts';
 import type { Match } from './match.ts';
 import { ARC, distToHoop, HOOP, METER_PEAK, TICK_S } from './shared.ts';
-import type { LobsterView, Team } from './shared.ts';
+import type { HooperView, Team } from './shared.ts';
 
 /**
- * A computer player for one lobster. It plays whenever nobody steers that lobster: from the start
+ * A bot for one player on the court. It plays whenever nobody steers them: from the start
  * for bots, and after a person leaves or switches away. Good enough to make a 1-person 2v2 fun,
  * and dumb enough to beat: every bot gets its own mix of these.
  */
@@ -69,7 +69,7 @@ export class Bot {
   }
 
   think(match: Match): void {
-    const me = match.lobster(this.id);
+    const me = match.hooper(this.id);
     if (!me || me.owner !== null) {
       this.windupAt = -1;
       return;
@@ -90,8 +90,8 @@ export class Bot {
     const ball = match.ball;
     const holder = match.holder;
     const team = match.roster.find((r) => r.id === me.id)!.team;
-    const mates = match.lobsters.filter((l) => l.team === team && l.id !== me.id);
-    const opps = match.lobsters.filter((l) => l.team !== team);
+    const mates = match.hoopers.filter((l) => l.team === team && l.id !== me.id);
+    const opps = match.hoopers.filter((l) => l.team !== team);
     const mine = holder?.id === me.id;
     if (mine && !this.hadBall) {
       this.gotAt = time;
@@ -148,13 +148,13 @@ export class Bot {
       else this.guard(match, me, team, opps, go);
       return;
     }
-    const offence = (holder?.team ?? match.lobster(f?.target)?.team) === team;
+    const offence = (holder?.team ?? match.hooper(f?.target)?.team) === team;
     if (offence) this.spotUp(match, me, team, mates, go);
     else this.defend(match, me, team, opps, go);
   }
 
   private withBall(
-    match: Match, me: LobsterView, team: Team, mates: LobsterView[], opps: LobsterView[],
+    match: Match, me: HooperView, team: Team, mates: HooperView[], opps: HooperView[],
     go: (x: number, z: number, sprint?: boolean, stop?: number) => void,
   ) {
     const time = match.time;
@@ -183,14 +183,14 @@ export class Bot {
       return;
     }
     // A person on our team who's open gets the ball.
-    const openMate = (m: LobsterView) => Math.min(...opps.map((o) => dist(o, m)));
+    const openMate = (m: HooperView) => Math.min(...opps.map((o) => dist(o, m)));
     const person = mates.find((m) => m.owner !== null && openMate(m) > 2.5);
     if (person && held > 0.6 && this.chance(1.5)) {
       match.secondaryTo(me.id, person.id);
       return;
     }
     if (this.driving) {
-      if (!this.laneOpen(me, opps) && match.lobster(me.id)!.act !== 'spin' && this.chance(1.5)) this.driving = false;
+      if (!this.laneOpen(me, opps) && match.hooper(me.id)!.act !== 'spin' && this.chance(1.5)) this.driving = false;
       go(HOOP.x, HOOP.z, true, 0);
       return;
     }
@@ -222,7 +222,7 @@ export class Bot {
   }
 
   /** Is the way to the hoop free of defenders? */
-  private laneOpen(me: LobsterView, opps: LobsterView[]) {
+  private laneOpen(me: HooperView, opps: HooperView[]) {
     const dx = HOOP.x - me.x;
     const dz = HOOP.z - me.z;
     const len = Math.hypot(dx, dz) || 1;
@@ -236,8 +236,8 @@ export class Bot {
   }
 
   /** This bot's place on offence: round the arc, spread by its place in the team. */
-  private spot(match: Match, me: LobsterView, team: Team, mates: LobsterView[]): Spot {
-    const all = match.lobsters.filter((l) => l.team === team);
+  private spot(match: Match, me: HooperView, team: Team, mates: HooperView[]): Spot {
+    const all = match.hoopers.filter((l) => l.team === team);
     const i = all.findIndex((l) => l.id === me.id);
     const n = all.length;
     const angle = n === 1 ? 0 : -0.95 + (1.9 * i) / (n - 1);
@@ -247,7 +247,7 @@ export class Bot {
   }
 
   private spotUp(
-    match: Match, me: LobsterView, team: Team, mates: LobsterView[],
+    match: Match, me: HooperView, team: Team, mates: HooperView[],
     go: (x: number, z: number, sprint?: boolean, stop?: number) => void,
   ) {
     const time = match.time;
@@ -261,13 +261,13 @@ export class Bot {
   }
 
   /** The opponent this bot guards: the same place in their team as ours. */
-  private man(match: Match, me: LobsterView, team: Team, opps: LobsterView[]): LobsterView | undefined {
-    const ours = match.lobsters.filter((l) => l.team === team);
+  private man(match: Match, me: HooperView, team: Team, opps: HooperView[]): HooperView | undefined {
+    const ours = match.hoopers.filter((l) => l.team === team);
     return opps[Math.max(0, ours.findIndex((l) => l.id === me.id)) % Math.max(1, opps.length)];
   }
 
   private guard(
-    match: Match, me: LobsterView, team: Team, opps: LobsterView[],
+    match: Match, me: HooperView, team: Team, opps: HooperView[],
     go: (x: number, z: number, sprint?: boolean, stop?: number) => void,
   ) {
     const man = this.man(match, me, team, opps);
@@ -277,7 +277,7 @@ export class Bot {
   }
 
   private defend(
-    match: Match, me: LobsterView, team: Team, opps: LobsterView[],
+    match: Match, me: HooperView, team: Team, opps: HooperView[],
     go: (x: number, z: number, sprint?: boolean, stop?: number) => void,
   ) {
     const time = match.time;
