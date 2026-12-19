@@ -421,10 +421,26 @@ Short cartoon dances (`dances.ts`) to show off, celebrate and tease each other. 
 for fun: they never help or hurt anyone.
 
 - **The dances** (`DANCES`), each a 2 s loop (`DANCE_LOOP`):
-  1. 🐰 **Happy bounce:** hopping on every beat with arms up and waving, head bobbing.
-  2. 🤖 **Robot:** stiff moves that snap from pose to pose, arms and head turning opposite ways.
-  3. 🌀 **Spin:** a full twirl on one foot with arms out, then a pose.
-  4. 🕺 **Wiggle:** a floss-style wiggle, hips one way and arms the other, fast.
+  1. 🐰 **Happy bounce:** hopping on every beat, both arms flung up in a V on the way up and down
+     on landing, head bobbing.
+  2. 🤖 **Robot:** stiff moves that click from pose to pose, eight to a loop, each over in a
+     moment and then held dead still: elbows bent at right angles, one arm up and one down by
+     turns, the head clicking side to side.
+  3. 🌀 **Spin:** a full twirl on one foot with both arms out wide and a little hop, then a
+     "ta-da!" with one arm up high and the other pointing out in front.
+  4. 🕺 **Wiggle:** hips swaying side to side with both arms up overhead, waving by turns.
+- **The arms:** a dancer's arms aren't the gun-holding ones. Those (and the gun) are hidden, and a
+  second pair shows instead: each turns at its own shoulder and bends at the elbow, from hanging
+  relaxed a little out from the body (`DANCE_SHOULDER`, `DANCE_ARM_REST` in `models.ts`). The
+  dances give each arm its own moves (`armsUp`, `armsOut`, `elbows` in `Moves`). So walking,
+  sprinting, sliding, aiming and the disco storm's groove look just as they always did.
+- **The eyes:** each dance says how hard the googly eyes are shaken (`wobble` in `Moves`, 0 to 1,
+  where walking is 0.6): a little bounce on the Happy bounce's landings and the Spin's twirl, a
+  touch in the Wiggle, and none in the Robot, so they settle and stay put.
+- **Feet on the ground:** the Happy bounce lands in a crouch and the Robot dips, each lowered just
+  enough that the feet stay on the ground. Whatever a dance doesn't move is at rest: a dance
+  sets every turn of the legs, knees, ankles, head and whole body, so nothing is left over from a
+  walk, sprint, slide or the groove (stopping a slide to dance stands you straight up).
 - **Picking one:** open the dance wheel (B, the 💃 button, or d-pad ↑) and pick with 1–4, a
   tap, a click, or the d-pad (↑ → ↓ ←). It shows the four dances with their key, and closes by
   itself after 4 s (`WHEEL_LASTS` in `client.ts`) or on any other key. See "Controls".
@@ -443,8 +459,8 @@ for fun: they never help or hurt anyone.
 - **The disco storm** still makes people out in it bob along (see "The disco storm"); that's
   separate, and a dance emote takes over from it while you do one.
 - **When a dance stops** (for any reason), the next pose sets every turn of the arms, gun and head
-  again (including the arms' twist and the head's turn), so the body is exactly as if it had
-  never danced. A test in `dances.test.ts` checks it.
+  again (including the head's turn), puts the dancing arms away and shows the gun arms, so the
+  body is exactly as if it had never danced. A test in `dances.test.ts` checks it.
 
 ### Pickups
 
@@ -1864,6 +1880,7 @@ which is dropped last, to the top, which is dropped first:
 | `ghost.ts` | `GHOST_RADIUS` / `GHOST_TALL` | a ghost's body for touching: 0.6 round, 1.6 tall |
 | `client.ts` | `EASY_TAP` / `EASY_TAP_RISE` | easy controls: a tap is under 0.25 s, and floats up for 0.3 s |
 | `dances.ts` | `DANCE_LOOP` / `DANCE_STOP_MOVE` / `DANCE_EARSHOT` | a dance loops every 2 s / the stick past 0.2 stops it / heard within 40 |
+| `models.ts` | `DANCE_SHOULDER` / `DANCE_ARM_REST` | a dancing arm's shoulder is 0.24 out from the middle, 1.36 up / it hangs 0.3 rad out from the body at rest |
 | `dances.ts` | `BOT_DANCE_KO` / `BOT_DANCE_SAFE` / `BOT_DANCE_WIN` / `BOT_DANCE_SECONDS` | bots dance after 35% of knockouts with nobody within 30, after 80% of wins, for 2–4 s |
 | `client.ts` | `WHEEL_LASTS` / `DANCE_CONFIRM` | the dance wheel closes after 4 s / a dance the server hasn't confirmed in 1.2 s didn't happen |
 | `client.ts` | `NOTE_POOL` / `NOTE_LASTS` / `NOTE_EVERY` | up to 40 music notes at once / each lasts 1.3 s / a dancer puffs one out every 0.5 s |
@@ -2143,8 +2160,9 @@ which is dropped last, to the top, which is dropped first:
   (moving, jumping, washed), `hurt`, `knockOut` and on being slimed, and skips `shoot` while it's
   on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
   Each browser poses dancers with `danceMoves` (`dances.ts`), timed from when it saw the dance
-  start, which `createPerson`'s `pose` takes as `emote`: it moves the legs, knees, arms (the aim
-  pivot), head and whole body, and hides the gun. Music notes are a pool of 40 sprites
+  start, which `createPerson`'s `pose` takes as `emote`: it moves the legs, knees, head and whole
+  body, swaps the gun-holding arms (the aim pivot, with the gun) for the dancing arms and poses
+  those, and shakes the eyes by the dance's `wobble`. Music notes are a pool of 40 sprites
   (`notes` in `createEffects`).
 - **Ghosts** (`createGhost` in `models.ts`) are one shared lathed sheet, a few small shapes and
   their name, see-through and glowing in their colour; each is made the first time that player
