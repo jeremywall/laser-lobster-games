@@ -2685,7 +2685,7 @@ export const game: ClientGame<State, Action> = {
       if (slidingNow && !wasSliding) sounds.play('slide');
       // Sprinting: quick footsteps on the ground, and a puff of breath when the bar runs out.
       if (self && !wasSpent && self.sprint.spent) sounds.play('winded');
-      if (sprintingNow && self && arena && isGrounded(arena, self.body) && now >= nextFootstep) {
+      if (sprintingNow && self && arena && isGrounded(arena, self.body, true) && now >= nextFootstep) {
         nextFootstep = now + SPRINT_STEP * 1000;
         sounds.play('footstep');
       }
@@ -2730,7 +2730,7 @@ export const game: ClientGame<State, Action> = {
         if (!mineNow && sliding && !sliders.has(id) && Math.hypot(at.x - eye.x, at.z - eye.z) < SLIDE_EARSHOT) sounds.play('slide');
         if (sliding) sliders.add(id);
         else sliders.delete(id);
-        if ((running || sliding) && !p.gliding && (dustAt.get(id) ?? 0) <= now && arena && at.y - floorAt(arena, at.x, at.z, at.y + 0.5) < 0.2) {
+        if ((running || sliding) && !p.gliding && (dustAt.get(id) ?? 0) <= now && arena && at.y - floorAt(arena, at.x, at.z, at.y + 0.5, true) < 0.2) {
           dustAt.set(id, now + (sliding ? SLIDE_DUST : SPRINT_STEP) * 1000);
           effects.dust(at.x, at.y, at.z);
         }

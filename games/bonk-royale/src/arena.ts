@@ -138,6 +138,14 @@ export interface Arena {
 export const trunkRadius = (t: Pick<Tree, 'size'>) => 0.4 * t.size;
 /** How high a trunk stops bullets and people. */
 export const trunkHeight = (t: Pick<Tree, 'kind' | 'size'>) => (t.kind === 'palm' ? 6 : 3) * t.size;
+/**
+ * How high above its foot a tree's flat top is, where people who come down onto it stand: the
+ * top of a leafy tree's big crown ball, a pine's top tier below its point, the middle of a
+ * palm's fronds. Matches the trees in world.ts.
+ */
+export const crownTop = (t: Pick<Tree, 'kind' | 'size'>) => (t.kind === 'pine' ? 6.5 : t.kind === 'palm' ? 6.1 : 6.2) * t.size;
+/** How far from the trunk's middle a tree's flat top reaches. Past it, you fall off. */
+export const crownRadius = (t: Pick<Tree, 'kind' | 'size'>) => (t.kind === 'pine' ? 1 : t.kind === 'palm' ? 1.5 : 1.6) * t.size;
 
 export function seeded(seed: number) {
   return () => {
@@ -470,8 +478,11 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
 
 // --- Bumping into things ---
 
-/** The height of the floor: the top of a box if you're above one, otherwise the ground. */
-export function floorAt(a: Arena, x: number, z: number, y: number): number {
+/**
+ * The height of the floor: the top of a box if you're above one, otherwise the ground. With
+ * `crowns` (people only), a tree's flat top counts too once you're at or above it.
+ */
+export function floorAt(a: Arena, x: number, z: number, y: number, crowns = false): number {
   let floor = groundAt(a, x, z);
   for (const s of a.boxes) {
     if (s.roof) {
@@ -480,6 +491,12 @@ export function floorAt(a: Arena, x: number, z: number, y: number): number {
       if (top > floor && y >= top - ROOF_STEP) floor = top;
     }
     if (s.h > floor && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && y >= s.h - 0.3) floor = s.h;
+  }
+  if (crowns) {
+    for (const t of a.trees) {
+      const top = t.y + crownTop(t);
+      if (top > floor && y >= top - 0.3 && Math.hypot(x - t.x, z - t.z) < crownRadius(t)) floor = top;
+    }
   }
   return floor;
 }

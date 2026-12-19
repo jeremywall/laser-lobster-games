@@ -61,7 +61,7 @@ export class Self {
   slideStep(crouch: boolean, wantSprint: boolean, blocked: boolean, move: readonly [number, number], dt: number): [number, number] | null {
     const floating = this.flight.gliding || this.flight.rising;
     const glide = stepSlide(this.slide, this.sprint, {
-      crouch, blocked: blocked || floating, grounded: isGrounded(this.arena, this.body), move,
+      crouch, blocked: blocked || floating, grounded: isGrounded(this.arena, this.body, true), move,
     }, dt);
     if (glide) holdSprint(this.sprint, wantSprint);
     return glide;
@@ -72,7 +72,7 @@ export class Self {
   }
 
   jump(): boolean {
-    if (this.flight.gliding || this.flight.rising || !isGrounded(this.arena, this.body)) return false;
+    if (this.flight.gliding || this.flight.rising || !isGrounded(this.arena, this.body, true)) return false;
     this.body.vy = JUMP;
     jumpOut(this.slide);
     return true;
@@ -97,7 +97,7 @@ export class Self {
       if (pad < 0) pad = hit;
     }
     const { body } = this;
-    slideAfter(this.slide, Math.hypot(body.x - from.x, body.z - from.z), body.y - from.y, isGrounded(this.arena, body), dt, gravity);
+    slideAfter(this.slide, Math.hypot(body.x - from.x, body.z - from.z), body.y - from.y, isGrounded(this.arena, body, true), dt, gravity);
     wash?.(this.body);
     const { x, y, z } = this.body;
     this.past.push({ at: now, x, y, z, bar: this.sprint.bar });
@@ -110,7 +110,7 @@ export class Self {
     // The server says we've landed. Only believe it once we're down here too: during a bounce
     // its news is a little old, and it hasn't seen our parachute open yet.
     const { body } = this;
-    if (!view.gliding && !this.flight.rising && body.y - floorAt(this.arena, body.x, body.z, body.y) < 0.3) this.flight.gliding = false;
+    if (!view.gliding && !this.flight.rising && body.y - floorAt(this.arena, body.x, body.z, body.y, true) < 0.3) this.flight.gliding = false;
     const i = this.past.findIndex((p) => p.at >= then);
     const was = this.past[i];
     if (!was || i === 0) return;

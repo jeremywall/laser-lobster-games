@@ -1,12 +1,22 @@
 /**
- * Keys and drags. Up and down walk, left and right turn. Dragging anywhere in `area` works like
- * a joystick that appears under your finger or mouse.
+ * Keys, drags and game controllers. Up and down walk, left and right turn. Dragging anywhere in
+ * `area` works like a joystick that appears under your finger or mouse.
+ *
+ * Game controllers: see gamepad.ts. They're read once a frame, in `poll`. On each axis, whichever
+ * of the keys, the drag and the controller is pushed furthest wins.
  */
+import { AT_REST, glowPressed, isActive, readPads, stronger } from './gamepad.ts';
+import type { PadState } from './gamepad.ts';
+
 export interface Controls {
   /** -1 turns right, 1 turns left. */
   readonly turn: number;
   /** 1 walks forward, -1 backs up. */
   readonly forward: number;
+  /** Whether a game controller has been used, for the help text. */
+  readonly usingPad: boolean;
+  /** Reads the game controllers. Call once a frame. */
+  poll(): void;
   destroy(): void;
 }
 
@@ -22,6 +32,8 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onGlow: () 
   const held = new Set<string>();
   let drag: { id: number; x: number; y: number } | null = null;
   let stick: [number, number] = [0, 0];
+  let padState: PadState = AT_REST;
+  let usingPad = false;
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -87,8 +99,23 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onGlow: () 
     return Math.sign(total);
   };
   return {
-    get turn() { return drag ? stick[0] : keys(0); },
-    get forward() { return drag ? stick[1] : keys(1); },
+    get turn() { return stronger(drag ? stick[0] : keys(0), padState.turn); },
+    get forward() { return stronger(drag ? stick[1] : keys(1), padState.forward); },
+    get usingPad() { return usingPad; },
+    poll() {
+      // While the tab is in the background, the controller is ignored.
+      if (document.hidden) {
+        padState = { ...AT_REST, down: padState.down };
+        return;
+      }
+      let pads: readonly (Gamepad | null)[] = [];
+      // Browsers only offer controllers to secure (https or localhost) pages; elsewhere this is missing or throws.
+      try { pads = navigator.getGamepads?.() ?? []; } catch { /* No controllers here. */ }
+      const before = padState.down;
+      padState = readPads([...pads]);
+      if (isActive(padState)) usingPad = true;
+      if (glowPressed(before, padState.down)) onGlow();
+    },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
