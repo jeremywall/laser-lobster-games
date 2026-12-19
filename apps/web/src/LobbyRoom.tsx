@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_PLAYERS } from '@lobster/protocol';
 import type { LobbySnapshot } from '@lobster/protocol';
 import { Lobster } from './Lobster.tsx';
@@ -30,6 +30,37 @@ function InviteButton({ code }: { code: string }) {
   return <button className="button" onClick={copy}>{label}</button>;
 }
 
+/**
+ * Asks before removing a player, in the page rather than with window.confirm, which freezes the
+ * page so a controller can't answer it. Focus starts on Cancel; Escape, ○ and a tap outside cancel.
+ */
+function ConfirmRemove({ name, onRemove, onClose }: { name: string; onRemove: () => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+    cancel.current?.focus();
+  }, []);
+  return (
+    <dialog
+      ref={dialog} className="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text" onClose={onClose}
+      onClick={(e) => { if (e.target === e.currentTarget) dialog.current?.close(); }}
+    >
+      <h2 id="confirm-title">Remove {name}?</h2>
+      <p id="confirm-text">This also locks the lobby so they can’t come back.</p>
+      <div className="confirm-actions">
+        <button className="button is-main" onClick={() => { onRemove(); dialog.current?.close(); }}>Remove</button>
+        <button
+          ref={cancel} className="button is-quiet" data-pad-default="" data-pad-back=""
+          onClick={() => dialog.current?.close()}
+        >
+          Cancel
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string }) {
   const isHost = lobby.hostId === you;
   const hostName = lobby.players.find((p) => p.id === lobby.hostId)?.name ?? 'the host';
@@ -37,12 +68,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
   const total = lobby.players.length + lobby.bots.length;
   const setBots = (count: number) => send({ type: 'bots', count });
   const [query, setQuery] = useState('');
-
-  function kick(id: string, name: string) {
-    if (window.confirm(`Remove ${name}? This also locks the lobby so they can’t come back.`)) {
-      send({ type: 'kick', playerId: id });
-    }
-  }
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
 
   return (
     <main className="lobby">
@@ -113,7 +139,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
                 ].filter(Boolean).join(' · ')}
               </span>
               {isHost && p.id !== you && (
-                <button className="kick" onClick={() => kick(p.id, p.name)} aria-label={`Remove ${p.name}`}>✕</button>
+                <button className="kick" onClick={() => setRemoving({ id: p.id, name: p.name })} aria-label={`Remove ${p.name}`}>✕</button>
               )}
             </li>
           ))}
@@ -127,6 +153,12 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
         </ul>
         <BuildFooter />
       </section>
+      {removing && (
+        <ConfirmRemove
+          key={removing.id} name={removing.name}
+          onRemove={() => send({ type: 'kick', playerId: removing.id })} onClose={() => setRemoving(null)}
+        />
+      )}
     </main>
   );
 }

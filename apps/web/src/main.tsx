@@ -3,5 +3,7 @@ import '@fontsource/lilita-one';
 import '@fontsource-variable/nunito';
 import './style.css';
 import { App } from './App.tsx';
+import { startPadPages } from './padPages.ts';
 
 createRoot(document.getElementById('root')!).render(<App />);
+startPadPages();
