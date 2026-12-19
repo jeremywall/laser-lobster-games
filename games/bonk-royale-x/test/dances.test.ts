@@ -5,7 +5,7 @@ import { setScene } from '../src/engine.ts';
 import { createPerson } from '../src/models.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
-import { DANCE_EARSHOT, DANCE_LOOP, danceMoves, DANCES, isDance, wheelPick } from '../src/dances.ts';
+import { DANCE_EARSHOT, DANCE_LOOP, danceMoves, DANCES, isDance, type Moves, wheelPick } from '../src/dances.ts';
 import { newGait } from '../src/gait.ts';
 import { Match } from '../src/match.ts';
 import { MAX_HP } from '../src/shared.ts';
@@ -164,18 +164,34 @@ test('only on your feet, in the fight or on the end-of-round screen', () => {
   assert.deepEqual(match.view().dances, [['a', 3]]);
 });
 
+/** Every number in a pose, by name: pairs as name.0 and name.1. */
+const numbers = (m: Moves): [string, number][] =>
+  Object.entries(m).flatMap(([key, v]) => (Array.isArray(v) ? v.map((x, i) => [`${key}.${i}`, x] as [string, number]) : [[key, v as number]]));
+
 test('every dance moves, loops, and stays in a sensible range', () => {
   assert.equal(DANCES.length >= 4, true);
   for (let d = 1; d <= DANCES.length; d++) {
     let moved = false;
-    for (let t = 0; t < DANCE_LOOP; t += 0.05) {
+    for (let t = 0; t < DANCE_LOOP; t += 0.01) {
       const m = danceMoves(d, t);
       const again = danceMoves(d, t + DANCE_LOOP);
-      const values = [m.lift, m.turn, m.lean, m.tip, m.arms, m.armsTwist, m.armsTilt, m.headTurn, m.headTilt, ...m.legs, ...m.knees];
-      assert.ok(values.every((v) => Number.isFinite(v) && Math.abs(v) <= 2 * Math.PI), `dance ${d} at ${t}`);
+      for (const [key, v] of numbers(m)) {
+        assert.ok(Number.isFinite(v) && Math.abs(v) <= 2 * Math.PI, `dance ${d} at ${t}: ${key} ${v}`);
+      }
       assert.ok(Math.abs(m.lift) < 0.5);
-      for (const [key, value] of Object.entries(m)) {
-        if (typeof value === 'number' && key !== 'turn') assert.ok(Math.abs(value - (again[key as 'lift'] as number)) < 1e-6, `${key} loops`);
+      assert.ok(Math.abs(m.lean) < 0.4 && Math.abs(m.tip) < 0.4 && Math.abs(m.headTilt) < 0.5 && Math.abs(m.headTurn) < 0.8);
+      // Arms: never swung back behind the body or across it, and the elbows only bend forward, up to a right angle.
+      for (const i of [0, 1]) {
+        assert.ok(m.armsUp[i]! >= 0 && m.armsUp[i]! <= Math.PI / 2 + 1e-9, `dance ${d}: armsUp ${m.armsUp[i]}`);
+        assert.ok(m.armsOut[i]! >= 0 && m.armsOut[i]! <= 2.9, `dance ${d}: armsOut ${m.armsOut[i]}`);
+        assert.ok(m.elbows[i]! >= 0 && m.elbows[i]! <= Math.PI / 2 + 1e-9, `dance ${d}: elbows ${m.elbows[i]}`);
+        assert.ok(m.knees[i]! >= 0 && m.knees[i]! < 1.5);
+      }
+      // The eyes only ever wobble a little.
+      assert.ok(m.wobble >= 0 && m.wobble <= 0.6, `dance ${d}: wobble ${m.wobble}`);
+      const loops = new Map(numbers(again));
+      for (const [key, v] of numbers(m)) {
+        if (key !== 'turn') assert.ok(Math.abs(v - loops.get(key)!) < 1e-6, `${key} loops`);
       }
       if (JSON.stringify(m) !== JSON.stringify(danceMoves(d, 0))) moved = true;
     }
@@ -183,9 +199,57 @@ test('every dance moves, loops, and stays in a sensible range', () => {
   }
   // Anything else stands still.
   assert.deepEqual(danceMoves(0, 1), danceMoves(99, 1));
-  assert.equal(danceMoves(0, 1).arms, 0);
+  assert.deepEqual(danceMoves(0, 1).armsOut, [0, 0]);
+  assert.equal(danceMoves(0, 1).wobble, 0);
   assert.equal(isDance(0), false);
   assert.equal(isDance(DANCES.length), true);
+});
+
+test('every dance flows smoothly, round the loop too, with no sudden jumps', () => {
+  // A whole turn round is the same as none.
+  const gap = (key: string, a: number, b: number) => {
+    const d = Math.abs(a - b);
+    return key === 'turn' ? Math.min(d % (2 * Math.PI), 2 * Math.PI - (d % (2 * Math.PI))) : d;
+  };
+  const dt = 0.002;
+  for (let d = 1; d <= DANCES.length; d++) {
+    // From just before the end of one loop into the next, and all through the loop.
+    for (let t = -0.01; t < DANCE_LOOP + 0.01; t += dt) {
+      const now = new Map(numbers(danceMoves(d, t)));
+      for (const [key, v] of numbers(danceMoves(d, t + dt))) {
+        // Nothing moves faster than about 50 radians (or units) a second; the robot's clicks are the quickest.
+        assert.ok(gap(key, v, now.get(key)!) < 0.1, `dance ${d} jumps in ${key} at ${t.toFixed(3)}`);
+      }
+    }
+  }
+});
+
+test('dance arms: up on each hop, out wide for the spin, overhead for the wiggle, bent for the robot', () => {
+  // Happy bounce: arms up at the top of a hop, down on landing, and the eyes bounce only on landing.
+  const top = danceMoves(1, DANCE_LOOP / 8);
+  const land = danceMoves(1, 0);
+  assert.ok(top.armsOut[0] > 2 && top.armsOut[1] > 2);
+  assert.ok(land.armsOut[0] < 0.5 && land.armsOut[1] < 0.5);
+  assert.ok(land.wobble > 0.3 && top.wobble < 0.01);
+  // Robot: elbows at right angles, the arms taking turns, and the eyes dead still.
+  for (let t = 0; t < DANCE_LOOP; t += 0.05) {
+    const m = danceMoves(2, t);
+    assert.equal(m.wobble, 0);
+  }
+  const held = (step: number) => danceMoves(2, ((step + 0.5) / 8) * DANCE_LOOP);
+  assert.deepEqual(held(0).elbows, [Math.PI / 2, Math.PI / 2]);
+  assert.deepEqual(held(0).armsUp, [...held(1).armsUp].reverse());
+  // Spin: both arms out wide while twirling.
+  const spinning = danceMoves(3, DANCE_LOOP * 0.3);
+  for (const i of [0, 1]) assert.ok(Math.abs(spinning.armsOut[i]! - Math.PI / 2) < 0.4);
+  assert.ok(spinning.turn > 0.5 && spinning.lift > 0);
+  // Wiggle: both arms overhead all the way through, waving by turns.
+  for (let t = 0; t < DANCE_LOOP; t += 0.05) {
+    const m = danceMoves(4, t);
+    assert.ok(m.armsOut[0] > 2 && m.armsOut[1] > 2);
+  }
+  const a = danceMoves(4, DANCE_LOOP / 16);
+  assert.ok(a.armsOut[0] > a.armsOut[1]);
 });
 
 test('the dance wheel: keys 1–4 and the d-pad pick dances, other presses pick none', () => {
