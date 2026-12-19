@@ -72,8 +72,8 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
 2. **Add `harness:ready`.** The only thing that starts work. `harness.yml` takes the oldest
    ready issue written by someone with write access and marks it `harness:in-progress`. Claude
    reads only the issue and comments from people with write access, and the harness's own.
-3. **Claude builds it** on `harness/issue-<n>`: Opus for new games and features, Sonnet for the
-   rest, unless a `model:sonnet`, `model:opus` or `model:fable` label picks one. It commits and pushes as it goes, bumps versions, runs typecheck, test and build, and
+3. **Claude builds it** on `harness/issue-<n>`: Opus for every kind of ticket, unless a
+   `model:sonnet` or `model:fable` label picks another. It commits and pushes as it goes, bumps versions, runs typecheck, test and build, and
    opens a pull request.
 4. **Blocked or failed?** If it has questions it changes nothing and labels the issue
    `harness:blocked`. Answer, then add `harness:ready` again; the next run builds on whatever the
@@ -112,8 +112,8 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
   this repository's `harness/issue-<n>` into `main`, not a draft, not labeled `no-automerge`, with
   checks passed on its current commit. Your own pull requests and the release pull request wait
   for you.
-- **Pick the model, or hold the merge.** A `model:sonnet`, `model:opus` or `model:fable` label
-  overrides the model the `ticket:` label picks. `no-automerge` on an issue holds its pull
+- **Pick the model, or hold the merge.** Every issue gets Opus. A `model:sonnet` or
+  `model:fable` label picks another. `no-automerge` on an issue holds its pull
   request for you, for example to compare two models' takes on one feature; the queue moves
   straight on.
 - **The harness can't change workflows.** The Claude app can't push to `.github/workflows/`, so

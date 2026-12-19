@@ -20,11 +20,10 @@ repository was public.
 3. **`harness.yml` runs.** It takes the oldest open issue labeled `harness:ready`, swaps that
    label for `harness:in-progress`, and runs Claude Code on the branch `harness/issue-<number>`.
    Only issues written by someone with write access are worked; one written by anyone else is
-   set aside with `harness:blocked`. The model comes from the issue's labels: Opus (`claude-opus-5-5`) for `ticket:new-game` and
-   `ticket:feature`, which are big and open-ended, and Sonnet (`claude-sonnet-5-5`) for
-   everything else. A `model:` label on the issue overrides that: `model:sonnet`,
-   `model:opus` or `model:fable` (`claude-fable-5-2`). If there's more than one, Fable wins,
-   then Opus. Use it to run a small feature on Sonnet, or a tricky bug on Opus.
+   set aside with `harness:blocked`. Every issue is worked by Opus (`claude-opus-5-5`), whatever its `ticket:` label. A `model:`
+   label on the issue picks another: `model:sonnet` (`claude-sonnet-5-5`) or `model:fable`
+   (`claude-fable-5-2`). `model:opus` is the same as no label. If there's more than one, Fable
+   wins, then Opus. Use `model:sonnet` for a small, simple job, to save usage limits.
 4. **Claude works the issue.** It reads the issue from a file the workflow writes, holding only
    what people with write access wrote and the harness's own comments (see "Whose words Claude
    reads" below). It follows CLAUDE.md, bumps the version of the platform or game
@@ -158,7 +157,7 @@ refuse as started by a workflow; the waiting run in the queue (see "The queue") 
 | `ticket:new-game` | Template | Build a new game from the description. |
 | `ticket:feature` | Template | Add to or change an existing game. |
 | `ticket:harness` | Template | Change how the harness works: workflows, prompt, labels, templates. |
-| `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue, instead of the one its `ticket:` label picks. |
+| `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue. Without one it's Opus. |
 | `no-automerge` | You | Optional: the pull request waits for a person to merge it, instead of merging when checks pass. |
 
 An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
@@ -217,8 +216,8 @@ Done once, by the repo owner:
 - **Minutes.** The repository is public, so Actions on GitHub's standard runners is free. A
   ticket takes roughly 10–30 minutes of run time.
 - **Usage limits.** Runs draw on the same subscription limits as interactive Claude Code. A
-  run that hits the limit fails and is labeled `harness:failed`. Opus runs (new games and
-  features) use the limits up faster than Sonnet runs.
+  run that hits the limit fails and is labeled `harness:failed`. Opus, the default, uses the
+  limits up faster than Sonnet; label small jobs `model:sonnet` to save them.
 - **No browser checks yet.** Claude checks with typecheck, tests and build only. Playing the
   game is up to the reviewer.
 - **No helper agents in harness runs.** The session ends when Claude's turn does, so work
