@@ -26,7 +26,7 @@ const BY_EVENT: Partial<Record<GameEvent['kind'], Cue[]>> = {
   spin: ['spin', 'squeak'],
 };
 
-/** The noises for what happened between two states, for the person whose lobster is `me`. */
+/** The noises for what happened between two states, for the person whose player is `me`. */
 export function cuesFor(before: State, after: State, me: string | null): Cue[] {
   const cues: Cue[] = [];
   const seen = before.events.at(-1)?.n ?? 0;

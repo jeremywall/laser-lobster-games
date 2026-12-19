@@ -51,7 +51,7 @@ and hide if you press a key or use a controller.
 | With the ball: shoot (hold, let go at the meter's top) | Space or J | ✕ (A) or R2 (RT) | Shoot button |
 | With the ball: pass (to the teammate you face, else the nearest) | K or E | ○ (B) or R1 (RB) | Pass button |
 | With the ball: spin move | L | □ (X) | A quick flick on the joystick |
-| On defence: steal (a claw swipe) | K or E | ○ (B) or R1 (RB) | Steal button |
+| On defence: steal (a swipe of the hand) | K or E | ○ (B) or R1 (RB) | Steal button |
 | On defence: jump and block | Space or J | ✕ (A) | Jump button |
 | On defence: switch to the bot teammate nearest the ball | Q | L1 (LB) | — |
 | Look around a bit | Mouse: where the pointer is on the game | Right stick | — |

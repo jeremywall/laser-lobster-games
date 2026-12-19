@@ -1,6 +1,6 @@
 # Basketball
 
-Fast, bouncy half-court hoops for two teams of lobsters, on an outdoor court by the beach.
+Fast, bouncy half-court hoops for two teams of cartoon people, on an outdoor court by the beach.
 
 An arcade basketball game in 3D, Red against Blue. The host picks **2v2, 3v3 or 4v4**, and bots
 fill every spot people don't. It isn't a sim: no fouls, no free throws, a 12-second shot clock, a
@@ -22,10 +22,13 @@ working name, to be renamed later.
   4v4", and the server won't start it. There are **no spectators**: everyone in the lobby plays.
 - **Teams** (`makeTeams` in `src/teams.ts`): people are spread across Red and Blue as evenly as
   can be, in lobby order (the first person is Red, the second Blue, and so on). Then the lobby's
-  bots, then bots the game makes (Pinchy, Snapper, Coral…), until both teams are full. The host
+  bots, then bots the game makes (Swish, Buckets, Ace…), until both teams are full. The host
   can't hand-pick teams yet.
-- **Looks:** every lobster's shell is its team's colour; its claws, headband, antennae and tail
-  tip are its own lobster colour, so you can tell people apart. Names float over everyone but you;
+- **Looks:** every player is a cartoon person like Bonk Royale's (googly eyes, a big grin, one of
+  five hairdos and six skin tones, picked by their place in the roster), in their team's kit: a
+  sleeveless jersey and baggy shorts in Red or Blue. Their own lobby colour is the trim, so you
+  can tell people apart: the jersey's collar, chest stripe and number, the shorts' side stripes,
+  a headband, wristbands and the stripes on their sneakers. Names float over everyone but you;
   you have a pulsing yellow ring at your feet.
 - **Winners** are the people on the winning team (`winnerIds`).
 
@@ -47,14 +50,14 @@ working name, to be renamed later.
 ## Rules (`src/match.ts`)
 
 The court is half a full court: the live hoop at one end, the half-court line 14 units out, and
-the sidelines 7.5 either side. The far half and its hoop are scenery. Lobsters can't leave the
+the sidelines 7.5 either side. The far half and its hoop are scenery. Players can't leave the
 court (they stop at the lines, and a little past half court).
 
 - **Points:** 2 inside the arc, 3 beyond it (where your feet are when you let go), and 2 for a
   dunk. The arc is 6.2 units round the hoop (`ARC`).
 - **After a score** the ball drops through the net and is dead for 1.3 s (`INBOUND_DELAY`), then
   waits at the top of the key for the other team. Only they can pick it up; if nobody does within
-  3 s (`RESERVE_GIVE`), it's handed to their nearest lobster.
+  3 s (`RESERVE_GIVE`), it's handed to their nearest player.
 - **Clearing:** after a defensive rebound, a steal, or a ball out of bounds that changes
   possession, the new team must take the ball past the arc before it can score. A yellow ring
   lights up over the arc until they do. Shooting before then just says "Clear it past the arc!".
@@ -62,17 +65,17 @@ court (they stop at the lines, and a little past half court).
 - **Shot clock:** 12 s (`SHOT_CLOCK`). It runs while the offense holds or passes the ball, and
   starts again on every shot and every change of possession. Running out gives the ball to the
   other team at the top of the key.
-- **No fouls or free throws.** Lobsters bump each other apart (radius 0.45), so shoving is part
+- **No fouls or free throws.** Players bump each other apart (radius 0.45), so shoving is part
   of it.
 - **Out of bounds:** a loose ball that lands outside the lines goes to the team that didn't touch
   it last, waiting just inside the line where it went out.
-- **On fire:** 3 makes in a row by one lobster (`FIRE_MAKES`) gives it flaming claws for 20 s
+- **On fire:** 3 makes in a row by one player (`FIRE_MAKES`) gives them flaming hands for 20 s
   (`FIRE_SECONDS`) or until the other team scores. A miss or a block resets the run. On fire,
   shots fall more easily (`FIRE_HELP`) and the ball trails sparks.
 
 ### Shooting (`src/shot.ts`)
 
-Hold shoot and a meter fills beside your lobster: full at 0.6 s (`METER_PEAK`), then back down to
+Hold shoot and a meter fills beside your player: full at 0.6 s (`METER_PEAK`), then back down to
 empty at 1.2 s. Let go at the top. Holding 1.5 s (`MAX_HOLD`) lets go by itself. While winding
 up you face the hoop and move at a quarter of your speed.
 
@@ -92,10 +95,10 @@ up you face the hoop and move at a quarter of your speed.
   - The result is kept between 2% and 97%.
 - **Dunks:** pressing shoot within 2.6 units of the hoop (`DUNK_RANGE`) while moving toward it at
   1.2 units/s or more (`DUNK_SPEED`) winds up a dunk. It still uses the meter, with a wider sweet
-  spot (0.8 s span, perfect within 0.15 s). Let go and the lobster leaps to the rim, 1.6 up
+  spot (0.8 s span, perfect within 0.15 s). Let go and the player leaps to the rim, 1.6 up
   (`DUNK_HEIGHT`), and slams it (or clanks it).
 - **Blocks:** a defender in the air (feet at least 0.45 up, `BLOCK_HEIGHT`) within 1.0 of the ball
-  (`BLOCK_REACH`), with claws reaching it (2.3 above their feet, `CLAW_REACH`), swats it in the
+  (`BLOCK_REACH`), with hands reaching it (2.3 above their feet, `HAND_REACH`), swats it in the
   first 0.3 s of a shot (`BLOCK_WINDOW`), or any time during a dunk. A jump lasts 0.7 s and peaks
   at 1.0, so it has to be timed to the release; standing still never blocks. A blocked ball flies
   loose 2.5–4.5 units away.
@@ -107,22 +110,22 @@ up you face the hoop and move at a quarter of your speed.
 - **Interceptions:** a pass flying within 0.55 of a defender (`INTERCEPT_REACH`), low enough to
   reach, is theirs — but only out in the lane: not in its first or last 15%, nor within 1.4 of the
   passer (`INTERCEPT_CLEAR`). It counts as a steal.
-- **Steal:** a claw swipe (0.3 s, then 0.9 s before the next, `STEAL_COOLDOWN`). On someone with
-  the ball within 1.4 (`STEAL_RANGE`), it knocks the ball loose 25% of the time
+- **Steal:** a swipe of the hand (0.3 s, then 0.9 s before the next, `STEAL_COOLDOWN`). On someone
+  with the ball within 1.4 (`STEAL_RANGE`), it knocks the ball loose 25% of the time
   (`STEAL_CHANCE`), or 50% if they're winding up a shot. The steal counts if your team then picks
   it up. Whoever lost it can't grab it back for 0.5 s.
 - **Spin move:** with the ball, a 0.5 s spin at 1.35× speed that can't be stolen from, then 1.6 s
   before the next.
 - **Switch:** on defence, a person can take over the bot teammate nearest the ball (a bot then
-  plays their old lobster). Only bots' lobsters can be switched to.
+  plays their old player). Only bots' players can be switched to.
 - **Loose balls** are picked up within 0.8, or caught in the air as they come down (from 45%
-  through the flight) by anyone whose claws reach.
+  through the flight) by anyone whose hands reach.
 
 ### Moving (`src/physics.ts`)
 
 - Top speed 5.4 units/s, 4.9 with the ball. Speeds change quickly (28 units/s²), so it feels snappy.
 - **Sprint:** 1.45× speed while the bar lasts. A full bar lasts about 1.7 s (drains 0.6 a second)
-  and refills at 0.28 a second after a 0.5 s rest. The bar shows under your lobster when it isn't
+  and refills at 0.28 a second after a 0.5 s rest. The bar shows under your player when it isn't
   full.
 
 ## Controls
@@ -155,8 +158,8 @@ Every control works on keyboard, controller and touch (the table of all games is
 
 ## Bots (`src/bot.ts`)
 
-Every lobster has a bot, which plays whenever nobody steers it: bots from the start, a person's
-lobster after they leave, and a teammate's after a switch. Each bot gets its own mix of
+Every player on the court has a bot, which plays whenever nobody steers it: bots from the start,
+a person's player after they leave, and a teammate's after a switch. Each bot gets its own mix of
 sloppiness (its release is typically 0.06–0.2 s off the peak), reaction (0.15–0.45 s), steal
 eagerness (0.3–0.9 swipes a second on the ball), how keen it is to shoot threes, and how often it
 jumps at shooters (15–45%).
@@ -179,7 +182,7 @@ jumps at shooters (15–45%).
 
 All made in code with the SDK's synth: countdown ticks; a whistle for tip-offs, out of bounds and
 overtime; ball bounces (dribbling, quieter for others, and loose balls landing) and sneaker
-squeaks (your lobster turning sharply, jumps and spins); a swish for clean makes (a timing over
+squeaks (your player turning sharply, jumps and spins); a swish for clean makes (a timing over
 60% or perfect) and a softer one off the rim; a clank on misses; a big rim rattle for dunks; a
 crowd roar on every score; a whoosh for catching fire; block and steal hits, a swipe for missed
 swipes, passes and catches; a buzzer at the end of the clock and the shot clock; and win and lose
@@ -202,7 +205,7 @@ arrives.
 | `SHOT_CLOCK` | 12 s | `src/shared.ts` |
 | Court: `HALF_WIDTH` / `HALF_LENGTH` / `HOOP` / `RIM_Y` / `RIM_RADIUS` / `ARC` | 7.5 / 14 / (0, 1.6) / 3.05 / 0.3 / 6.2 | `src/shared.ts` |
 | `TOP_OF_KEY` / `CENTRE` / `LINEUP_Z` | (0, 9) / (0, 11) / 12.4 | `src/shared.ts` |
-| `BALL_RADIUS` / `LOBSTER_RADIUS` | 0.2 / 0.45 | `src/shared.ts` |
+| `BALL_RADIUS` / `BODY_RADIUS` | 0.2 / 0.45 | `src/shared.ts` |
 | `METER_PEAK` / `MAX_HOLD` / `METER_SPAN` / `DUNK_METER_SPAN` / `PERFECT_WINDOW` / `DUNK_PERFECT_WINDOW` | 0.6 / 1.5 / 0.42 / 0.8 / 0.06 / 0.15 s | `src/shared.ts` |
 | Shot odds: `DUNK_ODDS` / `LAYUP_ODDS` (`LAYUP_RANGE` 2.4) / `MID_ODDS` − `MID_DROP` / `THREE_ODDS` − `DEEP_DROP` | 0.92 / 0.78 / 0.62 − 0.035 a unit / 0.46 − 0.06 a unit | `src/shot.ts` |
 | `PERFECT_BONUS` / `TIMING_FLOOR` / `CONTEST_RANGE` / `CONTEST_MOST` / `FIRE_HELP` | 0.3 / 0.15 / 2.2 / 0.5 / 0.55 | `src/shot.ts` |
@@ -212,7 +215,7 @@ arrives.
 | `STEAL_RANGE` / `STEAL_CHANCE` / `STEAL_WINDUP_CHANCE` / `STEAL_COOLDOWN` | 1.4 / 0.25 / 0.5 / 0.9 s | `src/match.ts` |
 | `SPIN_COOLDOWN` / `JUMP_COOLDOWN` / `FUMBLE_SECONDS` | 1.6 / 0.2 / 0.5 s | `src/match.ts` |
 | `INTERCEPT_REACH` / `INTERCEPT_CLEAR` | 0.55 / 1.4 | `src/match.ts` |
-| `BLOCK_WINDOW` / `BLOCK_REACH` / `BLOCK_HEIGHT` / `CLAW_REACH` | 0.3 s / 1.0 / 0.45 / 2.3 | `src/match.ts` |
+| `BLOCK_WINDOW` / `BLOCK_REACH` / `BLOCK_HEIGHT` / `HAND_REACH` | 0.3 s / 1.0 / 0.45 / 2.3 | `src/match.ts` |
 | `PICKUP_RANGE` / `INBOUND_DELAY` / `RESERVE_GIVE` / `ASSIST_SECONDS` | 0.8 / 1.3 s / 3 s / 5 s | `src/match.ts` |
 | `RUN_SPEED` / `BALL_SPEED` / `SPRINT_BOOST` / `SPIN_BOOST` / `WINDUP_SLOW` / `ACCEL` | 5.4 / 4.9 / 1.45 / 1.35 / 0.25 / 28 | `src/physics.ts` |
 | `SPRINT_DRAIN` / `SPRINT_FILL` / `SPRINT_REST` | 0.6 / 0.28 a second / 0.5 s | `src/physics.ts` |
@@ -220,7 +223,7 @@ arrives.
 | `DEADZONE` / `TRIGGER` | 0.18 / 0.3 | `src/gamepad.ts` |
 | `DOUBLE_TAP_MS` / `STICK_PX` / `SWIPE_PX` / `SWIPE_MS` | 350 ms / 56 / 60 px / 130 ms | `src/controls.ts` |
 | `DELAY_MS` / `MAX_DELAY_MS` | 100 / 350 ms | `src/client.ts` |
-| Own lobster: `PULL` / `SNAP` / `LEAD_S` | 4 a second / 2.5 units / 0.08 s | `src/client.ts` |
+| Own player: `PULL` / `SNAP` / `LEAD_S` | 4 a second / 2.5 units / 0.08 s | `src/client.ts` |
 | Camera: `CAM_BACK` / `CAM_UP` / `CAM_FOLLOW` / fov; tall screens `TALL_UP` / `TALL_BACK` / `TALL_LOOK` / fov | 12 / 7 / 0.4 / 42°; 10.5 / 24 / 5 / 55° | `src/client.ts` |
 | Quality levels (pixels, shadows, palms, net strings, sparks) | Low 1×, none, 4, 8, 8; Medium 1.5×, 1024, 8, 12, 16; High 2×, 2048, 12, 16, 28 | `src/quality.ts` |
 | Auto steps down when frames average over `SLOW_FRAME_MS` across `CHECK_SECONDS` | 26 ms / 2.5 s | `src/quality.ts` |
@@ -248,10 +251,30 @@ arrives.
 
 ### Browser
 
-- **Three.js.** The court, hoops, lobsters, ball and beach are all built from shapes and canvas
+- **Three.js.** The court, hoops, people, ball and beach are all built from shapes and canvas
   pictures (`src/world.ts`, `src/models.ts`): a wooden floor with its lines, two hoops (the far
   one scenery) with string nets that swing on a make and rims that rattle on dunks and clanks,
   sand, a sea, palms and beach umbrellas.
+- **People** (`createPerson` in `src/models.ts`) are the basketball game's own copy of Bonk
+  Royale's cartoon person (from issue #279; the game began with lobsters), about 1.8 tall, built
+  from shapes, with legs that bend at the hips, knees and ankles and arms that turn at the
+  shoulders and bend at the elbows. The held ball sits at a point (`hands`) that moves with the
+  pose. Poses, set every frame from what they're doing:
+  - **Running:** legs striding with the knees bending, arms pumping opposite; **sprinting** leans
+    in harder and pumps the arms higher.
+  - **Dribbling:** crouched, the right hand low at the side following the ball up and down, the
+    other arm out to guard it.
+  - **Shooting:** while the meter fills they sink into their knees with the ball up over the
+    forehead; on release they spring up, arms reaching high, with a little hop and a flick.
+  - **Pass:** a chest pass, both hands punched forward with a step into it.
+  - **Jump (block):** both arms straight up and wide, knees tucked.
+  - **Steal:** a low lunge, the right hand swiping across from the side.
+  - **Spin move:** a full turn on one foot with the ball tucked at the chest.
+  - **Dunk:** rising with the ball high and one knee driving, then slamming it down.
+  - **On fire:** flames on both hands, always pointing up.
+  - **Game over** (behind the awards): the winners bounce with fists pumping in the air; the
+    losers bend over, hands on knees.
+  - Googly eyes rattle more when running, jumping and spinning.
 - **Quality** (`src/quality.ts`), like Bonk Royale's but simpler: Auto, Low, Medium, High on a
   button. Auto starts Low on Chromebooks and 2-core machines, Medium on phones and tablets, and
   High elsewhere, and steps down a level when frames are slow. The choice is saved on the device.
@@ -259,7 +282,7 @@ arrives.
 - **Spacing updates:** states are spaced by their `at` stamps and drawn 100 ms in the past
   (growing to 350 ms on a bumpy connection), gliding between them, including the match time that
   flights are drawn at.
-- **Your own lobster** moves straight away with the same `stepMove` as the server, and is pulled
+- **Your own player** moves straight away with the same `stepMove` as the server, and is pulled
   toward where the server has it (a little ahead, for the round trip), or snapped there if it's
   more than 2.5 off.
 - **Camera:** a broadcast view from the near sideline, up and back, sliding a little along the
@@ -270,6 +293,8 @@ arrives.
 
 ## Known issues
 
+- **The people's poses** were checked by typecheck only: look at each one from the game's camera
+  (dribbling hand and ball, the shot's crouch and release, the dunk, the steal swipe).
 - **Not play-tested by a person yet.** It was built without one: check the shooting meter's
   feel (`METER_PEAK`, the windows), how often shots fall, how good bots are (they score about 10–20
   points a minute between them in a simulated game), how often steals and blocks work, and the

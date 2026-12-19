@@ -4,8 +4,8 @@ import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import type { Cue } from './cues.ts';
-import { createBall, createLabel, createLobster, disposeAll, disposeShared } from './models.ts';
-import type { LobsterModel } from './models.ts';
+import { createBall, createLabel, createPerson, disposeAll, disposeShared } from './models.ts';
+import type { PersonModel } from './models.ts';
 import { DUNK_RANGE } from './match.ts';
 import { RUN_SPEED, speedFor, stepMove } from './physics.ts';
 import type { Mover } from './physics.ts';
@@ -17,7 +17,7 @@ import {
   angleTo, BALL_RADIUS, distToHoop, DUNK_PERFECT_WINDOW, DUNK_METER_SPAN, flightAt, MAX_HOLD, METER_PEAK, METER_SPAN, meterFill,
   PERFECT_WINDOW, READY_SECONDS, TEAM_COLORS, TEAM_NAMES, TICK_MS,
 } from './shared.ts';
-import type { Action, GameEvent, LobsterView, State, Team } from './shared.ts';
+import type { Action, GameEvent, HooperView, State, Team } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import { createWorld, SKY } from './world.ts';
 import './style.css';
@@ -29,10 +29,10 @@ const MAX_DELAY_MS = 350;
 /** The server ignores players who send too much, so space messages out. */
 const SEND_EVERY_MS = 50;
 const REPEAT_MS = 400;
-/** Your own lobster is pulled toward where the server has it at this rate a second, or snapped if this far off. */
+/** Your own player is pulled toward where the server has it at this rate a second, or snapped if this far off. */
 const PULL = 4;
 const SNAP = 2.5;
-/** How far ahead of the server's last word your lobster is guessed to be, in seconds (about the round trip). */
+/** How far ahead of the server's last word your player is guessed to be, in seconds (about the round trip). */
 const LEAD_S = 0.08;
 /** The broadcast camera: back from the near sideline, up, and how much it follows the ball along the court. */
 const CAM_BACK = 12;
@@ -64,12 +64,12 @@ const clockText = (s: number) => `${Math.floor(Math.ceil(s) / 60)}:${String(Math
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 interface Drawn {
-  model: LobsterModel;
+  model: PersonModel;
   label: THREE.Sprite | null;
   disc: THREE.Mesh;
 }
 
-interface Pose { x: number; z: number; y: number; yaw: number; vx: number; vz: number; act: LobsterView['act']; actT: number }
+interface Pose { x: number; z: number; y: number; yaw: number; vx: number; vz: number; act: HooperView['act']; actT: number }
 
 export const game: ClientGame<State, Action> = {
   mount({ root, me, players, send, audio, stats }) {
@@ -192,7 +192,7 @@ export const game: ClientGame<State, Action> = {
       let d = drawn.get(id);
       if (d) return d;
       const r = state.roster.find((q) => q.id === id)!;
-      const model = createLobster(TEAM_COLORS[r.team], r.color);
+      const model = createPerson(TEAM_COLORS[r.team], r.color, state.roster.indexOf(r));
       scene.add(model.root);
       const disc = new THREE.Mesh(
         new THREE.CircleGeometry(0.5, 24),
@@ -227,8 +227,8 @@ export const game: ClientGame<State, Action> = {
       const gap = Math.max(1, b.at - a.at);
       const t = a === b ? 1 : Math.min(1.2, Math.max(0, (when - a.at) / gap));
       const poses = new Map<string, Pose>();
-      for (const lb of b.state.lobsters) {
-        const la = a.state.lobsters.find((l) => l.id === lb.id) ?? lb;
+      for (const lb of b.state.hoopers) {
+        const la = a.state.hoopers.find((l) => l.id === lb.id) ?? lb;
         const jump = Math.hypot(la.x - lb.x, la.z - lb.z) > 3;
         const k = jump ? 1 : t;
         const sameAct = la.act === lb.act;
@@ -242,7 +242,7 @@ export const game: ClientGame<State, Action> = {
       return { poses, time: lerp(a.state.time, b.state.time, t), state: b.state };
     }
 
-    // --- Your own lobster, moved straight away ---
+    // --- Your own player, moved straight away ---
     let self: (Mover & { id: string }) | null = null;
     let sentMove: [number, number] = [0, 0];
     let sentSprint = false;
@@ -260,7 +260,7 @@ export const game: ClientGame<State, Action> = {
       bannerUntil = performance.now() + seconds * 1000;
     };
 
-    const mine = (state: State | null) => state?.lobsters.find((l) => l.id === state.you);
+    const mine = (state: State | null) => state?.hoopers.find((l) => l.id === state.you);
     const myTeam = (state: State | null): Team | undefined => state?.roster.find((r) => r.id === state.you)?.team;
     const holding = (state: State | null) => !!state && state.you !== null && state.ball.holder === state.you;
 
@@ -406,7 +406,7 @@ export const game: ClientGame<State, Action> = {
       const T = s.time;
       const ball = s.state.ball;
 
-      // Your lobster runs where you steer it, and is drawn there; the server's word pulls it in.
+      // Your player runs where you steer it, and is drawn there; the server's word pulls it in.
       const you = mine(state);
       const free = !!you && (state.phase === 'play' || state.phase === 'overtime') && !state.lineup && you.act !== 'dunk';
       if (you && free) {
@@ -437,7 +437,7 @@ export const game: ClientGame<State, Action> = {
         const pose = s.poses.get(r.id);
         if (!pose) continue;
         const d = drawnFor(r.id, s.state);
-        const view = s.state.lobsters.find((l) => l.id === r.id)!;
+        const view = s.state.hoopers.find((l) => l.id === r.id)!;
         let { x, z, yaw } = pose;
         let { vx, vz } = pose;
         if (self && r.id === self.id) {
@@ -452,10 +452,11 @@ export const game: ClientGame<State, Action> = {
         d.model.pose({
           run: Math.min(1.3, Math.hypot(vx, vz) / RUN_SPEED), act: pose.act, actT: pose.actT, time,
           holding: ball.holder === r.id, fire: view.fire > 0, dt,
+          mood: s.state.phase === 'done' && s.state.winner !== null ? (r.team === s.state.winner ? 1 : -1) : 0,
         });
         d.disc.position.set(x, 0.015, z);
         if (d.label) {
-          d.label.position.set(x, pose.y + 2.05, z);
+          d.label.position.set(x, pose.y + 2.2, z);
         }
         if (r.id === state.you) {
           youRing.visible = true;
@@ -515,8 +516,8 @@ export const game: ClientGame<State, Action> = {
       ballShadow.scale.setScalar(Math.max(0.4, 1.4 - by * 0.25));
 
       // Sparks behind a ball on fire.
-      const fireLobster = s.state.lobsters.find((l) => l.id === lastHolder);
-      const onFire = !!fireLobster && fireLobster.fire > 0 && (ball.holder === lastHolder || f?.kind === 'shot' || f?.kind === 'drop');
+      const fireHooper = s.state.hoopers.find((l) => l.id === lastHolder);
+      const onFire = !!fireHooper && fireHooper.fire > 0 && (ball.holder === lastHolder || f?.kind === 'shot' || f?.kind === 'drop');
       const sparkCount = SETTINGS[level].sparks;
       if (onFire) {
         const sp = sparks[sparkNext % sparkCount]!;
@@ -576,7 +577,7 @@ export const game: ClientGame<State, Action> = {
 
       renderer.render(scene, camera);
 
-      // The meter and sprint bar, beside your lobster on screen.
+      // The meter and sprint bar, beside your player on screen.
       const yourDrawn = state.you ? drawn.get(state.you) : undefined;
       if (yourDrawn) {
         yourDrawn.model.root.getWorldPosition(headPos);

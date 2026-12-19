@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import type { Act } from './shared.ts';
 import { BALL_RADIUS, RIM_RADIUS } from './shared.ts';
 
-/** Lobsters, the ball and the hoops, built from simple shapes. Everything faces +z. */
+/** People, the ball and the hoops, built from simple shapes. Everything faces +z. */
 
 const ball = new THREE.SphereGeometry(1, 16, 12);
 const rod = new THREE.CylinderGeometry(1, 1, 1, 10);
 const capsule = new THREE.CapsuleGeometry(1, 1, 4, 10);
+const cube = new THREE.BoxGeometry(1, 1, 1);
+const fireCone = new THREE.ConeGeometry(0.14, 0.5, 8);
+const flameTurn = new THREE.Quaternion();
 type Vec = [number, number, number];
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
@@ -46,7 +49,7 @@ function pivot(parent: THREE.Object3D, ...at: Vec): THREE.Group {
 export function disposeAll(root: THREE.Object3D) {
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (mesh.geometry && ![ball, rod, capsule].includes(mesh.geometry as never)) mesh.geometry.dispose();
+    if (mesh.geometry && ![ball, rod, capsule, cube, fireCone].includes(mesh.geometry as never)) mesh.geometry.dispose();
     const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
     for (const m of mats) {
       (m as THREE.MeshBasicMaterial).map?.dispose();
@@ -59,146 +62,323 @@ export function disposeShared() {
   ball.dispose();
   rod.dispose();
   capsule.dispose();
+  cube.dispose();
+  fireCone.dispose();
   for (const m of materials.values()) m.dispose();
   materials.clear();
 }
 
-export interface LobsterModel {
+export interface PersonModel {
   root: THREE.Group;
-  /** Where the ball sits when held, in the lobster's own space. */
+  /** Where the ball sits when held, in the person's own space. It moves with the pose: by the dribbling hand, or at the chest. */
   hands: THREE.Object3D;
-  /** Set every frame. `run` is 0 standing to 1 flat out; `time` is in seconds. */
-  pose(p: { run: number; act: Act; actT: number; time: number; holding: boolean; fire: boolean; dt: number }): void;
+  /**
+   * Set every frame. `run` is 0 standing to 1 flat out (more when sprinting); `time` is in
+   * seconds; `mood` is 1 cheering a win, -1 down after a loss, 0 while playing.
+   */
+  pose(p: { run: number; act: Act; actT: number; time: number; holding: boolean; fire: boolean; mood: number; dt: number }): void;
+}
+
+const SKIN = [0xf2c9a1, 0x8d5a3b, 0xd9a272, 0x5f3b28, 0xffdcc0, 0xb97a50];
+const HAIR = [0x2a1a10, 0x111111, 0x6b3a1e, 0xd8b04a, 0x3b2416, 0xa0461d];
+
+/** A googly eye. Its pupil rolls around inside and settles at the bottom, like a real one. */
+function googlyEye(head: THREE.Object3D, x: number) {
+  const r = 0.05;
+  const eye = pivot(head, x, 0.035, 0.12);
+  part(eye, ball, paint(0xffffff, 0.15), [0, 0, 0], [r, r, r * 0.55]);
+  const pupil = part(eye, ball, paint(0x111111, 0.2), [0, -r * 0.45, r * 0.42], [r * 0.5, r * 0.5, r * 0.2]);
+  const at = new THREE.Vector2(0, -0.45);
+  const speed = new THREE.Vector2();
+  return (dt: number, shake: number) => {
+    // Pulled down, slowed by friction, and knocked about by running and jumping.
+    speed.y -= 9 * dt;
+    speed.x += (Math.random() - 0.5) * shake * dt * 60;
+    speed.y += (Math.random() - 0.45) * shake * dt * 60;
+    speed.multiplyScalar(Math.exp(-3 * dt));
+    at.addScaledVector(speed, dt);
+    if (at.length() > 0.55) {
+      at.setLength(0.55);
+      // Bounce off the rim, losing most of the speed.
+      const out = at.clone().normalize();
+      speed.addScaledVector(out, -1.6 * speed.dot(out));
+    }
+    pupil.position.set(at.x * r, at.y * r, r * 0.42);
+  };
+}
+
+/** A hairdo, different for each person, under a headband in their own colour. */
+function hair(head: THREE.Object3D, look: number, trim: THREE.Material) {
+  const h = paint(HAIR[look % HAIR.length]!, 0.85);
+  switch (look % 5) {
+    case 1:
+      // A big round afro.
+      part(head, ball, h, [0, 0.08, -0.03], [0.22, 0.2, 0.21]);
+      break;
+    case 2:
+      // A ponytail.
+      part(head, ball, h, [0, 0.05, -0.02], [0.158, 0.15, 0.16]);
+      part(head, capsule, h, [0, -0.02, -0.2], [0.045, 0.1, 0.045], [0.5, 0, 0]);
+      break;
+    case 3:
+      // A bun on top.
+      part(head, ball, h, [0, 0.05, -0.02], [0.158, 0.15, 0.16]);
+      part(head, ball, h, [0, 0.19, -0.04], [0.07, 0.065, 0.07]);
+      break;
+    case 4:
+      // A buzz cut.
+      part(head, ball, h, [0, 0.035, -0.015], [0.153, 0.15, 0.158]);
+      break;
+    default:
+      // Short and spiky.
+      part(head, ball, h, [0, 0.05, -0.02], [0.158, 0.15, 0.16]);
+      for (const [x, z] of [[-0.06, 0.04], [0.05, 0.05], [0, -0.04]]) part(head, ball, h, [x!, 0.15, z!], [0.05, 0.05, 0.05]);
+  }
+  part(head, rod, trim, [0, 0.06, 0], [0.165, 0.04, 0.17]);
 }
 
 /**
- * A lobster standing up on its tail end, about 1.5 tall: a shell in its team's colour and big
- * claws, headband and antennae in its own colour, so you can tell people apart.
+ * A cartoon person about 1.8 tall, in their team's kit (jersey, shorts) with their own colour as
+ * the trim: the jersey's collar, chest stripe and number, the shorts' stripes, a headband,
+ * wristbands and the shoes' stripes, so you can tell people apart. `look` picks the skin and hair.
  */
-export function createLobster(teamColor: string, trim: string): LobsterModel {
+export function createPerson(teamColor: string, trim: string, look: number): PersonModel {
   const root = new THREE.Group();
-  const body = pivot(root, 0, 0, 0);
-  const shell = paint(teamColor, 0.45);
-  const dark = paint(new THREE.Color(teamColor).multiplyScalar(0.6), 0.55);
-  const mine = paint(trim, 0.4);
-  const white = paint(0xffffff, 0.3);
-  const black = paint(0x111111, 0.3);
+  const kit = paint(teamColor, 0.55);
+  const mine = paint(trim, 0.45);
+  const skin = paint(SKIN[look % SKIN.length]!, 0.6);
+  const shoe = paint(0xf4f4f4, 0.5);
+  const sole = paint(0x222222, 0.8);
 
-  // Tail fan behind, curled on the floor, then the body, a jersey band and the head.
-  for (let i = 0; i < 3; i++) part(body, ball, dark, [0, 0.18 + i * 0.05, -0.28 - i * 0.14], [0.2 - i * 0.03, 0.08, 0.12]);
-  part(body, ball, mine, [0, 0.14, -0.72], [0.26, 0.04, 0.14]);
-  part(body, capsule, shell, [0, 0.82, 0], [0.27, 0.32, 0.23]);
-  part(body, rod, mine, [0, 0.66, 0], [0.29, 0.08, 0.25]);
-  for (const y of [0.78, 0.92, 1.04]) part(body, rod, dark, [0, y, -0.02], [0.275, 0.02, 0.235]);
-  const head = pivot(body, 0, 1.28, 0.02);
-  part(head, ball, shell, [0, 0, 0], [0.24, 0.22, 0.26]);
-  part(head, rod, mine, [0, 0.07, 0], [0.245, 0.06, 0.265]);
-  part(head, ball, dark, [0, -0.05, 0.22], [0.08, 0.06, 0.08]);
-  for (const side of [-1, 1]) {
-    part(head, rod, shell, [side * 0.09, 0.2, 0.12], [0.025, 0.16, 0.025], [0.3, 0, side * 0.2]);
-    part(head, ball, white, [side * 0.11, 0.29, 0.15], [0.06, 0.06, 0.06]);
-    part(head, ball, black, [side * 0.115, 0.3, 0.2], [0.028, 0.028, 0.028]);
-    // Long antennae sweeping back.
-    part(head, rod, mine, [side * 0.06, 0.32, -0.08], [0.012, 0.6, 0.012], [-0.9, 0, side * 0.25]);
-  }
+  // Everything, turned for the spin move and lifted for hops and crouches.
+  const whole = pivot(root, 0, 0, 0);
 
-  // Legs: two to stand on, and little ones along the belly.
   const legs = [-1, 1].map((side) => {
-    const leg = pivot(body, side * 0.12, 0.5, 0.02);
-    part(leg, capsule, dark, [0, -0.22, 0], [0.07, 0.2, 0.07]);
-    part(leg, ball, dark, [0, -0.46, 0.06], [0.09, 0.05, 0.14]);
-    return leg;
+    const hip = pivot(whole, side * 0.11, 0.9, 0);
+    part(hip, capsule, skin, [0, -0.24, 0], [0.075, 0.2, 0.075]);
+    const knee = pivot(hip, 0, -0.42, 0);
+    part(knee, capsule, skin, [0, -0.2, 0], [0.065, 0.17, 0.065]);
+    // A sock and a sneaker with a stripe of their colour.
+    part(knee, rod, paint(0xffffff, 0.8), [0, -0.32, 0], [0.07, 0.1, 0.07]);
+    const ankle = pivot(knee, 0, -0.4, 0);
+    part(ankle, cube, shoe, [0, -0.02, 0.05], [0.13, 0.09, 0.26]);
+    part(ankle, cube, sole, [0, -0.065, 0.05], [0.14, 0.03, 0.28]);
+    part(ankle, cube, mine, [side * 0.066, -0.015, 0.05], [0.01, 0.035, 0.16]);
+    return { hip, knee, ankle, side };
   });
-  for (const side of [-1, 1]) for (const y of [0.7, 0.82]) part(body, rod, dark, [side * 0.2, y, 0.16], [0.015, 0.16, 0.015], [0.6, 0, side * 0.6]);
 
-  // Arms with big claws. The ball is held in front, between them.
-  const arms = [-1, 1].map((side) => {
-    const arm = pivot(body, side * 0.3, 1.02, 0.05);
-    part(arm, capsule, shell, [0, -0.04, 0.16], [0.06, 0.14, 0.06], [Math.PI / 2, 0, 0]);
-    const claw = pivot(arm, 0, -0.02, 0.4);
-    part(claw, ball, mine, [0, 0, 0.06], [0.13, 0.1, 0.17]);
-    const pincer = pivot(claw, side * -0.04, 0.03, 0.14);
-    part(pincer, ball, mine, [0, 0, 0.08], [0.05, 0.04, 0.12]);
-    return { arm, claw, pincer, side };
-  });
-  const hands = pivot(body, 0, 0.95, 0.5);
+  // Leans from the hips.
+  const torso = pivot(whole, 0, 0.9, 0);
+  // Baggy shorts with a stripe down each side.
+  part(torso, capsule, kit, [0, 0.0, 0], [0.21, 0.1, 0.15]);
+  for (const side of [-1, 1]) {
+    part(torso, rod, kit, [side * 0.11, -0.14, 0], [0.1, 0.2, 0.1]);
+    part(torso, cube, mine, [side * 0.205, -0.1, 0], [0.012, 0.28, 0.05]);
+  }
+  // A sleeveless jersey: trim at the collar and arm holes, a stripe and a big number on the front.
+  part(torso, capsule, kit, [0, 0.32, 0], [0.21, 0.2, 0.15]);
+  part(torso, rod, mine, [0, 0.52, 0], [0.11, 0.03, 0.09]);
+  part(torso, cube, mine, [0, 0.43, 0.145], [0.3, 0.035, 0.02]);
+  part(torso, cube, mine, [0, 0.28, 0.15], [0.03, 0.16, 0.02]);
+  part(torso, cube, mine, [0, 0.355, 0.15], [0.07, 0.025, 0.02]);
+  part(torso, cube, mine, [0, 0.205, 0.15], [0.08, 0.025, 0.02]);
+  part(torso, rod, skin, [0, 0.58, 0], [0.06, 0.1, 0.06]);
 
-  // Flames for being on fire, on the claws.
+  const head = pivot(torso, 0, 0.72, 0);
+  part(head, ball, skin, [0, 0, 0], [0.15, 0.17, 0.155]);
+  part(head, ball, skin, [0, -0.025, 0.155], [0.03, 0.035, 0.03]);
+  for (const side of [-1, 1]) part(head, ball, skin, [side * 0.15, 0, 0], [0.025, 0.045, 0.03]);
+  // A big goofy grin.
+  part(head, ball, paint(0x5a1f1f, 0.6), [0, -0.085, 0.12], [0.06, 0.022, 0.03]);
+  const eyes = [googlyEye(head, -0.06), googlyEye(head, 0.06)];
+  hair(head, look, mine);
+
+  // Arms: each turns at its shoulder (toward where it points, then up and down) and bends at the elbow.
   const fireMat = new THREE.MeshBasicMaterial({ color: 0xffa21f, transparent: true, opacity: 0.85, depthWrite: false });
   const fireCore = new THREE.MeshBasicMaterial({ color: 0xfff1a0, transparent: true, opacity: 0.9, depthWrite: false });
-  const cone = new THREE.ConeGeometry(0.12, 0.42, 8);
-  const flames = arms.map((a) => {
-    const f = new THREE.Mesh(cone, fireMat);
-    f.position.set(0, 0.2, 0.06);
-    const core = new THREE.Mesh(cone, fireCore);
+  const arms = [-1, 1].map((side) => {
+    const shoulder = pivot(torso, side * 0.25, 0.48, 0);
+    shoulder.rotation.order = 'YXZ';
+    part(shoulder, ball, kit, [0, 0, 0], [0.08, 0.06, 0.08]);
+    part(shoulder, capsule, skin, [0, -0.13, 0], [0.055, 0.1, 0.055]);
+    const elbow = pivot(shoulder, 0, -0.27, 0);
+    part(elbow, capsule, skin, [0, -0.11, 0], [0.05, 0.09, 0.05]);
+    part(elbow, rod, mine, [0, -0.19, 0], [0.058, 0.06, 0.058]);
+    const hand = pivot(elbow, 0, -0.27, 0);
+    part(hand, ball, skin, [0, 0, 0], [0.058, 0.064, 0.05]);
+    // Flames for being on fire, on the hands.
+    const flame = new THREE.Group();
+    const f = new THREE.Mesh(fireCone, fireMat);
+    f.position.set(0, 0.16, 0);
+    const core = new THREE.Mesh(fireCone, fireCore);
     core.scale.setScalar(0.5);
-    core.position.set(0, 0.12, 0.06);
-    const holder = new THREE.Group();
-    holder.add(f, core);
-    holder.visible = false;
-    a.claw.add(holder);
-    return holder;
+    core.position.set(0, 0.08, 0);
+    flame.add(f, core);
+    flame.visible = false;
+    hand.add(flame);
+    return { shoulder, elbow, hand, flame, side };
   });
+  // Its right hand (on the -x side, facing +z) dribbles and steals; the other guards.
+  const [right, left] = arms as [typeof arms[0], typeof arms[0]];
+  const hands = pivot(whole, 0, 1.15, 0.38);
 
   let phase = 0;
   return {
     root,
     hands,
-    pose({ run, act, actT, time, holding, fire, dt }) {
+    pose({ run, act, actT, time, holding, fire, mood, dt }) {
       phase += dt * (4 + run * 9);
-      const stride = Math.sin(phase) * 0.7 * run;
-      legs[0]!.rotation.x = stride;
-      legs[1]!.rotation.x = -stride;
-      body.position.y = Math.abs(Math.cos(phase)) * 0.06 * run;
-      body.rotation.x = run * 0.15;
-      body.rotation.y = 0;
-      head.rotation.x = -run * 0.1;
-      const snap = 0.25 + 0.2 * Math.sin(time * 3);
-      for (const a of arms) {
-        a.arm.rotation.set(-0.2 - run * Math.sin(phase + (a.side > 0 ? 0 : Math.PI)) * 0.35, 0, 0);
-        a.pincer.rotation.x = snap;
-      }
-      if (holding && act === 'none') {
-        // Dribbling with one claw.
-        arms[1]!.arm.rotation.x = 0.25 + Math.abs(Math.sin(time * 7)) * 0.4;
-      }
       const u = (s: number) => Math.min(1, actT / s);
+      const ease = (k: number) => k * k * (3 - 2 * k);
+      const sprint = Math.max(0, Math.min(1, (run - 1) / 0.3));
+      // Arms: forward/up (`up`, 0 hanging, π straight up), out to the side (`out`), swung round (`swing`), elbow bend.
+      const arm = (a: typeof right, up: number, out: number, bend: number, swing = 0) => {
+        a.shoulder.rotation.set(-up, swing * a.side, out * a.side);
+        a.elbow.rotation.x = -bend;
+      };
+      // Legs: forward swing at the hip (negative is back), knee bend, foot tip.
+      const leg = (l: typeof legs[0], hip: number, knee: number, foot = 0) => {
+        l.hip.rotation.set(-hip, 0, 0);
+        l.knee.rotation.x = knee;
+        l.ankle.rotation.x = foot + (hip - knee) * 0.6;
+      };
+      // Bending the knees lowers everyone by about this much a radian.
+      const crouch = (k: number) => k * 0.11;
+
+      // Running: legs and arms swinging opposite, a bob, and leaning in harder to sprint.
+      legs.forEach((l, i) => {
+        const p = phase + (i ? Math.PI : 0);
+        leg(l, Math.sin(p) * 0.8 * run, run * (0.25 + 0.9 * Math.max(0, -Math.cos(p))) + 0.08);
+      });
+      arms.forEach((a, i) => {
+        const p = phase + (i ? 0 : Math.PI);
+        arm(a, Math.sin(p) * (0.5 + 0.4 * sprint) * run + 0.1, 0.12, 0.3 + run * (0.9 + 0.3 * sprint));
+      });
+      whole.position.y = Math.abs(Math.cos(phase)) * 0.06 * run - crouch(0.08 + run * 0.3);
+      whole.rotation.y = 0;
+      torso.rotation.set(run * 0.12 + sprint * 0.22, 0, Math.sin(phase) * 0.04 * run);
+      head.rotation.set(-run * 0.1 - sprint * 0.18, 0, 0);
+      hands.position.set(0, 1.15, 0.38);
+      let shake = run * 0.8;
+
+      if (holding && act === 'none') {
+        // Dribbling with the right hand, low and to the side, its hand following the ball up and
+        // down; the other arm out to guard it.
+        const bounce = Math.abs(Math.sin(time * 7));
+        arm(right, 0.35 + bounce * 0.3, 0.15, 0.4 + bounce * 0.5);
+        arm(left, 0.9, 0.5, 0.5);
+        torso.rotation.x += 0.15;
+        whole.position.y -= crouch(0.4);
+        legs.forEach((l) => { l.knee.rotation.x += 0.4; l.hip.rotation.x -= 0.2; });
+        hands.position.set(-0.3, 0.85, 0.42);
+      }
       switch (act) {
-        case 'windup':
-          for (const a of arms) a.arm.rotation.x = -2.5;
-          body.rotation.x = -0.1;
-          break;
-        case 'shoot': {
-          const k = u(0.4);
-          for (const a of arms) a.arm.rotation.x = -2.5 + k * 1.3;
+        case 'windup': {
+          // Sinking into the knees as the meter fills, the ball up over the forehead.
+          const k = Math.min(1, actT / 0.6);
+          legs.forEach((l) => leg(l, 0.3 + k * 0.4, 0.5 + k * 0.8));
+          whole.position.y = -crouch(0.5 + k * 0.8);
+          torso.rotation.set(0.05, 0, 0);
+          for (const a of arms) arm(a, 2.6, -0.13, 0.6);
+          head.rotation.set(-0.25, 0, 0);
           break;
         }
-        case 'dunk':
-          for (const a of arms) a.arm.rotation.x = -2.9 + u(0.6) * 1.2;
-          body.rotation.x = 0.3;
+        case 'shoot': {
+          // Springing up out of the crouch, arms reaching up and the wrists flicking through.
+          const k = ease(u(0.15));
+          const hop = Math.sin(Math.PI * u(0.4)) * 0.14;
+          legs.forEach((l) => leg(l, 0.7 * (1 - k), 1.3 * (1 - k) + 0.05, 0.4 * k));
+          whole.position.y = -crouch(1.3 * (1 - k)) + hop;
+          torso.rotation.set(0, 0, 0);
+          for (const a of arms) arm(a, 2.6 + 0.2 * k, -0.13, 0.6 * (1 - k) + 0.25 * u(0.4));
+          head.rotation.set(-0.3, 0, 0);
           break;
+        }
+        case 'dunk': {
+          // Rising with the ball up high and one knee driving, then slamming it down through the rim.
+          const k = u(0.6);
+          const slam = ease(Math.max(0, Math.min(1, (k - 0.4) / 0.25)));
+          leg(legs[0]!, 1.2 - slam * 0.6, 1.5 - slam * 0.6);
+          leg(legs[1]!, -0.3, 0.7);
+          torso.rotation.set(0.15 + slam * 0.3, 0, 0);
+          for (const a of arms) arm(a, 3.0 - slam * 1.5, -0.1, 0.4 - slam * 0.3);
+          head.rotation.set(-0.3 + slam * 0.3, 0, 0);
+          whole.position.y = 0;
+          shake = 2;
+          break;
+        }
         case 'jump':
-          for (const a of arms) {
-            a.arm.rotation.x = -2.7;
-            a.arm.rotation.z = a.side * 0.3;
-          }
+          // Up to block: both arms reaching high and wide, knees tucked.
+          for (const a of arms) arm(a, 3.0, 0.3, 0.05);
+          legs.forEach((l) => leg(l, 0.4, 0.9, 0.3));
+          torso.rotation.set(-0.05, 0, 0);
+          head.rotation.set(-0.35, 0, 0);
+          whole.position.y = 0;
+          shake = 2;
           break;
-        case 'pass':
-          for (const a of arms) a.arm.rotation.x = -1.4 + u(0.3) * 1.0;
+        case 'pass': {
+          // A chest pass: both hands punched out in front, with a step into it.
+          const k = ease(u(0.2));
+          for (const a of arms) arm(a, 1.1 + k * 0.45, -0.3, 1.6 - k * 1.5);
+          leg(legs[0]!, 0.5 * k, 0.4);
+          leg(legs[1]!, -0.3 * k, 0.3);
+          torso.rotation.set(0.1 + k * 0.15, 0, 0);
+          hands.position.set(0, 1.15, 0.3 + k * 0.25);
           break;
-        case 'steal':
-          arms[1]!.arm.rotation.set(-0.6, Math.sin(u(0.3) * Math.PI) * -1.2, 0);
-          arms[1]!.pincer.rotation.x = 0.6;
+        }
+        case 'steal': {
+          // Low and lunging, the right hand swiping across from the side.
+          const k = ease(u(0.3));
+          arm(right, 1.5, 0, 0.15, 0.9 - k * 1.6);
+          arm(left, 0.6, 0.4, 0.6, 0);
+          leg(legs[0]!, 0.6, 0.9);
+          leg(legs[1]!, -0.4, 0.5);
+          torso.rotation.set(0.4, 0, 0);
+          whole.position.y = -crouch(0.9);
+          head.rotation.set(-0.3, 0, 0);
           break;
+        }
         case 'spin':
-          body.rotation.y = u(0.5) * Math.PI * 2;
+          // A full turn on one foot, the ball tucked in at the chest.
+          whole.rotation.y = ease(u(0.5)) * Math.PI * 2;
+          for (const a of arms) arm(a, 0.7, -0.35, 1.7);
+          leg(legs[1]!, 0.1, 0.3);
+          leg(legs[0]!, 0.5, 1.2);
+          torso.rotation.set(0.1, 0, 0);
+          hands.position.set(0, 1.15, 0.3);
+          shake = 3;
           break;
         default:
       }
-      if (act !== 'jump') for (const a of arms) a.arm.rotation.z = 0;
-      flames.forEach((f, i) => {
-        f.visible = fire;
-        if (fire) f.scale.set(1, 0.8 + 0.35 * Math.sin(time * 23 + i), 1);
+
+      if (mood > 0) {
+        // Won: bouncing on the spot with both fists pumping in the air.
+        const beat = Math.abs(Math.sin(time * 6));
+        whole.position.y = beat * 0.16;
+        legs.forEach((l) => leg(l, 0.2 * (1 - beat), 0.4 * (1 - beat), 0.3 * beat));
+        arms.forEach((a, i) => arm(a, 2.6 + 0.3 * Math.sin(time * 6 + i * Math.PI), 0.35, 0.5));
+        torso.rotation.set(-0.1, 0, 0);
+        head.rotation.set(-0.3, 0, 0.15 * Math.sin(time * 3));
+        shake = 2;
+      } else if (mood < 0) {
+        // Lost: bent over with hands on the knees, head down.
+        legs.forEach((l) => leg(l, 0.35, 0.55));
+        whole.position.y = -crouch(0.55);
+        torso.rotation.set(0.75, 0, 0);
+        for (const a of arms) arm(a, 0.75, 0.12, 0.1);
+        head.rotation.set(0.25, 0, 0);
+        shake = 0;
+      }
+
+      for (const eye of eyes) eye(dt, shake);
+      arms.forEach((a, i) => {
+        a.flame.visible = fire;
+        // The flames point up the way the world does, however the hand is turned.
+        if (fire) {
+          a.flame.scale.set(1, 0.8 + 0.35 * Math.sin(time * 23 + i), 1);
+          a.hand.getWorldQuaternion(flameTurn).invert();
+          a.flame.quaternion.copy(flameTurn);
+        }
       });
     },
   };
@@ -290,7 +470,7 @@ export function createHoop(rimY: number, netDetail: number): HoopModel {
   };
 }
 
-/** A name that floats over a lobster's head and stays the same size on screen. */
+/** A name that floats over a person's head and stays the same size on screen. */
 export function createLabel(text: string, color: string): THREE.Sprite {
   if (typeof document === 'undefined') return new THREE.Sprite();
   const canvas = document.createElement('canvas');

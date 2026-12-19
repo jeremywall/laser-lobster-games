@@ -4,11 +4,11 @@ import type { Mover } from './physics.ts';
 import { makeChance, timing } from './shot.ts';
 import {
   BALL_RADIUS, beyondArc, CENTRE, distToHoop, DONE_SECONDS, flightAt, HALF_LENGTH, HALF_WIDTH, HOOP, inBounds,
-  LINEUP_Z, LOBSTER_RADIUS, MAX_HOLD, OVERTIME_LINEUP_SECONDS, OVERTIME_SECONDS, PLAY_SECONDS, READY_SECONDS,
+  LINEUP_Z, BODY_RADIUS, MAX_HOLD, OVERTIME_LINEUP_SECONDS, OVERTIME_SECONDS, PLAY_SECONDS, READY_SECONDS,
   RIM_RADIUS, RIM_Y, SHOT_CLOCK, TICK_S, TOP_OF_KEY,
 } from './shared.ts';
 import type {
-  Act, Award, BallView, EventKind, Flight, GameEvent, LobsterView, RosterEntry, State, Stats, Team,
+  Act, Award, BallView, EventKind, Flight, GameEvent, HooperView, RosterEntry, State, Stats, Team,
 } from './shared.ts';
 import { makeTeams } from './teams.ts';
 
@@ -41,18 +41,18 @@ export const INTERCEPT_CLEAR = 1.4;
 /** A shot can be blocked for this long after it's let go (a dunk, all the way), by a defender this close in the air. */
 export const BLOCK_WINDOW = 0.3;
 export const BLOCK_REACH = 1.0;
-/** How high a defender's feet must be off the floor to block, and how far their claws reach above them. */
+/** How high a defender's feet must be off the floor to block, and how far their hands reach above them. */
 export const BLOCK_HEIGHT = 0.45;
-export const CLAW_REACH = 2.3;
-/** Lobsters pick up a loose ball this close, if it's low enough to reach. */
+export const HAND_REACH = 2.3;
+/** Players pick up a loose ball this close, if it's low enough to reach. */
 export const PICKUP_RANGE = 0.8;
 /** After a score, the ball is dead this long, then waits at the top of the key. */
 export const INBOUND_DELAY = 1.3;
-/** A ball waiting for a team is handed to its nearest lobster after this long. */
+/** A ball waiting for a team is handed to its nearest player after this long. */
 export const RESERVE_GIVE = 3;
 /** A pass and its catch within this long of a made shot is an assist. */
 export const ASSIST_SECONDS = 5;
-/** After losing the ball, a lobster can't grab it back for this long. */
+/** After losing the ball, a player can't grab it back for this long. */
 export const FUMBLE_SECONDS = 0.5;
 
 export interface MatchOptions {
@@ -64,7 +64,7 @@ export interface MatchOptions {
   shots?: 'normal' | 'make' | 'miss';
 }
 
-interface Lobster extends LobsterView, Mover {
+interface Hooper extends HooperView, Mover {
   team: Team;
   move: [number, number];
   sprintHeld: boolean;
@@ -114,7 +114,7 @@ export class Match {
   cleared = false;
   score: [number, number] = [0, 0];
   readonly roster: RosterEntry[];
-  readonly lobsters: Lobster[];
+  readonly hoopers: Hooper[];
   ball: BallView = { holder: null, flight: null, x: CENTRE.x, z: CENTRE.z, restAt: 0, reserved: null };
   /** Nobody can pick it up: it's just gone in, or we're lining up. */
   dead = true;
@@ -144,7 +144,7 @@ export class Match {
     this.shots = options.shots ?? 'normal';
     this.keepOnFire = options.onFire ?? null;
     this.roster = makeTeams(players, options.teamSize);
-    this.lobsters = this.roster.map((r) => ({
+    this.hoopers = this.roster.map((r) => ({
       id: r.id, team: r.team, x: 0, z: 0, y: 0, vx: 0, vz: 0, yaw: 0, act: 'none', actT: 0, dunk: false,
       fire: r.id === options.onFire ? FIRE_SECONDS : 0, sprint: 1, sprintRest: 0, owner: r.bot ? null : r.id,
       move: [0, 0], sprintHeld: false, stealCd: 0, spinCd: 0, jumpCd: 0, noGrab: 0, streak: 0,
@@ -156,17 +156,17 @@ export class Match {
 
   // --- Looking things up ---
 
-  lobster(id: string | null | undefined): Lobster | undefined {
-    return id ? this.lobsters.find((l) => l.id === id) : undefined;
+  hooper(id: string | null | undefined): Hooper | undefined {
+    return id ? this.hoopers.find((l) => l.id === id) : undefined;
   }
 
-  /** The lobster this person steers. */
-  controlled(playerId: string): Lobster | undefined {
-    return this.lobsters.find((l) => l.owner === playerId);
+  /** The player this person steers. */
+  controlled(playerId: string): Hooper | undefined {
+    return this.hoopers.find((l) => l.owner === playerId);
   }
 
-  get holder(): Lobster | undefined {
-    return this.lobster(this.ball.holder);
+  get holder(): Hooper | undefined {
+    return this.hooper(this.ball.holder);
   }
 
   get active(): boolean {
@@ -184,7 +184,7 @@ export class Match {
 
   /** Where a flight ends: a pass ends at whoever it's to, wherever they've gone. */
   private flightEnd(f: Flight): [number, number, number] {
-    const t = f.target ? this.lobster(f.target) : undefined;
+    const t = f.target ? this.hooper(f.target) : undefined;
     return t ? [t.x, 1 + t.y, t.z] : f.to;
   }
 
@@ -197,7 +197,7 @@ export class Match {
 
   /** Where they want to go, in court units: [x, z], each -1 to 1. */
   input(id: string, mx: number, mz: number, sprint: boolean): void {
-    const l = this.lobster(id);
+    const l = this.hooper(id);
     if (!l) return;
     const clamp = (v: number) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
     l.move = [clamp(mx), clamp(mz)];
@@ -206,7 +206,7 @@ export class Match {
 
   /** Shoot (with the ball) or jump (without). */
   primary(id: string): void {
-    const l = this.lobster(id);
+    const l = this.hooper(id);
     if (!l || !this.active || this.expired) return;
     if (this.ball.holder === l.id) {
       if (l.act === 'windup' || l.act === 'dunk' || l.act === 'shoot') return;
@@ -228,14 +228,14 @@ export class Match {
 
   /** Shoot was let go after `hold` seconds (timed in the browser, or by a bot). */
   release(id: string, hold: number): void {
-    const l = this.lobster(id);
+    const l = this.hooper(id);
     if (!l || l.act !== 'windup' || this.ball.holder !== l.id || !Number.isFinite(hold)) return;
     this.shoot(l, Math.max(0, Math.min(MAX_HOLD, hold)));
   }
 
   /** Pass (with the ball) or steal (without). */
   secondary(id: string): void {
-    const l = this.lobster(id);
+    const l = this.hooper(id);
     if (!l || !this.active) return;
     if (this.ball.holder === l.id) {
       if (l.act === 'windup' || l.act === 'dunk' || l.act === 'shoot' || this.expired) return;
@@ -269,15 +269,15 @@ export class Match {
 
   /** A pass to one teammate in particular (bots pick who). */
   secondaryTo(id: string, targetId: string): void {
-    const l = this.lobster(id);
-    const t = this.lobster(targetId);
+    const l = this.hooper(id);
+    const t = this.hooper(targetId);
     if (!l || !t || t === l || t.team !== l.team || !this.active || this.expired || this.ball.holder !== l.id) return;
     if (l.act === 'windup' || l.act === 'dunk' || l.act === 'shoot') return;
     this.pass(l, t);
   }
 
   spin(id: string): void {
-    const l = this.lobster(id);
+    const l = this.hooper(id);
     if (!l || !this.active || this.ball.holder !== l.id || l.spinCd > 0) return;
     if (l.act === 'windup' || l.act === 'dunk' || l.act === 'shoot') return;
     this.setAct(l, 'spin');
@@ -285,12 +285,12 @@ export class Match {
     this.event('spin', { who: l.id });
   }
 
-  /** On defence, a person takes over the bot teammate nearest the ball, and a bot takes their lobster. */
+  /** On defence, a person takes over the bot teammate nearest the ball, and a bot takes their player. */
   switchTo(playerId: string): void {
     const me = this.controlled(playerId);
     if (!me || !this.active || me.team === this.offense) return;
     const [bx, , bz] = this.ballAt();
-    const next = this.lobsters
+    const next = this.hoopers
       .filter((l) => l.team === me.team && l.owner === null && l !== me)
       .sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz))[0];
     if (!next) return;
@@ -302,9 +302,9 @@ export class Match {
     me.sprintHeld = false;
   }
 
-  /** Someone left: a bot plays their lobster from now on. */
+  /** Someone left: a bot plays their player from now on. */
   leave(playerId: string): void {
-    for (const l of this.lobsters) {
+    for (const l of this.hoopers) {
       if (l.owner === playerId) {
         l.owner = null;
         l.move = [0, 0];
@@ -315,16 +315,16 @@ export class Match {
 
   // --- The rules ---
 
-  private setAct(l: Lobster, act: Act) {
+  private setAct(l: Hooper, act: Act) {
     l.act = act;
     l.actT = 0;
     if (act !== 'windup') l.dunk = false;
   }
 
   /** The teammate a pass goes to: the one you're facing, or else the nearest. */
-  passTarget(l: Lobster): Lobster | undefined {
-    const mates = this.lobsters.filter((m) => m.team === l.team && m !== l);
-    let best: Lobster | undefined;
+  passTarget(l: Hooper): Hooper | undefined {
+    const mates = this.hoopers.filter((m) => m.team === l.team && m !== l);
+    let best: Hooper | undefined;
     let bestScore = -Infinity;
     for (const m of mates) {
       const d = Math.hypot(m.x - l.x, m.z - l.z);
@@ -338,7 +338,7 @@ export class Match {
     return best;
   }
 
-  pass(from: Lobster, to: Lobster): void {
+  pass(from: Hooper, to: Hooper): void {
     const d = Math.hypot(to.x - from.x, to.z - from.z);
     this.ball.holder = null;
     this.ball.flight = {
@@ -351,17 +351,17 @@ export class Match {
     this.event('pass', { who: from.id });
   }
 
-  private handsOf(l: Lobster): [number, number, number] {
+  private handsOf(l: Hooper): [number, number, number] {
     return [round2(l.x + Math.sin(l.yaw) * 0.45), round2(1 + l.y), round2(l.z + Math.cos(l.yaw) * 0.45)];
   }
 
-  private nearestDefender(l: Lobster): number {
+  private nearestDefender(l: Hooper): number {
     let best = Infinity;
-    for (const o of this.lobsters) if (o.team !== l.team) best = Math.min(best, Math.hypot(o.x - l.x, o.z - l.z));
+    for (const o of this.hoopers) if (o.team !== l.team) best = Math.min(best, Math.hypot(o.x - l.x, o.z - l.z));
     return best;
   }
 
-  private shoot(l: Lobster, hold: number) {
+  private shoot(l: Hooper, hold: number) {
     const dist = distToHoop(l.x, l.z);
     const dunk = l.dunk;
     const { quality, perfect } = timing(hold, dunk);
@@ -388,7 +388,7 @@ export class Match {
       this.ball.flight = {
         kind: 'shot', from: this.handsOf(l), to, start: this.time + 0.2, lasts: 0.15, peak: 0.1, make, dunk: true,
       };
-      // A dunk's ball rises with the lobster first: start the flight from up at the rim.
+      // A dunk's ball rises with the dunker first: start the flight from up at the rim.
       this.ball.flight.from = [round2(l.dunkTo[0]), RIM_Y + 0.5, round2(l.dunkTo[1])];
     } else {
       this.setAct(l, 'shoot');
@@ -425,9 +425,9 @@ export class Match {
     this.shotClock = SHOT_CLOCK;
   }
 
-  private pickUp(l: Lobster) {
+  private pickUp(l: Hooper) {
     const changed = l.team !== this.offense;
-    const knocker = this.lobster(this.knockedBy);
+    const knocker = this.hooper(this.knockedBy);
     if (knocker && knocker.team === l.team) this.stats.get(knocker.id)!.steals++;
     this.knockedBy = null;
     this.ball.holder = l.id;
@@ -443,12 +443,12 @@ export class Match {
     this.event('catch', { who: l.id });
   }
 
-  private canReach(l: Lobster, x: number, y: number, z: number, range: number) {
-    return l.act !== 'dunk' && this.time >= l.noGrab && Math.hypot(l.x - x, l.z - z) <= range && y <= l.y + CLAW_REACH;
+  private canReach(l: Hooper, x: number, y: number, z: number, range: number) {
+    return l.act !== 'dunk' && this.time >= l.noGrab && Math.hypot(l.x - x, l.z - z) <= range && y <= l.y + HAND_REACH;
   }
 
   private scored(shot: Shot) {
-    const shooter = this.lobster(shot.by)!;
+    const shooter = this.hooper(shot.by)!;
     this.score[shot.team] += shot.points;
     const st = this.stats.get(shot.by)!;
     st.points += shot.points;
@@ -457,7 +457,7 @@ export class Match {
     const kind: EventKind = shot.dunk ? 'dunk' : shot.perfect || shot.quality > 0.6 ? 'swish' : 'make';
     this.event(kind, { who: shot.by, team: shot.team, points: shot.points });
     // Scoring puts out the other team's fire.
-    for (const o of this.lobsters) {
+    for (const o of this.hoopers) {
       if (o.team !== shot.team && o.fire > 0 && o.id !== this.keepOnFire) {
         o.fire = 0;
         this.event('fireOut', { who: o.id });
@@ -480,7 +480,7 @@ export class Match {
   }
 
   private missed(shot: Shot, from: [number, number, number]) {
-    const shooter = this.lobster(shot.by);
+    const shooter = this.hooper(shot.by);
     if (shooter) shooter.streak = 0;
     this.event(shot.dunk ? 'dunkMiss' : 'clank', { who: shot.by, team: shot.team });
     // The rebound comes off toward the court, further for longer shots.
@@ -493,8 +493,8 @@ export class Match {
     this.loose(from, [x, z], 0.8, 1.1);
   }
 
-  private blocked(shot: Shot, by: Lobster, at: [number, number, number]) {
-    const shooter = this.lobster(shot.by);
+  private blocked(shot: Shot, by: Hooper, at: [number, number, number]) {
+    const shooter = this.hooper(shot.by);
     if (shooter) shooter.streak = 0;
     this.stats.get(by.id)!.blocks++;
     const away = Math.atan2(at[0] - by.x, at[2] - by.z) + (this.random() - 0.5) * 1.4;
@@ -519,7 +519,7 @@ export class Match {
   /** Teams face each other across the middle of half court. */
   private lineUp() {
     for (const team of [0, 1] as const) {
-      const mine = this.lobsters.filter((l) => l.team === team);
+      const mine = this.hoopers.filter((l) => l.team === team);
       mine.forEach((l, i) => {
         const side = team === 0 ? -1 : 1;
         l.x = side * (1.2 + i * 1.5);
@@ -567,7 +567,7 @@ export class Match {
     this.clock = DONE_SECONDS;
     this.winner = this.score[0] > this.score[1] ? 0 : 1;
     this.awards = this.makeAwards();
-    for (const l of this.lobsters) {
+    for (const l of this.hoopers) {
       l.move = [0, 0];
       l.vx = l.vz = 0;
       if (l.act === 'windup') this.setAct(l, 'none');
@@ -621,7 +621,7 @@ export class Match {
     }
     if (this.phase === 'done') {
       this.clock -= dt;
-      for (const l of this.lobsters) this.moveLobster(l, dt);
+      for (const l of this.hoopers) this.moveHooper(l, dt);
       this.moveBall(dt);
       if (this.clock <= 1e-6) this.finished = true;
       return;
@@ -634,7 +634,7 @@ export class Match {
       }
       return;
     }
-    for (const l of this.lobsters) this.moveLobster(l, dt);
+    for (const l of this.hoopers) this.moveHooper(l, dt);
     this.separate();
     this.moveBall(dt);
     // A basket in sudden death ends it.
@@ -664,7 +664,7 @@ export class Match {
     }
   }
 
-  private moveLobster(l: Lobster, dt: number) {
+  private moveHooper(l: Hooper, dt: number) {
     l.stealCd = Math.max(0, l.stealCd - dt);
     l.spinCd = Math.max(0, l.spinCd - dt);
     l.jumpCd = Math.max(0, l.jumpCd - dt);
@@ -700,9 +700,9 @@ export class Match {
     stepMove(l, frozen ? [0, 0] : l.move, l.sprintHeld && !frozen, speedFor(holding, l.act), dt);
   }
 
-  /** Lobsters shove each other apart rather than stand inside one another. */
+  /** Players shove each other apart rather than stand inside one another. */
   private separate() {
-    const ls = this.lobsters;
+    const ls = this.hoopers;
     for (let i = 0; i < ls.length; i++) {
       for (let j = i + 1; j < ls.length; j++) {
         const a = ls[i]!;
@@ -711,7 +711,7 @@ export class Match {
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d = Math.hypot(dx, dz);
-        const gap = LOBSTER_RADIUS * 2 - d;
+        const gap = BODY_RADIUS * 2 - d;
         if (gap <= 0) continue;
         const [nx, nz] = d > 1e-6 ? [dx / d, dz / d] : [1, 0];
         a.x -= (nx * gap) / 2;
@@ -741,11 +741,11 @@ export class Match {
       const at = flightAt(f, this.time, this.flightEnd(f));
       const done = this.time >= f.start + f.lasts - 1e-6;
       if (f.kind === 'pass') {
-        const target = this.lobster(f.target);
-        // Only out in the lane: not right at the passer's claws, nor the catcher's.
+        const target = this.hooper(f.target);
+        // Only out in the lane: not right at the passer's hands, nor the catcher's.
         const u = (this.time - f.start) / f.lasts;
         const clear = Math.hypot(at[0] - f.from[0], at[2] - f.from[2]) > INTERCEPT_CLEAR;
-        for (const o of this.lobsters) {
+        for (const o of this.hoopers) {
           if (!target || o.team === target.team || u < 0.15 || u > 0.85 || !clear) continue;
           if (this.canReach(o, at[0], at[1], at[2], INTERCEPT_REACH)) {
             this.knockedBy = o.id;
@@ -764,9 +764,9 @@ export class Match {
       if (f.kind === 'shot' && this.shot) {
         const blockable = f.dunk || this.time - f.start <= BLOCK_WINDOW;
         if (blockable) {
-          for (const o of this.lobsters) {
+          for (const o of this.hoopers) {
             if (o.team === this.shot.team || o.y < BLOCK_HEIGHT) continue;
-            if (Math.hypot(o.x - at[0], o.z - at[2]) <= BLOCK_REACH && at[1] <= o.y + CLAW_REACH) {
+            if (Math.hypot(o.x - at[0], o.z - at[2]) <= BLOCK_REACH && at[1] <= o.y + HAND_REACH) {
               this.blocked(this.shot, o, at);
               return;
             }
@@ -816,17 +816,17 @@ export class Match {
     }
     if (ball.reserved !== null && this.time - this.reservedAt >= RESERVE_GIVE) {
       const team = ball.reserved;
-      const nearest = this.lobsters
+      const nearest = this.hoopers
         .filter((l) => l.team === team && l.act !== 'dunk')
         .sort((a, b) => Math.hypot(a.x - ball.x, a.z - ball.z) - Math.hypot(b.x - ball.x, b.z - ball.z))[0];
       if (nearest) this.pickUp(nearest);
     }
   }
 
-  private nearestCanReach(at: [number, number, number], range: number, team: Team | null = null): Lobster | undefined {
-    let best: Lobster | undefined;
+  private nearestCanReach(at: [number, number, number], range: number, team: Team | null = null): Hooper | undefined {
+    let best: Hooper | undefined;
     let bestD = Infinity;
-    for (const l of this.lobsters) {
+    for (const l of this.hoopers) {
       if (team !== null && l.team !== team) continue;
       if (!this.canReach(l, at[0], at[1], at[2], range)) continue;
       const d = Math.hypot(l.x - at[0], l.z - at[2]);
@@ -853,7 +853,7 @@ export class Match {
       cleared: this.cleared,
       score: [...this.score],
       roster: this.roster,
-      lobsters: this.lobsters.map((l) => ({
+      hoopers: this.hoopers.map((l) => ({
         id: l.id, x: r2(l.x), z: r2(l.z), y: r2(l.y), vx: r2(l.vx), vz: r2(l.vz), yaw: r2(l.yaw),
         act: l.act, actT: l.actT, dunk: l.dunk, fire: r2(l.fire), sprint: r2(l.sprint), owner: l.owner,
       })),

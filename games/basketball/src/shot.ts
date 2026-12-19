@@ -1,6 +1,6 @@
 /**
  * Whether a shot goes in. The server rolls it once, when the shot is let go, from how close to the
- * meter's peak it was let go, how far out it was, how close a defender's claws were, and being on
+ * meter's peak it was let go, how far out it was, how close a defender's hands were, and being on
  * fire. Everything here works on plain numbers, so the tests can check the odds.
  */
 import { ARC, DUNK_METER_SPAN, DUNK_PERFECT_WINDOW, METER_PEAK, METER_SPAN, PERFECT_WINDOW } from './shared.ts';

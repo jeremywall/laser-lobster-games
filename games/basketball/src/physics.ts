@@ -1,6 +1,6 @@
 /**
- * How lobsters run. The server runs it for everyone, and your browser runs the same code for the
- * lobster you steer, so it moves the moment you press. Plain numbers, so the tests can run it.
+ * How players run. The server runs it for everyone, and your browser runs the same code for the
+ * player you steer, so it moves the moment you press. Plain numbers, so the tests can run it.
  */
 import { angleTo, approach, HALF_LENGTH, HALF_WIDTH } from './shared.ts';
 
@@ -16,9 +16,9 @@ export const ACCEL = 28;
 export const SPRINT_DRAIN = 0.6;
 export const SPRINT_FILL = 0.28;
 export const SPRINT_REST = 0.5;
-/** How fast lobsters turn to face where they run, radians a second. */
+/** How fast players turn to face where they run, radians a second. */
 export const TURN_RATE = 14;
-/** How far past the lines a lobster may stand. The half-court line is a soft edge. */
+/** How far past the lines a player may stand. The half-court line is a soft edge. */
 export const SIDE_LIMIT = HALF_WIDTH - 0.25;
 export const BACK_LIMIT = HALF_LENGTH + 0.8;
 
@@ -35,7 +35,7 @@ export interface Mover {
 }
 
 /**
- * Moves a lobster one step toward the way `move` points (in court units, each -1 to 1), at up to
+ * Moves a player one step toward the way `move` points (in court units, each -1 to 1), at up to
  * `speed` units a second (see `speedFor`), faster while sprinting.
  */
 export function stepMove(m: Mover, move: readonly [number, number], sprintHeld: boolean, speed: number, dt: number): void {
@@ -75,7 +75,7 @@ export function stepMove(m: Mover, move: readonly [number, number], sprintHeld: 
 export const SPIN_BOOST = 1.35;
 export const WINDUP_SLOW = 0.25;
 
-/** A lobster's top speed for what it's doing. */
+/** A player's top speed for what it's doing. */
 export function speedFor(holding: boolean, act: string): number {
   const base = holding ? BALL_SPEED : RUN_SPEED;
   if (act === 'windup') return base * WINDUP_SLOW;

@@ -15,7 +15,7 @@ export const LEVELS: readonly Level[] = ['low', 'medium', 'high'];
 export interface Settings {
   /** The most pixels per screen pixel. */
   sharpness: number;
-  /** The sun's shadow map size, or 0 for none (a soft dark spot under each lobster instead). */
+  /** The sun's shadow map size, or 0 for none (a soft dark spot under each player instead). */
   shadows: number;
   /** Palm trees round the court. */
   palms: number;
