@@ -31,6 +31,7 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 | `packages/protocol` | Messages between the website and the server |
 | `games/*` | One folder per game, each with a `DESIGN.md` describing it |
 | `docs/HARNESS.md` | How issues become pull requests: Claude Code works issues labeled `harness:ready` |
+| `docs/CONTROLS.md` | Every game's keyboard, controller and touch controls, side by side |
 
 ## Playing with a game controller
 
@@ -38,6 +39,8 @@ A controller (PlayStation, Xbox, or a Switch Pro controller in Chrome) drives th
 as well as the games that support one, so someone on a couch can get from the lobby into a game
 and back without a mouse. Browsers only offer controllers on https or localhost; on a plain-http
 LAN address the pages just don't see them.
+
+Which buttons do what in each game is in `docs/CONTROLS.md`.
 
 | Button | On the home page, lobby and game browser |
 |---|---|
@@ -84,6 +87,7 @@ LAN address the pages just don't see them.
    Bonk City or Laser Dodge.
 8. Write a `DESIGN.md` in the game's folder: the rules, controls, bots, tuning
    numbers, and how it's built. Update it whenever the game changes.
+9. Add the game's controls to `docs/CONTROLS.md`.
 
 Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 

@@ -61,7 +61,7 @@ There is one round per game.
 - **Game controller** (PlayStation, Xbox or Switch Pro, on any page the browser offers
   controllers to: https or localhost):
   - Left stick: runs the way you push it, up the screen for up. Speed follows how far you
-    push, like the drag joystick.
+    push (unlike the drag joystick, which goes full speed past a small wobble).
   - D-pad: runs in eight directions at full speed, like the arrow keys. Diagonals are as fast
     as straight.
   - ✕ / A, R1 / RB or R2 / RT: dash, once per press.
