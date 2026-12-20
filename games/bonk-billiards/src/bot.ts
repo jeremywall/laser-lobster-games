@@ -6,14 +6,14 @@
  * for a good chance. With nothing good, they nudge to a safer spot away from the pockets.
  *
  * They play by a person's clock: they take a while to react and aim once their ball is ready, then
- * hold the power meter for as long as a person would need to reach their power (`chargeSeconds`),
+ * hold the power meter for as long as a person would need to reach their power (`holdFor`),
  * showing it charging, before they shoot. How quick and accurate they are is the host's Bots
  * option: Easy, Normal or Hard (`LEVELS`).
  */
 import type { Match, Shooter } from './match.ts';
 import { BALL_RADIUS, pockets, run, speedFor, TABLE_H, TABLE_W } from './physics.ts';
 import type { Ball } from './physics.ts';
-import { chargeSeconds, clamp, dirOf, MAX_SPEED, yawOf } from './shared.ts';
+import { clamp, dirOf, holdFor, MAX_SPEED, yawOf } from './shared.ts';
 
 // Change these to tune the bots. Times are in seconds.
 /** The worst cut they'll try: the angle between their shot and the target's line to the pocket. */
@@ -114,7 +114,7 @@ export class Bot {
     this.readySince ??= match.now;
     if (this.charging) {
       // Holding the meter until it reaches their power, like a person.
-      if (match.now - this.charging.from < chargeSeconds(this.charging.power) - 1e-9) return;
+      if (match.now - this.charging.from < holdFor(this.charging.power) - 1e-9) return;
       match.shoot(this.id, this.charging.yaw, this.charging.power);
       this.charging = null;
       this.readySince = null;

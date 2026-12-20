@@ -3,8 +3,9 @@ import {
 } from './physics.ts';
 import type { Ball, Pocket } from './physics.ts';
 import {
-  clamp, COOLDOWN, CREDIT_SECONDS, DONE_SECONDS, dirOf, GHOST_SECONDS, MAX_SPEED, PLAY_SECONDS, POWER_KINDS,
-  READY_SECONDS, RESPAWN_SECONDS, SHOOT_SPEED, SHORT_PLAY_SECONDS, SUDDEN_SECONDS, TICK_MS, TRICK_CUSHIONS,
+  clamp, COOLDOWN, CREDIT_SECONDS, DONE_SECONDS, dirOf, GHOST_SECONDS, HOLD_SHOT_MOST, MAX_SPEED, PLAY_SECONDS,
+  POWER_KINDS, READY_MARGIN, READY_SECONDS, READY_SPEED_MARGIN, RESPAWN_SECONDS, SHOOT_SPEED, SHORT_PLAY_SECONDS,
+  SUDDEN_SECONDS, TICK_MS, TRICK_CUSHIONS,
 } from './shared.ts';
 import type { Awards, EventKind, GameEvent, Phase, PowerKind, PowerView, State } from './shared.ts';
 
@@ -76,6 +77,8 @@ export interface Shooter {
   aim: number;
   charging: boolean;
   seen: number;
+  /** A shot that came just before the ball was ready, taken the moment it is (see `nearlyReady`). */
+  waiting: { yaw: number; power: number; at: number } | null;
 }
 
 export class Match {
@@ -111,6 +114,7 @@ export class Match {
         id, ball: newBall(Math.cos(a) * r, Math.sin(a) * r), points: 0, knockIns: 0, pocketed: 0, ownGoals: 0,
         trickShots: 0, readyAt: READY_SECONDS, shots: 0, shotAt: -99, held: null, active: null, by: null, cushions: 0,
         downAt: null, ghostUntil: 0, aim: Math.atan2(-Math.sin(a), -Math.cos(a)), charging: false, seen: 0,
+        waiting: null,
       };
     });
   }
@@ -128,15 +132,54 @@ export class Match {
     return this.phase === 'play' && s.ball.live && this.now >= s.readyAt - 1e-9 && speedOf(s.ball) < SHOOT_SPEED;
   }
 
-  /** A shot along `yaw`, with `power` from 0 to 1. */
+  /**
+   * Nearly able to shoot: in play, on the table, the cooldown within `READY_MARGIN` of over and
+   * slower than `READY_SPEED_MARGIN` × `SHOOT_SPEED`. A shot arriving then is held, not dropped.
+   */
+  nearlyReady(s: Shooter): boolean {
+    return this.phase === 'play' && s.ball.live && this.now >= s.readyAt - READY_MARGIN - 1e-9
+      && speedOf(s.ball) < SHOOT_SPEED * READY_SPEED_MARGIN;
+  }
+
+  /**
+   * A shot along `yaw`, with `power` from 0 to 1. Taken now if the ball's ready; held and taken
+   * the moment it is if it's nearly ready (`nearlyReady`); else refused, and the player told (a
+   * `missed` event). True if it was taken or is being held.
+   */
   shoot(id: string, yaw: number, power: number, n = 0): boolean {
     const s = this.find(id);
     if (!s || !Number.isFinite(yaw) || !Number.isFinite(power)) return false;
     s.seen = Math.max(s.seen, n);
     s.charging = false;
-    if (!this.canShoot(s)) return false;
+    if (clamp(power, 0, 1) * MAX_SPEED < 0.3) return false;
+    if (this.canShoot(s)) {
+      s.waiting = null;
+      this.fire(s, yaw, power);
+      return true;
+    }
+    if (this.nearlyReady(s)) {
+      s.waiting = { yaw, power, at: this.now };
+      return true;
+    }
+    if (this.phase === 'play' && s.ball.live) this.emit('missed', s.id, s.ball.x, s.ball.z);
+    return false;
+  }
+
+  /** Takes a held shot once the ball's ready; drops it if it's waited too long or can't happen. */
+  private takeWaiting(s: Shooter): void {
+    const w = s.waiting;
+    if (!w) return;
+    if (this.canShoot(s)) {
+      s.waiting = null;
+      this.fire(s, w.yaw, w.power);
+    } else if (this.phase !== 'play' || !s.ball.live || this.now - w.at > HOLD_SHOT_MOST + 1e-9) {
+      s.waiting = null;
+      if (this.phase === 'play' && s.ball.live) this.emit('missed', s.id, s.ball.x, s.ball.z);
+    }
+  }
+
+  private fire(s: Shooter, yaw: number, power: number): void {
     const speed = clamp(power, 0, 1) * MAX_SPEED;
-    if (speed < 0.3) return false;
     const b = s.ball;
     const [dx, dz] = dirOf(yaw);
     b.vx = dx * speed;
@@ -153,7 +196,6 @@ export class Match {
     b.bouncy = s.active === 'bouncy';
     b.magnet = s.active === 'magnet';
     this.emit('shot', s.id, b.x, b.z, { hard: round(speed) });
-    return true;
   }
 
   /** Where someone's aiming, so others can see their guide. */
@@ -197,7 +239,10 @@ export class Match {
       this.phase = 'done';
       this.phaseEnds = this.now + DONE_SECONDS;
       this.awards = awardsFor(this.shooters);
-      for (const s of this.shooters) s.charging = false;
+      for (const s of this.shooters) {
+        s.charging = false;
+        s.waiting = null;
+      }
     } else {
       this.finished = true;
     }
@@ -212,6 +257,8 @@ export class Match {
       this.physics(at);
     }
     for (const s of this.shooters) this.afterStep(s);
+    // Shots held for a ball that was nearly ready go the moment it is.
+    for (const s of this.shooters) this.takeWaiting(s);
     if (!this.sudden && this.now >= this.playEnds - SUDDEN_SECONDS - 1e-6) {
       this.sudden = true;
       this.emit('sudden', '', 0, 0);
@@ -259,6 +306,7 @@ export class Match {
     s.points--;
     s.active = null;
     s.charging = false;
+    s.waiting = null;
     Object.assign(s.ball, { heavy: false, bouncy: false, magnet: false });
     this.emit('pocket', s.id, p.x, p.z);
     const credit = this.creditOf(s);
