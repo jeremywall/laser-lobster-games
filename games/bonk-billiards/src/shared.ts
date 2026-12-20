@@ -20,8 +20,8 @@ export const COOLDOWN = 1.5;
 export const SHOOT_SPEED = 0.6;
 /** A full-power shot leaves at this speed, in units a second. */
 export const MAX_SPEED = 18;
-/** A power-meter swing up and back down takes this long. */
-export const METER_SECONDS = 1.6;
+/** A power-meter swing up and back down takes this long, so full power is half of it. */
+export const METER_SECONDS = 1.0;
 
 // --- Scoring and respawns ---
 /** A knock-in is credited to whoever hit that ball within this long. */
@@ -62,6 +62,8 @@ export interface BallView {
   down: number;
   /** Shots taken, so a browser can tell when the server has its shot. */
   shots: number;
+  /** When the last shot was taken, in match seconds (the clock `State.t` is on); -99 before any. */
+  shotAt: number;
   points: number;
   knockIns: number;
   pocketed: number;
@@ -155,6 +157,11 @@ export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.mi
 export function meterAt(held: number): number {
   const u = (held / METER_SECONDS) % 1;
   return u < 0.5 ? u * 2 : 2 - u * 2;
+}
+
+/** How long the meter must be held to reach `power` (0 to 1): it fills in half a swing. */
+export function chargeSeconds(power: number): number {
+  return clamp(power, 0, 1) * METER_SECONDS / 2;
 }
 
 /** The countdown on a ball: the seconds left, rounded up to the half second ("1.5", "1.0", "0.5"). */

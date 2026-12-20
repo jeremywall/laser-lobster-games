@@ -16,6 +16,18 @@ export const manifest: GameManifest = {
   maxPlayers: 8,
   bots: true,
   sound: true,
+  // For everyone, picked by the host. Read by levelOf in bot.ts.
+  options: [
+    {
+      key: 'bots',
+      label: 'Bots',
+      choices: [
+        { value: 'easy', label: 'Easy' },
+        { value: 'normal', label: 'Normal' },
+        { value: 'hard', label: 'Hard' },
+      ],
+    },
+  ],
   // Beta only. Read by testPicks in match.ts.
   testOptions: [
     {

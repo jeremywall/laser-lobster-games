@@ -1,20 +1,22 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
+import { assistAim, Meter } from './aim.ts';
 import { createControls, SLING_FULL, slingLength } from './controls.ts';
 import type { Sling } from './controls.ts';
 import { createPipeline } from './finish.ts';
 import type { Pipeline } from './finish.ts';
 import { createHall } from './hall.ts';
 import { countdownTexture, createBall, createCountdown, createLabel, createPowerToken, createRing, paintBall } from './models.ts';
-import { BALL_RADIUS, moveBall, newBall, speedOf, STEP, SUDDEN_SCALE, TABLE_H, TABLE_W } from './physics.ts';
-import type { Ball } from './physics.ts';
+import { around, ballAt, DELAY_MS, OwnBall } from './own.ts';
+import type { Drawn, Stamped } from './own.ts';
+import { BALL_RADIUS, SUDDEN_SCALE, TABLE_H, TABLE_W } from './physics.ts';
 import {
   addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, QUALITIES, QUALITY_NAMES, readChoice, readSettled,
   settle, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
 } from './quality.ts';
 import type { Choice, Device, Settled } from './quality.ts';
 import {
-  angleTo, clamp, COOLDOWN, countdownText, dirOf, MAX_SPEED, meterAt, POWER_EMOJI, POWER_NAMES, READY_SECONDS, TICK_MS,
+  angleTo, clamp, COOLDOWN, countdownText, dirOf, MAX_SPEED, POWER_EMOJI, POWER_NAMES, READY_SECONDS,
   TICK_SECONDS, yawOf,
 } from './shared.ts';
 import type { Action, BallView, GameEvent, PowerKind, State } from './shared.ts';
@@ -22,16 +24,12 @@ import { createSounds } from './sounds.ts';
 import type { Cue } from './sounds.ts';
 import './style.css';
 
-/** Balls are drawn slightly in the past, so there's always a next state to glide to. */
-const DELAY_MS = TICK_MS * 2;
 /** Aim updates go to the server at most this often. */
 const AIM_EVERY_MS = 120;
 /** The Quality setting (Auto, Low, Medium or High), saved on the device. */
 const QUALITY_KEY = 'bonk-billiards-quality';
 /** Where Auto settled on this device, so the next round starts there (see quality.ts). */
 const SETTLED_KEY = 'bonk-billiards-settled';
-/** Your own ball runs ahead of the server for at most this long after a shot. */
-const PREDICT_MS = 600;
 /** The guide line reaches this far at most, and its preview of what happens next this far. */
 const GUIDE_REACH = 14;
 const PREVIEW_REACH = 2.6;
@@ -223,21 +221,21 @@ export const game: ClientGame<State, Action> = {
 
     // --- What we know ---
     let latest: State | null = null;
-    let history: { at: number; state: State }[] = [];
+    let history: Stamped[] = [];
     let offset = 0;
     const playback = (now: number) => now - offset - DELAY_MS;
 
     /** Where we aim, as a yaw on the table (see `dirOf`). */
     let aim = 0;
     let aimSet = false;
-    /** When the power meter started; null when it isn't filling. */
-    let chargeFrom: number | null = null;
+    /** The aim a shot goes along: `aim`, nudged by the aim assist. */
+    let shotAim = 0;
+    /** The power meter, which can be held before the ball is ready. */
+    const meterHold = new Meter();
     let sentAim = { aim: NaN, charging: false, at: 0 };
     let n = 0;
-    /** Your own ball, rolled here ahead of the server just after a shot. */
-    let predict: { ball: Ball; shots: number; from: number } | null = null;
-    /** How far our ball is drawn from where the server says, fading away. */
-    let slack = { x: 0, z: 0 };
+    /** Your own ball, drawn ahead of the server just after a shot (see own.ts). */
+    const own = new OwnBall(me);
     /** The camera: the whole table, or behind your ball. */
     let behind = false;
     const eye = new THREE.Vector3();
@@ -249,22 +247,23 @@ export const game: ClientGame<State, Action> = {
     }
     function canShoot(): boolean {
       const b = mine(latest);
-      return !!b && latest?.phase === 'play' && b.ready && !predict;
+      return !!b && latest?.phase === 'play' && b.ready && !own.predicting;
+    }
+    /** The meter can be held whenever your ball's on the table in play, ready or not. */
+    function canCharge(): boolean {
+      const b = mine(latest);
+      return !!b && latest?.phase === 'play' && b.live;
     }
 
-    function shoot(power: number) {
+    function shoot(power: number, yaw: number) {
       const b = mine(latest);
-      if (!b || !canShoot() || power < 0.02) return;
-      send({ shoot: aim, power, n: ++n });
-      sentAim = { aim, charging: false, at: performance.now() };
+      if (!b || !latest || !canShoot() || power < 0.02) return;
+      send({ shoot: yaw, power, n: ++n });
+      const now = performance.now();
+      sentAim = { aim: yaw, charging: false, at: now };
       // Show it leaving at once: roll it here until the server's states catch up.
-      const shown = actors.get(me)!.at;
-      const ball = newBall(shown.x, shown.z);
-      const [dx, dz] = dirOf(aim);
-      ball.vx = dx * power * MAX_SPEED;
-      ball.vz = dz * power * MAX_SPEED;
-      ball.bouncy = b.held === 'bouncy';
-      predict = { ball, shots: b.shots + 1, from: performance.now() };
+      const [dx, dz] = dirOf(yaw);
+      own.shoot(actors.get(me)!.at, dx * power * MAX_SPEED, dz * power * MAX_SPEED, latest, now);
       sounds.play('shot');
     }
 
@@ -306,16 +305,17 @@ export const game: ClientGame<State, Action> = {
         const yaw = slingAim(drag);
         if (yaw === null) return;
         aim = yaw;
-        shoot(power);
+        // No aim assist on the slingshot: it shoots just where it's drawn.
+        shoot(power, yaw);
       },
       start() {
-        if (canShoot()) chargeFrom = performance.now();
+        if (canCharge()) meterHold.press(performance.now() / 1000);
       },
       release() {
-        if (chargeFrom === null) return;
-        const power = meterAt((performance.now() - chargeFrom) / 1000);
-        chargeFrom = null;
-        shoot(power);
+        if (!meterHold.held) return;
+        const power = meterHold.release(performance.now() / 1000, canShoot());
+        if (power === null) showToast('Not ready yet: let go once your ball is ready', 1400);
+        else shoot(power, shotAim);
       },
     });
 
@@ -420,25 +420,6 @@ export const game: ClientGame<State, Action> = {
 
     // --- Working out where things are ---
 
-    function around(when: number) {
-      let i = history.findIndex((h) => h.at >= when);
-      if (i === -1) i = history.length - 1;
-      const b = history[i]!;
-      const a = history[i - 1] ?? b;
-      const gap = b.at - a.at;
-      return { a: a.state, b: b.state, t: gap > 0 ? clamp((when - a.at) / gap, 0, 1 + TICK_MS / gap) : 1 };
-    }
-
-    function ballAt(id: string, moment: ReturnType<typeof around>): (BallView & { sx: number; sz: number }) | null {
-      const b = moment.b.balls.find((p) => p.id === id);
-      if (!b) return null;
-      const a = moment.a.balls.find((p) => p.id === id) ?? b;
-      // Respawns aren't glided across.
-      const jump = a.live !== b.live || Math.hypot(b.x - a.x, b.z - a.z) > 3;
-      const t = jump ? 1 : Math.min(moment.t, speedOf(b) < 0.01 ? 1 : 1.5);
-      return { ...b, sx: mix(a.x, b.x, t), sz: mix(a.z, b.z, t) };
-    }
-
     // --- Every frame ---
 
     let lastFrame = performance.now();
@@ -458,7 +439,7 @@ export const game: ClientGame<State, Action> = {
         saveSettled();
       }
 
-      const moment = around(playback(now));
+      const moment = around(history, playback(now));
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
       const shown = moment.b;
       drawT = mix(moment.a.t, shown.t, Math.min(1, moment.t));
@@ -493,36 +474,26 @@ export const game: ClientGame<State, Action> = {
         const yaw = slingAim(sling);
         if (yaw !== null) aim = yaw;
       }
-      // Holding the button while waiting: the meter starts the moment the ball is ready.
-      if (ready && chargeFrom === null && controls.swinging) chargeFrom = now;
-      if (!ready && !predict) chargeFrom = null;
-      const power = chargeFrom !== null ? meterAt((now - chargeFrom) / 1000) : sling ? Math.min(1, slingLength(sling) / SLING_FULL) : null;
+      // Aim assist (not on the slingshot): nudged towards a clean hit on a ball the line nearly meets.
+      shotAim = sling ? aim : assistAim(myActor.at, aim, state.balls.filter((b) => b.id !== me && b.live && !b.ghost).map((b) => actors.get(b.id)!.at));
+      // The meter can be held early: during the cooldown, and while the ball is still rolling.
+      if (!meterHold.held && controls.swinging && canCharge()) meterHold.press(now / 1000);
+      if (meterHold.held && !canCharge()) meterHold.cancel();
+      const held = meterHold.power(now / 1000);
+      const power = held ?? (sling ? Math.min(1, slingLength(sling) / SLING_FULL) : null);
       meter.hidden = power === null;
+      meter.classList.toggle('is-waiting', held !== null && !ready);
       if (power !== null) meterFill.style.height = `${Math.round(power * 100)}%`;
       const charging = power !== null;
-      if ((Math.abs(angleTo(sentAim.aim, aim)) > 0.03 || charging !== sentAim.charging || Number.isNaN(sentAim.aim)) && now - sentAim.at > AIM_EVERY_MS) {
-        sentAim = { aim, charging, at: now };
-        send({ aim, charging, n: ++n });
+      if ((Math.abs(angleTo(sentAim.aim, shotAim)) > 0.03 || charging !== sentAim.charging || Number.isNaN(sentAim.aim)) && now - sentAim.at > AIM_EVERY_MS) {
+        sentAim = { aim: shotAim, charging, at: now };
+        send({ aim: shotAim, charging, n: ++n });
       }
 
-      // Our own ball, run ahead of the server just after a shot.
-      if (predict) {
-        const server = mine(shown);
-        if ((server && server.shots >= predict.shots) || now - predict.from > PREDICT_MS || shown.phase !== 'play') {
-          const theirs = ballAt(me, moment);
-          if (theirs && theirs.live && predict.ball.live) {
-            slack = { x: predict.ball.x - theirs.sx, z: predict.ball.z - theirs.sz };
-            if (Math.hypot(slack.x, slack.z) > 3) slack = { x: 0, z: 0 };
-          }
-          predict = null;
-        } else {
-          for (let left = dt; left > 1e-6; left -= STEP) moveBall(predict.ball, 0, Math.min(STEP, left), scale);
-        }
-      }
-      const fade = Math.exp(-6 * dt);
-      slack = { x: slack.x * fade, z: slack.z * fade };
+      // Our own ball, run ahead of the server just after a shot (see own.ts).
+      const ours = own.frame(now, dt, playback(now), history, scale, shown.phase === 'play');
 
-      for (const [id, actor] of actors) drawActor(id, actor, ballAt(id, moment), shown, time);
+      for (const [id, actor] of actors) drawActor(id, actor, ballAt(id, moment), shown, time, id === me ? ours : null);
       drawPowers(shown, time);
       drawGuide(ready || (!!my && my.live && state.phase === 'play'), ready, power ?? 0.5, shown);
       drawBits(dt);
@@ -532,7 +503,7 @@ export const game: ClientGame<State, Action> = {
       else renderer.render(scene, camera);
     });
 
-    function drawActor(id: string, actor: Actor, b: ReturnType<typeof ballAt>, state: State, time: number) {
+    function drawActor(id: string, actor: Actor, b: ReturnType<typeof ballAt>, state: State, time: number, ours: Drawn | null) {
       const isMe = id === me;
       const hide = () => {
         actor.ball.visible = actor.label.visible = actor.ring.mesh.visible = actor.countdown.visible = actor.pulse.mesh.visible = false;
@@ -542,17 +513,22 @@ export const game: ClientGame<State, Action> = {
       let x = b.sx;
       let z = b.sz;
       let y = BALL_RADIUS;
-      if (isMe && predict) {
-        ({ x, z } = predict.ball);
+      let live = b.live;
+      let down = b.down;
+      if (ours) {
+        // Our own ball, drawn ahead of the rest just after a shot.
+        ({ x, z } = ours);
+        live = ours.down < 0;
+        down = Math.max(down, ours.down);
       } else if (isMe) {
-        x += slack.x;
-        z += slack.z;
+        x += own.slack.x;
+        z += own.slack.z;
       }
-      if (!b.live) {
+      if (!live) {
         // Sinking into the pocket, then gone until it respawns.
-        const sink = clamp(b.down / DROP_SECONDS, 0, 1);
+        const sink = clamp(down / DROP_SECONDS, 0, 1);
         y = BALL_RADIUS - sink * BALL_RADIUS * 2.4;
-        if (b.down > DROP_SECONDS) return hide();
+        if (down > DROP_SECONDS) return hide();
       }
       actor.at = { x, z, y };
       const ball = actor.ball;
@@ -580,13 +556,13 @@ export const game: ClientGame<State, Action> = {
       m.opacity = ghost ? 0.35 + Math.sin(time * 14) * 0.12 : 1;
       ball.castShadow = !ghost;
 
-      actor.label.visible = b.live;
+      actor.label.visible = live;
       actor.label.position.set(x, y + BALL_RADIUS + 1.25, z);
 
       // The cooldown ring and the seconds left, or a pulse when it's ready.
-      const playing = state.phase === 'play' && b.live;
+      const playing = state.phase === 'play' && live;
       const left = b.readyAt - drawT;
-      const ready = playing && b.ready && !(isMe && predict);
+      const ready = playing && b.ready && !(isMe && own.predicting);
       if (ready && !actor.wasReady) {
         actor.pulseAt = time;
         if (isMe) sounds.play('ready', 0.8);
@@ -603,7 +579,7 @@ export const game: ClientGame<State, Action> = {
         ring.setFill(1);
         ring.material.color.setRGB(0.45, 0.45, 0.45);
       }
-      const text = playing && left > 0 && !(isMe && predict && left > COOLDOWN - 0.05) ? countdownText(left) : '';
+      const text = playing && left > 0 && !(isMe && own.predicting && left > COOLDOWN - 0.05) ? countdownText(left) : '';
       actor.countdown.visible = text !== '' && text !== '0.0';
       if (actor.countdown.visible && text !== actor.countdownText) {
         actor.countdownText = text;
@@ -614,7 +590,7 @@ export const game: ClientGame<State, Action> = {
       actor.countdown.scale.set(size * 1.5, size, 1);
       actor.countdown.position.set(x, y + BALL_RADIUS + 0.1, z);
       const age = time - actor.pulseAt;
-      actor.pulse.mesh.visible = age < PULSE_SECONDS && b.live;
+      actor.pulse.mesh.visible = age < PULSE_SECONDS && live;
       if (actor.pulse.mesh.visible) {
         const k = age / PULSE_SECONDS;
         actor.pulse.mesh.position.set(x, 0.04, z);
@@ -622,7 +598,7 @@ export const game: ClientGame<State, Action> = {
         actor.pulse.material.opacity = (1 - k) * (isMe ? 1 : 0.8);
       }
       if (actor.glow) {
-        actor.glow.mesh.visible = b.live;
+        actor.glow.mesh.visible = live;
         actor.glow.mesh.position.set(x, 0.02, z);
         actor.glow.material.opacity = 0.28 + Math.sin(time * 3) * 0.08;
       }
@@ -665,7 +641,7 @@ export const game: ClientGame<State, Action> = {
       if (!show) return;
       dotMaterial.opacity = ready ? 0.9 : 0.35;
       const { x, z } = actor.at;
-      const [dx, dz] = dirOf(aim);
+      const [dx, dz] = dirOf(shotAim);
       // The first ball in the way.
       let reach = GUIDE_REACH;
       let target: { x: number; z: number } | null = null;
