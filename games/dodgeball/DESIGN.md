@@ -5,7 +5,8 @@ Fast, silly team dodgeball in 3D, in a bright school gym.
 Two teams, Red and Blue, face off across a center line with soft red rubber balls everywhere. Hit
 an opponent with a thrown ball before it bounces and they're out. Catch one thrown at you and the
 thrower is out instead, and your teammate who went out first comes back in. Duck, dive and dodge.
-Knock out the whole other team to win the round; the first team to win 3 rounds wins the match.
+Knock out the whole other team to win the round; the first team to win 3 rounds wins the match
+(or 2, or a single round, as the host picks).
 It's easy to pick up, full of near misses, and a last-player-standing comeback is the best moment
 in the game. It's an original game, not based on any existing dodgeball game or film.
 "Dodgeball" is a working name.
@@ -26,6 +27,15 @@ in the game. It's an original game, not based on any existing dodgeball game or 
   **🧱 Wall: can't cross it (kid-friendly)**, the default, or **❌ Out: crossing it puts you out
   (classic)**. See "The center line" below. The server reads `ctx.options.line` with `lineRule`
   (`src/shared.ts`): anything but `out` (missing or unknown) is Wall.
+- **Rounds** and **Round timer** are game options too (issue #310; they were test options
+  before), next to Center line, on every site:
+  - **Rounds:** **Best of 5** (first to 3), the default; **Best of 3** (first to 2); or
+    **1 round**. Values `5`, `3`, `1`; the server reads `ctx.options.rounds` with
+    `roundsToWinFor` (`src/shared.ts`), giving `roundsToWin` 3, 2 or 1.
+  - **Round timer:** **90 seconds**, the default, or **3 minutes**. Values `90`, `180`; the server
+    reads `ctx.options.timer` with `playSecondsFor`, giving `playSeconds` 90 or 180.
+  - Missing or unknown values mean the default, so a match is best of 5 with 90 s rounds unless
+    the host picks otherwise. Sudden death, the countdown and the round-end pause don't change.
 - **Teams** (`makeTeams` in `src/teams.ts`): people are spread across Red and Blue as evenly as
   can be, in lobby order (the first person is Red, the second Blue, and so on). Then the lobby's
   bots, then bots the game makes (Zippy, Bounce, Ace…), until both teams are full.
@@ -41,12 +51,12 @@ in the game. It's an original game, not based on any existing dodgeball game or 
 | Phase | How long | What happens |
 |---|---|---|
 | `ready` | 4 s (`READY_SECONDS`) | Teams line up at their back walls, six balls sit on the center line, and the banner says "Round 1", then 3, 2, 1, "DODGEBALL!". Under the scoreboard, a note gives the line rule: "🧱 The center line is a wall" or "❌ Cross the center line and you're out". Nobody can move. In round 1 the camera sweeps down from high over the gym. |
-| `play` | Until one team is all out, at most 90 s (`PLAY_SECONDS`; 20 s as a test option) | The round: everyone sprints for the balls. On Wall the center line is a wall all round; on Out it's a wall for the opening rush (see below). |
+| `play` | Until one team is all out, at most 90 s (`PLAY_SECONDS`), or 3 minutes (`LONG_PLAY_SECONDS`) if the host picks that | The round: everyone sprints for the balls. On Wall the center line is a wall all round; on Out it's a wall for the opening rush (see below). |
 | `roundEnd` | 3 s (`ROUND_END_SECONDS`) | "Red wins round 2!": the winners still in jump and pump their fists, the losers slump, and the bench cheers. Then everyone resets for the next round. |
-| `done` | 8 s (`DONE_SECONDS`) | The match winner, and awards, and which line rule it was played with. Then back to the lobby. |
+| `done` | 8 s (`DONE_SECONDS`) | The match winner, and awards, and the match length and line rule it was played with ("Best of 3, first to 2 · 🧱 played with the center line as a wall"). Then back to the lobby. |
 
-- **Best of 5:** the first team to win 3 rounds (`ROUNDS_TO_WIN`) wins the match; a test option
-  plays a single round. Every round starts with everyone back in and the balls back on the line.
+- **Best of 5:** the first team to win 3 rounds (`ROUNDS_TO_WIN`) wins the match. The host can
+  pick Best of 3 (first to 2) or 1 round instead (see "Players and teams"). Every round starts with everyone back in and the balls back on the line.
 - **Awards** (`makeAwards` in `src/match.ts`), for the whole match. An award with nobody to give it
   to is left out:
   - **Cannon:** most knock-outs (hits that put someone out; catches don't count).
@@ -116,7 +126,7 @@ and the balls bounce off them as walls.
   is knocked away (dead), but you're safe. A throw straight at your chest misses it.
 - **Out players** go to their team's bench along the +x side, in the order they went out, and
   cheer. They can't do anything.
-- **Time's up:** at 90 s the team with more players still in wins the round. **If it's tied,
+- **Time's up:** at the round timer (90 s or 3 minutes) the team with more players still in wins the round. **If it's tied,
   sudden death:** glowing walls close in from both back walls over 10 s (`SUDDEN_SECONDS`) to 3
   from the center line (`SUDDEN_DEPTH`) and stay there, pushing players and resting balls in with
   them, and the first team to lose a player loses the round (a catch puts the thrower's team out).
@@ -195,7 +205,8 @@ camera.
   used). The Throw button turns red while you hold a ball. Out on the bench, they fade.
 - **Help text** during round 1's countdown and first seconds shows the controls for what you're
   using, then the line rule ("The center line is a wall: you can't cross it." or "Don't touch the
-  center line: you'd be out.").
+  center line: you'd be out."), then the match length ("First to 2 rounds wins." or "One round
+  decides it.").
 - Controllers: sticks ignore the middle 0.18 (`DEADZONE`), the right stick aims once pushed past
   0.35 (`AIM_PUSH`), triggers count past 0.3 (`TRIGGER`). Several pads on one device count as one.
 - Right click's menu is turned off over the game.
@@ -251,8 +262,6 @@ All made in code with the SDK's synth:
 
 | Option | Choices |
 |---|---|
-| Rounds | Best of 5, 1 round |
-| Round timer | 90 s, 20 s |
 | Bots | Normal, Never throw (for practicing catches) |
 | Opening rush | Normal, Off (on Out, the line counts from the start) |
 | Start holding a ball | No, Every player starts holding one (with at least 6 balls in all; extras on the line) |
@@ -302,8 +311,8 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
 
 | Setting | Value | File |
 |---|---|---|
-| `READY_SECONDS` / `PLAY_SECONDS` / `SHORT_PLAY_SECONDS` / `ROUND_END_SECONDS` / `DONE_SECONDS` | 4 / 90 / 20 / 3 / 8 s | `src/shared.ts` |
-| `ROUNDS_TO_WIN` | 3 | `src/shared.ts` |
+| `READY_SECONDS` / `PLAY_SECONDS` / `LONG_PLAY_SECONDS` / `ROUND_END_SECONDS` / `DONE_SECONDS` | 4 / 90 / 180 / 3 / 8 s | `src/shared.ts` |
+| `ROUNDS_TO_WIN` (the default; the Rounds option can make it 2 or 1) | 3 | `src/shared.ts` |
 | `SUDDEN_SECONDS` / `SUDDEN_DEPTH` / `SUDDEN_MAX` | 10 s / 3 / 30 s | `src/shared.ts` |
 | `STALL_WARN` / `STALL_GRACE` | 8 / 2 s | `src/shared.ts` |
 | Opening rush: `RUSH_SECONDS` / `RUSH_WALL` (also the Wall rule's wall) / `RUSH_OFF` / `RUSH_CLEAR` / `RUSH_PUSH_SECONDS` | 8 s / 0.2 / 0.3 / 0.5 / 0.5 s | `src/shared.ts` |
@@ -358,7 +367,8 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
 - **Browsers send** where they want to go and where they aim (`{ move: [x, z], aim }`, in court
   units and a yaw, or null), and presses: `throw` (down), `{ release: seconds, aim }`, `catch`,
   `{ press: 'dodge', dir }` (along x) and `{ duck: true/false }`.
-- **Game options:** `ctx.options.teamSize` and `ctx.options.line`, checked by the lobby server
+- **Game options:** `ctx.options.teamSize`, `ctx.options.line`, `ctx.options.rounds` and
+  `ctx.options.timer`, checked by the lobby server
   against the manifest.
 
 ### Browser
@@ -408,8 +418,8 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
 - `world.ts` builds the gym; `models.ts` the people, ball, labels and POW star; `finish.ts` the
   High edge smoothing and glow; `cues.ts` and `sounds.ts` the sounds; `controls.ts` and
   `gamepad.ts` the input; `style.css` the HUD.
-- **The HUD:** a scoreboard with each team's players (● in, ○ out) and rounds won (★), the round
-  and its clock ("Sudden death" then), banners for big moments (yours: "You're out!", "You got
+- **The HUD:** a scoreboard with each team's players (● in, ○ out) and rounds won (★ won, ☆ still
+  to win), the round and the match length ("Round 2 · first to 2", or "One round") and its clock ("Sudden death" then), banners for big moments (yours: "You're out!", "You got
   Zippy!", "Caught it!"…) and smaller toasts for everyone else's.
 
 ## Known issues
