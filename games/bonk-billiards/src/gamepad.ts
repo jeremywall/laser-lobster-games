@@ -4,7 +4,9 @@
  * - The left stick aims. Looking at the whole table, the aim points the way the stick is pushed,
  *   as seen on screen (up is away from you). Behind your ball, pushing it left or right turns the
  *   aim, faster the further it's pushed.
- * - ✕ (A) or R2 (RT), held, fills the swinging power meter; let go to shoot.
+ * - ✕ (A) or R2 (RT), held, fills the power meter; let go to shoot. R2 counts as let go as soon
+ *   as it comes up a little from the deepest it went (`TriggerWatch`), so a light release is quick.
+ * - ○ (B) cancels the shot being charged, or one waiting for your ball to be ready.
  * - △ (Y) switches the camera: the whole table, or behind your ball.
  * - Share (Create, or Back/View on an Xbox pad) steps the Quality setting: Auto, Low, Medium, High.
  *
@@ -18,6 +20,8 @@ export const DEADZONE = 0.15;
 export const POINT_PUSH = 0.5;
 /** How far a trigger must go down to count. */
 export const TRIGGER = 0.3;
+/** A held trigger counts as let go once it comes up this far from the deepest it went this press. */
+export const RELEASE_DROP = 0.25;
 /** Behind your ball, the aim turns this fast with the stick pushed all the way, in radians a second. */
 export const PAD_TURN = 1.8;
 
@@ -28,12 +32,13 @@ export const BUTTON = {
   up: 12, down: 13, left: 14, right: 15,
 } as const;
 
-export type PadPress = 'camera' | 'quality';
+export type PadPress = 'camera' | 'quality' | 'cancel';
 
 /** What a button press does. Shooting (held) isn't here. */
 export const PAD_PRESSES: [number, PadPress][] = [
   [BUTTON.triangle, 'camera'],
   [BUTTON.share, 'quality'],
+  [BUTTON.circle, 'cancel'],
 ];
 
 /** The parts of the browser's Gamepad we read. */
@@ -60,24 +65,78 @@ export function shapeStick(x: number, y: number, curve = 1): [number, number] {
   return [(x / length) * strength, (y / length) * strength];
 }
 
-function isDown(b: { pressed: boolean; value: number } | undefined, analog: boolean): boolean {
-  if (!b) return false;
-  return analog ? b.value > TRIGGER || (b.pressed && b.value === 0) : b.pressed;
+/**
+ * One analog trigger, followed from frame to frame so a natural release counts straight away.
+ *
+ * - **Pressed** once it goes past `TRIGGER` (or reads as pressed with no value: a trigger that's
+ *   only a button).
+ * - **Let go** as soon as it has come up `RELEASE_DROP` from the deepest it went during this
+ *   press, or is back under `TRIGGER`, whichever comes first.
+ * - **Pressed again** only once it goes `RELEASE_DROP` deeper than the shallowest it got since
+ *   (and past `TRIGGER`), so a release that stops part way up doesn't start a new press.
+ */
+export class TriggerWatch {
+  down = false;
+  /** While down, the deepest it's been this press; while up, the shallowest since let go. */
+  private mark = 0;
+
+  update(value: number, pressed: boolean): boolean {
+    if (pressed && value === 0) {
+      this.down = true;
+      this.mark = 1;
+      return true;
+    }
+    if (this.down) {
+      this.mark = Math.max(this.mark, value);
+      if (value <= TRIGGER || value <= this.mark - RELEASE_DROP) {
+        this.down = false;
+        this.mark = value;
+      }
+    } else {
+      this.mark = Math.min(this.mark, value);
+      if (value > TRIGGER && value >= this.mark + RELEASE_DROP) {
+        this.down = true;
+        this.mark = value;
+      }
+    }
+    return this.down;
+  }
 }
 
-/** Reads every connected pad as one, so whichever is picked up just works. */
-export function readPads(pads: readonly (PadLike | null)[]): PadState {
+/** Triggers followed from frame to frame, by pad and button. */
+export type Triggers = Map<string, TriggerWatch>;
+
+function isDown(b: { pressed: boolean; value: number } | undefined, analog: boolean, watch?: TriggerWatch): boolean {
+  if (!b) return false;
+  if (!analog) return b.pressed;
+  if (watch) return watch.update(b.value, b.pressed);
+  return b.value > TRIGGER || (b.pressed && b.value === 0);
+}
+
+/**
+ * Reads every connected pad as one, so whichever is picked up just works. Pass `triggers`, kept
+ * from frame to frame, for the quick trigger release (`TriggerWatch`); without it a trigger is
+ * simply down past `TRIGGER`.
+ */
+export function readPads(pads: readonly (PadLike | null)[], triggers?: Triggers): PadState {
   let lx = 0, ly = 0;
   const bigger = (a: number, b: number) => (Math.abs(b) > Math.abs(a) ? b : a);
   const down = new Set<number>();
-  for (const pad of pads) {
-    if (!pad) continue;
+  pads.forEach((pad, p) => {
+    if (!pad) return;
     lx = bigger(lx, pad.axes[0] ?? 0);
     ly = bigger(ly, pad.axes[1] ?? 0);
     pad.buttons.forEach((b, i) => {
-      if (isDown(b, i === BUTTON.l2 || i === BUTTON.r2)) down.add(i);
+      const analog = i === BUTTON.l2 || i === BUTTON.r2;
+      let watch: TriggerWatch | undefined;
+      if (analog && triggers) {
+        const key = `${p}:${i}`;
+        watch = triggers.get(key);
+        if (!watch) triggers.set(key, (watch = new TriggerWatch()));
+      }
+      if (isDown(b, analog, watch)) down.add(i);
     });
-  }
+  });
   const [turn] = shapeStick(lx, 0, 2);
   const pushed = Math.hypot(lx, ly);
   return {

@@ -134,6 +134,11 @@ export class OwnBall {
     return this.predict !== null;
   }
 
+  /** The server said it couldn't take the shot: stop rolling it here, and glide back to where the server has it. */
+  refused(): void {
+    if (this.predict) this.predict.from = -Infinity;
+  }
+
   /** Drawn ahead of everyone else, or rolled here: not where the delayed states have it. */
   get ahead(): boolean {
     return this.predict !== null || this.lead > 0 || this.drop !== null;

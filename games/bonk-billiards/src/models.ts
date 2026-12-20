@@ -113,7 +113,7 @@ export function createRing(inner: number, outer: number, color: THREE.ColorRepre
 }
 
 const countdownTextures = new Map<string, THREE.CanvasTexture>();
-/** "1.5", "1.0" or "0.5", painted once and shared. */
+/** "1.5", "1.0" or "0.5" (or with a waiting shot's "✓"), painted once and shared. */
 export function countdownTexture(text: string): THREE.CanvasTexture {
   let map = countdownTextures.get(text);
   if (!map) {
@@ -122,6 +122,9 @@ export function countdownTexture(text: string): THREE.CanvasTexture {
     canvas.height = 64;
     const g = canvas.getContext('2d')!;
     g.font = '400 50px "Lilita One", sans-serif';
+    // Longer words (a waiting shot's "1.0 ✓") are drawn smaller to fit.
+    const wide = g.measureText(text).width;
+    if (wide > 84) g.font = `400 ${Math.floor((50 * 84) / wide)}px "Lilita One", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
