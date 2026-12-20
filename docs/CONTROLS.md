@@ -23,6 +23,7 @@ The games players see first:
 - [Bonk Billiards](#bonk-billiards)
 - [Bonk Golf](#bonk-golf)
 - [Bonk Royale and Bonk Royale X](#bonk-royale-and-bonk-royale-x)
+- [Dodgeball](#dodgeball)
 - [Itty Bitty Kitty Dungeon](#itty-bitty-kitty-dungeon)
 - [Laser Dodge](#laser-dodge)
 - [Paint Party](#paint-party)
@@ -146,6 +147,24 @@ and holding it floats down. The mouse isn't used, so it never locks.
 
 **Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
 help text shows its buttons, and it rumbles when you're hit.
+
+## Dodgeball
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up is away from
+the camera, which sits behind your own back line looking across the centre line. The touch buttons
+show once you touch the screen and hide if you press a key or use a controller.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick, or d-pad | Drag on the left half: a joystick appears where you touch |
+| Aim (locks onto the opponent nearest your aim) | Mouse | Right stick (at rest: the nearest opponent in front) | Automatic: the nearest opponent in front of you |
+| Pick up a ball | Walk over it | Walk over it | Walk over it |
+| Throw: tap for a quick throw, hold for a fastball | Left click or Space | R2 (RT) | Throw button |
+| Catch (a short window: mistime it and you're open) | Right click or E | L2 (LT) | Catch button |
+| Dodge: a quick dive sideways | Shift (the way you're moving) | ○ (B) (the way you're moving) | Swipe sideways on the right half |
+| Duck (hold) | C or Ctrl | ✕ (A) | Duck button |
+| Glance back at your own half (hold) | Q | Click the right stick (R3) | "Behind" button |
+| Quality: Auto, Low, Medium, High | — | Share (View) | "Quality" button, top left (bottom middle on touch) |
 
 ## Itty Bitty Kitty Dungeon
 
