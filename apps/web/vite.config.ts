@@ -33,6 +33,7 @@ export default defineConfig(({ command }) => {
       proxy: {
         '/ws': { target: 'ws://127.0.0.1:8787', ws: true, changeOrigin: false },
         '/version': { target: 'http://127.0.0.1:8787' },
+        '/coming-soon': { target: 'http://127.0.0.1:8787' },
       },
     },
   };

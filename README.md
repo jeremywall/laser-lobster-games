@@ -33,6 +33,33 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 | `docs/HARNESS.md` | How issues become pull requests: Claude Code works issues labeled `harness:ready` |
 | `docs/CONTROLS.md` | Every game's keyboard, controller and touch controls, side by side |
 
+## Who makes the games
+
+Every game here is dreamed up by a kid and built by Claude, and the site says so:
+
+- **The home page** has a sticky-note banner under the title ("Every game here was dreamed up by
+  a kid…", shorter on phones) linking to the About page. The lobby says "Games by …" by the
+  game browser's heading. Both, and the home page's footer, link to the About page.
+- **The About page** is at `/about` (a path, since `#` is for lobby codes; the server serves the
+  app for it). It tells the story, shows every game players can see with the date it was added,
+  and has a **Coming Soon** shelf of ideas not built yet.
+- **Coming Soon** comes from the repo's open `ticket:new-game` issues written by the repo owner
+  only (`author_association` `OWNER`), so a stranger's text never shows. The server asks GitHub's
+  public API, keeps the answer for an hour and serves it at `/coming-soon`; browsers never call
+  GitHub. Ideas for games already built are left out, and each is cut to the first sentence of
+  its "The idea" section as plain text, about 140 characters. If GitHub can't be reached the
+  shelf is left out (and the server tries again after 5 minutes). It's built in
+  `apps/server/src/comingSoon.ts`; `COMING_SOON_REPO` picks another repo.
+- **The designer's name** is a nickname, never a real name, set once in `DESIGNER` in
+  `apps/web/src/designer.ts`. No age, school, location or photos of the kid anywhere.
+- **The kid-made look:** on the site's own pages (home, lobby, game browser, About; games keep
+  their own look) headings, the banner and buttons' labels are in Patrick Hand (SIL Open Font
+  License, bundled with `@fontsource/patrick-hand`, not loaded from Google), drawn 12% bigger
+  because it runs small. Body text stays in Nunito. Small marker doodles (`Doodle.tsx`: stars, a
+  squiggle, a lobster, a lightning bolt) sit beside headings and, on wide screens, round the
+  page edges. They're `aria-hidden`, take no taps, and the banner's wiggle stops for
+  `prefers-reduced-motion`.
+
 ## Playing with a game controller
 
 A controller (PlayStation, Xbox, or a Switch Pro controller in Chrome) drives the site's own pages
@@ -46,7 +73,7 @@ Which buttons do what in each game is in `docs/CONTROLS.md`.
 |---|---|
 | D-pad or left stick | Moves focus to the nearest thing that way, like a TV app. Held, it repeats after 0.4 s, then every 0.12 s. The stick needs a firm push (deadzone 0.5). |
 | ✕ / A | Presses the focused thing: a button, a colour, a game tile (opens its details). On a text box it focuses it, for an on-screen keyboard. |
-| ○ / B | Back: closes the game details panel or the remove-player question, else dismisses a toast. It never leaves a lobby. |
+| ○ / B | Back: closes the game details panel or the remove-player question, else dismisses a toast, else on the About page goes back. It never leaves a lobby. |
 | L1 / R1 | Jumps to the previous or next shelf row of the game browser. |
 | Start / Options | In the lobby, the host plays the focused game, or the one whose details are open. |
 
@@ -120,6 +147,7 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 | `ALLOWED_ORIGINS` | same site only | e.g. `https://laserlobster.com` |
 | `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` |
 | `TEST_TOOLS` | off | `1` only on beta: hosts see games' 🧪 test options, such as forcing events |
+| `COMING_SOON_REPO` | `jeremywall/laser-lobster-games` | The GitHub repo whose owner's open `ticket:new-game` issues fill the About page's Coming Soon |
 
 ## Versions
 
@@ -141,7 +169,7 @@ A game's version is in its details panel and beside its name while playing. The 
 ## Deploy
 
 The `Dockerfile` builds the website and runs the server, which serves the site, `/ws`,
-`/health` and `/version` from one address. It is set up for Railway (deploys from the
+`/health`, `/version` and `/coming-soon` from one address. It is set up for Railway (deploys from the
 Dockerfile).
 
 There are two Railway environments:

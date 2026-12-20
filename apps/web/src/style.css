@@ -6,6 +6,9 @@
   --laser: #c6ff3d;
   --sand: #f2d49b;
   --shout: 'Lilita One', sans-serif;
+  --hand: 'Patrick Hand', 'Comic Sans MS', cursive;
+  /* The hand-drawn font runs small, so the site's own pages draw its text this much bigger. */
+  --hand-scale: 1;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -15,14 +18,14 @@ body {
 }
 #root { min-height: 100dvh; display: grid; }
 h1, h2, h3 { font-family: var(--shout); font-weight: 400; line-height: 1.1; margin: 0; text-wrap: balance; }
-h2 { font-size: 1.6rem; }
+h2 { font-size: calc(1.6rem * var(--hand-scale)); }
 p { margin: 0; }
 ul { list-style: none; margin: 0; padding: 0; }
 :focus-visible { outline: 4px solid var(--laser); outline-offset: 3px; }
 
 /* Controls */
 .button {
-  font: 400 1.1rem/1 var(--shout); color: var(--ink); background: var(--foam);
+  font: 400 calc(1.1rem * var(--hand-scale))/1 var(--shout); color: var(--ink); background: var(--foam);
   border: 0; border-radius: 14px; padding: 14px 20px; min-height: 48px; cursor: pointer;
   box-shadow: 0 4px 0 #00000059; transition: translate 0.08s, box-shadow 0.08s;
 }
@@ -31,7 +34,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .button:disabled { opacity: 0.55; cursor: not-allowed; filter: none; }
 .button.is-main { background: var(--laser); }
 .button.is-wide { width: 100%; }
-.button.is-small { min-height: 40px; padding: 8px 14px; font-size: 1rem; }
+.button.is-small { min-height: 40px; padding: 8px 14px; font-size: calc(1rem * var(--hand-scale)); }
 .button.is-icon { min-width: 48px; padding: 4px; font-size: 1.3rem; }
 .button.is-quiet { background: none; color: inherit; box-shadow: inset 0 0 0 2px currentColor; }
 input:not([type='radio']) {
@@ -71,7 +74,7 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   background: radial-gradient(90% 80% at 30% 0, var(--water), var(--deep) 80%);
 }
 .hero { display: grid; justify-items: center; gap: 8px; }
-.hero h1 { font-size: clamp(3.4rem, 9vw, 7.5rem); line-height: 0.88; text-align: center; position: relative; z-index: 1; }
+.hero h1 { font-family: 'Lilita One', sans-serif; font-size: clamp(3.4rem, 9vw, 7.5rem); line-height: 0.88; text-align: center; position: relative; z-index: 1; }
 .hero h1 span { display: block; }
 .hero h1 span:first-child { color: var(--laser); }
 .hero h1 small { display: block; font-size: 0.42em; margin-top: 0.25em; }
@@ -104,10 +107,10 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 24px;
   padding: 16px clamp(16px, 3vw, 28px); border-radius: 22px; background: #04182a73;
 }
-.sign h1 { font-size: 1.3rem; }
+.sign h1 { font-size: calc(1.3rem * var(--hand-scale)); }
 .sign-actions { grid-column: 2; grid-row: 1 / 3; justify-self: end; justify-content: end; }
 .sign-code {
-  font: 400 clamp(2.6rem, 5.4vw, 4.2rem)/1.1 var(--shout); color: var(--laser);
+  font: 400 clamp(2.6rem, 5.4vw, 4.2rem)/1.1 'Lilita One', sans-serif; color: var(--laser);
   white-space: nowrap; margin: 2px 0 0; user-select: all;
 }
 .sign-actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -173,7 +176,7 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 
 /* Rows of tiles */
 .shelf { display: grid; gap: 10px; min-width: 0; }
-.shelf h3 { font-size: 1.5rem; }
+.shelf h3 { font-size: calc(1.5rem * var(--hand-scale)); }
 .shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
 .shelf-arrows { display: flex; gap: 8px; }
 .shelf-arrows .button { min-width: 40px; padding: 0; font-size: 1.6rem; }
@@ -197,10 +200,10 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .tile:focus-visible .game-art { outline: 4px solid var(--laser); outline-offset: 3px; }
 .tile-badge {
   position: absolute; top: 8px; left: 8px; padding: 2px 10px; border-radius: 999px;
-  background: var(--laser); color: var(--ink); font: 400 0.95rem/1.4 var(--shout);
+  background: var(--laser); color: var(--ink); font: 400 calc(0.95rem * var(--hand-scale))/1.4 var(--shout);
   box-shadow: 0 2px 0 #0005;
 }
-.tile-name { font: 400 1.2rem/1.15 var(--shout); }
+.tile-name { font: 400 calc(1.2rem * var(--hand-scale))/1.15 var(--shout); }
 .tile-meta { font-size: 0.85rem; opacity: 0.8; }
 
 /* A game's details */
@@ -220,7 +223,7 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   background: linear-gradient(#04182a00, var(--ink) 10px);
 }
 .controls-panel { display: grid; gap: 8px; }
-.controls-panel h3 { font-size: 1.3rem; }
+.controls-panel h3 { font-size: calc(1.3rem * var(--hand-scale)); }
 .controls-toggle {
   font: inherit; color: inherit; background: none; border: 0; padding: 4px 0; min-height: 40px; cursor: pointer;
 }
@@ -273,6 +276,83 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 }
 .toast-close { border: 0; background: none; width: 40px; height: 40px; color: inherit; font-weight: 800; cursor: pointer; }
 .toast :focus-visible { outline-color: var(--ink); }
+
+/* The kid-made look (the site's own pages only: home, lobby, game browser, About; games keep their
+   own). Headings, the banner and buttons' labels are in a hand-drawn font, bundled with the site
+   (@fontsource/patrick-hand), a little bigger because it runs small. Body text stays in Nunito.
+   The big Laser Lobster Games title and the lobby code stay in Lilita One. */
+.home, .lobby, .about { --shout: var(--hand); --hand-scale: 1.12; }
+:where(.home, .lobby, .about) a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.doodle { display: block; overflow: visible; pointer-events: none; }
+/* A small doodle beside a heading. */
+.doodle.is-accent {
+  display: inline-block; width: 0.9em; height: 0.9em; margin-left: 0.15em; vertical-align: -0.08em;
+  color: var(--laser); rotate: -8deg;
+}
+.sand .doodle.is-accent { color: #d2452c; }
+/* Doodles round the edges of a page, only where there's room for them clear of its text. */
+.home, .about { position: relative; }
+.edge-doodles { position: absolute; inset: 0; z-index: 0; pointer-events: none; display: none; }
+.edge-doodles .doodle { position: absolute; width: 44px; }
+.edge-doodles .at-top-left { top: 18px; left: 18px; color: var(--laser); rotate: -14deg; }
+.edge-doodles .at-top-right { top: 22px; right: 20px; color: var(--sand); rotate: 10deg; }
+.edge-doodles .at-bottom-left { bottom: 44px; left: 16px; width: 52px; color: #7fd3e0; }
+.edge-doodles .at-bottom-right { bottom: 48px; right: 22px; width: 36px; color: #ff8a70; rotate: 18deg; }
+@media (min-width: 1100px) { .edge-doodles { display: block; } }
+
+/* The home page's banner: a sticky note saying a kid dreams up the games. */
+.kid-banner {
+  position: relative; z-index: 1; max-width: 30rem; margin: 14px 8px 0; padding: 12px 18px 12px 60px;
+  color: var(--ink); font: 400 calc(1.15rem * var(--hand-scale))/1.3 var(--hand); text-align: left;
+  background: repeating-linear-gradient(-8deg, #fff59d 0 3px, #f9ec85 3px 5px);
+  border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  box-shadow: 0 6px 0 #00000045, inset 0 0 0 3px #04182a26; rotate: -1.5deg;
+}
+.kid-banner strong { font-weight: 400; font-size: 1.12em; }
+.kid-banner a { color: var(--deep); font-weight: 400; white-space: nowrap; }
+.kid-banner :focus-visible { outline-color: var(--ink); }
+.kid-banner .is-short { display: none; }
+.kid-banner-doodle {
+  position: absolute; left: 10px; top: 50%; width: 42px; margin-top: -21px; color: #d2452c;
+  animation: wiggle 3.2s ease-in-out infinite;
+}
+@keyframes wiggle { 0%, 100% { rotate: -8deg; } 50% { rotate: 8deg; } }
+.home-footer { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 14px; }
+.about-link { pointer-events: auto; font-size: 0.85rem; font-weight: 800; }
+
+/* The lobby's line by the game browser's heading. */
+.games-by { font-size: 0.95rem; }
+
+/* The About page */
+.about {
+  display: grid; gap: clamp(28px, 4vw, 44px); align-content: start; min-width: 0;
+  padding: 20px max(clamp(16px, 5vw, 64px), (100% - 1100px) / 2) 32px;
+  background: radial-gradient(90% 60% at 30% 0, var(--water), var(--deep) 80%) no-repeat, var(--deep);
+}
+.about > :not(.edge-doodles) { position: relative; z-index: 1; min-width: 0; }
+.hero { position: relative; z-index: 1; }
+.home-forms { z-index: 1; }
+.about-nav { justify-self: start; }
+.about-nav .button { display: inline-flex; align-items: center; text-decoration: none; }
+.about-hero { display: grid; gap: 14px; max-width: 46rem; }
+.about-hero h1 { font-size: clamp(2.4rem, 6vw, 4rem); color: var(--laser); }
+.about-lead { font-size: 1.2rem; }
+.about section { display: grid; gap: 14px; }
+.about-steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; max-width: 46rem; }
+.about-steps li, .about-card {
+  background: #04182a73; box-shadow: inset 0 0 0 2px #ffffff26;
+  border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px;
+}
+.about-steps li { display: flex; align-items: center; gap: 12px; padding: 10px 18px; }
+.about-steps span { font-size: 1.6rem; }
+.about-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px 16px; }
+.about-card { display: grid; gap: 4px; align-content: start; padding: 10px 12px 14px; }
+.about-card:nth-child(odd) { rotate: -0.6deg; }
+.about-card:nth-child(even) { rotate: 0.6deg; }
+.about-card .game-art { margin-bottom: 6px; }
+.about-card.is-idea { background: none; box-shadow: none; border: 3px dashed #ffffff59; }
+.about-date { font-size: 0.85rem; opacity: 0.8; }
+.about-footer { display: grid; gap: 8px; justify-items: center; text-align: center; }
 
 /* Laptops and bigger, held landscape: the page fills the window and never scrolls. The players stay
    on a beach down the left, the lobby code (with the search) and heading stay at the top, and only the game
@@ -342,7 +422,7 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   .hero h1 { font-size: clamp(2.6rem, 11vh, 5rem); }
   .hero .lobster { width: min(30vh, 240px); margin-top: 16px; }
   .home-forms { gap: 12px; }
-  .home-forms h2 { margin-bottom: 4px; font-size: 1.4rem; }
+  .home-forms h2 { margin-bottom: 4px; font-size: calc(1.4rem * var(--hand-scale)); }
   .home-forms label, .home-forms legend { margin-bottom: 2px; }
   .home-forms .hint { margin-top: 3px; }
   .home-forms .colors { margin-top: 6px; }
@@ -362,6 +442,7 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   .details .game-art.is-big { min-height: 160px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .kid-banner-doodle,
   .lasers, .player .lobster, .details[open], .confirm[open], .tile .game-art span { animation: none; }
   .tile, .tile .game-art span { transition: none; }
   .shelf-track { scroll-behavior: auto; }
@@ -392,3 +473,18 @@ html.using-pad .tile:focus .game-art {
 html.using-pad .colors input:focus { outline: none; box-shadow: none; }
 html.using-pad .colors label:has(:focus) { outline: 5px solid var(--laser); outline-offset: 8px; }
 html.using-pad .sand :focus, html.using-pad .toast :focus { outline-color: var(--ink); box-shadow: 0 0 0 12px #04182a33; }
+
+/* Phones: the banner says less, and the lobster is smaller, so Join and "Make a new lobby" stay
+   as near the top as before. */
+@media (max-width: 820px) {
+  .hero .lobster { width: 96px; margin-top: 10px; }
+}
+@media (max-width: 600px) {
+  .kid-banner { padding: 8px 14px 8px 50px; margin-top: 10px; }
+  .kid-banner-doodle { width: 34px; margin-top: -17px; left: 8px; }
+  .kid-banner .is-long { display: none; }
+  .kid-banner .is-short { display: inline; }
+  .about-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 10px; }
+  .about-card { padding: 8px 8px 12px; font-size: 0.95rem; }
+}
+html.using-pad .kid-banner :focus { outline-color: var(--ink); box-shadow: 0 0 0 12px #04182a33; }

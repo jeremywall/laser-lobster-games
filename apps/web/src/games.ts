@@ -116,6 +116,9 @@ export function searchGames(query: string, testTools: boolean): GameEntry[] {
   });
 }
 
+/** Every game players can see (not test-only), newest first, for the About page. */
+export const gamesSoFar = () => newestFirst(false);
+
 export const allByName = (testTools: boolean) => offered(testTools).sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
 
 /** Game ids this browser played, most recent first. */
