@@ -368,6 +368,7 @@ export class Match {
           ready: this.canShoot(s),
           down: s.downAt === null ? -1 : round(this.now - s.downAt),
           shots: s.shots,
+          shotAt: Math.round(s.shotAt * 1000) / 1000,
           points: s.points,
           knockIns: s.knockIns,
           pocketed: s.pocketed,

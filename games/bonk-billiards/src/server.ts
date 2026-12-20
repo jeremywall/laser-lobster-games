@@ -1,6 +1,6 @@
 import type { ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
-import { Bot } from './bot.ts';
+import { Bot, levelOf } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match, testPicks } from './match.ts';
 import { TICK_MS } from './shared.ts';
@@ -15,7 +15,8 @@ export const game: ServerGame = {
   create(ctx) {
     const match = new Match(ctx.players.map((p) => p.id), Math.random, testPicks(ctx.testOptions));
     const pace = new Pace(performance.now(), TICK_MS);
-    const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
+    const level = levelOf(ctx.options.bots);
+    const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id, Math.random, undefined, level));
     // Check often and tick when one is due, so ticks really are TICK_MS apart.
     ctx.every(CHECK_MS, () => {
       for (let n = pace.due(performance.now()); n > 0 && !match.finished; n--) {

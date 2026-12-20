@@ -62,13 +62,16 @@ and hide if you press a key or use a controller.
 ## Bonk Billiards
 
 From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You can shoot once your ball's
-cooldown is over and it's nearly stopped; you can aim, and hold the power meter, while you wait.
-The help line at the bottom shows the controls for whatever you used last.
+cooldown is over and it's nearly stopped. You can aim while you wait, and start holding the power
+meter too (it swings, dimmed): it keeps going when your ball is ready, and shoots when you let go
+then. Let go before it's ready and nothing happens. With the mouse, keys or a controller, a line
+that just misses or grazes another ball is nudged towards a cleaner hit; the slingshot shoots just
+where it's drawn. The help line at the bottom shows the controls for whatever you used last.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Aim | Point with the mouse, or A/D or ← → (hold Shift to turn finely) | Left stick | Drag back from your ball like a slingshot |
-| Shoot (hold to fill the swinging power meter, let go to shoot) | Space or left click (hold) | ✕ (A) or R2 (RT) (hold) | Let go of the slingshot: the drag length is the power |
+| Shoot (hold to fill the swinging power meter, let go to shoot; you can start holding before your ball is ready) | Space or left click (hold) | ✕ (A) or R2 (RT) (hold) | Let go of the slingshot: the drag length is the power |
 | Camera: whole table, or behind your ball | C | △ (Y) | Camera button, top left |
 | Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, top left |
 
