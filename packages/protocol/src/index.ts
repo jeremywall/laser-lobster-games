@@ -135,3 +135,16 @@ export interface VersionInfo extends BuildStamp {
   /** Test tools are on (TEST_TOOLS=1), so hosts can pick games' test options. */
   testTools: boolean;
 }
+
+/** One of the kid designer's game ideas that isn't built yet, for the About page's Coming Soon shelf. */
+export interface ComingSoonIdea {
+  /** The issue's title without "Game: ", such as "Dodgeball". */
+  name: string;
+  /** The first sentence of the issue's "The idea" section, as plain text, about 140 characters at most. */
+  idea: string;
+}
+
+/** What the server's /coming-soon returns. An empty list when GitHub can't be reached. */
+export interface ComingSoon {
+  ideas: ComingSoonIdea[];
+}

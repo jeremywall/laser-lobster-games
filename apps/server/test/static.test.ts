@@ -22,6 +22,11 @@ test('serves files, falls back to index.html, and stays inside the folder', asyn
     const home = await fetch(base + '/');
     assert.equal(home.headers.get('content-type'), 'text/html; charset=utf-8');
     assert.equal(await (await fetch(base + '/lobby/route')).text(), '<p>home</p>');
+    // The About page is a path, so loading or refreshing it gets the app.
+    const about = await fetch(base + '/about');
+    assert.equal(about.status, 200);
+    assert.equal(about.headers.get('content-type'), 'text/html; charset=utf-8');
+    assert.equal(await about.text(), '<p>home</p>');
     const js = await fetch(base + '/assets/a.js');
     assert.equal(js.headers.get('content-type'), 'text/javascript; charset=utf-8');
     assert.equal((await fetch(base + '/missing.js')).status, 404);
