@@ -3,7 +3,7 @@ import { Pace } from '@lobster/game-sdk/pace';
 import { Bot } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
-import { lineRule, SHORT_PLAY_SECONDS, TICK_MS } from './shared.ts';
+import { lineRule, playSecondsFor, roundsToWinFor, TICK_MS } from './shared.ts';
 import { teamSize } from './teams.ts';
 
 /** Windows timers fire no closer than about 15.6 ms anyway. */
@@ -16,8 +16,8 @@ export const game: ServerGame = {
   create(ctx) {
     const match = new Match(ctx.players, {
       teamSize: teamSize(ctx.options.teamSize),
-      roundsToWin: ctx.testOptions.rounds === 'one' ? 1 : undefined,
-      playSeconds: ctx.testOptions.timer === 'short' ? SHORT_PLAY_SECONDS : undefined,
+      roundsToWin: roundsToWinFor(ctx.options.rounds),
+      playSeconds: playSecondsFor(ctx.options.timer),
       botsThrow: ctx.testOptions.bots !== 'noThrow',
       startHolding: ctx.testOptions.holding === 'yes',
       rush: ctx.testOptions.rush !== 'off',

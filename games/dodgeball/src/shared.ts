@@ -6,12 +6,25 @@ export const TICK_S = TICK_MS / 1000;
 // --- Phases, in seconds ---
 export const READY_SECONDS = 4;
 export const PLAY_SECONDS = 90;
-/** The 20 s round timer, a test option. */
-export const SHORT_PLAY_SECONDS = 20;
+/** The longer round timer the host can pick: 3 minutes. */
+export const LONG_PLAY_SECONDS = 180;
 export const ROUND_END_SECONDS = 3;
 export const DONE_SECONDS = 8;
 /** Best of 5: the first team to win this many rounds wins the match. */
 export const ROUNDS_TO_WIN = 3;
+
+/** The host's Rounds option: '5' best of 5 (first to 3), '3' best of 3 (first to 2), '1' one round. Anything else is the default. */
+export function roundsToWinFor(pick: unknown): number {
+  return pick === '3' ? 2 : pick === '1' ? 1 : ROUNDS_TO_WIN;
+}
+/** The host's Round timer option: '90' or '180' seconds. Anything else is the default. */
+export function playSecondsFor(pick: unknown): number {
+  return pick === '180' ? LONG_PLAY_SECONDS : PLAY_SECONDS;
+}
+/** The match length in words, e.g. "first to 2", or "1 round". */
+export function matchLength(roundsToWin: number): string {
+  return roundsToWin <= 1 ? '1 round' : `first to ${roundsToWin}`;
+}
 /** Sudden death: the back walls close in over this long... */
 export const SUDDEN_SECONDS = 10;
 /** ...to this far from the centre line, and stay there until someone is out. */

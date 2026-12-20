@@ -8,7 +8,7 @@ import { CATCH_COOLDOWN, CATCH_GRACE, CATCH_WINDOW, Match } from '../src/match.t
 import type { MatchOptions } from '../src/match.ts';
 import { stepMove } from '../src/physics.ts';
 import {
-  BACK, PLAY_SECONDS, READY_SECONDS, ROUND_END_SECONDS, SHORT_PLAY_SECONDS, STALL_GRACE, STALL_WARN, SUDDEN_DEPTH,
+  BACK, PLAY_SECONDS, READY_SECONDS, ROUND_END_SECONDS, STALL_GRACE, STALL_WARN, SUDDEN_DEPTH,
   SUDDEN_SECONDS, TICK_S,
 } from '../src/shared.ts';
 import type { Seg, Vec3 } from '../src/shared.ts';
@@ -353,9 +353,9 @@ test('the last player standing on the winning team is a comeback', () => {
 });
 
 test("time's up: the team with more players in wins, and a tie goes to sudden death on a shrinking court", () => {
-  let match = started({ playSeconds: SHORT_PLAY_SECONDS });
+  let match = started({ playSeconds: 20 });
   match['putOut'](match.body('fill-2')!, 'hit');
-  run(match, SHORT_PLAY_SECONDS);
+  run(match, 20);
   assert.equal(match.phase, 'roundEnd');
   assert.equal(match.roundWinner, 0);
 

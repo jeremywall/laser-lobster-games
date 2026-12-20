@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'Fast, silly team dodgeball in a school gym: throw, catch, duck and dive.',
   emoji: '🔴',
   about:
-    'Red against Blue across the center line of a bright school gym, 2v2, 3v3 or 4v4, with bots filling every spot nobody takes. The host picks whether the center line is a wall nobody can cross (the kid-friendly default) or puts you out for crossing it. Hit someone with a ball before it bounces and they\'re out. Catch one thrown at you and the thrower is out instead, and a teammate comes back in. Duck, dive and dodge, and knock out the whole other team to win the round. First to three rounds wins.',
+    'Red against Blue across the center line of a bright school gym, 2v2, 3v3 or 4v4, with bots filling every spot nobody takes. The host picks whether the center line is a wall nobody can cross (the kid-friendly default) or puts you out for crossing it. Hit someone with a ball before it bounces and they\'re out. Catch one thrown at you and the thrower is out instead, and a teammate comes back in. Duck, dive and dodge, and knock out the whole other team to win the round. The host also picks the match length (best of 5, best of 3 or a single round) and whether rounds last 90 seconds or 3 minutes.',
   tags: ['Sports', 'Party'],
   colors: ['#ff5a4e', '#2d5fb8'],
   added: '2026-12-20',
@@ -30,10 +30,21 @@ export const manifest: GameManifest = {
         { value: 'out', label: '❌ Out: crossing it puts you out (classic)' },
       ],
     },
+    {
+      key: 'rounds', label: 'Rounds', choices: [
+        { value: '5', label: 'Best of 5' },
+        { value: '3', label: 'Best of 3' },
+        { value: '1', label: '1 round' },
+      ],
+    },
+    {
+      key: 'timer', label: 'Round timer', choices: [
+        { value: '90', label: '90 seconds' },
+        { value: '180', label: '3 minutes' },
+      ],
+    },
   ],
   testOptions: [
-    { key: 'rounds', label: 'Rounds', choices: [{ value: 'five', label: 'Best of 5' }, { value: 'one', label: '1 round' }] },
-    { key: 'timer', label: 'Round timer', choices: [{ value: 'normal', label: '90 s' }, { value: 'short', label: '20 s' }] },
     { key: 'bots', label: 'Bots', choices: [{ value: 'normal', label: 'Normal' }, { value: 'noThrow', label: 'Never throw (for practicing catches)' }] },
     { key: 'rush', label: 'Opening rush', choices: [{ value: 'normal', label: 'Normal' }, { value: 'off', label: 'Off (on Out, the line counts from the start)' }] },
     { key: 'holding', label: 'Start holding a ball', choices: [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Every player starts holding one' }] },

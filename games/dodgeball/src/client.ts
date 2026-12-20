@@ -19,7 +19,7 @@ import {
 } from './quality.ts';
 import type { Choice, Device, Settled, Step } from './quality.ts';
 import {
-  angleTo, BACK, heldBall, LINE_MARGIN, READY_SECONDS, sideOf, STALL_GRACE, STALL_WARN, TEAM_COLORS, TEAM_NAMES, TICK_MS,
+  angleTo, BACK, heldBall, LINE_MARGIN, matchLength, READY_SECONDS, sideOf, STALL_GRACE, STALL_WARN, TEAM_COLORS, TEAM_NAMES, TICK_MS,
 } from './shared.ts';
 import type { Action, Act, GameEvent, PlayerView, State, Team, Vec3 } from './shared.ts';
 import { createSounds } from './sounds.ts';
@@ -842,11 +842,13 @@ export const game: ClientGame<State, Action> = {
       return 'WASD moves, the mouse aims. Click or Space: throw (hold for a fastball). Right click or E: catch. Shift: dodge. C: duck. Q: look behind.';
     }
 
-    /** Helps along the bottom: the controls, then the line rule. */
+    /** Helps along the bottom: the controls, the line rule, then the match length. */
     function helpLine(state: State): string {
       const controlsHelp = helpText(state);
       if (!controlsHelp) return '';
-      return `${controlsHelp} ${state.line === 'wall' ? "The center line is a wall: you can't cross it." : "Don't touch the center line: you'd be out."}`;
+      const line = state.line === 'wall' ? "The center line is a wall: you can't cross it." : "Don't touch the center line: you'd be out.";
+      const length = state.roundsToWin <= 1 ? 'One round decides it.' : `First to ${state.roundsToWin} rounds wins.`;
+      return `${controlsHelp} ${line} ${length}`;
     }
 
     /** The round's line rule, shown under the scoreboard during the countdown. */
@@ -872,9 +874,10 @@ export const game: ClientGame<State, Action> = {
         who.style.color = state.roster.find((r) => r.id === a.who)?.color ?? '#fff';
         el('db-award-detail', li, 'span').textContent = a.detail;
       }
+      const length = state.roundsToWin <= 1 ? 'One round' : `Best of ${state.roundsToWin * 2 - 1}, ${matchLength(state.roundsToWin)}`;
       el('db-done-rule', done, 'p').textContent = state.line === 'wall'
-        ? '🧱 Played with the center line as a wall'
-        : '❌ Played with crossing the center line out';
+        ? `${length} · 🧱 played with the center line as a wall`
+        : `${length} · ❌ played with crossing the center line out`;
     }
 
     function showTeam(t: { box: HTMLElement; pips: HTMLElement; stars: HTMLElement }, team: Team, state: State, view: PlayerView[]) {
@@ -925,7 +928,7 @@ export const game: ClientGame<State, Action> = {
         // The scoreboard: who's still in, and rounds won.
         showTeam(red, 0, state, state.players);
         showTeam(blue, 1, state, state.players);
-        setText(roundLabel, state.phase === 'done' ? 'Final' : `Round ${state.round}`);
+        setText(roundLabel, state.phase === 'done' ? 'Final' : state.roundsToWin <= 1 ? 'One round' : `Round ${state.round} · ${matchLength(state.roundsToWin)}`);
         if (state.phase === 'play') setText(clockLabel, state.sudden ? 'Sudden death' : clockText(state.clock));
         else setText(clockLabel, '');
         clockLabel.classList.toggle('is-low', state.phase === 'play' && (state.sudden || state.clock <= 10));
