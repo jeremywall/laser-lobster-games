@@ -21,7 +21,7 @@
 .dr-ticket-fill { height: 100%; background: #3ccf6e; transition: width 0.2s linear; }
 .dr-ticket[data-mood='meh'] .dr-ticket-fill { background: #ffb02e; }
 .dr-ticket[data-mood='cross'] .dr-ticket-fill { background: #ff3b3b; }
-@keyframes dr-in { from { transform: translateY(-20px); opacity: 0; } }
+@keyframes dr-in { from { transform: scale(0.6); opacity: 0; } }
 @keyframes dr-shake { 50% { transform: rotate(-3deg); } }
 
 .dr-score { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 120px; }

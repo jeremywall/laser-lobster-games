@@ -145,7 +145,9 @@ export const game: ClientGame<State, Action> = {
         return { x: spot.x, y: spot.y, facing: spot.facing, color: colorOf(c.id), name: nameOf(c.id), isMe, held: c.held };
       });
       const mine = cooks.find((c) => c.isMe);
-      const target = mine && latest.phase === 'shift' ? facingTile(k, mine.x, mine.y, mine.facing) : null;
+      const facing = mine && latest.phase === 'shift' ? facingTile(k, mine.x, mine.y, mine.facing) : null;
+      // Only things you can work with get outlined, not bare floor.
+      const target = facing !== null && k.kinds[facing] !== 'floor' ? facing : null;
       const hint = mine && target !== null ? hintFor(mine.held, target) : null;
       setText(help, latest.phase === 'shift' ? hint?.text ?? helpText() : latest.phase === 'ready' ? helpText() : '');
       drawScene(g, canvas.width / k.cols, {
