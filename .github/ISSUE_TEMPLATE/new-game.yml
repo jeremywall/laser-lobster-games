@@ -6,8 +6,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Leave this as an idea for as long as you like. Add the `harness:ready` label when it's
-        ready to build. Anything you leave out, Claude decides or asks about.
+        Leave this as an idea for as long as you like. While you're still working it out, add the
+        `planning` label and keep this description up to date as you decide things: it's the plan.
+        Add `harness:ready` when Open questions is empty. Anything you leave out, Claude decides
+        or asks about.
   - type: textarea
     id: idea
     attributes:
@@ -33,3 +35,13 @@ body:
     id: extras
     attributes:
       label: Bots, sounds and anything else
+  - type: textarea
+    id: open
+    attributes:
+      label: Open questions
+      description: What's still undecided. Empty means it's ready to build.
+  - type: textarea
+    id: later
+    attributes:
+      label: Out of scope
+      description: Things left for later or for another issue.

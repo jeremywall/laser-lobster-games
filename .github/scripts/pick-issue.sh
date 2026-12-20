@@ -10,14 +10,16 @@
 set -euo pipefail
 
 # The queue: priority:high issues first, then unlabeled ones, then priority:low ones, each
-# oldest first. Relabeling an issue reorders the queue for the next run.
+# oldest first. Relabeling an issue reorders the queue for the next run. An issue still labeled
+# planning is skipped, even with harness:ready: the plan isn't finished.
 #
 # Only issues written by someone with write access are worked. Anyone can open an issue on a
 # public repository, so one written by someone else is set aside.
 number=
 for n in $(gh issue list --state open --label "harness:ready" --limit 100 \
   --json number,labels,createdAt --jq '
-    sort_by(([.labels[].name] | if index("priority:high") then 0
+    map(select([.labels[].name] | index("planning") | not))
+    | sort_by(([.labels[].name] | if index("priority:high") then 0
       elif index("priority:low") then 2 else 1 end), .createdAt) | .[].number'); do
   trust=$(gh api "repos/$GH_REPO/issues/$n" --jq .author_association)
   case "$trust" in

@@ -73,6 +73,9 @@ in `docs/HARNESS.md`; keep that file in sync when you change the harness workflo
 - **Pull requests:** one per issue, ending with `Closes #<number>`. Bump versions as in
   "Versions" above, and say in the pull request which versions changed.
 - **Unclear tickets:** ask on the issue instead of guessing at anything a player would notice.
+- **Planning issues** (`planning` label; see `docs/HARNESS.md`): the issue body is the plan. When
+  the body and an older comment disagree, the body wins. When helping plan one, write each
+  decision into the body's Decided section and take it off Open questions.
 - **Never merge** a pull request or push to `main` yourself. `harness-automerge.yml` merges
   harness pull requests into `main` once checks pass, and a person releases to prod.
 

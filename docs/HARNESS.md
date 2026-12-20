@@ -160,6 +160,31 @@ Automatically delete head branches**), but not when the workflow's token does. S
 `harness-automerge.yml` deletes the `harness/issue-<number>` branch itself after merging. The
 pull request keeps its commits and a **Restore branch** button.
 
+## Planning issues
+
+Some ideas take a while to work out: a new game, a big feature. The plan lives in the issue
+itself. There's no plans folder to keep in sync.
+
+- **While it's being worked out,** label it `planning` and leave `harness:ready` off. The harness
+  never picks it up, even if `harness:ready` is added by mistake: `pick-issue.sh` skips any issue
+  still labeled `planning`. An issue with neither label is a someday idea.
+- **The issue body is the plan, kept current.** Edit it as decisions are made, under these headings:
+  - **Idea:** the pitch.
+  - **Decided:** rules, controls, look and so on, one line per decision.
+  - **Open questions:** what's still undecided.
+  - **Out of scope:** things left for later.
+  - **Done when:** how to tell it's finished.
+
+  Talk things over in comments, but write each decision into the body.
+- **The harness reads the body and every comment from people with write access.** Old comments
+  that a later decision overturned can mislead it, so the body has the final word: anything in
+  the comments that disagrees with the body is out of date.
+- **Ready when Open questions is empty.** Do a last pass on the body, then swap `planning` for
+  `harness:ready`.
+- **Split big plans into stages.** One run makes one pull request, so a big game is better as a
+  parent issue with GitHub sub-issues: a playable core first, then bots, then polish. Mark each
+  stage ready in order. The parent closes when the last stage is done.
+
 ## Labels
 
 | Label | Set by | Meaning |
@@ -176,6 +201,7 @@ pull request keeps its commits and a **Restore branch** button.
 | `model:sonnet` / `model:opus` / `model:fable` | You | Optional: which model works the issue. Without one it's Opus. |
 | `no-automerge` | You | Optional: the pull request waits for a person to merge it, instead of merging when checks pass. |
 | `priority:high` / `priority:low` | You | Optional: work this issue before, or after, the other ready issues. |
+| `planning` | You | Still being worked out. The harness ignores it; swap it for `harness:ready` when the plan is done. |
 
 An open issue has one `harness:` label at a time. When a merged pull request closes an issue,
 its `harness:` label is removed. An issue closed by hand, or by a pull request closed without
