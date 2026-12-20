@@ -4,7 +4,7 @@ Multiplayer browser games to play with friends in private lobbies.
 
 ## Run it
 
-Needs Node 24 or newer and [pnpm](https://pnpm.io).
+Needs Node 24 or newer and [pnpm](https://pnpm.io). The servers, the Docker image and CI run the exact Node version in `.nvmrc`.
 
 ```
 pnpm install

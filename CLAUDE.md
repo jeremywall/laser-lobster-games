@@ -76,6 +76,14 @@ in `docs/HARNESS.md`; keep that file in sync when you change the harness workflo
 - **Never merge** a pull request or push to `main` yourself. `harness-automerge.yml` merges
   harness pull requests into `main` once checks pass, and a person releases to prod.
 
+## Dependencies are pinned
+
+Every dependency in every `package.json` is pinned to an exact version (no `^` or `~`), and
+`.npmrc` has `save-exact=true` so `pnpm add` keeps it that way. Node is pinned in `.nvmrc`
+and the `Dockerfile`, pnpm in the root `packageManager`, and GitHub Actions to commit SHAs with
+the version in a comment. Don't loosen any of these. When adding a dependency, use an exact
+version, and use the same version as any other package in the repo that already has it.
+
 ## Game servers
 
 - **Game loops:** run them with `Pace` from `@lobster/game-sdk/pace`, not a bare `ctx.every`
