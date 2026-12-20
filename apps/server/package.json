@@ -30,6 +30,6 @@
     "@lobster/protocol": "workspace:*",
     "@lobster/road-rascals": "workspace:*",
     "@lobster/turd-toss": "workspace:*",
-    "ws": "^8.23.2"
+    "ws": "8.23.2"
   }
 }

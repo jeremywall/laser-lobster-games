@@ -11,7 +11,7 @@
   "scripts": { "test": "node --test \"test/*.test.ts\"" },
   "dependencies": {
     "@lobster/game-sdk": "workspace:*",
-    "three": "^0.187.0"
+    "three": "0.187.0"
   },
-  "devDependencies": { "@types/three": "^0.187.0" }
+  "devDependencies": { "@types/three": "0.187.0" }
 }
