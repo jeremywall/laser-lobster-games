@@ -49,7 +49,7 @@ export function paintBall(color: string, number: number, size: number): THREE.Ca
 
 /** A glossy ball. Its material is its own, so it can fade while ghostly. */
 export function createBall(): THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial> {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0, envMapIntensity: 0.9 });
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0, envMapIntensity: 0.6 });
   const mesh = new THREE.Mesh(ballShape, material);
   mesh.scale.setScalar(BALL_RADIUS);
   mesh.castShadow = true;

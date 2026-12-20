@@ -581,7 +581,7 @@ export const game: ClientGame<State, Action> = {
       ball.castShadow = !ghost;
 
       actor.label.visible = b.live;
-      actor.label.position.set(x, y + BALL_RADIUS + 0.75, z);
+      actor.label.position.set(x, y + BALL_RADIUS + 1.25, z);
 
       // The cooldown ring and the seconds left, or a pulse when it's ready.
       const playing = state.phase === 'play' && b.live;
@@ -794,6 +794,7 @@ export const game: ClientGame<State, Action> = {
       look.lerp(wantLook, k);
       camera.position.copy(eye);
       camera.lookAt(look);
+      hall.update(eye.y);
     }
 
     // --- Words ---

@@ -16,6 +16,8 @@ const CUSHION_HEIGHT = 0.5;
 const CUSHION_DEPTH = 0.5;
 /** The wooden rails round the cushions. */
 const RAIL_WIDTH = 1.1;
+/** The lamp hangs this high: above the whole-table view, so it never covers the table. */
+const LAMP_HEIGHT = 11.5;
 
 export interface Hall {
   group: THREE.Group;
@@ -27,6 +29,8 @@ export interface Hall {
   setBloom(on: boolean): void;
   /** The pockets' size: 1, or bigger in Sudden Pockets. */
   setPocketScale(scale: number): void;
+  /** Hides the lamp while the camera is above it, looking down past it. */
+  update(cameraY: number): void;
   dispose(): void;
 }
 
@@ -111,7 +115,7 @@ export function createHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer): H
   // --- The table ---
   const wood = material(0x6b3a1e, 0.45);
   const darkWood = material(0x3d2010, 0.55);
-  const brass = material(0xd8a84a, 0.3, 0.9);
+  const brass = material(0xb8893a, 0.35, 0.85);
   const cushionMaterial = material(0x1f8a4c, 0.85);
   const feltMaterial = material(0x22a05a, 0.9);
 
@@ -153,7 +157,8 @@ export function createHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer): H
   }
   // The body underneath, and its legs.
   const body = new THREE.Mesh(new THREE.BoxGeometry(outerW - 0.4, 1.4, outerH - 0.4), darkWood);
-  body.position.y = -0.7;
+  // Its top a little under the felt, so the two never flicker through each other.
+  body.position.y = -0.76;
   body.receiveShadow = true;
   group.add(body);
   const legShape = new THREE.CylinderGeometry(0.45, 0.35, 2.4, 14);
@@ -194,23 +199,18 @@ export function createHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer): H
       mouth.rotation.x = -Math.PI / 2;
       mouth.position.set(p.x, 0.01, p.z);
       pocketGroup.add(mouth);
-      // A brass rim round the mouth, flat on the felt, and a brass cap on the rail behind it.
+      // A brass rim round the mouth, flat on the felt.
       const ring = new THREE.Mesh(new THREE.TorusGeometry(r + 0.03, 0.05, 6, 28), brass);
       ring.rotation.x = Math.PI / 2;
       ring.position.set(p.x, 0.02, p.z);
       pocketGroup.add(ring);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(RAIL_WIDTH + 0.5, CUSHION_HEIGHT * 1.35, RAIL_WIDTH + 0.5), brass);
-      const out = CUSHION_DEPTH + RAIL_WIDTH / 2;
-      cap.position.set(p.side ? 0 : Math.sign(p.x) * (HW + out), railY + 0.02, Math.sign(p.z) * (HH + out));
-      cap.castShadow = true;
-      pocketGroup.add(cap);
     }
   }
   buildPockets(1);
 
   // --- The lamp: a long green glass shade on chains, with three bulbs ---
   const lamp = new THREE.Group();
-  lamp.position.y = 8;
+  lamp.position.y = LAMP_HEIGHT;
   const glass = new THREE.MeshStandardMaterial({ color: 0x1d6b3a, roughness: 0.35, metalness: 0.2, emissive: 0x0c3a1c, emissiveIntensity: 0.6 });
   const shade = new THREE.Mesh(new THREE.BoxGeometry(14, 0.9, 2.2), glass);
   lamp.add(shade);
@@ -226,23 +226,23 @@ export function createHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer): H
   const chain = new THREE.CylinderGeometry(0.04, 0.04, 6, 6);
   for (const x of [-5.5, 5.5]) {
     const c = new THREE.Mesh(chain, brass);
-    c.position.set(x, 3.4, 0);
+    c.position.set(x, 3.2, 0);
     lamp.add(c);
   }
   group.add(lamp);
 
   // The light: a warm spot from the lamp covering the table, and a dim glow round the room.
-  const spot = new THREE.SpotLight(0xffe6bf, 3.2, 0, 1.05, 0.55, 0);
-  spot.position.set(0, 7.5, 0);
+  const spot = new THREE.SpotLight(0xffe6bf, 2.3, 0, 0.92, 0.5, 0);
+  spot.position.set(0, LAMP_HEIGHT - 0.6, 0);
   spot.target.position.set(0, 0, 0);
   spot.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
-  spot.shadow.camera.near = 3;
-  spot.shadow.camera.far = 14;
+  spot.shadow.camera.near = 6;
+  spot.shadow.camera.far = 18;
   spot.shadow.bias = -0.0004;
   spot.shadow.normalBias = 0.02;
   group.add(spot, spot.target);
-  const fill = new THREE.PointLight(0xffd9a0, 0.9, 0, 0);
-  fill.position.set(0, 5, 0);
+  const fill = new THREE.PointLight(0xffd9a0, 0.6, 0, 0);
+  fill.position.set(0, 6, 0);
   group.add(fill);
   group.add(new THREE.HemisphereLight(0x6a5a70, 0x20140c, 0.55));
 
@@ -277,6 +277,9 @@ export function createHall(scene: THREE.Scene, renderer: THREE.WebGLRenderer): H
     },
     setPocketScale(scale) {
       buildPockets(scale);
+    },
+    update(cameraY) {
+      lamp.visible = cameraY < LAMP_HEIGHT - 0.5;
     },
     dispose() {
       feltMap?.dispose();
