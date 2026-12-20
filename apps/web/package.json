@@ -22,6 +22,7 @@
     "@lobster/bonk-royale-x": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/diner-rush": "workspace:*",
+    "@lobster/dodgeball": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
     "@lobster/iceberg-sumo": "workspace:*",
     "@lobster/input-test": "workspace:*",

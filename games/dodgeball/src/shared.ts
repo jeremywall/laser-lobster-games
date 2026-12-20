@@ -104,6 +104,8 @@ export interface BallView {
   team: Team | null;
   /** Thrown with a full charge. */
   fast: boolean;
+  /** The match time it was last thrown, so your browser can tell how far along its flight the server is. */
+  thrownAt: number;
   /** Stuck on someone it hit, for a moment, in case their catch press is on its way. */
   stuck: string | null;
 }
@@ -250,7 +252,7 @@ export function heldBall(p: { x: number; z: number; yaw: number; act: Act; ducki
   const s = Math.sin(p.yaw);
   const c = Math.cos(p.yaw);
   if (p.act === 'charge') return [p.x - s * 0.3 - c * 0.2, h * 0.95, p.z - c * 0.3 + s * 0.2];
-  return [p.x + s * 0.15 - c * 0.34, h * 0.5, p.z + c * 0.15 + s * 0.34];
+  return [p.x + s * 0.12 - c * 0.42, h * 0.48, p.z + c * 0.12 + s * 0.42];
 }
 
 export const round2 = (n: number) => Math.round(n * 100) / 100;

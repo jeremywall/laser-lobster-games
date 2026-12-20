@@ -62,8 +62,6 @@ interface Body extends PlayerView, Mover {
 }
 
 interface Ball extends BallView {
-  /** When it left the hand, for not hitting its own thrower. */
-  thrownAt: number;
   /** Who it has passed close to while live, for dodges. */
   near: Set<string>;
   /** Stuck on someone it hit, until this time, waiting for a late catch press. */
@@ -802,6 +800,7 @@ export class Match {
       })),
       balls: this.balls.map((b) => ({
         id: b.id, holder: b.holder, seg: b.seg, live: b.live, thrower: b.thrower, team: b.team, fast: b.fast, stuck: b.stuck,
+        thrownAt: b.thrownAt,
       })),
       stall: [r2(this.stall[0]), r2(this.stall[1])],
       events: this.events,

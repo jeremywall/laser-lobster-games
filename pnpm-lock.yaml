@@ -227,6 +227,9 @@ importers:
       '@lobster/diner-rush':
         specifier: workspace:*
         version: link:../../games/diner-rush
+      '@lobster/dodgeball':
+        specifier: workspace:*
+        version: link:../../games/dodgeball
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -299,6 +302,9 @@ importers:
       '@lobster/diner-rush':
         specifier: workspace:*
         version: link:../../games/diner-rush
+      '@lobster/dodgeball':
+        specifier: workspace:*
+        version: link:../../games/dodgeball
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
