@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { cleanCode, cleanName, COLORS, MAX_NAME_LENGTH } from '@lobster/protocol';
+import { cleanCode, cleanName, COLORS, MAX_NAME_LENGTH, nameProblem, RUDE_NAME } from '@lobster/protocol';
 import { Doodle, EdgeDoodles } from './Doodle.tsx';
 import { DESIGNER } from './designer.ts';
 import { Lobster } from './Lobster.tsx';
@@ -49,8 +49,10 @@ export function Home({ busy }: { busy: boolean }) {
   function enter(event: FormEvent, how: 'create' | 'join') {
     event.preventDefault();
     const nickname = cleanName(name);
-    if (!nickname) {
-      setProblem({ field: 'name', text: 'Pick a nickname first.' });
+    // A rude name (even one saved before names were checked) is refused here, never changed.
+    const nameIssue = nameProblem(nickname);
+    if (nameIssue) {
+      setProblem({ field: 'name', text: nameIssue === 'rude' ? RUDE_NAME : 'Pick a nickname first.' });
       document.getElementById('name')?.focus();
       return;
     }

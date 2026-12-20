@@ -1,6 +1,6 @@
 import { offeredGames } from '@lobster/game-sdk';
 import type { ServerGame } from '@lobster/game-sdk';
-import { cleanCode, cleanName } from '@lobster/protocol';
+import { cleanCode, cleanName, nameProblem } from '@lobster/protocol';
 import type { ClientMessage, ErrorCode } from '@lobster/protocol';
 import { makeCode } from './codes.ts';
 import { Limiter } from './limiter.ts';
@@ -79,8 +79,11 @@ export class Hub {
     session: Session,
     message: Extract<ClientMessage, { type: 'create' | 'join' }>,
   ): ErrorCode | null {
+    // Every name a player picks comes through here. Resuming keeps the name already accepted.
     const name = cleanName(message.name);
-    if (!name) return 'bad-name';
+    const problem = nameProblem(name);
+    if (problem === 'empty') return 'bad-name';
+    if (problem === 'rude') return 'rude-name';
     const lobby = message.type === 'create'
       ? this.openLobby(session.ip)
       : this.findLobby(session.ip, message.code);

@@ -138,6 +138,11 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 
 - No accounts, emails, chat, or public list of lobbies. A code is the only way in.
 - Wrong codes are rate limited, and hosts can lock a lobby or remove a player.
+- Rude nicknames are refused, by the home page and again by the server (`'rude-name'`), with
+  "Let's pick a different nickname. Keep it friendly!" They're never changed or starred out.
+  `nameProblem` in `packages/protocol` checks them with the `obscenity` library, which sees
+  through look-alike letters, accents, repeated letters and spaced-out letters. This site's
+  own allowed and blocked words are in `packages/protocol/src/nameFilter.ts`.
 - Lobbies live in the server's memory and vanish when empty. Restarting the server
   closes every lobby.
 
