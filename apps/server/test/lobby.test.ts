@@ -95,6 +95,20 @@ test('two players never share a color, and a ninth is turned away', () => {
   assert.equal(join(a.lobby.code).error, 'lobby-full');
 });
 
+test('rude nicknames are refused, not changed, when creating or joining', () => {
+  const rude = host('sh1t');
+  assert.equal(rude.error, 'rude-name');
+  assert.equal(rude.session.seat, null);
+  assert.equal(host('').error, 'bad-name');
+  const a = host();
+  const b = join(a.lobby.code, 'f.u.c.k');
+  assert.equal(b.error, 'rude-name');
+  assert.equal(b.session.seat, null);
+  assert.deepEqual(a.lobby.players.map((p) => p.name), ['Claws']);
+  join(a.lobby.code, 'Pussycat');
+  assert.deepEqual(a.lobby.players.map((p) => p.name), ['Claws', 'Pussycat']);
+});
+
 test('wrong codes are refused, then blocked after too many guesses', () => {
   const a = host();
   const stranger = new Friend('6.6.6.6');

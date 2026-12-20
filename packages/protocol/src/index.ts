@@ -1,4 +1,5 @@
 import type { Player } from '@lobster/game-sdk';
+import { isRudeName } from './nameFilter.ts';
 
 /** Messages between the website and the lobby server. Games never see these. */
 
@@ -43,7 +44,7 @@ export type ClientMessage =
 
 export type ErrorCode =
   | 'bad-name' | 'bad-code' | 'no-lobby' | 'lobby-full' | 'lobby-locked'
-  | 'slow-down' | 'server-full' | 'cant-start';
+  | 'rude-name' | 'slow-down' | 'server-full' | 'cant-start';
 
 export type ServerMessage =
   | { type: 'welcome'; you: string; token: string; code: string }
@@ -56,6 +57,18 @@ export type ServerMessage =
 export function cleanName(raw: string): string {
   const tidy = raw.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim();
   return Array.from(tidy).slice(0, MAX_NAME_LENGTH).join('').trim();
+}
+
+/** What the site says about a rude nickname. Kind, and never repeats the word. */
+export const RUDE_NAME = 'Let’s pick a different nickname. Keep it friendly!';
+
+/**
+ * What's wrong with a nickname that has already been through cleanName, or null if it's fine.
+ * Rude names are refused, never changed: the player picks another.
+ */
+export function nameProblem(name: string): 'empty' | 'rude' | null {
+  if (!name) return 'empty';
+  return isRudeName(name) ? 'rude' : null;
 }
 
 /** "taco 4827" -> "TACO-4827". Returns null if it can't be a lobby code. */

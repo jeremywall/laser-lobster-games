@@ -546,6 +546,9 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../game-sdk
+      obscenity:
+        specifier: 0.4.6
+        version: 0.4.6
 
 packages:
 
@@ -950,6 +953,10 @@ packages:
     cpu: [x64, arm64]
     os: [win32]
 
+  obscenity@0.4.6:
+    resolution: {integrity: sha512-pHk7kNN7j3L3zGhhGnwxjvXIGsPpLrcZl2r58fqWh/V/rH6b/dafscj2sMmAY+A/9/wPsocLmimgGk2DKeKsFQ==}
+    engines: {node: '>=18.0.0'}
+
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
@@ -1286,6 +1293,8 @@ snapshots:
 
   napi-windows-process-start-time@0.1.0:
     optional: true
+
+  obscenity@0.4.6: {}
 
   picocolors@1.1.1: {}
 

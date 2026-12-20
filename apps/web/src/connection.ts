@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { RUDE_NAME } from '@lobster/protocol';
 import type { ClientMessage, ErrorCode, ServerMessage, LobbySnapshot } from '@lobster/protocol';
 
 /** Keeps one live link to the lobby server and holds the latest state. */
@@ -13,6 +14,7 @@ export interface ConnectionState {
 
 const ERRORS: Record<ErrorCode, string> = {
   'bad-name': 'Pick a nickname first.',
+  'rude-name': RUDE_NAME,
   'bad-code': 'That code doesn’t look right. It should be like TACO-4827.',
   'no-lobby': 'No lobby has that code. Check it with your friend.',
   'lobby-full': 'That lobby is full.',
