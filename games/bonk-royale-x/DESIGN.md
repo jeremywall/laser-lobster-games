@@ -318,6 +318,8 @@ console battle royale's (see "Controls").
   you sprint on.
 - **Ghosts** float a bit faster than sprinting (see "Ghosts"), so sprinting slows a ghost down
   but doesn't escape one.
+- **Sugar rush:** a ghost's gift opened at full health, shield and armor fills the bar and makes
+  sprinting free for 5 s (`GIFT_RUSH`, see "Ghosts"). Slides still take their share of the bar.
 - **The bar on screen:** a thin yellow bar under Health. It only shows while it's draining or
   refilling, fades out once it's full, and flashes red while it's empty.
 - **Feel:** while you sprint the view widens by 6° (`SPRINT_FOV`), the gun in your hands bobs
@@ -487,10 +489,30 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
   chased or targeted by anything (bots, aliens, the sasquatch, gnomes, the pirates, the kraken,
   chickens, the tsunami), and can't pick anything up or open the chest.
 - **Gifts:** one every 20 s (`GIFT_COOLDOWN`), on their own countdown. The first is ready as
-  soon as you're a ghost. A small wrapped present (purple with a gold ribbon and a green cross)
-  falls to the ground, or a roof, right below you. It's a health pack worth +20 (`GIFT_HEAL`; a
-  normal one is +40) that anyone still in can grab, bots included, like any drop, and it lasts
-  60 s.
+  soon as you're a ghost. A small wrapped present (purple with a gold ribbon, on a purple ring)
+  falls to the ground right below you, and lasts 60 s (`DROP_LASTS`). You see "🎁 You dropped a
+  gift!".
+  - **Within reach:** it falls through roofs and tree tops to the ground (`groundAt`). If the
+    ground below is inside a building, wall or tree trunk, or out in the Island's sea past the
+    shore, it lands on the nearest open spot of dry land instead (`nearestFree`, with room 0.6
+    round it, `GIFT_ROOM`), so someone can always walk to it (`giftSpot` in `ghost.ts`).
+  - **Always opens:** anyone still in who walks over it (within 1.7, as for any pickup), bots
+    included, opens it, whatever their health. It pops in a burst of purple and gold confetti
+    with a sparkly "ta-da" (for the opener, the ghost who dropped it, and anyone within 70 units).
+  - **What's inside** depends on what the opener needs, checked in this order (`giftFor`):
+    1. hurt (under 100 health): **+20 health** (`GIFT_HEAL`; a health pack is +40);
+    2. full health, shield under 50: **+20 shield** (`GIFT_SHIELD`);
+    3. full health and shield, armor under 50: **+20 armor** (`GIFT_ARMOR`);
+    4. full on everything: a **sugar rush**: the sprint bar fills up, and for 5 s (`GIFT_RUSH`)
+       sprinting doesn't drain it. It's the normal sprint at the normal speed (`SPRINT_SPEED`),
+       just free. Candy-coloured sparkles trail behind you meanwhile, for everyone to see, and
+       "🍬 Sugar rush 5s" counts down at the top of your screen.
+  - **The toasts:** the opener sees what was inside and whose it was: "🎁 +20 health, from
+    Alex's ghost!", "🎁 +20 shield, from …", "🎁 +20 armor, from …" or "🎁 Sugar rush! Free
+    sprinting for 5 s, from …" (`giftToast`). The ghost who dropped it sees "🎁 Sam opened your
+    gift!".
+  - **Counting:** shield and armor from a gift count in the opener's gear, as from pickups. The
+    ghost's 🎁 Secret Santa award still counts gifts dropped.
 - **Sliming:** a ghost slimes a player by flying into them: the ghost's body (0.6 round its
   middle, `GHOST_RADIUS`, and 1.6 tall, `GHOST_TALL`) overlapping someone still in, bots
   included. No button: chasing them down is the game. The server works out the touches, so every
@@ -524,7 +546,7 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
 - **Bots** don't become ghosts, to keep things simple and fair. Nor does anyone in a game on their
   own: there, being knocked out ends the game.
 - **Fair:** ghosts are never `alive`, so they never count as standing, can't win, and don't change
-  anyone's place. A gift is less than one health pack and slime does no damage, so ghosts can't
+  anyone's place. A gift is at most half a health pack and slime does no damage, so ghosts can't
   decide a game. There's no option to turn them off.
 
 ### Dance emotes
@@ -577,10 +599,10 @@ for fun: they never help or hurt anyone.
 ### Pickups
 
 - **Kinds:** shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25). Ghosts drop gifts
-  (+20 health, see "Ghosts").
+  (a surprise that always opens: +20 health, shield or armor, or a sugar rush; see "Ghosts").
 - **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
 - **Leaving them:** you can't pick up a weapon you already have, or health, shield or armor
-  you're already full of.
+  you're already full of. A ghost's gift is the exception: it always opens.
 - **Coming back:** a pickup returns to its spot 30 s after someone takes it.
 
 ### The zone
@@ -1430,8 +1452,10 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   now and then: a 2.5% chance each tick (`SLIDE_CHANCE` in `bot.ts`, about once every 2 s of
   sprinting), a tap of crouch that the slide then runs on from, and only with enough bar to sprint on after
   (0.55). It keeps holding sprint through the slide, so it sprints on afterwards.
-- **Ghosts:** knocked-out bots don't come back as ghosts. Bots ignore ghosts, and grab ghosts'
-  gifts like health packs (under 80 health).
+- **Ghosts:** knocked-out bots don't come back as ghosts. Bots ignore ghosts. A ghost's gift
+  always does them some good, so whatever their health they take a short detour for one within
+  30 units (`GIFT_DETOUR` in `bot.ts`), if nothing else they want is nearer. Badly hurt (under
+  50 health, `BADLY_HURT`), they go for a real health pack first.
 - **Reacting:** they watch someone for 0.5–1.1 s before shooting.
 - **Bursts:** they fire for 0.8–1.8 s, then rest for 0.8–1.8 s.
 - **Aim:** it wobbles, starting 0.13 radians off and settling to 0.045 the longer they track
@@ -1520,7 +1544,8 @@ the next to work out what happened:
 - each award card at the end: a little pop and a ding as it pops in (played by your browser when
   the card comes up, not from `cues.ts`)
 - ghosts: a wobbly rising "woooo" as you come back as one, a sparkly chime when a gift is dropped
-  (yours, or a ghost's within 70 units), a happy little swooping whoosh when your ghost slimes
+  (yours, or a ghost's within 70 units), a sparkly "ta-da" (a quick note, a bright chord and a
+  shimmer) when a gift pops open (yours, one you opened, or one within 70 units), a happy little swooping whoosh when your ghost slimes
   someone, a wet, gooey squelch when you're slimed or someone within 70 units is, and a soft ding
   when your slime is ready again (played by your browser, not from `cues.ts`)
 - your hits landing, getting hurt, knocking someone out, and being knocked out
@@ -1844,7 +1869,10 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 | `bot.ts` | `SPRINT_CHANCE` / `SPRINT_MIN` / `CHASE_GAP` | bots sprint into the zone 80%, from danger 70%, to close in 40% of the time / with 0.35 of a bar / 12 past their liked distance |
 | `ghost.ts` | `GHOST_DELAY` / `GHOST_SPEED` / `GHOST_RISE` | 1.5 s / 1.1 × `SPRINT_SPEED` (about 14.85 a second, just above sprinting) / 10 a second |
 | `ghost.ts` | `GHOST_LOW` / `GHOST_HIGH` / `GHOST_SEA` / `GHOST_EYE` | 1 / 40 over the ground / 20 past the Island's shore / 1.2 |
-| `ghost.ts` | `GIFT_COOLDOWN` / `GIFT_HEAL` | a gift every 20 s / a gift gives 20 health |
+| `ghost.ts` | `GIFT_COOLDOWN` / `GIFT_HEAL` | a gift every 20 s / a gift gives someone hurt 20 health |
+| `ghost.ts` | `GIFT_SHIELD` / `GIFT_ARMOR` / `GIFT_RUSH` | at full health a gift gives 20 shield / then 20 armor / then a 5 s sugar rush of free sprinting |
+| `ghost.ts` | `GIFT_ROOM` | a gift lands on a spot with 0.6 of room round it, clear of walls and trunks |
+| `bot.ts` | `GIFT_DETOUR` / `BADLY_HURT` | bots go for a gift within 30 units at any health / under 50 health a health pack comes first |
 | `ghost.ts` | `SLIME_COOLDOWN` / `SLIME_AGAIN` | a ghost slimes again after 5 s / nobody slimed again for 8 s |
 | `ghost.ts` | `SLIME_SPLAT` / `SLIME_DRIP` | slime on your screen for 1.5 s / a slimed body drips for 2 s |
 | `ghost.ts` | `GHOST_RADIUS` / `GHOST_TALL` | a ghost's body for touching: 0.6 round, 1.6 tall |
@@ -2056,7 +2084,13 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   is a drop of kind `gift` (the last in `PICKUPS`). Each player's view has `ghost`, `gift` and
   `slime` (seconds until a ghost's next gift and slime) and `slimed` (seconds until someone still
   in can be slimed again), and each state has `slimes` ([ghost, who] this tick) and `gifts`
-  (ghosts who dropped one since the last tick).
+  (ghosts who dropped one since the last tick). A gift's drop remembers its ghost (`from`), and
+  `moveDrops` drops it to `groundAt` rather than `floorAt`, so roofs don't catch it. Walking over
+  one calls `openGift` (never `take`), which always opens it, and each state's `opened` lists the
+  gifts opened that tick ([who, ghost, what was inside, x, y, z]), for the confetti, toasts and
+  "ta-da". A sugar rush sets the fighter's `rushUntil`; each player's view has `rush` (seconds
+  left), and `stepSprint` takes `free` so the bar doesn't drain. Your browser passes `free` too
+  while your view's `rush` is above 0.
 
 ### Your own player
 
@@ -2296,6 +2330,14 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   step by step (see "Keeping it fast").
 
 ## Known issues
+
+- **Ghost gifts that always open** (#298) have tests (each of the four contents, the sugar rush
+  ending after 5 s, landing on the ground below a building, roof or tree top, landing on dry land
+  from over the sea, a bot at full health going for one, never staying unopened) but haven't been
+  played in a browser. How the purple and gold confetti, the candy sparkles and the "ta-da" look
+  and sound in Babylon, and whether the toasts come at the right moment, are only checked by
+  typechecking and the build. A gift dropped over a big building lands beside it, which may be a
+  short walk from where the ghost was.
 
 - **Sliding** (#240) has tests (starting only from a fresh press while sprinting, the speed curve
   on the flat, downhill and uphill, carrying on after crouch is let go, a second press cancelling into a
