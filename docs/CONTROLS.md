@@ -20,8 +20,10 @@ taken from each game's input code (`controls.ts`, `gamepad.ts` or `pad.ts`, `inp
 The games players see first:
 
 - [Basketball](#basketball)
+- [Bonk Billiards](#bonk-billiards)
 - [Bonk Golf](#bonk-golf)
 - [Bonk Royale and Bonk Royale X](#bonk-royale-and-bonk-royale-x)
+- [Diner Rush](#diner-rush)
 - [Itty Bitty Kitty Dungeon](#itty-bitty-kitty-dungeon)
 - [Laser Dodge](#laser-dodge)
 - [Paint Party](#paint-party)
@@ -56,6 +58,30 @@ and hide if you press a key or use a controller.
 | On defence: switch to the bot teammate nearest the ball | Q | L1 (LB) | — |
 | Look around a bit | Mouse: where the pointer is on the game | Right stick | — |
 | Quality: Auto, Low, Medium, High | — | — | "Quality" button, top left (bottom middle on touch) |
+
+## Bonk Billiards
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You can shoot once your ball's
+cooldown is over and it's nearly stopped; you can aim, and hold the power meter, while you wait.
+The help line at the bottom shows the controls for whatever you used last.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Aim | Point with the mouse, or A/D or ← → (hold Shift to turn finely) | Left stick | Drag back from your ball like a slingshot |
+| Shoot (hold to fill the swinging power meter, let go to shoot) | Space or left click (hold) | ✕ (A) or R2 (RT) (hold) | Let go of the slingshot: the drag length is the power |
+| Camera: whole table, or behind your ball | C | △ (Y) | Camera button, top left |
+| Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, top left |
+
+- **Aiming, whole-table camera:** your aim points at the spot on the felt under the mouse, or the
+  way the left stick is pushed as seen on screen (up is away from you; it needs a firm push).
+- **Aiming, behind your ball:** moving the mouse left and right, or the left stick, turns the aim.
+  A/D and ← → turn it with either camera.
+- **The power meter** swings from empty to full and back every 1.6 s while you hold; the shot
+  goes at whatever it shows when you let go. Hold it during your cooldown and it starts filling
+  the moment your ball is ready.
+- **The slingshot:** drag from anywhere; the shot goes the opposite way to your drag, measured on
+  the felt, and a drag of 170 pixels is full power. Dragging back to under 14 pixels and letting
+  go cancels it. Putting a second finger down cancels it too.
 
 ## Bonk Golf
 
@@ -117,6 +143,18 @@ and holding it floats down. The mouse isn't used, so it never locks.
 
 **Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
 help text shows its buttons, and it rumbles when you're hit.
+
+## Diner Rush
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You work whatever is on the tile
+you face (outlined in your colour): the way you last moved, up, down, left or right. The line at
+the bottom says what Grab or Use will do there.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | Arrows or WASD | Left stick or d-pad | Drag anywhere (a joystick appears under your finger or pointer) |
+| Pick up / put down | Space or J | ✕ (A) or R1 (RB) | Grab button |
+| Use: chop, wash, spray (hold) | Enter or K (hold) | □ (X) or R2 (RT) (hold) | Use button (hold) |
 
 ## Itty Bitty Kitty Dungeon
 

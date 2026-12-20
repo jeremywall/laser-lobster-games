@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@lobster/basketball": "workspace:*",
+    "@lobster/bonk-billiards": "workspace:*",
     "@lobster/bonk-city": "workspace:*",
     "@lobster/bonk-golf": "workspace:*",
     "@lobster/bonk-hide-seek": "workspace:*",
@@ -23,6 +24,7 @@
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/bonk-royale": "workspace:*",
     "@lobster/bonk-royale-x": "workspace:*",
+    "@lobster/diner-rush": "workspace:*",
     "@lobster/paint-party": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "@lobster/road-rascals": "workspace:*",

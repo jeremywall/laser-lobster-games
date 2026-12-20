@@ -203,6 +203,9 @@ importers:
       '@lobster/basketball':
         specifier: workspace:*
         version: link:../../games/basketball
+      '@lobster/bonk-billiards':
+        specifier: workspace:*
+        version: link:../../games/bonk-billiards
       '@lobster/bonk-city':
         specifier: workspace:*
         version: link:../../games/bonk-city
@@ -221,6 +224,9 @@ importers:
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
+      '@lobster/diner-rush':
+        specifier: workspace:*
+        version: link:../../games/diner-rush
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -266,6 +272,9 @@ importers:
       '@lobster/basketball':
         specifier: workspace:*
         version: link:../../games/basketball
+      '@lobster/bonk-billiards':
+        specifier: workspace:*
+        version: link:../../games/bonk-billiards
       '@lobster/bonk-city':
         specifier: workspace:*
         version: link:../../games/bonk-city
@@ -284,6 +293,9 @@ importers:
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
+      '@lobster/diner-rush':
+        specifier: workspace:*
+        version: link:../../games/diner-rush
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -335,6 +347,19 @@ importers:
         version: 8.4.2(@types/node@24.19.5)
 
   games/basketball:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+
+  games/bonk-billiards:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
@@ -412,6 +437,12 @@ importers:
         version: link:../../packages/game-sdk
 
   games/bubble-zap:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+
+  games/diner-rush:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
