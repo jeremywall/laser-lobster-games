@@ -36,7 +36,7 @@ import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
 import { SLIDE_EYE, SLIDE_HEIGHT } from './slide.ts';
-import { GHOST_EYE, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
+import { GHOST_EYE, giftToast, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
 } from './kraken.ts';
@@ -293,6 +293,12 @@ const NOTE_GLOW = 3;
 
 /** The colours of a gnome's confetti. */
 const CONFETTI = [0xff3b6b, 0xffd23b, 0x3bd16f, 0x3b9dff, 0xb86bff, 0xff8a3b];
+/** The colours of a ghost's gift's confetti as it pops open: its purple and gold. */
+const GIFT_CONFETTI = [0xc77dff, 0x9d4edd, 0xffd34f, 0xffe98a];
+/** The candy colours of the sparkles that trail behind someone in a sugar rush. */
+const CANDY = [0xff6fb5, 0x7ee8fa, 0xfff275, 0xb5ff7a, 0xffa3e0];
+/** How many candy sparkles a second trail behind someone in a sugar rush. */
+const CANDY_RATE = 30;
 
 /**
  * The Suburbs' garden gnomes: every ornament on the lawns, drawn all at once, and the ones that
@@ -601,15 +607,22 @@ function createEffects(scene: THREE.Scene) {
         });
       }
     },
-    /** A burst of bright paper confetti, fluttering down, where a garden gnome pops. */
-    confetti(x: number, y: number, z: number) {
+    /** A burst of bright paper confetti, fluttering down, where a garden gnome pops or a ghost's gift opens. */
+    confetti(x: number, y: number, z: number, colors = CONFETTI) {
       for (let i = 0; i < 36; i++) {
         add(paper, {
           x, y: y + 0.5, z, vx: ball() * 3.5, vy: 2.5 + Math.random() * 4, vz: ball() * 3.5, left: 1 + Math.random() * 0.7,
-          size: 0.05 + Math.random() * 0.04, grow: 0, fall: 5, color: CONFETTI[i % CONFETTI.length]!,
+          size: 0.05 + Math.random() * 0.04, grow: 0, fall: 5, color: colors[i % colors.length]!,
         });
       }
       this.sparks(x, y + 0.5, z, 0xffffff, 10, 5);
+    },
+    /** One candy-coloured sparkle, drifting up and fading behind someone in a sugar rush. */
+    candy(x: number, y: number, z: number) {
+      add(fire, {
+        x: x + ball() * 0.35, y: y + Math.random() * 1.4, z: z + ball() * 0.35, vx: ball() * 0.5, vy: 0.4 + Math.random() * 0.6, vz: ball() * 0.5,
+        left: 0.5 + Math.random() * 0.3, size: 0.05 + Math.random() * 0.05, grow: 0, fall: -0.5, color: CANDY[Math.floor(Math.random() * CANDY.length)]!,
+      });
     },
     /** An egg popping: a small flash, bits of shell and yolk flying out, and a puff of smoke. */
     eggPop(x: number, y: number, z: number) {
@@ -1741,6 +1754,7 @@ export const game: ClientGame<State, Action> = {
     const zooLabel = el('nr-zone is-zoo', status);
     const mushroomLabel = el('nr-zone is-mushrooms', status);
     const sizeLabel = el('nr-zone is-size', status);
+    const rushLabel = el('nr-zone is-rush', status);
     const discoLabel = el('nr-zone is-disco', status);
     const gravityLabel = el('nr-zone is-gravity', status);
     const testLabel = el('nr-zone is-test', status);
@@ -2781,7 +2795,7 @@ export const game: ClientGame<State, Action> = {
             sprintingNow = false;
             walk = glide;
           } else {
-            sprintingNow = self.sprintStep(wantSprint, sprintBlocked, move, view.yaw, Math.min(0.05, left));
+            sprintingNow = self.sprintStep(wantSprint, sprintBlocked, move, view.yaw, Math.min(0.05, left), mine.rush > 0);
             const pace = sprintingNow ? SPRINT_PACE : aiming ? AIM_WALK : 1;
             walk = [move[0] * pace, move[1] * pace];
           }
@@ -2859,6 +2873,8 @@ export const game: ClientGame<State, Action> = {
           dustAt.set(id, now + (sliding ? SLIDE_DUST : SPRINT_STEP) * 1000);
           effects.dust(at.x, at.y, at.z);
         }
+        // In a sugar rush: candy-coloured sparkles trail behind them.
+        if (p.alive && p.rush > 0 && Math.random() < dt * CANDY_RATE) effects.candy(at.x, at.y, at.z);
         // Just slimed: green goo drips off them.
         if (isDripping(p.slimed) && Math.random() < dt * 10) effects.sparks(at.x, at.y + 1.3, at.z, SLIME_GREEN, 1, 1);
         if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
@@ -3681,7 +3697,13 @@ export const game: ClientGame<State, Action> = {
             if (p) effects.sparks(p.x, p.y + 0.8, p.z, 0xc77dff, 12, 3);
             // HD: the gift lights up the ground round it in a soft purple, with one of the flash lights that are always there.
             if (p) effects.glow(p.x, p.y + 0.8, p.z, 12, 8, 0.5, 0xc77dff);
-            if (who === me) showToast('🎁 You dropped a gift of health!');
+            if (who === me) showToast('🎁 You dropped a gift!');
+          }
+          // A gift popping open: purple and gold confetti, and a toast for who opened it and the ghost who dropped it.
+          for (const [who, from, inside, x, y, z] of state.opened) {
+            effects.confetti(x, y, z, GIFT_CONFETTI);
+            if (who === me) showToast(giftToast(inside, nameOf(from)));
+            else if (from === me) showToast(`🎁 ${nameOf(who)} opened your gift!`);
           }
           if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Fly into players to slime them");
           // A dance starting: a burst of music notes over them.
@@ -3806,6 +3828,10 @@ export const game: ClientGame<State, Action> = {
         const sizeText = state.phase === 'play' && mySize ? `${mySize === 1 ? '🐭 Tiny' : '🦣 Giant'} ${Math.ceil(mine?.sizeLeft ?? 0)}s` : '';
         setText(sizeLabel, sizeText);
         sizeLabel.hidden = sizeText === '';
+        // A gift's sugar rush, and how long it's got left.
+        const rushText = state.phase === 'play' && mine?.alive && mine.rush > 0 ? `🍬 Sugar rush ${Math.ceil(mine.rush)}s` : '';
+        setText(rushLabel, rushText);
+        rushLabel.hidden = rushText === '';
         const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
         setText(discoLabel, discoText);
         discoLabel.hidden = discoText === '';

@@ -56,12 +56,15 @@ export function isForward(move: readonly [number, number], yaw: number): boolean
  * whether they're asking to sprint. `blocked` is anything that stops a sprint or keeps one from
  * starting: aiming, firing, floating down, dancing, being washed along. A partly full bar gives a
  * shorter sprint; when it runs out they walk until they let go of sprint and press it again.
+ * `free` is a ghost gift's sugar rush (see ghost.ts): sprinting doesn't drain the bar meanwhile.
  */
-export function stepSprint(s: Sprint, want: boolean, blocked: boolean, move: readonly [number, number], yaw: number, dt: number): boolean {
+export function stepSprint(
+  s: Sprint, want: boolean, blocked: boolean, move: readonly [number, number], yaw: number, dt: number, free = false,
+): boolean {
   if (!want) s.spent = false;
   const sprinting = want && !s.spent && !blocked && s.bar > 0 && isForward(move, yaw);
   if (sprinting) {
-    s.bar = Math.max(0, s.bar - dt / SPRINT_LASTS);
+    if (!free) s.bar = Math.max(0, s.bar - dt / SPRINT_LASTS);
     if (s.bar === 0) s.spent = true;
     s.rest = SPRINT_REST;
   } else if (s.rest > 0) {

@@ -520,17 +520,15 @@ export function createPickup(kind: PickupKind): THREE.Group {
   const group = new THREE.Group();
   const item = pivot(group, 0, 0, 0);
   item.name = 'item';
-  const ringColor = kind === 'health' || kind === 'gift' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
+  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
   if (kind === 'gift') {
-    // A ghost's gift: a small wrapped present with a bow, and a green cross on the front.
+    // A ghost's gift: a small wrapped present with a bow. It's a surprise, so nothing says what's inside.
     const wrap = paint(0xc77dff, 0.45, 0, 0.25);
     const ribbon = paint(0xffd23f, 0.35, 0.2, 0.3);
     part(item, cube, wrap, [0, 0, 0], [0.42, 0.36, 0.42]);
     part(item, cube, ribbon, [0, 0, 0], [0.44, 0.37, 0.08]);
     part(item, cube, ribbon, [0, 0, 0], [0.08, 0.37, 0.44]);
     for (const side of [-1, 1]) part(item, ball, ribbon, [side * 0.08, 0.24, 0], [0.09, 0.06, 0.05], [0, 0, side * 0.5]);
-    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0.12, -0.06, 0.215], [0.12, 0.04, 0.01]);
-    part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0.12, -0.06, 0.215], [0.04, 0.12, 0.01]);
   } else if (kind === 'health') {
     part(item, cube, paint(0xf7f7f2, 0.5), [0, 0, 0], [0.62, 0.42, 0.42]);
     part(item, cube, paint(0x2fcf63, 0.4, 0, 0.5), [0, 0, 0.215], [0.36, 0.11, 0.01]);
