@@ -38,8 +38,11 @@ play from phones and tablets on your home Wi-Fi, run `pnpm dev:lan` and open the
 Every game here is dreamed up by a kid and built by Claude, and the site says so:
 
 - **The home page** has a sticky-note banner under the title ("Every game here was dreamed up by
-  a kid…", shorter on phones) linking to the About page. The lobby says "Games by …" by the
-  game browser's heading. Both, and the home page's footer, link to the About page.
+  a kid…", shorter on phones and short screens) linking to the About page. The lobby says
+  "Games by …" by the game browser's heading. Both, and the home page's footer, link to the About
+  page. The home page fits one screen with no scrolling, from a 360 x 640 phone (upright or
+  sideways) to a big monitor: the rules in "The home page on smaller screens" in
+  `apps/web/src/style.css` size it by the window's height as well as its width.
 - **The About page** is at `/about` (a path, since `#` is for lobby codes; the server serves the
   app for it). It tells the story, shows every game players can see with the date it was added,
   and has a **Coming Soon** shelf of ideas not built yet.

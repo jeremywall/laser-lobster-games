@@ -124,7 +124,7 @@ export function Home({ busy }: { busy: boolean }) {
         <form onSubmit={(e) => enter(e, 'create')} aria-labelledby="make-title">
           <h2 id="make-title">Or make your own</h2>
           <button className="button is-wide" disabled={busy} data-pad-default="">Make a new lobby</button>
-          <p className="hint">Only friends with your code can get in.</p>
+          <p className="hint is-optional">Only friends with your code can get in.</p>
         </form>
       </div>
 

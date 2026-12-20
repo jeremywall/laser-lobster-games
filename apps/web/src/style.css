@@ -57,28 +57,29 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 }
 .hero .env-badge { font-size: 0.95rem; padding: 5px 12px; }
 .build-line { font-size: 0.75rem; font-weight: 600; opacity: 0.6; text-align: center; font-variant-numeric: tabular-nums; }
-.home-footer { grid-column: 1 / -1; }
-/* On laptops the home page fits the window, so the version line is pinned to the bottom edge
-   instead of adding a row that makes the page scroll. */
-@media (min-width: 821px) {
-  .home-footer { position: fixed; left: 0; right: 0; bottom: 8px; pointer-events: none; }
-}
 .sand .build-line { margin-top: 20px; }
 .details-version { font-size: 0.8rem; opacity: 0.6; }
 .stage-version { font: 600 0.75rem 'Nunito Variable', sans-serif; opacity: 0.5; }
 
 /* Home */
+/* The home page fills exactly one screen and never scrolls when it opens: things are sized by the
+   window's height as well as its width (see "The home page on smaller screens" further down). The
+   version line is the last row, inside that height. */
 .home {
-  display: grid; grid-template-columns: 1.1fr minmax(320px, 440px); align-items: center;
-  gap: clamp(24px, 6vw, 96px); padding: 32px clamp(16px, 6vw, 96px); overflow: hidden;
+  display: grid; grid-template-columns: 1.1fr minmax(320px, 440px); grid-template-rows: 1fr auto;
+  align-items: center; min-height: 100dvh;
+  gap: 8px clamp(24px, 6vw, 96px); padding: min(32px, 3dvh) clamp(16px, 6vw, 96px) 8px; overflow: hidden;
   background: radial-gradient(90% 80% at 30% 0, var(--water), var(--deep) 80%);
 }
 .hero { display: grid; justify-items: center; gap: 8px; }
-.hero h1 { font-family: 'Lilita One', sans-serif; font-size: clamp(3.4rem, 9vw, 7.5rem); line-height: 0.88; text-align: center; position: relative; z-index: 1; }
+.hero h1 {
+  font-family: 'Lilita One', sans-serif; font-size: clamp(2.2rem, min(9vw, 9dvh), 7.5rem); line-height: 0.88;
+  text-align: center; position: relative; z-index: 1;
+}
 .hero h1 span { display: block; }
 .hero h1 span:first-child { color: var(--laser); }
 .hero h1 small { display: block; font-size: 0.42em; margin-top: 0.25em; }
-.hero .lobster { width: min(58vw, 340px); margin-top: 40px; }
+.hero .lobster { width: min(58vw, 340px, 30dvh); margin-top: min(40px, 3dvh); }
 .lasers { animation: laser 2.8s infinite; }
 @keyframes laser { 0%, 62%, 100% { opacity: 0; } 66%, 74%, 82% { opacity: 1; } 70%, 78% { opacity: 0.35; } }
 .home-forms { display: grid; gap: 30px; position: relative; }
@@ -320,6 +321,102 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
 .home-footer { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 14px; }
 .about-link { pointer-events: auto; font-size: 0.85rem; font-weight: 800; }
 
+.home-footer { grid-column: 1 / -1; align-self: end; }
+.home-footer .build-line { margin: 0; }
+
+/* The home page on smaller screens: it shrinks to fit the window instead of scrolling. Text and
+   tap targets stay big enough to use (color swatches at least 36 px, buttons and fields 44 px). Only
+   a truly tiny window (under about 320 x 480) may scroll. */
+
+/* Phones and tablets held upright: the hero stacks on top of the forms, and the version line sits
+   at the bottom of the screen, under the forms. */
+@media (max-width: 820px) {
+  .home { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; align-items: start; }
+  .home-forms { width: min(100%, 480px); justify-self: center; }
+  .hero h1 { font-size: clamp(2.2rem, min(10vw, 7dvh), 5rem); }
+  .hero h1 span { display: inline; }
+  .hero .lobster { width: min(40vw, 13dvh, 340px); margin-top: min(24px, 2dvh); }
+}
+/* Phones: "Laser Lobster" on one line, the short banner, and all eight colors on one row. */
+@media (max-width: 600px) {
+  .home { padding-inline: 16px; }
+  .hero h1 { font-size: clamp(2.2rem, min(12vw, 7dvh), 4rem); }
+  .hero .lobster { width: min(26vw, 11dvh); }
+  .colors { gap: 5px; }
+  .colors label { flex: 1 1 36px; width: auto; height: auto; min-width: 36px; max-width: 44px; aspect-ratio: 1; }
+  .colors label:has(:checked) { box-shadow: 0 0 0 2px var(--deep), 0 0 0 5px var(--foam); }
+}
+/* Short phones and small tablets: the lobster stands beside the banner instead of under it. */
+@media (max-width: 820px) and (max-height: 840px) {
+  .home { padding-top: 10px; }
+  .hero { grid-template-areas: 'badge badge' 'title title' 'banner lobster'; align-items: center; column-gap: 4px; }
+  .hero .env-badge { grid-area: badge; justify-self: center; }
+  .hero h1 { grid-area: title; }
+  .hero .kid-banner { grid-area: banner; }
+  .hero .lobster { grid-area: lobster; width: min(18vw, 11dvh); margin: 0; }
+}
+/* The banner says less on phones, and whenever the window is short. */
+@media (max-width: 600px), (max-height: 700px), (max-width: 820px) and (max-height: 960px), (max-width: 1000px) and (max-height: 800px) {
+  .kid-banner { padding: 8px 14px 8px 50px; margin-top: 6px; }
+  .kid-banner-doodle { width: 34px; margin-top: -17px; left: 8px; }
+  .kid-banner .is-long { display: none; }
+  .kid-banner .is-short { display: inline; }
+}
+/* Short windows, and phones and tablets held upright (where the forms sit under the hero): tighter
+   gaps and headings. */
+@media (max-width: 820px), (max-height: 820px) {
+  .hero { gap: 4px; }
+  .home-forms { gap: 12px; }
+  .home-forms h2 { margin-bottom: 4px; font-size: calc(1.4rem * var(--hand-scale)); }
+  .home-forms label, .home-forms legend { margin-bottom: 2px; }
+  .home-forms .hint { margin-top: 3px; }
+  .home-forms .colors { margin-top: 6px; }
+  .home-forms .colors legend { margin-bottom: 4px; }
+}
+/* Shorter still (forms under the hero leave less room, so phones get this a little sooner). */
+@media (max-height: 700px), (max-width: 820px) and (max-height: 760px) {
+  .home-forms { gap: 8px; }
+  .home-forms h2 { font-size: calc(1.25rem * var(--hand-scale)); }
+  .home-forms input:not([type='radio']) { min-height: 44px; padding-block: 6px; }
+  .home-forms .button { min-height: 44px; padding-block: 10px; }
+  .home-forms label, .home-forms legend, .home-forms .hint { line-height: 1.25; }
+  .home-forms .colors { margin-top: 2px; }
+  /* The last hint is the least needed. */
+  .home-forms .hint.is-optional { display: none; }
+  .home { row-gap: 4px; padding-bottom: 4px; }
+}
+/* Very short windows: a smaller banner and headings. */
+@media (max-height: 620px) {
+  .kid-banner { font-size: calc(1rem * var(--hand-scale)); }
+  .home-forms h2 { font-size: calc(1.1rem * var(--hand-scale)); }
+}
+/* Phones held sideways (and other very short windows): the hero and forms sit side by side as on
+   a laptop, with a small title, no lobster, and the version line under the hero. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .home {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); grid-template-rows: 1fr auto;
+    column-gap: clamp(16px, 4vw, 48px); padding-block: 8px;
+  }
+  .hero { grid-column: 1; grid-row: 1; }
+  .home-forms { grid-column: 2; grid-row: 1 / 3; }
+  .home-footer { grid-column: 1; grid-row: 2; }
+  .hero h1 { font-size: clamp(1.8rem, min(6vw, 11dvh), 3.4rem); }
+  .hero h1 span { display: inline; }
+  .hero .lobster { display: none; }
+  .home-forms { gap: 6px; }
+  .home-forms h2 { font-size: calc(1.15rem * var(--hand-scale)); }
+  .colors label { width: 38px; height: 38px; }
+  /* "Ask your friend for it." goes too, but a problem with the code still shows there. */
+  #code-hint:not(.is-problem) { display: none; }
+}
+@media (max-height: 400px) and (orientation: landscape) {
+  .home-forms label, .home-forms legend { margin-bottom: 0; }
+  .home-forms input:not([type='radio']) { min-height: 40px; }
+  .home-forms .button { min-height: 40px; padding-block: 8px; }
+  .colors label { width: 36px; height: 36px; max-width: 36px; }
+  .home-forms { gap: 4px; }
+}
+
 /* The lobby's line by the game browser's heading. */
 .games-by { font-size: 0.95rem; }
 
@@ -414,25 +511,7 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   .player-tags { min-height: 0; }
   .bot-hint { margin-top: 4px; }
 }
-/* Short laptop windows (1280 x 600 and up): squeeze the empty space on the home page so it all fits
-   without scrolling. Text and tap targets keep their size. */
-@media (min-width: 821px) and (max-height: 820px) {
-  .home { padding-block: 12px; row-gap: 0; }
-  .hero { gap: 4px; }
-  .hero h1 { font-size: clamp(2.6rem, 11vh, 5rem); }
-  .hero .lobster { width: min(30vh, 240px); margin-top: 16px; }
-  .home-forms { gap: 12px; }
-  .home-forms h2 { margin-bottom: 4px; font-size: calc(1.4rem * var(--hand-scale)); }
-  .home-forms label, .home-forms legend { margin-bottom: 2px; }
-  .home-forms .hint { margin-top: 3px; }
-  .home-forms .colors { margin-top: 6px; }
-  .home-forms .colors legend { margin-bottom: 4px; }
-  .home-footer .build-line { margin: 0; }
-}
 @media (max-width: 820px) {
-  .home { grid-template-columns: 1fr; align-items: start; padding-top: 24px; }
-  .hero .lobster { width: 150px; margin-top: 14px; }
-  .hero h1 { font-size: clamp(3rem, 17vw, 5rem); }
   .lobby-top { grid-template-columns: 1fr; }
   .sign-code { font-size: clamp(2.4rem, 13vw, 4rem); }
   .sand { margin-top: 24px; }
@@ -474,16 +553,7 @@ html.using-pad .colors input:focus { outline: none; box-shadow: none; }
 html.using-pad .colors label:has(:focus) { outline: 5px solid var(--laser); outline-offset: 8px; }
 html.using-pad .sand :focus, html.using-pad .toast :focus { outline-color: var(--ink); box-shadow: 0 0 0 12px #04182a33; }
 
-/* Phones: the banner says less, and the lobster is smaller, so Join and "Make a new lobby" stay
-   as near the top as before. */
-@media (max-width: 820px) {
-  .hero .lobster { width: 96px; margin-top: 10px; }
-}
 @media (max-width: 600px) {
-  .kid-banner { padding: 8px 14px 8px 50px; margin-top: 10px; }
-  .kid-banner-doodle { width: 34px; margin-top: -17px; left: 8px; }
-  .kid-banner .is-long { display: none; }
-  .kid-banner .is-short { display: inline; }
   .about-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 10px; }
   .about-card { padding: 8px 8px 12px; font-size: 0.95rem; }
 }
