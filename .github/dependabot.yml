@@ -1,0 +1,69 @@
+# Dependabot opens pull requests when new versions come out, so the exact pins (see CLAUDE.md,
+# "Dependencies are pinned") don't go stale. Its pull requests are never merged automatically:
+# harness-automerge only merges the harness's own. Review, and merge when checks pass.
+version: 2
+updates:
+  # Every workspace package, through the one pnpm lockfile.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /apps/*
+      - /packages/*
+      - /games/*
+    schedule:
+      interval: weekly
+      day: monday
+    # Wait a week after a release before suggesting it, so a bad or hijacked release has time to
+    # be caught and pulled first.
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message:
+      prefix: deps
+    groups:
+      # One pull request for every minor and patch update across the repo.
+      minor-and-patch:
+        update-types: [minor, patch]
+      # Big upgrades come one library at a time, and three with its types together.
+      three:
+        patterns: [three, "@types/three"]
+        update-types: [major]
+      react:
+        patterns: [react, react-dom, "@types/react", "@types/react-dom"]
+        update-types: [major]
+      babylon:
+        patterns: ["@babylonjs/*"]
+        update-types: [major]
+
+  # The Node image in the Dockerfile. Stays on Node 24: a new major is a decision, not a bump.
+  # When this updates the image, update .nvmrc to the same version in that pull request.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+    labels: [dependencies]
+    commit-message:
+      prefix: deps
+
+  # The actions the workflows use, pinned to commit SHAs. Dependabot keeps the version comments.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    commit-message:
+      prefix: deps
+    groups:
+      actions:
+        patterns: ["*"]

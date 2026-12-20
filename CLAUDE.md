@@ -82,7 +82,8 @@ Every dependency in every `package.json` is pinned to an exact version (no `^` o
 `.npmrc` has `save-exact=true` so `pnpm add` keeps it that way. Node is pinned in `.nvmrc`
 and the `Dockerfile`, pnpm in the root `packageManager`, and GitHub Actions to commit SHAs with
 the version in a comment. Don't loosen any of these. When adding a dependency, use an exact
-version, and use the same version as any other package in the repo that already has it.
+version, and use the same version as any other package in the repo that already has it. Dependabot (`.github/dependabot.yml`) opens weekly pull requests for new versions,
+labeled `dependencies`; a person reviews and merges them.
 
 ## Game servers
 
