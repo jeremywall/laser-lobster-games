@@ -6,7 +6,8 @@ smash other players' balls into the pockets while keeping out of them. Knock som
 score; get knocked in and you lose a point and respawn. Most points when the clock runs out wins.
 
 It's an original game, in the "Bonk" family by name and tone (Bonk Royale, Bonk Golf), not a copy
-of any existing pool game. 1 to 8 people, with bots if the host adds them. In the game browser
+of any existing pool game. 1 to 8 people, with bots if the host adds them (Easy, Normal or Hard:
+see "Bots"). In the game browser
 it's tagged Sports and Party, with a 🎱 (`src/manifest.ts`). It came from issue #292. Its version
 is in `package.json`, read by `src/manifest.ts`.
 
@@ -144,8 +145,20 @@ a slingshot. C, △ or the Camera button switches the camera.
     1.8 radians a second (`PAD_TURN`), curved so small pushes aim finely, with a 0.15 deadzone.
   - **Keys** turn it 1.6 radians a second (`KEY_TURN`), a fifth of that with Shift (`FINE`).
 - **The power meter** (`meterAt` in `src/shared.ts`) goes from empty to full and back down every
-  1.6 s (`METER_SECONDS`), over and over, while held. Held while you can't shoot yet, it starts the
-  moment your ball is ready.
+  1 s (`METER_SECONDS`), over and over, while held, so full power takes half a second
+  (`chargeSeconds`).
+- **Charging early** (`Meter` in `src/aim.ts`): you can start holding during the cooldown and while
+  your ball is still rolling. The meter swings from the moment you press, dimmed while your ball
+  isn't ready, and keeps going when it becomes ready: let go then and you shoot with what it shows.
+  Let go before your ball is ready and nothing happens (a toast says so). It's dropped if your ball
+  is pocketed or the round ends.
+- **Aim assist** (`assistAim` in `src/aim.ts`): when the guide line just misses another ball (by up
+  to 0.3, `ASSIST_MISS`) or only grazes it (up to 0.4 inside touching, `ASSIST_GRAZE`), the shot
+  is turned a little towards a cleaner hit: the ball's middle is brought up to 0.2 nearer the line
+  (`ASSIST_PULL`), most at just touching and fading to nothing either side, so it never jumps. Only
+  the first such ball within 14 (`ASSIST_REACH`) counts. A fuller hit or a clear miss isn't touched.
+  The guide line, the shot and what others see all use the nudged aim. Not on the touch slingshot,
+  which shoots just where it's drawn.
 - **The slingshot:** drag from anywhere; the aim is from where your finger is now back through
   where it started, both measured on the felt; 170 pixels is full power (`SLING_FULL`), and under
   14 pixels (`SLING_CANCEL`) is let go without shooting. A second finger cancels it.
@@ -229,10 +242,26 @@ The same rules and numbers as Bonk Golf's:
 - **Trying it first:** the best 5 (`TRY`) are run on a copy of the table for 2.5 s (`LOOK_AHEAD`,
   in 10 ms steps, `LOOK_STEP`). A shot that pockets their own ball is never taken; the first that
   pockets the target is.
-- **Errors and character:** each bot's aim is off by up to about 0.01–0.06 radians and its power by
-  5–15%. Half are aggressive: they think 0.15–0.45 s and shoot the moment they can. The rest think
-  0.4–1 s and wait up to 1–3.5 s more for a shot that pockets someone, thinking again every 0.35 s
-  (`RETHINK`), before taking what there is.
+- **A person's clock:** once their ball is ready, a bot takes a while to react and aim (its think
+  time), then holds the power meter for as long as a person would need to reach its power
+  (`chargeSeconds`: power × 0.5 s), showing it charging to everyone, before it shoots. Knocked so
+  it isn't ready any more, it lets go and starts over. So a bot never shoots sooner after becoming
+  ready than its think time plus that charge time (tested).
+- **Difficulty:** the host's **Bots** option in the details panel (`options` in the manifest, read
+  by `levelOf` in `src/bot.ts` from `ctx.options.bots`): Easy (the default), Normal or Hard. Each bot
+  picks its own numbers from its level's ranges (`LEVELS`):
+
+  | Level | Aim off by (radians) | Power off by | Think: aggressive / the rest | Waits for a better shot |
+  |---|---|---|---|---|
+  | Easy | 0.05–0.1 | 12–22% | 1.4–2 s / 1.6–2.4 s | up to 0–1 s more |
+  | Normal | 0.012–0.057 | 5–15% | 0.8–1.3 s / 1–2 s | up to 0.5–2 s more |
+  | Hard | 0.004–0.015 | 2–6% | 0.5–0.8 s / 0.6–1 s | up to 0.5–1.5 s more |
+
+  Half are aggressive and take the best shot there is once they've thought; the rest wait for a
+  shot that pockets someone, thinking again every 0.35 s (`RETHINK`), before taking what there is.
+  In a test match, Easy bots shoot about 2.2 s after their ball is ready on average, Normal 1.6 s
+  and Hard 1 s; a person who aims during the cooldown and holds the meter early can shoot well
+  inside that.
 - **Never stuck:** with no good shot, they take a safe one anyway, or nudge gently towards the
   middle of the table, away from the pockets, tried out first to be safe. The tests run a whole
   match of 8 bots and check nobody sits ready for 5 s without shooting.
@@ -264,7 +293,7 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 |---|---|---|
 | `shared.ts` | `READY_SECONDS` / `PLAY_SECONDS` / `SHORT_PLAY_SECONDS` / `DONE_SECONDS` | 3 / 120 / 30 / 7 |
 | `shared.ts` | `SUDDEN_SECONDS` / `TICK_SECONDS` | 30 / 10 |
-| `shared.ts` | `COOLDOWN` / `SHOOT_SPEED` / `MAX_SPEED` / `METER_SECONDS` | 1.5 s / 0.6 / 18 / 1.6 s |
+| `shared.ts` | `COOLDOWN` / `SHOOT_SPEED` / `MAX_SPEED` / `METER_SECONDS` | 1.5 s / 0.6 / 18 / 1 s |
 | `shared.ts` | `CREDIT_SECONDS` / `RESPAWN_SECONDS` / `GHOST_SECONDS` / `TRICK_CUSHIONS` | 4 / 2 / 1.5 / 2 |
 | `physics.ts` | `TABLE_W` / `TABLE_H` / `BALL_RADIUS` | 20 / 10 / 0.4 |
 | `physics.ts` | `FRICTION` / `DRAG` / `REST_SPEED` | 2.2 a second² / 0.25 of the speed a second / 0.05 |
@@ -276,9 +305,12 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 | `match.ts` | `RACK_RADIUS` / `RESPAWN_CLEAR` / `CLACK_SPEED` | 2.4 / 1.6 / 0.4 |
 | `match.ts` | `POWER_EVERY` / `FIRST_POWER` / `MOST_POWERS` / `POWER_REACH` | 10 s / 6 s / 2 / 0.8 |
 | `bot.ts` | `WORST_CUT` / `TRY` / `LOOK_AHEAD` / `LOOK_STEP` / `RETHINK` / `PUSH` | 1.2 / 5 / 2.5 s / 0.01 s / 0.35 s / 1.35 |
+| `bot.ts` | `LEVELS` | Easy / Normal / Hard: see "Bots" |
+| `aim.ts` | `ASSIST_MISS` / `ASSIST_GRAZE` / `ASSIST_PULL` / `ASSIST_REACH` | 0.3 / 0.4 / 0.2 / 14 |
+| `own.ts` | `DELAY_MS` / `PREDICT_MS` / `CATCH_UP` / `SLACK_FADE` | 100 / 1500 / 0.35 / 6 a second |
 | `controls.ts` | `MOUSE_TURN` / `KEY_TURN` / `FINE` / `SLING_FULL` / `SLING_CANCEL` | 0.0045 / 1.6 / 0.2 / 170 px / 14 px |
 | `gamepad.ts` | `DEADZONE` / `POINT_PUSH` / `TRIGGER` / `PAD_TURN` | 0.15 / 0.5 / 0.3 / 1.8 |
-| `client.ts` | `DELAY_MS` / `AIM_EVERY_MS` / `PREDICT_MS` | 100 / 120 / 600 |
+| `client.ts` | `AIM_EVERY_MS` | 120 |
 | `client.ts` | `GUIDE_REACH` / `PREVIEW_REACH` / `DUST_SPEED` / `PULSE_SECONDS` / `DROP_SECONDS` / `MINE_BIGGER` | 14 / 2.6 / 5 / 0.45 s / 0.35 s / 1.35 |
 | `hall.ts` | `LAMP_HEIGHT` / `SHADOW_SIZE` / `BULB_GLOW` | 11.5 / 2048 / 6 |
 | `quality.ts` | `LEVELS` | Low 0 steps / Medium 4 / High all 8 |
@@ -291,14 +323,15 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 
 - `server.ts` runs the match with `Pace` from `@lobster/game-sdk/pace` at 50 ms ticks
   (`TICK_MS`), stamping each state with when its tick was due (`at`), and sends every tick. Bots
-  think before each tick.
+  think before each tick, at the level the host picked (`ctx.options.bots`).
 - `match.ts` holds the round: the phases, shooting and cooldowns, credit and scoring, respawns and
   ghosts, power-ups, Sudden Pockets and the awards. Each tick runs the physics in 10 steps of 5 ms,
   each at its own moment, so credit times are exact.
 - `physics.ts` is the table: rolling, cushions with their gaps and noses, pockets and rattles,
   ball-to-ball hits by weight, and magnets. Bots and the browser use it too.
 - The state sent to browsers (`State` in `shared.ts`) has each ball (position, speed, on the table
-  or down and for how long, ghost, ready time and whether it's ready, shots, points and award
+  or down and for how long, ghost, ready time and whether it's ready, shots and when the last was
+  taken, points and award
   counts, power-ups, aim and charging), the match clock `t`, the power-ups on the felt, whether
   it's Sudden Pockets, and the recent events.
 
@@ -307,11 +340,28 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 - `client.ts` keeps the recent states by their `at` and draws everything 100 ms in the past
   (`DELAY_MS`), gliding between states. Respawns aren't glided across. Countdowns are drawn from
   each ball's `readyAt` against the match clock at that same moment.
-- **Your own shot leaves at once:** the browser rolls your ball itself with the same physics
-  (cushions and pockets, not other balls) until the server's states show the shot (at most 0.6 s,
-  `PREDICT_MS`), then glides from where it drew it to where the server says.
+- **Your own shot leaves at once, and never jumps back** (`src/own.ts`, `OwnBall`):
+  - **Straight away** the browser rolls the whole table itself with the same physics, from the
+    newest state, your ball fired from where it's drawn.
+  - **Once the newest state has the shot,** your ball carries on along the server's path, exactly
+    as far along it as the browser had got: each ball's state says when its last shot was taken
+    (`shotAt`, on the match clock), so the browser knows how long the server's ball has been
+    rolling. Your ball is then drawn that much ahead of everyone else (`lead`), run on from the
+    newest state with the physics where that's beyond it. Any gap from the hand-over fades away
+    (6 a second, `SLACK_FADE`), however big; it's never dropped.
+  - **It catches up** with everyone else gently: while ahead, its clock runs 35% slower
+    (`CATCH_UP`), and jumps the rest of the way once it's stopped. Its clock only runs forwards,
+    so it's never drawn going back along its path.
+  - **Dropped into a pocket while ahead,** it sinks there and stays gone until the server's states
+    catch up and bring it back.
+  - **A shot the server never takes** (1.5 s, `PREDICT_MS`) glides back to where the server has it.
+  - **Tested** (`test/own.test.ts`) with a real match and a pretend network: a fast shot into a
+    cushion, a slow one and one straight into another ball, on a good connection, a laggy one
+    (150 ms each way) and a laggy one whose states from the shot on arrive 300 ms late all at once.
+    Every frame's drawn spot must be on the shot's path at or after the last one.
 - `hall.ts` builds the room, the table, the lamp and the lights, and the pockets at their size;
-  `models.ts` the balls, labels, rings, countdowns and power-up tokens; `finish.ts` the High edge
+  `models.ts` the balls, labels, rings, countdowns and power-up tokens; `own.ts` where your own ball
+  is drawn after a shot; `aim.ts` the power meter and aim assist; `finish.ts` the High edge
   smoothing and glow; `sounds.ts` the sounds; `controls.ts` and `gamepad.ts` the input; `style.css`
   the HUD.
 - The HUD: the Quality and Camera buttons top left, the clock top middle (red for the last 10 s,
@@ -323,7 +373,12 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 
 - The guide line's preview is simple geometry: it doesn't know about pocket gaps, moving balls or
   your power-up, so it's a guide, not a promise.
-- Your own ball's head start after a shot doesn't hit other balls; if it would have, it glides
-  back to where the server has it.
+- Your own ball's head start after a shot rolls the other balls from the newest state, but can't
+  know what others shoot in the meantime; when that changes things, it glides to where the server
+  has it. While it's drawn ahead (up to about a third of a second on a laggy connection), a ball it
+  hits starts moving a moment after it touches, and your ball can look a little slow as it catches
+  up.
+- Bots don't charge the meter early during their cooldown the way a person can: they always react,
+  aim and charge after their ball is ready, so a quick person can outpace them.
 - The respawn spot can be near others when the head end is very crowded; the ghost time covers it.
 - Countdowns and name labels on balls bunched together can overlap.

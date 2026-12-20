@@ -2,13 +2,18 @@
  * Computer players. Each time their ball is ready, they look for a shot that knocks a nearby ball
  * towards a pocket: the angle from their ball through the target ball to a pocket, preferring
  * short, straight shots. They try the best few on a copy of the table first, and never take one
- * that sends their own ball into a pocket. Some shoot the moment they're ready; others wait a
- * little for a good chance. With nothing good, they nudge to a safer spot away from the pockets.
+ * that sends their own ball into a pocket. Some shoot as soon as they can; others wait a little
+ * for a good chance. With nothing good, they nudge to a safer spot away from the pockets.
+ *
+ * They play by a person's clock: they take a while to react and aim once their ball is ready, then
+ * hold the power meter for as long as a person would need to reach their power (`chargeSeconds`),
+ * showing it charging, before they shoot. How quick and accurate they are is the host's Bots
+ * option: Easy, Normal or Hard (`LEVELS`).
  */
 import type { Match, Shooter } from './match.ts';
 import { BALL_RADIUS, pockets, run, speedFor, TABLE_H, TABLE_W } from './physics.ts';
 import type { Ball } from './physics.ts';
-import { clamp, dirOf, MAX_SPEED, yawOf } from './shared.ts';
+import { chargeSeconds, clamp, dirOf, MAX_SPEED, yawOf } from './shared.ts';
 
 // Change these to tune the bots. Times are in seconds.
 /** The worst cut they'll try: the angle between their shot and the target's line to the pocket. */
@@ -24,12 +29,33 @@ const RETHINK = 0.35;
 /** A knocked ball should reach the pocket this much faster than it needs to just stop there. */
 const PUSH = 1.35;
 
+export type Level = 'easy' | 'normal' | 'hard';
+
+/** A range a bot's number is picked from, low to high. */
+type Range = readonly [number, number];
+
+/**
+ * How good each level is: each bot picks its own numbers from these ranges. Half the bots are
+ * aggressive: they use `quick` for thinking and never wait for a better shot.
+ */
+export const LEVELS: Record<Level, { aim: Range; power: Range; quick: Range; think: Range; patience: Range }> = {
+  /** Slow to shoot, and wider of the mark. */
+  easy: { aim: [0.05, 0.1], power: [0.12, 0.22], quick: [1.4, 2.0], think: [1.6, 2.4], patience: [0, 1] },
+  /** About as quick as someone who knows the game. */
+  normal: { aim: [0.012, 0.057], power: [0.05, 0.15], quick: [0.8, 1.3], think: [1.0, 2.0], patience: [0.5, 2] },
+  /** Quick and accurate, but still charging the meter like a person. */
+  hard: { aim: [0.004, 0.015], power: [0.02, 0.06], quick: [0.5, 0.8], think: [0.6, 1.0], patience: [0.5, 1.5] },
+};
+
+/** The host's pick for the Bots option; Easy unless it's one of the others. */
+export const levelOf = (value: string | undefined): Level => (value === 'normal' || value === 'hard' ? value : 'easy');
+
 export interface Skill {
   /** How far off their aim can be, in radians (one standard deviation). */
   aim: number;
   /** How far off their power can be, as a share. */
   power: number;
-  /** How long they think once ready. */
+  /** How long they take to react and aim once ready, before they start charging. */
   think: number;
   /** How long they'll wait for a shot that pockets someone before taking what there is. */
   patience: number;
@@ -58,27 +84,42 @@ export class Bot {
   private readySince: number | null = null;
   private thoughtAt = -99;
   private best: Shot | null = null;
+  /** The shot they're charging the meter for, and since when. */
+  private charging: { yaw: number; power: number; from: number } | null = null;
 
-  constructor(id: string, random: () => number = Math.random, skill?: Skill) {
+  constructor(id: string, random: () => number = Math.random, skill?: Skill, level: Level = 'easy') {
     this.id = id;
     this.random = random;
     const aggressive = random() < 0.5;
+    const l = LEVELS[level];
+    const pick = ([lo, hi]: Range) => lo + random() * (hi - lo);
     this.skill = skill ?? {
-      aim: 0.012 + random() * 0.045,
-      power: 0.05 + random() * 0.1,
-      think: aggressive ? 0.15 + random() * 0.3 : 0.4 + random() * 0.6,
-      patience: aggressive ? 0 : 1 + random() * 2.5,
+      aim: pick(l.aim),
+      power: pick(l.power),
+      think: pick(aggressive ? l.quick : l.think),
+      patience: aggressive ? 0 : pick(l.patience),
     };
   }
 
   think(match: Match): void {
     const me = match.find(this.id);
     if (!me || !match.canShoot(me)) {
+      // Knocked about while charging, or not ready yet: start over once it's ready.
+      if (this.charging) match.setAim(this.id, this.charging.yaw, false);
       this.readySince = null;
       this.best = null;
+      this.charging = null;
       return;
     }
     this.readySince ??= match.now;
+    if (this.charging) {
+      // Holding the meter until it reaches their power, like a person.
+      if (match.now - this.charging.from < chargeSeconds(this.charging.power) - 1e-9) return;
+      match.shoot(this.id, this.charging.yaw, this.charging.power);
+      this.charging = null;
+      this.readySince = null;
+      return;
+    }
     const waited = match.now - this.readySince;
     if (waited < this.skill.think) return;
     if (!this.best || match.now - this.thoughtAt >= RETHINK) {
@@ -87,14 +128,17 @@ export class Bot {
     }
     const shot = this.best;
     if (!shot) return;
-    match.setAim(this.id, shot.yaw, true);
     const good = shot.target !== null && shot.score > 0;
-    if (!good && waited < this.skill.think + this.skill.patience) return;
+    if (!good && waited < this.skill.think + this.skill.patience) {
+      match.setAim(this.id, shot.yaw, false);
+      return;
+    }
+    // Decided: start charging the meter.
     const yaw = shot.yaw + wobble(this.random) * this.skill.aim;
     const power = clamp(shot.power * (1 + wobble(this.random) * this.skill.power), 0.05, 1);
-    match.shoot(this.id, yaw, power);
+    this.charging = { yaw, power, from: match.now };
     this.best = null;
-    this.readySince = null;
+    match.setAim(this.id, yaw, true);
   }
 
   /** The best shot: one that pockets someone and keeps them safe, else a safe nudge. */

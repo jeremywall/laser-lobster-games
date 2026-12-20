@@ -16,6 +16,18 @@ export const manifest: GameManifest = {
   maxPlayers: 8,
   bots: true,
   sound: true,
+  // For everyone, picked by the host. Read by levelOf in bot.ts.
+  options: [
+    {
+      key: 'bots',
+      label: 'Bots',
+      choices: [
+        { value: 'easy', label: 'Easy' },
+        { value: 'normal', label: 'Normal' },
+        { value: 'hard', label: 'Hard' },
+      ],
+    },
+  ],
   // Beta only. Read by testPicks in match.ts.
   testOptions: [
     {
@@ -54,7 +66,7 @@ export const manifest: GameManifest = {
       touch: 'Drag back from your ball like a slingshot',
     },
     {
-      action: 'Shoot (hold to fill the swinging power meter, let go to shoot)',
+      action: 'Shoot (hold to fill the swinging power meter, let go to shoot; you can start holding before your ball is ready)',
       keys: 'Space or left click (hold)',
       pad: '✕ (A) or R2 (RT) (hold)',
       touch: 'Let go of the slingshot: the drag length is the power',
