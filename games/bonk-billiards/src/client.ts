@@ -234,6 +234,8 @@ export const game: ClientGame<State, Action> = {
     let shotAim = 0;
     /** The power meter, which can be held before the ball is ready, and a shot let go early, waiting. */
     const meterHold = new Meter();
+    /** Cancelled while the button was still held: don't start charging again until it's let go. */
+    let cancelledHold = false;
     let sentAim = { aim: NaN, charging: false, at: 0 };
     let n = 0;
     /** Your own ball, drawn ahead of the server just after a shot (see own.ts). */
@@ -277,6 +279,7 @@ export const game: ClientGame<State, Action> = {
       } else if (press === 'cancel') {
         if (meterHold.held || meterHold.waiting !== null) showToast('Shot cancelled', 1000);
         meterHold.cancel();
+        cancelledHold = controls.swinging;
       } else {
         showToast(`Quality: ${QUALITY_NAMES[nextQuality()]}`);
       }
@@ -314,6 +317,7 @@ export const game: ClientGame<State, Action> = {
         shoot(power, yaw);
       },
       start() {
+        cancelledHold = false;
         if (canCharge()) meterHold.press(performance.now() / 1000);
       },
       release() {
@@ -481,7 +485,8 @@ export const game: ClientGame<State, Action> = {
       // Aim assist (not on the slingshot): nudged towards a clean hit on a ball the line nearly meets.
       shotAim = sling ? aim : assistAim(myActor.at, aim, state.balls.filter((b) => b.id !== me && b.live && !b.ghost).map((b) => actors.get(b.id)!.at));
       // The meter can be held early: during the cooldown, and while the ball is still rolling.
-      if (!meterHold.held && controls.swinging && canCharge()) meterHold.press(now / 1000);
+      if (!controls.swinging) cancelledHold = false;
+      if (!meterHold.held && controls.swinging && !cancelledHold && canCharge()) meterHold.press(now / 1000);
       if ((meterHold.held || meterHold.waiting !== null) && !canCharge()) meterHold.cancel();
       // A shot let go early goes the moment the ball's ready, along the aim as it is now.
       const fired = meterHold.fire(ready);
