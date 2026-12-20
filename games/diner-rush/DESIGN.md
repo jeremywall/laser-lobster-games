@@ -9,6 +9,8 @@ fun is the chaos: too many tickets, a patty burning on the grill while someone's
 lettuce, and everyone shouting who's doing what. 1 to 4 cooks, with bots filling empty spots. In
 the game browser it's tagged Party and Action (`src/manifest.ts`).
 
+**Beta only for now:** it's only on the beta site. The manifest sets `testOnly: true`, so the game browser hides it and the server won't start it unless test tools are on (see the README). This came from issue #294.
+
 Its version is in `package.json`, read by `src/manifest.ts`. The game browser shows it in the
 game's details panel, and it's beside the game's name at the top while playing.
 
