@@ -353,6 +353,19 @@ importers:
         specifier: ^0.187.0
         version: 0.187.0
 
+  games/bonk-billiards:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
+
   games/bonk-city:
     dependencies:
       '@lobster/game-sdk':
