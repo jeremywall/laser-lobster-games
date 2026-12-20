@@ -38,15 +38,15 @@ const PULL = 5;
 const SNAP = 2.5;
 /** How far ahead of the server's last word your player is guessed to be, in seconds (about the round trip). */
 const LEAD_S = 0.08;
-/** The camera: behind your own back wall, up, and how much it follows you across. */
-const CAM_BACK = 2.2;
-const CAM_UP = 6.2;
+/** The camera: this far behind your own back line, this high, and how much it follows you across. */
+const CAM_BACK = 4.5;
+const CAM_UP = 5.5;
 const CAM_FOLLOW = 0.45;
-/** Where it looks: this far across the centre line. */
-const CAM_LOOK = 2.5;
-/** On a tall screen it goes higher and further back, wider. */
-const TALL_UP = 8.5;
-const TALL_BACK = 3.5;
+/** Where it looks: this far across the centre line (0 is right on it). */
+const CAM_LOOK = 0;
+/** On a tall screen it goes higher and a little further back, wider. */
+const TALL_UP = 8;
+const TALL_BACK = 4.5;
 /** The quick glance back: from over the centre line, this high, looking at your own half. */
 const GLANCE_UP = 7;
 const QUALITY_KEY = 'dodgeball-quality';
@@ -517,7 +517,7 @@ export const game: ClientGame<State, Action> = {
 
     // --- Drawing ---
     const handsAt = new THREE.Vector3();
-    const camPos = new THREE.Vector3(0, 12, -BACK - 4);
+    const camPos = new THREE.Vector3(0, 12, -BACK - CAM_BACK);
     const camLook = new THREE.Vector3(0, 0, 0);
     const wantPos = new THREE.Vector3();
     const wantLook = new THREE.Vector3();
@@ -735,7 +735,7 @@ export const game: ClientGame<State, Action> = {
         if (!p.sprite.visible) continue;
         p.life -= dt;
         const k = Math.max(0, p.life / 0.7);
-        p.sprite.scale.setScalar(0.4 + (1 - k) * 0.9);
+        p.sprite.scale.setScalar(0.9 + (1 - k) * 1.1);
         (p.sprite.material as THREE.SpriteMaterial).opacity = Math.min(1, k * 2);
         if (p.life <= 0) p.sprite.visible = false;
       }
@@ -753,7 +753,7 @@ export const game: ClientGame<State, Action> = {
 
       // The camera: behind your own back wall, up high, looking across the centre line at the other team.
       const portrait = wrap.clientWidth < wrap.clientHeight * 0.9;
-      const followX = (self?.x ?? you?.x ?? 0) * CAM_FOLLOW;
+      const followX = (self?.x ?? (you && !you.out ? you.x : 0)) * CAM_FOLLOW;
       const up = portrait ? TALL_UP : CAM_UP;
       const back = portrait ? TALL_BACK : CAM_BACK;
       wantPos.set(followX, up, side * (BACK + back));
@@ -780,7 +780,7 @@ export const game: ClientGame<State, Action> = {
       }
       camera.position.copy(camPos);
       camera.lookAt(camLook);
-      const fov = portrait ? 70 : 55;
+      const fov = portrait ? 74 : 58;
       if (camera.fov !== fov) {
         camera.fov = fov;
         camera.updateProjectionMatrix();

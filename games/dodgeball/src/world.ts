@@ -4,14 +4,17 @@ import { canvasTexture, paint } from './models.ts';
 import { BACK, BENCH_X, HALF_WIDTH, TEAM_COLORS } from './shared.ts';
 
 /**
- * The gym: a shiny wooden floor with painted court lines, padded walls at both ends, nets over low
- * padding along the sides, a bench for each team on one side and bleachers of cheering cardboard
- * cut-outs on the other, banners, and rows of ceiling lights.
+ * The gym: a shiny wooden floor with painted court lines, low padded rails round the court with
+ * nets above the side ones, a bench for each team on one side and bleachers
+ * of cheering cardboard cut-outs on the other, banners on the walls, and rows of ceiling lights.
  */
 
-/** The room round the court. */
+/** The room round the court: room at the ends for the camera, behind each team's back line. */
 const ROOM_X = 12;
-const ROOM_Z = BACK + 1.5;
+const ROOM_Z = BACK + 5;
+/** How high the padded rail round the court is; a net goes up from it to NET_TOP. */
+const RAIL = 0.9;
+const NET_TOP = 4.6;
 const CEILING = 9;
 const WALL = 0xe9e2cf;
 /** Cut-outs in the bleachers: a handful at Low, a full crowd with the `crowd` step. */
@@ -184,10 +187,11 @@ export function createWorld(): World {
   sun.position.set(3, 18, -4);
   sun.target.position.set(0, 0, 0);
   const cam = sun.shadow.camera;
-  cam.left = -ROOM_X;
-  cam.right = ROOM_X;
-  cam.top = ROOM_Z;
-  cam.bottom = -ROOM_Z;
+  // Shadows only matter on and round the court.
+  cam.left = -(HALF_WIDTH + 2.5);
+  cam.right = HALF_WIDTH + 2.5;
+  cam.top = BACK + 1;
+  cam.bottom = -(BACK + 1);
   cam.near = 1;
   cam.far = 40;
   sun.shadow.bias = -0.0008;
@@ -207,17 +211,12 @@ export function createWorld(): World {
   const wallMat = new THREE.MeshStandardMaterial({ color: WALL, roughness: 0.9 });
   const padMat = new THREE.MeshStandardMaterial({ map: paddingPicture(px), roughness: 0.75 });
   for (const s of [-1, 1]) {
-    // The end walls, padded up to 2.2, behind each back line.
+    // The end walls of the room, well behind each back line.
     const end = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_X * 2, CEILING), wallMat);
     end.position.set(0, CEILING / 2, s * ROOM_Z);
     end.rotation.y = s > 0 ? Math.PI : 0;
     end.receiveShadow = true;
     group.add(end);
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(HALF_WIDTH * 2, 2.2, 0.3), padMat);
-    pad.position.set(0, 1.1, s * (BACK + 0.15));
-    pad.receiveShadow = true;
-    pad.castShadow = true;
-    group.add(pad);
     // The side walls of the room.
     const side = new THREE.Mesh(new THREE.PlaneGeometry(ROOM_Z * 2, CEILING), wallMat);
     side.position.set(s * ROOM_X, CEILING / 2, 0);
@@ -232,32 +231,41 @@ export function createWorld(): World {
   const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.3, 2.1) });
   const lampShape = new THREE.BoxGeometry(2.4, 0.12, 0.5);
   for (const x of [-6, 0, 6]) {
-    for (const z of [-8, -3, 3, 8]) {
+    for (const z of [-12, -7, -2.5, 2.5, 7, 12]) {
       const l = new THREE.Mesh(lampShape, lamp);
       l.position.set(x, CEILING - 0.3, z);
       group.add(l);
     }
   }
 
-  // --- Nets over low padding along both sides of the court ---
+  // --- Low padded rails all round the court, with nets above them along the sides. The balls
+  // bounce off them (and off the air above the back rails, where the camera looks through). ---
   const netTex = netPicture();
-  netTex.repeat.set(BACK * 2 * 3, 4 * 3);
+  netTex.repeat.set(BACK * 2 * 3, (NET_TOP - RAIL) * 3);
   const netMat = new THREE.MeshBasicMaterial({ map: netTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const postMat = paint(0x9aa0a8, 0.4, 0.6);
+  const post = (x: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, NET_TOP, 8), postMat);
+    m.position.set(x, NET_TOP / 2, z);
+    group.add(m);
+  };
   for (const s of [-1, 1]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.6, BACK * 2), padMat);
-    rail.position.set(s * (HALF_WIDTH + 0.13), 0.3, 0);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.25, RAIL, BACK * 2 + 0.5), padMat);
+    rail.position.set(s * (HALF_WIDTH + 0.13), RAIL / 2, 0);
     rail.castShadow = true;
     rail.receiveShadow = true;
     group.add(rail);
-    const net = new THREE.Mesh(new THREE.PlaneGeometry(BACK * 2, 4), netMat);
-    net.position.set(s * (HALF_WIDTH + 0.13), 2.6, 0);
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(BACK * 2, NET_TOP - RAIL), netMat);
+    net.position.set(s * (HALF_WIDTH + 0.13), (RAIL + NET_TOP) / 2, 0);
     net.rotation.y = Math.PI / 2;
     group.add(net);
-    for (const z of [-BACK, -BACK / 2, 0, BACK / 2, BACK]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.6, 8), paint(0x9aa0a8, 0.4, 0.6));
-      post.position.set(s * (HALF_WIDTH + 0.13), 2.3, z);
-      group.add(post);
-    }
+    for (const z of [-BACK, -BACK / 2, 0, BACK / 2, BACK]) post(s * (HALF_WIDTH + 0.13), z);
+    // Behind each back line: just the rail, so the camera sees over it.
+    const backRail = new THREE.Mesh(new THREE.BoxGeometry(HALF_WIDTH * 2, RAIL, 0.25), padMat);
+    backRail.position.set(0, RAIL / 2, s * (BACK + 0.13));
+    backRail.castShadow = true;
+    backRail.receiveShadow = true;
+    group.add(backRail);
   }
 
   // --- A bench for each team, beside its half, outside the net on the +x side ---
@@ -308,6 +316,8 @@ export function createWorld(): World {
   const bannerSpots: [string, string, THREE.Vector3, number][] = [
     ['GO RED!', TEAM_COLORS[0], new THREE.Vector3(0, 5.6, -ROOM_Z + 0.02), 0],
     ['GO BLUE!', TEAM_COLORS[1], new THREE.Vector3(0, 5.6, ROOM_Z - 0.02), Math.PI],
+    ['GO BLUE!', TEAM_COLORS[1], new THREE.Vector3(-ROOM_X + 0.02, 6, -11), Math.PI / 2],
+    ['GO RED!', TEAM_COLORS[0], new THREE.Vector3(ROOM_X - 0.02, 6, 11), -Math.PI / 2],
     ['DUCK · DIVE · DODGE', '#ff9a3c', new THREE.Vector3(-ROOM_X + 0.02, 6, -4), Math.PI / 2],
     ['CATCH IT!', '#35a46a', new THREE.Vector3(-ROOM_X + 0.02, 6, 5), Math.PI / 2],
     ['NO HEADSHOTS', '#8a4fd8', new THREE.Vector3(ROOM_X - 0.02, 6, -4), -Math.PI / 2],
