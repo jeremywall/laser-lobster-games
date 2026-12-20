@@ -23,7 +23,6 @@ The games players see first:
 - [Bonk Billiards](#bonk-billiards)
 - [Bonk Golf](#bonk-golf)
 - [Bonk Royale and Bonk Royale X](#bonk-royale-and-bonk-royale-x)
-- [Diner Rush](#diner-rush)
 - [Itty Bitty Kitty Dungeon](#itty-bitty-kitty-dungeon)
 - [Laser Dodge](#laser-dodge)
 - [Paint Party](#paint-party)
@@ -34,6 +33,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Bonk City](#bonk-city)
 - [Bonk City Hide & Seek](#bonk-city-hide--seek)
 - [Bubble Zap](#bubble-zap)
+- [Diner Rush](#diner-rush)
 - [Iceberg Sumo](#iceberg-sumo)
 - [Turd Toss](#turd-toss)
 - [Input Test 2D](#input-test-2d)
@@ -144,18 +144,6 @@ and holding it floats down. The mouse isn't used, so it never locks.
 **Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
 help text shows its buttons, and it rumbles when you're hit.
 
-## Diner Rush
-
-From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You work whatever is on the tile
-you face (outlined in your colour): the way you last moved, up, down, left or right. The line at
-the bottom says what Grab or Use will do there.
-
-| Action | Keyboard | Controller | Touch / mouse |
-|---|---|---|---|
-| Move | Arrows or WASD | Left stick or d-pad | Drag anywhere (a joystick appears under your finger or pointer) |
-| Pick up / put down | Space or J | ✕ (A) or R1 (RB) | Grab button |
-| Use: chop, wash, spray (hold) | Enter or K (hold) | □ (X) or R2 (RT) (hold) | Use button (hold) |
-
 ## Itty Bitty Kitty Dungeon
 
 From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`.
@@ -240,6 +228,18 @@ Test tools only. From `src/client.ts`. Every bubble is a real button.
 |---|---|---|---|
 | Pick a bubble | Tab | No controller support yet | — |
 | Zap a bubble | Enter or Space on the picked bubble | No controller support yet | Tap or click it |
+
+## Diner Rush
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You work whatever is on the tile
+you face (outlined in your colour): the way you last moved, up, down, left or right. The line at
+the bottom says what Grab or Use will do there.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | Arrows or WASD | Left stick or d-pad | Drag anywhere (a joystick appears under your finger or pointer) |
+| Pick up / put down | Space or J | ✕ (A) or R1 (RB) | Grab button |
+| Use: chop, wash, spray (hold) | Enter or K (hold) | □ (X) or R2 (RT) (hold) | Use button (hold) |
 
 ## Iceberg Sumo
 

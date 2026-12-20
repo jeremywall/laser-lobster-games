@@ -16,6 +16,8 @@ export const manifest: GameManifest = {
   maxPlayers: 4,
   bots: true,
   sound: true,
+  // Beta only for now: only on the beta site.
+  testOnly: true,
   options: [
     {
       key: 'kitchen',
