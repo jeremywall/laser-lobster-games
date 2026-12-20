@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { optionRoom, pickOptions, shownTestOptions } from '@lobster/game-sdk';
 import type { GameContext, GameInstance, GameManifest, GameResult, Player, ServerGame } from '@lobster/game-sdk';
 import { COLORS, MAX_PLAYERS } from '@lobster/protocol';
-import type { ErrorCode, ServerMessage, LobbySnapshot } from '@lobster/protocol';
+import type { ErrorCode, ServerMessage, LobbySnapshot, VoiceSignal } from '@lobster/protocol';
 
 /** Where messages for one browser go. */
 export interface Conn {
@@ -66,6 +66,11 @@ export class Lobby {
   private onEmpty: () => void;
   /** Test tools are on, so the host's test options reach games. Only on the beta site. */
   private testTools: boolean;
+  /** Voice chat (beta only): the host's switch, who has voice on, and who the host muted. */
+  private voiceOn = false;
+  private voice = new Map<string, { session: number; mic: boolean }>();
+  private voiceMuted = new Set<string>();
+  private voiceSessions = 0;
 
   constructor(code: string, games: ServerGame[], onEmpty: () => void, testTools = false) {
     this.code = code;
@@ -106,6 +111,8 @@ export class Lobby {
     member.conn?.send({ type: 'left', reason: 'replaced' });
     this.clearTimers(member);
     member.conn = conn;
+    // A new connection starts with voice off and the mic off; the browser joins voice again.
+    this.voice.delete(member.id);
     this.replaceMissingHost();
     this.welcome(member);
     this.broadcastLobby();
@@ -119,6 +126,7 @@ export class Lobby {
     if (!member || member.conn !== conn) return; // They already came back on a new one.
     member.conn = null;
     member.awaySince = Date.now();
+    this.voice.delete(playerId);
     member.timers.push(
       setTimeout(() => {
         this.replaceMissingHost();
@@ -139,6 +147,8 @@ export class Lobby {
     if (!member) return;
     this.clearTimers(member);
     this.members.delete(playerId);
+    this.voice.delete(playerId);
+    this.voiceMuted.delete(playerId);
 
     const round = this.round;
     if (round?.players.some((p) => p.id === playerId)) {
@@ -238,6 +248,55 @@ export class Lobby {
     if (byId !== this.hostId || !this.round) return;
     this.stopRound();
     this.broadcastLobby();
+  }
+
+  // --- Voice chat (beta only) ---
+  // Audio goes straight between browsers (WebRTC). The lobby only keeps who has voice on and
+  // relays the setup messages between players in this lobby.
+
+  setVoice(byId: string, on: boolean): void {
+    if (!this.testTools || byId !== this.hostId || on === this.voiceOn) return;
+    this.voiceOn = on;
+    // Turning it off ends everyone's voice.
+    if (!on) this.voice.clear();
+    this.broadcastLobby();
+  }
+
+  voiceMe(playerId: string, listening: boolean, mic: boolean): void {
+    const member = this.members.get(playerId);
+    if (!this.testTools || !this.voiceOn || !member?.conn) return;
+    const now = this.voice.get(playerId);
+    if (!listening) {
+      if (!now) return;
+      this.voice.delete(playerId);
+    } else {
+      // The host's mute keeps a mic off until the host allows it again.
+      const live = mic && !this.voiceMuted.has(playerId);
+      if (now && now.mic === live) return;
+      this.voice.set(playerId, { session: now?.session ?? ++this.voiceSessions, mic: live });
+    }
+    this.broadcastLobby();
+  }
+
+  voiceMute(byId: string, playerId: string, muted: boolean): void {
+    if (!this.testTools || byId !== this.hostId || playerId === byId || !this.members.has(playerId)) return;
+    if (muted === this.voiceMuted.has(playerId)) return;
+    if (muted) {
+      this.voiceMuted.add(playerId);
+      const now = this.voice.get(playerId);
+      if (now) now.mic = false;
+    } else {
+      this.voiceMuted.delete(playerId);
+    }
+    this.broadcastLobby();
+  }
+
+  /** Passes a setup message on, only between two players in this lobby who both have voice on. */
+  voiceSignal(fromId: string, toId: string, signal: VoiceSignal): void {
+    if (!this.testTools || !this.voiceOn || fromId === toId) return;
+    if (!this.voice.has(fromId) || !this.voice.has(toId)) return;
+    if (!this.members.get(fromId)?.conn) return;
+    this.members.get(toId)?.conn?.send({ type: 'voiceSignal', from: fromId, signal });
   }
 
   // --- Running a game ---
@@ -342,6 +401,9 @@ export class Lobby {
       },
       lastResult: this.lastResult,
       testTools: this.testTools,
+      voice: this.testTools
+        ? { on: this.voiceOn, players: Object.fromEntries([...this.voice].map(([id, v]) => [id, { ...v }])), muted: [...this.voiceMuted] }
+        : null,
     };
   }
 

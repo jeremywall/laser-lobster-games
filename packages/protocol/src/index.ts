@@ -28,7 +28,47 @@ export interface LobbySnapshot {
   lastResult: { gameId: string; winnerNames: string[] } | null;
   /** The server has test tools on (only the beta site), so the host may pick games' test options. */
   testTools: boolean;
+  /** Voice chat, only on the beta site (test tools on). Null on prod, where voice doesn't exist. */
+  voice: LobbyVoice | null;
 }
+
+/** The lobby's voice chat, as everyone sees it. */
+export interface LobbyVoice {
+  /** The host's switch. Off for a new lobby; nobody can use voice until the host turns it on. */
+  on: boolean;
+  /**
+   * Who has voice on (can hear), by player id. `session` changes each time they join voice, so
+   * everyone knows to make a fresh connection; `mic` says their mic is live.
+   */
+  players: Record<string, { session: number; mic: boolean }>;
+  /** Players the host muted for everyone. Their mic stays off until the host allows it again. */
+  muted: string[];
+}
+
+/** The STUN server browsers use to find their way to each other. There's no TURN server. */
+export const VOICE_STUN = 'stun:stun.cloudflare.com:3478';
+
+/** One ICE candidate, as RTCIceCandidate.toJSON() gives it. */
+export interface VoiceCandidate {
+  candidate: string;
+  sdpMid: string | null;
+  sdpMLineIndex: number | null;
+}
+
+/**
+ * A WebRTC setup message between two players, relayed by the lobby. `session` is the sender's
+ * voice session and `toSession` the one it meant to reach, so stale ones are dropped.
+ */
+export interface VoiceSignal {
+  session: number;
+  toSession: number;
+  description?: { type: 'offer' | 'answer'; sdp: string };
+  candidates?: VoiceCandidate[];
+}
+
+export const MAX_SDP_LENGTH = 12_000;
+const MAX_CANDIDATES = 20;
+const MAX_CANDIDATE_LENGTH = 600;
 
 export type ClientMessage =
   | { type: 'create'; name: string; color: string }
@@ -40,7 +80,16 @@ export type ClientMessage =
   | { type: 'kick'; playerId: string }
   | { type: 'start'; gameId: string; testOptions?: Record<string, string>; options?: Record<string, string> }
   | { type: 'endGame' }
-  | { type: 'action'; round: number; action: unknown };
+  | { type: 'action'; round: number; action: unknown }
+  // Voice chat (beta only). The server refuses these when test tools are off.
+  /** The host turns voice chat on or off for the whole lobby. */
+  | { type: 'voiceSwitch'; on: boolean }
+  /** Whether I have voice on (can hear) and my mic is live. */
+  | { type: 'voiceMe'; listening: boolean; mic: boolean }
+  /** The host mutes a player for everyone, or allows their mic again. */
+  | { type: 'voiceMute'; playerId: string; muted: boolean }
+  /** A WebRTC setup message for another player in the lobby. */
+  | { type: 'voiceSignal'; to: string; signal: VoiceSignal };
 
 export type ErrorCode =
   | 'bad-name' | 'bad-code' | 'no-lobby' | 'lobby-full' | 'lobby-locked'
@@ -51,6 +100,7 @@ export type ServerMessage =
   | { type: 'lobby'; lobby: LobbySnapshot }
   | { type: 'gameState'; round: number; state: unknown }
   | { type: 'left'; reason: 'left' | 'kicked' | 'replaced' }
+  | { type: 'voiceSignal'; from: string; signal: VoiceSignal }
   | { type: 'error'; code: ErrorCode };
 
 /** Trims, drops invisible characters, and shortens. Returns '' if nothing is left. */
@@ -82,6 +132,39 @@ function cleanTestOptions(raw: unknown): Record<string, string> {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
   const entries = Object.entries(raw).filter(([, v]) => typeof v === 'string').slice(0, 20);
   return Object.fromEntries(entries) as Record<string, string>;
+}
+
+const isIndex = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 1e9;
+
+/** Keeps a voice setup message only if it's the right shape and size. */
+export function cleanVoiceSignal(raw: unknown): VoiceSignal | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const m = raw as Record<string, unknown>;
+  if (!isIndex(m.session) || !isIndex(m.toSession)) return null;
+  const signal: VoiceSignal = { session: m.session as number, toSession: m.toSession as number };
+  if (m.description !== undefined) {
+    const d = m.description as Record<string, unknown> | null;
+    if (typeof d !== 'object' || d === null) return null;
+    if ((d.type !== 'offer' && d.type !== 'answer') || typeof d.sdp !== 'string') return null;
+    if (d.sdp.length > MAX_SDP_LENGTH) return null;
+    signal.description = { type: d.type, sdp: d.sdp };
+  }
+  if (m.candidates !== undefined) {
+    if (!Array.isArray(m.candidates) || m.candidates.length > MAX_CANDIDATES) return null;
+    const candidates: VoiceCandidate[] = [];
+    for (const c of m.candidates as unknown[]) {
+      if (typeof c !== 'object' || c === null) return null;
+      const { candidate, sdpMid, sdpMLineIndex } = c as Record<string, unknown>;
+      if (typeof candidate !== 'string' || candidate.length > MAX_CANDIDATE_LENGTH) return null;
+      const mid = sdpMid ?? null;
+      const line = sdpMLineIndex ?? null;
+      if ((mid !== null && (typeof mid !== 'string' || mid.length > 64)) || (line !== null && !isIndex(line))) return null;
+      candidates.push({ candidate, sdpMid: mid as string | null, sdpMLineIndex: line as number | null });
+    }
+    signal.candidates = candidates;
+  }
+  if (!signal.description && !signal.candidates) return null;
+  return signal;
 }
 
 /** Checks the shape of anything a browser sends. Returns null if it's wrong. */
@@ -118,6 +201,18 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case 'action':
       return typeof m.round === 'number'
         ? { type: 'action', round: m.round, action: m.action } : null;
+    case 'voiceSwitch':
+      return typeof m.on === 'boolean' ? { type: 'voiceSwitch', on: m.on } : null;
+    case 'voiceMe':
+      return typeof m.listening === 'boolean' && typeof m.mic === 'boolean'
+        ? { type: 'voiceMe', listening: m.listening, mic: m.mic } : null;
+    case 'voiceMute':
+      return str('playerId') && typeof m.muted === 'boolean'
+        ? { type: 'voiceMute', playerId: m.playerId, muted: m.muted } : null;
+    case 'voiceSignal': {
+      const signal = cleanVoiceSignal(m.signal);
+      return str('to') && signal ? { type: 'voiceSignal', to: m.to, signal } : null;
+    }
     case 'leave':
     case 'endGame':
       return { type: m.type };
