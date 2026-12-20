@@ -27,7 +27,7 @@ const artStyle = (g: GameManifest) => {
   return { '--top': top, '--bottom': bottom } as CSSProperties;
 };
 
-function GameArt({ game, big }: { game: GameManifest; big?: boolean }) {
+export function GameArt({ game, big }: { game: GameManifest; big?: boolean }) {
   return (
     <div className={big ? 'game-art is-big' : 'game-art'} style={artStyle(game)} aria-hidden="true">
       <span>{game.emoji}</span>

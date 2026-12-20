@@ -1,5 +1,5 @@
 /**
- * A game controller on the site's own pages (the home page, the lobby, the game browser and its
+ * A game controller on the site's own pages (the home page, the About page, the lobby, the game browser and its
  * details panel, the toasts). pad.ts turns the controller into actions; padNav.ts picks where
  * focus goes; this file does them to the page.
  *
@@ -188,7 +188,10 @@ function back(root: HTMLElement): void {
     else root.close();
     return;
   }
-  document.querySelector<HTMLElement>('.toast-close')?.click();
+  const toast = document.querySelector<HTMLElement>('.toast-close');
+  if (toast) return toast.click();
+  // A page with its own way back, such as the About page's "← Back".
+  Array.from(root.querySelectorAll<HTMLElement>('main [data-pad-back]')).find((el) => !el.closest('dialog'))?.click();
 }
 
 /** Jumps to the next or previous shelf row of the game browser. */

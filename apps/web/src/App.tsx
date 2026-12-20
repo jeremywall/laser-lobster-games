@@ -1,12 +1,15 @@
 import { useEffect } from 'react';
 import { GameStage } from './GameStage.tsx';
 import { rememberPlayed } from './games.ts';
+import { About } from './About.tsx';
 import { Home } from './Home.tsx';
 import { LobbyRoom } from './LobbyRoom.tsx';
 import { clearNotice, useConnection } from './connection.ts';
+import { ABOUT_PATH, usePath } from './route.tsx';
 
 export function App() {
   const connection = useConnection();
+  const path = usePath();
   const { lobby, you } = connection;
   const playing = lobby?.game && you && lobby.game.players.some((p) => p.id === you);
   const playingId = playing ? lobby.game!.id : null;
@@ -16,7 +19,10 @@ export function App() {
 
   return (
     <>
-      {!lobby || !you ? (
+      {/* The About page shows over the home page or the lobby (which stays open), but not over a game. */}
+      {path === ABOUT_PATH && !playing ? (
+        <About />
+      ) : !lobby || !you ? (
         connection.link === 'reconnecting'
           ? <p className="full-message" role="status">Swimming back to your lobby…</p>
           : <Home busy={connection.link === 'connecting'} />

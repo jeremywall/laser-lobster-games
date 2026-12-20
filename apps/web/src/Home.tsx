@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { cleanCode, cleanName, COLORS, MAX_NAME_LENGTH } from '@lobster/protocol';
+import { Doodle, EdgeDoodles } from './Doodle.tsx';
+import { DESIGNER } from './designer.ts';
 import { Lobster } from './Lobster.tsx';
 import { enterLobby } from './connection.ts';
+import { ABOUT_PATH, Link } from './route.tsx';
 import { BuildFooter, EnvironmentBadge } from './version.tsx';
 
 const COLOR_NAMES = ['Red', 'Orange', 'Pink', 'Purple', 'Blue', 'Green', 'White', 'Brown'];
@@ -18,6 +21,23 @@ function loadProfile(): { name: string; color: string } {
   } catch {
     return { name: '', color: COLORS[0] };
   }
+}
+
+/** The first thing people read: every game here was dreamed up by a kid. Shorter on phones. */
+function KidBanner() {
+  return (
+    <aside className="kid-banner" aria-label="Who makes the games">
+      <Doodle kind="lobster" className="kid-banner-doodle" />
+      <p>
+        <span className="is-long">
+          <span aria-hidden="true">✏️ </span><strong>Every game here was dreamed up by a kid</strong>
+          {' '}— {DESIGNER} invents them, and Claude builds them.
+        </span>
+        <span className="is-short"><span aria-hidden="true">✏️ </span><strong>Games dreamed up by a kid</strong> ·</span>
+        {' '}<Link to={ABOUT_PATH}>How it works →</Link>
+      </p>
+    </aside>
+  );
 }
 
 export function Home({ busy }: { busy: boolean }) {
@@ -51,15 +71,17 @@ export function Home({ busy }: { busy: boolean }) {
 
   return (
     <main className="home">
+      <EdgeDoodles />
       <header className="hero">
         <EnvironmentBadge />
         <h1><span>Laser</span> <span>Lobster</span> <small>Games</small></h1>
+        <KidBanner />
         <Lobster color={color} lasers />
       </header>
 
       <div className="home-forms">
         <section aria-labelledby="you-title">
-          <h2 id="you-title">Your lobster</h2>
+          <h2 id="you-title">Your lobster <Doodle kind="star" className="is-accent" /></h2>
           <label htmlFor="name">Nickname</label>
           <input
             id="name" value={name} maxLength={MAX_NAME_LENGTH} autoComplete="off" spellCheck={false}
@@ -106,7 +128,10 @@ export function Home({ busy }: { busy: boolean }) {
         </form>
       </div>
 
-      <footer className="home-footer"><BuildFooter /></footer>
+      <footer className="home-footer">
+        <Link to={ABOUT_PATH} className="about-link">About</Link>
+        <BuildFooter />
+      </footer>
     </main>
   );
 }

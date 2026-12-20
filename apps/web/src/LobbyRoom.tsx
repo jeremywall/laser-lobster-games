@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_PLAYERS } from '@lobster/protocol';
 import type { LobbySnapshot } from '@lobster/protocol';
+import { Doodle } from './Doodle.tsx';
+import { DESIGNER } from './designer.ts';
 import { Lobster } from './Lobster.tsx';
 import { leaveLobby, send } from './connection.ts';
 import { GameBrowser, GameSearch } from './GameBrowser.tsx';
 import { findGame } from './games.ts';
+import { ABOUT_PATH, Link } from './route.tsx';
 import { BuildFooter, EnvironmentBadge } from './version.tsx';
 
 function resultText({ gameId, winnerNames }: NonNullable<LobbySnapshot['lastResult']>): string {
@@ -98,6 +101,9 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
           <h2 id="games-title">
             {lobby.game ? 'A game is going' : isHost ? 'Pick a game' : `${hostName} is picking a game`}
           </h2>
+          <p className="games-by">
+            <Doodle kind="star" className="is-accent" /> Games by {DESIGNER} · <Link to={ABOUT_PATH}>About</Link>
+          </p>
           {lobby.game && (
             <p>
               Your friends are playing {findGame(lobby.game.id)?.manifest.name}. You’ll be in the next one!
@@ -114,7 +120,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
       </div>
 
       <section className="sand" aria-labelledby="players-title">
-        <h2 id="players-title">In the lobby <span>{total}/{MAX_PLAYERS}</span></h2>
+        <h2 id="players-title">In the lobby <span>{total}/{MAX_PLAYERS}</span> <Doodle kind="squiggle" className="is-accent" /></h2>
         {isHost && (
           <div className="bot-controls">
             <button className="button is-small" disabled={total >= MAX_PLAYERS} onClick={() => setBots(lobby.bots.length + 1)}>Add bot</button>
