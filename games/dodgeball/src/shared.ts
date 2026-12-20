@@ -30,6 +30,19 @@ export const HALF_WIDTH = 6.5;
 export const BACK = 10;
 /** Touching the centre line puts you out: your middle this close to it, or past it. */
 export const LINE_MARGIN = 0.15;
+/**
+ * The opening rush: from the start of each round's play until every ball that began on the centre
+ * line is taken (or has rolled off it), or this long, the line is a wall rather than an out.
+ */
+export const RUSH_SECONDS = 8;
+/** During the rush, players are stopped with their middle this far from the line. */
+export const RUSH_WALL = LINE_MARGIN + 0.05;
+/** A ball this far from the line has rolled off it, as far as the rush is concerned. */
+export const RUSH_OFF = 0.3;
+/** When the rush ends, anyone nearer the line than this is pushed gently back to it... */
+export const RUSH_CLEAR = 0.5;
+/** ...over this long, and only then does the line put people out again. */
+export const RUSH_PUSH_SECONDS = 0.5;
 /** How far round a player is, for bumping into each other and the walls. */
 export const BODY_RADIUS = 0.35;
 /** How far round a player is for being hit: a capsule up their middle. */
@@ -138,7 +151,9 @@ export interface PlayerView {
 
 export type EventKind =
   | 'start' | 'throw' | 'hit' | 'high' | 'catch' | 'back' | 'deflect' | 'line' | 'near' | 'stallWarn' | 'stall'
-  | 'timeUp' | 'sudden' | 'round' | 'comeback' | 'teammate';
+  | 'timeUp' | 'sudden' | 'round' | 'comeback' | 'teammate'
+  /** The opening rush is over: the centre line puts people out again. */
+  | 'lineLive';
 
 /** Something that just happened, for sounds and words. `n` counts up, so browsers play each once. */
 export interface GameEvent {
@@ -190,6 +205,13 @@ export interface State {
   sudden: boolean;
   /** How far from the centre line players may go: BACK, or less in sudden death. */
   backLimit: number;
+  /** The opening rush is on: the centre line is a wall (see RUSH_SECONDS). */
+  rush: boolean;
+  /**
+   * How close to the centre line players may go, or 0 when nothing stops them there: RUSH_WALL
+   * during the rush, then growing to RUSH_CLEAR as it pushes people back.
+   */
+  wall: number;
   /** Which round this is, from 1. */
   round: number;
   wins: [number, number];
