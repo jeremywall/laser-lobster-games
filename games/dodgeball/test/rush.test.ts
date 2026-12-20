@@ -1,4 +1,4 @@
-/** The opening rush: the centre line is a wall, not an out, until the balls on it are taken (#308). */
+/** The opening rush, on the Out rule: the center line is a wall, not an out, until the balls on it are taken (#308). */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Player } from '@lobster/game-sdk';
@@ -23,9 +23,9 @@ function run(match: Match, seconds: number) {
   for (let i = 0; i < Math.round(seconds / TICK_S); i++) match.tick();
 }
 
-/** A 2v2 just as play begins, the six balls still on the centre line (at x = -5, -3, -1, 1, 3, 5). */
+/** A 2v2 on the Out rule just as play begins, the six balls still on the centre line (at x = -5, -3, -1, 1, 3, 5). */
 function rushing(options: Partial<MatchOptions> = {}) {
-  const match = new Match(people(2), { teamSize: 2, ...options }, seeded(1));
+  const match = new Match(people(2), { teamSize: 2, line: 'out', ...options }, seeded(1));
   run(match, READY_SECONDS + 0.05);
   assert.equal(match.phase, 'play');
   return match;
@@ -200,7 +200,7 @@ test('your browser stops you at the wall the same way', () => {
 test('bots get the same wall: nobody is out for the line in the rush or as it ends', () => {
   for (const size of [2, 3, 4]) {
     for (let seed = 1; seed <= 3; seed++) {
-      const match = new Match([], { teamSize: size, roundsToWin: 1 }, seeded(size * 13 + seed));
+      const match = new Match([], { teamSize: size, roundsToWin: 1, line: 'out' }, seeded(size * 13 + seed));
       const bots = match.bodies.map((b, i) => new Bot(b.id, seeded(size * 50 + seed * 7 + i)));
       let seen = 0;
       let rushEnded = -1;

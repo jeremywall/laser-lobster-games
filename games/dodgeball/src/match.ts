@@ -10,7 +10,7 @@ import {
   SUDDEN_DEPTH, SUDDEN_MAX, SUDDEN_SECONDS, TICK_S,
 } from './shared.ts';
 import type {
-  Act, Award, BallView, EventKind, GameEvent, PlayerView, RosterEntry, State, Stats, Team, Vec3,
+  Act, Award, BallView, EventKind, GameEvent, LineRule, PlayerView, RosterEntry, State, Stats, Team, Vec3,
 } from './shared.ts';
 import { makeTeams } from './teams.ts';
 
@@ -49,6 +49,8 @@ export interface MatchOptions {
   startHolding?: boolean;
   /** A test option: false turns the opening rush off, so the centre line puts people out from the start. */
   rush?: boolean;
+  /** The host's center line rule: `wall` (the default) or `out` (see LineRule). */
+  line?: LineRule;
 }
 
 interface Body extends PlayerView, Mover {
@@ -108,6 +110,8 @@ export class Match {
   readonly botsThrow: boolean;
   private startHolding: boolean;
   readonly rushOn: boolean;
+  /** The center line rule: on `wall` the line is a wall all match, and never puts anyone out. */
+  readonly line: LineRule;
   /** Seconds into the opening rush, or -1 when there isn't one (see RUSH_SECONDS). */
   rushT = -1;
   /** The balls that began the rush on the centre line and haven't been taken or rolled off it. */
@@ -125,6 +129,7 @@ export class Match {
     this.botsThrow = options.botsThrow ?? true;
     this.startHolding = options.startHolding ?? false;
     this.rushOn = options.rush ?? true;
+    this.line = options.line ?? 'wall';
     this.roster = makeTeams(players, options.teamSize);
     this.bodies = this.roster.map((r) => ({
       id: r.id, team: r.team, x: 0, z: 0, vx: 0, vz: 0, yaw: forwardYaw(r.team), act: 'none', actT: 0, ducking: false,
@@ -543,17 +548,23 @@ export class Match {
   /** Play begins: the centre line is a wall until the balls on it are taken. */
   private startRush() {
     this.endRushQuietly();
-    if (!this.rushOn) return;
+    // On the Wall rule the line is a wall all along: there's no rush.
+    if (!this.rushOn || this.line === 'wall') return;
     this.rushBalls = new Set(this.balls.filter((b) => b.holder === null && Math.abs(posAt(b.seg, this.time)[2]) <= RUSH_OFF).map((b) => b.id));
     if (this.rushBalls.size === 0) return;
     this.rushT = 0;
     this.wall = RUSH_WALL;
   }
 
+  /** How close to the line players may go when no rush is on: RUSH_WALL on the Wall rule, else nothing stops them. */
+  private get restWall(): number {
+    return this.line === 'wall' ? RUSH_WALL : 0;
+  }
+
   private endRushQuietly() {
     this.rushT = -1;
     this.pushT = -1;
-    this.wall = 0;
+    this.wall = this.restWall;
     this.rushBalls.clear();
   }
 
@@ -584,7 +595,7 @@ export class Match {
         this.pushT = -1;
         this.wall = 0;
       } else this.wall = RUSH_WALL + (RUSH_CLEAR - RUSH_WALL) * (this.pushT / RUSH_PUSH_SECONDS);
-    } else this.wall = 0;
+    } else this.wall = this.restWall;
   }
 
   private timeUp() {
@@ -682,8 +693,8 @@ export class Match {
     this.stepRush(dt);
     for (const b of this.bodies) this.moveBody(b, dt);
     this.separate();
-    // Touching the centre line, or over it (unless the opening rush has made it a wall).
-    if (this.wall === 0) {
+    // Touching the center line, or over it (unless it's a wall: the Wall rule, or the opening rush).
+    if (this.line === 'out' && this.wall === 0) {
       for (const b of this.bodies) {
         if (!b.out && b.z * sideOf(b.team) < LINE_MARGIN) this.putOut(b, 'line');
       }
@@ -862,6 +873,7 @@ export class Match {
       clock: r2(Math.max(0, this.clock)),
       sudden: this.sudden,
       backLimit: r2(this.backLimit),
+      line: this.line,
       rush: this.rush,
       wall: round3(this.wall),
       round: this.round,

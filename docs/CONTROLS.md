@@ -154,7 +154,7 @@ help text shows its buttons, and it rumbles when you're hit.
 ## Dodgeball
 
 From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up is away from
-the camera, which sits behind your own back line looking across the centre line. The touch buttons
+the camera, which sits behind your own back line looking across the center line. The touch buttons
 show once you touch the screen and hide if you press a key or use a controller.
 
 | Action | Keyboard | Controller | Touch / mouse |

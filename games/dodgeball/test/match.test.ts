@@ -36,7 +36,7 @@ function run(match: Match, seconds: number) {
  * asked for (it has its own tests, in rush.test.ts).
  */
 function started(options: Partial<MatchOptions> = {}, seed = 1) {
-  const match = new Match(people(2), { teamSize: 2, rush: false, ...options }, seeded(seed));
+  const match = new Match(people(2), { teamSize: 2, rush: false, line: 'out', ...options }, seeded(seed));
   run(match, READY_SECONDS + 0.05);
   assert.equal(match.phase, 'play');
   match.balls.forEach((b, i) => { b.seg = restAt(6.2, -BACK + 1 + i * 0.4, match.time); });
@@ -98,7 +98,7 @@ test('people are spread evenly across the teams in lobby order, and bots fill th
   assert.equal(teamSize(undefined), 2);
 });
 
-test('a round starts with teams at their back walls and six balls on the centre line', () => {
+test('a round starts with teams at their back walls and six balls on the center line', () => {
   const match = new Match(people(3), { teamSize: 3 }, seeded(1));
   assert.equal(match.phase, 'ready');
   assert.equal(match.balls.length, 6);
@@ -305,7 +305,7 @@ test('a held ball deflects a throw: knocked away, but safe', () => {
   assert.ok(match.events.some((e) => e.kind === 'deflect' && e.who === 'p2'));
 });
 
-test('touching or crossing the centre line puts you out', () => {
+test('on the Out rule, touching or crossing the center line puts you out', () => {
   const match = started();
   put(match, 'p1', 0, -1);
   match.input('p1', 0, 1);
@@ -441,14 +441,14 @@ test('your browser moves you the same way as the server', () => {
   for (let i = 0; i < 20; i++) stepMove(a, [1, 0.5], 5, TICK_S, BACK);
   for (let i = 0; i < 20; i++) stepMove(b, [1, 0.5], 5, TICK_S, BACK);
   assert.deepEqual(a, b);
-  // The walls stop you; the centre line doesn't.
+  // The walls stop you; without a wall, the center line doesn't.
   for (let i = 0; i < 100; i++) stepMove(a, [0, 1], 5, TICK_S, BACK);
   assert.ok(a.z > 0);
 });
 
-test('bots play whole matches at every size without getting stuck, and knock each other out', () => {
-  for (const size of [2, 3, 4]) {
-    const match = new Match(people(0, 0), { teamSize: size }, seeded(size * 7));
+test('bots play whole matches at every size and on both line rules without getting stuck, and knock each other out', () => {
+  for (const line of ['out', 'wall'] as const) for (const size of [2, 3, 4]) {
+    const match = new Match(people(0, 0), { teamSize: size, line }, seeded(size * 7));
     const bots = match.bodies.map((b, i) => new Bot(b.id, seeded(size * 100 + i)));
     let ticks = 0;
     const still = new Map<string, number>();
@@ -465,11 +465,11 @@ test('bots play whole matches at every size without getting stuck, and knock eac
         }
       }
     }
-    assert.ok(match.finished, `${size}v${size} finished`);
+    assert.ok(match.finished, `${line} ${size}v${size} finished`);
     assert.ok(Math.max(...match.wins) === 3);
     const hits = [...match.stats.values()].reduce((n, s) => n + s.hits, 0);
     const lines = match.events.filter((e) => e.kind === 'line').length;
-    assert.ok(hits >= 3, `${size}v${size}: ${hits} knock-outs`);
+    assert.ok(hits >= 3, `${line} ${size}v${size}: ${hits} knock-outs`);
     assert.equal(lines, 0, 'bots never cross the line');
   }
 });

@@ -28,8 +28,15 @@ export const STALL_GRACE = 2;
 export const HALF_WIDTH = 6.5;
 /** The back walls are at z = ±BACK. */
 export const BACK = 10;
-/** Touching the centre line puts you out: your middle this close to it, or past it. */
+/** Touching the center line puts you out: your middle this close to it, or past it. */
 export const LINE_MARGIN = 0.15;
+/**
+ * The host's "Center line" option: `wall` (the default) makes the line a wall for the whole match,
+ * so nobody can cross it or be out for it; `out` is the classic rule, with the opening rush.
+ */
+export type LineRule = 'wall' | 'out';
+/** Reads the option: anything but `out` (missing, unknown) is `wall`. */
+export const lineRule = (v: unknown): LineRule => (v === 'out' ? 'out' : 'wall');
 /**
  * The opening rush: from the start of each round's play until every ball that began on the centre
  * line is taken (or has rolled off it), or this long, the line is a wall rather than an out.
@@ -205,11 +212,14 @@ export interface State {
   sudden: boolean;
   /** How far from the centre line players may go: BACK, or less in sudden death. */
   backLimit: number;
-  /** The opening rush is on: the centre line is a wall (see RUSH_SECONDS). */
+  /** The host's center line rule (see LineRule). */
+  line: LineRule;
+  /** The opening rush is on: the center line is a wall (see RUSH_SECONDS). Never on the Wall rule. */
   rush: boolean;
   /**
-   * How close to the centre line players may go, or 0 when nothing stops them there: RUSH_WALL
-   * during the rush, then growing to RUSH_CLEAR as it pushes people back.
+   * How close to the center line players may go, or 0 when nothing stops them there: RUSH_WALL
+   * all match on the Wall rule; on Out, RUSH_WALL during the rush, then growing to RUSH_CLEAR as
+   * it pushes people back.
    */
   wall: number;
   /** Which round this is, from 1. */

@@ -65,6 +65,7 @@
 .db-award-title { font-size: 0.8rem; text-transform: uppercase; opacity: 0.75; grid-column: 1 / -1; }
 .db-award-who { font-size: 1.1rem; }
 .db-award-detail { font-size: 0.95rem; opacity: 0.85; align-self: center; }
+.db-done-rule { margin: 12px 0 0; font-size: 0.85rem; opacity: 0.75; }
 
 .db-quality {
   position: absolute; left: 10px; top: 10px; pointer-events: auto; padding: 4px 10px; border-radius: 999px; border: 0;
