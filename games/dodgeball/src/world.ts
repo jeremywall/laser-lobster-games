@@ -170,6 +170,9 @@ export interface World {
   closers: THREE.Mesh[];
   /** The centre line's glow, shown when you get close to it. */
   lineGlow: THREE.Mesh;
+  /** A low see-through glowing fence along the centre line during the opening rush; its opacity is set each frame. */
+  rushFence: THREE.Group;
+  rushFenceMat: THREE.MeshBasicMaterial;
   setShadows(on: boolean): void;
   setReflections(on: boolean, renderer: THREE.WebGLRenderer): void;
   setCrowd(many: boolean): void;
@@ -349,9 +352,22 @@ export function createWorld(): World {
   lineGlow.position.y = 0.02;
   group.add(lineGlow);
 
+  // --- The opening rush: a low glowing fence along the centre line, faded in and out by the client ---
+  const rushFenceMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(1.6, 1.2, 0.3), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const rushFence = new THREE.Group();
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(HALF_WIDTH * 2, 0.55), rushFenceMat);
+  panel.position.y = 0.275;
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(HALF_WIDTH * 2, 0.06, 0.06), rushFenceMat);
+  rail.position.y = 0.58;
+  rushFence.add(panel, rail);
+  rushFence.visible = false;
+  group.add(rushFence);
+
   let crowd = FEW_FANS;
   return {
-    group, sun, closers, lineGlow,
+    group, sun, closers, lineGlow, rushFence, rushFenceMat,
     setShadows(on) {
       sun.castShadow = on;
     },

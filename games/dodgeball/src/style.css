@@ -37,6 +37,10 @@
   position: absolute; left: 50%; top: 96px; translate: -50% 0; max-width: 90%; padding: 4px 12px; border-radius: 999px;
   background: #04182acc; font-size: 0.95rem; text-align: center;
 }
+.db-rush {
+  position: absolute; left: 50%; top: 134px; translate: -50% 0; max-width: 90%; padding: 3px 10px; border-radius: 999px;
+  background: #3a2a04cc; border: 1px solid #ffd34d; color: #ffe9a8; font-size: 0.85rem; text-align: center;
+}
 .db-help {
   position: absolute; bottom: 10px; left: 0; right: 0; padding: 0 12px; text-align: center; font-size: 0.95rem;
   text-shadow: 0 2px 0 #04182a, 0 0 8px #04182a;
@@ -93,5 +97,6 @@
   .db-team-name { font-size: 0.65rem; }
   .db-middle { min-width: 3.8em; }
   .db-toast { top: 120px; }
+  .db-rush { top: 158px; }
   .db-quality { top: 8px; }
 }

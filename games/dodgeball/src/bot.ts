@@ -89,7 +89,8 @@ export class Bot {
     /** Keeps a spot on our half: off the walls and back from the line by `gap`. */
     const onOurHalf = (x: number, z: number, gap = LINE_GAP): [number, number] => {
       const back = match.backLimit - 0.6;
-      const depth = Math.max(gap, Math.min(back, z * side));
+      // Never pressed against the opening rush's wall, which pushes back as the rush ends.
+      const depth = Math.max(gap, match.wall, Math.min(back, z * side));
       return [Math.max(-HALF_WIDTH + 0.6, Math.min(HALF_WIDTH - 0.6, x)), depth * side];
     };
     const go = (x: number, z: number, stop = 0.15) => {

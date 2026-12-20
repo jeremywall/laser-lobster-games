@@ -37,7 +37,7 @@ in the game. It's an original game, not based on any existing dodgeball game or 
 | Phase | How long | What happens |
 |---|---|---|
 | `ready` | 4 s (`READY_SECONDS`) | Teams line up at their back walls, six balls sit on the centre line, and the banner says "Round 1", then 3, 2, 1, "DODGEBALL!". Nobody can move. In round 1 the camera sweeps down from high over the gym. |
-| `play` | Until one team is all out, at most 90 s (`PLAY_SECONDS`; 20 s as a test option) | The round: everyone sprints for the balls. |
+| `play` | Until one team is all out, at most 90 s (`PLAY_SECONDS`; 20 s as a test option) | The round: everyone sprints for the balls, and for the opening rush the centre line is a wall (see below). |
 | `roundEnd` | 3 s (`ROUND_END_SECONDS`) | "Red wins round 2!": the winners still in jump and pump their fists, the losers slump, and the bench cheers. Then everyone resets for the next round. |
 | `done` | 8 s (`DONE_SECONDS`) | The match winner, and awards. Then back to the lobby. |
 
@@ -57,9 +57,30 @@ The court is 13 wide and 20 long (`HALF_WIDTH` 6.5, `BACK` 10): Red's half is z 
 z > 0, and the centre line is z = 0. Low padded rails run round it (with nets above the side ones),
 and the balls bounce off them as walls.
 
-- **Your half:** you can't leave the gym (you stop at the rails), but nothing stops you at the
-  centre line. **Touching it or crossing it puts you out** (your middle within 0.15 of it,
-  `LINE_MARGIN`). As you get within 1.2 of it the line glows red to warn you (`LINE_WARN`).
+- **Your half:** you can't leave the gym (you stop at the rails), but after the opening rush
+  nothing stops you at the centre line. **Touching it or crossing it puts you out** (your middle
+  within 0.15 of it, `LINE_MARGIN`). As you get within 1.2 of it the line glows red to warn you
+  (`LINE_WARN`).
+- **The opening rush:** so the sprint for the balls doesn't put people out for overrunning the
+  line, at the start of every round's play the **centre line is a wall, not an out**. Everyone
+  (people and bots) is stopped with their middle 0.2 from it (`RUSH_WALL`, just short of
+  `LINE_MARGIN`), sliding along it like a wall; dodge rolls stop there too. Nobody is ever put out
+  for the line during the rush, and balls on the line can still be picked up from your own side.
+  - **It lasts** until every ball that began on the line has been picked up or has rolled more
+    than 0.3 off it (`RUSH_OFF`), or 8 s (`RUSH_SECONDS`), whichever comes first. A ball taken
+    and dropped back on the line doesn't count again.
+  - **When it ends,** a whistle blows and the banner says "Line's live!". The wall then eases back
+    to 0.5 from the line (`RUSH_CLEAR`) over 0.5 s (`RUSH_PUSH_SECONDS`), gently pushing back
+    anyone standing against it, and only then does the line put people out again, so nobody is
+    out just because the rush ended.
+  - **You can see it:** a low see-through glowing yellow fence stands along the centre line, with
+    a small "🚧 No crossing during the rush" note under the scoreboard; the fence fades when the
+    rush ends. The red "too close" glow is off while the line is a wall.
+  - **Every round** has one, after a reset too. Sudden death doesn't re-rack the balls, so it
+    has none. A round where no balls start on the line (the "start holding" test option with
+    enough players) has none either.
+  - **The test option** "Opening rush: Off" brings back the old rule: the line counts from the
+    first moment.
 - **Picking up:** walk over a dead ball: within 0.65 (`PICKUP_RANGE`, along the floor) and lower
   than 0.8 (`PICKUP_HEIGHT`). One ball at a time. Balls on the centre line can be reached from
   either side without touching it.
@@ -185,10 +206,11 @@ fastball (20–80%), and patience (how long it holds a ball before throwing).
   coming in high) or a dive away from where the ball will pass (and away from the rails); and
   sometimes nothing.
 - **Staying in bounds:** it never goes closer than 0.9 to the centre line (0.42 to reach a ball),
-  so it never crosses it.
+  so it never crosses it. It gets the same wall in the opening rush, and never stands nearer the
+  line than the wall while it pushes people back.
 - **Never stuck:** with nothing to fetch it wanders its half, picking a new spot every 1–3 s.
 - **The "never throw" test option** turns throwing off; they still fetch, hold, dodge and catch.
-- In simulated matches (`test/match.test.ts`) bots finish every size of match with no line outs
+- In simulated matches (`test/match.test.ts`, `test/rush.test.ts`) bots finish every size of match with no line outs
   and nobody standing still for 6 s; a 2v2 takes about 3 minutes with a handful of knock-outs and
   catches.
 
@@ -199,8 +221,8 @@ All made in code with the SDK's synth:
 - **Balls:** a rubbery boing on every bounce (louder for faster bounces; quieter for rolls), a
   swish for quick throws and a rising whoosh for fastballs, a big rubbery smack on hits, a
   satisfying thwump on catches, and a thunk for deflections and head-height hits.
-- **The referee:** a long whistle to start each round and end it, a whistle for line outs and
-  stall drops, a double whistle for the stall warning and sudden death, and a buzzer at time's up.
+- **The referee:** a long whistle to start each round and end it, a whistle for line outs,
+  stall drops and the end of the opening rush ("Line's live!"), a double whistle for the stall warning and sudden death, and a buzzer at time's up.
 - **The crowd:** an "oooh" on near misses (a live ball that passed close to someone and didn't
   hit anyone), and a roar on catches and comebacks (the last player standing winning a round).
 - **Your team:** a "you're back!" cheer (a happy rising tune and a little cheer) when one of your
@@ -216,6 +238,7 @@ All made in code with the SDK's synth:
 | Rounds | Best of 5, 1 round |
 | Round timer | 90 s, 20 s |
 | Bots | Normal, Never throw (for practising catches) |
+| Opening rush | Normal, Off (the line counts from the start) |
 | Start holding a ball | No, Every player starts holding one (with at least 6 balls in all; extras on the line) |
 
 ## Graphics and quality levels (`src/quality.ts`)
@@ -230,6 +253,8 @@ Three.js, all built from shapes and canvas pictures (`src/world.ts`, `src/models
 - **The balls:** bouncy red rubber, squashing and wobbling on every bounce, glowing when live (more
   for a fastball), with a dark spot under each. A cartoon "POW!" star pops on hits and deflections.
 - **Sudden death:** glowing yellow walls slide in from the back lines.
+- **The opening rush:** a low see-through glowing yellow fence along the centre line, fading out
+  when the rush ends.
 
 Quality is Bonk Royale's and Bonk Golf's way (Dodgeball's own copy): a ladder of steps, Low, Medium,
 High and Auto (the default). A "Quality" button (or Share on a controller) goes round them; the
@@ -265,6 +290,7 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
 | `ROUNDS_TO_WIN` | 3 | `src/shared.ts` |
 | `SUDDEN_SECONDS` / `SUDDEN_DEPTH` / `SUDDEN_MAX` | 10 s / 3 / 30 s | `src/shared.ts` |
 | `STALL_WARN` / `STALL_GRACE` | 8 / 2 s | `src/shared.ts` |
+| Opening rush: `RUSH_SECONDS` / `RUSH_WALL` / `RUSH_OFF` / `RUSH_CLEAR` / `RUSH_PUSH_SECONDS` | 8 s / 0.2 / 0.3 / 0.5 / 0.5 s | `src/shared.ts` |
 | Court: `HALF_WIDTH` / `BACK` / `LINE_MARGIN` / `BENCH_X` / `BALL_COUNT` | 6.5 / 10 / 0.15 / 7.8 / 6 | `src/shared.ts` |
 | Bodies: `BODY_RADIUS` / `HIT_RADIUS` / `STAND_HEIGHT` / `DUCK_HEIGHT` / `DIVE_HEIGHT` / `SHOULDER` | 0.35 / 0.3 / 1.8 / 1.15 / 0.75 / 0.78 | `src/shared.ts` |
 | Balls: `BALL_RADIUS` / `GRAVITY` / `FLOOR_BOUNCE` / `FLOOR_GRIP` / `WALL_BOUNCE` / `MIN_HOP` / `ROLL_FRICTION` / `MIN_ROLL` | 0.17 / 13 / 0.62 / 0.86 / 0.6 / 1.3 / 2.4 / 0.08 | `src/ball.ts` |
@@ -307,6 +333,9 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
   (`advance`) gets exactly the server's answer.
 - **Catch timing** uses the server's tick time for when the press arrived, with the 80 ms grace for
   lag (a hit ball sticks to the player that long before it counts).
+- **The opening rush** is in the state (`rush`, and `wall`: how close to the line players may
+  go, 0 when nothing stops them), so your browser stops you at the wall with the same
+  `stepMove` the server uses, and draws the fence.
 - **Events** (`events`, the last 16, counted by `n`) tell browsers what happened, for sounds,
   words and POW stars: throws, hits, catches, comebacks, line outs, stalling and so on.
 - **Browsers send** where they want to go and where they aim (`{ move: [x, z], aim }`, in court
@@ -383,3 +412,6 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
   net drawn there, so a high throw that sails past the back line bounces back off nothing.
 - **Sudden death that nobody ends** (see above) is settled by knock-outs or a coin toss after 30 s;
   the issue didn't say what should happen.
+- **The opening rush's fence and note** haven't been seen in a browser yet: check that the fence
+  reads as "you can't cross" without hiding the balls on the line, and that the push-back as the
+  rush ends feels gentle.

@@ -20,6 +20,7 @@ export const game: ServerGame = {
       playSeconds: ctx.testOptions.timer === 'short' ? SHORT_PLAY_SECONDS : undefined,
       botsThrow: ctx.testOptions.bots !== 'noThrow',
       startHolding: ctx.testOptions.holding === 'yes',
+      rush: ctx.testOptions.rush !== 'off',
     });
     // Every player has a bot ready, which plays whenever nobody steers it.
     const bots = match.bodies.map((b) => new Bot(b.id));

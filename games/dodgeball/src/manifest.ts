@@ -29,6 +29,7 @@ export const manifest: GameManifest = {
     { key: 'rounds', label: 'Rounds', choices: [{ value: 'five', label: 'Best of 5' }, { value: 'one', label: '1 round' }] },
     { key: 'timer', label: 'Round timer', choices: [{ value: 'normal', label: '90 s' }, { value: 'short', label: '20 s' }] },
     { key: 'bots', label: 'Bots', choices: [{ value: 'normal', label: 'Normal' }, { value: 'noThrow', label: 'Never throw (for practising catches)' }] },
+    { key: 'rush', label: 'Opening rush', choices: [{ value: 'normal', label: 'Normal' }, { value: 'off', label: 'Off (the line counts from the start)' }] },
     { key: 'holding', label: 'Start holding a ball', choices: [{ value: 'no', label: 'No' }, { value: 'yes', label: 'Every player starts holding one' }] },
   ],
   controls: [

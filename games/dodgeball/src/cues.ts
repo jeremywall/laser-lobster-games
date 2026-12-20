@@ -12,6 +12,7 @@ const BY_EVENT: Partial<Record<GameEvent['kind'], Cue[]>> = {
   catch: ['thwump', 'roar'],
   deflect: ['thunk'],
   line: ['whistle'],
+  lineLive: ['whistle'],
   near: ['ooh'],
   stallWarn: ['doubleWhistle'],
   stall: ['whistle'],

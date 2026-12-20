@@ -39,10 +39,10 @@ export function speedFor(act: string, ducking: boolean): number {
 
 /**
  * Keeps a player inside the gym: off the side walls and the back wall (or the closing walls in
- * sudden death, `backLimit` from the centre line). Nothing stops them at the centre line: that's
- * their own lookout.
+ * sudden death, `backLimit` from the centre line). Nothing stops them at the centre line (that's
+ * their own lookout), except during the opening rush, when `wall` (> 0) keeps them that far from it.
  */
-export function keepIn(m: Mover, backLimit: number): void {
+export function keepIn(m: Mover, backLimit: number, wall = 0): void {
   const side = HALF_WIDTH - BODY_RADIUS;
   if (Math.abs(m.x) > side) {
     m.x = Math.sign(m.x) * side;
@@ -54,15 +54,20 @@ export function keepIn(m: Mover, backLimit: number): void {
     m.z = s * back;
     m.vz = 0;
   }
+  if (wall > 0 && m.z * s < wall) {
+    m.z = s * wall;
+    if (m.vz * s < 0) m.vz = 0;
+  }
 }
 
 /**
  * Moves a player one step toward the way `move` points (in court units, each -1 to 1), at up to
- * `speed` units a second. A dodge (`dodge` > 0, seconds left, along x by `dir`) takes over.
+ * `speed` units a second. A dodge (`dodge` > 0, seconds left, along x by `dir`) takes over. During
+ * the opening rush, `wall` stops them that far short of the centre line (see keepIn).
  */
 export function stepMove(
   m: Mover, move: readonly [number, number], speed: number, dt: number, backLimit: number,
-  dodge: { left: number; dir: number } | null = null,
+  dodge: { left: number; dir: number } | null = null, wall = 0,
 ): void {
   if (dodge && dodge.left > 0) {
     m.vx = dodge.dir * DODGE_SPEED;
@@ -80,7 +85,7 @@ export function stepMove(
   }
   m.x += m.vx * dt;
   m.z += m.vz * dt;
-  keepIn(m, backLimit);
+  keepIn(m, backLimit, wall);
 }
 
 /** Turns to face `yaw`, at the turn rate. */

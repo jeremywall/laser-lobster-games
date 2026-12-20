@@ -32,10 +32,11 @@ function run(match: Match, seconds: number) {
 
 /**
  * A 2v2 just after the start, with nobody moving: p1 and fill-1 on Red (z < 0), p2 and fill-2 on
- * Blue. The balls are moved out of the way, against the side wall.
+ * Blue. The balls are moved out of the way, against the side wall. The opening rush is off unless
+ * asked for (it has its own tests, in rush.test.ts).
  */
 function started(options: Partial<MatchOptions> = {}, seed = 1) {
-  const match = new Match(people(2), { teamSize: 2, ...options }, seeded(seed));
+  const match = new Match(people(2), { teamSize: 2, rush: false, ...options }, seeded(seed));
   run(match, READY_SECONDS + 0.05);
   assert.equal(match.phase, 'play');
   match.balls.forEach((b, i) => { b.seg = restAt(6.2, -BACK + 1 + i * 0.4, match.time); });

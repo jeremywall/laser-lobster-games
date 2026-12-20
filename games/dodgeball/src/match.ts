@@ -5,7 +5,8 @@ import { DODGE_COOLDOWN, DODGE_SECONDS, forwardYaw, keepIn, speedFor, stepMove, 
 import type { Mover } from './physics.ts';
 import {
   BACK, BALL_COUNT, BENCH_X, BODY_RADIUS, DONE_SECONDS, HALF_WIDTH, heightOf, heldBall, HIT_RADIUS, LINE_MARGIN, otherTeam,
-  PLAY_SECONDS, READY_SECONDS, round2, ROUND_END_SECONDS, ROUNDS_TO_WIN, SHOULDER, sideOf, STALL_GRACE, STALL_WARN,
+  PLAY_SECONDS, READY_SECONDS, round2, round3, ROUND_END_SECONDS, ROUNDS_TO_WIN, RUSH_CLEAR, RUSH_OFF, RUSH_PUSH_SECONDS,
+  RUSH_SECONDS, RUSH_WALL, SHOULDER, sideOf, STALL_GRACE, STALL_WARN,
   SUDDEN_DEPTH, SUDDEN_MAX, SUDDEN_SECONDS, TICK_S,
 } from './shared.ts';
 import type {
@@ -46,6 +47,8 @@ export interface MatchOptions {
   botsThrow?: boolean;
   /** A test option: every player starts each round holding a ball. */
   startHolding?: boolean;
+  /** A test option: false turns the opening rush off, so the centre line puts people out from the start. */
+  rush?: boolean;
 }
 
 interface Body extends PlayerView, Mover {
@@ -104,6 +107,15 @@ export class Match {
   finished = false;
   readonly botsThrow: boolean;
   private startHolding: boolean;
+  readonly rushOn: boolean;
+  /** Seconds into the opening rush, or -1 when there isn't one (see RUSH_SECONDS). */
+  rushT = -1;
+  /** The balls that began the rush on the centre line and haven't been taken or rolled off it. */
+  private rushBalls = new Set<number>();
+  /** Seconds into the push-back after the rush, or -1. */
+  pushT = -1;
+  /** How close to the centre line players may go, or 0 when the line is live (see State.wall). */
+  wall = 0;
   private random: () => number;
 
   constructor(players: readonly Player[], options: MatchOptions, random: () => number = Math.random) {
@@ -112,6 +124,7 @@ export class Match {
     this.playSeconds = options.playSeconds ?? PLAY_SECONDS;
     this.botsThrow = options.botsThrow ?? true;
     this.startHolding = options.startHolding ?? false;
+    this.rushOn = options.rush ?? true;
     this.roster = makeTeams(players, options.teamSize);
     this.bodies = this.roster.map((r) => ({
       id: r.id, team: r.team, x: 0, z: 0, vx: 0, vz: 0, yaw: forwardYaw(r.team), act: 'none', actT: 0, ducking: false,
@@ -462,6 +475,7 @@ export class Match {
       this.event('comeback', { who: standing[0]!.id, team });
     }
     this.event('round', { team });
+    this.endRushQuietly();
     // Balls in the air can't put anyone out any more.
     for (const ball of this.balls) {
       if (ball.stuck !== null) this.unstick(ball);
@@ -517,6 +531,60 @@ export class Match {
     this.suddenT = 0;
     this.backLimit = BACK;
     this.roundWinner = null;
+    this.endRushQuietly();
+  }
+
+  // --- The opening rush ---
+
+  get rush(): boolean {
+    return this.rushT >= 0;
+  }
+
+  /** Play begins: the centre line is a wall until the balls on it are taken. */
+  private startRush() {
+    this.endRushQuietly();
+    if (!this.rushOn) return;
+    this.rushBalls = new Set(this.balls.filter((b) => b.holder === null && Math.abs(posAt(b.seg, this.time)[2]) <= RUSH_OFF).map((b) => b.id));
+    if (this.rushBalls.size === 0) return;
+    this.rushT = 0;
+    this.wall = RUSH_WALL;
+  }
+
+  private endRushQuietly() {
+    this.rushT = -1;
+    this.pushT = -1;
+    this.wall = 0;
+    this.rushBalls.clear();
+  }
+
+  /**
+   * The rush runs until every ball that began it on the line is taken or has rolled off, or
+   * RUSH_SECONDS. Then the wall eases back to RUSH_CLEAR over RUSH_PUSH_SECONDS, nudging anyone
+   * near the line back with it, and only then is the line live.
+   */
+  private stepRush(dt: number) {
+    if (this.rushT >= 0) {
+      this.rushT += dt;
+      for (const id of this.rushBalls) {
+        const ball = this.ball(id);
+        if (!ball || ball.holder !== null || Math.abs(posAt(ball.seg, this.time)[2]) > RUSH_OFF) this.rushBalls.delete(id);
+      }
+      if (this.rushBalls.size === 0 || this.rushT >= RUSH_SECONDS - 1e-6) {
+        this.rushT = -1;
+        this.pushT = 0;
+        this.event('lineLive');
+      }
+    } else if (this.pushT >= 0) {
+      this.pushT += dt;
+    }
+    if (this.rushT >= 0) this.wall = RUSH_WALL;
+    else if (this.pushT >= 0) {
+      // A last tick held at RUSH_CLEAR, then the line is live.
+      if (this.pushT > RUSH_PUSH_SECONDS + 1e-6) {
+        this.pushT = -1;
+        this.wall = 0;
+      } else this.wall = RUSH_WALL + (RUSH_CLEAR - RUSH_WALL) * (this.pushT / RUSH_PUSH_SECONDS);
+    } else this.wall = 0;
   }
 
   private timeUp() {
@@ -582,6 +650,7 @@ export class Match {
         this.phase = 'play';
         this.clock = this.playSeconds;
         this.event('start');
+        this.startRush();
       }
       return;
     }
@@ -610,11 +679,14 @@ export class Match {
     } else {
       this.clock = Math.max(0, this.clock - dt);
     }
+    this.stepRush(dt);
     for (const b of this.bodies) this.moveBody(b, dt);
     this.separate();
-    for (const b of this.bodies) {
-      // Touching the centre line, or over it.
-      if (!b.out && b.z * sideOf(b.team) < LINE_MARGIN) this.putOut(b, 'line');
+    // Touching the centre line, or over it (unless the opening rush has made it a wall).
+    if (this.wall === 0) {
+      for (const b of this.bodies) {
+        if (!b.out && b.z * sideOf(b.team) < LINE_MARGIN) this.putOut(b, 'line');
+      }
     }
     if (this.phase !== 'play') return;
     this.moveBalls(dt);
@@ -670,7 +742,7 @@ export class Match {
     if (b.out) return;
     const frozen = this.phase !== 'play';
     const move: [number, number] = frozen ? [0, 0] : b.move;
-    stepMove(b, move, speedFor(b.act, b.ducking), dt, this.backLimit, { left: frozen ? 0 : b.dodgeLeft, dir: b.dodgeDir });
+    stepMove(b, move, speedFor(b.act, b.ducking), dt, this.backLimit, { left: frozen ? 0 : b.dodgeLeft, dir: b.dodgeDir }, this.wall);
     // Facing: where they aim while they hold a ball, else where they run, else across at the other team.
     if (b.act === 'dodge') return;
     let face = forwardYaw(b.team);
@@ -698,7 +770,7 @@ export class Match {
         b.z += (nz * gap) / 2;
       }
     }
-    for (const b of in_) keepIn(b, this.backLimit);
+    for (const b of in_) keepIn(b, this.backLimit, this.wall);
   }
 
   private moveBalls(dt: number) {
@@ -790,6 +862,8 @@ export class Match {
       clock: r2(Math.max(0, this.clock)),
       sudden: this.sudden,
       backLimit: r2(this.backLimit),
+      rush: this.rush,
+      wall: round3(this.wall),
       round: this.round,
       wins: [...this.wins],
       roundsToWin: this.roundsToWin,

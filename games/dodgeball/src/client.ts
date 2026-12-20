@@ -148,6 +148,9 @@ export const game: ClientGame<State, Action> = {
     const banner = el('db-banner', hud);
     banner.setAttribute('role', 'status');
     const toast = el('db-toast', hud);
+    const rushNote = el('db-rush', hud);
+    rushNote.textContent = '🚧 No crossing during the rush';
+    rushNote.hidden = true;
     const help = el('db-help', hud);
     const meter = el('db-meter', hud);
     const meterFill = el('db-meter-fill', meter);
@@ -454,6 +457,8 @@ export const game: ClientGame<State, Action> = {
       timers.add(t);
     }
     let cheer = 0;
+    /** How far the opening-rush fence has faded in, 0 to 1. */
+    let fence = 0;
     function pow(at: Vec3) {
       const p = pows[nextPow++ % pows.length]!;
       p.sprite.position.set(at[0], at[1] + 0.3, at[2]);
@@ -501,6 +506,7 @@ export const game: ClientGame<State, Action> = {
         case 'stall':
           if (e.team === mineTeam) showToast('Too slow: your team dropped its balls');
           break;
+        case 'lineLive': showBanner("Line's live!", 1.4); break;
         case 'timeUp': showBanner('Time!', 1.2); break;
         case 'sudden': showBanner('Sudden death! Next one out loses', 2.4); break;
         case 'round':
@@ -600,7 +606,7 @@ export const game: ClientGame<State, Action> = {
       if (you && free) {
         if (!self || self.id !== you.id) self = { id: you.id, team: you.team, x: you.x, z: you.z, vx: you.vx, vz: you.vz, yaw: you.yaw };
         selfDodge.left = Math.max(0, selfDodge.left - dt);
-        stepMove(self, move, speedFor(you.act, duck), dt, state.backLimit, selfDodge.left > 0 ? selfDodge : null);
+        stepMove(self, move, speedFor(you.act, duck), dt, state.backLimit, selfDodge.left > 0 ? selfDodge : null, state.wall);
         // Facing: where you aim while holding a ball, else where you run, else across.
         let face = team === 0 ? 0 : Math.PI;
         if (holding(state) && aim !== null) face = aim;
@@ -740,10 +746,15 @@ export const game: ClientGame<State, Action> = {
         if (p.life <= 0) p.sprite.visible = false;
       }
 
-      // The centre line glows as you get close; the sudden-death walls close in.
-      const near = self ? Math.max(0, 1 - (self.z * side - LINE_MARGIN) / LINE_WARN) : 0;
+      // The centre line glows as you get close (unless the opening rush has made it a wall, shown
+      // as a low glowing fence that fades away when the rush ends); the sudden-death walls close in.
+      const walled = state.wall > 0;
+      const near = self && !walled ? Math.max(0, 1 - (self.z * side - LINE_MARGIN) / LINE_WARN) : 0;
       world.lineGlow.position.z = 0;
       (world.lineGlow.material as THREE.MeshBasicMaterial).opacity = near * (0.5 + 0.4 * Math.sin(time * 12));
+      fence = state.rush && state.phase === 'play' ? Math.min(1, fence + dt * 4) : Math.max(0, fence - dt * 1.5);
+      world.rushFence.visible = fence > 0;
+      world.rushFenceMat.opacity = fence * (0.28 + 0.07 * Math.sin(time * 3));
       for (const [i, c] of world.closers.entries()) {
         c.visible = state.sudden && state.phase === 'play';
         c.position.z = (i === 0 ? -1 : 1) * state.backLimit;
@@ -906,6 +917,7 @@ export const game: ClientGame<State, Action> = {
         else if (now < bannerUntil) text = bannerText;
         setText(banner, text);
         setText(help, helpText(state));
+        rushNote.hidden = !(state.rush && state.phase === 'play');
 
         // Touch buttons.
         const you = mine(state);
