@@ -4,7 +4,10 @@ labels: ["ticket:feature"]
 body:
   - type: markdown
     attributes:
-      value: Add the `harness:ready` label when this is ready for Claude to work on.
+      value: |
+        Add the `harness:ready` label when this is ready for Claude to work on. If it still needs
+        working out, add `planning` instead and keep this description up to date as you decide
+        things.
   - type: input
     id: where
     attributes:
@@ -19,3 +22,8 @@ body:
       description: A new mode, a tuning change, a new control... Say why if it isn't obvious.
     validations:
       required: true
+  - type: textarea
+    id: open
+    attributes:
+      label: Open questions
+      description: What's still undecided. Empty means it's ready.
