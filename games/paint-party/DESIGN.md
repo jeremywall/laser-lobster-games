@@ -1,8 +1,8 @@
 # Paint Party
 
-Paint the floor your colour. Most floor when time runs out wins!
+Paint the floor your color. Most floor when time runs out wins!
 
-A top-down arena where everyone runs around painting floor tiles their own colour, and can
+A top-down arena where everyone runs around painting floor tiles their own color, and can
 paint right over everyone else's. 1 to 8 players, with bots. In the game browser it's tagged
 Party and Action (`src/manifest.ts`).
 
@@ -33,7 +33,7 @@ There is one round per game.
 
 ### Painting
 
-- The tile under the middle of your painter is painted your colour, every tick, along the
+- The tile under the middle of your painter is painted your color, every tick, along the
   whole path you took that tick, so nothing is skipped even when moving fast.
 - Painting over someone else's tile makes it yours.
 - At the start, everyone gets the tile they stand on.
@@ -43,7 +43,7 @@ There is one round per game.
 - The one action: a burst of speed, 64 units a second for 0.25 s (about 3 tiles).
 - It goes the way you're running, or the way you face if you're standing still.
 - It paints every tile it crosses, like running does.
-- You can dash again 1.5 s after the last one started. The Dash! button greys out until then.
+- You can dash again 1.5 s after the last one started. The Dash! button grays out until then.
 
 ### Winning
 
@@ -51,7 +51,7 @@ There is one round per game.
   anything, nobody wins.
 - Scores show as a percentage of the whole floor.
 - A player who leaves has all their paint wiped back to bare floor, and drops out of the
-  results. Everyone keeps their colour.
+  results. Everyone keeps their color.
 
 ## Controls
 
@@ -125,7 +125,7 @@ bot skill is in `src/bot.ts`.
 - **Updates:** each tick is sent to everyone, stamped with `at`, the time it was due.
 - **The floor** is sent as a string of one character per tile: `.` for bare floor, or the
   painter's slot digit (`0`–`7`). `slots` lists player ids in slot order and never changes,
-  so colours stay put when someone leaves. That keeps each update small.
+  so colors stay put when someone leaves. That keeps each update small.
 - **`view()`** is the same for everyone: nothing on the floor is secret.
 
 ### Browser
@@ -133,7 +133,7 @@ bot skill is in `src/bot.ts`.
 - **Spacing updates:** the browser spaces updates by their `at` stamps, not by when they
   arrive.
 - **Your own painter** moves at once, dashes included, then drifts back to the server's answer.
-- **Your own paint** shows at once too: tiles you cross are drawn in your colour for 0.6 s
+- **Your own paint** shows at once too: tiles you cross are drawn in your color for 0.6 s
   while the server catches up, so painting feels instant on a laggy connection.
 - **Other painters** are drawn 100 ms in the past, gliding between updates.
 - **Drawing** is on a canvas (`draw.ts`). Controls (`controls.ts`) are Laser Dodge's, with
@@ -146,5 +146,5 @@ bot skill is in `src/bot.ts`.
 
 ## Known issues
 
-- On a very laggy connection, a tile you just painted can briefly show your colour after a
+- On a very laggy connection, a tile you just painted can briefly show your color after a
   friend painted over it, for up to 0.6 s.

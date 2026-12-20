@@ -41,7 +41,7 @@ function material(color: THREE.ColorRepresentation, rough: number, metal = 0) {
   return new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal });
 }
 
-/** The felt: fine noise for the nap, a few faint marks of play, darker towards the cushions. */
+/** The felt: fine noise for the nap, a few faint marks of play, darker toward the cushions. */
 function paintFelt(size: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;

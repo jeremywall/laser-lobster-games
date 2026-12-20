@@ -1,5 +1,5 @@
 /**
- * The racetrack: a closed loop around a centre line. Karts are measured by how far along
+ * The racetrack: a closed loop around a center line. Karts are measured by how far along
  * that line they are (`s`) and how far to the right of it (`side`).
  */
 
@@ -8,7 +8,7 @@ export const HALF_WIDTH = 11;
 /** Past the road's edge by this much is a wall. Between is grass. */
 export const WALL_AT = HALF_WIDTH + 6;
 
-/** Control points of the centre line, going the way karts drive. The first is the start line. */
+/** Control points of the center line, going the way karts drive. The first is the start line. */
 const POINTS: [number, number][] = [
   [0, -120], [110, -120], [185, -75], [195, 10], [140, 60], [65, 45], [25, 100],
   [60, 160], [-30, 190], [-125, 160], [-175, 80], [-150, -20], [-195, -85], [-110, -125],
@@ -17,11 +17,11 @@ const SPACING = 4;
 const SMOOTHING = 60;
 
 export interface Spot {
-  /** Distance along the centre line. */
+  /** Distance along the center line. */
   s: number;
   /** Distance to the right of it. Negative is left. */
   side: number;
-  /** The centre line's direction there. */
+  /** The center line's direction there. */
   yaw: number;
 }
 
@@ -93,8 +93,8 @@ export const gap = (from: number, to: number) => {
   return d > LENGTH / 2 ? d - LENGTH : d;
 };
 
-/** A point on the centre line, with its direction and the direction to the right. */
-export function centre(s: number): { x: number; z: number; yaw: number; rx: number; rz: number } {
+/** A point on the center line, with its direction and the direction to the right. */
+export function center(s: number): { x: number; z: number; yaw: number; rx: number; rz: number } {
   const f = (((s / STEP) % POINT_COUNT) + POINT_COUNT) % POINT_COUNT;
   const i = Math.floor(f);
   const t = f - i;
@@ -109,9 +109,9 @@ export function centre(s: number): { x: number; z: number; yaw: number; rx: numb
   return { x, z, yaw: Math.atan2(dx, dz), rx: -dz / length, rz: dx / length };
 }
 
-/** Where a spot beside the centre line is. */
+/** Where a spot beside the center line is. */
 export function pointAt(s: number, side: number): { x: number; z: number; yaw: number } {
-  const c = centre(s);
+  const c = center(s);
   return { x: c.x + c.rx * side, z: c.z + c.rz * side, yaw: c.yaw };
 }
 
@@ -137,7 +137,7 @@ export function locate(x: number, z: number, near?: number): Spot {
     const length = Math.hypot(dx, dz);
     bestSide = ((x - px) * -dz + (z - pz) * dx) / length;
   }
-  return { s: bestS, side: bestSide, yaw: centre(bestS).yaw };
+  return { s: bestS, side: bestSide, yaw: center(bestS).yaw };
 }
 
 /** Item boxes: rows across the road, spread round the lap. */

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createVehicle } from './vehicles.ts';
-import { HALF_WIDTH, boxSpots, centre, gridSpot, LENGTH, locate, POINT_COUNT, WALL_AT } from './track.ts';
+import { HALF_WIDTH, boxSpots, center, gridSpot, LENGTH, locate, POINT_COUNT, WALL_AT } from './track.ts';
 
 /** The haze at the horizon: the fog fades to this. */
 export const SKY = 0xcde7f5;
@@ -74,7 +74,7 @@ function grassTexture() {
   });
 }
 
-/** A strip along the track, between two distances from the centre line. */
+/** A strip along the track, between two distances from the center line. */
 function ribbon(from: number, to: number, y: number, tint: (i: number) => THREE.Color, height = 0, map?: THREE.Texture): THREE.Mesh {
   const positions: number[] = [];
   const colors: number[] = [];
@@ -82,7 +82,7 @@ function ribbon(from: number, to: number, y: number, tint: (i: number) => THREE.
   const index: number[] = [];
   const step = LENGTH / POINT_COUNT;
   for (let i = 0; i <= POINT_COUNT; i++) {
-    const c = centre(i * step);
+    const c = center(i * step);
     const color = tint(i);
     const v = (i * step) / 22;
     for (const side of [from, to]) {
@@ -135,9 +135,9 @@ export function createWorld(shadowSize: number): { world: THREE.Group; sun: THRE
   const road = ribbon(-HALF_WIDTH, HALF_WIDTH, 0.02, (i) => asphalt[i % 2]!, 0, roadTexture());
   road.receiveShadow = true;
   world.add(road);
-  const kerb = [new THREE.Color(0xe53935), new THREE.Color(0xffffff)];
-  const kerbColor = (i: number) => kerb[Math.floor(i / 2) % 2]!;
-  world.add(ribbon(HALF_WIDTH - 1.2, HALF_WIDTH, 0.04, kerbColor), ribbon(-HALF_WIDTH, -HALF_WIDTH + 1.2, 0.04, kerbColor));
+  const curb = [new THREE.Color(0xe53935), new THREE.Color(0xffffff)];
+  const curbColor = (i: number) => curb[Math.floor(i / 2) % 2]!;
+  world.add(ribbon(HALF_WIDTH - 1.2, HALF_WIDTH, 0.04, curbColor), ribbon(-HALF_WIDTH, -HALF_WIDTH + 1.2, 0.04, curbColor));
   const wall = [new THREE.Color(0x2b6cb0), new THREE.Color(0xf6e05e)];
   const wallColor = (i: number) => wall[Math.floor(i / 4) % 2]!;
   for (const [from, to] of [[WALL_AT, WALL_AT + 1.2], [-WALL_AT - 1.2, -WALL_AT]] as const) {
@@ -147,8 +147,8 @@ export function createWorld(shadowSize: number): { world: THREE.Group; sun: THRE
     world.add(barrier);
   }
 
-  // The start line: a chequered strip across the road.
-  const line = centre(0);
+  // The start line: a checkered strip across the road.
+  const line = center(0);
   const checks = new THREE.Group();
   const white = lambert(0xffffff);
   const black = lambert(0x111111);
@@ -227,7 +227,7 @@ function blobTexture(): THREE.Texture {
   }, false);
 }
 
-/** A sky dome: blue overhead and hazy at the horizon, with a sun and some clouds. Keep it centred on the camera. */
+/** A sky dome: blue overhead and hazy at the horizon, with a sun and some clouds. Keep it centered on the camera. */
 export function createSky(): THREE.Group {
   const group = new THREE.Group();
   const geometry = new THREE.SphereGeometry(700, 24, 14);
@@ -327,12 +327,12 @@ export function createLabel(name: string, color: string): THREE.Sprite {
   return sprite;
 }
 
-const TYRE = new THREE.MeshLambertMaterial({ color: 0x222222 });
+const TIRE = new THREE.MeshLambertMaterial({ color: 0x222222 });
 
 /** One of the wacky vehicles (see `vehicles.ts`), painted in `color`. Faces +z. */
 export function createKart(color: string, vehicle: number) {
   const root = new THREE.Group();
-  const { body, wheels } = createVehicle(vehicle, color, TYRE);
+  const { body, wheels } = createVehicle(vehicle, color, TIRE);
   root.add(body);
   body.traverse((o) => {
     o.castShadow = true;
@@ -352,7 +352,7 @@ export function createKart(color: string, vehicle: number) {
     flame,
     /** Spins the wheels as the kart rolls `distance` units. */
     roll(distance: number) {
-      for (const w of wheels) w.tyre.rotation.x += distance / w.radius;
+      for (const w of wheels) w.tire.rotation.x += distance / w.radius;
     },
     /** Turns the front wheels, in radians. */
     steer(angle: number) {

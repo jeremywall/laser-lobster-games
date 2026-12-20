@@ -1,6 +1,6 @@
 # Bonk Billiards
 
-Pool turned into a brawl. Each player **is** a ball, their own coloured ball on a big pool table.
+Pool turned into a brawl. Each player **is** a ball, their own colored ball on a big pool table.
 There's no cue ball and no turns: **everyone shoots their own ball whenever it's ready**, trying to
 smash other players' balls into the pockets while keeping out of them. Knock someone in and you
 score; get knocked in and you lose a point and respawn. Most points when the clock runs out wins.
@@ -13,10 +13,10 @@ is in `package.json`, read by `src/manifest.ts`.
 
 ## Players
 
-- **Your ball** is your lobby colour with your number (your place in the lobby, 1 to 8) in white
+- **Your ball** is your lobby color with your number (your place in the lobby, 1 to 8) in white
   circles on two sides, like a pool ball: players 1–4 are solid, 5–8 are white with a wide band of
-  their colour, like stripes (`paintBall` in `src/models.ts`). The number turns as it rolls.
-- **Names:** each ball has a label with the player's name in a pill of their colour floating above
+  their color, like stripes (`paintBall` in `src/models.ts`). The number turns as it rolls.
+- **Names:** each ball has a label with the player's name in a pill of their color floating above
   it (`createLabel`), always the same size on screen.
 - **Your own ball** has a soft, gently throbbing glow on the felt under it, so you can find it at a
   glance, and your countdown is drawn a little bigger and brighter than others'.
@@ -58,11 +58,11 @@ is in `package.json`, read by `src/manifest.ts`.
   where the server has it.
 - **The countdown, on every ball:** the server sends each ball's ready time (`readyAt`, on the
   match clock `t`), and every browser draws it from that, so all screens agree.
-  - **Counting down:** a ring round the ball, in its colour, drains as the cooldown runs out, with
+  - **Counting down:** a ring round the ball, in its color, drains as the cooldown runs out, with
     the seconds left on top of the ball facing the camera, rounded up to the half second: 1.5,
     1.0, 0.5 (`countdownText` in `src/shared.ts`).
-  - **Waiting to stop:** cooldown over but still rolling too fast, the ring is whole and grey.
-  - **Ready:** the ring and the countdown go, and the ball gives a quick bright pulse in its colour
+  - **Waiting to stop:** cooldown over but still rolling too fast, the ring is whole and gray.
+  - **Ready:** the ring and the countdown go, and the ball gives a quick bright pulse in its color
     (0.45 s, `PULSE_SECONDS`). Your own ball also blips.
   - **Your own** ring is a little bigger and brighter, and your countdown 1.35× the size
     (`MINE_BIGGER`).
@@ -106,7 +106,7 @@ HUD says what you hold. It lasts that shot, until the ball is nearly stopped aga
 - **🏀 Bouncy:** extra-springy cushions: your ball keeps 105% of its speed off them
   (`BOUNCY_BOUNCE`), not 80%.
 - **🧲 Magnet:** for 1.5 s after the shot (`MAGNET_SECONDS`), every other solid ball within 5
-  (`MAGNET_RANGE`) is pulled towards yours at 9 units a second² (`MAGNET_PULL`).
+  (`MAGNET_RANGE`) is pulled toward yours at 9 units a second² (`MAGNET_PULL`).
 
 ### Sudden Pockets
 
@@ -171,11 +171,11 @@ button switches the camera.
   keep aiming). While it waits, the meter stays up with a green edge and your ball's countdown has
   a tick: "1.0 ✓", or just "✓" while it's waiting to stop.
   - **Cancel it** (or a charge you're holding) with Escape, a right click or ○ (B): "Shot
-    cancelled". Pressing the shot button again drops it and starts a new charge.
+    canceled". Pressing the shot button again drops it and starts a new charge.
   - It's dropped if your ball is pocketed or the round ends.
 - **Aim assist** (`assistAim` in `src/aim.ts`): when the guide line just misses another ball (by up
   to 0.3, `ASSIST_MISS`) or only grazes it (up to 0.4 inside touching, `ASSIST_GRAZE`), the shot
-  is turned a little towards a cleaner hit: the ball's middle is brought up to 0.2 nearer the line
+  is turned a little toward a cleaner hit: the ball's middle is brought up to 0.2 nearer the line
   (`ASSIST_PULL`), most at just touching and fading to nothing either side, so it never jumps. Only
   the first such ball within 14 (`ASSIST_REACH`) counts. A fuller hit or a clear miss isn't touched.
   The guide line, the shot and what others see all use the nudged aim. Not on the touch slingshot,
@@ -290,7 +290,7 @@ The same rules and numbers as Bonk Golf's:
   In a test match, Easy bots shoot about 2.7 s after their ball is ready on average, Normal 2.1 s
   and Hard 1.5 s; a person who aims during the cooldown and holds the meter early can shoot well
   inside that.
-- **Never stuck:** with no good shot, they take a safe one anyway, or nudge gently towards the
+- **Never stuck:** with no good shot, they take a safe one anyway, or nudge gently toward the
   middle of the table, away from the pockets, tried out first to be safe. The tests run a whole
   match of 8 bots and check nobody sits ready for 5 s without shooting.
 

@@ -52,7 +52,7 @@ export interface Slide {
   time: number;
   /** Seconds until they can slide again. */
   cooldown: number;
-  /** Holding crouch on the last step, so a slide starts (or is cancelled) only on a new press. */
+  /** Holding crouch on the last step, so a slide starts (or is canceled) only on a new press. */
   held: boolean;
   /** Jumped (or slid off a ledge) out of a slide: the speed carried along `dir` until they land. 0 otherwise. */
   carry: number;

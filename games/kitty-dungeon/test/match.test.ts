@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { Match } from '../src/match.ts';
-import { blocked, blockOf, distancesFrom, middleOf, neighbours } from '../src/maze.ts';
+import { blocked, blockOf, distancesFrom, middleOf, neighbors } from '../src/maze.ts';
 import type { State } from '../src/shared.ts';
 
 /** A repeatable stand-in for Math.random. */
@@ -37,7 +37,7 @@ function put(match: Match, id: string, bx: number, bz: number, yaw = 0) {
 /** The block next to the exit, inside the maze, and the way that faces out. */
 function besideExit(match: Match): [number, number, number] {
   const [ex, ez] = match.maze.exit;
-  const [bx, bz] = neighbours(match.maze, ex, ez)[0]!;
+  const [bx, bz] = neighbors(match.maze, ex, ez)[0]!;
   return [bx, bz, Math.atan2(ex - bx, ez - bz)];
 }
 
@@ -82,7 +82,7 @@ test('two people reaching the exit together share the win', () => {
 test('a kitten pounces once on each player, freezing them for a moment', () => {
   const match = exploring('a', 'b');
   const [sx, sz] = match.maze.start;
-  const [nx, nz] = neighbours(match.maze, sx, sz)[0]!;
+  const [nx, nz] = neighbors(match.maze, sx, sz)[0]!;
   match.kittens = [{ id: 1, x: middleOf(nx), z: middleOf(nz), look: 'ginger' }];
   const yaw = Math.atan2(nx - sx, nz - sz);
   put(match, 'a', sx, sz, yaw);
@@ -129,7 +129,7 @@ test('kittens hide away from the start, in dead ends and round corners', () => {
     for (const k of match.kittens) {
       const [bx, bz] = [blockOf(k.x), blockOf(k.z)];
       assert.ok(fromStart[bz * match.maze.grid + bx]! >= 6);
-      const ways = neighbours(match.maze, bx, bz);
+      const ways = neighbors(match.maze, bx, bz);
       const straight = ways.length === 2 && (ways[0]![0] === ways[1]![0] || ways[0]![1] === ways[1]![1]);
       assert.ok(ways.length === 1 || (ways.length === 2 && !straight));
     }

@@ -4,7 +4,7 @@ Wacky vehicles race round a closed track with item boxes. Three laps, and everyo
 live.
 
 A 3D, third-person kart race: everyone drives a randomly chosen silly vehicle (a bathtub, a hot dog,
-a rubber duck...) painted in their own colour, and the camera follows yours from behind. 1 to 8
+a rubber duck...) painted in their own color, and the camera follows yours from behind. 1 to 8
 players, with bots. In the game browser it's tagged Racing and Action (`src/manifest.ts`). It came
 from issue #13; the vehicles, graphics and smoother driving came from issue #53.
 
@@ -40,7 +40,7 @@ the track, out of everyone's way.
 - Past the road's edge is **grass**: a top speed of 17 instead of 34. Further out, 6 units past
   the edge (`WALL_AT`), is a wall: you're stopped against it. Hitting it head-on slows you hard,
   scraping along it only a little.
-- The start line is a chequered strip with an arch over it.
+- The start line is a checkered strip with an arch over it.
 - **Laps** are counted by how far round you've got in total, not by checkpoints, so driving
   backwards takes you back and you can't cheat by turning round. The banner says "Wrong way!" when you
   face the wrong way while moving.
@@ -99,7 +99,7 @@ the same one. It's **looks only**: every vehicle has the same collision radius, 
 
 The names are `VEHICLES` in `src/shared.ts`, and each is built from three.js shapes in
 `src/vehicles.ts` (add a name there and a builder in the other to add one). All face +z and fit about
-2.8 wide by 4.4 long. The paint colour is the player's lobby colour.
+2.8 wide by 4.4 long. The paint color is the player's lobby color.
 
 ## Controls
 
@@ -122,14 +122,14 @@ The game's details panel on the site lists these controls too, from `controls` i
   - While a controller was the last thing used, the touch buttons hide and the help text shows
     the controller buttons.
 - **Steering eases:** the steering value ramps toward full lock (or toward where the stick is) in 0.2 s (`STEER_IN`) and back to
-  centre in 0.125 s (`STEER_OUT`), the same at any frame rate. It's sent as a number between -1 and 1,
+  center in 0.125 s (`STEER_OUT`), the same at any frame rate. It's sent as a number between -1 and 1,
   so the server follows it.
 - **Lost connection:** the server keeps your last steering until you send more.
 
 ## Screen
 
 - Big place ("3rd / 8") and lap ("Lap 2 of 3") at top left.
-- A live standings list at top right with everyone's colour and, once finished, their time.
+- A live standings list at top right with everyone's color and, once finished, their time.
 - A small map at bottom left with a dot for each kart.
 - The item slot at bottom right.
 
@@ -204,7 +204,7 @@ The track's control points are `POINTS` in `src/track.ts`.
 
 ### Browser
 
-- **Three.js**, as in Bonk City. The track, kerbs and walls are generated from the centre line
+- **Three.js**, as in Bonk City. The track, curbs and walls are generated from the center line
   (`scene.ts`), and the vehicles, boxes and bananas are built from shapes, so there are no assets.
   The road, grass and sky are drawn on canvases at start-up.
 - **Look:** ACES tone mapping and sRGB output; a hazy-horizon sky dome with a sun and clouds, and

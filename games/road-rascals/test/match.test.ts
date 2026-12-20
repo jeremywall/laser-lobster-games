@@ -12,7 +12,7 @@ import { LAPS, READY_SECONDS, VEHICLES } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
 import { Self } from '../src/self.ts';
 import {
-  boxSpots, centre, gridSpot, HALF_WIDTH, LENGTH, locate, pointAt, POINT_COUNT, WALL_AT,
+  boxSpots, center, gridSpot, HALF_WIDTH, LENGTH, locate, pointAt, POINT_COUNT, WALL_AT,
 } from '../src/track.ts';
 
 function seeded(seed: number) {
@@ -41,13 +41,13 @@ function put(match: Match, i: number, s: number, side = 0) {
 
 test('the track is a closed loop with room for the road', () => {
   const step = LENGTH / POINT_COUNT;
-  const a = centre(0);
-  const b = centre(LENGTH);
+  const a = center(0);
+  const b = center(LENGTH);
   assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 0.01);
   for (let i = 0; i < POINT_COUNT; i += 3) {
     for (let j = i + 40; j < POINT_COUNT - 40 + i && j < POINT_COUNT; j += 3) {
-      const p = centre(i * step);
-      const q = centre(j * step);
+      const p = center(i * step);
+      const q = center(j * step);
       assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > WALL_AT * 2 + 10, `${i} and ${j} are too close`);
     }
   }
@@ -91,7 +91,7 @@ test('gas speeds you up to a top speed, and the grass is slower', () => {
 
 test('the walls stop you', () => {
   const body: Body = { ...pointAt(100, 0), speed: 30 };
-  const c = centre(100);
+  const c = center(100);
   body.yaw = Math.atan2(c.rx, c.rz);
   let spot = locate(body.x, body.z);
   for (let i = 0; i < 100; i++) spot = stepKart(body, 1, 0, { boost: 0, slip: 0 }, 0.05, spot.s);
@@ -102,9 +102,9 @@ test('the walls stop you', () => {
 test('steering turns you the right way', () => {
   const body: Body = { ...pointAt(100, 0), speed: 25 };
   const before = locate(body.x, body.z);
-  const c = centre(100);
+  const c = center(100);
   for (let i = 0; i < 10; i++) stepKart(body, 1, 1, { boost: 0, slip: 0 }, 0.05);
-  // Steering right moves you to the right of the centre line.
+  // Steering right moves you to the right of the center line.
   assert.ok(locate(body.x, body.z).side > before.side + 0.5, `${c.yaw}`);
 });
 
@@ -130,7 +130,7 @@ test('laps count up, and finishing three laps ends your race', () => {
 test('driving backwards does not count as a lap', () => {
   const match = started('a');
   put(match, 0, 50);
-  const c = centre(50);
+  const c = center(50);
   match.karts[0]!.yaw = c.yaw + Math.PI;
   match.karts[0]!.speed = 10;
   const progress = match.karts[0]!.progress;

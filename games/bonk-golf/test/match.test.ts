@@ -80,7 +80,7 @@ test('after 8 strokes without holing out you are picked up, and score 10', () =>
   toPlay(match);
   const g = golfer(match, 'a');
   for (let i = 0; i < MAX_STROKES; i++) {
-    // Tiny taps, back towards the tee wall.
+    // Tiny taps, back toward the tee wall.
     assert.equal(match.shoot('a', Math.PI, 0.03), true, `stroke ${i + 1}`);
     ticks(match, 1);
   }

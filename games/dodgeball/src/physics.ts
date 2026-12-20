@@ -39,7 +39,7 @@ export function speedFor(act: string, ducking: boolean): number {
 
 /**
  * Keeps a player inside the gym: off the side walls and the back wall (or the closing walls in
- * sudden death, `backLimit` from the centre line). Nothing stops them at the centre line (that's
+ * sudden death, `backLimit` from the center line). Nothing stops them at the center line (that's
  * their own lookout), except during the opening rush, when `wall` (> 0) keeps them that far from it.
  */
 export function keepIn(m: Mover, backLimit: number, wall = 0): void {
@@ -63,7 +63,7 @@ export function keepIn(m: Mover, backLimit: number, wall = 0): void {
 /**
  * Moves a player one step toward the way `move` points (in court units, each -1 to 1), at up to
  * `speed` units a second. A dodge (`dodge` > 0, seconds left, along x by `dir`) takes over. During
- * the opening rush, `wall` stops them that far short of the centre line (see keepIn).
+ * the opening rush, `wall` stops them that far short of the center line (see keepIn).
  */
 export function stepMove(
   m: Mover, move: readonly [number, number], speed: number, dt: number, backLimit: number,
@@ -94,5 +94,5 @@ export function turnToward(m: { yaw: number }, yaw: number, dt: number): void {
   m.yaw += Math.sign(d) * Math.min(Math.abs(d), TURN_RATE * dt);
 }
 
-/** Straight across the centre line, at the other team. */
+/** Straight across the center line, at the other team. */
 export const forwardYaw = (team: Team) => (team === 0 ? 0 : Math.PI);

@@ -2,7 +2,7 @@ import { groundAt, HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
 import type { Zone } from './shared.ts';
 
-/** The zoo animals' colours on the map, by id: [face, head and ring]. */
+/** The zoo animals' colors on the map, by id: [face, head and ring]. */
 const ANIMAL_COLORS: [string, string][] = [['#262326', '#e8a39a'], ['#b7804a', '#f3dcb8'], ['#3a383c', '#c8c4cc']];
 
 /** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, the magic mushroom ring, the disco ball and bounce pads do. */
@@ -184,7 +184,7 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.arc(x, z, 9 + pulse * 10, 0, Math.PI * 2);
         g.stroke();
       }
-      // The giant pigeon is a grey bird with a pulsing white ring, shown the whole time it's here.
+      // The giant pigeon is a gray bird with a pulsing white ring, shown the whole time it's here.
       if (pigeon) {
         const [x, z] = [at(pigeon.x), at(pigeon.z)];
         g.fillStyle = '#8b95aa';
@@ -328,8 +328,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.fill();
         g.stroke();
       }
-      // Each escaped zoo animal is a round face in its own colour, with a pulsing ring: the ostrich
-      // black with a pink head, the kangaroo sandy, the gorilla dark grey with a silver ring.
+      // Each escaped zoo animal is a round face in its own color, with a pulsing ring: the ostrich
+      // black with a pink head, the kangaroo sandy, the gorilla dark gray with a silver ring.
       for (const animal of animals) {
         const [x, z] = [at(animal.x), at(animal.z)];
         const [fill, ring] = ANIMAL_COLORS[animal.id] ?? ANIMAL_COLORS[0]!;

@@ -22,7 +22,7 @@ export const CATCH_WINDOW = 0.35;
 export const CATCH_COOLDOWN = 0.5;
 /** For lag: a press that reaches the server this soon after the ball hit still catches it. */
 export const CATCH_GRACE = 0.08;
-/** A held ball blocks a throw this close to it (centre to centre, beyond the two balls touching). */
+/** A held ball blocks a throw this close to it (center to center, beyond the two balls touching). */
 export const DEFLECT_REACH = 0.02;
 /** A live ball passing within this of someone (from its edge to theirs), without hitting them, is a dodge. */
 export const NEAR_MISS = 0.5;
@@ -47,7 +47,7 @@ export interface MatchOptions {
   botsThrow?: boolean;
   /** A test option: every player starts each round holding a ball. */
   startHolding?: boolean;
-  /** A test option: false turns the opening rush off, so the centre line puts people out from the start. */
+  /** A test option: false turns the opening rush off, so the center line puts people out from the start. */
   rush?: boolean;
   /** The host's center line rule: `wall` (the default) or `out` (see LineRule). */
   line?: LineRule;
@@ -114,11 +114,11 @@ export class Match {
   readonly line: LineRule;
   /** Seconds into the opening rush, or -1 when there isn't one (see RUSH_SECONDS). */
   rushT = -1;
-  /** The balls that began the rush on the centre line and haven't been taken or rolled off it. */
+  /** The balls that began the rush on the center line and haven't been taken or rolled off it. */
   private rushBalls = new Set<number>();
   /** Seconds into the push-back after the rush, or -1. */
   pushT = -1;
-  /** How close to the centre line players may go, or 0 when the line is live (see State.wall). */
+  /** How close to the center line players may go, or 0 when the line is live (see State.wall). */
   wall = 0;
   private random: () => number;
 
@@ -496,7 +496,7 @@ export class Match {
 
   // --- Phases ---
 
-  /** Teams line up at their back walls, and the balls go out on the centre line. */
+  /** Teams line up at their back walls, and the balls go out on the center line. */
   private lineUp() {
     this.outQueue = [[], []];
     for (const team of [0, 1] as const) {
@@ -526,7 +526,7 @@ export class Match {
     });
     if (this.startHolding) {
       this.bodies.forEach((b, i) => this.pickUp(b, this.balls[i]!));
-      // Balls beyond one each wait on the centre line.
+      // Balls beyond one each wait on the center line.
       this.balls.slice(this.bodies.length).forEach((ball, i) => { ball.seg = restAt((i - 1) * 2, 0, this.time); });
     }
     this.stall = [0, 0];
@@ -545,7 +545,7 @@ export class Match {
     return this.rushT >= 0;
   }
 
-  /** Play begins: the centre line is a wall until the balls on it are taken. */
+  /** Play begins: the center line is a wall until the balls on it are taken. */
   private startRush() {
     this.endRushQuietly();
     // On the Wall rule the line is a wall all along: there's no rush.

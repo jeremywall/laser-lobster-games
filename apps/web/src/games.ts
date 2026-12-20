@@ -67,7 +67,7 @@ export const isNew = (g: GameManifest, now = Date.now()) =>
 /** Newest first; games without a date go last, in registry order. */
 export const newestFirst = (testTools: boolean) => offered(testTools).sort((a, b) => addedTime(b.manifest) - addedTime(a.manifest));
 
-/** The card's two colours, made up from the id when the game has none. */
+/** The card's two colors, made up from the id when the game has none. */
 export function gameColors(g: GameManifest): [string, string] {
   if (g.colors) return g.colors;
   let hue = 0;

@@ -13,7 +13,7 @@ const flameTurn = new THREE.Quaternion();
 type Vec = [number, number, number];
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
-/** Slightly glossy paint, shared between everything of the same colour. */
+/** Slightly glossy paint, shared between everything of the same color. */
 export function paint(color: THREE.ColorRepresentation, rough = 0.6, glow = 0): THREE.MeshStandardMaterial {
   const key = `${new THREE.Color(color).getHex()}/${rough}/${glow}`;
   let material = materials.get(key);
@@ -107,7 +107,7 @@ function googlyEye(head: THREE.Object3D, x: number) {
   };
 }
 
-/** A hairdo, different for each person, under a headband in their own colour. */
+/** A hairdo, different for each person, under a headband in their own color. */
 function hair(head: THREE.Object3D, look: number, trim: THREE.Material) {
   const h = paint(HAIR[look % HAIR.length]!, 0.85);
   switch (look % 5) {
@@ -138,7 +138,7 @@ function hair(head: THREE.Object3D, look: number, trim: THREE.Material) {
 }
 
 /**
- * A cartoon person about 1.8 tall, in their team's kit (jersey, shorts) with their own colour as
+ * A cartoon person about 1.8 tall, in their team's kit (jersey, shorts) with their own color as
  * the trim: the jersey's collar, chest stripe and number, the shorts' stripes, a headband,
  * wristbands and the shoes' stripes, so you can tell people apart. `look` picks the skin and hair.
  */
@@ -158,7 +158,7 @@ export function createPerson(teamColor: string, trim: string, look: number): Per
     part(hip, capsule, skin, [0, -0.24, 0], [0.075, 0.2, 0.075]);
     const knee = pivot(hip, 0, -0.42, 0);
     part(knee, capsule, skin, [0, -0.2, 0], [0.065, 0.17, 0.065]);
-    // A sock and a sneaker with a stripe of their colour.
+    // A sock and a sneaker with a stripe of their color.
     part(knee, rod, paint(0xffffff, 0.8), [0, -0.32, 0], [0.07, 0.1, 0.07]);
     const ankle = pivot(knee, 0, -0.4, 0);
     part(ankle, cube, shoe, [0, -0.02, 0.05], [0.13, 0.09, 0.26]);

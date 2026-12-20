@@ -14,11 +14,11 @@ is in `package.json`, read by `src/manifest.ts`.
 
 - **Everyone plays every hole at the same time** on the same course. There are no turns and no
   waiting: you can putt again as soon as your own ball has stopped.
-- **Balls** are each player's lobby colour, with a little flag of their name above them
+- **Balls** are each player's lobby color, with a little flag of their name above them
   (`createLabel` in `src/models.ts`).
-- **People, not lobsters:** each player has a cartoon golfer in their lobby colour holding a putter
+- **People, not lobsters:** each player has a cartoon golfer in their lobby color holding a putter
   (`createPerson` in `src/models.ts`, Bonk Golf's own copy of Bonk Royale's person: googly eyes and
-  a silly hat picked by their place in the lobby, a polo shirt in their colour).
+  a silly hat picked by their place in the lobby, a polo shirt in their color).
   - **Getting to the ball:** when your ball stops, your person jogs over (6 units a second,
     `JOG_SPEED`) to stand beside it, side-on to the aim line. If the ball is more than 14 units
     away (`JOG_REACH`) or up or down a level, they pop there in a puff instead. While the ball
@@ -56,7 +56,7 @@ Ties share an award.
 - **Balls collide** with real knock-back: momentum is shared between the two, and they bounce
   apart, keeping 92% of their closing speed (`BALL_BOUNCE`). Knock someone off a ledge or away
   from the cup; it doesn't cost them a stroke, and a ball you knock into the cup counts as theirs.
-  A bonk at 2 units a second or harder (`BONK_COUNTS`) counts towards the Most bonks award, for
+  A bonk at 2 units a second or harder (`BONK_COUNTS`) counts toward the Most bonks award, for
   the faster ball.
 - **Hazards:** water, lava or the void (rolling off an edge, or out of bounds 4 units past the
   floor) sinks your ball for 1.2 s (`SPLASH_SECONDS`), then puts it back where your last shot
@@ -82,7 +82,7 @@ the ball comes to rest.
 
 - **Big Ball:** twice the size, and four times the weight in a bonk, so it bonks harder.
 - **Sticky:** stops dead on its first bounce (off a rail, a bumper, a flipper or a ball).
-- **Magnet:** within 6 units of the cup (`MAGNET_RANGE`), pulled towards it at 6 units a second²
+- **Magnet:** within 6 units of the cup (`MAGNET_RANGE`), pulled toward it at 6 units a second²
   (`MAGNET_PULL`).
 - **Ghost:** passes through other balls and the moving obstacles (crabs, flippers, the windmill,
   the turntable's bar and the kraken) for one shot. Rails, bumpers and the cannon still count.
@@ -93,7 +93,7 @@ The holes are data: floor pads (flat, sloped, or seesawing), rails, water and la
 obstacles (`movers`), power-up boxes, the cup, and a path from the tee to the cup for the bots and
 the flyover camera. More courses can be added as more lists. Where each moving obstacle is at a
 moment comes from the hole's clock alone (`src/obstacles.ts`), so the server and every browser
-agree. +z runs from the tee towards the cup.
+agree. +z runs from the tee toward the cup.
 
 1. **Warm-Up Lagoon, par 2:** a dogleg right with two bumper crabs walking back and forth across
    it, to learn the controls. One box at the corner.
@@ -159,7 +159,7 @@ never changes with quality: the physics run on the server.
 |---|---|---|
 | `sharp` | up to 1.75 pixels per screen pixel, not 1 | Medium |
 | `shadows` | the sun casts shadows: 2048×2048 over 90 units round your ball (`SHADOW_SIZE`, `SHADOW_REACH` in `world.ts`) | Medium |
-| `water` | animated water and lava: waves in the surface and a drifting ripple pattern, not flat colour | Medium |
+| `water` | animated water and lava: waves in the surface and a drifting ripple pattern, not flat color | Medium |
 | `clouds` | 18 clouds drifting round the sky | Medium |
 | `grass` | grass detail on the greens: fine blades painted into the mown stripes | High |
 | `sharpest` | up to 2 pixels per screen pixel | High |

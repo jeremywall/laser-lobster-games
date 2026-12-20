@@ -7,7 +7,7 @@ export const COLORS = [
   '#4db5ff', '#35d6a4', '#f4f1e6', '#c98a5b',
 ] as const;
 
-/** One per colour, so every lobster in a lobby looks different. */
+/** One per color, so every lobster in a lobby looks different. */
 export const MAX_PLAYERS = COLORS.length;
 export const MAX_NAME_LENGTH = 12;
 

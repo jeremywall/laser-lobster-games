@@ -185,7 +185,7 @@ export class Lobby {
     this.broadcastLobby();
   }
 
-  /** Bots only ever take spots and colours that nobody is using. */
+  /** Bots only ever take spots and colors that nobody is using. */
   private bots(): Player[] {
     const taken = new Set([...this.members.values()].map((m) => m.color));
     return COLORS.filter((c) => !taken.has(c))

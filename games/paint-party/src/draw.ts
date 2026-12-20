@@ -15,7 +15,7 @@ export interface PainterSprite {
 export interface Scene {
   /** One character per tile: BLANK or a slot digit. */
   floor: string;
-  /** Colour by slot digit. */
+  /** Color by slot digit. */
   slotColors: string[];
   painters: PainterSprite[];
 }

@@ -97,7 +97,7 @@ test('hiders who last until the time runs out win', () => {
   assert.equal(match.view().free, 1);
 });
 
-test('someone else seeks if the seeker leaves, and a lone player just practises', () => {
+test('someone else seeks if the seeker leaves, and a lone player just practices', () => {
   const match = quiet('a', 'b', 'c');
   match.leave('a');
   assert.equal(match.players.filter((p) => p.seeker).length, 1);
@@ -304,14 +304,14 @@ test('bots play whole games without getting stuck or ending up in walls', () => 
     const match = new Match(ids, random);
     const bots = ids.map((id) => new Bot(id, random));
     // How far each one got, to make sure nobody sat still.
-    const travelled = new Map(ids.map((id) => [id, 0]));
+    const traveled = new Map(ids.map((id) => [id, 0]));
     const last = new Map(match.players.map((p) => [p.id, { x: p.x, z: p.z }]));
     while (!match.finished) {
       for (const bot of bots) bot.think(match);
       match.tick();
       for (const p of match.players) {
         const was = last.get(p.id)!;
-        travelled.set(p.id, travelled.get(p.id)! + Math.hypot(p.x - was.x, p.z - was.z));
+        traveled.set(p.id, traveled.get(p.id)! + Math.hypot(p.x - was.x, p.z - was.z));
         last.set(p.id, { x: p.x, z: p.z });
         if (p.mode === 'ride') rode++;
         assert.ok(Math.abs(p.x) <= LIMIT + 0.01 && Math.abs(p.z) <= LIMIT + 0.01 && p.y >= 0);
@@ -320,7 +320,7 @@ test('bots play whole games without getting stuck or ending up in walls', () => 
     }
     tagged += match.players.filter((p) => p.seeker).length - 1;
     // The first seeker has nowhere to go until the countdown ends, but still gets about.
-    assert.ok(Math.min(...travelled.values()) >= 30, `someone got stuck: ${[...travelled.values()]}`);
+    assert.ok(Math.min(...traveled.values()) >= 30, `someone got stuck: ${[...traveled.values()]}`);
     assert.ok(match.winnerIds().length > 0);
   }
   assert.ok(rode > 0 && tagged > 0, `${rode} rides, ${tagged} tags`);

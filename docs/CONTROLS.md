@@ -43,7 +43,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 ## Basketball
 
 From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up is away from
-the camera. The same button does different things with the ball and without it (on defence), and
+the camera. The same button does different things with the ball and without it (on defense), and
 the touch buttons change their names to match. The touch buttons show once you touch the screen
 and hide if you press a key or use a controller.
 
@@ -54,9 +54,9 @@ and hide if you press a key or use a controller.
 | With the ball: shoot (hold, let go at the meter's top) | Space or J | ✕ (A) or R2 (RT) | Shoot button |
 | With the ball: pass (to the teammate you face, else the nearest) | K or E | ○ (B) or R1 (RB) | Pass button |
 | With the ball: spin move | L | □ (X) | A quick flick on the joystick |
-| On defence: steal (a swipe of the hand) | K or E | ○ (B) or R1 (RB) | Steal button |
-| On defence: jump and block | Space or J | ✕ (A) | Jump button |
-| On defence: switch to the bot teammate nearest the ball | Q | L1 (LB) | — |
+| On defense: steal (a swipe of the hand) | K or E | ○ (B) or R1 (RB) | Steal button |
+| On defense: jump and block | Space or J | ✕ (A) | Jump button |
+| On defense: switch to the bot teammate nearest the ball | Q | L1 (LB) | — |
 | Look around a bit | Mouse: where the pointer is on the game | Right stick | — |
 | Quality: Auto, Low, Medium, High | — | — | "Quality" button, top left (bottom middle on touch) |
 
@@ -66,7 +66,7 @@ From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You can shoot once
 cooldown is over and it's nearly stopped. You can aim while you wait, and start holding the power
 meter too (it fills, dimmed). Let go before your ball is ready and the shot waits, with a ✓ on your
 ball's countdown, and goes the moment it's ready, along your aim then. With the mouse, keys or a controller, a line
-that just misses or grazes another ball is nudged towards a cleaner hit; the slingshot shoots just
+that just misses or grazes another ball is nudged toward a cleaner hit; the slingshot shoots just
 where it's drawn. The help line at the bottom shows the controls for whatever you used last.
 
 | Action | Keyboard | Controller | Touch / mouse |
@@ -257,7 +257,7 @@ Test tools only. From `src/client.ts`. Every bubble is a real button.
 ## Diner Rush
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You work whatever is on the tile
-you face (outlined in your colour): the way you last moved, up, down, left or right. The line at
+you face (outlined in your color): the way you last moved, up, down, left or right. The line at
 the bottom says what Grab or Use will do there.
 
 | Action | Keyboard | Controller | Touch / mouse |

@@ -29,7 +29,7 @@ export function createWorld(scene: THREE.Scene): World {
   const group = new THREE.Group();
   scene.add(group);
 
-  // A sky dome, coloured from the top down.
+  // A sky dome, colored from the top down.
   const skyGeometry = new THREE.SphereGeometry(600, 24, 12);
   const skyColors = new Float32Array(skyGeometry.getAttribute('position').count * 3);
   skyGeometry.setAttribute('color', new THREE.BufferAttribute(skyColors, 3));

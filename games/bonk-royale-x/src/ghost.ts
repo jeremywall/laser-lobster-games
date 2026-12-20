@@ -1,6 +1,6 @@
 /**
  * Ghosts: players who are knocked out come back as a see-through cartoon ghost in their own
- * colour, and float about until the game ends. They can't be hurt, never count as standing, and
+ * color, and float about until the game ends. They can't be hurt, never count as standing, and
  * can't pick anything up. Every GIFT_COOLDOWN they can drop a gift, a surprise that always opens
  * with whatever its finder needs most (see `giftFor`), and they chase
  * players to slime them: flying into someone splats green slime across their screen for a moment.

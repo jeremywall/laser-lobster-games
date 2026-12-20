@@ -33,7 +33,7 @@ real game.
 
 ### The iceberg
 
-- The sea is a 100 × 100 square with a round iceberg in the middle, 40 across from the centre
+- The sea is a 100 × 100 square with a round iceberg in the middle, 40 across from the center
   to the edge.
 - 6 s into a round it starts melting, 0.55 a second, down to a smallest radius of 12 (about
   51 s later).
@@ -159,7 +159,7 @@ Sizes are in sea units (the sea is 100 across). Times are in seconds.
 - **Drawing** is on a canvas (`draw.ts`): the sea, the iceberg with a wobbly edge, a charge
   ring and aiming arrow around anyone charging, speed lines during a lunge, and a splash where
   someone fell in.
-- **The Shove! button** is never disabled, only greyed out, because a disabled button doesn't
+- **The Shove! button** is never disabled, only grayed out, because a disabled button doesn't
   hear the finger lift and the charge would get stuck.
 
 ## Known issues

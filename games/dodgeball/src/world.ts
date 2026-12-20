@@ -59,7 +59,7 @@ function floorPicture(px: number): THREE.Texture {
       g.stroke();
     }
     g.setLineDash([]);
-    // The centre circle, and a team badge in each half.
+    // The center circle, and a team badge in each half.
     g.beginPath();
     g.arc(cx(0), cz(0), 1.8 * px, 0, Math.PI * 2);
     g.stroke();
@@ -75,7 +75,7 @@ function floorPicture(px: number): THREE.Texture {
       g.fillText(team === 0 ? 'RED' : 'BLUE', 0, 0);
       g.restore();
     }
-    // The centre line: thick and red. Touch it and you're out.
+    // The center line: thick and red. Touch it and you're out.
     g.fillStyle = '#e8443a';
     g.fillRect(cx(-HALF_WIDTH), cz(0) - line * 1.5, HALF_WIDTH * 2 * px, line * 3);
   });
@@ -168,9 +168,9 @@ export interface World {
   sun: THREE.DirectionalLight;
   /** The sudden-death walls closing in, hidden until then. */
   closers: THREE.Mesh[];
-  /** The centre line's glow, shown when you get close to it. */
+  /** The center line's glow, shown when you get close to it. */
   lineGlow: THREE.Mesh;
-  /** A low see-through glowing fence along the centre line during the opening rush; its opacity is set each frame. */
+  /** A low see-through glowing fence along the center line during the opening rush; its opacity is set each frame. */
   rushFence: THREE.Group;
   rushFenceMat: THREE.MeshBasicMaterial;
   setShadows(on: boolean): void;
@@ -352,7 +352,7 @@ export function createWorld(): World {
   lineGlow.position.y = 0.02;
   group.add(lineGlow);
 
-  // --- The opening rush: a low glowing fence along the centre line, faded in and out by the client ---
+  // --- The opening rush: a low glowing fence along the center line, faded in and out by the client ---
   const rushFenceMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(1.6, 1.2, 0.3), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
   });

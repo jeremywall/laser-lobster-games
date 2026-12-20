@@ -1,8 +1,8 @@
 /**
  * The course: 9 holes, written as data, so more courses can be added later.
  *
- * Units are about a metre. +z runs from the tee towards the cup (mostly), +x is to the right
- * looking from the tee, and y is up. A direction's `yaw` is the angle from +z towards +x, so it
+ * Units are about a meter. +z runs from the tee toward the cup (mostly), +x is to the right
+ * looking from the tee, and y is up. A direction's `yaw` is the angle from +z toward +x, so it
  * points along (sin yaw, cos yaw).
  *
  * - **Pads** are the floor: rectangles, flat or sloped, and one that seesaws. Where there is no
@@ -294,7 +294,7 @@ export const HOLES: Hole[] = [
     ],
     walls: [
       loop([-6, -3], [6, -3], [6, 64], [-6, 64]),
-      // The crater's rim, open towards the tee.
+      // The crater's rim, open toward the tee.
       fence([-1.5, 54.3], [-3.0, 55.0], [-3.9, 56.5], [-3.9, 59.5], [-3.0, 61.0], [-1.5, 61.8], [1.5, 61.8],
         [3.0, 61.0], [3.9, 59.5], [3.9, 56.5], [3.0, 55.0], [1.5, 54.3]),
     ],

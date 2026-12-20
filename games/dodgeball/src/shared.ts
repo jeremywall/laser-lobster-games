@@ -27,7 +27,7 @@ export function matchLength(roundsToWin: number): string {
 }
 /** Sudden death: the back walls close in over this long... */
 export const SUDDEN_SECONDS = 10;
-/** ...to this far from the centre line, and stay there until someone is out. */
+/** ...to this far from the center line, and stay there until someone is out. */
 export const SUDDEN_DEPTH = 3;
 /** If nobody is out after this long in sudden death, the round is settled anyway (see DESIGN.md). */
 export const SUDDEN_MAX = 30;
@@ -36,7 +36,7 @@ export const STALL_WARN = 8;
 /** ...and drops them this much later if it still hasn't thrown. */
 export const STALL_GRACE = 2;
 
-// --- The gym. Units are about a metre. Red's half is z < 0, Blue's z > 0; the centre line is z = 0. ---
+// --- The gym. Units are about a meter. Red's half is z < 0, Blue's z > 0; the center line is z = 0. ---
 /** The side walls (nets over low padding) are at x = ±HALF_WIDTH. */
 export const HALF_WIDTH = 6.5;
 /** The back walls are at z = ±BACK. */
@@ -51,7 +51,7 @@ export type LineRule = 'wall' | 'out';
 /** Reads the option: anything but `out` (missing, unknown) is `wall`. */
 export const lineRule = (v: unknown): LineRule => (v === 'out' ? 'out' : 'wall');
 /**
- * The opening rush: from the start of each round's play until every ball that began on the centre
+ * The opening rush: from the start of each round's play until every ball that began on the center
  * line is taken (or has rolled off it), or this long, the line is a wall rather than an out.
  */
 export const RUSH_SECONDS = 8;
@@ -75,7 +75,7 @@ export const DIVE_HEIGHT = 0.75;
 export const SHOULDER = 0.78;
 /** Where out players sit: a bench along the +x side, outside the net. */
 export const BENCH_X = HALF_WIDTH + 1.3;
-/** How many balls sit on the centre line at the start of a round. */
+/** How many balls sit on the center line at the start of a round. */
 export const BALL_COUNT = 6;
 
 export const TEAM_NAMES = ['Red', 'Blue'] as const;
@@ -83,7 +83,7 @@ export const TEAM_COLORS = ['#e8443a', '#3b7ddd'] as const;
 export const TEAM_SIZES = [2, 3, 4] as const;
 
 export type Team = 0 | 1;
-/** Which way a team's half runs from the centre line: Red's is -z, Blue's +z. */
+/** Which way a team's half runs from the center line: Red's is -z, Blue's +z. */
 export const sideOf = (team: Team): -1 | 1 => (team === 0 ? -1 : 1);
 export const otherTeam = (team: Team): Team => (team === 0 ? 1 : 0);
 
@@ -91,7 +91,7 @@ export const otherTeam = (team: Team): Team => (team === 0 ? 1 : 0);
 export interface RosterEntry {
   id: string;
   name: string;
-  /** Their own lobby colour, shown as a trim. */
+  /** Their own lobby color, shown as a trim. */
   color: string;
   team: Team;
   /** A bot from the start (from the lobby, or made to fill the team). */
@@ -172,7 +172,7 @@ export interface PlayerView {
 export type EventKind =
   | 'start' | 'throw' | 'hit' | 'high' | 'catch' | 'back' | 'deflect' | 'line' | 'near' | 'stallWarn' | 'stall'
   | 'timeUp' | 'sudden' | 'round' | 'comeback' | 'teammate'
-  /** The opening rush is over: the centre line puts people out again. */
+  /** The opening rush is over: the center line puts people out again. */
   | 'lineLive';
 
 /** Something that just happened, for sounds and words. `n` counts up, so browsers play each once. */
@@ -223,7 +223,7 @@ export interface State {
   clock: number;
   /** Time ran out tied: the court is closing in and the next team to lose a player loses. */
   sudden: boolean;
-  /** How far from the centre line players may go: BACK, or less in sudden death. */
+  /** How far from the center line players may go: BACK, or less in sudden death. */
   backLimit: number;
   /** The host's center line rule (see LineRule). */
   line: LineRule;

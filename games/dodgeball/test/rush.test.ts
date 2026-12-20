@@ -23,7 +23,7 @@ function run(match: Match, seconds: number) {
   for (let i = 0; i < Math.round(seconds / TICK_S); i++) match.tick();
 }
 
-/** A 2v2 on the Out rule just as play begins, the six balls still on the centre line (at x = -5, -3, -1, 1, 3, 5). */
+/** A 2v2 on the Out rule just as play begins, the six balls still on the center line (at x = -5, -3, -1, 1, 3, 5). */
 function rushing(options: Partial<MatchOptions> = {}) {
   const match = new Match(people(2), { teamSize: 2, line: 'out', ...options }, seeded(1));
   run(match, READY_SECONDS + 0.05);

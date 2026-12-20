@@ -45,7 +45,7 @@ const BACK = 0.3;
 /** Sudden Pockets makes every pocket this much bigger. */
 export const SUDDEN_SCALE = 1.25;
 
-/** Magnet: for this long after the shot, balls this near are pulled towards yours this hard. */
+/** Magnet: for this long after the shot, balls this near are pulled toward yours this hard. */
 export const MAGNET_SECONDS = 1.5;
 export const MAGNET_RANGE = 5;
 export const MAGNET_PULL = 9;
@@ -279,7 +279,7 @@ export function collide(a: Ball, b: Ball): number {
   return closing;
 }
 
-/** Pulls live, solid balls near a magnet ball towards it. */
+/** Pulls live, solid balls near a magnet ball toward it. */
 export function pull(balls: readonly Ball[], dt: number): void {
   for (const m of balls) {
     if (!m.magnet || !m.live) continue;
