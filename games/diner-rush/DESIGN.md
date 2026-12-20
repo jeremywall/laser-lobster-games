@@ -49,7 +49,7 @@ The layouts are drawn as text in `KITCHENS` in `src/shared.ts`, one character pe
   eases you toward the middle of your tile, so lining up with a gap is easy.
 - Cooks pass through each other.
 - You face the way you last moved: up, down, left or right. You work the tile next to yours that
-  way, which is outlined in your colour (red when it won't take what you're doing).
+  way, which is outlined in your color (red when it won't take what you're doing).
 
 ### Grab (pick up / put down)
 

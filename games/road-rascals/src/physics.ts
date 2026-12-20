@@ -1,4 +1,4 @@
-import { HALF_WIDTH, locate, centre, WALL_AT } from './track.ts';
+import { HALF_WIDTH, locate, center, WALL_AT } from './track.ts';
 import type { Spot } from './track.ts';
 
 /**
@@ -95,7 +95,7 @@ export function stepKart(b: Body, gas: number, steer: number, fx: Effects, dt: n
   const spot = locate(b.x, b.z, before.s);
   if (Math.abs(spot.side) > WALL_AT) {
     // Into the wall: put the kart back against it. Scraping along only slows you a little.
-    const c = centre(spot.s);
+    const c = center(spot.s);
     const out = Math.sign(spot.side);
     const push = Math.abs(spot.side) - WALL_AT;
     b.x -= c.rx * out * push;

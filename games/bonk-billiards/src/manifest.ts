@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'Pool where you are the ball: everyone shoots at once, and knocks each other in!',
   emoji: '🎱',
   about:
-    'A brawl on a pool table. Everyone is their own coloured ball and shoots whenever it’s ready: no cue ball and no turns. Knock other players into the pockets for a point, and keep out of them yourself, or lose one. Bank shots, chain reactions, power-ups, and the pockets grow for the last 30 seconds. Most points after two minutes wins. The graphics suit your device; change them with the Quality button.',
+    'A brawl on a pool table. Everyone is their own colored ball and shoots whenever it’s ready: no cue ball and no turns. Knock other players into the pockets for a point, and keep out of them yourself, or lose one. Bank shots, chain reactions, power-ups, and the pockets grow for the last 30 seconds. Most points after two minutes wins. The graphics suit your device; change them with the Quality button.',
   tags: ['Sports', 'Party'],
   colors: ['#2fbf71', '#5a2d14'],
   added: '2026-12-20',

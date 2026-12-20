@@ -45,7 +45,7 @@ export function timing(hold: number, dunk: boolean): { quality: number; perfect:
   return { quality: Math.max(0, 1 - off / span), perfect: off <= (dunk ? DUNK_PERFECT_WINDOW : PERFECT_WINDOW) };
 }
 
-/** The odds of a shot before the timing, defence and fire. */
+/** The odds of a shot before the timing, defense and fire. */
 export function baseOdds(distance: number, dunk: boolean): number {
   if (dunk) return DUNK_ODDS;
   if (distance <= LAYUP_RANGE) return LAYUP_ODDS;

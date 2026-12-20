@@ -1,6 +1,6 @@
 /**
  * The 3D test ground: a walled field with targets to shoot, crates to climb, cones to knock about
- * and a car. It all runs in the browser, one step per frame. Distances are in metres and times in
+ * and a car. It all runs in the browser, one step per frame. Distances are in meters and times in
  * seconds.
  *
  * The ground is x (east) by y (south), as in Input Test 2D, and z is height. Yaw is measured from

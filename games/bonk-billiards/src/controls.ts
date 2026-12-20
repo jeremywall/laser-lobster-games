@@ -72,7 +72,7 @@ export interface Controls {
 }
 
 export interface Handlers {
-  /** A key or button press: the camera, the Quality setting, or cancelling the shot. */
+  /** A key or button press: the camera, the Quality setting, or canceling the shot. */
   press(press: PadPress): void;
   /** A slingshot let go: shoot this hard (0 to 1), along the drag. */
   sling(drag: Sling, power: number): void;

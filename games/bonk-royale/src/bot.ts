@@ -134,7 +134,7 @@ interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Which weapons it likes at each distance, best first. */
-function favourites(distance: number): WeaponId[] {
+function favorites(distance: number): WeaponId[] {
   if (distance < 14) return ['flame', 'shotgun', 'smg', 'rpg'];
   if (distance < 22) return ['shotgun', 'smg', 'rpg', 'flame'];
   if (distance < 45) return ['smg', 'rpg', 'sniper', 'shotgun'];
@@ -334,21 +334,21 @@ export class Bot {
     this.target = seen;
 
     if (seen) {
-      const choice = favourites(far(seen, me)).map((w) => WEAPONS.indexOf(w)).find((i) => hasWeapon(me.owned, i));
+      const choice = favorites(far(seen, me)).map((w) => WEAPONS.indexOf(w)).find((i) => hasWeapon(me.owned, i));
       if (choice !== undefined && choice !== me.weapon) match.pickWeapon(this.id, choice);
     }
 
     const zone = match.zone();
-    const centre = { x: zone.nx, z: zone.nz };
+    const center = { x: zone.nx, z: zone.nz };
     // In a disco storm, outside is fine as long as there's plenty of time to get back in.
     const disco = match.discoLeft();
     const dancing = (p: Point) => disco > (Math.max(0, far(p, zone) - zone.r) / WALK_SPEED) * 1.5 + DISCO_HURRY;
-    const safe = (p: Point, margin: number) => far(p, centre) < Math.max(4, zone.nr - margin)
+    const safe = (p: Point, margin: number) => far(p, center) < Math.max(4, zone.nr - margin)
       || (zone.wait > 20 && far(p, zone) < zone.r - margin) || dancing(p);
     this.outside = !safe(me, 4);
     if (this.outside) {
       // Head for safety before anything else.
-      this.goal = { x: centre.x + (me.x - centre.x) * 0.3, z: centre.z + (me.z - centre.z) * 0.3 };
+      this.goal = { x: center.x + (me.x - center.x) * 0.3, z: center.z + (me.z - center.z) * 0.3 };
       this.goalUntil = this.now + 2;
       return;
     }
@@ -404,7 +404,7 @@ export class Bot {
       }
       const angle = this.random() * Math.PI * 2;
       const out = this.random() * Math.max(5, Math.min(zone.nr, zone.r) * 0.7);
-      this.goal = { x: centre.x + Math.sin(angle) * out, z: centre.z + Math.cos(angle) * out };
+      this.goal = { x: center.x + Math.sin(angle) * out, z: center.z + Math.cos(angle) * out };
       this.goalUntil = this.now + this.between(6, 12);
     }
   }

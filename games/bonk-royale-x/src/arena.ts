@@ -2,7 +2,7 @@
  * The four maps. The server and every browser build exactly the same one from
  * the same kind and seed, so only those two numbers cross the network.
  *
- * x and z run along the ground and y is up. One unit is about a metre. A yaw of
+ * x and z run along the ground and y is up. One unit is about a meter. A yaw of
  * 0 faces +z, and forward is (sin yaw, cos yaw).
  */
 
@@ -245,7 +245,7 @@ export function buildArena(kind: MapKind, seed: number): Arena {
   const between = (min: number, max: number) => min + random() * (max - min);
   const tint = () => Math.floor(random() * 1000);
 
-  /** Adds a box centred on (x, z) if there's room, keeping `gap` from everything else. */
+  /** Adds a box centered on (x, z) if there's room, keeping `gap` from everything else. */
   const box = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap = 0): boolean => {
     const b: Box = { x0: x - width / 2, x1: x + width / 2, z0: z - depth / 2, z1: z + depth / 2, h, look, tint: tint() };
     if (!isClear(a, b.x0, b.x1, b.z0, b.z1, gap)) return false;
@@ -379,11 +379,11 @@ function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crat
     if (random() < 0.5 ? box(along, at + side, 4.6, 2.2, 1.5, 'car', 2) : box(at + side, along, 2.2, 4.6, 1.5, 'car', 2)) cars++;
   }
 
-  const centres = [-160, -120, -80, -40, 0, 40, 80, 120, 160];
+  const centers = [-160, -120, -80, -40, 0, 40, 80, 120, 160];
   // One plaza near the middle, and more scattered about.
   const plazas = new Set([`${3 + Math.floor(random() * 3)},${3 + Math.floor(random() * 3)}`]);
   while (plazas.size < 12) plazas.add(`${Math.floor(random() * 9)},${Math.floor(random() * 9)}`);
-  centres.forEach((x, i) => centres.forEach((z, j) => {
+  centers.forEach((x, i) => centers.forEach((z, j) => {
     a.strips.push({ x0: x - 15, x1: x + 15, z0: z - 15, z1: z + 15, look: plazas.has(`${i},${j}`) ? 'lawn' : 'sidewalk' });
     // Taller toward the middle of town.
     const tall = 1.25 - Math.hypot(x, z) / 340;
@@ -407,7 +407,7 @@ function buildCity(a: Arena, random: () => number, box: Place, tree: Plant, crat
   }));
 
   // A row of shops around the edge, with gaps to slip between.
-  for (const x of centres) {
+  for (const x of centers) {
     for (const side of [-1, 1]) {
       if (random() < 0.75) box(x, side * 197, 24, 12, between(6, 13), 'building');
       if (random() < 0.75) box(side * 197, x, 12, 24, between(6, 13), 'building');
@@ -455,7 +455,7 @@ function buildSuburbs(a: Arena, random: () => number, box: Place, tree: Plant) {
       // Houses face the street, with the back yard behind them.
       const z = street + facing * 12.5;
       for (const x of lots) {
-        // Cars parked along the kerb.
+        // Cars parked along the curb.
         if (random() < 0.3) box(x + between(-4, 4), street + facing * 2.8, 4.6, 2.2, 1.5, 'car', 1.5);
         if (random() < 0.18) {
           for (let n = 0; n < 3; n++) tree(x + between(-6, 6), z + between(-4, 4), between(1, 1.4), 'round', 3.5);

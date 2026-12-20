@@ -9,12 +9,12 @@
  * - **Letting go early** keeps the shot waiting (`waiting`) and it goes the moment your ball is
  *   ready (`fire`). Pressing again starts a new charge instead; `cancel` drops it.
  * - **Aim assist:** when your guide line just misses another ball, or only grazes it, the shot is
- *   nudged a little towards a cleaner hit (`assistAim`). A full hit or a clear miss isn't touched.
+ *   nudged a little toward a cleaner hit (`assistAim`). A full hit or a clear miss isn't touched.
  */
 import { BALL_RADIUS } from './physics.ts';
 import { clamp, dirOf, meterAt } from './shared.ts';
 
-/** A line passing up to this far outside touching another ball is helped towards it... */
+/** A line passing up to this far outside touching another ball is helped toward it... */
 export const ASSIST_MISS = 0.3;
 /** ...and one only grazing it, this far inside touching. */
 export const ASSIST_GRAZE = 0.4;
@@ -43,7 +43,7 @@ export class Meter {
     this.waiting = null;
   }
 
-  /** Nothing to shoot: cancelled, the round's over, or your ball's down. Drops a waiting shot too. */
+  /** Nothing to shoot: canceled, the round's over, or your ball's down. Drops a waiting shot too. */
   cancel(): void {
     this.from = null;
     this.drawn = null;
@@ -85,7 +85,7 @@ export class Meter {
 }
 
 /**
- * The aim from `from` along `yaw`, nudged towards a cleaner hit on the first of `balls` the line
+ * The aim from `from` along `yaw`, nudged toward a cleaner hit on the first of `balls` the line
  * passes near (within `ASSIST_REACH`). How far its middle is from the line (`off`) is pulled in
  * by up to `ASSIST_PULL`, most at just touching, none at `ASSIST_MISS` outside or `ASSIST_GRAZE`
  * inside it. Never turns the aim past the ball's middle, and never makes a fuller hit thinner.

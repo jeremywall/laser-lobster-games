@@ -63,7 +63,7 @@ and server entry are gone; its rules were the same as these all along. Bonk Roya
 
 At the end of a round with at least two players (bots count), 3 to 5 funny awards show as small
 cards in a row under the result, all at once, so everyone can read them at their own pace. Each
-card shows a big emoji, the title, the player's name in their colour ("(you!)" if it's you), and
+card shows a big emoji, the title, the player's name in their color ("(you!)" if it's you), and
 the number behind it. They pop in one after another, just after the result: the first 0.4 s in
 (`AWARDS_AFTER`), then one every 0.15 s (`AWARD_POP`), each with a little pop and a ding, so all
 five are up within a second. They stay until the round ends. With awards, the `done` phase is 5 s
@@ -84,7 +84,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | 🐙 Kraken Snack | knocked out by the kraken (the number is how many slams they took) | — |
 | 🐔 Chicken Magnet | hit by the most eggs from the chicken rain | 1 |
 | 👽 Alien Hunter | the most aliens knocked out | 1 |
-| 🎯 Sharpshooter | the longest-range hit on someone, in metres | 30 m (`SHARP_RANGE`) |
+| 🎯 Sharpshooter | the longest-range hit on someone, in meters | 30 m (`SHARP_RANGE`) |
 | 🟢 Slime Time | the most players slimed as a ghost | 1 |
 | 🦶 Bigfoot's Buddy | swiped by the sasquatch the most | 1 |
 | 🏄 Surf's Up | washed along by the tsunami the most | 1 |
@@ -92,7 +92,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | 💨 Speed Run | the first one knocked out ("It happens to the best of us!") | — |
 | 🪂 Frequent Flyer | the most bounce pads; or, if nobody used one, the most seconds off the ground | 1 pad, or 4 s (`GLIDER_AIR`) |
 | 🛡️ Tank | the most damage taken by someone still standing at the end; or, if nobody qualifies, the most shield and armor picked up (the chest's armor counts) | 60 damage (`TANK_TAKEN`), or 50 gear (`ARMORED_GEAR`) |
-| 🏃 Marathon | the furthest walked, in metres (on the ground, under your own steam) | 80 m (`MARATHON_WALK`) |
+| 🏃 Marathon | the furthest walked, in meters (on the ground, under your own steam) | 80 m (`MARATHON_WALK`) |
 | 🎁 Secret Santa | the most ghost gifts dropped | 1 |
 | 🙈 Pacifist | the fewest shots fired by someone who lasted at least 40 s and half the fight; the longest-lasting wins a tie | at most 30 shots (`PACIFIST_SHOTS`) |
 
@@ -104,7 +104,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
   shown in the table's order.
 - **Counting:** `Match` keeps a `Tally` for each player (`awards.ts`) during the fight: pads, air
   time, eggs, slams, aliens, gnomes, longest hit (the shooter's distance from who they hit, for
-  rockets when it blows up), damage taken (before shields and armor, the zone too), gear, metres
+  rockets when it blows up), damage taken (before shields and armor, the zone too), gear, meters
   walked, shots (a shotgun blast is one, a flamethrower puff is one), seconds lasted, players
   slimed, gifts, washes and swipes.
 
@@ -238,7 +238,7 @@ down a hill. The server decides it, so everyone sees the same slide.
   1.55 standing). The server checks this back in time like everything else about a shot. Rockets,
   alien lasers and ghosts' sliming use the lower height too.
 - **Shooting while sliding** is allowed, with the usual walking spread. Firing doesn't stop it.
-- **Cancelling it:** a second press of crouch stands you up and straight back to sprinting, with no
+- **Canceling it:** a second press of crouch stands you up and straight back to sprinting, with no
   second press of L3 or Shift, as long as you're still holding sprint (a controller's L3 sprint stays
   on while you hold the stick) and there's bar left.
 - **Ending it:** slowing to walking speed, hitting a wall (moving less than
@@ -363,7 +363,7 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
 
 - **Coming back:** 1.5 s after the puff of smoke (`GHOST_DELAY`), during which you watch whoever
   knocked you out, you come back where you went out as a see-through, glowing cartoon ghost in your own
-  colour, with big eyes, an "oo" mouth and stubby arms. "👻 You're a ghost!" shows for 4 s, with
+  color, with big eyes, an "oo" mouth and stubby arms. "👻 You're a ghost!" shows for 4 s, with
   who knocked you out and your place.
 - **Floating:** the same controls as walking, at 1.1 × sprinting speed (`GHOST_SPEED`, about 14.85
   a second): a bit faster than sprinting, so a ghost slowly gains on a sprinter and easily catches a
@@ -393,7 +393,7 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
     3. full health and shield, armor under 50: **+20 armor** (`GIFT_ARMOR`);
     4. full on everything: a **sugar rush**: the sprint bar fills up, and for 5 s (`GIFT_RUSH`)
        sprinting doesn't drain it. It's the normal sprint at the normal speed (`SPRINT_SPEED`),
-       just free. Candy-coloured sparkles trail behind you meanwhile, for everyone to see, and
+       just free. Candy-colored sparkles trail behind you meanwhile, for everyone to see, and
        "🍬 Sugar rush 5s" counts down at the top of your screen.
   - **The toasts:** the opener sees what was inside and whose it was: "🎁 +20 health, from
     Alex's ghost!", "🎁 +20 shield, from …", "🎁 +20 armor, from …" or "🎁 Sugar rush! Free
@@ -416,7 +416,7 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
     slime anyone again. A ring at the bottom of the screen fills up until it's ready, then turns
     green, pulses and says "Slime!", with a soft ding; under it, the gift's countdown, or the gift
     button once it's ready. A ghost that's ready to slime glows a brighter slime green, for
-    everyone to see; while recharging it's in its own colour.
+    everyone to see; while recharging it's in its own color.
   - **Not nonstop:** nobody can be slimed again, by any ghost, for 8 s after being slimed
     (`SLIME_AGAIN`). Ghosts pass straight through them meanwhile, and they show a faint green
     shimmer so ghosts know.
@@ -473,7 +473,7 @@ for fun: they never help or hurt anyone.
   shooting while dancing! Move to stop. 💃". The dance loops until you move (pushing the stick
   past 0.2, `DANCE_STOP_MOVE`), jump, get hit by anything that hurts, are slimed, or are washed
   away. Picking another dance switches to it. Looking around doesn't stop it.
-- **Everyone sees it:** others see your body dance, with a burst of colourful music notes (♪ ♫)
+- **Everyone sees it:** others see your body dance, with a burst of colorful music notes (♪ ♫)
   over your head as it starts and another note every 0.5 s while you dance (`NOTE_EVERY`), and
   hear a bouncy little tune if they're within 40 units (`DANCE_EARSHOT`).
 - **Camera:** in 1st person, dancing swings the camera round behind you (as in 3rd person) so you
@@ -496,7 +496,7 @@ for fun: they never help or hurt anyone.
 ### The zone
 
 The safe circle starts 305 units out from the middle, enough to cover every corner. It
-shrinks in stages, and its centre slides toward a random end point up to 74 units from the
+shrinks in stages, and its center slides toward a random end point up to 74 units from the
 middle, so each circle fits inside the last. Each stage takes about 1.5 times as long as it
 used to, so the zone is gone after 315 s instead of 210 s.
 
@@ -527,7 +527,7 @@ in `invasion.ts`).
   "👽 3 UFOs incoming!"), and the minimap shows a pulsing green saucer for each UFO. While
   they're here, a green label under the zone timer says how many aliens are left in all, and
   anyone an alien knocks out shows in the feed as "👽 An alien got …".
-- **Arriving:** each is a giant saucer, 18 units across with spinning coloured lights round its
+- **Arriving:** each is a giant saucer, 18 units across with spinning colored lights round its
   rim. It flies in over 5 s from its own direction to hover 45 units up over a random open spot
   inside the next safe circle. Each UFO's spot is at least 40 units from the others
   (`UFO_APART`), so they cover different parts of the map. If the circle is too crowded for
@@ -625,12 +625,12 @@ Whether it comes and when are picked at random when the map is built (`pigeonMom
   street (`perchFor`).
 - **Heads-up:** everyone hears big wingbeats and a loud coo, and sees "🐦 A giant pigeon is
   landing on a roof!". It swoops down over 4 s (`PIGEON_ARRIVE`) from 120 units behind its
-  roof and 50 up (`PIGEON_FLY_FROM`, `PIGEON_FLY_UP`). While it's here, a grey "🐦 Giant
+  roof and 50 up (`PIGEON_FLY_FROM`, `PIGEON_FLY_UP`). While it's here, a gray "🐦 Giant
   pigeon! 100%" label under the zone timer shows how much more it takes to scare it off (it
   counts down as it's shot),
-  and the minimap shows it the whole time as a grey bird with a pulsing white ring.
+  and the minimap shows it the whole time as a gray bird with a pulsing white ring.
 - **Looks:** a cartoon pigeon 9 tall (`PIGEON_HEIGHT`, as tall as a small building): plump and
-  grey-blue, a shiny green and purple neck, black bars on its wings, pink feet and big googly
+  gray-blue, a shiny green and purple neck, black bars on its wings, pink feet and big googly
   eyes. While it sits it puffs its chest and bobs its head as it coos.
 - **Cooing:** loud, and heard up to 110 units away, about every 2.6 s (see "Sounds").
 - **Flapping:** every 4–7 s (`PIGEON_FLAP_EVERY`) it lifts its wings for 0.6 s
@@ -779,7 +779,7 @@ and so are where its tentacles come up (`wake`).
   sway about, curling in over the beach, and arch high over the island when they slam. No gore: it's all wobbly and rubbery.
 - **Slams:** each tentacle sways for 1.5–3.5 s (`KRAKEN_EVERY`), then picks where to slam: on
   someone low down within 180 of where it comes up (`KRAKEN_REACH`), so nearly the whole island, up to 1 off (`KRAKEN_MISS`),
-  or, with nobody in reach, a random spot within reach, towards the middle. It rears
+  or, with nobody in reach, a random spot within reach, toward the middle. It rears
   back for 1.4 s (`KRAKEN_WARN`), shaking harder and harder, while a red ring with a cross marks
   its shadow on the sand, filling in and pulsing faster. Then it slaps down onto the sand with a
   wet, rubbery splat, a thud and a spray of water and sand, and lies there 1.2 s
@@ -794,10 +794,10 @@ and so are where its tentacles come up (`wake`).
 - **Fighting back:** shots, rockets and flames stop on a tentacle while it's up out of the
   water, including its tip while it lies on the sand. Each one takes 150 (`KRAKEN_HP`, about 2 s
   of SMG, or two sniper shots or rockets) before it pulls back under the water with a slurp and a
-  bloop, cancelling a slam it was about to make. It stays under for 12 s (`KRAKEN_HIDE`) after it
+  bloop, canceling a slam it was about to make. It stays under for 12 s (`KRAKEN_HIDE`) after it
   has sunk (1 s, `KRAKEN_SINK`), then comes up again, whole. Hits show as damage numbers and
   hit markers, like shooting the pigeon.
-- **Reach:** a slam never lands more than 180 from where its tentacle comes up, so only the very middle of the island (within about 20 of the centre) is out of reach.
+- **Reach:** a slam never lands more than 180 from where its tentacle comes up, so only the very middle of the island (within about 20 of the center) is out of reach.
 - **Going back to sleep:** after its 60 s every tentacle sinks back under, everyone hears a
   sleepy blub-blub-bloop and sees "🐙 The kraken went back to sleep", and it doesn't come back.
 - **Others:** slams only hurt people. Aliens (UFOs can come on any map) aren't hurt or chased by it.
@@ -919,7 +919,7 @@ out into.
 - **Looks:** the zone's wall cycles through the rainbow, and a giant mirror ball, about 12 across,
   hangs 55 up over the middle of the safe circle (`DISCO_BALL_HEIGHT` in `client.ts`), spinning,
   with six rainbow beams of light sweeping round under it. Out in the storm, the screen's edge
-  glows a different colour on every beat instead of the zone's purple. On the minimap the
+  glows a different color on every beat instead of the zone's purple. On the minimap the
   outside of the circle and its edge cycle through the rainbow, and a silver disco ball with a
   pulsing rainbow ring marks the middle of the circle.
 - **Dancing:** anyone out in the storm dances: they bob and bend their knees on every beat, sway
@@ -974,15 +974,15 @@ game as any other surprise.
 - **Heads-up:** everyone hears an alarm whoop, an ostrich's deep boom, a gorilla drumming its
   chest and a jungly hoot, and sees "🦍 Zoo animals on the loose! Watch out for bumps!". While
   they're out, a green "🦍 Zoo escape! 0:45" label under the zone timer counts down, and the
-  minimap shows each animal the whole time as a round face in its own colour with a pulsing ring:
-  black with a pink dot for the ostrich, sandy for the kangaroo, dark grey with a silver ring for
+  minimap shows each animal the whole time as a round face in its own color with a pulsing ring:
+  black with a pink dot for the ostrich, sandy for the kangaroo, dark gray with a silver ring for
   the gorilla.
 - **Looks:** cartoon animals made of simple shapes, with googly eyes like everyone else. No gore.
   - **The ostrich**, 2.4 tall: a round black body with fluffy white wing tips and tail, a long
     pink neck, a little head with an orange beak, and long pink legs. Its neck bobs as it runs.
   - **The kangaroo**, 2 tall: sandy brown with a pale belly, tall ears, little arms, big feet and
     a thick tail. Its legs stretch out behind it in each hop.
-  - **The gorilla**, 2.3 tall: dark and furry with a silver back, a grey chest and face, long
+  - **The gorilla**, 2.3 tall: dark and furry with a silver back, a gray chest and face, long
     strong arms and short legs. It leans forward onto its knuckles to run.
 - **Running about:** they don't chase anyone. Each heads its own way, and every 3–6 s
   (`ZOO_TURN_EVERY`) turns somewhere new, mostly onward and now and then right round. They find
@@ -1039,7 +1039,7 @@ game as the sasquatch and any of the any-map surprises.
 - **Looks** (`night.ts`, and `night` in `world.ts`): dark blue and cosy, never black.
   - **The sky:** over the first third of dusk an orange-pink sunset sky fades in over the day's
     (`sunsetAt`), then a deep blue night sky over that (`NIGHT` in `world.ts`), with 500 stars and
-    a soft pale moon. The plain sky's sun sets. The clouds go pink, then dim to dark grey-blue.
+    a soft pale moon. The plain sky's sun sets. The clouds go pink, then dim to dark gray-blue.
   - **The light:** the sun goes orange, then hands over to a dim blue moonlight (0.55, from 2.4),
     still casting shadows. The light from the sky all round turns blue and a little stronger
     (0.95), so everything up close can still be made out. Shiny things reflect a quarter as much
@@ -1052,7 +1052,7 @@ game as the sasquatch and any of the any-map surprises.
     yellow-green glow lies on the ground, tilted to the hill, out to 70 units from you
     (`POOL_RANGE`). None of it is a real light. **At Low** the glow on the ground is left out;
     the fireflies and the night stay.
-  - **People** get a faint glow round them, a soft sprite in a pale tint of their colour:
+  - **People** get a faint glow round them, a soft sprite in a pale tint of their color:
     brightest close up and down to a quarter of that 80 units away (`personGlow`). Trees and
     walls still hide it, so you can sneak about, but nobody is invisible. Name tags are drawn the
     same as by day, so they stay readable.
@@ -1060,7 +1060,7 @@ game as the sasquatch and any of the any-map surprises.
     light is twice as bright, reaches half as far again and lasts a little longer, so shooting
     gives you away. Your own shot's light in front of you is brighter too.
   - **Things that already glow** stand out: pickups' rings, the zone's wall, bounce pads' rings,
-    UFO lights and the disco storm are unlit, so they keep their colour in the dark. The
+    UFO lights and the disco storm are unlit, so they keep their color in the dark. The
     sasquatch's eyes glow yellow.
   - **The minimap** works as normal.
 - **Bots** see less far at night: they notice people and aliens within 70% of the usual 75 units
@@ -1088,7 +1088,7 @@ here is the fairy-tale kind: a fairy ring of bouncy, glowing toadstools, nothing
   sees "🍄 Mushrooms are sprouting!" and a sparkle over each one. While they're up, a purple
   "🍄 Mushrooms! 1:20" label under the zone timer counts down, and the minimap shows each big one
   as a red dot and each small one as a little gold dot, under a pulsing purple ring.
-- **Looks:** cartoon toadstools: a chunky cream stem under a round cap in a bright colour (red,
+- **Looks:** cartoon toadstools: a chunky cream stem under a round cap in a bright color (red,
   purple, blue, orange, green or yellow) with white spots, and a pale underside. They pop up with
   a springy overshoot. The caps glow a little by day and brightly at night (nightfall), with a slow
   shimmer, so the ring is a beacon in the dark. The small ones bob and turn slowly.
@@ -1616,7 +1616,7 @@ which is dropped last, to the top, which is dropped first:
 | `clouds` | 16 plain clouds | Medium |
 | `shadows` | the sun casts shadows: a 2048×2048 map over 110 units | Medium |
 | `sharpest` | up to 2 pixels per screen pixel | High |
-| `litClouds` | 30 rounder clouds lit by the sun, so their undersides are grey | High |
+| `litClouds` | 30 rounder clouds lit by the sun, so their undersides are gray | High |
 | `hdSky` | the sky drawn per pixel, with a thin bright band along the horizon, a warm haze round the sun and a sun bright enough to glow | High |
 | `wind` | tree tops and grass tufts sway in the wind | High |
 | `sea` | the Island's sea gets a second, smaller set of ripples, and foam where the waves meet the sand | High |
@@ -1638,7 +1638,7 @@ which is dropped last, to the top, which is dropped first:
   hands are drawn into a high-range picture, with each edge smoothed by 4 samples
   (`EDGE_SAMPLES`), so anything brighter than white keeps its brightness. Then the brightest
   parts glow (bloom), ACES tone mapping brings it down to the screen, and the corners darken a
-  touch (`VIGNETTE`). The same last step gives colours a little more richness and contrast
+  touch (`VIGNETTE`). The same last step gives colors a little more richness and contrast
   (`SATURATION`, `CONTRAST`), leans the light parts warm and the dark parts cool (`WARMTH`), and
   adds half a shade of noise so the sky's gradient doesn't show steps. Without `finish`, the
   world is drawn straight to the screen, with tone mapping done in each material, as plain Bonk
@@ -1663,7 +1663,7 @@ which is dropped last, to the top, which is dropped first:
   out to 95 units (`TUFT_RANGE`; 70 without, `THIN_TUFT_RANGE`). With wind on they're lit from
   above like the lawn they grow on, so a tuft with the sun behind it is green, not a dark smudge.
 - **Wind** (`wind`, `sway` in `world.ts`, added to HD for issue #169): tree tops and grass tufts
-  sway, the tips the most, neighbours together, with slow gusts rolling across the map. It's done
+  sway, the tips the most, neighbors together, with slow gusts rolling across the map. It's done
   on the graphics card, and tree shadows sway with them.
 - **The sea** (`sea`): a second, smaller set of ripples drifts across the first, so the water
   doesn't look tiled, and white foam (`foam()` in `textures.ts`) washes in and out where the
@@ -1789,7 +1789,7 @@ which is dropped last, to the top, which is dropped first:
 | `pirates.ts` | `PIRATE_CHANCE` / `PIRATE_WINDOW` | 1 in 3 Island games / 30–120 s into the fight |
 | `pirates.ts` | `SHIP_ORBIT` / `SHIP_FAR` / `SHIP_ARRIVE` / `SHIP_LEAVE` / `SHIP_STAYS` / `SHIP_TURN` | 235 / 340 / 8 s / 8 s / 60 s / 0.05 radians a second |
 | `pirates.ts` | `CANNON_EVERY` / `CANNON_VOLLEY` / `CANNON_AIMED` / `CANNON_MISS` / `CHEST_GUARD` | 1.5–2.5 s / 3–5 a broadside / 6 in 10 at someone / up to 4 / 20 from the chest |
-| `pirates.ts` | `CANNON_FLIGHT` / `CANNON_ARC` / `CANNON_LOFT` / `CANNON_BLAST` / `CANNON_DAMAGE` | 2.6 s / 22 / 0.2 a unit travelled / 5 / 40, down to 40% at the edge |
+| `pirates.ts` | `CANNON_FLIGHT` / `CANNON_ARC` / `CANNON_LOFT` / `CANNON_BLAST` / `CANNON_DAMAGE` | 2.6 s / 22 / 0.2 a unit traveled / 5 / 40, down to 40% at the edge |
 | `pirates.ts` | `CHEST_RING` / `CHEST_WEAPONS` / `CHEST_ARMOR` | 172 from the middle / sniper, RPG / 50 |
 | `cues.ts` | `CANNON_EARSHOT` / `WHISTLE_EARSHOT` | 150 from the ship / 40 from where it lands |
 | `bot.ts` | `CHEST_HUNT` / `CANNON_DODGE` / `CANNON_NOTICE` | 110 / 7.5 / 6 in 10 |
@@ -1800,7 +1800,7 @@ which is dropped last, to the top, which is dropped first:
 | `gnomes.ts` | `GNOME_REACH` / `GNOME_DAMAGE` / `GNOME_SHOVE` / `GNOME_SHOVE_UP` | 1.2 / 15 / 8 a second (about 1.6 units) / 3 a second |
 | `gnomes.ts` | `GNOME_DROP_CHANCE` / `GNOME_DROP_KINDS` | 4 in 10 / health 3, shield 3, armor 2 |
 | `bot.ts` | `GNOME_SHOOT` / `GNOME_BACK_OFF` | 30 / 5 |
-| `client.ts` | `GNOME_SHOW` / `CONFETTI` | 70 (lawn gnomes further off aren't drawn) / six bright colours |
+| `client.ts` | `GNOME_SHOW` / `CONFETTI` | 70 (lawn gnomes further off aren't drawn) / six bright colors |
 | `tsunami.ts` | `TSUNAMI_CHANCE` / `TSUNAMI_WINDOW` | 1 in 3 Island games / 30–150 s into the fight |
 | `tsunami.ts` | `TSUNAMI_FAR` / `TSUNAMI_WARNING` / `TSUNAMI_DRAIN` | 340 / 10 s to the shore (`TSUNAMI_SPEED` 14 a second, the same across the land) / 4 s |
 | `tsunami.ts` | `TSUNAMI_STOP` / `TSUNAMI_SLOW` | stops 20 in from the far shore (`TSUNAMI_END` −180, `TSUNAMI_REACH` 380 over the land) / slows to a stop over its last 40 (`TSUNAMI_LAND` 30 s, steady for the first `TSUNAMI_STEADY` 24.3 s) |
@@ -1828,7 +1828,7 @@ which is dropped last, to the top, which is dropped first:
 | `disco.ts` | `DISCO_CHANCE` / `DISCO_STAGES` | 1 in 5 games, any map / the 2nd or 3rd zone stage |
 | `disco.ts` | `DISCO_HEAL` / `DISCO_SHIELD` / `DISCO_WARN` / `DISCO_BPM` | 5 health / 3 shield a second / 10 s / 120 |
 | `bot.ts` | `DISCO_DIP` / `DISCO_HURRY` | 10 / 5 s |
-| `client.ts` | `DISCO_BALL_HEIGHT` / `DISCO_GLOWS` | 55 / six rainbow colours |
+| `client.ts` | `DISCO_BALL_HEIGHT` / `DISCO_GLOWS` | 55 / six rainbow colors |
 | `gravity.ts` | `LOW_GRAVITY_CHANCE` / `LOW_GRAVITY_WINDOW` / `LOW_GRAVITY_LASTS` | 1 in 3 games, any map / 30–200 s into the fight / 30 s |
 | `gravity.ts` | `LOW_GRAVITY` / `LOW_GRAVITY_EASE` / `LOW_GRAVITY_NOTICE` | a third of normal / 1 s each way / told to browsers 1 s ahead |
 | `gravity.ts` | `LOW_ROCKET_REACH` | 1.5 (rockets fly 300) |
@@ -1848,7 +1848,7 @@ which is dropped last, to the top, which is dropped first:
 | `night.ts` | `FIREFLY_SIZE` / `FIREFLY_FADE` / `FIREFLY_COLOR` | 0.7 / 60–110 away / yellow-green |
 | `night.ts` | `POOL_SIZE` / `POOL_STRENGTH` / `POOL_RANGE` | 8 across / 0.28 / out to 70 |
 | `night.ts` | `PERSON_GLOW` / `PERSON_GLOW_FAR` / `PERSON_GLOW_FADE` | 0.5 / a quarter, far away / over 80 |
-| `world.ts` | `NIGHT` | the night's colours, fog (22–135), moonlight and sky light |
+| `world.ts` | `NIGHT` | the night's colors, fog (22–135), moonlight and sky light |
 | `client.ts` | `NIGHT_FLASH` / `NIGHT_FLASH_LIGHT` | flashes 1.8× as big / their light 2× as bright at night |
 | `physics.ts` | `LOW_PAD_TOP` | 2 (a pad tops out about 54 up) |
 | `zoo.ts` | `ZOO_CHANCE` / `ZOO_MAPS` / `ZOO_WINDOW` / `ZOO_LASTS` | 1 in 4 games / Suburbs and City / 30–200 s into the fight / 60 s |
@@ -2199,7 +2199,7 @@ which is dropped last, to the top, which is dropped first:
   those, and shakes the eyes by the dance's `wobble`. Music notes are a pool of 40 sprites
   (`notes` in `createEffects`).
 - **Ghosts** (`createGhost` in `models.ts`) are one shared lathed sheet, a few small shapes and
-  their name, see-through and glowing in their colour; each is made the first time that player
+  their name, see-through and glowing in their color; each is made the first time that player
   is a ghost. Ready to slime, it glows a brighter slime green (`ready`). A slimed player's body
   has a green see-through coat (`slimeCoat` in `createActor`), and green specks drip off it.
 - **Drops**, rockets, aliens, laser bolts, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its cannonballs, and garden gnomes glide between updates the same way.
@@ -2208,13 +2208,13 @@ which is dropped last, to the top, which is dropped first:
 
 - **The map** is merged meshes (`world.ts`), one for each kind of surface: road,
   paving, lawn, sand, gravel, brick with windows, shop fronts, siding, shingles, boards, hedges,
-  crates, car paint, glass, lamps, rocks, logs and tyres. Trees and grass tufts are instanced.
+  crates, car paint, glass, lamps, rocks, logs and tires. Trees and grass tufts are instanced.
 - **Chunks:** the map is cut into squares 105 units wide (`CHUNK`), each with its own meshes.
   That lets the browser skip chunks behind you, outside the sun's shadows, or past the fog.
   Anything that stops shots is drawn out to the fog, so cover is never invisible, even through
   the scope. Grass tufts stop being drawn 70 units away (95 with thick grass), and pickups at 110.
 - **Surfaces** are drawn on canvases when the map loads (`textures.ts`), so the game downloads
-  no pictures. Most are pale and take their colour from the faces they're on, so one brick
+  no pictures. Most are pale and take their color from the faces they're on, so one brick
   texture serves every building. Each one doubles as its own bump map. Windows have a roughness
   map so the glass is shiny and the wall isn't, and behind the glass there's sometimes a
   curtain, a plant, a light on, or a cat.
@@ -2236,7 +2236,7 @@ which is dropped last, to the top, which is dropped first:
 - **Silly bits:** rubber ducks sit on some rooftop air conditioners, some car roofs and every
   fountain.
 - **People** (`models.ts`) are built from simple shapes. Everyone has googly eyes whose pupils
-  fall to the bottom and rattle about when they run or get hit, and a hat in their colour, by
+  fall to the bottom and rattle about when they run or get hit, and a hat in their color, by
   their place in the lobby: a helmet with goggles, a propeller beanie (it spins), a party hat,
   a viking helmet, a cowboy hat or a chef's hat. Hats are only for show and don't change hits.
 - **Walking** (`gait.ts`): each browser keeps a `Gait` for every person it draws, stepped each
@@ -2248,18 +2248,18 @@ which is dropped last, to the top, which is dropped first:
   by up to `LEG_TURN`, with `back` switching only well past sideways so strafing doesn't
   flicker. It's all rotations of the parts already there, plus one ankle pivot a leg for the
   boot; no extra meshes. Bonk Royale and Bonk Royale X have the same `gait.ts`.
-- **Guns** are metal with bright toy-coloured bits: orange tips, grips and stripes.
+- **Guns** are metal with bright toy-colored bits: orange tips, grips and stripes.
 - **Aliens and the UFOs** (`createAlien` and `createUfo` in `models.ts`) are built from simple
   shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
   Three UFO models are built up front and shared out to the UFOs that come; their bulbs share
-  one material per colour. Alien and laser models are kept and reused rather than built for each one.
+  one material per color. Alien and laser models are kept and reused rather than built for each one.
 - **The sasquatch** (`createSasquatch` in `models.ts`) is about 45 simple shapes in shared
   materials, built the first time it comes out. Its swing, roll, swipe and roar are worked out
   from how far it's moved and what the server says it's doing.
 - **The magic mushroom ring** (`createMushroom` in `models.ts`, `createMushroomRing` in
   `client.ts`) is made the first time it sprouts: three shapes a mushroom (a stem, a half-ball cap
   and one merged shape for all its spots), so the ring is about 36 meshes, with one shared
-  material per cap colour whose glow (`glowMushrooms`) is set once a frame from how dark it is.
+  material per cap color whose glow (`glowMushrooms`) is set once a frame from how dark it is.
   At High the bloom makes them glow at night. A person's size is their body's scale (everything
   but their name), eased with a little spring.
 - **Nightfall** (`night.ts`, and `night` in `world.ts`) changes no meshes in the world: two
@@ -2281,7 +2281,7 @@ which is dropped last, to the top, which is dropped first:
   are reused. Cannon smoke, the splash and the chest's sparkles are particles from the same
   pools as smoke and sparks.
 - **Garden gnomes** (`createGnomeGeometry` in `models.ts`, run by `createGnomes` in `client.ts`)
-  are one merged shape of about 1,700 triangles with the colours painted on its corners, so they
+  are one merged shape of about 1,700 triangles with the colors painted on its corners, so they
   all share one material. The lawn ornaments are one instanced mesh, holding only those within
   70 units of you (`GNOME_SHOW`, worked out again every few steps you take), so the 110–130 on a
   map cost one draw. Live and frozen gnomes are a second instanced mesh of up to 10; their waddle
@@ -2301,7 +2301,7 @@ which is dropped last, to the top, which is dropped first:
   (`ARM_SUCKERS`) on the side facing the island (underneath when it's lying down). Each tentacle
   also has a white foam ring and a target marker for its shadow. The curve's middle and tip are
   worked out from its mode and how far into it it is (rising and sinking just move it up and
-  down), and ease towards that, quickly for a slam. A tentacle that's shot wiggles. Splashes
+  down), and ease toward that, quickly for a slam. A tentacle that's shot wiggles. Splashes
   come from the cannonball splash's particles. Shots you fire stop on tentacles in your browser
   too.
 - **The zoo animals** (`createOstrich`, `createKangaroo` and `createGorilla` in `models.ts`,
@@ -2312,14 +2312,14 @@ which is dropped last, to the top, which is dropped first:
   it's still bursting in. Shots you fire stop on them in your browser too.
 - **The chicken rain** (`createChickens` in `client.ts`) is three instanced meshes made the first
   time there's one: every chicken's body (`createChickenGeometry` in `models.ts`, one shape with
-  its colours painted on), their wings (`createWingGeometry`, two instances a chicken, hinged at
-  the shoulder and mirrored for the left), and the eggs (`createEggGeometry`, coloured per egg so
+  its colors painted on), their wings (`createWingGeometry`, two instances a chicken, hinged at
+  the shoulder and mirrored for the left), and the eggs (`createEggGeometry`, colored per egg so
   they can flash red). That's 3 draws for up to 32 chickens and 8 eggs, plus a pooled target
   marker for each egg. Egg pops and feather puffs come from the shared particle pools.
 - **The disco ball** (`createDiscoBall` in `models.ts`) is a faceted mirror sphere, a chain and six
   see-through additive cones that ignore the fog: 8 meshes, made the first time there's a disco
-  storm and hidden afterwards. The rainbow zone wall is the same wall with its colour changed.
-  The screen's coloured edge is a CSS variable changed twice a second.
+  storm and hidden afterwards. The rainbow zone wall is the same wall with its color changed.
+  The screen's colored edge is a CSS variable changed twice a second.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -2352,7 +2352,7 @@ which is dropped last, to the top, which is dropped first:
   short walk from where the ghost was.
 
 - **Sliding** (#240) has tests (starting only from a fresh press while sprinting, the speed curve
-  on the flat, downhill and uphill, carrying on after crouch is let go, a second press cancelling into a
+  on the flat, downhill and uphill, carrying on after crouch is let go, a second press canceling into a
   sprint, coming out of one sprinting, R3 being a crouch button, walls, steering, the slide-jump keeping its
   speed, the sprint bar cost and the cooldown, shots at standing height missing a slider and shots
   aimed down hitting, every case where you can't slide, your browser agreeing with the server, and
@@ -2506,7 +2506,7 @@ which is dropped last, to the top, which is dropped first:
   some roofs too easy to reach, and the floaty and thunk sounds are untried. Prediction is tested
   against the server's own steps; real lag of more than 1 s could make a jump across the start
   land a little off, which is blended in like any other correction.
-- **Nightfall** has been checked by tests, typechecking and the build, and drawn in a headless browser (software graphics) at dusk and at night, which is how its colours were picked. It
+- **Nightfall** has been checked by tests, typechecking and the build, and drawn in a headless browser (software graphics) at dusk and at night, which is how its colors were picked. It
   hasn't been played, heard or seen on a real device. The frame rate on a phone or a Chromebook at Low hasn't been measured with the beta FPS counter; the fireflies and their glow are one draw each, and Low already leaves out the glow on the ground. Whether bots seeing 70% as far is
   fair, whether the night is too dark or not dark enough on a dim screen, and the owl and cricket
   sound are untried.
@@ -2521,7 +2521,7 @@ which is dropped last, to the top, which is dropped first:
   mushroom until the server says so, so your speed and eye height change a moment late.
 - **Incoming fire arcs** have only been checked by tests, typechecking and the build. They
   haven't been seen in a browser, on a phone or a Chromebook, so how easy they are to read
-  (size, colours, against a bright sky) is untried.
+  (size, colors, against a bright sky) is untried.
 - **Slanted roofs** (houses, cabins, huts) have tests for standing height, walking up and off,
   and shots, but haven't been seen or walked on in a browser yet. The underside of a roof is
   drawn (the shingles show from both sides), but the space under an eave is open: you can walk

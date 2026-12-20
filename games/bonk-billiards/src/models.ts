@@ -10,7 +10,7 @@ import type { PowerKind } from './shared.ts';
 const ballShape = new THREE.SphereGeometry(1, 32, 20);
 
 /**
- * A pool ball's paint: players 1 to 4 are solid in their colour, 5 to 8 white with a wide band of
+ * A pool ball's paint: players 1 to 4 are solid in their color, 5 to 8 white with a wide band of
  * it, like stripes. Each has their number in a white circle on two sides. `size` is the canvas
  * width (it's half as tall).
  */
@@ -56,7 +56,7 @@ export function createBall(): THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandar
   return mesh;
 }
 
-/** A name in a pill of their colour, as a sprite that's always the same size on screen. */
+/** A name in a pill of their color, as a sprite that's always the same size on screen. */
 export function createLabel(text: string, color: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d')!;

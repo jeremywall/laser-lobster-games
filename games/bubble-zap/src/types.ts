@@ -1,6 +1,6 @@
 export interface Bubble {
   id: number;
-  /** Position of the centre, 0 to 100 across the board. */
+  /** Position of the center, 0 to 100 across the board. */
   x: number;
   y: number;
   gold: boolean;

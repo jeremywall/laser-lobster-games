@@ -1,6 +1,6 @@
 /**
  * The test ground: a walled field with targets to shoot, cones to knock about and a car.
- * It all runs in the browser, one step per frame. Distances are in metres and times in seconds.
+ * It all runs in the browser, one step per frame. Distances are in meters and times in seconds.
  * Up the screen is negative y, and angles are measured from +x toward +y.
  */
 

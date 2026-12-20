@@ -11,7 +11,7 @@ const box = (left: number, top: number, width = 100, height = 50): Rect =>
 //   3 4 5
 const grid = [box(0, 0), box(120, 0), box(240, 0), box(0, 70), box(120, 70), box(240, 70)];
 
-test('moves to the neighbour each way in a grid', () => {
+test('moves to the neighbor each way in a grid', () => {
   const middle = grid[4]!;
   const others = grid.filter((r) => r !== middle);
   const at = (dir: Parameters<typeof pickNext>[1]) => others[pickNext(middle, dir, others)];

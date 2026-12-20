@@ -1,5 +1,5 @@
 import {
-  angleTo, BLOCK, blockOf, buildMaze, distancesFrom, isWall, middleOf, neighbours, walk,
+  angleTo, BLOCK, blockOf, buildMaze, distancesFrom, isWall, middleOf, neighbors, walk,
 } from './maze.ts';
 import type { Maze } from './maze.ts';
 import { GLOW_LASTS, GLOW_RECHARGE, KITTEN_LOOKS, MAZE_SIZE, TICK_MS } from './shared.ts';
@@ -71,7 +71,7 @@ export class Match {
 
     // Everyone starts together in the middle room, facing the ways out of it.
     const [sx, sz] = this.maze.start;
-    const ways = neighbours(this.maze, sx, sz).map(([bx, bz]) => Math.atan2(bx - sx, bz - sz));
+    const ways = neighbors(this.maze, sx, sz).map(([bx, bz]) => Math.atan2(bx - sx, bz - sz));
     this.players = playerIds.map((id, i) => {
       const spread = (i / playerIds.length) * Math.PI * 2;
       const out = playerIds.length > 1 ? 0.7 : 0;
@@ -96,7 +96,7 @@ export class Match {
       for (let bx = 1; bx < maze.grid; bx += 2) {
         if (fromStart[bz * maze.grid + bx]! < KITTEN_CLEARANCE) continue;
         if (Math.abs(bx - maze.exit[0]) + Math.abs(bz - maze.exit[1]) <= 1) continue;
-        const ways = neighbours(maze, bx, bz);
+        const ways = neighbors(maze, bx, bz);
         const straight = ways.length === 2 && (ways[0]![0] === ways[1]![0] || ways[0]![1] === ways[1]![1]);
         if (ways.length === 1 || (ways.length === 2 && !straight)) {
           spots.push({ bx, bz, deadEnd: ways.length === 1, order: random() });

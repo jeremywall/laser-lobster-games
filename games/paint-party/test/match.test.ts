@@ -165,7 +165,7 @@ test('a player who leaves has their paint wiped and drops out', () => {
   match.leave('b');
   assert.equal(match.floor.filter((t) => t === '1').length, 0);
   assert.deepEqual(match.winnerIds(), ['a']);
-  // Slots stay put, so colours don't shuffle.
+  // Slots stay put, so colors don't shuffle.
   assert.deepEqual(match.view().slots, ['a', 'b']);
 });
 

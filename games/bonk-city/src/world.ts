@@ -7,7 +7,7 @@ export const SKY = 0x9be3f5;
 const WALLS = [0xff9d7a, 0xffd479, 0x8fd8c4, 0xf7a8c4, 0xa9b8f5, 0xfff0d6, 0xc9a3e8, 0x84c5ef];
 const LEAVES = [0x3fae6a, 0x5cc46b, 0xff7f9c, 0xff9f5a];
 
-/** Collects boxes into one mesh, each with its own colour. */
+/** Collects boxes into one mesh, each with its own color. */
 class Boxes {
   private positions: number[] = [];
   private normals: number[] = [];
@@ -58,7 +58,7 @@ class Boxes {
   }
 }
 
-/** Four by four windows on white, so the wall's own colour shows around them. */
+/** Four by four windows on white, so the wall's own color shows around them. */
 function windowTexture(): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;

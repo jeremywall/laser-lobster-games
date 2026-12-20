@@ -10,8 +10,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
  * way Bonk Royale does it. Below them, the hall is drawn straight to the screen, with tone
  * mapping done in each material. With them, it's drawn into a high-range, edge-smoothed picture
  * first, so things brighter than white stay brighter than white. Then the brightest parts glow
- * (the lamp's bulbs and the power-ups), colours are mapped down to the screen, given a little more
- * colour and contrast, the corners are darkened a touch, and a faint dither hides banding in the
+ * (the lamp's bulbs and the power-ups), colors are mapped down to the screen, given a little more
+ * color and contrast, the corners are darkened a touch, and a faint dither hides banding in the
  * lamp's pool of light.
  */
 
@@ -23,14 +23,14 @@ export const BLOOM_STRENGTH = 0.55;
 export const BLOOM_RADIUS = 0.45;
 /** How much the corners of the screen darken, 0 for none. */
 export const VIGNETTE = 0.35;
-/** How much richer colours are than they'd be, 1 for no change. */
+/** How much richer colors are than they'd be, 1 for no change. */
 export const SATURATION = 1.12;
 /** How much stronger the contrast is, 1 for no change. */
 export const CONTRAST = 1.06;
 /** Light parts lean warm and dark parts cool, by this much (0 for none). */
 export const WARMTH = 0.025;
 
-/** The last step: colour, contrast, the vignette and a dither, all in one cheap pass. */
+/** The last step: color, contrast, the vignette and a dither, all in one cheap pass. */
 const Finish = {
   uniforms: {
     tDiffuse: { value: null }, amount: { value: VIGNETTE }, saturation: { value: SATURATION },

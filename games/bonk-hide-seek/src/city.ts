@@ -2,7 +2,7 @@
  * The map. The server and every browser build exactly the same city from the
  * same seed, so it never has to be sent over the network.
  *
- * x and z run along the ground and y is up. One unit is about a metre. A yaw of
+ * x and z run along the ground and y is up. One unit is about a meter. A yaw of
  * 0 faces +z, and forward is (sin yaw, cos yaw).
  */
 

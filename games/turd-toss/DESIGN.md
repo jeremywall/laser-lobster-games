@@ -2,7 +2,7 @@
 
 Apes in the jungle fling poop at each other. Last ape standing wins!
 
-A 3D, third-person brawl: everyone is a different colour of ape, and the camera follows yours from
+A 3D, third-person brawl: everyone is a different color of ape, and the camera follows yours from
 behind. 2 to 8 players, with bots. In the game browser it's tagged Party and Action
 (`src/manifest.ts`). It's meant to be silly and friendly for 8-year-olds: cartoon poop with a face,
 hearts instead of health bars, no gore. It came from issue #39; issue #41 made it easier to steer and aim and made rounds last longer.

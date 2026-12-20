@@ -4,7 +4,7 @@
  * - Keyboard: WASD or arrows move, Shift sprints, Space or J shoots (hold) or jumps, K or E
  *   passes or steals, L spins, Q switches. The mouse's place on the game nudges the camera.
  * - Touch: a joystick appears where the left half is touched. Tap twice and hold it to sprint;
- *   a quick swipe on it spins. The Shoot and Pass buttons change to Jump and Steal on defence.
+ *   a quick swipe on it spins. The Shoot and Pass buttons change to Jump and Steal on defense.
  * - Controllers: see gamepad.ts. Read once a frame, in `update`.
  *
  * Moves are on screen: x right, y up (away from the camera).

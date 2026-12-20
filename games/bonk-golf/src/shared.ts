@@ -23,7 +23,7 @@ export const TIME_UP_PENALTY = 2;
 export const FIRST_IN_BONUS = 1;
 
 // --- The ball ---
-/** Units: about a metre. The ball is big, so it's easy to see and to bonk. */
+/** Units: about a meter. The ball is big, so it's easy to see and to bonk. */
 export const BALL_RADIUS = 0.22;
 /** A full-power putt leaves at this speed, in units a second. */
 export const MAX_SPEED = 24;

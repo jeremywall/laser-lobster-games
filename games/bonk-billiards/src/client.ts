@@ -77,7 +77,7 @@ function createActor(player: Player, number: number, isMe: boolean, scene: THREE
   const ball = createBall();
   const label = createLabel(player.name, player.color);
   const color = new THREE.Color(player.color);
-  // The cooldown ring, drawn in their colour (grey while waiting to stop); yours a bit bigger.
+  // The cooldown ring, drawn in their color (gray while waiting to stop); yours a bit bigger.
   const grow = isMe ? 1.2 : 1;
   const ring = createRing(BALL_RADIUS + 0.1 * grow, BALL_RADIUS + 0.24 * grow, color, isMe ? 0.95 : 0.7);
   const pulse = createRing(BALL_RADIUS + 0.05, BALL_RADIUS + 0.2, color, 1);
@@ -234,8 +234,8 @@ export const game: ClientGame<State, Action> = {
     let shotAim = 0;
     /** The power meter, which can be held before the ball is ready, and a shot let go early, waiting. */
     const meterHold = new Meter();
-    /** Cancelled while the button was still held: don't start charging again until it's let go. */
-    let cancelledHold = false;
+    /** Canceled while the button was still held: don't start charging again until it's let go. */
+    let canceledHold = false;
     let sentAim = { aim: NaN, charging: false, at: 0 };
     let n = 0;
     /** Your own ball, drawn ahead of the server just after a shot (see own.ts). */
@@ -277,9 +277,9 @@ export const game: ClientGame<State, Action> = {
         cameraPill.setAttribute('aria-pressed', String(behind));
         showCamera();
       } else if (press === 'cancel') {
-        if (meterHold.held || meterHold.waiting !== null) showToast('Shot cancelled', 1000);
+        if (meterHold.held || meterHold.waiting !== null) showToast('Shot canceled', 1000);
         meterHold.cancel();
-        cancelledHold = controls.swinging;
+        canceledHold = controls.swinging;
       } else {
         showToast(`Quality: ${QUALITY_NAMES[nextQuality()]}`);
       }
@@ -317,7 +317,7 @@ export const game: ClientGame<State, Action> = {
         shoot(power, yaw);
       },
       start() {
-        cancelledHold = false;
+        canceledHold = false;
         if (canCharge()) meterHold.press(performance.now() / 1000);
       },
       release() {
@@ -482,11 +482,11 @@ export const game: ClientGame<State, Action> = {
         const yaw = slingAim(sling);
         if (yaw !== null) aim = yaw;
       }
-      // Aim assist (not on the slingshot): nudged towards a clean hit on a ball the line nearly meets.
+      // Aim assist (not on the slingshot): nudged toward a clean hit on a ball the line nearly meets.
       shotAim = sling ? aim : assistAim(myActor.at, aim, state.balls.filter((b) => b.id !== me && b.live && !b.ghost).map((b) => actors.get(b.id)!.at));
       // The meter can be held early: during the cooldown, and while the ball is still rolling.
-      if (!controls.swinging) cancelledHold = false;
-      if (!meterHold.held && controls.swinging && !cancelledHold && canCharge()) meterHold.press(now / 1000);
+      if (!controls.swinging) canceledHold = false;
+      if (!meterHold.held && controls.swinging && !canceledHold && canCharge()) meterHold.press(now / 1000);
       if ((meterHold.held || meterHold.waiting !== null) && !canCharge()) meterHold.cancel();
       // A shot let go early goes the moment the ball's ready, along the aim as it is now.
       const fired = meterHold.fire(ready);
@@ -591,7 +591,7 @@ export const game: ClientGame<State, Action> = {
         ring.setFill(left / COOLDOWN);
         ring.material.color.copy(actor.color);
       } else {
-        // Waiting to stop: a whole grey ring.
+        // Waiting to stop: a whole gray ring.
         ring.setFill(1);
         ring.material.color.setRGB(0.45, 0.45, 0.45);
       }

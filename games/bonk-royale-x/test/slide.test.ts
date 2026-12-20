@@ -140,7 +140,7 @@ test('a second press of crouch cancels a slide and you sprint on, without pressi
   assert.equal(a.sprint.on, false);
   // Press again: up and sprinting straight away.
   tick(match, 'a', { sprint: true, crouch: true });
-  assert.equal(a.slide.on, false, 'cancelled');
+  assert.equal(a.slide.on, false, 'canceled');
   tick(match, 'a', { sprint: true, crouch: true });
   assert.equal(a.sprint.on, true, 'back to sprinting');
   const from = a.z;
@@ -254,7 +254,7 @@ test('a slide takes a chunk of the sprint bar, needs it to start, and has a cool
   tick(match, 'a', { sprint: true });
   assert.equal(a.slide.on, true, 'letting go doesn\'t end it');
   tick(match, 'a', { sprint: true, crouch: true });
-  assert.equal(a.slide.on, false, 'cancelled');
+  assert.equal(a.slide.on, false, 'canceled');
   tick(match, 'a', { sprint: true });
   hold(match, 'a', 0.2, { sprint: true });
   tick(match, 'a', { sprint: true, crouch: true });

@@ -10,9 +10,9 @@ import type { Camera, Scene } from '@babylonjs/core';
  *
  * - ambient occlusion darkens corners, creases and the ground under things (SSAO);
  * - the brightest parts glow (bloom): the sun, flashes, blasts, lasers and lamps;
- * - colours are mapped down to the screen like film (ACES), richer, with a touch more contrast,
+ * - colors are mapped down to the screen like film (ACES), richer, with a touch more contrast,
  *   warm light and cool shadows, a faint grain and dither, sharpened, with the corners darkened
- *   and the colours splitting a hair at the very edges.
+ *   and the colors splitting a hair at the very edges.
  *
  * Each effect that needs the whole scene drawn again costs a lot on a laptop's built-in graphics,
  * so only ambient occlusion does. Screen-space reflections, a glow layer and sun shafts were
@@ -29,7 +29,7 @@ export const BLOOM_WEIGHT = 0.35;
 export const BLOOM_KERNEL = 64;
 /** How much the corners of the screen darken, 0 for none. */
 export const VIGNETTE = 1.4;
-/** How much richer colours are than they'd be, from -100 to 100. */
+/** How much richer colors are than they'd be, from -100 to 100. */
 export const SATURATION = 14;
 /** How much stronger the contrast is, 1 for no change. */
 export const CONTRAST = 1.08;
@@ -84,7 +84,7 @@ export function createPipeline(scene: Scene, camera: Camera): Pipeline {
   finish.vignetteColor = new Color4(0, 0, 0, 0);
   finish.vignetteBlendMode = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
   finish.ditheringEnabled = true;
-  // Richer colours, light parts leaning warm and dark parts cool.
+  // Richer colors, light parts leaning warm and dark parts cool.
   const curves = new ColorCurves();
   curves.globalSaturation = SATURATION;
   curves.highlightsHue = 40;

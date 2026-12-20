@@ -14,7 +14,7 @@ test('each gun has its own muzzle, at the end of its own barrel', () => {
   for (const id of WEAPON_IDS) {
     const gun = createGun(id);
     const box = new THREE.Box3().setFromObject(gun.group);
-    // The shots leave within a few centimetres of the front of the model, not a fixed guess.
+    // The shots leave within a few centimeters of the front of the model, not a fixed guess.
     assert.ok(gun.muzzle.z <= box.max.z + 0.02 && gun.muzzle.z >= box.max.z - 0.12, `${id}: muzzle ${gun.muzzle.z} vs front ${box.max.z}`);
     seen.add(gun.muzzle.toArray().join());
   }

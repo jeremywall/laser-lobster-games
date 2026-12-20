@@ -74,7 +74,7 @@ test('letting go before the ball is ready keeps the shot, and it goes once, when
   assert.equal(meter.waiting, null);
 });
 
-test('a waiting shot can be cancelled, or replaced by pressing again', () => {
+test('a waiting shot can be canceled, or replaced by pressing again', () => {
   const meter = new Meter();
   meter.press(3);
   meter.release(3.3, false);
@@ -89,7 +89,7 @@ test('a waiting shot can be cancelled, or replaced by pressing again', () => {
   assert.equal(meter.waiting, null);
   assert.equal(meter.fire(true), null, 'nothing fires while charging again');
   assert.ok(Math.abs(meter.release(5.12, true)! - 0.1) < 1e-9);
-  // Cancelling a charge drops it too.
+  // Canceling a charge drops it too.
   meter.press(6);
   meter.cancel();
   assert.equal(meter.power(6.2), null);

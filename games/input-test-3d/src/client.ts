@@ -146,7 +146,7 @@ export const game: ClientGame<unknown, never> = {
     const camera = new THREE.PerspectiveCamera(VIEW.fov, 1, 0.05, 260);
     scene.add(camera);
 
-    // The ground: the same field as Input Test 2D, painted 10 pixels to the metre.
+    // The ground: the same field as Input Test 2D, painted 10 pixels to the meter.
     const groundTex = paint(FIELD.width * 10, FIELD.height * 10, (g) => {
       g.scale(10, 10);
       g.fillStyle = '#5c9440';

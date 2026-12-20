@@ -134,7 +134,7 @@ export function partsOf(t: Pick<Tentacle, 'x' | 'z' | 'mode' | 'tx' | 'tz'>): Pa
 
 /**
  * Where its next slam lands: on someone low down within reach, if anyone is, give or take a
- * little. Otherwise a random spot on the sand within reach, towards the middle of the island.
+ * little. Otherwise a random spot on the sand within reach, toward the middle of the island.
  */
 export function aimSlam(arena: Arena, t: Tentacle, people: Person[], random: () => number): { x: number; z: number } {
   const near = people.filter((p) => p.alive && !p.gliding && p.y < KRAKEN_SLAM_HIGH

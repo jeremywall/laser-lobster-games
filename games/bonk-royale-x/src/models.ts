@@ -36,7 +36,7 @@ export interface GunModel {
 
 const along: Vec = [Math.PI / 2, 0, 0];
 
-/** A weapon held at its grip, pointing along +z. Real-ish metal with bright toy-coloured bits. */
+/** A weapon held at its grip, pointing along +z. Real-ish metal with bright toy-colored bits. */
 export function createGun(id: WeaponId): GunModel {
   const group = root();
   const dark = paint(0x2c3138, 0.38, 0.6);
@@ -178,7 +178,7 @@ function googlyEye(head: Node, x: number) {
   };
 }
 
-/** A silly hat in the player's colour, different for each player. Returns something to call every frame. */
+/** A silly hat in the player's color, different for each player. Returns something to call every frame. */
 function hat(head: Node, kind: number, team: PBRMaterial): (dt: number) => void {
   const white = paint(0xf6f3ea, 0.8);
   switch (kind % 6) {
@@ -247,7 +247,7 @@ function hat(head: Node, kind: number, team: PBRMaterial): (dt: number) => void 
 const DANCE_SHOULDER: Vec = [0.24, 1.36, 0];
 const DANCE_ARM_REST = 0.3;
 
-/** A player, in their own colour. \`look\` picks their skin, trousers and hat. */
+/** A player, in their own color. \`look\` picks their skin, trousers and hat. */
 export function createPerson(color: string, look: number): PersonModel {
   const group = root();
   const team = paint(color, 0.55);
@@ -258,7 +258,7 @@ export function createPerson(color: string, look: number): PersonModel {
   const shirt = paint(0xe9e3d3, 0.92);
   const pouch = paint(0x4a5236, 0.9);
 
-  // Body: shirt, a vest in their colour with pouches, a belt with a buckle, and a backpack.
+  // Body: shirt, a vest in their color with pouches, a belt with a buckle, and a backpack.
   part(group, capsule, shirt, [0, 1.18, 0], [0.22, 0.22, 0.16]);
   part(group, capsule, team, [0, 1.2, 0], [0.235, 0.16, 0.175]);
   for (const x of [-0.11, 0, 0.11]) part(group, cube, pouch, [x, 1.1, 0.17], [0.09, 0.11, 0.05]);
@@ -432,11 +432,11 @@ export function createPerson(color: string, look: number): PersonModel {
 
 // --- The Forest's magic mushroom ring ---
 
-/** The caps' colours, big ones and small ones, taking turns round the ring: cheerful fairy-tale colours. */
+/** The caps' colors, big ones and small ones, taking turns round the ring: cheerful fairy-tale colors. */
 export const MUSHROOM_COLORS = [0xff4d6d, 0xb06bff, 0x3fa9ff, 0xff8a3d, 0x3fdc8a, 0xffd23f];
 
 const mushroomPaints = new Map<number, PBRMaterial>();
-/** One glowing paint for each cap colour, shared by every mushroom that colour, so their glow is set once a frame. */
+/** One glowing paint for each cap color, shared by every mushroom that color, so their glow is set once a frame. */
 function mushroomPaint(color: number): PBRMaterial {
   let material = mushroomPaints.get(color);
   if (!material) {
@@ -483,7 +483,7 @@ function capDome(): Geo {
 
 /**
  * A magic mushroom: a big bouncy one (`big`), as wide as CAP_RADIUS and as high as CAP_TOP, or a
- * small one to eat. A pale, chunky stem under a round, spotty cap in a bright colour that glows
+ * small one to eat. A pale, chunky stem under a round, spotty cap in a bright color that glows
  * in the dark. Squash `cap` (its y scaling) for a bounce.
  */
 export function createMushroom(big: boolean, color: number, radius: number, top: number): { group: TransformNode; cap: TransformNode } {
@@ -509,7 +509,7 @@ export function createMushroom(big: boolean, color: number, radius: number, top:
 // --- Pickups ---
 
 /** A pickup floating over the ground. Weapons show the weapon; the rest have their own shapes. */
-/** What a pickup is: a med kit, a ghost's gift, a shield potion, a vest of armour or a gun, built on `item`. */
+/** What a pickup is: a med kit, a ghost's gift, a shield potion, a vest of armor or a gun, built on `item`. */
 function buildPickup(kind: PickupKind, item: TransformNode) {
   if (kind === 'gift') {
     // A ghost's gift: a small wrapped present with a bow. It's a surprise, so nothing says what's inside.
@@ -550,7 +550,7 @@ export function createPickup(kind: PickupKind): TransformNode {
   item.name = 'item';
   buildPickup(kind, item);
   const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
-  // One ring shape, and one material for each colour, so every pickup's ring is drawn together.
+  // One ring shape, and one material for each color, so every pickup's ring is drawn together.
   let ringLook = ringLooks.get(ringColor);
   if (!ringLook || ringLook.getScene() !== scene()) {
     ringLook = shine('pickup ring', ringColor, { alpha: 0.75, bright: 1.6 });
@@ -599,19 +599,19 @@ const sheet = (() => {
 /** X: how brightly the glints in a ghost's eyes shine: brighter than white, so they twinkle in the bloom. */
 const GLINT = 2;
 
-/** One see-through glowing look for each player colour, shared by all its ghosts' parts. */
+/** One see-through glowing look for each player color, shared by all its ghosts' parts. */
 const ghostLooks = new Map<string, PBRMaterial>();
 
 export interface GhostModel {
   group: TransformNode;
   /** Bobs and wiggles. `time` is in seconds. */
   float(time: number): void;
-  /** Glows a brighter slime green while it's ready to slime someone, in its own colour while it recharges. */
+  /** Glows a brighter slime green while it's ready to slime someone, in its own color while it recharges. */
   ready(on: boolean): void;
 }
 
 /**
- * A see-through, glowing cartoon ghost in a player's colour, with big round eyes, an "oo" mouth and
+ * A see-through, glowing cartoon ghost in a player's color, with big round eyes, an "oo" mouth and
  * stubby arms. It's 1.6 units tall, floating with its hem at its feet, facing +z. Baked like the
  * people, into a few meshes, and it casts no shadow.
  */
@@ -674,7 +674,7 @@ export function createGhost(color: string): GhostModel {
 /** Ghost slime's green: on a ghost ready to slime, on a slimed player's body, and splatted across their screen. */
 export const SLIME_GREEN = 0x5cff3a;
 
-/** The bounce pads' colour: a hot pink nothing else on the maps uses. */
+/** The bounce pads' color: a hot pink nothing else on the maps uses. */
 export const PAD_COLOR = 0xff3fc8;
 
 /**
@@ -817,7 +817,7 @@ export function createAlien(): AlienModel {
 /**
  * A garden gnome, about 0.95 tall and facing +z: a tall red pointy hat, a round pink face with
  * a button nose, a big white beard, a blue coat with a belt, and brown boots. It's one shape with
- * the colours painted on its corners, so lots of them can be drawn at once (see client.ts).
+ * the colors painted on its corners, so lots of them can be drawn at once (see client.ts).
  */
 export function createGnomeGeometry(): Geo {
   const lowBall = shapes.sphere(1, 8);
@@ -847,7 +847,7 @@ export function createGnomeGeometry(): Geo {
 
 // --- The chicken rain ---
 
-/** Paints a shape one colour on its corners, sized, turned and moved into place, ready to merge. */
+/** Paints a shape one color on its corners, sized, turned and moved into place, ready to merge. */
 function painted(shape: Geo, color: number, at: Vec, size: Vec, turn: Vec = [0, 0, 0]): Geo {
   return shape.clone().place(at, size, turn).paint(color);
 }
@@ -855,7 +855,7 @@ function painted(shape: Geo, color: number, at: Vec, size: Vec, turn: Vec = [0, 
 /**
  * A cartoon chicken, about 0.6 tall and facing +z, without its wings: a plump white body with a
  * perky tail, a round head with a red comb and wattle, a yellow beak, little black eyes, and thin
- * yellow legs. One shape with its colours painted on, so lots can be drawn at once (see client.ts).
+ * yellow legs. One shape with its colors painted on, so lots can be drawn at once (see client.ts).
  */
 export function createChickenGeometry(): Geo {
   const lowBall = shapes.sphere(1, 8);
@@ -880,7 +880,7 @@ export function createWingGeometry(): Geo {
   return painted(shapes.sphere(1, 6), 0xeeeee2, [0.07, -0.03, -0.03], [0.09, 0.03, 0.14], [0, 0, -0.3]);
 }
 
-/** An egg, about 0.25 tall, sitting on the ground. Its colour is set per egg (see client.ts). */
+/** An egg, about 0.25 tall, sitting on the ground. Its color is set per egg (see client.ts). */
 export function createEggGeometry(): Geo {
   // Narrower at the top, like a real one.
   return shapes.sphere(1, 10)
@@ -922,7 +922,7 @@ export function createUfo(): UfoModel {
   piece(ball, lit(0x7dff6a), [0, -1.55, 0], [2.4, 0.4, 2.4]);
 
   const ring = pivot(group);
-  // One material per colour, shared by its bulbs, so several saucers stay cheap to draw.
+  // One material per color, shared by its bulbs, so several saucers stay cheap to draw.
   const COLORS = [0xffe14d, 0xff4d6d, 0x4fd3ff, 0xb46bff].map((color) => lit(color));
   const bulbs = Array.from({ length: 18 }, (_, i) => {
     const a = (i / 18) * Math.PI * 2;
@@ -1172,7 +1172,7 @@ export function createKangaroo(): AnimalModel {
 
 /**
  * A cartoon gorilla, about 2.3 tall standing (it knuckle-walks lower): dark and furry, with a
- * silver back, a big grey chest and face, long strong arms and short legs.
+ * silver back, a big gray chest and face, long strong arms and short legs.
  */
 export function createGorilla(): AnimalModel {
   const group = root();
@@ -1235,13 +1235,13 @@ export interface PigeonModel {
 
 /**
  * A pigeon, 1 unit tall and facing +z, to be scaled up to the size of a building: a plump
- * grey-blue body, a shiny green and purple neck, black bars on its wings, pink feet and
+ * gray-blue body, a shiny green and purple neck, black bars on its wings, pink feet and
  * googly eyes. About 25 simple shapes.
  */
 export function createPigeon(): PigeonModel {
   const group = root();
   const body = pivot(group);
-  const grey = paint(0x8b95aa, 0.85);
+  const gray = paint(0x8b95aa, 0.85);
   const dark = paint(0x6c7589, 0.85);
   const bar = paint(0x2d2e36, 0.8);
   const sheenGreen = paint(0x4f9a7c, 0.35, 0.3);
@@ -1261,7 +1261,7 @@ export function createPigeon(): PigeonModel {
   });
 
   // A plump body that slopes down to the tail, and a lighter belly.
-  part(body, ball, grey, [0, 0.44, -0.02], [0.3, 0.27, 0.42], [-0.25, 0, 0]);
+  part(body, ball, gray, [0, 0.44, -0.02], [0.3, 0.27, 0.42], [-0.25, 0, 0]);
   part(body, ball, paint(0xa3adc0, 0.9), [0, 0.38, 0.1], [0.24, 0.2, 0.26]);
   // The tail: a fan of dark feathers with a black tip.
   part(body, ball, dark, [0, 0.36, -0.44], [0.15, 0.04, 0.22], [-0.35, 0, 0]);

@@ -79,7 +79,7 @@ export class Match {
       mode: 'walk', seeker: false, bike: null, move: [0, 0], moveUntil: 0, seen: 0,
       jump: false, bonkedAt: -9, dizzyUntil: 0, safeUntil: 0,
     }));
-    // Someone seeks from the start. Alone, there's no one to seek, so you just practise hiding.
+    // Someone seeks from the start. Alone, there's no one to seek, so you just practice hiding.
     if (this.players.length > 1) this.players[Math.floor(random() * this.players.length)]!.seeker = true;
   }
 

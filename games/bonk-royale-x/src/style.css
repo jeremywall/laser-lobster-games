@@ -14,7 +14,7 @@
 .nr-hurt { background: radial-gradient(ellipse at center, transparent 45%, #ff1f1fcc 100%); transition: opacity 0.4s; }
 .nr-outside { background: radial-gradient(ellipse at center, #7a3cff22 30%, #7a3cffaa 100%); }
 .nr-outside.is-on { opacity: 1; }
-/* Out dancing in a disco storm: the edge glows a different colour on every beat (set from client.ts). */
+/* Out dancing in a disco storm: the edge glows a different color on every beat (set from client.ts). */
 .nr-outside.is-disco { background: radial-gradient(ellipse at center, transparent 45%, var(--disco, #ff3bd8aa) 100%); }
 
 .nr-cross {

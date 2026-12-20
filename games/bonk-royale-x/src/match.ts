@@ -1779,12 +1779,12 @@ export class Match {
       r = next = after;
     }
     // The middle slides toward where it ends up as the circle shrinks, so each circle fits inside the last.
-    const centre = (radius: number) => {
+    const center = (radius: number) => {
       const share = 1 - radius / ZONE_START;
       return { x: this.zoneEnd.x * share, z: this.zoneEnd.z * share };
     };
-    const now = centre(r);
-    const then = centre(next);
+    const now = center(r);
+    const then = center(next);
     return { x: now.x, z: now.z, r, nx: then.x, nz: then.z, nr: next, shrinking, wait, hurts };
   }
 

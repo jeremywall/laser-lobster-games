@@ -122,7 +122,7 @@ function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll(FOCUSABLE)).filter(isFocusable);
 }
 
-/** Where a thing is on screen. A colour swatch is its round label; its radio has no size. */
+/** Where a thing is on screen. A color swatch is its round label; its radio has no size. */
 function rectOf(el: HTMLElement): Rect {
   const box = el instanceof HTMLInputElement && el.type === 'radio' ? el.closest('label') ?? el : el;
   return box.getBoundingClientRect();

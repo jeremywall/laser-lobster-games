@@ -14,7 +14,7 @@ export const OVERTIME_LINEUP_SECONDS = 2;
 export const DONE_SECONDS = 7;
 export const SHOT_CLOCK = 12;
 
-// --- The court. Units are about a metre. +x is away from the camera, +z from the baseline out. ---
+// --- The court. Units are about a meter. +x is away from the camera, +z from the baseline out. ---
 /** The sidelines are at x = ±HALF_WIDTH. */
 export const HALF_WIDTH = 7.5;
 /** The baseline is at z = 0, the half-court line at z = HALF_LENGTH. */
@@ -28,7 +28,7 @@ export const ARC = 6.2;
 /** Where the ball waits after a score or a shot-clock violation. */
 export const TOP_OF_KEY = { x: 0, z: HOOP.z + ARC + 1.2 } as const;
 /** Where the tip-off goes up. */
-export const CENTRE = { x: 0, z: 11 } as const;
+export const CENTER = { x: 0, z: 11 } as const;
 /** Teams line up along here, at half court, before the tip-off. */
 export const LINEUP_Z = 12.4;
 export const BALL_RADIUS = 0.2;
@@ -69,7 +69,7 @@ export const inBounds = (x: number, z: number) => Math.abs(x) <= HALF_WIDTH && z
 export interface RosterEntry {
   id: string;
   name: string;
-  /** Their own lobby colour, shown as a trim. */
+  /** Their own lobby color, shown as a trim. */
   color: string;
   team: Team;
   /** A bot from the start (from the lobby, or made to fill the team). */
@@ -215,7 +215,7 @@ export type Action =
   | { press: 'primary' }
   /** Shoot was let go after `hold` seconds, timed in the browser so lag doesn't spoil it. */
   | { release: number }
-  /** Pass, or steal on defence. */
+  /** Pass, or steal on defense. */
   | { press: 'secondary' }
   | { press: 'spin' }
   /** Take over the bot teammate nearest the ball. */

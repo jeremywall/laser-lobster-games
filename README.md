@@ -75,7 +75,7 @@ Which buttons do what in each game is in `docs/CONTROLS.md`.
 | Button | On the home page, lobby and game browser |
 |---|---|
 | D-pad or left stick | Moves focus to the nearest thing that way, like a TV app. Held, it repeats after 0.4 s, then every 0.12 s. The stick needs a firm push (deadzone 0.5). |
-| ✕ / A | Presses the focused thing: a button, a colour, a game tile (opens its details). On a text box it focuses it, for an on-screen keyboard. |
+| ✕ / A | Presses the focused thing: a button, a color, a game tile (opens its details). On a text box it focuses it, for an on-screen keyboard. |
 | ○ / B | Back: closes the game details panel or the remove-player question, else dismisses a toast, else on the About page goes back. It never leaves a lobby. |
 | L1 / R1 | Jumps to the previous or next shelf row of the game browser. |
 | Start / Options | In the lobby, the host plays the focused game, or the one whose details are open. |

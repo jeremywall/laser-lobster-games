@@ -42,17 +42,17 @@ const LEAD_S = 0.08;
 const CAM_BACK = 4.5;
 const CAM_UP = 5.5;
 const CAM_FOLLOW = 0.45;
-/** Where it looks: this far across the centre line (0 is right on it). */
+/** Where it looks: this far across the center line (0 is right on it). */
 const CAM_LOOK = 0;
 /** On a tall screen it goes higher and a little further back, wider. */
 const TALL_UP = 8;
 const TALL_BACK = 4.5;
-/** The quick glance back: from over the centre line, this high, looking at your own half. */
+/** The quick glance back: from over the center line, this high, looking at your own half. */
 const GLANCE_UP = 7;
 const QUALITY_KEY = 'dodgeball-quality';
 /** Where Auto settled on this device, so the next match starts there (see quality.ts). */
 const SETTLED_KEY = 'dodgeball-settled';
-/** Getting this close to the centre line, it glows to warn you. */
+/** Getting this close to the center line, it glows to warn you. */
 const LINE_WARN = 1.2;
 
 function el<K extends keyof HTMLElementTagNameMap = 'div'>(className: string, parent: HTMLElement, tag?: K): HTMLElementTagNameMap[K] {
@@ -764,14 +764,14 @@ export const game: ClientGame<State, Action> = {
       cheer *= Math.exp(-dt * 0.8);
       world.update(time, dt, Math.min(1, cheer + (after ? 0.6 : 0)));
 
-      // The camera: behind your own back wall, up high, looking across the centre line at the other team.
+      // The camera: behind your own back wall, up high, looking across the center line at the other team.
       const portrait = wrap.clientWidth < wrap.clientHeight * 0.9;
       const followX = (self?.x ?? (you && !you.out ? you.x : 0)) * CAM_FOLLOW;
       const up = portrait ? TALL_UP : CAM_UP;
       const back = portrait ? TALL_BACK : CAM_BACK;
       wantPos.set(followX, up, side * (BACK + back));
       wantLook.set(followX * 0.6, 0.6, -side * CAM_LOOK);
-      // Glancing back: from over the centre line, looking at your own half.
+      // Glancing back: from over the center line, looking at your own half.
       glance += ((controls.glance ? 1 : 0) - glance) * (1 - Math.exp(-dt * 10));
       if (glance > 0.001) {
         glancePos.set(followX * 0.5, GLANCE_UP, -side * 2);

@@ -69,7 +69,7 @@ const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 /**
- * The Coming Soon ideas from GitHub's list of issues. Keeps only open issues labelled
+ * The Coming Soon ideas from GitHub's list of issues. Keeps only open issues labeled
  * `ticket:new-game` and written by the repo owner, because anyone can open an issue on a public
  * repo and a stranger's text must never show on the site. Leaves out games already built
  * (`built` holds their names and ids), and turns the rest into short plain text.

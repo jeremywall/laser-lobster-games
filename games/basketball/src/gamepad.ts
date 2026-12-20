@@ -7,7 +7,7 @@
  * - R2 (RT): shoot too, with the ball.
  * - ○ (B) or R1 (RB): pass with the ball, steal without.
  * - □ (X): spin move, with the ball.
- * - L1 (LB): on defence, switch to the teammate nearest the ball.
+ * - L1 (LB): on defense, switch to the teammate nearest the ball.
  * - Right stick: nudges the camera.
  *
  * Everything here works on plain numbers, so the tests can run it without a browser.

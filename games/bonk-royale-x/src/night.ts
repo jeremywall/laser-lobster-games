@@ -26,7 +26,7 @@ export const FIREFLY_HEIGHT: [number, number] = [0.5, 3];
 export const FIREFLY_SIZE = 0.7;
 /** Fireflies fade out between these distances from you. */
 export const FIREFLY_FADE: [number, number] = [60, 110];
-/** Their colour: a soft yellow-green. X: a little brighter than white at the middle, so it blooms. */
+/** Their color: a soft yellow-green. X: a little brighter than white at the middle, so it blooms. */
 export const FIREFLY_COLOR = 0xc8ff6a;
 export const FIREFLY_BRIGHT = 1.6;
 /** The glow each cluster makes on the ground: how wide, how bright, and out to how far it's drawn. */
@@ -120,18 +120,18 @@ export interface Fireflies {
 export function createFireflies(arena: Arena): Fireflies {
   const s = scene();
   const random = seeded(arena.seed + 21);
-  const centres: { x: number; y: number; z: number }[] = [];
-  for (let tries = 0; centres.length < FIREFLY_CLUSTERS && tries < FIREFLY_CLUSTERS * 20; tries++) {
+  const centers: { x: number; y: number; z: number }[] = [];
+  for (let tries = 0; centers.length < FIREFLY_CLUSTERS && tries < FIREFLY_CLUSTERS * 20; tries++) {
     const x = (random() * 2 - 1) * (HALF - 12);
     const z = (random() * 2 - 1) * (HALF - 12);
     if (!isFree(arena, x, z, 1.5)) continue;
-    centres.push({ x, y: groundAt(arena, x, z), z });
+    centers.push({ x, y: groundAt(arena, x, z), z });
   }
 
   // The fireflies: each drifts round its home and blinks, all worked out on the graphics card.
   const homes: number[] = [];
   const seeds: number[] = [];
-  for (const c of centres) {
+  for (const c of centers) {
     for (let i = 0; i < FIREFLIES_EACH; i++) {
       const a = random() * Math.PI * 2;
       const out = Math.sqrt(random()) * FIREFLY_SPREAD;
@@ -165,11 +165,11 @@ export function createFireflies(arena: Arena): Fireflies {
   // The glow they make on the ground under each cluster, tilted to lie on the hills.
   const poolLook = shine('firefly glow', 0xffffff, { additive: true, fog: false });
   poolLook.albedoTexture = glowTexture();
-  const pools = new Copies(shapes.plane(POOL_SIZE, POOL_SIZE).rotateX(-Math.PI / 2).mesh('firefly glow', poolLook), centres.length, true);
+  const pools = new Copies(shapes.plane(POOL_SIZE, POOL_SIZE).rotateX(-Math.PI / 2).mesh('firefly glow', poolLook), centers.length, true);
   const up = new Vector3(0, 1, 0);
   const turn = new Quaternion();
   const size = new Vector3(1, 1, 1);
-  centres.forEach((c, i) => {
+  centers.forEach((c, i) => {
     const normal = new Vector3(groundAt(arena, c.x - 1, c.z) - groundAt(arena, c.x + 1, c.z), 2, groundAt(arena, c.x, c.z - 1) - groundAt(arena, c.x, c.z + 1)).normalize();
     Quaternion.FromUnitVectorsToRef(up, normal, turn);
     pools.set(i, Matrix.Compose(size, turn, new Vector3(c.x, c.y + 0.12, c.z)));
@@ -189,13 +189,13 @@ export function createFireflies(arena: Arena): Fireflies {
       look.setFloat('time', time);
       look.setFloat('strength', dark);
       look.setFloat('pixels', pixels);
-      centres.forEach((c, i) => {
+      centers.forEach((c, i) => {
         const far = Math.hypot(c.x - viewer.x, c.z - viewer.z);
         const fade = far > POOL_RANGE ? 0 : 1 - far / POOL_RANGE;
         const pulse = 0.8 + 0.2 * Math.sin(time * 0.9 + i * 1.7);
         pools.color(i, glow.scale(POOL_STRENGTH * dark * fade * pulse));
       });
-      pools.done(centres.length);
+      pools.done(centers.length);
     },
   };
 }

@@ -211,7 +211,7 @@ export function createWorld(netDetail: number): World {
     return p;
   });
 
-  // A couple of beach umbrellas and a bench by the near side, for colour.
+  // A couple of beach umbrellas and a bench by the near side, for color.
   const umbrella = (x: number, z: number, color: number) => {
     const u = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), paint(0xffffff, 0.5));

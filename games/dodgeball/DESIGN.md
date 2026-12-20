@@ -41,7 +41,7 @@ in the game. It's an original game, not based on any existing dodgeball game or 
   bots, then bots the game makes (Zippy, Bounce, Ace…), until both teams are full.
 - **Looks:** every player is a cartoon person like Bonk Royale's (googly eyes, a big grin, one of
   six silly hats and six skin tones, picked by their place in the roster), in gym kit: a T-shirt in
-  Red or Blue and dark shorts. Their own lobby colour is the trim, so you can tell people apart:
+  Red or Blue and dark shorts. Their own lobby color is the trim, so you can tell people apart:
   the hat, a stripe across the shirt, wristbands and sock stripes. Names float over everyone but
   you; you have a pulsing yellow ring at your feet.
 - **Winners** are the people on the team that wins the match (`winnerIds`).

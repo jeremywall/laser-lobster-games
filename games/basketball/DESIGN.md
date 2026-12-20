@@ -26,7 +26,7 @@ working name, to be renamed later.
   can't hand-pick teams yet.
 - **Looks:** every player is a cartoon person like Bonk Royale's (googly eyes, a big grin, one of
   five hairdos and six skin tones, picked by their place in the roster), in their team's kit: a
-  sleeveless jersey and baggy shorts in Red or Blue. Their own lobby colour is the trim, so you
+  sleeveless jersey and baggy shorts in Red or Blue. Their own lobby color is the trim, so you
   can tell people apart: the jersey's collar, chest stripe and number, the shorts' side stripes,
   a headband, wristbands and the stripes on their sneakers. Names float over everyone but you;
   you have a pulsing yellow ring at your feet.
@@ -37,7 +37,7 @@ working name, to be renamed later.
 | Phase | How long | What happens |
 |---|---|---|
 | `ready` | 3 s (`READY_SECONDS`) | The teams line up facing each other across half court, the camera sweeps down from high over the court, and the banner counts 3, 2, 1, "Tip-off!" |
-| `play` | 3 minutes of game clock (`PLAY_SECONDS`; 30 s as a test option) | Half-court basketball. The tip-off is a ball tossed up at the centre for anyone to grab (jumping gets it sooner). |
+| `play` | 3 minutes of game clock (`PLAY_SECONDS`; 30 s as a test option) | Half-court basketball. The tip-off is a ball tossed up at the center for anyone to grab (jumping gets it sooner). |
 | `overtime` | 1 minute (`OVERTIME_SECONDS`), only if tied | The teams line up again for 2 s (`OVERTIME_LINEUP_SECONDS`), then another tip-off. Still tied at the end: **sudden death**, with no clock ("Next basket wins"), and the next basket ends it. |
 | `done` | 7 s (`DONE_SECONDS`) | The final score, the winning team, and awards, then back to the lobby. |
 
@@ -116,7 +116,7 @@ up you face the hoop and move at a quarter of your speed.
   it up. Whoever lost it can't grab it back for 0.5 s.
 - **Spin move:** with the ball, a 0.5 s spin at 1.35× speed that can't be stolen from, then 1.6 s
   before the next.
-- **Switch:** on defence, a person can take over the bot teammate nearest the ball (a bot then
+- **Switch:** on defense, a person can take over the bot teammate nearest the ball (a bot then
   plays their old player). Only bots' players can be switched to.
 - **Loose balls** are picked up within 0.8, or caught in the air as they come down (from 45%
   through the flight) by anyone whose hands reach.
@@ -143,9 +143,9 @@ Every control works on keyboard, controller and touch (the table of all games is
 | With the ball: shoot (hold, let go at the top) | Space or J | ✕ (A) or R2 (RT) | Shoot button |
 | With the ball: pass | K or E | ○ (B) or R1 (RB) | Pass button |
 | With the ball: spin | L | □ (X) | Quick flick on the joystick (60 px within 0.13 s) |
-| On defence: steal | K or E | ○ (B) or R1 (RB) | Steal button |
-| On defence: jump and block | Space or J | ✕ (A) | Jump button |
-| On defence: switch | Q | L1 (LB) | — |
+| On defense: steal | K or E | ○ (B) or R1 (RB) | Steal button |
+| On defense: jump and block | Space or J | ✕ (A) | Jump button |
+| On defense: switch | Q | L1 (LB) | — |
 | Look around a bit | Mouse position over the game | Right stick | — |
 
 - R2 only shoots: without the ball it does nothing.
@@ -169,9 +169,9 @@ jumps at shooters (15–45%).
   lays it up at the end; shoots when open by 1.2 or more (threes by its own keenness); passes to
   the most open teammate, or to a **person on its team who's open** (no defender within 2.5);
   and shoots anyway when it's held the ball a while or the shot clock is under 2.2 s.
-- **Off the ball on offence:** spots up round the arc (alternating with mid-range spots in 3v3
+- **Off the ball on offense:** spots up round the arc (alternating with mid-range spots in 3v3
   and 4v4), and now and then cuts to the rim.
-- **On defence:** man-to-man (each guards the opponent in the same place in their team). On the
+- **On defense:** man-to-man (each guards the opponent in the same place in their team). On the
   ball: 1.3 in front, between them and the hoop, swiping now and then, and jumping to meet a
   shooter's release (a bit early or late). Off the ball: 1.5 off their player toward the hoop,
   shading to the ball. When a pass goes up, 20% of the time they step into its lane.
@@ -204,7 +204,7 @@ arrives.
 | `READY_SECONDS` / `PLAY_SECONDS` / `SHORT_PLAY_SECONDS` / `OVERTIME_SECONDS` / `OVERTIME_LINEUP_SECONDS` / `DONE_SECONDS` | 3 / 180 / 30 / 60 / 2 / 7 s | `src/shared.ts` |
 | `SHOT_CLOCK` | 12 s | `src/shared.ts` |
 | Court: `HALF_WIDTH` / `HALF_LENGTH` / `HOOP` / `RIM_Y` / `RIM_RADIUS` / `ARC` | 7.5 / 14 / (0, 1.6) / 3.05 / 0.3 / 6.2 | `src/shared.ts` |
-| `TOP_OF_KEY` / `CENTRE` / `LINEUP_Z` | (0, 9) / (0, 11) / 12.4 | `src/shared.ts` |
+| `TOP_OF_KEY` / `CENTER` / `LINEUP_Z` | (0, 9) / (0, 11) / 12.4 | `src/shared.ts` |
 | `BALL_RADIUS` / `BODY_RADIUS` | 0.2 / 0.45 | `src/shared.ts` |
 | `METER_PEAK` / `MAX_HOLD` / `METER_SPAN` / `DUNK_METER_SPAN` / `PERFECT_WINDOW` / `DUNK_PERFECT_WINDOW` | 0.6 / 1.5 / 0.42 / 0.8 / 0.06 / 0.15 s | `src/shared.ts` |
 | Shot odds: `DUNK_ODDS` / `LAYUP_ODDS` (`LAYUP_RANGE` 2.4) / `MID_ODDS` − `MID_DROP` / `THREE_ODDS` − `DEEP_DROP` | 0.92 / 0.78 / 0.62 − 0.035 a unit / 0.46 − 0.06 a unit | `src/shot.ts` |

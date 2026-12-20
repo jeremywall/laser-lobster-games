@@ -29,7 +29,7 @@ test('a head-on hit passes the speed across', () => {
   near(a.vx + b.vx, 10);
 });
 
-test('a glancing hit sends the struck ball along the line of centres, the striker off at a right angle', () => {
+test('a glancing hit sends the struck ball along the line of centers, the striker off at a right angle', () => {
   const angle = Math.PI / 6;
   const a = newBall(0, 0);
   const b = newBall(Math.cos(angle) * (BALL_RADIUS * 2 - 0.001), Math.sin(angle) * (BALL_RADIUS * 2 - 0.001));

@@ -5,7 +5,7 @@ import { BUTTON_NAMES } from './pad.ts';
 import { CAR, CONE, FIELD, MG, PLAYER, SNIPER, TARGET, World } from './world.ts';
 import './style.css';
 
-/** How many metres fit across the longer side of the screen, by what you're doing. */
+/** How many meters fit across the longer side of the screen, by what you're doing. */
 export const VIEW = { foot: 30, mgScope: 40, sniperScope: 64, car: 38, carPerSpeed: 0.6 };
 /** The longest a frame may count for, so a hidden tab doesn't fire a burst when it comes back. */
 const MAX_DT = 0.05;

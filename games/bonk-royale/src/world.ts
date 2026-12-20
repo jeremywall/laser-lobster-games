@@ -40,7 +40,7 @@ interface Wind {
 
 /**
  * High: makes a material's corners sway in the wind, the more the higher they are above where the
- * thing stands (from \`from\` to \`to\` up, before it's scaled). Neighbours sway together and gusts
+ * thing stands (from \`from\` to \`to\` up, before it's scaled). Neighbors sway together and gusts
  * roll across the map. Done on the graphics card, so it costs nothing on the main thread.
  */
 function sway(material: THREE.Material, wind: Wind, amount: number, from: number, to: number, key: string, lawn = false): void {
@@ -87,7 +87,7 @@ function byChunk<T>(list: readonly T[], where: (item: T) => [number, number]): T
   }
   return [...groups.values()];
 }
-const centreOf = (g: THREE.BufferGeometry): [number, number] => {
+const centerOf = (g: THREE.BufferGeometry): [number, number] => {
   g.computeBoundingBox();
   const c = g.boundingBox!.getCenter(new THREE.Vector3());
   return [c.x, c.z];
@@ -111,7 +111,7 @@ interface Part { positions: number[]; normals: number[]; colors: number[]; uvs: 
 /** Lifts every face drawn while it's set, for something standing on a hill. */
 let lift = 0;
 
-/** Collects flat faces into one mesh for each chunk, each face with its own colour. */
+/** Collects flat faces into one mesh for each chunk, each face with its own color. */
 class Faces {
   private parts = new Map<string, Part>();
   private color = new THREE.Color();
@@ -120,7 +120,7 @@ class Faces {
     this.color.set(color).multiplyScalar(shade);
   }
 
-  /** Corners go round anticlockwise seen from the front. `u` and `v` say how often a texture repeats. */
+  /** Corners go round counterclockwise seen from the front. `u` and `v` say how often a texture repeats. */
   quad(c: number[][], u = 1, v = 1) {
     const normal = new THREE.Vector3()
       .crossVectors(
@@ -252,7 +252,7 @@ function lumpy(geometry: THREE.BufferGeometry, amount: number, seed: number): TH
 const TO_SUN = new THREE.Vector3(55, 95, 35);
 
 /**
- * The Forest's nightfall (see nightfall.ts): the colours it fades through. Dark blue and cosy,
+ * The Forest's nightfall (see nightfall.ts): the colors it fades through. Dark blue and cosy,
  * never black, so everything can still be made out up close.
  */
 export const NIGHT = {
@@ -386,7 +386,7 @@ function createClouds(seed: number, lit: boolean): THREE.Mesh {
   }
   const mesh = new THREE.Mesh(
     mergeGeometries(puffs),
-    // Lit by the sun, so each puff has a bright top and a soft grey underside.
+    // Lit by the sun, so each puff has a bright top and a soft gray underside.
     new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x8d98a6, roughness: 1, fog: false }),
   );
   for (const g of puffs) g.dispose();
@@ -917,7 +917,7 @@ export function createWorld(arena: Arena, rung: number): World {
       material.dispose();
       continue;
     }
-    for (const group of byChunk(list, centreOf)) {
+    for (const group of byChunk(list, centerOf)) {
       const mesh = new THREE.Mesh(mergeGeometries(group.map(unindexed)), material);
       mesh.castShadow = mesh.receiveShadow = true;
       addPart(mesh);
@@ -1176,7 +1176,7 @@ export function createWorld(arena: Arena, rung: number): World {
     hemi.color.set(mood.horizon).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.3).lerp(tint.set(NIGHT.skyLight), dark);
     hemi.groundColor.set(mood.ground).lerp(tint.set(NIGHT.groundLight), dark);
     hemi.intensity = 0.55 + (NIGHT.skyLightStrength - 0.55) * dark;
-    // The clouds go pink at sunset, then dim to dark grey-blue.
+    // The clouds go pink at sunset, then dim to dark gray-blue.
     if (clouds) {
       const material = clouds.material as THREE.MeshStandardMaterial;
       material.color.setScalar(1 - 0.85 * dark).lerp(tint.set(NIGHT.sunsetHorizon), sunset * 0.35);

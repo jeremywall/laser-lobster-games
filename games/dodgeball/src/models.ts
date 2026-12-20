@@ -18,7 +18,7 @@ type Vec = [number, number, number];
 const along: Vec = [Math.PI / 2, 0, 0];
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
-/** Slightly glossy paint, shared between everything of the same colour. */
+/** Slightly glossy paint, shared between everything of the same color. */
 export function paint(color: THREE.ColorRepresentation, rough = 0.6, metal = 0, glow = 0): THREE.MeshStandardMaterial {
   const key = `${new THREE.Color(color).getHex()}/${rough}/${metal}/${glow}`;
   let material = materials.get(key);
@@ -111,7 +111,7 @@ function googlyEye(head: THREE.Object3D, x: number) {
   };
 }
 
-/** A silly hat in the player's own colour, different for each player. Returns something to call every frame. */
+/** A silly hat in the player's own color, different for each player. Returns something to call every frame. */
 function hat(head: THREE.Object3D, kind: number, trim: THREE.Material): (dt: number) => void {
   const white = paint(0xf6f3ea, 0.8);
   switch (kind % 6) {
@@ -176,7 +176,7 @@ function hat(head: THREE.Object3D, kind: number, trim: THREE.Material): (dt: num
 
 /**
  * A cartoon person about 1.8 tall, in their team's gym kit (a T-shirt in Red or Blue, dark shorts)
- * with their own colour as the trim: a hat, a stripe across the shirt, wristbands and sock
+ * with their own color as the trim: a hat, a stripe across the shirt, wristbands and sock
  * stripes. `look` picks their skin and hat.
  */
 export function createPerson(teamColor: string, trim: string, look: number): PersonModel {
@@ -196,7 +196,7 @@ export function createPerson(teamColor: string, trim: string, look: number): Per
     part(hip, capsule, skin, [0, -0.24, 0], [0.075, 0.2, 0.075]);
     const knee = pivot(hip, 0, -0.42, 0);
     part(knee, capsule, skin, [0, -0.2, 0], [0.065, 0.17, 0.065]);
-    // A tube sock with a stripe of their colour, and a sneaker.
+    // A tube sock with a stripe of their color, and a sneaker.
     part(knee, rod, paint(0xffffff, 0.8), [0, -0.3, 0], [0.07, 0.14, 0.07]);
     part(knee, rod, mine, [0, -0.27, 0], [0.072, 0.03, 0.072]);
     const ankle = pivot(knee, 0, -0.4, 0);
@@ -209,7 +209,7 @@ export function createPerson(teamColor: string, trim: string, look: number): Per
   const torso = pivot(whole, 0, 0.9, 0);
   part(torso, capsule, shorts, [0, 0.0, 0], [0.21, 0.1, 0.15]);
   for (const side of [-1, 1]) part(torso, rod, shorts, [side * 0.11, -0.12, 0], [0.1, 0.18, 0.1]);
-  // A T-shirt with a stripe of their colour across the chest.
+  // A T-shirt with a stripe of their color across the chest.
   part(torso, capsule, kit, [0, 0.32, 0], [0.22, 0.2, 0.155]);
   part(torso, cube, mine, [0, 0.38, 0.15], [0.34, 0.05, 0.02]);
   part(torso, rod, kit, [0, 0.52, 0], [0.11, 0.03, 0.09]);
