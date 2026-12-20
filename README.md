@@ -39,8 +39,8 @@ Every game here is dreamed up by a kid and built by Claude, and the site says so
 
 - **The home page** has a sticky-note banner under the title ("Every game here was dreamed up by
   a kid…", shorter on phones and short screens) linking to the About page. The lobby says
-  "Games by …" by the game browser's heading. Both, and the home page's footer, link to the About
-  page. The home page fits one screen with no scrolling, from a 360 x 640 phone (upright or
+  "Games by …" on the right of the game browser's heading's line (under it, still on the right,
+  where both don't fit). Both, and the home page's footer, link to the About page. The home page fits one screen with no scrolling, from a 360 x 640 phone (upright or
   sideways) to a big monitor: the rules in "The home page on smaller screens" in
   `apps/web/src/style.css` size it by the window's height as well as its width.
 - **The About page** is at `/about` (a path, since `#` is for lobby codes; the server serves the
