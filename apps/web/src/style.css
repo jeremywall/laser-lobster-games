@@ -417,8 +417,13 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   .home-forms { gap: 4px; }
 }
 
-/* The lobby's line by the game browser's heading. */
-.games-by { font-size: 0.95rem; }
+/* The lobby's game browser heading, with the "Games by" line on the same row at the right. Where
+   both don't fit, the line wraps under the heading, still at the right. */
+.games-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px;
+}
+.games-head h2 { min-width: 0; overflow-wrap: anywhere; }
+.games-by { font-size: 0.95rem; margin: 0 0 0 auto; text-align: right; }
 
 /* The About page */
 .about {
