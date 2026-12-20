@@ -3,6 +3,14 @@
 Multiplayer browser games for friends and family on home Wi-Fi. See README.md for how to run
 it and what's where.
 
+## Spelling
+
+Use American spelling everywhere you write: player-facing text in games and on the site, code
+comments, docs, issues, pull requests and commit messages. For example: center, color, gray,
+behavior, meter, favorite, practicing (not centre, colour, grey, behaviour, metre, favourite,
+practising). When you change text that uses a British spelling, fix it as you go. Existing code
+names (variables, functions, files) can keep their spelling unless you're changing them anyway.
+
 ## Game design docs
 
 Every game has a `DESIGN.md` in its folder (`games/<game>/DESIGN.md`). It documents the game:
