@@ -150,10 +150,10 @@ test('a fast ball heading straight in drops; fast and off-line, it rattles out o
 test('Sudden Pockets makes every pocket bigger', () => {
   pockets().forEach((p, i) => near(pockets(SUDDEN_SCALE)[i]!.r, p.r * SUDDEN_SCALE));
   // A ball resting just outside a normal pocket's mouth drops into a sudden one.
-  const p = pockets()[1]!;
+  const p = pockets().find((q) => q.side && q.z < 0)!;
   const ball = () => {
-    const b = newBall(p.x + 0.1, p.z + (p.r + 0.05) * -Math.sign(p.z));
-    b.vz = -Math.sign(p.z) * -0.4;
+    const b = newBall(p.x, p.z + p.r + 0.05);
+    b.vz = -0.4;
     return b;
   };
   const normal = ball();

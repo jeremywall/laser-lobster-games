@@ -5,7 +5,7 @@ import { awardsFor, Match, NORMAL, POWER_REACH, RESPAWN_CLEAR, testPicks, winner
 import { BALL_RADIUS, pockets, SUDDEN_SCALE, TABLE_H, TABLE_W } from '../src/physics.ts';
 import {
   COOLDOWN, CREDIT_SECONDS, DONE_SECONDS, GHOST_SECONDS, PLAY_SECONDS, READY_SECONDS, RESPAWN_SECONDS, SHOOT_SPEED,
-  SHORT_PLAY_SECONDS, SUDDEN_SECONDS, TICK_MS,
+  SHORT_PLAY_SECONDS, SUDDEN_SECONDS, TICK_MS, countdownText,
 } from '../src/shared.ts';
 
 /** The same "random" numbers every run. */
@@ -93,6 +93,12 @@ test('the countdown: each ball’s ready time is its last shot plus the cooldown
   assert.ok(Math.abs(a.readyAt - (view.t - 0.5) - COOLDOWN) < 1e-6);
   assert.equal(a.ready, false);
   assert.equal(b.ready, false);
+  // What every browser draws on top: 1.5, 1.0, 0.5, counting down.
+  assert.equal(countdownText(b.readyAt - view.t), '1.5');
+  assert.equal(countdownText(1.2), '1.5');
+  assert.equal(countdownText(0.9), '1.0');
+  assert.equal(countdownText(0.3), '0.5');
+  assert.equal(countdownText(0), '0.0');
 });
 
 test('a knock-in through a chain is credited to whoever started it', () => {

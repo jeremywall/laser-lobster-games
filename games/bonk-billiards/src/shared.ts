@@ -157,6 +157,11 @@ export function meterAt(held: number): number {
   return u < 0.5 ? u * 2 : 2 - u * 2;
 }
 
+/** The countdown on a ball: the seconds left, rounded up to the half second ("1.5", "1.0", "0.5"). */
+export function countdownText(left: number): string {
+  return (Math.ceil(left * 2 - 1e-6) / 2).toFixed(1);
+}
+
 /** The angle from a to b the short way round. */
 export function angleTo(a: number, b: number): number {
   return Math.atan2(Math.sin(b - a), Math.cos(b - a));

@@ -203,6 +203,9 @@ importers:
       '@lobster/basketball':
         specifier: workspace:*
         version: link:../../games/basketball
+      '@lobster/bonk-billiards':
+        specifier: workspace:*
+        version: link:../../games/bonk-billiards
       '@lobster/bonk-city':
         specifier: workspace:*
         version: link:../../games/bonk-city
@@ -269,6 +272,9 @@ importers:
       '@lobster/basketball':
         specifier: workspace:*
         version: link:../../games/basketball
+      '@lobster/bonk-billiards':
+        specifier: workspace:*
+        version: link:../../games/bonk-billiards
       '@lobster/bonk-city':
         specifier: workspace:*
         version: link:../../games/bonk-city
