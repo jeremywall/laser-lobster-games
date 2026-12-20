@@ -6,6 +6,8 @@ import { Home } from './Home.tsx';
 import { LobbyRoom } from './LobbyRoom.tsx';
 import { clearNotice, useConnection } from './connection.ts';
 import { ABOUT_PATH, usePath } from './route.tsx';
+// Voice chat belongs to the lobby, not the game: it runs for as long as you're in a lobby.
+import './voice.ts';
 
 export function App() {
   const connection = useConnection();

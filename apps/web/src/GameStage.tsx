@@ -9,6 +9,7 @@ import { counterShown, isToggleKey } from './fps.ts';
 import { FrameCounter, loadHidden, saveHidden } from './FrameCounter.tsx';
 import { pausePad } from './padPages.ts';
 import { EnvironmentBadge } from './version.tsx';
+import { MicLight } from './VoiceControls.tsx';
 
 interface Props {
   lobby: LobbySnapshot;
@@ -126,6 +127,7 @@ export function GameStage({ lobby, you, game }: Props) {
         </h1>
         {testTools && counter && <FrameCounter gameLine={gameLine} />}
         {testTools && <FrameCounterButton shown={counter} onToggle={toggleCounter} />}
+        <MicLight />
         {entry?.manifest.sound && <MuteButton />}
         {lobby.hostId === you && (
           <button className="button is-small" onClick={() => send({ type: 'endGame' })}>End game</button>

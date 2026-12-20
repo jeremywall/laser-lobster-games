@@ -50,6 +50,8 @@ export class Hub {
 
     if (!session.seat) return;
     const { lobby, playerId } = session.seat;
+    // Voice chat is beta only: with test tools off, the server refuses every voice message.
+    if (message.type.startsWith('voice') && !this.testTools) return;
     switch (message.type) {
       case 'leave':
         return lobby.leave(playerId);
@@ -67,6 +69,14 @@ export class Hub {
         return lobby.endGame(playerId);
       case 'action':
         return lobby.action(playerId, message.round, message.action);
+      case 'voiceSwitch':
+        return lobby.setVoice(playerId, message.on);
+      case 'voiceMe':
+        return lobby.voiceMe(playerId, message.listening, message.mic);
+      case 'voiceMute':
+        return lobby.voiceMute(playerId, message.playerId, message.muted);
+      case 'voiceSignal':
+        return lobby.voiceSignal(playerId, message.to, message.signal);
     }
   }
 

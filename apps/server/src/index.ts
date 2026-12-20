@@ -53,7 +53,8 @@ const http = createServer((req, res) => {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
   }
 });
-const wss = new WebSocketServer({ noServer: true, maxPayload: 4_096 });
+// Room for a voice chat offer (its SDP is a few kilobytes) as well as everything else.
+const wss = new WebSocketServer({ noServer: true, maxPayload: 16_384 });
 
 /** Stops other websites from opening connections with our players' browsers. */
 function isAllowedOrigin(req: IncomingMessage): boolean {

@@ -40,6 +40,8 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Input Test 2D](#input-test-2d)
 - [Input Test 3D](#input-test-3d)
 
+The site itself, beta only: [Voice chat (beta)](#voice-chat-beta).
+
 ## Basketball
 
 From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up is away from
@@ -325,3 +327,20 @@ once. The touch buttons show on touch screens, or on anything once a finger is u
 | Car: brake, then reverse | S or ↓ | L2 (LT) by how far | Left thumb down |
 | Car: handbrake | Space | ○ (B) | 🛑 (hold) |
 | Car: look round | — | Right stick | Mouse, or drag on the right half |
+
+## Voice chat (beta)
+
+Beta site only (test tools on). Voice works in the lobby and keeps playing during games; its
+controls are on the lobby page. From `apps/web/src/VoiceControls.tsx` and `voice.ts`.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Turn voice chat on or off for the lobby (host) | — | — | "🎙️ Voice chat: on/off" at the top of the lobby |
+| Turn your mic on or off | M (not while typing in a text box) | — | "🎙️ Mic off / Mic on" at the top of the lobby |
+| Mute a player just for you | — | — | 🔇 by their name |
+| Mute a player for everyone, or allow their mic again (host) | — | — | "Mute for all" / "Allow mic" by their name |
+
+- Voice is off for a new lobby until the host turns it on. Then everyone hears the others, and
+  each player's mic stays off until they turn it on, including after a reconnect or reload.
+- There's no controller button for voice, but the lobby's buttons can be pressed with ✕ (A)
+  like any other.
