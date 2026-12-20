@@ -9,6 +9,7 @@ import { GameBrowser, GameSearch } from './GameBrowser.tsx';
 import { findGame } from './games.ts';
 import { ABOUT_PATH, Link } from './route.tsx';
 import { BuildFooter, EnvironmentBadge } from './version.tsx';
+import { VoiceButtons, VoiceStatus, VoiceTags, useMicKey } from './VoiceControls.tsx';
 
 function resultText({ gameId, winnerNames }: NonNullable<LobbySnapshot['lastResult']>): string {
   const name = findGame(gameId)?.manifest.name ?? 'the game';
@@ -72,6 +73,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
   const setBots = (count: number) => send({ type: 'bots', count });
   const [query, setQuery] = useState('');
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+  useMicKey();
 
   return (
     <main className="lobby">
@@ -89,11 +91,13 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
                 {lobby.locked ? 'Unlock lobby' : 'Lock lobby'}
               </button>
             )}
+            <VoiceButtons lobby={lobby} isHost={isHost} />
             <button className="button is-quiet" onClick={leaveLobby}>Leave</button>
           </div>
           <p className="hint" role="status">
             {lobby.locked ? '🔒 Locked. Nobody new can join.' : 'Only share this with friends you know.'}
           </p>
+          <VoiceStatus lobby={lobby} />
           <GameSearch query={query} onChange={setQuery} />
         </section>
 
@@ -146,6 +150,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
                   !p.connected && 'Away',
                 ].filter(Boolean).join(' · ')}
               </span>
+              <VoiceTags lobby={lobby} player={p} you={you} isHost={isHost} />
               {isHost && p.id !== you && (
                 <button className="kick" onClick={() => setRemoving({ id: p.id, name: p.name })} aria-label={`Remove ${p.name}`}>✕</button>
               )}

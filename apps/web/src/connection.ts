@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { RUDE_NAME } from '@lobster/protocol';
-import type { ClientMessage, ErrorCode, ServerMessage, LobbySnapshot } from '@lobster/protocol';
+import type { ClientMessage, ErrorCode, ServerMessage, LobbySnapshot, VoiceSignal } from '@lobster/protocol';
 
 /** Keeps one live link to the lobby server and holds the latest state. */
 
@@ -103,6 +103,8 @@ function receive(message: ServerMessage) {
     }
     case 'gameState':
       return set({ game: { round: message.round, state: message.state } });
+    case 'voiceSignal':
+      return voiceSignalHandler?.(message.from, message.signal);
     case 'left':
       return goHome({
         left: null,
@@ -133,14 +135,22 @@ export function leaveLobby() {
 
 export const clearNotice = () => set({ notice: null });
 
+/** Calls `fn` after every change. Returns a function that stops it. */
+export function subscribeConnection(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export const getConnection = (): ConnectionState => state;
+
+let voiceSignalHandler: ((from: string, signal: VoiceSignal) => void) | null = null;
+/** Where voice chat's setup messages from other players go (voice.ts). */
+export function onVoiceSignal(fn: (from: string, signal: VoiceSignal) => void): void {
+  voiceSignalHandler = fn;
+}
+
 export function useConnection(): ConnectionState {
-  return useSyncExternalStore(
-    (fn) => {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
-    },
-    () => state,
-  );
+  return useSyncExternalStore(subscribeConnection, getConnection);
 }
 
 if (seat) {
