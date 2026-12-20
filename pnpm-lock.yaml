@@ -227,6 +227,9 @@ importers:
       '@lobster/diner-rush':
         specifier: workspace:*
         version: link:../../games/diner-rush
+      '@lobster/dodgeball':
+        specifier: workspace:*
+        version: link:../../games/dodgeball
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -299,6 +302,9 @@ importers:
       '@lobster/diner-rush':
         specifier: workspace:*
         version: link:../../games/diner-rush
+      '@lobster/dodgeball':
+        specifier: workspace:*
+        version: link:../../games/dodgeball
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -450,6 +456,19 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+
+  games/dodgeball:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: ^0.187.0
+        version: 0.187.0
 
   games/iceberg-sumo:
     dependencies:
