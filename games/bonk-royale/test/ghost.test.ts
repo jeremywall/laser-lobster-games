@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groundAt } from '../src/arena.ts';
+import { groundAt, isFree, SHORE } from '../src/arena.ts';
 import type { Arena } from '../src/arena.ts';
 import { cuesFor } from '../src/cues.ts';
 import {
-  floatGhost, mayWatch, GHOST_DELAY, GHOST_HIGH, GHOST_LOW, GHOST_SPEED, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, slimeCharge, touches,
+  floatGhost, mayWatch, GHOST_DELAY, GHOST_HIGH, GHOST_LOW, GHOST_SEA, GHOST_SPEED, GIFT_ARMOR, GIFT_COOLDOWN, GIFT_HEAL, GIFT_ROOM, GIFT_RUSH,
+  GIFT_SHIELD, giftToast, SLIME_AGAIN, SLIME_COOLDOWN, slimeCharge, touches,
 } from '../src/ghost.ts';
+import { Bot } from '../src/bot.ts';
+import { SPRINT_LASTS } from '../src/sprint.ts';
 import { pickAwards, AWARD_LOOKS, newTally } from '../src/awards.ts';
 import { Match } from '../src/match.ts';
 import { HEIGHT, WALK_SPEED } from '../src/physics.ts';
-import { MAX_HP, PICKUPS } from '../src/shared.ts';
+import { MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS } from '../src/shared.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -173,7 +176,7 @@ test("players still in can't drop gifts", () => {
   assert.equal(match.drops.length, 0);
 });
 
-test('a gift falls to the ground below the ghost and gives anyone still in GIFT_HEAL health', () => {
+test('a gift falls to the ground below the ghost and gives anyone hurt GIFT_HEAL health', () => {
   const match = fight('a', 'b', 'c');
   put(match, 'a', 30, 30);
   haunt(match, 'a');
@@ -187,16 +190,193 @@ test('a gift falls to the ground below the ghost and gives anyone still in GIFT_
   assert.equal(match.view().drops.find((d) => d[0] === gift.id)![1], PICKUPS.indexOf('gift'));
   // The ghost itself can't take it.
   assert.ok(match.drops.includes(gift));
-  // Someone at full health leaves it, someone hurt takes it.
   const b = who(match, 'b');
-  put(match, 'b', 30, 30);
-  run(match, 0.1);
-  assert.ok(match.drops.includes(gift));
   b.hp = 50;
-  run(match, 0.1);
+  put(match, 'b', 30, 30);
+  match.tick();
   assert.equal(b.hp, 50 + GIFT_HEAL);
   assert.ok(!match.drops.includes(gift));
+  assert.deepEqual(match.view().opened, [['b', 'a', 0, 30, 0, 30]], 'everyone sees it open, from whom, with what');
   assert.ok(GIFT_HEAL < MAX_HP / 2);
+});
+
+/** Ghost 'a' drops a gift at (30, 30), and 'b' walks onto it. Returns what was inside. */
+function openGift(match: Match): number {
+  put(match, 'a', 30, 30);
+  haunt(match, 'a');
+  match.gift('a');
+  run(match, 1);
+  assert.equal(match.drops.filter((d) => d.kind === 'gift').length, 1);
+  put(match, 'b', 30, 30);
+  match.tick();
+  assert.equal(match.drops.filter((d) => d.kind === 'gift').length, 0, 'it always opens');
+  const opened = match.view().opened;
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0]![0], 'b');
+  assert.equal(opened[0]![1], 'a');
+  return opened[0]![2];
+}
+
+test('a gift holds what you need: health if hurt, then shield, then armor, then a sugar rush', () => {
+  // Hurt: health, even with shield and armor low.
+  let match = fight('a', 'b', 'c');
+  Object.assign(who(match, 'b'), { hp: 90, shield: 0, armor: 0 });
+  assert.equal(openGift(match), 0);
+  assert.equal(who(match, 'b').hp, MAX_HP);
+  // Full health: shield, counted in their gear.
+  match = fight('a', 'b', 'c');
+  Object.assign(who(match, 'b'), { hp: MAX_HP, shield: 10, armor: 0 });
+  assert.equal(openGift(match), 1);
+  assert.equal(who(match, 'b').shield, 10 + GIFT_SHIELD);
+  assert.equal(who(match, 'b').tally.gear, GIFT_SHIELD);
+  // Full health and shield: armor, topped up only to the most there is.
+  match = fight('a', 'b', 'c');
+  Object.assign(who(match, 'b'), { hp: MAX_HP, shield: MAX_SHIELD, armor: MAX_ARMOR - 5 });
+  assert.equal(openGift(match), 2);
+  assert.equal(who(match, 'b').armor, MAX_ARMOR);
+  assert.equal(who(match, 'b').tally.gear, 5);
+  // Full on everything: a sugar rush, with a full sprint bar.
+  match = fight('a', 'b', 'c');
+  const b = who(match, 'b');
+  Object.assign(b, { hp: MAX_HP, shield: MAX_SHIELD, armor: MAX_ARMOR });
+  b.sprint.bar = 0.2;
+  assert.equal(openGift(match), 3);
+  assert.equal(b.sprint.bar, 1);
+  assert.ok(Math.abs(match.view().players.find((p) => p.id === 'b')!.rush - (GIFT_RUSH - 0.05)) < 0.06);
+  // The ghost's Secret Santa count is still gifts dropped.
+  assert.equal(who(match, 'a').tally.gifts, 1);
+});
+
+test('the toast says what was inside and whose ghost it was from', () => {
+  assert.equal(giftToast(0, 'Alex'), `🎁 +${GIFT_HEAL} health, from Alex's ghost!`);
+  assert.equal(giftToast(1, 'Alex'), `🎁 +${GIFT_SHIELD} shield, from Alex's ghost!`);
+  assert.equal(giftToast(2, 'Alex'), `🎁 +${GIFT_ARMOR} armor, from Alex's ghost!`);
+  assert.equal(giftToast(3, 'Alex'), `🎁 Sugar rush! Free sprinting for ${GIFT_RUSH} s, from Alex's ghost!`);
+});
+
+test('a sugar rush makes sprinting free for GIFT_RUSH, then it costs again', () => {
+  const match = fight('a', 'b', 'c');
+  const b = who(match, 'b');
+  Object.assign(b, { hp: MAX_HP, shield: MAX_SHIELD, armor: MAX_ARMOR });
+  assert.equal(openGift(match), 3);
+  // Sprint forwards (yaw 0 faces +z) the whole time.
+  const sprint = (seconds: number) => {
+    for (let i = 0; i < Math.round(seconds * 20); i++) {
+      match.input('b', [0, 1], [0, 0], false, 0, 0, false, 0, true);
+      match.tick();
+    }
+  };
+  sprint(GIFT_RUSH - 0.2);
+  assert.ok(b.sprint.on, 'sprinting');
+  assert.equal(b.sprint.bar, 1, 'for free');
+  sprint(0.5);
+  assert.equal(match.view().players.find((p) => p.id === 'b')!.rush, 0, 'the rush is over');
+  sprint(1);
+  assert.ok(b.sprint.on);
+  assert.ok(b.sprint.bar < 1 - 0.9 / SPRINT_LASTS, `sprinting costs again (${b.sprint.bar})`);
+});
+
+test('a gift never stays unopened when someone still in walks over it', () => {
+  const match = fight('a', 'b', 'c');
+  Object.assign(who(match, 'b'), { hp: MAX_HP, shield: MAX_SHIELD, armor: MAX_ARMOR });
+  Object.assign(who(match, 'c'), { hp: MAX_HP, shield: MAX_SHIELD, armor: MAX_ARMOR });
+  put(match, 'a', 30, 30);
+  haunt(match, 'a');
+  for (let i = 0; i < 3; i++) {
+    match.gift('a');
+    run(match, 1);
+    put(match, i % 2 ? 'c' : 'b', 30, 30);
+    match.tick();
+    assert.equal(match.drops.filter((d) => d.kind === 'gift').length, 0);
+    put(match, 'b', 60, 60);
+    put(match, 'c', -60, -60);
+    run(match, GIFT_COOLDOWN);
+  }
+});
+
+test('a gift dropped above a building, roof or tree top falls through to the ground where people can reach it', () => {
+  const match = fight('a', 'b', 'c');
+  const arena = match.arena!;
+  arena.boxes = [{ x0: 20, x1: 40, z0: 20, z1: 40, h: 6, look: 'house', tint: 0 }];
+  arena.trees = [{ x: -30, z: -30, y: 0, size: 2, kind: 'round' }];
+  // Over the middle of the building: on the ground beside it.
+  put(match, 'a', 30, 30);
+  haunt(match, 'a');
+  steer(match, 'a', [0, 0], [0, 0], 1.5, 1);
+  match.gift('a');
+  run(match, 4);
+  let gift = match.drops.find((d) => d.kind === 'gift')!;
+  assert.ok(Math.abs(gift.y) < 0.01, `on the ground, not the roof (${gift.y})`);
+  assert.ok(isFree(arena, gift.x, gift.z, GIFT_ROOM), 'outside the building');
+  assert.ok(Math.hypot(gift.x - 30, gift.z - 30) < 20, 'near where it was dropped');
+  match.drops = [];
+  // Over a tree's crown, off its trunk: right below, on the ground.
+  const ghost = who(match, 'a');
+  Object.assign(ghost, { x: -32.5, z: -30, y: 13 });
+  run(match, GIFT_COOLDOWN);
+  match.gift('a');
+  run(match, 3);
+  gift = match.drops.find((d) => d.kind === 'gift')!;
+  assert.ok(Math.abs(gift.y) < 0.01 && Math.abs(gift.x + 32.5) < 0.01 && Math.abs(gift.z + 30) < 0.01, 'below the tree top');
+});
+
+test("on a real map, a gift dropped over a building's roof lands on the ground", () => {
+  const match = new Match(['a', 'b', 'c'], seeded(3));
+  match.useMap('suburbs', 7);
+  match.ufoAt = match.chickenAt = match.discoAt = match.lowGravityAt = Infinity;
+  while (match.phase !== 'play') match.tick();
+  const arena = match.arena!;
+  const house = arena.boxes.find((b) => b.roof)!;
+  assert.ok(house, 'the suburbs have houses');
+  const [x, z] = [(house.x0 + house.x1) / 2, (house.z0 + house.z1) / 2];
+  const a = who(match, 'a');
+  a.hp = 1;
+  match['hurt'](a, 5, 'zone', -1);
+  run(match, GHOST_DELAY + 0.1);
+  Object.assign(a, { x, z, y: house.h + 10 });
+  match.gift('a');
+  run(match, 4);
+  const gift = match.drops.find((d) => d.kind === 'gift')!;
+  assert.ok(Math.abs(gift.y - groundAt(arena, gift.x, gift.z)) < 0.01, `on the ground (${gift.y}), not the roof (${house.h})`);
+  assert.ok(isFree(arena, gift.x, gift.z, GIFT_ROOM));
+});
+
+test('a gift dropped over the sea lands on the nearest dry land', () => {
+  const match = new Match(['a', 'b', 'c'], seeded(4));
+  match.useMap('island', 7);
+  match.ufoAt = match.chickenAt = match.discoAt = match.lowGravityAt = Infinity;
+  while (match.phase !== 'play') match.tick();
+  const a = who(match, 'a');
+  a.hp = 1;
+  match['hurt'](a, 5, 'zone', -1);
+  run(match, GHOST_DELAY + 0.1);
+  Object.assign(a, { x: SHORE + GHOST_SEA - 1, z: 0, y: 5 });
+  match.gift('a');
+  run(match, 4);
+  const gift = match.drops.find((d) => d.kind === 'gift')!;
+  assert.ok(Math.hypot(gift.x, gift.z) <= SHORE, `on the island (${Math.hypot(gift.x, gift.z)})`);
+  assert.ok(Math.hypot(gift.x - (SHORE + GHOST_SEA), gift.z) < GHOST_SEA + 15, 'on the nearest shore');
+  assert.ok(Math.abs(gift.y - groundAt(match.arena!, gift.x, gift.z)) < 0.01);
+});
+
+test('a bot at full health goes for a gift nearby', () => {
+  const match = fight('a', 'bot', 'c');
+  const bot = new Bot('bot', seeded(5));
+  const b = who(match, 'bot');
+  Object.assign(b, { hp: MAX_HP, shield: MAX_SHIELD, armor: MAX_ARMOR });
+  put(match, 'bot', 0, 0);
+  put(match, 'c', 150, 150);
+  put(match, 'a', 0, 12);
+  haunt(match, 'a');
+  Object.assign(who(match, 'a'), { x: 0, z: 12 });
+  match.gift('a');
+  let opened = false;
+  for (let i = 0; i < 20 * 8 && !opened; i++) {
+    bot.think(match);
+    match.tick();
+    opened = match.view().opened.some(([by]) => by === 'bot');
+  }
+  assert.ok(opened, 'the bot walked over and opened it');
 });
 
 /** A match with ghost 'a' floating right on top of 'b', and 'c' and 'd' far away. */

@@ -43,6 +43,10 @@ const SIGHT = 75;
 export const sightOf = (match: Pick<Match, 'darkness'>) => sightIn(match.darkness(), SIGHT);
 /** It goes for pickups within this distance. */
 const LOOT_REACH = 60;
+/** A ghost's gift always does some good (see ghost.ts), so it's worth a short detour within this distance, whatever its health. */
+export const GIFT_DETOUR = 30;
+/** Under this much health it's badly hurt, and goes for a real health pack before a gift. */
+const BADLY_HURT = 50;
 /** It sidesteps alien lasers heading its way from this close, when it notices them. */
 const DODGE_REACH = 14;
 /** The share of lasers it notices. */
@@ -405,7 +409,10 @@ export class Bot {
     }
   }
 
-  /** The nearest pickup that would do it some good. */
+  /**
+   * The nearest pickup that would do it some good. A ghost's gift always would, within
+   * GIFT_DETOUR; when it's badly hurt, a real health pack comes first.
+   */
   private lootNear(match: Match, me: Fighter): Point | null {
     const arena = match.arena!;
     const wants = (kind: PickupKind) => {
@@ -414,11 +421,17 @@ export class Bot {
       if (kind === 'armor') return me.armor < MAX_ARMOR;
       return !hasWeapon(me.owned, WEAPONS.indexOf(kind));
     };
-    const options: Point[] = [
+    const options: (Point & { kind: PickupKind })[] = [
       ...arena.pickups.filter((p, i) => match.pickupBackAt[i]! <= match.now && wants(p.kind)),
-      ...match.drops.filter((d) => wants(d.kind)),
+      ...match.drops.filter((d) => d.kind !== 'gift' && wants(d.kind)),
     ];
-    return options.filter((p) => far(p, me) < LOOT_REACH).sort((a, b) => far(a, me) - far(b, me))[0] ?? null;
+    const reachable = options.filter((p) => far(p, me) < LOOT_REACH).sort((a, b) => far(a, me) - far(b, me));
+    const pack = me.hp < BADLY_HURT ? reachable.find((p) => p.kind === 'health') : undefined;
+    if (pack) return pack;
+    const gift = match.drops.filter((d) => d.kind === 'gift' && far(d, me) < GIFT_DETOUR).sort((a, b) => far(a, me) - far(b, me))[0];
+    const best = reachable[0];
+    if (gift && (!best || far(gift, me) <= far(best, me))) return gift;
+    return best ?? null;
   }
 
   /** The nearest magic mushroom of this kind (0 a cap, 1 a small one) within `reach`, while they're up. */
