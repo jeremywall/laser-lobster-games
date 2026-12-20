@@ -175,7 +175,7 @@ itself. There's no plans folder to keep in sync.
   - **Out of scope:** things left for later.
   - **Done when:** how to tell it's finished.
 
-  Talk things over in comments, but write each decision into the body.
+  Change the plan by editing the body, not by adding comments.
 - **The harness reads the body and every comment from people with write access.** Old comments
   that a later decision overturned can mislead it, so the body has the final word: anything in
   the comments that disagrees with the body is out of date.
