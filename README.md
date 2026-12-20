@@ -95,6 +95,32 @@ Which buttons do what in each game is in `docs/CONTROLS.md`.
 - Known issue: the lobby code can't be typed with the controller alone (no letter picker yet).
   An invite link fills it in.
 
+## Voice chat (beta only)
+
+On the beta site (`TEST_TOOLS=1`) friends in a lobby can talk. The host turns it on with
+"🎙️ Voice chat: on/off" (off for a new lobby, and turning it off ends everyone's voice). Then
+everyone hears the others, and each player turns on their own mic with the mic button or M; no
+mic is ever on by default, even after a reconnect or reload. Anyone can mute a player just for
+themselves (🔇 by their name), and the host can mute a player for everyone ("Mute for all"), which
+keeps their mic off until the host allows it. A 🎧 by a name means they can hear, 🎙️ that their
+mic is on, and 🗣️ that they're talking; "🎙️ Your mic is on" shows while yours is live. Voice keeps
+playing during games. Keys and buttons are in `docs/CONTROLS.md`.
+
+- **How it works:** WebRTC, browser to browser, as a full mesh (up to 7 connections each). Audio
+  never goes through our server, and nothing is recorded or stored. The lobby's WebSocket only
+  relays the setup messages (offer, answer, ICE candidates: `voiceSignal` in `packages/protocol`),
+  and only between players in the same lobby who both have voice on. Browsers find each other
+  with the STUN server `stun:stun.cloudflare.com:3478`; there's no TURN server, so a network that
+  blocks direct connections shows "Voice couldn't reach Sam" and everything else keeps working.
+- **The mic** is asked for with echo cancellation, noise suppression and auto gain on. If the
+  browser says no, the lobby says "Your browser said no to the mic. You can still listen." and
+  doesn't ask again until the page reloads. Mics need an https page (or localhost).
+- **On prod** there's no voice at all: the lobby's `voice` is `null` and the server ignores every
+  voice message.
+- **Where:** `apps/web/src/voice.ts` (connections, mic, talking lights), `VoiceControls.tsx` (the
+  buttons and lights), and the `Voice chat` part of `apps/server/src/lobby.ts`. Tests are in
+  `apps/server/test/voice.test.ts`.
+
 ## Add a game
 
 1. Copy `games/bubble-zap`, then change the name in `package.json` (and set its
@@ -136,7 +162,9 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 
 ## Keeping it safe for kids
 
-- No accounts, emails, chat, or public list of lobbies. A code is the only way in.
+- No accounts, emails, text chat, or public list of lobbies. A code is the only way in.
+- Voice chat is beta only, off until the host turns it on, and every mic is off until its player
+  turns it on. Nothing is recorded, and audio never goes through our server.
 - Wrong codes are rate limited, and hosts can lock a lobby or remove a player.
 - Rude nicknames are refused, by the home page and again by the server (`'rude-name'`), with
   "Let's pick a different nickname. Keep it friendly!" They're never changed or starred out.
