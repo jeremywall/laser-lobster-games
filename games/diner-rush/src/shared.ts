@@ -34,7 +34,7 @@ export const FOODS: Record<Food, FoodInfo> = {
   potato: { name: 'Potatoes', chop: true, cook: 'fryer' },
   sandwich: { name: 'Bread & cheese', chop: false, cook: 'griddle' },
   batter: { name: 'Batter', chop: false, cook: 'griddle' },
-  icecream: { name: 'Ice cream', chop: false, cook: 'blender' },
+  icecream: { name: 'Ice cream', chop: false, cook: 'blender', noPlate: true },
 };
 
 export type FoodState = 'raw' | 'chopped' | 'cooked' | 'burnt';

@@ -73,7 +73,8 @@ export class Match {
   madeAt = 0;
   now = 0;
   private phaseEnds = READY;
-  private nextTicket = 0;
+  /** When the next ticket comes in. */
+  nextTicket = 0;
   private ticketId = 0;
   private gap: number;
   /** When served plates come back. */
@@ -108,6 +109,8 @@ export class Match {
     if (!c) return;
     const length = Math.hypot(x, y);
     c.dir = length > 1 ? [x / length, y / length] : [x, y];
+    // Turn at once, so a grab straight after a turn reaches the new way.
+    if (this.phase === 'shift') c.facing = facingOf(x, y) ?? c.facing;
     c.using = use;
     c.heardAt = this.now;
   }
@@ -243,7 +246,8 @@ export class Match {
     if (this.phase === 'ready') {
       this.phase = 'shift';
       this.phaseEnds = this.now + SHIFT;
-      this.nextTicket = this.now;
+      this.addTicket();
+      this.nextTicket = this.now + this.gap;
     } else if (this.phase === 'shift') {
       this.phase = 'done';
       this.phaseEnds = this.now + DONE;

@@ -178,14 +178,15 @@ export function plan(match: Match, id: string, others: readonly Goal[]): Goal | 
     if (held.k === 'plate') {
       if (held.dirty) return go(of('sink'));
       if (wanted(held.parts)) return go(window);
-      const food = surfaces.filter((t) => !taken.has(t) && isReady(items[t]) && plateTakes(held.parts, items[t], menu)
+      const loose = surfaces.filter((t) => !taken.has(t) && isReady(items[t]) && plateTakes(held.parts, items[t], menu)
         && useful(addPart(held.parts, (items[t] as { f: Food }).f)));
-      return go(food) ?? putDown();
+      return go(loose) ?? putDown();
     }
     if (held.s === 'burnt') return go(of('trash'));
-    if (isReady(held)) {
-      if (FOODS[held.f].noPlate) return wanted([held.f]) ? go(window) : putDown();
-      return go(platesFor(held)) ?? putDown();
+    const food = held;
+    if (isReady(food)) {
+      if (FOODS[food.f].noPlate) return wanted([food.f]) ? go(window) : putDown();
+      return go(platesFor(food)) ?? putDown();
     }
     const info = FOODS[held.f];
     if (info.chop && held.s === 'raw') return go(of('board').filter((t) => !items[t] && free(t))) ?? putDown();
