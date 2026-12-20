@@ -98,12 +98,14 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
         </section>
 
         <section className="games" aria-labelledby="games-title">
-          <h2 id="games-title">
-            {lobby.game ? 'A game is going' : isHost ? 'Pick a game' : `${hostName} is picking a game`}
-          </h2>
-          <p className="games-by">
-            <Doodle kind="star" className="is-accent" /> Games by {DESIGNER} · <Link to={ABOUT_PATH}>About</Link>
-          </p>
+          <div className="games-head">
+            <h2 id="games-title">
+              {lobby.game ? 'A game is going' : isHost ? 'Pick a game' : `${hostName} is picking a game`}
+            </h2>
+            <p className="games-by">
+              <Doodle kind="star" className="is-accent" /> Games by {DESIGNER} · <Link to={ABOUT_PATH}>About</Link>
+            </p>
+          </div>
           {lobby.game && (
             <p>
               Your friends are playing {findGame(lobby.game.id)?.manifest.name}. You’ll be in the next one!
