@@ -2,7 +2,7 @@
 
 Fast, silly team dodgeball in 3D, in a bright school gym.
 
-Two teams, Red and Blue, face off across a centre line with soft red rubber balls everywhere. Hit
+Two teams, Red and Blue, face off across a center line with soft red rubber balls everywhere. Hit
 an opponent with a thrown ball before it bounces and they're out. Catch one thrown at you and the
 thrower is out instead, and your teammate who went out first comes back in. Duck, dive and dodge.
 Knock out the whole other team to win the round; the first team to win 3 rounds wins the match.
@@ -22,6 +22,10 @@ in the game. It's an original game, not based on any existing dodgeball game or 
   then the smallest size that fits.
 - **Too many people for the size picked:** Play is off with a hint like "6 people: pick 3v3 or
   4v4", and the server won't start it. There are **no spectators**: everyone in the lobby plays.
+- **Center line** is a game option too (issue #309), next to Team size, on every site:
+  **🧱 Wall: can't cross it (kid-friendly)**, the default, or **❌ Out: crossing it puts you out
+  (classic)**. See "The center line" below. The server reads `ctx.options.line` with `lineRule`
+  (`src/shared.ts`): anything but `out` (missing or unknown) is Wall.
 - **Teams** (`makeTeams` in `src/teams.ts`): people are spread across Red and Blue as evenly as
   can be, in lobby order (the first person is Red, the second Blue, and so on). Then the lobby's
   bots, then bots the game makes (Zippy, Bounce, Ace…), until both teams are full.
@@ -36,10 +40,10 @@ in the game. It's an original game, not based on any existing dodgeball game or 
 
 | Phase | How long | What happens |
 |---|---|---|
-| `ready` | 4 s (`READY_SECONDS`) | Teams line up at their back walls, six balls sit on the centre line, and the banner says "Round 1", then 3, 2, 1, "DODGEBALL!". Nobody can move. In round 1 the camera sweeps down from high over the gym. |
-| `play` | Until one team is all out, at most 90 s (`PLAY_SECONDS`; 20 s as a test option) | The round: everyone sprints for the balls, and for the opening rush the centre line is a wall (see below). |
+| `ready` | 4 s (`READY_SECONDS`) | Teams line up at their back walls, six balls sit on the center line, and the banner says "Round 1", then 3, 2, 1, "DODGEBALL!". Under the scoreboard, a note gives the line rule: "🧱 The center line is a wall" or "❌ Cross the center line and you're out". Nobody can move. In round 1 the camera sweeps down from high over the gym. |
+| `play` | Until one team is all out, at most 90 s (`PLAY_SECONDS`; 20 s as a test option) | The round: everyone sprints for the balls. On Wall the center line is a wall all round; on Out it's a wall for the opening rush (see below). |
 | `roundEnd` | 3 s (`ROUND_END_SECONDS`) | "Red wins round 2!": the winners still in jump and pump their fists, the losers slump, and the bench cheers. Then everyone resets for the next round. |
-| `done` | 8 s (`DONE_SECONDS`) | The match winner, and awards. Then back to the lobby. |
+| `done` | 8 s (`DONE_SECONDS`) | The match winner, and awards, and which line rule it was played with. Then back to the lobby. |
 
 - **Best of 5:** the first team to win 3 rounds (`ROUNDS_TO_WIN`) wins the match; a test option
   plays a single round. Every round starts with everyone back in and the balls back on the line.
@@ -54,15 +58,23 @@ in the game. It's an original game, not based on any existing dodgeball game or 
 ## Rules (`src/match.ts`)
 
 The court is 13 wide and 20 long (`HALF_WIDTH` 6.5, `BACK` 10): Red's half is z < 0, Blue's
-z > 0, and the centre line is z = 0. Low padded rails run round it (with nets above the side ones),
+z > 0, and the center line is z = 0. Low padded rails run round it (with nets above the side ones),
 and the balls bounce off them as walls.
 
-- **Your half:** you can't leave the gym (you stop at the rails), but after the opening rush
-  nothing stops you at the centre line. **Touching it or crossing it puts you out** (your middle
-  within 0.15 of it, `LINE_MARGIN`). As you get within 1.2 of it the line glows red to warn you
-  (`LINE_WARN`).
-- **The opening rush:** so the sprint for the balls doesn't put people out for overrunning the
-  line, at the start of every round's play the **centre line is a wall, not an out**. Everyone
+- **Your half:** you can't leave the gym (you stop at the rails). What the center line does is
+  the host's **Center line** option:
+- **🧱 Wall (the default):** the center line is a wall for the whole match, from the countdown to
+  the end. Everyone (people and bots) is stopped with their middle 0.2 from it (`RUSH_WALL`, the
+  opening rush's wall), sliding along it; dodge rolls stop there too. **Nobody is ever out for the
+  line**, and there's no opening rush: no rush note, no "Line's live!", no push-back. Balls fly
+  over it as normal, and balls on or just over the line can be picked up from your own side. The
+  low glowing fence (see the opening rush) stands along the line all match, and the red "too
+  close" glow never shows. Sudden death still closes in from the back walls.
+- **❌ Out (classic):** after the opening rush nothing stops you at the center line. **Touching it
+  or crossing it puts you out** (your middle within 0.15 of it, `LINE_MARGIN`). As you get within
+  1.2 of it the line glows red to warn you (`LINE_WARN`).
+- **The opening rush (Out only):** so the sprint for the balls doesn't put people out for overrunning the
+  line, at the start of every round's play on Out the **center line is a wall, not an out**. Everyone
   (people and bots) is stopped with their middle 0.2 from it (`RUSH_WALL`, just short of
   `LINE_MARGIN`), sliding along it like a wall; dodge rolls stop there too. Nobody is ever put out
   for the line during the rush, and balls on the line can still be picked up from your own side.
@@ -73,16 +85,16 @@ and the balls bounce off them as walls.
     to 0.5 from the line (`RUSH_CLEAR`) over 0.5 s (`RUSH_PUSH_SECONDS`), gently pushing back
     anyone standing against it, and only then does the line put people out again, so nobody is
     out just because the rush ended.
-  - **You can see it:** a low see-through glowing yellow fence stands along the centre line, with
+  - **You can see it:** a low see-through glowing yellow fence stands along the center line, with
     a small "🚧 No crossing during the rush" note under the scoreboard; the fence fades when the
     rush ends. The red "too close" glow is off while the line is a wall.
   - **Every round** has one, after a reset too. Sudden death doesn't re-rack the balls, so it
     has none. A round where no balls start on the line (the "start holding" test option with
     enough players) has none either.
-  - **The test option** "Opening rush: Off" brings back the old rule: the line counts from the
-    first moment.
+  - **The test option** "Opening rush: Off" brings back the old rule on Out: the line counts from
+    the first moment. It does nothing on Wall.
 - **Picking up:** walk over a dead ball: within 0.65 (`PICKUP_RANGE`, along the floor) and lower
-  than 0.8 (`PICKUP_HEIGHT`). One ball at a time. Balls on the centre line can be reached from
+  than 0.8 (`PICKUP_HEIGHT`). One ball at a time. Balls on the center line can be reached from
   either side without touching it.
 - **Hits:** a thrown ball is **live** until it touches the floor, a wall or anyone. A live ball
   hitting an opponent puts them out.
@@ -106,7 +118,7 @@ and the balls bounce off them as walls.
   cheer. They can't do anything.
 - **Time's up:** at 90 s the team with more players still in wins the round. **If it's tied,
   sudden death:** glowing walls close in from both back walls over 10 s (`SUDDEN_SECONDS`) to 3
-  from the centre line (`SUDDEN_DEPTH`) and stay there, pushing players and resting balls in with
+  from the center line (`SUDDEN_DEPTH`) and stay there, pushing players and resting balls in with
   them, and the first team to lose a player loses the round (a catch puts the thrower's team out).
   - **Nobody out at all** after 30 s of sudden death (`SUDDEN_MAX`; only if nobody throws, say with
     the "never throw" test option): the team with more knock-outs that round wins it, else a coin
@@ -182,7 +194,8 @@ camera.
 - **The touch buttons** show once you touch the screen (and hide when a key or controller is
   used). The Throw button turns red while you hold a ball. Out on the bench, they fade.
 - **Help text** during round 1's countdown and first seconds shows the controls for what you're
-  using.
+  using, then the line rule ("The center line is a wall: you can't cross it." or "Don't touch the
+  center line: you'd be out.").
 - Controllers: sticks ignore the middle 0.18 (`DEADZONE`), the right stick aims once pushed past
   0.35 (`AIM_PUSH`), triggers count past 0.3 (`TRIGGER`). Several pads on one device count as one.
 - Right click's menu is turned off over the game.
@@ -196,7 +209,8 @@ out of the way 25–70% of the time), catching (tries 12–40% of the time), how
 fastball (20–80%), and patience (how long it holds a ball before throwing).
 
 - **Fetching:** the nearest bot on a team (people count too) races for each free ball on its own
-  half or on the centre line, reaching for line balls from 0.42 back.
+  half or on the center line, reaching for line balls from 0.42 back on Out, and from right at the
+  wall on Wall.
 - **Throwing:** it steps up to 2–4 from the line, sidling side to side, and throws after 0.3–3 s
   (sooner when its team's stall clock is running down; and at once if stalling would drop it). Its
   target is close, busy (running, charging or throwing) or empty-handed opponents, with a dash of
@@ -205,12 +219,14 @@ fastball (20–80%), and patience (how long it holds a ball before throwing).
   when the ball arrives, sometimes too early and sometimes too late; sometimes a duck (for balls
   coming in high) or a dive away from where the ball will pass (and away from the rails); and
   sometimes nothing.
-- **Staying in bounds:** it never goes closer than 0.9 to the centre line (0.42 to reach a ball),
-  so it never crosses it. It gets the same wall in the opening rush, and never stands nearer the
-  line than the wall while it pushes people back.
+- **Staying in bounds:** on Out it never goes closer than 0.9 to the center line (0.42 to reach a
+  ball), so it never crosses it. It gets the same wall in the opening rush, and never stands nearer
+  the line than the wall while it pushes people back. On Wall it uses the line freely, going right
+  up to the wall.
 - **Never stuck:** with nothing to fetch it wanders its half, picking a new spot every 1–3 s.
 - **The "never throw" test option** turns throwing off; they still fetch, hold, dodge and catch.
-- In simulated matches (`test/match.test.ts`, `test/rush.test.ts`) bots finish every size of match with no line outs
+- In simulated matches (`test/match.test.ts`, `test/rush.test.ts`, `test/line.test.ts`) bots finish every size of
+  match, on both line rules, with no line outs
   and nobody standing still for 6 s; a 2v2 takes about 3 minutes with a handful of knock-outs and
   catches.
 
@@ -237,8 +253,8 @@ All made in code with the SDK's synth:
 |---|---|
 | Rounds | Best of 5, 1 round |
 | Round timer | 90 s, 20 s |
-| Bots | Normal, Never throw (for practising catches) |
-| Opening rush | Normal, Off (the line counts from the start) |
+| Bots | Normal, Never throw (for practicing catches) |
+| Opening rush | Normal, Off (on Out, the line counts from the start) |
 | Start holding a ball | No, Every player starts holding one (with at least 6 balls in all; extras on the line) |
 
 ## Graphics and quality levels (`src/quality.ts`)
@@ -246,15 +262,15 @@ All made in code with the SDK's synth:
 Three.js, all built from shapes and canvas pictures (`src/world.ts`, `src/models.ts`):
 
 - **The gym:** a shiny wooden floor with painted court lines (the sidelines and back lines, dashed
-  attack lines 3 from the middle, a centre circle, RED and BLUE in each half, and a thick red
-  centre line), low blue padded rails round the court with nets above the side ones, a bench for
+  attack lines 3 from the middle, a center circle, RED and BLUE in each half, and a thick red
+  center line), low blue padded rails round the court with nets above the side ones, a bench for
   each team, wooden bleachers of cheering cardboard cut-out fans that bounce when the crowd roars,
   banners ("GO RED!", "DUCK · DIVE · DODGE", "NO HEADSHOTS"…), and rows of bright ceiling lights.
 - **The balls:** bouncy red rubber, squashing and wobbling on every bounce, glowing when live (more
   for a fastball), with a dark spot under each. A cartoon "POW!" star pops on hits and deflections.
 - **Sudden death:** glowing yellow walls slide in from the back lines.
-- **The opening rush:** a low see-through glowing yellow fence along the centre line, fading out
-  when the rush ends.
+- **The center line's fence:** a low see-through glowing yellow fence along the center line, all
+  match on Wall, and on Out during the opening rush, fading out when it ends.
 
 Quality is Bonk Royale's and Bonk Golf's way (Dodgeball's own copy): a ladder of steps, Low, Medium,
 High and Auto (the default). A "Quality" button (or Share on a controller) goes round them; the
@@ -290,7 +306,7 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
 | `ROUNDS_TO_WIN` | 3 | `src/shared.ts` |
 | `SUDDEN_SECONDS` / `SUDDEN_DEPTH` / `SUDDEN_MAX` | 10 s / 3 / 30 s | `src/shared.ts` |
 | `STALL_WARN` / `STALL_GRACE` | 8 / 2 s | `src/shared.ts` |
-| Opening rush: `RUSH_SECONDS` / `RUSH_WALL` / `RUSH_OFF` / `RUSH_CLEAR` / `RUSH_PUSH_SECONDS` | 8 s / 0.2 / 0.3 / 0.5 / 0.5 s | `src/shared.ts` |
+| Opening rush: `RUSH_SECONDS` / `RUSH_WALL` (also the Wall rule's wall) / `RUSH_OFF` / `RUSH_CLEAR` / `RUSH_PUSH_SECONDS` | 8 s / 0.2 / 0.3 / 0.5 / 0.5 s | `src/shared.ts` |
 | Court: `HALF_WIDTH` / `BACK` / `LINE_MARGIN` / `BENCH_X` / `BALL_COUNT` | 6.5 / 10 / 0.15 / 7.8 / 6 | `src/shared.ts` |
 | Bodies: `BODY_RADIUS` / `HIT_RADIUS` / `STAND_HEIGHT` / `DUCK_HEIGHT` / `DIVE_HEIGHT` / `SHOULDER` | 0.35 / 0.3 / 1.8 / 1.15 / 0.75 / 0.78 | `src/shared.ts` |
 | Balls: `BALL_RADIUS` / `GRAVITY` / `FLOOR_BOUNCE` / `FLOOR_GRIP` / `WALL_BOUNCE` / `MIN_HOP` / `ROLL_FRICTION` / `MIN_ROLL` | 0.17 / 13 / 0.62 / 0.86 / 0.6 / 1.3 / 2.4 / 0.08 | `src/ball.ts` |
@@ -333,15 +349,17 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
   (`advance`) gets exactly the server's answer.
 - **Catch timing** uses the server's tick time for when the press arrived, with the 80 ms grace for
   lag (a hit ball sticks to the player that long before it counts).
-- **The opening rush** is in the state (`rush`, and `wall`: how close to the line players may
-  go, 0 when nothing stops them), so your browser stops you at the wall with the same
-  `stepMove` the server uses, and draws the fence.
+- **The line rule and the opening rush** are in the state (`line`, `rush`, and `wall`: how close
+  to the line players may go, 0 when nothing stops them; always `RUSH_WALL` on Wall), so your
+  browser stops you at the wall with the same `stepMove` the server uses, and draws the fence.
+  On Wall the line-out check never runs (`Match.line`).
 - **Events** (`events`, the last 16, counted by `n`) tell browsers what happened, for sounds,
   words and POW stars: throws, hits, catches, comebacks, line outs, stalling and so on.
 - **Browsers send** where they want to go and where they aim (`{ move: [x, z], aim }`, in court
   units and a yaw, or null), and presses: `throw` (down), `{ release: seconds, aim }`, `catch`,
   `{ press: 'dodge', dir }` (along x) and `{ duck: true/false }`.
-- **Game options:** `ctx.options.teamSize`, checked by the lobby server against the manifest.
+- **Game options:** `ctx.options.teamSize` and `ctx.options.line`, checked by the lobby server
+  against the manifest.
 
 ### Browser
 
@@ -364,10 +382,10 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
 - **Your own player** moves straight away with the same `stepMove` as the server (dodges too), and
   is pulled toward where the server has it (a little ahead, for the round trip), or snapped there
   if it's more than 2.5 off.
-- **Camera:** behind and above your own back line, looking across the centre line, so you can see
+- **Camera:** behind and above your own back line, looking across the center line, so you can see
   the whole other team, sliding a little across with you. On a tall (portrait) screen it goes
   higher and wider. Moves are worked out from where it looks, so up is always away from it.
-  Glancing back swings it up over the centre line to look at your own half. During round 1's
+  Glancing back swings it up over the center line to look at your own half. During round 1's
   countdown it sweeps down from high over the gym.
 - **People** (`createPerson` in `src/models.ts`) are Dodgeball's own copy of Bonk Royale's cartoon
   person (and its six silly hats: a sweatband and backwards cap, a propeller beanie, a party hat, a
@@ -415,3 +433,5 @@ quality.** The steps, from the bottom (dropped last) to the top (dropped first):
 - **The opening rush's fence and note** haven't been seen in a browser yet: check that the fence
   reads as "you can't cross" without hiding the balls on the line, and that the push-back as the
   rush ends feels gentle.
+- **The Wall rule** hasn't been seen in a browser yet either: check the countdown's line note,
+  the fence standing all match, and the line rule on the end screen.
