@@ -25,9 +25,9 @@ const LEAST_GRABBY = 0.12;
 const MOST_GRABBY = 0.4;
 /** How long it holds a ball before throwing, at the most (it's random each time, and shorter when stalling looms). */
 const MOST_HOLD = 3;
-/** Bots stay this far back from the centre line, except to reach a ball on it. */
+/** On the Out rule, bots stay this far back from the center line, except to reach a ball on it. */
 const LINE_GAP = 0.9;
-/** Reaching for a ball on the line, they stand this far back from it. */
+/** Reaching for a ball on the line on the Out rule, they stand this far back from it. */
 const REACH_GAP = 0.42;
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -87,7 +87,11 @@ export class Bot {
     const side = sideOf(me.team);
     let aim: number | null = null;
     /** Keeps a spot on our half: off the walls and back from the line by `gap`. */
-    const onOurHalf = (x: number, z: number, gap = LINE_GAP): [number, number] => {
+    // On the Wall rule the line can't put anyone out, so they go right up to the wall.
+    const walled = match.line === 'wall';
+    const lineGap = walled ? 0 : LINE_GAP;
+    const reachGap = walled ? 0 : REACH_GAP;
+    const onOurHalf = (x: number, z: number, gap = lineGap): [number, number] => {
       const back = match.backLimit - 0.6;
       // Never pressed against the opening rush's wall, which pushes back as the rush ends.
       const depth = Math.max(gap, match.wall, Math.min(back, z * side));
@@ -151,7 +155,7 @@ export class Bot {
     // --- Not holding: fetch the nearest free ball on our side, unless a teammate is nearer ---
     const ball = this.fetchTarget(match, me);
     if (ball) {
-      const [x, z] = onOurHalf(ball[0], ball[2], REACH_GAP);
+      const [x, z] = onOurHalf(ball[0], ball[2], reachGap);
       go(x, z, 0.05);
       return;
     }
@@ -188,7 +192,8 @@ export class Bot {
       if (ball.holder !== null || ball.stuck !== null || ball.live) continue;
       const at = posAt(ball.seg, match.time);
       // Ours, or close enough to the line to reach from our side.
-      if (at[2] * side < -(PICKUP_RANGE - REACH_GAP - 0.05)) continue;
+      const reach = Math.max(match.line === 'wall' ? 0 : REACH_GAP, match.wall);
+      if (at[2] * side < -(PICKUP_RANGE - reach - 0.05)) continue;
       if (at[1] > 1.2) continue;
       if (Math.abs(at[2]) > match.backLimit) continue;
       const d = Math.hypot(at[0] - me.x, at[2] - me.z);

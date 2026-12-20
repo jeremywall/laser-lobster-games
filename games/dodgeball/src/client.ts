@@ -148,8 +148,8 @@ export const game: ClientGame<State, Action> = {
     const banner = el('db-banner', hud);
     banner.setAttribute('role', 'status');
     const toast = el('db-toast', hud);
+    /** Under the scoreboard: the round's line rule during the countdown, and the opening rush on Out. */
     const rushNote = el('db-rush', hud);
-    rushNote.textContent = '🚧 No crossing during the rush';
     rushNote.hidden = true;
     const help = el('db-help', hud);
     const meter = el('db-meter', hud);
@@ -457,7 +457,7 @@ export const game: ClientGame<State, Action> = {
       timers.add(t);
     }
     let cheer = 0;
-    /** How far the opening-rush fence has faded in, 0 to 1. */
+    /** How far the center line's fence (the Wall rule, or the opening rush) has faded in, 0 to 1. */
     let fence = 0;
     function pow(at: Vec3) {
       const p = pows[nextPow++ % pows.length]!;
@@ -746,13 +746,15 @@ export const game: ClientGame<State, Action> = {
         if (p.life <= 0) p.sprite.visible = false;
       }
 
-      // The centre line glows as you get close (unless the opening rush has made it a wall, shown
-      // as a low glowing fence that fades away when the rush ends); the sudden-death walls close in.
-      const walled = state.wall > 0;
+      // The center line glows as you get close, unless it's a wall: on the Wall rule all match, or
+      // during the opening rush, shown as a low glowing fence (the rush's fades away when it ends).
+      // The sudden-death walls close in.
+      const walled = state.wall > 0 || state.line === 'wall';
       const near = self && !walled ? Math.max(0, 1 - (self.z * side - LINE_MARGIN) / LINE_WARN) : 0;
       world.lineGlow.position.z = 0;
       (world.lineGlow.material as THREE.MeshBasicMaterial).opacity = near * (0.5 + 0.4 * Math.sin(time * 12));
-      fence = state.rush && state.phase === 'play' ? Math.min(1, fence + dt * 4) : Math.max(0, fence - dt * 1.5);
+      const fenced = state.line === 'wall' || (state.rush && state.phase === 'play');
+      fence = fenced ? Math.min(1, fence + dt * 4) : Math.max(0, fence - dt * 1.5);
       world.rushFence.visible = fence > 0;
       world.rushFenceMat.opacity = fence * (0.28 + 0.07 * Math.sin(time * 3));
       for (const [i, c] of world.closers.entries()) {
@@ -840,6 +842,20 @@ export const game: ClientGame<State, Action> = {
       return 'WASD moves, the mouse aims. Click or Space: throw (hold for a fastball). Right click or E: catch. Shift: dodge. C: duck. Q: look behind.';
     }
 
+    /** Helps along the bottom: the controls, then the line rule. */
+    function helpLine(state: State): string {
+      const controlsHelp = helpText(state);
+      if (!controlsHelp) return '';
+      return `${controlsHelp} ${state.line === 'wall' ? "The center line is a wall: you can't cross it." : "Don't touch the center line: you'd be out."}`;
+    }
+
+    /** The round's line rule, shown under the scoreboard during the countdown. */
+    function lineNote(state: State): string {
+      if (state.phase === 'ready') return state.line === 'wall' ? '🧱 The center line is a wall' : "❌ Cross the center line and you're out";
+      if (state.phase === 'play' && state.rush) return '🚧 No crossing during the rush';
+      return '';
+    }
+
     function showDone(state: State) {
       done.hidden = false;
       done.replaceChildren();
@@ -856,6 +872,9 @@ export const game: ClientGame<State, Action> = {
         who.style.color = state.roster.find((r) => r.id === a.who)?.color ?? '#fff';
         el('db-award-detail', li, 'span').textContent = a.detail;
       }
+      el('db-done-rule', done, 'p').textContent = state.line === 'wall'
+        ? '🧱 Played with the center line as a wall'
+        : '❌ Played with crossing the center line out';
     }
 
     function showTeam(t: { box: HTMLElement; pips: HTMLElement; stars: HTMLElement }, team: Team, state: State, view: PlayerView[]) {
@@ -916,8 +935,10 @@ export const game: ClientGame<State, Action> = {
         if (state.phase === 'ready') text = state.clock > 3 ? `Round ${state.round}` : state.clock > 0.1 ? String(Math.ceil(state.clock)) : 'DODGEBALL!';
         else if (now < bannerUntil) text = bannerText;
         setText(banner, text);
-        setText(help, helpText(state));
-        rushNote.hidden = !(state.rush && state.phase === 'play');
+        setText(help, helpLine(state));
+        const note = lineNote(state);
+        setText(rushNote, note);
+        rushNote.hidden = note === '';
 
         // Touch buttons.
         const you = mine(state);

@@ -3,7 +3,7 @@ import { Pace } from '@lobster/game-sdk/pace';
 import { Bot } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
-import { SHORT_PLAY_SECONDS, TICK_MS } from './shared.ts';
+import { lineRule, SHORT_PLAY_SECONDS, TICK_MS } from './shared.ts';
 import { teamSize } from './teams.ts';
 
 /** Windows timers fire no closer than about 15.6 ms anyway. */
@@ -21,6 +21,7 @@ export const game: ServerGame = {
       botsThrow: ctx.testOptions.bots !== 'noThrow',
       startHolding: ctx.testOptions.holding === 'yes',
       rush: ctx.testOptions.rush !== 'off',
+      line: lineRule(ctx.options.line),
     });
     // Every player has a bot ready, which plays whenever nobody steers it.
     const bots = match.bodies.map((b) => new Bot(b.id));
