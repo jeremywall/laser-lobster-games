@@ -18,7 +18,7 @@ export type Cue =
   | 'kraken' | 'krakenSleep' | 'emerge' | 'slam' | 'retreat'
   | 'chickens' | 'cluck' | 'bawk' | 'crack' | 'feathers'
   | 'zoo' | 'zooOver' | 'bump' | 'spooked'
-  | 'ghost' | 'gift' | 'slime' | 'slimed' | 'slimeReady'
+  | 'ghost' | 'gift' | 'tada' | 'slime' | 'slimed' | 'slimeReady'
   | 'award'
   | 'dance'
   | 'footstep' | 'winded' | 'slide';
@@ -174,6 +174,8 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (mine.ghost && !old.ghost) cues.add('ghost');
   const nearWho = (id: string) => after.players.some((p) => p.id === id && near(p.x, p.z));
   if (after.gifts.some((who) => who === me || nearWho(who))) cues.add('gift');
+  // A gift popping open plays a "ta-da", for whoever opened it, the ghost who dropped it, and anyone near.
+  if (after.opened.some(([who, from, , x, , z]) => who === me || from === me || near(x, z))) cues.add('tada');
   if (after.slimes.some(([by]) => by === me)) cues.add('slime');
   if (after.slimes.some(([, on]) => on === me || nearWho(on))) cues.add('slimed');
   // Someone starting a dance plays a little tune, for them and anyone near.

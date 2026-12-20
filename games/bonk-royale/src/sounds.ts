@@ -329,6 +329,13 @@ export function createSounds(audio: GameAudio): Sounds {
     ghost: () => spooky(260, 520, 1.1, 0.16),
     /** A ghost drops a gift: a sparkly little chime. */
     gift: () => tune([1047, 1319, 1568, 2093], 0.06, 0.12, 'triangle'),
+    /** A gift pops open: a sparkly "ta-da", a quick pickup note then a bright held chord, and a shimmer. */
+    tada() {
+      tone({ wave: 'square', from: 784, at: 0, lasts: 0.09, volume: 0.07 });
+      for (const note of [1047, 1319, 1568]) tone({ wave: 'triangle', from: note, at: 0.12, lasts: 0.55, volume: 0.09 });
+      tune([2093, 2637, 3136, 2637, 3136], 0.04, 0.1, 'sine');
+      noise(6000, 12000, 0.35, 0.04);
+    },
     /** Your ghost slimes someone: a happy little whoosh that swoops up. */
     slime() {
       noise(600, 2600, 0.28, 0.16);
