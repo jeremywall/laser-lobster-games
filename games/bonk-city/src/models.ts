@@ -11,7 +11,7 @@ const ball = new THREE.SphereGeometry(1, 16, 12);
 const cube = new THREE.BoxGeometry(1, 1, 1);
 const rod = new THREE.CylinderGeometry(1, 1, 1, 8);
 const wheel = new THREE.CylinderGeometry(1, 1, 1, 16).rotateZ(Math.PI / 2);
-const tyre = new THREE.TorusGeometry(0.36, 0.13, 8, 18).rotateY(Math.PI / 2);
+const tire = new THREE.TorusGeometry(0.36, 0.13, 8, 18).rotateY(Math.PI / 2);
 const smile = new THREE.TorusGeometry(1, 0.2, 6, 12, Math.PI).rotateZ(Math.PI);
 
 type Vec = [number, number, number];
@@ -48,7 +48,7 @@ export interface Pose {
 
 export interface PersonModel { group: THREE.Group; pose(p: Pose): void }
 
-/** `look` picks their skin and hair. Give an `allOver` colour to make a statue instead. */
+/** `look` picks their skin and hair. Give an `allOver` color to make a statue instead. */
 export function createPerson(color: string | number, look: number, allOver?: number): PersonModel {
   const group = new THREE.Group();
   const shade = (own: THREE.ColorRepresentation) => paint(allOver ?? own);
@@ -135,7 +135,7 @@ export function createBike(color: string | number = 0xff4f4f): BikeModel {
   const metal = paint(0xcfd6dd);
   const wheels = [0.78, -0.72].map((z) => {
     const hub = pivot(group, 0, 0.49, z);
-    part(hub, tyre, black, [0, 0, 0], [1, 1, 1]);
+    part(hub, tire, black, [0, 0, 0], [1, 1, 1]);
     for (const turn of [0, 1, 2]) part(hub, cube, metal, [0, 0, 0], [0.04, 0.62, 0.05], [(turn * Math.PI) / 3, 0, 0]);
     return hub;
   });

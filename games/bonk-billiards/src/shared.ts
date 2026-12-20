@@ -20,8 +20,17 @@ export const COOLDOWN = 1.5;
 export const SHOOT_SPEED = 0.6;
 /** A full-power shot leaves at this speed, in units a second. */
 export const MAX_SPEED = 18;
-/** A power-meter swing up and back down takes this long, so full power is half of it. */
-export const METER_SECONDS = 1.0;
+/** Held, the power meter fills from empty to full in this long, steadily, then stays full. */
+export const METER_FILL = 1.2;
+/**
+ * A shot that reaches the server just before the ball is ready is held and taken the moment it
+ * is, if the cooldown has at most this long left...
+ */
+export const READY_MARGIN = 0.15;
+/** ...and the ball is slower than this many times `SHOOT_SPEED`. */
+export const READY_SPEED_MARGIN = 1.5;
+/** A held shot whose ball still isn't ready after this long is dropped, and the browser told. */
+export const HOLD_SHOT_MOST = 1;
 
 // --- Scoring and respawns ---
 /** A knock-in is credited to whoever hit that ball within this long. */
@@ -90,7 +99,9 @@ export interface PowerView {
 }
 
 export type EventKind =
-  | 'shot' | 'clack' | 'cushion' | 'pocket' | 'rattle' | 'knock' | 'own' | 'respawn' | 'power' | 'sudden' | 'break';
+  | 'shot' | 'clack' | 'cushion' | 'pocket' | 'rattle' | 'knock' | 'own' | 'respawn' | 'power' | 'sudden' | 'break'
+  /** A shot the server couldn't take: the ball wasn't ready (only its owner is told). */
+  | 'missed';
 
 /** Something that happened, for sounds and effects. Kept for a moment so nobody misses it. */
 export interface GameEvent {
@@ -153,15 +164,17 @@ export type Action =
 
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-/** The power meter: up from 0 to 1 and back down, over and over, while held. */
+/**
+ * The power meter after being held `held` seconds: it fills from 0 to 1 steadily over
+ * `METER_FILL`, then stays at 1. Holding longer never makes it weaker.
+ */
 export function meterAt(held: number): number {
-  const u = (held / METER_SECONDS) % 1;
-  return u < 0.5 ? u * 2 : 2 - u * 2;
+  return clamp(held / METER_FILL, 0, 1);
 }
 
-/** How long the meter must be held to reach `power` (0 to 1): it fills in half a swing. */
-export function chargeSeconds(power: number): number {
-  return clamp(power, 0, 1) * METER_SECONDS / 2;
+/** How long the meter must be held to reach `power` (0 to 1). */
+export function holdFor(power: number): number {
+  return clamp(power, 0, 1) * METER_FILL;
 }
 
 /** The countdown on a ball: the seconds left, rounded up to the half second ("1.5", "1.0", "0.5"). */

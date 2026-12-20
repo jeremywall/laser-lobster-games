@@ -3,7 +3,7 @@ import { speedFor, stepMove, turnToward } from './physics.ts';
 import type { Mover } from './physics.ts';
 import { makeChance, timing } from './shot.ts';
 import {
-  BALL_RADIUS, beyondArc, CENTRE, distToHoop, DONE_SECONDS, flightAt, HALF_LENGTH, HALF_WIDTH, HOOP, inBounds,
+  BALL_RADIUS, beyondArc, CENTER, distToHoop, DONE_SECONDS, flightAt, HALF_LENGTH, HALF_WIDTH, HOOP, inBounds,
   LINEUP_Z, BODY_RADIUS, MAX_HOLD, OVERTIME_LINEUP_SECONDS, OVERTIME_SECONDS, PLAY_SECONDS, READY_SECONDS,
   RIM_RADIUS, RIM_Y, SHOT_CLOCK, TICK_S, TOP_OF_KEY,
 } from './shared.ts';
@@ -115,7 +115,7 @@ export class Match {
   score: [number, number] = [0, 0];
   readonly roster: RosterEntry[];
   readonly hoopers: Hooper[];
-  ball: BallView = { holder: null, flight: null, x: CENTRE.x, z: CENTRE.z, restAt: 0, reserved: null };
+  ball: BallView = { holder: null, flight: null, x: CENTER.x, z: CENTER.z, restAt: 0, reserved: null };
   /** Nobody can pick it up: it's just gone in, or we're lining up. */
   dead = true;
   /** Who touched it last, for out of bounds. */
@@ -285,7 +285,7 @@ export class Match {
     this.event('spin', { who: l.id });
   }
 
-  /** On defence, a person takes over the bot teammate nearest the ball, and a bot takes their player. */
+  /** On defense, a person takes over the bot teammate nearest the ball, and a bot takes their player. */
   switchTo(playerId: string): void {
     const me = this.controlled(playerId);
     if (!me || !this.active || me.team === this.offense) return;
@@ -529,7 +529,7 @@ export class Match {
         this.setAct(l, 'none');
       });
     }
-    this.ball = { holder: null, flight: null, x: CENTRE.x, z: CENTRE.z, restAt: this.time, reserved: null };
+    this.ball = { holder: null, flight: null, x: CENTER.x, z: CENTER.z, restAt: this.time, reserved: null };
     this.dead = true;
     this.inbound = null;
     this.shot = null;
@@ -539,7 +539,7 @@ export class Match {
     this.dead = false;
     this.lastTouch = null;
     this.shotClock = SHOT_CLOCK;
-    this.loose([CENTRE.x, 1.2, CENTRE.z], [CENTRE.x, CENTRE.z], 1.3, 3.2);
+    this.loose([CENTER.x, 1.2, CENTER.z], [CENTER.x, CENTER.z], 1.3, 3.2);
     this.event('tipoff');
   }
 

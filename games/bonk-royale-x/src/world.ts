@@ -40,7 +40,7 @@ const clock = { value: 0 };
 
 /**
  * Makes a material's corners sway in the wind, the more the higher they are above where the thing
- * stands (from `from` to `to` up, before it's scaled). Neighbours sway together and gusts roll
+ * stands (from `from` to `to` up, before it's scaled). Neighbors sway together and gusts roll
  * across the map. Done on the graphics card, so it costs nothing on the main thread.
  */
 class Sway extends MaterialPluginBase {
@@ -113,7 +113,7 @@ const CAR = [0xc8372d, 0x2f6fb5, 0xe8e8e8, 0x2b2b2b, 0xd9b23a, 0x3c8a5a, 0x8a8f9
 /** Lifts every face drawn while it's set, for something standing on a hill. */
 let lift = 0;
 
-/** Collects flat faces into one mesh for each chunk, each face with its own colour. */
+/** Collects flat faces into one mesh for each chunk, each face with its own color. */
 class Faces {
   private parts = new Map<string, Geo>();
   private color = new Color3(1, 1, 1);
@@ -122,7 +122,7 @@ class Faces {
     this.color = lin(color).scale(shade);
   }
 
-  /** Corners go round anticlockwise seen from the front. `u` and `v` say how often a texture repeats. */
+  /** Corners go round counterclockwise seen from the front. `u` and `v` say how often a texture repeats. */
   quad(c: number[][], u = 1, v = 1) {
     const [a, b, d] = [c[0]!, c[1]!, c[2]!];
     const e1 = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
@@ -247,7 +247,7 @@ const ringedCone = (radius: number, height: number, sides: number, rings: number
 export const TO_SUN = new Vector3(55, 95, 35);
 
 /**
- * The Forest's nightfall (see nightfall.ts): the colours it fades through. Dark blue and cosy,
+ * The Forest's nightfall (see nightfall.ts): the colors it fades through. Dark blue and cosy,
  * never black, so everything can still be made out up close.
  */
 export const NIGHT = {
@@ -261,7 +261,7 @@ export const NIGHT = {
   fogNear: 22, fogFar: 135,
   /** The moon's light, which takes over from the sun, and the orange of the low sun at sunset. */
   moon: 0x9db4ff, moonStrength: 0.6, sunset: 0xff9a55,
-  /** The moon's soft haze in the sky, where the sun was, as a share of the moon's colour. */
+  /** The moon's soft haze in the sky, where the sun was, as a share of the moon's color. */
   moonHaze: 0.12,
   /** The light from the night sky all round, from above and from the ground. */
   skyLight: 0x6378c4, groundLight: 0x1c2446, skyLightStrength: 0.9,
@@ -269,7 +269,7 @@ export const NIGHT = {
   shine: 0.25,
 };
 
-/** The sky's colour in every direction, worked out per pixel on the graphics card. */
+/** The sky's color in every direction, worked out per pixel on the graphics card. */
 const SKY_VERTEX = `
   precision highp float;
   attribute vec3 position;
@@ -345,7 +345,7 @@ function createClouds(random: () => number, parent: TransformNode): Mesh {
         .translate(cx + (k - 3.5) * size * 0.45 + random() * 6, cy + random() * size * 0.3, cz + (random() - 0.5) * size));
     }
   }
-  // Lit by the sun, so each puff has a bright top and a soft grey underside.
+  // Lit by the sun, so each puff has a bright top and a soft gray underside.
   const material = pbr('clouds', { color: 0xffffff, rough: 1, emissive: 0x8d98a6, fog: false });
   return Geo.merge(puffs).mesh('clouds', material, parent);
 }
@@ -357,7 +357,7 @@ function surfaceMaterial(surface: Surface, rough = 0.95): PBRMaterial {
   const m = pbr('surface', { rough });
   m.albedoTexture = surface.map;
   if (surface.rough) {
-    // The roughness map's grey scales how rough each spot is.
+    // The roughness map's gray scales how rough each spot is.
     m.metallicTexture = surface.rough;
     m.useRoughnessFromMetallicTextureAlpha = false;
     m.useRoughnessFromMetallicTextureGreen = true;
@@ -828,7 +828,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   ];
   for (const [list, material] of merged) {
     if (list.length === 0) continue;
-    for (const group of byChunk(list, (g) => g.centre())) addPart(caster(Geo.merge(group).mesh('merged', material, world)));
+    for (const group of byChunk(list, (g) => g.center())) addPart(caster(Geo.merge(group).mesh('merged', material, world)));
   }
 
   // --- Trees, thin instances per part ---
@@ -1026,7 +1026,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     hemi.diffuse = mixed(mood.horizon, NIGHT.sunsetHorizon, sunset * 0.3, NIGHT.skyLight, dark);
     hemi.groundColor = Color3.Lerp(lin(mood.ground), lin(NIGHT.groundLight), dark);
     hemi.intensity = 0.5 + (NIGHT.skyLightStrength - 0.5) * dark;
-    // The clouds go pink at sunset, then dim to dark grey-blue.
+    // The clouds go pink at sunset, then dim to dark gray-blue.
     if (clouds) {
       const look = clouds.material as PBRMaterial;
       look.albedoColor = Color3.Lerp(Color3.White().scale(1 - 0.85 * dark), lin(NIGHT.sunsetHorizon), sunset * 0.35);

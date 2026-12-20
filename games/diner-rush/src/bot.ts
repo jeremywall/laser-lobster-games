@@ -63,7 +63,7 @@ export class Bot {
       return;
     }
     if (d > 0) {
-      // Step to the neighbouring tile that's closer, aiming for its middle.
+      // Step to the neighboring tile that's closer, aiming for its middle.
       let best = here;
       for (const [dx, dy] of DIRS) {
         const next = tileOf(k, colOf(k, here) + dx, rowOf(k, here) + dy);

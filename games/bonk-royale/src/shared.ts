@@ -49,7 +49,7 @@ export function spreadOf(spec: WeaponSpec, aiming: boolean): number {
 export const ROCKET_SPEED = 45;
 export const BLAST_RADIUS = 5.5;
 
-/** A 'gift' is the small health pack a ghost drops (see ghost.ts). Only ghosts leave them. */
+/** A 'gift' is the surprise a ghost drops (see ghost.ts): it always opens. Only ghosts leave them. */
 export type PickupKind = 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift';
 export const PICKUPS: PickupKind[] = ['shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift'];
 /** How much a health, shield, or armor pickup gives. */
@@ -133,6 +133,8 @@ export interface PlayerView {
   size: number;
   /** While tiny or giant, seconds until it wears off; 0 otherwise. */
   sizeLeft: number;
+  /** In a sugar rush from a ghost's gift, seconds left of free sprinting; 0 otherwise (see ghost.ts). */
+  rush: number;
 }
 
 export interface Zone {
@@ -315,6 +317,11 @@ export interface State {
   slimes: [string, string][];
   /** Ghosts that dropped a gift this tick. */
   gifts: string[];
+  /**
+   * Gifts opened this tick: [who opened it, the ghost who dropped it, what was inside (see
+   * GiftKind in ghost.ts), x, y, z]. It bursts into confetti there.
+   */
+  opened: [string, string, number, number, number, number][];
   /** Dances that started this tick: [who, dance]. Everyone near hears a little tune and sees a burst of music notes. */
   dances: [string, number][];
   /** The round's funny awards, once it's `done` (see awards.ts); empty before then. */

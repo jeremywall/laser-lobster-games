@@ -35,7 +35,7 @@ function ellipse(g: CanvasRenderingContext2D, x: number, y: number, rx: number, 
   g.fill();
 }
 
-/** A kitten's head, centred on (x, y), about `r` across from the middle. */
+/** A kitten's head, centered on (x, y), about `r` across from the middle. */
 function head(g: CanvasRenderingContext2D, x: number, y: number, r: number, look: KittenLook, mood: Mood) {
   const coat = COATS[look];
   g.save();

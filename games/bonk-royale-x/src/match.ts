@@ -45,7 +45,9 @@ import {
 } from './mushrooms.ts';
 import type { Shroom, Size } from './mushrooms.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
-import { floatGhost, GHOST_DELAY, ghostStart, GIFT_COOLDOWN, GIFT_HEAL, SLIME_AGAIN, SLIME_COOLDOWN, touches } from './ghost.ts';
+import {
+  floatGhost, GHOST_DELAY, ghostStart, GIFT_ARMOR, GIFT_COOLDOWN, GIFT_HEAL, GIFT_RUSH, GIFT_SHIELD, giftFor, giftSpot, SLIME_AGAIN, SLIME_COOLDOWN, touches,
+} from './ghost.ts';
 import { newTally, pickAwards } from './awards.ts';
 import type { Award, Tally } from './awards.ts';
 import { newSprint, SPRINT_PACE, stepSprint } from './sprint.ts';
@@ -158,6 +160,8 @@ export interface Fighter extends Body, Flight {
   /** Tiny or giant from a magic mushroom (see mushrooms.ts), or 0, and until when. */
   size: Size;
   sizeUntil: number;
+  /** Until when a ghost's gift's sugar rush makes their sprinting free (see ghost.ts). */
+  rushUntil: number;
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -166,6 +170,8 @@ export interface Drop {
   id: number; kind: PickupKind; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number;
   /** Being washed along by the tsunami. */
   washed?: boolean;
+  /** A ghost's gift: the ghost who dropped it. It falls through roofs and tree tops to the ground. */
+  from?: string;
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -359,6 +365,8 @@ export class Match {
   private gifts: string[] = [];
   /** Gifts dropped since the last tick, which go out with the next one. */
   private gifted: string[] = [];
+  /** Gifts opened this tick: [who, the ghost who dropped it, what was inside, x, y, z]. */
+  private opened: [string, string, number, number, number, number][] = [];
   /** Dances started since the last tick, which go out with the next one. */
   private danced: [string, number][] = [];
   private dances: [string, number][] = [];
@@ -381,7 +389,7 @@ export class Match {
       hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
-      wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0,
+      wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -420,15 +428,20 @@ export class Match {
     if (p?.alive) p.jump = true;
   }
 
-  /** A ghost drops a gift of health right below it. One every GIFT_COOLDOWN. */
+  /** A ghost drops a gift below it. One every GIFT_COOLDOWN. */
   gift(id: string): void {
     const p = this.find(id);
     if (!p?.ghost || this.phase !== 'play' || this.now < p.giftAt - 1e-6) return;
     p.giftAt = this.now + GIFT_COOLDOWN;
     this.gifted.push(id);
     p.tally.gifts++;
-    // It falls to the ground, or a roof, below.
-    this.drops.push({ id: this.nextId++, kind: 'gift', x: p.x, y: p.y, z: p.z, vx: 0, vy: 0, vz: 0, until: this.now + DROP_LASTS });
+    // It falls through any roof or tree top to the ground below, or to the nearest open spot on
+    // dry land if that's inside a building or out at sea, so someone can always reach it.
+    const spot = giftSpot(this.arena!, p.x, p.z);
+    this.drops.push({
+      id: this.nextId++, kind: 'gift', x: spot.x, y: Math.max(p.y, groundAt(this.arena!, spot.x, spot.z)), z: spot.z, vx: 0, vy: 0, vz: 0,
+      until: this.now + DROP_LASTS, from: id,
+    });
   }
 
   /**
@@ -505,6 +518,7 @@ export class Match {
     this.slimes = [];
     this.gifts = this.gifted;
     this.gifted = [];
+    this.opened = [];
     this.dances = this.danced;
     this.danced = [];
 
@@ -679,7 +693,7 @@ export class Match {
       }, DT);
       let sprinting = false;
       if (glide) holdSprint(p.sprint, want);
-      else sprinting = stepSprint(p.sprint, want, blocked, move, p.yaw, DT);
+      else sprinting = stepSprint(p.sprint, want, blocked, move, p.yaw, DT, this.now < p.rushUntil - 1e-6);
       const pace = sprinting ? SPRINT_PACE : p.aiming ? AIM_WALK : 1;
       // Tiny and giant both go a bit faster (see mushrooms.ts).
       const [wx, wz] = glide ?? (listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0]);
@@ -1094,11 +1108,13 @@ export class Match {
     const arena = this.arena!;
     const gravity = this.gravity();
     for (const d of this.drops) {
-      if (d.vy === 0 && d.vx === 0 && d.vz === 0 && floorAt(arena, d.x, d.z, d.y) >= d.y - 0.01) continue;
+      // A ghost's gift falls through roofs and tree tops to the ground.
+      const floorOf = () => (d.from === undefined ? floorAt(arena, d.x, d.z, d.y) : groundAt(arena, d.x, d.z));
+      if (d.vy === 0 && d.vx === 0 && d.vz === 0 && floorOf() >= d.y - 0.01) continue;
       d.x += d.vx * DT;
       d.z += d.vz * DT;
       pushOut(arena, d, 0.3);
-      const floor = floorAt(arena, d.x, d.z, d.y);
+      const floor = floorOf();
       d.vy -= GRAVITY * gravity * DT;
       d.y += d.vy * DT;
       if (d.y > floor) continue;
@@ -1710,6 +1726,7 @@ export class Match {
     p.alive = false;
     p.size = 0;
     p.sizeUntil = 0;
+    p.rushUntil = 0;
     p.dance = 0;
     p.washed = 0;
     p.slide = newSlide();
@@ -1762,12 +1779,12 @@ export class Match {
       r = next = after;
     }
     // The middle slides toward where it ends up as the circle shrinks, so each circle fits inside the last.
-    const centre = (radius: number) => {
+    const center = (radius: number) => {
       const share = 1 - radius / ZONE_START;
       return { x: this.zoneEnd.x * share, z: this.zoneEnd.z * share };
     };
-    const now = centre(r);
-    const then = centre(next);
+    const now = center(r);
+    const then = center(next);
     return { x: now.x, z: now.z, r, nx: then.x, nz: then.z, nr: next, shrinking, wait, hurts };
   }
 
@@ -1808,16 +1825,38 @@ export class Match {
         if (this.pickupBackAt[i]! > this.now || !near(spot.x, spot.y, spot.z) || !this.take(p, spot.kind)) return;
         this.pickupBackAt[i] = this.now + PICKUP_BACK_AFTER;
       });
-      this.drops = this.drops.filter((d) => !(near(d.x, d.y, d.z) && this.take(p, d.kind)));
+      this.drops = this.drops.filter((d) => !(near(d.x, d.y, d.z) && (d.kind === 'gift' ? this.openGift(p, d) : this.take(p, d.kind))));
       if (this.chest && near(this.chest.x, groundAt(arena, this.chest.x, this.chest.z), this.chest.z)) this.openChest(p);
     }
+  }
+
+  /** Opens a ghost's gift: it always opens, with whatever they need most (see giftFor in ghost.ts). */
+  private openGift(p: Fighter, d: Drop): true {
+    const inside = giftFor(p, MAX_HP, MAX_SHIELD, MAX_ARMOR);
+    if (inside === 0) {
+      p.hp = Math.min(MAX_HP, p.hp + GIFT_HEAL);
+    } else if (inside === 1) {
+      p.tally.gear += Math.min(MAX_SHIELD, p.shield + GIFT_SHIELD) - p.shield;
+      p.shield = Math.min(MAX_SHIELD, p.shield + GIFT_SHIELD);
+    } else if (inside === 2) {
+      p.tally.gear += Math.min(MAX_ARMOR, p.armor + GIFT_ARMOR) - p.armor;
+      p.armor = Math.min(MAX_ARMOR, p.armor + GIFT_ARMOR);
+    } else {
+      // A sugar rush: a full sprint bar, and free sprinting for a while.
+      p.sprint.bar = 1;
+      p.sprint.spent = false;
+      p.sprint.rest = 0;
+      p.rushUntil = this.now + GIFT_RUSH;
+    }
+    this.opened.push([p.id, d.from ?? '', inside, round(d.x), round(d.y), round(d.z)]);
+    return true;
   }
 
   /** Uses a pickup, if it would do any good. */
   private take(p: Fighter, kind: PickupKind): boolean {
     if (kind === 'health' || kind === 'gift') {
       if (p.hp >= MAX_HP) return false;
-      p.hp = Math.min(MAX_HP, p.hp + (kind === 'gift' ? GIFT_HEAL : BOOST.health));
+      p.hp = Math.min(MAX_HP, p.hp + BOOST.health);
     } else if (kind === 'shield') {
       if (p.shield >= MAX_SHIELD) return false;
       p.tally.gear += Math.min(MAX_SHIELD, p.shield + BOOST.shield) - p.shield;
@@ -1888,6 +1927,7 @@ export class Match {
         sliding: p.alive && p.slide.on,
         size: p.size,
         sizeLeft: p.size ? round(Math.max(0, p.sizeUntil - this.now)) : 0,
+        rush: p.alive ? round(Math.max(0, p.rushUntil - this.now)) : 0,
       })),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
@@ -1952,6 +1992,7 @@ export class Match {
       puffs: this.puffs,
       slimes: this.slimes,
       gifts: this.gifts,
+      opened: this.opened,
       // Only dances still going: one stopped in the same tick it started isn't worth a tune.
       dances: this.dances.filter(([id, dance]) => this.find(id)?.dance === dance),
       awards: this.phase === 'done' ? this.awards : [],

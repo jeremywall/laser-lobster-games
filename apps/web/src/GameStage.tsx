@@ -87,12 +87,12 @@ export function GameStage({ lobby, you, game }: Props) {
   }, [testTools]);
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     let instance: MountedGame<unknown> | null = null;
     (async () => {
       if (!entry) throw new Error(`Unknown game "${id}"`);
       const module = await entry.load();
-      if (cancelled) return;
+      if (canceled) return;
       instance = module.game.mount({
         root: rootRef.current!,
         me: you,
@@ -104,10 +104,10 @@ export function GameStage({ lobby, you, game }: Props) {
       setMounted(instance);
     })().catch((error) => {
       console.error(error);
-      if (!cancelled) setFailed(true);
+      if (!canceled) setFailed(true);
     });
     return () => {
-      cancelled = true;
+      canceled = true;
       instance?.destroy();
     };
   }, []);

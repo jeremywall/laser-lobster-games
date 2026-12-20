@@ -23,6 +23,7 @@ The games players see first:
 - [Bonk Billiards](#bonk-billiards)
 - [Bonk Golf](#bonk-golf)
 - [Bonk Royale and Bonk Royale X](#bonk-royale-and-bonk-royale-x)
+- [Dodgeball](#dodgeball)
 - [Itty Bitty Kitty Dungeon](#itty-bitty-kitty-dungeon)
 - [Laser Dodge](#laser-dodge)
 - [Paint Party](#paint-party)
@@ -42,7 +43,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 ## Basketball
 
 From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up is away from
-the camera. The same button does different things with the ball and without it (on defence), and
+the camera. The same button does different things with the ball and without it (on defense), and
 the touch buttons change their names to match. The touch buttons show once you touch the screen
 and hide if you press a key or use a controller.
 
@@ -53,9 +54,9 @@ and hide if you press a key or use a controller.
 | With the ball: shoot (hold, let go at the meter's top) | Space or J | ✕ (A) or R2 (RT) | Shoot button |
 | With the ball: pass (to the teammate you face, else the nearest) | K or E | ○ (B) or R1 (RB) | Pass button |
 | With the ball: spin move | L | □ (X) | A quick flick on the joystick |
-| On defence: steal (a swipe of the hand) | K or E | ○ (B) or R1 (RB) | Steal button |
-| On defence: jump and block | Space or J | ✕ (A) | Jump button |
-| On defence: switch to the bot teammate nearest the ball | Q | L1 (LB) | — |
+| On defense: steal (a swipe of the hand) | K or E | ○ (B) or R1 (RB) | Steal button |
+| On defense: jump and block | Space or J | ✕ (A) | Jump button |
+| On defense: switch to the bot teammate nearest the ball | Q | L1 (LB) | — |
 | Look around a bit | Mouse: where the pointer is on the game | Right stick | — |
 | Quality: Auto, Low, Medium, High | — | — | "Quality" button, top left (bottom middle on touch) |
 
@@ -63,15 +64,16 @@ and hide if you press a key or use a controller.
 
 From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You can shoot once your ball's
 cooldown is over and it's nearly stopped. You can aim while you wait, and start holding the power
-meter too (it swings, dimmed): it keeps going when your ball is ready, and shoots when you let go
-then. Let go before it's ready and nothing happens. With the mouse, keys or a controller, a line
-that just misses or grazes another ball is nudged towards a cleaner hit; the slingshot shoots just
+meter too (it fills, dimmed). Let go before your ball is ready and the shot waits, with a ✓ on your
+ball's countdown, and goes the moment it's ready, along your aim then. With the mouse, keys or a controller, a line
+that just misses or grazes another ball is nudged toward a cleaner hit; the slingshot shoots just
 where it's drawn. The help line at the bottom shows the controls for whatever you used last.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Aim | Point with the mouse, or A/D or ← → (hold Shift to turn finely) | Left stick | Drag back from your ball like a slingshot |
-| Shoot (hold to fill the swinging power meter, let go to shoot; you can start holding before your ball is ready) | Space or left click (hold) | ✕ (A) or R2 (RT) (hold) | Let go of the slingshot: the drag length is the power |
+| Shoot (hold longer to hit harder: the meter fills and stays full; let go to shoot. Let go before your ball is ready and it shoots the moment it is) | Space or left click (hold) | ✕ (A) or R2 (RT) (hold) | Let go of the slingshot: the drag length is the power |
+| Cancel a shot being held, or one waiting for your ball | Escape, or right click | ○ (B) | A second finger (while dragging) |
 | Camera: whole table, or behind your ball | C | △ (Y) | Camera button, top left |
 | Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, top left |
 
@@ -79,11 +81,13 @@ where it's drawn. The help line at the bottom shows the controls for whatever yo
   way the left stick is pushed as seen on screen (up is away from you; it needs a firm push).
 - **Aiming, behind your ball:** moving the mouse left and right, or the left stick, turns the aim.
   A/D and ← → turn it with either camera.
-- **The power meter** swings from empty to full and back every 1.6 s while you hold; the shot
-  goes at whatever it shows when you let go. Hold it during your cooldown and it starts filling
-  the moment your ball is ready.
+- **The power meter** fills steadily from empty to full in 1.2 s while you hold, then stays full;
+  the shot goes at whatever was on screen when you let go. R2 counts as let go as soon as it comes
+  up a little (0.25) from the deepest you pressed it. While you hold, the guide line ends with a
+  yellow ring where your ball would stop, if it wouldn't reach anything.
 - **The slingshot:** drag from anywhere; the shot goes the opposite way to your drag, measured on
-  the felt, and a drag of 170 pixels is full power. Dragging back to under 14 pixels and letting
+  the felt, and a drag of 170 pixels is full power (less on a small screen: 38% of its shorter
+  side). Dragging back to under 14 pixels and letting
   go cancels it. Putting a second finger down cancels it too.
 
 ## Bonk Golf
@@ -146,6 +150,24 @@ and holding it floats down. The mouse isn't used, so it never locks.
 
 **Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
 help text shows its buttons, and it rumbles when you're hit.
+
+## Dodgeball
+
+From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up is away from
+the camera, which sits behind your own back line looking across the center line. The touch buttons
+show once you touch the screen and hide if you press a key or use a controller.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick, or d-pad | Drag on the left half: a joystick appears where you touch |
+| Aim (locks onto the opponent nearest your aim) | Mouse | Right stick (at rest: the nearest opponent in front) | Automatic: the nearest opponent in front of you |
+| Pick up a ball | Walk over it | Walk over it | Walk over it |
+| Throw: tap for a quick throw, hold for a fastball | Left click or Space | R2 (RT) | Throw button |
+| Catch (a short window: mistime it and you're open) | Right click or E | L2 (LT) | Catch button |
+| Dodge: a quick dive sideways | Shift (the way you're moving) | ○ (B) (the way you're moving) | Swipe sideways on the right half |
+| Duck (hold) | C or Ctrl | ✕ (A) | Duck button |
+| Glance back at your own half (hold) | Q | Click the right stick (R3) | "Behind" button |
+| Quality: Auto, Low, Medium, High | — | Share (View) | "Quality" button, top left (bottom middle on touch) |
 
 ## Itty Bitty Kitty Dungeon
 
@@ -235,7 +257,7 @@ Test tools only. From `src/client.ts`. Every bubble is a real button.
 ## Diner Rush
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You work whatever is on the tile
-you face (outlined in your colour): the way you last moved, up, down, left or right. The line at
+you face (outlined in your color): the way you last moved, up, down, left or right. The line at
 the bottom says what Grab or Use will do there.
 
 | Action | Keyboard | Controller | Touch / mouse |

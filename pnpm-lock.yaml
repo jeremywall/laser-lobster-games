@@ -186,16 +186,16 @@ importers:
   .:
     devDependencies:
       '@types/node':
-        specifier: ^24.19.5
+        specifier: 24.19.5
         version: 24.19.5
       '@types/ws':
-        specifier: ^8.18.2
+        specifier: 8.18.2
         version: 8.18.2
       typescript:
-        specifier: ^7.0.2
+        specifier: 7.0.2
         version: 7.0.2
       vite:
-        specifier: ^8.4.2
+        specifier: 8.4.2
         version: 8.4.2(@types/node@24.19.5)
 
   apps/server:
@@ -227,6 +227,9 @@ importers:
       '@lobster/diner-rush':
         specifier: workspace:*
         version: link:../../games/diner-rush
+      '@lobster/dodgeball':
+        specifier: workspace:*
+        version: link:../../games/dodgeball
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -258,16 +261,19 @@ importers:
         specifier: workspace:*
         version: link:../../games/turd-toss
       ws:
-        specifier: ^8.23.2
+        specifier: 8.23.2
         version: 8.23.2
 
   apps/web:
     dependencies:
       '@fontsource-variable/nunito':
-        specifier: ^5.3.1
+        specifier: 5.3.1
         version: 5.3.1
       '@fontsource/lilita-one':
-        specifier: ^5.3.1
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/patrick-hand':
+        specifier: 5.3.1
         version: 5.3.1
       '@lobster/basketball':
         specifier: workspace:*
@@ -296,6 +302,9 @@ importers:
       '@lobster/diner-rush':
         specifier: workspace:*
         version: link:../../games/diner-rush
+      '@lobster/dodgeball':
+        specifier: workspace:*
+        version: link:../../games/dodgeball
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -327,23 +336,23 @@ importers:
         specifier: workspace:*
         version: link:../../games/turd-toss
       react:
-        specifier: ^19.3.1
+        specifier: 19.3.1
         version: 19.3.1
       react-dom:
-        specifier: ^19.3.0
+        specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
       '@types/react':
-        specifier: ^19.3.3
+        specifier: 19.3.3
         version: 19.3.3
       '@types/react-dom':
-        specifier: ^19.3.0
+        specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.3)
       '@vitejs/plugin-react':
-        specifier: ^6.3.1
+        specifier: 6.3.1
         version: 6.3.1(vite@8.4.2(@types/node@24.19.5))
       vite:
-        specifier: ^8.4.2
+        specifier: 8.4.2
         version: 8.4.2(@types/node@24.19.5)
 
   games/basketball:
@@ -352,11 +361,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
       three:
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
     devDependencies:
       '@types/three':
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
 
   games/bonk-billiards:
@@ -365,11 +374,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
       three:
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
     devDependencies:
       '@types/three':
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
 
   games/bonk-city:
@@ -378,11 +387,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
       three:
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
     devDependencies:
       '@types/three':
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
 
   games/bonk-golf:
@@ -391,11 +400,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
       three:
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
     devDependencies:
       '@types/three':
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
 
   games/bonk-hide-seek:
@@ -404,11 +413,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
       three:
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
     devDependencies:
       '@types/three':
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
 
   games/bonk-royale:
@@ -417,11 +426,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
       three:
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
     devDependencies:
       '@types/three':
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
 
   games/bonk-royale-x:
@@ -448,6 +457,19 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
 
+  games/dodgeball:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
   games/iceberg-sumo:
     dependencies:
       '@lobster/game-sdk':
@@ -466,11 +488,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
       three:
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
     devDependencies:
       '@types/three':
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
 
   games/kitty-dungeon:
@@ -479,11 +501,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
       three:
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
     devDependencies:
       '@types/three':
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
 
   games/laser-dodge:
@@ -504,11 +526,11 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
       three:
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
     devDependencies:
       '@types/three':
-        specifier: ^0.187.0
+        specifier: 0.187.0
         version: 0.187.0
 
   games/turd-toss:
@@ -543,6 +565,9 @@ packages:
 
   '@fontsource/lilita-one@5.3.1':
     resolution: {integrity: sha512-L/RE6BZiqJt75wu6A4a2Np1FONioWxEONPS1n67PuhusLZb5RnHZww9rog+IlVC4WLDmlMp6PZBKvcoPgrpuVA==}
+
+  '@fontsource/patrick-hand@5.3.1':
+    resolution: {integrity: sha512-09gcMbAZtSC6L2zNQbG8gzk/F/899zlTAHTaKZk0J3YepQf0q1XLgWlWztijKfXyg/wTOG2psBgsMd+aPMAkAw==}
 
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
@@ -1040,6 +1065,8 @@ snapshots:
   '@fontsource-variable/nunito@5.3.1': {}
 
   '@fontsource/lilita-one@5.3.1': {}
+
+  '@fontsource/patrick-hand@5.3.1': {}
 
   '@oxc-project/types@0.161.0': {}
 

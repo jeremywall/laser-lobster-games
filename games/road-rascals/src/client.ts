@@ -9,7 +9,7 @@ import { LAPS, TICK_MS } from './shared.ts';
 import type { Action, Item, KartView, State } from './shared.ts';
 import { createBanana, createBox, createDust, createKart, createLabel, createSky, createWorld, disposeAll, SHADOW_SPAN, SKY } from './scene.ts';
 import { createSounds } from './sounds.ts';
-import { boxSpots, centre, HALF_WIDTH, LENGTH, locate } from './track.ts';
+import { boxSpots, center, HALF_WIDTH, LENGTH, locate } from './track.ts';
 import './style.css';
 
 /** Other karts are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -185,7 +185,7 @@ export const game: ClientGame<State, Action> = {
     // --- The minimap ---
 
     const mapCtx = map.getContext('2d')!;
-    const outline = Array.from({ length: 80 }, (_, i) => centre((i / 80) * LENGTH));
+    const outline = Array.from({ length: 80 }, (_, i) => center((i / 80) * LENGTH));
     const xs = outline.map((p) => p.x);
     const zs = outline.map((p) => p.z);
     const bounds = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] as [number, number, number, number];

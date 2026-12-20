@@ -148,8 +148,8 @@ export class Bot {
       else this.guard(match, me, team, opps, go);
       return;
     }
-    const offence = (holder?.team ?? match.hooper(f?.target)?.team) === team;
-    if (offence) this.spotUp(match, me, team, mates, go);
+    const offense = (holder?.team ?? match.hooper(f?.target)?.team) === team;
+    if (offense) this.spotUp(match, me, team, mates, go);
     else this.defend(match, me, team, opps, go);
   }
 
@@ -235,7 +235,7 @@ export class Bot {
     });
   }
 
-  /** This bot's place on offence: round the arc, spread by its place in the team. */
+  /** This bot's place on offense: round the arc, spread by its place in the team. */
   private spot(match: Match, me: HooperView, team: Team, mates: HooperView[]): Spot {
     const all = match.hoopers.filter((l) => l.team === team);
     const i = all.findIndex((l) => l.id === me.id);

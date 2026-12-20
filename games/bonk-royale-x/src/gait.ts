@@ -4,7 +4,7 @@
  *
  * Each browser keeps a `Gait` for every player it draws (bots too), steps it every frame with how
  * far they moved (`stepGait`), and the person model's `pose()` reads the legs and body from it
- * (`legPose`, `bodyPose`). It's plain maths, so it's tested in test/gait.test.ts. Bonk Royale X
+ * (`legPose`, `bodyPose`). It's plain math, so it's tested in test/gait.test.ts. Bonk Royale X
  * has the same file; keep the two the same.
  *
  * A stride is one full cycle: both feet take a step. Each foot is planted for the first `duty`

@@ -18,13 +18,13 @@ export interface Tally {
   aliens: number;
   /** Garden gnomes they popped. */
   gnomes: number;
-  /** The furthest they hit someone from, in metres. */
+  /** The furthest they hit someone from, in meters. */
   longest: number;
   /** Damage that came their way, before shields and armor. */
   taken: number;
   /** Shield and armor they picked up. */
   gear: number;
-  /** How far they walked, in metres. */
+  /** How far they walked, in meters. */
   walked: number;
   /** Shots fired (a whole shotgun blast is one). */
   shots: number;
@@ -96,7 +96,7 @@ function plural(n: number, word: string): string {
 /** The most awards shown, and the fewest, if that many were earned. */
 export const AWARDS_MOST = 5;
 export const AWARDS_FEWEST = 3;
-/** A Sharpshooter's hit must be from at least this far, in metres. */
+/** A Sharpshooter's hit must be from at least this far, in meters. */
 export const SHARP_RANGE = 30;
 /** Frequent Flyer by air time (when nobody used a bounce pad) needs at least this many seconds. */
 export const GLIDER_AIR = 4;
@@ -104,7 +104,7 @@ export const GLIDER_AIR = 4;
 export const TANK_TAKEN = 60;
 /** Or, if nobody did, picked up at least this much shield and armor. */
 export const ARMORED_GEAR = 50;
-/** Marathon needs at least this many metres. */
+/** Marathon needs at least this many meters. */
 export const MARATHON_WALK = 80;
 /** A Pacifist lasted at least this many seconds (and half the fight), and fired no more than this. */
 export const PACIFIST_LASTED = 40;

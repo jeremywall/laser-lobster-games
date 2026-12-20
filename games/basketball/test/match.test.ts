@@ -327,7 +327,7 @@ test('a shot in the air at the buzzer still counts', () => {
   assert.equal(match.winner, 0);
 });
 
-test('on defence, a person can switch to the bot teammate nearest the ball', () => {
+test('on defense, a person can switch to the bot teammate nearest the ball', () => {
   const match = new Match(people(2), { teamSize: 2 }, seeded(3));
   run(match, READY_SECONDS + 0.05);
   const mate = match.hoopers.find((l) => l.team === 0 && l.id !== 'p1')!;

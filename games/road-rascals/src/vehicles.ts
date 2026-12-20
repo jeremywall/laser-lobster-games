@@ -3,7 +3,7 @@ import { VEHICLES } from './shared.ts';
 
 /**
  * The wacky vehicles, built from three.js shapes. Every one faces +z, is painted in the player's
- * colour, and fits the same footprint (about 2.8 wide and 4.4 long), so they only differ in looks:
+ * color, and fits the same footprint (about 2.8 wide and 4.4 long), so they only differ in looks:
  * the server uses `KART_RADIUS` for everyone.
  */
 
@@ -11,7 +11,7 @@ export interface Wheel {
   /** Turns left and right (front wheels only). */
   pivot: THREE.Group;
   /** Spins as the vehicle rolls. */
-  tyre: THREE.Mesh;
+  tire: THREE.Mesh;
   radius: number;
   steers: boolean;
 }
@@ -22,7 +22,7 @@ type Pos = [number, number, number];
 interface Kit {
   body: THREE.Group;
   paint: THREE.Material;
-  /** A plain material in any colour. */
+  /** A plain material in any color. */
   mat(color: number, shine?: number): THREE.Material;
   /** Adds a shape at a spot and returns it. */
   add(geometry: THREE.BufferGeometry, material: THREE.Material, at: Pos, rot?: Rot): THREE.Mesh;
@@ -146,7 +146,7 @@ export interface Vehicle {
 }
 
 /** Builds vehicle number `index` in `color`. */
-export function createVehicle(index: number, color: string, tyreMaterial: THREE.Material): Vehicle {
+export function createVehicle(index: number, color: string, tireMaterial: THREE.Material): Vehicle {
   const body = new THREE.Group();
   const paint = new THREE.MeshPhongMaterial({ color, shininess: 50, specular: 0x444444 });
   const kit: Kit = {
@@ -166,13 +166,13 @@ export function createVehicle(index: number, color: string, tyreMaterial: THREE.
   for (const [x, z, radius] of builders[name](kit)) {
     const pivot = new THREE.Group();
     pivot.position.set(x, radius, z);
-    const tyre = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.5, 12).rotateZ(Math.PI / 2), tyreMaterial);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.5, 12).rotateZ(Math.PI / 2), tireMaterial);
     // A pale hub so you can see the spin.
     const hub = new THREE.Mesh(new THREE.BoxGeometry(0.52, radius * 0.5, radius * 0.5), new THREE.MeshBasicMaterial({ color: 0xb0bec5 }));
-    tyre.add(hub);
-    pivot.add(tyre);
+    tire.add(hub);
+    pivot.add(tire);
     body.add(pivot);
-    wheels.push({ pivot, tyre, radius, steers: z > 0 });
+    wheels.push({ pivot, tire, radius, steers: z > 0 });
   }
   return { body, wheels };
 }

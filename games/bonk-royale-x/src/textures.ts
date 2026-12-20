@@ -5,7 +5,7 @@ import { canvasTexture } from './engine.ts';
 /**
  * Surfaces drawn on canvases when the map loads, so the game downloads no pictures.
  *
- * Most are pale and get their colour from the faces they're on, so one brick texture serves
+ * Most are pale and get their color from the faces they're on, so one brick texture serves
  * every building. Some come with a roughness map, which makes glass shiny and walls dull.
  */
 
@@ -41,12 +41,12 @@ function surface(c: HTMLCanvasElement, bump: number): Surface {
   return { map: texture(c), canvas: c, bump };
 }
 
-const grey = (v: number, a = 1) => `rgba(${v},${v},${v},${a})`;
+const gray = (v: number, a = 1) => `rgba(${v},${v},${v},${a})`;
 
 /** Lots of small soft dots, for grit. */
 function speckle(g: CanvasRenderingContext2D, size: number, random: () => number, count: number, from: number, to: number, r0: number, r1: number) {
   for (let i = 0; i < count; i++) {
-    g.fillStyle = grey(Math.floor(from + random() * (to - from)), 0.5 + random() * 0.5);
+    g.fillStyle = gray(Math.floor(from + random() * (to - from)), 0.5 + random() * 0.5);
     g.beginPath();
     g.arc(random() * size, random() * size, r0 + random() * (r1 - r0), 0, Math.PI * 2);
     g.fill();
@@ -61,8 +61,8 @@ function blotches(g: CanvasRenderingContext2D, size: number, random: () => numbe
     const r = size * (0.08 + random() * 0.2);
     const v = Math.floor(from + random() * (to - from));
     const fade = g.createRadialGradient(x, y, 0, x, y, r);
-    fade.addColorStop(0, grey(v, 0.35));
-    fade.addColorStop(1, grey(v, 0));
+    fade.addColorStop(0, gray(v, 0.35));
+    fade.addColorStop(1, gray(v, 0));
     g.fillStyle = fade;
     // Drawn nine times so the blotch wraps around the edges and the texture tiles cleanly.
     for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
@@ -74,12 +74,12 @@ export interface Surface { map: Texture; canvas: HTMLCanvasElement; rough?: Text
 
 export function asphalt(): Surface {
   return surface(canvas(512, 3, (g, s, r) => {
-      g.fillStyle = grey(206);
+      g.fillStyle = gray(206);
       g.fillRect(0, 0, s, s);
       blotches(g, s, r, 18, 170, 235);
       speckle(g, s, r, 9000, 140, 255, 0.4, 1.6);
       // A couple of tarred cracks.
-      g.strokeStyle = grey(90, 0.7);
+      g.strokeStyle = gray(90, 0.7);
       g.lineWidth = 1.6;
       for (let i = 0; i < 4; i++) {
         let x = r() * s;
@@ -98,7 +98,7 @@ export function asphalt(): Surface {
 
 export function grass(): Surface {
   return surface(canvas(512, 4, (g, s, r) => {
-      g.fillStyle = grey(200);
+      g.fillStyle = gray(200);
       g.fillRect(0, 0, s, s);
       blotches(g, s, r, 22, 150, 255);
       g.lineCap = 'round';
@@ -121,11 +121,11 @@ export function grass(): Surface {
 /** Square paving slabs, two by two. */
 export function paving(): Surface {
   return surface(canvas(256, 5, (g, s, r) => {
-      g.fillStyle = grey(222);
+      g.fillStyle = gray(222);
       g.fillRect(0, 0, s, s);
       blotches(g, s, r, 10, 195, 245);
       speckle(g, s, r, 2500, 170, 250, 0.4, 1.3);
-      g.fillStyle = grey(150);
+      g.fillStyle = gray(150);
       for (const at of [0, s / 2]) {
         g.fillRect(at, 0, 3, s);
         g.fillRect(0, at, s, 3);
@@ -135,11 +135,11 @@ export function paving(): Surface {
 
 export function sand(): Surface {
   return surface(canvas(256, 6, (g, s, r) => {
-      g.fillStyle = grey(232);
+      g.fillStyle = gray(232);
       g.fillRect(0, 0, s, s);
       blotches(g, s, r, 10, 205, 255);
       // Ripples left by the wind.
-      g.strokeStyle = grey(200, 0.5);
+      g.strokeStyle = gray(200, 0.5);
       g.lineWidth = 2;
       for (let y = 0; y < s; y += 11) {
         g.beginPath();
@@ -152,10 +152,10 @@ export function sand(): Surface {
 
 export function gravel(): Surface {
   return surface(canvas(256, 7, (g, s, r) => {
-      g.fillStyle = grey(190);
+      g.fillStyle = gray(190);
       g.fillRect(0, 0, s, s);
       for (let i = 0; i < 1800; i++) {
-        g.fillStyle = grey(140 + Math.floor(r() * 115));
+        g.fillStyle = gray(140 + Math.floor(r() * 115));
         g.beginPath();
         g.ellipse(r() * s, r() * s, 1.5 + r() * 3, 1 + r() * 2.2, r() * Math.PI, 0, Math.PI * 2);
         g.fill();
@@ -166,7 +166,7 @@ export function gravel(): Surface {
 /** Bare earth with a few pebbles, under everything else. */
 export function dirt(): Surface {
   return surface(canvas(256, 8, (g, s, r) => {
-      g.fillStyle = grey(205);
+      g.fillStyle = gray(205);
       g.fillRect(0, 0, s, s);
       blotches(g, s, r, 16, 160, 245);
       speckle(g, s, r, 3000, 150, 250, 0.5, 2);
@@ -237,10 +237,10 @@ function glass(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   g.fill();
 }
 
-/** Two canvases drawn together: the colour, and how rough each part is. */
+/** Two canvases drawn together: the color, and how rough each part is. */
 function withRoughness(size: number, seed: number, draw: (g: CanvasRenderingContext2D, rough: CanvasRenderingContext2D, r: () => number) => void): Surface {
   const [roughCanvas, rough] = blank(size);
-  rough.fillStyle = grey(235);
+  rough.fillStyle = gray(235);
   rough.fillRect(0, 0, size, size);
   const color = canvas(size, seed, (g, _s, r) => draw(g, rough, r));
   return { map: texture(color), canvas: color, rough: texture(roughCanvas, false), bump: 0.8 };
@@ -250,14 +250,14 @@ function withRoughness(size: number, seed: number, draw: (g: CanvasRenderingCont
 export function officeWall(): Surface {
   return withRoughness(512, 9, (g, rough, r) => {
     const s = 512;
-    g.fillStyle = grey(225);
+    g.fillStyle = gray(225);
     g.fillRect(0, 0, s, s);
     // Bricks, a few shades apart.
     const bh = 10;
     for (let row = 0; row * bh < s; row++) {
       const shift = row % 2 ? 0 : 14;
       for (let x = -shift; x < s; x += 28) {
-        g.fillStyle = grey(200 + Math.floor(r() * 50));
+        g.fillStyle = gray(200 + Math.floor(r() * 50));
         g.fillRect(x + 1, row * bh + 1, 26, bh - 2);
       }
     }
@@ -267,16 +267,16 @@ export function officeWall(): Surface {
       const w = 140;
       const h = 168;
       // Stone sill and lintel, then a frame, then glass.
-      g.fillStyle = grey(245);
+      g.fillStyle = gray(245);
       g.fillRect(x - 14, y + h + 2, w + 28, 14);
       g.fillRect(x - 8, y - 14, w + 16, 12);
-      g.fillStyle = grey(70);
+      g.fillStyle = gray(70);
       g.fillRect(x - 6, y - 4, w + 12, h + 8);
       glass(g, x, y, w, h, r);
-      g.fillStyle = grey(70);
+      g.fillStyle = gray(70);
       g.fillRect(x + w / 2 - 3, y, 6, h);
       g.fillRect(x, y + h * 0.38, w, 6);
-      rough.fillStyle = grey(18);
+      rough.fillStyle = gray(18);
       rough.fillRect(x, y, w, h);
     }
   });
@@ -286,25 +286,25 @@ export function officeWall(): Surface {
 export function shopFront(): Surface {
   return withRoughness(512, 10, (g, rough, r) => {
     const s = 512;
-    g.fillStyle = grey(215);
+    g.fillStyle = gray(215);
     g.fillRect(0, 0, s, s);
     speckle(g, s, r, 1500, 180, 240, 0.5, 1.5);
     const top = 70;
     for (const [x, w] of [[24, 190], [298, 190]] as const) {
-      g.fillStyle = grey(55);
+      g.fillStyle = gray(55);
       g.fillRect(x - 8, top - 8, w + 16, s - top - 22);
       glass(g, x, top, w, s - top - 46, r);
-      rough.fillStyle = grey(15);
+      rough.fillStyle = gray(15);
       rough.fillRect(x, top, w, s - top - 46);
     }
     // The door.
-    g.fillStyle = grey(55);
+    g.fillStyle = gray(55);
     g.fillRect(222, top + 30, 68, s - top - 22);
     glass(g, 230, top + 40, 52, s - top - 90, r);
     g.fillStyle = '#d9b23a';
     g.fillRect(272, 330, 6, 22);
     // Kickplate and step.
-    g.fillStyle = grey(160);
+    g.fillStyle = gray(160);
     g.fillRect(0, s - 26, s, 26);
   });
 }
@@ -314,31 +314,31 @@ export function siding(): Surface {
   return withRoughness(256, 11, (g, rough, r) => {
     const s = 256;
     for (let y = 0; y < s; y += 16) {
-      g.fillStyle = grey(236 + Math.floor(r() * 12));
+      g.fillStyle = gray(236 + Math.floor(r() * 12));
       g.fillRect(0, y, s, 16);
-      g.fillStyle = grey(190);
+      g.fillStyle = gray(190);
       g.fillRect(0, y + 14, s, 2);
     }
     const x = 78;
     const y = 52;
     const w = 100;
     const h = 120;
-    g.fillStyle = grey(70);
+    g.fillStyle = gray(70);
     g.fillRect(x - 34, y - 4, 26, h + 8);
     g.fillRect(x + w + 8, y - 4, 26, h + 8);
-    g.fillStyle = grey(55);
+    g.fillStyle = gray(55);
     for (let k = 0; k < 8; k++) {
       g.fillRect(x - 30, y + 6 + k * 14, 18, 4);
       g.fillRect(x + w + 12, y + 6 + k * 14, 18, 4);
     }
-    g.fillStyle = grey(255);
+    g.fillStyle = gray(255);
     g.fillRect(x - 8, y - 8, w + 16, h + 16);
     glass(g, x, y, w, h, r);
-    g.fillStyle = grey(255);
+    g.fillStyle = gray(255);
     g.fillRect(x + w / 2 - 3, y, 6, h);
     g.fillRect(x, y + h / 2 - 3, w, 6);
     g.fillRect(x - 12, y + h + 6, w + 24, 8);
-    rough.fillStyle = grey(18);
+    rough.fillStyle = gray(18);
     rough.fillRect(x, y, w, h);
   });
 }
@@ -346,16 +346,16 @@ export function siding(): Surface {
 /** Rows of roof shingles, each a little different. Two units square. */
 export function shingles(): Surface {
   return surface(canvas(256, 12, (g, s, r) => {
-      g.fillStyle = grey(150);
+      g.fillStyle = gray(150);
       g.fillRect(0, 0, s, s);
       const rows = 10;
       const h = s / rows;
       for (let row = 0; row < rows; row++) {
         const shift = row % 2 ? 0 : 16;
         for (let x = -shift; x < s; x += 32) {
-          g.fillStyle = grey(175 + Math.floor(r() * 70));
+          g.fillStyle = gray(175 + Math.floor(r() * 70));
           g.fillRect(x + 1, row * h, 30, h - 3);
-          g.fillStyle = grey(110, 0.7);
+          g.fillStyle = gray(110, 0.7);
           g.fillRect(x + 1, row * h + h - 5, 30, 3);
         }
       }
@@ -398,10 +398,10 @@ export function crateWood(): Surface {
 
 export function bark(): Surface {
   return surface(canvas(128, 14, (g, s, r) => {
-      g.fillStyle = grey(200);
+      g.fillStyle = gray(200);
       g.fillRect(0, 0, s, s);
       for (let i = 0; i < 70; i++) {
-        g.strokeStyle = grey(110 + Math.floor(r() * 120), 0.8);
+        g.strokeStyle = gray(110 + Math.floor(r() * 120), 0.8);
         g.lineWidth = 1 + r() * 3;
         const x = r() * s;
         g.beginPath();
@@ -415,10 +415,10 @@ export function bark(): Surface {
 /** Light and dark patches, so a tree's crown looks like lots of leaves. */
 export function leaves(): Surface {
   return surface(canvas(256, 15, (g, s, r) => {
-      g.fillStyle = grey(190);
+      g.fillStyle = gray(190);
       g.fillRect(0, 0, s, s);
       for (let i = 0; i < 1600; i++) {
-        g.fillStyle = grey(120 + Math.floor(r() * 135));
+        g.fillStyle = gray(120 + Math.floor(r() * 135));
         g.beginPath();
         g.ellipse(r() * s, r() * s, 3 + r() * 5, 2 + r() * 3, r() * Math.PI, 0, Math.PI * 2);
         g.fill();
@@ -470,7 +470,7 @@ export function foam(): Texture {
       const y = s * (1 - up * 0.9);
       const x = r() * s;
       const v = Math.floor(255 * (1 - up) * (0.6 + r() * 0.4));
-      g.fillStyle = grey(v, 0.85);
+      g.fillStyle = gray(v, 0.85);
       const rx = 3 + r() * 9;
       const ry = 1.5 + r() * 3;
       for (const dx of [-s, 0, s]) {
@@ -508,9 +508,9 @@ export function boards(): Surface {
   return surface(canvas(256, 17, (g, s, r) => {
       for (let x = 0; x < s; x += 32) {
         const v = 185 + Math.floor(r() * 60);
-        g.fillStyle = grey(v);
+        g.fillStyle = gray(v);
         g.fillRect(x, 0, 32, s);
-        g.strokeStyle = grey(v - 50, 0.5);
+        g.strokeStyle = gray(v - 50, 0.5);
         g.lineWidth = 1;
         for (let k = 0; k < 4; k++) {
           const gx = x + 4 + r() * 24;
@@ -518,9 +518,9 @@ export function boards(): Surface {
           for (let y = 0; y <= s; y += 16) g.lineTo(gx + Math.sin(y / 25 + k + x) * 1.5, y);
           g.stroke();
         }
-        g.fillStyle = grey(90);
+        g.fillStyle = gray(90);
         g.fillRect(x, 0, 2, s);
-        g.fillStyle = grey(70);
+        g.fillStyle = gray(70);
         for (const y of [20, s - 20]) {
           g.beginPath();
           g.arc(x + 16, y, 2.5, 0, Math.PI * 2);

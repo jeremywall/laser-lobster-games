@@ -3,6 +3,14 @@
 Multiplayer browser games for friends and family on home Wi-Fi. See README.md for how to run
 it and what's where.
 
+## Spelling
+
+Use American spelling everywhere you write: player-facing text in games and on the site, code
+comments, docs, issues, pull requests and commit messages. For example: center, color, gray,
+behavior, meter, favorite, practicing (not centre, colour, grey, behaviour, metre, favourite,
+practising). When you change text that uses a British spelling, fix it as you go. Existing code
+names (variables, functions, files) can keep their spelling unless you're changing them anyway.
+
 ## Game design docs
 
 Every game has a `DESIGN.md` in its folder (`games/<game>/DESIGN.md`). It documents the game:
@@ -67,6 +75,14 @@ in `docs/HARNESS.md`; keep that file in sync when you change the harness workflo
 - **Unclear tickets:** ask on the issue instead of guessing at anything a player would notice.
 - **Never merge** a pull request or push to `main` yourself. `harness-automerge.yml` merges
   harness pull requests into `main` once checks pass, and a person releases to prod.
+
+## Dependencies are pinned
+
+Every dependency in every `package.json` is pinned to an exact version (no `^` or `~`), and
+`.npmrc` has `save-exact=true` so `pnpm add` keeps it that way. Node is pinned in `.nvmrc`
+and the `Dockerfile`, pnpm in the root `packageManager`, and GitHub Actions to commit SHAs with
+the version in a comment. Don't loosen any of these. When adding a dependency, use an exact
+version, and use the same version as any other package in the repo that already has it.
 
 ## Game servers
 

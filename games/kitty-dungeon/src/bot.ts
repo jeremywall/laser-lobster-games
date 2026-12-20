@@ -1,4 +1,4 @@
-import { angleTo, blockOf, isWall, middleOf, neighbours } from './maze.ts';
+import { angleTo, blockOf, isWall, middleOf, neighbors } from './maze.ts';
 import type { Match } from './match.ts';
 import { TICK_MS, TURN_SPEED } from './shared.ts';
 
@@ -66,7 +66,7 @@ export class Bot {
     const { maze } = match;
     const key = (s: Spot) => `${s[0]},${s[1]}`;
     this.visited.add(key(here));
-    const ways = neighbours(maze, ...here);
+    const ways = neighbors(maze, ...here);
     const toExit = this.exitInSight(match, here);
     if (toExit) return toExit;
 

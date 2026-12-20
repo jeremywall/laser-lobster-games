@@ -2,7 +2,7 @@
 
 export const TICK_MS = 50;
 
-/** The ground is a circle of this radius, in made-up units, centred on (0, 0). */
+/** The ground is a circle of this radius, in made-up units, centered on (0, 0). */
 export const ARENA = 40;
 export const APE_RADIUS = 1.6;
 export const WALK_SPEED = 11;

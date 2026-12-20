@@ -36,7 +36,7 @@ import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
 import { GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
 import { SLIDE_EYE, SLIDE_HEIGHT } from './slide.ts';
-import { GHOST_EYE, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
+import { GHOST_EYE, giftToast, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
 import {
   fromView, KRAKEN_ARMS, KRAKEN_HEIGHT, KRAKEN_RADIUS, KRAKEN_RISE, KRAKEN_SINK, KRAKEN_SLAM_RADIUS, KRAKEN_WARN, partsOf,
 } from './kraken.ts';
@@ -107,7 +107,7 @@ const OFF_ARM_LENGTH = 0.5;
 const LABEL_RANGE = 60;
 /** How high the disco storm's mirror ball hangs over the middle of the safe circle. */
 const DISCO_BALL_HEIGHT = 55;
-/** The colours the screen's edge glows, a beat each, while you're out dancing in a disco storm. */
+/** The colors the screen's edge glows, a beat each, while you're out dancing in a disco storm. */
 const DISCO_GLOWS = ['#ff3b6baa', '#ffa63baa', '#fff13baa', '#3bff8aaa', '#3bb8ffaa', '#b83bffaa'];
 /** Pickups further away than this aren't drawn. */
 const PICKUP_SHOW = 110;
@@ -291,8 +291,14 @@ const NOTE_EVERY = 0.5;
 /** How brightly the music notes shine with bloom on: brighter than white, so they glow softly. */
 const NOTE_GLOW = 3;
 
-/** The colours of a gnome's confetti. */
+/** The colors of a gnome's confetti. */
 const CONFETTI = [0xff3b6b, 0xffd23b, 0x3bd16f, 0x3b9dff, 0xb86bff, 0xff8a3b];
+/** The colors of a ghost's gift's confetti as it pops open: its purple and gold. */
+const GIFT_CONFETTI = [0xc77dff, 0x9d4edd, 0xffd34f, 0xffe98a];
+/** The candy colors of the sparkles that trail behind someone in a sugar rush. */
+const CANDY = [0xff6fb5, 0x7ee8fa, 0xfff275, 0xb5ff7a, 0xffa3e0];
+/** How many candy sparkles a second trail behind someone in a sugar rush. */
+const CANDY_RATE = 30;
 
 /**
  * The Suburbs' garden gnomes: every ornament on the lawns, drawn all at once, and the ones that
@@ -492,7 +498,7 @@ function createEffects(scene: THREE.Scene) {
 
   const ball = () => (Math.random() - 0.5) * 2;
   return {
-    /** Music notes in bright colours, floating up from over someone's head as they dance. */
+    /** Music notes in bright colors, floating up from over someone's head as they dance. */
     notes(x: number, y: number, z: number, count: number) {
       for (let i = 0; i < count; i++) {
         const n = notes[nextNote++ % notes.length]!;
@@ -591,7 +597,7 @@ function createEffects(scene: THREE.Scene) {
       }
       this.sparks(x, y, z, 0x8a5a30, 3, 3);
     },
-    /** Grey and white feathers drifting down, where the giant pigeon is hit or panics. */
+    /** Gray and white feathers drifting down, where the giant pigeon is hit or panics. */
     feathers(x: number, y: number, z: number, count: number, spread = 1) {
       for (let i = 0; i < count; i++) {
         add(smoke, {
@@ -601,15 +607,22 @@ function createEffects(scene: THREE.Scene) {
         });
       }
     },
-    /** A burst of bright paper confetti, fluttering down, where a garden gnome pops. */
-    confetti(x: number, y: number, z: number) {
+    /** A burst of bright paper confetti, fluttering down, where a garden gnome pops or a ghost's gift opens. */
+    confetti(x: number, y: number, z: number, colors = CONFETTI) {
       for (let i = 0; i < 36; i++) {
         add(paper, {
           x, y: y + 0.5, z, vx: ball() * 3.5, vy: 2.5 + Math.random() * 4, vz: ball() * 3.5, left: 1 + Math.random() * 0.7,
-          size: 0.05 + Math.random() * 0.04, grow: 0, fall: 5, color: CONFETTI[i % CONFETTI.length]!,
+          size: 0.05 + Math.random() * 0.04, grow: 0, fall: 5, color: colors[i % colors.length]!,
         });
       }
       this.sparks(x, y + 0.5, z, 0xffffff, 10, 5);
+    },
+    /** One candy-colored sparkle, drifting up and fading behind someone in a sugar rush. */
+    candy(x: number, y: number, z: number) {
+      add(fire, {
+        x: x + ball() * 0.35, y: y + Math.random() * 1.4, z: z + ball() * 0.35, vx: ball() * 0.5, vy: 0.4 + Math.random() * 0.6, vz: ball() * 0.5,
+        left: 0.5 + Math.random() * 0.3, size: 0.05 + Math.random() * 0.05, grow: 0, fall: -0.5, color: CANDY[Math.floor(Math.random() * CANDY.length)]!,
+      });
     },
     /** An egg popping: a small flash, bits of shell and yolk flying out, and a puff of smoke. */
     eggPop(x: number, y: number, z: number) {
@@ -643,7 +656,7 @@ function createEffects(scene: THREE.Scene) {
         });
       }
     },
-    /** A puff of grey smoke and a flash from a cannon's mouth. */
+    /** A puff of gray smoke and a flash from a cannon's mouth. */
     cannonSmoke(x: number, y: number, z: number, outX: number, outZ: number) {
       for (let i = 0; i < 12; i++) {
         add(smoke, {
@@ -657,7 +670,7 @@ function createEffects(scene: THREE.Scene) {
       f.mesh.visible = true;
       f.left = 0.08;
     },
-    /** Sparks where a shot lands, or a cloud in someone's colour when they're knocked out. */
+    /** Sparks where a shot lands, or a cloud in someone's color when they're knocked out. */
     sparks(x: number, y: number, z: number, color: number, count: number, speed = 5) {
       for (let i = 0; i < count; i++) {
         add(fire, {
@@ -1104,7 +1117,7 @@ function createKraken(scene: THREE.Scene) {
     id: number;
     foam: THREE.Mesh;
     marker: ReturnType<typeof createTargetMarker>;
-    /** The curve's middle and tip as drawn, easing towards where they should be. */
+    /** The curve's middle and tip as drawn, easing toward where they should be. */
     mid: THREE.Vector3;
     tip: THREE.Vector3;
     fresh: boolean;
@@ -1376,7 +1389,7 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
     [-10.4, 0], [-6.4, 0.5], [-3.4, 0.88], [-1.4, 1], [-0.2, 0.92], [0.4, 0.72], [0, 0.55], [-0.3, 0.42], [-0.2, 0.2], [0.2, 0],
   ];
   outline.forEach(([u, v], i) => (i === 0 ? shape.moveTo(u, v) : shape.lineTo(u, v)));
-  // Extruded across the island, then turned so it runs along x, with its face towards -z.
+  // Extruded across the island, then turned so it runs along x, with its face toward -z.
   const body = new THREE.ExtrudeGeometry(shape, { depth: WAVE_WIDTH, bevelEnabled: false, curveSegments: 1 })
     .rotateY(Math.PI / 2).translate(-WAVE_WIDTH / 2, 0, 0);
   const wave = new THREE.Mesh(body, new THREE.MeshStandardMaterial({
@@ -1741,6 +1754,7 @@ export const game: ClientGame<State, Action> = {
     const zooLabel = el('nr-zone is-zoo', status);
     const mushroomLabel = el('nr-zone is-mushrooms', status);
     const sizeLabel = el('nr-zone is-size', status);
+    const rushLabel = el('nr-zone is-rush', status);
     const discoLabel = el('nr-zone is-disco', status);
     const gravityLabel = el('nr-zone is-gravity', status);
     const testLabel = el('nr-zone is-test', status);
@@ -2781,7 +2795,7 @@ export const game: ClientGame<State, Action> = {
             sprintingNow = false;
             walk = glide;
           } else {
-            sprintingNow = self.sprintStep(wantSprint, sprintBlocked, move, view.yaw, Math.min(0.05, left));
+            sprintingNow = self.sprintStep(wantSprint, sprintBlocked, move, view.yaw, Math.min(0.05, left), mine.rush > 0);
             const pace = sprintingNow ? SPRINT_PACE : aiming ? AIM_WALK : 1;
             walk = [move[0] * pace, move[1] * pace];
           }
@@ -2859,6 +2873,8 @@ export const game: ClientGame<State, Action> = {
           dustAt.set(id, now + (sliding ? SLIDE_DUST : SPRINT_STEP) * 1000);
           effects.dust(at.x, at.y, at.z);
         }
+        // In a sugar rush: candy-colored sparkles trail behind them.
+        if (p.alive && p.rush > 0 && Math.random() < dt * CANDY_RATE) effects.candy(at.x, at.y, at.z);
         // Just slimed: green goo drips off them.
         if (isDripping(p.slimed) && Math.random() < dt * 10) effects.sparks(at.x, at.y + 1.3, at.z, SLIME_GREEN, 1, 1);
         if (p.firing && WEAPONS[p.weapon] === 'flame' && id !== me) {
@@ -3001,7 +3017,7 @@ export const game: ClientGame<State, Action> = {
       const outside = !!zone && !!self && state.phase === 'play' && Math.hypot(shown.x - zone.x, shown.z - zone.z) > zone.r;
       outsideTint.classList.toggle('is-on', outside);
       outsideTint.classList.toggle('is-disco', outside && disco);
-      // Out dancing, the glow at the screen's edge changes colour on every beat.
+      // Out dancing, the glow at the screen's edge changes color on every beat.
       const beat = Math.floor(time * (DISCO_BPM / 60));
       if (outside && disco && beat !== discoBeat) {
         discoBeat = beat;
@@ -3224,9 +3240,9 @@ export const game: ClientGame<State, Action> = {
       }
       const at = watching ? others.get(watching) : null;
       watchingSpot = at ?? null;
-      const centre = at ?? shown;
+      const center = at ?? shown;
       const yaw = at?.yaw ?? view.yaw;
-      const head = new THREE.Vector3(centre.x, centre.y + 1.7, centre.z);
+      const head = new THREE.Vector3(center.x, center.y + 1.7, center.z);
       const back = new THREE.Vector3(-Math.sin(yaw) * 5.5, 2.2, -Math.cos(yaw) * 5.5);
       const length = back.length();
       const room = arena ? rayHit(arena, head.x, head.y, head.z, back.x / length, back.y / length, back.z / length, length) : length;
@@ -3681,7 +3697,13 @@ export const game: ClientGame<State, Action> = {
             if (p) effects.sparks(p.x, p.y + 0.8, p.z, 0xc77dff, 12, 3);
             // HD: the gift lights up the ground round it in a soft purple, with one of the flash lights that are always there.
             if (p) effects.glow(p.x, p.y + 0.8, p.z, 12, 8, 0.5, 0xc77dff);
-            if (who === me) showToast('🎁 You dropped a gift of health!');
+            if (who === me) showToast('🎁 You dropped a gift!');
+          }
+          // A gift popping open: purple and gold confetti, and a toast for who opened it and the ghost who dropped it.
+          for (const [who, from, inside, x, y, z] of state.opened) {
+            effects.confetti(x, y, z, GIFT_CONFETTI);
+            if (who === me) showToast(giftToast(inside, nameOf(from)));
+            else if (from === me) showToast(`🎁 ${nameOf(who)} opened your gift!`);
           }
           if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Fly into players to slime them");
           // A dance starting: a burst of music notes over them.
@@ -3806,6 +3828,10 @@ export const game: ClientGame<State, Action> = {
         const sizeText = state.phase === 'play' && mySize ? `${mySize === 1 ? '🐭 Tiny' : '🦣 Giant'} ${Math.ceil(mine?.sizeLeft ?? 0)}s` : '';
         setText(sizeLabel, sizeText);
         sizeLabel.hidden = sizeText === '';
+        // A gift's sugar rush, and how long it's got left.
+        const rushText = state.phase === 'play' && mine?.alive && mine.rush > 0 ? `🍬 Sugar rush ${Math.ceil(mine.rush)}s` : '';
+        setText(rushLabel, rushText);
+        rushLabel.hidden = rushText === '';
         const discoText = state.phase === 'play' && state.disco ? `🪩 Disco! ${clock(state.disco)}` : '';
         setText(discoLabel, discoText);
         discoLabel.hidden = discoText === '';

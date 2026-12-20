@@ -138,7 +138,7 @@ export function distancesFrom(maze: Maze, bx: number, bz: number): Int32Array {
 }
 
 /** The floor blocks next door. */
-export function neighbours(maze: Maze, bx: number, bz: number): [number, number][] {
+export function neighbors(maze: Maze, bx: number, bz: number): [number, number][] {
   return STEPS.map(([dx, dz]): [number, number] => [bx + dx, bz + dz]).filter(([x, z]) => !isWall(maze, x, z));
 }
 

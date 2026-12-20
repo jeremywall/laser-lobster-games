@@ -88,7 +88,7 @@ test('player tokens are only ever sent to their owner', () => {
   assert.ok(!JSON.stringify(a.inbox).includes(b.me.token));
 });
 
-test('two players never share a colour, and a ninth is turned away', () => {
+test('two players never share a color, and a ninth is turned away', () => {
   const a = host();
   for (let i = 0; i < 7; i++) join(a.lobby.code, `P${i}`, COLORS[0]);
   assert.equal(new Set(a.lobby.players.map((p) => p.color)).size, 8);

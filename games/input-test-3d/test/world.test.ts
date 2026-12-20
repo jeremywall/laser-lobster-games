@@ -9,7 +9,7 @@ const run = (w: World, seconds: number, intent: Partial<Intent>) => {
 };
 /** A world with no randomness, so shots go dead straight. */
 const still = () => new World(() => 0.5);
-/** Stands the player `back` metres from a target, looking straight at its middle. */
+/** Stands the player `back` meters from a target, looking straight at its middle. */
 const facing = (w: World, back: number) => {
   const t = w.targets[0]!;
   Object.assign(w.player, { x: t.x, y: t.y + back, yaw: -Math.PI / 2 });

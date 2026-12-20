@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 /**
  * People, balls and critters, built from simple shapes. People face +z. The person is the same
- * kind of cartoon person as Bonk Royale's (googly eyes, a silly hat in their colour), written here
- * for golf: a polo shirt in their colour and a putter instead of a gun.
+ * kind of cartoon person as Bonk Royale's (googly eyes, a silly hat in their color), written here
+ * for golf: a polo shirt in their color and a putter instead of a gun.
  */
 
 const SKIN = [0xf2c9a1, 0x8d5a3b, 0xd9a272, 0x5f3b28, 0xffdcc0, 0xb97a50];
@@ -18,7 +18,7 @@ const cone = new THREE.ConeGeometry(1, 1, 14);
 type Vec = [number, number, number];
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
-/** Slightly glossy paint, shared between everything of the same colour. */
+/** Slightly glossy paint, shared between everything of the same color. */
 export function paint(color: THREE.ColorRepresentation, rough = 0.7, metal = 0, glow = 0): THREE.MeshStandardMaterial {
   const key = `${new THREE.Color(color).getHex()}/${rough}/${metal}/${glow}`;
   let material = materials.get(key);
@@ -77,7 +77,7 @@ function googlyEye(head: THREE.Object3D, x: number) {
   };
 }
 
-/** A golfing hat in the player's colour, different for each player. */
+/** A golfing hat in the player's color, different for each player. */
 function hat(head: THREE.Object3D, kind: number, team: THREE.Material): (dt: number) => void {
   const white = paint(0xf6f3ea, 0.8);
   switch (kind % 5) {
@@ -133,7 +133,7 @@ export interface PersonModel {
 }
 
 /**
- * A golfer in their own colour, holding a putter. `look` picks their skin, shorts and hat. They
+ * A golfer in their own color, holding a putter. `look` picks their skin, shorts and hat. They
  * stand side-on to the ball: the ball is in front of them (+z) and the putt goes along +x.
  */
 export function createPerson(color: string, look: number): PersonModel {
@@ -144,7 +144,7 @@ export function createPerson(color: string, look: number): PersonModel {
   const shorts = paint(SHORTS[look % SHORTS.length]!, 0.9);
   const shoes = paint(0xf4f4f4, 0.5);
 
-  // A polo shirt in their colour, with a white collar, and shorts.
+  // A polo shirt in their color, with a white collar, and shorts.
   part(body, capsule, team, [0, 1.2, 0], [0.24, 0.2, 0.17]);
   part(body, rod, paint(0xffffff, 0.6), [0, 1.43, 0], [0.11, 0.04, 0.1]);
   part(body, capsule, shorts, [0, 0.9, 0], [0.21, 0.1, 0.15], [0, 0, Math.PI / 2]);
@@ -243,7 +243,7 @@ export function createPerson(color: string, look: number): PersonModel {
   };
 }
 
-/** A golf ball in the player's colour. */
+/** A golf ball in the player's color. */
 export function createBall(color: string): THREE.Mesh {
   const mesh = new THREE.Mesh(ballShape, paint(color, 0.3));
   mesh.castShadow = true;
@@ -260,7 +260,7 @@ export function createLabel(text: string, color: string): THREE.Sprite {
   canvas.width = width + 8;
   canvas.height = 96;
   g.font = font;
-  // The pole, then the flag in their colour with the name on it.
+  // The pole, then the flag in their color with the name on it.
   g.fillStyle = '#ffffff';
   g.fillRect(4, 4, 5, 88);
   g.fillStyle = color;

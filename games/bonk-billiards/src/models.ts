@@ -10,7 +10,7 @@ import type { PowerKind } from './shared.ts';
 const ballShape = new THREE.SphereGeometry(1, 32, 20);
 
 /**
- * A pool ball's paint: players 1 to 4 are solid in their colour, 5 to 8 white with a wide band of
+ * A pool ball's paint: players 1 to 4 are solid in their color, 5 to 8 white with a wide band of
  * it, like stripes. Each has their number in a white circle on two sides. `size` is the canvas
  * width (it's half as tall).
  */
@@ -56,7 +56,7 @@ export function createBall(): THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandar
   return mesh;
 }
 
-/** A name in a pill of their colour, as a sprite that's always the same size on screen. */
+/** A name in a pill of their color, as a sprite that's always the same size on screen. */
 export function createLabel(text: string, color: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d')!;
@@ -113,7 +113,7 @@ export function createRing(inner: number, outer: number, color: THREE.ColorRepre
 }
 
 const countdownTextures = new Map<string, THREE.CanvasTexture>();
-/** "1.5", "1.0" or "0.5", painted once and shared. */
+/** "1.5", "1.0" or "0.5" (or with a waiting shot's "✓"), painted once and shared. */
 export function countdownTexture(text: string): THREE.CanvasTexture {
   let map = countdownTextures.get(text);
   if (!map) {
@@ -122,6 +122,9 @@ export function countdownTexture(text: string): THREE.CanvasTexture {
     canvas.height = 64;
     const g = canvas.getContext('2d')!;
     g.font = '400 50px "Lilita One", sans-serif';
+    // Longer words (a waiting shot's "1.0 ✓") are drawn smaller to fit.
+    const wide = g.measureText(text).width;
+    if (wide > 84) g.font = `400 ${Math.floor((50 * 84) / wide)}px "Lilita One", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';

@@ -1,6 +1,6 @@
 # Bonk Billiards
 
-Pool turned into a brawl. Each player **is** a ball, their own coloured ball on a big pool table.
+Pool turned into a brawl. Each player **is** a ball, their own colored ball on a big pool table.
 There's no cue ball and no turns: **everyone shoots their own ball whenever it's ready**, trying to
 smash other players' balls into the pockets while keeping out of them. Knock someone in and you
 score; get knocked in and you lose a point and respawn. Most points when the clock runs out wins.
@@ -13,10 +13,10 @@ is in `package.json`, read by `src/manifest.ts`.
 
 ## Players
 
-- **Your ball** is your lobby colour with your number (your place in the lobby, 1 to 8) in white
+- **Your ball** is your lobby color with your number (your place in the lobby, 1 to 8) in white
   circles on two sides, like a pool ball: players 1–4 are solid, 5–8 are white with a wide band of
-  their colour, like stripes (`paintBall` in `src/models.ts`). The number turns as it rolls.
-- **Names:** each ball has a label with the player's name in a pill of their colour floating above
+  their color, like stripes (`paintBall` in `src/models.ts`). The number turns as it rolls.
+- **Names:** each ball has a label with the player's name in a pill of their color floating above
   it (`createLabel`), always the same size on screen.
 - **Your own ball** has a soft, gently throbbing glow on the felt under it, so you can find it at a
   glance, and your countdown is drawn a little bigger and brighter than others'.
@@ -47,13 +47,22 @@ is in `package.json`, read by `src/manifest.ts`.
   second (`SHOOT_SPEED`). Other balls keep moving while you aim.
 - **A shot's speed** is the power (0 to 1) times 18 units a second (`MAX_SPEED`). Under 0.3 units a
   second is ignored.
+- **A shot that arrives a moment early** (`shoot` in `src/match.ts`): if your ball is nearly ready
+  when the server gets it (`nearlyReady`: the cooldown within 0.15 s of over, `READY_MARGIN`, and
+  slower than 1.5× `SHOOT_SPEED`, `READY_SPEED_MARGIN`), the server holds it and takes it on the
+  first tick your ball is ready, along the aim and at the power it was sent with. A held shot
+  whose ball still isn't ready after 1 s (`HOLD_SHOT_MOST`) is dropped. It's dropped too if the
+  ball's pocketed or the round ends.
+- **A shot that can't be taken** (not nearly ready, or dropped after waiting) sends a `missed`
+  event; that player's browser says "Missed: your ball wasn't ready" and glides its ball back to
+  where the server has it.
 - **The countdown, on every ball:** the server sends each ball's ready time (`readyAt`, on the
   match clock `t`), and every browser draws it from that, so all screens agree.
-  - **Counting down:** a ring round the ball, in its colour, drains as the cooldown runs out, with
+  - **Counting down:** a ring round the ball, in its color, drains as the cooldown runs out, with
     the seconds left on top of the ball facing the camera, rounded up to the half second: 1.5,
     1.0, 0.5 (`countdownText` in `src/shared.ts`).
-  - **Waiting to stop:** cooldown over but still rolling too fast, the ring is whole and grey.
-  - **Ready:** the ring and the countdown go, and the ball gives a quick bright pulse in its colour
+  - **Waiting to stop:** cooldown over but still rolling too fast, the ring is whole and gray.
+  - **Ready:** the ring and the countdown go, and the ball gives a quick bright pulse in its color
     (0.45 s, `PULSE_SECONDS`). Your own ball also blips.
   - **Your own** ring is a little bigger and brighter, and your countdown 1.35× the size
     (`MINE_BIGGER`).
@@ -97,7 +106,7 @@ HUD says what you hold. It lasts that shot, until the ball is nearly stopped aga
 - **🏀 Bouncy:** extra-springy cushions: your ball keeps 105% of its speed off them
   (`BOUNCY_BOUNCE`), not 80%.
 - **🧲 Magnet:** for 1.5 s after the shot (`MAGNET_SECONDS`), every other solid ball within 5
-  (`MAGNET_RANGE`) is pulled towards yours at 9 units a second² (`MAGNET_PULL`).
+  (`MAGNET_RANGE`) is pulled toward yours at 9 units a second² (`MAGNET_PULL`).
 
 ### Sudden Pockets
 
@@ -134,8 +143,9 @@ cushions is 20 by 10 (`TABLE_W`, `TABLE_H`), the balls 0.4 in radius (`BALL_RADI
 
 See the Bonk Billiards section of `docs/CONTROLS.md` for the table. In short: aim with the mouse
 (pointing at the felt), A/D or the arrows (Shift for fine), or the left stick; hold Space, the left
-mouse button, ✕ or R2 to fill a swinging power meter and let go to shoot; on touch, drag back like
-a slingshot. C, △ or the Camera button switches the camera.
+mouse button, ✕ or R2 to fill the power meter (hold longer to hit harder) and let go to shoot;
+Escape, a right click or ○ cancels it; on touch, drag back like a slingshot. C, △ or the Camera
+button switches the camera.
 
 - **Aiming** (`src/controls.ts`, `src/gamepad.ts`):
   - **Whole-table camera:** your aim points at the spot on the felt under the mouse (when it
@@ -144,28 +154,46 @@ a slingshot. C, △ or the Camera button switches the camera.
   - **Behind your ball:** a mouse pixel turns the aim 0.0045 radians (`MOUSE_TURN`); the stick up to
     1.8 radians a second (`PAD_TURN`), curved so small pushes aim finely, with a 0.15 deadzone.
   - **Keys** turn it 1.6 radians a second (`KEY_TURN`), a fifth of that with Shift (`FINE`).
-- **The power meter** (`meterAt` in `src/shared.ts`) goes from empty to full and back down every
-  1 s (`METER_SECONDS`), over and over, while held, so full power takes half a second
-  (`chargeSeconds`).
-- **Charging early** (`Meter` in `src/aim.ts`): you can start holding during the cooldown and while
-  your ball is still rolling. The meter swings from the moment you press, dimmed while your ball
-  isn't ready, and keeps going when it becomes ready: let go then and you shoot with what it shows.
-  Let go before your ball is ready and nothing happens (a toast says so). It's dropped if your ball
-  is pocketed or the round ends.
+- **The power meter** (`meterAt` in `src/shared.ts`) fills from empty to full at a steady speed in
+  1.2 s (`METER_FILL`) while held, then **stays full** for as long as you hold: hold longer to hit
+  harder, never weaker. `holdFor` is how long a power takes to reach (power × 1.2 s).
+- **You shoot at what you saw** (`Meter` in `src/aim.ts`): letting go shoots with the power drawn
+  on the last frame (`draw`), not a fresh reading after it, so a slow frame rate or a controller
+  read once a frame doesn't add power you never saw.
+- **R2 lets go quickly** (`TriggerWatch` in `src/gamepad.ts`): it counts as let go as soon as it has
+  come up 0.25 (`RELEASE_DROP`) from the deepest it went this press, or is under 0.3 (`TRIGGER`),
+  whichever comes first. To count as pressed again it must go 0.25 deeper than the shallowest it
+  got since (and past 0.3), so a release that stops part way up doesn't start a new charge.
+- **Charging early:** you can start holding during the cooldown and while your ball is still
+  rolling. The meter fills from the moment you press, dimmed while your ball isn't ready.
+- **Letting go early queues the shot:** let go before your ball is ready and the shot waits, at the
+  power shown, and goes **the moment your ball is ready**, along your aim as it is then (you can
+  keep aiming). While it waits, the meter stays up with a green edge and your ball's countdown has
+  a tick: "1.0 ✓", or just "✓" while it's waiting to stop.
+  - **Cancel it** (or a charge you're holding) with Escape, a right click or ○ (B): "Shot
+    canceled". Pressing the shot button again drops it and starts a new charge.
+  - It's dropped if your ball is pocketed or the round ends.
 - **Aim assist** (`assistAim` in `src/aim.ts`): when the guide line just misses another ball (by up
   to 0.3, `ASSIST_MISS`) or only grazes it (up to 0.4 inside touching, `ASSIST_GRAZE`), the shot
-  is turned a little towards a cleaner hit: the ball's middle is brought up to 0.2 nearer the line
+  is turned a little toward a cleaner hit: the ball's middle is brought up to 0.2 nearer the line
   (`ASSIST_PULL`), most at just touching and fading to nothing either side, so it never jumps. Only
   the first such ball within 14 (`ASSIST_REACH`) counts. A fuller hit or a clear miss isn't touched.
   The guide line, the shot and what others see all use the nudged aim. Not on the touch slingshot,
   which shoots just where it's drawn.
 - **The slingshot:** drag from anywhere; the aim is from where your finger is now back through
-  where it started, both measured on the felt; 170 pixels is full power (`SLING_FULL`), and under
-  14 pixels (`SLING_CANCEL`) is let go without shooting. A second finger cancels it.
+  where it started, both measured on the felt. No timing: the drag's length is the power. Full
+  power is 170 pixels (`SLING_FULL`), or 38% of the screen's shorter side if that's less
+  (`SLING_SHARE`, `slingFull`), so it's an easy reach for a small hand on a phone (about 140
+  pixels on a phone on its side). Under 14 pixels (`SLING_CANCEL`) is let go without shooting. A
+  second finger cancels it.
 - **The guide line:** dots from your ball along the aim to the first ball or cushion it meets (at
   most 14, `GUIDE_REACH`), a ring where your ball would touch, and a short yellow preview: where
   the ball you'd hit goes and where yours glances off, or your bounce off the cushion. It's longer
   the more power. Bright when you can shoot, faint while you wait. It ignores pocket gaps.
+- **The power preview:** while you hold the meter (or draw the slingshot), if your ball would stop
+  before the first ball or cushion at that power (`rollDistance`), the guide line ends where it
+  would stop, with a yellow ring there, so you can see you're not hitting hard enough before you
+  let go.
 - **The camera:** by default the whole table from above at an angle (on a tall screen, from the
   end, so the table runs up the screen). Switched, it's close behind your ball looking along your
   aim (while your ball is on the table).
@@ -244,7 +272,7 @@ The same rules and numbers as Bonk Golf's:
   pockets the target is.
 - **A person's clock:** once their ball is ready, a bot takes a while to react and aim (its think
   time), then holds the power meter for as long as a person would need to reach its power
-  (`chargeSeconds`: power × 0.5 s), showing it charging to everyone, before it shoots. Knocked so
+  (`holdFor`: power × 1.2 s), showing it charging to everyone, before it shoots. Knocked so
   it isn't ready any more, it lets go and starts over. So a bot never shoots sooner after becoming
   ready than its think time plus that charge time (tested).
 - **Difficulty:** the host's **Bots** option in the details panel (`options` in the manifest, read
@@ -259,10 +287,10 @@ The same rules and numbers as Bonk Golf's:
 
   Half are aggressive and take the best shot there is once they've thought; the rest wait for a
   shot that pockets someone, thinking again every 0.35 s (`RETHINK`), before taking what there is.
-  In a test match, Easy bots shoot about 2.2 s after their ball is ready on average, Normal 1.6 s
-  and Hard 1 s; a person who aims during the cooldown and holds the meter early can shoot well
+  In a test match, Easy bots shoot about 2.7 s after their ball is ready on average, Normal 2.1 s
+  and Hard 1.5 s; a person who aims during the cooldown and holds the meter early can shoot well
   inside that.
-- **Never stuck:** with no good shot, they take a safe one anyway, or nudge gently towards the
+- **Never stuck:** with no good shot, they take a safe one anyway, or nudge gently toward the
   middle of the table, away from the pockets, tried out first to be safe. The tests run a whole
   match of 8 bots and check nobody sits ready for 5 s without shooting.
 
@@ -293,7 +321,8 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 |---|---|---|
 | `shared.ts` | `READY_SECONDS` / `PLAY_SECONDS` / `SHORT_PLAY_SECONDS` / `DONE_SECONDS` | 3 / 120 / 30 / 7 |
 | `shared.ts` | `SUDDEN_SECONDS` / `TICK_SECONDS` | 30 / 10 |
-| `shared.ts` | `COOLDOWN` / `SHOOT_SPEED` / `MAX_SPEED` / `METER_SECONDS` | 1.5 s / 0.6 / 18 / 1 s |
+| `shared.ts` | `COOLDOWN` / `SHOOT_SPEED` / `MAX_SPEED` / `METER_FILL` | 1.5 s / 0.6 / 18 / 1.2 s |
+| `shared.ts` | `READY_MARGIN` / `READY_SPEED_MARGIN` / `HOLD_SHOT_MOST` | 0.15 s / 1.5× `SHOOT_SPEED` / 1 s |
 | `shared.ts` | `CREDIT_SECONDS` / `RESPAWN_SECONDS` / `GHOST_SECONDS` / `TRICK_CUSHIONS` | 4 / 2 / 1.5 / 2 |
 | `physics.ts` | `TABLE_W` / `TABLE_H` / `BALL_RADIUS` | 20 / 10 / 0.4 |
 | `physics.ts` | `FRICTION` / `DRAG` / `REST_SPEED` | 2.2 a second² / 0.25 of the speed a second / 0.05 |
@@ -308,8 +337,8 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 | `bot.ts` | `LEVELS` | Easy / Normal / Hard: see "Bots" |
 | `aim.ts` | `ASSIST_MISS` / `ASSIST_GRAZE` / `ASSIST_PULL` / `ASSIST_REACH` | 0.3 / 0.4 / 0.2 / 14 |
 | `own.ts` | `DELAY_MS` / `PREDICT_MS` / `CATCH_UP` / `SLACK_FADE` | 100 / 1500 / 0.35 / 6 a second |
-| `controls.ts` | `MOUSE_TURN` / `KEY_TURN` / `FINE` / `SLING_FULL` / `SLING_CANCEL` | 0.0045 / 1.6 / 0.2 / 170 px / 14 px |
-| `gamepad.ts` | `DEADZONE` / `POINT_PUSH` / `TRIGGER` / `PAD_TURN` | 0.15 / 0.5 / 0.3 / 1.8 |
+| `controls.ts` | `MOUSE_TURN` / `KEY_TURN` / `FINE` / `SLING_FULL` / `SLING_SHARE` / `SLING_CANCEL` | 0.0045 / 1.6 / 0.2 / 170 px / 0.38 / 14 px |
+| `gamepad.ts` | `DEADZONE` / `POINT_PUSH` / `TRIGGER` / `RELEASE_DROP` / `PAD_TURN` | 0.15 / 0.5 / 0.3 / 0.25 / 1.8 |
 | `client.ts` | `AIM_EVERY_MS` | 120 |
 | `client.ts` | `GUIDE_REACH` / `PREVIEW_REACH` / `DUST_SPEED` / `PULSE_SECONDS` / `DROP_SECONDS` / `MINE_BIGGER` | 14 / 2.6 / 5 / 0.45 s / 0.35 s / 1.35 |
 | `hall.ts` | `LAMP_HEIGHT` / `SHADOW_SIZE` / `BULB_GLOW` | 11.5 / 2048 / 6 |
@@ -324,7 +353,8 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 - `server.ts` runs the match with `Pace` from `@lobster/game-sdk/pace` at 50 ms ticks
   (`TICK_MS`), stamping each state with when its tick was due (`at`), and sends every tick. Bots
   think before each tick, at the level the host picked (`ctx.options.bots`).
-- `match.ts` holds the round: the phases, shooting and cooldowns, credit and scoring, respawns and
+- `match.ts` holds the round: the phases, shooting and cooldowns (holding shots that arrive a
+  moment early), credit and scoring, respawns and
   ghosts, power-ups, Sudden Pockets and the awards. Each tick runs the physics in 10 steps of 5 ms,
   each at its own moment, so credit times are exact.
 - `physics.ts` is the table: rolling, cushions with their gaps and noses, pockets and rattles,
@@ -371,6 +401,12 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 
 ## Known issues
 
+- A shot let go early waits in the browser until the newest state says your ball is ready, so it
+  goes about half a round trip after the server's ready moment, not on it. The server's ready
+  margin is there for the opposite case: a shot the browser thought was fine that reaches the
+  server a moment before it agrees.
+- The power preview's stopping spot uses open-felt friction only: it ignores power-ups (Bouncy,
+  Heavy) and anything that moves into the way.
 - The guide line's preview is simple geometry: it doesn't know about pocket gaps, moving balls or
   your power-up, so it's a guide, not a promise.
 - Your own ball's head start after a shot rolls the other balls from the newest state, but can't

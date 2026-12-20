@@ -16,7 +16,7 @@ export interface Controls {
   destroy(): void;
 }
 
-/** How fast steering moves toward what's pressed, per second (so full lock takes 0.2 s), and back to centre. */
+/** How fast steering moves toward what's pressed, per second (so full lock takes 0.2 s), and back to center. */
 export const STEER_IN = 5;
 export const STEER_OUT = 8;
 

@@ -12,7 +12,7 @@ import type { AbstractMesh, InstancedMesh, Node, Scene } from '@babylonjs/core';
  *
  * The scene runs right-handed (see client.ts), so positions, turns and matrices work just as they
  * do in Bonk Royale HD's three.js code: +y up, a camera looks down -z, and faces wind
- * anticlockwise seen from the front.
+ * counterclockwise seen from the front.
  */
 
 let current: Scene | null = null;
@@ -40,12 +40,12 @@ function hexOf(color: ColorLike): string {
   return color.slice(0, 7);
 }
 
-/** A colour as it looks on screen. */
+/** A color as it looks on screen. */
 export const srgb = (color: ColorLike): Color3 => Color3.FromHexString(hexOf(color));
-/** A colour as the lighting works with it: what materials and vertex colours want. */
+/** A color as the lighting works with it: what materials and vertex colors want. */
 export const lin = (color: ColorLike): Color3 => srgb(color).toLinearSpace();
 
-/** A colour from hue, saturation and lightness, all 0 to 1, in linear terms. */
+/** A color from hue, saturation and lightness, all 0 to 1, in linear terms. */
 export function hsl(h: number, s: number, l: number): Color3 {
   const k = (n: number) => (n + h * 12) % 12;
   const a = s * Math.min(l, 1 - l);
@@ -61,12 +61,12 @@ export function turnXYZ(x: number, y: number, z: number): Quaternion {
   return Quaternion.FromRotationMatrix(m);
 }
 
-/** The faces turned to front, the same way everywhere: anticlockwise, as in three.js. */
+/** The faces turned to front, the same way everywhere: counterclockwise, as in three.js. */
 export const FRONT = Material.CounterClockWiseSideOrientation;
 
 /**
  * A shape not yet on the graphics card. It can be moved, turned, scaled, painted and merged with
- * others, then made into a mesh. Its faces wind anticlockwise seen from the front.
+ * others, then made into a mesh. Its faces wind counterclockwise seen from the front.
  */
 export class Geo {
   positions: number[];
@@ -160,7 +160,7 @@ export class Geo {
     return this;
   }
 
-  /** Every corner one colour, in linear terms. */
+  /** Every corner one color, in linear terms. */
   paint(color: ColorLike | Color3): this {
     const c = color instanceof Color3 ? color : lin(color);
     this.colors = [];
@@ -168,7 +168,7 @@ export class Geo {
     return this;
   }
 
-  /** Every triangle with its own three corners, so each can have its own colour or a flat normal. */
+  /** Every triangle with its own three corners, so each can have its own color or a flat normal. */
   unindexed(): this {
     const pick = (list: number[], size: number) => this.indices.flatMap((i) => list.slice(i * size, i * size + size));
     this.positions = pick(this.positions, 3);
@@ -204,7 +204,7 @@ export class Geo {
   }
 
   /** The middle of its corners' box, on the ground. */
-  centre(): [number, number] {
+  center(): [number, number] {
     let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
     for (let i = 0; i < this.positions.length; i += 3) {
       x0 = Math.min(x0, this.positions[i]!);
@@ -254,7 +254,7 @@ export class Geo {
 export const shapes = {
   sphere: (radius = 1, segments = 16) => Geo.from(CreateSphereVertexData({ diameter: radius * 2, segments })),
   box: (x = 1, y = x, z = x) => Geo.from(CreateBoxVertexData({ width: x, height: y, depth: z })),
-  /** Along y, centred on the origin. */
+  /** Along y, centered on the origin. */
   cylinder: (top: number, bottom: number, height: number, sides = 12, open = false) => Geo.from(CreateCylinderVertexData({
     diameterTop: top * 2, diameterBottom: bottom * 2, height, tessellation: sides, cap: open ? Mesh.NO_CAP : Mesh.CAP_ALL,
   })),
@@ -286,7 +286,7 @@ export const shapes = {
     return g;
   },
   disc: (radius: number, around = 32) => shapes.ring(0.0001, radius, around),
-  /** A flat rectangle facing +z, centred on the origin. */
+  /** A flat rectangle facing +z, centered on the origin. */
   plane: (w: number, h: number, wSeg = 1, hSeg = 1) => {
     const g = new Geo([], [], [], []);
     for (let j = 0; j <= hSeg; j++) {
@@ -337,8 +337,8 @@ export function pbr(name: string, options: {
 }
 
 const paints = new Map<string, PBRMaterial>();
-/** Slightly glossy paint, shared between everything of the same colour. */
-/** What each plain paint is, so parts painted with them can be baked into one mesh, coloured by vertex. */
+/** Slightly glossy paint, shared between everything of the same color. */
+/** What each plain paint is, so parts painted with them can be baked into one mesh, colored by vertex. */
 const paintOf = new WeakMap<Material, { color: Color3; rough: number; metal: number }>();
 
 /** The vertex data that says how metallic and how rough each corner of a baked part is. */
@@ -377,7 +377,7 @@ class Finish extends MaterialPluginBase {
 }
 
 /**
- * The material every baked part in a plain paint shares, each keeping its colour, metalness and
+ * The material every baked part in a plain paint shares, each keeping its color, metalness and
  * roughness in its vertices: a player's arm, sleeve, glove and all, is drawn at once.
  */
 function paintedLook(): PBRMaterial {
@@ -677,7 +677,7 @@ export function bumpsFrom(source: HTMLCanvasElement, strength: number): HTMLCanv
 // --- Many copies of one mesh ---
 
 /**
- * Lots of copies of one mesh, each with its own place and maybe colour, drawn in one go. Babylon's
+ * Lots of copies of one mesh, each with its own place and maybe color, drawn in one go. Babylon's
  * thin instances: set how many there are, write their matrices, then call `done`.
  */
 export class Copies {
@@ -704,7 +704,7 @@ export class Copies {
     m.copyToArray(this.matrices, i * 16);
   }
 
-  /** Copy `i`'s colour, in linear terms. */
+  /** Copy `i`'s color, in linear terms. */
   color(i: number, c: Color3): void {
     if (!this.colors) return;
     this.colors.set([c.r, c.g, c.b, 1], i * 4);

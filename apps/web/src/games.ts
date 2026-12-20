@@ -17,6 +17,7 @@ import { manifest as basketball } from '@lobster/basketball/manifest';
 import { manifest as bonkGolf } from '@lobster/bonk-golf/manifest';
 import { manifest as dinerRush } from '@lobster/diner-rush/manifest';
 import { manifest as bonkBilliards } from '@lobster/bonk-billiards/manifest';
+import { manifest as dodgeball } from '@lobster/dodgeball/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -26,6 +27,7 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: dodgeball, load: () => import('@lobster/dodgeball/client') },
   { manifest: bonkBilliards, load: () => import('@lobster/bonk-billiards/client') },
   { manifest: dinerRush, load: () => import('@lobster/diner-rush/client') },
   { manifest: bonkGolf, load: () => import('@lobster/bonk-golf/client') },
@@ -65,7 +67,7 @@ export const isNew = (g: GameManifest, now = Date.now()) =>
 /** Newest first; games without a date go last, in registry order. */
 export const newestFirst = (testTools: boolean) => offered(testTools).sort((a, b) => addedTime(b.manifest) - addedTime(a.manifest));
 
-/** The card's two colours, made up from the id when the game has none. */
+/** The card's two colors, made up from the id when the game has none. */
 export function gameColors(g: GameManifest): [string, string] {
   if (g.colors) return g.colors;
   let hue = 0;
@@ -115,6 +117,9 @@ export function searchGames(query: string, testTools: boolean): GameEntry[] {
     return words.every((w) => text.includes(w));
   });
 }
+
+/** Every game players can see (not test-only), newest first, for the About page. */
+export const gamesSoFar = () => newestFirst(false);
 
 export const allByName = (testTools: boolean) => offered(testTools).sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
 

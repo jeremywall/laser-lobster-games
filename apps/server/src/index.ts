@@ -6,6 +6,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { offeredGames } from '@lobster/game-sdk';
 import { parseClientMessage } from '@lobster/protocol';
 import type { ServerMessage } from '@lobster/protocol';
+import { ComingSoonShelf, DEFAULT_REPO, githubIssues } from './comingSoon.ts';
 import { games } from './games.ts';
 import { Hub } from './hub.ts';
 import { staticHandler } from './static.ts';
@@ -21,6 +22,8 @@ const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS?.split(',').map((o) => o.tri
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 /** Set to 1 only on the beta site: lets hosts pick games' test options, such as forcing events. */
 const TEST_TOOLS = process.env.TEST_TOOLS === '1';
+/** The GitHub repo whose open new-game issues fill the About page's Coming Soon shelf. */
+const COMING_SOON_REPO = process.env.COMING_SOON_REPO?.trim() || DEFAULT_REPO;
 const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_WAITING_BYTES = 1_000_000;
 
@@ -32,11 +35,18 @@ const serveWeb = existsSync(WEB_DIST) ? staticHandler(WEB_DIST) : null;
 /** The platform version, build, environment and every game's version. */
 const VERSION = JSON.stringify(versionInfo(readBuildStamp(WEB_DIST), offeredGames(games, TEST_TOOLS), TEST_TOOLS));
 
+/** The kid designer's ideas not built yet, from GitHub, kept for an hour. Built games are left out. */
+const comingSoon = new ComingSoonShelf(githubIssues(COMING_SOON_REPO), games.flatMap((g) => [g.manifest.name, g.manifest.id]));
+
 const http = createServer((req, res) => {
   if (req.url === '/health') {
     res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
   } else if (req.url === '/version') {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(VERSION);
+  } else if (req.url === '/coming-soon') {
+    void comingSoon.get().then((shelf) => {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300' }).end(JSON.stringify(shelf));
+    });
   } else if (serveWeb) {
     serveWeb(req, res).catch(() => res.headersSent ? res.destroy() : res.writeHead(500).end());
   } else {

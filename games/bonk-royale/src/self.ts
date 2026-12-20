@@ -45,11 +45,11 @@ export class Self {
   /**
    * Steps our sprint the way the server does, before a `step` of the same length. `blocked` is
    * aiming, firing, dancing or being washed along; floating down blocks it here too. Returns
-   * whether we're sprinting.
+   * whether we're sprinting. `free` is a gift's sugar rush: sprinting doesn't drain the bar.
    */
-  sprintStep(want: boolean, blocked: boolean, move: readonly [number, number], yaw: number, dt: number): boolean {
+  sprintStep(want: boolean, blocked: boolean, move: readonly [number, number], yaw: number, dt: number, free = false): boolean {
     const floating = this.flight.gliding || this.flight.rising;
-    return stepSprint(this.sprint, want, blocked || floating, move, yaw, dt);
+    return stepSprint(this.sprint, want, blocked || floating, move, yaw, dt, free);
   }
 
   /**

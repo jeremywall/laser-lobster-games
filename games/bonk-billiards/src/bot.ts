@@ -1,19 +1,19 @@
 /**
  * Computer players. Each time their ball is ready, they look for a shot that knocks a nearby ball
- * towards a pocket: the angle from their ball through the target ball to a pocket, preferring
+ * toward a pocket: the angle from their ball through the target ball to a pocket, preferring
  * short, straight shots. They try the best few on a copy of the table first, and never take one
  * that sends their own ball into a pocket. Some shoot as soon as they can; others wait a little
  * for a good chance. With nothing good, they nudge to a safer spot away from the pockets.
  *
  * They play by a person's clock: they take a while to react and aim once their ball is ready, then
- * hold the power meter for as long as a person would need to reach their power (`chargeSeconds`),
+ * hold the power meter for as long as a person would need to reach their power (`holdFor`),
  * showing it charging, before they shoot. How quick and accurate they are is the host's Bots
  * option: Easy, Normal or Hard (`LEVELS`).
  */
 import type { Match, Shooter } from './match.ts';
 import { BALL_RADIUS, pockets, run, speedFor, TABLE_H, TABLE_W } from './physics.ts';
 import type { Ball } from './physics.ts';
-import { chargeSeconds, clamp, dirOf, MAX_SPEED, yawOf } from './shared.ts';
+import { clamp, dirOf, holdFor, MAX_SPEED, yawOf } from './shared.ts';
 
 // Change these to tune the bots. Times are in seconds.
 /** The worst cut they'll try: the angle between their shot and the target's line to the pocket. */
@@ -114,7 +114,7 @@ export class Bot {
     this.readySince ??= match.now;
     if (this.charging) {
       // Holding the meter until it reaches their power, like a person.
-      if (match.now - this.charging.from < chargeSeconds(this.charging.power) - 1e-9) return;
+      if (match.now - this.charging.from < holdFor(this.charging.power) - 1e-9) return;
       match.shoot(this.id, this.charging.yaw, this.charging.power);
       this.charging = null;
       this.readySince = null;
@@ -155,7 +155,7 @@ export class Bot {
     return fallback && this.random() < 0.5 ? fallback : this.nudge(match, me) ?? fallback;
   }
 
-  /** Every shot through another ball towards a pocket, scored by how short and straight it is. */
+  /** Every shot through another ball toward a pocket, scored by how short and straight it is. */
   shots(match: Match, me: Shooter): Shot[] {
     const b = me.ball;
     const balls = match.shooters.filter((s) => s.id !== me.id && s.ball.live && !s.ball.ghost);
@@ -193,7 +193,7 @@ export class Bot {
   nudge(match: Match, me: Shooter): Shot | null {
     const b = me.ball;
     for (let i = 0; i < 8; i++) {
-      // Towards the middle of the table, wobbled a bit more each try.
+      // Toward the middle of the table, wobbled a bit more each try.
       const gx = (this.random() - 0.5) * TABLE_W * 0.4;
       const gz = (this.random() - 0.5) * TABLE_H * 0.4;
       const d = Math.hypot(gx - b.x, gz - b.z);

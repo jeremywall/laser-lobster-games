@@ -5,8 +5,8 @@ import type { Level } from '../src/bot.ts';
 import { awardsFor, Match, NORMAL, POWER_REACH, RESPAWN_CLEAR, testPicks, winnersOf } from '../src/match.ts';
 import { BALL_RADIUS, pockets, SUDDEN_SCALE, TABLE_H, TABLE_W } from '../src/physics.ts';
 import {
-  COOLDOWN, CREDIT_SECONDS, DONE_SECONDS, GHOST_SECONDS, PLAY_SECONDS, READY_SECONDS, RESPAWN_SECONDS, SHOOT_SPEED,
-  SHORT_PLAY_SECONDS, SUDDEN_SECONDS, TICK_MS, chargeSeconds, countdownText,
+  COOLDOWN, CREDIT_SECONDS, DONE_SECONDS, GHOST_SECONDS, HOLD_SHOT_MOST, PLAY_SECONDS, READY_MARGIN, READY_SECONDS,
+  READY_SPEED_MARGIN, RESPAWN_SECONDS, SHOOT_SPEED, SHORT_PLAY_SECONDS, SUDDEN_SECONDS, TICK_MS, countdownText, holdFor,
 } from '../src/shared.ts';
 
 /** The same "random" numbers every run. */
@@ -46,6 +46,66 @@ test('a round: ready for 3 s, play for 2 minutes, done for 7 s', () => {
   assert.ok(match.awards);
   ticks(match, DONE_SECONDS);
   assert.equal(match.finished, true);
+});
+
+test('a shot arriving just before the cooldown ends is held, and taken the moment the ball is ready', () => {
+  const match = new Match(['a', 'b'], seeded(3));
+  toPlay(match);
+  park(match, 'b');
+  place(match, 'a', 0, 0);
+  const a = match.find('a')!;
+  assert.equal(match.shoot('a', 0, 0.3), true);
+  place(match, 'a', 0, 0);
+  // Not within the margin yet: refused, and the player told.
+  ticks(match, COOLDOWN - READY_MARGIN - 0.1);
+  assert.equal(match.shoot('a', 0, 0.5), false);
+  assert.ok(match.events.some((e) => e.kind === 'missed' && e.who === 'a'));
+  // Within it: held, not taken yet.
+  ticks(match, 0.1 + DT);
+  assert.ok(a.readyAt - match.now <= READY_MARGIN + 1e-9 && a.readyAt - match.now > 0);
+  assert.equal(match.shoot('a', Math.PI / 2, 0.5), true);
+  assert.equal(a.shots, 1);
+  assert.notEqual(a.waiting, null);
+  // Taken on the first tick the ball is ready, along the aim it was sent with, and only once.
+  while (!match.canShoot(a) && a.shots === 1) match.tick();
+  assert.equal(a.shots, 2);
+  assert.ok(Math.abs(match.now - a.readyAt + COOLDOWN) < 1e-9, 'taken at the moment it became ready');
+  assert.ok(a.ball.vz > 0 && Math.abs(a.ball.vx) < 1e-9);
+  assert.equal(a.waiting, null);
+  ticks(match, 0.5);
+  assert.equal(a.shots, 2);
+});
+
+test('a shot arriving while the ball is still rolling a little is held until it stops; a held shot gives up in time', () => {
+  const match = new Match(['a', 'b'], seeded(4));
+  toPlay(match);
+  park(match, 'b');
+  place(match, 'a', 0, 0);
+  const a = match.find('a')!;
+  ticks(match, 0.1);
+  a.ball.vx = SHOOT_SPEED * (READY_SPEED_MARGIN - 0.1);
+  assert.equal(match.canShoot(a), false);
+  assert.equal(match.shoot('a', 1, 0.4), true, 'held');
+  assert.equal(a.shots, 0);
+  ticks(match, 0.5);
+  assert.equal(a.shots, 1, 'taken once it slowed');
+  // Too fast to be near ready: refused.
+  place(match, 'a', 0, 0);
+  ticks(match, COOLDOWN);
+  a.ball.vx = SHOOT_SPEED * (READY_SPEED_MARGIN + 0.5);
+  assert.equal(match.shoot('a', 1, 0.4), false);
+  // Held, but kept from being ready: dropped after HOLD_SHOT_MOST, and the player told.
+  a.ball.vx = SHOOT_SPEED * 1.2;
+  assert.equal(match.shoot('a', 1, 0.4), true);
+  const before = match.events.filter((e) => e.kind === 'missed').length;
+  for (let t = 0; t < HOLD_SHOT_MOST + 0.2; t += DT) {
+    a.ball.vx = SHOOT_SPEED * 1.2;
+    a.ball.x = 0;
+    match.tick();
+  }
+  assert.equal(a.shots, 1);
+  assert.equal(a.waiting, null);
+  assert.ok(match.events.filter((e) => e.kind === 'missed').length > before);
 });
 
 test('the balls start in a loose ring in the middle, nobody touching', () => {
@@ -351,10 +411,10 @@ function botMatch(level: Level, seed: number) {
     if (!ok) return ok;
     const bot = bots.find((b) => b.id === id)!;
     const waited = match.now - readySince.get(id)!;
-    const needs = bot.skill.think + chargeSeconds(power);
+    const needs = bot.skill.think + holdFor(power);
     assert.ok(waited >= needs - 1e-9, `${level}: ${id} shot ${waited.toFixed(2)} s after being ready, sooner than ${needs.toFixed(2)} s`);
     const charged = match.now - (chargingSince.get(id) ?? match.now);
-    assert.ok(charged >= chargeSeconds(power) - 1e-9, `${level}: ${id} charged ${charged.toFixed(2)} s for power ${power.toFixed(2)}`);
+    assert.ok(charged >= holdFor(power) - 1e-9, `${level}: ${id} charged ${charged.toFixed(2)} s for power ${power.toFixed(2)}`);
     assert.equal(s.charging, false);
     waits.push(waited);
     return ok;

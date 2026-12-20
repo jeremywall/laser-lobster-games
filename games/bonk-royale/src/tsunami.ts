@@ -10,7 +10,7 @@ import { RADIUS } from './physics.ts';
  * stays dry. Then the water drains away. The server decides all of it; `Match` runs it.
  *
  * The wave's front is a straight line across the island. `along` measures how far something is
- * towards the side the wave comes from, so the front starts far out at sea and its `along` falls
+ * toward the side the wave comes from, so the front starts far out at sea and its `along` falls
  * as it rolls inland.
  */
 
@@ -56,7 +56,7 @@ export const TSUNAMI_LASTS = TSUNAMI_WARNING + TSUNAMI_LAND + TSUNAMI_DRAIN;
 export type TsunamiStage = 0 | 1 | 2 | 3;
 
 export interface Tsunami {
-  /** Which side it comes from: the way from the middle towards it, as a yaw. */
+  /** Which side it comes from: the way from the middle toward it, as a yaw. */
   side: number;
   /** When the siren sounded, in seconds into the fight. */
   since: number;
@@ -68,7 +68,7 @@ export function tsunamiMoment(kind: string, random: () => number): number {
   return TSUNAMI_WINDOW[0] + random() * (TSUNAMI_WINDOW[1] - TSUNAMI_WINDOW[0]);
 }
 
-/** How far something is towards the side the wave comes from. */
+/** How far something is toward the side the wave comes from. */
 export function along(side: number, x: number, z: number): number {
   return x * Math.sin(side) + z * Math.cos(side);
 }

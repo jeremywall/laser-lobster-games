@@ -33,3 +33,11 @@ test('the beta-only games are test-only', () => {
     assert.equal(byId(id)?.testOnly, true, `${id} should be testOnly`);
   }
 });
+
+test('the About page lists every game players can see, newest first', async () => {
+  const { gamesSoFar } = await import('../src/games.ts');
+  const shown = gamesSoFar().map((g) => g.manifest);
+  assert.deepEqual(shown.map((m) => m.id).sort(), manifests.filter((m) => !m.testOnly).map((m) => m.id).sort());
+  const days = shown.map((m) => m.added ?? '');
+  assert.deepEqual(days, [...days].sort().reverse());
+});

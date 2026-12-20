@@ -9,7 +9,7 @@
 export interface Player {
   id: string;
   name: string;
-  /** CSS colour, unique within a lobby. */
+  /** CSS color, unique within a lobby. */
   color: string;
   /** A computer player. The game's server half decides what it does. */
   isBot?: boolean;
@@ -36,7 +36,7 @@ export interface GameManifest {
    * names other games use, so shelves fill up. The first one is the game's main kind.
    */
   tags?: string[];
-  /** Two CSS colours for the game's card, from top to bottom. Without them, some are made up. */
+  /** Two CSS colors for the game's card, from top to bottom. Without them, some are made up. */
   colors?: [string, string];
   /** The day the game was added, as 'YYYY-MM-DD'. Recent games get a New badge and a place on the New shelf. */
   added?: string;

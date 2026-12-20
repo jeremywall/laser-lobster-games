@@ -49,7 +49,7 @@ export const SLAM_OUT = 5;
 /** An eruption pops balls up and out at these. */
 export const ERUPT_UP = 10;
 export const ERUPT_OUT = 6;
-/** A Magnet ball is pulled towards the cup this hard, within MAGNET_RANGE. */
+/** A Magnet ball is pulled toward the cup this hard, within MAGNET_RANGE. */
 export const MAGNET_PULL = 6;
 export const MAGNET_RANGE = 6;
 /** Physics runs in steps this long, so fast balls don't pass through walls. */

@@ -3,16 +3,16 @@
  *
  * - **Mouse:** looking at the whole table, your aim points at the spot on the felt under the mouse.
  *   Behind your ball, moving the mouse left and right turns the aim. Hold the left button to fill
- *   the power meter; let go to shoot.
+ *   the power meter; let go to shoot. A right click cancels the shot.
  * - **Keyboard:** A/D or ← → turn the aim, slowly with Shift held. Hold Space to fill the power
- *   meter; let go to shoot. C switches the camera.
+ *   meter; let go to shoot. Escape cancels the shot. C switches the camera.
  * - **Touch:** drag back from your ball like a slingshot: the aim is the opposite of the drag (on
- *   the felt), and its length is the power. Let go to shoot; a drag back to nearly nothing cancels.
- *   The Camera button switches the camera.
+ *   the felt), and its length is the power (full at `slingFull`). Let go to shoot; a drag back to
+ *   nearly nothing cancels. The Camera button switches the camera.
  * - **Game controllers:** see gamepad.ts. They're read once a frame, in `poll`.
  */
 import { BUTTON, isActive, newPresses, PAD_TURN, readPads } from './gamepad.ts';
-import type { PadPress } from './gamepad.ts';
+import type { PadPress, Triggers } from './gamepad.ts';
 
 /** Keys that turn the aim, and which way. */
 const TURN_KEYS: Record<string, number> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
@@ -23,8 +23,10 @@ export const KEY_TURN = 1.6;
 export const FINE = 0.2;
 /** Behind your ball, how far one pixel of mouse movement turns the aim, in radians. */
 export const MOUSE_TURN = 0.0045;
-/** A slingshot drag this long, in pixels (or more), is full power. */
+/** A slingshot drag this long, in pixels (or more), is full power... */
 export const SLING_FULL = 170;
+/** ...or this share of the game's shorter side, if that's less, so it's an easy reach on a phone. */
+export const SLING_SHARE = 0.38;
 /** A slingshot drag shorter than this, in pixels, is let go without shooting. */
 export const SLING_CANCEL = 14;
 
@@ -39,6 +41,12 @@ export interface Sling {
 }
 
 export const slingLength = (s: Sling) => Math.hypot(s.x - s.startX, s.y - s.startY);
+
+/** How long a slingshot drag is full power, on a game `width` by `height` pixels. */
+export function slingFull(width: number, height: number): number {
+  const short = Math.min(width, height);
+  return short > 0 ? Math.min(SLING_FULL, short * SLING_SHARE) : SLING_FULL;
+}
 
 export interface Polled {
   /** How far to turn the aim, in radians, since last time (keys, the mouse behind the ball, the stick behind the ball). */
@@ -56,13 +64,15 @@ export interface Controls {
   readonly sling: Sling | null;
   /** The last kind of input used, for the help line. */
   readonly input: Input;
+  /** A slingshot drag's power, 0 to 1, by its length. */
+  slingPower(s: Sling): number;
   /** Reads game controllers, and what's moved since last time. `behind`: the camera is behind the ball. */
   poll(dt: number, behind: boolean): Polled;
   destroy(): void;
 }
 
 export interface Handlers {
-  /** A key or button press: the camera, or the Quality setting. */
+  /** A key or button press: the camera, the Quality setting, or canceling the shot. */
   press(press: PadPress): void;
   /** A slingshot let go: shoot this hard (0 to 1), along the drag. */
   sling(drag: Sling, power: number): void;
@@ -83,6 +93,8 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
   let sling: Sling | null = null;
   let slingId = -1;
   let padBefore = new Set<number>();
+  const triggers: Triggers = new Map();
+  const slingPower = (s: Sling) => Math.min(1, slingLength(s) / slingFull(area.clientWidth, area.clientHeight));
 
   /** Keeps a drag coming here even off the game. Throws for a pointer that's already gone. */
   const capture = (id: number) => {
@@ -103,7 +115,7 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
   function onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     input = 'keys';
-    if (e.code in TURN_KEYS || SWING_KEYS.has(e.code) || e.code === 'KeyC') e.preventDefault();
+    if (e.code in TURN_KEYS || SWING_KEYS.has(e.code) || e.code === 'KeyC' || e.code === 'Escape') e.preventDefault();
     held.add(e.code);
     if (e.repeat) return;
     if (SWING_KEYS.has(e.code)) {
@@ -112,6 +124,7 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
       holdDown(was);
     }
     if (e.code === 'KeyC') handlers.press('camera');
+    if (e.code === 'Escape') handlers.press('cancel');
   }
   function onKeyUp(e: KeyboardEvent) {
     held.delete(e.code);
@@ -151,6 +164,8 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
       mouseSwing = true;
       holdDown(was);
       e.preventDefault();
+    } else if (e.button === 2) {
+      handlers.press('cancel');
     }
     capture(e.pointerId);
   }
@@ -170,7 +185,7 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
         sling = null;
         slingId = -1;
         const length = slingLength(drag);
-        if (length >= SLING_CANCEL) handlers.sling(drag, Math.min(1, length / SLING_FULL));
+        if (length >= SLING_CANCEL) handlers.sling(drag, slingPower(drag));
       }
       return;
     }
@@ -201,9 +216,10 @@ export function createControls(area: HTMLElement, handlers: Handlers): Controls 
     get input() {
       return input;
     },
+    slingPower,
     poll(dt, behind) {
       const pads = navigator.getGamepads?.() ?? [];
-      const pad = readPads([...pads]);
+      const pad = readPads([...pads], triggers);
       if (isActive(pad)) input = 'pad';
       for (const press of newPresses(padBefore, pad.down)) handlers.press(press);
       const wasSwinging = swinging();

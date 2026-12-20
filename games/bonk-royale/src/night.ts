@@ -24,7 +24,7 @@ export const FIREFLY_HEIGHT: [number, number] = [0.5, 3];
 export const FIREFLY_SIZE = 0.7;
 /** Fireflies fade out between these distances from you. */
 export const FIREFLY_FADE: [number, number] = [60, 110];
-/** Their colour: a soft yellow-green. */
+/** Their color: a soft yellow-green. */
 export const FIREFLY_COLOR = 0xc8ff6a;
 /** The glow each cluster makes on the ground: how wide, how bright, and out to how far it's drawn. */
 export const POOL_SIZE = 8;
@@ -83,18 +83,18 @@ export interface Fireflies {
 /** The Forest's fireflies, in clusters spread over the map from its seed. Hidden until dark. */
 export function createFireflies(scene: THREE.Scene, arena: Arena): Fireflies {
   const random = seeded(arena.seed + 21);
-  const centres: { x: number; y: number; z: number }[] = [];
-  for (let tries = 0; centres.length < FIREFLY_CLUSTERS && tries < FIREFLY_CLUSTERS * 20; tries++) {
+  const centers: { x: number; y: number; z: number }[] = [];
+  for (let tries = 0; centers.length < FIREFLY_CLUSTERS && tries < FIREFLY_CLUSTERS * 20; tries++) {
     const x = (random() * 2 - 1) * (HALF - 12);
     const z = (random() * 2 - 1) * (HALF - 12);
     if (!isFree(arena, x, z, 1.5)) continue;
-    centres.push({ x, y: groundAt(arena, x, z), z });
+    centers.push({ x, y: groundAt(arena, x, z), z });
   }
 
   // The fireflies: each drifts round its home and blinks, all worked out on the graphics card.
   const homes: number[] = [];
   const seeds: number[] = [];
-  for (const c of centres) {
+  for (const c of centers) {
     for (let i = 0; i < FIREFLIES_EACH; i++) {
       const a = random() * Math.PI * 2;
       const out = Math.sqrt(random()) * FIREFLY_SPREAD;
@@ -156,12 +156,12 @@ export function createFireflies(scene: THREE.Scene, arena: Arena): Fireflies {
   const pools = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(POOL_SIZE, POOL_SIZE).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }),
-    centres.length,
+    centers.length,
   );
   const place = new THREE.Object3D();
   const up = new THREE.Vector3(0, 1, 0);
   const normal = new THREE.Vector3();
-  centres.forEach((c, i) => {
+  centers.forEach((c, i) => {
     normal.set(groundAt(arena, c.x - 1, c.z) - groundAt(arena, c.x + 1, c.z), 2, groundAt(arena, c.x, c.z - 1) - groundAt(arena, c.x, c.z + 1)).normalize();
     place.position.set(c.x, c.y + 0.12, c.z);
     place.quaternion.setFromUnitVectors(up, normal);
@@ -184,7 +184,7 @@ export function createFireflies(scene: THREE.Scene, arena: Arena): Fireflies {
       uniforms.strength.value = dark;
       uniforms.pixels.value = pixels;
       if (!pools.visible) return;
-      centres.forEach((c, i) => {
+      centers.forEach((c, i) => {
         const far = Math.hypot(c.x - viewer.x, c.z - viewer.z);
         const fade = far > POOL_RANGE ? 0 : 1 - far / POOL_RANGE;
         const pulse = 0.8 + 0.2 * Math.sin(time * 0.9 + i * 1.7);

@@ -42,7 +42,7 @@ const CAM_FOLLOW = 0.4;
 const TALL_UP = 10.5;
 const TALL_BACK = 24;
 const TALL_LOOK = 5;
-/** The middle of the court the camera centres on, along its length. */
+/** The middle of the court the camera centers on, along its length. */
 const CAM_MIDDLE = 7;
 /** How far the mouse or right stick nudges the camera. */
 const NUDGE_ALONG = 2;
@@ -621,9 +621,9 @@ export const game: ClientGame<State, Action> = {
     // --- Words ---
     function helpText(state: State): string {
       if (state.phase !== 'ready' && !(state.phase === 'play' && state.time < READY_SECONDS + 4)) return '';
-      if (controls.pad) return 'Stick moves, L2 sprints. ✕ (A): hold to shoot, let go at the top; jump on defence. ○ (B): pass or steal. □ (X): spin. L1: switch.';
+      if (controls.pad) return 'Stick moves, L2 sprints. ✕ (A): hold to shoot, let go at the top; jump on defense. ○ (B): pass or steal. □ (X): spin. L1: switch.';
       if (controls.touch) return 'Drag on the left to move (tap twice and hold to sprint, flick to spin). Hold Shoot and let go at the top.';
-      return 'WASD moves, Shift sprints. Space: hold to shoot, let go at the top; jump on defence. K: pass or steal. L: spin. Q: switch.';
+      return 'WASD moves, Shift sprints. Space: hold to shoot, let go at the top; jump on defense. K: pass or steal. L: spin. Q: switch.';
     }
 
     function showDone(state: State) {

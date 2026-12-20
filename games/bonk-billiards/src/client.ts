@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { assistAim, Meter } from './aim.ts';
-import { createControls, SLING_FULL, slingLength } from './controls.ts';
+import { createControls, slingLength } from './controls.ts';
 import type { Sling } from './controls.ts';
 import { createPipeline } from './finish.ts';
 import type { Pipeline } from './finish.ts';
@@ -9,7 +9,7 @@ import { createHall } from './hall.ts';
 import { countdownTexture, createBall, createCountdown, createLabel, createPowerToken, createRing, paintBall } from './models.ts';
 import { around, ballAt, DELAY_MS, OwnBall } from './own.ts';
 import type { Drawn, Stamped } from './own.ts';
-import { BALL_RADIUS, SUDDEN_SCALE, TABLE_H, TABLE_W } from './physics.ts';
+import { BALL_RADIUS, rollDistance, SUDDEN_SCALE, TABLE_H, TABLE_W } from './physics.ts';
 import {
   addSlowness, has, LADDER, LEAST_SHARPNESS, levelAt, mostSharpness, QUALITIES, QUALITY_NAMES, readChoice, readSettled,
   settle, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
@@ -77,7 +77,7 @@ function createActor(player: Player, number: number, isMe: boolean, scene: THREE
   const ball = createBall();
   const label = createLabel(player.name, player.color);
   const color = new THREE.Color(player.color);
-  // The cooldown ring, drawn in their colour (grey while waiting to stop); yours a bit bigger.
+  // The cooldown ring, drawn in their color (gray while waiting to stop); yours a bit bigger.
   const grow = isMe ? 1.2 : 1;
   const ring = createRing(BALL_RADIUS + 0.1 * grow, BALL_RADIUS + 0.24 * grow, color, isMe ? 0.95 : 0.7);
   const pulse = createRing(BALL_RADIUS + 0.05, BALL_RADIUS + 0.2, color, 1);
@@ -151,8 +151,10 @@ export const game: ClientGame<State, Action> = {
       new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.8 }), PREVIEW_DOTS * 2,
     );
     const ghostRing = createRing(BALL_RADIUS - 0.04, BALL_RADIUS + 0.02, 0xffffff, 0.8);
+    // Where your ball would stop at the power held, when that's short of the first thing it meets.
+    const stopRing = createRing(BALL_RADIUS - 0.1, BALL_RADIUS + 0.04, 0xffd23f, 0.9);
     dots.frustumCulled = preview.frustumCulled = false;
-    scene.add(dots, preview, ghostRing.mesh);
+    scene.add(dots, preview, ghostRing.mesh, stopRing.mesh);
 
     // Chalk dust.
     const bitMesh = new THREE.InstancedMesh(
@@ -230,8 +232,10 @@ export const game: ClientGame<State, Action> = {
     let aimSet = false;
     /** The aim a shot goes along: `aim`, nudged by the aim assist. */
     let shotAim = 0;
-    /** The power meter, which can be held before the ball is ready. */
+    /** The power meter, which can be held before the ball is ready, and a shot let go early, waiting. */
     const meterHold = new Meter();
+    /** Canceled while the button was still held: don't start charging again until it's let go. */
+    let canceledHold = false;
     let sentAim = { aim: NaN, charging: false, at: 0 };
     let n = 0;
     /** Your own ball, drawn ahead of the server just after a shot (see own.ts). */
@@ -267,11 +271,15 @@ export const game: ClientGame<State, Action> = {
       sounds.play('shot');
     }
 
-    function onPress(press: 'camera' | 'quality') {
+    function onPress(press: 'camera' | 'quality' | 'cancel') {
       if (press === 'camera') {
         behind = !behind;
         cameraPill.setAttribute('aria-pressed', String(behind));
         showCamera();
+      } else if (press === 'cancel') {
+        if (meterHold.held || meterHold.waiting !== null) showToast('Shot canceled', 1000);
+        meterHold.cancel();
+        canceledHold = controls.swinging;
       } else {
         showToast(`Quality: ${QUALITY_NAMES[nextQuality()]}`);
       }
@@ -309,13 +317,13 @@ export const game: ClientGame<State, Action> = {
         shoot(power, yaw);
       },
       start() {
+        canceledHold = false;
         if (canCharge()) meterHold.press(performance.now() / 1000);
       },
       release() {
-        if (!meterHold.held) return;
+        // The power drawn on the last frame: what you saw. Let go early, it waits for the ball.
         const power = meterHold.release(performance.now() / 1000, canShoot());
-        if (power === null) showToast('Not ready yet: let go once your ball is ready', 1400);
-        else shoot(power, shotAim);
+        if (power !== null) shoot(power, shotAim);
       },
     });
 
@@ -451,7 +459,7 @@ export const game: ClientGame<State, Action> = {
 
       // Aiming and the power meter.
       const my = mine(latest);
-      const ready = canShoot();
+      let ready = canShoot();
       const myActor = actors.get(me)!;
       if (!aimSet && my) {
         aim = my.aim;
@@ -474,15 +482,23 @@ export const game: ClientGame<State, Action> = {
         const yaw = slingAim(sling);
         if (yaw !== null) aim = yaw;
       }
-      // Aim assist (not on the slingshot): nudged towards a clean hit on a ball the line nearly meets.
+      // Aim assist (not on the slingshot): nudged toward a clean hit on a ball the line nearly meets.
       shotAim = sling ? aim : assistAim(myActor.at, aim, state.balls.filter((b) => b.id !== me && b.live && !b.ghost).map((b) => actors.get(b.id)!.at));
       // The meter can be held early: during the cooldown, and while the ball is still rolling.
-      if (!meterHold.held && controls.swinging && canCharge()) meterHold.press(now / 1000);
-      if (meterHold.held && !canCharge()) meterHold.cancel();
-      const held = meterHold.power(now / 1000);
-      const power = held ?? (sling ? Math.min(1, slingLength(sling) / SLING_FULL) : null);
+      if (!controls.swinging) canceledHold = false;
+      if (!meterHold.held && controls.swinging && !canceledHold && canCharge()) meterHold.press(now / 1000);
+      if ((meterHold.held || meterHold.waiting !== null) && !canCharge()) meterHold.cancel();
+      // A shot let go early goes the moment the ball's ready, along the aim as it is now.
+      const fired = meterHold.fire(ready);
+      if (fired !== null) {
+        shoot(fired, shotAim);
+        ready = canShoot();
+      }
+      const held = meterHold.draw(now / 1000);
+      const power = held ?? (sling ? controls.slingPower(sling) : null);
       meter.hidden = power === null;
       meter.classList.toggle('is-waiting', held !== null && !ready);
+      meter.classList.toggle('is-queued', meterHold.waiting !== null);
       if (power !== null) meterFill.style.height = `${Math.round(power * 100)}%`;
       const charging = power !== null;
       if ((Math.abs(angleTo(sentAim.aim, shotAim)) > 0.03 || charging !== sentAim.charging || Number.isNaN(sentAim.aim)) && now - sentAim.at > AIM_EVERY_MS) {
@@ -495,7 +511,7 @@ export const game: ClientGame<State, Action> = {
 
       for (const [id, actor] of actors) drawActor(id, actor, ballAt(id, moment), shown, time, id === me ? ours : null);
       drawPowers(shown, time);
-      drawGuide(ready || (!!my && my.live && state.phase === 'play'), ready, power ?? 0.5, shown);
+      drawGuide(ready || (!!my && my.live && state.phase === 'play'), ready, power, shown);
       drawBits(dt);
       moveCamera(shown, dt);
       updateHud(shown, now);
@@ -575,11 +591,13 @@ export const game: ClientGame<State, Action> = {
         ring.setFill(left / COOLDOWN);
         ring.material.color.copy(actor.color);
       } else {
-        // Waiting to stop: a whole grey ring.
+        // Waiting to stop: a whole gray ring.
         ring.setFill(1);
         ring.material.color.setRGB(0.45, 0.45, 0.45);
       }
-      const text = playing && left > 0 && !(isMe && own.predicting && left > COOLDOWN - 0.05) ? countdownText(left) : '';
+      let text = playing && left > 0 && !(isMe && own.predicting && left > COOLDOWN - 0.05) ? countdownText(left) : '';
+      // Your shot, let go early, waiting for the ball: a tick on the countdown.
+      if (isMe && playing && !ready && meterHold.waiting !== null) text = text && text !== '0.0' ? `${text} ✓` : '✓';
       actor.countdown.visible = text !== '' && text !== '0.0';
       if (actor.countdown.visible && text !== actor.countdownText) {
         actor.countdownText = text;
@@ -632,12 +650,14 @@ export const game: ClientGame<State, Action> = {
     /**
      * The guide: dots from your ball along the aim to the first ball or cushion it would meet, a
      * ring where it touches, and a short preview: where a ball it hits goes and where yours glances
-     * off, or the bounce off the cushion.
+     * off, or the bounce off the cushion. With a power held (`power`), a yellow ring where your
+     * ball would stop, if that's short of the first thing it meets (then the line ends there).
      */
     const dotSpot = new THREE.Object3D();
-    function drawGuide(show: boolean, ready: boolean, power: number, state: State) {
+    function drawGuide(show: boolean, ready: boolean, power: number | null, state: State) {
       const actor = actors.get(me)!;
       dots.visible = preview.visible = ghostRing.mesh.visible = show;
+      stopRing.mesh.visible = false;
       if (!show) return;
       dotMaterial.opacity = ready ? 0.9 : 0.35;
       const { x, z } = actor.at;
@@ -673,6 +693,14 @@ export const game: ClientGame<State, Action> = {
         target = null;
         bounce = tx < tz ? [-dx, dz] : [dx, -dz];
       }
+      // The power preview: not hard enough to get there, it stops short.
+      const roll = power === null ? Infinity : rollDistance(power * MAX_SPEED);
+      const stops = roll < reach;
+      if (stops) {
+        reach = roll;
+        target = null;
+        bounce = null;
+      }
       const cx = x + dx * reach;
       const cz = z + dz * reach;
       const shown = Math.min(DOTS, Math.max(1, Math.round(reach / 0.35)));
@@ -685,10 +713,12 @@ export const game: ClientGame<State, Action> = {
       }
       dots.instanceMatrix.needsUpdate = true;
       ghostRing.mesh.position.set(cx, 0.05, cz);
-      ghostRing.mesh.visible = reach < GUIDE_REACH;
+      ghostRing.mesh.visible = reach < GUIDE_REACH && !stops;
+      stopRing.mesh.visible = stops;
+      stopRing.mesh.position.set(cx, 0.05, cz);
       // The preview: two short lines of dots.
       const lines: [number, number, number, number, number][] = [];
-      const longer = 0.6 + power * 0.8;
+      const longer = 0.6 + (power ?? 0.5) * 0.8;
       if (target) {
         const nx = (target.x - cx) / (BALL_RADIUS * 2);
         const nz = (target.z - cz) / (BALL_RADIUS * 2);
@@ -789,10 +819,10 @@ export const game: ClientGame<State, Action> = {
       let text = '';
       if (state.phase === 'ready' || (state.phase === 'play' && b && b.shots === 0)) {
         text = controls.input === 'pad'
-          ? 'Left stick aims. Hold ✕ or R2 and let go to shoot. △ switches the camera.'
+          ? 'Left stick aims. Hold ✕ or R2 (longer hits harder), let go to shoot. △ switches the camera.'
           : controls.input === 'touch'
             ? 'Drag back from your ball like a slingshot, and let go to shoot.'
-            : 'Point with the mouse (or A/D) to aim. Hold Space or click, and let go to shoot. C: camera.';
+            : 'Point with the mouse (or A/D) to aim. Hold Space or click (longer hits harder), let go to shoot. C: camera.';
       } else if (state.phase === 'play' && b && !b.live) {
         text = 'Pocketed! Back in a moment…';
       }
@@ -899,6 +929,12 @@ export const game: ClientGame<State, Action> = {
         case 'break':
           play('break');
           breakAt = performance.now();
+          break;
+        case 'missed':
+          if (e.who === me) {
+            own.refused();
+            showToast('Missed: your ball wasn’t ready', 1600);
+          }
           break;
       }
     }
