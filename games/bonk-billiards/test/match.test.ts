@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Bot } from '../src/bot.ts';
+import { Bot, LEVELS, levelOf } from '../src/bot.ts';
+import type { Level } from '../src/bot.ts';
 import { awardsFor, Match, NORMAL, POWER_REACH, RESPAWN_CLEAR, testPicks, winnersOf } from '../src/match.ts';
 import { BALL_RADIUS, pockets, SUDDEN_SCALE, TABLE_H, TABLE_W } from '../src/physics.ts';
 import {
   COOLDOWN, CREDIT_SECONDS, DONE_SECONDS, GHOST_SECONDS, PLAY_SECONDS, READY_SECONDS, RESPAWN_SECONDS, SHOOT_SPEED,
-  SHORT_PLAY_SECONDS, SUDDEN_SECONDS, TICK_MS, countdownText,
+  SHORT_PLAY_SECONDS, SUDDEN_SECONDS, TICK_MS, chargeSeconds, countdownText,
 } from '../src/shared.ts';
 
 /** The same "random" numbers every run. */
@@ -329,4 +330,74 @@ test('bots finish a whole match without getting stuck, and knock each other in',
   assert.ok(match.winnerIds().length >= 1);
   assert.ok(performance.now() - started < 20000, 'and thinking is quick enough');
   lastShots = stuckFor = new Map();
+});
+
+/**
+ * A whole match of bots at `level`, checking every shot: how long after its ball became ready, and
+ * that it showed the meter charging for as long as a person would need to reach that power.
+ */
+function botMatch(level: Level, seed: number) {
+  const random = seeded(seed);
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const match = new Match(ids, random, { ...NORMAL, length: SHORT_PLAY_SECONDS });
+  const bots = ids.map((id) => new Bot(id, random, undefined, level));
+  const readySince = new Map<string, number>();
+  const chargingSince = new Map<string, number>();
+  const waits: number[] = [];
+  const shoot = match.shoot.bind(match);
+  match.shoot = (id, yaw, power, n) => {
+    const s = match.find(id)!;
+    const ok = shoot(id, yaw, power, n);
+    if (!ok) return ok;
+    const bot = bots.find((b) => b.id === id)!;
+    const waited = match.now - readySince.get(id)!;
+    const needs = bot.skill.think + chargeSeconds(power);
+    assert.ok(waited >= needs - 1e-9, `${level}: ${id} shot ${waited.toFixed(2)} s after being ready, sooner than ${needs.toFixed(2)} s`);
+    const charged = match.now - (chargingSince.get(id) ?? match.now);
+    assert.ok(charged >= chargeSeconds(power) - 1e-9, `${level}: ${id} charged ${charged.toFixed(2)} s for power ${power.toFixed(2)}`);
+    assert.equal(s.charging, false);
+    waits.push(waited);
+    return ok;
+  };
+  while (!match.finished) {
+    for (const s of match.shooters) {
+      if (!match.canShoot(s)) readySince.delete(s.id);
+      else if (!readySince.has(s.id)) readySince.set(s.id, match.now);
+      if (!s.charging) chargingSince.delete(s.id);
+      else if (!chargingSince.has(s.id)) chargingSince.set(s.id, match.now);
+    }
+    for (const bot of bots) bot.think(match);
+    for (const s of match.shooters) if (s.charging && !chargingSince.has(s.id)) chargingSince.set(s.id, match.now);
+    match.tick();
+  }
+  assert.ok(waits.length > 10, `${level}: ${waits.length} shots`);
+  return waits.reduce((a, b) => a + b, 0) / waits.length;
+}
+
+test('bots never shoot sooner than their think time plus the time to charge the meter, at every level', () => {
+  const easy = botMatch('easy', 21);
+  const normal = botMatch('normal', 22);
+  const hard = botMatch('hard', 23);
+  // Easy bots take about as long as a person aiming and charging.
+  assert.ok(easy >= 1.6, `easy bots wait ${easy.toFixed(2)} s on average`);
+  assert.ok(easy > normal && normal > hard, `slower the easier: ${easy.toFixed(2)}, ${normal.toFixed(2)}, ${hard.toFixed(2)}`);
+});
+
+test('the Bots option: Easy by default, and each level is quicker and more accurate than the one before', () => {
+  assert.equal(levelOf(undefined), 'easy');
+  assert.equal(levelOf('nonsense'), 'easy');
+  assert.equal(levelOf('normal'), 'normal');
+  assert.equal(levelOf('hard'), 'hard');
+  const { easy, normal, hard } = LEVELS;
+  assert.ok(easy.think[0] > normal.think[0] && normal.think[0] > hard.think[0]);
+  assert.ok(easy.quick[0] > normal.quick[0] && normal.quick[0] > hard.quick[0]);
+  assert.ok(easy.aim[0] > normal.aim[0] && normal.aim[0] > hard.aim[0]);
+  for (const l of [easy, normal, hard]) assert.ok(l.quick[0] >= 0.5 && l.think[0] >= 0.5, 'nobody reacts instantly');
+  // Every bot is picked from its level.
+  const random = seeded(30);
+  for (let i = 0; i < 20; i++) {
+    const s = new Bot('x', random, undefined, 'easy').skill;
+    assert.ok(s.think >= easy.quick[0] && s.think <= easy.think[1]);
+    assert.ok(s.aim >= easy.aim[0] && s.aim <= easy.aim[1]);
+  }
 });
