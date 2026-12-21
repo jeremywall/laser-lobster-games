@@ -1,9 +1,9 @@
 import type { State } from './shared.ts';
 
-/** Something worth making a noise about. Footsteps, scraping and the countdown's ticks come from elsewhere. */
+/** Something worth making a noise about. Footsteps, scraping, creaks and the countdown's ticks come from elsewhere. */
 export type Cue =
   | 'go' | 'caught' | 'caughtMe' | 'alarm' | 'drop' | 'win' | 'finish' | 'step' | 'guardStep' | 'tick'
-  | 'shove' | 'click' | 'scrape';
+  | 'shove' | 'click' | 'scrape' | 'creak' | 'pick';
 
 /** Compares two updates and works out what just happened. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {

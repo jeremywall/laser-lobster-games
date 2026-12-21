@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { blocked, BEAM_ANGLE, BEAM_RANGE, inBeam, pedestals, solids } from '../src/hall.ts';
+import {
+  BEAM_ANGLE, BEAM_RANGE, blocked, HALL_X, HALL_Z, inBeam, lightReach, pushOut, RADIUS, rooms, solids, tension,
+} from '../src/hall.ts';
+import type { Solid } from '../src/hall.ts';
 import { Bot } from '../src/bot.ts';
-import { Match, WOBBLE_SECONDS } from '../src/match.ts';
+import { FIRST_READY_SECONDS, Match, WOBBLE_SECONDS } from '../src/match.ts';
+import { walkDistance, walkTo } from '../src/paths.ts';
 import { CARRY_SLOW, WALK_SPEED } from '../src/physics.ts';
-import { CATCH_POINTS, ROUND_SECONDS, SAFE_POINTS, SHOVE_COOLDOWN, SHOVE_REACH, STEAL_POINTS } from '../src/shared.ts';
+import {
+  CATCH_POINTS, GRAB_REACH, isLook, LOOKS, ROUND_SECONDS, SAFE_POINTS, SHOVE_COOLDOWN, SHOVE_REACH, STEAL_POINTS,
+} from '../src/shared.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -16,16 +22,30 @@ function seeded(seed: number) {
 function run(match: Match, seconds: number) {
   for (let i = 0; i < Math.round(seconds * 20); i++) match.tick();
 }
+/** Every spot in these tests is measured from the art gallery's stand, unless it says otherwise. */
+const GALLERY = rooms[0]!;
+const STAND = GALLERY.stand;
+const abs = (x: number, z: number, aim = 0) => ({ x: STAND.x + x, z: STAND.z + z, aim });
+const lights = (light: { x: number; z: number; aim: number }, x: number, z: number) => inBeam(light, STAND.x + x, STAND.z + z);
+
+/** Starts the match's first round in the art gallery, so tests know what's around. */
+function inGallery(match: Match) {
+  match.tour = [GALLERY];
+  match.room = GALLERY;
+  match.treasure = { ...STAND, home: true, carrier: null };
+  for (const p of match.players) Object.assign(p, match.isGuard(p) ? abs(0, -2.6) : match.homeOf(p));
+  return match;
+}
 /** A match in play, past the ready countdown. */
 function playing(...ids: string[]) {
-  const match = new Match(ids, seeded(1));
+  const match = inGallery(new Match(ids, seeded(1)));
   while (match.phase === 'ready') match.tick();
   return match;
 }
 const guardOf = (match: Match) => match.find(match.guard)!;
 const statues = (match: Match) => match.players.filter((p) => p.id !== match.guard);
 function put(match: Match, id: string, x: number, z: number, yaw = 0) {
-  Object.assign(match.find(id)!, { x, z, yaw, aim: yaw });
+  Object.assign(match.find(id)!, { x: STAND.x + x, z: STAND.z + z, yaw, aim: yaw });
 }
 /** Holds a direction for a while, as a browser would by sending it now and then. */
 function hold(match: Match, id: string, x: number, z: number, seconds: number) {
@@ -36,30 +56,93 @@ function hold(match: Match, id: string, x: number, z: number, seconds: number) {
   }
 }
 
-test('the hall: pedestals are clear of everything, and inside the walls', () => {
-  for (const p of pedestals) {
-    for (const s of solids) {
-      assert.ok(!(p.x > s.x0 - 1.5 && p.x < s.x1 + 1.5 && p.z > s.z0 - 1.5 && p.z < s.z1 + 1.5), `${p.x},${p.z}`);
+test('the museum: pedestals are clear of everything, and all the same walk from the treasure', () => {
+  assert.equal(rooms.length, 3);
+  for (const room of rooms) {
+    assert.equal(room.pedestals.length, 8);
+    assert.ok(solids.some((s) => s.kind === 'stand' && (s.x0 + s.x1) / 2 === room.stand.x && (s.z0 + s.z1) / 2 === room.stand.z));
+    for (const p of room.pedestals) {
+      for (const s of solids) {
+        assert.ok(!(p.x > s.x0 - 1.5 && p.x < s.x1 + 1.5 && p.z > s.z0 - 1.5 && p.z < s.z1 + 1.5), `${room.id}: ${p.x},${p.z}`);
+      }
+      assert.ok(Math.abs(p.x) < HALL_X - 1.5 && Math.abs(p.z) < HALL_Z - 1.5);
+      const walk = walkDistance(p, room.stand);
+      assert.ok(Math.abs(walk - 22) < 0.3, `${room.id}: ${p.x},${p.z} is ${walk} m away`);
+      for (const q of room.pedestals) assert.ok(p === q || Math.hypot(p.x - q.x, p.z - q.z) > 5, 'not on top of each other');
     }
-    // Every pedestal is the same distance from the treasure, so it's fair.
-    assert.ok(Math.abs(Math.hypot(p.x, p.z) - 19) < 1e-9);
   }
-  assert.equal(pedestals.length, 8);
+});
+
+test('the museum: no gap is too narrow to walk through, so nobody gets stuck', () => {
+  const gap = (a: Solid, b: Solid) => Math.hypot(
+    Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.z0 - b.z1, b.z0 - a.z1),
+  );
+  for (const a of solids) {
+    for (const b of solids) {
+      if (a === b || (a.kind === 'wall' && b.kind === 'wall')) continue;
+      assert.ok(gap(a, b) >= RADIUS * 2 + 0.3, `${a.kind} and ${b.kind}: ${gap(a, b)} at ${a.x0},${a.z0}`);
+    }
+  }
+});
+
+test('finding a way: round corners and through doorways, never through walls', () => {
+  // Straight there with nothing in the way.
+  assert.deepEqual(walkTo({ x: -24, z: -4 }, { x: -24, z: 4 }).next, { x: -24, z: 4 });
+  // From every hall's treasure to every other's, only ever walking where there's room.
+  for (const from of rooms) {
+    for (const to of rooms) {
+      if (from === to) continue;
+      const at = { x: from.stand.x, z: from.stand.z - 2 };
+      let steps = 0;
+      while (Math.hypot(at.x - to.stand.x, at.z - to.stand.z) > GRAB_REACH) {
+        const { next, length } = walkTo(at, to.stand);
+        assert.ok(length < 60);
+        const far = Math.hypot(next.x - at.x, next.z - at.z);
+        at.x += ((next.x - at.x) / far) * 0.25;
+        at.z += ((next.z - at.z) / far) * 0.25;
+        const before = { ...at };
+        pushOut(at);
+        assert.ok(Math.hypot(at.x - before.x, at.z - before.z) < 0.06, 'the way doesn’t scrape anything');
+        assert.ok(++steps < 300, `${from.id} to ${to.id}`);
+      }
+    }
+  }
 });
 
 test('the beam: in range and in the cone, unless something is in the way', () => {
-  const light = { x: 0, z: -3, aim: 0 };
-  assert.equal(inBeam(light, 0, 5), true);
-  assert.equal(inBeam(light, 0, -3 + BEAM_RANGE + 1), false, 'too far');
-  assert.equal(inBeam(light, 0, -8), false, 'behind');
+  const light = abs(0, -3);
+  assert.equal(lights(light, 0, 5), true);
+  assert.equal(inBeam({ x: -24, z: -10, aim: 0 }, -24, -10 + BEAM_RANGE - 1), true, 'through a doorway');
+  assert.equal(inBeam({ x: -24, z: -10, aim: 0 }, -24, -10 + BEAM_RANGE + 1), false, 'too far');
+  assert.equal(lights(light, 0, -8), false, 'behind');
   const wide = BEAM_ANGLE + 0.3;
-  assert.equal(inBeam(light, Math.sin(wide) * 8, -3 + Math.cos(wide) * 8), false, 'off to the side');
-  // A pillar stands at (10, 10): looking from (10, 4) north, it hides whoever's behind it.
-  assert.equal(blocked(10, 4, 10, 14), true);
-  assert.equal(inBeam({ x: 10, z: 4, aim: 0 }, 10, 14), false);
-  assert.equal(inBeam({ x: 10, z: 4, aim: 0 }, 10, 8), true);
+  assert.equal(lights(light, Math.sin(wide) * 8, -3 + Math.cos(wide) * 8), false, 'off to the side');
+  // A pillar stands at (11, 0): looking from (11, -6) north, it hides whoever's behind it.
+  assert.equal(lights(abs(11, -6), 11, 4), false);
+  assert.equal(lights(abs(11, -6), 11, -2), true);
+  // Walls between the halls stop it too.
+  assert.equal(blocked(-16, -3, -16, 3), true);
+  assert.equal(blocked(-8, -3, -8, 3), false, 'a doorway doesn’t');
   // The low treasure stand doesn't block the light.
-  assert.equal(blocked(0, -3, 0, 3), false);
+  assert.equal(blocked(0, STAND.z - 3, 0, STAND.z + 3), false);
+});
+
+test('the cone you can see stops where the light does', () => {
+  assert.ok(Math.abs(lightReach(-8, -10, 0) - BEAM_RANGE) < 1e-9, 'all the way through a doorway');
+  assert.ok(Math.abs(lightReach(-14, -3, 0) - 2.5) < 1e-9, 'up to the wall between the halls');
+  assert.ok(Math.abs(lightReach(-30, -13.5, -Math.PI / 2) - 2) < 1e-9, 'up to the outside wall');
+  assert.ok(Math.abs(lightReach(0, STAND.z - 3, 0) - 11.1) < 1e-9, 'over the stand, up to the pillar');
+});
+
+test('the music gets tenser as the beam comes round', () => {
+  const at = (aim: number) => tension({ x: 0, z: -16, aim }, 0, -8);
+  assert.equal(at(0), 1, 'in it');
+  assert.ok(at(0.7) < 1 && at(0.7) > at(1.2), 'closer is tenser');
+  assert.ok(at(1.2) > 0);
+  assert.equal(at(Math.PI), 0, 'pointing away');
+  assert.equal(tension({ x: -30, z: -25, aim: 0 }, 30, 25), 0, 'far away');
+  // Behind a wall it only hints.
+  assert.ok(tension({ x: -16, z: -4, aim: 0 }, -16, 4) < 0.4);
 });
 
 test('a statue moving in the beam is caught; one standing still in it is not', () => {
@@ -73,7 +156,7 @@ test('a statue moving in the beam is caught; one standing still in it is not', (
   hold(match, mover!.id, 1, 0, 0.05);
   assert.equal(still!.caught, 0, 'standing still in the light is fine');
   assert.equal(mover!.caught, 1);
-  const home = pedestals[mover!.pedestal]!;
+  const home = match.homeOf(mover!);
   assert.deepEqual([mover!.x, mover!.z], [home.x, home.z], 'back to its own pedestal');
   assert.equal(match.scores.get(guard.id), before + CATCH_POINTS);
   assert.equal(match.catches, 1);
@@ -83,9 +166,9 @@ test('a statue moving outside the beam, or behind a pillar, is not caught', () =
   const match = playing('a', 'b', 'c');
   const guard = guardOf(match);
   const [behind, hidden] = statues(match);
-  put(match, guard.id, 10, 4, 0);
-  put(match, behind!.id, 10, -2);
-  put(match, hidden!.id, 10, 14);
+  put(match, guard.id, 11, -6, 0);
+  put(match, behind!.id, 11, -9);
+  put(match, hidden!.id, 11, 4);
   hold(match, behind!.id, 1, 0, 0.5);
   hold(match, hidden!.id, 0.3, 0, 0.5);
   assert.equal(behind!.caught, 0);
@@ -111,20 +194,25 @@ test('a caught statue is safe for a moment', () => {
   const match = playing('a', 'b');
   const guard = guardOf(match);
   const [statue] = statues(match);
-  const home = pedestals[statue!.pedestal]!;
-  put(match, guard.id, home.x * 0.5, home.z * 0.5, Math.atan2(home.x, home.z));
-  put(match, statue!.id, home.x * 0.7, home.z * 0.7);
-  hold(match, statue!.id, 1, 0, 0.1);
+  put(match, guard.id, 0, -3, 0);
+  put(match, statue!.id, 1, 4);
+  hold(match, statue!.id, 1, 0, 0.05);
   assert.equal(statue!.caught, 1);
-  hold(match, statue!.id, 0.2, 0, 0.5);
+  // The guard shines the light right on its pedestal, and it walks about there.
+  const home = match.homeOf(statue!);
+  Object.assign(guard, { x: home.x - 3, z: home.z, yaw: Math.PI / 2, aim: Math.PI / 2 });
+  hold(match, statue!.id, 0.2, 0, 1.3);
+  assert.equal(inBeam(guard, statue!.x, statue!.z), true);
   assert.equal(statue!.caught, 1);
+  hold(match, statue!.id, 0.2, 0, 0.3);
+  assert.equal(statue!.caught, 2, 'but not for long');
 });
 
 test('grabbing, carrying more slowly, and dropping the treasure', () => {
   const match = playing('a', 'b');
   const guard = guardOf(match);
   const [statue] = statues(match);
-  put(match, guard.id, 0, -20, Math.PI); // Far away, looking at the wall.
+  put(match, guard.id, -25, -12, Math.PI); // Far away, looking at the wall.
   put(match, statue!.id, 8, 0);
   match.grab(statue!.id);
   assert.equal(match.treasure.carrier, null, 'too far to grab');
@@ -156,7 +244,7 @@ test('a statue caught with the treasure drops it where it was caught', () => {
   hold(match, statue!.id, 0, 1, 0.1);
   assert.equal(statue!.caught, 1);
   assert.equal(match.treasure.carrier, null);
-  assert.ok(Math.hypot(match.treasure.x - 1.5, match.treasure.z) < 0.5);
+  assert.ok(Math.hypot(match.treasure.x - STAND.x - 1.5, match.treasure.z - STAND.z) < 0.5);
   assert.equal(match.treasure.home, false);
 });
 
@@ -164,12 +252,15 @@ test('carrying the treasure home wins the round and scores', () => {
   const match = playing('a', 'b', 'c');
   const guard = guardOf(match);
   const [thief, other] = statues(match);
-  put(match, guard.id, 0, -20, Math.PI);
-  const home = pedestals[thief!.pedestal]!;
-  match.treasure = { x: home.x * 0.8, z: home.z * 0.8, home: false, carrier: null };
-  put(match, thief!.id, home.x * 0.8, home.z * 0.8);
+  put(match, guard.id, -25, -12, Math.PI);
+  put(match, thief!.id, 1.5, 0);
   match.grab(thief!.id);
-  hold(match, thief!.id, home.x / 19, home.z / 19, 2);
+  const home = match.homeOf(thief!);
+  for (let i = 0; i < 8 * 20 && match.phase === 'play'; i++) {
+    const { next } = walkTo(thief!, home);
+    const far = Math.hypot(next.x - thief!.x, next.z - thief!.z) || 1;
+    hold(match, thief!.id, (next.x - thief!.x) / far, (next.z - thief!.z) / far, 0.05);
+  }
   assert.equal(match.phase, 'scores');
   assert.equal(match.ending, 'stolen');
   assert.equal(match.thief, thief!.id);
@@ -200,7 +291,7 @@ test('nobody moves during the countdown, and only the guard has no pedestal to s
   match.tick();
   assert.deepEqual(match.players.map((p) => [p.x, p.z]), where);
   for (const p of statues(match)) {
-    const home = pedestals[p.pedestal]!;
+    const home = match.homeOf(p);
     assert.deepEqual([p.x, p.z], [home.x, home.z]);
   }
   assert.equal(new Set(match.players.map((p) => p.pedestal)).size, 3, 'a pedestal each');
@@ -229,10 +320,10 @@ test('the winner is whoever has the most points', () => {
   const match = playing('a', 'b');
   const first = match.guard;
   const [thief] = statues(match);
-  const home = pedestals[thief!.pedestal]!;
-  put(match, first, 0, -20, Math.PI);
+  const home = match.homeOf(thief!);
+  put(match, first, -25, -12, Math.PI);
   match.treasure = { x: home.x, z: home.z, home: false, carrier: null };
-  put(match, thief!.id, home.x, home.z);
+  Object.assign(thief!, home);
   match.grab(thief!.id);
   match.tick();
   assert.equal(match.phase, 'scores');
@@ -282,14 +373,14 @@ test('a shove pushes the nearest statue away, then has to cool down', () => {
   const match = playing('a', 'b', 'c');
   const guard = guardOf(match);
   const [shover, target] = statues(match);
-  put(match, guard.id, -20, -20, Math.PI);
+  put(match, guard.id, -25, -12, Math.PI);
   put(match, shover!.id, 5.5, 2);
   put(match, target!.id, 4, 2);
   assert.equal(match.shove(guard.id), false, 'the guard can’t shove');
   assert.equal(match.shove(shover!.id), true);
   run(match, 1);
   assert.ok(target!.x < 2.4 && target!.x > 1.2, `slid about 2 m: ${target!.x}`);
-  assert.ok(Math.abs(target!.z - 2) < 1e-6, 'straight away from the shover');
+  assert.ok(Math.abs(target!.z - STAND.z - 2) < 1e-6, 'straight away from the shover');
   assert.equal(shover!.x, 5.5, 'the shover stays put');
   assert.equal(target!.shoved, 1);
   // Close again, but still cooling down.
@@ -306,7 +397,7 @@ test('nobody in reach means no shove, and the guard can’t be shoved', () => {
   const match = playing('a', 'b', 'c');
   const guard = guardOf(match);
   const [shover, other] = statues(match);
-  put(match, other!.id, -20, 20);
+  put(match, other!.id, -20, 8);
   put(match, shover!.id, 10, -3);
   put(match, guard.id, 10 - SHOVE_REACH + 0.5, -3);
   assert.equal(match.shove(shover!.id), false);
@@ -324,9 +415,9 @@ test('a statue shoved into the lit beam is caught, and the guard scores', () => 
   put(match, guard.id, 0, -3, 0);
   put(match, shover!.id, 5.5, 2);
   put(match, target!.id, 4, 2);
-  const light = { x: 0, z: -3, aim: 0 };
-  assert.equal(inBeam(light, 4, 2), false, 'starts out of the light');
-  assert.equal(inBeam(light, 1.8, 2), true, 'and lands in it');
+  const light = abs(0, -3);
+  assert.equal(lights(light, 4, 2), false, 'starts out of the light');
+  assert.equal(lights(light, 1.8, 2), true, 'and lands in it');
   match.shove(shover!.id);
   run(match, 1);
   assert.equal(target!.caught, 1);
@@ -398,7 +489,7 @@ test('bots are statues every round and never guard', () => {
 /** A match with one person guarding and bots as statues, in play. */
 function withBots(count: number, seed = 2, setUp?: (match: Match) => void) {
   const bots = Array.from({ length: count }, (_, i) => `bot-${i + 1}`);
-  const match = new Match(['person', ...bots], seeded(seed), bots);
+  const match = inGallery(new Match(['person', ...bots], seeded(seed), bots));
   const brains = bots.map((id, i) => new Bot(id, seeded(seed + i + 10)));
   const step = (seconds: number, guardDoes?: () => void) => {
     for (let i = 0; i < Math.round(seconds * 20); i++) {
@@ -408,17 +499,16 @@ function withBots(count: number, seed = 2, setUp?: (match: Match) => void) {
     }
   };
   setUp?.(match);
-  step(4.05);
+  step(FIRST_READY_SECONDS + 0.05);
   assert.equal(match.phase, 'play');
   return { match, brains, step };
 }
 
 test('a bot freezes when the beam comes near, and isn’t caught', () => {
-  // The light points just to one side of the bot's pedestal, so it's near but not on it.
+  // The guard is a few meters along from the bot's pedestal, with the light just to one side of it.
   const { match, step } = withBots(1, 2, (m) => {
     const bot = m.find('bot-1')!;
-    const guard = guardOf(m);
-    put(m, guard.id, guard.x, guard.z, Math.atan2(bot.x - guard.x, bot.z - guard.z) + 0.6);
+    Object.assign(guardOf(m), { x: bot.x - 9, z: bot.z, yaw: Math.PI / 2, aim: Math.PI / 2 - 0.6 });
   });
   const bot = match.find('bot-1')!;
   const home = { x: bot.x, z: bot.z };
@@ -427,7 +517,7 @@ test('a bot freezes when the beam comes near, and isn’t caught', () => {
   assert.ok(Math.hypot(bot.x - home.x, bot.z - home.z) < 0.5, 'it stayed frozen');
   // The light swings onto it: it stays frozen and isn't caught.
   const guard = guardOf(match);
-  put(match, guard.id, guard.x, guard.z, Math.atan2(bot.x - guard.x, bot.z - guard.z));
+  guard.aim = Math.PI / 2;
   step(3);
   assert.equal(bot.caught, 0);
   // Off: away it goes.
@@ -439,10 +529,8 @@ test('a bot freezes when the beam comes near, and isn’t caught', () => {
 test('with the light pointed away, a bot sneaks to the treasure and grabs it', () => {
   const { match, step } = withBots(1);
   const guard = guardOf(match);
-  const bot = match.find('bot-1')!;
   // Point the light at the far wall, away from the bot.
-  const away = Math.atan2(-bot.x, -bot.z);
-  put(match, guard.id, -bot.x * 0.6, -bot.z * 0.6, away);
+  put(match, guard.id, -25, -12, Math.PI);
   let grabbed = false;
   for (let i = 0; i < 8 * 20 && !grabbed; i++) {
     step(0.05);
@@ -466,4 +554,71 @@ test('bots playing a whole round against a guard who sweeps the light don’t ge
   const busy = match.catches > 0 || match.treasure.carrier !== null || match.phase !== 'play';
   assert.ok(busy);
   for (const p of match.players) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z));
+});
+
+// --- Stage 3: the halls and the looks ---
+
+test('the treasure visits every hall before any again, and the pedestals and the guard move with it', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const match = new Match(ids, seeded(9));
+  const halls: string[] = [];
+  while (!match.finished) {
+    if (match.phase === 'ready' && halls.length < match.round) {
+      const { room, treasure } = match.view();
+      halls.push(room);
+      const { stand, pedestals } = rooms.find((r) => r.id === room)!;
+      assert.deepEqual([treasure.x, treasure.z, treasure.home], [stand.x, stand.z, true]);
+      for (const p of statues(match)) assert.deepEqual([p.x, p.z], [pedestals[p.pedestal]!.x, pedestals[p.pedestal]!.z]);
+      const guard = guardOf(match);
+      assert.ok(Math.hypot(guard.x - stand.x, guard.z - stand.z) < 3);
+    }
+    match.tick();
+  }
+  assert.equal(halls.length, 6);
+  assert.equal(new Set(halls.slice(0, 3)).size, 3);
+  assert.deepEqual(halls.slice(3), halls.slice(0, 3));
+});
+
+test('players pick a look, keep it from round to round, and it changes nothing else', () => {
+  const match = playing('a', 'b', 'c');
+  const [statue] = statues(match);
+  const lookOf = () => match.view().players.find((p) => p.id === statue!.id)!.look;
+  for (const { id } of LOOKS) {
+    const before = { ...statue! };
+    match.setLook(statue!.id, id);
+    assert.equal(lookOf(), id);
+    assert.deepEqual({ ...statue!, look: before.look }, before);
+  }
+  match.setLook(statue!.id, 'lobster');
+  while (match.phase !== 'ready') match.tick();
+  assert.equal(lookOf(), 'lobster');
+  assert.equal(isLook('lobster'), true);
+  for (const bad of ['toString', '', null, 3, undefined]) assert.equal(isLook(bad), false);
+});
+
+test('bots find their way to the treasure and home again in every hall', () => {
+  for (const room of rooms) {
+    for (let seat = 0; seat < 7; seat++) {
+      const match = new Match(['person', 'bot'], seeded(4), ['bot']);
+      match.tour = [room];
+      match.room = room;
+      match.treasure = { ...room.stand, home: true, carrier: null };
+      const bot = match.find('bot')!;
+      bot.pedestal = seat;
+      Object.assign(bot, match.homeOf(bot));
+      // With the light off, nothing stops it.
+      while (match.phase === 'ready') match.tick();
+      Object.assign(guardOf(match), { x: 30, z: 25.5 });
+      match.switchLight('person');
+      const brain = new Bot('bot', seeded(seat));
+      let seconds = 0;
+      while (match.phase === 'play' && seconds < 25) {
+        brain.think(match);
+        match.tick();
+        seconds += 0.05;
+      }
+      assert.equal(match.thief, 'bot', `${room.id}, pedestal ${seat}: ${bot.x},${bot.z}`);
+      assert.ok(seconds < 14, `${room.id}, pedestal ${seat}: took ${seconds} s`);
+    }
+  }
 });

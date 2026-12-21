@@ -1,5 +1,7 @@
-import { blocked, inBeam, pedestals, RADIUS, solids } from './hall.ts';
+import { inBeam } from './hall.ts';
 import type { Match, Person } from './match.ts';
+import { walkTo } from './paths.ts';
+import type { Point } from './paths.ts';
 import { GRAB_REACH, TICK_MS } from './shared.ts';
 
 /**
@@ -24,38 +26,7 @@ const SHOVE_IDLE_CHANCE = 0.03;
 /** Bots walk a little slower than full speed, so they're easier to spot. */
 const SNEAK = 0.85;
 
-interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
-
-/** Spots to walk by when something is in the way: two rings in the clear lanes between the pillars. */
-const waypoints: Point[] = [];
-for (const r of [11, 19]) {
-  for (let k = 0; k < 8; k++) {
-    const angle = Math.PI / 8 + (k * Math.PI) / 4;
-    waypoints.push({ x: Math.sin(angle) * r, z: Math.cos(angle) * r });
-  }
-}
-
-/** Whether a walk from a to b would bump into anything, with room for a body either side. */
-function walkBlocked(a: Point, b: Point): boolean {
-  if (blocked(a.x, a.z, b.x, b.z)) return true;
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  const length = Math.hypot(dx, dz) || 1;
-  const sx = (-dz / length) * RADIUS;
-  const sz = (dx / length) * RADIUS;
-  return blocked(a.x + sx, a.z + sz, b.x + sx, b.z + sz) || blocked(a.x - sx, a.z - sz, b.x - sx, b.z - sz)
-    // The treasure's stand doesn't block light, but it does block walking.
-    || (Math.hypot(b.x, b.z) > 2 && standInWay(a, b));
-}
-
-function standInWay(a: Point, b: Point): boolean {
-  const s = solids[0]!;
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  const t = Math.max(0, Math.min(1, -(a.x * dx + a.z * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(a.x + dx * t, a.z + dz * t) < (s.x1 - s.x0) / 2 + RADIUS;
-}
 
 export class Bot {
   readonly id: string;
@@ -118,7 +89,7 @@ export class Bot {
     if (this.stuckFor > 0.6) {
       this.stuckFor = 0;
       const side = this.random() < 0.5 ? 1 : -1;
-      const [gx, gz] = this.toward(me, goal);
+      const [gx, gz] = this.toward(me, walkTo(me, goal).next);
       this.sidestep = [-gz * side, gx * side];
       this.sidestepUntil = this.now + 0.7;
     }
@@ -126,7 +97,7 @@ export class Bot {
       this.dir = [this.sidestep[0] * SNEAK, this.sidestep[1] * SNEAK];
       return;
     }
-    const [x, z] = this.toward(me, this.via(me, goal));
+    const [x, z] = this.toward(me, walkTo(me, goal).next);
     this.dir = [x * SNEAK, z * SNEAK];
   }
 
@@ -145,23 +116,10 @@ export class Bot {
   /** Where to go: the treasure, home with it, or after whoever has it. */
   private goal(match: Match, me: Person): Point | null {
     const t = match.treasure;
-    if (t.carrier === me.id) return pedestals[me.pedestal]!;
+    if (t.carrier === me.id) return match.homeOf(me);
     if (t.carrier === null) return t;
     const carrier = match.find(t.carrier);
     return carrier ? { x: carrier.x, z: carrier.z } : null;
-  }
-
-  /** Straight there if nothing's in the way, or else by the nearest waypoint that is clear both ways. */
-  private via(me: Person, goal: Point): Point {
-    if (!walkBlocked(me, goal)) return goal;
-    let best: Point | null = null;
-    let bestCost = Infinity;
-    for (const w of waypoints) {
-      if (far(w, me) < 1 || walkBlocked(me, w)) continue;
-      const cost = far(me, w) + far(w, goal) + (walkBlocked(w, goal) ? 20 : 0);
-      if (cost < bestCost) [best, bestCost] = [w, cost];
-    }
-    return best ?? goal;
   }
 
   private toward(me: Point, to: Point): [number, number] {
