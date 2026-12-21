@@ -1,4 +1,4 @@
-FROM node:24.24.0-slim
+FROM node:26.15.1-slim
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@12.29.0 --activate
 COPY . .

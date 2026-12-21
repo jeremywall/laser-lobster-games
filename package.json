@@ -1,11 +1,11 @@
 {
   "name": "laser-lobster-games",
-  "version": "1.22.0",
+  "version": "1.22.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "scripts": {
     "dev": "pnpm -r --parallel dev",
@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "@types/ws": "8.18.2",
     "typescript": "7.0.2",
     "vite": "8.4.2"
