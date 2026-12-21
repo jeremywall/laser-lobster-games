@@ -436,11 +436,11 @@ importers:
   games/bonk-royale-x:
     dependencies:
       '@babylonjs/core':
-        specifier: 9.38.1
-        version: 9.38.1
+        specifier: 9.39.0
+        version: 9.39.0
       '@babylonjs/materials':
-        specifier: 9.38.1
-        version: 9.38.1(@babylonjs/core@9.38.1)
+        specifier: 9.39.0
+        version: 9.39.0(@babylonjs/core@9.39.0)
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -552,11 +552,11 @@ importers:
 
 packages:
 
-  '@babylonjs/core@9.38.1':
-    resolution: {integrity: sha512-IMzIzPi2MgDmj673WZTEyXIN7M4Q/m5A/+A1w9ls68bUDa3Julj834ceaalw56J5xC+/p31bjQJAb7JtzxHL2g==}
+  '@babylonjs/core@9.39.0':
+    resolution: {integrity: sha512-tXII0dqWPRdBy2LuOrLhPWttFAkCz8rE0oiJuAOGb9gzX7UHqqbY7czJ71Jkmepgp2k66HwUSFvoUnUglmos4A==}
 
-  '@babylonjs/materials@9.38.1':
-    resolution: {integrity: sha512-ltqEwzRQ8uwYFNguJXHkU5+kOlSe03Qwmf1M8CAS17pmO3l7wDea1YAMxhbMlC+JMlt/oWvZG8Ipscqx5mU8Tw==}
+  '@babylonjs/materials@9.39.0':
+    resolution: {integrity: sha512-4vnkUq0TtbLs7e3LCwRAQ2xt2sEVVLoBLz5+Oo98g5hYHTteL8tipUTgrkBB5PqDXjL4cuFXkqaaT8P/nIoCrQ==}
     peerDependencies:
       '@babylonjs/core': ^9.0.0
 
@@ -1061,11 +1061,11 @@ packages:
 
 snapshots:
 
-  '@babylonjs/core@9.38.1': {}
+  '@babylonjs/core@9.39.0': {}
 
-  '@babylonjs/materials@9.38.1(@babylonjs/core@9.38.1)':
+  '@babylonjs/materials@9.39.0(@babylonjs/core@9.39.0)':
     dependencies:
-      '@babylonjs/core': 9.38.1
+      '@babylonjs/core': 9.39.0
 
   '@dimforge/rapier3d-compat@0.12.0': {}
 
