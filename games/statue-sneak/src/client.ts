@@ -126,7 +126,7 @@ export const game: ClientGame<State, Action> = {
         .translate(0, -BEAM_RANGE / 2, 0)
         .rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({
-        color: 0xfff2c8, transparent: true, opacity: 0.09, depthWrite: false,
+        color: 0xfff2c8, transparent: true, opacity: 0.07, depthWrite: false,
         side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       }),
     );

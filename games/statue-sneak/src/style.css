@@ -9,7 +9,7 @@
 /* A red edge while you're standing in the flashlight's beam. */
 .ss-glow {
   position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.15s;
-  box-shadow: inset 0 0 60px 18px #ff3b30;
+  box-shadow: inset 0 0 50px 12px #ff3b30;
 }
 .ss-glow.is-lit { opacity: 1; }
 
