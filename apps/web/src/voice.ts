@@ -551,14 +551,16 @@ function without(set: ReadonlySet<string>, id: string): Set<string> {
   return next;
 }
 
+/** Calls `fn` whenever anything in the voice view changes. Returns a stop function. */
+export function subscribeVoice(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export const getVoice = (): VoiceView => view;
+
 export function useVoice(): VoiceView {
-  return useSyncExternalStore(
-    (fn) => {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
-    },
-    () => view,
-  );
+  return useSyncExternalStore(subscribeVoice, getVoice);
 }
 
 // Any tap or key lets the browser play sound, if it was waiting for one.

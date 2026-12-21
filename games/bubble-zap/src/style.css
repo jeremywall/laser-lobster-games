@@ -10,6 +10,15 @@
 .bz-chip.is-best .bz-chip-score::after { content: ' 👑'; }
 .bz-chip.is-gone { opacity: 0.4; }
 .bz-chip-score { font-variant-numeric: tabular-nums; }
+.bz-chip { position: relative; }
+/* Voice chat's talking icon, a badge on the chip's corner so the chips never shift. */
+.bz-chip-talk {
+  position: absolute; top: -10px; left: -8px; font-size: 1rem; line-height: 1;
+  animation: bz-talk 0.5s ease-in-out infinite alternate; pointer-events: none;
+}
+.bz-chip-talk[hidden] { display: none; }
+@keyframes bz-talk { to { transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .bz-chip-talk { animation: none; } }
 .bz-clock { font: 400 1.8rem/1 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
 .bz-clock.is-low { color: #ff8a70; }
 .bz-board {
