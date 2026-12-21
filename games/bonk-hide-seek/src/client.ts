@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { bikeSpots, hitDistance } from './city.ts';
 import { createControls } from './controls.ts';
+import { lookTurn } from './gamepad.ts';
 import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import { createMap } from './map.ts';
@@ -309,6 +310,11 @@ export const game: ClientGame<State, Action> = {
       !!state && (state.phase === 'play' || (state.phase === 'ready' && !isSeeker()));
 
     function onPress(pressed: Press) {
+      // Like V, switching view works in every phase.
+      if (pressed === 'view') {
+        eyesToggle.flip();
+        return;
+      }
       if (!mayAct(latest) || !self) return;
       const press = pressed === 'act' ? actionFor(latest) : pressed;
       if (press === 'jump' && self.jump()) sounds.play('jump');
@@ -321,6 +327,17 @@ export const game: ClientGame<State, Action> = {
       view.tilt = clamp(view.tilt + dy * 0.004, -0.9, 0.9);
       view.touchedAt = performance.now();
     }, () => !easy);
+
+    /** A controller's right stick looks around, like dragging: up looks up. */
+    function lookWithPad(dt: number, now: number) {
+      const [x, y] = controls.look;
+      if (x === 0 && y === 0) return;
+      const [yaw, pitch] = lookTurn(controls.look, dt);
+      view.yaw += yaw;
+      view.pitch = clamp(view.pitch + pitch, 0.06, 1.2);
+      view.tilt = clamp(view.tilt + pitch, -0.9, 0.9);
+      view.touchedAt = now;
+    }
 
     /** Which way the controls point, in the shape the physics wants. */
     function wantedMove(): [number, number] {
@@ -543,6 +560,7 @@ export const game: ClientGame<State, Action> = {
       const elapsed = Math.max(0, now - lastFrame) / 1000;
       const dt = Math.min(0.05, elapsed);
       lastFrame = now;
+      controls.poll(isSeeker());
       const mine = latest?.players.find((p) => p.id === me);
       if (!latest || !mine) return;
       if (elapsed < 0.5) easeOff(elapsed);
@@ -551,6 +569,7 @@ export const game: ClientGame<State, Action> = {
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
 
       turnEasy(dt);
+      lookWithPad(dt, now);
       const move = wantedMove();
       sendMove(move, now);
       // Catch up in small steps, so a slow device still hits the same walls.
@@ -636,8 +655,11 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State, nearBike: boolean): string {
       const seeker = isSeeker();
+      // Once a controller is used, until a key is pressed, its buttons are the ones named.
+      const pad = controls.pad;
       if (state.phase === 'ready') {
         if (seeker) return 'You seek! Look around while the hiders run. You can’t see them yet.';
+        if (pad) return 'Hide! Left stick moves, right stick looks, ✕ jumps, □ rides.';
         if (easy) {
           return touch
             ? 'Hide! Push up to run, and left or right to turn.'
@@ -650,10 +672,13 @@ export const game: ClientGame<State, Action> = {
       if (state.phase !== 'play' || !self) return '';
       if (self.mode === 'ride') {
         if (rodeFor > 8) return '';
+        if (pad) return 'Left stick: up is go, down is brake, left and right steer. □ hops off.';
         return touch ? 'Push up to go, and left or right to steer.' : 'Up is go, down is brake, left and right steer.';
       }
+      if (nearBike && pad) return 'Press □ to hop on!';
       if (nearBike) return touch ? 'Tap Ride to hop on!' : `Press ${easy ? 'Enter' : 'E'} to hop on!`;
       if (state.clock > 135) {
+        if (seeker && pad) return 'Catch the hiders! Press R2 when you’re close. Left stick moves, right stick looks, ✕ jumps, □ rides.';
         if (seeker) {
           return touch ? 'Catch the hiders! Tap Tag! when you’re close.' : `Catch the hiders! Press ${easy ? 'Enter' : 'F'} when you’re close.`;
         }

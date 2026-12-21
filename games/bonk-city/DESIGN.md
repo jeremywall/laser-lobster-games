@@ -164,6 +164,12 @@ Some sounds come from elsewhere:
   catches up. After a long stall it skips ahead instead of racing through the missed ticks.
 - **Updates:** each tick is sent to everyone, stamped with `at`, the time it was due.
 
+### Controls
+
+- **`controls.ts`** reads keys, mouse and touch. Bonk City Hide & Seek started with the same
+  file, but its copy now also reads game controllers, through its own `gamepad.ts`. A Bonk City
+  controller change can copy both back from `games/bonk-hide-seek/src/`.
+
 ### Your own player
 
 - **Prediction:** your own player moves at once in your browser (`self.ts`), before the
