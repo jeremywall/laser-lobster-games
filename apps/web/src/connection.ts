@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { RUDE_NAME } from '@lobster/protocol';
-import type { ClientMessage, ErrorCode, ServerMessage, LobbySnapshot, VoiceSignal } from '@lobster/protocol';
+import type { ClientMessage, ErrorCode, ServerMessage, LobbySnapshot, VoiceIceServer, VoiceSignal } from '@lobster/protocol';
 
 /** Keeps one live link to the lobby server and holds the latest state. */
 
@@ -105,6 +105,8 @@ function receive(message: ServerMessage) {
       return set({ game: { round: message.round, state: message.state } });
     case 'voiceSignal':
       return voiceSignalHandler?.(message.from, message.signal);
+    case 'voiceIce':
+      return voiceIceHandler?.(message.iceServers);
     case 'left':
       return goHome({
         left: null,
@@ -147,6 +149,12 @@ let voiceSignalHandler: ((from: string, signal: VoiceSignal) => void) | null = n
 /** Where voice chat's setup messages from other players go (voice.ts). */
 export function onVoiceSignal(fn: (from: string, signal: VoiceSignal) => void): void {
   voiceSignalHandler = fn;
+}
+
+let voiceIceHandler: ((servers: VoiceIceServer[]) => void) | null = null;
+/** Where the server's STUN and TURN servers for voice chat go (voice.ts). */
+export function onVoiceIce(fn: (servers: VoiceIceServer[]) => void): void {
+  voiceIceHandler = fn;
 }
 
 export function useConnection(): ConnectionState {
