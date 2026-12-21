@@ -268,7 +268,8 @@ export const game: ClientGame<State, Action> = {
       looks.hidden = !picking;
       buttons.hidden = picking || latest?.phase === 'over';
       if (!picking) return;
-      setText(looksTitle, controls.pad ? 'Pick your statue (△ for the next)' : touch ? 'Pick your statue' : 'Pick your statue (Q for the next)');
+      looks.classList.toggle('is-beside', latest?.phase === 'scores');
+      setText(looksTitle, controls.pad ? 'Pick your statue (△: next)' : touch ? 'Pick your statue' : 'Pick your statue (Q: next)');
       const mineNow = picked ?? mine()?.look;
       for (const { id, node } of lookButtons) node.setAttribute('aria-pressed', String(id === mineNow));
     }

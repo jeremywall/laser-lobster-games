@@ -88,7 +88,6 @@ const CARVINGS: Record<Look, Carving> = {
       for (const x of [-0.1, 0, 0.1]) part(head, cube, dark, [x, -0.1, 0.34], [0.03, 0.12, 0.04]);
       for (const [y, z] of [[0.46, 0.08], [0.5, -0.06], [0.44, -0.2], [0.32, -0.32]]) part(head, ball, pale, [0, y!, z!], [0.07, 0.12, 0.11]);
       part(group, cube, pale, [0, 1.14, 0.23], [0.08, 0.36, 0.05]);
-      part(group, cube, pale, [0, 1.2, 0.23], [0.28, 0.08, 0.05]);
       for (const arm of arms) part(arm, ball, dark, [0, 0.03, 0], [0.2, 0.15, 0.2]);
       const sword = pivot(arms[0]!, 0, -0.58, 0.06);
       part(sword, cube, dark, [0, 0, 0.12], [0.26, 0.07, 0.05]);
