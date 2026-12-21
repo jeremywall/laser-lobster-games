@@ -95,8 +95,10 @@ export class Bot {
     // Close enough to grab it: grab it. Home with it: the match takes it from there.
     if (t.carrier === null && far(t, me) < GRAB_REACH - 0.2) match.grab(this.id);
 
-    if (this.danger(match, me)) {
-      if (this.random() >= CARELESS) this.frozenUntil = this.now + FREEZE[0] + this.random() * (FREEZE[1] - FREEZE[0]);
+    // Already in the light: freeze. Only about to be: freeze, unless it doesn't notice in time.
+    const danger = this.danger(match, me);
+    if (danger === 'lit' || (danger === 'near' && this.random() >= CARELESS)) {
+      this.frozenUntil = Math.max(this.frozenUntil, this.now + FREEZE[0] + this.random() * (FREEZE[1] - FREEZE[0]));
     }
     this.maybeShove(match, me);
     if (this.now < this.frozenUntil) {
@@ -128,14 +130,16 @@ export class Bot {
     this.dir = [x * SNEAK, z * SNEAK];
   }
 
-  /** Whether the guard's flashlight is on this bot, or about to be. */
-  danger(match: Match, me: Person): boolean {
+  /** Whether the guard's flashlight is on this bot ('lit'), or about to be ('near'). */
+  danger(match: Match, me: Person): 'lit' | 'near' | null {
     const guard = match.find(match.guard);
-    if (!guard || !match.light) return false;
+    if (!guard || !match.light) return null;
     const light = { x: guard.x, z: guard.z, aim: guard.aim };
+    if (inBeam(light, me.x, me.z)) return 'lit';
     const ahead = { x: me.x + this.dir[0] * 1.2, z: me.z + this.dir[1] * 1.2 };
-    return [light, { ...light, aim: light.aim + NEAR_ANGLE }, { ...light, aim: light.aim - NEAR_ANGLE }]
+    const near = [light, { ...light, aim: light.aim + NEAR_ANGLE }, { ...light, aim: light.aim - NEAR_ANGLE }]
       .some((l) => inBeam(l, me.x, me.z) || inBeam(l, ahead.x, ahead.z));
+    return near ? 'near' : null;
   }
 
   /** Where to go: the treasure, home with it, or after whoever has it. */
