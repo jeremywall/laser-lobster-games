@@ -86,8 +86,14 @@ export class Lobby {
   private iceFetched = new Map<string, { at: number; servers: Promise<VoiceIceServer[]> }>();
   private iceRefresh = new Map<string, NodeJS.Timeout>();
 
-  constructor(code: string, games: ServerGame[], onEmpty: () => void, testTools = false, iceSource: IceSource | null = null) {
+  /** The commit the server was built from, told to every browser so an out-of-date page can tell. */
+  private build: string;
+
+  constructor(
+    code: string, games: ServerGame[], onEmpty: () => void, testTools = false, iceSource: IceSource | null = null, build = 'dev',
+  ) {
     this.code = code;
+    this.build = build;
     this.games = games;
     this.onEmpty = onEmpty;
     this.testTools = testTools;
@@ -486,7 +492,7 @@ export class Lobby {
   }
 
   private welcome(member: Member): void {
-    member.conn?.send({ type: 'welcome', you: member.id, token: member.token, code: this.code });
+    member.conn?.send({ type: 'welcome', you: member.id, token: member.token, code: this.code, build: this.build });
   }
 
   private broadcastLobby(): void {

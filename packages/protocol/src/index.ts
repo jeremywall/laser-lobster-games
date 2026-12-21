@@ -143,7 +143,8 @@ export type ErrorCode =
   | 'rude-name' | 'slow-down' | 'server-full' | 'cant-start';
 
 export type ServerMessage =
-  | { type: 'welcome'; you: string; token: string; code: string }
+  /** `build` is the commit the server was built from ('dev' locally), so an out-of-date page can tell. */
+  | { type: 'welcome'; you: string; token: string; code: string; build: string }
   | { type: 'lobby'; lobby: LobbySnapshot }
   | { type: 'gameState'; round: number; state: unknown }
   | { type: 'left'; reason: 'left' | 'kicked' | 'replaced' }

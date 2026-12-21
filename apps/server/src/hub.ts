@@ -28,11 +28,14 @@ export class Hub {
   readonly testTools: boolean;
   /** Where voice chat's TURN logins come from, or null for STUN only. */
   private ice: IceSource | null;
+  /** The commit the server was built from ('dev' locally), sent in every welcome. */
+  private build: string;
 
   constructor(
     games: ServerGame[],
-    { testTools = false, ice = null }: { testTools?: boolean; ice?: IceSource | null } = {},
+    { testTools = false, ice = null, build = 'dev' }: { testTools?: boolean; ice?: IceSource | null; build?: string } = {},
   ) {
+    this.build = build;
     // Test-only games can't be started unless test tools are on.
     this.games = offeredGames(games, testTools);
     this.testTools = testTools;
@@ -128,7 +131,7 @@ export class Hub {
     if (this.lobbies.size >= MAX_LOBBIES) return 'server-full';
     this.newLobbies.hit(ip);
     const code = makeCode((c) => this.lobbies.has(c));
-    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code), this.testTools, this.ice);
+    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code), this.testTools, this.ice, this.build);
     this.lobbies.set(code, lobby);
     return lobby;
   }
