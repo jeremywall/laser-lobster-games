@@ -21,7 +21,7 @@ repository was public.
    label for `harness:in-progress`, and runs Claude Code on the branch `harness/issue-<number>`.
    Only issues written by someone with write access are worked; one written by anyone else is
    set aside with `harness:blocked`. Every issue is worked by Opus (`claude-opus-5-6`), whatever its `ticket:` label. A `model:`
-   label on the issue picks another: `model:sonnet` (`claude-sonnet-5-5`) or `model:fable`
+   label on the issue picks another: `model:sonnet` (`claude-sonnet-5-6`) or `model:fable`
    (`claude-fable-5-2`). `model:opus` is the same as no label. If there's more than one, Fable
    wins, then Opus. Use `model:sonnet` for a small, simple job, to save usage limits.
 4. **Claude works the issue.** It reads the issue from a file the workflow writes, holding only
