@@ -3,13 +3,14 @@ import { createSynth } from '@lobster/game-sdk/synth';
 import type { Cue } from './cues.ts';
 
 export interface Sounds {
-  play(cue: Cue): void;
+  /** `loud` from 0 to 1 turns it down, for sounds further away. */
+  play(cue: Cue, loud?: number): void;
 }
 
 export function createSounds(audio: GameAudio): Sounds {
   const { tone, noise, tune, isReady } = createSynth(audio);
 
-  const sounds: Record<Cue, () => void> = {
+  const sounds: Record<Cue, (loud: number) => void> = {
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
     go: () => tone({ wave: 'triangle', from: 660, lasts: 0.4, volume: 0.3 }),
     // A soft scuff on the museum floor.
@@ -33,14 +34,26 @@ export function createSounds(audio: GameAudio): Sounds {
     alarm() {
       for (let i = 0; i < 4; i++) tone({ wave: 'sawtooth', from: i % 2 ? 880 : 660, at: i * 0.22, lasts: 0.24, volume: 0.1 });
     },
+    // A statue shoved: a stony thump and a grunt of a whoosh.
+    shove() {
+      tone({ from: 120, to: 55, lasts: 0.22, volume: 0.3 });
+      noise(900, 250, 0.2, 0.22);
+    },
+    // The flashlight's switch.
+    click() {
+      tone({ wave: 'square', from: 2400, lasts: 0.025, volume: 0.12 });
+      tone({ wave: 'square', from: 1600, at: 0.04, lasts: 0.02, volume: 0.08 });
+    },
+    // A statue's stone base grinding on the floor, faint, heard by the guard nearby.
+    scrape: (loud) => noise(1800, 600, 0.22, 0.1 * loud),
     drop: () => tone({ from: 520, to: 260, lasts: 0.2, volume: 0.22 }),
     win: () => tune([523, 659, 784, 1047, 784, 1047], 0.13, 0.32),
     finish: () => tune([392, 440, 523], 0.17, 0.26),
   };
 
   return {
-    play(cue) {
-      if (isReady()) sounds[cue]();
+    play(cue, loud = 1) {
+      if (isReady() && loud > 0) sounds[cue](Math.min(1, loud));
     },
   };
 }

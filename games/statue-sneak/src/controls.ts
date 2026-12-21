@@ -5,13 +5,14 @@
  * Game controllers: see gamepad.ts. They're read once a frame, in `poll`, and their pushes add
  * to the keys and the thumb joystick.
  *
- * Copied from Bonk City Hide & Seek, with only the treasure's grab button to press.
+ * Copied from Bonk City Hide & Seek, with the treasure's grab button and one more: `act`,
+ * which shoves for a statue and switches the flashlight for the guard.
  */
 import { cap, isActive, newPresses, readPads } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
-/** `grab` picks up or puts down the treasure. */
-export type Press = 'grab';
+/** `grab` picks up or puts down the treasure. `act` shoves (statues) or switches the flashlight (the guard). */
+export type Press = 'grab' | 'act';
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
@@ -31,7 +32,7 @@ const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, 1], KeyW: [0, 1],
   ArrowDown: [0, -1], KeyS: [0, -1],
 };
-const PRESSES: Record<string, Press> = { KeyE: 'grab' };
+const PRESSES: Record<string, Press> = { KeyE: 'grab', KeyF: 'act' };
 const STICK_SIZE = 48;
 /** A mouse press that moves less than this is a click, not a drag. */
 const CLICK_SLOP = 6;
@@ -115,6 +116,8 @@ export function createControls(
   function onPointerEnd(e: PointerEvent) {
     if (e.pointerId === thumb?.id) endThumb();
     if (e.pointerId !== look?.id) return;
+    // A mouse click that didn't drag is the same as F.
+    if (e.type === 'pointerup' && e.pointerType === 'mouse' && look.moved <= CLICK_SLOP) onPress('act');
     look = null;
   }
 
