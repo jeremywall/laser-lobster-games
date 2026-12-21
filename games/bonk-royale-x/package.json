@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@lobster/game-sdk": "workspace:*",
-    "@babylonjs/core": "9.39.0",
-    "@babylonjs/materials": "9.39.0"
+    "@babylonjs/core": "9.40.0",
+    "@babylonjs/materials": "9.40.0"
   }
 }
