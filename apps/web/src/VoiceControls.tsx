@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
+import type { MouseEvent } from 'react';
 import type { LobbyPlayer, LobbySnapshot } from '@lobster/protocol';
 import { send } from './connection.ts';
-import { toggleMic, toggleSelfMute, useVoice } from './voice.ts';
+import { clearMicProblem, toggleMic, toggleSelfMute, useVoice } from './voice.ts';
 
 /** Voice chat's buttons and lights in the lobby (beta only; see voice.ts). */
 
@@ -13,11 +14,11 @@ export function isTyping(target: EventTarget | null): boolean {
   return !['button', 'checkbox', 'radio', 'range', 'color', 'submit', 'reset'].includes(target.type);
 }
 
-/** M turns your mic on or off, except while typing. */
-export function useMicKey(): void {
+/** M turns your mic on or off, except while typing. In a game that uses M itself, pass false. */
+export function useMicKey(enabled = true): void {
   const { active } = useVoice();
   useEffect(() => {
-    if (!active) return;
+    if (!active || !enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'm' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       e.preventDefault();
@@ -25,7 +26,7 @@ export function useMicKey(): void {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active]);
+  }, [active, enabled]);
 }
 
 /** The host's voice switch and everyone's mic button, beside the lobby's other buttons. */
@@ -119,8 +120,67 @@ export function VoiceTags({ lobby, player, you, isHost }: { lobby: LobbySnapshot
   );
 }
 
-/** While a game is on, a small light that your mic is still live. */
-export function MicLight() {
-  const { micOn } = useVoice();
-  return micOn ? <span className="voice-live is-small" role="status">🎙️ Mic on</span> : null;
+/** Gives the keyboard back to the game after a click, or the space bar would press the button again. */
+function blurAfterClick(e: MouseEvent<HTMLButtonElement>) {
+  if (e.detail > 0) e.currentTarget.blur();
+}
+
+/**
+ * In a game's top bar: your mic button, which is also the "🎙️ Mic on" light while your mic is
+ * live, and anything that went wrong with the mic (tap it to dismiss).
+ */
+export function GameMicButton() {
+  const voice = useVoice();
+  const label = voice.micOn ? 'Turn your mic off (M)' : 'Turn your mic on (M)';
+  return (
+    <>
+      {voice.micProblem && (
+        <button className="button is-small is-quiet stage-voice-problem" role="alert" title={voice.micProblem} onClick={clearMicProblem}>
+          ⚠️ {voice.micProblem}
+        </button>
+      )}
+      <button
+        className={voice.micOn ? 'button is-small is-mic is-live stage-mic' : 'button is-small is-quiet is-icon is-mic stage-mic'}
+        aria-pressed={voice.micOn} aria-keyshortcuts="M" aria-label={label} title={label}
+        disabled={!voice.active || voice.micAsking}
+        onClick={(e) => {
+          void toggleMic();
+          blurAfterClick(e);
+        }}
+      >
+        🎙️{voice.micOn && <span className="stage-mic-words"> Mic on</span>}
+      </button>
+    </>
+  );
+}
+
+/**
+ * In a game's top bar, for games that don't show who's talking by their names: the names of
+ * whoever's talking. Tapping a name mutes them just for you (🔇), and tapping it again unmutes.
+ */
+export function TalkingList({ lobby, you }: { lobby: LobbySnapshot; you: string }) {
+  const voice = useVoice();
+  const hostMuted = lobby.voice?.muted ?? [];
+  const ids = [...voice.speaking].filter((id) => id !== you && !hostMuted.includes(id));
+  const players = lobby.players.filter((p) => ids.includes(p.id));
+  return (
+    <div className="stage-talking" aria-label="Talking now">
+      {players.map((p) => {
+        const muted = voice.selfMuted.has(p.id);
+        return (
+          <button
+            key={p.id} className={muted ? 'stage-talker is-muted' : 'stage-talker'} aria-pressed={muted}
+            aria-label={`${p.name} is talking. ${muted ? 'Unmute' : 'Mute'} them for you`}
+            title={muted ? 'Muted for you: tap to unmute' : 'Tap to mute for you'}
+            onClick={(e) => {
+              toggleSelfMute(p.id);
+              blurAfterClick(e);
+            }}
+          >
+            {muted ? '🔇' : '🗣️'} {p.name}
+          </button>
+        );
+      })}
+    </div>
+  );
 }

@@ -12,7 +12,7 @@ function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
 }
 
 export const game: ClientGame<State, Action> = {
-  mount({ root, me, players, send, audio }) {
+  mount({ root, me, players, send, audio, voice }) {
     const play = createSounds(audio());
     const wrap = el('bz', root);
     const top = el('bz-top', wrap);
@@ -29,8 +29,17 @@ export const game: ClientGame<State, Action> = {
       if (p.id === me) chip.classList.add('is-me');
       el('bz-chip-name', chip, 'span').textContent = p.id === me ? 'You' : p.name;
       const score = el('bz-chip-score', chip, 'span');
-      return [p.id, { chip, score }] as const;
+      // Voice chat (beta): a 🗣️ on the chip while they talk.
+      const talk = el('bz-chip-talk', chip, 'span');
+      talk.textContent = '🗣️';
+      talk.setAttribute('role', 'img');
+      talk.setAttribute('aria-label', 'Talking');
+      talk.hidden = true;
+      return [p.id, { chip, score, talk }] as const;
     }));
+    const stopTalking = voice.onSpeaking((speaking) => {
+      for (const [id, { talk }] of chips) talk.hidden = !speaking.has(id);
+    });
 
     const bubbleNodes = new Map<number, HTMLElement>();
     let latest: State | null = null;
@@ -106,6 +115,7 @@ export const game: ClientGame<State, Action> = {
       },
       destroy() {
         clearInterval(timer);
+        stopTalking();
         wrap.remove();
       },
     };
