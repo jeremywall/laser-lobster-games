@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { optionRoom, pickOptions, shownTestOptions } from '@lobster/game-sdk';
 import type { GameContext, GameInstance, GameManifest, GameResult, Player, ServerGame } from '@lobster/game-sdk';
-import { COLORS, MAX_PLAYERS } from '@lobster/protocol';
+import { COLORS, MAX_PLAYERS, MAX_VOICE } from '@lobster/protocol';
 import type { ErrorCode, ServerMessage, LobbySnapshot, VoiceIceServer, VoiceSignal } from '@lobster/protocol';
 import { stunOnly } from './turn.ts';
 import type { IceSource } from './turn.ts';
@@ -73,7 +73,10 @@ export class Lobby {
   private onEmpty: () => void;
   /** Test tools are on, so the host's test options reach games. Only on the beta site. */
   private testTools: boolean;
-  /** Voice chat (beta only): the host's switch, who has voice on, and who the host muted. */
+  /** Voice chat is allowed on this server (VOICE isn't 0), and the most players in one call. */
+  private voiceAllowed: boolean;
+  private maxVoice: number;
+  /** Voice chat: the host's switch, who has voice on, and who the host muted. */
   private voiceOn = false;
   private voice = new Map<string, { session: number; mic: boolean }>();
   private voiceMuted = new Set<string>();
@@ -82,6 +85,8 @@ export class Lobby {
   private iceSource: IceSource | null;
   /** Players waiting for their ICE servers before they join voice, with the mic they asked for. */
   private voiceJoining = new Map<string, { conn: Conn; mic: boolean }>();
+  /** Players who turned voice on while the call was full, in order, with the mic they asked for. */
+  private voiceWaiting = new Map<string, { mic: boolean }>();
   /** Each player's last fetch of ICE servers, reused for a minute so nobody can spam Cloudflare. */
   private iceFetched = new Map<string, { at: number; servers: Promise<VoiceIceServer[]> }>();
   private iceRefresh = new Map<string, NodeJS.Timeout>();
@@ -91,7 +96,10 @@ export class Lobby {
 
   constructor(
     code: string, games: ServerGame[], onEmpty: () => void, testTools = false, iceSource: IceSource | null = null, build = 'dev',
+    { voice = true, maxVoice = MAX_VOICE }: { voice?: boolean; maxVoice?: number } = {},
   ) {
+    this.voiceAllowed = voice;
+    this.maxVoice = maxVoice;
     this.code = code;
     this.build = build;
     this.games = games;
@@ -133,8 +141,7 @@ export class Lobby {
     this.clearTimers(member);
     member.conn = conn;
     // A new connection starts with voice off and the mic off; the browser joins voice again.
-    this.voice.delete(member.id);
-    this.voiceJoining.delete(member.id);
+    this.dropVoice(member.id);
     this.replaceMissingHost();
     this.welcome(member);
     this.broadcastLobby();
@@ -148,8 +155,7 @@ export class Lobby {
     if (!member || member.conn !== conn) return; // They already came back on a new one.
     member.conn = null;
     member.awaySince = Date.now();
-    this.voice.delete(playerId);
-    this.voiceJoining.delete(playerId);
+    this.dropVoice(playerId);
     member.timers.push(
       setTimeout(() => {
         this.replaceMissingHost();
@@ -170,9 +176,8 @@ export class Lobby {
     if (!member) return;
     this.clearTimers(member);
     this.members.delete(playerId);
-    this.voice.delete(playerId);
     this.voiceMuted.delete(playerId);
-    this.voiceJoining.delete(playerId);
+    this.dropVoice(playerId);
     this.iceFetched.delete(playerId);
     clearTimeout(this.iceRefresh.get(playerId));
     this.iceRefresh.delete(playerId);
@@ -277,42 +282,46 @@ export class Lobby {
     this.broadcastLobby();
   }
 
-  // --- Voice chat (beta only) ---
+  // --- Voice chat ---
   // Audio goes straight between browsers (WebRTC), or through Cloudflare's TURN relay when a
   // firewall blocks that. The lobby only keeps who has voice on, hands each player their ICE
   // servers, and relays the setup messages between players in this lobby.
 
   setVoice(byId: string, on: boolean): void {
-    if (!this.testTools || byId !== this.hostId || on === this.voiceOn) return;
+    if (!this.voiceAllowed || byId !== this.hostId || on === this.voiceOn) return;
     this.voiceOn = on;
     // Turning it off ends everyone's voice.
     if (!on) {
       this.voice.clear();
       this.voiceJoining.clear();
+      this.voiceWaiting.clear();
     }
     this.broadcastLobby();
   }
 
   voiceMe(playerId: string, listening: boolean, mic: boolean): void {
     const member = this.members.get(playerId);
-    if (!this.testTools || !this.voiceOn || !member?.conn) return;
+    if (!this.voiceAllowed || !this.voiceOn || !member?.conn) return;
     const now = this.voice.get(playerId);
     if (!listening) {
+      const wasWaiting = this.voiceWaiting.delete(playerId);
       this.voiceJoining.delete(playerId);
-      if (!now) return;
+      if (!now && !wasWaiting) return;
       this.voice.delete(playerId);
+      this.fillVoice();
     } else if (!now) {
       // Turning voice on: first the player gets their ICE servers, then joins.
-      const joining = this.voiceJoining.get(playerId);
-      if (joining) {
-        joining.mic = mic;
+      const asked = this.voiceJoining.get(playerId) ?? this.voiceWaiting.get(playerId);
+      if (asked) {
+        asked.mic = mic;
         return;
       }
-      const ticket = { conn: member.conn, mic };
-      this.voiceJoining.set(playerId, ticket);
-      if (!this.iceSource) return this.joinVoice(playerId, ticket, stunOnly());
-      void this.iceFor(playerId).then((servers) => this.joinVoice(playerId, ticket, servers));
-      return;
+      if (this.voice.size + this.voiceJoining.size >= this.maxVoice) {
+        // The call is full: wait for a spot.
+        this.voiceWaiting.set(playerId, { mic });
+      } else {
+        return this.startVoice(playerId, member.conn, mic);
+      }
     } else {
       // The host's mute keeps a mic off until the host allows it again.
       const live = mic && !this.voiceMuted.has(playerId);
@@ -322,8 +331,35 @@ export class Lobby {
     this.broadcastLobby();
   }
 
+  /** Takes a player out of voice, whether they're in the call, joining it or waiting, and lets the next one in. */
+  private dropVoice(playerId: string): void {
+    this.voice.delete(playerId);
+    this.voiceJoining.delete(playerId);
+    this.voiceWaiting.delete(playerId);
+    this.fillVoice();
+  }
+
+  /** Lets players waiting for a spot into the call, first come first, while there's room. */
+  private fillVoice(): void {
+    if (!this.voiceOn) return;
+    for (const [playerId, { mic }] of this.voiceWaiting) {
+      if (this.voice.size + this.voiceJoining.size >= this.maxVoice) return;
+      this.voiceWaiting.delete(playerId);
+      const conn = this.members.get(playerId)?.conn;
+      if (conn) this.startVoice(playerId, conn, mic);
+    }
+  }
+
+  /** Starts a player joining voice: first they get their ICE servers, then they're in. */
+  private startVoice(playerId: string, conn: Conn, mic: boolean): void {
+    const ticket = { conn, mic };
+    this.voiceJoining.set(playerId, ticket);
+    if (!this.iceSource) return this.joinVoice(playerId, ticket, stunOnly());
+    void this.iceFor(playerId).then((servers) => this.joinVoice(playerId, ticket, servers));
+  }
+
   voiceMute(byId: string, playerId: string, muted: boolean): void {
-    if (!this.testTools || byId !== this.hostId || playerId === byId || !this.members.has(playerId)) return;
+    if (!this.voiceAllowed || byId !== this.hostId || playerId === byId || !this.members.has(playerId)) return;
     if (muted === this.voiceMuted.has(playerId)) return;
     if (muted) {
       this.voiceMuted.add(playerId);
@@ -343,7 +379,10 @@ export class Lobby {
     if (this.voiceJoining.get(playerId) !== ticket) return;
     this.voiceJoining.delete(playerId);
     const member = this.members.get(playerId);
-    if (!this.testTools || !this.voiceOn || !member || member.conn !== ticket.conn) return;
+    if (!this.voiceOn || !member || member.conn !== ticket.conn) {
+      this.fillVoice();
+      return;
+    }
     member.conn.send({ type: 'voiceIce', iceServers: servers });
     const session = ++this.voiceSessions;
     this.voice.set(playerId, { session, mic: ticket.mic && !this.voiceMuted.has(playerId) });
@@ -377,7 +416,7 @@ export class Lobby {
 
   /** Passes a setup message on, only between two players in this lobby who both have voice on. */
   voiceSignal(fromId: string, toId: string, signal: VoiceSignal): void {
-    if (!this.testTools || !this.voiceOn || fromId === toId) return;
+    if (!this.voiceAllowed || !this.voiceOn || fromId === toId) return;
     if (!this.voice.has(fromId) || !this.voice.has(toId)) return;
     if (!this.members.get(fromId)?.conn) return;
     this.members.get(toId)?.conn?.send({ type: 'voiceSignal', from: fromId, signal });
@@ -485,8 +524,13 @@ export class Lobby {
       },
       lastResult: this.lastResult,
       testTools: this.testTools,
-      voice: this.testTools
-        ? { on: this.voiceOn, players: Object.fromEntries([...this.voice].map(([id, v]) => [id, { ...v }])), muted: [...this.voiceMuted] }
+      voice: this.voiceAllowed
+        ? {
+          on: this.voiceOn,
+          players: Object.fromEntries([...this.voice].map(([id, v]) => [id, { ...v }])),
+          muted: [...this.voiceMuted],
+          waiting: [...this.voiceWaiting.keys()],
+        }
         : null,
     };
   }

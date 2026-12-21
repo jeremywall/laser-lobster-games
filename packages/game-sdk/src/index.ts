@@ -264,7 +264,7 @@ export interface ClientContext<Action> {
    */
   stats(text: string): void;
   /**
-   * Voice chat (beta only): who's talking. Optional to use. A game that shows players' names,
+   * Voice chat: who's talking. Optional to use. A game that shows players' names,
    * such as on name tags or a scoreboard, can call `voice.onSpeaking` to put a speaking icon by
    * them. Once it does, the top bar's list of who's talking is hidden for that game. Games that
    * never call it get that list. With voice off, or on the live site, nobody is ever talking.

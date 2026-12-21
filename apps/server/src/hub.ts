@@ -1,6 +1,6 @@
 import { offeredGames } from '@lobster/game-sdk';
 import type { ServerGame } from '@lobster/game-sdk';
-import { cleanCode, cleanName, nameProblem } from '@lobster/protocol';
+import { MAX_VOICE, cleanCode, cleanName, nameProblem } from '@lobster/protocol';
 import type { ClientMessage, ErrorCode } from '@lobster/protocol';
 import { makeCode } from './codes.ts';
 import { Limiter } from './limiter.ts';
@@ -9,6 +9,9 @@ import type { Conn } from './lobby.ts';
 import type { IceSource } from './turn.ts';
 
 const MAX_LOBBIES = 2_000;
+
+/** The Railway variable VOICE: voice chat is on unless it's set to 0. */
+export const voiceSwitchedOn = (value: string | undefined): boolean => value?.trim() !== '0';
 
 /** One browser's link to the hub, and its place in a lobby, if any. */
 export interface Session {
@@ -26,19 +29,28 @@ export class Hub {
 
   /** Test tools are on (TEST_TOOLS=1, only on the beta site). */
   readonly testTools: boolean;
+  /** Voice chat is on (the Railway variable VOICE isn't 0). */
+  readonly voice: boolean;
   /** Where voice chat's TURN logins come from, or null for STUN only. */
   private ice: IceSource | null;
+  private maxVoice: number;
   /** The commit the server was built from ('dev' locally), sent in every welcome. */
   private build: string;
 
   constructor(
     games: ServerGame[],
-    { testTools = false, ice = null, build = 'dev' }: { testTools?: boolean; ice?: IceSource | null; build?: string } = {},
+    { testTools = false, voice = true, ice = null, build = 'dev', maxVoice = MAX_VOICE }: {
+      testTools?: boolean; voice?: boolean; ice?: IceSource | null; build?: string;
+      /** The most players in one lobby's voice call. Only tests change it. */
+      maxVoice?: number;
+    } = {},
   ) {
     this.build = build;
     // Test-only games can't be started unless test tools are on.
     this.games = offeredGames(games, testTools);
     this.testTools = testTools;
+    this.voice = voice;
+    this.maxVoice = maxVoice;
     this.ice = ice;
   }
 
@@ -60,8 +72,8 @@ export class Hub {
 
     if (!session.seat) return;
     const { lobby, playerId } = session.seat;
-    // Voice chat is beta only: with test tools off, the server refuses every voice message.
-    if (message.type.startsWith('voice') && !this.testTools) return;
+    // With voice switched off (VOICE=0), the server refuses every voice message.
+    if (message.type.startsWith('voice') && !this.voice) return;
     switch (message.type) {
       case 'leave':
         return lobby.leave(playerId);
@@ -131,7 +143,9 @@ export class Hub {
     if (this.lobbies.size >= MAX_LOBBIES) return 'server-full';
     this.newLobbies.hit(ip);
     const code = makeCode((c) => this.lobbies.has(c));
-    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code), this.testTools, this.ice, this.build);
+    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code), this.testTools, this.ice, this.build, {
+      voice: this.voice, maxVoice: this.maxVoice,
+    });
     this.lobbies.set(code, lobby);
     return lobby;
   }

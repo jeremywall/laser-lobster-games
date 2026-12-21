@@ -34,6 +34,9 @@ test('reports the build the website was built with', () => {
   // Whether TURN is set up, and nothing more.
   assert.equal(info.turn, false);
   assert.equal(versionInfo(readBuildStamp(dist), games, true, true).turn, true);
+  // Whether voice chat is on (VOICE isn't 0).
+  assert.equal(info.voice, true);
+  assert.equal(versionInfo(readBuildStamp(dist), games, false, false, false).voice, false);
 });
 
 test('every game shows the version in its package.json', () => {

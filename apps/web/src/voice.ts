@@ -6,14 +6,15 @@ import { getConnection, onVoiceIce, onVoiceSignal, send, subscribeConnection } f
 import { micLive, othersTalking } from './gameVoice.ts';
 
 /**
- * Voice chat (beta only): browser-to-browser voice with WebRTC, as a full mesh. Each player with
+ * Voice chat: browser-to-browser voice with WebRTC, as a full mesh. Each player with
  * voice on connects straight to every other one, or through Cloudflare's TURN relay when a firewall
  * blocks a direct path. Audio never goes through our server, which only relays the setup messages
  * (offer, answer, ICE candidates) over the lobby's WebSocket, and hands each player their STUN and
  * TURN servers (with short-lived TURN logins) when they turn voice on.
  *
  * It belongs to the lobby, not the game: it runs while you're in a lobby whose host has voice on,
- * and keeps running while a game is up. Everyone with voice on hears the others; your mic is off
+ * and keeps running while a game is up. Up to MAX_VOICE players are in the call; later ones wait
+ * (the server lets them in as spots open). Everyone with voice on hears the others; your mic is off
  * until you turn it on, including after a reconnect or a reload. Nothing is recorded or stored.
  *
  * Push-to-talk (a choice saved on the device): your mic is only live while you hold T or the talk

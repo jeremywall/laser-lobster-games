@@ -9,7 +9,7 @@ import { counterShown, isToggleKey } from './fps.ts';
 import { FrameCounter, loadHidden, saveHidden } from './FrameCounter.tsx';
 import { pausePad } from './padPages.ts';
 import { EnvironmentBadge } from './version.tsx';
-import { GameMicButton, GameVoiceTrouble, TalkingList, useMicKey } from './VoiceControls.tsx';
+import { GameMicButton, GameVoiceTrouble, TalkingList, useMicKey, waitingForVoice } from './VoiceControls.tsx';
 import { controlsUseM, controlsUseT, createGameVoice, talking } from './gameVoice.ts';
 import { getVoice, subscribeVoice, useVoice } from './voice.ts';
 
@@ -78,7 +78,7 @@ export function GameStage({ lobby, you, game }: Props) {
   // The game owns the controller while it's on; the pages pick it up again when it ends.
   useEffect(() => pausePad(), []);
 
-  // Voice chat (beta only): M is the mic and T is push-to-talk here too, unless the game uses them.
+  // Voice chat: M is the mic and T is push-to-talk here too, unless the game uses them.
   const voice = useVoice();
   const voiceOn = Boolean(lobby.voice?.on && voice.supported);
   useMicKey(!controlsUseM(entry?.manifest.controls), !controlsUseT(entry?.manifest.controls));
@@ -148,7 +148,7 @@ export function GameStage({ lobby, you, game }: Props) {
         {testTools && <FrameCounterButton shown={counter} onToggle={toggleCounter} />}
         {voiceOn && !gameShowsTalking && <TalkingList lobby={lobby} you={you} />}
         {voiceOn && <GameVoiceTrouble lobby={lobby} />}
-        {voiceOn && <GameMicButton />}
+        {voiceOn && <GameMicButton full={waitingForVoice(lobby, you)} />}
         {entry?.manifest.sound && <MuteButton />}
         {lobby.hostId === you && (
           <button className="button is-small" onClick={() => send({ type: 'endGame' })}>End game</button>

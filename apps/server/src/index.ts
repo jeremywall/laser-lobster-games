@@ -8,7 +8,7 @@ import { parseClientMessage } from '@lobster/protocol';
 import type { ServerMessage } from '@lobster/protocol';
 import { ComingSoonShelf, DEFAULT_REPO, githubIssues } from './comingSoon.ts';
 import { games } from './games.ts';
-import { Hub } from './hub.ts';
+import { Hub, voiceSwitchedOn } from './hub.ts';
 import { staticHandler } from './static.ts';
 import { cloudflareIce } from './turn.ts';
 import type { Session } from './hub.ts';
@@ -28,6 +28,8 @@ const COMING_SOON_REPO = process.env.COMING_SOON_REPO?.trim() || DEFAULT_REPO;
 const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_WAITING_BYTES = 1_000_000;
 
+/** Voice chat is on unless this is 0: the off switch, on beta and prod alike. */
+const VOICE = voiceSwitchedOn(process.env.VOICE);
 /**
  * Voice chat's TURN relay (Cloudflare), from the Railway variables TURN_KEY_ID and
  * TURN_KEY_API_TOKEN. Without them voice uses STUN only. The token stays on this server.
@@ -40,10 +42,10 @@ const serveWeb = existsSync(WEB_DIST) ? staticHandler(WEB_DIST) : null;
 const STAMP = readBuildStamp(WEB_DIST);
 
 // Every welcome carries the build, so a page left open from before a deploy notices it's out of date.
-const hub = new Hub(games, { testTools: TEST_TOOLS, ice, build: STAMP.build });
+const hub = new Hub(games, { testTools: TEST_TOOLS, voice: VOICE, ice, build: STAMP.build });
 
 /** The platform version, build, environment and every game's version. */
-const VERSION = JSON.stringify(versionInfo(STAMP, offeredGames(games, TEST_TOOLS), TEST_TOOLS, ice !== null));
+const VERSION = JSON.stringify(versionInfo(STAMP, offeredGames(games, TEST_TOOLS), TEST_TOOLS, ice !== null, VOICE));
 
 /** The kid designer's ideas not built yet, from GitHub, kept for an hour. Built games are left out. */
 const comingSoon = new ComingSoonShelf(githubIssues(COMING_SOON_REPO), games.flatMap((g) => [g.manifest.name, g.manifest.id]));
