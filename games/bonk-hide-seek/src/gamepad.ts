@@ -4,10 +4,12 @@
  * - Left stick moves, relative to the camera; how far you push sets the speed. On a motorcycle it steers.
  * - The d-pad moves too, at full speed in eight directions.
  * - Right stick looks around. Up looks up.
- * - ✕ jumps. R2 or R1 tags (seekers only). □ rides a motorcycle or hops off. △ switches 1st and 3rd person.
+ * - ✕ jumps. R2 or R1 bonks (in Hide & Seek, tags, for seekers only). □ rides a motorcycle or hops off. △ switches 1st and 3rd person.
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A,
  * Square is X, Triangle is Y, R1 is RB and R2 is RT.
+ *
+ * Bonk City and Bonk City Hide & Seek share this file: copy any change across.
  *
  * Everything here works on plain numbers, so the tests can run it without a browser.
  */
@@ -105,13 +107,13 @@ export function readPads(pads: readonly (PadLike | null | undefined)[]): PadStat
 
 /**
  * The presses for buttons that went down since last time, each once, however long it's held.
- * Tagging is only for seekers: for hiders R2 and R1 do nothing.
+ * Bonking is only for those who may: in Hide & Seek, R2 and R1 do nothing for hiders.
  */
-export function newPresses(before: ReadonlySet<number>, now: ReadonlySet<number>, seeker: boolean): Press[] {
+export function newPresses(before: ReadonlySet<number>, now: ReadonlySet<number>, mayBonk: boolean): Press[] {
   const presses = new Set<Press>();
   for (const [button, press] of PAD_PRESSES) {
     if (!now.has(button) || before.has(button)) continue;
-    if (press === 'bonk' && !seeker) continue;
+    if (press === 'bonk' && !mayBonk) continue;
     presses.add(press);
   }
   return [...presses];

@@ -200,8 +200,9 @@ Some sounds come from elsewhere:
 ### Controls
 
 - **`controls.ts`** reads keys, mouse, touch and controllers into one stick and a list of
-  presses. It started as a copy of Bonk City's and is no longer the same: Hide & Seek's copy adds
-  controllers, so a Bonk City controller change can copy it back.
+  presses. `poll(mayBonk)` reads the controllers once a frame; R2 and R1 only tag for seekers.
+- **Shared with Bonk City:** Bonk City has the same `controls.ts` and `gamepad.ts`. Games can't
+  import from each other, so copy any change to them across.
 - **`gamepad.ts`** turns controllers into plain numbers (moves, looks and new presses), so the
   tests (`test/gamepad.test.ts`) run it without a browser. `controls.ts` polls it once a frame.
 
