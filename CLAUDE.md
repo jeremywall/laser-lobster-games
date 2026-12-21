@@ -89,6 +89,10 @@ the version in a comment. Don't loosen any of these. When adding a dependency, u
 version, and use the same version as any other package in the repo that already has it. Dependabot (`.github/dependabot.yml`) opens weekly pull requests for new versions,
 labeled `dependencies`; a person reviews and merges them.
 
+The Node major in `.nvmrc`, the `Dockerfile` and `@types/node` (root `package.json`) always
+match. Moving to a new Node major changes all three in one pull request; Dependabot ignores
+major updates to the Node image and to `@types/node` for that reason.
+
 ## Game servers
 
 - **Game loops:** run them with `Pace` from `@lobster/game-sdk/pace`, not a bare `ctx.every`

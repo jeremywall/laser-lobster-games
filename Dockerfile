@@ -1,6 +1,8 @@
-FROM node:24.24.0-slim
+FROM node:26.15.1-slim
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@12.29.0 --activate
+# Node 25 and newer don't ship corepack, so pnpm comes from npm: the version in the root
+# package.json's packageManager.
+RUN npm install -g pnpm@12.29.0
 COPY . .
 # Railway passes these to the build only when they're declared here. The website build bakes
 # them in, and writes build.json beside the site for the server's /version.

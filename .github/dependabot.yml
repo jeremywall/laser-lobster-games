@@ -22,6 +22,11 @@ updates:
     labels: [dependencies]
     commit-message:
       prefix: deps
+    ignore:
+      # @types/node moves with the Node major, alongside .nvmrc and the Dockerfile (see CLAUDE.md,
+      # "Dependencies are pinned"). Types newer than the runtime would allow features it lacks.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
     groups:
       # One pull request for every minor and patch update across the repo.
       minor-and-patch:
@@ -37,7 +42,7 @@ updates:
         patterns: ["@babylonjs/*"]
         update-types: [major]
 
-  # The Node image in the Dockerfile. Stays on Node 24: a new major is a decision, not a bump.
+  # The Node image in the Dockerfile. Stays on Node 26: a new major is a decision, not a bump.
   # When this updates the image, update .nvmrc to the same version in that pull request.
   - package-ecosystem: docker
     directory: /
