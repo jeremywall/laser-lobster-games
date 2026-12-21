@@ -55,7 +55,29 @@ export function createGameVoice(source: TalkingSource, onClaim: () => void): { v
   return { voice, destroy: () => [...stops].forEach((stop) => stop()) };
 }
 
+/** True if a game's controls put something on this letter key, such as "M" in "Tab or M". */
+export function controlsUseKey(controls: readonly GameControl[] | undefined, key: string): boolean {
+  const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])${key}($|[^\\p{L}\\p{N}])`, 'u');
+  return (controls ?? []).some((c) => pattern.test(c.keys ?? ''));
+}
+
 /** True if a game's controls put something on the M key, so M can't be the mic there. */
-export function controlsUseM(controls: readonly GameControl[] | undefined): boolean {
-  return (controls ?? []).some((c) => /(^|[^\p{L}\p{N}])M($|[^\p{L}\p{N}])/u.test(c.keys ?? ''));
+export const controlsUseM = (controls: readonly GameControl[] | undefined) => controlsUseKey(controls, 'M');
+
+/** True if a game's controls put something on the T key, so T can't be push-to-talk there. */
+export const controlsUseT = (controls: readonly GameControl[] | undefined) => controlsUseKey(controls, 'T');
+
+/**
+ * Whether your mic is actually sending: you have it, and in push-to-talk mode you're holding the
+ * talk control. This is when the "Mic on" light shows.
+ */
+export function micLive(hasMic: boolean, pushToTalk: boolean, held: boolean): boolean {
+  return hasMic && (!pushToTalk || held);
+}
+
+/** Someone else you can hear is talking, so game sounds duck. */
+export function othersTalking(
+  speaking: ReadonlySet<string>, you: string | null, selfMuted: ReadonlySet<string>, hostMuted: readonly string[],
+): boolean {
+  return [...speaking].some((id) => id !== you && !selfMuted.has(id) && !hostMuted.includes(id));
 }

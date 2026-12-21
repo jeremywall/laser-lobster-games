@@ -1,8 +1,11 @@
-import { useEffect } from 'react';
-import type { MouseEvent } from 'react';
+import { useEffect, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
 import type { LobbyPlayer, LobbySnapshot } from '@lobster/protocol';
 import { send } from './connection.ts';
-import { clearMicProblem, toggleMic, toggleSelfMute, useVoice } from './voice.ts';
+import {
+  clearMicProblem, holdTalk, retryVoice, setPushToTalk, toggleMic, toggleSelfMute, useVoice,
+} from './voice.ts';
+import type { VoiceView } from './voice.ts';
 
 /** Voice chat's buttons and lights in the lobby (beta only; see voice.ts). */
 
@@ -14,19 +17,96 @@ export function isTyping(target: EventTarget | null): boolean {
   return !['button', 'checkbox', 'radio', 'range', 'color', 'submit', 'reset'].includes(target.type);
 }
 
-/** M turns your mic on or off, except while typing. In a game that uses M itself, pass false. */
-export function useMicKey(enabled = true): void {
-  const { active } = useVoice();
+/**
+ * M turns your mic on or off, and in push-to-talk mode holding T talks, except while typing. In a
+ * game that uses M or T itself, pass false for that key.
+ */
+export function useMicKey(micKey = true, talkKey = true): void {
+  const { active, pushToTalk } = useVoice();
   useEffect(() => {
-    if (!active || !enabled) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'm' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-      e.preventDefault();
-      void toggleMic();
+    if (!active) return;
+    const talk = talkKey && pushToTalk;
+    const onDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      if (key === 'm' && micKey) {
+        e.preventDefault();
+        if (!e.repeat) void toggleMic();
+      } else if (key === 't' && talk) {
+        e.preventDefault();
+        if (!e.repeat) holdTalk(true);
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [active, enabled]);
+    // Letting go always counts, even in a text box, so the mic never stays live.
+    const onUp = (e: KeyboardEvent) => {
+      if (talk && e.key.toLowerCase() === 't') holdTalk(false);
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      if (talk) holdTalk(false);
+    };
+  }, [active, micKey, talkKey, pushToTalk]);
+}
+
+/** The mic button's words: off, ready (push-to-talk, not held) or on (live). */
+function micWords(voice: VoiceView): string {
+  if (voice.live) return 'Mic on';
+  if (voice.micOn && voice.pushToTalk) return 'Mic ready';
+  return 'Mic off';
+}
+
+/**
+ * Push-to-talk's hold-to-talk button (only in push-to-talk mode): your mic is live while it's
+ * held. It holds through a drag off the button, and lets go when the finger or mouse does.
+ */
+export function TalkButton({ inGame = false }: { inGame?: boolean }) {
+  const voice = useVoice();
+  if (!voice.pushToTalk) return null;
+  const up = () => holdTalk(false);
+  const onKey = (held: boolean) => (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!e.repeat) holdTalk(held);
+  };
+  const className = [
+    'button', 'talk-button', inGame ? 'is-small stage-talk' : '', voice.talkHeld ? 'is-held' : '',
+  ].filter(Boolean).join(' ');
+  return (
+    <button
+      className={className} aria-pressed={voice.talkHeld} aria-keyshortcuts="T"
+      aria-label="Hold to talk (T)" title="Hold to talk (T)" disabled={!voice.active || voice.micAsking}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); // Keeps the keyboard with the game.
+        e.currentTarget.setPointerCapture(e.pointerId);
+        holdTalk(true);
+      }}
+      onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
+      onKeyDown={onKey(true)} onKeyUp={onKey(false)} onBlur={up}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      🗣️<span className={inGame ? 'stage-mic-words' : undefined}> Hold to talk</span>
+    </button>
+  );
+}
+
+const ECHO_TIP_KEY = 'laser-lobster-echo-tip';
+
+/** The echo tip shows once on this device, the first time voice comes on, until dismissed. */
+function useEchoTip(active: boolean): [boolean, () => void] {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    try {
+      if (localStorage.getItem(ECHO_TIP_KEY) === 'seen') return;
+      localStorage.setItem(ECHO_TIP_KEY, 'seen');
+    } catch { /* Storage is blocked: it shows each time instead. */ }
+    setShown(true);
+  }, [active]);
+  return [shown, () => setShown(false)];
 }
 
 /** The host's voice switch and everyone's mic button, beside the lobby's other buttons. */
@@ -43,13 +123,14 @@ export function VoiceButtons({ lobby, isHost }: { lobby: LobbySnapshot; isHost: 
       )}
       {on && voice.supported && (
         <button
-          className={voice.micOn ? 'button is-mic is-live' : 'button is-mic'} aria-pressed={voice.micOn}
+          className={voice.live ? 'button is-mic is-live' : 'button is-mic'} aria-pressed={voice.micOn}
           aria-keyshortcuts="M" title="Your mic (M)" disabled={!voice.active || voice.micAsking}
           onClick={() => void toggleMic()}
         >
-          {voice.micOn ? '🎙️ Mic on' : '🎙️ Mic off'}
+          🎙️ {micWords(voice)}
         </button>
       )}
+      {on && voice.supported && <TalkButton />}
     </>
   );
 }
@@ -57,20 +138,39 @@ export function VoiceButtons({ lobby, isHost }: { lobby: LobbySnapshot; isHost: 
 /** Your mic's light, and anything that went wrong, under the lobby code. */
 export function VoiceStatus({ lobby }: { lobby: LobbySnapshot }) {
   const voice = useVoice();
+  const [echoTip, hideEchoTip] = useEchoTip(Boolean(lobby.voice?.on && voice.active));
   if (!lobby.voice?.on) return null;
   const name = (id: string) => lobby.players.find((p) => p.id === id)?.name ?? 'a player';
   return (
     <div className="voice-status">
       {!voice.supported ? (
         <p className="hint is-problem">This browser can’t do voice chat.</p>
-      ) : voice.micOn ? (
+      ) : voice.live ? (
         <p className="voice-live" role="status">🎙️ Your mic is on</p>
+      ) : voice.pushToTalk ? (
+        <p className="hint" role="status">🎧 Voice chat is on, so you can hear everyone. Hold T or “Hold to talk” to talk.</p>
       ) : (
         <p className="hint" role="status">🎧 Voice chat is on, so you can hear everyone. Press M or the mic button to talk.</p>
       )}
+      {voice.supported && (
+        <label className="voice-setting">
+          <input type="checkbox" checked={voice.pushToTalk} onChange={(e) => setPushToTalk(e.currentTarget.checked)} />
+          {' '}Push-to-talk: your mic is only on while you hold T or “Hold to talk”
+        </label>
+      )}
+      {echoTip && (
+        <p className="hint voice-tip" role="note">
+          💡 Playing in the same room? Use headphones, or only one person turns on voice.{' '}
+          <button className="button is-small is-quiet" onClick={hideEchoTip}>Got it</button>
+        </p>
+      )}
       {voice.micProblem && <p className="hint is-problem" role="alert">{voice.micProblem}</p>}
       {[...voice.unreachable].map((id) => (
-        <p key={id} className="hint is-problem">Voice couldn’t reach {name(id)}.</p>
+        <p key={id} className="hint is-problem voice-unreachable" role="alert">
+          ⚠️ Voice can’t connect to {name(id)}. Some networks (like school, work or public Wi-Fi) block
+          the direct connections voice needs. Everything else still works.{' '}
+          <button className="button is-small" onClick={() => retryVoice(id)}>Try again</button>
+        </p>
       ))}
       {voice.needsTap && (
         // Any tap lets the browser play sound; this button gives one something to tap.
@@ -88,13 +188,14 @@ export function VoiceTags({ lobby, player, you, isHost }: { lobby: LobbySnapshot
   const hostMuted = lobby.voice.muted.includes(player.id);
   const talking = voice.speaking.has(player.id) && !hostMuted;
   const selfMuted = voice.selfMuted.has(player.id);
-  const label = !them ? '' : talking ? 'Talking' : them.mic ? 'Mic on' : 'Can hear';
+  const cut = voice.unreachable.has(player.id);
+  const label = !them ? '' : cut ? 'Voice can’t connect' : talking ? 'Talking' : them.mic ? 'Mic on' : 'Can hear';
   return (
     <>
       <span className="player-voice">
         {them && (
           <span className={talking ? 'voice-icon is-talking' : 'voice-icon'} role="img" aria-label={label} title={label}>
-            {talking ? '🗣️' : them.mic ? '🎙️' : '🎧'}
+            {cut ? '⚠️' : talking ? '🗣️' : them.mic ? '🎙️' : '🎧'}
           </span>
         )}
         {hostMuted && ' Muted by host'}
@@ -131,7 +232,9 @@ function blurAfterClick(e: MouseEvent<HTMLButtonElement>) {
  */
 export function GameMicButton() {
   const voice = useVoice();
-  const label = voice.micOn ? 'Turn your mic off (M)' : 'Turn your mic on (M)';
+  const label = voice.live
+    ? 'Your mic is on. Tap to turn it off (M)'
+    : voice.micOn ? 'Your mic is ready: hold T or 🗣️ to talk. Tap to turn it off (M)' : 'Turn your mic on (M)';
   return (
     <>
       {voice.micProblem && (
@@ -140,7 +243,7 @@ export function GameMicButton() {
         </button>
       )}
       <button
-        className={voice.micOn ? 'button is-small is-mic is-live stage-mic' : 'button is-small is-quiet is-icon is-mic stage-mic'}
+        className={voice.live ? 'button is-small is-mic is-live stage-mic' : 'button is-small is-quiet is-icon is-mic stage-mic'}
         aria-pressed={voice.micOn} aria-keyshortcuts="M" aria-label={label} title={label}
         disabled={!voice.active || voice.micAsking}
         onClick={(e) => {
@@ -148,8 +251,9 @@ export function GameMicButton() {
           blurAfterClick(e);
         }}
       >
-        🎙️{voice.micOn && <span className="stage-mic-words"> Mic on</span>}
+        🎙️{voice.live && <span className="stage-mic-words"> Mic on</span>}
       </button>
+      <TalkButton inGame />
     </>
   );
 }
@@ -182,5 +286,32 @@ export function TalkingList({ lobby, you }: { lobby: LobbySnapshot; you: string 
         );
       })}
     </div>
+  );
+}
+
+/**
+ * In a game's top bar: a ⚠️ for each player voice can't connect to. Tapping it tries again; the
+ * lobby explains more.
+ */
+export function GameVoiceTrouble({ lobby }: { lobby: LobbySnapshot }) {
+  const voice = useVoice();
+  const players = lobby.players.filter((p) => voice.unreachable.has(p.id));
+  return (
+    <>
+      {players.map((p) => {
+        const label = `Voice can’t connect to ${p.name}. Their network or yours may block it. Tap to try again`;
+        return (
+          <button
+            key={p.id} className="button is-small is-quiet stage-voice-problem" aria-label={label} title={label}
+            onClick={(e) => {
+              retryVoice(p.id);
+              blurAfterClick(e);
+            }}
+          >
+            ⚠️ {p.name}
+          </button>
+        );
+      })}
+    </>
   );
 }

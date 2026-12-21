@@ -9,8 +9,8 @@ import { counterShown, isToggleKey } from './fps.ts';
 import { FrameCounter, loadHidden, saveHidden } from './FrameCounter.tsx';
 import { pausePad } from './padPages.ts';
 import { EnvironmentBadge } from './version.tsx';
-import { GameMicButton, TalkingList, useMicKey } from './VoiceControls.tsx';
-import { controlsUseM, createGameVoice, talking } from './gameVoice.ts';
+import { GameMicButton, GameVoiceTrouble, TalkingList, useMicKey } from './VoiceControls.tsx';
+import { controlsUseM, controlsUseT, createGameVoice, talking } from './gameVoice.ts';
 import { getVoice, subscribeVoice, useVoice } from './voice.ts';
 
 interface Props {
@@ -78,10 +78,10 @@ export function GameStage({ lobby, you, game }: Props) {
   // The game owns the controller while it's on; the pages pick it up again when it ends.
   useEffect(() => pausePad(), []);
 
-  // Voice chat (beta only): M is the mic here too, unless the game uses M itself.
+  // Voice chat (beta only): M is the mic and T is push-to-talk here too, unless the game uses them.
   const voice = useVoice();
   const voiceOn = Boolean(lobby.voice?.on && voice.supported);
-  useMicKey(!controlsUseM(entry?.manifest.controls));
+  useMicKey(!controlsUseM(entry?.manifest.controls), !controlsUseT(entry?.manifest.controls));
   /** The game shows who's talking by their names itself (ctx.voice), so the top bar doesn't. */
   const [gameShowsTalking, setGameShowsTalking] = useState(false);
 
@@ -147,6 +147,7 @@ export function GameStage({ lobby, you, game }: Props) {
         {testTools && counter && <FrameCounter gameLine={gameLine} />}
         {testTools && <FrameCounterButton shown={counter} onToggle={toggleCounter} />}
         {voiceOn && !gameShowsTalking && <TalkingList lobby={lobby} you={you} />}
+        {voiceOn && <GameVoiceTrouble lobby={lobby} />}
         {voiceOn && <GameMicButton />}
         {entry?.manifest.sound && <MuteButton />}
         {lobby.hostId === you && (
