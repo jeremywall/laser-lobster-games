@@ -45,8 +45,55 @@ export interface LobbyVoice {
   muted: string[];
 }
 
-/** The STUN server browsers use to find their way to each other. There's no TURN server. */
+/**
+ * The STUN server browsers use to find their way to each other. It's all they get when the server
+ * has no TURN relay (Cloudflare's) to hand out, or Cloudflare doesn't answer.
+ */
 export const VOICE_STUN = 'stun:stun.cloudflare.com:3478';
+
+/** One STUN or TURN server, ready for RTCPeerConnection's `iceServers`. */
+export interface VoiceIceServer {
+  urls: string[];
+  username?: string;
+  credential?: string;
+}
+
+/** STUN only: what browsers use without TURN. */
+export const VOICE_STUN_ONLY: readonly VoiceIceServer[] = [{ urls: [VOICE_STUN] }];
+
+/** Longest ICE server URL, username or credential kept, and the most servers and URLs. */
+const MAX_ICE_TEXT = 512;
+const MAX_ICE_SERVERS = 8;
+const MAX_ICE_URLS = 8;
+
+/**
+ * Keeps only well-formed ICE servers: `urls` (a string or a list) starting `stun:`, `turn:` or
+ * `turns:`, and `username` and `credential` as short strings. A TURN server without both is
+ * dropped. Returns [] if nothing is left.
+ */
+export function cleanIceServers(raw: unknown): VoiceIceServer[] {
+  if (!Array.isArray(raw)) return [];
+  const short = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= MAX_ICE_TEXT;
+  const servers: VoiceIceServer[] = [];
+  for (const entry of raw.slice(0, MAX_ICE_SERVERS * 2)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const e = entry as Record<string, unknown>;
+    const list: unknown[] = Array.isArray(e.urls) ? e.urls : [e.urls];
+    const urls = list.filter((u): u is string => short(u) && /^(stun|turns?):[^\s]+$/.test(u)).slice(0, MAX_ICE_URLS);
+    if (!urls.length) continue;
+    const server: VoiceIceServer = { urls };
+    if (e.username !== undefined || e.credential !== undefined) {
+      if (!short(e.username) || !short(e.credential)) continue;
+      server.username = e.username;
+      server.credential = e.credential;
+    }
+    // TURN needs a login.
+    if (!server.username && urls.some((u) => !u.startsWith('stun:'))) continue;
+    servers.push(server);
+    if (servers.length >= MAX_ICE_SERVERS) break;
+  }
+  return servers;
+}
 
 /** One ICE candidate, as RTCIceCandidate.toJSON() gives it. */
 export interface VoiceCandidate {
@@ -101,6 +148,11 @@ export type ServerMessage =
   | { type: 'gameState'; round: number; state: unknown }
   | { type: 'left'; reason: 'left' | 'kicked' | 'replaced' }
   | { type: 'voiceSignal'; from: string; signal: VoiceSignal }
+  /**
+   * Your STUN and TURN servers for voice chat, with short-lived TURN logins. Sent when you turn
+   * voice on, before any setup message, and again before the logins run out.
+   */
+  | { type: 'voiceIce'; iceServers: VoiceIceServer[] }
   | { type: 'error'; code: ErrorCode };
 
 /** Trims, drops invisible characters, and shortens. Returns '' if nothing is left. */
@@ -242,6 +294,8 @@ export interface VersionInfo extends BuildStamp {
   games: Record<string, string>;
   /** Test tools are on (TEST_TOOLS=1), so hosts can pick games' test options. */
   testTools: boolean;
+  /** The server has a TURN relay for voice chat (TURN_KEY_ID and TURN_KEY_API_TOKEN are set). */
+  turn: boolean;
 }
 
 /** One of the kid designer's game ideas that isn't built yet, for the About page's Coming Soon shelf. */

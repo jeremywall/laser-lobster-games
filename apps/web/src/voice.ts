@@ -1,12 +1,14 @@
 import { useSyncExternalStore } from 'react';
-import { VOICE_STUN } from '@lobster/protocol';
-import type { LobbyVoice, VoiceCandidate, VoiceSignal } from '@lobster/protocol';
-import { getConnection, onVoiceSignal, send, subscribeConnection } from './connection.ts';
+import { cleanIceServers, VOICE_STUN_ONLY } from '@lobster/protocol';
+import type { LobbyVoice, VoiceCandidate, VoiceIceServer, VoiceSignal } from '@lobster/protocol';
+import { getConnection, onVoiceIce, onVoiceSignal, send, subscribeConnection } from './connection.ts';
 
 /**
  * Voice chat (beta only): browser-to-browser voice with WebRTC, as a full mesh. Each player with
- * voice on connects straight to every other one; audio never goes through our server, which only
- * relays the setup messages (offer, answer, ICE candidates) over the lobby's WebSocket.
+ * voice on connects straight to every other one, or through Cloudflare's TURN relay when a firewall
+ * blocks a direct path. Audio never goes through our server, which only relays the setup messages
+ * (offer, answer, ICE candidates) over the lobby's WebSocket, and hands each player their STUN and
+ * TURN servers (with short-lived TURN logins) when they turn voice on.
  *
  * It belongs to the lobby, not the game: it runs while you're in a lobby whose host has voice on,
  * and keeps running while a game is up. Everyone with voice on hears the others; your mic is off
@@ -34,12 +36,13 @@ export interface VoiceView {
   needsTap: boolean;
 }
 
-const ICE_SERVERS: RTCIceServer[] = [{ urls: VOICE_STUN }];
+/** How long to wait for the server's ICE servers before connecting with STUN only. */
+const ICE_WAIT_MS = 4_000;
 const MIC_CONSTRAINTS: MediaStreamConstraints = {
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   video: false,
 };
-/** A connection that isn't up by then is reported as unreachable. */
+/** A connection that isn't up by then is reported as unreachable. Relayed ones take a little longer. */
 const CONNECT_TIMEOUT_MS = 20_000;
 /** ICE candidates are gathered for this long and sent together. */
 const CANDIDATE_BATCH_MS = 150;
@@ -104,6 +107,57 @@ let audioContext: AudioContext | null = null;
 let levelTimer = 0;
 /** The lobby code voice was last used in, so leaving it forgets who you muted. */
 let lobbyCode: string | null = null;
+
+// --- STUN and TURN servers ---
+
+/** The server's ICE servers for this time in voice, or null until they come. */
+let iceServers: VoiceIceServer[] | null = null;
+/** We gave up waiting for them, so connect with STUN only. */
+let iceWaited = false;
+const iceWaiters: (() => void)[] = [];
+
+/**
+ * Relay only, to check TURN works: type `localStorage.voiceRelay = '1'` in the console, then turn
+ * voice off and on (or reload). Remove it with `localStorage.removeItem('voiceRelay')`.
+ */
+function relayOnly(): boolean {
+  try {
+    return localStorage.getItem('voiceRelay') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rtcConfig(): RTCConfiguration {
+  return {
+    iceServers: (iceServers ?? VOICE_STUN_ONLY).map((s) => ({ ...s, urls: [...s.urls] })),
+    iceTransportPolicy: relayOnly() ? 'relay' : 'all',
+  };
+}
+
+/** Waits (a few seconds at most) for the server's ICE servers. */
+function iceReady(): Promise<void> {
+  if (iceServers || iceWaited) return Promise.resolve();
+  return new Promise((resolve) => {
+    iceWaiters.push(resolve);
+    window.setTimeout(() => {
+      iceWaited = true;
+      resolve();
+    }, ICE_WAIT_MS);
+  });
+}
+
+/** New servers from the server: used by every connection, without dropping any. */
+function receiveIce(servers: VoiceIceServer[]) {
+  const clean = cleanIceServers(servers);
+  iceServers = clean.length ? clean : null;
+  for (const peer of peers.values()) {
+    try {
+      peer.pc.setConfiguration(rtcConfig());
+    } catch { /* Keeps the servers it has. */ }
+  }
+  iceWaiters.splice(0).forEach((resolve) => resolve());
+}
 
 // --- Sending setup messages, spaced out ---
 
@@ -199,6 +253,9 @@ function stopAll() {
   micOff();
   announced = false;
   mySession = 0;
+  // Turning voice on again gets new TURN logins.
+  iceServers = null;
+  iceWaited = false;
   outbox.length = 0;
   clearTimeout(outboxTimer);
   outboxTimer = 0;
@@ -212,7 +269,7 @@ function stopAll() {
 // --- Connections ---
 
 function newPeer(id: string, session: number): Peer {
-  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  const pc = new RTCPeerConnection(rtcConfig());
   const peer: Peer = {
     id, session, pc, transceiver: null, waiting: [], outgoing: [], flushTimer: 0, failTimer: 0,
     audio: null, meter: null, closed: false,
@@ -243,7 +300,7 @@ function newPeer(id: string, session: number): Peer {
   return peer;
 }
 
-/** No direct way through (there's no TURN server). Say so, and leave the rest working. */
+/** No way through, not even by the TURN relay. Say so, and leave the rest working. */
 function unreachable(peer: Peer) {
   if (peer.closed || view.unreachable.has(peer.id)) return;
   update({ unreachable: new Set([...view.unreachable, peer.id]) });
@@ -260,8 +317,10 @@ function flushCandidates(peer: Peer) {
 
 async function makeOffer(id: string, session: number) {
   const peer = newPeer(id, session);
-  peer.transceiver = peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
   try {
+    await iceReady();
+    if (peer.closed) return;
+    peer.transceiver = peer.pc.addTransceiver('audio', { direction: 'sendrecv' });
     await peer.transceiver.sender.replaceTrack(micTrack());
     const offer = await peer.pc.createOffer();
     await peer.pc.setLocalDescription(offer);
@@ -286,6 +345,8 @@ async function receiveSignal(from: string, signal: VoiceSignal) {
     if (signal.description?.type === 'offer') {
       if (peer) closePeer(from); // They started over.
       peer = newPeer(from, session);
+      await iceReady();
+      if (peer.closed) return;
       await peer.pc.setRemoteDescription(signal.description);
       peer.transceiver = peer.pc.getTransceivers().find((t) => t.receiver.track.kind === 'audio') ?? null;
       if (peer.transceiver) {
@@ -511,5 +572,6 @@ addEventListener('pagehide', () => stopAll());
 if (supported) {
   subscribeConnection(sync);
   onVoiceSignal((from, signal) => void receiveSignal(from, signal));
+  onVoiceIce(receiveIce);
   sync();
 }

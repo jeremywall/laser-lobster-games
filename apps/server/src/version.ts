@@ -27,6 +27,7 @@ export function readBuildStamp(webDist: string, env: NodeJS.ProcessEnv = process
   };
 }
 
-export function versionInfo(stamp: BuildStamp, games: readonly ServerGame[], testTools = false): VersionInfo {
-  return { ...stamp, games: Object.fromEntries(games.map((g) => [g.manifest.id, g.manifest.version])), testTools };
+/** What /version says. `turn` is only whether a TURN key is set, never the key. */
+export function versionInfo(stamp: BuildStamp, games: readonly ServerGame[], testTools = false, turn = false): VersionInfo {
+  return { ...stamp, games: Object.fromEntries(games.map((g) => [g.manifest.id, g.manifest.version])), testTools, turn };
 }

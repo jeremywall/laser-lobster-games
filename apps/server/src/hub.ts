@@ -6,6 +6,7 @@ import { makeCode } from './codes.ts';
 import { Limiter } from './limiter.ts';
 import { Lobby } from './lobby.ts';
 import type { Conn } from './lobby.ts';
+import type { IceSource } from './turn.ts';
 
 const MAX_LOBBIES = 2_000;
 
@@ -25,11 +26,17 @@ export class Hub {
 
   /** Test tools are on (TEST_TOOLS=1, only on the beta site). */
   readonly testTools: boolean;
+  /** Where voice chat's TURN logins come from, or null for STUN only. */
+  private ice: IceSource | null;
 
-  constructor(games: ServerGame[], { testTools = false }: { testTools?: boolean } = {}) {
+  constructor(
+    games: ServerGame[],
+    { testTools = false, ice = null }: { testTools?: boolean; ice?: IceSource | null } = {},
+  ) {
     // Test-only games can't be started unless test tools are on.
     this.games = offeredGames(games, testTools);
     this.testTools = testTools;
+    this.ice = ice;
   }
 
   get lobbyCount(): number {
@@ -121,7 +128,7 @@ export class Hub {
     if (this.lobbies.size >= MAX_LOBBIES) return 'server-full';
     this.newLobbies.hit(ip);
     const code = makeCode((c) => this.lobbies.has(c));
-    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code), this.testTools);
+    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code), this.testTools, this.ice);
     this.lobbies.set(code, lobby);
     return lobby;
   }
