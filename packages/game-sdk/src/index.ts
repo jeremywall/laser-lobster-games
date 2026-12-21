@@ -263,6 +263,24 @@ export interface ClientContext<Action> {
    * text, and the counter shows it twice a second. Elsewhere it does nothing.
    */
   stats(text: string): void;
+  /**
+   * Voice chat: who's talking. Optional to use. A game that shows players' names,
+   * such as on name tags or a scoreboard, can call `voice.onSpeaking` to put a speaking icon by
+   * them. Once it does, the top bar's list of who's talking is hidden for that game. Games that
+   * never call it get that list. With voice off, or on the live site, nobody is ever talking.
+   */
+  voice: GameVoice;
+}
+
+/** Who's talking in voice chat, for a game that shows it by players' names (see `ClientContext.voice`). */
+export interface GameVoice {
+  /** The ids of the players talking right now, you included. Empty with voice off. */
+  speaking(): ReadonlySet<string>;
+  /**
+   * Calls `fn` now and whenever who's talking changes, until the stop function it returns is
+   * called (or the game is destroyed). Calling it tells the top bar to hide its talking list.
+   */
+  onSpeaking(fn: (speaking: ReadonlySet<string>) => void): () => void;
 }
 
 export interface MountedGame<State> {

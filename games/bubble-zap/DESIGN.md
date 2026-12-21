@@ -42,6 +42,15 @@ The game's details panel on the site lists these controls too, from `controls` i
 - **Mouse or touch:** press a bubble. It zaps on pointer-down, not on release, so it feels quick.
 - **Keyboard:** Tab to a bubble and press Enter or Space. Each bubble is a real button.
 
+## Voice chat
+
+When the host has voice chat on, a 🗣️ pops up on the top-left corner of a player's score chip
+while they talk (gently pulsing, and still with `prefers-reduced-motion`). It's a badge over the corner, so
+the chips never move. The game gets who's talking from `ctx.voice.onSpeaking`, the game SDK's
+way to show it by name, so the top bar doesn't list talkers during this game. The mic button
+and M are in the top bar as in every game; Bubble Zap doesn't use M. With voice off nothing
+changes.
+
 ## Bots
 
 Each bot zaps a random bubble every 0.9 to 2 seconds. That's beatable, but it keeps the
@@ -77,3 +86,6 @@ All of these are in `src/server.ts`.
   players' clocks disagree.
 - **Client (`client.ts`):** plain DOM, one button per bubble, with positions as percentages of
   the board.
+- **Voice:** `client.ts` subscribes with `voice.onSpeaking` and toggles each chip's
+  `.bz-chip-talk` badge (`style.css`), and stops in `destroy()`. It's the example to copy for a
+  game that shows names.

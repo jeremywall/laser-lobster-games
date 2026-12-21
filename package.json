@@ -1,6 +1,6 @@
 {
   "name": "laser-lobster-games",
-  "version": "1.22.2",
+  "version": "1.26.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.29.0",
@@ -18,6 +18,6 @@
     "@types/node": "26.6.12",
     "@types/ws": "8.18.2",
     "typescript": "7.0.2",
-    "vite": "8.4.2"
+    "vite": "8.4.3"
   }
 }

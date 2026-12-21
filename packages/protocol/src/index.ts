@@ -11,6 +11,11 @@ export const COLORS = [
 /** One per color, so every lobster in a lobby looks different. */
 export const MAX_PLAYERS = COLORS.length;
 export const MAX_NAME_LENGTH = 12;
+/**
+ * At most this many players in a lobby's voice call: every one connects to every other, which
+ * gets heavy past 8. Later ones wait for a spot.
+ */
+export const MAX_VOICE = 8;
 
 export interface LobbyPlayer extends Player {
   connected: boolean;
@@ -28,7 +33,7 @@ export interface LobbySnapshot {
   lastResult: { gameId: string; winnerNames: string[] } | null;
   /** The server has test tools on (only the beta site), so the host may pick games' test options. */
   testTools: boolean;
-  /** Voice chat, only on the beta site (test tools on). Null on prod, where voice doesn't exist. */
+  /** Voice chat. Null when the server has voice switched off (the Railway variable VOICE=0). */
   voice: LobbyVoice | null;
 }
 
@@ -43,6 +48,11 @@ export interface LobbyVoice {
   players: Record<string, { session: number; mic: boolean }>;
   /** Players the host muted for everyone. Their mic stays off until the host allows it again. */
   muted: string[];
+  /**
+   * Players who turned voice on while the call was full (MAX_VOICE), first come first. They join
+   * by themselves, in this order, as spots open.
+   */
+  waiting: string[];
 }
 
 /**
@@ -128,7 +138,7 @@ export type ClientMessage =
   | { type: 'start'; gameId: string; testOptions?: Record<string, string>; options?: Record<string, string> }
   | { type: 'endGame' }
   | { type: 'action'; round: number; action: unknown }
-  // Voice chat (beta only). The server refuses these when test tools are off.
+  // Voice chat. The server refuses these when voice is switched off (VOICE=0).
   /** The host turns voice chat on or off for the whole lobby. */
   | { type: 'voiceSwitch'; on: boolean }
   /** Whether I have voice on (can hear) and my mic is live. */
@@ -297,6 +307,8 @@ export interface VersionInfo extends BuildStamp {
   testTools: boolean;
   /** The server has a TURN relay for voice chat (TURN_KEY_ID and TURN_KEY_API_TOKEN are set). */
   turn: boolean;
+  /** Voice chat is on: the Railway variable VOICE isn't set to 0. */
+  voice: boolean;
 }
 
 /** One of the kid designer's game ideas that isn't built yet, for the About page's Coming Soon shelf. */

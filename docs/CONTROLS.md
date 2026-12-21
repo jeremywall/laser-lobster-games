@@ -36,11 +36,12 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Bubble Zap](#bubble-zap)
 - [Diner Rush](#diner-rush)
 - [Iceberg Sumo](#iceberg-sumo)
+- [Statue Sneak](#statue-sneak)
 - [Turd Toss](#turd-toss)
 - [Input Test 2D](#input-test-2d)
 - [Input Test 3D](#input-test-3d)
 
-The site itself, beta only: [Voice chat (beta)](#voice-chat-beta).
+The site itself: [Voice chat](#voice-chat).
 
 ## Basketball
 
@@ -282,6 +283,20 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 | Slide | WASD or arrows | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer) |
 | Charge a shove, then let go to shove | Space or Enter (hold, then let go) | No controller support yet | Shove! button (hold, then let go) |
 
+## Statue Sneak
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Laid out like
+Bonk City Hide & Seek (the two use copies of the same `controls.ts` and `gamepad.ts`). Moving
+is relative to the camera, and letting go stops you dead, so freezing is easy. The guard's
+flashlight points where the guard looks. Controller pushes add to the keys and the thumb
+joystick, capped at full speed. The guard has nothing to press yet: the beam is always on.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move (relative to the camera) | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Look around (the guard’s flashlight points where you look) | — | Right stick (up looks up) | Mouse: drag. Touch: drag anywhere outside the joystick |
+| Grab or drop the treasure (statues) | E | □ (X) | Grab button |
+
 ## Turd Toss
 
 Test tools only. From `src/controls.ts` and `src/client.ts`. The white dots on the ground show
@@ -333,19 +348,39 @@ once. The touch buttons show on touch screens, or on anything once a finger is u
 | Car: handbrake | Space | ○ (B) | 🛑 (hold) |
 | Car: look round | — | Right stick | Mouse, or drag on the right half |
 
-## Voice chat (beta)
+## Voice chat
 
-Beta site only (test tools on). Voice works in the lobby and keeps playing during games; its
-controls are on the lobby page. From `apps/web/src/VoiceControls.tsx` and `voice.ts`.
+On prod and beta (unless the server has `VOICE=0`). Voice works in the lobby and keeps playing during games. From
+`apps/web/src/VoiceControls.tsx`, `GameStage.tsx` and `voice.ts`.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Turn voice chat on or off for the lobby (host) | — | — | "🎙️ Voice chat: on/off" at the top of the lobby |
-| Turn your mic on or off | M (not while typing in a text box) | — | "🎙️ Mic off / Mic on" at the top of the lobby |
-| Mute a player just for you | — | — | 🔇 by their name |
-| Mute a player for everyone, or allow their mic again (host) | — | — | "Mute for all" / "Allow mic" by their name |
+| Turn your mic on or off | M (not while typing in a text box), in the lobby and in every game | — | Lobby: "🎙️ Mic off / Mic on" at the top. Games: 🎙️ in the top bar, above the game |
+| Push-to-talk on or off (saved on the device) | — | — | "Push-to-talk" checkbox under the lobby code, while voice is on |
+| Talk, in push-to-talk mode (hold) | T (hold; not while typing in a text box), in the lobby and in every game | — | Lobby: "🗣️ Hold to talk" beside the mic button. Games: 🗣️ in the top bar, beside 🎙️ |
+| Try voice again with a player it couldn't connect to | — | — | Lobby: "Try again" in the message under the lobby code. Games: "⚠️ name" in the top bar |
+| Mute a player just for you | — | — | Lobby: 🔇 by their name. Games: tap their name in the top bar's talking list (games that show talkers by their own names, like Bubble Zap, leave muting to the lobby) |
+| Mute a player for everyone, or allow their mic again (host) | — | — | "Mute for all" / "Allow mic" by their name in the lobby |
 
 - Voice is off for a new lobby until the host turns it on. Then everyone hears the others, and
   each player's mic stays off until they turn it on, including after a reconnect or reload.
-- There's no controller button for voice, but the lobby's buttons can be pressed with ✕ (A)
+- At most 8 are in a call. A player after that sees "Voice is full (8 players)" and joins by
+  themselves when a spot opens.
+- In games the voice controls are in the top bar with the sound and Leave buttons, above the
+  game, so they never cover a game's own buttons on desktop or touch. The mic button turns red
+  and reads "🎙️ Mic on" while your mic is live (just the red 🎙️ on a phone). They only show
+  when the host has voice on.
+- **M in games:** no game puts anything on M, so M is the mic in every game. A game whose
+  `controls` list M would get no mic key (the mic button still works); a test in
+  `apps/web/test/gameVoice.test.ts` flags it so it's noted here.
+- **Push-to-talk** is off at first (open mic). With it on, the mic button turns the mic on or
+  off as before ("🎙️ Mic ready" when it's on), but the mic only sends while you hold T or the
+  talk button, and only then does it turn red and read "Mic on". Holding the talk control with
+  the mic off turns it on first (asking the browser the first time). Letting go of T counts even
+  in a text box, and switching windows lets go too.
+- **T in games:** no game puts anything on T, so T is push-to-talk in every game. A game whose
+  `controls` list T would get no talk key (the talk button still works); a test in
+  `apps/web/test/gameVoice.test.ts` flags it so it's noted here.
+- There's no controller button for voice, and no controller push-to-talk, but the lobby's buttons can be pressed with ✕ (A)
   like any other.

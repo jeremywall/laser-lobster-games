@@ -32,14 +32,15 @@
     "@lobster/paint-party": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "@lobster/road-rascals": "workspace:*",
+    "@lobster/statue-sneak": "workspace:*",
     "@lobster/turd-toss": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "vite": "8.4.2"
+    "vite": "8.4.3"
   }
 }

@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { MountedGame } from '@lobster/game-sdk';
 import type { LobbySnapshot } from '@lobster/protocol';
 import { getAudio, isMuted, setMuted } from './audio.ts';
-import { leaveLobby, send } from './connection.ts';
+import { getConnection, leaveLobby, send, subscribeConnection } from './connection.ts';
 import type { ConnectionState } from './connection.ts';
 import { findGame } from './games.ts';
 import { counterShown, isToggleKey } from './fps.ts';
 import { FrameCounter, loadHidden, saveHidden } from './FrameCounter.tsx';
 import { pausePad } from './padPages.ts';
 import { EnvironmentBadge } from './version.tsx';
-import { MicLight } from './VoiceControls.tsx';
+import { GameMicButton, GameVoiceTrouble, TalkingList, useMicKey, waitingForVoice } from './VoiceControls.tsx';
+import { controlsUseM, controlsUseT, createGameVoice, talking } from './gameVoice.ts';
+import { getVoice, subscribeVoice, useVoice } from './voice.ts';
 
 interface Props {
   lobby: LobbySnapshot;
@@ -76,6 +78,13 @@ export function GameStage({ lobby, you, game }: Props) {
   // The game owns the controller while it's on; the pages pick it up again when it ends.
   useEffect(() => pausePad(), []);
 
+  // Voice chat: M is the mic and T is push-to-talk here too, unless the game uses them.
+  const voice = useVoice();
+  const voiceOn = Boolean(lobby.voice?.on && voice.supported);
+  useMicKey(!controlsUseM(entry?.manifest.controls), !controlsUseT(entry?.manifest.controls));
+  /** The game shows who's talking by their names itself (ctx.voice), so the top bar doesn't. */
+  const [gameShowsTalking, setGameShowsTalking] = useState(false);
+
   useEffect(() => {
     if (!testTools) return;
     const onKey = (e: KeyboardEvent) => {
@@ -90,6 +99,14 @@ export function GameStage({ lobby, you, game }: Props) {
   useEffect(() => {
     let canceled = false;
     let instance: MountedGame<unknown> | null = null;
+    const gameVoice = createGameVoice({
+      get: () => talking(getVoice().speaking, getConnection().lobby?.voice?.muted ?? []),
+      subscribe: (fn) => {
+        // The host's mutes are in the lobby, so a change there counts too.
+        const stops = [subscribeVoice(fn), subscribeConnection(fn)];
+        return () => stops.forEach((stop) => stop());
+      },
+    }, () => setGameShowsTalking(true));
     (async () => {
       if (!entry) throw new Error(`Unknown game "${id}"`);
       const module = await entry.load();
@@ -101,6 +118,7 @@ export function GameStage({ lobby, you, game }: Props) {
         audio: getAudio,
         send: (action) => send({ type: 'action', round, action }),
         stats: (text) => { gameLine.current = text; },
+        voice: gameVoice.voice,
       });
       setMounted(instance);
     })().catch((error) => {
@@ -109,6 +127,7 @@ export function GameStage({ lobby, you, game }: Props) {
     });
     return () => {
       canceled = true;
+      gameVoice.destroy();
       instance?.destroy();
     };
   }, []);
@@ -119,7 +138,7 @@ export function GameStage({ lobby, you, game }: Props) {
 
   return (
     <main className="stage">
-      <header>
+      <header className={voiceOn ? 'has-voice' : undefined}>
         <h1>
           {entry?.manifest.name}
           {entry && <small className="stage-version"> v{entry.manifest.version}</small>}
@@ -127,7 +146,9 @@ export function GameStage({ lobby, you, game }: Props) {
         </h1>
         {testTools && counter && <FrameCounter gameLine={gameLine} />}
         {testTools && <FrameCounterButton shown={counter} onToggle={toggleCounter} />}
-        <MicLight />
+        {voiceOn && !gameShowsTalking && <TalkingList lobby={lobby} you={you} />}
+        {voiceOn && <GameVoiceTrouble lobby={lobby} />}
+        {voiceOn && <GameMicButton full={waitingForVoice(lobby, you)} />}
         {entry?.manifest.sound && <MuteButton />}
         {lobby.hostId === you && (
           <button className="button is-small" onClick={() => send({ type: 'endGame' })}>End game</button>
