@@ -3,8 +3,9 @@
  * joystick that appears under your thumb, and dragging anywhere else looks around.
  *
  * Game controllers: see gamepad.ts. They're read once a frame, in `poll`, and their pushes add
- * to the keys and the thumb joystick. Hide & Seek's copy of this file has them; Bonk City's
- * doesn't yet.
+ * to the keys and the thumb joystick.
+ *
+ * Bonk City and Bonk City Hide & Seek share this file: copy any change across.
  */
 import { cap, isActive, newPresses, readPads } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
@@ -19,8 +20,8 @@ export interface Controls {
   readonly look: [number, number];
   /** Whether a controller was used more recently than the keyboard. */
   readonly pad: boolean;
-  /** Reads the controllers, once a frame. Tagging only counts for seekers. */
-  poll(seeker: boolean): void;
+  /** Reads the controllers, once a frame. R2 and R1 only bonk if `mayBonk` (Hide & Seek: seekers only). */
+  poll(mayBonk: boolean): void;
   destroy(): void;
 }
 
@@ -153,7 +154,7 @@ export function createControls(
     get pad() {
       return usingPad;
     },
-    poll(seeker) {
+    poll(mayBonk) {
       // In the background, the controller is someone else's business.
       if (document.hidden) {
         padState = readPads([]);
@@ -170,7 +171,7 @@ export function createControls(
         wasAway = false;
         return;
       }
-      for (const press of newPresses(before, padState.down, seeker)) onPress(press);
+      for (const press of newPresses(before, padState.down, mayBonk)) onPress(press);
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);

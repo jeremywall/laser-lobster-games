@@ -215,18 +215,20 @@ controller.
 
 ## Bonk City
 
-Test tools only. From `src/controls.ts` and `src/client.ts`.
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. The controller is
+laid out like Bonk Royale's. On a motorcycle the left stick steers, as the move keys do.
+Controller pushes add to the keys and the thumb joystick, capped at full speed.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
-| Move (relative to the camera) | WASD or arrows | No controller support yet | Left-half thumb joystick (appears where you touch) |
-| Look around | — | No controller support yet | Mouse: drag. Touch: drag anywhere outside the joystick |
-| Ride a motorcycle, or hop off | E | No controller support yet | Ride button |
-| Bonk | F | No controller support yet | Mouse: click. Touch: Bonk! button |
-| Ride or bonk, whichever makes sense | Enter | No controller support yet | The action button (easy controls) |
-| Jump | Space | No controller support yet | Jump button |
-| 1st or 3rd person | V | No controller support yet | "1st/3rd person" button, bottom left |
-| Easy controls on or off | — | No controller support yet | "Easy controls" button, bottom left |
+| Move (relative to the camera) | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Look around | — | Right stick (up looks up) | Mouse: drag. Touch: drag anywhere outside the joystick |
+| Ride a motorcycle, or hop off | E | □ (X) | Ride button |
+| Bonk | F | R2 (RT) or R1 (RB) | Mouse: click. Touch: Bonk! button |
+| Ride or bonk, whichever makes sense | Enter | — | The action button (easy controls) |
+| Jump | Space | ✕ (A) | Jump button |
+| 1st or 3rd person | V | △ (Y) | "1st/3rd person" button, bottom left |
+| Easy controls on or off | — | — | "Easy controls" button, bottom left |
 
 **Easy controls:** left and right turn you and the camera together, and up walks straight ahead.
 One action button (Enter) rides or bonks, and clicks don't bonk.
@@ -235,8 +237,8 @@ One action button (Enter) rides or bonks, and clicks don't bonk.
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. The same as Bonk
 City, except only seekers can bonk (the Bonk button says Tag! and hiders don't see it), and it
-works with a game controller (Hide & Seek's `controls.ts` has it; Bonk City's doesn't yet). The
-controller is laid out like Bonk Royale's. On a motorcycle the left stick steers, as the move
+works with a game controller, laid out the same way (the two games share `controls.ts` and
+`gamepad.ts`). On a motorcycle the left stick steers, as the move
 keys do. Controller pushes add to the keys and the thumb joystick, capped at full speed.
 
 | Action | Keyboard | Controller | Touch / mouse |
