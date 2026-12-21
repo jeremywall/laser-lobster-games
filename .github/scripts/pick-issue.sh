@@ -38,12 +38,13 @@ echo "branch=harness/issue-$number" >> "$GITHUB_OUTPUT"
 
 # Every issue gets Opus unless a model: label picks another: model:sonnet for Sonnet, or
 # model:fable for Fable. If there's more than one, Fable wins, then Opus.
+# claude.yml (@claude comments) names the default Opus too: change both together.
 labels=$(gh issue view "$number" --json labels --jq '[.labels[].name] | join(",")')
 case ",$labels," in
   *,model:fable,*) model=claude-fable-5-2 ;;
-  *,model:opus,*) model=claude-opus-5-5 ;;
-  *,model:sonnet,*) model=claude-sonnet-5-5 ;;
-  *) model=claude-opus-5-5 ;;
+  *,model:opus,*) model=claude-opus-5-6 ;;
+  *,model:sonnet,*) model=claude-sonnet-5-6 ;;
+  *) model=claude-opus-5-6 ;;
 esac
 echo "Using $model for #$number ($labels)."
 echo "model=$model" >> "$GITHUB_OUTPUT"

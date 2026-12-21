@@ -168,6 +168,22 @@ test('a missing host is replaced, then removed', () => {
   assert.equal(b.lobby.players.length, 1);
 });
 
+test('a game is told who started it, even when they aren’t first in the list, and it stays the same all round', () => {
+  const a = host();
+  const b = join(a.lobby.code);
+  join(a.lobby.code, 'Coral');
+  a.drop();
+  mock.timers.tick(HOST_GRACE_MS);
+  assert.equal(b.lobby.hostId, b.me.you);
+  const back = new Friend().do({ type: 'resume', code: a.me.code, token: a.me.token });
+  b.do({ type: 'start', gameId: 'test' });
+  assert.equal(ctx.players[0]!.id, back.me.you);
+  assert.equal(ctx.hostId, b.me.you);
+  b.do({ type: 'leave' });
+  assert.notEqual(back.lobby.hostId, b.me.you);
+  assert.equal(ctx.hostId, b.me.you);
+});
+
 test('the first one back becomes host if everyone dropped', () => {
   const a = host();
   const b = join(a.lobby.code);

@@ -209,6 +209,9 @@ first choice with room for everyone in the lobby, Play is off with a hint like "
 checks the picks against the manifest, like test options, and the game reads every option's pick
 (defaults included) from `ctx.options`.
 
+**Who the host is.** `ctx.hostId` is the player who started the round. They aren't always first in
+`ctx.players`: the host changes when the old one leaves or loses their connection for a while.
+
 Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 
 ## Keeping it safe for kids

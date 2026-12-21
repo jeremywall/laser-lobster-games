@@ -289,13 +289,18 @@ Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. L
 Bonk City Hide & Seek (the two use copies of the same `controls.ts` and `gamepad.ts`). Moving
 is relative to the camera, and letting go stops you dead, so freezing is easy. The guard's
 flashlight points where the guard looks. Controller pushes add to the keys and the thumb
-joystick, capped at full speed. The guard has nothing to press yet: the beam is always on.
+joystick, capped at full speed. F, a click, R2 or R1 does what your role does: a statue shoves,
+and the guard switches the flashlight off and on. A click is a mouse press that doesn't drag. You can
+pick your statue while the next round is announced and on the scores between rounds.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Move (relative to the camera) | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
 | Look around (the guard’s flashlight points where you look) | — | Right stick (up looks up) | Mouse: drag. Touch: drag anywhere outside the joystick |
 | Grab or drop the treasure (statues) | E | □ (X) | Grab button |
+| Shove the nearest statue (statues) | F, or click | R2 (RT) or R1 (RB) | Shove button |
+| Flashlight off or on (the guard) | F, or click | R2 (RT) or R1 (RB) | Light button |
+| Pick your statue (between rounds) | Q (the next one) | △ (Y) (the next one) | Tap one in the row at the bottom |
 
 ## Turd Toss
 
