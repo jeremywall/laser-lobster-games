@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent } from 'react';
+import { MAX_VOICE } from '@lobster/protocol';
 import type { LobbyPlayer, LobbySnapshot } from '@lobster/protocol';
 import { send } from './connection.ts';
 import {
@@ -7,7 +8,7 @@ import {
 } from './voice.ts';
 import type { VoiceView } from './voice.ts';
 
-/** Voice chat's buttons and lights in the lobby (beta only; see voice.ts). */
+/** Voice chat's buttons and lights in the lobby and games (see voice.ts). */
 
 /** True while typing in a text box, where M is just a letter. */
 export function isTyping(target: EventTarget | null): boolean {
@@ -109,6 +110,28 @@ function useEchoTip(active: boolean): [boolean, () => void] {
   return [shown, () => setShown(false)];
 }
 
+const PRIVACY_NOTE_KEY = 'laser-lobster-voice-privacy';
+
+/** The privacy note shows once on this device, the first time the player's mic comes on, until dismissed. */
+function usePrivacyNote(micOn: boolean): [boolean, () => void] {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!micOn) return;
+    try {
+      if (localStorage.getItem(PRIVACY_NOTE_KEY) === 'seen') return;
+      localStorage.setItem(PRIVACY_NOTE_KEY, 'seen');
+    } catch { /* Storage is blocked: it shows each time instead. */ }
+    setShown(true);
+  }, [micOn]);
+  return [shown, () => setShown(false)];
+}
+
+/** What a player sees while the call is full and they're waiting for a spot. */
+export const VOICE_FULL = `Voice is full (${MAX_VOICE} players). You’ll join when a spot opens.`;
+
+/** You turned voice on while the call was full, so you're waiting for a spot. */
+export const waitingForVoice = (lobby: LobbySnapshot, you: string) => Boolean(lobby.voice?.waiting.includes(you));
+
 /** The host's voice switch and everyone's mic button, beside the lobby's other buttons. */
 export function VoiceButtons({ lobby, isHost }: { lobby: LobbySnapshot; isHost: boolean }) {
   const voice = useVoice();
@@ -136,15 +159,18 @@ export function VoiceButtons({ lobby, isHost }: { lobby: LobbySnapshot; isHost: 
 }
 
 /** Your mic's light, and anything that went wrong, under the lobby code. */
-export function VoiceStatus({ lobby }: { lobby: LobbySnapshot }) {
+export function VoiceStatus({ lobby, you }: { lobby: LobbySnapshot; you: string }) {
   const voice = useVoice();
   const [echoTip, hideEchoTip] = useEchoTip(Boolean(lobby.voice?.on && voice.active));
+  const [privacyNote, hidePrivacyNote] = usePrivacyNote(Boolean(lobby.voice?.on && voice.micOn));
   if (!lobby.voice?.on) return null;
   const name = (id: string) => lobby.players.find((p) => p.id === id)?.name ?? 'a player';
   return (
     <div className="voice-status">
       {!voice.supported ? (
         <p className="hint is-problem">This browser can’t do voice chat.</p>
+      ) : waitingForVoice(lobby, you) ? (
+        <p className="hint is-problem" role="status">🎧 {VOICE_FULL}</p>
       ) : voice.live ? (
         <p className="voice-live" role="status">🎙️ Your mic is on</p>
       ) : voice.pushToTalk ? (
@@ -157,6 +183,13 @@ export function VoiceStatus({ lobby }: { lobby: LobbySnapshot }) {
           <input type="checkbox" checked={voice.pushToTalk} onChange={(e) => setPushToTalk(e.currentTarget.checked)} />
           {' '}Push-to-talk: your mic is only on while you hold T or “Hold to talk”
         </label>
+      )}
+      {privacyNote && (
+        <p className="hint voice-tip" role="note">
+          🔒 Voice isn’t recorded. It goes straight between players’ browsers, or through Cloudflare’s
+          relay, and others in the call can see your network address.{' '}
+          <button className="button is-small is-quiet" onClick={hidePrivacyNote}>Got it</button>
+        </p>
       )}
       {echoTip && (
         <p className="hint voice-tip" role="note">
@@ -230,9 +263,9 @@ function blurAfterClick(e: MouseEvent<HTMLButtonElement>) {
  * In a game's top bar: your mic button, which is also the "🎙️ Mic on" light while your mic is
  * live, and anything that went wrong with the mic (tap it to dismiss).
  */
-export function GameMicButton() {
+export function GameMicButton({ full = false }: { full?: boolean }) {
   const voice = useVoice();
-  const label = voice.live
+  const label = full ? VOICE_FULL : voice.live
     ? 'Your mic is on. Tap to turn it off (M)'
     : voice.micOn ? 'Your mic is ready: hold T or 🗣️ to talk. Tap to turn it off (M)' : 'Turn your mic on (M)';
   return (

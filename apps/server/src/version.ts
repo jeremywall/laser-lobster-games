@@ -27,7 +27,12 @@ export function readBuildStamp(webDist: string, env: NodeJS.ProcessEnv = process
   };
 }
 
-/** What /version says. `turn` is only whether a TURN key is set, never the key. */
-export function versionInfo(stamp: BuildStamp, games: readonly ServerGame[], testTools = false, turn = false): VersionInfo {
-  return { ...stamp, games: Object.fromEntries(games.map((g) => [g.manifest.id, g.manifest.version])), testTools, turn };
+/**
+ * What /version says. `turn` is only whether a TURN key is set, never the key; `voice` is whether
+ * voice chat is on (VOICE isn't 0).
+ */
+export function versionInfo(
+  stamp: BuildStamp, games: readonly ServerGame[], testTools = false, turn = false, voice = true,
+): VersionInfo {
+  return { ...stamp, games: Object.fromEntries(games.map((g) => [g.manifest.id, g.manifest.version])), testTools, turn, voice };
 }

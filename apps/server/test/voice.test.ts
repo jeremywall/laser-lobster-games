@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
-import { COLORS, MAX_SDP_LENGTH, parseClientMessage } from '@lobster/protocol';
+import { COLORS, MAX_PLAYERS, MAX_SDP_LENGTH, MAX_VOICE, parseClientMessage } from '@lobster/protocol';
 import type { ClientMessage, LobbySnapshot, ServerMessage, VoiceSignal } from '@lobster/protocol';
-import { Hub } from '../src/hub.ts';
+import { Hub, voiceSwitchedOn } from '../src/hub.ts';
 import type { Session } from '../src/hub.ts';
 import { LEAVE_GRACE_MS } from '../src/lobby.ts';
 
-/** Voice chat: the lobby relays WebRTC setup messages, beta only. */
+/** Voice chat: the lobby relays WebRTC setup messages, on prod and beta alike (test tools off here). */
 
 let hub: Hub;
 beforeEach(() => {
   mock.timers.reset();
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
-  hub = new Hub([], { testTools: true });
+  hub = new Hub([]);
 });
 
 class Friend {
@@ -56,7 +56,7 @@ function talking() {
 test('voice is off for a new lobby, and only the host can switch it', () => {
   const a = host();
   const b = join(a.lobby.code);
-  assert.deepEqual(a.lobby.voice, { on: false, players: {}, muted: [] });
+  assert.deepEqual(a.lobby.voice, { on: false, players: {}, muted: [], waiting: [] });
   b.do({ type: 'voiceSwitch', on: true });
   assert.equal(a.lobby.voice?.on, false);
   a.do({ type: 'voiceSwitch', on: true });
@@ -93,8 +93,24 @@ test('setup messages only go between players who have voice on', () => {
   assert.equal(b.signals.length, 1);
 });
 
-test('voice is refused on prod', () => {
-  hub = new Hub([], { testTools: false });
+test('voice works with test tools off, as on prod', () => {
+  assert.equal(hub.testTools, false);
+  const { a, b } = talking();
+  a.signal(b);
+  assert.equal(b.signals.length, 1);
+  assert.deepEqual(Object.keys(a.lobby.voice!.players).sort(), [a.id, b.id].sort());
+});
+
+test('VOICE is on unless it’s 0', () => {
+  assert.equal(voiceSwitchedOn(undefined), true);
+  assert.equal(voiceSwitchedOn(''), true);
+  assert.equal(voiceSwitchedOn('1'), true);
+  assert.equal(voiceSwitchedOn('0'), false);
+  assert.equal(voiceSwitchedOn(' 0 '), false);
+});
+
+test('with voice switched off (VOICE=0), every voice message is refused', () => {
+  hub = new Hub([], { voice: false, testTools: true });
   const a = host();
   const b = join(a.lobby.code);
   assert.equal(a.lobby.voice, null);
@@ -123,7 +139,7 @@ test('voice is refused while the host has it off, and turning it off ends everyo
   assert.equal(b.lobby.voice!.players[a.id]!.mic, true);
 
   a.do({ type: 'voiceSwitch', on: false });
-  assert.deepEqual(b.lobby.voice, { on: false, players: {}, muted: [] });
+  assert.deepEqual(b.lobby.voice, { on: false, players: {}, muted: [], waiting: [] });
   a.signal(b);
   assert.equal(b.signals.length, 0);
 });
@@ -201,4 +217,57 @@ test('voice messages from browsers are checked', () => {
   assert.equal(parse({ type: 'voiceMe', listening: true }), null);
   assert.equal(parse({ type: 'voiceSwitch', on: 'yes' }), null);
   assert.equal(parse({ type: 'voiceMute', playerId: 'x' }), null);
+});
+
+test('the call takes 8 at most', () => {
+  // A lobby holds MAX_PLAYERS, so the cap needs a smaller call to be reached in a real lobby.
+  assert.equal(MAX_VOICE, 8);
+  assert.ok(MAX_PLAYERS >= MAX_VOICE);
+  hub = new Hub([], { maxVoice: 2 });
+  const { a, b } = talking();
+  const c = join(a.lobby.code, 'Snappy');
+  const d = join(a.lobby.code, 'Shelly');
+  c.listen(true);
+  d.listen();
+  // Refused, and waiting in order.
+  assert.equal(a.lobby.voice!.players[c.id], undefined);
+  assert.deepEqual(a.lobby.voice!.waiting, [c.id, d.id]);
+  // No setup messages to or from them while they wait.
+  a.signal(c);
+  c.signal(b);
+  assert.equal(b.signals.length + c.signals.length, 0);
+  // Asking again doesn't lose their place.
+  c.listen(true);
+  assert.deepEqual(a.lobby.voice!.waiting, [c.id, d.id]);
+
+  // A spot opens: the first in line joins, with the mic they asked for.
+  b.do({ type: 'voiceMe', listening: false, mic: false });
+  assert.deepEqual(Object.keys(a.lobby.voice!.players).sort(), [a.id, c.id].sort());
+  assert.equal(a.lobby.voice!.players[c.id]!.mic, true);
+  assert.deepEqual(a.lobby.voice!.waiting, [d.id]);
+
+  // Leaving the line, or dropping, gives up the place; leaving the call lets the next one in.
+  b.listen();
+  assert.deepEqual(a.lobby.voice!.waiting, [d.id, b.id]);
+  d.do({ type: 'voiceMe', listening: false, mic: false });
+  assert.deepEqual(a.lobby.voice!.waiting, [b.id]);
+  hub.disconnect(c.session);
+  assert.ok(a.lobby.voice!.players[b.id]);
+  assert.deepEqual(a.lobby.voice!.waiting, []);
+
+  // The host turning voice off empties the line too.
+  d.listen();
+  assert.deepEqual(a.lobby.voice!.waiting, [d.id]);
+  a.do({ type: 'voiceSwitch', on: false });
+  assert.deepEqual(a.lobby.voice, { on: false, players: {}, muted: [], waiting: [] });
+  mock.timers.tick(LEAVE_GRACE_MS);
+});
+
+test('a whole lobby of 8 all get in the call', () => {
+  const a = host();
+  a.do({ type: 'voiceSwitch', on: true });
+  const all = [a, ...Array.from({ length: MAX_VOICE - 1 }, (_, i) => join(a.lobby.code, `Pal${i}`))];
+  for (const f of all) f.listen();
+  assert.equal(Object.keys(a.lobby.voice!.players).length, MAX_VOICE);
+  assert.deepEqual(a.lobby.voice!.waiting, []);
 });

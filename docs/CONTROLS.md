@@ -41,7 +41,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Input Test 2D](#input-test-2d)
 - [Input Test 3D](#input-test-3d)
 
-The site itself, beta only: [Voice chat (beta)](#voice-chat-beta).
+The site itself: [Voice chat](#voice-chat).
 
 ## Basketball
 
@@ -348,9 +348,9 @@ once. The touch buttons show on touch screens, or on anything once a finger is u
 | Car: handbrake | Space | ○ (B) | 🛑 (hold) |
 | Car: look round | — | Right stick | Mouse, or drag on the right half |
 
-## Voice chat (beta)
+## Voice chat
 
-Beta site only (test tools on). Voice works in the lobby and keeps playing during games. From
+On prod and beta (unless the server has `VOICE=0`). Voice works in the lobby and keeps playing during games. From
 `apps/web/src/VoiceControls.tsx`, `GameStage.tsx` and `voice.ts`.
 
 | Action | Keyboard | Controller | Touch / mouse |
@@ -365,6 +365,8 @@ Beta site only (test tools on). Voice works in the lobby and keeps playing durin
 
 - Voice is off for a new lobby until the host turns it on. Then everyone hears the others, and
   each player's mic stays off until they turn it on, including after a reconnect or reload.
+- At most 8 are in a call. A player after that sees "Voice is full (8 players)" and joins by
+  themselves when a spot opens.
 - In games the voice controls are in the top bar with the sound and Leave buttons, above the
   game, so they never cover a game's own buttons on desktop or touch. The mic button turns red
   and reads "🎙️ Mic on" while your mic is live (just the red 🎙️ on a phone). They only show

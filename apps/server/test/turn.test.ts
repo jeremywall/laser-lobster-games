@@ -175,7 +175,7 @@ function countingIce(): { ice: IceSource; fetches: () => number } {
 
 test('a player turning voice on gets their ICE servers first, then joins', async () => {
   const { ice } = countingIce();
-  hub = new Hub([], { testTools: true, ice });
+  hub = new Hub([], { ice });
   const a = host();
   const b = join(a.lobby.code);
   a.do({ type: 'voiceSwitch', on: true });
@@ -196,15 +196,15 @@ test('a player turning voice on gets their ICE servers first, then joins', async
   assert.equal(a.ices.length, 1);
 });
 
-test('no ICE servers on prod, or while the host has voice off', async () => {
+test('no ICE servers with voice switched off (VOICE=0), or while the host has voice off', async () => {
   const { ice, fetches } = countingIce();
-  hub = new Hub([], { testTools: false, ice });
+  hub = new Hub([], { voice: false, ice });
   const a = host();
   a.do({ type: 'voiceSwitch', on: true });
   a.listen();
   await flush();
 
-  hub = new Hub([], { testTools: true, ice });
+  hub = new Hub([], { ice });
   const b = host();
   b.listen();
   await flush();
@@ -222,7 +222,7 @@ test('no ICE servers on prod, or while the host has voice off', async () => {
 });
 
 test('without the TURN key, players get STUN only', () => {
-  hub = new Hub([], { testTools: true });
+  hub = new Hub([]);
   const a = host();
   a.do({ type: 'voiceSwitch', on: true });
   a.listen();
@@ -232,7 +232,7 @@ test('without the TURN key, players get STUN only', () => {
 
 test('a player’s logins are fetched at most once a minute', async () => {
   const { ice, fetches } = countingIce();
-  hub = new Hub([], { testTools: true, ice });
+  hub = new Hub([], { ice });
   const a = host();
   a.do({ type: 'voiceSwitch', on: true });
   for (let i = 0; i < 5; i++) {
@@ -258,7 +258,7 @@ test('a player’s logins are fetched at most once a minute', async () => {
 
 test('players still in voice get new logins after 11 hours', async () => {
   const { ice, fetches } = countingIce();
-  hub = new Hub([], { testTools: true, ice });
+  hub = new Hub([], { ice });
   const a = host();
   a.do({ type: 'voiceSwitch', on: true });
   a.listen();
@@ -286,7 +286,7 @@ test('players still in voice get new logins after 11 hours', async () => {
 
 test('leaving or dropping while the servers are on their way: nobody joins', async () => {
   const { ice } = countingIce();
-  hub = new Hub([], { testTools: true, ice });
+  hub = new Hub([], { ice });
   const a = host();
   const b = join(a.lobby.code);
   a.do({ type: 'voiceSwitch', on: true });
@@ -299,7 +299,7 @@ test('leaving or dropping while the servers are on their way: nobody joins', asy
 
 test('the TURN token never reaches a browser', async () => {
   const { ice } = fakeCloudflare(answer(201, CLOUDFLARE));
-  hub = new Hub([], { testTools: true, ice });
+  hub = new Hub([], { ice });
   const a = host();
   const b = join(a.lobby.code);
   a.do({ type: 'voiceSwitch', on: true });

@@ -1,7 +1,7 @@
 import type { GameControl, GameVoice } from '@lobster/game-sdk';
 
 /**
- * Voice chat inside games (beta only): what a game gets as `ctx.voice`, and the rules for the M
+ * Voice chat inside games: what a game gets as `ctx.voice`, and the rules for the M
  * key. Plain functions with no browser in them, so they can be tested; GameStage.tsx wires them
  * to voice.ts.
  */

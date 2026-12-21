@@ -97,7 +97,7 @@ export function LobbyRoom({ lobby, you }: { lobby: LobbySnapshot; you: string })
           <p className="hint" role="status">
             {lobby.locked ? '🔒 Locked. Nobody new can join.' : 'Only share this with friends you know.'}
           </p>
-          <VoiceStatus lobby={lobby} />
+          <VoiceStatus lobby={lobby} you={you} />
           <GameSearch query={query} onChange={setQuery} />
         </section>
 
