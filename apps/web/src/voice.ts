@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { cleanIceServers, VOICE_STUN_ONLY } from '@lobster/protocol';
 import type { LobbyVoice, VoiceCandidate, VoiceIceServer, VoiceSignal } from '@lobster/protocol';
+import { setDucked } from './audio.ts';
 import { getConnection, onVoiceIce, onVoiceSignal, send, subscribeConnection } from './connection.ts';
+import { micLive, othersTalking } from './gameVoice.ts';
 
 /**
  * Voice chat (beta only): browser-to-browser voice with WebRTC, as a full mesh. Each player with
@@ -13,6 +15,10 @@ import { getConnection, onVoiceIce, onVoiceSignal, send, subscribeConnection } f
  * It belongs to the lobby, not the game: it runs while you're in a lobby whose host has voice on,
  * and keeps running while a game is up. Everyone with voice on hears the others; your mic is off
  * until you turn it on, including after a reconnect or a reload. Nothing is recorded or stored.
+ *
+ * Push-to-talk (a choice saved on the device): your mic is only live while you hold T or the talk
+ * button. The mic is still fetched once and kept, but its track is switched off between holds.
+ * Game sounds duck (audio.ts) while anyone else is talking.
  */
 
 /** What the lobby page shows. */
@@ -21,7 +27,14 @@ export interface VoiceView {
   supported: boolean;
   /** Voice is running here: the host has it on and we've joined. */
   active: boolean;
+  /** You have the mic (turned on with the mic button or M). */
   micOn: boolean;
+  /** Your mic is actually sending: on, and in push-to-talk mode held. The "Mic on" light. */
+  live: boolean;
+  /** Push-to-talk mode, saved on this device. */
+  pushToTalk: boolean;
+  /** The talk control (T or the talk button) is held. */
+  talkHeld: boolean;
   /** Waiting for the browser to give us the mic. */
   micAsking: boolean;
   /** Why the mic can't be used, as a friendly sentence, or null. */
@@ -61,6 +74,15 @@ const HOST_MUTED = 'The host muted your mic.';
 
 const supported = typeof RTCPeerConnection === 'function';
 
+const PUSH_TO_TALK_KEY = 'laser-lobster-push-to-talk';
+function loadPushToTalk(): boolean {
+  try {
+    return localStorage.getItem(PUSH_TO_TALK_KEY) === 'yes';
+  } catch {
+    return false;
+  }
+}
+
 interface Peer {
   id: string;
   session: number;
@@ -74,6 +96,8 @@ interface Peer {
   failTimer: number;
   audio: HTMLAudioElement | null;
   meter: Meter | null;
+  /** It was connected once, so a failure now is a dropped connection. */
+  connected: boolean;
   closed: boolean;
 }
 
@@ -85,7 +109,8 @@ interface Meter {
 }
 
 let view: VoiceView = {
-  supported, active: false, micOn: false, micAsking: false, micProblem: null,
+  supported, active: false, micOn: false, live: false, pushToTalk: loadPushToTalk(), talkHeld: false,
+  micAsking: false, micProblem: null,
   speaking: new Set(), selfMuted: new Set(), unreachable: new Set(), needsTap: false,
 };
 const listeners = new Set<() => void>();
@@ -261,6 +286,8 @@ function stopAll() {
   outboxTimer = 0;
   clearInterval(levelTimer);
   levelTimer = 0;
+  setDucked(false);
+  if (view.talkHeld) update({ talkHeld: false });
   if (view.active || view.speaking.size || view.needsTap || view.micProblem === HOST_MUTED) {
     update({ active: false, speaking: new Set(), needsTap: false, micProblem: view.micProblem === HOST_MUTED ? null : view.micProblem });
   }
@@ -272,7 +299,7 @@ function newPeer(id: string, session: number): Peer {
   const pc = new RTCPeerConnection(rtcConfig());
   const peer: Peer = {
     id, session, pc, transceiver: null, waiting: [], outgoing: [], flushTimer: 0, failTimer: 0,
-    audio: null, meter: null, closed: false,
+    audio: null, meter: null, connected: false, closed: false,
   };
   peers.set(id, peer);
   pc.onicecandidate = ({ candidate }) => {
@@ -289,9 +316,11 @@ function newPeer(id: string, session: number): Peer {
     if (peer.closed) return;
     if (pc.connectionState === 'connected') {
       clearTimeout(peer.failTimer);
+      peer.connected = true;
       if (view.unreachable.has(id)) update({ unreachable: without(view.unreachable, id) });
     } else if (pc.connectionState === 'failed') {
-      unreachable(peer);
+      if (peer.connected) dropped(peer);
+      else unreachable(peer);
     }
   };
   peer.failTimer = window.setTimeout(() => {
@@ -304,6 +333,33 @@ function newPeer(id: string, session: number): Peer {
 function unreachable(peer: Peer) {
   if (peer.closed || view.unreachable.has(peer.id)) return;
   update({ unreachable: new Set([...view.unreachable, peer.id]) });
+}
+
+/**
+ * A connection that worked has dropped: it's set up again once by itself. The player who made the
+ * first offer makes a new one, and the other waits for it. If the new one doesn't connect either,
+ * it's reported as unreachable, with a "Try again" button.
+ */
+function dropped(peer: Peer) {
+  const now = currentVoice();
+  if (!now || peer.closed) return;
+  if (now.you < peer.id) {
+    closePeer(peer.id);
+    void makeOffer(peer.id, peer.session);
+  } else {
+    clearTimeout(peer.failTimer);
+    peer.failTimer = window.setTimeout(() => unreachable(peer), CONNECT_TIMEOUT_MS);
+  }
+}
+
+/** The "Try again" button for a player voice couldn't reach: starts the connection over. */
+export function retryVoice(id: string): void {
+  const now = currentVoice();
+  const them = now?.voice.players[id];
+  if (!now || !them || !mySession) return;
+  if (view.unreachable.has(id)) update({ unreachable: without(view.unreachable, id) });
+  closePeer(id);
+  void makeOffer(id, them.session);
 }
 
 function flushCandidates(peer: Peer) {
@@ -343,6 +399,9 @@ async function receiveSignal(from: string, signal: VoiceSignal) {
   }
   try {
     if (signal.description?.type === 'offer') {
+      // Both of us started over at once (a "Try again"): the player with the smaller id keeps
+      // their own offer and ignores this one, and the other answers it.
+      if (peer && now.you < from && peer.pc.signalingState === 'have-local-offer') return;
       if (peer) closePeer(from); // They started over.
       peer = newPeer(from, session);
       await iceReady();
@@ -471,6 +530,7 @@ function ensureLevelTimer() {
     if (speaking.size !== view.speaking.size || [...speaking].some((id) => !view.speaking.has(id))) {
       update({ speaking });
     }
+    setDucked(othersTalking(speaking, you, view.selfMuted, getConnection().lobby?.voice?.muted ?? []));
   }, LEVEL_EVERY_MS);
 }
 
@@ -483,9 +543,16 @@ function setMicTrack() {
   for (const peer of peers.values()) void peer.transceiver?.sender.replaceTrack(track).catch(() => {});
 }
 
+/** Switches the mic's track on or off for push-to-talk, and sets the "Mic on" light. */
+function applyLive() {
+  const live = micLive(Boolean(micStream), view.pushToTalk, view.talkHeld);
+  micStream?.getAudioTracks().forEach((t) => { t.enabled = live; });
+  if (live !== view.live) update({ live });
+}
+
 function micOff() {
   if (!micStream) {
-    if (view.micOn) update({ micOn: false });
+    if (view.micOn || view.live) update({ micOn: false, live: false });
     return;
   }
   // Stopping every track releases the mic, so the browser's mic light goes off.
@@ -494,7 +561,7 @@ function micOff() {
   micMeter?.source.disconnect();
   micMeter = null;
   setMicTrack();
-  update({ micOn: false });
+  update({ micOn: false, live: false });
 }
 
 /** The mic button and M: turns your mic on (asking the browser the first time) or off. */
@@ -506,6 +573,13 @@ export async function toggleMic(): Promise<void> {
     send({ type: 'voiceMe', listening: true, mic: false });
     return;
   }
+  await micOn();
+}
+
+/** Gets the mic from the browser (asking the first time) and starts sending it. */
+async function micOn(): Promise<void> {
+  const now = currentVoice();
+  if (!now || !now.voice.players[now.you] || view.micAsking || micStream) return;
   if (now.voice.muted.includes(now.you)) return update({ micProblem: HOST_MUTED });
   // After a refusal we don't keep asking; the message just shows again.
   if (micDenied) return update({ micProblem: DENIED });
@@ -528,6 +602,7 @@ export async function toggleMic(): Promise<void> {
   }
   micStream = stream;
   micMeter = meterFor(stream);
+  applyLive(); // In push-to-talk mode it stays silent until the talk control is held.
   setMicTrack();
   playAll(); // The tap that turned the mic on also lets sound play.
   update({ micOn: true });
@@ -541,6 +616,27 @@ export function toggleSelfMute(id: string): void {
   else selfMuted.add(id);
   update({ selfMuted });
   applyMutes();
+}
+
+/** The push-to-talk switch in the lobby's voice settings, remembered on this device. */
+export function setPushToTalk(on: boolean): void {
+  try {
+    localStorage.setItem(PUSH_TO_TALK_KEY, on ? 'yes' : 'no');
+  } catch { /* Storage is blocked; the choice just won't be remembered. */ }
+  update({ pushToTalk: on, talkHeld: false });
+  applyLive();
+}
+
+/**
+ * Holding T or the talk button (push-to-talk mode only). Holding it with the mic off turns the
+ * mic on first, asking the browser if it hasn't yet.
+ */
+export function holdTalk(held: boolean): void {
+  if (held && !view.pushToTalk) return;
+  if (held === view.talkHeld) return;
+  update({ talkHeld: held });
+  applyLive();
+  if (held && !micStream && view.active) void micOn();
 }
 
 export const clearMicProblem = () => update({ micProblem: null });
@@ -570,6 +666,8 @@ for (const type of ['pointerdown', 'keydown'] as const) {
   }, { capture: true });
 }
 addEventListener('pagehide', () => stopAll());
+// Switching to another window mid-hold would miss the key coming up: let go of the talk control.
+addEventListener('blur', () => holdTalk(false));
 
 if (supported) {
   subscribeConnection(sync);
