@@ -195,8 +195,8 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
       vite:
-        specifier: 8.4.2
-        version: 8.4.2(@types/node@26.6.12)
+        specifier: 8.4.3
+        version: 8.4.3(@types/node@26.6.12)
 
   apps/server:
     dependencies:
@@ -343,17 +343,17 @@ importers:
         version: 19.3.1(react@19.3.1)
     devDependencies:
       '@types/react':
-        specifier: 19.3.3
-        version: 19.3.3
+        specifier: 19.3.4
+        version: 19.3.4
       '@types/react-dom':
         specifier: 19.3.0
-        version: 19.3.0(@types/react@19.3.3)
+        version: 19.3.0(@types/react@19.3.4)
       '@vitejs/plugin-react':
         specifier: 6.3.1
-        version: 6.3.1(vite@8.4.2(@types/node@26.6.12))
+        version: 6.3.1(vite@8.4.3(@types/node@26.6.12))
       vite:
-        specifier: 8.4.2
-        version: 8.4.2(@types/node@26.6.12)
+        specifier: 8.4.3
+        version: 8.4.3(@types/node@26.6.12)
 
   games/basketball:
     dependencies:
@@ -436,11 +436,11 @@ importers:
   games/bonk-royale-x:
     dependencies:
       '@babylonjs/core':
-        specifier: 9.39.0
-        version: 9.39.0
+        specifier: 9.40.0
+        version: 9.40.0
       '@babylonjs/materials':
-        specifier: 9.39.0
-        version: 9.39.0(@babylonjs/core@9.39.0)
+        specifier: 9.40.0
+        version: 9.40.0(@babylonjs/core@9.40.0)
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
@@ -552,11 +552,11 @@ importers:
 
 packages:
 
-  '@babylonjs/core@9.39.0':
-    resolution: {integrity: sha512-tXII0dqWPRdBy2LuOrLhPWttFAkCz8rE0oiJuAOGb9gzX7UHqqbY7czJ71Jkmepgp2k66HwUSFvoUnUglmos4A==}
+  '@babylonjs/core@9.40.0':
+    resolution: {integrity: sha512-XWjjp31lrA7Oer6OmMdgoQ8Fs1Zwd9NJFhz8m4J/BX84oJ+gmzPaMQbjl2n5bQR0zwk11CFEyAleBonMw8GF3w==}
 
-  '@babylonjs/materials@9.39.0':
-    resolution: {integrity: sha512-4vnkUq0TtbLs7e3LCwRAQ2xt2sEVVLoBLz5+Oo98g5hYHTteL8tipUTgrkBB5PqDXjL4cuFXkqaaT8P/nIoCrQ==}
+  '@babylonjs/materials@9.40.0':
+    resolution: {integrity: sha512-DP1EtrbTmtLK3yH3ipnWJkUh2Hc/8xPrsNxAcaR7NqgEqMR7bGmcRM9ORBLQ0EwVC/UbNi7K7q60oOjHM5+Gjw==}
     peerDependencies:
       '@babylonjs/core': ^9.0.0
 
@@ -690,8 +690,8 @@ packages:
     peerDependencies:
       '@types/react': ^19.3.0
 
-  '@types/react@19.3.3':
-    resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
+  '@types/react@19.3.4':
+    resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
 
   '@types/stats.js@0.17.4':
     resolution: {integrity: sha512-jIBvWWShCvlBqBNIZt0KAshWpvSjhkwkEu4ZUcASoAvhmrgAUI2t1dXrjSL4xXVLB4FznPrIsX3nKXFl/Dt4vA==}
@@ -1004,8 +1004,8 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
-  vite@8.4.2:
-    resolution: {integrity: sha512-d4dCHvfwICKgIMhjM/z7jeDck0b8i/Wx+gXXKNPeJ/kWiwssd8b0euHVSV1AXPJfnT/WcTIaxsueWBemexUpzw==}
+  vite@8.4.3:
+    resolution: {integrity: sha512-mnTcDbQ162pSk9n/6RODI/jK0pz5CbqL23sIqwq6QUB3yseRLQZQX0lzrKP73vccwiE0aKCcI/WDQVX2dlp2Yg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -1061,11 +1061,11 @@ packages:
 
 snapshots:
 
-  '@babylonjs/core@9.39.0': {}
+  '@babylonjs/core@9.40.0': {}
 
-  '@babylonjs/materials@9.39.0(@babylonjs/core@9.39.0)':
+  '@babylonjs/materials@9.40.0(@babylonjs/core@9.40.0)':
     dependencies:
-      '@babylonjs/core': 9.39.0
+      '@babylonjs/core': 9.40.0
 
   '@dimforge/rapier3d-compat@0.12.0': {}
 
@@ -1135,11 +1135,11 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
-  '@types/react-dom@19.3.0(@types/react@19.3.3)':
+  '@types/react-dom@19.3.0(@types/react@19.3.4)':
     dependencies:
-      '@types/react': 19.3.3
+      '@types/react': 19.3.4
 
-  '@types/react@19.3.3':
+  '@types/react@19.3.4':
     dependencies:
       csstype: 3.2.4
 
@@ -1220,10 +1220,10 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@vitejs/plugin-react@6.3.1(vite@8.4.2(@types/node@26.6.12))':
+  '@vitejs/plugin-react@6.3.1(vite@8.4.3(@types/node@26.6.12))':
     dependencies:
       '@rolldown/pluginutils': 1.1.2
-      vite: 8.4.2(@types/node@26.6.12)
+      vite: 8.4.3(@types/node@26.6.12)
 
   csstype@3.2.4: {}
 
@@ -1371,7 +1371,7 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  vite@8.4.2(@types/node@26.6.12):
+  vite@8.4.3(@types/node@26.6.12):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
