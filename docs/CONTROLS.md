@@ -342,6 +342,9 @@ Beta site only (test tools on). Voice works in the lobby and keeps playing durin
 |---|---|---|---|
 | Turn voice chat on or off for the lobby (host) | — | — | "🎙️ Voice chat: on/off" at the top of the lobby |
 | Turn your mic on or off | M (not while typing in a text box), in the lobby and in every game | — | Lobby: "🎙️ Mic off / Mic on" at the top. Games: 🎙️ in the top bar, above the game |
+| Push-to-talk on or off (saved on the device) | — | — | "Push-to-talk" checkbox under the lobby code, while voice is on |
+| Talk, in push-to-talk mode (hold) | T (hold; not while typing in a text box), in the lobby and in every game | — | Lobby: "🗣️ Hold to talk" beside the mic button. Games: 🗣️ in the top bar, beside 🎙️ |
+| Try voice again with a player it couldn't connect to | — | — | Lobby: "Try again" in the message under the lobby code. Games: "⚠️ name" in the top bar |
 | Mute a player just for you | — | — | Lobby: 🔇 by their name. Games: tap their name in the top bar's talking list (games that show talkers by their own names, like Bubble Zap, leave muting to the lobby) |
 | Mute a player for everyone, or allow their mic again (host) | — | — | "Mute for all" / "Allow mic" by their name in the lobby |
 
@@ -354,5 +357,13 @@ Beta site only (test tools on). Voice works in the lobby and keeps playing durin
 - **M in games:** no game puts anything on M, so M is the mic in every game. A game whose
   `controls` list M would get no mic key (the mic button still works); a test in
   `apps/web/test/gameVoice.test.ts` flags it so it's noted here.
-- There's no controller button for voice, but the lobby's buttons can be pressed with ✕ (A)
+- **Push-to-talk** is off at first (open mic). With it on, the mic button turns the mic on or
+  off as before ("🎙️ Mic ready" when it's on), but the mic only sends while you hold T or the
+  talk button, and only then does it turn red and read "Mic on". Holding the talk control with
+  the mic off turns it on first (asking the browser the first time). Letting go of T counts even
+  in a text box, and switching windows lets go too.
+- **T in games:** no game puts anything on T, so T is push-to-talk in every game. A game whose
+  `controls` list T would get no talk key (the talk button still works); a test in
+  `apps/web/test/gameVoice.test.ts` flags it so it's noted here.
+- There's no controller button for voice, and no controller push-to-talk, but the lobby's buttons can be pressed with ✕ (A)
   like any other.

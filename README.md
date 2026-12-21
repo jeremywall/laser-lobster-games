@@ -100,7 +100,12 @@ Which buttons do what in each game is in `docs/CONTROLS.md`.
 On the beta site (`TEST_TOOLS=1`) friends in a lobby can talk. The host turns it on with
 "🎙️ Voice chat: on/off" (off for a new lobby, and turning it off ends everyone's voice). Then
 everyone hears the others, and each player turns on their own mic with the mic button or M; no
-mic is ever on by default, even after a reconnect or reload. Anyone can mute a player just for
+mic is ever on by default, even after a reconnect or reload. A player can switch on
+**push-to-talk** in the lobby (saved on the device): then their mic only sends while they hold T
+or "🗣️ Hold to talk" (in the lobby and in a game's top bar), and the "Mic on" light only shows
+then. While anyone else is talking, game sounds duck to 60% of their volume (`setDucked` in
+`apps/web/src/audio.ts`) and come back smoothly after. The first time voice comes on, the lobby
+shows a tip once ("Playing in the same room? Use headphones, or only one person turns on voice."). Anyone can mute a player just for
 themselves (🔇 by their name), and the host can mute a player for everyone ("Mute for all"), which
 keeps their mic off until the host allows it. A 🎧 by a name means they can hear, 🎙️ that their
 mic is on, and 🗣️ that they're talking; "🎙️ Your mic is on" shows while yours is live. Voice keeps
@@ -108,8 +113,9 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
 
 - **In games:** the top bar (above the game, so it never covers a game's own buttons) gets a 🎙️
   mic button, which turns red and glows, reading "🎙️ Mic on", while your mic is live (on a phone
-  just the red 🎙️). M works there too, unless the game puts something on M (none does; a test
-  checks the manifests' `controls`). Who's talking shows by name: a game can show it by its own
+  just the red 🎙️), and in push-to-talk mode a 🗣️ hold-to-talk button beside it. M and T work
+  there too, unless the game puts something on them (none does; a test checks the manifests'
+  `controls`). Who's talking shows by name: a game can show it by its own
   name tags or scoreboard with `ctx.voice.onSpeaking` (`packages/game-sdk`; Bubble Zap does), and
   for any game that doesn't, the top bar lists who's talking ("🗣️ Sam"). Tapping a name there
   mutes them just for you (🔇), and tapping again unmutes. The bar stays one line, so the game's
@@ -123,8 +129,11 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
   and only between players in the same lobby who both have voice on. Browsers find each other
   with the STUN server `stun:stun.cloudflare.com:3478`, and when a firewall blocks a direct path
   (a Windows PC on a "Public" network, a school laptop, a phone carrier), audio goes through
-  Cloudflare's TURN relay instead. If even that fails, the lobby shows "Voice couldn't reach Sam"
-  and everything else keeps working.
+  Cloudflare's TURN relay instead. If even that fails, the lobby explains that some networks
+  block the connections voice needs, with a "Try again" button, the player's voice light shows
+  ⚠️, and a game's top bar shows "⚠️ Sam" (tap to try again); everything else keeps working. A
+  connection that worked and then drops is set up again once by itself (the player who made the
+  first offer makes a new one) before it's reported.
 - **The TURN relay (Cloudflare):** set two Railway variables in the **beta** environment, from a
   Cloudflare Realtime TURN key: `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. The server uses them to
   ask Cloudflare for short-lived (12-hour) TURN logins, and sends them only over the lobby
@@ -177,7 +186,7 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
     the controller, keyboard and touch.
 11. If the game shows players' names, such as on name tags or a scoreboard, put a 🗣️ by
     whoever's talking in voice chat with `voice.onSpeaking` (see Bubble Zap). Without it, the top
-    bar lists who's talking instead. Leave M free if you can: it's the mic key.
+    bar lists who's talking instead. Leave M and T free if you can: they're the mic and push-to-talk keys.
 
 **Game options.** A game can let the host pick settings before it starts, such as Basketball's
 team size, by listing `options` in its manifest (`packages/game-sdk`). They're the same shape as
