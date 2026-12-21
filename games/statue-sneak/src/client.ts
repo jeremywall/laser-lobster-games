@@ -7,7 +7,7 @@ import { lookTurn } from './gamepad.ts';
 import { angleTo, BEAM_ANGLE, BEAM_RANGE, clamp, clearRun, inBeam, pedestals, STAND_HEIGHT } from './hall.ts';
 import { createLabel, createPerson, createTreasure } from './models.ts';
 import { Self } from './self.ts';
-import { GRAB_REACH, TICK_MS } from './shared.ts';
+import { GRAB_REACH, SHOVE_REACH, TICK_MS } from './shared.ts';
 import type { Action, PlayerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
@@ -24,6 +24,8 @@ const STEP_EVERY = 1.7;
 const GUARD_EARSHOT = 16;
 /** How bright the flashlight is. */
 const TORCH = 24;
+/** The guard hears statues scraping across the floor this close, louder the closer they are. */
+const SCRAPE_EARSHOT = 9;
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -71,6 +73,8 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       statue.group.visible = !view.guard;
       guard.group.visible = view.guard;
       (view.guard ? guard : statue).pose({ stride, pace });
+      // Just stopped: a quick wobble, while the beam can still catch them.
+      root.rotation.z = !view.guard && view.moving && pace < 0.5 ? Math.sin(time * 45) * 0.07 : 0;
       // Just caught: a flicker while the beam can't catch them again.
       if (view.safe) root.visible = Math.sin(time * 30) > -0.3;
       const home = pedestals[view.pedestal]!;
@@ -185,6 +189,7 @@ export const game: ClientGame<State, Action> = {
       return { node, label };
     }
     const grabButton = button('grab', 'E', 'Grab');
+    const actButton = button('act', 'F', 'Shove');
 
     // --- What we know ---
 
@@ -202,6 +207,8 @@ export const game: ClientGame<State, Action> = {
     let hasShown = false;
     let walked = 0;
     let guardWalked = 0;
+    /** How far each other statue has scraped along since the guard last heard it. */
+    const scraped = new Map<string, number>();
 
     /** `pitch` tips the camera behind you. */
     const view = { yaw: 0, pitch: 0.42, touchedAt: -9999 };
@@ -212,7 +219,12 @@ export const game: ClientGame<State, Action> = {
     const canMove = () => latest?.phase === 'play' && !!self;
 
     function onPress(press: Press) {
-      if (press === 'grab' && canMove() && !amGuard()) send({ press });
+      if (!canMove()) return;
+      if (press === 'grab' && !amGuard()) send({ press });
+      if (press === 'act') {
+        if (amGuard()) send({ press: 'light' });
+        else if ((mine()?.cooldown ?? 0) === 0) send({ press: 'shove' });
+      }
     }
     const controls = createControls(wrap, el('ss-stick', wrap), onPress, (dx, dy) => {
       view.yaw -= dx * 0.006;
@@ -375,7 +387,7 @@ export const game: ClientGame<State, Action> = {
         }
         const moved = actor.show(at, p, dt, time);
         // In the dark the guard can't read name tags: only those the beam is on.
-        actor.label.visible = id !== me && (!guarding || p.guard || (!!light && inBeam(light, at.x, at.z)));
+        actor.label.visible = id !== me && (!guarding || p.guard || (!!light && state.light && inBeam(light, at.x, at.z)));
         if (state.phase !== 'play') continue;
         if (id === me) {
           walked += moved;
@@ -383,6 +395,12 @@ export const game: ClientGame<State, Action> = {
             walked = 0;
             sounds.play(guarding ? 'guardStep' : 'step');
           }
+        } else if (guarding && !p.guard) {
+          // A statue moving near the guard scrapes on the floor, quietly.
+          const close = Math.hypot(at.x - shown.x, at.z - shown.z);
+          const total = (scraped.get(id) ?? 0) + moved;
+          scraped.set(id, total > STEP_EVERY ? 0 : total);
+          if (total > STEP_EVERY && close < SCRAPE_EARSHOT) sounds.play('scrape', 1 - close / SCRAPE_EARSHOT);
         } else if (p.guard && !guarding) {
           guardWalked += moved;
           if (guardWalked > STEP_EVERY * 1.1) {
@@ -392,7 +410,7 @@ export const game: ClientGame<State, Action> = {
         }
       }
 
-      const lit = !!light && state.phase === 'play';
+      const lit = !!light && state.light && state.phase === 'play';
       torch.visible = cone.visible = lit;
       if (light) {
         const sin = Math.sin(light.aim);
@@ -413,7 +431,7 @@ export const game: ClientGame<State, Action> = {
       treasure.rotation.y = time * 1.5;
 
       moveCamera(dt, now, move[0] !== 0 || move[1] !== 0);
-      updateButtons(state, inLight);
+      updateButtons(state, inLight, spots);
       renderer.render(scene, camera);
     });
 
@@ -436,7 +454,15 @@ export const game: ClientGame<State, Action> = {
       return state.treasure.carrier === null && Math.hypot(state.treasure.x - shown.x, state.treasure.z - shown.z) < GRAB_REACH;
     }
 
-    function updateButtons(state: State, inLight: boolean) {
+    /** Whether another statue is close enough to shove. */
+    function shoveable(state: State, spots: Map<string, Spot>): boolean {
+      return state.players.some((p) => {
+        const at = spots.get(p.id);
+        return p.id !== me && !p.guard && !!at && Math.hypot(at.x - shown.x, at.z - shown.z) <= SHOVE_REACH;
+      });
+    }
+
+    function updateButtons(state: State, inLight: boolean, spots: Map<string, Spot>) {
       const guarding = state.guard === me;
       const carrying = state.treasure.carrier === me;
       const near = nearTreasure(state);
@@ -444,15 +470,24 @@ export const game: ClientGame<State, Action> = {
       grabButton.node.disabled = !canMove() || !(carrying || near);
       grabButton.node.classList.toggle('is-ready', canMove() && near);
       setText(grabButton.label, carrying ? 'Drop' : 'Grab');
-      const text = helpText(state, near, carrying, inLight);
+      // The same button shoves for a statue and switches the flashlight for the guard.
+      const cooldown = Math.ceil(mine()?.cooldown ?? 0);
+      const canShove = !guarding && canMove() && cooldown === 0 && shoveable(state, spots);
+      actButton.node.disabled = !canMove() || (!guarding && cooldown > 0);
+      actButton.node.classList.toggle('is-ready', canShove);
+      actButton.node.classList.toggle('is-off', guarding && !state.light);
+      setText(actButton.label, guarding ? (state.light ? 'Light off' : 'Light on') : cooldown > 0 ? `Shove ${cooldown}` : 'Shove');
+      const text = helpText(state, near, carrying, inLight, canShove);
       setText(help, text);
       help.hidden = text === '';
     }
 
-    function helpText(state: State, near: boolean, carrying: boolean, inLight: boolean): string {
+    function helpText(state: State, near: boolean, carrying: boolean, inLight: boolean, canShove: boolean): string {
       if (state.phase !== 'play') return '';
       const pad = controls.pad;
       if (state.guard === me) {
+        if (!state.light) return pad ? 'Your flashlight is off. Press R2 to switch it on.' : touch ? 'Your flashlight is off. Tap Light on to switch it on.' : 'Your flashlight is off. Press F or click to switch it on.';
+        if (state.clock < 105 && state.clock >= 100) return pad ? 'Press R2 to switch your flashlight off and fool the statues.' : touch ? 'Tap Light off to switch your flashlight off and fool the statues.' : 'Press F or click to switch your flashlight off and fool the statues.';
         if (state.clock < 110) return '';
         if (pad) return 'Point your flashlight with the right stick. Catch any statue that moves in the light!';
         return touch
@@ -462,6 +497,7 @@ export const game: ClientGame<State, Action> = {
       if (inLight) return 'You’re in the light! Freeze!';
       if (near) return pad ? 'Press □ to grab the treasure!' : touch ? 'Tap Grab to take the treasure!' : 'Press E to grab the treasure!';
       if (carrying) return 'Carry it back to your pedestal (the ring in your color)!';
+      if (canShove) return pad ? 'Press R2 to shove them into the light!' : touch ? 'Tap Shove to push them into the light!' : 'Press F or click to shove them into the light!';
       if (state.clock < 110) return '';
       if (pad) return 'Sneak to the treasure in the middle. Left stick moves, right stick looks. Freeze in the light!';
       return touch

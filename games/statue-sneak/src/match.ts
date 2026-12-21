@@ -1,7 +1,8 @@
 import { guardStart, inBeam, pedestals, pushOut, RADIUS } from './hall.ts';
 import { speedOf, stepWalk } from './physics.ts';
 import {
-  CATCH_POINTS, GRAB_REACH, HOME_REACH, ROUND_SECONDS, SAFE_POINTS, STEAL_POINTS, TICK_MS,
+  CATCH_POINTS, GRAB_REACH, HOME_REACH, ROUND_SECONDS, SAFE_POINTS, SHOVE_COOLDOWN, SHOVE_REACH, STEAL_POINTS,
+  TICK_MS,
 } from './shared.ts';
 import type { Ending, Phase, State } from './shared.ts';
 
@@ -16,6 +17,11 @@ const OVER_SECONDS = 9;
 const SAFE_SECONDS = 1.5;
 /** Walking less than this in one tick doesn't count as moving. */
 const STILL = 0.02;
+/** A statue that has just stopped wobbles this long, and the beam can still catch it. */
+export const WOBBLE_SECONDS = 0.3;
+/** How fast a shove sends a statue sliding, in meters a second, and how quickly it slows. About 2.2 m in all. */
+const SHOVE_SPEED = 11;
+const SLIDE_DRAG = 5;
 /** Keep still if a player's browser goes quiet. */
 const INPUT_LASTS = 1.5;
 
@@ -32,8 +38,17 @@ export interface Person {
   moveUntil: number;
   /** Where the camera looks. Only the guard's matters: it points the flashlight. */
   aim: number;
-  /** How far they walked themselves this tick (being pushed doesn't count). */
+  /** How far they walked or were shoved this tick (being bumped doesn't count). */
   walked: number;
+  /** When they last moved, for the wobble after stopping. */
+  movedAt: number;
+  /** Sliding from a shove, in meters a second. */
+  slide: [number, number];
+  /** When they can shove again. */
+  shoveReadyAt: number;
+  shoved: number;
+  /** A computer player: never the guard. */
+  bot: boolean;
   safeUntil: number;
   caught: number;
   seen: number;
@@ -50,6 +65,8 @@ export class Match {
   /** Everyone who has had (or is having) their turn as the guard. */
   guarded = new Set<string>();
   guard = '';
+  /** The guard's flashlight. It comes on at the start of each round. */
+  light = true;
   round = 0;
   treasure = { x: 0, z: 0, home: true, carrier: null as string | null };
   scores = new Map<string, number>();
@@ -64,14 +81,17 @@ export class Match {
   finished = false;
   phaseEnds = 0;
 
-  constructor(ids: string[], random: () => number = Math.random) {
+  /** `bots` are the computer players among `ids`. They're statues every round, and never guard. */
+  constructor(ids: string[], random: () => number = Math.random, bots: Iterable<string> = []) {
+    const isBot = new Set(bots);
     this.players = ids.map((id, i): Person => ({
       id, x: 0, z: 0, yaw: 0, pedestal: i % pedestals.length, move: [0, 0], moveUntil: 0, aim: 0,
-      walked: 0, safeUntil: 0, caught: 0, seen: 0,
+      walked: 0, movedAt: -Infinity, slide: [0, 0], shoveReadyAt: 0, shoved: 0, bot: isBot.has(id),
+      safeUntil: 0, caught: 0, seen: 0,
     }));
     for (const id of ids) this.scores.set(id, 0);
-    // A random order, so the first guard isn't always the host.
-    this.order = [...ids];
+    // A random order, so the first guard isn't always the host. Only people guard.
+    this.order = ids.filter((id) => !isBot.has(id));
     for (let i = this.order.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1));
       [this.order[i], this.order[j]] = [this.order[j]!, this.order[i]!];
@@ -103,6 +123,45 @@ export class Match {
     if (t.carrier !== null || Math.hypot(t.x - p.x, t.z - p.z) > GRAB_REACH) return;
     t.carrier = id;
     t.home = false;
+  }
+
+  /** Shoves the nearest other statue in reach away from you. Statues only, once per SHOVE_COOLDOWN. */
+  shove(id: string): boolean {
+    const p = this.find(id);
+    if (!p || this.phase !== 'play' || this.isGuard(p) || p.shoveReadyAt > this.now) return false;
+    const target = this.shoveTarget(p);
+    if (!target) return false;
+    const dx = target.x - p.x;
+    const dz = target.z - p.z;
+    const far = Math.hypot(dx, dz);
+    const [nx, nz] = far > 0.01 ? [dx / far, dz / far] : [Math.sin(p.yaw), Math.cos(p.yaw)];
+    target.slide = [nx * SHOVE_SPEED, nz * SHOVE_SPEED];
+    target.shoved++;
+    p.shoveReadyAt = this.now + SHOVE_COOLDOWN;
+    return true;
+  }
+
+  /** The nearest other statue close enough to shove. */
+  shoveTarget(p: Person): Person | undefined {
+    let best: Person | undefined;
+    let bestFar = SHOVE_REACH;
+    for (const o of this.players) {
+      if (o === p || this.isGuard(o)) continue;
+      const far = Math.hypot(o.x - p.x, o.z - p.z);
+      if (far <= bestFar) [best, bestFar] = [o, far];
+    }
+    return best;
+  }
+
+  /** Switches the flashlight off or on. The guard only. */
+  switchLight(id: string): void {
+    if (this.phase !== 'play' || id !== this.guard) return;
+    this.light = !this.light;
+  }
+
+  /** Moving, or wobbling just after stopping, so the beam would catch them. */
+  isMoving(p: Person): boolean {
+    return p.walked > STILL || this.now - p.movedAt < WOBBLE_SECONDS - 1e-6;
   }
 
   leave(id: string): void {
@@ -150,12 +209,16 @@ export class Match {
     this.catches = 0;
     this.ending = null;
     this.thief = null;
+    this.light = true;
     for (const p of this.players) {
       Object.assign(p, this.isGuard(p) ? guardStart : pedestals[p.pedestal]);
       p.aim = p.yaw;
       p.move = [0, 0];
       p.safeUntil = 0;
       p.walked = 0;
+      p.movedAt = -Infinity;
+      p.slide = [0, 0];
+      p.shoveReadyAt = 0;
     }
   }
 
@@ -164,7 +227,10 @@ export class Match {
     if (ending === 'safe') this.score(this.guard, SAFE_POINTS);
     this.phase = 'scores';
     this.phaseEnds = this.now + SCORES_SECONDS;
-    for (const p of this.players) p.move = [0, 0];
+    for (const p of this.players) {
+      p.move = [0, 0];
+      p.slide = [0, 0];
+    }
   }
 
   private endGame(): void {
@@ -210,7 +276,17 @@ export class Match {
     const [dx, dz] = p.moveUntil > this.now ? p.move : [0, 0];
     const { x, z } = p;
     stepWalk(p, dx, dz, DT, speedOf(this.treasure.carrier === p.id), !guard);
+    // Sliding from a shove counts as moving: that's the point of shoving someone into the light.
+    const [vx, vz] = p.slide;
+    if (vx || vz) {
+      p.x += vx * DT;
+      p.z += vz * DT;
+      pushOut(p);
+      const slow = Math.exp(-SLIDE_DRAG * DT);
+      p.slide = Math.hypot(vx, vz) * slow < 0.3 ? [0, 0] : [vx * slow, vz * slow];
+    }
     p.walked = Math.hypot(p.x - x, p.z - z);
+    if (p.walked > STILL) p.movedAt = this.now;
   }
 
   /** Stops people standing inside each other. */
@@ -238,17 +314,22 @@ export class Match {
     this.treasure.z = carrier.z;
   }
 
-  /** Any statue that walked while in the light goes home, and drops the treasure where it was. */
+  /**
+   * Any statue moving (or still wobbling) in the light goes home, and drops the treasure where it
+   * was. With the flashlight off, nobody is caught.
+   */
   private catchMovers(): void {
     const guard = this.find(this.guard);
-    if (!guard) return;
+    if (!guard || !this.light) return;
     const light = { x: guard.x, z: guard.z, aim: guard.aim };
     for (const p of this.players) {
-      if (p === guard || p.walked <= STILL || p.safeUntil > this.now || !inBeam(light, p.x, p.z)) continue;
+      if (p === guard || !this.isMoving(p) || p.safeUntil > this.now || !inBeam(light, p.x, p.z)) continue;
       if (this.treasure.carrier === p.id) this.drop(p);
       Object.assign(p, pedestals[p.pedestal]);
       p.move = [0, 0];
+      p.slide = [0, 0];
       p.walked = 0;
+      p.movedAt = -Infinity;
       p.safeUntil = this.now + SAFE_SECONDS;
       p.caught++;
       this.catches++;
@@ -284,6 +365,7 @@ export class Match {
       rounds: this.rounds(),
       clock: round(Math.max(0, this.phaseEnds - this.now)),
       guard: this.guard,
+      light: this.light,
       players: this.players.map((p) => ({
         id: p.id,
         x: round(p.x),
@@ -292,6 +374,10 @@ export class Match {
         guard: this.isGuard(p),
         carrying: this.treasure.carrier === p.id,
         safe: p.safeUntil > this.now,
+        moving: this.isMoving(p),
+        shoved: p.shoved,
+        cooldown: round(Math.max(0, p.shoveReadyAt - this.now)),
+        bot: p.bot,
         caught: p.caught,
         pedestal: p.pedestal,
         seen: p.seen,

@@ -11,6 +11,11 @@ export const GRAB_REACH = 2.3;
 /** How close to your own pedestal the treasure must come to count as stolen. */
 export const HOME_REACH = 1.8;
 
+/** How close (middle to middle) another statue must be to shove it. */
+export const SHOVE_REACH = 2.2;
+/** Seconds between one statue's shoves. */
+export const SHOVE_COOLDOWN = 4;
+
 export const STEAL_POINTS = 3;
 export const CATCH_POINTS = 1;
 export const SAFE_POINTS = 3;
@@ -29,6 +34,14 @@ export interface PlayerView {
   safe: boolean;
   /** How many times they've been caught this game, so browsers can tell when it happens. */
   caught: number;
+  /** Moving, or wobbling just after stopping: the beam catches them now. */
+  moving: boolean;
+  /** How many times they've been shoved this game, so browsers can play the thump. */
+  shoved: number;
+  /** Seconds until they can shove again (0 when ready). */
+  cooldown: number;
+  /** A computer player. Bots are always statues. */
+  bot: boolean;
   /** Which pedestal is theirs (see `pedestals` in hall.ts). */
   pedestal: number;
   /** The last `n` the server got from them, so their browser can work out the delay. */
@@ -56,6 +69,8 @@ export interface State {
   /** Seconds left in this phase. */
   clock: number;
   guard: string;
+  /** Whether the guard's flashlight is on. While it's off, nobody can be caught. */
+  light: boolean;
   players: PlayerView[];
   treasure: Treasure;
   /** Everyone's points so far, by id. */
@@ -72,7 +87,10 @@ export interface State {
   winners: string[];
 }
 
-/** `move` is [x, z] across the floor. `aim` is where the camera looks, which points the guard's flashlight. */
+/**
+ * `move` is [x, z] across the floor. `aim` is where the camera looks, which points the guard's
+ * flashlight. `grab` and `shove` are for statues, `light` switches the guard's flashlight off and on.
+ */
 export type Action =
   | { move: [number, number]; aim: number; n: number }
-  | { press: 'grab' };
+  | { press: 'grab' | 'shove' | 'light' };

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { blocked, BEAM_ANGLE, BEAM_RANGE, inBeam, pedestals, solids } from '../src/hall.ts';
-import { Match } from '../src/match.ts';
+import { Bot } from '../src/bot.ts';
+import { Match, WOBBLE_SECONDS } from '../src/match.ts';
 import { CARRY_SLOW, WALK_SPEED } from '../src/physics.ts';
-import { CATCH_POINTS, ROUND_SECONDS, SAFE_POINTS, STEAL_POINTS } from '../src/shared.ts';
+import { CATCH_POINTS, ROUND_SECONDS, SAFE_POINTS, SHOVE_COOLDOWN, SHOVE_REACH, STEAL_POINTS } from '../src/shared.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -273,4 +274,196 @@ test('a carrier who leaves drops the treasure', () => {
   match.leave(statue!.id);
   assert.equal(match.treasure.carrier, null);
   assert.equal(match.phase, 'play');
+});
+
+// --- Stage 2: the tricks and the bots ---
+
+test('a shove pushes the nearest statue away, then has to cool down', () => {
+  const match = playing('a', 'b', 'c');
+  const guard = guardOf(match);
+  const [shover, target] = statues(match);
+  put(match, guard.id, -20, -20, Math.PI);
+  put(match, shover!.id, 5.5, 2);
+  put(match, target!.id, 4, 2);
+  assert.equal(match.shove(guard.id), false, 'the guard can’t shove');
+  assert.equal(match.shove(shover!.id), true);
+  run(match, 1);
+  assert.ok(target!.x < 2.4 && target!.x > 1.2, `slid about 2 m: ${target!.x}`);
+  assert.ok(Math.abs(target!.z - 2) < 1e-6, 'straight away from the shover');
+  assert.equal(shover!.x, 5.5, 'the shover stays put');
+  assert.equal(target!.shoved, 1);
+  // Close again, but still cooling down.
+  put(match, target!.id, 4, 2);
+  assert.equal(match.shove(shover!.id), false);
+  assert.ok(match.view().players.find((p) => p.id === shover!.id)!.cooldown > 0);
+  run(match, SHOVE_COOLDOWN - 1 - 0.2);
+  assert.equal(match.shove(shover!.id), false);
+  run(match, 0.25);
+  assert.equal(match.shove(shover!.id), true);
+});
+
+test('nobody in reach means no shove, and the guard can’t be shoved', () => {
+  const match = playing('a', 'b', 'c');
+  const guard = guardOf(match);
+  const [shover, other] = statues(match);
+  put(match, other!.id, -20, 20);
+  put(match, shover!.id, 10, -3);
+  put(match, guard.id, 10 - SHOVE_REACH + 0.5, -3);
+  assert.equal(match.shove(shover!.id), false);
+  run(match, 0.5);
+  assert.ok(Math.abs(guard.x - (10 - SHOVE_REACH + 0.5)) < 1e-6);
+  // A shove that missed costs nothing: it works as soon as someone is close.
+  put(match, other!.id, 10, -3 + SHOVE_REACH - 0.1);
+  assert.equal(match.shove(shover!.id), true);
+});
+
+test('a statue shoved into the lit beam is caught, and the guard scores', () => {
+  const match = playing('a', 'b', 'c');
+  const guard = guardOf(match);
+  const [shover, target] = statues(match);
+  put(match, guard.id, 0, -3, 0);
+  put(match, shover!.id, 5.5, 2);
+  put(match, target!.id, 4, 2);
+  const light = { x: 0, z: -3, aim: 0 };
+  assert.equal(inBeam(light, 4, 2), false, 'starts out of the light');
+  assert.equal(inBeam(light, 1.8, 2), true, 'and lands in it');
+  match.shove(shover!.id);
+  run(match, 1);
+  assert.equal(target!.caught, 1);
+  assert.equal(shover!.caught, 0);
+  assert.equal(match.scores.get(guard.id), CATCH_POINTS);
+});
+
+test('with the flashlight off, nobody is caught; only the guard can switch it', () => {
+  const match = playing('a', 'b', 'c');
+  const guard = guardOf(match);
+  const [mover] = statues(match);
+  put(match, guard.id, 0, -3, 0);
+  put(match, mover!.id, 1, 4);
+  match.switchLight(mover!.id);
+  assert.equal(match.light, true, 'a statue can’t switch it');
+  match.switchLight(guard.id);
+  assert.equal(match.view().light, false);
+  hold(match, mover!.id, 0, 1, 0.5);
+  assert.equal(mover!.caught, 0, 'walking in the dark beam is fine');
+  match.switchLight(guard.id);
+  hold(match, mover!.id, 0, 1, 0.05);
+  assert.equal(mover!.caught, 1, 'until it comes back on');
+  // Off again, and it's on at the start of the next round.
+  match.switchLight(guard.id);
+  while (match.phase !== 'ready') match.tick();
+  assert.equal(match.light, true);
+});
+
+test('a statue that has just stopped wobbles, and the beam catches it then', () => {
+  const match = playing('a', 'b', 'c');
+  const guard = guardOf(match);
+  const [wobbler] = statues(match);
+  put(match, guard.id, 0, -3, 0);
+  put(match, wobbler!.id, 1, 4);
+  match.switchLight(guard.id);
+  hold(match, wobbler!.id, 1, 0, 0.3);
+  // Stopped, but still wobbling when the light comes on.
+  hold(match, wobbler!.id, 0, 0, 0.1);
+  assert.equal(match.view().players.find((p) => p.id === wobbler!.id)!.moving, true);
+  match.switchLight(guard.id);
+  match.tick();
+  assert.equal(wobbler!.caught, 1);
+
+  // Stopped long enough ago: safe.
+  const [, still] = statues(match);
+  put(match, still!.id, -1, 4);
+  match.switchLight(guard.id);
+  hold(match, still!.id, -1, 0, 0.3);
+  hold(match, still!.id, 0, 0, WOBBLE_SECONDS + 0.05);
+  assert.equal(match.view().players.find((p) => p.id === still!.id)!.moving, false);
+  match.switchLight(guard.id);
+  run(match, 0.5);
+  assert.equal(still!.caught, 0);
+});
+
+test('bots are statues every round and never guard', () => {
+  const match = new Match(['person', 'bot-1', 'bot-2', 'friend'], seeded(3), ['bot-1', 'bot-2']);
+  assert.equal(match.rounds(), 2);
+  const guards: string[] = [];
+  while (match.phase !== 'over') {
+    if (match.phase === 'ready' && guards.at(-1) !== match.guard) guards.push(match.guard);
+    match.tick();
+  }
+  assert.deepEqual([...guards].sort(), ['friend', 'person']);
+  assert.equal(match.find('bot-1')!.bot, true);
+  assert.equal(match.view().players.find((p) => p.id === 'person')!.bot, false);
+});
+
+/** A match with one person guarding and bots as statues, in play. */
+function withBots(count: number, seed = 2, setUp?: (match: Match) => void) {
+  const bots = Array.from({ length: count }, (_, i) => `bot-${i + 1}`);
+  const match = new Match(['person', ...bots], seeded(seed), bots);
+  const brains = bots.map((id, i) => new Bot(id, seeded(seed + i + 10)));
+  const step = (seconds: number, guardDoes?: () => void) => {
+    for (let i = 0; i < Math.round(seconds * 20); i++) {
+      guardDoes?.();
+      for (const b of brains) b.think(match);
+      match.tick();
+    }
+  };
+  setUp?.(match);
+  step(4.05);
+  assert.equal(match.phase, 'play');
+  return { match, brains, step };
+}
+
+test('a bot freezes when the beam comes near, and isn’t caught', () => {
+  // The light points just to one side of the bot's pedestal, so it's near but not on it.
+  const { match, step } = withBots(1, 2, (m) => {
+    const bot = m.find('bot-1')!;
+    const guard = guardOf(m);
+    put(m, guard.id, guard.x, guard.z, Math.atan2(bot.x - guard.x, bot.z - guard.z) + 0.6);
+  });
+  const bot = match.find('bot-1')!;
+  const home = { x: bot.x, z: bot.z };
+  step(3);
+  assert.equal(bot.caught, 0);
+  assert.ok(Math.hypot(bot.x - home.x, bot.z - home.z) < 0.5, 'it stayed frozen');
+  // The light swings onto it: it stays frozen and isn't caught.
+  const guard = guardOf(match);
+  put(match, guard.id, guard.x, guard.z, Math.atan2(bot.x - guard.x, bot.z - guard.z));
+  step(3);
+  assert.equal(bot.caught, 0);
+  // Off: away it goes.
+  match.switchLight(guard.id);
+  step(4);
+  assert.ok(Math.hypot(bot.x - home.x, bot.z - home.z) > 3, 'it sneaks off in the dark');
+});
+
+test('with the light pointed away, a bot sneaks to the treasure and grabs it', () => {
+  const { match, step } = withBots(1);
+  const guard = guardOf(match);
+  const bot = match.find('bot-1')!;
+  // Point the light at the far wall, away from the bot.
+  const away = Math.atan2(-bot.x, -bot.z);
+  put(match, guard.id, -bot.x * 0.6, -bot.z * 0.6, away);
+  let grabbed = false;
+  for (let i = 0; i < 8 * 20 && !grabbed; i++) {
+    step(0.05);
+    grabbed = match.treasure.carrier === 'bot-1';
+  }
+  assert.ok(grabbed, 'it grabbed the treasure');
+  // And then it heads for home.
+  step(10);
+  assert.equal(match.thief, 'bot-1');
+});
+
+test('bots playing a whole round against a guard who sweeps the light don’t get stuck or crash', () => {
+  const { match, step } = withBots(6, 5);
+  const guard = guardOf(match);
+  let t = 0;
+  step(60, () => {
+    t += 0.05;
+    match.steer(guard.id, 0, 0, Math.sin(t * 0.7) * 3, 0);
+  });
+  // Someone was caught or got the treasure: they didn't all just stand there.
+  const busy = match.catches > 0 || match.treasure.carrier !== null || match.phase !== 'play';
+  assert.ok(busy);
+  for (const p of match.players) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z));
 });

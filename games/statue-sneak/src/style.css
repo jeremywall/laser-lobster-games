@@ -70,6 +70,7 @@
 .ss-button:active { translate: 0 2px; }
 .ss-button:focus-visible { outline: 3px solid #04182a; outline-offset: -6px; }
 .ss-button.is-ready { background: #c6ff3d; }
+.ss-button.is-off { background: #2a2f55e6; color: #fff2c8; }
 .ss-button:disabled { opacity: 0.45; cursor: default; }
 .ss-key { font: 800 0.75rem/1.3 'Nunito Variable', sans-serif; opacity: 0.75; }
 

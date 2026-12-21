@@ -5,6 +5,7 @@
  * - The d-pad moves too, at full speed in eight directions.
  * - Right stick looks around (and points the guard's flashlight). Up looks up.
  * - □ grabs or drops the treasure.
+ * - R2 or R1 shoves (statues) or switches the flashlight off and on (the guard).
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A,
  * Square is X, Triangle is Y, R1 is RB and R2 is RT.
@@ -34,6 +35,8 @@ export const BUTTON = {
 /** What a button press does. */
 export const PAD_PRESSES: [number, Press][] = [
   [BUTTON.square, 'grab'],
+  [BUTTON.r2, 'act'],
+  [BUTTON.r1, 'act'],
 ];
 
 /** The parts of the browser's Gamepad we read. */
