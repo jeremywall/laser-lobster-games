@@ -1,4 +1,4 @@
-import { clamp, guardStart, inBeam, pedestals, pushOut, RADIUS } from './hall.ts';
+import { guardStart, inBeam, pedestals, pushOut, RADIUS } from './hall.ts';
 import { speedOf, stepWalk } from './physics.ts';
 import {
   CATCH_POINTS, GRAB_REACH, HOME_REACH, ROUND_SECONDS, SAFE_POINTS, STEAL_POINTS, TICK_MS,

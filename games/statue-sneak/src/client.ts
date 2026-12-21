@@ -1,0 +1,598 @@
+import * as THREE from 'three';
+import type { ClientGame, Player } from '@lobster/game-sdk';
+import { createControls } from './controls.ts';
+import type { Press } from './controls.ts';
+import { cuesFor } from './cues.ts';
+import { lookTurn } from './gamepad.ts';
+import { angleTo, BEAM_ANGLE, BEAM_RANGE, clamp, clearRun, inBeam, pedestals, STAND_HEIGHT } from './hall.ts';
+import { createLabel, createPerson, createTreasure } from './models.ts';
+import { Self } from './self.ts';
+import { GRAB_REACH, TICK_MS } from './shared.ts';
+import type { Action, PlayerView, State } from './shared.ts';
+import { createSounds } from './sounds.ts';
+import './style.css';
+import { createHall, createRing, disposeAll, NIGHT } from './world.ts';
+
+/** Friends are drawn slightly in the past, so there's always a next spot to glide to. */
+const DELAY_MS = TICK_MS * 2;
+/** The server ignores players who send too much, so space messages out. */
+const SEND_EVERY_MS = 50;
+const REPEAT_MS = 500;
+/** A footstep every this many meters walked. */
+const STEP_EVERY = 1.7;
+/** Statues hear the guard's footsteps this close. */
+const GUARD_EARSHOT = 16;
+/** How bright the flashlight is. */
+const TORCH = 24;
+
+function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  parent.append(node);
+  return node;
+}
+
+function setText(node: HTMLElement, text: string) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const mixAngle = (a: number, b: number, t: number) => a + angleTo(a, b) * t;
+
+type Spot = { x: number; z: number; yaw: number };
+
+/** One player's figure: a statue, or the guard when it's their turn, with a name over their head. */
+function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
+  const root = new THREE.Group();
+  const statue = createPerson(player.color, false);
+  const guard = createPerson(player.color, true);
+  const label = createLabel(isMe ? 'You' : player.name, player.color);
+  label.position.y = 2.6;
+  label.visible = !isMe;
+  root.add(statue.group, guard.group, label);
+  const ring = createRing(player.color);
+  scene.add(root, ring);
+
+  let last: Spot | null = null;
+  let stride = 0;
+  let pace = 0;
+
+  return {
+    label,
+    /** Returns how far they moved since the last frame. */
+    show(at: Spot, view: PlayerView, dt: number, time: number): number {
+      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      last = at;
+      stride += moved;
+      pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - pace) * (1 - Math.exp(-12 * dt));
+      root.visible = true;
+      root.position.set(at.x, 0, at.z);
+      root.rotation.y = at.yaw;
+      statue.group.visible = !view.guard;
+      guard.group.visible = view.guard;
+      (view.guard ? guard : statue).pose({ stride, pace });
+      // Just caught: a flicker while the beam can't catch them again.
+      if (view.safe) root.visible = Math.sin(time * 30) > -0.3;
+      const home = pedestals[view.pedestal]!;
+      ring.position.set(home.x, 0.16, home.z);
+      ring.visible = !view.guard;
+      return moved;
+    },
+    hide() {
+      root.visible = false;
+      ring.visible = false;
+    },
+  };
+}
+
+export const game: ClientGame<State, Action> = {
+  mount({ root, me, players, send, audio, voice }) {
+    // First, because it throws if this device can't do 3D.
+    const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 2;
+    const renderer = new THREE.WebGLRenderer({ antialias: !modest, powerPreference: 'high-performance' });
+    let sharpness = Math.min(modest ? 1 : 1.75, window.devicePixelRatio || 1);
+    renderer.setPixelRatio(sharpness);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    const wrap = el('ss', root);
+    renderer.domElement.className = 'ss-canvas';
+    wrap.append(renderer.domElement);
+
+    // --- The scene ---
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(NIGHT);
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 300);
+    let baseFov = 60;
+    const hall = createHall();
+    scene.add(hall.group);
+    let darkFor: boolean | null = null;
+
+    const actors = new Map(players.map((p) => [p.id, createActor(p, p.id === me, scene)]));
+    const treasure = createTreasure();
+    scene.add(treasure);
+
+    // The flashlight: a spotlight that casts shadows behind pillars, and a faint cone you can see.
+    const torch = new THREE.SpotLight(0xfff2c8, TORCH, BEAM_RANGE + 2, BEAM_ANGLE, 0.3, 1);
+    torch.castShadow = true;
+    torch.shadow.mapSize.set(modest ? 512 : 1024, modest ? 512 : 1024);
+    torch.shadow.camera.near = 0.3;
+    torch.shadow.camera.far = BEAM_RANGE + 2;
+    torch.shadow.bias = -0.002;
+    scene.add(torch, torch.target);
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(Math.tan(BEAM_ANGLE) * BEAM_RANGE, BEAM_RANGE, 32, 1, true)
+        .translate(0, -BEAM_RANGE / 2, 0)
+        .rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: 0xfff2c8, transparent: true, opacity: 0.09, depthWrite: false,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      }),
+    );
+    scene.add(cone);
+
+    // --- Words and buttons on top ---
+
+    const infoOf = new Map(players.map((p) => [p.id, p]));
+    const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
+
+    const top = el('ss-top', wrap);
+    const chipList = el('ss-chips', top);
+    const chips = new Map(players.map((p) => {
+      const chip = el(`ss-chip${p.id === me ? ' is-me' : ''}`, chipList);
+      chip.style.setProperty('--player', p.color);
+      const role = el('ss-chip-role', chip, 'span');
+      el('ss-chip-name', chip, 'span').textContent = nameOf(p.id);
+      const score = el('ss-chip-score', chip, 'span');
+      // Voice chat (beta): a 🗣️ on the chip while they talk.
+      const talk = el('ss-chip-talk', chip, 'span');
+      talk.textContent = '🗣️';
+      talk.setAttribute('role', 'img');
+      talk.setAttribute('aria-label', 'Talking');
+      talk.hidden = true;
+      return [p.id, { chip, role, score, talk }] as const;
+    }));
+    const stopTalking = voice.onSpeaking((speaking) => {
+      for (const [id, { talk }] of chips) talk.hidden = !speaking.has(id);
+    });
+    const side = el('ss-side', top);
+    const roundLabel = el('ss-round', side);
+    const clockLabel = el('ss-clock', side);
+    const glow = el('ss-glow', wrap);
+    const banner = el('ss-banner', wrap);
+    banner.setAttribute('role', 'status');
+    const board = el('ss-board', wrap);
+    const boardTitle = el('ss-board-title', board);
+    const boardNote = el('ss-board-note', board);
+    const boardList = el('ss-board-list', board, 'ol');
+    const bottom = el('ss-bottom', wrap);
+    const help = el('ss-help', bottom);
+    const buttons = el('ss-buttons', bottom);
+
+    function button(press: Press, key: string, text: string) {
+      const node = el('ss-button', buttons, 'button') as HTMLButtonElement;
+      const label = el('ss-label', node, 'span');
+      label.textContent = text;
+      el('ss-key', node, 'span').textContent = key;
+      // Act on touch, not on release, and leave the keyboard with the game.
+      node.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        onPress(press);
+      });
+      node.addEventListener('mousedown', (e) => e.preventDefault());
+      node.addEventListener('click', (e) => { if (e.detail === 0) onPress(press); });
+      return { node, label };
+    }
+    const grabButton = button('grab', 'E', 'Grab');
+
+    // --- What we know ---
+
+    const sounds = createSounds(audio());
+    let latest: State | null = null;
+    /** Recent states, oldest first, each at its time on the server's clock. */
+    let history: { at: number; state: State }[] = [];
+    /** Our clock minus the server's, worked out from the earliest arrivals. */
+    let offset = 0;
+    const playback = (now: number) => now - offset - DELAY_MS;
+    let self: Self | null = null;
+    /** Where we were last drawn, and how far that is from where we should be. */
+    let shown: Spot = { x: 0, z: 0, yaw: 0 };
+    let slack: Spot = { x: 0, z: 0, yaw: 0 };
+    let hasShown = false;
+    let walked = 0;
+    let guardWalked = 0;
+
+    /** `pitch` tips the camera behind you. */
+    const view = { yaw: 0, pitch: 0.42, touchedAt: -9999 };
+    const eye = new THREE.Vector3();
+
+    const mine = () => latest?.players.find((p) => p.id === me);
+    const amGuard = () => latest?.guard === me;
+    const canMove = () => latest?.phase === 'play' && !!self;
+
+    function onPress(press: Press) {
+      if (press === 'grab' && canMove() && !amGuard()) send({ press });
+    }
+    const controls = createControls(wrap, el('ss-stick', wrap), onPress, (dx, dy) => {
+      view.yaw -= dx * 0.006;
+      view.pitch = clamp(view.pitch + dy * 0.004, 0.06, 1.2);
+      view.touchedAt = performance.now();
+    });
+
+    /** A controller's right stick looks around, like dragging: up looks up. */
+    function lookWithPad(dt: number, now: number) {
+      const [x, y] = controls.look;
+      if (x === 0 && y === 0) return;
+      const [yaw, pitch] = lookTurn(controls.look, dt);
+      view.yaw += yaw;
+      view.pitch = clamp(view.pitch + pitch, 0.06, 1.2);
+      view.touchedAt = now;
+    }
+
+    /** Which way the controls point, across the floor, relative to the camera. */
+    function wantedMove(): [number, number] {
+      if (!canMove()) return [0, 0];
+      const [x, y] = controls.stick;
+      const sin = Math.sin(view.yaw);
+      const cos = Math.cos(view.yaw);
+      return [y * sin - x * cos, y * cos + x * sin];
+    }
+
+    // --- Telling the server, and timing its answers ---
+
+    let sent: [number, number] = [0, 0];
+    let sentAim = 0;
+    let sentAt = 0;
+    let n = 0;
+    const sentTimes = new Map<number, number>();
+    /** How old the server's answers are, in milliseconds. */
+    let lag = 80;
+
+    function sendMove(move: [number, number], now: number) {
+      if (!latest || latest.phase !== 'play') return;
+      const aim = Math.atan2(Math.sin(view.yaw), Math.cos(view.yaw));
+      const turned = amGuard() && Math.abs(angleTo(sentAim, aim)) > 0.02;
+      const changed = turned || Math.hypot(move[0] - sent[0], move[1] - sent[1]) > 0.04;
+      const moving = move[0] !== 0 || move[1] !== 0;
+      if (now - sentAt < (changed ? SEND_EVERY_MS : moving ? REPEAT_MS : Infinity)) return;
+      sent = move;
+      sentAim = aim;
+      sentAt = now;
+      sentTimes.set(++n, now);
+      send({ move, aim, n });
+    }
+
+    function timeAnswer(seen: number, now: number) {
+      const at = sentTimes.get(seen);
+      if (at === undefined) return;
+      lag += (Math.min(600, now - at) - lag) * 0.15;
+      for (const key of sentTimes.keys()) if (key <= seen) sentTimes.delete(key);
+    }
+
+    // --- Working out where things are right now ---
+
+    /** The two states either side of `when`. Past the newest, carry on in a straight line for up to a tick. */
+    function around(when: number) {
+      let i = history.findIndex((h) => h.at >= when);
+      if (i === -1) i = history.length - 1;
+      const b = history[i]!;
+      const a = history[i - 1] ?? b;
+      const gap = b.at - a.at;
+      return { a: a.state, b: b.state, t: gap > 0 ? clamp((when - a.at) / gap, 0, 1 + TICK_MS / gap) : 1 };
+    }
+
+    function friendAt(id: string, moment: ReturnType<typeof around>, now: PlayerView): Spot {
+      const b = moment.b.players.find((p) => p.id === id) ?? now;
+      const a = moment.a.players.find((p) => p.id === id) ?? b;
+      // Being sent home is a sudden jump that a straight line would overshoot.
+      const smooth = Math.hypot(b.x - a.x, b.z - a.z) < 2;
+      const t = smooth ? moment.t : 1;
+      return { x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), yaw: mixAngle(a.yaw, b.yaw, t) };
+    }
+
+    function moveCamera(dt: number, now: number, moving: boolean) {
+      if (now - view.touchedAt > 1200 && self && !amGuard() && moving) {
+        // Swing round gently behind a walking statue, but not when walking toward the camera.
+        view.yaw += Math.sin(angleTo(view.yaw, self.body.yaw)) * 1.5 * dt;
+      }
+      const distance = 7.5;
+      const headY = 1.9;
+      const out = Math.cos(view.pitch) * distance;
+      const x = shown.x - Math.sin(view.yaw) * out;
+      const z = shown.z - Math.cos(view.yaw) * out;
+      const y = headY + Math.sin(view.pitch) * distance;
+      // Come closer instead of going through a wall or a pillar.
+      const t = Math.max(0.12, clearRun(shown.x, shown.z, x, z, mix(headY, y, 0.5)) - 0.03);
+      eye.set(mix(shown.x, x, t), mix(headY, y, t), mix(shown.z, z, t));
+      camera.position.copy(eye);
+      camera.lookAt(shown.x, headY, shown.z);
+    }
+
+    // --- Every frame ---
+
+    let lastFrame = performance.now();
+    let slowness = 0;
+    /** Draws fewer pixels if this device can't keep up. */
+    function easeOff(dt: number) {
+      slowness = clamp(slowness + (dt > 1 / 38 ? dt : -dt), 0, 3);
+      if (slowness < 3 || sharpness <= 0.6) return;
+      slowness = 0;
+      sharpness = Math.max(0.6, sharpness * 0.75);
+      renderer.setPixelRatio(sharpness);
+    }
+
+    let frame = requestAnimationFrame(function draw(now) {
+      frame = requestAnimationFrame(draw);
+      const elapsed = Math.max(0, now - lastFrame) / 1000;
+      const dt = Math.min(0.05, elapsed);
+      lastFrame = now;
+      controls.poll();
+      const me_ = mine();
+      if (!latest || !me_) return;
+      if (elapsed < 0.5) easeOff(elapsed);
+      const state = latest;
+      const guarding = state.guard === me;
+      if (darkFor !== guarding) {
+        darkFor = guarding;
+        hall.setDark(guarding, scene);
+      }
+
+      const moment = around(playback(now));
+      while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
+
+      lookWithPad(dt, now);
+      const move = wantedMove();
+      sendMove(move, now);
+      const carrying = state.treasure.carrier === me;
+      const aim = guarding ? view.yaw : null;
+      // Catch up in small steps, so a slow device still hits the same walls.
+      if (self && canMove()) {
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, carrying, aim);
+      } else if (self && guarding) {
+        self.body.yaw = view.yaw;
+      }
+      const target = self ? self.body : friendAt(me, moment, me_);
+      const fade = Math.exp(-9 * dt);
+      slack = { x: slack.x * fade, z: slack.z * fade, yaw: slack.yaw * fade };
+      shown = { x: target.x + slack.x, z: target.z + slack.z, yaw: target.yaw + slack.yaw };
+      if (!hasShown) view.yaw = shown.yaw;
+      hasShown = true;
+
+      // Where everyone is, and the flashlight.
+      const time = now / 1000;
+      const spots = new Map<string, Spot>();
+      for (const p of state.players) spots.set(p.id, p.id === me ? shown : friendAt(p.id, moment, p));
+      const guardSpot = spots.get(state.guard);
+      const light = guardSpot && { x: guardSpot.x, z: guardSpot.z, aim: state.guard === me ? view.yaw : guardSpot.yaw };
+
+      for (const [id, actor] of actors) {
+        const p = state.players.find((player) => player.id === id);
+        const at = spots.get(id);
+        if (!p || !at) {
+          actor.hide();
+          continue;
+        }
+        const moved = actor.show(at, p, dt, time);
+        // In the dark the guard can't read name tags: only those the beam is on.
+        actor.label.visible = id !== me && (!guarding || p.guard || (!!light && inBeam(light, at.x, at.z)));
+        if (state.phase !== 'play') continue;
+        if (id === me) {
+          walked += moved;
+          if (walked > STEP_EVERY) {
+            walked = 0;
+            sounds.play(guarding ? 'guardStep' : 'step');
+          }
+        } else if (p.guard && !guarding) {
+          guardWalked += moved;
+          if (guardWalked > STEP_EVERY * 1.1) {
+            guardWalked = 0;
+            if (Math.hypot(at.x - shown.x, at.z - shown.z) < GUARD_EARSHOT) sounds.play('guardStep');
+          }
+        }
+      }
+
+      const lit = !!light && state.phase === 'play';
+      torch.visible = cone.visible = lit;
+      if (light) {
+        const sin = Math.sin(light.aim);
+        const cos = Math.cos(light.aim);
+        torch.position.set(light.x + sin * 0.5, 1.3, light.z + cos * 0.5);
+        torch.target.position.set(light.x + sin * BEAM_RANGE, 0, light.z + cos * BEAM_RANGE);
+        cone.position.copy(torch.position);
+        cone.rotation.set(Math.atan2(1.3, BEAM_RANGE), light.aim, 0, 'YXZ');
+      }
+      // A statue standing in the light gets a warning: freeze!
+      const inLight = lit && !guarding && !me_.safe && inBeam(light!, shown.x, shown.z);
+      glow.classList.toggle('is-lit', inLight);
+
+      // The treasure: on its stand, on the floor, held up by whoever carries it, or on the thief's pedestal.
+      const carrier = state.treasure.carrier && spots.get(state.treasure.carrier);
+      if (carrier) treasure.position.set(carrier.x, 2.25, carrier.z);
+      else treasure.position.set(state.treasure.x, state.treasure.home ? STAND_HEIGHT : state.ending === 'stolen' ? 0.15 : 0, state.treasure.z);
+      treasure.rotation.y = time * 1.5;
+
+      moveCamera(dt, now, move[0] !== 0 || move[1] !== 0);
+      updateButtons(state, inLight);
+      renderer.render(scene, camera);
+    });
+
+    const resizer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = wrap;
+      if (!width || !height) return;
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      baseFov = width < height ? 74 : 60;
+      camera.fov = baseFov;
+      camera.updateProjectionMatrix();
+    });
+    resizer.observe(wrap);
+
+    // --- Words ---
+
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+
+    function nearTreasure(state: State): boolean {
+      return state.treasure.carrier === null && Math.hypot(state.treasure.x - shown.x, state.treasure.z - shown.z) < GRAB_REACH;
+    }
+
+    function updateButtons(state: State, inLight: boolean) {
+      const guarding = state.guard === me;
+      const carrying = state.treasure.carrier === me;
+      const near = nearTreasure(state);
+      grabButton.node.hidden = guarding;
+      grabButton.node.disabled = !canMove() || !(carrying || near);
+      grabButton.node.classList.toggle('is-ready', canMove() && near);
+      setText(grabButton.label, carrying ? 'Drop' : 'Grab');
+      const text = helpText(state, near, carrying, inLight);
+      setText(help, text);
+      help.hidden = text === '';
+    }
+
+    function helpText(state: State, near: boolean, carrying: boolean, inLight: boolean): string {
+      if (state.phase !== 'play') return '';
+      const pad = controls.pad;
+      if (state.guard === me) {
+        if (state.clock < 110) return '';
+        if (pad) return 'Point your flashlight with the right stick. Catch any statue that moves in the light!';
+        return touch
+          ? 'Drag to point your flashlight. Catch any statue that moves in the light!'
+          : 'Drag the mouse to point your flashlight. Catch any statue that moves in the light!';
+      }
+      if (inLight) return 'You’re in the light! Freeze!';
+      if (near) return pad ? 'Press □ to grab the treasure!' : touch ? 'Tap Grab to take the treasure!' : 'Press E to grab the treasure!';
+      if (carrying) return 'Carry it back to your pedestal (the ring in your color)!';
+      if (state.clock < 110) return '';
+      if (pad) return 'Sneak to the treasure in the middle. Left stick moves, right stick looks. Freeze in the light!';
+      return touch
+        ? 'Sneak to the treasure in the middle. Left thumb moves. Freeze in the light!'
+        : 'Sneak to the treasure with WASD or the arrows. Freeze in the light!';
+    }
+
+    function bannerText(state: State): string {
+      if (state.phase === 'ready') {
+        const who = state.guard === me ? 'You’re the guard!' : `${nameOf(state.guard)} is the guard!`;
+        return `Round ${state.round} of ${state.rounds}\n${who}`;
+      }
+      return '';
+    }
+
+    function showBoard(state: State) {
+      board.hidden = state.phase !== 'scores' && state.phase !== 'over';
+      if (board.hidden) return;
+      if (state.phase === 'over') {
+        const names = state.winners.map(nameOf);
+        setText(boardTitle, state.winners.includes(me)
+          ? (names.length > 1 ? 'You tied for the win!' : 'You win!')
+          : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} tie!` : `${names[0] ?? 'Nobody'} wins!`);
+        setText(boardNote, 'Final scores');
+      } else {
+        const guard = nameOf(state.guard);
+        setText(boardTitle, state.ending === 'stolen'
+          ? `${state.thief === me ? 'You' : nameOf(state.thief ?? '')} stole the treasure!`
+          : state.ending === 'safe' ? 'The treasure is safe!' : 'The guard left.');
+        const caught = state.catches === 1 ? '1 statue' : `${state.catches} statues`;
+        setText(boardNote, `${guard === 'You' ? 'You' : guard} caught ${caught}. Round ${state.round} of ${state.rounds}.`);
+      }
+      const rows = state.players
+        .map((p) => ({ id: p.id, score: state.scores[p.id] ?? 0, gained: state.gained[p.id] ?? 0 }))
+        .sort((a, b) => b.score - a.score);
+      const html = rows.map((r) => `${r.id}:${r.score}:${r.gained}`).join('|');
+      if (boardList.dataset.rows === html) return;
+      boardList.dataset.rows = html;
+      boardList.replaceChildren(...rows.map((r) => {
+        const li = document.createElement('li');
+        li.style.setProperty('--player', infoOf.get(r.id)?.color ?? '#fff');
+        if (r.id === me) li.className = 'is-me';
+        el('ss-row-name', li, 'span').textContent = nameOf(r.id);
+        el('ss-row-gained', li, 'span').textContent = r.gained > 0 && state.phase === 'scores' ? `+${r.gained}` : '';
+        el('ss-row-score', li, 'span').textContent = String(r.score);
+        return li;
+      }));
+    }
+
+    return {
+      update(state) {
+        const now = performance.now();
+        const before = latest;
+        latest = state;
+        // A state can only arrive late, never early, so trust the earliest ones and
+        // drift slowly toward later ones in case the two clocks run at different speeds.
+        const { at } = state;
+        const seen = now - at;
+        const newest = history[history.length - 1];
+        if (newest?.at === at) {
+          newest.state = state;
+        } else {
+          if (!newest || at < newest.at || Math.abs(seen - offset) > 1000) {
+            history = [];
+            offset = seen;
+          } else {
+            offset += (seen - offset) * (seen < offset ? 0.3 : 0.01);
+          }
+          history.push({ at, state });
+          if (history.length > 60) history.splice(0, history.length - 60);
+        }
+        if (before) for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+
+        const me_ = state.players.find((p) => p.id === me);
+        if (me_) {
+          timeAnswer(me_.seen, now);
+          const old = before?.players.find((p) => p.id === me);
+          const jumped = !self || state.phase !== 'play' || before?.phase !== 'play' || (old && me_.caught > old.caught);
+          if (jumped) {
+            // Placed by the server: at the start of a round, or sent home after being caught.
+            if (self) self.reset(me_);
+            else self = new Self(me_);
+            slack = { x: 0, z: 0, yaw: 0 };
+            if (state.phase === 'ready' && before?.phase !== 'ready') view.yaw = me_.yaw;
+          } else if (self) {
+            const { x, z, yaw } = self.body;
+            if (self.correct(me_, now - lag)) {
+              slack.x += x - self.body.x;
+              slack.z += z - self.body.z;
+              slack.yaw += angleTo(self.body.yaw, yaw);
+            } else {
+              self.reset(me_);
+              slack = { x: 0, z: 0, yaw: 0 };
+            }
+          }
+        } else {
+          self = null;
+        }
+
+        for (const [id, { chip, role, score }] of chips) {
+          const p = state.players.find((player) => player.id === id);
+          chip.classList.toggle('is-gone', !p);
+          chip.classList.toggle('is-guard', id === state.guard);
+          setText(role, !p ? '–' : id === state.guard ? '🔦' : state.treasure.carrier === id ? '💎' : '🗿');
+          setText(score, String(state.scores[id] ?? 0));
+        }
+        const seconds = Math.ceil(state.clock);
+        const counting = state.phase === 'ready' ? seconds <= 3 : state.phase === 'play' && seconds <= 5;
+        if (before && counting && seconds >= 1 && (before.phase !== state.phase || Math.ceil(before.clock) !== seconds)) {
+          sounds.play('tick');
+        }
+        clockLabel.hidden = state.phase !== 'play';
+        clockLabel.classList.toggle('is-low', seconds <= 10);
+        setText(clockLabel, `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
+        setText(roundLabel, `Round ${state.round} of ${state.rounds}`);
+        roundLabel.hidden = state.phase === 'over';
+        const text = bannerText(state);
+        setText(banner, text);
+        banner.hidden = text === '';
+        showBoard(state);
+      },
+      destroy() {
+        cancelAnimationFrame(frame);
+        resizer.disconnect();
+        controls.destroy();
+        stopTalking();
+        disposeAll(scene);
+        renderer.dispose();
+        renderer.forceContextLoss();
+        wrap.remove();
+      },
+    };
+  },
+};

@@ -235,9 +235,9 @@ test('the winner is whoever has the most points', () => {
   match.grab(thief!.id);
   match.tick();
   assert.equal(match.phase, 'scores');
-  while (match.phase !== 'play') match.tick();
+  while ((match.phase as string) !== 'play') match.tick();
   assert.equal(match.guard, thief!.id, 'the other player guards next');
-  while (match.phase === 'play') match.tick(); // Runs out: +3 for the thief as guard too.
+  while ((match.phase as string) === 'play') match.tick(); // Runs out: +3 for the thief as guard too.
   while (!match.finished) match.tick();
   assert.deepEqual(match.winners, [thief!.id]);
   assert.equal(match.scores.get(thief!.id), STEAL_POINTS + SAFE_POINTS);
@@ -249,7 +249,7 @@ test('if the guard leaves, the round ends and the next player guards', () => {
   match.leave(guard);
   assert.equal(match.phase, 'scores');
   assert.equal(match.ending, 'guardLeft');
-  while (match.phase !== 'ready') match.tick();
+  while ((match.phase as string) !== 'ready') match.tick();
   assert.notEqual(match.guard, guard);
   assert.equal(match.view().rounds, 3);
 });
