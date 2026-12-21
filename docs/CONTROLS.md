@@ -36,6 +36,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Bubble Zap](#bubble-zap)
 - [Diner Rush](#diner-rush)
 - [Iceberg Sumo](#iceberg-sumo)
+- [Statue Sneak](#statue-sneak)
 - [Turd Toss](#turd-toss)
 - [Input Test 2D](#input-test-2d)
 - [Input Test 3D](#input-test-3d)
@@ -281,6 +282,20 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 |---|---|---|---|
 | Slide | WASD or arrows | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer) |
 | Charge a shove, then let go to shove | Space or Enter (hold, then let go) | No controller support yet | Shove! button (hold, then let go) |
+
+## Statue Sneak
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Laid out like
+Bonk City Hide & Seek (the two use copies of the same `controls.ts` and `gamepad.ts`). Moving
+is relative to the camera, and letting go stops you dead, so freezing is easy. The guard's
+flashlight points where the guard looks. Controller pushes add to the keys and the thumb
+joystick, capped at full speed. The guard has nothing to press yet: the beam is always on.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move (relative to the camera) | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Look around (the guard’s flashlight points where you look) | — | Right stick (up looks up) | Mouse: drag. Touch: drag anywhere outside the joystick |
+| Grab or drop the treasure (statues) | E | □ (X) | Grab button |
 
 ## Turd Toss
 
