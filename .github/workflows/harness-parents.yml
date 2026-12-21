@@ -1,0 +1,33 @@
+# Closes a parent issue once all its sub-issues are closed. See docs/HARNESS.md.
+#
+# This catches issues closed by a person, or by a pull request a person merged. Issues that
+# harness-automerge.yml closes don't start workflows (it uses the workflow's token), so that
+# workflow runs the same script itself.
+
+name: Harness parents
+
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: harness-parents
+  cancel-in-progress: false
+
+jobs:
+  close-parent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - name: Close its parent if every sub-issue is now closed
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GH_REPO/contents/.github/scripts/close-parents.sh?ref=main" > "$RUNNER_TEMP/close-parents.sh"
+          bash "$RUNNER_TEMP/close-parents.sh" "$NUMBER"
