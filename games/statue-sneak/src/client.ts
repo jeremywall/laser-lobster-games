@@ -4,14 +4,17 @@ import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import { lookTurn } from './gamepad.ts';
-import { angleTo, BEAM_ANGLE, BEAM_RANGE, clamp, clearRun, inBeam, pedestals, STAND_HEIGHT } from './hall.ts';
-import { createLabel, createPerson, createTreasure } from './models.ts';
+import { angleTo, BEAM_ANGLE, BEAM_RANGE, clamp, clearRun, inBeam, rooms, STAND_HEIGHT, tension } from './hall.ts';
+import type { Spot } from './hall.ts';
+import { createGuard, createLabel, createStatue, createTreasure } from './models.ts';
+import type { PersonModel } from './models.ts';
+import { createMusic } from './music.ts';
 import { Self } from './self.ts';
-import { GRAB_REACH, SHOVE_REACH, TICK_MS } from './shared.ts';
-import type { Action, PlayerView, State } from './shared.ts';
+import { GRAB_REACH, isLook, LOOKS, SHOVE_REACH, TICK_MS } from './shared.ts';
+import type { Action, Look, PlayerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
-import { createHall, createRing, disposeAll, NIGHT } from './world.ts';
+import { createCone, createHall, createRing, disposeAll, NIGHT } from './world.ts';
 
 /** Friends are drawn slightly in the past, so there's always a next spot to glide to. */
 const DELAY_MS = TICK_MS * 2;
@@ -26,6 +29,11 @@ const GUARD_EARSHOT = 16;
 const TORCH = 24;
 /** The guard hears statues scraping across the floor this close, louder the closer they are. */
 const SCRAPE_EARSHOT = 9;
+/** The chance that a footstep you can hear finds a creaky floorboard. */
+const CREAK_CHANCE = 1 / 8;
+/** The arrow to the treasure (or home with it) hides once you're this close. */
+const POINTER_NEAR = 4;
+const LOOK_KEY = 'statue-sneak-look';
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -41,17 +49,16 @@ function setText(node: HTMLElement, text: string) {
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const mixAngle = (a: number, b: number, t: number) => a + angleTo(a, b) * t;
 
-type Spot = { x: number; z: number; yaw: number };
-
 /** One player's figure: a statue, or the guard when it's their turn, with a name over their head. */
 function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
   const root = new THREE.Group();
-  const statue = createPerson(player.color, false);
-  const guard = createPerson(player.color, true);
+  /** Statues are carved the first time each look is picked. */
+  const statues = new Map<Look, PersonModel>();
+  const guard = createGuard(player.color);
   const label = createLabel(isMe ? 'You' : player.name, player.color);
   label.position.y = 2.6;
   label.visible = !isMe;
-  root.add(statue.group, guard.group, label);
+  root.add(guard.group, label);
   const ring = createRing(player.color);
   scene.add(root, ring);
 
@@ -59,10 +66,20 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
   let stride = 0;
   let pace = 0;
 
+  function statueOf(look: Look): PersonModel {
+    let statue = statues.get(look);
+    if (!statue) {
+      statue = createStatue(player.color, look);
+      statues.set(look, statue);
+      root.add(statue.group);
+    }
+    return statue;
+  }
+
   return {
     label,
     /** Returns how far they moved since the last frame. */
-    show(at: Spot, view: PlayerView, dt: number, time: number): number {
+    show(at: Spot, view: PlayerView, home: Spot, dt: number, time: number): number {
       const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
       last = at;
       stride += moved;
@@ -70,14 +87,14 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       root.visible = true;
       root.position.set(at.x, 0, at.z);
       root.rotation.y = at.yaw;
-      statue.group.visible = !view.guard;
+      const model = view.guard ? guard : statueOf(view.look);
       guard.group.visible = view.guard;
-      (view.guard ? guard : statue).pose({ stride, pace });
+      for (const statue of statues.values()) statue.group.visible = statue === model;
+      model.pose({ stride, pace });
       // Just stopped: a quick wobble, while the beam can still catch them.
       root.rotation.z = !view.guard && view.moving && pace < 0.5 ? Math.sin(time * 45) * 0.07 : 0;
       // Just caught: a flicker while the beam can't catch them again.
       if (view.safe) root.visible = Math.sin(time * 30) > -0.3;
-      const home = pedestals[view.pedestal]!;
       ring.position.set(home.x, 0.16, home.z);
       ring.visible = !view.guard;
       return moved;
@@ -125,16 +142,8 @@ export const game: ClientGame<State, Action> = {
     torch.shadow.camera.far = BEAM_RANGE + 2;
     torch.shadow.bias = -0.002;
     scene.add(torch, torch.target);
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(Math.tan(BEAM_ANGLE) * BEAM_RANGE, BEAM_RANGE, 32, 1, true)
-        .translate(0, -BEAM_RANGE / 2, 0)
-        .rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: 0xfff2c8, transparent: true, opacity: 0.07, depthWrite: false,
-        side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      }),
-    );
-    scene.add(cone);
+    const cone = createCone();
+    scene.add(cone.mesh);
 
     // --- Words and buttons on top ---
 
@@ -164,6 +173,9 @@ export const game: ClientGame<State, Action> = {
     const roundLabel = el('ss-round', side);
     const clockLabel = el('ss-clock', side);
     const glow = el('ss-glow', wrap);
+    // Shows which way the treasure is (or home, once you have it), round the edge if it's off screen.
+    const pointer = el('ss-pointer', wrap);
+    pointer.setAttribute('aria-hidden', 'true');
     const banner = el('ss-banner', wrap);
     banner.setAttribute('role', 'status');
     const board = el('ss-board', wrap);
@@ -191,9 +203,31 @@ export const game: ClientGame<State, Action> = {
     const grabButton = button('grab', 'E', 'Grab');
     const actButton = button('act', 'F', 'Shove');
 
+    // Which statue to be, picked between rounds and remembered on this device for next time.
+    const looks = el('ss-looks', bottom);
+    looks.setAttribute('role', 'group');
+    looks.setAttribute('aria-label', 'Pick your statue');
+    const looksTitle = el('ss-looks-title', looks);
+    const lookButtons = LOOKS.map((look) => {
+      const node = el('ss-look', looks, 'button') as HTMLButtonElement;
+      el('ss-look-emoji', node, 'span').textContent = look.emoji;
+      el('ss-look-name', node, 'span').textContent = look.name;
+      node.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        pickLook(look.id);
+      });
+      node.addEventListener('mousedown', (e) => e.preventDefault());
+      node.addEventListener('click', (e) => { if (e.detail === 0) pickLook(look.id); });
+      return { id: look.id, node };
+    });
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(LOOK_KEY); } catch { /* Private browsing. */ }
+
     // --- What we know ---
 
-    const sounds = createSounds(audio());
+    const sound = audio();
+    const sounds = createSounds(sound);
+    const music = createMusic(sound);
     let latest: State | null = null;
     /** Recent states, oldest first, each at its time on the server's clock. */
     let history: { at: number; state: State }[] = [];
@@ -218,7 +252,33 @@ export const game: ClientGame<State, Action> = {
     const amGuard = () => latest?.guard === me;
     const canMove = () => latest?.phase === 'play' && !!self;
 
+    /** The look we've asked for, until the server has it. */
+    let picked: Look | null = null;
+    const canPick = () => latest?.phase === 'ready' || (latest?.phase === 'scores' && latest.round < latest.rounds);
+    function pickLook(look: Look) {
+      if (!canPick() || look === (picked ?? mine()?.look)) return;
+      picked = look;
+      send({ look });
+      sounds.play('pick');
+      showLooks();
+      try { localStorage.setItem(LOOK_KEY, look); } catch { /* Private browsing. */ }
+    }
+    function showLooks() {
+      const picking = canPick();
+      looks.hidden = !picking;
+      buttons.hidden = picking || latest?.phase === 'over';
+      if (!picking) return;
+      setText(looksTitle, controls.pad ? 'Pick your statue (△ for the next)' : touch ? 'Pick your statue' : 'Pick your statue (Q for the next)');
+      const mineNow = picked ?? mine()?.look;
+      for (const { id, node } of lookButtons) node.setAttribute('aria-pressed', String(id === mineNow));
+    }
+
     function onPress(press: Press) {
+      if (press === 'look') {
+        const now = LOOKS.findIndex((l) => l.id === (picked ?? mine()?.look));
+        pickLook(LOOKS[(now + 1) % LOOKS.length]!.id);
+        return;
+      }
       if (!canMove()) return;
       if (press === 'grab' && !amGuard()) send({ press });
       if (press === 'act') {
@@ -282,7 +342,15 @@ export const game: ClientGame<State, Action> = {
       for (const key of sentTimes.keys()) if (key <= seen) sentTimes.delete(key);
     }
 
+    /** A creaky floorboard, now and then. */
+    function creak(loud: number) {
+      if (Math.random() < CREAK_CHANCE) sounds.play('creak', loud);
+    }
+
     // --- Working out where things are right now ---
+
+    const roomOf = (state: State) => rooms.find((r) => r.id === state.room) ?? rooms[0]!;
+    const homeOf = (state: State, p: PlayerView) => roomOf(state).pedestals[p.pedestal]!;
 
     /** The two states either side of `when`. Past the newest, carry on in a straight line for up to a tick. */
     function around(when: number) {
@@ -321,8 +389,30 @@ export const game: ClientGame<State, Action> = {
       camera.lookAt(shown.x, headY, shown.z);
     }
 
+    const spotOnScreen = new THREE.Vector3();
+    /** Points to the treasure, or to your pedestal while you carry it. The guard isn't shown who has it. */
+    function pointTheWay(state: State) {
+      const carrier = state.treasure.carrier;
+      const guarding = state.guard === me;
+      const home = carrier === me ? homeOf(state, mine()!) : null;
+      const to = home ?? (guarding ? state.treasure : carrier ? state.players.find((p) => p.id === carrier) : state.treasure);
+      const far = to ? Math.hypot(to.x - shown.x, to.z - shown.z) : 0;
+      pointer.hidden = !to || state.phase !== 'play' || (guarding && carrier !== null) || far < POINTER_NEAR;
+      if (pointer.hidden || !to) return;
+      setText(pointer, home ? '🏠' : '💎');
+      const { clientWidth: width, clientHeight: height } = wrap;
+      spotOnScreen.set(to.x, 2.4, to.z).applyMatrix4(camera.matrixWorldInverse);
+      const behind = spotOnScreen.z > -0.1;
+      spotOnScreen.applyMatrix4(camera.projectionMatrix);
+      // Behind the camera everything comes out back to front, so flip it and send it to the edge.
+      const x = behind ? -Math.sign(spotOnScreen.x || 1) * 9 : spotOnScreen.x;
+      const y = behind ? -0.3 : spotOnScreen.y;
+      pointer.style.translate = `${clamp((x + 1) / 2 * width, 34, width - 34)}px ${clamp((1 - y) / 2 * height, 90, Math.max(90, height - 130))}px`;
+    }
+
     // --- Every frame ---
 
+    let shownRoom: State['room'] | null = null;
     let lastFrame = performance.now();
     let slowness = 0;
     /** Draws fewer pixels if this device can't keep up. */
@@ -348,6 +438,11 @@ export const game: ClientGame<State, Action> = {
       if (darkFor !== guarding) {
         darkFor = guarding;
         hall.setDark(guarding, scene);
+      }
+
+      if (shownRoom !== state.room) {
+        shownRoom = state.room;
+        hall.setRoom(roomOf(state));
       }
 
       const moment = around(playback(now));
@@ -385,7 +480,7 @@ export const game: ClientGame<State, Action> = {
           actor.hide();
           continue;
         }
-        const moved = actor.show(at, p, dt, time);
+        const moved = actor.show(at, p, homeOf(state, p), dt, time);
         // In the dark the guard can't read name tags: only those the beam is on.
         actor.label.visible = id !== me && (!guarding || p.guard || (!!light && state.light && inBeam(light, at.x, at.z)));
         if (state.phase !== 'play') continue;
@@ -394,35 +489,44 @@ export const game: ClientGame<State, Action> = {
           if (walked > STEP_EVERY) {
             walked = 0;
             sounds.play(guarding ? 'guardStep' : 'step');
+            creak(1);
           }
         } else if (guarding && !p.guard) {
           // A statue moving near the guard scrapes on the floor, quietly.
           const close = Math.hypot(at.x - shown.x, at.z - shown.z);
           const total = (scraped.get(id) ?? 0) + moved;
           scraped.set(id, total > STEP_EVERY ? 0 : total);
-          if (total > STEP_EVERY && close < SCRAPE_EARSHOT) sounds.play('scrape', 1 - close / SCRAPE_EARSHOT);
+          if (total > STEP_EVERY && close < SCRAPE_EARSHOT) {
+            sounds.play('scrape', 1 - close / SCRAPE_EARSHOT);
+            creak(1 - close / SCRAPE_EARSHOT);
+          }
         } else if (p.guard && !guarding) {
           guardWalked += moved;
           if (guardWalked > STEP_EVERY * 1.1) {
             guardWalked = 0;
-            if (Math.hypot(at.x - shown.x, at.z - shown.z) < GUARD_EARSHOT) sounds.play('guardStep');
+            const close = Math.hypot(at.x - shown.x, at.z - shown.z);
+            if (close < GUARD_EARSHOT) {
+              sounds.play('guardStep');
+              creak(1 - close / GUARD_EARSHOT);
+            }
           }
         }
       }
 
       const lit = !!light && state.light && state.phase === 'play';
-      torch.visible = cone.visible = lit;
+      torch.visible = cone.mesh.visible = lit;
       if (light) {
         const sin = Math.sin(light.aim);
         const cos = Math.cos(light.aim);
         torch.position.set(light.x + sin * 0.5, 1.3, light.z + cos * 0.5);
         torch.target.position.set(light.x + sin * BEAM_RANGE, 0, light.z + cos * BEAM_RANGE);
-        cone.position.copy(torch.position);
-        cone.rotation.set(Math.atan2(1.3, BEAM_RANGE), light.aim, 0, 'YXZ');
+        if (lit) cone.point(light.x, 1.3, light.z, light.aim);
       }
       // A statue standing in the light gets a warning: freeze!
       const inLight = lit && !guarding && !me_.safe && inBeam(light!, shown.x, shown.z);
       glow.classList.toggle('is-lit', inLight);
+      // The guard's music stays calm, and so does everyone's while the light is off: it gives nothing away.
+      music.update(state.phase !== 'over', lit && !guarding ? tension(light!, shown.x, shown.z) : 0, elapsed);
 
       // The treasure: on its stand, on the floor, held up by whoever carries it, or on the thief's pedestal.
       const carrier = state.treasure.carrier && spots.get(state.treasure.carrier);
@@ -431,7 +535,9 @@ export const game: ClientGame<State, Action> = {
       treasure.rotation.y = time * 1.5;
 
       moveCamera(dt, now, move[0] !== 0 || move[1] !== 0);
+      pointTheWay(state);
       updateButtons(state, inLight, spots);
+      if (canPick()) showLooks();
       renderer.render(scene, camera);
     });
 
@@ -496,19 +602,19 @@ export const game: ClientGame<State, Action> = {
       }
       if (inLight) return 'You’re in the light! Freeze!';
       if (near) return pad ? 'Press □ to grab the treasure!' : touch ? 'Tap Grab to take the treasure!' : 'Press E to grab the treasure!';
-      if (carrying) return 'Carry it back to your pedestal (the ring in your color)!';
+      if (carrying) return 'Follow the 🏠 back to your pedestal (the ring in your color)!';
       if (canShove) return pad ? 'Press R2 to shove them into the light!' : touch ? 'Tap Shove to push them into the light!' : 'Press F or click to shove them into the light!';
       if (state.clock < 110) return '';
-      if (pad) return 'Sneak to the treasure in the middle. Left stick moves, right stick looks. Freeze in the light!';
+      if (pad) return 'Follow the 💎 to the treasure. Left stick moves, right stick looks. Freeze in the light!';
       return touch
-        ? 'Sneak to the treasure in the middle. Left thumb moves. Freeze in the light!'
-        : 'Sneak to the treasure with WASD or the arrows. Freeze in the light!';
+        ? 'Follow the 💎 to the treasure. Left thumb moves. Freeze in the light!'
+        : 'Follow the 💎 to the treasure with WASD or the arrows. Freeze in the light!';
     }
 
     function bannerText(state: State): string {
       if (state.phase === 'ready') {
         const who = state.guard === me ? 'You’re the guard!' : `${nameOf(state.guard)} is the guard!`;
-        return `Round ${state.round} of ${state.rounds}\n${who}`;
+        return `Round ${state.round} of ${state.rounds}\n${who}\nThe treasure is in the ${roomOf(state).name}.`;
       }
       return '';
     }
@@ -574,6 +680,12 @@ export const game: ClientGame<State, Action> = {
         const me_ = state.players.find((p) => p.id === me);
         if (me_) {
           timeAnswer(me_.seen, now);
+          // Start as the statue you were last time.
+          if (!before && isLook(saved) && saved !== me_.look) {
+            picked = saved;
+            send({ look: saved });
+          }
+          if (me_.look === picked || state.phase === 'play') picked = null;
           const old = before?.players.find((p) => p.id === me);
           const jumped = !self || state.phase !== 'play' || before?.phase !== 'play' || (old && me_.caught > old.caught);
           if (jumped) {
@@ -601,7 +713,7 @@ export const game: ClientGame<State, Action> = {
           const p = state.players.find((player) => player.id === id);
           chip.classList.toggle('is-gone', !p);
           chip.classList.toggle('is-guard', id === state.guard);
-          setText(role, !p ? '–' : id === state.guard ? '🔦' : state.treasure.carrier === id ? '💎' : '🗿');
+          setText(role, !p ? '–' : id === state.guard ? '🔦' : state.treasure.carrier === id ? '💎' : LOOKS.find((l) => l.id === p.look)?.emoji ?? '🗿');
           setText(score, String(state.scores[id] ?? 0));
         }
         const seconds = Math.ceil(state.clock);
@@ -618,12 +730,14 @@ export const game: ClientGame<State, Action> = {
         setText(banner, text);
         banner.hidden = text === '';
         showBoard(state);
+        showLooks();
       },
       destroy() {
         cancelAnimationFrame(frame);
         resizer.disconnect();
         controls.destroy();
         stopTalking();
+        music.stop();
         disposeAll(scene);
         renderer.dispose();
         renderer.forceContextLoss();

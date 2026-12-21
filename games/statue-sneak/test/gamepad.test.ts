@@ -79,9 +79,13 @@ test('R2 or R1 shoves or switches the flashlight, once even when both go down', 
   assert.deepEqual(newPresses(before, readPads([pad(undefined, [BUTTON.r1, BUTTON.r2])]).down), ['act']);
 });
 
+test('△ picks the next statue', () => {
+  assert.deepEqual(newPresses(readPads([]).down, readPads([pad(undefined, [BUTTON.triangle])]).down), ['look']);
+});
+
 test('the other buttons do nothing yet', () => {
   const before = readPads([]).down;
-  for (const button of [BUTTON.cross, BUTTON.circle, BUTTON.triangle, BUTTON.l1, BUTTON.l2]) {
+  for (const button of [BUTTON.cross, BUTTON.circle, BUTTON.l1, BUTTON.l2]) {
     assert.deepEqual(newPresses(before, readPads([pad(undefined, [button])]).down), []);
   }
 });
