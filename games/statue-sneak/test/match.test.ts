@@ -5,12 +5,16 @@ import {
 } from '../src/hall.ts';
 import type { Solid } from '../src/hall.ts';
 import { Bot } from '../src/bot.ts';
-import { FIRST_READY_SECONDS, Match, WOBBLE_SECONDS } from '../src/match.ts';
+import { hidingSpots, NOTICE_NEAR } from '../src/guard-bot.ts';
+import { manifest } from '../src/manifest.ts';
+import { FIRST_READY_SECONDS, Match, TEST_ROUNDS, WOBBLE_SECONDS } from '../src/match.ts';
 import { walkDistance, walkTo } from '../src/paths.ts';
 import { CARRY_SLOW, WALK_SPEED } from '../src/physics.ts';
+import { game } from '../src/server.ts';
 import {
-  CATCH_POINTS, GRAB_REACH, isLook, LOOKS, ROUND_SECONDS, SAFE_POINTS, SHOVE_COOLDOWN, SHOVE_REACH, STEAL_POINTS,
+  CATCH_POINTS, GRAB_REACH, isLook, LOOKS, roleFor, ROUND_SECONDS, SAFE_POINTS, SHOVE_COOLDOWN, SHOVE_REACH, STEAL_POINTS,
 } from '../src/shared.ts';
+import type { Role, State } from '../src/shared.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -621,4 +625,236 @@ test('bots find their way to the treasure and home again in every hall', () => {
       assert.ok(seconds < 14, `${room.id}, pedestal ${seat}: took ${seconds} s`);
     }
   }
+});
+
+// --- The "Your role" test option, and the bot guard ---
+
+/** Plays a whole game with nobody doing anything, and says who guarded each round and in which halls. */
+function guardsOf(ids: string[], role: Role, hostId: string, eachRound?: (match: Match) => void) {
+  const bots = ids.filter((id) => id.startsWith('bot'));
+  const match = new Match(ids, seeded(6), bots, { role, hostId });
+  const guards: string[] = [];
+  const halls: string[] = [];
+  while (!match.finished) {
+    if (match.phase === 'ready' && guards.length < match.round) {
+      guards.push(match.guard);
+      halls.push(match.room.id);
+      if (role !== 'normal') assert.equal(match.view().rounds, 3);
+      eachRound?.(match);
+    }
+    match.tick();
+  }
+  assert.equal(match.phase, 'over');
+  assert.equal(match.round, guards.length);
+  return { guards, halls, match };
+}
+
+test('the manifest offers the role as a test option, normal play first', () => {
+  const option = manifest.testOptions!.find((o) => o.key === 'role')!;
+  assert.equal(option.label, 'Your role');
+  assert.deepEqual(option.choices.map((c) => c.label), ['Normal', 'Always a statue', 'Always the guard']);
+  assert.deepEqual(option.choices.map((c) => roleFor(c.value)), ['normal', 'statue', 'guard']);
+  // Test tools off, or Normal: the game is sent nothing.
+  for (const pick of [undefined, '', 'boss', 3, null]) assert.equal(roleFor(pick), 'normal');
+  assert.equal(TEST_ROUNDS, 3);
+});
+
+test('the server passes the role and the host on to the match', () => {
+  const player = (id: string, isBot = false) => ({ id, name: id, color: '#fff', isBot });
+  const players = [player('b'), player('host'), player('bot-1', true)];
+  const start = (testOptions: Record<string, string>) => {
+    const none = () => () => {};
+    const instance = game.create({ players, hostId: 'host', testOptions, options: {}, sync() {}, after: none, every: none, finish() {} });
+    return instance.view('host') as State;
+  };
+  assert.deepEqual([start({ role: 'guard' }).guard, start({ role: 'guard' }).rounds], ['host', 3]);
+  assert.deepEqual([start({ role: 'statue' }).guard, start({ role: 'statue' }).rounds], ['bot-1', 3]);
+  assert.notEqual(start({}).guard, 'bot-1');
+  assert.equal(start({}).rounds, 2);
+});
+
+test('role Normal: each person guards once and a bot never does, exactly as with no option', () => {
+  for (const ids of [['host', 'b', 'c', 'd'], ['host', 'bot-1', 'bot-2'], ['b', 'host', 'bot-1']]) {
+    const people = ids.filter((id) => !id.startsWith('bot'));
+    const { guards, halls } = guardsOf(ids, 'normal', 'host');
+    assert.deepEqual([...guards].sort(), [...people].sort());
+    const plain = new Match(ids, seeded(6), ids.filter((id) => id.startsWith('bot')));
+    assert.deepEqual([plain.guard, plain.room.id, plain.rounds()], [guards[0], halls[0], people.length]);
+  }
+});
+
+test('role Always a statue: a bot guards all 3 rounds if there is one, one round in each hall', () => {
+  // The host isn't always first in the list.
+  for (const ids of [['host', 'bot-1'], ['b', 'host', 'c', 'bot-1', 'bot-2']]) {
+    const { guards, halls } = guardsOf(ids, 'statue', 'host');
+    assert.deepEqual(guards, ['bot-1', 'bot-1', 'bot-1']);
+    assert.equal(new Set(halls).size, 3);
+  }
+});
+
+test('role Always a statue with no bots: the other people take turns', () => {
+  assert.deepEqual(guardsOf(['host', 'b'], 'statue', 'host').guards, ['b', 'b', 'b']);
+  const two = guardsOf(['b', 'host', 'c'], 'statue', 'host').guards;
+  assert.equal(two.length, 3);
+  assert.deepEqual([...new Set(two)].sort(), ['b', 'c']);
+  assert.ok(two[0] !== two[1] && two[1] !== two[2], 'in turn');
+  const many = guardsOf(['host', 'b', 'c', 'd', 'e'], 'statue', 'host').guards;
+  assert.equal(new Set(many).size, 3);
+  assert.ok(!many.includes('host'));
+});
+
+test('role Always the guard: the host guards all 3 rounds, with and without bots', () => {
+  for (const ids of [['host', 'bot-1'], ['b', 'host', 'bot-1'], ['b', 'c', 'host']]) {
+    const { guards, halls, match } = guardsOf(ids, 'guard', 'host');
+    assert.deepEqual(guards, ['host', 'host', 'host']);
+    assert.equal(new Set(halls).size, 3);
+    // Nobody stole it, so they scored as usual each round.
+    assert.equal(match.scores.get('host'), 3 * SAFE_POINTS);
+    assert.deepEqual(match.winners, ['host']);
+  }
+});
+
+test('the guard leaving mid-round with a role picked: the round ends and somebody else guards the rest', () => {
+  const leaveInRoundOne = (ids: string[], role: Role) => {
+    let left = '';
+    const { guards, match } = guardsOf(ids, role, 'host', (m) => {
+      if (m.round > 1) return;
+      while (m.phase === 'ready') m.tick();
+      left = m.guard;
+      m.leave(left);
+      assert.equal(m.phase, 'scores');
+      assert.equal(m.ending, 'guardLeft');
+    });
+    assert.equal(guards.length, 3);
+    assert.equal(guards[0], left);
+    assert.ok(!guards.slice(1).includes(left));
+    assert.equal(match.find(left), undefined);
+    return guards.slice(1);
+  };
+  // A host who always guards leaves: the other people take turns, not the bots.
+  assert.deepEqual(leaveInRoundOne(['host', 'b', 'c', 'bot-1'], 'guard').sort(), ['b', 'c']);
+  // A person guarding for a host who's always a statue leaves.
+  const rest = leaveInRoundOne(['host', 'b', 'c', 'd'], 'statue');
+  assert.ok(!rest.includes('host'));
+  assert.equal(new Set(rest).size, 2);
+});
+
+/** The host as a statue in the art gallery, with a bot guarding, in play. The light stays on unless a test says otherwise. */
+function withBotGuard(seed: number) {
+  const match = inGallery(new Match(['host', 'bot-1'], seeded(seed), ['bot-1'], { role: 'statue', hostId: 'host' }));
+  const brain = new Bot('bot-1', seeded(seed + 20));
+  const step = (seconds: number, each?: () => void) => {
+    for (let i = 0; i < Math.round(seconds * 20); i++) {
+      each?.();
+      brain.think(match);
+      match.tick();
+    }
+  };
+  step(FIRST_READY_SECONDS + 0.05);
+  assert.equal(match.phase, 'play');
+  return { match, step, guard: guardOf(match), host: match.find('host')! };
+}
+
+test('every hall has hiding spots for the bot guard to look behind, all with room to stand', () => {
+  for (const room of rooms) {
+    assert.ok(hidingSpots[room.id].length >= 5, room.id);
+    for (const spot of hidingSpots[room.id]) {
+      const at = { ...spot };
+      pushOut(at);
+      assert.deepEqual(at, spot);
+      assert.ok(walkDistance(spot, room.stand) < 40);
+    }
+  }
+});
+
+test('the bot guard strolls between the halls, sweeps the light, and switches it off for moments', () => {
+  const halls = new Set<string>();
+  let turned = 0;
+  let dark = 0;
+  for (const seed of [1, 2, 3]) {
+    const { match, step, guard } = withBotGuard(seed);
+    let walked = 0;
+    let darkFor = 0;
+    let at = { x: guard.x, z: guard.z, aim: guard.aim };
+    step(ROUND_SECONDS - 1, () => {
+      walked += Math.hypot(guard.x - at.x, guard.z - at.z);
+      const turn = Math.abs(Math.atan2(Math.sin(guard.aim - at.aim), Math.cos(guard.aim - at.aim)));
+      assert.ok(turn < 0.15, 'never snaps round');
+      turned += turn;
+      at = { x: guard.x, z: guard.z, aim: guard.aim };
+      halls.add(rooms[guard.z < 0 ? 0 : guard.x < 0 ? 1 : 2]!.id);
+      if (!match.light) dark++;
+      darkFor = match.light ? 0 : darkFor + 0.05;
+      assert.ok(darkFor < 2.2, 'only off for a moment');
+    });
+    assert.ok(walked > 100, `walked ${walked} m`);
+    assert.equal(match.catches, 0, 'a statue that never moves is never caught');
+  }
+  assert.equal(halls.size, 3);
+  assert.ok(turned > 60);
+  assert.ok(dark > 20, 'the light went off now and then');
+});
+
+test('the bot guard turns to a statue moving close behind it, and catches it', () => {
+  const { match, step, guard, host } = withBotGuard(4);
+  put(match, guard.id, 0, -3, 0);
+  put(match, host.id, 0, -3 - (NOTICE_NEAR - 3));
+  // Shuffling about behind its back.
+  let t = 0;
+  let seconds = 0;
+  while (host.caught === 0 && seconds < 6) {
+    t++;
+    match.steer(host.id, t % 20 < 10 ? 0.4 : -0.4, 0, 0, 0);
+    step(0.05);
+    seconds += 0.05;
+  }
+  assert.equal(host.caught, 1);
+  assert.equal(match.scores.get(guard.id), CATCH_POINTS);
+});
+
+test('the bot guard doesn’t notice a statue moving far off in the dark', () => {
+  // Same guard, same luck: one statue stands still, the other walks about two halls away.
+  const aims = [0, 0.4].map((speed) => {
+    const { match, step, guard, host } = withBotGuard(4);
+    Object.assign(host, { x: 28, z: 5 });
+    const seen: number[] = [];
+    step(3, () => {
+      match.steer(host.id, speed, 0, 0, 0);
+      seen.push(guard.aim);
+    });
+    assert.equal(host.caught, 0);
+    return seen;
+  });
+  assert.deepEqual(aims[0], aims[1]);
+});
+
+test('when the alarm sounds, the bot guard hurries to where the treasure was', () => {
+  const { match, step, guard, host } = withBotGuard(5);
+  Object.assign(guard, { x: -24, z: 4, aim: 0, yaw: 0 });
+  put(match, host.id, 1.5, 0);
+  match.grab(host.id);
+  assert.equal(match.treasure.carrier, host.id);
+  // The thief stands still with it, so the light can't catch them.
+  step(12);
+  assert.ok(Math.hypot(guard.x - STAND.x, guard.z - STAND.z) < 14, `at ${guard.x},${guard.z}`);
+  assert.equal(host.caught, 0);
+});
+
+test('the bot guard can be beaten, and catches a statue that never freezes', () => {
+  let stolen = 0;
+  let caught = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const { match, step, host } = withBotGuard(seed);
+    while (match.phase === 'play') {
+      if (match.treasure.carrier === null) match.grab(host.id);
+      const { next } = walkTo(host, match.treasure.carrier === host.id ? match.homeOf(host) : match.treasure);
+      const far = Math.hypot(next.x - host.x, next.z - host.z) || 1;
+      match.steer(host.id, (next.x - host.x) / far, (next.z - host.z) / far, 0, 0);
+      step(0.05);
+    }
+    if (match.ending === 'stolen') stolen++;
+    caught += host.caught;
+  }
+  assert.ok(stolen >= 1, `stolen ${stolen} of 6`);
+  assert.ok(caught >= 3, `caught ${caught} times`);
 });

@@ -1,3 +1,4 @@
+import { GuardBot } from './guard-bot.ts';
 import { inBeam } from './hall.ts';
 import type { Match, Person } from './match.ts';
 import { walkTo } from './paths.ts';
@@ -5,7 +6,8 @@ import type { Point } from './paths.ts';
 import { GRAB_REACH, TICK_MS } from './shared.ts';
 
 /**
- * A computer statue. Bots never guard. They sneak toward the treasure (or home with it), freeze
+ * A computer statue. Bots never guard, except with the "Always a statue" test option, when
+ * GuardBot (guard-bot.ts) plays the bot that does. Statues sneak toward the treasure (or home with it), freeze
  * when the flashlight's beam comes near, and sometimes shove another statue, most of all one
  * that's near the light or carrying the treasure. They're a little slow to notice the beam now
  * and then, so the guard catches them too.
@@ -39,17 +41,23 @@ export class Bot {
   private stuckFor = 0;
   private sidestepUntil = 0;
   private sidestep: [number, number] = [0, 0];
+  private guarding: GuardBot;
 
   constructor(id: string, random: () => number = Math.random) {
     this.id = id;
     this.random = random;
+    this.guarding = new GuardBot(id, random);
   }
 
   /** Called every tick, before the match moves. */
   think(match: Match): void {
+    if (match.guard === this.id) {
+      this.guarding.think(match);
+      return;
+    }
     this.now += DT;
     const me = match.find(this.id);
-    if (!me || match.phase !== 'play' || match.guard === this.id) {
+    if (!me || match.phase !== 'play') {
       this.frozenUntil = 0;
       this.dir = [0, 0];
       return;

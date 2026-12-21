@@ -52,6 +52,8 @@ interface Round {
   number: number;
   def: ServerGame;
   players: Player[];
+  /** Who started it. The lobby's host can change while it's played. */
+  hostId: string;
   testOptions: Record<string, string>;
   options: Record<string, string>;
   instance: GameInstance | null;
@@ -264,7 +266,7 @@ export class Lobby {
     if (players.length < minPlayers || players.length > maxPlayers) return 'cant-start';
 
     const round: Round = {
-      number: ++this.roundCount, def, players, instance: null, timers: new Set(),
+      number: ++this.roundCount, def, players, hostId: byId, instance: null, timers: new Set(),
       testOptions: pickTestOptions(def.manifest, testOptions, this.testTools),
       options: picked,
     };
@@ -442,6 +444,7 @@ export class Lobby {
     };
     return {
       get players() { return round.players; },
+      hostId: round.hostId,
       testOptions: round.testOptions,
       options: round.options,
       sync: () => this.syncRound(round),
