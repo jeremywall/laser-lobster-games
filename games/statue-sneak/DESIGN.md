@@ -9,10 +9,12 @@ Named by our kid designer, and based on the playground game "Red Light, Green Li
 belongs to no one), with a flashlight and a museum. The plan is issue #351, built in three
 stages: **stage 1** (#357) was the core game in one hall, and **stage 2** (#358) added the
 tricks (shoving, switching the flashlight off, the statue wobble and scraping noises) and bot
-statues. **Stage 3** (#359) added the three halls, statue looks, creaks and music.
+statues. **Stage 3** (#359) added the three halls, statue looks, creaks and music. The "Your role"
+test option and its bot guard came after (#369).
 
 2 to 8 players, counting bots. Bots are always statues (`manifest.bots` is on), and only people
-take a turn as the guard, so two people and some bots make a good game. In the game browser it's tagged Party and Spooky
+take a turn as the guard, so two people and some bots make a good game. (The one exception is a
+[test option](#test-option-your-role).) In the game browser it's tagged Party and Spooky
 (`src/manifest.ts`). It's 3D and third person, with its controls, camera, server loop and
 `gamepad.ts` copied from [Bonk City Hide & Seek](../bonk-hide-seek/DESIGN.md) (games can't
 import from each other).
@@ -25,8 +27,8 @@ game's details panel, and it's beside the game's name at the top while playing.
 
 ## A game
 
-One round per person, and every person is the guard once, in a random order. Bots never guard.
-Each round:
+One round per person, and every person is the guard once, in a random order. Bots never guard
+(except with the test option below). Each round:
 
 | Phase | How long | What happens |
 |---|---|---|
@@ -114,6 +116,38 @@ Most points after the last round wins; a tie means everyone tied wins.
   each look if that statue is in the beam or carrying the treasure, and 3% otherwise.
 
 Not play-tested yet; the numbers above are first guesses.
+
+### Test option: Your role
+
+Where test tools are on (beta), the host can pick **Your role** in the 🧪 Test options panel, to
+try one side without playing through the other:
+
+| Choice | What happens |
+|---|---|
+| **Normal** (default) | As above: each person guards once, and bots are always statues. |
+| **Always a statue** | The host is a statue every round. A bot guards every round if there is one (the first bot). With no bots, the other people take turns. |
+| **Always the guard** | The host is the guard every round, and everyone else, people and bots, is a statue. |
+
+- With either role, the game lasts **3 rounds**, one in each hall. Scoring and everything else stay
+  the same. One person alone needs at least one bot.
+- **The host** is whoever started the game (`ctx.hostId` from the game SDK), even if somebody else
+  becomes the lobby's host later.
+- **The guard leaves mid-round:** the round ends as usual, and still counts as one of the 3. If it
+  was a host who always guards, the other people take turns for the rest.
+
+**The bot guard** (`src/guard-bot.ts`) only ever plays with "Always a statue", and is meant to be
+beatable:
+
+- **Strolling:** it walks at 55% of full speed to a spot, stops there for 1 to 2.5 s to look round,
+  and picks another: beside the treasure half the time (on its stand, or wherever it was dropped),
+  and otherwise a hiding spot behind something big, more often in the treasure's hall than the others.
+- **The flashlight** sweeps from side to side as it goes, and wider while it stops. It never turns
+  faster than 2.4 radians a second. Every 12 to 25 s it switches the light off for 1 to 2 s.
+- **Noticing:** it can notice a statue that's moving (or wobbling) within 9 m with nothing solid in
+  between, or in the lit beam. It looks every 0.15 s, with a 40% chance of noticing each time, then
+  stands and turns to where it noticed it for 1.2 s. It leaves a statue just sent home alone.
+- **The alarm:** when somebody grabs the treasure, it hurries (90% of full speed) to where the
+  treasure was. It isn't told who has it.
 
 ## What you can see
 
@@ -223,6 +257,12 @@ Laid out like Hide & Seek's. During `ready` and `scores` you can only pick your 
 | `shared.ts` | `SHOVE_REACH` / `SHOVE_COOLDOWN` | 2.2 m / 4 s |
 | `bot.ts` | `THINK_EVERY` / `NEAR_ANGLE` / `FREEZE` | 0.15 s / 0.45 radians / 0.8 to 1.8 s |
 | `bot.ts` | `CARELESS` / `SHOVE_CHANCE` / `SHOVE_IDLE_CHANCE` / `SNEAK` | 0.06 / 0.35 / 0.03 / 0.85 |
+| `match.ts` | `TEST_ROUNDS` | 3 rounds with the "Your role" test option, one per hall |
+| `guard-bot.ts` | `STROLL` / `HURRY` | 0.55 / 0.9 of full speed |
+| `guard-bot.ts` | `SWEEP` / `LOOK_ROUND` / `SWEEP_RATE` / `TURN` | 0.7 / 1.7 radians each side / 1.6 / 2.4 radians a second |
+| `guard-bot.ts` | `NOTICE_NEAR` / `NOTICE_CHANCE` / `STARE` | 9 m / 0.4 every 0.15 s / 1.2 s |
+| `guard-bot.ts` | `PAUSE` / `LIGHT_ON` / `LIGHT_OFF` | 1 to 2.5 s / 12 to 25 s / 1 to 2 s |
+| `guard-bot.ts` | `TREASURE_CHANCE` / `SAME_HALL_CHANCE` | 0.5 / 0.6 |
 | `shared.ts` | `GRAB_REACH` / `HOME_REACH` | 2.3 / 1.8 m |
 | `shared.ts` | `STEAL_POINTS` / `CATCH_POINTS` / `SAFE_POINTS` | 3 / 1 / 3 |
 | `hall.ts` | `BEAM_RANGE` / `BEAM_ANGLE` | 18 m / 0.42 radians each side |
@@ -245,10 +285,12 @@ Laid out like Hide & Seek's. During `ready` and `scores` you can only pick your 
 - **The rules** live in `Match` (`match.ts`), which the tests (`test/match.test.ts`) drive
   directly: catches, grabbing, dropping and delivering, the guard turns, scoring and the timer,
   shoving and its cooldown, the flashlight off, the wobble, looks, and bots (freezing, sneaking to
-  the treasure and home in every hall, and never guarding). They also check the museum: pedestals
+  the treasure and home in every hall, and never guarding), who guards with each choice of the
+  "Your role" test option, and the bot guard (strolling, turning, catching and being beaten). They also check the museum: pedestals
   an equal walk from the treasure, and no gap too narrow to walk through.
 - **Bots** (`bot.ts`) think just before each tick and steer and press through the same `Match`
-  methods a person's actions use.
+  methods a person's actions use. While a bot is the guard, its `Bot` hands over to its `GuardBot`
+  (`guard-bot.ts`).
 - **The halls and the beam** are in `hall.ts`, shared by the server and the browser: where
   everything stands, pushing people out of solid things, and `inBeam`, which checks the distance,
   the cone's angle (widened by the statue's size) and a line clipped against everything solid.
@@ -282,6 +324,9 @@ Laid out like Hide & Seek's. During `ready` and `scores` you can only pick your 
 
 ## Known issues
 
+- **The bot guard is easy to beat**, and not play-tested. Against it, one simulated statue that
+  never froze was caught about 6 times a round but still stole the treasure every time, after 18 s
+  on average.
 - **A guard who sweeps the light round fast** catches bots on nearly every pass: they freeze when the
   beam is near, but a quick sweep arrives before their wobble is over.
 - **Lag:** a statue that stops on its own screen keeps moving on the server for a moment (the

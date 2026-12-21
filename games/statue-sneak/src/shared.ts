@@ -36,6 +36,13 @@ export const LOOKS = [
 export type Look = (typeof LOOKS)[number]['id'];
 export const isLook = (look: unknown): look is Look => LOOKS.some((l) => l.id === look);
 
+/**
+ * The host's test option: play normally, or be a statue or the guard every round. Anything but a
+ * known choice is normal play.
+ */
+export type Role = 'normal' | 'statue' | 'guard';
+export const roleFor = (pick: unknown): Role => (pick === 'statue' || pick === 'guard' ? pick : 'normal');
+
 export type Phase = 'ready' | 'play' | 'scores' | 'over';
 
 export interface PlayerView {
@@ -56,7 +63,7 @@ export interface PlayerView {
   shoved: number;
   /** Seconds until they can shove again (0 when ready). */
   cooldown: number;
-  /** A computer player. Bots are always statues. */
+  /** A computer player. Bots are always statues, unless the test option has one guard. */
   bot: boolean;
   /** Which statue they've picked to be. */
   look: Look;
@@ -81,7 +88,7 @@ export interface State {
   phase: Phase;
   /** When this state was due, in milliseconds since the game began. Browsers space states by it. */
   at: number;
-  /** Which round this is, from 1, and how many there will be (one per player). */
+  /** Which round this is, from 1, and how many there will be: one per person, or 3 with the test option. */
   round: number;
   rounds: number;
   /** Which hall the treasure's stand is in this round. It also says where the pedestals are. */

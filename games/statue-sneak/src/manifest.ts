@@ -14,11 +14,20 @@ export const manifest: GameManifest = {
   added: '2026-12-21',
   minPlayers: 2,
   maxPlayers: 8,
-  // Bots fill in as statues; only people take a turn as the guard.
+  // Bots fill in as statues; only people take a turn as the guard (except in the test option below).
   bots: true,
   sound: true,
   // New: only on the beta site until it's been played.
   testOnly: true,
+  testOptions: [
+    {
+      key: 'role', label: 'Your role', choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'statue', label: 'Always a statue' },
+        { value: 'guard', label: 'Always the guard' },
+      ],
+    },
+  ],
   controls: [
     { action: 'Move (relative to the camera)', keys: 'WASD or arrows', pad: 'Left stick (speed follows how far you push), or d-pad (full speed, eight directions)', touch: 'Left-half thumb joystick (appears where you touch)' },
     { action: 'Look around (the guard’s flashlight points where you look)', pad: 'Right stick (up looks up)', touch: 'Mouse: drag. Touch: drag anywhere outside the joystick' },

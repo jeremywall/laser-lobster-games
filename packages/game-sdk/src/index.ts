@@ -202,6 +202,11 @@ export interface GameContext {
   /** Players still in this round. Shrinks if someone leaves. */
   readonly players: readonly Player[];
   /**
+   * The id of the host who started this round. They aren't always first in `players`, and it stays
+   * the same all round, even if they leave or someone else becomes the lobby's host.
+   */
+  readonly hostId: string;
+  /**
    * The host's picks for the manifest's `testOptions`, by key. Only valid choices that aren't the
    * default are here, and it's always empty unless the server has test tools turned on.
    */

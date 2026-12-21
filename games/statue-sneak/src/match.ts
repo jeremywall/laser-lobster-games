@@ -5,7 +5,7 @@ import {
   CATCH_POINTS, GRAB_REACH, HOME_REACH, LOOKS, ROUND_SECONDS, SAFE_POINTS, SHOVE_COOLDOWN, SHOVE_REACH, STEAL_POINTS,
   TICK_MS,
 } from './shared.ts';
-import type { Ending, Look, Phase, State } from './shared.ts';
+import type { Ending, Look, Phase, Role, State } from './shared.ts';
 
 // Change these to tune the game. Times are in seconds. The round's length is ROUND_SECONDS in shared.ts.
 /** Everyone stands still while the round's guard is announced. */
@@ -25,6 +25,8 @@ export const WOBBLE_SECONDS = 0.3;
 /** How fast a shove sends a statue sliding, in meters a second, and how quickly it slows. About 2.2 m in all. */
 const SHOVE_SPEED = 11;
 const SLIDE_DRAG = 5;
+/** How many rounds a game has with the "Your role" test option: one in each hall. */
+export const TEST_ROUNDS = rooms.length;
 /** Keep still if a player's browser goes quiet. */
 const INPUT_LASTS = 1.5;
 
@@ -52,7 +54,7 @@ export interface Person {
   /** When they can shove again. */
   shoveReadyAt: number;
   shoved: number;
-  /** A computer player: never the guard. */
+  /** A computer player: never the guard, unless the host's test option is "Always a statue". */
   bot: boolean;
   safeUntil: number;
   caught: number;
@@ -73,7 +75,7 @@ function shuffle<T>(list: T[], random: () => number): T[] {
 export class Match {
   phase: Phase = 'ready';
   players: Person[];
-  /** Who guards, in turn. Each player once. */
+  /** The people who guard, in turn: each once, or round and round with the test option. */
   order: string[];
   /** Everyone who has had (or is having) their turn as the guard. */
   guarded = new Set<string>();
@@ -97,8 +99,20 @@ export class Match {
   finished = false;
   phaseEnds = 0;
 
-  /** `bots` are the computer players among `ids`. They're statues every round, and never guard. */
-  constructor(ids: string[], random: () => number = Math.random, bots: Iterable<string> = []) {
+  /** The "Your role" test option, and the host it's about. */
+  private readonly role: Role;
+  private readonly hostId: string;
+
+  /**
+   * `bots` are the computer players among `ids`. They're statues every round and never guard,
+   * unless `test` makes the host always a statue.
+   */
+  constructor(
+    ids: string[], random: () => number = Math.random, bots: Iterable<string> = [],
+    test: { role: Role; hostId: string } = { role: 'normal', hostId: '' },
+  ) {
+    this.role = test.role;
+    this.hostId = test.hostId;
     const isBot = new Set(bots);
     this.players = ids.map((id, i): Person => ({
       id, x: 0, z: 0, yaw: 0, pedestal: i % rooms[0]!.pedestals.length,
@@ -207,6 +221,7 @@ export class Match {
 
   /** How many rounds the game will have: those played so far, and one for each player still to guard. */
   rounds(): number {
+    if (this.role !== 'normal') return TEST_ROUNDS;
     return this.round + this.order.filter((id) => !this.guarded.has(id)).length;
   }
 
@@ -220,8 +235,21 @@ export class Match {
 
   // --- Rounds ---
 
+  /** Who guards the next round, or undefined when the game is over. */
+  private nextGuard(): string | undefined {
+    if (this.role === 'normal') return this.order.find((id) => !this.guarded.has(id));
+    if (this.round >= TEST_ROUNDS) return undefined;
+    if (this.role === 'guard' && this.find(this.hostId)) return this.hostId;
+    const bot = this.role === 'statue' ? this.players.find((p) => p.bot) : undefined;
+    if (bot) return bot.id;
+    // The other people take turns, also if a host who always guards has left.
+    const next = this.order.find((id) => id !== this.hostId);
+    if (next !== undefined) this.order = [...this.order.filter((id) => id !== next), next];
+    return next;
+  }
+
   private startRound(): void {
-    const next = this.order.find((id) => !this.guarded.has(id));
+    const next = this.nextGuard();
     if (next === undefined) {
       this.endGame();
       return;
