@@ -267,6 +267,7 @@ Done once, by the repo owner:
 | Nightly sweep | 09:17 UTC | `harness.yml` |
 | `@claude` job timeout | 60 min | `claude.yml` |
 | `@claude` turn cap | 100 | `claude.yml` |
+| `@claude` model | `claude-opus-5-6` (the harness default) | `claude.yml` |
 
 ## Limits and known issues
 

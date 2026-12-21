@@ -68,7 +68,9 @@ jobs:
           # repository anyone can comment on a pull request. See docs/HARNESS.md.
           include_comments_by_actor: "${{ github.repository_owner }},claude[bot],github-actions[bot]"
           # No helper agents: the run ends when Claude's turn does, so their work would be lost.
+          # The same Opus that harness.yml uses by default (pick-issue.sh); keep the two in step.
           claude_args: |
+            --model claude-opus-5-6
             --max-turns 100
             --disallowedTools "Agent"
             --allowedTools "Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm build)"
