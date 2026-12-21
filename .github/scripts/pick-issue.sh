@@ -41,9 +41,9 @@ echo "branch=harness/issue-$number" >> "$GITHUB_OUTPUT"
 labels=$(gh issue view "$number" --json labels --jq '[.labels[].name] | join(",")')
 case ",$labels," in
   *,model:fable,*) model=claude-fable-5-2 ;;
-  *,model:opus,*) model=claude-opus-5-5 ;;
+  *,model:opus,*) model=claude-opus-5-6 ;;
   *,model:sonnet,*) model=claude-sonnet-5-5 ;;
-  *) model=claude-opus-5-5 ;;
+  *) model=claude-opus-5-6 ;;
 esac
 echo "Using $model for #$number ($labels)."
 echo "model=$model" >> "$GITHUB_OUTPUT"
