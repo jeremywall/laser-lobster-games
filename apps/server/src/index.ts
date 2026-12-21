@@ -34,13 +34,16 @@ const MAX_WAITING_BYTES = 1_000_000;
  */
 const ice = cloudflareIce({ keyId: process.env.TURN_KEY_ID, token: process.env.TURN_KEY_API_TOKEN });
 
-const hub = new Hub(games, { testTools: TEST_TOOLS, ice });
-
 /** The built website. In development Vite serves it instead, and this folder is absent. */
 const WEB_DIST = process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
 const serveWeb = existsSync(WEB_DIST) ? staticHandler(WEB_DIST) : null;
+const STAMP = readBuildStamp(WEB_DIST);
+
+// Every welcome carries the build, so a page left open from before a deploy notices it's out of date.
+const hub = new Hub(games, { testTools: TEST_TOOLS, ice, build: STAMP.build });
+
 /** The platform version, build, environment and every game's version. */
-const VERSION = JSON.stringify(versionInfo(readBuildStamp(WEB_DIST), offeredGames(games, TEST_TOOLS), TEST_TOOLS, ice !== null));
+const VERSION = JSON.stringify(versionInfo(STAMP, offeredGames(games, TEST_TOOLS), TEST_TOOLS, ice !== null));
 
 /** The kid designer's ideas not built yet, from GitHub, kept for an hour. Built games are left out. */
 const comingSoon = new ComingSoonShelf(githubIssues(COMING_SOON_REPO), games.flatMap((g) => [g.manifest.name, g.manifest.id]));

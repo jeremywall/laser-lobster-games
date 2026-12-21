@@ -585,3 +585,12 @@ html.using-pad .sand :focus, html.using-pad .toast :focus { outline-color: var(-
   .about-card { padding: 8px 8px 12px; font-size: 0.95rem; }
 }
 html.using-pad .kid-banner :focus { outline-color: var(--ink); box-shadow: 0 0 0 12px #04182a33; }
+
+/* "A new version is ready": shown at the top in a lobby (never over a game) after a deploy. */
+.update-banner {
+  position: fixed; top: 12px; left: 50%; translate: -50% 0; z-index: 11; width: max-content; max-width: calc(100% - 24px);
+  display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; border-radius: 14px;
+  background: var(--foam); color: var(--ink); font-weight: 800; box-shadow: 0 6px 24px #0007;
+}
+.update-banner :focus-visible { outline-color: var(--ink); }
+html.using-pad .update-banner :focus { outline-color: var(--ink); box-shadow: 0 0 0 12px #04182a33; }

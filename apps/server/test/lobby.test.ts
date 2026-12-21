@@ -300,6 +300,17 @@ test('messages from browsers are checked', () => {
   }
 });
 
+test('every welcome, joining or coming back, says which build the server is', () => {
+  assert.equal(host().me.build, 'dev');
+  hub = new Hub([testGame], { build: 'abc1234' });
+  const a = host();
+  assert.equal(a.me.build, 'abc1234');
+  const b = join(a.lobby.code);
+  assert.equal(b.me.build, 'abc1234');
+  const back = new Friend().do({ type: 'resume', code: a.lobby.code, token: b.me.token });
+  assert.equal(back.me.build, 'abc1234');
+});
+
 test('test options reach the game only when the server has test tools on', () => {
   const sent = { boss: 'always', sneaky: 'yes' };
   const a = host();

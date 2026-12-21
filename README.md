@@ -221,6 +221,25 @@ A game's version is in its details panel and beside its name while playing. The 
   "environment": "beta", "games": { "bubble-zap": "1.0.0" }, "testTools": false, "turn": false }
 ```
 
+### After a deploy
+
+A page opened before a deploy notices it's out of date, so it doesn't keep running old code
+against the new server. The server sends its build in every `welcome` (connecting or reconnecting
+to a lobby), and the page fetches `/version` when it comes back to the front (unlocking a phone,
+switching back to the tab), at most every 5 minutes. If the build differs from the page's own,
+and neither is `dev`:
+
+- **On the home page or the About page** (not in a lobby) it reloads quietly, unless a toast
+  is showing; then it shows the banner instead.
+- **In a lobby** a banner at the top says "✨ A new version is ready. [Reload]". The lobby seat is
+  saved in `sessionStorage`, so the player comes straight back to the same lobby.
+- **During a game** nothing interrupts; the banner shows when the game ends.
+
+A quiet reload that still gets the old build (a cache) waits at least a minute before another
+(the last reload's time is in `sessionStorage`), and keeps the banner instead. `index.html` and
+everything outside `/assets` is served with `Cache-Control: no-cache`; Vite's hashed files in
+`/assets` are cached for good. The checks are in `apps/web/src/update.ts` and `fresh.ts`.
+
 ## Deploy
 
 The `Dockerfile` builds the website and runs the server, which serves the site, `/ws`,

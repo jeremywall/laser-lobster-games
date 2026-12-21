@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { RUDE_NAME } from '@lobster/protocol';
 import type { ClientMessage, ErrorCode, ServerMessage, LobbySnapshot, VoiceIceServer, VoiceSignal } from '@lobster/protocol';
+import { noticeServerBuild } from './update.ts';
 
 /** Keeps one live link to the lobby server and holds the latest state. */
 
@@ -95,6 +96,7 @@ function receive(message: ServerMessage) {
     case 'welcome':
       retries = 0;
       saveSeat({ code: message.code, token: message.token });
+      noticeServerBuild(message.build); // A deploy since this page loaded? App.tsx shows the banner.
       return set({ link: 'on', you: message.you, notice: null });
     case 'lobby': {
       const { lobby } = message;

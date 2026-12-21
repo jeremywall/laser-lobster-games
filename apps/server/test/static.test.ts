@@ -29,6 +29,10 @@ test('serves files, falls back to index.html, and stays inside the folder', asyn
     assert.equal(await about.text(), '<p>home</p>');
     const js = await fetch(base + '/assets/a.js');
     assert.equal(js.headers.get('content-type'), 'text/javascript; charset=utf-8');
+    // A reload after a deploy must get the new page, which names the new hashed files.
+    assert.equal(home.headers.get('cache-control'), 'no-cache');
+    assert.equal(about.headers.get('cache-control'), 'no-cache');
+    assert.equal(js.headers.get('cache-control'), 'public, max-age=31536000, immutable');
     assert.equal((await fetch(base + '/missing.js')).status, 404);
     for (const p of ['/../secret.txt', '/%2e%2e/secret.txt', '/..%2fsecret.txt']) {
       const res = await fetch(base + p);
