@@ -1,7 +1,8 @@
 # Laser Lobster Games
 
-Multiplayer browser games for friends and family on home Wi-Fi. See README.md for how to run
-it and what's where.
+Multiplayer browser games for friends and family, played in private lobbies over the internet
+(play.laserlobster.com, with beta.laserlobster.com for testing) or on home Wi-Fi. See README.md
+for how to run it and what's where.
 
 ## Spelling
 
@@ -43,9 +44,11 @@ graphics differ.
   only one: gameplay, rules, events, weapons, bots, controls, the HUD, sounds and test options.
   Bump both versions, and update both `DESIGN.md` files.
 - **Gameplay files stay identical** (`match.ts`, `shared.ts`, `bot.ts`, `physics.ts`, the
-  events' own files and their tests): copy them across. Graphics (`models.ts`, `client.ts`,
-  `world.ts`, `quality.ts`, `finish.ts`, `engine.ts`, `pipeline.ts`) is written each game's own
-  way.
+  events' own files, and tests that don't use a graphics engine): copy them across. Graphics
+  (`models.ts`, `client.ts`, `world.ts`, `night.ts`, `textures.ts`, `quality.ts`, `finish.ts`,
+  `engine.ts`, `pipeline.ts`) is written each game's own way.
+- **`controls.ts` and `gamepad.ts`** differ only by Bonk Royale's Quality button. Make the same
+  change in both instead of copying the file.
 - **Graphics-only changes** (how one game looks or how fast it draws) can be made to one game.
 
 ## Versions
@@ -63,8 +66,10 @@ there. Every pull request bumps what it changes, in the same change:
 
 ## Work comes from issues
 
-Every change starts as a GitHub issue, and Claude works it in GitHub Actions. How that runs is
-in `docs/HARNESS.md`; keep that file in sync when you change the harness workflows.
+Changes start as a GitHub issue, and Claude works it in GitHub Actions. The exception is files in
+`.github/workflows/`, which the harness can't push: change those from a local Claude Code session
+and open a pull request. How the harness runs is in `docs/HARNESS.md`; keep that file in sync when
+you change the harness workflows.
 
 - **Kinds of work:** `ticket:bug`, `ticket:new-game` (titled `Game: <name>`),
   `ticket:feature` and `ticket:harness` (changes to the harness itself). Issues hold games not
