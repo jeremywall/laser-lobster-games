@@ -335,17 +335,24 @@ once. The touch buttons show on touch screens, or on anything once a finger is u
 
 ## Voice chat (beta)
 
-Beta site only (test tools on). Voice works in the lobby and keeps playing during games; its
-controls are on the lobby page. From `apps/web/src/VoiceControls.tsx` and `voice.ts`.
+Beta site only (test tools on). Voice works in the lobby and keeps playing during games. From
+`apps/web/src/VoiceControls.tsx`, `GameStage.tsx` and `voice.ts`.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Turn voice chat on or off for the lobby (host) | — | — | "🎙️ Voice chat: on/off" at the top of the lobby |
-| Turn your mic on or off | M (not while typing in a text box) | — | "🎙️ Mic off / Mic on" at the top of the lobby |
-| Mute a player just for you | — | — | 🔇 by their name |
-| Mute a player for everyone, or allow their mic again (host) | — | — | "Mute for all" / "Allow mic" by their name |
+| Turn your mic on or off | M (not while typing in a text box), in the lobby and in every game | — | Lobby: "🎙️ Mic off / Mic on" at the top. Games: 🎙️ in the top bar, above the game |
+| Mute a player just for you | — | — | Lobby: 🔇 by their name. Games: tap their name in the top bar's talking list (games that show talkers by their own names, like Bubble Zap, leave muting to the lobby) |
+| Mute a player for everyone, or allow their mic again (host) | — | — | "Mute for all" / "Allow mic" by their name in the lobby |
 
 - Voice is off for a new lobby until the host turns it on. Then everyone hears the others, and
   each player's mic stays off until they turn it on, including after a reconnect or reload.
+- In games the voice controls are in the top bar with the sound and Leave buttons, above the
+  game, so they never cover a game's own buttons on desktop or touch. The mic button turns red
+  and reads "🎙️ Mic on" while your mic is live (just the red 🎙️ on a phone). They only show
+  when the host has voice on.
+- **M in games:** no game puts anything on M, so M is the mic in every game. A game whose
+  `controls` list M would get no mic key (the mic button still works); a test in
+  `apps/web/test/gameVoice.test.ts` flags it so it's noted here.
 - There's no controller button for voice, but the lobby's buttons can be pressed with ✕ (A)
   like any other.

@@ -106,6 +106,17 @@ keeps their mic off until the host allows it. A 🎧 by a name means they can he
 mic is on, and 🗣️ that they're talking; "🎙️ Your mic is on" shows while yours is live. Voice keeps
 playing during games. Keys and buttons are in `docs/CONTROLS.md`.
 
+- **In games:** the top bar (above the game, so it never covers a game's own buttons) gets a 🎙️
+  mic button, which turns red and glows, reading "🎙️ Mic on", while your mic is live (on a phone
+  just the red 🎙️). M works there too, unless the game puts something on M (none does; a test
+  checks the manifests' `controls`). Who's talking shows by name: a game can show it by its own
+  name tags or scoreboard with `ctx.voice.onSpeaking` (`packages/game-sdk`; Bubble Zap does), and
+  for any game that doesn't, the top bar lists who's talking ("🗣️ Sam"). Tapping a name there
+  mutes them just for you (🔇), and tapping again unmutes. The bar stays one line, so the game's
+  size never changes as people talk. With voice off, or on prod, games look just as before.
+  Code: `GameStage.tsx`, `gameVoice.ts` (tested in `apps/web/test/gameVoice.test.ts`) and
+  `VoiceControls.tsx`.
+
 - **How it works:** WebRTC, browser to browser, as a full mesh (up to 7 connections each). Audio
   never goes through our server, and nothing is recorded or stored. The lobby's WebSocket only
   relays the setup messages (offer, answer, ICE candidates: `voiceSignal` in `packages/protocol`),
@@ -164,6 +175,9 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
 10. Fill in `controls` in `manifest.ts`, one entry per thing you can do, with the
     same wording as `docs/CONTROLS.md`. The game's details panel shows them, a tab each for
     the controller, keyboard and touch.
+11. If the game shows players' names, such as on name tags or a scoreboard, put a 🗣️ by
+    whoever's talking in voice chat with `voice.onSpeaking` (see Bubble Zap). Without it, the top
+    bar lists who's talking instead. Leave M free if you can: it's the mic key.
 
 **Game options.** A game can let the host pick settings before it starts, such as Basketball's
 team size, by listing `options` in its manifest (`packages/game-sdk`). They're the same shape as
