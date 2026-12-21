@@ -152,6 +152,7 @@ The repository is public, so GitHub's branch protection is on (Settings → Bran
 It merges with the workflow's own `GITHUB_TOKEN`, and a merge made that way starts no other
 workflows and doesn't close the issues the pull request links. So it also closes those issues
 (with a "Closed by #n" comment), clears their `harness:` labels, as `harness-cleanup.yml` would, and
+closes any parent issue whose sub-issues are now all closed (see "Parent issues"), and
 starts `release-pr.yml` itself. The merge doesn't start a harness run, which the Claude action would
 refuse as started by a workflow; the waiting run in the queue (see "The queue") starts instead.
 
@@ -183,7 +184,22 @@ itself. There's no plans folder to keep in sync.
   `harness:ready`.
 - **Split big plans into stages.** One run makes one pull request, so a big game is better as a
   parent issue with GitHub sub-issues: a playable core first, then bots, then polish. Mark each
-  stage ready in order. The parent closes when the last stage is done.
+  stage ready in order. The parent closes itself when its last sub-issue closes (see "Parent
+  issues" below).
+
+### Parent issues
+
+When the last open sub-issue of a parent closes, the parent closes too, as completed, with a
+comment listing its stages ("All its stages are done: #357, #358, #359."). Its `planning` and
+`harness:` labels come off. If that parent is itself a sub-issue, its own parent is checked the
+same way. A parent written by someone without write access is left alone.
+
+`.github/scripts/close-parents.sh` does this. Two workflows run it:
+
+- **`harness-automerge.yml`,** for the issues it closes after merging. Those closes use the
+  workflow's token, which starts no other workflows.
+- **`harness-parents.yml`,** on every closed issue, for issues closed by a person or by a pull
+  request a person merged.
 
 ## Labels
 
@@ -215,9 +231,11 @@ merging, keeps its label.
 | `.github/workflows/claude.yml` | Answers `@claude` comments on pull requests |
 | `.github/workflows/harness-automerge.yml` | Merges harness pull requests into `main` once checks pass |
 | `.github/workflows/harness-cleanup.yml` | Removes the `harness:` label from issues a merged pull request closes |
+| `.github/workflows/harness-parents.yml` | Closes a parent issue when its last sub-issue is closed by a person |
 | `.github/workflows/release-pr.yml` | Keeps the "Release to prod" pull request open and up to date |
 | `.github/workflows/release-tag.yml` | Tags each release and makes its GitHub Release |
 | `.github/scripts/pick-issue.sh` | Picks the next ready issue and its model; `harness.yml` fetches it from `main` at the start of each run |
+| `.github/scripts/close-parents.sh` | Closes a parent issue once all its sub-issues are closed; `harness-automerge.yml` and `harness-parents.yml` fetch it from `main` |
 | `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
 | `CLAUDE.md` | Project rules Claude follows on every run |

@@ -12,7 +12,9 @@
 #
 # A merge made with the workflow's GITHUB_TOKEN starts no other workflows and doesn't close the
 # issues the pull request links ("Closes #n"). So this one also closes those issues, clears
-# their harness: labels as harness-cleanup.yml would, and starts release-pr.yml.
+# their harness: labels as harness-cleanup.yml would, closes any parent issue whose sub-issues are
+# now all closed (.github/scripts/close-parents.sh, as harness-parents.yml would), and starts
+# release-pr.yml.
 
 name: Harness auto-merge
 
@@ -85,6 +87,7 @@ jobs:
           echo "number=$number" >> "$GITHUB_OUTPUT"
 
       - name: Close the issues it links and clear their harness labels
+        id: close
         if: steps.merge.outputs.number
         env:
           PR: ${{ steps.merge.outputs.number }}
@@ -102,6 +105,20 @@ jobs:
               echo "#$number: closed"
             fi
           done
+          echo "issues=$(echo $issues)" >> "$GITHUB_OUTPUT"
+
+      # Closes made with the workflow's token start no other workflows, so harness-parents.yml
+      # won't see them. Run its script here: a parent whose sub-issues are now all closed closes
+      # too. A failure here doesn't undo the merge, or stop the release pull request updating.
+      - name: Close parent issues whose stages are all done
+        if: steps.close.outputs.issues
+        continue-on-error: true
+        env:
+          ISSUES: ${{ steps.close.outputs.issues }}
+        run: |
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GH_REPO/contents/.github/scripts/close-parents.sh?ref=main" > "$RUNNER_TEMP/close-parents.sh"
+          bash "$RUNNER_TEMP/close-parents.sh" $ISSUES
 
       - name: Update the release pull request
         if: steps.merge.outputs.number
