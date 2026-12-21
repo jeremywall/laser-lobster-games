@@ -42,7 +42,7 @@ The game's details panel on the site lists these controls too, from `controls` i
 - **Mouse or touch:** press a bubble. It zaps on pointer-down, not on release, so it feels quick.
 - **Keyboard:** Tab to a bubble and press Enter or Space. Each bubble is a real button.
 
-## Voice chat (beta)
+## Voice chat
 
 When the host has voice chat on, a 🗣️ pops up on the top-left corner of a player's score chip
 while they talk (gently pulsing, and still with `prefers-reduced-motion`). It's a badge over the corner, so

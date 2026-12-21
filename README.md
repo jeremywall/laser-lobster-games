@@ -95,9 +95,10 @@ Which buttons do what in each game is in `docs/CONTROLS.md`.
 - Known issue: the lobby code can't be typed with the controller alone (no letter picker yet).
   An invite link fills it in.
 
-## Voice chat (beta only)
+## Voice chat
 
-On the beta site (`TEST_TOOLS=1`) friends in a lobby can talk. The host turns it on with
+Friends in a lobby can talk, on prod and beta alike (the Railway variable `VOICE=0` switches it
+off; see "Server settings"). The host turns it on with
 "🎙️ Voice chat: on/off" (off for a new lobby, and turning it off ends everyone's voice). Then
 everyone hears the others, and each player turns on their own mic with the mic button or M; no
 mic is ever on by default, even after a reconnect or reload. A player can switch on
@@ -105,7 +106,10 @@ mic is ever on by default, even after a reconnect or reload. A player can switch
 or "🗣️ Hold to talk" (in the lobby and in a game's top bar), and the "Mic on" light only shows
 then. While anyone else is talking, game sounds duck to 60% of their volume (`setDucked` in
 `apps/web/src/audio.ts`) and come back smoothly after. The first time voice comes on, the lobby
-shows a tip once ("Playing in the same room? Use headphones, or only one person turns on voice."). Anyone can mute a player just for
+shows a tip once ("Playing in the same room? Use headphones, or only one person turns on voice.").
+The first time a player turns on their mic, the lobby shows a privacy note once ("Voice isn't
+recorded. It goes straight between players' browsers, or through Cloudflare's relay, and others in
+the call can see your network address."); both are remembered on the device (`localStorage`). Anyone can mute a player just for
 themselves (🔇 by their name), and the host can mute a player for everyone ("Mute for all"), which
 keeps their mic off until the host allows it. A 🎧 by a name means they can hear, 🎙️ that their
 mic is on, and 🗣️ that they're talking; "🎙️ Your mic is on" shows while yours is live. Voice keeps
@@ -119,10 +123,15 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
   name tags or scoreboard with `ctx.voice.onSpeaking` (`packages/game-sdk`; Bubble Zap does), and
   for any game that doesn't, the top bar lists who's talking ("🗣️ Sam"). Tapping a name there
   mutes them just for you (🔇), and tapping again unmutes. The bar stays one line, so the game's
-  size never changes as people talk. With voice off, or on prod, games look just as before.
+  size never changes as people talk. With voice off, games look just as before.
   Code: `GameStage.tsx`, `gameVoice.ts` (tested in `apps/web/test/gameVoice.test.ts`) and
   `VoiceControls.tsx`.
 
+- **At most 8 in a call** (`MAX_VOICE` in `packages/protocol`), since the full mesh gets heavy
+  past that. A player who turns voice on while 8 are in waits, sees "Voice is full (8 players).
+  You'll join when a spot opens." (and the in-game mic button says so too), and joins by
+  themselves when someone leaves the call, first come first (the lobby's `voice.waiting`). A
+  lobby holds 8 players today, so the cap only matters if lobbies get bigger.
 - **How it works:** WebRTC, browser to browser, as a full mesh (up to 7 connections each). Audio
   never goes through our server, and nothing is recorded or stored. The lobby's WebSocket only
   relays the setup messages (offer, answer, ICE candidates: `voiceSignal` in `packages/protocol`),
@@ -134,8 +143,9 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
   ⚠️, and a game's top bar shows "⚠️ Sam" (tap to try again); everything else keeps working. A
   connection that worked and then drops is set up again once by itself (the player who made the
   first offer makes a new one) before it's reported.
-- **The TURN relay (Cloudflare):** set two Railway variables in the **beta** environment, from a
-  Cloudflare Realtime TURN key: `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. The server uses them to
+- **The TURN relay (Cloudflare):** set two Railway variables in each environment, from a
+  Cloudflare Realtime TURN key: `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. Prod and beta each have
+  their own key; it's never in the repo or an issue. After setting them, deploy. The server uses them to
   ask Cloudflare for short-lived (12-hour) TURN logins, and sends them only over the lobby
   connection (`voiceIce`), only to a player turning voice on in a lobby whose host has it on, and
   before any setup message. Each player's logins are fetched at most once a minute (in between
@@ -152,8 +162,9 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
 - **The mic** is asked for with echo cancellation, noise suppression and auto gain on. If the
   browser says no, the lobby says "Your browser said no to the mic. You can still listen." and
   doesn't ask again until the page reloads. Mics need an https page (or localhost).
-- **On prod** there's no voice at all: the lobby's `voice` is `null` and the server ignores every
-  voice message.
+- **The off switch:** with the Railway variable `VOICE=0`, there's no voice at all: the lobby's
+  `voice` is `null` (so the browser shows no voice controls), the server ignores every voice
+  message, and `/version` says `"voice": false`. Unset or anything else, voice is on.
 - **Where:** `apps/web/src/voice.ts` (connections, mic, talking lights), `VoiceControls.tsx` (the
   buttons and lights), and the `Voice chat` part of `apps/server/src/lobby.ts`. Tests are in
   `apps/server/test/voice.test.ts`.
@@ -203,7 +214,7 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 ## Keeping it safe for kids
 
 - No accounts, emails, text chat, or public list of lobbies. A code is the only way in.
-- Voice chat is beta only, off until the host turns it on, and every mic is off until its player
+- Voice chat is off until the host turns it on, at most 8 are in a call, and every mic is off until its player
   turns it on. Nothing is recorded, and audio never goes through our server.
 - Wrong codes are rate limited, and hosts can lock a lobby or remove a player.
 - Rude nicknames are refused, by the home page and again by the server (`'rude-name'`), with
@@ -223,8 +234,9 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 | `ALLOWED_ORIGINS` | same site only | e.g. `https://laserlobster.com` |
 | `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` |
 | `TEST_TOOLS` | off | `1` only on beta: hosts see games' 🧪 test options, such as forcing events |
-| `TURN_KEY_ID` | unset | Beta only: the Cloudflare TURN key's ID, for voice chat's relay. Unset means STUN only |
-| `TURN_KEY_API_TOKEN` | unset | Beta only: that key's API token. A secret: never put it in code, logs or the browser |
+| `VOICE` | on | `0` switches voice chat off: no voice controls, voice messages refused, `/version` says `"voice": false` |
+| `TURN_KEY_ID` | unset | The Cloudflare TURN key's ID, for voice chat's relay (prod and beta each have their own). Unset means STUN only |
+| `TURN_KEY_API_TOKEN` | unset | That key's API token. A secret: never put it in code, logs or the browser |
 | `COMING_SOON_REPO` | `jeremywall/laser-lobster-games` | The GitHub repo whose owner's open `ticket:new-game` issues fill the About page's Coming Soon |
 
 ## Versions
@@ -298,7 +310,8 @@ On Railway, set these variables (it assigns `PORT` itself, and the server uses i
 | `HOST` | `0.0.0.0` (the image already sets it) |
 | `ALLOWED_ORIGINS` | the site's https address, e.g. `https://laserlobster.com` |
 | `TRUST_PROXY` | `1` (Railway's proxy sets `X-Forwarded-For`) |
-| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | beta only: a Cloudflare TURN key, for voice chat's relay (see "Voice chat (beta only)") |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | a Cloudflare TURN key, for voice chat's relay; prod and beta each have their own (see "Voice chat") |
+| `VOICE` | leave unset; `0` switches voice chat off (see "Voice chat") |
 
 ### Test options on beta
 
