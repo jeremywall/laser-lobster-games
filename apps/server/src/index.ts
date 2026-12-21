@@ -10,6 +10,7 @@ import { ComingSoonShelf, DEFAULT_REPO, githubIssues } from './comingSoon.ts';
 import { games } from './games.ts';
 import { Hub } from './hub.ts';
 import { staticHandler } from './static.ts';
+import { cloudflareIce } from './turn.ts';
 import type { Session } from './hub.ts';
 import { readBuildStamp, versionInfo } from './version.ts';
 
@@ -27,13 +28,22 @@ const COMING_SOON_REPO = process.env.COMING_SOON_REPO?.trim() || DEFAULT_REPO;
 const MAX_MESSAGES_PER_SECOND = 40;
 const MAX_WAITING_BYTES = 1_000_000;
 
-const hub = new Hub(games, { testTools: TEST_TOOLS });
+/**
+ * Voice chat's TURN relay (Cloudflare), from the Railway variables TURN_KEY_ID and
+ * TURN_KEY_API_TOKEN. Without them voice uses STUN only. The token stays on this server.
+ */
+const ice = cloudflareIce({ keyId: process.env.TURN_KEY_ID, token: process.env.TURN_KEY_API_TOKEN });
 
 /** The built website. In development Vite serves it instead, and this folder is absent. */
 const WEB_DIST = process.env.WEB_DIST ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
 const serveWeb = existsSync(WEB_DIST) ? staticHandler(WEB_DIST) : null;
+const STAMP = readBuildStamp(WEB_DIST);
+
+// Every welcome carries the build, so a page left open from before a deploy notices it's out of date.
+const hub = new Hub(games, { testTools: TEST_TOOLS, ice, build: STAMP.build });
+
 /** The platform version, build, environment and every game's version. */
-const VERSION = JSON.stringify(versionInfo(readBuildStamp(WEB_DIST), offeredGames(games, TEST_TOOLS), TEST_TOOLS));
+const VERSION = JSON.stringify(versionInfo(STAMP, offeredGames(games, TEST_TOOLS), TEST_TOOLS, ice !== null));
 
 /** The kid designer's ideas not built yet, from GitHub, kept for an hour. Built games are left out. */
 const comingSoon = new ComingSoonShelf(githubIssues(COMING_SOON_REPO), games.flatMap((g) => [g.manifest.name, g.manifest.id]));
@@ -53,7 +63,8 @@ const http = createServer((req, res) => {
     res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
   }
 });
-const wss = new WebSocketServer({ noServer: true, maxPayload: 4_096 });
+// Room for a voice chat offer (its SDP is a few kilobytes) as well as everything else.
+const wss = new WebSocketServer({ noServer: true, maxPayload: 16_384 });
 
 /** Stops other websites from opening connections with our players' browsers. */
 function isAllowedOrigin(req: IncomingMessage): boolean {

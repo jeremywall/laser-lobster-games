@@ -73,6 +73,10 @@ in `docs/HARNESS.md`; keep that file in sync when you change the harness workflo
 - **Pull requests:** one per issue, ending with `Closes #<number>`. Bump versions as in
   "Versions" above, and say in the pull request which versions changed.
 - **Unclear tickets:** ask on the issue instead of guessing at anything a player would notice.
+- **Planning issues** (`planning` label; see `docs/HARNESS.md`): the issue body is the plan. When
+  the body and an older comment disagree, the body wins. Plans change by editing the body, not
+  through comments. When helping plan one, write each decision into the body's Decided section
+  and take it off Open questions.
 - **Never merge** a pull request or push to `main` yourself. `harness-automerge.yml` merges
   harness pull requests into `main` once checks pass, and a person releases to prod.
 
@@ -84,6 +88,10 @@ and the `Dockerfile`, pnpm in the root `packageManager`, and GitHub Actions to c
 the version in a comment. Don't loosen any of these. When adding a dependency, use an exact
 version, and use the same version as any other package in the repo that already has it. Dependabot (`.github/dependabot.yml`) opens weekly pull requests for new versions,
 labeled `dependencies`; a person reviews and merges them.
+
+The Node major in `.nvmrc`, the `Dockerfile` and `@types/node` (root `package.json`) always
+match. Moving to a new Node major changes all three in one pull request; Dependabot ignores
+major updates to the Node image and to `@types/node` for that reason.
 
 ## Game servers
 

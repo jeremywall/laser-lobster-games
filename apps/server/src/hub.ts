@@ -1,11 +1,12 @@
 import { offeredGames } from '@lobster/game-sdk';
 import type { ServerGame } from '@lobster/game-sdk';
-import { cleanCode, cleanName } from '@lobster/protocol';
+import { cleanCode, cleanName, nameProblem } from '@lobster/protocol';
 import type { ClientMessage, ErrorCode } from '@lobster/protocol';
 import { makeCode } from './codes.ts';
 import { Limiter } from './limiter.ts';
 import { Lobby } from './lobby.ts';
 import type { Conn } from './lobby.ts';
+import type { IceSource } from './turn.ts';
 
 const MAX_LOBBIES = 2_000;
 
@@ -25,11 +26,20 @@ export class Hub {
 
   /** Test tools are on (TEST_TOOLS=1, only on the beta site). */
   readonly testTools: boolean;
+  /** Where voice chat's TURN logins come from, or null for STUN only. */
+  private ice: IceSource | null;
+  /** The commit the server was built from ('dev' locally), sent in every welcome. */
+  private build: string;
 
-  constructor(games: ServerGame[], { testTools = false }: { testTools?: boolean } = {}) {
+  constructor(
+    games: ServerGame[],
+    { testTools = false, ice = null, build = 'dev' }: { testTools?: boolean; ice?: IceSource | null; build?: string } = {},
+  ) {
+    this.build = build;
     // Test-only games can't be started unless test tools are on.
     this.games = offeredGames(games, testTools);
     this.testTools = testTools;
+    this.ice = ice;
   }
 
   get lobbyCount(): number {
@@ -50,6 +60,8 @@ export class Hub {
 
     if (!session.seat) return;
     const { lobby, playerId } = session.seat;
+    // Voice chat is beta only: with test tools off, the server refuses every voice message.
+    if (message.type.startsWith('voice') && !this.testTools) return;
     switch (message.type) {
       case 'leave':
         return lobby.leave(playerId);
@@ -67,6 +79,14 @@ export class Hub {
         return lobby.endGame(playerId);
       case 'action':
         return lobby.action(playerId, message.round, message.action);
+      case 'voiceSwitch':
+        return lobby.setVoice(playerId, message.on);
+      case 'voiceMe':
+        return lobby.voiceMe(playerId, message.listening, message.mic);
+      case 'voiceMute':
+        return lobby.voiceMute(playerId, message.playerId, message.muted);
+      case 'voiceSignal':
+        return lobby.voiceSignal(playerId, message.to, message.signal);
     }
   }
 
@@ -79,8 +99,11 @@ export class Hub {
     session: Session,
     message: Extract<ClientMessage, { type: 'create' | 'join' }>,
   ): ErrorCode | null {
+    // Every name a player picks comes through here. Resuming keeps the name already accepted.
     const name = cleanName(message.name);
-    if (!name) return 'bad-name';
+    const problem = nameProblem(name);
+    if (problem === 'empty') return 'bad-name';
+    if (problem === 'rude') return 'rude-name';
     const lobby = message.type === 'create'
       ? this.openLobby(session.ip)
       : this.findLobby(session.ip, message.code);
@@ -108,7 +131,7 @@ export class Hub {
     if (this.lobbies.size >= MAX_LOBBIES) return 'server-full';
     this.newLobbies.hit(ip);
     const code = makeCode((c) => this.lobbies.has(c));
-    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code), this.testTools);
+    const lobby = new Lobby(code, this.games, () => this.lobbies.delete(code), this.testTools, this.ice, this.build);
     this.lobbies.set(code, lobby);
     return lobby;
   }

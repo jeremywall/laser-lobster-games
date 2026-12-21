@@ -1,14 +1,27 @@
 /**
- * Keys, mouse, and touch. On a touch screen, dragging on the left half is a
+ * Keys, mouse, touch and game controllers. On a touch screen, dragging on the left half is a
  * joystick that appears under your thumb, and dragging anywhere else looks around.
+ *
+ * Game controllers: see gamepad.ts. They're read once a frame, in `poll`, and their pushes add
+ * to the keys and the thumb joystick.
+ *
+ * Bonk City and Bonk City Hide & Seek share this file: copy any change across.
  */
+import { cap, isActive, newPresses, readPads } from './gamepad.ts';
+import type { PadState } from './gamepad.ts';
 
-/** `act` is the easy-controls button: ride or bonk, whichever makes sense. */
-export type Press = 'jump' | 'bonk' | 'bike' | 'act';
+/** `act` is the easy-controls button: ride or bonk, whichever makes sense. `view` switches 1st and 3rd person. */
+export type Press = 'jump' | 'bonk' | 'bike' | 'act' | 'view';
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
   readonly stick: [number, number];
+  /** A controller's right stick: [right, down], -1 to 1, never longer than 1. */
+  readonly look: [number, number];
+  /** Whether a controller was used more recently than the keyboard. */
+  readonly pad: boolean;
+  /** Reads the controllers, once a frame. R2 and R1 only bonk if `mayBonk` (Hide & Seek: seekers only). */
+  poll(mayBonk: boolean): void;
   destroy(): void;
 }
 
@@ -37,9 +50,14 @@ export function createControls(
   let thumb: { id: number; x: number; y: number } | null = null;
   let thumbStick: [number, number] = [0, 0];
   let look: { id: number; x: number; y: number; moved: number } | null = null;
+  let padState: PadState = readPads([]);
+  let usingPad = false;
+  /** After the window comes back, buttons already held don't count as new presses. */
+  let wasAway = false;
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    usingPad = false;
     const press = PRESSES[e.code];
     if (e.code in KEYS) {
       held.add(e.code);
@@ -62,6 +80,7 @@ export function createControls(
     held.clear();
     endThumb();
     look = null;
+    padState = readPads([]);
   }
 
   function onPointerDown(e: PointerEvent) {
@@ -116,7 +135,8 @@ export function createControls(
 
   return {
     get stick(): [number, number] {
-      if (thumb) return thumbStick;
+      const [px, py] = padState.move;
+      if (thumb) return cap([thumbStick[0] + px, thumbStick[1] + py]);
       let x = 0;
       let y = 0;
       for (const code of held) {
@@ -126,7 +146,32 @@ export function createControls(
       x = Math.sign(x);
       y = Math.sign(y);
       const length = Math.hypot(x, y) || 1;
-      return [x / length, y / length];
+      return cap([x / length + px, y / length + py]);
+    },
+    get look() {
+      return padState.look;
+    },
+    get pad() {
+      return usingPad;
+    },
+    poll(mayBonk) {
+      // In the background, the controller is someone else's business.
+      if (document.hidden) {
+        padState = readPads([]);
+        wasAway = true;
+        return;
+      }
+      let pads: (Gamepad | null)[] = [];
+      // Browsers only offer controllers to secure (https or localhost) pages; elsewhere this is missing or throws.
+      try { pads = [...(navigator.getGamepads?.() ?? [])]; } catch { /* No controllers here. */ }
+      const before = padState.down;
+      padState = readPads(pads);
+      if (isActive(padState)) usingPad = true;
+      if (wasAway) {
+        wasAway = false;
+        return;
+      }
+      for (const press of newPresses(before, padState.down, mayBonk)) onPress(press);
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);

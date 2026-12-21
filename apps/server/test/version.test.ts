@@ -31,6 +31,9 @@ test('reports the build the website was built with', () => {
   assert.equal(Object.keys(info.games).length, games.length);
   assert.equal(info.testTools, false);
   assert.equal(versionInfo(readBuildStamp(dist), games, true).testTools, true);
+  // Whether TURN is set up, and nothing more.
+  assert.equal(info.turn, false);
+  assert.equal(versionInfo(readBuildStamp(dist), games, true, true).turn, true);
 });
 
 test('every game shows the version in its package.json', () => {

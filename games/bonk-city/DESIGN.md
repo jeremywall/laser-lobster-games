@@ -82,6 +82,32 @@ The game's details panel on the site lists these controls too, from `controls` i
 - **Camera:** it swings round behind you on its own, gently while walking and firmly while
   riding, unless you've just looked around.
 
+### Game controller
+
+Laid out like Bonk City Hide & Seek's and Bonk Royale's, so there's one layout to learn
+(`src/gamepad.ts`). It works with PlayStation, Xbox and Switch Pro controllers in Chrome, read by
+the browser's "standard" layout.
+
+- **Left stick** moves, relative to the camera, and the speed follows how far you push. On a
+  motorcycle it steers, as the move keys do.
+- **D-pad** moves at full speed, in eight directions.
+- **Right stick** looks around, like dragging: up looks up, never inverted. Small pushes turn
+  slowly, with a little speed-up toward the edge.
+- **✕ (A)** jumps. **R2 (RT)** or **R1 (RB)** bonks. **□ (X)** rides a motorcycle or hops off.
+  **△ (Y)** switches 1st and 3rd person, in any phase, as V does.
+- **Easy controls** aren't on the controller: they're a touch setting. The controller has its
+  own ride and bonk buttons, so it doesn't need Enter's ride-or-bonk. With easy controls on, the
+  left stick turns you as the arrow keys do.
+- **Once per press:** each button acts once when it goes down, however long it's held.
+- **Deadzone:** 0.15 on both sticks, so a worn stick doesn't drift.
+- **Joining inputs:** controller pushes add to the keys and the thumb joystick, capped at full
+  speed. With more than one controller plugged in, any of them can drive and press, and their
+  pushes add up the same way.
+- **Help text:** once a controller is used, the hints name its buttons, until a key is pressed.
+- **Only on secure pages:** browsers only offer controllers on https or localhost. On a
+  plain-http LAN address there are none, and the game carries on without them. While the tab is
+  in the background the controller is ignored.
+
 ### Easy controls
 
 These are for younger players on laptops, where dragging on a touchpad is hard. Switch them on
@@ -152,6 +178,9 @@ Some sounds come from elsewhere:
 | `shared.ts` | `MOUNT_REACH` / `BONK_REACH` | 3.2 / 3 |
 | `bot.ts` | `FIRST_BONK` / `BONK_REST` | 18–28 s / 3–7 s |
 | `client.ts` | `EASY_TURN` | 2.2 radians a second (×1.3 when standing still) |
+| `gamepad.ts` | `DEADZONE` / `TRIGGER` | 0.15 of a stick's travel / 0.3 of a trigger's |
+| `gamepad.ts` | `PAD_TURN` / `PAD_TILT` | 3.2 / 1.8 radians a second at full push |
+| `gamepad.ts` | `LOOK_CURVE` | 1.5 (right stick push raised to this power) |
 
 ## How it's built
 
@@ -163,6 +192,15 @@ Some sounds come from elsewhere:
   when it's due, because `setInterval(50)` fires about every 62 ms on Windows and never
   catches up. After a long stall it skips ahead instead of racing through the missed ticks.
 - **Updates:** each tick is sent to everyone, stamped with `at`, the time it was due.
+
+### Controls
+
+- **`controls.ts`** reads keys, mouse, touch and controllers into one stick and a list of
+  presses. `poll` reads the controllers once a frame; Bonk City always lets R2 and R1 bonk.
+- **`gamepad.ts`** turns controllers into plain numbers (moves, looks and new presses), so the
+  tests (`test/gamepad.test.ts`) run it without a browser.
+- **Shared with Hide & Seek:** Bonk City Hide & Seek has the same `controls.ts` and
+  `gamepad.ts`. Games can't import from each other, so copy any change to them across.
 
 ### Your own player
 

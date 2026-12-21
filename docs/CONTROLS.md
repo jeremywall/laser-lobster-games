@@ -40,6 +40,8 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Input Test 2D](#input-test-2d)
 - [Input Test 3D](#input-test-3d)
 
+The site itself, beta only: [Voice chat (beta)](#voice-chat-beta).
+
 ## Basketball
 
 From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up is away from
@@ -213,37 +215,42 @@ controller.
 
 ## Bonk City
 
-Test tools only. From `src/controls.ts` and `src/client.ts`.
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. The controller is
+laid out like Bonk Royale's. On a motorcycle the left stick steers, as the move keys do.
+Controller pushes add to the keys and the thumb joystick, capped at full speed.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
-| Move (relative to the camera) | WASD or arrows | No controller support yet | Left-half thumb joystick (appears where you touch) |
-| Look around | — | No controller support yet | Mouse: drag. Touch: drag anywhere outside the joystick |
-| Ride a motorcycle, or hop off | E | No controller support yet | Ride button |
-| Bonk | F | No controller support yet | Mouse: click. Touch: Bonk! button |
-| Ride or bonk, whichever makes sense | Enter | No controller support yet | The action button (easy controls) |
-| Jump | Space | No controller support yet | Jump button |
-| 1st or 3rd person | V | No controller support yet | "1st/3rd person" button, bottom left |
-| Easy controls on or off | — | No controller support yet | "Easy controls" button, bottom left |
+| Move (relative to the camera) | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Look around | — | Right stick (up looks up) | Mouse: drag. Touch: drag anywhere outside the joystick |
+| Ride a motorcycle, or hop off | E | □ (X) | Ride button |
+| Bonk | F | R2 (RT) or R1 (RB) | Mouse: click. Touch: Bonk! button |
+| Ride or bonk, whichever makes sense | Enter | — | The action button (easy controls) |
+| Jump | Space | ✕ (A) | Jump button |
+| 1st or 3rd person | V | △ (Y) | "1st/3rd person" button, bottom left |
+| Easy controls on or off | — | — | "Easy controls" button, bottom left |
 
 **Easy controls:** left and right turn you and the camera together, and up walks straight ahead.
 One action button (Enter) rides or bonks, and clicks don't bonk.
 
 ## Bonk City Hide & Seek
 
-Test tools only. The same as Bonk City (`src/controls.ts` is the same file), except only seekers
-can bonk: the Bonk button says Tag! and hiders don't see it.
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. The same as Bonk
+City, except only seekers can bonk (the Bonk button says Tag! and hiders don't see it), and it
+works with a game controller, laid out the same way (the two games share `controls.ts` and
+`gamepad.ts`). On a motorcycle the left stick steers, as the move
+keys do. Controller pushes add to the keys and the thumb joystick, capped at full speed.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
-| Move (relative to the camera) | WASD or arrows | No controller support yet | Left-half thumb joystick (appears where you touch) |
-| Look around | — | No controller support yet | Mouse: drag. Touch: drag anywhere outside the joystick |
-| Ride a motorcycle, or hop off | E | No controller support yet | Ride button |
-| Tag (seekers) | F | No controller support yet | Mouse: click. Touch: Tag! button |
-| Ride or tag, whichever makes sense | Enter | No controller support yet | The action button (easy controls) |
-| Jump | Space | No controller support yet | Jump button |
-| 1st or 3rd person | V | No controller support yet | "1st/3rd person" button, bottom left |
-| Easy controls on or off | — | No controller support yet | "Easy controls" button, bottom left |
+| Move (relative to the camera) | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Look around | — | Right stick (up looks up) | Mouse: drag. Touch: drag anywhere outside the joystick |
+| Ride a motorcycle, or hop off | E | □ (X) | Ride button |
+| Tag (seekers) | F | R2 (RT) or R1 (RB) | Mouse: click. Touch: Tag! button |
+| Ride or tag, whichever makes sense | Enter | — | The action button (easy controls) |
+| Jump | Space | ✕ (A) | Jump button |
+| 1st or 3rd person | V | △ (Y) | "1st/3rd person" button, bottom left |
+| Easy controls on or off | — | — | "Easy controls" button, bottom left |
 
 ## Bubble Zap
 
@@ -325,3 +332,20 @@ once. The touch buttons show on touch screens, or on anything once a finger is u
 | Car: brake, then reverse | S or ↓ | L2 (LT) by how far | Left thumb down |
 | Car: handbrake | Space | ○ (B) | 🛑 (hold) |
 | Car: look round | — | Right stick | Mouse, or drag on the right half |
+
+## Voice chat (beta)
+
+Beta site only (test tools on). Voice works in the lobby and keeps playing during games; its
+controls are on the lobby page. From `apps/web/src/VoiceControls.tsx` and `voice.ts`.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Turn voice chat on or off for the lobby (host) | — | — | "🎙️ Voice chat: on/off" at the top of the lobby |
+| Turn your mic on or off | M (not while typing in a text box) | — | "🎙️ Mic off / Mic on" at the top of the lobby |
+| Mute a player just for you | — | — | 🔇 by their name |
+| Mute a player for everyone, or allow their mic again (host) | — | — | "Mute for all" / "Allow mic" by their name |
+
+- Voice is off for a new lobby until the host turns it on. Then everyone hears the others, and
+  each player's mic stays off until they turn it on, including after a reconnect or reload.
+- There's no controller button for voice, but the lobby's buttons can be pressed with ✕ (A)
+  like any other.

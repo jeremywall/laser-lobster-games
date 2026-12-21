@@ -4,7 +4,7 @@ Multiplayer browser games to play with friends in private lobbies.
 
 ## Run it
 
-Needs Node 24 or newer and [pnpm](https://pnpm.io). The servers, the Docker image and CI run the exact Node version in `.nvmrc`.
+Needs Node 26 or newer and [pnpm](https://pnpm.io). The servers, the Docker image and CI run the exact Node version in `.nvmrc`.
 
 ```
 pnpm install
@@ -95,6 +95,49 @@ Which buttons do what in each game is in `docs/CONTROLS.md`.
 - Known issue: the lobby code can't be typed with the controller alone (no letter picker yet).
   An invite link fills it in.
 
+## Voice chat (beta only)
+
+On the beta site (`TEST_TOOLS=1`) friends in a lobby can talk. The host turns it on with
+"🎙️ Voice chat: on/off" (off for a new lobby, and turning it off ends everyone's voice). Then
+everyone hears the others, and each player turns on their own mic with the mic button or M; no
+mic is ever on by default, even after a reconnect or reload. Anyone can mute a player just for
+themselves (🔇 by their name), and the host can mute a player for everyone ("Mute for all"), which
+keeps their mic off until the host allows it. A 🎧 by a name means they can hear, 🎙️ that their
+mic is on, and 🗣️ that they're talking; "🎙️ Your mic is on" shows while yours is live. Voice keeps
+playing during games. Keys and buttons are in `docs/CONTROLS.md`.
+
+- **How it works:** WebRTC, browser to browser, as a full mesh (up to 7 connections each). Audio
+  never goes through our server, and nothing is recorded or stored. The lobby's WebSocket only
+  relays the setup messages (offer, answer, ICE candidates: `voiceSignal` in `packages/protocol`),
+  and only between players in the same lobby who both have voice on. Browsers find each other
+  with the STUN server `stun:stun.cloudflare.com:3478`, and when a firewall blocks a direct path
+  (a Windows PC on a "Public" network, a school laptop, a phone carrier), audio goes through
+  Cloudflare's TURN relay instead. If even that fails, the lobby shows "Voice couldn't reach Sam"
+  and everything else keeps working.
+- **The TURN relay (Cloudflare):** set two Railway variables in the **beta** environment, from a
+  Cloudflare Realtime TURN key: `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. The server uses them to
+  ask Cloudflare for short-lived (12-hour) TURN logins, and sends them only over the lobby
+  connection (`voiceIce`), only to a player turning voice on in a lobby whose host has it on, and
+  before any setup message. Each player's logins are fetched at most once a minute (in between
+  they get the same ones again), and a player still in voice gets new ones after 11 hours,
+  applied without dropping any connection. Without the variables, or when Cloudflare fails or
+  takes over 5 seconds, players get STUN only and the server logs one short line, such as
+  `TURN credentials failed: 503`. The token never reaches a browser, a log or `/version`, which
+  says `"turn": true` when the key is set. Code: `apps/server/src/turn.ts`; tests:
+  `apps/server/test/turn.test.ts`.
+- **Checking the relay:** in the browser console type `localStorage.voiceRelay = '1'`, then turn
+  voice off and on (or reload): that browser then connects through the relay only
+  (`iceTransportPolicy: 'relay'`), so hearing each other proves TURN works. Undo it with
+  `localStorage.removeItem('voiceRelay')`.
+- **The mic** is asked for with echo cancellation, noise suppression and auto gain on. If the
+  browser says no, the lobby says "Your browser said no to the mic. You can still listen." and
+  doesn't ask again until the page reloads. Mics need an https page (or localhost).
+- **On prod** there's no voice at all: the lobby's `voice` is `null` and the server ignores every
+  voice message.
+- **Where:** `apps/web/src/voice.ts` (connections, mic, talking lights), `VoiceControls.tsx` (the
+  buttons and lights), and the `Voice chat` part of `apps/server/src/lobby.ts`. Tests are in
+  `apps/server/test/voice.test.ts`.
+
 ## Add a game
 
 1. Copy `games/bubble-zap`, then change the name in `package.json` (and set its
@@ -136,8 +179,15 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 
 ## Keeping it safe for kids
 
-- No accounts, emails, chat, or public list of lobbies. A code is the only way in.
+- No accounts, emails, text chat, or public list of lobbies. A code is the only way in.
+- Voice chat is beta only, off until the host turns it on, and every mic is off until its player
+  turns it on. Nothing is recorded, and audio never goes through our server.
 - Wrong codes are rate limited, and hosts can lock a lobby or remove a player.
+- Rude nicknames are refused, by the home page and again by the server (`'rude-name'`), with
+  "Let's pick a different nickname. Keep it friendly!" They're never changed or starred out.
+  `nameProblem` in `packages/protocol` checks them with the `obscenity` library, which sees
+  through look-alike letters, accents, repeated letters and spaced-out letters. This site's
+  own allowed and blocked words are in `packages/protocol/src/nameFilter.ts`.
 - Lobbies live in the server's memory and vanish when empty. Restarting the server
   closes every lobby.
 
@@ -150,6 +200,8 @@ Games import only from `@lobster/game-sdk`, never from the lobby or each other.
 | `ALLOWED_ORIGINS` | same site only | e.g. `https://laserlobster.com` |
 | `TRUST_PROXY` | off | `1` only behind a proxy that sets `X-Forwarded-For` |
 | `TEST_TOOLS` | off | `1` only on beta: hosts see games' 🧪 test options, such as forcing events |
+| `TURN_KEY_ID` | unset | Beta only: the Cloudflare TURN key's ID, for voice chat's relay. Unset means STUN only |
+| `TURN_KEY_API_TOKEN` | unset | Beta only: that key's API token. A secret: never put it in code, logs or the browser |
 | `COMING_SOON_REPO` | `jeremywall/laser-lobster-games` | The GitHub repo whose owner's open `ticket:new-game` issues fill the About page's Coming Soon |
 
 ## Versions
@@ -166,8 +218,27 @@ A game's version is in its details panel and beside its name while playing. The 
 
 ```json
 { "version": "1.2.0", "build": "305f23b", "builtAt": "2026-12-16T03:52:00.000Z",
-  "environment": "beta", "games": { "bubble-zap": "1.0.0" }, "testTools": false }
+  "environment": "beta", "games": { "bubble-zap": "1.0.0" }, "testTools": false, "turn": false }
 ```
+
+### After a deploy
+
+A page opened before a deploy notices it's out of date, so it doesn't keep running old code
+against the new server. The server sends its build in every `welcome` (connecting or reconnecting
+to a lobby), and the page fetches `/version` when it comes back to the front (unlocking a phone,
+switching back to the tab), at most every 5 minutes. If the build differs from the page's own,
+and neither is `dev`:
+
+- **On the home page or the About page** (not in a lobby) it reloads quietly, unless a toast
+  is showing; then it shows the banner instead.
+- **In a lobby** a banner at the top says "✨ A new version is ready. [Reload]". The lobby seat is
+  saved in `sessionStorage`, so the player comes straight back to the same lobby.
+- **During a game** nothing interrupts; the banner shows when the game ends.
+
+A quiet reload that still gets the old build (a cache) waits at least a minute before another
+(the last reload's time is in `sessionStorage`), and keeps the banner instead. `index.html` and
+everything outside `/assets` is served with `Cache-Control: no-cache`; Vite's hashed files in
+`/assets` are cached for good. The checks are in `apps/web/src/update.ts` and `fresh.ts`.
 
 ## Deploy
 
@@ -204,6 +275,7 @@ On Railway, set these variables (it assigns `PORT` itself, and the server uses i
 | `HOST` | `0.0.0.0` (the image already sets it) |
 | `ALLOWED_ORIGINS` | the site's https address, e.g. `https://laserlobster.com` |
 | `TRUST_PROXY` | `1` (Railway's proxy sets `X-Forwarded-For`) |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | beta only: a Cloudflare TURN key, for voice chat's relay (see "Voice chat (beta only)") |
 
 ### Test options on beta
 
