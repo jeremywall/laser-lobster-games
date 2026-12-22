@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { createControls } from './controls.ts';
 import { cuesFor } from './cues.ts';
-import { createHand } from './hand.ts';
+import { createHand, createShadow } from './hand.ts';
 import { iconFor } from './icons.ts';
 import { fits, ITEMS, KINDS, TRAITS } from './items.ts';
 import type { ItemKind, Trait } from './items.ts';
@@ -24,7 +24,7 @@ const DELAY_MS = TICK_MS * 2;
 const SEND_EVERY_MS = 50;
 const REPEAT_MS = 500;
 /** How long the controls are explained for in the first round, in seconds. */
-const HELP_SECONDS = 9;
+const HELP_SECONDS = 6;
 /** How long a "+3" floats for, in seconds. */
 const POINTS_LAST = 1.3;
 
@@ -67,7 +67,7 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
     /** Where they stood when the hand closed. */
     caughtAt: null as THREE.Vector3 | null,
     lunge() { lunge = 1; },
-    show(at: Pose, now: ItemKind, dt: number, time: number, loose: { spin: number } | null, dizzy: boolean) {
+    show(at: Pose, now: ItemKind, dt: number, time: number, loose: { spin: number } | null, dizzy: boolean, turn: number) {
       if (now !== kind) {
         if (kind) items[kind]!.group.visible = false;
         kind = now;
@@ -88,8 +88,8 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       group.position.set(at.x, at.y, at.z);
       item.group.position.set(Math.sin(at.yaw) * thrust, 0, Math.cos(at.yaw) * thrust);
       item.group.rotation.set(loose ? loose.spin : 0, 0, loose ? loose.spin * 0.6 : dizzy ? Math.sin(time * 28) * 0.22 : 0);
-      item.pose(at.yaw, { gone: at.gone, pace: loose ? 0 : pace, time });
-      label.position.y = loose ? 1.9 : 1.75;
+      item.pose(at.yaw, { gone: at.gone, pace: loose ? 0 : pace, time, turn });
+      label.position.y = 1.95;
       // The ring stays on the floor under a hop, and leans with the slope.
       ring.visible = !loose;
       const ground = groundAt(at.x, at.z);
@@ -226,7 +226,8 @@ export const game: ClientGame<State, Action> = {
     let points: { label: THREE.Sprite; age: number }[] = [];
 
     function setStage(state: State) {
-      stage = { view: createView(state.view), world: createWorld(scene, state.view), hand: createHand(scene), puffs: createPuffs(scene) };
+      const shadow = createShadow();
+      stage = { view: createView(state.view), world: createWorld(scene, state.view, shadow), hand: createHand(scene, shadow), puffs: createPuffs(scene) };
       resize();
     }
 
@@ -426,7 +427,7 @@ export const game: ClientGame<State, Action> = {
         } else {
           actor.tossedFrom = actor.caughtAt = null;
         }
-        actor.show(at, p.kind, dt, time, loose, p.dizzy);
+        actor.show(at, p.kind, dt, time, loose, p.dizzy, view.turn);
         if (actor.seen) {
           if (p.shoves > actor.seen.shoves && id !== me) actor.lunge();
           if (p.shoved > actor.seen.shoved) puffs.add({ x: at.x, y: at.y + 0.4, z: at.z }, 2, '#ffe14d');
@@ -452,12 +453,12 @@ export const game: ClientGame<State, Action> = {
       const under = speech.offsetTop + speech.offsetHeight;
       stage.view.fit(width, height, {
         top: under + (squat ? 2 : 10),
-        right: squat ? 92 : wide ? 150 : 6,
-        left: squat ? 112 : wide ? 150 : 6,
+        right: squat ? 92 : wide ? 150 : 16,
+        left: squat ? 112 : wide ? 150 : 16,
         bottom: squat ? 6 : wide ? 46 : height - card.offsetTop + 40,
       });
       stage.world.face(stage.view.turn);
-      const size = stage.view.label(clamp(Math.min(width, height) / 32, 14, 26), height);
+      const size = stage.view.label(clamp(Math.min(width, height) / 25, 17, 30), height);
       for (const actor of actors.values()) sizeLabel(actor.label, size);
     }
     // Only when the game's own size changes, so the camera never moves because a score got longer.
@@ -516,7 +517,6 @@ export const game: ClientGame<State, Action> = {
       setText(cardVerdict, state.clues.length === 0 ? '' : sure === false ? '✗ Not you' : sure ? '★ It’s you!' : `✓ ${matched} of ${CLUE_TIMES.length}`);
       card.classList.toggle('is-right', sure === true);
       card.classList.toggle('is-wrong', sure === false);
-      card.hidden = state.phase === 'ready';
 
       intro.hidden = state.phase !== 'ready';
       if (intro.hidden) return;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ItemKind } from './items.ts';
 import { LURCH_LENGTH } from './physics.ts';
+import { angleTo, clamp } from './purse.ts';
 import { ITEM_RADIUS } from './tuning.ts';
 
 /** The items, built from simple shapes, and the words that float over them. They go toward +z. */
@@ -18,7 +19,7 @@ function part(parent: THREE.Object3D, shape: THREE.BufferGeometry, material: THR
 }
 
 const matte = (color: number) => new THREE.MeshLambertMaterial({ color });
-const shiny = (color: number, glow = 0x000000) => new THREE.MeshPhongMaterial({ color, emissive: glow, specular: 0xffffff, shininess: 60 });
+const shiny = (color: number, glow = 0x000000) => new THREE.MeshPhongMaterial({ color, emissive: glow, specular: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.4).multiplyScalar(0.45), shininess: 50 });
 
 export interface Pose {
   /** How far it's gone along the ground, in meters, which rolls or topples it. */
@@ -27,12 +28,53 @@ export interface Pose {
   pace: number;
   /** Seconds, for things that wobble. */
   time: number;
+  /** Which way round the camera is (see view.ts). */
+  turn: number;
 }
 
 interface Model {
   /** Turns to face the way it goes. */
   body: THREE.Group;
-  pose(p: Pose): void;
+  /** `yaw` is which way it's going. */
+  pose(p: Pose, yaw: number): void;
+}
+
+/** Two googly eyes, looking toward +z. */
+function createEyes(parent: THREE.Object3D, at: Vec = [0, 0, 0]): THREE.Group {
+  const eyes = new THREE.Group();
+  eyes.position.set(...at);
+  const [white, black] = [new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 }), matte(0x16121c)];
+  for (const side of [-1, 1]) {
+    part(eyes, ball, white, [side * 0.15, 0, 0], [0.15, 0.15, 0.13]);
+    part(eyes, ball, black, [side * 0.14, 0.035, 0.085], [0.075, 0.085, 0.06]);
+  }
+  parent.add(eyes);
+  return eyes;
+}
+
+/** How far a wheel's flat side can turn away from the camera, in radians. */
+const WHEEL_TURN = 1;
+/**
+ * For things that roll on their edge. Rolling straight at the camera they'd be a thin line, so they're drawn
+ * turned a bit, and leaning, to show their flat side. The function returned poses it, and says which side that is (1 is +x).
+ */
+function createWheel(body: THREE.Group) {
+  body.rotation.order = 'YXZ';
+  let side = 1;
+  let shown: number | null = null;
+  let last = 0;
+  return (yaw: number, turn: number, time: number, lean: number) => {
+    const facing = yaw - turn;
+    if (-Math.sin(facing) * side < -0.25) side = -side;
+    const flat = (-side * Math.PI) / 2;
+    const want = flat + clamp(angleTo(flat, facing), -WHEEL_TURN, WHEEL_TURN) - facing;
+    const share = 1 - Math.exp(-14 * clamp(time - last, 0, 0.1));
+    last = time;
+    shown = shown === null ? want : shown + angleTo(shown, want) * share;
+    body.rotation.y = shown;
+    body.rotation.z = side * lean;
+    return side;
+  };
 }
 
 /** A red and white swirly peppermint, a bit flat, that rolls. */
@@ -60,13 +102,16 @@ function createMint(): Model {
   // Its swirls meet at the sides, so it's like a wheel with stripes.
   const candy = part(roll, ball, new THREE.MeshPhongMaterial({ map, specular: 0x888888, shininess: 50 }), [0, 0, 0], [0.56, 0.4, 0.56]);
   candy.rotation.z = Math.PI / 2;
+  const wheel = createWheel(body);
+  const eyes = createEyes(body);
   return {
     body,
-    pose({ gone, pace }) {
+    pose({ gone, pace, time, turn }, yaw) {
       body.position.y = 0.52;
       roll.rotation.x = gone / 0.56;
-      // It leans over when it stops, so its swirl shows.
-      body.rotation.z = 0.75 - 0.35 * pace;
+      const side = wheel(yaw, turn, time, 0.75 - 0.35 * pace);
+      eyes.position.set(side * 0.38, 0.14, 0);
+      eyes.rotation.y = (side * Math.PI) / 2;
     },
   };
 }
@@ -87,12 +132,16 @@ function createCoin(): Model {
     else star.moveTo(Math.sin(a) * r, Math.cos(a) * r);
   }
   part(roll, new THREE.ExtrudeGeometry(star, { depth: 0.22, bevelEnabled: false }).translate(0, 0, -0.11), gold, [0, 0, 0]).rotation.y = Math.PI / 2;
+  const wheel = createWheel(body);
+  const eyes = createEyes(body);
   return {
     body,
-    pose({ gone, pace, time }) {
+    pose({ gone, pace, time, turn }, yaw) {
       const lean = 0.95 - 0.55 * pace + Math.sin(time * 5) * 0.04 * (1 - pace);
       roll.rotation.x = gone / 0.6;
-      body.rotation.z = lean;
+      const side = wheel(yaw, turn, time, lean);
+      eyes.position.set(side * 0.14, 0.2, 0);
+      eyes.rotation.y = (side * Math.PI) / 2;
       body.position.y = 0.6 * Math.cos(lean) + 0.08;
     },
   };
@@ -112,6 +161,7 @@ function createButton(): Model {
   part(spin, new THREE.TorusGeometry(0.53, 0.09, 10, 36), shiny(0xff96cc, 0x38051f), [0, 0.24, 0]).rotation.x = Math.PI / 2;
   // Dark behind the holes, so they show against anything.
   part(spin, new THREE.CylinderGeometry(0.36, 0.36, 0.03, 20), matte(0x5a1038), [0, 0.05, 0]);
+  createEyes(body, [0, 0.42, 0.3]);
   return {
     body,
     pose({ gone, pace }) {
@@ -145,14 +195,16 @@ function createKeys(): Model {
     return key;
   });
   lean.scale.setScalar(1.05);
+  createEyes(body, [0, 1.25, -0.05]);
   return {
     body,
-    pose({ gone, pace }) {
+    pose({ gone, pace, turn }, yaw) {
       const swing = Math.sin(gone * 4.2);
       // Lying back, so the keys show from the side and from above.
       lean.rotation.x = 0.62;
       lean.position.set(0, 0.78 + Math.abs(swing) * 0.12 * pace, 0.1);
-      body.rotation.y = swing * 0.3 * pace;
+      // Flat things are a thin line from the side, so these only turn a little away from the camera.
+      body.rotation.y = Math.sin(yaw - turn) * 0.55 - (yaw - turn) + swing * 0.3 * pace;
       keys.forEach((key, i) => { key.rotation.z = (i - 1) * 0.42 + Math.sin(gone * 4.2 - i) * 0.4 * pace; });
     },
   };
@@ -170,6 +222,7 @@ function createLipstick(): Model {
   const pink = shiny(0xff3d8f, 0x40001c);
   part(flip, new THREE.CylinderGeometry(0.19, 0.19, 0.3, 24), pink, [0, 0.36, 0]);
   part(flip, ball, pink, [0, 0.5, 0], [0.19, 0.17, 0.19]);
+  const eyes = createEyes(body);
   return {
     body,
     pose({ gone }) {
@@ -178,6 +231,8 @@ function createLipstick(): Model {
       const turn = Math.PI * n - Math.sin(Math.PI * 2 * n) * 0.45;
       flip.rotation.x = turn;
       body.position.y = 0.3 + 0.36 * Math.abs(Math.cos(turn));
+      // They ride on whichever part is on top.
+      eyes.position.set(0, 0.36 + 0.3 * Math.abs(Math.cos(turn)), 0.1);
     },
   };
 }
@@ -193,6 +248,7 @@ function createGum(): Model {
   part(body, new THREE.BoxGeometry(0.65, 0.285, 0.16), matte(0xffffff), [0, 0.2, -0.3]);
   // Torn foil round the top.
   part(body, new THREE.BoxGeometry(0.61, 0.25, 0.14), shiny(0xe9eef5, 0x222831), [0, 0.2, 0.1]);
+  createEyes(body, [0, 0.44, 0.45]);
   return {
     body,
     pose({ gone, pace }) {
@@ -207,34 +263,19 @@ function createGum(): Model {
 const MAKE: Record<ItemKind, () => Model> = {
   mint: createMint, coin: createCoin, button: createButton, keys: createKeys, lipstick: createLipstick, gum: createGum,
 };
-/** How high each one's googly eyes sit, and how far forward. */
-const EYES: Record<ItemKind, [number, number]> = {
-  mint: [1.02, 0.2], coin: [1.02, 0.18], button: [0.42, 0.3], keys: [1.3, 0], lipstick: [1.2, 0.1], gum: [0.48, 0.42],
-};
 
-/** One item with googly eyes. `turn` faces the way it's going. */
+/** One item with googly eyes, that faces the way it's going. */
 export function createItem(kind: ItemKind) {
   const group = new THREE.Group();
-  const turn = new THREE.Group();
-  group.add(turn);
+  const facing = new THREE.Group();
   const model = MAKE[kind]();
-  // The model tips and rolls inside `turn`, so it always tips the way it's going.
-  turn.add(model.body);
-  const eyes = new THREE.Group();
-  const [high, ahead] = EYES[kind];
-  eyes.position.set(0, high, ahead);
-  const [white, black] = [new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 }), matte(0x16121c)];
-  for (const side of [-1, 1]) {
-    part(eyes, ball, white, [side * 0.15, 0, 0], [0.15, 0.15, 0.13]);
-    part(eyes, ball, black, [side * 0.14, 0.035, 0.085], [0.075, 0.085, 0.06]);
-  }
-  turn.add(eyes);
+  facing.add(model.body);
+  group.add(facing);
   return {
     group,
     pose(yaw: number, pose: Pose) {
-      turn.rotation.y = yaw;
-      model.pose(pose);
-      eyes.position.y = high + Math.sin(pose.time * 9) * 0.02 * pose.pace;
+      facing.rotation.y = yaw;
+      model.pose(pose, yaw);
     },
   };
 }
@@ -272,7 +313,7 @@ export function drawPictures(renderer: THREE.WebGLRenderer, kinds: readonly Item
   const pictures = {} as Record<ItemKind, string>;
   for (const kind of kinds) {
     const item = createItem(kind);
-    item.pose(0.5, { gone: 0, pace: 0, time: 0 });
+    item.pose(0.5, { gone: 0, pace: 0, time: 0, turn: 0 });
     scene.add(item.group);
     // Fill the picture, whatever shape the item is.
     const box = new THREE.Box3().setFromObject(item.group).getBoundingSphere(new THREE.Sphere());

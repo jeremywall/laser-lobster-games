@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { takeShadow } from './hand.ts';
+import type { HandShadow } from './hand.ts';
 import { BACK_CORNER, HALF_X, HALF_Z, liningAt, outside, POCKETS } from './purse.ts';
 import type { Spot } from './purse.ts';
 import type { ViewKind } from './shared.ts';
@@ -74,7 +76,7 @@ const blanket = () => painted(256, 256, (g) => {
 });
 
 /** The soft floor: a grid pulled in to the purse's outline, with rounded corners at the back only. */
-function createFloor(): THREE.Mesh {
+function createFloor(shadow: HandShadow): THREE.Mesh {
   const [across, along] = [84, 48];
   const shape = new THREE.PlaneGeometry(HALF_X * 2, HALF_Z * 2, across, along).rotateX(-Math.PI / 2);
   const at = shape.getAttribute('position');
@@ -90,7 +92,7 @@ function createFloor(): THREE.Mesh {
     uv.setXY(i, x / 1.9, z / 1.9);
   }
   shape.computeVertexNormals();
-  return new THREE.Mesh(shape, new THREE.MeshPhongMaterial({ map: quilt(), specular: 0x334444, shininess: 18 }));
+  return new THREE.Mesh(shape, takeShadow(new THREE.MeshPhongMaterial({ map: quilt(), specular: 0x334444, shininess: 18 }), shadow));
 }
 
 interface EdgePoint { x: number; z: number; nx: number; nz: number }
@@ -115,7 +117,6 @@ function outline(all: boolean): EdgePoint[] {
   line(HALF_X, -iz, HALF_X, HALF_Z, 1, 0, 10);
   if (all) {
     line(HALF_X, HALF_Z, -HALF_X, HALF_Z, 0, 1, 24);
-    points.push(points[0]!);
   }
   return points;
 }
@@ -155,7 +156,13 @@ function createSides(toward: Spot, cut: boolean, lining: THREE.Material, leather
   };
   // Corners between two straight sides would jump from one height to the other, so smooth them out.
   let tops = edge.map(top);
-  for (let n = 0; n < 5; n++) tops = tops.map((t, i) => ((tops[i - 1] ?? t) + t * 2 + (tops[i + 1] ?? t)) / 4);
+  const beside = (i: number, t: number) => (cut ? tops[i] ?? t : tops.at(i % tops.length)!);
+  for (let n = 0; n < 5; n++) tops = tops.map((t, i) => (beside(i - 1, t) + t * 2 + beside(i + 1, t)) / 4);
+  // All the way round, it ends where it began.
+  if (!cut) {
+    edge.push(edge[0]!);
+    tops.push(tops[0]!);
+  }
   const at = (p: EdgePoint, i: number, t: number, out = 0) => {
     const y0 = liningAt(p.x, p.z);
     const lean = LEAN * t + out;
@@ -213,10 +220,10 @@ function createCutEdge(leather: THREE.Material): THREE.Group {
 }
 
 /** Flat-topped pockets sewn onto the lining, with stitches along the edges and a pearl button. */
-function createPockets(): THREE.Group {
+function createPockets(shadow: HandShadow): THREE.Group {
   const group = new THREE.Group();
-  const cloth = new THREE.MeshLambertMaterial({ color: 0x3f7fa8 });
-  const topCloth = new THREE.MeshLambertMaterial({ color: 0x62a3cc });
+  const cloth = takeShadow(new THREE.MeshLambertMaterial({ color: 0x3f7fa8 }), shadow);
+  const topCloth = takeShadow(new THREE.MeshLambertMaterial({ color: 0x62a3cc }), shadow);
   const thread = new THREE.MeshLambertMaterial({ color: 0xf6ead2 });
   const pearl = new THREE.MeshPhongMaterial({ color: 0xfff3e2, specular: 0xffffff, shininess: 90 });
   for (const p of POCKETS) {
@@ -247,7 +254,7 @@ function createPockets(): THREE.Group {
   return group;
 }
 
-export function createWorld(scene: THREE.Scene, kind: ViewKind) {
+export function createWorld(scene: THREE.Scene, kind: ViewKind, shadow: HandShadow) {
   scene.background = new THREE.Color(kind === 'cutaway' ? 0xf3d9b8 : 0xd9a679);
   scene.add(new THREE.HemisphereLight(0xfff6ee, 0xa07a8c, 2));
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.1);
@@ -258,7 +265,7 @@ export function createWorld(scene: THREE.Scene, kind: ViewKind) {
   lap.material.map!.repeat.set(26, 26);
   lap.rotation.x = -Math.PI / 2;
   lap.position.y = -THICK - 0.12;
-  scene.add(lap, createFloor(), createPockets());
+  scene.add(lap, createFloor(shadow), createPockets(shadow));
 
   const lining = new THREE.MeshPhongMaterial({ map: quilt(), color: 0xc9d6dc, specular: 0x223333, shininess: 14 });
   const leather = new THREE.MeshPhongMaterial({ color: LEATHER, specular: 0x553344, shininess: 30 });

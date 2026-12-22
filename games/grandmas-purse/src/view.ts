@@ -10,7 +10,7 @@ import type { ViewKind } from './shared.ts';
  */
 
 /** How steeply it looks down, in radians: from above, from above on a tall screen, cut away, and cut away on a tall screen. */
-const TILT = { above: 1.13, aboveSide: 1.2, cutaway: 0.5, cutawayTall: 0.78 };
+const TILT = { above: 1.13, aboveSide: 1.2, cutaway: 0.45, cutawayTall: 0.78 };
 const FOV = 28;
 
 /** Everything that has to be on screen: people standing all round the edge, and the cut edge at the front. */

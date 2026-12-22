@@ -179,9 +179,9 @@ export class Match {
     let last: Spot | null = null;
     while (plan.length < REACHES) {
       const from: Spot | null = last;
-      const far = left.filter((s) => !from || Math.hypot(s.x - from.x, s.z - from.z) >= HAND_APART);
-      const choices = far.length > 0 ? far : left;
-      const spot = choices[Math.floor(this.random() * choices.length)]!;
+      const far: Spot[] = left.filter((s) => !from || Math.hypot(s.x - from.x, s.z - from.z) >= HAND_APART);
+      const choices: Spot[] = far.length > 0 ? far : left;
+      const spot: Spot = choices[Math.floor(this.random() * choices.length)]!;
       left.splice(left.indexOf(spot), 1);
       const [turn, off] = [this.random() * Math.PI * 2, this.random() * HAND_WANDER];
       plan.push({ x: spot.x + Math.cos(turn) * off, z: spot.z + Math.sin(turn) * off });

@@ -7,6 +7,36 @@ import { DROP_SECONDS, HAND_REACH, LIFT_SECONDS, SHADOW_SECONDS, TOSS_LEFT } fro
 
 const ball = new THREE.SphereGeometry(1, 24, 18);
 
+/**
+ * The shadow, painted on by the lining's own material (see `takeShadow`), so it follows every slope and
+ * pocket: a dark patch that darkens as the hand gets near, with a bright edge as far as it can reach.
+ */
+export interface HandShadow {
+  /** Its middle, x and z, then how far the hand reaches and how dark it is (0 is none). */
+  spot: { value: THREE.Vector4 };
+  edge: { value: THREE.Color };
+}
+export const createShadow = (): HandShadow => ({ spot: { value: new THREE.Vector4(0, 0, 1, 0) }, edge: { value: new THREE.Color() } });
+
+/** Lets the hand's shadow fall on a material. */
+export function takeShadow<M extends THREE.Material>(material: M, shadow: HandShadow): M {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.handSpot = shadow.spot;
+    shader.uniforms.handEdge = shadow.edge;
+    shader.vertexShader = `varying vec2 vUnderHand;\n${shader.vertexShader}`
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvUnderHand = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    shader.fragmentShader = `varying vec2 vUnderHand;\nuniform vec4 handSpot;\nuniform vec3 handEdge;\n${shader.fragmentShader}`
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        float far = distance(vUnderHand, handSpot.xy) / handSpot.z;
+        float soft = fwidth(far) + 0.001;
+        float dark = handSpot.w * (1.0 - smoothstep(0.55 + 0.4 * handSpot.w, 1.0, far));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.1, 0.03, 0.1), dark);
+        float ring = smoothstep(0.93 - soft, 0.93, far) * (1.0 - smoothstep(1.0 - soft, 1.0, far));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, handEdge, ring * step(0.001, handSpot.w));`);
+  };
+  return material;
+}
+
 /** Which way her arm goes from her hand: up, and away from the camera so it never hides much. */
 const ARM = new THREE.Vector3(0, 0.78, -0.63).normalize();
 /** How far up her arm the hand waits, out of sight. */
@@ -14,7 +44,7 @@ const AWAY = 13;
 /** And while its shadow shows. */
 const HOVER = 9.5;
 /** Where the thing it's caught hangs, from the palm: on the camera's side, so you can see it. */
-const HOLD = new THREE.Vector3(0, 0.25, 0.95);
+const HOLD = new THREE.Vector3(0, 0.3, 1.75);
 
 /** Turns a point in the hand's own space, where the camera is toward +z, to match a camera round the side. */
 const turned = (v: THREE.Vector3, turn: number) => v.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), turn);
@@ -37,7 +67,7 @@ function poseAt(stage: HandStage, left: number, caught: boolean): { up: number; 
   return { up: AWAY * clamp((gone - 0.12) / (LIFT_SECONDS - 0.12), 0, 1) ** 1.8, closed: 1 - letGo };
 }
 
-export function createHand(scene: THREE.Scene) {
+export function createHand(scene: THREE.Scene, shadow: HandShadow) {
   const group = new THREE.Group();
   const skin = new THREE.MeshPhongMaterial({ color: 0xf3c3a0, specular: 0x332018, shininess: 12 });
   const soft = new THREE.MeshPhongMaterial({ color: 0xe9ae8a, specular: 0x332018, shininess: 12 });
@@ -108,53 +138,6 @@ export function createHand(scene: THREE.Scene) {
   group.visible = false;
   scene.add(group);
 
-  // The shadow: a dark patch that follows the floor, darker as the hand gets near, with a bright edge as far as it can reach.
-  const RINGS = 7;
-  const SPOKES = 48;
-  const makePatch = (from: number, material: THREE.MeshBasicMaterial) => {
-    const shape = new THREE.BufferGeometry();
-    shape.setAttribute('position', new THREE.BufferAttribute(new Float32Array((RINGS + 1) * (SPOKES + 1) * 3), 3));
-    const faces: number[] = [];
-    for (let r = 0; r < RINGS; r++) {
-      for (let s = 0; s < SPOKES; s++) {
-        const a = r * (SPOKES + 1) + s;
-        faces.push(a, a + 1, a + SPOKES + 1, a + 1, a + SPOKES + 2, a + SPOKES + 1);
-      }
-    }
-    shape.setIndex(faces);
-    const mesh = new THREE.Mesh(shape, material);
-    mesh.frustumCulled = false;
-    mesh.visible = false;
-    scene.add(mesh);
-    return {
-      mesh,
-      lay(x: number, z: number, radius: number) {
-        const at = shape.getAttribute('position');
-        for (let r = 0; r <= RINGS; r++) {
-          const far = radius * (from + (1 - from) * (r / RINGS));
-          for (let s = 0; s <= SPOKES; s++) {
-            const a = (s / SPOKES) * Math.PI * 2;
-            const [px, pz] = [x + Math.cos(a) * far, z + Math.sin(a) * far];
-            at.setXYZ(r * (SPOKES + 1) + s, px, groundAt(px, pz) + 0.05, pz);
-          }
-        }
-        at.needsUpdate = true;
-      },
-    };
-  };
-  const flat = (color: number, order: number) => {
-    const material = new THREE.MeshBasicMaterial({
-      color, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    });
-    return { material, order };
-  };
-  const dark = flat(0x1d0a1c, 1);
-  const edge = flat(0xffffff, 2);
-  const patch = makePatch(0, dark.material);
-  const rim = makePatch(0.92, edge.material);
-  patch.mesh.renderOrder = dark.order;
-  rim.mesh.renderOrder = edge.order;
-
   const palm = new THREE.Vector3();
   return {
     /**
@@ -164,7 +147,7 @@ export function createHand(scene: THREE.Scene) {
     show(view: HandView | null, left: number, turn: number, edgeColor: string, time: number): THREE.Vector3 | null {
       group.visible = view !== null;
       const shadowed = view !== null && view.stage !== 'lift';
-      patch.mesh.visible = rim.mesh.visible = shadowed;
+      if (!shadowed) shadow.spot.value.w = 0;
       if (!view) return null;
       const { up, closed } = poseAt(view.stage, left, view.caught !== null && !view.right);
       const ground = groundAt(view.x, view.z);
@@ -178,11 +161,9 @@ export function createHand(scene: THREE.Scene) {
       thumb.forEach((joint, j) => { joint.rotation.x = 0.3 + closed * (j ? 0.7 : 0.5); });
       if (shadowed) {
         const near = view.stage === 'drop' ? 1 : clamp(1 - left / SHADOW_SECONDS, 0, 1);
-        patch.lay(view.x, view.z, HAND_REACH * (0.7 + 0.3 * near));
-        rim.lay(view.x, view.z, HAND_REACH);
-        dark.material.opacity = 0.3 + near * 0.35;
-        edge.material.color.set(edgeColor);
-        edge.material.opacity = 0.75 + Math.sin(time * (6 + near * 8)) * 0.25;
+        shadow.spot.value.set(view.x, view.z, HAND_REACH, 0.35 + near * 0.35);
+        // It pulses, faster as the hand gets near.
+        shadow.edge.value.set(edgeColor).multiplyScalar(0.85 + Math.sin(time * (6 + near * 8)) * 0.15);
       }
       return palm.clone().add(turned(HOLD, turn));
     },
