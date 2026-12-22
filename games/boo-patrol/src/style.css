@@ -7,9 +7,16 @@
 .bp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 /* Slime round the edges while you're slimed, and a purple gloom as the fright meter fills. */
-.bp-goo, .bp-dread { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+/* And a violet whirl while you're possessed. */
+.bp-goo, .bp-dread, .bp-spook { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 .bp-goo { box-shadow: inset 0 0 60px 22px #a6e22ecc, inset 0 60px 50px -20px #8fd41f; }
-.bp-goo.is-on { opacity: 1; }
+.bp-goo.is-on, .bp-spook.is-on { opacity: 1; }
+.bp-spook { box-shadow: inset 0 0 80px 34px #9a3affd9, inset 0 0 14px 6px #e0b0ff; animation: bp-throb 0.7s infinite alternate; }
+@keyframes bp-throb { to { box-shadow: inset 0 0 110px 50px #7a1ff0e6, inset 0 0 20px 8px #fff; } }
+.bp-spook-text {
+  position: absolute; inset: 26% auto auto 50%; translate: -50% 0; width: max-content; max-width: 92%; padding: 7px 20px; border-radius: 99px;
+  background: #6a1fd0e6; color: #fff; text-align: center; pointer-events: none; font: 400 clamp(1.05rem, 4vmin, 1.8rem)/1.2 'Lilita One', sans-serif;
+}
 .bp-dread { box-shadow: inset 0 0 90px 26px #7a1fb0; }
 
 .bp-top {
@@ -189,5 +196,5 @@
   .bp-key { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bp-fright.is-high, .bp-scan.is-hot, .bp-pointer.is-urgent, .bp-heat.is-warm, .bp-cost { animation: none; }
+  .bp-fright.is-high, .bp-scan.is-hot, .bp-pointer.is-urgent, .bp-heat.is-warm, .bp-cost, .bp-spook { animation: none; }
 }

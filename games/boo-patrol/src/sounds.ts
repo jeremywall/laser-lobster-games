@@ -116,6 +116,35 @@ export function createSounds(audio: GameAudio): Sounds {
     win: () => tune([523, 523, 659, 784, 659, 784, 1047], 0.14, 0.32),
     lose: () => tune([392, 370, 349, 294], 0.24, 0.26),
     retry: () => tune([330, 440], 0.14, 0.24),
+    // Rummaging in the kitchen: pots and pans.
+    load() {
+      for (let i = 0; i < 7; i++) tone({ wave: 'square', from: 500 + ((i * 7) % 4) * 210, to: 420 + ((i * 7) % 4) * 190, at: i * 0.16 + (i % 3) * 0.03, lasts: 0.09, volume: 0.07 });
+      noise(1800, 900, 0.5, 0.08);
+    },
+    throw: () => noise(500, 2200, 0.22, 0.2),
+    // A pie, wherever it lands.
+    splat() {
+      noise(1100, 240, 0.22, 0.34);
+      tone({ from: 190, to: 80, lasts: 0.16, volume: 0.24 });
+    },
+    // A pretender found out.
+    boo() {
+      tone({ wave: 'triangle', from: 880, to: 300, lasts: 0.18, volume: 0.24 });
+      tone({ wave: 'triangle', from: 300, to: 980, at: 0.16, lasts: 0.26, volume: 0.24 });
+    },
+    // Slurped into someone: a wobbly slide down, and a nasty chord.
+    possess() {
+      tone({ from: 900, to: 130, lasts: 0.6, volume: 0.3 });
+      for (const from of [233, 330, 466]) tone({ wave: 'sawtooth', from, to: from * 0.94, at: 0.35, lasts: 0.8, volume: 0.06 });
+    },
+    // And out again.
+    unpossess: () => tone({ from: 150, to: 900, lasts: 0.4, volume: 0.26 }),
+    // A big wet pop, and three little squeals.
+    burst() {
+      noise(1800, 160, 0.35, 0.5);
+      tone({ from: 220, to: 50, lasts: 0.3, volume: 0.4 });
+      for (let i = 0; i < 3; i++) tone({ from: 700 + i * 180, to: 1300 + i * 200, at: 0.12 + i * 0.09, lasts: 0.2, volume: 0.16 });
+    },
   };
 
   // The beam's hum: two notes a hair apart, so they throb. It never stops, only fades to nothing.
