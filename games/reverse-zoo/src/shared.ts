@@ -1,0 +1,86 @@
+import type { Pose, PropKind } from './signs.ts';
+import { DAY_CHOICES } from './tuning.ts';
+
+/** Everything the server and the browser must agree on. Nothing in it is secret: the next sign is never sent. */
+
+export const TICK_MS = 50;
+
+/** The host's pick of how many days to play. Anything but a known choice is the default. */
+export const daysFor = (pick: unknown): number => DAY_CHOICES.find((n) => String(n) === pick) ?? DAY_CHOICES[0];
+
+export type Phase = 'ready' | 'play' | 'scores' | 'over';
+
+export interface PlayerView {
+  id: string;
+  x: number;
+  z: number;
+  /** Which way they face. 0 is toward the glass. */
+  yaw: number;
+  pose: Pose | null;
+  /** Doing what the sign says, and has been for long enough. */
+  doing: boolean;
+  /** Seconds until they can shove again (0 when ready). */
+  wait: number;
+  /** Just shoved: they can't do anything. */
+  stunned: boolean;
+  /** Can't be shoved just now. */
+  safe: boolean;
+  /** How many times this game they've shoved, been shoved, and been first to do a sign, so browsers can tell when it happens. */
+  shoves: number;
+  shoved: number;
+  firsts: number;
+  /** Peanuts all game, and the ones picked up today. */
+  score: number;
+  today: number;
+  /** The last `n` the server got from them, so their browser can work out the delay. */
+  seen: number;
+}
+
+export interface PropView {
+  id: number;
+  kind: PropKind;
+  x: number;
+  z: number;
+  /** Who's holding it. Then x and z are theirs. */
+  by: string | null;
+}
+
+/** A peanut in the air or on the floor. Times are on the same clock as `State.at`. */
+export interface PeanutView {
+  id: number;
+  /** Where it lands. */
+  x: number;
+  z: number;
+  /** Where it was thrown from. */
+  fromX: number;
+  fromZ: number;
+  /** When it was thrown, lands and vanishes. */
+  thrownAt: number;
+  landsAt: number;
+  goneAt: number;
+}
+
+export interface State {
+  phase: Phase;
+  /** When this state was due, in milliseconds since the game began. Browsers space states by it. */
+  at: number;
+  /** Which day this is, from 1. */
+  day: number;
+  days: number;
+  /** Seconds left in this phase. */
+  clock: number;
+  /** The sign that's up and the seconds it has left, or null in the gap between signs. */
+  sign: { id: string; left: number } | null;
+  players: PlayerView[];
+  props: PropView[];
+  peanuts: PeanutView[];
+  /** Who has the most peanuts, once the game is over. */
+  winners: string[];
+}
+
+/** `move` is [x, z] across the room. `pose` null stops posing, which only jumping needs. */
+export type Action =
+  | { move: [number, number]; n: number }
+  | { pose: Pose | null }
+  | { grab: true }
+  | { shove: true };
