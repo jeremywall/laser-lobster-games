@@ -12,9 +12,11 @@ import { BuildFooter, EnvironmentBadge } from './version.tsx';
 import { VoiceButtons, VoiceStatus, VoiceTags, useMicKey } from './VoiceControls.tsx';
 
 function resultText({ gameId, winnerNames }: NonNullable<LobbySnapshot['lastResult']>): string {
-  const name = findGame(gameId)?.manifest.name ?? 'the game';
+  const manifest = findGame(gameId)?.manifest;
+  const name = manifest?.name ?? 'the game';
   if (winnerNames.length === 0) return `Nobody won ${name} this time.`;
   if (winnerNames.length === 1) return `${winnerNames[0]} won ${name}!`;
+  if (manifest?.coop) return `${winnerNames.slice(0, -1).join(', ')} and ${winnerNames.at(-1)} won ${name} together!`;
   return `${winnerNames.join(' and ')} tied at ${name}!`;
 }
 

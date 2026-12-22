@@ -1,0 +1,28 @@
+import { angleTo, pushOut } from './hotel.ts';
+import { BEAMING_SLOW, CARRY_SLOW, WALK_SPEED } from './tuning.ts';
+
+/**
+ * How people move. The browser runs the same code for your own player, so it answers the
+ * controls straight away instead of waiting for the server.
+ */
+
+export interface Body {
+  x: number;
+  z: number;
+  yaw: number;
+}
+
+/**
+ * `dx` and `dz` say which way to go, and are never longer than 1 together. You turn to face where
+ * you walk, or where you point (`aim`) while your beam is on.
+ */
+export function stepWalk(b: Body, dx: number, dz: number, dt: number, speed: number, aim: number | null): void {
+  const face = aim ?? (dx || dz ? Math.atan2(dx, dz) : null);
+  if (face !== null) b.yaw += angleTo(b.yaw, face) * (1 - Math.exp(-14 * dt));
+  b.x += dx * speed * dt;
+  b.z += dz * speed * dt;
+  pushOut(b);
+}
+
+export const speedOf = (carrying: boolean, beaming: boolean) =>
+  WALK_SPEED * (carrying ? CARRY_SLOW : beaming ? BEAMING_SLOW : 1);
