@@ -15,7 +15,22 @@
   grid-template: 'chips sign side' auto 'room room room' minmax(0, 1fr) 'poses crowd acts' auto / minmax(0, 1fr) minmax(0, 560px) minmax(0, 1fr);
 }
 .rz-chips { grid-area: chips; }
-.rz-sign { grid-area: sign; }
+.rz-sign { grid-area: sign; }/* The monkey that swaps signs. It swings down from the top of the screen beside the sign. */
+.rz-sign { position: relative; }
+.rz-monkey { position: absolute; left: calc(100% + 4px); top: -14px; width: 84px; rotate: 180deg; translate: 0 -120%; transition: translate 0.28s cubic-bezier(0.3, 1.5, 0.6, 1); }
+.rz-monkey.is-peeking { translate: 0 0; }
+.rz-monkey svg { display: block; width: 100%; }
+
+/* Trouble, announced over the back wall. */
+.rz-news {
+  grid-area: room; place-self: start center; z-index: 1; display: flex; align-items: center; gap: 10px; max-width: 100%; box-sizing: border-box; padding: 4px 18px 4px 8px;
+  border-radius: 99px; border: 3px solid #ffcf5c; background: #10302bf0; font: 400 clamp(1rem, 1.8vw, 1.35rem)/1.12 'Lilita One', sans-serif; animation: rz-news 0.35s ease-out;
+}
+.rz-news.is-yours { background: #ffcf5c; border-color: #fff; color: #3b2414; }
+.rz-news-picture { flex: none; width: 46px; height: 46px; }
+.rz-news-picture svg { display: block; width: 100%; height: 100%; }
+@keyframes rz-news { from { transform: translateY(-30px) scale(0.7); opacity: 0; } 65% { transform: scale(1.06); opacity: 1; } to { transform: none; } }
+
 .rz-side { grid-area: side; }
 .rz-room { grid-area: room; }
 /* Between the buttons, whatever the sign's width. */
@@ -34,6 +49,7 @@
 .rz-chip.is-gone { opacity: 0.5; }
 .rz-chip.is-best { box-shadow: 0 0 0 2px #ffe14d; }
 .rz-chip.is-doing::before { content: '✔'; margin-right: -2px; color: #5dff7a; text-shadow: 0 0 2px #10241a, 0 0 2px #10241a; }
+.rz-chip-keys svg { display: block; width: 1.25em; height: 1.25em; }
 .rz-chip-score { font: 400 1.05rem/1.2 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
 
 /* The sign: a wooden board, always the same height, so the room never moves. */
@@ -83,6 +99,8 @@
 .rz-shove { background: #ff9d6b; }
 .rz-button.is-wanted { border-color: #fff; box-shadow: 0 0 0 3px #ffb01f; }
 .rz-button.is-on { background: #8ff09a; border-color: #22b14c; }
+/* The gorilla's looking straight at you. */
+.rz-shove.is-watched { background: #ff5a4a; color: #fff; border-color: #fff; }
 /* The wait for the next shove drains away down the button. */
 .rz-shove::before { content: ''; position: absolute; inset: 0; background: #8a5a44; opacity: 0.7; transform-origin: bottom; scale: 1 var(--wait, 0); }
 .rz-button:active { translate: 0 2px; }
@@ -137,6 +155,8 @@
   .rz-chip { min-width: 0; }
   .rz-chip-name { flex: 1; min-width: 0; }
   .rz-sign-card { height: 88px; }
+  /* No room beside the sign, so it leans in from the side. */
+  .rz-monkey { left: auto; right: -16px; top: 12px; width: 66px; rotate: -50deg; translate: 130% 0; }
   .rz-tile { width: 58px; height: 58px; }
 }
 /* A phone held upright. The space left of Grab is for your thumb. */
@@ -155,6 +175,8 @@
   .rz-sign-text { font-size: 1.02rem; }
   .rz-sign-hint { font-size: 0.82rem; margin-top: 2px; }
   .rz-crowd { min-height: 46px; }
+  .rz-news { font-size: 0.95rem; padding: 3px 13px 3px 5px; gap: 7px; border-width: 2px; }
+  .rz-news-picture { width: 34px; height: 34px; }
   .rz-poses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
   .rz-pose { width: auto; height: 62px; }
   .rz-picture svg { width: 36px; height: 36px; }
@@ -193,6 +215,9 @@
   .rz-sign-text { font-size: 0.95rem; }
   .rz-sign-hint { font-size: 0.76rem; margin-top: 0; }
   .rz-crowd { grid-area: crowd; min-height: 0; margin: 0; }
+  .rz-monkey { left: auto; right: -14px; top: 4px; width: 48px; rotate: -50deg; translate: 130% 0; }
+  .rz-news { font-size: 0.85rem; padding: 2px 12px 2px 5px; gap: 6px; border-width: 2px; }
+  .rz-news-picture { width: 28px; height: 28px; }
   .rz-poses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-content: end; }
   .rz-pose { width: auto; height: 50px; padding: 1px 0; font-size: 0.56rem; border-width: 2px; border-radius: 11px; }
   .rz-pose .rz-picture svg { width: 32px; height: 32px; }
@@ -213,5 +238,6 @@
   .rz-key { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rz-sign-card.is-flipping { animation: none; }
+  .rz-sign-card.is-flipping, .rz-news { animation: none; }
+  .rz-monkey { transition: none; }
 }

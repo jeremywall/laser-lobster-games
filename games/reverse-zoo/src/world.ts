@@ -1,8 +1,11 @@
 import * as THREE from 'three';
-import { clamp, EDGE_X, EDGE_Z, PLACE_IDS, places, SEAT_HEIGHT } from './room.ts';
-import type { PlaceId, Spot } from './room.ts';
+import { createFixtures } from './fixtures.ts';
+import { clamp, EDGE_X, EDGE_Z, PLACE_IDS, places, SEAT_HEIGHT, trough } from './room.ts';
+import type { Box, PlaceId, Spot } from './room.ts';
 import { ball, box, cone, createBlob, drawn, paint, part, pivot, tube } from './shapes.ts';
 import type { Vec } from './shapes.ts';
+import type { State } from './shared.ts';
+import { EAT_REACH } from './tuning.ts';
 import { WALL_HEIGHT } from './view.ts';
 
 /** Draws the living room as the animals think humans like it. Where things stand comes from room.ts. */
@@ -224,8 +227,8 @@ function createDecor(): THREE.Group {
       g.fill();
     }
   });
-  // A bone, framed.
-  frame([1.6, 2.05, wall], 0.75, 0.75, -0.05, (g) => {
+  // A bone, framed, over the plant.
+  frame([5.35, 2.4, wall], 0.75, 0.75, -0.05, (g) => {
     g.fillStyle = '#ffb3a7';
     g.fillRect(0, 0, 128, 128);
     g.fillStyle = '#fffaf0';
@@ -237,7 +240,7 @@ function createDecor(): THREE.Group {
     }
   });
   // A window with a painted-on sun.
-  frame([-4.7, 1.95, wall], 1.3, 1.2, 0, (g) => {
+  frame([-4.2, 1.95, wall], 1.1, 1.2, 0, (g) => {
     g.fillStyle = '#9fdcff';
     g.fillRect(0, 0, 128, 128);
     g.fillStyle = '#7cc96b';
@@ -250,7 +253,7 @@ function createDecor(): THREE.Group {
     g.fillRect(60, 0, 8, 128);
     g.fillRect(0, 58, 128, 8);
   });
-  for (const side of [-1, 1]) part(group, box, paint(0xe86a5c), [-4.7 + side * 0.86, 1.95, wall + 0.05], [0.36, 1.6, 0.1]);
+  for (const side of [-1, 1]) part(group, box, paint(0xe86a5c), [-4.2 + side * 0.72, 1.95, wall + 0.05], [0.3, 1.6, 0.1]);
   // A plant in a slipper-pink pot.
   const plant = pivot(group, 5.5, 0, -3.5);
   part(plant, new THREE.CylinderGeometry(0.32, 0.22, 0.45, 14), paint(0xf08fa6), [0, 0.23, 0], [1, 1, 1]);
@@ -262,9 +265,8 @@ function createDecor(): THREE.Group {
   return group;
 }
 
-/** The outline on the floor round the place a sign asks for. */
-function createZone(id: PlaceId, material: THREE.Material): THREE.Mesh {
-  const { box: b, reach } = places[id];
+/** The outline on the floor round the place to be. */
+function createZone(b: Box, reach: number, material: THREE.Material): THREE.Mesh {
   const outline = (out: number): THREE.Vector2[] => {
     const points: THREE.Vector2[] = [];
     const corners = [[b.x1, b.z1, 0], [b.x0, b.z1, 1], [b.x0, b.z0, 2], [b.x1, b.z0, 3]] as const;
@@ -298,15 +300,20 @@ export function createWorld(scene: THREE.Scene) {
   mailShade.position.set(-4.3, 0.02, 0.6);
   scene.add(mailShade);
   const glow = new THREE.MeshBasicMaterial({ color: 0xfff04a, transparent: true, depthWrite: false, toneMapped: false });
-  const zones = PLACE_IDS.map((id) => ({ id, mesh: createZone(id, glow) }));
-  scene.add(...zones.map((z) => z.mesh));
+  const zones = PLACE_IDS.map((id) => ({ id, mesh: createZone(places[id].box, places[id].reach, glow) }));
+  const dinner = createZone(trough, EAT_REACH, glow);
+  scene.add(...zones.map((z) => z.mesh), dinner);
+  const fixtures = createFixtures(scene, glow);
   return {
-    /** `place` is where the sign says to be, if it does. */
-    show(place: PlaceId | undefined, time: number) {
+    /** `place` is where the sign says to be, if it does. `sinceEscape` is how long ago someone opened the door, in seconds. */
+    show(state: State, place: PlaceId | undefined, sinceEscape: number, dt: number, time: number) {
+      fixtures.show(state, sinceEscape, dt, time);
+      dinner.visible = state.feeding !== null;
       tv.update(time);
       glow.opacity = 0.62 + Math.sin(time * 5) * 0.3;
       for (const z of zones) z.mesh.visible = z.id === place;
     },
+    showKeys: fixtures.showKeys,
     /** Pictures that might not be on anything just now, so `disposeAll` would miss them. */
     dispose() {
       for (const map of tv.screens) map.dispose();

@@ -57,6 +57,56 @@ export function createSounds(audio: GameAudio) {
       tone({ wave: 'sine', from: 240, to: 70, lasts: 0.24, volume: 0.36 });
       tone({ wave: 'square', from: 520, to: 170, at: 0.04, lasts: 0.3, volume: 0.1 });
     },
+    // Three big thumps on the door.
+    knock() {
+      for (const at of [0, 0.28, 0.56]) {
+        tone({ wave: 'sine', from: 150, to: 55, at, lasts: 0.2, volume: 0.42 });
+        tone({ wave: 'square', from: 190, to: 90, at, lasts: 0.05, volume: 0.1 });
+      }
+    },
+    bin() {
+      tone({ wave: 'square', from: 300, to: 110, lasts: 0.09, volume: 0.09 });
+      tone({ wave: 'triangle', from: 620, to: 480, at: 0.05, lasts: 0.22, volume: 0.1 });
+    },
+    // "Oi!", and the wah-wah of the time-out chair.
+    caught() {
+      tone({ wave: 'sawtooth', from: 130, to: 210, lasts: 0.13, volume: 0.2 });
+      tone({ wave: 'sawtooth', from: 210, to: 95, at: 0.13, lasts: 0.28, volume: 0.22 });
+    },
+    chair() {
+      for (const [i, from] of [330, 294, 262].entries()) tone({ wave: 'triangle', from, to: from * 0.92, at: i * 0.2, lasts: i === 2 ? 0.45 : 0.18, volume: 0.2 });
+    },
+    // "Ook ook!"
+    monkey() {
+      for (const at of [0, 0.15, 0.27]) tone({ wave: 'triangle', from: 480, to: 880, at, lasts: 0.09, volume: 0.24 });
+    },
+    // A dinner bell, then something landing in a trough.
+    feed() {
+      for (let i = 0; i < 5; i++) tone({ wave: 'triangle', from: i % 2 ? 1175 : 988, at: i * 0.11, lasts: 0.2, volume: 0.18 });
+    },
+    slop() {
+      noise(700, 180, 0.5, 0.26);
+      for (let i = 0; i < 4; i++) tone({ wave: 'sine', from: some(120, 200), to: 60, at: i * 0.1, lasts: 0.12, volume: 0.22 });
+    },
+    munch() {
+      noise(some(900, 1300), 500, 0.06, 0.13);
+      tone({ wave: 'sine', from: some(180, 240), to: 130, lasts: 0.06, volume: 0.12 });
+    },
+    // The whole crowd breathing in, and what you really think of it.
+    gasp: () => noise(500, 2400, 0.34, 0.16),
+    yuck() {
+      noise(500, 2400, 0.34, 0.16);
+      tone({ wave: 'sawtooth', from: 260, to: 120, at: 0.08, lasts: 0.4, volume: 0.13 });
+      tone({ wave: 'square', from: 150, to: 90, at: 0.3, lasts: 0.3, volume: 0.07 });
+    },
+    keys() {
+      for (let i = 0; i < 5; i++) tone({ wave: 'triangle', from: some(1900, 3000), at: i * 0.055, lasts: 0.1, volume: 0.13 });
+    },
+    keysBack() {
+      tone({ wave: 'sawtooth', from: 120, to: 85, lasts: 0.3, volume: 0.16 });
+      for (let i = 0; i < 3; i++) tone({ wave: 'triangle', from: some(1700, 2300), at: 0.2 + i * 0.06, lasts: 0.1, volume: 0.09 });
+    },
+    escape: () => tune([523, 659, 784, 1047, 1319, 1568], 0.08, 0.3),
     win: () => tune([523, 659, 784, 1047, 784, 1047, 1319], 0.13, 0.32),
     finish: () => tune([523, 440, 392], 0.17, 0.26),
   };

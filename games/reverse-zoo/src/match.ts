@@ -1,8 +1,8 @@
-import { GORILLA, Gorilla } from './gorilla.ts';
+import { Gorilla } from './gorilla.ts';
 import { endsByWalking, stepWalk } from './physics.ts';
 import { angleTo, bin, chair, chairFront, distance, isAtDoor, isAtTrough, middleOf, propSpots, pushOut, starts, trough } from './room.ts';
 import type { Spot } from './room.ts';
-import { TICK_MS } from './shared.ts';
+import { GORILLA, TICK_MS } from './shared.ts';
 import type { Out, Phase, State } from './shared.ts';
 import { isRight, PROP_KINDS, propsFor, signs } from './signs.ts';
 import type { Pose, PropKind, Sign } from './signs.ts';

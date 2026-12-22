@@ -3,7 +3,7 @@
  *
  * - Left stick moves; how far you push sets the speed.
  * - The d-pad does four poses, and ✕ jumps for as long as it's held.
- * - □ grabs or puts down.
+ * - □ grabs or puts down, and held at the trough it eats.
  * - R2 or R1 shoves.
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A,

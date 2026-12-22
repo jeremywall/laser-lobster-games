@@ -2,7 +2,7 @@ import type { Match, Person, Prop } from './match.ts';
 import { wayRound } from './paths.ts';
 import { angleTo, bin, chair, clamp, distance, door, middleOf, outside, pushOut } from './room.ts';
 import type { Spot } from './room.ts';
-import { TICK_MS } from './shared.ts';
+import { GORILLA, TICK_MS } from './shared.ts';
 import type { GorillaDoes, GorillaView } from './shared.ts';
 import {
   GORILLA_RADIUS, GORILLA_REACH, GORILLA_RUSH, GORILLA_TURN, GORILLA_WALK, KNOCK_SECONDS, LOOK_SECONDS, LOOK_TURN, SIGHT_FAR, SIGHT_WIDE,
@@ -17,9 +17,6 @@ const DT = TICK_MS / 1000;
 const TINY = 1e-6;
 /** Where he stands when there's nothing to tidy. */
 const LOOKOUT: Spot = { x: -1, z: 1.6 };
-
-/** Whoever holds a prop has their id in its `by`. This is his. */
-export const GORILLA = 'gorilla';
 
 export interface Visit {
   /** How long he stays, in seconds. */

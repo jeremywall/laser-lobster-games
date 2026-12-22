@@ -66,12 +66,15 @@ export interface PlayerView {
   seen: number;
 }
 
+/** Whoever holds a prop has their id in its `by`. This is the gorilla's. */
+export const GORILLA = 'gorilla';
+
 export interface PropView {
   id: number;
   kind: PropKind;
   x: number;
   z: number;
-  /** Who's holding it. Then x and z are theirs. The gorilla is `GORILLA` in gorilla.ts. */
+  /** Who's holding it. Then x and z are theirs. Or `GORILLA`. */
   by: string | null;
   /** In the gorilla's bin, where anyone can fetch it. */
   binned: boolean;
