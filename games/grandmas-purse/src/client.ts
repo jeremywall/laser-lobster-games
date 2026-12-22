@@ -38,6 +38,8 @@ const REPEAT_MS = 500;
 const HELP_SECONDS = 6;
 /** How long a "+3" floats for, in seconds. */
 const POINTS_LAST = 1.3;
+/** How long the words stay up once an odd event has started, in seconds. */
+const NEWS_SECONDS = 1.8;
 
 /** Where something is drawn, and how far it's gone. */
 interface Pose { x: number; y: number; z: number; yaw: number; gone: number }
@@ -131,7 +133,8 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       item.group.rotation.set(loose ? loose.spin : 0, 0, loose ? loose.spin * 0.6 : p.dizzy ? Math.sin(time * 28) * 0.22 : p.frozen ? Math.sin(time * 60) * 0.05 : 0);
       item.group.visible = !hidden.item;
       item.pose(at.yaw, { gone: at.gone, pace: loose ? 0 : pace, time, turn, trick: p.trick > 0 && !loose, full: p.holds !== null }, mood);
-      label.position.y = 1.95;
+      // Swallowed, your name goes over the purse's.
+      label.position.y = hidden.item && !hidden.name ? 2.6 : 1.95;
       label.visible = !hidden.name;
       frozenBadge.visible = p.frozen && !hidden.name;
       deafBadge.visible = p.deaf && !p.frozen && !hidden.name;
@@ -532,7 +535,7 @@ export const game: ClientGame<State, Action> = {
       const rattle = shaking(state, now);
       scene.position.set(Math.cos(view.turn) * rattle, Math.abs(rattle) * 0.4, -Math.sin(view.turn) * rattle);
       // She has a good look between rounds, and is gone before the next one starts.
-      grandma.show(state.phase === 'scores' || state.phase === 'over', view.camera, view.turn, time, dt);
+      grandma.show(state.phase === 'scores' || state.phase === 'over', view.camera, view.turn, eyesAt, time, dt);
 
       /** Where everyone's drawn, for whatever is on them or stuck to them. */
       const spots = new Map<string, Pose>();
@@ -622,6 +625,15 @@ export const game: ClientGame<State, Action> = {
       renderer.render(scene, view.camera);
     });
 
+    /** How far down the screen Grandma's eyes go between rounds: in the gap over the scores. */
+    let eyesAt = 0.2;
+    function placeGrandma() {
+      if (board.hidden) return;
+      const [game, scores, words] = [wrap, board, speech].map((node) => node.getBoundingClientRect());
+      const above = getComputedStyle(speech).visibility === 'hidden' ? game!.top : words!.bottom;
+      eyesAt = clamp(((above + scores!.top) / 2 - game!.top) / Math.max(1, game!.height), 0.02, 0.5);
+    }
+
     /** Fits the purse between the words at the top and the controls at the bottom, or between those at the sides. */
     function resize() {
       const { clientWidth: width, clientHeight: height } = wrap;
@@ -637,6 +649,7 @@ export const game: ClientGame<State, Action> = {
         bottom: squat ? 6 : wide ? 46 : height - Math.min(card.offsetTop, buttons.offsetTop) + 40,
       });
       stage.world.face(stage.view.turn);
+      placeGrandma();
       const size = stage.view.label(clamp(Math.min(width, height) / 25, 17, 30), height);
       for (const actor of actors.values()) {
         sizeLabel(actor.label, size);
@@ -745,10 +758,13 @@ export const game: ClientGame<State, Action> = {
       says.hidden = verdictNow === '';
       says.classList.toggle('is-right', caught?.right === true);
       const { event } = state;
-      setText(odd, event ? EVENT_WORDS[event.kind][event.stage] : '');
-      odd.hidden = !event;
-      odd.classList.toggle('is-on', event?.stage === 'on');
+      // Out of the way again once it's under way.
+      const news = event && (event.stage === 'warn' || EVENTS[event.kind].lasts - event.left < NEWS_SECONDS) ? event : null;
+      if (news) setText(odd, EVENT_WORDS[news.kind][news.stage]);
+      odd.hidden = !news;
+      odd.classList.toggle('is-on', news?.stage === 'on');
       speech.classList.toggle('is-quiet', state.phase === 'ready');
+      speech.classList.toggle('is-over', state.phase === 'scores' || state.phase === 'over');
     }
 
     function showBoard(state: State) {
@@ -780,6 +796,7 @@ export const game: ClientGame<State, Action> = {
         el('gp-row-score', li, 'span').textContent = String(r.score);
         return li;
       }));
+      placeGrandma();
     }
 
     return {

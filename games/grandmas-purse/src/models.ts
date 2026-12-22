@@ -11,10 +11,11 @@ import { WEIRD_MODELS } from './weirdModels.ts';
 
 /** The ordinary items, built from simple shapes, and the words that float over everyone. They go toward +z. The weird ones are in weirdModels.ts. */
 
-/** Two googly eyes and a mouth, looking toward +z. */
-function createEyes(parent: THREE.Object3D, at: Vec = [0, 0, 0], mouth = true): Face {
-  const face = createFace({ mouth });
+/** Two googly eyes and a mouth, looking toward +z, and up a bit if `back` is more than 0 (in radians). */
+function createEyes(parent: THREE.Object3D, at: Vec = [0, 0, 0], back = 0): Face {
+  const face = createFace();
   face.group.position.set(...at);
+  face.group.rotation.x = -back;
   parent.add(face.group);
   return face;
 }
@@ -130,7 +131,7 @@ function createButton(): Model {
   part(spin, new THREE.TorusGeometry(0.53, 0.09, 10, 36), shiny(0xff96cc, 0x38051f), [0, 0.24, 0]).rotation.x = Math.PI / 2;
   // Dark behind the holes, so they show against anything.
   part(spin, new THREE.CylinderGeometry(0.36, 0.36, 0.03, 20), matte(0x5a1038), [0, 0.05, 0]);
-  const face = createEyes(body, [0, 0.42, 0.3]);
+  const face = createEyes(body, [0, 0.45, 0.16], 1.05);
   return {
     body,
     faces: [face],
@@ -165,7 +166,7 @@ function createKeys(): Model {
     return key;
   });
   lean.scale.setScalar(1.05);
-  const face = createEyes(body, [0, 1.25, -0.05]);
+  const face = createEyes(body, [0, 1.25, -0.05], 0.4);
   return {
     body,
     faces: [face],
@@ -219,7 +220,7 @@ function createGum(): Model {
   part(body, new THREE.BoxGeometry(0.65, 0.285, 0.16), matte(0xffffff), [0, 0.2, -0.3]);
   // Torn foil round the top.
   part(body, new THREE.BoxGeometry(0.61, 0.25, 0.14), shiny(0xe9eef5, 0x222831), [0, 0.2, 0.1]);
-  const face = createEyes(body, [0, 0.44, 0.45]);
+  const face = createEyes(body, [0, 0.4, 0.34], 1);
   return {
     body,
     faces: [face],
@@ -249,7 +250,7 @@ function createTissues(): Model {
     sheet.rotation.set(Math.PI + (i - 1) * 0.12, i, (i - 1) * -0.4);
   }
   body.add(tuft);
-  const face = createEyes(body, [0, 0.42, 0.38]);
+  const face = createEyes(body, [0, 0.5, 0.29], 0.7);
   return {
     body,
     faces: [face],
@@ -316,7 +317,7 @@ function createPen(): Model {
   part(roll, ball, matte(0x3a22b0), [0, 0, 0.8], [0.05, 0.05, 0.05]);
   part(roll, along(0.185, 0.185, 0.22), pink, [0, 0, -0.64]);
   part(roll, new THREE.BoxGeometry(0.08, 0.05, 0.5), pink, [0, 0.21, -0.45]);
-  const face = createEyes(body, [0, 0.4, 0.22]);
+  const face = createEyes(body, [0, 0.42, 0.12], 0.9);
   return {
     body,
     faces: [face],
@@ -344,7 +345,7 @@ function createHairpin(): Model {
   const tip = matte(0x2b2f45);
   part(body, ball, tip, [wire[0]!.x, 0, wire[0]!.z], [0.115, 0.115, 0.115]);
   part(body, ball, tip, [wire.at(-1)!.x, 0, wire.at(-1)!.z], [0.115, 0.115, 0.115]);
-  const face = createEyes(body, [0, 0.2, -0.42]);
+  const face = createEyes(body, [0, 0.2, -0.42], 0.6);
   return {
     body,
     faces: [face],
@@ -401,7 +402,7 @@ function createPerfume(): Model {
   part(body, new THREE.CylinderGeometry(0.04, 0.05, 0.2, 10).rotateX(Math.PI / 2), gold, [0, 1.02, 0.16]);
   const bulb = part(body, ball, matte(0x7a4fd8), [0.4, 1.02, -0.06], [0.2, 0.15, 0.15]);
   part(body, new THREE.CylinderGeometry(0.035, 0.035, 0.26, 8).rotateZ(Math.PI / 2), gold, [0.2, 1.02, -0.03]);
-  const face = createEyes(body, [0, 0.62, 0.42]);
+  const face = createEyes(body, [0, 0.66, 0.4], 0.45);
   return {
     body,
     faces: [face],

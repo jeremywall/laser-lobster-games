@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { HALF_Z } from './purse.ts';
+import { HALF_X, HALF_Z } from './purse.ts';
 import { ball, matte, part, shiny } from './shapes.ts';
 
 /** Grandma herself, who peers in over the far side of the purse between rounds to see what she's got. */
 
 /** How long she takes to lean in, or out again, in seconds. */
 const LEANS = 0.55;
+/** How high up she is, at the lowest. */
+const HIGH = 3.4;
 
 export function createGrandma(scene: THREE.Scene) {
   const group = new THREE.Group();
@@ -42,24 +44,35 @@ export function createGrandma(scene: THREE.Scene) {
   part(head, new THREE.TorusGeometry(0.17, 0.06, 8, 14, Math.PI), gold, [0, 0.3, 2.05]);
   const smile = part(head, new THREE.TorusGeometry(0.62, 0.11, 8, 24, Math.PI * 0.8).rotateZ(Math.PI * 1.1), lips, [0, -0.95, 1.55]);
   // Her cardigan's collar.
-  part(group, new THREE.CylinderGeometry(1.5, 3.6, 3.4, 24), matte(0x9b6bd1), [0, -3.5, -1.3]);
+  part(group, new THREE.CylinderGeometry(1.5, 4.6, 7, 24), matte(0x9b6bd1), [0, -5.3, -1.3]);
   part(group, new THREE.TorusGeometry(1.55, 0.35, 10, 28).rotateX(Math.PI / 2), matte(0xc9a6ee), [0, -1.95, -1.1]);
   group.visible = false;
   scene.add(group);
 
   let near = 0;
   const at = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
+  const along = new THREE.Vector3();
+  const up = new THREE.Vector3();
   return {
-    /** `turn` is which way the camera looks from. She keeps her face toward it, so you can see it. */
-    show(here: boolean, camera: THREE.Camera, turn: number, time: number, dt: number) {
+    /**
+     * `turn` is which way the camera looks from, and `eyesAt` how far down the screen her eyes go, from 0 to 1, so nothing's in front of
+     * them. She keeps her face toward the camera.
+     */
+    show(here: boolean, camera: THREE.Camera, turn: number, eyesAt: number, time: number, dt: number) {
       near = Math.min(1, Math.max(0, near + (here ? dt : -dt) / LEANS));
       group.visible = near > 0;
       if (!near) return;
       const out = 1 - near * near * (3 - 2 * near);
-      // Up over the far side, whichever that is.
-      at.set(Math.sin(time * 0.7) * 0.7, 3.2 - out * 5, -HALF_Z - 1.6 - out * 6).applyAxisAngle(up, turn);
-      group.position.copy(at);
+      // Straight out from the camera, to just past the far side of the purse, whichever that is, or to where she's over the top of it.
+      along.set(0, 1 - eyesAt * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+      const [backX, backZ] = [-Math.sin(turn), -Math.cos(turn)];
+      const depth = (turn ? HALF_X : HALF_Z) + 1.6 - (camera.position.x * backX + camera.position.z * backZ);
+      const past = depth / Math.max(0.05, along.x * backX + along.z * backZ);
+      const over = along.y < 0 ? (HIGH - camera.position.y) / along.y : Infinity;
+      at.copy(camera.position).addScaledVector(along, Math.min(past, over));
+      // She leans in from the top.
+      up.setFromMatrixColumn(camera.matrixWorld, 1);
+      group.position.copy(at).addScaledVector(up, out * 11 - 0.3);
       group.lookAt(camera.position.x * 0.6, camera.position.y * 0.6, camera.position.z * 0.6);
       head.rotation.set(0.1 + Math.sin(time * 1.6) * 0.05, Math.sin(time * 0.7) * 0.16, Math.sin(time * 1.1) * 0.07);
       const blink = time % 2.9 < 0.14;

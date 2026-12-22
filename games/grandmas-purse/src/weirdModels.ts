@@ -13,11 +13,11 @@ function createGoldfish(): Model {
   const body = new THREE.Group();
   const bag = new THREE.Group();
   body.add(bag);
-  const orange = shiny(0xff8a1f, 0x481800);
+  const orange = shiny(0xff7a10, 0x8a3000);
   const fin = new THREE.MeshLambertMaterial({ color: 0xffc04a, emissive: 0x402000, side: THREE.DoubleSide });
   const fish = new THREE.Group();
   part(fish, ball, orange, [0, 0, 0], [0.19, 0.2, 0.28]);
-  part(fish, ball, matte(0xfff0d8), [0, -0.07, 0.03], [0.15, 0.13, 0.21]);
+  part(fish, ball, matte(0xffd9a0), [0, -0.09, 0.03], [0.15, 0.13, 0.21]);
   const tail = part(fish, new THREE.ConeGeometry(0.2, 0.3, 4), fin, [0, 0.02, -0.36], [0.35, 1, 1]);
   tail.rotation.x = Math.PI / 2;
   const top = part(fish, new THREE.ConeGeometry(0.12, 0.2, 4), fin, [0, 0.23, -0.05], [0.3, 1, 1.2]);
@@ -25,10 +25,11 @@ function createGoldfish(): Model {
   const face = createFace({ size: 0.8 });
   face.group.position.set(0, 0.07, 0.24);
   fish.add(face.group);
+  fish.scale.setScalar(1.35);
   bag.add(fish);
-  const water = part(bag, ball, glassy(0x2f9be8, 0.34, 0x04202e), [0, 0.4, 0], [0.53, 0.38, 0.5]);
+  const water = part(bag, ball, glassy(0x2f9be8, 0.24, 0x04202e), [0, 0.4, 0], [0.53, 0.38, 0.5]);
   water.renderOrder = 1;
-  part(bag, ball, glassy(0xd8f4ff, 0.24, 0x102028), [0, 0.5, 0], [0.58, 0.52, 0.55]).renderOrder = 2;
+  part(bag, ball, glassy(0xd8f4ff, 0.16, 0x102028), [0, 0.5, 0], [0.58, 0.52, 0.55]).renderOrder = 2;
   // Tied at the top with red string.
   part(bag, new THREE.ConeGeometry(0.24, 0.3, 14, 1, true).rotateX(Math.PI), glassy(0xe6f8ff, 0.5, 0x182830), [0, 1.2, 0]).renderOrder = 2;
   part(bag, new THREE.TorusGeometry(0.09, 0.05, 8, 16).rotateX(Math.PI / 2), matte(0xe8324a), [0, 1.03, 0]);
@@ -81,8 +82,8 @@ function createGrandpa(): Model {
     part(head, ball, white, [side * 0.12, 0.19, 0.25], [0.08, 0.028, 0.04]).rotation.z = side * -0.25;
   }
   // A flat cap.
-  part(head, ball, matte(0x8a6a4a), [0, 0.23, 0.0], [0.33, 0.13, 0.33]);
-  part(head, ball, matte(0x74573b), [0, 0.19, 0.24], [0.22, 0.035, 0.16]);
+  part(head, ball, matte(0x8a6a4a), [0, 0.2, -0.1], [0.32, 0.15, 0.27]);
+  part(head, ball, matte(0x74573b), [0, 0.27, 0.12], [0.2, 0.03, 0.12]);
   const face = createFace({ mouth: false, size: 0.72, gap: 0.14 });
   face.group.position.set(0, 0.07, 0.24);
   head.add(face.group);
@@ -106,13 +107,14 @@ function createGrandpa(): Model {
       const stride = Math.sin(gone * 6.5);
       legs.forEach((leg, i) => { leg.rotation.x = (i ? 1 : -1) * stride * 0.75 * pace; });
       upper.position.y = 0.34 + Math.abs(stride) * 0.05 * pace;
-      upper.rotation.set(0.1 + 0.1 * pace, 0, stride * 0.07 * pace);
+      upper.rotation.set(-0.12 + 0.16 * pace, 0, stride * 0.07 * pace);
       arms[0]!.rotation.x = stride * 0.7 * pace - (trick ? 1.2 : 0);
       // Up over his head, and shaken at everyone.
       arms[1]!.rotation.set(trick ? -2.5 + Math.sin(time * 26) * 0.4 : -0.25 - stride * 0.35 * pace, 0, trick ? Math.sin(time * 21) * 0.5 : 0.1);
       cane.rotation.x = trick ? -1.3 : 0.25;
-      head.rotation.set(trick ? -0.15 : 0, 0, trick ? Math.sin(time * 26) * 0.08 : Math.sin(time * 1.4) * 0.05);
-      body.scale.setScalar(1.08);
+      // Looking up, so his face shows from above.
+      head.rotation.set(-0.5, 0, trick ? Math.sin(time * 26) * 0.08 : Math.sin(time * 1.4) * 0.05);
+      body.scale.setScalar(1.14);
     },
   };
 }

@@ -72,10 +72,10 @@ export function createMusic({ context, output }: GameAudio): Music {
     /** Off by up to a half step or so, and sliding back. */
     const off = 1 + weird * 0.07 * Math.sin(step * 2.3);
     if (pitch) {
-      note('sawtooth', pitch * off, at, gap * 1.3, 0.055, pitch / off);
-      note('square', pitch * 2 * off, at, gap * 0.8, 0.018, pitch * 2);
+      note('sawtooth', pitch * off, at, gap * 1.3, 0.11, pitch / off);
+      note('square', pitch * 2 * off, at, gap * 0.8, 0.032, pitch * 2);
     }
-    if (i % 4 === 0) note('triangle', bass[(i / 4) % 2]! * 2, at, gap * 1.6, 0.34, bass[(i / 4) % 2]!);
+    if (i % 4 === 0) note('triangle', bass[(i / 4) % 2]! * 2, at, gap * 1.6, 0.28, bass[(i / 4) % 2]!);
     if (i % 4 === 2) for (const n of notes) note('triangle', n * off, at, gap * 0.6, 0.07);
     // A boing, or a slide whistle, more often the weirder it is.
     if (i % 8 === 7 && Math.random() < weird * 0.8) {

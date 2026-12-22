@@ -50,7 +50,7 @@ const flat = { transparent: true, depthWrite: false, polygonOffset: true, polygo
 /** Clouds: how see-through each is at its thickest, a rival's and your own, and its colors. A smell hides nobody. */
 const CLOUDS = {
   cloud: { thick: 0.8, thin: 0.22, lasts: CLOUD_LASTS, colors: [0xe9c8ff, 0xd9b0ff, 0xffd3f1] },
-  stink: { thick: 0.36, thin: 0.2, lasts: STINK_LASTS, colors: [0x9fd436, 0x7fb32a, 0xc6e05a] },
+  stink: { thick: 0.26, thin: 0.16, lasts: STINK_LASTS, colors: [0x9fd436, 0x7fb32a, 0xc6e05a] },
 };
 /** The two that splash: their color, how shiny they are, and how long they last. */
 const BLOTS = {

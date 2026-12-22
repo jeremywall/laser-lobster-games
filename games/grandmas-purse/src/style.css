@@ -94,7 +94,7 @@
 .gp-intro .gp-trait { min-width: 72px; font-size: 0.8rem; }
 .gp-intro .gp-icon { width: 34px; height: 34px; }
 
-.gp-board { width: min(400px, 90%); max-height: 86%; inset: 50% auto auto 50%; overflow: auto; z-index: 2; }
+.gp-board { width: min(400px, 90%); max-height: 78%; inset: 57% auto auto 50%; overflow: auto; z-index: 2; }
 .gp-board-title { font: 400 clamp(1.4rem, 5vmin, 2.2rem)/1.1 'Lilita One', sans-serif; }
 .gp-board-note { margin: 4px 0 8px; font-weight: 700; opacity: 0.85; }
 .gp-board-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
@@ -261,6 +261,8 @@
   .gp-intro .gp-trait { min-width: 58px; font-size: 0.68rem; padding: 3px 5px; }
   .gp-intro .gp-icon { width: 24px; height: 24px; }
   .gp-intro-traits { margin: 4px 0; }
+  /* Her clues make way for her face. */
+  .gp-speech.is-over { visibility: hidden; }
   .gp-board { width: min(560px, 78%); padding: 6px 16px 10px; }
   .gp-board-list { grid-template-columns: 1fr 1fr; gap: 3px 8px; }
   .gp-row-picture { width: 24px; height: 24px; }
