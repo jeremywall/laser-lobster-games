@@ -63,3 +63,25 @@ export const SHADE_SECONDS = 3;
 export const SUN_SECONDS = 3;
 /** The warning sounds with this much shade time left. */
 export const SHADE_WARNING = 1;
+
+// --- Power-ups ---
+
+/** How long each power-up lasts once taken. */
+export const POWER_SECONDS = { umbrella: 6, stretch: 6, shoes: 6 } as const;
+/** When the first one appears in a round. */
+export const FIRST_POWER = 6;
+/**
+ * After one is taken, the next appears somewhere else this long after: a random time between these. It's
+ * never sooner than the last one wears off, so only one power-up is ever at work.
+ */
+export const POWER_GAP = [8, 12] as const;
+/** Power-ups never appear closer than this to anyone, if there's a spot that isn't. */
+export const POWER_CLEAR = 4;
+/** You take one by getting this close to its middle. */
+export const POWER_REACH = 0.9;
+/** Speedy shoes: how many times faster you run. */
+export const SHOES_SPEED = 1.45;
+/** Stretch: how many times longer and wider everyone else's shadow gets, and how long it takes to grow or shrink back. */
+export const STRETCH_LONG = 1.6;
+export const STRETCH_WIDE = 1.3;
+export const STRETCH_GROW = 0.4;
