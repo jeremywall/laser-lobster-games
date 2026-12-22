@@ -3,11 +3,11 @@
  * swoops at someone, and goes back to hide somewhere else. Loose ghosts drift through walls; one
  * held by a beam can't. The match says who's beaming it.
  */
-import { angleTo, BACK, clamp, FRONT, hides, middle, pushOutOfWalls, rooms, wallBetween, WIDE } from './hotel.ts';
+import { angleTo, BACK, clamp, fragiles, FRONT, hides, middle, pushOutOfWalls, rooms, wallBetween, WIDE } from './hotel.ts';
 import type { Match, Person, Trap } from './match.ts';
 import {
   DART_SECONDS, DRAG_SPEED, FLEE_SECONDS, FLEE_SPEED, FLOAT_SPEED, FLUSH_SECONDS, HIDDEN_FOR, HIDE_SPEED, HOLD_FAR, HOLD_NEAR,
-  OUT_FOR, PULL_SPEED, RAID_SECONDS, RAID_SPEED, REST_SECONDS, SLIPPERY, SWOOP_AFTER, SWOOP_HIT, SWOOP_SECONDS, SWOOP_SIGHT,
+  OUT_FOR, PULL_SPEED, RAID_SECONDS, RAID_SPEED, REST_SECONDS, SLEEPY_SLOW, SLIPPERY, SMASH_REACH, STRONGER_PULL, SWOOP_AFTER, SWOOP_HIT, SWOOP_SECONDS, SWOOP_SIGHT,
   SWOOP_SPEED, SWOOP_TURN, SWOOP_WARNING, TICK_MS, TIRE_SECONDS, TIRED_DRAG_SPEED, WRIGGLE,
 } from './tuning.ts';
 
@@ -43,12 +43,15 @@ export interface Ghost {
   flush: number;
   /** How long it's been fiddling with a trap's catch. */
   fiddled: number;
+  /** The breakable thing it's right beside, by its number in `fragiles`, or -1. */
+  brushing: number;
 }
 
 export function newGhost(id: number): Ghost {
   return {
     id, mode: 'hidden', x: 0, z: 0, yaw: 0, hide: 0, until: 0, goal: { x: 0, z: 0 }, tired: 0, sleepy: false,
     slipperyUntil: 0, wriggleAt: 0, swoopAt: 0, prey: null, flush: 0, fiddled: 0,
+    brushing: -1,
   };
 }
 
@@ -66,7 +69,12 @@ export function hideIn(m: Match, g: Ghost, hide: number): void {
   g.until = m.now + between(m, HIDDEN_FOR);
   g.flush = 0;
   g.prey = null;
+  g.brushing = nearestFragile(g);
 }
+
+/** Whatever breakable thing it's right beside, or -1. */
+export const nearestFragile = (g: { x: number; z: number }) =>
+  fragiles.findIndex((f) => Math.hypot(f.x - g.x, f.z - g.z) < SMASH_REACH);
 
 function comeOut(m: Match, g: Ghost): void {
   g.mode = 'float';
@@ -134,7 +142,7 @@ export function haunt(m: Match, g: Ghost, held: Person[]): void {
       if (drift(g, middle(hides[g.hide]!), HIDE_SPEED) < 0.1) hideIn(m, g, g.hide);
       return;
     case 'flee':
-      if (drift(g, g.goal, FLEE_SPEED) < 0.1 || m.now >= g.until) comeOut(m, g);
+      if (drift(g, g.goal, FLEE_SPEED * (g.sleepy ? SLEEPY_SLOW : 1)) < 0.1 || m.now >= g.until) comeOut(m, g);
       return;
     case 'warn': return puffUp(m, g);
     case 'swoop': return swoop(m, g);
@@ -155,7 +163,7 @@ function lurk(m: Match, g: Ghost): void {
 }
 
 function float(m: Match, g: Ghost): void {
-  if (drift(g, g.goal, FLOAT_SPEED) < 0.1) g.goal = wander(m, g);
+  if (drift(g, g.goal, FLOAT_SPEED * (g.sleepy ? SLEEPY_SLOW : 1)) < 0.1) g.goal = wander(m, g);
   if (m.now >= g.until) {
     // Off to hide somewhere nobody else is hiding, and not right under someone's nose.
     const taken = new Set(m.ghosts.filter((o) => o.mode === 'hidden' || o.mode === 'hiding').map((o) => o.hide));
@@ -233,7 +241,7 @@ function struggle(m: Match, g: Ghost, held: Person[]): void {
     const reel = (p: Person) => clamp(Math.hypot(g.x - p.x, g.z - p.z), HOLD_NEAR, HOLD_FAR);
     const goal = { x: middleOf((p) => p.x + Math.sin(p.aim) * reel(p)), z: middleOf((p) => p.z + Math.cos(p.aim) * reel(p)) };
     const { yaw } = g;
-    drift(g, goal, held.length >= 2 ? DRAG_SPEED : TIRED_DRAG_SPEED);
+    drift(g, goal, (held.length >= 2 ? DRAG_SPEED : TIRED_DRAG_SPEED) * STRONGER_PULL[m.upgrades.pull]);
     g.yaw = yaw;
   } else {
     // Straining away from them, swinging from side to side.

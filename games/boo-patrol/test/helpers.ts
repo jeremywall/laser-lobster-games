@@ -1,7 +1,9 @@
-import { angleTo, BACK, hides, middle, pushOut, RADIUS, ROAD, van, wallBetween, WIDE } from '../src/hotel.ts';
+import type { Bot } from '../src/bot.ts';
+import { angleTo, hides, middle, van, wallBetween } from '../src/hotel.ts';
 import type { Match, Person, Trap } from '../src/match.ts';
 import { isOut } from '../src/ghosts.ts';
 import type { Ghost } from '../src/ghosts.ts';
+import { Way } from '../src/paths.ts';
 
 export function seeded(seed: number) {
   return () => {
@@ -13,49 +15,6 @@ export function seeded(seed: number) {
 export function run(match: Match, seconds: number) {
   for (let i = 0; i < Math.round(seconds * 20); i++) match.tick();
 }
-
-// --- Finding a way round the hotel, for the scripted crew and the map's own tests ---
-
-const CELL = 0.5;
-const COLS = Math.round((WIDE * 2) / CELL);
-const ROWS = Math.round((BACK - ROAD) / CELL);
-const spot = (i: number) => ({ x: -WIDE + ((i % COLS) + 0.5) * CELL, z: ROAD + (Math.floor(i / COLS) + 0.5) * CELL });
-const cellOf = (x: number, z: number) =>
-  Math.min(ROWS - 1, Math.max(0, Math.floor((z - ROAD) / CELL))) * COLS + Math.min(COLS - 1, Math.max(0, Math.floor((x + WIDE) / CELL)));
-/** Whether someone can stand in the middle of each cell without being pushed out of something. */
-const open = Array.from({ length: COLS * ROWS }, (_, i) => {
-  const at = spot(i);
-  const b = { ...at };
-  pushOut(b, RADIUS);
-  return Math.hypot(b.x - at.x, b.z - at.z) < 0.05;
-});
-
-/** Steps from every cell to a spot (or anywhere within `reach` of it), or Infinity if it can't be walked to. */
-export function stepsTo(x: number, z: number, reach = 0.8): Float64Array {
-  const steps = new Float64Array(COLS * ROWS).fill(Infinity);
-  let edge: number[] = [];
-  open.forEach((free, i) => {
-    const at = spot(i);
-    if (free && Math.hypot(at.x - x, at.z - z) <= reach) {
-      steps[i] = 0;
-      edge.push(i);
-    }
-  });
-  while (edge.length > 0) {
-    const next: number[] = [];
-    for (const i of edge) {
-      const col = i % COLS;
-      for (const j of [col > 0 ? i - 1 : -1, col < COLS - 1 ? i + 1 : -1, i - COLS, i + COLS]) {
-        if (j < 0 || j >= open.length || !open[j] || steps[j]! <= steps[i]! + 1) continue;
-        steps[j] = steps[i]! + 1;
-        next.push(j);
-      }
-    }
-    edge = next;
-  }
-  return steps;
-}
-export const walkSteps = (from: { x: number; z: number }, steps: Float64Array) => steps[cellOf(from.x, from.z)]!;
 
 /** How good a scripted kid is: seconds to find each hidden ghost, seconds between presses, and walking speed (up to 1). */
 export interface Pace { search: number; press: number; walk: number }
@@ -73,7 +32,7 @@ export class Kid {
   readonly id: string;
   private team: number;
   private leads: boolean;
-  private map: { key: string; steps: Float64Array } = { key: '', steps: new Float64Array(0) };
+  private way = new Way();
   private aim = 0;
   private useAt = 0;
   /** When it will have found the ghost it's after, and which that is. */
@@ -90,16 +49,17 @@ export class Kid {
 
   think(m: Match): void {
     const p = m.find(this.id);
+    if (p && m.phase === 'vote') m.vote(this.id, 0);
     if (!p || m.phase !== 'play') return;
     const trap = m.traps[this.team]!;
     const carried = m.carriedBy(p);
     const friend = m.players.find((o) => o !== p && m.isSlimed(o) && Math.hypot(o.x - p.x, o.z - p.z) < 2.2);
     if (friend && !carried) this.use(m, p.aim);
 
-    if (carried?.state === 'full') return this.go(m, p, { x: van.x1 + 1, z: (van.z0 + van.z1) / 2 }, 1.2, () => this.use(m, p.aim));
+    if (carried && carried.ghosts.length > 0) return this.go(m, p, { x: van.x1 + 1, z: (van.z0 + van.z1) / 2 }, 1.2, () => this.use(m, p.aim));
     const ghost = this.pick(m, p, trap);
     // Bank a full one first.
-    if (trap.state === 'full') {
+    if (trap.ghosts.length > 0) {
       if (this.leads) return this.go(m, p, trap, 1.4, () => this.use(m, p.aim));
       return ghost ? this.hunt(m, p, ghost, null) : this.stay(m, p);
     }
@@ -171,22 +131,7 @@ export class Kid {
       then();
       return;
     }
-    const straight = Math.atan2(to.x - p.x, to.z - p.z);
-    if (Math.hypot(to.x - p.x, to.z - p.z) < 2.4 && !wallBetween(p.x, p.z, to.x, to.z)) {
-      m.steer(this.id, Math.sin(straight) * this.pace.walk, Math.cos(straight) * this.pace.walk, p.aim, false, 0);
-      return;
-    }
-    const key = `${Math.round(to.x)},${Math.round(to.z)}`;
-    if (this.map.key !== key) this.map = { key, steps: stepsTo(to.x, to.z, 2) };
-    let best = Infinity;
-    let way = { x: to.x, z: to.z };
-    for (let i = 0; i < 16; i++) {
-      const angle = (i / 16) * Math.PI * 2;
-      const step = { x: p.x + Math.sin(angle) * 0.8, z: p.z + Math.cos(angle) * 0.8 };
-      const left = walkSteps(step, this.map.steps) + Math.abs(angleTo(p.yaw, angle)) * 0.1;
-      if (left < best) [best, way] = [left, step];
-    }
-    const angle = Math.atan2(way.x - p.x, way.z - p.z);
+    const angle = this.way.toward(p, to);
     this.turn(p, angle);
     m.steer(this.id, Math.sin(angle) * this.pace.walk, Math.cos(angle) * this.pace.walk, this.aim, false, 0);
   }
@@ -206,11 +151,12 @@ export class Kid {
   }
 }
 
-/** Plays a whole game with a scripted crew, and returns how long the last floor took. */
-export function playGame(match: Match, pace = QUICK, limit = 1200): number {
-  const kids = match.players.map((p, i) => new Kid(p.id, i, pace));
+/** Plays a whole game with a scripted crew, and any bots, and returns how long the last round took. */
+export function playGame(match: Match, pace = QUICK, bots: Bot[] = [], limit = 2400): number {
+  const kids = match.players.filter((p) => !p.bot).map((p, i) => new Kid(p.id, i, pace));
   while (!match.finished && match.now < limit) {
     for (const kid of kids) kid.think(match);
+    for (const bot of bots) bot.think(match, bots);
     match.tick();
   }
   return match.seconds;

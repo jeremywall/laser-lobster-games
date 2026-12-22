@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { HEAT_WARNING } from './tuning.ts';
+import type { Fragile } from './tuning.ts';
 
 /** The kids, the ghosts, the lunchboxes and the beams, built from simple shapes. They all face +z. */
 
@@ -51,8 +53,12 @@ export interface KidPose {
   beaming: boolean;
   carrying: boolean;
   slimed: boolean;
-  /** Their beam is shut off after a blast: hair on end, and smoking. */
-  shut: boolean;
+  /** How hot their beam is, from 0 to 1: it glows red. */
+  heat: number;
+  /** Their beam has overheated: helmet hopping, and smoking. */
+  hot: boolean;
+  /** Wearing a raincoat that still works. */
+  coat: boolean;
   time: number;
 }
 
@@ -152,12 +158,20 @@ export function createKid(color: string, seat: number): KidModel {
   gun.rotation.x = Math.PI / 2;
   part(gun, rod, dark, [0, 0, 0.06], [0.055, 0.34, 0.055], [Math.PI / 2, 0, 0]);
   part(gun, rod, tape, [0, 0, 0.14], [0.065, 0.07, 0.065], [Math.PI / 2, 0, 0]);
-  part(gun, dome, tin, [0, 0, 0.3], [0.17, 0.13, 0.17], [-Math.PI / 2, 0, 0]);
+  const funnel = new THREE.MeshLambertMaterial({ color: TIN });
+  part(gun, dome, funnel, [0, 0, 0.3], [0.17, 0.13, 0.17], [-Math.PI / 2, 0, 0]);
   const lens = part(gun, ball, new THREE.MeshBasicMaterial({ color: 0xfff4c2 }), [0, 0, 0.29], [0.1, 0.1, 0.05]);
   // The hair dryer, tucked in at the hip.
   const dryer = pivot(body, 0.3, 0.68, 0.02);
   part(dryer, rod, paint(0xff7fb0), [0, 0.04, 0.05], [0.07, 0.2, 0.07], [Math.PI / 2, 0, 0]);
   part(dryer, rod, paint(0xff7fb0), [0, -0.05, -0.02], [0.035, 0.16, 0.035]);
+
+  // The raincoat: a see-through yellow poncho, so their shirt still shows who they are.
+  const coat = pivot(body, 0, 0, 0);
+  const plastic = new THREE.MeshLambertMaterial({ color: 0xffdf3a, emissive: 0x4a3a00, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
+  part(coat, new THREE.CylinderGeometry(0.2, 0.5, 0.78, 14, 1, true), plastic, [0, 0.88, 0], [1, 1, 0.95]);
+  part(coat, new THREE.TorusGeometry(0.21, 0.04, 6, 14).rotateX(Math.PI / 2), plastic, [0, 1.27, 0], [1, 1, 1]);
+  part(coat, new THREE.TorusGeometry(0.5, 0.025, 6, 18).rotateX(Math.PI / 2), paint(0xffc928), [0, 0.5, 0], [1, 1, 0.95]);
 
   // Goo, for when they've been slimed: blobs all over and a puddle.
   const goo = pivot(body, 0, 0, 0);
@@ -173,7 +187,7 @@ export function createKid(color: string, seat: number): KidModel {
 
   return {
     group,
-    pose({ stride, pace, beaming, carrying, slimed, shut, time }) {
+    pose({ stride, pace, beaming, carrying, slimed, heat, hot, coat: wearing, time }) {
       const swing = Math.sin(stride * 2.6) * pace;
       legs.forEach((leg, i) => { leg.rotation.x = (i ? 1 : -1) * swing * 0.9; });
       body.position.y = Math.abs(Math.cos(stride * 2.6)) * pace * 0.05;
@@ -185,13 +199,17 @@ export function createKid(color: string, seat: number): KidModel {
         else arm.rotation.set(-side * swing * 0.8 + (i === 0 ? -0.35 : 0), 0, side * (slimed ? 0.8 : 0.14));
       });
       gun.visible = !carrying;
-      (lens.material as THREE.MeshBasicMaterial).color.set(beaming ? 0xffffff : shut ? 0x40384a : 0xfff4c2);
+      (lens.material as THREE.MeshBasicMaterial).color.set(beaming ? 0xffffff : hot ? 0x40384a : 0xfff4c2);
+      // Warm from halfway, and pulsing red once it's nearly too hot.
+      const glow = Math.max(0, heat * 2 - 1) * (heat > HEAT_WARNING ? 0.8 + Math.sin(time * 22) * 0.2 : 1);
+      funnel.emissive.setRGB(glow, glow * 0.14, 0);
+      coat.visible = wearing;
       head.rotation.z = slimed ? Math.sin(time * 5) * 0.12 : 0;
-      helmet.position.y = shut ? 0.2 + Math.sin(time * 30) * 0.02 : 0.12;
+      helmet.position.y = hot ? 0.2 + Math.sin(time * 30) * 0.02 : 0.12;
       goo.visible = slimed;
       if (slimed) drips.forEach((drip, i) => { drip.position.y += Math.sin(time * 3 + i) * 0.0009; });
-      smoke.visible = shut;
-      if (shut) {
+      smoke.visible = hot;
+      if (hot) {
         puffs.forEach((p, i) => {
           const t = (time * 0.8 + i / 3) % 1;
           p.position.set(Math.sin(i * 2 + t * 3) * 0.12, t * 0.7, 0);
@@ -317,7 +335,8 @@ const turned = new THREE.Quaternion();
 
 export interface TrapModel {
   group: THREE.Group;
-  pose(p: { state: 'closed' | 'open' | 'full'; raided: boolean; carried: boolean; time: number }): void;
+  /** `ghosts` is how many are inside, and `room` how many fit. */
+  pose(p: { state: 'closed' | 'open' | 'full'; ghosts: number; room: number; raided: boolean; carried: boolean; time: number }): void;
 }
 
 /** A tin lunchbox with a sticker. Open, light shines up out of it; full, it rattles and glows. */
@@ -347,22 +366,148 @@ export function createTrap(id: number): TrapModel {
   const shaft = part(group, new THREE.CylinderGeometry(0.95, 0.36, 2.3, 20, 1, true), glowing(0xfff3a8, 0.24), [0, 1.5, 0], [1, 1, 1]);
   const ring = part(group, new THREE.RingGeometry(1.08, 1.2, 36).rotateX(-Math.PI / 2), glowing(0xfff3a8, 0.7), [0, 0.05, 0], [1, 1, 1]);
   const glow = part(group, ball, glowing(0xb98cff, 0.28), [0, 0.3, 0], [0.75, 0.5, 0.6]);
+  // A second lunchbox strapped underneath, for one that holds two.
+  const extra = pivot(group, 0, 0, 0);
+  extra.scale.setScalar(1.15);
+  part(extra, cube, tin, [0, 0.13, 0], [0.84, 0.26, 0.56]);
+  part(extra, cube, paint(0xffd23d), [0, 0.26, 0], [0.9, 0.05, 0.61]);
+  for (const side of [-1, 1]) part(extra, cube, steel, [side * 0.26, 0.14, 0], [0.09, 0.27, 0.6]);
   let hinge = 0;
   return {
     group,
-    pose({ state, raided, carried, time }) {
+    pose({ state, ghosts, room, raided, carried, time }) {
       hinge += ((state === 'open' ? 1 : 0) - hinge) * 0.35;
       lid.rotation.x = -hinge * 1.9;
       inside.visible = hinge > 0.05;
       shaft.visible = ring.visible = state === 'open';
       (shaft.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(time * 5) * 0.05;
       drop.visible = !carried;
-      glow.visible = state === 'full';
+      glow.visible = ghosts > 0;
+      extra.visible = room > 1;
       (glow.material as THREE.MeshBasicMaterial).color.set(raided ? 0xff5a4a : 0xb98cff);
       (glow.material as THREE.MeshBasicMaterial).opacity = 0.26 + Math.sin(time * (raided ? 20 : 4)) * 0.12;
-      const rattle = state === 'full' ? (raided ? 0.13 : Math.sin(time * 2.1) > 0.6 ? 0.06 : 0) : 0;
+      const rattle = ghosts > 0 ? (raided ? 0.13 : Math.sin(time * 2.1) > 0.6 ? 0.06 : 0) : 0;
       box.rotation.z = Math.sin(time * 38) * rattle;
-      box.position.y = Math.abs(Math.sin(time * 19)) * rattle * 0.7;
+      box.position.y = (room > 1 ? 0.33 : 0) + Math.abs(Math.sin(time * 19)) * rattle * 0.7;
+    },
+  };
+}
+
+// --- Things that break ---
+
+/** The china's colors, so no two vases near each other match. */
+const CHINA = [0x4f9fd8, 0xe06a7e, 0x6cc08a, 0xb583e0, 0xf0a04a];
+/** A round glow that fades to nothing at its edge. */
+function softGlow(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext('2d')!;
+  const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  fade.addColorStop(0, '#ffd890');
+  fade.addColorStop(0.4, '#5a4420');
+  fade.addColorStop(1, '#000');
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 64, 64);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+/** How long the chandelier takes to drop, in seconds. */
+const DROP_SECONDS = 0.35;
+
+export interface FragileModel {
+  group: THREE.Group;
+  /** `age` is how many seconds ago it broke, or null while it's in one piece. */
+  show(age: number | null, time: number): void;
+}
+
+/**
+ * A vase, a lamp, a stack of plates or the chandelier, with its bottom at height `y` (the chandelier
+ * hangs from there). Broken, it bursts into bits that stay on the floor.
+ */
+export function createFragile(kind: Fragile, id: number, y: number): FragileModel {
+  const group = new THREE.Group();
+  const whole = pivot(group, 0, y, 0);
+  const china = new THREE.MeshLambertMaterial({ color: CHINA[id % CHINA.length]!, emissive: 0x181420, side: THREE.DoubleSide });
+  const cream = new THREE.MeshLambertMaterial({ color: 0xfff6df, emissive: 0x2a2620 });
+  const gold = new THREE.MeshLambertMaterial({ color: 0xf0c040, emissive: 0x4a3608 });
+  const lit = new THREE.MeshBasicMaterial({ color: 0xffe9b0 });
+  const halo = (size: number, at: Vec) => {
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softGlow(), depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }));
+    glow.position.set(...at);
+    glow.scale.setScalar(size);
+    whole.add(glow);
+  };
+  const turnings = (points: [number, number][]) => new THREE.LatheGeometry(points.map(([r, h]) => new THREE.Vector2(r, h)), 16);
+  let bits: THREE.Material[] = [china, cream];
+  switch (kind) {
+    case 'vase':
+      part(whole, turnings([[0, 0], [0.13, 0], [0.24, 0.2], [0.25, 0.32], [0.12, 0.5], [0.1, 0.56], [0.17, 0.66]]), china, [0, 0, 0], [1, 1, 1]);
+      part(whole, rod, cream, [0, 0.27, 0], [0.258, 0.07, 0.258]);
+      for (const [x, z] of [[-0.06, 0.03], [0.07, -0.02]] as const) {
+        part(whole, rod, paint(0x4f9a50), [x * 1.4, 0.76, z], [0.015, 0.3, 0.015], [0, 0, x * -3]);
+        part(whole, ball, paint(x < 0 ? 0xffd23d : 0xff8fb0), [x * 2, 0.94, z], [0.09, 0.08, 0.09]);
+      }
+      break;
+    case 'lamp':
+      part(whole, turnings([[0, 0], [0.14, 0], [0.15, 0.05], [0.06, 0.1], [0.13, 0.22], [0.05, 0.36], [0, 0.38]]), china, [0, 0, 0], [1, 1, 1]);
+      part(whole, new THREE.CylinderGeometry(0.13, 0.27, 0.3, 14, 1, true), lit, [0, 0.52, 0], [1, 1, 1]);
+      halo(1.7, [0, 0.5, 0]);
+      bits = [china, cream, gold];
+      break;
+    case 'plates':
+      for (let i = 0; i < 6; i++) {
+        part(whole, new THREE.CylinderGeometry(0.24, 0.15, 0.045, 16), i % 2 ? china : cream, [Math.sin(i * 2.3 + id) * 0.03, 0.03 + i * 0.05, Math.cos(i * 1.7) * 0.03], [1, 1, 1]);
+      }
+      break;
+    case 'chandelier':
+      part(whole, rod, gold, [0, -0.6, 0], [0.025, 1.2, 0.025]);
+      part(whole, ball, gold, [0, -1.3, 0], [0.16, 0.24, 0.16]);
+      for (const [size, h, many] of [[0.95, -1.5, 10], [0.5, -1.15, 6]] as const) {
+        part(whole, new THREE.TorusGeometry(size, 0.035, 6, 28).rotateX(Math.PI / 2), gold, [0, h, 0], [1, 1, 1]);
+        for (let i = 0; i < many; i++) {
+          const angle = (i / many) * Math.PI * 2;
+          const [x, z] = [Math.sin(angle) * size, Math.cos(angle) * size];
+          part(whole, rod, lit, [x, h + 0.13, z], [0.035, 0.2, 0.035]);
+          part(whole, spike, cream, [x, h - 0.14, z], [0.045, 0.18, 0.045], [Math.PI, 0, 0]);
+        }
+      }
+      for (let i = 0; i < 4; i++) part(whole, rod, gold, [Math.sin(i * 1.571) * 0.42, -1.4, Math.cos(i * 1.571) * 0.42], [0.015, 0.92, 0.015], [Math.cos(i * 1.571) * 1.35, 0, -Math.sin(i * 1.571) * 1.35]);
+      halo(4, [0, -1.4, 0]);
+      bits = [gold, lit, cream];
+      break;
+  }
+  const big = kind === 'chandelier';
+  const from = big ? 0.3 : y + 0.3;
+  const shards = Array.from({ length: big ? 26 : 11 }, (_, i) => {
+    const angle = i * 2.4 + id;
+    const size = 0.05 + ((i * 7) % 5) * 0.016;
+    return {
+      mesh: part(group, i % 3 ? spike : cube, bits[i % bits.length]!, [0, 0, 0], [size, size * 1.5, size * 0.5]),
+      // How fast it flies out and up.
+      out: (big ? 1.9 : 1) + ((i * 5) % 7) * 0.24, up: 1 + ((i * 3) % 5) * 0.5, angle, spin: 5 + (i % 4) * 3,
+    };
+  });
+  return {
+    group,
+    show(age, time) {
+      const broken = age !== null;
+      const fallen = big && broken;
+      whole.visible = !broken || big;
+      whole.position.y = fallen ? Math.max(1.62, y - (y - 1.62) * (age / DROP_SECONDS) ** 2) : y;
+      // The chandelier sways a little as it hangs, and ends up crooked on the floor.
+      const down = fallen && age >= DROP_SECONDS;
+      whole.rotation.set(down ? 0.12 : 0, 0, down ? 0.16 : big && !broken ? Math.sin(time * 0.9) * 0.02 : 0);
+      const t = broken ? age - (big ? DROP_SECONDS : 0) : -1;
+      for (const { mesh, out, up, angle, spin } of shards) {
+        mesh.visible = t >= 0;
+        if (t < 0) continue;
+        // Up and out, then it lies where it lands.
+        const lands = (up + Math.sqrt(up * up + 2 * 9.8 * from)) / 9.8;
+        const s = Math.min(t, lands);
+        mesh.position.set(Math.sin(angle) * out * s, Math.max(0.03, from + up * s - 4.9 * s * s), Math.cos(angle) * out * s);
+        mesh.rotation.set(1.4 + s * spin, angle, s * spin * 0.6);
+      }
     },
   };
 }

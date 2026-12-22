@@ -1,17 +1,20 @@
-import { flee, grabbed, haunt, hideIn, isLoose, isOut, newGhost, sendRaider, slipAway } from './ghosts.ts';
+import { flee, grabbed, haunt, hideIn, isLoose, isOut, nearestFragile, newGhost, sendRaider, slipAway } from './ghosts.ts';
 import type { Ghost } from './ghosts.ts';
 import {
-  angleTo, crossing, hides, middle, pushOut, RADIUS, roomAt, shine, starts, trapHomes, wallBetween,
+  angleTo, clamp, crossing, fragiles, hides, middle, pushOut, RADIUS, roomAt, shine, starts, trapHomes, wallBetween,
 } from './hotel.ts';
 import { speedOf, stepWalk } from './physics.ts';
-import type { BeamView, GhostMood, Phase, State, TrapState } from './shared.ts';
+import type { BeamView, GhostMood, Pay, Phase, State, TrapState } from './shared.ts';
 import {
-  BANK_RELIEF, BEAM_RANGE, BLAST_DRAG, BLAST_SPEED, BREAKOUT_SECONDS, CATCH_REACH, CROSS_CALM, CROSS_SECONDS, FLEE_SECONDS,
-  FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, INPUT_LASTS, LOCK_ANGLE, LOST_SECONDS, OVER_SECONDS, RAID_SECONDS, READY_SECONDS,
-  SCAN_CLOSE, SCAN_RANGE, SCAN_WALL, SHUT_SECONDS, SLIDE_DRAG, SLIDE_SPEED, SLIME_SAFE, SLIME_SECONDS, SNAP_ANGLE, SNAP_RANGE,
-  SNAP_SECONDS, TICK_MS, TRAP_COUNT, TRIES, WRIGGLE_EXTRA,
+  BANK_RELIEF, BEAM_RANGE, BLAST_DRAG, BLAST_REACH, BLAST_SPEED, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, COOLER_BEAMS,
+  CROSS_CALM, CROSS_SECONDS, DOUBLE_TRAPS, FLEE_SECONDS, FLUSH_SECONDS, FRAGILE, FRIGHT_RATE, GHOST_PAY, GHOSTS, GOOD_PAY,
+  INPUT_LASTS, LOCK_ANGLE, LOSSES, LOST_SECONDS, OFFERS, OVER_SECONDS, OVERHEAT_SECONDS, RAID_SECONDS, RAINCOATS, READY_SECONDS,
+  ROUNDS, SCAN_CLOSE, SCAN_RANGE, SCAN_WALL, SLIDE_DRAG, SLIDE_SPEED, SLIME_SAFE, SLIME_SECONDS, SMASH_CHANCE, SNAP_ANGLE, SNAP_RANGE,
+  SNAP_SECONDS, TICK_MS, TRAP_COUNT, VOTE_SECONDS, VOTED_SECONDS, WRIGGLE_EXTRA,
 } from './tuning.ts';
 import type { Difficulty } from './tuning.ts';
+import { noUpgrades, UPGRADES } from './upgrades.ts';
+import type { Offer, Upgrade, Upgrades } from './upgrades.ts';
 import { whatUse } from './use.ts';
 
 const DT = TICK_MS / 1000;
@@ -20,6 +23,8 @@ const TRAP_RADIUS = 0.35;
 
 export interface Person {
   id: string;
+  /** Played by the server (see bot.ts). */
+  bot: boolean;
   x: number;
   z: number;
   yaw: number;
@@ -35,12 +40,23 @@ export interface Person {
   slipping: number;
   slimedUntil: number;
   safeUntil: number;
-  shutUntil: number;
+  /** How hot their beam is, from 0 to 1, and whether it overheated and is still cooling down. */
+  heat: number;
+  hot: boolean;
+  /** How many more splats their raincoat shrugs off. */
+  coat: number;
+  /** The upgrade they've voted for, by its place in `offers`. */
+  vote: number | null;
+  /** When they last moved, beamed or pressed something, and when they last did something with a trap. */
+  activeAt: number;
+  trapAt: number;
   /** Flung back by a blast, in meters a second. */
   fling: [number, number];
   slimes: number;
   cleans: number;
   blasted: number;
+  overheats: number;
+  shrugs: number;
   seen: number;
 }
 
@@ -52,9 +68,11 @@ export interface Trap {
   home: boolean;
   carrier: string | null;
   slide: [number, number];
-  /** The ghost inside, when full. */
-  ghost: Ghost | null;
-  /** How long it's been left on the floor, full. */
+  /** Who's inside. */
+  ghosts: Ghost[];
+  /** How many fit. */
+  room: number;
+  /** How long it's been left on the floor with a ghost inside. */
   left: number;
   /** The ghost on its way to open it. */
   raider: number | null;
@@ -63,14 +81,32 @@ export interface Trap {
 const round = (n: number) => Math.round(n * 100) / 100;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** How strongly a ghost hiding there shows up on the scanner of someone standing here, from 0 to 1. */
+export function scanFrom(here: { x: number; z: number }, there: { x: number; z: number }): number {
+  const far = Math.hypot(there.x - here.x, there.z - here.z);
+  const near = clamp(1 - (far - SCAN_CLOSE) / (SCAN_RANGE - SCAN_CLOSE), 0, 1);
+  return near * (wallBetween(here.x, here.z, there.x, there.z) ? SCAN_WALL : 1);
+}
+
 export class Match {
   phase: Phase = 'ready';
   players: Person[];
   ghosts: Ghost[] = [];
   traps: Trap[] = [];
   fright = 0;
-  attempt = 0;
-  /** Seconds spent on this try at the floor. */
+  /** From 1. */
+  round = 1;
+  /** Rounds lost so far, and whether this is a second go at one. */
+  losses = 0;
+  retry = false;
+  /** What's broken this round, by its number in `fragiles`. */
+  broken = new Set<number>();
+  /** Pay from the rounds already won. */
+  earned = 0;
+  upgrades: Upgrades = noUpgrades();
+  offers: Offer[] = [];
+  picked: (Offer & { tie: boolean }) | null = null;
+  /** Seconds spent on this try at the round. */
   seconds = 0;
   won = false;
   now = 0;
@@ -93,14 +129,16 @@ export class Match {
   readonly difficulty: Difficulty;
   readonly random: () => number;
 
-  constructor(ids: string[], difficulty: Difficulty = 'normal', random: () => number = Math.random) {
+  /** `bots` are the ids the server plays for. */
+  constructor(ids: string[], difficulty: Difficulty = 'normal', random: () => number = Math.random, bots: readonly string[] = []) {
     this.difficulty = difficulty;
     this.random = random;
     this.players = ids.map((id): Person => ({
-      id, x: 0, z: 0, yaw: 0, move: [0, 0], aim: 0, wantsBeam: false, inputUntil: 0, lock: null, slipping: 0,
-      slimedUntil: 0, safeUntil: 0, shutUntil: 0, fling: [0, 0], slimes: 0, cleans: 0, blasted: 0, seen: 0,
+      id, bot: bots.includes(id), x: 0, z: 0, yaw: 0, move: [0, 0], aim: 0, wantsBeam: false, inputUntil: 0, lock: null, slipping: 0,
+      slimedUntil: 0, safeUntil: 0, heat: 0, hot: false, coat: 0, vote: null, activeAt: 0, trapAt: 0, fling: [0, 0], slimes: 0, cleans: 0, blasted: 0,
+      overheats: 0, shrugs: 0, seen: 0,
     }));
-    this.startFloor();
+    this.startRound();
   }
 
   // --- What players can do ---
@@ -114,6 +152,7 @@ export class Match {
     if (Number.isFinite(aim)) p.aim = wrap(aim);
     p.wantsBeam = beam;
     p.inputUntil = this.now + INPUT_LASTS;
+    if (beam || x || z) p.activeAt = this.now;
   }
 
   /** The Use button: whatever `whatUse` says it does here. */
@@ -121,13 +160,15 @@ export class Match {
     const p = this.find(id);
     if (!p || this.phase !== 'play') return;
     if (Number.isFinite(aim)) p.aim = wrap(aim);
+    p.activeAt = this.now;
     const use = whatUse(
       { ...p, slimed: this.isSlimed(p), locked: p.lock !== null },
       this.players.map((o) => ({ id: o.id, x: o.x, z: o.z, slimed: this.isSlimed(o) })),
-      this.traps,
+      this.traps.map((t) => ({ ...t, ghosts: t.ghosts.length })),
     );
     if (!use) return;
     const carried = this.carriedBy(p);
+    if (use.does !== 'clean') p.trapAt = this.now;
     if (use.does === 'clean') {
       const friend = this.find(use.who)!;
       friend.slimedUntil = this.now;
@@ -145,6 +186,14 @@ export class Match {
     }
   }
 
+  /** A vote for one of the upgrades on offer. Until time's up, it can be changed. */
+  vote(id: string, offer: number): void {
+    const p = this.find(id);
+    if (!p || p.bot || this.phase !== 'vote' || !this.offers[offer]) return;
+    p.vote = offer;
+    this.hurryVote();
+  }
+
   leave(id: string): void {
     const p = this.find(id);
     if (!p) return;
@@ -153,6 +202,7 @@ export class Match {
     this.letGo(p);
     this.players = this.players.filter((o) => o !== p);
     for (const key of this.crossed.keys()) if (JSON.parse(key).includes(id)) this.crossed.delete(key);
+    this.hurryVote();
   }
 
   find(id: string): Person | undefined {
@@ -163,26 +213,27 @@ export class Match {
     return this.won ? this.players.map((p) => p.id) : [];
   }
 
-  // --- The floor ---
+  // --- Rounds ---
 
-  private startFloor(): void {
-    this.attempt++;
+  private startRound(): void {
     this.phase = 'ready';
     this.phaseEnds = this.now + READY_SECONDS;
     this.fright = 0;
     this.seconds = 0;
     this.crossed.clear();
+    this.broken.clear();
     this.players.forEach((p, i) => {
       Object.assign(p, starts[i % starts.length]!, {
-        yaw: 0, aim: 0, move: [0, 0], wantsBeam: false, lock: null, slipping: 0, slimedUntil: 0, safeUntil: 0, shutUntil: 0,
-        fling: [0, 0],
+        yaw: 0, aim: 0, move: [0, 0], wantsBeam: false, lock: null, slipping: 0, slimedUntil: 0, safeUntil: 0, heat: 0,
+        hot: false, coat: RAINCOATS[this.upgrades.coats], vote: null, fling: [0, 0],
       });
     });
     this.traps = Array.from({ length: TRAP_COUNT }, (_, id): Trap => ({
-      id, ...trapHomes[id]!, state: 'closed', home: true, carrier: null, slide: [0, 0], ghost: null, left: 0, raider: null,
+      id, ...trapHomes[id]!, state: 'closed', home: true, carrier: null, slide: [0, 0], ghosts: [],
+      room: id < DOUBLE_TRAPS[this.upgrades.trap] ? 2 : 1, left: 0, raider: null,
     }));
     const crew = Math.min(4, Math.max(1, this.players.length));
-    this.ghosts = Array.from({ length: GHOSTS[this.difficulty][crew - 1]! }, (_, id) => newGhost(id));
+    this.ghosts = Array.from({ length: GHOSTS[this.difficulty][this.round - 1]![crew - 1]! }, (_, id) => newGhost(id));
     this.scatter();
   }
 
@@ -205,7 +256,7 @@ export class Match {
     this.ghosts.forEach((g, i) => hideIn(this, g, spots[i]!));
   }
 
-  private endFloor(won: boolean): void {
+  private endRound(won: boolean): void {
     for (const p of this.players) {
       p.lock = null;
       p.move = [0, 0];
@@ -213,10 +264,59 @@ export class Match {
       p.fling = [0, 0];
     }
     this.crossed.clear();
+    if (won) {
+      const pay = this.pay();
+      this.earned += pay.total;
+      if (this.round < ROUNDS) {
+        this.phase = 'vote';
+        this.phaseEnds = this.now + VOTE_SECONDS;
+        this.offers = this.makeOffers(pay.total >= GOOD_PAY * GHOST_PAY * this.ghosts.length ? 2 : 1);
+        return;
+      }
+    } else {
+      this.losses++;
+    }
     this.won = won;
-    const again = !won && this.attempt < TRIES;
+    const again = !won && this.losses < LOSSES;
     this.phase = again ? 'lost' : 'over';
     this.phaseEnds = this.now + (again ? LOST_SECONDS : OVER_SECONDS);
+  }
+
+  // --- Pay and upgrades ---
+
+  /** What the crew has earned on this try at the round. */
+  pay(): Pay {
+    const ghosts = this.ghosts.filter((g) => g.mode === 'banked').length * GHOST_PAY;
+    const damage = [...this.broken].reduce((sum, i) => sum + FRAGILE[fragiles[i]!.kind].cost, 0);
+    return { ghosts, damage, total: Math.max(0, ghosts - damage) };
+  }
+
+  /** Picks upgrades to vote on. Never one the crew has already, unless this one is better. */
+  private makeOffers(level: 1 | 2): Offer[] {
+    const ids = (Object.keys(UPGRADES) as Upgrade[]).filter((id) => this.upgrades[id] < level);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    }
+    return ids.slice(0, OFFERS).map((id) => ({ id, level }));
+  }
+
+  /** Once every person has voted, there's no need to wait. Bots leave it to people. */
+  private hurryVote(): void {
+    if (this.phase !== 'vote' || this.players.some((p) => !p.bot && p.vote === null)) return;
+    this.phaseEnds = Math.min(this.phaseEnds, this.now + VOTED_SECONDS);
+  }
+
+  /** The most votes wins. A tie, including nobody voting at all, is settled at random. */
+  private countVotes(): void {
+    const votes = this.offers.map((_, i) => this.players.filter((p) => p.vote === i).length);
+    const most = Math.max(...votes);
+    const top = this.offers.filter((_, i) => votes[i] === most);
+    const chosen = top[Math.floor(this.random() * top.length)];
+    this.offers = [];
+    if (!chosen) return;
+    this.upgrades[chosen.id] = chosen.level;
+    this.picked = { ...chosen, tie: most > 0 && top.length > 1 };
   }
 
   // --- Every tick ---
@@ -227,17 +327,33 @@ export class Match {
       this.seconds += DT;
       for (const p of this.players) this.walk(p);
       this.keepApart();
-      for (const p of this.players) this.beam(p);
-      for (const g of this.ghosts) haunt(this, g, this.holding(g));
+      for (const p of this.players) {
+        this.beam(p);
+        this.warm(p);
+      }
+      for (const g of this.ghosts) {
+        haunt(this, g, this.holding(g));
+        this.knockOver(g);
+      }
       this.crossBeams();
       this.moveTraps();
       this.scare();
       return;
     }
     if (this.now < this.phaseEnds - 1e-6) return;
-    if (this.phase === 'ready') this.phase = 'play';
-    else if (this.phase === 'lost') this.startFloor();
-    else this.finished = true;
+    if (this.phase === 'ready') {
+      this.phase = 'play';
+      for (const p of this.players) p.trapAt = this.now;
+    } else if (this.phase === 'over') {
+      this.finished = true;
+    } else {
+      this.retry = this.phase === 'lost';
+      if (this.phase === 'vote') {
+        this.countVotes();
+        this.round++;
+      }
+      this.startRound();
+    }
   }
 
   private walk(p: Person): void {
@@ -245,7 +361,7 @@ export class Match {
     if (quiet) p.wantsBeam = false;
     const [dx, dz] = quiet ? [0, 0] : p.move;
     const beaming = this.isBeaming(p);
-    stepWalk(p, dx, dz, DT, speedOf(this.carriedBy(p) !== undefined, beaming), beaming ? p.aim : null);
+    stepWalk(p, dx, dz, DT, speedOf(this.carriedBy(p) !== undefined, beaming, this.upgrades.shoes), beaming ? p.aim : null);
     const [vx, vz] = p.fling;
     if (vx || vz) {
       p.x += vx * DT;
@@ -278,7 +394,7 @@ export class Match {
 
   /** Whether their beam is on: the button held, and nothing stopping it. */
   isBeaming(p: Person): boolean {
-    return this.phase === 'play' && p.wantsBeam && !this.isSlimed(p) && p.shutUntil <= this.now && !this.carriedBy(p);
+    return this.phase === 'play' && p.wantsBeam && !this.isSlimed(p) && !p.hot && !this.carriedBy(p);
   }
 
   isSlimed(p: Person): boolean {
@@ -316,6 +432,24 @@ export class Match {
     this.locks++;
     if (first) grabbed(this, target);
     else target.wriggleAt += WRIGGLE_EXTRA;
+  }
+
+  /** Beams heat up while they're on, and cool while they're off. One that overheats has to cool right down. */
+  private warm(p: Person): void {
+    if (this.isBeaming(p)) {
+      p.heat += DT / (OVERHEAT_SECONDS * COOLER_BEAMS[this.upgrades.beams]);
+      if (p.heat >= 1 - 1e-6) this.overheat(p);
+      return;
+    }
+    p.heat = Math.max(0, p.heat - DT / COOL_SECONDS);
+    if (p.heat < 1e-6) p.hot = false;
+  }
+
+  private overheat(p: Person): void {
+    p.heat = 1;
+    p.hot = true;
+    p.overheats++;
+    this.letGo(p);
   }
 
   /** The ghost nearest to where they point, if any is close enough to lock on to. */
@@ -387,6 +521,9 @@ export class Match {
           blown.add(p);
           this.blowBack(p, spark);
         }
+        fragiles.forEach((f, i) => {
+          if (Math.hypot(f.x - spark.x, f.z - spark.z) <= BLAST_REACH && !wallBetween(spark.x, spark.z, f.x, f.z)) this.smash(i);
+        });
       }
     }
     if (blown.size === 0) return;
@@ -402,9 +539,9 @@ export class Match {
     const far = Math.hypot(dx, dz);
     const [nx, nz] = far > 0.01 ? [dx / far, dz / far] : [-Math.sin(p.yaw), -Math.cos(p.yaw)];
     p.fling = [nx * BLAST_SPEED, nz * BLAST_SPEED];
-    p.shutUntil = this.now + SHUT_SECONDS;
     p.blasted++;
     if (p.lock) this.release(p.lock);
+    this.overheat(p);
   }
 
   // --- Slime ---
@@ -414,10 +551,36 @@ export class Match {
   }
 
   slime(p: Person): void {
+    if (p.coat > 0) {
+      p.coat--;
+      p.shrugs++;
+      p.safeUntil = this.now + SLIME_SAFE;
+      return;
+    }
     p.slimedUntil = this.now + SLIME_SECONDS;
     p.safeUntil = p.slimedUntil + SLIME_SAFE;
     p.slimes++;
     this.letGo(p);
+  }
+
+  // --- Things that break ---
+
+  /** A ghost held by a beam knocks over whatever it bumps into. A loose one rushing about might. */
+  private knockOver(g: Ghost): void {
+    if (!isOut(g)) return;
+    const by = nearestFragile(g);
+    // Only as it gets there, so one coming out of a desk doesn't always break the lamp on top.
+    if (by !== g.brushing && by !== -1) {
+      const held = this.holding(g).length > 0;
+      if (held || ((g.mode === 'flee' || g.mode === 'swoop') && this.random() < SMASH_CHANCE)) this.smash(by);
+    }
+    g.brushing = by;
+  }
+
+  smash(which: number): void {
+    if (this.broken.has(which)) return;
+    this.broken.add(which);
+    this.fright = Math.min(100, this.fright + FRAGILE[fragiles[which]!.kind].scare);
   }
 
   // --- Traps ---
@@ -456,10 +619,10 @@ export class Match {
 
   /** Into the van it goes. The empty trap goes back to its place. */
   private bank(trap: Trap): void {
-    if (trap.ghost) trap.ghost.mode = 'banked';
-    Object.assign(trap, trapHomes[trap.id]!, { state: 'closed', home: true, carrier: null, ghost: null, left: 0 });
-    this.fright = Math.max(0, this.fright - BANK_RELIEF / this.ghosts.length);
-    if (this.ghosts.every((g) => g.mode === 'banked')) this.endFloor(true);
+    for (const g of trap.ghosts) g.mode = 'banked';
+    this.fright = Math.max(0, this.fright - (BANK_RELIEF * trap.ghosts.length) / this.ghosts.length);
+    Object.assign(trap, trapHomes[trap.id]!, { state: 'closed', home: true, carrier: null, ghosts: [], left: 0 });
+    if (this.ghosts.every((g) => g.mode === 'banked')) this.endRound(true);
   }
 
   private moveTraps(): void {
@@ -479,24 +642,24 @@ export class Match {
         trap.slide = Math.hypot(vx, vz) * slow < 0.5 ? [0, 0] : [vx * slow, vz * slow];
       }
       if (trap.state === 'open') this.tryCatch(trap);
-      else if (trap.state === 'full') this.tempt(trap);
+      if (trap.ghosts.length > 0) this.tempt(trap);
     }
   }
 
-  /** Only a ghost held by a beam is caught. */
+  /** Only a ghost held by a beam is caught. The lid stays open while there's room for another. */
   private tryCatch(trap: Trap): void {
     const ghost = this.ghosts.find((g) => isOut(g) && Math.hypot(g.x - trap.x, g.z - trap.z) <= CATCH_REACH && this.holding(g).length > 0);
     if (!ghost) return;
     ghost.mode = 'trapped';
     for (const p of this.holding(ghost)) p.lock = null;
-    trap.state = 'full';
-    trap.ghost = ghost;
+    trap.ghosts.push(ghost);
+    if (trap.ghosts.length >= trap.room) trap.state = 'full';
     trap.left = 0;
     trap.slide = [0, 0];
     this.catches++;
   }
 
-  /** A full trap left lying about brings another ghost to open it. */
+  /** A trap left lying about with a ghost inside brings another to open it. */
   private tempt(trap: Trap): void {
     trap.left += DT;
     const raider = this.raiderOf(trap);
@@ -517,38 +680,32 @@ export class Match {
 
   /** The raider has got the catch undone. */
   breakOut(trap: Trap, raider: Ghost): void {
-    const freed = trap.ghost;
-    trap.ghost = null;
+    const freed = trap.ghosts;
+    trap.ghosts = [];
     trap.state = 'closed';
     trap.raider = null;
     trap.left = 0;
     this.breakouts++;
     flee(this, raider, FLEE_SECONDS);
-    if (!freed) return;
-    Object.assign(freed, { x: trap.x, z: trap.z, tired: 0, sleepy: false });
-    slipAway(this, freed);
+    for (const g of freed) {
+      Object.assign(g, { x: trap.x, z: trap.z, tired: 0, sleepy: false });
+      slipAway(this, g);
+    }
   }
 
   // --- The fright meter ---
 
   private scare(): void {
-    if (this.phase !== 'play' || !this.ghosts.some(isLoose)) return;
-    this.fright = Math.min(100, this.fright + FRIGHT_RATE[this.difficulty] * DT);
-    if (this.fright >= 100) this.endFloor(false);
+    if (this.phase !== 'play') return;
+    if (this.ghosts.some(isLoose)) this.fright = Math.min(100, this.fright + FRIGHT_RATE[this.difficulty] * DT);
+    if (this.fright >= 100) this.endRound(false);
   }
 
   // --- What everyone sees ---
 
   /** How near someone is to a hidden ghost, from 0 to 1. */
   scan(p: Person): number {
-    let best = 0;
-    for (const g of this.ghosts) {
-      if (g.mode !== 'hidden') continue;
-      const far = Math.hypot(g.x - p.x, g.z - p.z);
-      const near = Math.min(1, 1 - (far - SCAN_CLOSE) / (SCAN_RANGE - SCAN_CLOSE));
-      best = Math.max(best, near * (wallBetween(p.x, p.z, g.x, g.z) ? SCAN_WALL : 1));
-    }
-    return best;
+    return this.ghosts.reduce((best, g) => (g.mode === 'hidden' ? Math.max(best, scanFrom(p, g)) : best), 0);
   }
 
   /** Hidden ghosts are left out: only the scanner gives them away, and each person gets their own. */
@@ -560,8 +717,9 @@ export class Match {
       at: Math.round(this.madeAt),
       clock: this.phase === 'play' ? 0 : left(this.phaseEnds),
       difficulty: this.difficulty,
-      attempt: this.attempt,
-      tries: TRIES,
+      round: this.round,
+      rounds: ROUNDS,
+      retry: this.retry,
       ghostsTotal: this.ghosts.length,
       banked: this.ghosts.filter((g) => g.mode === 'banked').length,
       fright: round(this.fright),
@@ -576,10 +734,15 @@ export class Match {
           beam: beam && { x: round(beam.x), z: round(beam.z), ghost: beam.ghost },
           carrying: this.carriedBy(p)?.id ?? null,
           slimed: left(p.slimedUntil),
-          shut: left(p.shutUntil),
+          heat: round(p.heat),
+          hot: p.hot,
+          coat: p.coat,
+          vote: p.vote,
           slimes: p.slimes,
           cleans: p.cleans,
           blasted: p.blasted,
+          overheats: p.overheats,
+          shrugs: p.shrugs,
           seen: p.seen,
         };
       }),
@@ -596,12 +759,18 @@ export class Match {
       traps: this.traps.map((t) => {
         const raider = this.raiderOf(t);
         return {
-          id: t.id, x: round(t.x), z: round(t.z), state: t.state, home: t.home, carrier: t.carrier,
+          id: t.id, x: round(t.x), z: round(t.z), state: t.state, ghosts: t.ghosts.length, room: t.room, home: t.home, carrier: t.carrier,
           raid: raider ? round(Math.min(1, raider.fiddled / RAID_SECONDS)) : null,
         };
       }),
       shaking: this.ghosts.filter((g) => g.mode === 'hidden' && g.flush > 0 && g.flush < FLUSH_SECONDS).map((g) => g.hide),
       sparks: [...this.crossed.values()].map((s) => ({ x: round(s.x), z: round(s.z), heat: round(Math.max(0, s.heat)) })),
+      broken: [...this.broken],
+      pay: this.pay(),
+      earned: this.earned,
+      upgrades: { ...this.upgrades },
+      offers: this.offers,
+      picked: this.picked,
       scan: me && this.phase === 'play' ? round(this.scan(me)) : 0,
       blast: this.blast,
       locks: this.locks,

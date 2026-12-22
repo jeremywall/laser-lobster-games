@@ -5,13 +5,15 @@ import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import type { Cue } from './cues.ts';
 import { lookTurn } from './gamepad.ts';
-import { angleTo, clamp, clearRun, middle, shine, van } from './hotel.ts';
-import { createBeam, createBlast, createGhost, createKid, createLabel, createSparks, createTrap } from './models.ts';
+import { angleTo, clamp, clearRun, fragiles, middle, shine, van } from './hotel.ts';
+import { createBeam, createBlast, createFragile, createGhost, createKid, createLabel, createSparks, createTrap } from './models.ts';
 import { Self } from './self.ts';
 import type { Action, GhostView, PlayerView, State, TrapView } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
-import { TICK_MS } from './tuning.ts';
+import { COOL_SECONDS, FRAGILE, GHOST_PAY, HEAT_WARNING, OFFERS, TICK_MS } from './tuning.ts';
+import type { Fragile } from './tuning.ts';
+import { nameOfUpgrade, UPGRADES, whatItDoes } from './upgrades.ts';
 import { whatUse } from './use.ts';
 import type { Use } from './use.ts';
 import { createWorld, disposeAll, NIGHT } from './world.ts';
@@ -31,6 +33,12 @@ const SCAN_BARS = 8;
 /** The scanner says "right here" from this strength. */
 const SCAN_HOT = 0.72;
 const TOAST_MS = 2200;
+/** How long what a breakage cost stays up beside the pay. */
+const COST_MS = 1600;
+/** Keys and buttons can't vote until the board has been up this long: someone may still be pressing Use at the van. */
+const VOTE_WAIT_MS = 900;
+/** Hides the chandelier when the camera is this close to it. */
+const LAMP_CLEAR = 4;
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -45,6 +53,20 @@ function setText(node: HTMLElement, text: string) {
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const mixAngle = (a: number, b: number, t: number) => a + angleTo(a, b) * t;
+const dollars = (n: number) => `$${n.toLocaleString('en-US')}`;
+/** What each breakable thing is called, one and several. */
+const THINGS: Record<Fragile, [string, string]> = {
+  plates: ['stack of plates', 'stacks of plates'], vase: ['vase', 'vases'], lamp: ['lamp', 'lamps'], chandelier: ['chandelier', 'chandeliers'],
+};
+/** Such as "2 vases and 1 lamp". */
+function listBroken(broken: readonly number[]): string {
+  const parts = (Object.keys(THINGS) as Fragile[]).flatMap((kind) => {
+    const n = broken.filter((i) => fragiles[i]?.kind === kind).length;
+    if (n === 0) return [];
+    return [kind === 'chandelier' ? 'the chandelier' : `${n} ${THINGS[kind][n === 1 ? 0 : 1]}`];
+  });
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '';
+}
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, '0')}`;
 
 interface Spot { x: number; z: number; yaw: number }
@@ -72,7 +94,7 @@ function createActor(player: Player, seat: number, isMe: boolean, scene: THREE.S
       kid.group.visible = true;
       kid.group.position.set(at.x, 0, at.z);
       kid.group.rotation.y = at.yaw;
-      kid.pose({ stride, pace, beaming, carrying: view.carrying !== null, slimed: view.slimed > 0, shut: view.shut > 0, time });
+      kid.pose({ stride, pace, beaming, carrying: view.carrying !== null, slimed: view.slimed > 0, heat: view.heat, hot: view.hot, coat: view.coat > 0, time });
       return moved;
     },
     hide() {
@@ -108,6 +130,14 @@ export const game: ClientGame<State, Action> = {
       scene.add(trap.group);
       return trap;
     });
+    const breakables = fragiles.map((f, i) => {
+      const model = createFragile(f.kind, i, f.y);
+      model.group.position.set(f.x, 0, f.z);
+      scene.add(model.group);
+      return model;
+    });
+    /** When each thing broke, on our clock. */
+    const brokenAt = new Map<number, number>();
     const sparks: ReturnType<typeof createSparks>[] = [];
     const blast = createBlast();
     blast.group.visible = false;
@@ -146,7 +176,17 @@ export const game: ClientGame<State, Action> = {
     frightBar.setAttribute('aria-label', 'Fright meter');
     const frightFill = el('bp-fright-fill', frightBar);
     el('bp-fright-name', frightBar, 'span').textContent = 'Fright';
-    const count = el('bp-count', top);
+    const tally = el('bp-tally', top);
+    const count = el('bp-count', tally);
+    const money = el('bp-count bp-money', tally);
+    const cost = el('bp-cost', tally);
+    cost.hidden = true;
+    const heatBar = el('bp-heat', wrap);
+    heatBar.setAttribute('role', 'meter');
+    heatBar.setAttribute('aria-label', 'Beam heat');
+    heatBar.hidden = true;
+    const heatFill = el('bp-heat-fill', heatBar);
+    const heatName = el('bp-heat-name', heatBar, 'span');
 
     const pointers = [0, 1, 2].map(() => {
       const node = el('bp-pointer', wrap);
@@ -163,6 +203,21 @@ export const game: ClientGame<State, Action> = {
     board.setAttribute('role', 'status');
     const boardTitle = el('bp-board-title', board);
     const boardNote = el('bp-board-note', board);
+    const boardPay = el('bp-board-pay', board);
+    const boardVote = el('bp-vote', board);
+    const voteTitle = el('bp-vote-title', boardVote);
+    const voteCards = el('bp-cards', boardVote);
+    const cards = Array.from({ length: OFFERS }, (_, i) => {
+      const node = el('bp-card', voteCards, 'button') as HTMLButtonElement;
+      const emoji = el('bp-card-emoji', node, 'span');
+      const name = el('bp-card-name', node, 'span');
+      const what = el('bp-card-what', node, 'span');
+      const voters = el('bp-card-voters', node, 'span');
+      node.addEventListener('mousedown', (e) => e.preventDefault());
+      node.addEventListener('click', () => vote(i));
+      return { node, emoji, name, what, voters };
+    });
+    const voteHelp = el('bp-vote-help', boardVote);
     const boardCrew = el('bp-board-crew', board);
 
     const bottom = el('bp-bottom', wrap);
@@ -219,7 +274,29 @@ export const game: ClientGame<State, Action> = {
     const canMove = () => latest?.phase === 'play' && !!self;
 
     function onPress(press: Press) {
+      if (latest?.phase === 'vote' && performance.now() < voteOpens) return;
+      if (latest?.phase === 'vote') return vote(typeof press === 'number' ? press : chosen);
       if (press === 'use' && canMove() && use) send({ press, aim: aimNow() });
+    }
+
+    /** The upgrade picked out with the keys or a controller, and whether the stick has come back since it moved. */
+    let chosen = 0;
+    let stickBack = false;
+    let voteOpens = 0;
+    function vote(which: number) {
+      if (latest?.phase !== 'vote' || !latest.offers[which]) return;
+      chosen = which;
+      send({ vote: which });
+      showVote(latest);
+    }
+    /** Left and right pick out an upgrade. */
+    function browseVote(state: State) {
+      const [x] = controls.stick;
+      if (Math.abs(x) < 0.3) stickBack = true;
+      if (Math.abs(x) < 0.6 || !stickBack) return;
+      stickBack = false;
+      chosen = clamp(chosen + Math.sign(x), 0, state.offers.length - 1);
+      showVote(state);
     }
     const aimNow = () => Math.atan2(Math.sin(view.yaw), Math.cos(view.yaw));
     const lookBy = (yaw: number, pitch: number) => {
@@ -232,7 +309,7 @@ export const game: ClientGame<State, Action> = {
     /** Whether our own beam is on, worked out here so it answers at once. */
     function amBeaming(): boolean {
       const m = mine();
-      return !!m && canMove() && controls.beam && m.slimed === 0 && m.shut === 0 && m.carrying === null;
+      return !!m && canMove() && controls.beam && m.slimed === 0 && !m.hot && m.carrying === null;
     }
 
     /** Which way the controls point, across the floor, relative to the camera. */
@@ -375,12 +452,13 @@ export const game: ClientGame<State, Action> = {
       if (padX !== 0 || padY !== 0) lookBy(...lookTurn(controls.look, dt));
       const move = wantedMove();
       sendMove(move, now);
+      if (state.phase === 'vote') browseVote(state);
       const beaming = amBeaming();
       const aim = beaming ? view.yaw : null;
       // Catch up in small steps, so a slow device still hits the same walls.
       if (self && canMove()) {
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
-          self.step(move, Math.min(0.05, left), now, me_.carrying !== null, aim);
+          self.step(move, Math.min(0.05, left), now, me_.carrying !== null, aim, state.upgrades.shoes);
         }
       }
       const target = self ? self.body : friendAt(me, moment, me_);
@@ -458,10 +536,18 @@ export const game: ClientGame<State, Action> = {
           const at = glide(a, b, moment.t);
           model.group.position.set(at.x, 0, at.z);
         }
-        model.pose({ state: t.state, raided: t.raid !== null, carried: !!carrier, time });
+        model.pose({ state: t.state, ghosts: t.ghosts, room: t.room, raided: t.raid !== null, carried: !!carrier, time });
       }
 
       world.shake(state.shaking, time);
+      breakables.forEach((model, i) => {
+        const at = brokenAt.get(i);
+        model.show(at === undefined ? null : (now - at) / 1000, time);
+        // Out of the way when it would fill the view.
+        if (fragiles[i]!.kind === 'chandelier') {
+          model.group.visible = at !== undefined || Math.hypot(camera.position.x - fragiles[i]!.x, camera.position.z - fragiles[i]!.z) > LAMP_CLEAR;
+        }
+      });
       state.sparks.forEach((s, i) => {
         if (!sparks[i]) {
           sparks[i] = createSparks();
@@ -475,7 +561,7 @@ export const game: ClientGame<State, Action> = {
       const heat = Math.max(0, ...state.sparks.map((s) => s.heat));
       const others = state.players.filter((p) => p.id !== me && p.beam).length;
       sounds.update(state.phase === 'play', {
-        hum: (beaming ? 0.75 : 0) + others * 0.2, strain: beaming && heldGhost ? 0.35 + heldGhost.tired * 0.65 : 0, sparks: heat, scan: state.scan,
+        hum: (beaming ? 0.75 : 0) + others * 0.2, strain: beaming && heldGhost ? 0.35 + heldGhost.tired * 0.65 : 0, sparks: heat, scan: state.scan, heat: beaming ? me_.heat : 0,
       });
 
       // What the Use button does here.
@@ -484,6 +570,8 @@ export const game: ClientGame<State, Action> = {
         state.players.map((p) => ({ id: p.id, ...spots.get(p.id)!, slimed: p.slimed > 0 })),
         state.traps,
       );
+      showHeat(state, me_);
+      if (now > costEnds) cost.hidden = true;
       showPointers(state, me_);
       showButtons(state, me_, heldGhost, heat);
       if (now > toastEnds) toast.hidden = true;
@@ -510,13 +598,36 @@ export const game: ClientGame<State, Action> = {
       toastEnds = performance.now() + TOAST_MS;
     }
 
+    let costEnds = 0;
+    /** What something just broken takes out of the pay. */
+    function showCost(fresh: readonly number[]) {
+      const total = fresh.reduce((sum, i) => sum + FRAGILE[fragiles[i]!.kind].cost, 0);
+      setText(cost, `💥 −${dollars(total)}`);
+      cost.hidden = false;
+      costEnds = performance.now() + COST_MS;
+    }
+
+    /** Your beam's heat, right under your feet, where you're already looking. */
+    function showHeat(state: State, me_: PlayerView) {
+      heatBar.hidden = state.phase !== 'play' || me_.heat < 0.02;
+      if (heatBar.hidden) return;
+      heatFill.style.width = `${me_.heat * 100}%`;
+      heatBar.setAttribute('aria-valuenow', String(Math.round(me_.heat * 100)));
+      heatBar.classList.toggle('is-hot', me_.hot);
+      const warm = me_.beam !== null && me_.heat >= HEAT_WARNING;
+      heatBar.classList.toggle('is-warm', warm);
+      setText(heatName, me_.hot ? `Too hot! ${coolIn(me_)}` : warm ? 'Getting hot!' : me_.beam ? 'Heat' : 'Cooling');
+    }
+    /** Whole seconds until an overheated beam works again. */
+    const coolIn = (p: PlayerView) => Math.max(1, Math.ceil(p.heat * COOL_SECONDS));
+
     function showPointers(state: State, me_: PlayerView) {
       const playing = state.phase === 'play';
       state.traps.forEach((t, i) => {
         const wanted = playing && t.carrier === null && me_.carrying === null;
-        point(pointers[i]!, wanted ? t : null, t.raid !== null ? '⚠️' : t.state === 'full' ? '👻' : '🧰', t.raid !== null);
+        point(pointers[i]!, wanted ? t : null, t.raid !== null ? '⚠️' : t.ghosts > 0 ? '👻' : '🧰', t.raid !== null);
       });
-      const full = me_.carrying !== null && state.traps[me_.carrying]?.state === 'full';
+      const full = me_.carrying !== null && (state.traps[me_.carrying]?.ghosts ?? 0) > 0;
       point(pointers[2]!, playing && full ? middle(van) : null, '🚐');
     }
 
@@ -530,10 +641,10 @@ export const game: ClientGame<State, Action> = {
       useButton.node.disabled = !use;
       useButton.node.classList.toggle('is-ready', !!use);
       setText(useButton.label, use ? useName(use) : 'Use');
-      const wait = Math.ceil(Math.max(me_.slimed, me_.shut));
+      const wait = me_.slimed > 0 ? Math.ceil(me_.slimed) : me_.hot ? coolIn(me_) : 0;
       beamButton.node.classList.toggle('is-off', wait > 0 || me_.carrying !== null);
       beamButton.node.classList.toggle('is-on', !!held);
-      setText(beamButton.label, wait > 0 ? `${me_.slimed > 0 ? 'Slimed' : 'Zapped'} ${wait}` : 'Beam');
+      setText(beamButton.label, wait > 0 ? `${me_.slimed > 0 ? 'Slimed' : 'Too hot'} ${wait}` : 'Beam');
 
       const lit = Math.ceil(state.scan * SCAN_BARS);
       bars.forEach((bar, i) => bar.classList.toggle('is-lit', i < lit));
@@ -565,9 +676,15 @@ export const game: ClientGame<State, Action> = {
       if (heat > 0) return 'Your crew’s beams are crossing! Point them apart!';
       if (use?.does === 'clean') return `${useKey} to blow the slime off ${nameOf(use.who)}!`;
       if (me_.slimed > 0 && !carried) return alone ? 'Slimed! No beam until it drips off.' : 'Slimed! No beam until a teammate blows it off, or it drips off.';
-      if (me_.shut > 0) return 'Crossed beams! Yours needs a moment to come back on.';
-      if (carried?.state === 'full') return use?.does === 'bank' ? `${useKey} to put the ghost in the van!` : 'Got one! Carry it out to the 🚐 van.';
+      if (carried && carried.ghosts > 0) {
+        if (use?.does === 'bank') return `${useKey} to put ${carried.ghosts > 1 ? 'both ghosts' : 'the ghost'} in the van!`;
+        return carried.ghosts < carried.room ? 'Got one! There’s room for another, or carry it out to the 🚐 van.' : `Got ${carried.ghosts > 1 ? 'two' : 'one'}! Carry ${carried.ghosts > 1 ? 'them' : 'it'} out to the 🚐 van.`;
+      }
       if (carried) return `Take the trap near a ghost, then ${useKey[0]!.toLowerCase()}${useKey.slice(1)} to slide it. No beam while you carry it!`;
+      if (me_.hot) {
+        const worn = state.ghosts.some((g) => g.sleepy && g.beams === 0);
+        return worn ? 'Your beam’s too hot! That ghost is worn out, so catch it again once yours cools.' : 'Your beam’s too hot! Give it a moment to cool.';
+      }
       if (held) {
         const open = state.traps.some((t) => t.state === 'open');
         if (held.beams >= 2 || held.sleepy) {
@@ -580,7 +697,7 @@ export const game: ClientGame<State, Action> = {
       if (use?.does === 'open') return `${useKey} to open the trap.`;
       if (use?.does === 'pickUp') {
         const t = state.traps[use.trap]!;
-        return t.state === 'full' ? `${useKey} to pick up the full trap before another ghost opens it!` : t.home || state.seconds < 40 ? `${useKey} to pick up the trap.` : '';
+        return t.ghosts > 0 ? `${useKey} to pick up the full trap before another ghost opens it!` : t.home || state.seconds < 40 ? `${useKey} to pick up the trap.` : '';
       }
       if (state.scan >= SCAN_HOT) return `One’s hiding right here! ${beamKey} and shine at the furniture.`;
       if (state.ghosts.length > 0 && state.banked === 0 && state.catches === 0) return `There’s one! ${beamKey} and point at the ghost.`;
@@ -592,15 +709,80 @@ export const game: ClientGame<State, Action> = {
     function bannerText(state: State): string {
       if (state.phase !== 'ready') return '';
       const many = `${state.ghostsTotal} ghosts are hiding in the hotel.`;
-      return state.attempt === 1 ? `Boo Patrol!\n${many}\nCatch them all!` : `One more try!\n${many}`;
+      if (state.retry) return `One more try!\n${many}`;
+      if (state.round === 1) return `Boo Patrol!\n${many}\nCatch them all!`;
+      const got = state.picked ? `${state.picked.tie ? 'A tie! Picked at random: ' : 'You got '}${UPGRADES[state.picked.id].emoji} ${nameOfUpgrade(state.picked)}\n` : '';
+      return `Round ${state.round}!\n${got}${many}`;
     }
 
+    /** The pay for a round, line by line. */
+    function showPay(state: State) {
+      const { pay, broken } = state;
+      const line = (what: string, much: string, kind = '') => {
+        const node = document.createElement('div');
+        node.className = `bp-pay-line ${kind}`;
+        el('', node, 'span').textContent = what;
+        el('', node, 'span').textContent = much;
+        return node;
+      };
+      const lines = [line(`👻 ${state.banked} × ${dollars(GHOST_PAY)}`, dollars(pay.ghosts))];
+      lines.push(broken.length > 0 ? line(`💥 Broken: ${listBroken(broken)}`, `−${dollars(pay.damage)}`, 'is-bad') : line('✨ Nothing broken!', '−$0'));
+      const lost = state.phase !== 'vote' && !state.won;
+      lines.push(line(lost ? 'No pay for a lost round' : state.won ? `Round ${state.round} pay` : 'Pay', dollars(lost ? 0 : pay.total), 'is-total'));
+      if (state.won) lines.push(line('💵 Whole game', dollars(state.earned), 'is-total'));
+      boardPay.replaceChildren(...lines);
+    }
+
+    function showVote(state: State) {
+      const voting = state.phase === 'vote';
+      boardVote.hidden = !voting;
+      if (!voting) return;
+      const great = state.offers[0]?.level === 2;
+      setText(voteTitle, `${great ? 'Great pay! Vote for a super upgrade' : 'Vote for an upgrade'}: ${Math.ceil(state.clock)}`);
+      const pad = controls.pad;
+      setText(voteHelp, pad ? '◀ ▶ to look, □ or ✕ to vote' : touch ? 'Tap one' : 'Press 1, 2 or 3, or click one');
+      cards.forEach(({ node, emoji, name, what, voters }, i) => {
+        const offer = state.offers[i];
+        node.hidden = !offer;
+        if (!offer) return;
+        setText(emoji, UPGRADES[offer.id].emoji);
+        setText(name, nameOfUpgrade(offer));
+        setText(what, whatItDoes(offer));
+        node.classList.toggle('is-super', offer.level === 2);
+        node.classList.toggle('is-chosen', !touch && i === chosen);
+        const mineToo = mine()?.vote === i;
+        node.classList.toggle('is-mine', mineToo);
+        node.setAttribute('aria-pressed', String(mineToo));
+        const who = state.players.filter((p) => p.vote === i).map((p) => p.id);
+        if (voters.dataset.who === who.join()) return;
+        voters.dataset.who = who.join();
+        voters.replaceChildren(...who.map(crewChip));
+      });
+    }
+
+    function crewChip(id: string): HTMLElement {
+      const chip = document.createElement('span');
+      chip.className = 'bp-chip';
+      chip.style.setProperty('--player', infoOf.get(id)?.color ?? '#fff');
+      chip.textContent = nameOf(id);
+      return chip;
+    }
+
+    /** Whether the board is up already, with this in it. */
+    let boardShows = '';
     function showBoard(state: State) {
-      board.hidden = state.phase !== 'lost' && state.phase !== 'over';
-      if (board.hidden) return;
-      board.classList.toggle('is-win', state.won);
+      board.hidden = state.phase !== 'lost' && state.phase !== 'over' && state.phase !== 'vote';
+      if (board.hidden) {
+        boardShows = '';
+        return;
+      }
+      board.classList.toggle('is-win', state.won || state.phase === 'vote');
+      board.classList.toggle('is-vote', state.phase === 'vote');
       const got = `You put ${state.banked} of ${state.ghostsTotal} ghosts in the van.`;
-      if (state.phase === 'lost') {
+      if (state.phase === 'vote') {
+        setText(boardTitle, `Round ${state.round} cleared! 🎉`);
+        setText(boardNote, `All ${state.ghostsTotal} ghosts in the van, in ${minutes(state.seconds)}.`);
+      } else if (state.phase === 'lost') {
         setText(boardTitle, 'Too scary! 🙀');
         setText(boardNote, `${got} Your crew gets one more try, in ${Math.ceil(state.clock)}…`);
       } else if (state.won) {
@@ -610,24 +792,27 @@ export const game: ClientGame<State, Action> = {
         setText(boardTitle, 'The ghosts keep the hotel! 👻');
         setText(boardNote, `${got} Better luck next time!`);
       }
+      const shows = `${state.phase} ${state.round}`;
+      if (boardShows !== shows) {
+        boardShows = shows;
+        chosen = 0;
+        stickBack = false;
+        voteOpens = performance.now() + VOTE_WAIT_MS;
+        showPay(state);
+      }
+      showVote(state);
       const crew = state.players.map((p) => p.id).join();
       if (boardCrew.dataset.crew === crew) return;
       boardCrew.dataset.crew = crew;
-      boardCrew.replaceChildren(...state.players.map((p) => {
-        const chip = document.createElement('span');
-        chip.className = 'bp-chip';
-        chip.style.setProperty('--player', infoOf.get(p.id)?.color ?? '#fff');
-        chip.textContent = nameOf(p.id);
-        return chip;
-      }));
+      boardCrew.replaceChildren(...state.players.map((p) => crewChip(p.id)));
     }
 
     /** What someone's chip shows they're up to. */
     function doing(p: PlayerView | undefined, list: readonly TrapView[]): string {
       if (!p) return '👋';
       if (p.slimed > 0) return '🤢';
-      if (p.shut > 0) return '💥';
-      if (p.carrying !== null) return list[p.carrying]?.state === 'full' ? '👻' : '🧰';
+      if (p.carrying !== null) return (list[p.carrying]?.ghosts ?? 0) > 0 ? '👻' : '🧰';
+      if (p.hot) return '🥵';
       return p.beam ? '🔦' : '';
     }
 
@@ -635,8 +820,9 @@ export const game: ClientGame<State, Action> = {
       if (cues.includes('blast')) showToast('Crossed beams!', true);
       else if (cues.includes('breakout')) showToast('A ghost got out of the trap!', true);
       else if (cues.includes('raid')) showToast('A ghost is after your full trap!', true);
+      else if (cues.includes('crash')) showToast('There goes the chandelier!', true);
       else if (cues.includes('bank') && state.phase === 'play') showToast(`In the van! ${state.ghostsTotal - state.banked} to go`);
-      else if (cues.includes('snap')) showToast('Got it! Take it to the van');
+      else if (cues.includes('snap')) showToast(state.traps.some((t) => t.state === 'open' && t.ghosts > 0) ? 'Got it! There’s room for one more' : 'Got it! Take it to the van');
     }
 
     return {
@@ -662,7 +848,7 @@ export const game: ClientGame<State, Action> = {
           if (history.length > 60) history.splice(0, history.length - 60);
         }
         if (before) {
-          const cues = cuesFor(before, state);
+          const cues = cuesFor(before, state, me);
           for (const cue of cues) sounds.play(cue);
           announce(cues, state);
           if (cues.includes('blast')) {
@@ -672,9 +858,15 @@ export const game: ClientGame<State, Action> = {
           if (state.phase !== before.phase) {
             // Say what's held again at the start of a floor.
             sentAt = -Infinity;
-            if (state.phase === 'over') controls.unlock();
+            // The mouse is needed for the vote.
+            if (state.phase === 'over' || state.phase === 'vote') controls.unlock();
           }
         }
+        const fresh = state.broken.filter((i) => !brokenAt.has(i));
+        // Already broken when we got here: don't replay it.
+        for (const i of fresh) brokenAt.set(i, before ? now : -1e6);
+        if (before && fresh.length > 0) showCost(fresh);
+        for (const i of brokenAt.keys()) if (!state.broken.includes(i)) brokenAt.delete(i);
 
         const me_ = state.players.find((p) => p.id === me);
         if (me_) {
@@ -711,6 +903,9 @@ export const game: ClientGame<State, Action> = {
         dread.style.opacity = String(state.phase === 'play' ? clamp((scared - 55) / 45, 0, 1) : 0);
         setText(count, `👻 ${state.banked}/${state.ghostsTotal}`);
         count.setAttribute('aria-label', `${state.banked} of ${state.ghostsTotal} ghosts in the van`);
+        // Once a round is over, its pay is in `earned`, or lost.
+        setText(money, `💵 ${dollars(state.earned + (state.phase === 'play' ? state.pay.total : 0))}`);
+        money.setAttribute('aria-label', `Pay so far: ${money.textContent}`);
         goo.classList.toggle('is-on', (me_?.slimed ?? 0) > 0);
 
         const seconds = Math.ceil(state.clock);

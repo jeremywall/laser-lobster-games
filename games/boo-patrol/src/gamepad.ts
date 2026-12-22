@@ -6,6 +6,7 @@
  * - Right stick looks around, which points your beam. Up looks up.
  * - R2 is your beam, for as long as it's held.
  * - □ is Use: it picks up, slides or opens a trap, banks a ghost, or cleans off slime.
+ * - Between rounds, the left stick or d-pad picks out an upgrade, and □ or ✕ votes for it.
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Square is X and
  * R2 is RT.
@@ -33,7 +34,7 @@ export const BUTTON = {
 } as const;
 
 /** What a button press does. */
-export const PAD_PRESSES: [number, Press][] = [[BUTTON.square, 'use']];
+export const PAD_PRESSES: [number, Press][] = [[BUTTON.square, 'use'], [BUTTON.cross, 'choose']];
 /** The button that's held for the beam. */
 export const BEAM_BUTTON = BUTTON.r2;
 

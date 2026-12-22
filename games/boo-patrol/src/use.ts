@@ -12,14 +12,15 @@ export type Use =
   | { does: 'slide' | 'bank' };
 
 interface Someone { id: string; x: number; z: number; slimed: boolean }
-interface SomeTrap { id: number; x: number; z: number; state: TrapState; home: boolean; carrier: string | null }
+/** `ghosts` is how many are inside. */
+interface SomeTrap { id: number; x: number; z: number; state: TrapState; ghosts: number; home: boolean; carrier: string | null }
 
 /** `locked` is whether their beam is holding a ghost: then Use won't pick up a trap and drop the ghost. */
 export function whatUse(
   me: Someone & { locked: boolean }, others: readonly Someone[], traps: readonly SomeTrap[],
 ): Use | null {
   const carried = traps.find((t) => t.carrier === me.id);
-  if (carried) return carried.state === 'full' && vanDistance(me) <= VAN_REACH ? { does: 'bank' } : { does: 'slide' };
+  if (carried) return carried.ghosts > 0 && vanDistance(me) <= VAN_REACH ? { does: 'bank' } : { does: 'slide' };
 
   const nearest = <T extends { x: number; z: number }>(list: readonly T[], reach: number): T | undefined => {
     let best: T | undefined;
@@ -34,7 +35,7 @@ export function whatUse(
   if (friend) return { does: 'clean', who: friend.id };
   const trap = nearest(traps.filter((t) => t.carrier === null), TRAP_REACH);
   if (!trap) return null;
-  // Shut and empty on the floor: it's been slid into place, so open it.
+  // Shut on the floor with room inside: it's been slid into place, so open it.
   if (trap.state === 'closed' && !trap.home) return { does: 'open', trap: trap.id };
   return me.locked ? null : { does: 'pickUp', trap: trap.id };
 }

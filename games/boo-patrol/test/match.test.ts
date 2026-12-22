@@ -10,8 +10,8 @@ import type { Trap } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 import {
-  BREAKOUT_SECONDS, CROSS_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, LOST_SECONDS, OVER_SECONDS, RAID_SECONDS, SHUT_SECONDS,
-  SLIME_SECONDS, SWOOP_WARNING, TIRE_SECONDS, TRIES, WRIGGLE,
+  BREAKOUT_SECONDS, COOL_SECONDS, CROSS_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, LOSSES, LOST_SECONDS, OVER_SECONDS,
+  RAID_SECONDS, REST_SECONDS, ROUNDS, SLIME_SECONDS, SWOOP_WARNING, TIRE_SECONDS, WRIGGLE,
 } from '../src/tuning.ts';
 import { whatUse } from '../src/use.ts';
 import { PEOPLE, playGame, run, seeded } from './helpers.ts';
@@ -46,6 +46,8 @@ const pointAt = (match: Match, id: string, to: { x: number; z: number }) => {
   const p = match.find(id)!;
   return Math.atan2(to.x - p.x, to.z - p.z);
 };
+/** Keeps everyone's beam cool, for tests about something else that take longer than a beam lasts. */
+const keepCool = (match: Match) => { for (const p of match.players) p.heat = 0; };
 /** A ghost that never wriggles free by itself. */
 const calm = (g: Ghost) => { g.wriggleAt = Infinity; };
 function placeTrap(match: Match, id: number, x: number, z: number, state: 'closed' | 'open' = 'open'): Trap {
@@ -58,7 +60,7 @@ function fill(match: Match, trapId: number, ghostId: number, x: number, z: numbe
   const g = match.ghosts[ghostId]!;
   g.mode = 'trapped';
   trap.state = 'full';
-  trap.ghost = g;
+  trap.ghosts = [g];
   return trap;
 }
 
@@ -133,6 +135,7 @@ test('a ghost held long enough by one beam gets tired, stops wriggling, and one 
   hold(m, 0.05, { id: 'a', aim: 0 });
   calm(g);
   hold(m, TIRE_SECONDS / 2, { id: 'a' });
+  keepCool(m);
   const half = m.view('a').ghosts[0]!;
   assert.ok(half.tired > 0.4 && half.tired < 0.6 && !half.sleepy, 'half tired, and shown');
   hold(m, TIRE_SECONDS / 2, { id: 'a' });
@@ -146,7 +149,7 @@ test('a ghost held long enough by one beam gets tired, stops wriggling, and one 
   // Slower than two people would.
   assert.ok(before - after < 2.5);
   // Let go, and it gets its strength back.
-  hold(m, 12, { id: 'a', beam: false });
+  hold(m, REST_SECONDS + 0.5, { id: 'a', beam: false });
   assert.equal(g.sleepy, false);
 });
 
@@ -221,8 +224,8 @@ test('crossed beams spark for about a second, then blast both people back', () =
   assert.ok(m.find('b')!.x - m.find('a')!.x > apart + 1, 'knocked away from each other');
   assert.equal(m.beamOf(a), null);
   assert.equal(m.beamOf(b), null);
-  assert.ok(m.view('a').players[0]!.shut > 0);
-  hold(m, SHUT_SECONDS, { id: 'a' }, { id: 'b', beam: false });
+  assert.equal(m.view('a').players[0]!.hot, true, 'the blast overheated them');
+  hold(m, COOL_SECONDS, { id: 'a' }, { id: 'b', beam: false });
   assert.ok(m.beamOf(a), 'and the beam works again');
 });
 
@@ -240,6 +243,7 @@ test('beams on the same ghost, or shining at the same furniture, never count as 
   const at: [string, number, number][] = [['a', -3, -13], ['b', 3, -13], ['c', -3, -6], ['d', 2, -5]];
   for (const [id, x, z] of at) put(m, id, x, z);
   for (let i = 0; i < 80; i++) hold(m, 0.05, ...at.map(([id]) => ({ id, aim: pointAt(m, id, g) })));
+  assert.equal(m.phase, 'play');
   assert.equal(m.holding(g).length, 4);
   assert.equal(m.blast.n, 0);
 
@@ -325,7 +329,7 @@ test('there is no beam while carrying, and picking a trap up lets go of the beam
   assert.equal(m.view('a').players[0]!.beam, null);
   // With a ghost in the beam, Use won't pick up a trap by mistake.
   const at = { id: 'a', x: 0, z: 0, slimed: false };
-  const open = { id: 0, x: 0, z: 1, state: 'open' as const, home: false, carrier: null };
+  const open = { id: 0, x: 0, z: 1, state: 'open' as const, ghosts: 0, home: false, carrier: null };
   assert.equal(whatUse({ ...at, locked: true }, [], [open]), null);
   assert.deepEqual(whatUse({ ...at, locked: false }, [], [open]), { does: 'pickUp', trap: 0 });
 });
@@ -407,7 +411,7 @@ test('picking the trap up, or beaming the ghost that came, stops a breakout', ()
   hold(beamed, 0.1, { id: 'a', aim: 0 });
   assert.equal(beamed.find('a')!.lock, raider);
   calm(raider);
-  hold(beamed, RAID_SECONDS + 2, { id: 'a' });
+  hold(beamed, RAID_SECONDS + 1, { id: 'a' });
   assert.equal(beamed.breakouts, 0);
 });
 
@@ -484,7 +488,7 @@ test('a teammate standing close blows the slime off, but not from across the roo
 
 // --- The fright meter, winning and losing ---
 
-test('the fright meter rises while ghosts are loose, and a full one loses the floor, once', () => {
+test('the fright meter rises while ghosts are loose, and a full one loses the round, once', () => {
   const m = playing('a');
   const { length } = m.ghosts;
   const before = m.fright;
@@ -493,10 +497,11 @@ test('the fright meter rises while ghosts are loose, and a full one loses the fl
   m.fright = 99.99;
   run(m, 0.1);
   assert.equal(m.phase, 'lost');
-  assert.equal(m.view('a').attempt, 1);
+  assert.equal(m.losses, 1);
   run(m, LOST_SECONDS + 0.1);
   assert.equal(m.phase, 'ready');
-  assert.equal(m.attempt, 2);
+  assert.equal(m.view('a').retry, true);
+  assert.equal(m.round, 1, 'the same round again');
   assert.equal(m.fright, 0);
   assert.equal(m.ghosts.length, length);
   assert.ok(m.ghosts.every((g) => g.mode === 'hidden'), 'every ghost is hiding again');
@@ -504,15 +509,16 @@ test('the fright meter rises while ghosts are loose, and a full one loses the fl
   m.fright = 99.99;
   run(m, 0.1);
   assert.equal(m.phase, 'over', 'no third try');
-  assert.equal(m.attempt, TRIES);
+  assert.equal(m.losses, LOSSES);
   assert.equal(m.won, false);
   assert.deepEqual(m.winners, []);
   run(m, OVER_SECONDS + 0.1);
   assert.equal(m.finished, true);
 });
 
-test('banking the last ghost wins it for everyone', () => {
+test('banking the last ghost of the last round wins it for everyone', () => {
   const m = playing('a', 'b');
+  m.round = ROUNDS;
   for (const g of m.ghosts.slice(1)) g.mode = 'banked';
   fill(m, 0, 0, 0, -14);
   m.traps[0]!.carrier = 'b';
@@ -529,13 +535,14 @@ test('difficulty and the size of the crew set how many ghosts there are', () => 
     let last = 0;
     for (let crew = 1; crew <= 4; crew++) {
       const m = new Match(['a', 'b', 'c', 'd'].slice(0, crew), difficulty, seeded(crew));
-      assert.equal(m.ghosts.length, GHOSTS[difficulty][crew - 1]);
+      assert.equal(m.ghosts.length, GHOSTS[difficulty][0][crew - 1]);
       assert.ok(m.ghosts.length > last, 'bigger crews get more');
       last = m.ghosts.length;
       assert.equal(new Set(m.ghosts.map((g) => g.hide)).size, m.ghosts.length, 'each in its own hiding place');
     }
   }
-  assert.ok(GHOSTS.easy.every((n, i) => n < GHOSTS.normal[i]!));
+  GHOSTS.easy.forEach((crews, round) => crews.forEach((n, i) => assert.ok(n < GHOSTS.normal[round]![i]!)));
+  for (const [first, second] of [GHOSTS.easy, GHOSTS.normal]) assert.ok(second.every((n, i) => n > first[i]!), 'the second round has more');
   assert.ok(FRIGHT_RATE.easy < FRIGHT_RATE.normal);
 });
 
@@ -587,7 +594,7 @@ test('a crew that does nothing loses twice and the game ends', () => {
   while (!m.finished && m.now < 900) m.tick();
   assert.equal(m.finished, true);
   assert.equal(m.won, false);
-  assert.equal(m.attempt, TRIES);
+  assert.equal(m.losses, LOSSES);
 });
 
 // --- The server half ---
@@ -603,8 +610,8 @@ test('the server reads the difficulty, takes only sensible actions, and drops pe
   tick();
   const view = () => live.view('a') as State;
   assert.equal(view().difficulty, 'easy');
-  assert.equal(view().ghostsTotal, GHOSTS.easy[1]);
-  for (const junk of [null, 5, 'use', {}, { move: 'x' }, { move: [NaN, 1], aim: 0 }, { move: [1, 0], aim: 'up' }, { press: 'grab' }, { press: 'use' }]) {
+  assert.equal(view().ghostsTotal, GHOSTS.easy[0][1]);
+  for (const junk of [null, 5, 'use', {}, { move: 'x' }, { move: [NaN, 1], aim: 0 }, { move: [1, 0], aim: 'up' }, { press: 'grab' }, { press: 'use' }, { vote: 1.5 }, { vote: 'beams' }, { vote: 99 }]) {
     live.onAction('a', junk);
   }
   live.onAction('stranger', { move: [1, 0], aim: 0, beam: true, n: 1 });
@@ -620,5 +627,5 @@ test('the manifest offers Normal first, for 1 to 4 people, under test tools', ()
   assert.deepEqual([manifest.minPlayers, manifest.maxPlayers], [1, 4]);
   assert.deepEqual(manifest.options?.[0]?.choices.map((c) => c.value), ['normal', 'easy']);
   assert.equal(manifest.testOptions, undefined);
-  assert.ok(!manifest.bots);
+  assert.equal(manifest.bots, true);
 });

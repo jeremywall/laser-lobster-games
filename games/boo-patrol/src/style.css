@@ -37,9 +37,31 @@
 .bp-fright.is-high { animation: bp-shiver 0.25s infinite; }
 @keyframes bp-shiver { 50% { translate: 2px 1px; } }
 .bp-count {
-  justify-self: end; padding: 4px 14px; border-radius: 99px; background: #1a1433d9; white-space: nowrap;
+  padding: 4px 14px; border-radius: 99px; background: #1a1433d9; white-space: nowrap;
   font: 400 1.35rem/1.15 'Lilita One', sans-serif; font-variant-numeric: tabular-nums;
 }
+.bp-tally { justify-self: end; display: grid; justify-items: end; gap: 5px; }
+.bp-money { font-size: 1.05rem; }
+.bp-cost {
+  padding: 2px 12px; border-radius: 99px; background: #ff5a7a; color: #fff; white-space: nowrap;
+  font: 400 1.1rem/1.2 'Lilita One', sans-serif; animation: bp-pop 0.25s;
+}
+@keyframes bp-pop { from { scale: 0.4; } 60% { scale: 1.2; } }
+
+/* How hot your beam is, just below you. */
+.bp-heat {
+  position: absolute; inset: 66% auto auto 50%; translate: -50% 0; width: 170px; height: 24px; border-radius: 99px; overflow: hidden;
+  background: #1a1433d9; border: 3px solid #fdf6e6; pointer-events: none;
+}
+.bp-heat-fill { height: 100%; width: 0; background: linear-gradient(90deg, #ffd23d, #ff8a3a 60%, #ff3a3a); background-size: 170px 100%; transition: width 0.1s linear; }
+.bp-heat-name {
+  position: absolute; inset: 0; display: grid; place-items: center; white-space: nowrap; font: 400 0.9rem/1 'Lilita One', sans-serif;
+  text-shadow: 0 1px 0 #1a1433, 0 0 5px #1a1433, 0 0 5px #1a1433;
+}
+.bp-heat.is-warm { border-color: #ff8a3a; animation: bp-hot-shake 0.16s infinite; }
+.bp-heat.is-hot { border-color: #ff3a3a; }
+.bp-heat.is-hot .bp-heat-fill { background: #ff3a3a; }
+@keyframes bp-hot-shake { 50% { translate: calc(-50% + 3px) 1px; } }
 
 .bp-banner {
   position: absolute; inset: 20% 0 auto; padding: 0 20px; text-align: center; pointer-events: none; overflow-wrap: anywhere;
@@ -60,6 +82,29 @@
 .bp-board.is-win { border-color: #c6ff3d; }
 .bp-board-title { font: 400 clamp(1.5rem, 5.4vmin, 2.4rem)/1.1 'Lilita One', sans-serif; }
 .bp-board-note { margin: 8px 0 14px; font-weight: 700; }
+.bp-board.is-vote { width: min(680px, 94%); max-height: 94%; }
+.bp-board-pay { margin: 0 auto 14px; max-width: 24rem; font-weight: 800; }
+.bp-pay-line { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; text-align: left; }
+.bp-pay-line > :last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bp-pay-line.is-bad { color: #ff9db0; }
+.bp-pay-line.is-total { border-top: 2px solid #fdf6e633; font: 400 1.25rem/1.4 'Lilita One', sans-serif; }
+
+.bp-vote-title { font: 400 1.35rem/1.2 'Lilita One', sans-serif; margin-bottom: 8px; }
+.bp-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.bp-card {
+  display: grid; align-content: start; justify-items: center; gap: 3px; padding: 10px 8px; border: 3px solid transparent; border-radius: 14px;
+  background: #fdf6e6; color: #1a1433; cursor: pointer; pointer-events: auto; font: inherit; overflow-wrap: anywhere;
+}
+.bp-card.is-super { background: #ffe38a; }
+.bp-card.is-chosen { border-color: #c7a3ff; box-shadow: 0 0 0 3px #7b5cd6; }
+.bp-card.is-mine { border-color: #4f9a1c; background: #c6ff3d; }
+.bp-card:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.bp-card-emoji { font-size: 2rem; line-height: 1.1; }
+.bp-card-name { font: 400 1.1rem/1.15 'Lilita One', sans-serif; }
+.bp-card-what { font-weight: 700; font-size: 0.85rem; }
+.bp-card-voters { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; min-height: 24px; color: #fdf6e6; }
+.bp-card-voters .bp-chip { font-size: 0.75rem; padding: 0 8px; }
+.bp-vote-help { margin: 8px 0 12px; font-weight: 700; font-size: 0.9rem; opacity: 0.85; }
 .bp-board-crew { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
 
 .bp-bottom {
@@ -118,15 +163,31 @@
   .bp-bottom { flex-wrap: wrap; }
   .bp-help { order: -1; width: 100%; max-width: none; font-size: 0.9rem; }
   .bp-scan { width: 112px; }
+  .bp-heat { inset-block-start: 60%; }
+  .bp-board { padding: 14px; }
+  .bp-cards { grid-template-columns: 1fr; gap: 7px; }
+  .bp-card { grid-template-columns: auto 1fr; justify-items: start; text-align: left; column-gap: 10px; padding: 6px 10px; }
+  .bp-card-emoji { grid-row: 1 / 3; align-self: center; }
+  .bp-card-voters { grid-column: 1 / -1; min-height: 0; }
 }
 /* A phone on its side: there's little height, so keep the bottom row low. */
 @media (max-height: 460px) {
   .bp-help { font-size: 0.85rem; padding: 6px 10px; }
   .bp-button { min-height: 68px; min-width: 80px; }
+  .bp-heat { inset-block-start: 58%; }
+  .bp-board { padding: 8px 14px; max-height: 96%; }
+  .bp-board-note, .bp-board-pay { margin-block: 2px 5px; font-size: 0.85rem; }
+  .bp-pay-line { padding: 0; }
+  .bp-pay-line.is-total, .bp-vote-title { font-size: 1.05rem; }
+  .bp-vote-title { margin-bottom: 4px; }
+  .bp-card { padding: 4px 8px; }
+  .bp-card-emoji { font-size: 1.3rem; }
+  .bp-card-what { font-size: 0.78rem; line-height: 1.2; }
+  .bp-board.is-vote .bp-board-crew, .bp-vote-help { display: none; }
 }
 @media (pointer: coarse) {
   .bp-key { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bp-fright.is-high, .bp-scan.is-hot, .bp-pointer.is-urgent { animation: none; }
+  .bp-fright.is-high, .bp-scan.is-hot, .bp-pointer.is-urgent, .bp-heat.is-warm, .bp-cost { animation: none; }
 }

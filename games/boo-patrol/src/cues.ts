@@ -1,18 +1,21 @@
+import { fragiles } from './hotel.ts';
 import type { State } from './shared.ts';
 
-/** Something worth making a noise about. The beam's hum and the scanner's beeps are separate, in sounds.ts. */
+/** Something worth making a noise about. The beam's hum, its heat warning and the scanner's beeps are separate, in sounds.ts. */
 export type Cue =
-  | 'tick' | 'go' | 'step' | 'lock' | 'wriggle' | 'flush' | 'warn' | 'slime' | 'clean' | 'blast'
-  | 'pickUp' | 'slide' | 'open' | 'snap' | 'raid' | 'breakout' | 'bank' | 'win' | 'lose' | 'retry';
+  | 'tick' | 'go' | 'step' | 'lock' | 'wriggle' | 'flush' | 'warn' | 'slime' | 'shrug' | 'clean' | 'blast' | 'overheat'
+  | 'pickUp' | 'slide' | 'open' | 'snap' | 'raid' | 'breakout' | 'bank' | 'smash' | 'crash' | 'vote' | 'pay' | 'upgrade'
+  | 'win' | 'lose' | 'retry';
 
-/** Compares two updates and works out what just happened. */
-export function cuesFor(before: State, after: State): Cue[] {
+/** Compares two updates and works out what just happened, for the player `me`. */
+export function cuesFor(before: State, after: State, me: string): Cue[] {
   const cues = new Set<Cue>();
   if (after.phase !== before.phase) {
     if (after.phase === 'play') cues.add('go');
     if (after.phase === 'lost') cues.add('lose');
+    if (after.phase === 'vote') cues.add('pay');
     if (after.phase === 'over') cues.add(after.won ? 'win' : 'lose');
-    if (after.phase === 'ready') cues.add('retry');
+    if (after.phase === 'ready') cues.add(before.phase === 'vote' ? 'upgrade' : 'retry');
   }
   if (after.locks > before.locks) cues.add('lock');
   if (after.wriggles > before.wriggles) cues.add('wriggle');
@@ -22,14 +25,20 @@ export function cuesFor(before: State, after: State): Cue[] {
   if (after.slides > before.slides) cues.add('slide');
   if (after.opens > before.opens) cues.add('open');
   if (after.blast.n > before.blast.n) cues.add('blast');
-  // Not when the count drops back to none for another try.
+  // Not when the count drops back to none for another round.
   if (after.banked > before.banked) cues.add('bank');
+  for (const i of after.broken) {
+    if (!before.broken.includes(i)) cues.add(fragiles[i]?.kind === 'chandelier' ? 'crash' : 'smash');
+  }
   for (const p of after.players) {
     const old = before.players.find((q) => q.id === p.id);
     if (!old) continue;
     if (p.slimes > old.slimes) cues.add('slime');
+    if (p.shrugs > old.shrugs) cues.add('shrug');
     if (p.cleans > old.cleans) cues.add('clean');
+    if (p.id === me && p.overheats > old.overheats) cues.add('overheat');
     if (p.carrying !== null && old.carrying === null) cues.add('pickUp');
+    if (p.vote !== null && p.vote !== old.vote) cues.add('vote');
   }
   for (const g of after.ghosts) {
     if (g.mood === 'warn' && before.ghosts.find((o) => o.id === g.id)?.mood !== 'warn') cues.add('warn');
