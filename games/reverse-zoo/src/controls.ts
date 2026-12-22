@@ -17,7 +17,7 @@ export interface Controls {
   readonly stick: [number, number];
   /** Whether jump is held down, on anything. */
   readonly jump: boolean;
-  /** Whether a controller was used more recently than the keyboard. */
+  /** Whether a controller was used more recently than anything else. */
   readonly pad: boolean;
   /** The Jump picture button going down or up. */
   touchJump(down: boolean): void;
@@ -85,7 +85,6 @@ export function createControls(area: HTMLElement, knob: HTMLElement, { onGrab, o
   function onPointerDown(e: PointerEvent) {
     if (e.button !== 0 || (e.target as Element).closest('button')) return;
     if (e.pointerType === 'mouse') {
-      usingPad = false;
       onShove();
       return;
     }
@@ -114,9 +113,13 @@ export function createControls(area: HTMLElement, knob: HTMLElement, { onGrab, o
     if (e.pointerId === thumb?.id) endThumb();
   }
 
+  /** Any touch or click, on a button too, so the hints stop naming the controller's buttons. */
+  const onAnyPointer = () => { usingPad = false; };
+
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', letGo);
+  area.addEventListener('pointerdown', onAnyPointer, true);
   area.addEventListener('pointerdown', onPointerDown);
   area.addEventListener('pointermove', onPointerMove);
   area.addEventListener('pointerup', onPointerEnd);

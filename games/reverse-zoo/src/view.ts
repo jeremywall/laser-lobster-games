@@ -11,9 +11,9 @@ const FOV = 26;
 /** How steeply it looks down, in radians: into a wide space, and into a square or tall one. */
 const TILT_WIDE = 0.62;
 const TILT_TALL = 0.98;
-/** How tall the back wall is, and how much of it has to be in sight. */
+/** How tall the back wall is, and how much of it has to be in sight: enough for someone jumping on the couch. */
 export const WALL_HEIGHT = 3.4;
-const WALL_SEEN = 2.2;
+const WALL_SEEN = 2.7;
 
 /** Everything that has to be in sight: the floor, people standing in the front corners, and most of the back wall. */
 const mustSee = [-1, 1].flatMap((side) => [

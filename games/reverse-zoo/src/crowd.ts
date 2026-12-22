@@ -134,7 +134,7 @@ export function createCrowd(scene: THREE.Scene) {
     top.scale.setScalar(size);
     ANIMALS[i % ANIMALS.length]!(top);
     // Shoulders, running down off the bottom of the screen or behind the buttons.
-    part(spot, ball, paint(shoulders), [0, -3.35, 0.1], [0.95, 2.7, 0.6]);
+    part(spot, ball, paint(shoulders), [0, -3.35, 0.1], [1.2, 2.75, 0.6]);
     return { spot, head, x: 0, turn: 0, lift: 0 };
   });
   let shown = 0;

@@ -201,6 +201,8 @@ export const game: ClientGame<State, Action> = {
     const props = createProps(scene);
     const peanuts = createPeanuts(scene);
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, p.id === me, scene)]));
+    /** How big names are, as three.js measures it. */
+    let nameSize = 0;
     /** The "+1"s and "-3"s floating up from people. */
     let points: { label: THREE.Sprite; age: number }[] = [];
 
@@ -444,11 +446,10 @@ export const game: ClientGame<State, Action> = {
       points.push({ label, age: 0 });
     }
     function movePoints(dt: number) {
-      const size = view.label(touch ? 22 : 30, wrap.clientHeight);
       points = points.filter((p) => {
         p.age += dt;
         p.label.position.y += dt * 1.3;
-        sizeLabel(p.label, size * (1 + Math.max(0, 0.2 - p.age) * 3));
+        sizeLabel(p.label, nameSize * 1.3 * (1 + Math.max(0, 0.2 - p.age) * 3));
         p.label.material.opacity = clamp((POINTS_LAST - p.age) * 3, 0, 1);
         if (p.age < POINTS_LAST) return true;
         scene.remove(p.label);
@@ -589,8 +590,9 @@ export const game: ClientGame<State, Action> = {
       const room = rect(roomArea);
       view.fit(width, height, room);
       crowd.fit(view, width, height, rect(crowdArea));
-      const small = clamp(Math.min(room.width, room.height * 1.5) / 30, 13, 24);
-      for (const actor of actors.values()) actor.sizes(view.label(small, height), view.label(small * CHECK_SIZE, height));
+      const small = clamp(Math.min(room.width, room.height * 1.5) / 28, 15, 24);
+      nameSize = view.label(small, height);
+      for (const actor of actors.values()) actor.sizes(nameSize, view.label(small * CHECK_SIZE, height));
     }
     // The room and crowd only change size with the screen, so the camera never moves because a score got longer.
     const resizer = new ResizeObserver(resize);
@@ -637,7 +639,7 @@ export const game: ClientGame<State, Action> = {
       if (!next) return p.doing ? 'That’s it! Keep it up!' : 'Hold it…';
       if (next.need === 'hold') {
         if (state.props.some((prop) => prop.kind === next.what && prop.by === null)) return `Grab ${PROP_NAMES[next.what]}!`;
-        return 'They’re all taken. Shove someone who has one!';
+        return 'All taken! Shove someone!';
       }
       if (next.need === 'near') return `Go and find ${PROP_NAMES[next.what]}!`;
       if (next.need === 'place') return `Go to ${places[next.what].name}!`;
