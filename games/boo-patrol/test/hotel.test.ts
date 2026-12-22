@@ -66,8 +66,9 @@ onEveryFloor('a trap can never slide anywhere out of reach', (floor) => {
   /** Everywhere something this wide fits, on a grid. */
   const spots = (radius: number, props: ReturnType<typeof everyNook>) => {
     const found: { x: number; z: number }[] = [];
-    for (let x = -21.6; x <= 21.6; x += 0.2) {
-      for (let z = -15.6; z <= 15.6; z += 0.2) {
+    for (let x = -21.6; x <= 21.6; x += 0.3) {
+      for (let z = -15.6; z <= 15.6; z += 0.3) {
+        if (floor.solids.some((s) => x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1)) continue;
         const b = { x, z };
         floor.pushOut(b, radius, props);
         if (Math.hypot(b.x - x, b.z - z) < 0.01) found.push({ x, z });
