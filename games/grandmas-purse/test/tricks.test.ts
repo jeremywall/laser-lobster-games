@@ -489,7 +489,7 @@ test('phone: shuffles off by itself, and nobody near it can shove or do tricks u
 test('a wrong rival moved into the hand by a trick scores just like a shove', () => {
   // Each starts with the rival out of the hand's reach, and does its trick this long before it closes in the middle.
   for (const [kind, from, gap, before, way] of [['mint', 4.2, -1.2, 0.7, 0], ['coin', -4.6, 1.6, 0.8, 1], ['gum', 2.6, 1.3, 1, -1],
-    ['goldfish', 4, -1.2, 0.7, 0], ['grandpa', 3.8, -1.2, 0.6, 0], ['purse', 3.6, 1.2, 1.4, -0.05], ['sandwich', 3, -0.8, 0.9, 0], ['dentures', -4, 1.6, 0.8, 1]] as const) {
+    ['goldfish', 4, -1.2, 0.7, 0], ['grandpa', 3.8, -1.2, 0.6, 0], ['purse', 4, 1.2, 1.4, -0.05], ['sandwich', 3, -0.8, 0.9, 0], ['dentures', -4, 1.6, 0.8, 1]] as const) {
     const { match, a, b } = ready(kind, 5);
     until(match, () => match.hand?.stage === 'shadow' && match.hand.ends + DROP_SECONDS - match.now <= before + 0.001);
     place(a, from, 0);

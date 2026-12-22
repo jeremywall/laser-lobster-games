@@ -1,55 +1,22 @@
 import * as THREE from 'three';
+import { createFace, SHARED_SHAPES } from './faces.ts';
+import type { Face, Mood } from './faces.ts';
 import type { ItemKind } from './items.ts';
 import { LURCH_LENGTH } from './physics.ts';
 import { angleTo, clamp } from './purse.ts';
+import { ball, facingCamera, glassy, matte, paper, part, shiny } from './shapes.ts';
+import type { Model, Pose, Vec } from './shapes.ts';
 import { ITEM_RADIUS } from './tuning.ts';
+import { WEIRD_MODELS } from './weirdModels.ts';
 
-/** The items, built from simple shapes, and the words that float over them. They go toward +z. */
+/** The ordinary items, built from simple shapes, and the words that float over everyone. They go toward +z. The weird ones are in weirdModels.ts. */
 
-type Vec = [number, number, number];
-
-const ball = new THREE.SphereGeometry(1, 24, 18);
-
-function part(parent: THREE.Object3D, shape: THREE.BufferGeometry, material: THREE.Material, at: Vec, size: Vec = [1, 1, 1]): THREE.Mesh {
-  const mesh = new THREE.Mesh(shape, material);
-  mesh.position.set(...at);
-  mesh.scale.set(...size);
-  parent.add(mesh);
-  return mesh;
-}
-
-const matte = (color: number) => new THREE.MeshLambertMaterial({ color });
-const shiny = (color: number, glow = 0x000000) => new THREE.MeshPhongMaterial({ color, emissive: glow, specular: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.4).multiplyScalar(0.45), shininess: 50 });
-
-export interface Pose {
-  /** How far it's gone along the ground, in meters, which rolls or topples it. */
-  gone: number;
-  /** 0 is still and 1 is top speed. */
-  pace: number;
-  /** Seconds, for things that wobble. */
-  time: number;
-  /** Which way round the camera is (see view.ts). */
-  turn: number;
-}
-
-interface Model {
-  /** Turns to face the way it goes. */
-  body: THREE.Group;
-  /** `yaw` is which way it's going. */
-  pose(p: Pose, yaw: number): void;
-}
-
-/** Two googly eyes, looking toward +z. */
-function createEyes(parent: THREE.Object3D, at: Vec = [0, 0, 0]): THREE.Group {
-  const eyes = new THREE.Group();
-  eyes.position.set(...at);
-  const [white, black] = [new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 }), matte(0x16121c)];
-  for (const side of [-1, 1]) {
-    part(eyes, ball, white, [side * 0.15, 0, 0], [0.15, 0.15, 0.13]);
-    part(eyes, ball, black, [side * 0.14, 0.035, 0.085], [0.075, 0.085, 0.06]);
-  }
-  parent.add(eyes);
-  return eyes;
+/** Two googly eyes and a mouth, looking toward +z. */
+function createEyes(parent: THREE.Object3D, at: Vec = [0, 0, 0], mouth = true): Face {
+  const face = createFace({ mouth });
+  face.group.position.set(...at);
+  parent.add(face.group);
+  return face;
 }
 
 /** How far a wheel's flat side can turn away from the camera, in radians. */
@@ -103,15 +70,16 @@ function createMint(): Model {
   const candy = part(roll, ball, new THREE.MeshPhongMaterial({ map, specular: 0x888888, shininess: 50 }), [0, 0, 0], [0.56, 0.4, 0.56]);
   candy.rotation.z = Math.PI / 2;
   const wheel = createWheel(body);
-  const eyes = createEyes(body);
+  const face = createEyes(body);
   return {
     body,
+    faces: [face],
     pose({ gone, pace, time, turn }, yaw) {
       body.position.y = 0.52;
       roll.rotation.x = gone / 0.56;
       const side = wheel(yaw, turn, time, 0.75 - 0.35 * pace);
-      eyes.position.set(side * 0.38, 0.14, 0);
-      eyes.rotation.y = (side * Math.PI) / 2;
+      face.group.position.set(side * 0.38, 0.14, 0);
+      face.group.rotation.y = (side * Math.PI) / 2;
     },
   };
 }
@@ -133,15 +101,16 @@ function createCoin(): Model {
   }
   part(roll, new THREE.ExtrudeGeometry(star, { depth: 0.22, bevelEnabled: false }).translate(0, 0, -0.11), gold, [0, 0, 0]).rotation.y = Math.PI / 2;
   const wheel = createWheel(body);
-  const eyes = createEyes(body);
+  const face = createEyes(body);
   return {
     body,
+    faces: [face],
     pose({ gone, pace, time, turn }, yaw) {
       const lean = 0.95 - 0.55 * pace + Math.sin(time * 5) * 0.04 * (1 - pace);
       roll.rotation.x = gone / 0.6;
       const side = wheel(yaw, turn, time, lean);
-      eyes.position.set(side * 0.14, 0.2, 0);
-      eyes.rotation.y = (side * Math.PI) / 2;
+      face.group.position.set(side * 0.14, 0.2, 0);
+      face.group.rotation.y = (side * Math.PI) / 2;
       body.position.y = 0.6 * Math.cos(lean) + 0.08;
     },
   };
@@ -149,21 +118,22 @@ function createCoin(): Model {
 
 /** A fat pink button with four holes that slides along flat, turning slowly. */
 function createButton(): Model {
-  const face = new THREE.Shape().absarc(0, 0, 0.6, 0, Math.PI * 2);
+  const disc = new THREE.Shape().absarc(0, 0, 0.6, 0, Math.PI * 2);
   for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-    face.holes.push(new THREE.Path().absarc(x * 0.17, y * 0.17, 0.095, 0, Math.PI * 2, true));
+    disc.holes.push(new THREE.Path().absarc(x * 0.17, y * 0.17, 0.095, 0, Math.PI * 2, true));
   }
   const body = new THREE.Group();
   const spin = new THREE.Group();
   body.add(spin);
   const pink = shiny(0xff6fb5, 0x38051f);
-  part(spin, new THREE.ExtrudeGeometry(face, { depth: 0.16, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 28 }), pink, [0, 0.06, 0]).rotation.x = -Math.PI / 2;
+  part(spin, new THREE.ExtrudeGeometry(disc, { depth: 0.16, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 28 }), pink, [0, 0.06, 0]).rotation.x = -Math.PI / 2;
   part(spin, new THREE.TorusGeometry(0.53, 0.09, 10, 36), shiny(0xff96cc, 0x38051f), [0, 0.24, 0]).rotation.x = Math.PI / 2;
   // Dark behind the holes, so they show against anything.
   part(spin, new THREE.CylinderGeometry(0.36, 0.36, 0.03, 20), matte(0x5a1038), [0, 0.05, 0]);
-  createEyes(body, [0, 0.42, 0.3]);
+  const face = createEyes(body, [0, 0.42, 0.3]);
   return {
     body,
+    faces: [face],
     pose({ gone, pace }) {
       spin.rotation.y = gone * 0.7;
       body.rotation.x = -0.18 * pace;
@@ -195,9 +165,10 @@ function createKeys(): Model {
     return key;
   });
   lean.scale.setScalar(1.05);
-  createEyes(body, [0, 1.25, -0.05]);
+  const face = createEyes(body, [0, 1.25, -0.05]);
   return {
     body,
+    faces: [face],
     pose({ gone, pace, turn }, yaw) {
       const swing = Math.sin(gone * 4.2);
       // Lying back, so the keys show from the side and from above.
@@ -221,9 +192,10 @@ function createLipstick(): Model {
   const pink = shiny(0xff3d8f, 0x40001c);
   part(flip, new THREE.CylinderGeometry(0.19, 0.19, 0.3, 24), pink, [0, 0.36, 0]);
   part(flip, ball, pink, [0, 0.5, 0], [0.19, 0.17, 0.19]);
-  const eyes = createEyes(body);
+  const face = createEyes(body);
   return {
     body,
+    faces: [face],
     pose({ gone }) {
       // Quick as it falls, and slow as it stands up again, like its speed.
       const n = gone / LURCH_LENGTH;
@@ -231,7 +203,7 @@ function createLipstick(): Model {
       flip.rotation.x = turn;
       body.position.y = 0.3 + 0.36 * Math.abs(Math.cos(turn));
       // They ride on whichever part is on top.
-      eyes.position.set(0, 0.36 + 0.3 * Math.abs(Math.cos(turn)), 0.1);
+      face.group.position.set(0, 0.36 + 0.3 * Math.abs(Math.cos(turn)), 0.1);
     },
   };
 }
@@ -247,9 +219,10 @@ function createGum(): Model {
   part(body, new THREE.BoxGeometry(0.65, 0.285, 0.16), matte(0xffffff), [0, 0.2, -0.3]);
   // Torn foil round the top.
   part(body, new THREE.BoxGeometry(0.61, 0.25, 0.14), shiny(0xe9eef5, 0x222831), [0, 0.2, 0.1]);
-  createEyes(body, [0, 0.44, 0.45]);
+  const face = createEyes(body, [0, 0.44, 0.45]);
   return {
     body,
+    faces: [face],
     pose({ gone, pace }) {
       const squash = Math.sin(gone * 4.5) * 0.2 * pace;
       body.scale.set(1 - squash * 0.4, 1 + Math.max(0, -squash) * 2.2, 1 + squash);
@@ -258,25 +231,6 @@ function createGum(): Model {
     },
   };
 }
-
-/** A paper texture, painted by `draw`. */
-function paper(width: number, height: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  draw(canvas.getContext('2d')!);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
-}
-
-/** See-through plastic or glass. */
-const glassy = (color: number, opacity: number, glow = 0x000000) =>
-  new THREE.MeshPhongMaterial({ color, emissive: glow, transparent: true, opacity, specular: 0xffffff, shininess: 90, depthWrite: false });
-
-/** Flat things are a thin line from the side, so they only turn a little away from the camera. This undoes the rest of `yaw`. */
-const facingCamera = (yaw: number, turn: number) => Math.sin(yaw - turn) * 0.55 - (yaw - turn);
 
 /** A squashy see-through pack with a tissue sticking out of the top. */
 function createTissues(): Model {
@@ -295,9 +249,10 @@ function createTissues(): Model {
     sheet.rotation.set(Math.PI + (i - 1) * 0.12, i, (i - 1) * -0.4);
   }
   body.add(tuft);
-  createEyes(body, [0, 0.42, 0.38]);
+  const face = createEyes(body, [0, 0.42, 0.38]);
   return {
     body,
+    faces: [face],
     pose({ gone, pace, time }) {
       const squash = Math.sin(gone * 5) * 0.12 * pace;
       body.scale.set(1.05 - squash * 0.5, 1.05 + squash, 1.05 - squash * 0.5);
@@ -328,9 +283,10 @@ function createCoupon(): Model {
   body.add(lean);
   const sheet = part(lean, new THREE.PlaneGeometry(1.3, 0.98, 10, 1), new THREE.MeshLambertMaterial({ map, emissive: 0x30101f, side: THREE.DoubleSide }), [0, 0, 0]);
   const spots = sheet.geometry.getAttribute('position');
-  const eyes = createEyes(lean, [0, 0.46, 0.1]);
+  const face = createEyes(lean, [0, 0.46, 0.1]);
   return {
     body,
+    faces: [face],
     pose({ gone, pace, time, turn }, yaw) {
       for (let i = 0; i < spots.count; i++) {
         const x = spots.getX(i);
@@ -341,7 +297,7 @@ function createCoupon(): Model {
       // Leaning back, so it shows from the side and from above.
       lean.rotation.set(-0.85, 0, Math.sin(gone * 2.2) * 0.2 * pace);
       lean.position.set(0, 0.5 + Math.abs(Math.sin(gone * 2.2)) * 0.12 * pace, 0);
-      eyes.rotation.x = 0.4;
+      face.group.rotation.x = 0.4;
       body.rotation.y = facingCamera(yaw, turn);
     },
   };
@@ -360,9 +316,10 @@ function createPen(): Model {
   part(roll, ball, matte(0x3a22b0), [0, 0, 0.8], [0.05, 0.05, 0.05]);
   part(roll, along(0.185, 0.185, 0.22), pink, [0, 0, -0.64]);
   part(roll, new THREE.BoxGeometry(0.08, 0.05, 0.5), pink, [0, 0.21, -0.45]);
-  createEyes(body, [0, 0.4, 0.22]);
+  const face = createEyes(body, [0, 0.4, 0.22]);
   return {
     body,
+    faces: [face],
     pose({ gone, pace, turn }, yaw) {
       roll.rotation.z = Math.sin(gone * 2) * 0.5;
       // Its point is up a bit, and it never points straight at the camera, where it would be a dot.
@@ -387,9 +344,10 @@ function createHairpin(): Model {
   const tip = matte(0x2b2f45);
   part(body, ball, tip, [wire[0]!.x, 0, wire[0]!.z], [0.115, 0.115, 0.115]);
   part(body, ball, tip, [wire.at(-1)!.x, 0, wire.at(-1)!.z], [0.115, 0.115, 0.115]);
-  createEyes(body, [0, 0.2, -0.42]);
+  const face = createEyes(body, [0, 0.2, -0.42]);
   return {
     body,
+    faces: [face],
     pose({ gone, pace }) {
       const n = gone / LURCH_LENGTH;
       const up = Math.sin(Math.PI * n) ** 2;
@@ -420,6 +378,8 @@ function createGlasses(): Model {
   part(lean, new THREE.TorusGeometry(0.09, 0.045, 8, 14, Math.PI), frame, [0, 0.02, 0]);
   return {
     body,
+    // It has eyes of its own, in the lenses.
+    faces: [],
     pose({ gone, pace, turn }, yaw) {
       // Lying back, so the lenses show from the side and from above.
       lean.rotation.set(-0.8, 0, Math.sin(gone * 6) * 0.1 * pace);
@@ -441,9 +401,10 @@ function createPerfume(): Model {
   part(body, new THREE.CylinderGeometry(0.04, 0.05, 0.2, 10).rotateX(Math.PI / 2), gold, [0, 1.02, 0.16]);
   const bulb = part(body, ball, matte(0x7a4fd8), [0.4, 1.02, -0.06], [0.2, 0.15, 0.15]);
   part(body, new THREE.CylinderGeometry(0.035, 0.035, 0.26, 8).rotateZ(Math.PI / 2), gold, [0.2, 1.02, -0.03]);
-  createEyes(body, [0, 0.62, 0.42]);
+  const face = createEyes(body, [0, 0.62, 0.42]);
   return {
     body,
+    faces: [face],
     pose({ gone, pace, time }) {
       body.rotation.z = Math.sin(gone * 4) * 0.2 * pace;
       body.position.y = 0.03 + Math.abs(Math.sin(gone * 4)) * 0.08 * pace;
@@ -454,7 +415,7 @@ function createPerfume(): Model {
 
 const MAKE: Record<ItemKind, () => Model> = {
   mint: createMint, coin: createCoin, button: createButton, keys: createKeys, lipstick: createLipstick, gum: createGum,
-  tissues: createTissues, coupon: createCoupon, pen: createPen, hairpin: createHairpin, glasses: createGlasses, perfume: createPerfume,
+  tissues: createTissues, coupon: createCoupon, pen: createPen, hairpin: createHairpin, glasses: createGlasses, perfume: createPerfume, ...WEIRD_MODELS,
 };
 
 /** One item with googly eyes, that faces the way it's going. */
@@ -466,9 +427,11 @@ export function createItem(kind: ItemKind) {
   group.add(facing);
   return {
     group,
-    pose(yaw: number, pose: Pose) {
+    extras: model.extras ?? [],
+    pose(yaw: number, pose: Pose, mood: Mood = 'calm') {
       facing.rotation.y = yaw;
       model.pose(pose, yaw);
+      for (const face of model.faces) face.feel(mood, pose.time);
     },
   };
 }
@@ -506,8 +469,9 @@ export function drawPictures(renderer: THREE.WebGLRenderer, kinds: readonly Item
   const pictures = {} as Record<ItemKind, string>;
   for (const kind of kinds) {
     const item = createItem(kind);
-    item.pose(0.5, { gone: 0, pace: 0, time: 0, turn: 0 });
+    item.pose(0.5, { gone: 0, pace: 0, time: 2, turn: 0, trick: false, full: false });
     scene.add(item.group);
+    for (const extra of item.extras) extra.removeFromParent();
     // Fill the picture, whatever shape the item is.
     const box = new THREE.Box3().setFromObject(item.group).getBoundingSphere(new THREE.Sphere());
     camera.lookAt(box.center);
@@ -554,7 +518,7 @@ export function sizeLabel(label: THREE.Sprite, tall: number): void {
 export function disposeAll(root: THREE.Object3D): void {
   root.traverse((node) => {
     const { geometry, material } = node as Partial<THREE.Mesh>;
-    if (geometry !== ball) geometry?.dispose();
+    if (geometry && geometry !== ball && !SHARED_SHAPES.has(geometry)) geometry.dispose();
     for (const m of material ? [material].flat() : []) {
       (m as THREE.MeshLambertMaterial).map?.dispose();
       m.dispose();

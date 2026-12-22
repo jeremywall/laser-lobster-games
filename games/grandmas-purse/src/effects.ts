@@ -5,9 +5,9 @@ import { createLabel, sizeLabel } from './models.ts';
 import { clamp, groundAt } from './purse.ts';
 import type { Spot } from './purse.ts';
 import type { State, Zone } from './shared.ts';
-import { CLOUD_LASTS, CLOUD_SIZE, HAND_REACH, INK_LASTS } from './tuning.ts';
+import { CLOUD_LASTS, HAND_REACH, INK_LASTS, PUDDLE_LASTS, STINK_LASTS } from './tuning.ts';
 
-/** What tricks look like: lipstick streaks, ink, clouds of perfume, strands of gum, and the spot the glasses see. */
+/** What tricks look like: lipstick streaks, ink, puddles, clouds of perfume, awful smells, strands of gum, and the spot the glasses see. */
 
 /** A round patch, or a ring if `inner` is more than 0, that follows every slope and pocket under it. */
 function drape(at: Spot, size: number, inner = 0, edge: (turn: number) => number = () => 1): THREE.BufferGeometry {
@@ -47,9 +47,16 @@ function softBall(): THREE.CanvasTexture {
 }
 
 const flat = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
-/** How see-through a cloud is, at its thickest: a rival's, and your own. */
-const THICK = 0.8;
-const THIN = 0.22;
+/** Clouds: how see-through each is at its thickest, a rival's and your own, and its colors. A smell hides nobody. */
+const CLOUDS = {
+  cloud: { thick: 0.8, thin: 0.22, lasts: CLOUD_LASTS, colors: [0xe9c8ff, 0xd9b0ff, 0xffd3f1] },
+  stink: { thick: 0.36, thin: 0.2, lasts: STINK_LASTS, colors: [0x9fd436, 0x7fb32a, 0xc6e05a] },
+};
+/** The two that splash: their color, how shiny they are, and how long they last. */
+const BLOTS = {
+  ink: { color: 0x2b1f86, emissive: 0x0a0630, specular: 0x9a90ff, opacity: 0.92, lasts: INK_LASTS },
+  puddle: { color: 0x3fb4f5, emissive: 0x06283a, specular: 0xffffff, opacity: 0.62, lasts: PUDDLE_LASTS },
+};
 const PUFFS = 13;
 
 export function createEffects(scene: THREE.Scene, shadow: HandShadow, me: string) {
@@ -61,31 +68,32 @@ export function createEffects(scene: THREE.Scene, shadow: HandShadow, me: string
   const shown = new Map<number, Shown>();
 
   function createPatch(zone: Zone): Shown {
-    const ink = zone.kind === 'ink';
-    const material = ink ? takeShadow(new THREE.MeshPhongMaterial({ color: 0x2b1f86, emissive: 0x0a0630, specular: 0x9a90ff, shininess: 60, ...flat }), shadow) : lipstick;
-    const mesh = new THREE.Mesh(drape(zone, zone.size, 0, ink ? (a) => 0.94 + Math.sin(a * 5 + zone.n) * 0.07 + Math.sin(a * 9 + zone.n * 2) * 0.04 : undefined), material);
-    mesh.renderOrder = ink ? 2 : 1;
+    const blot = zone.kind === 'ink' || zone.kind === 'puddle' ? BLOTS[zone.kind] : null;
+    const material = blot ? takeShadow(new THREE.MeshPhongMaterial({ color: blot.color, emissive: blot.emissive, specular: blot.specular, shininess: 60, ...flat }), shadow) : lipstick;
+    const mesh = new THREE.Mesh(drape(zone, zone.size, 0, blot ? (a) => 0.94 + Math.sin(a * 5 + zone.n) * 0.07 + Math.sin(a * 9 + zone.n * 2) * 0.04 : undefined), material);
+    mesh.renderOrder = blot ? 2 : 1;
     scene.add(mesh);
     return {
       group: mesh,
       update({ left }) {
-        // Ink spreads as it lands. Both dry up at the end.
-        if (ink) material.opacity = clamp(Math.min(left / 0.8, (INK_LASTS - left) / 0.15 + 0.3), 0, 1) * 0.92;
+        // Ink and water spread as they land. They all dry up at the end.
+        if (blot) material.opacity = clamp(Math.min(left / 0.8, (blot.lasts - left) / 0.15 + 0.3), 0, 1) * blot.opacity;
         else mesh.visible = left > 0.6 || Math.floor(left * 12) % 2 === 0;
       },
       remove() {
         scene.remove(mesh);
         mesh.geometry.dispose();
-        if (ink) material.dispose();
+        if (blot) material.dispose();
       },
     };
   }
 
   function createCloud(zone: Zone): Shown {
     const group = new THREE.Group();
-    const thick = zone.by === me ? THIN : THICK;
+    const { thick: rivals, thin, lasts, colors } = CLOUDS[zone.kind === 'stink' ? 'stink' : 'cloud'];
+    const thick = zone.by === me ? thin : rivals;
     const puffs = Array.from({ length: PUFFS }, (_, i) => {
-      const material = new THREE.SpriteMaterial({ map: soft, color: [0xe9c8ff, 0xd9b0ff, 0xffd3f1][i % 3], transparent: true, depthWrite: false, depthTest: false });
+      const material = new THREE.SpriteMaterial({ map: soft, color: colors[i % 3], transparent: true, depthWrite: false, depthTest: false });
       const sprite = new THREE.Sprite(material);
       sprite.renderOrder = 7;
       group.add(sprite);
@@ -96,11 +104,11 @@ export function createEffects(scene: THREE.Scene, shadow: HandShadow, me: string
     return {
       group,
       update({ left }, time) {
-        const grown = clamp((CLOUD_LASTS - left) / 0.35, 0.25, 1);
+        const grown = clamp((lasts - left) / 0.35, 0.25, 1);
         for (const [i, { sprite, material, turn, out }] of puffs.entries()) {
           const a = turn + time * 0.25;
           sprite.position.set(Math.sin(a) * out * grown, 0.65 + Math.sin(time * 1.3 + i) * 0.15, Math.cos(a) * out * grown);
-          sprite.scale.setScalar(CLOUD_SIZE * 0.95 * grown);
+          sprite.scale.setScalar(zone.size * 0.95 * grown);
           material.opacity = thick * clamp(left / 0.9, 0, 1);
         }
       },
@@ -157,7 +165,7 @@ export function createEffects(scene: THREE.Scene, shadow: HandShadow, me: string
       }
       for (const zone of state.zones) {
         let one = shown.get(zone.n);
-        if (!one) shown.set(zone.n, one = zone.kind === 'cloud' ? createCloud(zone) : createPatch(zone));
+        if (!one) shown.set(zone.n, one = zone.kind === 'cloud' || zone.kind === 'stink' ? createCloud(zone) : createPatch(zone));
         one.update(zone, time);
       }
       showNext(state.next, time);

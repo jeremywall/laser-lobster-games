@@ -623,7 +623,12 @@ export class Match {
       Object.assign(rival, { x: p.x, y: p.y, z: p.z, vx: p.vx, vy: 0, vz: p.vz, yaw: p.yaw });
       if (p.holdsUntil > this.now + TINY) continue;
       this.letOut(p);
-      this.fling(rival, p, Math.sin(p.yaw), Math.cos(p.yaw), SPIT_SPEED, SPIT_LIFT);
+      const [nx, nz] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+      // They start in front of it, or they'd bump it out of the way.
+      nudge(rival, nx * ITEM_RADIUS * 2, nz * ITEM_RADIUS * 2);
+      keepInside(rival);
+      rival.y = Math.max(rival.y, groundAt(rival.x, rival.z));
+      this.fling(rival, p, nx, nz, SPIT_SPEED, SPIT_LIFT);
     }
   }
 
