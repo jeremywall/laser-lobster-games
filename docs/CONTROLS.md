@@ -289,7 +289,7 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
 is away from the camera, which never turns. Controller pushes add to the keys and the thumb joystick,
 capped at full speed. A stomp comes down right where you're standing, and each press is one stomp,
-however long it's held.
+however long it's held. Power-ups have no button: walk into one and it works at once.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
