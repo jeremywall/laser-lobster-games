@@ -12,7 +12,9 @@ export const game: ServerGame = {
   manifest,
   create(ctx) {
     const botIds = ctx.players.filter((p) => p.isBot).map((p) => p.id);
-    const match = new Match(ctx.players.map((p) => p.id), ctx.options.difficulty === 'easy' ? 'easy' : 'normal', Math.random, botIds);
+    const chosen = ctx.options.difficulty;
+    const difficulty = chosen === 'easy' || chosen === 'hard' ? chosen : 'normal';
+    const match = new Match(ctx.players.map((p) => p.id), difficulty, Math.random, botIds);
     const bots = botIds.map((id) => new Bot(id));
     const pace = new Pace(performance.now(), TICK_MS);
     // Check often and tick when one is due, so ticks really are TICK_MS apart.

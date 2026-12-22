@@ -192,9 +192,9 @@ export class Kid {
   }
 }
 
-/** Plays a whole game with a scripted crew, and any bots, and returns how long the last round took. */
-export function playGame(match: Match, pace = QUICK, bots: Bot[] = [], limit = 2400): number {
-  const kids = match.players.filter((p) => !p.bot).map((p, i) => new Kid(p.id, i, pace));
+/** Plays a whole game with a scripted crew, and any bots, and returns how long the last round took. With `idle`, the crew only stands there. */
+export function playGame(match: Match, pace = QUICK, bots: Bot[] = [], limit = 2400, idle = false): number {
+  const kids = idle ? [] : match.players.filter((p) => !p.bot).map((p, i) => new Kid(p.id, i, pace));
   while (!match.finished && match.now < limit) {
     for (const kid of kids) kid.think(match);
     for (const bot of bots) bot.think(match, bots);

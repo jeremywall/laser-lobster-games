@@ -25,7 +25,6 @@ export type DropKind = 'sofa' | 'armchair' | 'tub' | 'wardrobe' | 'drum' | 'toyb
 export const DROP_KINDS: readonly DropKind[] = ['sofa', 'armchair', 'tub', 'wardrobe', 'drum', 'toybox'];
 
 const between = (m: Match, [low, high]: readonly [number, number]) => low + m.random() * (high - low);
-const seat = (m: Match) => clamp(m.players.length, 1, 4) - 1;
 const lairOf = (m: Match) => m.floor.lair!;
 /** Everyone he can see, closest first. */
 const inSight = (m: Match, g: Ghost): Person[] => m.players
@@ -51,11 +50,11 @@ export function grumble(m: Match, g: Ghost, held: Person[]): void {
   }
   if (g.mode === 'dazed') return daze(m, g, held);
   for (const p of held) p.tally.wore += DT;
-  g.tired = Math.min(1, g.tired + (held.length * DT) / BOSS_GRIT[m.difficulty][seat(m)]!);
+  g.tired = Math.min(1, g.tired + (held.length * DT) / BOSS_GRIT[m.difficulty][m.seat]!);
   if (g.tired >= 1 - 1e-6) {
     g.mode = 'dazed';
     g.sleepy = true;
-    g.until = m.now + DAZE_SECONDS[seat(m)]! + (m.difficulty === 'easy' ? EASY_DAZE : 0);
+    g.until = m.now + DAZE_SECONDS[m.seat]! + (m.difficulty === 'easy' ? EASY_DAZE : 0);
     m.dazes++;
     return;
   }
@@ -74,7 +73,7 @@ export function grumble(m: Match, g: Ghost, held: Person[]): void {
   const spits = g.streak >= 2 ? false : g.streak <= -2 ? true : m.random() < 0.55;
   g.streak = spits ? Math.max(1, g.streak + 1) : Math.min(-1, g.streak - 1);
   g.mode = spits ? 'spit' : 'slam';
-  g.until = m.now + (spits ? SPIT_WARNING[m.difficulty] : SLAM_WARNING);
+  g.until = m.now + (spits ? SPIT_WARNING : SLAM_WARNING)[m.difficulty];
 }
 
 /** Back to drifting about, until he thinks of something else nasty to do. */

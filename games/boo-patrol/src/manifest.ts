@@ -25,6 +25,7 @@ export const manifest: GameManifest = {
       key: 'difficulty', label: 'Difficulty', choices: [
         { value: 'normal', label: 'Normal' },
         { value: 'easy', label: 'Easy' },
+        { value: 'hard', label: 'Hard' },
       ],
     },
   ],

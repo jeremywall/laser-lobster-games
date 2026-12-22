@@ -7,12 +7,13 @@ export const TICK_MS = 50;
 
 // --- Difficulty ---
 
-export type Difficulty = 'normal' | 'easy';
+export type Difficulty = 'easy' | 'normal' | 'hard';
 type ByCrew = [number, number, number, number];
 /** How many ghosts there are on each floor, for a crew of 1, 2, 3 and 4. A splitter counts as the three it bursts into. */
 export const GHOSTS: Record<Difficulty, [ByCrew, ByCrew, ByCrew]> = {
   normal: [[4, 7, 8, 9], [5, 8, 9, 10], [2, 4, 5, 6]],
   easy: [[3, 5, 6, 7], [4, 6, 7, 8], [1, 3, 4, 5]],
+  hard: [[4, 7, 8, 9], [5, 8, 9, 10], [2, 5, 6, 7]],
 };
 /**
  * What kinds of ghost there are. `basic` is the one the first floor is full of, `little` is what a
@@ -44,16 +45,33 @@ export const SPECIALS: Record<Difficulty, [KindsByCrew, KindsByCrew, KindsByCrew
     ['pretender', 'possessor'],
     ['pretender', 'possessor'],
   ]],
+  hard: [[[], [], [], []], [
+    ['thrower', 'thrower', 'pretender', 'pretender'],
+    ['thrower', 'thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
+    ['thrower', 'thrower', 'pretender', 'pretender', 'possessor', 'possessor', 'splitter'],
+    ['thrower', 'thrower', 'pretender', 'pretender', 'pretender', 'possessor', 'possessor', 'splitter'],
+  ], [
+    ['pretender', 'pretender'],
+    ['pretender', 'possessor', 'splitter'],
+    ['pretender', 'pretender', 'possessor', 'splitter'],
+    ['pretender', 'pretender', 'possessor', 'possessor', 'splitter'],
+  ]],
 };
 /**
- * How fast the fright meter (0 to 100) rises while any ghost is loose, a second, on each floor. The second takes longer to
- * search. The boss has a rate of his own, below.
+ * How fast the fright meter (0 to 100) rises while any ghost is loose, a second, on each floor, for a crew of 1, 2, 3 and 4.
+ * The first floor is a warm-up. The boss has a rate of his own, below.
  */
-export const FRIGHT_RATE: Record<Difficulty, [number, number, number]> = { normal: [0.55, 0.5, 0.5], easy: [0.38, 0.35, 0.35] };
+export const FRIGHT_RATE: Record<Difficulty, [ByCrew, ByCrew, ByCrew]> = {
+  normal: [[0.6, 0.6, 0.6, 0.6], [0.75, 0.75, 0.75, 0.75], [0.75, 0.75, 0.75, 0.75]],
+  easy: [[0.38, 0.38, 0.38, 0.38], [0.35, 0.35, 0.35, 0.35], [0.35, 0.35, 0.35, 0.35]],
+  hard: [[0.65, 0.65, 0.65, 0.65], [0.8, 0.8, 0.8, 0.8], [0.8, 0.8, 0.8, 0.8]],
+};
+/** Bots leave the best bits to people, which takes longer, so it rises this much slower for each one in the crew. Not for the boss. */
+export const BOT_CALM = 0.05;
 /** Banking every ghost would take this much off the fright meter in all, shared between them. */
-export const BANK_RELIEF = 45;
+export const BANK_RELIEF: Record<Difficulty, number> = { normal: 30, easy: 45, hard: 25 };
 /** How long a ghost puffs itself up before it swoops: your time to dodge. */
-export const SWOOP_WARNING: Record<Difficulty, number> = { normal: 1.2, easy: 1.6 };
+export const SWOOP_WARNING: Record<Difficulty, number> = { normal: 1.2, easy: 1.6, hard: 0.9 };
 
 // --- The shape of a game ---
 
@@ -140,7 +158,7 @@ export const SHINE_ANGLE = 0.26;
 // --- Swooping and slime ---
 
 /** A floating ghost thinks about swooping this long after coming out, or after its last swoop. */
-export const SWOOP_AFTER: [number, number] = [4, 9];
+export const SWOOP_AFTER: Record<Difficulty, [number, number]> = { normal: [3, 7], easy: [4, 9], hard: [2, 5] };
 export const SWOOP_SIGHT = 8;
 export const SWOOP_SPEED = 8.5;
 export const SWOOP_SECONDS = 1.1;
@@ -163,7 +181,7 @@ export const EAGER: [number, number] = [2, 5];
 export const LOAD_SECONDS = 1.6;
 export const ARMFUL = 4;
 /** It winds up this long before each throw, and throws again after somewhere between these. */
-export const THROW_WARNING: Record<Difficulty, number> = { normal: 0.8, easy: 1.1 };
+export const THROW_WARNING: Record<Difficulty, number> = { normal: 0.8, easy: 1.1, hard: 0.6 };
 export const THROW_EVERY: [number, number] = [1.6, 3];
 export const THROW_SIGHT = 9;
 export const FOOD_SPEED = 9;
@@ -210,11 +228,13 @@ export const LITTLE_TIRES = 2;
 /** He takes this long to get up, with a warning, before anything happens. */
 export const WAKE_SECONDS = 5;
 /** The fright meter comes down to this as he does, if it was higher, so nobody meets him with the hotel nearly lost. */
-export const BOSS_CALM = 20;
+export const BOSS_CALM: Record<Difficulty, number> = { normal: 35, easy: 20, hard: 45 };
 /** And then rises this fast, a second, until he's caught. */
-export const BOSS_FRIGHT: Record<Difficulty, number> = { normal: 0.4, easy: 0.28 };
+export const BOSS_FRIGHT: Record<Difficulty, ByCrew> = {
+  normal: [0.5, 0.5, 0.5, 0.5], easy: [0.28, 0.28, 0.28, 0.28], hard: [0.6, 0.6, 0.6, 0.6],
+};
 /** How many seconds of beam wear him out, added up over everyone's, for a crew of 1, 2, 3 and 4. */
-export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [18, 44, 68, 88], easy: [12, 31, 48, 64] };
+export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [18, 44, 68, 88], easy: [12, 31, 48, 64], hard: [21, 51, 78, 100] };
 export const BOSS_SPEED = 1.7;
 /** Held by a beam, he moves at this share of that. */
 export const BOSS_HELD = 0.45;
@@ -223,16 +243,16 @@ export const BOSS_EVERY: [number, number] = [2.2, 3.8];
 export const BOSS_CROSS = 0.72;
 export const BOSS_ALONE = 1.3;
 /** He puffs up this long before he spits slime. */
-export const SPIT_WARNING: Record<Difficulty, number> = { normal: 1, easy: 1.4 };
+export const SPIT_WARNING: Record<Difficulty, number> = { normal: 1, easy: 1.4, hard: 0.75 };
 /** Three blobs at whoever's closest, this far apart (in radians), and one at everyone else he can see within SPIT_SIGHT. */
 export const SPIT_SPREAD = 0.42;
 export const SPIT_SIGHT = 15;
 export const GOO_SPEED = 7.5;
 export const GOO_SECONDS = 2;
 /** He raises his arms this long before he bangs on the roof and furniture falls out of the sky. */
-export const SLAM_WARNING = 0.8;
+export const SLAM_WARNING: Record<Difficulty, number> = { normal: 0.8, easy: 0.8, hard: 0.6 };
 /** Its shadow shows where, for this long. */
-export const DROP_SECONDS: Record<Difficulty, number> = { normal: 1.5, easy: 2 };
+export const DROP_SECONDS: Record<Difficulty, number> = { normal: 1.5, easy: 2, hard: 1.2 };
 /** One piece for everyone on the roof, and this many more. */
 export const DROP_EXTRAS = 2;
 export const DROP_HIT = 1.3;
@@ -300,7 +320,7 @@ export const FRAGILE: Record<Fragile, { cost: number; scare: number }> = {
 /** A ghost this close to something can knock it over. */
 export const SMASH_REACH = 0.8;
 /** The chance that a loose ghost does, each time it rushes by. One held by a beam always does. */
-export const SMASH_CHANCE = 0.4;
+export const SMASH_CHANCE: Record<Difficulty, number> = { normal: 0.6, easy: 0.4, hard: 0.7 };
 /** A blast breaks everything this close to it, unless a wall is in the way. */
 export const BLAST_REACH = 4.5;
 
