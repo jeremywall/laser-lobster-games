@@ -203,8 +203,7 @@ function createKeys(): Model {
       // Lying back, so the keys show from the side and from above.
       lean.rotation.x = 0.62;
       lean.position.set(0, 0.78 + Math.abs(swing) * 0.12 * pace, 0.1);
-      // Flat things are a thin line from the side, so these only turn a little away from the camera.
-      body.rotation.y = Math.sin(yaw - turn) * 0.55 - (yaw - turn) + swing * 0.3 * pace;
+      body.rotation.y = facingCamera(yaw, turn) + swing * 0.3 * pace;
       keys.forEach((key, i) => { key.rotation.z = (i - 1) * 0.42 + Math.sin(gone * 4.2 - i) * 0.4 * pace; });
     },
   };
@@ -260,8 +259,202 @@ function createGum(): Model {
   };
 }
 
+/** A paper texture, painted by `draw`. */
+function paper(width: number, height: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  draw(canvas.getContext('2d')!);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
+/** See-through plastic or glass. */
+const glassy = (color: number, opacity: number, glow = 0x000000) =>
+  new THREE.MeshPhongMaterial({ color, emissive: glow, transparent: true, opacity, specular: 0xffffff, shininess: 90, depthWrite: false });
+
+/** Flat things are a thin line from the side, so they only turn a little away from the camera. This undoes the rest of `yaw`. */
+const facingCamera = (yaw: number, turn: number) => Math.sin(yaw - turn) * 0.55 - (yaw - turn);
+
+/** A squashy see-through pack with a tissue sticking out of the top. */
+function createTissues(): Model {
+  const body = new THREE.Group();
+  const white = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x2c2c34, side: THREE.DoubleSide });
+  part(body, new THREE.CapsuleGeometry(0.2, 0.5, 6, 14).rotateZ(Math.PI / 2), white, [0, 0.27, 0], [1, 0.9, 1.5]);
+  const wrap = part(body, new THREE.CapsuleGeometry(0.27, 0.62, 8, 18).rotateZ(Math.PI / 2), glassy(0x54b8ff, 0.5), [0, 0.28, 0], [1, 0.95, 1.45]);
+  wrap.renderOrder = 1;
+  // The sticky flap, and crimped ends.
+  part(body, new THREE.BoxGeometry(0.42, 0.03, 0.2), matte(0x1f7fd6), [0, 0.52, 0.2]).rotation.x = 0.35;
+  for (const side of [-1, 1]) part(body, new THREE.BoxGeometry(0.1, 0.05, 0.62), shiny(0x2f8fe0), [side * 0.6, 0.28, 0]);
+  const tuft = new THREE.Group();
+  tuft.position.set(0, 0.5, -0.08);
+  for (let i = 0; i < 3; i++) {
+    const sheet = part(tuft, new THREE.ConeGeometry(0.24, 0.5, 5, 1, true), white, [(i - 1) * 0.13, 0.14, (i % 2) * 0.06]);
+    sheet.rotation.set(Math.PI + (i - 1) * 0.12, i, (i - 1) * -0.4);
+  }
+  body.add(tuft);
+  createEyes(body, [0, 0.42, 0.38]);
+  return {
+    body,
+    pose({ gone, pace, time }) {
+      const squash = Math.sin(gone * 5) * 0.12 * pace;
+      body.scale.set(1.05 - squash * 0.5, 1.05 + squash, 1.05 - squash * 0.5);
+      body.rotation.z = Math.sin(gone * 2.5) * 0.1 * pace;
+      tuft.rotation.z = Math.sin(time * 3) * 0.1 + Math.sin(gone * 5) * 0.25 * pace;
+    },
+  };
+}
+
+/** A pink paper coupon, long out of date, that flutters along. */
+function createCoupon(): Model {
+  const map = paper(256, 192, (g) => {
+    g.fillStyle = '#ff9ccb';
+    g.fillRect(0, 0, 256, 192);
+    g.strokeStyle = '#8c1450';
+    g.lineWidth = 7;
+    g.setLineDash([17, 11]);
+    g.strokeRect(12, 12, 232, 168);
+    g.fillStyle = '#8c1450';
+    g.textAlign = 'center';
+    g.font = '900 78px "Lilita One", sans-serif';
+    g.fillText('25¢', 128, 98);
+    g.font = '900 40px "Lilita One", sans-serif';
+    g.fillText('OFF 1987', 128, 150);
+  });
+  const body = new THREE.Group();
+  const lean = new THREE.Group();
+  body.add(lean);
+  const sheet = part(lean, new THREE.PlaneGeometry(1.3, 0.98, 10, 1), new THREE.MeshLambertMaterial({ map, emissive: 0x30101f, side: THREE.DoubleSide }), [0, 0, 0]);
+  const spots = sheet.geometry.getAttribute('position');
+  const eyes = createEyes(lean, [0, 0.46, 0.1]);
+  return {
+    body,
+    pose({ gone, pace, time, turn }, yaw) {
+      for (let i = 0; i < spots.count; i++) {
+        const x = spots.getX(i);
+        spots.setZ(i, 0.1 * Math.cos(x * 2.4) + Math.sin(x * 4 + gone * 3 + time * 1.5) * (0.035 + 0.08 * pace));
+      }
+      spots.needsUpdate = true;
+      sheet.geometry.computeVertexNormals();
+      // Leaning back, so it shows from the side and from above.
+      lean.rotation.set(-0.85, 0, Math.sin(gone * 2.2) * 0.2 * pace);
+      lean.position.set(0, 0.5 + Math.abs(Math.sin(gone * 2.2)) * 0.12 * pace, 0);
+      eyes.rotation.x = 0.4;
+      body.rotation.y = facingCamera(yaw, turn);
+    },
+  };
+}
+
+/** A see-through pink pen that glides along point first. */
+function createPen(): Model {
+  const body = new THREE.Group();
+  const roll = new THREE.Group();
+  body.add(roll);
+  const pink = shiny(0xff4fa3, 0x3a0a20);
+  const along = (radius: number, end: number, length: number) => new THREE.CylinderGeometry(end, radius, length, 6).rotateX(Math.PI / 2);
+  part(roll, along(0.055, 0.055, 1.1), matte(0x3a22b0), [0, 0, -0.05]);
+  part(roll, along(0.17, 0.17, 1.1), glassy(0xff8cc4, 0.5, 0x2a0818), [0, 0, -0.05]).renderOrder = 1;
+  part(roll, along(0.17, 0.05, 0.3), shiny(0xffd25e, 0x3a2600), [0, 0, 0.64]);
+  part(roll, ball, matte(0x3a22b0), [0, 0, 0.8], [0.05, 0.05, 0.05]);
+  part(roll, along(0.185, 0.185, 0.22), pink, [0, 0, -0.64]);
+  part(roll, new THREE.BoxGeometry(0.08, 0.05, 0.5), pink, [0, 0.21, -0.45]);
+  createEyes(body, [0, 0.4, 0.22]);
+  return {
+    body,
+    pose({ gone, pace, turn }, yaw) {
+      roll.rotation.z = Math.sin(gone * 2) * 0.5;
+      // Its point is up a bit, and it never points straight at the camera, where it would be a dot.
+      const facing = yaw - turn;
+      const end = Math.cos(facing);
+      body.rotation.set(-0.16 - 0.12 * pace, end * Math.abs(end) * 0.5 * (Math.sin(facing) < 0 ? -1 : 1), 0, 'YXZ');
+      body.position.y = 0.32;
+    },
+  };
+}
+
+/** A springy wire hairpin, with little blobs on the ends. */
+function createHairpin(): Model {
+  const body = new THREE.Group();
+  const metal = shiny(0xa9b7cf, 0x232b3a);
+  const wire: THREE.Vector3[] = [];
+  // Down one side, round the bend, and back up the crinkled side.
+  for (let i = 0; i <= 8; i++) wire.push(new THREE.Vector3(0.2 + i * 0.006, 0, 0.62 - i * 0.14));
+  for (let i = 1; i < 8; i++) wire.push(new THREE.Vector3(Math.cos((i / 8) * Math.PI) * 0.25, 0, -0.5 - Math.sin((i / 8) * Math.PI) * 0.25));
+  for (let i = 0; i <= 16; i++) wire.push(new THREE.Vector3(-0.25 + i * 0.004 + Math.sin(i * 1.6) * 0.055, 0, -0.5 + i * 0.07));
+  part(body, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wire), 110, 0.075, 8), metal, [0, 0, 0]);
+  const tip = matte(0x2b2f45);
+  part(body, ball, tip, [wire[0]!.x, 0, wire[0]!.z], [0.115, 0.115, 0.115]);
+  part(body, ball, tip, [wire.at(-1)!.x, 0, wire.at(-1)!.z], [0.115, 0.115, 0.115]);
+  createEyes(body, [0, 0.2, -0.42]);
+  return {
+    body,
+    pose({ gone, pace }) {
+      const n = gone / LURCH_LENGTH;
+      const up = Math.sin(Math.PI * n) ** 2;
+      body.position.y = 0.2 + 0.4 * up * Math.max(0.15, pace);
+      body.rotation.x = -0.28 - Math.sin(Math.PI * 2 * n) * 0.35 * pace;
+      body.scale.setScalar(1.12);
+    },
+  };
+}
+
+/** Round reading glasses that scuttle along on their arms, with eyes in the lenses. */
+function createGlasses(): Model {
+  const body = new THREE.Group();
+  const lean = new THREE.Group();
+  body.add(lean);
+  const frame = shiny(0xe8a92c, 0x382000);
+  const lens = glassy(0xc7f0ff, 0.4, 0x10303a);
+  const [white, black] = [new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 }), matte(0x16121c)];
+  const arms: THREE.Mesh[] = [];
+  for (const side of [-1, 1]) {
+    part(lean, new THREE.TorusGeometry(0.3, 0.055, 10, 30), frame, [side * 0.36, 0, 0]);
+    part(lean, new THREE.CircleGeometry(0.29, 28), lens, [side * 0.36, 0, 0.02]).renderOrder = 1;
+    part(lean, ball, white, [side * 0.34, 0, -0.08], [0.21, 0.21, 0.08]);
+    part(lean, ball, black, [side * 0.32, 0.03, -0.02], [0.1, 0.11, 0.05]);
+    const arm = part(lean, new THREE.CapsuleGeometry(0.045, 0.75, 4, 8).rotateX(Math.PI / 2).translate(0, 0, -0.4), frame, [side * 0.68, 0.06, 0]);
+    arms.push(arm);
+  }
+  part(lean, new THREE.TorusGeometry(0.09, 0.045, 8, 14, Math.PI), frame, [0, 0.02, 0]);
+  return {
+    body,
+    pose({ gone, pace, turn }, yaw) {
+      // Lying back, so the lenses show from the side and from above.
+      lean.rotation.set(-0.8, 0, Math.sin(gone * 6) * 0.1 * pace);
+      lean.position.set(0, 0.5 + Math.abs(Math.sin(gone * 6)) * 0.06 * pace, 0.12);
+      arms.forEach((arm, i) => { arm.rotation.x = -0.35 + Math.sin(gone * 6 + i * Math.PI) * 0.35 * pace; });
+      body.rotation.y = facingCamera(yaw, turn);
+    },
+  };
+}
+
+/** A round glass bottle of pink scent, with a squeezy bulb, that waddles. */
+function createPerfume(): Model {
+  const body = new THREE.Group();
+  const gold = shiny(0xffcf4a, 0x3a2600);
+  part(body, ball, new THREE.MeshPhongMaterial({ color: 0xb48bff, emissive: 0x2a1650, shininess: 60 }), [0, 0.4, 0], [0.37, 0.28, 0.32]);
+  part(body, ball, glassy(0xe6dcff, 0.42, 0x221a33), [0, 0.45, 0], [0.5, 0.46, 0.43]).renderOrder = 1;
+  part(body, new THREE.CylinderGeometry(0.3, 0.34, 0.08, 24), gold, [0, 0.05, 0]);
+  part(body, new THREE.CylinderGeometry(0.13, 0.16, 0.18, 18), gold, [0, 0.95, 0]);
+  part(body, new THREE.CylinderGeometry(0.04, 0.05, 0.2, 10).rotateX(Math.PI / 2), gold, [0, 1.02, 0.16]);
+  const bulb = part(body, ball, matte(0x7a4fd8), [0.4, 1.02, -0.06], [0.2, 0.15, 0.15]);
+  part(body, new THREE.CylinderGeometry(0.035, 0.035, 0.26, 8).rotateZ(Math.PI / 2), gold, [0.2, 1.02, -0.03]);
+  createEyes(body, [0, 0.62, 0.42]);
+  return {
+    body,
+    pose({ gone, pace, time }) {
+      body.rotation.z = Math.sin(gone * 4) * 0.2 * pace;
+      body.position.y = 0.03 + Math.abs(Math.sin(gone * 4)) * 0.08 * pace;
+      bulb.scale.x = 0.2 + Math.sin(time * 2.5) * 0.012;
+    },
+  };
+}
+
 const MAKE: Record<ItemKind, () => Model> = {
   mint: createMint, coin: createCoin, button: createButton, keys: createKeys, lipstick: createLipstick, gum: createGum,
+  tissues: createTissues, coupon: createCoupon, pen: createPen, hairpin: createHairpin, glasses: createGlasses, perfume: createPerfume,
 };
 
 /** One item with googly eyes, that faces the way it's going. */

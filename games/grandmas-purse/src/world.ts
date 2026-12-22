@@ -295,7 +295,7 @@ export function createWorld(scene: THREE.Scene, kind: ViewKind, shadow: HandShad
 /** Soft rings that spread out where something lands or gets shoved. */
 export function createPuffs(scene: THREE.Scene) {
   const shape = new THREE.RingGeometry(0.72, 1, 28).rotateX(-Math.PI / 2);
-  const puffs = Array.from({ length: 14 }, () => {
+  const puffs = Array.from({ length: 24 }, () => {
     const mesh = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
     mesh.renderOrder = 5;
     mesh.visible = false;

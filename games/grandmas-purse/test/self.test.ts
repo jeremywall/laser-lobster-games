@@ -11,7 +11,7 @@ import { choose, place, started } from './help.ts';
  * Plays your own browser against the server, `delay` ms apart each way, drawing 60 times a second. Returns the
  * furthest any one answer moved you, in meters.
  */
-function play(kind: ItemKind, delay: number, seconds: number, steer: (t: number) => { move: [number, number]; hop?: boolean; shoved?: boolean }): { jump: number; apart: number } {
+function play(kind: ItemKind, delay: number, seconds: number, steer: (t: number) => { move: [number, number]; hop?: boolean; trick?: boolean; shoved?: boolean }): { jump: number; apart: number } {
   const match = started(['a', 'b'], ['a']);
   const me = match.find('a')!;
   choose(match, ['a'], kind);
@@ -22,9 +22,9 @@ function play(kind: ItemKind, delay: number, seconds: number, steer: (t: number)
   let up: { at: number; run: () => void }[] = [];
   let down: { at: number; view: PlayerView }[] = [];
   let [jump, sentAt, nextTick] = [0, -Infinity, 50];
-  let hopped = false;
+  let [hopped, tricked] = [false, false];
   for (let now = 0; now < seconds * 1000; now += 1000 / 60) {
-    const { move, hop, shoved } = steer(now / 1000);
+    const { move, hop, trick, shoved } = steer(now / 1000);
     for (const m of up.filter((u) => u.at <= now)) m.run();
     up = up.filter((u) => u.at > now);
     for (; nextTick <= now; nextTick += 50) {
@@ -47,6 +47,11 @@ function play(kind: ItemKind, delay: number, seconds: number, steer: (t: number)
       up.push({ at: now + delay, run: () => match.hop('a') });
     }
     hopped = hop === true;
+    if (trick && !tricked) {
+      self.trick(kind, move, now);
+      up.push({ at: now + delay, run: () => match.trick('a') });
+      tricked = true;
+    }
     self.step(move, 1 / 60, now, view(), []);
     assert.ok(self.body.y >= groundAt(self.body.x, self.body.z) - 1e-6);
   }
@@ -58,6 +63,14 @@ test('your own item moves the same in the browser as on the server, so answers h
   for (const kind of KINDS) {
     const { jump, apart } = play(kind, 60, 5, (t) => ({ move: t < 1 ? [1, 0] : t < 2 ? [0, -1] : t < 3 ? [-0.7, 0.7] : [0, 0], hop: Math.abs(t - 0.5) < 0.1 || Math.abs(t - 2.5) < 0.1 }));
     assert.ok(jump < 0.3, `${kind} jumped ${jump.toFixed(2)} m`);
+    assert.ok(apart < 0.35, `${kind} ended ${apart.toFixed(2)} m apart`);
+  }
+});
+
+test('tricks that move you start at once in the browser, and end up where the server says', () => {
+  for (const kind of ['coin', 'button', 'lipstick', 'coupon', 'hairpin'] as const) {
+    const { jump, apart } = play(kind, 60, 4.5, (t) => ({ move: t < 1.8 ? [1, 0] : [0, 0], trick: t > 0.5 }));
+    assert.ok(jump < 0.5, `${kind} jumped ${jump.toFixed(2)} m`);
     assert.ok(apart < 0.35, `${kind} ended ${apart.toFixed(2)} m apart`);
   }
 });

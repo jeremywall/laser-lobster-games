@@ -5,9 +5,9 @@
  * Game controllers: see gamepad.ts. They're read once a frame, in `poll`, and their pushes add
  * to the keys and the thumb joystick.
  *
- * Copied from Shadow Tag, with a hop and a shove instead of a stomp.
+ * Copied from Shadow Tag, with a hop, a shove and a trick instead of a stomp.
  */
-import { cap, HOP_BUTTONS, isActive, newPress, readPads, SHOVE_BUTTONS } from './gamepad.ts';
+import { cap, HOP_BUTTONS, isActive, newPress, readPads, SHOVE_BUTTONS, TRICK_BUTTONS } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
 export interface Controls {
@@ -28,7 +28,7 @@ const KEYS: Record<string, [number, number]> = {
 };
 const STICK_SIZE = 48;
 
-export function createControls(area: HTMLElement, knob: HTMLElement, onHop: () => void, onShove: () => void): Controls {
+export function createControls(area: HTMLElement, knob: HTMLElement, onHop: () => void, onShove: () => void, onTrick: () => void): Controls {
   const held = new Set<string>();
   let thumb: { id: number; x: number; y: number } | null = null;
   let thumbStick: [number, number] = [0, 0];
@@ -49,6 +49,9 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onHop: () =
     } else if (e.code === 'KeyF') {
       e.preventDefault();
       if (!e.repeat) onShove();
+    } else if (e.code === 'KeyE') {
+      e.preventDefault();
+      if (!e.repeat) onTrick();
     }
   }
   const onKeyUp = (e: KeyboardEvent) => held.delete(e.code);
@@ -143,6 +146,7 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onHop: () =
       }
       if (newPress(HOP_BUTTONS, before, padState.down)) onHop();
       if (newPress(SHOVE_BUTTONS, before, padState.down)) onShove();
+      if (newPress(TRICK_BUTTONS, before, padState.down)) onTrick();
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);

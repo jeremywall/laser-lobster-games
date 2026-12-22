@@ -2,19 +2,25 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { createControls } from './controls.ts';
 import { cuesFor } from './cues.ts';
+import { createEffects } from './effects.ts';
 import { createHand, createShadow } from './hand.ts';
 import { iconFor } from './icons.ts';
 import { fits, ITEMS, KINDS, TRAITS } from './items.ts';
 import type { ItemKind, Trait } from './items.ts';
+import { createJunkBox } from './junkModels.ts';
+import type { JunkModel } from './junkModels.ts';
 import { createItem, createLabel, createRing, disposeAll, drawPictures, sizeLabel } from './models.ts';
 import type { ItemModel } from './models.ts';
 import { angleTo, clamp, groundAt, slopeAt } from './purse.ts';
 import { Self } from './self.ts';
 import { TICK_MS } from './shared.ts';
-import type { Action, HandView, PlayerView, State } from './shared.ts';
+import type { Action, HandView, JunkView, PlayerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
-import { CLUE_TIMES, DROP_SECONDS, EARLY_PRESS, ITEM_STATS, LIFT_SECONDS, SHOVE_WAIT, TOSS_LEFT } from './tuning.ts';
+import { isIn, needsGround } from './tricks.ts';
+import {
+  BLAST_REACH, CLUE_TIMES, DROP_SECONDS, EARLY_PRESS, ITEM_STATS, JINGLE_REACH, LIFT_SECONDS, SHOVE_WAIT, TOSS_LEFT, TRICK_STATS,
+} from './tuning.ts';
 import { createView } from './view.ts';
 import { createPuffs, createWorld } from './world.ts';
 
@@ -42,6 +48,12 @@ function setText(node: HTMLElement, text: string) {
   if (node.textContent !== text) node.textContent = text;
 }
 
+/** The rings that spread out from some tricks, and how big they get. */
+const BURSTS: Partial<Record<ItemKind, { size: number; color: string }>> = {
+  mint: { size: BLAST_REACH, color: '#c4fff0' }, keys: { size: JINGLE_REACH, color: '#ffe14d' }, button: { size: 1.4, color: '#ff9ccf' },
+  hairpin: { size: 1.4, color: '#d5deee' }, coupon: { size: 1.2, color: '#ffb3d6' }, tissues: { size: 1.2, color: '#ffffff' },
+};
+
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -52,6 +64,10 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
   const ring = createRing(player.color, isMe);
   group.add(label);
   scene.add(group, ring);
+  /** Over someone who's frozen. */
+  const badge = createLabel('!', '#ffe14d');
+  badge.visible = false;
+  group.add(badge);
   const items: Partial<Record<ItemKind, ItemModel>> = {};
   let kind: ItemKind | null = null;
   let last: Pose | null = null;
@@ -60,14 +76,17 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
   const slope = new THREE.Vector3();
   return {
     label,
+    badge,
     /** What's been shown already, so each thing is only shown once. */
-    seen: null as { shoves: number; shoved: number; score: number } | null,
+    seen: null as { shoves: number; shoved: number; tricks: number; score: number } | null,
+    /** When it last left a puff behind, while its trick is on. */
+    puffedAt: 0,
     /** Where they were let go of, while they're flying out. */
     tossedFrom: null as THREE.Vector3 | null,
     /** Where they stood when the hand closed. */
     caughtAt: null as THREE.Vector3 | null,
     lunge() { lunge = 1; },
-    show(at: Pose, now: ItemKind, dt: number, time: number, loose: { spin: number } | null, dizzy: boolean, turn: number) {
+    show(at: Pose, now: ItemKind, dt: number, time: number, loose: { spin: number } | null, p: { dizzy: boolean; frozen: boolean }, hidden: { item: boolean; name: boolean }, turn: number) {
       if (now !== kind) {
         if (kind) items[kind]!.group.visible = false;
         kind = now;
@@ -87,11 +106,15 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       group.visible = true;
       group.position.set(at.x, at.y, at.z);
       item.group.position.set(Math.sin(at.yaw) * thrust, 0, Math.cos(at.yaw) * thrust);
-      item.group.rotation.set(loose ? loose.spin : 0, 0, loose ? loose.spin * 0.6 : dizzy ? Math.sin(time * 28) * 0.22 : 0);
+      item.group.rotation.set(loose ? loose.spin : 0, 0, loose ? loose.spin * 0.6 : p.dizzy ? Math.sin(time * 28) * 0.22 : p.frozen ? Math.sin(time * 60) * 0.05 : 0);
+      item.group.visible = !hidden.item;
       item.pose(at.yaw, { gone: at.gone, pace: loose ? 0 : pace, time, turn });
       label.position.y = 1.95;
+      label.visible = !hidden.name;
+      badge.visible = p.frozen && !hidden.name;
+      badge.position.y = 2.6;
       // The ring stays on the floor under a hop, and leans with the slope.
-      ring.visible = !loose;
+      ring.visible = !loose && !hidden.item;
       const ground = groundAt(at.x, at.z);
       ring.position.set(at.x, ground, at.z);
       const [sx, sz] = slopeAt(at.x, at.z);
@@ -166,6 +189,7 @@ export const game: ClientGame<State, Action> = {
     introPicture.alt = '';
     const introName = el('gp-intro-name', intro);
     const introMoves = el('gp-intro-moves', intro);
+    const introTrick = el('gp-intro-trick', intro);
     const introTraits = el('gp-intro-traits', intro);
     const introHow = el('gp-intro-how', intro);
 
@@ -182,6 +206,11 @@ export const game: ClientGame<State, Action> = {
     const cardName = el('gp-card-name', cardWords);
     const cardTraits = el('gp-card-traits', cardWords);
     const cardVerdict = el('gp-card-verdict', cardWords);
+    // Your trick, with its wait draining away.
+    const cardTrick = el('gp-card-trick', card);
+    const cardTrickIcon = el('gp-card-trick-icon', cardTrick, 'span');
+    const cardTrickName = el('gp-card-trick-name', cardTrick, 'span');
+    const cardTrickWait = el('gp-card-trick-wait', cardTrick, 'span');
 
     const help = el('gp-help', wrap);
     const buttons = el('gp-buttons', wrap);
@@ -198,6 +227,10 @@ export const game: ClientGame<State, Action> = {
       button.addEventListener('click', (e) => { if (e.detail === 0) press(); });
       return button;
     }
+    const trickButton = createButton('Trick', 'E', () => askTrick());
+    const trickIcon = el('gp-trick-icon', trickButton, 'span');
+    trickIcon.setAttribute('aria-hidden', 'true');
+    trickButton.prepend(trickIcon);
     const hopButton = createButton('Hop', 'Space', () => askHop());
     const shoveButton = createButton('Shove', 'F', () => askShove());
 
@@ -214,36 +247,49 @@ export const game: ClientGame<State, Action> = {
     let self: Self | null = null;
     /** Where we were last drawn, and how far that is from where we should be. */
     let slack: Pose = { x: 0, y: 0, z: 0, yaw: 0, gone: 0 };
+    let lastShown: Pose | null = null;
+    /** Stuck to someone's gum. We're drawn where the server says, like everyone else, since we're not the one steering. */
+    let pulled = false;
 
     const mine = () => latest?.players.find((p) => p.id === me);
 
     // --- The scene. It's built once we know which way to look in. ---
 
     const scene = new THREE.Scene();
-    let stage: { view: ReturnType<typeof createView>; world: ReturnType<typeof createWorld>; hand: ReturnType<typeof createHand>; puffs: ReturnType<typeof createPuffs> } | null = null;
+    let stage: { view: ReturnType<typeof createView>; world: ReturnType<typeof createWorld>; hand: ReturnType<typeof createHand>; puffs: ReturnType<typeof createPuffs>; effects: ReturnType<typeof createEffects>; junkBox: ReturnType<typeof createJunkBox> } | null = null;
     const actors = new Map(players.map((p) => [p.id, createActor(p, p.id === me, scene)]));
+    const junk = new Map<number, JunkModel>();
     /** The points floating up from people who just scored. */
     let points: { label: THREE.Sprite; age: number }[] = [];
 
     function setStage(state: State) {
       const shadow = createShadow();
-      stage = { view: createView(state.view), world: createWorld(scene, state.view, shadow), hand: createHand(scene, shadow), puffs: createPuffs(scene) };
+      stage = { view: createView(state.view), world: createWorld(scene, state.view, shadow), hand: createHand(scene, shadow), puffs: createPuffs(scene), effects: createEffects(scene, shadow, me), junkBox: createJunkBox(scene, shadow) };
       resize();
     }
 
-    // --- Your own hop and shove, shown straight away ---
+    // --- Your own hop, shove and trick, shown straight away ---
 
     let hopAsked = -Infinity;
     let shoveAsked = -Infinity;
     let shoveReadyAt = 0;
+    let trickAsked = -Infinity;
+    let trickReadyAt = 0;
+    let trickSent = -Infinity;
     const askHop = () => { hopAsked = performance.now(); };
     const askShove = () => { shoveAsked = performance.now(); };
+    const askTrick = () => { trickAsked = performance.now(); };
 
-    const canAct = () => latest?.phase === 'play' && !!self && mine()?.status === 'in' && !mine()?.dizzy;
+    function canAct(): boolean {
+      const p = mine();
+      return latest?.phase === 'play' && !!self && p?.status === 'in' && !p.dizzy && !p.frozen;
+    }
+    /** Nothing's left to peek at once the last reach has begun. */
+    const isUseless = (state: State, p: PlayerView) => p.kind === 'glasses' && state.reaches <= (state.hand ? 1 : 0);
 
     /** A press a moment too early waits its turn. */
-    function useButtons(p: PlayerView, now: number) {
-      if (!canAct() || !self || !stage) return;
+    function useButtons(p: PlayerView, move: [number, number], now: number) {
+      if (!canAct() || !self || !stage || !latest) return;
       if (now - hopAsked <= EARLY_PRESS * 1000 && self.canHop) {
         hopAsked = -Infinity;
         send({ hop: true });
@@ -257,9 +303,23 @@ export const game: ClientGame<State, Action> = {
         send({ shove: playback(now) });
         actors.get(me)?.lunge();
       }
+      if (now - trickAsked <= EARLY_PRESS * 1000 && now >= trickReadyAt && (!needsGround(p.kind) || self.canHop) && !isUseless(latest, p)) {
+        trickAsked = -Infinity;
+        trickReadyAt = now + TRICK_STATS[p.kind].wait * 1000;
+        trickSent = now;
+        send({ trick: playback(now) });
+        self.trick(p.kind, move, now);
+        sounds.play(`trick-${p.kind}`);
+        showTrick(p.kind, self.body);
+      }
     }
 
-    const controls = createControls(wrap, el('gp-stick', wrap), askHop, askShove);
+    function showTrick(kind: ItemKind, at: { x: number; y: number; z: number }) {
+      const burst = BURSTS[kind];
+      if (burst) stage?.puffs.add(at, burst.size, burst.color);
+    }
+
+    const controls = createControls(wrap, el('gp-stick', wrap), askHop, askShove, askTrick);
 
     // --- Telling the server, and timing its answers ---
 
@@ -310,6 +370,14 @@ export const game: ClientGame<State, Action> = {
       return { x, z, y: Math.max(groundAt(x, z), mix(a.y, b.y, t)), yaw: a.yaw + angleTo(a.yaw, b.yaw) * t, gone: mix(a.gone, b.gone, t) };
     }
 
+    /** A loose piece of junk, as it was at that moment. */
+    function junkAt(n: number, moment: ReturnType<typeof around>, now: JunkView): { x: number; y: number; z: number; yaw: number } {
+      const b = moment.b.junk.find((j) => j.n === n) ?? now;
+      const a = moment.a.junk.find((j) => j.n === n) ?? b;
+      const t = Math.hypot(b.x - a.x, b.z - a.z) < 2 ? moment.t : 1;
+      return { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), z: mix(a.z, b.z, t), yaw: a.yaw + angleTo(a.yaw, b.yaw) * t };
+    }
+
     /**
      * The hand, right now rather than slightly in the past, since dodging it is what counts. Once its shadow
      * shows, where and when it comes down never changes.
@@ -353,6 +421,7 @@ export const game: ClientGame<State, Action> = {
     // --- Every frame ---
 
     let lastFrame = performance.now();
+    let wasPulled = false;
     let slowness = 0;
     /** Draws fewer pixels if this device can't keep up. */
     function easeOff(dt: number) {
@@ -373,37 +442,47 @@ export const game: ClientGame<State, Action> = {
       if (!latest || !me_ || !stage) return;
       if (elapsed < 0.5) easeOff(elapsed);
       const state = latest;
-      const { view, hand, puffs } = stage;
+      const { view, hand, puffs, effects, junkBox } = stage;
       const time = now / 1000;
 
       const moment = around(playback(now));
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
 
-      useButtons(me_, now);
       const move: [number, number] = state.phase === 'play' && me_.status === 'in' ? view.ground(controls.stick) : [0, 0];
       sendMove(move, now);
-      if (self && state.phase === 'play' && me_.status === 'in') {
+      useButtons(me_, move, now);
+      if (self && !pulled && state.phase === 'play' && me_.status === 'in') {
         // Catch up in small steps, so a slow device still hits the same ledges.
-        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, me_.kind, me_.dizzy);
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, me_, state.zones);
       }
-      const target = self?.body ?? me_;
+      const target: Pose = pulled ? friendAt(me, moment, me_) : self?.body ?? me_;
+      if (pulled !== wasPulled && lastShown) {
+        slack = {
+          x: lastShown.x - target.x, y: lastShown.y - target.y, z: lastShown.z - target.z, yaw: angleTo(target.yaw, lastShown.yaw), gone: lastShown.gone - target.gone,
+        };
+      }
+      wasPulled = pulled;
       const fade = Math.exp(-9 * dt);
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade, yaw: slack.yaw * fade, gone: slack.gone * fade };
       const shown: Pose = {
         x: target.x + slack.x, z: target.z + slack.z, yaw: target.yaw + slack.yaw, gone: target.gone + slack.gone,
         y: Math.max(target.y + slack.y, groundAt(target.x + slack.x, target.z + slack.z)),
       };
+      lastShown = shown;
 
       const reach = handNow(state, now);
       const sure = me_.status === 'in' ? verdict(state, me_) : null;
       const hold = hand.show(reach, reach?.left ?? 0, view.turn, sure === null ? '#ffffff' : sure ? '#86ff5e' : '#ff5340', time);
 
+      /** Where everyone's drawn, for whatever is on them or stuck to them. */
+      const spots = new Map<string, Pose>();
+      const covered = new Set(state.junk.map((j) => j.on));
       for (const [id, actor] of actors) {
         const p = state.players.find((player) => player.id === id);
         if (!p || p.status === 'picked' || p.status === 'tossed') {
           actor.hide();
           actor.tossedFrom = actor.caughtAt = null;
-          if (p) actor.seen = { shoves: p.shoves, shoved: p.shoved, score: p.score };
+          if (p) actor.seen = { shoves: p.shoves, shoved: p.shoved, tricks: p.tricks, score: p.score };
           continue;
         }
         const at = id === me ? shown : friendAt(id, moment, p);
@@ -427,15 +506,40 @@ export const game: ClientGame<State, Action> = {
         } else {
           actor.tossedFrom = actor.caughtAt = null;
         }
-        actor.show(at, p.kind, dt, time, loose, p.dizzy, view.turn);
+        spots.set(id, at);
+        const under = id !== me && covered.has(id);
+        actor.show(at, p.kind, dt, time, loose, p, { item: under, name: under || (id !== me && isIn(state.zones, 'cloud', me, at)) }, view.turn);
         if (actor.seen) {
           if (p.shoves > actor.seen.shoves && id !== me) actor.lunge();
           if (p.shoved > actor.seen.shoved) puffs.add({ x: at.x, y: at.y + 0.4, z: at.z }, 2, '#ffe14d');
+          if (p.tricks > actor.seen.tricks && id !== me) showTrick(p.kind, at);
+          if (p.trick > 0 && time - actor.puffedAt > 0.12 && (p.kind === 'coin' || p.kind === 'lipstick' || (p.kind === 'gum' && !p.pulls))) {
+            actor.puffedAt = time;
+            puffs.add(at, p.kind === 'gum' ? 1.1 : 0.6, p.kind === 'coin' ? '#ffd84a' : '#ff8cc6');
+          }
           const scored = p.score - actor.seen.score;
           if (scored > 0) floatUp(`+${scored}`, infoOf.get(id)?.color ?? '#fff', at);
         }
-        actor.seen = { shoves: p.shoves, shoved: p.shoved, score: p.score };
+        actor.seen = { shoves: p.shoves, shoved: p.shoved, tricks: p.tricks, score: p.score };
       }
+
+      for (const [n, model] of junk) {
+        if (state.junk.some((j) => j.n === n)) continue;
+        model.remove();
+        junk.delete(n);
+      }
+      for (const j of state.junk) {
+        let model = junk.get(j.n);
+        if (!model) junk.set(j.n, model = junkBox.create(j.kind));
+        const on = j.on ? spots.get(j.on) : undefined;
+        const rider = on && state.players.find((p) => p.id === j.on);
+        model.show(on ?? junkAt(j.n, moment, j), on !== undefined, j.on === me, rider ? clamp(Math.hypot(rider.vx, rider.vz) / 5, 0, 1) : 0, time, dt);
+      }
+      effects.stretch(state.players.flatMap((p) => {
+        const [a, b] = [spots.get(p.id), p.pulls ? spots.get(p.pulls) : undefined];
+        return a && b ? [[new THREE.Vector3(a.x, a.y + 0.45, a.z), new THREE.Vector3(b.x, b.y + 0.45, b.z)] as const] : [];
+      }));
+      effects.show(state, time, view.label(touch ? 24 : 30, wrap.clientHeight));
 
       puffs.update(dt);
       movePoints(dt);
@@ -453,13 +557,16 @@ export const game: ClientGame<State, Action> = {
       const under = speech.offsetTop + speech.offsetHeight;
       stage.view.fit(width, height, {
         top: under + (squat ? 2 : 10),
-        right: squat ? 92 : wide ? 150 : 16,
-        left: squat ? 112 : wide ? 150 : 16,
-        bottom: squat ? 6 : wide ? 46 : height - card.offsetTop + 40,
+        right: squat ? 92 : wide ? 160 : 16,
+        left: squat ? 112 : wide ? 160 : 16,
+        bottom: squat ? 6 : wide ? 46 : height - Math.min(card.offsetTop, buttons.offsetTop) + 40,
       });
       stage.world.face(stage.view.turn);
       const size = stage.view.label(clamp(Math.min(width, height) / 25, 17, 30), height);
-      for (const actor of actors.values()) sizeLabel(actor.label, size);
+      for (const actor of actors.values()) {
+        sizeLabel(actor.label, size);
+        sizeLabel(actor.badge, size * 1.5);
+      }
     }
     // Only when the game's own size changes, so the camera never moves because a score got longer.
     const resizer = new ResizeObserver(resize);
@@ -471,9 +578,16 @@ export const game: ClientGame<State, Action> = {
       const playing = state.phase === 'play' && p.status === 'in';
       buttons.hidden = state.phase === 'over' || state.phase === 'scores';
       hopButton.disabled = shoveButton.disabled = !playing;
-      const wait = playing ? clamp((shoveReadyAt - now) / (SHOVE_WAIT * 1000), 0, 1) : 0;
-      shoveButton.classList.toggle('is-waiting', wait > 0);
-      shoveButton.style.setProperty('--wait', String(wait));
+      trickButton.disabled = !playing || isUseless(state, p);
+      const seconds = playing ? Math.max(0, trickReadyAt - now) / 1000 : 0;
+      for (const [node, wait] of [
+        [shoveButton, playing ? clamp((shoveReadyAt - now) / (SHOVE_WAIT * 1000), 0, 1) : 0],
+        [trickButton, clamp(seconds / TRICK_STATS[p.kind].wait, 0, 1)], [cardTrick, clamp(seconds / TRICK_STATS[p.kind].wait, 0, 1)],
+      ] as const) {
+        node.classList.toggle('is-waiting', wait > 0);
+        node.style.setProperty('--wait', String(wait));
+      }
+      setText(cardTrickWait, seconds > 0 ? String(Math.ceil(seconds)) : state.phase === 'play' && p.status === 'in' ? '✓' : '');
       const text = helpText(state, p);
       setText(help, text);
       help.hidden = text === '';
@@ -484,8 +598,8 @@ export const game: ClientGame<State, Action> = {
       if (p.status === 'picked' || (p.status === 'held' && state.hand?.right)) return 'Grandma picked you!';
       if (p.status !== 'in') return 'Tossed out! You’re back in next round.';
       if (state.round === 1 && clockAtStart - state.clock < HELP_SECONDS) {
-        if (controls.pad) return 'Left stick moves, ✕ hops and R2 shoves.';
-        return touch ? 'Drag on the left to move. Tap Hop and Shove!' : 'WASD or arrows move, Space hops, and F or a click shoves.';
+        if (controls.pad) return 'Left stick moves, ✕ hops, R2 shoves and □ does your trick.';
+        return touch ? 'Drag on the left to move. Tap Hop, Shove and Trick!' : 'WASD or arrows move, Space hops, F or a click shoves, and E does your trick.';
       }
       const sure = verdict(state, p);
       if (sure === null) return state.clues.length ? 'It could be you…' : 'Listen for the clues!';
@@ -510,6 +624,10 @@ export const game: ClientGame<State, Action> = {
         card.dataset.kind = p.kind;
         cardPicture.src = introPicture.src = pictures[p.kind];
         setText(cardName, item.name);
+        setText(cardTrickIcon, item.trick.icon);
+        setText(trickIcon, item.trick.icon);
+        setText(cardTrickName, item.trick.name);
+        trickButton.title = `${item.trick.name}: ${item.trick.does}`;
       }
       setHtml(cardTraits, `${p.kind} ${clues}`, () => item.traits.map((t) => traitChip(t, state.clues.includes(t))).join(''));
       const sure = state.clues.length > 0 ? verdict(state, p) : null;
@@ -521,8 +639,9 @@ export const game: ClientGame<State, Action> = {
       intro.hidden = state.phase !== 'ready';
       if (intro.hidden) return;
       setText(introRound, `Round ${state.round} of ${state.rounds}`);
-      setText(introName, `You’re ${{ mint: 'a mint', coin: 'a coin', button: 'a button', keys: 'the keys', lipstick: 'a lipstick', gum: 'a stick of gum' }[p.kind]}!`);
+      setText(introName, `You’re ${item.youre}!`);
       setText(introMoves, item.moves);
+      setHtml(introTrick, p.kind, () => `<b>${item.trick.icon} ${item.trick.name}:</b> ${item.trick.does[0]!.toLowerCase()}${item.trick.does.slice(1)}`);
       setHtml(introTraits, p.kind, () => item.traits.map((t) => traitChip(t, false)).join(''));
       setText(introHow, state.round === 1
         ? 'If Grandma’s clues fit you, get grabbed! If they don’t, stay away from her hand.'
@@ -555,7 +674,7 @@ export const game: ClientGame<State, Action> = {
           : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} tie!` : `${names[0] ?? 'Nobody'} wins!`);
         setText(boardNote, 'Final scores');
       } else {
-        setText(boardTitle, state.wanted ? `She wanted ${state.wanted === 'keys' ? 'her keys' : `the ${ITEMS[state.wanted].name.toLowerCase()}`}!` : 'Round over!');
+        setText(boardTitle, state.wanted ? `She wanted ${ITEMS[state.wanted].wanted}!` : 'Round over!');
         setText(boardNote, `Scores after round ${state.round} of ${state.rounds}`);
       }
       const rows = [...state.players].sort((a, b) => b.score - a.score);
@@ -605,12 +724,17 @@ export const game: ClientGame<State, Action> = {
         if (before && me_) for (const cue of cuesFor(before, state, me, (clue) => fits(me_.kind, [clue as Trait]))) sounds.play(cue);
         if (me_) {
           timeAnswer(me_.seen, now);
+          pulled = state.players.some((p) => p.pulls === me) && me_.status === 'in';
+          // The server has the last word on when we can do our trick again, once it's had time to hear about the last one.
+          if (now - trickSent > 600 + lag) trickReadyAt = now + me_.trickWait * 1000;
           if (!self || state.phase !== 'play' || before?.phase !== 'play') {
             // Placed by the server, at the start of a round.
             if (self) self.reset(me_);
             else self = new Self(me_);
             slack = { x: 0, y: 0, z: 0, yaw: 0, gone: 0 };
             shoveReadyAt = 0;
+          } else if (pulled) {
+            self.reset(me_);
           } else if (me_.status === 'in') {
             const { x, y, z, yaw, gone } = self.body;
             if (self.correct(me_, now - lag)) {

@@ -69,6 +69,8 @@
 .gp-intro-picture { width: 128px; height: 128px; margin: -6px 0; }
 .gp-intro-name { font: 400 1.9rem/1.1 'Lilita One', sans-serif; }
 .gp-intro-moves { font-weight: 700; opacity: 0.9; }
+.gp-intro-trick { margin-top: 5px; font-weight: 700; line-height: 1.25; }
+.gp-intro-trick b { color: #9fe8ff; }
 .gp-intro-traits { display: flex; gap: 6px; margin: 9px 0 4px; }
 .gp-intro-how { font-weight: 800; color: #ffe14d; line-height: 1.25; }
 .gp-trait { display: grid; justify-items: center; gap: 2px; padding: 5px 7px; border-radius: 11px; background: #fffaf2; color: var(--dark); font-weight: 800; font-size: 0.74rem; line-height: 1.05; }
@@ -91,7 +93,7 @@
 
 /* Your card: what you are, and which clues you match. */
 .gp-card {
-  position: absolute; left: 10px; bottom: 10px; height: 92px; display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 2px; border-radius: 16px;
+  position: absolute; left: 10px; bottom: 10px; display: grid; grid-template-columns: auto auto; align-items: center; gap: 3px 4px; padding: 5px 8px 5px 4px; border-radius: 16px;
   background: #3b1730f0; border: 3px solid #fffaf2; pointer-events: none;
 }
 .gp-card.is-right { border-color: #86ff5e; box-shadow: 0 0 14px #86ff5e; }
@@ -110,8 +112,18 @@
   content: '✓'; position: absolute; top: -7px; right: -5px; width: 17px; height: 17px; border-radius: 50%; background: #2f7d13; color: #fff; font-size: 0.72rem; line-height: 17px;
 }
 
+/* Your trick. The wait for the next one drains away across it, as it does down the button. */
+.gp-card-trick {
+  position: relative; grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 1px 9px; overflow: hidden; border-radius: 9px;
+  background: #2f8f9c; font-weight: 800; font-size: 0.86rem; line-height: 1.5;
+}
+.gp-card-trick::before { content: ''; position: absolute; inset: 0; background: #594456; transform-origin: right; scale: var(--wait, 0) 1; }
+.gp-card-trick > * { position: relative; }
+.gp-card-trick-name { flex: 1; white-space: nowrap; }
+.gp-card-trick-wait { min-width: 1.1em; text-align: right; font-variant-numeric: tabular-nums; }
+
 .gp-help {
-  position: absolute; left: 50%; bottom: 10px; translate: -50%; width: max-content; max-width: min(30em, calc(100% - 560px)); padding: 6px 14px; border-radius: 12px;
+  position: absolute; left: 50%; bottom: 10px; translate: -50%; width: max-content; max-width: calc(100% - 20px); padding: 6px 14px; border-radius: 12px;
   background: #3b1730e6; font-weight: 800; text-align: center; pointer-events: none;
 }
 .gp-buttons { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
@@ -120,10 +132,15 @@
   border-radius: 18px; cursor: pointer; touch-action: none; background: #ffc93c; color: #210c1b; font: 400 1.3rem/1.15 'Lilita One', sans-serif;
 }
 .gp-button.is-hop { background: #8fdcff; }
+.gp-button.is-trick { background: #7fe3c4; }
+.gp-trick-icon { font-size: 1.35rem; line-height: 1; }
+.gp-button.is-trick .gp-label { font-size: 1.1rem; line-height: 1.05; }
 /* The wait for the next shove drains away down the button. */
 .gp-button::before { content: ''; position: absolute; inset: 0; background: #8a6a28; transform-origin: bottom; scale: 1 var(--wait, 0); }
 .gp-button > * { position: relative; }
 .gp-button.is-waiting { background: #d8b45c; }
+.gp-button.is-trick.is-waiting { background: #a9cfc2; }
+.gp-button.is-trick::before { background: #6aa593; }
 .gp-button:active { translate: 0 2px; }
 .gp-button:focus-visible { outline: 3px solid #210c1b; outline-offset: -6px; }
 .gp-button:disabled { opacity: 0.5; cursor: default; }
@@ -138,7 +155,7 @@
 /* Narrower: the chips take two rows, so the clues go under them, and the help goes above the card. */
 @media (max-width: 900px) {
   .gp-speech { top: 66px; }
-  .gp-help { bottom: 110px; max-width: calc(100% - 20px); font-size: 0.88rem; padding: 4px 12px; }
+  .gp-help { bottom: 140px; max-width: calc(100% - 20px); font-size: 0.88rem; padding: 4px 12px; }
 }
 @media (max-width: 560px) {
   .gp-top { inset: 6px 6px auto; gap: 6px; }
@@ -150,22 +167,26 @@
   .gp-speech { top: 58px; gap: 9px; width: calc(100% - 12px); }
   .gp-face { font-size: 2rem; }
   .gp-bubble { gap: 4px; padding: 4px; }
-  .gp-clue { height: 50px; flex-direction: column; gap: 1px; padding: 0 2px; font-size: 0.72rem; position: relative; }
+  .gp-clue { height: 50px; flex-direction: column; gap: 1px; padding: 0 2px; font-size: 0.72rem; line-height: 1; text-align: center; position: relative; }
   .gp-clue .gp-icon { width: 25px; height: 25px; }
   .gp-clue::after { position: absolute; top: 2px; right: 5px; font-size: 0.85rem; }
   .gp-says { font-size: 1.1rem; }
-  .gp-card { left: 6px; bottom: 6px; height: 88px; padding: 3px 5px 3px 1px; gap: 0; border-width: 2px; }
+  .gp-card { left: 6px; bottom: 6px; padding: 3px 5px 4px 3px; gap: 2px 0; border-width: 2px; }
+  .gp-card-trick { font-size: 0.72rem; padding: 0 7px; gap: 4px; }
   .gp-card-picture { width: 46px; height: 46px; margin: 0 -1px; }
   .gp-card-verdict { position: static; font-size: 0.7rem; line-height: 1; min-height: 1em; }
   .gp-card-traits { gap: 2px; }
   .gp-card-name { font-size: 0.95rem; line-height: 1; }
   .gp-card .gp-trait { width: 42px; font-size: 0.55rem; padding: 2px 0; }
   .gp-card .gp-icon { width: 20px; height: 20px; }
-  .gp-buttons { right: 6px; bottom: 6px; gap: 5px; }
-  .gp-button { width: 74px; height: 74px; font-size: 1.1rem; }
-  .gp-help { bottom: 100px; }
+  /* The trick goes over the other two, so they all stay big enough to hit. */
+  .gp-buttons { right: 6px; bottom: 6px; gap: 5px; display: grid; grid-template-columns: auto auto; }
+  .gp-button { width: 74px; height: 62px; font-size: 1.1rem; }
+  .gp-button.is-trick { grid-column: 1 / -1; width: 100%; height: 46px; grid-auto-flow: column; justify-content: center; gap: 7px; align-items: center; }
+  .gp-help { bottom: 124px; }
   .gp-intro { inset: 52% auto auto 50%; padding: 8px 14px; }
   .gp-intro-picture { width: 88px; height: 88px; margin: 0; }
+  .gp-intro-trick { font-size: 0.9rem; }
   .gp-intro-name { font-size: 1.6rem; }
   /* Over the chip's corner, so the name keeps its room. */
   .gp-chip.is-picked::after { position: absolute; top: -8px; right: -3px; font-size: 0.85rem; }
@@ -174,6 +195,17 @@
   .gp-button { width: 66px; font-size: 1rem; }
   .gp-card-picture { width: 38px; height: 38px; }
   .gp-card .gp-trait { width: 39px; font-size: 0.52rem; }
+}
+/* A computer or a tablet held sideways: your card and the buttons stand in the empty strips either side, clear of the purse. */
+@media (min-height: 481px) and (min-aspect-ratio: 5/4) {
+  .gp-card { width: 152px; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px; text-align: center; }
+  .gp-card-picture { width: 78px; height: 78px; margin: -4px auto -6px; }
+  .gp-card-verdict { position: static; font-size: 0.88rem; line-height: 1.2; min-height: 1.2em; }
+  .gp-card-traits { flex-direction: column; }
+  .gp-card .gp-trait { width: auto; display: flex; align-items: center; gap: 7px; padding: 1px 7px; font-size: 0.82rem; }
+  .gp-card-trick { padding: 1px 6px; gap: 5px; font-size: 0.78rem; }
+  .gp-buttons { flex-direction: column; }
+  .gp-help { bottom: 10px; max-width: min(36em, calc(100% - 350px)); }
 }
 /* A phone held sideways: the purse fills the height, and everything else tucks into the sides. */
 @media (max-height: 480px) and (min-aspect-ratio: 5/4) {
@@ -188,19 +220,22 @@
   .gp-clue { height: 32px; font-size: 0.7rem; gap: 4px; padding: 0 3px; }
   .gp-clue .gp-icon { width: 21px; height: 21px; }
   .gp-says { font-size: 1rem; padding: 2px 12px; }
-  .gp-card { left: 6px; bottom: 6px; height: auto; width: 112px; flex-wrap: wrap; justify-content: center; padding: 2px; border-width: 2px; border-radius: 12px; }
+  .gp-card { left: 6px; bottom: 6px; width: 112px; display: flex; flex-wrap: wrap; justify-content: center; padding: 2px; border-width: 2px; border-radius: 12px; }
   .gp-card-picture { width: 38px; height: 38px; }
   .gp-card-words { display: contents; }
   .gp-card-name { font-size: 0.85rem; }
   .gp-card-verdict { position: static; order: 3; font-size: 0.7rem; line-height: 1.1; }
   .gp-card-traits { gap: 2px; order: 2; }
+  .gp-card-trick { order: 4; width: 100%; font-size: 0.66rem; padding: 0 5px; gap: 3px; }
   .gp-card .gp-trait { width: 34px; padding: 1px 0; font-size: 0.5rem; }
   .gp-card .gp-icon { width: 20px; height: 20px; }
   .gp-buttons { flex-direction: column; right: 6px; bottom: 6px; gap: 6px; }
-  .gp-button { width: 78px; height: 62px; font-size: 1.1rem; }
+  .gp-button { width: 78px; height: 56px; font-size: 1.1rem; }
+  .gp-trick-icon { font-size: 1.1rem; }
   .gp-help { bottom: 6px; max-width: calc(100% - 240px); font-size: 0.78rem; padding: 2px 10px; }
   .gp-intro { inset: 57% auto auto 50%; width: min(420px, 60%); padding: 6px 14px; grid-template-columns: auto 1fr; column-gap: 12px; }
-  .gp-intro-picture { width: 92px; height: 92px; grid-row: 1 / span 4; }
+  .gp-intro-picture { width: 92px; height: 92px; grid-row: 1 / span 5; }
+  .gp-intro-trick { font-size: 0.8rem; margin-top: 2px; }
   .gp-intro-name { font-size: 1.35rem; }
   .gp-intro-round, .gp-intro-moves { font-size: 0.8rem; line-height: 1.2; }
   .gp-intro-how { grid-column: 1 / -1; font-size: 0.85rem; }
