@@ -266,6 +266,9 @@ importers:
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
+      '@lobster/yesterdays-ghost':
+        specifier: workspace:*
+        version: link:../../games/yesterdays-ghost
       ws:
         specifier: 8.23.2
         version: 8.23.2
@@ -347,6 +350,9 @@ importers:
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
+      '@lobster/yesterdays-ghost':
+        specifier: workspace:*
+        version: link:../../games/yesterdays-ghost
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -576,6 +582,19 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+
+  games/yesterdays-ghost:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
 
   packages/game-sdk: {}
 

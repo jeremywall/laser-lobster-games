@@ -1,0 +1,45 @@
+import type { ServerGame } from '@lobster/game-sdk';
+import { Pace } from '@lobster/game-sdk/pace';
+import { RunPost } from './ghosts.ts';
+import { manifest } from './manifest.ts';
+import { Match } from './match.ts';
+import { roundsFor, TICK_MS } from './shared.ts';
+
+/** Windows timers fire no closer than about 15.6 ms anyway. */
+const CHECK_MS = 10;
+
+const isPair = (a: unknown): a is [number, number] => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite);
+
+export const game: ServerGame = {
+  manifest,
+  create(ctx) {
+    const match = new Match(ctx.players.map((p) => p.id), { rounds: roundsFor(ctx.options.rounds) });
+    const post = new RunPost(new Map(ctx.players.map((p) => [p.id, p.color])));
+    const pace = new Pace(performance.now(), TICK_MS);
+    // Check often and tick when one is due, so ticks really are TICK_MS apart.
+    ctx.every(CHECK_MS, () => {
+      for (let n = pace.due(performance.now()); n > 0 && !match.finished; n--) {
+        match.madeAt = pace.next();
+        match.tick();
+        // Send every tick, even when catching up, so browsers have each step to glide between.
+        if (!match.finished) ctx.sync();
+      }
+      if (match.finished) ctx.finish({ winnerIds: match.winners });
+    });
+    return {
+      view(playerId) {
+        const paths = post.take(playerId, match.finishedRuns);
+        return paths ? { ...match.view(), paths } : match.view();
+      },
+      onAction(playerId, action) {
+        const a = action as { move?: unknown; n?: unknown; dash?: unknown; at?: unknown; have?: unknown } | null;
+        if (isPair(a?.dash) && typeof a.at === 'number' && Number.isFinite(a.at)) match.dash(playerId, a.dash[0], a.dash[1], a.at);
+        if (isPair(a?.move)) match.steer(playerId, a.move[0], a.move[1], Number.isSafeInteger(a.n) ? (a.n as number) : 0);
+        if (Number.isSafeInteger(a?.have)) post.has(playerId, a!.have as number);
+      },
+      onPlayerLeave(playerId) {
+        match.leave(playerId);
+      },
+    };
+  },
+};
