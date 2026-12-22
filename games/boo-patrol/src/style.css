@@ -1,0 +1,132 @@
+.bp {
+  position: relative; height: 100%; overflow: hidden; border-radius: 18px; background: #171230; color: #fdf6e6;
+  /* Drags walk and look around, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.bp [hidden] { display: none; }
+.bp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Slime round the edges while you're slimed, and a purple gloom as the fright meter fills. */
+.bp-goo, .bp-dread { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+.bp-goo { box-shadow: inset 0 0 60px 22px #a6e22ecc, inset 0 60px 50px -20px #8fd41f; }
+.bp-goo.is-on { opacity: 1; }
+.bp-dread { box-shadow: inset 0 0 90px 26px #7a1fb0; }
+
+.bp-top {
+  position: absolute; inset: 10px 10px auto; display: grid; grid-template-columns: 1fr minmax(170px, 340px) 1fr; align-items: start;
+  gap: 10px; pointer-events: none;
+}
+.bp-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.bp-chip {
+  display: flex; gap: 6px; align-items: center; padding: 2px 11px; border-radius: 99px; border: 2px solid var(--player);
+  background: #1a1433d9; font-weight: 800; font-size: 0.9rem;
+}
+.bp-chip.is-me { background: var(--player); color: #1a1433; }
+.bp-chip.is-gone { opacity: 0.5; }
+
+.bp-fright { display: flex; align-items: center; gap: 6px; }
+.bp-fright-face { font-size: 1.7rem; line-height: 1; }
+.bp-fright-bar {
+  position: relative; flex: 1; height: 26px; border-radius: 99px; overflow: hidden; background: #1a1433d9; border: 3px solid #fdf6e6;
+}
+.bp-fright-fill { height: 100%; width: 0; background: linear-gradient(90deg, #7fe9cb, #ffd23d 55%, #ff5a7a); background-size: var(--full, 320px) 100%; transition: width 0.25s linear; }
+.bp-fright-name {
+  position: absolute; inset: 0; display: grid; place-items: center; font: 400 0.95rem/1 'Lilita One', sans-serif;
+  text-shadow: 0 1px 0 #1a1433, 0 0 5px #1a1433, 0 0 5px #1a1433;
+}
+.bp-fright.is-high { animation: bp-shiver 0.25s infinite; }
+@keyframes bp-shiver { 50% { translate: 2px 1px; } }
+.bp-count {
+  justify-self: end; padding: 4px 14px; border-radius: 99px; background: #1a1433d9; white-space: nowrap;
+  font: 400 1.35rem/1.15 'Lilita One', sans-serif; font-variant-numeric: tabular-nums;
+}
+
+.bp-banner {
+  position: absolute; inset: 20% 0 auto; padding: 0 20px; text-align: center; pointer-events: none; overflow-wrap: anywhere;
+  white-space: pre-line;
+  font: 400 clamp(1.7rem, 6.5vmin, 3.6rem)/1.15 'Lilita One', sans-serif; text-shadow: 0 3px 0 #1a1433, 0 0 18px #1a1433;
+}
+.bp-toast {
+  position: absolute; inset: 72px auto auto 50%; translate: -50% 0; padding: 7px 20px; border-radius: 99px; pointer-events: none;
+  background: #c6ff3d; color: #1a1433; font: 400 clamp(1rem, 3.4vmin, 1.5rem)/1.2 'Lilita One', sans-serif; text-align: center;
+  max-width: 90%; width: max-content;
+}
+.bp-toast.is-bad { background: #ff5a7a; color: #fff; }
+
+.bp-board {
+  position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; width: min(440px, 90%); max-height: 80%; overflow: auto;
+  padding: 20px 22px; border-radius: 20px; background: #1a1433ee; border: 3px solid #c7a3ff; pointer-events: none; text-align: center;
+}
+.bp-board.is-win { border-color: #c6ff3d; }
+.bp-board-title { font: 400 clamp(1.5rem, 5.4vmin, 2.4rem)/1.1 'Lilita One', sans-serif; }
+.bp-board-note { margin: 8px 0 14px; font-weight: 700; }
+.bp-board-crew { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+
+.bp-bottom {
+  position: absolute; inset: auto 12px 12px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+  pointer-events: none;
+}
+.bp-scan {
+  flex: none; width: 138px; padding: 6px 10px 9px; border-radius: 12px; background: #2f3a44e6; border: 3px solid #b7bcc4; color: #bfffd0;
+}
+.bp-scan-name { font-weight: 800; font-size: 0.82rem; margin-bottom: 4px; }
+.bp-scan-bars { display: flex; align-items: flex-end; gap: 3px; height: 26px; }
+.bp-scan-bar { flex: 1; height: 30%; border-radius: 2px; background: #ffffff26; }
+.bp-scan-bar:nth-child(n + 3) { height: 48%; }
+.bp-scan-bar:nth-child(n + 5) { height: 72%; }
+.bp-scan-bar:nth-child(n + 7) { height: 100%; }
+.bp-scan-bar.is-lit { background: #6dff8a; }
+.bp-scan-bar.is-lit:nth-child(n + 5) { background: #ffd23d; }
+.bp-scan-bar.is-lit:nth-child(n + 7) { background: #ff5a7a; }
+.bp-scan.is-hot { border-color: #ff5a7a; color: #fff; animation: bp-shiver 0.2s infinite; }
+.bp-help { padding: 8px 14px; border-radius: 12px; background: #1a1433d9; font-weight: 800; max-width: 34em; text-align: center; }
+.bp-buttons { flex: none; display: flex; gap: 10px; margin-left: auto; }
+.bp-button {
+  display: grid; justify-items: center; align-content: center; min-width: 92px; max-width: 130px; min-height: 80px; padding: 6px 10px;
+  border: 0; border-radius: 18px; cursor: pointer; pointer-events: auto; touch-action: none; overflow-wrap: anywhere;
+  background: #fdf6e6e6; color: #1a1433; font: 400 1.15rem/1.15 'Lilita One', sans-serif;
+}
+.bp-button:active { translate: 0 2px; }
+.bp-button:focus-visible { outline: 3px solid #1a1433; outline-offset: -6px; }
+.bp-button.is-ready { background: #c6ff3d; }
+.bp-button.is-on { background: #ffd23d; }
+.bp-button.is-off { background: #3a3157e6; color: #cfc4ea; }
+.bp-button:disabled { opacity: 0.45; cursor: default; }
+.bp-key { font: 800 0.75rem/1.3 'Nunito Variable', sans-serif; opacity: 0.75; }
+
+/* Which way the traps and the van are. */
+.bp-pointer {
+  position: absolute; inset: 0 auto auto 0; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 1.25rem; background: #1a1433b3; border: 2px solid #fdf6e699; pointer-events: none;
+}
+.bp-pointer.is-urgent { background: #ff5a7a; border-color: #fff; animation: bp-shiver 0.2s infinite; }
+
+.bp-stick {
+  position: absolute; width: 112px; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  border: 3px solid #ffffffb3; background: #1a143340; pointer-events: none;
+}
+.bp-stick::after {
+  content: ''; position: absolute; inset: 32px; border-radius: 50%; background: #ffffffd9; translate: var(--x) var(--y);
+}
+
+@media (max-width: 640px) {
+  .bp-top { grid-template-columns: 1fr auto; }
+  .bp-fright { grid-column: 1 / -1; grid-row: 1; }
+  .bp-chip { font-size: 0.78rem; padding: 1px 8px; }
+  .bp-count { font-size: 1.1rem; }
+  .bp-toast { inset-block-start: 104px; }
+  .bp-bottom { flex-wrap: wrap; }
+  .bp-help { order: -1; width: 100%; max-width: none; font-size: 0.9rem; }
+  .bp-scan { width: 112px; }
+}
+/* A phone on its side: there's little height, so keep the bottom row low. */
+@media (max-height: 460px) {
+  .bp-help { font-size: 0.85rem; padding: 6px 10px; }
+  .bp-button { min-height: 68px; min-width: 80px; }
+}
+@media (pointer: coarse) {
+  .bp-key { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-fright.is-high, .bp-scan.is-hot, .bp-pointer.is-urgent { animation: none; }
+}

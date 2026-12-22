@@ -6,6 +6,7 @@ import type { Ghost } from '../src/ghosts.ts';
 import { hides, trapHomes, vanDistance } from '../src/hotel.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match } from '../src/match.ts';
+import type { Trap } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 import {
@@ -37,7 +38,7 @@ function put(match: Match, id: string, x: number, z: number, aim = 0) {
 /** Holds the controls for a while, as a browser would by sending them now and then. */
 function hold(match: Match, seconds: number, ...who: { id: string; aim?: number; beam?: boolean; move?: [number, number] }[]) {
   for (let i = 0; i < Math.round(seconds * 20); i++) {
-    for (const { id, aim, beam = true, move = [0, 0] } of who) match.steer(id, move[0], move[1], aim ?? match.find(id)!.aim, beam, 0);
+    for (const { id, aim, beam = true, move = [0, 0] as [number, number] } of who) match.steer(id, move[0], move[1], aim ?? match.find(id)!.aim, beam, 0);
     match.tick();
   }
 }
@@ -47,15 +48,18 @@ const pointAt = (match: Match, id: string, to: { x: number; z: number }) => {
 };
 /** A ghost that never wriggles free by itself. */
 const calm = (g: Ghost) => { g.wriggleAt = Infinity; };
-function placeTrap(match: Match, id: number, x: number, z: number, state: 'closed' | 'open' = 'open') {
-  return Object.assign(match.traps[id]!, { x, z, state, home: false, carrier: null, slide: [0, 0], left: 0 });
+function placeTrap(match: Match, id: number, x: number, z: number, state: 'closed' | 'open' = 'open'): Trap {
+  Object.assign(match.traps[id]!, { x, z, state, home: false, carrier: null, slide: [0, 0], left: 0 });
+  return match.traps[id]!;
 }
 /** Puts a ghost straight into a trap. */
-function fill(match: Match, trapId: number, ghostId: number, x: number, z: number) {
+function fill(match: Match, trapId: number, ghostId: number, x: number, z: number): Trap {
   const trap = placeTrap(match, trapId, x, z);
   const g = match.ghosts[ghostId]!;
   g.mode = 'trapped';
-  return Object.assign(trap, { state: 'full' as const, ghost: g });
+  trap.state = 'full';
+  trap.ghost = g;
+  return trap;
 }
 
 // --- Beams ---

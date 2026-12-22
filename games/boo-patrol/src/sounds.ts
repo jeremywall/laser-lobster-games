@@ -1,0 +1,124 @@
+import type { GameAudio } from '@lobster/game-sdk';
+import { createSynth } from '@lobster/game-sdk/synth';
+import type { Cue } from './cues.ts';
+
+/** Every sound, made from simple waves. */
+
+export interface Sounds {
+  play(cue: Cue): void;
+  /**
+   * Call it every frame. `hum` is how many beams are on (yours counts most), `strain` how hard your
+   * ghost is held, `sparks` how close crossed beams are to a blast, and `scan` the scanner's strength,
+   * each from 0 to 1.
+   */
+  update(on: boolean, levels: { hum: number; strain: number; sparks: number; scan: number }): void;
+  stop(): void;
+}
+
+/** Seconds between the scanner's beeps, at its slowest and its fastest. */
+const BEEP_SLOW = 1.3;
+const BEEP_FAST = 0.11;
+
+export function createSounds(audio: GameAudio): Sounds {
+  const { context, output } = audio;
+  const { tone, noise, tune, isReady } = createSynth(audio);
+
+  const sounds: Record<Cue, () => void> = {
+    tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.28 }),
+    go: () => tone({ wave: 'triangle', from: 660, lasts: 0.4, volume: 0.28 }),
+    step: () => noise(600, 260, 0.06, 0.08),
+    // A zip as the beam takes hold.
+    lock: () => tone({ wave: 'square', from: 300, to: 900, lasts: 0.12, volume: 0.08 }),
+    // A rubbery boing.
+    wriggle() {
+      tone({ from: 300, to: 760, lasts: 0.14, volume: 0.24 });
+      tone({ from: 760, to: 340, at: 0.13, lasts: 0.22, volume: 0.2 });
+    },
+    // Out of the furniture: a startled "woo!".
+    flush() {
+      noise(500, 1600, 0.2, 0.16);
+      tone({ from: 340, to: 920, lasts: 0.28, volume: 0.22 });
+    },
+    // About to swoop: a rising "ooooOOO".
+    warn() {
+      tone({ from: 220, to: 700, lasts: 1, volume: 0.22 });
+      tone({ wave: 'triangle', from: 226, to: 720, lasts: 1, volume: 0.14 });
+    },
+    slime() {
+      noise(900, 180, 0.35, 0.42);
+      tone({ from: 260, to: 70, lasts: 0.3, volume: 0.3 });
+      noise(400, 140, 0.5, 0.2);
+    },
+    // The hair dryer.
+    clean() {
+      noise(1500, 2400, 0.6, 0.26);
+      tone({ wave: 'sawtooth', from: 170, to: 210, lasts: 0.55, volume: 0.06 });
+    },
+    blast() {
+      noise(2600, 120, 0.7, 0.6);
+      tone({ from: 160, to: 38, lasts: 0.6, volume: 0.5 });
+      tone({ wave: 'sawtooth', from: 900, to: 90, lasts: 0.35, volume: 0.12 });
+    },
+    pickUp: () => tone({ wave: 'triangle', from: 380, to: 560, lasts: 0.12, volume: 0.22 }),
+    slide: () => noise(1400, 380, 0.55, 0.22),
+    open() {
+      tone({ wave: 'square', from: 900, lasts: 0.03, volume: 0.12 });
+      tone({ wave: 'triangle', from: 420, to: 700, at: 0.04, lasts: 0.2, volume: 0.2 });
+    },
+    // The lid snapping shut on a ghost.
+    snap() {
+      noise(2400, 700, 0.07, 0.5);
+      tone({ wave: 'square', from: 240, to: 110, lasts: 0.14, volume: 0.2 });
+      tune([523, 784], 0.1, 0.24);
+    },
+    // Something is rattling the lunchbox.
+    raid() {
+      for (let i = 0; i < 5; i++) tone({ wave: 'square', from: i % 2 ? 330 : 415, at: i * 0.12, lasts: 0.1, volume: 0.13 });
+    },
+    breakout() {
+      noise(700, 2600, 0.3, 0.3);
+      tone({ from: 240, to: 1100, lasts: 0.45, volume: 0.24 });
+    },
+    bank: () => tune([392, 523, 659, 784], 0.09, 0.3),
+    win: () => tune([523, 523, 659, 784, 659, 784, 1047], 0.14, 0.32),
+    lose: () => tune([392, 370, 349, 294], 0.24, 0.26),
+    retry: () => tune([330, 440], 0.14, 0.24),
+  };
+
+  // The beam's hum: two notes a hair apart, so they throb. It never stops, only fades to nothing.
+  const hum = new GainNode(context, { gain: 0 });
+  const tint = new BiquadFilterNode(context, { type: 'lowpass', frequency: 700 });
+  const notes = [98, 99.4, 196.5].map((frequency) => new OscillatorNode(context, { type: 'sawtooth', frequency }));
+  for (const note of notes) {
+    note.connect(tint);
+    note.start();
+  }
+  tint.connect(hum).connect(output);
+
+  let beepAt = 0;
+  let crackleAt = 0;
+  return {
+    play(cue) {
+      if (isReady()) sounds[cue]();
+    },
+    update(on, { hum: beams, strain, sparks, scan }) {
+      const now = context.currentTime;
+      hum.gain.setTargetAtTime(on ? Math.min(1, beams) * 0.07 : 0, now, 0.05);
+      notes.forEach((note, i) => note.detune.setTargetAtTime(strain * 500 + i * 3, now, 0.1));
+      if (!on || !isReady()) return;
+      if (scan > 0 && now >= beepAt) {
+        // Beeps speed up faster the closer you get.
+        beepAt = now + BEEP_SLOW * (BEEP_FAST / BEEP_SLOW) ** scan;
+        tone({ wave: 'square', from: 700 + scan * 700, lasts: 0.05, volume: 0.05 + scan * 0.03 });
+      }
+      if (sparks > 0 && now >= crackleAt) {
+        crackleAt = now + 0.03 + Math.random() * 0.09 * (1.3 - sparks);
+        noise(2200 + Math.random() * 2600, 900, 0.05, 0.14 + sparks * 0.26);
+      }
+    },
+    stop() {
+      for (const note of notes) note.stop();
+      hum.disconnect();
+    },
+  };
+}

@@ -73,7 +73,7 @@ export class Kid {
   readonly id: string;
   private team: number;
   private leads: boolean;
-  private map = { key: '', steps: new Float64Array(0) };
+  private map: { key: string; steps: Float64Array } = { key: '', steps: new Float64Array(0) };
   private aim = 0;
   private useAt = 0;
   /** When it will have found the ghost it's after, and which that is. */

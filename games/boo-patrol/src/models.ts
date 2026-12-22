@@ -1,0 +1,494 @@
+import * as THREE from 'three';
+
+/** The kids, the ghosts, the lunchboxes and the beams, built from simple shapes. They all face +z. */
+
+const ball = new THREE.SphereGeometry(1, 16, 12);
+const dome = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+const rod = new THREE.CylinderGeometry(1, 1, 1, 12);
+const cube = new THREE.BoxGeometry(1, 1, 1);
+const spike = new THREE.ConeGeometry(1, 1, 8);
+
+type Vec = [number, number, number];
+const paint = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color });
+
+function part(
+  parent: THREE.Object3D, shape: THREE.BufferGeometry, material: THREE.Material, at: Vec, size: Vec, turn: Vec = [0, 0, 0],
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(shape, material);
+  mesh.position.set(...at);
+  mesh.scale.set(...size);
+  mesh.rotation.set(...turn);
+  parent.add(mesh);
+  return mesh;
+}
+
+function pivot(parent: THREE.Object3D, ...at: Vec): THREE.Group {
+  const group = new THREE.Group();
+  group.position.set(...at);
+  parent.add(group);
+  return group;
+}
+
+/** A soft round shadow, instead of real ones: quick on any device. */
+function shadow(parent: THREE.Object3D, size: number): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.CircleGeometry(size, 20).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }),
+  );
+  mesh.position.y = 0.03;
+  parent.add(mesh);
+  return mesh;
+}
+
+// --- The crew ---
+
+export interface KidPose {
+  /** How far they've walked, which swings their legs. */
+  stride: number;
+  /** 0 is standing still and 1 is walking. */
+  pace: number;
+  /** Holding the beam up in front, or a lunchbox in both hands. */
+  beaming: boolean;
+  carrying: boolean;
+  slimed: boolean;
+  /** Their beam is shut off after a blast: hair on end, and smoking. */
+  shut: boolean;
+  time: number;
+}
+
+export interface KidModel { group: THREE.Group; pose(p: KidPose): void }
+
+/** Hair for each seat, so nobody in the crew looks the same: its color, and what it's like. */
+const HAIR = [
+  { color: 0x5a3420, style: 'spikes' }, { color: 0xd98032, style: 'bunches' },
+  { color: 0x241c22, style: 'curls' }, { color: 0xe8c65a, style: 'bob' },
+] as const;
+const SKIN = [0xf0c19a, 0x9c6544, 0xd29a70, 0x7a4a30];
+const TIN = 0xc3ccd6;
+const TAPE = 0xb7bcc4;
+
+/**
+ * A kid in a T-shirt of their player's color, shorts and big sneakers. The gear is homemade: a
+ * colander for a helmet, a cereal box and duct tape on their back, and a beam made from a
+ * flashlight poked through another colander.
+ */
+export function createKid(color: string, seat: number): KidModel {
+  const group = new THREE.Group();
+  const body = pivot(group, 0, 0, 0);
+  body.scale.setScalar(0.92);
+  shadow(group, 0.5);
+  const shirt = paint(color);
+  const skin = paint(SKIN[seat % SKIN.length]!);
+  const shorts = paint([0x3d4a6b, 0x6b5a3d, 0x4c3d6b, 0x3d6b56][seat % 4]!);
+  const shoe = paint(0xf4f1ea);
+  const sole = paint(color);
+  const dark = paint(0x1c1a24);
+  const tin = paint(TIN);
+  const tape = paint(TAPE);
+  const { color: hairColor, style } = HAIR[seat % HAIR.length]!;
+  const hair = paint(hairColor);
+
+  part(body, ball, shirt, [0, 0.92, 0], [0.29, 0.35, 0.22]);
+  part(body, ball, shorts, [0, 0.66, 0], [0.27, 0.17, 0.22]);
+  // A pale stripe, so the shirt isn't a plain egg.
+  part(body, rod, paint(0xfff6df), [0, 0.95, 0], [0.292, 0.07, 0.222]);
+
+  const head = pivot(body, 0, 1.5, 0);
+  part(head, ball, skin, [0, 0, 0], [0.34, 0.34, 0.32]);
+  for (const side of [-1, 1]) {
+    part(head, ball, paint(0xffffff), [side * 0.13, 0.02, 0.27], [0.075, 0.09, 0.05]);
+    part(head, ball, dark, [side * 0.125, 0.015, 0.31], [0.04, 0.052, 0.03]);
+    part(head, ball, skin, [side * 0.34, -0.02, 0], [0.06, 0.08, 0.05]);
+  }
+  part(head, ball, paint(0xd9705f), [0, -0.14, 0.285], [0.075, 0.03, 0.03]);
+  part(head, ball, skin, [0, -0.05, 0.33], [0.04, 0.035, 0.035]);
+  // Hair under the colander.
+  part(head, ball, hair, [0, 0.07, -0.05], [0.355, 0.32, 0.32]);
+  if (style === 'spikes') for (const x of [-0.2, -0.07, 0.07, 0.2]) part(head, spike, hair, [x, 0.17, 0.27], [0.07, 0.16, 0.05], [2.2, 0, 0]);
+  if (style === 'bunches') for (const side of [-1, 1]) part(head, ball, hair, [side * 0.42, -0.02, -0.08], [0.13, 0.19, 0.13]);
+  if (style === 'curls') for (let i = 0; i < 7; i++) part(head, ball, hair, [Math.sin(i * 0.75 - 2.25) * -0.33, -0.05, Math.cos(i * 0.75 - 2.25) * -0.3 - 0.04], [0.12, 0.13, 0.12]);
+  if (style === 'bob') for (const side of [-1, 1]) part(head, ball, hair, [side * 0.27, -0.12, -0.06], [0.1, 0.24, 0.2]);
+
+  // The colander helmet, with holes, two handles and a strip of tape.
+  const helmet = pivot(head, 0, 0.12, -0.02);
+  helmet.rotation.x = -0.12;
+  part(helmet, dome, tin, [0, 0, 0], [0.39, 0.33, 0.38]);
+  part(helmet, rod, tin, [0, 0, 0], [0.42, 0.03, 0.41]);
+  for (const side of [-1, 1]) part(helmet, cube, dark, [side * 0.45, 0, 0], [0.07, 0.03, 0.16]);
+  for (let row = 0; row < 2; row++) {
+    for (let i = 0; i < 9; i++) {
+      const angle = (i / 9) * Math.PI * 2 + row * 0.35;
+      const up = 0.42 + row * 0.42;
+      part(helmet, ball, dark, [Math.sin(angle) * Math.cos(up) * 0.392, Math.sin(up) * 0.332, Math.cos(angle) * Math.cos(up) * 0.382], [0.03, 0.03, 0.03]);
+    }
+  }
+
+  // A cereal box on their back, taped on, with a wire up to the flashlight.
+  const pack = pivot(body, 0, 0.98, -0.28);
+  part(pack, cube, paint([0xf2b632, 0x57b0e0, 0xe86f5c, 0x8ccf62][seat % 4]!), [0, 0, 0], [0.36, 0.5, 0.17]);
+  part(pack, cube, paint(0xfff6df), [0, 0.06, -0.09], [0.24, 0.2, 0.01]);
+  part(pack, cube, tape, [0, -0.13, 0], [0.38, 0.06, 0.19]);
+  part(pack, rod, tin, [0.1, 0.32, 0], [0.015, 0.22, 0.015]);
+  const bulb = new THREE.MeshBasicMaterial({ color });
+  part(pack, ball, bulb, [0.1, 0.45, 0], [0.045, 0.045, 0.045]);
+
+  const legs = [-1, 1].map((side) => {
+    const leg = pivot(body, side * 0.13, 0.62, 0);
+    part(leg, rod, shorts, [0, -0.1, 0], [0.115, 0.22, 0.115]);
+    part(leg, rod, skin, [0, -0.32, 0], [0.075, 0.3, 0.075]);
+    part(leg, ball, shoe, [0, -0.52, 0.06], [0.115, 0.09, 0.2]);
+    part(leg, cube, sole, [0, -0.59, 0.06], [0.19, 0.035, 0.34]);
+    return leg;
+  });
+  const arms = [-1, 1].map((side) => {
+    const arm = pivot(body, side * 0.3, 1.14, 0);
+    part(arm, ball, shirt, [0, -0.04, 0], [0.12, 0.14, 0.12]);
+    part(arm, rod, skin, [0, -0.25, 0], [0.065, 0.3, 0.065]);
+    part(arm, ball, skin, [0, -0.43, 0], [0.085, 0.09, 0.085]);
+    return arm;
+  });
+  // The beam, in the right hand (the player's own right, so -x when facing +z).
+  const gun = pivot(arms[0]!, 0, -0.46, 0.05);
+  gun.rotation.x = Math.PI / 2;
+  part(gun, rod, dark, [0, 0, 0.06], [0.055, 0.34, 0.055], [Math.PI / 2, 0, 0]);
+  part(gun, rod, tape, [0, 0, 0.14], [0.065, 0.07, 0.065], [Math.PI / 2, 0, 0]);
+  part(gun, dome, tin, [0, 0, 0.3], [0.17, 0.13, 0.17], [-Math.PI / 2, 0, 0]);
+  const lens = part(gun, ball, new THREE.MeshBasicMaterial({ color: 0xfff4c2 }), [0, 0, 0.29], [0.1, 0.1, 0.05]);
+  // The hair dryer, tucked in at the hip.
+  const dryer = pivot(body, 0.3, 0.68, 0.02);
+  part(dryer, rod, paint(0xff7fb0), [0, 0.04, 0.05], [0.07, 0.2, 0.07], [Math.PI / 2, 0, 0]);
+  part(dryer, rod, paint(0xff7fb0), [0, -0.05, -0.02], [0.035, 0.16, 0.035]);
+
+  // Goo, for when they've been slimed: blobs all over and a puddle.
+  const goo = pivot(body, 0, 0, 0);
+  const slime = new THREE.MeshLambertMaterial({ color: 0xb6f03a, emissive: 0x3f6a00, transparent: true, opacity: 0.85 });
+  const drips = [
+    [0, 1.92, 0, 0.3, 0.12], [0.2, 1.74, 0.2, 0.13, 0.2], [-0.24, 1.68, 0.14, 0.12, 0.24], [0.02, 1.6, 0.3, 0.09, 0.14],
+    [0.26, 1.15, 0.08, 0.16, 0.2], [-0.27, 1.1, 0.06, 0.15, 0.24], [0.05, 0.98, 0.2, 0.17, 0.2], [-0.08, 0.75, 0.2, 0.12, 0.18],
+  ].map(([x, y, z, w, h]) => part(goo, ball, slime, [x!, y!, z!], [w!, h!, w!]));
+  part(goo, rod, slime, [0, 0.02, 0], [0.55, 0.03, 0.5]);
+  const smoke = pivot(body, 0, 2, 0);
+  const puff = new THREE.MeshBasicMaterial({ color: 0x9a94a8, transparent: true, opacity: 0.5 });
+  const puffs = [0, 1, 2].map(() => part(smoke, ball, puff, [0, 0, 0], [0.1, 0.1, 0.1]));
+
+  return {
+    group,
+    pose({ stride, pace, beaming, carrying, slimed, shut, time }) {
+      const swing = Math.sin(stride * 2.6) * pace;
+      legs.forEach((leg, i) => { leg.rotation.x = (i ? 1 : -1) * swing * 0.9; });
+      body.position.y = Math.abs(Math.cos(stride * 2.6)) * pace * 0.05;
+      arms.forEach((arm, i) => {
+        const side = i ? 1 : -1;
+        if (carrying) arm.rotation.set(-1.25, 0, -side * 0.25);
+        else if (beaming && i === 0) arm.rotation.set(-1.45 + Math.sin(time * 50) * 0.03, 0.12, 0);
+        else if (beaming) arm.rotation.set(-1.2, 0, -0.75);
+        else arm.rotation.set(-side * swing * 0.8 + (i === 0 ? -0.35 : 0), 0, side * (slimed ? 0.8 : 0.14));
+      });
+      gun.visible = !carrying;
+      (lens.material as THREE.MeshBasicMaterial).color.set(beaming ? 0xffffff : shut ? 0x40384a : 0xfff4c2);
+      head.rotation.z = slimed ? Math.sin(time * 5) * 0.12 : 0;
+      helmet.position.y = shut ? 0.2 + Math.sin(time * 30) * 0.02 : 0.12;
+      goo.visible = slimed;
+      if (slimed) drips.forEach((drip, i) => { drip.position.y += Math.sin(time * 3 + i) * 0.0009; });
+      smoke.visible = shut;
+      if (shut) {
+        puffs.forEach((p, i) => {
+          const t = (time * 0.8 + i / 3) % 1;
+          p.position.set(Math.sin(i * 2 + t * 3) * 0.12, t * 0.7, 0);
+          p.scale.setScalar(0.06 + t * 0.14);
+        });
+      }
+    },
+  };
+}
+
+// --- Ghosts ---
+
+const GHOST_COLORS = [0x7fe9cb, 0xc7a3ff, 0xffb58c, 0x8fcfff, 0xff9ccc];
+
+export interface GhostPose {
+  mood: 'float' | 'flee' | 'warn' | 'swoop' | 'raid';
+  beams: number;
+  tired: number;
+  sleepy: boolean;
+  time: number;
+}
+export interface GhostModel { group: THREE.Group; pose(p: GhostPose, camera: THREE.Camera): void }
+
+/**
+ * The basic ghost: a bright, see-through blob shaped like a drip, with a curl on top, odd eyes, one
+ * tooth and a ragged fringe that sways underneath.
+ */
+export function createGhost(id: number): GhostModel {
+  const group = new THREE.Group();
+  const color = new THREE.Color(GHOST_COLORS[id % GHOST_COLORS.length]!);
+  const calm = color.clone().multiplyScalar(0.38);
+  const angry = new THREE.Color(0xc22a1e);
+  const skin = new THREE.MeshLambertMaterial({ color, emissive: calm.clone(), transparent: true, opacity: 0.86 });
+  const deep = new THREE.MeshLambertMaterial({ color: color.clone().multiplyScalar(0.7), emissive: calm.clone(), transparent: true, opacity: 0.8 });
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const black = new THREE.MeshBasicMaterial({ color: 0x1b1430 });
+  shadow(group, 0.45);
+
+  const body = pivot(group, 0, 1.25, 0);
+  // Narrow at the top, plump at the middle: a drip, the right way up.
+  const outline = [[0, 0.72], [0.12, 0.66], [0.24, 0.52], [0.36, 0.3], [0.45, 0.04], [0.47, -0.2], [0.42, -0.4]]
+    .map(([r, y]) => new THREE.Vector2(r, y)).reverse();
+  part(body, new THREE.LatheGeometry(outline, 18), skin, [0, 0, 0], [1, 1, 0.92]);
+  const curl = pivot(body, 0, 0.7, 0);
+  part(curl, new THREE.TorusGeometry(0.13, 0.05, 8, 14, Math.PI * 1.35), skin, [0.1, 0.06, 0], [1, 1, 1], [0, 0, 1.9]);
+  const fringe = Array.from({ length: 8 }, (_, i) => {
+    const angle = (i / 8) * Math.PI * 2;
+    const strand = pivot(body, Math.sin(angle) * 0.32, -0.36, Math.cos(angle) * 0.3);
+    part(strand, spike, i % 2 ? skin : deep, [0, -0.2, 0], [0.15, i % 2 ? 0.5 : 0.36, 0.13], [Math.PI, 0, 0]);
+    return strand;
+  });
+  const eyes = [[-0.16, 0.16, 0.13], [0.17, 0.2, 0.1]].map(([x, y, size]) => {
+    const eye = pivot(body, x!, y!, 0.34);
+    part(eye, ball, white, [0, 0, 0], [size!, size! * 1.15, 0.07]);
+    part(eye, ball, black, [0, 0, 0.055], [size! * 0.48, size! * 0.55, 0.03]);
+    return eye;
+  });
+  const mouth = pivot(body, 0.01, -0.1, 0.42);
+  part(mouth, ball, black, [0, 0, 0], [0.16, 0.08, 0.035]);
+  part(mouth, cube, white, [0.05, 0.05, 0.03], [0.06, 0.055, 0.02]);
+  const arms = [-1, 1].map((side) => {
+    const arm = pivot(body, side * 0.42, 0, 0.05);
+    part(arm, ball, skin, [side * 0.1, -0.04, 0.05], [0.16, 0.08, 0.08], [0, 0, side * -0.4]);
+    return arm;
+  });
+
+  const alarm = createLabel('!', '#ff5a4a', 0.09);
+  alarm.position.y = 2.6;
+  const zzz = createLabel('💤', '#ffffff', 0.05);
+  zzz.position.set(0.5, 2.15, 0);
+  // How tired it is: a bar that fills up, over its head.
+  const bar = pivot(group, 0, 2.35, 0);
+  const flat = new THREE.PlaneGeometry(1, 1);
+  const overlay = (c: number) => new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, fog: false });
+  const back = part(bar, flat, overlay(0x04182a), [0, 0, 0], [1.08, 0.2, 1]);
+  const fill = part(bar, flat, overlay(0xffd23d), [0, 0, 0.001], [1, 0.12, 1]);
+  back.renderOrder = 5;
+  fill.renderOrder = 6;
+  group.add(alarm, zzz);
+
+  return {
+    group,
+    pose({ mood, beams, tired, sleepy, time }, camera) {
+      const held = beams > 0;
+      const t = time + id * 1.7;
+      const pulse = mood === 'warn' ? 1.18 + Math.sin(time * 22) * 0.1 : 1;
+      const stretch = mood === 'swoop' ? 1.35 : 1;
+      body.scale.set(pulse, pulse / Math.sqrt(stretch), pulse * stretch);
+      body.position.y = 1.25 + Math.sin(t * 2.2) * 0.12 + (mood === 'warn' ? 0.25 : 0);
+      // Held, it strains and shakes; worn out, it droops.
+      const shake = held && !sleepy ? 0.05 : 0;
+      body.position.x = Math.sin(time * 47) * shake;
+      body.rotation.set(mood === 'swoop' ? 0.9 : mood === 'flee' ? 0.35 : held && !sleepy ? -0.25 : 0, 0, held && !sleepy ? Math.sin(time * 14) * 0.22 : sleepy ? 0.25 : Math.sin(t * 1.3) * 0.08);
+      curl.rotation.z = Math.sin(t * 3) * 0.25;
+      fringe.forEach((strand, i) => { strand.rotation.set(Math.sin(t * 4 + i) * 0.28, 0, Math.cos(t * 3.4 + i * 1.3) * 0.28); });
+      arms.forEach((arm, i) => {
+        const side = i ? 1 : -1;
+        arm.rotation.z = side * (mood === 'warn' || mood === 'swoop' ? 1.1 : held && !sleepy ? Math.sin(time * 26) * 0.8 : Math.sin(t * 2) * 0.25);
+      });
+      for (const eye of eyes) eye.scale.y = sleepy ? 0.28 : 1;
+      mouth.scale.set(sleepy ? 0.6 : 1, mood === 'warn' || mood === 'swoop' ? 2.4 : held && !sleepy ? 1.8 : 1, 1);
+      const cross = mood === 'warn' || mood === 'swoop' ? 1 : 0;
+      skin.emissive.copy(calm).lerp(angry, cross * 0.8);
+      skin.opacity = sleepy ? 0.7 : 0.86;
+      alarm.visible = mood === 'warn' && Math.sin(time * 14) > -0.4;
+      zzz.visible = sleepy;
+      bar.visible = held || tired > 0.02;
+      if (bar.visible) {
+        const share = Math.max(0.001, tired);
+        fill.scale.x = share;
+        fill.position.x = (share - 1) / 2;
+        (fill.material as THREE.MeshBasicMaterial).color.set(sleepy ? 0x7dff6a : 0xffd23d);
+        // Face the camera whichever way the ghost has turned.
+        group.getWorldQuaternion(turned).invert();
+        bar.quaternion.copy(turned).multiply(camera.quaternion);
+      }
+    },
+  };
+}
+const turned = new THREE.Quaternion();
+
+// --- Lunchbox traps ---
+
+export interface TrapModel {
+  group: THREE.Group;
+  pose(p: { state: 'closed' | 'open' | 'full'; raided: boolean; carried: boolean; time: number }): void;
+}
+
+/** A tin lunchbox with a sticker. Open, light shines up out of it; full, it rattles and glows. */
+export function createTrap(id: number): TrapModel {
+  const group = new THREE.Group();
+  const tin = paint([0xe0483e, 0x3f86e0][id % 2]!);
+  const edge = paint(0xf4e9c8);
+  const steel = paint(TIN);
+  const drop = shadow(group, 0.6);
+  const box = pivot(group, 0, 0, 0);
+  box.scale.setScalar(1.15);
+  part(box, cube, tin, [0, 0.17, 0], [0.8, 0.3, 0.52]);
+  part(box, cube, edge, [0, 0.31, 0], [0.83, 0.05, 0.55]);
+  part(box, ball, edge, [0.16, 0.17, 0.255], [0.1, 0.1, 0.02]);
+  part(box, spike, paint(0xffd23d), [-0.18, 0.17, 0.265], [0.09, 0.16, 0.02]);
+  part(box, cube, steel, [0, 0.28, 0.275], [0.14, 0.12, 0.03]);
+  const inside = part(box, cube, new THREE.MeshBasicMaterial({ color: 0xfff3a8 }), [0, 0.325, 0], [0.7, 0.02, 0.42]);
+  const lid = pivot(box, 0, 0.34, -0.26);
+  part(lid, cube, tin, [0, 0.07, 0.26], [0.8, 0.13, 0.52]);
+  part(lid, cube, edge, [0, 0.14, 0.26], [0.5, 0.012, 0.3]);
+  for (const side of [-1, 1]) part(lid, rod, steel, [side * 0.14, 0.18, 0.26], [0.02, 0.1, 0.02]);
+  part(lid, rod, steel, [0, 0.23, 0.26], [0.024, 0.3, 0.024], [0, 0, Math.PI / 2]);
+  const glowing = (color: number, opacity: number) => new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  });
+  // The light shining up out of an open one, and a ring on the floor as wide as it catches.
+  const shaft = part(group, new THREE.CylinderGeometry(0.95, 0.36, 2.3, 20, 1, true), glowing(0xfff3a8, 0.24), [0, 1.5, 0], [1, 1, 1]);
+  const ring = part(group, new THREE.RingGeometry(1.08, 1.2, 36).rotateX(-Math.PI / 2), glowing(0xfff3a8, 0.7), [0, 0.05, 0], [1, 1, 1]);
+  const glow = part(group, ball, glowing(0xb98cff, 0.28), [0, 0.3, 0], [0.75, 0.5, 0.6]);
+  let hinge = 0;
+  return {
+    group,
+    pose({ state, raided, carried, time }) {
+      hinge += ((state === 'open' ? 1 : 0) - hinge) * 0.35;
+      lid.rotation.x = -hinge * 1.9;
+      inside.visible = hinge > 0.05;
+      shaft.visible = ring.visible = state === 'open';
+      (shaft.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(time * 5) * 0.05;
+      drop.visible = !carried;
+      glow.visible = state === 'full';
+      (glow.material as THREE.MeshBasicMaterial).color.set(raided ? 0xff5a4a : 0xb98cff);
+      (glow.material as THREE.MeshBasicMaterial).opacity = 0.26 + Math.sin(time * (raided ? 20 : 4)) * 0.12;
+      const rattle = state === 'full' ? (raided ? 0.13 : Math.sin(time * 2.1) > 0.6 ? 0.06 : 0) : 0;
+      box.rotation.z = Math.sin(time * 38) * rattle;
+      box.position.y = Math.abs(Math.sin(time * 19)) * rattle * 0.7;
+    },
+  };
+}
+
+// --- Beams ---
+
+const BEAM_STEPS = 18;
+
+/**
+ * A beam: a wavering ribbon of light in its player's color with a bright middle, always turned to
+ * face the camera.
+ */
+export function createBeam(color: string): {
+  mesh: THREE.Group;
+  /** `locked` pulls it into a tight twist round the ghost. */
+  show(from: THREE.Vector3, to: THREE.Vector3, camera: THREE.Camera, time: number, locked: boolean): void;
+} {
+  const mesh = new THREE.Group();
+  const tint = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.15);
+  const ribbons = [{ wide: 0.3, color: tint, opacity: 0.42 }, { wide: 0.075, color: new THREE.Color(0xffffff), opacity: 0.95 }].map((r) => {
+    const spots = new THREE.BufferAttribute(new Float32Array((BEAM_STEPS + 1) * 6), 3);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', spots);
+    geometry.setIndex(Array.from({ length: BEAM_STEPS }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
+    const ribbon = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+      color: r.color, transparent: true, opacity: r.opacity, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+    }));
+    ribbon.frustumCulled = false;
+    mesh.add(ribbon);
+    return { spots, wide: r.wide };
+  });
+  const end = new THREE.Mesh(ball, new THREE.MeshBasicMaterial({
+    color: tint, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  }));
+  mesh.add(end);
+  const along = new THREE.Vector3();
+  const across = new THREE.Vector3();
+  const spot = new THREE.Vector3();
+  const toEye = new THREE.Vector3();
+  return {
+    mesh,
+    show(from, to, camera, time, locked) {
+      along.subVectors(to, from);
+      const flat = across.set(-along.z, 0, along.x).normalize().clone();
+      for (const { spots, wide } of ribbons) {
+        for (let i = 0; i <= BEAM_STEPS; i++) {
+          const t = i / BEAM_STEPS;
+          const swell = Math.sin(t * Math.PI);
+          spot.copy(from).addScaledVector(along, t);
+          const wave = locked ? 0.2 : 0.07;
+          spot.addScaledVector(flat, Math.sin(t * 13 - time * 16) * wave * swell);
+          spot.y += Math.cos(t * 10 - time * 13) * wave * swell;
+          toEye.subVectors(camera.position, spot);
+          across.crossVectors(along, toEye).normalize().multiplyScalar(wide * (locked ? 0.55 + 0.25 * t : 0.4 + t * 0.9));
+          spots.setXYZ(i * 2, spot.x + across.x, spot.y + across.y, spot.z + across.z);
+          spots.setXYZ(i * 2 + 1, spot.x - across.x, spot.y - across.y, spot.z - across.z);
+        }
+        spots.needsUpdate = true;
+      }
+      end.position.copy(to);
+      end.scale.setScalar((locked ? 0.62 : 0.34) + Math.sin(time * 24) * 0.05);
+    },
+  };
+}
+
+/** Sparks where beams cross: jagged streaks that get bigger and wilder as a blast comes. */
+export function createSparks(): { group: THREE.Group; show(x: number, y: number, z: number, heat: number): void } {
+  const group = new THREE.Group();
+  const lit = new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const core = part(group, ball, lit, [0, 0, 0], [0.2, 0.2, 0.2]);
+  const streaks = Array.from({ length: 11 }, () => part(group, cube, lit, [0, 0, 0], [0.04, 0.04, 0.6]));
+  return {
+    group,
+    show(x, y, z, heat) {
+      group.position.set(x, y, z);
+      core.scale.setScalar(0.14 + heat * 0.35 + Math.random() * 0.08);
+      for (const s of streaks) {
+        s.rotation.set(Math.random() * 6.3, Math.random() * 6.3, 0);
+        const long = (0.3 + Math.random() * 0.9) * (0.5 + heat * 1.3);
+        s.scale.z = long;
+        s.position.set(0, 0, long / 2).applyEuler(s.rotation);
+      }
+    },
+  };
+}
+
+/** The blast: a flash that swells and fades. `age` is in seconds. */
+export function createBlast(): { group: THREE.Group; show(age: number): void } {
+  const group = new THREE.Group();
+  const flash = new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const wave = new THREE.MeshBasicMaterial({ color: 0xff9a4a, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+  const burst = part(group, ball, flash, [0, 1.2, 0], [1, 1, 1]);
+  const ring = part(group, new THREE.RingGeometry(0.75, 1, 40).rotateX(-Math.PI / 2), wave, [0, 0.15, 0], [1, 1, 1]);
+  return {
+    group,
+    show(age) {
+      const t = age / 0.55;
+      group.visible = t < 1;
+      if (!group.visible) return;
+      burst.scale.setScalar(0.4 + t * 2.4);
+      ring.scale.setScalar(0.5 + t * 6);
+      flash.opacity = (1 - t) * 0.8;
+      wave.opacity = (1 - t) * 0.7;
+    },
+  };
+}
+
+/** Words that float over something and stay the same size on screen. */
+export function createLabel(text: string, color: string, size = 0.042): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d')!;
+  const font = '800 44px "Nunito Variable", sans-serif';
+  g.font = font;
+  canvas.width = Math.ceil(g.measureText(text).width) + 36;
+  canvas.height = 64;
+  g.font = font;
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 12;
+  g.strokeStyle = '#04182a';
+  g.strokeText(text, 18, 34);
+  g.fillStyle = color;
+  g.fillText(text, 18, 34);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, fog: false }));
+  label.scale.set((size * canvas.width) / canvas.height, size, 1);
+  return label;
+}
