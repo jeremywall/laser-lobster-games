@@ -38,6 +38,9 @@ export type RoomId =
   | 'ballroom' | 'parlor' | 'games' | 'armory' | 'observatory';
 export interface Room extends Block { id: RoomId }
 
+/** Whether a room has floorboards, which creak. The rest are tiled. */
+export const isWood = (id: RoomId) => id !== 'hall' && id !== 'kitchen' && id !== 'bathroom';
+
 export type FurnitureKind =
   | 'bookcase' | 'diningTable' | 'bathtub' | 'plant' | 'piano' | 'bed' | 'clock' | 'planter' | 'island' | 'counter'
   | 'toyShelf' | 'trainTable' | 'sofa' | 'poolTable' | 'fountain' | 'organ' | 'armor' | 'telescope' | 'pillar';

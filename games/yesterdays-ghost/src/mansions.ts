@@ -145,7 +145,7 @@ const cobweb: Plan<'cobweb'> = {
   things: [
     // Just inside each tall room, on the way in from the hall.
     ...trapdoors(5, -1.4, 'ballroom', 'greenhouse', { x: 6.5, z: 0.9 }, { x: -10.6, z: -5.4 }),
-    ...chandeliers(-5.1, -3.35, 'library', 'playroom', { x: -6.7, z: -5.7 }),
+    ...chandeliers(-5.1, -3.35, 'library', 'playroom', { x: -7, z: -5 }),
     ...bookcases(4.4, -5.7, ['dining', 'ballroom'], ['kitchen', 'greenhouse']),
     ...switches(12, -4.4, 'ballroom', 'greenhouse'),
   ],
@@ -192,15 +192,15 @@ const batwing: Plan<'batwing'> = {
   ],
   rugs: [
     { x: 0, z: 0, wide: 6.6, deep: 3.4, color: 0x57326e }, { x: 0, z: 0, wide: 6.2, deep: 3, color: 0x6c4186 },
-    { x: 11.4, z: 0, wide: 4.4, deep: 4.4, color: 0xb8925a, round: true }, { x: -3.9, z: -6, wide: 3.4, deep: 3.4, color: 0x7a3040, round: true },
-    { x: 3.9, z: 6, wide: 3.4, deep: 3.4, color: 0x2f6550, round: true }, { x: 11.6, z: 7.6, wide: 2.4, deep: 2.4, color: 0x3f6f9a, round: true },
+    { x: 11.4, z: 0, wide: 4.4, deep: 4.4, color: 0xb8925a, round: true }, { x: -3.9, z: -5.2, wide: 3.4, deep: 3.4, color: 0x7a3040, round: true },
+    { x: 3.9, z: 5.2, wide: 3.4, deep: 3.4, color: 0x2f6550, round: true }, { x: 11.6, z: 7.6, wide: 2.4, deep: 2.4, color: 0x3f6f9a, round: true },
     { x: -11.4, z: -7.4, wide: 2.8, deep: 1.3, color: 0x37604f },
   ],
   doors: everyDoor([{ x: -9.8, z: -10 }, { x: -3.6, z: -10 }, { x: 11.4, z: -10 }, { x: 15, z: 0 }]),
   things: [
     ...trapdoors(-4.6, -2.8, 'hall', 'hall', { x: -3.6, z: 0 }, { x: 12.4, z: -6.4 }),
     ...chandeliers(-8.3, 2.85, 'music', 'bedroom', { x: -8.4, z: -0.3 }),
-    ...chandeliers(-7.35, -4.7, 'parlor', 'games', { x: -3.9, z: -6 }),
+    ...chandeliers(-7.35, -4.7, 'parlor', 'games', { x: -3.9, z: -5.2 }),
     ...bookcases(-6.6, -3.3, ['parlor', 'music'], ['games', 'bedroom']),
     ...switches(8.5, -9.6, 'bathroom', 'greenhouse'),
   ],

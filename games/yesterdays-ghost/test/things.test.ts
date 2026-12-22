@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import type { Cue } from '../src/cues.ts';
-import { DOWN, FALLING, isMoving, momentAt, pack, unpack } from '../src/ghosts.ts';
+import { DOWN, FALLING, houseDuring, isMoving, momentAt, pack, unpack } from '../src/ghosts.ts';
 import type { Run } from '../src/ghosts.ts';
 import { inside } from '../src/house.ts';
 import type { Spot } from '../src/house.ts';
@@ -11,8 +11,10 @@ import { BIG, MANSION_IDS, mansions } from '../src/mansions.ts';
 import type { MansionId } from '../src/mansions.ts';
 import { Match } from '../src/match.ts';
 import type { MatchOptions } from '../src/match.ts';
+import { layersFor, paceFor } from '../src/music.ts';
 import { DT, TICK_MS } from '../src/shared.ts';
 import type { State, Use } from '../src/shared.ts';
+import { Spooks } from '../src/spooks.ts';
 import { IDLE, isGoing, LASTS } from '../src/things.ts';
 import type { Thing, ThingKind } from '../src/things.ts';
 import {
@@ -380,6 +382,47 @@ test('each part of the house makes its own sounds', () => {
   assert.deepEqual(heard('chandelier'), ['rattle', 'crash']);
   assert.deepEqual(heard('passage'), ['bookcase']);
   assert.deepEqual(heard('lights'), ['lights']);
+});
+
+test('the replay at the end sets everything off again, and holds the plates', () => {
+  const [lever] = thing('trapdoor');
+  const runs = [ghost('a', plates[0]!, [[40, lever]], 5), ghost('b', plates[1]!, [[50, lever]])];
+  const at = (tick: number) => houseDuring(mansions.creaky, runs, tick);
+  assert.equal(at(39).things[lever], IDLE);
+  assert.equal(at(40).things[lever], 0);
+  assert.equal(at(60).things[lever], 20, 'it was already going when the other one pulled it');
+  assert.deepEqual([at(60).plates, at(60).vault], [[true, true], true]);
+  assert.deepEqual([at(110).plates, at(110).vault], [[false, true], false], 'one of the runs is over');
+});
+
+// --- Music, creaks and giggles ---
+
+test('the music gets busier and quicker as more ghosts join', () => {
+  const layers = [0, 2, 4, 8, 16, 24].map(layersFor);
+  assert.deepEqual(layers, [1, 2, 3, 4, 5, 5]);
+  assert.ok(paceFor(5) > paceFor(1));
+});
+
+test('floorboards creak as you walk, but not tiles, and rivals’ ghosts giggle as they go by', () => {
+  const walk = (onWood: boolean, ghostAway: number) => {
+    const spooks = new Spooks(() => 0.5);
+    const heard: Cue[] = [];
+    for (let i = 0; i < 600; i++) {
+      const at = { x: Math.sin(i * 0.05) * 4, z: 0 };
+      heard.push(...spooks.update({ at, onWood, ghosts: [{ x: at.x + ghostAway, z: 0, onWood }] }, DT));
+    }
+    return (cue: Cue) => heard.filter((c) => c === cue).length;
+  };
+  const wood = walk(true, 20);
+  assert.ok(wood('creak') > 3 && wood('creak') < 20, `${wood('creak')}`);
+  assert.equal(wood('creakFar') + wood('giggleFar'), 0);
+  assert.equal(walk(false, 20)('creak'), 0);
+  const close = walk(true, 2);
+  assert.ok(close('giggleFar') >= 3 && close('giggleFar') <= 9, `${close('giggleFar')}`);
+  assert.ok(close('creakFar') > 3);
+  // Jumping across the house isn't walking.
+  const spooks = new Spooks(() => 0);
+  for (let i = 0; i < 50; i++) assert.deepEqual(spooks.update({ at: { x: i % 2 ? 9 : -9, z: 0 }, onWood: true, ghosts: [] }, DT), []);
 });
 
 // --- Bots ---

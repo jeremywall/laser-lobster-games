@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dimmable } from './dark.ts';
-import { doors, furniture, HALF_X, HALF_Z, rooms, WALL_THICK, walls } from './house.ts';
-import type { Block, Furniture, FurnitureKind, RoomId, Spot } from './house.ts';
+import { isWood, WALL_THICK } from './house.ts';
+import type { Block, Furniture, FurnitureKind, Mansion, RoomId, Spot } from './house.ts';
+import { createCandles, createMoonlight, WINDOW_WIDE, windowsOf } from './lights.ts';
+import type { Flame } from './lights.ts';
 import { DOOR_REACH } from './tuning.ts';
 import { FAR_WALL } from './view.ts';
 
@@ -19,6 +21,11 @@ const FLOORS: Record<RoomId, readonly [number, number]> = {
   greenhouse: [0x3b6646, 0x345b3e],
   kitchen: [0x7a6a52, 0x5f5342],
   playroom: [0x7d4f30, 0x70462a],
+  ballroom: [0x8a6238, 0x7d5730],
+  parlor: [0x5f3355, 0x552c4c],
+  games: [0x2f5f55, 0x29554c],
+  armory: [0x5c4a44, 0x52413c],
+  observatory: [0x313a74, 0x2b3367],
 };
 
 type Vec = readonly [number, number, number];
@@ -63,7 +70,7 @@ export const DARK_WOOD = 0x5b3820;
 export const BOOKS = [0xc94f4f, 0x4f8fc9, 0xd9b44a, 0x5fa868, 0x9a6cc9, 0xd98a4a];
 
 /** How each piece of furniture is drawn inside its box. */
-const FURNISH: Record<FurnitureKind, (heap: Heap, b: Furniture, x: number, z: number) => void> = {
+const FURNISH: Record<FurnitureKind, (heap: Heap, b: Furniture, x: number, z: number, light: (x: number, y: number, z: number) => void) => void> = {
   bookcase(heap, b) {
     heap.box(b, 0, 0.95, DARK_WOOD);
     const long = b.x1 - b.x0 > b.z1 - b.z0;
@@ -76,7 +83,7 @@ const FURNISH: Record<FurnitureKind, (heap: Heap, b: Furniture, x: number, z: nu
       heap.box(long ? around(x, z, 0.15, 0.42) : around(x, z, 0.42, 0.15), 0.95, 0.22 + ((i * 7) % 5) * 0.03, BOOKS[(i * 5) % BOOKS.length]!);
     }
   },
-  diningTable(heap, b, x, z) {
+  diningTable(heap, b, x, z, light) {
     heap.box(inset(b, 0.3), 0, 0.6, DARK_WOOD);
     heap.box(b, 0.6, 0.12, WOOD);
     heap.box(around(x, z, 2.9, 0.42), 0.72, 0.02, 0xd8cfe8);
@@ -86,7 +93,7 @@ const FURNISH: Record<FurnitureKind, (heap: Heap, b: Furniture, x: number, z: nu
     }
     for (const side of [-0.45, 0.45]) {
       heap.add(drum, 0xe8c34a, [x + side, 0.86, z], [0.05, 0.28, 0.05]);
-      heap.add(cone, 0xffb84d, [x + side, 1.08, z], [0.06, 0.18, 0.06]);
+      light(x + side, 1, z);
     }
   },
   bathtub(heap, b) {
@@ -124,13 +131,15 @@ const FURNISH: Record<FurnitureKind, (heap: Heap, b: Furniture, x: number, z: nu
     // Its face on top too, for looking down on.
     heap.add(drum, 0xfff4d6, [x, 1.63, z], [0.26, 0.04, 0.26]);
   },
-  planter(heap, b, _x, z) {
+  planter(heap, b, x, z) {
     heap.box(b, 0, 0.45, 0x9a6a42);
     heap.box(inset(b, 0.1), 0.45, 0.02, 0x3c2a1c);
+    const long = b.x1 - b.x0 > b.z1 - b.z0;
     for (let i = 0; i < 5; i++) {
-      const x = b.x0 + 0.3 + i * 0.45;
-      heap.add(ball, 0x58a860, [x, 0.62, z + (i % 2 ? 0.2 : -0.2)], [0.2, 0.22, 0.2]);
-      heap.add(ball, [0xff8fb8, 0xffe066, 0xb79bff][i % 3]!, [x, 0.86, z + (i % 2 ? 0.2 : -0.2)], [0.12, 0.1, 0.12]);
+      const [along, side] = [(i - 2) * 0.45, i % 2 ? 0.2 : -0.2];
+      const [px, pz] = long ? [x + along, z + side] : [x + side, z + along];
+      heap.add(ball, 0x58a860, [px, 0.62, pz], [0.2, 0.22, 0.2]);
+      heap.add(ball, [0xff8fb8, 0xffe066, 0xb79bff][i % 3]!, [px, 0.86, pz], [0.12, 0.1, 0.12]);
     }
   },
   island(heap, b, x, z) {
@@ -157,20 +166,76 @@ const FURNISH: Record<FurnitureKind, (heap: Heap, b: Furniture, x: number, z: nu
     [0xe05050, 0x4f8fe0, 0xffd23d].forEach((color, i) => heap.box(around(x - 0.62 + i * 0.6, z, 0.5, 0.28), 0.5, 0.26, color));
     heap.add(drum, 0x222222, [x - 0.76, 0.86, z], [0.07, 0.22, 0.07]);
   },
+  sofa(heap, b, x, z) {
+    const plush = 0xa8466a;
+    heap.box(b, 0, 0.42, plush);
+    heap.box({ ...b, z0: b.z1 - 0.24 }, 0.42, 0.42, 0x933a5b);
+    for (const [x0, x1] of [[b.x0, b.x0 + 0.24], [b.x1 - 0.24, b.x1]] as const) heap.box({ ...b, x0, x1 }, 0.42, 0.22, 0x933a5b);
+    heap.box({ x0: b.x0 + 0.28, x1: x - 0.03, z0: b.z0 + 0.04, z1: b.z1 - 0.26 }, 0.42, 0.1, 0xc05d82);
+    heap.box({ x0: x + 0.03, x1: b.x1 - 0.28, z0: b.z0 + 0.04, z1: b.z1 - 0.26 }, 0.42, 0.1, 0xc05d82);
+    heap.add(ball, 0xffd23d, [b.x0 + 0.5, 0.66, z], [0.17, 0.17, 0.12]);
+  },
+  poolTable(heap, b, x, z) {
+    heap.box(inset(b, 0.12), 0, 0.5, DARK_WOOD);
+    heap.box(b, 0.5, 0.16, WOOD);
+    heap.box(inset(b, 0.1), 0.66, 0.02, 0x2f9a63);
+    for (const cx of [b.x0 + 0.1, x, b.x1 - 0.1]) for (const cz of [b.z0 + 0.1, b.z1 - 0.1]) heap.add(drum, 0x15131f, [cx, 0.68, cz], [0.08, 0.03, 0.08]);
+    [0xffffff, 0xe0453f, 0xffd23d, 0x4f8fe0, 0xff9a3d].forEach((color, i) =>
+      heap.add(ball, color, [x - 0.5 + i * 0.26, 0.74, z + (i % 2 ? 0.14 : -0.1)], [0.07, 0.07, 0.07]));
+  },
+  fountain(heap, b, x, z) {
+    const [rx, rz] = [(b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2];
+    heap.add(drum, 0x9aa3c8, [x, 0.22, z], [rx, 0.44, rz]);
+    heap.add(drum, 0x6fd0f0, [x, 0.45, z], [rx - 0.14, 0.03, rz - 0.14]);
+    heap.add(drum, 0x9aa3c8, [x, 0.6, z], [0.14, 0.7, 0.14]);
+    heap.add(drum, 0xb4bcdc, [x, 0.95, z], [0.42, 0.09, 0.42]);
+    heap.add(drum, 0x9fe4fa, [x, 1, z], [0.35, 0.03, 0.35]);
+    heap.add(ball, 0xd9f6ff, [x, 1.12, z], [0.12, 0.2, 0.12]);
+  },
+  organ(heap, b, x, z) {
+    heap.box(b, 0, 0.75, DARK_WOOD);
+    heap.box({ ...b, x1: b.x0 + 0.34 }, 0.75, 0.04, 0xf6f0ff);
+    for (let i = 0; i < 9; i++) heap.box(around(b.x0 + 0.12, z + (i - 4) * 0.22, 0.2, 0.08), 0.79, 0.02, 0x15131f);
+    // Tall pipes in the middle, and shorter ones out to the sides.
+    for (let i = 0; i < 9; i++) heap.add(drum, i % 2 ? 0xd9ae45 : 0xf2c95e, [x + 0.22, 0.75 + (1.15 - Math.abs(i - 4) * 0.15) / 2, z + (i - 4) * 0.25], [0.11, 1.15 - Math.abs(i - 4) * 0.15, 0.11]);
+  },
+  armor(heap, b, x, z) {
+    const steel = 0xaab4d4;
+    heap.box(b, 0, 0.16, 0x4a4468);
+    for (const side of [-0.11, 0.11]) heap.add(drum, 0x8d97b8, [x + side, 0.42, z], [0.09, 0.54, 0.09]);
+    heap.add(ball, steel, [x, 0.92, z], [0.26, 0.3, 0.2]);
+    for (const side of [-0.3, 0.3]) heap.add(ball, 0x8d97b8, [x + side, 1.02, z], [0.12, 0.13, 0.12]);
+    heap.add(ball, steel, [x, 1.36, z], [0.17, 0.2, 0.17]);
+    heap.box(around(x, z + 0.15, 0.22, 0.06), 1.35, 0.05, 0x15131f);
+    heap.add(cone, 0xe0453f, [x, 1.64, z - 0.02], [0.07, 0.24, 0.12]);
+  },
+  telescope(heap, _b, x, z) {
+    for (const turn of [0, 1, 2]) {
+      const a = (turn * Math.PI * 2) / 3;
+      heap.add(drum, DARK_WOOD, [x + Math.sin(a) * 0.17, 0.4, z + Math.cos(a) * 0.17], [0.04, 0.86, 0.04], [Math.cos(a) * -0.4, 0, Math.sin(a) * 0.4]);
+    }
+    heap.add(drum, 0xf2c23e, [x, 1, z - 0.06], [0.14, 1, 0.14], [-0.95, 0, 0]);
+    heap.add(drum, 0x4f8fe0, [x, 1.31, z - 0.49], [0.18, 0.14, 0.18], [-0.95, 0, 0]);
+  },
+  pillar(heap, b, x, z) {
+    heap.box(b, 0, 0.18, 0x9a90bd);
+    heap.add(drum, 0xb9b0d8, [x, 0.75, z], [0.25, 1.2, 0.25]);
+    heap.box(inset(b, 0.04), 1.32, 0.16, 0xcfc7ea);
+  },
 };
 
-/** Rugs, just for looks. */
-function drawRugs(heap: Heap) {
-  heap.box(around(0, 0, 4.6, 2.9), 0, 0.02, 0x8c2f3f);
-  heap.box(around(0, 0, 4.2, 2.5), 0, 0.03, 0xa83d4d);
-  heap.add(drum, 0xb8925a, [8, 0.01, 0.2], [2.1, 0.03, 2.1]);
-  heap.add(drum, 0x3f6f9a, [9.6, 0.01, 6.6], [1.1, 0.03, 1.1]);
-  heap.box(around(-7.6, -6.6, 2.6, 1.3), 0, 0.02, 0x37604f);
+/** Rugs, just for looks. Later ones lie on top of earlier ones. */
+function drawRugs(heap: Heap, { rugs }: Mansion) {
+  rugs.forEach(({ x, z, wide, deep, color, round }, i) => {
+    const high = 0.018 + i * 0.002;
+    if (round) heap.add(drum, color, [x, high / 2, z], [wide / 2, high, deep / 2]);
+    else heap.box(around(x, z, wide, deep), 0, high, color);
+  });
 }
 
 /** Two walls each for the far side, seen straight on and from the side: tall at the back and low everywhere else. */
-function drawOutside(material: THREE.Material) {
-  const [x, z, t] = [HALF_X, HALF_Z, WALL_THICK];
+function drawOutside(material: THREE.Material, mansion: Mansion) {
+  const [x, z, t] = [mansion.half.x, mansion.half.z, WALL_THICK];
   const OUT = 0x7d6f9c;
   const TOP = 0xa294c4;
   const back: Block = { x0: -x - t, x1: x + t, z0: -z - t, z1: -z };
@@ -183,8 +248,8 @@ function drawOutside(material: THREE.Material) {
     if (tall) {
       // Windows with the moon coming in, between the front doors.
       const wide = b.x1 - b.x0 > b.z1 - b.z0;
-      for (const along of wide ? [-11, -6, -2.5, 2.5, 6, 11] : [-7, -4.4, 4.4, 7]) {
-        const frame = wide ? around(along, b.z1, 1.3, 0.1) : around(b.x1, along, 0.1, 1.3);
+      for (const along of windowsOf(mansion, !wide)) {
+        const frame = wide ? around(along, b.z1, WINDOW_WIDE, 0.1) : around(b.x1, along, 0.1, WINDOW_WIDE);
         const glass = wide ? around(along, b.z1 + 0.03, 1.06, 0.1) : around(b.x1 + 0.03, along, 0.1, 1.06);
         heap.box(frame, 0.75, 1.1, 0x4a3a66);
         heap.box(glass, 0.86, 0.88, 0xbfd8ff);
@@ -198,7 +263,8 @@ function drawOutside(material: THREE.Material) {
 
 export interface DoorOwner { door: number; color: string; mine: boolean }
 
-export function createWorld(scene: THREE.Scene) {
+export function createWorld(scene: THREE.Scene, mansion: Mansion) {
+  const { half, rooms, walls, furniture, doors } = mansion;
   scene.background = new THREE.Color(0x0d1230);
   const material = dimmable(new THREE.MeshLambertMaterial({ vertexColors: true }));
 
@@ -207,11 +273,11 @@ export function createWorld(scene: THREE.Scene) {
   const heap = new Heap();
   // The garden.
   heap.box(around(0, 0, 200), -0.6, 0.4, 0x141f38);
-  heap.box(around(0, 0, HALF_X * 2 + 2.2, HALF_Z * 2 + 2.2), -0.25, 0.1, 0x1d2c4a);
+  heap.box(around(0, 0, half.x * 2 + 2.2, half.z * 2 + 2.2), -0.25, 0.1, 0x1d2c4a);
   for (const room of rooms) {
     const [a, b] = FLOORS[room.id];
     // Tiles are square, and everything else has boards.
-    const tiled = room.id === 'hall' || room.id === 'kitchen' || room.id === 'bathroom';
+    const tiled = !isWood(room.id);
     const across = Math.round((room.x1 - room.x0) / (tiled ? 1.1 : 50));
     const down = Math.round((room.z1 - room.z0) / (tiled ? 1.1 : 0.7));
     const [cols, rows] = [Math.max(1, across), Math.max(1, down)];
@@ -222,21 +288,28 @@ export function createWorld(scene: THREE.Scene) {
       }
     }
   }
-  drawRugs(heap);
+  drawRugs(heap, mansion);
   for (const wall of walls) {
     heap.box(wall, 0, WALL_HEIGHT, 0x85769f);
     heap.box({ x0: wall.x0 - 0.03, x1: wall.x1 + 0.03, z0: wall.z0 - 0.03, z1: wall.z1 + 0.03 }, WALL_HEIGHT, 0.06, 0xb6a8d8);
   }
   for (const [b, out] of [
-    [{ x0: -HALF_X - WALL_THICK, x1: HALF_X + WALL_THICK, z0: HALF_Z, z1: HALF_Z + WALL_THICK }, 0x7d6f9c],
-    [{ x0: HALF_X, x1: HALF_X + WALL_THICK, z0: -HALF_Z - WALL_THICK, z1: HALF_Z + WALL_THICK }, 0x7d6f9c],
+    [{ x0: -half.x - WALL_THICK, x1: half.x + WALL_THICK, z0: half.z, z1: half.z + WALL_THICK }, 0x7d6f9c],
+    [{ x0: half.x, x1: half.x + WALL_THICK, z0: -half.z - WALL_THICK, z1: half.z + WALL_THICK }, 0x7d6f9c],
   ] as const) {
     heap.box(b, 0, WALL_HEIGHT, out);
     heap.box(b, WALL_HEIGHT, 0.07, 0xa294c4);
   }
-  for (const f of furniture) FURNISH[f.kind](heap, f, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2);
+  const flames: Flame[] = [];
+  for (const f of furniture) FURNISH[f.kind](heap, f, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2, (x, y, z) => flames.push({ x, y, z, glow: 1.3 }));
+  // A candle on the wall each side of every doorway.
+  for (const { x, z } of mansion.doorposts) {
+    heap.add(drum, 0xc99a28, [x, WALL_HEIGHT + 0.08, z], [0.11, 0.04, 0.11]);
+    heap.add(drum, 0xf6f0ff, [x, WALL_HEIGHT + 0.18, z], [0.055, 0.2, 0.055]);
+    flames.push({ x, z, y: WALL_HEIGHT + 0.27, glow: 1.15 });
+  }
   scene.add(heap.build(material));
-  const outside = drawOutside(material);
+  const outside = drawOutside(material, mansion);
   scene.add(...Object.values(outside));
 
   // --- The front doors ---
@@ -255,6 +328,10 @@ export function createWorld(scene: THREE.Scene) {
   let mine: { ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; beam: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> } | null = null;
 
   // --- Moonlight and lamplight ---
+
+  const candles = createCandles(scene, flames);
+  const moonBack = createMoonlight(scene, mansion, false);
+  const moonLeft = createMoonlight(scene, mansion, true);
 
   scene.add(new THREE.HemisphereLight(0xcfd4ff, 0x6a5a80, 2.1));
   const moon = new THREE.DirectionalLight(0xdfe6ff, 1.5);
@@ -291,13 +368,21 @@ export function createWorld(scene: THREE.Scene) {
       outside.backLow.visible = side;
       outside.leftTall.visible = side;
       outside.leftLow.visible = !side;
+      moonBack.light.visible = !side;
+      moonLeft.light.visible = side;
       doors.forEach((d, i) => {
-        const far = side ? d.wall.x === -HALF_X : d.wall.z === -HALF_Z;
+        const far = side ? d.wall.x === -half.x : d.wall.z === -half.z;
         const tall = far ? 1.75 : WALL_HEIGHT + 0.16;
         const { panel } = frames[i]!;
         panel.scale.set(1.5, tall, WALL_THICK * 2 + 0.14);
         panel.position.y = tall / 2;
       });
+    },
+    /** Candles flicker, and clouds go over the moon. */
+    flicker(time: number) {
+      candles.update(time);
+      moonBack.update(time);
+      moonLeft.update(time);
     },
     /** Your own door lights up when you've something to bring to it. */
     showHome(carrying: boolean, time: number) {

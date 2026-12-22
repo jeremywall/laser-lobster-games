@@ -35,6 +35,19 @@
   background: repeating-linear-gradient(#ffffff14 0 2px, transparent 2px 7px), #3b4fd23d; background-size: 100% 210px;
   animation: yg-roll 0.5s linear infinite;
 }
+/* A big old clock face, with its hands spinning back. */
+.yg-rewind-clock {
+  position: absolute; inset: 56% auto auto 50%; translate: -50% -50%; width: min(46vmin, 300px); aspect-ratio: 1; border-radius: 50%; box-sizing: border-box;
+  border: 6px solid #ffe89acc; background: radial-gradient(#ffe89a 0 5%, #17123380 5.5%); opacity: 0.62;
+}
+.yg-rewind-clock::before {
+  /* A mark for each hour. */
+  content: ''; position: absolute; inset: 5%; border-radius: 50%; background: repeating-conic-gradient(from -2deg, #ffe89a 0 4deg, transparent 4deg 30deg);
+  mask: radial-gradient(transparent 0 58%, #000 58.5%);
+}
+.yg-hand { position: absolute; inset: auto auto 50% 50%; width: 6px; translate: -50% 0; border-radius: 6px; background: #ffe89a; transform-origin: bottom; }
+.yg-hand.is-hour { height: 23%; rotate: var(--hour, 0turn); }
+.yg-hand.is-minute { height: 37%; rotate: var(--minute, 0turn); }
 @keyframes yg-roll { to { background-position: 0 -210px; } }
 @media (prefers-reduced-motion: reduce) { .yg-rewind { animation: none; } }
 
@@ -44,6 +57,7 @@
 }
 .yg-banner-title { font-size: clamp(1.9rem, 7vmin, 4rem); line-height: 1.1; }
 .yg-banner-note { font-size: clamp(1.1rem, 4vmin, 2.1rem); line-height: 1.2; color: #ffe89a; }
+.yg-banner.is-replay { inset-block-start: 15%; }
 .yg-banner.is-counting .yg-banner-title { font-size: clamp(4rem, 17vmin, 9rem); line-height: 1; }
 
 .yg-board {

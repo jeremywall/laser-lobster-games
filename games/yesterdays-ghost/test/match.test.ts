@@ -6,14 +6,15 @@ import { DOWN, momentAt, pack, RunPost, unpack } from '../src/ghosts.ts';
 import type { Run } from '../src/ghosts.ts';
 import type { Spot } from '../src/house.ts';
 import { manifest } from '../src/manifest.ts';
-import { mansions } from '../src/mansions.ts';
+import { MANSION_IDS, mansions, SMALL } from '../src/mansions.ts';
 import { Match } from '../src/match.ts';
 import type { MatchOptions } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import { DT, roundsFor, TICK_MS } from '../src/shared.ts';
+import type { State } from '../src/shared.ts';
 import {
   CARRY_MOST, CARRY_SLOWS, DASH_REACH, DASH_SECONDS, DASH_SPEED, DASH_WAIT, DOWN_SECONDS, DROP_WAIT, FIRST_READY_SECONDS, HARMLESS_SECONDS, OVER_SECONDS,
-  READY_SECONDS, REWIND_SECONDS, ROUND_SECONDS, SAFE_SECONDS, SCORES_SECONDS, WALK_SPEED,
+  READY_SECONDS, REPLAY_SECONDS, REWIND_SECONDS, ROUND_SECONDS, SAFE_SECONDS, SCORES_SECONDS, WALK_SPEED,
 } from '../src/tuning.ts';
 
 const { doors } = mansions.creaky;
@@ -457,10 +458,36 @@ test('sounds go with what happens', () => {
   run(match, HARMLESS_SECONDS);
   put(match, 'a', FLOOR);
   while (of(match, 'a').downs === 0) run(match, DT);
-  assert.deepEqual(cues(), ['down']);
+  assert.deepEqual(cues(), ['down', 'giggle'], 'the ghost thinks it’s funny');
   match.ghosts = [];
   until(match, 'rewind', 1);
   assert.deepEqual(cues(), ['strike', 'rewind']);
+  until(match, 'ready', 2);
+  cues();
+  run(match, READY_SECONDS);
+  assert.deepEqual(cues(), ['go', 'giggle'], 'and they’re off');
+});
+
+test('the final screen gets every run of the game, the last round’s too', () => {
+  const match = start(['a', 'b'], { rounds: 3 });
+  until(match, 'play', 3);
+  assert.equal(match.view().runs, 4);
+  until(match, 'over', 3);
+  assert.equal(match.view().runs, 6);
+  assert.deepEqual(match.finishedRuns.map((r) => r.round), [1, 1, 2, 2, 3, 3]);
+  assert.ok(OVER_SECONDS > REPLAY_SECONDS);
+});
+
+test('the server can always use one mansion, for testing', () => {
+  const mansionWith = (testOptions: Record<string, string>) => {
+    const players: Player[] = ['a', 'b'].map((id) => ({ id, name: id, color: '#fff' }));
+    const ctx = { players, hostId: 'a', testOptions, options: {}, sync() {}, finish() {}, after: () => () => {}, every: () => () => {} } satisfies GameContext;
+    return (game.create(ctx).view('a') as State).mansion;
+  };
+  assert.equal(mansionWith({ mansion: 'midnight' }), 'midnight');
+  assert.ok(SMALL.includes(mansionWith({ mansion: 'any' })));
+  const [option] = manifest.testOptions!;
+  assert.deepEqual(option!.choices.slice(1).map((c) => c.value), MANSION_IDS);
 });
 
 test('the server sends everyone the paths, and ignores nonsense', () => {

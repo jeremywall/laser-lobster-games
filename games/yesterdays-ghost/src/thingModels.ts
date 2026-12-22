@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { dimmable } from './dark.ts';
-import { bookcases, gates, VAULT, vaultWalls } from './house.ts';
+import { awayFrom } from './house.ts';
+import type { Mansion, Spot } from './house.ts';
 import type { HouseView } from './shared.ts';
-import { CHANDELIER_LANDS, isGoing, LASTS, plates, things, TRAP_OPENS } from './things.ts';
+import { CHANDELIER_LANDS, isGoing, LASTS, TRAP_OPENS } from './things.ts';
 import type { Thing } from './things.ts';
 import { CHANDELIER_REACH } from './tuning.ts';
 import { around, ball, BOOKS, cone, cube, DARK_WOOD, drum, Heap, WOOD } from './world.ts';
@@ -31,7 +32,8 @@ const ease = (from: number, to: number, speed: number, dt: number) => from + (to
 /** `ticks` is how long ago something was set off, or a negative number if it hasn't been. */
 interface Moving { show(ticks: number, dt: number, time: number): void }
 
-export function createThings(scene: THREE.Scene) {
+export function createThings(scene: THREE.Scene, mansion: Mansion) {
+  const { bookcases, gates, passages, plates, things, vault, vaultTurned, vaultWalls, walls } = mansion;
   const material = dimmable(new THREE.MeshLambertMaterial({ vertexColors: true }));
   /** Everything that never moves. */
   const still = new Heap();
@@ -51,21 +53,23 @@ export function createThings(scene: THREE.Scene) {
 
   // --- The vault ---
 
-  still.box(VAULT, 0, 0.04, 0x2a2350);
-  still.box({ x0: VAULT.x0 + 0.3, x1: VAULT.x1 - 0.3, z0: VAULT.z0 + 0.3, z1: VAULT.z1 - 0.3 }, 0.04, 0.01, 0x453a86);
+  still.box(vault, 0, 0.04, 0x2a2350);
+  still.box({ x0: vault.x0 + 0.3, x1: vault.x1 - 0.3, z0: vault.z0 + 0.3, z1: vault.z1 - 0.3 }, 0.04, 0.01, 0x453a86);
   for (const wall of vaultWalls) {
     still.box(wall, 0, 1, STEEL);
     still.box({ x0: wall.x0 - 0.04, x1: wall.x1 + 0.04, z0: wall.z0 - 0.04, z1: wall.z1 + 0.04 }, 1, 0.09, GOLD);
   }
   const bars = gates.map((gate) => {
     const heap = new Heap();
-    const z = (gate.z0 + gate.z1) / 2;
-    for (let i = 0; i < 7; i++) heap.add(drum, GOLD, [gate.x0 + 0.15 + i * 0.25, 0.5, z], [0.045, 1, 0.045]);
-    for (const y of [0.3, 0.9]) heap.box({ x0: gate.x0, x1: gate.x1, z0: z - 0.04, z1: z + 0.04 }, y, 0.09, 0xc99a28);
+    const wide = Math.max(gate.x1 - gate.x0, gate.z1 - gate.z0);
+    for (let i = 0; i < 7; i++) heap.add(drum, GOLD, [-wide / 2 + 0.15 + i * 0.25, 0.5, 0], [0.045, 1, 0.045]);
+    for (const y of [0.3, 0.9]) heap.box(around(0, 0, wide, 0.08), y, 0.09, 0xc99a28);
     // The lock.
-    heap.box(around(0, z, 0.34, 0.16), 0.46, 0.34, 0xc99a28);
-    heap.add(ball, 0x2a2350, [0, 0.64, z], [0.06, 0.08, 0.1]);
+    heap.box(around(0, 0, 0.34, 0.16), 0.46, 0.34, 0xc99a28);
+    heap.add(ball, 0x2a2350, [0, 0.64, 0], [0.06, 0.08, 0.1]);
     const made = heap.build(material);
+    made.position.set((gate.x0 + gate.x1) / 2, 0, (gate.z0 + gate.z1) / 2);
+    made.rotation.y = vaultTurned ? Math.PI / 2 : 0;
     scene.add(made);
     return made;
   });
@@ -75,18 +79,20 @@ export function createThings(scene: THREE.Scene) {
 
   const green = new THREE.Color(GREEN);
   const plateModels = plates.map((plate) => {
-    const side = Math.sign(plate.x);
     const lit = lamp(GOLD, 0.25);
     still.add(drum, 0x2a2350, [plate.x, 0.02, plate.z], [0.86, 0.05, 0.86]);
     const slab = mesh(scene, drum, lit, [plate.x, 0.08, plate.z], [0.7, 0.1, 0.7]);
     const mark = mesh(slab, drum, lamp(0x2a2350, 0), [0, 0.51, 0], [0.62, 0.02, 0.62]);
     mesh(mark, drum, lit, [0, 0.5, 0], [0.78, 1, 0.78]);
-    const bend = 1.25 * side;
-    for (const b of [
-      { x0: Math.min(bend, plate.x), x1: Math.max(bend, plate.x), z0: plate.z - 0.05, z1: plate.z + 0.05 },
-      { x0: bend - 0.05, x1: bend + 0.05, z0: Math.min(plate.z, Math.sign(plate.z) * VAULT.z1), z1: Math.max(plate.z, Math.sign(plate.z) * VAULT.z1) },
-    ]) mesh(scene, cube, lit, [(b.x0 + b.x1) / 2, 0.03, (b.z0 + b.z1) / 2], [b.x1 - b.x0, 0.03, b.z1 - b.z0]);
-    for (const z of [VAULT.z0 + 0.1, VAULT.z1 - 0.1]) mesh(scene, ball, lit, [(VAULT.x1 - 0.1) * side, 1.2, z], [0.15, 0.15, 0.15]);
+    plate.line.slice(1).forEach((to, i) => {
+      const from = plate.line[i]!;
+      mesh(scene, cube, lit, [(from.x + to.x) / 2, 0.035, (from.z + to.z) / 2], [Math.abs(to.x - from.x) + 0.1, 0.03, Math.abs(to.z - from.z) + 0.1]);
+    });
+    // Its two lamps are on the corners of the vault on its own side.
+    for (const end of [-1, 1]) {
+      const at = [(vault.x1 - 0.1) * (vaultTurned ? end : Math.sign(plate.x)), 1.2, (vault.z1 - 0.1) * (vaultTurned ? Math.sign(plate.z) : end)] as const;
+      mesh(scene, ball, lit, [...at], [0.15, 0.15, 0.15]);
+    }
     let press = 0;
     return (held: boolean, dt: number) => {
       press = ease(press, held ? 1 : 0, 18, dt);
@@ -97,6 +103,12 @@ export function createThings(scene: THREE.Scene) {
   });
 
   // --- Things to set off ---
+
+  /** Which way the nearest wall is, for something that stands against it. */
+  const wallWay = (at: Spot): Spot =>
+    [{ x: 1, z: 0 }, { x: -1, z: 0 }, { x: 0, z: 1 }, { x: 0, z: -1 }].map((way) => ({
+      way, far: Math.min(...walls.map((w) => awayFrom({ x: at.x + way.x * 0.3, z: at.z + way.z * 0.3 }, w))),
+    })).reduce((best, next) => (next.far < best.far ? next : best)).way;
 
   const make: { [K in Thing['kind']]: (thing: Extract<Thing, { kind: K }>, n: number) => Moving } = {
     trapdoor(thing, n) {
@@ -145,11 +157,12 @@ export function createThings(scene: THREE.Scene) {
       const danger = mesh(scene, new THREE.CircleGeometry(CHANDELIER_REACH, 40).rotateX(-Math.PI / 2), glass(0xff4a3d, 0), [at.x, 0.052, at.z], [1, 1, 1]);
       spot.renderOrder = danger.renderOrder = 1;
       // The rope, on a hook by the wall.
-      const back = Math.sign(thing.z) * 0.22;
-      still.add(drum, 0xb07a48, [thing.x + 0.3, 1.15, thing.z + back], [0.08, 2.3, 0.08]);
-      still.box({ x0: thing.x - 0.1, x1: thing.x + 0.38, z0: thing.z + back - 0.06, z1: thing.z + back + 0.06 }, 2.24, 0.12, 0xb07a48);
-      still.add(drum, DARK_WOOD, [thing.x + 0.3, 0.04, thing.z + back], [0.24, 0.08, 0.24]);
-      const rope = group(thing.x, 0.25, thing.z + back);
+      const back = wallWay(thing);
+      const [x, z] = [thing.x + back.x * 0.22, thing.z + back.z * 0.22];
+      still.add(drum, 0xb07a48, [x + 0.3, 1.15, z], [0.08, 2.3, 0.08]);
+      still.box({ x0: x - 0.1, x1: x + 0.38, z0: z - 0.06, z1: z + 0.06 }, 2.24, 0.12, 0xb07a48);
+      still.add(drum, DARK_WOOD, [x + 0.3, 0.04, z], [0.24, 0.08, 0.24]);
+      const rope = group(x, 0.25, z);
       mesh(rope, drum, lamp(0xd9b98a, 0.15), [0, 1.6, 0], [0.055, 0.9, 0.055]);
       mesh(rope, cone, lamp(0xe0453f, 0.35), [0, 1, 0], [0.24, 0.5, 0.24]);
       mesh(rope, ball, lamp(GOLD, 0.3), [0, 1.24, 0], [0.14, 0.14, 0.14]);
@@ -165,7 +178,10 @@ export function createThings(scene: THREE.Scene) {
       for (const [cx, cz] of candles) metal.add(drum, 0xf6f0ff, [cx, 0.17, cz], [0.06, 0.24, 0.06]);
       hanging.add(metal.build(material));
       const flame = new THREE.MeshBasicMaterial({ color: 0xffc95a });
-      const flames = candles.map(([cx, cz]) => mesh(hanging, ball, flame, [cx, 0.38, cz], [0.07, 0.13, 0.07]));
+      // All its flames are one shape, which flickers together.
+      const fire = new Heap();
+      for (const [cx, cz] of candles) fire.add(ball, 0xffffff, [cx, 0, cz], [0.07, 0.13, 0.07]);
+      const flames = mesh(hanging, fire.shape(), flame, [0, 0.38, 0], [1, 1, 1]);
       let pulled = 0;
       return {
         show(ticks, dt, time) {
@@ -178,10 +194,8 @@ export function createThings(scene: THREE.Scene) {
           hanging.position.y = HANGS + (LANDED - HANGS) * low;
           const shake = warning ? Math.sin(time * 55) * 0.07 : 0;
           hanging.rotation.set(low >= 0.99 ? 0.1 : shake, 0, low >= 0.99 ? -0.08 : Math.sin(time * 1.2) * 0.03 + shake);
-          for (const f of flames) {
-            f.visible = low === 0;
-            f.scale.y = 0.13 + Math.sin(time * 14 + f.position.x * 9) * 0.02;
-          }
+          flames.visible = low === 0;
+          flames.scale.y = 1 + Math.sin(time * 14 + at.x) * 0.1 + Math.sin(time * 9.3) * 0.12;
           danger.material.opacity = warning ? 0.35 + Math.sin(time * 26) * 0.2 : 0;
           danger.visible = warning;
         },
@@ -190,11 +204,11 @@ export function createThings(scene: THREE.Scene) {
 
     passage(thing) {
       const b = bookcases[thing.passage]!;
-      const long = b.x1 - b.x0;
-      const deep = b.z1 - b.z0;
-      // Hinged at its outer end, and swinging into the corner room.
+      const { upright } = passages[thing.passage]!;
+      const [long, deep] = upright ? [b.z1 - b.z0, b.x1 - b.x0] : [b.x1 - b.x0, b.z1 - b.z0];
+      // Hinged at one end, and swinging into the room it's hidden from. The second is the first, turned halfway round.
       const whole = group((b.x0 + b.x1) / 2, 0, (b.z0 + b.z1) / 2);
-      whole.rotation.y = thing.passage ? Math.PI : 0;
+      whole.rotation.y = (thing.passage ? Math.PI : 0) + (upright ? Math.PI / 2 : 0);
       const hinge = group(-long / 2, 0, 0, whole);
       const heap = new Heap();
       heap.box({ x0: 0, x1: long, z0: -deep / 2, z1: deep / 2 }, 0, 0.12, WOOD);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { doors, HALF_X, HALF_Z } from './house.ts';
+import type { Mansion } from './house.ts';
 
 /**
  * The camera: high above, tilted, and never moving during play. It's placed so the whole house fits
@@ -18,19 +18,19 @@ const EDGE = 0.6;
 export const FAR_WALL = 2.1;
 
 const corners = (x: number, y: number, z: number) => [-1, 1].flatMap((sx) => [-1, 1].map((sz) => new THREE.Vector3(sx * x, y, sz * z)));
-/** Everything that has to be on screen. */
-const mustSee = [
-  ...corners(HALF_X + EDGE, 0, HALF_Z + EDGE),
-  // People standing at the edges.
-  ...doors.map((d) => new THREE.Vector3(d.x, 2.6, d.z)),
-];
-const farWall = (side: boolean) => [-1, 1].map((s) =>
-  (side ? new THREE.Vector3(-HALF_X, FAR_WALL, s * HALF_Z) : new THREE.Vector3(s * HALF_X, FAR_WALL, -HALF_Z)));
 
 /** Pixels to keep clear at each edge of the screen. */
 export interface Insets { top: number; right: number; bottom: number; left: number }
 
-export function createView() {
+export function createView({ half, doors }: Mansion) {
+  /** Everything that has to be on screen. */
+  const mustSee = [
+    ...corners(half.x + EDGE, 0, half.z + EDGE),
+    // People standing at the edges.
+    ...doors.map((d) => new THREE.Vector3(d.x, 2.6, d.z)),
+  ];
+  const farWall = (left: boolean) => [-1, 1].map((s) =>
+    (left ? new THREE.Vector3(-half.x, FAR_WALL, s * half.z) : new THREE.Vector3(s * half.x, FAR_WALL, -half.z)));
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 200);
   const at = new THREE.Vector3();
   /** Looking from the side. */

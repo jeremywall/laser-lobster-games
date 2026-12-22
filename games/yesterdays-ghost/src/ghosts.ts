@@ -1,7 +1,8 @@
 import { angleTo } from './house.ts';
-import type { Spot } from './house.ts';
+import type { Mansion, Spot } from './house.ts';
 import { DT } from './shared.ts';
-import type { PackedRun, Use } from './shared.ts';
+import type { HouseView, PackedRun, Use } from './shared.ts';
+import { isOnPlate, LASTS, quiet } from './things.ts';
 import { CROWD_GHOSTS, STILL_SPEED } from './tuning.ts';
 
 /**
@@ -64,6 +65,20 @@ export function ghostsFor(runs: readonly Run[], round: number, crowded: boolean)
   const earlier = runs.filter((r) => r.round < round);
   if (!crowded) return earlier;
   return earlier.filter((r) => earlier.filter((o) => o.owner === r.owner && o.id > r.id).length < CROWD_GHOSTS);
+}
+
+/** What the house would be doing at a tick, if these runs were the only people in it. For the replay at the end. */
+export function houseDuring(mansion: Mansion, runs: readonly Run[], tick: number): HouseView {
+  const house = quiet(mansion);
+  for (const [at, i] of runs.flatMap((r) => r.uses)) {
+    const ticks = tick - at;
+    // While it's going off, setting it off again does nothing, so the oldest one counts.
+    if (ticks >= 0 && ticks < LASTS[mansion.things[i]!.kind]) house.things[i] = Math.max(house.things[i]!, ticks);
+  }
+  const people = runs.flatMap((r) => momentAt(r, tick) ?? []);
+  house.plates = mansion.plates.map((plate) => people.some((at) => isOnPlate(at, plate)));
+  house.vault = house.plates.every(Boolean);
+  return house;
 }
 
 // --- Sending them to browsers ---
