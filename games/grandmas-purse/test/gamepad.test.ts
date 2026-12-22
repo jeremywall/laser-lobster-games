@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUTTON, DEADZONE, HOP_BUTTONS, isActive, newPress, readPads, SHOVE_BUTTONS } from '../src/gamepad.ts';
+import { BUTTON, DEADZONE, HOP_BUTTONS, isActive, newPress, readPads, SHOVE_BUTTONS, TRICK_BUTTONS } from '../src/gamepad.ts';
 import type { PadLike } from '../src/gamepad.ts';
 
 function pad(axes: number[] = [0, 0, 0, 0], pressed: number[] = [], values: Record<number, number> = {}): PadLike {
@@ -40,7 +40,7 @@ test('pushes add up across the stick, the d-pad and several controllers, capped 
   assert.ok(both.down.has(BUTTON.cross));
 });
 
-test('✕ hops, and R2 or R1 shoves, once per press', () => {
+test('✕ hops, R2 or R1 shoves, and □ does your trick, once per press', () => {
   assert.equal(newPress(HOP_BUTTONS, down(), down(BUTTON.cross)), true);
   assert.equal(newPress(HOP_BUTTONS, down(BUTTON.cross), down(BUTTON.cross)), false);
   for (const button of [BUTTON.r2, BUTTON.r1]) {
@@ -48,8 +48,11 @@ test('✕ hops, and R2 or R1 shoves, once per press', () => {
     assert.equal(newPress(SHOVE_BUTTONS, down(button), down(button)), false);
     assert.equal(newPress(HOP_BUTTONS, down(), down(button)), false);
   }
-  for (const button of [BUTTON.circle, BUTTON.square, BUTTON.triangle, BUTTON.l1, BUTTON.l2]) {
-    assert.equal(newPress([...HOP_BUTTONS, ...SHOVE_BUTTONS], down(), down(button)), false);
+  assert.equal(newPress(TRICK_BUTTONS, down(), down(BUTTON.square)), true);
+  assert.equal(newPress(TRICK_BUTTONS, down(BUTTON.square), down(BUTTON.square)), false);
+  assert.equal(newPress([...HOP_BUTTONS, ...SHOVE_BUTTONS], down(), down(BUTTON.square)), false);
+  for (const button of [BUTTON.circle, BUTTON.triangle, BUTTON.l1, BUTTON.l2]) {
+    assert.equal(newPress([...HOP_BUTTONS, ...SHOVE_BUTTONS, ...TRICK_BUTTONS], down(), down(button)), false);
   }
 });
 

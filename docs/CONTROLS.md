@@ -302,14 +302,15 @@ the bottom says what Grab or Use will do there.
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
 is away from the camera, in both the view from above and the cutaway, and the camera never turns. Controller
-pushes add to the keys and the thumb joystick, capped at full speed. Each press is one hop or shove, however
-long it's held.
+pushes add to the keys and the thumb joystick, capped at full speed. Each press is one hop, shove or trick,
+however long it's held. Each item has its own trick, and the Trick button shows its picture.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Move | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
 | Hop | Space | ✕ (A) | Hop button |
 | Shove (the way you’re facing) | F, or click | R2 (RT) or R1 (RB) | Shove button |
+| Do your item’s trick | E | □ (X) | Trick button |
 
 ## Iceberg Sumo
 

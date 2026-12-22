@@ -1,13 +1,14 @@
 /**
- * Game controllers. Copied from Shadow Tag, with a hop and a shove instead of a stomp.
+ * Game controllers. Copied from Shadow Tag, with a hop, a shove and a trick instead of a stomp.
  *
  * - Left stick moves; how far you push sets the speed.
  * - The d-pad moves too, at full speed in eight directions.
  * - ✕ hops.
  * - R2 or R1 shoves.
+ * - □ does your item's trick.
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A,
- * R2 is RT and R1 is RB.
+ * Square is X, R2 is RT and R1 is RB.
  *
  * Everything here works on plain numbers, so the tests can run it without a browser.
  */
@@ -24,9 +25,10 @@ export const BUTTON = {
   up: 12, down: 13, left: 14, right: 15,
 } as const;
 
-/** The buttons that hop, and the ones that shove. */
+/** The buttons that hop, shove and do your trick. */
 export const HOP_BUTTONS: readonly number[] = [BUTTON.cross];
 export const SHOVE_BUTTONS: readonly number[] = [BUTTON.r2, BUTTON.r1];
+export const TRICK_BUTTONS: readonly number[] = [BUTTON.square];
 
 /** The parts of the browser's Gamepad we read. */
 export interface PadLike {

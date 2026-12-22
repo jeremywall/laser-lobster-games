@@ -38,10 +38,10 @@ test('every item can hop onto both pockets, and none can walk straight up', () =
       const [dx, dz] = i === 0 ? [0, -1] : [1, 0];
       const from = i === 0 ? at((pocket.x0 + pocket.x1) / 2, pocket.z1 + 1) : at(pocket.x0 - 1, (pocket.z0 + pocket.z1) / 2);
       const walking = { ...from };
-      for (let t = 0; t < 20; t++) step(walking, dx!, dz!, DT, kind, false);
+      for (let t = 0; t < 20; t++) step(walking, dx!, dz!, DT, kind);
       assert.ok(walking.y < pocket.top - 0.2, `${kind} walked up`);
       hop(walking, kind);
-      for (let t = 0; t < 14; t++) step(walking, dx!, dz!, DT, kind, false);
+      for (let t = 0; t < 14; t++) step(walking, dx!, dz!, DT, kind);
       assert.ok(Math.abs(walking.y - pocket.top) < 0.25, `${kind} is at ${walking.y}, not on the pocket`);
     }
   }
@@ -51,14 +51,14 @@ test('each item moves in its own way, but they all get across the purse in about
   const cross = (kind: ItemKind) => {
     const b = at(-4, 1);
     let t = 0;
-    while (b.x < 4 && t < 10) { step(b, 1, 0, DT, kind, false); t += DT; }
+    while (b.x < 4 && t < 10) { step(b, 1, 0, DT, kind); t += DT; }
     return t;
   };
   const roll = (kind: ItemKind) => {
     const b = at(-2, 1);
-    for (let t = 0; t < 1; t += DT) step(b, 1, 0, DT, kind, false);
+    for (let t = 0; t < 1; t += DT) step(b, 1, 0, DT, kind);
     const { x } = b;
-    for (let t = 0; t < 1; t += DT) step(b, 0, 0, DT, kind, false);
+    for (let t = 0; t < 1; t += DT) step(b, 0, 0, DT, kind);
     return b.x - x;
   };
   const times = KINDS.map(cross);
@@ -68,14 +68,14 @@ test('each item moves in its own way, but they all get across the purse in about
 
 test('items settle toward the middle on a steep slope, and fall off ledges', () => {
   const b = at(-6.4, 0);
-  for (let t = 0; t < 40; t++) step(b, 0, 0, DT, 'coin', false);
+  for (let t = 0; t < 40; t++) step(b, 0, 0, DT, 'coin');
   assert.ok(b.x > -6);
   const [pocket] = POCKETS;
   const c = at((pocket!.x0 + pocket!.x1) / 2, pocket!.z1 - 0.1);
-  step(c, 0, 1, 0.1, 'mint', false);
-  while (c.z < pocket!.z1 + 0.05) step(c, 0, 1, DT, 'mint', false);
+  step(c, 0, 1, 0.1, 'mint');
+  while (c.z < pocket!.z1 + 0.05) step(c, 0, 1, DT, 'mint');
   assert.ok(!onGround(c));
-  for (let t = 0; t < 20; t++) step(c, 0, 0, DT, 'mint', false);
+  for (let t = 0; t < 20; t++) step(c, 0, 0, DT, 'mint');
   assert.ok(onGround(c));
 });
 

@@ -1,16 +1,22 @@
 import { deal } from './deal.ts';
 import type { ItemKind, Trait } from './items.ts';
 import { fits } from './items.ts';
+import { landsOn, layJunk, moveJunk, newJunk, pushJunk } from './junk.ts';
+import type { Junk } from './junk.ts';
 import { BODY_KEYS, hop, keepInside, nudge, onGround, step } from './physics.ts';
 import type { Body } from './physics.ts';
 import { angleTo, groundAt, HAND_SPOTS, STARTS } from './purse.ts';
 import type { Spot } from './purse.ts';
 import { TICK_MS } from './shared.ts';
-import type { HandStage, Phase, State, Status, ViewKind } from './shared.ts';
+import type { HandStage, Phase, State, Status, ViewKind, Zone, ZoneKind } from './shared.ts';
+import { goingFor, isJump, launch, needsGround } from './tricks.ts';
 import {
-  CLUE_TIMES, DIZZY_SECONDS, DROP_SECONDS, EARLY_PRESS, FIRST_POINTS, FIRST_REACH, FIRST_READY_SECONDS, HAND_APART, HAND_REACH, HAND_WANDER,
-  INPUT_LASTS, ITEM_HEIGHT, ITEM_RADIUS, ITEM_STATS, LATER_POINTS, LIFT_SECONDS, MAX_REWIND, OVER_SECONDS, REACHES, READY_SECONDS, ROUND_CHOICES,
-  SCORES_SECONDS, SHADOW_SECONDS, SHOVE_ARC, SHOVE_COUNTS, SHOVE_LIFT, SHOVE_POINTS, SHOVE_REACH, SHOVE_SPEED, SHOVE_WAIT, STAY_POINTS,
+  BLAST_LIFT, BLAST_REACH, BLAST_SPEED, CLOUD_LASTS, CLOUD_SIZE, CLUE_TIMES, DIZZY_SECONDS, DROP_SECONDS, EARLY_PRESS, FIRST_POINTS, FIRST_REACH,
+  FIRST_READY_SECONDS, FREEZE_SECONDS, HAND_APART, HAND_REACH, HAND_WANDER, INK_AHEAD, INK_LASTS, INK_SIZE, INPUT_LASTS, ITEM_HEIGHT, ITEM_RADIUS,
+  ITEM_STATS, JINGLE_REACH, JUNK_COVERS, JUNK_LIFT, JUNK_MOST, JUNK_SHOVED, LATER_POINTS, LIFT_SECONDS, MAX_REWIND, OVER_HAND, OVER_SECONDS, REACHES,
+  READY_SECONDS, ROLL_KNOCK, ROLL_KNOCKS_ABOVE, ROUND_CHOICES, SCORES_SECONDS, SHADOW_SECONDS, SHOVE_ARC, SHOVE_COUNTS, SHOVE_LIFT, SHOVE_POINTS,
+  SHOVE_REACH, SHOVE_SPEED, SHOVE_WAIT, STAY_POINTS, STICK_REACH, STICK_ROPE, STICK_SECONDS, STICK_SNAPS, STREAK_APART, STREAK_LASTS, STREAK_SIZE,
+  TRICK_STATS,
 } from './tuning.ts';
 
 const DT = TICK_MS / 1000;
@@ -19,6 +25,12 @@ const TINY = 1e-6;
 /** How many ticks back a shove can look. */
 const REWIND_TICKS = Math.round(MAX_REWIND / DT);
 const REACH_SECONDS = SHADOW_SECONDS + DROP_SECONDS + LIFT_SECONDS;
+/** What everyone starts a round with. */
+const FRESH = {
+  move: [0, 0] as [number, number], moveUntil: 0, hopPressed: -Infinity, shovePressed: -Infinity, trickPressed: -Infinity, readyAt: 0, dizzyUntil: 0,
+  frozenUntil: 0, trickUntil: 0, trickReadyAt: 0, pulls: null, pullsUntil: 0, hiding: false, peek: 0, drewAt: null, shovedBy: null,
+  shovedAt: -Infinity, gained: 0,
+};
 /** How long a round lasts if every reach is needed. */
 export const PLAY_SECONDS = FIRST_REACH + REACHES * REACH_SECONDS;
 
@@ -35,12 +47,28 @@ export interface Person extends Body {
   /** When they last pressed each button and it hasn't happened yet. */
   hopPressed: number;
   shovePressed: number;
-  /** How many ticks behind the server their screen was when they pressed shove. */
+  trickPressed: number;
+  /** How many ticks behind the server their screen was when they pressed shove, and when they pressed trick. */
   behind: number;
+  trickBehind: number;
   /** When they can shove again. */
   readyAt: number;
   dizzyUntil: number;
-  /** Who last shoved them, and when. */
+  frozenUntil: number;
+  /** When their trick ends, and when they can do it again. */
+  trickUntil: number;
+  trickReadyAt: number;
+  tricks: number;
+  /** Gum: who's stuck to it, and until when. */
+  pulls: string | null;
+  pullsUntil: number;
+  /** Tissues: under one that popped out of the pack. */
+  hiding: boolean;
+  /** Glasses: which of this round's reaches they're peeking at, from 0. */
+  peek: number;
+  /** Lipstick: where it last left a spot of its streak. */
+  drewAt: Spot | null;
+  /** Who last shoved them, or moved them with a trick, and when. */
   shovedBy: string | null;
   shovedAt: number;
   /** Where they were in the last few ticks, newest first, for judging a shove by what the shover saw. */
@@ -90,6 +118,11 @@ export class Match {
   spots: Spot[] = [];
   /** How many right items have been picked this round. */
   picked = 0;
+  /** What tricks have left lying about. */
+  zones: Zone[] = [];
+  junk: Junk[] = [];
+  /** Numbers for the zones and junk, so browsers can tell them apart. */
+  private made = 0;
 
   readonly rounds: number;
   private readonly viewKind: ViewKind;
@@ -101,8 +134,7 @@ export class Match {
     this.random = random;
     this.players = ids.map((id, i): Person => ({
       id, seat: i, kind: 'mint', fitted: 0, status: 'in', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, gone: 0,
-      move: [0, 0], moveUntil: 0, hopPressed: -Infinity, shovePressed: -Infinity, behind: 0, readyAt: 0, dizzyUntil: 0,
-      shovedBy: null, shovedAt: -Infinity, past: [], shoves: 0, hops: 0, shoved: 0, score: 0, gained: 0, seen: 0,
+      ...FRESH, behind: 0, trickBehind: 0, past: [], shoves: 0, hops: 0, shoved: 0, tricks: 0, score: 0, seen: 0,
     }));
     this.startRound();
   }
@@ -129,11 +161,25 @@ export class Match {
     const p = this.find(id);
     if (!p || this.phase !== 'play') return;
     p.shovePressed = this.now;
-    p.behind = Math.min(REWIND_TICKS, Math.max(0, Math.round((this.madeAt - shownAt) / TICK_MS)));
+    p.behind = this.ticksSince(shownAt);
+  }
+
+  /** Asks for their item's trick, the same way. */
+  trick(id: string, shownAt = this.madeAt): void {
+    const p = this.find(id);
+    if (!p || this.phase !== 'play') return;
+    p.trickPressed = this.now;
+    p.trickBehind = this.ticksSince(shownAt);
+  }
+
+  private ticksSince(shownAt: number): number {
+    return Math.min(REWIND_TICKS, Math.max(0, Math.round((this.madeAt - shownAt) / TICK_MS)));
   }
 
   leave(id: string): void {
-    if (!this.find(id)) return;
+    const leaver = this.find(id);
+    if (!leaver) return;
+    this.uncover(leaver);
     this.players = this.players.filter((p) => p.id !== id);
     // The hand carries on, empty.
     if (this.hand?.caught === id) this.hand.caught = null;
@@ -146,6 +192,31 @@ export class Match {
 
   isRight(p: Person): boolean {
     return fits(p.kind, this.clues);
+  }
+
+  /** The clues she's given so far. */
+  given(): Trait[] {
+    return this.phase === 'play' ? this.clues.filter((_, i) => this.now - this.startedAt >= CLUE_TIMES[i]! - TINY) : [];
+  }
+
+  /** Whether their trick is on right now. */
+  tricking(p: Person): boolean {
+    return p.trickUntil > this.now + TINY;
+  }
+
+  /** Dizzy or frozen, so they can't do anything. */
+  stunned(p: Person): boolean {
+    return Math.max(p.dizzyUntil, p.frozenUntil) > this.now + TINY;
+  }
+
+  /** The junk someone's hiding under, if they are. */
+  cover(p: Person): Junk | undefined {
+    return this.junk.find((j) => j.on === p.id);
+  }
+
+  /** Where the hand goes next, for someone peeking through the glasses. */
+  peeked(p: Person): Spot | null {
+    return p.kind === 'glasses' && this.tricking(p) ? this.spots[p.peek] ?? null : null;
   }
 
   // --- Rounds ---
@@ -165,11 +236,13 @@ export class Match {
       const start = STARTS[(p.seat + this.round - 1) % STARTS.length]!;
       Object.assign(p, start, {
         kind: kinds.get(p.id)!, status: 'in', y: groundAt(start.x, start.z), vx: 0, vy: 0, vz: 0, yaw: Math.atan2(-start.x, -start.z), gone: 0,
-        move: [0, 0], moveUntil: 0, hopPressed: -Infinity, shovePressed: -Infinity, readyAt: 0, dizzyUntil: 0,
-        shovedBy: null, shovedAt: -Infinity, past: [], gained: 0,
+        ...FRESH, past: [],
       });
       if (this.isRight(p)) p.fitted++;
     }
+    this.zones = [];
+    this.junk = layJunk(this.made, this.random);
+    this.made += this.junk.length;
   }
 
   /** A different part of the purse each time, and never close to the last one. */
@@ -214,7 +287,10 @@ export class Match {
   /** Everybody stops where they are. */
   private settle(): void {
     this.hand = null;
+    this.zones = [];
     for (const p of this.players) {
+      p.pulls = null;
+      p.trickUntil = p.frozenUntil = 0;
       p.move = [0, 0];
       p.vx = p.vy = p.vz = 0;
       p.y = groundAt(p.x, p.z);
@@ -234,8 +310,13 @@ export class Match {
     this.now += DT;
     if (this.phase === 'play') {
       this.useShoves();
+      this.useTricks();
       for (const p of this.inside()) this.walk(p);
+      this.pull();
+      this.rollOver();
       this.keepApart();
+      this.carryOn();
+      this.moveLooseJunk();
       for (const p of this.inside()) {
         p.past.unshift({ x: p.x, y: p.y, z: p.z });
         p.past.length = Math.min(p.past.length, REWIND_TICKS + 1);
@@ -255,7 +336,7 @@ export class Match {
     }
   }
 
-  private inside(): Person[] {
+  inside(): Person[] {
     return this.players.filter((p) => p.status === 'in');
   }
 
@@ -264,24 +345,39 @@ export class Match {
   }
 
   private walk(p: Person): void {
-    const dizzy = p.dizzyUntil > this.now + TINY;
-    if (!dizzy && this.pressed(p.hopPressed) && onGround(p)) {
+    const up = !onGround(p);
+    if (!this.stunned(p) && this.pressed(p.hopPressed) && !up) {
       p.hopPressed = -Infinity;
       p.hops++;
+      this.uncover(p);
       hop(p, p.kind);
     }
     const [dx, dz] = p.moveUntil > this.now ? p.move : [0, 0];
-    step(p, dx, dz, DT, p.kind, dizzy);
+    step(p, dx, dz, DT, p.kind, goingFor({
+      id: p.id, kind: p.kind, tricking: this.tricking(p), dizzy: p.dizzyUntil > this.now + TINY, frozen: p.frozenUntil > this.now + TINY,
+      pulling: p.pulls !== null, pulled: this.puller(p) !== undefined,
+    }, p, this.zones));
+    if (!up || !onGround(p)) return;
+    // Landed.
+    if (isJump(p.kind)) p.trickUntil = Math.min(p.trickUntil, this.now);
+    this.getUnder(p);
   }
 
   /** Works out everyone's shoves before anybody goes flying, so two people can shove each other. */
   private useShoves(): void {
     const hits: { by: Person; rival: Person; nx: number; nz: number }[] = [];
     for (const p of this.inside()) {
-      if (!this.pressed(p.shovePressed) || p.readyAt > this.now + TINY || p.dizzyUntil > this.now + TINY) continue;
+      if (!this.pressed(p.shovePressed) || p.readyAt > this.now + TINY || this.stunned(p)) continue;
       p.shovePressed = -Infinity;
       p.readyAt = this.now + SHOVE_WAIT;
       p.shoves++;
+      this.uncover(p);
+      for (const j of this.junk) {
+        const [dx, dz] = [j.x - p.x, j.z - p.z];
+        const far = Math.hypot(dx, dz);
+        if (j.on || far > SHOVE_REACH || (far > 0.3 && Math.abs(angleTo(p.yaw, Math.atan2(dx, dz))) > SHOVE_ARC)) continue;
+        this.blow(j, dx, dz);
+      }
       for (const rival of this.inside()) {
         if (rival === p) continue;
         const saw = rival.past[Math.min(p.behind, rival.past.length - 1)] ?? rival;
@@ -293,16 +389,208 @@ export class Match {
         hits.push({ by: p, rival, nx: far > 0.01 ? dx / far : Math.sin(p.yaw), nz: far > 0.01 ? dz / far : Math.cos(p.yaw) });
       }
     }
-    for (const { by, rival, nx, nz } of hits) {
-      const speed = SHOVE_SPEED / ITEM_STATS[rival.kind].weight;
-      rival.vx = nx * speed;
-      rival.vz = nz * speed;
-      rival.vy = SHOVE_LIFT;
-      rival.dizzyUntil = this.now + DIZZY_SECONDS;
-      rival.shovedBy = by.id;
-      rival.shovedAt = this.now;
-      rival.shoved++;
+    for (const { by, rival, nx, nz } of hits) this.fling(rival, by, nx, nz, SHOVE_SPEED, SHOVE_LIFT);
+  }
+
+  /** Sends someone flying. If they're then grabbed by mistake, `by` gets the point. */
+  private fling(rival: Person, by: Person, nx: number, nz: number, speed: number, lift: number): void {
+    // A tissue from the pack takes it for them.
+    const saved = rival.hiding;
+    this.uncover(rival, nx, nz);
+    if (saved) return;
+    rival.vx = (nx * speed) / ITEM_STATS[rival.kind].weight;
+    rival.vz = (nz * speed) / ITEM_STATS[rival.kind].weight;
+    rival.vy = lift;
+    rival.dizzyUntil = this.now + DIZZY_SECONDS;
+    rival.frozenUntil = 0;
+    rival.shoved++;
+    this.movedBy(rival, by);
+    // It breaks any gum's hold, too.
+    for (const gum of [rival, this.puller(rival)]) if (gum?.pulls) this.unstick(gum);
+  }
+
+  private movedBy(rival: Person, by: Person): void {
+    rival.shovedBy = by.id;
+    rival.shovedAt = this.now;
+  }
+
+  // --- Tricks. How they change your own moves is in tricks.ts. ---
+
+  private useTricks(): void {
+    for (const p of this.inside()) {
+      if (!this.pressed(p.trickPressed) || p.trickReadyAt > this.now + TINY || this.stunned(p)) continue;
+      if (needsGround(p.kind) && !onGround(p)) continue;
+      // Nothing to peek at once the last reach has begun.
+      if (p.kind === 'glasses' && (this.hand?.n ?? 0) >= REACHES) continue;
+      const { lasts, wait } = TRICK_STATS[p.kind];
+      p.trickPressed = -Infinity;
+      p.trickUntil = this.now + lasts;
+      p.trickReadyAt = this.now + wait;
+      p.tricks++;
+      if (p.kind !== 'tissues') this.uncover(p);
+      launch(p, p.kind, p.moveUntil > this.now ? p.move : [0, 0]);
+      if (p.kind === 'mint') this.blast(p);
+      if (p.kind === 'keys') for (const { rival } of this.near(p, JINGLE_REACH)) this.freeze(rival);
+      if (p.kind === 'tissues') this.popTissue(p);
+      if (p.kind === 'pen') this.leaveBehind('ink', { x: p.x + Math.sin(p.yaw) * INK_AHEAD, z: p.z + Math.cos(p.yaw) * INK_AHEAD }, INK_SIZE, INK_LASTS, p);
+      if (p.kind === 'perfume') this.leaveBehind('cloud', p, CLOUD_SIZE, CLOUD_LASTS, p);
+      if (p.kind === 'glasses') p.peek = this.hand?.n ?? 0;
+      p.drewAt = null;
     }
+  }
+
+  /** Rivals this close to where they were on `p`'s screen, and which way they are. */
+  private near(p: Person, reach: number): { rival: Person; nx: number; nz: number }[] {
+    return this.inside().flatMap((rival) => {
+      const saw = rival.past[Math.min(p.trickBehind, rival.past.length - 1)] ?? rival;
+      const [dx, dz] = [saw.x - p.x, saw.z - p.z];
+      const far = Math.hypot(dx, dz);
+      if (rival === p || far > reach) return [];
+      return [{ rival, nx: far > 0.01 ? dx / far : Math.sin(p.yaw), nz: far > 0.01 ? dz / far : Math.cos(p.yaw) }];
+    });
+  }
+
+  private blast(p: Person): void {
+    for (const { rival, nx, nz } of this.near(p, BLAST_REACH)) this.fling(rival, p, nx, nz, BLAST_SPEED, BLAST_LIFT);
+    for (const j of this.junk) if (!j.on && Math.hypot(j.x - p.x, j.z - p.z) < BLAST_REACH) this.blow(j, j.x - p.x, j.z - p.z);
+  }
+
+  private freeze(rival: Person): void {
+    rival.frozenUntil = this.now + FREEZE_SECONDS;
+    if (rival.pulls) this.unstick(rival);
+  }
+
+  private leaveBehind(kind: ZoneKind, at: Spot, size: number, left: number, by: Person): void {
+    this.zones.push({ n: this.made++, kind, x: at.x, z: at.z, size, by: by.id, left });
+  }
+
+  private puller(p: Person): Person | undefined {
+    return this.players.find((gum) => gum.pulls === p.id);
+  }
+
+  private unstick(gum: Person): void {
+    gum.pulls = null;
+    gum.trickUntil = Math.min(gum.trickUntil, this.now);
+  }
+
+  /** Gum sticks to the first rival it gets close to, and drags them along on a strand. */
+  private pull(): void {
+    for (const p of this.players) {
+      const inside = p.status === 'in';
+      if (!p.pulls && inside && p.kind === 'gum' && this.tricking(p)) {
+        const far = (o: Person) => Math.hypot(o.x - p.x, o.z - p.z);
+        const [nearest] = this.inside()
+          .filter((o) => o !== p && o.pulls !== p.id && !this.puller(o) && far(o) <= STICK_REACH && Math.abs(o.y - p.y) < ITEM_HEIGHT)
+          .sort((a, b) => far(a) - far(b));
+        if (nearest) {
+          p.pulls = nearest.id;
+          p.pullsUntil = p.trickUntil = this.now + STICK_SECONDS;
+        }
+      }
+      if (!p.pulls) continue;
+      const rival = this.find(p.pulls);
+      const [dx, dz] = rival ? [p.x - rival.x, p.z - rival.z] : [0, 0];
+      const far = Math.hypot(dx, dz);
+      if (!inside || rival?.status !== 'in' || p.pullsUntil <= this.now + TINY || far > STICK_SNAPS) {
+        this.unstick(p);
+        continue;
+      }
+      this.movedBy(rival, p);
+      const tight = far - STICK_ROPE;
+      if (tight <= 0) continue;
+      const [nx, nz] = [dx / far, dz / far];
+      nudge(rival, nx * tight, nz * tight);
+      const lag = (p.vx - rival.vx) * nx + (p.vz - rival.vz) * nz;
+      if (lag > 0) {
+        rival.vx += nx * lag;
+        rival.vz += nz * lag;
+      }
+      keepInside(rival);
+      rival.y = Math.max(rival.y, groundAt(rival.x, rival.z));
+    }
+  }
+
+  /** A coin on a speedy roll knocks people out of its way. */
+  private rollOver(): void {
+    for (const p of this.inside()) {
+      const speed = Math.hypot(p.vx, p.vz);
+      if (p.kind !== 'coin' || !this.tricking(p) || speed < ROLL_KNOCKS_ABOVE) continue;
+      for (const rival of this.inside()) {
+        const [dx, dz] = [rival.x - p.x, rival.z - p.z];
+        const far = Math.hypot(dx, dz) || 0.01;
+        const ahead = (dx * p.vx + dz * p.vz) / (far * speed);
+        if (rival === p || far > ITEM_RADIUS * 2 + 0.15 || ahead < 0.2 || Math.abs(rival.y - p.y) > ITEM_HEIGHT * 0.75 || rival.dizzyUntil > this.now + TINY) continue;
+        this.fling(rival, p, dx / far, dz / far, ROLL_KNOCK, SHOVE_LIFT);
+      }
+    }
+  }
+
+  /** Draws lipstick streaks, ends the tricks that end by themselves, and clears away what's been left behind. */
+  private carryOn(): void {
+    for (const zone of this.zones) zone.left -= DT;
+    this.zones = this.zones.filter((z) => z.left > TINY);
+    for (const p of this.inside()) {
+      if (p.kind === 'lipstick' && this.tricking(p) && onGround(p) && (!p.drewAt || Math.hypot(p.x - p.drewAt.x, p.z - p.drewAt.z) >= STREAK_APART)) {
+        p.drewAt = { x: p.x, z: p.z };
+        this.leaveBehind('streak', p, STREAK_SIZE, STREAK_LASTS, p);
+      }
+      if (p.hiding && !this.tricking(p)) this.uncover(p);
+      // Everyone can see that one now.
+      if (p.kind === 'glasses' && (this.hand?.n ?? 0) > p.peek) p.trickUntil = Math.min(p.trickUntil, this.now);
+    }
+  }
+
+  // --- Loose junk ---
+
+  private moveLooseJunk(): void {
+    for (const j of this.junk) {
+      const under = j.on ? this.find(j.on) : undefined;
+      if (under) {
+        Object.assign(j, { x: under.x, y: under.y, z: under.z, yaw: under.yaw });
+        continue;
+      }
+      for (const p of this.inside()) pushJunk(j, p);
+      moveJunk(j, DT);
+      const hit = this.inside().find((p) => landsOn(j, p) && !this.cover(p));
+      if (hit) j.on = hit.id;
+    }
+  }
+
+  /** Coming down from a hop onto a piece of junk puts you under it. */
+  private getUnder(p: Person): void {
+    if (this.cover(p)) return;
+    const j = this.junk.find((one) => !one.on && one.from !== p.id && onGround(one) && Math.abs(one.y - p.y) < 0.5 && Math.hypot(one.x - p.x, one.z - p.z) < JUNK_COVERS);
+    if (j) j.on = p.id;
+  }
+
+  private popTissue(p: Person): void {
+    p.hiding = true;
+    if (this.cover(p)) return;
+    // Only so many, so the oldest one lying about goes.
+    const oldest = this.junk.findIndex((j) => !j.on);
+    if (this.junk.length >= JUNK_MOST && oldest >= 0) this.junk.splice(oldest, 1);
+    this.junk.push({ ...newJunk(this.made++, 'tissue', p, p.yaw), on: p.id });
+  }
+
+  /** Whatever's on someone comes off: behind them, or the way they were shoved. */
+  private uncover(p: Person, nx = 0, nz = 0): void {
+    if (p.hiding) {
+      p.hiding = false;
+      p.trickUntil = Math.min(p.trickUntil, this.now);
+    }
+    const j = this.cover(p);
+    if (!j) return;
+    Object.assign(j, { on: null, from: p.id, x: p.x, y: p.y + 0.7, z: p.z, vy: 2 });
+    j.vx = nx || nz ? nx * JUNK_SHOVED : -Math.sin(p.yaw) * 2.5;
+    j.vz = nx || nz ? nz * JUNK_SHOVED : -Math.cos(p.yaw) * 2.5;
+  }
+
+  /** Sends a loose piece flying. */
+  private blow(j: Junk, dx: number, dz: number): void {
+    const far = Math.hypot(dx, dz) || 1;
+    j.vx = (dx / far) * JUNK_SHOVED;
+    j.vz = (dz / far) * JUNK_SHOVED;
+    j.vy = JUNK_LIFT;
   }
 
   /** Stops items standing inside each other. Heavy ones give way less, and you can hop over someone. */
@@ -366,11 +654,14 @@ export class Match {
     return false;
   }
 
-  /** The hand closes on whoever is nearest its palm, if anyone is near enough. */
+  /** The hand closes on whoever is nearest its palm, if anyone is near enough. Junk on top of them makes no difference. */
   private grab(hand: Hand): void {
     const far = (p: Person) => Math.hypot(p.x - hand.x, p.z - hand.z);
-    const [nearest] = this.inside().sort((a, b) => far(a) - far(b));
+    const over = (p: Person) => p.kind === 'button' && this.tricking(p) && p.y - groundAt(p.x, p.z) > OVER_HAND;
+    const [nearest] = this.inside().filter((p) => !over(p)).sort((a, b) => far(a) - far(b));
     if (!nearest || far(nearest) > HAND_REACH) return;
+    this.uncover(nearest);
+    nearest.trickUntil = Math.min(nearest.trickUntil, this.now);
     nearest.status = 'held';
     nearest.vx = nearest.vy = nearest.vz = 0;
     hand.caught = nearest.id;
@@ -384,10 +675,14 @@ export class Match {
     }
   }
 
-  /** Everyone sees the same thing. The clues still to come stay secret, and so does where the hand goes next. */
-  view(): State {
+  /**
+   * Everyone sees the same thing, except that someone peeking through the glasses is told where the hand goes next.
+   * That stays secret from the rest, and so do the clues still to come.
+   */
+  view(id?: string): State {
     const { hand } = this;
-    const played = this.now - this.startedAt;
+    const viewer = id === undefined ? undefined : this.find(id);
+    const next = viewer && this.phase === 'play' ? this.peeked(viewer) : null;
     const over = this.phase === 'scores' || this.phase === 'over';
     return {
       phase: this.phase,
@@ -396,7 +691,7 @@ export class Match {
       rounds: this.rounds,
       view: this.viewKind,
       clock: round(Math.max(0, this.phaseEnds - this.now)),
-      clues: over ? this.clues : this.phase === 'play' ? this.clues.filter((_, i) => played >= CLUE_TIMES[i]! - TINY) : [],
+      clues: over ? this.clues : this.given(),
       wanted: over ? this.wanted : null,
       hand: hand && {
         n: hand.n, x: round(hand.x), z: round(hand.z), stage: hand.stage, left: round(Math.max(0, hand.ends - this.now)), caught: hand.caught, right: hand.right,
@@ -412,10 +707,18 @@ export class Match {
         shoves: p.shoves,
         hops: p.hops,
         shoved: p.shoved,
+        trick: round(Math.max(0, p.trickUntil - this.now)),
+        trickWait: round(Math.max(0, p.trickReadyAt - this.now)),
+        tricks: p.tricks,
+        frozen: p.frozenUntil > this.now + TINY,
+        pulls: p.pulls,
         score: p.score,
         gained: p.gained,
         seen: p.seen,
       })),
+      zones: this.zones.map((z) => ({ ...z, x: round(z.x), z: round(z.z), left: round(z.left) })),
+      junk: this.junk.map((j) => ({ n: j.n, kind: j.kind, x: round(j.x), y: round(j.y), z: round(j.z), yaw: round(j.yaw), on: j.on })),
+      next: next && { x: round(next.x), z: round(next.z) },
       winners: this.winners,
     };
   }

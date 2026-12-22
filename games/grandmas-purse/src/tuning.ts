@@ -75,6 +75,12 @@ export const ITEM_STATS: Record<ItemKind, ItemStats> = {
   keys: { speed: 5.6, grip: 10, stop: 8, weight: 1.35, hop: 7, lurch: 0 },
   lipstick: { speed: 6.8, grip: 11, stop: 6, weight: 1.15, hop: 7.3, lurch: 0.45 },
   gum: { speed: 5.7, grip: 15, stop: 16, weight: 1.2, hop: 7.7, lurch: 0 },
+  tissues: { speed: 6, grip: 9, stop: 8, weight: 0.85, hop: 7.5, lurch: 0 },
+  coupon: { speed: 6.4, grip: 5.5, stop: 3, weight: 0.8, hop: 7.9, lurch: 0 },
+  pen: { speed: 6.9, grip: 4.2, stop: 1.5, weight: 1.05, hop: 7.2, lurch: 0 },
+  hairpin: { speed: 6.5, grip: 12, stop: 8, weight: 0.95, hop: 8, lurch: 0.35 },
+  glasses: { speed: 5.8, grip: 13, stop: 11, weight: 1.05, hop: 7.3, lurch: 0 },
+  perfume: { speed: 5.7, grip: 8.5, stop: 6, weight: 1.35, hop: 7, lurch: 0 },
 };
 
 /** How wide an item is, from the middle to the edge, and how tall. */
@@ -109,3 +115,90 @@ export const DIZZY_SECONDS = 0.4;
 export const DIZZY_STOP = 2;
 /** Shoves are judged by where the shover's screen showed everyone, up to this long ago. */
 export const MAX_REWIND = 0.3;
+
+// --- Tricks ---
+
+/**
+ * How long each trick lasts, and how long from one until the next. Those that last 0 are over at once, though what they
+ * leave behind stays. A jump ends when it lands, if that's sooner.
+ */
+export const TRICK_STATS: Record<ItemKind, { lasts: number; wait: number }> = {
+  mint: { lasts: 0, wait: 6 },
+  coin: { lasts: 1.2, wait: 6 },
+  button: { lasts: 2, wait: 6 },
+  keys: { lasts: 0, wait: 7 },
+  lipstick: { lasts: 1.4, wait: 6 },
+  gum: { lasts: 1.2, wait: 7 },
+  tissues: { lasts: 4, wait: 8 },
+  coupon: { lasts: 2.4, wait: 5 },
+  pen: { lasts: 0, wait: 6 },
+  hairpin: { lasts: 1.5, wait: 5 },
+  glasses: { lasts: 6, wait: 8 },
+  perfume: { lasts: 0, wait: 8 },
+};
+
+/** Mint: how far away it blows people back, and how fast and high it sends an item of weight 1. */
+export const BLAST_REACH = 2.7;
+export const BLAST_SPEED = 8.5;
+export const BLAST_LIFT = 3.5;
+/** Coin: times its usual top speed and grip, and how fast it sends people it hits while it's going faster than this. */
+export const ROLL_SPEED = 1.6;
+export const ROLL_GRIP = 1.7;
+export const ROLL_KNOCK = 6.5;
+export const ROLL_KNOCKS_ABOVE = 5;
+/** Button: how fast it leaves the ground, and how high above it is out of the hand's reach. */
+export const BOUNCE_UP = 13;
+export const OVER_HAND = 1.9;
+/** Keys: how far the jingle carries, how long it freezes people, and how quickly they stop. */
+export const JINGLE_REACH = 3;
+export const FREEZE_SECONDS = 0.9;
+export const FREEZE_STOP = 14;
+/** Lipstick: times its top speed while it draws. Spots of the streak are this big, this far apart, and last this long. */
+export const DRAW_SPEED = 1.3;
+export const STREAK_SIZE = 0.6;
+export const STREAK_APART = 0.45;
+export const STREAK_LASTS = 6;
+/** Rivals on a streak have this share of their grip, so they can't turn or stop. */
+export const STREAK_GRIP = 0.12;
+/** Gum: `lasts` is how long it's sticky. It sticks to whoever comes this close, for this long, on a strand this long. */
+export const STICK_REACH = 1.7;
+export const STICK_SECONDS = 2;
+export const STICK_ROPE = 1.3;
+/** It comes unstuck if they get this far apart, such as either side of a ledge. */
+export const STICK_SNAPS = 2.8;
+/** Times their top speed: the gum pulling, and whoever it's pulling. */
+export const PULLING_SPEED = 0.95;
+export const PULLED_SPEED = 0.3;
+/** Coupon: how fast it hops up, its slowest fall, and times its top speed in the air. */
+export const FLOAT_UP = 8.6;
+export const FLOAT_FALL = 1.3;
+export const FLOAT_SPEED = 1.25;
+/** Pen: the blot lands this far ahead, and is this big. Rivals in it go at this share of their speed. */
+export const INK_AHEAD = 1.7;
+export const INK_SIZE = 1.35;
+export const INK_LASTS = 5;
+export const INK_SPEED = 0.4;
+/** Hairpin: how fast it springs up and forward, and the share of its grip until it lands. */
+export const LEAP_UP = 7.6;
+export const LEAP_SPEED = 11;
+export const LEAP_GRIP = 0.3;
+/** Perfume: how big the cloud is, and how long it hangs about. */
+export const CLOUD_SIZE = 2.1;
+export const CLOUD_LASTS = 5;
+
+// --- Loose junk ---
+
+/** How many pieces are lying about at the start of a round. Popped tissues add to it, up to the most. */
+export const JUNK_COUNT = 9;
+export const JUNK_MOST = 14;
+/** How wide a piece is, from the middle to the edge, as far as pushing it goes. */
+export const JUNK_RADIUS = 0.4;
+/** How quickly it slides to a stop, and how gently it falls. */
+export const JUNK_STOP = 4;
+export const JUNK_GRAVITY = 11;
+export const JUNK_FALL = 4;
+/** Land a hop this close to a piece and you're under it. Falling on someone this close, it covers them. */
+export const JUNK_COVERS = 0.8;
+/** How fast a shove or a blast sends it, across and up. */
+export const JUNK_SHOVED = 6.5;
+export const JUNK_LIFT = 5;

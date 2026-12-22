@@ -1,10 +1,12 @@
+import type { ItemKind } from './items.ts';
 import type { State } from './shared.ts';
 import { TOSS_LEFT } from './tuning.ts';
 
-/** Something worth making a noise about. The countdown's ticks and your own hop come from the client. */
+/** Something worth making a noise about. The countdown's ticks, and your own hop and trick, come from the client. */
 export type Cue =
   | 'go' | 'tick' | 'hop' | 'clue' | 'match' | 'shadow' | 'whoosh' | 'miss' | 'shove' | 'shoveFar' | 'shoved'
-  | 'grab' | 'grabFar' | 'wrong' | 'wrongFar' | 'toss' | 'points' | 'win' | 'finish';
+  | 'grab' | 'grabFar' | 'wrong' | 'wrongFar' | 'toss' | 'points' | 'win' | 'finish'
+  | 'frozen' | 'stuck' | 'rustle' | `trick-${ItemKind}` | `far-${ItemKind}`;
 
 /** Compares two updates and works out what just happened. `fits` says whether a new clue is one of your traits. */
 export function cuesFor(before: State, after: State, me: string, fits: (clue: string) => boolean): Cue[] {
@@ -36,8 +38,13 @@ export function cuesFor(before: State, after: State, me: string, fits: (clue: st
     if (!old) continue;
     if (p.shoves > old.shoves) cues.add(p.id === me ? 'shove' : 'shoveFar');
     if (p.id === me && p.shoved > old.shoved) cues.add('shoved');
+    if (p.id !== me && p.tricks > old.tricks) cues.add(`far-${p.kind}`);
+    if (p.id === me && p.frozen && !old.frozen) cues.add('frozen');
+    if (p.pulls && !old.pulls && (p.id === me || p.pulls === me)) cues.add('stuck');
     // Points for a shove or for staying in. Being picked has its own sound.
     if (p.id === me && p.score > old.score && !cues.has('grab') && after.phase !== 'over') cues.add('points');
   }
+  const under = (state: State) => state.junk.some((j) => j.on === me);
+  if (under(after) && !under(before)) cues.add('rustle');
   return [...cues];
 }

@@ -1,6 +1,7 @@
 import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
 import type { Cue } from './cues.ts';
+import type { ItemKind } from './items.ts';
 
 export function createSounds(audio: GameAudio) {
   const { tone, noise, tune, isReady } = createSynth(audio);
@@ -24,7 +25,64 @@ export function createSounds(audio: GameAudio) {
     }
   }
 
-  const sounds: Record<Cue, () => void> = {
+  /** Everyone's tricks. `v` is 1 for your own and less for someone else's. */
+  const tricks: Record<ItemKind, (v: number) => void> = {
+    // A cold gust.
+    mint(v) {
+      noise(3200, 500, 0.5, 0.45 * v);
+      tune([1568, 2093], 0.06, 0.12 * v, 'sine');
+    },
+    // Whirring off.
+    coin(v) {
+      tone({ wave: 'triangle', from: 320, to: 1300, lasts: 0.5, volume: 0.22 * v });
+      tune([1976, 2637], 0.07, 0.16 * v);
+    },
+    // Boing!
+    button(v) {
+      tone({ wave: 'triangle', from: 130, to: 620, lasts: 0.3, volume: 0.35 * v });
+      tone({ wave: 'sine', from: 620, to: 300, at: 0.28, lasts: 0.35, volume: 0.15 * v });
+    },
+    // A loud rattle of keys, for everybody.
+    keys(v) {
+      for (let i = 0; i < 9; i++) tone({ wave: 'square', from: 2100 + Math.random() * 2000, at: i * 0.055, lasts: 0.09, volume: 0.09 * Math.max(v, 0.7) });
+      noise(5200, 3800, 0.45, 0.25 * Math.max(v, 0.7));
+    },
+    lipstick(v) {
+      tone({ wave: 'sine', from: 420, to: 900, lasts: 0.6, volume: 0.18 * v });
+      noise(1300, 2400, 0.5, 0.18 * v);
+    },
+    // Chewy.
+    gum(v) {
+      tone({ wave: 'sawtooth', from: 150, to: 320, lasts: 0.22, volume: 0.14 * v });
+      tone({ wave: 'sine', from: 700, to: 180, at: 0.18, lasts: 0.16, volume: 0.2 * v });
+    },
+    // Pulled out of the pack.
+    tissues(v) {
+      noise(1500, 4200, 0.22, 0.35 * v);
+      tone({ wave: 'sine', from: 380, to: 760, at: 0.12, lasts: 0.14, volume: 0.16 * v });
+    },
+    coupon(v) {
+      noise(2600, 900, 0.7, 0.2 * v);
+      tone({ wave: 'sine', from: 780, to: 440, lasts: 0.8, volume: 0.12 * v });
+    },
+    // Splat.
+    pen(v) {
+      noise(900, 180, 0.22, 0.45 * v);
+      tone({ from: 420, to: 90, lasts: 0.2, volume: 0.25 * v });
+    },
+    // A twang.
+    hairpin(v) {
+      for (let i = 0; i < 4; i++) tone({ wave: 'triangle', from: 260 + (i % 2) * 130, to: 330 + (i % 2) * 90, at: i * 0.06, lasts: 0.1, volume: (0.3 - i * 0.05) * v });
+    },
+    glasses: (v) => tune([880, 1175, 1760], 0.08, 0.16 * v, 'sine'),
+    // Two squirts.
+    perfume(v) {
+      noise(4200, 3000, 0.3, 0.35 * v);
+      tone({ wave: 'sine', from: 1500, to: 1900, at: 0.1, lasts: 0.25, volume: 0.06 * v });
+    },
+  };
+
+  const sounds: Record<Exclude<Cue, `trick-${ItemKind}` | `far-${ItemKind}`>, () => void> = {
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
     go: () => tone({ wave: 'triangle', from: 660, lasts: 0.4, volume: 0.3 }),
     hop: () => tone({ wave: 'sine', from: 240, to: 520, lasts: 0.13, volume: 0.16 }),
@@ -67,6 +125,11 @@ export function createSounds(audio: GameAudio) {
       tone({ wave: 'sine', from: 380, to: 1250, lasts: 0.4, volume: 0.2 });
       tone({ wave: 'sine', from: 1250, to: 260, at: 0.38, lasts: 0.55, volume: 0.16 });
     },
+    // Stopped in your tracks.
+    frozen: () => tone({ wave: 'square', from: 1200, to: 900, lasts: 0.18, volume: 0.1 }),
+    stuck: () => tone({ wave: 'sawtooth', from: 260, to: 120, lasts: 0.3, volume: 0.14 }),
+    // Under some junk.
+    rustle: () => noise(2400, 1500, 0.25, 0.22),
     points: () => tune([784, 1047], 0.08, 0.24),
     win: () => tune([523, 659, 784, 1047, 784, 1047], 0.13, 0.32),
     finish: () => tune([392, 440, 523], 0.17, 0.26),
@@ -74,7 +137,10 @@ export function createSounds(audio: GameAudio) {
 
   return {
     play(cue: Cue) {
-      if (isReady()) sounds[cue]();
+      if (!isReady()) return;
+      const [how, kind] = cue.split('-') as [string, ItemKind | undefined];
+      if (kind) tricks[kind](how === 'trick' ? 1 : 0.35);
+      else sounds[cue as keyof typeof sounds]();
     },
   };
 }
