@@ -1,5 +1,5 @@
-import { angleTo, slide } from './house.ts';
-import type { Openings } from './house.ts';
+import { angleTo } from './house.ts';
+import type { Mansion, Openings } from './house.ts';
 import { CARRY_SLOWS, WALK_SPEED } from './tuning.ts';
 
 /**
@@ -16,9 +16,9 @@ export interface Body {
 export const speedWith = (pieces: number) => WALK_SPEED * (1 - CARRY_SLOWS * pieces);
 
 /** `dx` and `dz` say which way to go, and are never longer than 1 together. People turn to face where they go. */
-export function step(b: Body, dx: number, dz: number, dt: number, speed: number, openings: Openings): void {
+export function step(mansion: Mansion, b: Body, dx: number, dz: number, dt: number, speed: number, openings: Openings): void {
   if (dx || dz) b.yaw += angleTo(b.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-14 * dt));
-  slide(b, dx * speed * dt, dz * speed * dt, openings);
+  mansion.slide(b, dx * speed * dt, dz * speed * dt, openings);
 }
 
 /** How close two things get to each other during a tick, when both go in straight lines. */

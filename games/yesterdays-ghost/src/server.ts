@@ -3,6 +3,7 @@ import { Pace } from '@lobster/game-sdk/pace';
 import { Bot } from './bot.ts';
 import { RunPost } from './ghosts.ts';
 import { manifest } from './manifest.ts';
+import { isMansionId } from './mansions.ts';
 import { Match } from './match.ts';
 import { roundsFor, TICK_MS } from './shared.ts';
 
@@ -14,7 +15,8 @@ const isPair = (a: unknown): a is [number, number] => Array.isArray(a) && a.leng
 export const game: ServerGame = {
   manifest,
   create(ctx) {
-    const match = new Match(ctx.players.map((p) => p.id), { rounds: roundsFor(ctx.options.rounds) });
+    const { mansion } = ctx.testOptions;
+    const match = new Match(ctx.players.map((p) => p.id), { rounds: roundsFor(ctx.options.rounds), mansion: isMansionId(mansion) ? mansion : null });
     const post = new RunPost(new Map(ctx.players.map((p) => [p.id, p.color])));
     let bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
     const pace = new Pace(performance.now(), TICK_MS);

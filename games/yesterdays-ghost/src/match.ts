@@ -1,17 +1,19 @@
 import { ghostsFor, DASHING, DOWN, FALLING, isMoving, momentAt, newRun, record, UP } from './ghosts.ts';
 import type { Run } from './ghosts.ts';
-import { angleTo, awayFrom, bookcases, doors, doorsFor, inside, isHome, slide } from './house.ts';
-import type { Door, Openings, Spot } from './house.ts';
+import { angleTo, awayFrom, doorsFor, inside, isHome } from './house.ts';
+import type { Door, Mansion, Openings, Spot } from './house.ts';
+import { mansions, pickMansion } from './mansions.ts';
+import type { MansionId } from './mansions.ts';
 import { closest, speedWith, step } from './physics.ts';
 import { DT, TICK_MS } from './shared.ts';
 import type { HouseView, Phase, State } from './shared.ts';
-import { canReach, CHANDELIER_LANDS, IDLE, isGoing, isOnPlate, LASTS, openingsOf, plates, things, TRAP_OPENS } from './things.ts';
+import { canReach, CHANDELIER_LANDS, IDLE, isGoing, isOnPlate, LASTS, openingsOf, quiet, TRAP_OPENS } from './things.ts';
 import type { Thing } from './things.ts';
 import { crownsFor, placeTreasure } from './treasure.ts';
 import type { Placed } from './treasure.ts';
 import {
   CARRY_MOST, CHANDELIER_REACH, CROWD, DASH_REACH, DASH_SECONDS, DASH_SPEED, DASH_WAIT, DOWN_SECONDS, DROP_WAIT, EARLY_PRESS, FALL_SECONDS, FIRST_READY_SECONDS,
-  GHOST_REACH,  HARMLESS_SECONDS, INPUT_LASTS, LAST_ROUND_WORTH, LOOSE_FLIES, MAX_REWIND, OVER_SECONDS, PICK_REACH,
+  GHOST_REACH, HARMLESS_SECONDS, INPUT_LASTS, LAST_ROUND_WORTH, LOOSE_FLIES, MAX_REWIND, OVER_SECONDS, PICK_REACH,
   PLAYER_RADIUS, READY_SECONDS, REWIND_SECONDS, ROUND_SECONDS, SAFE_SECONDS, SCATTER, SCORES_SECONDS, TRAP_EDGE, USE_REACH, USE_SLACK,
 } from './tuning.ts';
 
@@ -31,7 +33,7 @@ export interface Person {
   x: number;
   z: number;
   yaw: number;
-  /** Their front door, by number in `doors`: the same one all game. */
+  /** Their front door, by number in the mansion's `doors`: the same one all game. */
   door: number;
   move: [number, number];
   moveUntil: number;
@@ -39,7 +41,7 @@ export interface Person {
   asked: { at: number; x: number; z: number; behind: number } | null;
   /** The dash they're in the middle of, and who it's already hit. */
   dash: { x: number; z: number; until: number; behind: number; hit: Set<string> } | null;
-  /** Something they've asked to set off, by number in `things`. It happens on the next tick. */
+  /** Something they've asked to set off, by number in the mansion's `things`. It happens on the next tick. */
   using: number | null;
   /** The hole they're falling through: where they'll pop out, and when. */
   falling: { until: number; out: Spot } | null;
@@ -66,6 +68,8 @@ export interface Person {
 
 export interface MatchOptions {
   rounds?: number;
+  /** Always this mansion, for testing. Otherwise it's a random one of the right size. */
+  mansion?: MansionId | null;
   random?: () => number;
 }
 
@@ -76,6 +80,8 @@ export class Match {
   players: Person[];
   round = 0;
   readonly rounds: number;
+  /** Where the whole game is played. */
+  readonly mansion: Mansion<MansionId>;
   winners: string[] = [];
   now = 0;
   /** When this tick was due, in ms since the game began. Set by the server; tests leave it at 0. */
@@ -99,10 +105,11 @@ export class Match {
   private readonly random: () => number;
   private lastTreasure = 0;
 
-  constructor(ids: string[], { rounds = 5, random = Math.random }: MatchOptions = {}) {
+  constructor(ids: string[], { rounds = 5, mansion = null, random = Math.random }: MatchOptions = {}) {
     this.rounds = rounds;
     this.random = random;
     this.started = ids.length;
+    this.mansion = mansion ? mansions[mansion] : pickMansion(ids.length, random);
     this.crowded = ids.length > CROWD;
     const seats = doorsFor(ids.length);
     this.players = ids.map((id, i): Person => ({
@@ -134,10 +141,10 @@ export class Match {
     p.asked = { at: this.now, x: dx, z: dz, behind };
   }
 
-  /** Asks to set off thing number `i` in `things`, which happens on the next tick if they're near enough and it isn't already going. */
+  /** Asks to set off thing number `i` in the mansion, which happens on the next tick if they're near enough and it isn't already going. */
   use(id: string, i: number): void {
     const p = this.find(id);
-    if (p && this.phase === 'play' && i in things) p.using = i;
+    if (p && this.phase === 'play' && i in this.mansion.things) p.using = i;
   }
 
   leave(id: string): void {
@@ -154,7 +161,7 @@ export class Match {
   }
 
   doorOf(p: Person): Door {
-    return doors[p.door]!;
+    return this.mansion.doors[p.door]!;
   }
 
   isDown(p: Person): boolean {
@@ -167,7 +174,7 @@ export class Match {
   }
 
   get openings(): Openings {
-    return openingsOf(this.house);
+    return openingsOf(this.mansion, this.house);
   }
 
   /** Lying down, or just got up: ghosts and dashes can't touch them. */
@@ -187,7 +194,7 @@ export class Match {
     this.phase = 'ready';
     this.phaseEnds = this.now + (this.round === 1 ? FIRST_READY_SECONDS : READY_SECONDS);
     this.played = 0;
-    this.treasure = [...placeTreasure(this.started, this.round, this.rounds, this.random), ...crownsFor(this.started)]
+    this.treasure = [...placeTreasure(this.mansion, this.started, this.round, this.rounds, this.random), ...crownsFor(this.mansion, this.started)]
       .map((piece) => ({ ...piece, id: ++this.lastTreasure, freeAt: 0 }));
     this.ghosts = ghostsFor(this.runs, this.round, this.crowded);
     for (const p of this.players) p.gained = 0;
@@ -196,7 +203,7 @@ export class Match {
 
   /** Everyone back at their own door, with nothing in their hands, and everything in the house back as it was. */
   private sendHome(): void {
-    this.house = { vault: false, plates: plates.map(() => false), things: things.map(() => IDLE) };
+    this.house = quiet(this.mansion);
     for (const p of this.players) {
       const { x, z, yaw } = this.doorOf(p);
       Object.assign(p, {
@@ -237,9 +244,9 @@ export class Match {
     this.winners = this.players.filter((p) => p.score === best).map((p) => p.id);
   }
 
-  /** The runs browsers need: the finished ones. The last round's never replay, so they're left out. */
+  /** The runs browsers need: the finished ones. The last round's only replay on the final screen. */
   get finishedRuns(): Run[] {
-    return this.phase === 'play' || this.phase === 'over' ? this.runs.filter((r) => r.round < this.round) : this.runs;
+    return this.phase === 'play' ? this.runs.filter((r) => r.round < this.round) : this.runs;
   }
 
   /** Between rounds, the ghosts that won't be back next round. */
@@ -296,7 +303,7 @@ export class Match {
     for (const p of this.players) {
       const i = p.using;
       p.using = null;
-      if (i === null || this.isOut(p) || !canReach(p, things[i]!, USE_REACH + USE_SLACK)) continue;
+      if (i === null || this.isOut(p) || !canReach(this.mansion, p, this.mansion.things[i]!, USE_REACH + USE_SLACK)) continue;
       // Only what really happened goes in their run.
       if (this.setOff(i)) p.run?.uses.push([this.played, i]);
     }
@@ -311,7 +318,7 @@ export class Match {
 
   /** Everything that's going off carries on, and does what it does to the living. Ghosts never feel any of it. */
   private runThings(): void {
-    things.forEach((thing, i) => {
+    this.mansion.things.forEach((thing, i) => {
       if (!isGoing(this.house.things[i])) return;
       const ticks = ++this.house.things[i]!;
       if (ticks >= LASTS[thing.kind] && !this.isHeldOpen(thing)) {
@@ -329,13 +336,13 @@ export class Match {
 
   /** A bookcase never swings shut on someone: it waits until they're through. */
   private isHeldOpen(thing: Thing): boolean {
-    return thing.kind === 'passage' && this.players.some((p) => awayFrom(p, bookcases[thing.passage]!) < PLAYER_RADIUS);
+    return thing.kind === 'passage' && this.players.some((p) => awayFrom(p, this.mansion.bookcases[thing.passage]!) < PLAYER_RADIUS);
   }
 
   /** The vault is open while each plate has someone on it, living or not. */
   private holdPlates(): void {
     const ghosts = this.ghosts.flatMap((g) => momentAt(g, this.played) ?? []);
-    this.house.plates = plates.map((plate) => [...this.players, ...ghosts].some((at) => isOnPlate(at, plate)));
+    this.house.plates = this.mansion.plates.map((plate) => [...this.players, ...ghosts].some((at) => isOnPlate(at, plate)));
     this.house.vault = this.house.plates.every(Boolean);
   }
 
@@ -378,10 +385,10 @@ export class Match {
       p.dashes++;
     }
     if (p.dash) {
-      step(p, p.dash.x, p.dash.z, DT, DASH_SPEED, openings);
+      step(this.mansion, p, p.dash.x, p.dash.z, DT, DASH_SPEED, openings);
     } else {
       const [dx, dz] = p.moveUntil > this.now ? p.move : [0, 0];
-      step(p, dx, dz, DT, speedWith(p.carrying.length), openings);
+      step(this.mansion, p, dx, dz, DT, speedWith(p.carrying.length), openings);
     }
     this.remember(p);
   }
@@ -431,7 +438,7 @@ export class Match {
   /** Puts a piece on the floor this far from a spot, or as far as it gets. */
   private toss(piece: Treasure, from: Spot, angle: number, far: number): void {
     const at = { x: from.x, z: from.z };
-    slide(at, Math.sin(angle) * far, Math.cos(angle) * far, this.openings);
+    this.mansion.slide(at, Math.sin(angle) * far, Math.cos(angle) * far, this.openings);
     this.treasure.push({ ...piece, x: at.x, z: at.z, freeAt: this.now + DROP_WAIT });
   }
 
@@ -484,6 +491,7 @@ export class Match {
       at: Math.round(this.madeAt),
       round: this.round,
       rounds: this.rounds,
+      mansion: this.mansion.id,
       clock: round(Math.max(0, this.phaseEnds - this.now)),
       tick: this.played,
       players: this.players.map((p) => ({

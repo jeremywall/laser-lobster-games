@@ -24,7 +24,7 @@ export interface Run {
   z: number[];
   yaw: number[];
   state: number[];
-  /** What they set off, and at which tick: numbers in `things` (things.ts). */
+  /** What they set off, and at which tick: numbers in the mansion's `things`. */
   uses: Use[];
 }
 

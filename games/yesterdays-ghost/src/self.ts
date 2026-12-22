@@ -1,5 +1,5 @@
 import { angleTo } from './house.ts';
-import type { Openings } from './house.ts';
+import type { Mansion, Openings } from './house.ts';
 import { step } from './physics.ts';
 import type { Body } from './physics.ts';
 import type { PlayerView } from './shared.ts';
@@ -16,14 +16,16 @@ const KEEP_MS = 1500;
 
 export class Self {
   body: Body;
+  private readonly mansion: Mansion;
   private past: (Body & { at: number })[] = [];
 
-  constructor(view: PlayerView) {
+  constructor(view: PlayerView, mansion: Mansion) {
+    this.mansion = mansion;
     this.body = { x: view.x, z: view.z, yaw: view.yaw };
   }
 
   step(move: readonly [number, number], dt: number, now: number, speed: number, openings: Openings): void {
-    step(this.body, move[0], move[1], dt, speed, openings);
+    step(this.mansion, this.body, move[0], move[1], dt, speed, openings);
     this.past.push({ at: now, ...this.body });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
   }

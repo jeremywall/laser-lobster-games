@@ -1,5 +1,6 @@
+import { mansions } from './mansions.ts';
 import type { State } from './shared.ts';
-import { CHANDELIER_LANDS, IDLE, things } from './things.ts';
+import { CHANDELIER_LANDS, IDLE } from './things.ts';
 import type { ThingKind } from './things.ts';
 
 /** Something worth making a noise about. The countdown's ticks and your own dash come from the client. */
@@ -24,7 +25,7 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   }
   if (after.phase === 'play' && before.phase === 'play') {
     const [was, now] = [before.house, after.house];
-    things.forEach(({ kind }, i) => {
+    mansions[after.mansion].things.forEach(({ kind }, i) => {
       const [then, ticks] = [was.things[i]!, now.things[i]!];
       if (ticks !== IDLE && (then === IDLE || ticks < then)) cues.add(SET_OFF[kind]);
       if (kind === 'chandelier' && then !== IDLE && then < CHANDELIER_LANDS && ticks >= CHANDELIER_LANDS) cues.add('crash');

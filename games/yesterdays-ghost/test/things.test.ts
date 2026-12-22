@@ -5,18 +5,25 @@ import { cuesFor } from '../src/cues.ts';
 import type { Cue } from '../src/cues.ts';
 import { DOWN, FALLING, isMoving, momentAt, pack, unpack } from '../src/ghosts.ts';
 import type { Run } from '../src/ghosts.ts';
-import { bookcases, inside, roomAt, VAULT } from '../src/house.ts';
+import { inside } from '../src/house.ts';
 import type { Spot } from '../src/house.ts';
+import { BIG, MANSION_IDS, mansions } from '../src/mansions.ts';
+import type { MansionId } from '../src/mansions.ts';
 import { Match } from '../src/match.ts';
+import type { MatchOptions } from '../src/match.ts';
 import { DT, TICK_MS } from '../src/shared.ts';
 import type { State, Use } from '../src/shared.ts';
-import { IDLE, isGoing, LASTS, plates, things } from '../src/things.ts';
+import { IDLE, isGoing, LASTS } from '../src/things.ts';
 import type { Thing, ThingKind } from '../src/things.ts';
 import {
   CHANDELIER_WARNS, DOWN_SECONDS, FALL_SECONDS, FIRST_READY_SECONDS, PLATE_REACH, ROUND_SECONDS, TRAP_CREAKS, VAULT_WORTH, WALK_SPEED,
 } from '../src/tuning.ts';
 
 /** The vault, the plates, everything that can be set off, and the bots. */
+
+/** The spots in here are Creaky Manor's. */
+const { bookcases, plates, things, vault } = mansions.creaky;
+const start = (ids: string[], options: MatchOptions = {}) => new Match(ids, { mansion: 'creaky', ...options });
 
 function run(match: Match, seconds: number, each?: () => void) {
   for (let i = Math.round(seconds / DT); i > 0; i--) {
@@ -32,7 +39,7 @@ function until(match: Match, phase: string, round: number, each?: () => void) {
 }
 /** A match in play, with no treasure about. */
 function playing(ids: string[]) {
-  const match = new Match(ids);
+  const match = start(ids);
   run(match, FIRST_READY_SECONDS);
   assert.equal(match.phase, 'play');
   match.treasure = [];
@@ -70,18 +77,18 @@ test('the vault opens while two living players hold its plates, and shuts when o
   run(match, 1, north(match, 'c'));
   assert.deepEqual(match.view().house.plates, [true, false]);
   assert.equal(match.house.vault, false);
-  assert.ok(!inside(of(match, 'c'), VAULT), 'still outside');
+  assert.ok(!inside(of(match, 'c'), vault), 'still outside');
 
   put(match, 'b', plates[1]!);
   run(match, 0.3, north(match, 'c'));
   assert.equal(match.house.vault, true);
-  assert.ok(inside(of(match, 'c'), VAULT), 'anyone can go in while it’s open');
+  assert.ok(inside(of(match, 'c'), vault), 'anyone can go in while it’s open');
 
   put(match, 'c', OUTSIDE);
   put(match, 'b', { x: plates[1]!.x + PLATE_REACH + 0.05, z: plates[1]!.z });
   run(match, 1, north(match, 'c'));
   assert.equal(match.house.vault, false);
-  assert.ok(!inside(of(match, 'c'), VAULT));
+  assert.ok(!inside(of(match, 'c'), vault));
 });
 
 test('one player can open the vault with a ghost, or walk in with two ghosts holding it', () => {
@@ -96,14 +103,14 @@ test('one player can open the vault with a ghost, or walk in with two ghosts hol
   match.ghosts.push(ghost('a', plates[1]!));
   put(match, 'a', OUTSIDE);
   run(match, 0.4, north(match, 'a'));
-  assert.ok(inside(of(match, 'a'), VAULT));
+  assert.ok(inside(of(match, 'a'), vault));
   assert.equal(match.house.vault, true);
   run(match, 5);
   assert.equal(match.house.vault, false, 'one of the ghosts’ runs is over');
 });
 
 test('holding a plate in one round and the other in the next opens the vault in the third', () => {
-  const match = new Match(['a', 'b']);
+  const match = start(['a', 'b']);
   for (const round of [1, 2]) {
     until(match, 'play', round);
     run(match, 5);
@@ -125,20 +132,20 @@ test('anyone shut in the vault can still walk out, but not back in', () => {
   put(match, 'a', MIDDLE);
   run(match, 0.5, north(match, 'a'));
   const a = of(match, 'a');
-  assert.ok(!inside(a, VAULT) && a.z < 0);
+  assert.ok(!inside(a, vault) && a.z < 0);
   run(match, 1, () => match.steer('a', 0, 1, 1));
-  assert.ok(!inside(a, VAULT) && a.z < 0);
+  assert.ok(!inside(a, vault) && a.z < 0);
 });
 
 test('there are crowns in the vault every round, and more with more players', () => {
   for (const [players, crowns] of [[2, 2], [4, 3], [8, 5]] as const) {
-    const match = new Match(Array.from({ length: players }, (_, i) => `p${i}`));
+    const match = start(Array.from({ length: players }, (_, i) => `p${i}`));
     for (const round of [1, 2]) {
       until(match, 'play', round);
-      const inVault = match.treasure.filter((t) => inside(t, VAULT));
+      const inVault = match.treasure.filter((t) => inside(t, vault));
       assert.equal(inVault.length, crowns);
       assert.ok(inVault.every((t) => t.worth === VAULT_WORTH));
-      assert.ok(match.treasure.every((t) => t.worth !== VAULT_WORTH || inside(t, VAULT)));
+      assert.ok(match.treasure.every((t) => t.worth !== VAULT_WORTH || inside(t, vault)));
     }
   }
 });
@@ -153,7 +160,7 @@ test('a thing has to be in reach, and in the same room, to be used', () => {
   assert.equal(match.house.things[i], IDLE);
   // Through the wall, in the dining room or library.
   put(match, 'a', { x: lever.x, z: lever.z - 1.2 });
-  assert.notEqual(roomAt(of(match, 'a')), 'hall');
+  assert.notEqual(mansions.creaky.roomAt(of(match, 'a')), 'hall');
   match.use('a', i);
   run(match, DT);
   assert.equal(match.house.things[i], IDLE);
@@ -221,7 +228,7 @@ for (const by of ['player', 'ghost'] as const) {
     match.steer('a', 0, 0, 1);
     run(match, DT * 2);
     assert.deepEqual({ x: a.x, z: a.z }, trap.out);
-    assert.notEqual(roomAt(a), 'hall');
+    assert.notEqual(mansions.creaky.roomAt(a), 'hall');
     assert.equal(a.downs, 0);
     run(match, 1, () => match.steer('a', 0, 1, 1));
     assert.notDeepEqual({ x: a.x, z: a.z }, trap.out);
@@ -268,7 +275,7 @@ for (const by of ['player', 'ghost'] as const) {
     const [i, { room }] = thing('lights');
     const match = setOff(i, by, 40);
     put(match, 'a', things[i]!);
-    assert.equal(roomAt(of(match, 'a')), room);
+    assert.equal(mansions.creaky.roomAt(of(match, 'a')), room);
     run(match, 0.5, () => match.steer('a', 0, 1, 1));
     assert.ok(isGoing(match.view().house.things[i]));
     assert.ok(Math.abs(of(match, 'a').z - things[i]!.z - WALK_SPEED / 2) < 0.1);
@@ -279,7 +286,7 @@ for (const by of ['player', 'ghost'] as const) {
 
 test('a ghost sets things off at the very tick its player did, round after round', () => {
   const [i, lever] = thing('trapdoor');
-  const match = new Match(['a', 'b']);
+  const match = start(['a', 'b']);
   until(match, 'play', 1);
   run(match, 7);
   put(match, 'a', lever);
@@ -378,7 +385,7 @@ test('each part of the house makes its own sounds', () => {
 // --- Bots ---
 
 /** Plays a whole game of bots, with the same luck every time. */
-function botGame(players: number, seed: number) {
+function botGame(players: number, seed: number, mansion: MansionId = 'creaky') {
   let n = seed;
   const random = () => {
     n = (n + 0x6d2b79f5) | 0;
@@ -386,7 +393,7 @@ function botGame(players: number, seed: number) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const match = new Match(Array.from({ length: players }, (_, i) => `bot-${i}`), { random });
+  const match = start(Array.from({ length: players }, (_, i) => `bot-${i}`), { random, mansion });
   const bots = match.players.map((p) => new Bot(p.id, random));
   for (let i = 0; i < 10_000 && !match.finished; i++) {
     for (const bot of bots) bot.think(match);
@@ -415,4 +422,14 @@ test('bots dash into rivals and use the house, and make mistakes', () => {
   assert.deepEqual([...kinds].sort(), ['chandelier', 'lights', 'passage', 'trapdoor']);
   assert.ok(all.reduce((n, p) => n + p.bumps, 0) > 10);
   assert.ok(all.reduce((n, p) => n + p.downs, 0) > 10);
+});
+
+test('bots play a full game in every mansion, and use all of it', () => {
+  for (const id of MANSION_IDS) {
+    const match = botGame(BIG.includes(id) ? 8 : 4, 7, id);
+    assert.equal(match.mansion.id, id);
+    for (const p of match.players) assert.ok(p.score >= 10, `${id}: ${p.id} scored ${p.score}`);
+    const used = new Set(match.runs.flatMap((r) => r.uses.map(([, i]) => match.mansion.things[i]!.kind)));
+    assert.ok(used.size >= 3, id);
+  }
 });

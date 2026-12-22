@@ -1,10 +1,10 @@
 import { isMoving, momentAt } from './ghosts.ts';
-import { ALL_SHUT, awayFrom, blocks, bookcases, gates, inside, pushOut, roomAt, VAULT, walksFrom } from './house.ts';
-import type { Openings, Spot, Walks } from './house.ts';
+import { ALL_SHUT, awayFrom, inside } from './house.ts';
+import type { Mansion, Openings, Spot, Walks } from './house.ts';
 import type { Match, Person } from './match.ts';
 import { closest, speedWith } from './physics.ts';
 import { DT, TICK_MS } from './shared.ts';
-import { canReach, CHANDELIER_LANDS, isGoing, plates, things } from './things.ts';
+import { canReach, CHANDELIER_LANDS, isGoing } from './things.ts';
 import type { Thing } from './things.ts';
 import {
   CARRY_MOST, CHANDELIER_REACH, DASH_SECONDS, DASH_SPEED, GHOST_REACH, HARMLESS_SECONDS, PLAYER_RADIUS, ROUND_SECONDS,
@@ -116,12 +116,12 @@ export class Bot {
       this.careful = this.random() >= FORGETS;
     }
     // Someone shut in the vault can still walk out of it.
-    const openings: Openings = inside(me, VAULT) ? { ...match.openings, vault: true } : match.openings;
-    const walks = walksFrom(me, openings);
+    const openings: Openings = inside(me, match.mansion.vault) ? { ...match.openings, vault: true } : match.openings;
+    const walks = match.mansion.walksFrom(me, openings);
     const goal = this.goal(match, me, walks);
     this.useThings(match, me, goal);
     const path = goal.kind === 'wait' ? [] : walks.path(goal.at);
-    const next = this.nextSpot(me, path, goal.at, openings);
+    const next = this.nextSpot(match.mansion, me, path, goal.at, openings);
     const [x, z] = this.bestMove(match, me, next, openings);
     match.steer(this.id, x * this.pace, z * this.pace, 0);
     this.dash(match, me, goal, next, openings);
@@ -133,7 +133,7 @@ export class Bot {
     this.spare = this.between(SPARE);
     this.after = null;
     this.mischief = this.random() < MISCHIEF
-      ? { thing: Math.floor(this.random() * things.length), at: this.between([3, ROUND_SECONDS - 8]), walk: MISCHIEF_WALK } : null;
+      ? { thing: Math.floor(this.random() * match.mansion.things.length), at: this.between([3, ROUND_SECONDS - 8]), walk: MISCHIEF_WALK } : null;
   }
 
   /** A living rival, as this bot sees them: a little late, and guessing where they'll be `ahead` seconds from now. */
@@ -158,16 +158,16 @@ export class Bot {
     const plate = this.plateToHold(match, me, walks);
     if (plate) return plate;
     if (this.mischief && holding === 0 && match.played * DT > this.mischief.at) {
-      const thing = things[this.mischief.thing]!;
-      if (!isGoing(match.house.things[this.mischief.thing]) && walks.to(beside(thing, me)) < this.mischief.walk) return { kind: 'mischief', at: beside(thing, me) };
+      const thing = match.mansion.things[this.mischief.thing]!;
+      if (!isGoing(match.house.things[this.mischief.thing]) && walks.to(beside(match.mansion, thing, me)) < this.mischief.walk) return { kind: 'mischief', at: beside(match.mansion, thing, me) };
     }
 
-    const dark = things.flatMap((t, i) => (t.kind === 'lights' && isGoing(match.house.things[i]) ? [t.room] : []));
+    const dark = match.mansion.things.flatMap((t, i) => (t.kind === 'lights' && isGoing(match.house.things[i]) ? [t.room] : []));
     let best: Goal | null = null;
     let bestWorth = 0;
     for (const piece of match.treasure) {
       const walk = walks.to(piece);
-      if (walk === Infinity || (walk > SEES_IN_DARK && dark.includes(roomAt(piece)))) continue;
+      if (walk === Infinity || (walk > SEES_IN_DARK && dark.includes(match.mansion.roomAt(piece)))) continue;
       // Not if there isn't time to get it home.
       if (walk / speed(holding) + far(piece, home) / speed(holding + 1) > left - Math.max(0, this.spare)) continue;
       const beaten = match.players.some((p) => p !== me && !match.isOut(p) && p.carrying.length < CARRY_MOST && far(this.sees(p), piece) < walk - 0.5);
@@ -179,7 +179,7 @@ export class Bot {
     if (holding > 0) return goHome;
     // Nothing left to fetch, so it makes a nuisance of itself instead.
     if (!this.mischief || this.mischief.walk < Infinity || isGoing(match.house.things[this.mischief.thing])) {
-      this.mischief = { thing: Math.floor(this.random() * things.length), at: 0, walk: Infinity };
+      this.mischief = { thing: Math.floor(this.random() * match.mansion.things.length), at: 0, walk: Infinity };
     }
     return { kind: 'wait', at: me };
   }
@@ -191,6 +191,7 @@ export class Bot {
   private plateToHold(match: Match, me: Person, walks: Walks): Goal | null {
     if (this.plan === null || match.round > 2 || me.carrying.length > 0) return null;
     const time = match.played * DT;
+    const { plates } = match.mansion;
     const plate = plates[(match.round + me.door) % plates.length]!;
     const arrives = time + walks.to(plate) / (speedWith(0) * this.pace);
     return arrives >= this.plan && time < this.plan + PLATE_SECONDS ? { kind: 'plate', at: plate } : null;
@@ -199,10 +200,10 @@ export class Bot {
   // --- Getting there ---
 
   /** The furthest spot along the path it can walk straight to. */
-  private nextSpot(me: Person, path: readonly Spot[], end: Spot, openings: Openings): Spot {
+  private nextSpot(mansion: Mansion, me: Person, path: readonly Spot[], end: Spot, openings: Openings): Spot {
     if (path.length === 0) return end;
     const ahead = [...path.slice(0, 9), ...(path.length < 9 ? [end] : [])];
-    return ahead.findLast((spot) => isStraight(me, spot, openings)) ?? path[0]!;
+    return ahead.findLast((spot) => isStraight(mansion, me, spot, openings)) ?? path[0]!;
   }
 
   /** Of a few steps it could take, the one that gets nearest the next spot without meeting a ghost or a trap. */
@@ -218,7 +219,7 @@ export class Bot {
       let was: Spot = me;
       for (const ticks of LOOK_AHEAD) {
         const at = { x: me.x + move[0] * speed * ticks * DT, z: me.z + move[1] * speed * ticks * DT };
-        pushOut(at, openings);
+        match.mansion.pushOut(at, openings);
         danger += this.danger(match, me, was, at, ticks) / ticks;
         was = at;
       }
@@ -240,7 +241,7 @@ export class Bot {
         if (a && b) worst = Math.max(worst, 1 - closest(from, to, a, b) / ROOM);
       }
     }
-    things.forEach((thing, i) => {
+    match.mansion.things.forEach((thing, i) => {
       const ticks = match.house.things[i];
       if (!isGoing(ticks)) return;
       if (thing.kind === 'trapdoor' && inside(to, grown(thing.hole))) worst = Math.max(worst, 1);
@@ -259,7 +260,7 @@ export class Bot {
       if (p === me || p.carrying.length === 0 || match.isOut(p) || match.isSafe(p)) continue;
       const there = this.sees(p, 0.1);
       const away = far(me, there);
-      if (away > reach * 0.9 || away < 0.2 || !isStraight(me, there, openings) || this.random() >= DASHES_AT) continue;
+      if (away > reach * 0.9 || away < 0.2 || !isStraight(match.mansion, me, there, openings) || this.random() >= DASHES_AT) continue;
       match.dash(this.id, there.x - me.x, there.z - me.z);
       return;
     }
@@ -268,8 +269,8 @@ export class Bot {
 
   /** Sets something off if a rival's about to be in the way of it, or if that's what it came for. */
   private useThings(match: Match, me: Person, goal: Goal): void {
-    things.forEach((thing, i) => {
-      if (isGoing(match.house.things[i]) || !canReach(me, thing)) return;
+    match.mansion.things.forEach((thing, i) => {
+      if (isGoing(match.house.things[i]) || !canReach(match.mansion, me, thing)) return;
       if (goal.kind === 'mischief' && this.mischief?.thing === i) {
         this.mischief = null;
         match.use(this.id, i);
@@ -290,19 +291,23 @@ export class Bot {
 const grown = (b: { x0: number; x1: number; z0: number; z1: number }) => ({ x0: b.x0 - 0.2, x1: b.x1 + 0.2, z0: b.z0 - 0.2, z1: b.z1 + 0.2 });
 
 /** Somewhere to stand to use a thing, on this side of it. */
-function beside(thing: Thing, me: Spot): Spot {
-  const spot = { x: thing.x, z: thing.kind === 'passage' ? thing.z + Math.sign(me.z - thing.z) * 0.9 : thing.z };
-  pushOut(spot, ALL_SHUT);
+function beside(mansion: Mansion, thing: Thing, me: Spot): Spot {
+  const spot = { x: thing.x, z: thing.z };
+  if (thing.kind === 'passage') {
+    const along = mansion.passages[thing.passage]!.upright ? 'x' : 'z';
+    spot[along] += (me[along] < thing[along] ? -1 : 1) * 0.9;
+  }
+  mansion.pushOut(spot, ALL_SHUT);
   return spot;
 }
 
 /** Whether someone could walk between two spots in a straight line. */
-function isStraight(from: Spot, to: Spot, openings: Openings): boolean {
-  const shut = [...blocks, ...(openings.vault ? [] : gates), ...bookcases.filter((_, i) => !openings.passages[i])];
+function isStraight(mansion: Mansion, from: Spot, to: Spot, openings: Openings): boolean {
+  const solid = mansion.solid(openings);
   const steps = Math.ceil(far(from, to) / 0.15);
   for (let i = 1; i <= steps; i++) {
     const at = { x: from.x + ((to.x - from.x) * i) / steps, z: from.z + ((to.z - from.z) * i) / steps };
-    if (shut.some((b) => awayFrom(at, b) < PLAYER_RADIUS - 0.06)) return false;
+    if (solid.some((b) => awayFrom(at, b) < PLAYER_RADIUS - 0.06)) return false;
   }
   return true;
 }
