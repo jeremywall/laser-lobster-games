@@ -1,0 +1,43 @@
+import type { State } from './shared.ts';
+import { TOSS_LEFT } from './tuning.ts';
+
+/** Something worth making a noise about. The countdown's ticks and your own hop come from the client. */
+export type Cue =
+  | 'go' | 'tick' | 'hop' | 'clue' | 'match' | 'shadow' | 'whoosh' | 'miss' | 'shove' | 'shoveFar' | 'shoved'
+  | 'grab' | 'grabFar' | 'wrong' | 'wrongFar' | 'toss' | 'points' | 'win' | 'finish';
+
+/** Compares two updates and works out what just happened. `fits` says whether a new clue is one of your traits. */
+export function cuesFor(before: State, after: State, me: string, fits: (clue: string) => boolean): Cue[] {
+  const cues = new Set<Cue>();
+  if (after.phase !== before.phase) {
+    if (after.phase === 'play') cues.add('go');
+    if (after.phase === 'scores') cues.add('finish');
+    if (after.phase === 'over') cues.add(after.winners.includes(me) ? 'win' : 'finish');
+  }
+  if (after.phase === 'play' && after.clues.length > before.clues.length) {
+    cues.add('clue');
+    if (fits(after.clues.at(-1)!)) cues.add('match');
+  }
+  const { hand } = after;
+  if (hand && (hand.stage !== before.hand?.stage || hand.n !== before.hand.n)) {
+    if (hand.stage === 'shadow') cues.add('shadow');
+    if (hand.stage === 'drop') cues.add('whoosh');
+    if (hand.stage === 'lift') {
+      const mine = hand.caught === me;
+      if (hand.caught === null) cues.add('miss');
+      else if (hand.right) cues.add(mine ? 'grab' : 'grabFar');
+      else cues.add(mine ? 'wrong' : 'wrongFar');
+    }
+  }
+  const was = before.hand;
+  if (hand?.stage === 'lift' && was?.stage === 'lift' && hand.caught && !hand.right && hand.left <= TOSS_LEFT && was.left > TOSS_LEFT) cues.add('toss');
+  for (const p of after.players) {
+    const old = before.players.find((q) => q.id === p.id);
+    if (!old) continue;
+    if (p.shoves > old.shoves) cues.add(p.id === me ? 'shove' : 'shoveFar');
+    if (p.id === me && p.shoved > old.shoved) cues.add('shoved');
+    // Points for a shove or for staying in. Being picked has its own sound.
+    if (p.id === me && p.score > old.score && !cues.has('grab') && after.phase !== 'over') cues.add('points');
+  }
+  return [...cues];
+}

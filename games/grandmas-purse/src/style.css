@@ -1,0 +1,216 @@
+.gp {
+  position: relative; height: 100%; overflow: hidden; border-radius: 18px; background: #d9a679; color: #fff8ef;
+  /* Drags steer, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  --dark: #3b1730;
+}
+.gp [hidden] { display: none; }
+.gp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.gp-line { fill: none; stroke: #8a5a12; stroke-width: 2; stroke-linecap: round; }
+.gp-shine { fill: none; stroke: #ffffffb3; stroke-width: 2.4; stroke-linecap: round; }
+.gp-icon { display: block; width: 1.7em; height: 1.7em; flex: none; }
+
+.gp-top { position: absolute; inset: 8px 10px auto; height: 58px; display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+.gp-chips { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; }
+.gp-chip {
+  position: relative; display: flex; gap: 6px; align-items: center; padding: 1px 11px; border-radius: 99px; border: 2px solid var(--player);
+  background: #3b1730e6; font-weight: 800; font-size: 0.88rem;
+}
+.gp-chip-name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-chip.is-me { background: var(--player); color: #210c1b; }
+.gp-chip.is-gone, .gp-chip.is-out { opacity: 0.55; }
+.gp-chip.is-out .gp-chip-name { text-decoration: line-through; }
+.gp-chip.is-best { box-shadow: 0 0 0 2px #ffe14d; }
+.gp-chip.is-picked::after { content: '★'; color: #ffe14d; text-shadow: 0 0 3px #210c1b, 0 0 3px #210c1b; }
+.gp-chip-score { font: 400 1.05rem/1.25 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
+.gp-side { display: grid; justify-items: end; gap: 3px; }
+.gp-clock, .gp-round { padding: 1px 10px; border-radius: 99px; background: #3b1730e6; font-weight: 800; font-size: 0.78rem; white-space: nowrap; }
+.gp-clock { font: 400 1.05rem/1.4 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; order: 1; }
+
+/* Grandma and her clues. The three places are always there, so nothing moves as she speaks. */
+.gp-speech {
+  position: absolute; top: 44px; left: 50%; translate: -50%; width: min(560px, calc(100% - 20px)); display: flex; align-items: center; gap: 12px;
+  pointer-events: none;
+}
+.gp-face { font-size: 2.6rem; line-height: 1; filter: drop-shadow(0 2px 2px #0005); }
+.gp-bubble {
+  position: relative; flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px; border-radius: 16px;
+  background: #fffaf2; color: var(--dark); box-shadow: 0 3px 0 #3b173055;
+}
+.gp-bubble::before { content: ''; position: absolute; left: -12px; top: 50%; translate: 0 -50%; border: 8px solid transparent; border-right-color: #fffaf2; border-left: 0; border-right-width: 13px; }
+.gp-clue {
+  height: 46px; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 6px; border-radius: 11px; background: #efe3d6;
+  border: 2px solid transparent; font-weight: 800; font-size: 0.95rem; line-height: 1.1;
+}
+.gp-clue b { font: 400 1.4rem/1 'Lilita One', sans-serif; opacity: 0.35; }
+.gp-clue .gp-icon { width: 30px; height: 30px; }
+.gp-clue.is-match { background: #d6f5bf; border-color: #4fae2b; }
+.gp-clue.is-miss { background: #f9d3cb; border-color: #d9604a; }
+.gp-clue.is-match::after { content: '✓'; color: #2f7d13; }
+.gp-clue.is-miss::after { content: '✗'; color: #b13320; }
+.gp-says {
+  position: absolute; z-index: 1; left: 50px; top: calc(100% + 6px); padding: 4px 16px; border-radius: 14px; background: #fffaf2; color: #b13320;
+  font: 400 1.35rem/1.25 'Lilita One', sans-serif; box-shadow: 0 3px 0 #3b173055;
+}
+.gp-says.is-right { color: #2f7d13; }
+
+.gp-banner {
+  position: absolute; inset: 34% 0 auto; padding: 0 20px; text-align: center; pointer-events: none; color: #ffb3a4;
+  font: 400 clamp(2rem, 9vmin, 4.6rem)/1.1 'Lilita One', sans-serif; text-shadow: 0 3px 0 var(--dark), 0 0 18px var(--dark);
+}
+.gp-banner.is-right { color: #c6ff7d; }
+
+.gp-intro, .gp-board {
+  position: absolute; inset: 55% auto auto 50%; translate: -50% -50%; padding: 12px 22px; border-radius: 20px; background: #3b1730f2;
+  border: 3px solid #ffc93c; pointer-events: none; text-align: center;
+}
+.gp-intro { z-index: 1; width: min(340px, 88%); display: grid; justify-items: center; }
+.gp-intro-round { font-weight: 800; opacity: 0.85; }
+.gp-intro-picture { width: 128px; height: 128px; margin: -6px 0; }
+.gp-intro-name { font: 400 1.9rem/1.1 'Lilita One', sans-serif; }
+.gp-intro-moves { font-weight: 700; opacity: 0.9; }
+.gp-intro-traits { display: flex; gap: 6px; margin: 9px 0 4px; }
+.gp-intro-how { font-weight: 800; color: #ffe14d; line-height: 1.25; }
+.gp-trait { display: grid; justify-items: center; gap: 2px; padding: 5px 7px; border-radius: 11px; background: #fffaf2; color: var(--dark); font-weight: 800; font-size: 0.74rem; line-height: 1.05; }
+.gp-intro .gp-trait { min-width: 72px; font-size: 0.8rem; }
+.gp-intro .gp-icon { width: 34px; height: 34px; }
+
+.gp-board { width: min(400px, 90%); max-height: 86%; inset: 50% auto auto 50%; overflow: auto; z-index: 2; }
+.gp-board-title { font: 400 clamp(1.4rem, 5vmin, 2.2rem)/1.1 'Lilita One', sans-serif; }
+.gp-board-note { margin: 4px 0 8px; font-weight: 700; opacity: 0.85; }
+.gp-board-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.gp-board-list li {
+  display: flex; gap: 10px; align-items: center; padding: 1px 12px 1px 6px; border-radius: 12px; border-left: 8px solid var(--player);
+  background: #ffffff14; font-weight: 800;
+}
+.gp-board-list li.is-me { background: #ffffff33; }
+.gp-row-picture { width: 32px; height: 32px; }
+.gp-row-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-row-gained { color: #c6ff7d; }
+.gp-row-score { min-width: 2ch; text-align: right; font: 400 1.3rem/1 'Lilita One', sans-serif; }
+
+/* Your card: what you are, and which clues you match. */
+.gp-card {
+  position: absolute; left: 10px; bottom: 10px; height: 92px; display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 2px; border-radius: 16px;
+  background: #3b1730f0; border: 3px solid #fffaf2; pointer-events: none;
+}
+.gp-card.is-right { border-color: #86ff5e; box-shadow: 0 0 14px #86ff5e; }
+.gp-card.is-wrong { border-color: #ff7a66; }
+.gp-card-picture { width: 70px; height: 70px; }
+.gp-card-words { position: relative; display: grid; gap: 3px; }
+.gp-card-name { font: 400 1.05rem/1.1 'Lilita One', sans-serif; }
+.gp-card-verdict { position: absolute; right: 0; top: 0; font-weight: 800; font-size: 0.8rem; line-height: 1.4; white-space: nowrap; }
+.is-right .gp-card-verdict { color: #a8ff86; }
+.is-wrong .gp-card-verdict { color: #ffab9c; }
+.gp-card-traits { display: flex; gap: 4px; }
+.gp-card .gp-trait { position: relative; width: 56px; padding: 3px 1px; align-content: center; text-align: center; font-size: 0.66rem; border: 2px solid transparent; }
+.gp-card .gp-icon { width: 25px; height: 25px; }
+.gp-trait.is-match { background: #d6f5bf; border-color: #4fae2b !important; }
+.gp-trait.is-match::after {
+  content: '✓'; position: absolute; top: -7px; right: -5px; width: 17px; height: 17px; border-radius: 50%; background: #2f7d13; color: #fff; font-size: 0.72rem; line-height: 17px;
+}
+
+.gp-help {
+  position: absolute; left: 50%; bottom: 10px; translate: -50%; width: max-content; max-width: min(30em, calc(100% - 560px)); padding: 6px 14px; border-radius: 12px;
+  background: #3b1730e6; font-weight: 800; text-align: center; pointer-events: none;
+}
+.gp-buttons { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
+.gp-button {
+  position: relative; overflow: hidden; display: grid; justify-items: center; align-content: center; width: 92px; height: 76px; padding: 4px; border: 0;
+  border-radius: 18px; cursor: pointer; touch-action: none; background: #ffc93c; color: #210c1b; font: 400 1.3rem/1.15 'Lilita One', sans-serif;
+}
+.gp-button.is-hop { background: #8fdcff; }
+/* The wait for the next shove drains away down the button. */
+.gp-button::before { content: ''; position: absolute; inset: 0; background: #8a6a28; transform-origin: bottom; scale: 1 var(--wait, 0); }
+.gp-button > * { position: relative; }
+.gp-button.is-waiting { background: #d8b45c; }
+.gp-button:active { translate: 0 2px; }
+.gp-button:focus-visible { outline: 3px solid #210c1b; outline-offset: -6px; }
+.gp-button:disabled { opacity: 0.5; cursor: default; }
+.gp-key { font: 800 0.75rem/1.3 'Nunito Variable', sans-serif; opacity: 0.8; }
+
+.gp-stick {
+  position: absolute; width: 112px; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 3px solid #ffffffb3; background: #3b173040;
+  pointer-events: none;
+}
+.gp-stick::after { content: ''; position: absolute; inset: 32px; border-radius: 50%; background: #ffffffd9; translate: var(--x) var(--y); }
+
+/* Narrower: the chips take two rows, so the clues go under them, and the help goes above the card. */
+@media (max-width: 900px) {
+  .gp-speech { top: 66px; }
+  .gp-help { bottom: 110px; max-width: calc(100% - 20px); font-size: 0.88rem; padding: 4px 12px; }
+}
+@media (max-width: 560px) {
+  .gp-top { inset: 6px 6px auto; gap: 6px; }
+  .gp-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .gp-chip { font-size: 0.72rem; padding: 0 6px; gap: 3px; min-width: 0; }
+  .gp-chip-name { flex: 1; min-width: 0; }
+  .gp-chip-score { font-size: 0.9rem; }
+  .gp-clock, .gp-round { font-size: 0.68rem; padding: 1px 7px; }
+  .gp-speech { top: 58px; gap: 9px; width: calc(100% - 12px); }
+  .gp-face { font-size: 2rem; }
+  .gp-bubble { gap: 4px; padding: 4px; }
+  .gp-clue { height: 50px; flex-direction: column; gap: 1px; padding: 0 2px; font-size: 0.72rem; position: relative; }
+  .gp-clue .gp-icon { width: 25px; height: 25px; }
+  .gp-clue::after { position: absolute; top: 2px; right: 5px; font-size: 0.85rem; }
+  .gp-says { font-size: 1.1rem; }
+  .gp-card { left: 6px; bottom: 6px; height: 88px; padding: 3px 5px 3px 1px; gap: 0; border-width: 2px; }
+  .gp-card-picture { width: 46px; height: 46px; margin: 0 -1px; }
+  .gp-card-verdict { position: static; font-size: 0.7rem; line-height: 1; min-height: 1em; }
+  .gp-card-traits { gap: 2px; }
+  .gp-card-name { font-size: 0.95rem; line-height: 1; }
+  .gp-card .gp-trait { width: 42px; font-size: 0.55rem; padding: 2px 0; }
+  .gp-card .gp-icon { width: 20px; height: 20px; }
+  .gp-buttons { right: 6px; bottom: 6px; gap: 5px; }
+  .gp-button { width: 74px; height: 74px; font-size: 1.1rem; }
+  .gp-help { bottom: 100px; }
+  .gp-intro { inset: 52% auto auto 50%; padding: 8px 14px; }
+  .gp-intro-picture { width: 88px; height: 88px; margin: 0; }
+  .gp-intro-name { font-size: 1.6rem; }
+  /* Over the chip's corner, so the name keeps its room. */
+  .gp-chip.is-picked::after { position: absolute; top: -8px; right: -3px; font-size: 0.85rem; }
+}
+@media (max-width: 380px) {
+  .gp-button { width: 66px; font-size: 1rem; }
+  .gp-card-picture { width: 38px; height: 38px; }
+  .gp-card .gp-trait { width: 39px; font-size: 0.52rem; }
+}
+/* A phone held sideways: the purse fills the height, and everything else tucks into the sides. */
+@media (max-height: 480px) and (min-aspect-ratio: 5/4) {
+  .gp-top { inset: 6px 8px auto; justify-content: space-between; }
+  .gp-chips { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .gp-chip { font-size: 0.68rem; padding: 0 7px; border-width: 1.5px; line-height: 1.25; }
+  .gp-chip-score { font-size: 0.8rem; }
+  .gp-chip-name { max-width: 6.5em; }
+  .gp-speech { top: 4px; width: min(430px, calc(100% - 230px)); gap: 9px; }
+  .gp-face { font-size: 1.7rem; }
+  .gp-bubble { padding: 3px; gap: 3px; border-radius: 12px; }
+  .gp-clue { height: 32px; font-size: 0.7rem; gap: 4px; padding: 0 3px; }
+  .gp-clue .gp-icon { width: 21px; height: 21px; }
+  .gp-says { font-size: 1rem; padding: 2px 12px; }
+  .gp-card { left: 6px; bottom: 6px; height: auto; width: 112px; flex-wrap: wrap; justify-content: center; padding: 2px; border-width: 2px; border-radius: 12px; }
+  .gp-card-picture { width: 38px; height: 38px; }
+  .gp-card-words { display: contents; }
+  .gp-card-name { font-size: 0.85rem; }
+  .gp-card-verdict { position: static; order: 3; font-size: 0.7rem; line-height: 1.1; }
+  .gp-card-traits { gap: 2px; order: 2; }
+  .gp-card .gp-trait { width: 34px; padding: 1px 0; font-size: 0.5rem; }
+  .gp-card .gp-icon { width: 20px; height: 20px; }
+  .gp-buttons { flex-direction: column; right: 6px; bottom: 6px; gap: 6px; }
+  .gp-button { width: 78px; height: 62px; font-size: 1.1rem; }
+  .gp-help { bottom: 6px; max-width: calc(100% - 240px); font-size: 0.78rem; padding: 2px 10px; }
+  .gp-intro { inset: 57% auto auto 50%; width: min(420px, 60%); padding: 6px 14px; grid-template-columns: auto 1fr; column-gap: 12px; }
+  .gp-intro-picture { width: 92px; height: 92px; grid-row: 1 / span 4; }
+  .gp-intro-name { font-size: 1.35rem; }
+  .gp-intro-round, .gp-intro-moves { font-size: 0.8rem; line-height: 1.2; }
+  .gp-intro-how { grid-column: 1 / -1; font-size: 0.85rem; }
+  .gp-intro .gp-trait { min-width: 58px; font-size: 0.68rem; padding: 3px 5px; }
+  .gp-intro .gp-icon { width: 24px; height: 24px; }
+  .gp-intro-traits { margin: 4px 0; }
+  .gp-board { width: min(560px, 78%); padding: 6px 16px 10px; }
+  .gp-board-list { grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+  .gp-row-picture { width: 24px; height: 24px; }
+}
+@media (pointer: coarse) {
+  .gp-key { display: none; }
+}

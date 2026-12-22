@@ -25,6 +25,7 @@
     "@lobster/diner-rush": "workspace:*",
     "@lobster/dodgeball": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
+    "@lobster/grandmas-purse": "workspace:*",
     "@lobster/iceberg-sumo": "workspace:*",
     "@lobster/input-test": "workspace:*",
     "@lobster/input-test-3d": "workspace:*",
