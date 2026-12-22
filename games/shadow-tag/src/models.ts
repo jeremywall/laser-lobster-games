@@ -103,7 +103,7 @@ export function createPowerUp() {
   const labels = {} as Record<PowerKind, THREE.Sprite>;
   for (const kind of Object.keys(POWERS) as PowerKind[]) {
     labels[kind] = createLabel(POWERS[kind].name, POWERS[kind].color);
-    labels[kind].position.y = 2.6;
+    labels[kind].position.y = 3;
     group.add(labels[kind]);
   }
   group.visible = false;

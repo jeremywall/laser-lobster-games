@@ -18,9 +18,9 @@
 .st-chip.is-me { background: var(--player); color: #10241a; }
 .st-chip.is-gone { opacity: 0.5; }
 .st-chip.is-best { box-shadow: 0 0 0 2px #ffe14d; }
-/* On the chip's corner, so the chip stays the same size. */
+/* Over the chip's end, clear of the score, so the chip stays the same size. */
 .st-chip-power {
-  position: absolute; top: -7px; right: -5px; width: 21px; height: 21px; display: grid; place-items: center; border-radius: 50%;
+  position: absolute; z-index: 1; top: -4px; right: -12px; width: 21px; height: 21px; display: grid; place-items: center; border-radius: 50%;
   background: #14281e; font-size: 0.8rem; line-height: 1;
 }
 .st-chip-score { font: 400 1.05rem/1.2 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
@@ -113,6 +113,7 @@
   .st-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
   .st-chip { font-size: 0.78rem; padding: 1px 8px; gap: 4px; min-width: 0; }
   .st-chip-score { font-size: 0.9rem; }
+  .st-chip-power { right: -10px; width: 17px; height: 17px; font-size: 0.65rem; }
   .st-chip-name { flex: 1; min-width: 0; }
   /* Help goes above the controls, so they keep their corners. */
   .st-help { position: absolute; inset: auto 0 calc(100% + 8px); margin: 0 auto; font-size: 0.85rem; width: fit-content; }
@@ -122,6 +123,7 @@
   .st-chips { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
   .st-chip { font-size: 0.75rem; padding: 0 8px; }
   .st-chip-score { font-size: 0.85rem; }
+  .st-chip-power { top: 0; right: -14px; width: 19px; height: 19px; font-size: 0.7rem; }
   .st-chip-name { max-width: 6em; }
   .st-top { justify-content: space-between; }
   .st-help { font-size: 0.85rem; padding: 4px 12px; }

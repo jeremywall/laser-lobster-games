@@ -429,7 +429,8 @@ export const game: ClientGame<State, Action> = {
           } else if (!isMe && as.stomps > actor.seen.stomps) {
             puffs.add(at, false);
           }
-          if (as.power && !actor.seen.powered) floatUp(`${POWERS[as.power.kind].name}!`, POWERS[as.power.kind].color, at);
+          // Yours is named over your own head the whole time.
+          if (!isMe && as.power && !actor.seen.powered) floatUp(`${POWERS[as.power.kind].name}!`, POWERS[as.power.kind].color, at);
         }
         actor.seen = { stomps: as.stomps, score: as.score, powered: as.power !== null };
       }

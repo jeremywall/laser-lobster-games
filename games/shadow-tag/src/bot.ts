@@ -23,8 +23,9 @@ const PACE = [0.72, 0.9] as const;
 /** Every few seconds it either minds its own shadow or gets carried away and forgets it. */
 const MIND_LASTS = [1.5, 4] as const;
 const FORGETS = 0.4;
-/** A rival this close to its shadow (once in reach of a stomp) is a worry, in meters. */
+/** A rival this close to being able to stomp its shadow is a worry, in meters, and how much that counts against the hunt. */
 const WORRY = 2;
+const WORRY_WORTH = 2;
 /** How often it runs for the shade when it's worried and there's some near, and how long it hides there. */
 const SHY = 0.5;
 const HIDE_LASTS = [0.6, 1.8] as const;
@@ -201,7 +202,7 @@ export class Bot {
     for (const move of MOVES) {
       const spot = { x: me.x + move[0] * reach, z: me.z + move[1] * reach };
       pushOut(spot);
-      const cost = far(spot, target) + (this.careful ? this.danger(match, me, spot) * 2 : 0)
+      const cost = far(spot, target) + (this.careful ? this.danger(match, me, spot) * WORRY_WORTH : 0)
         // Shade is no use now, and only the sun brings it back.
         + (me.usedUp && inShade(match.shade, spot) ? SUN_WORTH : 0);
       if (cost < bestCost - 1e-6) [best, bestCost] = [move, cost];
