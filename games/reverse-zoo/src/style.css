@@ -17,8 +17,8 @@
 .rz-chips { grid-area: chips; }
 .rz-sign { grid-area: sign; }/* The monkey that swaps signs. It swings down from the top of the screen beside the sign. */
 .rz-sign { position: relative; }
-.rz-monkey { position: absolute; left: calc(100% + 4px); top: -14px; width: 84px; rotate: 180deg; translate: 0 -120%; transition: translate 0.28s cubic-bezier(0.3, 1.5, 0.6, 1); }
-.rz-monkey.is-peeking { translate: 0 0; }
+.rz-monkey { position: absolute; left: calc(100% + 4px); top: -14px; width: 84px; rotate: 180deg; translate: 0 -120%; opacity: 0; transition: translate 0.28s cubic-bezier(0.3, 1.5, 0.6, 1), opacity 0.12s; }
+.rz-monkey.is-peeking { translate: 0 0; opacity: 1; }
 .rz-monkey svg { display: block; width: 100%; }
 
 /* Trouble, announced over the back wall. */
@@ -215,7 +215,7 @@
   .rz-sign-text { font-size: 0.95rem; }
   .rz-sign-hint { font-size: 0.76rem; margin-top: 0; }
   .rz-crowd { grid-area: crowd; min-height: 0; margin: 0; }
-  .rz-monkey { left: auto; right: -14px; top: 4px; width: 48px; rotate: -50deg; translate: 130% 0; }
+  .rz-monkey { left: auto; right: -14px; top: 4px; width: 48px; rotate: -50deg; translate: 60% 0; }
   .rz-news { font-size: 0.85rem; padding: 2px 12px 2px 5px; gap: 6px; border-width: 2px; }
   .rz-news-picture { width: 28px; height: 28px; }
   .rz-poses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-content: end; }

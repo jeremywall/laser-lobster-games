@@ -831,7 +831,8 @@ export const game: ClientGame<State, Action> = {
         : touch ? 'Drag on the left to move. Tap the pictures to pose.' : 'WASD or arrows move, E grabs, F shoves, and 1 to 5 do poses.';
       setText(bannerNote, state.day === 1
         ? `The zoo is open! Do what the sign says, first, and the animals throw you peanuts.\n${how}`
-        : 'The zoo is open again, and the signs are getting stranger…');
+        : state.day === state.days ? 'It’s the last day! The signs are stranger than ever, and the gorilla’s careless with his keys…'
+        : 'The signs are getting stranger, and there’s feeding time later: hold Grab at the trough to eat!');
     }
 
     function showBoard(state: State) {

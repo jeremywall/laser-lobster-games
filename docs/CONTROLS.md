@@ -333,11 +333,14 @@ is away from the glass, and the camera never turns. The d-pad strikes poses here
 pushes add to the keys and the thumb joystick, capped at full speed. Sitting, dancing, waving and lying down last
 until you move or shove, and striking one stops you even with the stick still held: let go or turn it to set off again.
 Jumping lasts while it's held, and you can walk while you do it. The number pad's 1 to 5 work too.
+At the trough at feeding time, Grab eats for as long as it's held (its button says "Eat (hold)"), and you stay put until you
+let go. The gorilla's keys have no button: walk into them to pick them up, and to the door to use them.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Move | WASD or arrows | Left stick (speed follows how far you push) | Left-half thumb joystick (appears where you touch) |
 | Grab or put down | E | □ (X) | Grab button |
+| Eat at feeding time (beside the trough) | E (hold) | □ (X) (hold) | Grab button (hold) |
 | Shove (the way you’re facing) | F, or click | R2 (RT) or R1 (RB) | Shove button |
 | Sit | 1 | D-pad left | Sit picture button |
 | Jump (hold) | 2 | ✕ (A) | Jump picture button |

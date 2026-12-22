@@ -27,3 +27,29 @@ test('nonsense from a browser is ignored', () => {
   }
   assert.equal(JSON.stringify(g.view('a')), before);
 });
+
+test('bots play by themselves, and the test option brings on the trouble', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  let check = () => {};
+  const ctx: GameContext = {
+    players: [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f', isBot: true }],
+    hostId: 'a', testOptions: { trouble: 'all' }, options: { days: '3' },
+    sync() {}, after: () => () => {}, every: (_ms, fn) => { check = fn; return () => {}; }, finish() {},
+  };
+  const g = game.create(ctx);
+  const spots = (s: State) => s.players.map((p) => [p.x, p.z]);
+  const before = g.view('a') as State;
+  let sawGorilla = false;
+  for (; now < 30_000; now += 10) {
+    check();
+    if ((g.view('a') as State).gorilla) sawGorilla = true;
+  }
+  const after = g.view('a') as State;
+  assert.equal(after.phase, 'play');
+  assert.notDeepEqual(spots(after)[1], spots(before)[1]);
+  assert.equal(sawGorilla, true);
+  g.onPlayerLeave!('b');
+  check();
+  assert.deepEqual((g.view('a') as State).winners, ['a']);
+});
