@@ -1,6 +1,6 @@
 import { RAINCOATS } from './tuning.ts';
 
-/** The upgrades the crew votes on between rounds. What each one does, in numbers, is in tuning.ts. */
+/** The upgrades the crew votes on between floors. What each one does, in numbers, is in tuning.ts. */
 
 export type Upgrade = 'beams' | 'pull' | 'trap' | 'shoes' | 'coats';
 /** 0 is without it, 1 is with it and 2 is the super kind, for good pay. */
@@ -35,7 +35,7 @@ export const UPGRADES: Record<Upgrade, About> = {
   coats: {
     emoji: '🧥',
     name: ['Raincoats', 'Super raincoats'],
-    what: [`Slime slides off you ${RAINCOATS[1]} times a round`, 'Slime always slides right off'],
+    what: [`Slime slides off you ${RAINCOATS[1]} times a floor`, 'Slime always slides right off'],
   },
 };
 

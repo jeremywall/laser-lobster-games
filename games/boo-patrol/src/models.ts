@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { HEAT_WARNING } from './tuning.ts';
-import type { Fragile } from './tuning.ts';
+import type { GhostMood } from './shared.ts';
+import { ARMFUL, HEAT_WARNING } from './tuning.ts';
+import type { Fragile, GhostKind } from './tuning.ts';
 
 /** The kids, the ghosts, the lunchboxes and the beams, built from simple shapes. They all face +z. */
 
@@ -53,6 +54,8 @@ export interface KidPose {
   beaming: boolean;
   carrying: boolean;
   slimed: boolean;
+  /** A ghost is inside them. */
+  possessed: boolean;
   /** How hot their beam is, from 0 to 1: it glows red. */
   heat: number;
   /** Their beam has overheated: helmet hopping, and smoking. */
@@ -181,13 +184,30 @@ export function createKid(color: string, seat: number): KidModel {
     [0.26, 1.15, 0.08, 0.16, 0.2], [-0.27, 1.1, 0.06, 0.15, 0.24], [0.05, 0.98, 0.2, 0.17, 0.2], [-0.08, 0.75, 0.2, 0.12, 0.18],
   ].map(([x, y, z, w, h]) => part(goo, ball, slime, [x!, y!, z!], [w!, h!, w!]));
   part(goo, rod, slime, [0, 0.02, 0], [0.55, 0.03, 0.5]);
+  // With a ghost inside: they glow violet, with its eyes over theirs, and wisps whirl round them.
+  const haunt = pivot(body, 0, 0, 0);
+  const spirit = new THREE.MeshBasicMaterial({ color: 0x9a4aff, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending });
+  const shell = part(haunt, ball, spirit, [0, 1.12, 0], [0.62, 1.12, 0.58]);
+  const wisp = new THREE.MeshBasicMaterial({ color: 0xc890ff, transparent: true, opacity: 0.85 });
+  const whirl = pivot(haunt, 0, 1, 0);
+  for (let i = 0; i < 12; i++) {
+    const size = 0.13 - (i % 4) * 0.025;
+    const angle = Math.floor(i / 4) * 2.1 - (i % 4) * 0.24;
+    part(whirl, ball, wisp, [Math.sin(angle) * 0.72, Math.floor(i / 4) * 0.42 - 0.4 + (i % 4) * 0.05, Math.cos(angle) * 0.72], [size, size, size]);
+  }
+  for (const side of [-1, 1]) {
+    part(head, ball, new THREE.MeshBasicMaterial({ color: 0xf4ff5a }), [side * 0.13, 0.03, 0.31], [0.1, 0.12, 0.05]).name = 'spook';
+    part(head, ball, new THREE.MeshBasicMaterial({ color: 0x3a0a6a }), [side * 0.13, 0.03, 0.355], [0.035, 0.09, 0.02]).name = 'spook';
+    part(haunt, spike, wisp, [side * 0.24, 2.14, 0], [0.08, 0.3, 0.08], [0, 0, side * -0.4]);
+  }
+  const spooks = head.children.filter((c) => c.name === 'spook');
   const smoke = pivot(body, 0, 2, 0);
   const puff = new THREE.MeshBasicMaterial({ color: 0x9a94a8, transparent: true, opacity: 0.5 });
   const puffs = [0, 1, 2].map(() => part(smoke, ball, puff, [0, 0, 0], [0.1, 0.1, 0.1]));
 
   return {
     group,
-    pose({ stride, pace, beaming, carrying, slimed, heat, hot, coat: wearing, time }) {
+    pose({ stride, pace, beaming, carrying, slimed, possessed, heat, hot, coat: wearing, time }) {
       const swing = Math.sin(stride * 2.6) * pace;
       legs.forEach((leg, i) => { leg.rotation.x = (i ? 1 : -1) * swing * 0.9; });
       body.position.y = Math.abs(Math.cos(stride * 2.6)) * pace * 0.05;
@@ -204,7 +224,15 @@ export function createKid(color: string, seat: number): KidModel {
       const glow = Math.max(0, heat * 2 - 1) * (heat > HEAT_WARNING ? 0.8 + Math.sin(time * 22) * 0.2 : 1);
       funnel.emissive.setRGB(glow, glow * 0.14, 0);
       coat.visible = wearing;
-      head.rotation.z = slimed ? Math.sin(time * 5) * 0.12 : 0;
+      haunt.visible = possessed;
+      for (const eye of spooks) eye.visible = possessed;
+      if (possessed) {
+        whirl.rotation.y = time * 5;
+        spirit.opacity = 0.3 + Math.sin(time * 7) * 0.1;
+        shell.scale.x = 0.62 + Math.sin(time * 9) * 0.04;
+        if (!carrying && !beaming) arms.forEach((arm, i) => { arm.rotation.set(-0.4 + Math.sin(time * 9 + i * 2) * 0.5, 0, (i ? 1 : -1) * (1.5 + Math.sin(time * 11 + i) * 0.4)); });
+      }
+      head.rotation.z = possessed ? Math.sin(time * 8) * 0.28 : slimed ? Math.sin(time * 5) * 0.12 : 0;
       helmet.position.y = hot ? 0.2 + Math.sin(time * 30) * 0.02 : 0.12;
       goo.visible = slimed;
       if (slimed) drips.forEach((drip, i) => { drip.position.y += Math.sin(time * 3 + i) * 0.0009; });
@@ -225,35 +253,52 @@ export function createKid(color: string, seat: number): KidModel {
 const GHOST_COLORS = [0x7fe9cb, 0xc7a3ff, 0xffb58c, 0x8fcfff, 0xff9ccc];
 
 export interface GhostPose {
-  mood: 'float' | 'flee' | 'warn' | 'swoop' | 'raid';
+  mood: GhostMood;
   beams: number;
   tired: number;
   sleepy: boolean;
+  /** How much food it's carrying. */
+  food: number;
   time: number;
 }
 export interface GhostModel { group: THREE.Group; pose(p: GhostPose, camera: THREE.Camera): void }
 
+/** What makes each kind stand out: its color, how big it is, and how wide and tall for its size. Basic ghosts come in all colors. */
+const KINDS: Record<GhostKind, { color: number | null; size: number; wide: number; tall: number }> = {
+  basic: { color: null, size: 1, wide: 1, tall: 1 },
+  thrower: { color: 0xffa03a, size: 1.05, wide: 1.25, tall: 0.92 },
+  pretender: { color: 0xe8d9a0, size: 0.95, wide: 0.95, tall: 1.05 },
+  possessor: { color: 0x8a45e8, size: 1.05, wide: 0.72, tall: 1.22 },
+  splitter: { color: 0xc8e84a, size: 1.95, wide: 1.1, tall: 0.95 },
+  little: { color: 0xc8e84a, size: 0.62, wide: 1.05, tall: 0.95 },
+};
+
 /**
  * The basic ghost: a bright, see-through blob shaped like a drip, with a curl on top, odd eyes, one
- * tooth and a ragged fringe that sways underneath.
+ * tooth and a ragged fringe that sways underneath. The others are drips too, with extras: a saucepan
+ * hat and an armful of food, a lampshade, horns and a long tail, or three little faces inside a big belly.
  */
-export function createGhost(id: number): GhostModel {
+export function createGhost(id: number, kind: GhostKind = 'basic'): GhostModel {
   const group = new THREE.Group();
-  const color = new THREE.Color(GHOST_COLORS[id % GHOST_COLORS.length]!);
+  const { color: own, size, wide, tall } = KINDS[kind];
+  const color = new THREE.Color(own ?? GHOST_COLORS[id % GHOST_COLORS.length]!);
   const calm = color.clone().multiplyScalar(0.38);
   const angry = new THREE.Color(0xc22a1e);
   const skin = new THREE.MeshLambertMaterial({ color, emissive: calm.clone(), transparent: true, opacity: 0.86 });
   const deep = new THREE.MeshLambertMaterial({ color: color.clone().multiplyScalar(0.7), emissive: calm.clone(), transparent: true, opacity: 0.8 });
   const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const black = new THREE.MeshBasicMaterial({ color: 0x1b1430 });
-  shadow(group, 0.45);
+  shadow(group, 0.45 * size);
 
-  const body = pivot(group, 0, 1.25, 0);
+  /** How high its middle floats: a big one mustn't drag along the floor. */
+  const height = Math.max(1.1, 0.42 + size * 0.83);
+  const body = pivot(group, 0, height, 0);
   // Narrow at the top, plump at the middle: a drip, the right way up.
   const outline = [[0, 0.72], [0.12, 0.66], [0.24, 0.52], [0.36, 0.3], [0.45, 0.04], [0.47, -0.2], [0.42, -0.4]]
     .map(([r, y]) => new THREE.Vector2(r, y)).reverse();
   part(body, new THREE.LatheGeometry(outline, 18), skin, [0, 0, 0], [1, 1, 0.92]);
   const curl = pivot(body, 0, 0.7, 0);
+  curl.visible = kind !== 'pretender' && kind !== 'thrower';
   part(curl, new THREE.TorusGeometry(0.13, 0.05, 8, 14, Math.PI * 1.35), skin, [0.1, 0.06, 0], [1, 1, 1], [0, 0, 1.9]);
   const fringe = Array.from({ length: 8 }, (_, i) => {
     const angle = (i / 8) * Math.PI * 2;
@@ -261,13 +306,42 @@ export function createGhost(id: number): GhostModel {
     part(strand, spike, i % 2 ? skin : deep, [0, -0.2, 0], [0.15, i % 2 ? 0.5 : 0.36, 0.13], [Math.PI, 0, 0]);
     return strand;
   });
-  const eyes = [[-0.16, 0.16, 0.13], [0.17, 0.2, 0.1]].map(([x, y, size]) => {
+  if (kind === 'thrower') {
+    // A saucepan for a hat.
+    const pan = pivot(body, 0, 0.5, 0);
+    pan.rotation.z = 0.16;
+    const steel = new THREE.MeshLambertMaterial({ color: 0xaab4c0, emissive: 0x20242a, side: THREE.DoubleSide });
+    part(pan, new THREE.CylinderGeometry(0.3, 0.33, 0.28, 16, 1), steel, [0, 0.12, 0], [1, 1, 1]);
+    part(pan, cube, black, [0.55, 0.12, 0], [0.5, 0.07, 0.09]);
+  } else if (kind === 'pretender') {
+    // It never quite gets the lampshade off.
+    part(body, new THREE.CylinderGeometry(0.2, 0.42, 0.42, 16, 1, true), new THREE.MeshLambertMaterial({ color: 0xffb0d0, emissive: 0x6a3a50, side: THREE.DoubleSide }), [0.03, 0.62, 0], [1, 1, 1], [0, 0, -0.18]);
+  } else if (kind === 'possessor') {
+    for (const side of [-1, 1]) part(body, spike, deep, [side * 0.22, 0.68, 0], [0.08, 0.34, 0.08], [0, 0, side * -0.45]);
+    for (let i = 0; i < 5; i++) part(body, ball, skin, [Math.sin(i * 0.9) * 0.12, -0.6 - i * 0.13, -0.1 - i * 0.1], [0.2 - i * 0.034, 0.14, 0.2 - i * 0.034]);
+  } else if (kind === 'splitter') {
+    // The three little ones, squashed up inside.
+    const inner = new THREE.MeshBasicMaterial({ color: 0xf4ffb0, transparent: true, opacity: 0.55, depthWrite: false });
+    for (const [x, y] of [[-0.22, -0.2], [0.22, -0.18], [0, -0.32]] as const) {
+      part(body, ball, inner, [x, y, 0.3], [0.12, 0.14, 0.09]);
+      for (const side of [-1, 1]) part(body, ball, black, [x + side * 0.045, y + 0.03, 0.39], [0.02, 0.028, 0.015]);
+    }
+  }
+  /** An armful of pies and plates, whirling round it. */
+  const larder = pivot(body, 0, 0, 0);
+  const armful = kind === 'thrower' ? Array.from({ length: ARMFUL }, (_, i) => {
+    const item = i % 2 ? plate() : pie();
+    item.position.set(Math.sin((i / ARMFUL) * 6.283) * 0.85, 0, Math.cos((i / ARMFUL) * 6.283) * 0.85);
+    larder.add(item);
+    return item;
+  }) : [];
+  const eyes = (kind === 'possessor' ? [[-0.15, 0.2, 0.13], [0.15, 0.2, 0.13]] : [[-0.16, 0.16, 0.13], [0.17, 0.2, 0.1]]).map(([x, y, size]) => {
     const eye = pivot(body, x!, y!, 0.34);
     part(eye, ball, white, [0, 0, 0], [size!, size! * 1.15, 0.07]);
     part(eye, ball, black, [0, 0, 0.055], [size! * 0.48, size! * 0.55, 0.03]);
     return eye;
   });
-  const mouth = pivot(body, 0.01, -0.1, 0.42);
+  const mouth = pivot(body, 0.01, kind === 'splitter' ? 0 : -0.1, 0.42);
   part(mouth, ball, black, [0, 0, 0], [0.16, 0.08, 0.035]);
   part(mouth, cube, white, [0.05, 0.05, 0.03], [0.06, 0.055, 0.02]);
   const arms = [-1, 1].map((side) => {
@@ -277,11 +351,11 @@ export function createGhost(id: number): GhostModel {
   });
 
   const alarm = createLabel('!', '#ff5a4a', 0.09);
-  alarm.position.y = 2.6;
+  alarm.position.y = height + 0.35 + size;
   const zzz = createLabel('💤', '#ffffff', 0.05);
-  zzz.position.set(0.5, 2.15, 0);
+  zzz.position.set(0.5, height + 0.9 * size, 0);
   // How tired it is: a bar that fills up, over its head.
-  const bar = pivot(group, 0, 2.35, 0);
+  const bar = pivot(group, 0, height + 0.2 + 0.9 * size, 0);
   const flat = new THREE.PlaneGeometry(1, 1);
   const overlay = (c: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, fog: false });
   const back = part(bar, flat, overlay(0x04182a), [0, 0, 0], [1.08, 0.2, 1]);
@@ -292,13 +366,18 @@ export function createGhost(id: number): GhostModel {
 
   return {
     group,
-    pose({ mood, beams, tired, sleepy, time }, camera) {
+    pose({ mood, beams, tired, sleepy, food, time }, camera) {
       const held = beams > 0;
       const t = time + id * 1.7;
-      const pulse = mood === 'warn' ? 1.18 + Math.sin(time * 22) * 0.1 : 1;
+      const cross = mood === 'warn' || mood === 'aim';
+      const pulse = cross ? 1.18 + Math.sin(time * 22) * 0.1 : 1;
       const stretch = mood === 'swoop' ? 1.35 : 1;
-      body.scale.set(pulse, pulse / Math.sqrt(stretch), pulse * stretch);
-      body.position.y = 1.25 + Math.sin(t * 2.2) * 0.12 + (mood === 'warn' ? 0.25 : 0);
+      // Nearly ready to burst, a splitter swells and wobbles.
+      const swell = kind === 'splitter' && held ? 1 + tired * (0.14 + Math.sin(time * 30) * 0.06) : 1;
+      body.scale.set(pulse * wide * swell, (pulse * tall) / Math.sqrt(stretch), pulse * stretch * swell).multiplyScalar(size);
+      body.position.y = height + Math.sin(t * 2.2) * 0.12 + (cross ? 0.25 : 0) + (mood === 'load' ? Math.abs(Math.sin(time * 13)) * 0.15 : 0);
+      larder.rotation.y = time * 2.4;
+      armful.forEach((item, i) => { item.visible = i < food; });
       // Held, it strains and shakes; worn out, it droops.
       const shake = held && !sleepy ? 0.05 : 0;
       body.position.x = Math.sin(time * 47) * shake;
@@ -307,21 +386,20 @@ export function createGhost(id: number): GhostModel {
       fringe.forEach((strand, i) => { strand.rotation.set(Math.sin(t * 4 + i) * 0.28, 0, Math.cos(t * 3.4 + i * 1.3) * 0.28); });
       arms.forEach((arm, i) => {
         const side = i ? 1 : -1;
-        arm.rotation.z = side * (mood === 'warn' || mood === 'swoop' ? 1.1 : held && !sleepy ? Math.sin(time * 26) * 0.8 : Math.sin(t * 2) * 0.25);
+        arm.rotation.z = side * (cross || mood === 'swoop' ? 1.1 : mood === 'load' ? Math.sin(time * 20 + i * 2) : held && !sleepy ? Math.sin(time * 26) * 0.8 : Math.sin(t * 2) * 0.25);
       });
       for (const eye of eyes) eye.scale.y = sleepy ? 0.28 : 1;
-      mouth.scale.set(sleepy ? 0.6 : 1, mood === 'warn' || mood === 'swoop' ? 2.4 : held && !sleepy ? 1.8 : 1, 1);
-      const cross = mood === 'warn' || mood === 'swoop' ? 1 : 0;
-      skin.emissive.copy(calm).lerp(angry, cross * 0.8);
+      mouth.scale.set(sleepy ? 0.6 : 1, cross || mood === 'swoop' ? 2.4 : held && !sleepy ? 1.8 : 1, 1);
+      skin.emissive.copy(calm).lerp(angry, cross || mood === 'swoop' ? 0.8 : 0);
       skin.opacity = sleepy ? 0.7 : 0.86;
-      alarm.visible = mood === 'warn' && Math.sin(time * 14) > -0.4;
+      alarm.visible = cross && Math.sin(time * 14) > -0.4;
       zzz.visible = sleepy;
       bar.visible = held || tired > 0.02;
       if (bar.visible) {
         const share = Math.max(0.001, tired);
         fill.scale.x = share;
         fill.position.x = (share - 1) / 2;
-        (fill.material as THREE.MeshBasicMaterial).color.set(sleepy ? 0x7dff6a : 0xffd23d);
+        (fill.material as THREE.MeshBasicMaterial).color.set(sleepy ? 0x7dff6a : kind === 'splitter' ? 0xff8a3a : 0xffd23d);
         // Face the camera whichever way the ghost has turned.
         group.getWorldQuaternion(turned).invert();
         bar.quaternion.copy(turned).multiply(camera.quaternion);
@@ -330,6 +408,67 @@ export function createGhost(id: number): GhostModel {
   };
 }
 const turned = new THREE.Quaternion();
+
+// --- Flying food ---
+
+/** A cream pie in a tin, tipped toward whoever it's headed for. */
+function pie(): THREE.Group {
+  const group = new THREE.Group();
+  part(group, rod, paint(TIN), [0, 0, 0], [0.24, 0.08, 0.24]);
+  part(group, dome, new THREE.MeshLambertMaterial({ color: 0xfff6e0, emissive: 0x3a362c }), [0, 0.04, 0], [0.22, 0.14, 0.22]);
+  part(group, ball, paint(0xe0483e), [0, 0.19, 0], [0.05, 0.05, 0.05]);
+  return group;
+}
+function plate(): THREE.Group {
+  const group = new THREE.Group();
+  part(group, new THREE.CylinderGeometry(0.27, 0.16, 0.05, 18), new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x33363a }), [0, 0, 0], [1, 1, 1]);
+  part(group, rod, paint(0x5a9fd8), [0, 0.024, 0], [0.2, 0.012, 0.2]);
+  return group;
+}
+
+export interface FoodModel {
+  group: THREE.Group;
+  /** `down` is how many seconds ago it landed, or null while it's flying. Returns whether there's anything left to see. */
+  show(down: number | null, time: number): boolean;
+}
+/** How long the mess stays. */
+const MESS_SECONDS = 2.6;
+
+/** A pie or a plate in the air, and the splat or the bits it leaves. */
+export function createFood(kind: 'pie' | 'plate'): FoodModel {
+  const group = new THREE.Group();
+  const drop = shadow(group, 0.24);
+  const whole = kind === 'pie' ? pie() : plate();
+  whole.position.y = 1.2;
+  group.add(whole);
+  const mess = new THREE.MeshLambertMaterial({ color: kind === 'pie' ? 0xfff2d0 : 0xf4f8ff, emissive: 0x3a362c, transparent: true });
+  const bits = Array.from({ length: 10 }, (_, i) => {
+    const angle = i * 2.4;
+    const size = 0.06 + ((i * 7) % 5) * 0.018;
+    const mesh = kind === 'pie'
+      ? part(group, ball, mess, [0, 0, 0], [size * 2, size * 0.7, size * 2])
+      : part(group, spike, mess, [0, 0, 0], [size, size * 1.6, size * 0.4]);
+    return { mesh, angle, out: 0.6 + ((i * 5) % 7) * 0.3, up: 0.6 + ((i * 3) % 5) * 0.5 };
+  });
+  return {
+    group,
+    show(down, time) {
+      whole.visible = drop.visible = down === null;
+      if (kind === 'pie') whole.rotation.set(1.1, time * 3, 0);
+      else whole.rotation.set(0.35, time * 14, 0.2);
+      const t = down ?? 0;
+      mess.opacity = Math.min(1, Math.max(0, (MESS_SECONDS - t) * 1.6));
+      for (const { mesh, angle, out, up } of bits) {
+        mesh.visible = down !== null;
+        const lands = (up + Math.sqrt(up * up + 2 * 9.8 * 1.15)) / 9.8;
+        const s = Math.min(t, lands);
+        mesh.position.set(Math.sin(angle) * out * s, Math.max(0.03, 1.15 + up * s - 4.9 * s * s), Math.cos(angle) * out * s);
+        if (kind === 'plate') mesh.rotation.set(1.4 + s * 9, angle, s * 5);
+      }
+      return t < MESS_SECONDS;
+    },
+  };
+}
 
 // --- Lunchbox traps ---
 

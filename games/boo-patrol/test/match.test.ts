@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import type { GameContext } from '@lobster/game-sdk';
 import { hideIn, isLoose } from '../src/ghosts.ts';
 import type { Ghost } from '../src/ghosts.ts';
-import { hides, trapHomes, vanDistance } from '../src/hotel.ts';
+import { first } from '../src/floors.ts';
+import { trapHomes, vanDistance } from '../src/hotel.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match } from '../src/match.ts';
 import type { Trap } from '../src/match.ts';
@@ -16,6 +17,7 @@ import {
 import { whatUse } from '../src/use.ts';
 import { PEOPLE, playGame, run, seeded } from './helpers.ts';
 
+const { hides } = first;
 const SOUTH = Math.PI;
 const EAST = Math.PI / 2;
 
@@ -328,7 +330,7 @@ test('there is no beam while carrying, and picking a trap up lets go of the beam
   assert.equal(m.find('a')!.lock, null);
   assert.equal(m.view('a').players[0]!.beam, null);
   // With a ghost in the beam, Use won't pick up a trap by mistake.
-  const at = { id: 'a', x: 0, z: 0, slimed: false };
+  const at = { id: 'a', x: 0, z: 0, slimed: false, possessed: false };
   const open = { id: 0, x: 0, z: 1, state: 'open' as const, ghosts: 0, home: false, carrier: null };
   assert.equal(whatUse({ ...at, locked: true }, [], [open]), null);
   assert.deepEqual(whatUse({ ...at, locked: false }, [], [open]), { does: 'pickUp', trap: 0 });
@@ -493,7 +495,7 @@ test('the fright meter rises while ghosts are loose, and a full one loses the ro
   const { length } = m.ghosts;
   const before = m.fright;
   run(m, 10);
-  assert.ok(Math.abs(m.fright - before - FRIGHT_RATE.normal * 10) < 0.1);
+  assert.ok(Math.abs(m.fright - before - FRIGHT_RATE.normal[0] * 10) < 0.1);
   m.fright = 99.99;
   run(m, 0.1);
   assert.equal(m.phase, 'lost');
@@ -543,7 +545,7 @@ test('difficulty and the size of the crew set how many ghosts there are', () => 
   }
   GHOSTS.easy.forEach((crews, round) => crews.forEach((n, i) => assert.ok(n < GHOSTS.normal[round]![i]!)));
   for (const [first, second] of [GHOSTS.easy, GHOSTS.normal]) assert.ok(second.every((n, i) => n > first[i]!), 'the second round has more');
-  assert.ok(FRIGHT_RATE.easy < FRIGHT_RATE.normal);
+  FRIGHT_RATE.easy.forEach((rate, round) => assert.ok(rate < FRIGHT_RATE.normal[round]!));
 });
 
 test('ghosts hide somewhere different each game', () => {

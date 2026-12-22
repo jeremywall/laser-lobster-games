@@ -1,6 +1,6 @@
 import { angleTo } from './hotel.ts';
 import { speedOf, stepWalk } from './physics.ts';
-import type { Body } from './physics.ts';
+import type { Body, Ground } from './physics.ts';
 import type { PlayerView } from './shared.ts';
 import type { Level } from './upgrades.ts';
 
@@ -25,8 +25,8 @@ export class Self {
   }
 
   /** `aim` is where the beam points, or null while it's off. */
-  step(move: [number, number], dt: number, now: number, carrying: boolean, aim: number | null, shoes: Level): void {
-    stepWalk(this.body, move[0], move[1], dt, speedOf(carrying, aim !== null, shoes), aim);
+  step(ground: Ground, move: [number, number], dt: number, now: number, carrying: boolean, aim: number | null, shoes: Level): void {
+    stepWalk(ground, this.body, move[0], move[1], dt, speedOf(carrying, aim !== null, shoes), aim);
     const { x, z, yaw } = this.body;
     this.past.push({ at: now, x, z, yaw });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();

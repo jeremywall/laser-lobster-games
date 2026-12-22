@@ -11,7 +11,8 @@ export type Use =
   | { does: 'pickUp' | 'open'; trap: number }
   | { does: 'slide' | 'bank' };
 
-interface Someone { id: string; x: number; z: number; slimed: boolean }
+/** Slimed, or possessed: the hair dryer sees to both. */
+interface Someone { id: string; x: number; z: number; slimed: boolean; possessed: boolean }
 /** `ghosts` is how many are inside. */
 interface SomeTrap { id: number; x: number; z: number; state: TrapState; ghosts: number; home: boolean; carrier: string | null }
 
@@ -31,7 +32,7 @@ export function whatUse(
     }
     return best;
   };
-  const friend = nearest(others.filter((p) => p.id !== me.id && p.slimed), CLEAN_REACH);
+  const friend = nearest(others.filter((p) => p.id !== me.id && (p.slimed || p.possessed)), CLEAN_REACH);
   if (friend) return { does: 'clean', who: friend.id };
   const trap = nearest(traps.filter((t) => t.carrier === null), TRAP_REACH);
   if (!trap) return null;

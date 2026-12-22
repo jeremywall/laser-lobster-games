@@ -4,15 +4,16 @@ import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import type { Cue } from './cues.ts';
+import { floorOf } from './floors.ts';
 import { lookTurn } from './gamepad.ts';
-import { angleTo, clamp, clearRun, fragiles, middle, shine, van } from './hotel.ts';
-import { createBeam, createBlast, createFragile, createGhost, createKid, createLabel, createSparks, createTrap } from './models.ts';
+import { angleTo, clamp, middle, van } from './hotel.ts';
+import { createBeam, createBlast, createFood, createFragile, createGhost, createKid, createLabel, createSparks, createTrap } from './models.ts';
 import { Self } from './self.ts';
 import type { Action, GhostView, PlayerView, State, TrapView } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
-import { COOL_SECONDS, FRAGILE, GHOST_PAY, HEAT_WARNING, OFFERS, TICK_MS } from './tuning.ts';
-import type { Fragile } from './tuning.ts';
+import { COOL_SECONDS, FRAGILE, GHOST_PAY, HEAT_WARNING, OFFERS, PLATE, TICK_MS } from './tuning.ts';
+import type { Fragile, GhostKind } from './tuning.ts';
 import { nameOfUpgrade, UPGRADES, whatItDoes } from './upgrades.ts';
 import { whatUse } from './use.ts';
 import type { Use } from './use.ts';
@@ -39,6 +40,13 @@ const COST_MS = 1600;
 const VOTE_WAIT_MS = 900;
 /** Hides the chandelier when the camera is this close to it. */
 const LAMP_CLEAR = 4;
+/** The crew is told about each new kind of ghost the first time one comes this close. */
+const MEET_WITHIN = 13;
+const MEET: Partial<Record<GhostKind, string>> = {
+  thrower: 'A food thrower! Dodge its pies and plates',
+  possessor: 'A possessor! Don’t let it jump into you',
+  splitter: 'A splitter! It takes two beams',
+};
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -59,12 +67,14 @@ const THINGS: Record<Fragile, [string, string]> = {
   plates: ['stack of plates', 'stacks of plates'], vase: ['vase', 'vases'], lamp: ['lamp', 'lamps'], chandelier: ['chandelier', 'chandeliers'],
 };
 /** Such as "2 vases and 1 lamp". */
-function listBroken(broken: readonly number[]): string {
+function listBroken({ broken, plates, round }: State): string {
+  const { fragiles } = floorOf(round);
   const parts = (Object.keys(THINGS) as Fragile[]).flatMap((kind) => {
     const n = broken.filter((i) => fragiles[i]?.kind === kind).length;
     if (n === 0) return [];
     return [kind === 'chandelier' ? 'the chandelier' : `${n} ${THINGS[kind][n === 1 ? 0 : 1]}`];
   });
+  if (plates > 0) parts.push(`${plates} thrown plate${plates === 1 ? '' : 's'}`);
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '';
 }
 const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, '0')}`;
@@ -94,7 +104,7 @@ function createActor(player: Player, seat: number, isMe: boolean, scene: THREE.S
       kid.group.visible = true;
       kid.group.position.set(at.x, 0, at.z);
       kid.group.rotation.y = at.yaw;
-      kid.pose({ stride, pace, beaming, carrying: view.carrying !== null, slimed: view.slimed > 0, heat: view.heat, hot: view.hot, coat: view.coat > 0, time });
+      kid.pose({ stride, pace, beaming, carrying: view.carrying !== null, slimed: view.slimed > 0, possessed: view.possessed > 0, heat: view.heat, hot: view.hot, coat: view.coat > 0, time });
       return moved;
     },
     hide() {
@@ -121,23 +131,43 @@ export const game: ClientGame<State, Action> = {
     scene.background = new THREE.Color(NIGHT);
     scene.fog = new THREE.Fog(NIGHT, 26, 75);
     const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 260);
-    const world = createWorld();
-    scene.add(world.group);
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, p.id === me, scene)]));
-    const ghosts = new Map<number, ReturnType<typeof createGhost>>();
+    const ghosts = new Map<number, { kind: GhostKind; model: ReturnType<typeof createGhost> }>();
+    /** Pies and plates, and when each landed, on our clock. */
+    const food = new Map<number, { model: ReturnType<typeof createFood>; landed: number | null }>();
     const traps = [0, 1].map((id) => {
       const trap = createTrap(id);
       scene.add(trap.group);
       return trap;
     });
-    const breakables = fragiles.map((f, i) => {
-      const model = createFragile(f.kind, i, f.y);
-      model.group.position.set(f.x, 0, f.z);
-      scene.add(model.group);
-      return model;
-    });
     /** When each thing broke, on our clock. */
     const brokenAt = new Map<number, number>();
+    /** Everything that belongs to the floor being played. */
+    function setUp(round: number) {
+      const world = createWorld(floorOf(round));
+      const breakables = world.floor.fragiles.map((f, i) => {
+        const model = createFragile(f.kind, i, f.y);
+        model.group.position.set(f.x, 0, f.z);
+        world.group.add(model.group);
+        return model;
+      });
+      scene.add(world.group);
+      return { world, breakables };
+    }
+    function discard(group: THREE.Object3D) {
+      group.removeFromParent();
+      disposeAll(group);
+    }
+    let { world, breakables } = setUp(1);
+    /** Up to another floor: out with the old one, and its ghosts. */
+    function moveTo(round: number) {
+      discard(world.group);
+      for (const { model } of [...ghosts.values(), ...food.values()]) discard(model.group);
+      ghosts.clear();
+      food.clear();
+      brokenAt.clear();
+      ({ world, breakables } = setUp(round));
+    }
     const sparks: ReturnType<typeof createSparks>[] = [];
     const blast = createBlast();
     blast.group.visible = false;
@@ -151,6 +181,10 @@ export const game: ClientGame<State, Action> = {
 
     const goo = el('bp-goo', wrap);
     const dread = el('bp-dread', wrap);
+    const spook = el('bp-spook', wrap);
+    const spookText = el('bp-spook-text', wrap);
+    spookText.setAttribute('role', 'status');
+    spookText.hidden = true;
     const top = el('bp-top', wrap);
     const chipList = el('bp-chips', top);
     const chips = new Map(players.map((p) => {
@@ -188,7 +222,8 @@ export const game: ClientGame<State, Action> = {
     const heatFill = el('bp-heat-fill', heatBar);
     const heatName = el('bp-heat-name', heatBar, 'span');
 
-    const pointers = [0, 1, 2].map(() => {
+    // The two traps, the van, and a teammate who's possessed.
+    const pointers = [0, 1, 2, 3].map(() => {
       const node = el('bp-pointer', wrap);
       node.setAttribute('aria-hidden', 'true');
       node.hidden = true;
@@ -304,7 +339,9 @@ export const game: ClientGame<State, Action> = {
       view.pitch = clamp(view.pitch + pitch, 0.02, 1.15);
       view.touchedAt = performance.now();
     };
-    const controls = createControls(wrap, el('bp-stick', wrap), beamButton.node, onPress, (dx, dy) => lookBy(-dx * 0.005, dy * 0.0035));
+    /** -1 while a ghost is inside you: walking, and looking left and right, are back to front. */
+    const flip = () => ((mine()?.possessed ?? 0) > 0 ? -1 : 1);
+    const controls = createControls(wrap, el('bp-stick', wrap), beamButton.node, onPress, (dx, dy) => lookBy(-dx * 0.005 * flip(), dy * 0.0035));
 
     /** Whether our own beam is on, worked out here so it answers at once. */
     function amBeaming(): boolean {
@@ -393,7 +430,7 @@ export const game: ClientGame<State, Action> = {
       const z = shown.z - Math.cos(view.yaw) * out;
       const y = headY + Math.sin(view.pitch) * distance;
       // Come closer instead of going through a wall.
-      const t = Math.max(0.14, clearRun(shown.x, headY, shown.z, x, y, z) - 0.03);
+      const t = Math.max(0.14, world.floor.clearRun(shown.x, headY, shown.z, x, y, z) - 0.03);
       eye.set(mix(shown.x, x, t), mix(headY, y, t), mix(shown.z, z, t));
       camera.position.copy(eye);
       camera.lookAt(shown.x, headY, shown.z);
@@ -449,16 +486,22 @@ export const game: ClientGame<State, Action> = {
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
 
       const [padX, padY] = controls.look;
-      if (padX !== 0 || padY !== 0) lookBy(...lookTurn(controls.look, dt));
+      if (padX !== 0 || padY !== 0) {
+        const [yaw, pitch] = lookTurn(controls.look, dt);
+        lookBy(yaw * flip(), pitch);
+      }
       const move = wantedMove();
       sendMove(move, now);
+      // The server does its own flipping.
+      const walk: [number, number] = [move[0] * flip(), move[1] * flip()];
+      const ground = { floor: world.floor, props: state.props };
       if (state.phase === 'vote') browseVote(state);
       const beaming = amBeaming();
       const aim = beaming ? view.yaw : null;
       // Catch up in small steps, so a slow device still hits the same walls.
       if (self && canMove()) {
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
-          self.step(move, Math.min(0.05, left), now, me_.carrying !== null, aim, state.upgrades.shoes);
+          self.step(ground, walk, Math.min(0.05, left), now, me_.carrying !== null, aim, state.upgrades.shoes);
         }
       }
       const target = self ? self.body : friendAt(me, moment, me_);
@@ -476,12 +519,14 @@ export const game: ClientGame<State, Action> = {
       for (const g of moment.b.ghosts) {
         const old = moment.a.ghosts.find((o) => o.id === g.id) ?? g;
         ghostSpots.set(g.id, glide(old, g, moment.t));
-        let model = ghosts.get(g.id);
-        if (!model) {
-          model = createGhost(g.id);
-          ghosts.set(g.id, model);
-          scene.add(model.group);
+        let shape = ghosts.get(g.id);
+        if (shape?.kind !== g.kind) {
+          if (shape) discard(shape.model.group);
+          shape = { kind: g.kind, model: createGhost(g.id, g.kind) };
+          ghosts.set(g.id, shape);
+          scene.add(shape.model.group);
         }
+        const { model } = shape;
         const at = ghostSpots.get(g.id)!;
         model.group.position.set(at.x, 0, at.z);
         model.group.rotation.y = mixAngle(old.yaw, g.yaw, moment.t);
@@ -490,10 +535,29 @@ export const game: ClientGame<State, Action> = {
       const heldGhost = heldId === null ? undefined : state.ghosts.find((g) => g.id === heldId);
       const dragging = !!heldGhost && (heldGhost.beams >= 2 || heldGhost.sleepy);
       moveCamera(dt, now, move[0] !== 0 || move[1] !== 0, beaming, dragging || heldId === null ? null : ghostSpots.get(heldId) ?? null);
-      for (const [id, model] of ghosts) {
+      for (const [id, { model }] of ghosts) {
         const g = moment.b.ghosts.find((o) => o.id === id);
         model.group.visible = !!g;
-        if (g) model.pose({ mood: g.mood, beams: g.beams, tired: g.tired, sleepy: g.sleepy, time }, camera);
+        if (g) model.pose({ mood: g.mood, beams: g.beams, tired: g.tired, sleepy: g.sleepy, food: g.food, time }, camera);
+      }
+
+      for (const f of moment.b.food) {
+        let item = food.get(f.id);
+        if (!item) {
+          item = { model: createFood(f.kind), landed: null };
+          food.set(f.id, item);
+          scene.add(item.model.group);
+        }
+        if (f.down && item.landed === null) item.landed = now;
+        const at = glide(moment.a.food.find((o) => o.id === f.id) ?? f, f, moment.t);
+        item.model.group.position.set(at.x, 0, at.z);
+      }
+      for (const [id, item] of food) {
+        const flying = moment.b.food.some((f) => f.id === id);
+        const there = item.model.show(item.landed === null ? null : (now - item.landed) / 1000, time);
+        if (there && (flying || item.landed !== null)) continue;
+        discard(item.model.group);
+        food.delete(id);
       }
 
       for (const [id, actor] of actors) {
@@ -518,7 +582,7 @@ export const game: ClientGame<State, Action> = {
         const cos = Math.cos(at.yaw);
         from.set(at.x + sin * 0.8 - cos * 0.27, 1.14, at.z + cos * 0.8 + sin * 0.27);
         // Our own beam goes where we point right now; a friend's where the server says.
-        const end = ghost ?? (id === me ? shine(at.x, at.z, view.yaw) : beam);
+        const end = ghost ?? (id === me ? world.floor.shine(at.x, at.z, view.yaw, state.props) : beam);
         to.set(end.x, ghost ? 1.2 : 0.8, end.z);
         actor.beam.show(from, to, camera, time, !!ghost);
       }
@@ -539,7 +603,9 @@ export const game: ClientGame<State, Action> = {
         model.pose({ state: t.state, ghosts: t.ghosts, room: t.room, raided: t.raid !== null, carried: !!carrier, time });
       }
 
+      world.setOut(state.props, time, camera.position);
       world.shake(state.shaking, time);
+      const { fragiles } = world.floor;
       breakables.forEach((model, i) => {
         const at = brokenAt.get(i);
         model.show(at === undefined ? null : (now - at) / 1000, time);
@@ -566,13 +632,13 @@ export const game: ClientGame<State, Action> = {
 
       // What the Use button does here.
       use = state.phase !== 'play' ? null : whatUse(
-        { id: me, x: shown.x, z: shown.z, slimed: me_.slimed > 0, locked: heldId !== null },
-        state.players.map((p) => ({ id: p.id, ...spots.get(p.id)!, slimed: p.slimed > 0 })),
+        { id: me, x: shown.x, z: shown.z, slimed: me_.slimed > 0, possessed: me_.possessed > 0, locked: heldId !== null },
+        state.players.map((p) => ({ id: p.id, ...spots.get(p.id)!, slimed: p.slimed > 0, possessed: p.possessed > 0 })),
         state.traps,
       );
       showHeat(state, me_);
       if (now > costEnds) cost.hidden = true;
-      showPointers(state, me_);
+      showPointers(state, me_, spots);
       showButtons(state, me_, heldGhost, heat);
       if (now > toastEnds) toast.hidden = true;
       renderer.render(scene, camera);
@@ -591,17 +657,17 @@ export const game: ClientGame<State, Action> = {
     // --- Words ---
 
     let toastEnds = 0;
-    function showToast(text: string, bad = false) {
+    function showToast(text: string, bad = false, lasts = TOAST_MS) {
       setText(toast, text);
       toast.classList.toggle('is-bad', bad);
       toast.hidden = false;
-      toastEnds = performance.now() + TOAST_MS;
+      toastEnds = performance.now() + lasts;
     }
 
     let costEnds = 0;
     /** What something just broken takes out of the pay. */
-    function showCost(fresh: readonly number[]) {
-      const total = fresh.reduce((sum, i) => sum + FRAGILE[fragiles[i]!.kind].cost, 0);
+    function showCost(fresh: readonly number[], plates: number) {
+      const total = fresh.reduce((sum, i) => sum + FRAGILE[world.floor.fragiles[i]!.kind].cost, plates * PLATE.cost);
       setText(cost, `💥 −${dollars(total)}`);
       cost.hidden = false;
       costEnds = performance.now() + COST_MS;
@@ -621,7 +687,7 @@ export const game: ClientGame<State, Action> = {
     /** Whole seconds until an overheated beam works again. */
     const coolIn = (p: PlayerView) => Math.max(1, Math.ceil(p.heat * COOL_SECONDS));
 
-    function showPointers(state: State, me_: PlayerView) {
+    function showPointers(state: State, me_: PlayerView, spots: ReadonlyMap<string, Spot>) {
       const playing = state.phase === 'play';
       state.traps.forEach((t, i) => {
         const wanted = playing && t.carrier === null && me_.carrying === null;
@@ -629,6 +695,8 @@ export const game: ClientGame<State, Action> = {
       });
       const full = me_.carrying !== null && (state.traps[me_.carrying]?.ghosts ?? 0) > 0;
       point(pointers[2]!, playing && full ? middle(van) : null, '🚐');
+      const victim = state.players.find((p) => p.id !== me && p.possessed > 0);
+      point(pointers[3]!, playing && victim ? spots.get(victim.id) ?? null : null, '😈', true);
     }
 
     function showButtons(state: State, me_: PlayerView, held: GhostView | undefined, heat: number) {
@@ -656,9 +724,10 @@ export const game: ClientGame<State, Action> = {
       help.hidden = text === '';
     }
 
+    const isPossessed = (id: string) => (latest?.players.find((p) => p.id === id)?.possessed ?? 0) > 0;
     function useName(u: Use): string {
       switch (u.does) {
-        case 'clean': return `Clean ${nameOf(u.who)}`;
+        case 'clean': return `${isPossessed(u.who) ? 'Free' : 'Clean'} ${nameOf(u.who)}`;
         case 'pickUp': return 'Pick up';
         case 'open': return 'Open';
         case 'slide': return 'Slide';
@@ -674,7 +743,10 @@ export const game: ClientGame<State, Action> = {
       const alone = state.players.length === 1;
       const carried = me_.carrying === null ? undefined : state.traps[me_.carrying];
       if (heat > 0) return 'Your crew’s beams are crossing! Point them apart!';
-      if (use?.does === 'clean') return `${useKey} to blow the slime off ${nameOf(use.who)}!`;
+      if (use?.does === 'clean') return `${useKey} to blow the ${isPossessed(use.who) ? 'ghost out of' : 'slime off'} ${nameOf(use.who)}!`;
+      if (me_.possessed > 0) return 'A ghost is inside you, so left is right and forward is back! Get to a teammate’s hair dryer.';
+      const victim = state.players.find((p) => p.possessed > 0);
+      if (victim && !carried) return `${nameOf(victim.id)} is possessed! Get close and blow the ghost out with your hair dryer.`;
       if (me_.slimed > 0 && !carried) return alone ? 'Slimed! No beam until it drips off.' : 'Slimed! No beam until a teammate blows it off, or it drips off.';
       if (carried && carried.ghosts > 0) {
         if (use?.does === 'bank') return `${useKey} to put ${carried.ghosts > 1 ? 'both ghosts' : 'the ghost'} in the van!`;
@@ -687,6 +759,9 @@ export const game: ClientGame<State, Action> = {
       }
       if (held) {
         const open = state.traps.some((t) => t.state === 'open');
+        if (held.kind === 'splitter') {
+          return held.beams >= 2 ? 'Keep it up! It’s going to burst into three little ones.' : 'This big one needs two beams! Call a teammate over.';
+        }
         if (held.beams >= 2 || held.sleepy) {
           if (use?.does === 'open') return `${useKey} to open the trap!`;
           return open ? 'You can drag it! Point it over the open trap.' : 'You can drag it! Slide a trap underneath and open it.';
@@ -699,7 +774,7 @@ export const game: ClientGame<State, Action> = {
         const t = state.traps[use.trap]!;
         return t.ghosts > 0 ? `${useKey} to pick up the full trap before another ghost opens it!` : t.home || state.seconds < 40 ? `${useKey} to pick up the trap.` : '';
       }
-      if (state.scan >= SCAN_HOT) return `One’s hiding right here! ${beamKey} and shine at the furniture.`;
+      if (state.scan >= SCAN_HOT) return state.props.length > 0 ? `One’s right here! ${beamKey} and shine at the furniture. Does anything look odd?` : `One’s hiding right here! ${beamKey} and shine at the furniture.`;
       if (state.ghosts.length > 0 && state.banked === 0 && state.catches === 0) return `There’s one! ${beamKey} and point at the ghost.`;
       if (state.seconds > 45) return '';
       if (state.traps.every((t) => t.home)) return pad ? 'Grab a 🧰 trap by the van. Left stick moves, right stick looks.' : touch ? 'Grab a 🧰 trap by the van. Left thumb moves, drag to look.' : 'Grab a 🧰 trap by the van. WASD or the arrows move, the mouse looks (click first).';
@@ -708,16 +783,17 @@ export const game: ClientGame<State, Action> = {
 
     function bannerText(state: State): string {
       if (state.phase !== 'ready') return '';
-      const many = `${state.ghostsTotal} ghosts are hiding in the hotel.`;
+      const many = `${state.ghostsTotal} ghosts are hiding ${state.round === 1 ? 'in the hotel' : 'up here'}.`;
       if (state.retry) return `One more try!\n${many}`;
       if (state.round === 1) return `Boo Patrol!\n${many}\nCatch them all!`;
       const got = state.picked ? `${state.picked.tie ? 'A tie! Picked at random: ' : 'You got '}${UPGRADES[state.picked.id].emoji} ${nameOfUpgrade(state.picked)}\n` : '';
-      return `Round ${state.round}!\n${got}${many}`;
+      return `${floorOf(state.round).name}!\n${got}${many}\nSome have new tricks!`;
     }
 
     /** The pay for a round, line by line. */
     function showPay(state: State) {
-      const { pay, broken } = state;
+      const { pay } = state;
+      const broken = listBroken(state);
       const line = (what: string, much: string, kind = '') => {
         const node = document.createElement('div');
         node.className = `bp-pay-line ${kind}`;
@@ -726,9 +802,9 @@ export const game: ClientGame<State, Action> = {
         return node;
       };
       const lines = [line(`👻 ${state.banked} × ${dollars(GHOST_PAY)}`, dollars(pay.ghosts))];
-      lines.push(broken.length > 0 ? line(`💥 Broken: ${listBroken(broken)}`, `−${dollars(pay.damage)}`, 'is-bad') : line('✨ Nothing broken!', '−$0'));
+      lines.push(broken ? line(`💥 Broken: ${broken}`, `−${dollars(pay.damage)}`, 'is-bad') : line('✨ Nothing broken!', '−$0'));
       const lost = state.phase !== 'vote' && !state.won;
-      lines.push(line(lost ? 'No pay for a lost round' : state.won ? `Round ${state.round} pay` : 'Pay', dollars(lost ? 0 : pay.total), 'is-total'));
+      lines.push(line(lost ? 'No pay for a lost floor' : state.won ? `${floorOf(state.round).name} pay` : 'Pay', dollars(lost ? 0 : pay.total), 'is-total'));
       if (state.won) lines.push(line('💵 Whole game', dollars(state.earned), 'is-total'));
       boardPay.replaceChildren(...lines);
     }
@@ -780,7 +856,7 @@ export const game: ClientGame<State, Action> = {
       board.classList.toggle('is-vote', state.phase === 'vote');
       const got = `You put ${state.banked} of ${state.ghostsTotal} ghosts in the van.`;
       if (state.phase === 'vote') {
-        setText(boardTitle, `Round ${state.round} cleared! 🎉`);
+        setText(boardTitle, `${floorOf(state.round).name} cleared! 🎉`);
         setText(boardNote, `All ${state.ghostsTotal} ghosts in the van, in ${minutes(state.seconds)}.`);
       } else if (state.phase === 'lost') {
         setText(boardTitle, 'Too scary! 🙀');
@@ -810,19 +886,32 @@ export const game: ClientGame<State, Action> = {
     /** What someone's chip shows they're up to. */
     function doing(p: PlayerView | undefined, list: readonly TrapView[]): string {
       if (!p) return '👋';
+      if (p.possessed > 0) return '😈';
       if (p.slimed > 0) return '🤢';
       if (p.carrying !== null) return (list[p.carrying]?.ghosts ?? 0) > 0 ? '👻' : '🧰';
       if (p.hot) return '🥵';
       return p.beam ? '🔦' : '';
     }
 
-    function announce(cues: Cue[], state: State) {
+    /** The kinds of ghost the crew has come across. */
+    const met = new Set<GhostKind>();
+    function announce(cues: Cue[], before: State, state: State) {
+      const victim = state.players.find((p) => p.possessed > 0 && before.players.find((o) => o.id === p.id)?.possessed === 0);
+      const fake = before.props.find((p) => p.odd && !state.props.some((o) => o.odd && o.nook === p.nook));
       if (cues.includes('blast')) showToast('Crossed beams!', true);
+      else if (victim) showToast(victim.id === me ? 'A ghost jumped into you!' : `${nameOf(victim.id)} is possessed!`, true);
+      else if (cues.includes('burst')) showToast('It burst into three!');
+      else if (cues.includes('boo') && fake) showToast(`That ${fake.kind} was a ghost!`);
       else if (cues.includes('breakout')) showToast('A ghost got out of the trap!', true);
       else if (cues.includes('raid')) showToast('A ghost is after your full trap!', true);
       else if (cues.includes('crash')) showToast('There goes the chandelier!', true);
       else if (cues.includes('bank') && state.phase === 'play') showToast(`In the van! ${state.ghostsTotal - state.banked} to go`);
       else if (cues.includes('snap')) showToast(state.traps.some((t) => t.state === 'open' && t.ghosts > 0) ? 'Got it! There’s room for one more' : 'Got it! Take it to the van');
+      if (state.phase !== 'play' || !toast.hidden) return;
+      const fresh = state.ghosts.find((g) => MEET[g.kind] && !met.has(g.kind) && Math.hypot(g.x - shown.x, g.z - shown.z) < MEET_WITHIN);
+      if (!fresh) return;
+      met.add(fresh.kind);
+      showToast(MEET[fresh.kind]!, true, TOAST_MS * 1.6);
     }
 
     return {
@@ -830,6 +919,7 @@ export const game: ClientGame<State, Action> = {
         const now = performance.now();
         const before = latest;
         latest = state;
+        if (world.floor !== floorOf(state.round)) moveTo(state.round);
         // A state can only arrive late, never early, so trust the earliest ones and
         // drift slowly toward later ones in case the two clocks run at different speeds.
         const { at } = state;
@@ -850,7 +940,7 @@ export const game: ClientGame<State, Action> = {
         if (before) {
           const cues = cuesFor(before, state, me);
           for (const cue of cues) sounds.play(cue);
-          announce(cues, state);
+          announce(cues, before, state);
           if (cues.includes('blast')) {
             blastAt = now;
             blast.group.position.set(state.blast.x, 0, state.blast.z);
@@ -865,7 +955,8 @@ export const game: ClientGame<State, Action> = {
         const fresh = state.broken.filter((i) => !brokenAt.has(i));
         // Already broken when we got here: don't replay it.
         for (const i of fresh) brokenAt.set(i, before ? now : -1e6);
-        if (before && fresh.length > 0) showCost(fresh);
+        const plates = before && before.round === state.round ? Math.max(0, state.plates - before.plates) : 0;
+        if (before && (fresh.length > 0 || plates > 0)) showCost(fresh, plates);
         for (const i of brokenAt.keys()) if (!state.broken.includes(i)) brokenAt.delete(i);
 
         const me_ = state.players.find((p) => p.id === me);
@@ -907,6 +998,10 @@ export const game: ClientGame<State, Action> = {
         setText(money, `💵 ${dollars(state.earned + (state.phase === 'play' ? state.pay.total : 0))}`);
         money.setAttribute('aria-label', `Pay so far: ${money.textContent}`);
         goo.classList.toggle('is-on', (me_?.slimed ?? 0) > 0);
+        const haunted = me_?.possessed ?? 0;
+        spook.classList.toggle('is-on', haunted > 0);
+        spookText.hidden = haunted === 0;
+        setText(spookText, `😈 Possessed! Everything’s backward: ${Math.ceil(haunted)}`);
 
         const seconds = Math.ceil(state.clock);
         if (before && state.phase === 'ready' && seconds >= 1 && seconds <= 3 && Math.ceil(before.clock) !== seconds) sounds.play('tick');
