@@ -236,6 +236,9 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/grandmas-purse':
+        specifier: workspace:*
+        version: link:../../games/grandmas-purse
       '@lobster/iceberg-sumo':
         specifier: workspace:*
         version: link:../../games/iceberg-sumo
@@ -323,6 +326,9 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/grandmas-purse':
+        specifier: workspace:*
+        version: link:../../games/grandmas-purse
       '@lobster/iceberg-sumo':
         specifier: workspace:*
         version: link:../../games/iceberg-sumo
@@ -495,6 +501,19 @@ importers:
         version: link:../../packages/game-sdk
 
   games/dodgeball:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
+  games/grandmas-purse:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
