@@ -164,7 +164,7 @@ export const BLAST_REACH = 4.5;
 // --- Upgrades ---
 
 /** At this share of the pay for a round with nothing broken, or more, the upgrades on offer are the super kind. */
-export const GOOD_PAY = 0.85;
+export const GOOD_PAY = 0.9;
 /** How many upgrades there are to vote on. */
 export const OFFERS = 3;
 // What each upgrade does: without it, with it, and with the super kind.

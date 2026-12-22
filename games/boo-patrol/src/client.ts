@@ -727,7 +727,8 @@ export const game: ClientGame<State, Action> = {
       };
       const lines = [line(`👻 ${state.banked} × ${dollars(GHOST_PAY)}`, dollars(pay.ghosts))];
       lines.push(broken.length > 0 ? line(`💥 Broken: ${listBroken(broken)}`, `−${dollars(pay.damage)}`, 'is-bad') : line('✨ Nothing broken!', '−$0'));
-      lines.push(line(state.phase === 'over' && state.won ? `Round ${state.round} pay` : 'Pay', dollars(pay.total), 'is-total'));
+      const lost = state.phase !== 'vote' && !state.won;
+      lines.push(line(lost ? 'No pay for a lost round' : state.won ? `Round ${state.round} pay` : 'Pay', dollars(lost ? 0 : pay.total), 'is-total'));
       if (state.won) lines.push(line('💵 Whole game', dollars(state.earned), 'is-total'));
       boardPay.replaceChildren(...lines);
     }
@@ -902,7 +903,8 @@ export const game: ClientGame<State, Action> = {
         dread.style.opacity = String(state.phase === 'play' ? clamp((scared - 55) / 45, 0, 1) : 0);
         setText(count, `👻 ${state.banked}/${state.ghostsTotal}`);
         count.setAttribute('aria-label', `${state.banked} of ${state.ghostsTotal} ghosts in the van`);
-        setText(money, `💵 ${dollars(state.phase === 'over' && state.won ? state.earned : state.earned + (state.phase === 'vote' ? 0 : state.pay.total))}`);
+        // Once a round is over, its pay is in `earned`, or lost.
+        setText(money, `💵 ${dollars(state.earned + (state.phase === 'play' ? state.pay.total : 0))}`);
         money.setAttribute('aria-label', `Pay so far: ${money.textContent}`);
         goo.classList.toggle('is-on', (me_?.slimed ?? 0) > 0);
 
