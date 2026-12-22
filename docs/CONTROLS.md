@@ -33,6 +33,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 
 - [Bonk City](#bonk-city)
 - [Bonk City Hide & Seek](#bonk-city-hide--seek)
+- [Boo Patrol](#boo-patrol)
 - [Bubble Zap](#bubble-zap)
 - [Diner Rush](#diner-rush)
 - [Iceberg Sumo](#iceberg-sumo)
@@ -254,6 +255,22 @@ keys do. Controller pushes add to the keys and the thumb joystick, capped at ful
 | Jump | Space | ✕ (A) | Jump button |
 | 1st or 3rd person | V | △ (Y) | "1st/3rd person" button, bottom left |
 | Easy controls on or off | — | — | "Easy controls" button, bottom left |
+
+## Boo Patrol
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moving is relative to the
+camera, and your beam points where you look. Point roughly at a ghost and the beam locks on. While it holds a
+ghost and you aren't looking around, the camera turns by itself to keep the ghost in front, so the keyboard
+alone will do. There's no beam while you carry a trap, while you're slimed, or for 3 seconds after a
+crossed-beams blast. The Use button says what it will do where you're standing. Controller pushes add to the
+keys and the thumb joystick, capped at full speed.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move (relative to the camera) | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Look around (your beam points where you look) | — | Right stick (up looks up) | Mouse: click the game to lock the pointer, then move it (Esc lets go; if the browser won’t lock, drag). Touch: drag anywhere outside the joystick, or on the Beam button |
+| Beam (hold) | F (hold) | R2 (RT) (hold) | Mouse: left button (hold). Touch: Beam button (hold) |
+| Use: pick up, slide or open a trap, bank a ghost, or clean off slime | E | □ (X) | Use button (it says what it will do) |
 
 ## Bubble Zap
 

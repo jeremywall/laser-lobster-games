@@ -181,6 +181,8 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
 3. Draw the state in `client.ts`, and `send()` what the player tries to do.
 4. To support bots, set `bots: true` in the manifest and have `server.ts` play
    for anyone with `isBot`.
+   If everyone wins or loses together, set `coop: true` and finish with everybody in `winnerIds`
+   (or nobody): the lobby then says the crew won together, not that they tied.
 5. To make noise, set `sound: true` in the manifest and connect sounds to
    `audio().output`. `@lobster/game-sdk/synth` can make simple ones for you. The
    mute button then works by itself.

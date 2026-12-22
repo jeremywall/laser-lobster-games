@@ -15,6 +15,7 @@
     "@lobster/bonk-city": "workspace:*",
     "@lobster/bonk-golf": "workspace:*",
     "@lobster/bonk-hide-seek": "workspace:*",
+    "@lobster/boo-patrol": "workspace:*",
     "@lobster/bubble-zap": "workspace:*",
     "@lobster/game-sdk": "workspace:*",
     "@lobster/iceberg-sumo": "workspace:*",

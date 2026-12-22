@@ -1,0 +1,36 @@
+import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
+
+export const manifest: GameManifest = {
+  id: 'boo-patrol',
+  name: 'Boo Patrol',
+  version: pkg.version,
+  tagline: 'Team up to beam, drag and lunchbox every ghost before the hotel gets too scary!',
+  emoji: '👻',
+  about:
+    'Everyone against the ghosts! You’re a crew of kids with homemade ghost-catching gear, called to a haunted hotel. Follow your beeping scanner to the ghosts hiding in the furniture, shine your beam to flush them out, and hold on tight: one beam slows a ghost, and two can drag it. Slide a lunchbox trap underneath, open it, and carry the ghost back to the van. Don’t cross your beams, dodge the slime, and bank every ghost before the fright meter fills up. The crew wins or loses together.',
+  tags: ['Adventure', 'Spooky'],
+  colors: ['#7b5cd6', '#1d1440'],
+  added: '2026-12-22',
+  minPlayers: 1,
+  maxPlayers: 4,
+  sound: true,
+  // New: only on the beta site until it's been played.
+  testOnly: true,
+  // Everyone wins or loses together.
+  coop: true,
+  options: [
+    {
+      key: 'difficulty', label: 'Difficulty', choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'easy', label: 'Easy' },
+      ],
+    },
+  ],
+  controls: [
+    { action: 'Move (relative to the camera)', keys: 'WASD or arrows', pad: 'Left stick (speed follows how far you push), or d-pad (full speed, eight directions)', touch: 'Left-half thumb joystick (appears where you touch)' },
+    { action: 'Look around (your beam points where you look)', pad: 'Right stick (up looks up)', touch: 'Mouse: click the game to lock the pointer, then move it (Esc lets go; if the browser won’t lock, drag). Touch: drag anywhere outside the joystick, or on the Beam button' },
+    { action: 'Beam (hold)', keys: 'F (hold)', pad: 'R2 (RT) (hold)', touch: 'Mouse: left button (hold). Touch: Beam button (hold)' },
+    { action: 'Use: pick up, slide or open a trap, bank a ghost, or clean off slime', keys: 'E', pad: '□ (X)', touch: 'Use button (it says what it will do)' },
+  ],
+};
