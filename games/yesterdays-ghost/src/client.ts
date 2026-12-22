@@ -481,9 +481,13 @@ export const game: ClientGame<State, Action> = {
       return ROUND_TICKS * (1 - t * t * (3 - 2 * t));
     }
 
-    /** The last state of this round at or before a tick, if we were there for it. */
+    /** The state of this round nearest to a tick, if we were there for it. */
     function tapeAt(tick: number): State | undefined {
-      for (let i = Math.floor(tick); i >= Math.max(0, tick - 20); i--) if (tape[i]) return tape[i];
+      const i = Math.floor(tick);
+      for (let away = 0; away < 20; away++) {
+        const state = tape[i - away] ?? tape[i + away];
+        if (state) return state;
+      }
       return undefined;
     }
 

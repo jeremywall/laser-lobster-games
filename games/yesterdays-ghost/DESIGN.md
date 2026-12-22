@@ -1,11 +1,11 @@
 # Yesterday's Ghost
 
-A 30-second treasure grab in a haunted house, played three or five times in one night. Each time the clock resets,
+A 30-second treasure grab in a haunted mansion, played three or five times in one night. Each time the clock resets,
 everyone's earlier runs come back as **ghosts** that do exactly what they did before. Rivals' ghosts knock you down,
 so every run scores points now and gets in everyone's way later.
 
-The plan is issue #374, in three stages. This is the first two: the core game in one house (#380), and the vault,
-traps, secret passages and bots (#381). More houses, music and polish come in stage 3.
+The plan is issue #374, built in three stages: the core game in one house (#380), the vault, traps, secret passages
+and bots (#381), and more mansions, music and polish (#382).
 
 2 to 8 players, and bots can fill in, so one person can play. In the game browser it's tagged Party and Action (`src/manifest.ts`). It's 3D, seen
 from above. Its controls, `gamepad.ts`, camera, server loop and the way it hides lag are copied from
@@ -19,16 +19,19 @@ details panel, and it's beside the game's name at the top while playing.
 
 ## A game
 
-The host picks **5 rounds** (the default) or **3** in the game's details panel. Every round is in the same house:
+The host picks **5 rounds** (the default) or **3** in the game's details panel. Every round of a game is in the
+same mansion, picked at random from the two of the right size (see "The mansions").
 
 | Phase | How long | What happens |
 |---|---|---|
-| `ready` | 4 s (9 s before the first round) | Everyone is at their own door, and the new treasure is out, so you can plan. The last 3 seconds count down in big numbers. |
-| `play` | 30 s | The treasure grab. The last 5 seconds tick. |
-| `rewind` | 3 s | The clock strikes, and the whole round runs backward on screen, ghosts and all, back to the doors. |
+| `ready` | 4 s (9 s before the first round) | Everyone is at their own door, and the new treasure is out, so you can plan. The first one welcomes you to the mansion by name. The last 3 seconds count down in big numbers. |
+| `play` | 30 s | The treasure grab. The clock ticks through the last 5 seconds. |
+| `rewind` | 3 s | The clock strikes, and the whole round runs backward on screen, back to the doors: see "The rewind". |
 | `scores` | 5 s | "The clock strikes!", with everyone's points and this round's in green. |
 
-After the last round there's no rewind: `over` (9 s) shows the winner and the final scores, then everyone goes back to
+After the last round there's no rewind. `over` (15 s) names the winner and shows a replay of **every run of the night at once**,
+sped up to fit in 8 s: every player's ghost from every round, the last one and the faded ones too, all solid, setting off
+everything they did. Then the final scores come up, with the replay going round again behind them, and everyone goes back to
 the lobby. The most points wins, and **a tie is a shared win**.
 
 ### Treasure
@@ -45,7 +48,7 @@ the lobby. The most points wins, and **a tie is a shared win**.
   players, and 5 with 8. None appear during a round.
 - **Harder places as the rounds go on:** the first round uses the half of the house nearest the doors in use. The last leaves out
   the 40% nearest them. The rounds between are in between. Gems are among the furthest pieces of each round.
-- **Fair spots:** the server makes 300 random layouts and uses the one that's most even between the doors, going by how
+- **Fair spots:** the server makes 300 random layouts each round and uses the one that's most even between the doors, going by how
   far each piece is to walk (`treasure.ts`).
 
 ### Dashing
@@ -79,8 +82,8 @@ middle of, which vanishes where they left. When only one player is left, the gam
 
 ### The vault
 
-It's in the middle of the grand hall. Its gates are open only while **both floor plates are held down**, one in the dining
-room and one in the kitchen. They're about 14 m apart on foot, so nobody can hold both.
+It's in the middle of every mansion's hall. Its gates are open only while **both floor plates are held down**. They're on
+opposite sides of the house, 14 to 21 m apart on foot, so nobody can hold both.
 
 - **Anyone standing on a plate holds it** (within 0.75 m of its middle): living players, rivals and ghosts, up or lying down. So you can open it
   with a friend, with your ghost from an earlier round, or walk in while two ghosts do it for you.
@@ -91,14 +94,14 @@ room and one in the kitchen. They're about 14 m apart on foot, so nobody can hol
 ### Things to use
 
 One button uses whatever you're next to (within 1.3 m, and never through a wall). A label over it says what it does, and
-the button changes its name. There are two of each, on opposite sides of the house:
+the button changes its name. There are two of each, on opposite sides of the house (and four ropes in the big mansions):
 
-| | Where | What it does |
-|---|---|---|
-| **Lever** | Grand hall | A trapdoor beside the vault creaks for 0.3 s, then is open until 4 s after the pull. A living player who steps in leaves their treasure at the edge, and pops out 0.6 s later on the round hatch of the same color: the orange one in the bathroom, and the blue one in the greenhouse. It isn't a knockdown, so they can run straight off. |
-| **Rope** | Music room, bedroom | The chandelier rattles for 1 s, over a flashing red circle, then lands. Living players within 1.5 m are knocked down, like by a ghost. It's back up 4 s after the pull. It can't hurt anyone who's safe or falling. |
-| **Bookcase** | Between the library and the music room, and the bedroom and the playroom | Swings open for 5 s, from either side. It won't shut while someone's in the way. |
-| **Light switch** | Bathroom, greenhouse | That room goes dark for 6 s: the floor, the treasure and the living. Ghosts, their trails, flashlights and names stay bright. |
+| | What it does |
+|---|---|
+| **Lever** | A trapdoor nearby creaks for 0.3 s, then is open until 4 s after the pull. A living player who steps in leaves their treasure at the edge, and pops out 0.6 s later on the round hatch of the same color, orange or blue, in a room on the far side of the house. It isn't a knockdown, so they can run straight off. |
+| **Rope** | The chandelier rattles for 1 s, over a flashing red circle, then lands. Living players within 1.5 m are knocked down, like by a ghost. It's back up 4 s after the pull. It can't hurt anyone who's safe or falling. |
+| **Bookcase** | Swings open for 5 s, from either side, as a shortcut between two rooms. It won't shut while someone's in the way. |
+| **Light switch** | That room goes dark for 6 s: the floor, the treasure, the candles and the living. Ghosts, their trails, flashlights and names stay bright. |
 
 - **While something's going off, using it again does nothing,** and that press isn't in your run, so your ghost won't try it either.
 - **They work on whoever's there,** including the person who set them off.
@@ -106,20 +109,55 @@ the button changes its name. There are two of each, on opposite sides of the hou
 - **Everything's back as it was** at the start of each round.
 - **If a ghost and a living player use the same thing in the same tick,** the ghost goes first.
 
-## The house
+## The mansions
 
-25 m by 17 m: eight rooms round a grand hall, all on one screen, with no roof (`house.ts`). Every room but the hall has a front
-door in its outside wall. Every room has at least two ways out.
+There are four, all on one screen with no roof: two small ones, 25 m by 17 m, for up to 4 players, and two big ones, 30 m by
+20 m, for more. The server picks one of the right size at random as the game starts.
+
+**Creaky Manor** (small): eight rooms round a grand hall.
 
 | | | |
 |---|---|---|
 | Library | Dining room | Bathroom |
-| Music room | **Grand hall** | Bedroom |
+| Music room | **Hall** | Bedroom |
 | Greenhouse | Kitchen | Playroom |
 
-- **Doorways** are off to one side between most rooms, so there's no straight run across the house. The walls and doors are the
-  same turned halfway round.
-- **Doors in use** are spread out: opposite ones for 2 players, the corners for 4, and all eight for 8. The others are dark.
+**Cobweb Lodge** (small): a tall ballroom and a tall greenhouse wrap round the hall like a pinwheel.
+
+| | | |
+|---|---|---|
+| Library | Dining room | Ballroom |
+| Greenhouse | **Hall** | Ballroom |
+| Greenhouse | Kitchen | Playroom |
+
+**Batwing Hall** (big): four rooms along the top and four along the bottom, with a wide hall between two side rooms.
+
+| | | | |
+|---|---|---|---|
+| Library | Parlor | Dining room | Bathroom |
+| Music room | **Hall** | **Hall** | Bedroom |
+| Greenhouse | Kitchen | Games room | Playroom |
+
+**Midnight Towers** (big): a huge hall with four pillars, and a tower of three rooms down each side. The vault is turned, so its
+gates face the towers.
+
+| | | | |
+|---|---|---|---|
+| Observatory | Armory | Dining room | Bathroom |
+| Bedroom | **Hall** | **Hall** | Music room |
+| Greenhouse | Kitchen | Games room | Playroom |
+
+| | Trapdoors, and where they come out | Chandeliers | Secret passages | Light switches | Plates |
+|---|---|---|---|---|---|
+| Creaky Manor | Hall to bathroom and greenhouse | Music room, bedroom | Library–music room, bedroom–playroom | Bathroom, greenhouse | Dining room, kitchen |
+| Cobweb Lodge | Ballroom to library, greenhouse to playroom | Library, playroom | Dining room–ballroom, kitchen–greenhouse | Ballroom, greenhouse | Ballroom, greenhouse |
+| Batwing Hall | Hall to bathroom and greenhouse | Music room, bedroom, parlor, games room | Parlor–music room, games room–bedroom | Bathroom, greenhouse | Dining room, kitchen |
+| Midnight Towers | Hall to playroom and observatory | Hall (two), observatory, playroom | Armory–dining room, games room–kitchen | Armory, games room | Dining room, kitchen |
+
+- **Eight front doors** each, and every room has at least two ways out without the secret passages.
+- **Fair:** the walls and doors are the same turned halfway round, so opposite doors are equally good. Where the others are was tuned so that each
+  door can expect about the same treasure.
+- **Doors in use** are spread out: opposite ones for 2 players, the ones nearest the corners for 4, and all eight for 8. The others are dark.
 - **Furniture** is solid, and it stops flashlights. So do the vault's walls and gates, and the bookcases in the walls (even when they're open).
 - **Treasure** never starts on a trapdoor, a hatch or a plate.
 
@@ -141,6 +179,8 @@ Everyone sees everything (`Match.view()`): there are no secrets.
 - **Knocked down:** you lie there with stars going round, and "Knocked down!" and a bar over your own head. Then "Safe!", a
   bubble and a white ring, which blink for the last 0.6 s.
 - **Your door** says "Home", and lights up while you're carrying something.
+- **Candles** flicker on the walls each side of every doorway, on the dining table and on the chandeliers.
+- **Moonlight** comes in through the windows in the tall wall and lies across the floor in panes, dimming as thin clouds go over.
 - **At the bottom:** what you're carrying and what it'll score (doubled in the last round), the Use button, and the Dash button, where the wait drains away.
   On a wide screen the two buttons are one above the other, to stay off the house's doors.
 - **Falling:** they drop out of sight through the hole, spinning. A ghost of someone who fell sinks through the floor there too, even if the
@@ -150,6 +190,14 @@ Everyone sees everything (`Match.view()`): there are no secrets.
 - **The top:** a chip for each player with their score (the best is ringed in gold, with 🗣️ while they talk in voice
   chat), the time left and the round.
 - **Rings** puff out for a dash (white), a score (gold, with "+4") and a knockdown (purple).
+
+### The rewind
+
+- **Everyone runs backward** through the round they've just played, with a streak behind them, and so do the ghosts.
+- **The house does too:** treasure flies back out to where it was, traps undo themselves and the vault opens and shuts again.
+- **A big old clock** in the middle spins its hands back, the time left runs back up to 0:30, and a cold tint with rolling lines covers
+  the picture (the lines hold still for people who've asked for less motion).
+- **A ring in their color** puffs out as everyone lands back at their door.
 
 ## Controls
 
@@ -195,7 +243,16 @@ It's meant to be beaten:
 ## Sounds
 
 `cues.ts` compares one state with the next to work out what happened. The sounds are made by `@lobster/game-sdk/synth` in
-`sounds.ts`. There's no music yet.
+`sounds.ts`.
+
+- **The music** (`music.ts`) is sneaky: a tiptoeing bass and a plucked minor tune. It plays through `ready` and `play`, and gets busier
+  and quicker with the number of ghosts: with none it's the bass and half the tune, then the whole tune (1 ghost), plucks between the
+  beats (4), little bone clicks and high bells (8) and a ghostly wail (16).
+- **The last 5 seconds:** a clock goes tick, tock.
+- **Floorboards** creak under your feet every 5 to 12 m, and more quietly under rivals' ghosts within 5 m. The hall, kitchen
+  and bathroom are tiled, so they don't.
+- **Ghosts giggle** as a round with ghosts starts, when one knocks someone down (louder if it's you), and quietly as a rival's
+  goes by within 3.2 m, every 3.5 to 8 s at most (`spooks.ts`).
 
 - **The clock:** three slow dongs at the end of every round.
 - **The rewind:** a tape whirring up, with a tick-tock that gets faster.
@@ -205,7 +262,7 @@ It's meant to be beaten:
 - **The house:** a clunk and a creak for a lever, a long falling whistle and a pop for falling, chains rattling faster and faster and then a crash for the chandelier, a
   wooden groan for a bookcase, and a click and a hum running down for the lights. The vault opens with rising notes and shuts with a clang, and a plate thuds.
 - **The end:** a win jingle if you win, and a flatter tune otherwise, once the clock has finished striking.
-- **The countdown:** ticks through the last 3 seconds of `ready` and 5 of `play`, and a longer note to start.
+- **The countdown:** ticks through the last 3 seconds of `ready`, and a longer note to start.
 
 ## Tuning
 
@@ -214,7 +271,8 @@ The rules' numbers are all in `src/tuning.ts`:
 | Setting | Value |
 |---|---|
 | `ROUND_SECONDS` | 30 s |
-| `READY_SECONDS` / `FIRST_READY_SECONDS` / `REWIND_SECONDS` / `SCORES_SECONDS` / `OVER_SECONDS` | 4 / 9 / 3 / 5 / 9 s |
+| `READY_SECONDS` / `FIRST_READY_SECONDS` / `REWIND_SECONDS` / `SCORES_SECONDS` / `OVER_SECONDS` | 4 / 9 / 3 / 5 / 15 s |
+| `REPLAY_SECONDS` | 8 s for the whole night's replay, at the start of `over` |
 | `LAST_ROUND_WORTH` | 2 times |
 | `WALK_SPEED` / `PLAYER_RADIUS` | 5.2 m a second / 0.4 m |
 | `INPUT_LASTS` | 1.5 s before someone whose browser goes quiet stands still |
@@ -232,7 +290,7 @@ The rules' numbers are all in `src/tuning.ts`:
 | `STILL_SPEED` | 0.6 m a second. Slower ghosts count as standing still |
 | `HARMLESS_SECONDS` | 2 s |
 | `DOWN_SECONDS` / `SAFE_SECONDS` | 1 / 2 s |
-| `CROWD` / `CROWD_GHOSTS` | More than 4 players / 3 ghosts each |
+| `CROWD` / `CROWD_GHOSTS` | More than 4 players / 3 ghosts each. It's also when games move to a big mansion |
 | `TRAIL_SECONDS` | 1 s |
 | `USE_REACH` / `USE_SLACK` | 1.3 m / 0.7 m more on the server, since your screen is a little ahead of it |
 | `PLATE_REACH` | 0.75 m |
@@ -241,9 +299,10 @@ The rules' numbers are all in `src/tuning.ts`:
 | `CHANDELIER_WARNS` / `CHANDELIER_SECONDS` / `CHANDELIER_REACH` | 1 s / 4 s / 1.5 m |
 | `PASSAGE_SECONDS` / `LIGHTS_SECONDS` | 5 / 6 s |
 
-How treasure is chosen (`TRIES`, `BIG_AMONG` and `HARDEST`) is at the top of `treasure.ts`. The rooms, doorways, furniture and
-front doors are in `house.ts`, with the vault and the secret passages. The levers, ropes, switches, trapdoors and plates are in `things.ts`. The bots' numbers are at the top of `bot.ts`. How things look is beside the code that draws them: ghosts and trails in `models.ts` and
-`client.ts`, the house in `world.ts`, the vault and everything you can use in `thingModels.ts`, the dark in `dark.ts`, and the camera's tilt in `view.ts`.
+How treasure is chosen (`TRIES`, `BIG_AMONG` and `HARDEST`) is at the top of `treasure.ts`. The mansions' rooms, doorways, furniture,
+front doors, levers, ropes, switches, trapdoors, plates and passages are all in `mansions.ts`. The music's layers and pace are at the top of `music.ts`, and
+how often things creak and giggle is at the top of `spooks.ts`. The bots' numbers are at the top of `bot.ts`. How things look is beside the code that draws them: ghosts and trails in `models.ts` and
+`client.ts`, the house in `world.ts`, candles, windows and moonlight in `lights.ts`, the vault and everything you can use in `thingModels.ts`, the dark in `dark.ts`, and the camera's tilt in `view.ts`.
 
 ## How it's built
 
@@ -254,18 +313,22 @@ front doors are in `house.ts`, with the vault and the secret passages. The lever
   down or falling) is added to their run, and so is anything they set off. A ghost is just a finished run read back at the same tick, so it can't drift. Moving and
   dashing are never played again from button presses. The server works out hits from the same numbers the browsers draw.
 - **Hits** go by the closest two people get during a tick, not just where they end it, so a dash can't skip over anyone.
-- **The house** (`things.ts`): `Match.house` says whether the vault is open, which plates are held, and how many ticks ago each thing was set off. It's in every
+- **The mansions** (`mansions.ts`) are plans: lists of rooms, walls, furniture and so on, with helpers that make the second of everything by
+  turning the first halfway round. `Mansion` (`house.ts`) builds one from its plan, and works out what's solid and how far it is to walk. The match
+  picks one as it starts, and every state names it (`mansion`), so browsers build the same one.
+- **What the house is doing** (`things.ts`): `Match.house` says whether the vault is open, which plates are held, and how many ticks ago each thing was set off. It's in every
   state, so browsers draw from the same numbers. What's open goes into `slide` as `Openings`, so walking into a shut gate or bookcase is the same on both sides.
 - **The order in a tick:** move, set things off (ghosts first), traps, plates, pick up, score, dashes, ghosts, record. So treasure that reaches the door on the same tick as a
   ghost is safe.
-- **Walks** are measured over a grid of 0.5 m squares (`walkFrom`), for placing treasure. `test/house.test.ts` checks that
-  every spot can be reached, that every room has two ways out, that a dash can't go through a wall or into the shut vault and that the treasure is fair. Bots find their way over the same grid,
+- **Walks** are measured over a grid of 0.5 m squares (`walksFrom`), for placing treasure. `test/house.test.ts` checks, in every mansion, that
+  each front door can reach every treasure spot, floor plate and the vault, that every room has two ways out, that a dash can't go through a wall or into the shut vault and that the treasure is fair. Bots find their way over the same grid,
   with what's open just then.
 - **Ticks:** one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from the game SDK, checked every
   10 ms. Each tick is sent to everyone, stamped with `at`, the time it was due.
 - **Sending ghosts:** a round's runs go to each browser once, as the round ends, so they're there for the rewind and well before the
   next round (`RunPost`). They're packed as changes from tick to tick, about 6 KB each. Every state says the newest run there is
-  (`runs`), and a browser that doesn't have it, such as after a reload, asks with `{ have: n }`.
+  (`runs`), and a browser that doesn't have it, such as after a reload, asks with `{ have: n }`. The last
+  round's go out as the game ends, for the replay.
 - **Actions:** `{ move: [x, z], n }` says which way to walk, `{ dash: [x, z], at }` dashes, `{ use: i }` sets off thing number `i` in `things`, and `{ have: n }` asks for runs.
 - **Dashes and lag:** your screen shows rivals a moment in the past, so a dash says which moment (`at`) it was showing. The
   server judges it by where rivals were that much earlier, up to 0.3 s.
@@ -278,20 +341,25 @@ front doors are in `house.ts`, with the vault and the secret passages. The lever
   by when they arrive.
 - **Ghosts** are drawn from their paths, a little ahead of the newest state: as far through the round as the server will be when
   your move reaches it. So a ghost that touches you on your screen touches you on the server too.
-- **Drawing:** three.js, with simple shapes. Everything in the house that never moves is joined into one shape (`Heap` in `world.ts`),
-  so it's quick to draw. In a dark room the paint itself is darkened (`dark.ts`), so nothing spills into the next room and ghosts aren't touched.
+- **The rewind** plays back the round's states, which the browser keeps as they come (`tape` in `client.ts`). The replay at the end works out what the
+  house was doing from the runs (`houseDuring` in `ghosts.ts`).
+- **Drawing:** three.js, with simple shapes. Everything in the house that never moves is joined into one shape (`Heap` in `world.ts`), each
+  kind of treasure is drawn all at once, a kid is five shapes, and all the candles are two, which the graphics card makes flicker. With 8 players and
+  24 ghosts that's about 390 things to draw a frame, down from 600 before the big mansions. In a dark room the paint itself is darkened (`dark.ts`), so nothing spills into the next room and ghosts aren't touched.
 - **Controls:** `controls.ts` (keys, mouse, touch) and `gamepad.ts` (controllers). `test/gamepad.test.ts`
-  checks the controller. `test/things.test.ts` checks the vault, everything you can use, and the bots.
+  checks the controller. `test/things.test.ts` checks the vault, everything you can use, the music, and the bots in every mansion.
 - **Slow devices:** Chromebooks and 2-core devices start with fewer pixels and no edge smoothing, and any
   device that can't keep up lowers its pixel count as it goes.
+- **For testing:** the host can always get one mansion with the **Mansion** test option, whatever the number of players.
 
 ## Known issues
 
-- **Not play-tested yet** by people: every number here is a first guess, and nobody has listened to the sounds.
-- **The treasure may run out early:** in test games between bots, everything outside the vault was home after 15 to 30 seconds. After that there's only the vault,
+- **Not play-tested yet** by people: every number here is a first guess, and nobody has listened to the music or sounds.
+- **The treasure may run out early:** in test games between bots, everything outside the vault was usually home after 20 to 25 seconds, in every mansion. After that there's only the vault,
   and rivals to bother. `SMALL_PIECES` and `BIG_PIECES` put out more.
 - **The vault opens by itself in big games:** with 8 players and four rounds of ghosts, some of them are often on both plates.
 - **A chandelier hides a bit of the room behind it,** and the levers and ropes by the near walls are partly behind them.
+- **People are small in the big mansions on a phone:** about four fifths of the size they are in the small ones, since the whole house has to fit.
 - **Being knocked down may cost little:** if no rival is near, you pick your treasure up again as you get up.
 - **Doors with someone's ghosts on them get crowded:** ghosts stand on their own mats a lot, and a solid one can hide the kid behind it.
 - **Being knocked loose can feel late** on a slow connection: the dasher's screen decides, so you may have just got away on yours.

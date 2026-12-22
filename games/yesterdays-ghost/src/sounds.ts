@@ -56,8 +56,8 @@ export function createSounds(audio: GameAudio) {
         tone({ wave: 'sine', from: from / 3, to: from / 4, at, lasts: 0.11, volume: 0.34 });
       }
     },
-    creak: () => creak(0.05),
-    creakFar: () => creak(0.018),
+    creak: () => creak(0.08),
+    creakFar: () => creak(0.03),
     // After the swoop of being knocked down, or the note that starts a round.
     giggle: () => giggle(0.15, 0.3),
     giggleFar: () => giggle(0.05, 0),
