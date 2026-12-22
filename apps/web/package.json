@@ -32,6 +32,7 @@
     "@lobster/paint-party": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "@lobster/road-rascals": "workspace:*",
+    "@lobster/shadow-tag": "workspace:*",
     "@lobster/statue-sneak": "workspace:*",
     "@lobster/turd-toss": "workspace:*",
     "react": "19.3.1",

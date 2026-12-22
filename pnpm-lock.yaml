@@ -257,6 +257,9 @@ importers:
       '@lobster/road-rascals':
         specifier: workspace:*
         version: link:../../games/road-rascals
+      '@lobster/shadow-tag':
+        specifier: workspace:*
+        version: link:../../games/shadow-tag
       '@lobster/statue-sneak':
         specifier: workspace:*
         version: link:../../games/statue-sneak
@@ -335,6 +338,9 @@ importers:
       '@lobster/road-rascals':
         specifier: workspace:*
         version: link:../../games/road-rascals
+      '@lobster/shadow-tag':
+        specifier: workspace:*
+        version: link:../../games/shadow-tag
       '@lobster/statue-sneak':
         specifier: workspace:*
         version: link:../../games/statue-sneak
@@ -527,6 +533,19 @@ importers:
         version: link:../../packages/game-sdk
 
   games/road-rascals:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
+  games/shadow-tag:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
