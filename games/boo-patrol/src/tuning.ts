@@ -11,7 +11,7 @@ export type Difficulty = 'normal' | 'easy';
 type ByCrew = [number, number, number, number];
 /** How many ghosts there are on each floor, for a crew of 1, 2, 3 and 4. A splitter counts as the three it bursts into. */
 export const GHOSTS: Record<Difficulty, [ByCrew, ByCrew]> = {
-  normal: [[4, 7, 8, 9], [5, 9, 10, 11]],
+  normal: [[4, 7, 8, 9], [5, 8, 9, 10]],
   easy: [[3, 5, 6, 7], [4, 6, 7, 8]],
 };
 /**
@@ -35,8 +35,8 @@ export const SPECIALS: Record<Difficulty, [KindsByCrew, KindsByCrew]> = {
     ['thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
   ]],
 };
-/** How fast the fright meter (0 to 100) rises while any ghost is loose, a second. */
-export const FRIGHT_RATE: Record<Difficulty, number> = { normal: 0.55, easy: 0.38 };
+/** How fast the fright meter (0 to 100) rises while any ghost is loose, a second, on each floor. The second takes longer to search. */
+export const FRIGHT_RATE: Record<Difficulty, [number, number]> = { normal: [0.55, 0.5], easy: [0.38, 0.35] };
 /** Banking every ghost would take this much off the fright meter in all, shared between them. */
 export const BANK_RELIEF = 45;
 /** How long a ghost puffs itself up before it swoops: your time to dodge. */
@@ -138,6 +138,10 @@ export const SLIME_SAFE = 4;
 /** How close a teammate stands to blow slime off with the hair dryer. */
 export const CLEAN_REACH = 2.4;
 
+/** Throwers and possessors can't sit still: they stay hidden only this long, and a possessor swoops this soon. */
+export const RESTLESS: [number, number] = [6, 14];
+export const EAGER: [number, number] = [2, 5];
+
 // --- The food thrower ---
 
 /** How long it takes to help itself in the kitchen, and how much it comes away with. */
@@ -160,6 +164,8 @@ export const PLATE = { cost: 5, scare: 0.4 };
 
 /** How many real lamps, chairs and plants stand about, on a floor that has them. */
 export const PROPS = 7;
+/** Found out, it's too flustered to pretend again for somewhere between these. */
+export const FLUSTERED: [number, number] = [16, 26];
 /** It won't settle this close to anyone. */
 export const SETTLE_AWAY = 4;
 

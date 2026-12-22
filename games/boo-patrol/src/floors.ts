@@ -149,7 +149,7 @@ export const second = new Floor({
     box('cabinet', 4.6, 1.9, 2.6, 1.1, 1.2),
     box('plant', 12.8, 5.1, 1.2, 1.2, 1.7),
     box('wardrobe', 21.4, 3.5, 1.2, 2, 2.5),
-    box('luggage', 3.3, 5.1, 2.2, 1.1, 1.2),
+    box('luggage', 10.7, 1.85, 2.2, 1.1, 1.2),
     // Twin room
     box('bed', -19.5, 14.4, 2, 3, 1),
     box('bed', -11.5, 14.4, 2, 3, 1),
@@ -157,12 +157,12 @@ export const second = new Floor({
     box('luggage', -15.5, 15.2, 2.4, 1.4, 1.4),
     // Rose room
     box('bed', -2, 14.3, 2.4, 3.2, 1),
-    box('armchair', -5.6, 7.9, 1.5, 1.5, 1.2),
+    box('armchair', -5.9, 7.1, 1.5, 1.5, 1.2),
     box('cabinet', 2, 8.8, 1.2, 2.4, 1.3),
     box('wardrobe', 1.5, 15.3, 2, 1.2, 2.5),
     // Sky room
     box('bed', 8, 14.3, 2.4, 3.2, 1),
-    box('tub', 4.5, 8.2, 1.6, 2.6, 0.95),
+    box('tub', 4.15, 7.65, 1.6, 2.6, 0.95),
     box('desk', 11.7, 9, 1.2, 2.4, 1.1),
     box('globe', 4.6, 15, 1.7, 1.7, 1.7),
     // Moon room

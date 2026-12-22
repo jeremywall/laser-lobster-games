@@ -13,9 +13,9 @@ import { angleTo, BACK, clamp, FRONT, middle, PROP_KINDS, WIDE } from './hotel.t
 import type { Floor, PropKind } from './hotel.ts';
 import type { Match, Person, Trap } from './match.ts';
 import {
-  ARMFUL, BURST_REACH, BURST_SECONDS, DART_SECONDS, DRAG_SPEED, FLEE_SECONDS, FLEE_SPEED, FLOAT_SPEED, FLUSH_SECONDS, GHOSTS, HIDDEN_FOR,
+  ARMFUL, BURST_REACH, BURST_SECONDS, DART_SECONDS, DRAG_SPEED, EAGER, FLEE_SECONDS, FLEE_SPEED, FLOAT_SPEED, FLUSH_SECONDS, FLUSTERED, GHOSTS, HIDDEN_FOR,
   HIDE_SPEED, HOLD_FAR, HOLD_NEAR, KIND_SPEED, LITTLE_ONES, LITTLE_TIRES, LOAD_SECONDS, OUT_FOR, PULL_SPEED, RAID_SECONDS, RAID_SPEED,
-  REST_SECONDS, SETTLE_AWAY, SLEEPY_SLOW, SLIPPERY, SMASH_REACH, SPECIALS, STRONGER_PULL, SWOOP_AFTER, SWOOP_HIT, SWOOP_SECONDS, SWOOP_SIGHT,
+  REST_SECONDS, RESTLESS, SETTLE_AWAY, SLEEPY_SLOW, SLIPPERY, SMASH_REACH, SPECIALS, STRONGER_PULL, SWOOP_AFTER, SWOOP_HIT, SWOOP_SECONDS, SWOOP_SIGHT,
   SWOOP_SPEED, SWOOP_TURN, SWOOP_WARNING, THROW_EVERY, THROW_SIGHT, THROW_WARNING, TICK_MS, TIRE_SECONDS, TIRED_DRAG_SPEED, WRIGGLE,
 } from './tuning.ts';
 import type { Difficulty, GhostKind } from './tuning.ts';
@@ -98,7 +98,7 @@ export function hideIn(m: Match, g: Ghost, hide: number): void {
   g.mode = 'hidden';
   g.hide = hide;
   Object.assign(g, middle(m.floor.places[hide]!));
-  g.until = m.now + between(m, HIDDEN_FOR);
+  g.until = m.now + between(m, g.kind === 'thrower' || g.kind === 'possessor' ? RESTLESS : HIDDEN_FOR);
   if (isPretending(g, m.floor)) {
     // It never gives itself away: someone has to find it.
     g.until = Infinity;
@@ -121,8 +121,8 @@ function comeOut(m: Match, g: Ghost): void {
     return;
   }
   g.mode = 'float';
-  g.until = m.now + between(m, OUT_FOR);
-  g.swoopAt = m.now + between(m, g.kind === 'thrower' ? THROW_EVERY : SWOOP_AFTER);
+  g.until = m.now + between(m, g.kind === 'pretender' ? FLUSTERED : OUT_FOR);
+  g.swoopAt = m.now + between(m, g.kind === 'thrower' ? THROW_EVERY : g.kind === 'possessor' ? EAGER : SWOOP_AFTER);
   g.goal = wander(m, g);
 }
 

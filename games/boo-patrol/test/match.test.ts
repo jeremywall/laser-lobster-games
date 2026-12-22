@@ -495,7 +495,7 @@ test('the fright meter rises while ghosts are loose, and a full one loses the ro
   const { length } = m.ghosts;
   const before = m.fright;
   run(m, 10);
-  assert.ok(Math.abs(m.fright - before - FRIGHT_RATE.normal * 10) < 0.1);
+  assert.ok(Math.abs(m.fright - before - FRIGHT_RATE.normal[0] * 10) < 0.1);
   m.fright = 99.99;
   run(m, 0.1);
   assert.equal(m.phase, 'lost');
@@ -545,7 +545,7 @@ test('difficulty and the size of the crew set how many ghosts there are', () => 
   }
   GHOSTS.easy.forEach((crews, round) => crews.forEach((n, i) => assert.ok(n < GHOSTS.normal[round]![i]!)));
   for (const [first, second] of [GHOSTS.easy, GHOSTS.normal]) assert.ok(second.every((n, i) => n > first[i]!), 'the second round has more');
-  assert.ok(FRIGHT_RATE.easy < FRIGHT_RATE.normal);
+  FRIGHT_RATE.easy.forEach((rate, round) => assert.ok(rate < FRIGHT_RATE.normal[round]!));
 });
 
 test('ghosts hide somewhere different each game', () => {

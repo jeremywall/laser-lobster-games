@@ -848,7 +848,7 @@ export class Match {
 
   private scare(): void {
     if (this.phase !== 'play') return;
-    if (this.ghosts.some(isLoose)) this.fright = Math.min(100, this.fright + FRIGHT_RATE[this.difficulty] * DT);
+    if (this.ghosts.some(isLoose)) this.fright = Math.min(100, this.fright + FRIGHT_RATE[this.difficulty][this.round - 1]! * DT);
     if (this.fright >= 100) this.endRound(false);
   }
 

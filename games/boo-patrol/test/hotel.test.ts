@@ -4,7 +4,7 @@ import { first, floors, second } from '../src/floors.ts';
 import { crossing, middle, RADIUS, starts, trapHomes, van, vanDistance } from '../src/hotel.ts';
 import type { Floor } from '../src/hotel.ts';
 import { stepsTo, walkSteps } from '../src/paths.ts';
-import { FRAGILE, PROPS } from '../src/tuning.ts';
+import { FRAGILE, PROPS, TRAP_REACH } from '../src/tuning.ts';
 
 /** The same test on every floor. */
 function onEveryFloor(name: string, check: (floor: Floor) => void) {
@@ -59,6 +59,28 @@ onEveryFloor('nothing stands in a doorway, and nobody starts inside something', 
     const moved = { ...s };
     floor.pushOut(moved, RADIUS, everyNook(floor));
     assert.deepEqual(moved, s);
+  }
+});
+
+onEveryFloor('a trap can never slide anywhere out of reach', (floor) => {
+  /** Everywhere something this wide fits, on a grid. */
+  const spots = (radius: number, props: ReturnType<typeof everyNook>) => {
+    const found: { x: number; z: number }[] = [];
+    for (let x = -21.6; x <= 21.6; x += 0.2) {
+      for (let z = -15.6; z <= 15.6; z += 0.2) {
+        const b = { x, z };
+        floor.pushOut(b, radius, props);
+        if (Math.hypot(b.x - x, b.z - z) < 0.01) found.push({ x, z });
+      }
+    }
+    return found;
+  };
+  const standing = spots(RADIUS, everyNook(floor));
+  for (const props of [everyNook(floor), []]) {
+    for (const t of spots(0.35, props)) {
+      const near = standing.some((s) => Math.hypot(s.x - t.x, s.z - t.z) < TRAP_REACH - 0.1 && !floor.wallBetween(s.x, s.z, t.x, t.z));
+      assert.ok(near, `nobody can reach ${t.x.toFixed(1)}, ${t.z.toFixed(1)}`);
+    }
   }
 });
 

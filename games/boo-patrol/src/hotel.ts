@@ -267,7 +267,8 @@ export class Floor {
       const corners = [[s.x0, s.z0], [s.x1, s.z0], [s.x0, s.z1], [s.x1, s.z1]]
         .map(([cx, cz]) => angleTo(Math.atan2(mid.x - x, mid.z - z), Math.atan2(cx! - x, cz! - z)));
       const off = angleTo(Math.atan2(mid.x - x, mid.z - z), aim);
-      const miss = Math.max(0, Math.min(...corners) - off, off - Math.max(...corners)) + far * 0.004;
+      // Of two you point at, one in front of the other, it's the one you point closest to the middle of.
+      const miss = Math.max(0, Math.min(...corners) - off, off - Math.max(...corners)) + far * 0.004 + Math.abs(off) * 0.1;
       if (miss < bestOff && !this.wallBetween(x, z, mid.x, mid.z)) [best, bestOff] = [i, miss];
     };
     this.hides.forEach((_, i) => test(i));
