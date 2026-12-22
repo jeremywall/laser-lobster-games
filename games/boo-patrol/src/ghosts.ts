@@ -8,7 +8,10 @@
  * - a **pretender** hides by standing in a nook as a lamp, chair or plant, and stays until it's found;
  * - a **possessor** swoops into people instead of sliming them;
  * - a **splitter** needs two beams, and bursts into three **little** ones, which don't swoop.
+ *
+ * The **boss** is nothing like them: see boss.ts.
  */
+import { grumble } from './boss.ts';
 import { angleTo, BACK, clamp, FRONT, middle, PROP_KINDS, WIDE } from './hotel.ts';
 import type { Floor, PropKind } from './hotel.ts';
 import type { Match, Person, Trap } from './match.ts';
@@ -30,6 +33,8 @@ export type Mode =
   | 'fetch' | 'aim'
   /** Inside a person. */
   | 'inside'
+  /** The boss getting up, about to spit, about to bang on the roof, and worn out. */
+  | 'wake' | 'spit' | 'slam' | 'dazed'
   /** In a lunchbox, or safely in the van. */
   | 'trapped' | 'banked';
 
@@ -65,13 +70,15 @@ export interface Ghost {
   loaded: number;
   /** What a pretender looks like this time. */
   disguise: PropKind;
+  /** How many times in a row the boss has spat (above 0) or banged on the roof (below). */
+  streak: number;
 }
 
 export function newGhost(id: number, kind: GhostKind = 'basic'): Ghost {
   return {
     id, kind, mode: 'hidden', x: 0, z: 0, yaw: 0, hide: 0, until: 0, goal: { x: 0, z: 0 }, tired: 0, sleepy: false,
     slipperyUntil: 0, wriggleAt: 0, swoopAt: 0, prey: null, flush: 0, fiddled: 0,
-    brushing: -1, food: 0, loaded: 0, disguise: 'lamp',
+    brushing: -1, food: 0, loaded: 0, disguise: 'lamp', streak: 0,
   };
 }
 
@@ -185,6 +192,7 @@ function drift(g: Ghost, to: { x: number; z: number }, speed: number): number {
 /** One tick for one ghost. `held` are the people whose beams have hold of it. */
 export function haunt(m: Match, g: Ghost, held: Person[]): void {
   if (!isLoose(g)) return;
+  if (g.kind === 'boss') return grumble(m, g, held);
   if (held.length > 0) {
     struggle(m, g, held);
     return;
@@ -210,10 +218,12 @@ export function haunt(m: Match, g: Ghost, held: Person[]): void {
 }
 
 function lurk(m: Match, g: Ghost): void {
-  const shining = m.players.filter((p) => m.shiningAt(p) === g.hide).length;
+  const finders = m.players.filter((p) => m.shiningAt(p) === g.hide);
+  const shining = finders.length;
   g.flush = shining > 0 ? g.flush + DT * shining : Math.max(0, g.flush - DT);
   if (g.flush >= FLUSH_SECONDS) {
     m.flushes++;
+    for (const p of finders) p.tally.found++;
     if (isPretending(g, m.floor)) m.reveals++;
     g.flush = 0;
     flee(m, g, DART_SECONDS);
@@ -328,7 +338,7 @@ function raid(m: Match, g: Ghost): void {
 /** Sets a ghost after a full trap. Any loose one will do, but not one that's being held. */
 export function sendRaider(m: Match, trap: Trap): void {
   const raider = m.ghosts
-    .filter((g) => isLoose(g) && g.mode !== 'raid' && g.mode !== 'inside' && g.slipperyUntil <= m.now && m.holding(g).length === 0)
+    .filter((g) => isLoose(g) && g.kind !== 'boss' && g.mode !== 'raid' && g.mode !== 'inside' && g.slipperyUntil <= m.now && m.holding(g).length === 0)
     .sort((a, b) => Math.hypot(a.x - trap.x, a.z - trap.z) - Math.hypot(b.x - trap.x, b.z - trap.z))[0];
   if (!raider) return;
   raider.mode = 'raid';
@@ -388,6 +398,8 @@ function struggle(m: Match, g: Ghost, held: Person[]): void {
 
 /** A beam has just locked on. */
 export function grabbed(m: Match, g: Ghost): void {
+  // The boss takes no notice.
+  if (g.kind === 'boss') return;
   g.mode = 'float';
   g.prey = null;
   g.fiddled = 0;
@@ -396,6 +408,8 @@ export function grabbed(m: Match, g: Ghost): void {
 
 /** Every beam has let go, so it runs for it. */
 export function slipAway(m: Match, g: Ghost): void {
+  // The boss is too big to run from anyone.
+  if (g.kind === 'boss') return;
   g.slipperyUntil = m.now + SLIPPERY;
   flee(m, g, FLEE_SECONDS);
 }

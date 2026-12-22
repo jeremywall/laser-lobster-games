@@ -4,7 +4,8 @@
  *
  * Seen from above, x runs across and z runs up and down (north is +z). Every floor is the same size,
  * with its way in through the south wall and the van on the driveway outside. (The hotel is built
- * into a hill, so the second floor has a door to a driveway of its own, round the back.)
+ * into a steep hill, so the second floor has a door to a driveway of its own, round the back, and the
+ * attic has another, higher up.)
  */
 import { BEAM_RANGE, FLUSH_RANGE, SHINE_ANGLE } from './tuning.ts';
 import type { Fragile } from './tuning.ts';
@@ -26,7 +27,9 @@ export type RoomId =
   // The first floor.
   | 'lobby' | 'lounge' | 'library' | 'hall' | 'games' | 'music' | 'laundry'
   // The second.
-  | 'restaurant' | 'kitchen' | 'ballroom' | 'suite' | 'corridor' | 'twin' | 'rose' | 'sky' | 'moon';
+  | 'restaurant' | 'kitchen' | 'ballroom' | 'suite' | 'corridor' | 'twin' | 'rose' | 'sky' | 'moon'
+  // The third.
+  | 'attic' | 'trunks' | 'costumes' | 'glass' | 'roof';
 export interface Room { id: RoomId; name: string; x0: number; x1: number; z0: number; z1: number }
 
 export type Kind =
@@ -34,7 +37,8 @@ export type Kind =
   // Furniture ghosts hide in.
   | 'desk' | 'clock' | 'luggage' | 'plant' | 'sofa' | 'armchair' | 'cabinet' | 'bookcase' | 'globe'
   | 'pingpong' | 'arcade' | 'toybox' | 'piano' | 'drum' | 'wardrobe' | 'washers' | 'hamper' | 'table'
-  | 'dining' | 'cart' | 'stove' | 'counter' | 'fridge' | 'bed' | 'tub' | 'harp' | 'buffet';
+  | 'dining' | 'cart' | 'stove' | 'counter' | 'fridge' | 'bed' | 'tub' | 'harp' | 'buffet'
+  | 'trunk' | 'boxes' | 'horse' | 'rack' | 'planter' | 'chimney' | 'tank' | 'coop';
 
 export interface Solid {
   x0: number;
@@ -86,8 +90,11 @@ export interface Plan {
   nooks: [x: number, z: number][];
   /** Where ghosts help themselves to food, if there's a kitchen. */
   larder?: { x: number; z: number };
+  /** How far the boss roams, on the floor that has one. */
+  lair?: Area;
   extras?: Solid[];
 }
+export interface Area { x0: number; x1: number; z0: number; z1: number }
 
 export const van: Solid = box('van', -5.4, -21, 5, 2.4, 2.4);
 /** Where the lunchbox traps wait, beside the van. */
@@ -98,7 +105,7 @@ export const starts: { x: number; z: number }[] = [0, 1, 2, 3].map((i) => ({ x: 
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 /** The short way round from one angle to another. */
 export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
-export function middle(s: Solid): { x: number; z: number } {
+export function middle(s: Area): { x: number; z: number } {
   return { x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2 };
 }
 
@@ -178,6 +185,23 @@ export function crossing(
   return { x: a.x + ax * t, z: a.z + az * t };
 }
 
+type Spot = { x: number; z: number };
+/**
+ * How close two beams come to crossing, from 0 (nowhere near) to 1, for a warning crackle. It doesn't
+ * count the first bit of the first one, so standing side by side is fine.
+ */
+export function nearness(a: Spot, a2: Spot, b: Spot, b2: Spot, reach = 0.9): number {
+  const [bx, bz] = [b2.x - b.x, b2.z - b.z];
+  const long = bx * bx + bz * bz || 1e-9;
+  let best = Infinity;
+  for (let i = 3; i <= 12; i++) {
+    const [x, z] = [a.x + ((a2.x - a.x) * i) / 12, a.z + ((a2.z - a.z) * i) / 12];
+    const t = clamp(((x - b.x) * bx + (z - b.z) * bz) / long, 0.2, 1);
+    best = Math.min(best, Math.hypot(x - b.x - bx * t, z - b.z - bz * t));
+  }
+  return clamp(1 - best / reach, 0, 1);
+}
+
 /** How far someone is from the side of the van. */
 export const vanDistance = (p: { x: number; z: number }) =>
   Math.hypot(p.x - clamp(p.x, van.x0, van.x1), p.z - clamp(p.z, van.z0, van.z1));
@@ -200,6 +224,7 @@ export class Floor {
   readonly fragiles: Breakable[];
   readonly solids: Solid[];
   readonly larder: { x: number; z: number } | null;
+  readonly lair: Area | null;
   /** What stops a beam: only walls and the hedges. Ghosts float above the furniture. */
   private beamStops: Solid[];
 
@@ -212,6 +237,7 @@ export class Floor {
     this.nooks = plan.nooks.map(([x, z]) => box('nook', x, z, NOOK, NOOK, 1.6));
     this.places = [...this.hides, ...this.nooks];
     this.larder = plan.larder ?? null;
+    this.lair = plan.lair ?? null;
     const stands = plan.stands.map(([x, z]) => box('stand', x, z, 0.8, 0.8, STAND));
     this.fragiles = [
       ...plan.breakables,

@@ -518,18 +518,18 @@ test('the fright meter rises while ghosts are loose, and a full one loses the ro
   assert.equal(m.finished, true);
 });
 
-test('banking the last ghost of the last round wins it for everyone', () => {
+test('banking the last ghost of a floor clears it, and nobody has won until the last floor', () => {
   const m = playing('a', 'b');
-  m.round = ROUNDS;
   for (const g of m.ghosts.slice(1)) g.mode = 'banked';
   fill(m, 0, 0, 0, -14);
   m.traps[0]!.carrier = 'b';
   put(m, 'b', -2, -21);
   run(m, 0.05);
   m.use('b', 0);
-  assert.equal(m.phase, 'over');
-  assert.equal(m.won, true);
-  assert.deepEqual(m.winners, ['a', 'b']);
+  assert.equal(m.phase, 'vote');
+  assert.equal(m.won, false);
+  assert.ok(m.round < ROUNDS);
+  assert.deepEqual(m.winners, []);
 });
 
 test('difficulty and the size of the crew set how many ghosts there are', () => {

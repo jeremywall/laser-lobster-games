@@ -8,7 +8,7 @@ import { Match } from '../src/match.ts';
 import { speedOf } from '../src/physics.ts';
 import type { Fragile } from '../src/tuning.ts';
 import {
-  COOL_SECONDS, COOLER_BEAMS, FASTER_SHOES, FRAGILE, GHOST_PAY, GHOSTS, GOOD_PAY, LOST_SECONDS, OFFERS, OVERHEAT_SECONDS, RAINCOATS,
+  COOL_SECONDS, COOLER_BEAMS, FASTER_SHOES, FRAGILE, GHOST_PAY, GHOSTS, GOOD_PAY, LOST_SECONDS, OFFERS, OVERHEAT_SECONDS, RAINCOATS, ROUNDS,
   SLIME_SAFE, STRONGER_PULL, VOTE_SECONDS, VOTED_SECONDS, WALK_SPEED,
 } from '../src/tuning.ts';
 import { nameOfUpgrade, UPGRADES, whatItDoes } from '../src/upgrades.ts';
@@ -294,15 +294,17 @@ test('upgrades last through a retry of the second round, and a second loss ends 
   assert.equal(m.earned, earned, 'a lost round pays nothing');
 });
 
-test('clearing the last round wins the game, with the pay from both', () => {
+test('there is a vote after every floor but the last, and the pay adds up', () => {
   const m = playing(['a']);
-  clearRound(m);
-  m.vote('a', 0);
-  run(m, VOTED_SECONDS + 0.1);
-  getReady(m);
-  clearRound(m);
-  assert.equal(m.phase, 'over');
-  assert.equal(m.won, true);
+  for (const round of [1, 2]) {
+    assert.equal(m.round, round);
+    clearRound(m);
+    assert.equal(m.phase, 'vote');
+    m.vote('a', 0);
+    run(m, VOTED_SECONDS + 0.1);
+    getReady(m);
+  }
+  assert.equal(m.round, ROUNDS);
   assert.equal(m.view('a').earned, (GHOSTS.normal[0][0] + GHOSTS.normal[1][0]) * GHOST_PAY);
 });
 

@@ -123,7 +123,7 @@ export const second = new Floor({
   ],
   hides: [
     // Ballroom
-    box('piano', 6, -1.5, 3, 2.2, 1.6),
+    box('piano', 6, -1.9, 3, 2.2, 1.6),
     box('buffet', -5.7, -4, 1.4, 4, 1),
     box('sofa', -5, -14.9, 3, 1.3, 1.1),
     box('harp', 7.5, -14.3, 1.6, 1.6, 2.1),
@@ -153,7 +153,7 @@ export const second = new Floor({
     // Twin room
     box('bed', -19.5, 14.4, 2, 3, 1),
     box('bed', -11.5, 14.4, 2, 3, 1),
-    box('wardrobe', -21.4, 11, 1.2, 2.2, 2.5),
+    box('wardrobe', -21.4, 10.6, 1.2, 2.2, 2.5),
     box('luggage', -15.5, 15.2, 2.4, 1.4, 1.4),
     // Rose room
     box('bed', -2, 14.3, 2.4, 3.2, 1),
@@ -181,7 +181,7 @@ export const second = new Floor({
     { kind: 'plates', x: -16.1, y: 1.05, z: 3.8 },
     { kind: 'plates', x: -12.9, y: 1.05, z: 3.4 },
     { kind: 'plates', x: -5.7, y: 1, z: -5.2 },
-    { kind: 'vase', x: 6.7, y: 1.6, z: -1 },
+    { kind: 'vase', x: 6.7, y: 1.6, z: -1.4 },
     { kind: 'lamp', x: 10.6, y: 1.3, z: -15.1 },
     { kind: 'lamp', x: 11.7, y: 1.1, z: 9.8 },
   ],
@@ -196,6 +196,84 @@ export const second = new Floor({
   larder: { x: -14.5, z: 3.6 },
 });
 
-export const floors: readonly Floor[] = [first, second];
+/**
+ * The third floor. The attic is inside the barn doors, with the trunk room to the west and the
+ * dressing-up room to the east. North of them it's open to the sky: the rooftop, with a greenhouse at
+ * its west end. The middle of the roof is kept clear for the boss.
+ */
+export const third = new Floor({
+  name: 'Third floor',
+  rooms: [
+    { id: 'attic', name: 'Attic', x0: -7, x1: 7, z0: FRONT, z1: -3 },
+    { id: 'trunks', name: 'Trunk room', x0: -WIDE, x1: -7, z0: FRONT, z1: -3 },
+    { id: 'costumes', name: 'Dressing-up room', x0: 7, x1: WIDE, z0: FRONT, z1: -3 },
+    { id: 'glass', name: 'Greenhouse', x0: -WIDE, x1: -10, z0: -3, z1: BACK },
+    { id: 'roof', name: 'Rooftop', x0: -10, x1: WIDE, z0: -3, z1: BACK },
+  ],
+  doors: [
+    { x: 0, z: FRONT, wide: 5, across: true },
+    { x: -7, z: -9, wide: 4, across: false }, { x: 7, z: -9, wide: 4, across: false },
+    // Out to the greenhouse, and two ways onto the roof.
+    { x: -16, z: -3, wide: 4, across: true }, { x: 0, z: -3, wide: 6, across: true }, { x: 15, z: -3, wide: 4, across: true },
+    // Between the greenhouse and the roof.
+    { x: -10, z: 3, wide: 4, across: false }, { x: -10, z: 11, wide: 4, across: false },
+  ],
+  walls: [
+    { across: true, at: FRONT, from: -WIDE, to: WIDE }, { across: true, at: -3, from: -WIDE, to: WIDE },
+    { across: false, at: -7, from: FRONT, to: -3 }, { across: false, at: 7, from: FRONT, to: -3 },
+    { across: false, at: -10, from: -3, to: BACK },
+  ],
+  hides: [
+    // Attic
+    box('boxes', -5.5, -14.4, 2, 2, 1.7),
+    box('clock', 6, -14.9, 1.2, 1.2, 2.8),
+    box('horse', 5.5, -6, 2, 1.1, 1.5),
+    box('trunk', -5.3, -4.4, 2.2, 1.3, 1),
+    // Trunk room
+    box('trunk', -20.4, -14.8, 2.4, 1.4, 1),
+    box('trunk', -13, -9.6, 2.6, 1.5, 1),
+    box('luggage', -19.6, -8.4, 2.4, 1.4, 1.4),
+    box('armchair', -11, -14.8, 1.5, 1.5, 1.2),
+    box('boxes', -20.6, -4.5, 2, 2, 1.7),
+    // Dressing-up room
+    box('rack', 12.5, -12.4, 3.6, 1.1, 2),
+    box('rack', 18, -9, 1.1, 3.6, 2),
+    box('wardrobe', 9.4, -4.1, 2.4, 1.2, 2.5),
+    box('trunk', 20.6, -14.8, 2.2, 1.3, 1),
+    box('toybox', 20.4, -4.2, 2.4, 1.4, 1),
+    // Greenhouse
+    box('planter', -16, 5.5, 2, 5, 1),
+    box('planter', -14, 15, 4, 1.4, 1),
+    box('table', -20.9, 4, 1.5, 3.2, 1),
+    box('plant', -21.1, -1.9, 1.2, 1.2, 1.7),
+    box('plant', -11.2, 7, 1.2, 1.2, 1.7),
+    box('tub', -20.3, 14.9, 2.8, 1.6, 0.95),
+    // Rooftop
+    box('chimney', -7, 14.6, 2, 2, 3.2),
+    box('chimney', 20.5, -1.4, 2, 2, 3.2),
+    box('tank', 20, 14, 3, 3, 3.2),
+    box('coop', 7, 15, 4, 1.4, 1.9),
+  ],
+  stands: [[-16.5, -15], [4.1, -15.1], [4.2, -3.9], [8, -15], [21.3, -11.4], [-11.2, -2.1], [-17.6, 15.2], [4.2, -2.1], [11.6, -2.1]],
+  lampStands: [2, 5, 7],
+  breakables: [
+    { kind: 'chandelier', x: 0, y: 5, z: -9.5 },
+    { kind: 'plates', x: -12.6, y: 1, z: -9.6 },
+    { kind: 'plates', x: -20.4, y: 1, z: -14.8 },
+    { kind: 'plates', x: 20.6, y: 1, z: -14.8 },
+    { kind: 'plates', x: -20.9, y: 1, z: 4.8 },
+    { kind: 'vase', x: -5.3, y: 1, z: -4.4 },
+  ],
+  nooks: [
+    // Attic, trunk room and dressing-up room
+    [-6.2, -12.2], [6.2, -12.3], [-21.2, -11.4], [-13.6, -15.1], [-8.2, -4.2], [-12.9, -4.2], [-8.2, -14.6],
+    [16.5, -15.1], [8.2, -6.2], [21.2, -6.8],
+    // Greenhouse
+    [-21.2, 9.5], [-21.2, 1], [-11.1, 14.9],
+  ],
+  lair: { x0: -6, x1: 18.5, z0: 0.5, z1: 12.5 },
+});
+
+export const floors: readonly Floor[] = [first, second, third];
 /** The floor a round is played on, from 1. */
 export const floorOf = (round: number): Floor => floors[Math.min(floors.length, Math.max(1, round)) - 1]!;

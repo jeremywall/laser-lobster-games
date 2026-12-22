@@ -70,6 +70,20 @@
 .bp-heat.is-hot .bp-heat-fill { background: #ff3a3a; }
 @keyframes bp-hot-shake { 50% { translate: calc(-50% + 3px) 1px; } }
 
+/* The boss, and how much fight he has left. */
+.bp-boss {
+  position: absolute; inset: 62px auto auto 50%; translate: -50% 0; width: min(420px, 74%); height: 30px; border-radius: 99px; overflow: hidden;
+  background: #1a1433e6; border: 3px solid #a9c0ff; pointer-events: none;
+}
+.bp-boss-fill { height: 100%; width: 100%; background: linear-gradient(#8fa8ff, #5a6fe0); transition: width 0.15s linear; }
+.bp-boss-name {
+  position: absolute; inset: 0; display: grid; place-items: center; white-space: nowrap; font: 400 1.05rem/1 'Lilita One', sans-serif;
+  text-shadow: 0 1px 0 #1a1433, 0 0 5px #1a1433, 0 0 5px #1a1433;
+}
+.bp-boss.is-dazed { border-color: #c6ff3d; }
+.bp-boss.is-dazed .bp-boss-fill { background: #5f9a1c; }
+.bp-boss:not([hidden]) ~ .bp-toast { inset-block-start: 104px; }
+
 .bp-banner {
   position: absolute; inset: 20% 0 auto; padding: 0 20px; text-align: center; pointer-events: none; overflow-wrap: anywhere;
   white-space: pre-line;
@@ -112,6 +126,21 @@
 .bp-card-voters { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; min-height: 24px; color: #fdf6e6; }
 .bp-card-voters .bp-chip { font-size: 0.75rem; padding: 0 8px; }
 .bp-vote-help { margin: 8px 0 12px; font-weight: 700; font-size: 0.9rem; opacity: 0.85; }
+/* Everyone's award pops up in turn. */
+.bp-board.is-over { width: min(560px, 94%); max-height: 94%; }
+.bp-awards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bp-awards:empty { display: none; }
+.bp-award {
+  display: flex; align-items: center; gap: 10px; padding: 7px 11px; border-radius: 14px; background: #fdf6e6; color: #1a1433; text-align: left;
+  animation: bp-award 0.45s backwards;
+}
+.bp-award:only-child { grid-column: 1 / -1; justify-self: center; }
+@keyframes bp-award { from { opacity: 0; scale: 0.3; rotate: -8deg; } 60% { opacity: 1; scale: 1.12; rotate: 2deg; } }
+.bp-award-emoji { font-size: 2.1rem; line-height: 1; }
+.bp-award-words { display: grid; justify-items: start; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.bp-award .bp-chip { font-size: 0.75rem; padding: 0 9px; color: #fdf6e6; }
+.bp-award-name { font: 400 1.1rem/1.15 'Lilita One', sans-serif; }
+.bp-award-why { font-weight: 700; font-size: 0.82rem; }
 .bp-board-crew { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
 
 .bp-bottom {
@@ -167,6 +196,12 @@
   .bp-chip { font-size: 0.78rem; padding: 1px 8px; }
   .bp-count { font-size: 1.1rem; }
   .bp-toast { inset-block-start: 104px; }
+  .bp-boss { inset-block-start: 116px; height: 26px; }
+  .bp-boss:not([hidden]) ~ .bp-toast { inset-block-start: 150px; }
+  .bp-awards { gap: 6px; }
+  .bp-award { padding: 5px 7px; gap: 6px; }
+  .bp-award-emoji { font-size: 1.6rem; }
+  .bp-award-name { font-size: 0.95rem; }
   .bp-bottom { flex-wrap: wrap; }
   .bp-help { order: -1; width: 100%; max-width: none; font-size: 0.9rem; }
   .bp-scan { width: 112px; }
@@ -188,6 +223,12 @@
   .bp-pay-line.is-total, .bp-vote-title { font-size: 1.05rem; }
   .bp-vote-title { margin-bottom: 4px; }
   .bp-card { padding: 4px 8px; }
+  .bp-boss { inset-block-start: 52px; height: 22px; }
+  .bp-boss:not([hidden]) ~ .bp-toast { inset-block-start: 80px; }
+  .bp-awards { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .bp-award { padding: 3px 6px; gap: 5px; }
+  .bp-award-emoji { font-size: 1.3rem; }
+  .bp-award-name { font-size: 0.85rem; }
   .bp-card-emoji { font-size: 1.3rem; }
   .bp-card-what { font-size: 0.78rem; line-height: 1.2; }
   .bp-board.is-vote .bp-board-crew, .bp-vote-help { display: none; }
@@ -197,4 +238,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bp-fright.is-high, .bp-scan.is-hot, .bp-pointer.is-urgent, .bp-heat.is-warm, .bp-cost, .bp-spook { animation: none; }
+  .bp-award { animation-name: bp-award-fade; }
+  @keyframes bp-award-fade { from { opacity: 0; } }
 }

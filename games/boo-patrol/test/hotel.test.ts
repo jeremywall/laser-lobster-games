@@ -76,7 +76,11 @@ onEveryFloor('a trap can never slide anywhere out of reach', (floor) => {
     }
     return found;
   };
-  const standing = spots(RADIUS, everyNook(floor));
+  // Somewhere to stand is no use if you can't walk there.
+  const fromVan = stepsTo(floor, starts[0]!.x, starts[0]!.z);
+  const steps = [-0.3, 0, 0.3];
+  const walkable = (s: { x: number; z: number }) => steps.some((dx) => steps.some((dz) => Number.isFinite(walkSteps({ x: s.x + dx, z: s.z + dz }, fromVan))));
+  const standing = spots(RADIUS, everyNook(floor)).filter(walkable);
   for (const props of [everyNook(floor), []]) {
     for (const t of spots(0.35, props)) {
       const near = standing.some((s) => Math.hypot(s.x - t.x, s.z - t.z) < TRAP_REACH - 0.1 && !floor.wallBetween(s.x, s.z, t.x, t.z));

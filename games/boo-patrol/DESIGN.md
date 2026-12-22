@@ -4,11 +4,12 @@ A co-op game: everyone against the ghosts. The crew are kids with homemade ghost
 to the haunted Creaky Pines Hotel. Follow the scanner to the ghosts hiding in the furniture, hold
 them with your beams, drag them over a lunchbox trap and carry them out to the van, before the hotel
 gets too scary. Get paid, vote for an upgrade, and do it again on the second floor, where the ghosts have new
-tricks. The crew wins or loses together.
+tricks. On the third, once the ghosts are caught, there's a giant one to face on the roof. Everyone gets a silly award at the end.
+The crew wins or loses together.
 
-The plan is issue #383, built in four stages. **Stages 1 to 3** (#384, #385, #386) are here: the core game with
-the basic ghost, then bots, overheating beams, breakable things, pay and upgrades, then the second floor and four more
-kinds of ghost. The third floor, the boss and awards (stage 4, #387) aren't here yet.
+The plan is issue #383, built in four stages (#384 to #387), and all of them are here: the core game with
+the basic ghost; bots, overheating beams, breakable things, pay and upgrades; the second floor and four more
+kinds of ghost; and the third floor, the boss, awards and music.
 
 1 to 4 people, with bots filling in up to a crew of 4 when the host adds them. In the game browser it's tagged Adventure and Spooky (`src/manifest.ts`). It's
 3D and third person, with its camera, server loop, `controls.ts`, `gamepad.ts` and `self.ts` copied
@@ -29,17 +30,18 @@ details panel, and it's beside the game's name at the top while playing.
 
 | Phase | How long | What happens |
 |---|---|---|
-| `ready` | 6 s | The crew stands by the van. "Boo Patrol! 4 ghosts are hiding in the hotel. Catch them all!" Before the second floor it says which upgrade won, too. Nobody can move yet. |
-| `play` | about 3 minutes | Until every ghost is in the van, or the fright meter is full. |
-| `vote` | up to 18 s | The first floor is cleared: the pay, and a vote for one of three upgrades. It ends 2.5 s after the last person votes. Then `ready` on the second floor. |
+| `ready` | 6 s | The crew stands by the van. "Boo Patrol! 4 ghosts are hiding in the hotel. Catch them all!" Before the other floors it says which upgrade won, too. Nobody can move yet. |
+| `play` | about 3 minutes | Until every ghost is in the van, or the fright meter is full. On the third floor, the boss turns up partway. |
+| `vote` | up to 18 s | The first or second floor is cleared: the pay, and a vote for one of three upgrades. It ends 2.5 s after the last person votes. Then `ready` on the next floor. |
 | `lost` | 7 s | "Too scary!" after losing a floor, and what got broken. Then `ready` again: the crew's one retry starts by itself. |
-| `over` | 10 s | The result and the pay, then everyone goes back to the lobby. |
+| `over` | 16 s | The result, the pay and everyone's award, one at a time. Then everyone goes back to the lobby. |
 
-- **Two floors,** one after the other. (The code calls each one a round.) The second has more ghosts, and all the new kinds.
-- **Winning:** put every ghost in the van, on both floors.
+- **Three floors,** one after the other. (The code calls each one a round.) The second has more ghosts, and all the new kinds. The third has only a
+  few, and then the boss.
+- **Winning:** put every ghost in the van on all three floors, the boss included.
 - **Losing:** the fright meter fills up. The crew gets one more try at that floor, with the ghosts
   hidden somewhere new, everything mended and the meter back to nothing. That's one retry for the whole game: a
-  second loss, on either floor, ends it.
+  second loss, on any floor, ends it. Losing to the boss is losing the third floor, so the retry starts with its ghosts again.
 - **The result** is shared: everyone wins, or nobody does. The manifest's `coop` makes the lobby say
   "Sam and Pip won Boo Patrol together!"
 
@@ -50,11 +52,11 @@ default. A retry counts the crew again, so it's easier if someone has left.
 
 | Crew, bots included | 1 | 2 | 3 | 4 | Fright meter |
 |---|---|---|---|---|---|
-| **Normal** | 4, then 5 | 7, then 8 | 8, then 9 | 9, then 10 | +0.55 a second, then +0.5 upstairs, which takes longer to search |
-| **Easy** | 3, then 4 | 5, then 6 | 6, then 7 | 7, then 8 | +0.38, then +0.35, and ghosts warn for longer before they swoop (1.6 s, not 1.2) or throw (1.1 s, not 0.8) |
+| **Normal** | 4, 5, then 2 | 7, 8, then 4 | 8, 9, then 5 | 9, 10, then 6 | +0.55 a second, then +0.5 upstairs, which takes longer to search |
+| **Easy** | 3, 4, then 1 | 5, 6, then 3 | 6, 7, then 4 | 7, 8, then 5 | +0.38, then +0.35, and ghosts warn for longer before they swoop (1.6 s, not 1.2) or throw (1.1 s, not 0.8) |
 
 The first floor has only basic ghosts, so it's the place to learn. On the second, a splitter counts here as the three it bursts
-into, so the number on screen starts two lower and goes up when it does. These are the second floor's others (`SPECIALS`); the rest are basic:
+into, so the number on screen starts two lower and goes up when it does. The third floor's don't count the boss. These are the second floor's others (`SPECIALS`); the rest are basic:
 
 | Crew, bots included | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|
@@ -62,6 +64,9 @@ into, so the number on screen starts two lower and goes up when it does. These a
 | **Pretenders** | 1 | 1 | 2 (Easy 1) | 2 |
 | **Possessors** | none | 1 | 1 | 1 |
 | **Splitters** | none | 1 | 1 | 1 |
+
+The third floor always has a pretender, a possessor for a crew of 2 or more, and a splitter for 3 or more (Easy none). There are no food throwers,
+since there's no kitchen.
 
 One person with no bots never gets a possessor or a splitter, since both need a second person. If everyone else leaves, the ones left
 turn into basic ghosts.
@@ -71,7 +76,7 @@ turn into basic ghosts.
 It rises steadily, from 0 to 100, while any ghost is loose, whether hiding or out. A ghost in a trap
 isn't loose, so with every last one trapped the meter stops. Banking a ghost takes some off: 45 shared
 between all the floor's ghosts, never below 0. With nothing banked, it fills in about 3 minutes on
-Normal's first floor and 4½ on Easy's. Everything that breaks adds a little too (see below).
+Normal's first floor and 4½ on Easy's. Everything that breaks adds a little too (see below). The boss has a rate of his own.
 
 ### The basic ghost
 
@@ -135,6 +140,32 @@ A big green one, with three little faces in its belly.
 - **Little ones** are quick and tire twice as fast, so one person can manage one. They don't swoop. Each has to go in the van, takes
   up a whole space in a trap, and pays like any other ghost.
 
+### The boss: Old Grumblewick
+
+`src/boss.ts`. The hotel's oldest guest, who never checked out: a giant pale blue ghost in a stripy nightcap and tartan slippers, with baggy eyes, bushy
+brows and a walrus mustache. All that racket has kept him awake.
+
+- **Getting up:** when the last of the third floor's ghosts goes in the van, the hotel shakes and he rises through the roof, yawning, for 5 s. The
+  fright meter drops to 20 if it was higher, then goes up by 0.4 a second (Easy 0.28) until he's caught.
+- **Where he goes:** he drifts round the middle of the rooftop, at 45% speed while he's beamed. He never leaves it or hides. With nobody
+  up there he does nothing, but the meter keeps rising.
+- **Wearing him out:** he can't be dragged and never wriggles free. Every second of beam counts, and everyone's adds up: it takes 15, 36, 56 or 74 in all for a crew of
+  1, 2, 3 or 4 (Easy 10, 25, 39 or 52). It never wears off, so take turns to cool down. The bar at the top of the screen empties as he tires.
+- **Spitting slime:** his cheeks swell, he turns green and shows a "!" for 1 s (Easy 1.4). Then he spits three blobs at the closest person, spread out,
+  and one at everyone else in sight within 15 m. A step sideways dodges them. One that hits slimes you, or slides off a raincoat.
+- **Falling furniture:** he throws up his arms for 0.8 s and bangs on the roof. A shadow with a red ring appears under everyone on the roof, and two more nearby.
+  A yellow ring closes in on each, and 1.5 s later (Easy 2) a sofa, an armchair, a bathtub, a wardrobe, a drum or a toybox lands there. It knocks anyone within
+  1.3 m away and makes them let go. It costs nothing: it's his own furniture.
+- **How often:** every 2.2 to 3.8 s; sooner once he's half worn out, and less often for one person alone. Never the same thing three times running.
+- **Each hit** adds to the fright meter: 3.5, 2.5, 1.9 or 1.4 for a crew of 1, 2, 3 or 4.
+- **In a daze:** worn out, he sits down with stars round his head for 40, 32, 28 or 28 s for a crew of 1, 2, 3 or 4 (Easy 10 more). Now one beam drags him
+  slowly, and more drag him faster.
+- **Catching him takes both traps at once:** both open, within 3 m of him, with at least one beam on him. (The ring on the floor round an open trap is that wide while he's
+  about.) They can be put there before he's worn out, which is how one person does it: put both down near each other, open them, wear him out, and drag him over.
+- **Too slow:** he gets up again, 55% worn out, and the meter goes up by 5.
+- **Half of him is in each trap,** and both have to go to the van. The meter stops, and nothing is left to open them. He pays $500.
+- **When someone leaves,** he's only as tough as the crew that's left.
+
 ### Beams
 
 - **Locking on:** hold the beam and point within about 22° of a ghost that's within 10 m, with no wall
@@ -168,7 +199,7 @@ Two beams that cross spark and crackle, more and more wildly. After 1 s there's 
 knocked back, their ghosts get free (from everyone), their beams overheat, and anything breakable within 4.5 m (and
 not behind a wall) smashes. Uncross them
 in time and the sparks die down. Beams on the same ghost, or shining at the same furniture, meet there and don't count as
-crossing.
+crossing. Your own beam crackles softly as it gets close to crossing someone's, before it does.
 
 ### Lunchbox traps
 
@@ -194,16 +225,16 @@ for 4 s after. You keep hold of a trap you were carrying.
 
 ### Things that break
 
-15 things on the first floor and 19 on the second, listed under `breakables` and `stands` in `src/floors.ts`. Breaking one adds to the fright meter and comes out of the pay.
+15 things on the first floor, 19 on the second and 15 on the third, listed under `breakables` and `stands` in `src/floors.ts`. Breaking one adds to the fright meter and comes out of the pay.
 They're all mended for a retry.
 
-| Thing | First floor | Second floor | Cost | Fright |
-|---|---|---|---|---|
-| Stack of plates | 4 | 6 | $15 | +1 |
-| Vase | 6 | 7 | $30 | +1.5 |
-| Lamp | 4 | 5 | $40 | +1.5 |
-| Chandelier (over the lobby, and the ballroom) | 1 | 1 | $100 | +5 |
-| A plate a ghost throws | | any number | $5 | +0.4 |
+| Thing | First floor | Second floor | Third floor | Cost | Fright |
+|---|---|---|---|---|---|
+| Stack of plates | 4 | 6 | 4 | $15 | +1 |
+| Vase | 6 | 7 | 7 | $30 | +1.5 |
+| Lamp | 4 | 5 | 3 | $40 | +1.5 |
+| Chandelier (over the lobby, the ballroom and the attic) | 1 | 1 | 1 | $100 | +5 |
+| A plate a ghost throws | | any number | | $5 | +0.4 |
 
 - **A ghost held by a beam** smashes anything it bumps into (within 0.8 m), so drag it round the vases, and
   don't drag one under the chandelier.
@@ -214,13 +245,13 @@ They're all mended for a retry.
 
 ### Pay
 
-$100 for each ghost in the van, less what broke, and never below $0. The total so far is at the top right, and "💥 −$30"
+$100 for each ghost in the van, and $500 for the boss, less what broke, and never below $0. The total so far is at the top right, and "💥 −$30"
 pops up under it when something breaks. The board at the end of the floor lists it all, and the last board has the
 whole game's pay too. A lost floor pays nothing.
 
 ### Upgrades
 
-After the first floor the crew votes on one of three, picked at random (`src/upgrades.ts`). They last for that game only, retry
+After the first floor, and again after the second, the crew votes on one of three, picked at random (`src/upgrades.ts`). They last for that game only, retry
 included.
 
 | Upgrade | Normal pay | Great pay (90% or more of what the ghosts were worth) |
@@ -234,8 +265,20 @@ included.
 - **One vote each,** which can be changed until time's up. The board shows who voted for what.
 - **A tie** is settled at random between the ones that tied. If nobody votes, one is picked at random.
 - **Bots don't vote,** so a person with three bots gets what they picked. Nobody waits for someone who's left.
-- **An upgrade the crew has already** isn't offered again, unless it's the better kind. (That can't happen yet, with one vote a game.)
+- **An upgrade the crew has already** isn't offered again, unless it's the better kind.
 - **Raincoats** show as a see-through yellow poncho, which goes when it's used up.
+
+### Awards
+
+`src/awards.ts`. When the game ends, won or lost, everyone still playing gets a silly award, bots too, and no two are the same.
+
+- **What they're for:** Most Vases Broken, Bull in a China Shop (other things smashed), Crossed the Most Beams, Slimiest, Hottest Hands (overheating), Best
+  Haunted House (possessed), Furniture Magnet (hit by falling furniture), Best Nose for Ghosts (found hiding), Strongest Grip (holding a ghost as it's caught), Ghost Taxi (rides to the van),
+  Top Hairdresser (blow-dries), Bedtime Enforcer (seconds of beam on the boss), Itchiest Feet (meters walked), Worst for the Batteries (seconds of beam) and Lunch Monitor (meters
+  carrying a trap).
+- **Who gets which:** only someone nobody beat at it can have one. Each person gets the one they did most of, next to how many is a lot (`big`).
+- **Breaking things** counts for everyone whose beam held the ghost that did it, and for whoever crossed beams for a blast.
+- **For anyone left over:** Shiniest Colander, Best Use of Duct Tape, Bravest Socks or Least Wobbly Knees.
 
 ### The scanner
 
@@ -253,8 +296,8 @@ there. It ignores ghosts you can see.
 
 ## The hotel
 
-`src/floors.ts`. Two floors, each 44 m by 32 m, with a driveway out front where the van is parked. The hotel is built into a hill, so the
-second floor has terrace doors to a driveway of its own, and the van waits there in the same place.
+`src/floors.ts`. Three floors, each 44 m by 32 m, with a driveway out front where the van is parked. The hotel is built into a steep hill, so the
+second floor has terrace doors to a driveway of its own, and so does the attic, higher up. The van waits in the same place at each.
 
 **The first floor:**
 
@@ -269,15 +312,22 @@ second floor has terrace doors to a driveway of its own, and the van waits there
 - **The corridor** runs east from the kitchen.
 - **The twin, rose, sky and moon rooms** are along the back, each with a door to the next.
 
+**The third floor:**
+
+- **The attic** is inside the doors, with **the trunk room** to the west and **the dressing-up room** to the east.
+- **The rooftop** is north of them, out in the open: a low wall, strings of lights and the tops of the pines. Its middle is kept clear for the boss. Two
+  ways lead onto it from indoors, and two from the greenhouse.
+- **The greenhouse** is at its west end.
+
 Every room has at least two ways in, a sign over each doorway naming the room beyond, and its own floor and wall
-colors. Every room has at least three pieces of furniture to hide in, 24 on the first floor and 39 on the second. Downstairs there are desks, a grandfather clock, luggage,
+colors. Every room has at least three pieces of furniture to hide in, 24 on the first floor, 39 on the second and 24 on the third. Downstairs there are desks, a grandfather clock, luggage,
 plants, a sofa, an armchair, cabinets, bookcases, a globe, wardrobes, a ping-pong table, an arcade machine, a
 toy box, a piano, a drum, washing machines, a hamper and a laundry table. Upstairs adds dining tables, a dessert cart, a stove, a kitchen counter,
-a fridge, a buffet, a harp, beds and bathtubs.
+a fridge, a buffet, a harp, beds and bathtubs. The third floor has old trunks, cardboard boxes, a rocking horse, racks of costumes, planters, chimneys, a water tank and a pigeon loft.
 
-Little stands along the walls, seven downstairs and nine upstairs, hold a vase or a lamp each. Nothing hides in them.
+Little stands along the walls, seven on the first floor and nine on each of the others, hold a vase or a lamp each. Nothing hides in them.
 
-Upstairs also has 16 nooks: spots by the walls where a floor lamp, a chair or a plant might be, real or pretending.
+The second floor also has 16 nooks and the third 13: spots by the walls where a floor lamp, a chair or a plant might be, real or pretending.
 
 ## Bots
 
@@ -299,6 +349,8 @@ that are out, and their own scanner's reading.
 - **Possessors:** the closest bot runs up to 22 m to blow one out of a teammate, even if it has to let go of a ghost. A possessed bot
   holds still, so it's easy to help.
 - **Splitters:** a bot only starts on one if someone else is free to join in, and joins in with anyone holding one alone.
+- **The boss:** bots beam him from about 7 m, and step out from under falling furniture 70% of the time. They leave the traps to people, just like
+  downstairs. When it's up to them, they put both by the other one, or in the middle of the roof, and open them. Once he's worn out they drag him between the two.
 - **Traps are for people.** A bot does a trap job (fetching, opening or banking one) only when it's needed and nobody's
   free, after 2.5 s. Someone's free unless they're carrying a trap, slimed, beaming, or haven't touched the controls for 5 s, or a
   trap for 40 s. If someone is free but the job is left for 7 s, a bot does it anyway.
@@ -340,8 +392,15 @@ Keep that list the same as this game's section of `docs/CONTROLS.md`.
 - **Under your feet:** how hot your beam is, while it's warm.
 - **Badges** point to the traps nobody's carrying (🧰, 👻 when full, ⚠️ when a ghost is after it) and, while you carry a full
   one, to the van (🚐). A flashing 😈 points to a possessed teammate. They sit at the edge of the screen when the thing is out of view, and hide within 3.5 m.
+- **The boss's bar** is under the fright meter: how much fight he has left, and then how long before he gets up. A 😡 (or a 💤 in his daze) points to him from more than 13 m away.
+  While he's up the camera moves back and looks higher, and it shakes when he bangs on the roof (not with reduced motion on).
 - **Bottom:** the scanner, one line of help saying what to do next, and the Use and Beam buttons.
 - **The edges** turn green while you're slimed, throb violet with a countdown while you're possessed, and turn purple as the fright meter passes 55.
+
+- **The lights** flicker now and then, and more often and more deeply as the hotel gets scared: two soft dips, never a strobe. Not with reduced motion on.
+- **Ghosts' faces** change with their mood: a cheeky smile (and a tongue, now and then), a fanged grin before a swoop, gritted teeth when held, a round "oh!" as they
+  flee and heavy lids when worn out. They blink, and their eyes follow you.
+- **The awards** pop up one by one on the last board, each with a ding.
 
 ## Sounds
 
@@ -358,7 +417,14 @@ All made by `@lobster/game-sdk/synth` in `sounds.ts`. `cues.ts` compares one sta
 - **Jingles** for banking a ghost, getting paid, the upgrade, winning, losing, and starting the retry. A blip for each vote. Ticks count down the start.
 - **Upstairs:** pots and pans rattling as a thrower loads up, a whoosh for each throw, a splat for a pie and a smash for a plate, a "yoink" when a
   pretender is found, a slurp and a nasty chord when someone's possessed, and a wet pop with three squeals for a splitter.
-- **Footsteps:** only your own. There's no music yet.
+- **The boss:** a rumble as he gets up, spitting, a boom and a whistle as he bangs on the roof, crashes, a bonk on a colander, a slide whistle and birdies for his daze, and a long
+  slurp as he goes into the traps. A ding for each award.
+- **Footsteps:** only your own.
+- **Ghost voices** (`voices.ts`): wordless oohs, giggles, grunts, snores and wails, made by a buzz through two filters shaped like a mouth. Each kind has its own pitch: little ones squeak,
+  splitters rumble and the boss is deepest. They call out when they flee, swoop, slime someone or get caught, and the closest one within 15 m has something to
+  say every 2 to 6 s. The further off, the quieter.
+- **Music** (`music.ts`): all our own tunes. A tiptoeing plucked bass, which picks up a tune, a woodblock, a busy second part and a drum, and speeds up, as the
+  fright meter rises. The boss has a grumpy march that hurries as he tires, and a music-box lullaby over a ticking clock for his daze. It stops once he's caught, and for the vote and the boards.
 
 ## Tuning
 
@@ -368,10 +434,10 @@ Everything that sets how it plays is in `src/tuning.ts`, each with a comment. Th
 |---|---|
 | `GHOSTS` / `SPECIALS` | How many, and which aren't basic, by difficulty, floor and crew (see above) |
 | `FRIGHT_RATE` / `BANK_RELIEF` | 0.55, then 0.5 (Easy 0.38, then 0.35) a second / 45 in all |
-| `READY_SECONDS` / `LOST_SECONDS` / `OVER_SECONDS` / `LOSSES` | 6 / 7 / 10 s / 2 |
+| `READY_SECONDS` / `LOST_SECONDS` / `OVER_SECONDS` / `LOSSES` | 6 / 7 / 16 s / 2 |
 | `VOTE_SECONDS` / `VOTED_SECONDS` | 18 / 2.5 s |
 | `OVERHEAT_SECONDS` / `COOL_SECONDS` / `HEAT_WARNING` | 5 / 3 s / 0.65 |
-| `GHOST_PAY` / `GOOD_PAY` / `FRAGILE` | $100 / 0.9 / what each thing costs (see above) |
+| `GHOST_PAY` / `BOSS_PAY` / `GOOD_PAY` / `FRAGILE` | $100 / $500 / 0.9 / what each thing costs (see above) |
 | `SMASH_REACH` / `SMASH_CHANCE` / `BLAST_REACH` | 0.8 m / 0.4 / 4.5 m |
 | `COOLER_BEAMS` / `STRONGER_PULL` / `DOUBLE_TRAPS` / `FASTER_SHOES` / `RAINCOATS` | What each upgrade does: without it, with it, and the super kind |
 | `WALK_SPEED` / `BEAMING_SLOW` / `CARRY_SLOW` | 5.5 m a second / 0.65 / 0.88 |
@@ -391,37 +457,45 @@ Everything that sets how it plays is in `src/tuning.ts`, each with a comment. Th
 | `PROPS` / `FLUSTERED` / `SETTLE_AWAY` | 7 / 16 to 26 s / 4 m |
 | `POSSESS_SECONDS` / `POSSESS_SAFE` / `BLOWN_TIRED` | 8 / 10 s / 0.5 |
 | `BURST_SECONDS` / `BURST_REACH` / `LITTLE_ONES` / `LITTLE_TIRES` | 4 s / 2 m / 3 / 2 times |
+| `WAKE_SECONDS` / `BOSS_CALM` / `BOSS_FRIGHT` | 5 s / 20 / 0.4 (Easy 0.28) a second |
+| `BOSS_GRIT` | 15, 36, 56, 74 s of beam by crew (Easy 10, 25, 39, 52) |
+| `BOSS_SPEED` / `BOSS_HELD` / `BOSS_HEAVY` | 1.7 m a second / 0.45 / 0.75 |
+| `BOSS_EVERY` / `BOSS_CROSS` / `BOSS_ALONE` | 2.2 to 3.8 s / 0.72 / 1.3 times |
+| `SPIT_WARNING` / `SPIT_SPREAD` / `SPIT_SIGHT` / `GOO_SPEED` / `GOO_SECONDS` | 1 s (Easy 1.4) / 0.42 radians / 15 m / 7.5 m a second / 2 s |
+| `SLAM_WARNING` / `DROP_SECONDS` / `DROP_EXTRAS` / `DROP_HIT` / `DROP_BUMP` | 0.8 / 1.5 s (Easy 2) / 2 / 1.3 m / 7 m a second |
+| `HIT_SCARE` | 3.5, 2.5, 1.9, 1.4 by crew |
+| `DAZE_SECONDS` / `EASY_DAZE` / `DAZE_KEEPS` / `DAZE_SCARE` / `BOSS_REACH` | 40, 32, 28, 28 s by crew / 10 s / 0.55 / 5 / 3 m |
 | `CROSS_SECONDS` / `BLAST_SPEED` | 1 s / 10 m a second |
 | `TRAP_REACH` / `VAN_REACH` / `CATCH_REACH` | 2 / 2 / 1.2 m |
 | `SLIDE_SPEED` / `SLIDE_DRAG` | 9 m a second, slowing by 2.4 a second |
 | `BREAKOUT_SECONDS` / `RAID_SECONDS` | 10 / 3 s |
 | `SCAN_RANGE` / `SCAN_CLOSE` / `SCAN_WALL` | 13 / 2 m / 0.45 |
 
-How it looks and handles is tuned where it's used: the camera and badges at the top of `client.ts`, the beeps
-in `sounds.ts`, stick and trigger feel in `gamepad.ts`, how good the bots are at the top of `bot.ts`, and room colors, lamps, rugs and windows in `world.ts`.
+How it looks and handles is tuned where it's used: the camera, badges and chatter at the top of `client.ts`, the beeps
+in `sounds.ts`, when each part of the music comes in in `music.ts`, how much of something earns an award in `awards.ts`, flickering in `world.ts`, stick and trigger feel in `gamepad.ts`, how good the bots are at the top of `bot.ts`, and room colors, lamps, rugs and windows in `world.ts`.
 
 **How it was balanced:** a scripted crew (`Kid` in `test/helpers.ts`) plays whole games through the same `steer` and `use` as a
-browser, with a guess at people's pace (14 s to find each hidden ghost, 2 s between presses). It never dodges. 40 games each on Normal:
+browser, with a guess at people's pace (14 s to find each hidden ghost, 2 s between presses). It never dodges anything. 40 games each on Normal:
 
-| Crew | Games won | First floor | Second floor | Second floors lost | Fright at the end of each |
-|---|---|---|---|---|---|
-| 1 person | 37 | 171 s | 191 s | 9 | 47, then 50 |
-| 2 people | 40 | 132 s | 160 s | 1 | 26, then 35 |
-| 3 people | 38 | 130 s | 162 s | 4 | 25, then 35 |
-| 4 people | 40 | 128 s | 178 s | 1 | 24, then 43 |
-| 1 person and 1 bot | 40 | 168 s | 200 s | 5 | 48, then 55 |
-| 1 person and 2 bots | 39 | 171 s | 214 s | 7 | 48, then 61 |
-| 1 person and 3 bots | 39 | 179 s | 229 s | 12 | 53, then 70 |
+| Crew | Games won | First floor | Second floor | Third floor (the boss's share) | Floors lost: first, second, third | Fright at the end of each |
+|---|---|---|---|---|---|---|
+| 1 person | 39 | 174 s | 202 s | 154 s (77) | 2, 7, 1 | 47, 52, 15 |
+| 2 people | 40 | 132 s | 165 s | 139 s (64) | 0, 2, 1 | 26, 36, 46 |
+| 3 people | 39 | 130 s | 165 s | 130 s (56) | 0, 1, 4 | 25, 35, 50 |
+| 4 people | 40 | 128 s | 172 s | 154 s (52) | 0, 1, 6 | 24, 39, 58 |
+| 1 person and 1 bot | 39 | 164 s | 206 s | 142 s (63) | 0, 3, 0 | 45, 57, 29 |
+| 1 person and 2 bots | 39 | 164 s | 230 s | 174 s (54) | 0, 5, 5 | 44, 67, 35 |
+| 1 person and 3 bots | 39 | 175 s | 235 s | 170 s (51) | 1, 6, 1 | 51, 73, 35 |
 
-On Easy, crews of 1 and 4 people, and 1 person with 1 and 3 bots, won all 40 games each. About half of the first floors earned great pay.
-On Normal's second floor, someone is possessed about once a game.
+On Easy, crews of 1 and 4 people, and 1 person with 1 and 3 bots, won 39 or 40 games of 40 each. Not dodging, each of the scripted crew is slimed or bonked over and over by the boss, so people who
+do dodge should find him easier than this.
 
 ## How it's built
 
 ### Server
 
-- **The rules** live in `Match` (`match.ts`), which the tests drive directly, with every ghost's behavior in `ghosts.ts` and the upgrades' names in
-  `upgrades.ts`.
+- **The rules** live in `Match` (`match.ts`), which the tests drive directly, with every ghost's behavior in `ghosts.ts`, the boss's in `boss.ts`, the upgrades' names in
+  `upgrades.ts` and the awards in `awards.ts`. The boss is one more ghost, of the kind `boss`, so beams and traps work on him the usual way.
 - **Bots** (`bot.ts`) think before each tick, and find their way with `paths.ts`: steps over a half-meter grid, worked out again only when
   the place they're heading for moves.
 - **The floors** (`floors.ts`) are lists of rooms, doorways, walls, furniture and breakable things. `Floor` (`hotel.ts`) turns each list into
@@ -445,7 +519,8 @@ On Normal's second floor, someone is possessed about once a game.
 - **Changing floors:** the old floor is thrown away and the new one built as the crew arrives, which takes a fraction of a second.
 - **Drawing:** three.js. The hotel (`world.ts`) is one merged mesh with the lamplight worked out once and painted into its colors, so
   there are no real shadows to slow it down. Each hiding place, lamp, chair and plant is its own mesh, so it can shake. The tops of doorways
-  and hanging lamps hide when they'd come between the camera and you. The kids, ghosts, lunchboxes, breakable things, flying food, beams and sparks are in `models.ts`.
+  and hanging lamps hide when they'd come between the camera and you. The kids, ghosts, lunchboxes, breakable things, flying food, beams and sparks are in `models.ts`, and the boss and his furniture in `boss-model.ts`.
+  The lights flicker by tinting all that paint at once.
 - **Slow devices:** Chromebooks and 2-core devices start with fewer pixels and no edge smoothing, and any device that can't
   keep up lowers its pixel count as it goes.
 
@@ -454,6 +529,8 @@ On Normal's second floor, someone is possessed about once a game.
 - `test/match.test.ts`: the rules, whole games played by the scripted crew, and the server's half.
 - `test/upgrades.test.ts`: overheating, breakable things, pay, floors, voting and ties, and what each upgrade does.
 - `test/ghosts.test.ts`: the four new kinds, what bots do about each, who gets which, and moving up to the second floor.
+- `test/boss.test.ts`: the boss's tricks, wearing him out, both traps, winning and losing, the retry, the whole fight for crews of 1 and 4 and with bots, and the awards.
+- `test/sounds.test.ts`: the music building up, the warning crackle, and every sound and voice of the fight turning up.
 - `test/bot.test.ts`: what bots do, leaving traps to people, and whole games of one person with 1, 2 and 3 bots.
 - `test/hotel.test.ts`: on every floor, everywhere can be walked to, every room has two ways in, nothing blocks a doorway, and a trap can't slide out of reach.
 - `test/gamepad.test.ts`: the controller.
@@ -463,7 +540,9 @@ On Normal's second floor, someone is possessed about once a game.
 - **Not play-tested yet:** every number is a first guess from the scripted crew. Look first at how long a floor takes, how often ghosts
   wriggle free, how easy swoops are to dodge, whether sliding and opening a trap feels natural, whether 5 s of beam feels fair, and
   whether bots help too much or too little. Upstairs, look at how hard pretenders are to spot, whether being possessed is funny or just
-  annoying, whether food can be dodged, and whether the second floor is too big a step up.
+  annoying, whether food can be dodged, and whether the second floor is too big a step up. On the roof, look at how long the boss takes, whether 1.5 s is
+  enough to get off a shadow, whether it's clear that he needs both traps, and whether carrying both halves of him to the van is a fun end or a chore.
+- **Losing to the boss** means catching the third floor's ghosts again before another go at him.
 - **One bot isn't enough by itself:** three bots can clear the hotel while the person only watches, but with one or two the person has to join in.
 - **The lobby stays lit** after its chandelier falls, since the lamplight is painted on.
 - **Someone leaving mid-floor** makes it harder for the rest, since the number of ghosts doesn't drop until the next floor or a retry.

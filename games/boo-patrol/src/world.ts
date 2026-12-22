@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { first, second } from './floors.ts';
-import { BACK, DOOR_HEIGHT, DRIVE, FRONT, middle, ROAD, van, WALL, WALL_HEIGHT, WIDE } from './hotel.ts';
+import type { DropKind } from './boss.ts';
+import { first, second, third } from './floors.ts';
+import { BACK, box, DOOR_HEIGHT, DRIVE, FRONT, middle, ROAD, van, WALL, WALL_HEIGHT, WIDE } from './hotel.ts';
 import type { Door, Floor, PropKind, RoomId, Solid } from './hotel.ts';
 import type { PropView } from './shared.ts';
 
@@ -31,6 +32,11 @@ const COLORS: Record<RoomId, { floor: [number, number]; wall: number }> = {
   rose: { floor: [0xa07a60, 0x906c54], wall: 0xd98a9c },
   sky: { floor: [0x9a8460, 0x8a7554], wall: 0x74a8d8 },
   moon: { floor: [0x6a6480, 0x5e5874], wall: 0x7f80b8 },
+  attic: { floor: [0x9a7048, 0x8a623e], wall: 0xb08058 },
+  trunks: { floor: [0x86684a, 0x785c40], wall: 0x8a9a62 },
+  costumes: { floor: [0x9a6a6a, 0x8a5c5e], wall: 0xc07aa8 },
+  glass: { floor: [0x9aa88a, 0x86967a], wall: 0xa8d8c0 },
+  roof: { floor: [0x6a7094, 0x5d6386], wall: 0x8a5f8f },
 };
 const TRIM = 0xe8d9b8;
 const WOOD = 0x8a5a34;
@@ -98,7 +104,22 @@ const SECOND: Look = {
     { x: 8, y: 3, z: 10.8, reach: 5.5, warm: 0xd8f0ff }, { x: 17.6, y: 3, z: 10.8, reach: 5.5, warm: 0xd8d0ff },
   ],
 };
-const LOOKS = new Map<Floor, Look>([[first, FIRST], [second, SECOND]]);
+const THIRD: Look = {
+  sign: 'Creaky Pines Attic',
+  hanging: [[-15, -9.5], [14.6, -8], [-16, 1], [-16, 11.5]],
+  standing: [],
+  rugs: [[-3, 3, -13, -6, 0x5a4a34, 0x6e5a3e], [-18, -10, -8, -5, 0x3f5a78, 0x4f7094], [12, 17, -7, -4, 0x7a3f8a, 0x9452a4]],
+  back: [-18.6, -13.6],
+  sides: [[1, -12.6], [1, -9], [-1, -12.4], [-1, -7], [-1, 0], [-1, 3], [-1, 6], [-1, 9], [-1, 12]],
+  lamps: [
+    { x: 0, y: 3.4, z: -9.5, reach: 7, warm: 0xffd9a0 }, { x: -15, y: 3, z: -9.5, reach: 6.5, warm: 0xffd090 }, { x: 14.6, y: 3, z: -8, reach: 7, warm: 0xffc8e8 },
+    { x: -16, y: 3, z: 1, reach: 5.5, warm: 0xe8ffd0 }, { x: -16, y: 3, z: 11.5, reach: 5.5, warm: 0xe8ffd0 },
+    // The roof: strings of lights, and the moon.
+    { x: -4, y: 4, z: 14.5, reach: 6, warm: 0xffd890 }, { x: 5, y: 4, z: 14.5, reach: 6, warm: 0xffb8a0 }, { x: 14, y: 4, z: 14.5, reach: 6, warm: 0xa8e0ff },
+    { x: 20.5, y: 4, z: 6, reach: 6, warm: 0xffd890 }, { x: 6, y: 7, z: 5, reach: 10, warm: 0x9aa8e8 },
+  ],
+};
+const LOOKS = new Map<Floor, Look>([[first, FIRST], [second, SECOND], [third, THIRD]]);
 /** The two either side of the front door, and the light in the back of the van. */
 const OUTSIDE: Lamp[] = [
   { x: -3.6, y: 2.6, z: -16.8, reach: 4.5, warm: 0xffd080 }, { x: 3.6, y: 2.6, z: -16.8, reach: 4.5, warm: 0xffd080 },
@@ -251,6 +272,10 @@ function drawOutside(b: Boxes, floor: Floor, look: Look) {
   const cut = { cut: 1.4 };
   for (const r of floor.rooms) {
     if (r.id === 'drive') continue;
+    if (r.id === 'roof') {
+      drawEdge(b, r);
+      continue;
+    }
     const { wall } = COLORS[r.id];
     if (r.z1 === BACK) b.box(r.x0, r.x1, 0, WALL_HEIGHT, BACK, BACK + WALL, wall, cut);
     if (r.x0 === -WIDE) b.box(-WIDE - WALL, -WIDE, 0, WALL_HEIGHT, r.z0, r.z1, wall, cut);
@@ -266,6 +291,40 @@ function drawOutside(b: Boxes, floor: Floor, look: Look) {
     const [x0, x1] = side > 0 ? [WIDE - 0.07, WIDE] : [-WIDE, -WIDE + 0.07];
     b.box(x0, x1, 1.4, 3.25, z - 0.95, z + 0.95, TRIM);
     for (const [a, c] of [[-0.8, -0.06], [0.06, 0.8]]) night(side > 0 ? x0 - 0.03 : x0, side > 0 ? x1 : x1 + 0.03, z + a!, z + c!);
+  }
+}
+
+/** The rooftop has no walls to the north and east: a low one, strings of lights, and the tops of the pines. */
+function drawEdge(b: Boxes, r: { x0: number }) {
+  const cut = { cut: 1.4 };
+  const [brick, cap] = [0x7a5a78, 0xb8a4b8];
+  b.box(r.x0, WIDE + WALL, 0, 0.85, BACK, BACK + WALL, brick, cut);
+  b.box(r.x0, WIDE + WALL + 0.1, 0.85, 1, BACK - 0.1, BACK + WALL + 0.1, cap, cut);
+  b.box(WIDE, WIDE + WALL, 0, 0.85, -3, BACK, brick, cut);
+  b.box(WIDE - 0.1, WIDE + WALL + 0.1, 0.85, 1, -3, BACK, cap, cut);
+  const bulbs = [0xffd23d, 0xff7a8a, 0x7fe9cb, 0x8fcfff, 0xffb58c];
+  const string = (from: number, to: number, at: (n: number) => [number, number]) => {
+    for (const end of [from, to]) b.post(...at(end), 0.07, 0.05, 1, 3.7, INK);
+    const many = Math.round((to - from) * 1.6);
+    for (let i = 1; i < many; i++) {
+      const t = i / many;
+      const y = 3.65 - Math.sin(t * Math.PI) * 0.6;
+      const [x, z] = at(from + (to - from) * t);
+      b.box(x - 0.32, x + 0.32, y + 0.08, y + 0.1, z - 0.02, z + 0.02, INK);
+      b.post(x, z, 0.05, 0.09, y - 0.12, y + 0.08, bulbs[i % bulbs.length]!, true);
+    }
+  };
+  const north = BACK + WALL / 2;
+  for (const x of [r.x0 + 0.6, r.x0 + 11, r.x0 + 21.4]) string(x, x + 10.2, (n) => [n, north]);
+  string(-2.4, 6, (n) => [WIDE + WALL / 2, n]);
+  string(6.2, BACK - 0.2, (n) => [WIDE + WALL / 2, n]);
+  // Creaky pines, down below and all round.
+  for (let i = 0; i < 26; i++) {
+    const t = i / 25;
+    const out = 4 + ((i * 7) % 5) * 1.7;
+    const [x, z] = t < 0.62 ? [r.x0 - 4 + (t / 0.62) * 42, BACK + out] : [WIDE + out, BACK + 2 - ((t - 0.62) / 0.38) * 20];
+    const top = 1.4 + ((i * 5) % 6) * 0.75;
+    for (const [low, high, wide] of [[-5, top - 1.6, 2.6], [-1.5, top - 0.7, 1.9], [top - 2.4, top, 1.2]] as const) b.post(x, z, wide, 0.02, low, high, i % 2 ? 0x2c5a50 : 0x264e4a);
   }
 }
 
@@ -583,6 +642,100 @@ function drawFurniture(b: Boxes, s: Solid) {
       for (const [r, y] of [[0.42, 0], [0.3, 0.24], [0.17, 0.48]] as const) b.post(x, z + 1.35, r, r, h + y, h + y + 0.24, y === 0.24 ? 0xf0a0b8 : 0xfff6e6);
       b.post(x, z - 0.6, 0.2, 0.3, h, h + 0.25, 0xbfe0ea);
       break;
+    case 'trunk':
+      at(-long, long, -deep, deep, 0, h * 0.62, 0x9c6238);
+      at(-long, long, -deep, deep, h * 0.66, h, 0xb0733f);
+      at(-long + 0.03, long - 0.03, -deep + 0.03, deep - 0.03, h * 0.62, h * 0.66, INK);
+      for (const a of [-0.62, 0.62]) at(a * long - 0.09, a * long + 0.09, -deep - 0.02, deep + 0.02, 0, h + 0.02, DARK_WOOD);
+      for (const side of [-1, 1]) at(-0.14, 0.14, side * deep - 0.04, side * deep + 0.04, h * 0.5, h * 0.78, GOLD);
+      at(-0.3, 0.12, -deep * 0.4, deep * 0.3, h, h + 0.01, 0x5a9fd8);
+      break;
+    case 'boxes': {
+      const [card, tape] = [0xc69a66, 0xe6cfa4];
+      for (const [bx, bz, w, y0, y1] of [[-0.28, 0.1, 0.7, 0, 0.75], [0.5, -0.3, 0.48, 0, 0.6], [0.45, 0.6, 0.38, 0, 0.45], [-0.3, 0.05, 0.52, 0.75, 1.3], [-0.2, 0.1, 0.36, 1.3, h]] as const) {
+        b.box(x + bx - w, x + bx + w, y0, y1 - 0.01, z + bz - w, z + bz + w, card);
+        b.box(x + bx - 0.07, x + bx + 0.07, y0, y1, z + bz - w - 0.01, z + bz + w + 0.01, tape);
+      }
+      b.box(x - 0.75, x - 0.35, 0.3, 0.55, z - 0.62, z - 0.6, 0xe0483e);
+      break;
+    }
+    case 'horse':
+      // On its rockers, looking along +a.
+      for (const side of [-1, 1]) {
+        at(-long + 0.25, long - 0.25, side * 0.34 - 0.05, side * 0.34 + 0.05, 0, 0.1, 0xc0503a);
+        for (const end of [-1, 1]) at(end * (long - 0.2) - 0.18, end * (long - 0.2) + 0.18, side * 0.34 - 0.05, side * 0.34 + 0.05, 0.08, 0.22, 0xc0503a);
+        for (const a of [-0.42, 0.38]) at(a - 0.07, a + 0.07, side * 0.24 - 0.07, side * 0.24 + 0.07, 0.1, 0.65, CREAM);
+      }
+      at(-0.6, 0.55, -0.27, 0.27, 0.6, 1.02, CREAM);
+      at(0.34, 0.66, -0.17, 0.17, 0.9, h - 0.05, CREAM);
+      at(0.42, 0.95, -0.15, 0.15, h - 0.4, h - 0.08, CREAM);
+      at(0.24, 0.38, -0.08, 0.08, 0.95, h, 0x8a4a2a);
+      at(-0.8, -0.58, -0.07, 0.07, 0.5, 0.98, 0x8a4a2a);
+      at(-0.24, 0.2, -0.3, 0.3, 1, 1.08, 0x5a7fd0);
+      for (const side of [-1, 1]) at(0.62, 0.7, side * 0.15 - 0.01, side * 0.15 + 0.01, h - 0.26, h - 0.17, INK);
+      break;
+    case 'rack': {
+      const clothes = [0xd0483e, 0x5a8fd0, 0xe0b23c, 0x6ab35c, 0x9a5ab8, 0xf0a0b8, 0x3f9a9a, 0xf4ece0];
+      for (const a of [-1, 1]) {
+        at(a * (long - 0.1) - 0.05, a * (long - 0.1) + 0.05, -0.05, 0.05, 0, h, GOLD);
+        at(a * (long - 0.1) - 0.05, a * (long - 0.1) + 0.05, -deep, deep, 0, 0.1, GOLD);
+      }
+      at(-long + 0.1, long - 0.1, -0.04, 0.04, h - 0.08, h, GOLD);
+      for (let i = 0; i < 11; i++) {
+        const a = -long + 0.35 + i * ((long * 2 - 0.7) / 10);
+        const low = 0.3 + ((i * 5) % 4) * 0.17;
+        at(a - 0.1, a + 0.1, -deep * 0.62, deep * 0.62, h - 0.6, h - 0.14, clothes[(i * 3) % clothes.length]!);
+        at(a - 0.11, a + 0.11, -deep * 0.8, deep * 0.8, low, h - 0.58, clothes[(i * 3) % clothes.length]!);
+      }
+      break;
+    }
+    case 'planter':
+      at(-long, long, -deep, deep, 0, 0.5, WOOD);
+      at(-long + 0.1, long - 0.1, -deep + 0.1, deep - 0.1, 0.5, 0.54, 0x4a3426);
+      for (let i = 0; i < Math.round(long * 7); i++) {
+        const a = -long + 0.32 + ((i * 0.37) % 1) * 0.2 + (i * (long * 2 - 0.7)) / Math.round(long * 7);
+        const w = (deep - 0.3) * Math.sin(i * 2.4);
+        const top = 0.8 + ((i * 7) % 4) * 0.1;
+        at(a - 0.13, a + 0.13, w - 0.13, w + 0.13, 0.5, top, LEAF[i % 3]!);
+        if (i % 2) at(a - 0.07, a + 0.07, w - 0.07, w + 0.07, top - 0.04, top + 0.09, [0xff6a5a, 0xffd23d, 0xff9ccc][i % 3]!);
+      }
+      break;
+    case 'chimney':
+      slab(0, h - 0.5, -0.12, 0xa0584a);
+      for (let y = 0.35; y < h - 0.5; y += 0.42) slab(y, y + 0.04, -0.1, 0xc88a78);
+      slab(h - 0.5, h - 0.25, 0, 0xb5685a);
+      for (const a of [-0.42, 0.42]) {
+        b.post(x + a, z, 0.26, 0.32, h - 0.25, h + 0.35, 0xd07a50);
+        b.post(x + a, z, 0.22, 0.22, h + 0.35, h + 0.37, 0xff9a50, true);
+      }
+      break;
+    case 'tank': {
+      // A wooden water tank on legs, with a pointed lid.
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) b.box(x + dx * 1.1 - 0.12, x + dx * 1.1 + 0.12, 0, 0.9, z + dz * 1.1 - 0.12, z + dz * 1.1 + 0.12, INK);
+      b.box(x - 1.35, x + 1.35, 0.8, 0.95, z - 1.35, z + 1.35, DARK_WOOD);
+      b.post(x, z, 1.4, 1.34, 0.95, h - 0.1, 0x9a6a44);
+      for (const y of [1.2, 1.95, 2.7]) b.post(x, z, 1.42, 1.41, y, y + 0.1, TIN);
+      b.post(x, z, 1.5, 0.05, h - 0.1, h + 0.8, 0x5b3a66);
+      break;
+    }
+    case 'coop':
+      // Where the pigeons live.
+      at(-long + 0.05, long - 0.05, -deep + 0.1, deep - 0.1, 0.35, h - 0.25, 0x6f9ab0);
+      for (const a of [-1, 1]) at(a * (long - 0.25) - 0.08, a * (long - 0.25) + 0.08, -deep + 0.15, deep - 0.15, 0, 0.35, DARK_WOOD);
+      at(-long, long, -deep, deep, h - 0.25, h - 0.05, 0x5b3a66);
+      at(-long, long, -deep, -deep + 0.2, 0.75, 0.82, CREAM);
+      for (const a of [-1.4, -0.47, 0.47, 1.4]) {
+        at(a - 0.24, a + 0.24, -deep + 0.07, -deep + 0.12, 0.82, 1.3, 0x1f1a2c);
+        if (a === 0.47) continue;
+        at(a - 0.13, a + 0.13, -deep + 0.02, -deep + 0.32, 0.84, 1.06, 0xa8b0c0);
+        at(a - 0.07, a + 0.07, -deep, -deep + 0.14, 1.04, 1.2, 0x8890a8);
+        at(a - 0.02, a + 0.02, -deep - 0.05, -deep, 1.08, 1.12, 0xffa03a);
+      }
+      for (const a of [-0.8, 0.3, 0.75]) {
+        at(a - 0.12, a + 0.18, -0.1, 0.12, h - 0.05, h + 0.16, 0xb8c0cc);
+        at(a + 0.12, a + 0.25, -0.05, 0.07, h + 0.12, h + 0.27, 0x8890a8);
+      }
+      break;
     case 'stand':
       slab(0, 0.1, 0, DARK_WOOD);
       slab(0.1, h - 0.08, -0.16, 0x8f6aa8);
@@ -715,6 +868,22 @@ const EYES: Record<PropKind, number> = { lamp: 1.78, chair: 1.22, plant: 1.1 };
 
 const mixAt = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** A piece of furniture to fall out of the sky, with its middle at 0. It's lit as if by the moon. */
+const FALLING: Record<DropKind, [wide: number, deep: number, high: number]> = {
+  sofa: [2.6, 1.2, 1.1], armchair: [1.5, 1.5, 1.2], tub: [2.4, 1.4, 0.95], wardrobe: [1.9, 1.1, 2.3], drum: [1.9, 1.9, 1.3], toybox: [2, 1.3, 1],
+};
+export function createFurniture(kind: DropKind): THREE.Mesh {
+  const b = new Boxes((_x, _y, _z, out) => out.setRGB(1.05, 1.02, 1.12));
+  drawFurniture(b, box(kind, 0, 0, ...FALLING[kind]));
+  return b.mesh(new THREE.MeshBasicMaterial({ vertexColors: true }));
+}
+
+/** The lights flicker: once in a while when all's calm, and a lot when the hotel is scared. Seconds between, and how far they dip. */
+const FLICKER_EVERY: [number, number] = [13, 3.5];
+const FLICKER_DIP: [number, number] = [0.16, 0.36];
+/** One flicker: when each dip starts, how long it lasts, and how deep it is. Two dips, so it never strobes. */
+const DIPS = [[0, 0.1, 0.7], [0.36, 0.2, 1]] as const;
+
 export interface World {
   floor: Floor;
   group: THREE.Group;
@@ -722,6 +891,8 @@ export interface World {
   setOut(props: readonly PropView[], time: number, camera: { x: number; z: number }): void;
   /** Shakes the hiding places a beam is flushing a ghost out of. */
   shake(which: readonly number[], time: number): void;
+  /** Flickers the lights. `scare` is from 0 to 1. */
+  flicker(scare: number, time: number): void;
   /** Hides hanging lamps and the tops of doorways that would come between the camera and you. */
   clearView(camera: { x: number; z: number }, you: { x: number; z: number }): void;
 }
@@ -830,9 +1001,23 @@ export function createWorld(floor: Floor): World {
     mesh.rotation.y = on ? Math.sin(time * 31) * 0.04 : 0;
     mesh.position.y = on ? Math.abs(Math.sin(time * 26)) * 0.1 : 0;
   };
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let flickerAt = -1;
   return {
     floor,
     group,
+    flicker(scare, time) {
+      if (still) return;
+      if (flickerAt < 0 || time > flickerAt + 1) flickerAt = time + mixAt(...FLICKER_EVERY, scare) * (0.5 + Math.random());
+      let dim = 0;
+      for (const [at, lasts, deep] of DIPS) {
+        const t = (time - flickerAt - at) / lasts;
+        if (t > 0 && t < 1) dim = Math.sin(t * Math.PI) * deep;
+      }
+      const bright = 1 - dim * mixAt(...FLICKER_DIP, scare);
+      paint.color.setScalar(bright);
+      sky.intensity = 2.3 * (0.4 + bright * 0.6);
+    },
     setOut(list, time, camera) {
       for (const one of props.values()) one.mesh.visible = false;
       for (const p of list) {

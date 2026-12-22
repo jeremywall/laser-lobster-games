@@ -8,6 +8,7 @@ import { Match } from '../src/match.ts';
 import { stepsTo, walkSteps } from '../src/paths.ts';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
+import { ROUNDS } from '../src/tuning.ts';
 import { PEOPLE, playGame, seeded } from './helpers.ts';
 
 function crew(people: string[], bots: string[], seed = 7) {
@@ -140,7 +141,7 @@ test('bots carry on and finish the game when the person only watches', () => {
   const { m, bots } = crew(['a'], ['x', 'y', 'z'], 77);
   play(m, bots, 1500, () => m.finished);
   assert.equal(m.finished, true);
-  assert.equal(m.round, 2);
+  assert.equal(m.round, ROUNDS);
 });
 
 test('the server plays for the bots', () => {

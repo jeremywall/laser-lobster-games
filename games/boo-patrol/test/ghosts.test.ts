@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../src/bot.ts';
-import { floorOf, second } from '../src/floors.ts';
+import { floorOf, second, third } from '../src/floors.ts';
 import { hideIn, kindsFor } from '../src/ghosts.ts';
 import type { Ghost } from '../src/ghosts.ts';
 import { middle } from '../src/hotel.ts';
@@ -407,8 +407,7 @@ test('every little one has to be banked, and pays, before the floor is cleared',
   Object.assign(m.traps[0]!, { state: 'full', ghosts: [last], home: false, carrier: 'a' });
   put(m, 'a', -2, -21);
   m.use('a', 0);
-  assert.equal(m.phase, 'over');
-  assert.equal(m.won, true);
+  assert.equal(m.phase, 'vote');
   assert.equal(m.pay().ghosts, m.ghosts.length * GHOST_PAY);
 });
 
@@ -440,6 +439,20 @@ test('clearing the first floor moves everyone to the second, by the van, with th
   while (m.phase !== 'play') m.tick();
   assert.equal(m.floor, second);
   assert.equal(m.upgrades[chosen.id], chosen.level);
+  // And on to the third, with that one and another.
+  for (const g of m.ghosts.slice(1)) g.mode = 'banked';
+  m.ghosts[0]!.mode = 'trapped';
+  Object.assign(m.traps[0]!, { state: 'full', ghosts: [m.ghosts[0]], home: false, carrier: 'a' });
+  put(m, 'a', -2, -21);
+  m.use('a', 0);
+  assert.equal(m.phase, 'vote');
+  const next = m.offers[0]!;
+  m.vote('a', 0);
+  m.vote('b', 0);
+  run(m, VOTED_SECONDS + 0.1);
+  assert.equal(m.floor, third);
+  assert.equal(m.upgrades[next.id], next.level);
+  if (next.id !== chosen.id) assert.equal(m.upgrades[chosen.id], chosen.level);
 });
 
 // --- Bots ---
