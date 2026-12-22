@@ -44,18 +44,20 @@ const piece = (at: Spot, worth = 1) => ({ ...at, worth, id: ++lastId, freeAt: 0 
 const give = (match: Match, id: string, ...worths: number[]) => { of(match, id).carrying = worths.map((w) => piece({ x: 0, z: 0 }, w)); };
 const near = (a: number, b: number, slack = 1e-6) => assert.ok(Math.abs(a - b) <= slack, `${a} is not ${b}`);
 
-/** The middle of the grand hall: open floor, and nobody's door. */
-const HALL = { x: 0, z: 0 };
+/** Open floor in the greenhouse, and nobody's door with two players. */
+const FLOOR = { x: -8, z: 5.3 };
+/** A spot this far from there. */
+const spot = (x: number, z = 0): Spot => ({ x: FLOOR.x + x, z: FLOOR.z + z });
 
-/** A made-up run for a ghost: it walks right through the middle of the hall, over and over, for the whole round. */
+/** A made-up run for a ghost: it walks back and forth across that floor for the whole round. */
 function patrol(owner: string, at: (tick: number) => Spot & { state?: number }): Run {
   const ticks = Array.from({ length: ROUND_SECONDS / DT + 1 }, (_, i) => at(i));
   return {
     id: 900 + lastId++, owner, round: 0, x: ticks.map((t) => Math.round(t.x * 100)), z: ticks.map((t) => Math.round(t.z * 100)),
-    yaw: ticks.map(() => 0), state: ticks.map((t) => t.state ?? 0),
+    yaw: ticks.map(() => 0), state: ticks.map((t) => t.state ?? 0), uses: [],
   };
 }
-const pacing = (tick: number) => ({ x: Math.sin(tick * 0.15) * 1.5, z: 0 });
+const pacing = (tick: number) => spot(Math.sin(tick * 0.15) * 1.5);
 
 // --- Ghosts ---
 
@@ -118,13 +120,13 @@ test('each browser is sent each run once, and again if it asks', () => {
 test('a rival’s moving ghost knocks you down and you drop everything, and your own doesn’t', () => {
   const match = playing(['a', 'b']);
   match.ghosts = [patrol('a', pacing)];
-  put(match, 'a', HALL);
+  put(match, 'a', FLOOR);
   give(match, 'a', 1, 3);
   run(match, 10);
   assert.equal(of(match, 'a').downs, 0);
   assert.equal(of(match, 'a').carrying.length, 2);
 
-  put(match, 'b', { x: 0, z: 0.3 });
+  put(match, 'b', spot(0, 0.3));
   give(match, 'b', 1, 1, 3);
   while (of(match, 'b').downs === 0) run(match, DT);
   assert.equal(of(match, 'b').downs, 1);
@@ -138,7 +140,7 @@ test('you lie there for 1 second, and then you’re safe for 2', () => {
   const match = playing(['a', 'b']);
   match.ghosts = [patrol('a', pacing)];
   run(match, HARMLESS_SECONDS);
-  put(match, 'b', HALL);
+  put(match, 'b', FLOOR);
   const b = of(match, 'b');
   while (b.downs === 0) run(match, DT);
   let down = 0;
@@ -152,10 +154,10 @@ test('you lie there for 1 second, and then you’re safe for 2', () => {
       assert.deepEqual({ x: b.x, z: b.z }, at, 'no moving while down');
       down++;
     } else if (match.isSafe(b)) {
-      put(match, 'b', HALL); // Right in the ghost's way.
+      put(match, 'b', FLOOR); // Right in the ghost's way.
       safe++;
     } else {
-      put(match, 'b', HALL);
+      put(match, 'b', FLOOR);
     }
   }
   near(down * DT, DOWN_SECONDS, DT + 1e-6);
@@ -165,8 +167,8 @@ test('you lie there for 1 second, and then you’re safe for 2', () => {
 
 test('a dash can’t knock treasure off someone who’s safe', () => {
   const match = playing(['a', 'b']);
-  put(match, 'a', { x: -1.5, z: 0 });
-  put(match, 'b', HALL);
+  put(match, 'a', spot(-1.5));
+  put(match, 'b', FLOOR);
   give(match, 'b', 1, 1);
   of(match, 'b').safeUntil = match.now + 1;
   match.dash('a', 1, 0);
@@ -176,10 +178,10 @@ test('a dash can’t knock treasure off someone who’s safe', () => {
 });
 
 test('a ghost that’s standing still or lying down can’t knock anyone down', () => {
-  for (const at of [() => ({ ...HALL }), (tick: number) => ({ ...pacing(tick), state: DOWN })]) {
+  for (const at of [() => ({ ...FLOOR }), (tick: number) => ({ ...pacing(tick), state: DOWN })]) {
     const match = playing(['a', 'b']);
     match.ghosts = [patrol('a', at)];
-    put(match, 'b', HALL);
+    put(match, 'b', FLOOR);
     run(match, 6);
     assert.equal(of(match, 'b').downs, 0);
   }
@@ -188,7 +190,7 @@ test('a ghost that’s standing still or lying down can’t knock anyone down', 
 test('ghosts can’t knock anyone down in the first 2 seconds', () => {
   const match = playing(['a', 'b']);
   match.ghosts = [patrol('a', pacing)];
-  put(match, 'b', HALL);
+  put(match, 'b', FLOOR);
   run(match, HARMLESS_SECONDS - DT);
   assert.equal(of(match, 'b').downs, 0);
   run(match, 2);
@@ -198,7 +200,7 @@ test('ghosts can’t knock anyone down in the first 2 seconds', () => {
 test('being knocked down is in the run, so your ghost lies there too', () => {
   const match = playing(['a', 'b']);
   match.ghosts = [patrol('a', pacing)];
-  put(match, 'b', HALL);
+  put(match, 'b', FLOOR);
   run(match, 5);
   const states = of(match, 'b').run!.state;
   assert.equal(states.filter((s) => s === DOWN).length, DOWN_SECONDS / DT);
@@ -207,7 +209,7 @@ test('being knocked down is in the run, so your ghost lies there too', () => {
 test('ghosts never pick up treasure or score', () => {
   const match = playing(['a', 'b']);
   match.ghosts = [patrol('a', pacing)];
-  match.treasure = [piece(HALL)];
+  match.treasure = [piece(FLOOR)];
   run(match, 5);
   assert.equal(match.treasure.length, 1);
   assert.equal(of(match, 'a').score, 0);
@@ -254,8 +256,8 @@ test('if someone leaves, their ghosts stay to the end', () => {
 
 test('you pick up treasure by walking over it, up to three pieces', () => {
   const match = playing(['a', 'b']);
-  put(match, 'a', HALL);
-  match.treasure = [0, 0.1, 0.2, 0.3].map((x) => piece({ x, z: 0 }));
+  put(match, 'a', FLOOR);
+  match.treasure = [0, 0.1, 0.2, 0.3].map((x) => piece(spot(x)));
   run(match, 1);
   assert.equal(of(match, 'a').carrying.length, CARRY_MOST);
   assert.equal(match.treasure.length, 1);
@@ -264,11 +266,11 @@ test('you pick up treasure by walking over it, up to three pieces', () => {
 test('each piece slows you down', () => {
   const speeds = [0, 1, 2, 3].map((n) => {
     const match = playing(['a', 'b']);
-    put(match, 'a', { x: -3, z: 0 });
+    put(match, 'a', spot(-3));
     give(match, 'a', ...Array<number>(n).fill(1));
     match.steer('a', 1, 0, 1);
     run(match, 1);
-    return of(match, 'a').x + 3;
+    return of(match, 'a').x - spot(-3).x;
   });
   speeds.forEach((s, n) => near(s, WALK_SPEED * (1 - CARRY_SLOWS * n), 1e-6));
 });
@@ -291,7 +293,7 @@ test('treasure scores at your own door, and nobody else’s', () => {
 test('anything still carried when time runs out is lost', () => {
   const match = playing(['a', 'b']);
   run(match, ROUND_SECONDS - DT * 2);
-  put(match, 'a', HALL);
+  put(match, 'a', FLOOR);
   give(match, 'a', 3, 3);
   run(match, DT * 2);
   assert.equal(match.phase, 'rewind');
@@ -303,8 +305,8 @@ test('anything still carried when time runs out is lost', () => {
 
 test('dashing into a rival knocks loose exactly one piece, and both keep going', () => {
   const match = playing(['a', 'b']);
-  put(match, 'a', { x: -2, z: 0 });
-  put(match, 'b', { x: -0.8, z: 0 });
+  put(match, 'a', spot(-2));
+  put(match, 'b', spot(-0.8));
   give(match, 'b', 3, 1, 1);
   give(match, 'a', 1, 1, 1); // Full, so they can't take it.
   match.steer('b', 1, 0, 1);
@@ -315,15 +317,15 @@ test('dashing into a rival knocks loose exactly one piece, and both keep going',
   assert.equal(b.downs, 0);
   assert.equal(b.carrying.length, 2);
   assert.equal(match.treasure.length, 1);
-  assert.ok(b.x > -0.8 + WALK_SPEED * DASH_SECONDS * 0.6, 'still running');
-  near(of(match, 'a').x, -2 + DASH_SPEED * DASH_SECONDS, 1e-6);
+  assert.ok(b.x > spot(-0.8).x + WALK_SPEED * DASH_SECONDS * 0.6, 'still running');
+  near(of(match, 'a').x, spot(-2).x + DASH_SPEED * DASH_SECONDS, 1e-6);
   assert.equal(of(match, 'a').carrying.length, 3);
 });
 
 test('a loose piece can’t be picked straight back up', () => {
   const match = playing(['a', 'b']);
-  put(match, 'a', { x: -1.5, z: 0 });
-  put(match, 'b', HALL);
+  put(match, 'a', spot(-1.5));
+  put(match, 'b', FLOOR);
   give(match, 'b', 1);
   match.dash('a', 1, 0);
   while (of(match, 'b').bumps === 0) run(match, DT);
@@ -337,13 +339,13 @@ test('a loose piece can’t be picked straight back up', () => {
 
 test('walking into each other does nothing, and there’s a wait between dashes', () => {
   const match = playing(['a', 'b']);
-  put(match, 'a', { x: -1.5, z: 0 });
-  put(match, 'b', HALL);
+  put(match, 'a', spot(-1.5));
+  put(match, 'b', FLOOR);
   give(match, 'b', 1, 1, 1);
   match.steer('a', 1, 0, 1);
   run(match, 0.5);
-  near(of(match, 'a').x, -1.5 + WALK_SPEED * 0.5);
-  assert.equal(of(match, 'b').x, 0);
+  near(of(match, 'a').x, spot(-1.5).x + WALK_SPEED * 0.5);
+  assert.equal(of(match, 'b').x, FLOOR.x);
   assert.equal(of(match, 'b').carrying.length, 3);
   match.dash('a', 0, 1);
   run(match, DASH_WAIT - 0.5);
@@ -358,13 +360,13 @@ test('walking into each other does nothing, and there’s a wait between dashes'
 
 test('a dash is judged by what the dasher’s screen showed', () => {
   const match = playing(['a', 'b']);
-  put(match, 'b', HALL);
+  put(match, 'b', FLOOR);
   give(match, 'b', 1);
   run(match, 0.5);
-  put(match, 'a', { x: -2, z: 0 });
+  put(match, 'a', spot(-2));
   match.steer('b', 0, 1, 1);
   run(match, 0.3);
-  assert.ok(of(match, 'b').z > DASH_REACH, 'gone from there now');
+  assert.ok(of(match, 'b').z > spot(0, DASH_REACH).z, 'gone from there now');
   match.dash('a', 1, 0, match.madeAt - 300);
   run(match, DASH_SECONDS);
   assert.equal(of(match, 'b').bumps, 1);
@@ -439,8 +441,8 @@ test('sounds go with what happens', () => {
     before = after;
     return list;
   };
-  put(match, 'a', HALL);
-  match.treasure = [piece(HALL)];
+  put(match, 'a', FLOOR);
+  match.treasure = [piece(FLOOR)];
   run(match, DT);
   assert.deepEqual(cues(), ['pick']);
   put(match, 'a', doors[of(match, 'a').door]!);
@@ -448,7 +450,7 @@ test('sounds go with what happens', () => {
   assert.deepEqual(cues(), ['score']);
   match.ghosts = [patrol('b', pacing)];
   run(match, HARMLESS_SECONDS);
-  put(match, 'a', HALL);
+  put(match, 'a', FLOOR);
   while (of(match, 'a').downs === 0) run(match, DT);
   assert.deepEqual(cues(), ['down']);
   match.ghosts = [];
@@ -466,7 +468,7 @@ test('the server sends everyone the paths, and ignores nonsense', () => {
   } satisfies GameContext;
   const instance = game.create(ctx);
   check();
-  for (const junk of [null, 3, 'x', {}, { move: [1] }, { move: ['a', 2], n: 1 }, { dash: [NaN, 1], at: 0 }, { dash: [1, 0] }, { have: 'x' }, { have: -5 }]) {
+  for (const junk of [null, 3, 'x', {}, { move: [1] }, { move: ['a', 2], n: 1 }, { dash: [NaN, 1], at: 0 }, { dash: [1, 0] }, { use: 'x' }, { use: 99 }, { use: -1 }, { have: 'x' }, { have: -5 }]) {
     instance.onAction('a', junk);
   }
   const state = instance.view('a') as { rounds: number; runs: number; paths?: unknown };

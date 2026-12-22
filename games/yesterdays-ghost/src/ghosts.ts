@@ -1,7 +1,7 @@
 import { angleTo } from './house.ts';
 import type { Spot } from './house.ts';
 import { DT } from './shared.ts';
-import type { PackedRun } from './shared.ts';
+import type { PackedRun, Use } from './shared.ts';
 import { CROWD_GHOSTS, STILL_SPEED } from './tuning.ts';
 
 /**
@@ -12,6 +12,8 @@ import { CROWD_GHOSTS, STILL_SPEED } from './tuning.ts';
 export const UP = 0;
 export const DASHING = 1;
 export const DOWN = 2;
+/** Falling through a trapdoor. */
+export const FALLING = 3;
 
 export interface Run {
   id: number;
@@ -22,9 +24,11 @@ export interface Run {
   z: number[];
   yaw: number[];
   state: number[];
+  /** What they set off, and at which tick: numbers in `things` (things.ts). */
+  uses: Use[];
 }
 
-export const newRun = (id: number, owner: string, round: number): Run => ({ id, owner, round, x: [], z: [], yaw: [], state: [] });
+export const newRun = (id: number, owner: string, round: number): Run => ({ id, owner, round, x: [], z: [], yaw: [], state: [], uses: [] });
 
 export function record(run: Run, at: Spot & { yaw: number }, state: number): void {
   // `+ 0` turns -0 into 0, which is all JSON can carry.
@@ -43,11 +47,15 @@ export function momentAt(run: Run, tick: number): Moment | null {
   return { x: x / 100, z: run.z[tick]! / 100, yaw: run.yaw[tick]! / 100, state: run.state[tick]! };
 }
 
+/** Nobody moves this far in a tick, so it must be someone popping out of a trapdoor. In meters. */
+const LEAP = 1.5;
+export const isLeap = (from: Spot, to: Spot) => Math.hypot(to.x - from.x, to.z - from.z) > LEAP;
+
 /** Whether a ghost could knock someone down during the tick that ends at `tick`: it's up and moving. */
 export function isMoving(run: Run, tick: number): boolean {
   const from = momentAt(run, tick - 1);
   const to = momentAt(run, tick);
-  if (!from || !to || to.state === DOWN) return false;
+  if (!from || !to || to.state === DOWN || to.state === FALLING || isLeap(from, to)) return false;
   return Math.hypot(to.x - from.x, to.z - from.z) >= STILL_SPEED * DT - 1e-9;
 }
 
@@ -72,7 +80,7 @@ export function pack(run: Run, color: string): PackedRun {
     if (state.at(-1) === s) state[state.length - 2]!++;
     else state.push(1, s);
   }
-  return { id: run.id, owner: run.owner, color, round: run.round, x: changes(run.x), z: changes(run.z), yaw: changes(run.yaw), state };
+  return { id: run.id, owner: run.owner, color, round: run.round, x: changes(run.x), z: changes(run.z), yaw: changes(run.yaw), state, uses: run.uses };
 }
 
 export function unpack(p: PackedRun): Run {
@@ -80,7 +88,7 @@ export function unpack(p: PackedRun): Run {
   for (let i = 0; i + 1 < p.state.length; i += 2) {
     for (let n = p.state[i]!; n > 0; n--) state.push(p.state[i + 1]!);
   }
-  return { id: p.id, owner: p.owner, round: p.round, x: sums(p.x), z: sums(p.z), yaw: sums(p.yaw), state };
+  return { id: p.id, owner: p.owner, round: p.round, x: sums(p.x), z: sums(p.z), yaw: sums(p.yaw), state, uses: p.uses };
 }
 
 /** Remembers which runs each browser has been sent, so each goes out once, and again only if they ask. */

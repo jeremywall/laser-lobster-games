@@ -9,6 +9,19 @@ export const roundsFor = (pick: unknown): number => (pick === '3' ? 3 : 5);
 /** `rewind` runs the night backward between rounds, and `ready` is the countdown. */
 export type Phase = 'ready' | 'play' | 'rewind' | 'scores' | 'over';
 
+/** Something somebody set off: which tick, and which thing (by number in things.ts). */
+export type Use = [tick: number, thing: number];
+
+/** What the house is doing. */
+export interface HouseView {
+  /** Whether the vault is open. */
+  vault: boolean;
+  /** Which floor plates are held down. */
+  plates: boolean[];
+  /** For each thing (things.ts), how many ticks ago it was set off, or -1 if it's not going off. */
+  things: number[];
+}
+
 export interface PlayerView {
   id: string;
   x: number;
@@ -22,6 +35,8 @@ export interface PlayerView {
   wait: number;
   /** Seconds left lying knocked down (0 when up). */
   down: number;
+  /** Seconds left of falling through a trapdoor (0 when not). */
+  fall: number;
   /** Seconds left of being safe from ghosts and dashes, after being knocked down. */
   safe: number;
   /** What each piece they're carrying is worth, first picked up first. */
@@ -31,6 +46,10 @@ export interface PlayerView {
   scored: number;
   dashes: number;
   downs: number;
+  /** The last knockdown was the chandelier's doing, not a ghost's. */
+  crushed: boolean;
+  /** Times they've fallen through a trapdoor. */
+  falls: number;
   /** Times a rival's dash knocked a piece loose. */
   bumps: number;
   score: number;
@@ -57,6 +76,7 @@ export interface PackedRun {
   yaw: number[];
   /** How many ticks of each state: [ticks, state, ticks, state...]. */
   state: number[];
+  uses: Use[];
 }
 
 export interface State {
@@ -72,6 +92,7 @@ export interface State {
   tick: number;
   players: PlayerView[];
   treasure: TreasureView[];
+  house: HouseView;
   /** The runs replaying as ghosts this round, by id. */
   ghosts: number[];
   /** Between rounds: the ghosts that won't be back next round. */
@@ -86,10 +107,11 @@ export interface State {
 
 /**
  * `move` is [x, z] across the ground. `dash` is which way to dash, and `at` is the time (as `at` in State) of the
- * moment the player's screen was showing, so the server can judge the dash by what they saw. `have` asks for
- * every run after that one.
+ * moment the player's screen was showing, so the server can judge the dash by what they saw. `use` is which thing
+ * to set off, by number in things.ts. `have` asks for every run after that one.
  */
 export type Action =
   | { move: [number, number]; n: number }
   | { dash: [number, number]; at: number }
+  | { use: number }
   | { have: number };
