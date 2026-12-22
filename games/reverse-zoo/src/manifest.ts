@@ -1,0 +1,38 @@
+import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
+
+export const manifest: GameManifest = {
+  id: 'reverse-zoo',
+  name: 'Reverse Zoo',
+  version: pkg.version,
+  tagline: 'The animals run the zoo, and you’re the one behind the glass!',
+  emoji: '🥜',
+  about:
+    'The animals run the zoo, and you’re the one they came to see. The sign on your living room says what humans do, and the animals have it hilariously wrong: “Humans dance with their lamps.” So grab a lamp and dance! The first to do what the sign says gets a burst of peanuts, and more keep coming to everyone who keeps it up. There are never enough lamps to go round, though, so shove someone to make them drop theirs, and dive in and steal their peanuts while you’re at it. The signs get stranger every day, and the most peanuts wins.',
+  tags: ['Party', 'Action'],
+  colors: ['#ffcf5c', '#2f7d6b'],
+  added: '2026-12-22',
+  minPlayers: 2,
+  maxPlayers: 8,
+  sound: true,
+  // New: only on the beta site until it's been played.
+  testOnly: true,
+  options: [
+    {
+      key: 'days', label: 'Days', choices: [
+        { value: '3', label: '3 days' },
+        { value: '5', label: '5 days' },
+      ],
+    },
+  ],
+  controls: [
+    { action: 'Move', keys: 'WASD or arrows', pad: 'Left stick (speed follows how far you push)', touch: 'Left-half thumb joystick (appears where you touch)' },
+    { action: 'Grab or put down', keys: 'E', pad: '□ (X)', touch: 'Grab button' },
+    { action: 'Shove (the way you’re facing)', keys: 'F, or click', pad: 'R2 (RT) or R1 (RB)', touch: 'Shove button' },
+    { action: 'Sit', keys: '1', pad: 'D-pad left', touch: 'Sit picture button' },
+    { action: 'Jump (hold)', keys: '2', pad: '✕ (A)', touch: 'Jump picture button' },
+    { action: 'Dance', keys: '3', pad: 'D-pad right', touch: 'Dance picture button' },
+    { action: 'Wave', keys: '4', pad: 'D-pad up', touch: 'Wave picture button' },
+    { action: 'Lie down', keys: '5', pad: 'D-pad down', touch: 'Lie down picture button' },
+  ],
+};

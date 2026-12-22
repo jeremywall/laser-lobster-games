@@ -33,6 +33,7 @@
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/paint-party": "workspace:*",
     "@lobster/protocol": "workspace:*",
+    "@lobster/reverse-zoo": "workspace:*",
     "@lobster/road-rascals": "workspace:*",
     "@lobster/shadow-tag": "workspace:*",
     "@lobster/statue-sneak": "workspace:*",

@@ -38,6 +38,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Diner Rush](#diner-rush)
 - [Grandma's Purse](#grandmas-purse)
 - [Iceberg Sumo](#iceberg-sumo)
+- [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
 - [Statue Sneak](#statue-sneak)
 - [Turd Toss](#turd-toss)
@@ -324,6 +325,25 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 |---|---|---|---|
 | Slide | WASD or arrows | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer) |
 | Charge a shove, then let go to shove | Space or Enter (hold, then let go) | No controller support yet | Shove! button (hold, then let go) |
+
+## Reverse Zoo
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
+is away from the glass, and the camera never turns. The d-pad strikes poses here instead of moving. Controller
+pushes add to the keys and the thumb joystick, capped at full speed. Sitting, dancing, waving and lying down last
+until you move or shove, and striking one stops you even with the stick still held: let go or turn it to set off again.
+Jumping lasts while it's held, and you can walk while you do it. The number pad's 1 to 5 work too.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick (speed follows how far you push) | Left-half thumb joystick (appears where you touch) |
+| Grab or put down | E | □ (X) | Grab button |
+| Shove (the way you’re facing) | F, or click | R2 (RT) or R1 (RB) | Shove button |
+| Sit | 1 | D-pad left | Sit picture button |
+| Jump (hold) | 2 | ✕ (A) | Jump picture button |
+| Dance | 3 | D-pad right | Dance picture button |
+| Wave | 4 | D-pad up | Wave picture button |
+| Lie down | 5 | D-pad down | Lie down picture button |
 
 ## Shadow Tag
 

@@ -29,7 +29,7 @@ test('Bonk Royale and Bonk Royale X have the same controls', () => {
 });
 
 test('the beta-only games are test-only', () => {
-  for (const id of ['bonk-city', 'bonk-hide-seek', 'bubble-zap', 'diner-rush', 'iceberg-sumo', 'turd-toss', 'input-test', 'input-test-3d', 'statue-sneak', 'shadow-tag', 'yesterdays-ghost', 'boo-patrol', 'grandmas-purse']) {
+  for (const id of ['bonk-city', 'bonk-hide-seek', 'bubble-zap', 'diner-rush', 'iceberg-sumo', 'turd-toss', 'input-test', 'input-test-3d', 'statue-sneak', 'shadow-tag', 'yesterdays-ghost', 'boo-patrol', 'grandmas-purse', 'reverse-zoo']) {
     assert.equal(byId(id)?.testOnly, true, `${id} should be testOnly`);
   }
 });
