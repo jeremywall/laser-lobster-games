@@ -16,10 +16,11 @@ function run(match: Match, seconds: number) {
     match.tick();
   }
 }
-/** A match in play. The sun is stuck at sunset unless told otherwise, so shadows are long and point left. */
+/** A match in play in the park, with no clouds. The sun is stuck at sunset unless told otherwise, so shadows are long and point left. */
 function playing(ids: string[], time: TimeOfDay = 'sunset') {
-  const match = new Match(ids, time);
+  const match = new Match(ids, { time, place: 'park' });
   run(match, FIRST_READY_SECONDS);
+  match.clouds = [];
   assert.equal(match.phase, 'play');
   return match;
 }
@@ -304,7 +305,7 @@ test('the sun goes from sunrise to sunset once a round, or sticks where the test
   assert.equal(match.view().day, 1);
   run(match, SCORES_SECONDS);
   assert.equal(match.view().day, 0);
-  const noon = new Match(['a', 'b'], 'noon');
+  const noon = new Match(['a', 'b'], { time: 'noon' });
   assert.equal(noon.view().day, 0.5);
   run(noon, FIRST_READY_SECONDS + 60);
   assert.equal(noon.view().day, 0.5);
@@ -362,7 +363,7 @@ test('a tie is a shared win', () => {
 });
 
 test('stomping does nothing outside play', () => {
-  const match = new Match(['a', 'b'], 'sunset');
+  const match = new Match(['a', 'b'], { time: 'sunset' });
   match.stomp('a');
   run(match, FIRST_READY_SECONDS + 1);
   assert.equal(of(match, 'a').stomps, 0);

@@ -3,7 +3,7 @@ import { Pace } from '@lobster/game-sdk/pace';
 import { Bot } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
-import { TICK_MS, timeOfDayFor } from './shared.ts';
+import { placeFor, TICK_MS, timeOfDayFor } from './shared.ts';
 
 /** Windows timers fire no closer than about 15.6 ms anyway. */
 const CHECK_MS = 10;
@@ -11,7 +11,10 @@ const CHECK_MS = 10;
 export const game: ServerGame = {
   manifest,
   create(ctx) {
-    const match = new Match(ctx.players.map((p) => p.id), timeOfDayFor(ctx.testOptions.time));
+    const match = new Match(ctx.players.map((p) => p.id), {
+      time: timeOfDayFor(ctx.testOptions.time),
+      place: placeFor(ctx.testOptions.place),
+    });
     let bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
     const pace = new Pace(performance.now(), TICK_MS);
     // Check often and tick when one is due, so ticks really are TICK_MS apart.

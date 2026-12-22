@@ -4,7 +4,8 @@ import { SHADE_WARNING } from './tuning.ts';
 /** Something worth making a noise about. The countdown's ticks and your own stomp come from the client. */
 export type Cue =
   | 'go' | 'tick' | 'stomp' | 'stompFar' | 'hit' | 'hitFar' | 'stumble' | 'shadeLow' | 'shadeOut' | 'shadeBack'
-  | 'powerUp' | 'power' | 'powerFar' | 'stretched' | 'powerEnd' | 'win' | 'finish';
+  | 'powerUp' | 'power' | 'powerFar' | 'stretched' | 'powerEnd'
+  | 'cloudComing' | 'cloudOver' | 'cloudGone' | 'win' | 'finish';
 
 /** Compares two updates and works out what just happened. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -32,6 +33,12 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     const old = before.players.find((q) => q.id === p.id);
     if (p.power && !old?.power) cues.add(p.id === me ? 'power' : p.power.kind === 'stretch' ? 'stretched' : 'powerFar');
     if (p.id === me && after.phase === 'play' && old?.power && !p.power) cues.add('powerEnd');
+  }
+  if (after.phase === 'play' && before.phase === 'play') {
+    const over = (s: State) => s.cloud?.wait === 0;
+    if (after.cloud && !before.cloud) cues.add('cloudComing');
+    if (over(after) && !over(before)) cues.add('cloudOver');
+    if (over(before) && !over(after)) cues.add('cloudGone');
   }
   // A new round refills everyone's shade, which isn't worth a noise.
   if (was && is && before.phase === 'play' && after.phase === 'play') {

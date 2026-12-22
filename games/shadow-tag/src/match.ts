@@ -1,12 +1,12 @@
-import { angleTo, powerSpots, pushOut, starts } from './park.ts';
-import type { Spot } from './park.ts';
+import { angleTo, PLACE_IDS, places, pushOut } from './places.ts';
+import type { Place, PlaceId, Spot } from './places.ts';
 import { speedWith, stepWalk } from './physics.ts';
 import { TICK_MS } from './shared.ts';
 import type { Phase, PowerKind, State, TimeOfDay } from './shared.ts';
 import { inShade, landsOn, playerShadow, shadeAt, sunAt } from './sun.ts';
 import type { Shape, Sun } from './sun.ts';
 import {
-  EARLY_PRESS, FIRST_POWER, FIRST_READY_SECONDS, HOP_SECONDS, INPUT_LASTS, MAX_REWIND, OVER_SECONDS, PLAYER_RADIUS,
+  CLOUD_LASTS, CLOUD_TIMES, CLOUD_WARNING, EARLY_PRESS, FIRST_POWER, FIRST_READY_SECONDS, HOP_SECONDS, INPUT_LASTS, MAX_REWIND, OVER_SECONDS, PLAYER_RADIUS,
   POWER_CLEAR, POWER_GAP, POWER_REACH, POWER_SECONDS, READY_SECONDS, ROUND_SECONDS, ROUNDS, SAFE_SECONDS, SCORES_SECONDS,
   SHADE_SECONDS, STOMP_WAIT, STRETCH_GROW, STUCK, STUMBLE_SECONDS, SUN_SECONDS,
 } from './tuning.ts';
@@ -26,7 +26,7 @@ export interface Person {
   x: number;
   z: number;
   yaw: number;
-  /** Which of the park's starting spots is theirs in the first round. */
+  /** Which of a place's starting spots is theirs in the first round. */
   seat: number;
   move: [number, number];
   moveUntil: number;
@@ -56,6 +56,13 @@ export interface Person {
   seen: number;
 }
 
+export interface MatchOptions {
+  time?: TimeOfDay;
+  /** Every round is here. Without it, each round is somewhere new. */
+  place?: PlaceId | null;
+  random?: () => number;
+}
+
 const round = (n: number, by = 100) => Math.round(n * by) / by;
 
 export class Match {
@@ -68,26 +75,38 @@ export class Match {
   madeAt = 0;
   finished = false;
   phaseEnds = 0;
+  place: Place = places.park;
   sun: Sun = sunAt(0);
   shade: Shape[] = [];
   /** The power-up waiting to be taken, or null, and then when the next one appears. */
   powerUp: (Spot & { kind: PowerKind }) | null = null;
   nextPowerAt = 0;
 
+  /** When a cloud covers the sun this round, in order. */
+  clouds: number[] = [];
+
   private readonly timeOfDay: TimeOfDay;
   private readonly random: () => number;
+  /** Where each round is played: all the places in a random order, then round again. */
+  private readonly tour: PlaceId[];
   /** The kinds still to come before each has had a turn. */
   private bag: PowerKind[] = [];
 
-  constructor(ids: string[], timeOfDay: TimeOfDay = 'normal', random: () => number = Math.random) {
-    this.timeOfDay = timeOfDay;
+  constructor(ids: string[], { time = 'normal', place = null, random = Math.random }: MatchOptions = {}) {
+    this.timeOfDay = time;
     this.random = random;
+    this.tour = place ? [place] : this.shuffled(PLACE_IDS);
     this.players = ids.map((id, i): Person => ({
-      id, x: 0, z: 0, yaw: 0, seat: i % starts.length, move: [0, 0], moveUntil: 0,
+      id, x: 0, z: 0, yaw: 0, seat: i, move: [0, 0], moveUntil: 0,
       pressedAt: -Infinity, landsAt: null, behind: 0, readyAt: 0, stumbleUntil: 0, safeUntil: 0,
       shade: SHADE_SECONDS, usedUp: false, power: null, grown: 0, past: [], stomps: 0, stomped: 0, score: 0, gained: 0, seen: 0,
     }));
     this.startRound();
+  }
+
+  private shuffled<T>(list: readonly T[]): T[] {
+    const left = [...list];
+    return list.map(() => left.splice(Math.floor(this.random() * left.length), 1)[0]!);
   }
 
   // --- What players can do ---
@@ -131,12 +150,24 @@ export class Match {
 
   private moveSun(): void {
     this.sun = sunAt(this.day);
-    this.shade = shadeAt(this.sun);
+    this.shade = shadeAt(this.sun, this.place);
   }
 
-  /** Under an umbrella, or in shade that still works for them, so their shadow can't be stomped. */
+  /** The cloud that's on its way or overhead, as when it covers the sun, or null. */
+  private get cloud(): number | null {
+    if (this.phase !== 'play') return null;
+    return this.clouds.find((at) => this.now >= at - CLOUD_WARNING - TINY && this.now < at + CLOUD_LASTS - TINY) ?? null;
+  }
+
+  /** Whether a cloud covers the sun, so nobody has a shadow. */
+  get cloudy(): boolean {
+    const { cloud } = this;
+    return cloud !== null && this.now >= cloud - TINY;
+  }
+
+  /** Under a cloud or an umbrella, or in shade that still works for them, so their shadow can't be stomped. */
   isHidden(p: Person): boolean {
-    return p.power?.kind === 'umbrella' || (!p.usedUp && inShade(this.shade, p));
+    return this.cloudy || p.power?.kind === 'umbrella' || (!p.usedUp && inShade(this.shade, p));
   }
 
   // --- Rounds ---
@@ -145,9 +176,12 @@ export class Match {
     this.round++;
     this.phase = 'ready';
     this.phaseEnds = this.now + (this.round === 1 ? FIRST_READY_SECONDS : READY_SECONDS);
+    this.place = places[this.tour[(this.round - 1) % this.tour.length]!];
+    this.clouds = CLOUD_TIMES.map(([from, to]) => this.phaseEnds + from + (to - from) * this.random());
     this.moveSun();
     this.powerUp = null;
     this.nextPowerAt = this.phaseEnds + FIRST_POWER;
+    const { starts } = this.place;
     for (const p of this.players) {
       const start = starts[(p.seat + this.round - 1) % starts.length]!;
       Object.assign(p, start, {
@@ -225,7 +259,7 @@ export class Match {
     // A stomp goes straight up and down.
     if (p.landsAt !== null) return;
     const [dx, dz] = p.moveUntil > this.now ? p.move : [0, 0];
-    stepWalk(p, dx, dz, DT, speedWith(p.power?.kind));
+    stepWalk(p, dx, dz, DT, speedWith(p.power?.kind), this.place);
   }
 
   /** Stops people standing inside each other. */
@@ -241,7 +275,7 @@ export class Match {
         const [nx, nz] = far > 0.01 ? [dx / far, dz / far] : [1, 0];
         other.x += nx * push;
         other.z += nz * push;
-        pushOut(other);
+        pushOut(other, this.place);
       }
     }
   }
@@ -279,6 +313,7 @@ export class Match {
   /** A random spot with nobody near, so there's a race for it. If they're all near someone, the furthest. */
   private powerSpot(): Spot {
     const room = (s: Spot) => Math.min(...this.players.map((p) => Math.hypot(p.x - s.x, p.z - s.z)));
+    const { powerSpots } = this.place;
     const clear = powerSpots.filter((s) => room(s) >= POWER_CLEAR);
     if (clear.length > 0) return clear[Math.floor(this.random() * clear.length)]!;
     return powerSpots.reduce((best, s) => (room(s) > room(best) ? s : best));
@@ -286,7 +321,9 @@ export class Match {
 
   /** Shade time runs down in the shade and comes back in the sun. Run out, and it must fill right up to work again. */
   private useShade(p: Person): void {
-    if (!inShade(this.shade, p)) {
+    if (this.cloudy) {
+      // Neither sun nor shade.
+    } else if (!inShade(this.shade, p)) {
       p.shade = Math.min(SHADE_SECONDS, p.shade + (DT * SHADE_SECONDS) / SUN_SECONDS);
       if (p.shade > SHADE_SECONDS - TINY) p.usedUp = false;
     } else if (!p.usedUp && p.power?.kind !== 'umbrella') {
@@ -332,13 +369,16 @@ export class Match {
 
   /** Everyone sees the same thing. */
   view(): State {
+    const { cloud } = this;
     return {
       phase: this.phase,
       at: Math.round(this.madeAt),
       round: this.round,
       rounds: ROUNDS,
+      place: this.place.id,
       clock: round(Math.max(0, this.phaseEnds - this.now)),
       day: round(this.day, 100_000),
+      cloud: cloud === null ? null : { wait: this.cloudy ? 0 : Math.max(0.01, round(cloud - this.now)), left: round(cloud + CLOUD_LASTS - this.now) },
       players: this.players.map((p) => ({
         id: p.id,
         x: round(p.x),

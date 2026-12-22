@@ -1,4 +1,5 @@
-import { angleTo } from './park.ts';
+import { angleTo } from './places.ts';
+import type { Place } from './places.ts';
 import { stepWalk } from './physics.ts';
 import type { Body } from './physics.ts';
 import type { PlayerView } from './shared.ts';
@@ -21,8 +22,8 @@ export class Self {
     this.body = { x: view.x, z: view.z, yaw: view.yaw };
   }
 
-  step(move: [number, number], dt: number, now: number, speed: number): void {
-    stepWalk(this.body, move[0], move[1], dt, speed);
+  step(move: [number, number], dt: number, now: number, speed: number, place: Place): void {
+    stepWalk(this.body, move[0], move[1], dt, speed, place);
     this.past.push({ at: now, ...this.body });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
   }

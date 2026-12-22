@@ -64,6 +64,19 @@ export const SUN_SECONDS = 3;
 /** The warning sounds with this much shade time left. */
 export const SHADE_WARNING = 1;
 
+// --- Clouds ---
+
+/**
+ * While a cloud covers the sun nobody has a shadow, and nobody's shade time goes down or comes back. One covers
+ * it in each of these stretches of a round (seconds from its start), at a random moment. The end of
+ * the day always stays clear.
+ */
+export const CLOUD_TIMES = [[18, 30], [50, 64]] as const;
+/** Everyone is warned this long before it covers the sun... */
+export const CLOUD_WARNING = 3;
+/** ...which lasts this long. */
+export const CLOUD_LASTS = 4;
+
 // --- Power-ups ---
 
 /** How long each power-up lasts once taken. */

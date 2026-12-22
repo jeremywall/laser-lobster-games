@@ -1,6 +1,6 @@
 import type { Match, Person } from './match.ts';
-import { blocks, clamp, PARK_X, PARK_Z, pushOut } from './park.ts';
-import type { Block, Spot } from './park.ts';
+import { clamp, EDGE_X, EDGE_Z, pushOut } from './places.ts';
+import type { Block, Place, Spot } from './places.ts';
 import { speedWith } from './physics.ts';
 import { TICK_MS } from './shared.ts';
 import { gapTo, inShade, nearestOn, playerShadow } from './sun.ts';
@@ -159,7 +159,8 @@ export class Bot {
       const near = nearestOn(shadow, me);
       const long = far({ x: shadow.x0, z: shadow.z0 }, { x: shadow.x1, z: shadow.z1 });
       const along = clamp(far(there, near), Math.min(long, PLAYER_RADIUS * 2), long);
-      const at = { x: there.x + match.sun.dx * along, z: there.z + match.sun.dz * along };
+      const onShadow = { x: there.x + match.sun.dx * along, z: there.z + match.sun.dz * along };
+      const at = isSolid(onShadow, match.place) ? this.beside(match, me, there) : onShadow;
       let away = far(me, at) + Math.max(0, p.safeUntil - match.now) * 4;
       if (match.isHidden(p)) away += 5;
       if (p.id === this.preyId) away -= 1.5;
@@ -167,6 +168,17 @@ export class Bot {
     }
     this.preyId = best?.id ?? null;
     return best;
+  }
+
+  /** Right by a rival, to one side of their shadow, for when the rest of it falls on a building. */
+  private beside(match: Match, me: Person, rival: Spot): Spot {
+    const { dx, dz } = match.sun;
+    const [a, b] = [1, -1].map((side): Spot => {
+      const spot = { x: rival.x - dz * side * PLAYER_RADIUS * 2, z: rival.z + dx * side * PLAYER_RADIUS * 2 };
+      pushOut(spot, match.place);
+      return spot;
+    }) as [Spot, Spot];
+    return far(me, a) < far(me, b) ? a : b;
   }
 
   /** Runs for nearby shade when someone's after its shadow, and stays there for a moment. */
@@ -182,7 +194,7 @@ export class Bot {
     const spots = match.shade.map((s): Spot => {
       const ends = 'corners' in s ? s.corners : [{ x: s.x0, z: s.z0 }, { x: s.x1, z: s.z1 }];
       const spot = { x: ends.reduce((sum, p) => sum + p.x, 0) / ends.length, z: ends.reduce((sum, p) => sum + p.z, 0) / ends.length };
-      pushOut(spot);
+      pushOut(spot, match.place);
       return spot;
     }).filter((s) => far(s, me) < SHADE_NEAR && inShade(match.shade, s));
     if (spots.length === 0) return null;
@@ -194,14 +206,14 @@ export class Bot {
   /** Of a few steps it could take, the one that gets nearest its goal while keeping its shadow out of reach. */
   private bestMove(match: Match, me: Person, goal: Spot): [number, number] {
     const clear = { x: goal.x, z: goal.z };
-    pushOut(clear);
-    const target = wayRound(me, clear);
+    pushOut(clear, match.place);
+    const target = wayRound(me, clear, match.place);
     const reach = speedWith(me.power?.kind) * this.pace * LOOK_AHEAD;
     let best = MOVES[0]!;
     let bestCost = Infinity;
     for (const move of MOVES) {
       const spot = { x: me.x + move[0] * reach, z: me.z + move[1] * reach };
-      pushOut(spot);
+      pushOut(spot, match.place);
       const cost = far(spot, target) + (this.careful ? this.danger(match, me, spot) * WORRY_WORTH : 0)
         // Shade is no use now, and only the sun brings it back.
         + (me.usedUp && inShade(match.shade, spot) ? SUN_WORTH : 0);
@@ -212,6 +224,7 @@ export class Bot {
 
   /** How worried it would be about its shadow, standing at `spot`: 0 is not at all. */
   private danger(match: Match, me: Person, spot: Spot): number {
+    if (match.cloudy) return 0;
     if (me.safeUntil > match.now + LOOK_AHEAD || me.power?.kind === 'umbrella') return 0;
     if (!me.usedUp && me.shade > SHADE_KEPT && inShade(match.shade, spot)) return 0;
     const shadow = playerShadow(spot, match.sun, me.grown);
@@ -226,13 +239,18 @@ export class Bot {
   }
 }
 
+/** Whether a spot is inside a building. */
+const isSolid = ({ x, z }: Spot, { blocks }: Place) => blocks.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
+
 /** The next spot to walk to on the way there: the spot itself, or the best corner of a building that's in the way. */
-export function wayRound(from: Spot, to: Spot): Spot {
-  const block = blocks.find((b) => crosses(from, to, b));
-  if (!block) return to;
+export function wayRound(from: Spot, to: Spot, { blocks }: Place): Spot {
+  // With two in the way, the nearest first.
+  const inTheWay = blocks.filter((b) => crosses(from, to, b));
+  if (inTheWay.length === 0) return to;
+  const block = inTheWay.reduce((best, b) => (entry(from, to, b) < entry(from, to, best) ? b : best));
   const corners = [block.x0 - CORNER, block.x1 + CORNER]
     .flatMap((x) => [block.z0 - CORNER, block.z1 + CORNER].map((z) => ({ x, z })))
-    .filter((c) => Math.abs(c.x) < PARK_X - PLAYER_RADIUS && Math.abs(c.z) < PARK_Z - PLAYER_RADIUS);
+    .filter((c) => Math.abs(c.x) < EDGE_X - PLAYER_RADIUS && Math.abs(c.z) < EDGE_Z - PLAYER_RADIUS);
   /** How far it is from a corner, going past one more if need be. */
   const onward = (c: Spot) => (crosses(c, to, block)
     ? Math.min(...corners.filter((d) => d !== c && !crosses(c, d, block)).map((d) => far(c, d) + far(d, to)))
@@ -242,7 +260,10 @@ export function wayRound(from: Spot, to: Spot): Spot {
 }
 
 /** Whether a straight line between two spots passes too close to a building to walk. */
-function crosses(a: Spot, b: Spot, block: Block): boolean {
+const crosses = (a: Spot, b: Spot, block: Block) => entry(a, b, block) < Infinity;
+
+/** How far along the line between two spots, from 0 to 1, it first gets too close to a building. Infinity if it never does. */
+function entry(a: Spot, b: Spot, block: Block): number {
   // A little less than a player's radius, so someone sliding along a side isn't always "in the way".
   const gap = PLAYER_RADIUS - 0.05;
   let start = 0;
@@ -251,12 +272,12 @@ function crosses(a: Spot, b: Spot, block: Block): boolean {
     [a.x, b.x, block.x0 - gap, block.x1 + gap], [a.z, b.z, block.z0 - gap, block.z1 + gap],
   ] as const) {
     if (Math.abs(to - from) < 1e-9) {
-      if (from <= low || from >= high) return false;
+      if (from <= low || from >= high) return Infinity;
       continue;
     }
     const [t0, t1] = [(low - from) / (to - from), (high - from) / (to - from)];
     start = Math.max(start, Math.min(t0, t1));
     end = Math.min(end, Math.max(t0, t1));
   }
-  return start < end;
+  return start < end ? start : Infinity;
 }
