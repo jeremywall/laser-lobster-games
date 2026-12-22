@@ -10,7 +10,7 @@ import { seeded } from './help.ts';
 
 test('each item has three different traits, no two items share all three, and no trait gives an item away', () => {
   const sets = KINDS.map((k) => [...ITEMS[k].traits].sort().join());
-  assert.equal(KINDS.length, 6);
+  assert.equal(KINDS.length, 12);
   assert.equal(new Set(sets).size, KINDS.length);
   for (const k of KINDS) assert.equal(new Set(ITEMS[k].traits).size, 3);
   for (const t of Object.keys(TRAITS) as Trait[]) {

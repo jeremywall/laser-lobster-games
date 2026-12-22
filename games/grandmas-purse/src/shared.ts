@@ -1,5 +1,6 @@
 import type { ItemKind, Trait } from './items.ts';
 import type { Body } from './physics.ts';
+import type { Spot } from './purse.ts';
 import { ROUND_CHOICES } from './tuning.ts';
 
 /** Everything the server and the browser must agree on. */
@@ -30,6 +31,14 @@ export interface PlayerView extends Body {
   shoves: number;
   hops: number;
   shoved: number;
+  /** Seconds left of their trick (0 when it isn't on), seconds until they can do it again, and how many this game. */
+  trick: number;
+  trickWait: number;
+  tricks: number;
+  /** Frozen by a jingle: they can't do anything. */
+  frozen: boolean;
+  /** Who a stick of gum is stuck to and dragging. */
+  pulls: string | null;
   score: number;
   /** Points scored this round. */
   gained: number;
@@ -54,6 +63,33 @@ export interface HandView {
   right: boolean;
 }
 
+/** Something a trick left behind: a spot of a lipstick streak, a blot of ink or a cloud of perfume. */
+export type ZoneKind = 'streak' | 'ink' | 'cloud';
+export interface Zone extends Spot {
+  /** Never used twice in a game. */
+  n: number;
+  kind: ZoneKind;
+  size: number;
+  /** Whose it is. It doesn't bother them. */
+  by: string;
+  /** Seconds until it's gone. */
+  left: number;
+}
+
+export type JunkKind = 'tissue' | 'wrapper' | 'receipt';
+/** A piece of loose junk. While it's on someone it goes where they go. */
+export interface JunkView {
+  /** Never used twice in a game. */
+  n: number;
+  kind: JunkKind;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** Who's hiding under it. */
+  on: string | null;
+}
+
 export interface State {
   phase: Phase;
   /** When this state was due, in milliseconds since the game began. Browsers space states by it. */
@@ -73,12 +109,16 @@ export interface State {
   /** Reaches still to come this round, with the one under way. */
   reaches: number;
   players: PlayerView[];
+  zones: Zone[];
+  junk: JunkView[];
+  /** Only for someone peeking through the reading glasses: where the hand goes next. */
+  next: Spot | null;
   /** Who has the most points, once the game is over. */
   winners: string[];
 }
 
 /**
- * `move` is [x, z] across the ground. `shove` is the time (as `at`) of the moment the player's screen was
+ * `move` is [x, z] across the ground. `shove` and `trick` are the time (as `at`) of the moment the player's screen was
  * showing, so the server can judge it by what they saw.
  */
-export type Action = { move: [number, number]; n: number } | { hop: true } | { shove: number };
+export type Action = { move: [number, number]; n: number } | { hop: true } | { shove: number } | { trick: number };

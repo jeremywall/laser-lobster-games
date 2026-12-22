@@ -47,7 +47,7 @@ function play(kind: ItemKind, delay: number, seconds: number, steer: (t: number)
       up.push({ at: now + delay, run: () => match.hop('a') });
     }
     hopped = hop === true;
-    self.step(move, 1 / 60, now, kind, view().dizzy);
+    self.step(move, 1 / 60, now, view(), []);
     assert.ok(self.body.y >= groundAt(self.body.x, self.body.z) - 1e-6);
   }
   assert.equal(match.phase, 'play');
