@@ -316,8 +316,11 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   font-size: 0.85rem;
 }
 @media (max-width: 600px) {
-  .stage header.has-voice { gap: 6px; }
-  .stage header.has-voice h1 { font-size: 1.1rem; }
+  /* A long name or a full top bar gives up room, rather than making the game wider than the phone. */
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  .stage header { gap: 6px; }
+  .stage h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 1.1rem; }
+  .stage header .button:not(.stage-talk) { flex: none; padding-inline: 10px; }
   .stage-talker { max-width: 6em; }
   /* On a phone the live mic is just a red, glowing 🎙️, to leave room for the game's buttons. */
   .stage-mic-words { display: none; }
@@ -599,6 +602,9 @@ label, legend { display: block; padding: 0; margin-bottom: 6px; font-weight: 800
   background: #0006; color: #fff; opacity: 0.75; pointer-events: none; user-select: none;
   font: 600 0.72rem/1.25 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .frame-counter { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: right; }
 }
 .frame-counter-button { opacity: 0.6; }
 .frame-counter-button.is-on { opacity: 1; }

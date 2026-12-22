@@ -29,7 +29,7 @@ export const INPUT_LASTS = 1.5;
 export const SMALL_WORTH = 1;
 export const BIG_WORTH = 3;
 /** How many pieces appear each round: so many, and so many more for each player. */
-export const SMALL_PIECES = { base: 4, each: 2 } as const;
+export const SMALL_PIECES = { base: 5, each: 3 } as const;
 export const BIG_PIECES = { base: 1, each: 1 } as const;
 /** The most you can carry. */
 export const CARRY_MOST = 3;

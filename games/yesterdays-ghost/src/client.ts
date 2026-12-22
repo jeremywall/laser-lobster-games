@@ -86,7 +86,7 @@ function createActor(player: Player, isMe: boolean, look: number, scene: THREE.S
       kid.group.visible = true;
       kid.group.position.set(at.x, 0, at.z);
       kid.group.rotation.y = at.yaw;
-      label.position.y = (down ? 1.5 : 2.05) + carrying.length * 0.42;
+      label.position.y = (down ? 1.7 : 2.45) + carrying.length * 0.42;
       const blinkedOut = safe < BLINK && Math.sin(time * 28) > 0.2;
       kid.pose({ ...walk(at, dt), dashing, down, safe: safe > 0 && !blinkedOut, carrying, time }, dt);
     },

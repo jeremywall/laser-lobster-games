@@ -53,7 +53,7 @@ test('each round has new treasure, further from the doors as the rounds go on, a
       let total = 0;
       for (let i = 0; i < 10; i++) {
         const pieces = placeTreasure(players, round, 5, Math.random);
-        assert.equal(pieces.length, 5 + 3 * players);
+        assert.equal(pieces.length, 6 + 4 * players);
         assert.equal(pieces.filter((p) => p.worth === 3).length, 1 + players);
         assert.equal(new Set(pieces.map((p) => `${p.x} ${p.z}`)).size, pieces.length);
         assert.ok(unfairness(pieces, doorsUsed) < 0.35, `${players} players, round ${round}`);
