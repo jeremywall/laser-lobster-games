@@ -161,7 +161,7 @@ brows and a walrus mustache. All that racket has kept him awake.
 - **In a daze:** worn out, he sits down with stars round his head for 40, 32, 28 or 28 s for a crew of 1, 2, 3 or 4 (Easy 10 more). Now one beam drags him
   slowly, and more drag him faster.
 - **Catching him takes both traps at once:** both open, within 3 m of him, with at least one beam on him. (The ring on the floor round an open trap is that wide while he's
-  about.) They can be put there before he's worn out, which is how one person does it: put both down near each other, open them, wear him out, and drag him over.
+  about.) They can be put there before he's worn out, which is how one person does it: slide both in near each other, wear him out, and drag him over.
 - **Too slow:** he gets up again, 55% worn out, and the meter goes up by 5.
 - **Half of him is in each trap,** and both have to go to the van. The meter stops, and nothing is left to open them. He pays $500.
 - **When someone leaves,** he's only as tough as the crew that's left.
@@ -211,15 +211,19 @@ The crew shares two, a red one and a blue one, which start beside the van.
 
 - **Pick one up** (within 2 m), and carry it at 88% speed. You can't use your beam while carrying.
 - **Slide it** along the floor the way you're looking: about 4 m, less if it hits something.
-- **Open it.** Light shines out of it. A ghost held by any beam within 1.2 m of it, the ring on the floor, is
+- **It opens by itself** as soon as it stops, or a wall or furniture stops it, if there's room inside. So setting a trap takes two presses: pick up, then slide.
+  A full one stays shut.
+- **Open,** light shines out of it. A ghost held by any beam within 1.2 m of it, the ring on the floor, is
   caught, and the lid snaps shut. A loose ghost just floats over. One ghost fits in each, or two with the upgrade.
 - **It tugs:** a ghost held by a beam is pulled toward an open trap within 2.5 m, at 1 m a second, so nobody has to aim perfectly. It's still only caught
   inside the ring. Point more than 2.5 m from the trap and the ghost comes away again. Loose ghosts aren't tugged, nor is anything through a wall, nor
   a splitter with only one beam on it. The boss isn't either.
 - **Bank it:** carry a full one to within 2 m of the van. The empty trap goes back to its place.
-- An open trap can be picked up again, which shuts it. A shut, empty one on the floor has to be opened first.
+- **Use on an open trap** picks it up again, which shuts it. Use does nothing to a trap while it slides on its way to opening, or for 1 s after it opens, so
+  an extra press doesn't undo it.
+- **A shut trap on the floor** with room inside was dropped (its carrier left), or a ghost broke out of it. It stays shut until someone opens it with Use.
 - **A double trap** stays open after the first ghost, for a second. Picking it up shuts it, and one ghost can be banked by
-  itself. It works like an empty trap until it's full: slide it, and Use opens it again.
+  itself. It works like an empty trap until it's full: slide it, and it opens again.
 - **Breakouts:** a full trap left on the floor for 10 s tempts the nearest loose ghost. It comes over
   (a warning, a rattle, and ⚠️ on the trap's badge) and fiddles with the catch for 3 s, then everything inside is loose. A double trap with one inside counts as full for this. Pick the trap
   up, or beam the ghost, to stop it. With no other ghost loose, it's safe.
@@ -357,10 +361,10 @@ that are out, and their own scanner's reading.
   holds still, so it's easy to help.
 - **Splitters:** a bot only starts on one if someone else is free to join in, and joins in with anyone holding one alone.
 - **The boss:** bots beam him from about 7 m, and step out from under falling furniture 70% of the time. They leave the traps to people, just like
-  downstairs. When it's up to them, they put both by the other one, or in the middle of the roof, and open them. Once he's worn out they drag him between the two.
-- **Traps are for people.** A bot does a trap job (fetching, opening or banking one) only when it's needed and nobody's
+  downstairs. When it's up to them, they slide each one in by the other, or into the middle of the roof. Once he's worn out they drag him between the two.
+- **Traps are for people.** A bot does a trap job (fetching one, opening one that was dropped, or banking one) only when it's needed and nobody's
   free, after 2.5 s. Someone's free unless they're carrying a trap, slimed, beaming, or haven't touched the controls for 5 s, or a
-  trap for 40 s. If someone is free but the job is left for 7 s, a bot does it anyway.
+  trap for 40 s. If someone is free but the job is left for 7 s, a bot does it anyway. A trap a bot has slid is left to open by itself.
 - **They walk** at 90% speed, and turn no faster than a person.
 
 ## Controls
@@ -380,9 +384,10 @@ Keep that list the same as this game's section of `docs/CONTROLS.md`.
   turns to keep the ghost in front. Once you can drag, it stays put, and where you point is where the ghost goes.
 - **Use:** E, □ (X), or the Use button. It does one thing at a time, in this order (`use.ts`, shared by the
   server and the browser), and the button says which:
-  1. Carrying: bank a full trap at the van, or else slide it.
+  1. Carrying: bank a trap with a ghost in it at the van, or else slide it. The button says "Slide open" when it has room inside, and "Slide" when it's full.
   2. Beside a slimed or possessed teammate: use the hair dryer on them.
-  3. Beside a trap: open it if it's shut, on the floor and has room inside; otherwise pick it up, but not while your beam holds a ghost.
+  3. Beside a trap: open it if it's shut, on the floor and has room inside; otherwise pick it up, but not while your beam holds a ghost. Nothing while it's sliding
+     open, or for 1 s after it opens (`settling` in what browsers are sent).
 - **Game controller:** `src/gamepad.ts`, with a 0.15 deadzone on both sticks and a 0.3 trigger point. Use acts once per
   press. Controller pushes add to the keys and the thumb joystick, capped at full speed, and several controllers add
   up the same way. Browsers only offer controllers on https or localhost.
@@ -477,7 +482,8 @@ Everything that sets how it plays is in `src/tuning.ts`, each with a comment. Th
 | `CROSS_SECONDS` / `BLAST_SPEED` | 1 s / 10 m a second |
 | `TRAP_REACH` / `VAN_REACH` / `CATCH_REACH` | 2 / 2 / 1.2 m |
 | `TUG_REACH` / `TUG_SPEED` | 2.5 m / 1 m a second |
-| `SLIDE_SPEED` / `SLIDE_DRAG` | 9 m a second, slowing by 2.4 a second |
+| `SLIDE_SPEED` / `SLIDE_DRAG` / `SLIDE_STOP` | 9 m a second, slowing by 2.4 a second / stopped below 0.5 m a second |
+| `JUST_OPENED` | 1 s after opening when Use won't pick a trap up |
 | `BREAKOUT_SECONDS` / `RAID_SECONDS` | 10 / 3 s |
 | `SCAN_RANGE` / `SCAN_CLOSE` / `SCAN_WALL` | 13 / 2 m / 0.45 |
 
@@ -489,15 +495,17 @@ browser, with a guess at people's pace (14 s to find each hidden ghost, 2 s betw
 
 | Crew | Games won | First floor | Second floor | Third floor (the boss's share) | Floors lost: first, second, third | Fright at the end of each |
 |---|---|---|---|---|---|---|
-| 1 person | 40 | 138 s | 174 s | 131 s (75) | 1, 1, 0 | 28, 41, 10 |
-| 2 people | 40 | 126 s | 161 s | 132 s (62) | 0, 0, 0 | 23, 34, 42 |
-| 3 people | 40 | 119 s | 153 s | 126 s (62) | 0, 2, 2 | 19, 32, 57 |
-| 4 people | 39 | 131 s | 179 s | 149 s (58) | 0, 3, 4 | 26, 45, 62 |
-| 1 person and 1 bot | 39 | 152 s | 191 s | 142 s (62) | 1, 6, 0 | 38, 51, 25 |
-| 1 person and 2 bots | 38 | 166 s | 221 s | 161 s (54) | 0, 5, 3 | 44, 65, 31 |
-| 1 person and 3 bots | 40 | 165 s | 206 s | 169 s (51) | 0, 9, 0 | 45, 57, 31 |
+| 1 person | 40 | 96 s | 127 s | 125 s (71) | 0, 0, 0 | 7, 17, 9 |
+| 2 people | 40 | 109 s | 135 s | 128 s (59) | 0, 0, 1 | 12, 21, 39 |
+| 3 people | 40 | 100 s | 134 s | 116 s (55) | 0, 0, 2 | 9, 20, 52 |
+| 4 people | 40 | 116 s | 156 s | 130 s (52) | 0, 4, 2 | 18, 34, 58 |
+| 1 person and 1 bot | 40 | 118 s | 181 s | 132 s (61) | 0, 5, 0 | 19, 46, 26 |
+| 1 person and 2 bots | 39 | 131 s | 184 s | 152 s (51) | 0, 5, 3 | 26, 46, 29 |
+| 1 person and 3 bots | 40 | 136 s | 195 s | 154 s (49) | 0, 1, 0 | 29, 52, 28 |
 
-On Easy, every one of these crews won all 40 games. Each person overheats 3 to 11 times a game on Normal, or 1 to 4 times with Super-cool beams. When beams went from 5 s
+On Easy, every one of these crews won all 40 games. On average each person overheats 1 to 6 times a game on Normal, or 1 to 3 times with Super-cool beams.
+When traps began opening by themselves, floors got quicker: one person's first floor went from 138 s to 96, with the fright meter at 7 instead of 28. Nothing
+else was retuned to make up for it. When beams went from 5 s
 to 10, `BOSS_GRIT` went up by about a fifth to keep the boss's share the same, and `COOLER_BEAMS` came down from 1.5 and 2.2, since at 2.2 one person
 overheated only once in every three games. Not dodging, each of the scripted crew is slimed or bonked over and over by the boss, so people who
 do dodge should find him easier than this.
@@ -538,7 +546,7 @@ do dodge should find him easier than this.
 
 ### Tests
 
-- `test/match.test.ts`: the rules, traps tugging, whole games played by the scripted crew, and the server's half.
+- `test/match.test.ts`: the rules, traps opening by themselves and tugging, whole games played by the scripted crew, and the server's half.
 - `test/upgrades.test.ts`: overheating, sharing a ghost, breakable things, pay, floors, voting and ties, and what each upgrade does.
 - `test/ghosts.test.ts`: the four new kinds, what bots do about each, who gets which, and moving up to the second floor.
 - `test/boss.test.ts`: the boss's tricks, wearing him out, both traps, winning and losing, the retry, the whole fight for crews of 1 and 4 and with bots, and the awards.
@@ -550,7 +558,7 @@ do dodge should find him easier than this.
 ## Known issues
 
 - **Not play-tested yet:** every number is a first guess from the scripted crew. Look first at how long a floor takes, how often ghosts
-  wriggle free, how easy swoops are to dodge, whether sliding and opening a trap feels natural, whether 10 s of beam feels fair, whether an open
+  wriggle free, how easy swoops are to dodge, whether a trap opening by itself feels natural, whether the first floor is now too easy, whether 10 s of beam feels fair, whether an open
   trap's tug feels helpful or sticky, and whether bots help too much or too little. Upstairs, look at how hard pretenders are to spot, whether being possessed is funny or just
   annoying, whether food can be dodged, and whether the second floor is too big a step up. On the roof, look at how long the boss takes, whether 1.5 s is
   enough to get off a shadow, whether it's clear that he needs both traps, and whether carrying both halves of him to the van is a fun end or a chore.
