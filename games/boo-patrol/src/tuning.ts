@@ -106,8 +106,10 @@ export const HOLD_NEAR = 2.6;
 export const HOLD_FAR = 4;
 
 /** A beam overheats after this long, and then takes COOL_SECONDS to cool down. Let go early and it cools as fast. */
-export const OVERHEAT_SECONDS = 5;
+export const OVERHEAT_SECONDS = 10;
 export const COOL_SECONDS = 3;
+/** While two or more beams hold the same ghost, each heats up at this share of the speed. Not on the boss: everyone's always on him. */
+export const SHARED_HEAT = 0.5;
 /** The warning beeps start at this share of the way to overheating. */
 export const HEAT_WARNING = 0.65;
 
@@ -212,7 +214,7 @@ export const BOSS_CALM = 20;
 /** And then rises this fast, a second, until he's caught. */
 export const BOSS_FRIGHT: Record<Difficulty, number> = { normal: 0.4, easy: 0.28 };
 /** How many seconds of beam wear him out, added up over everyone's, for a crew of 1, 2, 3 and 4. */
-export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [15, 36, 56, 74], easy: [10, 25, 39, 52] };
+export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [18, 44, 68, 88], easy: [12, 31, 48, 64] };
 export const BOSS_SPEED = 1.7;
 /** Held by a beam, he moves at this share of that. */
 export const BOSS_HELD = 0.45;
@@ -268,6 +270,9 @@ export const SLIDE_SPEED = 9;
 export const SLIDE_DRAG = 2.4;
 /** A held ghost this close to an open trap is caught. */
 export const CATCH_REACH = 1.2;
+/** An open trap pulls a held ghost toward it from this close, this fast, so nobody has to aim perfectly. */
+export const TUG_REACH = 2.5;
+export const TUG_SPEED = 1;
 /** A full trap left on the floor this long tempts another ghost to come and open it. */
 export const BREAKOUT_SECONDS = 10;
 /** How fast that ghost comes, and how long it fiddles with the catch before the trap opens. */
@@ -303,7 +308,7 @@ export const GOOD_PAY = 0.9;
 export const OFFERS = 3;
 // What each upgrade does: without it, with it, and with the super kind.
 /** How many times longer a beam lasts before it overheats. */
-export const COOLER_BEAMS = [1, 1.5, 2.2] as const;
+export const COOLER_BEAMS = [1, 1.3, 1.6] as const;
 /** How many times faster beams drag a ghost. */
 export const STRONGER_PULL = [1, 1.35, 1.7] as const;
 /** How many of the crew's two traps hold two ghosts. */

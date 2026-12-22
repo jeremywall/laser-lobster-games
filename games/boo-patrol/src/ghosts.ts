@@ -19,7 +19,7 @@ import {
   ARMFUL, BURST_REACH, BURST_SECONDS, DART_SECONDS, DRAG_SPEED, EAGER, FLEE_SECONDS, FLEE_SPEED, FLOAT_SPEED, FLUSH_SECONDS, FLUSTERED, GHOSTS, HIDDEN_FOR,
   HIDE_SPEED, HOLD_FAR, HOLD_NEAR, KIND_SPEED, LITTLE_ONES, LITTLE_TIRES, LOAD_SECONDS, OUT_FOR, PULL_SPEED, RAID_SECONDS, RAID_SPEED,
   REST_SECONDS, RESTLESS, SETTLE_AWAY, SLEEPY_SLOW, SLIPPERY, SMASH_REACH, SPECIALS, STRONGER_PULL, SWOOP_AFTER, SWOOP_HIT, SWOOP_SECONDS, SWOOP_SIGHT,
-  SWOOP_SPEED, SWOOP_TURN, SWOOP_WARNING, THROW_EVERY, THROW_SIGHT, THROW_WARNING, TICK_MS, TIRE_SECONDS, TIRED_DRAG_SPEED, WRIGGLE,
+  SWOOP_SPEED, SWOOP_TURN, SWOOP_WARNING, THROW_EVERY, THROW_SIGHT, THROW_WARNING, TICK_MS, TIRE_SECONDS, TIRED_DRAG_SPEED, TUG_REACH, TUG_SPEED, WRIGGLE,
 } from './tuning.ts';
 import type { Difficulty, GhostKind } from './tuning.ts';
 
@@ -360,6 +360,13 @@ export function burst(m: Match, g: Ghost): void {
 /** Whether these beams can drag it, rather than only slow it down. */
 export const canDrag = (g: Ghost, beams: number) => beams >= 2 || (beams === 1 && g.sleepy);
 
+/** The open trap that's tugging at a held ghost, if one is. A trap is only open while there's room in it. One beam can't budge a splitter, so nor can a trap. */
+function tugger(m: Match, g: Ghost, beams: number): Trap | undefined {
+  if (g.kind === 'splitter' && beams < 2) return undefined;
+  return byDistance(m.traps.filter((t) => t.state === 'open'), g)
+    .find((t) => Math.hypot(t.x - g.x, t.z - g.z) <= TUG_REACH && !m.floor.wallBetween(g.x, g.z, t.x, t.z));
+}
+
 /** Held by a beam: pulling away, tiring, wriggling free, or being dragged. */
 function struggle(m: Match, g: Ghost, held: Person[]): void {
   if (g.kind === 'splitter') {
@@ -379,19 +386,25 @@ function struggle(m: Match, g: Ghost, held: Person[]): void {
     return;
   }
   const middleOf = (pick: (p: Person) => number) => held.reduce((sum, p) => sum + pick(p), 0) / held.length;
+  const trap = tugger(m, g, held.length);
+  const { yaw } = g;
   if (canDrag(g, held.length)) {
     // Where the beams meet: in front of each person, the way they point.
     const reel = (p: Person) => clamp(Math.hypot(g.x - p.x, g.z - p.z), HOLD_NEAR, HOLD_FAR);
     const goal = { x: middleOf((p) => p.x + Math.sin(p.aim) * reel(p)), z: middleOf((p) => p.z + Math.cos(p.aim) * reel(p)) };
-    const { yaw } = g;
+    const from = { x: g.x, z: g.z };
     drift(g, goal, (held.length >= 2 ? DRAG_SPEED : TIRED_DRAG_SPEED) * STRONGER_PULL[m.upgrades.pull]);
-    g.yaw = yaw;
+    // Pointing close to an open trap is near enough: the beams don't hold it back from there. Point further off to pull it away.
+    const farFromTrap = (at: { x: number; z: number }) => Math.hypot(at.x - trap!.x, at.z - trap!.z);
+    if (trap && farFromTrap(goal) <= TUG_REACH && farFromTrap(g) > farFromTrap(from)) Object.assign(g, from);
   } else {
     // Straining away from them, swinging from side to side.
     const away = Math.atan2(g.x - middleOf((p) => p.x), g.z - middleOf((p) => p.z)) + Math.sin(m.now * 2.3 + g.id * 2) * 1.1;
     g.x += Math.sin(away) * PULL_SPEED * DT;
     g.z += Math.cos(away) * PULL_SPEED * DT;
   }
+  if (trap) drift(g, trap, TUG_SPEED);
+  g.yaw = yaw;
   m.floor.pushOutOfWalls(g);
   g.yaw += angleTo(g.yaw, Math.atan2(middleOf((p) => p.x) - g.x, middleOf((p) => p.z) - g.z)) * 0.2;
 }
