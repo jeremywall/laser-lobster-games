@@ -56,6 +56,43 @@ export function createSounds(audio: GameAudio) {
       tone({ wave: 'triangle', from: 1245, at: 0.08, lasts: 0.16, volume: 0.16 });
     },
     bumpFar: () => tone({ wave: 'triangle', from: 700, to: 420, lasts: 0.14, volume: 0.12 }),
+    // A lever's clunk, then a creak as the floor opens.
+    trapdoor() {
+      tone({ wave: 'square', from: 170, to: 90, lasts: 0.09, volume: 0.16 });
+      tone({ wave: 'sawtooth', from: 130, to: 260, at: 0.12, lasts: 0.3, volume: 0.06 });
+      tone({ wave: 'sine', from: 120, to: 55, at: 0.32, lasts: 0.25, volume: 0.3 });
+    },
+    fall() {
+      tone({ wave: 'sine', from: 1100, to: 180, lasts: 0.6, volume: 0.26 });
+      tone({ wave: 'triangle', from: 300, to: 760, at: 0.62, lasts: 0.2, volume: 0.24 });
+    },
+    fallFar: () => tone({ wave: 'sine', from: 900, to: 220, lasts: 0.5, volume: 0.08 }),
+    // Chains rattling, faster and faster, until it lands.
+    rattle() {
+      for (let i = 0, at = 0; at < 0.85; i++, at += Math.max(0.045, 0.13 - i * 0.011)) {
+        tone({ wave: 'square', from: i % 2 ? 1900 : 1450, to: 1200, at, lasts: 0.05, volume: 0.05 });
+      }
+      tone({ wave: 'sine', from: 900, to: 300, at: 0.75, lasts: 0.25, volume: 0.12 });
+    },
+    crash() {
+      noise(2600, 500, 0.6, 0.4);
+      tone({ wave: 'sine', from: 140, to: 40, lasts: 0.4, volume: 0.42 });
+      [2093, 2637, 1760, 3136, 2349].forEach((from, i) => tone({ wave: 'triangle', from, at: 0.04 + i * 0.06, lasts: 0.22, volume: 0.07 }));
+    },
+    bookcase() {
+      tone({ wave: 'sawtooth', from: 85, to: 150, lasts: 0.55, volume: 0.09 });
+      noise(180, 420, 0.6, 0.2);
+    },
+    lights() {
+      tone({ wave: 'square', from: 900, to: 300, lasts: 0.05, volume: 0.14 });
+      tone({ wave: 'sine', from: 330, to: 82, at: 0.05, lasts: 0.55, volume: 0.17 });
+    },
+    plate: () => tone({ wave: 'triangle', from: 196, to: 147, lasts: 0.14, volume: 0.13 }),
+    open: () => tune([392, 494, 587, 784], 0.07, 0.17),
+    shut() {
+      tone({ wave: 'square', from: 220, to: 70, lasts: 0.16, volume: 0.13 });
+      tone({ wave: 'sine', from: 110, to: 50, at: 0.03, lasts: 0.35, volume: 0.28 });
+    },
     win: () => after([523, 659, 784, 1047, 784, 1047], 0.13, 0.32),
     finish: () => after([392, 440, 523], 0.17, 0.26),
   };

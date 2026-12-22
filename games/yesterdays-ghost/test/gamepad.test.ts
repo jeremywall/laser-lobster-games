@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUTTON, DEADZONE, isActive, newDash, readPads } from '../src/gamepad.ts';
+import { BUTTON, DASH_BUTTONS, DEADZONE, isActive, newPress, readPads, USE_BUTTONS } from '../src/gamepad.ts';
 import type { PadLike } from '../src/gamepad.ts';
 
 function pad(axes: number[] = [0, 0, 0, 0], pressed: number[] = [], values: Record<number, number> = {}): PadLike {
@@ -41,12 +41,18 @@ test('pushes add up across the stick, the d-pad and several controllers, capped 
 });
 
 test('✕ or R2 dashes, once per press', () => {
-  assert.equal(newDash(down(), down(BUTTON.cross)), true);
-  assert.equal(newDash(down(), down(BUTTON.r2)), true);
-  assert.equal(newDash(down(BUTTON.cross), down(BUTTON.cross)), false);
+  assert.equal(newPress(DASH_BUTTONS, down(), down(BUTTON.cross)), true);
+  assert.equal(newPress(DASH_BUTTONS, down(), down(BUTTON.r2)), true);
+  assert.equal(newPress(DASH_BUTTONS, down(BUTTON.cross), down(BUTTON.cross)), false);
   for (const button of [BUTTON.circle, BUTTON.square, BUTTON.triangle, BUTTON.l1, BUTTON.r1, BUTTON.l2]) {
-    assert.equal(newDash(down(), down(button)), false);
+    assert.equal(newPress(DASH_BUTTONS, down(), down(button)), false);
   }
+});
+
+test('□ uses things, once per press, and nothing else does', () => {
+  assert.equal(newPress(USE_BUTTONS, down(), down(BUTTON.square)), true);
+  assert.equal(newPress(USE_BUTTONS, down(BUTTON.square), down(BUTTON.square)), false);
+  for (const button of [BUTTON.cross, BUTTON.circle, BUTTON.triangle, BUTTON.r2]) assert.equal(newPress(USE_BUTTONS, down(), down(button)), false);
 });
 
 test('a trigger has to go down a little way to count', () => {
