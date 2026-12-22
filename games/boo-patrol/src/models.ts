@@ -738,29 +738,39 @@ export function createFragile(kind: Fragile, id: number, y: number): FragileMode
 // --- Beams ---
 
 const BEAM_STEPS = 18;
+const WHITE = new THREE.Color(0xffffff);
+
+/** A beam's color as it heats up, from cold to about to overheat, like the bar under your feet. */
+const HEAT_COLORS = [[0, new THREE.Color(0xffe63a)], [0.6, new THREE.Color(0xff8a1f)], [1, new THREE.Color(0xff2418)]] as const;
+function heatColor(heat: number, into: THREE.Color): THREE.Color {
+  const [cool, warm, hot] = HEAT_COLORS;
+  return heat < warm[0] ? into.lerpColors(cool[1], warm[1], heat / warm[0]) : into.lerpColors(warm[1], hot[1], Math.min(1, (heat - warm[0]) / (1 - warm[0])));
+}
 
 /**
- * A beam: a wavering ribbon of light in its player's color with a bright middle, always turned to
- * face the camera.
+ * A beam: a wavering ribbon of light with a bright middle, always turned to face the camera. It goes
+ * from yellow through orange to red as it heats up. The glow at its end is its player's color.
  */
 export function createBeam(color: string): {
   mesh: THREE.Group;
-  /** `locked` pulls it into a tight twist round the ghost. */
-  show(from: THREE.Vector3, to: THREE.Vector3, camera: THREE.Camera, time: number, locked: boolean): void;
+  /** `locked` pulls it into a tight twist round the ghost. `heat` and `rattle` (how hard it shakes) go from 0 to 1. */
+  show(from: THREE.Vector3, to: THREE.Vector3, camera: THREE.Camera, time: number, locked: boolean, heat: number, rattle: number): void;
 } {
   const mesh = new THREE.Group();
   const tint = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.15);
-  const ribbons = [{ wide: 0.3, color: tint, opacity: 0.42 }, { wide: 0.075, color: new THREE.Color(0xffffff), opacity: 0.95 }].map((r) => {
+  // Not added to what's behind them, like the other lights: over a brown floor, that would turn yellow to orange.
+  const ribbons = [{ wide: 0.3, pale: 0, opacity: 0.82 }, { wide: 0.075, pale: 0.7, opacity: 0.95 }].map((r) => {
     const spots = new THREE.BufferAttribute(new Float32Array((BEAM_STEPS + 1) * 6), 3);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', spots);
     geometry.setIndex(Array.from({ length: BEAM_STEPS }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
-    const ribbon = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
-      color: r.color, transparent: true, opacity: r.opacity, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
-    }));
+    const light = new THREE.MeshBasicMaterial({
+      transparent: true, opacity: r.opacity, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    });
+    const ribbon = new THREE.Mesh(geometry, light);
     ribbon.frustumCulled = false;
     mesh.add(ribbon);
-    return { spots, wide: r.wide };
+    return { spots, light, wide: r.wide, pale: r.pale };
   });
   const end = new THREE.Mesh(ball, new THREE.MeshBasicMaterial({
     color: tint, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
@@ -772,10 +782,11 @@ export function createBeam(color: string): {
   const toEye = new THREE.Vector3();
   return {
     mesh,
-    show(from, to, camera, time, locked) {
+    show(from, to, camera, time, locked, heat, rattle) {
       along.subVectors(to, from);
       const flat = across.set(-along.z, 0, along.x).normalize().clone();
-      for (const { spots, wide } of ribbons) {
+      for (const { spots, light, wide, pale } of ribbons) {
+        heatColor(heat, light.color).lerp(WHITE, pale);
         for (let i = 0; i <= BEAM_STEPS; i++) {
           const t = i / BEAM_STEPS;
           const swell = Math.sin(t * Math.PI);
@@ -783,6 +794,9 @@ export function createBeam(color: string): {
           const wave = locked ? 0.2 : 0.07;
           spot.addScaledVector(flat, Math.sin(t * 13 - time * 16) * wave * swell);
           spot.y += Math.cos(t * 10 - time * 13) * wave * swell;
+          // Far quicker and more jagged than the wave, and the same for both ribbons.
+          spot.addScaledVector(flat, Math.sin(i * 2.6 + time * 83) * 0.13 * rattle * swell);
+          spot.y += Math.sin(i * 3.7 + time * 97) * 0.13 * rattle * swell;
           toEye.subVectors(camera.position, spot);
           across.crossVectors(along, toEye).normalize().multiplyScalar(wide * (locked ? 0.55 + 0.25 * t : 0.4 + t * 0.9));
           spots.setXYZ(i * 2, spot.x + across.x, spot.y + across.y, spot.z + across.z);

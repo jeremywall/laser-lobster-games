@@ -8,7 +8,7 @@ import { hideIn } from '../src/ghosts.ts';
 import type { Ghost } from '../src/ghosts.ts';
 import { Match } from '../src/match.ts';
 import {
-  BOSS_CALM, BOSS_FRIGHT, BOSS_GRIT, BOSS_PAY, BOSS_REACH, DAZE_KEEPS, DAZE_SECONDS, DROP_SECONDS, GHOST_PAY, GHOSTS, LOST_SECONDS, OVER_SECONDS,
+  BOSS_CALM, BOSS_FRIGHT, BOSS_GRIT, BOSS_PAY, BOSS_REACH, DAZE_KEEPS, DAZE_SECONDS, DROP_SECONDS, GHOST_PAY, GHOSTS, LOST_SECONDS, OVER_SECONDS, OVERHEAT_SECONDS,
   ROUNDS, SLAM_WARNING, SPIT_WARNING, WAKE_SECONDS,
 } from '../src/tuning.ts';
 import { Kid, PEOPLE, run, seeded } from './helpers.ts';
@@ -200,6 +200,17 @@ test('beams wear him out, faster with more of them, and never drag him or lose h
   run(m, 3);
   assert.equal(boss.tired, tired);
   assert.equal(boss.mode, 'float');
+});
+
+test('beams heat up as fast as ever on him, however many there are', () => {
+  const { m, boss } = meet(['a', 'b']);
+  for (let i = 0; i < 40; i++) {
+    still(boss);
+    for (const p of m.players) m.steer(p.id, 0, 0, Math.atan2(boss.x - p.x, boss.z - p.z), true, 0);
+    m.tick();
+  }
+  assert.equal(m.holding(boss).length, 2);
+  for (const p of m.players) assert.ok(Math.abs(p.heat - 2 / OVERHEAT_SECONDS) < 0.01, `${p.heat}`);
 });
 
 test('worn out, he sits in a daze, and gets up again if nobody catches him', () => {

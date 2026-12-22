@@ -149,8 +149,8 @@ brows and a walrus mustache. All that racket has kept him awake.
   fright meter drops to 20 if it was higher, then goes up by 0.4 a second (Easy 0.28) until he's caught.
 - **Where he goes:** he drifts round the middle of the rooftop, at 45% speed while he's beamed. He never leaves it or hides. With nobody
   up there he does nothing, but the meter keeps rising.
-- **Wearing him out:** he can't be dragged and never wriggles free. Every second of beam counts, and everyone's adds up: it takes 15, 36, 56 or 74 in all for a crew of
-  1, 2, 3 or 4 (Easy 10, 25, 39 or 52). It never wears off, so take turns to cool down. The bar at the top of the screen empties as he tires.
+- **Wearing him out:** he can't be dragged and never wriggles free. Every second of beam counts, and everyone's adds up: it takes 18, 44, 68 or 88 in all for a crew of
+  1, 2, 3 or 4 (Easy 12, 31, 48 or 64). It never wears off, so take turns to cool down. The bar at the top of the screen empties as he tires.
 - **Spitting slime:** his cheeks swell, he turns green and shows a "!" for 1 s (Easy 1.4). Then he spits three blobs at the closest person, spread out,
   and one at everyone else in sight within 15 m. A step sideways dodges them. One that hits slimes you, or slides off a raincoat.
 - **Falling furniture:** he throws up his arms for 0.8 s and bangs on the roof. A shadow with a red ring appears under everyone on the roof, and two more nearby.
@@ -186,10 +186,14 @@ brows and a walrus mustache. All that racket has kept him awake.
 
 ### Overheating
 
-- **Heating up:** a beam overheats after 5 s of steady use. The ghost gets loose, and the beam won't come on again
-  until it has cooled right down, which takes 3 s.
+- **Heating up:** a beam overheats after 10 s of steady use: long enough for one person to tire a fresh ghost and drag it about 10 m. The ghost
+  gets loose, and the beam won't come on again until it has cooled right down, which takes 3 s.
+- **Sharing a ghost:** while two or more beams hold the same one, each heats up half as fast. When only one is left, it's back to the usual speed.
+  This doesn't count on the boss, since everyone's always on him.
 - **Cooling:** let go early and it cools just as fast, and works again at once.
-- **Showing it:** a bar under your feet fills up. From 65% it shakes, says "Getting hot!" and beeps faster and
+- **The beam shows its heat,** for everyone to see: it goes from yellow to orange to red, and from 65% it rattles, harder and harder (not with reduced
+  motion on). The glow at its end stays its player's color.
+- **More warnings:** a bar under your feet fills up. From 65% it shakes, says "Getting hot!" and beeps faster and
   faster. Overheated, it says "Too hot!" with the seconds left, and so does the Beam button. Everyone's flashlight glows red
   as it heats, and smokes once it's overheated.
 
@@ -209,6 +213,9 @@ The crew shares two, a red one and a blue one, which start beside the van.
 - **Slide it** along the floor the way you're looking: about 4 m, less if it hits something.
 - **Open it.** Light shines out of it. A ghost held by any beam within 1.2 m of it, the ring on the floor, is
   caught, and the lid snaps shut. A loose ghost just floats over. One ghost fits in each, or two with the upgrade.
+- **It tugs:** a ghost held by a beam is pulled toward an open trap within 2.5 m, at 1 m a second, so nobody has to aim perfectly. It's still only caught
+  inside the ring. Point more than 2.5 m from the trap and the ghost comes away again. Loose ghosts aren't tugged, nor is anything through a wall, nor
+  a splitter with only one beam on it. The boss isn't either.
 - **Bank it:** carry a full one to within 2 m of the van. The empty trap goes back to its place.
 - An open trap can be picked up again, which shuts it. A shut, empty one on the floor has to be opened first.
 - **A double trap** stays open after the first ghost, for a second. Picking it up shuts it, and one ghost can be banked by
@@ -256,7 +263,7 @@ included.
 
 | Upgrade | Normal pay | Great pay (90% or more of what the ghosts were worth) |
 |---|---|---|
-| 🧊 Cooler beams | Last 50% longer | Last 2.2 times as long |
+| 🧊 Cooler beams | Last 30% longer | Last 60% longer |
 | 💪 Stronger pull | Drags 35% faster | Drags 70% faster |
 | 🧰 Double trap | The red trap holds two | Both traps hold two |
 | 👟 Faster shoes | Everyone walks 15% faster | 30% faster |
@@ -436,10 +443,12 @@ Everything that sets how it plays is in `src/tuning.ts`, each with a comment. Th
 | `FRIGHT_RATE` / `BANK_RELIEF` | 0.55, then 0.5 (Easy 0.38, then 0.35) a second / 45 in all |
 | `READY_SECONDS` / `LOST_SECONDS` / `OVER_SECONDS` / `LOSSES` | 6 / 7 / 16 s / 2 |
 | `VOTE_SECONDS` / `VOTED_SECONDS` | 18 / 2.5 s |
-| `OVERHEAT_SECONDS` / `COOL_SECONDS` / `HEAT_WARNING` | 5 / 3 s / 0.65 |
+| `OVERHEAT_SECONDS` / `COOL_SECONDS` / `HEAT_WARNING` | 10 / 3 s / 0.65 |
+| `SHARED_HEAT` | 0.5: how fast beams on the same ghost heat up |
 | `GHOST_PAY` / `BOSS_PAY` / `GOOD_PAY` / `FRAGILE` | $100 / $500 / 0.9 / what each thing costs (see above) |
 | `SMASH_REACH` / `SMASH_CHANCE` / `BLAST_REACH` | 0.8 m / 0.4 / 4.5 m |
-| `COOLER_BEAMS` / `STRONGER_PULL` / `DOUBLE_TRAPS` / `FASTER_SHOES` / `RAINCOATS` | What each upgrade does: without it, with it, and the super kind |
+| `COOLER_BEAMS` | 1, 1.3, 1.6 times as long: without the upgrade, with it, and the super kind |
+| `STRONGER_PULL` / `DOUBLE_TRAPS` / `FASTER_SHOES` / `RAINCOATS` | What each of the other upgrades does, the same way |
 | `WALK_SPEED` / `BEAMING_SLOW` / `CARRY_SLOW` | 5.5 m a second / 0.65 / 0.88 |
 | `BEAM_RANGE` / `SNAP_RANGE` / `LOCK_ANGLE` / `SNAP_ANGLE` | 10 / 13 m / 0.38 / 1.2 radians each side |
 | `WRIGGLE` / `WRIGGLE_EXTRA` / `SLIPPERY` | 2.2 to 6 s / 5 s more for each beam that joins in / 1 s |
@@ -458,7 +467,7 @@ Everything that sets how it plays is in `src/tuning.ts`, each with a comment. Th
 | `POSSESS_SECONDS` / `POSSESS_SAFE` / `BLOWN_TIRED` | 8 / 10 s / 0.5 |
 | `BURST_SECONDS` / `BURST_REACH` / `LITTLE_ONES` / `LITTLE_TIRES` | 4 s / 2 m / 3 / 2 times |
 | `WAKE_SECONDS` / `BOSS_CALM` / `BOSS_FRIGHT` | 5 s / 20 / 0.4 (Easy 0.28) a second |
-| `BOSS_GRIT` | 15, 36, 56, 74 s of beam by crew (Easy 10, 25, 39, 52) |
+| `BOSS_GRIT` | 18, 44, 68, 88 s of beam by crew (Easy 12, 31, 48, 64) |
 | `BOSS_SPEED` / `BOSS_HELD` / `BOSS_HEAVY` | 1.7 m a second / 0.45 / 0.75 |
 | `BOSS_EVERY` / `BOSS_CROSS` / `BOSS_ALONE` | 2.2 to 3.8 s / 0.72 / 1.3 times |
 | `SPIT_WARNING` / `SPIT_SPREAD` / `SPIT_SIGHT` / `GOO_SPEED` / `GOO_SECONDS` | 1 s (Easy 1.4) / 0.42 radians / 15 m / 7.5 m a second / 2 s |
@@ -467,6 +476,7 @@ Everything that sets how it plays is in `src/tuning.ts`, each with a comment. Th
 | `DAZE_SECONDS` / `EASY_DAZE` / `DAZE_KEEPS` / `DAZE_SCARE` / `BOSS_REACH` | 40, 32, 28, 28 s by crew / 10 s / 0.55 / 5 / 3 m |
 | `CROSS_SECONDS` / `BLAST_SPEED` | 1 s / 10 m a second |
 | `TRAP_REACH` / `VAN_REACH` / `CATCH_REACH` | 2 / 2 / 1.2 m |
+| `TUG_REACH` / `TUG_SPEED` | 2.5 m / 1 m a second |
 | `SLIDE_SPEED` / `SLIDE_DRAG` | 9 m a second, slowing by 2.4 a second |
 | `BREAKOUT_SECONDS` / `RAID_SECONDS` | 10 / 3 s |
 | `SCAN_RANGE` / `SCAN_CLOSE` / `SCAN_WALL` | 13 / 2 m / 0.45 |
@@ -479,15 +489,17 @@ browser, with a guess at people's pace (14 s to find each hidden ghost, 2 s betw
 
 | Crew | Games won | First floor | Second floor | Third floor (the boss's share) | Floors lost: first, second, third | Fright at the end of each |
 |---|---|---|---|---|---|---|
-| 1 person | 39 | 174 s | 202 s | 154 s (77) | 2, 7, 1 | 47, 52, 15 |
-| 2 people | 40 | 132 s | 165 s | 139 s (64) | 0, 2, 1 | 26, 36, 46 |
-| 3 people | 39 | 130 s | 165 s | 130 s (56) | 0, 1, 4 | 25, 35, 50 |
-| 4 people | 40 | 128 s | 172 s | 154 s (52) | 0, 1, 6 | 24, 39, 58 |
-| 1 person and 1 bot | 39 | 164 s | 206 s | 142 s (63) | 0, 3, 0 | 45, 57, 29 |
-| 1 person and 2 bots | 39 | 164 s | 230 s | 174 s (54) | 0, 5, 5 | 44, 67, 35 |
-| 1 person and 3 bots | 39 | 175 s | 235 s | 170 s (51) | 1, 6, 1 | 51, 73, 35 |
+| 1 person | 40 | 138 s | 174 s | 131 s (75) | 1, 1, 0 | 28, 41, 10 |
+| 2 people | 40 | 126 s | 161 s | 132 s (62) | 0, 0, 0 | 23, 34, 42 |
+| 3 people | 40 | 119 s | 153 s | 126 s (62) | 0, 2, 2 | 19, 32, 57 |
+| 4 people | 39 | 131 s | 179 s | 149 s (58) | 0, 3, 4 | 26, 45, 62 |
+| 1 person and 1 bot | 39 | 152 s | 191 s | 142 s (62) | 1, 6, 0 | 38, 51, 25 |
+| 1 person and 2 bots | 38 | 166 s | 221 s | 161 s (54) | 0, 5, 3 | 44, 65, 31 |
+| 1 person and 3 bots | 40 | 165 s | 206 s | 169 s (51) | 0, 9, 0 | 45, 57, 31 |
 
-On Easy, crews of 1 and 4 people, and 1 person with 1 and 3 bots, won 39 or 40 games of 40 each. Not dodging, each of the scripted crew is slimed or bonked over and over by the boss, so people who
+On Easy, every one of these crews won all 40 games. Each person overheats 3 to 11 times a game on Normal, or 1 to 4 times with Super-cool beams. When beams went from 5 s
+to 10, `BOSS_GRIT` went up by about a fifth to keep the boss's share the same, and `COOLER_BEAMS` came down from 1.5 and 2.2, since at 2.2 one person
+overheated only once in every three games. Not dodging, each of the scripted crew is slimed or bonked over and over by the boss, so people who
 do dodge should find him easier than this.
 
 ## How it's built
@@ -526,8 +538,8 @@ do dodge should find him easier than this.
 
 ### Tests
 
-- `test/match.test.ts`: the rules, whole games played by the scripted crew, and the server's half.
-- `test/upgrades.test.ts`: overheating, breakable things, pay, floors, voting and ties, and what each upgrade does.
+- `test/match.test.ts`: the rules, traps tugging, whole games played by the scripted crew, and the server's half.
+- `test/upgrades.test.ts`: overheating, sharing a ghost, breakable things, pay, floors, voting and ties, and what each upgrade does.
 - `test/ghosts.test.ts`: the four new kinds, what bots do about each, who gets which, and moving up to the second floor.
 - `test/boss.test.ts`: the boss's tricks, wearing him out, both traps, winning and losing, the retry, the whole fight for crews of 1 and 4 and with bots, and the awards.
 - `test/sounds.test.ts`: the music building up, the warning crackle, and every sound and voice of the fight turning up.
@@ -538,8 +550,8 @@ do dodge should find him easier than this.
 ## Known issues
 
 - **Not play-tested yet:** every number is a first guess from the scripted crew. Look first at how long a floor takes, how often ghosts
-  wriggle free, how easy swoops are to dodge, whether sliding and opening a trap feels natural, whether 5 s of beam feels fair, and
-  whether bots help too much or too little. Upstairs, look at how hard pretenders are to spot, whether being possessed is funny or just
+  wriggle free, how easy swoops are to dodge, whether sliding and opening a trap feels natural, whether 10 s of beam feels fair, whether an open
+  trap's tug feels helpful or sticky, and whether bots help too much or too little. Upstairs, look at how hard pretenders are to spot, whether being possessed is funny or just
   annoying, whether food can be dodged, and whether the second floor is too big a step up. On the roof, look at how long the boss takes, whether 1.5 s is
   enough to get off a shadow, whether it's clear that he needs both traps, and whether carrying both halves of him to the van is a fun end or a chore.
 - **Losing to the boss** means catching the third floor's ghosts again before another go at him.

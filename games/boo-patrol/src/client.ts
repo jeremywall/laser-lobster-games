@@ -102,7 +102,7 @@ const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.
 
 interface Spot { x: number; z: number; yaw: number }
 
-/** One of the crew, with a name over their head and a beam of their color. */
+/** One of the crew, with a name over their head and a beam. */
 function createActor(player: Player, seat: number, isMe: boolean, scene: THREE.Scene) {
   const kid = createKid(player.color, seat);
   const label = createLabel(player.name, player.color);
@@ -680,7 +680,7 @@ export const game: ClientGame<State, Action> = {
         // Our own beam goes where we point right now; a friend's where the server says.
         const end = ghost ?? (id === me ? world.floor.shine(at.x, at.z, view.yaw, state.props) : beam);
         to.set(end.x, ghost ? (beam.ghost !== null && ghosts.get(beam.ghost)?.kind === 'boss' ? 2.1 : 1.2) : 0.8, end.z);
-        actor.beam.show(from, to, camera, time, !!ghost);
+        actor.beam.show(from, to, camera, time, !!ghost, p.heat, steady ? 0 : clamp((p.heat - HEAT_WARNING) / (1 - HEAT_WARNING), 0, 1));
       }
 
       for (const [i, model] of traps.entries()) {

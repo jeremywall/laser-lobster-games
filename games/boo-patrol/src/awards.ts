@@ -28,7 +28,7 @@ const EARNED: Record<Stat, About> = {
   broke: { emoji: '💥', name: 'Bull in a China Shop', why: count('other thing smashed', 'other things smashed'), big: 2 },
   crossed: { emoji: '⚡', name: 'Crossed the Most Beams', why: count('blast'), big: 1 },
   slimed: { emoji: '🤢', name: 'Slimiest', why: (n) => `Slimed ${times(n)}`, big: 4 },
-  hot: { emoji: '🥵', name: 'Hottest Hands', why: (n) => `Overheated ${times(n)}`, big: 16 },
+  hot: { emoji: '🥵', name: 'Hottest Hands', why: (n) => `Overheated ${times(n)}`, big: 6 },
   haunted: { emoji: '😈', name: 'Best Haunted House', why: (n) => `Possessed ${times(n)}`, big: 1 },
   bonked: { emoji: '🛋️', name: 'Furniture Magnet', why: (n) => `Bonked ${times(n)}`, big: 4 },
   found: { emoji: '👃', name: 'Best Nose for Ghosts', why: (n) => `Sniffed out ${n}`, big: 8 },

@@ -15,7 +15,7 @@ export const UPGRADES: Record<Upgrade, About> = {
   beams: {
     emoji: '🧊',
     name: ['Cooler beams', 'Super-cool beams'],
-    what: ['Beams last 50% longer before they overheat', 'Beams last over twice as long before they overheat'],
+    what: ['Beams last 30% longer before they overheat', 'Beams last 60% longer before they overheat'],
   },
   pull: {
     emoji: '💪',

@@ -13,7 +13,7 @@ import {
   BANK_RELIEF, BEAM_RANGE, BLAST_DRAG, BLAST_REACH, BLAST_SPEED, BLOWN_TIRED, BOSS_CALM, BOSS_FRIGHT, BOSS_PAY, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, COOLER_BEAMS,
   CROSS_CALM, CROSS_SECONDS, DOUBLE_TRAPS, DROP_BUMP, DROP_HIT, DROP_SECONDS, FLEE_SECONDS, FLUSH_SECONDS, FOOD_HIT, FOOD_SECONDS, FOOD_SPEED, FRAGILE, FRIGHT_RATE, GHOST_PAY,
   GOO_SECONDS, GOO_SPEED, GOOD_PAY, HIT_SCARE, INPUT_LASTS, LITTLE_ONES, LOCK_ANGLE, LOSSES, LOST_SECONDS, OFFERS, OVER_SECONDS, OVERHEAT_SECONDS, PLATE, PLATE_BUMP, POSSESS_SAFE,
-  POSSESS_SECONDS, PROPS, RAID_SECONDS, RAINCOATS, READY_SECONDS, ROUNDS, SCAN_CLOSE, SCAN_RANGE, SCAN_WALL, SLIDE_DRAG, SLIDE_SPEED, SLIME_SAFE, SLIME_SECONDS, SMASH_CHANCE, SNAP_ANGLE, SNAP_RANGE,
+  POSSESS_SECONDS, PROPS, RAID_SECONDS, RAINCOATS, READY_SECONDS, ROUNDS, SCAN_CLOSE, SCAN_RANGE, SCAN_WALL, SHARED_HEAT, SLIDE_DRAG, SLIDE_SPEED, SLIME_SAFE, SLIME_SECONDS, SMASH_CHANCE, SNAP_ANGLE, SNAP_RANGE,
   SNAP_SECONDS, TICK_MS, TRAP_COUNT, VOTE_SECONDS, VOTED_SECONDS, WRIGGLE_EXTRA,
 } from './tuning.ts';
 import type { Difficulty } from './tuning.ts';
@@ -554,10 +554,15 @@ export class Match {
     else target.wriggleAt += WRIGGLE_EXTRA;
   }
 
+  /** Whether someone else's beam is on their ghost too, which keeps both cooler. The boss doesn't count. */
+  private isSharing(p: Person): boolean {
+    return p.lock !== null && p.lock.kind !== 'boss' && this.holding(p.lock).length >= 2;
+  }
+
   /** Beams heat up while they're on, and cool while they're off. One that overheats has to cool right down. */
   private warm(p: Person): void {
     if (this.isBeaming(p)) {
-      p.heat += DT / (OVERHEAT_SECONDS * COOLER_BEAMS[this.upgrades.beams]);
+      p.heat += (DT * (this.isSharing(p) ? SHARED_HEAT : 1)) / (OVERHEAT_SECONDS * COOLER_BEAMS[this.upgrades.beams]);
       if (p.heat >= 1 - 1e-6) this.overheat(p);
       return;
     }

@@ -11,8 +11,8 @@ import type { Trap } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 import {
-  BREAKOUT_SECONDS, COOL_SECONDS, CROSS_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, LOSSES, LOST_SECONDS, OVER_SECONDS,
-  RAID_SECONDS, REST_SECONDS, ROUNDS, SLIME_SECONDS, SWOOP_WARNING, TIRE_SECONDS, WRIGGLE,
+  BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, CROSS_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, LOSSES, LOST_SECONDS, OVER_SECONDS,
+  RAID_SECONDS, REST_SECONDS, ROUNDS, SLIME_SECONDS, SWOOP_WARNING, TIRE_SECONDS, TUG_REACH, WRIGGLE,
 } from '../src/tuning.ts';
 import { whatUse } from '../src/use.ts';
 import { PEOPLE, playGame, run, seeded } from './helpers.ts';
@@ -302,6 +302,72 @@ test('a closed trap catches nothing, and a full one holds only one ghost', () =>
   hold(m, 0.2, { id: 'a', aim: 0 });
   assert.equal(m.catches, 0);
   assert.equal(m.find('a')!.lock, g);
+});
+
+/** Someone holding a worn-out ghost still, 4 m in front of them, with a trap `off` to the side of it. */
+function besideTrap(off: number, state: 'closed' | 'open' = 'open') {
+  const m = playing('a');
+  put(m, 'a', 0, -14);
+  const trap = placeTrap(m, 0, off, -10, state);
+  const g = out(m, 0, 0, -10);
+  Object.assign(g, { tired: 1, sleepy: true });
+  return { m, g, trap };
+}
+
+test('an open trap tugs a held ghost in from close by, but only catches it inside the ring', () => {
+  const { m, g, trap } = besideTrap(TUG_REACH - 0.1);
+  hold(m, 0.5, { id: 'a', aim: 0 });
+  assert.ok(g.x > 0.3 && g.x < 0.7, `gently: ${g.x} m so far`);
+  let last = 0;
+  while (g.mode !== 'trapped' && m.catches === 0 && m.now < 60) {
+    last = Math.hypot(g.x - trap.x, g.z - trap.z);
+    assert.ok(last > CATCH_REACH);
+    hold(m, 0.05, { id: 'a', aim: 0 });
+  }
+  assert.equal(trap.state, 'full');
+  assert.ok(last < CATCH_REACH + 0.1);
+
+  const far = besideTrap(TUG_REACH + 0.2);
+  hold(far.m, 3, { id: 'a', aim: 0 });
+  assert.ok(Math.abs(far.g.x) < 0.05, 'not from further off');
+});
+
+test('pointing well away from an open trap still drags a ghost away from it', () => {
+  const { m, g, trap } = besideTrap(1.5);
+  hold(m, 0.05, { id: 'a', aim: 0 });
+  hold(m, 4, { id: 'a', aim: -0.9 });
+  assert.equal(m.find('a')!.lock, g);
+  assert.equal(m.catches, 0);
+  assert.ok(Math.hypot(g.x - trap.x, g.z - trap.z) > TUG_REACH + 1);
+});
+
+test('a trap only tugs at a ghost that is held, and only while it is open with room inside', () => {
+  // Loose, it wanders just the same whether the trap's open or not.
+  const [loose, same] = [besideTrap(2), besideTrap(2, 'closed')];
+  run(loose.m, 2);
+  run(same.m, 2);
+  assert.equal(loose.m.catches, 0);
+  assert.deepEqual([loose.g.x, loose.g.z], [same.g.x, same.g.z]);
+  const shut = besideTrap(2, 'closed');
+  hold(shut.m, 1, { id: 'a', aim: 0 });
+  assert.ok(Math.abs(shut.g.x) < 0.05);
+  const full = besideTrap(2);
+  fill(full.m, 0, 1, 2, -10);
+  hold(full.m, 1, { id: 'a', aim: 0 });
+  assert.equal(full.m.find('a')!.lock, full.g);
+  assert.ok(Math.abs(full.g.x) < 0.05);
+});
+
+test('a trap does not tug through a wall', () => {
+  const m = playing('a');
+  put(m, 'a', -6.8, -10.5, SOUTH);
+  const g = out(m, 0, -6.8, -14);
+  Object.assign(g, { tired: 1, sleepy: true });
+  placeTrap(m, 0, -9, -14);
+  assert.ok(m.floor.wallBetween(g.x, g.z, -9, -14));
+  hold(m, 1, { id: 'a' });
+  assert.equal(m.find('a')!.lock, g);
+  assert.ok(Math.abs(g.x + 6.8) < 0.05, `${g.x}`);
 });
 
 test('a full trap is banked at the van: the fright meter drops and the empty trap goes back', () => {
