@@ -133,7 +133,7 @@ const crackPicture = () => picture(256, 128, (g) => {
   g.lineCap = 'round';
   g.lineJoin = 'round';
   const lines = [[30, 0, 48, 34, 36, 62, 62, 96, 54, 128], [48, 34, 84, 46, 104, 38], [150, 128, 142, 92, 170, 66, 158, 30, 176, 0], [170, 66, 206, 78, 226, 70, 256, 88], [62, 96, 92, 104, 108, 128], [142, 92, 118, 80]];
-  for (const [color, wide] of [['#ffffff90', 9], ['#2b2320', 5]] as const) {
+  for (const [color, wide] of [['#ffffffb0', 15], ['#2b2320', 9]] as const) {
     g.strokeStyle = color;
     g.lineWidth = wide;
     for (const line of lines) {
@@ -147,7 +147,7 @@ const crackPicture = () => picture(256, 128, (g) => {
 export function createTownKit() {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   const crackMap = crackPicture();
-  const cracks = [0.45, 0.9].map((opacity) => new THREE.MeshBasicMaterial({ map: crackMap, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const cracks = [0.75, 1].map((opacity) => new THREE.MeshBasicMaterial({ map: crackMap, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   const crackShape = new THREE.BoxGeometry(1, 1, 1);
   const block = (shape: THREE.BufferGeometry) => {
     const mesh = new THREE.Mesh(shape, material);
@@ -220,7 +220,7 @@ export function createTownKit() {
             if (level < 0) continue;
             drop(one, tall ? 0 : level * H, dt);
             const share = b.floors[level]!.hurt / strength;
-            one.lean += (share * (was % 2 ? -0.07 : 0.07) - one.lean) * Math.min(1, dt * 12);
+            one.lean += (share * (was % 2 ? -0.13 : 0.13) - one.lean) * Math.min(1, dt * 12);
             one.mesh.position.y = one.y;
             one.mesh.rotation.set(tall ? one.lean * 0.5 : 0, one.lean, 0);
             one.crack.visible = share > 0;

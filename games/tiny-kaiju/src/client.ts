@@ -624,7 +624,7 @@ export const game: ClientGame<State, Action> = {
     let clockAtStart = 0;
     function helpText(state: State, p: PlayerView): string {
       if (state.phase !== 'play') return '';
-      if (p.status === 'box') return 'Dad saw you move! You lost up to 3 points.';
+      if (p.status === 'box') return 'Dad saw you move! He’ll let you out in a moment.';
       if (p.status === 'off') return 'You’ll climb back up in a moment.';
       if (state.dad?.stage === 'look') return 'Don’t touch anything!';
       if (state.round !== 1 || clockAtStart - state.clock > HELP_SECONDS) return '';

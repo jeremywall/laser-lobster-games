@@ -7,9 +7,9 @@ import { BOX_SPOT, cellAt, cells, CELL, FAR_DOWN, HALF_X, HALF_Z, isRoad, lotsFo
 /** The basement: the table with the village's roads painted on it, the stairs, the door with Dad behind it, and the toy box. */
 
 /** The doorway, in the back wall. `y` is the landing it opens onto. */
-export const DOOR = { x: 4.4, y: 0.4, z: -HALF_Z - 3.1, wide: 3.1, tall: 3.5 };
+export const DOOR = { x: 4.4, y: 0.4, z: -HALF_Z - 2.7, wide: 3.1, tall: 3.4 };
 /** The toy box, on a shelf behind the table. */
-export const BOX_AT = { x: BOX_SPOT.x, y: -0.2, z: -HALF_Z - 1.35 };
+export const BOX_AT = { x: BOX_SPOT.x, y: -0.2, z: -HALF_Z - 1.2 };
 const BOX = { wide: 3.4, tall: 1.05, deep: 1.5 };
 
 const PIXELS = 60;
@@ -118,7 +118,7 @@ export function createBasement(scene: THREE.Scene) {
   scene.add(top);
   const wood = 0xb9834f;
   const table = new Sculpture().box(wood, [0, -0.29, 0], [HALF_X * 2 + 0.24, 0.56, HALF_Z * 2 + 0.24]).box(0x8d5f36, [0, -0.72, 0], [HALF_X * 2 - 0.5, 0.4, HALF_Z * 2 - 0.5]);
-  for (const x of [-1, 1]) for (const z of [-1, 1]) table.box(0x8d5f36, [x * (HALF_X - 0.8), FAR_DOWN / 2, z * (HALF_Z - 0.8)], [0.8, -FAR_DOWN, 0.8]);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) table.box(0x8d5f36, [x * (HALF_X - 0.8), FAR_DOWN / 2 - 0.4, z * (HALF_Z - 0.8)], [0.8, -FAR_DOWN - 0.8, 0.8]);
   const tableMesh = table.mesh();
   tableMesh.castShadow = false;
   scene.add(tableMesh);
@@ -174,7 +174,7 @@ export function createBasement(scene: THREE.Scene) {
   const glow = new THREE.MeshBasicMaterial({ color: 0xffdf9e });
   const hall = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.wide + 3, DOOR.tall + 3), glow);
   hall.position.set(DOOR.x, DOOR.y + DOOR.tall / 2, DOOR.z - 2.4);
-  const hallFloor = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.wide + 3, 2.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd9a866 }));
+  const hallFloor = new THREE.Mesh(new THREE.PlaneGeometry(DOOR.wide + 3, 2.36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd9a866 }));
   hallFloor.position.set(DOOR.x, DOOR.y, DOOR.z - 1.2);
   scene.add(hall, hallFloor);
   const hinge = new THREE.Group();
@@ -188,18 +188,20 @@ export function createBasement(scene: THREE.Scene) {
 
   // The light from the open door, across the table.
   const beamMap = picture(64, 128, (g) => {
-    const fade = g.createLinearGradient(0, 0, 0, 128);
-    fade.addColorStop(0, '#fff');
-    fade.addColorStop(1, '#0000');
-    g.fillStyle = fade;
-    g.beginPath();
-    g.moveTo(22, 0);
-    g.lineTo(42, 0);
-    g.lineTo(64, 128);
-    g.lineTo(0, 128);
-    g.fill();
+    // Soft at the sides, and fading out toward the front of the table.
+    for (let y = 0; y < 128; y++) {
+      const half = 12 + (y / 128) * 19;
+      const across = g.createLinearGradient(32 - half, 0, 32 + half, 0);
+      const bright = `rgba(255, 255, 255, ${(1 - y / 128) ** 1.3})`;
+      across.addColorStop(0, '#fff0');
+      across.addColorStop(0.35, bright);
+      across.addColorStop(0.65, bright);
+      across.addColorStop(1, '#fff0');
+      g.fillStyle = across;
+      g.fillRect(32 - half, y, half * 2, 1);
+    }
   });
-  const beam = new THREE.Mesh(new THREE.PlaneGeometry(17, HALF_Z * 2 + 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: beamMap, color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(17, HALF_Z * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: beamMap, color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   beam.position.set(2.2, 0.04, 0);
   beam.renderOrder = 2;
   scene.add(beam);
@@ -239,7 +241,7 @@ export function createBasement(scene: THREE.Scene) {
       map.needsUpdate = true;
     },
     /** Where the `n`th person in the toy box is. They stand in it with their heads out. */
-    seat: (n: number, of: number) => ({ x: BOX_AT.x + (n - (of - 1) / 2) * Math.min(0.95, 2.7 / Math.max(1, of)), y: BOX_AT.y + 0.12, z: BOX_AT.z }),
+    seat: (n: number, of: number) => ({ x: BOX_AT.x + (n - (of - 1) / 2) * Math.min(1.25, 2.7 / Math.max(1, of)), y: BOX_AT.y + 0.12, z: BOX_AT.z }),
     /** `since` is how long he's been at this stage. */
     show(stage: DadStage | null, since: number, boxed: number, dt: number, time: number) {
       const looking = stage === 'look';
@@ -260,7 +262,7 @@ export function createBasement(scene: THREE.Scene) {
         puff.material.opacity = 0.5 * (1 - t);
       });
       huh.visible = looking && since > 0.7 && since < 2.4;
-      beam.material.opacity = open * open * 0.5;
+      beam.material.opacity = open * open * 0.42;
       beam.visible = open > 0.12;
       dim += ((looking ? 0.62 : 1) - dim) * (1 - Math.exp(-8 * dt));
       sky.intensity = 2 * dim;

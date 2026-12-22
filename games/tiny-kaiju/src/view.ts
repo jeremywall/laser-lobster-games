@@ -8,9 +8,9 @@ import { HALF_X, HALF_Z } from './town.ts';
  */
 
 /** How steeply it looks down, in radians, and on a tall screen such as a phone held upright. */
-const TILT = 0.9;
-const TILT_TALL = 1.02;
-const FOV = 26;
+const TILT = 0.82;
+const TILT_TALL = 1.08;
+const FOV = 18;
 
 /** Everything that has to be on screen. */
 const MUST_SEE = [
@@ -30,8 +30,8 @@ export function createView() {
   function measure(far: number, tilt: number, width: number, height: number) {
     camera.position.set(0, Math.sin(tilt) * far, Math.cos(tilt) * far);
     camera.lookAt(0, 0, 0);
-    camera.near = far * 0.3;
-    camera.far = far * 3;
+    camera.near = far * 0.4;
+    camera.far = far + 90;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     const box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
@@ -55,8 +55,8 @@ export function createView() {
       const roomX = Math.max(80, width - insets.left - insets.right);
       const roomY = Math.max(80, height - insets.top - insets.bottom);
       const tilt = roomX < roomY ? TILT_TALL : TILT;
-      let near = 20;
-      let far = 400;
+      let near = 25;
+      let far = 600;
       for (let i = 0; i < 22; i++) {
         const middle = (near + far) / 2;
         const box = measure(middle, tilt, width, height);

@@ -207,7 +207,7 @@ export function drawPictures(renderer: THREE.WebGLRenderer, kinds: readonly Mons
   const sun = new THREE.DirectionalLight(0xffffff, 2);
   sun.position.set(2, 5, 4);
   scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 30);
+  const camera = new THREE.PerspectiveCamera(27, 1, 0.1, 30);
   camera.position.set(1.6, 2.3, 4.6);
   camera.lookAt(0, 0.82, 0);
   const ratio = renderer.getPixelRatio();
@@ -228,7 +228,7 @@ export function drawPictures(renderer: THREE.WebGLRenderer, kinds: readonly Mons
   return pictures;
 }
 
-/** The ring round someone's feet, in their color. Yours is bigger with a white edge, and shows through buildings. */
+/** The ring round someone's feet, in their color, which shows faintly through buildings. Yours is bigger, with a white edge. */
 export function createRing(color: string, mine: boolean): THREE.Group {
   const group = new THREE.Group();
   const disc = (inner: number, outer: number, paint: THREE.ColorRepresentation, through: boolean, opacity: number) => {
@@ -238,10 +238,8 @@ export function createRing(color: string, mine: boolean): THREE.Group {
     group.add(mesh);
   };
   disc(0, 0.62, 0x0b1a14, false, 0.3);
-  if (mine) {
-    disc(0.78, 0.86, 0xffffff, false, 1);
-    disc(0.62, 0.86, color, true, 0.35);
-  }
+  if (mine) disc(0.78, 0.86, 0xffffff, false, 1);
+  disc(0.6, mine ? 0.86 : 0.78, color, true, 0.4);
   disc(0.6, 0.78, color, false, 1);
   return group;
 }

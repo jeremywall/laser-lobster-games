@@ -10,13 +10,14 @@
 .tk-top { position: absolute; inset: 8px 10px auto; display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
 .tk-chips { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; }
 .tk-chip {
-  display: flex; gap: 6px; align-items: center; padding: 1px 11px; border-radius: 99px; border: 2px solid var(--player);
+  position: relative; display: flex; gap: 6px; align-items: center; padding: 1px 11px; border-radius: 99px; border: 2px solid var(--player);
   background: #16232be6; font-weight: 800; font-size: 0.88rem;
 }
 .tk-chip-name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-chip.is-me { background: var(--player); color: #0d1519; }
 .tk-chip.is-gone { opacity: 0.5; }
-.tk-chip.is-boxed .tk-chip-name::before { content: '📦 '; }
+.tk-chip.is-boxed::after { content: '📦'; position: absolute; top: -9px; left: -7px; font-size: 1rem; line-height: 1; }
+.tk-chip.is-boxed .tk-chip-name { opacity: 0.6; }
 .tk-chip.is-best { box-shadow: 0 0 0 2px #ffe14d; }
 .tk-chip-score { font: 400 1.05rem/1.25 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
 .tk-side { display: grid; justify-items: end; gap: 3px; }
@@ -98,6 +99,10 @@
 }
 .tk-stick::after { content: ''; position: absolute; inset: 32px; border-radius: 50%; background: #ffffffd9; translate: var(--x) var(--y); }
 
+/* On a wide screen the words stand to the left of the table, so they never cover Dad. */
+@media (min-aspect-ratio: 5/4) {
+  .tk-dad { top: 34%; left: 14px; translate: none; width: 23%; padding: 12px 14px; }
+}
 /* A phone held upright. */
 @media (max-width: 560px) {
   .tk-top { inset: 6px 6px auto; gap: 6px; }
@@ -121,8 +126,8 @@
   .tk-chip-score { font-size: 0.8rem; }
   .tk-chip-name { max-width: 6em; }
   .tk-clock { font-size: 1.05rem; }
-  .tk-dad { top: 4px; font-size: 1.05rem; padding: 1px 14px; border-width: 2px; }
-  .tk-dad[data-mood='look'] { font-size: 1.35rem; }
+  .tk-dad { top: auto; bottom: 34px; left: 8px; width: 24%; font-size: 1rem; padding: 6px 8px; border-width: 2px; }
+  .tk-dad[data-mood='look'] { font-size: 1.3rem; }
   .tk-buttons { flex-direction: column; right: 6px; bottom: 6px; }
   .tk-button { width: 84px; height: 66px; font-size: 1.15rem; }
   .tk-help { bottom: 6px; font-size: 0.78rem; padding: 2px 10px; max-width: calc(100% - 220px); }
