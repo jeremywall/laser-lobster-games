@@ -2,9 +2,9 @@ import type { Match, Person, Prop } from './match.ts';
 import { wayRound } from './paths.ts';
 import { angleTo, distance, door, EDGE_X, EDGE_Z, isAt, isAtTrough, middleOf, places, pushOut, trough } from './room.ts';
 import type { PlaceId, Spot } from './room.ts';
-import { isRight, POSES, PROP_KINDS } from './signs.ts';
+import { isRight, POSES } from './signs.ts';
 import type { Sign } from './signs.ts';
-import { GRAB_REACH, NEAR_REACH, PLAYER_RADIUS, SHOVE_REACH } from './tuning.ts';
+import { GRAB_REACH, NEAR_REACH, PARTNER_REACH, PLAYER_RADIUS, SHOVE_REACH } from './tuning.ts';
 
 /**
  * A bot for one player. It reads the sign, fetches what it needs and strikes the pose, dives for peanuts, shoves
@@ -35,6 +35,8 @@ export interface Skill {
   reckless: number;
   /** How likely it is to go after the keys, or after whoever has them. */
   fanciesKeys: number;
+  /** On a sign for two, how long it looks for a partner before it settles for the stand-in. Each time. */
+  patience: Range;
   /** How long it eats before it can't stand any more. Each time. */
   eats: Range;
 }
@@ -42,7 +44,7 @@ export interface Skill {
 /** What bots are like. The tests also have one that plays like a person who's paying attention. */
 const BOT: Skill = {
   reads: [1, 2.4], press: [0.12, 0.45], pace: [0.8, 0.95], wrong: 0.18, wrongLasts: [3, 5.5], greed: [2, 4],
-  mean: [0.008, 0.03], reckless: 0.45, fanciesKeys: 0.7, eats: [4, 12],
+  mean: [0.008, 0.03], reckless: 0.45, fanciesKeys: 0.7, patience: [3, 6], eats: [4, 12],
 };
 
 /** How near a peanut has to be for it to break off, and how far it goes for one with no sign to do. */
@@ -67,6 +69,8 @@ export class Bot {
   private wrongUntil = 0;
   /** Where in the sign's place it's going to stand. */
   private stand: Spot | null = null;
+  /** When it gives up on finding a partner. */
+  private aloneAt = 0;
   /** When it will press what it's about to. */
   private pressAt: number | null = null;
   private collecting = false;
@@ -125,7 +129,8 @@ export class Bot {
       this.readAt = match.now + this.between(this.skill.reads);
       this.stand = this.pressAt = null;
       this.collecting = false;
-      this.mistake = match.sign && this.random() < this.skill.wrong ? this.misread(match.sign) : null;
+      this.aloneAt = this.readAt + this.between(this.skill.patience);
+      this.mistake = match.sign && this.random() < this.skill.wrong ? this.misread(match, match.sign) : null;
       this.wrongUntil = this.mistake ? this.readAt + this.between(this.skill.wrongLasts) : 0;
       this.stopEatingAt = 0;
     }
@@ -137,9 +142,9 @@ export class Bot {
   }
 
   /** The same sign with one thing wrong: "wave at the lamp" when it says to dance with it. */
-  private misread(sign: Sign): Sign {
+  private misread(match: Match, sign: Sign): Sign {
     const pose = sign.pose && this.pick(POSES.filter((p) => p !== sign.pose));
-    const kind = this.pick(PROP_KINDS.filter((k) => k !== sign.hold && k !== sign.near));
+    const kind = this.pick(match.room.props.filter((k) => k !== sign.hold && k !== sign.near));
     if (sign.pose && (this.random() < 0.5 || !(sign.hold || sign.near))) return { ...sign, pose };
     if (sign.hold) return { ...sign, hold: kind };
     if (sign.near) return { ...sign, near: kind };
@@ -184,8 +189,8 @@ export class Bot {
   // --- Feeding time ---
 
   private dine(match: Match, me: Person): void {
-    if (!isAtTrough(me) || (!me.eating && distance(me, this.seat()) > 0.5 && !this.isCrowded(match, me))) {
-      this.walk(match, me, this.seat());
+    if (!isAtTrough(me) || (!me.eating && distance(me, this.seat(match)) > 0.5 && !this.isCrowded(match, me))) {
+      this.walk(match, me, this.seat(match));
       return;
     }
     this.stop(match);
@@ -199,12 +204,12 @@ export class Bot {
   }
 
   /** Its own place at the trough. */
-  private seat(): Spot {
+  private seat(match: Match): Spot {
     if (!this.stand) {
       const { x, z } = middleOf(trough);
       const turn = this.random() * Math.PI * 2;
       this.stand = { x: x + Math.sin(turn) * 1.1, z: z + Math.cos(turn) * 1.7 };
-      pushOut(this.stand, PLAYER_RADIUS + 0.1);
+      pushOut(this.stand, match.room, PLAYER_RADIUS + 0.1);
     }
     return this.stand;
   }
@@ -223,7 +228,7 @@ export class Bot {
     }
     if (sign && !this.collecting) {
       // Only when there are plenty, and there's nothing better to do or it's already doing the sign.
-      const isBusy = !isRight(sign, me, match.props) && this.canDo(match, me, sign);
+      const isBusy = !isRight(sign, me, match.props, match.room) && this.canDo(match, me, sign);
       if (isBusy || near.length < this.greed) return false;
     }
     this.collecting = true;
@@ -265,21 +270,44 @@ export class Bot {
       const prop = all.reduce((a, b) => (distance(b, me) < distance(a, me) ? b : a));
       if (prop.by !== me.id && distance(prop, me) > NEAR_REACH * 0.8) return this.walk(match, me, prop);
     }
+    if (sign.partner && me.partner === null && this.join(match, me, sign)) return;
     if (sign.place && !isAt(me, sign.place)) {
-      this.stand ??= this.spotAt(sign.place);
+      this.stand ??= this.spotAt(match, sign.place);
       return this.walk(match, me, this.stand);
     }
     if (me.pose === (sign.pose ?? null)) this.stop(match);
     else this.press(match, () => match.pose(this.id, sign.pose ?? null));
   }
 
+  /**
+   * Goes to someone who hasn't got a partner, someone already in the pose if there is one, or to the stand-in once it's
+   * had enough of looking. True while it's on its way.
+   */
+  private join(match: Match, me: Person, sign: Sign): boolean {
+    const { standIn } = match.room;
+    const free = match.players.filter((p) => p !== me && p.partner === null && !p.out);
+    // Somebody's right there waiting for it.
+    if (free.some((p) => p.pose === sign.pose && distance(p, me) <= PARTNER_REACH * 0.9)) return false;
+    if (free.length === 0 || match.now >= this.aloneAt) {
+      if (isAt(me, standIn)) return false;
+      this.stand ??= this.spotAt(match, standIn);
+      this.walk(match, me, this.stand);
+      return true;
+    }
+    const rank = (p: Person) => distance(p, me) - (p.pose === sign.pose ? 3 : 0);
+    const friend = free.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+    if (distance(friend, me) <= PARTNER_REACH * 0.85) return false;
+    this.walk(match, me, friend);
+    return true;
+  }
+
   /** Somewhere to stand at one of the places signs send people. */
-  private spotAt(id: PlaceId): Spot {
+  private spotAt(match: Match, id: PlaceId): Spot {
     const { box, reach } = places[id];
     for (let i = 0; i < 40; i++) {
       const out = reach * 0.7;
       const spot = { x: this.between([box.x0 - out, box.x1 + out]), z: this.between([box.z0 - out, box.z1 + out]) };
-      pushOut(spot);
+      pushOut(spot, match.room);
       if (isAt(spot, id)) return spot;
     }
     return { x: (box.x0 + box.x1) / 2, z: box.z1 + 0.5 };
@@ -322,7 +350,7 @@ export class Bot {
       }
       this.was = { x: me.x, z: me.z, at: match.now };
     }
-    const next = wayRound(me, to, PLAYER_RADIUS);
+    const next = wayRound(me, to, match.room, PLAYER_RADIUS);
     let way = Math.atan2(next.x - me.x, next.z - me.z);
     if (match.now < this.sidestep.until) way += this.sidestep.way * 1.3;
     // The last little bit is slower, so it doesn't dither about on top of something.

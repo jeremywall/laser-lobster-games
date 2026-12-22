@@ -1,27 +1,33 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
+import { announcementFor, spell } from './announce.ts';
+import type { Announcement } from './announce.ts';
 import { createControls } from './controls.ts';
 import { createCrowd } from './crowd.ts';
 import { cuesFor } from './cues.ts';
 import { createGorilla } from './gorillaModel.ts';
-import { CHECK_SIZE, createCheck, createLabel, createPerson, JUMP_SECONDS, sizeLabel } from './models.ts';
+import { CHECK_SIZE, createCheck, createHeart, createLabel, createPerson, JUMP_SECONDS, sizeLabel } from './models.ts';
+import { createMusic, strangeness } from './music.ts';
 import { newsFor } from './news.ts';
 import { createPeanuts } from './peanuts.ts';
 import { HAND, newsPicture, partPicture, posePicture, propPicture, SHOVE } from './pictures.ts';
 import { endsByWalking } from './physics.ts';
 import { createProp } from './propModels.ts';
-import { angleTo, bin, clamp, distance, isAtTrough, middleOf, places, SEAT_HEIGHT } from './room.ts';
-import type { Spot } from './room.ts';
+import { angleTo, bin, clamp, distance, isAtTrough, middleOf, places, rooms, SEAT_HEIGHT } from './room.ts';
+import type { RoomId, Spot } from './room.ts';
 import { Self } from './self.ts';
 import { createBlob, disposeAll } from './shapes.ts';
 import { GORILLA, TICK_MS } from './shared.ts';
 import type { Action, GorillaView, PlayerView, PropView, State } from './shared.ts';
 import { partsOf, POSES, propsFor, signById } from './signs.ts';
 import type { Part, Pose, PropKind, Sign } from './signs.ts';
+import { createShop, SHELF } from './shop.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
-import { GRAB_REACH, KEYS_SLOW, SHOVE_WAIT, SIGHT_FAR, SIGHT_WIDE, SIGN_SECONDS } from './tuning.ts';
+import { DAY_LEVELS, GRAB_REACH, KEYS_SLOW, PARTNER_REACH, SHOVE_WAIT, SIGHT_FAR, SIGHT_WIDE, SIGN_SECONDS } from './tuning.ts';
 import { createView } from './view.ts';
+import { lineFor, REFUND_AFTER, speakerFor } from './visitors.ts';
+import type { Mood } from './visitors.ts';
 import { createWorld, floorAt } from './world.ts';
 
 /** Friends are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -42,6 +48,8 @@ const CARRY_HEIGHT = 2.5;
 /** How long news stays up, in ms, and how often you munch. */
 const NEWS_LASTS = 3600;
 const MUNCH_EVERY = 460;
+/** How long an announcement stays up during the day, in ms. */
+const ANNOUNCEMENT_LASTS = 5000;
 
 type Place = Spot & { yaw: number };
 
@@ -54,11 +62,9 @@ const POSE_NAMES: Record<Pose, { button: string; now: string; pad: string }> = {
 };
 const PROP_NAMES: Record<PropKind, string> = {
   lamp: 'a lamp', phone: 'a phone', shoe: 'a shoe', pillow: 'a pillow', toaster: 'a toaster', umbrella: 'an umbrella', banana: 'a banana', duck: 'a rubber duck',
+  briefcase: 'a briefcase', stapler: 'a stapler', mug: 'a mug', keyboard: 'a keyboard', tie: 'a tie', donut: 'a donut', clipboard: 'a clipboard', plunger: 'a plunger',
 };
-/** What the animals say with nothing to watch, and with something. */
-const MUTTERS = ['Is this one broken?', 'Can it see us?', 'Tap the glass.', 'Mine sleeps all day too.', 'So little fur!', 'Which one is the boss?', 'Do they bite?', 'I read they love toast.'];
-const CHEERS = ['Look at @ go!', 'Good human, @!', 'So lifelike, @!', 'Peanuts for @!', '@ is doing it!', 'Aww, clever @!'];
-/** What they say about trouble: someone pulling a face, being told off, or opening the door. */
+/** What the animals say about trouble: someone pulling a face, being told off, or opening the door. */
 const GASPS = ['Eww, @ spat it out!', 'Gasp! @ hates it!', 'But @ loves that stuff!'];
 const TUTS = ['Naughty @!', 'Ooh, @ is in trouble!', 'Bad human, @!'];
 const ESCAPES = ['@ is getting out!', 'Clever @ can do doors!'];
@@ -107,13 +113,13 @@ function createActor(player: Player, seat: number, isMe: boolean, scene: THREE.S
       sizeLabel(person.zzz, label_);
       checkSize = check_;
     },
-    show(at: Place, view: PlayerView, pose: Pose | null, holding: boolean, dt: number, time: number) {
+    show(at: Place, view: PlayerView, pose: Pose | null, holding: boolean, room: RoomId, dt: number, time: number) {
       const moved = last ? distance(at, last) : 0;
       last = { x: at.x, z: at.z };
       stride += moved;
       pace += ((moved / Math.max(dt, 0.001) > 0.8 ? 1 : 0) - pace) * (1 - Math.exp(-14 * dt));
       const { out, eating, face } = view;
-      const lift = out === 'carried' ? CARRY_HEIGHT : out === 'chair' ? SEAT_HEIGHT - 0.05 : floorAt(at);
+      const lift = out === 'carried' ? CARRY_HEIGHT : out === 'chair' ? SEAT_HEIGHT - 0.05 : floorAt(at, room);
       floor += (lift - floor) * (1 - Math.exp(-16 * dt));
       person.group.visible = true;
       person.group.position.set(at.x, floor, at.z);
@@ -136,6 +142,27 @@ function createActor(player: Player, seat: number, isMe: boolean, scene: THREE.S
   };
 }
 
+/** Hearts between people doing a sign for two together. */
+function createHearts(scene: THREE.Scene, most: number) {
+  const hearts = Array.from({ length: most }, () => {
+    const heart = createHeart();
+    heart.visible = false;
+    scene.add(heart);
+    return heart;
+  });
+  return {
+    show(couples: readonly (readonly [THREE.Object3D, THREE.Object3D])[], size: number, time: number) {
+      hearts.forEach((heart, i) => {
+        const couple = couples[i];
+        heart.visible = couple !== undefined;
+        if (!couple) return;
+        heart.position.addVectors(couple[0].position, couple[1].position).multiplyScalar(0.5).y += 1.25;
+        sizeLabel(heart, size * (1 + Math.sin(time * 7 + i) * 0.14));
+      });
+    },
+  };
+}
+
 /** The props, gliding between the floor and people's hands. */
 function createProps(scene: THREE.Scene) {
   interface Drawn { group: THREE.Group; blob: THREE.Mesh; ring: THREE.Mesh; at: THREE.Vector3; from: THREE.Vector3; to: string; age: number }
@@ -145,7 +172,7 @@ function createProps(scene: THREE.Scene) {
   const goal = new THREE.Vector3();
   const inBin = middleOf(bin);
   return {
-    show(props: readonly PropView[], wanted: readonly PropKind[], handOf: (id: string) => THREE.Object3D | undefined, dt: number, time: number) {
+    show(props: readonly PropView[], room: RoomId, wanted: readonly PropKind[], handOf: (id: string) => THREE.Object3D | undefined, dt: number, time: number) {
       glow.opacity = 0.65 + Math.sin(time * 6) * 0.3;
       for (const [id, d] of all) {
         if (props.some((p) => p.id === id)) continue;
@@ -165,7 +192,7 @@ function createProps(scene: THREE.Scene) {
           const out = piled === 0 ? 0 : 0.2;
           goal.set(inBin.x + Math.sin(turn) * out, 0.42 + Math.floor(piled / 3) * 0.3, inBin.z + Math.cos(turn) * out);
           piled++;
-        } else goal.set(p.x, floorAt(p), p.z);
+        } else goal.set(p.x, floorAt(p, room), p.z);
         let d = all.get(p.id);
         if (!d) {
           // New ones drop in from above.
@@ -190,10 +217,10 @@ function createProps(scene: THREE.Scene) {
         d.group.rotation.y = hand ? 0 : Math.sin(p.id * 2.3) * 0.5;
         d.group.scale.setScalar(hand ? 0.85 : p.binned ? 0.8 : 1);
         d.blob.visible = !hand && !p.binned;
-        d.blob.position.set(d.at.x, floorAt(d.at) + 0.028, d.at.z);
+        d.blob.position.set(d.at.x, floorAt(d.at, room) + 0.028, d.at.z);
         d.ring.visible = wantedNow && !hand;
         // Round the whole bin, if that's where it is.
-        d.ring.position.set(d.at.x, (p.binned ? 0 : floorAt(d.at)) + 0.05, d.at.z);
+        d.ring.position.set(d.at.x, (p.binned ? 0 : floorAt(d.at, room)) + 0.05, d.at.z);
         d.ring.scale.setScalar(p.binned ? 1.3 : 1);
         if (p.binned) d.ring.position.set(inBin.x, 0.05, inBin.z);
       }
@@ -227,6 +254,8 @@ export const game: ClientGame<State, Action> = {
     const props = createProps(scene);
     const peanuts = createPeanuts(scene);
     const gorilla = createGorilla(scene);
+    const hearts = createHearts(scene, Math.floor(players.length / 2));
+    const shop = createShop();
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, p.id === me, scene)]));
     /** How big names are, as three.js measures it. */
     let nameSize = 0;
@@ -284,6 +313,25 @@ export const game: ClientGame<State, Action> = {
     const newsPic = el('rz-news-picture', news, 'span');
     const newsText = el('rz-news-text', news, 'span');
     news.hidden = true;
+    /** The loudspeaker's speech bubble: the animals' own words, and what they mean. */
+    function createBubble(parent: HTMLElement) {
+      const bubble = el('rz-speaker', parent);
+      setPicture(el('rz-speaker-picture', bubble, 'span'), newsPicture('speaker'));
+      const words = el('rz-speaker-words', bubble, 'span');
+      const noises = el('rz-speaker-noises', words, 'span');
+      noises.setAttribute('aria-hidden', 'true');
+      const means = el('rz-speaker-means', words, 'span');
+      bubble.hidden = true;
+      return (said: Announcement | null) => {
+        bubble.hidden = said === null;
+        if (!said) return;
+        setText(noises, spell(said.noises));
+        setText(means, said.means);
+      };
+    }
+    const speakerArea = el('rz-speaker-area', layout);
+    speakerArea.setAttribute('role', 'status');
+    const announceOver = createBubble(speakerArea);
     const says = el('rz-says', wrap);
     says.setAttribute('aria-hidden', 'true');
     says.hidden = true;
@@ -330,16 +378,27 @@ export const game: ClientGame<State, Action> = {
     setPicture(shoveButton.picture, SHOVE);
 
     const banner = el('rz-banner', wrap);
+    const announceDay = createBubble(banner);
     const bannerTitle = el('rz-banner-title', banner);
     const bannerNote = el('rz-banner-note', banner);
     const scores = el('rz-board', wrap);
+    const announceEnd = createBubble(scores);
     const boardTitle = el('rz-board-title', scores);
-    const boardNote = el('rz-board-note', scores);
-    const boardList = el('rz-board-list', scores, 'ol');
+    const boardMain = el('rz-board-main', scores);
+    const shopFront = el('rz-shop', boardMain);
+    el('rz-shop-sign', shopFront).textContent = 'Gift shop';
+    const shelf = el('rz-shop-shelf', shopFront);
+    const shopNote = el('rz-shop-note', shopFront);
+    shopFront.hidden = true;
+    const boardScores = el('rz-board-scores', boardMain);
+    const boardNote = el('rz-board-note', boardScores);
+    const boardList = el('rz-board-list', boardScores, 'ol');
 
     // --- What we know ---
 
-    const sounds = createSounds(audio());
+    const sound = audio();
+    const sounds = createSounds(sound);
+    const music = createMusic(sound);
     const touch = window.matchMedia('(pointer: coarse)').matches;
     let latest: State | null = null;
     /** Recent states, oldest first, each at its time on the server's clock. */
@@ -504,9 +563,9 @@ export const game: ClientGame<State, Action> = {
 
     // --- Things floating up ---
 
-    function floatUp(text: string, color: string, at: Spot) {
+    function floatUp(text: string, color: string, at: Spot, room: RoomId) {
       const label = createLabel(text, color);
-      label.position.set(at.x, 2.5 + floorAt(at), at.z);
+      label.position.set(at.x, 2.5 + floorAt(at, room), at.z);
       scene.add(label);
       points.push({ label, age: 0 });
     }
@@ -532,6 +591,9 @@ export const game: ClientGame<State, Action> = {
     const head = new THREE.Vector3();
     /** Who they're watching: someone doing it, the best of them first. */
     let star: string | null = null;
+    /** Since when nobody's been doing the sign, in ms, or null. */
+    let idleSince: number | null = null;
+    let wantsRefund = false;
 
     function updateCrowd(state: State, dt: number, now: number) {
       const doing = state.phase === 'play' ? state.players.filter((p) => p.doing) : [];
@@ -540,27 +602,34 @@ export const game: ClientGame<State, Action> = {
       const actor = star === null ? undefined : actors.get(star);
       let lookAt: number | null = null;
       if (actor) lookAt = ((head.copy(actor.group.position).project(camera).x + 1) / 2) * wrap.clientWidth;
-      crowd.show(lookAt, star === null ? 0.05 : Math.min(1, 0.55 + doing.length * 0.15), dt, now / 1000);
+      idleSince = state.phase === 'play' && state.sign && doing.length === 0 ? idleSince ?? now : null;
+      const refund = idleSince !== null && now - idleSince >= REFUND_AFTER * 1000;
+      crowd.show(lookAt, star === null ? 0.05 : Math.min(1, 0.55 + doing.length * 0.15), refund, dt, now / 1000);
+      // The penguins speak up the moment they've had enough.
+      const isFedUp = refund && !wantsRefund;
+      wantsRefund = refund;
+      if (isFedUp) sounds.play('refund');
 
       if (now > hushAt) says.hidden = true;
-      if ((now < speakAt && !shock) || state.phase === 'scores') return;
+      if ((now < speakAt && !shock && !isFedUp) || state.phase === 'scores') return;
       if (speakAt > 0) {
         const cheering = star !== null || shock !== null;
-        const lines = shock?.lines ?? (cheering ? CHEERS : MUTTERS);
-        const who = shock?.who ?? star;
-        const spots = crowd.spots;
-        const line = lines[Math.floor(Math.random() * lines.length)]!.replace('@', () => (who === null ? '' : infoOf.get(who)?.name ?? ''));
+        const who = infoOf.get(shock?.who ?? star ?? '')?.name ?? '';
+        const mood: Mood = refund ? 'refund' : star === null ? 'bored' : 'happy';
+        const { here } = crowd;
+        const speaker = here[speakerFor(here.map((h) => h.animal), shock ? 'happy' : mood)]!;
+        const line = shock ? shock.lines[Math.floor(Math.random() * shock.lines.length)]!.replace('@', () => who) : lineFor(speaker.animal, mood, who);
         setText(says, line);
         says.hidden = false;
         const box = crowdArea.getBoundingClientRect();
         const frame = wrap.getBoundingClientRect();
         const half = says.offsetWidth / 2 + 4;
-        const x = clamp(spots[Math.floor(Math.random() * spots.length)] ?? 0, box.left - frame.left + half, box.right - frame.left - half);
+        const x = clamp(speaker.x, box.left - frame.left + half, box.right - frame.left - half);
         // Over the animals themselves, never over the players.
         says.style.left = `${x}px`;
         says.style.top = `${box.bottom - frame.top}px`;
         hushAt = now + 2600;
-        if (!cheering && state.phase === 'play') sounds.play('mutter');
+        if (!cheering && !refund && state.phase === 'play') sounds.play('mutter');
       }
       shock = null;
       speakAt = now + 4500 + Math.random() * 3500;
@@ -594,6 +663,20 @@ export const game: ClientGame<State, Action> = {
       newsUntil = now + NEWS_LASTS;
     }
     let newsUntil = 0;
+
+    // --- The loudspeaker ---
+
+    let announcedUntil = 0;
+    function announce(before: State | null, after: State, now: number) {
+      const said = announcementFor(before, after);
+      if (after.phase !== before?.phase) for (const show of [announceDay, announceOver, announceEnd]) show(null);
+      if (!said) return;
+      const show = after.phase === 'ready' ? announceDay : after.phase === 'play' ? announceOver : announceEnd;
+      show(said);
+      announcedUntil = now + ANNOUNCEMENT_LASTS;
+      // At the end, the tune comes first.
+      sounds.announce(said.noises, after.phase === 'over' ? 2.2 : after.phase === 'scores' ? 0.9 : 0);
+    }
 
     // --- Every frame ---
 
@@ -635,12 +718,15 @@ export const game: ClientGame<State, Action> = {
         }
       }
       if (now > newsUntil || state.phase !== 'play') news.hidden = true;
+      // Trouble matters more than announcements.
+      speakerArea.hidden = !news.hidden || now > announcedUntil;
+      music.update(state.phase === 'ready' || state.phase === 'play', strangeness(state.day, state.days), state.room);
       const move = wantedMove();
       updatePose(move, me_, now);
       sendMove(move, now);
       if (self && state.phase === 'play') {
         // Catch up in small steps, so a slow device still bumps into the same furniture.
-        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, pose, state.keys?.by === me ? KEYS_SLOW : 1);
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, pose, rooms[state.room], state.keys?.by === me ? KEYS_SLOW : 1);
       }
       const target = self ? self.body : me_;
       const fade = Math.exp(-9 * dt);
@@ -663,13 +749,18 @@ export const game: ClientGame<State, Action> = {
         if (actor.seen) {
           if (!isMe && as.shoves > actor.seen.shoves) actor.shovedAt = time;
           const gained = as.score - actor.seen.score;
-          if (gained < 0) floatUp(`${gained}`, '#ff8d7a', at);
-          else if (gained > 0 && isMe) floatUp(`+${gained}`, '#ffe14d', at);
+          if (gained < 0) floatUp(`${gained}`, '#ff8d7a', at, state.room);
+          else if (gained > 0 && isMe) floatUp(`+${gained}`, '#ffe14d', at, state.room);
         }
         actor.seen = { shoves: as.shoves, score: as.score };
-        actor.show(at, isMe && !p.out ? { ...as, eating } : as, isMe ? pose : as.pose, holders.has(id), dt, time);
+        actor.show(at, isMe && !p.out ? { ...as, eating } : as, isMe ? pose : as.pose, holders.has(id), state.room, dt, time);
         actor.group.updateMatrixWorld(true);
       }
+
+      hearts.show(state.players.flatMap((p) => {
+        const [one, two] = [actors.get(p.id), p.partner === null ? undefined : actors.get(p.partner)];
+        return one && two && p.id < p.partner! ? [[one.group, two.group] as const] : [];
+      }), nameSize * 1.5, time);
 
       const sign = state.sign ? signById(state.sign.id) : undefined;
       const keeper = gorillaAt(moment);
@@ -680,21 +771,22 @@ export const game: ClientGame<State, Action> = {
         gorilla.show({ at: keeper, does: keeper.does, target, seesMe: me_.watched, hasKeys: state.keys === null, dt, time });
         gorilla.group.updateMatrixWorld(true);
       } else gorilla.hide();
-      props.show(state.props, sign ? propsFor(sign) : [], (id) => {
+      props.show(state.props, state.room, sign ? propsFor(sign) : [], (id) => {
         if (id === GORILLA) return gorilla.group.visible ? gorilla.hand : undefined;
         const actor = actors.get(id);
         return actor?.group.visible ? actor.hand : undefined;
       }, dt, time);
       // Several often land together, and one tap is enough.
-      if (peanuts.show(state.peanuts, playback(now)) > 0) sounds.play('land');
-      world.show(state, sign?.place, time - escapedAt, dt, time);
+      if (peanuts.show(state.peanuts, state.room, playback(now)) > 0) sounds.play('land');
+      world.show(state, sign, time - escapedAt, dt, time);
       const keeperOfKeys = state.keys?.by ? actors.get(state.keys.by) : undefined;
       if (keeperOfKeys) overHead.copy(keeperOfKeys.group.position).y += keeperOfKeys.label.position.y + 0.55;
-      world.showKeys(state.keys, keeperOfKeys ? overHead : null, state.keys ? floorAt(state.keys) : 0, dt, time);
+      world.showKeys(state.keys, keeperOfKeys ? overHead : null, state.keys ? floorAt(state.keys, state.room) : 0, dt, time);
       updateCrowd(state, dt, now);
       movePoints(dt);
       updateSign(state, sign, me_);
       updateButtons(state, sign, me_, now);
+      if (state.phase === 'over') shop.draw(renderer, time);
       renderer.render(scene, camera);
     });
 
@@ -725,7 +817,7 @@ export const game: ClientGame<State, Action> = {
     let signShown: string | null = null;
     function updateSign(state: State, sign: Sign | undefined, p: PlayerView) {
       const key = sign?.id ?? (state.feeding ? 'food' : '');
-      const parts = sign ? partsOf(sign, { ...p, pose }, state.props) : [];
+      const parts = sign ? partsOf(sign, { ...p, pose }, state.props, rooms[state.room]) : [];
       if (key !== signShown) {
         signShown = key;
         signPictures.replaceChildren(...parts.map((part) => {
@@ -764,7 +856,7 @@ export const game: ClientGame<State, Action> = {
       parts.forEach((part, i) => signPictures.children[i]?.classList.toggle('is-ok', part.ok));
       signCard.classList.toggle('is-doing', p.doing);
       signTime.style.scale = `${clamp(state.sign.left / SIGN_SECONDS, 0, 1)} 1`;
-      setText(signHint, hintFor(parts, p, state));
+      setText(signHint, hintFor(sign, parts, p, state));
     }
 
     /** What to say to someone who can't do anything just now. */
@@ -784,10 +876,22 @@ export const game: ClientGame<State, Action> = {
     }
 
     /** The next thing to do, in a few words. */
-    function hintFor(parts: Part[], p: PlayerView, state: State): string {
+    function hintFor(sign: Sign, parts: Part[], p: PlayerView, state: State): string {
       const stuck = stuckHint(p);
       if (stuck) return stuck;
-      const next = parts.find((part) => !part.ok);
+      let next = parts.find((part) => !part.ok);
+      if (sign.partner && !next) {
+        if (!p.doing) return 'Hold it…';
+        return p.partner === null ? 'That’ll do! A partner earns more.' : `You and ${nameOf(p.partner)}! Keep it up!`;
+      }
+      if (next?.need === 'partner') {
+        const close = state.players.some((o) => o.id !== me && !o.out && o.partner === null && distance(o, shown) <= PARTNER_REACH);
+        const posing = parts.every((part) => part.ok || part.need === 'partner');
+        if (!close) return `Find a partner! Or ${places[rooms[state.room].standIn].name} will do.`;
+        if (posing) return 'Now get them to join in!';
+        // Someone's right there, so all that's missing is the pose.
+        next = parts.find((part) => part.need === 'pose');
+      }
       if (!next) return p.doing ? 'That’s it! Keep it up!' : 'Hold it…';
       if (next.need === 'hold') {
         const free = state.props.filter((prop) => prop.kind === next.what && prop.by === null);
@@ -796,6 +900,7 @@ export const game: ClientGame<State, Action> = {
       }
       if (next.need === 'near') return `Go and find ${PROP_NAMES[next.what]}!`;
       if (next.need === 'place') return `Go to ${places[next.what].name}!`;
+      if (next.need !== 'pose') return '';
       const { now, pad } = POSE_NAMES[next.what];
       return `${now}! ${controls.pad ? `(${pad})` : touch ? '' : `(${POSES.indexOf(next.what) + 1})`}`;
     }
@@ -831,7 +936,8 @@ export const game: ClientGame<State, Action> = {
         : touch ? 'Drag on the left to move. Tap the pictures to pose.' : 'WASD or arrows move, E grabs, F shoves, and 1 to 5 do poses.';
       setText(bannerNote, state.day === 1
         ? `The zoo is open! Do what the sign says, first, and the animals throw you peanuts.\n${how}`
-        : state.day === state.days ? 'It’s the last day! The signs are stranger than ever, and the gorilla’s careless with his keys…'
+        : state.day === state.days ? 'It’s the last day! Some signs need a partner, and the gorilla’s careless with his keys…'
+        : DAY_LEVELS[state.days]?.[state.day - 1] === 3 ? 'The signs are very strange now, and some need a partner! There’s feeding time later, too.'
         : 'The signs are getting stranger, and there’s feeding time later: hold Grab at the trough to eat!');
     }
 
@@ -848,6 +954,7 @@ export const game: ClientGame<State, Action> = {
         setText(boardTitle, 'The zoo is closed for the night!');
         setText(boardNote, `Peanuts after day ${state.day} of ${state.days}`);
       }
+      if (state.phase === 'over') openShop(state);
       const rows = [...state.players].sort((a, b) => b.score - a.score);
       const key = rows.map((r) => `${r.id}:${r.score}:${r.today}`).join('|');
       if (boardList.dataset.rows === key) return;
@@ -861,6 +968,32 @@ export const game: ClientGame<State, Action> = {
         el('rz-row-score', li, 'span').textContent = String(r.score);
         return li;
       }));
+    }
+
+    /** Toys of the winners, fresh in. Yours comes first, if you're one of them. */
+    let stocked: string | null = null;
+    function openShop(state: State) {
+      const key = state.winners.join();
+      if (stocked === key) return;
+      stocked = key;
+      const winners = [...state.winners].sort((a, b) => Number(b === me) - Number(a === me)).flatMap((id) => {
+        const player = infoOf.get(id);
+        return player ? [{ player, seat: players.indexOf(player) }] : [];
+      });
+      shopFront.hidden = winners.length === 0;
+      const pictures = shop.stock(winners);
+      shelf.replaceChildren(...pictures.map((picture, i) => {
+        const { player } = winners[i]!;
+        const toy = document.createElement('div');
+        toy.className = 'rz-toy';
+        toy.style.setProperty('--player', player.color);
+        toy.append(picture);
+        el('rz-toy-name', toy).textContent = player.name;
+        el('rz-toy-price', toy).textContent = `${state.players.find((p) => p.id === player.id)?.score ?? 0} 🥜`;
+        return toy;
+      }));
+      const more = winners.length - SHELF;
+      setText(shopNote, more > 0 ? `And ${more} more out back!` : winners.length > 1 ? 'New! Collect the set!' : 'New! Wind it up and it waves!');
     }
 
     return {
@@ -889,6 +1022,7 @@ export const game: ClientGame<State, Action> = {
           for (const cue of cuesFor(before, state, me)) sounds.play(cue);
           noticeTrouble(before, state, now);
         }
+        announce(before, state, now);
 
         const me_ = state.players.find((p) => p.id === me);
         if (me_) {
@@ -943,6 +1077,8 @@ export const game: ClientGame<State, Action> = {
         resizer.disconnect();
         controls.destroy();
         stopTalking();
+        music.stop();
+        shop.empty();
         world.dispose();
         props.dispose();
         disposeAll(scene);

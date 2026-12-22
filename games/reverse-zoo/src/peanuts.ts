@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { RoomId } from './room.ts';
 import type { PeanutView } from './shared.ts';
 import { floorAt } from './world.ts';
 
@@ -35,14 +36,14 @@ export function createPeanuts(scene: THREE.Scene) {
 
   return {
     /** `now` is on the server's clock. Returns how many just landed. */
-    show(list: readonly PeanutView[], now: number): number {
+    show(list: readonly PeanutView[], room: RoomId, now: number): number {
       let count = 0;
       let fresh = 0;
       const down = new Set<number>();
       for (const nut of list) {
         if (count >= MOST || now < nut.thrownAt || now >= nut.goneAt) continue;
         const t = Math.min(1, (now - nut.thrownAt) / (nut.landsAt - nut.thrownAt));
-        const floor = floorAt(nut);
+        const floor = floorAt(nut, room);
         if (t >= 1) {
           down.add(nut.id);
           if (!landed.has(nut.id)) fresh++;

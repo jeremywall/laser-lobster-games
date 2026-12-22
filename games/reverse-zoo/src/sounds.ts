@@ -1,5 +1,6 @@
 import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
+import type { Noise } from './announce.ts';
 import type { Cue } from './cues.ts';
 
 export function createSounds(audio: GameAudio) {
@@ -107,13 +108,50 @@ export function createSounds(audio: GameAudio) {
       for (let i = 0; i < 3; i++) tone({ wave: 'triangle', from: some(1700, 2300), at: 0.2 + i * 0.06, lasts: 0.1, volume: 0.09 });
     },
     escape: () => tune([523, 659, 784, 1047, 1319, 1568], 0.08, 0.3),
+    // You've got a partner: two notes that go together.
+    pair() {
+      for (const [from, to] of [[523, 784], [659, 988]] as const) tone({ wave: 'triangle', from, to, lasts: 0.26, volume: 0.17 });
+    },
+    // Cross penguins: three honks each, going up, and stamping feet.
+    refund() {
+      for (let i = 0; i < 6; i++) tone({ wave: 'sawtooth', from: 300 + i * 22, to: 380 + i * 22, at: i * 0.12, lasts: 0.1, volume: 0.07 });
+      for (let i = 0; i < 4; i++) tone({ wave: 'sine', from: 130, to: 60, at: i * 0.18, lasts: 0.1, volume: 0.2 });
+    },
+    // Ka-ching! It comes after the winner's tune.
+    shop() {
+      for (const [from, at] of [[1568, 1.3], [2093, 1.4], [2637, 1.4]] as const) tone({ wave: 'triangle', from, at, lasts: 0.5, volume: 0.12 });
+      tone({ wave: 'square', from: 220, to: 130, at: 1.28, lasts: 0.07, volume: 0.1 });
+    },
     win: () => tune([523, 659, 784, 1047, 784, 1047, 1319], 0.13, 0.32),
     finish: () => tune([523, 440, 392], 0.17, 0.26),
+  };
+
+  /** The loudspeaker's language, one noise at a time. Each takes about a quarter of a second. */
+  const voices: Record<Noise, (at: number) => void> = {
+    honk: (at) => tone({ wave: 'sawtooth', from: 320, to: 290, at, lasts: 0.2, volume: 0.13 }),
+    hoot: (at) => tone({ wave: 'sine', from: 420, to: 330, at, lasts: 0.24, volume: 0.26 }),
+    ook: (at) => tone({ wave: 'triangle', from: 380, to: 700, at, lasts: 0.11, volume: 0.26 }),
+    oink(at) {
+      tone({ wave: 'sawtooth', from: 190, to: 330, at, lasts: 0.09, volume: 0.13 });
+      tone({ wave: 'sawtooth', from: 330, to: 150, at: at + 0.09, lasts: 0.1, volume: 0.11 });
+    },
+    quack: (at) => tone({ wave: 'square', from: 520, to: 300, at, lasts: 0.14, volume: 0.09 }),
+    moo: (at) => tone({ wave: 'sawtooth', from: 130, to: 105, at, lasts: 0.3, volume: 0.15 }),
+    eek: (at) => tone({ wave: 'triangle', from: 1100, to: 1700, at, lasts: 0.12, volume: 0.14 }),
+    grr(at) {
+      for (let i = 0; i < 4; i++) tone({ wave: 'sawtooth', from: 100, to: 78, at: at + i * 0.05, lasts: 0.05, volume: 0.15 });
+    },
   };
 
   return {
     play(cue: Cue) {
       if (isReady()) sounds[cue]();
+    },
+    /** An announcement this many seconds from now, after the loudspeaker's bing-bong. */
+    announce(noises: readonly Noise[], wait = 0) {
+      if (!isReady()) return;
+      for (const [i, from] of [784, 622].entries()) tone({ wave: 'sine', from, at: wait + i * 0.2, lasts: 0.4, volume: 0.16 });
+      noises.forEach((noise, i) => voices[noise](wait + 0.62 + i * 0.27 + (i >= noises.length / 2 ? 0.16 : 0)));
     },
   };
 }

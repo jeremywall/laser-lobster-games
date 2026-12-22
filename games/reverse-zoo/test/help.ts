@@ -1,7 +1,9 @@
 import { Match } from '../src/match.ts';
 import type { Person } from '../src/match.ts';
+import { rooms } from '../src/room.ts';
+import type { RoomId } from '../src/room.ts';
 import { TICK_MS } from '../src/shared.ts';
-import { signById } from '../src/signs.ts';
+import { fits, signById } from '../src/signs.ts';
 
 /** The same "random" numbers every time. */
 export function seeded(seed = 1): () => number {
@@ -18,18 +20,19 @@ export function run(match: Match, seconds: number): void {
   for (let i = 0; i < Math.round((seconds * 1000) / TICK_MS); i++) match.tick();
 }
 
-/** A game that's just reached its first day, before any sign is up, with no trouble in store that day. */
-export function playing(players = 2, days = 3, seed = 1): Match {
-  const match = new Match(ids(players), { days, random: seeded(seed) });
+/** A game that's just reached its first day, before any sign is up, with no trouble in store that day. Always in the same room. */
+export function playing(players = 2, days = 3, seed = 1, room: RoomId = 'living'): Match {
+  const match = new Match(ids(players), { days, room, random: seeded(seed) });
   while (match.phase !== 'play') match.tick();
   match.plan = { visits: [], feed: -1, swap: -1, keys: false };
   return match;
 }
 
-/** The same, with this sign just gone up. */
+/** The same, with this sign just gone up, in a room it's used in. */
 export function withSign(id: string, players = 2, seed = 1): Match {
-  const match = playing(players, 3, seed);
-  match.startSign(signById(id)!);
+  const sign = signById(id)!;
+  const match = playing(players, 3, seed, fits(sign, rooms.living) ? 'living' : 'office');
+  match.startSign(sign);
   return match;
 }
 

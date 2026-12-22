@@ -26,6 +26,9 @@ export const RIGHT_SECONDS = 0.5;
 export const DAY_LEVELS: Record<number, readonly (1 | 2 | 3)[]> = { 3: [1, 2, 3], 5: [1, 2, 2, 3, 3] };
 /** "Close to" a prop is this near its middle. */
 export const NEAR_REACH = 1.5;
+/** On a sign for two, partners have to be this near each other to pair up, and stay this near. */
+export const PARTNER_REACH = 1.6;
+export const PARTNER_KEEPS = 1.9;
 
 // --- Moving ---
 

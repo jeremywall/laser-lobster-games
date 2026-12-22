@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { GameContext } from '@lobster/game-sdk';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
+import { signById } from '../src/signs.ts';
 
 function start(days: string, testOptions: Record<string, string> = {}) {
   const ctx: GameContext = {
@@ -16,6 +17,25 @@ function start(days: string, testOptions: Record<string, string> = {}) {
 test('the lobby option sets how many days there are', () => {
   assert.equal((start('3').view('a') as State).days, 3);
   assert.equal((start('5').view('a') as State).days, 5);
+});
+
+test('the test options pick the room and the strangest signs', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  for (const room of ['living', 'office']) assert.equal((start('3', { room }).view('a') as State).room, room);
+  assert.ok(['living', 'office'].includes((start('3', { room: 'random' }).view('a') as State).room));
+  let check = () => {};
+  const g = game.create({
+    players: [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f' }],
+    hostId: 'a', testOptions: { signs: 'strange' }, options: { days: '3' },
+    sync() {}, after: () => () => {}, every: (_ms, fn) => { check = fn; return () => {}; }, finish() {},
+  });
+  now = 0;
+  while (!(g.view('a') as State).sign && now < 20_000) {
+    now += 10;
+    check();
+  }
+  assert.equal(signById((g.view('a') as State).sign?.id)?.level, 3);
 });
 
 test('nonsense from a browser is ignored', () => {

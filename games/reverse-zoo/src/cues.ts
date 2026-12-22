@@ -1,10 +1,14 @@
 import type { State } from './shared.ts';
 
-/** Something worth making a noise about. The countdown's ticks, your own shove, munching, peanuts landing and muttering come from the client. */
+/**
+ * Something worth making a noise about. The countdown's ticks, your own shove, munching, peanuts landing, and the
+ * animals muttering and wanting their money back come from the client.
+ */
 export type Cue =
   | 'go' | 'tick' | 'sign' | 'signGone' | 'right' | 'first' | 'cheer' | 'pick' | 'land'
   | 'grab' | 'drop' | 'shove' | 'shoveFar' | 'hit' | 'ouch' | 'mutter' | 'win' | 'finish'
-  | 'knock' | 'bin' | 'caught' | 'chair' | 'monkey' | 'feed' | 'slop' | 'munch' | 'gasp' | 'yuck' | 'keys' | 'keysBack' | 'escape';
+  | 'knock' | 'bin' | 'caught' | 'chair' | 'monkey' | 'feed' | 'slop' | 'munch' | 'gasp' | 'yuck' | 'keys' | 'keysBack' | 'escape'
+  | 'pair' | 'refund' | 'shop';
 
 /** Compares two updates and works out what just happened. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -12,7 +16,10 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.phase !== before.phase) {
     if (after.phase === 'play') cues.add('go');
     if (after.phase === 'scores') cues.add('finish');
-    if (after.phase === 'over') cues.add(after.winners.includes(me) ? 'win' : 'finish');
+    if (after.phase === 'over') {
+      cues.add(after.winners.includes(me) ? 'win' : 'finish');
+      cues.add('shop');
+    }
   }
   if (after.phase !== 'play') return [...cues];
   if (after.sign && after.sign.id !== before.sign?.id) cues.add('sign');
@@ -36,6 +43,7 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     } else if (isMe && p.doing && !old.doing) {
       cues.add('right');
     }
+    if (isMe && p.partner !== null && p.partner !== old.partner) cues.add('pair');
     if (p.faces > old.faces) cues.add(isMe ? 'yuck' : 'gasp');
     if (p.timeouts > old.timeouts) cues.add('caught');
     if (p.out === 'chair' && old.out !== 'chair') cues.add('chair');

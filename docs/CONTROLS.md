@@ -334,7 +334,8 @@ pushes add to the keys and the thumb joystick, capped at full speed. Sitting, da
 until you move or shove, and striking one stops you even with the stick still held: let go or turn it to set off again.
 Jumping lasts while it's held, and you can walk while you do it. The number pad's 1 to 5 work too.
 At the trough at feeding time, Grab eats for as long as it's held (its button says "Eat (hold)"), and you stay put until you
-let go. The gorilla's keys have no button: walk into them to pick them up, and to the door to use them.
+let go. The gorilla's keys have no button: walk into them to pick them up, and to the door to use them. Nor do partners, on a
+sign for two: strike the pose close to someone else who's doing it. The controls are the same in the living room and the office.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|

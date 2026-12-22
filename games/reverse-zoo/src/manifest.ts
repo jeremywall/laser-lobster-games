@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'The animals run the zoo, and you’re the one behind the glass!',
   emoji: '🥜',
   about:
-    'The animals run the zoo, and you’re the one they came to see. The sign on your living room says what humans do, and the animals have it hilariously wrong: “Humans dance with their lamps.” So grab a lamp and dance! The first to do what the sign says gets a burst of peanuts, and more keep coming to everyone who keeps it up. There are never enough lamps to go round, though, so shove someone to make them drop theirs, and dive in and steal their peanuts while you’re at it. Watch out for the gorilla zookeeper, though: he tidies up the props, and anyone he sees shoving gets a time-out. A monkey swaps signs, feeding time is disgusting, and on the last day the gorilla might drop his keys. The signs get stranger every day, and the most peanuts wins. Bots fill in, so you can play on your own.',
+    'The animals run the zoo, and you’re the one they came to see. The sign on your room says what humans do, and the animals have it hilariously wrong: “Humans dance with their lamps.” So grab a lamp and dance! The first to do what the sign says gets a burst of peanuts, and more keep coming to everyone who keeps it up. There are never enough lamps to go round, though, so shove someone to make them drop theirs, and dive in and steal their peanuts while you’re at it. Watch out for the gorilla zookeeper, though: he tidies up the props, and anyone he sees shoving gets a time-out. A monkey swaps signs, feeding time is disgusting, and on the last day the gorilla might drop his keys. Each day you’re in the living room or the office, the signs get stranger, and some need a partner. The most peanuts wins, and they’ll sell a toy of the winner in the gift shop. Bots fill in, so you can play on your own.',
   tags: ['Party', 'Action'],
   colors: ['#ffcf5c', '#2f7d6b'],
   added: '2026-12-22',
@@ -31,6 +31,19 @@ export const manifest: GameManifest = {
       key: 'trouble', label: 'Trouble', choices: [
         { value: 'normal', label: 'Normal' },
         { value: 'all', label: 'All of it, every day' },
+      ],
+    },
+    {
+      key: 'room', label: 'Room', choices: [
+        { value: 'random', label: 'Random each day' },
+        { value: 'living', label: 'Living room' },
+        { value: 'office', label: 'Office' },
+      ],
+    },
+    {
+      key: 'signs', label: 'Signs', choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'strange', label: 'The strangest, every day' },
       ],
     },
   ],

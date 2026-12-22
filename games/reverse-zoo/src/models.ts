@@ -376,6 +376,26 @@ export function createCheck(): THREE.Sprite {
   return check;
 }
 
+/** A heart between two partners on a sign for two. */
+export function createHeart(): THREE.Sprite {
+  const heart = sprite(drawn(96, 96, (g) => {
+    g.beginPath();
+    g.moveTo(48, 84);
+    g.bezierCurveTo(4, 50, 6, 14, 30, 14);
+    g.bezierCurveTo(42, 14, 48, 26, 48, 30);
+    g.bezierCurveTo(48, 26, 54, 14, 66, 14);
+    g.bezierCurveTo(90, 14, 92, 50, 48, 84);
+    g.fillStyle = '#ff5a78';
+    g.fill();
+    g.lineWidth = 7;
+    g.lineJoin = 'round';
+    g.strokeStyle = '#ffffff';
+    g.stroke();
+  }), 1);
+  heart.center.set(0.5, 0.5);
+  return heart;
+}
+
 function sprite(map: THREE.Texture, wide: number): THREE.Sprite {
   const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false }));
   label.userData.wide = wide;

@@ -31,6 +31,20 @@
 .rz-news-picture svg { display: block; width: 100%; height: 100%; }
 @keyframes rz-news { from { transform: translateY(-30px) scale(0.7); opacity: 0; } 65% { transform: scale(1.06); opacity: 1; } to { transform: none; } }
 
+/* The zoo's own announcements, in a speech bubble: over the back wall, in the banner or on the scores. */
+.rz-speaker-area { grid-area: room; place-self: start center; z-index: 1; max-width: 100%; }
+.rz-speaker {
+  display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; box-sizing: border-box; margin-inline: auto; padding: 3px 16px 5px 8px;
+  border-radius: 18px 18px 18px 4px; background: #fffaf0; color: #3b2414; text-align: left; text-shadow: none; box-shadow: 0 3px 0 #3b241466; animation: rz-news 0.35s ease-out;
+}
+.rz-speaker-picture { flex: none; width: 38px; height: 38px; }
+.rz-speaker-picture svg { display: block; width: 100%; height: 100%; }
+.rz-speaker-words { display: grid; min-width: 0; }
+.rz-speaker-noises { font: 400 clamp(0.95rem, 1.6vw, 1.2rem)/1.15 'Lilita One', sans-serif; color: #b0481a; }
+.rz-speaker-means { font-weight: 800; font-size: clamp(0.8rem, 1.3vw, 0.95rem); line-height: 1.2; }
+.rz-banner .rz-speaker { margin-bottom: 8px; }
+.rz-board .rz-speaker { margin-bottom: 8px; padding-right: 12px; }
+
 .rz-side { grid-area: side; }
 .rz-room { grid-area: room; }
 /* Between the buttons, whatever the sign's width. */
@@ -134,6 +148,23 @@
 .rz-board-list li.is-me { background: #ffffff2e; }
 .rz-row-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rz-row-today { color: #c6ff3d; }
+/* The gift shop, on the final screen: toys of the winners on a shelf under an awning. */
+.rz-shop { margin: 8px auto 10px; width: fit-content; max-width: 100%; border-radius: 12px; overflow: hidden; background: #8a5a2b; color: #fffaf0; }
+.rz-shop-sign {
+  padding: 2px 14px 7px; font: 400 1.05rem/1.3 'Lilita One', sans-serif; color: #7a1f18; text-shadow: 0 0 4px #fff, 0 0 4px #fff, 0 0 4px #fff;
+  background: radial-gradient(circle at 10px 100%, #8a5a2b 0 5px, #0000 5.5px) 0 100% / 20px 6px repeat-x, repeating-linear-gradient(90deg, #ff8d7a 0 20px, #fffaf0 20px 40px);
+}
+.rz-shop-shelf { display: flex; justify-content: center; gap: 8px; padding: 6px 12px 0; }
+.rz-toy { --wide: 84px; --tall: 104px; position: relative; width: calc(var(--wide) + 8px); padding-bottom: 3px; border-radius: 9px 9px 4px 4px; background: var(--player); color: #10241a; box-shadow: 0 4px 0 #5a3c26; }
+.rz-toy canvas { display: block; width: var(--wide); height: var(--tall); margin: 4px 4px 2px; border-radius: 6px; }
+/* The shiny window of the box. */
+.rz-toy::after { content: ''; position: absolute; inset: 4px 4px auto; height: var(--tall); border-radius: 6px; background: linear-gradient(115deg, #0000 30%, #ffffff66 38%, #0000 46%, #0000 58%, #ffffff40 63%, #0000 68%); }
+.rz-toy-name { padding: 0 5px; font-weight: 800; font-size: 0.8rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-toy-price {
+  position: absolute; z-index: 1; right: -7px; top: -4px; padding: 1px 7px; border-radius: 99px; background: #ffe14d; color: #3b2414; rotate: 9deg;
+  font: 400 0.85rem/1.3 'Lilita One', sans-serif; box-shadow: 0 2px 0 #3b241466;
+}
+.rz-shop-note { padding: 6px 12px 5px; font-weight: 800; font-size: 0.8rem; }
 .rz-row-score { min-width: 2ch; text-align: right; font: 400 1.3rem/1 'Lilita One', sans-serif; }
 
 .rz-stick {
@@ -195,6 +226,18 @@
   .rz-pose { height: 56px; }
   .rz-grab, .rz-shove { width: 76px; height: 60px; padding-block: 1px; font-size: 0.8rem; }
   .rz-picture svg { width: 32px; height: 32px; }
+  /* Everyone's score has to fit under the gift shop. */
+  .rz-board { width: 94%; max-height: 97%; padding: 8px 14px; }
+  .rz-board .rz-speaker { margin-bottom: 4px; padding-block: 1px 2px; }
+  .rz-board .rz-speaker-picture { width: 30px; height: 30px; }
+  .rz-board-note { margin: 2px 0 4px; font-size: 0.85rem; }
+  .rz-board-list { gap: 3px; }
+  .rz-board-list li { padding-block: 1px; }
+  .rz-shop { margin-block: 4px 5px; }
+  .rz-shop-sign { font-size: 0.9rem; padding-bottom: 6px; }
+  .rz-shop-note { padding-block: 4px 3px; }
+  .rz-toy { --wide: 63px; --tall: 78px; }
+  .rz-toy-name, .rz-toy-price { font-size: 0.72rem; }
 }
 /* A phone held sideways: the room fills the height, with names on the left and buttons on the right. */
 @media (max-height: 520px) and (min-aspect-ratio: 5/4) {
@@ -233,6 +276,21 @@
   .rz-board-list { gap: 2px; }
   .rz-board-list li { padding: 1px 10px; font-size: 0.85rem; }
   .rz-row-score { font-size: 1.05rem; }
+  /* The gift shop goes beside the scores. */
+  .rz-board { width: fit-content; min-width: 330px; max-width: calc(100% - 260px); max-height: 98%; }
+  .rz-board-main { display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .rz-board-scores { flex: 1 1 210px; min-width: 0; }
+  .rz-board .rz-speaker, .rz-banner .rz-speaker { margin-bottom: 4px; padding-block: 1px 2px; }
+  .rz-speaker { padding-right: 12px; }
+  .rz-speaker-picture { width: 28px; height: 28px; }
+  .rz-speaker-noises { font-size: 0.85rem; }
+  .rz-speaker-means { font-size: 0.75rem; }
+  .rz-shop { flex: none; margin: 0; }
+  .rz-shop-sign { font-size: 0.85rem; padding-bottom: 6px; }
+  .rz-shop-shelf { gap: 6px; padding-inline: 9px; }
+  .rz-toy { --wide: 63px; --tall: 78px; }
+  .rz-toy-name, .rz-toy-price { font-size: 0.7rem; }
+  .rz-shop-note { padding-block: 5px 3px; font-size: 0.72rem; }
 }
 @media (pointer: coarse) {
   .rz-key { display: none; }

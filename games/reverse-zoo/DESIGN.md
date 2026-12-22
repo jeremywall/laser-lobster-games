@@ -1,12 +1,12 @@
 # Reverse Zoo
 
-The animals run the zoo, and **you're the one behind the glass**. The sign on your living room says what humans
+The animals run the zoo, and **you're the one behind the glass**. The sign on your room says what humans
 do, and the animals have it hilariously wrong: "Humans dance with their lamps." Act it out, grab the peanuts they
 throw, and don't let anyone else have the lamp.
 
-The plan is issue #408, built in three stages. **Two are done:** the core game in the living room (#412), then bots, the
-gorilla zookeeper, signs that change, feeding time and the escape (#413). Still to come: an office, stranger signs, more
-animals and music (stage 3).
+The plan is issue #408, built in three stages, and **all three are done:** the core game in the living room (#412), then bots, the
+gorilla zookeeper, signs that change, feeding time and the escape (#413), then the office, stranger signs, more visitors,
+music and the gift shop (#414).
 
 2 to 8 players, and bots can be any of them, so one person can play. In the game browser it's tagged Party and Action (`src/manifest.ts`). It's 3D, seen from
 the visitors' side of the glass. Its controls, `gamepad.ts`, server loop and the way it hides lag are copied from
@@ -22,7 +22,8 @@ zoo" or "human exhibit": they name a real and racist part of history.
 
 ## A game
 
-Everyone's for themselves in one shared room, and the most peanuts wins. The host picks **3 days** (the default) or **5
+Everyone's for themselves in one shared room, and the most peanuts wins. **Each day is in the living room or the office,**
+picked at random. The host picks **3 days** (the default) or **5
 days** in the lobby (`options` in the manifest).
 
 | Phase | How long | What happens |
@@ -31,27 +32,43 @@ days** in the lobby (`options` in the manifest).
 | `play` | 75 s | The day: four signs, or three and feeding time. The last 5 seconds tick. |
 | `scores` | 7 s | "The zoo is closed for the night!", with everyone's peanuts and today's in green. |
 
-After the last day, `over` (10 s) shows the winner and the final scores, then everyone goes back to the lobby. **A tie is
+After the last day, `over` (10 s) shows the winner, the final scores and the gift shop, then everyone goes back to the lobby. **A tie is
 a shared win.** Starting spots move round one each day.
 
 ### Signs
 
 - **Everyone acts out the same sign.** Each is up for 15 s, with a 3.5 s gap before it, so there are four a day. From
   day 2, feeding time has the place of one of them. The next one is never sent to browsers early.
-- **Never the same one twice in a game.** A 5-day game uses 16 to 20 of the 22, depending on the monkey.
+- **Never the same one twice in a game.** A 5-day game uses 16 to 20 of the 65, depending on the monkey. Each room has
+  enough of its own for every day to be there: 36 work in the living room and 37 in the office.
 - **They get stranger:** each sign has a level.
 
 | Level | What it asks for | 3 days | 5 days |
 |---|---|---|---|
 | 1 | One pose or one prop | Day 1 | Day 1 |
 | 2 | A pose with a prop | Day 2 | Days 2 and 3 |
-| 3 | Somewhere in the room, with a pose, a prop or both | Day 3 | Days 4 and 5 |
+| 3 | One of three twists (below) | Day 3 | Days 4 and 5 |
+
+- **Level 3 signs have a twist, and they take turns,** so the last day has at least one of each:
+  - **A place** in the room, with a pose, a prop or both: "Humans wave at the plant so it grows."
+  - **Two props,** one to hold and one to be close to: "Humans unclog a keyboard with a plunger."
+  - **A partner:** "Humans shake hands with their feet." See "Signs for two".
 
 - **What counts as right:** everything the sign asks for at once, kept up for half a second. The server decides. Then a
   check mark shows over your head for as long as you keep it up.
   - **Hold** a prop: it has to be in your own hands.
   - **Close to** a prop ("Humans wave at their toast"): within 1.5 m of one, on the floor or in anyone's hands, yours included.
-  - **A place:** standing on the couch or rug, or beside the TV or mailbox. An outline glows on the floor round it.
+  - **A place:** standing on the couch or rug, or beside anything else. An outline glows on the floor round it.
+
+### Signs for two
+
+- **Strike the pose within 1.6 m of someone else who's doing it,** and you're partners, with a heart between you. The nearest
+  people pair up first, and nobody can have two partners.
+- **You stay partners** until one of you stops, moves more than 1.9 m away, is shoved or is caught.
+- **The first pair gets the burst: 6 each.** Then both get the usual peanut every 1.5 s.
+- **Nobody left to pair up with?** Do it beside **the stand-in** instead: the mailbox in the living room, or the potted plant in
+  the office. The animals can't tell the difference. It earns the peanut every 1.5 s but not the burst, and it's always there,
+  because nobody can carry it off. A pale outline shows where. If someone joins you there, you're a pair like any other.
 
 ### Peanuts
 
@@ -67,7 +84,7 @@ a shared win.** Starting spots move round one each day.
 - **Sitting, dancing, waving and lying down** last until you move or shove. **Jumping** is over and over for as long as
   you hold it, and you can walk while you do it.
 - **Striking a pose stops you walking,** even with the stick still held. Let go or turn it to set off again.
-- **Grab** picks up the nearest prop within 1.25 m, favoring one the sign asks for. With something in your hands it puts it
+- **Grab** picks up the nearest prop within 1.25 m, favoring one the sign says to hold, then one it says to be close to. With something in your hands it puts it
   down in front of you instead. You hold one at a time.
 - **Shove** hits the nearest person in front of you within 1.45 m. They slide back about a meter, drop their
   prop and up to 3 of the peanuts they've picked up **today**, and snap out of their pose. They can't do anything for
@@ -76,9 +93,12 @@ a shared win.** Starting spots move round one each day.
 
 ### Props
 
-A lamp, phone, shoe, pillow, toaster, umbrella, banana and rubber duck. There's always at least one of each in the room.
+Each room has its own eight, and always at least one of each:
 
-- **When a sign needs one,** there's one for every two players, rounded up, and always at least one fewer than there
+- **The living room:** a lamp, phone, shoe, pillow, toaster, umbrella, banana and rubber duck.
+- **The office:** a briefcase, stapler, mug, keyboard, tie, donut, clipboard and plunger.
+
+- **When a sign needs one,** there's one of each kind it needs for every two players, rounded up, and always at least one fewer than there
   are players: 1 for 2 players, 2 for 3 or 4, 3 for 5 or 6, and 4 for 7 or 8. The extras drop in as the sign goes up, on free
   spots at least 2 m from everybody if there are any.
 - **Extras go away** when the next sign goes up, but never out of anyone's hands.
@@ -140,13 +160,18 @@ if someone had already been first at the old one.
 They put down what they were holding, the gorilla's keys too, and their peanuts go with them. When only one player is left, the game ends and
 they win.
 
-## The living room
+## The two rooms
 
-12 m by 8 m (`room.ts`), as animals imagine it: a couch, a TV showing a fish, a rug with a paw print, a mailbox growing
-out of the floor, fish-bone wallpaper, and a framed sandwich. The gorilla's door ("ANIMALS ONLY") is in the back wall between
-the couch and the TV, with the time-out chair in the back left corner, his bin in the front left one, and the trough ("YUM!") on
-the right. The couch's back, the TV, the mailbox, the bin, the chair and the trough are solid. You can walk on
-the couch's seat. All eight players fit at any of the four places at once.
+Both are 12 m by 8 m (`room.ts`), with the same fixtures in the same places: the gorilla's door ("ANIMALS ONLY") in the back wall, the
+time-out chair in the back left corner, his bin in the front left one, and the trough ("YUM!") on the right. All eight
+players fit at any of a room's four places at once.
+
+- **The living room,** as animals imagine it: a **couch**, a **TV** showing a fish, a **rug** with a paw print, a **mailbox** growing out of the
+  floor, fish-bone wallpaper, and a framed sandwich. You can walk on the couch's seat. Its back is solid, like everything
+  else but the rug.
+- **The office,** likewise: a **photocopier** that turns out paw prints, a **water cooler** with a goldfish in, a **swivel chair** that
+  turns by itself, and a **potted plant** with a face. There's paw-print carpet, necktie wallpaper, a chart measured in
+  bananas, a clock with three hands and a poster of a cat asleep ("WORK!"). All four are solid, and the floor's flat.
 
 ## What you can see
 
@@ -155,7 +180,8 @@ Everyone sees everything (`Match.view()`). The only secret is the next sign, whi
 - **The camera** (`view.ts`) is on the visitors' side of the glass and never moves during play. It fits the whole room
   between the sign and the animals, whatever the screen's shape, and looks down more steeply the taller that space is.
 - **The sign** at the top has a picture for each thing it asks for, then the sentence. A prop to **hold** has a hand
-  under it, one to be **close to** is in a dashed ring, and a **place** has a map pin. Each picture turns green once
+  under it, one to be **close to** is in a dashed ring, a **place** has a map pin, and a **partner** is
+  two people with a heart. Each picture turns green once
   you've got that part right. Below the sentence is the next thing to do ("Grab a lamp!", "Dance! (3)"), and a bar for the time left.
   The board flips over for each new sign.
 - **The props a sign needs** bounce in a yellow ring. The pose it needs is ringed on the buttons.
@@ -163,8 +189,20 @@ Everyone sees everything (`Match.view()`). The only secret is the next sign, whi
   robes, some in bunny slippers, all with messy hair. Yours has a ring in your color at its feet. Anyone doing the sign right has a
   green ring, a check mark over their name, and a ✔ on their chip.
 - **The animals** are a row of heads along the bottom, seen from behind. They have a strip of the screen to themselves, so they
-  never cover the players. They turn toward whoever's doing well and bounce. With nothing to watch they turn to each
-  other. Now and then one says something ("Peanuts for Sam!", "Is this one broken?"), over the animals and never over the room.
+  never cover the players. A wide screen has 12, and the smallest phones 3. Most turn toward whoever's doing well and bounce, and with nothing
+  to watch they turn to each other. Now and then one says something, over the animals and never over the room. Some have their
+  own ways (`crowd.ts`) and their own things to say (`visitors.ts`):
+  - **Penguins** waddle from foot to foot. When nobody's done the sign for 6 s, they stamp, hold up REFUND signs and ask for their
+    money back.
+  - **Giraffes** keep their heads down, then crane their necks for a good look.
+  - **The ducklings** are a school trip of three in red caps, on a crate. They hop one after another.
+  - **The cat** never bounces. The better the show, the more it turns its back on it to look at you. "I’ve seen better, Sam."
+- **The loudspeaker** makes announcements in a speech bubble, in made-up animal words with what they mean underneath: "Honk honk
+  hoot! Moo honk! It’s feeding time! Please don’t join in." The same words always make the same noises (`announce.ts`). It opens each day by
+  saying which room it is, and speaks at feeding time, halfway through day 1, and at the end of each day and the game. During play the
+  bubble is over the back wall for 5 s, and trouble hides it.
+- **The gift shop** is on the final screen, and sells a wind-up toy of the winner for as many peanuts as they got. After a tie there's a toy of
+  each, up to 3, with yours first (`shop.ts`).
 - **Trouble** is announced in a few words over the back wall for 3.6 s (`news.ts`), in yellow if it's about you or you
   need to act: "Here comes the gorilla! Don’t let him see you shove!", "The gorilla dropped his keys! Take them to the door for +15!".
   At feeding time the sign itself says what to do. The animals comment too ("Bad human, Sam!").
@@ -182,14 +220,16 @@ Each bot (`bot.ts`) plays by the same rules as people, pressing the same buttons
   and shoves someone who has one.
 - **Getting it wrong:** nearly 1 time in 5 it misreads the sign, with the wrong pose or the wrong prop, and proudly does that for a
   few seconds before it notices.
+- **Signs for two:** it goes to the nearest person without a partner, favoring anyone already in the pose. After 3 to 6 s with no luck it
+  goes to the stand-in.
 - **Peanuts:** it breaks off posing once 2 to 4 have landed nearby, and dives for anyone's when there's no sign to do.
 - **Shoving:** now and then it shoves someone in front of it who's doing well, and nearly always whoever has the keys. It mostly
-  behaves while the gorilla's looking, but not always: about 2 games in 3 with three bots, one gets caught.
+  behaves while the gorilla's looking, but not always: about half of games with three bots, one gets caught.
 - **Trouble:** it eats at the trough for 4 to 12 s before it can't stand any more, and goes for the keys 7 times in 10.
 
 **They're meant to be beaten.** Bots take 1 to 2.4 s to read a sign, and each walks at its own pace, 80% to 95% of a
-person's. The tests have a made-up player who reads a little faster, seldom gets it wrong and walks at nearly full speed, and they win about 57% of
-3-day games against three bots, with about 72 peanuts to the bots' 57 each. The numbers are in `BOT` at the top of `bot.ts`.
+person's. The tests have a made-up player who reads a little faster, seldom gets it wrong and walks at nearly full speed, and they win about 55% of
+3-day games against three bots, with about 73 peanuts to the bots' 59 each. The numbers are in `BOT` at the top of `bot.ts`.
 
 ## Controls
 
@@ -210,18 +250,24 @@ Keep that list the same as this game's section of `docs/CONTROLS.md`.
 ## Sounds
 
 `cues.ts` compares one state with the next to work out what happened, and `sounds.ts` makes the sounds with
-`@lobster/game-sdk/synth`. There's no music yet (stage 3).
+`@lobster/game-sdk/synth`. The music is in `music.ts`.
+
+- **The music** is our own cheerful oom-pah tune, playing from the start of each day to its end. **It gets stranger every day:** notes slide
+  about, some come out wrong, the beat limps, and later in the game the animals sing along. The office adds a typewriter.
+- **The loudspeaker:** a bing-bong, then a noise for each word: honk, hoot, ook, oink, quack, moo, eek or grr.
 
 - **Signs:** a whoosh, a clack and two notes as one flips up, and a softer clack as it comes down.
 - **Doing it right:** two bright notes when you get it right, or four if you're first. The animals cheer, hoot and honk for
   whoever's first, and mutter now and then when nobody's doing it.
+- **Partners:** two notes that go together when you get one.
+- **The penguins:** cross honking and stamping when they want their money back.
 - **Peanuts:** a tap as they land, and a blip when you pick one up.
 - **Props:** a rising note to grab, and a falling one to put down or drop.
 - **Shoves:** a whoosh (quieter for other people's), a thump when one lands, and a wobbly slide down when it's you.
 - **Trouble:** three thumps on the door, a clunk as something lands in the bin, "Oi!" when the gorilla sees a shove and a wah-wah-wah for the
   chair; "ook ook!" from the monkey; a dinner bell, a splat, munching while you eat, a gasp when someone stops and a groan when
   it's you; and jingling keys, a grunt when he takes them back, and a fanfare when someone opens the door.
-- **The win jingle** if you win, and a flatter tune otherwise and at the end of each day.
+- **The win jingle** if you win, and a flatter tune otherwise and at the end of each day. Then the gift shop's cash register goes ka-ching.
 - **The countdown** ticks, and three rising notes start the day.
 
 ## Tuning
@@ -236,6 +282,7 @@ The rules' numbers are all in `src/tuning.ts`:
 | `RIGHT_SECONDS` | 0.5 s |
 | `DAY_LEVELS` | Which level each day uses (the table in "Signs") |
 | `NEAR_REACH` | 1.5 m |
+| `PARTNER_REACH` / `PARTNER_KEEPS` | 1.6 / 1.9 m, to pair up and to stay a pair |
 | `WALK_SPEED` / `PLAYER_RADIUS` / `INPUT_LASTS` | 4.2 m a second / 0.42 m / 1.5 s before someone whose browser goes quiet stands still |
 | `GRAB_REACH` / `PUT_DOWN` / `PROP_RADIUS` | 1.25 / 0.7 / 0.35 m |
 | `propCount` / `PROP_CLEAR` | Half the players, rounded up, at most one fewer than there are / 2 m |
@@ -261,12 +308,17 @@ The rules' numbers are all in `src/tuning.ts`:
 | `KEYS_SLOW` / `KEYS_REACH` / `KEYS_FLY` / `DOOR_REACH` | 0.6 of full speed / 0.8 m / 0.4 s / 1 m |
 
 Where the furniture, starting spots and prop spots are, and how close counts as being at each place, is in `room.ts`. How
-things look is beside the code that draws them, such as the camera's tilt in `view.ts`.
+things look is beside the code that draws them, such as the camera's tilt in `view.ts`. How long the penguins wait is
+`REFUND_AFTER` in `visitors.ts`, and the music's speed and loudness are at the top of `music.ts`.
 
 ## Testing it
 
-With test tools on, the host can set **Trouble** to "All of it, every day" (`testOptions` in the manifest). Then every day, the
-first one too, has a visit from the gorilla 6 s in, his keys dropped at the end of it, a changing sign and feeding time.
+With test tools on, the host has three settings (`testOptions` in the manifest):
+
+- **Trouble:** "All of it, every day" gives every day, the first one too, a visit from the gorilla 6 s in, his keys dropped at the end of
+  it, a changing sign and feeding time.
+- **Room:** always the living room, or always the office.
+- **Signs:** "The strangest, every day" uses level 3 signs from day 1, partners included.
 
 ## Adding a sign
 
@@ -278,16 +330,19 @@ Add one line to `signs` in `src/signs.ts`:
 
 - **`id`** is its own short name, and **`text`** one short sentence (48 letters at most), starting "Humans".
 - **`pose`** is `sit`, `jump`, `dance`, `wave` or `lie`. **`hold`** and **`near`** are one of the props, and **`place`** is `couch`,
-  `tv`, `rug` or `mailbox`. Leave out what it doesn't need.
-- **`level`:** 1 for just one of those, 2 for a pose with a prop, and 3 for anything with a place.
+  `tv`, `rug`, `mailbox`, `copier`, `cooler`, `swivel` or `plant`. Leave out what it doesn't need.
+- **`partner: true`** makes it a sign for two. It has a pose and nothing else, so that the stand-in works.
+- **`level`:** 1 for just one of those, 2 for a pose with a prop, and 3 for a place, two props or a partner.
+- **Which room it's for** comes from its props and place, which all have to be in the same one. A sign with neither works in both, unless
+  it has `room: 'living'` or `room: 'office'`.
 
 The rules, the pictures, the hints, the extra props and the tests all come from that line. Run `pnpm test`: it checks that the
-sign matches its level and can be done in time, for 2 to 8 players. Keep at least 4 of level 1, and 8 each of levels 2 and 3, so a
-5-day game never repeats one.
+sign matches its level and can be done in time, for 2 to 8 players. In each room, keep at least 4 of level 1, and 8 each of
+levels 2 and 3, with 4 of each twist, so a 5-day game never repeats one.
 
-**A new prop** also needs its name in `PROP_KINDS` (`signs.ts`), a model (`propModels.ts`), a picture (`pictures.ts`) and its
-words in `PROP_NAMES` (`client.ts`). **A new place** needs its spot in `places` (`room.ts`), something to look at
-(`world.ts`) and a picture.
+**A new prop** also needs its name in `PROP_KINDS` (`signs.ts`) and in its room's `props` (`room.ts`), a model (`propModels.ts`), a picture (`pictures.ts`) and its
+words in `PROP_NAMES` (`client.ts`). **A new place** needs its spot in `places` and its room (`room.ts`), something to look at
+(`living.ts` or `office.ts`) and a picture.
 
 ## How it's built
 
@@ -295,7 +350,11 @@ words in `PROP_NAMES` (`client.ts`). **A new place** needs its spot in `places` 
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly. `test/match.test.ts` covers poses, props, the half
   second, the burst and trickle, stealing and vanishing peanuts, shoving, days, ties and people leaving. `test/signs.test.ts` has a
-  scripted player do every sign for 2 to 8 players, checks each kind right, nearly right and wrong, and checks that none repeats.
+  scripted player do every sign in every room it's used in for 2 to 8 players, does every sign for two with even and odd numbers, checks each kind right, nearly right and wrong, and checks
+  that none repeats. `test/zoo.test.ts` covers the loudspeaker, the visitors and the music.
+- **The rooms** are `rooms` in `room.ts`: each one's places, props, solid things and spots. `Match.room` is today's, and `room` in the state
+  tells browsers which to draw.
+- **Pairs** for signs for two are worked out by `pairUp` in `match.ts`, and sent as each player's `partner`.
 - **The gorilla** is `Gorilla` in `gorilla.ts`: a list of things he does (`GorillaDoes` in `shared.ts`), each leading to the next. The match tells him when
   to come and which shoves he might have seen. `test/gorilla.test.ts` covers what he sees and misses, time-out, and props going to the
   bin and back. `test/trouble.test.ts` covers the day's plan, changing signs, feeding time and the keys.
@@ -321,16 +380,20 @@ words in `PROP_NAMES` (`client.ts`). **A new place** needs its spot in `places` 
 - **The layout** is a CSS grid (`style.css`). Two of its boxes are empty: the camera fits the room into `.rz-room`, and the
   animals' heads into `.rz-crowd`. Nothing in the grid changes size with the scores or the sign, so the camera never moves.
 - **Drawing:** three.js. People, props and animals are built from simple shapes (`models.ts`, `gorillaModel.ts`, `propModels.ts`, `crowd.ts`), the
-  room is in `world.ts`, the door, bin, chair, trough and keys are in `fixtures.ts`, and all the peanuts are drawn in one go (`peanuts.ts`). The pictures on the signs and buttons are
+  rooms are in `living.ts` and `office.ts` (with the walls and floor in `shell.ts`), `world.ts` shows today's and the outlines on the floor, the door, bin, chair, trough and keys are in `fixtures.ts`, and all the peanuts are drawn in one go (`peanuts.ts`). The pictures on the signs and buttons are
   SVGs (`pictures.ts`), so they look the same on every device.
+- **The gift shop's toys** are drawn by the same renderer in a corner of the picture, just before the room's drawn over it, and copied onto the
+  shelf.
 - **Slow devices:** Chromebooks and 2-core devices start with fewer pixels and no edge smoothing, and any device that can't keep
   up lowers its pixel count as it goes.
 
 ## Known issues
 
 - **Not play-tested yet** by people: the walking speed, how many peanuts there are, the reach and wait of a shove, the size
-  of the room, how often trouble comes and how good the bots are are first guesses. Nobody has listened to the sounds yet.
+  of the rooms, how near partners have to be, how often trouble comes and how good the bots are are first guesses. Nobody has listened to the sounds or the
+  music yet.
 - **Crowding:** eight people going for the couch, the TV or the trough hide each other a bit.
+- **The same room can come up every day,** about 1 game in 4 with 3 days, since each is picked at random.
 - **Bots nearly always get the keys to the door** within the 20 seconds, so the gorilla seldom has to come back for them.
 - **News over the back wall** can cover the head of someone standing on the couch for a few seconds.
 - **Shoves are judged by where people are on the server,** not where the shover's screen showed them, so on a slow connection a

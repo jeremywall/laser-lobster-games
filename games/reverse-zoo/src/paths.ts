@@ -1,5 +1,5 @@
-import { clamp, distance, EDGE_X, EDGE_Z, pushOut, solids } from './room.ts';
-import type { Box, Spot } from './room.ts';
+import { clamp, distance, EDGE_X, EDGE_Z, pushOut } from './room.ts';
+import type { Box, Room, Spot } from './room.ts';
 
 /** Finding the way round the furniture, for the bots and the gorilla. Copied from Shadow Tag's bots, for any size of walker. */
 
@@ -9,13 +9,13 @@ const CORNER = 0.12;
 const SLIM = 0.05;
 
 /** The next spot to walk to on the way there: the spot itself, or the best corner of whatever's in the way. */
-export function wayRound(from: Spot, goal: Spot, radius: number): Spot {
+export function wayRound(from: Spot, goal: Spot, room: Room, radius: number): Spot {
   const to = { ...goal };
-  pushOut(to, radius);
-  squareOff(to, radius);
+  pushOut(to, room, radius);
+  squareOff(to, room, radius);
   const gap = radius - SLIM;
   // With two in the way, the nearest first.
-  const inTheWay = solids.filter((b) => crosses(from, to, b, gap));
+  const inTheWay = room.solids.filter((b) => crosses(from, to, b, gap));
   if (inTheWay.length === 0) return to;
   const block = inTheWay.reduce((best, b) => (entry(from, to, b, gap) < entry(from, to, best, gap) ? b : best));
   const out = radius + CORNER;
@@ -34,7 +34,7 @@ export function wayRound(from: Spot, goal: Spot, radius: number): Spot {
 }
 
 /** Being pushed out leaves a goal just off a corner in the corner of the square the sums below use. This moves it to a side. */
-function squareOff(to: Spot, radius: number): void {
+function squareOff(to: Spot, { solids }: Room, radius: number): void {
   for (const b of solids) {
     const [left, right, back, front] = [to.x - b.x0 + radius, b.x1 + radius - to.x, to.z - b.z0 + radius, b.z1 + radius - to.z];
     if (Math.min(left, right, back, front) <= 0) continue;
