@@ -1,3 +1,5 @@
+import type { Award } from './awards.ts';
+import type { DropKind } from './boss.ts';
 import type { Prop } from './hotel.ts';
 import type { Difficulty, GhostKind } from './tuning.ts';
 import type { Offer, Upgrades } from './upgrades.ts';
@@ -42,6 +44,8 @@ export interface PlayerView {
   blasted: number;
   overheats: number;
   shrugs: number;
+  /** Hit by falling furniture. */
+  bonks: number;
   /** The last `n` the server got from them, so their browser can work out the delay. */
   seen: number;
 }
@@ -49,9 +53,10 @@ export interface PlayerView {
 /**
  * What a ghost you can see is up to. Hidden ghosts aren't sent at all: the scanner is how you
  * find them. `warn` is puffing up, about to swoop. `raid` is after a full trap. `load` is helping
- * itself to food, and `aim` is winding up to throw some.
+ * itself to food, and `aim` is winding up to throw some. Only the boss gets up (`wake`), puffs up to
+ * `spit` slime, raises his arms to `slam` the roof, and sits `dazed` once he's worn out.
  */
-export type GhostMood = 'float' | 'flee' | 'warn' | 'swoop' | 'raid' | 'load' | 'aim';
+export type GhostMood = 'float' | 'flee' | 'warn' | 'swoop' | 'raid' | 'load' | 'aim' | 'wake' | 'spit' | 'slam' | 'dazed';
 
 export interface GhostView {
   id: number;
@@ -71,13 +76,22 @@ export interface GhostView {
   food: number;
 }
 
-/** A pie or a plate in the air, or where one has just landed. */
+/** A pie, a plate or a blob of the boss's slime in the air, or where one has just landed. */
 export interface FoodView {
   id: number;
-  kind: 'pie' | 'plate';
+  kind: 'pie' | 'plate' | 'goo';
   x: number;
   z: number;
   down: boolean;
+}
+
+/** Furniture falling out of the sky onto a spot, `falls` seconds from now. 0 once it's landed. */
+export interface DropView {
+  id: number;
+  kind: DropKind;
+  x: number;
+  z: number;
+  falls: number;
 }
 
 /** A lamp, chair or plant. One that's a ghost pretending looks a little odd. */
@@ -133,8 +147,14 @@ export interface State {
   players: PlayerView[];
   ghosts: GhostView[];
   traps: TrapView[];
-  /** The pies and plates in the air, or just landed. */
+  /** The pies, plates and slime in the air, or just landed. */
   food: FoodView[];
+  drops: DropView[];
+  /**
+   * The boss, once he's up: how long before he gets up again if he's worn out (else 0), and whether he's been
+   * caught, half in each trap. Where he is and how worn out he is are in `ghosts`, like anyone else's.
+   */
+  boss: { daze: number; caught: boolean } | null;
   /** The lamps, chairs and plants standing about. */
   props: PropView[];
   /** Hiding places (by their number in `places`) shaking because a beam is flushing a ghost out of it. */
@@ -167,6 +187,12 @@ export interface State {
   /** Splitters burst, and pretenders found out. */
   bursts: number;
   reveals: number;
+  /** The boss banging on the roof, being worn out, and getting up again without being caught. */
+  slams: number;
+  dazes: number;
+  recoveries: number;
+  /** One for everybody, once the game is over. */
+  awards: Award[];
   /** The crew won. Only means something once the game is over. */
   won: boolean;
 }

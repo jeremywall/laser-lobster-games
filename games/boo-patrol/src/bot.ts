@@ -1,11 +1,11 @@
-import { isOut } from './ghosts.ts';
+import { isLoose, isOut } from './ghosts.ts';
 import type { Ghost } from './ghosts.ts';
 import { angleTo, crossing, middle, van } from './hotel.ts';
 import type { Room } from './hotel.ts';
 import { scanFrom } from './match.ts';
 import type { Match, Person, Trap } from './match.ts';
 import { Way } from './paths.ts';
-import { FLUSH_SECONDS } from './tuning.ts';
+import { BOSS_REACH, DROP_HIT, FLUSH_SECONDS } from './tuning.ts';
 
 /**
  * Bot crewmates. They play through the same `steer` and `use` a browser sends, and only know what a
@@ -49,6 +49,11 @@ const EXPEL_WITHIN = 22;
 /** It sidesteps food this close that would pass within this much of it. */
 const DUCK_WITHIN = 6;
 const DUCK_WIDE = 1.1;
+/** How often it gets out from under falling furniture. The rest of the time it doesn't look up. */
+const LOOK_UP_CHANCE = 0.7;
+/** How far from the boss a bot stands to beam him, and where it puts the traps down for him: the middle of the roof. */
+const BOSS_FROM = 7;
+const BOSS_SPOT = { x: 6, z: 6 };
 /** A look round before trying each hiding place, and how long before trying the same one again. */
 const PONDER: [number, number] = [0.6, 2];
 const TRIED_FOR = 14;
@@ -61,6 +66,12 @@ const farFrom = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const towards = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, b.z - a.z);
 const inSight = (m: Match, a: Spot, b: Spot) => !m.floor.wallBetween(a.x, a.z, b.x, b.z);
 const heart = (r: Room) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
+
+/** Where a trap for the boss should go: by the other one, if that's on the roof already. */
+function bossSpot(m: Match, trap: Trap): Spot {
+  const other = m.traps.find((t) => t !== trap)!;
+  return other.carrier === null && m.floor.roomAt(other.x, other.z).id === 'roof' ? other : BOSS_SPOT;
+}
 
 export class Bot {
   readonly id: string;
@@ -92,6 +103,9 @@ export class Bot {
   /** The same for food flying at it. */
   private ducking: number | null = null;
   private ducks = false;
+  /** And for furniture falling on it. */
+  private under: number | null = null;
+  private looksUp = false;
   private stuckFor = 0;
   private last: Spot = { x: 0, z: 0 };
   private unstickUntil = 0;
@@ -110,7 +124,7 @@ export class Bot {
     this.aim = p.aim;
     // Possessed, it holds still, so someone can get to it with the hair dryer.
     if (p.possessed !== null) return m.steer(this.id, 0, 0, this.aim, false, 0);
-    if (this.dodge(m, p) || this.duck(m, p)) return;
+    if (this.dodge(m, p) || this.duck(m, p) || this.lookOut(m, p)) return;
     const carried = m.carriedBy(p);
     if (carried) return this.carry(m, p, carried, crew);
     if (this.cleanSomeone(m, p)) return;
@@ -124,7 +138,7 @@ export class Bot {
 
   private startOver(round: string): void {
     this.round = round;
-    this.checking = this.room = this.noticeAt = this.swooper = this.ducking = null;
+    this.checking = this.room = this.noticeAt = this.swooper = this.ducking = this.under = null;
     this.tried.clear();
     this.visited.clear();
     this.jobKey = '';
@@ -174,6 +188,22 @@ export class Bot {
     return false;
   }
 
+  /** Gets out from under falling furniture, if it looks up. */
+  private lookOut(m: Match, p: Person): boolean {
+    const drop = m.drops.find((d) => !d.down && farFrom(d, p) < DROP_HIT + 0.3);
+    if (!drop) return false;
+    if (this.under !== drop.id) {
+      this.under = drop.id;
+      this.looksUp = this.random() < LOOK_UP_CHANCE;
+      this.side = this.random() < 0.5 ? -1 : 1;
+    }
+    if (!this.looksUp) return false;
+    // It lands right on top of you, so any way will do.
+    const angle = farFrom(drop, p) > 0.2 ? towards(drop, p) : this.aim + (Math.PI / 2) * this.side;
+    m.steer(this.id, Math.sin(angle), Math.cos(angle), this.aim, p.lock !== null, 0);
+    return true;
+  }
+
   /** Blows off slime, or blows out a possessor, which is worth letting go of a ghost for. */
   private cleanSomeone(m: Match, p: Person): boolean {
     const busy = p.lock !== null && m.holding(p.lock).length === 1;
@@ -211,6 +241,7 @@ export class Bot {
 
   /** What most needs doing with a trap, whoever does it. */
   private nextJob(m: Match): Job | null {
+    if (m.boss) return this.bossJob(m);
     const loose = m.traps.filter((t) => t.carrier === null && !t.slide[0] && !t.slide[1]);
     const held = m.ghosts.filter((g) => m.holding(g).length > 0);
     const near = (t: Trap) => held.some((g) => farFrom(g, t) < 9 && inSight(m, g, t));
@@ -227,9 +258,30 @@ export class Bot {
     return fetch ? { trap: fetch, does: fetch.state === 'closed' && !fetch.home ? 'open' : 'pickUp' } : null;
   }
 
+  /** The boss takes both traps, open and side by side. Once he's in them, they both go to the van. */
+  private bossJob(m: Match): Job | null {
+    const idle = m.traps.filter((t) => t.carrier === null && !t.slide[0] && !t.slide[1]);
+    const full = idle.find((t) => t.ghosts.length > 0);
+    if (full) return { trap: full, does: 'pickUp' };
+    if (!isLoose(m.boss!)) return null;
+    for (const trap of idle) {
+      if (farFrom(trap, bossSpot(m, trap)) > BOSS_REACH * 1.5) return { trap, does: trap.state === 'closed' && !trap.home ? 'open' : 'pickUp' };
+      if (trap.state === 'closed') return { trap, does: 'open' };
+    }
+    return null;
+  }
+
   /** Off to the van with a ghost, or to a ghost with an empty trap. */
   private carry(m: Match, p: Person, trap: Trap, crew: readonly Bot[]): void {
     if (trap.ghosts.length > 0) return this.go(m, p, { x: van.x1 + 1, z: (van.z0 + van.z1) / 2 }, 1.2, () => this.press(m));
+    if (m.boss) {
+      const spot = bossSpot(m, trap);
+      return this.go(m, p, spot, 4.4, () => {
+        const left = this.turn(towards(p, spot));
+        m.steer(this.id, 0, 0, this.aim, false, 0);
+        if (left < 0.2) this.press(m);
+      }, true);
+    }
     const nearest = (list: Ghost[]) => list.sort((a, b) => farFrom(a, p) - farFrom(b, p))[0];
     const ghost = nearest(m.ghosts.filter((g) => m.holding(g).length > 0)) ?? nearest(m.ghosts.filter(isOut));
     if (!ghost) return this.search(m, p, crew);
@@ -245,6 +297,7 @@ export class Bot {
   /** Which ghost to beam: one a teammate is struggling with first, then whichever is closest. */
   private pick(m: Match, p: Person): Ghost | null {
     if (p.lock) return p.lock;
+    if (m.boss) return isOut(m.boss) ? m.boss : null;
     let best: Ghost | null = null;
     let bestCost = Infinity;
     for (const g of m.ghosts) {
@@ -273,7 +326,7 @@ export class Bot {
     const canBeam = !p.hot && !this.cooling && !m.isSlimed(p) && m.now >= this.offUntil;
     if (!p.lock) {
       this.coolHead = this.random() < COOL_HEAD_CHANCE;
-      return this.go(m, p, g, BEAM_FROM, () => {
+      return this.go(m, p, g, g.kind === 'boss' ? BOSS_FROM : BEAM_FROM, () => {
         this.turn(towards(p, g));
         const crossed = this.wouldCross(m, p, g);
         // Get round to where the beam won't cross anyone's before turning it on.
@@ -288,6 +341,7 @@ export class Bot {
       return m.steer(this.id, 0, 0, this.aim, false, 0);
     }
     const helpers = m.holding(g).filter((o) => o !== p);
+    if (g.kind === 'boss') return this.holdBoss(m, p, g);
     const trap = helpers.length > 0 || g.sleepy
       ? m.traps.filter((t) => t.state === 'open' && farFrom(t, g) < 10 && inSight(m, t, p)).sort((a, b) => farFrom(a, g) - farFrom(b, g))[0]
       : undefined;
@@ -303,6 +357,16 @@ export class Bot {
     const to = leader ? { x: leader.x + Math.sin(leader.aim) * 3.5, z: leader.z + Math.cos(leader.aim) * 3.5 } : g;
     this.turn(towards(p, farFrom(to, p) > 1 ? to : g));
     this.walk(m, p, towards(p, g), farFrom(g, p) > 6 ? PACE : 0, true);
+  }
+
+  /** Keeps its beam on the boss, and drags him between the traps once he's worn out and they're both open. */
+  private holdBoss(m: Match, p: Person, g: Ghost): void {
+    const [a, b] = m.traps;
+    const ready = g.sleepy && a?.state === 'open' && b?.state === 'open';
+    const to = ready ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : g;
+    this.turn(towards(p, to));
+    const far = farFrom(to, p);
+    this.walk(m, p, towards(p, to), ready ? (far > 3.8 ? PACE : far < 2.8 ? -PACE : 0) : far > 8.5 ? PACE : 0, true);
   }
 
   // --- Not crossing beams ---

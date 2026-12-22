@@ -10,33 +10,46 @@ export const TICK_MS = 50;
 export type Difficulty = 'normal' | 'easy';
 type ByCrew = [number, number, number, number];
 /** How many ghosts there are on each floor, for a crew of 1, 2, 3 and 4. A splitter counts as the three it bursts into. */
-export const GHOSTS: Record<Difficulty, [ByCrew, ByCrew]> = {
-  normal: [[4, 7, 8, 9], [5, 8, 9, 10]],
-  easy: [[3, 5, 6, 7], [4, 6, 7, 8]],
+export const GHOSTS: Record<Difficulty, [ByCrew, ByCrew, ByCrew]> = {
+  normal: [[4, 7, 8, 9], [5, 8, 9, 10], [2, 4, 5, 6]],
+  easy: [[3, 5, 6, 7], [4, 6, 7, 8], [1, 3, 4, 5]],
 };
 /**
- * What kinds of ghost there are. `basic` is the one the first floor is full of, and `little` is what a
- * splitter bursts into.
+ * What kinds of ghost there are. `basic` is the one the first floor is full of, `little` is what a
+ * splitter bursts into, and `boss` is Old Grumblewick, who turns up once the third floor's ghosts are in the van.
  */
-export type GhostKind = 'basic' | 'thrower' | 'pretender' | 'possessor' | 'splitter' | 'little';
+export type GhostKind = 'basic' | 'thrower' | 'pretender' | 'possessor' | 'splitter' | 'little' | 'boss';
 type KindsByCrew = [GhostKind[], GhostKind[], GhostKind[], GhostKind[]];
 /** Which of each floor's ghosts aren't basic ones. A possessor or a splitter would be no fun with nobody there to help. */
-export const SPECIALS: Record<Difficulty, [KindsByCrew, KindsByCrew]> = {
+export const SPECIALS: Record<Difficulty, [KindsByCrew, KindsByCrew, KindsByCrew]> = {
   normal: [[[], [], [], []], [
     ['thrower', 'pretender'],
     ['thrower', 'pretender', 'possessor', 'splitter'],
     ['thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
     ['thrower', 'thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
+  ], [
+    ['pretender'],
+    ['pretender', 'possessor'],
+    ['pretender', 'possessor', 'splitter'],
+    ['pretender', 'possessor', 'splitter'],
   ]],
   easy: [[[], [], [], []], [
     ['thrower', 'pretender'],
     ['thrower', 'pretender', 'possessor', 'splitter'],
     ['thrower', 'pretender', 'possessor', 'splitter'],
     ['thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
+  ], [
+    ['pretender'],
+    ['pretender', 'possessor'],
+    ['pretender', 'possessor'],
+    ['pretender', 'possessor'],
   ]],
 };
-/** How fast the fright meter (0 to 100) rises while any ghost is loose, a second, on each floor. The second takes longer to search. */
-export const FRIGHT_RATE: Record<Difficulty, [number, number]> = { normal: [0.55, 0.5], easy: [0.38, 0.35] };
+/**
+ * How fast the fright meter (0 to 100) rises while any ghost is loose, a second, on each floor. The second takes longer to
+ * search. The boss has a rate of his own, below.
+ */
+export const FRIGHT_RATE: Record<Difficulty, [number, number, number]> = { normal: [0.55, 0.5, 0.5], easy: [0.38, 0.35, 0.35] };
 /** Banking every ghost would take this much off the fright meter in all, shared between them. */
 export const BANK_RELIEF = 45;
 /** How long a ghost puffs itself up before it swoops: your time to dodge. */
@@ -50,8 +63,8 @@ export const READY_SECONDS = 6;
 export const ROUNDS = GHOSTS.normal.length;
 /** After losing a round, before the crew's one more try. */
 export const LOST_SECONDS = 7;
-/** The result, at the end. */
-export const OVER_SECONDS = 10;
+/** The result and everyone's award, at the end. */
+export const OVER_SECONDS = 16;
 /** Losing this many rounds ends the game: one can be tried again. */
 export const LOSSES = 2;
 /** The pay and the vote for an upgrade, between rounds. */
@@ -186,9 +199,55 @@ export const BURST_SECONDS = 4;
 export const BURST_REACH = 2;
 export const LITTLE_ONES = 3;
 /** How fast each kind moves by itself, as a share of a basic ghost's speed. */
-export const KIND_SPEED: Record<GhostKind, number> = { basic: 1, thrower: 1.1, pretender: 1.1, possessor: 1.05, splitter: 0.75, little: 1.3 };
+export const KIND_SPEED: Record<GhostKind, number> = { basic: 1, thrower: 1.1, pretender: 1.1, possessor: 1.05, splitter: 0.75, little: 1.3, boss: 1 };
 /** The little ones tire this many times faster. */
 export const LITTLE_TIRES = 2;
+
+// --- The boss: Old Grumblewick ---
+
+/** He takes this long to get up, with a warning, before anything happens. */
+export const WAKE_SECONDS = 5;
+/** The fright meter comes down to this as he does, if it was higher, so nobody meets him with the hotel nearly lost. */
+export const BOSS_CALM = 20;
+/** And then rises this fast, a second, until he's caught. */
+export const BOSS_FRIGHT: Record<Difficulty, number> = { normal: 0.4, easy: 0.28 };
+/** How many seconds of beam wear him out, added up over everyone's, for a crew of 1, 2, 3 and 4. */
+export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [15, 36, 56, 74], easy: [10, 25, 39, 52] };
+export const BOSS_SPEED = 1.7;
+/** Held by a beam, he moves at this share of that. */
+export const BOSS_HELD = 0.45;
+/** He does something nasty again after somewhere between these, this many times sooner once he's half worn out, and later for one person alone. */
+export const BOSS_EVERY: [number, number] = [2.2, 3.8];
+export const BOSS_CROSS = 0.72;
+export const BOSS_ALONE = 1.3;
+/** He puffs up this long before he spits slime. */
+export const SPIT_WARNING: Record<Difficulty, number> = { normal: 1, easy: 1.4 };
+/** Three blobs at whoever's closest, this far apart (in radians), and one at everyone else he can see within SPIT_SIGHT. */
+export const SPIT_SPREAD = 0.42;
+export const SPIT_SIGHT = 15;
+export const GOO_SPEED = 7.5;
+export const GOO_SECONDS = 2;
+/** He raises his arms this long before he bangs on the roof and furniture falls out of the sky. */
+export const SLAM_WARNING = 0.8;
+/** Its shadow shows where, for this long. */
+export const DROP_SECONDS: Record<Difficulty, number> = { normal: 1.5, easy: 2 };
+/** One piece for everyone on the roof, and this many more. */
+export const DROP_EXTRAS = 2;
+export const DROP_HIT = 1.3;
+/** A piece that hits you knocks you away this fast. */
+export const DROP_BUMP = 7;
+/** What each hit, from slime or furniture, adds to the fright meter, for a crew of 1, 2, 3 and 4: he aims at everyone at once. */
+export const HIT_SCARE: ByCrew = [3.5, 2.5, 1.9, 1.4];
+/** Worn out, he sits down in a daze for this long, for a crew of 1, 2, 3 and 4 (and EASY_DAZE more on Easy). */
+export const DAZE_SECONDS: ByCrew = [40, 32, 28, 28];
+export const EASY_DAZE = 10;
+/** If nobody catches him in time, he gets up this worn out, and adds this to the fright meter. */
+export const DAZE_KEEPS = 0.55;
+export const DAZE_SCARE = 5;
+/** He's heavy: beams drag him at this share of the speed of another ghost. */
+export const BOSS_HEAVY = 0.75;
+/** It takes both traps, open and this close to him at once. */
+export const BOSS_REACH = 3;
 
 // --- Crossed beams ---
 
@@ -219,6 +278,8 @@ export const RAID_SECONDS = 3;
 
 /** Pay for each ghost in the van. */
 export const GHOST_PAY = 100;
+/** And for the boss. */
+export const BOSS_PAY = 500;
 export type Fragile = 'plates' | 'vase' | 'lamp' | 'chandelier';
 /** What each thing takes out of the pay, and adds to the fright meter, when it breaks. */
 export const FRAGILE: Record<Fragile, { cost: number; scare: number }> = {

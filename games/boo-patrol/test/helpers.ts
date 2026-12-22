@@ -1,7 +1,7 @@
 import type { Bot } from '../src/bot.ts';
 import { angleTo, middle, van } from '../src/hotel.ts';
 import type { Match, Person, Trap } from '../src/match.ts';
-import { isOut } from '../src/ghosts.ts';
+import { isLoose, isOut } from '../src/ghosts.ts';
 import type { Ghost } from '../src/ghosts.ts';
 import { Way } from '../src/paths.ts';
 
@@ -51,6 +51,7 @@ export class Kid {
     const p = m.find(this.id);
     if (p && m.phase === 'vote') m.vote(this.id, 0);
     if (!p || m.phase !== 'play') return;
+    if (m.boss) return this.fightBoss(m, p);
     const trap = m.traps[this.team]!;
     const carried = m.carriedBy(p);
     const friend = m.players.find((o) => o !== p && (m.isSlimed(o) || o.possessed !== null) && Math.hypot(o.x - p.x, o.z - p.z) < 2.2);
@@ -86,6 +87,45 @@ export class Kid {
       if (trap.state === 'open' && !placed) return this.go(m, p, trap, 1.4, () => this.use(m, p.aim));
     }
     this.hunt(m, p, ghost, trap.state === 'open' ? trap : null);
+  }
+
+  /**
+   * The first kid sees to the traps, with the second one to help if there's a crew. Everyone else beams the boss. Once he's worn
+   * out they all drag him over the traps, and then the traps go to the van.
+   */
+  private fightBoss(m: Match, p: Person): void {
+    const boss = m.boss!;
+    const mine = m.traps.find((t) => t.carrier === p.id);
+    const van_ = { x: van.x1 + 1, z: (van.z0 + van.z1) / 2 };
+    const helper = this.leads && (this.team === 0 || m.players.length > 3);
+    const seconds = m.players.length > 1 ? [m.traps[this.team]!] : m.traps;
+    const jobs = helper || !isLoose(boss) ? (m.players.filter((o) => !o.bot).length <= 3 ? m.traps : seconds) : [];
+    const spot = (t: Trap) => {
+      const other = m.traps.find((o) => o !== t)!;
+      return other.carrier === null && m.floor.roomAt(other.x, other.z).id === 'roof' ? other : { x: 6, z: 6 };
+    };
+    if (mine) {
+      if (mine.ghosts.length > 0) return this.go(m, p, van_, 1.2, () => this.use(m, p.aim));
+      const to = spot(mine);
+      return this.go(m, p, to, 4.4, () => {
+        const left = this.turn(p, Math.atan2(to.x - p.x, to.z - p.z));
+        m.steer(this.id, 0, 0, this.aim, false, 0);
+        if (left < 0.2) this.use(m, this.aim);
+      }, true);
+    }
+    const job = jobs.find((t) => t.carrier === null && (isLoose(boss)
+      ? t.state === 'closed' || Math.hypot(t.x - spot(t).x, t.z - spot(t).z) > 4.5
+      : t.ghosts.length > 0));
+    if (job) return this.go(m, p, job, 1.4, () => this.use(m, p.aim));
+    if (!isOut(boss)) return this.stay(m, p);
+    const ready = boss.sleepy && m.traps.every((t) => t.state === 'open');
+    if (!p.lock || !ready) return this.hunt(m, p, boss, null);
+    const to = { x: (m.traps[0]!.x + m.traps[1]!.x) / 2, z: (m.traps[0]!.z + m.traps[1]!.z) / 2 };
+    const way = Math.atan2(to.x - p.x, to.z - p.z);
+    this.turn(p, way);
+    const far = Math.hypot(to.x - p.x, to.z - p.z);
+    const step = far > 3.8 ? 1 : far < 2.8 ? -1 : 0;
+    m.steer(this.id, Math.sin(way) * step, Math.cos(way) * step, this.aim, true, 0);
   }
 
   private pick(m: Match, p: Person, trap: Trap): Ghost | null {
