@@ -287,7 +287,7 @@ test('losing to the boss uses up the retry, which starts the third floor again, 
   assert.deepEqual(m.awards, []);
   m.fright = 100;
   m.tick();
-  assert.equal(m.phase, 'lost');
+  assert.equal(m.view('a').phase, 'lost');
   assert.deepEqual(m.awards, [], 'awards wait for the end');
   run(m, LOST_SECONDS + 0.1);
   assert.equal(m.round, ROUNDS);

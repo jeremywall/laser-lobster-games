@@ -7,7 +7,9 @@ export type Cue =
   | 'pickUp' | 'slide' | 'open' | 'snap' | 'raid' | 'breakout' | 'bank' | 'smash' | 'crash' | 'vote' | 'pay' | 'upgrade'
   | 'win' | 'lose' | 'retry'
   // What the second floor's ghosts get up to.
-  | 'load' | 'throw' | 'splat' | 'boo' | 'possess' | 'unpossess' | 'burst';
+  | 'load' | 'throw' | 'splat' | 'boo' | 'possess' | 'unpossess' | 'burst'
+  // The boss, and then the awards.
+  | 'rumble' | 'spit' | 'stomp' | 'thud' | 'bonk' | 'daze' | 'recover' | 'gulped' | 'award';
 
 /** Compares two updates and works out what just happened, for the player `me`. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -37,14 +39,21 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.reveals > before.reveals) cues.add('boo');
   for (const f of after.food) {
     const old = before.food.find((o) => o.id === f.id);
-    if (!old) cues.add('throw');
-    if (f.down && !old?.down && f.kind === 'pie') cues.add('splat');
+    if (!old) cues.add(f.kind === 'goo' ? 'spit' : 'throw');
+    if (f.down && !old?.down && f.kind !== 'plate') cues.add('splat');
   }
+  if (after.boss && !before.boss) cues.add('rumble');
+  if (after.boss?.caught && !before.boss?.caught) cues.add('gulped');
+  if (after.slams > before.slams) cues.add('stomp');
+  if (after.dazes > before.dazes) cues.add('daze');
+  if (after.recoveries > before.recoveries) cues.add('recover');
+  for (const d of after.drops) if (d.falls === 0 && before.drops.some((o) => o.id === d.id && o.falls > 0)) cues.add('thud');
   for (const p of after.players) {
     const old = before.players.find((q) => q.id === p.id);
     if (!old) continue;
     if (p.slimes > old.slimes) cues.add('slime');
     if (p.shrugs > old.shrugs) cues.add('shrug');
+    if (p.bonks > old.bonks) cues.add('bonk');
     if (p.cleans > old.cleans) cues.add('clean');
     if (p.possessed > 0 && old.possessed === 0) cues.add('possess');
     if (p.possessed === 0 && old.possessed > 0 && p.cleans === old.cleans) cues.add('unpossess');

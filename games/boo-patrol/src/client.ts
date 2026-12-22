@@ -1,22 +1,29 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
+import { describe } from './awards.ts';
+import { BOSS_NAME } from './boss.ts';
+import { createBoss, createDrop } from './boss-model.ts';
 import { createControls } from './controls.ts';
 import type { Press } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import type { Cue } from './cues.ts';
 import { floorOf } from './floors.ts';
 import { lookTurn } from './gamepad.ts';
-import { angleTo, clamp, middle, van } from './hotel.ts';
+import { angleTo, clamp, middle, nearness, van } from './hotel.ts';
 import { createBeam, createBlast, createFood, createFragile, createGhost, createKid, createLabel, createSparks, createTrap } from './models.ts';
+import type { GhostModel } from './models.ts';
+import { createMusic } from './music.ts';
+import type { Tune } from './music.ts';
 import { Self } from './self.ts';
 import type { Action, GhostView, PlayerView, State, TrapView } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
-import { COOL_SECONDS, FRAGILE, GHOST_PAY, HEAT_WARNING, OFFERS, PLATE, TICK_MS } from './tuning.ts';
+import { BOSS_PAY, BOSS_REACH, CATCH_REACH, COOL_SECONDS, DROP_HIT, FRAGILE, GHOST_PAY, HEAT_WARNING, OFFERS, PLATE, TICK_MS } from './tuning.ts';
 import type { Fragile, GhostKind } from './tuning.ts';
 import { nameOfUpgrade, UPGRADES, whatItDoes } from './upgrades.ts';
 import { whatUse } from './use.ts';
 import type { Use } from './use.ts';
+import { createVoices, linesFor } from './voices.ts';
 import { createWorld, disposeAll, NIGHT } from './world.ts';
 
 /** Everything but you is drawn slightly in the past, so there's always a next spot to glide to. */
@@ -47,6 +54,17 @@ const MEET: Partial<Record<GhostKind, string>> = {
   possessor: 'A possessor! Don’t let it jump into you',
   splitter: 'A splitter! It takes two beams',
 };
+/** Ghosts can be heard from this far off, and each has something to say after somewhere between these, in seconds. */
+const HEARD = 15;
+const CHATTER: [number, number] = [2.2, 5.5];
+/** A badge points to the boss from further off than this. */
+const BOSS_FAR = 13;
+/** When the first award appears on the board, and how long between them. */
+const AWARDS_AT = 2200;
+const AWARD_EVERY = 800;
+/** How far the camera shakes when the boss bangs on the roof, in meters, and how quickly it settles. */
+const SHAKE = 0.22;
+const SETTLE = 5;
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -132,7 +150,11 @@ export const game: ClientGame<State, Action> = {
     scene.fog = new THREE.Fog(NIGHT, 26, 75);
     const camera = new THREE.PerspectiveCamera(62, 1, 0.2, 260);
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, p.id === me, scene)]));
-    const ghosts = new Map<number, { kind: GhostKind; model: ReturnType<typeof createGhost> }>();
+    const ghosts = new Map<number, { kind: GhostKind; model: GhostModel }>();
+    /** The furniture falling out of the sky, and when each piece landed, on our clock. */
+    const drops = new Map<number, { model: ReturnType<typeof createDrop>; landed: number | null }>();
+    /** When the boss went into the traps, on our clock. */
+    let gulpedAt = -Infinity;
     /** Pies and plates, and when each landed, on our clock. */
     const food = new Map<number, { model: ReturnType<typeof createFood>; landed: number | null }>();
     const traps = [0, 1].map((id) => {
@@ -162,8 +184,9 @@ export const game: ClientGame<State, Action> = {
     /** Up to another floor: out with the old one, and its ghosts. */
     function moveTo(round: number) {
       discard(world.group);
-      for (const { model } of [...ghosts.values(), ...food.values()]) discard(model.group);
+      for (const { model } of [...ghosts.values(), ...food.values(), ...drops.values()]) discard(model.group);
       ghosts.clear();
+      drops.clear();
       food.clear();
       brokenAt.clear();
       ({ world, breakables } = setUp(round));
@@ -215,6 +238,13 @@ export const game: ClientGame<State, Action> = {
     const money = el('bp-count bp-money', tally);
     const cost = el('bp-cost', tally);
     cost.hidden = true;
+    // The boss: how much fight he has left, or how long he'll be in a daze.
+    const bossBar = el('bp-boss', wrap);
+    bossBar.setAttribute('role', 'meter');
+    bossBar.setAttribute('aria-label', BOSS_NAME);
+    bossBar.hidden = true;
+    const bossFill = el('bp-boss-fill', bossBar);
+    const bossName = el('bp-boss-name', bossBar, 'span');
     const heatBar = el('bp-heat', wrap);
     heatBar.setAttribute('role', 'meter');
     heatBar.setAttribute('aria-label', 'Beam heat');
@@ -222,8 +252,8 @@ export const game: ClientGame<State, Action> = {
     const heatFill = el('bp-heat-fill', heatBar);
     const heatName = el('bp-heat-name', heatBar, 'span');
 
-    // The two traps, the van, and a teammate who's possessed.
-    const pointers = [0, 1, 2, 3].map(() => {
+    // The two traps, the van, a teammate who's possessed, and the boss.
+    const pointers = [0, 1, 2, 3, 4].map(() => {
       const node = el('bp-pointer', wrap);
       node.setAttribute('aria-hidden', 'true');
       node.hidden = true;
@@ -253,6 +283,7 @@ export const game: ClientGame<State, Action> = {
       return { node, emoji, name, what, voters };
     });
     const voteHelp = el('bp-vote-help', boardVote);
+    const boardAwards = el('bp-awards', board);
     const boardCrew = el('bp-board-crew', board);
 
     const bottom = el('bp-bottom', wrap);
@@ -284,7 +315,11 @@ export const game: ClientGame<State, Action> = {
 
     // --- What we know ---
 
-    const sounds = createSounds(audio());
+    const sound = audio();
+    const sounds = createSounds(sound);
+    const music = createMusic(sound);
+    const voices = createVoices(sound);
+    let chatterAt = 0;
     let latest: State | null = null;
     /** Recent states, oldest first, each at its time on the server's clock. */
     let history: { at: number; state: State }[] = [];
@@ -434,8 +469,30 @@ export const game: ClientGame<State, Action> = {
       eye.set(mix(shown.x, x, t), mix(headY, y, t), mix(shown.z, z, t));
       camera.position.copy(eye);
       camera.lookAt(shown.x, headY, shown.z);
+      jolt *= Math.exp(-SETTLE * dt);
+      if (jolt > 0.01) {
+        camera.position.x += Math.sin(now * 0.071) * SHAKE * jolt;
+        camera.position.y += Math.sin(now * 0.093) * SHAKE * jolt;
+      }
       camera.updateMatrixWorld();
       world.clearView(eye, shown);
+    }
+
+    /** How hard the camera is shaking, from 0 to 1. */
+    let jolt = 0;
+    const steady = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const shakeCamera = (much: number) => { if (!steady) jolt = Math.max(jolt, much); };
+
+    /** How loud something over there sounds from here, from 0 to 1. */
+    const loudness = (at: { x: number; z: number }) => clamp(1 - Math.hypot(at.x - shown.x, at.z - shown.z) / HEARD, 0, 1);
+    /** Every few seconds, the closest ghost has something to say. */
+    function chatter(state: State, now: number) {
+      if (state.phase !== 'play' || now < chatterAt) return;
+      chatterAt = now + (CHATTER[0] + Math.random() * (CHATTER[1] - CHATTER[0])) * 1000;
+      const [g] = [...state.ghosts].sort((a, b) => loudness(b) - loudness(a));
+      if (!g || g.mood === 'wake') return;
+      const line = g.sleepy ? 'snore' : g.beams > 0 ? 'strain' : Math.random() < 0.35 ? 'laugh' : 'idle';
+      voices.say(g.kind, line, 0.2 * loudness(g));
     }
 
     const onScreen = new THREE.Vector3();
@@ -522,7 +579,7 @@ export const game: ClientGame<State, Action> = {
         let shape = ghosts.get(g.id);
         if (shape?.kind !== g.kind) {
           if (shape) discard(shape.model.group);
-          shape = { kind: g.kind, model: createGhost(g.id, g.kind) };
+          shape = { kind: g.kind, model: g.kind === 'boss' ? createBoss() : createGhost(g.id, g.kind) };
           ghosts.set(g.id, shape);
           scene.add(shape.model.group);
         }
@@ -533,11 +590,19 @@ export const game: ClientGame<State, Action> = {
       }
       const heldId = me_.beam?.ghost ?? null;
       const heldGhost = heldId === null ? undefined : state.ghosts.find((g) => g.id === heldId);
-      const dragging = !!heldGhost && (heldGhost.beams >= 2 || heldGhost.sleepy);
+      const dragging = !!heldGhost && (heldGhost.sleepy || (heldGhost.beams >= 2 && heldGhost.kind !== 'boss'));
       moveCamera(dt, now, move[0] !== 0 || move[1] !== 0, beaming, dragging || heldId === null ? null : ghostSpots.get(heldId) ?? null);
-      for (const [id, { model }] of ghosts) {
+      for (const [id, { kind, model }] of ghosts) {
         const g = moment.b.ghosts.find((o) => o.id === id);
         model.group.visible = !!g;
+        model.group.scale.setScalar(1);
+        // Into the lunchboxes he goes, spinning like water down a drain.
+        const gulp = (now - gulpedAt) / 900;
+        if (kind === 'boss' && !g && gulp < 1) {
+          model.group.visible = true;
+          model.group.rotation.y += dt * (8 + gulp * 26);
+          model.group.scale.set(1 - gulp, 1 - gulp * gulp, 1 - gulp);
+        }
         if (g) model.pose({ mood: g.mood, beams: g.beams, tired: g.tired, sleepy: g.sleepy, food: g.food, time }, camera);
       }
 
@@ -551,6 +616,9 @@ export const game: ClientGame<State, Action> = {
         if (f.down && item.landed === null) item.landed = now;
         const at = glide(moment.a.food.find((o) => o.id === f.id) ?? f, f, moment.t);
         item.model.group.position.set(at.x, 0, at.z);
+        // Slime trails its drips behind it.
+        const before = moment.a.food.find((o) => o.id === f.id);
+        if (f.kind === 'goo' && before && !f.down) item.model.group.rotation.y = Math.atan2(f.x - before.x, f.z - before.z);
       }
       for (const [id, item] of food) {
         const flying = moment.b.food.some((f) => f.id === id);
@@ -558,6 +626,26 @@ export const game: ClientGame<State, Action> = {
         if (there && (flying || item.landed !== null)) continue;
         discard(item.model.group);
         food.delete(id);
+      }
+
+      for (const d of moment.b.drops) {
+        let item = drops.get(d.id);
+        if (!item) {
+          item = { model: createDrop(d.kind), landed: null };
+          item.model.group.position.set(d.x, 0, d.z);
+          drops.set(d.id, item);
+          scene.add(item.model.group);
+        }
+        if (d.falls === 0 && item.landed === null) item.landed = now;
+        const old = moment.a.drops.find((o) => o.id === d.id) ?? d;
+        item.model.show(Math.max(0, mix(old.falls, d.falls, moment.t)), item.landed === null ? null : (now - item.landed) / 1000, time);
+      }
+      for (const [id, item] of drops) {
+        if (moment.b.drops.some((d) => d.id === id)) continue;
+        // Its bits lie about for a moment after the server's forgotten it.
+        if (item.landed !== null && item.model.show(0, (now - item.landed) / 1000, time)) continue;
+        discard(item.model.group);
+        drops.delete(id);
       }
 
       for (const [id, actor] of actors) {
@@ -583,7 +671,7 @@ export const game: ClientGame<State, Action> = {
         from.set(at.x + sin * 0.8 - cos * 0.27, 1.14, at.z + cos * 0.8 + sin * 0.27);
         // Our own beam goes where we point right now; a friend's where the server says.
         const end = ghost ?? (id === me ? world.floor.shine(at.x, at.z, view.yaw, state.props) : beam);
-        to.set(end.x, ghost ? 1.2 : 0.8, end.z);
+        to.set(end.x, ghost ? (beam.ghost !== null && ghosts.get(beam.ghost)?.kind === 'boss' ? 2.1 : 1.2) : 0.8, end.z);
         actor.beam.show(from, to, camera, time, !!ghost);
       }
 
@@ -600,11 +688,12 @@ export const game: ClientGame<State, Action> = {
           const at = glide(a, b, moment.t);
           model.group.position.set(at.x, 0, at.z);
         }
-        model.pose({ state: t.state, ghosts: t.ghosts, room: t.room, raided: t.raid !== null, carried: !!carrier, time });
+        model.pose({ state: t.state, ghosts: t.ghosts, room: t.room, raided: t.raid !== null, carried: !!carrier, reach: state.boss && !state.boss.caught ? BOSS_REACH / CATCH_REACH : 1, time });
       }
 
       world.setOut(state.props, time, camera.position);
       world.shake(state.shaking, time);
+      world.flicker(Math.max(state.fright / 100, state.boss && !state.boss.caught ? 0.55 : 0), time);
       const { fragiles } = world.floor;
       breakables.forEach((model, i) => {
         const at = brokenAt.get(i);
@@ -626,8 +715,14 @@ export const game: ClientGame<State, Action> = {
 
       const heat = Math.max(0, ...state.sparks.map((s) => s.heat));
       const others = state.players.filter((p) => p.id !== me && p.beam).length;
+      // How close our beam is to crossing someone's. Two on one ghost are meant to meet.
+      const my = me_.beam;
+      const near = my && beaming ? Math.max(0, ...state.players.map((p) => (
+        p.id === me || !p.beam || (my.ghost !== null && p.beam.ghost === my.ghost) ? 0 : nearness(shown, my, p, p.beam)))) : 0;
+      music.update(tuneFor(state), state.boss ? state.ghosts.find((g) => g.kind === 'boss')?.tired ?? 0 : state.fright / 100);
+      chatter(state, now);
       sounds.update(state.phase === 'play', {
-        hum: (beaming ? 0.75 : 0) + others * 0.2, strain: beaming && heldGhost ? 0.35 + heldGhost.tired * 0.65 : 0, sparks: heat, scan: state.scan, heat: beaming ? me_.heat : 0,
+        hum: (beaming ? 0.75 : 0) + others * 0.2, strain: beaming && heldGhost ? 0.35 + heldGhost.tired * 0.65 : 0, sparks: heat, near, scan: state.scan, heat: beaming ? me_.heat : 0,
       });
 
       // What the Use button does here.
@@ -637,6 +732,7 @@ export const game: ClientGame<State, Action> = {
         state.traps,
       );
       showHeat(state, me_);
+      showBoss(state);
       if (now > costEnds) cost.hidden = true;
       showPointers(state, me_, spots);
       showButtons(state, me_, heldGhost, heat);
@@ -653,6 +749,13 @@ export const game: ClientGame<State, Action> = {
       camera.updateProjectionMatrix();
     });
     resizer.observe(wrap);
+
+    /** Sneaky music while there are ghosts about, and the boss's own. Quiet once he's caught, for the jingles and the walk to the van. */
+    function tuneFor({ phase, boss }: State): Tune | null {
+      if (phase !== 'play' && phase !== 'ready') return null;
+      if (!boss) return 'sneak';
+      return boss.caught ? null : boss.daze > 0 ? 'daze' : 'boss';
+    }
 
     // --- Words ---
 
@@ -684,6 +787,22 @@ export const game: ClientGame<State, Action> = {
       heatBar.classList.toggle('is-warm', warm);
       setText(heatName, me_.hot ? `Too hot! ${coolIn(me_)}` : warm ? 'Getting hot!' : me_.beam ? 'Heat' : 'Cooling');
     }
+    /** The boss's bar empties as he's worn out, and then counts down his daze. */
+    function showBoss(state: State) {
+      const boss = state.ghosts.find((g) => g.kind === 'boss');
+      bossBar.hidden = state.phase !== 'play' || !boss || !state.boss;
+      if (bossBar.hidden || !boss || !state.boss) return;
+      const { daze } = state.boss;
+      if (daze > dazeFrom) dazeFrom = daze;
+      if (daze === 0) dazeFrom = 0;
+      const left = daze > 0 ? daze / dazeFrom : 1 - boss.tired;
+      bossFill.style.width = `${left * 100}%`;
+      bossBar.setAttribute('aria-valuenow', String(Math.round(left * 100)));
+      bossBar.classList.toggle('is-dazed', daze > 0);
+      setText(bossName, daze > 0 ? `Worn out! He gets up in ${Math.ceil(daze)}` : BOSS_NAME);
+    }
+    let dazeFrom = 0;
+
     /** Whole seconds until an overheated beam works again. */
     const coolIn = (p: PlayerView) => Math.max(1, Math.ceil(p.heat * COOL_SECONDS));
 
@@ -697,6 +816,8 @@ export const game: ClientGame<State, Action> = {
       point(pointers[2]!, playing && full ? middle(van) : null, '🚐');
       const victim = state.players.find((p) => p.id !== me && p.possessed > 0);
       point(pointers[3]!, playing && victim ? spots.get(victim.id) ?? null : null, '😈', true);
+      const boss = playing ? state.ghosts.find((g) => g.kind === 'boss') : undefined;
+      point(pointers[4]!, boss && Math.hypot(boss.x - shown.x, boss.z - shown.z) > BOSS_FAR ? boss : null, boss?.sleepy ? '💤' : '😡', !boss?.sleepy);
     }
 
     function showButtons(state: State, me_: PlayerView, held: GhostView | undefined, heat: number) {
@@ -748,6 +869,15 @@ export const game: ClientGame<State, Action> = {
       const victim = state.players.find((p) => p.possessed > 0);
       if (victim && !carried) return `${nameOf(victim.id)} is possessed! Get close and blow the ghost out with your hair dryer.`;
       if (me_.slimed > 0 && !carried) return alone ? 'Slimed! No beam until it drips off.' : 'Slimed! No beam until a teammate blows it off, or it drips off.';
+      const falling = state.drops.some((d) => d.falls > 0 && Math.hypot(d.x - shown.x, d.z - shown.z) < DROP_HIT + 0.4);
+      if (falling) return 'Look out above! Get off that shadow!';
+      if (state.boss?.caught) {
+        if (use?.does === 'bank') return `${useKey} to put half of ${BOSS_NAME} in the van!`;
+        if (carried) return carried.ghosts > 0 ? 'Half of him’s in here! Carry it out to the 🚐 van.' : '';
+        const waiting = state.traps.find((t) => t.ghosts > 0 && t.carrier === null);
+        return waiting ? `Half of him’s in each trap! ${use?.does === 'pickUp' ? `${useKey} to pick it up.` : 'Bring them both to the van.'}` : 'Your crew has both halves of him. To the van!';
+      }
+      if (carried && state.boss) return `Take the trap up on the roof, and ${useKey[0]!.toLowerCase()}${useKey.slice(1)} to slide it by the other one. You’ll need both!`;
       if (carried && carried.ghosts > 0) {
         if (use?.does === 'bank') return `${useKey} to put ${carried.ghosts > 1 ? 'both ghosts' : 'the ghost'} in the van!`;
         return carried.ghosts < carried.room ? 'Got one! There’s room for another, or carry it out to the 🚐 van.' : `Got ${carried.ghosts > 1 ? 'two' : 'one'}! Carry ${carried.ghosts > 1 ? 'them' : 'it'} out to the 🚐 van.`;
@@ -759,6 +889,11 @@ export const game: ClientGame<State, Action> = {
       }
       if (held) {
         const open = state.traps.some((t) => t.state === 'open');
+        if (held.kind === 'boss') {
+          if (use?.does === 'open') return `${useKey} to open the trap!`;
+          if (!held.sleepy) return alone ? 'Wear him out! Let go to cool down, and keep moving.' : 'Wear him out together! Take turns to cool down, and keep moving.';
+          return state.traps.every((t) => t.state === 'open') ? 'Now drag him in between the two open traps!' : 'He’s worn out! Quick, open both traps close together.';
+        }
         if (held.kind === 'splitter') {
           return held.beams >= 2 ? 'Keep it up! It’s going to burst into three little ones.' : 'This big one needs two beams! Call a teammate over.';
         }
@@ -772,7 +907,15 @@ export const game: ClientGame<State, Action> = {
       if (use?.does === 'open') return `${useKey} to open the trap.`;
       if (use?.does === 'pickUp') {
         const t = state.traps[use.trap]!;
+        if (state.boss) return t.state === 'open' ? '' : `${useKey} to pick up the trap. It takes both of them, open on the roof, to catch him!`;
         return t.ghosts > 0 ? `${useKey} to pick up the full trap before another ghost opens it!` : t.home || state.seconds < 40 ? `${useKey} to pick up the trap.` : '';
+      }
+      if (state.boss) {
+        const ready = state.traps.filter((t) => t.state === 'open').length;
+        const { daze } = state.boss;
+        if (daze > 0) return ready === 2 ? `He’s worn out! ${beamKey} and drag him in between the two traps.` : `He’s worn out! Open both traps close together on the roof. ${2 - ready} to go!`;
+        if (state.ghosts.some((g) => g.kind === 'boss' && g.tired === 0)) return `${BOSS_NAME} is up on the rooftop! ${beamKey} to wear him out. Mind the slime and the shadows!`;
+        return ready < 2 ? 'Wear him out, and get both traps open on the roof, close together.' : 'Both traps are ready! Keep wearing him out.';
       }
       if (state.scan >= SCAN_HOT) return state.props.length > 0 ? `One’s right here! ${beamKey} and shine at the furniture. Does anything look odd?` : `One’s hiding right here! ${beamKey} and shine at the furniture.`;
       if (state.ghosts.length > 0 && state.banked === 0 && state.catches === 0) return `There’s one! ${beamKey} and point at the ghost.`;
@@ -787,7 +930,7 @@ export const game: ClientGame<State, Action> = {
       if (state.retry) return `One more try!\n${many}`;
       if (state.round === 1) return `Boo Patrol!\n${many}\nCatch them all!`;
       const got = state.picked ? `${state.picked.tie ? 'A tie! Picked at random: ' : 'You got '}${UPGRADES[state.picked.id].emoji} ${nameOfUpgrade(state.picked)}\n` : '';
-      return `${floorOf(state.round).name}!\n${got}${many}\nSome have new tricks!`;
+      return `${floorOf(state.round).name}!\n${got}${many}\n${state.round === state.rounds ? 'And something BIG is snoring on the roof…' : 'Some have new tricks!'}`;
     }
 
     /** The pay for a round, line by line. */
@@ -801,7 +944,10 @@ export const game: ClientGame<State, Action> = {
         el('', node, 'span').textContent = much;
         return node;
       };
-      const lines = [line(`👻 ${state.banked} × ${dollars(GHOST_PAY)}`, dollars(pay.ghosts))];
+      const bossPaid = state.won ? BOSS_PAY : 0;
+      const small = state.banked - (state.won ? 1 : 0);
+      const lines = [line(`👻 ${small} × ${dollars(GHOST_PAY)}`, dollars(pay.ghosts - bossPaid))];
+      if (bossPaid) lines.push(line(`🥱 ${BOSS_NAME}`, dollars(bossPaid)));
       lines.push(broken ? line(`💥 Broken: ${broken}`, `−${dollars(pay.damage)}`, 'is-bad') : line('✨ Nothing broken!', '−$0'));
       const lost = state.phase !== 'vote' && !state.won;
       lines.push(line(lost ? 'No pay for a lost floor' : state.won ? `${floorOf(state.round).name} pay` : 'Pay', dollars(lost ? 0 : pay.total), 'is-total'));
@@ -836,6 +982,27 @@ export const game: ClientGame<State, Action> = {
       });
     }
 
+    /** Everyone's award, one at a time, with a ding for each. */
+    let dings: ReturnType<typeof setTimeout>[] = [];
+    function showAwards(state: State) {
+      for (const ding of dings) clearTimeout(ding);
+      dings = [];
+      boardAwards.replaceChildren(...state.awards.map((award, i) => {
+        const { emoji, name, why } = describe(award);
+        const wait = AWARDS_AT + i * AWARD_EVERY;
+        const node = document.createElement('div');
+        node.className = 'bp-award';
+        node.style.animationDelay = `${wait}ms`;
+        el('bp-award-emoji', node, 'span').textContent = emoji;
+        const words = el('bp-award-words', node);
+        words.append(crewChip(award.who));
+        el('bp-award-name', words, 'span').textContent = name;
+        el('bp-award-why', words, 'span').textContent = why;
+        dings.push(setTimeout(() => sounds.play('award'), wait));
+        return node;
+      }));
+    }
+
     function crewChip(id: string): HTMLElement {
       const chip = document.createElement('span');
       chip.className = 'bp-chip';
@@ -854,6 +1021,7 @@ export const game: ClientGame<State, Action> = {
       }
       board.classList.toggle('is-win', state.won || state.phase === 'vote');
       board.classList.toggle('is-vote', state.phase === 'vote');
+      board.classList.toggle('is-over', state.phase === 'over');
       const got = `You put ${state.banked} of ${state.ghostsTotal} ghosts in the van.`;
       if (state.phase === 'vote') {
         setText(boardTitle, `${floorOf(state.round).name} cleared! 🎉`);
@@ -863,7 +1031,7 @@ export const game: ClientGame<State, Action> = {
         setText(boardNote, `${got} Your crew gets one more try, in ${Math.ceil(state.clock)}…`);
       } else if (state.won) {
         setText(boardTitle, 'You saved the hotel! 🎉');
-        setText(boardNote, `All ${state.ghostsTotal} ghosts are in the van, in ${minutes(state.seconds)}.`);
+        setText(boardNote, `${BOSS_NAME} is in the van, fast asleep at last.`);
       } else {
         setText(boardTitle, 'The ghosts keep the hotel! 👻');
         setText(boardNote, `${got} Better luck next time!`);
@@ -875,8 +1043,11 @@ export const game: ClientGame<State, Action> = {
         stickBack = false;
         voteOpens = performance.now() + VOTE_WAIT_MS;
         showPay(state);
+        showAwards(state);
       }
       showVote(state);
+      // The awards have everyone's names on already.
+      boardCrew.hidden = state.phase === 'over';
       const crew = state.players.map((p) => p.id).join();
       if (boardCrew.dataset.crew === crew) return;
       boardCrew.dataset.crew = crew;
@@ -898,7 +1069,13 @@ export const game: ClientGame<State, Action> = {
     function announce(cues: Cue[], before: State, state: State) {
       const victim = state.players.find((p) => p.possessed > 0 && before.players.find((o) => o.id === p.id)?.possessed === 0);
       const fake = before.props.find((p) => p.odd && !state.props.some((o) => o.odd && o.nook === p.nook));
-      if (cues.includes('blast')) showToast('Crossed beams!', true);
+      const hit = state.players.find((p) => p.id === me && p.bonks > (before.players.find((o) => o.id === me)?.bonks ?? 0));
+      if (cues.includes('rumble')) showToast(`Uh-oh! You woke ${BOSS_NAME}! He’s up on the roof…`, true, TOAST_MS * 2);
+      else if (cues.includes('gulped')) showToast('GOT HIM! Half in each trap!', false, TOAST_MS * 1.5);
+      else if (cues.includes('daze')) showToast('He’s worn out! Get both traps to him, quick!', false, TOAST_MS * 1.5);
+      else if (cues.includes('recover')) showToast('He’s up again!', true);
+      else if (cues.includes('blast')) showToast('Crossed beams!', true);
+      else if (hit) showToast('Bonk!', true);
       else if (victim) showToast(victim.id === me ? 'A ghost jumped into you!' : `${nameOf(victim.id)} is possessed!`, true);
       else if (cues.includes('burst')) showToast('It burst into three!');
       else if (cues.includes('boo') && fake) showToast(`That ${fake.kind} was a ghost!`);
@@ -906,6 +1083,7 @@ export const game: ClientGame<State, Action> = {
       else if (cues.includes('raid')) showToast('A ghost is after your full trap!', true);
       else if (cues.includes('crash')) showToast('There goes the chandelier!', true);
       else if (cues.includes('bank') && state.phase === 'play') showToast(`In the van! ${state.ghostsTotal - state.banked} to go`);
+      else if (state.boss?.caught && before.traps.some((t, i) => t.ghosts > 0 && state.traps[i]!.ghosts === 0) && state.phase === 'play') showToast('Half of him’s in the van! Now the other half');
       else if (cues.includes('snap')) showToast(state.traps.some((t) => t.state === 'open' && t.ghosts > 0) ? 'Got it! There’s room for one more' : 'Got it! Take it to the van');
       if (state.phase !== 'play' || !toast.hidden) return;
       const fresh = state.ghosts.find((g) => MEET[g.kind] && !met.has(g.kind) && Math.hypot(g.x - shown.x, g.z - shown.z) < MEET_WITHIN);
@@ -940,6 +1118,10 @@ export const game: ClientGame<State, Action> = {
         if (before) {
           const cues = cuesFor(before, state, me);
           for (const cue of cues) sounds.play(cue);
+          for (const { kind, line, x, z } of linesFor(before, state)) voices.say(kind, line, (kind === 'boss' ? 0.5 : 0.3) * Math.max(kind === 'boss' ? 0.35 : 0, loudness({ x, z })));
+          if (cues.includes('gulped')) gulpedAt = now;
+          if (cues.includes('rumble') || cues.includes('stomp')) shakeCamera(1);
+          else if (cues.includes('thud')) shakeCamera(0.4);
           announce(cues, before, state);
           if (cues.includes('blast')) {
             blastAt = now;
@@ -1016,6 +1198,8 @@ export const game: ClientGame<State, Action> = {
         resizer.disconnect();
         controls.destroy();
         stopTalking();
+        for (const ding of dings) clearTimeout(ding);
+        music.stop();
         sounds.stop();
         disposeAll(scene);
         renderer.dispose();

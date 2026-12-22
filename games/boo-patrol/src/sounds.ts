@@ -9,10 +9,10 @@ export interface Sounds {
   play(cue: Cue): void;
   /**
    * Call it every frame. `hum` is how many beams are on (yours counts most), `strain` how hard your
-   * ghost is held, `sparks` how close crossed beams are to a blast, `scan` the scanner's strength, and
+   * ghost is held, `sparks` how close crossed beams are to a blast, `near` how close yours is to crossing another, `scan` the scanner's strength, and
    * `heat` how hot your beam is while it's on, each from 0 to 1.
    */
-  update(on: boolean, levels: { hum: number; strain: number; sparks: number; scan: number; heat: number }): void;
+  update(on: boolean, levels: { hum: number; strain: number; sparks: number; near: number; scan: number; heat: number }): void;
   stop(): void;
 }
 
@@ -145,6 +145,51 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ from: 220, to: 50, lasts: 0.3, volume: 0.4 });
       for (let i = 0; i < 3; i++) tone({ from: 700 + i * 180, to: 1300 + i * 200, at: 0.12 + i * 0.09, lasts: 0.2, volume: 0.16 });
     },
+    // The whole roof shaking as he gets up.
+    rumble() {
+      noise(180, 60, 2.4, 0.7);
+      for (let i = 0; i < 4; i++) tone({ from: 70 - i * 6, to: 34, at: i * 0.55, lasts: 0.5, volume: 0.5 });
+    },
+    // Ptoo! Ptoo! Ptoo!
+    spit() {
+      for (let i = 0; i < 3; i++) tone({ from: 520 - i * 70, to: 130, at: i * 0.05, lasts: 0.14, volume: 0.2 });
+      noise(1400, 500, 0.18, 0.26);
+    },
+    // Two big hands on the roof, and a whistle as something starts to fall.
+    stomp() {
+      tone({ from: 130, to: 32, lasts: 0.5, volume: 0.7 });
+      noise(420, 90, 0.4, 0.55);
+      tone({ from: 1700, to: 420, at: 0.35, lasts: 1, volume: 0.09 });
+    },
+    // Furniture hitting the roof, in pieces.
+    thud() {
+      noise(1500, 120, 0.3, 0.5);
+      tone({ from: 170, to: 45, lasts: 0.26, volume: 0.45 });
+      for (let i = 0; i < 4; i++) tone({ wave: 'square', from: 240 + Math.random() * 360, to: 160, at: 0.06 + i * 0.07, lasts: 0.05, volume: 0.07 });
+    },
+    // On somebody's colander.
+    bonk() {
+      for (const from of [880, 1320, 2130]) tone({ wave: 'triangle', from, to: from * 0.97, lasts: 0.6, volume: 0.13 });
+      tone({ from: 300, to: 120, lasts: 0.16, volume: 0.3 });
+    },
+    // Down he sits: a long slide, a bump and some birdies.
+    daze() {
+      tone({ from: 620, to: 85, lasts: 0.9, volume: 0.28 });
+      tone({ from: 95, to: 38, at: 0.85, lasts: 0.4, volume: 0.6 });
+      for (let i = 0; i < 6; i++) tone({ from: 2000 + (i % 3) * 260, to: 2500, at: 1.1 + i * 0.13, lasts: 0.09, volume: 0.09 });
+    },
+    recover() {
+      tone({ wave: 'sawtooth', from: 90, to: 260, lasts: 0.6, volume: 0.13 });
+      noise(300, 1100, 0.5, 0.26);
+    },
+    // Slurped into two lunchboxes at once.
+    gulped() {
+      noise(300, 3600, 0.9, 0.36);
+      tone({ from: 90, to: 1400, lasts: 0.85, volume: 0.3 });
+      for (const at of [0.88, 1.02]) tone({ wave: 'square', from: 240, to: 90, at, lasts: 0.16, volume: 0.24 });
+      [523, 659, 784, 1047, 1319].forEach((from, i) => tone({ wave: 'triangle', from, at: 1.2 + i * 0.1, lasts: i === 4 ? 0.5 : 0.17, volume: 0.26 }));
+    },
+    award: () => tune([784, 1175], 0.07, 0.24),
   };
 
   // The beam's hum: two notes a hair apart, so they throb. It never stops, only fades to nothing.
@@ -164,7 +209,7 @@ export function createSounds(audio: GameAudio): Sounds {
     play(cue) {
       if (isReady()) sounds[cue]();
     },
-    update(on, { hum: beams, strain, sparks, scan, heat }) {
+    update(on, { hum: beams, strain, sparks, near, scan, heat }) {
       const now = context.currentTime;
       hum.gain.setTargetAtTime(on ? Math.min(1, beams) * 0.07 : 0, now, 0.05);
       notes.forEach((note, i) => note.detune.setTargetAtTime(strain * 500 + i * 3, now, 0.1));
@@ -182,6 +227,10 @@ export function createSounds(audio: GameAudio): Sounds {
       if (sparks > 0 && now >= crackleAt) {
         crackleAt = now + 0.03 + Math.random() * 0.09 * (1.3 - sparks);
         noise(2200 + Math.random() * 2600, 900, 0.05, 0.14 + sparks * 0.26);
+      } else if (near > 0 && now >= crackleAt) {
+        // A crackle now and then, before they've even touched.
+        crackleAt = now + 0.08 + Math.random() * 0.3 * (1.4 - near);
+        noise(3200 + Math.random() * 1800, 1600, 0.03, 0.03 + near * 0.07);
       }
     },
     stop() {

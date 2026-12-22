@@ -185,6 +185,23 @@ export function crossing(
   return { x: a.x + ax * t, z: a.z + az * t };
 }
 
+type Spot = { x: number; z: number };
+/**
+ * How close two beams come to crossing, from 0 (nowhere near) to 1, for a warning crackle. It doesn't
+ * count the first bit of the first one, so standing side by side is fine.
+ */
+export function nearness(a: Spot, a2: Spot, b: Spot, b2: Spot, reach = 0.9): number {
+  const [bx, bz] = [b2.x - b.x, b2.z - b.z];
+  const long = bx * bx + bz * bz || 1e-9;
+  let best = Infinity;
+  for (let i = 3; i <= 12; i++) {
+    const [x, z] = [a.x + ((a2.x - a.x) * i) / 12, a.z + ((a2.z - a.z) * i) / 12];
+    const t = clamp(((x - b.x) * bx + (z - b.z) * bz) / long, 0.2, 1);
+    best = Math.min(best, Math.hypot(x - b.x - bx * t, z - b.z - bz * t));
+  }
+  return clamp(1 - best / reach, 0, 1);
+}
+
 /** How far someone is from the side of the van. */
 export const vanDistance = (p: { x: number; z: number }) =>
   Math.hypot(p.x - clamp(p.x, van.x0, van.x1), p.z - clamp(p.z, van.z0, van.z1));

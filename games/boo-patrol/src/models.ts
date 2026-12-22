@@ -5,16 +5,16 @@ import type { Fragile, GhostKind } from './tuning.ts';
 
 /** The kids, the ghosts, the lunchboxes and the beams, built from simple shapes. They all face +z. */
 
-const ball = new THREE.SphereGeometry(1, 16, 12);
-const dome = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-const rod = new THREE.CylinderGeometry(1, 1, 1, 16);
-const cube = new THREE.BoxGeometry(1, 1, 1);
-const spike = new THREE.ConeGeometry(1, 1, 8);
+export const ball = new THREE.SphereGeometry(1, 16, 12);
+export const dome = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+export const rod = new THREE.CylinderGeometry(1, 1, 1, 16);
+export const cube = new THREE.BoxGeometry(1, 1, 1);
+export const spike = new THREE.ConeGeometry(1, 1, 8);
 
 type Vec = [number, number, number];
-const paint = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color });
+export const paint = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color });
 
-function part(
+export function part(
   parent: THREE.Object3D, shape: THREE.BufferGeometry, material: THREE.Material, at: Vec, size: Vec, turn: Vec = [0, 0, 0],
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(shape, material);
@@ -25,7 +25,7 @@ function part(
   return mesh;
 }
 
-function pivot(parent: THREE.Object3D, ...at: Vec): THREE.Group {
+export function pivot(parent: THREE.Object3D, ...at: Vec): THREE.Group {
   const group = new THREE.Group();
   group.position.set(...at);
   parent.add(group);
@@ -33,7 +33,7 @@ function pivot(parent: THREE.Object3D, ...at: Vec): THREE.Group {
 }
 
 /** A soft round shadow, instead of real ones: quick on any device. */
-function shadow(parent: THREE.Object3D, size: number): THREE.Mesh {
+export function shadow(parent: THREE.Object3D, size: number): THREE.Mesh {
   const mesh = new THREE.Mesh(
     new THREE.CircleGeometry(size, 20).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }),
@@ -264,7 +264,7 @@ export interface GhostPose {
 export interface GhostModel { group: THREE.Group; pose(p: GhostPose, camera: THREE.Camera): void }
 
 /** What makes each kind stand out: its color, how big it is, and how wide and tall for its size. Basic ghosts come in all colors. */
-const KINDS: Record<GhostKind, { color: number | null; size: number; wide: number; tall: number }> = {
+const KINDS: Record<Exclude<GhostKind, 'boss'>, { color: number | null; size: number; wide: number; tall: number }> = {
   basic: { color: null, size: 1, wide: 1, tall: 1 },
   thrower: { color: 0xffa03a, size: 1.05, wide: 1.25, tall: 0.92 },
   pretender: { color: 0xe8d9a0, size: 0.95, wide: 0.95, tall: 1.05 },
@@ -273,12 +273,91 @@ const KINDS: Record<GhostKind, { color: number | null; size: number; wide: numbe
   little: { color: 0xc8e84a, size: 0.62, wide: 1.05, tall: 0.95 },
 };
 
+type Mien = 'cheeky' | 'cross' | 'mean' | 'straining' | 'scared' | 'sleepy';
+/** How each looks: how far its lids are down (0 to 1), how its brows sit and tilt (up in the middle is worried), and how big its pupils are. */
+const MIENS: Record<Mien, { lid: number; brow: number; tilt: number; pupil: number }> = {
+  cheeky: { lid: 0.18, brow: 0, tilt: 0.12, pupil: 1 },
+  cross: { lid: 0.3, brow: -0.05, tilt: -0.6, pupil: 0.65 },
+  mean: { lid: 0.36, brow: -0.06, tilt: -0.7, pupil: 0.6 },
+  straining: { lid: 0.05, brow: 0.05, tilt: 0.55, pupil: 0.75 },
+  scared: { lid: 0, brow: 0.09, tilt: 0.4, pupil: 0.55 },
+  sleepy: { lid: 0.78, brow: 0.02, tilt: 0.25, pupil: 1 },
+};
+
+/**
+ * A face that changes with its mood: eyes with lids that blink and pupils that look about, brows, rosy
+ * cheeks, and a mouth for each: a cheeky smile with one tooth (and a tongue, now and then), a fanged
+ * grin, gritted teeth, a round "oh!" and a snore. `eyes` are where each one goes, and how big it is.
+ */
+function createFace(body: THREE.Group, skin: THREE.Material, eyes: number[][], mouthY: number): (mien: Mien, look: number, time: number) => void {
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const black = new THREE.MeshBasicMaterial({ color: 0x1b1430 });
+  const pink = new THREE.MeshBasicMaterial({ color: 0xff7f9c });
+  const blush = new THREE.MeshBasicMaterial({ color: 0xff7f9c, transparent: true, opacity: 0.4, depthWrite: false });
+  const lidded = skin.clone() as THREE.MeshLambertMaterial;
+  lidded.opacity = 1;
+  const sights = eyes.map(([x, y, size], i) => {
+    const eye = pivot(body, x!, y!, 0.34);
+    part(eye, ball, white, [0, 0, 0], [size!, size! * 1.15, 0.07]);
+    const pupil = pivot(eye, 0, 0, 0.055);
+    part(pupil, ball, black, [0, 0, 0], [size! * 0.48, size! * 0.55, 0.03]);
+    part(pupil, ball, white, [size! * 0.16, size! * 0.22, 0.025], [size! * 0.14, size! * 0.14, 0.012]);
+    // The lid comes down over the eye from above, like a blind.
+    const lid = part(eye, dome, lidded, [0, 0, 0.004], [size! * 1.12, size! * 1.25, 0.1]);
+    const brow = part(eye, cube, black, [0, size! * 1.45, 0.06], [size! * 1.7, 0.032, 0.03]);
+    return { eye, pupil, lid, brow, size: size!, side: i ? 1 : -1 };
+  });
+  for (const side of [-1, 1]) part(body, ball, blush, [side * 0.29, mouthY + 0.1, 0.3], [0.075, 0.05, 0.05]);
+
+  const mouth = pivot(body, 0.01, mouthY, 0.42);
+  const smile = pivot(mouth, 0, 0, 0);
+  part(smile, new THREE.TorusGeometry(0.13, 0.022, 6, 14, Math.PI * 0.8), black, [0, 0.08, 0], [1, 1, 1], [0, 0, Math.PI * 1.1]);
+  part(smile, cube, white, [0.05, -0.02, 0.02], [0.055, 0.06, 0.02]);
+  const tongue = part(smile, ball, pink, [-0.04, -0.09, 0.02], [0.05, 0.08, 0.025]);
+  const grin = pivot(mouth, 0, 0, 0);
+  part(grin, ball, black, [0, 0, 0], [0.2, 0.14, 0.035]);
+  part(grin, ball, pink, [0, -0.08, 0.018], [0.1, 0.045, 0.025]);
+  for (const side of [-1, 1]) part(grin, spike, white, [side * 0.09, 0.055, 0.035], [0.035, 0.1, 0.02], [Math.PI, 0, 0]);
+  const teeth = pivot(mouth, 0, 0, 0);
+  part(teeth, cube, black, [0, 0, 0], [0.3, 0.13, 0.05]);
+  for (let i = 0; i < 4; i++) for (const y of [-0.026, 0.028]) part(teeth, cube, white, [(i - 1.5) * 0.068, y, 0.028], [0.058, 0.044, 0.02]);
+  const oh = pivot(mouth, 0, 0, 0);
+  part(oh, ball, black, [0, 0, 0], [0.075, 0.1, 0.035]);
+
+  return (mien, look, time) => {
+    const { lid, brow, tilt, pupil } = MIENS[mien];
+    const blink = mien !== 'sleepy' && (time * 0.9) % 3.7 < 0.13;
+    for (const one of sights) {
+      const shut = blink ? 1 : lid;
+      // A dome squashed flat is a lid that's up; let down, it covers the eye from the top.
+      one.lid.position.y = one.size * (1.15 - shut * 1.35);
+      one.lid.scale.y = one.size * Math.max(0.02, shut * 1.5);
+      one.lid.visible = shut > 0.02;
+      one.brow.position.y = one.size * 1.35 + brow + 0.03;
+      one.brow.rotation.z = -one.side * tilt;
+      one.pupil.scale.setScalar(pupil);
+      one.pupil.position.x = Math.max(-1, Math.min(1, look)) * one.size * 0.42;
+      one.pupil.position.y = mien === 'scared' ? one.size * 0.15 : 0;
+      one.eye.scale.setScalar(mien === 'scared' ? 1.2 : 1);
+    }
+    smile.visible = mien === 'cheeky';
+    tongue.visible = (time * 0.8) % 7 < 1.4;
+    tongue.rotation.z = Math.sin(time * 16) * 0.3;
+    grin.visible = mien === 'cross' || mien === 'mean';
+    grin.scale.setScalar(mien === 'mean' ? 1.25 + Math.sin(time * 20) * 0.05 : 0.95);
+    teeth.visible = mien === 'straining';
+    teeth.scale.x = 1 + Math.sin(time * 30) * 0.05;
+    oh.visible = mien === 'scared' || mien === 'sleepy';
+    oh.scale.setScalar(mien === 'scared' ? 1.25 : 0.55 + Math.sin(time * 2.4) * 0.2);
+  };
+}
+
 /**
  * The basic ghost: a bright, see-through blob shaped like a drip, with a curl on top, odd eyes, one
  * tooth and a ragged fringe that sways underneath. The others are drips too, with extras: a saucepan
  * hat and an armful of food, a lampshade, horns and a long tail, or three little faces inside a big belly.
  */
-export function createGhost(id: number, kind: GhostKind = 'basic'): GhostModel {
+export function createGhost(id: number, kind: Exclude<GhostKind, 'boss'> = 'basic'): GhostModel {
   const group = new THREE.Group();
   const { color: own, size, wide, tall } = KINDS[kind];
   const color = new THREE.Color(own ?? GHOST_COLORS[id % GHOST_COLORS.length]!);
@@ -286,7 +365,6 @@ export function createGhost(id: number, kind: GhostKind = 'basic'): GhostModel {
   const angry = new THREE.Color(0xc22a1e);
   const skin = new THREE.MeshLambertMaterial({ color, emissive: calm.clone(), transparent: true, opacity: 0.86 });
   const deep = new THREE.MeshLambertMaterial({ color: color.clone().multiplyScalar(0.7), emissive: calm.clone(), transparent: true, opacity: 0.8 });
-  const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const black = new THREE.MeshBasicMaterial({ color: 0x1b1430 });
   shadow(group, 0.45 * size);
 
@@ -335,15 +413,7 @@ export function createGhost(id: number, kind: GhostKind = 'basic'): GhostModel {
     larder.add(item);
     return item;
   }) : [];
-  const eyes = (kind === 'possessor' ? [[-0.15, 0.2, 0.13], [0.15, 0.2, 0.13]] : [[-0.16, 0.16, 0.13], [0.17, 0.2, 0.1]]).map(([x, y, size]) => {
-    const eye = pivot(body, x!, y!, 0.34);
-    part(eye, ball, white, [0, 0, 0], [size!, size! * 1.15, 0.07]);
-    part(eye, ball, black, [0, 0, 0.055], [size! * 0.48, size! * 0.55, 0.03]);
-    return eye;
-  });
-  const mouth = pivot(body, 0.01, kind === 'splitter' ? 0 : -0.1, 0.42);
-  part(mouth, ball, black, [0, 0, 0], [0.16, 0.08, 0.035]);
-  part(mouth, cube, white, [0.05, 0.05, 0.03], [0.06, 0.055, 0.02]);
+  const face = createFace(body, skin, kind === 'possessor' ? [[-0.15, 0.2, 0.13], [0.15, 0.2, 0.13]] : [[-0.16, 0.16, 0.13], [0.17, 0.2, 0.1]], kind === 'splitter' ? 0 : -0.1);
   const arms = [-1, 1].map((side) => {
     const arm = pivot(body, side * 0.42, 0, 0.05);
     part(arm, ball, skin, [side * 0.1, -0.04, 0.05], [0.16, 0.08, 0.08], [0, 0, side * -0.4]);
@@ -388,8 +458,9 @@ export function createGhost(id: number, kind: GhostKind = 'basic'): GhostModel {
         const side = i ? 1 : -1;
         arm.rotation.z = side * (cross || mood === 'swoop' ? 1.1 : mood === 'load' ? Math.sin(time * 20 + i * 2) : held && !sleepy ? Math.sin(time * 26) * 0.8 : Math.sin(t * 2) * 0.25);
       });
-      for (const eye of eyes) eye.scale.y = sleepy ? 0.28 : 1;
-      mouth.scale.set(sleepy ? 0.6 : 1, cross || mood === 'swoop' ? 2.4 : held && !sleepy ? 1.8 : 1, 1);
+      // Loose, it looks at you. Held, its eyes dart about for a way out.
+      const look = held ? Math.sin(time * 9) : Math.sin(Math.atan2(camera.position.x - group.position.x, camera.position.z - group.position.z) - group.rotation.y);
+      face(sleepy ? 'sleepy' : cross ? 'cross' : mood === 'swoop' ? 'mean' : held ? 'straining' : mood === 'flee' ? 'scared' : 'cheeky', look, t);
       skin.emissive.copy(calm).lerp(angry, cross || mood === 'swoop' ? 0.8 : 0);
       skin.opacity = sleepy ? 0.7 : 0.86;
       alarm.visible = cross && Math.sin(time * 14) > -0.4;
@@ -434,18 +505,28 @@ export interface FoodModel {
 /** How long the mess stays. */
 const MESS_SECONDS = 2.6;
 
-/** A pie or a plate in the air, and the splat or the bits it leaves. */
-export function createFood(kind: 'pie' | 'plate'): FoodModel {
+/** A wobbling blob of the boss's slime. */
+function goo(): THREE.Group {
   const group = new THREE.Group();
-  const drop = shadow(group, 0.24);
-  const whole = kind === 'pie' ? pie() : plate();
+  const slime = new THREE.MeshLambertMaterial({ color: 0xb6f03a, emissive: 0x4f7a00, transparent: true, opacity: 0.92 });
+  part(group, ball, slime, [0, 0, 0], [0.34, 0.34, 0.34]);
+  for (const [x, z, size] of [[0.2, -0.3, 0.17], [-0.14, -0.42, 0.13], [0.02, -0.6, 0.1]] as const) part(group, ball, slime, [x, 0, z], [size, size, size]);
+  return group;
+}
+
+/** A pie, a plate or a blob of slime in the air, and the splat or the bits it leaves. */
+export function createFood(kind: 'pie' | 'plate' | 'goo'): FoodModel {
+  const group = new THREE.Group();
+  const drop = shadow(group, kind === 'goo' ? 0.4 : 0.24);
+  const whole = kind === 'pie' ? pie() : kind === 'goo' ? goo() : plate();
+  const wet = kind !== 'plate';
   whole.position.y = 1.2;
   group.add(whole);
-  const mess = new THREE.MeshLambertMaterial({ color: kind === 'pie' ? 0xfff2d0 : 0xf4f8ff, emissive: 0x3a362c, transparent: true });
+  const mess = new THREE.MeshLambertMaterial({ color: kind === 'pie' ? 0xfff2d0 : kind === 'goo' ? 0xb6f03a : 0xf4f8ff, emissive: kind === 'goo' ? 0x3f6a00 : 0x3a362c, transparent: true });
   const bits = Array.from({ length: 10 }, (_, i) => {
     const angle = i * 2.4;
     const size = 0.06 + ((i * 7) % 5) * 0.018;
-    const mesh = kind === 'pie'
+    const mesh = wet
       ? part(group, ball, mess, [0, 0, 0], [size * 2, size * 0.7, size * 2])
       : part(group, spike, mess, [0, 0, 0], [size, size * 1.6, size * 0.4]);
     return { mesh, angle, out: 0.6 + ((i * 5) % 7) * 0.3, up: 0.6 + ((i * 3) % 5) * 0.5 };
@@ -454,7 +535,8 @@ export function createFood(kind: 'pie' | 'plate'): FoodModel {
     group,
     show(down, time) {
       whole.visible = drop.visible = down === null;
-      if (kind === 'pie') whole.rotation.set(1.1, time * 3, 0);
+      if (kind === 'goo') whole.scale.set(1 + Math.sin(time * 17) * 0.12, 1 - Math.sin(time * 17) * 0.12, 1.1);
+      else if (kind === 'pie') whole.rotation.set(1.1, time * 3, 0);
       else whole.rotation.set(0.35, time * 14, 0.2);
       const t = down ?? 0;
       mess.opacity = Math.min(1, Math.max(0, (MESS_SECONDS - t) * 1.6));
@@ -475,7 +557,8 @@ export function createFood(kind: 'pie' | 'plate'): FoodModel {
 export interface TrapModel {
   group: THREE.Group;
   /** `ghosts` is how many are inside, and `room` how many fit. */
-  pose(p: { state: 'closed' | 'open' | 'full'; ghosts: number; room: number; raided: boolean; carried: boolean; time: number }): void;
+  /** `reach` is how much wider than usual the ring round an open one is: the boss doesn't have to be so close. */
+  pose(p: { state: 'closed' | 'open' | 'full'; ghosts: number; room: number; raided: boolean; carried: boolean; reach: number; time: number }): void;
 }
 
 /** A tin lunchbox with a sticker. Open, light shines up out of it; full, it rattles and glows. */
@@ -514,7 +597,8 @@ export function createTrap(id: number): TrapModel {
   let hinge = 0;
   return {
     group,
-    pose({ state, ghosts, room, raided, carried, time }) {
+    pose({ state, ghosts, room, raided, carried, reach, time }) {
+      ring.scale.setScalar(reach);
       hinge += ((state === 'open' ? 1 : 0) - hinge) * 0.35;
       lid.rotation.x = -hinge * 1.9;
       inside.visible = hinge > 0.05;
