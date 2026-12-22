@@ -14,6 +14,8 @@ export const ROWS = 8;
 const EDGE = 0.75;
 export const HALF_X = (COLUMNS * CELL) / 2 + EDGE;
 export const HALF_Z = (ROWS * CELL) / 2 + EDGE;
+/** Where the toy box is, just off the back of the table on the left. They come out of it onto the nearest free spot. */
+export const BOX_SPOT: Spot = { x: -6.4, z: -HALF_Z };
 /** How far down it is to the basement floor. */
 export const FAR_DOWN = -8;
 

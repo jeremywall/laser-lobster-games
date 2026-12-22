@@ -5,9 +5,9 @@ import type { Body } from './physics.ts';
 import { MONSTERS, TICK_MS } from './shared.ts';
 import type { MonsterKind, Phase, State, Status } from './shared.ts';
 import {
-  alongFall, changeFor, gapTo, groundAt, HALF_X, HALF_Z, isFlat, isTall, newTown, onTable, sharePoints, startsFor, strengthOf, toughness, underFall,
+  alongFall, BOX_SPOT, changeFor, gapTo, groundAt, HALF_X, HALF_Z, isFlat, isTall, newTown, onTable, sharePoints, startsFor, strengthOf, toughness, underFall,
 } from './town.ts';
-import type { Building, Spot } from './town.ts';
+import type { Building } from './town.ts';
 import {
   BOX_COST, BOX_SECONDS, BUILDINGS, CLIMB_LIFT, CLIMB_SECONDS, CRASH_HITS, CRASH_SPEED, DOWN_SECONDS, EARLY_PRESS, FIRST_READY_SECONDS, FLAT_SECONDS,
   FLOOR_HEIGHT, GRACE_SECONDS, HEIGHT, INPUT_LASTS, KNOCK_LIFT, KNOCK_SPEED, MAX_REWIND, OFF_DROP, OVER_SECONDS, RADIUS, READY_SECONDS, ROUND_SECONDS, ROUNDS,
@@ -19,8 +19,6 @@ const DT = TICK_MS / 1000;
 const TINY = 1e-6;
 /** How many ticks back a smash can look. */
 const REWIND_TICKS = Math.round(MAX_REWIND / DT);
-/** Where the toy box is, just off the back of the table on the left. They come out of it onto the nearest free spot. */
-export const BOX_SPOT: Spot = { x: -6.4, z: -HALF_Z };
 
 /** What everyone starts a round with. */
 const FRESH = {
