@@ -1,4 +1,4 @@
-import { PLAYER_RADIUS } from './tuning.ts';
+import { DOOR_REACH, EAT_REACH, PLAYER_RADIUS } from './tuning.ts';
 
 /**
  * The living room: what stands where, and keeping people and props out of it. The server and the browser share it.
@@ -33,22 +33,34 @@ export const PLACE_IDS = Object.keys(places) as PlaceId[];
 /** How high the couch's seat is. */
 export const SEAT_HEIGHT = 0.5;
 
+/** Where the gorilla's bin and the time-out chair stand, and the trough for feeding time. */
+export const bin: Box = { x0: -5.75, x1: -4.95, z0: 2.9, z1: 3.7 };
+export const chair: Box = { x0: -5.75, x1: -5.05, z0: -3.75, z1: -3.05 };
+export const trough: Box = { x0: 4.1, x1: 4.75, z0: 0.35, z1: 2.55 };
+export const middleOf = (b: Box): Spot => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
+/** Where you get up from the chair. */
+export const chairFront: Spot = { x: -5.1, z: -2.4 };
+/** The gorilla's door, in the back wall. Its middle is where you stand to open it, and he comes in from `outside`. */
+export const door: Spot = { x: 1.7, z: -3.4 };
+export const outside: Spot = { x: 1.7, z: -5.2 };
+
 /** What you can't walk through. */
 export const solids: readonly Box[] = [
   { ...places.couch.box, z0: -EDGE_Z, z1: places.couch.box.z0 },
   places.tv.box,
   places.mailbox.box,
+  bin, chair, trough,
 ];
 
 const spots = (...list: [number, number][]): Spot[] => list.map(([x, z]) => ({ x, z }));
 
 /** Where people start each day. Seats move round one a day. */
-export const starts = spots([-2.4, 3], [2.4, 3], [-0.8, 3], [0.8, 3], [-2.4, -1.4], [3.6, -1.4], [-5, -1], [4.9, 1.4]);
+export const starts = spots([-2.4, 3], [2.4, 3], [-0.8, 3], [0.8, 3], [-2.4, -1.4], [3.6, -1.4], [-5, -1], [5.3, -0.9]);
 
 /** Where props turn up, all clear of the furniture and of each other. */
 export const propSpots = spots(
-  [-5.3, -3.2], [-2.6, -2.8], [-0.4, -2.8], [1.7, -3.3], [5.4, -2.4], [-4, -1.6], [-1.4, -1.5], [1.1, -1.5], [3.4, -0.6],
-  [5.2, 0.2], [-2.7, 0.4], [0.6, 0.5], [-5.3, 2.4], [-3.4, 2.4], [-0.6, 2.2], [1.8, 2.3], [3.8, 2.6], [5.4, 3.1],
+  [-4.2, -3], [-2.6, -2.8], [-0.4, -2.8], [2.4, -2.3], [5.4, -2.4], [-4, -1.6], [-1.4, -1.5], [1.1, -1.5], [3.4, -0.6],
+  [5.2, 0.2], [-2.7, 0.4], [0.6, 0.5], [-5.3, 2], [-3.4, 2.4], [-0.6, 2.2], [1.8, 2.3], [3.3, 3], [5.4, 3.2],
 );
 
 export const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
@@ -56,9 +68,12 @@ export const clamp = (n: number, low: number, high: number) => Math.min(high, Ma
 export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 export const distance = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 
-const boxDistance = (p: Spot, b: Box) => Math.hypot(p.x - clamp(p.x, b.x0, b.x1), p.z - clamp(p.z, b.z0, b.z1));
+export const boxDistance = (p: Spot, b: Box) => Math.hypot(p.x - clamp(p.x, b.x0, b.x1), p.z - clamp(p.z, b.z0, b.z1));
 
 export const isAt = (p: Spot, id: PlaceId) => boxDistance(p, places[id].box) <= places[id].reach;
+
+export const isAtTrough = (p: Spot) => boxDistance(p, trough) <= EAT_REACH;
+export const isAtDoor = (p: Spot) => distance(p, door) <= DOOR_REACH;
 
 /** Moves someone, or a prop, out of the furniture and back inside the walls. */
 export function pushOut(p: Spot, radius = PLAYER_RADIUS): void {

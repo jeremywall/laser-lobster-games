@@ -14,6 +14,7 @@ export const manifest: GameManifest = {
   added: '2026-12-22',
   minPlayers: 2,
   maxPlayers: 8,
+  bots: true,
   sound: true,
   // New: only on the beta site until it's been played.
   testOnly: true,
@@ -22,6 +23,14 @@ export const manifest: GameManifest = {
       key: 'days', label: 'Days', choices: [
         { value: '3', label: '3 days' },
         { value: '5', label: '5 days' },
+      ],
+    },
+  ],
+  testOptions: [
+    {
+      key: 'trouble', label: 'Trouble', choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'all', label: 'All of it, every day' },
       ],
     },
   ],

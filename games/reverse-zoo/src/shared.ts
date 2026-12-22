@@ -10,6 +10,24 @@ export const daysFor = (pick: unknown): number => DAY_CHOICES.find((n) => String
 
 export type Phase = 'ready' | 'play' | 'scores' | 'over';
 
+/**
+ * Being told off: `caught` is frozen while the gorilla comes for them, `carried` is over his head, and `chair` is
+ * the time-out itself.
+ */
+export type Out = 'caught' | 'carried' | 'chair';
+
+/** What the gorilla's up to. `tidy` is going for a prop, and `bin` is carrying one to his bin. */
+export type GorillaDoes = 'away' | 'knock' | 'enter' | 'look' | 'tidy' | 'bin' | 'catch' | 'carry' | 'keys' | 'leave';
+
+export interface GorillaView {
+  does: GorillaDoes;
+  x: number;
+  z: number;
+  yaw: number;
+  /** Which way his eyes point. See `SIGHT_FAR` and `SIGHT_WIDE` in tuning.ts. */
+  look: number;
+}
+
 export interface PlayerView {
   id: string;
   x: number;
@@ -29,6 +47,18 @@ export interface PlayerView {
   shoves: number;
   shoved: number;
   firsts: number;
+  /** Eating happily at the trough, and pulling a face after stopping. */
+  eating: boolean;
+  face: boolean;
+  /** In trouble with the gorilla, and the seconds left in the chair. */
+  out: Out | null;
+  outLeft: number;
+  /** He's looking right at them, so a shove now would be seen. */
+  watched: boolean;
+  /** How many times this game they've pulled a face, been caught, and got the keys to the door. */
+  faces: number;
+  timeouts: number;
+  escapes: number;
   /** Peanuts all game, and the ones picked up today. */
   score: number;
   today: number;
@@ -41,8 +71,10 @@ export interface PropView {
   kind: PropKind;
   x: number;
   z: number;
-  /** Who's holding it. Then x and z are theirs. */
+  /** Who's holding it. Then x and z are theirs. The gorilla is `GORILLA` in gorilla.ts. */
   by: string | null;
+  /** In the gorilla's bin, where anyone can fetch it. */
+  binned: boolean;
 }
 
 /** A peanut in the air or on the floor. Times are on the same clock as `State.at`. */
@@ -71,6 +103,14 @@ export interface State {
   clock: number;
   /** The sign that's up and the seconds it has left, or null in the gap between signs. */
   sign: { id: string; left: number } | null;
+  /** How many times a monkey has swapped a sign this game, and whether it's peeking out just now. */
+  swaps: number;
+  peek: boolean;
+  /** Feeding time: the seconds it has left, and whether the food's in the trough yet. */
+  feeding: { left: number; ready: boolean } | null;
+  gorilla: GorillaView | null;
+  /** The gorilla's keys, once he's dropped them, and the seconds until he's back for them. */
+  keys: { x: number; z: number; by: string | null; left: number } | null;
   players: PlayerView[];
   props: PropView[];
   peanuts: PeanutView[];
@@ -83,4 +123,6 @@ export type Action =
   | { move: [number, number]; n: number }
   | { pose: Pose | null }
   | { grab: true }
+  /** Whether Grab is being held down, for eating. */
+  | { hold: boolean }
   | { shove: true };

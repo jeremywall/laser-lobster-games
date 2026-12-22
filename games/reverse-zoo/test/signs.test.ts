@@ -184,12 +184,19 @@ test('no sign is ever repeated, for 3 days or 5, and the first day is simple', (
     for (let seed = 1; seed <= 20; seed++) {
       const match = new Match(['a', 'b', 'c'], { days, random: seeded(seed * 77) });
       const seen: [number, Sign][] = [];
+      let feeds = 0;
+      let wasFeeding = false;
       while (!match.finished) {
         match.tick();
+        if (match.feeding && !wasFeeding) feeds++;
+        wasFeeding = !!match.feeding;
         if (match.sign && seen.at(-1)?.[1] !== match.sign) seen.push([match.day, match.sign]);
       }
       assert.equal(match.day, days);
-      assert.equal(seen.length, days * 4);
+      // From day 2, feeding time has one sign's place, and a monkey might swap one for another.
+      assert.equal(feeds, days - 1);
+      assert.equal(seen.length, days * 4 - feeds + match.swaps);
+      assert.ok(match.swaps <= days - 1);
       assert.equal(new Set(seen.map(([, s]) => s.id)).size, seen.length);
       for (const [day, s] of seen) assert.equal(s.level, DAY_LEVELS[days]![day - 1]);
       assert.equal(seen[0]![1].level, 1);
