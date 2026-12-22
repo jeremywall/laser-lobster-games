@@ -29,6 +29,8 @@ export const SHADOW_SECONDS = 2;
 export const DROP_SECONDS = 0.3;
 /** ...and then lifts whatever it caught, before the next shadow. */
 export const LIFT_SECONDS = 1.7;
+/** With this much of the lift left, a wrong item goes flying out. */
+export const TOSS_LEFT = 0.95;
 /** It grabs whoever is closest to its palm, up to this far away across the floor. */
 export const HAND_REACH = 1.7;
 /** How far from one of its spots it can land, so it's never quite the same place. */

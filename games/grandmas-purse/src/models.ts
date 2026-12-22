@@ -1,0 +1,329 @@
+import * as THREE from 'three';
+import type { ItemKind } from './items.ts';
+import { LURCH_LENGTH } from './physics.ts';
+import { ITEM_RADIUS } from './tuning.ts';
+
+/** The items, built from simple shapes, and the words that float over them. They go toward +z. */
+
+type Vec = [number, number, number];
+
+const ball = new THREE.SphereGeometry(1, 24, 18);
+
+function part(parent: THREE.Object3D, shape: THREE.BufferGeometry, material: THREE.Material, at: Vec, size: Vec = [1, 1, 1]): THREE.Mesh {
+  const mesh = new THREE.Mesh(shape, material);
+  mesh.position.set(...at);
+  mesh.scale.set(...size);
+  parent.add(mesh);
+  return mesh;
+}
+
+const matte = (color: number) => new THREE.MeshLambertMaterial({ color });
+const shiny = (color: number, glow = 0x000000) => new THREE.MeshPhongMaterial({ color, emissive: glow, specular: 0xffffff, shininess: 60 });
+
+export interface Pose {
+  /** How far it's gone along the ground, in meters, which rolls or topples it. */
+  gone: number;
+  /** 0 is still and 1 is top speed. */
+  pace: number;
+  /** Seconds, for things that wobble. */
+  time: number;
+}
+
+interface Model {
+  /** Turns to face the way it goes. */
+  body: THREE.Group;
+  pose(p: Pose): void;
+}
+
+/** A red and white swirly peppermint, a bit flat, that rolls. */
+function createMint(): Model {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = '#fffdf7';
+  g.fillRect(0, 0, 256, 64);
+  g.fillStyle = '#ee2f45';
+  for (let i = -2; i < 9; i++) {
+    g.beginPath();
+    g.moveTo(i * 42.7, 0);
+    g.lineTo(i * 42.7 + 21, 0);
+    g.lineTo(i * 42.7 + 63, 64);
+    g.lineTo(i * 42.7 + 42, 64);
+    g.fill();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const body = new THREE.Group();
+  const roll = new THREE.Group();
+  body.add(roll);
+  // Its swirls meet at the sides, so it's like a wheel with stripes.
+  const candy = part(roll, ball, new THREE.MeshPhongMaterial({ map, specular: 0x888888, shininess: 50 }), [0, 0, 0], [0.56, 0.4, 0.56]);
+  candy.rotation.z = Math.PI / 2;
+  return {
+    body,
+    pose({ gone, pace }) {
+      body.position.y = 0.52;
+      roll.rotation.x = gone / 0.56;
+      // It leans over when it stops, so its swirl shows.
+      body.rotation.z = 0.75 - 0.35 * pace;
+    },
+  };
+}
+
+/** A big gold coin that rolls on its edge, and leans over when it slows down. */
+function createCoin(): Model {
+  const gold = shiny(0xffc21f, 0x3a2200);
+  const dark = shiny(0xd98e0a, 0x241400);
+  const body = new THREE.Group();
+  const roll = new THREE.Group();
+  body.add(roll);
+  part(roll, new THREE.CylinderGeometry(0.6, 0.6, 0.15, 36), dark, [0, 0, 0]).rotation.z = Math.PI / 2;
+  part(roll, new THREE.TorusGeometry(0.55, 0.075, 10, 36), gold, [0, 0, 0], [1, 1, 1.5]).rotation.y = Math.PI / 2;
+  const star = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const [r, a] = [i % 2 ? 0.16 : 0.36, (i * Math.PI) / 5];
+    if (i) star.lineTo(Math.sin(a) * r, Math.cos(a) * r);
+    else star.moveTo(Math.sin(a) * r, Math.cos(a) * r);
+  }
+  part(roll, new THREE.ExtrudeGeometry(star, { depth: 0.22, bevelEnabled: false }).translate(0, 0, -0.11), gold, [0, 0, 0]).rotation.y = Math.PI / 2;
+  return {
+    body,
+    pose({ gone, pace, time }) {
+      const lean = 0.95 - 0.55 * pace + Math.sin(time * 5) * 0.04 * (1 - pace);
+      roll.rotation.x = gone / 0.6;
+      body.rotation.z = lean;
+      body.position.y = 0.6 * Math.cos(lean) + 0.08;
+    },
+  };
+}
+
+/** A fat pink button with four holes that slides along flat, turning slowly. */
+function createButton(): Model {
+  const face = new THREE.Shape().absarc(0, 0, 0.6, 0, Math.PI * 2);
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    face.holes.push(new THREE.Path().absarc(x * 0.17, y * 0.17, 0.095, 0, Math.PI * 2, true));
+  }
+  const body = new THREE.Group();
+  const spin = new THREE.Group();
+  body.add(spin);
+  const pink = shiny(0xff6fb5, 0x38051f);
+  part(spin, new THREE.ExtrudeGeometry(face, { depth: 0.16, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 28 }), pink, [0, 0.06, 0]).rotation.x = -Math.PI / 2;
+  part(spin, new THREE.TorusGeometry(0.53, 0.09, 10, 36), shiny(0xff96cc, 0x38051f), [0, 0.24, 0]).rotation.x = Math.PI / 2;
+  // Dark behind the holes, so they show against anything.
+  part(spin, new THREE.CylinderGeometry(0.36, 0.36, 0.03, 20), matte(0x5a1038), [0, 0.05, 0]);
+  return {
+    body,
+    pose({ gone, pace }) {
+      spin.rotation.y = gone * 0.7;
+      body.rotation.x = -0.18 * pace;
+      body.position.y = 0.04 + 0.08 * pace;
+    },
+  };
+}
+
+function createKey(metal: THREE.Material): THREE.Group {
+  const key = new THREE.Group();
+  part(key, new THREE.TorusGeometry(0.17, 0.065, 8, 20), metal, [0, -0.17, 0], [1, 1, 1.1]);
+  part(key, new THREE.BoxGeometry(0.11, 0.55, 0.1), metal, [0, -0.58, 0]);
+  part(key, new THREE.BoxGeometry(0.17, 0.09, 0.1), metal, [0.12, -0.8, 0]);
+  part(key, new THREE.BoxGeometry(0.13, 0.09, 0.1), metal, [0.1, -0.64, 0]);
+  return key;
+}
+
+/** A big ring of three keys that shuffles along, swinging. */
+function createKeys(): Model {
+  const body = new THREE.Group();
+  const silver = shiny(0xd4dde8, 0x1c2430);
+  const lean = new THREE.Group();
+  body.add(lean);
+  part(lean, new THREE.TorusGeometry(0.32, 0.05, 8, 28), silver, [0, 0.36, 0]);
+  const keys = [silver, shiny(0xe0a63a, 0x2a1800), shiny(0x7fb6e8, 0x0c1c30)].map((metal, i) => {
+    const key = createKey(metal);
+    key.position.set((i - 1) * 0.16, 0.12, (i - 1) * 0.05);
+    lean.add(key);
+    return key;
+  });
+  lean.scale.setScalar(1.05);
+  return {
+    body,
+    pose({ gone, pace }) {
+      const swing = Math.sin(gone * 4.2);
+      // Lying back, so the keys show from the side and from above.
+      lean.rotation.x = 0.62;
+      lean.position.set(0, 0.78 + Math.abs(swing) * 0.12 * pace, 0.1);
+      body.rotation.y = swing * 0.3 * pace;
+      keys.forEach((key, i) => { key.rotation.z = (i - 1) * 0.42 + Math.sin(gone * 4.2 - i) * 0.4 * pace; });
+    },
+  };
+}
+
+/** A lipstick that topples end over end. */
+function createLipstick(): Model {
+  const body = new THREE.Group();
+  const flip = new THREE.Group();
+  body.add(flip);
+  const gold = shiny(0xffcf4a, 0x3a2600);
+  part(flip, new THREE.CylinderGeometry(0.29, 0.29, 0.62, 24), shiny(0x3b2a5c, 0x0a0614), [0, -0.33, 0]);
+  part(flip, new THREE.CylinderGeometry(0.235, 0.235, 0.32, 24), gold, [0, 0.1, 0]);
+  part(flip, new THREE.CylinderGeometry(0.31, 0.31, 0.08, 24), gold, [0, -0.02, 0]);
+  const pink = shiny(0xff3d8f, 0x40001c);
+  part(flip, new THREE.CylinderGeometry(0.19, 0.19, 0.3, 24), pink, [0, 0.36, 0]);
+  part(flip, ball, pink, [0, 0.5, 0], [0.19, 0.17, 0.19]);
+  return {
+    body,
+    pose({ gone }) {
+      // Quick as it falls, and slow as it stands up again, like its speed.
+      const n = gone / LURCH_LENGTH;
+      const turn = Math.PI * n - Math.sin(Math.PI * 2 * n) * 0.45;
+      flip.rotation.x = turn;
+      body.position.y = 0.3 + 0.36 * Math.abs(Math.cos(turn));
+    },
+  };
+}
+
+/** A stick of pink gum half out of its wrapper, that stretches and squashes along. */
+function createGum(): Model {
+  const body = new THREE.Group();
+  const stick = part(body, new THREE.BoxGeometry(0.56, 0.2, 1.3, 1, 1, 14), matte(0xff8cc6), [0, 0.2, 0]);
+  const spots = stick.geometry.getAttribute('position');
+  for (let i = 0; i < spots.count; i++) spots.setY(i, spots.getY(i) + Math.sin(spots.getZ(i) * 14) * 0.035);
+  stick.geometry.computeVertexNormals();
+  part(body, new THREE.BoxGeometry(0.64, 0.28, 0.72), shiny(0x35c4b5, 0x04201c), [0, 0.2, -0.3]);
+  part(body, new THREE.BoxGeometry(0.65, 0.285, 0.16), matte(0xffffff), [0, 0.2, -0.3]);
+  // Torn foil round the top.
+  part(body, new THREE.BoxGeometry(0.61, 0.25, 0.14), shiny(0xe9eef5, 0x222831), [0, 0.2, 0.1]);
+  return {
+    body,
+    pose({ gone, pace }) {
+      const squash = Math.sin(gone * 4.5) * 0.2 * pace;
+      body.scale.set(1 - squash * 0.4, 1 + Math.max(0, -squash) * 2.2, 1 + squash);
+      body.position.y = 0.02 + Math.max(0, -squash) * 0.3;
+      body.rotation.x = -0.12;
+    },
+  };
+}
+
+const MAKE: Record<ItemKind, () => Model> = {
+  mint: createMint, coin: createCoin, button: createButton, keys: createKeys, lipstick: createLipstick, gum: createGum,
+};
+/** How high each one's googly eyes sit, and how far forward. */
+const EYES: Record<ItemKind, [number, number]> = {
+  mint: [1.02, 0.2], coin: [1.02, 0.18], button: [0.42, 0.3], keys: [1.3, 0], lipstick: [1.2, 0.1], gum: [0.48, 0.42],
+};
+
+/** One item with googly eyes. `turn` faces the way it's going. */
+export function createItem(kind: ItemKind) {
+  const group = new THREE.Group();
+  const turn = new THREE.Group();
+  group.add(turn);
+  const model = MAKE[kind]();
+  // The model tips and rolls inside `turn`, so it always tips the way it's going.
+  turn.add(model.body);
+  const eyes = new THREE.Group();
+  const [high, ahead] = EYES[kind];
+  eyes.position.set(0, high, ahead);
+  const [white, black] = [new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x333333 }), matte(0x16121c)];
+  for (const side of [-1, 1]) {
+    part(eyes, ball, white, [side * 0.15, 0, 0], [0.15, 0.15, 0.13]);
+    part(eyes, ball, black, [side * 0.14, 0.035, 0.085], [0.075, 0.085, 0.06]);
+  }
+  turn.add(eyes);
+  return {
+    group,
+    pose(yaw: number, pose: Pose) {
+      turn.rotation.y = yaw;
+      model.pose(pose);
+      eyes.position.y = high + Math.sin(pose.time * 9) * 0.02 * pose.pace;
+    },
+  };
+}
+export type ItemModel = ReturnType<typeof createItem>;
+
+/** A bright ring under each player in their color. Yours is bigger, with a white edge. */
+export function createRing(color: string, isMe: boolean) {
+  const group = new THREE.Group();
+  const flat = (c: string, inner: number, outer: number, y: number) => {
+    const mesh = new THREE.Mesh(
+      new THREE.RingGeometry(inner, outer, 36).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    );
+    mesh.position.y = y;
+    mesh.renderOrder = 3;
+    group.add(mesh);
+  };
+  if (isMe) flat('#ffffff', ITEM_RADIUS + 0.03, ITEM_RADIUS + 0.33, 0.05);
+  flat(color, ITEM_RADIUS + 0.08, ITEM_RADIUS + (isMe ? 0.26 : 0.22), 0.06);
+  return group;
+}
+
+/** A picture of each item, for the cards. Uses the game's own renderer before its first frame. */
+export function drawPictures(renderer: THREE.WebGLRenderer, kinds: readonly ItemKind[]): Record<ItemKind, string> {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8a0b8, 2.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(2, 5, 4);
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(24, 1, 1, 30);
+  camera.position.set(0, 3.4, 4);
+  const ratio = renderer.getPixelRatio();
+  renderer.setPixelRatio(1);
+  renderer.setSize(192, 192, false);
+  const pictures = {} as Record<ItemKind, string>;
+  for (const kind of kinds) {
+    const item = createItem(kind);
+    item.pose(0.5, { gone: 0, pace: 0, time: 0 });
+    scene.add(item.group);
+    // Fill the picture, whatever shape the item is.
+    const box = new THREE.Box3().setFromObject(item.group).getBoundingSphere(new THREE.Sphere());
+    camera.lookAt(box.center);
+    camera.fov = (2 * Math.asin((box.radius * 0.93) / camera.position.distanceTo(box.center)) * 180) / Math.PI;
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+    pictures[kind] = renderer.domElement.toDataURL();
+    scene.remove(item.group);
+    disposeAll(item.group);
+  }
+  renderer.setPixelRatio(ratio);
+  return pictures;
+}
+
+/** Words that float over the ground and stay the same size on screen (see `sizeLabel`). */
+export function createLabel(text: string, color: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d')!;
+  const font = '800 44px "Nunito Variable", sans-serif';
+  g.font = font;
+  canvas.width = Math.ceil(g.measureText(text).width) + 36;
+  canvas.height = 64;
+  g.font = font;
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 12;
+  g.strokeStyle = '#2a1024';
+  g.strokeText(text, 18, 34);
+  g.fillStyle = color;
+  g.fillText(text, 18, 34);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false }));
+  label.userData.wide = canvas.width / canvas.height;
+  label.renderOrder = 10;
+  return label;
+}
+
+/** `tall` is a share of the screen's height, as three.js measures it: see `View.label` in view.ts. */
+export function sizeLabel(label: THREE.Sprite, tall: number): void {
+  label.scale.set(tall * (label.userData.wide as number), tall, 1);
+}
+
+export function disposeAll(root: THREE.Object3D): void {
+  root.traverse((node) => {
+    const { geometry, material } = node as Partial<THREE.Mesh>;
+    if (geometry !== ball) geometry?.dispose();
+    for (const m of material ? [material].flat() : []) {
+      (m as THREE.MeshLambertMaterial).map?.dispose();
+      m.dispose();
+    }
+  });
+}

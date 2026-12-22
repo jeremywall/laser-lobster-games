@@ -1,0 +1,670 @@
+import * as THREE from 'three';
+import type { ClientGame, Player } from '@lobster/game-sdk';
+import { createControls } from './controls.ts';
+import { cuesFor } from './cues.ts';
+import { createHand } from './hand.ts';
+import { iconFor } from './icons.ts';
+import { fits, ITEMS, KINDS, TRAITS } from './items.ts';
+import type { ItemKind, Trait } from './items.ts';
+import { createItem, createLabel, createRing, disposeAll, drawPictures, sizeLabel } from './models.ts';
+import type { ItemModel } from './models.ts';
+import { angleTo, clamp, groundAt, slopeAt } from './purse.ts';
+import { Self } from './self.ts';
+import { TICK_MS } from './shared.ts';
+import type { Action, HandView, PlayerView, State } from './shared.ts';
+import { createSounds } from './sounds.ts';
+import './style.css';
+import { CLUE_TIMES, DROP_SECONDS, EARLY_PRESS, ITEM_STATS, LIFT_SECONDS, SHOVE_WAIT, TOSS_LEFT } from './tuning.ts';
+import { createView } from './view.ts';
+import { createPuffs, createWorld } from './world.ts';
+
+/** Friends are drawn slightly in the past, so there's always a next spot to glide to. */
+const DELAY_MS = TICK_MS * 2;
+/** The server ignores players who send too much, so space messages out. */
+const SEND_EVERY_MS = 50;
+const REPEAT_MS = 500;
+/** How long the controls are explained for in the first round, in seconds. */
+const HELP_SECONDS = 9;
+/** How long a "+3" floats for, in seconds. */
+const POINTS_LAST = 1.3;
+
+/** Where something is drawn, and how far it's gone. */
+interface Pose { x: number; y: number; z: number; yaw: number; gone: number }
+
+function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = className;
+  parent.append(node);
+  return node;
+}
+
+function setText(node: HTMLElement, text: string) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** One player: whichever item they are, with their ring and name. */
+function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
+  const group = new THREE.Group();
+  const label = createLabel(isMe ? 'You' : player.name, player.color);
+  const ring = createRing(player.color, isMe);
+  group.add(label);
+  scene.add(group, ring);
+  const items: Partial<Record<ItemKind, ItemModel>> = {};
+  let kind: ItemKind | null = null;
+  let last: Pose | null = null;
+  let pace = 0;
+  let lunge = 0;
+  const slope = new THREE.Vector3();
+  return {
+    label,
+    /** What's been shown already, so each thing is only shown once. */
+    seen: null as { shoves: number; shoved: number; score: number } | null,
+    /** Where they were let go of, while they're flying out. */
+    tossedFrom: null as THREE.Vector3 | null,
+    /** Where they stood when the hand closed. */
+    caughtAt: null as THREE.Vector3 | null,
+    lunge() { lunge = 1; },
+    show(at: Pose, now: ItemKind, dt: number, time: number, loose: { spin: number } | null, dizzy: boolean) {
+      if (now !== kind) {
+        if (kind) items[kind]!.group.visible = false;
+        kind = now;
+        if (!items[now]) {
+          items[now] = createItem(now);
+          group.add(items[now].group);
+        }
+        items[now].group.visible = true;
+      }
+      const item = items[now]!;
+      const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
+      last = { ...at };
+      const speed = clamp(moved / Math.max(dt, 0.001) / ITEM_STATS[now].speed, 0, 1);
+      pace += (speed - pace) * (1 - Math.exp(-10 * dt));
+      lunge = Math.max(0, lunge - dt * 4.5);
+      const thrust = Math.sin(lunge * Math.PI) * 0.45;
+      group.visible = true;
+      group.position.set(at.x, at.y, at.z);
+      item.group.position.set(Math.sin(at.yaw) * thrust, 0, Math.cos(at.yaw) * thrust);
+      item.group.rotation.set(loose ? loose.spin : 0, 0, loose ? loose.spin * 0.6 : dizzy ? Math.sin(time * 28) * 0.22 : 0);
+      item.pose(at.yaw, { gone: at.gone, pace: loose ? 0 : pace, time });
+      label.position.y = loose ? 1.9 : 1.75;
+      // The ring stays on the floor under a hop, and leans with the slope.
+      ring.visible = !loose;
+      const ground = groundAt(at.x, at.z);
+      ring.position.set(at.x, ground, at.z);
+      const [sx, sz] = slopeAt(at.x, at.z);
+      ring.quaternion.setFromUnitVectors(UP, slope.set(-sx, 1, -sz).normalize());
+      ring.scale.setScalar(1 - clamp((at.y - ground) * 0.18, 0, 0.35));
+    },
+    hide() {
+      group.visible = ring.visible = false;
+      last = null;
+    },
+  };
+}
+
+export const game: ClientGame<State, Action> = {
+  mount({ root, me, players, send, audio, voice }) {
+    // First, because it throws if this device can't do 3D.
+    const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 2;
+    const renderer = new THREE.WebGLRenderer({ antialias: !modest, alpha: true, powerPreference: 'high-performance' });
+    let sharpness = Math.min(modest ? 1.25 : 2, window.devicePixelRatio || 1);
+    renderer.setPixelRatio(sharpness);
+    renderer.setClearColor(0x000000, 0);
+    const pictures = drawPictures(renderer, KINDS);
+
+    const wrap = el('gp', root);
+    renderer.domElement.className = 'gp-canvas';
+    wrap.append(renderer.domElement);
+
+    // --- Words and buttons on top ---
+
+    const infoOf = new Map(players.map((p) => [p.id, p]));
+    const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
+
+    const top = el('gp-top', wrap);
+    const chipList = el('gp-chips', top);
+    const chips = new Map(players.map((p) => {
+      const chip = el(`gp-chip${p.id === me ? ' is-me' : ''}`, chipList);
+      chip.style.setProperty('--player', p.color);
+      el('gp-chip-name', chip, 'span').textContent = nameOf(p.id);
+      const score = el('gp-chip-score', chip, 'span');
+      // Voice chat: a 🗣️ on the chip while they talk.
+      const talk = el('gp-chip-talk', chip, 'span');
+      talk.textContent = '🗣️';
+      talk.setAttribute('role', 'img');
+      talk.setAttribute('aria-label', 'Talking');
+      talk.hidden = true;
+      return [p.id, { chip, score, talk }] as const;
+    }));
+    const stopTalking = voice.onSpeaking((speaking) => {
+      for (const [id, { talk }] of chips) talk.hidden = !speaking.has(id);
+    });
+    const side = el('gp-side', top);
+    const clockLabel = el('gp-clock', side);
+    const roundLabel = el('gp-round', side);
+
+    // Grandma's speech bubble: her three clues, which stay up, and what she just said about her catch.
+    const speech = el('gp-speech', wrap);
+    const face = el('gp-face', speech, 'span');
+    face.textContent = '👵';
+    face.setAttribute('role', 'img');
+    face.setAttribute('aria-label', 'Grandma');
+    const bubble = el('gp-bubble', speech);
+    const clueSlots = CLUE_TIMES.map(() => el('gp-clue', bubble));
+    const says = el('gp-says', speech);
+    speech.setAttribute('role', 'status');
+
+    const banner = el('gp-banner', wrap);
+    banner.setAttribute('role', 'status');
+    /** What you are, big, before each round. */
+    const intro = el('gp-intro', wrap);
+    const introRound = el('gp-intro-round', intro);
+    const introPicture = el('gp-intro-picture', intro, 'img') as HTMLImageElement;
+    introPicture.alt = '';
+    const introName = el('gp-intro-name', intro);
+    const introMoves = el('gp-intro-moves', intro);
+    const introTraits = el('gp-intro-traits', intro);
+    const introHow = el('gp-intro-how', intro);
+
+    const board = el('gp-board', wrap);
+    const boardTitle = el('gp-board-title', board);
+    const boardNote = el('gp-board-note', board);
+    const boardList = el('gp-board-list', board, 'ol');
+
+    // Your card, always on screen.
+    const card = el('gp-card', wrap);
+    const cardPicture = el('gp-card-picture', card, 'img') as HTMLImageElement;
+    cardPicture.alt = '';
+    const cardWords = el('gp-card-words', card);
+    const cardName = el('gp-card-name', cardWords);
+    const cardTraits = el('gp-card-traits', cardWords);
+    const cardVerdict = el('gp-card-verdict', cardWords);
+
+    const help = el('gp-help', wrap);
+    const buttons = el('gp-buttons', wrap);
+    function createButton(name: string, key: string, press: () => void): HTMLButtonElement {
+      const button = el(`gp-button is-${name.toLowerCase()}`, buttons, 'button') as HTMLButtonElement;
+      el('gp-label', button, 'span').textContent = name;
+      el('gp-key', button, 'span').textContent = key;
+      // Act on touch, not on release, and leave the keyboard with the game.
+      button.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        press();
+      });
+      button.addEventListener('mousedown', (e) => e.preventDefault());
+      button.addEventListener('click', (e) => { if (e.detail === 0) press(); });
+      return button;
+    }
+    const hopButton = createButton('Hop', 'Space', () => askHop());
+    const shoveButton = createButton('Shove', 'F', () => askShove());
+
+    // --- What we know ---
+
+    const sounds = createSounds(audio());
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    let latest: State | null = null;
+    /** Recent states, oldest first, each at its time on the server's clock. */
+    let history: { at: number; state: State }[] = [];
+    /** Our clock minus the server's, worked out from the earliest arrivals. */
+    let offset = 0;
+    const playback = (now: number) => now - offset - DELAY_MS;
+    let self: Self | null = null;
+    /** Where we were last drawn, and how far that is from where we should be. */
+    let slack: Pose = { x: 0, y: 0, z: 0, yaw: 0, gone: 0 };
+
+    const mine = () => latest?.players.find((p) => p.id === me);
+
+    // --- The scene. It's built once we know which way to look in. ---
+
+    const scene = new THREE.Scene();
+    let stage: { view: ReturnType<typeof createView>; world: ReturnType<typeof createWorld>; hand: ReturnType<typeof createHand>; puffs: ReturnType<typeof createPuffs> } | null = null;
+    const actors = new Map(players.map((p) => [p.id, createActor(p, p.id === me, scene)]));
+    /** The points floating up from people who just scored. */
+    let points: { label: THREE.Sprite; age: number }[] = [];
+
+    function setStage(state: State) {
+      stage = { view: createView(state.view), world: createWorld(scene, state.view), hand: createHand(scene), puffs: createPuffs(scene) };
+      resize();
+    }
+
+    // --- Your own hop and shove, shown straight away ---
+
+    let hopAsked = -Infinity;
+    let shoveAsked = -Infinity;
+    let shoveReadyAt = 0;
+    const askHop = () => { hopAsked = performance.now(); };
+    const askShove = () => { shoveAsked = performance.now(); };
+
+    const canAct = () => latest?.phase === 'play' && !!self && mine()?.status === 'in' && !mine()?.dizzy;
+
+    /** A press a moment too early waits its turn. */
+    function useButtons(p: PlayerView, now: number) {
+      if (!canAct() || !self || !stage) return;
+      if (now - hopAsked <= EARLY_PRESS * 1000 && self.canHop) {
+        hopAsked = -Infinity;
+        send({ hop: true });
+        self.hop(p.kind);
+        sounds.play('hop');
+        stage.puffs.add(self.body, 1);
+      }
+      if (now - shoveAsked <= EARLY_PRESS * 1000 && now >= shoveReadyAt) {
+        shoveAsked = -Infinity;
+        shoveReadyAt = now + SHOVE_WAIT * 1000;
+        send({ shove: playback(now) });
+        actors.get(me)?.lunge();
+      }
+    }
+
+    const controls = createControls(wrap, el('gp-stick', wrap), askHop, askShove);
+
+    // --- Telling the server, and timing its answers ---
+
+    let sent: [number, number] = [0, 0];
+    let sentAt = 0;
+    let n = 0;
+    const sentTimes = new Map<number, number>();
+    /** How old the server's answers are, in milliseconds. */
+    let lag = 80;
+
+    function sendMove(move: [number, number], now: number) {
+      if (latest?.phase !== 'play') return;
+      const changed = Math.hypot(move[0] - sent[0], move[1] - sent[1]) > 0.04;
+      const moving = move[0] !== 0 || move[1] !== 0;
+      if (now - sentAt < (changed ? SEND_EVERY_MS : moving ? REPEAT_MS : Infinity)) return;
+      sent = move;
+      sentAt = now;
+      sentTimes.set(++n, now);
+      send({ move, n });
+    }
+
+    function timeAnswer(seen: number, now: number) {
+      const at = sentTimes.get(seen);
+      if (at === undefined) return;
+      lag += (Math.min(600, now - at) - lag) * 0.15;
+      for (const key of sentTimes.keys()) if (key <= seen) sentTimes.delete(key);
+    }
+
+    // --- Working out where things are right now ---
+
+    /** The two states either side of `when`. Past the newest, carry on in a straight line for up to a tick. */
+    function around(when: number) {
+      let i = history.findIndex((h) => h.at >= when);
+      if (i === -1) i = history.length - 1;
+      const b = history[i]!;
+      const a = history[i - 1] ?? b;
+      const gap = b.at - a.at;
+      return { a: a.state, b: b.state, t: gap > 0 ? clamp((when - a.at) / gap, 0, 1 + TICK_MS / gap) : 1 };
+    }
+
+    /** Someone else, as they were at that moment. */
+    function friendAt(id: string, moment: ReturnType<typeof around>, now: PlayerView): Pose {
+      const b = moment.b.players.find((p) => p.id === id) ?? now;
+      const a = moment.a.players.find((p) => p.id === id) ?? b;
+      // A new round is a sudden jump that a straight line would overshoot.
+      const t = Math.hypot(b.x - a.x, b.z - a.z) < 2 ? moment.t : 1;
+      const [x, z] = [mix(a.x, b.x, t), mix(a.z, b.z, t)];
+      return { x, z, y: Math.max(groundAt(x, z), mix(a.y, b.y, t)), yaw: a.yaw + angleTo(a.yaw, b.yaw) * t, gone: mix(a.gone, b.gone, t) };
+    }
+
+    /**
+     * The hand, right now rather than slightly in the past, since dodging it is what counts. Once its shadow
+     * shows, where and when it comes down never changes.
+     */
+    function handNow(state: State, now: number): HandView | null {
+      if (!state.hand) return null;
+      const { stage: step, left } = state.hand;
+      const since = clamp((now - offset - state.at) / 1000, 0, 0.5);
+      if (step === 'shadow' && left < since) return { ...state.hand, stage: 'drop', left: Math.max(0, DROP_SECONDS - (since - left)) };
+      return { ...state.hand, left: Math.max(0, left - since) };
+    }
+
+    /** Whether you fit the clues so far, for sure either way, or null while it could go either way. */
+    function verdict(state: State, p: PlayerView): boolean | null {
+      if (!fits(p.kind, state.clues)) return false;
+      return state.clues.length === CLUE_TIMES.length ? true : null;
+    }
+
+    function floatUp(text: string, color: string, at: Pose) {
+      const label = createLabel(text, color);
+      label.position.set(at.x, at.y + 2.4, at.z);
+      scene.add(label);
+      points.push({ label, age: 0 });
+    }
+    function movePoints(dt: number) {
+      if (!stage) return;
+      const size = stage.view.label(touch ? 28 : 38, wrap.clientHeight);
+      points = points.filter((p) => {
+        p.age += dt;
+        p.label.position.y += dt * 1.4;
+        sizeLabel(p.label, size * (1 + Math.max(0, 0.2 - p.age) * 3));
+        p.label.material.opacity = clamp((POINTS_LAST - p.age) * 3, 0, 1);
+        if (p.age < POINTS_LAST) return true;
+        scene.remove(p.label);
+        p.label.material.map?.dispose();
+        p.label.material.dispose();
+        return false;
+      });
+    }
+
+    // --- Every frame ---
+
+    let lastFrame = performance.now();
+    let slowness = 0;
+    /** Draws fewer pixels if this device can't keep up. */
+    function easeOff(dt: number) {
+      slowness = clamp(slowness + (dt > 1 / 38 ? dt : -dt), 0, 3);
+      if (slowness < 3 || sharpness <= 0.6) return;
+      slowness = 0;
+      sharpness = Math.max(0.6, sharpness * 0.75);
+      renderer.setPixelRatio(sharpness);
+    }
+
+    let frame = requestAnimationFrame(function draw(now) {
+      frame = requestAnimationFrame(draw);
+      const elapsed = Math.max(0, now - lastFrame) / 1000;
+      const dt = Math.min(0.05, elapsed);
+      lastFrame = now;
+      controls.poll();
+      const me_ = mine();
+      if (!latest || !me_ || !stage) return;
+      if (elapsed < 0.5) easeOff(elapsed);
+      const state = latest;
+      const { view, hand, puffs } = stage;
+      const time = now / 1000;
+
+      const moment = around(playback(now));
+      while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
+
+      useButtons(me_, now);
+      const move: [number, number] = state.phase === 'play' && me_.status === 'in' ? view.ground(controls.stick) : [0, 0];
+      sendMove(move, now);
+      if (self && state.phase === 'play' && me_.status === 'in') {
+        // Catch up in small steps, so a slow device still hits the same ledges.
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, me_.kind, me_.dizzy);
+      }
+      const target = self?.body ?? me_;
+      const fade = Math.exp(-9 * dt);
+      slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade, yaw: slack.yaw * fade, gone: slack.gone * fade };
+      const shown: Pose = {
+        x: target.x + slack.x, z: target.z + slack.z, yaw: target.yaw + slack.yaw, gone: target.gone + slack.gone,
+        y: Math.max(target.y + slack.y, groundAt(target.x + slack.x, target.z + slack.z)),
+      };
+
+      const reach = handNow(state, now);
+      const sure = me_.status === 'in' ? verdict(state, me_) : null;
+      const hold = hand.show(reach, reach?.left ?? 0, view.turn, sure === null ? '#ffffff' : sure ? '#86ff5e' : '#ff5340', time);
+
+      for (const [id, actor] of actors) {
+        const p = state.players.find((player) => player.id === id);
+        if (!p || p.status === 'picked' || p.status === 'tossed') {
+          actor.hide();
+          actor.tossedFrom = actor.caughtAt = null;
+          if (p) actor.seen = { shoves: p.shoves, shoved: p.shoved, score: p.score };
+          continue;
+        }
+        const at = id === me ? shown : friendAt(id, moment, p);
+        let loose: { spin: number } | null = null;
+        if (p.status === 'held' && reach?.stage === 'lift' && hold) {
+          actor.caughtAt ??= new THREE.Vector3(at.x, at.y, at.z);
+          const spot = actor.caughtAt.clone().lerp(hold, clamp((LIFT_SECONDS - reach.left) / 0.2, 0, 1));
+          loose = { spin: reach.right ? Math.sin(time * 12) * 0.2 : 0 };
+          if (!reach.right && reach.left <= TOSS_LEFT) {
+            // Flung out over the nearer side.
+            actor.tossedFrom ??= spot.clone();
+            const t = TOSS_LEFT - reach.left;
+            const out = new THREE.Vector3((view.turn ? -actor.tossedFrom.z : actor.tossedFrom.x) < 0 ? -12 : 12, 0, 1).applyAxisAngle(UP, view.turn);
+            spot.copy(actor.tossedFrom).addScaledVector(out, t);
+            spot.y += 8 * t - 12 * t * t;
+            loose = { spin: t * 13 };
+          }
+          at.x = spot.x;
+          at.y = spot.y;
+          at.z = spot.z;
+        } else {
+          actor.tossedFrom = actor.caughtAt = null;
+        }
+        actor.show(at, p.kind, dt, time, loose, p.dizzy);
+        if (actor.seen) {
+          if (p.shoves > actor.seen.shoves && id !== me) actor.lunge();
+          if (p.shoved > actor.seen.shoved) puffs.add({ x: at.x, y: at.y + 0.4, z: at.z }, 2, '#ffe14d');
+          const scored = p.score - actor.seen.score;
+          if (scored > 0) floatUp(`+${scored}`, infoOf.get(id)?.color ?? '#fff', at);
+        }
+        actor.seen = { shoves: p.shoves, shoved: p.shoved, score: p.score };
+      }
+
+      puffs.update(dt);
+      movePoints(dt);
+      updateBottom(state, me_, now);
+      renderer.render(scene, view.camera);
+    });
+
+    /** Fits the purse between the words at the top and the controls at the bottom, or between those at the sides. */
+    function resize() {
+      const { clientWidth: width, clientHeight: height } = wrap;
+      if (!width || !height || !stage) return;
+      renderer.setSize(width, height, false);
+      const squat = height < 480 && width > height * 1.25;
+      const wide = width > height * 1.25;
+      const under = speech.offsetTop + speech.offsetHeight;
+      stage.view.fit(width, height, {
+        top: under + (squat ? 2 : 10),
+        right: squat ? 92 : wide ? 150 : 6,
+        left: squat ? 112 : wide ? 150 : 6,
+        bottom: squat ? 6 : wide ? 46 : height - card.offsetTop + 40,
+      });
+      stage.world.face(stage.view.turn);
+      const size = stage.view.label(clamp(Math.min(width, height) / 32, 14, 26), height);
+      for (const actor of actors.values()) sizeLabel(actor.label, size);
+    }
+    // Only when the game's own size changes, so the camera never moves because a score got longer.
+    const resizer = new ResizeObserver(resize);
+    resizer.observe(wrap);
+
+    // --- Words ---
+
+    function updateBottom(state: State, p: PlayerView, now: number) {
+      const playing = state.phase === 'play' && p.status === 'in';
+      buttons.hidden = state.phase === 'over' || state.phase === 'scores';
+      hopButton.disabled = shoveButton.disabled = !playing;
+      const wait = playing ? clamp((shoveReadyAt - now) / (SHOVE_WAIT * 1000), 0, 1) : 0;
+      shoveButton.classList.toggle('is-waiting', wait > 0);
+      shoveButton.style.setProperty('--wait', String(wait));
+      const text = helpText(state, p);
+      setText(help, text);
+      help.hidden = text === '';
+    }
+
+    function helpText(state: State, p: PlayerView): string {
+      if (state.phase !== 'play') return '';
+      if (p.status === 'picked' || (p.status === 'held' && state.hand?.right)) return 'Grandma picked you!';
+      if (p.status !== 'in') return 'Tossed out! You’re back in next round.';
+      if (state.round === 1 && clockAtStart - state.clock < HELP_SECONDS) {
+        if (controls.pad) return 'Left stick moves, ✕ hops and R2 shoves.';
+        return touch ? 'Drag on the left to move. Tap Hop and Shove!' : 'WASD or arrows move, Space hops, and F or a click shoves.';
+      }
+      const sure = verdict(state, p);
+      if (sure === null) return state.clues.length ? 'It could be you…' : 'Listen for the clues!';
+      return sure ? 'It’s you! Get right under her hand!' : 'It’s not you. Keep away, or shove a rival under her hand!';
+    }
+    /** What the clock said when we first saw this round being played. */
+    let clockAtStart = 0;
+
+    const traitChip = (trait: Trait, matched: boolean) =>
+      `<span class="gp-trait${matched ? ' is-match' : ''}">${iconFor(trait)}<span class="gp-trait-name">${TRAITS[trait].name}</span></span>`;
+    /** Rewrites part of the page only when it would change. */
+    function setHtml(node: HTMLElement, key: string, html: () => string) {
+      if (node.dataset.key === key) return;
+      node.dataset.key = key;
+      node.innerHTML = html();
+    }
+
+    function showCard(state: State, p: PlayerView) {
+      const item = ITEMS[p.kind];
+      const clues = state.clues.join();
+      if (card.dataset.kind !== p.kind) {
+        card.dataset.kind = p.kind;
+        cardPicture.src = introPicture.src = pictures[p.kind];
+        setText(cardName, item.name);
+      }
+      setHtml(cardTraits, `${p.kind} ${clues}`, () => item.traits.map((t) => traitChip(t, state.clues.includes(t))).join(''));
+      const sure = state.clues.length > 0 ? verdict(state, p) : null;
+      const matched = state.clues.filter((c) => item.traits.includes(c)).length;
+      setText(cardVerdict, state.clues.length === 0 ? '' : sure === false ? '✗ Not you' : sure ? '★ It’s you!' : `✓ ${matched} of ${CLUE_TIMES.length}`);
+      card.classList.toggle('is-right', sure === true);
+      card.classList.toggle('is-wrong', sure === false);
+      card.hidden = state.phase === 'ready';
+
+      intro.hidden = state.phase !== 'ready';
+      if (intro.hidden) return;
+      setText(introRound, `Round ${state.round} of ${state.rounds}`);
+      setText(introName, `You’re ${{ mint: 'a mint', coin: 'a coin', button: 'a button', keys: 'the keys', lipstick: 'a lipstick', gum: 'a stick of gum' }[p.kind]}!`);
+      setText(introMoves, item.moves);
+      setHtml(introTraits, p.kind, () => item.traits.map((t) => traitChip(t, false)).join(''));
+      setText(introHow, state.round === 1
+        ? 'If Grandma’s clues fit you, get grabbed! If they don’t, stay away from her hand.'
+        : '');
+    }
+
+    function showSpeech(state: State, p: PlayerView) {
+      clueSlots.forEach((slot, i) => {
+        const clue = state.clues[i];
+        const yours = clue && ITEMS[p.kind].traits.includes(clue);
+        slot.classList.toggle('is-match', yours === true);
+        slot.classList.toggle('is-miss', yours === false);
+        setHtml(slot, clue ?? '?', () => (clue ? `${iconFor(clue)}<span>${TRAITS[clue].clue}</span>` : '<b>?</b>'));
+      });
+      const { hand } = state;
+      const verdictNow = hand?.stage === 'lift' ? (hand.caught === null ? 'Hmm, nothing there.' : hand.right ? 'There it is!' : 'That’s not it!') : '';
+      setText(says, verdictNow);
+      says.hidden = verdictNow === '';
+      says.classList.toggle('is-right', hand?.right === true);
+      speech.classList.toggle('is-quiet', state.phase === 'ready');
+    }
+
+    function showBoard(state: State) {
+      board.hidden = state.phase !== 'scores' && state.phase !== 'over';
+      if (board.hidden) return;
+      if (state.phase === 'over') {
+        const names = state.winners.map(nameOf);
+        setText(boardTitle, state.winners.includes(me)
+          ? (names.length > 1 ? 'You tied for the win!' : 'You win!')
+          : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} tie!` : `${names[0] ?? 'Nobody'} wins!`);
+        setText(boardNote, 'Final scores');
+      } else {
+        setText(boardTitle, state.wanted ? `She wanted ${state.wanted === 'keys' ? 'her keys' : `the ${ITEMS[state.wanted].name.toLowerCase()}`}!` : 'Round over!');
+        setText(boardNote, `Scores after round ${state.round} of ${state.rounds}`);
+      }
+      const rows = [...state.players].sort((a, b) => b.score - a.score);
+      const key = rows.map((r) => `${r.id}:${r.score}:${r.gained}:${r.kind}`).join('|');
+      if (boardList.dataset.rows === key) return;
+      boardList.dataset.rows = key;
+      boardList.replaceChildren(...rows.map((r) => {
+        const li = document.createElement('li');
+        li.style.setProperty('--player', infoOf.get(r.id)?.color ?? '#fff');
+        if (r.id === me) li.className = 'is-me';
+        const picture = el('gp-row-picture', li, 'img') as HTMLImageElement;
+        picture.src = pictures[r.kind];
+        picture.alt = ITEMS[r.kind].name;
+        el('gp-row-name', li, 'span').textContent = nameOf(r.id);
+        el('gp-row-gained', li, 'span').textContent = r.gained > 0 ? `+${r.gained}` : '';
+        el('gp-row-score', li, 'span').textContent = String(r.score);
+        return li;
+      }));
+    }
+
+    return {
+      update(state) {
+        const now = performance.now();
+        const before = latest;
+        latest = state;
+        // A state can only arrive late, never early, so trust the earliest ones and
+        // drift slowly toward later ones in case the two clocks run at different speeds.
+        const { at } = state;
+        const seen = now - at;
+        const newest = history[history.length - 1];
+        if (newest?.at === at) {
+          newest.state = state;
+        } else {
+          if (!newest || at < newest.at || Math.abs(seen - offset) > 1000) {
+            history = [];
+            offset = seen;
+          } else {
+            offset += (seen - offset) * (seen < offset ? 0.3 : 0.01);
+          }
+          history.push({ at, state });
+          if (history.length > 60) history.splice(0, history.length - 60);
+        }
+        if (!stage) setStage(state);
+        if (state.phase === 'play' && before?.phase !== 'play') clockAtStart = state.clock;
+
+        const me_ = state.players.find((p) => p.id === me);
+        if (before && me_) for (const cue of cuesFor(before, state, me, (clue) => fits(me_.kind, [clue as Trait]))) sounds.play(cue);
+        if (me_) {
+          timeAnswer(me_.seen, now);
+          if (!self || state.phase !== 'play' || before?.phase !== 'play') {
+            // Placed by the server, at the start of a round.
+            if (self) self.reset(me_);
+            else self = new Self(me_);
+            slack = { x: 0, y: 0, z: 0, yaw: 0, gone: 0 };
+            shoveReadyAt = 0;
+          } else if (me_.status === 'in') {
+            const { x, y, z, yaw, gone } = self.body;
+            if (self.correct(me_, now - lag)) {
+              slack.x += x - self.body.x;
+              slack.y += y - self.body.y;
+              slack.z += z - self.body.z;
+              slack.yaw += angleTo(self.body.yaw, yaw);
+              slack.gone += gone - self.body.gone;
+            } else {
+              self.reset(me_);
+              slack = { x: 0, y: 0, z: 0, yaw: 0, gone: 0 };
+            }
+          }
+          showCard(state, me_);
+          showSpeech(state, me_);
+        } else {
+          self = null;
+        }
+
+        const best = Math.max(1, ...state.players.map((p) => p.score));
+        for (const [id, { chip, score }] of chips) {
+          const p = state.players.find((player) => player.id === id);
+          chip.classList.toggle('is-gone', !p);
+          chip.classList.toggle('is-out', p?.status === 'tossed');
+          chip.classList.toggle('is-picked', p?.status === 'picked');
+          chip.classList.toggle('is-best', p?.score === best);
+          setText(score, p ? String(p.score) : '–');
+        }
+        const seconds = Math.ceil(state.clock);
+        if (before && state.phase === 'ready' && seconds <= 3 && seconds >= 1 && (before.phase !== state.phase || Math.ceil(before.clock) !== seconds)) {
+          sounds.play('tick');
+        }
+        setText(clockLabel, state.phase === 'play' ? `✋ ${state.reaches}` : state.phase === 'ready' ? 'Ready…' : '');
+        clockLabel.hidden = clockLabel.textContent === '';
+        clockLabel.title = 'Reaches left';
+        setText(roundLabel, `Round ${state.round} of ${state.rounds}`);
+        // Big and quick, so nobody misses what just happened to them.
+        const mineNow = me_ && state.hand?.stage === 'lift' && state.hand.caught === me;
+        const text = mineNow ? (state.hand!.right ? 'Picked!' : 'That’s not it!') : '';
+        setText(banner, text);
+        banner.hidden = text === '';
+        banner.classList.toggle('is-right', state.hand?.right === true);
+        showBoard(state);
+      },
+      destroy() {
+        cancelAnimationFrame(frame);
+        resizer.disconnect();
+        controls.destroy();
+        stopTalking();
+        disposeAll(scene);
+        renderer.dispose();
+        renderer.forceContextLoss();
+        wrap.remove();
+      },
+    };
+  },
+};

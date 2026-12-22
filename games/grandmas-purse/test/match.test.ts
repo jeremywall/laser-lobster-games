@@ -209,7 +209,7 @@ test('a shove is judged by where the shover saw the rival', () => {
     match.tick();
     // It's since got away.
     for (let i = 0; i < 4; i++) {
-      place(match.find('b')!, 3.5, 0);
+      match.find('b')!.x = 3.5;
       match.tick();
     }
     match.madeAt = 1000;
