@@ -3,22 +3,24 @@ import type { ClientGame, Player } from '@lobster/game-sdk';
 import { createControls } from './controls.ts';
 import { createCrowd } from './crowd.ts';
 import { cuesFor } from './cues.ts';
+import { createGorilla } from './gorillaModel.ts';
 import { CHECK_SIZE, createCheck, createLabel, createPerson, JUMP_SECONDS, sizeLabel } from './models.ts';
+import { newsFor } from './news.ts';
 import { createPeanuts } from './peanuts.ts';
-import { HAND, partPicture, posePicture, propPicture, SHOVE } from './pictures.ts';
+import { HAND, newsPicture, partPicture, posePicture, propPicture, SHOVE } from './pictures.ts';
 import { endsByWalking } from './physics.ts';
 import { createProp } from './propModels.ts';
-import { angleTo, clamp, distance, places } from './room.ts';
+import { angleTo, bin, clamp, distance, isAtTrough, middleOf, places, SEAT_HEIGHT } from './room.ts';
 import type { Spot } from './room.ts';
 import { Self } from './self.ts';
 import { createBlob, disposeAll } from './shapes.ts';
-import { TICK_MS } from './shared.ts';
-import type { Action, PlayerView, PropView, State } from './shared.ts';
+import { GORILLA, TICK_MS } from './shared.ts';
+import type { Action, GorillaView, PlayerView, PropView, State } from './shared.ts';
 import { partsOf, POSES, propsFor, signById } from './signs.ts';
 import type { Part, Pose, PropKind, Sign } from './signs.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
-import { GRAB_REACH, SHOVE_WAIT, SIGN_SECONDS } from './tuning.ts';
+import { GRAB_REACH, KEYS_SLOW, SHOVE_WAIT, SIGHT_FAR, SIGHT_WIDE, SIGN_SECONDS } from './tuning.ts';
 import { createView } from './view.ts';
 import { createWorld, floorAt } from './world.ts';
 
@@ -35,6 +37,11 @@ const TRUST_POSE_MS = 300;
 const TURN_AWAY = Math.cos(Math.PI / 4);
 /** How long a prop takes to fly to someone's hand or the floor, in seconds. */
 const PROP_FLIES = 0.28;
+/** How high the gorilla carries people. */
+const CARRY_HEIGHT = 2.5;
+/** How long news stays up, in ms, and how often you munch. */
+const NEWS_LASTS = 3600;
+const MUNCH_EVERY = 460;
 
 type Place = Spot & { yaw: number };
 
@@ -51,6 +58,10 @@ const PROP_NAMES: Record<PropKind, string> = {
 /** What the animals say with nothing to watch, and with something. */
 const MUTTERS = ['Is this one broken?', 'Can it see us?', 'Tap the glass.', 'Mine sleeps all day too.', 'So little fur!', 'Which one is the boss?', 'Do they bite?', 'I read they love toast.'];
 const CHEERS = ['Look at @ go!', 'Good human, @!', 'So lifelike, @!', 'Peanuts for @!', '@ is doing it!', 'Aww, clever @!'];
+/** What they say about trouble: someone pulling a face, being told off, or opening the door. */
+const GASPS = ['Eww, @ spat it out!', 'Gasp! @ hates it!', 'But @ loves that stuff!'];
+const TUTS = ['Naughty @!', 'Ooh, @ is in trouble!', 'Bad human, @!'];
+const ESCAPES = ['@ is getting out!', 'Clever @ can do doors!'];
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -101,13 +112,17 @@ function createActor(player: Player, seat: number, isMe: boolean, scene: THREE.S
       last = { x: at.x, z: at.z };
       stride += moved;
       pace += ((moved / Math.max(dt, 0.001) > 0.8 ? 1 : 0) - pace) * (1 - Math.exp(-14 * dt));
-      floor += (floorAt(at) - floor) * (1 - Math.exp(-16 * dt));
+      const { out, eating, face } = view;
+      const lift = out === 'carried' ? CARRY_HEIGHT : out === 'chair' ? SEAT_HEIGHT - 0.05 : floorAt(at);
+      floor += (lift - floor) * (1 - Math.exp(-16 * dt));
       person.group.visible = true;
       person.group.position.set(at.x, floor, at.z);
       person.group.rotation.y = at.yaw;
       const { doing, stunned, safe } = view;
-      person.show({ stride, pace, pose, holding, stunned, safe, doing, sinceShove: time - this.shovedAt, time, dt }, isMe);
-      const top = pose === 'lie' ? 1.05 : pose === 'sit' ? 1.6 : pose === 'jump' ? 2.75 : 2.05;
+      person.show({
+        stride, pace, pose, holding, stunned, safe, doing, eating, face, out, sinceShove: time - this.shovedAt, time, dt,
+      }, isMe);
+      const top = out === 'carried' ? 0.75 : out === 'chair' || pose === 'sit' ? 1.6 : pose === 'lie' ? 1.05 : pose === 'jump' ? 2.75 : 2.05;
       label.position.y += (top - label.position.y) * (1 - Math.exp(-14 * dt));
       // The check mark pops up over the name.
       checkAge = doing ? checkAge + dt : 0;
@@ -128,6 +143,7 @@ function createProps(scene: THREE.Scene) {
   const glow = new THREE.MeshBasicMaterial({ color: 0xfff04a, transparent: true, depthWrite: false, toneMapped: false });
   const ringShape = new THREE.RingGeometry(0.42, 0.56, 28).rotateX(-Math.PI / 2);
   const goal = new THREE.Vector3();
+  const inBin = middleOf(bin);
   return {
     show(props: readonly PropView[], wanted: readonly PropKind[], handOf: (id: string) => THREE.Object3D | undefined, dt: number, time: number) {
       glow.opacity = 0.65 + Math.sin(time * 6) * 0.3;
@@ -138,11 +154,18 @@ function createProps(scene: THREE.Scene) {
         disposeAll(d.blob);
         all.delete(id);
       }
+      let piled = 0;
       for (const p of props) {
         const hand = p.by === null ? undefined : handOf(p.by);
         const wantedNow = wanted.includes(p.kind);
         if (hand) hand.getWorldPosition(goal).y -= 0.32;
-        else goal.set(p.x, floorAt(p), p.z);
+        else if (p.binned) {
+          // Sticking out of the top of the bin, in a heap.
+          const turn = piled * 2.4;
+          const out = piled === 0 ? 0 : 0.2;
+          goal.set(inBin.x + Math.sin(turn) * out, 0.42 + Math.floor(piled / 3) * 0.3, inBin.z + Math.cos(turn) * out);
+          piled++;
+        } else goal.set(p.x, floorAt(p), p.z);
         let d = all.get(p.id);
         if (!d) {
           // New ones drop in from above.
@@ -152,7 +175,7 @@ function createProps(scene: THREE.Scene) {
           scene.add(d.group, d.blob, d.ring);
           all.set(p.id, d);
         }
-        const to = p.by ?? `${p.x} ${p.z}`;
+        const to = p.by ?? (p.binned ? 'bin' : `${p.x} ${p.z}`);
         if (to !== d.to) {
           d.to = to;
           d.from.copy(d.at);
@@ -165,11 +188,14 @@ function createProps(scene: THREE.Scene) {
         const bob = wantedNow && !hand && t >= 1 ? Math.abs(Math.sin(time * 4 + p.id)) * 0.16 : 0;
         d.group.position.set(d.at.x, d.at.y + bob, d.at.z);
         d.group.rotation.y = hand ? 0 : Math.sin(p.id * 2.3) * 0.5;
-        d.group.scale.setScalar(hand ? 0.85 : 1);
-        d.blob.visible = !hand;
+        d.group.scale.setScalar(hand ? 0.85 : p.binned ? 0.8 : 1);
+        d.blob.visible = !hand && !p.binned;
         d.blob.position.set(d.at.x, floorAt(d.at) + 0.028, d.at.z);
         d.ring.visible = wantedNow && !hand;
-        d.ring.position.set(d.at.x, floorAt(d.at) + 0.05, d.at.z);
+        // Round the whole bin, if that's where it is.
+        d.ring.position.set(d.at.x, (p.binned ? 0 : floorAt(d.at)) + 0.05, d.at.z);
+        d.ring.scale.setScalar(p.binned ? 1.3 : 1);
+        if (p.binned) d.ring.position.set(inBin.x, 0.05, inBin.z);
       }
     },
     dispose() {
@@ -200,6 +226,7 @@ export const game: ClientGame<State, Action> = {
     const crowd = createCrowd(scene);
     const props = createProps(scene);
     const peanuts = createPeanuts(scene);
+    const gorilla = createGorilla(scene);
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i, p.id === me, scene)]));
     /** How big names are, as three.js measures it. */
     let nameSize = 0;
@@ -224,7 +251,10 @@ export const game: ClientGame<State, Action> = {
       talk.setAttribute('role', 'img');
       talk.setAttribute('aria-label', 'Talking');
       talk.hidden = true;
-      return [p.id, { chip, score, talk }] as const;
+      const keys = el('rz-chip-keys', chip, 'span');
+      setPicture(keys, newsPicture('keys'));
+      keys.hidden = true;
+      return [p.id, { chip, score, talk, keys }] as const;
     }));
     const stopTalking = voice.onSpeaking((speaking) => {
       for (const [id, { talk }] of chips) talk.hidden = !speaking.has(id);
@@ -238,6 +268,10 @@ export const game: ClientGame<State, Action> = {
     signText.setAttribute('role', 'status');
     const signHint = el('rz-sign-hint', signWords);
     const signTime = el('rz-sign-time', signCard);
+    // It swaps signs, now and then.
+    const monkey = el('rz-monkey', board);
+    monkey.setAttribute('aria-hidden', 'true');
+    setPicture(monkey, newsPicture('monkey'));
 
     const side = el('rz-side', layout);
     const clockLabel = el('rz-clock', side);
@@ -245,6 +279,11 @@ export const game: ClientGame<State, Action> = {
 
     const roomArea = el('rz-room', layout);
     const crowdArea = el('rz-crowd', layout);
+    const news = el('rz-news', layout);
+    news.setAttribute('role', 'status');
+    const newsPic = el('rz-news-picture', news, 'span');
+    const newsText = el('rz-news-text', news, 'span');
+    news.hidden = true;
     const says = el('rz-says', wrap);
     says.setAttribute('aria-hidden', 'true');
     says.hidden = true;
@@ -281,6 +320,12 @@ export const game: ClientGame<State, Action> = {
     });
     const actList = el('rz-acts', layout);
     const grabButton = button('rz-grab', actList, 'Grab', 'E', askGrab);
+    // Holding it down is for eating.
+    grabButton.node.addEventListener('pointerdown', (e) => {
+      controls.touchGrab(true);
+      grabButton.node.setPointerCapture(e.pointerId);
+    });
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) grabButton.node.addEventListener(end, () => controls.touchGrab(false));
     const shoveButton = button('rz-shove', actList, 'Shove', 'F', askShove);
     setPicture(shoveButton.picture, SHOVE);
 
@@ -308,7 +353,9 @@ export const game: ClientGame<State, Action> = {
     let slack: Place = { x: 0, z: 0, yaw: 0 };
 
     const mine = () => latest?.players.find((p) => p.id === me);
-    const canAct = () => latest?.phase === 'play' && !!self && !mine()?.stunned;
+    const canAct = () => latest?.phase === 'play' && !!self && !mine()?.stunned && !mine()?.out;
+    /** Whether you're eating, shown as soon as you hold Grab. */
+    const isEating = () => canAct() && !!latest?.feeding?.ready && controls.grab && !mine()?.face && !!self && isAtTrough(self.body);
 
     // --- Your own poses and shoves, shown straight away ---
 
@@ -319,7 +366,7 @@ export const game: ClientGame<State, Action> = {
     let shoveReadyAt = 0;
 
     function strike(next: Pose | null) {
-      if (!canAct()) return;
+      if (!canAct() || isEating()) return;
       const now = performance.now();
       if (next === 'jump' && pose === 'jump') return;
       pose = next;
@@ -353,7 +400,7 @@ export const game: ClientGame<State, Action> = {
 
     /** Which way to walk: where the controls point, unless they've been held since before a pose. */
     function wantedMove(): [number, number] {
-      if (!canAct()) return [0, 0];
+      if (!canAct() || isEating()) return [0, 0];
       const { stick } = controls;
       const push = Math.hypot(...stick);
       if (ignoring) {
@@ -366,7 +413,7 @@ export const game: ClientGame<State, Action> = {
 
     /** Keeps your own pose up to date: walking ends most, and jumping lasts while it's held. */
     function updatePose(move: [number, number], p: PlayerView, now: number) {
-      if (p.stunned || latest?.phase !== 'play') {
+      if (p.stunned || p.out || p.eating || latest?.phase !== 'play') {
         pose = null;
         poseAt = -Infinity;
         ignoring = null;
@@ -405,6 +452,15 @@ export const game: ClientGame<State, Action> = {
       send({ move, n });
     }
 
+    /** Whether the server thinks Grab's held down. It only needs to know at feeding time. */
+    let sentHold = false;
+    function sendHold() {
+      const isHeld = controls.grab && latest?.phase === 'play' && latest.feeding !== null;
+      if (isHeld === sentHold) return;
+      sentHold = isHeld;
+      send({ hold: isHeld });
+    }
+
     function timeAnswer(seen: number, now: number) {
       const at = sentTimes.get(seen);
       if (at === undefined) return;
@@ -435,6 +491,15 @@ export const game: ClientGame<State, Action> = {
         /** The last state they'd got to. */
         view: moment.t >= 1 ? b : a,
       };
+    }
+
+    /** The gorilla, at that moment. */
+    function gorillaAt(moment: ReturnType<typeof around>): GorillaView | null {
+      const b = moment.b.gorilla;
+      const a = moment.a.gorilla ?? b;
+      if (!a || !b) return null;
+      const { t } = moment;
+      return { does: moment.t >= 1 ? b.does : a.does, x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), yaw: mixAngle(a.yaw, b.yaw, t), look: mixAngle(a.look, b.look, t) };
     }
 
     // --- Things floating up ---
@@ -478,12 +543,13 @@ export const game: ClientGame<State, Action> = {
       crowd.show(lookAt, star === null ? 0.05 : Math.min(1, 0.55 + doing.length * 0.15), dt, now / 1000);
 
       if (now > hushAt) says.hidden = true;
-      if (now < speakAt || state.phase === 'scores') return;
+      if ((now < speakAt && !shock) || state.phase === 'scores') return;
       if (speakAt > 0) {
-        const cheering = star !== null;
-        const lines = cheering ? CHEERS : MUTTERS;
+        const cheering = star !== null || shock !== null;
+        const lines = shock?.lines ?? (cheering ? CHEERS : MUTTERS);
+        const who = shock?.who ?? star;
         const spots = crowd.spots;
-        const line = lines[Math.floor(Math.random() * lines.length)]!.replace('@', star === null ? '' : infoOf.get(star)?.name ?? '');
+        const line = lines[Math.floor(Math.random() * lines.length)]!.replace('@', () => (who === null ? '' : infoOf.get(who)?.name ?? ''));
         setText(says, line);
         says.hidden = false;
         const box = crowdArea.getBoundingClientRect();
@@ -496,11 +562,43 @@ export const game: ClientGame<State, Action> = {
         hushAt = now + 2600;
         if (!cheering && state.phase === 'play') sounds.play('mutter');
       }
+      shock = null;
       speakAt = now + 4500 + Math.random() * 3500;
     }
 
+    /** Something that sets the animals talking straight away. */
+    let shock: { lines: string[]; who: string } | null = null;
+    /** When the door was last opened, in seconds. */
+    let escapedAt = -Infinity;
+    function noticeTrouble(before: State, after: State, now: number) {
+      for (const p of after.players) {
+        const old = before.players.find((q) => q.id === p.id);
+        if (!old) continue;
+        if (p.faces > old.faces) shock = { lines: GASPS, who: p.id };
+        if (p.timeouts > old.timeouts) shock = { lines: TUTS, who: p.id };
+        if (p.escapes > old.escapes) {
+          shock = { lines: ESCAPES, who: p.id };
+          escapedAt = now / 1000;
+        }
+      }
+      const item = newsFor(before, after, me, nameOf);
+      if (!item) return;
+      setPicture(newsPic, newsPicture(item.picture));
+      setText(newsText, item.text);
+      news.classList.toggle('is-yours', item.isYours);
+      news.hidden = false;
+      // Starts its little jump again.
+      news.style.animation = 'none';
+      void news.offsetWidth;
+      news.style.animation = '';
+      newsUntil = now + NEWS_LASTS;
+    }
+    let newsUntil = 0;
+
     // --- Every frame ---
 
+    let munchAt = 0;
+    const overHead = new THREE.Vector3();
     let lastFrame = performance.now();
     let slowness = 0;
     /** Draws fewer pixels if this device can't keep up. */
@@ -527,12 +625,22 @@ export const game: ClientGame<State, Action> = {
       const moment = around(playback(now));
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
 
+      const eating = isEating();
+      sendHold();
+      if (eating) {
+        pose = null;
+        if (now >= munchAt) {
+          munchAt = now + MUNCH_EVERY;
+          sounds.play('munch');
+        }
+      }
+      if (now > newsUntil || state.phase !== 'play') news.hidden = true;
       const move = wantedMove();
       updatePose(move, me_, now);
       sendMove(move, now);
       if (self && state.phase === 'play') {
         // Catch up in small steps, so a slow device still bumps into the same furniture.
-        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, pose);
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, pose, state.keys?.by === me ? KEYS_SLOW : 1);
       }
       const target = self ? self.body : me_;
       const fade = Math.exp(-9 * dt);
@@ -547,8 +655,10 @@ export const game: ClientGame<State, Action> = {
           continue;
         }
         const isMe = id === me;
-        const friend = isMe ? null : friendAt(id, moment, p);
+        // While the gorilla has you, you're drawn where he takes you, like anyone else.
+        const friend = isMe && !p.out ? null : friendAt(id, moment, p);
         const at = friend?.at ?? shown;
+        if (isMe) shown = at;
         const as = friend?.view ?? p;
         if (actor.seen) {
           if (!isMe && as.shoves > actor.seen.shoves) actor.shovedAt = time;
@@ -557,18 +667,30 @@ export const game: ClientGame<State, Action> = {
           else if (gained > 0 && isMe) floatUp(`+${gained}`, '#ffe14d', at);
         }
         actor.seen = { shoves: as.shoves, score: as.score };
-        actor.show(at, as, isMe ? pose : as.pose, holders.has(id), dt, time);
+        actor.show(at, isMe && !p.out ? { ...as, eating } : as, isMe ? pose : as.pose, holders.has(id), dt, time);
         actor.group.updateMatrixWorld(true);
       }
 
       const sign = state.sign ? signById(state.sign.id) : undefined;
+      const keeper = gorillaAt(moment);
+      if (keeper) {
+        const inSight = state.players.filter((p) => !p.out && distance(p, keeper) <= SIGHT_FAR
+          && Math.abs(angleTo(keeper.look, Math.atan2(p.x - keeper.x, p.z - keeper.z))) <= SIGHT_WIDE);
+        const target = inSight.length > 0 ? inSight.reduce((a, b) => (distance(b, keeper) < distance(a, keeper) ? b : a)) : null;
+        gorilla.show({ at: keeper, does: keeper.does, target, seesMe: me_.watched, hasKeys: state.keys === null, dt, time });
+        gorilla.group.updateMatrixWorld(true);
+      } else gorilla.hide();
       props.show(state.props, sign ? propsFor(sign) : [], (id) => {
+        if (id === GORILLA) return gorilla.group.visible ? gorilla.hand : undefined;
         const actor = actors.get(id);
         return actor?.group.visible ? actor.hand : undefined;
       }, dt, time);
       // Several often land together, and one tap is enough.
       if (peanuts.show(state.peanuts, playback(now)) > 0) sounds.play('land');
-      world.show(sign?.place, time);
+      world.show(state, sign?.place, time - escapedAt, dt, time);
+      const keeperOfKeys = state.keys?.by ? actors.get(state.keys.by) : undefined;
+      if (keeperOfKeys) overHead.copy(keeperOfKeys.group.position).y += keeperOfKeys.label.position.y + 0.55;
+      world.showKeys(state.keys, keeperOfKeys ? overHead : null, state.keys ? floorAt(state.keys) : 0, dt, time);
       updateCrowd(state, dt, now);
       movePoints(dt);
       updateSign(state, sign, me_);
@@ -602,7 +724,7 @@ export const game: ClientGame<State, Action> = {
 
     let signShown: string | null = null;
     function updateSign(state: State, sign: Sign | undefined, p: PlayerView) {
-      const key = sign?.id ?? '';
+      const key = sign?.id ?? (state.feeding ? 'food' : '');
       const parts = sign ? partsOf(sign, { ...p, pose }, state.props) : [];
       if (key !== signShown) {
         signShown = key;
@@ -612,12 +734,25 @@ export const game: ClientGame<State, Action> = {
           tile.innerHTML = partPicture(part);
           return tile;
         }));
+        if (state.feeding) {
+          const tile = el('rz-tile', signPictures, 'span');
+          setPicture(tile, newsPicture('trough'));
+        }
         setText(signText, sign?.text ?? '');
-        signCard.classList.toggle('is-blank', !sign);
+        signCard.classList.toggle('is-blank', !sign && !state.feeding);
         // Starts the flip again.
         signCard.classList.remove('is-flipping');
         void signCard.offsetWidth;
         signCard.classList.add('is-flipping');
+      }
+      monkey.classList.toggle('is-peeking', state.peek);
+      if (state.feeding) {
+        setText(signText, 'Feeding time! Humans love this stuff.');
+        setText(signHint, dinnerHint(state.feeding.ready, p));
+        signPictures.firstElementChild?.classList.toggle('is-ok', p.eating);
+        signCard.classList.toggle('is-doing', p.eating);
+        signTime.style.scale = `${clamp(state.feeding.left / SIGN_SECONDS, 0, 1)} 1`;
+        return;
       }
       if (!sign || !state.sign) {
         setText(signText, state.phase === 'play' ? 'The animals are writing a new sign…' : 'What do humans do?');
@@ -632,14 +767,32 @@ export const game: ClientGame<State, Action> = {
       setText(signHint, hintFor(parts, p, state));
     }
 
+    /** What to say to someone who can't do anything just now. */
+    function stuckHint(p: PlayerView): string | null {
+      if (p.out === 'chair') return `Time out! ${Math.ceil(p.outLeft)}…`;
+      if (p.out) return 'Uh-oh! He saw that shove!';
+      return p.stunned ? 'Oof!' : null;
+    }
+
+    function dinnerHint(isReady: boolean, p: PlayerView): string {
+      const stuck = stuckHint(p);
+      if (stuck) return stuck;
+      if (p.face) return 'Bleugh! Pretend you love it!';
+      if (!isAtTrough(shown)) return 'Get to the trough!';
+      if (!isReady) return 'Here it comes…';
+      return p.eating ? 'Yum yum! Don’t stop!' : `Hold Grab to eat! ${controls.pad ? '(□)' : touch ? '' : '(E)'}`;
+    }
+
     /** The next thing to do, in a few words. */
     function hintFor(parts: Part[], p: PlayerView, state: State): string {
-      if (p.stunned) return 'Oof!';
+      const stuck = stuckHint(p);
+      if (stuck) return stuck;
       const next = parts.find((part) => !part.ok);
       if (!next) return p.doing ? 'That’s it! Keep it up!' : 'Hold it…';
       if (next.need === 'hold') {
-        if (state.props.some((prop) => prop.kind === next.what && prop.by === null)) return `Grab ${PROP_NAMES[next.what]}!`;
-        return 'All taken! Shove someone!';
+        const free = state.props.filter((prop) => prop.kind === next.what && prop.by === null);
+        if (free.length > 0) return `Grab ${PROP_NAMES[next.what]}${free.every((prop) => prop.binned) ? ' from the bin' : ''}!`;
+        return state.props.some((prop) => prop.kind === next.what && prop.by === GORILLA) ? 'The gorilla has it!' : 'All taken! Shove someone!';
       }
       if (next.need === 'near') return `Go and find ${PROP_NAMES[next.what]}!`;
       if (next.need === 'place') return `Go to ${places[next.what].name}!`;
@@ -656,10 +809,15 @@ export const game: ClientGame<State, Action> = {
       }
       const held = state.props.find((prop) => prop.by === me);
       const near = held ? undefined : state.props.filter((prop) => prop.by === null && distance(prop, shown) <= GRAB_REACH)[0];
-      setPicture(grabButton.picture, held ? propPicture(held.kind) : HAND);
-      setText(grabButton.label, held ? 'Put down' : 'Grab');
+      const dinner = state.feeding !== null && isAtTrough(shown);
+      setPicture(grabButton.picture, dinner ? newsPicture('trough') : held ? propPicture(held.kind) : HAND);
+      setText(grabButton.label, dinner ? 'Eat (hold)' : held ? 'Put down' : 'Grab');
       grabButton.node.disabled = off;
-      grabButton.node.classList.toggle('is-wanted', near !== undefined);
+      grabButton.node.classList.toggle('is-wanted', dinner ? !p.eating : near !== undefined);
+      grabButton.node.classList.toggle('is-on', dinner && p.eating);
+      // He's looking right at you.
+      setText(shoveButton.label, p.watched ? 'He sees!' : 'Shove');
+      shoveButton.node.classList.toggle('is-watched', p.watched);
       shoveButton.node.disabled = off;
       shoveButton.node.style.setProperty('--wait', String(p.stunned ? 1 : clamp((shoveReadyAt - now) / (SHOVE_WAIT * 1000), 0, 1)));
     }
@@ -673,7 +831,8 @@ export const game: ClientGame<State, Action> = {
         : touch ? 'Drag on the left to move. Tap the pictures to pose.' : 'WASD or arrows move, E grabs, F shoves, and 1 to 5 do poses.';
       setText(bannerNote, state.day === 1
         ? `The zoo is open! Do what the sign says, first, and the animals throw you peanuts.\n${how}`
-        : 'The zoo is open again, and the signs are getting stranger…');
+        : state.day === state.days ? 'It’s the last day! The signs are stranger than ever, and the gorilla’s careless with his keys…'
+        : 'The signs are getting stranger, and there’s feeding time later: hold Grab at the trough to eat!');
     }
 
     function showBoard(state: State) {
@@ -726,7 +885,10 @@ export const game: ClientGame<State, Action> = {
           history.push({ at, state });
           if (history.length > 60) history.splice(0, history.length - 60);
         }
-        if (before) for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+        if (before) {
+          for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+          noticeTrouble(before, state, now);
+        }
 
         const me_ = state.players.find((p) => p.id === me);
         if (me_) {
@@ -738,6 +900,10 @@ export const game: ClientGame<State, Action> = {
             slack = { x: 0, z: 0, yaw: 0 };
             shoveReadyAt = 0;
             sent = [0, 0];
+          } else if (me_.out || before.players.find((p) => p.id === me)?.out) {
+            // The gorilla decides where you go. Hop from there to where he lets you out.
+            self.reset(me_);
+            slack = { x: shown.x - me_.x, z: shown.z - me_.z, yaw: angleTo(me_.yaw, shown.yaw) };
           } else {
             const { x, z, yaw } = self.body;
             if (self.correct(me_, now - lag)) {
@@ -754,11 +920,12 @@ export const game: ClientGame<State, Action> = {
         }
 
         const best = Math.max(1, ...state.players.map((p) => p.score));
-        for (const [id, { chip, score }] of chips) {
+        for (const [id, { chip, score, keys }] of chips) {
           const p = state.players.find((player) => player.id === id);
           chip.classList.toggle('is-gone', !p);
           chip.classList.toggle('is-best', p?.score === best);
           chip.classList.toggle('is-doing', p?.doing === true);
+          keys.hidden = state.keys?.by !== id;
           setText(score, p ? String(p.score) : '–');
         }
         const seconds = Math.ceil(state.clock);

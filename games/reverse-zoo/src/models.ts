@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ball, cone, createBlob, drawn, paint, part, pivot, tube } from './shapes.ts';
+import type { Out } from './shared.ts';
 import type { Pose } from './signs.ts';
 
 /**
@@ -56,6 +57,10 @@ export interface Look {
   stunned: boolean;
   safe: boolean;
   doing: boolean;
+  eating: boolean;
+  /** Pulling a face, having stopped eating. */
+  face: boolean;
+  out: Out | null;
   /** Seconds since they last shoved. */
   sinceShove: number;
   /** Seconds, for things that wobble. */
@@ -70,7 +75,7 @@ const REST = {
 };
 type Joints = typeof REST;
 
-function jointsFor({ pose, holding, stunned, sinceShove, stride, pace, time }: Look): Joints {
+function jointsFor({ pose, holding, stunned, eating, face, out, sinceShove, stride, pace, time }: Look): Joints {
   const j = { ...REST };
   const swing = Math.sin(stride * 3.4) * pace;
   j.legL = swing * 0.8;
@@ -88,6 +93,49 @@ function jointsFor({ pose, holding, stunned, sinceShove, stride, pace, time }: L
     j.rz = Math.sin(time * 24) * 0.25;
     j.armLz = 1.5 + Math.sin(time * 28) * 0.5;
     j.armRz = 1.5 + Math.cos(time * 28) * 0.5;
+    return j;
+  }
+  if (out === 'carried') {
+    // Flat on their front over the gorilla's head, kicking.
+    j.y = 0.1;
+    j.rx = Math.PI / 2;
+    j.nod = -0.6;
+    j.legL = Math.sin(time * 16) * 0.6;
+    j.legR = -j.legL;
+    j.armLz = 1.9 + Math.sin(time * 14) * 0.5;
+    j.armRz = 1.9 + Math.cos(time * 14) * 0.5;
+    return j;
+  }
+  if (out === 'caught') {
+    j.rz = Math.sin(time * 40) * 0.04;
+    j.armLz = j.armRz = 2.5;
+    j.nod = -0.2;
+    return j;
+  }
+  if (out === 'chair') {
+    // Arms folded, in a sulk.
+    j.y = 0.2;
+    j.legL = j.legR = -1.42;
+    j.armLx = j.armRx = -1.05;
+    j.armLz = j.armRz = -0.55;
+    j.nod = 0.3;
+    j.head = Math.sin(time * 1.6) * 0.12;
+    return j;
+  }
+  if (eating) {
+    j.rx = 0.42;
+    j.nod = 0.15 + Math.sin(time * 13) * 0.14;
+    j.armLx = -1.75 + Math.sin(time * 13) * 0.55;
+    j.armRx = holding ? -1.15 : -1.75 - Math.sin(time * 13) * 0.55;
+    j.armLz = j.armRz = -0.25;
+    return j;
+  }
+  if (face) {
+    j.rx = -0.18;
+    j.nod = -0.1;
+    j.head = Math.sin(time * 22) * 0.22;
+    j.armLz = 0.9 + Math.sin(time * 20) * 0.25;
+    if (!holding) j.armRz = 0.9 - Math.sin(time * 20) * 0.25;
     return j;
   }
   if (pose === 'sit') {
@@ -180,7 +228,9 @@ export function createPerson(color: string, seat: number) {
     const lid = part(head, ball, skin, [side * 0.15, 0.385, 0.3], [0.13, 0.065, 0.1]);
     lid.rotation.z = -side * 0.22;
   }
-  part(head, ball, paint(0xa33a34), [0, 0.12, 0.33], [0.08, 0.045, 0.04]);
+  const mouth = part(head, ball, paint(0xa33a34), [0, 0.12, 0.33], [0.08, 0.045, 0.04]);
+  /** Out as far as it'll go, for feeding time. */
+  const tongue = part(head, ball, paint(0xff7f96), [0, 0.02, 0.38], [0.075, 0.14, 0.04]);
   // Bed hair: a cap of it with tufts going every which way.
   part(head, new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.44), hair, [0, 0.3, -0.03], [0.41, 0.41, 0.4]);
   part(head, ball, hair, [0, 0.27, -0.14], [0.38, 0.36, 0.28]);
@@ -241,6 +291,8 @@ export function createPerson(color: string, seat: number) {
   group.add(ring);
 
   const now = { ...REST };
+  const healthy = skin.color.clone();
+  const queasy = healthy.clone().lerp(new THREE.Color(0x8fd052), 0.7);
   return {
     group,
     hand,
@@ -258,15 +310,23 @@ export function createPerson(color: string, seat: number) {
       arms[1]!.rotation.set(now.armRx, 0, now.armRz);
       legs[0]!.rotation.set(now.legL, 0, -now.spread);
       legs[1]!.rotation.set(now.legR, 0, now.spread);
+      const isGreen = look.face && !look.out;
+      skin.color.lerp(isGreen ? queasy : healthy, ease);
+      tongue.visible = isGreen;
+      const chew = Math.abs(Math.sin(look.time * 13));
+      if (look.eating) mouth.scale.set(0.12, 0.05 + chew * 0.07, 0.05);
+      else if (isGreen || look.out === 'caught') mouth.scale.set(0.12, 0.09, 0.05);
+      else mouth.scale.set(0.08, 0.045, 0.04);
       stars.visible = look.stunned;
       stars.rotation.y = look.time * 7;
       bubble.visible = look.safe && !look.stunned;
-      const lying = look.pose === 'lie' && !look.stunned;
+      const lying = look.pose === 'lie' && !look.stunned && !look.out;
+      blob.visible = look.out !== 'carried';
       blob.scale.set(lying ? 1 : 0.5, 1, 0.5);
       zzz.visible = lying;
       zzz.position.set(-0.75, 1.05 + ((look.time * 0.6) % 1) * 0.5, 0);
       zzz.material.opacity = 1 - ((look.time * 0.6) % 1) * 0.8;
-      ring.visible = isMe || look.doing;
+      ring.visible = (isMe && !look.out) || look.doing;
       ring.material.color.set(look.doing ? 0x5dff7a : main);
       ring.scale.setScalar(look.doing ? 1.12 + Math.sin(look.time * 8) * 0.08 : 1);
     },

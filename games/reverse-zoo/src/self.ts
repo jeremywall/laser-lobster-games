@@ -22,8 +22,8 @@ export class Self {
     this.body = { x: view.x, z: view.z, yaw: view.yaw };
   }
 
-  step(move: [number, number], dt: number, now: number, pose: Pose | null): void {
-    stepWalk(this.body, move[0], move[1], dt, pose);
+  step(move: [number, number], dt: number, now: number, pose: Pose | null, pace = 1): void {
+    stepWalk(this.body, move[0], move[1], dt, pose, pace);
     this.past.push({ at: now, ...this.body });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
   }

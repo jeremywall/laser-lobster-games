@@ -18,10 +18,11 @@ export function run(match: Match, seconds: number): void {
   for (let i = 0; i < Math.round((seconds * 1000) / TICK_MS); i++) match.tick();
 }
 
-/** A game that's just reached its first day, before any sign is up. */
+/** A game that's just reached its first day, before any sign is up, with no trouble in store that day. */
 export function playing(players = 2, days = 3, seed = 1): Match {
   const match = new Match(ids(players), { days, random: seeded(seed) });
   while (match.phase !== 'play') match.tick();
+  match.plan = { visits: [], feed: -1, swap: -1, keys: false };
   return match;
 }
 

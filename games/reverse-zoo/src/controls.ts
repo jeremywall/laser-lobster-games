@@ -17,10 +17,14 @@ export interface Controls {
   readonly stick: [number, number];
   /** Whether jump is held down, on anything. */
   readonly jump: boolean;
+  /** Whether Grab is held down, on anything. Holding it is for eating. */
+  readonly grab: boolean;
   /** Whether a controller was used more recently than anything else. */
   readonly pad: boolean;
   /** The Jump picture button going down or up. */
   touchJump(down: boolean): void;
+  /** The Grab button going down or up. */
+  touchGrab(down: boolean): void;
   /** Reads the controllers, once a frame. */
   poll(): void;
   destroy(): void;
@@ -49,6 +53,7 @@ export function createControls(area: HTMLElement, knob: HTMLElement, { onGrab, o
   let thumb: { id: number; x: number; y: number } | null = null;
   let thumbStick: [number, number] = [0, 0];
   let buttonJump = false;
+  let buttonGrab = false;
   let padState: PadState = readPads([]);
   let usingPad = false;
   /** After the window comes back, buttons already held don't count as new presses. */
@@ -64,6 +69,7 @@ export function createControls(area: HTMLElement, knob: HTMLElement, { onGrab, o
       if (pose && !e.repeat) onPose(pose);
     } else if (e.code === 'KeyE' || e.code === 'KeyF') {
       e.preventDefault();
+      held.add(e.code);
       if (!e.repeat) (e.code === 'KeyE' ? onGrab : onShove)();
     }
   }
@@ -78,7 +84,7 @@ export function createControls(area: HTMLElement, knob: HTMLElement, { onGrab, o
   function letGo() {
     held.clear();
     endThumb();
-    buttonJump = false;
+    buttonJump = buttonGrab = false;
     padState = readPads([]);
   }
 
@@ -144,11 +150,17 @@ export function createControls(area: HTMLElement, knob: HTMLElement, { onGrab, o
     get jump() {
       return buttonJump || padState.down.has(POSE_BUTTONS.jump) || [...held].some((code) => POSE_KEYS[code] === 'jump');
     },
+    get grab() {
+      return buttonGrab || held.has('KeyE') || GRAB_BUTTONS.some((button) => padState.down.has(button));
+    },
     get pad() {
       return usingPad;
     },
     touchJump(down) {
       buttonJump = down;
+    },
+    touchGrab(down) {
+      buttonGrab = down;
     },
     poll() {
       // In the background, the controller is someone else's business.

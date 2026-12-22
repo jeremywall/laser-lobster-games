@@ -17,12 +17,12 @@ export const endsByWalking = (pose: Pose | null) => pose !== null && pose !== 'j
 
 /**
  * `dx` and `dz` say which way to go, and are never longer than 1 together. People turn to face where they walk,
- * and someone posing turns to face the crowd.
+ * and someone posing turns to face the crowd. `pace` is a share of full speed, for carrying the keys.
  */
-export function stepWalk(b: Body, dx: number, dz: number, dt: number, pose: Pose | null): void {
+export function stepWalk(b: Body, dx: number, dz: number, dt: number, pose: Pose | null, pace = 1): void {
   const wanted = dx || dz ? Math.atan2(dx, dz) : pose ? 0 : null;
   if (wanted !== null) b.yaw += angleTo(b.yaw, wanted) * (1 - Math.exp(-14 * dt));
-  b.x += dx * WALK_SPEED * dt;
-  b.z += dz * WALK_SPEED * dt;
+  b.x += dx * WALK_SPEED * pace * dt;
+  b.z += dz * WALK_SPEED * pace * dt;
   pushOut(b);
 }

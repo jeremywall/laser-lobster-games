@@ -9,7 +9,7 @@ import type { Part, Pose, PropKind } from './signs.ts';
 const INK = '#3b2414';
 const line = (d: string, width = 5, color = '#24507f') =>
   `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const shape = (d: string, fill: string) => `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`;
+const shape = (d: string, fill: string) => `<path d="${d}" fill="${fill}" fill-rule="evenodd" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`;
 /** A round head with messy hair. */
 const head = (x: number, y: number) =>
   `<circle cx="${x}" cy="${y}" r="6" fill="#f2b98a" stroke="${INK}" stroke-width="1.8"/>`
@@ -50,9 +50,24 @@ const PLACE_ART: Record<PlaceId, string> = {
     + line('M34 18V5H39', 3, '#e2463c') + line('M11 18H17', 2, INK),
 };
 
+/** The troublemakers, for the news and the board at feeding time. */
+const NEWS_ART = {
+  gorilla: shape('M5 44Q5 31 14 29H34Q43 31 43 44Z', '#c9a35e') + shape('M8 24Q6 9 24 9T40 24Q42 38 24 38T8 24Z', '#59616e')
+    + '<circle cx="17" cy="20" r="5" fill="#fff"/><circle cx="31" cy="20" r="5" fill="#fff"/><circle cx="18" cy="21" r="2.3" fill="#14202b"/><circle cx="30" cy="21" r="2.3" fill="#14202b"/>'
+    + shape('M13 30Q14 25 24 25T35 30Q34 36 24 36T13 30Z', '#a9b0ba') + line('M18 32Q24 29 30 32', 2, INK) + shape('M9 13Q9 3 24 3T39 13L44 15H4Z', '#8a6a35'),
+  monkey: '<circle cx="8" cy="24" r="7" fill="#d9a878" stroke="#3b2414" stroke-width="2.2"/><circle cx="40" cy="24" r="7" fill="#d9a878" stroke="#3b2414" stroke-width="2.2"/>'
+    + shape('M8 22Q8 6 24 6T40 22Q41 42 24 42T8 22Z', '#8a5530') + shape('M13 20Q14 13 24 17 34 13 35 20 36 26 33 28 34 38 24 38T15 28Q12 26 13 20Z', '#f0c79a')
+    + '<circle cx="19" cy="22" r="2.6" fill="#14202b"/><circle cx="29" cy="22" r="2.6" fill="#14202b"/>' + line('M18 31Q24 37 31 30', 2.4, INK),
+  keys: `<g transform="rotate(38 24 24)">${shape('M24 1A11 11 0 0 1 28 22V29H36V35H28V38H34V44H28V47H20V22A11 11 0 0 1 24 1ZM24 7A5 5 0 0 0 24 17 5 5 0 0 0 24 7Z', '#ffd23d')}</g>`,
+  trough: shape('M6 25Q12 13 19 19 23 9 30 17 38 12 42 25Z', '#93a83a') + '<circle cx="18" cy="21" r="2.2" fill="#d5e07a"/><circle cx="31" cy="20" r="2.6" fill="#d5e07a"/>'
+    + line('M13 10Q10 7 13 3M24 8Q21 5 24 1M35 9Q32 6 35 2', 2, '#93a83a') + shape('M3 24H45L40 42H8Z', '#b0763c') + line('M11 32H37', 2, '#7a4a22'),
+} as const;
+export type NewsPicture = keyof typeof NEWS_ART;
+
 const svg = (inside: string) => `<svg viewBox="0 0 48 48" aria-hidden="true">${inside}</svg>`;
 
 export const posePicture = (pose: Pose) => svg(POSE_ART[pose]);
+export const newsPicture = (id: NewsPicture) => svg(NEWS_ART[id]);
 export const propPicture = (kind: PropKind) => svg(PROP_ART[kind]);
 /** An open hand, for the Grab button with nothing to put down. */
 export const HAND = svg(shape('M15 44Q10 34 6 27 5 23 9 23L14 29V10Q17 6 20 10V22 6Q23 2 26 6V22 8Q29 4 32 8V24 14Q35 10 38 14V32Q37 40 33 44Z', '#f2b98a'));

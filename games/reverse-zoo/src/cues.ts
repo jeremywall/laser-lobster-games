@@ -1,9 +1,10 @@
 import type { State } from './shared.ts';
 
-/** Something worth making a noise about. The countdown's ticks, your own shove, peanuts landing and muttering come from the client. */
+/** Something worth making a noise about. The countdown's ticks, your own shove, munching, peanuts landing and muttering come from the client. */
 export type Cue =
   | 'go' | 'tick' | 'sign' | 'signGone' | 'right' | 'first' | 'cheer' | 'pick' | 'land'
-  | 'grab' | 'drop' | 'shove' | 'shoveFar' | 'hit' | 'ouch' | 'mutter' | 'win' | 'finish';
+  | 'grab' | 'drop' | 'shove' | 'shoveFar' | 'hit' | 'ouch' | 'mutter' | 'win' | 'finish'
+  | 'knock' | 'bin' | 'caught' | 'chair' | 'monkey' | 'feed' | 'slop' | 'munch' | 'gasp' | 'yuck' | 'keys' | 'keysBack' | 'escape';
 
 /** Compares two updates and works out what just happened. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -16,6 +17,15 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.phase !== 'play') return [...cues];
   if (after.sign && after.sign.id !== before.sign?.id) cues.add('sign');
   if (!after.sign && before.sign) cues.add('signGone');
+  if (after.peek && !before.peek) cues.add('monkey');
+  if (after.gorilla?.does === 'knock' && !before.gorilla) cues.add('knock');
+  if (after.feeding && !before.feeding) cues.add('feed');
+  if (after.feeding?.ready && !before.feeding?.ready) cues.add('slop');
+  if (after.props.some((p) => p.binned && before.props.some((q) => q.id === p.id && !q.binned))) cues.add('bin');
+  if (after.keys && after.keys.by !== before.keys?.by) cues.add('keys');
+  const escaped = after.players.some((p) => p.escapes > (before.players.find((q) => q.id === p.id)?.escapes ?? 0));
+  if (escaped) cues.add('escape');
+  else if (before.keys && !after.keys) cues.add('keysBack');
   for (const p of after.players) {
     const old = before.players.find((q) => q.id === p.id);
     if (!old) continue;
@@ -26,6 +36,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     } else if (isMe && p.doing && !old.doing) {
       cues.add('right');
     }
+    if (p.faces > old.faces) cues.add(isMe ? 'yuck' : 'gasp');
+    if (p.timeouts > old.timeouts) cues.add('caught');
+    if (p.out === 'chair' && old.out !== 'chair') cues.add('chair');
     if (p.shoved > old.shoved) cues.add(isMe ? 'ouch' : 'hit');
     else if (isMe && p.score > old.score) cues.add('pick');
     if (!isMe && p.shoves > old.shoves) cues.add('shoveFar');
