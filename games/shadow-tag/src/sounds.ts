@@ -32,6 +32,12 @@ export function createSounds(audio: GameAudio) {
     },
     shadeOut: () => tone({ wave: 'sawtooth', from: 660, to: 220, lasts: 0.35, volume: 0.14 }),
     shadeBack: () => tone({ wave: 'sine', from: 520, to: 780, lasts: 0.18, volume: 0.16 }),
+    // A power-up appears, you take it, someone else does, their Stretch gets your shadow, and yours wears off.
+    powerUp: () => tune([1047, 1319], 0.09, 0.12),
+    power: () => tune([523, 659, 784, 1047], 0.07, 0.28),
+    powerFar: () => tune([523, 659], 0.08, 0.1),
+    stretched: () => tone({ wave: 'sine', from: 180, to: 520, lasts: 0.5, volume: 0.24 }),
+    powerEnd: () => tune([784, 587], 0.1, 0.16),
     win: () => tune([523, 659, 784, 1047, 784, 1047], 0.13, 0.32),
     finish: () => tune([392, 440, 523], 0.17, 0.26),
   };

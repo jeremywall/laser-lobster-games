@@ -4,11 +4,11 @@ Tag, but you tag people by **stomping on their shadow**. Everyone hunts at once,
 sun crosses the sky during each round, so shadows start long, shrink at noon, then stretch out again at
 sunset, swinging round as they go.
 
-The plan is issue #375, built in three stages. **Stage 1** (#376) is the core game in one playground,
-described here. Stage 2 adds bots and power-ups, and stage 3 more places, sounds and polish.
+The plan is issue #375, built in three stages. **Stage 1** (#376) was the core game in one playground, and
+**stage 2** (#377) added bots and power-ups. Both are described here. Stage 3 (#378) adds more places, sounds
+and polish.
 
-2 to 8 people. **No bots yet:** `manifest.bots` is off, so a lobby's bots sit out. In the game browser
-it's tagged Party and Action (`src/manifest.ts`). It's 3D, seen from above. Its controls, `gamepad.ts`,
+2 to 8 players, and bots can be any of them, so one person can play. In the game browser it's tagged Party and Action (`src/manifest.ts`). It's 3D, seen from above. Its controls, `gamepad.ts`,
 server loop and the way it hides lag are copied from [Statue Sneak](../statue-sneak/DESIGN.md) (games
 can't import from each other).
 
@@ -67,6 +67,24 @@ move round one each round, so nobody keeps the same one.
   doesn't count. If you leave the shade before it's used up, it comes back bit by bit at the same rate.
 - Everyone starts each round with all 3 seconds.
 
+### Power-ups
+
+Three kinds appear around the park, one at a time. Walk into one (within 0.9 m of its middle) to take it, and
+it works at once, for 6 seconds. If two people get there together, the nearer one gets it.
+
+| Power-up | What it does |
+|---|---|
+| ☂️ **Umbrella** | Your shadow is hidden, even in the sun and even with your shade time used up. Standing in the shade under one doesn't use up shade time. |
+| ↔️ **Stretch** | Everyone else's shadow grows to 1.6 times as long and 1.3 times as wide, over 0.4 s, and shrinks back after. Yours doesn't. |
+| 👟 **Speedy shoes** | You run 1.45 times as fast. |
+
+- **When:** the first appears 6 s into each round. Each waits until someone takes it, and the next appears 8 to
+  12 s after that. The last one has always worn off by then, so only one is ever at work.
+- **Where:** one of nine spots in the open, picked at random from those at least 4 m from everybody, so there's
+  a race for it.
+- **Which:** all three come up, in a random order, before any comes again.
+- Being stomped doesn't lose you a power-up. A new round, or leaving, does.
+
 ### People leaving
 
 Their points go with them. When only one player is left, the game ends and they win.
@@ -84,6 +102,26 @@ each kind of shadow without waiting:
 | **Stuck at sunset** | Longest shadows, pointing left |
 
 The clock and everything else stay the same.
+
+## Bots
+
+Each bot (`bot.ts`) plays by the same rules as people, using the same controls. About every 0.15 s it picks
+where to go:
+
+- **Chasing:** it heads for the nearest shadow and sticks with it, going round buildings that are in the way.
+  Shadows that are hidden or can't be stomped yet count as further away. Once it's on one it stomps, a moment
+  later.
+- **Keeping its shadow safe:** of all the ways it could step, it picks one that gets it nearer without
+  bringing its own shadow near a rival, so it circles round to keep its shadow turned away from them.
+- **Shade:** with someone after its shadow, it sometimes runs for nearby shade, hides for 0.6 to 1.8 s and comes
+  out again before its shade time is gone. With its shade time used up, it prefers the sun.
+- **Power-ups:** it fancies about 6 in 10 of them, and leaves one if two others are nearer or it's almost on a
+  shadow.
+
+**They're meant to be beaten.** Each bot runs at its own pace, 72% to 90% of a person's, and sees rivals 0.1 to
+0.25 s late. It takes 0.2 to 0.7 s to stomp once it's on a shadow, by when the shadow has often gone. About 4
+times in 10 it gets carried away for a few seconds and forgets its own shadow. In simulated rounds a bot
+scores about 10 a round and misses a bit over half its stomps.
 
 ## The park
 
@@ -105,6 +143,12 @@ Everyone sees everything (`Match.view()`): there are no secrets.
   glow, and faded when they can't be stomped.
 - **Shade time:** "Hidden" and a bar over your own head while you're in the shade, then "Glowing!", or
   "No shade" in the sun until it's back. The box at the bottom left always shows the seconds left.
+- **A power-up** waiting to be taken floats and turns over a ring in its color, with its name above it.
+- **Someone using one** has the same ring at their feet, and its icon on their chip at the top. They hold up the
+  umbrella or wear the shoes. Its name floats up when they take it, and the ring, umbrella and shoes flicker for
+  the last 1.5 s.
+- **Your own power-up** is named over your head, with a bar for the time left. The help line says what it does,
+  and says who has stretched your shadow.
 - **The stomp wait** drains down the Stomp button.
 - **The top:** a chip for each player with their score (the best is ringed in gold, with 🗣️ while they talk
   in voice chat), the time left, and a small sun crossing the sky.
@@ -124,7 +168,8 @@ Keep that list the same as this game's section of `docs/CONTROLS.md`.
   thumb joystick, capped at full speed, and several controllers add up the same way. Browsers only offer
   controllers on https or localhost.
 - **Help text** at the bottom says what to do for the first 14 s, naming the controller's buttons once one is
-  used. It comes back when your shade time runs out.
+  used. It comes back when your shade time runs out, and while a power-up is helping or hurting you.
+- **Power-ups** have no button: walk into one to use it.
 - **M and T** are left free for voice chat.
 
 ## Sounds
@@ -136,6 +181,8 @@ Keep that list the same as this game's section of `docs/CONTROLS.md`.
 - **A hit:** a bright double ding when you score, and a faint blip when someone else does.
 - **A stumble:** a wobbly slide down when you're stomped.
 - **Shade:** three quick beeps with 1 s left, a falling buzz when it runs out, and a soft rise when it's back.
+- **Power-ups:** two soft notes when one appears, a quick run up when you take one, a faint one when someone else
+  does, a rising swoop when a rival's Stretch grows your shadow, and two notes down when yours wears off.
 - **The win jingle** if you win, and a flatter tune otherwise and at the end of each round.
 - **The countdown:** ticks through the last 3 seconds of `ready` and 5 of `play`, and a longer note to start.
 
@@ -158,8 +205,27 @@ The rules' numbers are all in `src/tuning.ts`:
 | `SHADOW_RADIUS` | 0.6 m, half a shadow's width |
 | `STUCK` | 0.15 / 0.5 / 1 of the day, for the test option's morning, noon and sunset |
 | `SHADE_SECONDS` / `SUN_SECONDS` / `SHADE_WARNING` | 3 / 3 / 1 s |
+| `POWER_SECONDS` | 6 s each for umbrella, stretch and shoes |
+| `FIRST_POWER` / `POWER_GAP` | 6 s into the round / 8 to 12 s after one is taken. Keep the gap at least as long as the longest `POWER_SECONDS`, so only one is ever at work |
+| `POWER_CLEAR` / `POWER_REACH` | 4 / 0.9 m |
+| `SHOES_SPEED` | 1.45 times |
+| `STRETCH_LONG` / `STRETCH_WIDE` / `STRETCH_GROW` | 1.6 times / 1.3 times / 0.4 s |
 
-Where things stand and how big they are is in `park.ts`. How things look is beside the code that draws
+The bots' numbers are at the top of `src/bot.ts`:
+
+| Setting | Value |
+|---|---|
+| `THINK_EVERY` | 0.15 s, give or take 30% |
+| `PACE` | 0.72 to 0.9 of a person's speed |
+| `LATE` | Sees rivals 2 to 5 ticks late |
+| `PRESS` | 0.2 to 0.7 s from being on a shadow to stomping |
+| `MIND_LASTS` / `FORGETS` | Every 1.5 to 4 s, a 0.4 chance to forget its own shadow |
+| `WORRY` / `WORRY_WORTH` | Worried by rivals within 2 m of being able to stomp it / counts 2 times against the hunt |
+| `SHY` / `SHADE_NEAR` / `HIDE_LASTS` / `SHADE_KEPT` | A 0.5 chance to run for shade within 6 m / 0.6 to 1.8 s there / leaves with 0.5 s left |
+| `SUN_WORTH` | With no shade time, goes 1 m out of its way for sun |
+| `FANCIES` / `POWER_QUEUE` / `PREY_CLOSE` | 0.6 of power-ups / not if 2 others are nearer / not with a shadow within 1.2 m |
+
+Where things stand (and where power-ups can appear) and how big they are is in `park.ts`. How things look is beside the code that draws
 them: the darkness of shadows and the outline's width in `world.ts`, and the camera's tilt in `view.ts`.
 
 ## How it's built
@@ -174,12 +240,18 @@ them: the darkness of shadows and the outline's width in `world.ts`, and the cam
   and leaves), and a building's is the outline round its corners and where the sun throws them.
   `test/park.test.ts` checks their direction and length, that the drawn edge is the edge the rules use,
   and that nobody can get stuck in the park.
+- **Power-ups** are in `Match.usePowers`. Each player's state says what they're using (`power`) and how far a
+  rival's Stretch has grown their shadow (`grown`, 0 to 1). `playerShadow` takes `grown`, so a stretched shadow is
+  drawn just as it's judged. `test/power.test.ts` checks each one starting and ending, and when and where they appear.
+- **Bots:** `server.ts` runs a `Bot` for each player with `isBot`, just before each tick. It only steers and
+  stomps, like a person. `test/bot.test.ts` checks that bots chase, dodge, go round buildings, use shade, fetch
+  power-ups and miss sometimes.
 - **Ticks:** one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from the game SDK, checked every
   10 ms. Each tick is sent to everyone, stamped with `at`, the time it was due.
 - **Actions:** `{ move: [x, z], n }` says which way to walk, and `{ stomp: at }` stomps.
 - **Stomps and lag:** your screen shows rivals a moment in the past, so a stomp says which moment (`at`) it
-  was showing. The server judges the landing by where rivals (and whether shade hid them) were that much
-  earlier, up to 0.3 s. So what you see is what counts. Whether someone is safe is always as of now.
+  was showing. The server judges the landing by where rivals were that much earlier, up to 0.3 s, and by whether
+  their shadow was hidden or grown then. So what you see is what counts. Whether someone is safe is always as of now.
 
 ### Browser
 
@@ -197,8 +269,10 @@ them: the darkness of shadows and the outline's width in `world.ts`, and the cam
 
 ## Known issues
 
-- **Not play-tested yet** by people: the walking speed, shadow lengths, park size, stomp wait and shade time
-  are first guesses.
+- **Not play-tested yet** by people: the walking speed, shadow lengths, park size, stomp wait, shade time,
+  power-ups and the bots' skill are first guesses.
+- **Someone brand new may lose badly to bots:** in a test game, random key presses scored 11 to the bots' 26 to 28.
+  `PACE`, `PRESS` and `FORGETS` in `bot.ts` make them easier.
 - **Standing at the edge** on the side shadows point to keeps most of your shadow outside the park, so
   rivals have to come right up to you to stomp it.
 - **Being stomped can feel late** on a slow connection: the stomper's screen decides, so you may have just

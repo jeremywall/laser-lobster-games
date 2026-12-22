@@ -29,6 +29,12 @@ export const starts: Spot[] = [
   { x: 3.6, z: -7.5 }, { x: -5, z: -2 }, { x: 7, z: -2 }, { x: -1, z: 2.5 },
 ];
 
+/** Where power-ups can appear, all in the open and clear of the starting spots. */
+export const powerSpots: Spot[] = [
+  { x: -11, z: -5.5 }, { x: -2, z: -7.8 }, { x: 11, z: -8 }, { x: 4, z: -2.6 },
+  { x: -7.5, z: 1 }, { x: -1.5, z: 7.8 }, { x: 11.5, z: 8.3 }, { x: -11.2, z: 8 }, { x: 6.8, z: 2.4 },
+];
+
 export const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
 /** The short way round from one angle to another. */
 export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));

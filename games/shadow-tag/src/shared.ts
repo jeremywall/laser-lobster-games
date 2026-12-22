@@ -1,4 +1,4 @@
-import { STUCK } from './tuning.ts';
+import { POWER_SECONDS, STUCK } from './tuning.ts';
 
 /** Everything the server and the browser must agree on. Nothing is secret: everyone sees the whole park. */
 
@@ -8,6 +8,9 @@ export const TICK_MS = 50;
 export type TimeOfDay = 'normal' | keyof typeof STUCK;
 export const timeOfDayFor = (pick: unknown): TimeOfDay =>
   (pick === 'morning' || pick === 'noon' || pick === 'sunset' ? pick : 'normal');
+
+/** Umbrella: your shadow is hidden. Stretch: everyone else's shadow grows. Shoes: you run faster. */
+export type PowerKind = keyof typeof POWER_SECONDS;
 
 export type Phase = 'ready' | 'play' | 'scores' | 'over';
 
@@ -25,12 +28,16 @@ export interface PlayerView {
   stumbling: boolean;
   /** Just stomped: their shadow can't be stomped again yet. */
   safe: boolean;
-  /** Standing in shade that hides their shadow, so it can't be stomped. */
+  /** Shade that still works for them, or an umbrella, hides their shadow, so it can't be stomped. */
   hidden: boolean;
   /** Seconds of shade they have left. */
   shade: number;
   /** They used all their shade time, so shade doesn't hide them until it's full again. */
   usedUp: boolean;
+  /** The power-up they're using, and the seconds left of it. */
+  power: { kind: PowerKind; left: number } | null;
+  /** How far a rival's Stretch has grown their shadow: 0 is not at all, and 1 all the way. */
+  grown: number;
   /** How many times this game they've landed a stomp, and been stomped, so browsers can tell when it happens. */
   stomps: number;
   stomped: number;
@@ -53,6 +60,8 @@ export interface State {
   /** How far through the day it is: 0 is sunrise, 0.5 noon and 1 sunset. */
   day: number;
   players: PlayerView[];
+  /** The power-up waiting to be taken, if there is one. */
+  powerUp: { kind: PowerKind; x: number; z: number } | null;
   /** Who has the most points, once the game is over. */
   winners: string[];
 }

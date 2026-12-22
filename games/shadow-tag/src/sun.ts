@@ -1,6 +1,6 @@
 import { blocks, clamp, trees } from './park.ts';
 import type { Block, Spot, Tree } from './park.ts';
-import { FOOT_REACH, LONGEST, PLAYER_HEIGHT, SHADOW_RADIUS, SHORTEST } from './tuning.ts';
+import { FOOT_REACH, LONGEST, PLAYER_HEIGHT, SHADOW_RADIUS, SHORTEST, STRETCH_LONG, STRETCH_WIDE } from './tuning.ts';
 
 /**
  * The sun, and the shadows it makes. The server decides stomps with these shapes and the browser
@@ -32,10 +32,14 @@ export interface Capsule { x0: number; z0: number; x1: number; z1: number; r: nu
 export interface Polygon { corners: Spot[] }
 export type Shape = Capsule | Polygon;
 
-/** A player's shadow, from their feet to the shadow of the top of their head. */
-export function playerShadow(at: Spot, sun: Sun): Capsule {
-  const long = PLAYER_HEIGHT * sun.stretch - SHADOW_RADIUS;
-  return { x0: at.x, z0: at.z, x1: at.x + sun.dx * long, z1: at.z + sun.dz * long, r: SHADOW_RADIUS };
+/**
+ * A player's shadow, from their feet to the shadow of the top of their head. `grown` is how far a rival's
+ * Stretch has grown it, from 0 to 1.
+ */
+export function playerShadow(at: Spot, sun: Sun, grown = 0): Capsule {
+  const r = SHADOW_RADIUS * (1 + (STRETCH_WIDE - 1) * grown);
+  const long = PLAYER_HEIGHT * sun.stretch * (1 + (STRETCH_LONG - 1) * grown) - r;
+  return { x0: at.x, z0: at.z, x1: at.x + sun.dx * long, z1: at.z + sun.dz * long, r };
 }
 
 /** Everything's shade: the trees' and the buildings'. */
@@ -79,14 +83,23 @@ function wrapRound(points: Spot[]): Spot[] {
 }
 const cross = (a: Spot, b: Spot, c: Spot) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
 
-/** Whether a spot is within `extra` of a capsule. */
-export function inCapsule(c: Capsule, x: number, z: number, extra = 0): boolean {
+/** The spot along the middle of a capsule that's nearest to another spot. */
+export function nearestOn(c: Capsule, { x, z }: Spot): Spot {
   const dx = c.x1 - c.x0;
   const dz = c.z1 - c.z0;
   const long = dx * dx + dz * dz;
   const t = long > 0 ? clamp(((x - c.x0) * dx + (z - c.z0) * dz) / long, 0, 1) : 0;
-  return Math.hypot(x - c.x0 - dx * t, z - c.z0 - dz * t) <= c.r + extra;
+  return { x: c.x0 + dx * t, z: c.z0 + dz * t };
 }
+
+/** How far a spot is from a capsule's edge. Inside, it's less than 0. */
+export function gapTo(c: Capsule, at: Spot): number {
+  const near = nearestOn(c, at);
+  return Math.hypot(at.x - near.x, at.z - near.z) - c.r;
+}
+
+/** Whether a spot is within `extra` of a capsule. */
+export const inCapsule = (c: Capsule, x: number, z: number, extra = 0) => gapTo(c, { x, z }) <= extra;
 
 function inShape(shape: Shape, x: number, z: number): boolean {
   if (!('corners' in shape)) return inCapsule(shape, x, z);

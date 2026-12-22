@@ -3,7 +3,8 @@ import { SHADE_WARNING } from './tuning.ts';
 
 /** Something worth making a noise about. The countdown's ticks and your own stomp come from the client. */
 export type Cue =
-  | 'go' | 'tick' | 'stomp' | 'stompFar' | 'hit' | 'hitFar' | 'stumble' | 'shadeLow' | 'shadeOut' | 'shadeBack' | 'win' | 'finish';
+  | 'go' | 'tick' | 'stomp' | 'stompFar' | 'hit' | 'hitFar' | 'stumble' | 'shadeLow' | 'shadeOut' | 'shadeBack'
+  | 'powerUp' | 'power' | 'powerFar' | 'stretched' | 'powerEnd' | 'win' | 'finish';
 
 /** Compares two updates and works out what just happened. */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -25,6 +26,12 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
       else if (!scored) cues.add('hitFar');
     }
     if (p.id !== me && p.stomps > old.stomps) cues.add('stompFar');
+  }
+  if (after.phase === 'play' && after.powerUp && !before.powerUp) cues.add('powerUp');
+  for (const p of after.players) {
+    const old = before.players.find((q) => q.id === p.id);
+    if (p.power && !old?.power) cues.add(p.id === me ? 'power' : p.power.kind === 'stretch' ? 'stretched' : 'powerFar');
+    if (p.id === me && after.phase === 'play' && old?.power && !p.power) cues.add('powerEnd');
   }
   // A new round refills everyone's shade, which isn't worth a noise.
   if (was && is && before.phase === 'play' && after.phase === 'play') {

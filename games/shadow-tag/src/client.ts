@@ -2,17 +2,18 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { createControls } from './controls.ts';
 import { cuesFor } from './cues.ts';
-import { createLabel, createPerson, sizeLabel } from './models.ts';
+import { createLabel, createPerson, createPowerUp, POWERS, sizeLabel } from './models.ts';
 import { angleTo, clamp } from './park.ts';
 import type { Spot } from './park.ts';
+import { speedWith } from './physics.ts';
 import { Self } from './self.ts';
 import { TICK_MS } from './shared.ts';
-import type { Action, PlayerView, State } from './shared.ts';
+import type { Action, PlayerView, PowerKind, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
 import { inShade, playerShadow, shadeAt, sunAt } from './sun.ts';
 import type { Shape, Sun } from './sun.ts';
-import { EARLY_PRESS, HOP_SECONDS, SHADE_SECONDS, STOMP_WAIT, SUN_SECONDS } from './tuning.ts';
+import { EARLY_PRESS, HOP_SECONDS, POWER_SECONDS, SHADE_SECONDS, STOMP_WAIT, SUN_SECONDS } from './tuning.ts';
 import { createView } from './view.ts';
 import { createPark, createPuffs, createShadow, disposeAll } from './world.ts';
 
@@ -27,8 +28,17 @@ const HELP_SECONDS = 14;
 const BOTTOM_ROOM = 76;
 /** How long a "+1" floats for, in seconds. */
 const POINTS_LAST = 1.1;
+/** A power-up flickers for this long before it wears off, in seconds. */
+const FLICKER = 1.5;
 
 type Pose = Spot & { yaw: number };
+
+/** What the help line says while you're using each power-up. */
+const POWER_HELP: Record<PowerKind, string> = {
+  umbrella: 'Umbrella: nobody can stomp your shadow!',
+  stretch: 'Stretch: everyone else’s shadow is huge. Go and stomp!',
+  shoes: 'Speedy shoes: run!',
+};
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -57,8 +67,8 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
   return {
     label,
     /** The stomps and stumbles already shown, so each is only shown once. */
-    seen: null as { stomps: number; score: number } | null,
-    show(at: Pose, hop: number, hidden: boolean, inTheShade: boolean, view: PlayerView, sun: Sun, dt: number, time: number) {
+    seen: null as { stomps: number; score: number; powered: boolean } | null,
+    show(at: Pose, hop: number, hidden: boolean, inTheShade: boolean, grown: number, view: PlayerView, sun: Sun, dt: number, time: number) {
       const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
       last = { x: at.x, z: at.z };
       stride += moved;
@@ -66,9 +76,10 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       person.group.visible = shadow.group.visible = true;
       person.group.position.set(at.x, 0, at.z);
       person.group.rotation.y = at.yaw;
-      label.position.y = 2.55 + hop;
-      person.pose({ stride, pace, hop, stumbling: view.stumbling, safe: view.safe, time });
-      shadow.show(playerShadow(at, sun), { hidden, glowing: inTheShade && view.usedUp, safe: view.safe }, dt, time);
+      const power = view.power && (view.power.left > FLICKER || Math.sin(time * 26) > -0.3) ? view.power.kind : null;
+      label.position.y = (view.power?.kind === 'umbrella' ? 3.25 : 2.55) + hop;
+      person.pose({ stride, pace, hop, stumbling: view.stumbling, safe: view.safe, power, time });
+      shadow.show(playerShadow(at, sun, grown), { hidden, glowing: inTheShade && view.usedUp && !hidden, safe: view.safe }, dt, time);
     },
     hide() {
       person.group.visible = shadow.group.visible = false;
@@ -108,8 +119,10 @@ export const game: ClientGame<State, Action> = {
     const { camera } = view;
     const park = createPark(scene);
     const puffs = createPuffs(scene);
+    const powerUp = createPowerUp();
+    scene.add(powerUp.group);
     const actors = new Map(players.map((p) => [p.id, createActor(p, p.id === me, scene)]));
-    /** The "+1"s floating up from people who just scored. */
+    /** The "+1"s and power-up names floating up from people who just scored or took one. */
     let points: { label: THREE.Sprite; age: number }[] = [];
 
     // --- Words and buttons on top ---
@@ -130,7 +143,10 @@ export const game: ClientGame<State, Action> = {
       talk.setAttribute('role', 'img');
       talk.setAttribute('aria-label', 'Talking');
       talk.hidden = true;
-      return [p.id, { chip, score, talk }] as const;
+      // The power-up they're using.
+      const power = el('st-chip-power', chip, 'span');
+      power.hidden = true;
+      return [p.id, { chip, score, talk, power }] as const;
     }));
     const stopTalking = voice.onSpeaking((speaking) => {
       for (const [id, { talk }] of chips) talk.hidden = !speaking.has(id);
@@ -140,11 +156,15 @@ export const game: ClientGame<State, Action> = {
     const clockLabel = el('st-clock', side);
     const roundLabel = el('st-round', side);
 
-    /** Your shade time, by your own player while you're using it. */
+    /** Your power-up and your shade time, by your own player while you're using them. */
     const tag = el('st-tag', wrap);
     tag.setAttribute('aria-hidden', 'true');
-    const tagText = el('st-tag-text', tag);
-    const tagFill = el('st-fill', el('st-bar', tag));
+    const powerTag = el('st-tag-power', tag);
+    const powerText = el('st-tag-text', powerTag);
+    const powerFill = el('st-fill', el('st-bar', powerTag));
+    const shadeTag = el('st-tag-shade', tag);
+    const tagText = el('st-tag-text', shadeTag);
+    const tagFill = el('st-fill', el('st-bar', shadeTag));
 
     const banner = el('st-banner', wrap);
     banner.setAttribute('role', 'status');
@@ -270,6 +290,7 @@ export const game: ClientGame<State, Action> = {
       return {
         at: { x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), yaw: mixAngle(a.yaw, b.yaw, t) },
         hop: clamp(mix(a.hop, b.hop, t), 0, 1),
+        grown: clamp(mix(a.grown, b.grown, t), 0, 1),
         /** The last state they'd got to. */
         view: moment.t >= 1 ? b : a,
       };
@@ -279,9 +300,9 @@ export const game: ClientGame<State, Action> = {
       return b.day > a.day && b.day - a.day < 0.1 ? clamp(mix(a.day, b.day, t), 0, 1) : b.day;
     }
 
-    /** A "+1" over someone's head. */
-    function showPoints(id: string, at: Spot, count: number) {
-      const label = createLabel(`+${count}`, infoOf.get(id)?.color ?? '#fff');
+    /** A "+1" or a power-up's name over someone's head. */
+    function floatUp(text: string, color: string, at: Spot) {
+      const label = createLabel(text, color);
       label.position.set(at.x, 3, at.z);
       scene.add(label);
       points.push({ label, age: 0 });
@@ -305,19 +326,30 @@ export const game: ClientGame<State, Action> = {
     }
 
     const tagSpot = new THREE.Vector3();
-    /** Shade time left, over your own head while you're in the shade or waiting for it to come back. */
-    function showShade(state: State, p: PlayerView, shaded: boolean) {
+    /**
+     * Over your own head: the power-up you're using, and shade time while you're in the shade or waiting for
+     * it to come back.
+     */
+    function showTag(state: State, p: PlayerView, shaded: boolean) {
       const full = p.shade / SHADE_SECONDS;
       for (const fill of [shadeFill, tagFill]) fill.style.width = `${full * 100}%`;
       shadeBox.classList.toggle('is-used', p.usedUp);
       shadeBox.classList.toggle('is-low', !p.usedUp && full < 0.34);
       shadeBox.hidden = state.phase !== 'play';
       setText(shadeText, p.usedUp ? '☀️ Get some sun!' : `🌳 Shade ${p.shade.toFixed(1)} s`);
-      tag.hidden = state.phase !== 'play' || (!shaded && !p.usedUp);
+      shadeTag.hidden = p.power?.kind === 'umbrella' || (!shaded && !p.usedUp);
+      powerTag.hidden = !p.power;
+      tag.hidden = state.phase !== 'play' || (shadeTag.hidden && powerTag.hidden);
       if (tag.hidden) return;
-      tag.classList.toggle('is-used', p.usedUp);
+      if (p.power) {
+        const { name, color } = POWERS[p.power.kind];
+        setText(powerText, name);
+        powerTag.style.setProperty('--power', color);
+        powerFill.style.width = `${(p.power.left / POWER_SECONDS[p.power.kind]) * 100}%`;
+      }
+      shadeTag.classList.toggle('is-used', p.usedUp);
       setText(tagText, !p.usedUp ? 'Hidden' : shaded ? 'Glowing!' : 'No shade');
-      tagSpot.set(shown.x, 2.4, shown.z).project(camera);
+      tagSpot.set(shown.x, p.power?.kind === 'umbrella' ? 3.1 : 2.4, shown.z).project(camera);
       const x = clamp(((tagSpot.x + 1) / 2) * wrap.clientWidth, 40, wrap.clientWidth - 40);
       const y = Math.max(40, ((1 - tagSpot.y) / 2) * wrap.clientHeight - (touch ? 14 : 20));
       tag.style.translate = `calc(${x}px - 50%) calc(${y}px - 100%)`;
@@ -363,7 +395,8 @@ export const game: ClientGame<State, Action> = {
         // You stand still in a hop and a stumble, just as on the server. Catch up in small steps, so a
         // slow device still hits the same trees.
         const step: [number, number] = canMove() && hopAt === null ? move : [0, 0];
-        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(step, Math.min(0.05, left), now);
+        const speed = speedWith(me_.power?.kind);
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(step, Math.min(0.05, left), now, speed);
       }
       const target = self ? self.body : me_;
       const fade = Math.exp(-9 * dt);
@@ -385,25 +418,30 @@ export const game: ClientGame<State, Action> = {
         const hop = friend ? friend.hop : hopAt === null ? 0 : Math.sin(Math.PI * clamp((now - hopAt) / (HOP_SECONDS * 1000), 0, 1));
         // Your own shadow hides the moment you step into the shade on your screen. It's the server's shade time.
         const inTheShade = isMe ? shaded : inShade(shade, at);
-        const hidden = isMe ? shaded && !p.usedUp : as.hidden;
-        actor.show(at, hop, hidden, inTheShade, as, sun, dt, time);
+        const hidden = isMe ? p.power?.kind === 'umbrella' || (shaded && !p.usedUp) : as.hidden;
+        actor.show(at, hop, hidden, inTheShade, friend?.grown ?? p.grown, as, sun, dt, time);
         people.push(at);
         if (actor.seen) {
           const scored = as.score - actor.seen.score;
           if (scored > 0) {
             puffs.add(at, true);
-            showPoints(id, at, scored);
+            floatUp(`+${scored}`, infoOf.get(id)?.color ?? '#fff', at);
           } else if (!isMe && as.stomps > actor.seen.stomps) {
             puffs.add(at, false);
           }
+          // Yours is named over your own head the whole time.
+          if (!isMe && as.power && !actor.seen.powered) floatUp(`${POWERS[as.power.kind].name}!`, POWERS[as.power.kind].color, at);
         }
-        actor.seen = { stomps: as.stomps, score: as.score };
+        actor.seen = { stomps: as.stomps, score: as.score, powered: as.power !== null };
       }
 
+      const waiting = moment.t >= 1 ? moment.b.powerUp : moment.a.powerUp;
+      powerUp.show(waiting, dt, time);
+      if (waiting) people.push(waiting);
       park.seeThrough(people, camera.position, dt);
       puffs.update(dt);
       movePoints(dt);
-      showShade(state, me_, shaded);
+      showTag(state, me_, shaded);
       updateBottom(state, me_, now);
       renderer.render(scene, camera);
     });
@@ -422,7 +460,7 @@ export const game: ClientGame<State, Action> = {
         bottom: squat ? 4 : wide ? 44 : BOTTOM_ROOM + 18,
       });
       const size = view.label(clamp(Math.min(width, height) / 34, 14, 26), height);
-      for (const actor of actors.values()) sizeLabel(actor.label, size);
+      for (const label of [...powerUp.labels, ...[...actors.values()].map((a) => a.label)]) sizeLabel(label, size);
     }
     // Only when the game's own size changes, so the camera never moves because a score got longer.
     const resizer = new ResizeObserver(resize);
@@ -443,6 +481,9 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State, p: PlayerView): string {
       if (state.phase !== 'play') return '';
+      if (p.power) return POWER_HELP[p.power.kind];
+      const stretcher = state.players.find((rival) => rival.id !== me && rival.power?.kind === 'stretch');
+      if (stretcher) return `${nameOf(stretcher.id)} stretched your shadow! Keep it out of reach!`;
       if (p.usedUp) return `Shade won’t hide you until you’ve had ${SUN_SECONDS} seconds of sun!`;
       if (state.round > 1 || clockAtStart - state.clock > HELP_SECONDS) return '';
       if (controls.pad) return 'Left stick moves. On a rival’s shadow? Press ✕ to stomp!';
@@ -537,11 +578,13 @@ export const game: ClientGame<State, Action> = {
         }
 
         const best = Math.max(1, ...state.players.map((p) => p.score));
-        for (const [id, { chip, score }] of chips) {
+        for (const [id, { chip, score, power }] of chips) {
           const p = state.players.find((player) => player.id === id);
           chip.classList.toggle('is-gone', !p);
           chip.classList.toggle('is-best', p?.score === best);
           setText(score, p ? String(p.score) : '–');
+          power.hidden = !p?.power;
+          if (p?.power) setText(power, POWERS[p.power.kind].icon);
         }
         const seconds = Math.ceil(state.clock);
         const counting = state.phase === 'ready' ? seconds <= 3 : state.phase === 'play' && seconds <= 5;

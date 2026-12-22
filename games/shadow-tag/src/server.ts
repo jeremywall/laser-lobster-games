@@ -1,5 +1,6 @@
 import type { ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
+import { Bot } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
 import { TICK_MS, timeOfDayFor } from './shared.ts';
@@ -11,11 +12,13 @@ export const game: ServerGame = {
   manifest,
   create(ctx) {
     const match = new Match(ctx.players.map((p) => p.id), timeOfDayFor(ctx.testOptions.time));
+    let bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
     const pace = new Pace(performance.now(), TICK_MS);
     // Check often and tick when one is due, so ticks really are TICK_MS apart.
     ctx.every(CHECK_MS, () => {
       for (let n = pace.due(performance.now()); n > 0 && !match.finished; n--) {
         match.madeAt = pace.next();
+        for (const bot of bots) bot.think(match);
         match.tick();
         // Send every tick, even when catching up, so browsers have each step to glide between.
         if (!match.finished) ctx.sync();
@@ -31,7 +34,10 @@ export const game: ServerGame = {
           match.steer(playerId, a.move[0], a.move[1], Number.isSafeInteger(a.n) ? (a.n as number) : 0);
         }
       },
-      onPlayerLeave: (playerId) => match.leave(playerId),
+      onPlayerLeave(playerId) {
+        bots = bots.filter((b) => b.id !== playerId);
+        match.leave(playerId);
+      },
     };
   },
 };
