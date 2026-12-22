@@ -66,7 +66,7 @@ export const WRIGGLE_EXTRA = 5;
 /** One beam tires a ghost out in this long. Two do it in half the time. */
 export const TIRE_SECONDS = 4;
 /** A tired ghost let go is fresh again after this long. */
-export const REST_SECONDS = 9;
+export const REST_SECONDS = 12;
 /** Beams reel a ghost they can drag to this far in front of you. */
 export const HOLD_NEAR = 2.6;
 export const HOLD_FAR = 4;
@@ -149,22 +149,22 @@ export const GHOST_PAY = 100;
 export type Fragile = 'plates' | 'vase' | 'lamp' | 'chandelier';
 /** What each thing takes out of the pay, and adds to the fright meter, when it breaks. */
 export const FRAGILE: Record<Fragile, { cost: number; scare: number }> = {
-  plates: { cost: 10, scare: 1 },
-  vase: { cost: 20, scare: 1.5 },
-  lamp: { cost: 25, scare: 1.5 },
+  plates: { cost: 15, scare: 1 },
+  vase: { cost: 30, scare: 1.5 },
+  lamp: { cost: 40, scare: 1.5 },
   chandelier: { cost: 100, scare: 5 },
 };
 /** A ghost this close to something can knock it over. */
 export const SMASH_REACH = 0.8;
 /** The chance that a loose ghost does, each time it rushes by. One held by a beam always does. */
-export const SMASH_CHANCE = 0.3;
+export const SMASH_CHANCE = 0.4;
 /** A blast breaks everything this close to it, unless a wall is in the way. */
 export const BLAST_REACH = 4.5;
 
 // --- Upgrades ---
 
 /** At this share of the pay for a round with nothing broken, or more, the upgrades on offer are the super kind. */
-export const GOOD_PAY = 0.8;
+export const GOOD_PAY = 0.85;
 /** How many upgrades there are to vote on. */
 export const OFFERS = 3;
 // What each upgrade does: without it, with it, and with the super kind.

@@ -15,8 +15,11 @@
 import { cap, isActive, isBeaming, newPresses, readPads } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
-/** The Use button. The beam isn't a press: it's held. */
-export type Press = 'use';
+/**
+ * The Use button, and voting for an upgrade: for the one that's picked out (`choose`), or for one by
+ * its number, from 0. The beam isn't a press: it's held.
+ */
+export type Press = 'use' | 'choose' | 0 | 1 | 2;
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
@@ -42,7 +45,10 @@ const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, 1], KeyW: [0, 1],
   ArrowDown: [0, -1], KeyS: [0, -1],
 };
-const PRESSES: Record<string, Press> = { KeyE: 'use' };
+const PRESSES: Record<string, Press> = {
+  KeyE: 'use', Enter: 'choose', Space: 'choose',
+  Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2,
+};
 const BEAM_KEY = 'KeyF';
 const STICK_SIZE = 48;
 
@@ -80,7 +86,9 @@ export function createControls(
     } else if (e.code === BEAM_KEY) {
       beamKey = true;
       e.preventDefault();
-    } else if (press) {
+    } else if (press !== undefined) {
+      // Enter and Space press whichever button has the focus by themselves.
+      if (press === 'choose' && (e.target as Element).closest?.('button, a')) return;
       e.preventDefault();
       if (!e.repeat) onPress(press);
     }

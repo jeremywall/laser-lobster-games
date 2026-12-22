@@ -15,12 +15,12 @@ export const UPGRADES: Record<Upgrade, About> = {
   beams: {
     emoji: '🧊',
     name: ['Cooler beams', 'Super-cool beams'],
-    what: ['Beams last half as long again before they overheat', 'Beams last more than twice as long before they overheat'],
+    what: ['Beams last 50% longer before they overheat', 'Beams last over twice as long before they overheat'],
   },
   pull: {
     emoji: '💪',
     name: ['Stronger pull', 'Super-strong pull'],
-    what: ['Drag ghosts a third faster', 'Drag ghosts 70% faster'],
+    what: ['Drag ghosts 35% faster', 'Drag ghosts 70% faster'],
   },
   trap: {
     emoji: '🧰',
@@ -35,7 +35,7 @@ export const UPGRADES: Record<Upgrade, About> = {
   coats: {
     emoji: '🧥',
     name: ['Raincoats', 'Super raincoats'],
-    what: [`Slime slides off, ${RAINCOATS[1]} times each a round`, 'Slime always slides right off'],
+    what: [`Slime slides off you ${RAINCOATS[1]} times a round`, 'Slime always slides right off'],
   },
 };
 

@@ -1,6 +1,7 @@
 import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
 import type { Cue } from './cues.ts';
+import { HEAT_WARNING } from './tuning.ts';
 
 /** Every sound, made from simple waves. */
 
@@ -8,16 +9,19 @@ export interface Sounds {
   play(cue: Cue): void;
   /**
    * Call it every frame. `hum` is how many beams are on (yours counts most), `strain` how hard your
-   * ghost is held, `sparks` how close crossed beams are to a blast, and `scan` the scanner's strength,
-   * each from 0 to 1.
+   * ghost is held, `sparks` how close crossed beams are to a blast, `scan` the scanner's strength, and
+   * `heat` how hot your beam is while it's on, each from 0 to 1.
    */
-  update(on: boolean, levels: { hum: number; strain: number; sparks: number; scan: number }): void;
+  update(on: boolean, levels: { hum: number; strain: number; sparks: number; scan: number; heat: number }): void;
   stop(): void;
 }
 
 /** Seconds between the scanner's beeps, at its slowest and its fastest. */
 const BEEP_SLOW = 1.3;
 const BEEP_FAST = 0.11;
+/** And between the warning beeps as your beam nears overheating. */
+const HOT_SLOW = 0.36;
+const HOT_FAST = 0.1;
 
 export function createSounds(audio: GameAudio): Sounds {
   const { context, output } = audio;
@@ -48,6 +52,16 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(900, 180, 0.35, 0.42);
       tone({ from: 260, to: 70, lasts: 0.3, volume: 0.3 });
       noise(400, 140, 0.5, 0.2);
+    },
+    // Slime sliding off a raincoat.
+    shrug() {
+      noise(900, 300, 0.2, 0.22);
+      tone({ from: 240, to: 520, at: 0.05, lasts: 0.2, volume: 0.24 });
+    },
+    // Your beam cutting out: a fizzle and a long hiss of steam.
+    overheat() {
+      tone({ wave: 'sawtooth', from: 620, to: 70, lasts: 0.45, volume: 0.16 });
+      noise(5200, 2400, 1.3, 0.2);
     },
     // The hair dryer.
     clean() {
@@ -80,6 +94,25 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ from: 240, to: 1100, lasts: 0.45, volume: 0.24 });
     },
     bank: () => tune([392, 523, 659, 784], 0.09, 0.3),
+    // Something breaking: a crack, then bits tinkling on the floor.
+    smash() {
+      noise(4200, 1400, 0.16, 0.42);
+      for (let i = 0; i < 5; i++) tone({ wave: 'triangle', from: 1500 + Math.random() * 1900, at: 0.05 + i * 0.05, lasts: 0.09, volume: 0.13 });
+    },
+    // The chandelier: a very big smash that goes on and on.
+    crash() {
+      tone({ wave: 'sawtooth', from: 420, to: 180, lasts: 0.3, volume: 0.09 });
+      noise(3800, 260, 1.1, 0.6);
+      for (let i = 0; i < 14; i++) tone({ wave: 'triangle', from: 1200 + Math.random() * 2600, at: 0.15 + i * 0.07, lasts: 0.12, volume: 0.13 });
+    },
+    vote: () => tone({ wave: 'triangle', from: 560, to: 840, lasts: 0.12, volume: 0.24 }),
+    // A till: ka-ching.
+    pay() {
+      noise(3000, 1800, 0.06, 0.24);
+      tune([1319, 1760], 0.09, 0.22);
+      tune([523, 659, 784, 1047], 0.13, 0.26);
+    },
+    upgrade: () => tune([392, 494, 587, 784, 988], 0.09, 0.28),
     win: () => tune([523, 523, 659, 784, 659, 784, 1047], 0.14, 0.32),
     lose: () => tune([392, 370, 349, 294], 0.24, 0.26),
     retry: () => tune([330, 440], 0.14, 0.24),
@@ -97,11 +130,12 @@ export function createSounds(audio: GameAudio): Sounds {
 
   let beepAt = 0;
   let crackleAt = 0;
+  let hotAt = 0;
   return {
     play(cue) {
       if (isReady()) sounds[cue]();
     },
-    update(on, { hum: beams, strain, sparks, scan }) {
+    update(on, { hum: beams, strain, sparks, scan, heat }) {
       const now = context.currentTime;
       hum.gain.setTargetAtTime(on ? Math.min(1, beams) * 0.07 : 0, now, 0.05);
       notes.forEach((note, i) => note.detune.setTargetAtTime(strain * 500 + i * 3, now, 0.1));
@@ -110,6 +144,11 @@ export function createSounds(audio: GameAudio): Sounds {
         // Beeps speed up faster the closer you get.
         beepAt = now + BEEP_SLOW * (BEEP_FAST / BEEP_SLOW) ** scan;
         tone({ wave: 'square', from: 700 + scan * 700, lasts: 0.05, volume: 0.05 + scan * 0.03 });
+      }
+      if (heat >= HEAT_WARNING && now >= hotAt) {
+        const near = (heat - HEAT_WARNING) / (1 - HEAT_WARNING);
+        hotAt = now + HOT_SLOW + (HOT_FAST - HOT_SLOW) * near;
+        tone({ wave: 'square', from: 1050 + near * 500, lasts: 0.05, volume: 0.09 + near * 0.05 });
       }
       if (sparks > 0 && now >= crackleAt) {
         crackleAt = now + 0.03 + Math.random() * 0.09 * (1.3 - sparks);

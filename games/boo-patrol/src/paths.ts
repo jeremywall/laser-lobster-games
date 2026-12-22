@@ -16,17 +16,17 @@ const open = Array.from({ length: COLS * ROWS }, (_, i) => {
   return Math.hypot(b.x - at.x, b.z - at.z) < 0.05;
 });
 
-/** Steps from every cell to a spot (or anywhere within `reach` of it), or Infinity if it can't be walked to. */
+/**
+ * Steps from every cell to a spot (or anywhere within `reach` of it on the same side of any wall), or
+ * Infinity if it can't be walked to.
+ */
 export function stepsTo(x: number, z: number, reach = 0.8): Float64Array {
   const steps = new Float64Array(COLS * ROWS).fill(Infinity);
-  let edge: number[] = [];
-  open.forEach((free, i) => {
-    const at = spot(i);
-    if (free && Math.hypot(at.x - x, at.z - z) <= reach) {
-      steps[i] = 0;
-      edge.push(i);
-    }
-  });
+  const close = open.flatMap((free, i) => (free && Math.hypot(spot(i).x - x, spot(i).z - z) <= reach ? [i] : []));
+  const sameSide = close.filter((i) => !wallBetween(spot(i).x, spot(i).z, x, z));
+  // A ghost drifting through a wall can be reached from either side.
+  let edge = sameSide.length > 0 ? sameSide : close;
+  for (const i of edge) steps[i] = 0;
   while (edge.length > 0) {
     const next: number[] = [];
     for (const i of edge) {
@@ -46,7 +46,7 @@ export const walkSteps = (from: { x: number; z: number }, steps: Float64Array) =
 /** Remembers the way to one place at a time, so it's only worked out again when that place moves. */
 export class Way {
   private key = '';
-  private steps = new Float64Array(0);
+  private steps: Float64Array = new Float64Array(0);
 
   /** Which way to walk from here toward somewhere, as an angle. */
   toward(from: { x: number; z: number; yaw: number }, to: { x: number; z: number }): number {

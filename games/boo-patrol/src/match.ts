@@ -47,8 +47,9 @@ export interface Person {
   coat: number;
   /** The upgrade they've voted for, by its place in `offers`. */
   vote: number | null;
-  /** When they last moved, beamed or pressed something. */
+  /** When they last moved, beamed or pressed something, and when they last did something with a trap. */
   activeAt: number;
+  trapAt: number;
   /** Flung back by a blast, in meters a second. */
   fling: [number, number];
   slimes: number;
@@ -134,7 +135,7 @@ export class Match {
     this.random = random;
     this.players = ids.map((id): Person => ({
       id, bot: bots.includes(id), x: 0, z: 0, yaw: 0, move: [0, 0], aim: 0, wantsBeam: false, inputUntil: 0, lock: null, slipping: 0,
-      slimedUntil: 0, safeUntil: 0, heat: 0, hot: false, coat: 0, vote: null, activeAt: 0, fling: [0, 0], slimes: 0, cleans: 0, blasted: 0,
+      slimedUntil: 0, safeUntil: 0, heat: 0, hot: false, coat: 0, vote: null, activeAt: 0, trapAt: 0, fling: [0, 0], slimes: 0, cleans: 0, blasted: 0,
       overheats: 0, shrugs: 0, seen: 0,
     }));
     this.startRound();
@@ -167,6 +168,7 @@ export class Match {
     );
     if (!use) return;
     const carried = this.carriedBy(p);
+    if (use.does !== 'clean') p.trapAt = this.now;
     if (use.does === 'clean') {
       const friend = this.find(use.who)!;
       friend.slimedUntil = this.now;
@@ -339,9 +341,12 @@ export class Match {
       return;
     }
     if (this.now < this.phaseEnds - 1e-6) return;
-    if (this.phase === 'ready') this.phase = 'play';
-    else if (this.phase === 'over') this.finished = true;
-    else {
+    if (this.phase === 'ready') {
+      this.phase = 'play';
+      for (const p of this.players) p.trapAt = this.now;
+    } else if (this.phase === 'over') {
+      this.finished = true;
+    } else {
       this.retry = this.phase === 'lost';
       if (this.phase === 'vote') {
         this.countVotes();

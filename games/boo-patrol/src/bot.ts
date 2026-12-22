@@ -33,10 +33,11 @@ const LET_GO_HEAT = 0.85;
 /** It starts again once its beam is this cool. */
 const COOL_ENOUGH = 0.15;
 /** A trap job is left this long for people when one of them is free, and this long when none are. */
-export const PATIENCE = 8;
-const NOBODY_FREE = 1;
-/** Someone who hasn't touched the controls for this long isn't counted on. */
+export const PATIENCE = 7;
+export const NOBODY_FREE = 2.5;
+/** Someone who hasn't touched the controls for this long isn't counted on, or a trap for this long. */
 export const AWAY = 5;
+export const NOT_KEEN = 40;
 /** How close to a ghost, or furniture, a bot stands to beam it. */
 const BEAM_FROM = 5.5;
 /** How far a bot goes to help with a ghost, or to clean someone. */
@@ -151,9 +152,9 @@ export class Bot {
 
   // --- Traps ---
 
-  /** Someone who could see to a trap: not carrying one, slimed, beaming, or away. */
+  /** Someone who could see to a trap: not carrying one, slimed, beaming, away, or leaving the traps alone. */
   private someoneFree(m: Match): boolean {
-    return m.players.some((o) => !o.bot && !m.carriedBy(o) && !m.isSlimed(o) && !o.wantsBeam && !o.lock && m.now - o.activeAt < AWAY);
+    return m.players.some((o) => !o.bot && !m.carriedBy(o) && !m.isSlimed(o) && !o.wantsBeam && !o.lock && m.now - o.activeAt < AWAY && m.now - o.trapAt < NOT_KEEN);
   }
 
   /** A trap job for this bot, once it's waited long enough for a person to do it. */

@@ -415,6 +415,11 @@ function drawFurniture(b: Boxes, s: Solid) {
       at(-1.1, -0.4, -0.4, 0.4, h, h + 0.35, 0xf0a0b8);
       at(0.1, 0.8, -0.4, 0.4, h, h + 0.22, 0xa0d0f0);
       break;
+    case 'stand':
+      slab(0, 0.1, 0, DARK_WOOD);
+      slab(0.1, h - 0.08, -0.16, 0x8f6aa8);
+      slab(h - 0.08, h, 0, TRIM);
+      break;
     case 'fireplace':
       b.box(x0, x1 - 0.35, 0, h, z0 + 0.3, z1 - 0.3, 0xa0584a);
       b.box(x0, x1, 0, 1.6, z0, z0 + 0.7, 0xb5685a);
@@ -547,9 +552,10 @@ export function createWorld(): World {
   const tops = drawDoors(b, group, paint);
   drawDrive(b);
   drawVan(b, group);
-  for (const s of solids) if (s.kind === 'fireplace') drawFurniture(b, s);
+  for (const s of solids) if (s.kind === 'fireplace' || s.kind === 'stand') drawFurniture(b, s);
   // The lamps themselves: shades hanging from cords indoors, or standing in corners.
-  const hanging = [[0, -9.5], [15.6, -8], [-14, -0.5], [0, -0.5], [13, -0.5], [-15, 9.6], [0, 8.5], [14.5, 9]].map(([x, z]) => {
+  // (The lobby's light is the chandelier, which can break: see models.ts.)
+  const hanging = [[15.6, -8], [-14, -0.5], [0, -0.5], [13, -0.5], [-15, 9.6], [0, 8.5], [14.5, 9]].map(([x, z]) => {
     const lamp = new Boxes();
     lamp.post(x!, z!, 0.45, 0.16, 3.25, 3.6, 0xffe2a0, true);
     lamp.post(x!, z!, 0.02, 0.02, 3.6, 5.2, INK);

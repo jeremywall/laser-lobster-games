@@ -8,12 +8,13 @@ export const manifest: GameManifest = {
   tagline: 'Team up to beam, drag and lunchbox every ghost before the hotel gets too scary!',
   emoji: '👻',
   about:
-    'Everyone against the ghosts! You’re a crew of kids with homemade ghost-catching gear, called to a haunted hotel. Follow your beeping scanner to the ghosts hiding in the furniture, shine your beam to flush them out, and hold on tight: one beam slows a ghost, and two can drag it. Slide a lunchbox trap underneath, open it, and carry the ghost back to the van. Don’t cross your beams, dodge the slime, and bank every ghost before the fright meter fills up. The crew wins or loses together.',
+    'Everyone against the ghosts! You’re a crew of kids with homemade ghost-catching gear, called to a haunted hotel. Follow your beeping scanner to the ghosts hiding in the furniture, shine your beam to flush them out, and hold on tight: one beam slows a ghost, and two can drag it. Slide a lunchbox trap underneath, open it, and carry the ghost back to the van. Don’t let your beam overheat, don’t cross anyone else’s, dodge the slime, and mind the vases: whatever breaks comes out of your pay. Bank every ghost before the fright meter fills up, vote for an upgrade, and do it all again with more ghosts. Bots fill in for missing crewmates, and the crew wins or loses together.',
   tags: ['Adventure', 'Spooky'],
   colors: ['#7b5cd6', '#1d1440'],
   added: '2026-12-22',
   minPlayers: 1,
   maxPlayers: 4,
+  bots: true,
   sound: true,
   // New: only on the beta site until it's been played.
   testOnly: true,
@@ -32,5 +33,6 @@ export const manifest: GameManifest = {
     { action: 'Look around (your beam points where you look)', pad: 'Right stick (up looks up)', touch: 'Mouse: click the game to lock the pointer, then move it (Esc lets go; if the browser won’t lock, drag). Touch: drag anywhere outside the joystick, or on the Beam button' },
     { action: 'Beam (hold)', keys: 'F (hold)', pad: 'R2 (RT) (hold)', touch: 'Mouse: left button (hold). Touch: Beam button (hold)' },
     { action: 'Use: pick up, slide or open a trap, bank a ghost, or clean off slime', keys: 'E', pad: '□ (X)', touch: 'Use button (it says what it will do)' },
+    { action: 'Vote for an upgrade, between rounds', keys: '1, 2 or 3, or left and right and then E, Enter or Space', pad: 'Left stick or d-pad to look, □ (X) or ✕ (A) to vote', touch: 'Tap or click one' },
   ],
 };
