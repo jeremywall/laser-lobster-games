@@ -305,7 +305,9 @@ the bottom says what Grab or Use will do there.
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
 is away from the camera, in both the view from above and the cutaway, and the camera never turns. Controller
 pushes add to the keys and the thumb joystick, capped at full speed. Each press is one hop, shove or trick,
-however long it's held. Each item has its own trick, and the Trick button shows its picture.
+however long it's held. Each item has its own trick, and the Trick button shows its picture. The very old phone's
+trick sets it off by itself the way it's facing, and it can still be steered. Near someone else's ringing phone the
+Shove and Trick buttons don't work, and inside a smaller purse nothing does until it spits you out.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|

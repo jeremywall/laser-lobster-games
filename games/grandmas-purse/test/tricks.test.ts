@@ -6,7 +6,8 @@ import type { Match, Person } from '../src/match.ts';
 import { onGround } from '../src/physics.ts';
 import { groundAt } from '../src/purse.ts';
 import {
-  CLOUD_LASTS, DROP_SECONDS, FREEZE_SECONDS, HAND_REACH, INK_LASTS, ITEM_STATS, OVER_HAND, REACHES, SHOVE_POINTS, STICK_SECONDS, STREAK_LASTS, TRICK_STATS,
+  CLOUD_LASTS, DROP_SECONDS, FREEZE_SECONDS, GULP_SECONDS, HAND_REACH, INK_LASTS, ITEM_STATS, OVER_HAND, PUDDLE_LASTS, REACHES, RING_AFTER, SHOVE_POINTS,
+  STICK_SECONDS, STINK_LASTS, STINK_SIZE, STREAK_LASTS, TRICK_STATS,
 } from '../src/tuning.ts';
 import { choose, place, run, started, until } from './help.ts';
 
@@ -312,9 +313,183 @@ test('perfume: a cloud hangs where it was sprayed, and clears', () => {
   assert.deepEqual(match.zones, []);
 });
 
+test('goldfish: washes everyone close by back, and leaves a slippery puddle that dries up', () => {
+  const { match, a, b } = ready('goldfish', -1.5);
+  const c = match.find('c')!;
+  place(c, 4, 1);
+  match.trick('a');
+  match.tick();
+  assert.deepEqual([b.shoved, c.shoved], [1, 0]);
+  const [puddle] = match.zones;
+  assert.deepEqual([puddle!.kind, puddle!.by], ['puddle', 'a']);
+  run(match, 0.6);
+  // Rivals slide across it, and the fish doesn't.
+  const slide = (p: Person, other: Person) => {
+    place(other, 5, -2);
+    place(p, puddle!.x - 1, puddle!.z);
+    p.vx = 5;
+    run(match, 0.3);
+    return p.vx;
+  };
+  assert.ok(slide(b, a) > slide(a, b) + 1);
+  run(match, PUDDLE_LASTS);
+  assert.deepEqual(match.zones, []);
+});
+
+test('Tiny Grandpa: sends off anyone who comes near while he shakes his cane, and nobody after', () => {
+  const { match, a, b } = ready('grandpa', 3.2);
+  match.trick('a');
+  match.steer('b', -1, 0, 1);
+  until(match, () => b.shoved > 0);
+  assert.ok(match.tricking(a));
+  assert.ok(b.x > 1 && b.vx > 3, `sent off at ${b.vx}`);
+  assert.equal(a.shoved, 0);
+  until(match, () => !match.tricking(a));
+  const { shoved } = b;
+  place(b, 1.3, 1);
+  run(match, 0.5);
+  assert.equal(b.shoved, shoved);
+});
+
+test('smaller purse: swallows a rival, carries them for a second and spits them out in front', () => {
+  const { match, a, b } = ready('purse', -1.4);
+  match.trick('a');
+  match.tick();
+  assert.equal(match.view().players[0]!.holds, 'b');
+  const at = match.now;
+  // They go where it goes, and can't do anything about it.
+  go(match);
+  match.steer('b', -1, 0, 1);
+  for (const press of ['hop', 'shove', 'trick'] as const) match[press]('b');
+  run(match, 0.6);
+  assert.ok(a.x > 1);
+  assert.deepEqual([b.x, b.z, b.hops, b.shoves, b.tricks], [a.x, a.z, 0, 0, 0]);
+  until(match, () => a.holds === null);
+  near(match.now - at, GULP_SECONDS, 0.06);
+  assert.equal(b.shoved, 1);
+  run(match, 0.3);
+  assert.ok(b.x > a.x + 0.5, `${b.x} isn't in front of ${a.x}`);
+  // With nobody near, its mouth just shuts.
+  const alone = ready('purse', 5);
+  alone.match.trick('a');
+  run(alone.match, TRICK_STATS.purse.lasts + 0.1);
+  assert.equal(alone.a.holds, null);
+  assert.ok(!alone.match.tricking(alone.a));
+});
+
+test('smaller purse: a shove, leaving or being grabbed lets out whoever is inside, and they can’t be grabbed until then', () => {
+  for (const how of ['shove', 'purse leaves', 'they leave', 'grab'] as const) {
+    const { match, a, b } = ready('purse');
+    const c = match.find('c')!;
+    if (how === 'grab') until(match, () => match.hand?.stage === 'drop');
+    place(a, 0, 0);
+    place(b, 0.6, 0);
+    match.trick('a');
+    match.tick();
+    assert.equal(a.holds, 'b');
+    if (how === 'shove') {
+      place(c, -1.3, 0);
+      c.yaw = Math.PI / 2;
+      match.shove('c');
+      match.tick();
+      assert.equal(a.shoved, 1);
+      assert.equal(b.shoved, 0, 'the purse took it for them');
+    }
+    if (how === 'purse leaves') match.leave('a');
+    if (how === 'they leave') match.leave('b');
+    if (how === 'grab') {
+      until(match, () => match.hand?.stage === 'lift');
+      assert.equal(match.hand!.caught, 'a');
+      assert.equal(b.status, 'in');
+    }
+    assert.equal(a.holds, null, how);
+    if (how !== 'they leave') {
+      match.hop('b');
+      match.tick();
+      assert.equal(b.hops, 1, `${how}: they’re free again`);
+    }
+  }
+});
+
+test('smaller purse: only gets the tissue off someone hiding under the pack’s own', () => {
+  const { match, a, b } = ready('purse', 1.4, 'tissues');
+  match.trick('b');
+  match.tick();
+  assert.ok(b.hiding);
+  match.trick('a');
+  match.tick();
+  assert.deepEqual([a.holds, b.hiding], [null, false]);
+  run(match, 0.5);
+  assert.equal(a.holds, null, 'one gulp each time');
+});
+
+test('sandwich: the smell drives rivals out of it, but not the sandwich, and clears', () => {
+  const { match, a, b } = ready('sandwich', 0.9);
+  match.trick('a');
+  match.tick();
+  assert.equal(match.zones[0]!.kind, 'stink');
+  // Even holding toward it.
+  match.steer('b', -0.3, 0, 1);
+  run(match, 1.2);
+  assert.ok(b.x > STINK_SIZE - 0.3, `only driven to ${b.x}`);
+  assert.ok(Math.abs(a.x) < 0.8, `it went to ${a.x}`);
+  run(match, STINK_LASTS);
+  assert.deepEqual(match.zones, []);
+  place(b, 1.3, 1);
+  match.steer('b', 0, 0, 2);
+  run(match, 0.5);
+  near(b.x, 1.3, 0.2);
+});
+
+test('dentures: chatter off faster, and whoever they nip jumps in the air', () => {
+  const far = (trick: boolean) => {
+    const { match, a } = ready('dentures', 6);
+    place(a, -4, 1.5);
+    place(match.find('b')!, 4, -2);
+    go(match);
+    if (trick) match.trick('a');
+    run(match, 1);
+    return a.x;
+  };
+  assert.ok(far(true) > far(false) + 0.8);
+  const { match, b } = ready('dentures', 2.5);
+  go(match);
+  match.trick('a');
+  let top = 0;
+  until(match, () => {
+    top = Math.max(top, b.y - groundAt(b.x, b.z));
+    return top > 0.9;
+  });
+  assert.equal(b.shoved, 1);
+});
+
+test('phone: shuffles off by itself, and nobody near it can shove or do tricks until it stops', () => {
+  const { match, a, b } = ready('phone', 1.6, 'mint');
+  match.trick('a');
+  run(match, 0.2);
+  assert.ok(match.view().players[1]!.deaf);
+  match.shove('b');
+  match.trick('b');
+  run(match, 0.5);
+  assert.deepEqual([b.shoves, b.tricks], [0, 0]);
+  // They can still get away.
+  match.hop('b');
+  match.tick();
+  assert.equal(b.hops, 1);
+  assert.ok(a.x > 1.5, `only shuffled to ${a.x}`);
+  until(match, () => !match.tricking(a));
+  run(match, RING_AFTER + 0.05);
+  assert.ok(Math.abs(a.vx) < 0.5, 'it’s stopped');
+  assert.ok(!match.view().players[1]!.deaf);
+  match.trick('b');
+  match.tick();
+  assert.equal(b.tricks, 1);
+});
+
 test('a wrong rival moved into the hand by a trick scores just like a shove', () => {
   // Each starts with the rival out of the hand's reach, and does its trick this long before it closes in the middle.
-  for (const [kind, from, gap, before, way] of [['mint', 4.2, -1.2, 0.7, 0], ['coin', -4.6, 1.6, 0.8, 1], ['gum', 2.6, 1.3, 1, -1]] as const) {
+  for (const [kind, from, gap, before, way] of [['mint', 4.2, -1.2, 0.7, 0], ['coin', -4.6, 1.6, 0.8, 1], ['gum', 2.6, 1.3, 1, -1],
+    ['goldfish', 4, -1.2, 0.7, 0], ['grandpa', 3.8, -1.2, 0.6, 0], ['purse', 4, 1.2, 1.4, -0.05], ['sandwich', 3, -0.8, 0.9, 0], ['dentures', -4, 1.6, 0.8, 1]] as const) {
     const { match, a, b } = ready(kind, 5);
     until(match, () => match.hand?.stage === 'shadow' && match.hand.ends + DROP_SECONDS - match.now <= before + 0.001);
     place(a, from, 0);

@@ -13,6 +13,11 @@ const DRAWINGS: Record<Trait, string> = {
   thin: '<path d="M4 28L25 7" stroke="#8b6be0" stroke-width="5.500" stroke-linecap="round"/><path d="M6.500 23.500L22 8" class="gp-shine"/><path d="M22 3l7 0 0 7z" fill="#5d3fb8"/>',
   clear: '<rect x="4" y="4" width="24" height="24" rx="6" fill="#bfeaff" fill-opacity="0.75" stroke="#3a9fd0" stroke-width="2.500"/><path d="M9 20L20 9M14 23l9-9" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
   bends: '<path d="M7 28V15a9 9 0 0 1 18 0v4" fill="none" stroke="#ff8a3d" stroke-width="5.500" stroke-linecap="round"/><path d="M18.500 18h13L25 27z" fill="#ff8a3d"/>',
+  alive: '<path d="M16 28C6 21 2 16 2 10.500A7 7 0 0 1 16 8a7 7 0 0 1 14 2.500C30 16 26 21 16 28z" fill="#ff4d5e"/><path d="M3 16h7l3-6 5 11 3-5h8" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>',
+  stinks: '<path d="M8 28c-5-6 5-9 0-15s2-7 1-10M17 28c-5-6 5-9 0-15s2-7 1-10M26 28c-5-6 5-9 0-15s2-7 1-10" fill="none" stroke="#7fae1e" stroke-width="4" stroke-linecap="round"/>',
+  married: '<circle cx="16" cy="20" r="9" fill="none" stroke="#f0b429" stroke-width="4"/><path d="M10 3h12l4 5-10 8L6 8z" fill="#7fe6ff"/><path d="M6 8h20M12.500 8L16 16l3.500-8L16 3z" fill="none" stroke="#2f9cc0" stroke-width="1.300"/>',
+  old: '<path d="M8 3h16M8 29h16" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/><path d="M9 5h14c0 6-5 8-5 11s5 5 5 11H9c0-6 5-8 5-11S9 11 9 5z" fill="#e9f6ff" stroke="#8a5a2b" stroke-width="1.500"/><path d="M11 26c1-4 4-4 5-6 1 2 4 2 5 6zM12 9h8c-1 3-3 4-4 6-1-2-3-3-4-6z" fill="#e8b04a"/>',
+  bites: '<path d="M3 5h26v6c0 3-2 4-4 4H7c-2 0-4-1-4-4zM3 27h26v-6c0-3-2-4-4-4H7c-2 0-4 1-4 4z" fill="#ff7d96"/><path d="M5 9h5.500v5a2.700 2.700 0 0 1-5.500 0zM10.700 9h5v5a2.500 2.500 0 0 1-5 0zM16.200 9h5v5a2.500 2.500 0 0 1-5 0zM21.500 9H27v5a2.700 2.700 0 0 1-5.500 0zM5 23.500h5.500v-4.500a2.700 2.700 0 0 0-5.500 0zM10.700 23.500h5v-4.500a2.500 2.500 0 0 0-5 0zM16.200 23.500h5v-4.500a2.500 2.500 0 0 0-5 0zM21.500 23.500H27v-4.500a2.700 2.700 0 0 0-5.500 0z" fill="#fffdf4" stroke="#c9b8b0" stroke-width="0.700"/>',
 };
 
 export const iconFor = (trait: Trait) => `<svg class="gp-icon" viewBox="0 0 32 32" aria-hidden="true">${DRAWINGS[trait]}</svg>`;

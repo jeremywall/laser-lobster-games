@@ -38,6 +38,31 @@ export const HAND_WANDER = 0.45;
 /** Each reach is at least this far from the last one. */
 export const HAND_APART = 3.5;
 
+// --- It gets weirder ---
+
+/** Rounds are all ordinary items until this far through the game (0 is the first round and 1 the last), and then there are more weird ones each time. */
+export const WEIRD_FROM = 1 / 3;
+/**
+ * Odd events, at most one a round, in the second half of the game. This is how often a round has one. The last always does.
+ */
+export const EVENT_CHANCE = 0.75;
+/** The warning comes this long before. */
+export const EVENT_WARNING = 1.5;
+/** Each is timed around one of the round's first reaches (the very first, if only one player fits): it starts this long before that shadow shows, and lasts this long. */
+export const EVENT_REACHES = 2;
+export const EVENTS = {
+  /** She shakes the purse. */
+  shake: { before: 0.2, lasts: 1.8 },
+  /** Her other hand joins in, for two reaches. */
+  hands: { before: 0, lasts: 2 * (SHADOW_SECONDS + DROP_SECONDS + LIFT_SECONDS) },
+  /** She shuts the purse, and it's dark. The shadow has already begun when she opens it. */
+  dark: { before: 0.6, lasts: 1.5 },
+} as const;
+/** Everyone's thrown the same way each time, this often, this fast across and up. */
+export const JOLT_EVERY = 0.6;
+export const JOLT_SPEED = 5;
+export const JOLT_LIFT = 4.5;
+
 // --- Points ---
 
 export const FIRST_POINTS = 3;
@@ -81,6 +106,12 @@ export const ITEM_STATS: Record<ItemKind, ItemStats> = {
   hairpin: { speed: 6.5, grip: 12, stop: 8, weight: 0.95, hop: 8, lurch: 0.35 },
   glasses: { speed: 5.8, grip: 13, stop: 11, weight: 1.05, hop: 7.3, lurch: 0 },
   perfume: { speed: 5.7, grip: 8.5, stop: 6, weight: 1.35, hop: 7, lurch: 0 },
+  goldfish: { speed: 6.4, grip: 4.4, stop: 2, weight: 1, hop: 7.9, lurch: 0 },
+  grandpa: { speed: 5.8, grip: 14, stop: 14, weight: 0.95, hop: 7.2, lurch: 0 },
+  purse: { speed: 5.7, grip: 8, stop: 6, weight: 1.35, hop: 7.1, lurch: 0 },
+  sandwich: { speed: 6.1, grip: 7, stop: 5, weight: 1.1, hop: 7.3, lurch: 0 },
+  dentures: { speed: 6.6, grip: 12, stop: 8, weight: 0.9, hop: 7.9, lurch: 0.35 },
+  phone: { speed: 5.9, grip: 9, stop: 7, weight: 1.35, hop: 7, lurch: 0.2 },
 };
 
 /** How wide an item is, from the middle to the edge, and how tall. */
@@ -135,6 +166,12 @@ export const TRICK_STATS: Record<ItemKind, { lasts: number; wait: number }> = {
   hairpin: { lasts: 1.5, wait: 5 },
   glasses: { lasts: 6, wait: 8 },
   perfume: { lasts: 0, wait: 8 },
+  goldfish: { lasts: 0, wait: 7 },
+  grandpa: { lasts: 1.8, wait: 8 },
+  purse: { lasts: 0.9, wait: 7 },
+  sandwich: { lasts: 0, wait: 8 },
+  dentures: { lasts: 1.5, wait: 6 },
+  phone: { lasts: 1.6, wait: 7 },
 };
 
 /** Mint: how far away it blows people back, and how fast and high it sends an item of weight 1. */
@@ -185,6 +222,33 @@ export const LEAP_GRIP = 0.3;
 /** Perfume: how big the cloud is, and how long it hangs about. */
 export const CLOUD_SIZE = 2.1;
 export const CLOUD_LASTS = 5;
+/** Goldfish: how far the splash washes people back, how fast and high, and the puddle it leaves, which is as slippery as a streak. */
+export const SPLASH_REACH = 2.3;
+export const SPLASH_SPEED = 6.5;
+export const SPLASH_LIFT = 3;
+export const PUDDLE_SIZE = 1.9;
+export const PUDDLE_LASTS = 4;
+/** Tiny Grandpa: anyone who comes this close while he shakes his cane is sent back this fast. */
+export const SHOO_REACH = 1.7;
+export const SHOO_SPEED = 7;
+export const SHOO_LIFT = 2.5;
+/** Smaller purse: `lasts` is how long its mouth is open. It swallows whoever comes this close, for this long, and spits them this fast. */
+export const GULP_REACH = 1.6;
+export const GULP_SECONDS = 1;
+export const SPIT_SPEED = 8.5;
+export const SPIT_LIFT = 4;
+/** Sandwich: how far the smell reaches, how long it hangs about, and how fast it drives rivals out, in meters a second. */
+export const STINK_SIZE = 2.3;
+export const STINK_LASTS = 3.5;
+export const STINK_DRIVES = 4.2;
+/** Dentures: times their top speed, and how fast and high whoever they nip jumps. */
+export const NIP_RUN = 1.3;
+export const NIP_SPEED = 4.5;
+export const NIP_LIFT = 7;
+/** Phone: times its top speed, and how far away the ringing stops people shoving and doing tricks (and for this long after). */
+export const RING_SPEED = 1.35;
+export const RING_REACH = 2.6;
+export const RING_AFTER = 0.4;
 
 // --- Loose junk ---
 

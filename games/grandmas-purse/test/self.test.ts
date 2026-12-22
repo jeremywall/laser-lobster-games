@@ -68,7 +68,7 @@ test('your own item moves the same in the browser as on the server, so answers h
 });
 
 test('tricks that move you start at once in the browser, and end up where the server says', () => {
-  for (const kind of ['coin', 'button', 'lipstick', 'coupon', 'hairpin'] as const) {
+  for (const kind of ['coin', 'button', 'lipstick', 'coupon', 'hairpin', 'dentures', 'phone'] as const) {
     const { jump, apart } = play(kind, 60, 4.5, (t) => ({ move: t < 1.8 ? [1, 0] : [0, 0], trick: t > 0.5 }));
     assert.ok(jump < 0.5, `${kind} jumped ${jump.toFixed(2)} m`);
     assert.ok(apart < 0.35, `${kind} ended ${apart.toFixed(2)} m apart`);
@@ -79,4 +79,13 @@ test('being shoved shows up smoothly and ends in the right place', () => {
   const { jump, apart } = play('mint', 60, 4, (t) => ({ move: [0, 0], shoved: t > 1 && t < 1.05 }));
   assert.ok(jump < 0.5, `jumped ${jump.toFixed(2)} m`);
   assert.ok(apart < 0.2, `ended ${apart.toFixed(2)} m apart`);
+});
+
+test('being shaken takes on all of the new speed at once, the same as a shove', () => {
+  const match = started(['a', 'b'], ['a']);
+  const view = () => match.view().players.find((p) => p.id === 'a')!;
+  const self = new Self(view());
+  for (let now = 0; now <= 200; now += 50) self.step([0, 0], 0.05, now, view(), []);
+  assert.ok(self.correct({ ...view(), vx: 5, vy: 4.5, jolted: 1 }, 100));
+  assert.ok(Math.abs(self.body.vx - 5) < 0.2 && self.body.vy > 4);
 });

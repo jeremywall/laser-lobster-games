@@ -20,16 +20,19 @@ const SHARE = 0.2;
 
 const copy = (b: Body): Body => Object.fromEntries(BODY_KEYS.map((key) => [key, b[key]])) as unknown as Body;
 
+const thrown = (view: PlayerView) => view.shoved + view.jolted;
+
 export class Self {
   body: Body;
-  private shoved: number;
+  /** How many times we'd been shoved or shaken, the last we heard. */
+  private thrown: number;
   /** When our trick ends, on our clock. */
   private trickEnds = 0;
   private past: (Body & { at: number })[] = [];
 
   constructor(view: PlayerView) {
     this.body = copy(view);
-    this.shoved = view.shoved;
+    this.thrown = thrown(view);
   }
 
   get canHop(): boolean {
@@ -60,7 +63,7 @@ export class Self {
   /** Jumps straight to where the server says, such as at the start of a round. */
   reset(view: PlayerView): void {
     this.body = copy(view);
-    this.shoved = view.shoved;
+    this.thrown = thrown(view);
     this.trickEnds = 0;
     this.past = [];
   }
@@ -71,9 +74,9 @@ export class Self {
     const was = this.past[i];
     if (!was || i === 0) return true;
     if (Math.hypot(view.x - was.x, view.z - was.z) > BIG_MISS) return false;
-    // Being shoved is news to us, so take on all of that speed at once.
-    const flung = view.shoved !== this.shoved;
-    this.shoved = view.shoved;
+    // Being shoved or shaken is news to us, so take on all of that speed at once.
+    const flung = thrown(view) !== this.thrown;
+    this.thrown = thrown(view);
     const { x, z } = this.body;
     const spots = [this.body, ...this.past.slice(i)];
     for (const key of BODY_KEYS) {
