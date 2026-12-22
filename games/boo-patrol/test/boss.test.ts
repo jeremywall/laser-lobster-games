@@ -264,6 +264,22 @@ test('it takes both traps, open and close to him at once, with a beam on him', (
   assert.equal(m.breakouts, 0);
 });
 
+test('slid into place, both traps open by themselves, and he can be caught in them', () => {
+  const { m, boss } = meet(['a']);
+  Object.assign(boss, { mode: 'dazed', sleepy: true, tired: 1, until: Infinity });
+  for (const [i, x] of [5, 7].entries()) {
+    const trap = Object.assign(m.traps[i]!, { state: 'closed', home: false, carrier: 'a' });
+    put(m, 'a', x, 2);
+    m.use('a', 0);
+    run(m, 1.5);
+    assert.equal(trap.state, 'open');
+  }
+  put(m, 'a', 6, 2.5);
+  beam(m, 0.3, ['a']);
+  assert.equal(boss.mode, 'trapped');
+  assert.deepEqual(m.traps.map((t) => t.state), ['full', 'full']);
+});
+
 test('awake, he takes no notice of the traps', () => {
   const { m, boss } = meet(['a']);
   openTraps(m, [5, 6], [7.5, 7]);

@@ -268,6 +268,10 @@ export const TRAP_REACH = 2;
 export const VAN_REACH = 2;
 export const SLIDE_SPEED = 9;
 export const SLIDE_DRAG = 2.4;
+/** Slower than this, it has stopped, and opens if there's room in it. */
+export const SLIDE_STOP = 0.5;
+/** Use won't pick up a trap that opened less than this long ago, so an extra press doesn't shut it again. */
+export const JUST_OPENED = 1;
 /** A held ghost this close to an open trap is caught. */
 export const CATCH_REACH = 1.2;
 /** An open trap pulls a held ghost toward it from this close, this fast, so nobody has to aim perfectly. */

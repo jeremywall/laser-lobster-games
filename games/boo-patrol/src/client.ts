@@ -859,7 +859,7 @@ export const game: ClientGame<State, Action> = {
         case 'clean': return `${isPossessed(u.who) ? 'Free' : 'Clean'} ${nameOf(u.who)}`;
         case 'pickUp': return 'Pick up';
         case 'open': return 'Open';
-        case 'slide': return 'Slide';
+        case 'slide': return u.opens ? 'Slide open' : 'Slide';
         case 'bank': return 'Bank it!';
       }
     }
@@ -869,6 +869,7 @@ export const game: ClientGame<State, Action> = {
       const pad = controls.pad;
       const useKey = pad ? 'Press □' : touch ? `Tap ${use ? useName(use).replace('!', '') : 'Use'}` : 'Press E';
       const beamKey = pad ? 'Hold R2' : touch ? 'Hold Beam' : 'Hold click or F';
+      const slideOpen = touch && !pad ? 'tap Slide open' : `${useKey[0]!.toLowerCase()}${useKey.slice(1)} to slide it open`;
       const alone = state.players.length === 1;
       const carried = me_.carrying === null ? undefined : state.traps[me_.carrying];
       if (heat > 0) return 'Your crew’s beams are crossing! Point them apart!';
@@ -885,12 +886,12 @@ export const game: ClientGame<State, Action> = {
         const waiting = state.traps.find((t) => t.ghosts > 0 && t.carrier === null);
         return waiting ? `Half of him’s in each trap! ${use?.does === 'pickUp' ? `${useKey} to pick it up.` : 'Bring them both to the van.'}` : 'Your crew has both halves of him. To the van!';
       }
-      if (carried && state.boss) return `Take the trap up on the roof, and ${useKey[0]!.toLowerCase()}${useKey.slice(1)} to slide it by the other one. You’ll need both!`;
+      if (carried && state.boss) return `Take the trap up on the roof, and ${slideOpen} by the other one. You’ll need both!`;
       if (carried && carried.ghosts > 0) {
         if (use?.does === 'bank') return `${useKey} to put ${carried.ghosts > 1 ? 'both ghosts' : 'the ghost'} in the van!`;
-        return carried.ghosts < carried.room ? 'Got one! There’s room for another, or carry it out to the 🚐 van.' : `Got ${carried.ghosts > 1 ? 'two' : 'one'}! Carry ${carried.ghosts > 1 ? 'them' : 'it'} out to the 🚐 van.`;
+        return carried.ghosts < carried.room ? 'Got one! Slide it open again for another, or carry it out to the 🚐 van.' : `Got ${carried.ghosts > 1 ? 'two' : 'one'}! Carry ${carried.ghosts > 1 ? 'them' : 'it'} out to the 🚐 van.`;
       }
-      if (carried) return `Take the trap near a ghost, then ${useKey[0]!.toLowerCase()}${useKey.slice(1)} to slide it. No beam while you carry it!`;
+      if (carried) return `Take the trap near a ghost, then ${slideOpen}. No beam while you carry it!`;
       if (me_.hot) {
         const worn = state.ghosts.some((g) => g.sleepy && g.beams === 0);
         return worn ? 'Your beam’s too hot! That ghost is worn out, so catch it again once yours cools.' : 'Your beam’s too hot! Give it a moment to cool.';
@@ -900,14 +901,14 @@ export const game: ClientGame<State, Action> = {
         if (held.kind === 'boss') {
           if (use?.does === 'open') return `${useKey} to open the trap!`;
           if (!held.sleepy) return alone ? 'Wear him out! Let go to cool down, and keep moving.' : 'Wear him out together! Take turns to cool down, and keep moving.';
-          return state.traps.every((t) => t.state === 'open') ? 'Now drag him in between the two open traps!' : 'He’s worn out! Quick, open both traps close together.';
+          return state.traps.every((t) => t.state === 'open') ? 'Now drag him in between the two open traps!' : 'He’s worn out! Quick, get both traps open, close together.';
         }
         if (held.kind === 'splitter') {
           return held.beams >= 2 ? 'Keep it up! It’s going to burst into three little ones.' : 'This big one needs two beams! Call a teammate over.';
         }
         if (held.beams >= 2 || held.sleepy) {
           if (use?.does === 'open') return `${useKey} to open the trap!`;
-          return open ? 'You can drag it! Point it over the open trap.' : 'You can drag it! Slide a trap underneath and open it.';
+          return open ? 'You can drag it! Point it over the open trap.' : 'You can drag it! Slide a trap underneath.';
         }
         return alone ? 'Hold on! It gets tired, and then you can drag it.' : 'Hold on until it’s tired, or get a teammate to beam it too!';
       }
@@ -916,12 +917,14 @@ export const game: ClientGame<State, Action> = {
       if (use?.does === 'pickUp') {
         const t = state.traps[use.trap]!;
         if (state.boss) return t.state === 'open' ? '' : `${useKey} to pick up the trap. It takes both of them, open on the roof, to catch him!`;
-        return t.ghosts > 0 ? `${useKey} to pick up the full trap before another ghost opens it!` : t.home || state.seconds < 40 ? `${useKey} to pick up the trap.` : '';
+        if (t.ghosts > 0) return `${useKey} to pick up the full trap before another ghost opens it!`;
+        // An open one is just where it should be, so don't suggest it.
+        if (t.home) return `${useKey} to pick up the trap.`;
       }
       if (state.boss) {
         const ready = state.traps.filter((t) => t.state === 'open').length;
         const { daze } = state.boss;
-        if (daze > 0) return ready === 2 ? `He’s worn out! ${beamKey} and drag him in between the two traps.` : `He’s worn out! Open both traps close together on the roof. ${2 - ready} to go!`;
+        if (daze > 0) return ready === 2 ? `He’s worn out! ${beamKey} and drag him in between the two traps.` : `He’s worn out! Get both traps open, close together on the roof. ${2 - ready} to go!`;
         if (state.ghosts.some((g) => g.kind === 'boss' && g.tired === 0)) return `${BOSS_NAME} is up on the rooftop! ${beamKey} to wear him out. Mind the slime and the shadows!`;
         return ready < 2 ? 'Wear him out, and get both traps open on the roof, close together.' : 'Both traps are ready! Keep wearing him out.';
       }

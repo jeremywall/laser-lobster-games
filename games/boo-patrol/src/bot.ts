@@ -2,7 +2,7 @@ import { isLoose, isOut } from './ghosts.ts';
 import type { Ghost } from './ghosts.ts';
 import { angleTo, crossing, middle, van } from './hotel.ts';
 import type { Room } from './hotel.ts';
-import { scanFrom } from './match.ts';
+import { isSliding, scanFrom } from './match.ts';
 import type { Match, Person, Trap } from './match.ts';
 import { Way } from './paths.ts';
 import { BOSS_REACH, DROP_HIT, FLUSH_SECONDS } from './tuning.ts';
@@ -239,10 +239,10 @@ export class Bot {
     return best === p ? job : null;
   }
 
-  /** What most needs doing with a trap, whoever does it. */
+  /** What most needs doing with a trap, whoever does it. One that's slid opens by itself, so only one that was dropped needs opening. */
   private nextJob(m: Match): Job | null {
     if (m.boss) return this.bossJob(m);
-    const loose = m.traps.filter((t) => t.carrier === null && !t.slide[0] && !t.slide[1]);
+    const loose = m.traps.filter((t) => t.carrier === null && !isSliding(t));
     const held = m.ghosts.filter((g) => m.holding(g).length > 0);
     const near = (t: Trap) => held.some((g) => farFrom(g, t) < 9 && inSight(m, g, t));
     const full = loose.find((t) => t.ghosts.length > 0 && !(t.state === 'open' && near(t)));
@@ -258,9 +258,9 @@ export class Bot {
     return fetch ? { trap: fetch, does: fetch.state === 'closed' && !fetch.home ? 'open' : 'pickUp' } : null;
   }
 
-  /** The boss takes both traps, open and side by side. Once he's in them, they both go to the van. */
+  /** The boss takes both traps, slid in side by side. Once he's in them, they both go to the van. */
   private bossJob(m: Match): Job | null {
-    const idle = m.traps.filter((t) => t.carrier === null && !t.slide[0] && !t.slide[1]);
+    const idle = m.traps.filter((t) => t.carrier === null && !isSliding(t));
     const full = idle.find((t) => t.ghosts.length > 0);
     if (full) return { trap: full, does: 'pickUp' };
     if (!isLoose(m.boss!)) return null;
