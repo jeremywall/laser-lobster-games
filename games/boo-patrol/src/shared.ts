@@ -111,6 +111,8 @@ export interface TrapView {
   /** By the van, where it starts. */
   home: boolean;
   carrier: string | null;
+  /** Sliding, and about to open by itself, or only just open. Use leaves it alone until then. */
+  settling: boolean;
   /** A ghost is on its way to open it, or fiddling with its catch: from 0 to 1, or null. */
   raid: number | null;
 }

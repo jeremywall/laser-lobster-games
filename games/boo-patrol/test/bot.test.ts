@@ -78,7 +78,7 @@ test('a bot pulls its beam away from one it is crossing, long before most blasts
   assert.ok(blasts <= 6, `${blasts} blasts in 20 tries`);
 });
 
-/** A bot holding a ghost beside a shut trap, and a person who does `each` every tick. Returns how long the trap stays shut. */
+/** A bot holding a ghost beside a shut trap that someone dropped, and a person who does `each` every tick. Returns how long the trap stays shut. */
 function untilOpened(each: (m: Match) => void): number {
   const { m, bots } = playing(['a'], ['x', 'y']);
   Object.assign(m.traps[0]!, { x: 0, z: -11, home: false });
@@ -102,6 +102,27 @@ test('bots see to a trap themselves when nobody is free: slimed, or away', () =>
   assert.ok(slimed >= NOBODY_FREE && slimed < PATIENCE, `slimed: ${slimed}`);
   const away = untilOpened((m) => { m.find('a')!.activeAt = m.now - AWAY - 1; });
   assert.ok(away >= NOBODY_FREE && away < PATIENCE, `away: ${away}`);
+});
+
+test('a bot sets a trap with two presses: it fetches one, slides it near the ghost, and leaves it to open', () => {
+  const { m, bots } = playing([], ['x', 'y']);
+  Object.assign(m.find('x')!, { x: 0, z: -14 });
+  Object.assign(m.find('y')!, { x: -2, z: -14 });
+  const g = out(m, 0, 0, -9);
+  const done: string[] = [];
+  const use = m.use.bind(m);
+  m.use = (id, aim) => {
+    const before = m.traps.map((t) => t.carrier);
+    const { opens, slides } = m;
+    use(id, aim);
+    if (m.opens > opens) done.push('open');
+    else if (m.slides > slides) done.push('slide');
+    else if (m.traps.some((t, i) => t.carrier !== before[i])) done.push('pick up');
+  };
+  play(m, bots, 40, () => m.catches > 0, () => { g.wriggleAt = Infinity; });
+  assert.deepEqual(done, ['pick up', 'slide']);
+  assert.equal(m.opens, 1);
+  assert.equal(m.catches, 1);
 });
 
 test('the way to a spot by a wall never ends on the other side of the wall', () => {

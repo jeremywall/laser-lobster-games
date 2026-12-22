@@ -12,8 +12,8 @@ import type { BeamView, GhostMood, Pay, Phase, PropView, State, TrapState } from
 import {
   BANK_RELIEF, BEAM_RANGE, BLAST_DRAG, BLAST_REACH, BLAST_SPEED, BLOWN_TIRED, BOSS_CALM, BOSS_FRIGHT, BOSS_PAY, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, COOLER_BEAMS,
   CROSS_CALM, CROSS_SECONDS, DOUBLE_TRAPS, DROP_BUMP, DROP_HIT, DROP_SECONDS, FLEE_SECONDS, FLUSH_SECONDS, FOOD_HIT, FOOD_SECONDS, FOOD_SPEED, FRAGILE, FRIGHT_RATE, GHOST_PAY,
-  GOO_SECONDS, GOO_SPEED, GOOD_PAY, HIT_SCARE, INPUT_LASTS, LITTLE_ONES, LOCK_ANGLE, LOSSES, LOST_SECONDS, OFFERS, OVER_SECONDS, OVERHEAT_SECONDS, PLATE, PLATE_BUMP, POSSESS_SAFE,
-  POSSESS_SECONDS, PROPS, RAID_SECONDS, RAINCOATS, READY_SECONDS, ROUNDS, SCAN_CLOSE, SCAN_RANGE, SCAN_WALL, SHARED_HEAT, SLIDE_DRAG, SLIDE_SPEED, SLIME_SAFE, SLIME_SECONDS, SMASH_CHANCE, SNAP_ANGLE, SNAP_RANGE,
+  GOO_SECONDS, GOO_SPEED, GOOD_PAY, HIT_SCARE, INPUT_LASTS, JUST_OPENED, LITTLE_ONES, LOCK_ANGLE, LOSSES, LOST_SECONDS, OFFERS, OVER_SECONDS, OVERHEAT_SECONDS, PLATE, PLATE_BUMP, POSSESS_SAFE,
+  POSSESS_SECONDS, PROPS, RAID_SECONDS, RAINCOATS, READY_SECONDS, ROUNDS, SCAN_CLOSE, SCAN_RANGE, SCAN_WALL, SHARED_HEAT, SLIDE_DRAG, SLIDE_SPEED, SLIDE_STOP, SLIME_SAFE, SLIME_SECONDS, SMASH_CHANCE, SNAP_ANGLE, SNAP_RANGE,
   SNAP_SECONDS, TICK_MS, TRAP_COUNT, VOTE_SECONDS, VOTED_SECONDS, WRIGGLE_EXTRA,
 } from './tuning.ts';
 import type { Difficulty } from './tuning.ts';
@@ -82,6 +82,8 @@ export interface Trap {
   home: boolean;
   carrier: string | null;
   slide: [number, number];
+  /** When it was last opened. */
+  openedAt: number;
   /** Who's inside. */
   ghosts: Ghost[];
   /** How many fit. */
@@ -116,6 +118,8 @@ export interface Drop {
   until: number;
   down: boolean;
 }
+
+export const isSliding = (trap: Trap) => trap.slide[0] !== 0 || trap.slide[1] !== 0;
 
 /** What people can see a ghost is up to. */
 function moodOf(g: Ghost): GhostMood {
@@ -241,7 +245,7 @@ export class Match {
     const use = whatUse(
       { ...p, slimed: this.isSlimed(p), possessed: p.possessed !== null, locked: p.lock !== null },
       this.players.map((o) => ({ id: o.id, x: o.x, z: o.z, slimed: this.isSlimed(o), possessed: o.possessed !== null })),
-      this.traps.map((t) => ({ ...t, ghosts: t.ghosts.length })),
+      this.traps.map((t) => ({ ...t, ghosts: t.ghosts.length, settling: this.isSettling(t) })),
     );
     if (!use) return;
     const carried = this.carriedBy(p);
@@ -256,8 +260,7 @@ export class Match {
       friend.cleans++;
       p.tally.helped++;
     } else if (use.does === 'open') {
-      this.traps[use.trap]!.state = 'open';
-      this.opens++;
+      this.open(this.traps[use.trap]!);
     } else if (use.does === 'pickUp') {
       this.pickUp(p, this.traps[use.trap]!);
     } else if (use.does === 'slide' && carried) {
@@ -323,7 +326,7 @@ export class Match {
       });
     });
     this.traps = Array.from({ length: TRAP_COUNT }, (_, id): Trap => ({
-      id, ...trapHomes[id]!, state: 'closed', home: true, carrier: null, slide: [0, 0], ghosts: [],
+      id, ...trapHomes[id]!, state: 'closed', home: true, carrier: null, slide: [0, 0], openedAt: -Infinity, ghosts: [],
       room: id < DOUBLE_TRAPS[this.upgrades.trap] ? 2 : 1, left: 0, raider: null,
     }));
     this.ghosts = kindsFor(this.difficulty, this.round, this.players.length).map((kind, id) => newGhost(id, kind));
@@ -878,6 +881,18 @@ export class Match {
     this.floor.pushOut(trap, TRAP_RADIUS, this.props);
   }
 
+  private open(trap: Trap): void {
+    trap.state = 'open';
+    trap.openedAt = this.now;
+    this.opens++;
+  }
+
+  /** Sliding, and about to open by itself, or only just open: Use leaves it alone. */
+  private isSettling(trap: Trap): boolean {
+    if (trap.state === 'open') return this.now - trap.openedAt < JUST_OPENED - 1e-6;
+    return trap.state === 'closed' && isSliding(trap);
+  }
+
   private slideTrap(p: Person, trap: Trap): void {
     const [nx, nz] = [Math.sin(p.aim), Math.cos(p.aim)];
     p.yaw = p.aim;
@@ -912,17 +927,28 @@ export class Match {
         trap.z = carrier.z;
         continue;
       }
-      const [vx, vz] = trap.slide;
-      if (vx || vz) {
-        trap.x += vx * DT;
-        trap.z += vz * DT;
-        this.floor.pushOut(trap, TRAP_RADIUS, this.props);
-        const slow = Math.exp(-SLIDE_DRAG * DT);
-        trap.slide = Math.hypot(vx, vz) * slow < 0.5 ? [0, 0] : [vx * slow, vz * slow];
-      }
+      if (isSliding(trap)) this.glide(trap);
       if (trap.state === 'open') this.tryCatch(trap);
       if (trap.ghosts.length > 0) this.tempt(trap);
     }
+  }
+
+  /** One tick of sliding along the floor. Once it stops, or something stops it, it opens by itself if there's room inside. */
+  private glide(trap: Trap): void {
+    const [vx, vz] = trap.slide;
+    const from = { x: trap.x, z: trap.z };
+    trap.x += vx * DT;
+    trap.z += vz * DT;
+    this.floor.pushOut(trap, TRAP_RADIUS, this.props);
+    const slow = Math.exp(-SLIDE_DRAG * DT);
+    // How fast it really went: up against a wall or furniture, that's hardly at all.
+    const speed = Math.min(Math.hypot(vx, vz), Math.hypot(trap.x - from.x, trap.z - from.z) / DT) * slow;
+    if (speed >= SLIDE_STOP) {
+      trap.slide = [vx * slow, vz * slow];
+      return;
+    }
+    trap.slide = [0, 0];
+    if (trap.state === 'closed') this.open(trap);
   }
 
   /** Only a ghost held by a beam is caught, and never a splitter: it bursts first. The lid stays open while there's room for another. */
@@ -1054,7 +1080,7 @@ export class Match {
       traps: this.traps.map((t) => {
         const raider = this.raiderOf(t);
         return {
-          id: t.id, x: round(t.x), z: round(t.z), state: t.state, ghosts: t.ghosts.length, room: t.room, home: t.home, carrier: t.carrier,
+          id: t.id, x: round(t.x), z: round(t.z), state: t.state, ghosts: t.ghosts.length, room: t.room, home: t.home, carrier: t.carrier, settling: this.isSettling(t),
           raid: raider ? round(Math.min(1, raider.fiddled / RAID_SECONDS)) : null,
         };
       }),

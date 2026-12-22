@@ -415,9 +415,8 @@ test('a double trap holds two ghosts, stays open for the second, and banks both 
   m.use('a', 0);
   assert.equal(trap.carrier, null, 'slid back down');
   run(m, 2);
-  put(m, 'a', trap.x, trap.z - 1);
-  m.use('a', 0);
-  assert.equal(trap.state, 'open', 'and open again, for another');
+  assert.equal(trap.state, 'open', 'and open again by itself, for another');
+  assert.equal(trap.ghosts.length, 1);
   put(m, 'a', trap.x, trap.z - 3);
   out(m, 1, trap.x, trap.z);
   hold(m, 0.1, 'a');
@@ -429,6 +428,27 @@ test('a double trap holds two ghosts, stays open for the second, and banks both 
   m.use('a', 0);
   assert.equal(m.view('a').banked, 2);
   assert.deepEqual([trap.x, trap.z, trap.ghosts.length, trap.room], [trapHomes[0]!.x, trapHomes[0]!.z, 0, 2]);
+});
+
+test('a double trap with one ghost inside opens when a wall stops it, and stays shut once it has two', () => {
+  const m = playing(['a'], { upgrades: { trap: 1 } });
+  const trap = m.traps[0]!;
+  const [g, h] = m.ghosts;
+  g!.mode = h!.mode = 'trapped';
+  const slideAtWall = () => {
+    Object.assign(trap, { home: false, carrier: 'a' });
+    put(m, 'a', -6.6, -13);
+    m.use('a', -Math.PI / 2);
+    assert.equal(trap.carrier, null);
+    run(m, 0.5);
+  };
+  Object.assign(trap, { state: 'closed', ghosts: [g] });
+  slideAtWall();
+  assert.equal(trap.state, 'open');
+  assert.equal(trap.ghosts.length, 1);
+  Object.assign(trap, { state: 'full', ghosts: [g, h] });
+  slideAtWall();
+  assert.equal(trap.state, 'full');
 });
 
 test('a breakout lets both ghosts out of a double trap', () => {

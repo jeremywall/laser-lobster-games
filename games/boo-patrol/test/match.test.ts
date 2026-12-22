@@ -11,7 +11,7 @@ import type { Trap } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 import {
-  BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, CROSS_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, LOSSES, LOST_SECONDS, OVER_SECONDS,
+  BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, CROSS_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, JUST_OPENED, LOSSES, LOST_SECONDS, OVER_SECONDS,
   RAID_SECONDS, REST_SECONDS, ROUNDS, SLIME_SECONDS, SWOOP_WARNING, TIRE_SECONDS, TUG_REACH, WRIGGLE,
 } from '../src/tuning.ts';
 import { whatUse } from '../src/use.ts';
@@ -64,6 +64,23 @@ function fill(match: Match, trapId: number, ghostId: number, x: number, z: numbe
   trap.state = 'full';
   trap.ghosts = [g];
   return trap;
+}
+
+/** Puts a shut trap in someone's hands. */
+function carry(match: Match, id: string): Trap {
+  return Object.assign(match.traps[0]!, { carrier: id, home: false });
+}
+/** Waits for a trap to stop sliding, and returns how long that took. */
+function slideOut(match: Match, trap: Trap): number {
+  const from = match.now;
+  while (trap.slide[0] || trap.slide[1]) match.tick();
+  return match.now - from;
+}
+/** What someone's Use button says, from what their browser is sent. */
+function useOf(match: Match, id: string) {
+  const { players, traps } = match.view(id);
+  const people = players.map((p) => ({ ...p, slimed: p.slimed > 0, possessed: p.possessed > 0 }));
+  return whatUse({ ...people.find((p) => p.id === id)!, locked: false }, people, traps);
 }
 
 // --- Beams ---
@@ -259,7 +276,7 @@ test('beams on the same ghost, or shining at the same furniture, never count as 
 
 // --- Traps ---
 
-test('Use picks a trap up, slides it, opens it, and a held ghost over it is caught', () => {
+test('two presses set a trap: Use picks it up and slides it, it opens once it stops, and a held ghost over it is caught', () => {
   const m = playing('a');
   const p = m.find('a')!;
   put(m, 'a', trapHomes[0]!.x + 1, trapHomes[0]!.z);
@@ -271,13 +288,14 @@ test('Use picks a trap up, slides it, opens it, and a held ghost over it is caug
   run(m, 0.05);
   m.use('a', 0);
   assert.equal(trap.carrier, null);
-  run(m, 2);
+  slideOut(m, trap);
   assert.ok(trap.z > -12 && trap.z < -9, `slid along the floor to ${trap.z}`);
-  assert.equal(trap.state, 'closed');
+  assert.equal(trap.state, 'open');
+  assert.equal(m.opens, 1, 'with the sound it makes');
+  run(m, 2);
+  assert.equal(m.opens, 1);
 
   put(m, 'a', 0, trap.z - 1.5);
-  m.use('a', 0);
-  assert.equal(trap.state, 'open');
   // A loose ghost floats right over.
   const g = out(m, 0, trap.x, trap.z);
   run(m, 0.5);
@@ -288,6 +306,88 @@ test('Use picks a trap up, slides it, opens it, and a held ghost over it is caug
   assert.equal(m.catches, 1);
   assert.equal(p.lock, null);
   assert.equal(m.view('a').ghosts.length, 0);
+});
+
+test('a trap opens as soon as a wall or furniture stops it', () => {
+  const m = playing('a');
+  put(m, 'a', -6.6, -13);
+  const trap = carry(m, 'a');
+  m.use('a', -EAST);
+  const seconds = slideOut(m, trap);
+  assert.ok(trap.x > -8 && trap.x < -7);
+  assert.equal(trap.state, 'open');
+  assert.ok(seconds < 0.4, `right away, not after ${seconds} s`);
+
+  const sofa = hides.find((h) => h.kind === 'sofa')!;
+  const south = playing('a');
+  put(south, 'a', (sofa.x0 + sofa.x1) / 2, sofa.z0 - 1.5);
+  const other = carry(south, 'a');
+  south.use('a', 0);
+  assert.ok(slideOut(south, other) < 0.5);
+  assert.ok(other.z < sofa.z0);
+  assert.equal(other.state, 'open');
+});
+
+test('a full trap stays shut when it is slid', () => {
+  const m = playing('a');
+  const trap = fill(m, 0, 0, 0, -14);
+  put(m, 'a', 0, -15);
+  m.use('a', 0);
+  assert.equal(trap.carrier, 'a');
+  assert.deepEqual(useOf(m, 'a'), { does: 'slide', opens: false });
+  m.use('a', 0);
+  slideOut(m, trap);
+  run(m, 1);
+  assert.equal(trap.state, 'full');
+  assert.equal(m.opens, 0);
+});
+
+test('a trap dropped by someone leaving stays shut, and Use opens it', () => {
+  const m = playing('a', 'b');
+  put(m, 'a', 3, -10);
+  const trap = carry(m, 'a');
+  run(m, 0.05);
+  m.leave('a');
+  run(m, 2);
+  assert.equal(trap.carrier, null);
+  assert.equal(trap.state, 'closed');
+  assert.equal(m.opens, 0);
+  put(m, 'b', 3, -11.5);
+  assert.deepEqual(useOf(m, 'b'), { does: 'open', trap: 0 });
+  m.use('b', 0);
+  assert.equal(trap.state, 'open');
+  m.use('b', 0);
+  assert.equal(trap.state, 'open', 'and one press too many leaves it open');
+  assert.equal(trap.carrier, null);
+});
+
+test('for a second after a trap opens, and while it slides, Use will not pick it up or shut it', () => {
+  const m = playing('a');
+  put(m, 'a', 0, -14);
+  const trap = carry(m, 'a');
+  assert.deepEqual(useOf(m, 'a'), { does: 'slide', opens: true });
+  m.use('a', 0);
+  while (trap.slide[1] !== 0) {
+    put(m, 'a', trap.x, trap.z - 1);
+    assert.equal(useOf(m, 'a'), null, 'and the button says so');
+    m.use('a', 0);
+    m.tick();
+    assert.equal(trap.carrier, null);
+  }
+  assert.equal(trap.state, 'open');
+  put(m, 'a', trap.x, trap.z - 1);
+  const opened = m.now;
+  while (m.now - opened < JUST_OPENED - 0.06) {
+    m.use('a', 0);
+    assert.equal(trap.state, 'open');
+    assert.equal(trap.carrier, null);
+    m.tick();
+  }
+  run(m, 0.1);
+  assert.deepEqual(useOf(m, 'a'), { does: 'pickUp', trap: 0 });
+  m.use('a', 0);
+  assert.equal(trap.carrier, 'a');
+  assert.equal(trap.state, 'closed');
 });
 
 test('a closed trap catches nothing, and a full one holds only one ghost', () => {
@@ -397,7 +497,7 @@ test('there is no beam while carrying, and picking a trap up lets go of the beam
   assert.equal(m.view('a').players[0]!.beam, null);
   // With a ghost in the beam, Use won't pick up a trap by mistake.
   const at = { id: 'a', x: 0, z: 0, slimed: false, possessed: false };
-  const open = { id: 0, x: 0, z: 1, state: 'open' as const, ghosts: 0, home: false, carrier: null };
+  const open = { id: 0, x: 0, z: 1, state: 'open' as const, ghosts: 0, home: false, carrier: null, settling: false };
   assert.equal(whatUse({ ...at, locked: true }, [], [open]), null);
   assert.deepEqual(whatUse({ ...at, locked: false }, [], [open]), { does: 'pickUp', trap: 0 });
 });

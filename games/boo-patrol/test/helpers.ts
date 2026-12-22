@@ -1,5 +1,6 @@
 import type { Bot } from '../src/bot.ts';
 import { angleTo, middle, van } from '../src/hotel.ts';
+import { isSliding } from '../src/match.ts';
 import type { Match, Person, Trap } from '../src/match.ts';
 import { isLoose, isOut } from '../src/ghosts.ts';
 import type { Ghost } from '../src/ghosts.ts';
@@ -25,7 +26,7 @@ export const PEOPLE: Pace = { search: 14, press: 2, walk: 0.85 };
 
 /**
  * A scripted kid who plays the whole game through the same `steer` and `use` a browser sends:
- * fetches a trap, slides it near a ghost, flushes the ghost out, drags it over and banks it.
+ * fetches a trap, slides it open near a ghost, flushes the ghost out, drags it over and banks it.
  * Partners work on the same ghost with the same trap.
  */
 export class Kid {
@@ -80,7 +81,7 @@ export class Kid {
       }, true);
     }
     const placed = !trap.home && trap.carrier === null && Math.hypot(trap.x - at.x, trap.z - at.z) < 9 && !m.floor.wallBetween(trap.x, trap.z, at.x, at.z);
-    if (this.leads && trap.carrier === null && p.lock === null) {
+    if (this.leads && trap.carrier === null && p.lock === null && !isSliding(trap)) {
       if (trap.state === 'closed' && (trap.home || !placed || Math.hypot(trap.x - p.x, trap.z - p.z) < 6)) {
         return this.go(m, p, trap, 1.4, () => this.use(m, p.aim));
       }
@@ -113,7 +114,7 @@ export class Kid {
         if (left < 0.2) this.use(m, this.aim);
       }, true);
     }
-    const job = jobs.find((t) => t.carrier === null && (isLoose(boss)
+    const job = jobs.find((t) => t.carrier === null && !isSliding(t) && (isLoose(boss)
       ? t.state === 'closed' || Math.hypot(t.x - spot(t).x, t.z - spot(t).z) > 4.5
       : t.ghosts.length > 0));
     if (job) return this.go(m, p, job, 1.4, () => this.use(m, p.aim));
