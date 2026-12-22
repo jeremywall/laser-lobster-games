@@ -20,6 +20,7 @@ import { manifest as bonkBilliards } from '@lobster/bonk-billiards/manifest';
 import { manifest as dodgeball } from '@lobster/dodgeball/manifest';
 import { manifest as statueSneak } from '@lobster/statue-sneak/manifest';
 import { manifest as shadowTag } from '@lobster/shadow-tag/manifest';
+import { manifest as yesterdaysGhost } from '@lobster/yesterdays-ghost/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -29,6 +30,7 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: yesterdaysGhost, load: () => import('@lobster/yesterdays-ghost/client') },
   { manifest: shadowTag, load: () => import('@lobster/shadow-tag/client') },
   { manifest: statueSneak, load: () => import('@lobster/statue-sneak/client') },
   { manifest: dodgeball, load: () => import('@lobster/dodgeball/client') },

@@ -32,6 +32,7 @@
     "@lobster/shadow-tag": "workspace:*",
     "@lobster/statue-sneak": "workspace:*",
     "@lobster/turd-toss": "workspace:*",
+    "@lobster/yesterdays-ghost": "workspace:*",
     "ws": "8.23.2"
   }
 }
