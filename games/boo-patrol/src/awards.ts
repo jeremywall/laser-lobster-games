@@ -20,16 +20,17 @@ export interface Award {
 }
 
 const count = (one: string, many = `${one}s`) => (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 /** `why` says what they did to earn it. `big` is how many of it is a lot: the further past that someone is, the more it's theirs. */
 interface About { emoji: string; name: string; why: (n: number) => string; big: number }
 const EARNED: Record<Stat, About> = {
   vases: { emoji: '🏺', name: 'Most Vases Broken', why: count('vase'), big: 0.7 },
   broke: { emoji: '💥', name: 'Bull in a China Shop', why: count('other thing smashed', 'other things smashed'), big: 2 },
   crossed: { emoji: '⚡', name: 'Crossed the Most Beams', why: count('blast'), big: 1 },
-  slimed: { emoji: '🤢', name: 'Slimiest', why: (n) => `Slimed ${count('time')(n)}`, big: 4 },
-  hot: { emoji: '🥵', name: 'Hottest Hands', why: (n) => `Overheated ${count('time')(n)}`, big: 16 },
-  haunted: { emoji: '😈', name: 'Best Haunted House', why: (n) => `Possessed ${count('time')(n)}`, big: 1 },
-  bonked: { emoji: '🛋️', name: 'Furniture Magnet', why: (n) => `Bonked ${count('time')(n)}`, big: 4 },
+  slimed: { emoji: '🤢', name: 'Slimiest', why: (n) => `Slimed ${times(n)}`, big: 4 },
+  hot: { emoji: '🥵', name: 'Hottest Hands', why: (n) => `Overheated ${times(n)}`, big: 16 },
+  haunted: { emoji: '😈', name: 'Best Haunted House', why: (n) => `Possessed ${times(n)}`, big: 1 },
+  bonked: { emoji: '🛋️', name: 'Furniture Magnet', why: (n) => `Bonked ${times(n)}`, big: 4 },
   found: { emoji: '👃', name: 'Best Nose for Ghosts', why: (n) => `Sniffed out ${n}`, big: 8 },
   caught: { emoji: '🦞', name: 'Strongest Grip', why: count('ghost caught', 'ghosts caught'), big: 11 },
   banked: { emoji: '🚕', name: 'Ghost Taxi', why: count('ride to the van', 'rides to the van'), big: 13 },

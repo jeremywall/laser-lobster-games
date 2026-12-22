@@ -214,7 +214,7 @@ export function createDrop(kind: DropKind): DropModel {
   const flat = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
   const dark = part(group, new THREE.CircleGeometry(DROP_HIT, 28).rotateX(-Math.PI / 2), flat(0x000000, 0.5), [0, 0.04, 0], [1, 1, 1]);
   const edge = part(group, new THREE.RingGeometry(DROP_HIT - 0.1, DROP_HIT, 36).rotateX(-Math.PI / 2), flat(0xff4a4a, 0.95), [0, 0.06, 0], [1, 1, 1]);
-  const closing = part(group, new THREE.RingGeometry(0.95, 1, 36).rotateX(-Math.PI / 2), flat(0xffd23d, 0.9), [0, 0.07, 0], [1, 1, 1]);
+  const closing = part(group, new THREE.RingGeometry(0.965, 1, 36).rotateX(-Math.PI / 2), flat(0xffd23d, 0.9), [0, 0.07, 0], [1, 1, 1]);
   const furniture = createFurniture(kind);
   group.add(furniture);
   const dust = flat(0xd8ccc0, 0.6);
@@ -233,7 +233,7 @@ export function createDrop(kind: DropKind): DropModel {
       if (!landed) {
         dark.scale.setScalar(Math.max(0.25, 1 - falls * 0.4));
         (edge.material as THREE.MeshBasicMaterial).opacity = 0.7 + Math.sin(time * 14) * 0.3;
-        closing.scale.setScalar(DROP_HIT * (1 + falls * 1.1));
+        closing.scale.setScalar(DROP_HIT * (1 + falls * 0.6));
         furniture.position.y = falls * FALL_SPEED;
         furniture.rotation.set(falls * 1.4, falls * 2, falls * 0.9);
       }

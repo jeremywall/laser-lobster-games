@@ -264,7 +264,8 @@ ghost and you aren't looking around, the camera turns by itself to keep the ghos
 alone will do. There's no beam while you carry a trap, while you're slimed, or while it cools down after
 overheating (about 5 seconds of steady use, or a crossed-beams blast). The Use button says what it will do where you're standing. While a ghost
 is inside you (8 seconds, or until a teammate blows it out), walking and looking left and right are flipped, on anything
-you play with. Looking up and down isn't. Controller pushes add to the
+you play with. Looking up and down isn't. The boss on the third floor needs nothing new: hold your beam on him, and use Use to
+put down and open both traps. Controller pushes add to the
 keys and the thumb joystick, capped at full speed.
 
 | Action | Keyboard | Controller | Touch / mouse |

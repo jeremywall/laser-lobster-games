@@ -65,6 +65,9 @@ const AWARD_EVERY = 800;
 /** How far the camera shakes when the boss bangs on the roof, in meters, and how quickly it settles. */
 const SHAKE = 0.22;
 const SETTLE = 5;
+/** For the boss, the camera moves this much further back, and looks this much higher, in meters. */
+const BOSS_BACK = 2.4;
+const BOSS_UP = 1.5;
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -458,7 +461,9 @@ export const game: ClientGame<State, Action> = {
         // Swing round gently behind someone walking, but not when they walk toward the camera.
         view.yaw += Math.sin(angleTo(view.yaw, self.body.yaw)) * 1.5 * dt;
       }
-      const distance = 6.4;
+      // Back and up a bit for the boss, so there's room for all of him.
+      grand += ((latest?.boss && !latest.boss.caught ? 1 : 0) - grand) * (1 - Math.exp(-2 * dt));
+      const distance = 6.4 + BOSS_BACK * grand;
       const headY = 1.75;
       const out = Math.cos(view.pitch) * distance;
       const x = shown.x - Math.sin(view.yaw) * out;
@@ -468,7 +473,8 @@ export const game: ClientGame<State, Action> = {
       const t = Math.max(0.14, world.floor.clearRun(shown.x, headY, shown.z, x, y, z) - 0.03);
       eye.set(mix(shown.x, x, t), mix(headY, y, t), mix(shown.z, z, t));
       camera.position.copy(eye);
-      camera.lookAt(shown.x, headY, shown.z);
+      // Not when a wall has it right up close, or it would look at the sky.
+      camera.lookAt(shown.x, headY + BOSS_UP * grand * t * t, shown.z);
       jolt *= Math.exp(-SETTLE * dt);
       if (jolt > 0.01) {
         camera.position.x += Math.sin(now * 0.071) * SHAKE * jolt;
@@ -478,6 +484,8 @@ export const game: ClientGame<State, Action> = {
       world.clearView(eye, shown);
     }
 
+    /** How much of the way the camera has moved for the boss, from 0 to 1. */
+    let grand = 0;
     /** How hard the camera is shaking, from 0 to 1. */
     let jolt = 0;
     const steady = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -926,7 +934,7 @@ export const game: ClientGame<State, Action> = {
 
     function bannerText(state: State): string {
       if (state.phase !== 'ready') return '';
-      const many = `${state.ghostsTotal} ghosts are hiding ${state.round === 1 ? 'in the hotel' : 'up here'}.`;
+      const many = `${state.ghostsTotal === 1 ? 'One ghost is' : `${state.ghostsTotal} ghosts are`} hiding ${state.round === 1 ? 'in the hotel' : 'up here'}.`;
       if (state.retry) return `One more try!\n${many}`;
       if (state.round === 1) return `Boo Patrol!\n${many}\nCatch them all!`;
       const got = state.picked ? `${state.picked.tie ? 'A tie! Picked at random: ' : 'You got '}${UPGRADES[state.picked.id].emoji} ${nameOfUpgrade(state.picked)}\n` : '';
