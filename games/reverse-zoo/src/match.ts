@@ -93,6 +93,8 @@ export interface MatchOptions {
   days?: number;
   /** For testing: every kind of trouble, every day. */
   allTrouble?: boolean;
+  /** For testing: the last day's signs, every day. */
+  strangest?: boolean;
   /** For testing: every day is in this room. */
   room?: RoomId | null;
   random?: () => number;
@@ -139,14 +141,16 @@ export class Match {
   private dayStart = 0;
   private readonly allTrouble: boolean;
   private readonly onlyRoom: RoomId | null;
+  private readonly strangest: boolean;
   /** The twists that signs have had today. */
   private twists = new Set<string>();
 
-  constructor(ids: string[], { days = DAY_CHOICES[0], allTrouble = false, room = null, random = Math.random }: MatchOptions = {}) {
+  constructor(ids: string[], { days = DAY_CHOICES[0], allTrouble = false, strangest = false, room = null, random = Math.random }: MatchOptions = {}) {
     this.days = days;
     this.random = random;
     this.allTrouble = allTrouble;
     this.onlyRoom = room;
+    this.strangest = strangest;
     this.players = ids.map((id, i): Person => ({
       id, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, seat: i, move: [0, 0], moveUntil: 0, pose: null, rightFor: 0, doing: false,
       partner: null, pairedFor: 0, trickleAt: 0,
@@ -375,7 +379,7 @@ export class Match {
   /** One that hasn't been up this game, from today's level, for today's room. A place, two props and a partner take turns. */
   private pickSign(suits: (s: Sign) => boolean = () => true): Sign | undefined {
     const pick = <T>(list: readonly T[]) => list[Math.floor(this.random() * list.length)];
-    const level = (DAY_LEVELS[this.days] ?? [])[this.day - 1] ?? 3;
+    const level = this.strangest ? 3 : (DAY_LEVELS[this.days] ?? [])[this.day - 1] ?? 3;
     const here = this.unused.filter((s) => fits(s, this.room));
     const today = here.filter((s) => s.level === level);
     const from = [today.filter(suits), today, here].find((list) => list.length > 0) ?? [];

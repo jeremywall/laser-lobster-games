@@ -13,7 +13,8 @@ export const game: ServerGame = {
   manifest,
   create(ctx) {
     const match = new Match(ctx.players.map((p) => p.id), {
-      days: daysFor(ctx.options.days), allTrouble: ctx.testOptions.trouble === 'all', room: roomFor(ctx.testOptions.room),
+      days: daysFor(ctx.options.days), allTrouble: ctx.testOptions.trouble === 'all', strangest: ctx.testOptions.signs === 'strange',
+      room: roomFor(ctx.testOptions.room),
     });
     let bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
     const pace = new Pace(performance.now(), TICK_MS);

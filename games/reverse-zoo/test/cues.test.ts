@@ -57,7 +57,7 @@ test('the winner hears the win jingle, and nobody hears a prop drop as the day e
   placeProp(match, 'duck', 1, 0, 'p1');
   const before = match.view();
   match.leave('p2');
-  assert.deepEqual(heard(before, match.view()), ['win']);
+  assert.deepEqual(heard(before, match.view()), ['shop', 'win']);
 });
 
 /** What each player is told between two moments. */
@@ -138,4 +138,18 @@ test('the keys being dropped, picked up, got to the door and taken back', () => 
   match.phaseEnds = match.now;
   match.tick();
   assert.equal(told(out, match.view()), null);
+});
+
+test('you hear when you get a partner, and nobody else’s', () => {
+  const match = withSign('feet', 3);
+  put(match.players[0]!, 0, 3);
+  put(match.players[1]!, 1, 3);
+  put(match.players[2]!, 5, 3);
+  const before = match.view();
+  match.pose('p1', 'sit');
+  match.pose('p2', 'sit');
+  match.tick();
+  const after = match.view();
+  assert.deepEqual(heard(before, after), ['pair']);
+  assert.deepEqual(heard(before, after, 'p3'), []);
 });
