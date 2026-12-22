@@ -360,11 +360,13 @@ export function burst(m: Match, g: Ghost): void {
 /** Whether these beams can drag it, rather than only slow it down. */
 export const canDrag = (g: Ghost, beams: number) => beams >= 2 || (beams === 1 && g.sleepy);
 
+const apart = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
 /** The open trap that's tugging at a held ghost, if one is. A trap is only open while there's room in it. One beam can't budge a splitter, so nor can a trap. */
 function tugger(m: Match, g: Ghost, beams: number): Trap | undefined {
   if (g.kind === 'splitter' && beams < 2) return undefined;
   return byDistance(m.traps.filter((t) => t.state === 'open'), g)
-    .find((t) => Math.hypot(t.x - g.x, t.z - g.z) <= TUG_REACH && !m.floor.wallBetween(g.x, g.z, t.x, t.z));
+    .find((t) => apart(t, g) <= TUG_REACH && !m.floor.wallBetween(g.x, g.z, t.x, t.z));
 }
 
 /** Held by a beam: pulling away, tiring, wriggling free, or being dragged. */
@@ -395,8 +397,7 @@ function struggle(m: Match, g: Ghost, held: Person[]): void {
     const from = { x: g.x, z: g.z };
     drift(g, goal, (held.length >= 2 ? DRAG_SPEED : TIRED_DRAG_SPEED) * STRONGER_PULL[m.upgrades.pull]);
     // Pointing close to an open trap is near enough: the beams don't hold it back from there. Point further off to pull it away.
-    const farFromTrap = (at: { x: number; z: number }) => Math.hypot(at.x - trap!.x, at.z - trap!.z);
-    if (trap && farFromTrap(goal) <= TUG_REACH && farFromTrap(g) > farFromTrap(from)) Object.assign(g, from);
+    if (trap && apart(goal, trap) <= TUG_REACH && apart(g, trap) > apart(from, trap)) Object.assign(g, from);
   } else {
     // Straining away from them, swinging from side to side.
     const away = Math.atan2(g.x - middleOf((p) => p.x), g.z - middleOf((p) => p.z)) + Math.sin(m.now * 2.3 + g.id * 2) * 1.1;

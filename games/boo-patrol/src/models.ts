@@ -740,8 +740,8 @@ export function createFragile(kind: Fragile, id: number, y: number): FragileMode
 const BEAM_STEPS = 18;
 const WHITE = new THREE.Color(0xffffff);
 
-/** A beam's color as it heats up, from cold to about to overheat. The same colors as the bar under your feet. */
-const HEAT_COLORS = [[0, new THREE.Color(0xffd23d)], [0.6, new THREE.Color(0xff8a3a)], [1, new THREE.Color(0xff2a1a)]] as const;
+/** A beam's color as it heats up, from cold to about to overheat, like the bar under your feet. */
+const HEAT_COLORS = [[0, new THREE.Color(0xffe63a)], [0.6, new THREE.Color(0xff8a1f)], [1, new THREE.Color(0xff2418)]] as const;
 function heatColor(heat: number, into: THREE.Color): THREE.Color {
   const [cool, warm, hot] = HEAT_COLORS;
   return heat < warm[0] ? into.lerpColors(cool[1], warm[1], heat / warm[0]) : into.lerpColors(warm[1], hot[1], Math.min(1, (heat - warm[0]) / (1 - warm[0])));
@@ -758,14 +758,14 @@ export function createBeam(color: string): {
 } {
   const mesh = new THREE.Group();
   const tint = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.15);
-  // The middle stays paler than the rest, but not white, so the color shows against a bright wall.
-  const ribbons = [{ wide: 0.3, pale: 0, opacity: 0.5 }, { wide: 0.075, pale: 0.55, opacity: 0.95 }].map((r) => {
+  // Not added to what's behind them, like the other lights: over a brown floor, that would turn yellow to orange.
+  const ribbons = [{ wide: 0.3, pale: 0, opacity: 0.82 }, { wide: 0.075, pale: 0.7, opacity: 0.95 }].map((r) => {
     const spots = new THREE.BufferAttribute(new Float32Array((BEAM_STEPS + 1) * 6), 3);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', spots);
     geometry.setIndex(Array.from({ length: BEAM_STEPS }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
     const light = new THREE.MeshBasicMaterial({
-      transparent: true, opacity: r.opacity, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
+      transparent: true, opacity: r.opacity, depthWrite: false, side: THREE.DoubleSide, fog: false,
     });
     const ribbon = new THREE.Mesh(geometry, light);
     ribbon.frustumCulled = false;

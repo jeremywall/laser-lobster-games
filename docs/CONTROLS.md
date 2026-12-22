@@ -262,7 +262,7 @@ Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. M
 camera, and your beam points where you look. Point roughly at a ghost and the beam locks on. While it holds a
 ghost and you aren't looking around, the camera turns by itself to keep the ghost in front, so the keyboard
 alone will do. There's no beam while you carry a trap, while you're slimed, or while it cools down after
-overheating (about 5 seconds of steady use, or a crossed-beams blast). The Use button says what it will do where you're standing. While a ghost
+overheating (about 10 seconds of steady use, longer while a teammate's beam is on the same ghost, or a crossed-beams blast). The Use button says what it will do where you're standing. While a ghost
 is inside you (8 seconds, or until a teammate blows it out), walking and looking left and right are flipped, on anything
 you play with. Looking up and down isn't. The boss on the third floor needs nothing new: hold your beam on him, and use Use to
 put down and open both traps. Controller pushes add to the

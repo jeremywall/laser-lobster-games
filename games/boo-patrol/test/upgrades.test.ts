@@ -9,7 +9,7 @@ import { speedOf } from '../src/physics.ts';
 import type { Fragile } from '../src/tuning.ts';
 import {
   COOL_SECONDS, COOLER_BEAMS, FASTER_SHOES, FRAGILE, GHOST_PAY, GHOSTS, GOOD_PAY, LOST_SECONDS, OFFERS, OVERHEAT_SECONDS, RAINCOATS, ROUNDS,
-  SLIME_SAFE, STRONGER_PULL, VOTE_SECONDS, VOTED_SECONDS, WALK_SPEED,
+  SHARED_HEAT, SLIME_SAFE, STRONGER_PULL, VOTE_SECONDS, VOTED_SECONDS, WALK_SPEED,
 } from '../src/tuning.ts';
 import { nameOfUpgrade, UPGRADES, whatItDoes } from '../src/upgrades.ts';
 import type { Level, Upgrade } from '../src/upgrades.ts';
@@ -62,7 +62,8 @@ function clearRound(m: Match, broken: number[] = []) {
 
 // --- Overheating ---
 
-test('a beam overheats after about 5 seconds of steady use, and takes 3 to cool down', () => {
+test('a beam overheats after about 10 seconds of steady use, and takes 3 to cool down', () => {
+  assert.deepEqual([OVERHEAT_SECONDS, COOL_SECONDS], [10, 3]);
   const m = playing(['a']);
   put(m, 'a', 0, -14);
   const g = out(m, 0, 0, -8);
@@ -102,6 +103,60 @@ test('a worn-out ghost gets away slowly, so one person can catch it again once t
   run(m, COOL_SECONDS);
   assert.equal(g.sleepy, true, 'still worn out');
   assert.ok(Math.hypot(g.x - from.x, g.z - from.z) < 5);
+});
+
+test('one person can tire a fresh ghost and drag it a good way before their beam overheats', () => {
+  const m = playing(['a']);
+  // In the hallway, with plenty of room to back away once it's worn out, no faster than it can be dragged.
+  put(m, 'a', 8, 0, Math.PI / 2);
+  const g = out(m, 0, 13, 0);
+  const p = m.find('a')!;
+  let dragged = 0;
+  while (!p.hot) {
+    m.steer('a', g.sleepy ? -0.5 : 0, 0, Math.PI / 2, true, 0);
+    const from = g.x;
+    m.tick();
+    if (g.sleepy) dragged += from - g.x;
+  }
+  assert.ok(dragged > 8, `${dragged.toFixed(1)} m`);
+});
+
+/** How much hotter each of these people's beams gets in a second of holding on. */
+function heatIn1(m: Match, ...ids: string[]): number[] {
+  const before = ids.map((id) => m.find(id)!.heat);
+  hold(m, 1, ...ids);
+  return ids.map((id, i) => m.find(id)!.heat - before[i]!);
+}
+const near = (n: number, want: number) => assert.ok(Math.abs(n - want) < 0.01, `${n}, not ${want}`);
+
+test('two beams on one ghost heat up half as fast, until one of them lets go', () => {
+  const m = playing(['a', 'b']);
+  put(m, 'a', -1, -14);
+  put(m, 'b', 1, -14);
+  const g = out(m, 0, 0, -10);
+  hold(m, 0.1, 'a', 'b');
+  assert.equal(m.holding(g).length, 2);
+  const usual = 1 / OVERHEAT_SECONDS;
+  for (const n of heatIn1(m, 'a', 'b')) near(n, usual * SHARED_HEAT);
+  m.steer('b', 0, 0, 0, false, 0);
+  m.tick();
+  assert.equal(m.holding(g).length, 1);
+  near(heatIn1(m, 'a')[0]!, usual);
+});
+
+test('beams on different ghosts, or on none, heat up as fast as ever', () => {
+  const m = playing(['a', 'b']);
+  put(m, 'a', -4, -14);
+  put(m, 'b', 4, -14);
+  out(m, 0, -4, -10);
+  out(m, 1, 4, -10);
+  hold(m, 0.1, 'a', 'b');
+  assert.ok(m.find('a')!.lock && m.find('b')!.lock && m.find('a')!.lock !== m.find('b')!.lock);
+  for (const n of heatIn1(m, 'a', 'b')) near(n, 1 / OVERHEAT_SECONDS);
+  const none = playing(['a', 'b']);
+  put(none, 'a', -1, -14);
+  put(none, 'b', 1, -14);
+  for (const n of heatIn1(none, 'a', 'b')) near(n, 1 / OVERHEAT_SECONDS);
 });
 
 // --- Things that break ---
