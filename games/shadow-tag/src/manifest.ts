@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'Stomp on everyone else’s shadow, and keep yours away from them!',
   emoji: '👤',
   about:
-    'Tag, but you tag people by stomping on their shadow. Everyone hunts at once: hop onto a rival’s shadow to score, and keep your own out of reach. Each round is a whole day in the park. Shadows start long at sunrise, shrink at noon and stretch out again at sunset, swinging round as the sun crosses the sky. Trees, the playhouse and the wall make shade that hides your shadow, but only for 3 seconds. Race for power-ups too: an umbrella hides your shadow, Stretch grows everyone else’s, and speedy shoes make you fast. Three rounds, and the most stomps wins. Bots fill in when there aren’t many of you.',
+    'Tag, but you tag people by stomping on their shadow. Everyone hunts at once: hop onto a rival’s shadow to score, and keep your own out of reach. Each round is a whole day somewhere new: the park, the beach or the town square. Shadows start long at sunrise, shrink at noon and stretch out again at sunset, swinging round as the sun crosses the sky. Trees, parasols and buildings make shade that hides your shadow, but only for 3 seconds, and now and then a cloud drifts over and hides everyone’s. Race for power-ups too: an umbrella hides your shadow, Stretch grows everyone else’s, and speedy shoes make you fast. Three rounds, and the most stomps wins. Bots fill in when there aren’t many of you.',
   tags: ['Party', 'Action'],
   colors: ['#ffb347', '#3f8f4a'],
   added: '2026-12-22',
@@ -25,6 +25,14 @@ export const manifest: GameManifest = {
         { value: 'morning', label: 'Stuck at morning' },
         { value: 'noon', label: 'Stuck at noon' },
         { value: 'sunset', label: 'Stuck at sunset' },
+      ],
+    },
+    {
+      key: 'place', label: 'Place', choices: [
+        { value: 'each', label: 'A new one each round' },
+        { value: 'park', label: 'Always the park' },
+        { value: 'beach', label: 'Always the beach' },
+        { value: 'town', label: 'Always the town square' },
       ],
     },
   ],

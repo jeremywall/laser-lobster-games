@@ -29,12 +29,14 @@
 .st-side { position: relative; width: 104px; display: grid; justify-items: center; }
 .st-day { width: 100%; }
 .st-day svg { display: block; width: 100%; overflow: visible; }
-.st-sky { fill: #14281ed9; }
+.st-sky { fill: #2478c2; stroke: #14281e; stroke-width: 2; }
 .st-arc { fill: none; stroke: #ffffff59; stroke-width: 2; stroke-dasharray: 3 4; }
 .st-land { stroke: #14281e; stroke-width: 4; stroke-linecap: round; }
 .st-sun { fill: #ffd23d; stroke: #fff3c4; stroke-width: 2.5; }
+.st-cloud { fill: #f3f6fa; stroke: #7d8a99; stroke-width: 1.5; }
 .st-clock {
   position: absolute; top: 25px; font: 400 1.25rem/1 'Lilita One', sans-serif; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 4px #14281e, 0 1px 2px #14281e;
 }
 .st-clock.is-low { color: #ff9b8a; }
 .st-round { margin-top: 1px; padding: 1px 9px; border-radius: 99px; background: #14281ed9; font-weight: 800; font-size: 0.75rem; }

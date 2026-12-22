@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { PARK_X, PARK_Z, playhouse, trees } from './park.ts';
+import { EDGE_X, EDGE_Z, places } from './places.ts';
 
 /**
- * The camera: high above, tilted, and never moving during play. It's placed so the whole park fits
+ * The camera: high above, tilted, and never moving during play. It's placed so the whole place fits
  * between the scores at the top and the controls at the bottom, whatever the screen's shape. On a tall
- * one, such as a phone held upright, it looks from the right-hand side instead, so the park's long way
+ * one, such as a phone held upright, it looks from the right-hand side instead, so the long way
  * runs up the screen and everyone is drawn bigger.
  */
 
@@ -12,16 +12,18 @@ import { PARK_X, PARK_Z, playhouse, trees } from './park.ts';
 const TILT = 0.98;
 const TILT_SIDE = 1.08;
 const FOV = 28;
-/** Grass left round the edge of the park, in meters. */
+/** Ground left round the edge, in meters. */
 const EDGE = 0.7;
 
-/** Everything that has to be on screen. */
+/** Everything that has to be on screen, in any of the places, so the camera is the same in them all. */
 const mustSee = [
-  ...[-1, 1].flatMap((x) => [-1, 1].map((z) => new THREE.Vector3(x * (PARK_X + EDGE), 0, z * (PARK_Z + EDGE)))),
+  ...[-1, 1].flatMap((x) => [-1, 1].map((z) => new THREE.Vector3(x * (EDGE_X + EDGE), 0, z * (EDGE_Z + EDGE)))),
   // People standing in the corners.
-  ...[-1, 1].flatMap((x) => [-1, 1].map((z) => new THREE.Vector3(x * PARK_X, 2.3, z * PARK_Z))),
-  ...trees.map((t) => new THREE.Vector3(t.x, t.high + t.leaves, t.z)),
-  new THREE.Vector3(playhouse.x0, playhouse.ridge, (playhouse.z0 + playhouse.z1) / 2),
+  ...[-1, 1].flatMap((x) => [-1, 1].map((z) => new THREE.Vector3(x * EDGE_X, 2.3, z * EDGE_Z))),
+  ...Object.values(places).flatMap(({ trees, blocks }) => [
+    ...trees.map((t) => new THREE.Vector3(t.x, t.kind === 'tree' ? t.high + t.leaves : t.high + 0.5, t.z)),
+    ...blocks.map((b) => new THREE.Vector3((b.x0 + b.x1) / 2, b.peak ?? b.ridge ?? b.height, (b.z0 + b.z1) / 2)),
+  ]),
 ];
 
 /** Pixels to keep clear at each edge of the screen. */
@@ -73,7 +75,7 @@ export function createView() {
         else far = middle;
       }
       const box = measure(far, width, height);
-      // Slide the picture so the park sits in the middle of the clear part.
+      // Slide the picture so it sits in the middle of the clear part.
       const x = (box.x0 + box.x1) / 2 - (insets.left + roomX / 2);
       const y = (box.y0 + box.y1) / 2 - (insets.top + roomY / 2);
       camera.setViewOffset(width, height, x, y, width, height);

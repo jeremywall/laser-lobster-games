@@ -234,7 +234,7 @@ export function createPerson(color: string) {
   };
 }
 
-/** Words that float in the park and stay the same size on screen (see `sizeLabel`). */
+/** Words that float over the ground and stay the same size on screen (see `sizeLabel`). */
 export function createLabel(text: string, color: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d')!;

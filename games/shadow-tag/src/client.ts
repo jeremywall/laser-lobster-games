@@ -3,19 +3,21 @@ import type { ClientGame, Player } from '@lobster/game-sdk';
 import { createControls } from './controls.ts';
 import { cuesFor } from './cues.ts';
 import { createLabel, createPerson, createPowerUp, POWERS, sizeLabel } from './models.ts';
-import { angleTo, clamp } from './park.ts';
-import type { Spot } from './park.ts';
+import { createMusic } from './music.ts';
+import { angleTo, clamp, places } from './places.ts';
+import type { Spot } from './places.ts';
 import { speedWith } from './physics.ts';
 import { Self } from './self.ts';
 import { TICK_MS } from './shared.ts';
 import type { Action, PlayerView, PowerKind, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
+import { css, skyAt } from './sky.ts';
 import './style.css';
 import { inShade, playerShadow, shadeAt, sunAt } from './sun.ts';
 import type { Shape, Sun } from './sun.ts';
 import { EARLY_PRESS, HOP_SECONDS, POWER_SECONDS, SHADE_SECONDS, STOMP_WAIT, SUN_SECONDS } from './tuning.ts';
 import { createView } from './view.ts';
-import { createPark, createPuffs, createShadow, disposeAll } from './world.ts';
+import { createPuffs, createShadow, createWorld, disposeAll } from './world.ts';
 
 /** Friends are drawn slightly in the past, so there's always a next spot to glide to. */
 const DELAY_MS = TICK_MS * 2;
@@ -91,12 +93,21 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
 function createDayDial(parent: HTMLElement) {
   const dial = el('st-day', parent);
   dial.innerHTML = '<svg viewBox="0 0 100 52" aria-hidden="true"><path class="st-sky" d="M8 46a42 42 0 0 1 84 0z"/>'
-    + '<path class="st-arc" d="M12 46a38 38 0 0 1 76 0"/><path class="st-land" d="M4 46h92"/><circle class="st-sun" r="8"/></svg>';
+    + '<path class="st-arc" d="M12 46a38 38 0 0 1 76 0"/><path class="st-land" d="M4 46h92"/><circle class="st-sun" r="8"/>'
+    + '<path class="st-cloud" d="M-10 7a6 6 0 0 1-1-12a9 9 0 0 1 16-3a7 7 0 0 1 8 7a4 4 0 0 1 0 8z"/></svg>';
+  const sky = dial.querySelector<SVGElement>('.st-sky')!;
   const sun = dial.querySelector('.st-sun')!;
-  return (day: number) => {
+  const cloudShape = dial.querySelector<SVGElement>('.st-cloud')!;
+  return (day: number, cloud: State['cloud']) => {
     const turn = Math.PI * (1 - day);
-    sun.setAttribute('cx', (50 + Math.cos(turn) * 38).toFixed(1));
-    sun.setAttribute('cy', (46 - Math.sin(turn) * 38).toFixed(1));
+    const x = 50 + Math.cos(turn) * 38;
+    const y = 46 - Math.sin(turn) * 38;
+    sun.setAttribute('cx', x.toFixed(1));
+    sun.setAttribute('cy', y.toFixed(1));
+    sky.style.fill = css(skyAt(day).dial);
+    cloudShape.style.display = cloud ? '' : 'none';
+    // It slides over the sun in the warning.
+    if (cloud) cloudShape.setAttribute('transform', `translate(${(x - cloud.wait * 9).toFixed(1)} ${y.toFixed(1)})`);
   };
 }
 
@@ -117,7 +128,7 @@ export const game: ClientGame<State, Action> = {
     const scene = new THREE.Scene();
     const view = createView();
     const { camera } = view;
-    const park = createPark(scene);
+    const world = createWorld(scene);
     const puffs = createPuffs(scene);
     const powerUp = createPowerUp();
     scene.add(powerUp.group);
@@ -191,7 +202,9 @@ export const game: ClientGame<State, Action> = {
 
     // --- What we know ---
 
-    const sounds = createSounds(audio());
+    const sound = audio();
+    const sounds = createSounds(sound);
+    const music = createMusic(sound);
     const touch = window.matchMedia('(pointer: coarse)').matches;
     let latest: State | null = null;
     /** Recent states, oldest first, each at its time on the server's clock. */
@@ -300,6 +313,12 @@ export const game: ClientGame<State, Action> = {
       return b.day > a.day && b.day - a.day < 0.1 ? clamp(mix(a.day, b.day, t), 0, 1) : b.day;
     }
 
+    function cloudAt({ a, b, t }: ReturnType<typeof around>): State['cloud'] {
+      const now = t >= 1 ? b.cloud : a.cloud;
+      if (!now || !a.cloud || !b.cloud) return now;
+      return { wait: now.wait, left: Math.max(0, mix(a.cloud.left, b.cloud.left, t)) };
+    }
+
     /** A "+1" or a power-up's name over someone's head. */
     function floatUp(text: string, color: string, at: Spot) {
       const label = createLabel(text, color);
@@ -330,14 +349,14 @@ export const game: ClientGame<State, Action> = {
      * Over your own head: the power-up you're using, and shade time while you're in the shade or waiting for
      * it to come back.
      */
-    function showTag(state: State, p: PlayerView, shaded: boolean) {
+    function showTag(state: State, p: PlayerView, shaded: boolean, cloudy: boolean) {
       const full = p.shade / SHADE_SECONDS;
       for (const fill of [shadeFill, tagFill]) fill.style.width = `${full * 100}%`;
       shadeBox.classList.toggle('is-used', p.usedUp);
       shadeBox.classList.toggle('is-low', !p.usedUp && full < 0.34);
       shadeBox.hidden = state.phase !== 'play';
       setText(shadeText, p.usedUp ? '☀️ Get some sun!' : `🌳 Shade ${p.shade.toFixed(1)} s`);
-      shadeTag.hidden = p.power?.kind === 'umbrella' || (!shaded && !p.usedUp);
+      shadeTag.hidden = cloudy || p.power?.kind === 'umbrella' || (!shaded && !p.usedUp);
       powerTag.hidden = !p.power;
       tag.hidden = state.phase !== 'play' || (shadeTag.hidden && powerTag.hidden);
       if (tag.hidden) return;
@@ -384,9 +403,14 @@ export const game: ClientGame<State, Action> = {
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
       const day = dayAt(moment);
       const sun = sunAt(day);
-      const shade: Shape[] = shadeAt(sun);
-      park.setDay(day);
-      setDial(day);
+      const cloud = cloudAt(moment);
+      /** Nobody has a shadow. */
+      const cloudy = cloud?.wait === 0;
+      const place = (moment.t >= 1 ? moment.b : moment.a).place;
+      const shade: Shape[] = shadeAt(sun, places[place]);
+      world.show({ place, day, sun, shade, cloud }, dt, time);
+      setDial(day, cloud);
+      music.update(state.phase === 'ready' || state.phase === 'play', day);
 
       updateStomp(now);
       const move = wantedMove();
@@ -396,7 +420,7 @@ export const game: ClientGame<State, Action> = {
         // slow device still hits the same trees.
         const step: [number, number] = canMove() && hopAt === null ? move : [0, 0];
         const speed = speedWith(me_.power?.kind);
-        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(step, Math.min(0.05, left), now, speed);
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(step, Math.min(0.05, left), now, speed, places[state.place]);
       }
       const target = self ? self.body : me_;
       const fade = Math.exp(-9 * dt);
@@ -418,7 +442,7 @@ export const game: ClientGame<State, Action> = {
         const hop = friend ? friend.hop : hopAt === null ? 0 : Math.sin(Math.PI * clamp((now - hopAt) / (HOP_SECONDS * 1000), 0, 1));
         // Your own shadow hides the moment you step into the shade on your screen. It's the server's shade time.
         const inTheShade = isMe ? shaded : inShade(shade, at);
-        const hidden = isMe ? p.power?.kind === 'umbrella' || (shaded && !p.usedUp) : as.hidden;
+        const hidden = isMe ? cloudy || p.power?.kind === 'umbrella' || (shaded && !p.usedUp) : as.hidden;
         actor.show(at, hop, hidden, inTheShade, friend?.grown ?? p.grown, as, sun, dt, time);
         people.push(at);
         if (actor.seen) {
@@ -438,20 +462,20 @@ export const game: ClientGame<State, Action> = {
       const waiting = moment.t >= 1 ? moment.b.powerUp : moment.a.powerUp;
       powerUp.show(waiting, dt, time);
       if (waiting) people.push(waiting);
-      park.seeThrough(people, camera.position, dt);
+      world.seeThrough(place, people, camera.position, dt);
       puffs.update(dt);
       movePoints(dt);
-      showTag(state, me_, shaded);
+      showTag(state, me_, shaded, cloudy);
       updateBottom(state, me_, now);
       renderer.render(scene, camera);
     });
 
-    /** Fits the park between the words at the top and the controls at the bottom. */
+    /** Fits the place between the words at the top and the controls at the bottom. */
     function resize() {
       const { clientWidth: width, clientHeight: height } = wrap;
       if (!width || !height) return;
       renderer.setSize(width, height, false);
-      // On a wide screen there's room beside the park for the controls, so it can reach further down, and on
+      // On a wide screen there's room beside it for the controls, so it can reach further down, and on
       // a phone held sideways the scores go beside it too.
       const squat = height < 480 && width > height * 1.4;
       const wide = width > height * 1.5;
@@ -481,6 +505,11 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State, p: PlayerView): string {
       if (state.phase !== 'play') return '';
+      if (state.cloud) {
+        return state.cloud.wait > 0
+          ? `☁️ A cloud’s coming! No shadows in ${Math.ceil(state.cloud.wait)}…`
+          : '☁️ No shadows until the sun comes back!';
+      }
       if (p.power) return POWER_HELP[p.power.kind];
       const stretcher = state.players.find((rival) => rival.id !== me && rival.power?.kind === 'stretch');
       if (stretcher) return `${nameOf(stretcher.id)} stretched your shadow! Keep it out of reach!`;
@@ -496,7 +525,7 @@ export const game: ClientGame<State, Action> = {
 
     function bannerText(state: State): string {
       if (state.phase !== 'ready') return '';
-      const count = `Round ${state.round} of ${state.rounds}`;
+      const count = `Round ${state.round} of ${state.rounds}\n${places[state.place].name}`;
       return state.round === 1 ? `${count}\nStomp on their shadows!` : count;
     }
 
@@ -605,6 +634,7 @@ export const game: ClientGame<State, Action> = {
         resizer.disconnect();
         controls.destroy();
         stopTalking();
+        music.stop();
         disposeAll(scene);
         renderer.dispose();
         renderer.forceContextLoss();

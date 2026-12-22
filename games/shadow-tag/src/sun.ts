@@ -1,5 +1,5 @@
-import { blocks, clamp, trees } from './park.ts';
-import type { Block, Spot, Tree } from './park.ts';
+import { clamp } from './places.ts';
+import type { Block, Place, Spot, Tree } from './places.ts';
 import { FOOT_REACH, LONGEST, PLAYER_HEIGHT, SHADOW_RADIUS, SHORTEST, STRETCH_LONG, STRETCH_WIDE } from './tuning.ts';
 
 /**
@@ -17,7 +17,7 @@ export interface Sun {
 
 /**
  * Where the sun is, `day` of the way from sunrise (0) to sunset (1). It rises on the left, so shadows
- * point right, passes over the far side of the park at noon, so they point toward the camera, and sets
+ * point right, passes over the far side at noon, so they point toward the camera, and sets
  * on the right.
  */
 export function sunAt(day: number): Sun {
@@ -42,8 +42,8 @@ export function playerShadow(at: Spot, sun: Sun, grown = 0): Capsule {
   return { x0: at.x, z0: at.z, x1: at.x + sun.dx * long, z1: at.z + sun.dz * long, r };
 }
 
-/** Everything's shade: the trees' and the buildings'. */
-export function shadeAt(sun: Sun): Shape[] {
+/** Everything's shade in a place: the trees' and parasols', then the buildings'. */
+export function shadeAt(sun: Sun, { trees, blocks }: Place): Shape[] {
   return [...trees.flatMap((t) => treeShade(t, sun)), ...blocks.map((b) => blockShade(b, sun))];
 }
 
@@ -65,6 +65,7 @@ function blockShade(b: Block, { dx, dz, stretch }: Sun): Polygon {
     }
     if (b.ridge) points.push({ x: x + dx * stretch * b.ridge, z: (b.z0 + b.z1) / 2 + dz * stretch * b.ridge });
   }
+  if (b.peak) points.push({ x: (b.x0 + b.x1) / 2 + dx * stretch * b.peak, z: (b.z0 + b.z1) / 2 + dz * stretch * b.peak });
   return { corners: wrapRound(points) };
 }
 

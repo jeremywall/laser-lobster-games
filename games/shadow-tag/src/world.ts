@@ -1,20 +1,18 @@
 import * as THREE from 'three';
-import { PARK_X, PARK_Z, playhouse, trees, wall } from './park.ts';
-import type { Spot, Tree } from './park.ts';
+import { EDGE_X, PLACE_IDS, places } from './places.ts';
+import type { PlaceId, Spot } from './places.ts';
+import { createScenery, GROUND } from './scenery.ts';
+import type { State } from './shared.ts';
+import { lampsAt, skyAt } from './sky.ts';
+import type { Sky } from './sky.ts';
 import { CAPSULE_POINTS, outline, shadeAt, sunAt } from './sun.ts';
-import type { Capsule, Shape } from './sun.ts';
+import type { Capsule, Shape, Sun } from './sun.ts';
+import { CLOUD_LASTS, CLOUD_WARNING } from './tuning.ts';
 
-/** Draws the park, its sunlight and every shadow on the ground. The shadows' shapes come from sun.ts. */
-
-const LAWN = [0x86c95a, 0x7cc052];
-const MEADOW = 0x69a848;
-const PATH = 0xe6d3a3;
-const HEDGE = 0x3f8f4a;
-const SAND = 0xf2dfa6;
-const BRICK = 0xc9694f;
-const BRICK_TOP = 0xe3a184;
-const LEAF = [0x4fa84f, 0x46a05a, 0x5bb04a, 0x3f9a55];
-const PETALS = [0xff7aa8, 0xffe14d, 0xffffff, 0xb28dff];
+/**
+ * Draws the sunlight, the clouds and every shadow on the ground. The shadows' shapes come from sun.ts, and the
+ * places themselves are in scenery.ts.
+ */
 
 /** How dark shade and players' shadows are, how faded a shadow that can't be stomped is, and the glow's color. */
 const SHADE_DARK = 0.36;
@@ -24,135 +22,13 @@ const SHADOW_COLOR = new THREE.Color(0x0d1a33);
 const GLOW_COLOR = new THREE.Color(0xfff04a);
 /** How wide the outline round your own shadow is, in meters. */
 const OUTLINE = 0.2;
-
-const DAWN = new THREE.Color(0xffc48a);
-const NOON = new THREE.Color(0xfff8ea);
-const DUSK = new THREE.Color(0xff9e63);
-
-const lambert = (color: number) => new THREE.MeshLambertMaterial({ color });
-
-function box(parent: THREE.Object3D, color: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), lambert(color));
-  mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  parent.add(mesh);
-  return mesh;
-}
-
-function disc(parent: THREE.Object3D, color: number, x: number, y: number, z: number, wide: number, deep: number) {
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), lambert(color));
-  mesh.position.set(x, y, z);
-  mesh.scale.set(wide, 1, deep);
-  parent.add(mesh);
-}
-
-/** The lawn, paths, sandbox and flowers: all flat, and nothing to bump into. */
-function drawGround(group: THREE.Group) {
-  box(group, MEADOW, -90, 90, -1, -0.06, -90, 90);
-  const stripes = 13;
-  const wide = (PARK_X * 2) / stripes;
-  // One lawn with stripes on top, so no gaps show between them.
-  box(group, LAWN[0]!, -PARK_X, PARK_X, -0.5, 0, -PARK_Z, PARK_Z);
-  for (let i = 1; i < stripes; i += 2) {
-    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(wide, PARK_Z * 2).rotateX(-Math.PI / 2), lambert(LAWN[1]!));
-    stripe.position.set(-PARK_X + (i + 0.5) * wide, 0.005, 0);
-    group.add(stripe);
-  }
-  // A path from the playhouse door that curls round to the right.
-  for (let i = 0; i <= 26; i++) {
-    const t = i / 26;
-    disc(group, PATH, -6.1 + t * 19, 0.01, -5.6 + Math.sin(t * Math.PI * 0.9) * 5.2, 0.75, 0.6);
-  }
-  box(group, 0xb9824f, -4.6, -0.8, 0, 0.012, 4.9, 7.6);
-  box(group, SAND, -4.4, -1, 0, 0.018, 5.1, 7.4);
-  const flower = new THREE.CircleGeometry(0.13, 6).rotateX(-Math.PI / 2);
-  const petals = new THREE.InstancedMesh(flower, new THREE.MeshLambertMaterial({ color: 0xffffff }), 60);
-  const spot = new THREE.Matrix4();
-  for (let i = 0; i < 60; i++) {
-    // Scattered in clumps, the same for everyone.
-    const clump = i % 6;
-    const cx = [-11.2, 11.4, 5.6, -2.2, 10.8, -11][clump]!;
-    const cz = [-3.4, -7.8, -3, -1.6, 1.6, 8][clump]!;
-    spot.makeTranslation(cx + Math.sin(i * 2.4) * 0.35 * Math.sqrt(i / 6), 0.02, cz + Math.cos(i * 2.4) * 0.3 * Math.sqrt(i / 6));
-    petals.setMatrixAt(i, spot);
-    petals.setColorAt(i, new THREE.Color(PETALS[clump % PETALS.length]));
-  }
-  petals.frustumCulled = false;
-  group.add(petals);
-}
-
-/** A low hedge round the edge, kept low at the front so it hides nobody. */
-function drawHedge(group: THREE.Group) {
-  const t = 0.5;
-  box(group, HEDGE, -PARK_X - t, PARK_X + t, 0, 0.55, -PARK_Z - t, -PARK_Z);
-  box(group, HEDGE, -PARK_X - t, PARK_X + t, 0, 0.3, PARK_Z, PARK_Z + t);
-  for (const side of [-1, 1]) {
-    const x = side * (PARK_X + t / 2);
-    box(group, HEDGE, x - t / 2, x + t / 2, 0, 0.45, -PARK_Z, PARK_Z);
-  }
-}
-
-function drawPlayhouse(group: THREE.Group) {
-  const { x0, x1, z0, z1, height } = playhouse;
-  const ridge = playhouse.ridge ?? height;
-  const middle = (z0 + z1) / 2;
-  box(group, 0xffd98a, x0, x1, 0, height, z0, z1);
-  // The roof's front, back and two ends.
-  const roof = new THREE.BufferGeometry();
-  const eave = 0.12;
-  const corners = {
-    a: [x0, height, z1 + eave], b: [x1, height, z1 + eave], c: [x1, height, z0], d: [x0, height, z0],
-    e: [x0, ridge, middle], f: [x1, ridge, middle],
-  };
-  const { a, b, c, d, e, f } = corners;
-  roof.setAttribute('position', new THREE.Float32BufferAttribute([a, b, f, a, f, e, c, d, e, c, e, f, b, c, f, d, a, e].flat(), 3));
-  roof.computeVertexNormals();
-  group.add(new THREE.Mesh(roof, lambert(0xe2574c)));
-  const door = (x0 + x1) / 2;
-  box(group, 0x7a4a2b, door - 0.45, door + 0.45, 0, 1.45, z1, z1 + 0.05);
-  for (const side of [-1, 1]) {
-    box(group, 0xffffff, door + side * 1.35 - 0.42, door + side * 1.35 + 0.42, 0.65, 1.45, z1, z1 + 0.04);
-    box(group, 0x8fd3ff, door + side * 1.35 - 0.33, door + side * 1.35 + 0.33, 0.74, 1.36, z1, z1 + 0.06);
-  }
-}
-
-function drawWall(group: THREE.Group) {
-  const { x0, x1, z0, z1, height } = wall;
-  box(group, BRICK, x0, x1, 0, height - 0.12, z0, z1);
-  box(group, BRICK_TOP, x0 - 0.08, x1 + 0.08, height - 0.12, height, z0 - 0.08, z1 + 0.08);
-}
-
-/** A tree. Its leaves turn see-through when someone's behind them. */
-function createTree(t: Tree, color: number) {
-  const group = new THREE.Group();
-  group.position.set(t.x, 0, t.z);
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(t.trunk * 0.7, t.trunk, t.low, 10), lambert(0x8a5a34));
-  trunk.position.y = t.low / 2;
-  const material = new THREE.MeshLambertMaterial({ color, transparent: true });
-  const middle = (t.low + t.high) / 2;
-  const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), material);
-  leaves.position.y = middle;
-  leaves.scale.set(t.leaves, t.leaves + (t.high - t.low) / 2, t.leaves);
-  leaves.renderOrder = 5;
-  group.add(trunk, leaves);
-  const heart = new THREE.Vector3(t.x, middle, t.z);
-  const ray = new THREE.Vector3();
-  const toHeart = new THREE.Vector3();
-  return {
-    group,
-    show(people: readonly Spot[], eye: THREE.Vector3, dt: number) {
-      const covers = people.some((p) => {
-        ray.set(p.x, 0.8, p.z).sub(eye);
-        const far = ray.length();
-        ray.divideScalar(far);
-        toHeart.copy(heart).sub(eye);
-        const along = toHeart.dot(ray);
-        return along < far && toHeart.lengthSq() - along * along < (t.leaves + 0.7) ** 2;
-      });
-      material.opacity += ((covers ? 0.35 : 1) - material.opacity) * (1 - Math.exp(-10 * dt));
-      material.depthWrite = material.opacity > 0.98;
-    },
-  };
-}
+/** The light under a cloud, and how much of the sun's gets through. */
+const CLOUD_LIGHT = new THREE.Color(0xc3cfdf);
+const CLOUD_SUN = 0.12;
+/** How see-through a cloud is, so everyone under it can be seen, how high it floats, and how far it drifts each way. */
+const CLOUD_OPACITY = 0.34;
+const CLOUD_HEIGHT = 7;
+const CLOUD_DRIFT = EDGE_X + 8;
 
 /** A flat shape on the ground whose corners can change every frame. */
 class Patch {
@@ -192,14 +68,23 @@ const band = (points: number) => Array.from({ length: points }, (_, i) => {
 }).flat();
 
 /** The shade of the trees and buildings. Where two overlap it's no darker, thanks to the stencil. */
-function createShade(group: THREE.Group) {
+function createShade(scene: THREE.Scene) {
   const material = flat({
     color: SHADOW_COLOR, opacity: SHADE_DARK,
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
   });
-  const patches = shadeAt(sunAt(0)).map(() => new Patch(CAPSULE_POINTS, 0.03, 1, fan(CAPSULE_POINTS), material));
-  group.add(...patches.map((p) => p.mesh));
-  return (shapes: readonly Shape[]) => shapes.forEach((shape, i) => patches[i]?.set(outline(shape)));
+  const most = Math.max(...PLACE_IDS.map((id) => shadeAt(sunAt(0), places[id]).length));
+  const patches = Array.from({ length: most }, () => new Patch(CAPSULE_POINTS, 0.03, 1, fan(CAPSULE_POINTS), material));
+  scene.add(...patches.map((p) => p.mesh));
+  /** `strength` fades it out under a cloud. */
+  return (shapes: readonly Shape[], strength: number) => {
+    material.opacity = SHADE_DARK * strength;
+    patches.forEach((patch, i) => {
+      const shape = shapes[i];
+      patch.mesh.visible = shape !== undefined && strength > 0.01;
+      if (shape) patch.set(outline(shape));
+    });
+  };
 }
 
 export interface ShadowLook {
@@ -266,35 +151,83 @@ export function createPuffs(scene: THREE.Scene) {
   };
 }
 
-export function createPark(scene: THREE.Scene) {
+/** One big soft cloud that drifts across from the left. It's see-through, and never darker where its puffs overlap. */
+function createCloud(scene: THREE.Scene) {
   const group = new THREE.Group();
+  const shape = new THREE.SphereGeometry(1, 20, 14);
+  const white = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a93a0, transparent: true });
+  // Drawn first without color, so only its nearest side shows.
+  const outer = new THREE.MeshBasicMaterial({ colorWrite: false });
+  for (const [x, z, wide, tall] of [
+    [0, 0, 4.4, 2.2], [-4, 0.8, 3.2, 1.7], [4.1, 0.6, 3.4, 1.8], [-1.6, -2.4, 3.3, 1.9], [2.2, -2.1, 3, 1.7], [-6.6, 1.4, 2, 1.1],
+    [6.9, 1.3, 2.1, 1.2], [0.8, 2.3, 3, 1.4],
+  ] as const) {
+    for (const [material, order] of [[outer, 8], [white, 9]] as const) {
+      const puff = new THREE.Mesh(shape, material);
+      puff.position.set(x, 0, z);
+      puff.scale.set(wide, tall, wide * 0.8);
+      puff.renderOrder = order;
+      group.add(puff);
+    }
+  }
+  // Only the transparent list is sorted after the shadows, so both have to be in it.
+  outer.transparent = true;
+  group.visible = false;
   scene.add(group);
-  scene.background = new THREE.Color(MEADOW);
-  drawGround(group);
-  drawHedge(group);
-  drawPlayhouse(group);
-  drawWall(group);
-  const leafy = trees.map((t, i) => createTree(t, LEAF[i % LEAF.length]!));
-  group.add(...leafy.map((t) => t.group));
-  const setShade = createShade(group);
+  return (cloud: State['cloud']) => {
+    group.visible = cloud !== null;
+    if (!cloud) return;
+    const gone = 1 - cloud.left / (CLOUD_WARNING + CLOUD_LASTS);
+    group.position.set((gone * 2 - 1) * CLOUD_DRIFT, CLOUD_HEIGHT, -0.5);
+    white.opacity = CLOUD_OPACITY * Math.min(1, gone * 8, (1 - gone) * 8);
+  };
+}
 
+/** What the world looks like at one moment. */
+export interface Scene {
+  place: PlaceId;
+  day: number;
+  sun: Sun;
+  shade: readonly Shape[];
+  cloud: State['cloud'];
+}
+
+export function createWorld(scene: THREE.Scene) {
+  const background = new THREE.Color();
+  scene.background = background;
+  // All built at the start, so a new round never stutters. Only one shows at a time.
+  const all = PLACE_IDS.map((id) => ({ id, ...createScenery(id) }));
+  scene.add(...all.map((s) => s.group));
+  const setShade = createShade(scene);
+  const showCloud = createCloud(scene);
   const sky = new THREE.HemisphereLight(0xffffff, 0x9fc48a, 1.7);
   const light = new THREE.DirectionalLight(0xffffff, 1.9);
   scene.add(sky, light);
+  const tint = (color: THREE.Color, [r, g, b]: Sky['sun']) => color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
+  /** How far a cloud has covered the sun, from 0 to 1. */
+  let cover = 0;
 
   return {
-    /** Moves the sun: its light, its color and everything's shade. */
-    setDay(day: number) {
-      const sun = sunAt(day);
-      setShade(shadeAt(sun));
+    show({ place, day, sun, shade, cloud }: Scene, dt: number, time: number) {
+      cover += ((cloud?.wait === 0 ? 1 : 0) - cover) * (1 - Math.exp(-14 * dt));
+      setShade(shade, 1 - cover);
+      showCloud(cloud);
+      const colors = skyAt(day);
       light.position.set(-sun.dx * sun.stretch, 1, -sun.dz * sun.stretch).normalize().multiplyScalar(20);
-      const low = Math.abs(sun.dx) ** 1.5;
-      light.color.copy(NOON).lerp(day < 0.5 ? DAWN : DUSK, low);
-      sky.color.set(0xffffff).lerp(day < 0.5 ? DAWN : DUSK, low * 0.45);
+      tint(light.color, colors.sun);
+      light.intensity = colors.sunPower * (1 - cover * (1 - CLOUD_SUN));
+      tint(sky.color, colors.sky).lerp(CLOUD_LIGHT, cover);
+      sky.intensity = colors.skyPower;
+      sky.groundColor.set(GROUND[place].bounce);
+      background.set(GROUND[place].around);
+      for (const s of all) {
+        s.group.visible = s.id === place;
+        if (s.group.visible) s.update(time, day, Math.max(lampsAt(day), cover * 0.5));
+      }
     },
-    /** Turns leaves see-through when they're in front of someone. */
-    seeThrough(people: readonly Spot[], eye: THREE.Vector3, dt: number) {
-      for (const tree of leafy) tree.show(people, eye, dt);
+    /** Turns whatever's in front of someone see-through. */
+    seeThrough(place: PlaceId, people: readonly Spot[], eye: THREE.Vector3, dt: number) {
+      all.find((s) => s.id === place)?.seeThrough(people, eye, dt);
     },
   };
 }

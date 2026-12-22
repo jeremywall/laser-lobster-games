@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cuesFor } from '../src/cues.ts';
 import { Match } from '../src/match.ts';
-import { powerSpots, pushOut, starts } from '../src/park.ts';
+import { PLACE_IDS, places, pushOut } from '../src/places.ts';
 import { TICK_MS } from '../src/shared.ts';
 import type { PowerKind, TimeOfDay } from '../src/shared.ts';
 import { playerShadow, sunAt } from '../src/sun.ts';
@@ -18,10 +18,11 @@ function run(match: Match, seconds: number) {
     match.tick();
   }
 }
-/** In play, with no power-ups but the ones a test puts out. At sunset, shadows are long and point left. */
+/** In play in the park, with no clouds, and no power-ups but the ones a test puts out. At sunset, shadows are long and point left. */
 function playing(ids: string[], time: TimeOfDay = 'sunset') {
-  const match = new Match(ids, time);
+  const match = new Match(ids, { time, place: 'park' });
   run(match, FIRST_READY_SECONDS);
+  match.clouds = [];
   match.nextPowerAt = Infinity;
   return match;
 }
@@ -188,16 +189,19 @@ test('the nearer of two people gets it, and you have to be close', () => {
 });
 
 test('every spot for a power-up is clear of everything solid, and they appear away from people', () => {
-  for (const spot of powerSpots) {
-    const at = { ...spot };
-    pushOut(at);
-    assert.deepEqual(at, spot);
-    for (const start of starts) assert.ok(Math.hypot(start.x - spot.x, start.z - spot.z) > POWER_REACH * 2);
-  }
-  for (let i = 0; i < 100; i++) {
-    const match = new Match(['a', 'b', 'c']);
-    run(match, FIRST_READY_SECONDS + FIRST_POWER);
-    for (const p of match.players) assert.ok(Math.hypot(p.x - match.powerUp!.x, p.z - match.powerUp!.z) >= POWER_CLEAR);
+  for (const id of PLACE_IDS) {
+    const { powerSpots, starts } = places[id];
+    for (const spot of powerSpots) {
+      const at = { ...spot };
+      pushOut(at, places[id]);
+      assert.deepEqual(at, spot, id);
+      for (const start of starts) assert.ok(Math.hypot(start.x - spot.x, start.z - spot.z) > POWER_REACH * 2, `${id} ${spot.x}, ${spot.z}`);
+    }
+    for (let i = 0; i < 50; i++) {
+      const match = new Match(['a', 'b', 'c'], { place: id });
+      run(match, FIRST_READY_SECONDS + FIRST_POWER);
+      for (const p of match.players) assert.ok(Math.hypot(p.x - match.powerUp!.x, p.z - match.powerUp!.z) >= POWER_CLEAR);
+    }
   }
 });
 

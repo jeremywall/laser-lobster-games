@@ -34,7 +34,7 @@ export const EARLY_PRESS = 0.15;
 /**
  * A stomp counts on any shadow that comes this close to the middle of where you land. With SHADOW_RADIUS
  * it adds up to more than two PLAYER_RADIUS, so right up against someone you're always on their shadow,
- * even if the rest of it falls outside the park. That's also the only way two people can stomp each
+ * even if the rest of it falls outside the edge. That's also the only way two people can stomp each
  * other, since all shadows point the same way.
  */
 export const FOOT_REACH = 0.5;
@@ -63,6 +63,19 @@ export const SHADE_SECONDS = 3;
 export const SUN_SECONDS = 3;
 /** The warning sounds with this much shade time left. */
 export const SHADE_WARNING = 1;
+
+// --- Clouds ---
+
+/**
+ * While a cloud covers the sun nobody has a shadow, and nobody's shade time goes down or comes back. One covers
+ * it in each of these stretches of a round (seconds from its start), at a random moment. The end of
+ * the day always stays clear.
+ */
+export const CLOUD_TIMES = [[18, 30], [50, 64]] as const;
+/** Everyone is warned this long before it covers the sun... */
+export const CLOUD_WARNING = 3;
+/** ...which lasts this long. */
+export const CLOUD_LASTS = 4;
 
 // --- Power-ups ---
 
