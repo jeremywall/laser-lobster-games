@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deal, rightCount } from '../src/deal.ts';
 import type { Seat } from '../src/deal.ts';
-import { fits, ITEMS, KINDS, TRAITS } from '../src/items.ts';
+import { alike, fits, ITEMS, KINDS, TRAITS } from '../src/items.ts';
 import type { Trait } from '../src/items.ts';
 import { Match } from '../src/match.ts';
 import { ROUND_CHOICES } from '../src/tuning.ts';
@@ -55,6 +55,20 @@ test('the first clue matches at least as many players as the last', () => {
     const matching = clues.map((c) => [...kinds.values()].filter((k) => fits(k, [c])).length);
     assert.deepEqual(matching, [...matching].sort((a, b) => b - a));
   }
+});
+
+test('most of those who don’t fit share a trait with what she wants, so they think it’s them for a while', () => {
+  let [close, all] = [0, 0];
+  for (let seed = 1; seed <= 200; seed++) {
+    const seats: Seat[] = Array.from({ length: 4 }, (_, i) => ({ id: `p${i}`, fitted: 0, kind: null }));
+    const { kinds, wanted } = deal(seats, 5, seeded(seed));
+    for (const kind of kinds.values()) {
+      if (kind === wanted) continue;
+      all++;
+      if (alike(kind, wanted) > 0) close++;
+    }
+  }
+  assert.ok(close / all > 0.75 && close / all < 0.97, `${close} of ${all}`);
 });
 
 test('who is next is not certain: with two players the same one can fit twice running', () => {

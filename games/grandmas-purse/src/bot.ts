@@ -37,6 +37,11 @@ const WARY = [-0.1, 1.1] as const;
 const SHOVES = 0.6;
 const TRICKS = 0.45;
 const FOR_FUN = 0.012;
+/** It sends a rival under the hand when it closes in less than this, and reckons they'll go about this far, in meters. */
+const SEND_LATE = 1.1;
+const FLIES = 2.8;
+/** How far it goes after a rival to shove. */
+const HUNTS = 5;
 /** How often it goes to hide under some junk, when it's looking for somewhere to go. */
 const HIDES = 0.3;
 /** How long it heads for one place while it waits. */
@@ -178,11 +183,14 @@ export class Bot {
       const safe = HAND_REACH + this.wary;
       if (far(me, hand) < safe) return this.away(me, hand);
       // From a safe distance, get round behind a rival to shove them in.
-      const prey = hand.closes > 0.5 ? this.rivals(match, me).find((r) => this.isWrong(r.p) && far(r, hand) < HAND_REACH + 2 && far(r, me) < 4) : undefined;
+      const prey = this.rivals(match, me)
+        .filter((r) => this.isWrong(r.p) && far(r, hand) < HAND_REACH + 2.5 && far(r, me) < HUNTS)
+        .sort((a, b) => far(a, me) - far(b, me))[0];
       if (prey) {
         const out = far(prey, hand) || 1;
-        const behind = { x: prey.x + ((prey.x - hand.x) / out) * 1.2, z: prey.z + ((prey.z - hand.z) / out) * 1.2 };
-        if (far(behind, hand) > safe) return behind;
+        const behind = { x: prey.x + ((prey.x - hand.x) / out) * 1.1, z: prey.z + ((prey.z - hand.z) / out) * 1.1 };
+        // Once there, it turns to face them.
+        if (far(behind, hand) > HAND_REACH + 0.1) return far(me, behind) < 0.7 ? prey : behind;
       }
       return this.waiting(match, me, fit, hand);
     }
@@ -248,12 +256,20 @@ export class Bot {
     return long > 0 && (ax * bx + az * bz) / long > 0.6;
   }
 
+  /** Whether a rival sent flying now would be under the hand as it closes, without time to get out again. */
+  private lands(me: Spot, at: Spot, hand: Danger): boolean {
+    if (hand.closes > SEND_LATE) return false;
+    const away = far(me, at) || 1;
+    const goes = FLIES * Math.min(1, hand.closes / 0.5);
+    return far({ x: at.x + ((at.x - me.x) / away) * goes, z: at.z + ((at.z - me.z) / away) * goes }, hand) < HAND_REACH - 0.1;
+  }
+
   private wantsShove(match: Match, me: Person, fit: boolean | null, hand: Danger | null): boolean {
     return this.rivals(match, me).some((r) => {
       const away = far(r, me);
       if (away > SHOVE_REACH - 0.1 || (away > 0.3 && Math.abs(angleTo(me.yaw, Math.atan2(r.x - me.x, r.z - me.z))) > SHOVE_ARC - 0.2)) return false;
       if (hand && fit) return far(me, hand) < 3 && !this.toward(me, r, hand) && this.random() < SHOVES;
-      if (hand && fit === false) return this.isWrong(r.p) && far(r, hand) < HAND_REACH + 1.8 && this.toward(me, r, hand) && this.random() < SHOVES;
+      if (hand && fit === false) return this.isWrong(r.p) && this.lands(me, r, hand) && this.random() < SHOVES;
       return this.random() < FOR_FUN * 3;
     });
   }
@@ -270,7 +286,7 @@ export class Bot {
     switch (me.kind) {
       case 'mint':
         if (!hand) return forFun;
-        return fit ? under && close(BLAST_REACH - 0.3).length > 0 : close(BLAST_REACH - 0.3).some((r) => this.isWrong(r.p) && this.toward(me, r, hand));
+        return fit ? under && close(BLAST_REACH - 0.3).length > 0 : close(BLAST_REACH - 0.3).some((r) => this.isWrong(r.p) && this.lands(me, r, hand));
       case 'keys':
         if (!hand) return forFun;
         return fit ? close(JINGLE_REACH - 0.3).some((r) => far(r, hand) < far(me, hand) + 1) : !under && close(JINGLE_REACH - 0.3).some((r) => this.isWrong(r.p) && far(r, hand) < HAND_REACH);

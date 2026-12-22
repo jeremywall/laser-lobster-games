@@ -4,7 +4,7 @@ import type { Body } from './physics.ts';
 import { angleTo, groundAt } from './purse.ts';
 import type { PlayerView, Zone } from './shared.ts';
 import { goingFor, isJump, launch } from './tricks.ts';
-import { TRICK_STATS } from './tuning.ts';
+import { STEP_UP, TRICK_STATS } from './tuning.ts';
 
 /**
  * Moves your own player straight away, before the server has heard about it.
@@ -74,12 +74,15 @@ export class Self {
     // Being shoved is news to us, so take on all of that speed at once.
     const flung = view.shoved !== this.shoved;
     this.shoved = view.shoved;
+    const { x, z } = this.body;
     const spots = [this.body, ...this.past.slice(i)];
     for (const key of BODY_KEYS) {
       const missed = key === 'yaw' ? angleTo(was.yaw, view.yaw) : view[key] - was[key];
       const fix = missed * (flung && key.startsWith('v') ? 1 : SHARE);
       for (const spot of spots) spot[key] += fix;
     }
+    // Right by a ledge, a tiny fix mustn't lift it up on top.
+    if (groundAt(this.body.x, this.body.z) - this.body.y > STEP_UP) Object.assign(this.body, { x, z });
     this.body.y = Math.max(this.body.y, groundAt(this.body.x, this.body.z));
     return true;
   }
