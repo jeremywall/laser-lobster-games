@@ -35,6 +35,8 @@ const SCAN_HOT = 0.72;
 const TOAST_MS = 2200;
 /** How long what a breakage cost stays up beside the pay. */
 const COST_MS = 1600;
+/** Keys and buttons can't vote until the board has been up this long: someone may still be pressing Use at the van. */
+const VOTE_WAIT_MS = 900;
 /** Hides the chandelier when the camera is this close to it. */
 const LAMP_CLEAR = 4;
 
@@ -272,13 +274,15 @@ export const game: ClientGame<State, Action> = {
     const canMove = () => latest?.phase === 'play' && !!self;
 
     function onPress(press: Press) {
+      if (latest?.phase === 'vote' && performance.now() < voteOpens) return;
       if (latest?.phase === 'vote') return vote(typeof press === 'number' ? press : chosen);
       if (press === 'use' && canMove() && use) send({ press, aim: aimNow() });
     }
 
     /** The upgrade picked out with the keys or a controller, and whether the stick has come back since it moved. */
     let chosen = 0;
-    let stickBack = true;
+    let stickBack = false;
+    let voteOpens = 0;
     function vote(which: number) {
       if (latest?.phase !== 'vote' || !latest.offers[which]) return;
       chosen = which;
@@ -791,6 +795,8 @@ export const game: ClientGame<State, Action> = {
       if (boardShows !== shows) {
         boardShows = shows;
         chosen = 0;
+        stickBack = false;
+        voteOpens = performance.now() + VOTE_WAIT_MS;
         showPay(state);
       }
       showVote(state);

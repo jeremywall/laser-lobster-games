@@ -80,9 +80,13 @@ test('R2 holds the beam once it is past the trigger point, and is not a press', 
   assert.equal(isBeaming(readPads([pad()])), false);
 });
 
+test('✕ only votes for an upgrade', () => {
+  assert.deepEqual(newPresses(readPads([]).down, readPads([pad(undefined, [BUTTON.cross])]).down), ['choose']);
+});
+
 test('the other buttons do nothing yet', () => {
   const before = readPads([]).down;
-  for (const button of [BUTTON.cross, BUTTON.circle, BUTTON.triangle, BUTTON.l1, BUTTON.r1, BUTTON.l2]) {
+  for (const button of [BUTTON.circle, BUTTON.triangle, BUTTON.l1, BUTTON.r1, BUTTON.l2]) {
     assert.deepEqual(newPresses(before, readPads([pad(undefined, [button])]).down), []);
   }
 });
