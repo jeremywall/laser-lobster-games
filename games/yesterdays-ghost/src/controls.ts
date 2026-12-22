@@ -1,13 +1,13 @@
 /**
  * Keys, mouse, touch and game controllers. On a touch screen, dragging on the left half is a
- * joystick that appears under your thumb. A mouse click anywhere dashes.
+ * joystick that appears under your thumb. A mouse click anywhere dashes. E uses whatever you're next to.
  *
  * Game controllers: see gamepad.ts. They're read once a frame, in `poll`, and their pushes add
  * to the keys and the thumb joystick.
  *
  * Copied from Shadow Tag.
  */
-import { cap, isActive, newDash, readPads } from './gamepad.ts';
+import { cap, DASH_BUTTONS, isActive, newPress, readPads, USE_BUTTONS } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
 export interface Controls {
@@ -28,7 +28,7 @@ const KEYS: Record<string, [number, number]> = {
 };
 const STICK_SIZE = 48;
 
-export function createControls(area: HTMLElement, knob: HTMLElement, onDash: () => void): Controls {
+export function createControls(area: HTMLElement, knob: HTMLElement, onDash: () => void, onUse: () => void): Controls {
   const held = new Set<string>();
   let thumb: { id: number; x: number; y: number } | null = null;
   let thumbStick: [number, number] = [0, 0];
@@ -46,6 +46,9 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onDash: () 
     } else if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) onDash();
+    } else if (e.code === 'KeyE') {
+      e.preventDefault();
+      if (!e.repeat) onUse();
     }
   }
   const onKeyUp = (e: KeyboardEvent) => held.delete(e.code);
@@ -138,7 +141,8 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onDash: () 
         wasAway = false;
         return;
       }
-      if (newDash(before, padState.down)) onDash();
+      if (newPress(DASH_BUTTONS, before, padState.down)) onDash();
+      if (newPress(USE_BUTTONS, before, padState.down)) onUse();
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);

@@ -75,6 +75,7 @@
 .yg-slot { width: 22px; height: 22px; border-radius: 50%; border: 2px dashed #ffffff66; }
 .yg-slot.is-small { border: 3px solid #ffe89a; background: #ffc93d; }
 .yg-slot.is-big { border: 2px solid #d6fff5; border-radius: 4px; background: #27d8b0; rotate: 45deg; scale: 0.86; }
+.yg-slot.is-crown { border: 3px solid #ffc93d; background: #ff3d6e; border-radius: 6px 6px 50% 50%; }
 .yg-carry-text { min-width: 2.1em; text-align: right; color: #ffe89a; font: 400 1.25rem/1 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
 
 .yg-bar { height: 10px; border-radius: 99px; background: #00000073; overflow: hidden; }
@@ -82,12 +83,15 @@
 
 .yg-help { padding: 8px 14px; border-radius: 12px; background: #171233d9; font-weight: 800; max-width: 34em; text-align: center; }
 
+.yg-buttons { display: flex; align-items: flex-end; gap: 8px; margin-left: auto; }
 .yg-button {
-  position: relative; overflow: hidden; display: grid; justify-items: center; align-content: center; margin-left: auto;
+  position: relative; overflow: hidden; display: grid; justify-items: center; align-content: center;
   min-width: 104px; min-height: 76px; padding: 6px 10px; border: 0; border-radius: 18px; cursor: pointer;
   pointer-events: auto; touch-action: none; background: #ffd23d; color: #171233;
   font: 400 1.35rem/1.15 'Lilita One', sans-serif;
 }
+.yg-button.is-use { min-width: 88px; background: #ff9ae4; }
+.yg-button.is-use:disabled { background: #6b6391; color: #fffaf0; }
 /* The wait for the next dash drains away down the button. */
 .yg-button::before {
   content: ''; position: absolute; inset: 0; background: #4d4675; transform-origin: bottom; scale: 1 var(--wait, 0);
@@ -98,6 +102,13 @@
 .yg-button:focus-visible { outline: 3px solid #171233; outline-offset: -6px; }
 .yg-button:disabled { opacity: 0.5; cursor: default; }
 .yg-key { font: 800 0.75rem/1.3 'Nunito Variable', sans-serif; opacity: 0.8; }
+
+/* What you could use, over the thing itself. */
+.yg-hint {
+  position: absolute; inset: 0 auto auto 0; display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 99px;
+  background: #171233f0; border: 2px solid #ff9ae4; font-weight: 800; font-size: 0.85rem; white-space: nowrap; pointer-events: none;
+}
+.yg-hint-key { min-width: 1.6em; padding: 0 6px; border-radius: 99px; background: #ff9ae4; color: #171233; text-align: center; }
 
 /* Knocked down, or safe, over your own head. */
 .yg-tag { position: absolute; inset: 0 auto auto 0; width: 112px; display: grid; gap: 3px; pointer-events: none; text-align: center; }
@@ -121,8 +132,17 @@
   .yg-chip { font-size: 0.78rem; padding: 1px 8px; gap: 4px; min-width: 0; }
   .yg-chip-score { font-size: 0.9rem; }
   .yg-chip-name { flex: 1; min-width: 0; }
+  .yg-buttons { gap: 6px; }
+  .yg-button { min-width: 84px; }
+  .yg-button.is-use { min-width: 74px; font-size: 1.1rem; }
+  .yg-carry { gap: 5px; padding: 6px 9px; }
   /* Help goes above the controls, so they keep their corners. */
   .yg-help { position: absolute; inset: auto 0 calc(100% + 8px); margin: 0 auto; font-size: 0.85rem; width: fit-content; }
+}
+/* On a wide screen the house reaches down between the controls, so the buttons go one above the other to stay off its doors. */
+@media (min-aspect-ratio: 3/2) {
+  .yg-buttons { flex-direction: column; align-items: stretch; gap: 6px; }
+  .yg-button, .yg-button.is-use { min-width: 92px; min-height: 68px; }
 }
 /* A phone held sideways: the house fills the height, and everything else tucks into the sides. */
 @media (max-height: 520px) and (min-aspect-ratio: 5/4) {
@@ -131,6 +151,9 @@
   .yg-chip-score { font-size: 0.85rem; }
   .yg-chip-name { max-width: 6em; }
   .yg-top { justify-content: space-between; }
+  .yg-button, .yg-button.is-use { min-width: 84px; min-height: 66px; font-size: 1.15rem; }
+  .yg-carry { gap: 5px; padding: 6px 9px; }
+  .yg-carry-text { min-width: 0; }
   /* Two columns of scores, so eight fit. */
   .yg-board { width: min(520px, 90%); max-height: 97%; padding: 6px 14px 9px; }
   .yg-board-note { margin: 2px 0 6px; }
@@ -143,4 +166,5 @@
 }
 @media (pointer: coarse) {
   .yg-key { display: none; }
+  .yg-hint { padding: 1px 8px; font-size: 0.72rem; }
 }

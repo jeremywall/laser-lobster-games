@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { createControls } from './controls.ts';
 import { cuesFor } from './cues.ts';
-import { DASHING, DOWN, isMoving, momentAt, unpack } from './ghosts.ts';
+import { updateDark } from './dark.ts';
+import { DASHING, DOWN, FALLING, isLeap, isMoving, momentAt, unpack } from './ghosts.ts';
 import type { Run } from './ghosts.ts';
 import { angleTo, clamp, doors, HALF_X, HALF_Z } from './house.ts';
 import type { Spot } from './house.ts';
@@ -13,9 +14,12 @@ import { TICK_MS } from './shared.ts';
 import type { Action, PlayerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
+import { createThings } from './thingModels.ts';
+import { isGoing, isOnPlate, openingsOf, plates, thingNear, things, ticksIn } from './things.ts';
+import type { ThingKind } from './things.ts';
 import {
-  CARRY_MOST, DASH_SECONDS, DASH_SPEED, DASH_WAIT, DOWN_SECONDS, EARLY_PRESS, HARMLESS_SECONDS, LAST_ROUND_WORTH, REWIND_SECONDS, ROUND_SECONDS,
-  SAFE_SECONDS, SCORES_SECONDS, TRAIL_SECONDS,
+  CARRY_MOST, DASH_SECONDS, DASH_SPEED, DASH_WAIT, DOWN_SECONDS, EARLY_PRESS, FALL_SECONDS, HARMLESS_SECONDS, LAST_ROUND_WORTH, REWIND_SECONDS,
+  ROUND_SECONDS, SAFE_SECONDS, SCORES_SECONDS, TRAIL_SECONDS, VAULT_WORTH,
 } from './tuning.ts';
 import { createView, FAR_WALL } from './view.ts';
 import { createPuffs, createWorld, disposeAll } from './world.ts';
@@ -41,6 +45,13 @@ const TRAIL_TICKS = Math.round((TRAIL_SECONDS * 1000) / TICK_MS);
 const TRAIL_POINTS = 11;
 /** How solid a rival's ghost looks while it can't knock anyone down yet, at the start of a round. */
 const EARLY_SOLID = 0.5;
+
+/** What the use button does to each thing. */
+const USES: Record<ThingKind, string> = {
+  trapdoor: 'Open the trapdoor', chandelier: 'Drop the chandelier', passage: 'Open the bookcase', lights: 'Lights out',
+};
+/** The words on the button itself. */
+const USES_SHORT: Record<ThingKind, string> = { trapdoor: 'Lever', chandelier: 'Rope', passage: 'Open', lights: 'Lights' };
 
 type Pose = Spot & { yaw: number };
 
@@ -81,14 +92,14 @@ function createActor(player: Player, isMe: boolean, look: number, scene: THREE.S
   return {
     label,
     /** What's already been shown, so each thing is only shown once. */
-    seen: null as { score: number; downs: number; bumps: number; dashes: number } | null,
-    show(at: Pose, dashing: boolean, down: boolean, safe: number, carrying: readonly number[], dt: number, time: number) {
+    seen: null as { score: number; downs: number; bumps: number; dashes: number; falls: number; fall: number } | null,
+    show(at: Pose, dashing: boolean, down: boolean, fall: number, safe: number, carrying: readonly number[], dt: number, time: number) {
       kid.group.visible = true;
       kid.group.position.set(at.x, 0, at.z);
       kid.group.rotation.y = at.yaw;
       label.position.y = (down ? 1.7 : 2.45) + carrying.length * 0.42;
       const blinkedOut = safe < BLINK && Math.sin(time * 28) > 0.2;
-      kid.pose({ ...walk(at, dt), dashing, down, safe: safe > 0 && !blinkedOut, carrying, time }, dt);
+      kid.pose({ ...walk(at, dt), dashing, down, fall, safe: safe > 0 && !blinkedOut, carrying, time }, dt);
     },
     hide() {
       kid.group.visible = false;
@@ -107,12 +118,30 @@ function createHaunt(run: Run, color: string, mine: boolean, scene: THREE.Scene)
     const a = momentAt(run, Math.floor(tick));
     if (!a) return null;
     const b = momentAt(run, Math.floor(tick) + 1) ?? a;
+    // Popping out of a trapdoor is a jump, not a glide.
+    if (isLeap(a, b)) return a;
     const t = tick % 1;
     return { x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), yaw: mixAngle(a.yaw, b.yaw, t), state: b.state };
   };
+  /** How far through a trapdoor it's fallen, from 0 to 1. */
+  const fallAt = (tick: number) => {
+    let start = Math.floor(tick);
+    if (run.state[start] !== FALLING) return 0;
+    while (run.state[start - 1] === FALLING) start--;
+    return Math.min(1, (tick - start + 1) / ticksIn(FALL_SECONDS));
+  };
+  /** The last tick it was shown at, so what it sets off is only shown once. */
+  let shownTick = Infinity;
   return {
     run,
     poseAt,
+    fallAt,
+    /** What it's set off since it was last shown. */
+    usedBy(tick: number): number[] {
+      const from = shownTick;
+      shownTick = tick;
+      return run.uses.filter(([at]) => at > from && at <= tick).map(([, i]) => i);
+    },
     /** `tick` is how far through its run it is. */
     show(tick: number, withTrail: boolean, dt: number, time: number) {
       const at = poseAt(tick);
@@ -123,13 +152,18 @@ function createHaunt(run: Run, color: string, mine: boolean, scene: THREE.Scene)
       const seconds = (tick * TICK_MS) / 1000;
       const awake = clamp((seconds - HARMLESS_SECONDS) / 0.3 + 1, 0, 1);
       ghost.pose({
-        ...walk(at, dt), dashing: at.state === DASHING, down: at.state === DOWN, scary: awake === 1 && isMoving(run, Math.ceil(tick)),
+        ...walk(at, dt), dashing: at.state === DASHING, down: at.state === DOWN, fall: fallAt(tick), scary: awake === 1 && isMoving(run, Math.ceil(tick)),
         solid: mine ? OWN_SOLID : mix(EARLY_SOLID, 1, awake), time,
       }, dt);
       trail.mesh.visible = withTrail;
       if (!withTrail) return;
       const path: Spot[] = [];
-      for (let i = 0; i < TRAIL_POINTS; i++) path.push(poseAt(tick + (i * TRAIL_TICKS) / (TRAIL_POINTS - 1)) ?? path.at(-1)!);
+      for (let i = 0; i < TRAIL_POINTS; i++) {
+        const next = poseAt(tick + (i * TRAIL_TICKS) / (TRAIL_POINTS - 1));
+        const last = path.at(-1);
+        // It stops where a run ends, and at a trapdoor.
+        path.push(next && !(last && isLeap(last, next)) ? next : last!);
+      }
       trail.set(path);
     },
     /** Floats up from its door and fades to nothing: `gone` goes from 0 to 1. */
@@ -139,7 +173,7 @@ function createHaunt(run: Run, color: string, mine: boolean, scene: THREE.Scene)
       trail.mesh.visible = false;
       ghost.group.position.set(at.x, gone * 2.4, at.z);
       ghost.group.rotation.y = at.yaw;
-      ghost.pose({ stride: 0, pace: 0, dashing: false, down: false, scary: false, solid: (1 - gone) * (mine ? 0.7 : 0.85), time }, dt);
+      ghost.pose({ stride: 0, pace: 0, dashing: false, down: false, fall: 0, scary: false, solid: (1 - gone) * (mine ? 0.7 : 0.85), time }, dt);
     },
     hide() {
       ghost.group.visible = trail.mesh.visible = false;
@@ -165,6 +199,7 @@ export const game: ClientGame<State, Action> = {
     const view = createView();
     const { camera } = view;
     const world = createWorld(scene);
+    const works = createThings(scene);
     const puffs = createPuffs(scene);
     const treasure = createTreasure(scene);
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, p.id === me, i, scene)]));
@@ -175,6 +210,11 @@ export const game: ClientGame<State, Action> = {
     const homeLabel = createLabel('Home', infoOf.get(me)?.color ?? '#ffffff');
     homeLabel.visible = false;
     scene.add(homeLabel);
+    /** "Vault", over the vault before each round. */
+    const vaultLabel = createLabel('Vault', '#ffd23d');
+    vaultLabel.position.set(0, 1.9, 0);
+    vaultLabel.visible = false;
+    scene.add(vaultLabel);
     let home: number | null = null;
     /** The "+4"s floating up from people who just scored. */
     let points: { label: THREE.Sprite; age: number }[] = [];
@@ -212,6 +252,12 @@ export const game: ClientGame<State, Action> = {
     const tagText = el('yg-tag-text', tag);
     const tagFill = el('yg-fill', el('yg-bar', tag));
 
+    /** What you could use just now, over the thing itself. */
+    const hint = el('yg-hint', wrap);
+    hint.hidden = true;
+    const hintKey = el('yg-hint-key', hint, 'span');
+    const hintText = el('yg-hint-text', hint, 'span');
+
     const banner = el('yg-banner', wrap);
     banner.setAttribute('role', 'status');
     const bannerTitle = el('yg-banner-title', banner);
@@ -227,22 +273,31 @@ export const game: ClientGame<State, Action> = {
     const slots = Array.from({ length: CARRY_MOST }, () => el('yg-slot', carryBox, 'span'));
     const carryText = el('yg-carry-text', carryBox, 'span');
     const help = el('yg-help', bottom);
-    const dashButton = el('yg-button', bottom, 'button') as HTMLButtonElement;
-    el('yg-label', dashButton, 'span').textContent = 'Dash';
-    el('yg-key', dashButton, 'span').textContent = 'Space';
-    // Act on touch, not on release, and leave the keyboard with the game.
-    dashButton.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      askDash();
-    });
-    dashButton.addEventListener('mousedown', (e) => e.preventDefault());
-    dashButton.addEventListener('click', (e) => { if (e.detail === 0) askDash(); });
+    const buttons = el('yg-buttons', bottom);
+    function createButton(className: string, text: string, key: string, press: () => void) {
+      const button = el(`yg-button ${className}`, buttons, 'button') as HTMLButtonElement;
+      const label = el('yg-label', button, 'span');
+      label.textContent = text;
+      el('yg-key', button, 'span').textContent = key;
+      // Act on touch, not on release, and leave the keyboard with the game.
+      button.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        press();
+      });
+      button.addEventListener('mousedown', (e) => e.preventDefault());
+      button.addEventListener('click', (e) => { if (e.detail === 0) press(); });
+      return { button, label };
+    }
+    const { button: useButton, label: useLabel } = createButton('is-use', 'Use', 'E', askUse);
+    const { button: dashButton } = createButton('is-dash', 'Dash', 'Space', askDash);
 
     // --- What we know ---
 
     const sounds = createSounds(audio());
     const touch = window.matchMedia('(pointer: coarse)').matches;
     let latest: State | null = null;
+    /** When it came. */
+    let arrived = 0;
     /** Recent states, oldest first, each at its time on the server's clock. */
     let history: { at: number; state: State }[] = [];
     /** Our clock minus the server's, worked out from the earliest arrivals. */
@@ -256,7 +311,7 @@ export const game: ClientGame<State, Action> = {
     let slack: Pose = { x: 0, z: 0, yaw: 0 };
 
     const mine = () => latest?.players.find((p) => p.id === me);
-    const canMove = () => latest?.phase === 'play' && !!self && (mine()?.down ?? 1) === 0;
+    const canMove = () => latest?.phase === 'play' && !!self && (mine()?.down ?? 1) === 0 && mine()?.fall === 0;
 
     // --- Ghosts' paths ---
 
@@ -308,7 +363,20 @@ export const game: ClientGame<State, Action> = {
       send({ dash: way, at: playback(now) });
     }
 
-    const controls = createControls(wrap, el('yg-stick', wrap), askDash);
+    // --- Using things ---
+
+    /** The thing you could set off just now, by number. */
+    function usable(): number | null {
+      if (!latest || !self || !canMove()) return null;
+      const i = thingNear(self.body);
+      return i === null || isGoing(latest.house.things[i]) ? null : i;
+    }
+    function askUse() {
+      const i = usable();
+      if (i !== null) send({ use: i });
+    }
+
+    const controls = createControls(wrap, el('yg-stick', wrap), askDash, askUse);
 
     /** Which way the controls point across the ground. */
     const wantedMove = (): [number, number] => (latest?.phase === 'play' ? view.ground(controls.stick) : [0, 0]);
@@ -405,7 +473,7 @@ export const game: ClientGame<State, Action> = {
 
     const tagSpot = new THREE.Vector3();
     function showTag(state: State, p: PlayerView) {
-      tag.hidden = state.phase !== 'play' || (p.down === 0 && p.safe === 0);
+      tag.hidden = state.phase !== 'play' || p.fall > 0 || (p.down === 0 && p.safe === 0);
       if (tag.hidden) return;
       const down = p.down > 0;
       tag.classList.toggle('is-down', down);
@@ -415,6 +483,21 @@ export const game: ClientGame<State, Action> = {
       const x = clamp(((tagSpot.x + 1) / 2) * wrap.clientWidth, 56, wrap.clientWidth - 56);
       const y = Math.max(40, ((1 - tagSpot.y) / 2) * wrap.clientHeight - (touch ? 14 : 20));
       tag.style.translate = `calc(${x}px - 50%) calc(${y}px - 100%)`;
+    }
+
+    function showHint(near: number | null) {
+      hint.hidden = near === null;
+      if (near === null) return;
+      const thing = things[near]!;
+      // On a touch screen the Use button says what it does, so there's no key to name.
+      hintKey.hidden = touch && !controls.pad;
+      setText(hintKey, controls.pad ? '□' : 'E');
+      setText(hintText, USES[thing.kind]);
+      tagSpot.set(thing.x, 2.9, thing.z).project(camera);
+      const half = hint.offsetWidth / 2 + 4;
+      const x = clamp(((tagSpot.x + 1) / 2) * wrap.clientWidth, half, wrap.clientWidth - half);
+      const y = Math.max(40, ((1 - tagSpot.y) / 2) * wrap.clientHeight);
+      hint.style.translate = `calc(${x}px - 50%) calc(${y}px - 100%)`;
     }
 
     // --- Every frame ---
@@ -433,13 +516,15 @@ export const game: ClientGame<State, Action> = {
     /** A puff or a "+4" for anything that's happened to someone since they were last drawn. */
     function showNews(actor: ReturnType<typeof createActor>, id: string, as: PlayerView, at: Spot) {
       const { seen } = actor;
-      actor.seen = { score: as.score, downs: as.downs, bumps: as.bumps, dashes: as.dashes };
+      actor.seen = { score: as.score, downs: as.downs, bumps: as.bumps, dashes: as.dashes, falls: as.falls, fall: as.fall };
       if (!seen) return;
       if (as.score > seen.score) {
         puffs.add(at, 0xffe14d, 2.4);
         floatUp(`+${as.score - seen.score}`, infoOf.get(id)?.color ?? '#fff', at);
       }
       if (as.downs > seen.downs) puffs.add(at, 0xc58bff, 2.6);
+      // Out they pop.
+      if (seen.fall > 0 && as.fall === 0) puffs.add(at, 0xffffff, 2);
       if (as.bumps > seen.bumps) puffs.add(at, 0xffffff, 1.8);
       if (id !== me && as.dashes > seen.dashes) puffs.add(at, 0xffffff, 1.3);
     }
@@ -466,8 +551,9 @@ export const game: ClientGame<State, Action> = {
       if (self && phase === 'play') {
         const way: readonly [number, number] = !canMove() ? [0, 0] : dash?.way ?? move;
         const speed = dash ? DASH_SPEED : speedWith(me_.carrying.length);
+        const openings = openingsOf(state.house);
         // Catch up in small steps, so a slow device still bumps into the same walls.
-        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(way, Math.min(0.05, left), now, speed);
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(way, Math.min(0.05, left), now, speed, openings);
       }
       const target = self ? self.body : me_;
       const fade = Math.exp(-9 * dt);
@@ -484,13 +570,15 @@ export const game: ClientGame<State, Action> = {
         if (rewinding !== null) {
           // Everyone runs backward through the round they've just played.
           const back = [...haunts.values()].find(({ run }) => run.owner === id && run.round === state.round)?.poseAt(rewinding);
-          actor.show(back ?? p, false, back?.state === DOWN, 0, [], dt, time);
+          const was = back ?? { ...p, state: 0 };
+          actor.show(was, false, was.state === DOWN, was.state === FALLING ? 0.5 : 0, 0, [], dt, time);
           continue;
         }
         const friend = id === me ? null : friendAt(id, moment, p);
         const at = friend?.at ?? shown;
         const as = friend?.view ?? p;
-        actor.show(at, friend ? as.dashing : dash !== null, as.down > 0, as.down > 0 ? 0 : as.safe, as.carrying, dt, time);
+        const fall = as.fall > 0 ? clamp(1 - as.fall / FALL_SECONDS, 0.01, 1) : 0;
+        actor.show(at, friend ? as.dashing : dash !== null, as.down > 0, fall, as.down > 0 ? 0 : as.safe, as.carrying, dt, time);
         showNews(actor, id, as, at);
       }
 
@@ -499,8 +587,18 @@ export const game: ClientGame<State, Action> = {
       for (const [id, haunt] of haunts) {
         if (phase === 'scores' && fading.has(id)) haunt.fade(1 - state.clock / SCORES_SECONDS, dt, time);
         else if (!active.has(id) || phase === 'scores' || phase === 'over') haunt.hide();
-        else haunt.show(rewinding ?? ghostTick(now), rewinding === null, dt, time);
+        else {
+          const tick = rewinding ?? ghostTick(now);
+          haunt.show(tick, rewinding === null, dt, time);
+          for (const i of haunt.usedBy(tick)) puffs.add(things[i]!, infoOf.get(haunt.run.owner)?.color ?? '#ffffff', 1.9);
+        }
       }
+
+      const near = usable();
+      works.show(state.house, clamp((now - arrived) / TICK_MS, 0, 1), near, dt, time);
+      updateDark((i) => isGoing(state.house.things[i]), dt);
+      vaultLabel.visible = phase === 'ready';
+      showHint(near);
 
       treasure.show(state.treasure, dt, time);
       world.showHome(phase === 'play' && me_.carrying.length > 0, time);
@@ -508,7 +606,7 @@ export const game: ClientGame<State, Action> = {
       movePoints(dt);
       showTag(state, me_);
       showClock(state, rewinding);
-      updateBottom(state, me_, now);
+      updateBottom(state, me_, near, now);
       renderer.render(scene, camera);
     });
 
@@ -527,7 +625,7 @@ export const game: ClientGame<State, Action> = {
       });
       world.face(view.side);
       const size = view.label(clamp(Math.min(width, height) / 34, 14, 26), height);
-      for (const label of [homeLabel, ...[...actors.values()].map((a) => a.label)]) sizeLabel(label, size);
+      for (const label of [homeLabel, vaultLabel, ...[...actors.values()].map((a) => a.label)]) sizeLabel(label, size);
       placeHomeLabel();
     }
     // Only when the game's own size changes, so the camera never moves because a score got longer.
@@ -556,17 +654,20 @@ export const game: ClientGame<State, Action> = {
       setText(clockLabel, `0:${String(left).padStart(2, '0')}`);
     }
 
-    function updateBottom(state: State, p: PlayerView, now: number) {
+    function updateBottom(state: State, p: PlayerView, near: number | null, now: number) {
       const wait = clamp((readyAt - now) / (DASH_WAIT * 1000), 0, 1);
       const over = state.phase === 'over' || state.phase === 'scores' || state.phase === 'rewind';
-      dashButton.hidden = carryBox.hidden = over;
+      buttons.hidden = carryBox.hidden = over;
+      useButton.disabled = near === null;
+      setText(useLabel, near === null ? 'Use' : USES_SHORT[things[near]!.kind]);
       dashButton.disabled = state.phase !== 'play';
       dashButton.classList.toggle('is-waiting', wait > 0 || p.down > 0);
       dashButton.style.setProperty('--wait', String(p.down > 0 ? 1 : wait));
       slots.forEach((slot, i) => {
         const worth = p.carrying[i];
         slot.classList.toggle('is-small', worth === 1);
-        slot.classList.toggle('is-big', worth !== undefined && worth > 1);
+        slot.classList.toggle('is-big', worth !== undefined && worth > 1 && worth < VAULT_WORTH);
+        slot.classList.toggle('is-crown', worth === VAULT_WORTH);
       });
       const double = state.round === state.rounds ? LAST_ROUND_WORTH : 1;
       const worth = p.carrying.reduce((a, b) => a + b, 0) * double;
@@ -578,16 +679,21 @@ export const game: ClientGame<State, Action> = {
 
     function helpText(state: State, p: PlayerView): string {
       if (state.phase !== 'play') return '';
-      if (p.down > 0) return 'A ghost got you! Rivals’ ghosts knock you down.';
+      if (p.fall > 0) return 'Down the trapdoor you go!';
+      if (p.down > 0) return p.crushed ? 'The chandelier got you! Run when it rattles.' : 'A ghost got you! Rivals’ ghosts knock you down.';
       if (p.carrying.length === CARRY_MOST) return 'Hands full! Take it back to your door.';
+      if (!state.house.vault && plates.some((plate) => isOnPlate(shown, plate))) {
+        return state.round < state.rounds ? 'Stay here, and your ghost will hold this plate at the same time next round. Both plates open the vault!' : 'The vault opens while both plates are held down.';
+      }
       if (ROUND_SECONDS - state.clock > HELP_SECONDS) return '';
       if (state.round === 1) {
-        if (controls.pad) return 'Left stick moves and ✕ dashes. Grab treasure and take it home!';
+        if (controls.pad) return 'Left stick moves, ✕ dashes and □ uses things. Grab treasure and take it home!';
         return touch
           ? 'Drag to move. Grab treasure and take it home!'
-          : 'WASD or arrows move, and Space or a click dashes. Grab treasure and take it home!';
+          : 'WASD or arrows move, Space or a click dashes, and E uses things. Grab treasure and take it home!';
       }
       if (state.round === 2) return 'Dodge rivals’ ghosts! Yours can’t hurt you.';
+      if (state.round === 3) return 'Someone on each floor plate opens the vault. Ghosts count!';
       return '';
     }
 
@@ -642,6 +748,7 @@ export const game: ClientGame<State, Action> = {
         const now = performance.now();
         const before = latest;
         latest = state;
+        arrived = now;
         // A state can only arrive late, never early, so trust the earliest ones and
         // drift slowly toward later ones in case the two clocks run at different speeds.
         const { at } = state;
@@ -673,6 +780,10 @@ export const game: ClientGame<State, Action> = {
             else self = new Self(me_);
             slack = { x: 0, z: 0, yaw: 0 };
             readyAt = 0;
+          } else if ((before.players.find((p) => p.id === me)?.fall ?? 0) > 0 !== me_.fall > 0) {
+            // Into a trapdoor, or out of it somewhere else.
+            self.reset(me_);
+            slack = me_.fall > 0 ? { x: shown.x - me_.x, z: shown.z - me_.z, yaw: 0 } : { x: 0, z: 0, yaw: 0 };
           } else {
             const { x, z, yaw } = self.body;
             if (self.correct(me_, now - lag)) {

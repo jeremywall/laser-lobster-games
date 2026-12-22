@@ -28,9 +28,13 @@ export const INPUT_LASTS = 1.5;
 
 export const SMALL_WORTH = 1;
 export const BIG_WORTH = 3;
+/** The crowns in the vault. */
+export const VAULT_WORTH = 5;
 /** How many pieces appear each round: so many, and so many more for each player. */
 export const SMALL_PIECES = { base: 4, each: 4 } as const;
 export const BIG_PIECES = { base: 1, each: 1 } as const;
+/** Crowns come one more for every two players, rounded up. */
+export const VAULT_PIECES = { base: 1, each: 0.5 } as const;
 /** The most you can carry. */
 export const CARRY_MOST = 3;
 /** How much of your speed each piece you carry takes away. */
@@ -78,3 +82,28 @@ export const CROWD = 4;
 export const CROWD_GHOSTS = 3;
 /** How far ahead a ghost's trail shows. */
 export const TRAIL_SECONDS = 1;
+
+// --- Things to use in the house (where they are is in things.ts) ---
+
+/** You can use a lever, rope, bookcase or light switch this close to it. */
+export const USE_REACH = 1.3;
+/** The server lets you be this much further away, since your screen is a little ahead of it. */
+export const USE_SLACK = 0.7;
+/** A floor plate is held down by anyone this close to its middle. */
+export const PLATE_REACH = 0.75;
+
+/** A trapdoor creaks for this long before anyone can fall in, and shuts this long after the lever's pulled. */
+export const TRAP_CREAKS = 0.3;
+export const TRAP_SECONDS = 4;
+/** How long it takes to fall in and pop out in the other room. */
+export const FALL_SECONDS = 0.6;
+/** Dropped treasure lands this far from the middle of the hole. */
+export const TRAP_EDGE = 1.2;
+
+/** The chandelier rattles for this long before it lands, and it's back up this long after the rope's pulled. */
+export const CHANDELIER_WARNS = 1;
+export const CHANDELIER_SECONDS = 4;
+export const CHANDELIER_REACH = 1.5;
+
+export const PASSAGE_SECONDS = 5;
+export const LIGHTS_SECONDS = 6;

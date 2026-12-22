@@ -2,8 +2,9 @@ import { DOOR_REACH, PLAYER_RADIUS } from './tuning.ts';
 
 /**
  * The haunted house: eight rooms round a grand hall, joined by doorways, with a front door in every outside
- * room. The middle of the hall is [0, 0], x goes right and z comes toward the camera. Turn the house halfway
- * round and its walls and doors are the same, so opposite doors are equally good.
+ * room and a locked vault in the middle of the hall. The middle of the hall is [0, 0], x goes right and z comes toward the camera. Turn the house halfway
+ * round and its walls and doors are the same, so opposite doors are equally good. What you can use in it
+ * (levers, ropes, switches and floor plates) is in things.ts.
  */
 
 export interface Spot { x: number; z: number }
@@ -48,6 +49,11 @@ const UPRIGHT: readonly [number, readonly Gap[]][] = [
   [-WALL_X, [{ along: -5, wide: 2.4 }, { along: 0, wide: 2.6 }, { along: 6.4, wide: 2.4 }]],
   [WALL_X, [{ along: -6.4, wide: 2.4 }, { along: 0, wide: 2.6 }, { along: 5, wide: 2.4 }]],
 ];
+/** The gaps the bookcases fill, in the walls between the library and music room, and the bedroom and playroom. */
+const PASSAGE_WIDE = 1.6;
+const PASSAGES: readonly Spot[] = [{ x: -5.7, z: -WALL_Z }, { x: 5.7, z: WALL_Z }];
+const passageGaps = (z: number): Gap[] => PASSAGES.filter((p) => p.z === z).map((p) => ({ along: p.x, wide: PASSAGE_WIDE }));
+
 const ACROSS: readonly [number, readonly Gap[]][] = [
   [-WALL_Z, [{ along: -10.2, wide: 2.4 }, { along: 0, wide: 3 }, { along: 7.2, wide: 2.4 }]],
   [WALL_Z, [{ along: -7.2, wide: 2.4 }, { along: 0, wide: 3 }, { along: 10.2, wide: 2.4 }]],
@@ -56,13 +62,46 @@ const ACROSS: readonly [number, readonly Gap[]][] = [
 /** The walls between the rooms. The outside ones are just the edge of the house. */
 export const walls: readonly Block[] = [
   ...UPRIGHT.flatMap(([at, gaps]) => wallPieces(true, at, HALF_Z, gaps)),
-  ...ACROSS.flatMap(([at, gaps]) => wallPieces(false, at, HALF_X, gaps)),
+  ...ACROSS.flatMap(([at, gaps]) => wallPieces(false, at, HALF_X, [...gaps, ...passageGaps(at)].sort((a, b) => a.along - b.along))),
 ];
-/** The middle of every doorway between two rooms. */
+/** The middle of every doorway between two rooms, not counting the secret passages. */
 export const doorways: readonly Spot[] = [
   ...UPRIGHT.flatMap(([x, gaps]) => gaps.map((g) => ({ x, z: g.along }))),
   ...ACROSS.flatMap(([z, gaps]) => gaps.map((g) => ({ x: g.along, z }))),
 ];
+
+// --- The vault, and what opens and shuts ---
+
+/** The outside of the vault. */
+export const VAULT: Block = { x0: -1.6, x1: 1.6, z0: -1.15, z1: 1.15 };
+const VAULT_THICK = 0.2;
+const GATE_HALF = 0.9;
+export const vaultWalls: readonly Block[] = [
+  { x0: VAULT.x0, x1: VAULT.x0 + VAULT_THICK, z0: VAULT.z0, z1: VAULT.z1 },
+  { x0: VAULT.x1 - VAULT_THICK, x1: VAULT.x1, z0: VAULT.z0, z1: VAULT.z1 },
+  ...[VAULT.z0, VAULT.z1 - VAULT_THICK].flatMap((z0) => [
+    { x0: VAULT.x0, x1: -GATE_HALF, z0, z1: z0 + VAULT_THICK },
+    { x0: GATE_HALF, x1: VAULT.x1, z0, z1: z0 + VAULT_THICK },
+  ]),
+];
+/** The vault's two gates, on the sides nearest the floor plates' rooms. They open together. */
+export const gates: readonly Block[] = [VAULT.z0, VAULT.z1 - VAULT_THICK].map((z0) => ({ x0: -GATE_HALF, x1: GATE_HALF, z0, z1: z0 + VAULT_THICK }));
+/** The bookcases that fill the secret passages while they're shut. */
+export const bookcases: readonly Block[] = PASSAGES.map(({ x, z }) => ({
+  x0: x - PASSAGE_WIDE / 2, x1: x + PASSAGE_WIDE / 2, z0: z - 0.35, z1: z + 0.35,
+}));
+
+/** What's open just now: the vault, and each secret passage. */
+export interface Openings { vault: boolean; passages: readonly boolean[] }
+export const ALL_SHUT: Openings = { vault: false, passages: [false, false] };
+
+export const inside = (at: Spot, b: Block) => at.x >= b.x0 && at.x <= b.x1 && at.z >= b.z0 && at.z <= b.z1;
+
+/** What's in the way of someone here because it's shut. The gates never stop anyone who's inside the vault, so they can walk out. */
+function shutFor(at: Spot, openings: Openings): Block[] {
+  const shut = bookcases.filter((_, i) => !openings.passages[i]);
+  return openings.vault || inside(at, VAULT) ? shut : [...shut, ...gates];
+}
 
 // --- Rooms and furniture ---
 
@@ -80,6 +119,9 @@ export const rooms: readonly Room[] = ROOMS.flatMap((row, r) => row.map((id, c) 
   id, x0: COLUMNS[c]!, x1: COLUMNS[c + 1]!, z0: ROWS[r]!, z1: ROWS[r + 1]!,
 })));
 
+/** Which room a spot is in. */
+export const roomAt = (at: Spot): RoomId => (rooms.find((r) => inside(at, r)) ?? rooms[4]!).id;
+
 export type FurnitureKind =
   | 'bookcase' | 'diningTable' | 'bathtub' | 'plant' | 'piano' | 'bed' | 'clock' | 'planter' | 'island' | 'counter'
   | 'toyShelf' | 'trainTable';
@@ -92,17 +134,18 @@ export const furniture: readonly Furniture[] = [
   { kind: 'bathtub', x0: 9.5, x1: 11.9, z0: -4.2, z1: -3.05 },
   { kind: 'plant', x0: 11.75, x1: 12.5, z0: -8.5, z1: -7.75 },
   { kind: 'piano', x0: -8.9, x1: -7.1, z0: -0.9, z1: 0.7 },
-  { kind: 'clock', x0: 2.2, x1: 3.1, z0: -2.75, z1: -2.15 },
+  { kind: 'clock', x0: 3.05, x1: 3.95, z0: -2.75, z1: -2.15 },
   { kind: 'bed', x0: 7.1, x1: 8.9, z0: -0.9, z1: 1.3 },
   { kind: 'planter', x0: -11.9, x1: -9.5, z0: 3.05, z1: 4.2 },
   { kind: 'plant', x0: -12.5, x1: -11.75, z0: 7.75, z1: 8.5 },
   { kind: 'island', x0: -1.5, x1: 1.5, z0: 4.8, z1: 5.9 },
-  { kind: 'counter', x0: -4.05, x1: -3.3, z0: 3.05, z1: 4.9 },
+  { kind: 'counter', x0: -4.05, x1: -2.2, z0: 7.75, z1: 8.5 },
   { kind: 'trainTable', x0: 6.1, x1: 8.4, z0: 4.95, z1: 5.6 },
   { kind: 'toyShelf', x0: 11.75, x1: 12.5, z0: 4.6, z1: 8.1 },
 ];
 
-export const blocks: readonly Block[] = [...walls, ...furniture];
+/** Everything that's always solid. */
+export const blocks: readonly Block[] = [...walls, ...vaultWalls, ...furniture];
 
 // --- Front doors ---
 
@@ -140,11 +183,12 @@ export const isHome = (at: Spot, door: Spot) => Math.hypot(at.x - door.x, at.z -
 export const awayFrom = (at: Spot, b: Block) =>
   Math.hypot(at.x - clamp(at.x, b.x0, b.x1), at.z - clamp(at.z, b.z0, b.z1));
 
-/** Moves a circle out of any walls and furniture it's in. */
-export function pushOut(at: Spot, radius = PLAYER_RADIUS): void {
+/** Moves a circle out of any walls and furniture it's in, and out of anything that's shut. */
+export function pushOut(at: Spot, openings: Openings, radius = PLAYER_RADIUS): void {
+  const solid = [...blocks, ...shutFor(at, openings)];
   // Twice, for corners where being pushed out of one thing puts you in another.
   for (let i = 0; i < 2; i++) {
-    for (const b of blocks) {
+    for (const b of solid) {
       const dx = at.x - clamp(at.x, b.x0, b.x1);
       const dz = at.z - clamp(at.z, b.z0, b.z1);
       const far = Math.hypot(dx, dz);
@@ -166,12 +210,12 @@ export function pushOut(at: Spot, radius = PLAYER_RADIUS): void {
 }
 
 /** Slides a circle this far, stopping at walls and furniture. Short steps, so it can't skip through a wall. */
-export function slide(at: Spot, dx: number, dz: number, radius = PLAYER_RADIUS): void {
+export function slide(at: Spot, dx: number, dz: number, openings: Openings, radius = PLAYER_RADIUS): void {
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
   for (let i = 0; i < steps; i++) {
     at.x += dx / steps;
     at.z += dz / steps;
-    pushOut(at, radius);
+    pushOut(at, openings, radius);
   }
 }
 
@@ -184,15 +228,32 @@ const DEEP = Math.round((HALF_Z * 2) / CELL) - 1;
 const cellAt = (i: number): Spot => ({ x: ((i % WIDE) + 1) * CELL - HALF_X, z: (Math.floor(i / WIDE) + 1) * CELL - HALF_Z });
 const cellOf = ({ x, z }: Spot) =>
   clamp(Math.round((x + HALF_X) / CELL) - 1, 0, WIDE - 1) + clamp(Math.round((z + HALF_Z) / CELL) - 1, 0, DEEP - 1) * WIDE;
-const open = Array.from({ length: WIDE * DEEP }, (_, i) => {
-  const at = cellAt(i);
-  return blocks.every((b) => awayFrom(at, b) >= PLAYER_RADIUS - 0.05);
-});
+/** Which squares can be walked on, for each mix of what's open. */
+const floors = new Map<string, boolean[]>();
+function floorWith({ vault, passages }: Openings): boolean[] {
+  const key = [vault, ...passages].join();
+  let open = floors.get(key);
+  if (!open) {
+    const solid = [...blocks, ...(vault ? [] : gates), ...bookcases.filter((_, i) => !passages[i])];
+    open = Array.from({ length: WIDE * DEEP }, (_, i) => solid.every((b) => awayFrom(cellAt(i), b) >= PLAYER_RADIUS - 0.05));
+    floors.set(key, open);
+  }
+  return open;
+}
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
-/** How far it is to walk from a spot to every square, or Infinity where nobody can go. */
-function walksFrom(from: Spot): number[] {
+/** How far it is to walk from one spot to everywhere else, with these things open. */
+export interface Walks {
+  /** Infinity where nobody can go. */
+  to(at: Spot): number;
+  /** The squares to walk through on the way there, first to last, or none if there's no way. */
+  path(at: Spot): Spot[];
+}
+
+export function walksFrom(from: Spot, openings: Openings = ALL_SHUT): Walks {
+  const open = floorWith(openings);
   const far = new Array<number>(WIDE * DEEP).fill(Infinity);
+  const cameFrom = new Int32Array(WIDE * DEEP).fill(-1);
   const start = cellOf(from);
   far[start] = 0;
   let edge = [start];
@@ -205,37 +266,55 @@ function walksFrom(from: Spot): number[] {
         if (c + dc < 0 || c + dc >= WIDE || r + dr < 0 || r + dr >= DEEP) continue;
         const j = i + dc + dr * WIDE;
         // No cutting corners.
-        if (!open[j] || !open[i + dc] || !open[i + dr * WIDE]) continue;
+        if (!open[j] || (dc && dr && !(open[i + dc] && open[i + dr * WIDE]))) continue;
         const walk = far[i]! + Math.hypot(dc, dr) * CELL;
         if (walk >= far[j]! - 1e-9) continue;
         far[j] = walk;
+        cameFrom[j] = i;
         next.add(j);
       }
     }
     edge = [...next];
   }
-  return far;
+  /** The square a spot is in, or the best one beside it if that's right up against something. */
+  const nearest = (at: Spot): number => {
+    const i = cellOf(at);
+    if (far[i]! < Infinity) return i;
+    const beside = STEPS.map(([dc, dr]) => cellOf({ x: cellAt(i).x + dc * CELL, z: cellAt(i).z + dr * CELL }));
+    return beside.reduce((best, j) => (far[j]! < far[best]! ? j : best), i);
+  };
+  return {
+    to: (at) => far[nearest(at)]!,
+    path(at) {
+      const way: Spot[] = [];
+      const end = nearest(at);
+      if (far[end] === Infinity) return way;
+      for (let i = end; i !== start && i >= 0; i = cameFrom[i]!) way.unshift(cellAt(i));
+      return way;
+    },
+  };
 }
 
-const doorWalks = new Map<number, number[]>();
-/** How far it is to walk from front door number `door` to a spot. */
+const doorWalks = new Map<number, Walks>();
+/** How far it is to walk from front door number `door` to a spot, with everything shut. */
 export function walkFrom(door: number, to: Spot): number {
-  let far = doorWalks.get(door);
-  if (!far) doorWalks.set(door, (far = walksFrom(doors[door]!)));
-  return far[cellOf(to)]!;
+  let walks = doorWalks.get(door);
+  if (!walks) doorWalks.set(door, (walks = walksFrom(doors[door]!)));
+  return walks.to(to);
 }
 
-/** Whether there's this much clear floor round a spot. */
+/** Whether there's this much clear floor round a spot, with everything shut. */
 export const isClear = (at: Spot, room: number) =>
-  Math.abs(at.x) <= HALF_X - room && Math.abs(at.z) <= HALF_Z - room && blocks.every((b) => awayFrom(at, b) >= room);
+  Math.abs(at.x) <= HALF_X - room && Math.abs(at.z) <= HALF_Z - room
+  && [...blocks, ...gates, ...bookcases].every((b) => awayFrom(at, b) >= room);
 
-/** Every spot treasure can start at: a grid of the clear floor, away from the front doors. */
+/** Every spot treasure can start at: a grid of the clear floor outside the vault, away from the front doors. */
 export function treasureSpots(fromDoor: number): Spot[] {
   const spots: Spot[] = [];
   for (let x = -Math.floor(HALF_X); x <= HALF_X; x++) {
     for (let z = -Math.floor(HALF_Z); z <= HALF_Z; z++) {
       const at = { x, z };
-      if (isClear(at, 0.7) && doors.every((d) => Math.hypot(d.x - x, d.z - z) >= fromDoor)) spots.push(at);
+      if (isClear(at, 0.7) && !inside(at, VAULT) && doors.every((d) => Math.hypot(d.x - x, d.z - z) >= fromDoor)) spots.push(at);
     }
   }
   return spots;

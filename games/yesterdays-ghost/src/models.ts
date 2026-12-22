@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { awayFrom, blocks, HALF_X, HALF_Z } from './house.ts';
+import { dimmable } from './dark.ts';
+import { awayFrom, blocks, bookcases, gates, HALF_X, HALF_Z } from './house.ts';
 import type { Spot } from './house.ts';
 import type { TreasureView } from './shared.ts';
-import { CARRY_MOST } from './tuning.ts';
+import { BIG_WORTH, CARRY_MOST, VAULT_WORTH } from './tuning.ts';
+import { Heap } from './world.ts';
 
 /** The kids, their ghosts and the treasure, built from simple chunky shapes. People face +z. */
 
@@ -31,19 +33,39 @@ function pivot(parent: THREE.Object3D, ...at: Vec): THREE.Group {
 
 const WHITE = new THREE.Color(0xffffff);
 const paint = (color: THREE.ColorRepresentation, glow = 0) =>
-  new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(glow) });
+  dimmable(new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(glow) }));
+const shine = (color: THREE.ColorRepresentation, opacity: number) =>
+  dimmable(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
 
 // --- Treasure ---
 
 const COIN = 0xffc93d;
 const GEM = 0x4dffd2;
+const RUBY = 0xff3d6e;
 
-/** One piece: a gold coin, or a big glowing gem worth more. */
+/** A crown, as one shape, since everyone has three ready to put on their head. */
+function crownShape(): THREE.BufferGeometry {
+  const heap = new Heap();
+  heap.add(drum, COIN, [0, -0.12, 0], [0.42, 0.2, 0.42]);
+  heap.add(drum, 0x8a1f4a, [0, -0.01, 0], [0.34, 0.06, 0.34]);
+  for (let i = 0; i < 6; i++) {
+    const [x, z] = [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)];
+    heap.add(cone, COIN, [x * 0.35, 0.16, z * 0.35], [0.13, 0.42, 0.13]);
+    heap.add(ball, RUBY, [x * 0.35, 0.4, z * 0.35], [0.075, 0.075, 0.075]);
+    heap.add(ball, RUBY, [x * 0.41, -0.12, z * 0.41], [0.07, 0.07, 0.07]);
+  }
+  return heap.shape();
+}
+const crown = crownShape();
+
+/** One piece: a gold coin, a big glowing gem worth more, or a crown from the vault. */
 function createPiece(worth: number): THREE.Group {
   const group = new THREE.Group();
-  if (worth > 1) {
+  if (worth >= VAULT_WORTH) {
+    group.add(new THREE.Mesh(crown, dimmable(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x8f6a22 }))));
+  } else if (worth > 1) {
     part(group, star, paint(GEM, 0.5), [0, 0, 0], [0.4, 0.5, 0.4]);
-    part(group, star, new THREE.MeshBasicMaterial({ color: GEM, transparent: true, opacity: 0.25, depthWrite: false }), [0, 0, 0], [0.56, 0.68, 0.56]);
+    part(group, star, shine(GEM, 0.25), [0, 0, 0], [0.56, 0.68, 0.56]);
   } else {
     const coin = part(group, drum, paint(COIN, 0.45), [0, 0, 0], [0.27, 0.09, 0.27]);
     coin.rotation.x = Math.PI / 2;
@@ -56,8 +78,9 @@ function createPiece(worth: number): THREE.Group {
 /** Every piece on the floor, bobbing and turning. Pieces that appear pop up. */
 export function createTreasure(scene: THREE.Scene) {
   const shown = new Map<number, { group: THREE.Group; spin: THREE.Group; age: number }>();
-  const glow = new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.22, depthWrite: false });
-  const bigGlow = new THREE.MeshBasicMaterial({ color: GEM, transparent: true, opacity: 0.3, depthWrite: false });
+  const glow = shine(0xffe9a0, 0.22);
+  const bigGlow = shine(GEM, 0.3);
+  const crownGlow = shine(RUBY, 0.3);
   return {
     show(pieces: readonly TreasureView[], dt: number, time: number) {
       const here = new Set(pieces.map(([id]) => id));
@@ -67,7 +90,7 @@ export function createTreasure(scene: THREE.Scene) {
         // The shapes are shared, so only the paint goes.
         group.traverse((node) => {
           const { material } = node as THREE.Mesh;
-          if (material && material !== glow && material !== bigGlow) (material as THREE.Material).dispose();
+          if (material && ![glow, bigGlow, crownGlow].includes(material as THREE.MeshBasicMaterial)) (material as THREE.Material).dispose();
         });
         shown.delete(id);
       }
@@ -76,9 +99,11 @@ export function createTreasure(scene: THREE.Scene) {
         if (!piece) {
           const group = new THREE.Group();
           const spin = createPiece(worth);
+          // Room for a few side by side in the vault.
+          if (worth >= VAULT_WORTH) spin.scale.setScalar(0.8);
           group.add(spin);
-          const size = worth > 1 ? 0.62 : 0.42;
-          part(group, disc, worth > 1 ? bigGlow : glow, [0, 0.06, 0], [size, 1, size]);
+          const size = worth >= VAULT_WORTH ? 0.4 : worth > 1 ? 0.62 : 0.42;
+          part(group, disc, worth >= VAULT_WORTH ? crownGlow : worth > 1 ? bigGlow : glow, [0, 0.06, 0], [size, 1, size]);
           scene.add(group);
           piece = { group, spin, age: 0 };
           shown.set(id, piece);
@@ -103,6 +128,8 @@ export interface Pose {
   dashing: boolean;
   /** Lying knocked down. */
   down: boolean;
+  /** Falling through a trapdoor: from 0, just stepped on it, to 1, out of sight. */
+  fall: number;
   /** Ghosts and dashes can't touch them just now: they're in a bubble. */
   safe: boolean;
   /** What each piece they're carrying is worth. */
@@ -117,13 +144,17 @@ const HAIRS = [0x5a3620, 0x1f1614, 0xc98a3a, 0x15100f, 0xa8482a, 0x2e1c14];
 /** How far a flashlight reaches, and how wide its beam is each side, in radians. */
 const BEAM_LONG = 3.4;
 const BEAM_WIDE = 0.36;
+/** How far down someone goes as they fall through a trapdoor, in meters: out of sight under the floor. */
+const FALL_DEEP = 3;
+
+const stopsLight = [...blocks, ...gates, ...bookcases];
 
 /** How far the light gets before a wall or furniture stops it. */
 function beamLength(from: Spot, yaw: number): number {
   const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
   for (let far = 0.5; far < BEAM_LONG; far += 0.2) {
     const at = { x: from.x + dx * far, z: from.z + dz * far };
-    if (Math.abs(at.x) > HALF_X || Math.abs(at.z) > HALF_Z || blocks.some((b) => awayFrom(at, b) === 0)) return far;
+    if (Math.abs(at.x) > HALF_X || Math.abs(at.z) > HALF_Z || stopsLight.some((b) => awayFrom(at, b) === 0)) return far;
   }
   return BEAM_LONG;
 }
@@ -200,11 +231,10 @@ export function createKid(color: string, look: number) {
   const pile = pivot(group, 0, 1.95, 0);
   const slots = Array.from({ length: CARRY_MOST }, (_, i) => {
     const slot = pivot(pile, 0, i * 0.4, 0);
-    const small = createPiece(1);
-    const big = createPiece(3);
-    big.scale.setScalar(0.7);
-    slot.add(small, big);
-    return { slot, small, big };
+    const pieces = new Map([1, BIG_WORTH, VAULT_WORTH].map((worth) => [worth, createPiece(worth)]));
+    for (const [worth, piece] of pieces) if (worth > 1) piece.scale.setScalar(0.7);
+    slot.add(...pieces.values());
+    return { slot, pieces };
   });
 
   // Stars going round their head while they're down.
@@ -225,7 +255,7 @@ export function createKid(color: string, look: number) {
   let tip = 0;
   return {
     group,
-    pose({ stride, pace, dashing, down, safe, carrying, time }: Pose, dt: number) {
+    pose({ stride, pace, dashing, down, fall, safe, carrying, time }: Pose, dt: number) {
       const swing = Math.sin(stride * 2.8) * pace;
       tip += ((down ? 1 : 0) - tip) * (1 - Math.exp(-18 * dt));
       legs.forEach((leg, i) => { leg.rotation.x = (i ? 1 : -1) * swing * 0.9; });
@@ -237,16 +267,17 @@ export function createKid(color: string, look: number) {
       body.position.y = Math.abs(swing) * 0.05 + tip * 0.25;
       body.rotation.x = (dashing ? 0.5 : 0) - tip * 1.45;
       body.rotation.z = swing * 0.05;
-      beam.visible = !down;
+      group.position.y = -FALL_DEEP * fall * fall;
+      body.rotation.y = fall * 5;
+      beam.visible = !down && fall === 0;
       if (beam.visible) {
         const { rotation, position } = group;
         beam.scale.setScalar(beamLength(position, rotation.y));
       }
       pile.visible = carrying.length > 0;
-      slots.forEach(({ slot, small, big }, i) => {
+      slots.forEach(({ slot, pieces }, i) => {
         slot.visible = i < carrying.length;
-        small.visible = carrying[i] === 1;
-        big.visible = !small.visible;
+        for (const [worth, piece] of pieces) piece.visible = carrying[i] === worth;
         slot.rotation.y = time * 1.5 + i;
         slot.position.x = Math.sin(time * 9 + i) * 0.03 * i * pace;
       });
@@ -284,6 +315,8 @@ export interface GhostPose {
   pace: number;
   dashing: boolean;
   down: boolean;
+  /** As for kids, above. */
+  fall: number;
   /** Could knock someone down just now. Its eyes are open wide and its arms are up; otherwise it dozes. */
   scary: boolean;
   /** From 0, not there at all, to 1. */
@@ -306,13 +339,14 @@ export function createGhost(color: string) {
   let boo = 0;
   return {
     group,
-    pose({ stride, pace, dashing, down, scary, solid, time }: GhostPose, dt: number) {
+    pose({ stride, pace, dashing, down, fall, scary, solid, time }: GhostPose, dt: number) {
       const ease = 1 - Math.exp(-16 * dt);
       tip += ((down ? 1 : 0) - tip) * ease;
       boo += ((scary ? 1 : 0) - boo) * ease;
       const sway = Math.sin(stride * 2.8) * pace;
       body.position.y = 0.05 + Math.abs(sway) * 0.08 + Math.sin(time * 2.4 + stride) * 0.03 + tip * 0.35;
       body.rotation.set((dashing ? 0.5 : pace * 0.14) - tip * 1.45, 0, sway * 0.1);
+      group.position.y = -FALL_DEEP * fall * fall;
       arms.forEach((arm, i) => {
         arm.position.y = 0.72 + boo * 0.26;
         arm.position.z = 0.1 + boo * 0.3;

@@ -334,13 +334,15 @@ which way you throw.
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
 is away from the camera, which never turns. Controller pushes add to the keys and the thumb joystick,
 capped at full speed. A dash goes the way you're moving, or the way you face when you're standing still, and
-each press is one dash, however long it's held. Picking up treasure and scoring it have no button: walk over
-a piece, then walk to your own door.
+each press is one dash, however long it's held. The use button works whatever you're next to, and a label over
+the thing says what it'll do. Picking up treasure, scoring it and holding down a floor plate have no button: walk over
+a piece, walk to your own door, or stand on the plate.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
 | Move | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
 | Dash (the way you’re moving) | Space, or click | ✕ (A) or R2 (RT) | Dash button |
+| Use what you’re next to (a lever, rope, bookcase or light switch) | E | □ (X) | Use button |
 
 ## Input Test 2D
 

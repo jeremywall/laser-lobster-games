@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { dimmable } from './dark.ts';
 import { doors, furniture, HALF_X, HALF_Z, rooms, WALL_THICK, walls } from './house.ts';
 import type { Block, Furniture, FurnitureKind, RoomId, Spot } from './house.ts';
 import { DOOR_REACH } from './tuning.ts';
@@ -23,7 +24,7 @@ const FLOORS: Record<RoomId, readonly [number, number]> = {
 type Vec = readonly [number, number, number];
 
 /** Collects still shapes and draws them all at once, which is much quicker than one by one. */
-class Heap {
+export class Heap {
   private readonly parts: THREE.BufferGeometry[] = [];
 
   add(shape: THREE.BufferGeometry, color: THREE.ColorRepresentation, at: Vec, size: Vec = [1, 1, 1], turn: Vec = [0, 0, 0]) {
@@ -39,24 +40,27 @@ class Heap {
   box(b: Block, y: number, tall: number, color: THREE.ColorRepresentation) {
     this.add(cube, color, [(b.x0 + b.x1) / 2, y + tall / 2, (b.z0 + b.z1) / 2], [b.x1 - b.x0, tall, b.z1 - b.z0]);
   }
-  build(material: THREE.Material): THREE.Mesh {
-    const mesh = new THREE.Mesh(mergeGeometries(this.parts), material);
+  shape(): THREE.BufferGeometry {
+    const shape = mergeGeometries(this.parts);
     for (const part of this.parts) part.dispose();
-    return mesh;
+    return shape;
+  }
+  build(material: THREE.Material): THREE.Mesh {
+    return new THREE.Mesh(this.shape(), material);
   }
 }
 
-const cube = new THREE.BoxGeometry(1, 1, 1);
-const ball = new THREE.SphereGeometry(1, 14, 10);
-const drum = new THREE.CylinderGeometry(1, 1, 1, 16);
-const cone = new THREE.ConeGeometry(1, 1, 10);
+export const cube = new THREE.BoxGeometry(1, 1, 1);
+export const ball = new THREE.SphereGeometry(1, 14, 10);
+export const drum = new THREE.CylinderGeometry(1, 1, 1, 16);
+export const cone = new THREE.ConeGeometry(1, 1, 10);
 
 const inset = (b: Block, by: number): Block => ({ x0: b.x0 + by, x1: b.x1 - by, z0: b.z0 + by, z1: b.z1 - by });
-const around = (x: number, z: number, wide: number, deep = wide): Block => ({ x0: x - wide / 2, x1: x + wide / 2, z0: z - deep / 2, z1: z + deep / 2 });
+export const around = (x: number, z: number, wide: number, deep = wide): Block => ({ x0: x - wide / 2, x1: x + wide / 2, z0: z - deep / 2, z1: z + deep / 2 });
 
-const WOOD = 0x8a5a35;
-const DARK_WOOD = 0x5b3820;
-const BOOKS = [0xc94f4f, 0x4f8fc9, 0xd9b44a, 0x5fa868, 0x9a6cc9, 0xd98a4a];
+export const WOOD = 0x8a5a35;
+export const DARK_WOOD = 0x5b3820;
+export const BOOKS = [0xc94f4f, 0x4f8fc9, 0xd9b44a, 0x5fa868, 0x9a6cc9, 0xd98a4a];
 
 /** How each piece of furniture is drawn inside its box. */
 const FURNISH: Record<FurnitureKind, (heap: Heap, b: Furniture, x: number, z: number) => void> = {
@@ -136,10 +140,10 @@ const FURNISH: Record<FurnitureKind, (heap: Heap, b: Furniture, x: number, z: nu
     heap.add(ball, 0xe0603c, [x + 0.5, 0.92, z + 0.1], [0.17, 0.16, 0.17]);
     heap.add(ball, 0x8fc04a, [x + 0.85, 0.92, z - 0.1], [0.16, 0.16, 0.16]);
   },
-  counter(heap, b, x) {
+  counter(heap, b, _x, z) {
     heap.box(b, 0, 0.7, 0x4f7a8c);
     heap.box(b, 0.7, 0.08, 0xe6dccb);
-    for (const dz of [0.4, 0.85]) heap.add(drum, 0x22262e, [x, 0.79, b.z0 + dz], [0.17, 0.03, 0.17]);
+    for (const dx of [0.4, 0.85]) heap.add(drum, 0x22262e, [b.x0 + dx, 0.79, z], [0.17, 0.03, 0.17]);
   },
   toyShelf(heap, b, x) {
     heap.box(b, 0, 0.6, 0x4a78c4);
@@ -196,7 +200,7 @@ export interface DoorOwner { door: number; color: string; mine: boolean }
 
 export function createWorld(scene: THREE.Scene) {
   scene.background = new THREE.Color(0x0d1230);
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const material = dimmable(new THREE.MeshLambertMaterial({ vertexColors: true }));
 
   // --- The house ---
 

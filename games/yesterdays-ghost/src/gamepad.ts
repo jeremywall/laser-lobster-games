@@ -4,9 +4,10 @@
  * - Left stick moves; how far you push sets the speed.
  * - The d-pad moves too, at full speed in eight directions.
  * - ✕ or R2 dashes.
+ * - □ uses whatever you're next to.
  *
- * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A and
- * R2 is RT.
+ * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A, Square
+ * is X and R2 is RT.
  *
  * Everything here works on plain numbers, so the tests can run it without a browser.
  */
@@ -25,6 +26,8 @@ export const BUTTON = {
 
 /** The buttons that dash. */
 export const DASH_BUTTONS: readonly number[] = [BUTTON.cross, BUTTON.r2];
+/** The one that uses whatever you're next to. */
+export const USE_BUTTONS: readonly number[] = [BUTTON.square];
 
 /** The parts of the browser's Gamepad we read. */
 export interface PadLike {
@@ -81,9 +84,9 @@ export function readPads(pads: readonly (PadLike | null | undefined)[]): PadStat
   return { move: cap([mx + 0, my + 0]), down };
 }
 
-/** Whether a dash button went down since last time. Holding it doesn't dash again. */
-export function newDash(before: ReadonlySet<number>, now: ReadonlySet<number>): boolean {
-  return DASH_BUTTONS.some((button) => now.has(button) && !before.has(button));
+/** Whether one of these buttons went down since last time. Holding it doesn't count again. */
+export function newPress(buttons: readonly number[], before: ReadonlySet<number>, now: ReadonlySet<number>): boolean {
+  return buttons.some((button) => now.has(button) && !before.has(button));
 }
 
 /** Whether a pad is being touched at all. */

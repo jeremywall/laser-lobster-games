@@ -1,12 +1,13 @@
 import { doorsFor, treasureSpots, walkFrom } from './house.ts';
 import type { Spot } from './house.ts';
-import { BIG_PIECES, BIG_WORTH, PIECE_FROM_DOOR, PIECE_GAP, SMALL_PIECES, SMALL_WORTH } from './tuning.ts';
+import { crownSpots, isTaken } from './things.ts';
+import { BIG_PIECES, BIG_WORTH, PIECE_FROM_DOOR, PIECE_GAP, SMALL_PIECES, SMALL_WORTH, VAULT_PIECES, VAULT_WORTH } from './tuning.ts';
 
 /** Choosing where each round's treasure starts. */
 
 export interface Placed extends Spot { worth: number }
 
-const spots = treasureSpots(PIECE_FROM_DOOR);
+const spots = treasureSpots(PIECE_FROM_DOOR).filter((s) => !isTaken(s));
 /** How many random layouts to pick the fairest from. */
 const TRIES = 300;
 /** The big pieces are among this much of the round's pieces that are furthest from the doors. */
@@ -42,8 +43,12 @@ function shuffled<T>(list: readonly T[], random: () => number): T[] {
   return list.map(() => left.splice(Math.floor(random() * left.length), 1)[0]!);
 }
 
+/** The crowns in the vault, the same every round. */
+export const crownsFor = (players: number): Placed[] =>
+  crownSpots(Math.ceil(VAULT_PIECES.base + VAULT_PIECES.each * players)).map((s) => ({ ...s, worth: VAULT_WORTH }));
+
 /**
- * This round's treasure. The first round uses the half of the house nearest the doors, and the last round
+ * This round's treasure outside the vault. The first round uses the half of the house nearest the doors, and the last round
  * leaves out the nearest part (HARDEST). The big pieces are among the furthest of each round's.
  */
 export function placeTreasure(players: number, round: number, rounds: number, random: () => number): Placed[] {

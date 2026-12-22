@@ -1,4 +1,5 @@
 import { angleTo } from './house.ts';
+import type { Openings } from './house.ts';
 import { step } from './physics.ts';
 import type { Body } from './physics.ts';
 import type { PlayerView } from './shared.ts';
@@ -21,8 +22,8 @@ export class Self {
     this.body = { x: view.x, z: view.z, yaw: view.yaw };
   }
 
-  step(move: readonly [number, number], dt: number, now: number, speed: number): void {
-    step(this.body, move[0], move[1], dt, speed);
+  step(move: readonly [number, number], dt: number, now: number, speed: number, openings: Openings): void {
+    step(this.body, move[0], move[1], dt, speed, openings);
     this.past.push({ at: now, ...this.body });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
   }
