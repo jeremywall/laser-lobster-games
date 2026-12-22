@@ -1,12 +1,11 @@
 # Shadow Tag
 
-Tag, but you tag people by **stomping on their shadow**. Everyone hunts at once, in a sunny park. The
-sun crosses the sky during each round, so shadows start long, shrink at noon, then stretch out again at
-sunset, swinging round as they go.
+Tag, but you tag people by **stomping on their shadow**. Everyone hunts at once, somewhere sunny: a
+park, a beach or a town square. The sun crosses the sky during each round, so shadows start long, shrink at
+noon, then stretch out again at sunset, swinging round as they go.
 
-The plan is issue #375, built in three stages. **Stage 1** (#376) was the core game in one playground, and
-**stage 2** (#377) added bots and power-ups. Both are described here. Stage 3 (#378) adds more places, sounds
-and polish.
+The plan is issue #375, built in three stages, all described here: the core game in one playground (#376), bots
+and power-ups (#377), and more places, clouds, music and polish (#378).
 
 2 to 8 players, and bots can be any of them, so one person can play. In the game browser it's tagged Party and Action (`src/manifest.ts`). It's 3D, seen from above. Its controls, `gamepad.ts`,
 server loop and the way it hides lag are copied from [Statue Sneak](../statue-sneak/DESIGN.md) (games
@@ -20,11 +19,12 @@ details panel, and it's beside the game's name at the top while playing.
 
 ## A game
 
-Three rounds. Each is one whole day:
+Three rounds, each in a different place: the park, the beach and the town square, in a random order. Each is one
+whole day:
 
 | Phase | How long | What happens |
 |---|---|---|
-| `ready` | 4 s (8 s before the first round) | "Round 2 of 3". Sunrise. Everyone stands at their starting spot and can't move yet. The last 3 seconds tick. |
+| `ready` | 4 s (8 s before the first round) | "Round 2 of 3" and the place's name. Sunrise. Everyone stands at their starting spot and can't move yet. The last 3 seconds tick. |
 | `play` | 90 s | The day, from sunrise to sunset. The last 5 seconds tick. |
 | `scores` | 6 s | "The sun has set!", with everyone's points and this round's in green. |
 
@@ -47,19 +47,20 @@ move round one each round, so nobody keeps the same one.
   players can stomp each other and both score, and two can score on the same shadow. All shadows point the
   same way, so to stomp each other two players have to be side by side, almost touching.
 - **Right up against someone** you're always on their shadow, whichever side you're on. So nobody is out
-  of reach, even at the edge of the park with the rest of their shadow outside it.
+  of reach, even at the edge with the rest of their shadow outside it.
 
 ### The sun
 
 - It rises on the left (shadows point right), passes over the far side at noon (shadows point toward the
   camera) and sets on the right (shadows point left). It moves smoothly the whole time.
 - A shadow is 2.5 times as long as its owner is tall at sunrise and sunset (4.75 m), and 0.75 times at
-  noon (1.4 m), so there's always something to stomp and it never crosses the whole park.
-- The light turns from orange to white to a deeper orange.
+  noon (1.4 m), so there's always something to stomp and it never crosses the whole place.
+- The light goes from rosy at sunrise to gold, white at noon, gold again, and then orange and purple at sunset
+  (`sky.ts`).
 
 ### Shade
 
-- **Trees, the playhouse and the wall cast shade**, which moves with the sun. Standing in it (it goes by
+- **Trees, parasols and buildings cast shade**, which moves with the sun. Standing in it (it goes by
   the middle of where you stand) hides your shadow, so it can't be stomped.
 - **For 3 seconds.** Then your shadow **glows yellow** whenever you're in the shade, and can be
   stomped there too.
@@ -67,9 +68,21 @@ move round one each round, so nobody keeps the same one.
   doesn't count. If you leave the shade before it's used up, it comes back bit by bit at the same rate.
 - Everyone starts each round with all 3 seconds.
 
+### Clouds
+
+Twice a round a cloud drifts over and hides **every** shadow for 4 seconds:
+
+- **The warning** is 3 seconds long: a whoosh, a countdown in the help line, the cloud drifting in from the left,
+  and a little one sliding toward the sun at the top of the screen.
+- **While it covers the sun** nobody has a shadow, so no stomp can score, and the light goes gray. Shade time
+  stands still: it isn't used up, and it doesn't come back either. Power-ups carry on.
+- **When:** at a random moment from 18 to 30 s into the round, and again from 50 to 64 s. The last 20 seconds
+  are always clear.
+- As with any shadow, a stomp counts if the shadow was still there on the stomper's own screen.
+
 ### Power-ups
 
-Three kinds appear around the park, one at a time. Walk into one (within 0.9 m of its middle) to take it, and
+Three kinds appear around the place, one at a time. Walk into one (within 0.9 m of its middle) to take it, and
 it works at once, for 6 seconds. If two people get there together, the nearer one gets it.
 
 | Power-up | What it does |
@@ -89,10 +102,13 @@ it works at once, for 6 seconds. If two people get there together, the nearer on
 
 Their points go with them. When only one player is left, the game ends and they win.
 
-### Test option: Time of day
+### Test options
 
-Where test tools are on (beta), the host can pick **Time of day** in the 🧪 Test options panel, to try
-each kind of shadow without waiting:
+Where test tools are on (beta), the host can pick these in the 🧪 Test options panel.
+
+**Place** is **A new one each round** (default), or always the park, the beach or the town square.
+
+**Time of day** tries each kind of shadow without waiting:
 
 | Choice | Where the sun is |
 |---|---|
@@ -101,7 +117,7 @@ each kind of shadow without waiting:
 | **Stuck at noon** | Shortest shadows, pointing toward the camera |
 | **Stuck at sunset** | Longest shadows, pointing left |
 
-The clock and everything else stay the same.
+The clock, the clouds and everything else stay the same.
 
 ## Bots
 
@@ -109,12 +125,14 @@ Each bot (`bot.ts`) plays by the same rules as people, using the same controls. 
 where to go:
 
 - **Chasing:** it heads for the nearest shadow and sticks with it, going round buildings that are in the way.
+  When a rival's shadow falls on a building, it goes right up beside them instead.
   Shadows that are hidden or can't be stomped yet count as further away. Once it's on one it stomps, a moment
   later.
 - **Keeping its shadow safe:** of all the ways it could step, it picks one that gets it nearer without
   bringing its own shadow near a rival, so it circles round to keep its shadow turned away from them.
 - **Shade:** with someone after its shadow, it sometimes runs for nearby shade, hides for 0.6 to 1.8 s and comes
   out again before its shade time is gone. With its shade time used up, it prefers the sun.
+- **Clouds:** with no shadows about, it stops stomping and stops worrying about its own.
 - **Power-ups:** it fancies about 6 in 10 of them, and leaves one if two others are nearer or it's almost on a
   shadow.
 
@@ -123,23 +141,35 @@ where to go:
 times in 10 it gets carried away for a few seconds and forgets its own shadow. In simulated rounds a bot
 scores about 10 a round and misses a bit over half its stomps.
 
-## The park
+## The places
 
-26 m by 19 m (`park.ts`), with a low hedge round it. Four trees, a playhouse and a brick wall are solid.
-The path, sandbox and flowers are flat, and only for looks. The playhouse backs onto the far edge, so
-nobody can hide behind it. A tree's leaves turn see-through when anyone is behind them.
+All three are 26 m by 19 m, and share one camera (`places.ts` says what stands where, and `scenery.ts` draws it).
+Each has its own starting spots, all in the sun at sunrise, and nine power-up spots. Shade covers about 13% to 27%
+of the ground, depending on the place and the time.
+
+| Place | What casts shade | Just for looks |
+|---|---|---|
+| **The park** | Four trees, a playhouse and a brick wall | Path, sandbox, flowers, and a low hedge round it |
+| **The beach** | Five parasols, a palm, the lifeguards' hut and a sandcastle | Towels, shells, a rope round it, and the sea along the far side with waves rolling in |
+| **The town square** | A clock tower in the middle, a bakery, two market stalls and three trees | Paving, flowers, and street lamps round it |
+
+- **The clock tower** is a sundial: its long shade sweeps over the hours marked on the paving. Its clock tells the
+  time of day too, from 6 at sunrise to 6 at sunset.
+- **Lamps and windows** light up toward sunset, and a little under a cloud.
+- **The playhouse and bakery** back onto the far edge, so nobody can hide behind them. The hut backs onto the left one.
+- **Anything in front of someone turns see-through:** leaves, parasols and buildings.
 
 ## What you can see
 
 Everyone sees everything (`Match.view()`): there are no secrets.
 
 - **The camera** (`view.ts`) is high above, tilted, and never moves during play. It's placed to fit the
-  whole park between the scores and the controls. **On a tall screen**, such as a phone held upright, it
-  looks from the park's right-hand side instead, so the park's long way runs up the screen and everyone
+  whole place between the scores and the controls. **On a tall screen**, such as a phone held upright, it
+  looks from the right-hand side instead, so the long way runs up the screen and everyone
   is drawn bigger. Shadows then point down the screen at sunrise and up at sunset. Moving is always as
   you see it on your own screen.
 - **Your own shadow** has an outline in your color.
-- **Shadows:** dark normally, gone when shade hides them, yellow and pulsing with an outline when they
+- **Shadows:** dark normally, gone when shade or a cloud hides them, yellow and pulsing with an outline when they
   glow, and faded when they can't be stomped.
 - **Shade time:** "Hidden" and a bar over your own head while you're in the shade, then "Glowing!", or
   "No shade" in the sun until it's back. The box at the bottom left always shows the seconds left.
@@ -151,7 +181,8 @@ Everyone sees everything (`Match.view()`): there are no secrets.
   and says who has stretched your shadow.
 - **The stomp wait** drains down the Stomp button.
 - **The top:** a chip for each player with their score (the best is ringed in gold, with 🗣️ while they talk
-  in voice chat), the time left, and a small sun crossing the sky.
+  in voice chat), the time left, and a small sun crossing
+  a sky that changes color with the day.
 - **A stomp** puffs a white ring, or a big gold one and a "+1" if it hit. Someone who stumbles sees stars.
 
 ## Controls
@@ -168,13 +199,18 @@ Keep that list the same as this game's section of `docs/CONTROLS.md`.
   thumb joystick, capped at full speed, and several controllers add up the same way. Browsers only offer
   controllers on https or localhost.
 - **Help text** at the bottom says what to do for the first 14 s, naming the controller's buttons once one is
-  used. It comes back when your shade time runs out, and while a power-up is helping or hurting you.
+  used. It comes back when your shade time runs out, while a power-up is helping or hurting
+  you, and for a cloud.
 - **Power-ups** have no button: walk into one to use it.
 - **M and T** are left free for voice chat.
 
 ## Sounds
 
-`cues.ts` compares one state with the next to work out what happened. All of them are made by
+**The music** (`music.ts`) is a cheerful plucked tune over an oom-pah bass. It starts at an easy pace at sunrise and
+speeds up all day, most of all toward sunset, and stops for the scores. **Birds** chirp in the morning, and
+**crickets** start up in the last quarter of the day and carry on through the scores.
+
+For the rest, `cues.ts` compares one state with the next to work out what happened. They're made by
 `@lobster/game-sdk/synth` in `sounds.ts`:
 
 - **A stomp:** a thud when you land, and a quieter one for anyone else.
@@ -183,6 +219,8 @@ Keep that list the same as this game's section of `docs/CONTROLS.md`.
 - **Shade:** three quick beeps with 1 s left, a falling buzz when it runs out, and a soft rise when it's back.
 - **Power-ups:** two soft notes when one appears, a quick run up when you take one, a faint one when someone else
   does, a rising swoop when a rival's Stretch grows your shadow, and two notes down when yours wears off.
+- **Clouds:** a rising whoosh and two notes for the warning, a falling one as it covers the sun, and a quick run up
+  when the sun is back.
 - **The win jingle** if you win, and a flatter tune otherwise and at the end of each round.
 - **The countdown:** ticks through the last 3 seconds of `ready` and 5 of `play`, and a longer note to start.
 
@@ -205,6 +243,8 @@ The rules' numbers are all in `src/tuning.ts`:
 | `SHADOW_RADIUS` | 0.6 m, half a shadow's width |
 | `STUCK` | 0.15 / 0.5 / 1 of the day, for the test option's morning, noon and sunset |
 | `SHADE_SECONDS` / `SUN_SECONDS` / `SHADE_WARNING` | 3 / 3 / 1 s |
+| `CLOUD_TIMES` | One cloud from 18 to 30 s into the round, and one from 50 to 64 s |
+| `CLOUD_WARNING` / `CLOUD_LASTS` | 3 / 4 s |
 | `POWER_SECONDS` | 6 s each for umbrella, stretch and shoes |
 | `FIRST_POWER` / `POWER_GAP` | 6 s into the round / 8 to 12 s after one is taken. Keep the gap at least as long as the longest `POWER_SECONDS`, so only one is ever at work |
 | `POWER_CLEAR` / `POWER_REACH` | 4 / 0.9 m |
@@ -225,8 +265,10 @@ The bots' numbers are at the top of `src/bot.ts`:
 | `SUN_WORTH` | With no shade time, goes 1 m out of its way for sun |
 | `FANCIES` / `POWER_QUEUE` / `PREY_CLOSE` | 0.6 of power-ups / not if 2 others are nearer / not with a shadow within 1.2 m |
 
-Where things stand (and where power-ups can appear) and how big they are is in `park.ts`. How things look is beside the code that draws
-them: the darkness of shadows and the outline's width in `world.ts`, and the camera's tilt in `view.ts`.
+Where things stand (and where people start and power-ups can appear) and how big they are is in `places.ts`. How
+things look is beside the code that draws them: the darkness of shadows, the outline's width and how see-through a
+cloud is in `world.ts`, the day's colors in `sky.ts`, the places in `scenery.ts`, and the camera's tilt in `view.ts`.
+The music's volume and pace (`SLOW` and `FAST`, 208 to 352 half beats a minute) are at the top of `music.ts`.
 
 ## How it's built
 
@@ -237,9 +279,13 @@ them: the darkness of shadows and the outline's width in `world.ts`, and the cam
   hiding a shadow, running out and coming back, the rounds, scoring, ties and people leaving.
 - **Shadows** are in `sun.ts`, shared by the server and the browser. `sunAt` says which way shadows point
   and how long they are. A player's shadow is a line with round ends, a tree's shade is two of them (trunk
-  and leaves), and a building's is the outline round its corners and where the sun throws them.
-  `test/park.test.ts` checks their direction and length, that the drawn edge is the edge the rules use,
-  and that nobody can get stuck in the park.
+  and leaves; a parasol is the same, with a pole and a top), and a building's is the outline round its corners and where the sun throws them.
+  `test/places.test.ts` checks their direction and length, that the drawn edge is the edge the rules use,
+  and that every place has sun, shade and clear starting spots, and nowhere to get stuck.
+- **The place** is in each state (`place`), and `Match` picks the order when the game starts.
+- **Clouds** are timed at the start of each round (`Match.clouds`). Each state says how long until one covers the sun
+  and until it's gone (`cloud`). Under one, everyone counts as hidden. `test/cloud.test.ts` checks the warning, the
+  stomps, the shade time and the places' order.
 - **Power-ups** are in `Match.usePowers`. Each player's state says what they're using (`power`) and how far a
   rival's Stretch has grown their shadow (`grown`, 0 to 1). `playerShadow` takes `grown`, so a stretched shadow is
   drawn just as it's judged. `test/power.test.ts` checks each one starting and ending, and when and where they appear.
@@ -262,6 +308,10 @@ them: the darkness of shadows and the outline's width in `world.ts`, and the cam
 - **Drawing:** three.js, without its own shadows. Every shadow is a flat shape on the ground (`Patch` in
   `world.ts`) made from the same outlines as the rules use. Shade is drawn with a stencil, so where two
   shades overlap it's no darker. Players are built from simple shapes (`models.ts`).
+- **The places** are all built when the game opens, and only one shows at a time, so a new round doesn't stutter.
+- **The cloud** is drawn see-through in two passes, so it's no thicker where its puffs overlap.
+- **The music** lines up its notes a moment ahead, and its pace, birds and crickets come from the time of day
+  (`test/day.test.ts`).
 - **Controls:** `controls.ts` (keys, mouse, touch) and `gamepad.ts` (controllers). `test/gamepad.test.ts`
   checks the controller.
 - **Slow devices:** Chromebooks and 2-core devices start with fewer pixels and no edge smoothing, and any
@@ -269,12 +319,11 @@ them: the darkness of shadows and the outline's width in `world.ts`, and the cam
 
 ## Known issues
 
-- **Not play-tested yet** by people: the walking speed, shadow lengths, park size, stomp wait, shade time,
-  power-ups and the bots' skill are first guesses.
+- **Not play-tested yet** by people: the walking speed, shadow lengths, the places' size and layout, stomp
+  wait, shade time, clouds, power-ups and the bots' skill are first guesses. Nobody has listened to the music yet.
 - **Someone brand new may lose badly to bots:** in a test game, random key presses scored 11 to the bots' 26 to 28.
   `PACE`, `PRESS` and `FORGETS` in `bot.ts` make them easier.
-- **Standing at the edge** on the side shadows point to keeps most of your shadow outside the park, so
+- **Standing at the edge** on the side shadows point to keeps most of your shadow outside, so
   rivals have to come right up to you to stomp it.
 - **Being stomped can feel late** on a slow connection: the stomper's screen decides, so you may have just
   walked clear, or into the shade, on yours.
-- **Behind the wall** on a phone held upright, a player standing close is partly hidden.

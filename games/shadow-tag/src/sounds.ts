@@ -38,6 +38,16 @@ export function createSounds(audio: GameAudio) {
     powerFar: () => tune([523, 659], 0.08, 0.1),
     stretched: () => tone({ wave: 'sine', from: 180, to: 520, lasts: 0.5, volume: 0.24 }),
     powerEnd: () => tune([784, 587], 0.1, 0.16),
+    // A cloud on its way, a hush as it covers the sun, and the sun coming back.
+    cloudComing() {
+      noise(300, 900, 1.6, 0.3);
+      tune([659, 523], 0.16, 0.16, 'sine');
+    },
+    cloudOver() {
+      noise(900, 250, 0.9, 0.25);
+      tone({ wave: 'sine', from: 392, to: 196, lasts: 0.6, volume: 0.2 });
+    },
+    cloudGone: () => tune([523, 659, 988], 0.07, 0.18),
     win: () => tune([523, 659, 784, 1047, 784, 1047], 0.13, 0.32),
     finish: () => tune([392, 440, 523], 0.17, 0.26),
   };

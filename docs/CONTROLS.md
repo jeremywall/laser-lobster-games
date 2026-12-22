@@ -290,6 +290,8 @@ Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. M
 is away from the camera, which never turns. Controller pushes add to the keys and the thumb joystick,
 capped at full speed. A stomp comes down right where you're standing, and each press is one stomp,
 however long it's held. Power-ups have no button: walk into one and it works at once.
+The controls are the same in all three places. While a cloud hides every shadow you can still stomp, but
+there's nothing to land on.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|

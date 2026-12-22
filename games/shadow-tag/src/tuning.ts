@@ -34,7 +34,7 @@ export const EARLY_PRESS = 0.15;
 /**
  * A stomp counts on any shadow that comes this close to the middle of where you land. With SHADOW_RADIUS
  * it adds up to more than two PLAYER_RADIUS, so right up against someone you're always on their shadow,
- * even if the rest of it falls outside the park. That's also the only way two people can stomp each
+ * even if the rest of it falls outside the edge. That's also the only way two people can stomp each
  * other, since all shadows point the same way.
  */
 export const FOOT_REACH = 0.5;
