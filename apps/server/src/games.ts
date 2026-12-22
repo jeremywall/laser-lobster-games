@@ -18,6 +18,7 @@ import { game as bonkGolf } from '@lobster/bonk-golf/server';
 import { game as dinerRush } from '@lobster/diner-rush/server';
 import { game as bonkBilliards } from '@lobster/bonk-billiards/server';
 import { game as statueSneak } from '@lobster/statue-sneak/server';
+import { game as shadowTag } from '@lobster/shadow-tag/server';
 
 /** Add new games here and in apps/web/src/games.ts. */
-export const games: ServerGame[] = [statueSneak, dodgeball, bonkBilliards, dinerRush, bonkGolf, basketball, inputTest3d, inputTest, icebergSumo, paintParty, roadRascals, turdToss, bonkRoyaleX, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];
+export const games: ServerGame[] = [shadowTag, statueSneak, dodgeball, bonkBilliards, dinerRush, bonkGolf, basketball, inputTest3d, inputTest, icebergSumo, paintParty, roadRascals, turdToss, bonkRoyaleX, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];
