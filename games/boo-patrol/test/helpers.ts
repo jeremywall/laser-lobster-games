@@ -1,5 +1,5 @@
 import type { Bot } from '../src/bot.ts';
-import { angleTo, hides, middle, van, wallBetween } from '../src/hotel.ts';
+import { angleTo, middle, van } from '../src/hotel.ts';
 import type { Match, Person, Trap } from '../src/match.ts';
 import { isOut } from '../src/ghosts.ts';
 import type { Ghost } from '../src/ghosts.ts';
@@ -53,7 +53,7 @@ export class Kid {
     if (!p || m.phase !== 'play') return;
     const trap = m.traps[this.team]!;
     const carried = m.carriedBy(p);
-    const friend = m.players.find((o) => o !== p && m.isSlimed(o) && Math.hypot(o.x - p.x, o.z - p.z) < 2.2);
+    const friend = m.players.find((o) => o !== p && (m.isSlimed(o) || o.possessed !== null) && Math.hypot(o.x - p.x, o.z - p.z) < 2.2);
     if (friend && !carried) this.use(m, p.aim);
 
     if (carried && carried.ghosts.length > 0) return this.go(m, p, { x: van.x1 + 1, z: (van.z0 + van.z1) / 2 }, 1.2, () => this.use(m, p.aim));
@@ -69,7 +69,7 @@ export class Kid {
       this.foundAt = m.now + (ghost.mode === 'hidden' ? this.pace.search : 0);
     }
     if (ghost.mode === 'hidden' && m.now < this.foundAt) return this.stay(m, p);
-    const at = ghost.mode === 'hidden' ? middle(hides[ghost.hide]!) : ghost;
+    const at = ghost.mode === 'hidden' ? middle(m.floor.places[ghost.hide]!) : ghost;
     if (carried) {
       // Close enough, with a clear run: slide it that way.
       return this.go(m, p, at, 5.5, () => {
@@ -78,7 +78,7 @@ export class Kid {
         if (left < 0.2) this.use(m, this.aim);
       }, true);
     }
-    const placed = !trap.home && trap.carrier === null && Math.hypot(trap.x - at.x, trap.z - at.z) < 9 && !wallBetween(trap.x, trap.z, at.x, at.z);
+    const placed = !trap.home && trap.carrier === null && Math.hypot(trap.x - at.x, trap.z - at.z) < 9 && !m.floor.wallBetween(trap.x, trap.z, at.x, at.z);
     if (this.leads && trap.carrier === null && p.lock === null) {
       if (trap.state === 'closed' && (trap.home || !placed || Math.hypot(trap.x - p.x, trap.z - p.z) < 6)) {
         return this.go(m, p, trap, 1.4, () => this.use(m, p.aim));
@@ -126,12 +126,12 @@ export class Kid {
 
   /** Walks to within `reach` of somewhere (and in sight of it, with `see`), then does `then`. */
   private go(m: Match, p: Person, to: { x: number; z: number }, reach: number, then: () => void, see = false): void {
-    if (Math.hypot(to.x - p.x, to.z - p.z) <= reach && (!see || !wallBetween(p.x, p.z, to.x, to.z))) {
+    if (Math.hypot(to.x - p.x, to.z - p.z) <= reach && (!see || !m.floor.wallBetween(p.x, p.z, to.x, to.z))) {
       m.steer(this.id, 0, 0, p.aim, false, 0);
       then();
       return;
     }
-    const angle = this.way.toward(p, to);
+    const angle = this.way.toward(m.floor, p, to);
     this.turn(p, angle);
     m.steer(this.id, Math.sin(angle) * this.pace.walk, Math.cos(angle) * this.pace.walk, this.aim, false, 0);
   }

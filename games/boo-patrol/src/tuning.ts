@@ -9,10 +9,31 @@ export const TICK_MS = 50;
 
 export type Difficulty = 'normal' | 'easy';
 type ByCrew = [number, number, number, number];
-/** How many ghosts there are in each round, for a crew of 1, 2, 3 and 4. */
+/** How many ghosts there are on each floor, for a crew of 1, 2, 3 and 4. A splitter counts as the three it bursts into. */
 export const GHOSTS: Record<Difficulty, [ByCrew, ByCrew]> = {
   normal: [[4, 7, 8, 9], [5, 9, 10, 11]],
   easy: [[3, 5, 6, 7], [4, 6, 7, 8]],
+};
+/**
+ * What kinds of ghost there are. `basic` is the one the first floor is full of, and `little` is what a
+ * splitter bursts into.
+ */
+export type GhostKind = 'basic' | 'thrower' | 'pretender' | 'possessor' | 'splitter' | 'little';
+type KindsByCrew = [GhostKind[], GhostKind[], GhostKind[], GhostKind[]];
+/** Which of each floor's ghosts aren't basic ones. A possessor or a splitter would be no fun with nobody there to help. */
+export const SPECIALS: Record<Difficulty, [KindsByCrew, KindsByCrew]> = {
+  normal: [[[], [], [], []], [
+    ['thrower', 'pretender'],
+    ['thrower', 'pretender', 'possessor', 'splitter'],
+    ['thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
+    ['thrower', 'thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
+  ]],
+  easy: [[[], [], [], []], [
+    ['thrower', 'pretender'],
+    ['thrower', 'pretender', 'possessor', 'splitter'],
+    ['thrower', 'pretender', 'possessor', 'splitter'],
+    ['thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
+  ]],
 };
 /** How fast the fright meter (0 to 100) rises while any ghost is loose, a second. */
 export const FRIGHT_RATE: Record<Difficulty, number> = { normal: 0.55, easy: 0.38 };
@@ -25,7 +46,7 @@ export const SWOOP_WARNING: Record<Difficulty, number> = { normal: 1.2, easy: 1.
 
 /** The crew by the van, told how many ghosts there are. */
 export const READY_SECONDS = 6;
-/** How many rounds a game has. Until there's a second floor, they're all on the same one. */
+/** How many rounds a game has: one on each floor. */
 export const ROUNDS = GHOSTS.normal.length;
 /** After losing a round, before the crew's one more try. */
 export const LOST_SECONDS = 7;
@@ -116,6 +137,52 @@ export const SLIME_SECONDS = 8;
 export const SLIME_SAFE = 4;
 /** How close a teammate stands to blow slime off with the hair dryer. */
 export const CLEAN_REACH = 2.4;
+
+// --- The food thrower ---
+
+/** How long it takes to help itself in the kitchen, and how much it comes away with. */
+export const LOAD_SECONDS = 1.6;
+export const ARMFUL = 4;
+/** It winds up this long before each throw, and throws again after somewhere between these. */
+export const THROW_WARNING: Record<Difficulty, number> = { normal: 0.8, easy: 1.1 };
+export const THROW_EVERY: [number, number] = [1.6, 3];
+export const THROW_SIGHT = 9;
+export const FOOD_SPEED = 9;
+/** Food lands after this long if it hasn't hit anything. */
+export const FOOD_SECONDS = 1.3;
+export const FOOD_HIT = 0.75;
+/** A plate that hits you knocks you back this fast, and makes you let go of your ghost. */
+export const PLATE_BUMP = 4.5;
+/** What each thrown plate takes out of the pay, and adds to the fright meter. They all break. */
+export const PLATE = { cost: 5, scare: 0.4 };
+
+// --- The pretender ---
+
+/** How many real lamps, chairs and plants stand about, on a floor that has them. */
+export const PROPS = 7;
+/** It won't settle this close to anyone. */
+export const SETTLE_AWAY = 4;
+
+// --- The possessor ---
+
+/** How long it stays in someone, if nobody blows it out. */
+export const POSSESS_SECONDS = 8;
+/** Nobody is possessed again for this long afterward. */
+export const POSSESS_SAFE = 10;
+/** Blown out with the hair dryer, it's this tired already, from 0 to 1. */
+export const BLOWN_TIRED = 0.5;
+
+// --- The splitter ---
+
+/** Two beams burst it in this long. One does nothing but slow it down. */
+export const BURST_SECONDS = 4;
+/** It bursts at once if it's held this close to an open trap. */
+export const BURST_REACH = 2;
+export const LITTLE_ONES = 3;
+/** How fast each kind moves by itself, as a share of a basic ghost's speed. */
+export const KIND_SPEED: Record<GhostKind, number> = { basic: 1, thrower: 1.1, pretender: 1.1, possessor: 1.05, splitter: 0.75, little: 1.3 };
+/** The little ones tire this many times faster. */
+export const LITTLE_TIRES = 2;
 
 // --- Crossed beams ---
 

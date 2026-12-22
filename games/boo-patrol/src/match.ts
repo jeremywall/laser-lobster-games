@@ -1,15 +1,15 @@
-import { flee, grabbed, haunt, hideIn, isLoose, isOut, nearestFragile, newGhost, sendRaider, slipAway } from './ghosts.ts';
+import { flee, grabbed, haunt, hideIn, isLoose, isOut, isPretending, kindsFor, nearestFragile, newGhost, sendRaider, slipAway } from './ghosts.ts';
 import type { Ghost } from './ghosts.ts';
-import {
-  angleTo, clamp, crossing, fragiles, hides, middle, pushOut, RADIUS, roomAt, shine, starts, trapHomes, wallBetween,
-} from './hotel.ts';
+import { floorOf } from './floors.ts';
+import { angleTo, BACK, clamp, crossing, middle, PROP_KINDS, RADIUS, ROAD, starts, trapHomes, WIDE } from './hotel.ts';
+import type { Floor, Prop } from './hotel.ts';
 import { speedOf, stepWalk } from './physics.ts';
-import type { BeamView, GhostMood, Pay, Phase, State, TrapState } from './shared.ts';
+import type { BeamView, GhostMood, Pay, Phase, PropView, State, TrapState } from './shared.ts';
 import {
-  BANK_RELIEF, BEAM_RANGE, BLAST_DRAG, BLAST_REACH, BLAST_SPEED, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, COOLER_BEAMS,
-  CROSS_CALM, CROSS_SECONDS, DOUBLE_TRAPS, FLEE_SECONDS, FLUSH_SECONDS, FRAGILE, FRIGHT_RATE, GHOST_PAY, GHOSTS, GOOD_PAY,
-  INPUT_LASTS, LOCK_ANGLE, LOSSES, LOST_SECONDS, OFFERS, OVER_SECONDS, OVERHEAT_SECONDS, RAID_SECONDS, RAINCOATS, READY_SECONDS,
-  ROUNDS, SCAN_CLOSE, SCAN_RANGE, SCAN_WALL, SLIDE_DRAG, SLIDE_SPEED, SLIME_SAFE, SLIME_SECONDS, SMASH_CHANCE, SNAP_ANGLE, SNAP_RANGE,
+  BANK_RELIEF, BEAM_RANGE, BLAST_DRAG, BLAST_REACH, BLAST_SPEED, BLOWN_TIRED, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, COOLER_BEAMS,
+  CROSS_CALM, CROSS_SECONDS, DOUBLE_TRAPS, FLEE_SECONDS, FLUSH_SECONDS, FOOD_HIT, FOOD_SECONDS, FOOD_SPEED, FRAGILE, FRIGHT_RATE, GHOST_PAY,
+  GOOD_PAY, INPUT_LASTS, LITTLE_ONES, LOCK_ANGLE, LOSSES, LOST_SECONDS, OFFERS, OVER_SECONDS, OVERHEAT_SECONDS, PLATE, PLATE_BUMP, POSSESS_SAFE,
+  POSSESS_SECONDS, PROPS, RAID_SECONDS, RAINCOATS, READY_SECONDS, ROUNDS, SCAN_CLOSE, SCAN_RANGE, SCAN_WALL, SLIDE_DRAG, SLIDE_SPEED, SLIME_SAFE, SLIME_SECONDS, SMASH_CHANCE, SNAP_ANGLE, SNAP_RANGE,
   SNAP_SECONDS, TICK_MS, TRAP_COUNT, VOTE_SECONDS, VOTED_SECONDS, WRIGGLE_EXTRA,
 } from './tuning.ts';
 import type { Difficulty } from './tuning.ts';
@@ -20,6 +20,8 @@ import { whatUse } from './use.ts';
 const DT = TICK_MS / 1000;
 /** Small enough for a trap to slide between the furniture. */
 const TRAP_RADIUS = 0.35;
+/** How long food that's landed is still sent, so browsers can show where. */
+const SPLAT_SECONDS = 0.6;
 
 export interface Person {
   id: string;
@@ -40,6 +42,9 @@ export interface Person {
   slipping: number;
   slimedUntil: number;
   safeUntil: number;
+  /** The ghost inside them, by its number, or null. And when they could be possessed again. */
+  possessed: number | null;
+  calmUntil: number;
   /** How hot their beam is, from 0 to 1, and whether it overheated and is still cooling down. */
   heat: number;
   hot: boolean;
@@ -78,14 +83,34 @@ export interface Trap {
   raider: number | null;
 }
 
+/** A pie or a plate someone's thrown. */
+export interface Food {
+  id: number;
+  kind: 'pie' | 'plate';
+  x: number;
+  z: number;
+  /** How fast it's going, in meters a second. */
+  vx: number;
+  vz: number;
+  /** When it lands, if it doesn't hit anything first. Once it's down, when it's forgotten. */
+  until: number;
+  down: boolean;
+}
+
+/** What people can see a ghost is up to. */
+function moodOf(g: Ghost): GhostMood {
+  if (g.mode === 'fetch') return g.loaded > 0 ? 'load' : 'float';
+  return g.mode === 'hiding' ? 'float' : g.mode as GhostMood;
+}
+
 const round = (n: number) => Math.round(n * 100) / 100;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** How strongly a ghost hiding there shows up on the scanner of someone standing here, from 0 to 1. */
-export function scanFrom(here: { x: number; z: number }, there: { x: number; z: number }): number {
+export function scanFrom(floor: Floor, here: { x: number; z: number }, there: { x: number; z: number }): number {
   const far = Math.hypot(there.x - here.x, there.z - here.z);
   const near = clamp(1 - (far - SCAN_CLOSE) / (SCAN_RANGE - SCAN_CLOSE), 0, 1);
-  return near * (wallBetween(here.x, here.z, there.x, there.z) ? SCAN_WALL : 1);
+  return near * (floor.wallBetween(here.x, here.z, there.x, there.z) ? SCAN_WALL : 1);
 }
 
 export class Match {
@@ -93,6 +118,9 @@ export class Match {
   players: Person[];
   ghosts: Ghost[] = [];
   traps: Trap[] = [];
+  food: Food[] = [];
+  /** The real lamps, chairs and plants standing about. */
+  decor: Prop[] = [];
   fright = 0;
   /** From 1. */
   round = 1;
@@ -101,6 +129,8 @@ export class Match {
   retry = false;
   /** What's broken this round, by its number in `fragiles`. */
   broken = new Set<number>();
+  /** And how many thrown plates. */
+  plates = 0;
   /** Pay from the rounds already won. */
   earned = 0;
   upgrades: Upgrades = noUpgrades();
@@ -125,6 +155,9 @@ export class Match {
   breakouts = 0;
   slides = 0;
   opens = 0;
+  bursts = 0;
+  reveals = 0;
+  private thrown = 0;
 
   readonly difficulty: Difficulty;
   readonly random: () => number;
@@ -135,10 +168,24 @@ export class Match {
     this.random = random;
     this.players = ids.map((id): Person => ({
       id, bot: bots.includes(id), x: 0, z: 0, yaw: 0, move: [0, 0], aim: 0, wantsBeam: false, inputUntil: 0, lock: null, slipping: 0,
-      slimedUntil: 0, safeUntil: 0, heat: 0, hot: false, coat: 0, vote: null, activeAt: 0, trapAt: 0, fling: [0, 0], slimes: 0, cleans: 0, blasted: 0,
+      slimedUntil: 0, safeUntil: 0, possessed: null, calmUntil: 0, heat: 0, hot: false, coat: 0, vote: null, activeAt: 0, trapAt: 0, fling: [0, 0], slimes: 0, cleans: 0, blasted: 0,
       overheats: 0, shrugs: 0, seen: 0,
     }));
     this.startRound();
+  }
+
+  /** Each round is played on its own floor. */
+  get floor(): Floor {
+    return floorOf(this.round);
+  }
+
+  /** The lamps, chairs and plants standing about, and the ghosts pretending to be some. */
+  get props(): PropView[] {
+    const { floor } = this;
+    return [
+      ...this.decor.map((p) => ({ ...p, odd: false })),
+      ...this.ghosts.filter((g) => isPretending(g, floor)).map((g) => ({ nook: g.hide - floor.hides.length, kind: g.disguise, odd: true })),
+    ];
   }
 
   // --- What players can do ---
@@ -162,8 +209,8 @@ export class Match {
     if (Number.isFinite(aim)) p.aim = wrap(aim);
     p.activeAt = this.now;
     const use = whatUse(
-      { ...p, slimed: this.isSlimed(p), locked: p.lock !== null },
-      this.players.map((o) => ({ id: o.id, x: o.x, z: o.z, slimed: this.isSlimed(o) })),
+      { ...p, slimed: this.isSlimed(p), possessed: p.possessed !== null, locked: p.lock !== null },
+      this.players.map((o) => ({ id: o.id, x: o.x, z: o.z, slimed: this.isSlimed(o), possessed: o.possessed !== null })),
       this.traps.map((t) => ({ ...t, ghosts: t.ghosts.length })),
     );
     if (!use) return;
@@ -171,8 +218,11 @@ export class Match {
     if (use.does !== 'clean') p.trapAt = this.now;
     if (use.does === 'clean') {
       const friend = this.find(use.who)!;
-      friend.slimedUntil = this.now;
-      friend.safeUntil = this.now + SLIME_SAFE;
+      if (this.isSlimed(friend)) {
+        friend.slimedUntil = this.now;
+        friend.safeUntil = this.now + SLIME_SAFE;
+      }
+      this.expel(friend, true);
       friend.cleans++;
     } else if (use.does === 'open') {
       this.traps[use.trap]!.state = 'open';
@@ -200,13 +250,21 @@ export class Match {
     const carried = this.carriedBy(p);
     if (carried) this.putDown(carried);
     this.letGo(p);
+    this.expel(p, false);
     this.players = this.players.filter((o) => o !== p);
+    if (this.players.length === 1) this.goEasy();
     for (const key of this.crossed.keys()) if (JSON.parse(key).includes(id)) this.crossed.delete(key);
     this.hurryVote();
   }
 
   find(id: string): Person | undefined {
     return this.players.find((p) => p.id === id);
+  }
+
+  /** Someone's on their own now, so there's nobody to help with a possessor or a splitter: they turn into basic ghosts. */
+  private goEasy(): void {
+    for (const p of this.players) this.expel(p, false);
+    for (const g of this.ghosts) if (g.kind === 'possessor' || g.kind === 'splitter') g.kind = 'basic';
   }
 
   get winners(): string[] {
@@ -222,9 +280,11 @@ export class Match {
     this.seconds = 0;
     this.crossed.clear();
     this.broken.clear();
+    this.plates = 0;
+    this.food = [];
     this.players.forEach((p, i) => {
       Object.assign(p, starts[i % starts.length]!, {
-        yaw: 0, aim: 0, move: [0, 0], wantsBeam: false, lock: null, slipping: 0, slimedUntil: 0, safeUntil: 0, heat: 0,
+        yaw: 0, aim: 0, move: [0, 0], wantsBeam: false, lock: null, slipping: 0, slimedUntil: 0, safeUntil: 0, possessed: null, calmUntil: 0, heat: 0,
         hot: false, coat: RAINCOATS[this.upgrades.coats], vote: null, fling: [0, 0],
       });
     });
@@ -232,28 +292,41 @@ export class Match {
       id, ...trapHomes[id]!, state: 'closed', home: true, carrier: null, slide: [0, 0], ghosts: [],
       room: id < DOUBLE_TRAPS[this.upgrades.trap] ? 2 : 1, left: 0, raider: null,
     }));
-    const crew = Math.min(4, Math.max(1, this.players.length));
-    this.ghosts = Array.from({ length: GHOSTS[this.difficulty][this.round - 1]![crew - 1]! }, (_, id) => newGhost(id));
+    this.ghosts = kindsFor(this.difficulty, this.round, this.players.length).map((kind, id) => newGhost(id, kind));
     this.scatter();
   }
 
   /** Hides every ghost somewhere new, spread over the rooms. */
   private scatter(): void {
-    const spots = hides.map((_, i) => i);
-    for (let i = spots.length - 1; i > 0; i--) {
-      const j = Math.floor(this.random() * (i + 1));
-      [spots[i], spots[j]] = [spots[j]!, spots[i]!];
-    }
+    const { floor } = this;
+    const { hides } = floor;
+    const spots = this.shuffled(hides.length);
     // Every room gets one before any gets a second.
     const seen = new Map<string, number>();
     const turn = new Map(spots.map((i) => {
       const { x, z } = middle(hides[i]!);
-      const room = roomAt(x, z).id;
+      const room = floor.roomAt(x, z).id;
       seen.set(room, (seen.get(room) ?? 0) + 1);
       return [i, seen.get(room)!] as const;
     }));
     spots.sort((a, b) => turn.get(a)! - turn.get(b)!);
-    this.ghosts.forEach((g, i) => hideIn(this, g, spots[i]!));
+    // Pretenders take a nook each, and some of the others get a real lamp, chair or plant.
+    const nooks = this.shuffled(floor.nooks.length);
+    for (const g of this.ghosts) {
+      const nook = g.kind === 'pretender' ? nooks.pop() : undefined;
+      hideIn(this, g, nook === undefined ? spots.shift()! : hides.length + nook);
+    }
+    this.decor = nooks.slice(0, PROPS).map((nook) => ({ nook, kind: PROP_KINDS[Math.floor(this.random() * PROP_KINDS.length)]! }));
+  }
+
+  /** The numbers from 0 up to `count`, in any order. */
+  private shuffled(count: number): number[] {
+    const list = Array.from({ length: count }, (_, i) => i);
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [list[i], list[j]] = [list[j]!, list[i]!];
+    }
+    return list;
   }
 
   private endRound(won: boolean): void {
@@ -262,7 +335,9 @@ export class Match {
       p.move = [0, 0];
       p.wantsBeam = false;
       p.fling = [0, 0];
+      p.possessed = null;
     }
+    this.food = [];
     this.crossed.clear();
     if (won) {
       const pay = this.pay();
@@ -287,7 +362,7 @@ export class Match {
   /** What the crew has earned on this try at the round. */
   pay(): Pay {
     const ghosts = this.ghosts.filter((g) => g.mode === 'banked').length * GHOST_PAY;
-    const damage = [...this.broken].reduce((sum, i) => sum + FRAGILE[fragiles[i]!.kind].cost, 0);
+    const damage = [...this.broken].reduce((sum, i) => sum + FRAGILE[this.floor.fragiles[i]!.kind].cost, this.plates * PLATE.cost);
     return { ghosts, damage, total: Math.max(0, ghosts - damage) };
   }
 
@@ -335,6 +410,7 @@ export class Match {
         haunt(this, g, this.holding(g));
         this.knockOver(g);
       }
+      this.throwFood();
       this.crossBeams();
       this.moveTraps();
       this.scare();
@@ -359,14 +435,16 @@ export class Match {
   private walk(p: Person): void {
     const quiet = p.inputUntil <= this.now;
     if (quiet) p.wantsBeam = false;
-    const [dx, dz] = quiet ? [0, 0] : p.move;
+    // Possessed, their controls are back to front.
+    const flip = p.possessed === null ? 1 : -1;
+    const [dx, dz] = quiet ? [0, 0] : [p.move[0] * flip, p.move[1] * flip];
     const beaming = this.isBeaming(p);
-    stepWalk(p, dx, dz, DT, speedOf(this.carriedBy(p) !== undefined, beaming, this.upgrades.shoes), beaming ? p.aim : null);
+    stepWalk(this, p, dx, dz, DT, speedOf(this.carriedBy(p) !== undefined, beaming, this.upgrades.shoes), beaming ? p.aim : null);
     const [vx, vz] = p.fling;
     if (vx || vz) {
       p.x += vx * DT;
       p.z += vz * DT;
-      pushOut(p);
+      this.floor.pushOut(p, RADIUS, this.props);
       const slow = Math.exp(-BLAST_DRAG * DT);
       p.fling = Math.hypot(vx, vz) * slow < 0.4 ? [0, 0] : [vx * slow, vz * slow];
     }
@@ -385,7 +463,7 @@ export class Match {
         const [nx, nz] = far > 0.01 ? [dx / far, dz / far] : [1, 0];
         other.x += nx * push;
         other.z += nz * push;
-        pushOut(other);
+        this.floor.pushOut(other, RADIUS, this.props);
       }
     }
   }
@@ -407,7 +485,7 @@ export class Match {
 
   /** Which piece of furniture their beam is shining at, if any. */
   shiningAt(p: Person): number | null {
-    return this.isBeaming(p) && !p.lock ? shine(p.x, p.z, p.aim).hide : null;
+    return this.isBeaming(p) && !p.lock ? this.floor.shine(p.x, p.z, p.aim, this.props).hide : null;
   }
 
   private beam(p: Person): void {
@@ -419,7 +497,7 @@ export class Match {
     if (held) {
       const far = Math.hypot(held.x - p.x, held.z - p.z);
       const off = Math.abs(angleTo(p.aim, Math.atan2(held.x - p.x, held.z - p.z)));
-      const bad = (off > SNAP_ANGLE && far > 1) || wallBetween(p.x, p.z, held.x, held.z);
+      const bad = (off > SNAP_ANGLE && far > 1) || this.floor.wallBetween(p.x, p.z, held.x, held.z);
       p.slipping = bad ? p.slipping + DT : 0;
       if (far > SNAP_RANGE || p.slipping >= SNAP_SECONDS) this.letGo(p);
       return;
@@ -459,9 +537,10 @@ export class Match {
     for (const g of this.ghosts) {
       if (!isOut(g) || g.slipperyUntil > this.now) continue;
       const far = Math.hypot(g.x - p.x, g.z - p.z);
-      if (far > BEAM_RANGE || wallBetween(p.x, p.z, g.x, g.z)) continue;
+      if (far > BEAM_RANGE || this.floor.wallBetween(p.x, p.z, g.x, g.z)) continue;
       // Up close, a ghost fills more of the view.
-      const off = Math.abs(angleTo(p.aim, Math.atan2(g.x - p.x, g.z - p.z))) - Math.min(0.6, 0.5 / Math.max(0.1, far));
+      const size = g.kind === 'splitter' ? 0.9 : 0.5;
+      const off = Math.abs(angleTo(p.aim, Math.atan2(g.x - p.x, g.z - p.z))) - Math.min(0.6, size / Math.max(0.1, far));
       if (off < bestOff) [best, bestOff] = [g, off];
     }
     return best;
@@ -485,7 +564,7 @@ export class Match {
   beamOf(p: Person): (BeamView & { hide: number | null }) | null {
     if (!this.isBeaming(p)) return null;
     if (p.lock) return { x: p.lock.x, z: p.lock.z, ghost: p.lock.id, hide: null };
-    return { ...shine(p.x, p.z, p.aim), ghost: null };
+    return { ...this.floor.shine(p.x, p.z, p.aim, this.props), ghost: null };
   }
 
   /** Beams that cross spark, and after a second, blast everyone holding them apart. */
@@ -521,8 +600,8 @@ export class Match {
           blown.add(p);
           this.blowBack(p, spark);
         }
-        fragiles.forEach((f, i) => {
-          if (Math.hypot(f.x - spark.x, f.z - spark.z) <= BLAST_REACH && !wallBetween(spark.x, spark.z, f.x, f.z)) this.smash(i);
+        this.floor.fragiles.forEach((f, i) => {
+          if (Math.hypot(f.x - spark.x, f.z - spark.z) <= BLAST_REACH && !this.floor.wallBetween(spark.x, spark.z, f.x, f.z)) this.smash(i);
         });
       }
     }
@@ -563,12 +642,79 @@ export class Match {
     this.letGo(p);
   }
 
+  // --- Possession ---
+
+  /** Never someone with nobody free to blow it out. */
+  canPossess(p: Person): boolean {
+    return p.possessed === null && p.calmUntil <= this.now && !this.isSlimed(p) && this.players.some((o) => o !== p && o.possessed === null);
+  }
+
+  /** In it goes. Their controls are flipped until someone blows it out, or it gets bored. */
+  possess(g: Ghost, p: Person): void {
+    this.letGo(p);
+    p.possessed = g.id;
+    g.mode = 'inside';
+    g.prey = p.id;
+    g.until = this.now + POSSESS_SECONDS;
+  }
+
+  /** Whatever's inside them comes out, and half worn out already if it was `blown` out. */
+  expel(p: Person, blown: boolean): void {
+    if (p.possessed === null) return;
+    const g = this.ghosts[p.possessed]!;
+    p.possessed = null;
+    p.calmUntil = this.now + POSSESS_SAFE;
+    Object.assign(g, { x: p.x, z: p.z, tired: blown ? BLOWN_TIRED : 0, sleepy: false });
+    slipAway(this, g);
+  }
+
+  // --- Flying food ---
+
+  /** A thrower lets go of a pie or a plate, the way it's facing. */
+  toss(g: Ghost): void {
+    this.food.push({
+      id: this.thrown++, kind: this.random() < 0.5 ? 'pie' : 'plate', x: g.x, z: g.z,
+      vx: Math.sin(g.yaw) * FOOD_SPEED, vz: Math.cos(g.yaw) * FOOD_SPEED, until: this.now + FOOD_SECONDS, down: false,
+    });
+  }
+
+  /** Food flies straight, over the furniture, until it hits someone or a wall. */
+  private throwFood(): void {
+    this.food = this.food.filter((f) => !f.down || f.until > this.now);
+    for (const f of this.food) {
+      if (f.down) continue;
+      const [x, z] = [f.x + f.vx * DT, f.z + f.vz * DT];
+      if (Math.abs(x) > WIDE || z > BACK || z < ROAD || this.floor.wallBetween(f.x, f.z, x, z)) {
+        this.land(f);
+        continue;
+      }
+      f.x = x;
+      f.z = z;
+      const hit = this.players.find((p) => Math.hypot(p.x - x, p.z - z) < FOOD_HIT);
+      if (hit && f.kind === 'pie' && this.canSlime(hit)) this.slime(hit);
+      if (hit && f.kind === 'plate') {
+        const speed = PLATE_BUMP / FOOD_SPEED;
+        hit.fling = [f.vx * speed, f.vz * speed];
+        this.letGo(hit);
+      }
+      if (hit || this.now >= f.until) this.land(f);
+    }
+  }
+
+  private land(f: Food): void {
+    f.down = true;
+    f.until = this.now + SPLAT_SECONDS;
+    if (f.kind === 'pie') return;
+    this.plates++;
+    this.fright = Math.min(100, this.fright + PLATE.scare);
+  }
+
   // --- Things that break ---
 
   /** A ghost held by a beam knocks over whatever it bumps into. A loose one rushing about might. */
   private knockOver(g: Ghost): void {
     if (!isOut(g)) return;
-    const by = nearestFragile(g);
+    const by = nearestFragile(this.floor, g);
     // Only as it gets there, so one coming out of a desk doesn't always break the lamp on top.
     if (by !== g.brushing && by !== -1) {
       const held = this.holding(g).length > 0;
@@ -580,7 +726,7 @@ export class Match {
   smash(which: number): void {
     if (this.broken.has(which)) return;
     this.broken.add(which);
-    this.fright = Math.min(100, this.fright + FRAGILE[fragiles[which]!.kind].scare);
+    this.fright = Math.min(100, this.fright + FRAGILE[this.floor.fragiles[which]!.kind].scare);
   }
 
   // --- Traps ---
@@ -603,7 +749,7 @@ export class Match {
   private putDown(trap: Trap): void {
     trap.carrier = null;
     trap.left = 0;
-    pushOut(trap, TRAP_RADIUS);
+    this.floor.pushOut(trap, TRAP_RADIUS, this.props);
   }
 
   private slideTrap(p: Person, trap: Trap): void {
@@ -620,9 +766,14 @@ export class Match {
   /** Into the van it goes. The empty trap goes back to its place. */
   private bank(trap: Trap): void {
     for (const g of trap.ghosts) g.mode = 'banked';
-    this.fright = Math.max(0, this.fright - (BANK_RELIEF * trap.ghosts.length) / this.ghosts.length);
+    this.fright = Math.max(0, this.fright - (BANK_RELIEF * trap.ghosts.length) / this.ghostsInAll());
     Object.assign(trap, trapHomes[trap.id]!, { state: 'closed', home: true, carrier: null, ghosts: [], left: 0 });
     if (this.ghosts.every((g) => g.mode === 'banked')) this.endRound(true);
+  }
+
+  /** How many ghosts there'll be to bank, once every splitter has burst. */
+  private ghostsInAll(): number {
+    return this.ghosts.length + this.ghosts.filter((g) => g.kind === 'splitter').length * (LITTLE_ONES - 1);
   }
 
   private moveTraps(): void {
@@ -637,7 +788,7 @@ export class Match {
       if (vx || vz) {
         trap.x += vx * DT;
         trap.z += vz * DT;
-        pushOut(trap, TRAP_RADIUS);
+        this.floor.pushOut(trap, TRAP_RADIUS, this.props);
         const slow = Math.exp(-SLIDE_DRAG * DT);
         trap.slide = Math.hypot(vx, vz) * slow < 0.5 ? [0, 0] : [vx * slow, vz * slow];
       }
@@ -646,9 +797,9 @@ export class Match {
     }
   }
 
-  /** Only a ghost held by a beam is caught. The lid stays open while there's room for another. */
+  /** Only a ghost held by a beam is caught, and never a splitter: it bursts first. The lid stays open while there's room for another. */
   private tryCatch(trap: Trap): void {
-    const ghost = this.ghosts.find((g) => isOut(g) && Math.hypot(g.x - trap.x, g.z - trap.z) <= CATCH_REACH && this.holding(g).length > 0);
+    const ghost = this.ghosts.find((g) => isOut(g) && g.kind !== 'splitter' && Math.hypot(g.x - trap.x, g.z - trap.z) <= CATCH_REACH && this.holding(g).length > 0);
     if (!ghost) return;
     ghost.mode = 'trapped';
     for (const p of this.holding(ghost)) p.lock = null;
@@ -705,7 +856,7 @@ export class Match {
 
   /** How near someone is to a hidden ghost, from 0 to 1. */
   scan(p: Person): number {
-    return this.ghosts.reduce((best, g) => (g.mode === 'hidden' ? Math.max(best, scanFrom(p, g)) : best), 0);
+    return this.ghosts.reduce((best, g) => (g.mode === 'hidden' ? Math.max(best, scanFrom(this.floor, p, g)) : best), 0);
   }
 
   /** Hidden ghosts are left out: only the scanner gives them away, and each person gets their own. */
@@ -734,6 +885,7 @@ export class Match {
           beam: beam && { x: round(beam.x), z: round(beam.z), ghost: beam.ghost },
           carrying: this.carriedBy(p)?.id ?? null,
           slimed: left(p.slimedUntil),
+          possessed: p.possessed === null ? 0 : left(this.ghosts[p.possessed]!.until),
           heat: round(p.heat),
           hot: p.hot,
           coat: p.coat,
@@ -748,14 +900,18 @@ export class Match {
       }),
       ghosts: this.ghosts.filter(isOut).map((g) => ({
         id: g.id,
+        kind: g.kind,
         x: round(g.x),
         z: round(g.z),
         yaw: round(wrap(g.yaw)),
-        mood: (g.mode === 'hiding' ? 'float' : g.mode) as GhostMood,
+        mood: moodOf(g),
         beams: this.holding(g).length,
         tired: round(g.tired),
         sleepy: g.sleepy,
+        food: g.food,
       })),
+      food: this.food.map((f) => ({ id: f.id, kind: f.kind, x: round(f.x), z: round(f.z), down: f.down })),
+      props: this.props,
       traps: this.traps.map((t) => {
         const raider = this.raiderOf(t);
         return {
@@ -766,6 +922,7 @@ export class Match {
       shaking: this.ghosts.filter((g) => g.mode === 'hidden' && g.flush > 0 && g.flush < FLUSH_SECONDS).map((g) => g.hide),
       sparks: [...this.crossed.values()].map((s) => ({ x: round(s.x), z: round(s.z), heat: round(Math.max(0, s.heat)) })),
       broken: [...this.broken],
+      plates: this.plates,
       pay: this.pay(),
       earned: this.earned,
       upgrades: { ...this.upgrades },
@@ -780,6 +937,8 @@ export class Match {
       breakouts: this.breakouts,
       slides: this.slides,
       opens: this.opens,
+      bursts: this.bursts,
+      reveals: this.reveals,
       won: this.won,
     };
   }

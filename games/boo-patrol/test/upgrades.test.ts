@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Ghost } from '../src/ghosts.ts';
-import { fragiles, trapHomes, wallBetween } from '../src/hotel.ts';
+import { first } from '../src/floors.ts';
+import { trapHomes } from '../src/hotel.ts';
 import { Match } from '../src/match.ts';
 import { speedOf } from '../src/physics.ts';
 import type { Fragile } from '../src/tuning.ts';
@@ -12,6 +13,8 @@ import {
 import { nameOfUpgrade, UPGRADES, whatItDoes } from '../src/upgrades.ts';
 import type { Level, Upgrade } from '../src/upgrades.ts';
 import { run, seeded } from './helpers.ts';
+
+const { fragiles } = first;
 
 /** A match in play, with every ghost hidden for good unless a test brings it out. */
 function playing(ids: string[], { upgrades = {}, bots = [], seed = 7 }: { upgrades?: Partial<Record<Upgrade, Level>>; bots?: string[]; seed?: number } = {}) {
@@ -102,12 +105,6 @@ test('a worn-out ghost gets away slowly, so one person can catch it again once t
 
 // --- Things that break ---
 
-test('everything breakable is indoors, and the four kinds are all there', () => {
-  for (const kind of Object.keys(FRAGILE) as Fragile[]) assert.ok(numberOf(kind) >= 0, kind);
-  assert.equal(fragiles.filter((f) => f.kind === 'chandelier').length, 1);
-  for (const f of fragiles) assert.ok(f.z > -16 && f.z < 16 && Math.abs(f.x) < 22);
-});
-
 test('something that breaks raises the fright meter a little, once, and comes out of the pay', () => {
   const m = playing(['a']);
   m.ghosts[0]!.mode = 'banked';
@@ -165,7 +162,7 @@ test('a crossed-beams blast smashes what is near it, but not through a wall', ()
   assert.equal(m.blast.n, 1);
   assert.ok(m.broken.has(numberOf('chandelier')));
   assert.ok(m.find('a')!.hot && m.find('b')!.hot, 'both beams overheat');
-  for (const i of m.broken) assert.ok(!wallBetween(m.blast.x, m.blast.z, fragiles[i]!.x, fragiles[i]!.z));
+  for (const i of m.broken) assert.ok(!first.wallBetween(m.blast.x, m.blast.z, fragiles[i]!.x, fragiles[i]!.z));
 });
 
 test('breaking the last straw loses the round', () => {

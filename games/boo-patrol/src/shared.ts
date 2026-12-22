@@ -1,4 +1,5 @@
-import type { Difficulty } from './tuning.ts';
+import type { Prop } from './hotel.ts';
+import type { Difficulty, GhostKind } from './tuning.ts';
 import type { Offer, Upgrades } from './upgrades.ts';
 
 /** Everything the server and the browser must agree on. The numbers are in tuning.ts. */
@@ -25,6 +26,8 @@ export interface PlayerView {
   carrying: number | null;
   /** Seconds of slime left (0 when clean). */
   slimed: number;
+  /** Seconds until the ghost inside them comes out by itself (0 when there isn't one). Their controls are flipped until then. */
+  possessed: number;
   /** How hot their beam is, from 0 to 1. */
   heat: number;
   /** It overheated, and won't come on again until `heat` is back to 0. */
@@ -45,12 +48,15 @@ export interface PlayerView {
 
 /**
  * What a ghost you can see is up to. Hidden ghosts aren't sent at all: the scanner is how you
- * find them. `warn` is puffing up, about to swoop. `raid` is after a full trap.
+ * find them. `warn` is puffing up, about to swoop. `raid` is after a full trap. `load` is helping
+ * itself to food, and `aim` is winding up to throw some.
  */
-export type GhostMood = 'float' | 'flee' | 'warn' | 'swoop' | 'raid';
+export type GhostMood = 'float' | 'flee' | 'warn' | 'swoop' | 'raid' | 'load' | 'aim';
 
 export interface GhostView {
   id: number;
+  /** A splitter turns into a little one, with the same `id`, when it bursts. */
+  kind: GhostKind;
   x: number;
   z: number;
   yaw: number;
@@ -61,7 +67,21 @@ export interface GhostView {
   tired: number;
   /** Worn out, so one person can drag it. */
   sleepy: boolean;
+  /** How many pies and plates it's carrying. */
+  food: number;
 }
+
+/** A pie or a plate in the air, or where one has just landed. */
+export interface FoodView {
+  id: number;
+  kind: 'pie' | 'plate';
+  x: number;
+  z: number;
+  down: boolean;
+}
+
+/** A lamp, chair or plant. One that's a ghost pretending looks a little odd. */
+export interface PropView extends Prop { odd: boolean }
 
 /** `full` is shut with no room left. One that holds two can be shut, or open, with one inside. */
 export type TrapState = 'closed' | 'open' | 'full';
@@ -98,7 +118,7 @@ export interface State {
   /** Seconds left in this phase (0 during play, which has no clock: the fright meter is the clock). */
   clock: number;
   difficulty: Difficulty;
-  /** Which round this is, from 1, and how many there are. */
+  /** Which round this is, from 1, and how many there are. Each is on its own floor (floors.ts). */
   round: number;
   rounds: number;
   /** This is the crew's second go at the round. */
@@ -113,12 +133,18 @@ export interface State {
   players: PlayerView[];
   ghosts: GhostView[];
   traps: TrapView[];
-  /** Furniture (by its number in `hides`) shaking because a beam is flushing a ghost out of it. */
+  /** The pies and plates in the air, or just landed. */
+  food: FoodView[];
+  /** The lamps, chairs and plants standing about. */
+  props: PropView[];
+  /** Hiding places (by their number in `places`) shaking because a beam is flushing a ghost out of it. */
   shaking: number[];
   /** Where beams are crossing, and how close each is to a blast, from 0 to 1. */
   sparks: { x: number; z: number; heat: number }[];
-  /** What's broken, by its number in `fragiles` (hotel.ts). */
+  /** What's broken, by its number in the floor's `fragiles`. */
   broken: number[];
+  /** How many thrown plates have broken this round. */
+  plates: number;
   pay: Pay;
   /** Pay from the rounds already won. */
   earned: number;
@@ -138,6 +164,9 @@ export interface State {
   breakouts: number;
   slides: number;
   opens: number;
+  /** Splitters burst, and pretenders found out. */
+  bursts: number;
+  reveals: number;
   /** The crew won. Only means something once the game is over. */
   won: boolean;
 }

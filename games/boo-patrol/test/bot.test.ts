@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameContext } from '@lobster/game-sdk';
 import { AWAY, Bot, NOBODY_FREE, PATIENCE } from '../src/bot.ts';
+import { first } from '../src/floors.ts';
 import type { Ghost } from '../src/ghosts.ts';
 import { Match } from '../src/match.ts';
 import { stepsTo, walkSteps } from '../src/paths.ts';
@@ -104,7 +105,7 @@ test('bots see to a trap themselves when nobody is free: slimed, or away', () =>
 
 test('the way to a spot by a wall never ends on the other side of the wall', () => {
   // Just inside the lobby, by the hallway's wall.
-  const steps = stepsTo(6.8, -3.7, 2);
+  const steps = stepsTo(first, 6.8, -3.7, 2);
   assert.ok(walkSteps({ x: 6.8, z: -2 }, steps) > 5);
   assert.ok(Number.isFinite(walkSteps({ x: 6.8, z: -2 }, steps)));
 });
