@@ -32,11 +32,12 @@ export const STOMP_WAIT = 1;
 /** A press this much too early still counts, as soon as it can. */
 export const EARLY_PRESS = 0.15;
 /**
- * A stomp counts on any shadow that comes this close to the middle of where you land. All shadows point
- * the same way, so two people can only stomp each other side by side, almost touching: that needs this
- * and SHADOW_RADIUS to add up to a bit more than two PLAYER_RADIUS.
+ * A stomp counts on any shadow that comes this close to the middle of where you land. With SHADOW_RADIUS
+ * it adds up to more than two PLAYER_RADIUS, so right up against someone you're always on their shadow,
+ * even if the rest of it falls outside the park. That's also the only way two people can stomp each
+ * other, since all shadows point the same way.
  */
-export const FOOT_REACH = 0.45;
+export const FOOT_REACH = 0.5;
 /** Being stomped: you can't move or stomp for this long... */
 export const STUMBLE_SECONDS = 0.5;
 /** ...and then can't be stomped for this long. */

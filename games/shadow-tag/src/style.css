@@ -102,15 +102,17 @@
 }
 
 @media (max-width: 640px) {
-  .st-chip { font-size: 0.78rem; padding: 1px 8px; }
+  /* Even columns, so the scores keep their places as they grow. */
+  .st-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
+  .st-chip { font-size: 0.78rem; padding: 1px 8px; gap: 4px; min-width: 0; }
   .st-chip-score { font-size: 0.9rem; }
-  .st-chip-name { max-width: 6em; }
+  .st-chip-name { flex: 1; min-width: 0; }
   /* Help goes above the controls, so they keep their corners. */
   .st-help { position: absolute; inset: auto 0 calc(100% + 8px); margin: 0 auto; font-size: 0.85rem; width: fit-content; }
 }
 /* A phone held sideways: the park fills the height, and everything else tucks into the sides. */
 @media (max-height: 520px) and (min-aspect-ratio: 5/4) {
-  .st-chips { flex: none; flex-direction: column; align-items: flex-start; gap: 3px; }
+  .st-chips { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
   .st-chip { font-size: 0.75rem; padding: 0 8px; }
   .st-chip-score { font-size: 0.85rem; }
   .st-chip-name { max-width: 6em; }

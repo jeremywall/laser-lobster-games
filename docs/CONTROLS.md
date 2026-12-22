@@ -36,6 +36,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Bubble Zap](#bubble-zap)
 - [Diner Rush](#diner-rush)
 - [Iceberg Sumo](#iceberg-sumo)
+- [Shadow Tag](#shadow-tag)
 - [Statue Sneak](#statue-sneak)
 - [Turd Toss](#turd-toss)
 - [Input Test 2D](#input-test-2d)
@@ -282,6 +283,18 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 |---|---|---|---|
 | Slide | WASD or arrows | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer) |
 | Charge a shove, then let go to shove | Space or Enter (hold, then let go) | No controller support yet | Shove! button (hold, then let go) |
+
+## Shadow Tag
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
+is away from the camera, which never turns. Controller pushes add to the keys and the thumb joystick,
+capped at full speed. A stomp comes down right where you're standing, and each press is one stomp,
+however long it's held.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Stomp (where you’re standing) | Space, or click | ✕ (A) or R2 (RT) | Stomp button |
 
 ## Statue Sneak
 

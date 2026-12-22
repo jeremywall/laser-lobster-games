@@ -23,6 +23,8 @@ const SEND_EVERY_MS = 50;
 const REPEAT_MS = 500;
 /** How long the "how to play" help stays up in the first round, in seconds. */
 const HELP_SECONDS = 14;
+/** How tall the controls at the bottom are, in pixels. */
+const BOTTOM_ROOM = 76;
 /** How long a "+1" floats for, in seconds. */
 const POINTS_LAST = 1.1;
 
@@ -216,12 +218,8 @@ export const game: ClientGame<State, Action> = {
 
     const controls = createControls(wrap, el('st-stick', wrap), askStomp);
 
-    /** Which way the controls point across the ground. Up the screen is -z. */
-    function wantedMove(): [number, number] {
-      if (latest?.phase !== 'play') return [0, 0];
-      const [x, y] = controls.stick;
-      return [x, -y];
-    }
+    /** Which way the controls point across the ground. */
+    const wantedMove = (): [number, number] => (latest?.phase === 'play' ? view.ground(controls.stick) : [0, 0]);
 
     // --- Telling the server, and timing its answers ---
 
@@ -415,19 +413,20 @@ export const game: ClientGame<State, Action> = {
       const { clientWidth: width, clientHeight: height } = wrap;
       if (!width || !height) return;
       renderer.setSize(width, height, false);
-      // On a phone held sideways there's room beside the park for the controls, but none to spare below it.
+      // On a wide screen there's room beside the park for the controls, so it can reach further down, and on
+      // a phone held sideways the scores go beside it too.
       const squat = height < 480 && width > height * 1.4;
+      const wide = width > height * 1.5;
       view.fit(width, height, {
-        top: squat ? 34 : Math.max(top.offsetHeight, 40) + 14, right: 6, left: 6, bottom: squat ? 4 : bottomRoom + 18,
+        top: squat ? 8 : Math.max(top.offsetHeight - 24, 26) + 14, right: 6, left: 6,
+        bottom: squat ? 4 : wide ? 44 : BOTTOM_ROOM + 18,
       });
-      const size = view.label(clamp(height / 34, 15, 26), height);
+      const size = view.label(clamp(Math.min(width, height) / 34, 14, 26), height);
       for (const actor of actors.values()) sizeLabel(actor.label, size);
     }
-    /** How tall the controls at the bottom are. The help's own height doesn't count, as it comes and goes. */
-    const bottomRoom = 76;
+    // Only when the game's own size changes, so the camera never moves because a score got longer.
     const resizer = new ResizeObserver(resize);
     resizer.observe(wrap);
-    resizer.observe(top);
 
     // --- Words ---
 
@@ -445,11 +444,11 @@ export const game: ClientGame<State, Action> = {
     function helpText(state: State, p: PlayerView): string {
       if (state.phase !== 'play') return '';
       if (p.usedUp) return `Shade won’t hide you until you’ve had ${SUN_SECONDS} seconds of sun!`;
-      if (state.round > 1 || state.players[0] === undefined || clockAtStart - state.clock > HELP_SECONDS) return '';
-      if (controls.pad) return 'Left stick moves. Press ✕ to stomp when you’re on a rival’s shadow!';
+      if (state.round > 1 || clockAtStart - state.clock > HELP_SECONDS) return '';
+      if (controls.pad) return 'Left stick moves. On a rival’s shadow? Press ✕ to stomp!';
       return touch
-        ? 'Left thumb moves. Tap Stomp when you’re on a rival’s shadow!'
-        : 'Move with WASD or the arrows. Press Space or click to stomp when you’re on a rival’s shadow!';
+        ? 'Drag to move. On a rival’s shadow, tap Stomp!'
+        : 'WASD or arrows move. On a rival’s shadow? Press Space or click to stomp!';
     }
     /** What the clock said when we first saw this round being played. */
     let clockAtStart = 0;

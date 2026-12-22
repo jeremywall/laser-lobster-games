@@ -50,8 +50,12 @@ function drawGround(group: THREE.Group) {
   box(group, MEADOW, -90, 90, -1, -0.06, -90, 90);
   const stripes = 13;
   const wide = (PARK_X * 2) / stripes;
-  for (let i = 0; i < stripes; i++) {
-    box(group, LAWN[i % 2]!, -PARK_X + i * wide, -PARK_X + (i + 1) * wide, -0.5, 0, -PARK_Z, PARK_Z);
+  // One lawn with stripes on top, so no gaps show between them.
+  box(group, LAWN[0]!, -PARK_X, PARK_X, -0.5, 0, -PARK_Z, PARK_Z);
+  for (let i = 1; i < stripes; i += 2) {
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(wide, PARK_Z * 2).rotateX(-Math.PI / 2), lambert(LAWN[1]!));
+    stripe.position.set(-PARK_X + (i + 0.5) * wide, 0.005, 0);
+    group.add(stripe);
   }
   // A path from the playhouse door that curls round to the right.
   for (let i = 0; i <= 26; i++) {

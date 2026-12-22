@@ -99,6 +99,20 @@ test('two players who stomp each other on the same tick both score', () => {
   }
 });
 
+test('right up against someone you can always stomp them, even with their shadow outside the park', () => {
+  for (const [x, z] of [[1, 0], [0, 1], [0, -1]] as const) {
+    const match = playing(['a', 'b']);
+    put(match, 'b', -99, 0);
+    run(match, DT);
+    const { x: edge, z: row } = of(match, 'b');
+    put(match, 'a', edge + x * 1.5, row + z * 1.5);
+    match.steer('a', -x, -z, 1);
+    run(match, 0.5);
+    stomp(match, 'a');
+    assert.equal(of(match, 'a').score, 1);
+  }
+});
+
 test('two people landing on the same shadow at once both score, and it only counts as one stumble', () => {
   const match = playing(['a', 'b', 'c']);
   put(match, 'c', OPEN.x, OPEN.z);
@@ -200,7 +214,6 @@ test('shade hides a shadow for 3 seconds, and then it can be stomped even in the
   const match = playing(['a', 'b']);
   put(match, 'b', SHADY.x, SHADY.z);
   put(match, 'a', SHADY.x - 2, SHADY.z);
-  // Give a no trouble with its own shade: only b matters here.
   run(match, DT);
   const b = () => match.view().players.find((p) => p.id === 'b')!;
   assert.equal(b().hidden, true);
@@ -250,7 +263,7 @@ test('a stomp is judged by where the stomper’s screen showed the rival, but on
   // b walks away to the right (out of reach) while a's stomp is in the air.
   const chase = (behindMs: number) => {
     const match = playing(['a', 'b']);
-    put(match, 'a', OPEN.x - 4.9, OPEN.z);
+    put(match, 'a', OPEN.x - 4.95, OPEN.z);
     put(match, 'b', OPEN.x - 0.85, OPEN.z);
     match.steer('b', 1, 0, 1);
     run(match, DT);
