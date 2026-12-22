@@ -39,6 +39,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Shadow Tag](#shadow-tag)
 - [Statue Sneak](#statue-sneak)
 - [Turd Toss](#turd-toss)
+- [Yesterday's Ghost](#yesterdays-ghost)
 - [Input Test 2D](#input-test-2d)
 - [Input Test 3D](#input-test-3d)
 
@@ -327,6 +328,19 @@ which way you throw.
 | Walk forward and back | W and S, or ↑ and ↓ | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer), up and down |
 | Turn | A and D, or ← and → | No controller support yet | The same joystick, side to side |
 | Throw | Space | No controller support yet | 💩 Toss! button |
+
+## Yesterday's Ghost
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
+is away from the camera, which never turns. Controller pushes add to the keys and the thumb joystick,
+capped at full speed. A dash goes the way you're moving, or the way you face when you're standing still, and
+each press is one dash, however long it's held. Picking up treasure and scoring it have no button: walk over
+a piece, then walk to your own door.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Dash (the way you’re moving) | Space, or click | ✕ (A) or R2 (RT) | Dash button |
 
 ## Input Test 2D
 

@@ -99,7 +99,7 @@ function createActor(player: Player, isMe: boolean, look: number, scene: THREE.S
 /** One ghost: somebody's run from an earlier round, and the trail of where it's about to be. */
 function createHaunt(run: Run, color: string, mine: boolean, scene: THREE.Scene) {
   const ghost = createGhost(color);
-  const trail = createTrail(color, mine ? 0.22 : 0.5, TRAIL_POINTS);
+  const trail = createTrail(color, mine ? 0.25 : 0.65, TRAIL_POINTS);
   scene.add(ghost.group, trail.mesh);
   const walk = createStride();
   /** Where the run is partway between two ticks. */
@@ -219,8 +219,8 @@ export const game: ClientGame<State, Action> = {
     const board = el('yg-board', wrap);
     const boardTitle = el('yg-board-title', board);
     const boardNote = el('yg-board-note', board);
-    const boardList = el('yg-board-list', board, 'ol');
     const boardFade = el('yg-board-fade', board);
+    const boardList = el('yg-board-list', board, 'ol');
 
     const bottom = el('yg-bottom', wrap);
     const carryBox = el('yg-carry', bottom);
@@ -523,7 +523,7 @@ export const game: ClientGame<State, Action> = {
       const wide = width > height * 1.5;
       view.fit(width, height, {
         top: squat ? 8 : Math.max(top.offsetHeight, 40) + 12, right: 6, left: 6,
-        bottom: squat ? 4 : wide ? 44 : BOTTOM_ROOM + 18,
+        bottom: squat ? 26 : wide ? 44 : BOTTOM_ROOM + 18,
       });
       world.face(view.side);
       const size = view.label(clamp(Math.min(width, height) / 34, 14, 26), height);

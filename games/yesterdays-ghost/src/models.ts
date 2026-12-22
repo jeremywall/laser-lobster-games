@@ -344,7 +344,7 @@ export function createTrail(color: string, strength: number, points: number) {
   shape.setAttribute('color', new THREE.BufferAttribute(colors, 4));
   shape.setIndex(index);
   const mesh = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({
-    color: new THREE.Color(color).lerp(WHITE, 0.3), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    color: new THREE.Color(color).lerp(WHITE, 0.12), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
