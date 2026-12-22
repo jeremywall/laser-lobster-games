@@ -33,8 +33,12 @@ export interface Going {
   skid: number | null;
   /** Falls slowly, and steers as well in the air as on the ground. */
   floats: boolean;
+  /** Keeps going the way it faces when it isn't steered. */
+  goes: boolean;
+  /** Something driving it along, in meters a second, on top of where it's trying to go. */
+  driven: readonly [number, number] | null;
 }
-export const STEADY: Going = { speed: 1, grip: 1, skid: null, floats: false };
+export const STEADY: Going = { speed: 1, grip: 1, skid: null, floats: false, goes: false, driven: null };
 
 export const onGround = (b: Body) => b.vy <= 0 && b.y <= groundAt(b.x, b.z) + 0.02;
 
@@ -48,15 +52,17 @@ export function step(b: Body, dx: number, dz: number, dt: number, kind: ItemKind
   const speed = ITEM_STATS[kind].speed * how.speed;
   const grounded = onGround(b);
   if (how.skid !== null) dx = dz = 0;
+  else if (how.goes && dx === 0 && dz === 0) [dx, dz] = [Math.sin(b.yaw), Math.cos(b.yaw)];
   const pushing = dx !== 0 || dz !== 0;
   if (pushing) b.yaw += angleTo(b.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-16 * dt));
 
   // Toppling items lurch each time they fall over, and nearly stop as they stand up again.
   const pace = speed * (grounded && lurch ? 1 - lurch + 2 * lurch * Math.sin((Math.PI * b.gone) / LURCH_LENGTH) ** 2 : 1);
-  const rate = (how.skid ?? (pushing ? grip : stop) * how.grip) * (grounded || how.floats ? 1 : AIR_GRIP);
+  const rate = (how.skid ?? (pushing || how.driven ? grip : stop) * how.grip) * (grounded || how.floats ? 1 : AIR_GRIP);
   const turn = 1 - Math.exp(-rate * dt);
-  b.vx += (dx * pace - b.vx) * turn;
-  b.vz += (dz * pace - b.vz) * turn;
+  const [alongX, alongZ] = how.driven ?? [0, 0];
+  b.vx += (dx * pace + alongX - b.vx) * turn;
+  b.vz += (dz * pace + alongZ - b.vz) * turn;
   if (grounded) {
     const [sx, sz] = slopeAt(b.x, b.z);
     b.vx -= sx * SLIDE * dt;
