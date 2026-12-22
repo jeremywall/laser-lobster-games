@@ -262,7 +262,9 @@ Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. M
 camera, and your beam points where you look. Point roughly at a ghost and the beam locks on. While it holds a
 ghost and you aren't looking around, the camera turns by itself to keep the ghost in front, so the keyboard
 alone will do. There's no beam while you carry a trap, while you're slimed, or while it cools down after
-overheating (about 5 seconds of steady use, or a crossed-beams blast). The Use button says what it will do where you're standing. Controller pushes add to the
+overheating (about 5 seconds of steady use, or a crossed-beams blast). The Use button says what it will do where you're standing. While a ghost
+is inside you (8 seconds, or until a teammate blows it out), walking and looking left and right are flipped, on anything
+you play with. Looking up and down isn't. Controller pushes add to the
 keys and the thumb joystick, capped at full speed.
 
 | Action | Keyboard | Controller | Touch / mouse |
@@ -270,8 +272,8 @@ keys and the thumb joystick, capped at full speed.
 | Move (relative to the camera) | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
 | Look around (your beam points where you look) | — | Right stick (up looks up) | Mouse: click the game to lock the pointer, then move it (Esc lets go; if the browser won’t lock, drag). Touch: drag anywhere outside the joystick, or on the Beam button |
 | Beam (hold) | F (hold) | R2 (RT) (hold) | Mouse: left button (hold). Touch: Beam button (hold) |
-| Use: pick up, slide or open a trap, bank a ghost, or clean off slime | E | □ (X) | Use button (it says what it will do) |
-| Vote for an upgrade, between rounds | 1, 2 or 3, or left and right and then E, Enter or Space | Left stick or d-pad to look, □ (X) or ✕ (A) to vote | Tap or click one |
+| Use: pick up, slide or open a trap, bank a ghost, or blow slime off (or a ghost out of) a teammate | E | □ (X) | Use button (it says what it will do) |
+| Vote for an upgrade, between floors | 1, 2 or 3, or left and right and then E, Enter or Space | Left stick or d-pad to look, □ (X) or ✕ (A) to vote | Tap or click one |
 
 ## Bubble Zap
 

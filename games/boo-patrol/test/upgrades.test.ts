@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { kindsFor } from '../src/ghosts.ts';
 import type { Ghost } from '../src/ghosts.ts';
 import { first } from '../src/floors.ts';
 import { trapHomes } from '../src/hotel.ts';
@@ -225,7 +226,7 @@ test('the most votes wins, and the second round has more ghosts, everything mend
   assert.deepEqual(m.picked, { ...second!, tie: false });
   assert.equal(m.round, 2);
   assert.equal(m.view('a').retry, false);
-  assert.equal(m.ghosts.length, GHOSTS.normal[1][2]);
+  assert.deepEqual(m.ghosts.map((g) => g.kind), kindsFor('normal', 2, 3));
   assert.equal(m.broken.size, 0);
   assert.equal(m.fright, 0);
 });
