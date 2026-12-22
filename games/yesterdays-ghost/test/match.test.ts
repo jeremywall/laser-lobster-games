@@ -4,16 +4,22 @@ import type { GameContext, Player } from '@lobster/game-sdk';
 import { cuesFor } from '../src/cues.ts';
 import { DOWN, momentAt, pack, RunPost, unpack } from '../src/ghosts.ts';
 import type { Run } from '../src/ghosts.ts';
-import { doors } from '../src/house.ts';
 import type { Spot } from '../src/house.ts';
 import { manifest } from '../src/manifest.ts';
+import { MANSION_IDS, mansions, SMALL } from '../src/mansions.ts';
 import { Match } from '../src/match.ts';
+import type { MatchOptions } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import { DT, roundsFor, TICK_MS } from '../src/shared.ts';
+import type { State } from '../src/shared.ts';
 import {
   CARRY_MOST, CARRY_SLOWS, DASH_REACH, DASH_SECONDS, DASH_SPEED, DASH_WAIT, DOWN_SECONDS, DROP_WAIT, FIRST_READY_SECONDS, HARMLESS_SECONDS, OVER_SECONDS,
-  READY_SECONDS, REWIND_SECONDS, ROUND_SECONDS, SAFE_SECONDS, SCORES_SECONDS, WALK_SPEED,
+  READY_SECONDS, REPLAY_SECONDS, REWIND_SECONDS, ROUND_SECONDS, SAFE_SECONDS, SCORES_SECONDS, WALK_SPEED,
 } from '../src/tuning.ts';
+
+const { doors } = mansions.creaky;
+/** The spots in here are Creaky Manor's. */
+const start = (ids: string[], options: MatchOptions = {}) => new Match(ids, { mansion: 'creaky', ...options });
 
 function run(match: Match, seconds: number, each?: () => void) {
   for (let i = Math.round(seconds / DT); i > 0; i--) {
@@ -30,7 +36,7 @@ function until(match: Match, phase: string, round = match.round, each?: () => vo
 }
 /** A match in play, with no treasure about. */
 function playing(ids: string[], options = {}) {
-  const match = new Match(ids, options);
+  const match = start(ids, options);
   run(match, FIRST_READY_SECONDS);
   assert.equal(match.phase, 'play');
   match.treasure = [];
@@ -216,13 +222,13 @@ test('ghosts never pick up treasure or score', () => {
 });
 
 test('with 4 players every ghost stays; with 5 only each player’s last three do, with a warning', () => {
-  const four = new Match(['a', 'b', 'c', 'd']);
+  const four = start(['a', 'b', 'c', 'd']);
   until(four, 'scores', 4);
   assert.deepEqual(four.view().fading, []);
   until(four, 'play', 5);
   assert.equal(four.ghosts.length, 16);
 
-  const five = new Match(['a', 'b', 'c', 'd', 'e']);
+  const five = start(['a', 'b', 'c', 'd', 'e']);
   until(five, 'scores', 3);
   assert.deepEqual(five.view().fading, []);
   until(five, 'play', 4);
@@ -236,7 +242,7 @@ test('with 4 players every ghost stays; with 5 only each player’s last three d
 });
 
 test('if someone leaves, their ghosts stay to the end', () => {
-  const match = new Match(['a', 'b', 'c', 'd', 'e']);
+  const match = start(['a', 'b', 'c', 'd', 'e']);
   until(match, 'play', 3);
   run(match, 10);
   match.leave('e');
@@ -379,7 +385,7 @@ test('the host picks 3 or 5 rounds, and 5 is the default', () => {
   assert.equal(roundsFor('3'), 3);
   for (const pick of ['5', undefined, '99', null]) assert.equal(roundsFor(pick), 5);
   for (const rounds of [3, 5]) {
-    const match = new Match(['a', 'b'], { rounds });
+    const match = start(['a', 'b'], { rounds });
     const seconds = FIRST_READY_SECONDS + (rounds - 1) * (READY_SECONDS + REWIND_SECONDS + SCORES_SECONDS) + rounds * ROUND_SECONDS;
     run(match, seconds);
     assert.equal(match.phase, 'over');
@@ -390,7 +396,7 @@ test('the host picks 3 or 5 rounds, and 5 is the default', () => {
 });
 
 test('everyone starts every round at their own door, the same one each time', () => {
-  const match = new Match(['a', 'b', 'c'], { rounds: 3 });
+  const match = start(['a', 'b', 'c'], { rounds: 3 });
   const homes = match.players.map((p) => p.door);
   assert.equal(new Set(homes).size, 3);
   for (const round of [1, 2, 3]) {
@@ -404,7 +410,7 @@ test('everyone starts every round at their own door, the same one each time', ()
 });
 
 test('the last round is worth double', () => {
-  const match = new Match(['a', 'b'], { rounds: 3 });
+  const match = start(['a', 'b'], { rounds: 3 });
   for (const [round, score] of [[1, 4], [2, 8], [3, 16]] as const) {
     until(match, 'play', round);
     give(match, 'a', 1, 3);
@@ -414,7 +420,7 @@ test('the last round is worth double', () => {
 });
 
 test('the most points wins, and a tie is a shared win', () => {
-  const match = new Match(['a', 'b', 'c'], { rounds: 3 });
+  const match = start(['a', 'b', 'c'], { rounds: 3 });
   until(match, 'play', 3);
   Object.assign(of(match, 'a'), { score: 7 });
   Object.assign(of(match, 'b'), { score: 7 });
@@ -452,10 +458,36 @@ test('sounds go with what happens', () => {
   run(match, HARMLESS_SECONDS);
   put(match, 'a', FLOOR);
   while (of(match, 'a').downs === 0) run(match, DT);
-  assert.deepEqual(cues(), ['down']);
+  assert.deepEqual(cues(), ['down', 'giggle'], 'the ghost thinks it’s funny');
   match.ghosts = [];
   until(match, 'rewind', 1);
   assert.deepEqual(cues(), ['strike', 'rewind']);
+  until(match, 'ready', 2);
+  cues();
+  run(match, READY_SECONDS);
+  assert.deepEqual(cues(), ['go', 'giggle'], 'and they’re off');
+});
+
+test('the final screen gets every run of the game, the last round’s too', () => {
+  const match = start(['a', 'b'], { rounds: 3 });
+  until(match, 'play', 3);
+  assert.equal(match.view().runs, 4);
+  until(match, 'over', 3);
+  assert.equal(match.view().runs, 6);
+  assert.deepEqual(match.finishedRuns.map((r) => r.round), [1, 1, 2, 2, 3, 3]);
+  assert.ok(OVER_SECONDS > REPLAY_SECONDS);
+});
+
+test('the server can always use one mansion, for testing', () => {
+  const mansionWith = (testOptions: Record<string, string>) => {
+    const players: Player[] = ['a', 'b'].map((id) => ({ id, name: id, color: '#fff' }));
+    const ctx = { players, hostId: 'a', testOptions, options: {}, sync() {}, finish() {}, after: () => () => {}, every: () => () => {} } satisfies GameContext;
+    return (game.create(ctx).view('a') as State).mansion;
+  };
+  assert.equal(mansionWith({ mansion: 'midnight' }), 'midnight');
+  assert.ok(SMALL.includes(mansionWith({ mansion: 'any' })));
+  const [option] = manifest.testOptions!;
+  assert.deepEqual(option!.choices.slice(1).map((c) => c.value), MANSION_IDS);
 });
 
 test('the server sends everyone the paths, and ignores nonsense', () => {

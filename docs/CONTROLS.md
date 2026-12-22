@@ -336,7 +336,8 @@ is away from the camera, which never turns. Controller pushes add to the keys an
 capped at full speed. A dash goes the way you're moving, or the way you face when you're standing still, and
 each press is one dash, however long it's held. The use button works whatever you're next to, and a label over
 the thing says what it'll do. Picking up treasure, scoring it and holding down a floor plate have no button: walk over
-a piece, walk to your own door, or stand on the plate.
+a piece, walk to your own door, or stand on the plate. It's all the same in each of the four mansions, and nothing
+needs pressing in the rewind or the replay at the end.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|

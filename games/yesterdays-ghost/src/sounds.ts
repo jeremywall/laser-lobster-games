@@ -15,6 +15,23 @@ export function createSounds(audio: GameAudio) {
   const after = (notes: number[], gap: number, volume: number) => notes.forEach((from, i) =>
     tone({ wave: 'triangle', from, at: 1.7 + i * gap, lasts: i === notes.length - 1 ? gap * 4 : gap * 1.6, volume }));
 
+  /** A silly giggle: a few quick hoots that hop about, each sliding down. */
+  function giggle(volume: number, at: number) {
+    const from = 620 + Math.random() * 260;
+    const hops = 4 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < hops; i++) {
+      const pitch = from * (i % 2 ? 1.18 : 1) * (1 - i * 0.03);
+      tone({ wave: 'sine', from: pitch * 1.25, to: pitch, at: at + i * 0.105, lasts: 0.1, volume });
+      tone({ wave: 'triangle', from: pitch * 2.5, to: pitch * 2, at: at + i * 0.105, lasts: 0.08, volume: volume * 0.2 });
+    }
+  }
+  /** An old floorboard: a rough low note that bends up, or up and back. */
+  function creak(volume: number) {
+    const from = 95 + Math.random() * 60;
+    tone({ wave: 'sawtooth', from, to: from * 1.7, lasts: 0.16, volume });
+    tone({ wave: 'sawtooth', from: from * 1.65, to: from * (Math.random() < 0.5 ? 1.2 : 2.1), at: 0.13, lasts: 0.2, volume: volume * 0.8 });
+  }
+
   const sounds: Record<Cue, () => void> = {
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.3 }),
     go: () => tone({ wave: 'triangle', from: 660, lasts: 0.4, volume: 0.3 }),
@@ -32,6 +49,18 @@ export function createSounds(audio: GameAudio) {
         at += gap;
       }
     },
+    // The last few seconds: tick, tock.
+    clock() {
+      for (const [at, from] of [[0, 1500], [0.5, 1050]] as const) {
+        tone({ wave: 'square', from, to: from * 0.6, at, lasts: 0.045, volume: 0.16 });
+        tone({ wave: 'sine', from: from / 3, to: from / 4, at, lasts: 0.11, volume: 0.34 });
+      }
+    },
+    creak: () => creak(0.08),
+    creakFar: () => creak(0.03),
+    // After the swoop of being knocked down, or the note that starts a round.
+    giggle: () => giggle(0.15, 0.3),
+    giggleFar: () => giggle(0.05, 0),
     dash() {
       noise(500, 2200, 0.22, 0.3);
       tone({ wave: 'sine', from: 260, to: 620, lasts: 0.16, volume: 0.14 });

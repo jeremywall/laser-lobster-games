@@ -11,8 +11,9 @@ export const FIRST_READY_SECONDS = 9;
 export const REWIND_SECONDS = 3;
 /** The scores between rounds. */
 export const SCORES_SECONDS = 5;
-/** The winner, at the end. */
-export const OVER_SECONDS = 9;
+/** The winner, at the end: first every run of the night at once, sped up, and then the final scores. */
+export const OVER_SECONDS = 15;
+export const REPLAY_SECONDS = 8;
 /** What treasure is multiplied by in the last round. */
 export const LAST_ROUND_WORTH = 2;
 

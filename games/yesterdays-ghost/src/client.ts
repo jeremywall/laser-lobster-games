@@ -2,24 +2,27 @@ import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
 import { createControls } from './controls.ts';
 import { cuesFor } from './cues.ts';
-import { updateDark } from './dark.ts';
-import { DASHING, DOWN, FALLING, isLeap, isMoving, momentAt, unpack } from './ghosts.ts';
+import { setDarkRooms, updateDark } from './dark.ts';
+import { DASHING, DOWN, FALLING, houseDuring, isLeap, isMoving, momentAt, unpack } from './ghosts.ts';
 import type { Run } from './ghosts.ts';
-import { angleTo, clamp, doors, HALF_X, HALF_Z } from './house.ts';
-import type { Spot } from './house.ts';
+import { angleTo, clamp, isWood } from './house.ts';
+import type { Mansion, Spot } from './house.ts';
+import { mansions } from './mansions.ts';
 import { createGhost, createKid, createLabel, createTrail, createTreasure, OWN_SOLID, sizeLabel } from './models.ts';
+import { createMusic } from './music.ts';
 import { speedWith } from './physics.ts';
 import { Self } from './self.ts';
 import { TICK_MS } from './shared.ts';
 import type { Action, PlayerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
+import { Spooks } from './spooks.ts';
 import './style.css';
 import { createThings } from './thingModels.ts';
-import { isGoing, isOnPlate, openingsOf, plates, thingNear, things, ticksIn } from './things.ts';
+import { isGoing, isOnPlate, openingsOf, thingNear, ticksIn } from './things.ts';
 import type { ThingKind } from './things.ts';
 import {
-  CARRY_MOST, DASH_SECONDS, DASH_SPEED, DASH_WAIT, DOWN_SECONDS, EARLY_PRESS, FALL_SECONDS, HARMLESS_SECONDS, LAST_ROUND_WORTH, REWIND_SECONDS,
-  ROUND_SECONDS, SAFE_SECONDS, SCORES_SECONDS, TRAIL_SECONDS, VAULT_WORTH,
+  CARRY_MOST, DASH_SECONDS, DASH_SPEED, DASH_WAIT, DOWN_SECONDS, EARLY_PRESS, FALL_SECONDS, HARMLESS_SECONDS, LAST_ROUND_WORTH,
+  OVER_SECONDS, REPLAY_SECONDS, REWIND_SECONDS, ROUND_SECONDS, SAFE_SECONDS, SCORES_SECONDS, TRAIL_SECONDS, VAULT_WORTH,
 } from './tuning.ts';
 import { createView, FAR_WALL } from './view.ts';
 import { createPuffs, createWorld, disposeAll } from './world.ts';
@@ -45,6 +48,8 @@ const TRAIL_TICKS = Math.round((TRAIL_SECONDS * 1000) / TICK_MS);
 const TRAIL_POINTS = 11;
 /** How solid a rival's ghost looks while it can't knock anyone down yet, at the start of a round. */
 const EARLY_SOLID = 0.5;
+/** How many times the big clock's minute hand goes round in the rewind. */
+const CLOCK_TURNS = 4;
 
 /** What the use button does to each thing. */
 const USES: Record<ThingKind, string> = {
@@ -82,9 +87,24 @@ function createStride() {
   };
 }
 
+/** A run's path from one tick to another, for a trail. It stops where the run ends, and at a trapdoor. */
+function pathOf(poseAt: (tick: number) => Pose | null, from: number, to: number): Spot[] {
+  const path: Spot[] = [];
+  for (let i = 0; i < TRAIL_POINTS; i++) {
+    const last = path.at(-1);
+    const next = poseAt(Math.max(0, from + ((to - from) * i) / (TRAIL_POINTS - 1))) ?? last;
+    if (next) path.push(last && isLeap(last, next) ? last : next);
+  }
+  return path;
+}
+
 /** One living player, with their name over their head. */
-function createActor(player: Player, isMe: boolean, look: number, scene: THREE.Scene) {
-  const kid = createKid(player.color, look);
+function createActor(player: Player, isMe: boolean, look: number, scene: THREE.Scene, mansion: Mansion) {
+  const kid = createKid(player.color, look, mansion);
+  /** Where they've just been, as they run backward in the rewind. */
+  const streak = createTrail(player.color, 0.8, TRAIL_POINTS);
+  streak.mesh.visible = false;
+  scene.add(streak.mesh);
   const label = createLabel(isMe ? 'You' : player.name, player.color);
   kid.group.add(label);
   scene.add(kid.group);
@@ -101,8 +121,13 @@ function createActor(player: Player, isMe: boolean, look: number, scene: THREE.S
       const blinkedOut = safe < BLINK && Math.sin(time * 28) > 0.2;
       kid.pose({ ...walk(at, dt), dashing, down, fall, safe: safe > 0 && !blinkedOut, carrying, time }, dt);
     },
+    /** A streak behind them, or null for none. */
+    trail(path: readonly Spot[] | null) {
+      streak.mesh.visible = path !== null && path.length === TRAIL_POINTS;
+      if (path && streak.mesh.visible) streak.set(path);
+    },
     hide() {
-      kid.group.visible = false;
+      kid.group.visible = streak.mesh.visible = false;
     },
   };
 }
@@ -142,8 +167,11 @@ function createHaunt(run: Run, color: string, mine: boolean, scene: THREE.Scene)
       shownTick = tick;
       return run.uses.filter(([at]) => at > from && at <= tick).map(([, i]) => i);
     },
-    /** `tick` is how far through its run it is. */
-    show(tick: number, withTrail: boolean, dt: number, time: number) {
+    /**
+     * `tick` is how far through its run it is. In play, its trail is where it's about to be. In the rewind that's where
+     * it's just been, and in the `replay` at the end the trail goes behind it, and everyone's ghosts are solid.
+     */
+    show(tick: number, replay: boolean, dt: number, time: number) {
       const at = poseAt(tick);
       ghost.group.visible = trail.mesh.visible = at !== null;
       if (!at) return;
@@ -153,18 +181,9 @@ function createHaunt(run: Run, color: string, mine: boolean, scene: THREE.Scene)
       const awake = clamp((seconds - HARMLESS_SECONDS) / 0.3 + 1, 0, 1);
       ghost.pose({
         ...walk(at, dt), dashing: at.state === DASHING, down: at.state === DOWN, fall: fallAt(tick), scary: awake === 1 && isMoving(run, Math.ceil(tick)),
-        solid: mine ? OWN_SOLID : mix(EARLY_SOLID, 1, awake), time,
+        solid: replay ? 1 : mine ? OWN_SOLID : mix(EARLY_SOLID, 1, awake), time,
       }, dt);
-      trail.mesh.visible = withTrail;
-      if (!withTrail) return;
-      const path: Spot[] = [];
-      for (let i = 0; i < TRAIL_POINTS; i++) {
-        const next = poseAt(tick + (i * TRAIL_TICKS) / (TRAIL_POINTS - 1));
-        const last = path.at(-1);
-        // It stops where a run ends, and at a trapdoor.
-        path.push(next && !(last && isLeap(last, next)) ? next : last!);
-      }
-      trail.set(path);
+      trail.set(pathOf(poseAt, tick, tick + (replay ? -TRAIL_TICKS : TRAIL_TICKS)));
     },
     /** Floats up from its door and fades to nothing: `gone` goes from 0 to 1. */
     fade(gone: number, dt: number, time: number) {
@@ -196,13 +215,17 @@ export const game: ClientGame<State, Action> = {
     // --- The scene ---
 
     const scene = new THREE.Scene();
-    const view = createView();
-    const { camera } = view;
-    const world = createWorld(scene);
-    const works = createThings(scene);
+    /** The mansion, and everything drawn to fit it. The first state says which one it is. */
+    let stage!: ReturnType<typeof buildStage>;
+    function buildStage(mansion: Mansion) {
+      setDarkRooms(mansion);
+      return {
+        mansion, view: createView(mansion), world: createWorld(scene, mansion), works: createThings(scene, mansion),
+        actors: new Map(players.map((p, i) => [p.id, createActor(p, p.id === me, i, scene, mansion)])),
+      };
+    }
     const puffs = createPuffs(scene);
     const treasure = createTreasure(scene);
-    const actors = new Map(players.map((p, i) => [p.id, createActor(p, p.id === me, i, scene)]));
     const haunts = new Map<number, ReturnType<typeof createHaunt>>();
     const infoOf = new Map(players.map((p) => [p.id, p]));
     const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
@@ -223,6 +246,9 @@ export const game: ClientGame<State, Action> = {
 
     const rewindTint = el('yg-rewind', wrap);
     rewindTint.hidden = true;
+    /** A big old clock, with its hands going backward. */
+    const rewindClock = el('yg-rewind-clock', rewindTint);
+    for (const hand of ['is-hour', 'is-minute']) el(`yg-hand ${hand}`, rewindClock);
 
     const top = el('yg-top', wrap);
     const chipList = el('yg-chips', top);
@@ -293,11 +319,18 @@ export const game: ClientGame<State, Action> = {
 
     // --- What we know ---
 
-    const sounds = createSounds(audio());
+    const sound = audio();
+    const sounds = createSounds(sound);
+    const music = createMusic(sound);
+    const spooks = new Spooks();
     const touch = window.matchMedia('(pointer: coarse)').matches;
     let latest: State | null = null;
     /** When it came. */
     let arrived = 0;
+    /** This round's states by tick, to run backward through in the rewind. */
+    let tape: State[] = [];
+    /** Whether everyone's back at their doors in this rewind. */
+    let landed = false;
     /** Recent states, oldest first, each at its time on the server's clock. */
     let history: { at: number; state: State }[] = [];
     /** Our clock minus the server's, worked out from the earliest arrivals. */
@@ -368,7 +401,7 @@ export const game: ClientGame<State, Action> = {
     /** The thing you could set off just now, by number. */
     function usable(): number | null {
       if (!latest || !self || !canMove()) return null;
-      const i = thingNear(self.body);
+      const i = thingNear(stage.mansion, self.body);
       return i === null || isGoing(latest.house.things[i]) ? null : i;
     }
     function askUse() {
@@ -379,7 +412,7 @@ export const game: ClientGame<State, Action> = {
     const controls = createControls(wrap, el('yg-stick', wrap), askDash, askUse);
 
     /** Which way the controls point across the ground. */
-    const wantedMove = (): [number, number] => (latest?.phase === 'play' ? view.ground(controls.stick) : [0, 0]);
+    const wantedMove = (): [number, number] => (latest?.phase === 'play' ? stage.view.ground(controls.stick) : [0, 0]);
 
     // --- Telling the server, and timing its answers ---
 
@@ -448,6 +481,25 @@ export const game: ClientGame<State, Action> = {
       return ROUND_TICKS * (1 - t * t * (3 - 2 * t));
     }
 
+    /** The state of this round nearest to a tick, if we were there for it. */
+    function tapeAt(tick: number): State | undefined {
+      const i = Math.floor(tick);
+      for (let away = 0; away < 20; away++) {
+        const state = tape[i - away] ?? tape[i + away];
+        if (state) return state;
+      }
+      return undefined;
+    }
+
+    /** On the final screen: how far through every run at once we are, or null. It goes round again behind the scores. */
+    function replayTick(state: State, now: number): number | null {
+      if (state.phase !== 'over' || haunts.size === 0) return null;
+      const gone = OVER_SECONDS - state.clock + (now - offset - history.at(-1)!.at) / 1000;
+      return Math.max(0, gone / REPLAY_SECONDS % 1) * ROUND_TICKS;
+    }
+    /** The replay goes first, on its own, and then the final scores come up. */
+    const isReplaying = (state: State) => state.phase === 'over' && haunts.size > 0 && OVER_SECONDS - state.clock < REPLAY_SECONDS;
+
     // --- Words that float ---
 
     function floatUp(text: string, color: string, at: Spot) {
@@ -457,7 +509,7 @@ export const game: ClientGame<State, Action> = {
       points.push({ label, age: 0 });
     }
     function movePoints(dt: number) {
-      const size = view.label(touch ? 26 : 34, wrap.clientHeight);
+      const size = stage.view.label(touch ? 26 : 34, wrap.clientHeight);
       points = points.filter((p) => {
         p.age += dt;
         p.label.position.y += dt * 1.6;
@@ -479,7 +531,7 @@ export const game: ClientGame<State, Action> = {
       tag.classList.toggle('is-down', down);
       setText(tagText, down ? 'Knocked down!' : 'Safe!');
       tagFill.style.width = `${(down ? 1 - p.down / DOWN_SECONDS : p.safe / SAFE_SECONDS) * 100}%`;
-      tagSpot.set(shown.x, 2.2 + p.carrying.length * 0.42, shown.z).project(camera);
+      tagSpot.set(shown.x, 2.2 + p.carrying.length * 0.42, shown.z).project(stage.view.camera);
       const x = clamp(((tagSpot.x + 1) / 2) * wrap.clientWidth, 56, wrap.clientWidth - 56);
       const y = Math.max(40, ((1 - tagSpot.y) / 2) * wrap.clientHeight - (touch ? 14 : 20));
       tag.style.translate = `calc(${x}px - 50%) calc(${y}px - 100%)`;
@@ -488,12 +540,12 @@ export const game: ClientGame<State, Action> = {
     function showHint(near: number | null) {
       hint.hidden = near === null;
       if (near === null) return;
-      const thing = things[near]!;
+      const thing = stage.mansion.things[near]!;
       // On a touch screen the Use button says what it does, so there's no key to name.
       hintKey.hidden = touch && !controls.pad;
       setText(hintKey, controls.pad ? '□' : 'E');
       setText(hintText, USES[thing.kind]);
-      tagSpot.set(thing.x, 2.9, thing.z).project(camera);
+      tagSpot.set(thing.x, 2.9, thing.z).project(stage.view.camera);
       const half = hint.offsetWidth / 2 + 4;
       const x = clamp(((tagSpot.x + 1) / 2) * wrap.clientWidth, half, wrap.clientWidth - half);
       const y = Math.max(40, ((1 - tagSpot.y) / 2) * wrap.clientHeight);
@@ -541,6 +593,7 @@ export const game: ClientGame<State, Action> = {
       const state = latest;
       const time = now / 1000;
       const { phase } = state;
+      const { actors, mansion, view, works, world } = stage;
 
       const moment = around(playback(now));
       while (history.length > 3 && history[1]!.at < playback(now)) history.shift();
@@ -551,7 +604,7 @@ export const game: ClientGame<State, Action> = {
       if (self && phase === 'play') {
         const way: readonly [number, number] = !canMove() ? [0, 0] : dash?.way ?? move;
         const speed = dash ? DASH_SPEED : speedWith(me_.carrying.length);
-        const openings = openingsOf(state.house);
+        const openings = openingsOf(mansion, state.house);
         // Catch up in small steps, so a slow device still bumps into the same walls.
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(way, Math.min(0.05, left), now, speed, openings);
       }
@@ -561,6 +614,10 @@ export const game: ClientGame<State, Action> = {
       shown = { x: target.x + slack.x, z: target.z + slack.z, yaw: target.yaw + slack.yaw };
 
       const rewinding = phase === 'rewind' ? rewindTick(state, now) : null;
+      const replaying = replayTick(state, now);
+      /** In the rewind, how everything was back then. */
+      const was = rewinding === null ? undefined : tapeAt(rewinding);
+      if (rewinding !== null) showRewind(state, rewinding);
       for (const [id, actor] of actors) {
         const p = state.players.find((player) => player.id === id);
         if (!p) {
@@ -569,11 +626,14 @@ export const game: ClientGame<State, Action> = {
         }
         if (rewinding !== null) {
           // Everyone runs backward through the round they've just played.
-          const back = [...haunts.values()].find(({ run }) => run.owner === id && run.round === state.round)?.poseAt(rewinding);
-          const was = back ?? { ...p, state: 0 };
-          actor.show(was, false, was.state === DOWN, was.state === FALLING ? 0.5 : 0, 0, [], dt, time);
+          const haunt = [...haunts.values()].find(({ run }) => run.owner === id && run.round === state.round);
+          const back = haunt?.poseAt(rewinding) ?? { ...p, state: 0 };
+          const carrying = was?.players.find((player) => player.id === id)?.carrying ?? [];
+          actor.show(back, false, back.state === DOWN, back.state === FALLING ? 0.5 : 0, 0, carrying, dt, time);
+          actor.trail(haunt ? pathOf(haunt.poseAt, rewinding, rewinding + TRAIL_TICKS) : null);
           continue;
         }
+        actor.trail(null);
         const friend = id === me ? null : friendAt(id, moment, p);
         const at = friend?.at ?? shown;
         const as = friend?.view ?? p;
@@ -586,38 +646,69 @@ export const game: ClientGame<State, Action> = {
       const fading = new Set(state.fading);
       for (const [id, haunt] of haunts) {
         if (phase === 'scores' && fading.has(id)) haunt.fade(1 - state.clock / SCORES_SECONDS, dt, time);
-        else if (!active.has(id) || phase === 'scores' || phase === 'over') haunt.hide();
+        else if (replaying === null && (!active.has(id) || phase === 'scores' || phase === 'over')) haunt.hide();
         else {
-          const tick = rewinding ?? ghostTick(now);
-          haunt.show(tick, rewinding === null, dt, time);
-          for (const i of haunt.usedBy(tick)) puffs.add(things[i]!, infoOf.get(haunt.run.owner)?.color ?? '#ffffff', 1.9);
+          const tick = replaying ?? rewinding ?? ghostTick(now);
+          haunt.show(tick, replaying !== null, dt, time);
+          for (const i of haunt.usedBy(tick)) puffs.add(mansion.things[i]!, infoOf.get(haunt.run.owner)?.color ?? '#ffffff', 1.9);
         }
       }
 
       const near = usable();
-      works.show(state.house, clamp((now - arrived) / TICK_MS, 0, 1), near, dt, time);
-      updateDark((i) => isGoing(state.house.things[i]), dt);
+      const house = replaying !== null ? houseDuring(mansion, [...haunts.values()].map((h) => h.run), Math.floor(replaying)) : was?.house ?? state.house;
+      works.show(house, house === state.house ? clamp((now - arrived) / TICK_MS, 0, 1) : 0, near, dt, time);
+      updateDark((i) => isGoing(house.things[i]), dt);
+      world.flicker(time);
       vaultLabel.visible = phase === 'ready';
       showHint(near);
 
-      treasure.show(state.treasure, dt, time);
+      treasure.show(was?.treasure ?? state.treasure, dt, time);
       world.showHome(phase === 'play' && me_.carrying.length > 0, time);
       puffs.update(dt);
       movePoints(dt);
       showTag(state, me_);
       showClock(state, rewinding);
       updateBottom(state, me_, near, now);
-      renderer.render(scene, camera);
+      music.update(phase === 'ready' || phase === 'play', state.ghosts.length);
+      if (phase === 'play') spook(state, me_, now, dt);
+      renderer.render(scene, view.camera);
     });
+
+    /** Turns the big clock back, and puffs at every door as everyone gets home. */
+    function showRewind(state: State, tick: number) {
+      const turn = (tick / ROUND_TICKS) * CLOCK_TURNS;
+      rewindClock.style.setProperty('--minute', `${turn}turn`);
+      rewindClock.style.setProperty('--hour', `${turn / 12}turn`);
+      if (tick > 0) landed = false;
+      else if (!landed) {
+        landed = true;
+        for (const p of state.players) puffs.add(stage.mansion.doors[p.door]!, infoOf.get(p.id)?.color ?? '#ffffff', 2.8);
+      }
+    }
+
+    /** Creaks and giggles, from wherever you are and the rivals' ghosts nearby. */
+    function spook(state: State, p: PlayerView, now: number, dt: number) {
+      const { mansion } = stage;
+      const tick = ghostTick(now);
+      const woodAt = (at: Spot) => isWood(mansion.roomAt(at));
+      const ghosts = state.ghosts.flatMap((id) => {
+        const haunt = haunts.get(id);
+        if (!haunt || haunt.run.owner === me || !isMoving(haunt.run, Math.ceil(tick))) return [];
+        const at = haunt.poseAt(tick);
+        return at ? [{ x: at.x, z: at.z, onWood: woodAt(at) }] : [];
+      });
+      for (const cue of spooks.update({ at: shown, onWood: p.down === 0 && p.fall === 0 && woodAt(shown), ghosts }, dt)) sounds.play(cue);
+    }
 
     /** Fits the house between the words at the top and the controls at the bottom. */
     function resize() {
       const { clientWidth: width, clientHeight: height } = wrap;
-      if (!width || !height) return;
+      if (!width || !height || !latest) return;
+      const { actors, view, world } = stage;
       renderer.setSize(width, height, false);
       // On a wide screen there's room beside it for the controls, so it can reach further down, and on
       // a phone held sideways the scores go beside it too.
-      const squat = height < 480 && width > height * 1.4;
+      const squat = height <= 520 && width > height * 1.4;
       const wide = width > height * 1.5;
       view.fit(width, height, {
         top: squat ? 8 : Math.max(top.offsetHeight, 40) + 12, right: 6, left: 6,
@@ -635,9 +726,10 @@ export const game: ClientGame<State, Action> = {
     /** Just outside your front door, or over it on the far side, where the wall is tall. */
     function placeHomeLabel() {
       if (home === null) return;
+      const { mansion: { doors, half }, view } = stage;
       const { wall } = doors[home]!;
-      const far = view.side ? wall.x === -HALF_X : wall.z === -HALF_Z;
-      const across = view.side ? Math.abs(wall.z) === HALF_Z : Math.abs(wall.x) === HALF_X;
+      const far = view.side ? wall.x === -half.x : wall.z === -half.z;
+      const across = view.side ? Math.abs(wall.z) === half.z : Math.abs(wall.x) === half.x;
       homeLabel.position.set(wall.x, far ? FAR_WALL + 0.35 : across ? 1.7 : 0.2, wall.z);
       if (!far && !across) homeLabel.position[view.side ? 'x' : 'z'] += 0.75;
       // At the sides of the screen, it leans in so it isn't cut off.
@@ -659,7 +751,7 @@ export const game: ClientGame<State, Action> = {
       const over = state.phase === 'over' || state.phase === 'scores' || state.phase === 'rewind';
       buttons.hidden = carryBox.hidden = over;
       useButton.disabled = near === null;
-      setText(useLabel, near === null ? 'Use' : USES_SHORT[things[near]!.kind]);
+      setText(useLabel, near === null ? 'Use' : USES_SHORT[stage.mansion.things[near]!.kind]);
       dashButton.disabled = state.phase !== 'play';
       dashButton.classList.toggle('is-waiting', wait > 0 || p.down > 0);
       dashButton.style.setProperty('--wait', String(p.down > 0 ? 1 : wait));
@@ -682,7 +774,7 @@ export const game: ClientGame<State, Action> = {
       if (p.fall > 0) return 'Down the trapdoor you go!';
       if (p.down > 0) return p.crushed ? 'The chandelier got you! Run when it rattles.' : 'A ghost got you! Rivals’ ghosts knock you down.';
       if (p.carrying.length === CARRY_MOST) return 'Hands full! Take it back to your door.';
-      if (!state.house.vault && plates.some((plate) => isOnPlate(shown, plate))) {
+      if (!state.house.vault && stage.mansion.plates.some((plate) => isOnPlate(shown, plate))) {
         return state.round < state.rounds ? 'Stay here, and your ghost will hold this plate at the same time next round. Both plates open the vault!' : 'The vault opens while both plates are held down.';
       }
       if (ROUND_SECONDS - state.clock > HELP_SECONDS) return '';
@@ -699,27 +791,36 @@ export const game: ClientGame<State, Action> = {
 
     function showBanner(state: State) {
       const { phase, round, rounds } = state;
-      banner.hidden = phase !== 'ready' && phase !== 'rewind';
+      const replaying = isReplaying(state);
+      banner.hidden = phase !== 'ready' && phase !== 'rewind' && !replaying;
       if (banner.hidden) return;
       const count = Math.ceil(state.clock);
       const counting = phase === 'ready' && count <= 3;
       banner.classList.toggle('is-counting', counting);
-      setText(bannerTitle, phase === 'rewind' ? '⏪ Rewind!' : counting ? String(count) : `Round ${round} of ${rounds}`);
-      setText(bannerNote, phase === 'rewind' ? ''
+      banner.classList.toggle('is-replay', replaying);
+      setText(bannerTitle, replaying ? winnerText(state)
+        : phase === 'rewind' ? '⏪ Rewind!'
+          : counting ? String(count)
+            : round === 1 ? `Welcome to ${stage.mansion.name}!` : `Round ${round} of ${rounds}`);
+      setText(bannerNote, replaying ? 'Here’s everyone’s whole night at once!'
+        : phase === 'rewind' ? ''
         : round === rounds ? 'Last round: double points!'
           : round === 1 ? 'Grab treasure and take it to your door!'
             : round === 2 ? 'Here come yesterday’s ghosts!'
               : 'More ghosts, and harder treasure!');
     }
 
+    function winnerText({ winners }: State): string {
+      const names = winners.map(nameOf);
+      if (winners.includes(me)) return names.length > 1 ? 'You tied for the win!' : 'You win!';
+      return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} tie!` : `${names[0] ?? 'Nobody'} wins!`;
+    }
+
     function showBoard(state: State) {
-      board.hidden = state.phase !== 'scores' && state.phase !== 'over';
+      board.hidden = (state.phase !== 'scores' && state.phase !== 'over') || isReplaying(state);
       if (board.hidden) return;
       if (state.phase === 'over') {
-        const names = state.winners.map(nameOf);
-        setText(boardTitle, state.winners.includes(me)
-          ? (names.length > 1 ? 'You tied for the win!' : 'You win!')
-          : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} tie!` : `${names[0] ?? 'Nobody'} wins!`);
+        setText(boardTitle, winnerText(state));
         setText(boardNote, 'Final scores');
       } else {
         setText(boardTitle, 'The clock strikes!');
@@ -749,6 +850,12 @@ export const game: ClientGame<State, Action> = {
         const before = latest;
         latest = state;
         arrived = now;
+        if (!before) {
+          stage = buildStage(mansions[state.mansion]);
+          resize();
+        }
+        if (state.phase === 'ready') tape = [];
+        else if (state.phase === 'play') tape[state.tick] = state;
         // A state can only arrive late, never early, so trust the earliest ones and
         // drift slowly toward later ones in case the two clocks run at different speeds.
         const { at } = state;
@@ -777,7 +884,7 @@ export const game: ClientGame<State, Action> = {
           if (!self || state.phase !== 'play' || before?.phase !== 'play') {
             // Placed by the server, at the start of a round.
             if (self) self.reset(me_);
-            else self = new Self(me_);
+            else self = new Self(me_, stage.mansion);
             slack = { x: 0, z: 0, yaw: 0 };
             readyAt = 0;
           } else if ((before.players.find((p) => p.id === me)?.fall ?? 0) > 0 !== me_.fall > 0) {
@@ -802,7 +909,7 @@ export const game: ClientGame<State, Action> = {
         // Doors never change hands, so they're painted once.
         if (home === null && me_) {
           home = me_.door;
-          world.paintDoors(state.players.map((p) => ({ door: p.door, color: infoOf.get(p.id)?.color ?? '#ffffff', mine: p.id === me })));
+          stage.world.paintDoors(state.players.map((p) => ({ door: p.door, color: infoOf.get(p.id)?.color ?? '#ffffff', mine: p.id === me })));
           homeLabel.visible = true;
           placeHomeLabel();
         }
@@ -817,7 +924,7 @@ export const game: ClientGame<State, Action> = {
         const seconds = Math.ceil(state.clock);
         const counting = state.phase === 'ready' ? seconds <= 3 : state.phase === 'play' && seconds <= 5;
         if (before && counting && seconds >= 1 && (before.phase !== state.phase || Math.ceil(before.clock) !== seconds)) {
-          sounds.play('tick');
+          sounds.play(state.phase === 'play' ? 'clock' : 'tick');
         }
         const last = state.round === state.rounds;
         roundLabel.classList.toggle('is-last', last);
@@ -831,6 +938,7 @@ export const game: ClientGame<State, Action> = {
         resizer.disconnect();
         controls.destroy();
         stopTalking();
+        music.stop();
         disposeAll(scene);
         renderer.dispose();
         renderer.forceContextLoss();

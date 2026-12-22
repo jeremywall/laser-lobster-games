@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { dimmable } from './dark.ts';
-import { awayFrom, blocks, bookcases, gates, HALF_X, HALF_Z } from './house.ts';
-import type { Spot } from './house.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { dimmable, glowing } from './dark.ts';
+import { ALL_SHUT, awayFrom } from './house.ts';
+import type { Mansion, Spot } from './house.ts';
 import type { TreasureView } from './shared.ts';
 import { BIG_WORTH, CARRY_MOST, VAULT_WORTH } from './tuning.ts';
 import { Heap } from './world.ts';
@@ -32,8 +33,6 @@ function pivot(parent: THREE.Object3D, ...at: Vec): THREE.Group {
 }
 
 const WHITE = new THREE.Color(0xffffff);
-const paint = (color: THREE.ColorRepresentation, glow = 0) =>
-  dimmable(new THREE.MeshLambertMaterial({ color, emissive: new THREE.Color(color).multiplyScalar(glow) }));
 const shine = (color: THREE.ColorRepresentation, opacity: number) =>
   dimmable(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
 
@@ -43,7 +42,7 @@ const COIN = 0xffc93d;
 const GEM = 0x4dffd2;
 const RUBY = 0xff3d6e;
 
-/** A crown, as one shape, since everyone has three ready to put on their head. */
+/** Everything one kind of treasure is drawn with, each as one shape, since there's a lot of it about. */
 function crownShape(): THREE.BufferGeometry {
   const heap = new Heap();
   heap.add(drum, COIN, [0, -0.12, 0], [0.42, 0.2, 0.42]);
@@ -56,63 +55,88 @@ function crownShape(): THREE.BufferGeometry {
   }
   return heap.shape();
 }
-const crown = crownShape();
-
-/** One piece: a gold coin, a big glowing gem worth more, or a crown from the vault. */
-function createPiece(worth: number): THREE.Group {
-  const group = new THREE.Group();
-  if (worth >= VAULT_WORTH) {
-    group.add(new THREE.Mesh(crown, dimmable(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x8f6a22 }))));
-  } else if (worth > 1) {
-    part(group, star, paint(GEM, 0.5), [0, 0, 0], [0.4, 0.5, 0.4]);
-    part(group, star, shine(GEM, 0.25), [0, 0, 0], [0.56, 0.68, 0.56]);
-  } else {
-    const coin = part(group, drum, paint(COIN, 0.45), [0, 0, 0], [0.27, 0.09, 0.27]);
-    coin.rotation.x = Math.PI / 2;
-    const middle = part(group, drum, paint(0xffe89a, 0.5), [0, 0, 0], [0.17, 0.11, 0.17]);
-    middle.rotation.x = Math.PI / 2;
-  }
-  return group;
+function coinShape(): THREE.BufferGeometry {
+  const heap = new Heap();
+  heap.add(drum, COIN, [0, 0, 0], [0.27, 0.09, 0.27], [Math.PI / 2, 0, 0]);
+  heap.add(drum, 0xffe89a, [0, 0, 0], [0.17, 0.11, 0.17], [Math.PI / 2, 0, 0]);
+  return heap.shape();
+}
+function gemShape(): THREE.BufferGeometry {
+  const heap = new Heap();
+  heap.add(star, GEM, [0, 0, 0], [0.4, 0.5, 0.4]);
+  return heap.shape();
 }
 
-/** Every piece on the floor, bobbing and turning. Pieces that appear pop up. */
+interface Look {
+  shape: THREE.BufferGeometry;
+  glow: number;
+  /** The patch of light under it. */
+  light: number;
+  lightSize: number;
+  lightOpacity: number;
+  /** How high it floats, and how big it is on the floor. */
+  high: number;
+  size: number;
+}
+const LOOKS = {
+  coin: { shape: coinShape(), glow: 0.47, light: 0xffe9a0, lightSize: 0.42, lightOpacity: 0.22, high: 0.5, size: 1 },
+  gem: { shape: gemShape(), glow: 0.5, light: GEM, lightSize: 0.62, lightOpacity: 0.3, high: 0.72, size: 1 },
+  // Room for a few side by side in the vault.
+  crown: { shape: crownShape(), glow: 0.4, light: RUBY, lightSize: 0.4, lightOpacity: 0.3, high: 0.72, size: 0.8 },
+} satisfies Record<string, Look>;
+type LookName = keyof typeof LOOKS;
+const lookOf = (worth: number): LookName => (worth >= VAULT_WORTH ? 'crown' : worth > 1 ? 'gem' : 'coin');
+
+/** One piece, for someone's head: a gold coin, a big glowing gem worth more, or a crown from the vault. */
+function createPiece(worth: number): THREE.Mesh {
+  const { shape, glow } = LOOKS[lookOf(worth)];
+  return new THREE.Mesh(shape, glowing(glow));
+}
+
+/** More pieces than there ever are at once. */
+const MOST_PIECES = 80;
+
+/** Every piece on the floor, bobbing and turning. Pieces that appear pop up. Each kind is drawn all at once. */
 export function createTreasure(scene: THREE.Scene) {
-  const shown = new Map<number, { group: THREE.Group; spin: THREE.Group; age: number }>();
-  const glow = shine(0xffe9a0, 0.22);
-  const bigGlow = shine(GEM, 0.3);
-  const crownGlow = shine(RUBY, 0.3);
+  const many = (shape: THREE.BufferGeometry, material: THREE.Material) => {
+    const mesh = new THREE.InstancedMesh(shape, material, MOST_PIECES);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    scene.add(mesh);
+    return mesh;
+  };
+  const kinds = (Object.keys(LOOKS) as LookName[]).map((name) => ({
+    name, look: LOOKS[name] as Look, pieces: many(LOOKS[name].shape, glowing(LOOKS[name].glow)), lights: many(disc, shine(LOOKS[name].light, LOOKS[name].lightOpacity)),
+  }));
+  const gemShine = many(star, shine(GEM, 0.25));
+  const ages = new Map<number, number>();
+  const spot = new THREE.Matrix4();
+  const put = (mesh: THREE.InstancedMesh, x: number, y: number, z: number, turn: number, wide: number, tall = wide) => {
+    if (mesh.count >= MOST_PIECES) return;
+    spot.makeRotationY(turn);
+    spot.scale(new THREE.Vector3(wide, tall, wide));
+    spot.setPosition(x, y, z);
+    mesh.setMatrixAt(mesh.count++, spot);
+  };
   return {
     show(pieces: readonly TreasureView[], dt: number, time: number) {
       const here = new Set(pieces.map(([id]) => id));
-      for (const [id, { group }] of shown) {
-        if (here.has(id)) continue;
-        scene.remove(group);
-        // The shapes are shared, so only the paint goes.
-        group.traverse((node) => {
-          const { material } = node as THREE.Mesh;
-          if (material && ![glow, bigGlow, crownGlow].includes(material as THREE.MeshBasicMaterial)) (material as THREE.Material).dispose();
-        });
-        shown.delete(id);
-      }
+      for (const id of ages.keys()) if (!here.has(id)) ages.delete(id);
+      const all = [gemShine, ...kinds.flatMap((k) => [k.pieces, k.lights])];
+      for (const mesh of all) mesh.count = 0;
       for (const [id, x, z, worth] of pieces) {
-        let piece = shown.get(id);
-        if (!piece) {
-          const group = new THREE.Group();
-          const spin = createPiece(worth);
-          // Room for a few side by side in the vault.
-          if (worth >= VAULT_WORTH) spin.scale.setScalar(0.8);
-          group.add(spin);
-          const size = worth >= VAULT_WORTH ? 0.4 : worth > 1 ? 0.62 : 0.42;
-          part(group, disc, worth >= VAULT_WORTH ? crownGlow : worth > 1 ? bigGlow : glow, [0, 0.06, 0], [size, 1, size]);
-          scene.add(group);
-          piece = { group, spin, age: 0 };
-          shown.set(id, piece);
-        }
-        piece.age += dt;
-        piece.group.position.set(x, 0, z);
-        piece.group.scale.setScalar(Math.min(1, piece.age * 5));
-        piece.spin.position.y = (worth > 1 ? 0.72 : 0.5) + Math.sin(time * 3 + id) * 0.07;
-        piece.spin.rotation.y = time * 2 + id;
+        const age = (ages.get(id) ?? 0) + dt;
+        ages.set(id, age);
+        const grown = Math.min(1, age * 5);
+        const { name, look, pieces: mesh, lights } = kinds.find((k) => k.name === lookOf(worth))!;
+        const y = (look.high + Math.sin(time * 3 + id) * 0.07) * grown;
+        put(mesh, x, y, z, time * 2 + id, look.size * grown);
+        put(lights, x, 0.06, z, 0, look.lightSize * grown);
+        if (name === 'gem') put(gemShine, x, y, z, time * 2 + id, 0.56 * grown, 0.68 * grown);
+      }
+      for (const mesh of all) {
+        mesh.visible = mesh.count > 0;
+        mesh.instanceMatrix.needsUpdate = true;
       }
     },
   };
@@ -147,14 +171,13 @@ const BEAM_WIDE = 0.36;
 /** How far down someone goes as they fall through a trapdoor, in meters: out of sight under the floor. */
 const FALL_DEEP = 3;
 
-const stopsLight = [...blocks, ...gates, ...bookcases];
-
 /** How far the light gets before a wall or furniture stops it. */
-function beamLength(from: Spot, yaw: number): number {
+function beamLength(mansion: Mansion, from: Spot, yaw: number): number {
+  const stopsLight = mansion.solid(ALL_SHUT);
   const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
   for (let far = 0.5; far < BEAM_LONG; far += 0.2) {
     const at = { x: from.x + dx * far, z: from.z + dz * far };
-    if (Math.abs(at.x) > HALF_X || Math.abs(at.z) > HALF_Z || stopsLight.some((b) => awayFrom(at, b) === 0)) return far;
+    if (Math.abs(at.x) > mansion.half.x || Math.abs(at.z) > mansion.half.z || stopsLight.some((b) => awayFrom(at, b) === 0)) return far;
   }
   return BEAM_LONG;
 }
@@ -184,45 +207,47 @@ function createBeam(): THREE.Mesh {
 }
 
 /** A kid in pajamas and a nightcap in their player's color, with slippers and a flashlight. About 1.5 m tall. */
-export function createKid(color: string, look: number) {
+export function createKid(color: string, look: number, mansion: Mansion) {
   const group = new THREE.Group();
   const body = pivot(group, 0, 0, 0);
-  const main = new THREE.Color(color);
-  const pajamas = paint(main, 0.18);
-  const stripes = paint(main.clone().lerp(WHITE, 0.6), 0.15);
-  const dark = paint(main.clone().multiplyScalar(0.5));
-  const skin = paint(SKINS[look % SKINS.length]!, 0.08);
-  const hair = paint(HAIRS[look % HAIRS.length]!);
-  const black = paint(0x1a1420);
-  const white = paint(0xffffff, 0.2);
+  const pajamas = new THREE.Color(color);
+  const stripes = pajamas.clone().lerp(WHITE, 0.6);
+  const slippers = pajamas.clone().multiplyScalar(0.5);
+  const skin = SKINS[look % SKINS.length]!;
+  const hair = HAIRS[look % HAIRS.length]!;
+  // Each part that moves by itself is one shape, so eight kids are quick to draw.
+  const cloth = glowing(0.16);
+  const limb = (parent: THREE.Object3D, at: Vec, build: (heap: Heap) => void) => {
+    const joint = pivot(parent, ...at);
+    const heap = new Heap();
+    build(heap);
+    joint.add(heap.build(cloth));
+    return joint;
+  };
 
-  part(body, ball, pajamas, [0, 0.62, 0], [0.4, 0.42, 0.33]);
-  for (const y of [0.5, 0.74]) part(body, ball, stripes, [0, y, 0], [0.405, 0.05, 0.345]);
-  const head = pivot(body, 0, 1.22, 0);
-  part(head, ball, hair, [0, 0.03, -0.05], [0.41, 0.4, 0.39]);
-  part(head, ball, skin, [0, -0.02, 0.05], [0.37, 0.36, 0.36]);
-  for (const side of [-1, 1]) part(head, ball, black, [side * 0.14, 0, 0.385], [0.05, 0.07, 0.04]);
-  // The nightcap flops over backward.
-  part(head, drum, white, [0, 0.24, -0.02], [0.37, 0.1, 0.36]);
-  const cap = part(head, cone, pajamas, [0, 0.46, -0.12], [0.33, 0.5, 0.33]);
-  cap.rotation.x = -0.5;
-  part(head, ball, white, [0, 0.62, -0.3], [0.11, 0.11, 0.11]);
-
-  const legs = [-1, 1].map((side) => {
-    const leg = pivot(body, side * 0.18, 0.4, 0);
-    part(leg, drum, pajamas, [0, -0.14, 0], [0.14, 0.28, 0.14]);
-    part(leg, ball, dark, [0, -0.3, 0.07], [0.16, 0.1, 0.24]);
-    return leg;
+  limb(body, [0, 0, 0], (heap) => {
+    heap.add(ball, pajamas, [0, 0.62, 0], [0.4, 0.42, 0.33]);
+    for (const y of [0.5, 0.74]) heap.add(ball, stripes, [0, y, 0], [0.405, 0.05, 0.345]);
+    heap.add(ball, hair, [0, 1.25, -0.05], [0.41, 0.4, 0.39]);
+    heap.add(ball, skin, [0, 1.2, 0.05], [0.37, 0.36, 0.36]);
+    for (const side of [-1, 1]) heap.add(ball, 0x1a1420, [side * 0.14, 1.22, 0.385], [0.05, 0.07, 0.04]);
+    // The nightcap flops over backward.
+    heap.add(drum, 0xffffff, [0, 1.46, -0.02], [0.37, 0.1, 0.36]);
+    heap.add(cone, pajamas, [0, 1.68, -0.12], [0.33, 0.5, 0.33], [-0.5, 0, 0]);
+    heap.add(ball, 0xffffff, [0, 1.84, -0.3], [0.11, 0.11, 0.11]);
   });
-  const arms = [-1, 1].map((side) => {
-    const arm = pivot(body, side * 0.36, 0.82, 0);
-    part(arm, ball, pajamas, [side * 0.06, -0.14, 0.04], [0.12, 0.22, 0.13]);
-    part(arm, ball, skin, [side * 0.07, -0.33, 0.07], [0.1, 0.1, 0.1]);
-    return arm;
-  });
-  const torch = pivot(arms[1]!, 0.08, -0.34, 0.2);
-  part(torch, drum, paint(0x3a3f55), [0, 0, 0], [0.065, 0.3, 0.065]).rotation.x = Math.PI / 2;
-  part(torch, drum, paint(0xfff2b8, 1), [0, 0, 0.17], [0.1, 0.06, 0.1]).rotation.x = Math.PI / 2;
+  const legs = [-1, 1].map((side) => limb(body, [side * 0.18, 0.4, 0], (heap) => {
+    heap.add(drum, pajamas, [0, -0.14, 0], [0.14, 0.28, 0.14]);
+    heap.add(ball, slippers, [0, -0.3, 0.07], [0.16, 0.1, 0.24]);
+  }));
+  const arms = [-1, 1].map((side) => limb(body, [side * 0.36, 0.82, 0], (heap) => {
+    heap.add(ball, pajamas, [side * 0.06, -0.14, 0.04], [0.12, 0.22, 0.13]);
+    heap.add(ball, skin, [side * 0.07, -0.33, 0.07], [0.1, 0.1, 0.1]);
+    if (side < 0) return;
+    // The flashlight.
+    heap.add(drum, 0x3a3f55, [0.08, -0.34, 0.2], [0.065, 0.3, 0.065], [Math.PI / 2, 0, 0]);
+    heap.add(drum, 0xfff2b8, [0.08, -0.34, 0.37], [0.1, 0.06, 0.1], [Math.PI / 2, 0, 0]);
+  }));
   const beam = createBeam();
   group.add(beam);
   part(group, disc, new THREE.MeshBasicMaterial({ color: 0x05060f, transparent: true, opacity: 0.4, depthWrite: false }), [0, 0.055, 0], [0.46, 1, 0.46]);
@@ -238,12 +263,14 @@ export function createKid(color: string, look: number) {
   });
 
   // Stars going round their head while they're down.
-  const stars = pivot(group, 0, 1.1, 0);
-  const gold = new THREE.MeshBasicMaterial({ color: 0xffe14d });
+  const ring = new Heap();
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
-    part(stars, star, gold, [Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6], [0.15, 0.15, 0.15]);
+    ring.add(star, 0xffe14d, [Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6], [0.15, 0.15, 0.15]);
   }
+  const stars = ring.build(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  stars.position.y = 1.1;
+  group.add(stars);
   const bubble = part(
     group, ball, new THREE.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.3, depthWrite: false }),
     [0, 0.8, 0], [0.92, 1.05, 0.92],
@@ -272,7 +299,7 @@ export function createKid(color: string, look: number) {
       beam.visible = !down && fall === 0;
       if (beam.visible) {
         const { rotation, position } = group;
-        beam.scale.setScalar(beamLength(position, rotation.y));
+        beam.scale.setScalar(beamLength(mansion, position, rotation.y));
       }
       pile.visible = carrying.length > 0;
       slots.forEach(({ slot, pieces }, i) => {
@@ -307,6 +334,11 @@ function sheetShape(): THREE.BufferGeometry {
   return shape;
 }
 const sheet = sheetShape();
+/** The same shape twice, either side of the middle, drawn at once. */
+const twice = (shape: THREE.BufferGeometry, apart: number, size: Vec) => mergeGeometries([-1, 1].map((side) => shape.clone().scale(...size).translate(side * apart, 0, 0)));
+const twoArms = twice(ball, 0.42, [0.15, 0.15, 0.3]);
+/** One meter tall, to be squashed down to however wide open they are. */
+const twoEyes = twice(ball, 0.16, [0.085, 1, 0.05]);
 /** Your own ghosts are this solid. */
 export const OWN_SOLID = 0.34;
 
@@ -332,8 +364,8 @@ export function createGhost(color: string) {
   const cloth = new THREE.MeshLambertMaterial({ color: main, emissive: main.clone().multiplyScalar(0.42), side: THREE.DoubleSide, transparent: true });
   const black = new THREE.MeshBasicMaterial({ color: 0x120c22, transparent: true });
   part(body, sheet, cloth, [0, 0, 0], [1, 1, 1]);
-  const arms = [-1, 1].map((side) => part(body, ball, cloth, [side * 0.42, 0.85, 0.2], [0.15, 0.15, 0.3]));
-  const eyes = [-1, 1].map((side) => part(body, ball, black, [side * 0.16, 1.2, 0.36], [0.085, 0.13, 0.05]));
+  const arms = part(body, twoArms, cloth, [0, 0.85, 0.2], [1, 1, 1]);
+  const eyes = part(body, twoEyes, black, [0, 1.2, 0.36], [1, 1, 1]);
   const mouth = part(body, ball, black, [0, 0.98, 0.42], [0.08, 0.1, 0.04]);
   let tip = 0;
   let boo = 0;
@@ -347,12 +379,10 @@ export function createGhost(color: string) {
       body.position.y = 0.05 + Math.abs(sway) * 0.08 + Math.sin(time * 2.4 + stride) * 0.03 + tip * 0.35;
       body.rotation.set((dashing ? 0.5 : pace * 0.14) - tip * 1.45, 0, sway * 0.1);
       group.position.y = -FALL_DEEP * fall * fall;
-      arms.forEach((arm, i) => {
-        arm.position.y = 0.72 + boo * 0.26;
-        arm.position.z = 0.1 + boo * 0.3;
-        arm.rotation.x = -0.3 * boo + Math.sin(time * 6 + i * 2) * 0.12;
-      });
-      for (const eye of eyes) eye.scale.y = 0.025 + boo * 0.115;
+      arms.position.y = 0.72 + boo * 0.26;
+      arms.position.z = 0.1 + boo * 0.3;
+      arms.rotation.set(-0.3 * boo + Math.sin(time * 6) * 0.12, 0, Math.sin(time * 4.3) * 0.07);
+      eyes.scale.y = 0.025 + boo * 0.115;
       mouth.scale.y = 0.02 + boo * 0.1;
       cloth.opacity = solid;
       black.opacity = Math.min(1, solid * 1.6);

@@ -1,3 +1,5 @@
+import type { MansionId } from './mansions.ts';
+
 /** Everything the server and the browser must agree on. Nothing is secret: everyone sees everything. */
 
 export const TICK_MS = 50;
@@ -9,7 +11,7 @@ export const roundsFor = (pick: unknown): number => (pick === '3' ? 3 : 5);
 /** `rewind` runs the night backward between rounds, and `ready` is the countdown. */
 export type Phase = 'ready' | 'play' | 'rewind' | 'scores' | 'over';
 
-/** Something somebody set off: which tick, and which thing (by number in things.ts). */
+/** Something somebody set off: which tick, and which thing (by number in the mansion's `things`). */
 export type Use = [tick: number, thing: number];
 
 /** What the house is doing. */
@@ -18,7 +20,7 @@ export interface HouseView {
   vault: boolean;
   /** Which floor plates are held down. */
   plates: boolean[];
-  /** For each thing (things.ts), how many ticks ago it was set off, or -1 if it's not going off. */
+  /** For each of the mansion's things, how many ticks ago it was set off, or -1 if it's not going off. */
   things: number[];
 }
 
@@ -28,7 +30,7 @@ export interface PlayerView {
   z: number;
   /** Which way they face. */
   yaw: number;
-  /** Which front door is theirs, by number in `doors` (house.ts). */
+  /** Which front door is theirs, by number in the mansion's `doors`. */
   door: number;
   dashing: boolean;
   /** Seconds until they can dash again (0 when ready). */
@@ -86,6 +88,8 @@ export interface State {
   /** Which round this is, from 1. */
   round: number;
   rounds: number;
+  /** Where it's being played: the same mansion all game. */
+  mansion: MansionId;
   /** Seconds left in this phase. */
   clock: number;
   /** How many ticks of the round have been played. Ghosts are that far through their runs. */
@@ -108,7 +112,7 @@ export interface State {
 /**
  * `move` is [x, z] across the ground. `dash` is which way to dash, and `at` is the time (as `at` in State) of the
  * moment the player's screen was showing, so the server can judge the dash by what they saw. `use` is which thing
- * to set off, by number in things.ts. `have` asks for every run after that one.
+ * to set off, by number in the mansion's `things`. `have` asks for every run after that one.
  */
 export type Action =
   | { move: [number, number]; n: number }
