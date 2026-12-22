@@ -62,7 +62,7 @@ export function createControls(
   let thumbStick: [number, number] = [0, 0];
   let look: { id: number; x: number; y: number } | null = null;
   /** Some browsers refuse to lock the pointer. Then dragging looks instead. */
-  let canLock = 'requestPointerLock' in area && window.matchMedia('(pointer: fine)').matches;
+  let canLock = 'requestPointerLock' in area;
   let padState: PadState = readPads([]);
   let usingPad = false;
   /** After the window comes back, buttons already held don't count as new presses. */

@@ -7,7 +7,7 @@
  * library to the east. A hallway runs right across, and north of it are the game room, the music
  * room and the laundry. Every room has at least two ways in.
  */
-import { BEAM_RANGE, FLUSH_RANGE } from './tuning.ts';
+import { BEAM_RANGE, FLUSH_RANGE, SHINE_ANGLE } from './tuning.ts';
 
 /** The hotel is x = ±WIDE, from FRONT (the front wall) to BACK. The driveway goes south to ROAD. */
 export const WIDE = 22;
@@ -208,7 +208,7 @@ export const wallBetween = (ax: number, az: number, bx: number, bz: number) =>
  */
 export function shine(x: number, z: number, aim: number): { x: number; z: number; hide: number | null } {
   let best: number | null = null;
-  let bestOff = 0.26;
+  let bestOff = SHINE_ANGLE;
   hides.forEach((s, i) => {
     const near = { x: clamp(x, s.x0, s.x1), z: clamp(z, s.z0, s.z1) };
     const far = Math.hypot(near.x - x, near.z - z);
@@ -251,11 +251,12 @@ export function crossing(
 export const vanDistance = (p: { x: number; z: number }) =>
   Math.hypot(p.x - clamp(p.x, van.x0, van.x1), p.z - clamp(p.z, van.z0, van.z1));
 
-/** How far a camera can go from (x, z) toward (tx, tz) before it hits something as tall as y, from 0 to 1. */
-export function clearRun(x: number, z: number, tx: number, tz: number, y: number, room = 0.25): number {
-  const steps = 24;
+/** How far a camera can go from (x, y, z) up and back toward (tx, ty, tz) before something is in its way, from 0 to 1. */
+export function clearRun(x: number, y0: number, z: number, tx: number, ty: number, tz: number, room = 0.25): number {
+  const steps = 32;
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
+    const y = y0 + (ty - y0) * t;
     const px = x + (tx - x) * t;
     const pz = z + (tz - z) * t;
     const outside = Math.abs(px) > WIDE - room || pz > BACK - room || pz < ROAD + room;

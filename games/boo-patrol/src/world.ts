@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   BACK, DOOR_HEIGHT, doors, DRIVE, FRONT, hides, middle, ROAD, roomAt, rooms, solids, van, WALL, WALL_HEIGHT, wallBetween, walls, WIDE,
 } from './hotel.ts';
-import type { RoomId, Solid } from './hotel.ts';
+import type { Door, RoomId, Solid } from './hotel.ts';
 
 /**
  * Draws the hotel, the driveway and the van. It's nearly all one merged mesh, and the lamplight is
@@ -17,7 +17,7 @@ const COLORS: Record<RoomId, { floor: [number, number]; wall: number }> = {
   drive: { floor: [0x4a4a5e, 0x454558], wall: 0x8a5f8f },
   lobby: { floor: [0xb08a5c, 0x9c7850], wall: 0xb56a72 },
   lounge: { floor: [0x7a5a80, 0x6d4f73], wall: 0x6d8f7a },
-  library: { floor: [0x7d6148, 0x70563f], wall: 0x8a6a4c },
+  library: { floor: [0x8f7052, 0x806347], wall: 0xb08a5a },
   hall: { floor: [0x99784f, 0x8a6b46], wall: 0x9c7bb0 },
   games: { floor: [0x4f7f8f, 0x467280], wall: 0xd09a55 },
   music: { floor: [0x8f6a5a, 0x81604f], wall: 0x6f7fc0 },
@@ -43,7 +43,7 @@ const LAMPS: { x: number; y: number; z: number; reach: number; warm: number }[] 
   { x: -3.6, y: 2.6, z: -16.8, reach: 4.5, warm: 0xffd080 }, { x: 3.6, y: 2.6, z: -16.8, reach: 4.5, warm: 0xffd080 },
   { x: -2, y: 1.2, z: -21, reach: 4, warm: 0xffe6a0 },
 ];
-const DIM = new THREE.Color(0x8d86c8).multiplyScalar(0.62);
+const DIM = new THREE.Color(0x8d86c8).multiplyScalar(0.78);
 const lampColors = LAMPS.map((l) => new THREE.Color(l.warm));
 
 /** How bright a spot is, as a color to multiply the paint by: moonlight, plus every lamp in sight. */
@@ -52,7 +52,7 @@ function lightAt(x: number, y: number, z: number, out: THREE.Color): THREE.Color
   LAMPS.forEach((l, i) => {
     const far = Math.hypot(l.x - x, l.y - y, l.z - z);
     if (far > l.reach * 2.2 || wallBetween(x, z, l.x, l.z)) return;
-    const strength = 0.95 / (1 + (far / l.reach) ** 2 * 3.2) * (1 - far / (l.reach * 2.2));
+    const strength = 1.15 / (1 + (far / l.reach) ** 2 * 3.2) * (1 - far / (l.reach * 2.2));
     out.r += lampColors[i]!.r * strength;
     out.g += lampColors[i]!.g * strength;
     out.b += lampColors[i]!.b * strength;
@@ -212,31 +212,42 @@ function signMaterial(text: string, back = '#2b2238', ink = '#ffe2a0', wide = 51
   return new THREE.MeshBasicMaterial({ map });
 }
 
+/** The top of a doorway (the wall above it, its frame and its signs), which hides when it's in the camera's way. */
+interface DoorTop { door: Door; group: THREE.Group }
+
 /** A frame round each doorway, wall above it, and signs naming the room beyond. */
-function drawDoors(b: Boxes, group: THREE.Group) {
+function drawDoors(b: Boxes, group: THREE.Group, paint: THREE.Material): DoorTop[] {
   const signs = new Map(rooms.map((r) => [r.id, signMaterial(r.name)]));
   const shape = new THREE.PlaneGeometry(2.4, 0.6);
-  for (const d of doors) {
+  return doors.map((d) => {
     const half = d.wide / 2;
     const out = WALL / 2 + 0.07;
-    const piece = (from: number, to: number, y0: number, y1: number, deep: number, color: number) => (d.across
-      ? b.box(d.x + from, d.x + to, y0, y1, d.z - deep, d.z + deep, color, { cut: 2 })
-      : b.box(d.x - deep, d.x + deep, y0, y1, d.z + from, d.z + to, color, { cut: 2 }));
-    piece(-half, half, DOOR_HEIGHT, WALL_HEIGHT, WALL / 2, COLORS[roomAt(d.x, d.z + 1).id].wall);
-    piece(-half - 0.2, -half, 0, DOOR_HEIGHT, out, TRIM);
-    piece(half, half + 0.2, 0, DOOR_HEIGHT, out, TRIM);
-    piece(-half - 0.2, half + 0.2, DOOR_HEIGHT, DOOR_HEIGHT + 0.2, out, TRIM);
+    const above = new Boxes();
+    const top = new THREE.Group();
+    /** `from` and `to` run along the wall, and `w0` and `w1` through it. */
+    const piece = (to: Boxes, from: number, till: number, w0: number, w1: number, y0: number, y1: number, color: number) => (d.across
+      ? to.box(d.x + from, d.x + till, y0, y1, d.z + w0, d.z + w1, color, { cut: 1.4 })
+      : to.box(d.x + w0, d.x + w1, y0, y1, d.z + from, d.z + till, color, { cut: 1.4 }));
     for (const side of [-1, 1]) {
       const [dx, dz] = d.across ? [0, side] : [side, 0];
-      const beyond = roomAt(d.x - dx, d.z - dz);
-      // Outside, the hotel's own sign goes there instead.
-      if (d.z === FRONT && side < 0) continue;
-      const sign = new THREE.Mesh(shape, signs.get(beyond.id)!);
-      sign.position.set(d.x + dx * (out + 0.02), 3.6, d.z + dz * (out + 0.02));
+      const outdoors = d.z === FRONT && side < 0;
+      // Each side of the wall above is in its own room's color.
+      piece(above, -half, half, Math.min(0, side * (WALL / 2)), Math.max(0, side * (WALL / 2)), DOOR_HEIGHT, WALL_HEIGHT,
+        COLORS[outdoors ? 'drive' : roomAt(d.x + dx, d.z + dz).id].wall);
+      const sign = outdoors
+        ? new THREE.Mesh(new THREE.PlaneGeometry(4.8, 0.7), signMaterial('Creaky Pines Hotel', '#2b2238', '#ffcf70', 896))
+        : new THREE.Mesh(shape, signs.get(roomAt(d.x - dx, d.z - dz).id)!);
+      sign.position.set(d.x + dx * (WALL / 2 + 0.05), 3.62, d.z + dz * (WALL / 2 + 0.05));
       sign.rotation.y = Math.atan2(dx, dz);
-      group.add(sign);
+      top.add(sign);
     }
-  }
+    piece(b, -half - 0.2, -half + 0.05, -out, out, 0, DOOR_HEIGHT, TRIM);
+    piece(b, half - 0.05, half + 0.2, -out, out, 0, DOOR_HEIGHT, TRIM);
+    piece(above, -half - 0.2, half + 0.2, -out, out, DOOR_HEIGHT, DOOR_HEIGHT + 0.2, TRIM);
+    top.add(above.mesh(paint));
+    group.add(top);
+    return { door: d, group: top };
+  });
 }
 
 /** One piece of furniture. Everything stays inside its box, so what you see is what you bump into. */
@@ -439,10 +450,14 @@ function drawVan(b: Boxes, group: THREE.Group) {
       b.box(x + dx - size, x + dx + size, y - size, y + size, side - 0.02, side + 0.02, color);
     }
   }
-  // The colander, upside down on the roof, tied on with tape.
+  // The colander, upside down on the roof.
   b.post(x + 0.7, z, 0.75, 0.62, h, h + 0.2, TIN);
   b.post(x + 0.7, z, 0.62, 0.2, h + 0.2, h + 0.5, TIN);
-  b.box(x + 0.6, x + 0.8, h, h + 0.52, z - 0.78, z + 0.78, 0xb7bcc4);
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const [hx, hz] = [x + 0.7 + Math.sin(angle) * 0.66, z + Math.cos(angle) * 0.66];
+    b.box(hx - 0.05, hx + 0.05, h + 0.08, h + 0.18, hz - 0.05, hz + 0.05, INK);
+  }
 
   const rubber = new THREE.MeshLambertMaterial({ color: 0x23202c });
   const hub = new THREE.MeshLambertMaterial({ color: 0xf4e3b5 });
@@ -468,7 +483,7 @@ function drawVan(b: Boxes, group: THREE.Group) {
 const TIN = 0xc3ccd6;
 
 /** The front of the hotel, the driveway, its hedges and the road. */
-function drawDrive(b: Boxes, group: THREE.Group) {
+function drawDrive(b: Boxes) {
   for (const s of solids) {
     if (s.kind !== 'hedge') continue;
     b.box(s.x0, s.x1, 0, s.h, s.z0, s.z1, 0x2f6a48, { cut: 1.6 });
@@ -488,18 +503,18 @@ function drawDrive(b: Boxes, group: THREE.Group) {
     b.box(x - 0.95, x - 0.05, 1.45, 3.05, FRONT - WALL / 2 - 0.12, FRONT - WALL / 2, 0xffc868, { glow: true });
     b.box(x + 0.05, x + 0.95, 1.45, 3.05, FRONT - WALL / 2 - 0.12, FRONT - WALL / 2, 0xffc868, { glow: true });
   }
-  b.box(-WIDE, WIDE, WALL_HEIGHT, WALL_HEIGHT + 0.25, FRONT - WALL / 2 - 0.15, FRONT + WALL / 2, 0x5b3a66, { cut: 2 });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.8), signMaterial('Creaky Pines Hotel', '#2b2238', '#ffcf70', 896));
-  sign.position.set(0, 3.62, FRONT - WALL / 2 - 0.12);
-  sign.rotation.y = Math.PI;
-  group.add(sign);
+  for (const side of [-1, 1]) b.box(Math.min(side * 2.5, side * WIDE), Math.max(side * 2.5, side * WIDE), WALL_HEIGHT, WALL_HEIGHT + 0.25, FRONT - WALL / 2 - 0.15, FRONT + WALL / 2, 0x5b3a66, { cut: 2 });
   b.box(-DRIVE, DRIVE, 0, 0.7, ROAD - 0.3, ROAD, 0x6a5a80, { cut: 2 });
 }
+
+const mixAt = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export interface World {
   group: THREE.Group;
   /** Shakes the hiding places a beam is flushing a ghost out of. */
   shake(which: readonly number[], time: number): void;
+  /** Hides hanging lamps and the tops of doorways that would come between the camera and you. */
+  clearView(camera: { x: number; z: number }, you: { x: number; z: number }): void;
 }
 
 export function createWorld(): World {
@@ -529,15 +544,19 @@ export function createWorld(): World {
   rug(-3, 3, 7, 14, 0x4a3f7c, 0x5c4f98);
   for (const s of walls) drawWall(b, s);
   drawOutside(b);
-  drawDoors(b, group);
-  drawDrive(b, group);
+  const tops = drawDoors(b, group, paint);
+  drawDrive(b);
   drawVan(b, group);
   for (const s of solids) if (s.kind === 'fireplace') drawFurniture(b, s);
   // The lamps themselves: shades hanging from cords indoors, or standing in corners.
-  for (const [x, z] of [[0, -9.5], [15.6, -8], [-14, -0.5], [0, -0.5], [13, -0.5], [-15, 9.6], [0, 8.5], [14.5, 9]]) {
-    b.post(x!, z!, 0.45, 0.16, 3.25, 3.6, 0xffe2a0, true);
-    b.post(x!, z!, 0.02, 0.02, 3.6, 5.2, INK);
-  }
+  const hanging = [[0, -9.5], [15.6, -8], [-14, -0.5], [0, -0.5], [13, -0.5], [-15, 9.6], [0, 8.5], [14.5, 9]].map(([x, z]) => {
+    const lamp = new Boxes();
+    lamp.post(x!, z!, 0.45, 0.16, 3.25, 3.6, 0xffe2a0, true);
+    lamp.post(x!, z!, 0.02, 0.02, 3.6, 5.2, INK);
+    const mesh = lamp.mesh(paint);
+    group.add(mesh);
+    return { x: x!, z: z!, mesh };
+  });
   for (const [x, z] of [[-15, -3.75], [10.4, -15.3]]) {
     b.post(x!, z!, 0.22, 0.18, 0, 0.08, INK);
     b.post(x!, z!, 0.04, 0.04, 0.08, 1.9, INK);
@@ -578,6 +597,16 @@ export function createWorld(): World {
         mesh.rotation.y = on ? Math.sin(time * 31) * 0.04 : 0;
         mesh.position.y = on ? Math.abs(Math.sin(time * 26)) * 0.1 : 0;
       });
+    },
+    clearView(camera, you) {
+      for (const lamp of hanging) lamp.mesh.visible = Math.hypot(lamp.x - camera.x, lamp.z - camera.z) > 4;
+      for (const { door, group: top } of tops) {
+        // The camera is on the other side of the wall, looking at you through this doorway.
+        const [from, to, wall] = door.across ? [camera.z, you.z, door.z] : [camera.x, you.x, door.x];
+        const t = (wall - from) / (to - from || 1e-9);
+        const passes = door.across ? mixAt(camera.x, you.x, t) - door.x : mixAt(camera.z, you.z, t) - door.z;
+        top.visible = !(t > -0.12 && t < 1 && Math.abs(passes) < door.wide / 2 + 1);
+      }
     },
   };
 }

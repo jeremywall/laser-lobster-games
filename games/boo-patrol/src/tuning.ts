@@ -83,6 +83,8 @@ export const OUT_FOR: [number, number] = [9, 16];
 /** Shine a beam at a ghost's hiding place this long to flush it out. */
 export const FLUSH_SECONDS = 0.7;
 export const FLUSH_RANGE = 8;
+/** A beam catches on furniture this far either side of where you point. */
+export const SHINE_ANGLE = 0.26;
 
 // --- Swooping and slime ---
 

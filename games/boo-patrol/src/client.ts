@@ -316,11 +316,12 @@ export const game: ClientGame<State, Action> = {
       const z = shown.z - Math.cos(view.yaw) * out;
       const y = headY + Math.sin(view.pitch) * distance;
       // Come closer instead of going through a wall.
-      const t = Math.max(0.14, clearRun(shown.x, shown.z, x, z, mix(headY, y, 0.6)) - 0.03);
+      const t = Math.max(0.14, clearRun(shown.x, headY, shown.z, x, y, z) - 0.03);
       eye.set(mix(shown.x, x, t), mix(headY, y, t), mix(shown.z, z, t));
       camera.position.copy(eye);
       camera.lookAt(shown.x, headY, shown.z);
       camera.updateMatrixWorld();
+      world.clearView(eye, shown);
     }
 
     const onScreen = new THREE.Vector3();
@@ -430,6 +431,8 @@ export const game: ClientGame<State, Action> = {
           walked = 0;
           sounds.play('step');
         }
+        // With your back to a wall, the camera comes right up close. Don't fill the view with your own head.
+        if (id === me && camera.position.distanceTo(from.set(at.x, 1.5, at.z)) < 1.5) actor.hide();
         actor.beam.mesh.visible = !!beam;
         if (!beam) continue;
         const ghost = beam.ghost === null ? undefined : ghostSpots.get(beam.ghost);
@@ -511,7 +514,7 @@ export const game: ClientGame<State, Action> = {
       const playing = state.phase === 'play';
       state.traps.forEach((t, i) => {
         const wanted = playing && t.carrier === null && me_.carrying === null;
-        point(pointers[i]!, wanted ? t : null, t.raid !== null ? '⚠️' : t.state === 'full' ? '👻' : '🍱', t.raid !== null);
+        point(pointers[i]!, wanted ? t : null, t.raid !== null ? '⚠️' : t.state === 'full' ? '👻' : '🧰', t.raid !== null);
       });
       const full = me_.carrying !== null && state.traps[me_.carrying]?.state === 'full';
       point(pointers[2]!, playing && full ? middle(van) : null, '🚐');
@@ -555,7 +558,7 @@ export const game: ClientGame<State, Action> = {
     /** One line saying what to do next, for whatever's in front of you. */
     function helpText(state: State, me_: PlayerView, held: GhostView | undefined, heat: number): string {
       const pad = controls.pad;
-      const useKey = pad ? 'Press □' : touch ? 'Tap Use' : 'Press E';
+      const useKey = pad ? 'Press □' : touch ? `Tap ${use ? useName(use).replace('!', '') : 'Use'}` : 'Press E';
       const beamKey = pad ? 'Hold R2' : touch ? 'Hold Beam' : 'Hold click or F';
       const alone = state.players.length === 1;
       const carried = me_.carrying === null ? undefined : state.traps[me_.carrying];
@@ -582,7 +585,7 @@ export const game: ClientGame<State, Action> = {
       if (state.scan >= SCAN_HOT) return `One’s hiding right here! ${beamKey} and shine at the furniture.`;
       if (state.ghosts.length > 0 && state.banked === 0 && state.catches === 0) return `There’s one! ${beamKey} and point at the ghost.`;
       if (state.seconds > 45) return '';
-      if (state.traps.every((t) => t.home)) return pad ? 'Grab a 🍱 trap by the van. Left stick moves, right stick looks.' : touch ? 'Grab a 🍱 trap by the van. Left thumb moves, drag to look.' : 'Grab a 🍱 trap by the van. WASD or the arrows move, the mouse looks (click first).';
+      if (state.traps.every((t) => t.home)) return pad ? 'Grab a 🧰 trap by the van. Left stick moves, right stick looks.' : touch ? 'Grab a 🧰 trap by the van. Left thumb moves, drag to look.' : 'Grab a 🧰 trap by the van. WASD or the arrows move, the mouse looks (click first).';
       return 'Follow your scanner’s beeps to a hiding ghost.';
     }
 
@@ -624,7 +627,7 @@ export const game: ClientGame<State, Action> = {
       if (!p) return '👋';
       if (p.slimed > 0) return '🤢';
       if (p.shut > 0) return '💥';
-      if (p.carrying !== null) return list[p.carrying]?.state === 'full' ? '👻' : '🍱';
+      if (p.carrying !== null) return list[p.carrying]?.state === 'full' ? '👻' : '🧰';
       return p.beam ? '🔦' : '';
     }
 

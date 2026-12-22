@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 const ball = new THREE.SphereGeometry(1, 16, 12);
 const dome = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-const rod = new THREE.CylinderGeometry(1, 1, 1, 12);
+const rod = new THREE.CylinderGeometry(1, 1, 1, 16);
 const cube = new THREE.BoxGeometry(1, 1, 1);
 const spike = new THREE.ConeGeometry(1, 1, 8);
 
@@ -265,9 +265,9 @@ export function createGhost(id: number): GhostModel {
   // How tired it is: a bar that fills up, over its head.
   const bar = pivot(group, 0, 2.35, 0);
   const flat = new THREE.PlaneGeometry(1, 1);
-  const overlay = (c: number) => new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, fog: false });
+  const overlay = (c: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, fog: false });
   const back = part(bar, flat, overlay(0x04182a), [0, 0, 0], [1.08, 0.2, 1]);
-  const fill = part(bar, flat, overlay(0xffd23d), [0, 0, 0.001], [1, 0.12, 1]);
+  const fill = part(bar, flat, overlay(0xffd23d), [0, 0, 0.01], [1, 0.12, 1]);
   back.renderOrder = 5;
   fill.renderOrder = 6;
   group.add(alarm, zzz);
