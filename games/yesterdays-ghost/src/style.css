@@ -139,6 +139,11 @@
   /* Help goes above the controls, so they keep their corners. */
   .yg-help { position: absolute; inset: auto 0 calc(100% + 8px); margin: 0 auto; font-size: 0.85rem; width: fit-content; }
 }
+/* On a wide screen the house reaches down between the controls, so the buttons go one above the other to stay off its doors. */
+@media (min-aspect-ratio: 3/2) {
+  .yg-buttons { flex-direction: column; align-items: stretch; gap: 6px; }
+  .yg-button, .yg-button.is-use { min-width: 92px; min-height: 68px; }
+}
 /* A phone held sideways: the house fills the height, and everything else tucks into the sides. */
 @media (max-height: 520px) and (min-aspect-ratio: 5/4) {
   .yg-chips { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
@@ -146,8 +151,6 @@
   .yg-chip-score { font-size: 0.85rem; }
   .yg-chip-name { max-width: 6em; }
   .yg-top { justify-content: space-between; }
-  /* One above the other, so they don't cover anyone's door. */
-  .yg-buttons { flex-direction: column; gap: 6px; }
   .yg-button, .yg-button.is-use { min-width: 84px; min-height: 66px; font-size: 1.15rem; }
   .yg-carry { gap: 5px; padding: 6px 9px; }
   .yg-carry-text { min-width: 0; }

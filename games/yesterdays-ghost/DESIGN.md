@@ -142,7 +142,7 @@ Everyone sees everything (`Match.view()`): there are no secrets.
   bubble and a white ring, which blink for the last 0.6 s.
 - **Your door** says "Home", and lights up while you're carrying something.
 - **At the bottom:** what you're carrying and what it'll score (doubled in the last round), the Use button, and the Dash button, where the wait drains away.
-  On a phone held sideways the two buttons are one above the other.
+  On a wide screen the two buttons are one above the other, to stay off the house's doors.
 - **Falling:** they drop out of sight through the hole, spinning. A ghost of someone who fell sinks through the floor there too, even if the
   trapdoor's shut this time, and its trail stops at the edge.
 - **When a ghost sets something off,** a ring in its color puffs out from the handle.
