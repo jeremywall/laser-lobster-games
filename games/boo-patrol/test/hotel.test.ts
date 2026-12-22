@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { crossing, doors, hides, middle, pushOut, RADIUS, rooms, shine, solids, starts, trapHomes, van, vanDistance, wallBetween } from '../src/hotel.ts';
-import { stepsTo, walkSteps } from './helpers.ts';
+import { stepsTo, walkSteps } from '../src/paths.ts';
 
 const fromVan = stepsTo(starts[0]!.x, starts[0]!.z);
 

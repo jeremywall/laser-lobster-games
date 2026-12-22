@@ -8,10 +8,11 @@ export const TICK_MS = 50;
 // --- Difficulty ---
 
 export type Difficulty = 'normal' | 'easy';
-/** How many ghosts there are, for a crew of 1, 2, 3 and 4. */
-export const GHOSTS: Record<Difficulty, [number, number, number, number]> = {
-  normal: [4, 7, 8, 9],
-  easy: [3, 5, 6, 7],
+type ByCrew = [number, number, number, number];
+/** How many ghosts there are in each round, for a crew of 1, 2, 3 and 4. */
+export const GHOSTS: Record<Difficulty, [ByCrew, ByCrew]> = {
+  normal: [[4, 7, 8, 9], [5, 9, 10, 11]],
+  easy: [[3, 5, 6, 7], [4, 6, 7, 8]],
 };
 /** How fast the fright meter (0 to 100) rises while any ghost is loose, a second. */
 export const FRIGHT_RATE: Record<Difficulty, number> = { normal: 0.55, easy: 0.38 };
@@ -24,12 +25,18 @@ export const SWOOP_WARNING: Record<Difficulty, number> = { normal: 1.2, easy: 1.
 
 /** The crew by the van, told how many ghosts there are. */
 export const READY_SECONDS = 6;
-/** After losing the floor, before the crew's one more try. */
+/** How many rounds a game has. Until there's a second floor, they're all on the same one. */
+export const ROUNDS = GHOSTS.normal.length;
+/** After losing a round, before the crew's one more try. */
 export const LOST_SECONDS = 7;
 /** The result, at the end. */
 export const OVER_SECONDS = 10;
-/** How many times a crew may try the floor. */
-export const TRIES = 2;
+/** Losing this many rounds ends the game: one can be tried again. */
+export const LOSSES = 2;
+/** The pay and the vote for an upgrade, between rounds. */
+export const VOTE_SECONDS = 18;
+/** Once everyone has voted there's only this long left, in case someone changes their mind. */
+export const VOTED_SECONDS = 2.5;
 
 // --- The crew ---
 
@@ -64,6 +71,12 @@ export const REST_SECONDS = 9;
 export const HOLD_NEAR = 2.6;
 export const HOLD_FAR = 4;
 
+/** A beam overheats after this long, and then takes COOL_SECONDS to cool down. Let go early and it cools as fast. */
+export const OVERHEAT_SECONDS = 5;
+export const COOL_SECONDS = 3;
+/** The warning beeps start at this share of the way to overheating. */
+export const HEAT_WARNING = 0.65;
+
 // --- Moving ghosts ---
 
 /** How fast one beam's ghost still pulls away. */
@@ -77,6 +90,8 @@ export const HIDE_SPEED = 3;
 /** A fright: fleeing after wriggling free, and the shorter dart when flushed out of the furniture. */
 export const FLEE_SECONDS = 1.8;
 export const DART_SECONDS = 0.7;
+/** A worn-out ghost gets away at this share of its speed, so one person can catch it again once their beam cools. */
+export const SLEEPY_SLOW = 0.3;
 /** How long a ghost stays hidden, and how long it floats about, somewhere between these. */
 export const HIDDEN_FOR: [number, number] = [14, 28];
 export const OUT_FOR: [number, number] = [9, 16];
@@ -110,8 +125,6 @@ export const CROSS_SECONDS = 1;
 export const CROSS_CALM = 2;
 export const BLAST_SPEED = 10;
 export const BLAST_DRAG = 4;
-/** How long a blast shuts off those beams. */
-export const SHUT_SECONDS = 3;
 
 // --- Lunchbox traps ---
 
@@ -128,6 +141,43 @@ export const BREAKOUT_SECONDS = 10;
 /** How fast that ghost comes, and how long it fiddles with the catch before the trap opens. */
 export const RAID_SPEED = 3.4;
 export const RAID_SECONDS = 3;
+
+// --- Pay, and things that break ---
+
+/** Pay for each ghost in the van. */
+export const GHOST_PAY = 100;
+export type Fragile = 'plates' | 'vase' | 'lamp' | 'chandelier';
+/** What each thing takes out of the pay, and adds to the fright meter, when it breaks. */
+export const FRAGILE: Record<Fragile, { cost: number; scare: number }> = {
+  plates: { cost: 10, scare: 1 },
+  vase: { cost: 20, scare: 1.5 },
+  lamp: { cost: 25, scare: 1.5 },
+  chandelier: { cost: 100, scare: 5 },
+};
+/** A ghost this close to something can knock it over. */
+export const SMASH_REACH = 0.8;
+/** The chance that a loose ghost does, each time it rushes by. One held by a beam always does. */
+export const SMASH_CHANCE = 0.3;
+/** A blast breaks everything this close to it, unless a wall is in the way. */
+export const BLAST_REACH = 4.5;
+
+// --- Upgrades ---
+
+/** At this share of the pay for a round with nothing broken, or more, the upgrades on offer are the super kind. */
+export const GOOD_PAY = 0.8;
+/** How many upgrades there are to vote on. */
+export const OFFERS = 3;
+// What each upgrade does: without it, with it, and with the super kind.
+/** How many times longer a beam lasts before it overheats. */
+export const COOLER_BEAMS = [1, 1.5, 2.2] as const;
+/** How many times faster beams drag a ghost. */
+export const STRONGER_PULL = [1, 1.35, 1.7] as const;
+/** How many of the crew's two traps hold two ghosts. */
+export const DOUBLE_TRAPS = [0, 1, 2] as const;
+/** How many times faster everyone walks. */
+export const FASTER_SHOES = [1, 1.15, 1.3] as const;
+/** How many splats each raincoat shrugs off in a round. */
+export const RAINCOATS = [0, 2, 99] as const;
 
 // --- The scanner ---
 

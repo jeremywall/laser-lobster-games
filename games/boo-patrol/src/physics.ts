@@ -1,5 +1,6 @@
 import { angleTo, pushOut } from './hotel.ts';
-import { BEAMING_SLOW, CARRY_SLOW, WALK_SPEED } from './tuning.ts';
+import { BEAMING_SLOW, CARRY_SLOW, FASTER_SHOES, WALK_SPEED } from './tuning.ts';
+import type { Level } from './upgrades.ts';
 
 /**
  * How people move. The browser runs the same code for your own player, so it answers the
@@ -24,5 +25,5 @@ export function stepWalk(b: Body, dx: number, dz: number, dt: number, speed: num
   pushOut(b);
 }
 
-export const speedOf = (carrying: boolean, beaming: boolean) =>
-  WALK_SPEED * (carrying ? CARRY_SLOW : beaming ? BEAMING_SLOW : 1);
+export const speedOf = (carrying: boolean, beaming: boolean, shoes: Level) =>
+  WALK_SPEED * FASTER_SHOES[shoes] * (carrying ? CARRY_SLOW : beaming ? BEAMING_SLOW : 1);

@@ -1,8 +1,10 @@
 import type { Difficulty } from './tuning.ts';
+import type { Offer, Upgrades } from './upgrades.ts';
 
 /** Everything the server and the browser must agree on. The numbers are in tuning.ts. */
 
-export type Phase = 'ready' | 'play' | 'lost' | 'over';
+/** `vote` is the pay and the vote for an upgrade, between rounds. */
+export type Phase = 'ready' | 'play' | 'vote' | 'lost' | 'over';
 
 /** Where a beam goes: to the ghost it's locked on, to furniture it's shining at, or off into the air. */
 export interface BeamView {
@@ -23,12 +25,20 @@ export interface PlayerView {
   carrying: number | null;
   /** Seconds of slime left (0 when clean). */
   slimed: number;
-  /** Seconds until their beam works again after a blast (0 when it works). */
-  shut: number;
+  /** How hot their beam is, from 0 to 1. */
+  heat: number;
+  /** It overheated, and won't come on again until `heat` is back to 0. */
+  hot: boolean;
+  /** How many more splats their raincoat will shrug off. */
+  coat: number;
+  /** Which of the upgrades on offer they've voted for, by its place in `offers`. */
+  vote: number | null;
   /** How many times each has happened to them this game, so browsers can tell when it does. */
   slimes: number;
   cleans: number;
   blasted: number;
+  overheats: number;
+  shrugs: number;
   /** The last `n` the server got from them, so their browser can work out the delay. */
   seen: number;
 }
@@ -53,6 +63,7 @@ export interface GhostView {
   sleepy: boolean;
 }
 
+/** `full` is shut with no room left. One that holds two can be shut, or open, with one inside. */
 export type TrapState = 'closed' | 'open' | 'full';
 
 export interface TrapView {
@@ -60,11 +71,24 @@ export interface TrapView {
   x: number;
   z: number;
   state: TrapState;
+  /** How many ghosts are inside, and how many fit. */
+  ghosts: number;
+  room: number;
   /** By the van, where it starts. */
   home: boolean;
   carrier: string | null;
   /** A ghost is on its way to open it, or fiddling with its catch: from 0 to 1, or null. */
   raid: number | null;
+}
+
+/** What the crew earns for this try at the round, in dollars. */
+export interface Pay {
+  /** For the ghosts in the van. */
+  ghosts: number;
+  /** Taken off for what's broken. */
+  damage: number;
+  /** What's left, and never below 0. */
+  total: number;
 }
 
 export interface State {
@@ -74,15 +98,17 @@ export interface State {
   /** Seconds left in this phase (0 during play, which has no clock: the fright meter is the clock). */
   clock: number;
   difficulty: Difficulty;
-  /** Which try at the floor this is, from 1, and how many there can be. */
-  attempt: number;
-  tries: number;
-  /** Ghosts on this floor, and how many are in the van. */
+  /** Which round this is, from 1, and how many there are. */
+  round: number;
+  rounds: number;
+  /** This is the crew's second go at the round. */
+  retry: boolean;
+  /** Ghosts in this round, and how many are in the van. */
   ghostsTotal: number;
   banked: number;
-  /** From 0 to 100. Full means the crew has lost the floor. */
+  /** From 0 to 100. Full means the crew has lost the round. */
   fright: number;
-  /** Seconds spent on this floor so far. */
+  /** Seconds spent on this round so far. */
   seconds: number;
   players: PlayerView[];
   ghosts: GhostView[];
@@ -91,6 +117,16 @@ export interface State {
   shaking: number[];
   /** Where beams are crossing, and how close each is to a blast, from 0 to 1. */
   sparks: { x: number; z: number; heat: number }[];
+  /** What's broken, by its number in `fragiles` (hotel.ts). */
+  broken: number[];
+  pay: Pay;
+  /** Pay from the rounds already won. */
+  earned: number;
+  upgrades: Upgrades;
+  /** What the crew is voting on. Empty except during the vote. */
+  offers: Offer[];
+  /** What the last vote chose, and whether a tie had to be settled. */
+  picked: (Offer & { tie: boolean }) | null;
   /** How near this player is to a hidden ghost, from 0 (nothing) to 1 (right here). Only theirs. */
   scan: number;
   /** How many times each has happened this game, and where the last blast was. */
@@ -112,4 +148,5 @@ export interface State {
  */
 export type Action =
   | { move: [number, number]; aim: number; beam: boolean; n: number }
-  | { press: 'use'; aim: number };
+  | { press: 'use'; aim: number }
+  | { vote: number };

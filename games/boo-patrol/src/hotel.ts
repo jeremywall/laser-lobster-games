@@ -8,6 +8,7 @@
  * room and the laundry. Every room has at least two ways in.
  */
 import { BEAM_RANGE, FLUSH_RANGE, SHINE_ANGLE } from './tuning.ts';
+import type { Fragile } from './tuning.ts';
 
 /** The hotel is x = ±WIDE, from FRONT (the front wall) to BACK. The driveway goes south to ROAD. */
 export const WIDE = 22;
@@ -40,7 +41,7 @@ export function roomAt(x: number, z: number): Room {
 }
 
 export type Kind =
-  | 'wall' | 'hedge' | 'van' | 'fireplace'
+  | 'wall' | 'hedge' | 'van' | 'fireplace' | 'stand'
   // Furniture ghosts hide in.
   | 'desk' | 'clock' | 'luggage' | 'plant' | 'sofa' | 'armchair' | 'cabinet' | 'bookcase' | 'globe'
   | 'pingpong' | 'arcade' | 'toybox' | 'piano' | 'drum' | 'wardrobe' | 'washers' | 'hamper' | 'table';
@@ -127,6 +128,30 @@ export const hides: Solid[] = [
   box('cabinet', 21.3, 7, 1.4, 3, 2.3),
 ];
 
+/** Little stands with something breakable on top. Nothing hides in them. */
+const STAND = 0.95;
+const stands: Solid[] = [
+  [3.8, -15.1], [-11.9, -4], [9.2, -4.2], [-12, 1.3], [11.5, 1.3], [4.2, 3], [12.6, 3],
+].map(([x, z]) => box('stand', x!, z!, 0.8, 0.8, STAND));
+
+/**
+ * Everything that can break. `y` is what it stands on, or what it hangs from. Each is known by its number in this
+ * list.
+ */
+export const fragiles: { kind: Fragile; x: number; y: number; z: number }[] = [
+  { kind: 'chandelier', x: 0, y: 5, z: -9.5 },
+  // On the stands, in the same order.
+  ...stands.map((s, i) => ({ kind: i === 1 ? 'lamp' as const : 'vase' as const, ...middle(s), y: STAND })),
+  // On the furniture.
+  { kind: 'lamp', x: 7.3, y: 1.15, z: -5.3 },
+  { kind: 'lamp', x: 13.3, y: 1.1, z: -6.6 },
+  { kind: 'lamp', x: 1.1, y: 1.6, z: 12.6 },
+  { kind: 'plates', x: -8.7, y: 1.2, z: 1.1 },
+  { kind: 'plates', x: -16.2, y: 0.84, z: 9.1 },
+  { kind: 'plates', x: 15.7, y: 1, z: 8.8 },
+  { kind: 'plates', x: 16.4, y: 1.3, z: 15.3 },
+];
+
 export const van: Solid = box('van', -5.4, -21, 5, 2.4, 2.4);
 /** Where the lunchbox traps wait, beside the van. */
 export const trapHomes: { x: number; z: number }[] = [{ x: -1.8, z: -20.1 }, { x: -1.8, z: -21.9 }];
@@ -136,6 +161,7 @@ export const starts: { x: number; z: number }[] = [0, 1, 2, 3].map((i) => ({ x: 
 export const solids: Solid[] = [
   ...walls,
   ...hides,
+  ...stands,
   box('fireplace', -21.4, -9, 1.2, 3.2, WALL_HEIGHT),
   van,
   // Hedges either side of the driveway, all the way to the hotel's corners.
@@ -147,7 +173,9 @@ const beamStops = solids.filter((s) => s.kind === 'wall' || s.kind === 'hedge');
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 /** The short way round from one angle to another. */
 export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
-export const middle = (s: Solid) => ({ x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2 });
+export function middle(s: Solid): { x: number; z: number } {
+  return { x: (s.x0 + s.x1) / 2, z: (s.z0 + s.z1) / 2 };
+}
 
 function pushOutOf(list: readonly Solid[], b: { x: number; z: number }, radius: number): void {
   for (const s of list) {
