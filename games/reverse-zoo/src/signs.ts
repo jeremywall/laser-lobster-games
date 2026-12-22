@@ -71,7 +71,8 @@ export interface PropSpot extends Spot { kind: PropKind; by: string | null }
 
 export type Part =
   | { need: 'pose'; what: Pose; ok: boolean }
-  | { need: 'hold' | 'near'; what: PropKind; ok: boolean }
+  | { need: 'hold'; what: PropKind; ok: boolean }
+  | { need: 'near'; what: PropKind; ok: boolean }
   | { need: 'place'; what: PlaceId; ok: boolean };
 
 /** Each thing the sign asks for, in the order it's easiest to do them, and whether they're doing it. */

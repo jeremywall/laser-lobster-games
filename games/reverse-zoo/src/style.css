@@ -1,0 +1,201 @@
+.rz {
+  position: relative; height: 100%; overflow: hidden; border-radius: 18px; background: #173a35; color: #fffaf0;
+  /* Drags walk around, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.rz [hidden] { display: none; }
+.rz-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/*
+ * Where everything goes. The room and the crowd are empty boxes: the camera fits the room into one, and the
+ * animals' heads into the other, so nothing here ever covers the players.
+ */
+.rz-layout {
+  position: absolute; inset: 8px 10px; display: grid; gap: 6px 10px; pointer-events: none;
+  grid-template: 'chips sign side' auto 'room room room' minmax(0, 1fr) 'poses crowd acts' auto / minmax(0, 1fr) minmax(0, 560px) minmax(0, 1fr);
+}
+.rz-chips { grid-area: chips; }
+.rz-sign { grid-area: sign; }
+.rz-side { grid-area: side; }
+.rz-room { grid-area: room; }
+/* Between the buttons, whatever the sign's width. */
+.rz-crowd { grid-row: 3; grid-column: 1 / -1; min-height: 84px; margin: 0 196px 0 372px; }
+.rz-poses { grid-area: poses; }
+.rz-acts { grid-area: acts; }
+
+.rz-chips { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px; }
+.rz-chip {
+  display: flex; gap: 6px; align-items: center; padding: 2px 11px; border-radius: 99px; border: 2px solid var(--player);
+  background: #10302bd9; font-weight: 800; font-size: 0.9rem;
+}
+.rz-chip-name { max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-chip.is-me { background: var(--player); color: #10241a; }
+.rz-chip.is-gone { opacity: 0.5; }
+.rz-chip.is-best { box-shadow: 0 0 0 2px #ffe14d; }
+.rz-chip.is-doing::before { content: '✔'; margin-right: -2px; color: #5dff7a; text-shadow: 0 0 2px #10241a, 0 0 2px #10241a; }
+.rz-chip-score { font: 400 1.05rem/1.2 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
+
+/* The sign: a wooden board, always the same height, so the room never moves. */
+.rz-sign { perspective: 700px; }
+.rz-sign-card {
+  position: relative; overflow: hidden; height: 100px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 14px;
+  padding: 8px 16px 13px; border-radius: 14px; border: 4px solid #6b4420; background: #ffeec4; color: #3b2414;
+  box-shadow: 0 4px 0 #3b2414;
+}
+.rz-sign-card.is-flipping { animation: rz-flip 0.38s ease-out; }
+@keyframes rz-flip { from { transform: rotateX(-95deg); } 60% { transform: rotateX(14deg); } to { transform: none; } }
+.rz-sign-card.is-blank { background: #e3c48c; }
+.rz-sign-card.is-doing { background: #d8f7c4; border-color: #22b14c; }
+.rz-sign-pictures { display: flex; gap: 6px; }
+.rz-sign-pictures:empty { display: none; }
+.rz-tile { position: relative; width: 66px; height: 66px; border-radius: 12px; border: 3px solid #d9b775; background: #fffdf5; }
+.rz-tile svg { display: block; width: 100%; height: 100%; }
+.rz-tile.is-ok { border-color: #22b14c; background: #e4fbd8; }
+.rz-tile.is-ok::after {
+  content: '✔'; position: absolute; right: -7px; bottom: -7px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%;
+  background: #22b14c; color: #fff; font: 800 12px/1 sans-serif;
+}
+.rz-sign-words { min-width: 0; }
+.rz-sign-text { font: 400 clamp(1.05rem, 1.9vw, 1.45rem)/1.12 'Lilita One', sans-serif; text-wrap: balance; }
+.rz-sign-hint { margin-top: 4px; min-height: 1.25em; font-weight: 800; font-size: 0.95rem; line-height: 1.25; color: #8a4a10; }
+.is-doing .rz-sign-hint { color: #14702f; }
+.rz-sign-time { position: absolute; inset: auto 0 0; height: 6px; background: #e2703c; transform-origin: left; }
+
+.rz-side { display: grid; justify-items: end; align-content: start; gap: 2px; }
+.rz-clock { padding: 1px 12px; border-radius: 12px; background: #10302bd9; font: 400 1.6rem/1.2 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
+.rz-clock.is-low { color: #ff9b8a; }
+.rz-day { padding: 1px 10px; border-radius: 99px; background: #10302bd9; font-weight: 800; font-size: 0.8rem; white-space: nowrap; }
+
+.rz-poses, .rz-acts { display: flex; gap: 7px; align-items: flex-end; }
+.rz-acts { justify-content: flex-end; }
+.rz-button {
+  position: relative; overflow: hidden; box-sizing: border-box; display: grid; justify-items: center; align-content: center; padding: 3px 4px 4px;
+  border: 3px solid #0000; border-radius: 15px; cursor: pointer; pointer-events: auto; touch-action: none; background: #ffe9b8; color: #3b2414;
+  font: 800 0.75rem/1.15 'Nunito Variable', sans-serif; white-space: nowrap; -webkit-tap-highlight-color: transparent;
+}
+.rz-button > * { position: relative; }
+.rz-picture svg { display: block; width: 40px; height: 40px; }
+.rz-key { position: absolute; top: 2px; left: 6px; opacity: 0.65; }
+.rz-pose { width: 66px; height: 72px; padding-inline: 0; }
+.rz-grab, .rz-shove { width: 86px; height: 82px; font: 400 1rem/1.15 'Lilita One', sans-serif; }
+.rz-grab { background: #ffd23d; }
+.rz-shove { background: #ff9d6b; }
+.rz-button.is-wanted { border-color: #fff; box-shadow: 0 0 0 3px #ffb01f; }
+.rz-button.is-on { background: #8ff09a; border-color: #22b14c; }
+/* The wait for the next shove drains away down the button. */
+.rz-shove::before { content: ''; position: absolute; inset: 0; background: #8a5a44; opacity: 0.7; transform-origin: bottom; scale: 1 var(--wait, 0); }
+.rz-button:active { translate: 0 2px; }
+.rz-button:focus-visible { outline: 3px solid #3b2414; outline-offset: -6px; }
+.rz-button:disabled { opacity: 0.55; cursor: default; }
+
+/* What an animal's saying, over the animals. */
+.rz-says {
+  position: absolute; translate: -50% calc(-100% - 4px); padding: 2px 11px; border-radius: 12px; background: #fffaf0; color: #3b2414; pointer-events: none;
+  font-weight: 800; font-size: 0.85rem; white-space: nowrap; box-shadow: 0 2px 0 #3b241466;
+}
+
+.rz-banner {
+  position: absolute; inset: 34% 0 auto; padding: 0 20px; text-align: center; pointer-events: none; white-space: pre-line; overflow-wrap: anywhere;
+  text-shadow: 0 2px 0 #10302b, 0 0 12px #10302b, 0 0 6px #10302b;
+}
+.rz-banner-title { font: 400 clamp(2rem, 8vmin, 4rem)/1.1 'Lilita One', sans-serif; }
+.rz-banner-note { width: fit-content; max-width: 34em; margin: 8px auto 0; padding: 8px 16px; border-radius: 14px; background: #10302bd9; font-weight: 800; font-size: clamp(0.9rem, 2.4vmin, 1.15rem); line-height: 1.35; }
+
+.rz-board {
+  position: absolute; inset: 50% auto auto 50%; translate: -50% -50%; width: min(400px, 90%); max-height: 92%; overflow: auto; box-sizing: border-box;
+  padding: 14px 20px; border-radius: 18px; background: #10302bf0; border: 3px solid #ffcf5c; pointer-events: none; text-align: center;
+}
+.rz-board-title { font: 400 clamp(1.4rem, 5vmin, 2.2rem)/1.1 'Lilita One', sans-serif; }
+.rz-board-note { margin: 5px 0 9px; font-weight: 700; opacity: 0.85; }
+.rz-board-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.rz-board-list li {
+  display: flex; gap: 10px; align-items: center; padding: 3px 12px; border-radius: 12px;
+  border-left: 8px solid var(--player); background: #ffffff14; font-weight: 800;
+}
+.rz-board-list li.is-me { background: #ffffff2e; }
+.rz-row-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rz-row-today { color: #c6ff3d; }
+.rz-row-score { min-width: 2ch; text-align: right; font: 400 1.3rem/1 'Lilita One', sans-serif; }
+
+.rz-stick {
+  position: absolute; width: 112px; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  border: 3px solid #ffffffb3; background: #10302b40; pointer-events: none;
+}
+.rz-stick::after {
+  content: ''; position: absolute; inset: 32px; border-radius: 50%; background: #ffffffd9; translate: var(--x) var(--y);
+}
+
+/* A tablet or a small window: the buttons get a row each side of nothing, and the crowd its own. */
+@media (max-width: 1000px) {
+  .rz-layout {
+    grid-template: 'chips side' auto 'sign sign' auto 'room room' minmax(0, 1fr) 'crowd crowd' auto 'poses acts' auto / minmax(0, 1fr) auto;
+  }
+  .rz-crowd { grid-area: crowd; min-height: 64px; margin: 0; }
+  .rz-sign-card { height: 88px; }
+  .rz-tile { width: 58px; height: 58px; }
+}
+/* A phone held upright. The space left of Grab is for your thumb. */
+@media (max-width: 640px) {
+  .rz-layout {
+    inset: 6px 6px 8px; gap: 5px 6px;
+    grid-template: 'chips side' auto 'sign sign' auto 'room room' minmax(0, 1fr) 'crowd crowd' auto 'acts acts' auto 'poses poses' auto / minmax(0, 1fr) auto;
+  }
+  /* Even columns, so the scores keep their places as they grow. */
+  .rz-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; }
+  .rz-chip { font-size: 0.75rem; padding: 1px 7px; gap: 4px; min-width: 0; }
+  .rz-chip-score { font-size: 0.9rem; }
+  .rz-chip-name { flex: 1; min-width: 0; }
+  .rz-clock { font-size: 1.15rem; padding: 0 9px; }
+  .rz-day { font-size: 0.7rem; }
+  .rz-sign-card { height: 84px; padding: 5px 9px 10px; gap: 9px; border-width: 3px; }
+  .rz-tile { width: 52px; height: 52px; border-width: 2px; }
+  .rz-sign-text { font-size: 1.02rem; }
+  .rz-sign-hint { font-size: 0.82rem; margin-top: 2px; }
+  .rz-crowd { min-height: 46px; }
+  .rz-poses { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .rz-pose { width: auto; height: 62px; }
+  .rz-picture svg { width: 36px; height: 36px; }
+  .rz-grab, .rz-shove { width: 84px; height: 64px; font-size: 0.9rem; }
+  .rz-says { font-size: 0.75rem; }
+}
+/* A phone held sideways: the room fills the height, with names on the left and buttons on the right. */
+@media (max-height: 520px) and (min-aspect-ratio: 5/4) {
+  .rz-layout {
+    inset: 6px 8px; gap: 4px 8px;
+    grid-template: 'chips sign side' auto 'chips room poses' minmax(0, 1fr) 'chips room acts' auto 'chips crowd acts' 36px / 104px minmax(0, 1fr) 136px;
+  }
+  .rz-chips { display: flex; flex-flow: column nowrap; align-items: flex-start; gap: 3px; }
+  .rz-chip { font-size: 0.72rem; padding: 0 8px; gap: 5px; }
+  .rz-chip-score { font-size: 0.85rem; }
+  .rz-chip-name { flex: none; max-width: 5.2em; }
+  .rz-side { grid-template-columns: auto auto; justify-content: end; align-items: center; gap: 4px; }
+  .rz-clock { font-size: 1.05rem; padding: 0 7px; }
+  .rz-day { font-size: 0.65rem; padding: 1px 6px; }
+  .rz-sign-card { height: 58px; padding: 3px 9px 7px; gap: 9px; border-width: 3px; border-radius: 11px; }
+  .rz-tile { width: 40px; height: 40px; border-width: 2px; border-radius: 9px; }
+  .rz-tile.is-ok::after { width: 15px; height: 15px; font-size: 9px; right: -5px; bottom: -4px; }
+  .rz-sign-text { font-size: 0.95rem; }
+  .rz-sign-hint { font-size: 0.76rem; margin-top: 0; }
+  .rz-crowd { grid-area: crowd; min-height: 0; margin: 0; }
+  .rz-poses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-content: end; }
+  .rz-pose { width: auto; height: 50px; padding: 1px 0; font-size: 0.56rem; border-width: 2px; border-radius: 11px; }
+  .rz-pose .rz-picture svg { width: 32px; height: 32px; }
+  .rz-acts { gap: 5px; }
+  .rz-grab, .rz-shove { flex: 1; width: auto; height: 64px; font-size: 0.82rem; border-width: 2px; }
+  .rz-says { font-size: 0.72rem; }
+  .rz-banner { inset: 24% 0 auto; padding: 0 130px; }
+  .rz-banner-title { font-size: 1.7rem; }
+  .rz-banner-note { margin-top: 4px; font-size: 0.8rem; }
+  .rz-board { padding: 8px 16px; }
+  .rz-board-title { font-size: 1.2rem; }
+  .rz-board-note { margin: 2px 0 5px; font-size: 0.8rem; }
+  .rz-board-list { gap: 2px; }
+  .rz-board-list li { padding: 1px 10px; font-size: 0.85rem; }
+  .rz-row-score { font-size: 1.05rem; }
+}
+@media (pointer: coarse) {
+  .rz-key { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rz-sign-card.is-flipping { animation: none; }
+}
