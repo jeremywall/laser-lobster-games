@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Visit } from '../src/gorilla.ts';
 import type { Match } from '../src/match.ts';
 import { wayRound } from '../src/paths.ts';
-import { bin, boxDistance, chair, distance, door, EDGE_X, EDGE_Z, middleOf, pushOut } from '../src/room.ts';
+import { bin, boxDistance, chair, distance, door, EDGE_X, EDGE_Z, middleOf, pushOut, ROOM_IDS, rooms } from '../src/room.ts';
 import {
   GORILLA_RADIUS, KNOCK_SECONDS, PLAYER_RADIUS, SIGHT_FAR, SIGHT_GRACE, SIGHT_WIDE, STUN_SECONDS, TIMEOUT_SECONDS,
 } from '../src/tuning.ts';
@@ -42,27 +42,29 @@ test('he knocks, comes in by the door, and leaves by it', () => {
 
 test('he can get from anywhere to anywhere, and so can people', () => {
   const random = seeded(11);
-  for (const radius of [PLAYER_RADIUS, GORILLA_RADIUS]) {
-    for (let i = 0; i < 1500; i++) {
-      const spot = () => {
-        const s = { x: (random() - 0.5) * EDGE_X * 2, z: (random() - 0.5) * EDGE_Z * 2 };
-        pushOut(s, radius);
-        return s;
-      };
-      const [at, to] = [spot(), spot()];
-      const from = `${at.x}, ${at.z} to ${to.x}, ${to.z} at ${radius}`;
-      let steps = 0;
-      for (; steps < 200 && distance(at, to) > 0.7; steps++) {
-        const next = wayRound(at, to, radius);
-        const far = distance(at, next);
-        const step = Math.min(far, 0.15);
-        if (far > 0) {
-          at.x += ((next.x - at.x) / far) * step;
-          at.z += ((next.z - at.z) / far) * step;
+  for (const room of ROOM_IDS.map((id) => rooms[id])) {
+    for (const radius of [PLAYER_RADIUS, GORILLA_RADIUS]) {
+      for (let i = 0; i < 1500; i++) {
+        const spot = () => {
+          const s = { x: (random() - 0.5) * EDGE_X * 2, z: (random() - 0.5) * EDGE_Z * 2 };
+          pushOut(s, room, radius);
+          return s;
+        };
+        const [at, to] = [spot(), spot()];
+        const from = `${at.x}, ${at.z} to ${to.x}, ${to.z} at ${radius} in ${room.name}`;
+        let steps = 0;
+        for (; steps < 200 && distance(at, to) > 0.7; steps++) {
+          const next = wayRound(at, to, room, radius);
+          const far = distance(at, next);
+          const step = Math.min(far, 0.15);
+          if (far > 0) {
+            at.x += ((next.x - at.x) / far) * step;
+            at.z += ((next.z - at.z) / far) * step;
+          }
+          pushOut(at, room, radius);
         }
-        pushOut(at, radius);
+        assert.ok(steps < 200, from);
       }
-      assert.ok(steps < 200, from);
     }
   }
 });

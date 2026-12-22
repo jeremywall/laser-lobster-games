@@ -1,3 +1,5 @@
+import { ROOM_IDS } from './room.ts';
+import type { RoomId } from './room.ts';
 import type { Pose, PropKind } from './signs.ts';
 import { DAY_CHOICES } from './tuning.ts';
 
@@ -7,6 +9,9 @@ export const TICK_MS = 50;
 
 /** The host's pick of how many days to play. Anything but a known choice is the default. */
 export const daysFor = (pick: unknown): number => DAY_CHOICES.find((n) => String(n) === pick) ?? DAY_CHOICES[0];
+
+/** For testing: always the same room. Anything but a room is a random one each day. */
+export const roomFor = (pick: unknown): RoomId | null => ROOM_IDS.find((id) => id === pick) ?? null;
 
 export type Phase = 'ready' | 'play' | 'scores' | 'over';
 
@@ -37,6 +42,8 @@ export interface PlayerView {
   pose: Pose | null;
   /** Doing what the sign says, and has been for long enough. */
   doing: boolean;
+  /** Who they're doing a sign for two with. */
+  partner: string | null;
   /** Seconds until they can shove again (0 when ready). */
   wait: number;
   /** Just shoved: they can't do anything. */
@@ -102,6 +109,8 @@ export interface State {
   /** Which day this is, from 1. */
   day: number;
   days: number;
+  /** Which enclosure they're in today. */
+  room: RoomId;
   /** Seconds left in this phase. */
   clock: number;
   /** The sign that's up and the seconds it has left, or null in the gap between signs. */

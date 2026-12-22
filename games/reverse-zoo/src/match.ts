@@ -1,16 +1,16 @@
 import { Gorilla } from './gorilla.ts';
 import { endsByWalking, stepWalk } from './physics.ts';
-import { angleTo, bin, chair, chairFront, distance, isAtDoor, isAtTrough, middleOf, propSpots, pushOut, starts, trough } from './room.ts';
-import type { Spot } from './room.ts';
+import { angleTo, bin, chair, chairFront, distance, isAtDoor, isAtTrough, middleOf, pushOut, ROOM_IDS, rooms, starts, trough } from './room.ts';
+import type { Room, RoomId, Spot } from './room.ts';
 import { GORILLA, TICK_MS } from './shared.ts';
 import type { Out, Phase, State } from './shared.ts';
-import { isRight, PROP_KINDS, propsFor, signs } from './signs.ts';
+import { fits, isRight, propsFor, signs, twistOf } from './signs.ts';
 import type { Pose, PropKind, Sign } from './signs.ts';
 import {
   BURST, DAY_CHOICES, DAY_LEVELS, DAY_SECONDS, DROP_FAR, EARLY_PRESS, EAT_EVERY, EAT_WARMS_UP, FACE_SECONDS, FIRST_READY_SECONDS,
   GORILLA_RADIUS, GORILLA_STAYS, GRAB_REACH, INPUT_LASTS, KEYS_BONUS, KEYS_CHANCE, KEYS_FLY, KEYS_REACH, KEYS_SECONDS, KEYS_SLOW,
-  KNOCK_SECONDS, OVER_SECONDS, PEANUT_LASTS, PEEK_AFTER, PEEK_BEFORE, PICK_REACH, PLAYER_RADIUS, POUR_SECONDS, PROP_CLEAR,
-  PROP_RADIUS, propCount, PUT_DOWN, READY_SECONDS, RIGHT_SECONDS, SAFE_SECONDS, SCORES_SECONDS, SHOVE_FACING, SHOVE_REACH,
+  KNOCK_SECONDS, OVER_SECONDS, PARTNER_KEEPS, PARTNER_REACH, PEANUT_LASTS, PEEK_AFTER, PEEK_BEFORE, PICK_REACH, PLAYER_RADIUS,
+  POUR_SECONDS, PROP_CLEAR, PROP_RADIUS, propCount, PUT_DOWN, READY_SECONDS, RIGHT_SECONDS, SAFE_SECONDS, SCORES_SECONDS, SHOVE_FACING, SHOVE_REACH,
   SHOVE_SLOWS, SHOVE_SPEED, SHOVE_SPILLS, SHOVE_WAIT, SIGHT_GRACE, SIGN_GAP, SIGN_SECONDS, SPILL_FAR, SPILL_SECONDS, STUN_SECONDS,
   SWAP_CHANCE, THROW_FAR, THROW_SECONDS, TIMEOUT_SECONDS, TRICKLE_EVERY, VISIT_AFTER_FOOD, VISIT_BEFORE_FOOD, VISIT_EARLY,
   VISIT_FIRST_DAY,
@@ -38,6 +38,9 @@ export interface Person {
   /** How long they've been doing what the sign says, in seconds, and whether that's long enough. */
   rightFor: number;
   doing: boolean;
+  /** Who they're doing a sign for two with, and for how long, in seconds. */
+  partner: string | null;
+  pairedFor: number;
   /** When their next peanut of the trickle is thrown. */
   trickleAt: number;
   /** When they last pressed shove and it hasn't happened yet. */
@@ -90,6 +93,8 @@ export interface MatchOptions {
   days?: number;
   /** For testing: every kind of trouble, every day. */
   allTrouble?: boolean;
+  /** For testing: every day is in this room. */
+  room?: RoomId | null;
   random?: () => number;
 }
 
@@ -102,6 +107,8 @@ export class Match {
   peanuts: Peanut[] = [];
   day = 0;
   readonly days: number;
+  /** Which enclosure today is in. */
+  room: Room = rooms.living;
   /** The sign that's up, and when it comes down. */
   sign: Sign | null = null;
   signEnds = 0;
@@ -131,13 +138,18 @@ export class Match {
   private lastId = 0;
   private dayStart = 0;
   private readonly allTrouble: boolean;
+  private readonly onlyRoom: RoomId | null;
+  /** The twists that signs have had today. */
+  private twists = new Set<string>();
 
-  constructor(ids: string[], { days = DAY_CHOICES[0], allTrouble = false, random = Math.random }: MatchOptions = {}) {
+  constructor(ids: string[], { days = DAY_CHOICES[0], allTrouble = false, room = null, random = Math.random }: MatchOptions = {}) {
     this.days = days;
     this.random = random;
     this.allTrouble = allTrouble;
+    this.onlyRoom = room;
     this.players = ids.map((id, i): Person => ({
-      id, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, seat: i, move: [0, 0], moveUntil: 0, pose: null, rightFor: 0, doing: false, trickleAt: 0,
+      id, x: 0, z: 0, yaw: 0, vx: 0, vz: 0, seat: i, move: [0, 0], moveUntil: 0, pose: null, rightFor: 0, doing: false,
+      partner: null, pairedFor: 0, trickleAt: 0,
       pressedAt: -Infinity, readyAt: 0, stunUntil: 0, safeUntil: 0, shoves: 0, shoved: 0, firsts: 0,
       holding: false, eating: false, eatFor: 0, bites: 0, faceUntil: 0, faces: 0, out: null, outUntil: 0, watchedFor: 0, timeouts: 0, escapes: 0,
       score: 0, today: 0, seen: 0,
@@ -170,8 +182,8 @@ export class Match {
   }
 
   /**
-   * Puts down what they're holding, or else picks up the nearest prop, favoring one the sign asks for. At the trough at
-   * feeding time, Grab is for eating instead: see `hold`.
+   * Puts down what they're holding, or else picks up the nearest prop, favoring one the sign says to hold and then one
+   * it says to be near. At the trough at feeding time, Grab is for eating instead: see `hold`.
    */
   grab(id: string): void {
     const p = this.able(id);
@@ -181,8 +193,8 @@ export class Match {
       this.letGo(mine, { x: p.x + Math.sin(p.yaw) * PUT_DOWN, z: p.z + Math.cos(p.yaw) * PUT_DOWN });
       return;
     }
-    const wanted = this.sign ? propsFor(this.sign) : [];
-    const rank = (prop: Prop) => distance(prop, p) - (wanted.includes(prop.kind) ? GRAB_REACH : 0);
+    const { hold, near } = this.sign ?? {};
+    const rank = (prop: Prop) => distance(prop, p) - GRAB_REACH * (prop.kind === hold ? 2 : prop.kind === near ? 1 : 0);
     const inReach = this.props.filter((prop) => prop.by === null && distance(prop, p) <= GRAB_REACH);
     if (inReach.length === 0) return;
     const prop = inReach.reduce((best, other) => (rank(other) < rank(best) ? other : best));
@@ -242,13 +254,15 @@ export class Match {
     prop.by = null;
     prop.x = at.x;
     prop.z = at.z;
-    pushOut(prop, PROP_RADIUS);
+    pushOut(prop, this.room, PROP_RADIUS);
   }
 
   // --- Days ---
 
   private startDay(): void {
     this.day++;
+    this.room = rooms[this.onlyRoom ?? ROOM_IDS[Math.floor(this.random() * ROOM_IDS.length)]!];
+    this.twists.clear();
     this.phase = 'ready';
     this.phaseEnds = this.now + (this.day === 1 ? FIRST_READY_SECONDS : READY_SECONDS);
     this.sign = null;
@@ -263,7 +277,7 @@ export class Match {
     }
     this.slot = 0;
     this.plan = this.planDay();
-    for (const kind of PROP_KINDS) this.addProp(kind);
+    for (const kind of this.room.props) this.addProp(kind);
   }
 
   /** What trouble there'll be today. It gets worse: day 1 only has the gorilla, and only the last day has his keys. */
@@ -358,22 +372,30 @@ export class Match {
     this.swappedAt = this.now;
   }
 
-  /** One that hasn't been up this game, from today's level. */
+  /** One that hasn't been up this game, from today's level, for today's room. A place, two props and a partner take turns. */
   private pickSign(suits: (s: Sign) => boolean = () => true): Sign | undefined {
+    const pick = <T>(list: readonly T[]) => list[Math.floor(this.random() * list.length)];
     const level = (DAY_LEVELS[this.days] ?? [])[this.day - 1] ?? 3;
-    const today = this.unused.filter((s) => s.level === level);
-    const from = [today.filter(suits), today, this.unused].find((list) => list.length > 0) ?? [];
-    return from[Math.floor(this.random() * from.length)];
+    const here = this.unused.filter((s) => fits(s, this.room));
+    const today = here.filter((s) => s.level === level);
+    const from = [today.filter(suits), today, here].find((list) => list.length > 0) ?? [];
+    const twists = [...new Set(from.map(twistOf))];
+    const fresh = twists.filter((t) => !this.twists.has(t));
+    const twist = pick(fresh.length > 0 ? fresh : twists);
+    return pick(from.filter((s) => twistOf(s) === twist));
   }
 
   startSign(sign: Sign): void {
     this.unused = this.unused.filter((s) => s !== sign);
+    // Each has had a turn, so they all go round again.
+    if (this.twists.size === 3) this.twists.clear();
+    this.twists.add(twistOf(sign));
     this.sign = sign;
     this.signEnds = this.now + SIGN_SECONDS;
     this.swapAt = Infinity;
     this.firstDone = false;
     const needed = propsFor(sign);
-    for (const kind of PROP_KINDS) {
+    for (const kind of this.room.props) {
       const want = needed.includes(kind) ? propCount(this.players.length) : 1;
       const have = this.props.filter((p) => p.kind === kind);
       for (let n = have.length; n < want; n++) this.addProp(kind);
@@ -386,14 +408,12 @@ export class Match {
 
   private endSign(): void {
     this.sign = null;
-    for (const p of this.players) {
-      p.rightFor = 0;
-      p.doing = false;
-    }
+    for (const p of this.players) Object.assign(p, { rightFor: 0, doing: false, partner: null, pairedFor: 0 });
   }
 
   /** Puts a new prop on a random free spot, away from everyone if there is one. */
   private addProp(kind: PropKind): void {
+    const { propSpots } = this.room;
     const free = propSpots.filter((s) => this.props.every((p) => p.by !== null || p.binned || distance(p, s) > PROP_RADIUS * 2));
     const clear = free.filter((s) => this.players.every((p) => distance(p, s) >= PROP_CLEAR));
     const from = clear.length > 0 ? clear : free.length > 0 ? free : propSpots;
@@ -472,7 +492,7 @@ export class Match {
     if (p.out === 'chair') Object.assign(p, chairFront);
     p.out = null;
     p.safeUntil = this.now + SAFE_SECONDS;
-    pushOut(p);
+    pushOut(p, this.room);
   }
 
   // --- The escape ---
@@ -480,7 +500,7 @@ export class Match {
   /** The gorilla's keys fall out of his pocket. He's done for the day, except to come back for them. */
   dropKeys(at: Spot): void {
     this.keys = { x: at.x, z: at.z, by: null, landsAt: this.now + KEYS_FLY, backAt: this.now + KEYS_SECONDS };
-    pushOut(this.keys, PROP_RADIUS);
+    pushOut(this.keys, this.room, PROP_RADIUS);
     this.plan.visits = [];
   }
 
@@ -488,7 +508,7 @@ export class Match {
     const { keys } = this;
     if (keys?.by !== p.id) return;
     Object.assign(keys, { x: at.x, z: at.z, by: null, landsAt: this.now + KEYS_FLY });
-    pushOut(keys, PROP_RADIUS);
+    pushOut(keys, this.room, PROP_RADIUS);
   }
 
   /** Someone picks the keys up by walking into them, and gets the bonus if they make it to the door. */
@@ -554,19 +574,19 @@ export class Match {
     p.vx *= slow;
     p.vz *= slow;
     if (this.isStunned(p)) {
-      pushOut(p);
+      pushOut(p, this.room);
       return;
     }
     // You stay put to eat, and face your dinner.
     if (p.eating) {
       const { x, z } = middleOf(trough);
       p.yaw = Math.atan2(x - p.x, z - p.z);
-      pushOut(p);
+      pushOut(p, this.room);
       return;
     }
     const [dx, dz] = p.moveUntil > this.now ? p.move : [0, 0];
     if ((dx || dz) && endsByWalking(p.pose)) p.pose = null;
-    stepWalk(p, dx, dz, DT, p.pose, this.keys?.by === p.id ? KEYS_SLOW : 1);
+    stepWalk(p, dx, dz, DT, p.pose, this.room, this.keys?.by === p.id ? KEYS_SLOW : 1);
   }
 
   isWatched(p: Person): boolean {
@@ -584,7 +604,7 @@ export class Match {
         // He doesn't budge.
         p.x += ((p.x - gorilla.x) / near) * (room - near);
         p.z += ((p.z - gorilla.z) / near) * (room - near);
-        pushOut(p);
+        pushOut(p, this.room);
       }
       for (const other of about) {
         if (p === other) continue;
@@ -596,8 +616,8 @@ export class Match {
         p.z -= nz * push;
         other.x += nx * push;
         other.z += nz * push;
-        pushOut(p);
-        pushOut(other);
+        pushOut(p, this.room);
+        pushOut(other, this.room);
       }
     }
   }
@@ -668,13 +688,34 @@ export class Match {
     }
   }
 
+  /**
+   * On a sign for two, puts people who are doing it and are near each other into pairs, the nearest first. A pair stays
+   * together until one of them stops or moves away, so a third can't break it up, except with a shove.
+   */
+  private pairUp(sign: Sign): void {
+    const ready = this.players.filter((p) => this.isFree(p) && p.pose === (sign.pose ?? null));
+    for (const p of this.players) {
+      const partner = p.partner === null ? undefined : ready.find((other) => other.id === p.partner);
+      if (partner && ready.includes(p) && distance(p, partner) <= PARTNER_KEEPS) p.pairedFor += DT;
+      else Object.assign(p, { partner: null, pairedFor: 0 });
+    }
+    const alone = ready.filter((p) => p.partner === null);
+    const couples = alone.flatMap((a, i) => alone.slice(i + 1).map((b) => ({ a, b, far: distance(a, b) })));
+    for (const { a, b, far } of couples.sort((one, two) => one.far - two.far)) {
+      if (far > PARTNER_REACH || a.partner !== null || b.partner !== null) continue;
+      Object.assign(a, { partner: b.id, pairedFor: DT });
+      Object.assign(b, { partner: a.id, pairedFor: DT });
+    }
+  }
+
   /** Who's doing what the sign says, and the peanuts that earns. */
   private judge(): void {
     const { sign } = this;
     if (!sign) return;
-    const started: Person[] = [];
+    if (sign.partner) this.pairUp(sign);
+    let started: Person[] = [];
     for (const p of this.players) {
-      p.rightFor = this.isFree(p) && isRight(sign, p, this.props) ? p.rightFor + DT : 0;
+      p.rightFor = this.isFree(p) && isRight(sign, p, this.props, this.room) ? p.rightFor + DT : 0;
       const doing = p.rightFor >= RIGHT_SECONDS - TINY;
       if (doing && !p.doing) {
         started.push(p);
@@ -685,6 +726,8 @@ export class Match {
       }
       p.doing = doing;
     }
+    // On a sign for two, only a pair can be first, even if one of them was already doing it with the stand-in.
+    if (sign.partner) started = this.players.filter((p) => p.doing && p.pairedFor >= RIGHT_SECONDS - TINY);
     // Two people who get there on the same tick were both first.
     if (this.firstDone || started.length === 0) return;
     this.firstDone = true;
@@ -702,7 +745,7 @@ export class Match {
 
   private throwPeanut(to: Spot, from: Spot, inAir: number): void {
     const at = { ...to };
-    pushOut(at, PROP_RADIUS);
+    pushOut(at, this.room, PROP_RADIUS);
     const landsAt = this.now + inAir;
     this.peanuts.push({
       id: ++this.lastId, x: at.x, z: at.z, fromX: from.x, fromZ: from.z, thrownAt: this.now, landsAt, goneAt: landsAt + PEANUT_LASTS,
@@ -732,6 +775,7 @@ export class Match {
       at: Math.round(this.madeAt),
       day: this.day,
       days: this.days,
+      room: this.room.id,
       clock: round(Math.max(0, this.phaseEnds - this.now)),
       swaps: this.swaps,
       peek: this.phase === 'play' && (this.now >= this.swapAt - PEEK_BEFORE || this.now < this.swappedAt + PEEK_AFTER),
@@ -750,6 +794,7 @@ export class Match {
         yaw: round(angleTo(0, p.yaw)),
         pose: p.pose,
         doing: p.doing || p.eating,
+        partner: p.partner,
         wait: round(Math.max(0, p.readyAt - this.now)),
         stunned: this.isStunned(p),
         safe: this.isSafe(p),

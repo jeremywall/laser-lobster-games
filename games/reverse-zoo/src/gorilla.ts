@@ -200,8 +200,8 @@ export class Gorilla implements Spot {
   private walk(to: Spot, speed: number, near: number): boolean {
     const goal = { x: to.x, z: to.z };
     if (distance(this, goal) <= near) return true;
-    const isThere = this.stride(wayRound(this, goal, GORILLA_RADIUS), speed, 0.01);
-    pushOut(this, GORILLA_RADIUS);
+    const isThere = this.stride(wayRound(this, goal, this.match.room, GORILLA_RADIUS), speed, 0.01);
+    pushOut(this, this.match.room, GORILLA_RADIUS);
     // As near as he can get, if something's in a corner he's too big for.
     return distance(this, goal) <= near || (isThere && distance(this, goal) <= near + 0.8);
   }
