@@ -29,6 +29,9 @@ export const AIM_BACK = 1.9;
 export const AIM_SIDE = 0.8;
 /** ...and this far above your eyes. */
 export const AIM_UP = 0.45;
+/** A passenger in a vehicle (see vehicles.ts) is seen from this much further back and up, to see over it. */
+export const SEAT_BACK = 1.9;
+export const SEAT_UP = 0.6;
 /** The crosshair's ray looks this far for something to land on. Past it, you aim at a spot this far out. */
 export const CROSSHAIR_FAR = 400;
 /** The camera stays this far in front of a wall or the ground behind you. */
@@ -43,11 +46,13 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
  * looking down swings it up and over you, looking up swings it down behind you, and you stay in
  * the same spot on the screen. `zoom` is how far in it's moved for aiming, 0 to 1, and `side`
  * is 1 over your right shoulder and -1 over your left (or anything between, while it swaps).
+ * `seat` is how far out it's moved for a passenger, 0 to 1.
  */
-export function shoulderOffset(yaw: number, pitch: number, zoom = 0, side = 1): [number, number, number] {
+export function shoulderOffset(yaw: number, pitch: number, zoom = 0, side = 1, seat = 0): [number, number, number] {
   return viewPoint(
     { x: 0, y: 0, z: 0 }, yaw, pitch,
-    mix(THIRD_SIDE, AIM_SIDE, zoom) * side, mix(THIRD_UP, AIM_UP, zoom), -mix(THIRD_BACK, AIM_BACK, zoom),
+    mix(THIRD_SIDE, AIM_SIDE, zoom) * side, mix(THIRD_UP + SEAT_UP * seat, AIM_UP + SEAT_UP * 0.5 * seat, zoom),
+    -mix(THIRD_BACK + SEAT_BACK * seat, AIM_BACK + SEAT_BACK * 0.5 * seat, zoom),
   );
 }
 

@@ -84,19 +84,19 @@ export function createGarage(arena: Arena) {
         group.rotation.set(stance.pitch, v.yaw, stance.roll);
         show(wheels, close);
         if (close) for (const { node, radius, front } of turns) node.rotation.set(stance.spin / radius, front ? -stance.steer * WHEEL_TURN : 0, 0);
-        if (!withArrows || v.driver || v.mode !== 0 || far > ARROW_SHOW) continue;
+        if (!withArrows || v.driver || v.passenger || v.mode !== 0 || far > ARROW_SHOW) continue;
         const { up, turn } = arrowAt(v.id, time);
         // Bigger from far off, so it still catches the eye.
         arrows.set(n++, placeAt(v.x, v.y + ARROW_OVER[v.kind] + up, v.z, 0, turn, 0, 1 + Math.max(0, far - 25) * 0.012));
       }
       arrows.done(n);
     },
-    /** Where whoever's driving one sits, as it's drawn right now, and how it's tipped. */
-    seat(id: number, kind: VehicleKind): { x: number; y: number; z: number; pitch: number; roll: number } | null {
+    /** Where someone in one sits (0 is the driver's seat), as it's drawn right now, and how it's tipped. */
+    seat(id: number, kind: VehicleKind, seat = 0): { x: number; y: number; z: number; pitch: number; roll: number } | null {
       const model = models.get(id);
       if (!model?.group.isEnabled(false)) return null;
       const { group } = model;
-      const { x, y, z } = toWorld(group, new Vector3(...VEHICLES[kind].seats[0]!));
+      const { x, y, z } = toWorld(group, new Vector3(...VEHICLES[kind].seats[seat]!));
       return { x, y, z, pitch: group.rotation.x, roll: group.rotation.z };
     },
     rig: (id: number): Rig | undefined => models.get(id)?.rig,

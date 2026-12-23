@@ -1,12 +1,12 @@
 /**
  * The Use button: hold it (G, □ or the button on a touch screen) next to something to use it: a
- * loot box (loot.ts), or a vehicle, to get in or out (vehicles.ts). Anything that can say where it
+ * loot box (loot.ts), or a vehicle, to get in or out or take the wheel (vehicles.ts). Anything that can say where it
  * is, how near you must be and how long to hold can join in. The server runs it, in `useThings` in match.ts, and the browser uses
  * the same rules to know when to show the button and its prompt.
  */
 
 /** Everything that can be used. A kind's place in here is how states name it, so add new ones at the end. */
-export const USE_KINDS = ['loot', 'drive', 'leave'] as const;
+export const USE_KINDS = ['loot', 'drive', 'leave', 'hop', 'take'] as const;
 export type UseKind = (typeof USE_KINDS)[number];
 
 export interface Usable {
@@ -78,6 +78,8 @@ const VERBS: Record<UseKind, { button: string; icon: string; to: string }> = {
   loot: { button: 'Open', icon: '📦', to: 'open' },
   drive: { button: 'Drive', icon: '🏎️', to: 'drive' },
   leave: { button: 'Get out', icon: '🚪', to: 'get out' },
+  hop: { button: 'Hop in', icon: '🙋', to: 'hop in' },
+  take: { button: 'Take over', icon: '🛞', to: 'take the wheel' },
 };
 /** What you're playing with. */
 export type Device = 'keys' | 'pad' | 'touch';

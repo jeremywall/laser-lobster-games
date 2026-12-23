@@ -207,6 +207,8 @@ test('your own browser sprints the same as the server, and agrees with it', () =
 
 test('bots sprint back into the zone, and let go when the bar runs out', () => {
   const match = fight('bot', 'b');
+  // With nothing about to drive instead.
+  match.vehicles = [];
   const bot = new Bot('bot', () => 0.01);
   // Well into the fight, with the circle small and the bot far outside it.
   match.playTime = 250;

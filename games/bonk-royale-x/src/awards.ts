@@ -32,6 +32,8 @@ export interface Tally {
   bubbled: number;
   /** People they launched by driving into them (see vehicles.ts). */
   rammed: number;
+  /** How far they drove, in meters. Riding along as a passenger doesn't count. */
+  driven: number;
   /** Seconds spent hiding as something, in disguise (see disguise.ts). */
   hidden: number;
   /** Shots fired (a whole shotgun blast is one). Mallet swings aren't shots. */
@@ -50,7 +52,7 @@ export interface Tally {
 }
 
 export const newTally = (): Tally => ({
-  pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, bonks: 0, bubbled: 0, rammed: 0, hidden: 0, shots: 0,
+  pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, bonks: 0, bubbled: 0, rammed: 0, driven: 0, hidden: 0, shots: 0,
   lasted: 0, slimes: 0, gifts: 0, washes: 0, swipes: 0, helped: 0,
 });
 
@@ -71,7 +73,7 @@ export interface Entrant {
  * and 'glider' seconds in the air; 'tank' counts damage taken and 'armored' gear picked up.
  */
 export type AwardKind =
-  | 'bonk' | 'helper' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'bubbles' | 'driver' | 'mallet' | 'disguise' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
+  | 'bonk' | 'helper' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'bubbles' | 'driver' | 'roadtrip' | 'mallet' | 'disguise' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
   | 'flyer' | 'glider' | 'tank' | 'armored' | 'marathon' | 'gifts' | 'pacifist';
 
 /** [kind, player id, the number behind it]. */
@@ -87,6 +89,7 @@ export const AWARD_LOOKS: Record<AwardKind, { emoji: string; title: string; says
   aliens: { emoji: '👽', title: 'Alien Hunter', says: (n) => `${plural(n, 'alien')} sent home` },
   bubbles: { emoji: '🫧', title: 'Bubble Trouble', says: (n) => `${plural(n, 'bubble')} with someone inside` },
   driver: { emoji: '🏎️', title: 'Road Hog', says: (n) => `sent ${plural(n, 'player')} flying. Boing!` },
+  roadtrip: { emoji: '🚗', title: 'Road Trip', says: (n) => `drove ${n} m. Are we there yet?` },
   mallet: { emoji: '🔨', title: 'Whack Attack', says: (n) => plural(n, 'mallet bonk') },
   disguise: { emoji: '🥸', title: 'Master of Disguise', says: (n) => `hid in plain sight for ${n} s` },
   sharp: { emoji: '🎯', title: 'Sharpshooter', says: (n) => `a hit from ${n} m away` },
@@ -121,6 +124,8 @@ export const DISGUISE_HIDDEN = 5;
 export const TANK_TAKEN = 60;
 /** Or, if nobody did, picked up at least this much shield and armor. */
 export const ARMORED_GEAR = 50;
+/** A Road Trip is at least this many meters behind the wheel. */
+export const ROADTRIP_DRIVEN = 200;
 /** Marathon needs at least this many meters. */
 export const MARATHON_WALK = 80;
 /** A Pacifist lasted at least this many seconds (and half the fight), fired no more than this, and bonked nobody with the mallet. */
@@ -146,6 +151,7 @@ const RULES: Rule[] = [
   { kind: 'aliens', score: (e) => (e.tally.aliens >= 1 ? e.tally.aliens : null) },
   { kind: 'bubbles', score: (e) => (e.tally.bubbled >= 1 ? e.tally.bubbled : null) },
   { kind: 'driver', score: (e) => (e.tally.rammed >= 1 ? e.tally.rammed : null) },
+  { kind: 'roadtrip', score: (e) => (e.tally.driven >= ROADTRIP_DRIVEN ? Math.round(e.tally.driven) : null) },
   { kind: 'mallet', score: (e) => (e.tally.bonks >= 1 ? e.tally.bonks : null) },
   { kind: 'disguise', score: (e) => (e.tally.hidden >= DISGUISE_HIDDEN ? Math.round(e.tally.hidden) : null) },
   { kind: 'sharp', score: (e) => (e.tally.longest >= SHARP_RANGE ? Math.round(e.tally.longest) : null) },

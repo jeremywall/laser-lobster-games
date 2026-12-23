@@ -191,6 +191,8 @@ export interface PlayerView {
   as: number;
   /** The vehicle they're driving (its place in the map's list, see vehicles.ts), or -1. They're where its seat is, and `yaw` is the way it faces. */
   driving: number;
+  /** Or the one they're a passenger in, or -1. They look where they like. */
+  passenger: number;
 }
 
 export interface Zone {
@@ -455,7 +457,7 @@ export type Action =
   }
   /** As a ghost: drop a gift. */
   | { gift: true }
-  /** Jump, or jump off the giant pigeon, or honk while driving. `view` is as above, so you leave it where you saw it. */
+  /** Jump, or jump off the giant pigeon, or honk in a vehicle. `view` is as above, so you leave it where you saw it. */
   | { press: 'jump'; view?: number }
   /** Start a dance (1 to DANCES.length, see dances.ts), or 0 to stop. */
   | { dance: number }

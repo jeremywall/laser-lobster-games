@@ -6,9 +6,11 @@ import type { Cap } from './physics.ts';
 import type { Usable } from './use.ts';
 
 /**
- * Vehicles you can drive: a go-kart, a golf cart and a car. A few stand about on every map (see
- * placeVehicles in arena.ts), each with a bouncing arrow over it, so they aren't mistaken for the
- * parked cars, which are only cover. Get in and out with the Use button (see use.ts).
+ * Vehicles you can drive: a go-kart, a golf cart, a car, a tricycle, a bathtub on wheels and a
+ * shopping cart. A few stand about on every map (see placeVehicles in arena.ts), each with a
+ * bouncing arrow over it, so they aren't mistaken for the parked cars, which are only cover. Get in
+ * and out with the Use button (see use.ts). Some have a second seat, for a passenger: they can look
+ * about, shoot, reload and swing the mallet, which the driver can't.
  *
  * The left and right keys steer, up is gas and down is the brake, then reverse. The server moves
  * them, in match.ts, and your own browser runs the same `stepDrive` for the one you're driving, so
@@ -16,7 +18,7 @@ import type { Usable } from './use.ts';
  */
 
 /** In the order states name them, so add new ones at the end. */
-export const VEHICLE_KINDS = ['kart', 'cart', 'car'] as const;
+export const VEHICLE_KINDS = ['kart', 'cart', 'car', 'trike', 'tub', 'basket'] as const;
 export type VehicleKind = (typeof VEHICLE_KINDS)[number];
 
 export interface VehicleSpec {
@@ -35,13 +37,17 @@ export interface VehicleSpec {
   /** The share of its speed it bounces back off a wall with, and off the ground after a drop. */
   bounce: number;
   hop: number;
+  /** How much it weaves from side to side by itself as it goes, as a share of full steering. */
+  wobble: number;
+  /** The fastest it goes down a hill, in shares of its top speed. */
+  downhill: number;
   /** It's a row of circles this big, this far ahead of its middle. */
   radius: number;
   along: readonly number[];
   /** How tall it is to walk into, and how high its bodywork stops shots: whoever is in it sticks out above that. */
   tall: number;
   body: number;
-  /** Its seats, the driver's first: [to its left, up, ahead]. Only the driver's can be used so far. */
+  /** Its seats, the driver's first and then the passenger's, if it has one: [to its left, up, ahead]. */
   seats: readonly (readonly [number, number, number])[];
   /** Heavier ones shove lighter ones further. */
   weight: number;
@@ -50,16 +56,31 @@ export interface VehicleSpec {
 // Change these to tune the vehicles. Distances are in units, speeds in units a second.
 export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   kart: {
-    name: 'Go-kart', icon: '🏎️', hp: 90, top: 22, reverse: 8, gas: 16, turn: 2.5, grip: 6, bounce: 0.35, hop: 0.3,
+    name: 'Go-kart', icon: '🏎️', hp: 90, top: 22, reverse: 8, gas: 16, turn: 2.5, grip: 6, bounce: 0.35, hop: 0.3, wobble: 0, downhill: 1.15,
     radius: 0.8, along: [0.45, -0.45], tall: 0.9, body: 0.55, seats: [[0, 0.12, -0.25]], weight: 1,
   },
   cart: {
-    name: 'Golf cart', icon: '⛳', hp: 120, top: 15.5, reverse: 7, gas: 9, turn: 2.1, grip: 8, bounce: 0.65, hop: 0.5,
+    name: 'Golf cart', icon: '⛳', hp: 120, top: 15.5, reverse: 7, gas: 9, turn: 2.1, grip: 8, bounce: 0.65, hop: 0.5, wobble: 0, downhill: 1.15,
     radius: 0.85, along: [0.65, -0.65], tall: 2.1, body: 0.8, seats: [[0.42, 0.55, -0.1], [-0.42, 0.55, -0.1]], weight: 1.4,
   },
   car: {
-    name: 'Car', icon: '🚗', hp: 200, top: 19.5, reverse: 8, gas: 11, turn: 1.9, grip: 7, bounce: 0.3, hop: 0.2,
+    name: 'Car', icon: '🚗', hp: 200, top: 19.5, reverse: 8, gas: 11, turn: 1.9, grip: 7, bounce: 0.3, hop: 0.2, wobble: 0, downhill: 1.15,
     radius: 1.05, along: [1.25, 0, -1.25], tall: 1.6, body: 0.95, seats: [[0.48, 0.38, 0], [-0.48, 0.38, 0]], weight: 2.5,
+  },
+  // Slow, and it weaves about. But it turns tightly, and there's not much of it to hit.
+  trike: {
+    name: 'Tricycle', icon: '🚲', hp: 60, top: 12, reverse: 5, gas: 8, turn: 2.9, grip: 9, bounce: 0.45, hop: 0.35, wobble: 0.32, downhill: 1.25,
+    radius: 0.6, along: [0.4, -0.35], tall: 1, body: 0.5, seats: [[0, 0.3, -0.3]], weight: 0.7,
+  },
+  // Its little wheels hardly grip, so it goes round corners sideways.
+  tub: {
+    name: 'Bathtub', icon: '🛁', hp: 150, top: 17, reverse: 6, gas: 9, turn: 2.3, grip: 2, bounce: 0.55, hop: 0.3, wobble: 0, downhill: 1.2,
+    radius: 0.85, along: [0.65, -0.65], tall: 1.2, body: 0.85, seats: [[0, 0.32, 0.42], [0, 0.32, -0.62]], weight: 2,
+  },
+  // Nothing special on the flat, but there's no holding it down a hill.
+  basket: {
+    name: 'Shopping cart', icon: '🛒', hp: 80, top: 14.5, reverse: 6, gas: 9, turn: 2.2, grip: 5, bounce: 0.4, hop: 0.35, wobble: 0.08, downhill: 2,
+    radius: 0.72, along: [0.6, -0.6], tall: 1.35, body: 0.95, seats: [[0, 0.75, -0.55], [0, 0.42, 0.42]], weight: 0.9,
   },
 };
 /** The brakes, and how quickly one slows down by itself: with someone in it, and with nobody. */
@@ -75,8 +96,12 @@ const TURN_AIR = 0.35;
 export const GAS_FULL = 0.55;
 /** And less than this far forward or back is neither, so a stick held to one side doesn't brake. */
 const STICK_FLAT = 0.2;
-/** Going up a slope takes this much off its top speed, for a slope of 1 in 1, and down adds as much. */
+/** Going up a slope takes this much off its top speed, for a slope of 1 in 1, but never more than this. Down one steeper than this it goes as fast as it can (`downhill`). */
 const HILL_DRAG = 1.1;
+const HILL_SLOWEST = 0.6;
+const HILL_STEEP = 0.136;
+/** It weaves once or so in every this many units. */
+const WOBBLE_EVERY = 7;
 /** It slides sideways faster than this: that's a skid. */
 export const SKID_SPEED = 3.2;
 /** A bounce pad or a mushroom cap throws one up this fast (about 10 units high), and on at least this fast, so it never lands back on it. */
@@ -114,14 +139,17 @@ export const STUCK_REACH = 1.2;
 export const STUCK_SECONDS = 2.5;
 /** Whatever knocks the driver back (a sasquatch, a gust, a mallet) shoves what they're driving this much as hard. */
 export const DRIVER_SHOVE = 0.45;
-/** How tall whoever's sitting in one is to a shot, from its seat up. */
+/** How tall whoever's sitting in one is to a shot, from its seat up, and how high their eyes are, where a passenger's shots start. */
 export const SEATED = 1.25;
+export const SEATED_EYE = 1.05;
 /** Between honks, in seconds. */
 export const HONK_EVERY = 0.35;
 
 /** How close you must be to get in, how long you hold Use to get in or out, and the fastest it can be rolling to get in. */
 export const ENTER_REACH = 2.9;
 export const ENTER_SECONDS = 0.25;
+/** A passenger holds it a bit longer to get out, as a tap of the same button on a controller (□) reloads. */
+export const HOP_OFF_SECONDS = 0.5;
 export const ENTER_SPEED = 4;
 
 /** Where a vehicle is and how it's moving. `yaw` is the way it faces, which in a skid isn't the way it goes. */
@@ -135,8 +163,9 @@ export interface Vehicle extends Drive {
   id: number;
   kind: VehicleKind;
   hp: number;
-  /** Who's driving, or ''; and whoever last was, and until when it still counts as theirs. */
+  /** Who's driving, or ''; who's in the other seat, or ''; and whoever last drove, and until when it still counts as theirs. */
   driver: string;
+  passenger: string;
   last: string;
   lastUntil: number;
   /** What the driver's doing with it. */
@@ -163,16 +192,20 @@ export interface Vehicle extends Drive {
 
 export function newVehicle(id: number, { kind, x, y, z, yaw }: Arena['vehicles'][number]): Vehicle {
   return {
-    id, kind, x, y, z, yaw, vy: 0, vx: 0, vz: 0, hp: VEHICLES[kind].hp, driver: '', last: '', lastUntil: 0, steer: 0, gas: 0, mode: 0, tipUntil: 0,
+    id, kind, x, y, z, yaw, vy: 0, vx: 0, vz: 0, hp: VEHICLES[kind].hp, driver: '', passenger: '', last: '', lastUntil: 0, steer: 0, gas: 0, mode: 0, tipUntil: 0,
     honkAt: 0, crashAt: 0, stuckAt: 0, stuckSpot: { x, z }, spared: new Map(), asleep: true, touched: false, past: [],
   };
 }
 
 /**
  * A vehicle as it's sent to browsers: [id, x, y, z, yaw, speed along x, speed along z, steering,
- * hp, mode, the driver's id or '']. Only those that aren't just as the map has them are sent.
+ * hp, mode, the driver's id or '', the passenger's id or '']. Only those that aren't just as the map
+ * has them are sent.
  */
-export type VehicleView = [number, number, number, number, number, number, number, number, number, number, string];
+export type VehicleView = [number, number, number, number, number, number, number, number, number, number, string, string];
+
+/** Whether someone's in a vehicle, driving it or not. */
+export const isAboard = (p: { driving: number; passenger: number }) => p.driving >= 0 || p.passenger >= 0;
 
 /** From its middle to its nose. */
 export const longOf = (kind: VehicleKind) => Math.max(...VEHICLES[kind].along) + VEHICLES[kind].radius;
@@ -203,6 +236,20 @@ export function driveFrom(stick: readonly [number, number], gas = false, brake =
   return [steer, push];
 }
 
+/**
+ * How much one weaves here, -1 to 1. It's worked out from where it is, so the server and your own
+ * browser agree without telling each other. Two waves, so there's no direction it doesn't weave in.
+ */
+const weaveAt = (x: number, z: number) => {
+  const k = (Math.PI * 2) / WOBBLE_EVERY;
+  return (Math.sin((x * 0.8 + z * 0.6) * k) + Math.sin((z * 0.8 - x * 0.6) * k)) / 2;
+};
+
+/** How a slope changes the top speed: down it goes faster, some of them much faster. */
+const hillPace = (slope: number, downhill: number) => (
+  slope > 0 ? Math.max(HILL_SLOWEST, 1 - slope * HILL_DRAG) : 1 + (downhill - 1) * Math.min(1, -slope / HILL_STEEP)
+);
+
 /** What a step of driving did. */
 export interface DriveStep {
   /** How fast it ran into something solid, or 0. */
@@ -224,7 +271,9 @@ export function stepDrive(
   let ahead = forwardOf(d);
   // It only turns while it's rolling, and the other way backing up, like a real one.
   const pace = Math.min(1, Math.abs(ahead) / TURN_FULL) * (1 - TURN_FAST * Math.min(1, Math.abs(ahead) / spec.top));
-  d.yaw -= steer * spec.turn * pace * Math.sign(ahead) * (grounded ? 1 : TURN_AIR) * dt;
+  // A wobbly one weaves too, whatever the steering says, and more the faster it goes.
+  const turn = steer + (spec.wobble ? spec.wobble * weaveAt(d.x, d.z) * Math.min(1, Math.abs(ahead) / spec.top) : 0);
+  d.yaw -= turn * spec.turn * pace * Math.sign(ahead) * (grounded ? 1 : TURN_AIR) * dt;
   d.yaw = Math.atan2(Math.sin(d.yaw), Math.cos(d.yaw));
   ahead = forwardOf(d);
   let side = sideOf(d);
@@ -232,10 +281,11 @@ export function stepDrive(
   if (grounded) {
     side *= Math.exp(-spec.grip * dt);
     const slope = (floorAt(a, d.x + sin * 0.6, d.z + cos * 0.6, d.y) - floorAt(a, d.x - sin * 0.6, d.z - cos * 0.6, d.y)) / 1.2;
-    const want = gas > 0 ? spec.top * gas * clamp(1 - slope * HILL_DRAG, 0.6, 1.15) : gas < 0 ? spec.reverse * gas : 0;
+    const hill = hillPace(slope, spec.downhill);
+    const want = gas > 0 ? spec.top * gas * hill : gas < 0 ? spec.reverse * gas : 0;
     // The brakes, when it's asked to go the other way; the engine, to go faster; and otherwise it slows down by itself.
     const rate = want * ahead < 0 && Math.abs(ahead) > 0.5 ? DRIVE_BRAKE
-      : Math.abs(want) > Math.abs(ahead) ? spec.gas : empty ? DRIVE_EMPTY : DRIVE_COAST;
+      : Math.abs(want) > Math.abs(ahead) ? spec.gas * Math.max(1, hill) : empty ? DRIVE_EMPTY : DRIVE_COAST;
     ahead += clamp(want - ahead, -rate * dt, rate * dt);
   }
   d.vx = sin * ahead + cos * side;
@@ -418,21 +468,31 @@ export function clearSpot(a: Arena, d: Drive, kind: VehicleKind, taken: (x: numb
   return { x: d.x, z: d.z, yaw: d.yaw };
 }
 
-/** The ones someone could get into, as things to use: standing on their wheels, with nobody driving, and hardly rolling. */
-export function vehiclesToUse(vehicles: Iterable<Pick<Vehicle, 'id' | 'x' | 'y' | 'z' | 'vx' | 'vz' | 'mode' | 'driver'>>): Usable[] {
+/**
+ * The ones someone could get into, as things to use: standing on their wheels, hardly rolling, and
+ * with an empty seat. With nobody driving, that's the driver's. `mayShare` says whether they can
+ * ride with someone who's in it already: with teams, only with their own.
+ */
+export function vehiclesToUse(
+  vehicles: Iterable<Pick<Vehicle, 'id' | 'kind' | 'x' | 'y' | 'z' | 'vx' | 'vz' | 'mode' | 'driver' | 'passenger'>>, mayShare: (id: string) => boolean = () => true,
+): Usable[] {
   const things: Usable[] = [];
   for (const v of vehicles) {
-    if (v.driver || v.mode !== 0 || Math.hypot(v.vx, v.vz) > ENTER_SPEED) continue;
-    things.push({ kind: 'drive', id: v.id, x: v.x, y: v.y, z: v.z, reach: ENTER_REACH, seconds: ENTER_SECONDS });
+    if (v.mode !== 0 || Math.hypot(v.vx, v.vz) > ENTER_SPEED) continue;
+    if ((v.driver && !mayShare(v.driver)) || (v.passenger && !mayShare(v.passenger))) continue;
+    if (v.driver && (v.passenger || VEHICLES[v.kind].seats.length < 2)) continue;
+    things.push({ kind: v.driver ? 'hop' : 'drive', id: v.id, x: v.x, y: v.y, z: v.z, reach: ENTER_REACH, seconds: ENTER_SECONDS });
   }
   return things;
 }
 
-/** Getting out of the one you're driving. */
-export const leaveToUse = (v: Pick<Vehicle, 'id' | 'x' | 'y' | 'z'>): Usable => ({ kind: 'leave', id: v.id, x: v.x, y: v.y, z: v.z, reach: Infinity, seconds: ENTER_SECONDS });
+/** What Use does for someone in one: gets them out, or with nobody driving, lets the passenger take over. */
+export const insideToUse = (v: Pick<Vehicle, 'id' | 'x' | 'y' | 'z' | 'driver'>, passenger = false): Usable => ({
+  kind: v.driver ? 'leave' : 'take', id: v.id, x: v.x, y: v.y, z: v.z, reach: Infinity, seconds: passenger && v.driver ? HOP_OFF_SECONDS : ENTER_SECONDS,
+});
 
 /** A vehicle as browsers know it. */
-export interface Seen extends Omit<Drive, 'vy'> { id: number; kind: VehicleKind; steer: number; hp: number; mode: VehicleMode; driver: string }
+export interface Seen extends Omit<Drive, 'vy'> { id: number; kind: VehicleKind; steer: number; hp: number; mode: VehicleMode; driver: string; passenger: string }
 
 /** Every vehicle there is right now: as the last state has them, or as the map does if nothing has happened to them. */
 export function vehiclesIn(arena: Pick<Arena, 'vehicles'>, state: { vehicles: readonly VehicleView[]; broken: readonly number[] }): Seen[] {
@@ -440,8 +500,8 @@ export function vehiclesIn(arena: Pick<Arena, 'vehicles'>, state: { vehicles: re
   return arena.vehicles.flatMap((spot, id): Seen[] => {
     if (state.broken.includes(id)) return [];
     const v = sent.get(id);
-    if (!v) return [{ id, kind: spot.kind, x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, steer: 0, hp: VEHICLES[spot.kind].hp, mode: 0, driver: '' }];
-    const [, x, y, z, yaw, vx, vz, steer, hp, mode, driver] = v;
-    return [{ id, kind: spot.kind, x, y, z, yaw, vx, vz, steer, hp, mode: mode as VehicleMode, driver }];
+    if (!v) return [{ id, kind: spot.kind, x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, vx: 0, vz: 0, steer: 0, hp: VEHICLES[spot.kind].hp, mode: 0, driver: '', passenger: '' }];
+    const [, x, y, z, yaw, vx, vz, steer, hp, mode, driver, passenger] = v;
+    return [{ id, kind: spot.kind, x, y, z, yaw, vx, vz, steer, hp, mode: mode as VehicleMode, driver, passenger }];
   });
 }

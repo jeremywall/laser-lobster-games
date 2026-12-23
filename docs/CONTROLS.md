@@ -140,12 +140,14 @@ push-to-talk is only the 🗣️ button in the top bar (see "Voice chat").
 | Slide (while sprinting; again to cancel) | C | R3 (click right stick) or ○ (B) | Touch: Slide button (shows while you sprint). Mouse: — |
 | Pick a weapon (1 is the mallet) | 1–6 | — | Tap or click a weapon slot |
 | Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
-| Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box or a vehicle | Touch: tap your ammo, by the Fire button. Mouse: — |
+| Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box or a vehicle (as a passenger, tap it) | Touch: tap your ammo, by the Fire button. Mouse: — |
 | Use: open the loot box you're next to | G (hold) | □ (X) (hold) | Touch: Open button (hold; shows while you're next to one). Mouse: — |
-| Get in the vehicle you're next to, and out again | G (hold) | □ (X) (hold) | Touch: Drive and Get out buttons (hold; Drive shows while you're next to one). Mouse: — |
+| Get in the vehicle you're next to, and out again | G (hold) | □ (X) (hold) | Touch: Drive or Hop in, and Get out buttons (hold; Drive and Hop in show while you're next to one). Mouse: — |
+| Passenger: take the wheel, once the driver's gone | G (hold) | □ (X) (hold) | Touch: Take over button (hold). Mouse: — |
+| Passenger: look around, shoot, reload and swap | As on foot | As on foot | As on foot |
 | Drive: steer, go, and brake or back up | WASD or arrows (W or ↑ goes, S or ↓ brakes and then backs up) | Left stick; or R2 (RT) goes and L2 (LT) brakes and then backs up | Left-half thumb joystick |
 | Drive: look around (it swings back behind you) | — (mouse) | Right stick | Mouse (locked) or drag |
-| Drive: honk | Space | ✕ (A) | Honk button (the Jump button, renamed) |
+| Drive, or passenger: honk | Space | ✕ (A) | Honk button (the Jump button, renamed) |
 | Hide: turn into the disguise you carry (stand still) | T | D-pad ↓ | Touch: Hide button (shows while you have a disguise). Mouse: — |
 | Get a teammate who's down back up (with teams) | Stand beside them for 3 s | Stand beside them for 3 s | Stand beside them for 3 s |
 | 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |

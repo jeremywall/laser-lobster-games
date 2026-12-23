@@ -54,8 +54,8 @@ import {
 import type { Shroom, Size } from './mushrooms.ts';
 import { LOOT_AMMO, LOOT_FROM, LOOT_POP, LOOT_TOSS, LOOT_WAIT, lootInside, lootToUse } from './loot.ts';
 import {
-  BLAST_SHOVE, circlesOf, clearSpot, crashDamage, DRIVER_SHOVE, HONK_EVERY, leaveToUse, longOf, newVehicle, onGround, pushFrom, RAM_AGAIN, RAM_CREDIT, RAM_SPEED,
-  ramDamage, ramShove, ramUp, RUN_OVER, SEATED, seatIn, stepDrive, STUCK_REACH, STUCK_SECONDS, TIP_BLAST, TIP_SECONDS, touching, VEHICLES, vehiclesToUse, vehiclesTouch,
+  BLAST_SHOVE, circlesOf, clearSpot, crashDamage, DRIVER_SHOVE, HONK_EVERY, insideToUse, isAboard, longOf, newVehicle, onGround, pushFrom, RAM_AGAIN, RAM_CREDIT, RAM_SPEED,
+  ramDamage, ramShove, ramUp, RUN_OVER, SEATED, SEATED_EYE, seatIn, stepDrive, STUCK_REACH, STUCK_SECONDS, TIP_BLAST, TIP_SECONDS, touching, VEHICLES, vehiclesToUse, vehiclesTouch,
 } from './vehicles.ts';
 import type { Vehicle } from './vehicles.ts';
 import { canUse, USE_KINDS, usableNear } from './use.ts';
@@ -227,6 +227,8 @@ export interface Fighter extends Body, Flight {
   /** The vehicle they're driving (its place in the map's list, see vehicles.ts), or -1; and what they're asking it to do: [right, gas]. */
   driving: number;
   drive: [number, number];
+  /** The one they're a passenger in, or -1. */
+  passenger: number;
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -501,7 +503,7 @@ export class Match {
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
       wantUse: false, using: null, useSpent: false, riding: false, seat, leaveFrom: 0, dropping: true,
       caught: null, falling: null, bubbleSafe: 0, burstAt: -Infinity, disguise: null, disguiseAt: 0, hiding: null, forms: [],
-      team: drawn?.get(id) ?? -1, down: false, downUntil: 0, downWeapon: -1, helper: '', helped: 0, driving: -1, drive: [0, 0],
+      team: drawn?.get(id) ?? -1, down: false, downUntil: 0, downWeapon: -1, helper: '', helped: 0, driving: -1, drive: [0, 0], passenger: -1,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -533,7 +535,8 @@ export class Match {
     p.wantUse = use;
     p.drive = [clamp(drive[0], -1, 1), clamp(drive[1], -1, 1)];
     // Both hands on the wheel.
-    if (p.driving >= 0) p.firing = p.aiming = p.wantSprint = p.wantCrouch = false;
+    if (p.driving >= 0) p.firing = p.aiming = false;
+    if (isAboard(p)) p.wantSprint = p.wantCrouch = false;
     p.rise = Number.isFinite(rise) ? clamp(rise, -1, 1) : 0;
     p.inputUntil = this.now + INPUT_LASTS;
     p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
@@ -582,7 +585,7 @@ export class Match {
       p.dance = 0;
       return;
     }
-    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || p.caught || p.driving >= 0 || (this.phase !== 'play' && this.phase !== 'done')) return;
+    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || p.caught || isAboard(p) || (this.phase !== 'play' && this.phase !== 'done')) return;
     this.unhide(p);
     p.dance = dance;
     // Dancing puts the gun away, so it stops a reload.
@@ -609,7 +612,7 @@ export class Match {
   /** Whether they could turn into their disguise right now. */
   canHide(p: Fighter): boolean {
     return p.disguise !== null && !p.hiding && this.now >= p.disguiseAt - 1e-6 && p.alive && (this.phase === 'ready' || this.phase === 'play')
-      && p.driving < 0 && !p.riding && !p.gliding && !p.rising && p.washed === 0 && !p.caught && !p.falling && !p.slide.on && p.shove[0] === 0 && p.shove[1] === 0
+      && !isAboard(p) && !p.riding && !p.gliding && !p.rising && p.washed === 0 && !p.caught && !p.falling && !p.slide.on && p.shove[0] === 0 && p.shove[1] === 0
       && isGrounded(this.arena!, p, true);
   }
 
@@ -709,6 +712,18 @@ export class Match {
     if (!this.teamed) return false;
     const other = this.find(by);
     return !!other && areMates(other, p);
+  }
+
+  /** Whether nothing someone does hurts someone else: a teammate, or whoever's sharing their vehicle. */
+  private isSafe(p: Fighter, other: Fighter): boolean {
+    if (areMates(p, other)) return true;
+    const ride = this.vehicleOf(p);
+    return !!ride && ride === this.vehicleOf(other);
+  }
+
+  private isSafeFrom(by: string, p: Fighter): boolean {
+    const other = this.find(by);
+    return !!other && this.isSafe(other, p);
   }
 
   private find(id: string): Fighter | undefined {
@@ -948,7 +963,7 @@ export class Match {
         const { x, y, z } = seatAt(this.ride!, t, p.seat);
         Object.assign(p, { x, y, z, vy: 0 });
       }
-    } else if (p.alive && p.driving >= 0) {
+    } else if (p.alive && isAboard(p)) {
       this.sit(p);
     } else if (p.alive && p.caught) {
       this.floatUp(p);
@@ -1117,7 +1132,7 @@ export class Match {
   /** Swings the mallet: it bonks everything in front that's close enough, and sends people flying. */
   private swing(p: Fighter): void {
     const arena = this.arena!;
-    const eye = [p.x, p.y + eyeOf(p), p.z] as const;
+    const eye = this.eyeFrom(p);
     const { damage } = SPECS.mallet;
     this.swings.push(p.id);
     const reaches = (at: readonly [number, number, number], height: number, radius: number) => malletHit(arena, eye, p.yaw, p.pitch, at, height, radius);
@@ -1129,7 +1144,7 @@ export class Match {
       return true;
     };
     for (const other of this.players) {
-      if (other === p || !other.alive || areMates(p, other)) continue;
+      if (other === p || !other.alive || this.isSafe(p, other)) continue;
       const shapes = this.shapesOf(other, p.rewind);
       const { at, height, radius } = shapes.find((s) => reaches(s.at, s.height, s.radius)) ?? shapes[0]!;
       if (!lands(other.id, at, height, radius)) continue;
@@ -1181,7 +1196,7 @@ export class Match {
     const arena = this.arena!;
     const weapon = WEAPONS[p.weapon]!;
     const spec = SPECS[weapon];
-    const eye: [number, number, number] = [p.x, p.y + eyeOf(p), p.z];
+    const eye = this.eyeFrom(p);
     const [dx, dy, dz] = aimDirection(p.yaw, p.pitch);
 
     if (weapon === 'rpg') {
@@ -1207,7 +1222,7 @@ export class Match {
     if (weapon === 'flame') {
       // A cone of fire: everyone in it, in reach, and not behind a wall gets burned. Aliens too.
       for (const other of [...this.players, ...this.aliens]) {
-        if (other === p || ('kills' in other ? !other.alive || areMates(p, other) : other.mode === 2)) continue;
+        if (other === p || ('kills' in other ? !other.alive || this.isSafe(p, other) : other.mode === 2)) continue;
         // Tiny and giant people are smaller and bigger targets (see mushrooms.ts).
         const scale = 'kills' in other ? SIZE_SCALE[other.size] : 1;
         const cx = other.x - eye[0];
@@ -1305,8 +1320,8 @@ export class Match {
       let reach = rayHit(arena, eye[0], eye[1], eye[2], ax, ay, az, spec.range);
       let target: Fighter | Alien | Gnome | null = null;
       for (const other of this.players) {
-        // Shots go right past a teammate.
-        if (other === p || !other.alive || areMates(p, other)) continue;
+        // Shots go right past a teammate, and whoever's in the next seat.
+        if (other === p || !other.alive || this.isSafe(p, other)) continue;
         // Someone sliding is low, so shots at standing height go over them. Someone in a bubble is as big as it is.
         // Someone in disguise is as big as whatever they are.
         for (const shape of this.shapesOf(other, p.rewind)) {
@@ -1437,8 +1452,17 @@ export class Match {
     const at = ago === undefined ? [p.x, p.y, p.z] as const : this.whereWas(p, ago);
     const scale = SIZE_SCALE[p.size];
     if (p.caught) return [bubbleShape(at, middleOf(scale), CATCH_RADIUS * scale)];
-    if (p.driving >= 0) return [{ at, height: SEATED * scale, radius: HIT_RADIUS * scale }];
+    if (isAboard(p)) return [{ at, height: SEATED * scale, radius: HIT_RADIUS * scale }];
     return [{ at, height: ago === undefined ? heightOf(p) : this.heightWas(p, ago), radius: HIT_RADIUS * scale }];
+  }
+
+  /**
+   * Where someone's shots start. A passenger is being carried along, so it's where their own screen
+   * had them, like everyone they're aiming at.
+   */
+  private eyeFrom(p: Fighter): [number, number, number] {
+    const [x, y, z] = p.passenger >= 0 ? this.whereWas(p, p.rewind) : [p.x, p.y, p.z];
+    return [x, y + eyeOf(p), z];
   }
 
   private alienShape(a: Alien, ago?: number): Shape {
@@ -1463,7 +1487,7 @@ export class Match {
         r.x += dx * wall;
         r.y += dy * wall;
         r.z += dz * wall;
-        const person = this.players.some((p) => p.alive && p.id !== r.owner && !this.isMate(r.owner, p) && this.shapesOf(p).some((s) => isTouching(s, r, 0.2)))
+        const person = this.players.some((p) => p.alive && p.id !== r.owner && !this.isSafeFrom(r.owner, p) && this.shapesOf(p).some((s) => isTouching(s, r, 0.2)))
           || this.aliens.some((a) => a.mode !== 2 && isTouching(this.alienShape(a), r, 0.2))
           || this.gnomes.some((g) => g.mode !== 2
             && Math.hypot(g.x - r.x, g.z - r.z) < GNOME_HIT_RADIUS + 0.2 && r.y > g.y - 0.2 && r.y < g.y + GNOME_HEIGHT + 0.2);
@@ -1496,7 +1520,7 @@ export class Match {
     const rpg = WEAPONS.indexOf('rpg');
     for (const p of this.players) {
       // Your own rockets never hurt you, or your team.
-      if (!p.alive || p.id === r.owner || this.isMate(r.owner, p)) continue;
+      if (!p.alive || p.id === r.owner || this.isSafeFrom(r.owner, p)) continue;
       // Measured to their middle, which is higher on a giant and lower on someone tiny.
       let middle = SIZE_SCALE[p.size];
       let far = Math.hypot(p.x - r.x, p.y + middle - r.y, p.z - r.z);
@@ -1563,15 +1587,19 @@ export class Match {
 
   // --- Vehicles (see vehicles.ts) ---
 
-  /** The vehicle someone's driving, if they are. */
+  /** The vehicle someone's in, driving or not, if they are. */
   vehicleOf(p: Fighter): Vehicle | undefined {
-    return p.driving >= 0 ? this.vehicles.find((v) => v.id === p.driving) : undefined;
+    return isAboard(p) ? this.vehicles.find((v) => v.id === p.driving || v.id === p.passenger) : undefined;
+  }
+
+  /** Everyone in one, the driver first. */
+  private riders(v: Vehicle): Fighter[] {
+    return [v.driver, v.passenger].flatMap((id) => (id ? this.find(id) ?? [] : []));
   }
 
   /** Whether it's `by`'s own, with them in it, or a teammate's: nothing `by` does touches it. */
   private isFriendly(by: string, v: Vehicle): boolean {
-    const driver = v.driver ? this.find(v.driver) : undefined;
-    return !!driver && (driver.id === by || this.isMate(by, driver));
+    return this.riders(v).some((p) => p.id === by || this.isMate(by, p));
   }
 
   /** What shots can hit of one, now or `ago` seconds back: its bodywork, up to where whoever's in it sticks out. */
@@ -1593,38 +1621,57 @@ export class Match {
     v.vz += vz;
   }
 
-  /** Behind the wheel, whatever they were up to. */
+  /** Behind the wheel, whatever they were up to: from outside, or over from the other seat. */
   private getIn(p: Fighter, id: number): void {
     const v = this.vehicles.find((o) => o.id === id);
     if (!v || v.driver) return;
+    this.climbIn(p, v);
+    if (v.passenger === p.id) v.passenger = '';
+    p.passenger = -1;
+    p.driving = v.id;
+    Object.assign(v, { driver: p.id, steer: 0, gas: 0, stuckAt: this.now, stuckSpot: { x: v.x, z: v.z } });
+  }
+
+  /** Into the seat next to whoever's driving. */
+  private hopIn(p: Fighter, id: number): void {
+    const v = this.vehicles.find((o) => o.id === id);
+    if (!v || !v.driver || v.passenger || VEHICLES[v.kind].seats.length < 2) return;
+    this.climbIn(p, v);
+    v.passenger = p.id;
+    p.passenger = v.id;
+  }
+
+  private climbIn(p: Fighter, v: Vehicle): void {
     this.stir(v);
     this.unhide(p);
-    Object.assign(v, { driver: p.id, steer: 0, gas: 0, stuckAt: this.now, stuckSpot: { x: v.x, z: v.z } });
-    Object.assign(p, { driving: v.id, drive: [0, 0], dance: 0, reloadAt: 0, firing: false, aiming: false, shove: [0, 0], vy: 0, slide: newSlide(), falling: null });
+    Object.assign(p, { drive: [0, 0], dance: 0, reloadAt: 0, firing: false, aiming: false, shove: [0, 0], vy: 0, slide: newSlide(), falling: null });
     p.sprint.on = false;
   }
 
-  /** Out of the driver's seat, just as they are. It rolls on without them. */
+  /** Out of their seat, just as they are. With nobody driving it rolls on by itself, to a stop. */
   private dismount(p: Fighter): Vehicle | undefined {
     const v = this.vehicleOf(p);
-    p.driving = -1;
+    p.driving = p.passenger = -1;
     if (!v) return undefined;
-    Object.assign(v, { driver: '', last: p.id, lastUntil: this.now + RAM_CREDIT, steer: 0, gas: 0 });
+    if (v.passenger === p.id) v.passenger = '';
+    else Object.assign(v, { driver: '', last: p.id, lastUntil: this.now + RAM_CREDIT, steer: 0, gas: 0 });
+    this.stir(v);
     v.spared.set(p.id, this.now + RAM_AGAIN);
     return v;
   }
 
-  /** Gets out beside it: the driver's side if there's room, else whichever side there is. Never inside anything solid. */
+  /** Gets out beside it: their own side if there's room, else whichever side there is. Never inside anything solid. */
   private getOut(p: Fighter, hop = HOP_OUT): void {
+    const side = p.passenger >= 0 ? -1 : 1;
     const v = this.dismount(p);
     if (!v) return;
-    const { x, y, z } = this.besides(v);
+    const { x, y, z } = this.besides(v, side);
     Object.assign(p, { x, y, z, vy: hop, shove: [0, 0] });
   }
 
-  private besides(v: Vehicle): { x: number; y: number; z: number } {
+  private besides(v: Vehicle, mySide: 1 | -1): { x: number; y: number; z: number } {
     const arena = this.arena!;
-    const wide = VEHICLES[v.kind].radius + RADIUS + 0.3;
+    const wide = (VEHICLES[v.kind].radius + RADIUS + 0.3) * mySide;
     const long = longOf(v.kind) + RADIUS + 0.3;
     for (const [left, ahead] of [[wide, 0], [-wide, 0], [wide, -1], [-wide, -1], [wide, 1], [-wide, 1], [0, -long], [0, long]] as const) {
       const [sin, cos] = [Math.sin(v.yaw), Math.cos(v.yaw)];
@@ -1639,21 +1686,21 @@ export class Match {
     return { ...spot, y: groundAt(arena, spot.x, spot.z) };
   }
 
-  /** Sitting in one: they go where it goes. Jump honks. */
+  /** Sitting in one: they go where it goes. Jump honks. A passenger looks where they like. */
   private sit(p: Fighter): void {
     const v = this.vehicleOf(p);
     if (!v) {
-      p.driving = -1;
+      p.driving = p.passenger = -1;
       return;
     }
-    Object.assign(p, seatIn(v, v.kind), { vy: 0, yaw: v.yaw, gliding: false, rising: false, dropping: false, washed: 0 });
+    Object.assign(p, seatIn(v, v.kind, p.driving >= 0 ? 0 : 1), { vy: 0, yaw: p.driving >= 0 ? v.yaw : p.yaw, gliding: false, rising: false, dropping: false, washed: 0 });
     // The sprint bar fills up meanwhile.
     stepSprint(p.sprint, false, true, [0, 0], p.yaw, DT);
     if (p.jump && this.now >= v.honkAt - 1e-6) {
       v.honkAt = this.now + HONK_EVERY;
       this.honks.push(v.id);
     }
-    if (p.inputUntil <= this.now) p.wantUse = false;
+    if (p.inputUntil <= this.now) p.wantUse = p.firing = p.aiming = false;
   }
 
   /** Drives, rolls, crashes and bumps every vehicle along, and launches anyone one runs into. */
@@ -1662,16 +1709,18 @@ export class Match {
     const caps = this.caps();
     for (const v of this.vehicles) {
       const driver = v.driver ? this.find(v.driver) : undefined;
-      if (driver && (driver.shove[0] !== 0 || driver.shove[1] !== 0)) {
-        // Whatever knocked the driver back knocks what they're driving back instead.
-        this.nudge(v, driver.shove[0] * DRIVER_SHOVE, driver.shove[1] * DRIVER_SHOVE);
-        driver.shove = [0, 0];
-      }
+      // Whatever knocked someone in it back knocks it back instead: just the once, if it got them both.
+      const riders = this.riders(v);
+      const shoved = riders.sort((a, b) => Math.hypot(...b.shove) - Math.hypot(...a.shove))[0];
+      if (shoved && Math.hypot(...shoved.shove) > 0) this.nudge(v, shoved.shove[0] * DRIVER_SHOVE, shoved.shove[1] * DRIVER_SHOVE);
+      for (const p of riders) p.shove = [0, 0];
       if (v.mode === 2 && this.now >= v.tipUntil) this.rightUp(v);
       if (!v.asleep) {
         [v.steer, v.gas] = driver && driver.inputUntil > this.now && v.mode === 0 ? driver.drive : [0, 0];
+        const [fromX, fromZ] = [v.x, v.z];
         const step = stepDrive(arena, v, v.kind, v.steer, v.gas, DT, this.gravity(), this.phase === 'play', caps, !driver || v.mode !== 0);
-        if (step.pad !== -1 && driver) driver.tally.pads++;
+        if (driver && v.mode === 0 && this.phase === 'play') driver.tally.driven += Math.hypot(v.x - fromX, v.z - fromZ);
+        if (step.pad !== -1) for (const p of riders) p.tally.pads++;
         if (step.pad >= 0) this.bounces.push([v.driver, step.pad]);
         this.crash(v, step.crash);
         this.unstick(v);
@@ -1735,7 +1784,7 @@ export class Match {
     const speed = Math.hypot(v.vx, v.vz);
     if (this.phase !== 'play' || !by || speed < RAM_SPEED * 0.5) return;
     for (const p of this.players) {
-      if (!p.alive || p.id === by || p.driving >= 0 || p.riding || p.caught || p.washed === 1 || this.isMate(by, p)) continue;
+      if (!p.alive || p.id === by || isAboard(p) || p.riding || p.caught || p.washed === 1 || this.isMate(by, p)) continue;
       const over = touching(p, RADIUS, heightOf(p), v, v.kind);
       if (!over) continue;
       const into = v.vx * over.nx + v.vz * over.nz;
@@ -1811,7 +1860,7 @@ export class Match {
     Object.assign(v, { mode: 0, vx: 0, vz: 0, vy: Math.max(v.vy, 4), stuckAt: this.now, stuckSpot: { x: v.x, z: v.z } });
   }
 
-  /** Shots, blasts and crashes wear one down. At 0 it breaks down in a puff of smoke, and whoever's in it hops out unhurt. */
+  /** Shots, blasts and crashes wear one down. At 0 it breaks down in a puff of smoke, and everyone in it hops out unhurt. */
   private hurtVehicle(v: Vehicle, amount: number, by: string): void {
     if (this.phase !== 'play' || amount <= 0 || v.hp <= 0) return;
     this.stir(v);
@@ -1824,8 +1873,7 @@ export class Match {
     }
     if (v.hp > 0.001) return;
     v.hp = 0;
-    const driver = this.find(v.driver);
-    if (driver) this.getOut(driver, HOP_BROKEN);
+    for (const p of this.riders(v)) this.getOut(p, HOP_BROKEN);
     this.vehicles = this.vehicles.filter((o) => o !== v);
     this.broken.push(v.id);
     this.breakdowns.push([v.id, round(v.x), round(v.y), round(v.z)]);
@@ -1887,7 +1935,7 @@ export class Match {
   private bubbleTouches(b: Bubble): boolean {
     const touches = (shape: Shape) => isTouching(shape, b, BUBBLE_RADIUS);
     for (const p of this.players) {
-      if (!p.alive || p.id === b.owner || this.isMate(b.owner, p) || !this.shapesOf(p).some(touches)) continue;
+      if (!p.alive || p.id === b.owner || this.isSafeFrom(b.owner, p) || !this.shapesOf(p).some(touches)) continue;
       if (p.caught) this.burst(p);
       else if (this.now >= p.bubbleSafe - 1e-6) this.catchPlayer(p, b);
       return true;
@@ -1903,11 +1951,11 @@ export class Match {
       }
       return true;
     }
-    // Touching a vehicle, it lifts the driver right out of the seat, and that rolls on without them.
+    // Touching a vehicle, it lifts the driver right out of the seat, and that rolls on without them. If it can't, it's the passenger.
     for (const v of this.vehicles) {
       if (this.isFriendly(b.owner, v) || !this.vehicleShapes(v).some(touches)) continue;
-      const driver = this.find(v.driver);
-      if (driver && driver.id !== b.owner && this.now >= driver.bubbleSafe - 1e-6) this.catchPlayer(driver, b);
+      const lifted = this.riders(v).find((p) => this.now >= p.bubbleSafe - 1e-6);
+      if (lifted) this.catchPlayer(lifted, b);
       return true;
     }
     const still = (at: { x: number; y: number; z: number }, height: number, radius: number) => touches({ at: [at.x, at.y, at.z], height, radius });
@@ -2038,7 +2086,7 @@ export class Match {
         if (this.playTime >= m.backAt - 1e-6) m.backAt = 0;
         continue;
       }
-      const eater = this.players.find((p) => p.alive && !p.gliding && !p.rising && !p.caught && !p.hiding && p.driving < 0
+      const eater = this.players.find((p) => p.alive && !p.gliding && !p.rising && !p.caught && !p.hiding && !isAboard(p)
         && Math.hypot(p.x - m.x, p.z - m.z) < EAT_REACH && Math.abs(p.y - m.y) < 1.5);
       if (!eater) continue;
       // A new roll every time, and the clock starts over.
@@ -2263,7 +2311,7 @@ export class Match {
     if (stage === 0) return;
     const front = frontAt(since);
     for (const p of this.players) {
-      if (!p.alive || p.gliding || p.caught || p.driving >= 0) continue;
+      if (!p.alive || p.gliding || p.caught || isAboard(p)) continue;
       if (p.washed !== 1 && isCaught(wave.side, front, p)) {
         p.washed = 1;
         this.washes.push(p.id);
@@ -2273,15 +2321,14 @@ export class Match {
       // Bounced up off a pad, snagged behind something, or washed up a hill: the wave lets go.
       if (p.rising || !carry(arena, p, wave.side, front) || groundAt(arena, p.x, p.z) >= TSUNAMI_DEPTH) this.release(p);
     }
-    // Vehicles bob along with it, driver and all.
+    // Vehicles bob along with it, everyone in them and all.
     for (const v of this.vehicles) {
       if (v.mode !== 1 && isCaught(wave.side, front, v)) {
         this.stir(v);
         Object.assign(v, { mode: 1, vx: 0, vz: 0 });
-        const driver = this.find(v.driver);
-        if (driver) {
-          this.washes.push(driver.id);
-          driver.tally.washes++;
+        for (const p of this.riders(v)) {
+          this.washes.push(p.id);
+          p.tally.washes++;
         }
       }
       if (v.mode !== 1) continue;
@@ -2670,7 +2717,7 @@ export class Match {
     for (const p of this.players) {
       if (!p.down) continue;
       // A bush doesn't help anyone up: that would give it away.
-      const helpers = this.players.filter((o) => o.alive && areMates(o, p) && !o.gliding && !o.caught && !o.hiding && o.driving < 0 && o.washed === 0 && isBeside(o, p));
+      const helpers = this.players.filter((o) => o.alive && areMates(o, p) && !o.gliding && !o.caught && !o.hiding && !isAboard(o) && o.washed === 0 && isBeside(o, p));
       const helper = helpers.find((o) => o.id === p.helper) ?? helpers[0];
       if (!helper) {
         p.helper = '';
@@ -2831,14 +2878,17 @@ export class Match {
     if (this.now < p.using.since + thing.seconds - 1e-6) return;
     this.stopUsing(p);
     if (thing.kind === 'loot') this.openLoot(p, thing.id);
-    else if (thing.kind === 'drive') this.getIn(p, thing.id);
+    else if (thing.kind === 'drive' || thing.kind === 'take') this.getIn(p, thing.id);
+    else if (thing.kind === 'hop') this.hopIn(p, thing.id);
     else this.getOut(p);
   }
 
-  /** Everything Use works on for someone right now: in a vehicle, only getting out of it. */
+  /** Everything Use works on for someone right now: in a vehicle, only getting out of it, or taking the wheel. */
   private usables(p: Fighter): Usable[] {
     const mine = this.vehicleOf(p);
-    return mine ? [leaveToUse(mine)] : [...lootToUse(this.arena!, this.lootOpened), ...vehiclesToUse(this.vehicles)];
+    return mine ? [insideToUse(mine, p.passenger >= 0)] : [
+      ...lootToUse(this.arena!, this.lootOpened), ...vehiclesToUse(this.vehicles, (id) => !this.teamed || this.isMate(id, p)),
+    ];
   }
 
   private stopUsing(p: Fighter): void {
@@ -2876,8 +2926,8 @@ export class Match {
     const arena = this.arena!;
     for (const p of this.players) {
       // A bush doesn't pick things up.
-      // Nor does anyone driving: they've got their hands full.
-      if (!p.alive || p.gliding || p.caught || p.hiding || p.driving >= 0) continue;
+      // Nor does anyone in a vehicle: they'd have to lean right out.
+      if (!p.alive || p.gliding || p.caught || p.hiding || isAboard(p)) continue;
       const near = (x: number, y: number, z: number) => Math.hypot(p.x - x, p.z - z) < PICKUP_REACH && Math.abs(p.y - y) < 2;
       arena.pickups.forEach((spot, i) => {
         if (this.pickupBackAt[i]! > this.now || !near(spot.x, spot.y, spot.z) || !this.take(p, spot.kind)) return;
@@ -3006,7 +3056,7 @@ export class Match {
       id: p.id, alive: true, hidden: true, x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, hp: 0, shield: 0, armor: 0, weapon: MALLET, owned: 0, ammo: [], reload: 0,
       using: null, firing: false, gliding: false, riding: false, kills: p.kills, place: 0, by: '', seen: 0, washed: 0, ghost: false, gift: 0, slime: 0, slimed: 0,
       dance: 0, sprinting: false, sprint: 0, sliding: false, size: 0, sizeLeft: 0, caught: null, rush: 0, disguise: null,
-      team: p.team, down: 0, helper: '', help: 0, as: 0, driving: -1,
+      team: p.team, down: 0, helper: '', help: 0, as: 0, driving: -1, passenger: -1,
     };
   }
 
@@ -3070,6 +3120,7 @@ export class Match {
         help: p.down ? round(Math.min(1, p.helped / HELP_SECONDS)) : 0,
         as: p.hiding?.id ?? 0,
         driving: p.driving,
+        passenger: p.passenger,
       })),
       teams: this.teamMode === 'none' ? null : { mode: this.teamMode, off: !this.teamed },
       downs: this.downs,
@@ -3084,7 +3135,7 @@ export class Match {
       lootOpened: this.lootOpened,
       unboxed: this.unboxed,
       vehicles: this.vehicles.filter((v) => v.touched).map((v) => [
-        v.id, round(v.x), round(v.y), round(v.z), round(v.yaw), round(v.vx), round(v.vz), round(v.steer), Math.ceil(v.hp), v.mode, v.driver,
+        v.id, round(v.x), round(v.y), round(v.z), round(v.yaw), round(v.vx), round(v.vz), round(v.steer), Math.ceil(v.hp), v.mode, v.driver, v.passenger,
       ]),
       broken: this.broken,
       rams: this.rams,
@@ -3196,8 +3247,8 @@ const farFrom = (shape: Shape, b: { x: number; y: number; z: number }) => (
 
 /** How tall a player is right now: about half height while sliding (see slide.ts), and scaled when tiny or giant (see mushrooms.ts). */
 export const heightOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE_HEIGHT : HEIGHT) * SIZE_SCALE[p.size];
-/** From a player's feet to their eyes right now, where their shots start. */
-export const eyeOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE_EYE : EYE) * SIZE_SCALE[p.size];
+/** From a player's feet (or in a vehicle, their seat) to their eyes right now, where their shots start. */
+export const eyeOf = (p: { slide: Slide; size: Size; passenger?: number }) => ((p.passenger ?? -1) >= 0 ? SEATED_EYE : p.slide.on ? SLIDE_EYE : EYE) * SIZE_SCALE[p.size];
 
 /** How far along a ray it first touches a shape, or null if it misses. */
 export function hitShape(eye: readonly [number, number, number], dir: readonly [number, number, number], { at, height, radius, square }: Shape): number | null {

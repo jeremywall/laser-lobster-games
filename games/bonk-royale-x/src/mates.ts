@@ -73,7 +73,7 @@ export function mateStatus(p: PlayerView): { icon: string; text: string } {
   if (p.riding) return { icon: '🐦', text: '' };
   if (p.gliding) return { icon: '🪂', text: '' };
   if (p.caught) return { icon: '🫧', text: '' };
-  return { icon: p.as ? '🥸' : p.driving >= 0 ? '🏎️' : '', text: '' };
+  return { icon: p.as ? '🥸' : p.driving >= 0 ? '🏎️' : p.passenger >= 0 ? '💺' : '', text: '' };
 }
 
 /** A point in the world on the screen: 0 to 1 from the left and from the top, and whether it's in front of the camera. */

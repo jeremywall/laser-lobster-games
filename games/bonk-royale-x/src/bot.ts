@@ -25,7 +25,8 @@ import { areUp, SIZE_SCALE } from './mushrooms.ts';
 import { areMates, HELP_LEVEL, HELP_SECONDS, isBeside } from './teams.ts';
 import { CHOICES, hasGun, hasWeapon, isAmmo, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
-import { VEHICLES } from './vehicles.ts';
+import { Chauffeur } from './chauffeur.ts';
+import { ENTER_REACH, ENTER_SPEED, forwardOf, isAboard, VEHICLES } from './vehicles.ts';
 import type { Vehicle } from './vehicles.ts';
 
 /**
@@ -35,8 +36,10 @@ import type { Vehicle } from './vehicles.ts';
  * rather than mean. With limited ammo it only shoots when it could hit, reloads when it's got a
  * moment, and looks for more when it's running low. It walks right past anyone in disguise, unless
  * it saw them change or comes close, and hides in one itself now and then. The host picks how good it is.
- * It jumps out of the way of vehicles (see vehicles.ts), but doesn't drive. On a team (see teams.ts),
- * it jumps off the giant pigeon after whoever it follows, stays fairly near them, and gets teammates back up when it's safe.
+ * It jumps out of the way of vehicles (see vehicles.ts), and drives one now and then, mostly to get
+ * back into the zone (see chauffeur.ts). On a team (see teams.ts),
+ * it jumps off the giant pigeon after whoever it follows, stays fairly near them, hops in with one who's driving, and gets
+ * teammates back up when it's safe.
  */
 
 const DT = TICK_MS / 1000;
@@ -147,6 +150,28 @@ const VEHICLE_DODGE = 14;
 const VEHICLE_BEHIND = 6;
 /** It clears its path by this much. */
 const VEHICLE_CLEAR = 1.6;
+/** Outside the zone, with at least this far to go, this is the chance that it takes a vehicle this close, if nobody it can see is this near. */
+export const RIDE_CHANCE = 0.75;
+const RIDE_TRIP = 25;
+const RIDE_REACH = 45;
+const RIDE_ALONE = 18;
+/** Each time it picks somewhere new to wander, the chance that it goes for a spin instead. */
+const SPIN_CHANCE = 0.2;
+/** A trip lasts this long at most, in seconds. It gets out within this distance of where it's going, or with someone it can see this close, once it's in the zone. */
+const RIDE_LASTS = 35;
+const RIDE_THERE = 9;
+const RIDE_FIGHT = 25;
+/** It drives this far in from the edge of the safe circle before it gets out. */
+const RIDE_IN = 10;
+/** It doesn't bother with one that has less than this share of its health left. */
+const RIDE_SOUND = 0.3;
+/** If it still hasn't got in after this many seconds, or it got stuck in it, it leaves that one alone for this long. */
+const BOARD_GIVE_UP = 12;
+const RIDE_SKIP = 40;
+/** It hops in with a teammate who's driving from this far away, and gets out after this long going nowhere. Then it walks for a while. */
+const HOP_REACH = 16;
+const HOP_BORED = 6;
+const HOP_AGAIN = 12;
 /** It shoots garden gnomes coming for it from this close... */
 const GNOME_SHOOT = 30;
 /** ...and backs away from any this close, so they don't reach it. */
@@ -296,6 +321,21 @@ export class Bot {
   private helping: Fighter | null = null;
   /** Standing at that box with nothing to run from or fight, so it holds Use. */
   private atBox = false;
+  /**
+   * The vehicle it's going to get into (its place in the map's list), or -1, and since when; any it's
+   * had enough of, and until when; and standing at it with nothing to run from, so it holds Use.
+   */
+  private boarding = -1;
+  private boardingSince = 0;
+  private skipRides = new Map<number, number>();
+  private atRide = false;
+  /** Whether it fancies driving back into the zone, this time out of it. */
+  private rideKeen = false;
+  /** Behind the wheel: which one it's in, who's steering, when it's had enough, and where it's off to for a spin. */
+  private trip: { id: number; wheel: Chauffeur; until: number; spin: Point | null; stopping: number } | null = null;
+  /** As a passenger, since when it has been going nowhere; and when it'll next hop in with someone. */
+  private stillSince = 0;
+  private hopAgainAt = 0;
   /** It has just picked somewhere new to wander, so it might hide instead. */
   private whim = false;
   /** The last bubble it made up its mind about popping: who's in it and since when, and whether it will. */
@@ -342,13 +382,15 @@ export class Bot {
       return;
     }
 
-    // Bots don't drive. If it ends up in one, reaching for a loot box beside it, it gets straight out.
     if (me.driving >= 0) {
-      if (this.box >= 0) this.skipBoxes.add(this.box);
-      this.box = -1;
-      this.atBox = false;
-      match.input(this.id, [0, 0], [me.yaw, 0], false, 0, match.madeAt, false, 0, false, false, !me.useSpent);
+      this.takeTrip(match, me);
       return;
+    }
+    if (this.trip) {
+      // Out again: it doesn't get straight back in.
+      this.skipRides.set(this.trip.id, this.now + RIDE_SKIP);
+      this.trip = null;
+      this.hopAgainAt = this.now + HOP_AGAIN;
     }
 
     // Caught in a bubble, there's nothing to do but look about until it pops.
@@ -422,6 +464,12 @@ export class Bot {
       if (fire && isCaught(target) && !this.willPop(target)) fire = false;
       if (!fire && this.now < this.restUntil && far(target, me) > RELOAD_ROOM) this.topUp(match, me, REST_RELOAD);
     }
+    if (me.passenger >= 0) {
+      // Someone else is driving, so all it does is shoot, and hop out when it's had enough.
+      this.atBox = this.atRide = false;
+      match.input(this.id, [0, 0], aim, fire, 0, match.madeAt, false, 0, false, false, !me.useSpent && this.hadEnough(match, me));
+      return;
+    }
     const move = this.steer(match, me, aim[0]);
     const sprint = this.wantsToSprint(me, fire);
     // Running away or back to the zone, it turns to face where it's going, so it can sprint there.
@@ -431,7 +479,100 @@ export class Bot {
     }
     match.input(this.id, move, aim, fire, 0, match.madeAt, false, 0, sprint, this.wantsToSlide(me, sprint),
       // Stopped by a hit, it lets go for a moment and then tries again.
-      this.atBox && !fire && !me.useSpent);
+      (this.atBox || this.atRide) && !fire && !me.useSpent);
+  }
+
+  // --- Vehicles ---
+
+  /** Whether it's far enough in from the edge of the next safe circle to stop driving for it. */
+  private isIn(match: Match, at: Point): boolean {
+    const zone = match.zone();
+    return far(at, { x: zone.nx, z: zone.nz }) < Math.max(RIDE_THERE, zone.nr - RIDE_IN);
+  }
+
+  /** Behind the wheel: back into the zone, or off for a spin. If it isn't there to do either, or it's there, or stuck, it stops and gets out. */
+  private takeTrip(match: Match, me: Fighter): void {
+    const arena = match.arena!;
+    const v = match.vehicleOf(me)!;
+    this.atBox = this.atRide = false;
+    const zone = match.zone();
+    if (this.trip?.id !== v.id) {
+      // It may only have been reaching for a loot box beside it.
+      const meant = this.boarding === v.id;
+      if (!meant && this.box >= 0) this.skipBoxes.add(this.box);
+      this.trip = { id: v.id, wheel: new Chauffeur(), until: this.now + RIDE_LASTS, spin: null, stopping: 0 };
+      if (meant && this.isIn(match, me)) {
+        const angle = this.random() * Math.PI * 2;
+        const out = (0.3 + 0.5 * this.random()) * Math.max(0, zone.nr - RIDE_IN);
+        this.trip.spin = nearestFree(arena, zone.nx + Math.sin(angle) * out, zone.nz + Math.cos(angle) * out, 2);
+      }
+    }
+    this.box = this.boarding = -1;
+    const { trip } = this;
+    const inside = this.isIn(match, me);
+    const goal = trip.spin ?? { x: zone.nx, z: zone.nz };
+    const someone = () => match.players.some((p) => p !== me && p.alive && !isAboard(p) && !areMates(p, me) && !this.isFooled(p) && far(p, me) < RIDE_FIGHT
+      && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z));
+    const done = trip.wheel.stuck || this.now > trip.until || far(goal, me) < RIDE_THERE || (inside && (!trip.spin || someone()));
+    if (done && !trip.stopping) trip.stopping = this.now;
+    if (trip.stopping) {
+      // On the brakes first, unless there's no stopping it.
+      const speed = forwardOf(v);
+      const rolling = Math.hypot(v.vx, v.vz) > 4 && this.now < trip.stopping + 2;
+      match.input(this.id, [0, 0], [v.yaw, 0], false, 0, match.madeAt, false, 0, false, false, !rolling && !me.useSpent, [0, rolling ? -Math.sign(speed) : 0]);
+      return;
+    }
+    const drive = trip.wheel.drive(arena, v, v.kind, goal, this.now, (x, z) => match.vehicles.some((o) => o !== v && Math.hypot(o.x - x, o.z - z) < 3));
+    match.input(this.id, [0, 0], [v.yaw, 0], false, 0, match.madeAt, false, 0, false, false, false, drive);
+  }
+
+  /** As a passenger, whether it's time to use Use: to take the wheel, or to get out, to help someone up or because it's going nowhere. */
+  private hadEnough(match: Match, me: Fighter): boolean {
+    const v = match.vehicleOf(me)!;
+    if (Math.hypot(v.vx, v.vz) > 1.5 || this.stillSince === 0) this.stillSince = this.now;
+    this.hopAgainAt = this.now + HOP_AGAIN;
+    if (!v.driver) return true;
+    const mate = this.helping;
+    return this.now > this.stillSince + HOP_BORED || (!!mate && far(mate, me) < HOP_REACH && Math.hypot(v.vx, v.vz) < 6);
+  }
+
+  /** A teammate's vehicle close by, with room for it and slow enough to hop into, or null. */
+  private mateDriving(match: Match, me: Fighter): Vehicle | null {
+    if (me.team < 0 || this.now < this.hopAgainAt || isAboard(me)) return null;
+    return match.vehicles.find((v) => v.driver && !v.passenger && v.mode === 0 && VEHICLES[v.kind].seats.length > 1 && far(v, me) < HOP_REACH
+      && Math.hypot(v.vx, v.vz) <= ENTER_SPEED && Math.abs(v.y - me.y) < 2 && !this.isSkipped(v)
+      && match.players.some((p) => p.id === v.driver && areMates(p, me))) ?? null;
+  }
+
+  private isSkipped(v: Vehicle): boolean {
+    return this.now < (this.skipRides.get(v.id) ?? 0);
+  }
+
+  /** The nearest empty vehicle worth getting into, or null. */
+  private rideNear(match: Match, me: Fighter, people: readonly Point[], reach: number): Vehicle | null {
+    if (match.phase !== 'play' || isAboard(me) || me.gliding || people.some((p) => far(p, me) < RIDE_ALONE)) return null;
+    let best: Vehicle | null = null;
+    for (const v of match.vehicles) {
+      if (v.driver || v.passenger || v.mode !== 0 || this.isSkipped(v) || v.hp < VEHICLES[v.kind].hp * RIDE_SOUND || Math.abs(v.y - me.y) > 3) continue;
+      if (Math.hypot(v.vx, v.vz) <= ENTER_SPEED && far(v, me) < (best ? far(best, me) : reach)) best = v;
+    }
+    return best;
+  }
+
+  /** Heads for a vehicle's nearest side, to get in. It gives up on one it can't get to. */
+  private board(v: Vehicle, me: Fighter, was: number): boolean {
+    if (v.id !== was) this.boardingSince = this.now;
+    else if (this.now - this.boardingSince > BOARD_GIVE_UP) {
+      this.skipRides.set(v.id, this.now + RIDE_SKIP);
+      return false;
+    }
+    const wide = VEHICLES[v.kind].radius + 1;
+    const [x, z] = [Math.cos(v.yaw) * wide, -Math.sin(v.yaw) * wide];
+    const sides = [{ x: v.x + x, z: v.z + z }, { x: v.x - x, z: v.z - z }];
+    this.boarding = v.id;
+    this.goal = far(sides[0]!, me) <= far(sides[1]!, me) ? sides[0]! : sides[1]!;
+    this.goalUntil = this.now + 2;
+    return true;
   }
 
   /**
@@ -513,7 +654,7 @@ export class Bot {
 
   /** How far up someone to aim: their chest, or the middle of something shorter they've turned into. */
   private chestOf(p: Fighter): number {
-    if (p.driving >= 0) return 0.85 * SIZE_SCALE[p.size];
+    if (isAboard(p)) return 0.85 * SIZE_SCALE[p.size];
     return p.hiding ? Math.min(1.1, bitsOf(p.hiding.kind)[0]!.height / 2) : 1.1 * SIZE_SCALE[p.size];
   }
 
@@ -767,8 +908,12 @@ export class Bot {
     const dancing = (p: Point) => disco > (Math.max(0, far(p, zone) - zone.r) / WALK_SPEED) * 1.5 + DISCO_HURRY;
     const safe = (p: Point, margin: number) => far(p, center) < Math.max(4, zone.nr - margin)
       || (zone.wait > 20 && far(p, zone) < zone.r - margin) || dancing(p);
+    const wasOut = this.outside;
     this.outside = !safe(me, 4);
+    if (this.outside && !wasOut) this.rideKeen = this.random() < RIDE_CHANCE;
     this.hunting = false;
+    const boardingWas = this.boarding;
+    this.boarding = -1;
     const boxWas = this.box;
     this.box = -1;
     // Getting a teammate back up comes first, when it's safe to.
@@ -778,12 +923,21 @@ export class Bot {
       this.goalUntil = this.now + 2;
       return;
     }
+    // A lift from a teammate is always welcome.
+    const lift = this.mateDriving(match, me);
+    if (lift && this.board(lift, me, boardingWas)) return;
     if (this.outside) {
+      // Driving beats walking, with a long way to go and something to drive close by.
+      const ride = this.rideKeen && far(me, center) - zone.nr > RIDE_TRIP ? this.rideNear(match, me, people, RIDE_REACH) : null;
+      if (ride && this.board(ride, me, boardingWas)) return;
       // Head for safety before anything else.
       this.goal = { x: center.x + (me.x - center.x) * 0.3, z: center.z + (me.z - center.z) * 0.3 };
       this.goalUntil = this.now + 2;
       return;
     }
+    // Off for a spin: it made up its mind when it last had nothing to do.
+    const spin = boardingWas >= 0 && !this.target ? match.vehicles.find((v) => v.id === boardingWas) : undefined;
+    if (spin && !spin.driver && !spin.passenger && spin.mode === 0 && !this.isSkipped(spin) && safe(spin, 2) && this.board(spin, me, boardingWas)) return;
     // With only its mallet, or nothing left to shoot, it goes for the nearest gun or ammo.
     const gun = armed ? null : this.gunNear(match, me, (p) => safe(p, 2), GUN_REACH);
     if (gun) {
@@ -864,6 +1018,8 @@ export class Bot {
         this.whim = true;
         return;
       }
+      const ride = this.rideNear(match, me, people, RIDE_REACH);
+      if (ride && safe(ride, 2) && zone.nr > RIDE_TRIP && this.random() < SPIN_CHANCE && this.board(ride, me, boardingWas)) return;
       const angle = this.random() * Math.PI * 2;
       const out = this.random() * Math.max(5, Math.min(zone.nr, zone.r) * 0.7);
       this.goal = { x: center.x + Math.sin(angle) * out, z: center.z + Math.cos(angle) * out };
@@ -961,7 +1117,7 @@ export class Bot {
   private noticeIfStuck(match: Match, me: Fighter): void {
     if (this.now < this.checkAt) return;
     this.checkAt = this.now + 1.5;
-    if (!me.gliding && !me.using && !me.hiding && !(this.helping && isBeside(me, this.helping)) && far(me, this.checkSpot) < 1) {
+    if (!me.gliding && !me.using && !me.hiding && !isAboard(me) && !(this.helping && isBeside(me, this.helping)) && far(me, this.checkSpot) < 1) {
       this.unstickUntil = this.now + 0.8;
       this.unstickTurn = this.random() < 0.5 ? -1 : 1;
       this.goal = null;
@@ -1148,6 +1304,10 @@ export class Bot {
     this.atBox = !!box && !match.lootOpened.includes(this.box) && !flee && !fighting && dodge === null && !me.gliding
       && far(box, me) < BOX_STAND && Math.abs(box.y - me.y) < 1.5;
     if (this.atBox) heading = null;
+    // And beside the vehicle it wants, it gets in.
+    const ride = this.boarding >= 0 ? match.vehicles.find((v) => v.id === this.boarding) : undefined;
+    this.atRide = !!ride && !flee && !fighting && dodge === null && !me.gliding && far(ride, me) < ENTER_REACH - 0.15 && Math.abs(ride.y - me.y) < 1.5;
+    if (this.atRide) heading = null;
     // Beside a teammate who's down, it stands still until they're up, shooting if it has to.
     const mate = this.helping;
     if (mate?.down && !flee && dodge === null && far(mate, me) < HELP_STAND && Math.abs(mate.y - me.y) < HELP_LEVEL) heading = null;
