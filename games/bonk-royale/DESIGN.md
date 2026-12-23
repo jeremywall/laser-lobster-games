@@ -86,6 +86,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | 👽 Alien Hunter | the most aliens knocked out | 1 |
 | 🫧 Bubble Trouble | the most times catching someone in a bubble (aliens don't count) | 1 |
 | 🔨 Whack Attack | the most things bonked with the mallet | 1 |
+| 🥸 Master of Disguise | the longest time spent in disguise, in seconds, all told | 5 s (`DISGUISE_HIDDEN`) |
 | 🎯 Sharpshooter | the longest-range hit on someone, in meters | 30 m (`SHARP_RANGE`) |
 | 🟢 Slime Time | the most players slimed as a ghost | 1 |
 | 🦶 Bigfoot's Buddy | swiped by the sasquatch the most | 1 |
@@ -107,7 +108,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 - **Counting:** `Match` keeps a `Tally` for each player (`awards.ts`) during the fight: pads, air
   time, eggs, slams, aliens, gnomes, longest hit (the shooter's distance from who they hit, for
   rockets when it blows up), damage taken (before shields and armor, the zone too), gear, meters
-  walked, things bonked with the mallet, people caught in a bubble (which also counts for longest hit, from when it caught them), shots (a shotgun blast is one, a flamethrower puff is one, and
+  walked, things bonked with the mallet, people caught in a bubble (which also counts for longest hit, from when it caught them), seconds in disguise, shots (a shotgun blast is one, a flamethrower puff is one, and
   a mallet swing is none), seconds lasted, players
   slimed, gifts, washes and swipes.
 
@@ -130,14 +131,17 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **City:** a grid of ten streets each way with 9 × 9 blocks, one of them right in the middle.
   Most blocks have buildings with alleys between them, tallest toward the middle of town, and
   12 are plazas with a fountain, trees, crates and benches. There are about 80 parked cars to
-  hide behind, crates along the roads, and a row of shops around the edge.
+  hide behind, crates along the roads, and a row of shops around the edge. About 110 trash cans
+  (`TRASHCAN_COUNT`) stand along the edges of the sidewalks and plazas, just for show.
 - **Suburbs:** six streets and five avenues lined with houses facing the road. There are
   sheds, hedges, and trees in the yards, low fences between back yards that you can hop over,
   and cars along the curb. A few lots are empty and have trees instead. About half the houses
   have a garden gnome on the front lawn or out the back (about 110–130 a map). They're just for
-  show, and nothing bumps into them, until the gnome uprising.
+  show, and nothing bumps into them, until the gnome uprising. About half the houses (`BUSH_SHARE`) have a
+  bush or two against the wall, front or back, also just for show.
 - **Forest:** about 1,100 pines and leafy trees, with rocks, logs, cabins, a clearing in the
-  middle and four smaller ones further out, all over rolling hills (see "Hills").
+  middle and four smaller ones further out, all over rolling hills (see "Hills"). There are 130 bushes
+  (`BUSH_COUNT`) too, just for show.
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
@@ -157,7 +161,10 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   else. About 115 of them are guns. From where people land, the nearest gun is
   usually about 18 units away (2 s on foot), and within 36 (4 s) 19 times in 20.
 - **Ammo boxes:** with limited ammo there are 45 more spots, each an ammo box (`AMMO_COUNT`),
-  placed after everything else. A map with endless ammo is the same map without them.
+  placed after every other pickup. A map with endless ammo is the same map without them.
+- **Disguises:** 28 more spots (`DISGUISE_COUNT`), half for each of the map's two (`DISGUISES_ON`; see "Disguises"). The bushes and trash cans, which
+  are there for people in disguise to blend in with, go down last of all, with their own random numbers, so adding them moved nothing. They aren't
+  solid, to people or to shots, and they keep clear of pickups, pads, loot boxes and gnomes.
 - **Loot boxes:** every map has 12 (`LOOT_COUNT`), from the map's seed but with their own random numbers, so
   they're in the same places with limited or endless ammo. Each is in the open on flat enough ground, at least 12
   units from the edge, 55 from the next box (`LOOT_SPREAD`), 2 from anything solid (`LOOT_ROOM`), and clear of
@@ -427,6 +434,34 @@ It hardly hurts, but it gets people out of your way, and out in the open. The ru
   see "Sounds". Notes say who caught you, and who you caught. A controller gives a soft wobble as you're caught.
 - **The gun** is a teal toy with a pink wand ring on the front, a film of soap across it, and a bottle of soap upside down on top.
 
+### Disguises
+
+Something to find that turns you into a thing from the map, that looks just like the real ones there. The rules are in `disguise.ts`.
+
+- **Each map has its own two:** a bush or a tree (a pine) in the Forest, a garden gnome or a bush in the Suburbs, a crate or a trash can in the City, and a
+  palm or a crate on the Island. Lying about, one is a toy version of the thing in dark glasses, with a big nose and a mustache, on a light green ring.
+- **You carry one at a time.** Picking up a different one swaps it, and the old one is gone. The same one again stays where it is. It isn't a weapon,
+  so it never leaves your hands empty, and it's not in loot boxes. Getting knocked out loses it.
+- **Using it:** press T, d-pad ↓, or the Hide button. (T is push-to-talk in other games, so here that's only the 🗣️ button in the top bar.) You turn into the thing in a soft puff. You have to be standing still with your feet on something:
+  not in the air, under a parachute, on the giant pigeon, in a bubble or falling out of one, sliding, washed along, being knocked about, or a ghost. It works
+  up on roofs too, and as soon as you've landed off the pigeon. When you can't, a note says why.
+- **It ends** when you move, jump, shoot, swing the mallet, use something, dance or get hit (even if a shield soaks it up), or when anything else moves you: a gust, a
+  wave, a bounce pad, a bubble. A ghost sliming you ends it too. There's another puff, and whatever you did happens at once, so you can jump out shooting.
+- **What doesn't end it:** looking around, which never turns the thing, aiming, swapping weapons and reloading. A stick that's only a little off its middle doesn't either.
+- **You keep it,** and it's ready again 3 s after it ends (`DISGUISE_AGAIN`), for the whole round.
+- **What others see** is one more bush. No name, no weapon, nothing on the minimap, and no sign of slime, a sugar rush or being tiny or giant: the thing is always its usual size. Aim help doesn't
+  pull toward it, and a shot that hits it sparks like a shot at a wall; only the hit marker and the damage say otherwise. The puff can be heard within 20 units (`DISGUISE_EARSHOT`).
+- **The hit area is the thing's,** not yours (`bitsOf`): a gnome and a trash can are small, a crate is a square block, and a tree is its trunk and its branches, so it's easy to hit.
+  Rocket blasts are measured to the nearest bit of it.
+- **It stands like the real ones:** crates square to the map, trees turned the way a tree there would be, and on a slope, down to the lowest ground under it (`propFor`).
+- **Your own view** goes to 3rd person, further out than usual, even if you play in 1st: right behind something small, and up over the top of a tree, so the others round it aren't in the way
+  (`DISGUISE_LOOKS`). The sniper's scope is off. The crosshair still shows where your shot will go.
+- **In disguise** you don't pick anything up or eat mushrooms. The zone still hurts you, and doesn't give you away until it knocks you out. Everyone comes out when the fight ends.
+- **Creatures** are fooled too: aliens, the sasquatch, garden gnomes, the kraken and the pirates' gunners leave you alone unless they're within 6 units (`DISGUISE_NOTICE`; the gunners never aim at you). Zoo
+  animals, the pigeon's gusts, eggs and slams that land on you anyway still get you.
+- **On screen:** the disguise you carry is beside your weapons, with "Ready", "Hiding" or the seconds left. On a touch screen it's the Hide button instead.
+- **Real or not?** A real bush, gnome or trash can lets shots through, and someone in disguise doesn't. Crates and trees stop both.
+
 ### Ammo and reloading
 
 The host picks **Ammo: Limited or Endless** in the lobby, on every site. New lobbies start on Limited
@@ -657,6 +692,7 @@ for fun: they never help or hurt anyone.
 - **Kinds:** SMG, shotgun, sniper, RPG, bubble gun (on a pink ring; 20 a map, `BUBBLE_GUN_COUNT`, where there are about 28 shotguns), health (+40), shield (+25) and armor (+25), and ammo boxes with
   limited ammo (see "Ammo and reloading"). Ghosts drop gifts
   (a surprise that always opens: +20 health, shield or armor, or a sugar rush; see "Ghosts").
+  And disguises (see "Disguises").
 - **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
 - **Leaving them:** you can't pick up health, shield or armor you're already full of, an ammo box
   with no gun, or, with endless ammo, a weapon you already have. A ghost's gift is the exception: it always opens.
@@ -1374,7 +1410,7 @@ The game's details panel on the site lists these controls too, from `controls` i
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
-  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, R reloads, holding G opens a loot box (see "The Use button"), 1–6 pick a weapon (1 is the mallet, 6 the bubble gun), and
+  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, R reloads, holding G opens a loot box (see "The Use button"), T turns you into the disguise you carry (see "Disguises"), 1–6 pick a weapon (1 is the mallet, 6 the bubble gun), and
   Q and E swap through the ones you have. V switches between 1st and 3rd person, and X swaps
   which shoulder the 3rd-person camera looks over (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
@@ -1384,7 +1420,7 @@ The game's details panel on the site lists these controls too, from `controls` i
   the pointer. If the browser won't lock it, dragging aims instead.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
-  weapon slots. Tapping your ammo, by the Fire button, reloads. Next to a loot box an Open button shows: hold it. Pushing the joystick right out to the edge of its circle sprints; ease back to
+  weapon slots. Tapping your ammo, by the Fire button, reloads. Next to a loot box an Open button shows: hold it. With a disguise, a Hide button shows. Pushing the joystick right out to the edge of its circle sprints; ease back to
   walk. While you sprint a Slide button shows: tap it to slide, and tap it again to cancel. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
   while you can dance. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
@@ -1400,6 +1436,7 @@ The game's details panel on the site lists these controls too, from `controls` i
   - Share (Create on newer pads, View or Back on Xbox) steps the Quality setting on: Auto, Low,
     Medium, High (see "Quality levels"), with a note saying which.
   - L1 and R1, or the d-pad's left and right, swap weapons.
+  - D-pad ↓ turns you into the disguise you carry, unless the dance wheel is open.
   - D-pad ↑ opens the dance wheel; then ↑, →, ↓ or ← picks dance 1 to 4 (L1 and R1 pick 4 and
     2 too, while it's open).
   - In the map vote, L1 and R1 (or the d-pad) move along the maps and ✕ votes.
@@ -1426,6 +1463,7 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 - **Sprinting:** double-tap up and keep holding it (or hold Shift). C while sprinting slides.
 - **Firing:** Enter.
 - **Opening a loot box:** hold G.
+- **Hiding in a disguise:** T.
 - **Aim help:** stronger aim help, which also turns you toward anyone within about 17° of the
   crosshair who isn't behind a wall. With nobody there, the view levels itself out.
 - **The mouse** isn't used, so it never locks.
@@ -1585,6 +1623,12 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   still look for another. They don't dodge bubbles.
 - **People in bubbles:** they leave them until last, and only pop 15% of the bubbles they could (`BUBBLE_POP_CHANCE`, decided once for
   each). Caught in one themselves, they just look about until it pops.
+- **Disguises:** a bot walks right past someone in disguise unless it knows who it is. It does if it saw them change: they were in sight and within
+  about 70° of the way it was facing (`BOT_SAW`), or it was already after them. It also does once it's within 6 units (`DISGUISE_NOTICE`) with nothing in between.
+  Then it knows until they come out. It aims at the middle of short things.
+- **Bots in disguise:** they pick one up if they have none, and keep it. With nobody in sight, nothing better to do and the zone not closing, a bot hides
+  30% of the times it would have wandered off somewhere new (`BOT_HIDE_CHANCE`), and sooner when it's badly hurt (`BOT_HIDE_HURT`). It keeps dead still for 8–20 s
+  (`BOT_HIDE_SECONDS`), and comes out fighting if anyone it can see comes within 9 units (`BOT_POUNCE`), or when it has to leave for the zone.
 - **Saving ammo** (limited ammo only): they don't shoot at anyone further than 50 with the SMG, 28 with the bubble gun or 24 with the
   shotgun (`SAVE_AMMO`), or while their aim is more than 1.2 units off to the side (`AIM_CLOSE`), so they waste
   fewer shots. They only shoot at the pigeon and tentacles with more than one full load left (`KEEP_LOADS`).
@@ -1714,6 +1758,8 @@ the next to work out what happened:
 - the bubble gun: a round, rising bloop as a bubble lets go (yours as you fire, or a quieter one within 70 units), a deep, wobbly bwoooop that climbs as one
   catches you, someone you fired at, or anyone within 70 units, a big, loud, wet pop with droplets pattering after it as that bursts, and a little pop as one that caught
   nobody bursts within 30 units (`FIZZLE_EARSHOT`)
+- disguises: a swish of cloth and four tiptoeing notes as you find one, a soft puff with a slide down as you or anyone within 20 units turns into something, and the same puff with a
+  slide up and a "ta!" as they come out
 - finding ammo: a jingly handful of shells. A gun running out for good: a dry click and a droopy "aw"
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
@@ -2010,6 +2056,13 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
 | `arena.ts` | `PICKUP_COUNT` / `SMG_COUNT` / `AMMO_COUNT` / `PICKUP_SPREAD` | 160 / 50 more / 45 more with limited ammo / 9 apart |
 | `arena.ts` | `BUBBLE_GUN_COUNT` | 20 |
+| `arena.ts` | `DISGUISES_ON` / `DISGUISE_COUNT` | two for each map / 28, half of each |
+| `arena.ts` | `BUSH_COUNT` / `BUSH_SHARE` / `TRASHCAN_COUNT` | 130 in the Forest / 0.55 of Suburbs houses / 110 in the City |
+| `disguise.ts` | `DISGUISE_AGAIN` / `DISGUISE_NOTICE` / `DISGUISE_NUDGE` / `DISGUISE_EARSHOT` | 3 s / 6 / 0.05 / 20 |
+| `disguise.ts` | `TREE_SIZE` / `PALM_SIZE` / `CRATE_SIZE` / `BUSH` / `TRASHCAN` | 1.2 / 1.1 / 1.5 / 0.85 wide, 1.15 high / 0.42 wide, 1.15 high |
+| `disguise.ts` | `BITS` / `DISGUISE_LOOKS` | what shots can hit of each / its icon and name, and where your camera sits |
+| `disguise.ts` | `BOT_HIDE_CHANCE` / `BOT_HIDE_HURT` / `BOT_HIDE_SECONDS` / `BOT_POUNCE` / `BOT_SAW` | 0.3 / 0.12 a think / 8–20 s / 9 / 1.2 |
+| `awards.ts` | `DISGUISE_HIDDEN` | 5 s |
 | `bubble.ts` | `BUBBLE_SPEED` / `BUBBLE_RADIUS` / `BUBBLE_WOBBLE` | 18 a second / 0.5 / 0.45 to the side, 0.25 up and down |
 | `bubble.ts` | `CATCH_RADIUS` / `CATCH_SECONDS` / `CATCH_HEIGHT` / `CATCH_AGAIN` | 1.4 / 3 s / 12 up / 3 s |
 | `bubble.ts` | `leavesReach` (× the tree's size) | pine 1.9, leafy 2.2, palm 1.6 |
@@ -2245,8 +2298,14 @@ which is dropped last, to the top, which is dropped first:
 - **The bubble gun** (`bubble.ts`): `Match.bubbles` are the ones in the air. `moveBubbles` moves each along its line plus its wobble (`bubbleAt`), with a ray so walls stop it, and
   `bubbleTouches` says what it hit. `Fighter.caught` and `Alien.caught` are the bubble they're in, and `falling` is who fired it and how high they were when it popped. `moveFighter` hands over to
   `floatUp` while you're in one. `hurt` and `hurtAlien` pop it (`burst`) instead of hurting, and ignore anything else that lands on the same tick (`burstAt`), which is how the rest
-  of a shotgun blast is stopped. `shapeOf` makes the bubble what shots, rockets and swings hit. `fallOut` does the damage on landing. States carry `bubbles`, `catches` and `bursts`, and an alien
+  of a shotgun blast is stopped. `shapesOf` makes the bubble what shots, rockets and swings hit. `fallOut` does the damage on landing. States carry `bubbles`, `catches` and `bursts`, and an alien
   in one has mode 3. `lastsFor` can tell how long it'll last at once because people go straight up and nothing solid moves.
+- **Disguises** (`disguise.ts`): `Fighter.disguise` is the one they carry, and `hiding` is the `Prop` they are while they hide. `Match.hide` starts it if `canHide`, and `unhide` ends it: from
+  `moveFighter` when they stir (`isStirring`) or end up somewhere else, and from `hurt`, `catchPlayer`, `haunt`, `dance` and `knockOut`. `forms` keeps what they were on each recent tick, so shots
+  are checked against what the shooter saw, and a whole shotgun blast hits the thing even though the first pellet ends it. `shapesOf` gives every bit of it, and `hitShape` knows about square ones.
+- **What the server says about someone hiding:** each player is sent their own state (`Match.view(viewer)`). In everyone else's, a hiding player is `hidden`, still in, and all zeros: no place, health, weapon or
+  timers (`hiddenView`). What they've turned into is in `props`, with an id made up for it and no word of whose it is, in the order they were made. `changes` are the puffs. Only you get `disguise`, with
+  which of the `props` is you. A browser has to be told what to draw, so someone reading the messages could work out that a bush which isn't on the map is somebody, but not who.
 - **Test options:** `server.ts` passes `ctx.testOptions` through `testPicks` to `Match`. The
   lobby server only fills it in when test tools are on, and only with the manifest's own
   choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
@@ -2483,6 +2542,8 @@ which is dropped last, to the top, which is dropped first:
 - **Floating up in a bubble** is predicted too. `caught` on each player says when it caught them, how high they were and how long it lasts, and your browser works out
   the same `floatAt` at the server's time for that step (like low gravity's), so you go up smoothly and start to fall when the server says you do. If someone
   pops it early, you hear a moment later, and fall from there.
+- **Coming out of a disguise** is predicted: the moment you move, jump, fire or use something, your browser shows you again with a puff (`shed` in `client.ts`), and leaves out the thing you were until the
+  server agrees. Going in waits for the server. Others are drawn a little in the past, so someone hiding is still drawn as themselves until their puff.
 - **Mushroom caps and your size** are predicted too. Your browser passes the caps to the same
   `stepFlight` while the ring is up at the server's time for that step (`capsNow`, worked out like
   low gravity's), so a cap throws you the moment you reach it, with a boing and a squash. It walks
@@ -2670,6 +2731,8 @@ which is dropped last, to the top, which is dropped first:
   The screen's colored edge is a CSS variable changed twice a second.
 - **Bubbles** (`createBubble` in `models.ts`, run by `createBubbles` in `client.ts`) are one ball shape and one small shader (`soapFilm`) shared by them all: clearer in the middle, brighter toward the
   edge, with bands of color that swim with `swirlSoap`. They're the same at every quality level, dimmer at night, and kept to be used again. The droplets come from the shared particle pools.
+- **Bushes, trash cans and disguises** are drawn in `world.ts`: `costumes` has each thing's shapes and materials, and both the real ones and the disguises are instanced copies of the same ones, with the same
+  shadows and wind, drawn as far as the fog. So they match at every quality level. `setProps` says what to draw. Garden gnomes are drawn with the lawn ornaments (`createGnomes` in `client.ts`), out to the same distance.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -2700,6 +2763,10 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **Disguises** (#435) have tests (where they and the things they match are, swapping, everything that ends one and doesn't, the 3 s after, where you can't, what others are told, what shots can hit,
+  the zone, the puffs, creatures, the award, and the bots). They were tried in a headless browser with a key, a pretend controller and a pretend tap, and looked at as still frames next to the real things on all
+  four maps, and on a phone's size of screen both ways up. Nobody has played it: how the sounds are, whether a gnome is too hard to hit or a tree too easy, whether bots hide too much, how the camera feels
+  over a tree, and a real controller, phone and Chromebook are untried.
 - **The bubble gun** (#434) has tests (the shot, the ride up, the fall and who it counts for, popping it early with every weapon, roofs and trees, the 3 s after,
   aliens, what it does nothing to, the end of the fight, the award, the sounds, your browser agreeing with the server, and the bots). It was looked at as still frames in a
   headless browser, in both views and on a phone's size of screen both ways up. Nobody has played it: how the sounds are, whether bubbles are too easy or hard to land, whether 3 s is too long to be stuck, and a real

@@ -277,6 +277,17 @@
 @media (pointer: coarse) and (orientation: landscape) {
   .nr-usebutton { right: 196px; bottom: calc(100% + 10px); }
 }
+/* The disguise you carry: beside the weapons, or a button on a touch screen, over the others and next to Use. */
+.nr-costume { margin-left: 6px; opacity: 0.55; }
+.nr-costume.is-held { border-color: #9be86a; }
+.nr-hide { position: absolute; right: 0; bottom: calc(100% + 200px); min-width: 66px; min-height: 58px; background: #9be86ae6; white-space: pre; }
+.nr-hide.is-waiting { opacity: 0.5; }
+@media (pointer: coarse) {
+  .nr-costume { display: none; }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .nr-hide { right: 302px; bottom: calc(100% + 10px); }
+}
 /* On a phone, out of the way of the bars, the ammo and that button. */
 @media (pointer: coarse) and (orientation: portrait) {
   .nr-use { bottom: auto; top: calc(50% - 150px); }

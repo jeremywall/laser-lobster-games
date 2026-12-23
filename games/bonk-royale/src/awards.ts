@@ -30,6 +30,8 @@ export interface Tally {
   bonks: number;
   /** Times they caught someone in a bubble (see bubble.ts). */
   bubbled: number;
+  /** Seconds spent hiding as something, in disguise (see disguise.ts). */
+  hidden: number;
   /** Shots fired (a whole shotgun blast is one). Mallet swings aren't shots. */
   shots: number;
   /** Seconds they lasted in the fight: until they were knocked out, or the end. */
@@ -44,7 +46,7 @@ export interface Tally {
 }
 
 export const newTally = (): Tally => ({
-  pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, bonks: 0, bubbled: 0, shots: 0,
+  pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, bonks: 0, bubbled: 0, hidden: 0, shots: 0,
   lasted: 0, slimes: 0, gifts: 0, washes: 0, swipes: 0,
 });
 
@@ -65,7 +67,7 @@ export interface Entrant {
  * and 'glider' seconds in the air; 'tank' counts damage taken and 'armored' gear picked up.
  */
 export type AwardKind =
-  | 'bonk' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'bubbles' | 'mallet' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
+  | 'bonk' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'bubbles' | 'mallet' | 'disguise' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
   | 'flyer' | 'glider' | 'tank' | 'armored' | 'marathon' | 'gifts' | 'pacifist';
 
 /** [kind, player id, the number behind it]. */
@@ -80,6 +82,7 @@ export const AWARD_LOOKS: Record<AwardKind, { emoji: string; title: string; says
   aliens: { emoji: '👽', title: 'Alien Hunter', says: (n) => `${plural(n, 'alien')} sent home` },
   bubbles: { emoji: '🫧', title: 'Bubble Trouble', says: (n) => `${plural(n, 'bubble')} with someone inside` },
   mallet: { emoji: '🔨', title: 'Whack Attack', says: (n) => plural(n, 'mallet bonk') },
+  disguise: { emoji: '🥸', title: 'Master of Disguise', says: (n) => `hid in plain sight for ${n} s` },
   sharp: { emoji: '🎯', title: 'Sharpshooter', says: (n) => `a hit from ${n} m away` },
   slimes: { emoji: '🟢', title: 'Slime Time', says: (n) => `slimed ${plural(n, 'player')} (as a ghost)` },
   squatch: { emoji: '🦶', title: "Bigfoot's Buddy", says: (n) => `swiped by the sasquatch ${plural(n, 'time')}` },
@@ -106,6 +109,8 @@ export const AWARDS_FEWEST = 3;
 export const SHARP_RANGE = 30;
 /** Frequent Flyer by air time (when nobody used a bounce pad) needs at least this many seconds. */
 export const GLIDER_AIR = 4;
+/** A Master of Disguise hid for at least this many seconds, all told. */
+export const DISGUISE_HIDDEN = 5;
 /** A Tank took at least this much damage and is still standing at the end. */
 export const TANK_TAKEN = 60;
 /** Or, if nobody did, picked up at least this much shield and armor. */
@@ -134,6 +139,7 @@ const RULES: Rule[] = [
   { kind: 'aliens', score: (e) => (e.tally.aliens >= 1 ? e.tally.aliens : null) },
   { kind: 'bubbles', score: (e) => (e.tally.bubbled >= 1 ? e.tally.bubbled : null) },
   { kind: 'mallet', score: (e) => (e.tally.bonks >= 1 ? e.tally.bonks : null) },
+  { kind: 'disguise', score: (e) => (e.tally.hidden >= DISGUISE_HIDDEN ? Math.round(e.tally.hidden) : null) },
   { kind: 'sharp', score: (e) => (e.tally.longest >= SHARP_RANGE ? Math.round(e.tally.longest) : null) },
   { kind: 'slimes', score: (e) => (e.tally.slimes >= 1 ? e.tally.slimes : null) },
   { kind: 'squatch', score: (e) => (e.tally.swipes >= 1 ? e.tally.swipes : null) },

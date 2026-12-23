@@ -781,6 +781,23 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(5200, 2600, 0.03, 0.2);
       tone({ from: 1250, to: 420, lasts: 0.05, volume: 0.2 });
     },
+    /** Picking up a disguise: a swish of cloth and a sneaky little tiptoe of notes. */
+    costume() {
+      noise(2400, 900, 0.18, 0.16);
+      for (const [i, from] of [330, 392, 370, 494].entries()) tone({ wave: 'triangle', from, to: from * 0.97, at: 0.05 + i * 0.1, lasts: 0.07, volume: 0.17 });
+    },
+    /** Turning into something, you or anyone right by: a soft puff, and a quick slide down as they shrink into it. */
+    disguise() {
+      noise(1500, 350, 0.22, 0.32);
+      tone({ from: 760, to: 210, at: 0.02, lasts: 0.16, volume: 0.2 });
+      tone({ wave: 'triangle', from: 165, to: 150, at: 0.18, lasts: 0.09, volume: 0.22 });
+    },
+    /** And back again: the same puff, with the slide going up and a "ta!" on top. */
+    undisguise() {
+      noise(500, 2000, 0.2, 0.32);
+      tone({ from: 230, to: 820, at: 0.02, lasts: 0.14, volume: 0.2 });
+      tone({ wave: 'triangle', from: 880, at: 0.16, lasts: 0.12, volume: 0.14 });
+    },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
       tone({ wave: 'triangle', from: 900, to: 220, at: 0.1, lasts: 0.22, volume: 0.22 });

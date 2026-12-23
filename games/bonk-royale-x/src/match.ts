@@ -1,4 +1,6 @@
 import { DANCE_STOP_MOVE, isDance } from './dances.ts';
+import { bitsOf, DISGUISE_AGAIN, DISGUISE_NOTICE, DISGUISE_NUDGE, DISGUISES, isDisguise, propFor } from './disguise.ts';
+import type { DisguiseKind, Prop } from './disguise.ts';
 import { buildArena, canSee, floorAt, groundAt, MAP_KINDS, nearestFree, pushOut, rayHit } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import { ammoSpec, freshRounds, gunsCarried, GUNS_RANKED, isUsable, nextWeapon, noRounds, SWITCH_AFTER, total } from './ammo.ts';
@@ -72,7 +74,7 @@ import {
   AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
   ROCKET_SPEED, SPECS, spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
-import type { PickupKind, Phase, Shot, State, Zone } from './shared.ts';
+import type { PickupKind, Phase, PlayerView, Shot, State, Zone } from './shared.ts';
 
 // Change these to tune the game. Times are in seconds.
 const PICK_SECONDS = 12;
@@ -194,6 +196,13 @@ export interface Fighter extends Body, Flight {
   /** No bubble can catch them again until then, and when one last popped round them. */
   bubbleSafe: number;
   burstAt: number;
+  /** The disguise they carry (see disguise.ts), and when they can next use it. */
+  disguise: DisguiseKind | null;
+  disguiseAt: number;
+  /** What they are right now, while they're hiding as it. */
+  hiding: Prop | null;
+  /** What they were on each of the ticks in `past`, newest last: null for themselves. */
+  forms: (Prop | null)[];
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -390,6 +399,9 @@ export class Match {
   /** Who a bubble caught this tick, and the bubbles that popped. */
   private catches: [string, string][] = [];
   private bursts: [number, number, number, number][] = [];
+  /** Who turned into something this tick, or back; and those since the last tick, which go out with the next one. */
+  private changes: State['changes'] = [];
+  private changed: State['changes'] = [];
   private pops: [string, number, number, number][] = [];
   private swipes: string[] = [];
   private bounces: [string, number][] = [];
@@ -446,7 +458,7 @@ export class Match {
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
       wantUse: false, using: null, useSpent: false, riding: false, seat, leaveFrom: 0, dropping: true,
-      caught: null, falling: null, bubbleSafe: 0, burstAt: -Infinity,
+      caught: null, falling: null, bubbleSafe: 0, burstAt: -Infinity, disguise: null, disguiseAt: 0, hiding: null, forms: [],
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -525,6 +537,7 @@ export class Match {
       return;
     }
     if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || p.caught || (this.phase !== 'play' && this.phase !== 'done')) return;
+    this.unhide(p);
     p.dance = dance;
     // Dancing puts the gun away, so it stops a reload.
     p.reloadAt = 0;
@@ -532,6 +545,47 @@ export class Match {
     p.firing = false;
     p.move = [0, 0];
     this.danced.push([id, dance]);
+  }
+
+  /** Turns into the disguise they carry, if they're standing still on something with nothing going on (see disguise.ts). */
+  hide(id: string): void {
+    const p = this.find(id);
+    if (!p || !this.canHide(p)) return;
+    p.hiding = propFor(this.arena!, this.nextId++, p.disguise!, p);
+    this.changed.push([p.hiding.id, round(p.x), round(p.y), round(p.z), 1]);
+    p.dance = 0;
+    this.stopUsing(p);
+    // Let go of the trigger and the stick: a walk sent just before shouldn't end it.
+    p.firing = p.aiming = p.jump = false;
+    p.move = [0, 0];
+  }
+
+  /** Whether they could turn into their disguise right now. */
+  canHide(p: Fighter): boolean {
+    return p.disguise !== null && !p.hiding && this.now >= p.disguiseAt - 1e-6 && p.alive && (this.phase === 'ready' || this.phase === 'play')
+      && !p.riding && !p.gliding && !p.rising && p.washed === 0 && !p.caught && !p.falling && !p.slide.on && p.shove[0] === 0 && p.shove[1] === 0
+      && isGrounded(this.arena!, p, true);
+  }
+
+  /** Turns back into themselves, with a puff. */
+  private unhide(p: Fighter): void {
+    if (!p.hiding) return;
+    this.changes.push([p.hiding.id, round(p.x), round(p.y), round(p.z), 0]);
+    p.hiding = null;
+    p.disguiseAt = this.now + DISGUISE_AGAIN;
+  }
+
+  /** Whether someone in disguise is doing something that ends it: moving, jumping, shooting, swinging or using something. */
+  private isStirring(p: Fighter): boolean {
+    if (p.jump || p.washed !== 0) return true;
+    if (p.inputUntil <= this.now) return false;
+    return Math.hypot(p.move[0], p.move[1]) > DANCE_STOP_MOVE || (p.firing && this.phase === 'play')
+      || (p.wantUse && !p.useSpent && canUse(p) && usableNear(p, this.usables()) !== null);
+  }
+
+  /** Everyone that a creature here would notice: not anyone in disguise, unless it's right next to them. */
+  private noticedFrom(at: { x: number; z: number }): Fighter[] {
+    return this.players.filter((p) => !p.hiding || Math.hypot(p.x - at.x, p.z - at.z) < DISGUISE_NOTICE);
   }
 
   pickWeapon(id: string, weapon: number): void {
@@ -596,6 +650,8 @@ export class Match {
     this.outs = [];
     this.catches = [];
     this.bursts = [];
+    this.changes = this.changed;
+    this.changed = [];
     this.pops = [];
     this.swipes = [];
     this.bounces = [];
@@ -670,6 +726,8 @@ export class Match {
     } else if (this.phase === 'play') {
       this.phase = 'done';
       this.placeSurvivors();
+      // Nobody's hiding from anyone now.
+      for (const p of this.players) this.unhide(p);
       for (const p of this.players) if (p.alive) p.tally.lasted = this.playTime;
       this.awards = pickAwards(this.players.map((p) => ({
         id: p.id, bot: this.bots.has(p.id), kills: p.kills, alive: p.alive, by: p.by, tally: p.tally,
@@ -809,6 +867,7 @@ export class Match {
       const listening = p.inputUntil > this.now;
       // Washed along by the tsunami, or tumbling where it dumped you, you can't walk or jump.
       if (p.washed === 2 && this.now >= p.tumbleUntil) p.washed = 0;
+      if (p.hiding && this.isStirring(p)) this.unhide(p);
       // Moving, jumping or being washed away stops a dance.
       if (p.dance && ((listening && Math.hypot(p.move[0], p.move[1]) > DANCE_STOP_MOVE) || p.jump || p.washed !== 0)) p.dance = 0;
       // Sprinting goes faster, until the bar runs out. Aiming, firing, floating down, dancing or
@@ -821,7 +880,8 @@ export class Match {
         jumpOut(p.slide);
       }
       const want = listening && p.wantSprint;
-      const move: [number, number] = listening ? p.move : [0, 0];
+      // In disguise, a stick that's nearly still doesn't creep you along.
+      const move: [number, number] = listening && !p.hiding ? p.move : [0, 0];
       // Crouching while sprinting slides. Aiming, floating down, dancing or being washed along
       // stops a slide or keeps one from starting; firing doesn't.
       const glide = stepSlide(p.slide, p.sprint, {
@@ -835,7 +895,7 @@ export class Match {
       else sprinting = stepSprint(p.sprint, want, blocked, move, p.yaw, DT, this.now < p.rushUntil - 1e-6);
       const pace = sprinting ? SPRINT_PACE : p.aiming ? AIM_WALK : 1;
       // Tiny and giant both go a bit faster (see mushrooms.ts).
-      const [wx, wz] = glide ?? (listening && p.washed === 0 ? [p.move[0] * pace, p.move[1] * pace] : [0, 0]);
+      const [wx, wz] = glide ?? (p.washed === 0 ? [move[0] * pace, move[1] * pace] : [0, 0]);
       const [dx, dz] = [wx * SIZE_SPEED[p.size], wz * SIZE_SPEED[p.size]];
       const [mx, mz] = [dx + p.shove[0] / WALK_SPEED, dz + p.shove[1] / WALK_SPEED];
       const [fromX, fromY, fromZ] = [p.x, p.y, p.z];
@@ -850,6 +910,9 @@ export class Match {
         if (pad < 0) pad = hit;
       }
       if (!p.gliding) p.dropping = false;
+      // Blown, bounced or knocked away from where they were, they're no bush.
+      if (p.hiding && Math.hypot(p.x - fromX, p.y - fromY, p.z - fromZ) > DISGUISE_NUDGE) this.unhide(p);
+      if (p.hiding && this.phase === 'play') p.tally.hidden += DT;
       if (p.falling) this.fallOut(p, pad >= 0 || isGrounded(arena, p, true));
       if (pad >= CAP_HIT) {
         this.boings.push([p.id, pad - CAP_HIT]);
@@ -873,8 +936,10 @@ export class Match {
     p.jump = false;
     p.past.push([p.x, p.y, p.z]);
     p.lows.push(p.alive && p.slide.on);
+    p.forms.push(p.hiding);
     if (p.past.length > Math.ceil(MAX_REWIND / DT) + 2) p.past.shift();
     if (p.lows.length > Math.ceil(MAX_REWIND / DT) + 2) p.lows.shift();
+    if (p.forms.length > Math.ceil(MAX_REWIND / DT) + 2) p.forms.shift();
   }
 
   // --- Ghosts ---
@@ -899,6 +964,7 @@ export class Match {
       g.tally.slimes++;
       victim.slimeSafe = this.now + SLIME_AGAIN;
       victim.dance = 0;
+      this.unhide(victim);
       this.slimes.push([g.id, victim.id]);
     }
   }
@@ -957,9 +1023,9 @@ export class Match {
     const eye = [p.x, p.y + eyeOf(p), p.z] as const;
     const { damage } = SPECS.mallet;
     this.swings.push(p.id);
+    const reaches = (at: readonly [number, number, number], height: number, radius: number) => malletHit(arena, eye, p.yaw, p.pitch, at, height, radius);
     /** Whether the swing lands on something standing at `at`. If so, everyone hears about it. */
-    const lands = (on: string, at: readonly [number, number, number], height: number, radius: number): boolean => {
-      const spot = malletHit(arena, eye, p.yaw, p.pitch, at, height, radius);
+    const lands = (on: string, at: readonly [number, number, number], height: number, radius: number, spot = reaches(at, height, radius)): boolean => {
       if (!spot) return false;
       this.bonks.push([p.id, on, round(spot[0]), round(spot[1]), round(spot[2])]);
       p.tally.bonks++;
@@ -967,7 +1033,8 @@ export class Match {
     };
     for (const other of this.players) {
       if (other === p || !other.alive) continue;
-      const { at, height, radius } = this.shapeOf(other, p.rewind);
+      const shapes = this.shapesOf(other, p.rewind);
+      const { at, height, radius } = shapes.find((s) => reaches(s.at, s.height, s.radius)) ?? shapes[0]!;
       if (!lands(other.id, at, height, radius)) continue;
       // Someone in a bubble only has it popped: they don't go flying.
       if (other.caught) {
@@ -1126,9 +1193,10 @@ export class Match {
       for (const other of this.players) {
         if (other === p || !other.alive) continue;
         // Someone sliding is low, so shots at standing height go over them. Someone in a bubble is as big as it is.
-        const { at, height, radius } = this.shapeOf(other, p.rewind);
-        const t = hitPerson(eye, [ax, ay, az], at, height, radius);
-        if (t !== null && t < reach) {
+        // Someone in disguise is as big as whatever they are.
+        for (const shape of this.shapesOf(other, p.rewind)) {
+          const t = hitShape(eye, [ax, ay, az], shape);
+          if (t === null || t >= reach) continue;
           reach = t;
           target = other;
         }
@@ -1227,12 +1295,20 @@ export class Match {
     return (low ? SLIDE_HEIGHT : HEIGHT) * SIZE_SCALE[p.size];
   }
 
-  /** What shots can hit of a player, now or `ago` seconds back: them, or the whole bubble they're caught in. */
-  private shapeOf(p: Fighter, ago?: number): Shape {
+  /** What someone was hiding as `ago` seconds back, or null. For the rest of the tick a disguise ends in, they're still it. */
+  private formWas(p: Fighter, ago: number): Prop | null {
+    if (p.forms.length === 0) return p.hiding;
+    return p.forms[Math.max(0, p.forms.length - 1 - Math.round(ago / DT))]!;
+  }
+
+  /** What shots can hit of a player, now or `ago` seconds back: them, the whole bubble they're caught in, or every bit of what they've turned into. */
+  private shapesOf(p: Fighter, ago?: number): Shape[] {
+    const form = this.formWas(p, ago ?? 0);
+    if (form && !p.caught) return shapesOfProp(form);
     const at = ago === undefined ? [p.x, p.y, p.z] as const : this.whereWas(p, ago);
     const scale = SIZE_SCALE[p.size];
-    if (p.caught) return bubbleShape(at, middleOf(scale), CATCH_RADIUS * scale);
-    return { at, height: ago === undefined ? heightOf(p) : this.heightWas(p, ago), radius: HIT_RADIUS * scale };
+    if (p.caught) return [bubbleShape(at, middleOf(scale), CATCH_RADIUS * scale)];
+    return [{ at, height: ago === undefined ? heightOf(p) : this.heightWas(p, ago), radius: HIT_RADIUS * scale }];
   }
 
   private alienShape(a: Alien, ago?: number): Shape {
@@ -1257,7 +1333,7 @@ export class Match {
         r.x += dx * wall;
         r.y += dy * wall;
         r.z += dz * wall;
-        const person = this.players.some((p) => p.alive && p.id !== r.owner && isTouching(this.shapeOf(p), r, 0.2))
+        const person = this.players.some((p) => p.alive && p.id !== r.owner && this.shapesOf(p).some((s) => isTouching(s, r, 0.2)))
           || this.aliens.some((a) => a.mode !== 2 && isTouching(this.alienShape(a), r, 0.2))
           || this.gnomes.some((g) => g.mode !== 2
             && Math.hypot(g.x - r.x, g.z - r.z) < GNOME_HIT_RADIUS + 0.2 && r.y > g.y - 0.2 && r.y < g.y + GNOME_HEIGHT + 0.2);
@@ -1291,8 +1367,15 @@ export class Match {
       // Your own rockets never hurt you.
       if (!p.alive || p.id === r.owner) continue;
       // Measured to their middle, which is higher on a giant and lower on someone tiny.
-      const middle = SIZE_SCALE[p.size];
-      const far = Math.hypot(p.x - r.x, p.y + middle - r.y, p.z - r.z);
+      let middle = SIZE_SCALE[p.size];
+      let far = Math.hypot(p.x - r.x, p.y + middle - r.y, p.z - r.z);
+      const form = this.formWas(p, 0);
+      if (form) {
+        // In disguise, to the nearest bit of what they are.
+        const near = shapesOfProp(form).map((s) => ({ s, far: farFrom(s, r) })).sort((a, b) => a.far - b.far)[0]!;
+        far = near.far;
+        middle = clamp(r.y, near.s.at[1] + 0.2, near.s.at[1] + near.s.height - 0.2) - p.y;
+      }
       if (far > BLAST_RADIUS) continue;
       // Step back from the wall a little, so the wall it hit doesn't block it.
       const back = Math.hypot(r.vx, r.vy, r.vz) || 1;
@@ -1386,7 +1469,7 @@ export class Match {
   private bubbleTouches(b: Bubble): boolean {
     const touches = (shape: Shape) => isTouching(shape, b, BUBBLE_RADIUS);
     for (const p of this.players) {
-      if (!p.alive || p.id === b.owner || !touches(this.shapeOf(p))) continue;
+      if (!p.alive || p.id === b.owner || !this.shapesOf(p).some(touches)) continue;
       if (p.caught) this.burst(p);
       else if (this.now >= p.bubbleSafe - 1e-6) this.catchPlayer(p, b);
       return true;
@@ -1416,6 +1499,7 @@ export class Match {
     p.caught = { by: owner, at: this.now, from: p.y, lasts: lastsFor(this.arena!, p.x, p.y, p.z, SIZE_SCALE[p.size]) };
     Object.assign(p, { falling: null, vy: 0, shove: [0, 0], gliding: false, rising: false, dropping: false, washed: 0, dance: 0, reloadAt: 0, slide: newSlide() });
     this.stopUsing(p);
+    this.unhide(p);
     this.catches.push([owner, p.id]);
     const shooter = this.find(owner);
     if (!shooter) return;
@@ -1528,7 +1612,7 @@ export class Match {
         if (this.playTime >= m.backAt - 1e-6) m.backAt = 0;
         continue;
       }
-      const eater = this.players.find((p) => p.alive && !p.gliding && !p.rising && !p.caught
+      const eater = this.players.find((p) => p.alive && !p.gliding && !p.rising && !p.caught && !p.hiding
         && Math.hypot(p.x - m.x, p.z - m.z) < EAT_REACH && Math.abs(p.y - m.y) < 1.5);
       if (!eater) continue;
       // A new roll every time, and the clock starts over.
@@ -1562,7 +1646,7 @@ export class Match {
     }
     const s = this.squatch;
     if (!s) return;
-    const victim = moveSquatch(arena, s, this.players, this.zone(), this.now, this.random);
+    const victim = moveSquatch(arena, s, this.noticedFrom(s), this.zone(), this.now, this.random);
     s.past.push([s.x, s.y, s.z]);
     if (s.past.length > Math.ceil(MAX_REWIND / DT) + 2) s.past.shift();
     if (!victim) return;
@@ -1696,7 +1780,7 @@ export class Match {
     if (this.playTime >= this.gnomeAt + GNOME_LASTS) for (const g of this.gnomes) freeze(g);
     for (const g of [...this.gnomes]) {
       if (g.mode === 2) continue;
-      const victim = moveGnome(arena, g, this.players, this.now);
+      const victim = moveGnome(arena, g, this.noticedFrom(g), this.now);
       g.past.push([g.x, g.y, g.z]);
       if (g.past.length > Math.ceil(MAX_REWIND / DT) + 2) g.past.shift();
       if (!victim) continue;
@@ -1825,7 +1909,7 @@ export class Match {
     if (!kraken) return;
     if (this.playTime - kraken.since >= KRAKEN_LASTS) kraken.sleeping = true;
     for (const t of kraken.tentacles) {
-      if (moveTentacle(arena, t, this.players, this.now, kraken.sleeping, this.random) !== 'slam') continue;
+      if (moveTentacle(arena, t, this.noticedFrom(t), this.now, kraken.sleeping, this.random) !== 'slam') continue;
       this.slams.push([round(t.tx), round(t.tz)]);
       for (const p of this.players) {
         if (!isSlammed(t.tx, t.tz, p)) continue;
@@ -1885,7 +1969,7 @@ export class Match {
         this.puffs.push([round(c.x), round(c.y), round(c.z)]);
         continue;
       }
-      if (moveChicken(arena, c, this.players, this.now, this.random) === 'egg' && this.eggs.length < EGG_MOST) {
+      if (moveChicken(arena, c, this.noticedFrom(c), this.now, this.random) === 'egg' && this.eggs.length < EGG_MOST) {
         this.eggs.push(layEgg(c, this.nextId++, this.now));
       }
     }
@@ -1948,7 +2032,7 @@ export class Match {
       if (what === 'fire') {
         const count = volleySize(this.random);
         for (let i = 0; i < count; i++) {
-          const to = aimCannon(arena, this.players, this.chest, i === 0, this.random);
+          const to = aimCannon(arena, this.players.filter((p) => !p.hiding), this.chest, i === 0, this.random);
           this.cannonballs.push(fireCannon(this.nextId++, ship, to, this.now));
         }
       }
@@ -2006,7 +2090,7 @@ export class Match {
     }
     const ufoOf = (a: Alien) => this.ufos.find((u) => u.id === a.ufo) ?? null;
     for (const alien of [...this.aliens]) {
-      const aim = this.floatAlien(alien) ? null : moveAlien(arena, alien, this.players, ufoOf(alien), this.now, this.random);
+      const aim = this.floatAlien(alien) ? null : moveAlien(arena, alien, this.noticedFrom(alien), ufoOf(alien), this.now, this.random);
       alien.past.push([alien.x, alien.y, alien.z]);
       if (alien.past.length > Math.ceil(MAX_REWIND / DT) + 2) alien.past.shift();
       if (!aim) continue;
@@ -2035,7 +2119,7 @@ export class Match {
         l.x += dx * wall;
         l.y += dy * wall;
         l.z += dz * wall;
-        const person = this.players.find((p) => p.alive && isTouching(this.shapeOf(p), l, 0.15));
+        const person = this.players.find((p) => p.alive && this.shapesOf(p).some((s) => isTouching(s, l, 0.15)));
         if (person) {
           this.hurt(person, LASER_DAMAGE, 'alien', -1);
           return false;
@@ -2083,8 +2167,9 @@ export class Match {
     // A tiny shooter's shots are weaker, and giants take less from everything (see mushrooms.ts).
     const shooter = weapon >= 0 ? this.find(by) : undefined;
     amount *= SIZE_TAKES[p.size] * (shooter ? SIZE_DEALS[shooter.size] : 1);
-    // Getting hit stops a dance, and whatever they were using.
+    // Getting hit stops a dance, a disguise, and whatever they were using.
     p.dance = 0;
+    this.unhide(p);
     this.stopUsing(p);
     p.tally.taken += amount;
     // A bubble's hit was noted when it caught them: by the time they land, anyone could be anywhere.
@@ -2104,6 +2189,9 @@ export class Match {
   }
 
   private knockOut(p: Fighter, by: string, weapon: number): void {
+    // If it was the zone, they were still hiding.
+    this.unhide(p);
+    p.disguise = null;
     p.alive = false;
     p.size = 0;
     p.sizeUntil = 0;
@@ -2268,7 +2356,8 @@ export class Match {
   private grabPickups(): void {
     const arena = this.arena!;
     for (const p of this.players) {
-      if (!p.alive || p.gliding || p.caught) continue;
+      // A bush doesn't pick things up.
+      if (!p.alive || p.gliding || p.caught || p.hiding) continue;
       const near = (x: number, y: number, z: number) => Math.hypot(p.x - x, p.z - z) < PICKUP_REACH && Math.abs(p.y - y) < 2;
       arena.pickups.forEach((spot, i) => {
         if (this.pickupBackAt[i]! > this.now || !near(spot.x, spot.y, spot.z) || !this.take(p, spot.kind)) return;
@@ -2352,6 +2441,10 @@ export class Match {
       return this.takeAmmo(p);
     } else if (kind === 'bigammo') {
       return this.takeAmmo(p, LOOT_AMMO);
+    } else if (isDisguise(kind)) {
+      // One at a time: a different one takes the old one's place.
+      if (p.disguise === kind) return false;
+      p.disguise = kind;
     } else {
       const weapon = WEAPONS.indexOf(kind);
       return this.takeGun(p, weapon, rounds ?? freshRounds(weapon));
@@ -2374,7 +2467,17 @@ export class Match {
     return Math.round(this.madeAt - since * 1000);
   }
 
-  view(): State {
+  /** What someone else is told about a player in disguise: that they're still in, and nothing more (see disguise.ts). */
+  private hiddenView(p: Fighter): PlayerView {
+    return {
+      id: p.id, alive: true, hidden: true, x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, hp: 0, shield: 0, armor: 0, weapon: MALLET, owned: 0, ammo: [], reload: 0,
+      using: null, firing: false, gliding: false, riding: false, kills: p.kills, place: 0, by: '', seen: 0, washed: 0, ghost: false, gift: 0, slime: 0, slimed: 0,
+      dance: 0, sprinting: false, sprint: 0, sliding: false, size: 0, sizeLeft: 0, caught: null, rush: 0, disguise: null,
+    };
+  }
+
+  /** The state as `viewer` is sent it. It's the same for everyone, but for people in disguise: only they know who and where they are. */
+  view(viewer = ''): State {
     return {
       phase: this.phase,
       at: Math.round(this.madeAt),
@@ -2382,7 +2485,7 @@ export class Match {
       votes: Object.fromEntries(this.votes),
       map: this.arena && { kind: this.arena.kind, seed: this.arena.seed },
       limited: this.limited,
-      players: this.players.map((p) => ({
+      players: this.players.map((p): PlayerView => (p.hiding && p.id !== viewer ? this.hiddenView(p) : {
         id: p.id,
         alive: p.alive,
         x: round(p.x),
@@ -2419,7 +2522,14 @@ export class Match {
         sizeLeft: p.size ? round(Math.max(0, p.sizeUntil - this.now)) : 0,
         rush: p.alive ? round(Math.max(0, p.rushUntil - this.now)) : 0,
         caught: p.caught && [Math.round(this.madeAt - (this.now - p.caught.at) * 1000), round(p.caught.from), round(p.caught.lasts)],
+        hidden: false,
+        disguise: p.disguise && p.id === viewer
+          ? [DISGUISES.indexOf(p.disguise), p.hiding?.id ?? 0, p.hiding ? DISGUISE_AGAIN : round(Math.max(0, p.disguiseAt - this.now))] : null,
       })),
+      // In the order they were made, which says nothing about whose they are.
+      props: this.players.flatMap((p) => (p.hiding ? [p.hiding] : [])).sort((a, b) => a.id - b.id)
+        .map((h) => [h.id, DISGUISES.indexOf(h.kind), round(h.x), round(h.y), round(h.z), round(h.yaw)]),
+      changes: this.changes,
       ride: this.rideView(),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
@@ -2472,7 +2582,8 @@ export class Match {
       shrooms: this.shrooms.filter((m) => m.backAt === 0).map((m) => [m.id, m.kind, round(m.x), round(m.y), round(m.z)]),
       munches: this.munches,
       boings: this.boings,
-      shrunk: this.shrunk,
+      // Being back to normal size is nobody else's business while you're a bush.
+      shrunk: this.shrunk.filter((id) => id === viewer || !this.find(id)?.hiding),
       tsunami: this.tsunamiView(),
       washes: this.washes,
       kraken: this.krakenLeft(),
@@ -2501,8 +2612,13 @@ export class Match {
   }
 }
 
-/** Something shots can hit: a cylinder, standing at `at`. */
-interface Shape { at: readonly [number, number, number]; height: number; radius: number }
+/** Something shots can hit: a cylinder, standing at `at`, or a square block, `radius` from its middle to each side. */
+interface Shape { at: readonly [number, number, number]; height: number; radius: number; square?: boolean }
+
+/** Every bit of something someone has turned into (see disguise.ts). */
+export const shapesOfProp = ({ kind, x, y, z }: Pick<Prop, 'kind' | 'x' | 'y' | 'z'>): Shape[] => (
+  bitsOf(kind).map((b) => ({ at: [x, y + b.up, z], height: b.height, radius: b.radius, ...(b.square ? { square: true } : {}) }))
+);
 
 /** A bubble round someone whose feet are at `at`. */
 const bubbleShape = ([x, y, z]: readonly [number, number, number], middle: number, radius: number): Shape => (
@@ -2510,14 +2626,40 @@ const bubbleShape = ([x, y, z]: readonly [number, number, number], middle: numbe
 );
 
 /** Whether something this wide, here, touches a shape. */
-const isTouching = ({ at, height, radius }: Shape, b: { x: number; y: number; z: number }, wide: number) => (
-  Math.hypot(at[0] - b.x, at[2] - b.z) < radius + wide && b.y > at[1] - wide && b.y < at[1] + height + wide
+const isTouching = (shape: Shape, b: { x: number; y: number; z: number }, wide: number) => (
+  acrossTo(shape, b) < wide && b.y > shape.at[1] - wide && b.y < shape.at[1] + shape.height + wide
+);
+/** How far something is from a shape's side, across the ground: 0 or less inside it. */
+const acrossTo = ({ at, radius, square }: Shape, b: { x: number; z: number }) => (
+  square ? Math.hypot(Math.max(0, Math.abs(at[0] - b.x) - radius), Math.max(0, Math.abs(at[2] - b.z) - radius)) : Math.hypot(at[0] - b.x, at[2] - b.z) - radius
+);
+/** How far something is from the nearest bit of a shape. */
+const farFrom = (shape: Shape, b: { x: number; y: number; z: number }) => (
+  Math.hypot(Math.max(0, acrossTo(shape, b)), Math.max(0, shape.at[1] - b.y, b.y - shape.at[1] - shape.height))
 );
 
 /** How tall a player is right now: about half height while sliding (see slide.ts), and scaled when tiny or giant (see mushrooms.ts). */
 export const heightOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE_HEIGHT : HEIGHT) * SIZE_SCALE[p.size];
 /** From a player's feet to their eyes right now, where their shots start. */
 export const eyeOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE_EYE : EYE) * SIZE_SCALE[p.size];
+
+/** How far along a ray it first touches a shape, or null if it misses. */
+export function hitShape(eye: readonly [number, number, number], dir: readonly [number, number, number], { at, height, radius, square }: Shape): number | null {
+  if (!square) return hitPerson(eye, dir, at, height, radius);
+  let enter = 0;
+  let exit = Infinity;
+  for (const [o, d, min, max] of [
+    [eye[0], dir[0], at[0] - radius, at[0] + radius], [eye[1], dir[1], at[1], at[1] + height], [eye[2], dir[2], at[2] - radius, at[2] + radius],
+  ] as const) {
+    if (Math.abs(d) < 1e-9) {
+      if (o < min || o > max) return null;
+      continue;
+    }
+    enter = Math.max(enter, Math.min((min - o) / d, (max - o) / d));
+    exit = Math.min(exit, Math.max((min - o) / d, (max - o) / d));
+  }
+  return enter <= exit ? enter : null;
+}
 
 /**
  * How far along a ray it first touches a standing person, who is a cylinder from their

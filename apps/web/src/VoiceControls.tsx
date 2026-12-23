@@ -62,8 +62,9 @@ function micWords(voice: VoiceView): string {
 /**
  * Push-to-talk's hold-to-talk button (only in push-to-talk mode): your mic is live while it's
  * held. It holds through a drag off the button, and lets go when the finger or mouse does.
+ * `talkKey` is whether T does it too, which it doesn't in a game that uses T itself.
  */
-export function TalkButton({ inGame = false }: { inGame?: boolean }) {
+export function TalkButton({ inGame = false, talkKey = true }: { inGame?: boolean; talkKey?: boolean }) {
   const voice = useVoice();
   if (!voice.pushToTalk) return null;
   const up = () => holdTalk(false);
@@ -75,10 +76,11 @@ export function TalkButton({ inGame = false }: { inGame?: boolean }) {
   const className = [
     'button', 'talk-button', inGame ? 'is-small stage-talk' : '', voice.talkHeld ? 'is-held' : '',
   ].filter(Boolean).join(' ');
+  const label = talkKey ? 'Hold to talk (T)' : 'Hold to talk';
   return (
     <button
-      className={className} aria-pressed={voice.talkHeld} aria-keyshortcuts="T"
-      aria-label="Hold to talk (T)" title="Hold to talk (T)" disabled={!voice.active || voice.micAsking}
+      className={className} aria-pressed={voice.talkHeld} aria-keyshortcuts={talkKey ? 'T' : undefined}
+      aria-label={label} title={label} disabled={!voice.active || voice.micAsking}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault(); // Keeps the keyboard with the game.
@@ -261,13 +263,13 @@ function blurAfterClick(e: MouseEvent<HTMLButtonElement>) {
 
 /**
  * In a game's top bar: your mic button, which is also the "🎙️ Mic on" light while your mic is
- * live, and anything that went wrong with the mic (tap it to dismiss).
+ * live, and anything that went wrong with the mic (tap it to dismiss). `talkKey` is as for TalkButton.
  */
-export function GameMicButton({ full = false }: { full?: boolean }) {
+export function GameMicButton({ full = false, talkKey = true }: { full?: boolean; talkKey?: boolean }) {
   const voice = useVoice();
   const label = full ? VOICE_FULL : voice.live
     ? 'Your mic is on. Tap to turn it off (M)'
-    : voice.micOn ? 'Your mic is ready: hold T or 🗣️ to talk. Tap to turn it off (M)' : 'Turn your mic on (M)';
+    : voice.micOn ? `Your mic is ready: hold ${talkKey ? 'T or ' : ''}🗣️ to talk. Tap to turn it off (M)` : 'Turn your mic on (M)';
   return (
     <>
       {voice.micProblem && (
@@ -286,7 +288,7 @@ export function GameMicButton({ full = false }: { full?: boolean }) {
       >
         🎙️{voice.live && <span className="stage-mic-words"> Mic on</span>}
       </button>
-      <TalkButton inGame />
+      <TalkButton inGame talkKey={talkKey} />
     </>
   );
 }

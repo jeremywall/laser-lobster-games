@@ -2,6 +2,7 @@
 
 import type { MapKind } from './arena.ts';
 import type { Award } from './awards.ts';
+import type { DisguiseKind, PropView } from './disguise.ts';
 import type { RideView } from './ride.ts';
 import type { Using } from './use.ts';
 
@@ -58,10 +59,13 @@ export const BLAST_RADIUS = 5.5;
 /**
  * A 'gift' is the surprise a ghost drops (see ghost.ts): it always opens. Only ghosts leave them.
  * 'ammo' is a box with some ammo for every gun you carry (see ammo.ts), only with limited ammo, and
- * 'bigammo' is a bigger one with more in it, only from loot boxes (see loot.ts).
+ * 'bigammo' is a bigger one with more in it, only from loot boxes (see loot.ts). The last ones are
+ * disguises (see disguise.ts).
  */
-export type PickupKind = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'bubble' | 'flame' | 'health' | 'shield' | 'armor' | 'gift' | 'ammo' | 'bigammo';
-export const PICKUPS: PickupKind[] = ['smg', 'shotgun', 'sniper', 'rpg', 'bubble', 'flame', 'health', 'shield', 'armor', 'gift', 'ammo', 'bigammo'];
+export type PickupKind = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'bubble' | 'flame' | 'health' | 'shield' | 'armor' | 'gift' | 'ammo' | 'bigammo' | DisguiseKind;
+export const PICKUPS: PickupKind[] = [
+  'smg', 'shotgun', 'sniper', 'rpg', 'bubble', 'flame', 'health', 'shield', 'armor', 'gift', 'ammo', 'bigammo', 'bush', 'tree', 'gnome', 'crate', 'trashcan', 'palm',
+];
 export const isAmmo = (kind: PickupKind) => kind === 'ammo' || kind === 'bigammo';
 /** How much a health, shield, or armor pickup gives. */
 export const BOOST = { health: 40, shield: 25, armor: 25 } as const;
@@ -160,6 +164,17 @@ export interface PlayerView {
   caught: [number, number, number] | null;
   /** In a sugar rush from a ghost's gift, seconds left of free sprinting; 0 otherwise (see ghost.ts). */
   rush: number;
+  /**
+   * In disguise (see disguise.ts), and it isn't you. Everything else here is made to say nothing, so
+   * all it gives away is that they're still in: they're at 0, 0, 0 with nothing in their hands.
+   */
+  hidden: boolean;
+  /**
+   * Your own disguise: [index into DISGUISES of the one you carry, the id in `props` of what you are
+   * right now (0 when you aren't hiding), seconds until you can use it again]. Null without one, and
+   * for everyone else.
+   */
+  disguise: [number, number, number] | null;
 }
 
 export interface Zone {
@@ -206,6 +221,10 @@ export interface State {
   unboxed: [string, number][];
   /** Things knocked-out players left behind, and things from loot boxes: [id, index into PICKUPS, x, y, z]. */
   drops: [number, number, number, number, number][];
+  /** What people in disguise have turned into (see disguise.ts). Nothing says who any of them is. */
+  props: PropView[];
+  /** People turning into something this tick, or back: [which of `props`, x, y, z, 1 into it and 0 back]. There's a puff. */
+  changes: [number, number, number, number, number][];
   /** [id, x, y, z, yaw, pitch] */
   rockets: [number, number, number, number, number, number][];
   /** Bubbles in the air (see bubble.ts): [id, x, y, z]. */
@@ -407,6 +426,8 @@ export type Action =
   | { dance: number }
   /** Reload the gun they're holding, with limited ammo. The server decides whether they can (see ammo.ts). */
   | { reload: true }
+  /** Turn into the disguise they carry (see disguise.ts). The server decides whether they can. */
+  | { disguise: true }
   | { weapon: number };
 
 /** The way a yaw and pitch point. A yaw of 0 faces +z. */

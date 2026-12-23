@@ -118,7 +118,7 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
 - **In games:** the top bar (above the game, so it never covers a game's own buttons) gets a 🎙️
   mic button, which turns red and glows, reading "🎙️ Mic on", while your mic is live (on a phone
   just the red 🎙️), and in push-to-talk mode a 🗣️ hold-to-talk button beside it. M and T work
-  there too, unless the game puts something on them (none does; a test checks the manifests'
+  there too, unless the game puts something on them (only Bonk Royale and Bonk Royale X do, with T; a test checks the manifests'
   `controls`). Who's talking shows by name: a game can show it by its own
   name tags or scoreboard with `ctx.voice.onSpeaking` (`packages/game-sdk`; Bubble Zap does), and
   for any game that doesn't, the top bar lists who's talking ("🗣️ Sam"). Tapping a name there

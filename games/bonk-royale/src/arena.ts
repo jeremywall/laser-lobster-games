@@ -6,6 +6,7 @@
  * 0 faces +z, and forward is (sin yaw, cos yaw).
  */
 
+import type { DisguiseKind } from './disguise.ts';
 import type { PickupKind } from './shared.ts';
 
 export type MapKind = 'city' | 'island' | 'suburbs' | 'forest';
@@ -30,6 +31,15 @@ export const AMMO_COUNT = 45;
  * about 28 of.
  */
 export const BUBBLE_GUN_COUNT = 20;
+/** The disguises that fit in on each map (see disguise.ts), and how many there are to find: half of each. */
+export const DISGUISES_ON: Record<MapKind, readonly [DisguiseKind, DisguiseKind]> = {
+  forest: ['bush', 'tree'], suburbs: ['gnome', 'bush'], city: ['crate', 'trashcan'], island: ['palm', 'crate'],
+};
+export const DISGUISE_COUNT = 28;
+/** How many bushes the Forest gets, the share of Suburbs houses with one or two against a wall, and how many trash cans the City gets. */
+export const BUSH_COUNT = 130;
+const BUSH_SHARE = 0.55;
+export const TRASHCAN_COUNT = 110;
 /** How many loot boxes there are (see loot.ts), how far apart they keep, and how much open ground each has around it. */
 export const LOOT_COUNT = 12;
 const LOOT_SPREAD = 55;
@@ -134,7 +144,7 @@ export interface LootBox { x: number; z: number; y: number; yaw: number }
 export interface Pad { x: number; z: number; y?: number }
 /** A round hill: `h` high in the middle, easing smoothly down to nothing `r` from it. */
 export interface Hill { x: number; z: number; r: number; h: number }
-/** A garden gnome standing on a lawn, facing `yaw`. Just for show: nothing bumps into it. */
+/** A garden gnome standing on a lawn, a bush, or a trash can, facing `yaw`. Just for show: nothing bumps into it. */
 export interface Ornament { x: number; z: number; yaw: number }
 
 export interface Arena {
@@ -150,6 +160,9 @@ export interface Arena {
   pads: Pad[];
   /** The Suburbs' garden gnomes. Other maps have none. */
   gnomes: Ornament[];
+  /** The Forest's and the Suburbs' bushes, and the City's trash cans, for anyone in disguise to blend in with. */
+  bushes: Ornament[];
+  trashcans: Ornament[];
   /** The Island's and the Forest's hills. The other maps are flat, so they have none. */
   hills: Hill[];
   /** No ground anywhere is higher than this. */
@@ -254,7 +267,7 @@ export function isFree(a: Arena, x: number, z: number, radius: number): boolean 
 export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena {
   const hills = buildHills(kind, seed);
   const a: Arena = {
-    kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], hills, peak: 0,
+    kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], hills, peak: 0,
   };
   a.peak = peakOf(a);
   /** The lowest and highest ground under a rectangle: its corners and middle. */
@@ -370,7 +383,7 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
   // Garden gnomes come after that, for the same reason. They aren't solid, so they move nothing.
   if (kind === 'suburbs') placeGnomes(a, random);
 
-  // And the SMGs come after that, then the bubble guns, and the ammo boxes last of all, so a map without them is the same otherwise.
+  // And the SMGs come after that, then the bubble guns and the disguises, and the ammo boxes last of all, so a map without them is the same otherwise.
   const more = (kind: PickupKind, count: number, random: () => number) => {
     for (let i = 0, placed = 0; i < 8000 && placed < count; i++) {
       const { x, z } = anywhere(6, random);
@@ -386,7 +399,13 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
   placeLoot(a, seeded(seed ^ 0x3c6ef372));
   // And so do the bubble guns.
   more('bubble', BUBBLE_GUN_COUNT, seeded(seed ^ 0x1f83d9ab));
+  // And the disguises, half of each kind.
+  const wardrobe = seeded(seed ^ 0x2b7e1516);
+  for (const kind of DISGUISES_ON[a.kind]) more(kind, DISGUISE_COUNT / 2, wardrobe);
   if (ammoBoxes) more('ammo', AMMO_COUNT, random);
+  // Bushes and trash cans aren't solid either, so they go in the gaps, clear of anything to pick up.
+  if (kind === 'forest' || kind === 'suburbs') placeBushes(a, seeded(seed ^ 0x6a09e667));
+  if (kind === 'city') placeTrashcans(a, seeded(seed ^ 0x510e527f));
   return a;
 }
 
@@ -407,6 +426,45 @@ function placeLoot(a: Arena, random: () => number) {
     const heights = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dz]) => groundAt(a, x + dx!, z + dz!));
     if (Math.max(...heights) - Math.min(...heights) > 0.4) continue;
     a.loot.push({ x, z, y: groundAt(a, x, z), yaw: between(0, Math.PI * 2) });
+  }
+}
+
+/** Whether there's room for a bush or a trash can: nothing solid within `radius`, and clear of pickups, pads, loot boxes and the rest of its kind. */
+function hasRoom(a: Arena, x: number, z: number, radius: number, others: readonly { x: number; z: number }[], apart: number): boolean {
+  const near = (list: readonly { x: number; z: number }[], gap: number) => list.some((o) => Math.hypot(o.x - x, o.z - z) < gap);
+  return isFree(a, x, z, radius) && !near(a.pickups, 2) && !near(a.pads, PAD_RADIUS + 2) && !near(a.loot, 2.5) && !near(a.gnomes, 1.4) && !near(others, apart);
+}
+
+/** Bushes: all over the Forest, and up against houses in the Suburbs. */
+function placeBushes(a: Arena, random: () => number) {
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const add = (x: number, z: number, apart: number) => {
+    if (hasRoom(a, x, z, 0.8, a.bushes, apart)) a.bushes.push({ x, z, yaw: between(0, Math.PI * 2) });
+  };
+  if (a.kind === 'forest') {
+    for (let i = 0; i < 4000 && a.bushes.length < BUSH_COUNT; i++) add(between(-HALF + 5, HALF - 5), between(-HALF + 5, HALF - 5), 5);
+    return;
+  }
+  for (const house of a.boxes.filter((b) => b.look === 'house')) {
+    if (random() >= BUSH_SHARE) continue;
+    // Beside the door, on one side of it or both, out the front or the back.
+    const back = random() < 0.4;
+    const both = random() < 0.4;
+    const z = back ? house.z0 - 1.05 : house.z1 + 1.05;
+    const side = random() < 0.5 ? -1 : 1;
+    for (const s of both ? [side, -side] : [side]) add((house.x0 + house.x1) / 2 + s * between(2, 4), z, 2);
+  }
+}
+
+/** Trash cans: along the edges of the City's sidewalks and plazas. */
+function placeTrashcans(a: Arena, random: () => number) {
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const blocks = a.strips.filter((s) => s.look === 'sidewalk' || s.look === 'lawn');
+  for (let i = 0; i < 4000 && a.trashcans.length < TRASHCAN_COUNT; i++) {
+    const s = blocks[Math.floor(random() * blocks.length)]!;
+    const [along, edge] = [between(1, 29), random() < 0.5 ? 0.6 : 29.4];
+    const [x, z] = random() < 0.5 ? [s.x0 + along, s.z0 + edge] : [s.x0 + edge, s.z0 + along];
+    if (hasRoom(a, x, z, 0.45, a.trashcans, 9)) a.trashcans.push({ x, z, yaw: between(0, Math.PI * 2) });
   }
 }
 

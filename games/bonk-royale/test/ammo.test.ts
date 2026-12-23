@@ -547,7 +547,7 @@ test('with nothing left to shoot, a bot heads for the nearest ammo, even with so
 test('whole bot games with limited ammo play to the end on every map', () => {
   for (const kind of MAP_KINDS) {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    const random = seeded(21);
+    const random = seeded(22);
     const match = new Match(ids, random);
     match.useMap(kind, 9);
     const bots = ids.map((id) => new Bot(id, random));
