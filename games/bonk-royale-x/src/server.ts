@@ -36,7 +36,8 @@ export const game: ServerGame = {
       if (match.finished) ctx.finish({ winnerIds: match.winnerIds() });
     });
     return {
-      view: () => match.view(),
+      // Everyone is sent their own: nobody's told who or where someone in disguise is.
+      view: (playerId) => match.view(playerId),
       onAction(playerId, action) {
         const a = action as Record<string, unknown> | null;
         if (!a || typeof a !== 'object') return;
@@ -45,6 +46,7 @@ export const game: ServerGame = {
         if (a.press === 'jump') match.jump(playerId, typeof a.view === 'number' ? a.view : NaN);
         if (a.gift === true) match.gift(playerId);
         if (a.reload === true) match.reload(playerId);
+        if (a.disguise === true) match.hide(playerId);
         if (typeof a.dance === 'number') match.dance(playerId, a.dance);
         if (isPair(a.move) && isPair(a.aim)) {
           const n = Number.isSafeInteger(a.n) ? (a.n as number) : 0;

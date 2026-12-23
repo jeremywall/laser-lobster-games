@@ -1,5 +1,6 @@
 import { BOT_DANCE_KO, BOT_DANCE_SAFE, BOT_DANCE_SECONDS, BOT_DANCE_WIN, DANCES } from './dances.ts';
 import { BUBBLE_GUN, BUBBLE_SPEED } from './bubble.ts';
+import { BOT_HIDE_CHANCE, BOT_HIDE_HURT, BOT_HIDE_SECONDS, BOT_POUNCE, BOT_SAW, bitsOf, DISGUISE_NOTICE, isDisguise } from './disguise.ts';
 import { ammoSpec, isUsable, loadsLeft, nextWeapon, total } from './ammo.ts';
 import { canSee, groundAt, HALF, isInside, nearestFree, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
@@ -29,7 +30,8 @@ import type { PickupKind, WeaponId } from './shared.ts';
  * it can see, or bonks them with its mallet up close or when that's all it has. But it waits a
  * while before its first shot, pauses between bursts, and doesn't aim perfectly, so it's fun
  * rather than mean. With limited ammo it only shoots when it could hit, reloads when it's got a
- * moment, and looks for more when it's running low. The host picks how good it is.
+ * moment, and looks for more when it's running low. It walks right past anyone in disguise, unless
+ * it saw them change or comes close, and hides in one itself now and then. The host picks how good it is.
  */
 
 const DT = TICK_MS / 1000;
@@ -262,8 +264,14 @@ export class Bot {
   private skipBoxes = new Set<number>();
   /** Standing at that box with nothing to run from or fight, so it holds Use. */
   private atBox = false;
+  /** It has just picked somewhere new to wander, so it might hide instead. */
+  private whim = false;
   /** The last bubble it made up its mind about popping: who's in it and since when, and whether it will. */
   private popping = { key: '', yes: false };
+  /** While it hides in a disguise (see disguise.ts): until when. */
+  private hideUntil = 0;
+  /** Everyone in disguise it has made up its mind about: the id of what they are now, and whether it knows it's them. */
+  private disguised = new Map<string, { id: number; knows: boolean }>();
   /** Why it's in a hurry this tick, if it is; and the last reason, and whether it chose to sprint for it. */
   private rush: Rush | null = null;
   private lastRush: Rush | null = null;
@@ -312,7 +320,7 @@ export class Bot {
     // Sometimes it dances after knocking someone out, if nobody else is close.
     if (me.kills > this.kills) {
       this.kills = me.kills;
-      const alone = !match.players.some((p) => p !== me && p.alive && far(p, me) < BOT_DANCE_SAFE);
+      const alone = !match.players.some((p) => p !== me && p.alive && !this.isFooled(p) && far(p, me) < BOT_DANCE_SAFE);
       if (alone && this.random() < BOT_DANCE_KO) this.startDance(match);
     }
     if (this.now < this.danceUntil) {
@@ -324,9 +332,25 @@ export class Bot {
       this.danceUntil = 0;
     }
 
+    this.watchChanges(match, me);
     if (this.now >= this.nextThought) {
       this.nextThought = this.now + THINK_EVERY;
       this.plan(match, me);
+      if (!me.hiding && this.wantsToHide(match, me)) {
+        this.hideUntil = this.now + this.between(...BOT_HIDE_SECONDS);
+        match.hide(this.id);
+      }
+    }
+    // Hiding, it keeps dead still until it's had enough, or there's a reason to come out.
+    if (me.hiding) {
+      if (this.staysHidden(me)) {
+        this.atBox = false;
+        this.rush = null;
+        match.input(this.id, [0, 0], [me.yaw, 0], false, 0, match.madeAt);
+        return;
+      }
+      // It carries on as usual, and the first step it takes ends the disguise.
+      this.hideUntil = 0;
     }
 
     // Aim at the target with a wobble that settles down the longer it watches them.
@@ -342,7 +366,7 @@ export class Bot {
       const dx = target.x + leadX - me.x;
       const dz = target.z + leadZ - me.z;
       const chest = target === match.pigeon ? PIGEON_HEIGHT * 0.45 : match.aliens.includes(target as Alien) ? 0.8
-        : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 'tx' in target ? 3 : 1.1 * SIZE_SCALE[(target as Fighter).size];
+        : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 'tx' in target ? 3 : this.chestOf(target as Fighter);
       const dy = target.y + chest - (me.y + EYE * SIZE_SCALE[me.size]);
       aim = [
         Math.atan2(dx, dz) + Math.sin(t) * error,
@@ -392,6 +416,59 @@ export class Bot {
     if (rush === 'chase' && fire) return false;
     // Mid-slide it keeps holding sprint, so it sprints on afterwards.
     return me.sprint.on || me.slide.on || me.sprint.bar >= SPRINT_MIN;
+  }
+
+  // --- Disguises ---
+
+  /**
+   * Makes up its mind about everyone in disguise. It knows who someone is if it saw them change
+   * (they were in sight and in front of it, or it was already after them), or once it's right next
+   * to them. Then it knows until they come out.
+   */
+  private watchChanges(match: Match, me: Fighter): void {
+    for (const p of match.players) {
+      if (p === me) continue;
+      if (!p.hiding) {
+        this.disguised.delete(p.id);
+        continue;
+      }
+      const inSight = () => canSee(match.arena!, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z);
+      let mind = this.disguised.get(p.id);
+      if (mind?.id !== p.hiding.id) {
+        const facing = Math.abs(angleTo(me.yaw, Math.atan2(p.x - me.x, p.z - me.z))) < BOT_SAW;
+        mind = { id: p.hiding.id, knows: this.target === p || (facing && far(p, me) < sightOf(match) && inSight()) };
+        this.disguised.set(p.id, mind);
+      }
+      if (!mind.knows && far(p, me) < DISGUISE_NOTICE && inSight()) mind.knows = true;
+    }
+  }
+
+  /** Whether someone's disguise has it fooled. */
+  private isFooled(p: Fighter): boolean {
+    return !!p.hiding && !this.disguised.get(p.id)?.knows;
+  }
+
+  /**
+   * Whether to stop here and hide: it has a disguise ready, it's nowhere it has to leave, and nobody's
+   * about. It's keener when it's badly hurt, and otherwise it's a whim, now and then.
+   */
+  private wantsToHide(match: Match, me: Fighter): boolean {
+    const whim = this.whim;
+    this.whim = false;
+    if (match.phase !== 'play' || this.target || this.outside || this.hunting || this.box >= 0 || !match.canHide(me)) return false;
+    if (match.zone().shrinking) return false;
+    return this.random() < (whim ? BOT_HIDE_CHANCE : me.hp < BADLY_HURT ? BOT_HIDE_HURT : 0);
+  }
+
+  /** Whether it goes on hiding, rather than coming out to fight someone close, to get back in the zone, or because it's bored. */
+  private staysHidden(me: Fighter): boolean {
+    if (this.now >= this.hideUntil || this.outside) return false;
+    return !this.target || far(this.target, me) > BOT_POUNCE;
+  }
+
+  /** How far up someone to aim: their chest, or the middle of something shorter they've turned into. */
+  private chestOf(p: Fighter): number {
+    return p.hiding ? Math.min(1.1, bitsOf(p.hiding.kind)[0]!.height / 2) : 1.1 * SIZE_SCALE[p.size];
   }
 
   private startDance(match: Match): void {
@@ -532,7 +609,7 @@ export class Bot {
     this.noticeIfStuck(match, me);
     // The nearest person or alien it can see: not so far at night.
     const sight = sightOf(match);
-    const people = match.players.filter((p) => p !== me && p.alive && far(p, me) < sight
+    const people = match.players.filter((p) => p !== me && p.alive && !this.isFooled(p) && far(p, me) < sight
       && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z));
     const aliens = match.aliens.filter((a) => a.mode !== 2 && far(a, me) < sight
       && canSee(arena, me.x, me.y + EYE, me.z, a.x, a.y + 0.9, a.z));
@@ -668,6 +745,7 @@ export class Bot {
       const out = this.random() * Math.max(5, Math.min(zone.nr, zone.r) * 0.7);
       this.goal = { x: center.x + Math.sin(angle) * out, z: center.z + Math.cos(angle) * out };
       this.goalUntil = this.now + this.between(6, 12);
+      this.whim = true;
     }
   }
 
@@ -722,6 +800,8 @@ export class Bot {
       if (kind === 'armor') return me.armor < MAX_ARMOR;
       // An ammo box is worth picking up on the way until it has enough. When it's low that's in `plan`.
       if (isAmmo(kind)) return hasGun(me.owned) && loadsLeft(me.owned, me.ammo) < ENOUGH;
+      // Any disguise will do, so it keeps the first one it finds.
+      if (isDisguise(kind)) return me.disguise === null;
       return !hasWeapon(me.owned, WEAPONS.indexOf(kind));
     };
     const options: (Point & { kind: PickupKind })[] = [
@@ -751,7 +831,7 @@ export class Bot {
   private noticeIfStuck(match: Match, me: Fighter): void {
     if (this.now < this.checkAt) return;
     this.checkAt = this.now + 1.5;
-    if (!me.gliding && !me.using && far(me, this.checkSpot) < 1) {
+    if (!me.gliding && !me.using && !me.hiding && far(me, this.checkSpot) < 1) {
       this.unstickUntil = this.now + 0.8;
       this.unstickTurn = this.random() < 0.5 ? -1 : 1;
       this.goal = null;

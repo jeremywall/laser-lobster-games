@@ -8,6 +8,8 @@ import { malletTilt } from './mallet.ts';
 import { LOAD_AT, posed, reachArm, reloadPose } from './reload.ts';
 import type { ReloadPose } from './reload.ts';
 import { seatOf, wingsAt } from './ride.ts';
+import { isDisguise } from './disguise.ts';
+import type { DisguiseKind } from './disguise.ts';
 import { isAmmo } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -750,12 +752,57 @@ export function createMushroom(big: boolean, color: number, radius: number, top:
 
 // --- Pickups ---
 
+/** What a disguise looks like lying about: a toy version of the thing, in dark glasses with a big nose and a mustache. */
+function buildCostume(kind: DisguiseKind, item: THREE.Group) {
+  const leaf = paint(0x4f9a3f, 0.85, 0, 0.12);
+  const bark = paint(0x8a6a4e, 0.9);
+  /** Where the glasses sit: this high, and this far out in front. */
+  let face: [number, number] = [0.02, 0.3];
+  if (kind === 'bush') {
+    for (const [r, x, y, z] of [[0.27, 0, 0, 0], [0.21, 0.23, -0.08, 0.03], [0.2, -0.22, -0.07, -0.02], [0.17, 0.05, 0.2, 0]] as const) part(item, ball, leaf, [x, y, z], [r, r, r]);
+    face = [0.02, 0.28];
+  } else if (kind === 'tree') {
+    part(item, rod, bark, [0, -0.33, 0], [0.07, 0.26, 0.07]);
+    for (const [r, y] of [[0.32, -0.08], [0.25, 0.16], [0.17, 0.38]] as const) part(item, cone, paint(0x2f7a3d, 0.85, 0, 0.12), [0, y, 0], [r, 0.36, r]);
+    face = [-0.02, 0.27];
+  } else if (kind === 'palm') {
+    part(item, rod, bark, [0, -0.12, 0], [0.07, 0.62, 0.07]);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      part(item, ball, leaf, [Math.sin(a) * 0.2, 0.22, Math.cos(a) * 0.2], [0.08, 0.035, 0.24], [0.35, a, 0]);
+    }
+    face = [0, 0.09];
+  } else if (kind === 'gnome') {
+    part(item, ball, paint(0x2f6fc8, 0.55, 0, 0.12), [0, -0.2, 0], [0.22, 0.22, 0.2]);
+    part(item, ball, paint(0xf6c7a8, 0.6), [0, 0.06, 0], [0.16, 0.15, 0.16]);
+    part(item, cone, paint(0xd8322e, 0.55, 0, 0.12), [0, 0.32, 0], [0.18, 0.42, 0.18]);
+    face = [0.08, 0.17];
+  } else if (kind === 'crate') {
+    part(item, cube, paint(0xc08a4f, 0.8, 0, 0.1), [0, 0, 0], [0.5, 0.5, 0.5]);
+    for (const y of [-0.21, 0.21]) part(item, cube, paint(0x8a5a30, 0.8), [0, y, 0], [0.53, 0.08, 0.53]);
+    face = [0.03, 0.27];
+  } else {
+    part(item, rod, paint(0x8b979c, 0.4, 0.5, 0.08), [0, -0.05, 0], [0.22, 0.46, 0.22]);
+    part(item, rod, paint(0x9fb0b6, 0.4, 0.5, 0.08), [0, 0.2, 0], [0.25, 0.05, 0.25]);
+    part(item, ball, paint(0x9fb0b6, 0.4, 0.5, 0.08), [0, 0.22, 0], [0.2, 0.09, 0.2]);
+    face = [0.02, 0.23];
+  }
+  const dark = paint(0x17171c, 0.25, 0.1);
+  const [up, out] = face;
+  for (const side of [-1, 1]) {
+    part(item, ball, dark, [side * 0.095, up + 0.06, out], [0.08, 0.065, 0.03]);
+    part(item, ball, dark, [side * 0.06, up - 0.1, out + 0.02], [0.075, 0.03, 0.03], [0, 0, side * -0.3]);
+  }
+  part(item, cube, dark, [0, up + 0.08, out], [0.26, 0.02, 0.02]);
+  part(item, ball, paint(0xff9f8a, 0.5, 0, 0.15), [0, up - 0.02, out + 0.05], [0.055, 0.065, 0.065]);
+}
+
 /** A pickup floating over the ground. Weapons show the weapon; the rest have their own shapes. */
 export function createPickup(kind: PickupKind): THREE.Group {
   const group = new THREE.Group();
   const item = pivot(group, 0, 0, 0);
   item.name = 'item';
-  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : isAmmo(kind) ? 0xff5a5a : kind === 'bubble' ? 0xff9ad2 : 0xff8a3d;
+  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : isAmmo(kind) ? 0xff5a5a : kind === 'bubble' ? 0xff9ad2 : isDisguise(kind) ? 0x9be86a : 0xff8a3d;
   if (kind === 'gift') {
     // A ghost's gift: a small wrapped present with a bow. It's a surprise, so nothing says what's inside.
     const wrap = paint(0xc77dff, 0.45, 0, 0.25);
@@ -794,6 +841,8 @@ export function createPickup(kind: PickupKind): THREE.Group {
       part(item, cone, paint(0xb8703a, 0.35, 0.5, 0.1), [x, 0.36, 0], [0.075, 0.17, 0.075]);
     }
     for (const side of [-1, 1]) part(item, cube, paint(0x888888, 0.4, 0.6), [side * (wide / 2 + 0.03), -0.05, 0], [0.05, 0.07, 0.2]);
+  } else if (isDisguise(kind)) {
+    buildCostume(kind, item);
   } else {
     const gun = createGun(kind);
     gun.group.scale.setScalar(1.5);

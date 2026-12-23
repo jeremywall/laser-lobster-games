@@ -1,6 +1,7 @@
 import { BUBBLE_GUN, BUBBLE_RADIUS } from './bubble.ts';
 import { DANCE_EARSHOT } from './dances.ts';
 import { DISCO_WARN } from './disco.ts';
+import { DISGUISE_EARSHOT } from './disguise.ts';
 import { LOW_GRAVITY_LASTS } from './gravity.ts';
 import { TSUNAMI_WARNING } from './tsunami.ts';
 import type { PlayerView, State } from './shared.ts';
@@ -25,7 +26,8 @@ export type Cue =
   | 'footstep' | 'winded' | 'slide'
   | 'bonk' | 'whoosh'
   | 'ammo' | 'dry' | 'unbox'
-  | 'farBloop' | 'caught' | 'burst' | 'fizzle';
+  | 'farBloop' | 'caught' | 'burst' | 'fizzle'
+  | 'costume' | 'disguise' | 'undisguise';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -164,6 +166,11 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   }
   for (const [x, , z] of after.booms) cues.add(near(x, z) ? 'boom' : 'farBoom');
   for (const [by, weapon, x, , z] of after.shots) if (by !== me && near(x, z)) cues.add(weapon === BUBBLE_GUN ? 'farBloop' : 'farShot');
+  // Finding a disguise, and anyone close by turning into something with a puff, or back. It never says who.
+  if (mine.disguise && mine.disguise[0] !== (old.disguise?.[0] ?? -1)) cues.add('costume');
+  for (const [, x, , z, into] of after.changes) {
+    if (Math.hypot(x - mine.x, z - mine.z) < DISGUISE_EARSHOT) cues.add(into ? 'disguise' : 'undisguise');
+  }
   // Bubbles: catching you, someone you fired at, or anyone near, and popping, loudly with someone in it.
   const spotOf = (id: string) => {
     const alien = after.aliens.find((a) => `alien:${a[0]}` === id);
