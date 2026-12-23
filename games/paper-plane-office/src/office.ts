@@ -128,10 +128,10 @@ export interface Checkpoint {
   yaw: number;
 }
 
-const checkpoint = (gate: Spot, printer: Spot, y = 13): Checkpoint => {
+const checkpoint = (gate: Spot, printer: Spot, y = 13, on = 34): Checkpoint => {
   const { along } = alongMain(gate);
-  // It throws you at the way through a bit further on.
-  const to = routeAt(along + 34);
+  // It throws you at the way through this much further on, so you aren't flung at the outside of a bend.
+  const to = routeAt(along + on);
   return { along, x: printer.x, y, z: printer.z, yaw: Math.atan2(to.x - printer.x, to.z - printer.z) };
 };
 /** The first is the start. */
@@ -144,8 +144,8 @@ export const CHECKPOINTS: readonly Checkpoint[] = [
   checkpoint(at(96, 402), at(97, 421)),
   checkpoint(at(222, 401), at(224, 426), 14),
   checkpoint(at(300, 372), at(322, 380)),
-  checkpoint(at(295, 288), at(322, 296), 14),
-  checkpoint(at(300, 170), at(328, 176), 14),
+  checkpoint(at(295, 288), at(322, 296), 14, 56),
+  checkpoint(at(300, 170), at(328, 176), 14, 75),
 ];
 
 // --- Everything solid ---
@@ -335,7 +335,7 @@ fan(90, 389, 130, 407);
 cord(137, 417);
 vent(112, 402);
 vent(150, 413);
-vent(181, 395);
+vent(181, 395, 11, 8, 20);
 hot(170, 376, 9, 26);
 hot(150, 425, 9, 26);
 fan(188, 380, 226, 408, 10);
@@ -380,7 +380,7 @@ export const cartSpot = (slot: number, of: number) => ({ x: (slot - (of - 1) / 2
 // --- Tape, coffee and supplies ---
 
 /** Tape dispensers, each on its own stand beside the way. */
-export const TAPES: readonly Spot[] = [at(-9, 200), at(-1, 292), at(160, 392), at(267, 395), at(303, 246), at(306, 158)];
+export const TAPES: readonly Spot[] = [at(-9, 200), at(-1, 292), at(160, 392), at(267, 395), at(303, 246), at(284, 108)];
 for (const t of TAPES) solid('tape', t.x, t.z, 4, 3, 7);
 
 /** Big mugs of coffee somebody left, standing on tables: `y` is the table top. Not solid: you go through the coffee. */

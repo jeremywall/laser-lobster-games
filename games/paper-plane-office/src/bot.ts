@@ -92,7 +92,7 @@ export class Bot {
 
   private plan(): void {
     this.dips = this.random() < 0.25 + this.skill * 0.55 ? 0.3 + this.random() * 0.6 : this.random() < 0.5 ? 1.3 + this.random() : 0;
-    this.ducts = DUCT_WAYS.map(() => this.random() < 0.2 + this.skill * 0.5);
+    this.ducts = DUCT_WAYS.map(() => this.random() < 0.15 + this.skill * 0.35);
     this.cords = CORD_SPOTS.map((c) => this.random() < (c.off ? 0.55 : 0.25));
     this.side = (this.random() - 0.5) * 7;
     this.duct = null;
@@ -137,7 +137,7 @@ export class Bot {
     if (this.duct) return p.y < 17 ? (p.speed > 11 ? 0.32 : 0.1) : p.y > 21 ? -0.2 : 0.02;
     if (p.y < 7) return p.speed > 12 ? 0.25 : -0.05;
     if (p.y > 18) return -0.3;
-    return rising ? 0.05 : p.y > 11 ? -0.08 - this.skill * 0.1 : -0.08;
+    return rising ? 0.05 : p.y > 11 ? -0.08 - this.skill * 0.05 : -0.08;
   }
 
   /** Starts on a duct it means to take, keeps track of where it's got to, and thinks better of it if it's too low to get in. */

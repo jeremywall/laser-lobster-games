@@ -86,7 +86,7 @@ bounces less and rolls a bit faster. It's slower than a well-flown plane, but it
 - **Ten checkpoints,** counting the start, each a dashed green line on the floor with a printer beside it. Going through a duct counts as going the same share of the way it skips, so it takes you past the checkpoints there too.
 - **The break room** has a kitchen along one side, with a coffee machine whose pipe runs under the ceiling and leaks in three places, a microwave and a toaster to dry off over, a fridge, vending machines and tables.
 - **The copy room** has a row of hot copiers that throw sheets of paper across the way, one more copier on the way, a shredder for whoever cuts the corner, shelves and piles of paper.
-- **Never stuck:** there's rising air on the way at least every 62 along. `test/stuck.test.ts` flies every fold out of every printer to the next checkpoint, with the easy setting on and off, and rolls a ball out of every corner of every room.
+- **Never stuck:** there's rising air on the way at least every 62 along. `test/stuck.test.ts` flies every fold out of every printer to the next checkpoint, with the easy setting on and off and with nobody steering at all, and rolls a ball out of every corner of every room.
   `test/mischief.test.ts` does it again fully crumpled and soggy the whole time, with the six switches every way they can be (all 64).
 - **What you see is what you hit:** the scenery is built from the same lists of rooms and boxes the rules use. Only small things (lamps, mugs and paper) and the curtains aren't solid.
 
@@ -151,7 +151,7 @@ They steer, point their noses and throw like everybody else, without the easy se
 
 - **Folds:** each picks one that few of the others have, and tends to change between races.
 - **The way:** they head for the next rising air, go up in it, and fly lower and faster out of it the better they are. Each keeps a bit to one side, so they don't fly nose to tail.
-- **Shortcuts:** better ones mean to take each duct more often (28% to 65%). They go over the strong vent first, and think better of it if they're too low to get in. Balls leave the first one alone.
+- **Shortcuts:** better ones mean to take each duct more often (20% to 47% of the time). They go over the strong vent first, and think better of it if they're too low to get in. Balls leave the first one alone.
 - **What's lying about:** they go for a tape dispenser once they're crumpled, look in drawers just ahead when they've nothing, and sometimes go for a switch: about half the time for a fan that's off, and a quarter for one that's on.
 - **Throwing:** 1.5 to 7.5 s after they find something, sooner for the better ones.
 - **Mistakes:** every 3 to 16 s, they steer the wrong way, dive, climb too hard or let go of everything for 0.3 to 1.1 s. Clumsier ones do it more often, for longer. They also bump into things, get soaked, and miss the boost.
@@ -243,8 +243,8 @@ Nearly all of it is in `src/tuning.ts`. Distances are in units (a plane is about
 Each fold's numbers are in `src/folds.ts`. Where everything is, and how strong each bit of air is (most vents are 12.5, copiers 12, the ones by the ducts 17, fans 12, the ones that are usually off 17 or 18, ducts 21), is in `src/office.ts`. So are the tape, mugs, drips, switches and drawers, and how far you can be from a shredder's top
 (`SHRED_HIGH`, 1.8). How the bots fly is in `src/bot.ts`. How fast steering eases is in `src/controls.ts`, dead zones are in `src/gamepad.ts`, and the camera and name tags are in `src/client.ts`.
 
-**How long it takes:** a simple autopilot gets the Dart, Stunt and Glider out in about 59 to 65 s flying fast and low, 63 to 78 s flying carefully, and the ball in about 79 s. Letting go of everything with the easy setting on
-gets there in about 75 to 95 s, with a crash or two for the Dart and the Stunt.
+**How long it takes:** a careful autopilot gets the Dart out in about 63 s, the Stunt in 68, the Glider in 78 and the ball in 80. Letting go of everything with the easy setting on
+gets there in about 74 to 95 s, with a few crashes for the Dart and one for the Stunt. With eight bots the first is out after about 56 to 78 s, a race takes 76 to 98 s, and four or five of them get out.
 
 ## How it's built
 
@@ -281,6 +281,7 @@ the easy setting included), `match.test.ts` (races, picking, the throw and the b
 - **The easy setting flies most of the way by itself.** Letting go of everything still finishes, though well behind anyone who's trying. If that feels like cheating, turn down `EASY_PULL`.
 - **Without the easy setting it's hard** for someone who jabs at the keys: the test's clumsy kid crashes about 5 to 13 times a race.
 - **Nobody has listened to the sounds.** Controllers were tried only with a pretend one in the browser.
-- **Not tried on a real phone or Chromebook,** only at phone sizes in a browser on a computer without a graphics card, where it ran at about 26 to 33 frames a second.
+- **Not tried on a real phone or Chromebook,** only at phone sizes in a browser on a computer without a graphics card, where it ran at about 17 to 23 frames a second with eight planes.
+- **Bots are balanced against each other,** not against people. Supplies come thick and fast with eight planes: each gets hit about three times a race. If that's too much, turn down `FIND_FIRST` or take away some of `DRAWERS`.
 - **You can go backward,** and nothing but the arrows says so.
 - **Controllers** only work on secure pages (https or localhost), so not over plain http on home Wi-Fi.
