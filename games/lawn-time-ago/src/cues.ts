@@ -6,7 +6,7 @@ import { winners } from './words.ts';
 /** Something worth making a noise about. */
 export type Cue =
   | 'tick' | 'go' | 'bump' | 'splash' | 'splashFar' | 'snip' | 'charged' | 'boost' | 'storm' | 'arrive' | 'finish' | 'win' | 'lose'
-  | 'grab' | 'spray' | 'ouch' | 'gotcha' | ItemKind;
+  | 'pick' | 'page' | 'grab' | 'spray' | 'ouch' | 'gotcha' | ItemKind;
 
 /** Compares two updates and works out what just happened to you. Drifting and boosting come from the browser itself (`driftCues`). */
 export function cuesFor(before: State, after: State, me: string): Cue[] {

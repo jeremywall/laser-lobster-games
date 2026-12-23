@@ -1,9 +1,12 @@
 /** Everything the server and the browser must agree on. */
+import type { Award } from './awards.ts';
+import type { Outfit } from './garage.ts';
 import type { Harm, ItemKind } from './items.ts';
 import type { Cuts } from './lawn.ts';
 
 export interface MowerView {
   id: string;
+  outfit: Outfit;
   x: number;
   z: number;
   yaw: number;
@@ -78,7 +81,7 @@ export interface LawnView {
 }
 
 export interface State {
-  phase: 'ready' | 'play' | 'storm' | 'done';
+  phase: 'pick' | 'ready' | 'play' | 'storm' | 'done';
   /**
    * When this state was due, in milliseconds since the round began. Ticks run TICK_MS apart
    * on the clock (see pace.ts), but after a long stall the server skips ahead, so browsers
@@ -88,16 +91,18 @@ export interface State {
   /** Which race this is, from 0, and how many there are. */
   race: number;
   races: number;
+  /** The track this race is on: an index into COURSES. */
+  track: number;
   /** An index into AGES. During the storm it's still the one that's ending. */
   age: number;
-  /** Seconds left in `ready`, `storm` and `done`; seconds since this age began in `play`. */
+  /** Seconds left in `pick`, `ready`, `storm` and `done`; seconds since this age began in `play`. */
   clock: number;
   /** Seconds left to finish, once someone has; otherwise -1. */
   lastChance: number;
   mowers: MowerView[];
-  /** Who mowed each of SPOTS, or null. */
+  /** Who mowed each of the track's spots, or null. */
   spots: (string | null)[];
-  /** A 1 for each of PICKUPS that's there, and a 0 for each that's been taken. */
+  /** A 1 for each of the track's pick-ups that's there, and a 0 for each that's been taken. */
   pickups: string;
   /** What's been left on the track: its id, which of THINGS it is, and where. */
   things: [id: number, kind: number, x: number, z: number][];
@@ -106,10 +111,14 @@ export interface State {
   crew: string[];
   /** The most points first, once the race is over. */
   results: Result[] | null;
+  /** Given out with the results. */
+  awards: Award[] | null;
 }
 
 export type Action =
   | { drive: [steer: number, gas: number, drift: 0 | 1]; n: number }
+  /** Which mower and dad to be, before the first race. */
+  | { outfit: Outfit }
   /** Spray clippings, or use the item. */
   | { press: 'spray' | 'item' }
   /** This browser has only this many squares, and has missed some since. */

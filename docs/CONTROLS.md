@@ -333,10 +333,14 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the
 mower goes by itself; the buttons show once you touch the screen and hide if you press a key or use a
 controller, except the 🌿 (clippings) and item buttons, which always show what's in them. Mowing needs no button:
-driving over something cuts it.
+driving over something cuts it. For the 10 seconds before the first race, the buttons that spray and use an item
+pick your mower and your dad instead. On a small screen, the final screen has a button to turn between the points and
+the history book (tap or click it), which also turns by itself.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
+| Pick your mower (before the first race) | F (the next one) | □ (X) (the next one) | Tap or click one |
+| Pick your dad (before the first race) | E (the next one) | ○ (B) (the next one) | Tap or click one |
 | Steer | A and D, or ← and → | Left stick, or d-pad ← and → (full lock) | Left-half thumb joystick (appears where you touch), side to side |
 | Go | W or ↑ | R2 (RT), by how far it’s squeezed | Automatic on touch |
 | Brake, then reverse | S or ↓ | L2 (LT), by how far it’s squeezed | Brake button |

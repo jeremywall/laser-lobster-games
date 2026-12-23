@@ -1,6 +1,5 @@
-import { fromSlab, inPond, onSlab, SPOTS } from './history.ts';
+import { fromSlab, inPond, onSlab } from './history.ts';
 import type { Ground } from './history.ts';
-import { center, cutPoint, cutProgress, locate, locateCut } from './track.ts';
 import {
   BAG_SLOW, BIG_BOOST, BOOST_GAS, BOOST_SPEED, BRAKE, BUMP_BOUNCE, BUMP_MIN, BUMP_SHOVE, COAST, CUT_HALF, DRIFT_BEND, DRIFT_BIG, DRIFT_KEEP,
   DRIFT_SMALL, DRIFT_SPEED, DRIFT_STEER, DRIFT_TOP, DRIFT_TURN, EDGE, GAS, HALF_WIDTH, KNOCK_FADE, KNOCK_MAX, MOWER_RADIUS, OVER_SPEED,
@@ -113,39 +112,40 @@ export function stepMower(b: Body, drive: Drive, ground: Ground, dt: number, nea
   b.kz *= fade;
   if (Math.hypot(b.kx, b.kz) < 0.05) b.kx = b.kz = 0;
 
-  const wet = inPond(b.x, b.z);
+  const wet = inPond(ground.course, b.x, b.z);
   if (wet && b.hover <= 0) b.speed *= Math.exp(-9 * dt);
   // It never runs out over the water.
   if (b.hover > 0) b.hover = Math.max(wet ? 0.05 : 0, b.hover - dt);
   if (!hurt) for (const strip of ground.strips) if (fromSlab(strip, b.x, b.z) === 0) b.boost = Math.max(b.boost, STRIP_BOOST);
-  for (const wall of ground.walls) hitWall(b, wall, dt);
+  for (const wall of ground.walls) hitWall(b, wall, ground.course.spots[wall.spot]!.side, dt);
   return stayOn(b, ground, near, dt);
 }
 
 /** Keeps a mower on the track, or in the shortcut when it's open. Returns how far round it is. */
 export function stayOn(b: Body, ground: Ground, near: number, dt: number): number {
-  const at = locate(b.x, b.z, near);
+  const { track } = ground.course;
+  const at = track.locate(b.x, b.z, near);
   const over = Math.abs(at.side) - (HALF_WIDTH - EDGE);
   if (over <= 0) return at.s;
   if (ground.open) {
-    const cut = locateCut(b.x, b.z);
-    const s = Math.abs(at.side) <= HALF_WIDTH ? at.s : cutProgress(cut.d);
+    const cut = track.locateCut(b.x, b.z);
+    const s = Math.abs(at.side) <= HALF_WIDTH ? at.s : track.cutProgress(cut.d);
     const cutOver = Math.abs(cut.side) - (CUT_HALF - EDGE);
     if (cutOver <= 0) return s;
     if (cutOver < over) {
-      const c = cutPoint(cut.d);
+      const c = track.cutPoint(cut.d);
       push(b, -Math.cos(c.yaw) * Math.sign(cut.side), Math.sin(c.yaw) * Math.sign(cut.side), cutOver, Math.sin(c.yaw), Math.cos(c.yaw), dt);
       return s;
     }
   }
-  const c = center(at.s);
+  const c = track.center(at.s);
   const out = Math.sign(at.side);
   push(b, c.rx * out, c.rz * out, over, Math.sin(c.yaw), Math.cos(c.yaw), dt);
   return at.s;
 }
 
-/** A grown hedge across part of the track. */
-function hitWall(b: Body, wall: Ground['walls'][number], dt: number): void {
+/** A grown hedge across part of the track, on the right if `side` is over 0. */
+function hitWall(b: Body, wall: Ground['walls'][number], side: number, dt: number): void {
   const { along, across } = onSlab(wall, b.x, b.z);
   const fx = Math.sin(wall.yaw);
   const fz = Math.cos(wall.yaw);
@@ -159,7 +159,7 @@ function hitWall(b: Body, wall: Ground['walls'][number], dt: number): void {
   const nc = d > 0 ? dc / d : 0;
   const over = d > 0 ? MOWER_RADIUS - d : wall.long - Math.abs(along) + MOWER_RADIUS;
   // Slide toward the end that isn't at the edge of the track.
-  const open = -Math.sign(SPOTS[wall.spot]!.side);
+  const open = -Math.sign(side);
   push(b, -(na * fx - nc * fz), -(na * fz + nc * fx), over, -fz * open, fx * open, dt);
 }
 

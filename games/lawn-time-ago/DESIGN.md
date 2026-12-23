@@ -1,11 +1,11 @@
 # Lawn Time Ago
 
-Suburban dads race through history on time-traveling ride-on lawn mowers. Each lap is a later age on the same track, and
+Suburban dads race through history on time-traveling lawn mowers. Each lap is a later age on the same track, and
 what gets mowed in one age changes the next: cut down a sapling in the dinosaur age, and there's no giant tree blocking the shortcut later.
 
 The plan is issue #410, built in three stages. Stage 1 (#418) was one track, three ages, driving, drifting, bumping, the grass,
-the time storm, and the sapling, flowers and hedges. **Stage 2** (#419) added bots, clippings, items, the Wild West and the far future, the dinosaur nest,
-the mystery weed, and three races in a game. Still to come: a second track, more mowers and dads, and music (stage 3).
+the time storm, and the sapling, flowers and hedges. Stage 2 (#419) added bots, clippings, items, the Wild West and the far future, the dinosaur nest,
+the mystery weed, and three races in a game. Stage 3 (#420) added a second track, mowers and dads to pick from, music, awards and the history book.
 
 1 to 8 players, with the lobby's bots to fill in. In the game browser it's tagged Racing and Action (`src/manifest.ts`).
 It's 3D, drawn with three.js, with the camera behind you. The driving, bumping, controller code and server loop started as copies of
@@ -21,12 +21,16 @@ top while playing.
 One race of five laps, about 4 minutes. Each lap is one age: **Dinosaurs**, **Castles**, the **Wild West**, **Today**, then the **Far Future**.
 The host can pick one race (the default) or three, with the `races` option.
 
+Each race is on one of two tracks, **Maple Loop** or **Willow Bend**, picked at random. Three races are never all on the same one (`pickCourses` in `src/courses.ts`).
+Where test tools are on, the host can force one with the **Track** test option.
+
 | Phase | How long | What happens |
 |---|---|---|
+| `pick` | 10 s, before the first race only | Everyone picks a mower and a dad, with the camera round in front of them. |
 | `ready` | 4 s | Everyone sits on the grid, in pairs behind the line. The banner counts 3, 2, 1. |
 | `play` | About 40 s a lap | Everyone races. `clock` counts up from 0 in each age. |
 | `storm` | 4 s | When the leader finishes any lap but the last: the jump to the next age. Then back to `play`. |
-| `done` | 11 s, or 9 between races | Everyone's points, then the next race or back to the lobby. |
+| `done` | 18 s, or 15 between races | Everyone's points, the awards and the history book, then the next race or back to the lobby. |
 
 - **The last lap** ends normally. The race ends 20 seconds after the first person crosses, or as soon as everyone has. Anyone still driving is
   placed by how far they got. Once you've finished, your mower rolls on by itself, cuts nothing and can't be bumped.
@@ -43,13 +47,35 @@ The host can pick one race (the default) or three, with the `races` option.
 - **Each race starts over:** a new history, a full lawn, and nothing in anyone's bag or hands. Whoever came last starts at the front.
 - **If the winner leaves** while the points are up, it goes to the next best.
 
+### Awards
+
+Given out after every race (`src/awards.ts`), just for fun: they're worth no points.
+
+| Award | For |
+|---|---|
+| 🏆 **Best Kept Lawn** | The most grass cut |
+| 📜 **Ruined History** | The most spots mowed |
+| 😈 **Neighborhood Menace** | Getting other people the most, with items and clippings |
+| 🎯 **Trouble Magnet** | Being hit the most |
+| 🦆 **Pond Inspector** | The most falls in the pond |
+| 🧦 **Cleanest Socks** | The fewest hits, hard bumps and falls. Not given on your own. |
+
+Two people can share one. If more than two tie, or nobody did it, it isn't given.
+
+### The history book
+
+Beside the points, or on the next page where there's no room for both: every spot, age by age, with who mowed it (or "Nobody") and what came of it, such as "Dave mowed the sapling and
+saved the shortcut". Each race has its own.
+
 ### People leaving
 
 The race carries on, even for one person. Their mower goes, and what they mowed stays mowed. If the leader leaves, whoever's next is the leader.
 
 ## Changing history
 
-Twelve spots can be mowed, each with a sign over it showing what it becomes if nobody does (such as 🌱→🌳). There's one history, shared by everyone.
+Each track has twelve spots that can be mowed, each with a sign over it showing what it becomes if nobody does (such as 🌱→🌳). There's one history, shared by everyone.
+
+On **Maple Loop:**
 
 | Spot | Age | Where | Mowed | Left alone |
 |---|---|---|---|---|
@@ -66,21 +92,38 @@ Twelve spots can be mowed, each with a sign over it showing what it becomes if n
 | **The petunias** | Today | On the right, just after the start | Plain grass | A boost strip |
 | **The privet hedge** | Today | Across the inside of the fourth bend, before the castle hedge | A gap that stays open | A wall |
 
+On **Willow Bend**, where the same kinds of spot do the same things:
+
+| Spot | Kind | Age | Where |
+|---|---|---|---|
+| **The acorn sprout** | Sapling | Dinosaurs | Just inside the shortcut, on the left |
+| **The buttercups** | Flowers | Dinosaurs | On the right, soon after the start |
+| **The palm hedge** | Hedge | Dinosaurs | Across the inside of the first bend |
+| **The giant nest** | Nest | Dinosaurs | On the left, well before the shortcut |
+| **The odd little weed** | Weed | Dinosaurs | On the right, on the way down to the last bend |
+| **The holly hedge** | Hedge | Castles | Across the inside of the top left bend |
+| **The lilies** | Flowers | Castles | On the left, just past where the shortcut comes out |
+| **The royal hedge** | Hedge | Castles | Across the inside of the middle bend |
+| **The prickly pear hedge** | Hedge | Wild West | Across the inside of the dip, just before the pond |
+| **The poppies** | Flowers | Wild West | On the right, in the bend the shortcut misses out |
+| **The marigolds** | Flowers | Today | On the left, on the way into the dip |
+| **The lilac hedge** | Hedge | Today | Across the inside of the last bend |
+
 - **Mowing one** is just driving over it. Whoever does it first gets the credit, and everyone sees who it was straight away.
 - **Only in its own age:** after that it's whatever it became, for the rest of the race.
 - **There's one sapling,** because there's one shortcut, and once that's saved it stays open. Every later age but the last has new flowers and a new hedge.
-- **Going round:** every spot can be passed without mowing it. The sapling leaves room on its left.
+- **Going round:** every spot can be passed without mowing it. The sapling leaves room beside it.
 - **A hedge** costs you 45% of your speed as you go through it. Once it's gone, the inside line's open to everybody.
 - **A wall** covers a little over half of the track, on the inside of a bend, and the rest is always open. It has a striped post at the end you go round.
 - **A blocked shortcut** is closed at both ends, so nobody can drive into a dead end.
 - **A boost strip** gives you 0.9 s of boost, from when you leave it. It's 5.2 wide the age after its flowers, then 7.2, 9.2 and 11.2.
 - **What comes out of the nest** (`src/wild.ts`) is a herd of three little dinosaurs in the castle age, a dragon in the Wild West, and a chicken farm (a hen house on wheels and four chickens) today.
   In the far future it's still the chicken farm, with space helmets. They wander from side to side of the track, there and back in 17 s, so you can see from far off which way to go. At least 8 of the track's 28 is always clear.
-- **The mystery weed** stands just off the track, watching you go by, and only matters in the far future. Then three vines sway over the left side, never more than half of the track.
+- **The mystery weed** stands just off the track, watching you go by, and only matters in the far future. Then three vines sway over its side, never more than half of the track.
 - **Hitting any of them** counts as a hit (see below), and then you go through: nothing alive ever blocks the way.
 
-**Every combination works.** `test/history.test.ts` drives every different track in every age, with and without the shortcut where it's open: 4,096 of them in the far future.
-It also drives all 4,096 with someone who only holds go and never steers.
+**Every combination works.** `test/history.test.ts` drives every different version of both tracks in every age, with and without the shortcut where it's open: 4,096 of each in the far future.
+It also drives all of those with someone who only holds go and never steers.
 
 ## The time storm
 
@@ -90,11 +133,13 @@ did it ("Dave mowed the sapling: the shortcut stays open"), and what the nest, t
 
 ## Rules
 
-### The track
+### The tracks
 
-- **One closed loop** (`src/track.ts`), about 1230 long and 28 wide, all of it lawn, lined with mossy rocks, a castle wall or a picket fence. It's the same in every age.
-- **The shortcut** leaves the loop on the right after the first bend and cuts off the top of the second. It's 13 wide and saves about 100, or 3 seconds.
-- **The pond** is on the outside of the first bend, right where a shove would put you. Falling in takes 2 seconds, and then you're back on the track, at or just behind where
+- **Each is one closed loop,** 28 wide, all of it lawn, lined with mossy rocks, a castle wall, a rail fence, a picket fence or lights. It's the same shape in every age.
+- **Maple Loop** is about 1230 long, with mostly right-hand bends. The pond is on the outside of the first bend, and the shortcut is on the right straight after it.
+- **Willow Bend** is about 1185 long, shaped like an M and driven the other way round, with mostly left-hand bends. The pond is on the right, on the way out of the dip at the top. The shortcut is on the left, over halfway round.
+- **The shortcuts** cut the end off a bend. They're 13 wide and save about 100, or 3 seconds.
+- **The ponds** are where a shove would put you. Falling in takes 2 seconds, and then you're back on the track, at or just behind where
   you left it.
 - **Laps and places** go by how far round you've got since the start of the age. Every place on the track, the shortcut included, counts as one distance round the loop, so driving
   backward takes off just what it put on, and going in and out of the shortcut gains nothing. The banner says "Wrong way!" if you face the wrong way.
@@ -151,6 +196,7 @@ Five rows of three pick-ups cross the track. Each age has its own item, and a pi
 
 They fill in up to 8, use the same controls as everyone else and follow the same rules.
 
+- **Both tracks** are about as hard: the leader takes 41 to 42 s a lap on either, and a beginner comes about 4th or 5th.
 - **Lanes:** a few times a second, a bot scores 13 lanes ahead of it by what's in the way (walls, the pond, wanderers, vines, things people left, slower mowers), what's worth having (boost strips, pick-ups), and where the
   grass is fresh. Some care more about grass than others.
 - **Skill** goes from 0 to 1 and is spread evenly over the bots in a game. A better one keeps closer to top speed (71% to 95% of it), takes a tighter line, sees trouble sooner and takes the shortcut more often. The better two thirds drift.
@@ -164,6 +210,7 @@ They fill in up to 8, use the same controls as everyone else and follow the same
 
 The game's details panel on the site lists these too, from `controls` in `src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
 
+- **Before the first race,** F (or □/X) picks the next mower and E (or ○/B) the next dad. They can be tapped or clicked too.
 - **Keyboard:** A and D or left and right steer, W or up goes, S or down brakes and then reverses. Hold Space to drift. F or a click sprays clippings, and E uses your item.
 - **Touch:** dragging on the left half is a thumb joystick that steers, side to side. Going is automatic. There's a big Drift button and a Brake button, bottom right, with the 🌿 and item buttons above them. Drift and Brake show once you touch the screen and
   go when you use a key or a controller.
@@ -174,28 +221,39 @@ The game's details panel on the site lists these too, from `controls` in `src/ma
 ## Screen
 
 - **Top left:** your place, the age and lap, and your grass.
-- **Top right:** a small map with everyone's dot, the pond, and an icon for every spot: what it is now (🌱 🌼 🌿 🥚 ☘️), or what it became (🌳 ⚡ 🧱, whatever came out of the nest, and 👾). Spots that were mowed are gone.
+- **Before the first race:** the mowers and dads to pick from, along the bottom, with yours in front of you.
+- **Top right:** a small map, with the track's name under it, everyone's dot, the pond, and an icon for every spot: what it is now (🌱 🌼 🌿 🥚 ☘️), or what it became (🌳 ⚡ 🧱, whatever came out of the nest, and 👾). Spots that were mowed are gone.
 - **Bottom right:** your bag, filling up round the 🌿, and your item, with a gold ring if it's a golden one. Each shows its key or button, except on touch, and can be clicked or tapped.
 - **Names** over everyone else, the same size however far away they are, up to a point. They fade out up close.
 - **In the middle:** the countdown, "Splash!", "Hurry! 12" and your place once you've finished. A note says who mowed what as it happens.
 - **Clippings** cover about a third of the screen in clumps for a second, under the words and the map.
-- **At the end** of each race: a table of places, grass and points.
+- **At the end** of each race: a table of places, grass and points, with the awards under it, and the history book. They're side by side where the game has at least 1000 by 540 pixels.
+  Anywhere smaller, it turns from the points to the book by itself after 42% of the time, and a button turns it either way.
 - The game doesn't show who's talking itself, so in voice chat the site's top bar lists them.
 
 ## Looks
 
 Bright and cartoony, with no assets: everything's made of simple shapes and painted canvases.
 
-- **The dads** (`src/dad.ts`) wear a polo shirt, khaki shorts, white socks pulled right up, sandals and a visor, with a mustache and sunglasses. The mower, visor and shirt are their player's color. Skin and hair vary.
-  Everyone's on the same ride-on mower, with a humming time machine taped to the back. You can see what they're holding over their shoulder.
+- **The mowers** (`src/dad.ts`, listed in `src/garage.ts`): a **ride-on**; a **push mower**, with a little trailer for him to stand on; a **robot**, with a lawn chair on top; and a **goat on wheels**. They all drive exactly the
+  same and are the same size to bump into. Each is in its player's color, with a humming time machine taped to the back.
+- **The dads:** a **visor** with a polo shirt and sunglasses; a **straw hat** with a flowery shirt; a **bathrobe**, with bed hair and a coffee; and **too much sunscreen**, with the bottle. All of them wear white socks pulled right up, and sandals.
+  Skin and hair vary by player. You can see what they're holding over their shoulder.
+- **Picking:** everyone starts out different, or as what they picked last time on that device (`localStorage`). It's kept for all three races. Bots keep what they start with.
+- **Each age adds its own touch** to everybody: a caveman's club, a spotted fur and a bone in the hair; a knight's helmet with a plume, and shoulder plates; a cowboy hat, a neckerchief and a sheriff's star; an apron and
+  a spatula; and a space bubble with a jet pack. The helmet and the cowboy hat go on instead of their own hat.
 - **The ages** (`src/scenery.ts`) each have their own sky, haze, grass, edging and scenery: a volcano, long-necks and T. rexes among tree ferns; castles, tents and a windmill; cactuses, mesas
   and a main street; streets of houses with gnomes, barbecues and flamingos; and glowing trees, towers, flying saucers and the same gnomes. Someone from each age is having a dip in the pond.
-- **People who ask for less motion** (`prefers-reduced-motion`) get no spinning, camera shake or swaying grass.
+- **The big things** (dinosaurs, castles, houses) were placed by hand round Maple Loop. On any other track, each moves to the nearest place with room for it and turns to face the track (`settle` in `src/scenery.ts`).
+- **People who ask for less motion** (`prefers-reduced-motion`) get no spinning, camera shake, camera swing or swaying grass.
 
 ## Sounds
 
 Made with the SDK's synth and a few oscillators (`src/sounds.ts`, chosen by `src/cues.ts`): a mower engine that follows your speed and whines in a drift, a hiss while you're cutting fresh grass,
-bumps, a splash (a quieter one for other people's), a snip when you mow a spot, a ping for each level of drift boost, a whoosh for the boost, the time storm, coming out of it, each item, spraying, being hit and hitting someone, the countdown, a finish jingle and a win or lose tune. No music yet.
+bumps, a splash (a quieter one for other people's), a snip when you mow a spot, a ping for each level of drift boost, a whoosh for the boost, the time storm, coming out of it, each item, spraying, being hit and hitting someone, picking a mower or a dad, turning to the history book, the countdown, a finish jingle and a win or lose tune.
+
+**Music** (`src/music.ts`): one proud tune, our own, eight bars long and in C. Each age plays it its own way: bone horns, logs and stomping; a harpsichord and a recorder over a drone; a whistling cowboy with a banjo and hooves; a garage band; and
+robots with an echo. It changes over in the storm without missing a beat. The last lap, which is always the far future, is 24% faster. It stops for the results.
 
 ## Tuning
 
@@ -203,7 +261,9 @@ Nearly all of it is in `src/tuning.ts`. Distances are in units (a mower is about
 
 | Setting | Value |
 |---|---|
-| `READY_SECONDS` / `STORM_SECONDS` / `SWEEP_SECONDS` / `DONE_SECONDS` | 4 / 4 (of which the whirlwind takes 1) / 11 s, and `BREAK_SECONDS` 9 between races |
+| `PICK_SECONDS` / `READY_SECONDS` | 10 / 4 s |
+| `STORM_SECONDS` / `SWEEP_SECONDS` | 4 s, of which the whirlwind takes 1 |
+| `DONE_SECONDS` / `BREAK_SECONDS` / `BOARD_SHARE` | 18 / 15 s between races / 0.42 of that on the points before the book |
 | `RELEASE_GAP` / `RELEASE_SPEED` | 0.5 s apart / at 20 |
 | `LAST_CHANCE_SECONDS` / `MAX_AGE_SECONDS` | 20 / 180 s |
 | `PLACE_POINTS` / `GRASS_POINTS` | 10, 8, 6, 5, 4, 3, 2, 1 / 4, 2, 1 |
@@ -236,7 +296,7 @@ Nearly all of it is in `src/tuning.ts`. Distances are in units (a mower is about
 | `PUDDLE_EVERY` / `PUDDLE_AHEAD` / `PUDDLE_RADIUS` / `PUDDLE_SECONDS` | 0.3 s / 15 / 2.6 / 2.5 s |
 | `HOVER_SECONDS` | 1.5 s |
 
-The spots, where they are and what they become are one list: `SPOTS` and `KINDS` in `src/history.ts`. What the nest and the weed turn into is `WANDERERS` and `WEEDS` there, and how they move is `src/wild.ts`. The items and where the pick-ups are is `src/items.ts`. How the bots play is at the top of `src/bot.ts`. The track's shape is `POINTS` and `CUT_POINTS` in `src/track.ts`. How fast steering eases is in
+The tracks, with their shapes, spots, ponds and pick-ups, are one list: `COURSES` in `src/courses.ts`. What each kind of spot becomes is `KINDS` in `src/history.ts`. What the nest and the weed turn into is `WANDERERS` and `WEEDS` there, and how they move is `src/wild.ts`. The items are in `src/items.ts`. How the bots play is at the top of `src/bot.ts`. How fast the music goes and how loud it is are at the top of `src/music.ts`. How fast steering eases is in
 `src/controls.ts`, dead zones are in `src/gamepad.ts`, and how the camera and mowers move on screen is at the top of `src/client.ts`.
 
 ## How it's built
@@ -244,11 +304,13 @@ The spots, where they are and what they become are one list: `SPOTS` and `KINDS`
 ### Server
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly. The track, history, lawn and driving (`track.ts`, `history.ts`, `lawn.ts`, `physics.ts`) are shared with the browser.
-- **The ground:** `groundFor(age, history)` works out the track for an age from what was mowed: whether the shortcut's open, the walls, the boost strips, and how old the nest and the weed are. Both sides work it out for themselves, so only who mowed what is sent.
+- **Tracks:** a `Track` (`track.ts`) is a shape, and everything about places on it. A `Course` (`courses.ts`) is a track with its spots, pond and pick-ups. The state says which one the race is on by its number in `COURSES`.
+  To add one, add it to `COURSES` and to the Track test option: the tests go through every track there is.
+- **The ground:** `groundFor(course, age, history)` works out the track for an age from what was mowed: whether the shortcut's open, the walls, the boost strips, and how old the nest and the weed are. Both sides work it out for themselves, so only who mowed what is sent.
 - **Ticks:** one every 50 ms, kept on the clock by `Pace` from the game SDK. Each state is stamped with `at`, the time it was due. People take turns at being moved first, so nobody always wins a square two reached at once.
 - **What's alive** (`wild.ts`) is worked out from the time since the age began, so nothing about it is sent either. Browsers draw it at the moment their own mower is drawn at, which is a bit ahead of the server, so what you dodge on screen you dodge.
-- **Actions:** `{ drive: [steer, gas, drift], n }`, `{ press: 'spray' | 'item' }`, and `{ lawn }`, see below.
-- **Only new squares are sent.** The lawn is a grid of 229 by 198 squares, and the server keeps a list of them in the order they were cut. Each state has the ones cut since the last state that player was sent, three characters each. That's under 120 characters with two people cutting, in a state of
+- **Actions:** `{ outfit: [mower, dad] }`, which counts until the first race starts, `{ drive: [steer, gas, drift], n }`, `{ press: 'spray' | 'item' }`, and `{ lawn }`, see below.
+- **Only new squares are sent.** The lawn is a grid of 238 by 198 squares, big enough for either track, and the server keeps a list of them in the order they were cut. Each state has the ones cut since the last state that player was sent, three characters each. That's under 120 characters with two people cutting, in a state of
   about 3 KB with eight. A browser that finds it's missed some, such as after opening the page again, says how many it has (`{ lawn: 0 }`) and gets the rest in one go: under 60 KB for a whole lawn.
 - **Each race** starts with `lineUp`, which puts everything back to the beginning but the points.
 - **`driver.ts`** is a simple driver that goes round whatever's in the way. Mowers that have finished use it, and so do the tests.
@@ -259,6 +321,7 @@ The spots, where they are and what they become are one list: `SPOTS` and `KINDS`
 - **Your own stripe** is cut straight away too. If the server never agrees, the grass stands up again after 1.5 s. Other people's appears when they're drawn cutting it.
 - **Other mowers** are drawn 100 ms in the past, gliding between states spaced by their `at` stamps, not by when they arrive. On a bumpy connection that grows, up to 350 ms.
 - **The grass** (`grass.ts`) costs the same however much is cut. Two small pictures, a pixel for each square, say what's lawn and who cut it. The ground's shader paints stripes from them, and the blades of long grass, which are one draw and always around the camera, look themselves up in the same pictures to know whether to stand up.
+- **The mowers and dads** are made again for each age, as one shape each, while the storm covers the screen. One takes 2 or 3 ms, and is 4,000 to 9,000 triangles.
 - **The next age** (`world.ts`) is built while the storm covers the screen, so there's no stutter in the race.
 - **Draws:** about 40 to 70 a frame with 8 players. What lines the track, each kind of scenery, the pick-ups, everything people leave on the track (`things.ts`) by kind, and all the flying bits (`bits.ts`) are one draw each. Item models (`kit.ts`) are made once and shared. A frame's script takes about 2 ms.
 - **The land** past the track is in many pieces and pushed back a little. As two huge triangles, rounding put it in front of the lawn for a frame now and then.
@@ -267,14 +330,14 @@ The spots, where they are and what they become are one list: `SPOTS` and `KINDS`
 
 ### Tests
 
-`history.test.ts` (each spot, every combination), `wild.test.ts` (the wanderers and vines, and room to get past), `items.test.ts` (each item, clippings, being hit and being safe after),
+`history.test.ts` (each spot, every combination) and `wild.test.ts` (the wanderers and vines, and room to get past), both on every track, `courses.test.ts` (picking tracks, and their shapes), `awards.test.ts`, `music.test.ts` (the same tune in every age, and faster on the last lap), `items.test.ts` (each item, clippings, being hit and being safe after),
 `bot.test.ts` (bots finishing races, and how hard they are), `lawn.test.ts` (grass), `match.test.ts` (the storm, laps, the finish, points, three races, the pond, bumps, drifting, leaving), `self.test.ts` (the browser and the server agreeing), `words.test.ts` (what the screen says and what you hear),
 `gamepad.test.ts` and `server.test.ts`.
 
 ## Known issues
 
-- **Not play-tested yet** by people. The speeds, the drift, how hard bumps are, how much each spot matters, how strong each item is and how good the bots are are first guesses, checked only against pretend drivers.
-- **Nobody has listened to the sounds,** and controllers have tests but haven't been tried with a real one.
+- **Not play-tested yet** by people, on either track. The speeds, the drift, how hard bumps are, how much each spot matters, how strong each item is and how good the bots are are first guesses, checked only against pretend drivers.
+- **Nobody has listened to the sounds or the music.** The music's loudness was measured, not heard. Also, controllers have tests but haven't been tried with a real one.
 - **Not tried on a real phone,** only at phone sizes in a browser on a computer without a graphics card, which can't show the real frame rate.
 - **The grass bonus** is worth less than a place or two, so it may not tempt people off the racing line. Watch for that on beta.
 - **Red players' stripes** look yellow, because red on green does.

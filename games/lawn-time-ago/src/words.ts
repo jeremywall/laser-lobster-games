@@ -1,4 +1,7 @@
-import { changes, SPOTS } from './history.ts';
+import { AWARDS } from './awards.ts';
+import type { Award } from './awards.ts';
+import type { Course } from './courses.ts';
+import { AGES, changes, iconFor, KINDS, LAST_AGE } from './history.ts';
 import type { History } from './history.ts';
 import type { Harm } from './items.ts';
 import type { MowerView, Result, State } from './shared.ts';
@@ -8,12 +11,41 @@ import type { MowerView, Result, State } from './shared.ts';
 export const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 
 /** What changed, for the storm: "Dave mowed the sapling: the shortcut stays open". */
-export function changeLines(age: number, history: History, nameOf: (id: string) => string): { icon: string; who: string; text: string }[] {
-  return changes(age, history).map(({ spot, icon, by, text }) => {
+export function changeLines(course: Course, age: number, history: History, nameOf: (id: string) => string): { icon: string; who: string; text: string }[] {
+  return changes(course, age, history).map(({ spot, icon, by, text }) => {
     if (spot === null) return { icon, who: 'The flowers nobody mowed', text };
-    const { name, age: from } = SPOTS[spot]!;
+    const { name, age: from } = course.spots[spot]!;
     if (from < age) return { icon, who: `Nobody ever mowed ${name}`, text };
     return { icon, who: `${by ? nameOf(by) : 'Nobody'} mowed ${name}`, text };
+  });
+}
+
+export interface Chapter {
+  icon: string;
+  title: string;
+  /** As in "Dave mowed the sapling" and ", so there was…". */
+  lines: { icon: string; who: string; spot: string; tale: string }[];
+}
+
+/** The history book: what happened to every spot, age by age, and whose fault it was. */
+export function historyBook(course: Course, history: History, nameOf: (id: string) => string): Chapter[] {
+  return AGES.slice(0, LAST_AGE).map(({ icon, name }, age) => ({
+    icon,
+    title: name,
+    lines: course.spots.flatMap((spot, i) => {
+      if (spot.age !== age) return [];
+      const by = history[i];
+      const { icon: became, tale } = KINDS[spot.kind][by ? 'mowed' : 'left'];
+      return [{ icon: iconFor(course, i, LAST_AGE, history) ?? became, who: by ? nameOf(by) : 'Nobody', spot: spot.name, tale }];
+    }),
+  }));
+}
+
+/** The awards, as "🏆 Best Kept Lawn", who got it, and what for. */
+export function awardLines(awards: readonly Award[], nameOf: (id: string) => string): { icon: string; name: string; who: string; why: string }[] {
+  return awards.map(({ kind, ids, n }) => {
+    const { icon, name, why } = AWARDS[kind];
+    return { icon, name, who: ids.map(nameOf).join(' and '), why: why(n) };
   });
 }
 

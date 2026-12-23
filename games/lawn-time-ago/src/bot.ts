@@ -1,13 +1,12 @@
 import { autoDrive, steerTo } from './driver.ts';
-import { clearLane, POND, SPOTS } from './history.ts';
-import { PICKUPS } from './items.ts';
+import { clearLane } from './history.ts';
 import { cellAt } from './lawn.ts';
 import { fromMower, racing } from './match.ts';
 import type { Match, Mower } from './match.ts';
 import { angleTo, chargeLevel, clamp } from './physics.ts';
-import { center, CUT, gap, locate, pointAt } from './track.ts';
+import type { Track } from './track.ts';
 import { DRIFT_BEND, DRIFT_SPEED, DRIFT_TURN, HALF_WIDTH, TOP_SPEED, WALL_THICK } from './tuning.ts';
-import { animalSpan, NEST, vines, WEED } from './wild.ts';
+import { animalSpan, vines } from './wild.ts';
 
 /**
  * A computer player. It uses the same controls as everyone else and plays by the same rules.
@@ -99,7 +98,7 @@ export class Bot {
     if (this.race !== match.race) {
       this.race = match.race;
       this.age = -1;
-      this.mows = new Set(SPOTS.flatMap((spot, i) => (this.random() < 1 - (1 - MOWS[spot.kind]) ** (1 / this.pack) ? [i] : [])));
+      this.mows = new Set(match.course.spots.flatMap((spot, i) => (this.random() < 1 - (1 - MOWS[spot.kind]) ** (1 / this.pack) ? [i] : [])));
     }
     if (this.age === match.age) return;
     this.age = match.age;
@@ -108,17 +107,18 @@ export class Bot {
 
   private drive(match: Match, m: Mower): void {
     const { ground, history } = match;
+    const { track } = match.course;
     const wander = Math.sin(match.clock * 1.7 + this.wobble) * 0.16 * (1 - this.skill);
     const gas = m.boost <= 0 && m.speed > TOP_SPEED * (SLOWEST + (FASTEST - SLOWEST) * this.skill ** 2.3) ? 0 : 1;
-    if (this.cuts && ground.open && gap(m.s, CUT.s0) < 34 && gap(m.s, CUT.s1) > 4) {
+    if (this.cuts && ground.open && track.gap(m.s, track.cut.s0) < 34 && track.gap(m.s, track.cut.s1) > 4) {
       const { steer, gas: slow } = autoDrive(m, m.s, ground, history, { cut: true, mow: this.mows });
       match.steer(this.id, steer + wander, Math.min(gas, slow), false, ++this.n);
       return;
     }
-    const goal = pointAt(m.s + 9 + Math.max(8, m.speed) * 0.4, this.lane);
+    const goal = track.pointAt(m.s + 9 + Math.max(8, m.speed) * 0.4, this.lane);
     // Positive is to the left.
     const off = angleTo(m.yaw, Math.atan2(goal.x - m.x, goal.z - m.z));
-    const bend = this.bend(m.s, 40);
+    const bend = this.bend(track, m.s, 40);
     if (m.drift !== 0) {
       // Right when it slides right: hold the slide on the line, and let go once it's pointing past it.
       const need = -off * m.drift * 2.6;
@@ -132,60 +132,61 @@ export class Bot {
   }
 
   /** How far the track turns over the next bit, in radians. Positive is left. */
-  private bend(s: number, over: number): number {
-    return angleTo(center(s + 4).yaw, center(s + 4 + over).yaw);
+  private bend(track: Track, s: number, over: number): number {
+    return angleTo(track.center(s + 4).yaw, track.center(s + 4 + over).yaw);
   }
 
   /** The best lane for the next second or two. */
   private pickLane(match: Match, m: Mower): number {
     const { ground, history, clock } = match;
+    const { spots, track, pond, pickups, nest, weed } = match.course;
     const { s } = m;
     const speed = Math.max(12, m.speed);
     const sight = 26 + this.skill * 26;
     // Things that make lanes better or worse: from one side to the other, and by how much.
     const marks: [from: number, to: number, cost: number][] = [];
     const near = (at: number, sight: number, past = 4) => {
-      const away = gap(s, at);
+      const away = track.gap(s, at);
       return away > -past && away < sight;
     };
 
     for (const wall of ground.walls) {
-      const { side, wide, s: at } = SPOTS[wall.spot]!;
+      const { side, wide, s: at } = spots[wall.spot]!;
       if (near(at, 52, WALL_THICK + 2)) marks.push([side - wide - 2.4, side + wide + 2.4, 900]);
     }
     for (const strip of ground.strips) {
-      const { side, s: at } = SPOTS[strip.spot]!;
+      const { side, s: at } = spots[strip.spot]!;
       if (near(at, 40, 0)) marks.push([side - strip.wide, side + strip.wide, -14 - this.skill * 14]);
     }
-    SPOTS.forEach((spot, i) => {
+    spots.forEach((spot, i) => {
       if (spot.kind === 'sapling' || spot.age !== ground.age || history[i] || !near(spot.s, 46)) return;
       marks.push([spot.side - spot.wide - 2.6, spot.side + spot.wide + 2.6, this.mows.has(i) ? -45 : 120]);
     });
-    if (near(POND.s, 45, 14) && m.hover <= 0) marks.push([-HALF_WIDTH, -1.5, 400]);
-    if (near(SPOTS[NEST]!.s, sight, 3)) {
-      const span = animalSpan(ground, clock + Math.max(0, gap(s, SPOTS[NEST]!.s)) / speed);
+    if (near(pond.s, 45, 14) && m.hover <= 0) marks.push(pond.side < 0 ? [-HALF_WIDTH, -1.5, 400] : [1.5, HALF_WIDTH, 400]);
+    if (near(spots[nest]!.s, sight, 3)) {
+      const span = animalSpan(ground, clock + Math.max(0, track.gap(s, spots[nest]!.s)) / speed);
       if (span) marks.push([span[0] - 2.2, span[1] + 2.2, 300]);
     }
-    if (m.hover <= 0 && near(SPOTS[WEED]!.s, sight + 7, 9) && vines(ground, clock).length > 0) marks.push([-HALF_WIDTH, 2.5, 300]);
+    if (m.hover <= 0 && near(spots[weed]!.s, sight + 7, 9) && vines(ground, clock).length > 0) marks.push(spots[weed]!.side < 0 ? [-HALF_WIDTH, 2.5, 300] : [-2.5, HALF_WIDTH, 300]);
     for (const t of match.things) {
       if (t.by === this.id || Math.hypot(t.x - m.x, t.z - m.z) > sight * 0.7) continue;
-      const at = locate(t.x, t.z, s);
+      const at = track.locate(t.x, t.z, s);
       if (near(at.s, sight, 0)) marks.push([at.side - 3.4, at.side + 3.4, 20 + this.skill * 60]);
     }
     if (!m.held) {
-      PICKUPS.forEach((at, i) => {
+      pickups.forEach((at, i) => {
         if (match.pickups[i] === 0 && near(at.s, 42, 0)) marks.push([at.side - 1.8, at.side + 1.8, -26]);
       });
     }
     for (const o of match.mowers) {
       // Go round anyone slower.
       if (o === m || !racing(o) || o.speed > m.speed + 1 || !near(o.s, 15, -1)) continue;
-      const { side } = locate(o.x, o.z, o.s);
+      const { side } = track.locate(o.x, o.z, o.s);
       marks.push([side - 3.2, side + 3.2, 16]);
     }
 
     // The inside of the bend is shorter.
-    const inside = clamp(-this.bend(s, 60) * 9, -9, 9) * (0.35 + this.skill * 0.65);
+    const inside = clamp(-this.bend(track, s, 60) * 9, -9, 9) * (0.35 + this.skill * 0.65);
     const line = clamp(clearLane(ground, s) * 0.4 + inside + this.likes * (1.1 - this.skill), -11, 11);
     let best = this.lane;
     let least = Infinity;
@@ -194,7 +195,7 @@ export class Bot {
       for (const [from, to, much] of marks) if (lane > from && lane < to) cost += much;
       let fresh = 0;
       for (const d of [14, 20, 26]) {
-        const at = pointAt(s + d, lane);
+        const at = track.pointAt(s + d, lane);
         const cell = cellAt(at.x, at.z);
         if (cell >= 0 && match.lawn.cutBy[cell] === 0) fresh++;
       }
@@ -218,7 +219,7 @@ export class Bot {
   }
 
   private worthIt(match: Match, m: Mower): boolean {
-    const straight = Math.abs(this.bend(m.s, 40)) < 0.5;
+    const straight = Math.abs(this.bend(match.course.track, m.s, 40)) < 0.5;
     const inFront = (reach: number, wide: number) => match.mowers.some((o) => {
       if (o === m || !racing(o) || o.safe > 0) return false;
       const { ahead, right } = fromMower(m, o.x, o.z);

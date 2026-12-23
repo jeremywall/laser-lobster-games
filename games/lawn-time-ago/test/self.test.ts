@@ -1,21 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { noHistory, POND, SPOTS } from '../src/history.ts';
+import { noHistory } from '../src/history.ts';
 import { HURTS } from '../src/physics.ts';
 import type { Drive } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
 import type { MowerView } from '../src/shared.ts';
-import { DT, put, racing } from './help.ts';
+import { course, DT, put, racing } from './help.ts';
 
+const { track, pond, spots } = course;
 /**
  * Your own browser drives ahead of the server by `late` ticks each way. Runs both and says how
  * far the browser's mower ever is from where the server puts it for the same moment.
  */
 function together(seconds: number, late: number, driveAt: (t: number) => Drive, setUp: (match: ReturnType<typeof racing>) => void, age = 0) {
-  const match = racing(['a'], age, noHistory());
+  const match = racing(['a'], age, noHistory(course));
   setUp(match);
   const view = () => match.view('a').mowers[0]!;
-  const self = new Self(view(), match.mower('a')!.s);
+  const self = new Self(view(), track, match.mower('a')!.s);
   const wentTo: { x: number; z: number }[] = [];
   const toServer: Drive[] = [];
   const toBrowser: MowerView[] = [];
@@ -56,7 +57,7 @@ test('driving, drifting and boosting feel the same here as they turn out on the 
 });
 
 test('a boost strip works straight away too', () => {
-  const strip = SPOTS.find((p) => p.kind === 'flowers' && p.age === 0)!;
+  const strip = spots.find((p) => p.kind === 'flowers' && p.age === 0)!;
   const { worst, self } = together(1.2, 2, () => straight, (match) => put(match, 'a', strip.s - 16, strip.side, 28), 1);
   assert.ok(self.body.speed > 34, `${self.body.speed}`);
   assert.ok(worst < 1.5, `${worst} apart`);
@@ -82,8 +83,8 @@ test('being hit, which only the server knows about, is soon the same on both sid
 
 test('being put somewhere else is taken as it is', () => {
   const match = racing(['a']);
-  put(match, 'a', POND.s - 30);
-  const self = new Self(match.view('a').mowers[0]!, match.mower('a')!.s);
+  put(match, 'a', pond.s - 30);
+  const self = new Self(match.view('a').mowers[0]!, track, match.mower('a')!.s);
   for (let i = 1; i < 10; i++) self.step(straight, match.ground, DT, i * 50);
   put(match, 'a', 700);
   self.correct(match.view('a').mowers[0]!, 300);

@@ -41,9 +41,9 @@ export function thumbSteer(pixels: number): number {
 const PRESS_KEYS: Readonly<Record<string, Press>> = { KeyF: 'spray', KeyE: 'item' };
 const KEYS = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space'];
 
-/** `buttons` are held down, and `taps` each do something once when they're pressed. */
+/** `buttons` are held down, and `taps` each do something once when they're pressed. `anywhere` is a click on nothing in particular. */
 export function createControls(
-  area: HTMLElement, knob: HTMLElement, buttons: { drift: HTMLElement; brake: HTMLElement }, taps: Record<Press, HTMLElement>, onPress: (press: Press) => void,
+  area: HTMLElement, knob: HTMLElement, buttons: { drift: HTMLElement; brake: HTMLElement }, taps: Record<Press, HTMLElement>, onPress: (press: Press, anywhere?: boolean) => void,
 ): Controls {
   const held = new Set<string>();
   const pressed = new Set<string>();
@@ -86,7 +86,7 @@ export function createControls(
 
   function onPointerDown(e: PointerEvent) {
     if (e.pointerType === 'mouse') {
-      if (e.button === 0 && !(e.target as Element).closest('button')) onPress('spray');
+      if (e.button === 0 && !(e.target as Element).closest('button')) onPress('spray', true);
       return;
     }
     using = 'touch';

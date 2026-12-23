@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot, spreadSkills } from '../src/bot.ts';
+import { COURSES } from '../src/courses.ts';
 import { autoDrive } from '../src/driver.ts';
-import { LAST_AGE, SPOTS } from '../src/history.ts';
+import { LAST_AGE } from '../src/history.ts';
 import { Match } from '../src/match.ts';
 import { dice, DT } from './help.ts';
 
 interface Seen { drifts: number; used: Set<string>; sprays: number; hits: Set<string>; mowed: number[]; places: string[] }
 
 /** A whole race of `count` bots, with `drive` driving 'me' as well if there is one. */
-function race(count: number, seed: number, drive?: (match: Match) => void, races = 1): { match: Match; seen: Seen } {
+function race(count: number, seed: number, drive?: (match: Match) => void, picks = [seed % COURSES.length]): { match: Match; seen: Seen } {
   const random = dice(seed * 7919 + 13);
   for (let i = 0; i < 5; i++) random();
   const ids = [...(drive ? ['me'] : []), ...Array.from({ length: count }, (_, i) => `bot-${i}`)];
-  const match = new Match(ids, races);
+  const match = new Match(ids, picks);
   const skills = spreadSkills(count, random);
   const bots = skills.map((skill, i) => new Bot(`bot-${i}`, skill, count, random));
   const seen: Seen = { drifts: 0, used: new Set(), sprays: 0, hits: new Set(), mowed: [], places: [] };
@@ -57,13 +58,13 @@ test('bots change some of history and leave some, and not the same every time', 
   const all = Array.from({ length: 8 }, (_, seed) => race(7, seed + 20).seen.mowed);
   for (const mowed of all) {
     const count = mowed.reduce((a, b) => a + b);
-    assert.ok(count > 1 && count < SPOTS.length, `${count} mowed`);
+    assert.ok(count > 1 && count < COURSES[0]!.spots.length, `${count} mowed`);
   }
   assert.ok(new Set(all.map(String)).size > 5);
 });
 
 test('one bot is enough for a race, and three races is no trouble', () => {
-  const { match } = race(1, 3, undefined, 3);
+  const { match } = race(1, 3, undefined, [0, 1, 1]);
   assert.equal(match.race, 2);
   assert.deepEqual(match.winnerIds(), ['bot-0']);
 });

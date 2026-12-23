@@ -1,6 +1,4 @@
-import { SPOTS } from './history.ts';
 import type { Ground } from './history.ts';
-import { pointAt } from './track.ts';
 import { HALF_WIDTH, MOWER_RADIUS, VINE_REACH, VINE_STRETCH, VINE_SWING, VINE_THICK, WANDER_SECONDS, WANDER_SWING } from './tuning.ts';
 
 /**
@@ -8,9 +6,6 @@ import { HALF_WIDTH, MOWER_RADIUS, VINE_REACH, VINE_STRETCH, VINE_SWING, VINE_TH
  * weed's vines. Where they are depends only on the time since the age began, so browsers work it
  * out for themselves and nothing has to be sent.
  */
-
-export const NEST = SPOTS.findIndex((p) => p.kind === 'nest');
-export const WEED = SPOTS.findIndex((p) => p.kind === 'weed');
 
 export interface Animal {
   /** Which way they're all going: 1 is right, -1 left, and in between while they turn round. */
@@ -68,14 +63,15 @@ const VINES = [-7, 0, 7];
 /** The vines, once the weed's in charge: three, across a bit under half of the track. */
 export function vines(ground: Ground, clock: number): Vine[] {
   if (ground.weed < 4) return [];
-  const spot = SPOTS[WEED]!;
+  const { spots, track, weed } = ground.course;
+  const spot = spots[weed]!;
   const edge = Math.sign(spot.side) * HALF_WIDTH;
   return VINES.map((along, i) => {
     const swing = Math.sin(clock * 0.9 + i * 1.9) * VINE_SWING;
     const long = VINE_REACH + Math.sin(clock * 0.6 + i * 2.6) * VINE_STRETCH;
     const s = spot.s + along;
-    const from = pointAt(s, edge);
-    const tip = pointAt(s, edge - Math.sign(edge) * Math.cos(swing) * long);
+    const from = track.pointAt(s, edge);
+    const tip = track.pointAt(s, edge - Math.sign(edge) * Math.cos(swing) * long);
     const ahead = Math.sin(swing) * long;
     return { s, side: edge, swing, long, from, to: { x: tip.x + Math.sin(tip.yaw) * ahead, z: tip.z + Math.cos(tip.yaw) * ahead } };
   });
@@ -84,12 +80,13 @@ export function vines(ground: Ground, clock: number): Vine[] {
 /** Which of them a mower is touching, if any. */
 export function touching(ground: Ground, clock: number, x: number, z: number): 'animal' | 'vine' | null {
   if (ground.nest > 0) {
-    const spot = SPOTS[NEST]!;
-    const here = pointAt(spot.s, 0);
+    const { spots, track, nest } = ground.course;
+    const spot = spots[nest]!;
+    const here = track.pointAt(spot.s, 0);
     // Miles away most of the time.
     if (Math.hypot(x - here.x, z - here.z) < HALF_WIDTH * 2) {
       for (const a of animals(ground, clock)) {
-        const at = pointAt(spot.s + a.along, a.side);
+        const at = track.pointAt(spot.s + a.along, a.side);
         if (Math.hypot(x - at.x, z - at.z) < a.r + MOWER_RADIUS * 0.8) return 'animal';
       }
     }
