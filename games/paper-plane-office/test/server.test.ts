@@ -21,7 +21,7 @@ test('nonsense from a browser is ignored', () => {
   const before = JSON.stringify(view());
   for (const action of [
     null, undefined, 7, 'fly', [], {}, { fly: 'up' }, { fly: [1, 1] }, { fly: [NaN, 0, 0] }, { fly: [Infinity, 0, 0], n: 1 }, { fly: [1, 1, '1'] },
-    { fold: 'dart' }, { fold: -1 }, { fold: 4 }, { fold: 1.5 }, { fold: null },
+    { fold: 'dart' }, { fold: -1 }, { fold: 4 }, { fold: 1.5 }, { fold: null }, { throw: 1 }, { throw: 'true' }, { throw: true },
   ]) {
     g.onAction('a', action);
     g.onAction('nobody', action);
@@ -49,6 +49,17 @@ test('it runs on the clock and does what players ask', (t) => {
   assert.equal(view().planes.length, 1);
   tick(() => winners() !== null);
   assert.deepEqual(winners(), ['a']);
+});
+
+test('bots fly for anyone who is one, and nobody else', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { check, view } = start(undefined, [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f', isBot: true }]);
+  for (; now < (PICK_SECONDS + READY_SECONDS + 20) * 1000; now += 10) check();
+  const [a, b] = view().planes;
+  assert.ok(b!.far > 120, `${b!.far}`);
+  assert.ok(a!.far < b!.far && b!.seen === 0);
+  assert.equal(game.manifest.bots, true);
 });
 
 test('the host picks three races or five, and it is only on beta', () => {

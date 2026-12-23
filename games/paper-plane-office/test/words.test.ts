@@ -6,9 +6,9 @@ import type { PlaneView, Result, State } from '../src/shared.ts';
 import { bannerText, boardTitle, clockText, helpText, placeText, resultText, timeText, warningText } from '../src/words.ts';
 
 const plane = (id: string, more: Partial<PlaneView> = {}): PlaneView =>
-  ({ id, fold: 0, x: 0, y: 10, z: 0, yaw: 0, pitch: 0, speed: 14, vy: 0, wx: 0, wy: 0, wz: 0, stalled: false, flung: 0, gone: 0, cp: 0, far: 0, place: 0, out: null, total: 0, seen: 0, ...more });
+  ({ id, fold: 0, x: 0, y: 10, z: 0, yaw: 0, pitch: 0, speed: 14, vy: 0, wx: 0, wy: 0, wz: 0, stalled: false, flung: 0, crumple: 0, soggy: 0, heavy: 0, stuck: 0, safe: 0, holds: null, gone: 0, cp: 0, far: 0, place: 0, out: null, total: 0, seen: 0, ...more });
 const state = (more: Partial<State> = {}): State =>
-  ({ phase: 'race', at: 0, race: 0, races: 3, clock: 120, time: 30, last: false, planes: [plane('me'), plane('b')], news: [], results: null, ...more });
+  ({ phase: 'race', at: 0, race: 0, races: 3, clock: 120, time: 30, last: false, planes: [plane('me'), plane('b')], flips: [0, 0, 0, 0, 0, 0], shots: [], news: [], results: null, ...more });
 const result = (id: string, place: number, total: number, out: number | null = null, share = 0.5): Result => ({ id, place, total, races: [total], out, share });
 const nameOf = (id: string) => id.toUpperCase();
 

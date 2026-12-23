@@ -64,10 +64,10 @@ export function littleKid(random: () => number, easy: boolean): (b: Body) => Fly
   };
 }
 
-/** Flies one plane until it's got this far along, or it's on the floor, or time's up. */
-export function flyTo(b: Body, along: number, seconds: number, how: (b: Body) => Fly = pilot): { seconds: number; there: boolean; crashed: boolean } {
+/** Flies one plane until it's got this far along, or it's on the floor, or time's up. `flips` is which switches are flipped. */
+export function flyTo(b: Body, along: number, seconds: number, how: (b: Body) => Fly = pilot, flips = 0): { seconds: number; there: boolean; crashed: boolean } {
   for (let t = 0; t < seconds; t += DT) {
-    stepPlane(b, how(b), DT);
+    stepPlane(b, how(b), DT, flips);
     if (progressAt(b.x, b.y, b.z) >= along) return { seconds: t, there: true, crashed: false };
     if (b.fold !== BALL && b.y < FLOOR) return { seconds: t, there: false, crashed: true };
   }
