@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'Bonk Royale HD rebuilt on Babylon.js, with even fancier graphics. Best on a computer.',
   emoji: '💎',
   about:
-    'The same first-person battle royale as Bonk Royale, rebuilt on the Babylon.js engine for its best graphics yet: shiny materials, soft shadows in every corner, a sea that mirrors the island, a living sky, swaying trees, and film-like finishing. Ride in on a giant pigeon, jump off wherever you like with only a squeaky mallet, grab the best guns and gear you can find, float people away with a bubble gun, hide as a bush or a crate, crack open glowing loot boxes, and stay inside the shrinking zone. Reload, and look for ammo boxes when you\'re running low, or have the host pick endless ammo. Made for computers with a good graphics card; it may run slowly on laptops, phones and tablets.',
+    'The same first-person battle royale as Bonk Royale, rebuilt on the Babylon.js engine for its best graphics yet: shiny materials, soft shadows in every corner, a sea that mirrors the island, a living sky, swaying trees, and film-like finishing. Ride in on a giant pigeon, jump off wherever you like with only a squeaky mallet, grab the best guns and gear you can find, float people away with a bubble gun, hide as a bush or a crate, crack open glowing loot boxes, and stay inside the shrinking zone. Reload, and look for ammo boxes when you\'re running low, or have the host pick endless ammo. Play for yourself, or have the host pick pairs, two big teams, or everyone against the bots, and get your friends back up when they\'re knocked down. Made for computers with a good graphics card; it may run slowly on laptops, phones and tablets.',
   tags: ['Shooter', 'Action'],
   colors: ['#7df9ff', '#2b0b5e'],
   added: '2026-12-17',
@@ -205,6 +205,7 @@ export const manifest: GameManifest = {
     { action: 'Reload (with limited ammo; an empty gun does it by itself)', keys: 'R', pad: '□ (X), when you\'re not next to a loot box', touch: 'Touch: tap your ammo, by the Fire button' },
     { action: 'Use: open the loot box you\'re next to', keys: 'G (hold)', pad: '□ (X) (hold)', touch: 'Touch: Open button (hold; shows while you\'re next to one)' },
     { action: 'Hide: turn into the disguise you carry (stand still)', keys: 'T', pad: 'D-pad ↓', touch: 'Touch: Hide button (shows while you have a disguise)' },
+    { action: 'Get a teammate who\'s down back up (with teams)', keys: 'Stand beside them for 3 s', pad: 'Stand beside them for 3 s', touch: 'Stand beside them for 3 s' },
     { action: '1st or 3rd person view', keys: 'V', pad: '△ (Y)', touch: '"View" button, bottom left' },
     { action: 'Swap shoulders (3rd person)', keys: 'X' },
     { action: 'Easy controls on or off', touch: '"Easy controls" button, bottom left' },

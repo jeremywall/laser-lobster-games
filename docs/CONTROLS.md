@@ -142,6 +142,7 @@ push-to-talk is only the 🗣️ button in the top bar (see "Voice chat").
 | Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box | Touch: tap your ammo, by the Fire button. Mouse: — |
 | Use: open the loot box you're next to | G (hold) | □ (X) (hold) | Touch: Open button (hold; shows while you're next to one). Mouse: — |
 | Hide: turn into the disguise you carry (stand still) | T | D-pad ↓ | Touch: Hide button (shows while you have a disguise). Mouse: — |
+| Get a teammate who's down back up (with teams) | Stand beside them for 3 s | Stand beside them for 3 s | Stand beside them for 3 s |
 | 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
 | Swap shoulders (3rd person) | X | — | — |
 | Easy controls on or off | — | — | "Easy controls" button, bottom left |

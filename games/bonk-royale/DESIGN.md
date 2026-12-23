@@ -23,12 +23,13 @@ and server entry are gone; its rules were the same as these all along. Bonk Roya
 |---|---|---|
 | `pick` | Up to 12 s | Everyone votes for a map. It ends 1.2 s after the last vote. |
 | `ready` | 15 s | "Fight in 15". Everyone rides across the map on a giant pigeon and jumps off where they like (see "The pigeon ride"). Nobody can be hurt. |
-| `play` | Until one is left, at most 360 s | Fight. The zone shrinks in stages. |
+| `play` | Until one (or one team) is left, at most 360 s | Fight. The zone shrinks in stages. |
 | `done` | 7 s, or 12 s with awards | The winner and your place, with the funny awards as cards under it (see "Awards"), then back to the lobby. |
 
 - **Winning:** the last one standing wins. If the last two are knocked out on the same tick,
   they share it. If time runs out, whoever has the most health, shield and armor left wins,
   and ties share.
+- **Teams:** the host can pick pairs, two big teams, or everyone against the bots. Then the last team standing wins (see "Teams").
 - **Alone:** with one player it's about surviving. The game ends when you're knocked out or
   time runs out, and you win if you're still standing.
 - **Aliens** never count as standing, and knocking them out doesn't count toward winning
@@ -81,6 +82,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | Award | Earned by | Needs |
 |---|---|---|
 | 🏆 Bonk Master | the most knockouts | 1 |
+| 🤝 Helping Claw | the most teammates helped back up, with teams (see "Teams") | 1 |
 | 🐙 Kraken Snack | knocked out by the kraken (the number is how many slams they took) | — |
 | 🐔 Chicken Magnet | hit by the most eggs from the chicken rain | 1 |
 | 👽 Alien Hunter | the most aliens knocked out | 1 |
@@ -110,7 +112,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
   rockets when it blows up), damage taken (before shields and armor, the zone too), gear, meters
   walked, things bonked with the mallet, people caught in a bubble (which also counts for longest hit, from when it caught them), seconds in disguise, shots (a shotgun blast is one, a flamethrower puff is one, and
   a mallet swing is none), seconds lasted, players
-  slimed, gifts, washes and swipes.
+  slimed, gifts, washes, swipes and teammates helped up.
 
 ## The vote
 
@@ -449,7 +451,7 @@ Something to find that turns you into a thing from the map, that looks just like
   wave, a bounce pad, a bubble. A ghost sliming you ends it too. There's another puff, and whatever you did happens at once, so you can jump out shooting.
 - **What doesn't end it:** looking around, which never turns the thing, aiming, swapping weapons and reloading. A stick that's only a little off its middle doesn't either.
 - **You keep it,** and it's ready again 3 s after it ends (`DISGUISE_AGAIN`), for the whole round.
-- **What others see** is one more bush. No name, no weapon, nothing on the minimap, and no sign of slime, a sugar rush or being tiny or giant: the thing is always its usual size. Aim help doesn't
+- **What others see** (but not your team, see "Teams") is one more bush. No name, no weapon, nothing on the minimap, and no sign of slime, a sugar rush or being tiny or giant: the thing is always its usual size. Aim help doesn't
   pull toward it, and a shot that hits it sparks like a shot at a wall; only the hit marker and the damage say otherwise. The puff can be heard within 20 units (`DISGUISE_EARSHOT`).
 - **The hit area is the thing's,** not yours (`bitsOf`): a gnome and a trash can are small, a crate is a square block, and a tree is its trunk and its branches, so it's easy to hit.
   Rocket blasts are measured to the nearest bit of it.
@@ -558,6 +560,49 @@ turn and react even when you can't see the shooter, or have the sound off (`inco
 - **Armor:** up to 50, gold. It soaks up half of what gets past the shield, until it runs out.
 - **The zone** goes straight through shield and armor.
 - **Alien lasers** hit shield and armor like any other shot.
+
+### Teams
+
+The host picks **Teams** in the game's details panel, on every site (`teams` in `src/manifest.ts`, rules in `teams.ts`). Everyone for
+themselves is where it starts, and plays exactly as it did before there were teams.
+
+| Choice | Who's together |
+|---|---|
+| Everyone for themselves | nobody |
+| Pairs | twos. An odd one out plays alone. Needs 3 players |
+| Two big teams | half and half, up to 4 against 4 |
+| Everyone vs bots | all the people against all the bots, however many of each |
+
+- **Drawing them:** at random each round, people before bots (`drawTeams`). In Pairs, people are paired with people, and only the last
+  one over gets a bot. In Two big teams, the people are split as evenly as they go, then the bots, so each side has as near as possible
+  the same number of both. Uneven teams still play. The map vote says who you're with, and so does a toast as the ride starts.
+- **If it can't work** (there'd be only one team: no bots for Everyone vs bots, or two players in Pairs), the map vote and a toast say
+  why, and it's everyone for themselves.
+- **Names and colors:** Team Coral 🪸, Bubble 🫧, Kelp 🌿 and Starfish ⭐, or Team Lobster 🦞 and Team Robot 🤖 in Everyone vs bots.
+- **Teammates can't hurt each other** with anything. Shots, rockets and bubbles go right past a teammate, a mallet doesn't move them, a blast does
+  nothing to them, and gunfire from them near you doesn't put an arc round your crosshair. Aim help ignores them.
+- **Seeing them:** a name in the team's color over each teammate's head, through walls and at any distance, with how far away they are
+  past 12 units. It fades when you're within 5. They're smaller arrows in the team's color on the minimap. Under the minimap is your team's name and each
+  teammate's name, health and shield, with an icon for what they're up to (🐦 still on the pigeon, 🪂 floating down, 🫧 in a bubble, 🥸 in disguise,
+  💫 down, 🤝 being helped, 👻 out). Your team knows where you are in disguise: they see the bush, with your name over it. Nobody else is told.
+- **The drop:** "🪂 Pip jumped!" shows as a teammate goes, and while they float down a dashed line runs from them to a ring on the ground
+  under them, so you can see where they'll land and follow.
+- **Knocked down:** at 0 health with a teammate still standing, you're not out. You sit dizzy where you fell, rocking about with stars going round
+  your head, and keep everything you carry. Nothing can hit you, the zone included, and nothing chases you. You can look around, from behind yourself, but not
+  move or do anything. "💫 You're down!" counts down.
+- **Getting someone up:** stand within 2.5 units of them (`HELP_REACH`), on the same level, for 3 s (`HELP_SECONDS`). There's no button. A ring
+  fills up for both of you. They get up with 30 health (`HELP_HP`) in a burst of confetti. Stepping away starts it over. You can shoot while you help, and being
+  hit doesn't stop it.
+- **Knowing they need you:** a red "Pip is down!" sign at the top counts down, their row under the minimap flashes, they're a pulsing red cross on the
+  minimap, and there's a dizzy ring over their head, or an arrow round your crosshair when they're off your screen.
+- **Out of time:** after 20 s (`DOWN_SECONDS`) you're out, drop your things as usual, and come back as a ghost. The clock stops while someone's helping.
+- **Whose knockout:** whoever knocked you down gets it, but only once you're really out. The feed shows a knock down with 💫, and someone helped up with 🤝.
+- **A whole team down** is out at once, so a team of one is out straight away. If the last one standing leaves the game, the rest of their team is out too.
+- **Winning:** the last team standing wins, everyone on it, ghosts too. Winners still down get up for the end screen. If time runs out, each team's
+  health, shield and armor are added up (someone down adds nothing), and the most wins; ties share. If the last teams go out on the same tick, they share it. The end
+  screen says "Team Coral wins!" with everyone on it, and your team's place. Before your team is out, a ghost's banner says "Your team's still in!".
+- **Ghosts** only slime other teams, and their gifts are worth twice as much to their own (`TEAM_GIFT`): 40 health, 40 shield, 40 armor or a 10 s sugar rush.
+  Anyone else gets the usual.
 
 ### Ghosts
 
@@ -1544,6 +1589,11 @@ default, and on Auto the button says where it stands, such as "Quality: Auto (Hi
 device remembers the choice in `localStorage` (`bonk-royale-quality`). What each level draws is
 in "Quality levels".
 
+### Teams
+
+Nothing new to press. Stand beside a teammate who's down for 3 s to get them up. Knocked down yourself, you can still look around (the mouse, a drag, the right
+stick, or left and right with easy controls), and the Fire, Jump and Swap buttons are hidden on a touch screen.
+
 ### Watching
 
 When you're out, the camera follows whoever knocked you out from behind, or else someone still
@@ -1592,6 +1642,13 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
 
   Easy is meant for a young kid's first game, and Hard should make a good player work for a win.
   Normal is exactly how the bots were before there was a choice.
+- **On a team** (see "Teams"): bots never aim at teammates, and aren't fooled by a teammate's disguise.
+  - **Who they follow:** the nearest person on their team who's standing, or with only bots, the first one on the list.
+  - **Jumping off the pigeon:** they wait for whoever they follow to jump, go 0.25–1.1 s after them (`FOLLOW_JUMP`), and land about 9 away from them (`FOLLOW_LAND`).
+  - **Staying near:** once they have a gun they go back when they're over 40 away (`TEAM_FAR`), and wander within 16 (`TEAM_WANDER`). Finding a gun, and the zone, come first.
+  - **Helping:** they go to a teammate who's down within 90 (`HELP_FROM`), before anything else, sprinting 90% of the time, if they can get there in time and nobody they can
+    see is within 26 of either of them (`HELP_ALONE`). Once beside them they stand still until it's done, shooting if they have to, unless someone comes within 9 (`HELP_BRAVE`).
+    One bot goes at a time, the nearest. They only go out into the zone for someone with health to spare. They come out of a disguise to help.
 - **Dancing:** after knocking someone out, a bot with nobody else within 30 (`BOT_DANCE_SAFE`)
   dances 35% of the time (`BOT_DANCE_KO`), a random dance for 2–4 s (`BOT_DANCE_SECONDS`),
   standing still and not shooting; getting hit stops it like anyone's. A bot that wins dances
@@ -1739,6 +1796,8 @@ All sounds are made by the synth, so there are no audio files. `cues.ts` compare
 the next to work out what happened:
 
 - setting off on the giant pigeon, landing, the start, and the countdown
+- with teams: a woozy slide down and tweeting birds as you're knocked down, two honks and an "uh-oh" when a teammate is, and a springy
+  pop and a climb when someone's helped up (you, a teammate or anyone near)
 - each award card at the end: a little pop and a ding as it pops in (played by your browser when
   the card comes up, not from `cues.ts`)
 - ghosts: a wobbly rising "woooo" as you come back as one, a sparkly chime when a gift is dropped
@@ -2053,6 +2112,11 @@ which is dropped last, to the top, which is dropped first:
 
 | Where | Setting | Value |
 |---|---|---|
+| `teams.ts` | `DOWN_SECONDS` / `HELP_SECONDS` / `HELP_HP` | out after 20 s down without help / 3 s to get someone up / with 30 health |
+| `teams.ts` | `HELP_REACH` / `HELP_LEVEL` / `TEAM_GIFT` | beside someone is within 2.5 across / 2 up or down / a gift is worth 2 times as much to the ghost's own team |
+| `mates.ts` | `CLOSE` / `CLOSE_FADE` / `EDGE` / `LANDING` | names fade within 5 / to 0.45 / this close to the screen's edge (0.06 of it) counts as off it / the landing ring is about 5 across |
+| `bot.ts` | `TEAM_FAR` / `TEAM_WANDER` / `FOLLOW_JUMP` / `FOLLOW_LAND` | 40 / 16 / 0.25–1.1 s / 9 |
+| `bot.ts` | `HELP_FROM` / `HELP_ALONE` / `HELP_BRAVE` / `HELP_STAND` | 90 / 26 / 9 / 1.6 |
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
 | `arena.ts` | `PICKUP_COUNT` / `SMG_COUNT` / `AMMO_COUNT` / `PICKUP_SPREAD` | 160 / 50 more / 45 more with limited ammo / 9 apart |
 | `arena.ts` | `BUBBLE_GUN_COUNT` | 20 |
@@ -2295,6 +2359,11 @@ which is dropped last, to the top, which is dropped first:
 - **Bot skill:** the manifest's `options` has `botSkill`, with Normal listed first because the
   first choice is the default. `server.ts` reads it with `botSkillOf` (`bot.ts`) from `ctx.options`
   and gives it to each `Bot`.
+- **Teams** (`teams.ts`): `server.ts` reads the choice with `teamModeOf` and hands it to `Match` with the bots' ids, and `Match` draws the teams as it's made
+  (`Fighter.team`, -1 without any). With no teams it rolls nothing, so the rest of the round's rolls are as they were. `hurt`, `swing`, `fire`, `moveRockets`, `explode` and `bubbleTouches` all skip teammates
+  (`areMates`). `fell` decides between `knockDown` and `knockOut`. Someone down isn't `alive`, so everything that looks for people to hit, chase or push already leaves them
+  be; `Fighter.down` tells them from someone who's out. `helpUp` runs the help and the 20 s each tick, and `teamOut` settles a whole team's place. States carry `teams`, `downs` and `ups`, and each player's `team`, `down`, `helper` and `help`.
+  `view` sends teammates in disguise as they are, with `as` naming the thing in `props` they've turned into.
 - **The bubble gun** (`bubble.ts`): `Match.bubbles` are the ones in the air. `moveBubbles` moves each along its line plus its wobble (`bubbleAt`), with a ray so walls stop it, and
   `bubbleTouches` says what it hit. `Fighter.caught` and `Alien.caught` are the bubble they're in, and `falling` is who fired it and how high they were when it popped. `moveFighter` hands over to
   `floatUp` while you're in one. `hurt` and `hurtAlien` pop it (`burst`) instead of hurting, and ignore anything else that lands on the same tick (`burstAt`), which is how the rest
@@ -2744,8 +2813,11 @@ which is dropped last, to the top, which is dropped first:
   each alien laser started, so a laser hit can point back at it. Each frame, `drawIncoming` in
   `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
+- **Your team on screen** (`mates.ts`): the list, the names, the landing lines, the arrows, the sign and the ring are all HTML over the 3D view, so
+  they show through walls and are the same in both games. Each game only gives it `project`, which says where a spot in the world is on the screen. Teammates don't get the usual 3D name.
+  The stars over someone who's down are `createStars` in `models.ts`, and they sit with the same pose as on the pigeon.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
-  else shows on it, except the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
+  else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
   treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, and escaped zoo animals. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
@@ -2763,6 +2835,11 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **Teams** (#436) have tests (drawing them, every weapon on a teammate, going down, being helped, running out of time, whole teams, ties and places, someone leaving, ghosts, disguises,
+  the sounds, the award, the words on screen, and bots following, helping and playing whole rounds in each kind of team). They were looked at as still frames in a headless browser in both games, on a computer's and a
+  phone's size of screen. Nobody has played it: how the sounds are, whether 20 s and 3 s are right, whether the names and signs are too much with four on a team, how
+  the drop feels with friends, and a real controller, phone and Chromebook are untried.
+- **Everyone vs bots** isn't balanced for the numbers: one person against seven bots who stick together is hard. Bot skill is the way to change it.
 - **Disguises** (#435) have tests (where they and the things they match are, swapping, everything that ends one and doesn't, the 3 s after, where you can't, what others are told, what shots can hit,
   the zone, the puffs, creatures, the award, and the bots). They were tried in a headless browser with a key, a pretend controller and a pretend tap, and looked at as still frames next to the real things on all
   four maps, and on a phone's size of screen both ways up. Nobody has played it: how the sounds are, whether a gnome is too hard to hit or a tree too easy, whether bots hide too much, how the camera feels
