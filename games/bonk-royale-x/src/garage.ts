@@ -63,7 +63,7 @@ export function createGarage(arena: Arena) {
 
   return {
     /** Draws every vehicle there is, seen from `viewer`. The arrows over empty ones are left out while you're driving. */
-    show(vehicles: readonly Seen[], viewer: { x: number; z: number }, dt: number, time: number, withArrows: boolean) {
+    show(vehicles: readonly Seen[], viewer: { x: number; y: number; z: number }, dt: number, time: number, withArrows: boolean) {
       const here = new Set(vehicles.map((v) => v.id));
       for (const [id, { group }] of models) if (!here.has(id)) show(group, false);
       let n = 0;
@@ -74,14 +74,16 @@ export function createGarage(arena: Arena) {
           if (far > SHOW) continue;
           models.set(v.id, model = build(v.kind, v.id));
         }
+        // From up on the giant pigeon it's too far off for the small bits.
+        const close = Math.hypot(far, v.y - viewer.y) < DETAIL;
         const { group, wheels, turns, rig } = model;
         show(group, far < SHOW);
         if (far >= SHOW) continue;
         const stance = rig.step(arena, v, dt, time);
         group.position.set(v.x, v.y + stance.lift, v.z);
         group.rotation.set(stance.pitch, v.yaw, stance.roll);
-        show(wheels, far < DETAIL);
-        if (far < DETAIL) for (const { node, radius, front } of turns) node.rotation.set(stance.spin / radius, front ? -stance.steer * WHEEL_TURN : 0, 0);
+        show(wheels, close);
+        if (close) for (const { node, radius, front } of turns) node.rotation.set(stance.spin / radius, front ? -stance.steer * WHEEL_TURN : 0, 0);
         if (!withArrows || v.driver || v.mode !== 0 || far > ARROW_SHOW) continue;
         const { up, turn } = arrowAt(v.id, time);
         // Bigger from far off, so it still catches the eye.

@@ -66,7 +66,7 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
     mergeGeometries([
       new THREE.ConeGeometry(0.34, 0.5, 4).rotateX(Math.PI).translate(0, 0.25, 0), new THREE.BoxGeometry(0.2, 0.42, 0.2).translate(0, 0.7, 0),
     ].map((g) => (g.index ? g.toNonIndexed() : g))),
-    new THREE.MeshStandardMaterial({ color: ARROW_COLOR, emissive: ARROW_COLOR, emissiveIntensity: 0.65, roughness: 0.5 }), Math.max(1, arena.vehicles.length),
+    new THREE.MeshStandardMaterial({ color: ARROW_COLOR, emissive: ARROW_COLOR, emissiveIntensity: 0.9, roughness: 0.5 }), Math.max(1, arena.vehicles.length),
   );
   arrows.frustumCulled = false;
   arrows.count = 0;
@@ -76,7 +76,7 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
 
   return {
     /** Draws every vehicle there is, seen from `viewer`. The arrows over empty ones are left out while you're driving. */
-    show(vehicles: readonly Seen[], viewer: { x: number; z: number }, dt: number, time: number, withArrows: boolean) {
+    show(vehicles: readonly Seen[], viewer: { x: number; y: number; z: number }, dt: number, time: number, withArrows: boolean) {
       const here = new Set(vehicles.map((v) => v.id));
       for (const [id, { group }] of models) if (!here.has(id)) group.visible = false;
       let n = 0;
@@ -87,13 +87,15 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
           if (far > SHOW) continue;
           models.set(v.id, model = build(v.kind, v.id));
         }
+        // From up on the giant pigeon it's too far off for the small bits.
+        const close = Math.hypot(far, v.y - viewer.y) < DETAIL;
         const { group, wheels, turns, lamps, rig } = model;
         group.visible = far < SHOW;
         if (!group.visible) continue;
         const stance = rig.step(arena, v, dt, time);
         group.position.set(v.x, v.y + stance.lift, v.z);
         group.rotation.set(stance.pitch, v.yaw, stance.roll);
-        wheels.visible = lamps.visible = far < DETAIL;
+        wheels.visible = lamps.visible = close;
         if (wheels.visible) for (const { mesh, radius, front } of turns) mesh.rotation.set(stance.spin / radius, front ? -stance.steer * WHEEL_TURN : 0, 0);
         if (!withArrows || v.driver || v.mode !== 0 || far > ARROW_SHOW) continue;
         const { up, turn } = arrowAt(v.id, time);

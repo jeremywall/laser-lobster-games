@@ -85,7 +85,7 @@ export const VEHICLE_LAUNCH_ON = 8;
 
 /** Hitting a wall, a tree or another vehicle faster than this hurts it, by this much for each unit a second over. */
 export const CRASH_SPEED = 9;
-export const CRASH_HURTS = 2.2;
+export const CRASH_HURTS = 1.5;
 /** Slower than this it doesn't even bounce off. */
 const CRASH_BOUNCE = 2.5;
 

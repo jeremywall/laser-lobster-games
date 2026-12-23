@@ -179,6 +179,8 @@ export class Rig {
   private rolled = 0;
   private ahead = 0;
   private y: number | null = null;
+  /** Where it was last looked up, and how the ground slopes there, along it and across it. */
+  private here = { x: NaN, y: NaN, z: NaN, yaw: NaN, slope: 0, bank: 0 };
   private slope = 0;
   private bank = 0;
   /** How far onto its side it is, 0 to 1, and which side. */
@@ -204,7 +206,18 @@ export class Rig {
     const long = spec.along[0]! + 0.3;
     const wide = spec.radius * 0.8;
     const floor = (x: number, z: number) => floorAt(arena, x, z, at.y + 0.4);
-    this.grounded = at.y - floor(at.x, at.z) < 0.25;
+    // One standing still is on the same ground as last time, so there's nothing to look up.
+    const { here } = this;
+    const moved = here.x !== at.x || here.y !== at.y || here.z !== at.z || here.yaw !== at.yaw;
+    if (moved) {
+      Object.assign(here, { x: at.x, y: at.y, z: at.z, yaw: at.yaw });
+      this.grounded = at.y - floor(at.x, at.z) < 0.25;
+      if (this.grounded) {
+        const tilt = (a: number, b: number, far: number) => clamp(Math.atan2(a - b, far * 2), -0.5, 0.5);
+        here.slope = -tilt(floor(at.x + sin * long, at.z + cos * long), floor(at.x - sin * long, at.z - cos * long), long);
+        here.bank = tilt(floor(at.x + cos * wide, at.z - sin * wide), floor(at.x - cos * wide, at.z + sin * wide), wide);
+      }
+    }
     const climb = this.y === null || dt <= 0 ? 0 : (at.y - this.y) / dt;
     this.y = at.y;
     const ahead = forwardOf(at);
@@ -213,9 +226,7 @@ export class Rig {
     let slope = -Math.atan2(climb, 22) * 0.6;
     let bank = 0;
     if (this.grounded) {
-      const tilt = (a: number, b: number, far: number) => clamp(Math.atan2(a - b, far * 2), -0.5, 0.5);
-      slope = -tilt(floor(at.x + sin * long, at.z + cos * long), floor(at.x - sin * long, at.z - cos * long), long);
-      bank = tilt(floor(at.x + cos * wide, at.z - sin * wide), floor(at.x - cos * wide, at.z + sin * wide), wide);
+      ({ slope, bank } = here);
       if (this.falling < -6) this.squash = Math.min(1.4, -this.falling / 14);
       this.falling = 0;
     } else this.falling = climb;
@@ -250,9 +261,9 @@ export const WHEEL_TURN = 0.5;
 // Change these to tune the camera behind the vehicle you're driving.
 /** How far back it sits from the driver, how far up, and which way it looks: a bit down. */
 export const CHASE: Record<VehicleKind, { back: number; up: number }> = {
-  kart: { back: 5.4, up: 2.1 }, cart: { back: 6.4, up: 2.5 }, car: { back: 7.2, up: 2.7 },
+  kart: { back: 5.6, up: 1.7 }, cart: { back: 6.8, up: 2.1 }, car: { back: 7.4, up: 2.2 },
 };
-export const CHASE_PITCH = -0.16;
+export const CHASE_PITCH = -0.2;
 /** It swings round behind this quickly, and after you've looked about, only this many seconds later. */
 export const CHASE_TURN = 4.5;
 export const CHASE_WAIT = 1.2;

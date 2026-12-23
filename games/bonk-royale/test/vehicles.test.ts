@@ -4,6 +4,7 @@ import type { GameContext } from '@lobster/game-sdk';
 import { buildArena, groundAt, HALF, isFree, isInside, MAP_KINDS, pushOut, SHORE, VEHICLES_ON } from '../src/arena.ts';
 import type { Arena, Box, MapKind } from '../src/arena.ts';
 import { AWARD_LOOKS, newTally, pickAwards } from '../src/awards.ts';
+import { ARROW_OVER, arrowAt, paintOf, piecesOf, Rig, WHEELS, wheelPieces } from '../src/bodywork.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor, ENGINE_EARSHOT, engineAt, HONK_EARSHOT, honkAt } from '../src/cues.ts';
 import { Match } from '../src/match.ts';
@@ -16,7 +17,7 @@ import type { State } from '../src/shared.ts';
 import { TSUNAMI_LASTS } from '../src/tsunami.ts';
 import { USE_KINDS, usePrompt } from '../src/use.ts';
 import {
-  driveFrom, ENTER_REACH, fits, forwardOf, newVehicle, RAM_DAMAGE, ramDamage, RUN_OVER, seatIn, sideOf, SKID_SPEED, STUCK_SECONDS, stepDrive, TIP_SECONDS,
+  driveFrom, ENTER_REACH, fits, forwardOf, newVehicle, RAM_DAMAGE, ramDamage, RUN_OVER, SEATED, seatIn, sideOf, SKID_SPEED, STUCK_SECONDS, stepDrive, TIP_SECONDS,
   touching, VEHICLE_KINDS, VEHICLES, vehiclesIn, vehiclesTouch,
 } from '../src/vehicles.ts';
 import type { Drive, Vehicle, VehicleKind } from '../src/vehicles.ts';
@@ -739,4 +740,54 @@ test('engines hum higher the faster they go and fade with distance, and there is
   assert.deepEqual(award, ['driver', 'a', 3]);
   assert.match(AWARD_LOOKS.driver.says(3), /3 players/);
   assert.equal(WEAPONS[RUN_OVER], undefined);
+});
+
+test('each one looks about as big as it is to walk into, with its wheels on the ground and its seats inside', () => {
+  for (const kind of VEHICLE_KINDS) {
+    const spec = VEHICLES[kind];
+    const pieces = piecesOf(kind);
+    const long = Math.max(...spec.along) + spec.radius;
+    for (const p of pieces) {
+      assert.ok(Math.abs(p.at[2]) < long + 0.25 && Math.abs(p.at[0]) < spec.radius + 0.1, `${kind}: a bit at ${p.at}`);
+      assert.ok(p.at[1] > 0.1 && p.at[1] < ARROW_OVER[kind], `${kind}: a bit at ${p.at}`);
+    }
+    assert.equal(WHEELS[kind].length, 4);
+    assert.equal(WHEELS[kind].filter((w) => w.front).length, 2);
+    for (const w of WHEELS[kind]) assert.ok(Math.abs(w.x) <= spec.radius && w.radius > 0.2 && wheelPieces(w.radius, w.wide).length > 2);
+    for (const [x, , z] of spec.seats) assert.ok(Math.abs(x) < spec.radius && Math.abs(z) < long);
+    // The body that stops shots is lower than whoever's in it.
+    assert.ok(spec.body < spec.seats[0]![1] + SEATED);
+    assert.equal(new Set([0, 1, 2, 3].map((id) => paintOf(kind, id))).size, 4);
+  }
+  assert.ok(arrowAt(3, 1.2).up > 0.5);
+});
+
+test('it leans, bounces, tilts with the hill it is on, and lies on its side when it is tipped', () => {
+  const arena = field();
+  const seen = { id: 0, kind: 'cart' as const, x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, steer: 0, hp: 120, mode: 0 as 0 | 1 | 2, driver: 'a' };
+  const run = (rig: Rig, seconds: number, change: Partial<typeof seen>, on: Arena = arena) => {
+    const at = { ...seen, ...change };
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      at.x += at.vx / 60;
+      at.z += at.vz / 60;
+      if (on !== arena) at.y = groundAt(on, at.x, at.z);
+      rig.step(on, at, 1 / 60, t);
+    }
+    return rig.stance;
+  };
+  const still = run(new Rig('cart'), 1, {});
+  for (const n of [still.lift, still.pitch, still.roll, still.spin]) near(n, 0, 0.001);
+  // Turning right it leans out to the left, and its wheels have rolled.
+  const turning = run(new Rig('cart'), 1, { vz: 12, steer: 1 });
+  assert.ok(turning.roll < -0.03 && turning.spin > 10 && turning.steer > 0.9);
+  // Nose up on the way up a hill.
+  const hill = { ...field('island'), hills: [{ x: 0, z: 60, r: 50, h: 8 }], peak: 8.5 };
+  assert.ok(run(new Rig('car'), 1.5, { z: 15, vz: 10 }, hill).pitch < -0.08);
+  const over = new Rig('car');
+  assert.ok(Math.abs(run(over, 1, { mode: 2 }).roll) > 1.2);
+  assert.ok(Math.abs(run(over, 1.5, { mode: 0 }).roll) < 0.1);
+  // Sliding sideways squeals.
+  const skidding = new Rig('kart');
+  run(skidding, 0.5, { vx: 10, vz: 5 });
+  assert.ok(skidding.skid > 0.5);
 });

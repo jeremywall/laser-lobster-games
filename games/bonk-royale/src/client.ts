@@ -4098,7 +4098,7 @@ export const game: ClientGame<State, Action> = {
       cross.classList.toggle('is-scope', sniper && zoomedIn);
       scope.hidden = !(sniper && zoomedIn);
       wrap.classList.toggle('is-locked', controls.locked);
-      lockHint.hidden = touch || easy || controls.pad || controls.locked || !(alive || ghosting || riding || mine.down) || !playing;
+      lockHint.hidden = touch || !!driving || easy || controls.pad || controls.locked || !(alive || ghosting || riding || mine.down) || !playing;
 
       // A ghost's trick ring fills up until it can slime someone again, and says when the next gift's ready.
       const now = performance.now();
@@ -4122,8 +4122,8 @@ export const game: ClientGame<State, Action> = {
       const device: PlayingWith = controls.pad ? 'pad' : touch ? 'touch' : 'keys';
       const prompt = useThing && usePrompt(useThing.kind, device);
       const share = useClock.at(now);
-      // In a vehicle it only says how to get out for a while, or when you've stopped. The button's always there.
-      useSign.hidden = !prompt || !!wheelUntil || (!!driving && now - drivingSince > 5000 && Math.hypot(driving.body.vx, driving.body.vz) > 2 && share === null);
+      // In a vehicle it would cover what you're driving, so it's only there as you get out. The help in the corner says how.
+      useSign.hidden = !prompt || !!wheelUntil || (!!driving && share === null);
       useButton.hidden = !prompt;
       if (prompt) {
         setText(useRing, prompt.icon);
@@ -4249,10 +4249,10 @@ export const game: ClientGame<State, Action> = {
       // Still floating down once the fight's on, there's still time to read how to play.
       if (state.phase === 'ready' || (state.phase === 'play' && self?.gliding && state.clock > GAME_SECONDS - 10)) {
         const reloads = (how: string) => (state.limited ? how : '');
-        if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, hold □ next to a loot box to open it, d-pad ↓ hides once you find a disguise, △ switches the view, d-pad ↑ dances, Share sets the quality.`;
-        if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, hold G to open a loot box, T hides once you find a disguise, V switches the view, B dances.`;
-        if (touch) return `Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. ${reloads('Tap your ammo to reload. ')}Hold Open next to a loot box. Find a disguise, then stand still and tap Hide. 💃 dances. Steer while you float down!`;
-        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–6 or the wheel to swap, hold G to open a loot box, T hides once you find a disguise, V switches the view, X swaps shoulders, B dances.`;
+        if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, hold □ to open a loot box or drive a vehicle, d-pad ↓ hides once you find a disguise, △ switches the view, d-pad ↑ dances, Share sets the quality.`;
+        if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, hold G to open a loot box or drive a vehicle, T hides once you find a disguise, V switches the view, B dances.`;
+        if (touch) return `Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. ${reloads('Tap your ammo to reload. ')}Hold Open next to a loot box, or Drive next to a vehicle. Find a disguise, then stand still and tap Hide. 💃 dances. Steer while you float down!`;
+        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–6 or the wheel to swap, hold G to open a loot box or drive a vehicle, T hides once you find a disguise, V switches the view, X swaps shoulders, B dances.`;
       }
       if (state.phase === 'play' && ghostSelf) {
         if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';
@@ -4260,7 +4260,8 @@ export const game: ClientGame<State, Action> = {
         if (touch) return 'Left thumb floats, Up and Down rise and sink. Fly into players to slime them. 🎁 drops a gift.';
         return 'WASD floats, Space up, C or Shift down. Fly into players to slime them. G drops a gift.';
       }
-      if (driving && performance.now() - drivingSince < 9000) {
+      if (driving && performance.now() - drivingSince > 10000) return controls.pad ? 'Hold □ to get out' : touch ? '' : 'Hold G to get out';
+      if (driving) {
         if (controls.pad) return 'Left stick steers and goes. R2 is gas, L2 brakes and backs up. ✕ honks, right stick looks round, hold □ to get out.';
         if (touch) return 'Left thumb drives: push the way you want to go. Hold Get out to hop out.';
         return `${easy ? 'Up goes, down brakes and backs up, left and right steer' : 'W goes, S brakes and backs up, A and D steer'}. Space honks, hold G to get out.`;
