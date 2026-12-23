@@ -147,7 +147,7 @@ export const CHECKPOINTS: readonly Checkpoint[] = [
 
 // --- Everything solid ---
 
-export type SolidKind = 'desk' | 'wall' | 'shelf' | 'table' | 'copier' | 'parcel' | 'cabinet' | 'printer' | 'shredder' | 'cart' | 'cooler' | 'pillar';
+export type SolidKind = 'desk' | 'wall' | 'shelf' | 'table' | 'copier' | 'parcel' | 'cabinet' | 'printer' | 'shredder' | 'cart' | 'pillar' | 'monitor' | 'fan';
 export interface Solid extends Box { kind: SolidKind; tint: number }
 export const SOLIDS: Solid[] = [];
 const solid = (kind: SolidKind, x: number, z: number, wide: number, deep: number, y1: number, y0 = 0, tint = SOLIDS.length) => {
@@ -170,11 +170,13 @@ function cubicle(x: number, z: number, wide: number, deep: number, face: 'x+' | 
     solid('wall', x - way * (wide / 2), z, thick, deep, PARTITION_HIGH);
     for (const side of [-1, 1]) solid('wall', x, z + side * (deep / 2), wide, thick, PARTITION_HIGH);
     solid('desk', x - way * (wide / 2 - 3.2), z, 5, deep - 3, DESK_HIGH);
+    solid('monitor', x - way * (wide / 2 - 2.2), z - 1, 1, 5, DESK_HIGH + 3.6, DESK_HIGH);
     if (lamp) LAMPS.push({ x: x - way * (wide / 2 - 3.4), y: DESK_HIGH + 3, z: z + (deep / 2 - 3.6), size: 1 });
   } else {
     solid('wall', x, z - way * (deep / 2), wide, thick, PARTITION_HIGH);
     for (const side of [-1, 1]) solid('wall', x + side * (wide / 2), z, thick, deep, PARTITION_HIGH);
     solid('desk', x, z - way * (deep / 2 - 3.2), wide - 3, 5, DESK_HIGH);
+    solid('monitor', x - 1, z - way * (deep / 2 - 2.2), 5, 1, DESK_HIGH + 3.6, DESK_HIGH);
     if (lamp) LAMPS.push({ x: x + (wide / 2 - 3.6), y: DESK_HIGH + 3, z: z - way * (deep / 2 - 3.4), size: 1 });
   }
 }
@@ -264,7 +266,13 @@ const copier = (x: number, z: number, reach = 24) => {
   solid('copier', x, z, 8, 6, 5.6);
   AIR.push({ kind: 'copier', x, y: 5, z, yaw: 0, radius: 7.5, reach: reach - 5, speed: 12 });
 };
-const fan = (x: number, z: number, toX: number, toZ: number, y = 9, reach = 46, speed = 12) => AIR.push({ kind: 'fan', x, y, z, yaw: Math.atan2(toX - x, toZ - z), radius: 7.5, reach, speed });
+/** How big a fan is, and how far the middle of it is behind where its air starts. */
+export const FAN = { radius: 4, back: 1.6 };
+const fan = (x: number, z: number, toX: number, toZ: number, y = 9, reach = 46, speed = 12) => {
+  const yaw = Math.atan2(toX - x, toZ - z);
+  AIR.push({ kind: 'fan', x, y, z, yaw, radius: 7.5, reach, speed });
+  solid('fan', x - Math.sin(yaw) * FAN.back, z - Math.cos(yaw) * FAN.back, 5, 5, y + FAN.radius);
+};
 
 vent(-8, 50);
 copier(8, 80);
@@ -282,7 +290,7 @@ fan(-6, 372, 24, 404, 9, 40);
 vent(8, 378, 10, 7, 18);
 vent(38, 402, 11, 8, 20);
 vent(71, 402, 9, 8, 17);
-fan(84, 392, 130, 408);
+fan(90, 389, 130, 407);
 vent(112, 402);
 vent(150, 413);
 vent(181, 395);
@@ -302,7 +310,7 @@ copier(293, 176);
 vent(288, 150);
 fan(280, 134, 298, 96, 10);
 vent(299, 104);
-fan(300, 84, 300, 40, 9, 50, 14);
+fan(288, 92, 302, 48, 9, 50, 14);
 // Ducts blow you through, round the corner and out.
 const duct = (x: number, z: number, toX: number, toZ: number) => AIR.push({ kind: 'duct', x, y: 19, z, yaw: Math.atan2(toX - x, toZ - z), radius: 5, reach: Math.hypot(toX - x, toZ - z), speed: 21 });
 duct(44, 300, 116, 300);

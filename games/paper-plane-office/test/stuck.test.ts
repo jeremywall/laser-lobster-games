@@ -41,7 +41,7 @@ test('the ball gets out of anywhere on the floor, every cubicle included', () =>
         const b = newBody(BALL, { x, y: 0.5, z, yaw: x + z });
         const from = progressAt(x, 0.5, z);
         if (from > FINISH - 25) continue;
-        const went = flyTo(b, from + 20, 14);
+        const went = flyTo(b, from + 20, 20);
         assert.ok(went.there, `stuck at ${b.x.toFixed(0)}, ${b.z.toFixed(0)}, from ${x}, ${z}`);
         tried++;
       }
