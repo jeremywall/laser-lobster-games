@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameContext } from '@lobster/game-sdk';
 import { buildArena, groundAt, HALF, isFree, isInside, MAP_KINDS, pushOut, SHORE, VEHICLES_ON } from '../src/arena.ts';
-import type { Arena, Box, MapKind } from '../src/arena.ts';
+import type { Arena } from '../src/arena.ts';
 import { AWARD_LOOKS, newTally, pickAwards } from '../src/awards.ts';
 import { ARROW_OVER, arrowAt, paintOf, piecesOf, Rig, WHEELS, wheelPieces } from '../src/bodywork.ts';
 import { Bot } from '../src/bot.ts';
@@ -20,67 +20,8 @@ import {
   driveFrom, ENTER_REACH, fits, forwardOf, newVehicle, RAM_DAMAGE, ramDamage, RUN_OVER, SEATED, seatIn, sideOf, SKID_SPEED, STUCK_SECONDS, stepDrive, TIP_SECONDS,
   touching, VEHICLE_KINDS, VEHICLES, vehiclesIn, vehiclesTouch,
 } from '../src/vehicles.ts';
-import type { Drive, Vehicle, VehicleKind } from '../src/vehicles.ts';
+import { box, drive, DT, field, fight, getIn, hold, near, put, roll, seeded, still, who } from './drive.ts';
 import { giveGuns } from './guns.ts';
-
-const DT = TICK_MS / 1000;
-
-function seeded(seed: number) {
-  return () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
-}
-const near = (a: number, b: number, slack: number, what = '') => assert.ok(Math.abs(a - b) <= slack, `${what} ${a} is not within ${slack} of ${b}`);
-const box = (x0: number, x1: number, z0: number, z1: number, h: number): Box => ({ x0, x1, z0, z1, h, look: 'building', tint: 0 });
-
-interface Options { ids?: string[]; kind?: VehicleKind; map?: MapKind; teams?: 'none' | 'pairs' }
-/** A fight on an empty field with no surprises: a in a vehicle at (0, 0) facing +z, b 40 in front, and c out of the way. */
-function fight({ ids = ['a', 'b', 'c'], kind = 'kart', map = 'city', teams = 'none' }: Options = {}) {
-  const match = new Match(ids, seeded(1), {}, 'limited', teams);
-  match.useMap(map, 7);
-  for (const at of ['ufoAt', 'squatchAt', 'pigeonAt', 'pirateAt', 'gnomeAt', 'tsunamiAt', 'krakenAt', 'chickenAt', 'zooAt', 'nightAt', 'mushroomAt', 'discoAt', 'lowGravityAt'] as const) {
-    match[at] = Infinity;
-  }
-  Object.assign(match.arena!, { boxes: [], trees: [], hills: [], pickups: [], pads: [], loot: [], vehicles: [{ kind, x: 0, y: 0, z: 0, yaw: 0 }] });
-  match.vehicles = [newVehicle(0, match.arena!.vehicles[0]!)];
-  match.pickupBackAt = [];
-  while (match.phase !== 'play') match.tick();
-  match.players.forEach((p, i) => put(match, p.id, i === 1 ? 0 : i * 60, i === 1 ? 40 : i * 60));
-  put(match, 'a', 1.8, 0);
-  return match;
-}
-const who = (match: Match, id: string) => match.players.find((p) => p.id === id)!;
-function put(match: Match, id: string, x: number, z: number, y = 0) {
-  Object.assign(who(match, id), { x, z, y, vy: 0, gliding: false, dropping: false, past: [], lows: [], forms: [], shove: [0, 0] });
-}
-/** Holds this for some time: Use, and [right, gas]. */
-function hold(match: Match, id: string, seconds: number, { use = false, drive = [0, 0] as [number, number], move = [0, 0] as [number, number], fire = false, each = () => {} } = {}) {
-  for (let i = 0; i < Math.round(seconds / DT); i++) {
-    match.input(id, move, [0, 0], fire, 0, match.madeAt, false, 0, false, false, use, drive);
-    match.tick();
-    each();
-  }
-}
-/** Gets in, and lets go of Use. */
-function getIn(match: Match, id = 'a') {
-  hold(match, id, 0.4, { use: true });
-  hold(match, id, DT);
-  assert.ok(who(match, id).driving >= 0, `${id} is driving`);
-  return match.vehicles.find((v) => v.driver === id)!;
-}
-/** Sends it off at this speed. */
-const roll = (v: Vehicle, speed: number) => Object.assign(v, { vx: Math.sin(v.yaw) * speed, vz: Math.cos(v.yaw) * speed, asleep: false });
-
-/** Runs `stepDrive` for some time on its own. */
-function drive(arena: Arena, kind: VehicleKind, d: Drive, seconds: number, steer: number, gas: number, dt = DT, each: (crash: number) => void = () => {}) {
-  for (let i = 0; i < Math.round(seconds / dt); i++) each(stepDrive(arena, d, kind, steer, gas, dt).crash);
-  return d;
-}
-const still = (x = 0, z = 0, yaw = 0, y = 0): Drive => ({ x, y, z, yaw, vx: 0, vy: 0, vz: 0 });
-function field(kind: MapKind = 'city', boxes: Box[] = []): Arena {
-  return { ...buildArena(kind, 7), boxes, trees: [], hills: [], pads: [], loot: [], pickups: [] };
-}
 
 test('every map has 16 vehicles in the open, spread out, facing somewhere they can drive, and the same ones from the same seed', () => {
   for (const map of MAP_KINDS) {
@@ -105,6 +46,10 @@ test('every map has 16 vehicles in the open, spread out, facing somewhere they c
     assert.notDeepEqual(buildArena(map, 1).vehicles, buildArena(map, 2).vehicles);
   }
   assert.equal(VEHICLES_ON.forest.car + VEHICLES_ON.island.car, 0, 'regular cars are only in the City and the Suburbs');
+  for (const map of MAP_KINDS) {
+    assert.ok(VEHICLES_ON[map].car <= 4, `${map}: only a few regular cars`);
+    for (const kind of VEHICLE_KINDS) if (kind !== 'car') assert.ok(VEHICLES_ON[map][kind] >= 2, `${map} has no ${kind}`);
+  }
 });
 
 test('the go-kart is the quickest, the golf cart the slowest and bounciest, and the car the sturdiest', () => {
@@ -123,7 +68,8 @@ test('gas goes, brake stops and then reverses, and left and right steer', () => 
     const spec = VEHICLES[kind];
     const d = drive(arena, kind, still(), 5, 0, 1);
     near(forwardOf(d), spec.top, 0.01, kind);
-    assert.ok(d.z > spec.top * 2 && Math.abs(d.x) < 1e-6);
+    // Only the wobbly ones weave, and never far.
+    assert.ok(d.z > spec.top * 2 && (spec.wobble ? Math.abs(d.x) < 6 : Math.abs(d.x) < 1e-6), `${kind} at ${d.x}`);
     const at = d.z;
     drive(arena, kind, d, 1, 0, -1);
     assert.ok(forwardOf(d) <= 0.5 && d.z - at < 12, 'stops short');
@@ -133,8 +79,8 @@ test('gas goes, brake stops and then reverses, and left and right steer', () => 
     const right = drive(arena, kind, still(), 1, 1, 1);
     assert.ok(right.x < -0.5 && right.yaw < 0, `${kind} turned right`);
     const left = drive(arena, kind, still(), 1, -1, 1);
-    near(left.x, -right.x, 1e-6);
-    assert.ok(drive(arena, kind, still(), 1, 1, -1).yaw > 0);
+    near(left.x, -right.x, spec.wobble ? 1.5 : 1e-6);
+    assert.ok(drive(arena, kind, still(), 1, 1, -1).yaw > 0, kind);
     // Standing still, the wheel turns nothing.
     assert.equal(drive(arena, kind, still(), 1, 1, 0).yaw, 0);
     // Letting go, it rolls to a stop.
@@ -183,10 +129,10 @@ test('walls and trees stop it, it slides along one it meets at an angle, and nev
       hardest = Math.max(hardest, crash);
       assert.ok(d.z + VEHICLES[kind].along[0]! + VEHICLES[kind].radius < 20.05, `${kind} is in the wall`);
     });
-    assert.ok(hardest > 12, `${kind} hit it at ${hardest}`);
+    assert.ok(hardest > VEHICLES[kind].top * 0.75, `${kind} hit it at ${hardest}`);
     // At a glancing angle it's turned along the wall, and keeps going.
     const slant = drive(arena, kind, still(-25, 14, 0.9), 2.5, 0, 1);
-    assert.ok(slant.x > -14 && Math.abs(slant.yaw) > 1.1, `${kind} got to ${slant.x}, facing ${slant.yaw}`);
+    assert.ok(slant.x > -14 && Math.abs(slant.yaw) > 1, `${kind} got to ${slant.x}, facing ${slant.yaw}`);
   }
   const wood = { ...field('forest'), trees: [{ x: 0, z: 15, y: 0, size: 1, kind: 'round' as const }] };
   const d = still();
@@ -215,7 +161,7 @@ test('it climbs hills and stays on the ground over them', () => {
       assert.ok(d.y >= groundAt(arena, d.x, d.z) - 0.01, 'under the ground');
       assert.ok(d.y < groundAt(arena, d.x, d.z) + 1.5, 'way up in the air');
     }
-    assert.ok(top > 6.5 && d.z > 85, `${kind} got to ${d.z}, ${top} up`);
+    assert.ok(top > (VEHICLES[kind].wobble ? 5 : 6.5) && d.z > 85, `${kind} got to ${d.z}, ${top} up`);
   }
 });
 
@@ -689,7 +635,7 @@ test('washed along or tipped over, your browser follows the server instead of fi
   assert.ok(self.hold({ x: 0, y: 0, z: 0, yaw: 0 }, at + TICK_MS * 3));
 });
 
-test('bots jump out of the way of one heading for them, and never drive', () => {
+test('bots jump out of the way of one heading for them', () => {
   let dodged = 0;
   const TRIES = 12;
   for (let i = 0; i < TRIES; i++) {
@@ -713,7 +659,7 @@ test('bots jump out of the way of one heading for them, and never drive', () => 
   assert.ok(dodged >= TRIES * 0.75, `${dodged} of ${TRIES}`);
 });
 
-test('a bot that ends up in one gets straight out', () => {
+test('a bot that ends up in one with nowhere to go gets straight out', () => {
   const match = fight();
   put(match, 'a', 100, 100);
   put(match, 'b', 1.8, 0);
@@ -778,8 +724,8 @@ test('each one looks about as big as it is to walk into, with its wheels on the 
       assert.ok(Math.abs(p.at[2]) < long + 0.25 && Math.abs(p.at[0]) < spec.radius + 0.1, `${kind}: a bit at ${p.at}`);
       assert.ok(p.at[1] > 0.1 && p.at[1] < ARROW_OVER[kind], `${kind}: a bit at ${p.at}`);
     }
-    assert.equal(WHEELS[kind].length, 4);
-    assert.equal(WHEELS[kind].filter((w) => w.front).length, 2);
+    assert.equal(WHEELS[kind].length, kind === 'trike' ? 3 : 4);
+    assert.equal(WHEELS[kind].filter((w) => w.front).length, kind === 'trike' ? 1 : 2);
     for (const w of WHEELS[kind]) assert.ok(Math.abs(w.x) <= spec.radius && w.radius > 0.2 && wheelPieces(w.radius, w.wide).length > 2);
     for (const [x, , z] of spec.seats) assert.ok(Math.abs(x) < spec.radius && Math.abs(z) < long);
     // The body that stops shots is lower than whoever's in it.
@@ -791,7 +737,7 @@ test('each one looks about as big as it is to walk into, with its wheels on the 
 
 test('it leans, bounces, tilts with the hill it is on, and lies on its side when it is tipped', () => {
   const arena = field();
-  const seen = { id: 0, kind: 'cart' as const, x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, steer: 0, hp: 120, mode: 0 as 0 | 1 | 2, driver: 'a' };
+  const seen = { id: 0, kind: 'cart' as const, x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, steer: 0, hp: 120, mode: 0 as 0 | 1 | 2, driver: 'a', passenger: '' };
   const run = (rig: Rig, seconds: number, change: Partial<typeof seen>, on: Arena = arena) => {
     const at = { ...seen, ...change };
     for (let t = 0; t < seconds; t += 1 / 60) {

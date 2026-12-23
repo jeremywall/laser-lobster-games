@@ -1,6 +1,6 @@
 import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
-import { COO_GAP, COO_JITTER, cooAt, GROWL_JITTER, growlAt, humAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
+import { COO_GAP, COO_JITTER, cooAt, ENGINE_PITCH, GROWL_JITTER, growlAt, humAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
 import type { Cue } from './cues.ts';
 import { DISCO_BPM } from './disco.ts';
 import { CANNON_FLIGHT } from './pirates.ts';
@@ -111,6 +111,8 @@ export function createSounds(audio: GameAudio): Sounds {
   squealNoise.connect(squealTone).connect(squealVolume).connect(output);
   for (const n of [motor, motorSub, chug, squealNoise]) n.start();
   let motorKind: VehicleKind | null = null;
+  /** When the next squeak, gurgle or rattle is due, from the ones without an engine. */
+  let rollAt = 0;
 
   // The disco storm's dance music has its own volume knob, so it can swell and fade smoothly.
   const musicVolume = new GainNode(context, { gain: 0 });
@@ -904,7 +906,43 @@ export function createSounds(audio: GameAudio): Sounds {
     flame() {},
   };
 
-  /** Each vehicle's horn: the go-kart goes meep-meep, the golf cart boops and the car goes ba-doo. */
+  /** How each engine sounds: its note, how much it chugs, and how loud it is under any noises below. The golf cart is electric: a smooth whine, with hardly any chug in it. */
+  const motors: Record<VehicleKind, { wave: OscillatorType; chug: number; loud: number }> = {
+    kart: { wave: 'sawtooth', chug: 0.35, loud: 1 }, cart: { wave: 'triangle', chug: 0.08, loud: 1 }, car: { wave: 'sawtooth', chug: 0.35, loud: 1 },
+    trike: { wave: 'triangle', chug: 0.35, loud: 0.3 }, tub: { wave: 'triangle', chug: 0.3, loud: 0.8 }, basket: { wave: 'sawtooth', chug: 0.35, loud: 0.35 },
+  };
+  /** What the ones without an engine do as they roll, each this often in seconds, creeping along and flat out: the tricycle squeaks, the bathtub gurgles and the shopping cart rattles. */
+  let squeaked = false;
+  const rolls: Partial<Record<VehicleKind, { every: readonly [number, number]; play: (volume: number) => void }>> = {
+    trike: {
+      every: [0.55, 0.19],
+      play(volume) {
+        // Eek, and then ook.
+        squeaked = !squeaked;
+        const from = squeaked ? 1750 : 1250;
+        tone({ from, to: from * (squeaked ? 1.35 : 0.8), lasts: 0.09, volume: volume * 1.1 });
+        tone({ wave: 'triangle', from: from * 1.5, to: from * 1.9, lasts: 0.06, volume: volume * 0.3 });
+      },
+    },
+    tub: {
+      every: [0.5, 0.16],
+      play(volume) {
+        const from = 150 + Math.random() * 170;
+        tone({ from, to: from * 2.3, lasts: 0.08, volume: volume * 1.7 });
+        if (Math.random() < 0.3) noise(700, 1500, 0.16, volume * 0.8);
+      },
+    },
+    basket: {
+      every: [0.2, 0.055],
+      play(volume) {
+        const from = 1500 + Math.random() * 1500;
+        noise(from * 1.6, from, 0.03, volume * 1.5);
+        tone({ wave: 'square', from: from * 0.8, to: from * 0.7, lasts: 0.03, volume: volume * 0.35 });
+      },
+    },
+  };
+
+  /** Each vehicle's horn: the go-kart goes meep-meep, the golf cart boops, the car goes ba-doo, the tricycle rings its bell, the bathtub quacks and the shopping cart beeps like a checkout. */
   const horns: Record<VehicleKind, (level: number) => void> = {
     kart(level) {
       for (const at of [0, 0.13]) tone({ wave: 'square', from: 940, to: 960, at, lasts: 0.09, volume: 0.13 * level });
@@ -918,6 +956,21 @@ export function createSounds(audio: GameAudio): Sounds {
         tone({ wave: 'sawtooth', from, at, lasts, volume: 0.13 * level });
         tone({ wave: 'square', from: from * 1.26, at, lasts, volume: 0.08 * level });
       }
+    },
+    trike(level) {
+      for (const at of [0, 0.12, 0.3, 0.42]) {
+        tone({ wave: 'triangle', from: 2350, at, lasts: 0.16, volume: 0.2 * level });
+        tone({ from: 3520, at, lasts: 0.1, volume: 0.09 * level });
+      }
+    },
+    tub(level) {
+      for (const at of [0, 0.19]) {
+        tone({ wave: 'sawtooth', from: 620, to: 390, at, lasts: 0.13, volume: 0.17 * level });
+        tone({ wave: 'square', from: 930, to: 560, at, lasts: 0.1, volume: 0.06 * level });
+      }
+    },
+    basket(level) {
+      for (const at of [0, 0.16, 0.32]) tone({ wave: 'square', from: at < 0.3 ? 1320 : 1760, at, lasts: at < 0.3 ? 0.08 : 0.2, volume: 0.1 * level });
     },
   };
 
@@ -1091,14 +1144,21 @@ export function createSounds(audio: GameAudio): Sounds {
     engine(engine) {
       const now = context.currentTime;
       const on = engine && isReady() ? engine : null;
-      motorVolume.gain.setTargetAtTime(on?.volume ?? 0, now, 0.08);
+      motorVolume.gain.setTargetAtTime(on ? on.volume * motors[on.kind].loud : 0, now, 0.08);
       squealVolume.gain.setTargetAtTime(on ? on.skid * on.volume * 5 : 0, now, 0.05);
       if (!on) return;
       if (on.kind !== motorKind) {
         motorKind = on.kind;
-        // The golf cart is electric: a smooth whine, with hardly any chug in it.
-        motor.type = on.kind === 'cart' ? 'triangle' : 'sawtooth';
-        chugDepth.gain.setTargetAtTime(on.kind === 'cart' ? 0.08 : 0.35, now, 0.05);
+        motor.type = motors[on.kind].wave;
+        chugDepth.gain.setTargetAtTime(motors[on.kind].chug, now, 0.05);
+      }
+      const roll = rolls[on.kind];
+      const [idle, flat] = ENGINE_PITCH[on.kind];
+      const pace = (on.pitch - idle) / (flat - idle);
+      if (roll && now >= rollAt && pace > 0.05 && on.volume > 0.002) {
+        const [slow, fast] = roll.every;
+        rollAt = now + (slow + (fast - slow) * pace) * (0.85 + Math.random() * 0.3);
+        roll.play(on.volume);
       }
       motor.frequency.setTargetAtTime(on.pitch, now, 0.07);
       motorSub.frequency.setTargetAtTime(on.pitch / 2, now, 0.07);

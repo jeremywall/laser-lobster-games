@@ -6,6 +6,7 @@ import { LOW_GRAVITY_LASTS } from './gravity.ts';
 import { TSUNAMI_WARNING } from './tsunami.ts';
 import { areMates } from './teams.ts';
 import type { PlayerView, State } from './shared.ts';
+import { isAboard } from './vehicles.ts';
 import type { VehicleKind } from './vehicles.ts';
 
 /** Something worth making a noise about. Your own shots play the moment you fire, so they aren't here. */
@@ -224,15 +225,15 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.unboxed.some(([who]) => who === me || after.players.some((p) => p.id === who && near(p.x, p.z)))) cues.add('unbox');
   // Vehicles: getting in or out, launching someone with a silly boing, a hard crash, and one breaking
   // down. Honks have their own sound for each kind, so client.ts plays those.
-  if (mine.driving >= 0 && old.driving < 0) cues.add('getIn');
-  if (mine.driving < 0 && old.driving >= 0 && mine.alive && !mine.caught) cues.add('getOut');
+  if (isAboard(mine) && (!isAboard(old) || mine.driving !== old.driving)) cues.add('getIn');
+  if (!isAboard(mine) && isAboard(old) && mine.alive && !mine.caught) cues.add('getOut');
   if (after.rams.some(([by, on]) => by === me || on === me || nearWho(on))) cues.add('rammed');
   const nearCar = (id: number) => {
     const v = after.vehicles.find((o) => o[0] === id);
-    return id === mine.driving || (!!v && near(v[1], v[3]));
+    return (isAboard(mine) && id === Math.max(mine.driving, mine.passenger)) || (!!v && near(v[1], v[3]));
   };
   if (after.crashes.some(([id]) => nearCar(id))) cues.add('crash');
-  if (after.breakdowns.some(([id, x, , z]) => id === old.driving || near(x, z))) cues.add('breakdown');
+  if (after.breakdowns.some(([id, x, , z]) => (isAboard(old) && id === Math.max(old.driving, old.passenger)) || near(x, z))) cues.add('breakdown');
   // The tsunami catching you, or anyone near, is a big watery sploosh.
   if (after.washes.some((id) => id === me || after.players.some((p) => p.id === id && near(p.x, p.z)))) cues.add('washed');
   // The kraken's tentacles burst up, slam down and pull back with a splash, for anyone near, and
@@ -340,8 +341,9 @@ export function humAt(distance: number): number {
 export const ENGINE_EARSHOT = 55;
 /** As loud as it gets, right beside one, and in the driver's seat, where it never stops, so it's softer. */
 export const ENGINE_VOLUME = { near: 0.13, mine: 0.07 };
-/** How high each one's engine hums, idling and flat out, in hertz: the go-kart buzzes, the golf cart whines and the car rumbles. */
-export const ENGINE_PITCH: Record<VehicleKind, readonly [number, number]> = { kart: [70, 190], cart: [110, 260], car: [42, 105] };
+/** How high each one's engine hums, idling and flat out, in hertz: the go-kart buzzes, the golf cart
+ * whines and the car rumbles. The rest have no engine: the tricycle's pedals whir, the bathtub gurgles and the shopping cart's wheels rumble. */
+export const ENGINE_PITCH: Record<VehicleKind, readonly [number, number]> = { kart: [70, 190], cart: [110, 260], car: [42, 105], trike: [150, 340], tub: [55, 120], basket: [48, 130] };
 
 /** How an engine sounds: how high, and how loud from this far away (0 is in the driver's seat). `pace` is its share of top speed. */
 export function engineAt(kind: VehicleKind, pace: number, distance: number, mine = false): { pitch: number; volume: number } {

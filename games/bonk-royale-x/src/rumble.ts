@@ -55,8 +55,9 @@ export function rumbleFor(state: Pick<State, 'hits' | 'gusts' | 'washes' | 'bonk
   if (state.bonks.some(([by]) => by === me)) shakes.push(RUMBLE_BONK);
   if (state.catches?.some(([, on]) => on === me)) shakes.push(RUMBLE_CAUGHT);
   if (state.rams?.some(([by]) => by === me)) shakes.push(RUMBLE_RAM);
-  const driving = state.players?.find((p) => p.id === me)?.driving ?? -1;
-  if (driving >= 0 && state.crashes?.some(([id]) => id === driving)) shakes.push(RUMBLE_CRASH);
+  const mine = state.players?.find((p) => p.id === me);
+  const ride = mine ? Math.max(mine.driving, mine.passenger) : -1;
+  if (ride >= 0 && state.crashes?.some(([id]) => id === ride)) shakes.push(RUMBLE_CRASH);
   if (state.washes.includes(me)) shakes.push(RUMBLE_WASH);
   if (shakes.length === 0) return null;
   return {

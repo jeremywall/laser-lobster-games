@@ -45,9 +45,12 @@ export const TRASHCAN_COUNT = 110;
 export const LOOT_COUNT = 12;
 const LOOT_SPREAD = 55;
 const LOOT_ROOM = 2;
-/** How many of each vehicle you can drive there are (see vehicles.ts), 16 in all. Cars are only where there are roads. */
+/** How many of each vehicle you can drive there are (see vehicles.ts), 16 in all: mostly the small silly ones. Cars are only where there are roads. */
 export const VEHICLES_ON: Record<MapKind, Record<VehicleKind, number>> = {
-  city: { car: 6, kart: 5, cart: 5 }, suburbs: { car: 6, kart: 5, cart: 5 }, forest: { car: 0, kart: 8, cart: 8 }, island: { car: 0, kart: 8, cart: 8 },
+  city: { car: 3, kart: 3, cart: 2, trike: 2, tub: 3, basket: 3 },
+  suburbs: { car: 3, kart: 2, cart: 2, trike: 3, tub: 3, basket: 3 },
+  forest: { car: 0, kart: 3, cart: 3, trike: 3, tub: 3, basket: 4 },
+  island: { car: 0, kart: 3, cart: 3, trike: 3, tub: 4, basket: 3 },
 };
 /** How far apart they keep, how much room each has round it, and how much clear road in front. */
 const VEHICLE_SPREAD = 45;
@@ -488,8 +491,8 @@ function placeVehicles(a: Arena, random: () => number) {
   const between = (min: number, max: number) => min + random() * (max - min);
   const near = (list: readonly { x: number; z: number }[], x: number, z: number, gap: number) => list.some((o) => Math.hypot(o.x - x, o.z - z) < gap);
   const roads = a.strips.filter((s) => s.look === 'road');
-  const { car, kart, cart } = VEHICLES_ON[a.kind];
-  const kinds: VehicleKind[] = [...Array<VehicleKind>(car).fill('car'), ...Array<VehicleKind>(kart).fill('kart'), ...Array<VehicleKind>(cart).fill('cart')];
+  // Cars first, as they've got the fewest places to stand.
+  const kinds = Object.entries(VEHICLES_ON[a.kind]).flatMap(([kind, count]) => Array<VehicleKind>(count).fill(kind as VehicleKind));
   for (const kind of kinds) {
     // On a crowded map they may have to stand a bit closer together.
     for (let i = 0; i < 6000; i++) {
