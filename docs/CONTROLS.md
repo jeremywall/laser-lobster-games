@@ -40,6 +40,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Haunted Burrito](#haunted-burrito)
 - [Iceberg Sumo](#iceberg-sumo)
 - [Lawn Time Ago](#lawn-time-ago)
+- [Paper Plane Office](#paper-plane-office)
 - [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
 - [Snack Bombers](#snack-bombers)
@@ -372,6 +373,29 @@ the history book (tap or click it), which also turns by itself.
 | Drift (hold while steering, and let go for a boost) | Space | ✕ (A) or R1 (RB) | Drift button |
 | Spray your clippings behind you | F | □ (X) | Mouse: click anywhere. Touch: 🌿 button, which shows how full the bag is |
 | Use your item | E | ○ (B) | Item button, which shows what you have (tap or click it) |
+
+## Paper Plane Office
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You're always flying forward, and there's
+no throttle: pointing your nose down is how you go faster. Up points your nose up unless you flip it. The easy setting
+is on by default on phones and tablets and off elsewhere, and keeps you level when you let go. It, the flip, your fold
+and your paper are remembered on the device, and the Easy and Up/down buttons always show in a race and while you're picking. The Crumpled Ball has
+no nose: up bounces higher, and down bounces less and rolls faster. For the first 0.8 seconds after the throw, nose-down does
+nothing, so holding it for the boost is safe. What you throw goes at the nearest plane ahead by itself,
+or the nearest behind if there's nobody ahead, so there's nothing to aim. The Throw button always shows in a race, with what
+you're holding in it.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Pick your fold (before each race) | A and D, or ← and → (or 1 to 4) | Left stick, or d-pad ← and → | Tap or click one |
+| Pick your paper (before each race, just for looks) | W and S, or ↑ and ↓ | Left stick, or d-pad ↑ and ↓ | Tap or click one |
+| Steer | A and D, or ← and → | Left stick, or d-pad ← and → | Thumb joystick (appears where you touch), side to side |
+| Nose up to climb, and slow down | W or ↑ | Left stick or d-pad ↑ | Thumb joystick, up |
+| Nose down to go faster | S or ↓ | Left stick or d-pad ↓ | Thumb joystick, down |
+| Throw your sticky note, rubber band or paper clip | Space | ✕ (A) | Throw button (tap or click it) |
+| Boost at the start | Point your nose down when the countdown says 1, and hold it | Point your nose down when the countdown says 1, and hold it | Point your nose down when the countdown says 1, and hold it |
+| Easy setting on or off | E | △ (Y) | Easy button (tap or click it) |
+| Flip up and down | F | □ (X) | Flip button (tap or click it) |
 
 ## Reverse Zoo
 
