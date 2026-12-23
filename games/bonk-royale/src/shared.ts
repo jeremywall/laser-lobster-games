@@ -12,9 +12,9 @@ export const MAX_ARMOR = 50;
 /** Armor soaks up this share of each hit, until it runs out. */
 export const ARMOR_SOAKS = 0.5;
 
-export type WeaponId = 'mallet' | 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame';
-/** In slot order: key 1 is the mallet, 2 the SMG, and so on. */
-export const WEAPONS: WeaponId[] = ['mallet', 'smg', 'shotgun', 'sniper', 'rpg', 'flame'];
+export type WeaponId = 'mallet' | 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'bubble' | 'flame';
+/** In slot order: key 1 is the mallet, 2 the SMG, and so on. The archived flamethrower is last, out of the way. */
+export const WEAPONS: WeaponId[] = ['mallet', 'smg', 'shotgun', 'sniper', 'rpg', 'bubble', 'flame'];
 /** Everyone starts with the mallet and nothing else, and always has it (see mallet.ts). */
 export const MALLET = WEAPONS.indexOf('mallet');
 
@@ -22,7 +22,7 @@ export interface WeaponSpec {
   name: string;
   /** Seconds between shots (or swings). How much ammo each gun has is in ammo.ts. */
   every: number;
-  /** Per pellet, or the most a rocket's blast can do. */
+  /** Per pellet, or the most a rocket's blast, or a fall out of a bubble (see bubble.ts), can do. */
   damage: number;
   pellets: number;
   /** How far shots wander from where you aim, in radians. */
@@ -36,6 +36,7 @@ export const SPECS: Record<WeaponId, WeaponSpec> = {
   shotgun: { name: 'Shotgun', every: 0.85, damage: 11, pellets: 8, spread: 0.09, range: 30 },
   sniper: { name: 'Sniper', every: 1.2, damage: 90, pellets: 1, spread: 0, range: 260 },
   rpg: { name: 'RPG', every: 1.4, damage: 85, pellets: 1, spread: 0, range: 200 },
+  bubble: { name: 'Bubble gun', every: 1, damage: 20, pellets: 1, spread: 0, range: 40 },
   flame: { name: 'Flamethrower', every: 0.05, damage: 5, pellets: 1, spread: 0.22, range: 18 },
 };
 
@@ -59,8 +60,8 @@ export const BLAST_RADIUS = 5.5;
  * 'ammo' is a box with some ammo for every gun you carry (see ammo.ts), only with limited ammo, and
  * 'bigammo' is a bigger one with more in it, only from loot boxes (see loot.ts).
  */
-export type PickupKind = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift' | 'ammo' | 'bigammo';
-export const PICKUPS: PickupKind[] = ['smg', 'shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift', 'ammo', 'bigammo'];
+export type PickupKind = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'bubble' | 'flame' | 'health' | 'shield' | 'armor' | 'gift' | 'ammo' | 'bigammo';
+export const PICKUPS: PickupKind[] = ['smg', 'shotgun', 'sniper', 'rpg', 'bubble', 'flame', 'health', 'shield', 'armor', 'gift', 'ammo', 'bigammo'];
 export const isAmmo = (kind: PickupKind) => kind === 'ammo' || kind === 'bigammo';
 /** How much a health, shield, or armor pickup gives. */
 export const BOOST = { health: 40, shield: 25, armor: 25 } as const;
@@ -152,6 +153,11 @@ export interface PlayerView {
   size: number;
   /** While tiny or giant, seconds until it wears off; 0 otherwise. */
   sizeLeft: number;
+  /**
+   * While caught in a bubble (see bubble.ts): [when it caught them, in `at` units, how high their
+   * feet were, how many seconds it lasts]. They float up from there by floatAt(seconds since). Null otherwise.
+   */
+  caught: [number, number, number] | null;
   /** In a sugar rush from a ghost's gift, seconds left of free sprinting; 0 otherwise (see ghost.ts). */
   rush: number;
 }
@@ -202,6 +208,15 @@ export interface State {
   drops: [number, number, number, number, number][];
   /** [id, x, y, z, yaw, pitch] */
   rockets: [number, number, number, number, number, number][];
+  /** Bubbles in the air (see bubble.ts): [id, x, y, z]. */
+  bubbles: [number, number, number, number][];
+  /** Who a bubble caught this tick: [whose it was, who]. Who is a player, or 'alien:<id>'. */
+  catches: [string, string][];
+  /**
+   * Bubbles that popped this tick: [x, y, z, how big it was]. Little ones are BUBBLE_RADIUS, and
+   * popped on something they can't catch. The rest had someone in, who's falling now.
+   */
+  bursts: [number, number, number, number][];
   /** What happened this tick. */
   shots: Shot[];
   /**
@@ -225,7 +240,7 @@ export interface State {
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */
   ufos: [number, number, number, number, number][];
-  /** [id, x, y, z, yaw, hp, mode]: mode 0 is floating down the beam, 1 on the ground, 2 floating back up. */
+  /** [id, x, y, z, yaw, hp, mode]: mode 0 is floating down the beam, 1 on the ground, 2 floating back up, 3 caught in a bubble. */
   aliens: [number, number, number, number, number, number, number][];
   /** Alien laser bolts: [id, x, y, z, yaw, pitch] */
   lasers: [number, number, number, number, number, number][];

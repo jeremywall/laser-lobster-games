@@ -132,6 +132,14 @@ export function createSounds(audio: GameAudio): Sounds {
   let musicStep = -1;
   let musicAt = 0;
 
+  /** A bubble swelling and letting go, at this share of full volume and pitch. */
+  function bloop(level: number, pitch: number) {
+    const from = (190 + Math.random() * 30) * pitch;
+    tone({ from, to: from * 1.5, lasts: 0.12, volume: 0.42 * level });
+    tone({ from: from * 1.4, to: from * 3.4, at: 0.1, lasts: 0.11, volume: 0.36 * level });
+    noise(700, 1500, 0.14, 0.09 * level);
+  }
+
   /** A wobbly, spooky whistle, like an old film's flying saucer. */
   function spooky(from: number, to: number, lasts: number, volume: number) {
     const start = context.currentTime;
@@ -752,6 +760,27 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ wave: 'sawtooth', from: 600, to: 380, at: 0.1, lasts: 0.15, volume: 0.08 });
       noise(1500, 600, 0.2, 0.1);
     },
+    /** Someone near you fires a bubble gun: the same bloop as yours, further off. */
+    farBloop: () => bloop(0.4, 0.9),
+    /** A bubble closes round you, or someone near: a deep, wobbly bwoooop that rises with them. */
+    caught() {
+      bloop(0.8, 0.6);
+      for (let i = 0; i < 5; i++) {
+        tone({ wave: 'sine', from: 260 + i * 60, to: 330 + i * 75, at: 0.16 + i * 0.09, lasts: 0.1, volume: 0.17 - i * 0.02 });
+      }
+    },
+    /** The bubble round someone pops: a big, loud, wet pop, and droplets pattering after it. */
+    burst() {
+      noise(6000, 1500, 0.05, 0.75);
+      tone({ from: 950, to: 130, lasts: 0.1, volume: 0.6 });
+      tone({ wave: 'triangle', from: 420, to: 90, at: 0.02, lasts: 0.16, volume: 0.35 });
+      for (let i = 0; i < 6; i++) tone({ from: 1500 + Math.random() * 1400, to: 900, at: 0.09 + i * 0.045, lasts: 0.03, volume: 0.06 });
+    },
+    /** A little bubble pops on a wall near you, having caught nobody. */
+    fizzle() {
+      noise(5200, 2600, 0.03, 0.2);
+      tone({ from: 1250, to: 420, lasts: 0.05, volume: 0.2 });
+    },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
       tone({ wave: 'triangle', from: 900, to: 220, at: 0.1, lasts: 0.22, volume: 0.22 });
@@ -777,6 +806,8 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(500, 2500, 0.5, 0.5);
       tone({ from: 90, to: 160, lasts: 0.4, volume: 0.3 });
     },
+    /** The bubble gun: a round, rising bloop as the bubble swells and lets go. */
+    bubble: () => bloop(1, 1),
     flame() {},
   };
 
@@ -830,6 +861,21 @@ export function createSounds(audio: GameAudio): Sounds {
     scrape(level) {
       noise(600, 1700, 0.42, 0.16 * level);
       tone({ from: 150, to: 330, lasts: 0.42, volume: 0.1 * level });
+    },
+    /** The empty soap bottle pops off like a cork. */
+    cork(level) {
+      tone({ from: 260, to: 780, lasts: 0.07, volume: 0.4 * level });
+      noise(2200, 900, 0.04, 0.2 * level);
+    },
+    plug(level) {
+      clack(480, level, 0.35);
+      tone({ from: 240, to: 130, lasts: 0.09, volume: 0.28 * level });
+    },
+    /** Soap glugging down out of the full one. */
+    glug(level) {
+      const from = 170 + Math.random() * 50;
+      tone({ from, to: from * 2.1, lasts: 0.09, volume: 0.36 * level });
+      tone({ from: from * 1.6, to: from * 0.9, at: 0.09, lasts: 0.05, volume: 0.16 * level });
     },
     /** A good slap on its nose, and the tube rings like a pan. */
     thump(level) {

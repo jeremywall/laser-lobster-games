@@ -18,7 +18,7 @@ export const LOOT_THINGS = 3;
 export const LOOT_AMMO = 2;
 /** What else can pop out, and how likely each is next to the others. No two things from one box are the same. */
 export const LOOT_WEIGHTS: readonly (readonly [PickupKind, number])[] = [
-  ['smg', 2], ['shotgun', 3], ['sniper', 2], ['rpg', 2], ['health', 3], ['shield', 3], ['armor', 3],
+  ['smg', 2], ['shotgun', 3], ['sniper', 2], ['rpg', 2], ['bubble', 2], ['health', 3], ['shield', 3], ['armor', 3],
 ];
 /** They're thrown out sideways this fast, and up this fast, from this high. */
 export const LOOT_TOSS = 3.2;

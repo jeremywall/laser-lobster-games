@@ -65,7 +65,7 @@ const KEYS: Record<string, [number, number]> = {
 };
 const PRESSES: Record<string, Press> = {
   Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view', KeyX: 'shoulder', KeyG: 'gift', KeyB: 'emote',
-  Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5,
+  Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6,
 };
 const FIRE_KEYS = new Set(['KeyF', 'Enter', 'NumpadEnter']);
 /** Crouch, which floats a ghost down. Shift also sprints, while you're still in. */

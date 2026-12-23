@@ -88,6 +88,18 @@ export class Self {
   }
 
   /**
+   * Floating up in a bubble, instead of a `step`: it's worked out from when the bubble caught us
+   * (see floatAt in bubble.ts), so we're just put there. `now` is in milliseconds.
+   */
+  float({ x, y, z }: { x: number; y: number; z: number }, now: number): void {
+    Object.assign(this.body, { x, y, z, vy: 0 });
+    Object.assign(this.flight, { gliding: false, rising: false });
+    this.slide = newSlide();
+    this.past.push({ at: now, x, y, z, bar: this.sprint.bar });
+    while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
+  }
+
+  /**
    * `now` is in milliseconds. `pads` says whether bounce pads work yet. `gravity` is a share of
    * normal, worked out the same way as the server's (see gravity.ts). `wash`, while the tsunami is
    * washing us along, carries us with it (see tsunami.ts). `caps` are the mushroom caps that
