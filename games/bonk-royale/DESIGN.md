@@ -2622,8 +2622,8 @@ which is dropped last, to the top, which is dropped first:
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
   bounce (`PAD_WOBBLE`), and the ring pulses.
 - **The pigeon everyone rides in on** (`createRidePigeon` in `models.ts`) is simple shapes joined into 8 meshes, one for each part that moves: the body, the head,
-  two scarf ends and two-part wings. At Low each passenger is one
-  still shape (`statueOf`), painted on its corners, instead of dozens: in a headless browser that took the ride from about 680 draws to 330 at most in the City, with everyone aboard.
+  two scarf ends and two-part wings. Except at High each passenger is one
+  still shape (`statueOf`), painted on its corners, instead of dozens: in a headless browser that took the ride at Low from about 680 draws to 330 at most in the City, with everyone aboard.
 - **From up high:** The fog moves further out the higher the camera is (`rise` in `world.ts`), to 300 units (at Low it only thins, so there's no more map to draw), and beyond 62 units
   a pickup is only its ring (`PICKUP_DETAIL`). Auto doesn't step down during the ride, since it says nothing about how the fight will run.
 - **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it

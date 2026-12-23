@@ -241,7 +241,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   let swungAt = -Infinity;
   /** How far they are into reloading. */
   const reload = new ReloadClock();
-  /** At Low, the still figure they're drawn as while they ride the giant pigeon. */
+  /** Below High, the still figure they're drawn as while they ride the giant pigeon. */
   let statue: THREE.Mesh | null = null;
 
   return {
@@ -3064,7 +3064,7 @@ export const game: ClientGame<State, Action> = {
         // Your own dance shows the moment you pick it.
         const note = actor.show(
           at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow, sliding: slidingNow } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
-          state.phase === 'play' && dancing(state, at), rung === 0,
+          state.phase === 'play' && dancing(state, at), !has(rung, 'finish'),
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
         actor.glowAtNight(personGlow(dark, Math.hypot(at.x - eye.x, at.z - eye.z)));

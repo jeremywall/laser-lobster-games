@@ -1551,7 +1551,7 @@ function bits(parent: THREE.Object3D, ...at: number[]) {
 
 /**
  * A model as it stands right now, as one still shape with its colors painted on: one draw instead
- * of dozens. At Low the passengers on the giant pigeon are drawn like this. Bits that are hidden are left out.
+ * of dozens. Except at High, the passengers on the giant pigeon are drawn like this. Bits that are hidden are left out.
  */
 export function statueOf(model: THREE.Object3D): THREE.Mesh {
   model.updateWorldMatrix(true, true);
@@ -1577,6 +1577,7 @@ export function statueOf(model: THREE.Object3D): THREE.Mesh {
   visit(model);
   const statue = new THREE.Mesh(mergeGeometries(shapes), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
   for (const g of shapes) g.dispose();
+  statue.castShadow = true;
   return statue;
 }
 
