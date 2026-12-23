@@ -3,7 +3,7 @@
  *
  * - Left stick moves, right stick aims.
  * - R2 fires. L2 aims: the gun comes up, you walk slower and shoot steadier, and the sniper zooms.
- * - Cross jumps. Square is reload, which only makes a joke. Triangle switches 1st and 3rd person.
+ * - Cross jumps. Square reloads, with limited ammo (see ammo.ts). Triangle switches 1st and 3rd person.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  * - Clicking the left stick (L3) sprints, until you stop moving, fire, aim or the bar runs out (see sprint.ts).
  * - Clicking the right stick (R3), or pressing ○, while sprinting slides. Let go and it carries on; press again to

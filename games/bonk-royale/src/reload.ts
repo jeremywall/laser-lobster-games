@@ -10,7 +10,11 @@ import type { WeaponId } from './shared.ts';
 type Spot = [number, number, number];
 
 export interface ReloadPose {
-  /** The whole gun: how far its muzzle tips up and how far it rolls over, in radians, and how far it's moved. */
+  /**
+   * The whole gun, in radians: how far it turns to the holder's left, so its working side shows, how
+   * far its muzzle tips up, and how far it rolls its belly round to the left. And how far it's moved.
+   */
+  turn: number;
   tip: number;
   roll: number;
   move: Spot;
@@ -62,12 +66,13 @@ const ROUNDS = 4;
 export function reloadPose(weapon: WeaponId, t: number): ReloadPose | null {
   // The gun comes round to be worked on, and goes back to the ready at the end.
   const up = rise(t, 0, 0.12) * (1 - rise(t, 0.9, 1));
-  const pose: ReloadPose = { tip: 0, roll: 0, move: [0, 0, 0], load: null, slide: 0, lift: 0, hand: [0, 0, 0] };
+  const pose: ReloadPose = { turn: 0, tip: 0, roll: 0, move: [0, 0, 0], load: null, slide: 0, lift: 0, hand: [0, 0, 0] };
   if (weapon === 'smg') {
     // The old magazine drops away, a new one is slapped in, and the bolt is racked.
     const out: Spot = [0.04, -0.45, -0.05];
-    pose.tip = 0.35 * up;
-    pose.roll = -0.4 * up;
+    pose.turn = 0.5 * up;
+    pose.tip = 0.3 * up;
+    pose.roll = 0.55 * up;
     pose.load = t >= 0.3 && t < 0.38 ? null : track(t, [[0.1, [0, 0, 0]], [0.3, out], [0.38, out], [0.6, [0, 0, 0]]]);
     pose.slide = pulse(t, 0.74, 0.81, 0.86);
     const mag = add(LOAD_AT.smg, [0, -0.1, 0]);
@@ -78,8 +83,9 @@ export function reloadPose(weapon: WeaponId, t: number): ReloadPose | null {
   } else if (weapon === 'shotgun') {
     // Rolled over to push fat shells in from below, one by one, then one big pump.
     const from: Spot = [0.12, -0.32, -0.08];
-    pose.tip = 0.3 * up;
-    pose.roll = -0.75 * rise(t, 0, 0.12) * (1 - rise(t, 0.76, 0.84));
+    pose.turn = 0.5 * up;
+    pose.tip = 0.22 * up;
+    pose.roll = 1.1 * rise(t, 0, 0.12) * (1 - rise(t, 0.76, 0.84));
     pose.load = feed(t, 0.12, 0.76, SHELLS, from);
     pose.slide = pulse(t, 0.84, 0.9, 0.96);
     const gate = add(LOAD_AT.shotgun, [0, -0.05, 0]);
@@ -89,8 +95,9 @@ export function reloadPose(weapon: WeaponId, t: number): ReloadPose | null {
   } else if (weapon === 'sniper') {
     // The bolt is lifted and pulled back, rounds go in one by one, and it's pushed home again.
     const from: Spot = [0.22, -0.2, 0];
-    pose.tip = 0.18 * up;
-    pose.roll = -0.3 * up;
+    pose.turn = 0.45 * up;
+    pose.tip = 0.16 * up;
+    pose.roll = 0.15 * up;
     pose.lift = rise(t, 0.08, 0.14) * (1 - rise(t, 0.84, 0.9));
     pose.slide = rise(t, 0.14, 0.22) * (1 - rise(t, 0.76, 0.84));
     pose.load = feed(t, 0.26, 0.72, ROUNDS, from);
@@ -103,8 +110,9 @@ export function reloadPose(weapon: WeaponId, t: number): ReloadPose | null {
   } else if (weapon === 'rpg') {
     // A new rocket is lined up with the end of the tube, slid in, and given a good thump.
     pose.tip = 0.28 * up + 0.08 * pulse(t, 0.78, 0.81, 0.87);
-    pose.roll = -0.15 * up;
-    pose.move = [0, -0.04 * up, -0.16 * up];
+    pose.turn = 0.2 * up;
+    pose.roll = 0.15 * up;
+    pose.move = [0, -0.04 * up, -0.22 * up];
     const from: Spot = [0.3, -0.55, 0.05];
     pose.load = t < 0.14 ? null : track(t, [[0.14, from], [0.42, [0, 0, 0.32]], [0.5, [0, 0, 0.32]], [0.74, [0, 0, 0]]]);
     const nose = add(LOAD_AT.rpg, [0.02, -0.07, 0]);
@@ -116,6 +124,13 @@ export function reloadPose(weapon: WeaponId, t: number): ReloadPose | null {
     return null;
   }
   return pose;
+}
+
+/** Where a spot on the gun ends up once the gun is turned, tipped, rolled and moved, about its grip. */
+export function posed({ turn, tip, roll, move }: ReloadPose, [x, y, z]: Spot): Spot {
+  const [rx, ry] = [x * Math.cos(roll) - y * Math.sin(roll), x * Math.sin(roll) + y * Math.cos(roll)];
+  const [ty, tz] = [ry * Math.cos(tip) + z * Math.sin(tip), z * Math.cos(tip) - ry * Math.sin(tip)];
+  return [move[0] + rx * Math.cos(turn) + tz * Math.sin(turn), move[1] + ty, move[2] + tz * Math.cos(turn) - rx * Math.sin(turn)];
 }
 
 /**

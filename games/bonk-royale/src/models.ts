@@ -5,7 +5,7 @@ import type { Moves } from './dances.ts';
 import { bodyPose, legPose, stepping } from './gait.ts';
 import type { Gait } from './gait.ts';
 import { malletTilt } from './mallet.ts';
-import { LOAD_AT, reachArm, reloadPose } from './reload.ts';
+import { LOAD_AT, posed, reachArm, reloadPose } from './reload.ts';
 import type { ReloadPose } from './reload.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -354,10 +354,9 @@ const HANDS: Vec = [0.03, -0.14, 0.36];
 const FREE_SHOULDER: Vec = [0.24, -0.04, 0.04];
 
 /** Where the free hand is in a reload, turned and moved with the gun into the space a person's arms aim in. */
-function toArms({ tip, roll, move, hand: [x, y, z] }: ReloadPose): Vec {
-  const [rx, ry] = [x * Math.cos(roll) - y * Math.sin(roll), x * Math.sin(roll) + y * Math.cos(roll)];
-  const [ty, tz] = [ry * Math.cos(tip) + z * Math.sin(tip), z * Math.cos(tip) - ry * Math.sin(tip)];
-  return [GUN_HELD[0] + move[0] + rx, GUN_HELD[1] + move[1] + ty, GUN_HELD[2] + move[2] + tz];
+function toArms(pose: ReloadPose): Vec {
+  const [x, y, z] = posed(pose, pose.hand);
+  return [GUN_HELD[0] + x, GUN_HELD[1] + y, GUN_HELD[2] + z];
 }
 
 /** A player, in their own color. \`look\` picks their skin, trousers and hat. */
@@ -533,6 +532,8 @@ export function createPerson(color: string, look: number): PersonModel {
       if (!gun) {
         gun = createGun(weapon);
         gun.group.position.set(...GUN_HELD);
+        // Turned, then tipped, then rolled: the order Babylon uses, for Bonk Royale X.
+        gun.group.rotation.order = 'YXZ';
         guns.set(weapon, gun);
         aim.add(gun.group);
       }
@@ -546,7 +547,7 @@ export function createPerson(color: string, look: number): PersonModel {
       gun.load?.(act, loaded);
       const [mx, my, mz] = act?.move ?? [0, 0, 0];
       gun.group.position.set(GUN_HELD[0] + mx, GUN_HELD[1] + my, GUN_HELD[2] + mz);
-      gun.group.rotation.set(-(act?.tip ?? 0), 0, act?.roll ?? 0);
+      gun.group.rotation.set(-(act?.tip ?? 0), act?.turn ?? 0, act?.roll ?? 0);
       const freeArm = arms[0]!;
       if (act) {
         const at = toArms(act);

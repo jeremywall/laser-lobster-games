@@ -106,7 +106,7 @@ const SLIDE_EARSHOT = 30;
 /** The way your left arm runs back from the hand holding the front of the gun: down, left, and toward you. */
 const OFF_ARM = new THREE.Vector3(-0.35, -0.55, 0.75).normalize();
 /** How long your left forearm is, before the round ends. */
-const OFF_ARM_LENGTH = 0.5;
+const OFF_ARM_LENGTH = 0.95;
 /** Names further away than this aren't shown. */
 const LABEL_RANGE = 60;
 /** How high the disco storm's mirror ball hangs over the middle of the safe circle. */
@@ -1585,6 +1585,7 @@ export const game: ClientGame<State, Action> = {
     offHand.visible = false;
     hand.add(offHand);
     hand.scale.setScalar(0.72);
+    hand.rotation.order = 'YXZ';
     const handGuns = new Map<WeaponId, GunModel>(WEAPONS.map((w) => {
       const gun = createGun(w);
       gun.group.rotation.y = Math.PI;
@@ -3399,7 +3400,7 @@ export const game: ClientGame<State, Action> = {
       const swing = Math.sin((now / 1000) * (DISCO_BPM / 60) * Math.PI);
       hand.position.x += groove * swing * 0.03;
       hand.position.y += groove * Math.abs(swing) * 0.02;
-      hand.rotation.set(recoil * 0.12 + (act?.tip ?? 0), 0, groove * swing * 0.15 - (act?.roll ?? 0));
+      hand.rotation.set(recoil * 0.12 + (act?.tip ?? 0), act?.turn ?? 0, groove * swing * 0.15 - (act?.roll ?? 0));
       // The left hand rises with the gun and takes hold of its front, turned round with it.
       offHand.visible = raised > 0.02 || !!act;
       const lower = 1 - raised;
@@ -3691,7 +3692,7 @@ export const game: ClientGame<State, Action> = {
           const was = before.players.find((p) => p.id === me);
           const ammo = was && mine ? ammoChange(was, mine) : null;
           if (ammo === 'more') ammoBox.classList.add('is-more');
-          if (ammo === 'dry') showToast('Out of ammo! Look for a red ammo box, or another gun');
+          if (ammo === 'dry') showToast(`Your ${SPECS[WEAPONS[was!.weapon]!].name} is out of ammo! Look for a red ammo box`);
           // Stood on an ammo box with only a mallet: say why nothing happens.
           if (state.limited && mine?.alive && state.phase === 'play' && now - saidNoGun > 8000 && gunsCarried(mine.owned).length === 0
             && arena?.pickups.some((p, i) => p.kind === 'ammo' && !state.gone.includes(i) && Math.hypot(p.x - mine.x, p.z - mine.z) < 1.7 && Math.abs(p.y - mine.y) < 2)) {
