@@ -31,6 +31,7 @@
     "@lobster/input-test-3d": "workspace:*",
     "@lobster/kitty-dungeon": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
+    "@lobster/lawn-time-ago": "workspace:*",
     "@lobster/paint-party": "workspace:*",
     "@lobster/protocol": "workspace:*",
     "@lobster/reverse-zoo": "workspace:*",

@@ -1,0 +1,54 @@
+import { autoDrive } from '../src/driver.ts';
+import type { Plan } from '../src/driver.ts';
+import { groundFor } from '../src/history.ts';
+import { Lawn } from '../src/lawn.ts';
+import { Match } from '../src/match.ts';
+import type { Mower } from '../src/match.ts';
+import { gap, LENGTH, locate, pointAt } from '../src/track.ts';
+import { TICK_MS } from '../src/tuning.ts';
+
+export const DT = TICK_MS / 1000;
+
+/** A match that has just started racing, with everyone sitting still. */
+export function racing(ids: string[] = ['a', 'b'], age = 0, history: (string | null)[] = []): Match {
+  const match = new Match(ids);
+  while (match.phase === 'ready') match.tick();
+  if (age > 0) {
+    match.age = age;
+    history.forEach((by, i) => { match.history[i] = by; });
+    match.ground = groundFor(age, match.history);
+    match.lawn = new Lawn(match.ground);
+  }
+  return match;
+}
+
+export function put(match: Match, id: string, s: number, side = 0, speed = 0): Mower {
+  const m = match.mower(id)!;
+  Object.assign(m, pointAt(s, side), { speed, kx: 0, kz: 0, drift: 0, charge: 0, boost: 0, hold: 0, dunk: 0 });
+  m.s = locate(m.x, m.z, s).s;
+  // As if they'd driven there from the start.
+  m.progress = s > LENGTH / 2 ? s : gap(0, m.s);
+  m.stuck = { x: m.x, z: m.z, time: 0 };
+  return m;
+}
+
+/** Runs until `until` says so, or `seconds` have gone. Returns how long it took. */
+export function run(match: Match, seconds: number, until: () => boolean = () => false, each: () => void = () => {}): number {
+  let ticks = 0;
+  while (!match.finished && ticks * DT < seconds && !until()) {
+    each();
+    match.tick();
+    ticks++;
+  }
+  return ticks * DT;
+}
+
+/** Lets the simple driver drive these players for a tick. */
+export function auto(match: Match, plans: Record<string, Plan>): void {
+  for (const [id, plan] of Object.entries(plans)) {
+    const m = match.mower(id);
+    if (!m) continue;
+    const d = autoDrive(m, m.s, match.ground, match.history, plan);
+    match.steer(id, d.steer, d.gas, d.drift, 0);
+  }
+}
