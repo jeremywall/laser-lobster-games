@@ -138,7 +138,8 @@ The one difference is the Quality setting, which only Bonk Royale has.
 | Slide (while sprinting; again to cancel) | C | R3 (click right stick) or ○ (B) | Touch: Slide button (shows while you sprint). Mouse: — |
 | Pick a weapon (1 is the mallet) | 1–5 | — | Tap or click a weapon slot |
 | Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
-| Reload (with limited ammo; an empty gun does it by itself) | R | □ (X) | Touch: tap your ammo, by the Fire button. Mouse: — |
+| Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box | Touch: tap your ammo, by the Fire button. Mouse: — |
+| Use: open the loot box you're next to | G (hold) | □ (X) (hold) | Touch: Open button (hold; shows while you're next to one). Mouse: — |
 | 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
 | Swap shoulders (3rd person) | X | — | — |
 | Easy controls on or off | — | — | "Easy controls" button, bottom left |
@@ -157,7 +158,7 @@ The one difference is the Quality setting, which only Bonk Royale has.
 
 **Easy controls** (for younger players on a laptop; the button in the bottom-left corner): up
 and down move, left and right turn, Enter fires, and aiming helps out more. Double-tap up and
-hold it (or hold Shift) to sprint, and C slides. As a ghost, a tap of Space floats up a little
+hold it (or hold Shift) to sprint, C slides, and holding G opens a loot box. As a ghost, a tap of Space floats up a little
 and holding it floats down. The mouse isn't used, so it never locks.
 
 **Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
