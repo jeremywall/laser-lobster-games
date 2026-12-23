@@ -58,6 +58,52 @@ export function createSounds(audio: GameAudio) {
         tone({ wave: 'sine', from: pitch * 1.5, to: pitch * 1.18, at: i * 0.105, lasts: 0.09, volume: 0.05 });
       }
     },
+    // A tumbling rumble.
+    bean() {
+      for (let i = 0; i < 8; i++) tone({ wave: 'triangle', from: 130 + (i % 2) * 45, to: 90, at: i * 0.075, lasts: 0.07, volume: 0.24 });
+    },
+    // A rubber band, and the twang of it.
+    cheese() {
+      tone({ wave: 'sine', from: 220, to: 900, lasts: 0.22, volume: 0.28 });
+      tone({ wave: 'triangle', from: 700, to: 240, at: 0.24, lasts: 0.25, volume: 0.22 });
+    },
+    avocado() {
+      noise(700, 240, 0.4, 0.4);
+      tone({ wave: 'sine', from: 260, to: 120, lasts: 0.35, volume: 0.25 });
+    },
+    // Tssss!
+    jalapeno() {
+      noise(5200, 1800, 0.55, 0.5);
+      tone({ wave: 'sawtooth', from: 200, to: 620, lasts: 0.2, volume: 0.16 });
+    },
+    tomato() {
+      noise(1600, 3200, 0.22, 0.5);
+      tone({ wave: 'sine', from: 760, to: 240, lasts: 0.2, volume: 0.28 });
+    },
+    rice: () => tune([988, 1175, 1319, 1568], 0.045, 0.2),
+    lettuce: () => tone({ wave: 'sine', from: 330, to: 700, lasts: 0.55, volume: 0.24 }),
+    chill: () => tune([1568, 1397, 1245], 0.08, 0.08, 'sine'),
+    // Brrr.
+    chilled() {
+      tune([1568, 1397, 1245, 1047], 0.08, 0.18, 'sine');
+      for (let i = 0; i < 6; i++) tone({ wave: 'triangle', from: 190, to: 170, at: 0.3 + i * 0.05, lasts: 0.03, volume: 0.2 });
+    },
+    // The warnings: drips, and gloves rubbing together.
+    drip() {
+      for (let i = 0; i < 4; i++) tone({ wave: 'sine', from: 620, to: 1150, at: i * 0.34, lasts: 0.08, volume: 0.28 });
+    },
+    pour() {
+      noise(900, 380, 1.7, 0.45);
+      tone({ wave: 'sine', from: 210, to: 130, lasts: 1.4, volume: 0.16 });
+    },
+    rub() {
+      for (let i = 0; i < 4; i++) tone({ wave: 'sawtooth', from: 260 + i * 40, to: 340 + i * 40, at: i * 0.32, lasts: 0.16, volume: 0.1 });
+    },
+    squash() {
+      tone({ wave: 'sine', from: 420, to: 90, lasts: 0.5, volume: 0.36 });
+      noise(500, 1500, 0.45, 0.35);
+    },
+    poof: () => noise(2600, 700, 0.12, 0.3),
     nudged: () => tone({ from: 170, to: 420, lasts: 0.2, volume: 0.4 }),
     hop: () => tone({ from: 240, to: 480, lasts: 0.1, volume: 0.06 }),
     pick: () => tone({ wave: 'triangle', from: 520, to: 700, lasts: 0.08, volume: 0.22 }),

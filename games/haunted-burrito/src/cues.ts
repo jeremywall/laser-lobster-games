@@ -1,9 +1,9 @@
-import type { State } from './shared.ts';
+import type { State, Trick } from './shared.ts';
 
 /** Something worth making a noise about. */
 export type Cue =
   | 'tick' | 'go' | 'creak' | 'chomp' | 'turn' | 'grab' | 'slip' | 'pop' | 'popMe' | 'out' | 'pull' | 'shake' | 'giggle' | 'nudged' | 'hop'
-  | 'pick' | 'point' | 'roundOver' | 'win' | 'finish';
+  | 'pick' | 'point' | 'roundOver' | 'win' | 'finish' | Trick | 'chill' | 'chilled' | 'drip' | 'pour' | 'rub' | 'squash' | 'poof';
 
 /** Everyone with the best score, if anyone's scored. */
 export function winners(state: Pick<State, 'players'>): string[] {
@@ -28,6 +28,13 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.bites > before.bites) cues.add('chomp');
   if (after.turning !== null && before.turning === null) cues.add('turn');
 
+  const [trouble, was] = [after.trouble, before.trouble];
+  if (trouble && !was) cues.add(trouble.kind === 'sauce' ? 'drip' : 'rub');
+  if (trouble && trouble.left === 0 && was && was.left > 0) cues.add(trouble.kind === 'sauce' ? 'pour' : 'squash');
+  // Someone fell for a decoy.
+  const splitting = (id: string) => after.players.some((p) => p.id === id && p.doing === 'rice');
+  if (before.decoys.some(([n, owner]) => splitting(owner) && after.decoys.every((d) => d[0] !== n))) cues.add('poof');
+
   for (const p of after.players) {
     const was = before.players.find((o) => o.id === p.id);
     if (!was) continue;
@@ -36,6 +43,8 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     if (p.mode === 'hang' && was.mode !== 'hang') cues.add('out');
     if (p.pulls > was.pulls) cues.add('pull');
     if (p.shakes > was.shakes) cues.add('shake');
+    if (p.tricks > was.tricks && p.doing) cues.add(p.doing);
+    if (p.chills > was.chills) cues.add(mine ? 'chilled' : 'chill');
     if (p.nudged > was.nudged) cues.add(mine ? 'nudged' : 'giggle');
     if (mine && p.slips > was.slips) cues.add('slip');
     if (mine && ((p.stuck && !was.stuck) || (p.holds && !was.holds))) cues.add('grab');

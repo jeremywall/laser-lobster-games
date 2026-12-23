@@ -352,7 +352,7 @@ test('a chill makes someone’s grip tire faster for a few seconds, and then the
 });
 
 test('a chill counts as helping with a knockout, but not as one of two nudges', () => {
-  const { match, a, b } = chilling();
+  const { match, b } = chilling();
   match.trick('b');
   run(match, 2.8);
   eatNow(match, 'a');

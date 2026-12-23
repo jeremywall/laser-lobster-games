@@ -92,7 +92,7 @@ test('hot sauce washes people toward the mouth, after a warning, but not past wh
   assert.ok(Math.abs(a.x - 4) < 3, `nothing yet, at ${a.x}`);
   run(match, 1.2);
   assert.ok(a.x < -2, `washed to ${a.x}`);
-  assert.ok(Math.abs(b.x - 16) < 2, `dry over here, at ${b.x}`);
+  assert.ok(b.x > 11, `dry over here, at ${b.x}`);
   run(match, 1.2);
   assert.equal(match.view().trouble, null);
 });

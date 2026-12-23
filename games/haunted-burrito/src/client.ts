@@ -1,14 +1,15 @@
 import type { ClientGame } from '@lobster/game-sdk';
+import { isWet, squirts } from './burrito.ts';
 import type { Tube } from './burrito.ts';
 import { createControls } from './controls.ts';
 import { cuesFor, winners } from './cues.ts';
-import { drawScene, RING_SECONDS } from './draw.ts';
-import type { Actor, Crumb, Ring } from './draw.ts';
+import { drawScene, RING_SECONDS, SHOUT_SECONDS } from './draw.ts';
+import type { Actor, Crumb, Ring, Shout } from './draw.ts';
 import { drawFood, foodColor } from './food.ts';
 import type { Ball } from './physics.ts';
 import { isFree, Self } from './self.ts';
-import { clamp, FOOD_NAMES, FOODS, mix } from './shared.ts';
-import type { Action, Food, PlayerView, State } from './shared.ts';
+import { clamp, FOOD_NAMES, FOODS, mix, TRICK_NAMES, TRICK_WORDS } from './shared.ts';
+import type { Action, Food, PlayerView, State, Trick } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import { EARLY_PRESS, FILLING_WEIGHT, MIN_GRIP, NUDGE_REACH, RADIUS, READY_SECONDS, SCORES_SECONDS, TICK_MS } from './tuning.ts';
 import { aim, follow, middle } from './view.ts';
@@ -20,6 +21,9 @@ const DELAY_MS = TICK_MS * 2;
 /** The server ignores players who send too much, so space messages out. */
 const SEND_EVERY_MS = 60;
 const REPEAT_MS = 500;
+const SHOUT_COLORS: Record<Trick, string> = {
+  bean: '#ffb08a', cheese: '#ffe14d', avocado: '#d9f57a', jalapeno: '#ff8a4a', tomato: '#ff8a7a', rice: '#ffffff', lettuce: '#b8f57a',
+};
 /** The scores wait a moment, so everybody sees the last bite. */
 const SCORES_WAIT = 1.6;
 /** How long the controls are explained at the start of each round. */
@@ -76,6 +80,7 @@ export const game: ClientGame<State, Action> = {
     const pickTitle = el('hb-picker-title', picker);
     const pickNote = el('hb-picker-note', picker);
     const pickCards = el('hb-cards', picker);
+    const pickTrick = el('hb-picker-trick', picker);
     const cards = new Map(FOODS.map((food) => {
       const card = el('hb-card', pickCards, 'button') as HTMLButtonElement;
       card.type = 'button';
@@ -101,10 +106,12 @@ export const game: ClientGame<State, Action> = {
       const key = el('hb-key', button, 'span');
       return { button, label, key };
     };
+    const trickButton = makeButton('trick');
     const hopButton = makeButton('hop');
     const grabButton = makeButton('grab');
     hopButton.key.textContent = 'Space';
     grabButton.key.textContent = 'F';
+    trickButton.key.textContent = 'E';
 
     // --- What we know ---
 
@@ -122,13 +129,15 @@ export const game: ClientGame<State, Action> = {
     let insets: Insets = { top: 40, right: 8, bottom: 90, left: 8 };
     let crumbs: Crumb[] = [];
     let rings: Ring[] = [];
+    let shouts: Shout[] = [];
     let sinceBite = 99;
     let eatenAt = -Infinity;
     /** Everyone's walking feet and landings. */
     const steps = new Map(players.map((p) => [p.id, { stride: 0, x: 0, squash: 0, air: 0 }]));
 
     const mine = () => latest?.players.find((p) => p.id === me);
-    const heldBy = (state: State, id: string) => state.players.some((p) => p.holds === id);
+    /** Someone's got hold of them, or is pulling them in. */
+    const heldBy = (state: State, id: string) => state.players.some((p) => p.holds === id || p.reels === id);
 
     // --- What we do ---
 
@@ -166,7 +175,14 @@ export const game: ClientGame<State, Action> = {
       else if (latest && latest.phase !== 'pick') sendMove(performance.now(), true);
     }
 
-    const controls = createControls(wrap, el('hb-stick', wrap), hopButton.button, grabButton.button, onHop, onGrab);
+    function onTrick() {
+      if (latest?.phase !== 'play' || !mine()) return;
+      // The way we're facing first, since most tricks go that way.
+      sendMove(performance.now(), true);
+      send({ trick: true });
+    }
+
+    const controls = createControls(wrap, el('hb-stick', wrap), { hop: hopButton.button, grab: grabButton.button, trick: trickButton.button }, { onHop, onGrab, onTrick });
 
     let sent: [number, number] = [0, 0];
     let sentGrab = false;
@@ -249,7 +265,7 @@ export const game: ClientGame<State, Action> = {
       const when = now - offset - DELAY_MS;
       while (history.length > 2 && history[1]!.at < when) history.shift();
       const moment = around(when);
-      const tube: Tube = { ...state, tilt: state.tilt };
+      const tube: Tube = state;
       const held = heldBy(state, me);
 
       const filling = state.filling.map(([number, kind, x, y, size]) => {
@@ -257,17 +273,27 @@ export const game: ClientGame<State, Action> = {
         const a = moment.a.filling.find((f) => f[0] === number) ?? b;
         return a && b ? { kind, size, x: mix(a[2], b[2], moment.t), y: mix(a[3], b[3], moment.t) } : { kind, size, x, y };
       });
+      const decoys = state.decoys.map(([number, owner, x, y, face]) => {
+        const b = moment.b.decoys.find((d) => d[0] === number);
+        const a = moment.a.decoys.find((d) => d[0] === number) ?? b;
+        return { key: `decoy ${number}`, owner, face, ...(a && b ? { x: mix(a[2], b[2], moment.t), y: mix(a[3], b[3], moment.t) } : { x, y }) };
+      });
       const friends = new Map(state.players.filter((p) => p.id !== me).map((p) => [p.id, friendAt(p.id, moment, p)]));
 
       const my = mine();
-      const meNow = my && myPosition(state, my, held, tube, moment, friends, filling, dt, now);
+      const meNow = my && myPosition(state, my, held, tube, moment, friends, [...filling, ...decoys.map((d) => ({ ...d, size: RADIUS, give: 1 }))], dt, now);
       const spotOf = (id: string) => (id === me ? meNow : friends.get(id));
 
       const worriedAt = (p: PlayerView, x: number) => p.mode === 'hang' || (state.bite !== null && x > state.bite.from - 1 && x < state.bite.to + 1);
-      const target = my && meNow && my.mode === 'ghost' && my.nudgeIn === 0 && state.phase === 'play' ? nudgeTarget(state, meNow, friends) : null;
+      const target = my && meNow && my.mode === 'ghost' && my.nudgeIn === 0 && state.phase === 'play' ? nudgeTarget(state, meNow, friends, decoys) : null;
+      const feetOf = (id: string, x: number) => {
+        let feet = steps.get(id);
+        if (!feet) steps.set(id, feet = { stride: 0, x, squash: 0, air: 0 });
+        return feet;
+      };
       const actors: Actor[] = state.players.map((p) => {
         const { x, y } = spotOf(p.id) ?? p;
-        const feet = steps.get(p.id)!;
+        const feet = feetOf(p.id, x);
         const moved = x - feet.x;
         feet.x = x;
         const walking = p.mode === 'in' && !p.stuck && dt > 0 ? clamp(Math.abs(moved) / dt / 9, 0, 1) : 0;
@@ -281,10 +307,25 @@ export const game: ClientGame<State, Action> = {
         const arm = p.holds ? spotOf(p.holds) ?? null : null;
         return {
           id: p.id, name: nameOf(p.id), me: p.id === me, x, y, food: p.food, color: colorOf(p.id), face: Math.abs(push) > 0.35 ? (push > 0 ? 1 : -1) : p.face,
-          mode: p.mode, grip: p.grip, stuck: p.stuck, arm, held: p.id === me && held && !p.stuck, hang: state.phase === 'play' ? p.hang : 0, nudgeIn: p.nudgeIn,
+          mode: p.mode, grip: p.grip, stuck: p.stuck, arm, reel: p.reels ? spotOf(p.reels) ?? null : p.reel && { x: p.reel[0], y: p.reel[1] }, mine: false,
+          doing: p.doing, chilled: p.chill > 0, held: p.id === me && held && !p.stuck, hang: state.phase === 'play' ? p.hang : 0, nudgeIn: p.nudgeIn,
           aiming: p.id === target, squash: feet.squash, worried: state.phase === 'play' && worriedAt(p, x), time, stride: feet.stride, walking,
         };
       });
+      // Decoys look just like whoever they came from, except to them.
+      for (const d of decoys) {
+        const owner = state.players.find((p) => p.id === d.owner);
+        if (!owner) continue;
+        const feet = feetOf(d.key, d.x);
+        const moved = d.x - feet.x;
+        feet.x = d.x;
+        feet.stride += moved * 1.3;
+        actors.push({
+          id: d.key, name: nameOf(d.owner), me: false, mine: d.owner === me, x: d.x, y: d.y, food: owner.food, color: colorOf(d.owner), face: d.face, mode: 'in',
+          grip: 1, stuck: false, arm: null, reel: null, held: false, hang: 0, nudgeIn: 0, aiming: d.key === target, squash: 0, worried: worriedAt(owner, d.x), time,
+          stride: feet.stride, walking: dt > 0 ? clamp(Math.abs(moved) / dt / 9, 0, 1) : 0, chilled: owner.chill > 0,
+        });
+      }
       // You're on top of the others, so you can always find yourself.
       actors.sort((a, b) => Number(a.me) - Number(b.me));
 
@@ -297,15 +338,21 @@ export const game: ClientGame<State, Action> = {
       }
       crumbs = crumbs.filter((c) => c.age < c.lasts);
       rings = rings.filter((r) => (r.age += dt) < RING_SECONDS);
+      shouts = shouts.filter((w) => (w.age += dt) < SHOUT_SECONDS);
 
       const [width, height] = [wrap.clientWidth, wrap.clientHeight];
       camera = follow(camera, aim(state, width, height, insets), dt);
       const tilt = mix(moment.a.tilt, moment.b.tilt, Math.min(1, moment.t));
+      // Smoothly between one state and the next, like everything else.
+      const [t0, t1] = [moment.a.trouble, moment.b.trouble];
+      const between = Math.min(1, moment.t);
+      const trouble = t1 && { ...t1, force: mix(t0?.force ?? 0, t1.force, between), left: t0 ? mix(t0.left, t1.left, between) : t1.left };
       drawScene(g, {
         time, width, height, sharp: canvas.width / Math.max(1, width), camera, middle: middle(width, height, insets), tilt,
         left: state.left, right: state.right, leftOpen: state.leftOpen, rightOpen: state.rightOpen, mouth: state.mouth, turning: state.turning,
         bite: state.bite && { ...state.bite, left: Math.max(0, state.bite.left - clamp((now - offset - state.at) / 1000, 0, 0.2)) }, sinceBite,
-        gone: state.right - state.left < 0.5, actors, filling, crumbs, rings,
+        trouble, slime: state.slime.map(([, , x, left]) => ({ x, left })),
+        gone: state.right - state.left < 0.5, actors, filling, crumbs, rings, shouts,
       });
       setText(help, helpFor(state, my, held));
     });
@@ -313,7 +360,7 @@ export const game: ClientGame<State, Action> = {
     /** Where to draw us: where we've moved ourselves, or where the server says when it's in charge. */
     function myPosition(
       state: State, p: PlayerView, held: boolean, tube: Tube, moment: Moment, friends: Map<string, { x: number; y: number }>,
-      filling: { x: number; y: number; size: number }[], dt: number, now: number,
+      loose: { x: number; y: number; size: number; give?: number }[], dt: number, now: number,
     ): { x: number; y: number } {
       const moving = state.phase !== 'pick' && state.phase !== 'done';
       const free = isFree(p, held);
@@ -330,9 +377,9 @@ export const game: ClientGame<State, Action> = {
         }
         const others: Ball[] = [
           ...state.players.filter((o) => o.id !== me && o.mode === 'in').map((o) => ({ ...(friends.get(o.id) ?? o), vx: o.vx, vy: o.vy, size: RADIUS, give: o.stuck ? 0 : 1, air: 0 })),
-          ...filling.map((f) => ({ x: f.x, y: f.y, vx: 0, vy: 0, size: f.size, give: 1 / FILLING_WEIGHT, air: 0 })),
+          ...loose.map((f) => ({ x: f.x, y: f.y, vx: 0, vy: 0, size: f.size, give: f.give ?? 1 / FILLING_WEIGHT, air: 0 })),
         ];
-        self.step(push, tube, p.mode === 'in' ? others : [], dt, now);
+        self.step(push, tube, p.mode === 'in' ? others : [], dt, now, state.slime.map(([, owner, x]) => ({ owner, x })));
         goal = self.body;
       } else {
         goal = moving ? { x: mix(p.x, friendAt(me, moment, p).x, 0.5), y: mix(p.y, friendAt(me, moment, p).y, 0.5) } : p;
@@ -350,8 +397,8 @@ export const game: ClientGame<State, Action> = {
     }
     let wasFree = false;
 
-    /** Whoever our nudge would reach. */
-    function nudgeTarget(state: State, from: { x: number; y: number }, friends: Map<string, { x: number; y: number }>): string | null {
+    /** Whoever our nudge would reach, decoys and all. */
+    function nudgeTarget(state: State, from: { x: number; y: number }, friends: Map<string, { x: number; y: number }>, decoys: { key: string; x: number; y: number }[]): string | null {
       let best: string | null = null;
       let closest = NUDGE_REACH;
       for (const p of state.players) {
@@ -359,6 +406,10 @@ export const game: ClientGame<State, Action> = {
         if (!at || p.mode === 'ghost') continue;
         const far = Math.hypot(at.x - from.x, at.y - from.y);
         if (far <= closest) [best, closest] = [p.id, far];
+      }
+      for (const d of decoys) {
+        const far = Math.hypot(d.x - from.x, d.y - from.y);
+        if (far <= closest) [best, closest] = [d.key, far];
       }
       return best;
     }
@@ -370,6 +421,28 @@ export const game: ClientGame<State, Action> = {
           age: 0, lasts: 0.5 + Math.random() * 0.6, size: 0.25 + Math.random() * 0.5, color: colors[i % colors.length]!,
         });
       }
+    }
+
+    /** Everything a trick throws about, and its name, so everyone knows what just happened. */
+    function showTrick(p: PlayerView, trick: Trick) {
+      const at = p.id === me && lastShown ? lastShown : p;
+      shouts.push({ x: at.x, y: at.y, age: 0, text: `${TRICK_NAMES[trick]}!`, color: SHOUT_COLORS[trick] });
+      const { face } = p;
+      if (trick === 'jalapeno') {
+        rings.push({ x: at.x, y: at.y, age: 0, color: '#ff7a2c', size: 1.5 });
+        splash(at.x, at.y, 26, ['#ff5a2c', '#ffb02e', '#ffe14d'], 5);
+      } else if (trick === 'tomato') {
+        for (let i = 0; i < 34; i++) {
+          crumbs.push({
+            x: at.x + face * RADIUS * 0.8, y: at.y + (Math.random() - 0.5) * 1.5, vx: face * (18 + Math.random() * 42), vy: (Math.random() - 0.65) * 13,
+            age: 0, lasts: 0.25 + Math.random() * 0.25, size: 0.35 + Math.random() * 0.55, color: ['#ea4630', '#ff7a5a', '#ffd0a0'][i % 3]!,
+          });
+        }
+      } else if (trick === 'avocado') splash(at.x, at.y + RADIUS, 8, ['#b5e04a', '#e6f5a5'], 3);
+      else if (trick === 'rice') {
+        rings.push({ x: at.x, y: at.y, age: 0, color: '#ffffff', size: 1 });
+        splash(at.x, at.y, 14, ['#ffffff', '#fbf4e2'], 4);
+      } else if (trick === 'lettuce') splash(at.x, at.y + RADIUS, 8, ['#8fd64a', '#d3f598'], 4);
     }
 
     function paintCard(picture: HTMLCanvasElement, food: Food, color: string) {
@@ -406,27 +479,35 @@ export const game: ClientGame<State, Action> = {
 
     const hopKey = () => (controls.pad ? '✕ (A)' : touch ? 'Hop' : 'Space');
     const grabKey = () => (controls.pad ? 'R2' : touch ? 'Grab' : 'F');
+    const trickKey = () => (controls.pad ? '□ (X)' : touch ? 'the top button' : 'E');
 
     function helpFor(state: State, p: PlayerView | undefined, held: boolean): string {
       if (!p) return '';
       if (state.phase === 'pick') return '';
       if (state.phase === 'ready' || (state.phase === 'play' && p.mode === 'in' && state.clock < EXPLAIN_SECONDS - READY_SECONDS)) {
-        if (controls.pad) return 'Left stick moves, ✕ (A) hops. Hold R2 to grab on!';
-        return touch ? 'Drag anywhere to move. Hold Grab to grab on!' : 'A and D move, Space hops. Hold F or the mouse button to grab on!';
+        if (controls.pad) return 'Left stick moves, ✕ (A) hops. Hold R2 to grab on! □ (X) does your trick.';
+        return touch ? 'Drag to move. Hold Grab to grab on! The other button’s your trick.' : 'A and D move, Space hops. Hold F to grab on! E does your trick.';
       }
       if (state.phase !== 'play') return '';
       if (p.mode === 'hang') return `${hopKey()}: climb back in, quick!`;
       if (p.mode === 'ghost') {
-        const nudge = controls.pad ? ' (R2)' : touch ? '' : ' (F)';
-        return `You’re a ghost! Get close to someone and nudge them${nudge}. If they’re holding on, it takes two.`;
+        const [nudge, chill] = controls.pad ? [' (R2)', ' (□)'] : touch ? ['', ''] : [' (F)', ' (E)'];
+        return `You’re a ghost! Get close, then nudge${nudge}, or chill${chill} to tire their grip. If they’re holding on, it takes two nudges.`;
       }
       if (held && !p.stuck) return 'Someone’s got you! Wiggle left and right to shake them off.';
       if (state.players.some((o) => o.mode === 'hang' && Math.hypot(o.x - p.x, o.y - p.y) < 14)) return `${grabKey()}: pull them back in!`;
+      if (state.trouble) {
+        const { kind } = state.trouble;
+        const danger = kind === 'sauce' ? isWet(state.trouble, p.x) : squirts(state, p.x) !== 0;
+        if (danger && !p.stuck) return kind === 'sauce' ? `Hot sauce! Get behind the bottle, or hold ${grabKey()}!` : `They’re squeezing! Get to the middle, or hold ${grabKey()}!`;
+      }
+      if (p.chill > 0 && (p.stuck || p.holds)) return 'Brrr! You’re chilled, so your grip won’t last.';
       if (p.grip < 0.25 && (p.stuck || p.holds)) return 'Your grip’s nearly gone!';
       if (state.bite && !p.stuck) {
         const inside = p.x > state.bite.from && p.x < state.bite.to;
         return inside ? 'Get out of the glowing part!' : `Hold ${grabKey()} so you don’t slide!`;
       }
+      if (p.trickIn === 0 && p.tricks === 0 && !state.trouble) return p.trick ? `Try your trick: ${trickKey()}!` : `What does a raisin do? Press ${trickKey()} and see!`;
       return '';
     }
 
@@ -435,6 +516,7 @@ export const game: ClientGame<State, Action> = {
       if (state.phase === 'play') {
         if (state.turning !== null) return 'They’re turning it around!\nThe other end’s next';
         if (state.bite?.last) return 'Last bite!';
+        if (state.trouble && state.trouble.left > 0) return state.trouble.kind === 'sauce' ? 'Hot sauce!' : 'Squeeze!';
         if (now - eatenAt < 1600) return 'Eaten! Now haunt them…';
         return '';
       }
@@ -451,6 +533,7 @@ export const game: ClientGame<State, Action> = {
       if (!on) return;
       const my = mine();
       const food = picked?.food ?? my?.food;
+      setText(pickTrick, food ? TRICK_WORDS[food] : '');
       setText(pickTitle, 'Pick your ingredient');
       const waiting = state.players.filter((p) => !p.ready).length;
       setText(pickNote, `${state.round === state.rounds ? 'Last round' : `Round ${state.round} of ${state.rounds}`} starts in ${Math.max(1, Math.ceil(state.clock))}${my?.ready && waiting > 0 ? ` · waiting for ${waiting}` : ''}`);
@@ -511,10 +594,15 @@ export const game: ClientGame<State, Action> = {
               const { x, y } = { x: state.mouth === -1 ? before.left + 2.6 : before.right - 2.6, y: 0 };
               splash(x, y, 34, ['#f2c784', '#ffeec9', '#ffd23f', '#8fcf5a', '#e8503a'], 12);
             }
+            // A decoy that comes apart early leaves a puff.
+            for (const [number, owner, x, y] of before.decoys) {
+              if (!state.decoys.some((d) => d[0] === number)) splash(x, y, 6, ['#ffffff', foodColor(before.players.find((p) => p.id === owner)?.food ?? 'rice')], 3);
+            }
             for (const p of state.players) {
               const was = before.players.find((o) => o.id === p.id);
+              if (was && p.tricks > was.tricks && p.doing) showTrick(p, p.doing);
               if (!was || was.mode === 'ghost' || p.mode !== 'ghost') continue;
-              rings.push({ x: p.x, y: p.y, age: 0, color: colorOf(p.id) });
+              rings.push({ x: p.x, y: p.y, age: 0, color: colorOf(p.id), size: 1 });
               splash(p.x, p.y, 10, [foodColor(p.food), colorOf(p.id)], 2);
               if (p.id === me) eatenAt = now;
             }
@@ -525,6 +613,7 @@ export const game: ClientGame<State, Action> = {
           }
           // The camera cuts straight to a new burrito.
           if (state.round !== before.round) camera = null;
+          for (const key of steps.keys()) if (key.startsWith('decoy') && !state.decoys.some(([n]) => key === `decoy ${n}`)) steps.delete(key);
         }
         latest = state;
         const my = mine();
@@ -582,6 +671,13 @@ export const game: ClientGame<State, Action> = {
         setText(grabButton.label, ghost ? (wait > 0 ? `${Math.ceil(wait)}…` : 'Nudge') : 'Grab');
         grabButton.button.classList.toggle('is-ghost', ghost);
         grabButton.button.disabled = !active || state.phase === 'pick' || wait > 0;
+        // Your trick, or a ghost's chill, with the wait filling back up.
+        const trickWait = my?.trickIn ?? 0;
+        const trickName = ghost ? 'Chill' : my?.trick ? TRICK_NAMES[my.trick] : '???';
+        setText(trickButton.label, trickWait > 0 ? `${Math.ceil(trickWait)}…` : trickName);
+        trickButton.button.classList.toggle('is-ghost', ghost);
+        trickButton.button.hidden = state.phase === 'pick';
+        trickButton.button.disabled = !active || state.phase !== 'play' || trickWait > 0 || my?.mode === 'hang';
         grabButton.button.style.setProperty('--used', String(my && !ghost ? 1 - my.grip : 0));
       },
       destroy() {
