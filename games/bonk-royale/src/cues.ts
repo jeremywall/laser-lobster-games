@@ -23,7 +23,7 @@ export type Cue =
   | 'dance'
   | 'footstep' | 'winded' | 'slide'
   | 'bonk' | 'whoosh'
-  | 'ammo' | 'dry';
+  | 'ammo' | 'dry' | 'unbox';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -183,6 +183,8 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (fresh.some(([, , , , x, , z]) => Math.hypot(x - mine.x, z - mine.z) < WHISTLE_EARSHOT)) cues.add('whistle');
   if (after.booms.some(([x, , z, by]) => by === 'pirates' && near(x, z))) cues.add('splash');
   if (after.looted?.[0] === me) cues.add('treasure');
+  // A loot box bursting open (see loot.ts). Whoever opened one is always right next to it.
+  if (after.unboxed.some(([who]) => who === me || after.players.some((p) => p.id === who && near(p.x, p.z)))) cues.add('unbox');
   // The tsunami catching you, or anyone near, is a big watery sploosh.
   if (after.washes.some((id) => id === me || after.players.some((p) => p.id === id && near(p.x, p.z)))) cues.add('washed');
   // The kraken's tentacles burst up, slam down and pull back with a splash, for anyone near, and

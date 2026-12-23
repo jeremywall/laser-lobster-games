@@ -50,7 +50,7 @@ export const game: ServerGame = {
           const n = Number.isSafeInteger(a.n) ? (a.n as number) : 0;
           const view = typeof a.view === 'number' ? a.view : NaN;
           const rise = typeof a.rise === 'number' && Number.isFinite(a.rise) ? a.rise : 0;
-          match.input(playerId, a.move, a.aim, a.fire === true, n, view, a.aiming === true, rise, a.sprint === true, a.crouch === true);
+          match.input(playerId, a.move, a.aim, a.fire === true, n, view, a.aiming === true, rise, a.sprint === true, a.crouch === true, a.use === true);
         }
       },
       onPlayerLeave: (playerId) => match.leave(playerId),

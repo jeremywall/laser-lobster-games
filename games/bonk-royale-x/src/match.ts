@@ -46,6 +46,9 @@ import {
   SMALL_REGROW, sproutRing,
 } from './mushrooms.ts';
 import type { Shroom, Size } from './mushrooms.ts';
+import { LOOT_AMMO, LOOT_FROM, LOOT_POP, LOOT_TOSS, LOOT_WAIT, lootInside, lootToUse } from './loot.ts';
+import { canUse, USE_KINDS, usableNear } from './use.ts';
+import type { Usable, UseKind } from './use.ts';
 import { MALLET_SHOVE, MALLET_SHOVE_UP, malletHit } from './mallet.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import {
@@ -171,6 +174,11 @@ export interface Fighter extends Body, Flight {
   sizeUntil: number;
   /** Until when a ghost's gift's sugar rush makes their sprinting free (see ghost.ts). */
   rushUntil: number;
+  /** Holding Use, and what they're using and since when (see use.ts). */
+  wantUse: boolean;
+  using: { kind: UseKind; id: number; since: number } | null;
+  /** They finished using something, or were stopped, and must let go before Use does anything more. */
+  useSpent: boolean;
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -183,6 +191,8 @@ export interface Drop {
   from?: string;
   /** What's in a gun a knocked-out player left. Any other gun comes with its usual ammo. */
   rounds?: Rounds;
+  /** Nobody can pick it up until then, while it's popping out of a loot box. */
+  takeAfter?: number;
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -264,6 +274,8 @@ export class Match {
   /** When each pickup spot fills again. Anything up to now means it's there. */
   pickupBackAt: number[] = [];
   drops: Drop[] = [];
+  /** Which of the map's loot boxes have been opened (see loot.ts). */
+  lootOpened: number[] = [];
   rockets: Rocket[] = [];
   /** The surprise UFOs, while they're here, and the aliens and laser bolts they brought. */
   ufos: Ufo[] = [];
@@ -387,6 +399,8 @@ export class Match {
   /** Where the chest goes ashore once the ship reaches its circle, and who opened it this tick. */
   private chestDue: Chest | null = null;
   private looted: [string, number] | null = null;
+  /** Loot boxes opened this tick. */
+  private unboxed: [string, number][] = [];
   private phaseEnds = PICK_SECONDS;
   private allVotedAt = Infinity;
   private random: () => number;
@@ -407,6 +421,7 @@ export class Match {
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
+      wantUse: false, using: null, useSpent: false,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -422,7 +437,7 @@ export class Match {
 
   input(
     id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number, aiming = false, rise = 0, sprint = false,
-    crouch = false,
+    crouch = false, use = false,
   ): void {
     const p = this.find(id);
     if (!p) return;
@@ -435,6 +450,7 @@ export class Match {
     p.aiming = aiming;
     p.wantSprint = sprint;
     p.wantCrouch = crouch;
+    p.wantUse = use;
     p.rise = Number.isFinite(rise) ? clamp(rise, -1, 1) : 0;
     p.inputUntil = this.now + INPUT_LASTS;
     p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
@@ -559,6 +575,7 @@ export class Match {
     this.puffs = [];
     this.flapped = false;
     this.looted = null;
+    this.unboxed = [];
     this.slimes = [];
     this.gifts = this.gifted;
     this.gifted = [];
@@ -592,6 +609,7 @@ export class Match {
       this.moveDrops();
       this.moveLasers();
       this.hurtOutsideZone();
+      for (const p of this.players) this.useThings(p);
       this.grabPickups();
       this.drops = this.drops.filter((d) => d.until > this.now);
     }
@@ -772,7 +790,7 @@ export class Match {
       }
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
-      if (!listening) p.firing = p.aiming = p.wantSprint = p.wantCrouch = false;
+      if (!listening) p.firing = p.aiming = p.wantSprint = p.wantCrouch = p.wantUse = false;
     } else if (p.ghost && p.inputUntil > this.now) {
       floatGhost(arena, p, p.move, p.rise, DT);
     }
@@ -1823,8 +1841,9 @@ export class Match {
     // A tiny shooter's shots are weaker, and giants take less from everything (see mushrooms.ts).
     const shooter = weapon >= 0 ? this.find(by) : undefined;
     amount *= SIZE_TAKES[p.size] * (shooter ? SIZE_DEALS[shooter.size] : 1);
-    // Getting hit stops a dance.
+    // Getting hit stops a dance, and whatever they were using.
     p.dance = 0;
+    this.stopUsing(p);
     p.tally.taken += amount;
     if (shooter && shooter !== p) shooter.tally.longest = Math.max(shooter.tally.longest, Math.hypot(shooter.x - p.x, shooter.y - p.y, shooter.z - p.z));
     const shield = Math.min(p.shield, amount);
@@ -1850,6 +1869,7 @@ export class Match {
     p.washed = 0;
     p.slide = newSlide();
     p.reloadAt = 0;
+    p.using = null;
     p.hp = 0;
     p.firing = false;
     p.place = this.players.filter((o) => o.alive).length + 1;
@@ -1939,6 +1959,68 @@ export class Match {
     }
   }
 
+  // --- The Use button ---
+
+  /**
+   * Holding Use next to something fills its ring, and uses it once that's full (see use.ts).
+   * Letting go, walking away, shooting or being hit stops it. After that, or once it's done, you
+   * have to let go before you can use anything again.
+   */
+  private useThings(p: Fighter): void {
+    if (!p.wantUse) {
+      p.using = null;
+      p.useSpent = false;
+      return;
+    }
+    if (p.useSpent) return;
+    const thing = canUse(p) ? usableNear(p, this.usables()) : null;
+    if (p.using && (thing?.kind !== p.using.kind || thing.id !== p.using.id)) {
+      this.stopUsing(p);
+      return;
+    }
+    if (!thing) return;
+    p.using ??= { kind: thing.kind, id: thing.id, since: this.now };
+    if (this.now < p.using.since + thing.seconds - 1e-6) return;
+    this.stopUsing(p);
+    if (thing.kind === 'loot') this.openLoot(p, thing.id);
+  }
+
+  /** Everything Use works on right now. */
+  private usables(): Usable[] {
+    return lootToUse(this.arena!, this.lootOpened);
+  }
+
+  private stopUsing(p: Fighter): void {
+    if (!p.using) return;
+    p.using = null;
+    p.useSpent = true;
+  }
+
+  /** What they're using and how far along it is, for the ring. */
+  private usingView(p: Fighter): State['players'][number]['using'] {
+    if (!p.using) return null;
+    const thing = this.usables().find((t) => t.kind === p.using!.kind && t.id === p.using!.id);
+    if (!thing) return null;
+    return [USE_KINDS.indexOf(p.using.kind), p.using.id, round(clamp((this.now - p.using.since) / thing.seconds, 0, 1))];
+  }
+
+  /** A loot box bursts open, and what's inside flies out all round it (see loot.ts). */
+  private openLoot(p: Fighter, id: number): void {
+    const box = this.arena!.loot[id]!;
+    this.lootOpened.push(id);
+    this.unboxed.push([p.id, id]);
+    const things = lootInside(this.limited, this.random);
+    const turn = this.random() * Math.PI * 2;
+    things.forEach((kind, i) => {
+      const angle = turn + (i / things.length) * Math.PI * 2;
+      this.drops.push({
+        id: this.nextId++, kind, x: box.x, y: box.y + LOOT_FROM, z: box.z,
+        vx: Math.sin(angle) * LOOT_TOSS, vy: LOOT_POP, vz: Math.cos(angle) * LOOT_TOSS,
+        until: this.now + DROP_LASTS, takeAfter: this.now + LOOT_WAIT,
+      });
+    });
+  }
+
   private grabPickups(): void {
     const arena = this.arena!;
     for (const p of this.players) {
@@ -1948,7 +2030,7 @@ export class Match {
         if (this.pickupBackAt[i]! > this.now || !near(spot.x, spot.y, spot.z) || !this.take(p, spot.kind)) return;
         this.pickupBackAt[i] = this.now + PICKUP_BACK_AFTER;
       });
-      this.drops = this.drops.filter((d) => !(near(d.x, d.y, d.z) && (d.kind === 'gift' ? this.openGift(p, d) : this.take(p, d.kind, d.rounds))));
+      this.drops = this.drops.filter((d) => !(this.now >= (d.takeAfter ?? 0) - 1e-6 && near(d.x, d.y, d.z) && (d.kind === 'gift' ? this.openGift(p, d) : this.take(p, d.kind, d.rounds))));
       if (this.chest && near(this.chest.x, groundAt(arena, this.chest.x, this.chest.z), this.chest.z)) this.openChest(p);
     }
   }
@@ -1994,12 +2076,12 @@ export class Match {
     return true;
   }
 
-  /** Some ammo for every gun they carry, or nothing if they don't have one. */
-  private takeAmmo(p: Fighter): boolean {
+  /** Some ammo for every gun they carry, or nothing if they don't have one. `boxes` is how many ordinary ammo boxes it's worth. */
+  private takeAmmo(p: Fighter, boxes = 1): boolean {
     const guns = gunsCarried(p.owned);
     if (!this.limited || guns.length === 0) return false;
     const dry = !this.canShoot(p);
-    for (const i of guns) p.ammo[i]![1] += ammoSpec(i)!.box;
+    for (const i of guns) p.ammo[i]![1] += ammoSpec(i)!.box * boxes;
     if (dry) this.hold(p, nextWeapon(p.owned, p.ammo));
     return true;
   }
@@ -2024,6 +2106,8 @@ export class Match {
       p.armor = Math.min(MAX_ARMOR, p.armor + BOOST.armor);
     } else if (kind === 'ammo') {
       return this.takeAmmo(p);
+    } else if (kind === 'bigammo') {
+      return this.takeAmmo(p, LOOT_AMMO);
     } else {
       const weapon = WEAPONS.indexOf(kind);
       return this.takeGun(p, weapon, rounds ?? freshRounds(weapon));
@@ -2070,6 +2154,7 @@ export class Match {
         owned: p.owned,
         ammo: this.limited ? gunsCarried(p.owned).map((i) => [i, ...p.ammo[i]!]) : [],
         reload: p.reloadAt > 0 && this.phase === 'play' ? round(Math.max(0.01, p.reloadAt - this.now)) : 0,
+        using: this.usingView(p),
         firing: p.alive && p.firing && !p.dance && this.phase === 'play',
         gliding: p.gliding,
         kills: p.kills,
@@ -2091,6 +2176,8 @@ export class Match {
       })),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
+      lootOpened: this.lootOpened,
+      unboxed: this.unboxed,
       drops: this.drops.map((d) => [d.id, PICKUPS.indexOf(d.kind), round(d.x), round(d.y), round(d.z)]),
       rockets: this.rockets.map((r) => {
         const speed = Math.hypot(r.vx, r.vy, r.vz) || 1;

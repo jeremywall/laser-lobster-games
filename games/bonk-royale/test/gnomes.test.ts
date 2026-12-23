@@ -35,6 +35,7 @@ function suburbs(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.arena!.pads = [];
   match.arena!.gnomes = Array.from({ length: 12 }, (_, i) => {
     const a = (i / 12) * Math.PI * 2;

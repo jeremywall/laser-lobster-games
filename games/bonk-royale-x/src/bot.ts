@@ -17,8 +17,9 @@ import { isUp, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
 import type { Tentacle } from './kraken.ts';
 import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_SPEED, tsunamiStage } from './tsunami.ts';
 import { SLIDE_COST } from './slide.ts';
+import { LOOT_OPEN_REACH } from './loot.ts';
 import { areUp, SIZE_SCALE } from './mushrooms.ts';
-import { CHOICES, hasGun, hasWeapon, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
+import { CHOICES, hasGun, hasWeapon, isAmmo, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 /**
@@ -99,6 +100,13 @@ const GNOME_BONK_BACK_OFF = 1.7;
 export const GIFT_DETOUR = 30;
 /** Under this much health it's badly hurt, and goes for a real health pack before a gift. */
 const BADLY_HURT = 50;
+/** It opens a loot box this close (see loot.ts), if nobody it can see is this near to it, or to the box. */
+const BOX_REACH = 45;
+const BOX_ALONE = 30;
+/** It stands this close to a box to open it. */
+const BOX_STAND = LOOT_OPEN_REACH - 0.8;
+/** If it still hasn't opened a box after this many seconds, it can't get to it, so it leaves it alone. */
+const BOX_GIVE_UP = 15;
 /** It sidesteps alien lasers heading its way from this close, when it notices them. */
 const DODGE_REACH = 14;
 /** The share of lasers it notices. */
@@ -226,6 +234,12 @@ export class Bot {
   private outside = false;
   /** With only its mallet, and on its way to a gun. */
   private hunting = false;
+  /** The loot box it's going for (its place in the map's list), or -1, since when, and any it couldn't get to. */
+  private box = -1;
+  private boxSince = 0;
+  private skipBoxes = new Set<number>();
+  /** Standing at that box with nothing to run from or fight, so it holds Use. */
+  private atBox = false;
   /** Why it's in a hurry this tick, if it is; and the last reason, and whether it chose to sprint for it. */
   private rush: Rush | null = null;
   private lastRush: Rush | null = null;
@@ -307,7 +321,9 @@ export class Bot {
       aim = [Math.atan2(move[0], move[1]), 0];
       fire = false;
     }
-    match.input(this.id, move, aim, fire, 0, match.madeAt, false, 0, sprint, this.wantsToSlide(me, sprint));
+    match.input(this.id, move, aim, fire, 0, match.madeAt, false, 0, sprint, this.wantsToSlide(me, sprint),
+      // Stopped by a hit, it lets go for a moment and then tries again.
+      this.atBox && !fire && !me.useSpent);
   }
 
   /**
@@ -472,6 +488,8 @@ export class Bot {
       || (zone.wait > 20 && far(p, zone) < zone.r - margin) || dancing(p);
     this.outside = !safe(me, 4);
     this.hunting = false;
+    const boxWas = this.box;
+    this.box = -1;
     if (this.outside) {
       // Head for safety before anything else.
       this.goal = { x: center.x + (me.x - center.x) * 0.3, z: center.z + (me.z - center.z) * 0.3 };
@@ -512,6 +530,8 @@ export class Bot {
       this.goalUntil = this.now + 3;
       return;
     }
+    // A loot box close by is worth more than anything else lying about.
+    if (this.boxNear(match, me, boxWas, people, (p) => safe(p, 2))) return;
     const loot = this.lootNear(match, me);
     if (loot && safe(loot, 2)) {
       this.goal = loot;
@@ -555,7 +575,7 @@ export class Bot {
    * or the pirates' treasure (there's a gun in it), within `reach`, that it's safe to go for.
    */
   private gunNear(match: Match, me: Fighter, safe: (p: Point) => boolean, reach: number): Point | null {
-    const isGun = (kind: PickupKind) => (WEAPONS as string[]).includes(kind) || (kind === 'ammo' && hasGun(me.owned));
+    const isGun = (kind: PickupKind) => (WEAPONS as string[]).includes(kind) || (isAmmo(kind) && hasGun(me.owned));
     const guns: Point[] = [
       ...match.arena!.pickups.filter((p, i) => match.pickupBackAt[i]! <= match.now && isGun(p.kind)),
       ...match.drops.filter((d) => isGun(d.kind) && !(d.rounds && total(d.rounds) <= 0)),
@@ -564,6 +584,29 @@ export class Bot {
     let best: Point | null = null;
     for (const gun of guns) if (far(gun, me) < (best ? far(best, me) : reach) && safe(gun)) best = gun;
     return best;
+  }
+
+  /** Picks a loot box to open, if there's one near that's safe to go for, and heads for it. */
+  private boxNear(match: Match, me: Fighter, was: number, people: readonly Point[], safe: (p: Point) => boolean): boolean {
+    if (people.some((p) => far(p, me) < BOX_ALONE)) return false;
+    let best = -1;
+    let bestFar = BOX_REACH;
+    match.arena!.loot.forEach((box, i) => {
+      if (match.lootOpened.includes(i) || this.skipBoxes.has(i) || far(box, me) >= bestFar || !safe(box)) return;
+      if (people.some((p) => far(p, box) < BOX_ALONE)) return;
+      best = i;
+      bestFar = far(box, me);
+    });
+    if (best < 0) return false;
+    if (best !== was) this.boxSince = this.now;
+    else if (this.now - this.boxSince > BOX_GIVE_UP) {
+      this.skipBoxes.add(best);
+      return false;
+    }
+    this.box = best;
+    this.goal = match.arena!.loot[best]!;
+    this.goalUntil = this.now + 2;
+    return true;
   }
 
   /**
@@ -577,7 +620,7 @@ export class Bot {
       if (kind === 'shield') return me.shield < MAX_SHIELD;
       if (kind === 'armor') return me.armor < MAX_ARMOR;
       // An ammo box is worth picking up on the way until it has enough. When it's low that's in `plan`.
-      if (kind === 'ammo') return hasGun(me.owned) && loadsLeft(me.owned, me.ammo) < ENOUGH;
+      if (isAmmo(kind)) return hasGun(me.owned) && loadsLeft(me.owned, me.ammo) < ENOUGH;
       return !hasWeapon(me.owned, WEAPONS.indexOf(kind));
     };
     const options: (Point & { kind: PickupKind })[] = [
@@ -607,7 +650,7 @@ export class Bot {
   private noticeIfStuck(match: Match, me: Fighter): void {
     if (this.now < this.checkAt) return;
     this.checkAt = this.now + 1.5;
-    if (!me.gliding && far(me, this.checkSpot) < 1) {
+    if (!me.gliding && !me.using && far(me, this.checkSpot) < 1) {
       this.unstickUntil = this.now + 0.8;
       this.unstickTurn = this.random() < 0.5 ? -1 : 1;
       this.goal = null;
@@ -758,6 +801,11 @@ export class Bot {
         }
       }
     }
+    // Next to the loot box it wants, it stops and opens it.
+    const box = arena.loot[this.box];
+    this.atBox = !!box && !match.lootOpened.includes(this.box) && !flee && !fighting && dodge === null && !me.gliding
+      && far(box, me) < BOX_STAND && Math.abs(box.y - me.y) < 1.5;
+    if (this.atBox) heading = null;
     if (flee) this.rush = 'flee';
     if (heading === null) {
       this.rush = null;

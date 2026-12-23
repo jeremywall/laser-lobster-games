@@ -21,6 +21,7 @@ function fight(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
   for (const p of match.players) p.hp = 1e9;
