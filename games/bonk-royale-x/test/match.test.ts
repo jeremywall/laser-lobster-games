@@ -10,7 +10,7 @@ import {
 import { RADIUS } from '../src/physics.ts';
 import { AIM_WALK, CHOICES, MAX_HP, WEAPONS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
-import { giveGuns } from './guns.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -154,6 +154,7 @@ test('shields take hits first, then armor soaks half', () => {
   Object.assign(b, { shield: 10, armor: 50 });
   match.players[0]!.weapon = WEAPONS.indexOf('sniper');
   match.players[0]!.owned = 0b111111;
+  fillGuns([match.players[0]!]);
   hold(match, 'a', [0, 0], 0.05);
   // 90 damage: 10 on the shield, then 80 split between armor and health.
   assert.equal(b.shield, 0);
@@ -168,6 +169,7 @@ test('rockets blow up on walls and hurt people nearby, but never the shooter', (
   match.arena!.boxes.push({ x0: -10, x1: 10, z0: 21, z1: 23, h: 8, look: 'building', tint: 0 });
   const a = match.players[0]!;
   a.owned = 0b111111;
+  fillGuns([a]);
   a.weapon = WEAPONS.indexOf('rpg');
   hold(match, 'a', [0, 0], 0.05);
   hold(match, 'a', [0, 0], 1, false);
@@ -182,6 +184,7 @@ test('the flamethrower reaches 18 units and no further', () => {
   put(match, 1, 0, 15);
   put(match, 2, 0, 22);
   match.players[0]!.owned = 0b111111;
+  fillGuns([match.players[0]!]);
   match.players[0]!.weapon = WEAPONS.indexOf('flame');
   hold(match, 'a', [0, -0.1], 0.5);
   assert.ok(match.players[1]!.hp < MAX_HP);
@@ -197,6 +200,7 @@ test('shots can hit where someone was on the shooter\'s screen', () => {
   Object.assign(match.players[1]!, { x: 6 });
   match.madeAt = 1000;
   match.players[0]!.owned = 0b111111;
+  fillGuns([match.players[0]!]);
   match.players[0]!.weapon = WEAPONS.indexOf('sniper');
   match.input('a', [0, 0], [0, 0], true, 0, 750);
   match.tick();
@@ -368,6 +372,7 @@ test('aliens go down to any weapon, pop, leave a pickup, and never count as stan
   const alien = match.aliens[0]!;
   Object.assign(alien, { x: 0, z: 20, y: 0, past: [] });
   match.players[0]!.owned = 0b111111;
+  fillGuns([match.players[0]!]);
   match.players[0]!.weapon = WEAPONS.indexOf('sniper');
   const drops = match.drops.length;
   const before = match.view();

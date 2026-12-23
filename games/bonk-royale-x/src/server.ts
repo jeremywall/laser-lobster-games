@@ -1,5 +1,6 @@
 import type { ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
+import { ammoModeOf } from './ammo.ts';
 import { Bot, botSkillOf } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match, testPicks } from './match.ts';
@@ -14,7 +15,7 @@ const isPair = (v: unknown): v is [number, number] =>
 export const game: ServerGame = {
   manifest,
   create(ctx) {
-    const match = new Match(ctx.players.map((p) => p.id), Math.random, testPicks(ctx.testOptions));
+    const match = new Match(ctx.players.map((p) => p.id), Math.random, testPicks(ctx.testOptions), ammoModeOf(ctx.options));
     const pace = new Pace(performance.now(), TICK_MS);
     const skill = botSkillOf(ctx.options);
     const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id, Math.random, skill));
@@ -43,6 +44,7 @@ export const game: ServerGame = {
         if (typeof a.weapon === 'number') match.pickWeapon(playerId, a.weapon);
         if (a.press === 'jump') match.jump(playerId);
         if (a.gift === true) match.gift(playerId);
+        if (a.reload === true) match.reload(playerId);
         if (typeof a.dance === 'number') match.dance(playerId, a.dance);
         if (isPair(a.move) && isPair(a.aim)) {
           const n = Number.isSafeInteger(a.n) ? (a.n as number) : 0;

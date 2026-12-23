@@ -1,6 +1,8 @@
 import { DANCE_STOP_MOVE, isDance } from './dances.ts';
 import { buildArena, canSee, floorAt, groundAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
+import { ammoSpec, freshRounds, gunsCarried, isUsable, nextWeapon, noRounds, SWITCH_AFTER, total } from './ammo.ts';
+import type { AmmoMode, AmmoSpec, Rounds } from './ammo.ts';
 import {
   ALIEN_GUN, ALIEN_HEIGHT, alienDrop, alienGroups, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
   moveUfo, ufoCount, ufoMoment,
@@ -113,6 +115,12 @@ export interface Fighter extends Body, Flight {
   armor: number;
   weapon: number;
   owned: number;
+  /** With limited ammo, what's loaded and spare for each weapon in WEAPONS (see ammo.ts). */
+  ammo: Rounds[];
+  /** When the gun they're holding will be reloaded, or 0 while they aren't reloading. */
+  reloadAt: number;
+  /** When they last fired. */
+  shotAt: number;
   move: [number, number];
   firing: boolean;
   /** Holding the gun up to aim: slower walking, steadier shots. */
@@ -173,6 +181,8 @@ export interface Drop {
   washed?: boolean;
   /** A ghost's gift: the ghost who dropped it. It falls through roofs and tree tops to the ground. */
   from?: string;
+  /** What's in a gun a knocked-out player left. Any other gun comes with its usual ammo. */
+  rounds?: Rounds;
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -383,14 +393,17 @@ export class Match {
   private nextId = 1;
   /** The host's test options, if any (beta only). */
   readonly test: TestPicks;
+  /** Whether guns run out and need reloading: the host's Ammo option (see ammo.ts). */
+  readonly limited: boolean;
 
-  constructor(ids: string[], random: () => number = Math.random, test: TestPicks = {}) {
+  constructor(ids: string[], random: () => number = Math.random, test: TestPicks = {}, ammo: AmmoMode = 'limited') {
     this.random = random;
     this.test = test;
+    this.limited = ammo === 'limited';
     this.solo = ids.length === 1;
     this.players = ids.map((id): Fighter => ({
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
-      hp: MAX_HP, shield: 0, armor: 0, weapon: MALLET, owned: 1 << MALLET, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
+      hp: MAX_HP, shield: 0, armor: 0, weapon: MALLET, owned: 1 << MALLET, ammo: noRounds(), reloadAt: 0, shotAt: -Infinity, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
@@ -461,6 +474,8 @@ export class Match {
     }
     if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || (this.phase !== 'play' && this.phase !== 'done')) return;
     p.dance = dance;
+    // Dancing puts the gun away, so it stops a reload.
+    p.reloadAt = 0;
     // Let go of the trigger and the stick: a walk sent just before the dance shouldn't stop it.
     p.firing = false;
     p.move = [0, 0];
@@ -469,7 +484,30 @@ export class Match {
 
   pickWeapon(id: string, weapon: number): void {
     const p = this.find(id);
-    if (p && Number.isInteger(weapon) && hasWeapon(p.owned, weapon)) p.weapon = weapon;
+    if (!p || !Number.isInteger(weapon) || !hasWeapon(p.owned, weapon)) return;
+    // A gun with nothing left in it stays put away.
+    if (this.limited && !isUsable(p.owned, p.ammo, weapon)) return;
+    this.hold(p, weapon);
+  }
+
+  /** Swaps to a weapon. Swapping away from a gun stops it being reloaded. */
+  private hold(p: Fighter, weapon: number): void {
+    if (p.weapon !== weapon) p.reloadAt = 0;
+    p.weapon = weapon;
+  }
+
+  /** Starts reloading the gun they're holding, if it isn't full and there's spare ammo for it. */
+  reload(id: string): void {
+    const p = this.find(id);
+    const spec = p && this.specOf(p);
+    if (!spec || !p.alive || p.dance || p.reloadAt > 0 || this.phase !== 'play') return;
+    const [loaded, spare] = p.ammo[p.weapon]!;
+    if (loaded < spec.clip && spare > 0) p.reloadAt = this.now + spec.reload;
+  }
+
+  /** How the weapon they're holding uses ammo, or undefined if it never runs out. */
+  private specOf(p: Fighter): AmmoSpec | undefined {
+    return this.limited ? ammoSpec(p.weapon) : undefined;
   }
 
   leave(id: string): void {
@@ -546,7 +584,10 @@ export class Match {
       this.rain();
       this.stampede();
       this.sprout();
-      for (const p of this.players) this.shoot(p);
+      for (const p of this.players) {
+        this.shoot(p);
+        this.loadUp(p);
+      }
       this.moveRockets();
       this.moveDrops();
       this.moveLasers();
@@ -587,7 +628,7 @@ export class Match {
 
   /** Tests call this to skip the vote. */
   useMap(kind: MapKind, seed: number): void {
-    const arena = buildArena(kind, seed);
+    const arena = buildArena(kind, seed, this.limited);
     this.arena = arena;
     this.pickupBackAt = arena.pickups.map(() => 0);
     // The zone closes in somewhere near the middle, but not always the very middle.
@@ -770,9 +811,31 @@ export class Match {
 
   // --- Shooting ---
 
+  /**
+   * With limited ammo: finishes a reload when it's time, starts one when the gun they're holding is
+   * empty, and swaps to something else when there's nothing left for it at all (see ammo.ts).
+   */
+  private loadUp(p: Fighter): void {
+    const spec = this.specOf(p);
+    if (!spec || !p.alive) return;
+    const rounds = p.ammo[p.weapon]!;
+    if (p.reloadAt > 0) {
+      if (this.now < p.reloadAt - 1e-6) return;
+      const more = Math.min(spec.clip - rounds[0], rounds[1]);
+      rounds[0] += more;
+      rounds[1] -= more;
+      p.reloadAt = 0;
+    } else if (rounds[0] <= 0 && rounds[1] > 0) {
+      this.reload(p.id);
+    } else if (total(rounds) <= 0 && this.now >= p.shotAt + SWITCH_AFTER - 1e-6) {
+      this.hold(p, nextWeapon(p.owned, p.ammo));
+    }
+  }
+
   private shoot(p: Fighter): void {
-    // No shooting while dancing.
-    if (!p.alive || !p.firing || p.dance) {
+    const rounds = this.specOf(p) && p.ammo[p.weapon]!;
+    // No shooting while dancing or reloading, or with nothing loaded.
+    if (!p.alive || !p.firing || p.dance || (rounds && (p.reloadAt > 0 || rounds[0] <= 0))) {
       p.nextShot = Math.max(p.nextShot, this.now);
       return;
     }
@@ -786,7 +849,9 @@ export class Match {
         this.swing(p);
       } else {
         p.tally.shots++;
+        p.shotAt = this.now;
         this.fire(p);
+        if (rounds && --rounds[0] <= 0) return;
       }
       if (!p.alive || this.phase !== 'play') return;
     }
@@ -1658,8 +1723,8 @@ export class Match {
   /** Opens the treasure chest: a good weapon (one they haven't got, if it can) and full armor. */
   private openChest(p: Fighter): void {
     const weapon = chestWeapon(p.owned, this.random);
-    p.owned |= 1 << weapon;
-    p.weapon = weapon;
+    this.giveGun(p, weapon, freshRounds(weapon));
+    this.hold(p, weapon);
     p.tally.gear += Math.max(0, CHEST_ARMOR - p.armor);
     p.armor = Math.max(p.armor, CHEST_ARMOR);
     this.chest = null;
@@ -1784,6 +1849,7 @@ export class Match {
     p.dance = 0;
     p.washed = 0;
     p.slide = newSlide();
+    p.reloadAt = 0;
     p.hp = 0;
     p.firing = false;
     p.place = this.players.filter((o) => o.alive).length + 1;
@@ -1795,8 +1861,10 @@ export class Match {
     const killer = this.find(by);
     if (killer && killer !== p) killer.kills++;
     this.outs.push([by, p.id, weapon]);
-    // Leave something useful behind: their best gun, if they found one, and some health. Never the mallet.
-    const best = WEAPONS.findLastIndex((_, i) => i !== MALLET && hasWeapon(p.owned, i));
+    // Leave something useful behind: their best gun, if they found one, and some health. Never the
+    // mallet. With limited ammo it's the best one with any left, and it has what's left in it.
+    const guns = WEAPONS.map((_, i) => i).filter((i) => i !== MALLET && hasWeapon(p.owned, i));
+    const best = (this.limited ? guns.findLast((i) => isUsable(p.owned, p.ammo, i)) : undefined) ?? guns.at(-1) ?? -1;
     const leave: PickupKind[] = best >= 0 ? [WEAPONS[best] as PickupKind, 'health'] : ['health'];
     // Tossed out either side, so they float further in low gravity.
     leave.forEach((kind, i) => {
@@ -1805,6 +1873,7 @@ export class Match {
       pushOut(this.arena!, spot, 0.3);
       this.drops.push({
         id: this.nextId++, kind, ...spot, vx: side * DROP_TOSS, vy: DROP_POP, vz: 0, until: this.now + DROP_LASTS,
+        ...(this.limited && WEAPONS[best] === kind ? { rounds: [...p.ammo[best]!] as Rounds } : {}),
       });
     });
   }
@@ -1879,7 +1948,7 @@ export class Match {
         if (this.pickupBackAt[i]! > this.now || !near(spot.x, spot.y, spot.z) || !this.take(p, spot.kind)) return;
         this.pickupBackAt[i] = this.now + PICKUP_BACK_AFTER;
       });
-      this.drops = this.drops.filter((d) => !(near(d.x, d.y, d.z) && (d.kind === 'gift' ? this.openGift(p, d) : this.take(p, d.kind))));
+      this.drops = this.drops.filter((d) => !(near(d.x, d.y, d.z) && (d.kind === 'gift' ? this.openGift(p, d) : this.take(p, d.kind, d.rounds))));
       if (this.chest && near(this.chest.x, groundAt(arena, this.chest.x, this.chest.z), this.chest.z)) this.openChest(p);
     }
   }
@@ -1906,8 +1975,42 @@ export class Match {
     return true;
   }
 
-  /** Uses a pickup, if it would do any good. */
-  private take(p: Fighter, kind: PickupKind): boolean {
+  /** Hands over a gun with this much ammo. If they already have one, its ammo is added to theirs. */
+  private giveGun(p: Fighter, weapon: number, [loaded, spare]: Rounds): void {
+    const rounds = p.ammo[weapon]!;
+    if (hasWeapon(p.owned, weapon)) rounds[1] += loaded + spare;
+    else p.ammo[weapon] = [loaded, spare];
+    p.owned |= 1 << weapon;
+  }
+
+  /** Picks up a gun. A new one is switched to, unless it's empty. With endless ammo, one they have already stays put. */
+  private takeGun(p: Fighter, weapon: number, rounds: Rounds): boolean {
+    const isNew = !hasWeapon(p.owned, weapon);
+    if (!isNew && (!this.limited || total(rounds) <= 0)) return false;
+    // With nothing else left to shoot, ammo for a gun they had brings it back out.
+    const dry = !this.canShoot(p);
+    this.giveGun(p, weapon, rounds);
+    if (!this.limited || (total(rounds) > 0 && (isNew || dry))) this.hold(p, weapon);
+    return true;
+  }
+
+  /** Some ammo for every gun they carry, or nothing if they don't have one. */
+  private takeAmmo(p: Fighter): boolean {
+    const guns = gunsCarried(p.owned);
+    if (!this.limited || guns.length === 0) return false;
+    const dry = !this.canShoot(p);
+    for (const i of guns) p.ammo[i]![1] += ammoSpec(i)!.box;
+    if (dry) this.hold(p, nextWeapon(p.owned, p.ammo));
+    return true;
+  }
+
+  /** Whether they have a gun with anything left in it. */
+  private canShoot(p: Fighter): boolean {
+    return nextWeapon(p.owned, p.ammo) !== MALLET;
+  }
+
+  /** Uses a pickup, if it would do any good. `rounds` is what's in a gun someone left. */
+  private take(p: Fighter, kind: PickupKind, rounds?: Rounds): boolean {
     if (kind === 'health' || kind === 'gift') {
       if (p.hp >= MAX_HP) return false;
       p.hp = Math.min(MAX_HP, p.hp + BOOST.health);
@@ -1919,11 +2022,11 @@ export class Match {
       if (p.armor >= MAX_ARMOR) return false;
       p.tally.gear += Math.min(MAX_ARMOR, p.armor + BOOST.armor) - p.armor;
       p.armor = Math.min(MAX_ARMOR, p.armor + BOOST.armor);
+    } else if (kind === 'ammo') {
+      return this.takeAmmo(p);
     } else {
       const weapon = WEAPONS.indexOf(kind);
-      if (hasWeapon(p.owned, weapon)) return false;
-      p.owned |= 1 << weapon;
-      p.weapon = weapon;
+      return this.takeGun(p, weapon, rounds ?? freshRounds(weapon));
     }
     return true;
   }
@@ -1950,6 +2053,7 @@ export class Match {
       clock: round(Math.max(0, this.phaseEnds - this.now)),
       votes: Object.fromEntries(this.votes),
       map: this.arena && { kind: this.arena.kind, seed: this.arena.seed },
+      limited: this.limited,
       players: this.players.map((p) => ({
         id: p.id,
         alive: p.alive,
@@ -1964,6 +2068,8 @@ export class Match {
         armor: Math.ceil(p.armor),
         weapon: p.weapon,
         owned: p.owned,
+        ammo: this.limited ? gunsCarried(p.owned).map((i) => [i, ...p.ammo[i]!]) : [],
+        reload: p.reloadAt > 0 && this.phase === 'play' ? round(Math.max(0.01, p.reloadAt - this.now)) : 0,
         firing: p.alive && p.firing && !p.dance && this.phase === 'play',
         gliding: p.gliding,
         kills: p.kills,

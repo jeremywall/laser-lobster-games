@@ -10,7 +10,7 @@ import { manifest } from '../src/manifest.ts';
 import { Match, TEST_SOON, testPicks } from '../src/match.ts';
 import { EYE, WALK_SPEED } from '../src/physics.ts';
 import { MAX_HP, WEAPONS } from '../src/shared.ts';
-import { giveGuns } from './guns.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -184,6 +184,7 @@ test('shots pop them in confetti, sometimes leaving a pickup; rockets and flames
   const g = only(match, 0, 15);
   const pistol = { x: g.x, y: g.y, z: g.z };
   match.players[0]!.owned = 0b111111;
+  fillGuns([match.players[0]!]);
   match.pickWeapon('a', WEAPONS.indexOf('smg'));
   let view = match.view();
   for (let i = 0; i < 20 && match.gnomes.length > 0; i++) {
@@ -276,6 +277,7 @@ test('bots shoot gnomes coming for them, and a whole Suburbs game with an uprisi
   put(match, 0, 0, 0);
   put(match, 1, 150, 150);
   match.players[0]!.owned = 0b111;
+  fillGuns([match.players[0]!]);
   match.players[0]!.weapon = WEAPONS.indexOf('shotgun');
   // Bots hold their fire for the first stretch of the fight.
   while (match.playTime < 26) {

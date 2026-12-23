@@ -29,7 +29,8 @@ interface Tick { fire: boolean; off: number }
  * was, the damage it did, and what a single hit did.
  */
 function duel(skill: BotSkill | undefined, seed: number, seconds = 40) {
-  const match = new Match(['bot', 'dummy'], seeded(1));
+  // With endless ammo it never holds its fire to save any, so this is all its skill. See ammo.test.ts for the rest.
+  const match = new Match(['bot', 'dummy'], seeded(1), {}, 'endless');
   match.useMap('city', 7);
   match.ufoAt = match.chickenAt = Infinity;
   const arena = match.arena!;

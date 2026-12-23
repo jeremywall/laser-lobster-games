@@ -1629,8 +1629,8 @@ export const game: ClientGame<State, Action> = {
     /** The Forest's fireflies, made with the map, hidden until night falls. */
     let fireflies: Fireflies | null = null;
 
-    function buildMap(kind: Arena['kind'], seed: number) {
-      arena = buildArena(kind, seed);
+    function buildMap(kind: Arena['kind'], seed: number, ammoBoxes: boolean) {
+      arena = buildArena(kind, seed, ammoBoxes);
       world = createWorld(arena, true);
       scene.fogMode = Scene.FOGMODE_LINEAR;
       scene.fogColor = lin(world.mood.horizon);
@@ -3386,7 +3386,7 @@ export const game: ClientGame<State, Action> = {
         const now = performance.now();
         const before = latest;
         latest = state;
-        if (state.map && !arena) buildMap(state.map.kind, state.map.seed);
+        if (state.map && !arena) buildMap(state.map.kind, state.map.seed, state.limited);
         updateVote(state);
 
         // A state can only arrive late, never early, so trust the earliest ones and

@@ -18,7 +18,7 @@ export const MALLET = WEAPONS.indexOf('mallet');
 
 export interface WeaponSpec {
   name: string;
-  /** Seconds between shots (or swings). Ammo never runs out, so this is the only limit. */
+  /** Seconds between shots (or swings). How much ammo each gun has is in ammo.ts. */
   every: number;
   /** Per pellet, or the most a rocket's blast can do. */
   damage: number;
@@ -52,9 +52,12 @@ export function spreadOf(spec: WeaponSpec, aiming: boolean): number {
 export const ROCKET_SPEED = 45;
 export const BLAST_RADIUS = 5.5;
 
-/** A 'gift' is the surprise a ghost drops (see ghost.ts): it always opens. Only ghosts leave them. */
-export type PickupKind = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift';
-export const PICKUPS: PickupKind[] = ['smg', 'shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift'];
+/**
+ * A 'gift' is the surprise a ghost drops (see ghost.ts): it always opens. Only ghosts leave them.
+ * 'ammo' is a box with some ammo for every gun you carry (see ammo.ts), only with limited ammo.
+ */
+export type PickupKind = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift' | 'ammo';
+export const PICKUPS: PickupKind[] = ['smg', 'shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift', 'ammo'];
 /** How much a health, shield, or armor pickup gives. */
 export const BOOST = { health: 40, shield: 25, armor: 25 } as const;
 
@@ -104,6 +107,10 @@ export interface PlayerView {
   weapon: number;
   /** A bit for each weapon in WEAPONS that they've picked up. */
   owned: number;
+  /** With limited ammo, [index into WEAPONS, loaded, spare] for each gun they have that uses it. Empty with endless ammo. */
+  ammo: [number, number, number][];
+  /** Seconds left of reloading the weapon they're holding, or 0 when they aren't. */
+  reload: number;
   firing: boolean;
   /** Still floating down at the start. */
   gliding: boolean;
@@ -170,6 +177,8 @@ export interface State {
   votes: Record<string, number>;
   /** The map, once chosen. Every browser builds the same one from the seed. */
   map: { kind: MapKind; seed: number } | null;
+  /** Whether ammo is limited: guns run out and need reloading, and there are ammo boxes (see ammo.ts). */
+  limited: boolean;
   players: PlayerView[];
   zone: Zone | null;
   /** Which of the map's pickup spots are empty right now. */
@@ -364,6 +373,8 @@ export type Action =
   | { press: 'jump' }
   /** Start a dance (1 to DANCES.length, see dances.ts), or 0 to stop. */
   | { dance: number }
+  /** Reload the gun they're holding, with limited ammo. The server decides whether they can (see ammo.ts). */
+  | { reload: true }
   | { weapon: number };
 
 /** The way a yaw and pitch point. A yaw of 0 faces +z. */

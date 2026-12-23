@@ -564,6 +564,18 @@ function buildPickup(kind: PickupKind, item: TransformNode) {
     part(item, cube, vest, [0, 0, 0], [0.55, 0.6, 0.22]);
     part(item, cube, paint(0xffd34f, 0.4, 0.4, 0.4), [0, 0.12, 0.115], [0.4, 0.08, 0.01]);
     for (const side of [-1, 1]) part(item, cube, vest, [side * 0.18, 0.36, 0], [0.12, 0.14, 0.2]);
+  } else if (kind === 'ammo') {
+    // An open red tin with three fat, shiny shells poking out of the top, and a yellow stripe round it.
+    const tin = paint(0xe0453a, 0.45, 0.2, 0.15);
+    const brass = paint(0xffc53d, 0.25, 0.7, 0.2);
+    part(item, cube, tin, [0, -0.1, 0], [0.66, 0.36, 0.4]);
+    part(item, cube, paint(0xffd23f, 0.45, 0, 0.3), [0, -0.1, 0], [0.67, 0.09, 0.41]);
+    part(item, cube, paint(0x7a1f1a, 0.8), [0, 0.085, 0], [0.58, 0.01, 0.32]);
+    for (const x of [-0.19, 0, 0.19]) {
+      part(item, rod, brass, [x, 0.17, 0], [0.075, 0.22, 0.075]);
+      part(item, cone, paint(0xb8703a, 0.35, 0.5, 0.1), [x, 0.36, 0], [0.075, 0.17, 0.075]);
+    }
+    for (const side of [-1, 1]) part(item, cube, paint(0x888888, 0.4, 0.6), [side * 0.36, -0.05, 0], [0.05, 0.07, 0.2]);
   } else {
     const gun = createGun(kind);
     gun.group.scaling.setAll(1.5);
@@ -581,7 +593,7 @@ export function createPickup(kind: PickupKind): TransformNode {
   const item = pivot(group, 0, 0, 0);
   item.name = 'item';
   buildPickup(kind, item);
-  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
+  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : kind === 'ammo' ? 0xff5a5a : 0xff8a3d;
   // One ring shape, and one material for each color, so every pickup's ring is drawn together.
   let ringLook = ringLooks.get(ringColor);
   if (!ringLook || ringLook.getScene() !== scene()) {

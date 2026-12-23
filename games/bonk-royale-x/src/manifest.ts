@@ -27,6 +27,15 @@ export const manifest: GameManifest = {
         { value: 'hard', label: 'Hard' },
       ],
     },
+    // Read by ammoModeOf in ammo.ts.
+    {
+      key: 'ammo',
+      label: 'Ammo',
+      choices: [
+        { value: 'limited', label: 'Limited' },
+        { value: 'endless', label: 'Endless' },
+      ],
+    },
   ],
   // Beta only: the host can force the rare events. Read in server.ts; see testPicks in match.ts.
   // Map comes first: the events that only happen on one map stay hidden until that map is picked.
