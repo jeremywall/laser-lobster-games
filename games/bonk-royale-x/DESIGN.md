@@ -201,6 +201,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | 👽 Alien Hunter | the most aliens knocked out | 1 |
 | 🫧 Bubble Trouble | the most times catching someone in a bubble (aliens don't count) | 1 |
 | 🏎️ Road Hog | the most players launched by driving into them (see "Vehicles") | 1 |
+| 🚗 Road Trip | the furthest driven, in meters (riding along as a passenger doesn't count) | 200 m (`ROADTRIP_DRIVEN`) |
 | 🔨 Whack Attack | the most things bonked with the mallet | 1 |
 | 🥸 Master of Disguise | the longest time spent in disguise, in seconds, all told | 5 s (`DISGUISE_HIDDEN`) |
 | 🎯 Sharpshooter | the longest-range hit on someone, in meters | 30 m (`SHARP_RANGE`) |
@@ -224,7 +225,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 - **Counting:** `Match` keeps a `Tally` for each player (`awards.ts`) during the fight: pads, air
   time, eggs, slams, aliens, gnomes, longest hit (the shooter's distance from who they hit, for
   rockets when it blows up), damage taken (before shields and armor, the zone too), gear, meters
-  walked, things bonked with the mallet, people launched with a vehicle, people caught in a bubble (which also counts for longest hit, from when it caught them), seconds in disguise, shots (a shotgun blast is one, a flamethrower puff is one, and
+  walked, things bonked with the mallet, people launched with a vehicle, meters driven, people caught in a bubble (which also counts for longest hit, from when it caught them), seconds in disguise, shots (a shotgun blast is one, a flamethrower puff is one, and
   a mallet swing is none), seconds lasted, players
   slimed, gifts, washes, swipes and teammates helped up.
 
@@ -285,8 +286,8 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   they're in the same places with limited or endless ammo. Each is in the open on flat enough ground, at least 12
   units from the edge, 55 from the next box (`LOOT_SPREAD`), 2 from anything solid (`LOOT_ROOM`), and clear of
   pickups, bounce pads and gnomes. See "Loot boxes" below.
-- **Vehicles to drive:** every map has 16 (`VEHICLES_ON`): 6 cars, 5 go-karts and 5 golf carts in the City and Suburbs, and 8 go-karts and 8 golf
-  carts on the Island and in the Forest, which have no roads. They go down last of all, from the map's seed with their own random numbers, so adding
+- **Vehicles to drive:** every map has 16 (`VEHICLES_ON`), mostly the small silly ones: 2 to 4 each of the go-kart, golf cart, tricycle, bathtub and
+  shopping cart, and 3 regular cars in the City and Suburbs. The Island and the Forest have no roads, so no cars. They go down last of all, from the map's seed with their own random numbers, so adding
   them moved nothing. Cars stand on the roads. Each is in the open on flat enough ground, facing at least 14 units of clear way (`VEHICLE_AHEAD`), 45 from the
   next one (`VEHICLE_SPREAD`, less if the map's crowded), and clear of pickups, pads, loot boxes, gnomes, bushes and trash cans. The parked cars are still only cover. See "Vehicles" below.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
@@ -884,45 +885,52 @@ hum. The rules and numbers are in `loot.ts`.
 ### The Use button
 
 Hold it next to something to use it: G on a keyboard, □ on a controller, and a button on touch screens that only
-shows when there's something to use, named for what it does ("Open", "Drive" or "Get out"). It opens loot boxes and gets you in and out of vehicles, and
+shows when there's something to use, named for what it does ("Open", "Drive", "Hop in", "Take over" or "Get out"). It opens loot boxes and gets you in and out of vehicles, and
 it's built for more.
 
 - **The prompt**, under the crosshair, says which button for what you're playing with ("Hold G to open", "Hold □ to open" or "Hold the
-  Open button") beside the ring. It isn't there while you drive, where the help in the corner says how to get out. On a phone held upright it sits over the crosshair.
-- **□ reloads** when you aren't next to something you can use. Next to a box it only opens it.
+  Open button") beside the ring. It isn't there while you're in a vehicle, where the help in the corner says how to get out, unless there's a wheel to take. On a phone held upright it sits over the crosshair.
+- **□ reloads** when you aren't next to something you can use. Next to a box it only opens it. For a passenger in a vehicle a tap reloads, and holding it for 0.5 s (`HOP_OFF_SECONDS`) gets you out.
 - **Ghosts** can't use things: G and □ drop their gifts.
 - **Holding it early** is fine: it starts once you're close enough. After it's done, or stopped, let go before the next one.
 
 ### Vehicles
 
-Three kinds of vehicle stand about on every map, 16 in all, for anyone to hop into and drive (`vehicles.ts`). A yellow arrow bounces over each
+Six kinds of vehicle stand about, 16 in all on every map, for anyone to hop into and drive (`vehicles.ts`). A yellow arrow bounces over each
 empty one, so they don't get mistaken for the parked cars, and they're little yellow cars on the minimap.
 
-| | Go-kart 🏎️ | Golf cart ⛳ | Car 🚗 |
-|---|---|---|---|
-| What it's like | the quickest, and it slides out in turns | the slowest, and it bounces off everything | sturdy and heavy |
-| Where | everywhere | everywhere | City and Suburbs |
-| Top speed (walking is 9, sprinting 13.5) | 22 | 15.5 | 19.5 |
-| Backing up | 8 | 7 | 8 |
-| Health | 90 | 120 | 200 |
-| Seats | 1 | 2 | 2 |
+| | Go-kart 🏎️ | Golf cart ⛳ | Car 🚗 | Tricycle 🚲 | Bathtub 🛁 | Shopping cart 🛒 |
+|---|---|---|---|---|---|---|
+| What it's like | the quickest on the flat | bounces off everything | sturdy and heavy | slow, squeaky, and it weaves about by itself, but it turns tightly | slides round corners sideways, and leaves a trail of bubbles | rattles, nothing special on the flat, and up to twice as fast down a hill |
+| Where | everywhere | everywhere | City and Suburbs | everywhere | everywhere | everywhere |
+| Top speed (walking is 9, sprinting 13.5) | 22 | 15.5 | 19.5 | 12 | 17 | 14.5, and 29 downhill |
+| Backing up | 8 | 7 | 8 | 5 | 6 | 6 |
+| Health | 90 | 120 | 200 | 60 | 150 | 80 |
+| Seats | 1 | 2 | 2 | 1 | 2 | 2 |
 
-Only the driver's seat can be used so far. The second seat in the golf cart and the car is there to see, for passengers later.
+- **What makes them different** is in `VEHICLES`: `grip` (how well the tires hold), `wobble` (how much it weaves) and `downhill` (the fastest it goes down a hill, in shares of its top speed),
+  besides the numbers above. The weaving is worked out from where it is, so your browser and the server agree on it.
 
-- **Getting in:** hold Use for 0.25 s (`ENTER_SECONDS`) within 2.9 units (`ENTER_REACH`) of one that nobody's in and that's hardly rolling (`ENTER_SPEED`). You can as
+- **Getting in:** hold Use for 0.25 s (`ENTER_SECONDS`) within 2.9 units (`ENTER_REACH`) of one with nobody driving that's hardly rolling (`ENTER_SPEED`). You can as
   soon as you've landed from the pigeon ride. Getting in ends a disguise, a dance, a reload and a slide.
-- **Getting out:** hold Use again, at any speed. You hop out on the driver's side, or whichever side has room, never inside anything solid, and it rolls to a stop without you.
+- **Getting out:** hold Use again, at any speed. You hop out on your own side, or whichever side has room, never inside anything solid, and it rolls to a stop without you.
 - **Driving:** left and right steer. Up goes, and down brakes and then backs up. It only turns while it's rolling, more gently at top speed, so it's easy to hold straight. A stick is at full gas
   from about half way (`GAS_FULL`), so steering with a thumb never slows you down. There's no fuel.
-- **While you drive** you can't shoot, swing, reload, change weapon, dance, hide, pick things up or help a teammate up. Jump honks: meep-meep, boop or ba-doo. Your sprint bar fills up.
+- **While you drive** you can't shoot, swing, reload, change weapon, dance, hide, pick things up or help a teammate up. Jump honks. Your sprint bar fills up.
+- **Passengers:** the golf cart, car, bathtub and shopping cart hold two. With someone driving and a free seat, slowed right down, Use says "Hop in".
+  - **Who:** anyone can ride with anyone, but with teams only teammates can share one.
+  - **What they do:** look where they like, shoot, reload, swap weapons and swing the mallet, and honk too. Not sprint, slide, dance, hide, pick things up or help a teammate up.
+  - **A truce:** two people in the same vehicle can't hurt each other, whoever they are, until one gets out. Otherwise a mallet or a shotgun would always hit the driver too.
+  - **If the driver goes** (gets out, is knocked out or leaves), it rolls to a stop, and the passenger can hold Use to take the wheel. Holding it again gets them out.
+  - **Their view** can be 1st or 3rd person. In 3rd it sits further back and up than on foot (`SEAT_BACK`, `SEAT_UP`), to see over the vehicle. It turns with the vehicle, but not while they're firing or aiming.
 - **The camera** sits behind it in 3rd person, whichever view you have picked, and swings round behind you as you turn. Look about with the mouse, a drag or the right stick, and it swings back after 1.2 s
   (`CHASE_WAIT`). It widens a bit at speed. A purple bar under your health shows how much the vehicle has left.
 - **Driving into someone** at 6 or more (`RAM_SPEED`) launches them up and away with a silly boing, for 10 to 30 health, the most from 19 up (`RAM_DAMAGE`, `RAM_FULL`). Shield and
   armor soak it like a shot. A knockout counts for the driver, even one who hopped out up to 3 s ago (`RAM_CREDIT`). The same vehicle can't launch the same person again for 2 s (`RAM_AGAIN`), nor you just after you get out. Any slower only pushes them. Teammates are only ever pushed.
-- **On foot** you walk round one. You can jump over a go-kart, but not a golf cart.
+- **On foot** you walk round one. You can jump over the small ones, but not a golf cart.
 - **Its health:** shots, the mallet, fire, rockets and hard crashes wear it down. A crash over 9 (`CRASH_SPEED`) takes 1.5 for each unit a second over, and a gentler knock nothing. Under half, it
-  trails smoke. At 0 it breaks down for good in a puff of smoke ("Pfffft!"), and the driver hops out unhurt.
-- **Being shot in one:** the bodywork stops shots low down, and the driver sticks out over it and can be shot as usual. Your team's shots do nothing to a vehicle a teammate's driving.
+  trails smoke. At 0 it breaks down for good in a puff of smoke ("Pfffft!"), and everyone in it hops out unhurt.
+- **Being shot in one:** the bodywork stops shots low down, and whoever's in it sticks out over it and can be shot as usual. Your team's shots do nothing to a vehicle a teammate's in.
 - **The world:** they climb hills (slower up, faster down), slide along or bounce off walls, trees and each other (the heavier one gives way less), and stop dead at the water's edge and the map's edge without a scratch. Nobody can get one into the sea.
 - **Stuck or tipped over:** with the gas held and getting nowhere for 2.5 s (`STUCK_SECONDS`), one hops to the nearest clear spot, facing a way it can go. On its side, it springs back up after 1.3 s (`TIP_SECONDS`).
 
@@ -930,18 +938,18 @@ What the rest of the game does to them:
 
 | What | To a vehicle |
 |---|---|
-| The zone | Nothing. The driver is hurt outside it as usual, so it's no place to hide. |
+| The zone | Nothing. Everyone in it is hurt outside it as usual, so it's no place to hide. |
 | Bounce pads and mushroom caps | Throw it about 10 up and on the way it was going. It lands on its wheels without a scratch. |
-| Bubbles | Lift the driver right out of the seat, and it rolls on without them. An empty one just pops the bubble. |
+| Bubbles | Lift the driver right out of the seat (or the passenger, if there's nobody else to lift), and it rolls on without them. An empty one just pops the bubble. |
 | Rockets, cannonballs and the kraken's slams | Hurt it, shove it away, and tip it over if they're within 2 (`TIP_BLAST`). |
 | Chicken eggs | Hurt it, but don't shove it. |
 | Alien lasers | Hurt it. |
-| The tsunami | Washes it along spinning, driver and all, and sets it down on its side when the water lets go. It hurts nobody. |
-| The sasquatch's swipe, the giant pigeon's gust, a mallet | Whatever would knock the driver back shoves what they're driving instead, 0.45 as hard (`DRIVER_SHOVE`). |
+| The tsunami | Washes it along spinning, everyone in it and all, and sets it down on its side when the water lets go. It hurts nobody. |
+| The sasquatch's swipe, the giant pigeon's gust, a mallet | Whatever would knock someone in it back shoves it instead, 0.45 as hard (`DRIVER_SHOVE`). |
 | Driving into the sasquatch | It doesn't budge: you bounce off. |
 | Driving into zoo animals, gnomes, aliens and chickens | Animals run off, gnomes pop, aliens are hurt, and chickens scatter. |
 | Low gravity | It flies further off bumps and pads. |
-| The magic mushrooms and disco | You can't eat a small mushroom from the driver's seat. The disco heals the driver as usual. |
+| The magic mushrooms and disco | You can't eat a small mushroom from a vehicle. The disco heals everyone in it as usual. |
 
 ### The zone
 
@@ -1685,7 +1693,8 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 
 | | Keyboard and mouse | Easy controls | Touch | Controller |
 |---|---|---|---|---|
-| Get in or out | hold G | hold G | hold Drive, or Get out | hold □ |
+| Get in or out | hold G | hold G | hold Drive or Hop in, or Get out | hold □ |
+| Take the wheel, once the driver's gone | hold G | hold G | hold Take over | hold □ |
 | Steer | A and D, or ← and → | left and right | left thumb, left and right | left stick |
 | Go | W or ↑ | up | left thumb up | R2, or left stick up |
 | Brake, then back up | S or ↓ | down | left thumb down | L2, or left stick down |
@@ -1693,6 +1702,8 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 | Honk | Space | Space | Honk (the Jump button) | ✕ |
 
 The triggers win over the stick. The help text in the corner says all this for whatever you're using. The Fire, Swap, dance and weapon buttons are hidden while you drive.
+
+Passengers look, aim, fire, reload and swap with the usual controls, and moving does nothing (with easy controls, left and right still turn). On a controller a tap of □ reloads, and holding it gets you out.
 
 ### Sprint
 
@@ -1873,7 +1884,13 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   (`BOX_ALONE`). They stand by it and hold Use, unless they're fighting or running from something. If a hit stops them they try again, and they
   give up on one they can't get to after 15 s (`BOX_GIVE_UP`).
 - **Vehicles:** they run out of the way of one going faster than 4 and heading for them, off to whichever side of its path they're on, once it's within
-  14 units (`VEHICLE_DODGE`), or 6 if it's coming up behind them (`VEHICLE_BEHIND`). They don't always make it. They don't bother with a teammate's. They don't drive yet, and if one ends up in a seat it gets straight out.
+  14 units (`VEHICLE_DODGE`), or 6 if it's coming up behind them (`VEHICLE_BEHIND`). They don't always make it. They don't bother with a teammate's.
+- **Driving** (`chauffeur.ts` turns the wheel, `bot.ts` decides when and where): out of the zone with at least 25 to go (`RIDE_TRIP`), 3 times in 4 (`RIDE_CHANCE`) they take an empty vehicle within 45
+  (`RIDE_REACH`), if nobody they can see is within 18, and drive it in. With nothing else to do they sometimes go for a spin (`SPIN_CHANCE`). It comes to a trip or two a game. They
+  get out once they're 10 inside the next circle (`RIDE_IN`), or where they were going, or after 35 s.
+- **Not getting stuck:** they look 15 ahead for a clear way. If they've hardly moved in 1.6 s they back up for a second, and the next time they get out, walk, and leave that one alone for 40 s (`RIDE_SKIP`).
+- **Riding along:** they hop in with a teammate who's driving within 16 (`HOP_REACH`) and has slowed down, and shoot from there. They get out to help someone up, after 6 s going nowhere
+  (`HOP_BORED`), or when the driver goes, unless they're out of the zone: then they take the wheel. They only ride with teammates.
 - **Finding a gun:** with only the mallet, the nearest gun within 120 units (`GUN_REACH`), or the
   pirates' treasure, comes before everything but the zone. On the way they only stop to fight
   someone within 10 (`MALLET_FIGHT`). They leave the giant pigeon and the kraken's tentacles alone
@@ -1994,8 +2011,8 @@ the next to work out what happened:
   nobody bursts within 30 units (`FIZZLE_EARSHOT`)
 - vehicles: a door and an engine coughing into life as you get in, and a door as you get out; a big silly boing with a slide whistle as one launches someone, you, by you or near you; a
   crunch and a hubcap rolling away for a hard crash near you; and a splutter and a long sagging puff as one breaks down. Horns are heard up to 90 units away
-  (`HONK_EARSHOT`): the go-kart goes meep-meep, the golf cart boops, and the car goes ba-doo. Yours honks as you press it
-- engines (played by your browser every frame, not from `cues.ts`): the loudest one near you, up to 55 units away (`ENGINE_EARSHOT`), or your own. The go-kart buzzes, the golf cart whines and the car rumbles
+  (`HONK_EARSHOT`): the go-kart goes meep-meep, the golf cart boops, the car goes ba-doo, the tricycle rings its bell, the bathtub quacks and the shopping cart beeps like a checkout. Yours honks as you press it
+- engines (played by your browser every frame, not from `cues.ts`): the loudest one near you, up to 55 units away (`ENGINE_EARSHOT`), or your own. The go-kart buzzes, the golf cart whines and the car rumbles. The others have no engine: the tricycle squeaks, the bathtub gurgles and the shopping cart rattles, over a quiet hum
   (`ENGINE_PITCH`), higher the faster it goes, and tires squeal while it skids
 - disguises: a swish of cloth and four tiptoeing notes as you find one, a soft puff with a slide down as you or anyone within 20 units turns into something, and the same puff with a
   slide up and a "ta!" as they come out
@@ -2184,7 +2201,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 | `loot.ts` | `LOOT_WEIGHTS` | shotgun, health, shield, armor 3 each; SMG, sniper, RPG, bubble gun 2 each |
 | `loot.ts` | `LOOT_AMMO` | a big ammo box gives 2 times an ordinary one |
 | `loot.ts` | `LOOT_TOSS` / `LOOT_POP` / `LOOT_FROM` / `LOOT_WAIT` | 3.2 out / 6 up / from 0.8 high / 0.6 s |
-| `vehicles.ts` | `VEHICLES` | each one's health, top speed, gas, turning, grip, bounce, size, seats and weight: see "Vehicles" |
+| `vehicles.ts` | `VEHICLES` | each one's health, top speed, gas, turning, grip, bounce, wobble, downhill speed, size, seats and weight: see "Vehicles" |
 | `vehicles.ts` | `DRIVE_BRAKE` / `DRIVE_COAST` / `DRIVE_EMPTY` | 30 / 6 / 14 a second, each second |
 | `vehicles.ts` | `GAS_FULL` / `SKID_SPEED` | 0.55 of the way / sliding sideways over 3.2 |
 | `vehicles.ts` | `VEHICLE_LAUNCH` / `VEHICLE_LAUNCH_ON` | 22 up / at least 8 on |
@@ -2193,13 +2210,20 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 | `vehicles.ts` | `RAM_SHOVE` / `RAM_UP` | 14 and 1.1 of its speed across / 6 and 0.3 of its speed up |
 | `vehicles.ts` | `TIP_SECONDS` / `TIP_BLAST` / `BLAST_SHOVE` / `DRIVER_SHOVE` | 1.3 s / 2 / 13 / 0.45 |
 | `vehicles.ts` | `STUCK_REACH` / `STUCK_SECONDS` | under 1.2 / for 2.5 s |
-| `vehicles.ts` | `ENTER_REACH` / `ENTER_SECONDS` / `ENTER_SPEED` / `HONK_EVERY` | 2.9 / 0.25 s / 4 / 0.35 s |
+| `vehicles.ts` | `ENTER_REACH` / `ENTER_SECONDS` / `HOP_OFF_SECONDS` / `ENTER_SPEED` / `HONK_EVERY` | 2.9 / 0.25 s / 0.5 s / 4 / 0.35 s |
+| `vehicles.ts` | `HILL_DRAG` / `HILL_SLOWEST` / `HILL_STEEP` / `WOBBLE_EVERY` | 1.1 / 0.6 / 1 in 7 / 7 |
+| `vehicles.ts` | `SEATED` / `SEATED_EYE` | 1.25 tall / 1.05 up, from the seat |
+| `camera.ts` | `SEAT_BACK` / `SEAT_UP` | 1.9 / 0.6 further than on foot |
 | `arena.ts` | `VEHICLES_ON` / `VEHICLE_SPREAD` / `VEHICLE_ROOM` / `VEHICLE_AHEAD` | 16 a map / 45 / 1.6 / 14 |
 | `match.ts` | `HOP_OUT` / `HOP_BROKEN` / `WASH_SPIN` | 3 up / 7 up / 1.6 radians a second |
-| `bodywork.ts` | `CHASE` / `CHASE_PITCH` / `CHASE_TURN` / `CHASE_WAIT` / `CHASE_FOV` | 5.6–7.4 back and 1.7–2.2 up / -0.2 / 4.5 / 1.2 s / 9 degrees |
+| `bodywork.ts` | `CHASE` / `CHASE_PITCH` / `CHASE_TURN` / `CHASE_WAIT` / `CHASE_FOV` | 5.2–7.4 back and 1.7–2.2 up / -0.2 / 4.5 / 1.2 s / 9 degrees |
 | `garage.ts` | `SHOW` / `DETAIL` / `ARROW_SHOW` | 220 / 90 / 150 |
 | `bot.ts` | `VEHICLE_FAST` / `VEHICLE_DODGE` / `VEHICLE_BEHIND` / `VEHICLE_CLEAR` | 4 / 14 / 6 / 1.6 |
-| `cues.ts` | `ENGINE_EARSHOT` / `ENGINE_VOLUME` / `ENGINE_PITCH` / `HONK_EARSHOT` | 55 / 0.13 near, 0.07 yours / 42–260 Hz / 90 |
+| `bot.ts` | `RIDE_CHANCE` / `RIDE_TRIP` / `RIDE_REACH` / `RIDE_ALONE` / `SPIN_CHANCE` | 0.75 / 25 / 45 / 18 / 0.2 |
+| `bot.ts` | `RIDE_LASTS` / `RIDE_THERE` / `RIDE_FIGHT` / `RIDE_IN` / `RIDE_SOUND` / `BOARD_GIVE_UP` / `RIDE_SKIP` | 35 s / 9 / 25 / 10 / 0.3 / 12 s / 40 s |
+| `bot.ts` | `HOP_REACH` / `HOP_BORED` / `HOP_AGAIN` | 16 / 6 s / 12 s |
+| `chauffeur.ts` | `LOOK` / `CHECK_EVERY` / `CHECK_FAR` / `BACK_UP` | 15 / 1.6 s / 2.2 / 1 s |
+| `cues.ts` | `ENGINE_EARSHOT` / `ENGINE_VOLUME` / `ENGINE_PITCH` / `HONK_EARSHOT` | 55 / 0.13 near, 0.07 yours / 42–340 Hz / 90 |
 | `rumble.ts` | `RUMBLE_RAM` / `RUMBLE_CRASH` | 160 ms / 220 ms |
 | `use.ts` | `USE_LEVEL` | 2 (nothing further above or below you can be used) |
 | `cues.ts` | `HUM_EARSHOT` / `HUM_VOLUME` | 24 / 0.07 |
@@ -2499,10 +2523,10 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 - **Loot boxes:** they're in the arena's `loot`, which every browser builds from the seed. States carry `lootOpened` (which
   are gone) and `unboxed` (who opened which this tick). What pops out are ordinary drops, with a `takeAfter`.
 - **Vehicles** (`vehicles.ts`): where they start is in the arena's `vehicles`, which every browser builds from the seed. `moveVehicles` in `match.ts` runs `stepDrive` for each every
-  tick, before anyone moves, then bumps them apart (`collide`) and launches people (`runOver`). To the walls each is two or three circles in a row, so it slides off corners. One standing still with nobody in it is
+  tick, before anyone moves, then bumps them apart (`collide`) and launches people (`runOver`). To the walls each is two or three circles in a row, so it slides off corners. One standing still with nobody driving is
   `asleep` and costs nothing. Browsers send `drive: [right, gas]` with their input. States carry `vehicles` (only those that anything has happened to), `broken`, and this tick's
-  `rams`, `crashes`, `breakdowns` and `honks`; `vehiclesIn` puts those together with the map's. Each player's `driving` is which one they're in, or -1. A knockout by one has `RUN_OVER` (-2) as its weapon.
-  Shots at them are checked back in time like shots at people.
+  `rams`, `crashes`, `breakdowns` and `honks`; `vehiclesIn` puts those together with the map's. Each player's `driving` is which one they're driving, or -1, and `passenger` which one they're riding in. A vehicle's view ends with both their ids. A knockout by one has `RUN_OVER` (-2) as its weapon.
+  Shots at them are checked back in time like shots at people. A passenger's own shots start from where their screen had them, back in time too (`eyeFrom`), as they're being carried along.
 - **The mallet:** firing with it calls `swing` instead of `fire` (`match.ts`), which tries `malletHit`
   (`mallet.ts`) on every person and thing, checked back in time like shots. Each state carries
   `swings` (who swung) and `bonks` ([by, on, x, y, z] for each thing hit); the damage is in `hits`
@@ -2678,6 +2702,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   starts the moment you press crouch. The browser keeps a quick tap of crouch held for 60 ms (`CROUCH_TAP_MS`) so the server's next tick hears it. Your view drops to the slide's eye height, eased in and out.
 - **Driving** is predicted too: your browser runs the same `stepDrive` (`DriveSelf` in `self.ts`) with the same stick, bounces off the other vehicles as it draws them, and blends in the server's answer, turning and all. While it's washed along or on
   its side (`mode` isn't 0) nobody's driving, so `hold` puts it where the server has it instead, the camera gliding over, and `correct` waits. On foot, `pushFrom` keeps you out of vehicles just as the server does.
+- **Riding along** isn't predicted: a passenger sits wherever the vehicle is drawn, a moment behind the server like everyone else.
 - **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
   on a pad. The server's "landed" only packs your parachute away once you're near the ground in
   your own browser as well, because during a bounce the server's news is a little behind yours.
@@ -2907,7 +2932,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   The stars over someone who's down are `createStars` in `models.ts`, and they sit with the same pose as on the pigeon.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's driving. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
@@ -2918,13 +2943,16 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   two scarf ends and two-part wings.
 - **From up high:** The fog moves further out the higher the camera is (`rise` in `world.ts`), to 300 units, and beyond 62 units
   a pickup is only its ring (`PICKUP_DETAIL`). The game doesn't ease its graphics off during the ride, since it says nothing about how the fight will run.
-- **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`, which both games share): each one's parts are baked together, with glossy paint and chrome, and ones that match share the result. Past 90 units the wheels aren't drawn, and past 220
+- **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`, which both games share): each one's parts are baked together, with glossy paint and chrome, and ones that match share the result. The bathtub's bubbles are bits from the same pool as smoke and dust. Past 90 units the wheels aren't drawn, and past 220
   nothing is. `Rig` leans, bounces, tilts, skids and tips each one, just for show. The arrows are drawn all at once.
 - **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it
   isn't in your way. They cast no shadows.
 
 ## Known issues
 
+- **More vehicles, passengers and bot drivers** (#438) have tests (how each drives, who can ride, what a passenger can and can't do, taking the wheel, the truce, breaking down, the award, and bots driving,
+  getting stuck and hopping in). Riding, taking the wheel, driving on and getting out were tried with keys in a headless browser, and the new ones looked at as still frames. Nobody has played it: how
+  each one feels and sounds, whether the bathtub slides too much, whether shooting from a moving vehicle is too hard, whether the truce should go, and a real controller, phone and Chromebook are untried.
 - **Vehicles** (#437) have tests (where they stand, how each drives, walls, water, hills and pads, getting in and out, launching people and who it counts for, wearing one down, being stuck
   or tipped, every surprise, teammates, your browser agreeing with the server, bots dodging, whole games of bots, the sounds and how they lean). They were driven in a headless browser with keys and
   a pretend thumb, and looked at as still frames. Nobody has played it: how the driving feels, whether a young kid can steer it, whether 10 to 30 health is fair, how the engines, horns and boings sound, and a real controller, phone and Chromebook are untried.

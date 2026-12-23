@@ -67,7 +67,7 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     name: 'Car', icon: '🚗', hp: 200, top: 19.5, reverse: 8, gas: 11, turn: 1.9, grip: 7, bounce: 0.3, hop: 0.2, wobble: 0, downhill: 1.15,
     radius: 1.05, along: [1.25, 0, -1.25], tall: 1.6, body: 0.95, seats: [[0.48, 0.38, 0], [-0.48, 0.38, 0]], weight: 2.5,
   },
-  // Slow, and it weaves about. But it turns on the spot, and there's not much of it to hit.
+  // Slow, and it weaves about. But it turns tightly, and there's not much of it to hit.
   trike: {
     name: 'Tricycle', icon: '🚲', hp: 60, top: 12, reverse: 5, gas: 8, turn: 2.9, grip: 9, bounce: 0.45, hop: 0.35, wobble: 0.32, downhill: 1.25,
     radius: 0.6, along: [0.4, -0.35], tall: 1, body: 0.5, seats: [[0, 0.3, -0.3]], weight: 0.7,

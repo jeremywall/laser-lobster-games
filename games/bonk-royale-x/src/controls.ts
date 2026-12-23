@@ -10,9 +10,9 @@
  * - **Slide** (see slide.ts): press C while sprinting; it runs on once you let go, and a second press cancels it. Not Ctrl:
  *   with W held, Ctrl+W would close the tab.
  * - **Use** (see use.ts): hold G, or □, next to something you can use. As a ghost they drop gifts instead.
- *   Beside a vehicle it gets you in, and in one it gets you out.
+ *   Beside a vehicle it gets you in, and in one it gets you out, or behind the wheel if the driver's gone.
  * - **Driving** (see vehicles.ts): the move keys, the left stick or the touch joystick steer and go, R2 and L2 are gas and
- *   brake, and jump honks.
+ *   brake, and jump honks. A passenger looks and shoots as on foot.
  * - **Game controllers:** see gamepad.ts. They're read once a frame, in `poll`.
  */
 import { BUTTON, CROUCH_BUTTONS, isActive, newPresses, readPads } from './gamepad.ts';
