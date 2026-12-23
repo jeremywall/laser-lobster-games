@@ -9,6 +9,7 @@ import { chuteCords } from './chute.ts';
 import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
+import { MALLET_SHOVE_UP, swingAt } from './mallet.ts';
 import { cuesFor, dancing, gravityChange } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
 import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, wheelPick } from './dances.ts';
@@ -217,6 +218,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   let emote = 0;
   let emoteFrom = 0;
   let noteAt = 0;
+  /** When they last swung their mallet (page time, s). */
+  let swungAt = -Infinity;
 
   return {
     root,
@@ -251,7 +254,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4));
       person.pose({
         gait, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
-        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low,
+        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, swing: swingAt(clockNow - swungAt),
       });
       chute.visible = view.gliding;
       label.visible = nearby;
@@ -263,6 +266,10 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       if (!emote || clockNow < noteAt) return false;
       noteAt = clockNow + NOTE_EVERY;
       return true;
+    },
+    /** Swings their mallet. */
+    swing() {
+      swungAt = performance.now() / 1000;
     },
     ouch(shielded: boolean) {
       hurt = 1;
@@ -2019,7 +2026,7 @@ export const game: ClientGame<State, Action> = {
     });
     const voteClock = el('', vote, 'p');
     function castVote(choice: number) {
-      if (latest?.phase !== 'pick') return;
+      if (latest?.phase !== 'pick' || choice >= CHOICES.length) return;
       focusCard = choice;
       send({ vote: choice });
       sounds.click();
@@ -2477,6 +2484,12 @@ export const game: ClientGame<State, Action> = {
         nextShot += spec.every * 1000;
         if (id === 'flame') continue;
         sounds.fire(id);
+        if (id === 'mallet') {
+          // The server says what it bonks.
+          swungAt = now;
+          actors.get(me)?.swing();
+          continue;
+        }
         recoil = Math.min(1, recoil + (id === 'smg' ? 0.35 : 1));
         const kick = KICK[id] * (0.6 + Math.random() * 0.4) * (aiming ? AIM_STEADY : 1);
         // The shot goes where the crosshair was pointing, before the gun kicked up.
@@ -2506,6 +2519,8 @@ export const game: ClientGame<State, Action> = {
       }
     }
     let flashUntil = 0;
+    /** When you last swung your mallet, in page time (ms). */
+    let swungAt = -Infinity;
     /** How far shots have kicked the view up. It settles back down by itself. */
     let kicked = 0;
 
@@ -3259,14 +3274,19 @@ export const game: ClientGame<State, Action> = {
       const walking = self && (move[0] || move[1]) && !self.gliding ? 1 : 0;
       bob += dt * walking * (sprintingNow ? 14 : 9);
       const gun = handGuns.get(id)!;
+      // The mallet comes down in front of you as you swing it.
+      const strike = id === 'mallet' ? swingAt((now - swungAt) / 1000) : 0;
+      gun.swing?.(strike);
       // Aiming brings the gun up to the middle of the view, where it hardly bobs.
-      raised += ((aiming ? 1 : 0) - raised) * (1 - Math.exp(-14 * dt));
+      raised += ((aiming && id !== 'mallet' ? 1 : 0) - raised) * (1 - Math.exp(-14 * dt));
       const sway = 1 - raised * 0.7;
       hand.position.set(
         0.27 - raised * 0.27 + Math.sin(bob) * 0.012 * sway,
         -0.27 + raised * 0.09 + Math.abs(Math.cos(bob)) * 0.012 * walking * sway,
         -0.7 + recoil * 0.06 * (aiming ? AIM_STEADY : 1),
       );
+      hand.position.x -= Math.max(0, strike) * 0.18;
+      hand.position.y += strike * 0.12;
       // Out in a disco storm, your gun dances too.
       groove += ((meDancing ? 1 : 0) - groove) * (1 - Math.exp(-4 * dt));
       const swing = Math.sin((now / 1000) * (DISCO_BPM / 60) * Math.PI);
@@ -3308,7 +3328,7 @@ export const game: ClientGame<State, Action> = {
       const ghosting = floating() && state.phase === 'play';
       const sniper = WEAPONS[weapon] === 'sniper';
       cross.hidden = !(alive || ghosting) || !playing;
-      cross.classList.toggle('is-wide', WEAPONS[weapon] === 'shotgun' || WEAPONS[weapon] === 'flame');
+      cross.classList.toggle('is-wide', WEAPONS[weapon] === 'mallet' || WEAPONS[weapon] === 'shotgun' || WEAPONS[weapon] === 'flame');
       cross.classList.toggle('is-scope', sniper && zoomedIn);
       scope.hidden = !(sniper && zoomedIn);
       wrap.classList.toggle('is-locked', controls.locked);
@@ -3391,7 +3411,7 @@ export const game: ClientGame<State, Action> = {
         return 'WASD floats, Space up, C or Shift down. Fly into players to slime them. G drops a gift.';
       }
       if (state.phase !== 'play' || !self) return '';
-      return state.clock > GAME_SECONDS - 15 ? 'Grab weapons and gear! Stay inside the zone.' : '';
+      return state.clock > GAME_SECONDS - 15 ? 'All you have is your mallet. Go and find a gun!' : '';
     }
 
     function bannerText(state: State): [string, string] {
@@ -3521,6 +3541,13 @@ export const game: ClientGame<State, Action> = {
           incoming.note(before, state, me, now / 1000);
           // Your own bounces squashed their pad already, when your browser saw them.
           for (const [by, pad] of state.bounces) if (by !== me || !self) squashPad(pad);
+          // Mallets: everyone else's swings, stars where they land, and you popping up if one got you.
+          for (const by of state.swings) if (by !== me) actors.get(by)?.swing();
+          for (const [, on, x, y, z] of state.bonks) {
+            effects.sparks(x, y, z, 0xffe14d, 12, 6);
+            effects.sparks(x, y, z, 0xff5fa2, 6, 4);
+            if (on === me) self?.pop(MALLET_SHOVE_UP);
+          }
           // Other people's shots, from their barrels.
           for (const [by, w, x0, y0, z0, x1, y1, z1] of state.shots) {
             if (by === me) continue;
