@@ -1,11 +1,13 @@
 import { aimFrom, windAt } from './air.ts';
 import { BALL, FOLDS } from './folds.ts';
 import type { Match, Plane } from './match.ts';
-import { DRAWERS, DUCTS, flipsOf, progressAt, routeAt, SWITCHES, TAPES } from './office.ts';
-import type { Spot } from './office.ts';
+import { flipsOf } from './office.ts';
+import type { Office, Spot } from './office.ts';
+import { PAPERS } from './papers.ts';
 import { angleTo, clamp } from './physics.ts';
 import type { Fly } from './physics.ts';
-import { DRAWER_REST } from './tuning.ts';
+import { catAt, gustsAt, stageOf, vacuumAt } from './surprise.ts';
+import { CAT_NEAR, DRAWER_REST, VACUUM_WIDE } from './tuning.ts';
 
 /**
  * Computer planes. They see what players see and only steer, point the nose and throw. They ride the air, look in drawers, go for the
@@ -14,17 +16,19 @@ import { DRAWER_REST } from './tuning.ts';
 
 /** Somewhere a bot's decided to fly to on its way. */
 interface Detour extends Spot { along: number }
-const detour = ({ x, z }: Spot): Detour => ({ x, z, along: progressAt(x, 5, z) });
-const DRAWER_SPOTS = DRAWERS.map(detour);
-const TAPE_SPOTS = TAPES.map(detour);
-/** The fans that are worth turning on, since they're usually off, and where their cords are. */
-const CORD_SPOTS = SWITCHES.map((s) => ({ ...detour(s), off: s.fan.off === true }));
+interface Spots { drawers: Detour[]; tapes: Detour[]; /** The fans that are worth turning on, since they're usually off, and where their cords are. */ cords: (Detour & { off: boolean })[] }
+const known = new WeakMap<Office, Spots>();
+/** Where everything worth going to is in an office. */
+function spotsIn(office: Office): Spots {
+  let spots = known.get(office);
+  if (!spots) {
+    const detour = ({ x, z }: Spot): Detour => ({ x, z, along: office.progressAt(x, 5, z) });
+    spots = { drawers: office.drawers.map(detour), tapes: office.tapes.map(detour), cords: office.switches.map((s) => ({ ...detour(s), off: s.fan.off === true })) };
+    known.set(office, spots);
+  }
+  return spots;
+}
 
-/** The way through each duct: over the strong vent for the height, in, round the corner, out, and back to the way through. */
-const DUCT_WAYS: readonly { points: readonly Spot[]; /** Which point is just inside. */ inside: number; from: number }[] = [
-  { points: [{ x: 26, z: 298 }, { x: 60, z: 300 }, { x: 119, z: 300 }, { x: 120, z: 362 }], inside: 1, from: DUCTS[0]!.from - 30 },
-  { points: [{ x: 230, z: 374 }, { x: 230, z: 347 }, { x: 230, z: 291 }, { x: 256, z: 290 }], inside: 1, from: DUCTS[1]!.from - 14 },
-];
 /** High enough to get into one. */
 const DUCT_LOW = 15;
 
@@ -69,9 +73,12 @@ export class Bot {
     if (match.phase !== this.phase) {
       this.phase = match.phase;
       if (match.phase === 'pick') this.picksIn = 1 + this.random() * 5;
-      if (match.phase === 'ready') this.plan();
+      if (match.phase === 'ready') this.plan(match.office);
     }
-    if (match.phase === 'pick' && this.picksIn > 0 && (this.picksIn -= dt) <= 0) match.choose(this.id, this.pickFold(match));
+    if (match.phase === 'pick' && this.picksIn > 0 && (this.picksIn -= dt) <= 0) {
+      match.choose(this.id, this.pickFold(match));
+      match.dress(this.id, Math.floor(this.random() * PAPERS.length));
+    }
     if (match.phase === 'ready') match.steer(this.id, { steer: 0, nose: match.clock <= this.dips ? -1 : 0, easy: false }, 0);
     if (match.phase !== 'race' || p.out !== null) return;
     if (p.gone > 0) {
@@ -90,10 +97,10 @@ export class Bot {
     return score.indexOf(Math.min(...score));
   }
 
-  private plan(): void {
+  private plan(office: Office): void {
     this.dips = this.random() < 0.25 + this.skill * 0.55 ? 0.3 + this.random() * 0.6 : this.random() < 0.5 ? 1.3 + this.random() : 0;
-    this.ducts = DUCT_WAYS.map(() => this.random() < 0.15 + this.skill * 0.35);
-    this.cords = CORD_SPOTS.map((c) => this.random() < (c.off ? 0.55 : 0.25));
+    this.ducts = office.ducts.map(() => this.random() < 0.15 + this.skill * 0.35);
+    this.cords = spotsIn(office).cords.map((c) => this.random() < (c.off ? 0.55 : 0.25));
     this.side = (this.random() - 0.5) * 7;
     this.duct = null;
     this.slip = null;
@@ -102,9 +109,10 @@ export class Bot {
   }
 
   private fly(match: Match, p: Plane, dt: number): Fly {
-    const along = progressAt(p.x, p.y, p.z);
-    this.watchDuct(p, along);
-    const aim = this.duct ? DUCT_WAYS[this.duct.way]!.points[this.duct.next]! : this.aim(match, p, along);
+    const { office } = match;
+    const along = office.progressAt(p.x, p.y, p.z);
+    this.watchDuct(office, p, along);
+    const aim = this.duct ? office.ducts[this.duct.way]!.points[this.duct.next]! : this.dodge(match, p, this.aim(match, p, along));
     const off = angleTo(p.yaw, Math.atan2(aim.x - p.x, aim.z - p.z));
     let steer = clamp(-off * 2.5, -1, 1);
     let nose = clamp((this.height(match, p) - p.pitch) * 4, -1, 1);
@@ -132,7 +140,7 @@ export class Bot {
   /** Where it wants its nose: up in rising air, down a bit out of it, and lower and faster the better it is. */
   private height(match: Match, p: Plane): number {
     if (p.fold === BALL) return p.y > 6 ? -0.25 : 0;
-    const rising = windAt(p.x, p.y, p.z, undefined, flipsOf(match.flips)).y > 3;
+    const rising = windAt(match.office, p.x, p.y, p.z, undefined, flipsOf(match.flips), gustsAt(match.office, match.surprises, match.time)).y > 3;
     if (p.speed < 10.5) return -0.25;
     if (this.duct) return p.y < 17 ? (p.speed > 11 ? 0.32 : 0.1) : p.y > 21 ? -0.2 : 0.02;
     if (p.y < 7) return p.speed > 12 ? 0.25 : -0.05;
@@ -141,42 +149,64 @@ export class Bot {
   }
 
   /** Starts on a duct it means to take, keeps track of where it's got to, and thinks better of it if it's too low to get in. */
-  private watchDuct(p: Plane, along: number): void {
+  private watchDuct(office: Office, p: Plane, along: number): void {
     if (!this.duct) {
-      // The ball's thrown up too slowly for the first one, and there's a shredder under it.
-      const way = DUCT_WAYS.findIndex((d, i) => this.ducts[i] && !(i === 0 && p.fold === BALL) && along > d.from && along < d.from + 26);
+      // The ball's thrown up too slowly for some, and there's a shredder under one.
+      const way = office.ducts.findIndex((d, i) => this.ducts[i] && p.fold !== BALL && along > d.start && along < d.start + 26);
       if (way === -1) return;
       this.ducts[way] = false;
       this.duct = { way, next: 0 };
     }
-    const { points, inside } = DUCT_WAYS[this.duct.way]!;
+    const { points } = office.ducts[this.duct.way]!;
     const to = points[this.duct.next]!;
     const far = Math.hypot(to.x - p.x, to.z - p.z);
-    if (this.duct.next === inside && far < 19 && far > 6 && p.y < DUCT_LOW) this.duct = null;
+    if (this.duct.next === 1 && far < 19 && far > 6 && p.y < DUCT_LOW) this.duct = null;
     else if (far < (this.duct.next === 0 ? 5 : 6) && ++this.duct.next === points.length) this.duct = null;
   }
 
+  /** Keeps clear of the vacuum and the cat, once they're up to something. The better it is, the wider it goes. */
+  private dodge(match: Match, p: Plane, aim: Spot): Spot {
+    for (const s of match.surprises) {
+      if ((s.kind !== 'vacuum' && s.kind !== 'cat') || stageOf(s, match.time).stage !== 'going' || (s.kind === 'vacuum' && p.y > 9)) continue;
+      const from = s.kind === 'cat' ? catAt(match.office, s) : vacuumAt(match.office, s, match.time);
+      const wide = (s.kind === 'cat' ? CAT_NEAR + 1 : VACUUM_WIDE) * (0.4 + this.skill * 0.6);
+      const [dx, dz] = [aim.x - p.x, aim.z - p.z];
+      const far = Math.hypot(dx, dz);
+      if (far < 1) continue;
+      const on = ((from.x - p.x) * dx + (from.z - p.z) * dz) / far;
+      if (on < 0 || on > 34) continue;
+      // How far off the line it's flying the trouble is, and to which side.
+      const across = ((from.x - p.x) * dz - (from.z - p.z) * dx) / far;
+      if (Math.abs(across) > wide) continue;
+      const by = -(Math.sign(across) || 1) * (wide - Math.abs(across));
+      return { x: p.x + (dx / far) * Math.max(8, on) + (dz / far) * by, z: p.z + (dz / far) * Math.max(8, on) - (dx / far) * by };
+    }
+    return aim;
+  }
+
   private aim(match: Match, p: Plane, along: number): Spot {
+    const { office } = match;
+    const { drawers, tapes, cords } = spotsIn(office);
     const handy = (d: Detour, most: number) => {
       const ahead = d.along - along;
       return ahead > 2 && ahead < 38 && Math.abs(angleTo(p.yaw, Math.atan2(d.x - p.x, d.z - p.z))) < most;
     };
     if (p.crumple > 0) {
-      const tape = TAPE_SPOTS.find((t) => handy(t, 0.7));
+      const tape = tapes.find((t) => handy(t, 0.7));
       // Just past it, on the side the way through is, and not into the stand.
       if (tape) {
-        const on = routeAt(tape.along);
+        const on = office.routeAt(tape.along);
         const wide = Math.hypot(on.x - tape.x, on.z - tape.z);
         return { x: tape.x + ((on.x - tape.x) * 4.5) / wide, z: tape.z + ((on.z - tape.z) * 4.5) / wide };
       }
     }
-    const cord = CORD_SPOTS.findIndex((c, i) => this.cords[i] && match.flips[i] === 0 && handy(c, 0.6));
-    if (cord !== -1) return CORD_SPOTS[cord]!;
+    const cord = cords.findIndex((c, i) => this.cords[i] && match.flips[i] === 0 && handy(c, 0.6));
+    if (cord !== -1) return cords[cord]!;
     if (p.holds === null) {
-      const drawer = DRAWER_SPOTS.find((d, i) => match.time - (p.looked.get(i) ?? -Infinity) > DRAWER_REST && handy(d, 0.5));
+      const drawer = drawers.find((d, i) => match.time - (p.looked.get(i) ?? -Infinity) > DRAWER_REST && handy(d, 0.5));
       if (drawer) return drawer;
     }
-    const aim = aimFrom(p.x, p.y, p.z);
+    const aim = aimFrom(office, p.x, p.y, p.z);
     const yaw = Math.atan2(aim.x - p.x, aim.z - p.z);
     const side = this.side * 0.5;
     return { x: aim.x + Math.cos(yaw) * side, z: aim.z - Math.sin(yaw) * side };

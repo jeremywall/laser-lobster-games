@@ -1,9 +1,13 @@
 /** Everything the server and the browser must agree on. */
+import type { Award } from './awards.ts';
+import type { Surprise } from './surprise.ts';
 
 export interface PlaneView {
   id: string;
   /** An index into FOLDS. */
   fold: number;
+  /** An index into PAPERS. */
+  paper: number;
   x: number;
   y: number;
   z: number;
@@ -28,7 +32,7 @@ export interface PlaneView {
   holds: number | null;
   /** Seconds until they're printed again, or 0 while they're flying. */
   gone: number;
-  /** The checkpoint they'd be printed at: an index into CHECKPOINTS. */
+  /** The checkpoint they'd be printed at: an index into the office's checkpoints. */
   cp: number;
   /** The furthest along the way they've been. */
   far: number;
@@ -54,9 +58,13 @@ export interface Happening {
     /** Flew through a switch. */
     | 'switch'
     /** Found a supply or an empty drawer, threw what they had, had nobody near to throw it at, or were hit by one. */
-    | 'find' | 'empty' | 'throw' | 'nobody' | 'hit';
+    | 'find' | 'empty' | 'throw' | 'nobody' | 'hit'
+    /** Swung at by the boss's putter, batted by the cat, or gobbled up by the vacuum. */
+    | 'putt' | 'bat' | 'vacuum'
+    /** A surprise is about to start. It isn't about anybody. */
+    | 'surprise';
   who: string;
-  /** For `out`, their place, from 0. For `crumple`, how crumpled they are now. For `switch`, which one. For supplies, which kind. */
+  /** For `out`, their place, from 0. For `crumple`, how crumpled they are now. For `switch`, which one. For supplies, which kind. For `surprise`, which of the race's. */
   num?: number;
   /** For `hit`, who threw it. */
   by?: string;
@@ -96,6 +104,10 @@ export interface State {
   /** Which race this is, from 0, and how many there are. */
   race: number;
   races: number;
+  /** Which area comes when this race: numbers into AREAS. Browsers build the whole office from it. */
+  order: readonly number[];
+  /** What's going to happen this race, or has. */
+  surprises: Surprise[];
   /** Seconds left in this phase. In a race, it drops to LAST_SECONDS when the first plane's out. */
   clock: number;
   /** Seconds this race has been going. */
@@ -103,17 +115,21 @@ export interface State {
   /** Whether somebody's out already. */
   last: boolean;
   planes: PlaneView[];
-  /** Seconds until each of SWITCHES goes back, or 0 if it's as usual. */
+  /** Seconds until each of the office's switches goes back, or 0 if it's as usual. */
   flips: number[];
   shots: Shot[];
   news: Happening[];
   /** Between races, and at the end. */
   results: Result[] | null;
+  /** At the very end. */
+  awards: Award[] | null;
 }
 
 export type Action =
   | { fly: [steer: number, nose: number, easy: 0 | 1]; n: number }
   /** Which fold to be, before each race. */
   | { fold: number }
+  /** And what it's made of. */
+  | { paper: number }
   /** Throw what you're holding. */
   | { throw: true };

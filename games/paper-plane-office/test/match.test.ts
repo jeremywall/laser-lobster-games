@@ -2,16 +2,23 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BALL, DART, GLIDER, STUNT } from '../src/folds.ts';
 import { Match } from '../src/match.ts';
-import { CHECKPOINTS, FINISH, SHREDDERS, WINDOW_Z } from '../src/office.ts';
+import { AREAS, BAY, officeFor } from '../src/office.ts';
 import {
   BOOST_SPEED, BREAK_SECONDS, LAST_SECONDS, OVER_SECONDS, PICK_SECONDS, POINTS, PRINT_SECONDS, RACE_MOST, READY_SECONDS, THROW_SPEED,
 } from '../src/tuning.ts';
-import { DT, pilot, put, racing, run } from './help.ts';
+import { ahead } from '../src/place.ts';
+import { DT, HOME, pilot, plainMatch, put, racing, run, spotIn } from './help.ts';
 
 const near = (a: number, b: number, by = 0.15) => assert.ok(Math.abs(a - b) <= by, `${a} is not about ${b}`);
 const whats = (match: Match) => match.news.map((h) => h.what);
 /** Just inside the window, about to be out of it. */
-const leave = (match: Match, id: string, away = 1) => put(match, id, 300, 14, WINDOW_Z + away, { yaw: Math.PI, speed: 20 });
+const leave = (match: Match, id: string, away = 1, across = 0) => {
+  const { x, z } = ahead(match.office.window, BAY.out - away, across);
+  return put(match, id, x, 14, z, { yaw: match.office.outYaw, speed: 20 });
+};
+const { checkpoints: CHECKPOINTS, finish: FINISH } = HOME;
+/** In the cubicles, just past their second printer. */
+const CUBICLES = spotIn('cubicles', 0, 300);
 
 test('three races, each with a pick, a countdown and the scores', () => {
   const match = new Match(['a', 'b']);
@@ -99,10 +106,10 @@ test('holding on for the boost a bit too long does not fly you into the floor', 
 test('landing on the floor gets you printed at your last checkpoint, 3 seconds later', () => {
   for (const fold of [DART, GLIDER, STUNT]) {
     const match = racing(['a'], { fold });
-    const p = put(match, 'a', 0, 14, 300);
+    const p = put(match, 'a', CUBICLES.x, 14, CUBICLES.z);
     run(match, DT);
     assert.equal(p.cp, 3);
-    put(match, 'a', 20, 1, 305, { pitch: -0.8 });
+    put(match, 'a', CUBICLES.x, 1, CUBICLES.z + 5, { pitch: -0.8 });
     run(match, 1, () => p.gone > 0);
     assert.ok(whats(match).includes('crash'));
     near(run(match, 10, () => p.gone <= 0), PRINT_SECONDS);
@@ -115,10 +122,10 @@ test('landing on the floor gets you printed at your last checkpoint, 3 seconds l
 });
 
 test('the shredder gets everyone, even the ball, which nothing else does', () => {
-  const s = SHREDDERS[0]!;
+  const s = HOME.shredders[0]!;
   for (const fold of [DART, BALL]) {
     const match = racing(['a'], { fold });
-    const p = put(match, 'a', 0, 14, 300);
+    const p = put(match, 'a', CUBICLES.x, 14, CUBICLES.z);
     run(match, DT);
     put(match, 'a', s.x - 3, s.high + 4, s.z, { pitch: -0.5, speed: 5 });
     run(match, 2, () => p.gone > 0);
@@ -135,7 +142,8 @@ test('the race ends 20 seconds after the first plane is out, and the rest are pl
   const match = racing(['a', 'b', 'c', 'd'], { fold: BALL });
   put(match, 'a', 0, 1, 250);
   put(match, 'b', 0, 1, 90);
-  put(match, 'c', 300, 14, 200, { yaw: Math.PI });
+  const [copy, far] = [match.office.checkpoints[7]!, match.office.routeAt(match.office.checkpoints[7]!.along)];
+  put(match, 'c', far.x, 14, far.z, { yaw: copy.yaw });
   run(match, 5);
   leave(match, 'd');
   run(match, 5, () => match.plane('d')!.out !== null);
@@ -152,7 +160,7 @@ test('the race ends 20 seconds after the first plane is out, and the rest are pl
 test('two out in the same moment: whoever got there sooner', () => {
   const match = racing(['a', 'b']);
   leave(match, 'a', 0.6);
-  leave(match, 'b', 0.1).x = 310;
+  leave(match, 'b', 0.1, 10);
   run(match, DT);
   assert.deepEqual(match.order().map((p) => p.id), ['b', 'a']);
   assert.ok(match.plane('b')!.out! < match.plane('a')!.out!);
@@ -190,7 +198,7 @@ test('a race nobody finishes ends by itself, and still counts', () => {
 test('leaving takes you out of the race, and it ends if everyone else is out', () => {
   const match = racing(['a', 'b', 'c']);
   leave(match, 'a');
-  leave(match, 'b').x = 310;
+  leave(match, 'b', 1, 10);
   run(match, 1);
   assert.ok(match.clock > 10);
   match.leave('c');
@@ -203,7 +211,7 @@ test('leaving takes you out of the race, and it ends if everyone else is out', (
 
 test('eight planes race the whole way and everybody gets out or gets points', () => {
   const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-  const match = new Match(ids);
+  const match = plainMatch(ids);
   ids.forEach((id, i) => match.choose(id, i % 4));
   run(match, 60, () => match.phase === 'race');
   let biggest = 0;

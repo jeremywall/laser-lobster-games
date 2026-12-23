@@ -2,16 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { windAt } from '../src/air.ts';
 import { BALL, DART, FOLDS, GLIDER, STUNT } from '../src/folds.ts';
-import { inside, ROOMS } from '../src/office.ts';
-import { brush, newBody, STILL, stepPlane } from '../src/physics.ts';
+import { inside, officeFor } from '../src/office.ts';
+import { angleTo, brush, newBody, STILL, stepPlane as step } from '../src/physics.ts';
 import type { Body, Fly } from '../src/physics.ts';
 import { BUMP_LEAST, FASTEST, FLOOR, STALL } from '../src/tuning.ts';
-import { dice, DT } from './help.ts';
+import { dice, DT, HOME, PLAIN, spotIn, yawIn } from './help.ts';
 
+const stepPlane = (b: Body, how: Fly, dt: number) => step(HOME, b, how, dt);
+const ROOMS = HOME.rooms;
+const BREAK = yawIn('break', Math.PI / 2);
 const PLANES = [DART, GLIDER, STUNT];
 
-/** Out over the middle cubicles, high up, where the air's still, heading +x. */
-const still = (fold: number, speed = 14, more: Partial<Body> = {}): Body => ({ ...newBody(fold, { x: 100, y: 27, z: 376, yaw: Math.PI / 2 }, speed), ...more });
+/** Out over the break room, high up, where the air's still, heading +x. */
+const still = (fold: number, speed = 14, more: Partial<Body> = {}): Body => ({ ...newBody(fold, { ...spotIn('break', 100, 376), y: 27, yaw: BREAK }, speed), ...more });
 function fly(b: Body, seconds: number, how: Partial<Fly> | ((b: Body) => Partial<Fly>) = {}): Body {
   for (let t = 0; t < seconds - 1e-9; t += DT) stepPlane(b, { ...STILL, ...(typeof how === 'function' ? how(b) : how) }, DT);
   return b;
@@ -92,17 +95,30 @@ test('vents and hot copiers lift you, and fans push you along', () => {
     fly(blown, 1);
     assert.ok(blown.speed > 14 && blown.wz > 2, `${blown.speed}`);
   }
-  assert.ok(windAt(8, 9, 80).y > 5, 'over a copier');
-  assert.ok(windAt(0, 27, 260).y === 0);
+  assert.ok(windAt(HOME, 8, 9, 80).y > 5, 'over a copier');
+  assert.ok(windAt(HOME, 0, 27, 95).y === 0);
 });
 
-test('ducts blow you along, round the corner and out the other side', () => {
-  for (const fold of PLANES) {
-    const b = newBody(fold, { x: 50, y: 19, z: 300, yaw: Math.PI / 2 }, 14);
-    let t = 0;
-    for (; t < 10 && b.z < 356; t += DT) stepPlane(b, { ...STILL, steer: b.x > 112 ? Math.max(-1, Math.min(1, b.yaw * 2)) : 0 }, DT);
-    assert.ok(t < 5.5, `${FOLDS[fold]!.id} took ${t}`);
-    assert.ok(b.y > 9, 'and still up in the air');
+test('ducts blow you along, round the corners and out the other side, wherever they are', () => {
+  for (const order of [PLAIN, [4, 2, 0, 3, 1], [3, 1, 2, 4, 0]]) {
+    const office = officeFor(order);
+    assert.equal(office.ducts.length, 3);
+    for (const { points, line, to } of office.ducts) for (const fold of PLANES) {
+      const [a, b] = [line[0]!, line[1]!];
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      const p = newBody(fold, { x: a.x - Math.sin(yaw) * 4, y: 19, z: a.z - Math.cos(yaw) * 4, yaw }, 14);
+      let next = 1;
+      let t = 0;
+      let last = office.progressAt(p.x, p.y, p.z);
+      for (; t < 10 && last < to; t += DT) {
+        const aim = points[next]!;
+        if (next < points.length - 1 && Math.hypot(aim.x - p.x, aim.z - p.z) < 7) next++;
+        step(office, p, { ...STILL, steer: Math.max(-1, Math.min(1, -2.5 * angleTo(p.yaw, Math.atan2(aim.x - p.x, aim.z - p.z)))) }, DT);
+        last = office.progressAt(p.x, p.y, p.z);
+      }
+      assert.ok(t < 7, `${FOLDS[fold]!.id} took ${t} in ${order}`);
+      assert.ok(p.y > 6, `and still up in the air: ${p.y}`);
+    }
   }
 });
 
@@ -154,19 +170,19 @@ test('the ball drops like a ball, bounces, and then rolls along the floor for go
     assert.ok(b.y >= FLOOR);
   }
   assert.ok(bounced >= 1);
-  const roll = newBody(BALL, { x: 80, y: FLOOR, z: 402, yaw: Math.PI / 2 }, 0);
+  const roll = newBody(BALL, { ...spotIn('break', 80, 402), y: FLOOR, yaw: BREAK }, 0);
   fly(roll, 1.5);
-  assert.ok(roll.speed > 10 && roll.x > 88, `${roll.speed}`);
+  assert.ok(roll.speed > 10 && HOME.progressAt(roll.x, 1, roll.z) > HOME.sectionOf('break').from + 5, `${roll.speed}`);
 });
 
 test('the ball bounces higher nose-up than nose-down, off the floor and off walls', () => {
   const top = (nose: number) => {
-    const b = newBody(BALL, { x: 90, y: 14, z: 402, yaw: Math.PI / 2 });
+    const b = newBody(BALL, { ...spotIn('break', 100, 385), y: 14, yaw: BREAK });
     let hit = false;
     let most = 0;
     for (let t = 0; t < 2.6; t += DT) {
       // Held in one place, over still air.
-      Object.assign(b, { x: 100, z: 385, wx: 0, wz: 0, speed: 0 });
+      Object.assign(b, { ...spotIn('break', 100, 385), wx: 0, wz: 0, speed: 0 });
       stepPlane(b, { ...STILL, nose }, DT);
       hit ||= b.vy > 0;
       if (hit) most = Math.max(most, b.y);

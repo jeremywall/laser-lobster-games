@@ -1,8 +1,7 @@
 import { aimFrom, windAt } from './air.ts';
 import type { Wind } from './air.ts';
 import { BALL, FOLDS } from './folds.ts';
-import { ROOMS, SOLIDS } from './office.ts';
-import type { Box } from './office.ts';
+import type { Air, Box, Office } from './office.ts';
 import {
   AIR_GAS, AIR_GRIP, BALL_CRUMPLE, BALL_DRIFT, BALL_GRAVITY, BALL_HEAVY, BALL_ROLL, BALL_SOGGY, BODY, BOUNCE, BOUNCE_DOWN, BOUNCE_SIDE, BOUNCE_UP, BUMP_COST, BUMP_LEAST, BUMP_TURN, CRUISE,
   CRUMPLE_DRAG, CRUMPLE_SINK, CUSHION, CUSHION_RATE, EASY_LOW, EASY_NOSE, EASY_PULL, EASY_SLOW, FASTEST, FLOOR, GRAVITY, HEAVY_RATE, NOSE_DOWN, NOSE_RATE, NOSE_UP, PLANE_WIDE, SETTLE, SETTLE_EASY,
@@ -66,39 +65,25 @@ export const newBody = (fold: number, at: { x: number; y: number; z: number; yaw
 
 const over = (b: Box, x: number, z: number, room: number) => x > b.x0 - room && x < b.x1 + room && z > b.z0 - room && z < b.z1 + room;
 
-/** The solid things near each bit of floor, so nobody has to check every one in the building. */
-const TILE = 20;
-const tiles = new Map<string, Box[]>();
-for (const s of SOLIDS) {
-  for (let i = Math.floor((s.x0 - 1) / TILE); i <= Math.floor((s.x1 + 1) / TILE); i++) {
-    for (let k = Math.floor((s.z0 - 1) / TILE); k <= Math.floor((s.z1 + 1) / TILE); k++) {
-      const key = `${i},${k}`;
-      tiles.set(key, [...(tiles.get(key) ?? []), s]);
-    }
-  }
-}
-const NONE: Box[] = [];
-export const solidsNear = (x: number, z: number): readonly Box[] => tiles.get(`${Math.floor(x / TILE)},${Math.floor(z / TILE)}`) ?? NONE;
-
 /** The top of what's under somewhere, for shadows. */
-export function topAt(x: number, z: number, y = Infinity): number {
+export function topAt(office: Office, x: number, z: number, y = Infinity): number {
   let top = 0;
-  for (const s of solidsNear(x, z)) if (over(s, x, z, 0) && y > (s.y0 + s.y1) / 2) top = Math.max(top, s.y1);
+  for (const s of office.solidsNear(x, z)) if (over(s, x, z, 0) && y > (s.y0 + s.y1) / 2) top = Math.max(top, s.y1);
   return top;
 }
 
 interface Hit { x: number; y: number; z: number }
 
 /** Keeps it in the rooms and out of everything solid. Says which way it was pushed, or null if it's in the clear. */
-function keepIn(b: Body, was: { x: number; y: number; z: number }): Hit | null {
+function keepIn(office: Office, b: Body, was: { x: number; y: number; z: number }): Hit | null {
   let hit: Hit | null = null;
   const inRoom = (r: Box, p: { x: number; y: number; z: number }) =>
     p.x >= r.x0 + BODY && p.x <= r.x1 - BODY && p.y >= r.y0 - 9 && p.y <= r.y1 - BODY && p.z >= r.z0 + BODY && p.z <= r.z1 - BODY && (r.y0 === 0 || p.y >= r.y0 + BODY);
-  if (!ROOMS.some((r) => inRoom(r, b))) {
+  if (!office.rooms.some((r) => inRoom(r, b))) {
     // Through a wall: back to the nearest place in a room it was in.
     let best: { x: number; y: number; z: number } | null = null;
     let least = Infinity;
-    for (const r of ROOMS) {
+    for (const r of office.rooms) {
       if (!inRoom(r, was)) continue;
       const p = { x: clamp(b.x, r.x0 + BODY, r.x1 - BODY), y: clamp(b.y, r.y0 === 0 ? -9 : r.y0 + BODY, r.y1 - BODY), z: clamp(b.z, r.z0 + BODY, r.z1 - BODY) };
       const far = Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z);
@@ -108,7 +93,7 @@ function keepIn(b: Body, was: { x: number; y: number; z: number }): Hit | null {
     hit = { x: p.x - b.x, y: p.y - b.y, z: p.z - b.z };
     Object.assign(b, { x: p.x, y: p.y, z: p.z });
   }
-  for (const s of solidsNear(b.x, b.z)) {
+  for (const s of office.solidsNear(b.x, b.z)) {
     if (!over(s, b.x, b.z, BODY) || b.y >= s.y1 + BODY || b.y <= s.y0 - BODY) continue;
     // Out by the nearest side, counting only sides it could have come in by.
     const outs = [
@@ -150,14 +135,17 @@ function glance(b: Body, hit: Hit, back: number): number {
 const wind: Wind = { x: 0, y: 0, z: 0 };
 
 /** What the easy setting adds to the steering: a gentle pull toward good air. */
-function pullOf(b: Body, steer: number): number {
-  const aim = aimFrom(b.x, b.y, b.z);
+function pullOf(office: Office, b: Body, steer: number): number {
+  const aim = aimFrom(office, b.x, b.y, b.z);
   const off = angleTo(b.yaw, Math.atan2(aim.x - b.x, aim.z - b.z));
   return clamp(-off * 1.6, -1, 1) * (EASY_PULL / FOLDS[b.fold]!.turn) * (1 - Math.abs(steer));
 }
 
-/** Moves it by `dt` seconds. `flips` is which switches have been flown through. Says how hard it bumped into something, 0 to 1. */
-export function stepPlane(b: Body, fly: Fly, dt: number, flips = 0): number {
+/**
+ * Moves it by `dt` seconds. `flips` is which switches have been flown through, and `gusts` is any air a surprise is stirring up. Says how
+ * hard it bumped into something, 0 to 1.
+ */
+export function stepPlane(office: Office, b: Body, fly: Fly, dt: number, flips = 0, gusts: readonly Air[] = []): number {
   const was = { x: b.x, y: b.y, z: b.z, pitch: b.pitch };
   const fold = FOLDS[b.fold]!;
   let steer = clamp(fly.steer, -1, 1);
@@ -166,12 +154,12 @@ export function stepPlane(b: Body, fly: Fly, dt: number, flips = 0): number {
   b.soggy = Math.max(0, b.soggy - dt);
   b.heavy = Math.max(0, b.heavy - dt);
   const wet = b.soggy > 0;
-  if (fly.easy) steer = clamp(steer + pullOf(b, steer), -1, 1);
-  windAt(b.x, b.y, b.z, wind, flips);
+  if (fly.easy) steer = clamp(steer + pullOf(office, b, steer), -1, 1);
+  windAt(office, b.x, b.y, b.z, wind, flips, gusts);
   const grip = 1 - Math.exp(-dt * AIR_GRIP);
   b.wx += (wind.x - b.wx) * grip;
   b.wz += (wind.z - b.wz) * grip;
-  if (b.fold === BALL) return stepBall(b, steer, nose, dt, was);
+  if (b.fold === BALL) return stepBall(office, b, steer, nose, dt, was);
   b.wy += (wind.y * fold.lift * (wet ? SOGGY_LIFT : 1) - b.wy) * grip;
 
   // The nose.
@@ -211,7 +199,7 @@ export function stepPlane(b: Body, fly: Fly, dt: number, flips = 0): number {
   b.y += b.vy * dt;
   b.z += (Math.cos(b.yaw) * b.speed * cosP + b.wz) * dt;
 
-  const hit = keepIn(b, was);
+  const hit = keepIn(office, b, was);
   if (!hit) return 0;
   if (hit.y < -1e-9) {
     // The ceiling.
@@ -231,9 +219,9 @@ export function stepPlane(b: Body, fly: Fly, dt: number, flips = 0): number {
   return hard;
 }
 
-function stepBall(b: Body, steer: number, nose: number, dt: number, was: { x: number; y: number; z: number }): number {
+function stepBall(office: Office, b: Body, steer: number, nose: number, dt: number, was: { x: number; y: number; z: number }): number {
   const fold = FOLDS[BALL]!;
-  const floor = Math.max(FLOOR, topAt(b.x, b.z, b.y + 1) + BODY);
+  const floor = Math.max(FLOOR, topAt(office, b.x, b.z, b.y + 1) + BODY);
   const rolling = b.y <= floor + 0.08 && b.vy <= 0.5;
   b.pitch = 0;
   b.stalled = false;
@@ -251,7 +239,7 @@ function stepBall(b: Body, steer: number, nose: number, dt: number, was: { x: nu
   b.y += b.vy * dt;
   b.z += (Math.cos(b.yaw) * b.speed + b.wz) * dt;
 
-  const hit = keepIn(b, was) ?? { x: 0, y: 0, z: 0 };
+  const hit = keepIn(office, b, was) ?? { x: 0, y: 0, z: 0 };
   let hard = glance(b, hit, BOUNCE_SIDE) * 0.8;
   const landed = b.y < FLOOR;
   b.y = Math.max(b.y, FLOOR);

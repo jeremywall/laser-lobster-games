@@ -158,3 +158,52 @@ export const FLOOR = 0.45;
 /** How long until the printer has you out again, and how fast it throws you. */
 export const PRINT_SECONDS = 3;
 export const PRINT_SPEED = 16;
+
+// --- The boss's clock ---
+/** The putter hangs this long from this high, swings this far each way (in radians), and back again in this long. */
+export const PUTTER_LONG = 20;
+export const PUTTER_HIGH = 23;
+export const PUTTER_SWING = 1.05;
+export const PUTTER_SECONDS = 3.8;
+/** How near you have to get to its head, and to its shaft. */
+export const PUTTER_NEAR = 3;
+export const PUTTER_SHAFT = 1.3;
+/** It knocks you along this fast and leaves you this share of your speed, and then can't again for a moment. */
+export const PUTTER_KNOCK = 24;
+export const PUTTER_KEEP = 0.85;
+export const PUTTER_REST = 1.5;
+
+/** Closer to the water than this over the fish tank, and you're soaked. */
+export const TANK_NEAR = 2;
+
+// --- Surprises ---
+/** The chance of a second one in a race. */
+export const SECOND_SURPRISE = 0.5;
+/** It starts once the first plane's this close to the area, so everyone meets it. */
+export const SURPRISE_EARLY = 40;
+/** How long the warning is, and how long each goes on after it. */
+export const SURPRISE_WARNS = 3.5;
+export const CAT_SECONDS = 22;
+export const VACUUM_SECONDS = 22;
+export const SPRINKLER_SECONDS = 12;
+export const CLEANER_SECONDS = 20;
+/** The cat has a go this often, with its paw up for this long first. It gets the nearest plane this close, and not much higher or lower. */
+export const CAT_EVERY = 1.7;
+export const CAT_WINDS_UP = 0.6;
+export const CAT_NEAR = 9.5;
+export const CAT_TALL = 9;
+/** A bat shoves you away this fast and leaves you this share of your speed. */
+export const CAT_SHOVE = 24;
+export const CAT_KEEP = 0.8;
+/** The vacuum pulls this hard from this far away, up to this high, and has you if you get this close. */
+export const VACUUM_PULL = 9;
+export const VACUUM_WIDE = 11;
+export const VACUUM_HIGH = 9;
+export const VACUUM_NEAR = 2.4;
+/** How fast it drives. */
+export const VACUUM_SPEED = 7;
+/** The leaf blower: how hard and how far it blows, and how far it's waved from side to side (in radians), how often. */
+export const BLOWER_SPEED = 19;
+export const BLOWER_REACH = 46;
+export const BLOWER_WAVE = 0.7;
+export const BLOWER_SECONDS = 5;

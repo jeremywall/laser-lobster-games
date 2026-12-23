@@ -1,4 +1,5 @@
 import type { GameManifest } from '@lobster/game-sdk';
+import { AREAS, AREA_LOOKS } from './names.ts';
 import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
@@ -20,6 +21,20 @@ export const manifest: GameManifest = {
   testOnly: true,
   options: [
     { key: 'races', label: 'Races', choices: [{ value: '3', label: '3 races (about 6 minutes)' }, { value: '5', label: '5 races (about 9 minutes)' }] },
+  ],
+  testOptions: [
+    { key: 'first', label: 'First area', choices: [{ value: 'random', label: 'A random one' }, ...AREAS.map((value) => ({ value, label: AREA_LOOKS[value].name }))] },
+    { key: 'last', label: 'Last area', choices: [{ value: 'random', label: 'A random one' }, ...AREAS.map((value) => ({ value, label: AREA_LOOKS[value].name }))] },
+    {
+      key: 'surprise', label: 'Surprises', choices: [
+        { value: 'random', label: 'One or two, anywhere' },
+        { value: 'never', label: 'None' },
+        { value: 'cat', label: 'The cat, soon (in the first area)' },
+        { value: 'vacuum', label: 'The robot vacuum, soon' },
+        { value: 'sprinklers', label: 'The sprinklers, soon' },
+        { value: 'cleaner', label: 'The leaf blower, soon' },
+      ],
+    },
   ],
   controls: [
     { action: 'Pick your fold (before each race)', keys: 'A and D, or ← and → (or 1 to 4)', pad: 'Left stick, or d-pad ← and →', touch: 'Tap or click one' },

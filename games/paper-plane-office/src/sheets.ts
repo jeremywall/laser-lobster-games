@@ -1,3 +1,4 @@
+import type { Office } from './office.ts';
 import { SHEET_EVERY } from './tuning.ts';
 
 /**
@@ -7,19 +8,23 @@ import { SHEET_EVERY } from './tuning.ts';
 
 export interface Sheet { x: number; y: number; z: number; /** How long it's been flying. */ age: number }
 
-/** The copiers that do it. */
-export const THROWERS = [238, 260, 282].map((x, i) => ({ x, y: 6.4, z: 433, late: i * 0.9 }));
-/** How long one's in the air. */
+/** How long one's in the air, and how many can be at once. */
 export const SHEET_LASTS = 3.2;
+export const MOST_SHEETS = 6;
 const FAST = 16;
 
-export function sheetsAt(time: number): Sheet[] {
+/** The way they fly. */
+export const sheetWay = (office: Office) => office.sectionOf('copy').place.way(0, -1);
+
+export function sheetsAt(office: Office, time: number): Sheet[] {
+  const { plan, place } = office.sectionOf('copy');
   const sheets: Sheet[] = [];
-  for (const t of THROWERS) {
-    for (let age = (time - t.late) % SHEET_EVERY; age <= SHEET_LASTS && age <= time - t.late; age += SHEET_EVERY) {
+  plan.throwers.forEach((t, i) => {
+    const late = i * 0.9;
+    for (let age = (time - late) % SHEET_EVERY; age <= SHEET_LASTS && age <= time - late; age += SHEET_EVERY) {
       if (age < 0) continue;
-      sheets.push({ x: t.x + Math.sin(age * 2.6) * 2.2, y: t.y + 8.6 * age - 3.2 * age * age, z: t.z - FAST * age, age });
+      sheets.push({ ...place.spot({ x: t.x + Math.sin(age * 2.6) * 2.2, z: t.z - FAST * age }), y: 6.4 + 8.6 * age - 3.2 * age * age, age });
     }
-  }
+  });
   return sheets;
 }

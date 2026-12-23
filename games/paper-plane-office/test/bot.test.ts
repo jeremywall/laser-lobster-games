@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { Bot, spreadSkills } from '../src/bot.ts';
 import { FOLDS } from '../src/folds.ts';
 import { Match } from '../src/match.ts';
-import { FINISH, inside, ROOMS } from '../src/office.ts';
-import { dice, DT, run } from './help.ts';
+import { inside } from '../src/office.ts';
+import { dice, DT, HOME, run } from './help.ts';
 
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
@@ -26,7 +26,7 @@ function game(seed: number, ids = IDS, races = 3, each: (match: Match) => void =
     }
     if (match.phase === 'race') {
       if (folds.length <= match.race) folds.push(match.planes.map((p) => p.fold));
-      for (const p of match.planes) if (ROOMS.some((r) => r.name === 'duct' && inside(r, p.x, p.y, p.z)) && !ROOMS.some((r) => r.name !== 'duct' && inside(r, p.x, p.y, p.z))) inDuct.add(`${match.race} ${p.id}`);
+      for (const p of match.planes) if (match.office.rooms.some((r) => r.name === 'duct' && inside(r, p.x, p.y, p.z)) && !match.office.rooms.some((r) => r.name !== 'duct' && inside(r, p.x, p.y, p.z))) inDuct.add(`${match.race} ${p.id}`);
     }
     each(match);
   });
@@ -43,7 +43,7 @@ test('eight bots play whole games: they get there, use what is lying about, and 
       if (match.phase === 'race' && match.clock <= DT * 1.5) for (const p of match.planes) {
         all++;
         if (p.out !== null) out++;
-        assert.ok(p.far > FINISH * 0.4, `only ${p.far}`);
+        assert.ok(p.far > HOME.finish * 0.4, `only ${p.far}`);
       }
     });
     assert.ok(g.match.finished);
