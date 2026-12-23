@@ -24,7 +24,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: harness
+  # Any label starts a run, but only harness:ready has work to do (see the job's `if`). The
+  # others get a group of their own, so they're skipped at once instead of taking up places in
+  # the queue. Keep this condition the same as the job's.
+  group: >-
+    ${{ (github.event_name != 'issues' || github.event.label.name == 'harness:ready')
+    && 'harness' || format('harness-skip-{0}', github.run_id) }}
   cancel-in-progress: false
   # Keeps up to 100 waiting runs instead of one, so marking several issues ready
   # at once queues a run for each.
