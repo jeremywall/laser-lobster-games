@@ -5,7 +5,7 @@ import { isRush, winners } from './words.ts';
 
 /** Something worth making a noise about. */
 export type Cue = 'tick' | 'go' | 'rush' | 'whistle' | 'steal' | 'stealFar' | 'home' | 'homeBig' | 'homeFar' | 'bump' | 'ouch' | 'bumpFar' | 'drop' | 'hat' | 'win' | 'lose'
-  | `splat-${SnackId}` | 'splatFar' | 'point' | 'alarm' | 'robbing' | 'robbed' | 'saved' | 'glint' | 'squirt' | 'soak' | 'woof' | 'bite' | 'swing' | 'swat';
+  | `splat-${SnackId}` | 'splatFar' | 'point' | 'alarm' | 'robbing' | 'robbed' | 'saved' | 'glint' | 'squirt' | 'soak' | 'woof' | 'bite' | 'swing' | 'swat' | 'tangle' | 'horn' | 'wave';
 
 /** Compares two updates and works out what the clock just did. */
 export function clockCues(before: State, after: State, me: string): Cue[] {
@@ -23,7 +23,7 @@ export function clockCues(before: State, after: State, me: string): Cue[] {
 /** The noises something that happened makes: louder if it's about you. `near` is whether you're close enough to hear the beach. */
 export function newsCues(h: Happening, me: string, near: boolean): Cue[] {
   const mine = h.who === me;
-  const atMe = h.whom === me;
+  const atMe = h.whom === me || h.mates?.includes(me) === true;
   switch (h.what) {
     case 'steal': case 'catch': return [mine ? 'steal' : 'stealFar'];
     case 'home': return [!mine ? 'homeFar' : isBig(h.kind) ? 'homeBig' : 'home'];
@@ -38,6 +38,8 @@ export function newsCues(h: Happening, me: string, near: boolean): Cue[] {
     case 'soak': return atMe ? ['soak'] : [];
     case 'bite': return atMe ? ['bite'] : [];
     case 'swat': return atMe ? ['swat', 'ouch'] : [];
+    case 'tangle': return atMe ? ['tangle'] : [];
+    case 'horn': case 'wave': return [h.what];
     case 'squirt': case 'woof': case 'swing': return near ? [h.what] : [];
   }
 }

@@ -68,14 +68,18 @@ export interface GullPose {
   /** How much what it's carrying wobbles it, 0 to 1, and where in the wobble it is. */
   load: number;
   sway: number;
+  /** Tangled up in a kite string. */
+  tangled: boolean;
   /** Sitting on its nest. */
   perched: boolean;
   /** For people who asked for less motion. */
   still: boolean;
 }
 
-export function createGull(color: string, number: number) {
+/** `scarf` is its own color, when `color` is its flock's. */
+export function createGull(color: string, number: number, scarf = color) {
   const main = new THREE.Color(color);
+  const own = new THREE.Color(scarf);
   const pale = main.clone().lerp(new THREE.Color(0xffffff), 0.45);
   const root = new THREE.Group();
   /** Leans, tips and rolls, while `root` says where it is and which way it's going. */
@@ -88,7 +92,7 @@ export function createGull(color: string, number: number) {
     .box(0xe4e9ee, [0, 0.06, -0.85], [0.42, 0.07, 0.5], [0.12, 0, 0]).box(main, [0, 0.07, -1.05], [0.46, 0.075, 0.16], [0.12, 0, 0])
     .ball(WHITE, [0, 0.5, 0.68], [0.32, 0.31, 0.33])
     .tube(BEAK, [0, 0.43, 1.12], [0.12, 0.42, 0.13], { top: 0.25, sides: 8, turn: [Math.PI / 2 + 0.08, 0, 0] }).bead(0xe5543a, [0, 0.36, 1.25], [0.05, 0.05, 0.07])
-    .ring(main, [0, 0.24, 0.55], 0.3, 0.1, [Math.PI / 2 - 0.45, 0, 0]).box(main, [0.2, 0.08, 0.25], [0.14, 0.07, 0.5], [0.35, -0.35, 0]);
+    .ring(own, [0, 0.24, 0.55], 0.3, 0.1, [Math.PI / 2 - 0.45, 0, 0]).box(own, [0.2, 0.08, 0.25], [0.14, 0.07, 0.5], [0.35, -0.35, 0]);
   for (const x of [-1, 1]) {
     // Big daft eyes, a bit further apart than they should be.
     s.ball(WHITE, [x * 0.19, 0.6, 0.86], [0.13, 0.15, 0.11]).bead(DARK, [x * 0.2, 0.6, 0.95], [0.06, 0.08, 0.04]);
@@ -114,6 +118,11 @@ export function createGull(color: string, number: number) {
   hat.rotation.x = -0.12;
   body.add(hat);
   let wearing = -1;
+  // Wound round and round, with a couple of the string's flags.
+  const tie = new THREE.Mesh(new Sculpture().ring(0xffffff, [0, 0, 0.3], 0.52, 0.045, [0.3, 0.2, 0]).ring(0xffffff, [0, 0, 0.05], 0.56, 0.045, [-0.25, 0.1, 0.3]).ring(0xffffff, [0, 0.05, -0.2], 0.52, 0.045, [0.2, -0.3, 0])
+    .box(0xe5484d, [0.5, 0.2, 0.1], [0.3, 0.3, 0.05], [0, 0.4, 0.7]).box(0xffd23c, [-0.5, -0.1, 0.25], [0.3, 0.3, 0.05], [0.4, 0, 0.4]).box(0x3f7fd6, [0.1, 0.55, -0.1], [0.3, 0.3, 0.05], [0.9, 0.3, 0]).shape(), material);
+  tie.visible = false;
+  body.add(tie);
 
   let beat = number * 1.7;
   let [lean, tip, fold, lift, feet] = [0, 0, 0, 0.2, 0];
@@ -130,21 +139,22 @@ export function createGull(color: string, number: number) {
       hat.geometry = made.shape();
     },
     /** Moves everything for this frame. Says whether the wings just beat down, for the sound. */
-    pose({ time, dt, wings: how, vy, turn, tumble, load, sway, perched, still }: GullPose): boolean {
+    pose({ time, dt, wings: how, vy, turn, tumble, load, sway, tangled, perched, still }: GullPose): boolean {
+      tie.visible = tangled;
       const ease = 1 - Math.exp(-dt * 9);
       const before = beat;
-      const flapping = how > 0 || (tumble > 0 && !still);
+      const flapping = how > 0 || ((tumble > 0 || tangled) && !still);
       beat += dt * (tumble > 0 ? 30 : how > 0 ? 17 : perched ? 1.5 : 2.4);
       const swing = perched ? 0.05 : flapping ? 0.85 : 0.1;
       lift += (swing - lift) * (1 - Math.exp(-dt * 14));
-      fold += ((perched ? 1.15 : how < 0 ? 0.75 : 0) - fold) * ease;
+      fold += ((perched || tangled ? 1.15 : how < 0 ? 0.75 : 0) - fold) * ease;
       const up = Math.sin(beat) * lift + (how < 0 ? 0.15 : 0.12);
       const lag = Math.sin(beat - 0.9) * lift;
       for (const { side, inner, outer } of wings) {
         inner.rotation.set(0, side * fold * 0.9, side * (up - (perched ? 0.35 : 0)));
         outer.rotation.set(0, side * fold * 0.9, side * (lag * 0.9 - 0.12));
       }
-      const wobble = still ? 0 : Math.sin(sway) * load * load;
+      const wobble = still ? 0 : tangled ? Math.sin(time * 22) * 0.9 : Math.sin(sway) * load * load;
       lean += (-turn * 0.62 - lean) * ease;
       tip += ((perched ? -0.18 : clamp(-vy * 0.05, -0.5, 0.95)) - tip) * ease;
       feet += ((load > 0 ? 1 : 0) - feet) * ease;

@@ -410,7 +410,7 @@ there's nothing to land on.
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You're always gliding forward, so
 letting go of everything just flies straight on. Holding flap and dive together goes up. While you're soaked by the
-water gun, flapping does nothing for 2 seconds. While you're sitting in a nest, turning turns you on the spot. On a touch screen the
+water gun, flapping does nothing for 2 seconds. While you're tangled in a kite string, nothing does anything for 1 second. While you're sitting in a nest, turning turns you on the spot. On a touch screen the
 Flap and Dive buttons show once you touch the screen and hide if you press a key or use a controller. The Drop
 button always shows, with what you're carrying in it. For the 10 seconds before the first round, the button that
 drops picks your hat instead.
@@ -421,7 +421,7 @@ drops picks your hat instead.
 | Turn | A and D, or ← and → | Left stick, or d-pad ← and → | Left-half thumb joystick (appears where you touch), side to side |
 | Speed up, or slow down for a tighter turn | W and S, or ↑ and ↓ | Left stick, or d-pad ↑ and ↓ | Thumb joystick, up and down |
 | Flap up (hold to keep climbing) | Space | ✕ (A) | Flap button |
-| Dive (hold) | Shift | R2 (RT) | Dive button |
+| Dive (hold) | Shift or E | R2 (RT) | Dive button |
 | Steal a snack | By itself, when you fly low through one | By itself, when you fly low through one | By itself, when you fly low through one |
 | Drop your snack on somebody (a ring shows where it will land) | F | □ (X) | Drop button, which shows what you have (tap or click it) |
 | Rob a nest | By itself, when you fly into someone else’s with nothing in your beak. Space takes off | By itself, when you fly into someone else’s with nothing in your beak. ✕ (A) takes off | By itself, when you fly into someone else’s with nothing in your beak. Flap takes off |

@@ -1,6 +1,6 @@
 /**
- * Keys, touch and game controllers. WASD or the arrow keys turn, speed up and slow down, Space flaps, Shift dives and F drops
- * your snack. On a touch screen, dragging on the left half is a joystick that appears under your thumb, with buttons for the
+ * Keys, touch and game controllers. WASD or the arrow keys turn, speed up and slow down, Space flaps, Shift or E dives and F
+ * drops your snack. On a touch screen, dragging on the left half is a joystick that appears under your thumb, with buttons for the
  * rest. Game controllers are read once a frame, in `update` (see gamepad.ts).
  */
 import { readPads, shape } from './gamepad.ts';
@@ -41,7 +41,7 @@ export function thumbStick(right: number, down: number): { steer: number; push: 
   return { steer: x, push: -y || 0 };
 }
 
-const KEYS = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space', 'ShiftLeft', 'ShiftRight'];
+const KEYS = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE'];
 
 /** `buttons.drop` does its thing once when it's pressed, and the others are held. */
 export function createControls(area: HTMLElement, knob: HTMLElement, buttons: Record<'flap' | 'dive' | 'drop', HTMLElement>, onDrop: () => void): Controls {
@@ -67,7 +67,7 @@ export function createControls(area: HTMLElement, knob: HTMLElement, buttons: Re
     if (!KEYS.includes(e.code)) return;
     using = 'keys';
     if (!e.repeat && e.code === 'Space') tapped.flap = performance.now();
-    if (!e.repeat && e.code.startsWith('Shift')) tapped.dive = performance.now();
+    if (!e.repeat && (e.code.startsWith('Shift') || e.code === 'KeyE')) tapped.dive = performance.now();
     held.add(e.code);
     e.preventDefault();
   }
@@ -146,7 +146,7 @@ export function createControls(area: HTMLElement, knob: HTMLElement, buttons: Re
         steer,
         push: thumb ? stick.push : keys !== 0 ? keys : pad.push,
         flap: has('Space', 'flap') || pad.flap || now - tapped.flap < TAP_MS,
-        dive: has('ShiftLeft', 'ShiftRight', 'dive') || pad.dive || now - tapped.dive < TAP_MS,
+        dive: has('ShiftLeft', 'ShiftRight', 'KeyE', 'dive') || pad.dive || now - tapped.dive < TAP_MS,
       };
     },
     get using() {

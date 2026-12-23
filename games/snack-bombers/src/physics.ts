@@ -1,8 +1,12 @@
 import { BACK_Z, CANOPY, FRONT_Z, HALF_X, nestAt, PIER, STAND, UMBRELLAS } from './beach.ts';
+import { clamp } from './math.ts';
 import {
   CEILING, CLIMB, CLIMB_COST, CRUISE, DIVE, DIVE_BOOST, DIVE_GAS, EASE_OVER, EDGE_TURN, EDGE_WIND, FASTER, FLAP_GAS, GLIDE_GAS, GULL_WIDE,
-  HEAVY_CEILING, HEAVY_CLIMB, HEAVY_SINK, HEAVY_SLOW, HEAVY_TURN, LEVEL_OUT, SINK, SKIM, SLOWER, SLOW_DOWN, SPEED_UP, SPIN_RATE, STICKY_SLOW, TUMBLE_SPEED, TURN, TURN_SLOW, WOBBLE, WOBBLE_RATE,
+  HEAVY_CEILING, HEAVY_CLIMB, HEAVY_SINK, HEAVY_SLOW, HEAVY_TURN, LEVEL_OUT, SINK, SKIM, SLOWER, SLOW_DOWN, SPEED_UP, SPIN_RATE, STICKY_SLOW, TANGLE_SPEED, TUMBLE_SPEED, TURN, TURN_SLOW, WOBBLE, WOBBLE_RATE,
 } from './tuning.ts';
+import { surfaceAt } from './wave.ts';
+
+export { clamp };
 
 /**
  * How gulls fly. The browser runs the same code for your own gull, so it answers the controls straight away instead of
@@ -28,6 +32,8 @@ export interface Body {
   /** Seconds left of being soaked, when it can't flap, and of being sticky, when it's slow. */
   soak: number;
   sticky: number;
+  /** Seconds left of being tangled in a kite string, with no control and hardly moving. */
+  tangle: number;
   /** 1 if it spins round while it tumbles. */
   spin: number;
   /** Which nest it's sitting in, robbing it, or -1. */
@@ -45,13 +51,12 @@ export interface Fly {
 
 export const STILL: Fly = { steer: 0, push: 0, flap: false, dive: false };
 
-export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 /** The short way round from one angle to another. */
 export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 /** Moves `now` toward `target` by at most `most`. */
 const toward = (now: number, target: number, most: number) => now + clamp(target - now, -most, most);
 
-export const newBody = (at: { x: number; y: number; z: number; yaw: number }, speed = 0): Body => ({ x: at.x, y: at.y, z: at.z, yaw: at.yaw, speed, vy: 0, tumble: 0, load: 0, sway: 0, soak: 0, sticky: 0, spin: 0, sit: -1 });
+export const newBody = (at: { x: number; y: number; z: number; yaw: number }, speed = 0): Body => ({ x: at.x, y: at.y, z: at.z, yaw: at.yaw, speed, vy: 0, tumble: 0, load: 0, sway: 0, soak: 0, sticky: 0, tangle: 0, spin: 0, sit: -1 });
 
 /** How high you can go with this much weight. */
 export const ceilingFor = (load: number) => CEILING - HEAVY_CEILING * load;
@@ -132,10 +137,12 @@ export function takeOff(b: Body): void {
   b.vy = CLIMB * 0.6;
 }
 
-/** Moves a gull by `dt` seconds. */
-export function stepGull(b: Body, fly: Fly, dt: number): void {
-  const loose = b.tumble > 0;
+/** Moves a gull by `dt` seconds. `sea` is how many since the big wave's horn, or less than 0: the wave lifts whoever it gets under. */
+export function stepGull(b: Body, fly: Fly, dt: number, sea = -1): void {
+  const tangled = b.tangle > 0;
+  const loose = b.tumble > 0 || tangled;
   b.tumble = Math.max(0, b.tumble - dt);
+  b.tangle = Math.max(0, b.tangle - dt);
   const sticky = b.sticky > 0 && !loose ? 1 - STICKY_SLOW : 1;
   // It doesn't start to wear off until you've stopped tumbling.
   if (!loose) b.sticky = Math.max(0, b.sticky - dt);
@@ -154,8 +161,8 @@ export function stepGull(b: Body, fly: Fly, dt: number): void {
 
   let want = CRUISE + push * (push > 0 ? FASTER : SLOWER) - (flap ? CLIMB_COST : 0);
   want = want * (1 - HEAVY_SLOW * load) * sticky + (dive ? DIVE_BOOST * clamp(-b.vy / DIVE, 0, 1) : 0);
-  if (loose) want = TUMBLE_SPEED;
-  b.speed = toward(b.speed, want, (want > b.speed || loose || sticky < 1 ? SPEED_UP : SLOW_DOWN) * dt);
+  if (loose) want = tangled ? TANGLE_SPEED : TUMBLE_SPEED;
+  b.speed = toward(b.speed, want, (tangled ? SPEED_UP * 4 : want > b.speed || loose || sticky < 1 ? SPEED_UP : SLOW_DOWN) * dt);
 
   b.sway += WOBBLE_RATE * dt;
   // Squared, so only the big things are any trouble.
@@ -165,11 +172,12 @@ export function stepGull(b: Body, fly: Fly, dt: number): void {
 
   if (flap) b.vy = toward(b.vy, CLIMB * (1 - HEAVY_CLIMB * load) * sticky, FLAP_GAS * dt);
   else if (dive) b.vy = toward(b.vy, -DIVE, DIVE_GAS * dt);
-  else b.vy = toward(b.vy, loose ? -SINK * 3 : -SINK * (1 + HEAVY_SINK * load), GLIDE_GAS * dt);
+  else b.vy = toward(b.vy, tangled ? 0 : loose ? -SINK * 3 : -SINK * (1 + HEAVY_SINK * load), (tangled ? DIVE_GAS : GLIDE_GAS) * dt);
   // Too high: up to a stop, or gently down if something heavy's just been picked up.
   b.vy = Math.min(b.vy, Math.max(-CLIMB, (ceilingFor(load) - b.y) * 3));
 
-  const { floor, roof } = gap(b);
+  const { floor: ground, roof } = gap(b);
+  const floor = Math.max(ground, surfaceAt(b.z, sea) + SKIM);
   // A dive levels out by itself.
   if (b.y > floor) b.vy = Math.max(b.vy, -(b.y - floor) * LEVEL_OUT);
   b.x += Math.sin(b.yaw) * b.speed * dt;

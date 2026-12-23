@@ -12,7 +12,7 @@ export const RUSH_SECONDS = 15;
 export const RUSH_TIMES = 2;
 /** The scores, between rounds and at the end. */
 export const BREAK_SECONDS = 9;
-export const OVER_SECONDS = 15;
+export const OVER_SECONDS = 20;
 
 // --- Flying ---
 /** You're always gliding forward at about this speed. */
@@ -84,6 +84,8 @@ export const BIG_PER = 3;
 /** Not this close to a gull, and not from anyone who was robbed this recently. */
 export const SNACK_CLEAR = 9;
 export const CROSS_SECONDS = 6;
+/** The beach gets busier each round. On the busiest there are this many more snacks about. */
+export const BUSY_SNACKS = 4;
 
 // --- Bumping ---
 /** You have to be coming down at least this fast, and be this much above them. */
@@ -173,3 +175,23 @@ export const GRANNY_AWAKE = 10;
 export const GRANNY_AWAKE_MORE = 6;
 export const GRANNY_DOZE = 5;
 export const GRANNY_DOZE_MORE = 2.5;
+
+// --- Kites ---
+/** Flying this near a string tangles you up for this long: no control, and hardly moving. You keep your snack. */
+export const TANGLE_REACH = 1;
+export const TANGLE_SECONDS = 1;
+export const TANGLE_SPEED = 2;
+
+// --- The big wave (how it moves is in wave.ts) ---
+/** How likely there is to be one in a round. There's never more than one. */
+export const WAVE_CHANCE = 0.7;
+/** The horn goes this far into the round, and up to this much later, so it's all over before the double points. */
+export const WAVE_FROM = 20;
+export const WAVE_MORE = 35;
+
+// --- Test options, only on beta ---
+/** With the wave set to come soon, the horn goes this far into every round. */
+export const WAVE_SOON = 5;
+/** With the troubles set to always, everyone who fights back waits this much of their usual time. */
+export const ALWAYS_REST = 0.2;
+export const SHORT_ROUND_SECONDS = 30;
