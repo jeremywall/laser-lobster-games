@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUTTON, DEADZONE, HOP_BUTTONS, isActive, newPress, readPads, SMASH_BUTTONS } from '../src/gamepad.ts';
+import { BUTTON, DEADZONE, HOP_BUTTONS, isActive, newPress, POWER_BUTTONS, readPads, SMASH_BUTTONS } from '../src/gamepad.ts';
 import type { PadLike } from '../src/gamepad.ts';
 
 function pad(axes: number[] = [0, 0, 0, 0], pressed: number[] = [], values: Record<number, number> = {}): PadLike {
@@ -38,6 +38,12 @@ test('pushes add up across the stick, the d-pad and several controllers, capped 
   const both = readPads([pad([0.5, 0]), null, pad([0, -0.5], [BUTTON.cross])]);
   near(both.move[0], both.move[1]);
   assert.ok(both.down.has(BUTTON.cross));
+});
+
+test('□ uses your power, and nothing else', () => {
+  assert.equal(newPress(POWER_BUTTONS, down(), down(BUTTON.square)), true);
+  assert.equal(newPress(POWER_BUTTONS, down(BUTTON.square), down(BUTTON.square)), false);
+  assert.equal(newPress(POWER_BUTTONS, down(), down(BUTTON.cross, BUTTON.r2, BUTTON.r1, BUTTON.circle, BUTTON.triangle)), false);
 });
 
 test('✕ hops, and R2 or R1 smashes, once per press', () => {

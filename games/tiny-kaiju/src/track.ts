@@ -5,7 +5,8 @@ import { TRAIN_GAP } from './tuning.ts';
 /** The model train's track: once round the edge of the table, with rounded corners. The browser uses the same code. */
 
 const INSET = 0.68;
-const CORNER = 1.1;
+/** Tight enough to stay clear of the buildings on the corners. */
+const CORNER = 0.8;
 export const TRACK_X = HALF_X - INSET;
 export const TRACK_Z = HALF_Z - INSET;
 

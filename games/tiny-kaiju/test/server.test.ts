@@ -4,11 +4,11 @@ import type { GameContext } from '@lobster/game-sdk';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 
-function start() {
+function start(withBot = false) {
   let check = () => {};
   let winners: string[] | null = null;
   const ctx: GameContext = {
-    players: [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f' }],
+    players: [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f', isBot: withBot }],
     hostId: 'a', testOptions: {}, options: {},
     sync() {}, after: () => () => {}, every: (_ms, fn) => { check = fn; return () => {}; }, finish: (result) => { winners = result.winnerIds; },
   };
@@ -50,4 +50,19 @@ test('it runs on the clock, does what players ask, and finishes when only one is
   g.onPlayerLeave!('b');
   tick(() => winners() !== null);
   assert.deepEqual(winners(), ['a']);
+});
+
+test('a bot plays, and a power is used when it’s asked for', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { g, check, view } = start(true);
+  const tick = (until: () => boolean) => { for (; !until() && now < 100_000; now += 10) check(); };
+  tick(() => view().phase === 'play');
+  const from = view().players[1]!;
+  g.onAction('a', { power: view().at });
+  const at = now;
+  tick(() => now > at + 4000);
+  const [a, b] = view().players;
+  assert.equal(a!.powers, 1);
+  assert.ok(Math.hypot(b!.x - from.x, b!.z - from.z) > 0.5 || b!.smashes > 0, 'the bot just stood there');
 });
