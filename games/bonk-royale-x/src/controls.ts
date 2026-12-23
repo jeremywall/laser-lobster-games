@@ -10,6 +10,9 @@
  * - **Slide** (see slide.ts): press C while sprinting; it runs on once you let go, and a second press cancels it. Not Ctrl:
  *   with W held, Ctrl+W would close the tab.
  * - **Use** (see use.ts): hold G, or □, next to something you can use. As a ghost they drop gifts instead.
+ *   Beside a vehicle it gets you in, and in one it gets you out.
+ * - **Driving** (see vehicles.ts): the move keys, the left stick or the touch joystick steer and go, R2 and L2 are gas and
+ *   brake, and jump honks.
  * - **Game controllers:** see gamepad.ts. They're read once a frame, in `poll`.
  */
 import { BUTTON, CROUCH_BUTTONS, isActive, newPresses, readPads } from './gamepad.ts';
@@ -31,6 +34,9 @@ export interface Controls {
   readonly zooming: boolean;
   /** Holding the gun up to aim, which only a controller does (L2). */
   readonly aiming: boolean;
+  /** Driving a vehicle with a controller: R2 is the gas and L2 the brake. The stick or the keys do both as well (see driveFrom in vehicles.ts). */
+  readonly gas: boolean;
+  readonly brake: boolean;
   /** Whether the mouse pointer is locked to the game. */
   readonly locked: boolean;
   /** The controller's right stick: [right, down], each -1 to 1. */
@@ -43,7 +49,7 @@ export interface Controls {
   readonly sinking: boolean;
   /** Holding crouch to slide (C, R3 or ○, not Shift, which sprints): a press while sprinting slides (see slide.ts). */
   readonly crouching: boolean;
-  /** Holding Use (G or □), which opens a loot box you're next to (see use.ts). */
+  /** Holding Use (G or □), which opens a loot box or gets you in or out of a vehicle (see use.ts). */
   readonly using: boolean;
   /**
    * Asking to sprint from the keyboard or a touch screen: holding Shift, holding forward after a
@@ -278,6 +284,12 @@ export function createControls(
       return zoomKey || zoomMouse || padState.zooming;
     },
     get aiming() {
+      return padState.aiming;
+    },
+    get gas() {
+      return padState.firing;
+    },
+    get brake() {
       return padState.aiming;
     },
     get look() {

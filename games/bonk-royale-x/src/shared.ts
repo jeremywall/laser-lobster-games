@@ -6,6 +6,7 @@ import type { DisguiseKind, PropView } from './disguise.ts';
 import type { RideView } from './ride.ts';
 import type { TeamMode } from './teams.ts';
 import type { Using } from './use.ts';
+import type { VehicleView } from './vehicles.ts';
 
 export const TICK_MS = 50;
 export const MAX_HP = 100;
@@ -188,6 +189,8 @@ export interface PlayerView {
   help: number;
   /** You or a teammate, in disguise: the id in `props` of what they are right now; 0 otherwise. Anyone else in disguise is `hidden`. */
   as: number;
+  /** The vehicle they're driving (its place in the map's list, see vehicles.ts), or -1. They're where its seat is, and `yaw` is the way it faces. */
+  driving: number;
 }
 
 export interface Zone {
@@ -238,6 +241,17 @@ export interface State {
   lootOpened: number[];
   /** Loot boxes that burst open this tick: [who opened it, which one]. */
   unboxed: [string, number][];
+  /** The vehicles that aren't just as the map has them any more (see vehicles.ts, and vehiclesIn there for all of them), and those that broke down. */
+  vehicles: VehicleView[];
+  broken: number[];
+  /** Who was launched by a vehicle this tick: [who was driving, who, which vehicle, how fast it hit them]. The damage is in `hits`. */
+  rams: [string, string, number, number][];
+  /** Hard crashes this tick: [which vehicle, how fast]. */
+  crashes: [number, number][];
+  /** Vehicles that broke down this tick, in a puff of smoke: [which one, x, y, z]. */
+  breakdowns: [number, number, number, number][];
+  /** Which vehicles honked this tick. */
+  honks: number[];
   /** Things knocked-out players left behind, and things from loot boxes: [id, index into PICKUPS, x, y, z]. */
   drops: [number, number, number, number, number][];
   /** What people in disguise have turned into (see disguise.ts). Nothing says who any of them is. */
@@ -261,8 +275,8 @@ export interface State {
    * [by, on, damage]. `by` is 'alien' for a laser, 'sasquatch' for a swipe, 'pirates' for a
    * cannonball, 'gnome' for a gnome popping on someone, 'kraken' for a tentacle's slam, 'chicken' for
    * an egg popping, 'zoo' for a zoo animal bumping into someone, and `on` is
-   * 'alien:<id>' for an alien, 'gnome:<id>' for a gnome, 'pigeon' for the giant pigeon, or
-   * 'tentacle:<id>' for one of the kraken's tentacles.
+   * 'alien:<id>' for an alien, 'gnome:<id>' for a gnome, 'pigeon' for the giant pigeon,
+   * 'tentacle:<id>' for one of the kraken's tentacles, or 'vehicle:<id>' for a vehicle.
    */
   hits: [string, string, number][];
   /** Who swung their mallet this tick. */
@@ -274,7 +288,7 @@ export interface State {
   bonks: [string, string, number, number, number][];
   /** Rocket blasts: [x, y, z, whose rocket it was], or 'pirates' for a cannonball landing. */
   booms: [number, number, number, string][];
-  /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates', 'gnome', 'kraken' or 'chicken', and `weapon` is -1, when one of those did it. */
+  /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates', 'gnome', 'kraken' or 'chicken', and `weapon` is -1, when one of those did it, or -2 (RUN_OVER) for driving into them. */
   outs: [string, string, number][];
   /** The surprise UFOs while they're here: [id, x, y, z, stage]. See UfoStage in invasion.ts. */
   ufos: [number, number, number, number, number][];
@@ -286,7 +300,7 @@ export interface State {
   pops: [string, number, number, number][];
   /** The Forest's sasquatch, once it's out: [x, y, z, yaw, mode]. Mode 0 is roaring where it came out, 1 hunting. */
   squatch: [number, number, number, number, number] | null;
-  /** Who a bounce pad threw up this tick: [who, index into the map's pads]. */
+  /** Who a bounce pad threw up this tick: [who, index into the map's pads]. `who` is '' for a vehicle with nobody in it. */
   bounces: [string, number][];
   /** Who the sasquatch swiped this tick. */
   swipes: string[];
@@ -436,10 +450,12 @@ export type Action =
     move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; sprint?: boolean; crouch?: boolean; use?: boolean; n: number; view: number;
     /** As a ghost: -1 floats down, 1 floats up. */
     rise?: number;
+    /** Driving a vehicle: [right, gas], each -1 to 1 (see driveFrom in vehicles.ts). */
+    drive?: [number, number];
   }
   /** As a ghost: drop a gift. */
   | { gift: true }
-  /** Jump, or jump off the giant pigeon. `view` is as above, so you leave it where you saw it. */
+  /** Jump, or jump off the giant pigeon, or honk while driving. `view` is as above, so you leave it where you saw it. */
   | { press: 'jump'; view?: number }
   /** Start a dance (1 to DANCES.length, see dances.ts), or 0 to stop. */
   | { dance: number }

@@ -34,8 +34,12 @@ export const RUMBLE_BONK: Shake = { strong: 0.6, weak: 0.4, ms: 130 };
 /** Caught in a bubble, which does no damage by itself: a soft wobble. */
 export const RUMBLE_CAUGHT: Shake = { strong: 0.3, weak: 0.7, ms: 250 };
 
+/** Launching someone with a vehicle, and running it into something hard: that's harder the faster it was. */
+export const RUMBLE_RAM: Shake = { strong: 0.5, weak: 0.6, ms: 160 };
+export const RUMBLE_CRASH: Shake = { strong: 0.9, weak: 0.6, ms: 220 };
+
 /** How the pad should shake for what happened to you this tick, or null for not at all. */
-export function rumbleFor(state: Pick<State, 'hits' | 'gusts' | 'washes' | 'bonks'> & Partial<Pick<State, 'catches'>>, me: string): Shake | null {
+export function rumbleFor(state: Pick<State, 'hits' | 'gusts' | 'washes' | 'bonks'> & Partial<Pick<State, 'catches' | 'rams' | 'crashes' | 'players'>>, me: string): Shake | null {
   const shakes: Shake[] = [];
   for (const [, on, damage] of state.hits) {
     if (on !== me) continue;
@@ -50,6 +54,9 @@ export function rumbleFor(state: Pick<State, 'hits' | 'gusts' | 'washes' | 'bonk
   if (state.gusts.includes(me)) shakes.push(RUMBLE_GUST);
   if (state.bonks.some(([by]) => by === me)) shakes.push(RUMBLE_BONK);
   if (state.catches?.some(([, on]) => on === me)) shakes.push(RUMBLE_CAUGHT);
+  if (state.rams?.some(([by]) => by === me)) shakes.push(RUMBLE_RAM);
+  const driving = state.players?.find((p) => p.id === me)?.driving ?? -1;
+  if (driving >= 0 && state.crashes?.some(([id]) => id === driving)) shakes.push(RUMBLE_CRASH);
   if (state.washes.includes(me)) shakes.push(RUMBLE_WASH);
   if (shakes.length === 0) return null;
   return {

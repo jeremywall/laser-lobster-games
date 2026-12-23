@@ -11,6 +11,8 @@
  *   cancel it and sprint on (see slide.ts).
  * - D-pad up opens the dance wheel; with it open, d-pad up, right, down and left pick dances 1 to 4.
  * - D-pad down turns you into the disguise you carry, while the wheel is shut (see disguise.ts).
+ * - Driving a vehicle (see vehicles.ts): the left stick steers and goes, R2 is the gas, L2 brakes and then reverses, ✕ honks, the
+ *   right stick looks about, and holding □ gets out.
  * - As a ghost: ✕ held floats up and ○ held floats down, □ drops a gift (they slime players by flying into them). Ghosts
  *   don't watch anyone (see ghost.ts).
  *

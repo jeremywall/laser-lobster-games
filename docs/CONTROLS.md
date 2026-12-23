@@ -140,8 +140,12 @@ push-to-talk is only the 🗣️ button in the top bar (see "Voice chat").
 | Slide (while sprinting; again to cancel) | C | R3 (click right stick) or ○ (B) | Touch: Slide button (shows while you sprint). Mouse: — |
 | Pick a weapon (1 is the mallet) | 1–6 | — | Tap or click a weapon slot |
 | Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
-| Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box | Touch: tap your ammo, by the Fire button. Mouse: — |
+| Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box or a vehicle | Touch: tap your ammo, by the Fire button. Mouse: — |
 | Use: open the loot box you're next to | G (hold) | □ (X) (hold) | Touch: Open button (hold; shows while you're next to one). Mouse: — |
+| Get in the vehicle you're next to, and out again | G (hold) | □ (X) (hold) | Touch: Drive and Get out buttons (hold; Drive shows while you're next to one). Mouse: — |
+| Drive: steer, go, and brake or back up | WASD or arrows (W or ↑ goes, S or ↓ brakes and then backs up) | Left stick; or R2 (RT) goes and L2 (LT) brakes and then backs up | Left-half thumb joystick |
+| Drive: look around (it swings back behind you) | — (mouse) | Right stick | Mouse (locked) or drag |
+| Drive: honk | Space | ✕ (A) | Honk button (the Jump button, renamed) |
 | Hide: turn into the disguise you carry (stand still) | T | D-pad ↓ | Touch: Hide button (shows while you have a disguise). Mouse: — |
 | Get a teammate who's down back up (with teams) | Stand beside them for 3 s | Stand beside them for 3 s | Stand beside them for 3 s |
 | 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
@@ -162,11 +166,12 @@ push-to-talk is only the 🗣️ button in the top bar (see "Voice chat").
 
 **Easy controls** (for younger players on a laptop; the button in the bottom-left corner): up
 and down move, left and right turn, Enter fires, and aiming helps out more. Double-tap up and
-hold it (or hold Shift) to sprint, C slides, holding G opens a loot box, and T hides. As a ghost, a tap of Space floats up a little
+hold it (or hold Shift) to sprint, C slides, holding G opens a loot box or gets
+you in or out of a vehicle (up goes, down brakes and backs up, left and right steer, Space honks), and T hides. As a ghost, a tap of Space floats up a little
 and holding it floats down. The mouse isn't used, so it never locks.
 
 **Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
-help text shows its buttons, and it rumbles when you're hit or your mallet lands.
+help text shows its buttons, and it rumbles when you're hit, your mallet lands, or you drive into someone or something hard.
 
 ## Dodgeball
 

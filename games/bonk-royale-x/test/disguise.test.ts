@@ -244,8 +244,8 @@ test('others are told nothing about who is hiding, or where', () => {
     for (const viewer of ['a', 'c', '']) {
       const state = match.view(viewer);
       const seen = state.players.find((p) => p.id === 'b')!;
-      const { id: name, alive, hidden: isHidden, kills, disguise, caught, using, ammo, by, team, helper, ...rest } = seen;
-      assert.deepEqual([name, alive, isHidden, kills, disguise, caught, using, ammo, by, team, helper], ['b', true, true, 1, null, null, null, [], '', -1, '']);
+      const { id: name, alive, hidden: isHidden, kills, disguise, caught, using, ammo, by, team, helper, driving, ...rest } = seen;
+      assert.deepEqual([name, alive, isHidden, kills, disguise, caught, using, ammo, by, team, helper, driving], ['b', true, true, 1, null, null, null, [], '', -1, '', -1]);
       for (const [key, value] of Object.entries(rest)) assert.ok(value === 0 || value === false, `${key} is ${value}`);
       assert.ok(!state.shrunk.includes('b'));
       // The thing itself is there to draw, and that's all.

@@ -134,6 +134,9 @@
 .nr-bar.is-hp.is-low .nr-bar-fill { background: linear-gradient(#ff7b6b, #e23b2e); }
 .nr-bar.is-shield .nr-bar-fill { background: linear-gradient(#7fd8ff, #2f9ee8); }
 .nr-bar.is-armor .nr-bar-fill { background: linear-gradient(#ffe27a, #e0a92a); }
+.nr-bar[hidden] { display: none; }
+.nr-bar.is-vehicle .nr-bar-fill { background: linear-gradient(#d9b3ff, #9a5cf0); }
+.nr-bar.is-vehicle.is-low .nr-bar-fill { background: linear-gradient(#ffb36b, #e2662e); }
 /* The sprint bar: thin, under Health. Only shown while it's draining or refilling; it fades out when full and flashes when empty. */
 .nr-sprint { position: relative; height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; opacity: 0; transition: opacity 0.6s; }
 .nr-sprint.is-shown { opacity: 1; transition: opacity 0.15s; }

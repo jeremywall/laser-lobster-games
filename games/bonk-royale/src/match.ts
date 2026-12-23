@@ -27,7 +27,7 @@ import {
 } from './pirates.ts';
 import type { Cannonball, Chest, Ship } from './pirates.ts';
 import {
-  freeze, GNOME_DAMAGE, GNOME_HEIGHT, GNOME_HIT_RADIUS, GNOME_LASTS, GNOME_SHOVE, GNOME_SHOVE_UP, gnomeDrop, gnomeMoment, moveGnome,
+  freeze, GNOME_DAMAGE, GNOME_HEIGHT, GNOME_HIT_RADIUS, GNOME_HP, GNOME_LASTS, GNOME_SHOVE, GNOME_SHOVE_UP, gnomeDrop, gnomeMoment, moveGnome,
   spreadOut, wakeGnomes,
 } from './gnomes.ts';
 import type { Gnome } from './gnomes.ts';
@@ -36,7 +36,7 @@ import type { Animal } from './zoo.ts';
 import { carry, frontAt, isCaught, TSUNAMI_DEPTH, TSUNAMI_POP, TSUNAMI_TUMBLE, tsunamiMoment, tsunamiSide, tsunamiStage } from './tsunami.ts';
 import type { Tsunami } from './tsunami.ts';
 import {
-  isSlammed, isUp, KRAKEN_DAMAGE, KRAKEN_LASTS, KRAKEN_RADIUS, KRAKEN_SHOVE, KRAKEN_SHOVE_UP, krakenMoment, moveTentacle, partsOf, retreat,
+  isSlammed, isUp, KRAKEN_DAMAGE, KRAKEN_LASTS, KRAKEN_RADIUS, KRAKEN_SLAM_RADIUS, KRAKEN_SHOVE, KRAKEN_SHOVE_UP, krakenMoment, moveTentacle, partsOf, retreat,
   wake,
 } from './kraken.ts';
 import type { Kraken, Tentacle } from './kraken.ts';
@@ -53,6 +53,11 @@ import {
 } from './mushrooms.ts';
 import type { Shroom, Size } from './mushrooms.ts';
 import { LOOT_AMMO, LOOT_FROM, LOOT_POP, LOOT_TOSS, LOOT_WAIT, lootInside, lootToUse } from './loot.ts';
+import {
+  BLAST_SHOVE, circlesOf, clearSpot, crashDamage, DRIVER_SHOVE, HONK_EVERY, leaveToUse, longOf, newVehicle, onGround, pushFrom, RAM_AGAIN, RAM_CREDIT, RAM_SPEED,
+  ramDamage, ramShove, ramUp, RUN_OVER, SEATED, seatIn, stepDrive, STUCK_REACH, STUCK_SECONDS, TIP_BLAST, TIP_SECONDS, touching, VEHICLES, vehiclesToUse, vehiclesTouch,
+} from './vehicles.ts';
+import type { Vehicle } from './vehicles.ts';
 import { canUse, USE_KINDS, usableNear } from './use.ts';
 import type { Usable, UseKind } from './use.ts';
 import { MALLET_SHOVE, MALLET_SHOVE_UP, malletHit } from './mallet.ts';
@@ -68,7 +73,7 @@ import { newSprint, SPRINT_PACE, stepSprint } from './sprint.ts';
 import type { Sprint } from './sprint.ts';
 import { holdSprint, jumpOut, newSlide, SLIDE_EYE, SLIDE_HEIGHT, slideAfter, stepSlide } from './slide.ts';
 import type { Slide } from './slide.ts';
-import { CAP_HIT, clamp, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
+import { CAP_HIT, clamp, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, RADIUS, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
 import type { Body, Cap, Flight } from './physics.ts';
 import {
   AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
@@ -98,6 +103,11 @@ const INPUT_LASTS = 1;
 /** What a knocked-out player leaves is tossed out sideways this fast, and up this fast, then falls. */
 const DROP_TOSS = 2;
 const DROP_POP = 4;
+/** You hop up this fast as you get out of a vehicle, and this fast when it breaks down under you. */
+const HOP_OUT = 3;
+const HOP_BROKEN = 7;
+/** How fast a vehicle spins as the tsunami washes it along. */
+const WASH_SPIN = 1.6;
 
 /** The safe zone starts big enough to cover every corner (210 × √2 is about 297). */
 export const ZONE_START = 305;
@@ -214,6 +224,9 @@ export interface Fighter extends Body, Flight {
   downWeapon: number;
   helper: string;
   helped: number;
+  /** The vehicle they're driving (its place in the map's list, see vehicles.ts), or -1; and what they're asking it to do: [right, gas]. */
+  driving: number;
+  drive: [number, number];
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -318,6 +331,9 @@ export class Match {
   rockets: Rocket[] = [];
   /** Bubbles in the air (see bubble.ts). */
   bubbles: Bubble[] = [];
+  /** The vehicles that still go (see vehicles.ts), and which ones have broken down. */
+  vehicles: Vehicle[] = [];
+  broken: number[] = [];
   /** The surprise UFOs, while they're here, and the aliens and laser bolts they brought. */
   ufos: Ufo[] = [];
   aliens: Alien[] = [];
@@ -420,6 +436,11 @@ export class Match {
   private changes: State['changes'] = [];
   private changed: State['changes'] = [];
   private pops: [string, number, number, number][] = [];
+  /** Who was launched by a vehicle this tick, hard crashes, breakdowns, and honks; and honks since the last tick, which go out with the next one. */
+  private rams: State['rams'] = [];
+  private crashes: State['crashes'] = [];
+  private breakdowns: State['breakdowns'] = [];
+  private honks: number[] = [];
   private swipes: string[] = [];
   private bounces: [string, number][] = [];
   private shrugs: [string, number, number, number][] = [];
@@ -480,7 +501,7 @@ export class Match {
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
       wantUse: false, using: null, useSpent: false, riding: false, seat, leaveFrom: 0, dropping: true,
       caught: null, falling: null, bubbleSafe: 0, burstAt: -Infinity, disguise: null, disguiseAt: 0, hiding: null, forms: [],
-      team: drawn?.get(id) ?? -1, down: false, downUntil: 0, downWeapon: -1, helper: '', helped: 0,
+      team: drawn?.get(id) ?? -1, down: false, downUntil: 0, downWeapon: -1, helper: '', helped: 0, driving: -1, drive: [0, 0],
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -496,7 +517,7 @@ export class Match {
 
   input(
     id: string, move: [number, number], aim: [number, number], fire: boolean, n: number, view: number, aiming = false, rise = 0, sprint = false,
-    crouch = false, use = false,
+    crouch = false, use = false, drive: [number, number] = [0, 0],
   ): void {
     const p = this.find(id);
     if (!p) return;
@@ -510,6 +531,9 @@ export class Match {
     p.wantSprint = sprint;
     p.wantCrouch = crouch;
     p.wantUse = use;
+    p.drive = [clamp(drive[0], -1, 1), clamp(drive[1], -1, 1)];
+    // Both hands on the wheel.
+    if (p.driving >= 0) p.firing = p.aiming = p.wantSprint = p.wantCrouch = false;
     p.rise = Number.isFinite(rise) ? clamp(rise, -1, 1) : 0;
     p.inputUntil = this.now + INPUT_LASTS;
     p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
@@ -558,7 +582,7 @@ export class Match {
       p.dance = 0;
       return;
     }
-    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || p.caught || (this.phase !== 'play' && this.phase !== 'done')) return;
+    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || p.caught || p.driving >= 0 || (this.phase !== 'play' && this.phase !== 'done')) return;
     this.unhide(p);
     p.dance = dance;
     // Dancing puts the gun away, so it stops a reload.
@@ -585,7 +609,7 @@ export class Match {
   /** Whether they could turn into their disguise right now. */
   canHide(p: Fighter): boolean {
     return p.disguise !== null && !p.hiding && this.now >= p.disguiseAt - 1e-6 && p.alive && (this.phase === 'ready' || this.phase === 'play')
-      && !p.riding && !p.gliding && !p.rising && p.washed === 0 && !p.caught && !p.falling && !p.slide.on && p.shove[0] === 0 && p.shove[1] === 0
+      && p.driving < 0 && !p.riding && !p.gliding && !p.rising && p.washed === 0 && !p.caught && !p.falling && !p.slide.on && p.shove[0] === 0 && p.shove[1] === 0
       && isGrounded(this.arena!, p, true);
   }
 
@@ -602,7 +626,7 @@ export class Match {
     if (p.jump || p.washed !== 0) return true;
     if (p.inputUntil <= this.now) return false;
     return Math.hypot(p.move[0], p.move[1]) > DANCE_STOP_MOVE || (p.firing && this.phase === 'play')
-      || (p.wantUse && !p.useSpent && canUse(p) && usableNear(p, this.usables()) !== null);
+      || (p.wantUse && !p.useSpent && canUse(p) && usableNear(p, this.usables(p)) !== null);
   }
 
   /** Everyone that a creature here would notice: not anyone in disguise, unless it's right next to them. */
@@ -628,7 +652,7 @@ export class Match {
   reload(id: string): void {
     const p = this.find(id);
     const spec = p && this.specOf(p);
-    if (!spec || !p.alive || p.dance || p.caught || p.reloadAt > 0 || this.phase !== 'play') return;
+    if (!spec || !p.alive || p.dance || p.caught || p.driving >= 0 || p.reloadAt > 0 || this.phase !== 'play') return;
     const [loaded, spare] = p.ammo[p.weapon]!;
     if (loaded < spec.clip && spare > 0) p.reloadAt = this.now + spec.reload;
   }
@@ -639,6 +663,8 @@ export class Match {
   }
 
   leave(id: string): void {
+    const p = this.find(id);
+    if (p) this.dismount(p);
     this.players = this.players.filter((p) => p.id !== id);
     this.votes.delete(id);
   }
@@ -706,6 +732,10 @@ export class Match {
     this.changes = this.changed;
     this.changed = [];
     this.pops = [];
+    this.rams = [];
+    this.crashes = [];
+    this.breakdowns = [];
+    this.honks = [];
     this.swipes = [];
     this.bounces = [];
     this.shrugs = [];
@@ -735,6 +765,7 @@ export class Match {
       return;
     }
     if (this.phase === 'play') this.playTime += DT;
+    this.moveVehicles();
     for (const p of this.players) this.moveFighter(p);
     if (this.phase === 'ready') {
       // Nobody can be hurt until the ride's over, but whoever has landed can start looking for gear.
@@ -809,6 +840,7 @@ export class Match {
     const arena = buildArena(kind, seed, this.limited);
     this.arena = arena;
     this.pickupBackAt = arena.pickups.map(() => 0);
+    this.vehicles = arena.vehicles.map((spot, id) => newVehicle(id, spot));
     // The zone closes in somewhere near the middle, but not always the very middle.
     const angle = this.random() * Math.PI * 2;
     const far = this.random() * ZONE_DRIFT;
@@ -916,6 +948,8 @@ export class Match {
         const { x, y, z } = seatAt(this.ride!, t, p.seat);
         Object.assign(p, { x, y, z, vy: 0 });
       }
+    } else if (p.alive && p.driving >= 0) {
+      this.sit(p);
     } else if (p.alive && p.caught) {
       this.floatUp(p);
     } else if (p.alive) {
@@ -964,6 +998,7 @@ export class Match {
         const hit = stepFlight(arena, p, p, mx, mz, DT / steps, this.now, this.phase === 'play', this.gravity(), caps);
         if (pad < 0) pad = hit;
       }
+      for (const v of this.vehicles) pushFrom(arena, p, v, v.kind, DT);
       if (!p.gliding) p.dropping = false;
       // Blown, bounced or knocked away from where they were, they're no bush.
       if (p.hiding && Math.hypot(p.x - fromX, p.y - fromY, p.z - fromZ) > DISGUISE_NUDGE) this.unhide(p);
@@ -1039,7 +1074,7 @@ export class Match {
    */
   private loadUp(p: Fighter): void {
     const spec = this.specOf(p);
-    if (!spec || !p.alive || p.caught) return;
+    if (!spec || !p.alive || p.caught || p.driving >= 0) return;
     const rounds = p.ammo[p.weapon]!;
     if (p.reloadAt > 0) {
       if (this.now < p.reloadAt - 1e-6) return;
@@ -1057,7 +1092,7 @@ export class Match {
   private shoot(p: Fighter): void {
     const rounds = this.specOf(p) && p.ammo[p.weapon]!;
     // No shooting while dancing, reloading or in a bubble, or with nothing loaded.
-    if (!p.alive || !p.firing || p.dance || p.caught || (rounds && (p.reloadAt > 0 || rounds[0] <= 0))) {
+    if (!p.alive || !p.firing || p.dance || p.caught || p.driving >= 0 || (rounds && (p.reloadAt > 0 || rounds[0] <= 0))) {
       p.nextShot = Math.max(p.nextShot, this.now);
       return;
     }
@@ -1125,6 +1160,15 @@ export class Match {
     if (s && lands('sasquatch', this.whereWas(s, p.rewind), SQUATCH_HEIGHT, SQUATCH_RADIUS)) this.shrug(p.id, s.x, eye[1], s.z);
     for (const a of this.animals) {
       if (lands(`zoo:${a.id}`, this.whereWas(a, p.rewind), ANIMALS[a.kind].height, ANIMALS[a.kind].radius)) this.spookAnimal(a, p.id, p);
+    }
+    // A vehicle gets a dent, and a nudge.
+    for (const v of [...this.vehicles]) {
+      if (this.isFriendly(p.id, v)) continue;
+      const shape = this.vehicleShapes(v, p.rewind).find((s) => reaches(s.at, s.height, s.radius));
+      if (!shape || !lands(`vehicle:${v.id}`, shape.at, shape.height, shape.radius)) continue;
+      const far = Math.hypot(v.x - p.x, v.z - p.z) || 1;
+      this.nudge(v, ((v.x - p.x) / far) * MALLET_SHOVE * DRIVER_SHOVE * 0.6, ((v.z - p.z) / far) * MALLET_SHOVE * DRIVER_SHOVE * 0.6);
+      this.hurtVehicle(v, damage, p.id);
     }
     const g = this.pigeon;
     if (g && isHittable(g) && lands('pigeon', this.whereWas(g, p.rewind), PIGEON_HEIGHT, PIGEON_RADIUS)) this.hurtPigeon(damage, p.id);
@@ -1229,6 +1273,14 @@ export class Match {
           this.hurtPigeon(spec.damage, p.id);
         }
       }
+      // It scorches vehicles too.
+      for (const v of [...this.vehicles]) {
+        const [cx, cy, cz] = [v.x - eye[0], v.y + VEHICLES[v.kind].body / 2 - eye[1], v.z - eye[2]];
+        const far = Math.max(Math.hypot(cx, cy, cz), 1e-6);
+        const wide = spec.spread + Math.atan(longOf(v.kind) / far);
+        if (this.isFriendly(p.id, v) || far > spec.range || Math.acos(clamp((cx * dx + cy * dy + cz * dz) / far, -1, 1)) > wide) continue;
+        if (canSee(arena, eye[0], eye[1], eye[2], v.x, v.y + 0.6, v.z)) this.hurtVehicle(v, spec.damage, p.id);
+      }
       // And it makes the kraken's tentacles pull back, aimed at the middle of each bit of them.
       for (const t of this.kraken?.tentacles ?? []) {
         const burnt = partsOf(t).some((part) => {
@@ -1327,6 +1379,20 @@ export class Match {
           }
         }
       }
+      // Vehicles stop shots low down: whoever is in one sticks out over its bodywork.
+      let dented: Vehicle | null = null;
+      for (const v of this.vehicles) {
+        if (this.isFriendly(p.id, v)) continue;
+        for (const shape of this.vehicleShapes(v, p.rewind)) {
+          const t = hitShape(eye, [ax, ay, az], shape);
+          if (t === null || t >= reach) continue;
+          reach = t;
+          target = spooked = poked = null;
+          shrugged = startled = false;
+          dented = v;
+        }
+      }
+      if (dented) this.hurtVehicle(dented, spec.damage * (weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1), p.id);
       if (poked) {
         const falloff = weapon === 'shotgun' ? 1 - 0.5 * Math.min(1, reach / spec.range) : 1;
         this.hurtTentacle(poked, spec.damage * falloff, p.id);
@@ -1371,6 +1437,7 @@ export class Match {
     const at = ago === undefined ? [p.x, p.y, p.z] as const : this.whereWas(p, ago);
     const scale = SIZE_SCALE[p.size];
     if (p.caught) return [bubbleShape(at, middleOf(scale), CATCH_RADIUS * scale)];
+    if (p.driving >= 0) return [{ at, height: SEATED * scale, radius: HIT_RADIUS * scale }];
     return [{ at, height: ago === undefined ? heightOf(p) : this.heightWas(p, ago), radius: HIT_RADIUS * scale }];
   }
 
@@ -1410,7 +1477,8 @@ export class Match {
           && r.y > part.y - 0.2 && r.y < part.y + part.height + 0.2)) ?? false;
         const animal = this.animals.some((a) => Math.hypot(a.x - r.x, a.z - r.z) < ANIMALS[a.kind].radius + 0.2
           && r.y > a.y - 0.2 && r.y < a.y + ANIMALS[a.kind].height + 0.2);
-        if (wall < step - 1e-6 || person || squatch || pigeon || tentacle || animal) {
+        const vehicle = this.vehicles.some((v) => !this.isFriendly(r.owner, v) && this.vehicleShapes(v).some((shape) => isTouching(shape, r, 0.2)));
+        if (wall < step - 1e-6 || person || squatch || pigeon || tentacle || animal || vehicle) {
           this.explode(r);
           return false;
         }
@@ -1464,6 +1532,7 @@ export class Match {
       if (!canSee(arena, ...from, g.x, g.y + GNOME_HEIGHT / 2, g.z)) continue;
       this.hurtGnome(g, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     }
+    this.blastVehicles(r.x, r.y, r.z, BLAST_RADIUS, (far) => spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
     // Chickens near it flap off in a fright, unhurt.
     this.startle(r.x, r.y, r.z, BLAST_RADIUS);
     // And zoo animals run off, away from it.
@@ -1489,6 +1558,292 @@ export class Match {
         return Math.hypot(across, up);
       }));
       if (far <= BLAST_RADIUS) this.hurtTentacle(t, spec.damage * (1 - 0.6 * (far / BLAST_RADIUS)), r.owner);
+    }
+  }
+
+  // --- Vehicles (see vehicles.ts) ---
+
+  /** The vehicle someone's driving, if they are. */
+  vehicleOf(p: Fighter): Vehicle | undefined {
+    return p.driving >= 0 ? this.vehicles.find((v) => v.id === p.driving) : undefined;
+  }
+
+  /** Whether it's `by`'s own, with them in it, or a teammate's: nothing `by` does touches it. */
+  private isFriendly(by: string, v: Vehicle): boolean {
+    const driver = v.driver ? this.find(v.driver) : undefined;
+    return !!driver && (driver.id === by || this.isMate(by, driver));
+  }
+
+  /** What shots can hit of one, now or `ago` seconds back: its bodywork, up to where whoever's in it sticks out. */
+  private vehicleShapes(v: Vehicle, ago = 0): Shape[] {
+    const { body, radius } = VEHICLES[v.kind];
+    const [x, y, z, yaw] = v.past[Math.max(0, v.past.length - 1 - Math.round(ago / DT))] ?? [v.x, v.y, v.z, v.yaw];
+    return circlesOf({ x, z, yaw }, v.kind).map((c) => ({ at: [c.x, y, c.z], height: body, radius }));
+  }
+
+  /** Something's happened to one: it's awake, and browsers need telling about it. */
+  private stir(v: Vehicle): void {
+    v.asleep = false;
+    v.touched = true;
+  }
+
+  private nudge(v: Vehicle, vx: number, vz: number): void {
+    this.stir(v);
+    v.vx += vx;
+    v.vz += vz;
+  }
+
+  /** Behind the wheel, whatever they were up to. */
+  private getIn(p: Fighter, id: number): void {
+    const v = this.vehicles.find((o) => o.id === id);
+    if (!v || v.driver) return;
+    this.stir(v);
+    this.unhide(p);
+    Object.assign(v, { driver: p.id, steer: 0, gas: 0, stuckAt: this.now, stuckSpot: { x: v.x, z: v.z } });
+    Object.assign(p, { driving: v.id, drive: [0, 0], dance: 0, reloadAt: 0, firing: false, aiming: false, shove: [0, 0], vy: 0, slide: newSlide(), falling: null });
+    p.sprint.on = false;
+  }
+
+  /** Out of the driver's seat, just as they are. It rolls on without them. */
+  private dismount(p: Fighter): Vehicle | undefined {
+    const v = this.vehicleOf(p);
+    p.driving = -1;
+    if (!v) return undefined;
+    Object.assign(v, { driver: '', last: p.id, lastUntil: this.now + RAM_CREDIT, steer: 0, gas: 0 });
+    v.spared.set(p.id, this.now + RAM_AGAIN);
+    return v;
+  }
+
+  /** Gets out beside it: the driver's side if there's room, else whichever side there is. Never inside anything solid. */
+  private getOut(p: Fighter, hop = HOP_OUT): void {
+    const v = this.dismount(p);
+    if (!v) return;
+    const { x, y, z } = this.besides(v);
+    Object.assign(p, { x, y, z, vy: hop, shove: [0, 0] });
+  }
+
+  private besides(v: Vehicle): { x: number; y: number; z: number } {
+    const arena = this.arena!;
+    const wide = VEHICLES[v.kind].radius + RADIUS + 0.3;
+    const long = longOf(v.kind) + RADIUS + 0.3;
+    for (const [left, ahead] of [[wide, 0], [-wide, 0], [wide, -1], [-wide, -1], [wide, 1], [-wide, 1], [0, -long], [0, long]] as const) {
+      const [sin, cos] = [Math.sin(v.yaw), Math.cos(v.yaw)];
+      const [x, z] = [v.x + cos * left + sin * ahead, v.z - sin * left + cos * ahead];
+      const y = Math.max(v.y, groundAt(arena, x, z));
+      if (y > v.y + 1.2 || pushOut(arena, { x, y, z }, RADIUS)) continue;
+      if (!canSee(arena, v.x, v.y + 0.9, v.z, x, y + 0.9, z)) continue;
+      if (this.vehicles.some((o) => o !== v && touching({ x, y, z }, RADIUS, HEIGHT, o, o.kind))) continue;
+      return { x, y, z };
+    }
+    const spot = nearestFree(arena, v.x, v.z, RADIUS);
+    return { ...spot, y: groundAt(arena, spot.x, spot.z) };
+  }
+
+  /** Sitting in one: they go where it goes. Jump honks. */
+  private sit(p: Fighter): void {
+    const v = this.vehicleOf(p);
+    if (!v) {
+      p.driving = -1;
+      return;
+    }
+    Object.assign(p, seatIn(v, v.kind), { vy: 0, yaw: v.yaw, gliding: false, rising: false, dropping: false, washed: 0 });
+    // The sprint bar fills up meanwhile.
+    stepSprint(p.sprint, false, true, [0, 0], p.yaw, DT);
+    if (p.jump && this.now >= v.honkAt - 1e-6) {
+      v.honkAt = this.now + HONK_EVERY;
+      this.honks.push(v.id);
+    }
+    if (p.inputUntil <= this.now) p.wantUse = false;
+  }
+
+  /** Drives, rolls, crashes and bumps every vehicle along, and launches anyone one runs into. */
+  private moveVehicles(): void {
+    const arena = this.arena!;
+    const caps = this.caps();
+    for (const v of this.vehicles) {
+      const driver = v.driver ? this.find(v.driver) : undefined;
+      if (driver && (driver.shove[0] !== 0 || driver.shove[1] !== 0)) {
+        // Whatever knocked the driver back knocks what they're driving back instead.
+        this.nudge(v, driver.shove[0] * DRIVER_SHOVE, driver.shove[1] * DRIVER_SHOVE);
+        driver.shove = [0, 0];
+      }
+      if (v.mode === 2 && this.now >= v.tipUntil) this.rightUp(v);
+      if (!v.asleep) {
+        [v.steer, v.gas] = driver && driver.inputUntil > this.now && v.mode === 0 ? driver.drive : [0, 0];
+        const step = stepDrive(arena, v, v.kind, v.steer, v.gas, DT, this.gravity(), this.phase === 'play', caps, !driver || v.mode !== 0);
+        if (step.pad !== -1 && driver) driver.tally.pads++;
+        if (step.pad >= 0) this.bounces.push([v.driver, step.pad]);
+        this.crash(v, step.crash);
+        this.unstick(v);
+        if (!driver && v.mode === 0 && Math.hypot(v.vx, v.vz) < 0.05 && v.vy === 0 && onGround(arena, v)) v.asleep = true;
+      }
+    }
+    this.vehicles.forEach((v, i) => {
+      for (const o of this.vehicles.slice(i + 1)) if (!v.asleep || !o.asleep) this.collide(v, o);
+    });
+    for (const v of [...this.vehicles]) {
+      if (!v.asleep) this.runOver(v);
+      v.past.push([v.x, v.y, v.z, v.yaw]);
+      if (v.past.length > Math.ceil(MAX_REWIND / DT) + 2) v.past.shift();
+    }
+  }
+
+  /** Ran into something solid this fast. A gentle knock does nothing. */
+  private crash(v: Vehicle, speed: number, by = v.driver): void {
+    const damage = crashDamage(speed);
+    if (damage <= 0 || this.now < v.crashAt - 1e-6) return;
+    v.crashAt = this.now + 0.4;
+    this.crashes.push([v.id, round(speed)]);
+    this.hurtVehicle(v, damage, by);
+  }
+
+  /** Two vehicles that have run into each other are pushed apart, and swap some of their speed: the heavier one keeps more. */
+  private collide(v: Vehicle, o: Vehicle): void {
+    const over = vehiclesTouch(v, v.kind, o, o.kind);
+    if (!over) return;
+    this.stir(v);
+    this.stir(o);
+    const [mine, its] = [VEHICLES[v.kind].weight, VEHICLES[o.kind].weight];
+    const share = its / (mine + its);
+    const { nx, nz, depth } = over;
+    v.x += nx * depth * share;
+    v.z += nz * depth * share;
+    o.x -= nx * depth * (1 - share);
+    o.z -= nz * depth * (1 - share);
+    const into = (o.vx - v.vx) * nx + (o.vz - v.vz) * nz;
+    if (into <= 0) return;
+    v.vx += nx * into * 1.4 * share;
+    v.vz += nz * into * 1.4 * share;
+    o.vx -= nx * into * 1.4 * (1 - share);
+    o.vz -= nz * into * 1.4 * (1 - share);
+    const [first, second] = [v.driver, o.driver];
+    this.crash(v, into, second || first);
+    this.crash(o, into, first || second);
+  }
+
+  /** Whether one can hit this person or creature now. If so, it can't again for a moment. */
+  private strikes(v: Vehicle, who: string): boolean {
+    if (this.now < (v.spared.get(who) ?? 0) - 1e-6) return false;
+    v.spared.set(who, this.now + RAM_AGAIN);
+    return true;
+  }
+
+  /** Launches anyone it has driven into fast enough. Any slower, and `pushFrom` just moves them out of the way. */
+  private runOver(v: Vehicle): void {
+    const arena = this.arena!;
+    const by = v.driver || (this.now < v.lastUntil ? v.last : '');
+    const speed = Math.hypot(v.vx, v.vz);
+    if (this.phase !== 'play' || !by || speed < RAM_SPEED * 0.5) return;
+    for (const p of this.players) {
+      if (!p.alive || p.id === by || p.driving >= 0 || p.riding || p.caught || p.washed === 1 || this.isMate(by, p)) continue;
+      const over = touching(p, RADIUS, heightOf(p), v, v.kind);
+      if (!over) continue;
+      const into = v.vx * over.nx + v.vz * over.nz;
+      if (into < RAM_SPEED || !this.strikes(v, p.id)) continue;
+      // Off the way it's going, and a bit to the side they're on.
+      const [ax, az] = [over.nx + v.vx / speed, over.nz + v.vz / speed];
+      const far = Math.hypot(ax, az) || 1;
+      p.shove = [(ax / far) * ramShove(into), (az / far) * ramShove(into)];
+      if (!p.gliding && !p.rising) p.vy = Math.max(p.vy, ramUp(into));
+      this.rams.push([by, p.id, v.id, round(into)]);
+      const driver = this.find(by);
+      if (driver) driver.tally.rammed++;
+      this.hurt(p, ramDamage(into), by, RUN_OVER);
+    }
+    for (const a of [...this.aliens]) {
+      if (a.mode === 1 && speed >= RAM_SPEED && touching(a, HIT_RADIUS, ALIEN_HEIGHT, v, v.kind) && this.strikes(v, `alien:${a.id}`)) this.hurtAlien(a, ramDamage(speed), by);
+    }
+    for (const g of [...this.gnomes]) if (g.mode !== 2 && touching(g, GNOME_HIT_RADIUS, GNOME_HEIGHT, v, v.kind)) this.hurtGnome(g, GNOME_HP, by);
+    // Animals run off, and it's knocked back a bit. The sasquatch doesn't budge.
+    for (const a of this.animals) {
+      const over = touching(a, ANIMALS[a.kind].radius, ANIMALS[a.kind].height, v, v.kind);
+      if (!over || !this.strikes(v, `zoo:${a.id}`)) continue;
+      this.spookAnimal(a, by, v);
+      this.bounceOff(v, over, 0.5);
+    }
+    const s = this.squatch;
+    const over = s && touching(s, SQUATCH_RADIUS, SQUATCH_HEIGHT, v, v.kind);
+    if (s && over) {
+      v.x -= over.nx * over.depth;
+      v.z -= over.nz * over.depth;
+      if (this.strikes(v, 'sasquatch')) this.shrug(by, s.x, s.y + 1.5, s.z);
+      this.crash(v, this.bounceOff(v, over, 1.3));
+    }
+    if (this.chickens.length > 0) this.startle(v.x, v.y, v.z, longOf(v.kind) + 1.5);
+    pushOut(arena, v, VEHICLES[v.kind].radius);
+  }
+
+  /** Takes this share of the speed it hit something with off it. Returns how fast that was. */
+  private bounceOff(v: Vehicle, { nx, nz }: { nx: number; nz: number }, share: number): number {
+    const into = Math.max(0, v.vx * nx + v.vz * nz);
+    v.vx -= nx * into * share;
+    v.vz -= nz * into * share;
+    return into;
+  }
+
+  /** One that's getting nowhere with the gas held hops somewhere clear, facing a way it can go. */
+  private unstick(v: Vehicle): void {
+    const moved = Math.hypot(v.x - v.stuckSpot.x, v.z - v.stuckSpot.z);
+    if (v.mode === 0 && Math.abs(v.gas) >= 0.4 && moved < STUCK_REACH) {
+      if (this.now >= v.stuckAt + STUCK_SECONDS - 1e-6) this.rightUp(v, true);
+      return;
+    }
+    v.stuckAt = this.now;
+    v.stuckSpot = { x: v.x, z: v.z };
+  }
+
+  /** Over onto its side, with a hop. It rights itself in a moment. */
+  private tip(v: Vehicle, up: number): void {
+    this.stir(v);
+    v.mode = 2;
+    v.tipUntil = this.now + TIP_SECONDS;
+    v.vy = Math.max(v.vy, up);
+  }
+
+  /** Back onto its wheels with a hop: right where it is, or if it's stuck, on the nearest clear bit of ground. */
+  private rightUp(v: Vehicle, stuck = false): void {
+    const arena = this.arena!;
+    const wedged = stuck || circlesOf(v, v.kind).some((c) => pushOut(arena, { x: c.x, y: v.y, z: c.z }, VEHICLES[v.kind].radius * 0.9));
+    if (wedged) {
+      Object.assign(v, clearSpot(arena, v, v.kind, (x, z) => this.vehicles.some((o) => o !== v && vehiclesTouch({ ...v, x, z }, v.kind, o, o.kind))));
+      v.y = Math.max(v.y, floorAt(arena, v.x, v.z, v.y));
+    }
+    Object.assign(v, { mode: 0, vx: 0, vz: 0, vy: Math.max(v.vy, 4), stuckAt: this.now, stuckSpot: { x: v.x, z: v.z } });
+  }
+
+  /** Shots, blasts and crashes wear one down. At 0 it breaks down in a puff of smoke, and whoever's in it hops out unhurt. */
+  private hurtVehicle(v: Vehicle, amount: number, by: string): void {
+    if (this.phase !== 'play' || amount <= 0 || v.hp <= 0) return;
+    this.stir(v);
+    v.hp -= amount;
+    if (by !== v.driver) {
+      const key = `${by}>vehicle:${v.id}`;
+      const hit = this.hits.get(key) ?? [by, `vehicle:${v.id}`, 0];
+      hit[2] += amount;
+      this.hits.set(key, hit);
+    }
+    if (v.hp > 0.001) return;
+    v.hp = 0;
+    const driver = this.find(v.driver);
+    if (driver) this.getOut(driver, HOP_BROKEN);
+    this.vehicles = this.vehicles.filter((o) => o !== v);
+    this.broken.push(v.id);
+    this.breakdowns.push([v.id, round(v.x), round(v.y), round(v.z)]);
+  }
+
+  /** A blast hurts every vehicle near it, shoves it away, and tips it over if it's right beside it. */
+  private blastVehicles(x: number, y: number, z: number, reach: number, damageAt: (far: number) => number, by: string, shoves = true): void {
+    for (const v of [...this.vehicles]) {
+      if (this.isFriendly(by, v)) continue;
+      const far = Math.min(...this.vehicleShapes(v).map((shape) => farFrom(shape, { x, y, z })));
+      if (far > reach || !canSee(this.arena!, x, y + 0.2, z, v.x, v.y + 0.8, v.z)) continue;
+      if (shoves) {
+        const across = Math.hypot(v.x - x, v.z - z);
+        const push = (BLAST_SHOVE * (1 - 0.6 * (far / reach))) / Math.sqrt(VEHICLES[v.kind].weight);
+        if (across > 0.05) this.nudge(v, ((v.x - x) / across) * push, ((v.z - z) / across) * push);
+        if (far < TIP_BLAST && v.mode === 0) this.tip(v, 6);
+      }
+      this.hurtVehicle(v, damageAt(far), by);
     }
   }
 
@@ -1548,6 +1903,13 @@ export class Match {
       }
       return true;
     }
+    // Touching a vehicle, it lifts the driver right out of the seat, and that rolls on without them.
+    for (const v of this.vehicles) {
+      if (this.isFriendly(b.owner, v) || !this.vehicleShapes(v).some(touches)) continue;
+      const driver = this.find(v.driver);
+      if (driver && driver.id !== b.owner && this.now >= driver.bubbleSafe - 1e-6) this.catchPlayer(driver, b);
+      return true;
+    }
     const still = (at: { x: number; y: number; z: number }, height: number, radius: number) => touches({ at: [at.x, at.y, at.z], height, radius });
     const g = this.pigeon;
     return this.gnomes.some((o) => o.mode !== 2 && still(o, GNOME_HEIGHT, GNOME_HIT_RADIUS))
@@ -1559,6 +1921,7 @@ export class Match {
 
   /** A bubble catches someone: whatever they were doing stops, and up they go. */
   private catchPlayer(p: Fighter, { owner }: Bubble): void {
+    this.dismount(p);
     p.caught = { by: owner, at: this.now, from: p.y, lasts: lastsFor(this.arena!, p.x, p.y, p.z, SIZE_SCALE[p.size]) };
     Object.assign(p, { falling: null, vy: 0, shove: [0, 0], gliding: false, rising: false, dropping: false, washed: 0, dance: 0, reloadAt: 0, slide: newSlide() });
     this.stopUsing(p);
@@ -1675,7 +2038,7 @@ export class Match {
         if (this.playTime >= m.backAt - 1e-6) m.backAt = 0;
         continue;
       }
-      const eater = this.players.find((p) => p.alive && !p.gliding && !p.rising && !p.caught && !p.hiding
+      const eater = this.players.find((p) => p.alive && !p.gliding && !p.rising && !p.caught && !p.hiding && p.driving < 0
         && Math.hypot(p.x - m.x, p.z - m.z) < EAT_REACH && Math.abs(p.y - m.y) < 1.5);
       if (!eater) continue;
       // A new roll every time, and the clock starts over.
@@ -1900,7 +2263,7 @@ export class Match {
     if (stage === 0) return;
     const front = frontAt(since);
     for (const p of this.players) {
-      if (!p.alive || p.gliding || p.caught) continue;
+      if (!p.alive || p.gliding || p.caught || p.driving >= 0) continue;
       if (p.washed !== 1 && isCaught(wave.side, front, p)) {
         p.washed = 1;
         this.washes.push(p.id);
@@ -1909,6 +2272,21 @@ export class Match {
       if (p.washed !== 1) continue;
       // Bounced up off a pad, snagged behind something, or washed up a hill: the wave lets go.
       if (p.rising || !carry(arena, p, wave.side, front) || groundAt(arena, p.x, p.z) >= TSUNAMI_DEPTH) this.release(p);
+    }
+    // Vehicles bob along with it, driver and all.
+    for (const v of this.vehicles) {
+      if (v.mode !== 1 && isCaught(wave.side, front, v)) {
+        this.stir(v);
+        Object.assign(v, { mode: 1, vx: 0, vz: 0 });
+        const driver = this.find(v.driver);
+        if (driver) {
+          this.washes.push(driver.id);
+          driver.tally.washes++;
+        }
+      }
+      if (v.mode !== 1) continue;
+      v.yaw += WASH_SPIN * DT;
+      if (!carry(arena, v, wave.side, front, VEHICLES[v.kind].radius) || groundAt(arena, v.x, v.z) >= TSUNAMI_DEPTH) this.tip(v, TSUNAMI_POP);
     }
     for (const d of this.drops) {
       if (!d.washed && isCaught(wave.side, front, d)) d.washed = true;
@@ -1927,6 +2305,7 @@ export class Match {
   /** The wave has stopped: everyone and everything it was carrying tumbles out where it is. */
   private dump(): void {
     for (const p of this.players) if (p.washed === 1) this.release(p);
+    for (const v of this.vehicles) if (v.mode === 1) this.tip(v, TSUNAMI_POP);
     for (const d of this.drops) if (d.washed) this.releaseDrop(d);
     if (this.chestWashed) {
       this.chestWashed = false;
@@ -1974,6 +2353,7 @@ export class Match {
     for (const t of kraken.tentacles) {
       if (moveTentacle(arena, t, this.noticedFrom(t), this.now, kraken.sleeping, this.random) !== 'slam') continue;
       this.slams.push([round(t.tx), round(t.tz)]);
+      this.blastVehicles(t.tx, groundAt(arena, t.tx, t.tz) + 0.3, t.tz, KRAKEN_SLAM_RADIUS, () => KRAKEN_DAMAGE, 'kraken');
       for (const p of this.players) {
         if (!isSlammed(t.tx, t.tz, p)) continue;
         // Knocked back away from where it landed, or inland if it landed right on them.
@@ -2056,6 +2436,7 @@ export class Match {
       p.tally.eggs++;
       this.hurt(p, damage, 'chicken', -1);
     }
+    this.blastVehicles(e.x, mid, e.z, EGG_BLAST, eggDamage, 'chicken', false);
     this.startle(e.x, mid, e.z, EGG_BLAST * 2);
   }
 
@@ -2118,6 +2499,7 @@ export class Match {
       if (far > CANNON_BLAST || !canSee(arena, x, y + 0.5, z, p.x, p.y + 1, p.z)) continue;
       this.hurt(p, cannonDamage(far), 'pirates', -1);
     }
+    this.blastVehicles(x, y + 0.5, z, CANNON_BLAST, cannonDamage, 'pirates');
   }
 
   /** Opens the treasure chest: a good weapon (one they haven't got, if it can) and full armor. */
@@ -2185,6 +2567,11 @@ export class Match {
         const person = this.players.find((p) => p.alive && this.shapesOf(p).some((s) => isTouching(s, l, 0.15)));
         if (person) {
           this.hurt(person, LASER_DAMAGE, 'alien', -1);
+          return false;
+        }
+        const vehicle = this.vehicles.find((v) => this.vehicleShapes(v).some((s) => isTouching(s, l, 0.15)));
+        if (vehicle) {
+          this.hurtVehicle(vehicle, LASER_DAMAGE, 'alien');
           return false;
         }
         if (wall < step - 1e-6) return false;
@@ -2266,6 +2653,7 @@ export class Match {
   /** Down they go, to sit dizzy. They keep everything they carry, in case someone gets them up. */
   private knockDown(p: Fighter, by: string, weapon: number): void {
     this.unhide(p);
+    this.getOut(p);
     Object.assign(p, {
       alive: false, down: true, downUntil: this.now + DOWN_SECONDS, downWeapon: weapon, helper: '', helped: 0, by, hp: 0, size: 0, sizeUntil: 0, rushUntil: 0,
       dance: 0, washed: 0, slide: newSlide(), reloadAt: 0, using: null, caught: null, falling: null, firing: false, aiming: false, gliding: false, rising: false,
@@ -2282,7 +2670,7 @@ export class Match {
     for (const p of this.players) {
       if (!p.down) continue;
       // A bush doesn't help anyone up: that would give it away.
-      const helpers = this.players.filter((o) => o.alive && areMates(o, p) && !o.gliding && !o.caught && !o.hiding && o.washed === 0 && isBeside(o, p));
+      const helpers = this.players.filter((o) => o.alive && areMates(o, p) && !o.gliding && !o.caught && !o.hiding && o.driving < 0 && o.washed === 0 && isBeside(o, p));
       const helper = helpers.find((o) => o.id === p.helper) ?? helpers[0];
       if (!helper) {
         p.helper = '';
@@ -2315,6 +2703,7 @@ export class Match {
   private knockOut(p: Fighter, by: string, weapon: number): void {
     // If it was the zone, they were still hiding.
     this.unhide(p);
+    this.getOut(p);
     p.disguise = null;
     p.alive = false;
     p.down = false;
@@ -2432,7 +2821,7 @@ export class Match {
       return;
     }
     if (p.useSpent) return;
-    const thing = canUse(p) ? usableNear(p, this.usables()) : null;
+    const thing = canUse(p) ? usableNear(p, this.usables(p)) : null;
     if (p.using && (thing?.kind !== p.using.kind || thing.id !== p.using.id)) {
       this.stopUsing(p);
       return;
@@ -2442,11 +2831,14 @@ export class Match {
     if (this.now < p.using.since + thing.seconds - 1e-6) return;
     this.stopUsing(p);
     if (thing.kind === 'loot') this.openLoot(p, thing.id);
+    else if (thing.kind === 'drive') this.getIn(p, thing.id);
+    else this.getOut(p);
   }
 
-  /** Everything Use works on right now. */
-  private usables(): Usable[] {
-    return lootToUse(this.arena!, this.lootOpened);
+  /** Everything Use works on for someone right now: in a vehicle, only getting out of it. */
+  private usables(p: Fighter): Usable[] {
+    const mine = this.vehicleOf(p);
+    return mine ? [leaveToUse(mine)] : [...lootToUse(this.arena!, this.lootOpened), ...vehiclesToUse(this.vehicles)];
   }
 
   private stopUsing(p: Fighter): void {
@@ -2458,7 +2850,7 @@ export class Match {
   /** What they're using and how far along it is, for the ring. */
   private usingView(p: Fighter): State['players'][number]['using'] {
     if (!p.using) return null;
-    const thing = this.usables().find((t) => t.kind === p.using!.kind && t.id === p.using!.id);
+    const thing = this.usables(p).find((t) => t.kind === p.using!.kind && t.id === p.using!.id);
     if (!thing) return null;
     return [USE_KINDS.indexOf(p.using.kind), p.using.id, round(clamp((this.now - p.using.since) / thing.seconds, 0, 1))];
   }
@@ -2484,7 +2876,8 @@ export class Match {
     const arena = this.arena!;
     for (const p of this.players) {
       // A bush doesn't pick things up.
-      if (!p.alive || p.gliding || p.caught || p.hiding) continue;
+      // Nor does anyone driving: they've got their hands full.
+      if (!p.alive || p.gliding || p.caught || p.hiding || p.driving >= 0) continue;
       const near = (x: number, y: number, z: number) => Math.hypot(p.x - x, p.z - z) < PICKUP_REACH && Math.abs(p.y - y) < 2;
       arena.pickups.forEach((spot, i) => {
         if (this.pickupBackAt[i]! > this.now || !near(spot.x, spot.y, spot.z) || !this.take(p, spot.kind)) return;
@@ -2613,7 +3006,7 @@ export class Match {
       id: p.id, alive: true, hidden: true, x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, hp: 0, shield: 0, armor: 0, weapon: MALLET, owned: 0, ammo: [], reload: 0,
       using: null, firing: false, gliding: false, riding: false, kills: p.kills, place: 0, by: '', seen: 0, washed: 0, ghost: false, gift: 0, slime: 0, slimed: 0,
       dance: 0, sprinting: false, sprint: 0, sliding: false, size: 0, sizeLeft: 0, caught: null, rush: 0, disguise: null,
-      team: p.team, down: 0, helper: '', help: 0, as: 0,
+      team: p.team, down: 0, helper: '', help: 0, as: 0, driving: -1,
     };
   }
 
@@ -2676,6 +3069,7 @@ export class Match {
         helper: p.helper,
         help: p.down ? round(Math.min(1, p.helped / HELP_SECONDS)) : 0,
         as: p.hiding?.id ?? 0,
+        driving: p.driving,
       })),
       teams: this.teamMode === 'none' ? null : { mode: this.teamMode, off: !this.teamed },
       downs: this.downs,
@@ -2689,6 +3083,14 @@ export class Match {
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
       lootOpened: this.lootOpened,
       unboxed: this.unboxed,
+      vehicles: this.vehicles.filter((v) => v.touched).map((v) => [
+        v.id, round(v.x), round(v.y), round(v.z), round(v.yaw), round(v.vx), round(v.vz), round(v.steer), Math.ceil(v.hp), v.mode, v.driver,
+      ]),
+      broken: this.broken,
+      rams: this.rams,
+      crashes: this.crashes,
+      breakdowns: this.breakdowns,
+      honks: this.honks,
       drops: this.drops.map((d) => [d.id, PICKUPS.indexOf(d.kind), round(d.x), round(d.y), round(d.z)]),
       rockets: this.rockets.map((r) => {
         const speed = Math.hypot(r.vx, r.vy, r.vz) || 1;

@@ -25,6 +25,8 @@ import { areUp, SIZE_SCALE } from './mushrooms.ts';
 import { areMates, HELP_LEVEL, HELP_SECONDS, isBeside } from './teams.ts';
 import { CHOICES, hasGun, hasWeapon, isAmmo, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
+import { VEHICLES } from './vehicles.ts';
+import type { Vehicle } from './vehicles.ts';
 
 /**
  * A computer player. It looks for a gun, grabs gear, keeps inside the zone, and shoots at people
@@ -33,8 +35,8 @@ import type { PickupKind, WeaponId } from './shared.ts';
  * rather than mean. With limited ammo it only shoots when it could hit, reloads when it's got a
  * moment, and looks for more when it's running low. It walks right past anyone in disguise, unless
  * it saw them change or comes close, and hides in one itself now and then. The host picks how good it is.
- * On a team (see teams.ts), it jumps off the giant pigeon after whoever it follows, stays fairly near
- * them, and gets teammates back up when it's safe.
+ * It jumps out of the way of vehicles (see vehicles.ts), but doesn't drive. On a team (see teams.ts),
+ * it jumps off the giant pigeon after whoever it follows, stays fairly near them, and gets teammates back up when it's safe.
  */
 
 const DT = TICK_MS / 1000;
@@ -138,6 +140,13 @@ const FLEE_REACH = 20;
 const ZOO_DODGE = 8;
 /** ...or right next to it, whichever way it's going. */
 const ZOO_BACK_OFF = 3;
+/** It gets out of the way of a vehicle going faster than this and heading for it, once it's this close... */
+const VEHICLE_FAST = 4;
+const VEHICLE_DODGE = 14;
+/** ...or this close, if it's coming up behind it. */
+const VEHICLE_BEHIND = 6;
+/** It clears its path by this much. */
+const VEHICLE_CLEAR = 1.6;
 /** It shoots garden gnomes coming for it from this close... */
 const GNOME_SHOOT = 30;
 /** ...and backs away from any this close, so they don't reach it. */
@@ -237,6 +246,9 @@ function favorites(distance: number): WeaponId[] {
   return ['sniper', 'rpg', 'smg'];
 }
 
+/** How far to either side of a vehicle's path isn't safe. */
+const wideOf = (v: Vehicle) => VEHICLES[v.kind].radius + VEHICLE_CLEAR;
+
 /** Whether someone (or an alien) is floating up in a bubble. */
 const isCaught = (p: object): p is { id: string | number; caught: { at: number } } => 'caught' in p && p.caught !== null;
 
@@ -327,6 +339,15 @@ export class Bot {
       if (!this.landing) this.pickLanding(match, me);
       this.followDown(match, me);
       if (match.rideTime() >= this.jumpAt) match.jump(this.id);
+      return;
+    }
+
+    // Bots don't drive. If it ends up in one, reaching for a loot box beside it, it gets straight out.
+    if (me.driving >= 0) {
+      if (this.box >= 0) this.skipBoxes.add(this.box);
+      this.box = -1;
+      this.atBox = false;
+      match.input(this.id, [0, 0], [me.yaw, 0], false, 0, match.madeAt, false, 0, false, false, !me.useSpent);
       return;
     }
 
@@ -492,6 +513,7 @@ export class Bot {
 
   /** How far up someone to aim: their chest, or the middle of something shorter they've turned into. */
   private chestOf(p: Fighter): number {
+    if (p.driving >= 0) return 0.85 * SIZE_SCALE[p.size];
     return p.hiding ? Math.min(1.1, bitsOf(p.hiding.kind)[0]!.height / 2) : 1.1 * SIZE_SCALE[p.size];
   }
 
@@ -972,6 +994,30 @@ export class Bot {
   }
 
   /**
+   * Which way to run to get out of the way of a vehicle heading for it, if one is: off to whichever
+   * side of its path it's on. It hears one coming up behind it, but not till it's close.
+   */
+  private outOfTheWay(match: Match, me: Fighter): number | null {
+    let nearest = VEHICLE_DODGE;
+    let away: number | null = null;
+    for (const v of match.vehicles) {
+      const speed = Math.hypot(v.vx, v.vz);
+      const mate = v.driver && match.players.some((p) => p.id === v.driver && areMates(p, me));
+      if (speed < VEHICLE_FAST || mate || Math.abs(v.y - me.y) > 3) continue;
+      const [ux, uz] = [v.vx / speed, v.vz / speed];
+      const [rx, rz] = [me.x - v.x, me.z - v.z];
+      const ahead = rx * ux + rz * uz;
+      const side = rx * uz - rz * ux;
+      const behind = Math.abs(angleTo(me.yaw, Math.atan2(-rx, -rz))) > 2;
+      if (ahead < -1 || ahead > Math.min(nearest, behind ? VEHICLE_BEHIND : VEHICLE_DODGE) || Math.abs(side) > wideOf(v)) continue;
+      nearest = ahead;
+      const sign = Math.sign(side) || this.strafe;
+      away = Math.atan2(uz * sign, -ux * sign);
+    }
+    return away;
+  }
+
+  /**
    * Where to head for the goal: a bounce pad on the way, if there's one close by and the goal is
    * far, so it can sail over whatever's in between. That's handy for reaching a fight or getting
    * back into the zone. Otherwise, the goal itself.
@@ -1047,6 +1093,11 @@ export class Bot {
       heading = far(animal, me) < ZOO_BACK_OFF
         ? Math.atan2(me.x - animal.x, me.z - animal.z)
         : animal.yaw + across * (Math.PI / 2);
+      flee = true;
+    }
+    const vehicle = this.outOfTheWay(match, me);
+    if (vehicle !== null) {
+      heading = vehicle;
       flee = true;
     }
     const dodge = this.dodge(match, me);

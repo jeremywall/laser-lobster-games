@@ -7,6 +7,7 @@ import { CANNON_FLIGHT } from './pirates.ts';
 import type { ReloadSound } from './reload.ts';
 import { RIDE_COOS, whumpsBy } from './ride.ts';
 import type { WeaponId } from './shared.ts';
+import type { VehicleKind } from './vehicles.ts';
 
 export interface Sounds {
   play(cue: Cue): void;
@@ -44,6 +45,13 @@ export interface Sounds {
   ride(distance: number | null, since: number): void;
   /** How strong the wind in your ears is, from 0 to 1: on the pigeon, and falling from up high. Call it every frame. */
   wind(level: number): void;
+  /**
+   * The loudest engine you can hear (see engineAt in cues.ts), or null for none, and how hard its
+   * tires are squealing, 0 to 1. Call it every frame.
+   */
+  engine(engine: { kind: VehicleKind; pitch: number; volume: number; skid: number } | null): void;
+  /** A vehicle's horn, at this share of full volume. */
+  honk(kind: VehicleKind, level: number): void;
   /** A beep for a vote or a weapon swap. */
   click(): void;
   destroy(): void;
@@ -84,6 +92,25 @@ export function createSounds(audio: GameAudio): Sounds {
   for (const n of humNotes) n.connect(humSwell);
   humSwell.connect(humVolume).connect(output);
   for (const n of [swell, ...humNotes]) n.start();
+
+  // And so does an engine: a buzzy note chugging away, with a squeal of tires over it.
+  const motor = new OscillatorNode(context, { type: 'sawtooth', frequency: 60 });
+  const motorSub = new OscillatorNode(context, { type: 'triangle', frequency: 30 });
+  const chug = new OscillatorNode(context, { type: 'sine', frequency: 9 });
+  const chugDepth = new GainNode(context, { gain: 0.35 });
+  const motorTone = new BiquadFilterNode(context, { type: 'lowpass', frequency: 500, Q: 1.5 });
+  const motorBeat = new GainNode(context, { gain: 0.65 });
+  const motorVolume = new GainNode(context, { gain: 0 });
+  chug.connect(chugDepth).connect(motorBeat.gain);
+  motor.connect(motorTone);
+  motorSub.connect(motorTone);
+  motorTone.connect(motorBeat).connect(motorVolume).connect(output);
+  const squealNoise = new AudioBufferSourceNode(context, { buffer: hiss, loop: true });
+  const squealTone = new BiquadFilterNode(context, { type: 'bandpass', frequency: 1500, Q: 9 });
+  const squealVolume = new GainNode(context, { gain: 0 });
+  squealNoise.connect(squealTone).connect(squealVolume).connect(output);
+  for (const n of [motor, motorSub, chug, squealNoise]) n.start();
+  let motorKind: VehicleKind | null = null;
 
   // The disco storm's dance music has its own volume knob, so it can swell and fade smoothly.
   const musicVolume = new GainNode(context, { gain: 0 });
@@ -777,6 +804,38 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ wave: 'sawtooth', from: 600, to: 380, at: 0.1, lasts: 0.15, volume: 0.08 });
       noise(1500, 600, 0.2, 0.1);
     },
+    /** Into the driver's seat: a door, and an engine coughing into life. */
+    getIn() {
+      noise(700, 250, 0.08, 0.35);
+      tone({ from: 160, to: 80, lasts: 0.09, volume: 0.35 });
+      for (let i = 0; i < 3; i++) tone({ wave: 'sawtooth', from: 55 + i * 12, to: 75 + i * 14, at: 0.12 + i * 0.09, lasts: 0.08, volume: 0.14 });
+    },
+    getOut() {
+      noise(500, 900, 0.07, 0.2);
+      tone({ from: 110, to: 170, lasts: 0.07, volume: 0.2 });
+      noise(700, 220, 0.09, 0.35);
+    },
+    /** Someone launched off the front of a vehicle: a big silly boing, with a slide whistle up after them. */
+    rammed() {
+      tone({ from: 130, to: 60, lasts: 0.1, volume: 0.5 });
+      boing(0.42);
+      tone({ from: 420, to: 1500, at: 0.08, lasts: 0.42, volume: 0.12 });
+    },
+    /** A hard crash: a crunch, and a hubcap rolling away. */
+    crash() {
+      noise(1700, 260, 0.2, 0.6);
+      tone({ from: 120, to: 45, lasts: 0.18, volume: 0.5 });
+      for (let i = 0; i < 5; i++) tone({ wave: 'triangle', from: 880 - i * 25, to: 840 - i * 25, at: 0.2 + i * 0.075 * (1 - i * 0.08), lasts: 0.05, volume: 0.09 });
+    },
+    /** One breaks down: it splutters, sags, and lets go a long puff of smoke. */
+    breakdown() {
+      for (let i = 0; i < 4; i++) {
+        noise(500 - i * 70, 160, 0.08, 0.5);
+        tone({ wave: 'sawtooth', from: 120 - i * 18, to: 60 - i * 8, at: i * 0.12, lasts: 0.08, volume: 0.22 });
+      }
+      tone({ wave: 'triangle', from: 520, to: 90, at: 0.45, lasts: 0.6, volume: 0.24 });
+      breath(0.4, 0.9, 1600, 300, 0.5);
+    },
     /** Someone near you fires a bubble gun: the same bloop as yours, further off. */
     farBloop: () => bloop(0.4, 0.9),
     /** A bubble closes round you, or someone near: a deep, wobbly bwoooop that rises with them. */
@@ -843,6 +902,23 @@ export function createSounds(audio: GameAudio): Sounds {
     /** The bubble gun: a round, rising bloop as the bubble swells and lets go. */
     bubble: () => bloop(1, 1),
     flame() {},
+  };
+
+  /** Each vehicle's horn: the go-kart goes meep-meep, the golf cart boops and the car goes ba-doo. */
+  const horns: Record<VehicleKind, (level: number) => void> = {
+    kart(level) {
+      for (const at of [0, 0.13]) tone({ wave: 'square', from: 940, to: 960, at, lasts: 0.09, volume: 0.13 * level });
+    },
+    cart(level) {
+      tone({ wave: 'triangle', from: 520, to: 500, lasts: 0.2, volume: 0.34 * level });
+      tone({ wave: 'square', from: 260, to: 250, lasts: 0.2, volume: 0.05 * level });
+    },
+    car(level) {
+      for (const [from, at, lasts] of [[392, 0, 0.1], [311, 0.11, 0.26]] as const) {
+        tone({ wave: 'sawtooth', from, at, lasts, volume: 0.13 * level });
+        tone({ wave: 'square', from: from * 1.26, at, lasts, volume: 0.08 * level });
+      }
+    },
   };
 
   /** A hard little knock of metal or plastic. */
@@ -1012,6 +1088,27 @@ export function createSounds(audio: GameAudio): Sounds {
         musicAt += 30 / DISCO_BPM;
       }
     },
+    engine(engine) {
+      const now = context.currentTime;
+      const on = engine && isReady() ? engine : null;
+      motorVolume.gain.setTargetAtTime(on?.volume ?? 0, now, 0.08);
+      squealVolume.gain.setTargetAtTime(on ? on.skid * on.volume * 5 : 0, now, 0.05);
+      if (!on) return;
+      if (on.kind !== motorKind) {
+        motorKind = on.kind;
+        // The golf cart is electric: a smooth whine, with hardly any chug in it.
+        motor.type = on.kind === 'cart' ? 'triangle' : 'sawtooth';
+        chugDepth.gain.setTargetAtTime(on.kind === 'cart' ? 0.08 : 0.35, now, 0.05);
+      }
+      motor.frequency.setTargetAtTime(on.pitch, now, 0.07);
+      motorSub.frequency.setTargetAtTime(on.pitch / 2, now, 0.07);
+      chug.frequency.setTargetAtTime(on.pitch / 7, now, 0.07);
+      motorTone.frequency.setTargetAtTime(250 + on.pitch * 5, now, 0.1);
+      squealTone.frequency.setTargetAtTime(1350 + 250 * Math.sin(now * 23), now, 0.03);
+    },
+    honk(kind, level) {
+      if (isReady() && level > 0.01) horns[kind](level);
+    },
     click: () => {
       if (isReady()) tone({ wave: 'triangle', from: 880, lasts: 0.06, volume: 0.15 });
     },
@@ -1022,6 +1119,9 @@ export function createSounds(audio: GameAudio): Sounds {
       roarVolume.disconnect();
       for (const n of [swell, ...humNotes]) n.stop();
       humVolume.disconnect();
+      for (const n of [motor, motorSub, chug, squealNoise]) n.stop();
+      motorVolume.disconnect();
+      squealVolume.disconnect();
       musicVolume.disconnect();
     },
   };
