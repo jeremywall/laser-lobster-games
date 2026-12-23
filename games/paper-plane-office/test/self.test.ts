@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BALL, DART, STUNT } from '../src/folds.ts';
 import type { Match } from '../src/match.ts';
-import { CHECKPOINTS } from '../src/office.ts';
+import { CHECKPOINTS, SWITCHES } from '../src/office.ts';
 import { STILL } from '../src/physics.ts';
 import type { Fly } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
@@ -69,6 +69,21 @@ test('a gust the browser did not know about is soon made up', () => {
     match.plane('a')!.x += 2;
   });
   assert.ok(done && last < 1, `${last} apart`);
+});
+
+test('being crumpled and soaked, and switches changing the air, all fly the same here as on the server', () => {
+  const { worst } = together(STUNT, 3, 2, (t) => ({ steer: t < 1 ? 0.2 : 0, nose: 0, easy: true }), (match) => put(match, 'a', 0, 18, 20, { crumple: 3, soggy: 2, heavy: 1 }));
+  assert.ok(worst < 1.5, `${worst} apart`);
+  // The fan by the first switch, off and on.
+  const { fan } = SWITCHES[0]!;
+  const speeds = [0, 1].map((flips) => {
+    const match = racing(['a'], { fold: STUNT });
+    put(match, 'a', fan.x, fan.y, fan.z, { yaw: fan.yaw });
+    const self = new Self(match.view().planes[0]!);
+    for (let i = 0; i < 20; i++) self.step(STILL, DT, i * 50, [], flips);
+    return self.body.speed;
+  });
+  assert.ok(speeds[0]! > speeds[1]! + 3, `${speeds}`);
 });
 
 test('being put somewhere else is taken as it is', () => {

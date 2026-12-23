@@ -47,7 +47,7 @@ test('eight bots play whole games: they get there, use what is lying about, and 
       }
     });
     assert.ok(g.match.finished);
-    assert.ok(biggest < 7500, `${biggest} bytes`);
+    assert.ok(biggest < 4500, `${biggest} bytes`);
     ducts += g.ducts;
     for (const [what, n] of g.seen) seen.set(what, (seen.get(what) ?? 0) + n);
     // Different folds: never more than three the same out of eight.

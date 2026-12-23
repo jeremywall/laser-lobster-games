@@ -26,7 +26,7 @@ export const manifest: GameManifest = {
     { action: 'Steer', keys: 'A and D, or ← and →', pad: 'Left stick, or d-pad ← and →', touch: 'Thumb joystick (appears where you touch), side to side' },
     { action: 'Nose up to climb, and slow down', keys: 'W or ↑', pad: 'Left stick or d-pad ↑', touch: 'Thumb joystick, up' },
     { action: 'Nose down to go faster', keys: 'S or ↓', pad: 'Left stick or d-pad ↓', touch: 'Thumb joystick, down' },
-    { action: 'Throw your sticky note, rubber band or paper clip', keys: 'Space', pad: '✕ (A)', touch: 'Throw button' },
+    { action: 'Throw your sticky note, rubber band or paper clip', keys: 'Space', pad: '✕ (A)', touch: 'Throw button (tap or click it)' },
     { action: 'Boost at the start', keys: 'Point your nose down when the countdown says 1, and hold it', pad: 'Point your nose down when the countdown says 1, and hold it', touch: 'Point your nose down when the countdown says 1, and hold it' },
     { action: 'Easy setting on or off', keys: 'E', pad: '△ (Y)', touch: 'Easy button (tap or click it)' },
     { action: 'Flip up and down', keys: 'F', pad: '□ (X)', touch: 'Flip button (tap or click it)' },
