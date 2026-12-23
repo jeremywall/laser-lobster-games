@@ -42,6 +42,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Lawn Time Ago](#lawn-time-ago)
 - [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
+- [Snack Bombers](#snack-bombers)
 - [Statue Sneak](#statue-sneak)
 - [Tiny Kaiju](#tiny-kaiju)
 - [Turd Toss](#turd-toss)
@@ -404,6 +405,24 @@ there's nothing to land on.
 |---|---|---|---|
 | Move | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
 | Stomp (where you’re standing) | Space, or click | ✕ (A) or R2 (RT) | Stomp button |
+
+## Snack Bombers
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You're always gliding forward, so
+letting go of everything just flies straight on. Holding flap and dive together goes up. On a touch screen the
+Flap and Dive buttons show once you touch the screen and hide if you press a key or use a controller. The Drop
+button always shows, with what you're carrying in it. For the 10 seconds before the first round, the button that
+drops picks your hat instead.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Pick your hat (before the first round) | F (the next one) | □ (X) (the next one) | Tap or click one |
+| Turn | A and D, or ← and → | Left stick, or d-pad ← and → | Left-half thumb joystick (appears where you touch), side to side |
+| Speed up, or slow down for a tighter turn | W and S, or ↑ and ↓ | Left stick, or d-pad ↑ and ↓ | Thumb joystick, up and down |
+| Flap up (hold to keep climbing) | Space | ✕ (A) | Flap button |
+| Dive (hold) | Shift | R2 (RT) | Dive button |
+| Steal a snack | By itself, when you fly low through one | By itself, when you fly low through one | By itself, when you fly low through one |
+| Drop your snack | F | □ (X) | Drop button, which shows what you have (tap or click it) |
 
 ## Statue Sneak
 

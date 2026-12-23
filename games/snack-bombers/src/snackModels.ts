@@ -48,8 +48,6 @@ const BUILDS: Record<SnackId, () => Sculpture> = {
   },
 };
 
-/** How high the middle of each has to be to sit on something. */
-export const SITS = 0.35;
 /** The rings of light under them, by what they're worth. */
 const RINGS = [0xffffff, 0xffffff, 0xfff07a, 0xffffff, 0xffb01f, 0xff8a1f];
 
