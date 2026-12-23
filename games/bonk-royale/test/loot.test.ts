@@ -6,13 +6,13 @@ import type { AmmoMode } from '../src/ammo.ts';
 import { buildArena, isFree, isInside, LOOT_COUNT, MAP_KINDS } from '../src/arena.ts';
 import type { MapKind } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
-import { cuesFor } from '../src/cues.ts';
+import { cuesFor, HUM_EARSHOT, HUM_VOLUME, humAt } from '../src/cues.ts';
 import { LOOT_AMMO, LOOT_OPEN_SECONDS, LOOT_OPEN_REACH, LOOT_THINGS, LOOT_WAIT, LOOT_WEIGHTS, lootInside, lootToUse } from '../src/loot.ts';
 import { Match } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import { PICKUPS, TICK_MS, WEAPONS } from '../src/shared.ts';
 import type { PickupKind, State } from '../src/shared.ts';
-import { canUse, USE_KINDS, usableNear, UseClock } from '../src/use.ts';
+import { canUse, USE_KINDS, usableNear, UseClock, usePrompt } from '../src/use.ts';
 import type { Usable } from '../src/use.ts';
 import { giveGuns } from './guns.ts';
 
@@ -277,6 +277,18 @@ test('the ring fills smoothly between updates, and empties when you stop', () =>
   assert.equal(clock.at(1300), 0, 'another thing starts over');
   clock.note(null, 1, 1400);
   assert.equal(clock.at(1400), null);
+});
+
+test('the prompt names the right button for what you are playing with', () => {
+  assert.deepEqual((['keys', 'pad', 'touch'] as const).map((d) => usePrompt('loot', d).text), ['Hold G to open', 'Hold □ to open', 'Hold the Open button']);
+  assert.match(usePrompt('loot', 'touch').button, /Open/);
+});
+
+test('boxes hum softly, louder the closer you are, and not from far off', () => {
+  assert.equal(humAt(0), HUM_VOLUME);
+  assert.ok(humAt(5) > humAt(15) && humAt(15) > 0);
+  assert.equal(humAt(HUM_EARSHOT), 0);
+  assert.equal(humAt(Infinity), 0);
 });
 
 test('a box bursting open is heard by whoever opened it and anyone near', () => {

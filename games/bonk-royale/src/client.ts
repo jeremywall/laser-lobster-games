@@ -2389,7 +2389,8 @@ export const game: ClientGame<State, Action> = {
       if (!self && !ghostSelf) return;
       const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || crouch !== sent.crouch || use !== sent.use || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
         || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004;
-      const busy = fire || crouch || rise !== 0 || move[0] !== 0 || move[1] !== 0;
+      // The server lets go of anything it hasn't heard about for a moment, so keep saying it.
+      const busy = fire || crouch || use || rise !== 0 || move[0] !== 0 || move[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
       sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch, use };
       sentAt = now;
@@ -2399,6 +2400,7 @@ export const game: ClientGame<State, Action> = {
         ...(rise !== 0 ? { rise } : {}),
         ...(sprint ? { sprint } : {}),
         ...(crouch ? { crouch } : {}),
+        ...(use ? { use } : {}),
       });
     }
 
@@ -3075,7 +3077,7 @@ export const game: ClientGame<State, Action> = {
         const away = Math.hypot(group.position.x - viewer.x, group.position.z - viewer.z);
         humming = Math.min(humming, away);
         detail.visible = away < LOOT_DETAIL;
-        if (away < LOOT_DETAIL) pose(time + i * 1.7, opening.get(i) ?? 0);
+        if (away < LOOT_DETAIL) pose(time + i * 1.7, opening.get(i) ?? 0, away);
       });
       sounds.hum(self && state.phase === 'play' ? humming : null, useClock.at(now) ?? 0);
 
@@ -3951,12 +3953,12 @@ export const game: ClientGame<State, Action> = {
             if (p) effects.glow(p.x, p.y + 0.8, p.z, 12, 8, 0.5, 0xc77dff);
             if (who === me) showToast('🎁 You dropped a gift!');
           }
-          // A loot box bursting open: a puff, its own colors flying everywhere, and a flash of its light.
+          // A loot box bursting open: sparks, its own colors flying everywhere, and a flash of its light.
           for (const [, id] of state.unboxed) {
             const box = arena?.loot[id];
             if (!box) continue;
             effects.confetti(box.x, box.y + 0.4, box.z, LOOT_COLORS);
-            effects.poof(box.x, box.y, box.z, '#d8fff4');
+            effects.sparks(box.x, box.y + 0.9, box.z, LOOT_COLORS[3]!, 16, 6);
             effects.glow(box.x, box.y + 1, box.z, 18, 12, 0.5, LOOT_COLORS[3]!);
           }
           // A gift popping open: purple and gold confetti, and a toast for who opened it and the ghost who dropped it.

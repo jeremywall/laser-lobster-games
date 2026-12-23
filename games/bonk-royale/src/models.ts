@@ -702,12 +702,18 @@ export function createPickup(kind: PickupKind): THREE.Group {
 export const LOOT_COLORS = [0x1fa8a0, 0xff7f6b, 0xfff3dc, 0x5dffd0];
 const [LOOT_TEAL, LOOT_CORAL, LOOT_CREAM, LOOT_GLOW] = LOOT_COLORS as [number, number, number, number];
 
+/** How bright its beam of light is from far off. */
+const LOOT_BEAM = 0.24;
+
 export interface LootBoxModel {
   group: THREE.Group;
   /** Its box, without the beam of light: only worth drawing close by. */
   near: THREE.Group;
-  /** Lets its lid rattle now and then, and shakes it harder as someone opens it (`share`, 0 to 1). `time` is in seconds. */
-  pose(time: number, share: number): void;
+  /**
+   * Lets its lid rattle now and then, and shakes it harder as someone opens it (`share`, 0 to 1).
+   * Its beam fades as you get near (`away`), so it's never in your way. `time` is in seconds.
+   */
+  pose(time: number, share: number, away: number): void;
 }
 
 /**
@@ -740,16 +746,15 @@ export function createLootBox(): LootBoxModel {
   );
   ring.position.y = 0.05;
   near.add(ring);
-  group.add(new THREE.Mesh(
-    new THREE.CylinderGeometry(0.5, 0.95, 18, 16, 1, true).translate(0, 9, 0),
-    new THREE.MeshBasicMaterial({
-      color: LOOT_GLOW, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    }),
-  ));
+  const beam = new THREE.MeshBasicMaterial({
+    color: LOOT_GLOW, transparent: true, opacity: LOOT_BEAM, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  });
+  group.add(new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 18, 16, 1, true).translate(0, 9, 0), beam));
   return {
     group,
     near,
-    pose(time, share) {
+    pose(time, share, away) {
+      beam.opacity = LOOT_BEAM * Math.max(0.2, Math.min(1, (away - 4) / 20));
       // By itself the lid gives a little rattle every couple of seconds. Being opened, it never stops.
       const idle = Math.max(0, Math.sin(time * 2.6) - 0.75) * 1.6;
       const rattle = Math.max(idle, share > 0 ? 0.5 + share : 0);

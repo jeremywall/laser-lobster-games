@@ -192,7 +192,7 @@
 .nr-slot.is-dry { opacity: 0.55; }
 .nr-slot.is-dry .nr-slot-ammo { color: #ff8a7a; }
 
-.nr-buttons { display: flex; gap: 10px; margin-left: auto; }
+.nr-buttons { position: relative; display: flex; gap: 10px; margin-left: auto; }
 .nr-button {
   display: grid; justify-items: center; align-content: center; min-width: 78px; min-height: 72px; padding: 6px 10px;
   border: 0; border-radius: 18px; cursor: pointer; pointer-events: auto; touch-action: none;
@@ -271,7 +271,19 @@
     conic-gradient(#5dffd0 calc(var(--share, 0) * 360deg), #ffffff33 0);
 }
 .nr-use.is-on .nr-use-ring { scale: 1.12; }
-.nr-usebutton { min-width: 84px; background: #5dffd0e6; }
+/* Over the other buttons, so they stay put under your thumb as it comes and goes, and clear of the ammo. */
+.nr-usebutton { position: absolute; right: 0; bottom: calc(100% + 130px); min-width: 96px; min-height: 58px; background: #5dffd0e6; }
+@media (pointer: coarse) and (orientation: landscape) {
+  .nr-usebutton { right: 196px; bottom: calc(100% + 10px); }
+}
+/* On a phone, out of the way of the bars, the ammo and that button. */
+@media (pointer: coarse) and (orientation: portrait) {
+  .nr-use { bottom: auto; top: calc(50% - 150px); }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .nr-use { bottom: 36%; font-size: 1rem; }
+  .nr-use-ring { width: 36px; font-size: 1.05rem; }
+}
 
 /* A ghost's trick ring: it fills up until the ghost can slime again (--charge, 0 to 1, from client.ts), and shows the gift's countdown. */
 .nr-trick {
