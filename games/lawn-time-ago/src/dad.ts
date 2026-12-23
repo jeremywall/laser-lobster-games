@@ -13,7 +13,8 @@ export function createMower(color: string, look: number) {
   root.add(body);
   const main = new THREE.Color(color);
   const deep = main.clone().multiplyScalar(0.62);
-  const pale = main.clone().lerp(new THREE.Color(0xffffff), 0.45);
+  // Not a paler one: a red player's looked like bare skin.
+  const shirt = main.clone().multiplyScalar(0.85);
 
   // The mower.
   const machine = new Sculpture()
@@ -49,8 +50,8 @@ export function createMower(color: string, look: number) {
   const hair = HAIR[(look * 3 + 1) % HAIR.length]!;
   const khaki = 0xcdb98a;
   const man = new Sculpture()
-    .ball(pale, [0, 0.55, 0], [0.56, 0.72, 0.46])
-    .ball(pale, [0, 0.38, 0.17], [0.5, 0.44, 0.42])
+    .ball(shirt, [0, 0.55, 0], [0.56, 0.72, 0.46])
+    .ball(shirt, [0, 0.38, 0.17], [0.5, 0.44, 0.42])
     .box(0xffffff, [0, 1.12, 0.12], [0.42, 0.14, 0.42])
     .ball(skin, [0, 1.56, 0.06], [0.4, 0.46, 0.4])
     .ball(hair, [0, 1.6, -0.09], [0.42, 0.34, 0.36])
@@ -63,7 +64,7 @@ export function createMower(color: string, look: number) {
   for (const side of [-1, 1]) {
     man
       // Arms out to the wheel.
-      .ball(pale, [side * 0.52, 0.86, 0.12], [0.2, 0.2, 0.26])
+      .ball(shirt, [side * 0.52, 0.86, 0.12], [0.2, 0.2, 0.26])
       .tube(skin, [side * 0.44, 0.66, 0.52], [0.11, 0.85, 0.11], { sides: 7, turn: [1.25, 0, side * 0.12] })
       // Shorts, shins, white socks pulled right up, and sandals.
       .box(khaki, [side * 0.28, 0.06, 0.38], [0.4, 0.34, 0.95])

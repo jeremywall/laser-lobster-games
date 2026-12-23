@@ -4,6 +4,7 @@
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   --dark: #1c2b1a; --shade: 0 3px 0 var(--dark), 0 0 12px var(--dark), 0 0 4px var(--dark);
 }
+.lt, .lt * { box-sizing: border-box; }
 .lt [hidden] { display: none !important; }
 .lt-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .lt-hud { position: absolute; inset: 0; pointer-events: none; font-weight: 800; }
@@ -29,6 +30,7 @@
   position: absolute; bottom: 14px; left: 50%; translate: -50%; width: max-content; max-width: min(560px, calc(100% - 24px)); padding: 8px 18px; border-radius: 16px;
   background: #1c2b1ae0; text-align: center; font-size: clamp(0.82rem, 2.6vmin, 1.02rem); line-height: 1.35;
 }
+.lt[data-using='touch'] .lt-help { bottom: 138px; }
 .lt-help b { display: block; color: #c6ff7d; }
 
 /* The thumb joystick only goes side to side. */
@@ -81,6 +83,8 @@
 
 @media (max-height: 420px) {
   .lt-banner { top: 16%; }
+  /* Beside the buttons, on a phone held sideways. */
+  .lt[data-using='touch'] .lt-help { left: 12px; bottom: 12px; translate: 0; max-width: calc(100% - 240px); }
   .lt-news { padding: 8px 14px 10px; }
   .lt-news li { padding: 2px 12px 2px 8px; }
   .lt-board { padding: 8px 12px; }

@@ -38,6 +38,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Diner Rush](#diner-rush)
 - [Grandma's Purse](#grandmas-purse)
 - [Iceberg Sumo](#iceberg-sumo)
+- [Lawn Time Ago](#lawn-time-ago)
 - [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
 - [Statue Sneak](#statue-sneak)
@@ -326,6 +327,19 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 |---|---|---|---|
 | Slide | WASD or arrows | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer) |
 | Charge a shove, then let go to shove | Space or Enter (hold, then let go) | No controller support yet | Shove! button (hold, then let go) |
+
+## Lawn Time Ago
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the
+mower goes by itself; the buttons show once you touch the screen and hide if you press a key or use a
+controller. Mowing needs no button: driving over something cuts it.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Steer | A and D, or ← and → | Left stick, or d-pad ← and → (full lock) | Left-half thumb joystick (appears where you touch), side to side |
+| Go | W or ↑ | R2 (RT), by how far it’s squeezed | Automatic on touch |
+| Brake, then reverse | S or ↓ | L2 (LT), by how far it’s squeezed | Brake button |
+| Drift (hold while steering, and let go for a boost) | Space | ✕ (A) or R1 (RB) | Drift button |
 
 ## Reverse Zoo
 

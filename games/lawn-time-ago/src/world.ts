@@ -242,7 +242,11 @@ export function createWorld(age: number, history: History, grass: Grass, shadowS
   const mask = lawnMask(ground);
   grass.grow(mask, look.grass);
 
-  const land = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: look.land }));
+  // In lots of pieces and pushed back a little: as two huge triangles, rounding sometimes put it in front of the lawn for a frame.
+  const land = new THREE.Mesh(
+    new THREE.PlaneGeometry(1600, 1600, 40, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshLambertMaterial({ color: look.land, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
+  );
   land.position.y = -0.06;
   land.receiveShadow = true;
   root.add(land);

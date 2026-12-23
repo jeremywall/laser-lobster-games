@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { dice, paint, picture, Sculpture } from './shapes.ts';
 import type { GrassColors } from './grass.ts';
+import { POND } from './history.ts';
 import { locate, locateCut } from './track.ts';
 import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
 
@@ -70,7 +71,7 @@ function tRex(): Sculpture {
 
 const dinosaurs: Look = {
   sky: 0x3f93b4, haze: 0xffdcae, sun: 0xffe2b0, land: 0x71953f,
-  grass: { tall: 0x4a8f2a, short: 0xb4d65c },
+  grass: { tall: 0x4a8f2a, short: 0xa2dc5c },
   edge: () => new Sculpture()
     .lump(0x7d7463, [0.1, 0.35, -1.1], [0.8, 0.75, 1], [0.3, 0.6, 0])
     .lump(0x8f8570, [-0.1, 0.25, 0.7], [0.7, 0.6, 1.1], [0, 1.4, 0.2])
@@ -244,8 +245,9 @@ const today: Look = {
 
 export const LOOKS: readonly Look[] = [dinosaurs, castles, today];
 
-/** Whether something with this much room round it is well clear of the track and the shortcut. */
-export const clear = (x: number, z: number, room: number) => Math.abs(locate(x, z).side) > HALF_WIDTH + 1.5 + room && Math.abs(locateCut(x, z).side) > CUT_HALF + 1.5 + room;
+/** Whether something with this much room round it is well clear of the track, the shortcut and the pond. */
+const clear = (x: number, z: number, room: number) => Math.hypot(x - POND.x, z - POND.z) > POND.r + 1.5 + room
+  && Math.abs(locate(x, z).side) > HALF_WIDTH + 1.5 + room && Math.abs(locateCut(x, z).side) > CUT_HALF + 1.5 + room;
 
 /** Low hills all round the horizon, so the land doesn't just stop. */
 function hills(color: number): THREE.Mesh {

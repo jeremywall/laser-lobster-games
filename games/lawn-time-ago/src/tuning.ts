@@ -5,8 +5,8 @@ export const TICK_MS = 50;
 /** Countdown before the race. */
 export const READY_SECONDS = 4;
 /** The jump between ages: the storm reaches you for the first part, and the rest shows what changed. */
-export const STORM_SECONDS = 3.6;
-export const SWEEP_SECONDS = 0.6;
+export const STORM_SECONDS = 4;
+export const SWEEP_SECONDS = 1;
 /** After the jump, everyone comes out of the storm this far apart, in their order. */
 export const RELEASE_GAP = 0.5;
 /** How fast they're already going when they do. */

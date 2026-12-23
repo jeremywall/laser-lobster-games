@@ -11,7 +11,7 @@ import { CELL } from './tuning.ts';
  */
 
 /** How much of the cutter's own color shows in a stripe. */
-const TINT = 0.17;
+const TINT = 0.12;
 /** How tall the long grass is. */
 const TALL = 1.15;
 

@@ -538,7 +538,8 @@ export const game: ClientGame<State, Action> = {
           if (world.ground.age === lawnAge) fresh = cutOwn(from, at, now);
         } else {
           self = null;
-          at = mine;
+          // Finished, it rolls on by itself, so it glides like everyone else's.
+          at = mine.finished >= 0 ? poseAt(me, when) ?? mine : mine;
         }
         // Carry on from where we were drawn, closing the gap over a moment.
         const pull = Math.exp(-dt * 7);
@@ -706,7 +707,6 @@ export const game: ClientGame<State, Action> = {
           }
         }
         latest = state;
-        if (before && (before.phase !== state.phase || before.age !== state.age)) self = null;
         if (state.phase === 'storm' && stormAge !== state.age) {
           stormAge = state.age;
           stormAt = now - (STORM_SECONDS - state.clock) * 1000;
@@ -753,16 +753,17 @@ export const game: ClientGame<State, Action> = {
             // Bumps we didn't see coming are blended in; only a jump across the track is shown as it is.
             if (Math.hypot(slack.x, slack.z) > 16) slack = { x: 0, z: 0, yaw: 0 };
           } else if (self) {
-            // Into the pond, or over the line: glide to where the server has us.
-            const off = { x: self.body.x - mine.x, z: self.body.z - mine.z };
-            if (Math.hypot(off.x, off.z) < 12) slack = { x: slack.x + off.x, z: slack.z + off.z, yaw: slack.yaw + angleTo(mine.yaw, self.body.yaw) };
+            // Into the pond, over the line or caught by the storm: glide to where the server has us.
+            const to = mine.finished >= 0 ? poseAt(me, now - offset - delay) ?? mine : mine;
+            const off = { x: self.body.x - to.x, z: self.body.z - to.z };
+            if (Math.hypot(off.x, off.z) < 12) slack = { x: slack.x + off.x, z: slack.z + off.z, yaw: slack.yaw + angleTo(to.yaw, self.body.yaw) };
             self = null;
           }
           setText(placeText, ordinal(mine.place));
           setText(placeOf, ` / ${state.mowers.length}`);
           setText(grassLabel, `🌿 ${mine.cut.toLocaleString('en-US')}`);
         }
-        corner.hidden = mapCanvas.hidden = state.phase === 'storm' || state.phase === 'done';
+        corner.hidden = mapCanvas.hidden = buttons.hidden = state.phase === 'storm' || state.phase === 'done';
         const age = AGES[state.age]!;
         setText(ageLabel, `${age.icon} ${age.name} · Lap ${state.age + 1} of ${AGES.length}`);
       },
