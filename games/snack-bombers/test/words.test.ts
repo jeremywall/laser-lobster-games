@@ -4,7 +4,7 @@ import { clockCues, newsCues } from '../src/cues.ts';
 import { Match } from '../src/match.ts';
 import type { State } from '../src/shared.ts';
 import { FRIES, ICE_CREAM, PIZZA, SNACKS, SODA } from '../src/snacks.ts';
-import { bannerText, boardTitle, clockText, noteFor, pricesText, shoutFor, splatShout } from '../src/words.ts';
+import { bannerText, boardTitle, clockText, dayName, flockTotals, noteFor, pricesText, shoutFor, splatShout, winners } from '../src/words.ts';
 
 const state = (more: Partial<State> = {}): State => ({ ...new Match(['a', 'b', 'c'], 3).view(), ...more });
 const nameOf = (id: string) => ({ a: 'Ann', b: 'Bo', c: 'Cy' })[id] ?? '?';
@@ -97,4 +97,43 @@ test('what happens to you is louder than what happens to other people', () => {
   assert.deepEqual(cues({ what: 'aim', who: '', whom: 'b', kind: -1 }, true), []);
   assert.deepEqual(cues({ what: 'woof', who: '', kind: -1 }, true), ['woof']);
   assert.deepEqual(cues({ what: 'woof', who: '', kind: -1 }), []);
+});
+
+test('the wave is for everybody to hear about, and a flock hears about its nest', () => {
+  const horn = { ...happened, what: 'horn' as const, who: '', kind: -1 };
+  assert.match(noteFor(horn, 'c', nameOf)!, /big wave/);
+  assert.deepEqual(newsCues(horn, 'c', false), ['horn']);
+  assert.deepEqual(newsCues({ ...horn, what: 'wave' }, 'c', false), ['wave']);
+  assert.equal(bannerText(state({ phase: 'play', clock: 50, time: 63, wave: 60 }), 40), '🌊 Big wave!');
+  assert.equal(bannerText(state({ phase: 'play', clock: 45, time: 68, wave: 60 }), 45), '');
+  const rob = { ...happened, what: 'rob' as const, who: 'a', whom: 'b', kind: -1, flock: 1, mates: ['b', 'c'] };
+  assert.match(noteFor(rob, 'c', nameOf)!, /Ann is robbing your flock’s nest!/);
+  assert.match(noteFor(rob, 'a', nameOf)!, /Robbing the Salty Flock’s nest/);
+  assert.equal(noteFor(rob, 'd', nameOf), null);
+  assert.deepEqual(newsCues(rob, 'c', false), ['alarm']);
+  assert.match(noteFor({ ...happened, what: 'tangle', who: '', whom: 'a', kind: -1 }, 'a', nameOf)!, /kite/);
+});
+
+test('with two flocks, the scores are about the flocks', () => {
+  const flocked = (phase: State['phase'], ...totals: number[]) => {
+    const s = state({ phase });
+    s.gulls.forEach((g, i) => Object.assign(g, { total: totals[i]!, flock: i % 2 }));
+    return s;
+  };
+  // Ann and Cy together beat Bo.
+  const s = flocked('over', 4, 6, 3);
+  assert.deepEqual(flockTotals(s.gulls), [7, 6]);
+  assert.deepEqual(winners(s.gulls), ['a', 'c']);
+  assert.match(boardTitle(s, 'b', nameOf), /The Sunny Flock wins!/);
+  assert.deepEqual(clockCues(state({ phase: 'play' }), s, 'c'), ['win']);
+  assert.deepEqual(clockCues(state({ phase: 'play' }), s, 'b'), ['lose']);
+  assert.match(boardTitle(flocked('break', 1, 6, 1), 'b', nameOf), /Round 1: the Salty Flock is in front!/);
+  assert.match(boardTitle(flocked('over', 3, 6, 3), 'b', nameOf), /tie/);
+  assert.match(boardTitle(flocked('over', 0, 0, 0), 'b', nameOf), /Nobody/);
+});
+
+test('it goes from morning to sunset, with five names for five rounds', () => {
+  assert.equal(new Set([0, 0.25, 0.5, 0.75, 1].map(dayName)).size, 5);
+  assert.match(dayName(0), /Morning/);
+  assert.match(dayName(1), /Sunset/);
 });

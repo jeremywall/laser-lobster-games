@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { isHere, KID, PEOPLE, personAt, PIER, spotAt, SPOTS } from '../src/beach.ts';
 import { Match } from '../src/match.ts';
 import { stepGull, STILL } from '../src/physics.ts';
-import { FRIES, ICE_CREAM } from '../src/snacks.ts';
-import { GRAB_HIGH, RUSH_SECONDS, SKIM } from '../src/tuning.ts';
+import { FRIES } from '../src/snacks.ts';
+import { GRAB_HIGH, SKIM } from '../src/tuning.ts';
 import { crestAt, reaches, SHORE_Z, surfaceAt, WARN_SECONDS, WASH_Z, waterline, WAVE_SECONDS } from '../src/wave.ts';
 import { dice, DT, lying, noMore, playing, put, run } from './help.ts';
 
@@ -49,7 +49,7 @@ test('at most one a round, with a horn before it, and over before the double poi
       }
       if (match.rush) assert.ok(match.sea < 0 || match.sea >= WAVE_SECONDS, `${match.clock}`);
     });
-    assert.ok(RUSH_SECONDS > 0 && horns.every((n) => n <= 1), horns.join());
+    assert.ok(horns.every((n) => n <= 1), horns.join());
     waves += horns[0]! + horns[1]! + horns[2]!;
   }
   assert.ok(waves > 20 && waves < 45, `${waves} in 45 rounds`);
@@ -169,5 +169,4 @@ test('the beach is busier every round, and there is more to eat, with three roun
     for (let i = 1; i < rounds; i++) assert.ok(seen[i]![0] > seen[i - 1]![0] && seen[i]![1] > seen[i - 1]![1] && seen[i]![2] >= seen[i - 1]![2], JSON.stringify(seen));
     assert.ok(seen.at(-1)![2] > seen[0]![2]);
   }
-  assert.ok(ICE_CREAM > 0);
 });

@@ -102,6 +102,17 @@ test('so is landing in a nest, and flapping off it feels instant', () => {
   assert.ok(last < 1.5, `${last} apart`);
 });
 
+test('so is being tangled in a string', () => {
+  let done = false;
+  const tangled = together(3, 2, () => go, (match) => put(match, 'a', -9, 9, -35), (match, t) => {
+    if (t < 0.5 || done) return;
+    done = true;
+    match.gull('a')!.tangle = 1;
+  });
+  assert.ok(done && tangled.g.tangle === 0 && tangled.self.body.tangle === 0);
+  assert.ok(tangled.last < 1.5, `${tangled.last} apart`);
+});
+
 test('being put somewhere else is taken as it is', () => {
   const match = playing(['a']);
   const self = new Self(match.view().gulls[0]!);
