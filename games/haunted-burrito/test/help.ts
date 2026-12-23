@@ -1,7 +1,8 @@
 import { floorAt, planBites } from '../src/burrito.ts';
 import { Match } from '../src/match.ts';
 import type { Person } from '../src/match.ts';
-import type { Phase } from '../src/shared.ts';
+import type { Meal, Phase } from '../src/shared.ts';
+import { MEALS } from '../src/shared.ts';
 import { RADIUS, TICK_MS } from '../src/tuning.ts';
 
 /** Random numbers that come out the same every time. */
@@ -28,8 +29,8 @@ export const run = (match: Match, seconds: number) => { for (let t = 0; t < Math
 export const ids = (n: number) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + i));
 
 /** Stands someone on the floor, going nowhere. */
-export function place(p: Person, x: number): void {
-  Object.assign(p, { x, y: floorAt(x) - RADIUS, vx: 0, vy: 0, air: 0 });
+export function place(p: Person, x: number, meal: Meal = 'burrito'): void {
+  Object.assign(p, { x, y: floorAt(x, meal) - RADIUS, vx: 0, vy: 0, air: 0 });
 }
 
 /** A round that's just said "go", with no loose filling, and players a, b, c... The first bite is from the left. */
@@ -45,7 +46,7 @@ export function begin(match: Match): void {
   untilPhase(match, 'play');
   match.filling = [];
   // No trouble either, unless a test asks for it.
-  match.plan = planBites(-1);
+  match.plan = planBites(-1, undefined, match.tube.meal);
   match.mouth = -1;
   // Tricks are ready at once.
   for (const p of match.players) p.trickAt = match.now;
@@ -53,7 +54,7 @@ export function begin(match: Match): void {
 
 /** Takes the bites out of a round, so nothing tips and nobody's bitten. An end can be open already. */
 export function calm(match: Match, open: 'left' | 'none' = 'none'): Match {
-  match.plan = { first: -1, bites: [], troubles: [], turnAt: Infinity, turnEnds: Infinity };
+  match.plan = { first: -1, bites: [], troubles: [], drop: null, turns: [] };
   if (open === 'left') Object.assign(match.tube, { left: -15, leftOpen: true });
   return match;
 }
@@ -70,4 +71,16 @@ export function keepHolding(match: Match, id: string, seconds: number, push = 0)
 export function eatNow(match: Match, ...who: string[]): void {
   for (const id of who) Object.assign(match.find(id)!, { mode: 'hang', dropAt: match.now });
   match.tick();
+}
+
+/** A round with this food, just like `started`. */
+export function startedWith(meal: Meal, count: number): Match {
+  const match = new Match(ids(count), { random: seeded(7) });
+  // Straight to the round it's on the menu.
+  match.round = MEALS.indexOf(meal);
+  match.phase = 'scores';
+  match.clock = 0;
+  match.tick();
+  begin(match);
+  return match;
 }

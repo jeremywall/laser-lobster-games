@@ -1,5 +1,6 @@
+import { downIn } from './burrito.ts';
 import type { Tube } from './burrito.ts';
-import { bump, isOut, keepIn, onGround, onSlime, pushFor, step } from './physics.ts';
+import { bump, canHopIn, isOut, keepIn, keepOutside, onGround, onSlime, pushFor, step, stepOutside } from './physics.ts';
 import type { Ball } from './physics.ts';
 import type { PlayerView, Side, Trick } from './shared.ts';
 import { clamp } from './shared.ts';
@@ -20,12 +21,15 @@ const KEYS = ['x', 'y', 'vx', 'vy'] as const;
 const LONGEST = TICK_MS / 1000 / STEPS;
 
 /** Whether it's us or the server who says where we are. */
-export const isFree = (view: PlayerView, held: boolean) => view.mode === 'ghost' || (view.mode === 'in' && !view.stuck && !view.holds && !view.reel && !held);
+export const isFree = (view: PlayerView, held: boolean) => view.mode === 'ghost' || view.mode === 'floor' || (view.mode === 'in' && !view.stuck && !view.holds && !view.reel && !held);
 
 export class Self {
   body: Ball;
   private flung: number;
-  private ghost: boolean;
+  private mode: PlayerView['mode'];
+  /** Which end they're on the floor by, and whether a ghost's chill is slowing them down there. */
+  private side: Side;
+  private chilled: boolean;
   private readonly id: string;
   private face: Side;
   private doing: Trick | null;
@@ -35,7 +39,9 @@ export class Self {
     this.body = { x: view.x, y: view.y, vx: view.vx, vy: view.vy, size: RADIUS, give: 1, air: view.air };
     this.id = view.id;
     this.flung = view.flung;
-    this.ghost = view.mode === 'ghost';
+    this.mode = view.mode;
+    this.side = view.side;
+    this.chilled = view.chill > 0;
     this.face = view.face;
     this.doing = view.doing;
   }
@@ -44,20 +50,32 @@ export class Self {
     return onGround(this.body);
   }
 
-  hop(): void {
-    this.body.vy = -HOP_SPEED;
+  /** On the floor, and close enough to hop back in. That's up to the server. */
+  canHopIn(tube: Tube): boolean {
+    return this.mode === 'floor' && canHopIn(this.body, tube, this.side);
+  }
+
+  hop(tube?: Tube): void {
+    this.body.vy = -HOP_SPEED * (tube && this.mode === 'in' ? downIn(tube) : 1);
     this.body.air = 1;
   }
 
   /** `others` are the balls we can bump into, wherever they're drawn. We only move ourselves. */
   step(push: [number, number], tube: Tube, others: readonly Ball[], dt: number, now: number, slime: readonly { x: number; owner: string }[] = []): void {
     if (Math.abs(push[0]) > 0.35) this.face = push[0] > 0 ? 1 : -1;
-    if (this.ghost) this.float(push, tube, dt);
+    if (this.mode === 'ghost') this.float(push, tube, dt);
     else {
       for (let left = dt; left > 1e-5; left -= LONGEST) {
         const small = Math.min(LONGEST, left);
-        step(this.body, pushFor(this.doing, push[0], this.face), tube, small, { doing: this.doing, slimed: onSlime(slime, this.id, this.body.x) });
-        for (const other of others) bump(this.body, { ...other });
+        if (this.mode === 'floor') {
+          stepOutside(this.body, push[0], tube, this.side, this.chilled, small);
+          for (const other of others) bump(this.body, { ...other });
+          keepOutside(this.body, tube, this.side);
+          continue;
+        }
+        const down = downIn(tube);
+        step(this.body, pushFor(this.doing, push[0], this.face), tube, small, { doing: this.doing, slimed: down === 1 && onSlime(slime, this.id, this.body.x) });
+        for (const other of others) bump(this.body, { ...other }, down);
         keepIn(this.body, tube);
       }
     }
@@ -80,7 +98,9 @@ export class Self {
   reset(view: PlayerView): void {
     Object.assign(this.body, { x: view.x, y: view.y, vx: view.vx, vy: view.vy, air: view.air });
     this.flung = view.flung;
-    this.ghost = view.mode === 'ghost';
+    this.mode = view.mode;
+    this.side = view.side;
+    this.chilled = view.chill > 0;
     this.face = view.face;
     this.doing = view.doing;
     this.past = [];
@@ -89,10 +109,11 @@ export class Self {
   /** `then` is the moment in our own past that the server's answer is about. */
   correct(view: PlayerView, then: number, tube: Tube): void {
     this.doing = view.doing;
+    this.chilled = view.chill > 0;
     const i = this.past.findIndex((p) => p.at >= then);
     const was = this.past[i];
     if (!was || i === 0) return;
-    if (Math.hypot(view.x - was.x, view.y - was.y) > BIG_MISS || (view.mode === 'ghost') !== this.ghost) {
+    if (Math.hypot(view.x - was.x, view.y - was.y) > BIG_MISS || view.mode !== this.mode) {
       this.reset(view);
       return;
     }
@@ -104,6 +125,7 @@ export class Self {
       const fix = (view[key] - was[key]) * (flung && key.startsWith('v') ? 1 : SHARE);
       for (const spot of spots) spot[key] += fix;
     }
-    if (!this.ghost && !isOut(this.body, tube)) keepIn(this.body, tube);
+    if (this.mode === 'floor') keepOutside(this.body, tube, this.side);
+    if (this.mode === 'in' && !isOut(this.body, tube)) keepIn(this.body, tube);
   }
 }

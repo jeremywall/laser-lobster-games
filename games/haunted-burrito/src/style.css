@@ -33,6 +33,7 @@
 }
 .hb-picker { width: max-content; max-width: calc(100% - 16px); }
 .hb-picker-title, .hb-board-title { font: 400 clamp(1.4rem, 5vmin, 2.2rem)/1.1 'Lilita One', sans-serif; }
+.hb-picker-meal { margin-top: 2px; font-weight: 800; color: #b8f57a; }
 .hb-picker-note { margin: 4px 0 10px; font-weight: 800; opacity: 0.9; font-variant-numeric: tabular-nums; }
 .hb-cards { display: grid; grid-template-columns: repeat(4, 132px); gap: 10px; }
 .hb-card {
@@ -64,6 +65,8 @@
 .hb-row-why { color: #c6ff7d; font-size: 0.85rem; }
 .hb-row-score { min-width: 2ch; text-align: right; font: 400 1.35rem/1.2 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
 
+/* The napkin, over everything between rounds. */
+.hb-wipe { position: absolute; z-index: 5; top: 0; left: 0; width: 130%; height: 100%; pointer-events: none; }
 .hb-help {
   position: absolute; left: 50%; bottom: 6px; translate: -50%; width: max-content; max-width: calc(100% - 230px); padding: 3px 14px; border-radius: 12px;
   background: #2a1230e6; font-weight: 800; text-align: center; pointer-events: none;
@@ -134,6 +137,7 @@
   .hb-banner { inset: 34px 0 auto; }
   .hb-picker { padding: 6px 12px 8px; top: 52%; }
   .hb-picker-title { font-size: 1.15rem; }
+  .hb-picker-meal { margin: 0; font-size: 0.8rem; }
   .hb-picker-note { margin: 0 0 4px; font-size: 0.8rem; }
   .hb-picker { width: max-content; }
   .hb-cards { grid-template-columns: repeat(4, 112px); gap: 4px; }

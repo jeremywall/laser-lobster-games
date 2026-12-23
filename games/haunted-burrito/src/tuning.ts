@@ -32,45 +32,80 @@ export const LAST_POINTS = 2;
 export const HAUNT_POINTS = 1;
 export const HAUNT_SECONDS = 3;
 
-// --- The burrito ---
+// --- The food ---
 
-/** Half its length, from the middle to either end. */
-export const HALF_LENGTH = 26;
-/** From the middle to the floor, and to the ceiling. */
-export const HALF_HEIGHT = 7.5;
-/** The two waves that make the lining bumpy: how high, and how close together. */
-export const BUMPS = [{ height: 0.16, every: 11 }, { height: 0.12, every: 23 }] as const;
-/** How much of each end is rounded, before it's bitten off, and how far the floor rises there. */
-export const CAP_LENGTH = 5;
-export const CAP_RISE = 4.4;
+/** What sets one kind of food apart from another. */
+export interface MealShape {
+  /** Half its length, from the middle to either end, and from the middle to the floor (and to the ceiling, or a taco's rim). */
+  half: number;
+  high: number;
+  /** The two waves that make the lining bumpy: how high, and how close together. */
+  bumps: readonly { height: number; every: number }[];
+  /** How much of each end is rounded, before it's bitten off, and how far the floor rises there. */
+  capLength: number;
+  capRise: number;
+  /** How much higher the floor is at the ends than in the middle, and how much lower a taco's rim is there. */
+  sag: number;
+  rim: number;
+  /** How far the hands push in the floor and the ceiling when they squeeze. */
+  squeezeIn: number;
+  /** How many bites eat all of it, and after which ones the eater turns it around. */
+  bites: number;
+  turns: readonly number[];
+  /** These bites (counting from 0) come straight after the one before, and it stays tipped in between. */
+  quick: readonly number[];
+  /** How far it tips for the first bite, and for the last. */
+  tilts: readonly [first: number, last: number];
+  /** How long it takes to tip. */
+  tiltIn: number;
+  /** How far it rocks the wrong way first, as a share of how far it's about to tip. */
+  rocks: number;
+  /** How many of the gaps between bites have trouble in them each round, with at least one of each kind. */
+  troubles: number;
+}
+
+/** The burrito's a tube, the taco has no ceiling, and the sub is long and flat. */
+export const SHAPES: Record<'burrito' | 'taco' | 'sub', MealShape> = {
+  burrito: {
+    half: 26, high: 7.5, bumps: [{ height: 0.16, every: 11 }, { height: 0.12, every: 23 }], capLength: 5, capRise: 4.4, sag: 0, rim: 0, squeezeIn: 3.2,
+    bites: 10, turns: [5], quick: [], tilts: [15, 32], tiltIn: 0.8, rocks: 0, troubles: 4,
+  },
+  taco: {
+    half: 24, high: 7.5, bumps: [{ height: 0.07, every: 9 }, { height: 0.06, every: 17 }], capLength: 4, capRise: 2.4, sag: 2.4, rim: 3.4, squeezeIn: 3,
+    bites: 8, turns: [3, 6], quick: [], tilts: [18, 34], tiltIn: 0.6, rocks: 0.55, troubles: 3,
+  },
+  sub: {
+    half: 29, high: 6.2, bumps: [{ height: 0.14, every: 13 }, { height: 0.1, every: 29 }], capLength: 5, capRise: 3.1, sag: 0, rim: 0, squeezeIn: 2.4,
+    bites: 12, turns: [6], quick: [1, 4, 7, 10], tilts: [11, 25], tiltIn: 1.6, rocks: 0, troubles: 4,
+  },
+};
+/** The burrito's own size, which everything else is measured against. */
+export const HALF_LENGTH = SHAPES.burrito.half;
+export const HALF_HEIGHT = SHAPES.burrito.high;
+/** Nobody can go higher than this over an open taco. */
+export const SKY = 13;
 
 // --- Bites ---
 
-/** How many bites eat the whole burrito. The last one takes everything that's left. */
-export const BITES = 10;
 /** The first bite is this long after "go". */
 export const FIRST_BITE = 8;
 /** Each bite comes sooner after the last than the one before: the gap is multiplied by this. */
 export const BITE_SPEEDUP = 0.92;
 /** How long the tooth marks glow first. */
 export const WARNING_SECONDS = 2;
-/** The eater turns the burrito around after this many bites, and it takes this much longer. */
-export const TURN_AFTER = 5;
+/** The second of two quick bites comes this long after the first one's teeth close, on top of its warning. */
+export const QUICK_AFTER = 0.3;
+/** How much longer it takes when the eater turns the food around. */
 export const TURN_SECONDS = 3.2;
-/** How far it tips for the first bite, and for the last. */
-export const FIRST_TILT = 15;
-export const LAST_TILT = 32;
-/** How long it takes to tip, how long it stays there after the bite, and how long to come back level. */
-export const TILT_IN = 0.8;
+/** How long a quick bite takes to tip it further, how long it stays tipped after the last bite, and how long to come back level. */
+export const TILT_QUICK = 0.8;
 export const TILT_STAY = 0.2;
 export const TILT_OUT = 0.8;
 
 // --- Trouble between bites ---
 
-/** How many of the gaps between bites have hot sauce or a squeeze in them each round, with at least one of each. */
-export const TROUBLE_COUNT = 4;
-/** Only while there's at least this much burrito, so there's always somewhere to go. */
-export const TROUBLE_ROOM = 15;
+/** Only while there's at least this much of the food left, so there's always somewhere to go. */
+export const TROUBLE_ROOM = 14;
 /** Its warning starts this long after a bite, lasts this long, and then the trouble does. */
 export const TROUBLE_AFTER = 0.5;
 export const TROUBLE_WARNING = 1.7;
@@ -85,16 +120,47 @@ export const SAUCE_FROM = 0.6;
 export const SAUCE_DEPTH = 2;
 export const SAUCE_SPEED = 10;
 export const SAUCE_TIRES = 1.4;
-/** How far the hands push in the top and the bottom. */
-export const SQUEEZE_IN = 3.2;
-/** How much of the burrito the squeeze takes in, either side of its middle, and at most how far. The flat part in the middle is this share of that. */
+/** How much of the food the squeeze takes in, either side of its middle, and at most how far. The flat part in the middle is this share of that. */
 export const SQUEEZE_WIDE = 0.3;
 export const SQUEEZE_MOST = 8;
 export const SQUEEZE_FLAT = 0.5;
 /** How fast things squirt out of an open end. */
 export const SQUIRT_OUT_SPEED = 15;
-/** How firmly both of them carry you. */
+/** How firmly all of them carry you. */
 export const DRIFT_GRIP = 5;
+/** Turning it over: how long it takes to go over, and to come back. */
+export const FLIP_SECONDS = 0.55;
+/** It's shaken toward the mouth and then back again. This is how fast at most, and how close to an open end that can tip you out. */
+export const SHAKE_SPEED = 8;
+export const SHAKE_REACH = 5.5;
+/** A grip with less left than this slips as it goes over. */
+export const FLIP_GRIP = 0.25;
+
+// --- Dropped on the floor ---
+
+/** How many rounds have a drop in them, and it's never before this many bites. */
+export const DROP_CHANCE = 0.7;
+export const DROP_AFTER = 2;
+/** The gloves fumble it (the warning), it falls, everyone who's spilled has this long, and then it's picked up. */
+export const FUMBLE_SECONDS = 1.6;
+export const FALL_SECONDS = 0.5;
+export const FLOOR_SECONDS = 5;
+export const PICKUP_SECONDS = 0.7;
+/** How much everything weighs while it's falling. */
+export const FALL_WEIGHT = 0.1;
+/** Of everyone who isn't holding on when it lands, this share spills out, the ones nearest an end first. */
+export const SPILL_SHARE = 0.5;
+/** How they fly: along, at the least and most, and up. And how everyone else who isn't holding on bounces. */
+export const SPILL_SPEED = [18, 25, 13] as const;
+export const LAND_BOUNCE = 13;
+/** How far the ground is below the bottom of the inside, and how far past the end somebody can go. */
+export const GROUND_BELOW = 2.7;
+export const FLOOR_ROOM = 16;
+/** How fast people are on the sticky floor, next to walking inside, and when a ghost's chilled them as well. */
+export const FLOOR_PACE = 0.5;
+export const FLOOR_CHILLED = 0.55;
+/** How close to the end you have to be to hop back in. */
+export const FLOOR_REACH = 5;
 
 // --- Moving ---
 
