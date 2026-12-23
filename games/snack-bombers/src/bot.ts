@@ -24,7 +24,7 @@ type Goal =
 /** Gives up on whatever it's after when it's taken this long. */
 const PATIENCE = { snack: 9, rob: 10, bump: 6, bomb: 7 } as const;
 /** How long between robberies and between bumps, and up to this much more. */
-const ROB_REST = [28, 26] as const;
+const ROB_REST = [40, 26] as const;
 const BUMP_REST = [9, 14] as const;
 /** How often it means to drop a small snack on somebody instead of taking it home. */
 const BOMBER = 0.3;

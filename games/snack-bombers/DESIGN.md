@@ -186,7 +186,7 @@ They use the same controls as everyone else. A bot looks for something to do eve
 
 - **Snacks:** it goes for what's worth the most for the time it takes, counting double points, and only what it can get home before the end. It's less keen if somebody's nearer, or granny's awake.
 - **Bombs:** it means to drop 3 in 10 of the smaller snacks on someone, and any it can't get home in time. It only lets go when it would hit. After 7 s without a chance it goes home instead.
-- **Robbing:** every 38 to 64 s at the most. Otherwise it flaps over other people's nests on the way past, so it doesn't land in one by mistake. **Bumping** somebody who's carrying something: every 15 to 29 s at the most.
+- **Robbing:** every 50 to 76 s at the most. Otherwise it flaps over other people's nests on the way past, so it doesn't land in one by mistake. **Bumping** somebody who's carrying something: every 15 to 29 s at the most.
 - **Guarding:** if somebody's in its nest and it's within 40, it goes and dives on them. In a flock only the nearest one goes.
 - **Kites:** it turns away from a string just ahead, if it notices. The best ones nearly always do.
 - **Fun, not mean:** a gull who's been bumped, bombed or robbed by another gull is left alone by every bot for 9 s.
@@ -329,7 +329,7 @@ and the camera and name tags are in `src/client.ts`.
 - **Not tried on a real phone or Chromebook,** only at phone sizes in a browser on a computer without a graphics card, which can't show the real frame rate.
 - **Shift five times** on Windows brings up its Sticky Keys question. Diving with E instead gets round it.
 - **Bombs against going home:** somebody good at bombing could do as well with fries as with trips home, since a splat is 1 point and quicker. Watch for it on beta. `SPLAT_POINTS`, the reach of each bomb and how long people stay cross (`CROSS_SECONDS`) are what to change.
-- **Bots:** skill makes some difference to the scores, but not a lot.
+- **Bots:** skill makes some difference to the scores, but not a lot. In the last test games each bot robbed about one nest a round, and nearly every robbery worked. `ROB_REST` in `src/bot.ts` changes how often they try.
 - **The lobby says a winning flock "tied",** as it does for every game with teams.
 - **The big wave** moves lots of snacks close to the nests, so the rest of that round is quick points for everyone. Watch on beta whether that's fun or too much. `WAVE_CHANCE` changes how often it comes.
 - **Controllers** only work on secure pages (https or localhost), so not over plain http on home Wi-Fi.
