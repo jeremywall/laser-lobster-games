@@ -159,7 +159,21 @@ did it. Its name jumps out of whoever does one, so everyone knows what happened.
 
 ### How often each one won
 
-To come: a check from bot games.
+From 10 games of 5 rounds (50 rounds) between 8 bots, with one of each ingredient in every round. About 9 rounds each would be even, since
+people sometimes share being last. A round took 55 s on average, and half of the bots were out by 35 s.
+
+| Ingredient | Rounds it was last in | Of those, on its own | Players it outlasted a round |
+|---|---|---|---|
+| **Bean** | 13 | 7 | 3.5 |
+| **Avocado** | 12 | 5 | 3.3 |
+| **Tomato** | 10 | 6 | 3.3 |
+| **Raisin** | 10 | 6 | 3.3 |
+| **Cheese** | 9 | 3 | 3.5 |
+| **Jalapeño** | 7 | 3 | 2.8 |
+| **Rice** | 7 | 0 | 2.5 |
+| **Lettuce** | 6 | 4 | 2.9 |
+
+With this few rounds, most of these differences could be luck. Rice looks the weakest, though its decoys may do better against people than bots.
 
 ## What you can see
 
@@ -296,6 +310,7 @@ Every number is in `src/tuning.ts`. Distances are in units (above), and speeds i
 ## Known issues
 
 - Nobody has played it with real people yet, so the numbers are guesses to tune on beta.
+- Rice may be a bit weak and bean a bit strong (see "How often each one won").
 - When everyone's careful, the last few can still reach the last bite and share being last.
 - With 8 people in the last bit of burrito, names overlap.
 - On a phone held upright the burrito is small at first, since the whole of it has to fit across. It gets bigger as it's eaten, and
