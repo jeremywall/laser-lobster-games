@@ -37,6 +37,7 @@
     "@lobster/road-rascals": "workspace:*",
     "@lobster/shadow-tag": "workspace:*",
     "@lobster/statue-sneak": "workspace:*",
+    "@lobster/tiny-kaiju": "workspace:*",
     "@lobster/turd-toss": "workspace:*",
     "@lobster/yesterdays-ghost": "workspace:*",
     "react": "19.3.1",

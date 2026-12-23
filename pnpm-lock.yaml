@@ -272,6 +272,9 @@ importers:
       '@lobster/statue-sneak':
         specifier: workspace:*
         version: link:../../games/statue-sneak
+      '@lobster/tiny-kaiju':
+        specifier: workspace:*
+        version: link:../../games/tiny-kaiju
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
@@ -365,6 +368,9 @@ importers:
       '@lobster/statue-sneak':
         specifier: workspace:*
         version: link:../../games/statue-sneak
+      '@lobster/tiny-kaiju':
+        specifier: workspace:*
+        version: link:../../games/tiny-kaiju
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
@@ -622,6 +628,19 @@ importers:
         version: 0.187.0
 
   games/statue-sneak:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
+  games/tiny-kaiju:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*

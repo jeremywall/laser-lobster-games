@@ -41,6 +41,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
 - [Statue Sneak](#statue-sneak)
+- [Tiny Kaiju](#tiny-kaiju)
 - [Turd Toss](#turd-toss)
 - [Yesterday's Ghost](#yesterdays-ghost)
 - [Input Test 2D](#input-test-2d)
@@ -381,6 +382,20 @@ pick your statue while the next round is announced and on the scores between rou
 | Shove the nearest statue (statues) | F, or click | R2 (RT) or R1 (RB) | Shove button |
 | Flashlight off or on (the guard) | F, or click | R2 (RT) or R1 (RB) | Light button |
 | Pick your statue (between rounds) | Q (the next one) | △ (Y) (the next one) | Tap one in the row at the bottom |
+
+## Tiny Kaiju
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
+is away from the camera, which never moves. Controller pushes add to the keys and the thumb joystick, capped at
+full speed. Each press is one hop or smash, however long it's held. While Dad's looking, using any of them gets
+you caught. Before the first round, the same left and right that move you pick your monster instead, one for each push.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Hop | Space | ✕ (A) | Hop button |
+| Smash (the way you’re facing) | F, or click | R2 (RT) or R1 (RB) | Smash button |
+| Pick your monster (before the first round) | A and D, or left and right arrows | Left stick or d-pad, left and right | Tap or click one |
 
 ## Turd Toss
 
