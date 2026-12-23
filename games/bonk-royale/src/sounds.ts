@@ -5,6 +5,7 @@ import type { Cue } from './cues.ts';
 import { DISCO_BPM } from './disco.ts';
 import { CANNON_FLIGHT } from './pirates.ts';
 import type { ReloadSound } from './reload.ts';
+import { RIDE_COOS, whumpsBy } from './ride.ts';
 import type { WeaponId } from './shared.ts';
 
 export interface Sounds {
@@ -36,10 +37,20 @@ export interface Sounds {
    * hum climbs as you open one.
    */
   hum(distance: number | null, opening: number): void;
+  /**
+   * The ride in on the giant pigeon: how far it is from you and how many seconds it has been flying
+   * (see ride.ts), or null when it's gone. Call it every frame: its wings whump, and it coos.
+   */
+  ride(distance: number | null, since: number): void;
+  /** How strong the wind in your ears is, from 0 to 1: on the pigeon, and falling from up high. Call it every frame. */
+  wind(level: number): void;
   /** A beep for a vote or a weapon swap. */
   click(): void;
   destroy(): void;
 }
+
+/** The giant pigeon everyone rides in on is heard this far away, quieter the further it gets. */
+const RIDE_EARSHOT = 110;
 
 export function createSounds(audio: GameAudio): Sounds {
   const { context, output } = audio;
@@ -54,6 +65,13 @@ export function createSounds(audio: GameAudio): Sounds {
   const roarVolume = new GainNode(context, { gain: 0 });
   roar.connect(roarFilter).connect(roarVolume).connect(output);
   roar.start();
+
+  // And the wind up high, which rises and falls a little as it blows.
+  const windNoise = new AudioBufferSourceNode(context, { buffer: hiss, loop: true, playbackRate: 0.6 });
+  const windFilter = new BiquadFilterNode(context, { type: 'bandpass', frequency: 420, Q: 0.7 });
+  const windVolume = new GainNode(context, { gain: 0 });
+  windNoise.connect(windFilter).connect(windVolume).connect(output);
+  windNoise.start();
 
   // Loot boxes hum the same way: two soft notes, a fifth apart, that swell and sink.
   const HUM = [146.8, 220] as const;
@@ -322,6 +340,8 @@ export function createSounds(audio: GameAudio): Sounds {
 
   let shrugUntil = 0;
   let lastCoo = -1;
+  /** How far into the ride we were last frame, or -1. */
+  let rideWas = -1;
   let cooAfter = 1;
   const sounds: Record<Cue, () => void> = {
     /** The disco storm starts: a funky rising sweep and a bright chord, heard by everyone. */
@@ -381,6 +401,13 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ wave: 'square', from: 784, at: 0.12, lasts: 0.4, volume: 0.14 });
     },
     drop: () => noise(300, 1500, 1.2, 0.25),
+    /** Off the giant pigeon: a slide-whistle "wheee" down, and the whump of the parachute opening. */
+    leap() {
+      tone({ wave: 'sine', from: 1250, to: 420, lasts: 0.5, volume: 0.16 });
+      noise(500, 1600, 0.3, 0.25);
+      tone({ from: 110, to: 60, at: 0.32, lasts: 0.22, volume: 0.4 });
+      noise(1400, 300, 0.25, 0.2);
+    },
     land: () => tone({ from: 150, to: 60, lasts: 0.2, volume: 0.45 }),
     /** A quick soft footfall, played with every stride while you sprint. */
     footstep: () => noise(700, 150, 0.06, 0.1),
@@ -867,6 +894,19 @@ export function createSounds(audio: GameAudio): Sounds {
       lastCoo = now;
       cooAfter = 1 + (Math.random() * 2 - 1) * COO_JITTER;
     },
+    ride(distance, since) {
+      const near = distance === null || !isReady() ? 0 : Math.max(0, 1 - distance / RIDE_EARSHOT);
+      if (near > 0 && rideWas >= 0) {
+        if (whumpsBy(since) > whumpsBy(rideWas)) wings(1, 0.5, 0.4 * near);
+        if (RIDE_COOS.some((at) => rideWas < at && since >= at)) coo(0.4 * near, 0.95 + Math.random() * 0.1);
+      }
+      rideWas = distance === null ? -1 : since;
+    },
+    wind(level) {
+      const now = context.currentTime;
+      windVolume.gain.setTargetAtTime(isReady() ? level * (0.2 + 0.05 * Math.sin(now * 1.7)) : 0, now, 0.25);
+      windFilter.frequency.setTargetAtTime(380 + level * 260 + 90 * Math.sin(now * 0.9), now, 0.3);
+    },
     hum(distance, opening) {
       const now = context.currentTime;
       const volume = distance === null || !isReady() ? 0 : humAt(distance) * (1 + opening);
@@ -897,6 +937,8 @@ export function createSounds(audio: GameAudio): Sounds {
     },
     destroy() {
       roar.stop();
+      windNoise.stop();
+      windVolume.disconnect();
       roarVolume.disconnect();
       for (const n of [swell, ...humNotes]) n.stop();
       humVolume.disconnect();

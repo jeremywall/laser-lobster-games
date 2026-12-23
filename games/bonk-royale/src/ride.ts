@@ -70,3 +70,33 @@ export function seatAt(r: Ride, t: number, seat: number): Spot {
 /** The ride as it's sent to browsers: [x0, z0, x1, z1, when it set off, in `at` units]. */
 export type RideView = [number, number, number, number, number];
 export const rideOf = ([x0, z0, x1, z1]: RideView): Ride => ({ x0, z0, x1, z1 });
+
+// --- How it looks and sounds, worked out from the same clock so its wings and the whumps match ---
+
+/** One beat of its wings takes this long. It beats them FLAP_BEATS times, then glides, over and over. */
+const FLAP_EVERY = 0.9;
+const FLAP_BEATS = 4;
+const FLAP_ROUND = 5.4;
+/** It coos at these moments: setting off, partway, and goodbye. */
+export const RIDE_COOS = [1.4, 7.8, 14.4];
+
+/** How far up its wings are, `t` seconds into the ride: -1 right down to 1 right up, and nearly flat as it glides. */
+export function wingsAt(t: number): number {
+  const into = ((t % FLAP_ROUND) + FLAP_ROUND) % FLAP_ROUND;
+  const glide = 0.18 + 0.07 * Math.sin(t * 2.6);
+  const beating = FLAP_BEATS * FLAP_EVERY;
+  // Easing in and out of the beats, so nothing jumps.
+  const strength = Math.max(0, Math.min(1, into / 0.3, (beating - into) / 0.3));
+  return glide * (1 - strength) + Math.sin((into / FLAP_EVERY) * Math.PI * 2) * strength;
+}
+
+/** How many times its wings have come down by `t` seconds into the ride: each one is a whump. */
+export function whumpsBy(t: number): number {
+  const rounds = Math.floor(t / FLAP_ROUND);
+  // The wings are at the top, and start down, a quarter of the way into each beat.
+  const beats = Math.floor((t - rounds * FLAP_ROUND) / FLAP_EVERY + 0.75);
+  return rounds * FLAP_BEATS + Math.max(0, Math.min(FLAP_BEATS, beats));
+}
+
+/** How far it's lifted by its wings, up and down, with everyone on it. Only for show: the server leaves it out. */
+export const bobAt = (t: number) => Math.sin(t * 1.3) * 0.2 - wingsAt(t) * 0.22;

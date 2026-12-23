@@ -106,6 +106,18 @@ export function pullOut(was: number, room: number, length: number, dt: number): 
 export type View = 'first' | 'third';
 export const readView = (saved: string | null): View => (saved === 'first' ? 'first' : 'third');
 
+/** Riding in on the giant pigeon (see ride.ts), the camera sits this far back from its passengers, along the view... */
+export const RIDE_BACK = 15;
+/** ...and this far up the view, so the pigeon is low on the screen and the map ahead is clear. */
+export const RIDE_UP = 5.5;
+/** Which way you look to begin with: ahead and down at the map. */
+export const RIDE_PITCH = -0.42;
+
+/** Where the camera sits on the ride, circling the passengers (at `middle`) as you look around: [x, y, z]. In both views. */
+export function rideSpot(middle: Point, yaw: number, pitch: number): [number, number, number] {
+  return viewPoint(middle, yaw, pitch, 0, RIDE_UP, -RIDE_BACK);
+}
+
 /** The field of view, in degrees, that the gun in your hands is drawn with. */
 export const HAND_FOV = 62;
 

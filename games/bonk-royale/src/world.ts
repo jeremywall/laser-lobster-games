@@ -431,6 +431,11 @@ export interface World {
    * nightfall.ts). Fades the sky, the light, the clouds and the fog in `scene`. Call it every frame.
    */
   night(dark: number, sunset: number, scene: THREE.Scene): void;
+  /**
+   * Thins the fog for a view from up high, from 0 (on the ground) to 1 (on the giant pigeon), so you
+   * can see where things are. Call it before `night` and `follow`.
+   */
+  rise(high: number, scene: THREE.Scene): void;
   /** Keeps the sun's shadows around the player. */
   follow(x: number, z: number): void;
   update(time: number): void;
@@ -443,6 +448,9 @@ export interface World {
    */
   setRung(rung: number): void;
 }
+
+/** From up on the giant pigeon the fog reaches this far, on a map where it's closer (see `rise`). */
+const FOG_HIGH = 300;
 
 const STRIP_LOOKS = ['road', 'sidewalk', 'lawn', 'sand', 'path'] as const;
 
@@ -471,7 +479,7 @@ export function createWorld(arena: Arena, rung: number): World {
    * Map pieces, with how close you must be for each to be drawn. Anything solid goes out to the
    * fog, where it's fully hidden anyway, so cover never vanishes, even through the scope.
    */
-  const parts: { mesh: THREE.Mesh; x: number; z: number; r: number; range: number }[] = [];
+  const parts: { mesh: THREE.Mesh; x: number; z: number; r: number; range: number; solid: boolean }[] = [];
   const addPart = (mesh: THREE.Mesh, range = mood.fogFar + 8) => {
     let sphere: THREE.Sphere;
     if (mesh instanceof THREE.InstancedMesh) {
@@ -481,7 +489,7 @@ export function createWorld(arena: Arena, rung: number): World {
       mesh.geometry.computeBoundingSphere();
       sphere = mesh.geometry.boundingSphere!;
     }
-    parts.push({ mesh, x: sphere.center.x, z: sphere.center.z, r: sphere.radius, range });
+    parts.push({ mesh, x: sphere.center.x, z: sphere.center.z, r: sphere.radius, range, solid: range === mood.fogFar + 8 });
     world.add(mesh);
   };
   const toSun = TO_SUN;
@@ -1121,6 +1129,16 @@ export function createWorld(arena: Arena, rung: number): World {
   let nightSky: { sunset: THREE.Mesh; night: THREE.Mesh; stars: THREE.Points; moon: THREE.Sprite } | null = null;
   const dayFog = new THREE.Color(mood.horizon);
   const tint = new THREE.Color();
+  /** How far the fog reaches now, which is further from up high. */
+  let fogNear = mood.fogNear;
+  let fogFar = mood.fogFar;
+  function rise(high: number, scene: THREE.Scene) {
+    // Low draws no further than it does on the ground, so there's no more to draw: it only clears the haze nearer to you.
+    const further = now > 0 ? Math.max(0, FOG_HIGH - mood.fogFar) * high : 0;
+    fogFar = mood.fogFar + further;
+    fogNear = mood.fogNear + (Math.max(mood.fogNear, fogFar * 0.55) - mood.fogNear) * high;
+    if (scene.fog instanceof THREE.Fog) [scene.fog.near, scene.fog.far] = [fogNear, fogFar];
+  }
   function night(dark: number, sunset: number, scene: THREE.Scene) {
     if (!nightSky && dark <= 0 && sunset <= 0) return;
     if (!nightSky) {
@@ -1184,8 +1202,8 @@ export function createWorld(arena: Arena, rung: number): World {
     }
     if (scene.fog instanceof THREE.Fog) {
       scene.fog.color.copy(dayFog).lerp(tint.set(NIGHT.sunsetFog), sunset * 0.7).lerp(tint.set(NIGHT.fog), dark);
-      scene.fog.near = mood.fogNear + (NIGHT.fogNear - mood.fogNear) * dark;
-      scene.fog.far = mood.fogFar + (NIGHT.fogFar - mood.fogFar) * dark;
+      scene.fog.near = fogNear + (NIGHT.fogNear - fogNear) * dark;
+      scene.fog.far = fogFar + (NIGHT.fogFar - fogFar) * dark;
     }
     scene.environmentIntensity = 0.75 * (1 - (1 - NIGHT.shine) * dark);
   }
@@ -1194,6 +1212,7 @@ export function createWorld(arena: Arena, rung: number): World {
     group: world,
     mood,
     night,
+    rise,
     follow(x, z) {
       // Snap to whole units so shadows don't shimmer as you walk.
       const sx = Math.round(x);
@@ -1201,7 +1220,7 @@ export function createWorld(arena: Arena, rung: number): World {
       sun.position.set(sx + toSun.x, toSun.y, sz + toSun.z);
       sun.target.position.set(sx, 0, sz);
       // Chunks lost in the fog aren't drawn at all.
-      for (const p of parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) - p.r < p.range;
+      for (const p of parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) - p.r < p.range + (p.solid ? fogFar - mood.fogFar : 0);
     },
     update(time) {
       clock.value = time;

@@ -158,6 +158,8 @@ export interface Fighter extends Body, Flight {
   /** Still on the giant pigeon's back (see ride.ts), and which seat is theirs. They count as `gliding` too. */
   riding: boolean;
   seat: number;
+  /** How far into the ride the pigeon was, on their screen, when they last pressed Jump. */
+  leaveFrom: number;
   /** Not landed from the drop yet, so being up in the air doesn't count toward an award. */
   dropping: boolean;
   /** What they did this fight, for the awards at the end (see awards.ts). */
@@ -428,7 +430,7 @@ export class Match {
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
-      wantUse: false, using: null, useSpent: false, riding: false, seat, dropping: true,
+      wantUse: false, using: null, useSpent: false, riding: false, seat, leaveFrom: 0, dropping: true,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -471,7 +473,7 @@ export class Match {
     const p = this.find(id);
     if (!p?.alive || !this.arena) return;
     p.jump = true;
-    if (p.riding && Number.isFinite(view)) p.rewind = clamp((this.madeAt - view) / 1000, 0, MAX_REWIND);
+    p.leaveFrom = this.rideTime() - (Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0);
   }
 
   /** Seconds since the giant pigeon set off. */
@@ -777,7 +779,7 @@ export class Match {
     if (p.riding) {
       // Sitting on the pigeon, until they jump. They leave it where it was on their own screen.
       const t = this.rideTime();
-      if (p.jump && t >= RIDE_BOARD) this.letGo(p, Math.max(0, t - p.rewind));
+      if (p.jump && t >= RIDE_BOARD) this.letGo(p, Math.max(0, p.leaveFrom));
       else {
         const { x, y, z } = seatAt(this.ride!, t, p.seat);
         Object.assign(p, { x, y, z, vy: 0 });

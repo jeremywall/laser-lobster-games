@@ -5,7 +5,7 @@ import type { MapKind } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { Match } from '../src/match.ts';
 import { GLIDE_FALL, RADIUS, WALK_SPEED } from '../src/physics.ts';
-import { planRide, RIDE_BOARD, RIDE_DRIFT, RIDE_HEIGHT, RIDE_LEAVES, RIDE_REACH, RIDE_SECONDS, rideAt, rideOf, seatAt, seatOf } from '../src/ride.ts';
+import { planRide, RIDE_BOARD, RIDE_DRIFT, RIDE_HEIGHT, RIDE_LEAVES, RIDE_REACH, RIDE_SECONDS, rideAt, rideOf, seatAt, seatOf, whumpsBy, wingsAt } from '../src/ride.ts';
 import { MAX_HP } from '../src/shared.ts';
 
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
@@ -110,14 +110,14 @@ test('you leave the pigeon where it was on your own screen', () => {
   until(match, 6);
   match.jump('a', match.madeAt - 150);
   tick(match);
-  const seat = seatAt(match.ride!, 6 - 0.15 + 0.05, 0);
+  const seat = seatAt(match.ride!, 6 - 0.15, 0);
   const a = who(match, 'a');
   assert.ok(Math.hypot(a.x - seat.x, a.z - seat.z) < 0.1, `off by ${Math.hypot(a.x - seat.x, a.z - seat.z)}`);
   // But never further back than any other late message.
   match.jump('b', -1e9);
   tick(match);
   const b = who(match, 'b');
-  const was = seatAt(match.ride!, match.rideTime() - 0.35, 1);
+  const was = seatAt(match.ride!, match.rideTime() - 0.4, 1);
   assert.ok(Math.hypot(b.x - was.x, b.z - was.z) < 0.1);
 });
 
@@ -236,6 +236,22 @@ test('after the ride the pigeon climbs away and is gone', () => {
   assert.ok(rideAt(match.ride!, RIDE_SECONDS + 5).y > RIDE_HEIGHT + 10);
   until(match, RIDE_SECONDS + RIDE_LEAVES + 0.1);
   assert.equal(match.view().ride, null);
+});
+
+test('its wings beat without a jolt, and each beat down is one whump', () => {
+  let was = wingsAt(0);
+  let whumps = 0;
+  for (let t = 0.01; t < RIDE_SECONDS + RIDE_LEAVES; t += 0.01) {
+    const now = wingsAt(t);
+    assert.ok(Math.abs(now) <= 1 && Math.abs(now - was) < 0.15, `jumped at ${t}`);
+    if (whumpsBy(t) > whumps) {
+      assert.equal(whumpsBy(t), whumps + 1);
+      assert.ok(now > 0.7, `a whump with the wings at ${now}`);
+      whumps++;
+    }
+    was = now;
+  }
+  assert.ok(whumps > 10);
 });
 
 test('bots jump one by one, all along the ride, and head for different places', () => {
