@@ -50,6 +50,8 @@ export class Bot {
   /** Which ducts it means to take this race, and where it's got to along the one it's in. */
   private ducts: boolean[] = [];
   private duct: { way: number; next: number } | null = null;
+  /** Seconds since it set off for it. */
+  private ductFor = 0;
   private cords: boolean[] = [];
   /** Flies this far to one side, so they don't all go nose to tail. */
   private side = 0;
@@ -111,7 +113,7 @@ export class Bot {
   private fly(match: Match, p: Plane, dt: number): Fly {
     const { office } = match;
     const along = office.progressAt(p.x, p.y, p.z);
-    this.watchDuct(office, p, along);
+    this.watchDuct(office, p, along, dt);
     const aim = this.duct ? office.ducts[this.duct.way]!.points[this.duct.next]! : this.dodge(match, p, this.aim(match, p, along));
     const off = angleTo(p.yaw, Math.atan2(aim.x - p.x, aim.z - p.z));
     let steer = clamp(-off * 2.5, -1, 1);
@@ -149,19 +151,27 @@ export class Bot {
   }
 
   /** Starts on a duct it means to take, keeps track of where it's got to, and thinks better of it if it's too low to get in. */
-  private watchDuct(office: Office, p: Plane, along: number): void {
+  private watchDuct(office: Office, p: Plane, along: number, dt: number): void {
     if (!this.duct) {
       // The ball's thrown up too slowly for some, and there's a shredder under one.
       const way = office.ducts.findIndex((d, i) => this.ducts[i] && p.fold !== BALL && along > d.start && along < d.start + 26);
       if (way === -1) return;
       this.ducts[way] = false;
       this.duct = { way, next: 0 };
+      this.ductFor = 0;
     }
     const { points } = office.ducts[this.duct.way]!;
     const to = points[this.duct.next]!;
     const far = Math.hypot(to.x - p.x, to.z - p.z);
     if (this.duct.next === 1 && far < 19 && far > 6 && p.y < DUCT_LOW) this.duct = null;
-    else if (far < (this.duct.next === 0 ? 5 : 6) && ++this.duct.next === points.length) this.duct = null;
+    else {
+      // Close enough, or blown past it: nearer to the one after than it is.
+      const then = points[this.duct.next + 1];
+      const past = this.duct.next > 1 && !!then && Math.hypot(then.x - p.x, then.z - p.z) < Math.hypot(then.x - to.x, then.z - to.z) - 2;
+      if ((far < (this.duct.next === 0 ? 5 : 6) || past) && ++this.duct.next === points.length) this.duct = null;
+    }
+    // It's gone wrong somehow, so back to the way through.
+    if (this.duct && (this.ductFor += dt) > 12) this.duct = null;
   }
 
   /** Keeps clear of the vacuum and the cat, once they're up to something. The better it is, the wider it goes. */

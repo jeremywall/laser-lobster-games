@@ -507,8 +507,19 @@ function signs(office: Office): THREE.Object3D[] {
     if (next && next.plan.name !== 'mail') hang(AREA_LOOKS[next.plan.name].name.toUpperCase(), door.x, 26.5, door.z, door.turn * (Math.PI / 2), 2.6);
     // On the wall you'd fly into if you didn't turn. Every plan with a bend turns left, unless it's the other way round.
     const turn = s.place.flip ? 'THIS WAY  ➡' : '⬅  THIS WAY';
-    if (s.plan.name === 'cubicles') inside(s, turn, 10, 25.5, 429.4, 0);
-    if (s.plan.name === 'copy') inside(s, turn, 329.4, 22, 396, Math.PI / 2);
+    const other = s.place.flip ? '⬅' : '➡';
+    // Across from where a duct comes out: the last one's in the bay, which is wider.
+    const over = (next ? CORRIDOR.half : BAY.half) - 0.4;
+    if (s.plan.name === 'cubicles') {
+      inside(s, turn, 10, 25.5, 429.4, 0);
+      inside(s, other, 76.8, 19, 300, Math.PI / 2, 4.4, '#1a1d28', '#ffd23c');
+      inside(s, turn, 69, 18, 402 + over, 0, 2.6);
+    }
+    if (s.plan.name === 'copy') {
+      inside(s, turn, 329.4, 22, 396, Math.PI / 2);
+      inside(s, other, 230, 19, 330.8, Math.PI, 4.4, '#1a1d28', '#ffd23c');
+      inside(s, turn, 300 + over, 18, 338, Math.PI / 2, 2.6);
+    }
     if (s.plan.name === 'boss') inside(s, turn, 34, 29, 123.4, 0, 2.8);
     if (s.plan.name === 'server') inside(s, 'THIS WAY', 38, 27, 67.3, 0, 2.6);
     for (const { x, z, yaw } of MOUTHS[s.plan.name]?.slice(0, 1) ?? []) inside(s, 'AIR DUCT · SHORTCUT', x - Math.sin(yaw) * 0.4, 26.2, z - Math.cos(yaw) * 0.4, yaw, 2.3, '#1a1d28', '#ffd23c');

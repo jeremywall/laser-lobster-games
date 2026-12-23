@@ -131,10 +131,11 @@ export interface PlanePose {
 }
 
 /** What's been done to a plane, and what it's holding (an index into SUPPLIES, or null). */
-export interface PlaneState { soggy: boolean; stuck: boolean; heavy: boolean; holds: number | null }
+export interface PlaneState { soggy: boolean; /** Soggy with water, not coffee. */ water: boolean; stuck: boolean; heavy: boolean; holds: number | null }
 
 const DRY = new THREE.Color(0xffffff);
 const WET = new THREE.Color(0xc49a6c);
+const SOAKED = new THREE.Color(0x9fb4d6);
 
 /** `papers` is a picture for each of PAPERS. */
 export function createPlane(color: string, number: number, papers: readonly THREE.Texture[]) {
@@ -172,8 +173,8 @@ export function createPlane(color: string, number: number, papers: readonly THRE
       body.geometry = foldShape(which, main, crumple);
     },
     paper(which: number) { material.map = papers[which] ?? papers[0]!; },
-    show({ soggy, stuck, heavy, holds }: PlaneState, time: number) {
-      material.color.copy(soggy ? WET : DRY);
+    show({ soggy, water, stuck, heavy, holds }: PlaneState, time: number) {
+      material.color.copy(soggy ? (water ? SOAKED : WET) : DRY);
       note.visible = stuck;
       clip.visible = heavy;
       held.visible = holds !== null;

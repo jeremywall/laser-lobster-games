@@ -58,6 +58,7 @@ function vacuum() {
   const brush = mesh([[box(1.8, 0.12, 0.2, 0, 0.3, 0), 0xffd23c], [box(0.2, 0.12, 1.8, 0, 0.3, 0), 0xffd23c]]);
   brush.position.set(2, 0, 1.9);
   root.add(body, bulb, brush);
+  root.scale.setScalar(1.25);
   return { root, bulb, brush };
 }
 

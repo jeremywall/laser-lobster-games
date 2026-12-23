@@ -299,6 +299,8 @@ export const game: ClientGame<State, Action> = {
       turn: number;
       /** Where they were last seen flying, for lying there after a crash. */
       gone: number;
+      /** Whether it was water that last soaked them, or coffee. */
+      water: boolean;
     }
     const drawn = new Map<string, Drawn>();
     function drawnFor(p: PlaneView): Drawn {
@@ -310,7 +312,7 @@ export const game: ClientGame<State, Action> = {
       scene.add(model.root, trail.mesh);
       let label: THREE.Sprite | undefined;
       if (p.id !== me) scene.add(label = createLabel(nameOf(p.id), colorOf(p.id)));
-      d = { model, trail, label, at: { ...p }, turn: 0, gone: 0 };
+      d = { model, trail, label, at: { ...p }, turn: 0, gone: 0, water: false };
       drawn.set(p.id, d);
       return d;
     }
@@ -528,6 +530,7 @@ export const game: ClientGame<State, Action> = {
       if (h.what === 'boost') burst(14, [0xffe066, color], at, 6, 3, 0.13, 0.7, 4);
       if (h.what === 'crumple') burst(isMe(h) ? 12 : 5, [0xffffff, color], at, 6, 4, 0.11, 0.7);
       if (h.what === 'tape') burst(isMe(h) ? 18 : 8, [0xffe9a0, 0xffffff], at, 5, 5, 0.1, 0.8, 5);
+      if (h.what === 'splash') drawn.get(h.who)!.water = h.num === 1;
       if (h.what === 'splash') burst(isMe(h) ? 26 : 12, h.num ? [0x7cc4ff, 0xc8ecff, 0x4fa0e8] : [0x6b3a1a, 0x9a5a28, 0xc98a4a], at, 7, 6, 0.14, 0.9);
       if (h.what === 'dry') burst(isMe(h) ? 14 : 6, [0xe8f0ff, 0xc8d4ea], at, 3, 4, 0.13, 1.1, -3);
       if (h.what === 'bat') burst(isMe(h) ? 14 : 8, [0xffffff, color, 0xe88a3a], at, 8, 5, 0.13, 0.8);
@@ -578,8 +581,8 @@ export const game: ClientGame<State, Action> = {
       model.fold(fold, p.crumple);
       model.paper(isMe && pickedPaper !== null ? pickedPaper : p.paper);
       const loose = state.phase === 'race' && p.out === null && at.gone <= 0;
-      model.show({ soggy: p.soggy > 0, stuck: loose && p.stuck > 0, heavy: loose && p.heavy > 0, holds: loose ? p.holds : null }, time);
-      if (loose && p.soggy > 0 && Math.random() < dt * 16) bits.throw(0x8a4a22, at.x + around(1), at.y - 0.2, at.z + around(1), 0, -2, 0, 0.09, 0.7);
+      model.show({ soggy: p.soggy > 0, water: d.water, stuck: loose && p.stuck > 0, heavy: loose && p.heavy > 0, holds: loose ? p.holds : null }, time);
+      if (loose && p.soggy > 0 && Math.random() < dt * 16) bits.throw(d.water ? 0x9fd8ff : 0x8a4a22, at.x + around(1), at.y - 0.2, at.z + around(1), 0, -2, 0, 0.09, 0.7);
       const racing = state.phase === 'race';
       const waitingToGo = state.phase === 'pick' || state.phase === 'ready';
       let [x, y, z] = [at.x, at.y, at.z];
@@ -792,7 +795,7 @@ export const game: ClientGame<State, Action> = {
         const turn = 0.75 + (still ? 0 : Math.sin(time * 0.45) * 0.35);
         const back = tall ? 6.4 : 5.4;
         want.set(at.x + Math.sin(turn) * back, at.y + 1.9, at.z + Math.cos(turn) * back);
-        look.set(at.x, at.y - (tall ? 1.6 : 1.1), at.z);
+        look.set(at.x, at.y - (tall ? 2 : 1.6), at.z);
         blocked = false;
       } else if (subject && subject.out !== null) {
         // Out of the window and away.
