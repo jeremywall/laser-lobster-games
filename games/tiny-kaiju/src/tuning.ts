@@ -100,7 +100,7 @@ export const POWERS = {
   crab: { lasts: 0.45, wait: 6 },
   hamster: { lasts: 1.6, wait: 8.5 },
   moth: { lasts: 0.55, wait: 7.5 },
-  frog: { lasts: 0.5, wait: 5.5 },
+  frog: { lasts: 0.5, wait: 5 },
   dino: { lasts: 0.5, wait: 7 },
 } as const;
 /** Lizard: how far the soda goes, how wide it is either side, how fast it gets there, and how many smashes it's worth to each building. */
@@ -113,11 +113,11 @@ export const GRAB_REACH = 1.9;
 export const THROW_SPEED = 10;
 export const THROW_LIFT = 1;
 export const THROW_DROP = 5;
-export const THROW_HITS = 7;
+export const THROW_HITS = 9;
 /** Hamster: how fast the ball goes, how quickly it turns (radians a second), and what it does to a building it can't flatten. */
 export const ROLL_SPEED = 7.5;
 export const ROLL_TURN = 4;
-export const ROLL_HITS = 4;
+export const ROLL_HITS = 3;
 /** Moth: how far the gust goes, and how fast. It does this share of what it takes to topple a tall one, and this many smashes to the rest. */
 export const GUST_REACH = 5;
 export const GUST_SPEED = 13;
@@ -130,7 +130,7 @@ export const GUST_SLIP = 0.55;
 export const TONGUE_REACH = 5;
 export const TONGUE_SPEED = 18;
 export const TONGUE_WIDE = 0.35;
-export const TONGUE_HITS = 5;
+export const TONGUE_HITS = 6;
 /** Dino: how far the spin reaches to a wall and to a rival, and what it's worth to each building. */
 export const SPIN_REACH = 1.7;
 export const SPIN_RIVAL_REACH = 2.2;

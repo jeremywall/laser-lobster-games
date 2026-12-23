@@ -5,20 +5,24 @@ import { createBits, createRings } from './bits.ts';
 import { createTownKit } from './buildings.ts';
 import type { BuildingModel } from './buildings.ts';
 import { createControls } from './controls.ts';
-import { cuesFor } from './cues.ts';
+import { cuesFor, powerCue } from './cues.ts';
+import { createPowerEffect } from './effects.ts';
+import type { PowerEffect } from './effects.ts';
 import { createFolk } from './folk.ts';
 import { createMonster, createRing, drawPictures } from './models.ts';
 import type { MonsterModel } from './models.ts';
 import { angleTo, clamp } from './physics.ts';
 import { Self } from './self.ts';
 import { createLabel, disposeAll, sizeLabel } from './shapes.ts';
-import { MONSTERS, TICK_MS } from './shared.ts';
-import type { Action, MonsterKind, PlayerView, State } from './shared.ts';
+import { GOING_WITH, lastsFor, MONSTERS, TICK_MS, waitFor } from './shared.ts';
+import type { Action, Going, MonsterKind, PlayerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
 import { applyChange, groundAt, newTown } from './town.ts';
 import type { Building, TownEvent } from './town.ts';
-import { BUILDINGS, EARLY_PRESS, FLOOR_HEIGHT, LOOK_SECONDS, PAUSE_SECONDS, SMASH_WAIT, STEPS_SECONDS, TALL, WALK_SPEED } from './tuning.ts';
+import { createToys } from './toys.ts';
+import { nearestTrack, trackAhead } from './track.ts';
+import { ARMY_ROUND, BUILDINGS, EARLY_PRESS, FLOOR_HEIGHT, LOOK_SECONDS, PAUSE_SECONDS, SMASH_WAIT, STEPS_SECONDS, TALL, TRAIN_REACH, TRAIN_SPEED, WALK_SPEED } from './tuning.ts';
 import { createView } from './view.ts';
 
 /** Friends are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -33,9 +37,16 @@ const HELP_SECONDS = 8;
 const POINTS_LAST = 1.4;
 /** How long "All clear!" stays up, in seconds. */
 const CLEAR_SECONDS = 1.6;
+/** Standing on the track, you hear the train this long before it gets to you, in seconds. */
+const WHISTLE_SECONDS = 1.7;
 
-const NAMES: Record<MonsterKind, { name: string; icon: string }> = {
-  lizard: { name: 'Lizard', icon: '🦎' }, crab: { name: 'Crab', icon: '🦀' }, hamster: { name: 'Hamster', icon: '🐹' },
+const NAMES: Record<MonsterKind, { name: string; icon: string; power: string }> = {
+  lizard: { name: 'Lizard', icon: '🦎', power: 'Fizzy soda! It hits everything in a line.' },
+  crab: { name: 'Crab', icon: '🦀', power: 'Throws a car, a tree or a tank.' },
+  hamster: { name: 'Hamster', icon: '🐹', power: 'Rolls in its ball, right through houses.' },
+  moth: { name: 'Moth', icon: '🦋', power: 'A gust that tips tall things and pushes rivals.' },
+  frog: { name: 'Frog', icon: '🐸', power: 'A sticky tongue. It yanks a rival, or a floor out of a building.' },
+  dino: { name: 'Tiny Dino', icon: '🦖', power: 'Mostly tail. A big spin hits all around.' },
 };
 
 interface Pose { x: number; y: number; z: number; yaw: number }
@@ -70,26 +81,29 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
   stars.position.y = 1.35;
   group.add(label, bubble, stars);
   scene.add(group, ring);
-  const models: Partial<Record<MonsterKind, MonsterModel>> = {};
+  const models: Partial<Record<MonsterKind, { model: MonsterModel; effect: PowerEffect }>> = {};
   let kind: MonsterKind | null = null;
   let last: Pose | null = null;
   let [pace, stride, smash, tipped, sunk] = [0, 0, 0, 0, 0];
+  /** How long their power's been going, in seconds, or -1. */
+  let using = -1;
   return {
     label,
     /** What's been shown already, so each thing is only shown once. */
-    seen: null as { smashes: number; knocks: number; score: number; air: boolean } | null,
+    seen: null as { smashes: number; powers: number; knocks: number; score: number; air: boolean } | null,
     at: { x: 0, y: 0, z: 0 },
     moving: false,
     smash() { smash = 1; },
+    power() { using = 0; },
     show(at: Pose, p: PlayerView, ground: number, dt: number, time: number, stiff: boolean) {
       if (p.kind !== kind) {
-        if (kind) models[kind]!.group.visible = false;
+        if (kind) models[kind]!.model.group.visible = models[kind]!.effect.group.visible = false;
         kind = p.kind;
         if (!models[kind]) {
-          models[kind] = createMonster(kind, player.color);
-          group.add(models[kind]!.group);
+          models[kind] = { model: createMonster(kind, player.color), effect: createPowerEffect(kind, player.color) };
+          group.add(models[kind]!.model.group, models[kind]!.effect.group);
         }
-        models[kind]!.group.visible = true;
+        models[kind]!.model.group.visible = true;
       }
       const moved = last && p.status !== 'box' ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
       last = { ...at };
@@ -103,9 +117,14 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       const y = at.y - sunk * 7 - sunk * sunk * 9;
       group.visible = sunk < 0.75;
       group.position.set(at.x, y, at.z);
-      const model = models[kind]!;
+      const { model, effect } = models[kind]!;
+      // Dad, a rival or the edge of the table can stop it early.
+      if (using >= 0) using += dt;
+      if (using > lastsFor(kind) || p.down || stiff || p.status !== 'in') using = -1;
       model.group.rotation.y = p.status === 'box' ? 0 : at.yaw;
-      model.pose({ stride, pace, smash, tipped: p.status === 'off' ? 0.5 : tipped, air: at.y > ground + 0.12 || p.status === 'off', stiff: stiff && !p.down, time });
+      effect.group.rotation.y = at.yaw;
+      effect.show(using, p.far, p.holding, stride, dt, time);
+      model.pose({ stride, pace, smash, power: using < 0 ? -1 : using / lastsFor(kind), tipped: p.status === 'off' ? 0.5 : tipped, air: at.y > ground + 0.12 || p.status === 'off', stiff: stiff && !p.down, time });
       label.position.y = p.down ? 1.75 : 2.15;
       bubble.visible = p.safe && !p.down && Math.sin(time * 16) > -0.35;
       stars.visible = p.down;
@@ -186,6 +205,7 @@ export const game: ClientGame<State, Action> = {
       button.addEventListener('click', () => choose(kind));
       return { kind, button };
     });
+    const introPower = el('tk-intro-power', intro);
     const introHow = el('tk-intro-how', intro);
 
     const board = el('tk-board', wrap);
@@ -210,6 +230,7 @@ export const game: ClientGame<State, Action> = {
     }
     const hopButton = createButton('Hop', 'Space', () => askHop());
     const smashButton = createButton('Smash', 'F', () => askSmash());
+    const powerButton = createButton('Power', 'E', () => askPower());
 
     // --- What we know ---
 
@@ -236,6 +257,10 @@ export const game: ClientGame<State, Action> = {
     const bits = createBits(scene, modest);
     const rings = createRings(scene);
     const folk = createFolk(scene, modest);
+    const toys = createToys(scene, bits.puff, (at, color) => {
+      bits.burst(at, 0.8, 0.8, color, 9);
+      bits.puff(at.x, at.y, at.z, 4, 0.3, 1.8);
+    });
     const actors = new Map(players.map((p) => [p.id, createActor(p, p.id === me, scene)]));
     renderer.shadowMap.enabled = !modest;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -329,13 +354,19 @@ export const game: ClientGame<State, Action> = {
       }
     }
 
-    // --- Your own hop and smash, shown straight away ---
+    // --- Your own hop, smash and power, shown straight away ---
 
     let hopAsked = -Infinity;
     let smashAsked = -Infinity;
     let smashReadyAt = 0;
+    let powerAsked = -Infinity;
+    let powerSentAt = -Infinity;
+    let powerReadyAt = 0;
+    /** We're doing it until then. */
+    let powerUntil = 0;
     const askHop = () => { hopAsked = performance.now(); };
     const askSmash = () => { smashAsked = performance.now(); };
+    const askPower = () => { powerAsked = performance.now(); };
 
     const canAct = () => {
       const p = mine();
@@ -353,6 +384,20 @@ export const game: ClientGame<State, Action> = {
         sounds.play('hop');
         rings.add(self.body, 0.9);
       }
+      if (now < powerUntil) return;
+      const kind = mine()!.kind;
+      // While Dad's looking there's nothing to see, only a toy box to go in.
+      if (now - powerAsked <= waits && now >= powerReadyAt) {
+        powerAsked = -Infinity;
+        send({ power: playback(now) });
+        powerSentAt = now;
+        if (latest?.dad?.stage === 'look') return;
+        powerReadyAt = now + waitFor(kind) * 1000;
+        powerUntil = now + lastsFor(kind) * 1000;
+        actors.get(me)?.power();
+        sounds.play(powerCue(kind));
+        return;
+      }
       if (now - smashAsked <= waits && now >= smashReadyAt) {
         smashAsked = -Infinity;
         smashReadyAt = now + SMASH_WAIT * 1000;
@@ -361,6 +406,14 @@ export const game: ClientGame<State, Action> = {
         sounds.play('smash');
         rings.add({ x: self.body.x + Math.sin(self.body.yaw) * 0.9, y: self.body.y, z: self.body.z + Math.cos(self.body.yaw) * 0.9 }, 0.9, '#fff2b0');
       }
+    }
+
+    /** How we're moving, which is what the server will say too, once it's heard. */
+    function goingNow(p: PlayerView, now: number): Going {
+      if (p.down) return 'down';
+      // After opening the page again, it's news to us that we're in the middle of something.
+      if ((now < powerUntil || (p.busy > 0 && now - powerSentAt > 3000)) && GOING_WITH[p.kind] !== 'walk') return GOING_WITH[p.kind];
+      return p.slip ? 'slip' : 'walk';
     }
 
     const canPick = () => latest?.phase === 'ready' && latest.round === 1;
@@ -377,6 +430,7 @@ export const game: ClientGame<State, Action> = {
         p.button.classList.toggle('is-picked', p.kind === kind);
         p.button.setAttribute('aria-pressed', String(p.kind === kind));
       }
+      setText(introPower, `${NAMES[kind].icon} ${NAMES[kind].power}`);
     }
     /** Pushing left or right moves along by one, and has to be let go before the next. */
     let pushed = false;
@@ -388,7 +442,7 @@ export const game: ClientGame<State, Action> = {
       pushed = now;
     }
 
-    const controls = createControls(wrap, el('tk-stick', wrap), askHop, askSmash);
+    const controls = createControls(wrap, el('tk-stick', wrap), askHop, askSmash, askPower);
 
     // --- Telling the server, and timing its answers ---
 
@@ -464,6 +518,22 @@ export const game: ClientGame<State, Action> = {
       });
     }
 
+    // --- The train ---
+
+    /** How far round the track the engine is by now. It's shown where it is, not where it was, because you've got to get out of its way. */
+    const engineAt = (state: State, now: number) => state.train.at + (state.train.running ? TRAIN_SPEED * clamp((now - offset - state.at) / 1000, 0, 0.3) : 0);
+    let whistled = false;
+    let trainComing = false;
+    /** It whistles as it comes round to where you're standing. */
+    function mindTrain(state: State, engine: number, at: Pose, isIn: boolean) {
+      const { far, gap } = nearestTrack(at);
+      const ahead = trackAhead(engine, far) / TRAIN_SPEED;
+      trainComing = isIn && state.train.running && gap < TRAIN_REACH + 0.15 && at.y < 1 && ahead < WHISTLE_SECONDS;
+      if (trainComing && !whistled) sounds.play('whistle');
+      // Once for each time round, even if you step off and back on.
+      whistled = trainComing || (whistled && ahead < WHISTLE_SECONDS);
+    }
+
     // --- Every frame ---
 
     let lastFrame = performance.now();
@@ -514,7 +584,7 @@ export const game: ClientGame<State, Action> = {
       const isIn = me_.status === 'in';
       if (self && steering && isIn) {
         // Catch up in small steps, so a slow device still hits the same walls.
-        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, me_.down, town);
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) self.step(move, Math.min(0.05, left), now, goingNow(me_, now), town);
       }
       const target: Pose = self?.body ?? me_;
       if (isIn !== wasIn) slack = { x: 0, y: 0, z: 0, yaw: 0 };
@@ -525,6 +595,10 @@ export const game: ClientGame<State, Action> = {
       if (shown.y > -0.3) shown.y = Math.max(shown.y, groundAt(town, shown.x, shown.z));
 
       const { dad } = state;
+      if (dad?.stage === 'look' || me_.down || !isIn || !steering) powerUntil = 0;
+      const engine = engineAt(state, now);
+      mindTrain(state, engine, shown, isIn && steering);
+      toys.show(state, moment, engine, dt, time);
       const boxed = state.players.filter((p) => p.status === 'box').map((p) => p.id);
       const since = dad ? sinceDad(state, now) : 0;
       basement.show(dad?.stage ?? null, since, boxed.length, dt, time);
@@ -544,13 +618,17 @@ export const game: ClientGame<State, Action> = {
             actor.smash();
             rings.add({ x: at.x + Math.sin(at.yaw) * 0.9, y: at.y, z: at.z + Math.cos(at.yaw) * 0.9 }, 0.8, '#fff2b0');
           }
+          if (p.powers > actor.seen.powers) {
+            if (id !== me) actor.power();
+            if (p.holding === 'car' || p.holding === 'tree') folk.take(p.holding, at.x, at.z);
+          }
           if (p.knocks > actor.seen.knocks) rings.add({ x: at.x, y: at.y + 0.5, z: at.z }, 1.8, '#ffe14d');
           if (actor.seen.air && !air && ground > -1) bits.puff(at.x, ground + 0.05, at.z, 3, 0.2, 1.4);
           const scored = p.score - actor.seen.score;
           if (scored > 0) floatUp(`+${scored}`, infoOf.get(id)?.color ?? '#fff', at);
           if (scored < 0) floatUp(`−${-scored}`, '#ff8f7a', at);
         }
-        actor.seen = { smashes: p.smashes, knocks: p.knocks, score: p.score, air };
+        actor.seen = { smashes: p.smashes, powers: p.powers, knocks: p.knocks, score: p.score, air };
       }
 
       town.forEach((b, i) => models[i]!.show(b, state.tough, dt, time));
@@ -610,7 +688,10 @@ export const game: ClientGame<State, Action> = {
 
       const playing = state.phase === 'play' && p.status === 'in' && !p.down;
       buttons.hidden = state.phase === 'over' || state.phase === 'scores' || state.phase === 'ready';
-      hopButton.disabled = smashButton.disabled = !playing;
+      hopButton.disabled = smashButton.disabled = powerButton.disabled = !playing;
+      const powerLeft = clamp((powerReadyAt - now) / (waitFor(p.kind) * 1000), 0, 1);
+      powerButton.classList.toggle('is-ready', powerLeft === 0);
+      powerButton.style.setProperty('--wait', powerLeft.toFixed(2));
       const wait = playing ? clamp((smashReadyAt - now) / (SMASH_WAIT * 1000), 0, 1) : 0;
       smashButton.classList.toggle('is-waiting', wait > 0);
       smashButton.style.setProperty('--wait', wait.toFixed(2));
@@ -632,20 +713,22 @@ export const game: ClientGame<State, Action> = {
       if (p.status === 'box') return 'Dad saw you move! He’ll let you out in a moment.';
       if (p.status === 'off') return 'You’ll climb back up in a moment.';
       if (state.dad?.stage === 'look') return 'Don’t touch anything!';
+      if (trainComing) return '🚂 Here comes the train! Smash it or step aside';
+      if (state.round === ARMY_ROUND && state.army.some((u) => u.landing)) return '🪖 The toy army! Smash them for a point each';
       if (state.round !== 1 || clockAtStart - state.clock > HELP_SECONDS) return '';
-      if (controls.pad) return 'Left stick moves, ✕ hops and R2 smashes.';
-      return touch ? 'Drag on the left to move. Tap Hop and Smash!' : 'WASD or arrows move, Space hops, and F or a click smashes.';
+      if (controls.pad) return 'Left stick moves, ✕ hops, R2 smashes and □ is your power.';
+      return touch ? 'Drag on the left to move. Tap Hop, Smash and Power!' : 'WASD or arrows move, Space hops, F or a click smashes, and E is your power.';
     }
 
     function showIntro(state: State, p: PlayerView) {
       intro.hidden = state.phase !== 'ready';
       if (intro.hidden) return;
       const first = state.round === 1;
-      picks.hidden = !first;
+      picks.hidden = introPower.hidden = !first;
       setText(introTitle, first ? 'Pick your monster!' : state.round === state.rounds ? 'Last round! The biggest village yet' : `Round ${state.round}: a bigger village`);
       setText(introHow, first
-        ? `Smash up the town. Houses are worth ${BUILDINGS.house.points}, shops ${BUILDINGS.shop.points}, big buildings ${BUILDINGS.barn.points}, and the steeple and water tower ${BUILDINGS.tower.points}. When Dad comes, let go of everything and freeze like a toy!`
-        : 'Tip the tall ones onto something. And listen for footsteps!');
+        ? `Houses are worth ${BUILDINGS.house.points}, shops ${BUILDINGS.shop.points}, big buildings ${BUILDINGS.barn.points}, and the steeple and water tower ${BUILDINGS.tower.points}. When Dad comes, let go of everything and freeze like a toy!`
+        : state.round === ARMY_ROUND ? 'The toy army’s coming, with foam darts. Smash them for a point each! And listen for footsteps.' : 'Smash the train off its rails as it goes by something big. And listen for footsteps!');
       if (!picked) showPicks(p.kind);
     }
 
@@ -707,18 +790,22 @@ export const game: ClientGame<State, Action> = {
         if (!state.dad && before?.dad?.stage === 'look') clearUntil = now + CLEAR_SECONDS * 1000;
 
         showTown(events);
-        if (before) for (const cue of cuesFor(before, state, events, me)) if (cue !== 'smash') sounds.play(cue);
+        // Your own smash and power made their noise when you pressed the button.
+        const ownPower = powerCue(state.players.find((p) => p.id === me)?.kind ?? 'lizard');
+        if (before) for (const cue of cuesFor(before, state, events, me)) if (cue !== 'smash' && (cue !== ownPower || now - powerSentAt > 3000)) sounds.play(cue);
 
         const me_ = state.players.find((p) => p.id === me);
         if (me_) {
           timeAnswer(me_.seen, now);
+          // By now the server's heard about our last press, if it's going to, so it knows best.
+          if (now - powerSentAt > 900) powerReadyAt = now + me_.powerWait * 1000;
           const old = before?.players.find((p) => p.id === me);
           if (!self || state.phase !== 'play' || before?.phase !== 'play' || me_.status !== 'in' || old?.status !== 'in') {
             // Placed by the server, at the start of a round or back on the table.
             if (self) self.reset(me_);
             else self = new Self(me_);
             slack = { x: 0, y: 0, z: 0, yaw: 0 };
-            if (state.phase !== 'play') smashReadyAt = 0;
+            if (state.phase !== 'play') smashReadyAt = powerReadyAt = powerUntil = 0;
           } else {
             const { x, y, z, yaw } = self.body;
             if (self.correct(me_, now - lag, town)) {

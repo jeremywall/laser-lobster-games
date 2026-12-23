@@ -39,8 +39,9 @@ export function createFolk(scene: THREE.Scene, modest: boolean) {
   const trees = instanced(new Sculpture().tube(0x7a5236, [0, 0.16, 0], [0.07, 0.34, 0.07], { sides: 7 }).ball(0xffffff, [0, 0.52, 0], [0.31, 0.32, 0.31]).ball(0xffffff, [0.05, 0.8, 0], [0.21, 0.22, 0.21]).shape(), 72, true);
 
   const people = Array.from({ length: count }, (_, i) => ({ x: 0, z: 0, y: 0, vy: 0, yaw: 0, want: 0, until: 0, flat: 0, scared: 0, step: i, shirt: SHIRTS[i % SHIRTS.length]! }));
-  const parked: { x: number; z: number; yaw: number; vx: number; vz: number; spin: number }[] = [];
-  const woods: { x: number; z: number; size: number; bend: number; way: number }[] = [];
+  /** `gone` is how many more seconds until one that a crab threw is back. */
+  const parked: { x: number; z: number; yaw: number; vx: number; vz: number; spin: number; gone: number }[] = [];
+  const woods: { x: number; z: number; size: number; bend: number; way: number; gone: number }[] = [];
   const pose = new THREE.Object3D();
   const [root, arm] = [new THREE.Matrix4(), new THREE.Matrix4()];
   const tint = new THREE.Color();
@@ -66,18 +67,24 @@ export function createFolk(scene: THREE.Scene, modest: boolean) {
         const at = cellAt(column, row);
         const along = road.some((c) => c.row === row && Math.abs(c.column - column) === 1);
         const side = i % 2 ? 0.34 : -0.34;
-        parked.push({ x: at.x + (along ? 0 : side), z: at.z + (along ? side : 0), yaw: (along ? Math.PI / 2 : 0) + (i % 2 ? Math.PI : 0), vx: 0, vz: 0, spin: 0 });
+        parked.push({ x: at.x + (along ? 0 : side), z: at.z + (along ? side : 0), yaw: (along ? Math.PI / 2 : 0) + (i % 2 ? Math.PI : 0), vx: 0, vz: 0, spin: 0, gone: 0 });
         cars.setColorAt(i, tint.set(CARS[i % CARS.length]!));
       }
       cars.instanceColor!.needsUpdate = true;
       woods.length = 0;
       for (const { column, row } of cells(round, 'T')) {
         const at = cellAt(column, row);
-        for (let n = 0; n < 3; n++) woods.push({ x: at.x + [-0.5, 0.45, 0.02][n]! + (Math.random() - 0.5) * 0.2, z: at.z + [-0.35, -0.2, 0.45][n]! + (Math.random() - 0.5) * 0.2, size: 0.85 + Math.random() * 0.5, bend: 0, way: 0 });
+        for (let n = 0; n < 3; n++) woods.push({ x: at.x + [-0.5, 0.45, 0.02][n]! + (Math.random() - 0.5) * 0.2, z: at.z + [-0.35, -0.2, 0.45][n]! + (Math.random() - 0.5) * 0.2, size: 0.85 + Math.random() * 0.5, bend: 0, way: 0, gone: 0 });
       }
       woods.length = Math.min(woods.length, 72);
       woods.forEach((_, i) => trees.setColorAt(i, tint.set(i % 3 ? 0x4fa65b : 0x7cc05a)));
       trees.instanceColor!.needsUpdate = true;
+    },
+    /** A crab has picked up the nearest car or tree, if there's one about. Another pops up in its place later. */
+    take(what: 'car' | 'tree', x: number, z: number) {
+      const near = (what === 'car' ? parked : woods).filter((t) => t.gone === 0 && Math.hypot(t.x - x, t.z - z) < 3.5);
+      const one = near.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+      if (one) one.gone = 8;
     },
     /** Something just came down here: everyone nearby jumps, and runs. */
     scare(x: number, z: number, far = 4) {
@@ -145,6 +152,7 @@ export function createFolk(scene: THREE.Scene, modest: boolean) {
       }
       for (const mesh of [bodies, heads, arms]) mesh.instanceMatrix.needsUpdate = true;
 
+      for (const thing of [...parked, ...woods]) thing.gone = Math.max(0, thing.gone - dt);
       for (const [i, car] of parked.entries()) {
         for (const m of monsters) {
           const [dx, dz] = [car.x - m.x, car.z - m.z];
@@ -165,7 +173,7 @@ export function createFolk(scene: THREE.Scene, modest: boolean) {
         stay(car);
         pose.position.set(car.x, 0, car.z);
         pose.rotation.set(0, car.yaw, 0);
-        pose.scale.setScalar(1.3);
+        pose.scale.setScalar(1.3 * clamp(1 - car.gone * 4, 0, 1));
         pose.updateMatrix();
         cars.setMatrixAt(i, pose.matrix);
       }
@@ -185,7 +193,7 @@ export function createFolk(scene: THREE.Scene, modest: boolean) {
         pose.position.set(tree.x, 0, tree.z);
         pose.quaternion.setFromAxisAngle(pose.up.set(Math.cos(tree.way), 0, -Math.sin(tree.way)), tree.bend + Math.sin(time * 1.4 + i) * 0.03);
         pose.up.set(0, 1, 0);
-        pose.scale.setScalar(tree.size);
+        pose.scale.setScalar(tree.size * clamp(1 - tree.gone * 4, 0, 1));
         pose.updateMatrix();
         trees.setMatrixAt(i, pose.matrix);
       }

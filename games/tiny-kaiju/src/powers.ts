@@ -210,8 +210,8 @@ function spin(match: Match, p: Person, doing: Doing): void {
   hitRivals(match, p, doing, SPIN_RIVAL_REACH);
 }
 
-/** Houses and shops of one or two floors. The ball goes straight through them. */
-export const isSmall = (b: Target) => (b.lot.kind === 'house' || b.lot.kind === 'shop') && b.floors.length <= 2;
+/** Houses, and shops that are down to their last floor. The ball goes straight through them. */
+export const isSmall = (b: Target) => b.lot.kind === 'house' || (b.lot.kind === 'shop' && b.floors.length === 1);
 
 /** The ball has run into something. */
 export function rollInto(match: Match, p: Person, b: Target): void {

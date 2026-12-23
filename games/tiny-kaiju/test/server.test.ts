@@ -20,7 +20,7 @@ test('nonsense from a browser is ignored', () => {
   const { g, view } = start();
   const before = JSON.stringify(view());
   for (const action of [
-    null, undefined, 7, 'smash', [], {}, { hop: 1 }, { smash: true }, { smash: NaN }, { pick: 'moth' }, { pick: 'toString' }, { have: 5 }, { have: -1 }, { have: '0' }, { move: 'left' }, { move: [1] },
+    null, undefined, 7, 'smash', [], {}, { hop: 1 }, { smash: true }, { smash: NaN }, { power: true }, { power: Infinity }, { pick: 'cat' }, { pick: 'toString' }, { have: 5 }, { have: -1 }, { have: '0' }, { move: 'left' }, { move: [1] },
     { move: [NaN, 0] }, { move: [Infinity, 0], n: 1 },
   ]) {
     g.onAction('a', action);

@@ -31,7 +31,7 @@ function play(delay: number, seconds: number, steer: (t: number) => { move: [num
     for (; nextTick <= now; nextTick += 50) {
       if (want.knocked && !knocked) {
         knocked = true;
-        Object.assign(me, { vx: KNOCK_SPEED, vz: 0, vy: KNOCK_LIFT, downUntil: match.now + 1, knocks: 1 });
+        Object.assign(me, { vx: KNOCK_SPEED, vz: 0, vy: KNOCK_LIFT, downUntil: match.now + 1, flung: 1 });
       }
       match.tick();
       down.push({ at: now + delay, view: view() });
@@ -52,7 +52,7 @@ function play(delay: number, seconds: number, steer: (t: number) => { move: [num
       up.push({ at: now + delay, run: () => match.hop('a') });
     }
     hopped = want.hop === true;
-    self.step(want.move, 1 / 60, now, last.down, match.town);
+    self.step(want.move, 1 / 60, now, last.down ? 'down' : last.slip ? 'slip' : 'walk', match.town);
     assert.ok(self.body.y >= groundAt(match.town, self.body.x, self.body.z) - 1e-6, 'inside a building');
   }
   assert.equal(match.phase, 'play');
