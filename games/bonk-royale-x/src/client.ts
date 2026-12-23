@@ -1977,11 +1977,6 @@ export const game: ClientGame<State, Action> = {
     const costumeWait = el('nr-slot-ammo', costumeSlot, 'span');
     const costumeKey = el('nr-slot-key', costumeSlot, 'span');
     costumeSlot.hidden = true;
-    costumeSlot.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      onPress('disguise');
-    });
 
     const buttons = el('nr-buttons', bottom);
     function button(label: string, className: string) {

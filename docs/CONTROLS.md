@@ -124,7 +124,8 @@ ball is at rest. The help line at the bottom shows the controls for whatever you
 ## Bonk Royale and Bonk Royale X
 
 The two have the same controls (`src/controls.ts`, `src/gamepad.ts`, `src/client.ts` in each).
-The one difference is the Quality setting, which only Bonk Royale has.
+The one difference is the Quality setting, which only Bonk Royale has. T is taken here, so
+push-to-talk is only the 🗣️ button in the top bar (see "Voice chat").
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
@@ -140,6 +141,7 @@ The one difference is the Quality setting, which only Bonk Royale has.
 | Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
 | Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box | Touch: tap your ammo, by the Fire button. Mouse: — |
 | Use: open the loot box you're next to | G (hold) | □ (X) (hold) | Touch: Open button (hold; shows while you're next to one). Mouse: — |
+| Hide: turn into the disguise you carry (stand still) | T | D-pad ↓ | Touch: Hide button (shows while you have a disguise). Mouse: — |
 | 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
 | Swap shoulders (3rd person) | X | — | — |
 | Easy controls on or off | — | — | "Easy controls" button, bottom left |
@@ -158,7 +160,7 @@ The one difference is the Quality setting, which only Bonk Royale has.
 
 **Easy controls** (for younger players on a laptop; the button in the bottom-left corner): up
 and down move, left and right turn, Enter fires, and aiming helps out more. Double-tap up and
-hold it (or hold Shift) to sprint, C slides, and holding G opens a loot box. As a ghost, a tap of Space floats up a little
+hold it (or hold Shift) to sprint, C slides, holding G opens a loot box, and T hides. As a ghost, a tap of Space floats up a little
 and holding it floats down. The mouse isn't used, so it never locks.
 
 **Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
@@ -539,7 +541,7 @@ On prod and beta (unless the server has `VOICE=0`). Voice works in the lobby and
 | Turn voice chat on or off for the lobby (host) | — | — | "🎙️ Voice chat: on/off" at the top of the lobby |
 | Turn your mic on or off | M (not while typing in a text box), in the lobby and in every game | — | Lobby: "🎙️ Mic off / Mic on" at the top. Games: 🎙️ in the top bar, above the game |
 | Push-to-talk on or off (saved on the device) | — | — | "Push-to-talk" checkbox under the lobby code, while voice is on |
-| Talk, in push-to-talk mode (hold) | T (hold; not while typing in a text box), in the lobby and in every game | — | Lobby: "🗣️ Hold to talk" beside the mic button. Games: 🗣️ in the top bar, beside 🎙️ |
+| Talk, in push-to-talk mode (hold) | T (hold; not while typing in a text box), in the lobby and in every game but Bonk Royale and Bonk Royale X | — | Lobby: "🗣️ Hold to talk" beside the mic button. Games: 🗣️ in the top bar, beside 🎙️ |
 | Try voice again with a player it couldn't connect to | — | — | Lobby: "Try again" in the message under the lobby code. Games: "⚠️ name" in the top bar |
 | Mute a player just for you | — | — | Lobby: 🔇 by their name. Games: tap their name in the top bar's talking list (games that show talkers by their own names, like Bubble Zap, leave muting to the lobby) |
 | Mute a player for everyone, or allow their mic again (host) | — | — | "Mute for all" / "Allow mic" by their name in the lobby |
@@ -560,8 +562,8 @@ On prod and beta (unless the server has `VOICE=0`). Voice works in the lobby and
   talk button, and only then does it turn red and read "Mic on". Holding the talk control with
   the mic off turns it on first (asking the browser the first time). Letting go of T counts even
   in a text box, and switching windows lets go too.
-- **T in games:** no game puts anything on T, so T is push-to-talk in every game. A game whose
-  `controls` list T would get no talk key (the talk button still works); a test in
-  `apps/web/test/gameVoice.test.ts` flags it so it's noted here.
+- **T in games:** T is push-to-talk in every game but Bonk Royale and Bonk Royale X, where it turns
+  you into your disguise. A game whose `controls` list T gets no talk key (the 🗣️ talk button in the
+  top bar still works); a test in `apps/web/test/gameVoice.test.ts` flags any other so it's noted here.
 - There's no controller button for voice, and no controller push-to-talk, but the lobby's buttons can be pressed with ✕ (A)
   like any other.

@@ -81,7 +81,8 @@ export function GameStage({ lobby, you, game }: Props) {
   // Voice chat: M is the mic and T is push-to-talk here too, unless the game uses them.
   const voice = useVoice();
   const voiceOn = Boolean(lobby.voice?.on && voice.supported);
-  useMicKey(!controlsUseM(entry?.manifest.controls), !controlsUseT(entry?.manifest.controls));
+  const talkKey = !controlsUseT(entry?.manifest.controls);
+  useMicKey(!controlsUseM(entry?.manifest.controls), talkKey);
   /** The game shows who's talking by their names itself (ctx.voice), so the top bar doesn't. */
   const [gameShowsTalking, setGameShowsTalking] = useState(false);
 
@@ -148,7 +149,7 @@ export function GameStage({ lobby, you, game }: Props) {
         {testTools && <FrameCounterButton shown={counter} onToggle={toggleCounter} />}
         {voiceOn && !gameShowsTalking && <TalkingList lobby={lobby} you={you} />}
         {voiceOn && <GameVoiceTrouble lobby={lobby} />}
-        {voiceOn && <GameMicButton full={waitingForVoice(lobby, you)} />}
+        {voiceOn && <GameMicButton full={waitingForVoice(lobby, you)} talkKey={talkKey} />}
         {entry?.manifest.sound && <MuteButton />}
         {lobby.hostId === you && (
           <button className="button is-small" onClick={() => send({ type: 'endGame' })}>End game</button>
