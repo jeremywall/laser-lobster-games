@@ -3,12 +3,12 @@ import type { ClientGame } from '@lobster/game-sdk';
 import { nestAt, PEOPLE, SHORE_Z, spotAt, SPOTS } from './beach.ts';
 import { createBits } from './bits.ts';
 import { createControls } from './controls.ts';
-import { clockCues, newsCue } from './cues.ts';
+import { clockCues, newsCues } from './cues.ts';
 import { createFolk } from './folk.ts';
 import { createGull, shadowShape } from './gull.ts';
 import type { GullModel } from './gull.ts';
 import { HATS, isHat } from './hats.ts';
-import { angleTo, clamp, STILL, topAt } from './physics.ts';
+import { angleTo, clamp, newBody, STILL, topAt } from './physics.ts';
 import type { Body, Fly } from './physics.ts';
 import { createNest, createScenery, createShadows, HAZE, pileSpot, seaNear } from './scenery.ts';
 import { loadOf, Self } from './self.ts';
@@ -459,7 +459,7 @@ export const game: ClientGame<State, Action> = {
         const pose = poseAt(g.id, when);
         if (!pose) continue;
         poses.set(g.id, pose);
-        others.push({ ...pose, tumble: 0, load: 0, sway: 0 });
+        others.push(Object.assign(newBody(pose, pose.speed), { vy: pose.vy, sit: g.sit }));
       }
       if (mine && playing) {
         if (!self) self = new Self(mine);

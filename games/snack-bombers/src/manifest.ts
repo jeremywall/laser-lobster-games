@@ -14,6 +14,7 @@ export const manifest: GameManifest = {
   added: '2026-12-23',
   minPlayers: 1,
   maxPlayers: 8,
+  bots: true,
   sound: true,
   // New: only on the beta site until it's been played.
   testOnly: true,

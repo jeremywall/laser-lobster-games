@@ -56,7 +56,60 @@ export function createSounds(audio: GameAudio) {
       tone({ wave: 'triangle', from: 620, to: 140, at: 0.1, lasts: 0.7, volume: 0.24 });
     },
     bumpFar: () => squawk(1, 0.04, 1.2),
-    drop: () => tone({ from: 900, to: 260, lasts: 0.4, volume: 0.2 }),
+    drop: () => tone({ from: 1500, to: 420, lasts: 0.55, volume: 0.16 }),
+    'splat-fries'() {
+      noise(2600, 900, 0.22, 0.28);
+      for (let i = 0; i < 6; i++) tone({ wave: 'triangle', from: 700 + Math.random() * 900, to: 400, at: i * 0.045, lasts: 0.04, volume: 0.14 });
+    },
+    'splat-hotdog'() {
+      tone({ from: 180, to: 520, lasts: 0.18, volume: 0.3 });
+      noise(700, 300, 0.09, 0.25);
+    },
+    'splat-icecream'() {
+      noise(900, 160, 0.28, 0.45);
+      tone({ from: 420, to: 110, lasts: 0.22, volume: 0.22 });
+    },
+    'splat-soda'() {
+      tone({ wave: 'square', from: 900, to: 500, lasts: 0.05, volume: 0.12 });
+      noise(3800, 2400, 0.6, 0.3);
+    },
+    'splat-watermelon'() {
+      tone({ wave: 'triangle', from: 210, to: 55, lasts: 0.4, volume: 0.5 });
+      noise(600, 120, 0.3, 0.5);
+      tone({ from: 740, to: 700, at: 0.03, lasts: 0.35, volume: 0.12 });
+    },
+    'splat-pizza'() {
+      noise(1300, 300, 0.16, 0.4);
+      for (const at of [0, 0.09, 0.18]) tone({ from: 700, to: 950, at, lasts: 0.07, volume: 0.1 });
+    },
+    splatFar: () => noise(700, 200, 0.14, 0.05),
+    point: () => tune([1175, 1568], 0.07, 0.24),
+    alarm() {
+      squawk(5, 0.17, 1.3);
+      tune([880, 660, 880, 660], 0.12, 0.2);
+    },
+    robbing: () => tune([220, 262, 220, 294], 0.16, 0.16),
+    robbed() {
+      squawk(2, 0.16, 0.8);
+      tune([523, 440, 349], 0.13, 0.26);
+    },
+    saved: () => tune([523, 659, 784], 0.08, 0.24),
+    glint: () => tune([1760, 2349, 2794], 0.06, 0.2),
+    squirt: () => noise(2600, 1500, 0.5, 0.2),
+    soak() {
+      noise(1700, 400, 0.45, 0.45);
+      squawk(1, 0.14, 0.75);
+    },
+    woof() {
+      noise(700, 350, 0.09, 0.2);
+      for (const at of [0, 0.17]) tone({ wave: 'sawtooth', from: 330, to: 170, at, lasts: 0.1, volume: 0.22 });
+    },
+    bite() {
+      noise(1500, 500, 0.08, 0.35);
+      squawk(2, 0.15, 1.3);
+    },
+    swing: () => noise(500, 1600, 0.2, 0.3),
+    swat: () => noise(1900, 300, 0.12, 0.5),
     hat() {
       noise(1200, 500, 0.08, 0.22);
       tone({ wave: 'triangle', from: 520, to: 780, lasts: 0.12, volume: 0.22 });

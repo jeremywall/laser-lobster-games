@@ -79,6 +79,29 @@ test('so is being bumped', () => {
   assert.ok(last < 1.5, `${last} apart`);
 });
 
+test('so are being soaked, sticky and spun round', () => {
+  let done = false;
+  const { self, last, g } = together(5, 2, (t) => ({ ...go, flap: t > 0.5 && t < 4 }), (match) => put(match, 'a', -9, 9, -35), (match, t) => {
+    if (t < 0.7 || done) return;
+    done = true;
+    Object.assign(match.gull('a')!, { tumble: 1, spin: 1, sticky: 2, soak: 2 });
+  });
+  assert.ok(done && g.soak === 0 && g.sticky === 0);
+  assert.ok(Math.abs(self.body.sticky) < 0.2 && self.body.soak === 0);
+  assert.ok(last < 1.5, `${last} apart`);
+});
+
+test('so is landing in a nest, and flapping off it feels instant', () => {
+  let offAt = 0;
+  const { self, last, g } = together(3, 3, (t) => ({ ...STILL, flap: t > 1.2 }), (match) => {
+    const nest = nestAt(match.gull('b')!.nest);
+    match.gull('b')!.haul = [{ kind: PIZZA, points: 5 }];
+    put(match, 'a', nest.x, nest.y + 1, nest.z + 6, { yaw: Math.PI });
+  }, (match) => { if (!offAt && match.news.some((h) => h.what === 'saved')) offAt = 1; });
+  assert.ok(offAt === 1 && g.sit === -1 && self.body.sit === -1);
+  assert.ok(last < 1.5, `${last} apart`);
+});
+
 test('being put somewhere else is taken as it is', () => {
   const match = playing(['a']);
   const self = new Self(match.view().gulls[0]!);

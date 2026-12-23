@@ -16,6 +16,14 @@ export interface GullView {
   /** Seconds until someone can bump them again. */
   safe: number;
   sway: number;
+  /** Seconds left of being soaked (no flapping) and sticky (slow). */
+  soak: number;
+  sticky: number;
+  /** 1 if they're spinning round while they tumble. */
+  spin: number;
+  /** The nest they're sitting in, robbing it, or -1, and how many seconds they've sat there. */
+  sit: number;
+  rob: number;
   /** The snack they're carrying, or -1. */
   held: SnackKind | -1;
   /** 1 while they're flapping, and -1 while they're diving. */
@@ -34,20 +42,50 @@ export interface GullView {
 /** A snack: its id, what it is, and which of SPOTS it's at, or -1 and where it is if it's been dropped. */
 export type SnackView = [id: number, kind: SnackKind, spot: number] | [id: number, kind: SnackKind, spot: -1, x: number, y: number, z: number, left: number];
 
+/** A snack bomb on its way down. */
+export type BombView = [id: number, kind: SnackKind, x: number, y: number, z: number];
+/** A sticky patch of ice cream. */
+export type PatchView = [id: number, x: number, y: number, z: number, left: number];
+
+/** Whoever on the beach fights back. */
+export interface TroubleView {
+  /** Who the kid's aiming the water gun at, or '', and the seconds until it squirts. */
+  kid: { aim: string; yaw: number; left: number };
+  /** The front of the squirt. */
+  water: [x: number, y: number, z: number] | null;
+  dog: { x: number; y: number; z: number; yaw: number; mode: 'trot' | 'crouch' | 'leap' | 'rest' };
+  granny: { mode: 'watch' | 'lift' | 'doze'; yaw: number };
+}
+
 /** Something that just happened. Each is sent for a couple of seconds, so none is missed. */
 export interface Happening {
   n: number;
   /** When, in the same milliseconds as `State.at`. */
   at: number;
-  what: 'steal' | 'catch' | 'home' | 'bump' | 'drop';
-  /** Whoever did it. For a drop, whoever let go. */
+  what:
+    | 'steal' | 'catch' | 'home' | 'bump'
+    /** A snack bomb let go, landing or hitting something, and hitting a gull. */
+    | 'drop' | 'splat' | 'bonk'
+    /** Someone's landed in a nest, got away with its best snack, or been stopped. */
+    | 'rob' | 'robbed' | 'saved'
+    /** The kid aims, squirts and gets someone. */
+    | 'aim' | 'squirt' | 'soak'
+    /** The dog leaps, and gets someone. Granny swings, and gets someone. */
+    | 'woof' | 'bite' | 'swing' | 'swat';
+  /** Whoever did it, or '' if it wasn't a gull. For a drop, whoever let go. */
   who: string;
-  /** The snack, or -1 if there wasn't one. */
+  /** The snack, or -1 if there wasn't one: the one stolen or dropped, or for anyone who's hit, the one they lost. */
   kind: SnackKind | -1;
-  /** For `steal`, the person who was robbed: an index into PEOPLE. For `home`, the points. */
+  /** For `steal`, the person who was robbed: an index into PEOPLE. For `home` and `splat`, the points, and for `robbed` the points lost. */
   num?: number;
-  /** For `bump`, who was hit. */
+  /** Whoever it was done to: hit, aimed at or robbed. */
   whom?: string;
+  /** For `bonk`, what it was that hit them. */
+  bomb?: SnackKind;
+  /** For `splat`: where, and which PEOPLE and UMBRELLAS got it. */
+  at3?: [x: number, y: number, z: number];
+  people?: number[];
+  umbrella?: number;
 }
 
 /** How everybody did, the most points first. */
@@ -69,6 +107,9 @@ export interface State {
   time: number;
   gulls: GullView[];
   snacks: SnackView[];
+  bombs: BombView[];
+  patches: PatchView[];
+  trouble: TroubleView;
   news: Happening[];
   /** Between rounds, and at the end. */
   results: Result[] | null;
@@ -76,7 +117,7 @@ export interface State {
 
 export type Action =
   | { fly: [steer: number, push: number, flap: 0 | 1, dive: 0 | 1]; n: number }
-  /** Let go of your snack. */
+  /** Let go of your snack, so it falls on somebody. */
   | { press: 'drop' }
   /** Which hat to wear, before the first round. */
   | { hat: number };

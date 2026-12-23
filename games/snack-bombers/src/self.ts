@@ -11,21 +11,27 @@ import { SNACKS } from './snacks.ts';
 /** Further out than this means something happened that we couldn't know about, like bouncing off somebody. */
 const BIG_MISS = 5;
 const KEEP_MS = 1500;
+/** The server might still think we're in a nest for this long after we've flapped off it. */
+const LEFT_MS = 250;
 
 export const loadOf = (view: Pick<GullView, 'held'>) => (view.held < 0 ? 0 : SNACKS[view.held]!.weight);
 
 export class Self {
   body: Body;
   private past: (Body & { at: number })[] = [];
+  /** When we last flapped off a nest, by our own clock. */
+  private left = -Infinity;
 
   constructor(view: GullView) {
-    const { x, y, z, yaw, speed, vy, tumble, sway } = view;
-    this.body = { x, y, z, yaw, speed, vy, tumble, sway, load: loadOf(view) };
+    const { x, y, z, yaw, speed, vy, tumble, sway, soak, sticky, spin, sit } = view;
+    this.body = { x, y, z, yaw, speed, vy, tumble, sway, soak, sticky, spin, sit, load: loadOf(view) };
   }
 
   /** `others` are the other gulls where they're drawn, so yours slides off them straight away. */
   step(fly: Fly, dt: number, now: number, others: Body[] = []): void {
+    const sat = this.body.sit;
     stepGull(this.body, fly, dt);
+    if (sat >= 0 && this.body.sit < 0) this.left = now;
     // The server does this once a tick, so do the same amount over the same time.
     if (dt > 0) for (const o of others) brush(this.body, o, true);
     this.past.push({ ...this.body, at: now });
@@ -37,10 +43,12 @@ export class Self {
     const i = this.past.findIndex((p) => p.at >= then);
     const was = this.past[i];
     if (!was || i === 0) return;
+    if (view.sit >= 0 && was.sit < 0 && then - this.left < LEFT_MS) return;
     const load = loadOf(view);
     const missed = Math.hypot(view.x - was.x, view.y - was.y, view.z - was.z);
-    // Being bumped only comes from the server, and so does bouncing off somebody.
-    const share = missed > BIG_MISS || (view.tumble > 0) !== (was.tumble > 0) || Math.abs(view.vy - was.vy) > 12 ? 1 : 0.2;
+    // Being bumped only comes from the server, and so does bouncing off somebody, and landing in a nest.
+    const landed = (view.sit >= 0) !== (was.sit >= 0);
+    const share = missed > BIG_MISS || landed || (view.tumble > 0) !== (was.tumble > 0) || Math.abs(view.vy - was.vy) > 12 ? 1 : 0.2;
     const fix = {
       x: (view.x - was.x) * share, y: (view.y - was.y) * share, z: (view.z - was.z) * share, yaw: angleTo(was.yaw, view.yaw) * share,
       speed: (view.speed - was.speed) * share, vy: (view.vy - was.vy) * share, sway: angleTo(was.sway, view.sway) * share,
@@ -54,7 +62,14 @@ export class Self {
       spot.vy += fix.vy;
       spot.sway += fix.sway;
       spot.load = load;
-      spot.tumble = Math.max(0, view.tumble - (spot.at - was.at) / 1000);
+      const since = (spot.at - was.at) / 1000;
+      spot.tumble = Math.max(0, view.tumble - since);
+      spot.soak = Math.max(0, view.soak - since);
+      // This one waits for the tumbling to be over.
+      spot.sticky = Math.max(0, view.sticky - Math.max(0, since - view.tumble));
+      spot.spin = view.spin;
+      // We might have flapped off since then, which we know before the server does.
+      if (landed) spot.sit = view.sit;
     }
   }
 }

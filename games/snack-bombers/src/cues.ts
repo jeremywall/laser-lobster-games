@@ -1,9 +1,11 @@
 import type { Happening, State } from './shared.ts';
-import { isBig } from './snacks.ts';
+import { isBig, SNACKS } from './snacks.ts';
+import type { SnackId } from './snacks.ts';
 import { isRush, winners } from './words.ts';
 
 /** Something worth making a noise about. */
-export type Cue = 'tick' | 'go' | 'rush' | 'whistle' | 'steal' | 'stealFar' | 'home' | 'homeBig' | 'homeFar' | 'bump' | 'ouch' | 'bumpFar' | 'drop' | 'hat' | 'win' | 'lose';
+export type Cue = 'tick' | 'go' | 'rush' | 'whistle' | 'steal' | 'stealFar' | 'home' | 'homeBig' | 'homeFar' | 'bump' | 'ouch' | 'bumpFar' | 'drop' | 'hat' | 'win' | 'lose'
+  | `splat-${SnackId}` | 'splatFar' | 'point' | 'alarm' | 'robbing' | 'robbed' | 'saved' | 'glint' | 'squirt' | 'soak' | 'woof' | 'bite' | 'swing' | 'swat';
 
 /** Compares two updates and works out what the clock just did. */
 export function clockCues(before: State, after: State, me: string): Cue[] {
@@ -18,12 +20,24 @@ export function clockCues(before: State, after: State, me: string): Cue[] {
   return cues;
 }
 
-/** The noise something that happened makes: louder if it's about you. */
-export function newsCue(h: Happening, me: string): Cue | null {
+/** The noises something that happened makes: louder if it's about you. `near` is whether you're close enough to hear the beach. */
+export function newsCues(h: Happening, me: string, near: boolean): Cue[] {
+  const mine = h.who === me;
+  const atMe = h.whom === me;
   switch (h.what) {
-    case 'steal': case 'catch': return h.who === me ? 'steal' : 'stealFar';
-    case 'home': return h.who !== me ? 'homeFar' : isBig(h.kind) ? 'homeBig' : 'home';
-    case 'bump': return h.whom === me ? 'ouch' : h.who === me ? 'bump' : 'bumpFar';
-    case 'drop': return h.who === me ? 'drop' : null;
+    case 'steal': case 'catch': return [mine ? 'steal' : 'stealFar'];
+    case 'home': return [!mine ? 'homeFar' : isBig(h.kind) ? 'homeBig' : 'home'];
+    case 'bump': return [atMe ? 'ouch' : mine ? 'bump' : 'bumpFar'];
+    case 'drop': return mine ? ['drop'] : [];
+    case 'splat': return mine || near ? [`splat-${SNACKS[h.kind]!.id}`, ...(mine && h.num ? ['point' as const] : [])] : ['splatFar'];
+    case 'bonk': return [atMe ? 'ouch' : mine ? 'bump' : 'bumpFar'];
+    case 'rob': return atMe ? ['alarm'] : mine ? ['robbing'] : [];
+    case 'robbed': return atMe ? ['robbed'] : mine ? ['steal'] : [];
+    case 'saved': return atMe ? ['saved'] : [];
+    case 'aim': return atMe ? ['glint'] : [];
+    case 'soak': return atMe ? ['soak'] : [];
+    case 'bite': return atMe ? ['bite'] : [];
+    case 'swat': return atMe ? ['swat', 'ouch'] : [];
+    case 'squirt': case 'woof': case 'swing': return near ? [h.what] : [];
   }
 }

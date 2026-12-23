@@ -1,4 +1,5 @@
 import { SNACKS } from './snacks.ts';
+import type { SnackId } from './snacks.ts';
 import type { Controls } from './controls.ts';
 import type { GullView, Happening, State } from './shared.ts';
 import { RUSH_SECONDS } from './tuning.ts';
@@ -23,18 +24,51 @@ export const clockText = (state: State) => {
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
 };
 
+/** A snack with "a" in front, if it needs one. */
+const some = (kind: number) => {
+  const { id, name } = SNACKS[kind]!;
+  return id === 'fries' ? name : id === 'icecream' ? `an ${name}` : `a ${name}`;
+};
+const themOrIt = (kind: number) => (SNACKS[kind]!.id === 'fries' ? 'them' : 'it');
+
 /** A note about something that happened to you, or that you did, or null if it was nothing to do with you. */
 export function noteFor(h: Happening, me: string, nameOf: (id: string) => string): string | null {
   const snack = h.kind >= 0 ? SNACKS[h.kind]! : null;
-  if (h.what === 'bump') {
-    if (h.who === me) return `💥 You bumped ${nameOf(h.whom!)}!${snack ? ` Grab the ${snack.name}!` : ''}`;
-    if (h.whom === me) return `💥 ${nameOf(h.who)} bumped you!${snack ? ` There goes your ${snack.name}!` : ''}`;
+  const mine = h.who === me;
+  if (!mine && h.whom !== me) return null;
+  const whom = () => nameOf(h.whom!);
+  const grab = snack ? ` Grab the ${snack.name}!` : '';
+  const gone = snack ? ` There ${snack.id === 'fries' ? 'go' : 'goes'} your ${snack.name}!` : '';
+  switch (h.what) {
+    case 'steal': case 'catch': return `${snack!.icon} You’ve got ${some(h.kind)}! Take ${themOrIt(h.kind)} home, or drop ${themOrIt(h.kind)} on somebody`;
+    case 'home': return `${snack!.icon} ${plural(h.num ?? 0, 'point')}!`;
+    case 'bump': return mine ? `💥 You bumped ${whom()}!${grab}` : `💥 ${nameOf(h.who)} bumped you!${gone}`;
+    case 'splat': return h.num ? `🎯 Splat! ${h.num > 1 ? `${h.num} in one go! ` : ''}${plural(h.num, 'point')}!` : null;
+    case 'bonk': return mine ? `${SNACKS[h.bomb!]!.icon} You got ${whom()} with ${some(h.bomb!)}!${grab}` : `${SNACKS[h.bomb!]!.icon} ${nameOf(h.who)} got you with ${some(h.bomb!)}!${gone}`;
+    case 'rob': return mine ? `🪺 Robbing ${whom()}’s nest… sit tight!` : `🚨 ${nameOf(h.who)} is robbing your nest!`;
+    case 'robbed': return mine ? `${snack!.icon} You took ${whom()}’s ${snack!.name}! Get ${themOrIt(h.kind)} home` : `🚨 ${nameOf(h.who)} took your ${snack!.name}! You lose ${plural(h.num ?? 0, 'point')}`;
+    case 'saved': return mine ? `🪺 You got nothing from ${whom()}’s nest` : '😅 Phew! Your nest is safe';
+    case 'aim': return '✨ The water gun kid is aiming at you. Turn!';
+    case 'soak': return '💦 Soaked! You can’t flap for 2 seconds';
+    case 'bite': return snack ? `🐶 The dog made you drop your ${snack.name}!` : '🐶 Woof! That was close';
+    case 'swat': return `☂️ Granny swatted you!${gone}`;
+    default: return null;
   }
-  if (h.who !== me || !snack) return null;
-  if (h.what === 'steal' || h.what === 'catch') return `${snack.icon} You’ve got ${snack.id === 'fries' ? '' : snack.id === 'icecream' ? 'an ' : 'a '}${snack.name}! Take ${snack.id === 'fries' ? 'them' : 'it'} home to your nest`;
-  if (h.what === 'home') return `${snack.icon} ${plural(h.num ?? 0, 'point')}!`;
-  return null;
 }
+
+const SPLAT_SHOUTS: Record<SnackId, readonly string[]> = {
+  fries: ['It’s raining fries!', 'Fries in my hair!', 'Needs salt!'],
+  hotdog: ['Is that mustard?!', 'Boing!', 'Hot dog attack!'],
+  icecream: ['Brrr!', 'Down my neck!', 'It’s so cold!'],
+  soda: ['I’m all fizzy!', 'So dizzy!', 'Wheee!'],
+  watermelon: ['BONK!', 'My poor head!', 'Pips everywhere!'],
+  pizza: ['A flying pizza?!', 'Extra cheese!', 'I ordered olives!'],
+};
+/** What somebody shouts when a snack lands on them. `who` is which of PEOPLE. */
+export const splatShout = (h: Happening, who: number) => {
+  const shouts = SPLAT_SHOUTS[SNACKS[h.kind]!.id];
+  return shouts[(h.n + who) % shouts.length]!;
+};
 
 /** What somebody shouts when they've been robbed. */
 export function shoutFor(h: Happening): string {
@@ -44,9 +78,9 @@ export function shoutFor(h: Happening): string {
 
 /** How to play, for whatever you're playing with. */
 export function helpText(using: Controls['using']): string {
-  if (using === 'pad') return 'Left stick turns · ✕ (A) flaps up · R2 (RT) dives · □ (X) drops';
-  if (using === 'touch') return 'Drag on the left to turn · Hold Flap to go up · Hold Dive to swoop';
-  return 'A and D turn · Space flaps up · Shift dives · F drops';
+  if (using === 'pad') return 'Left stick turns · ✕ (A) flaps up · R2 (RT) dives · □ (X) drops your snack';
+  if (using === 'touch') return 'Drag on the left to turn · Hold Flap to go up · Hold Dive to swoop · Tap your snack to drop it';
+  return 'A and D turn · Space flaps up · Shift dives · F drops your snack';
 }
 
 /** The snacks and what they're worth, on one line. */

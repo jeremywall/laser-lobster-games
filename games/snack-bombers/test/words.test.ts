@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clockCues, newsCue } from '../src/cues.ts';
+import { clockCues, newsCues } from '../src/cues.ts';
 import { Match } from '../src/match.ts';
 import type { State } from '../src/shared.ts';
-import { FRIES, ICE_CREAM, PIZZA } from '../src/snacks.ts';
-import { bannerText, boardTitle, clockText, noteFor, pricesText, shoutFor } from '../src/words.ts';
+import { FRIES, ICE_CREAM, PIZZA, SNACKS, SODA } from '../src/snacks.ts';
+import { bannerText, boardTitle, clockText, noteFor, pricesText, shoutFor, splatShout } from '../src/words.ts';
 
 const state = (more: Partial<State> = {}): State => ({ ...new Match(['a', 'b', 'c'], 3).view(), ...more });
 const nameOf = (id: string) => ({ a: 'Ann', b: 'Bo', c: 'Cy' })[id] ?? '?';
@@ -30,6 +30,25 @@ test('notes are only about you', () => {
   assert.match(note({ ...happened, what: 'bump', who: 'a', whom: 'b', kind: -1 })!, /You bumped Bo!$/);
   for (const what of ['steal', 'catch', 'home', 'drop'] as const) assert.equal(note({ ...happened, what, who: 'b', kind: FRIES, num: 1 }), null);
   assert.equal(note({ ...happened, what: 'bump', who: 'b', whom: 'c', kind: FRIES }), null);
+});
+
+test('notes about bombs, robbers and whoever fights back', () => {
+  const note = (h: Omit<Parameters<typeof noteFor>[0], 'n' | 'at'>) => noteFor({ ...happened, ...h }, 'a', nameOf);
+  assert.match(note({ what: 'splat', who: 'a', kind: SODA, num: 1 })!, /Splat! 1 point!/);
+  assert.match(note({ what: 'splat', who: 'a', kind: SODA, num: 3 })!, /3 in one go! 3 points!/);
+  assert.equal(note({ what: 'splat', who: 'a', kind: SODA, num: 0 }), null);
+  assert.match(note({ what: 'bonk', who: 'a', whom: 'b', bomb: ICE_CREAM, kind: PIZZA })!, /You got Bo with an ice cream! Grab the pizza!/);
+  assert.match(note({ what: 'bonk', who: 'b', whom: 'a', bomb: FRIES, kind: FRIES })!, /Bo got you with fries! There go your fries!/);
+  assert.match(note({ what: 'rob', who: 'b', whom: 'a', kind: -1 })!, /Bo is robbing your nest!/);
+  assert.match(note({ what: 'robbed', who: 'b', whom: 'a', kind: PIZZA, num: 5 })!, /Bo took your pizza! You lose 5 points/);
+  assert.match(note({ what: 'robbed', who: 'a', whom: 'b', kind: PIZZA, num: 5 })!, /You took Bo’s pizza! Get it home/);
+  assert.match(note({ what: 'saved', who: 'b', whom: 'a', kind: -1 })!, /safe/);
+  assert.match(note({ what: 'aim', who: '', whom: 'a', kind: -1 })!, /Turn!/);
+  assert.match(note({ what: 'soak', who: '', whom: 'a', kind: -1 })!, /can’t flap/);
+  assert.match(note({ what: 'bite', who: '', whom: 'a', kind: SODA })!, /dog made you drop your soda/);
+  assert.match(note({ what: 'swat', who: '', whom: 'a', kind: PIZZA })!, /Granny swatted you! There goes your pizza!/);
+  for (const what of ['aim', 'soak', 'bite', 'swat', 'squirt', 'woof', 'swing'] as const) assert.equal(note({ what, who: '', whom: 'b', kind: -1 }), null);
+  for (const kind of SNACKS.keys()) assert.ok(new Set([0, 1, 2].map((who) => splatShout({ ...happened, what: 'splat', who: 'a', kind }, who))).size === 3);
 });
 
 test('people shout different things, and the prices are all there', () => {
@@ -65,9 +84,17 @@ test('noises for the clock, once each', () => {
 });
 
 test('what happens to you is louder than what happens to other people', () => {
-  assert.equal(newsCue({ ...happened, what: 'steal', who: 'a', kind: FRIES }, 'a'), 'steal');
-  assert.equal(newsCue({ ...happened, what: 'steal', who: 'b', kind: FRIES }, 'a'), 'stealFar');
-  assert.equal(newsCue({ ...happened, what: 'home', who: 'a', kind: PIZZA }, 'a'), 'homeBig');
-  assert.equal(newsCue({ ...happened, what: 'bump', who: 'b', whom: 'a', kind: -1 }, 'a'), 'ouch');
-  assert.equal(newsCue({ ...happened, what: 'drop', who: 'b', kind: FRIES }, 'a'), null);
+  const cues = (h: Omit<Parameters<typeof newsCues>[0], 'n' | 'at'>, near = false) => newsCues({ ...happened, ...h }, 'a', near);
+  assert.deepEqual(cues({ what: 'steal', who: 'a', kind: FRIES }), ['steal']);
+  assert.deepEqual(cues({ what: 'steal', who: 'b', kind: FRIES }), ['stealFar']);
+  assert.deepEqual(cues({ what: 'home', who: 'a', kind: PIZZA }), ['homeBig']);
+  assert.deepEqual(cues({ what: 'bump', who: 'b', whom: 'a', kind: -1 }), ['ouch']);
+  assert.deepEqual(cues({ what: 'drop', who: 'b', kind: FRIES }), []);
+  assert.deepEqual(cues({ what: 'splat', who: 'a', kind: SODA, num: 1 }), ['splat-soda', 'point']);
+  assert.deepEqual(cues({ what: 'splat', who: 'b', kind: SODA, num: 1 }), ['splatFar']);
+  assert.deepEqual(cues({ what: 'rob', who: 'b', whom: 'a', kind: -1 }), ['alarm']);
+  assert.deepEqual(cues({ what: 'aim', who: '', whom: 'a', kind: -1 }), ['glint']);
+  assert.deepEqual(cues({ what: 'aim', who: '', whom: 'b', kind: -1 }, true), []);
+  assert.deepEqual(cues({ what: 'woof', who: '', kind: -1 }, true), ['woof']);
+  assert.deepEqual(cues({ what: 'woof', who: '', kind: -1 }), []);
 });

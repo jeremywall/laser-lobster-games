@@ -28,7 +28,8 @@ export interface Umbrella { x: number; z: number }
 export const CANOPY = { radius: 2.6, low: 3.3, high: 4.4 } as const;
 
 export type Age = 'tot' | 'kid' | 'teen' | 'grown' | 'old';
-export type Stance = 'stand' | 'walk' | 'lie' | 'sit' | 'dig' | 'swim' | 'serve';
+/** `squirt` is the kid with the water gun, and `guard` is granny. */
+export type Stance = 'stand' | 'walk' | 'lie' | 'sit' | 'dig' | 'swim' | 'serve' | 'squirt' | 'guard';
 /** How big each age is, next to a grown-up. */
 export const SIZES: Readonly<Record<Age, number>> = { tot: 0.52, kid: 0.7, teen: 0.88, grown: 1, old: 0.94 };
 
@@ -81,6 +82,8 @@ export const TOWELS: readonly Towel[] = ([
   return towel;
 });
 
+/** The best picnic, which granny guards: an index into TABLES. It always has the biggest things there are. */
+export const BEST_TABLE = 2;
 /** Picnic tables, at the back, where the big things are. */
 export const TABLES: readonly Table[] = ([
   [-52, -30, 0.1], [-32, -32, -0.1], [8, -31, 0.05], [28, -33, -0.1], [51, -30, 0.12],
@@ -89,8 +92,8 @@ export const TABLES: readonly Table[] = ([
   const sat = PEOPLE.length;
   PEOPLE.push({ ...beside(table, -1.1, -1.55), yaw, age: 'grown', stance: 'sit' }, { ...beside(table, 1.1, 1.55), yaw: yaw + Math.PI, age: (['kid', 'old', 'teen', 'kid', 'old'] as const)[i]!, stance: 'sit' });
   SPOTS.push(
-    { owner: sat, held: false, ...beside(table, -1.2, 0.1), y: 1.5, kinds: [PIZZA, PIZZA, HOT_DOG, SODA] },
-    { owner: sat + 1, held: false, ...beside(table, 1.2, -0.1), y: 1.5, kinds: [WATERMELON, WATERMELON, HOT_DOG, FRIES] },
+    { owner: sat, held: false, ...beside(table, -1.2, 0.1), y: 1.5, kinds: i === BEST_TABLE ? [PIZZA] : [PIZZA, PIZZA, HOT_DOG, SODA] },
+    { owner: sat + 1, held: false, ...beside(table, 1.2, -0.1), y: 1.5, kinds: i === BEST_TABLE ? [WATERMELON] : [WATERMELON, WATERMELON, HOT_DOG, FRIES] },
   );
   return table;
 });
@@ -127,6 +130,19 @@ CASTLES.forEach(({ x, z }, i) => someone({ x: x + 2, z: z - 0.4, yaw: -1.4, age:
 PEOPLE.push({ x: STAND.x, z: STAND.z + 1, yaw: 0, age: 'grown', stance: 'serve' });
 for (const [side, kinds] of [[-3, [PIZZA, HOT_DOG, FRIES]], [3, [WATERMELON, SODA, ICE_CREAM]]] as const) {
   SPOTS.push({ owner: PEOPLE.length - 1, held: false, x: STAND.x + side, y: 2.1, z: STAND.z + STAND.halfZ + 0.5, kinds });
+}
+
+// Whoever fights back. The kid with the water gun covers the way home, and granny sits by the best picnic.
+PEOPLE.push({ x: -9, z: 9, yaw: 0, age: 'kid', stance: 'squirt' });
+export const KID = PEOPLE.length - 1;
+PEOPLE.push({ ...beside(TABLES[BEST_TABLE]!, 3.1, 0), yaw: 0, age: 'old', stance: 'guard' });
+export const GRANNY = PEOPLE.length - 1;
+/** The dog trots up and down here, between the towels and the tables, and never strays far from it. */
+export const DOG_RUNS = { x: 40, z: -18.5, stray: 5 } as const;
+
+/** How high somebody's head is. */
+export function headOf({ age, stance }: Person): number {
+  return stance === 'lie' ? 0.9 : stance === 'swim' ? 1.4 : (stance === 'sit' || stance === 'dig' ? 1.9 : 2.6) * SIZES[age];
 }
 
 const STROLL = 1.7;

@@ -101,7 +101,7 @@ test('taking it to your own nest scores what it is worth, and it goes on the pil
     a.held = kind;
     put(match, 'a', theirs.x, theirs.y + 1, theirs.z);
     match.tick();
-    assert.equal(a.held, kind, 'someone else’s nest does nothing');
+    assert.equal(a.held, kind, 'someone else’s nest is no use');
     put(match, 'a', mine.x, mine.y + 1, mine.z);
     match.tick();
     assert.equal(a.held, null);
@@ -170,18 +170,19 @@ test('it works on someone skimming the sand too', () => {
   assert.ok(b.tumble > 0);
 });
 
-test('a dropped snack falls, anyone can have it, and whoever dropped it has to wait', () => {
+test('a snack that is knocked loose falls, anyone can have it, and whoever had it has to wait', () => {
   const match = playing(['a', 'b']);
   noMore(match);
   match.snacks = [];
   const a = put(match, 'a', -20, 5, -30, { held: WATERMELON });
   put(match, 'b', 60, 15, 40);
-  match.drop('a');
+  match.fright(a);
   assert.equal(a.held, null);
-  assert.deepEqual(whats(match), ['drop']);
+  assert.deepEqual(whats(match), ['bite']);
   const [s] = match.snacks;
   run(match, 1.2);
   near(s!.y, 0.35);
+  a.safe = 0;
   put(match, 'a', s!.x, 1, s!.z, { speed: 0 });
   s!.age = DROPPER_WAIT - 0.2;
   match.tick();
@@ -192,7 +193,7 @@ test('a dropped snack falls, anyone can have it, and whoever dropped it has to w
   assert.equal(match.news.at(-1)!.what, 'catch');
 });
 
-test('a dropped snack lands on the pier or slides off an umbrella, floats, and is gone after a while', () => {
+test('a loose snack lands on the pier or slides off an umbrella, floats, and is gone after a while', () => {
   const match = playing(['a']);
   noMore(match);
   put(match, 'a', 60, 15, 40);

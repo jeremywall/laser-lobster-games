@@ -104,3 +104,72 @@ export const GULL_WIDE = 1.9;
 /** How near your nest you have to get, sideways and up or down. */
 export const NEST_REACH = 3.4;
 export const NEST_TALL = 3.4;
+
+// --- Hits, whoever they're from ---
+/** Soda spins you round while you tumble, this fast (radians a second), so you come out of it facing the wrong way. */
+export const SPIN_RATE = Math.PI * 3;
+/** Ice cream makes you this much slower, and climb this much slower, and it lasts this long after you're out of it. */
+export const STICKY_SLOW = 0.42;
+export const STICKY_SECONDS = 2;
+/** Soaked by the water gun, you can't flap for this long. */
+export const SOAK_SECONDS = 2;
+
+// --- Snack bombs (how each one falls is in bombs.ts) ---
+/** Points for each person and umbrella you hit. */
+export const SPLAT_POINTS = 1;
+/** An ice cream leaves a sticky patch this wide, for this long. It gets gulls up to this far above it. */
+export const PATCH_REACH = 2.6;
+export const PATCH_HIGH = 2;
+export const PATCH_SECONDS = 7;
+
+// --- Robbing nests ---
+/** You land by yourself when you're this near someone else's nest with nothing in your beak, sideways and up or down. */
+export const LAND_REACH = 2.4;
+export const LAND_HIGH = 2.1;
+/** Sitting there this long gets you their best snack. */
+export const ROB_SECONDS = 1.5;
+/** After that, or being knocked off, you can't rob the same nest for this long. After flapping off, only this long. */
+export const ROB_AGAIN = 10;
+export const ROB_LEFT = 1.5;
+
+// --- The kid with the water gun ---
+/** How near a gull has to be, along the ground, and how low. */
+export const KID_REACH = 20;
+export const KID_HIGH = 15;
+/** The glint: how long the kid aims before squirting, and how long before it the aim stops following you. */
+export const AIM_SECONDS = 1.3;
+export const AIM_LOCK = 0.25;
+/** Between squirts: this long, and up to this much more. */
+export const KID_REST = 3.5;
+export const KID_REST_MORE = 3;
+export const WATER_SPEED = 34;
+export const WATER_SECONDS = 0.75;
+export const WATER_REACH = 1.5;
+
+// --- The dog ---
+/** It runs after gulls lower than this and this near, and leaps from this near. */
+export const DOG_SEES = 13;
+export const DOG_NEAR = 4.6;
+export const DOG_HIGH = 3.4;
+export const DOG_TROT = 3.5;
+export const DOG_RUN = 9;
+/** It crouches, leaps this far at most and this high, and then has a rest. */
+export const DOG_CROUCH = 0.3;
+export const DOG_LEAP = 0.65;
+export const DOG_LEAP_SPEED = 14;
+export const DOG_LEAP_HIGH = 2.6;
+export const DOG_REST = 3;
+export const DOG_BITE = 1.5;
+
+// --- Granny ---
+/** She lifts her umbrella when a gull's this near and this low, and swings it this much later at everyone this near. */
+export const GRANNY_SEES = 6;
+export const GRANNY_REACH = 5;
+export const GRANNY_HIGH = 4.6;
+export const GRANNY_LIFT = 0.35;
+export const GRANNY_REST = 1.2;
+/** She's awake this long, and up to this much more, and then dozes this long, and up to this much more. */
+export const GRANNY_AWAKE = 10;
+export const GRANNY_AWAKE_MORE = 6;
+export const GRANNY_DOZE = 5;
+export const GRANNY_DOZE_MORE = 2.5;
