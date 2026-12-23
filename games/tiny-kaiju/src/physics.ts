@@ -1,6 +1,7 @@
+import type { Going } from './shared.ts';
 import type { Building } from './town.ts';
 import { groundAt } from './town.ts';
-import { AIR_GRIP, DOWN_STOP, GRAVITY, GRIP, HOP_SPEED, STEP_UP, STOP, WALK_SPEED } from './tuning.ts';
+import { AIR_GRIP, DOWN_STOP, GRAVITY, GRIP, HOP_SPEED, ROLL_SPEED, ROLL_TURN, SLIP_STOP, STEP_UP, STOP, WALK_SPEED } from './tuning.ts';
 
 /**
  * How monsters move. The browser runs the same code for your own, so it answers the controls straight away
@@ -29,15 +30,23 @@ export function hop(b: Body): void {
 }
 
 /**
- * `dx` and `dz` say which way to go, and are never longer than 1 together. Someone who's `down` skids along instead. Returns
- * how fast they walked or fell into the side of something: 0 if they didn't.
+ * `dx` and `dz` say which way to go, and are never longer than 1 together. `going` is how (see shared.ts): someone who's
+ * down skids along instead, and a ball always rolls the way it faces, so pushing only steers it. Returns how fast they walked or fell into the side of something: 0 if they didn't.
  */
-export function step(b: Body, dx: number, dz: number, dt: number, down: boolean, town: readonly Building[]): number {
+export function step(b: Body, dx: number, dz: number, dt: number, going: Going, town: readonly Building[]): number {
   const grounded = onGround(b, town);
-  if (down) dx = dz = 0;
-  const pushing = dx !== 0 || dz !== 0;
-  if (pushing) b.yaw += angleTo(b.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-16 * dt));
-  const rate = (down ? DOWN_STOP : pushing ? GRIP : STOP) * (grounded || down ? 1 : AIR_GRIP);
+  const down = going === 'down';
+  if (down || going === 'still') dx = dz = 0;
+  let pushing = dx !== 0 || dz !== 0;
+  if (going === 'roll') {
+    const most = ROLL_TURN * dt;
+    if (pushing) b.yaw += clamp(angleTo(b.yaw, Math.atan2(dx, dz)), -most, most);
+    [dx, dz] = [(Math.sin(b.yaw) * ROLL_SPEED) / WALK_SPEED, (Math.cos(b.yaw) * ROLL_SPEED) / WALK_SPEED];
+    pushing = true;
+  } else if (pushing) {
+    b.yaw += angleTo(b.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-16 * dt));
+  }
+  const rate = (down ? DOWN_STOP : going === 'slip' ? SLIP_STOP : pushing ? GRIP : STOP) * (grounded || down ? 1 : AIR_GRIP);
   const turn = 1 - Math.exp(-rate * dt);
   b.vx += (dx * WALK_SPEED - b.vx) * turn;
   b.vz += (dz * WALK_SPEED - b.vz) * turn;

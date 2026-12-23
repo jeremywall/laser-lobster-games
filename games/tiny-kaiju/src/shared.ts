@@ -1,5 +1,6 @@
 import type { Body } from './physics.ts';
 import type { Change } from './town.ts';
+import { POWERS } from './tuning.ts';
 
 /** Everything the server and the browser must agree on. */
 
@@ -7,10 +8,25 @@ export const TICK_MS = 50;
 
 export type Phase = 'ready' | 'play' | 'scores' | 'over';
 
-/** They only look different, for now. */
-export const MONSTERS = ['lizard', 'crab', 'hamster'] as const;
+/** Each has a power of its own (see powers.ts). */
+export const MONSTERS = ['lizard', 'crab', 'hamster', 'moth', 'frog', 'dino'] as const;
 export type MonsterKind = (typeof MONSTERS)[number];
 export const isMonster = (kind: unknown): kind is MonsterKind => MONSTERS.includes(kind as MonsterKind);
+
+/**
+ * How someone's moving: `still` is planted to the spot for a power, `slip` is being pushed along (they can still do everything), and
+ * `roll` is the hamster in its ball.
+ */
+export type Going = 'walk' | 'still' | 'slip' | 'down' | 'roll';
+/** What a power does to how you move while it lasts. */
+export const GOING_WITH: Record<MonsterKind, Going> = { lizard: 'still', crab: 'walk', hamster: 'roll', moth: 'still', frog: 'still', dino: 'walk' };
+
+/** How long a power lasts, and how long until the next, in seconds. */
+export const lastsFor = (kind: MonsterKind) => POWERS[kind].lasts;
+export const waitFor = (kind: MonsterKind) => POWERS[kind].wait;
+
+/** What a crab throws. */
+export type Throwable = 'car' | 'tree' | 'tank';
 
 /** On the table, fallen off it, or in the toy box. */
 export type Status = 'in' | 'off' | 'box';
@@ -25,12 +41,23 @@ export interface PlayerView extends Body {
   down: boolean;
   /** Can't be knocked over just now. */
   safe: boolean;
+  /** Being pushed along by a gust or a dart. */
+  slip: boolean;
   /** Seconds until they can smash again (0 when ready). */
   wait: number;
+  /** Seconds until they can use their power again (0 when ready), and seconds left of using it now (0 when they aren't). */
+  powerWait: number;
+  busy: number;
+  /** How far the soda, the gust or the tongue has got, in meters, and what the crab's holding. */
+  far: number;
+  holding: Throwable | null;
   /** How many times this game each of these has happened to them, so browsers can tell when it does. */
   smashes: number;
+  powers: number;
   hops: number;
   knocks: number;
+  /** Every time something else sent them flying or sliding: knocked over, or only pushed. */
+  flung: number;
   caught: number;
   falls: number;
   score: number;
@@ -63,6 +90,44 @@ export interface TownView {
   changed: Change[];
 }
 
+/** The model train: `at` is how far round the track its engine is, in meters. */
+export interface TrainView {
+  at: number;
+  /** It's going round. If not, it's stopped for Dad, off the rails, or hasn't set off yet. */
+  running: boolean;
+  /** Where each part of it is, once it's been knocked off the rails: [x, z, yaw], and null for a part that's hit something. */
+  wreck: ([number, number, number] | null)[] | null;
+  /** Off the table until it's put back on the track. */
+  away: boolean;
+  /** How many times it's come off this game. */
+  derails: number;
+}
+
+/** One of the toy army. `yaw` is the way it's going and `aim` the way it's pointing. */
+export interface UnitView {
+  n: number;
+  kind: 'tank' | 'heli';
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  aim: number;
+  /** Coming down by parachute. */
+  landing: boolean;
+  /** About to fire. */
+  aiming: boolean;
+}
+
+/** Something in the air: a foam dart, or whatever a crab threw. */
+export interface FlyingView {
+  n: number;
+  what: 'dart' | Throwable;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
 export interface State {
   phase: Phase;
   /** When this state was due, in milliseconds since the game began. Browsers space states by it. */
@@ -78,14 +143,18 @@ export interface State {
   /** The whole town is flat, so the round's about to end. */
   flat: boolean;
   dad: DadView | null;
+  train: TrainView;
+  army: UnitView[];
+  flying: FlyingView[];
   players: PlayerView[];
   winners: string[];
 }
 
-/** `move` is [x, z] across the table. `smash` is the moment (as `at`) their screen was showing. `have` is the last town change they have. */
+/** `move` is [x, z] across the table. `smash` and `power` are the moment (as `at`) their screen was showing. `have` is the last town change they have. */
 export type Action =
   | { move: [number, number]; n: number }
   | { hop: true }
   | { smash: number }
+  | { power: number }
   | { pick: MonsterKind }
   | { have: number };

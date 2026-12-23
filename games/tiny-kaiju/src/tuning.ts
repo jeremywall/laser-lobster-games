@@ -92,6 +92,99 @@ export const TOPPLE_WIDTH = 0.55;
 /** They hurt whatever they land on as much as this many smashes (more with more players, as buildings get tougher). */
 export const TOPPLE_HITS = 12;
 
+// --- Powers ---
+
+/** How long each monster's power lasts, and the wait from starting it until the next. */
+export const POWERS = {
+  lizard: { lasts: 0.55, wait: 7.5 },
+  crab: { lasts: 0.45, wait: 6 },
+  hamster: { lasts: 1.6, wait: 8.5 },
+  moth: { lasts: 0.55, wait: 7.5 },
+  frog: { lasts: 0.5, wait: 5.5 },
+  dino: { lasts: 0.5, wait: 7 },
+} as const;
+/** Lizard: how far the soda goes, how wide it is either side, how fast it gets there, and how many smashes it's worth to each building. */
+export const SODA_REACH = 6;
+export const SODA_WIDE = 0.45;
+export const SODA_SPEED = 16;
+export const SODA_HITS = 4;
+/** Crab: how near a tank or some trees must be to be what it picks up (or it's a car), how the throw goes, and what it's worth. */
+export const GRAB_REACH = 1.9;
+export const THROW_SPEED = 10;
+export const THROW_LIFT = 1;
+export const THROW_DROP = 5;
+export const THROW_HITS = 7;
+/** Hamster: how fast the ball goes, how quickly it turns (radians a second), and what it does to a building it can't flatten. */
+export const ROLL_SPEED = 7.5;
+export const ROLL_TURN = 4;
+export const ROLL_HITS = 4;
+/** Moth: how far the gust goes, and how fast. It does this share of what it takes to topple a tall one, and this many smashes to the rest. */
+export const GUST_REACH = 5;
+export const GUST_SPEED = 13;
+export const GUST_TALL = 0.4;
+export const GUST_HITS = 1;
+/** Rivals in it are sent this fast, and slide for this long. */
+export const GUST_PUSH = 9;
+export const GUST_SLIP = 0.55;
+/** Frog: how far the tongue goes, how fast, and how thick it is. A tall one can't be pulled apart, so it takes this many smashes instead. */
+export const TONGUE_REACH = 5;
+export const TONGUE_SPEED = 18;
+export const TONGUE_WIDE = 0.35;
+export const TONGUE_HITS = 5;
+/** Dino: how far the spin reaches to a wall and to a rival, and what it's worth to each building. */
+export const SPIN_REACH = 1.7;
+export const SPIN_RIVAL_REACH = 2.2;
+export const SPIN_HITS = 4;
+/** Sliding from a push, they lose speed this quickly. */
+export const SLIP_STOP = 3;
+
+// --- The model train ---
+
+export const TRAIN_SPEED = 5.5;
+/** An engine and three wagons, this far apart. */
+export const TRAIN_PARTS = 4;
+export const TRAIN_GAP = 1.15;
+/** It knocks over anyone this close to the middle of any part of it. */
+export const TRAIN_REACH = 0.8;
+/** A smash this close to it, in front of you, knocks it off the rails. */
+export const DERAIL_REACH = 1.9;
+/** Each part slides in toward the town this fast, slowing down this quickly, for this long at most, and hurts what it hits this much (more with more players). */
+export const WRECK_SPEED = 9;
+export const WRECK_STOP = 1.4;
+export const WRECK_SECONDS = 1;
+export const WRECK_HITS = 5;
+/** It's back on the track this long after coming off. */
+export const TRAIN_BACK = 18;
+
+// --- The toy army ---
+
+/** They come from this round on, this long after "go". */
+export const ARMY_ROUND = 2;
+export const ARMY_AFTER = 7;
+/** This many tanks in the second round, one more in the third, and another with this many players. There's always one helicopter. */
+export const TANKS = 2;
+export const TANKS_CROWD = 5;
+/** Down by parachute, from this high, in this long. */
+export const PARACHUTE_HEIGHT = 7;
+export const PARACHUTE_SECONDS = 2;
+export const TANK_SPEED = 1.5;
+export const HELI_SPEED = 2;
+export const HELI_HEIGHT = 2.4;
+/** They fire at someone within this far, this long after the last time (random each time), after aiming for this long. */
+export const FIRE_REACH = 6;
+export const FIRE_EVERY = [2.6, 4.6] as const;
+export const AIM_SECONDS = 0.75;
+/** How much likelier they are to pick whoever's in the lead than anyone else. */
+export const LEADER_WEIGHT = 1.7;
+/** A dart goes this fast, for this long. Whoever it hits is pushed this fast, and slides for this long. */
+export const DART_SPEED = 9;
+export const DART_SECONDS = 0.9;
+export const DART_PUSH = 5;
+export const DART_SLIP = 0.3;
+/** What one's worth, and how long until another takes its place. */
+export const TOY_POINTS = 1;
+export const ARMY_BACK = 20;
+
 // --- Dad ---
 
 /** How many times he comes each round: one or the other, at random. */

@@ -1,13 +1,17 @@
+import { Army } from './army.ts';
 import { dadAt, planVisits } from './dad.ts';
 import type { Visit } from './dad.ts';
 import { angleTo, BODY_KEYS, hop, nudge, onGround, step } from './physics.ts';
 import type { Body } from './physics.ts';
-import { MONSTERS, TICK_MS } from './shared.ts';
-import type { MonsterKind, Phase, State, Status } from './shared.ts';
+import { flyThrown, rollInto, startPower, usePower } from './powers.ts';
+import type { Doing, Thrown } from './powers.ts';
+import { GOING_WITH, MONSTERS, TICK_MS } from './shared.ts';
+import type { FlyingView, Going, MonsterKind, Phase, State, Status } from './shared.ts';
 import {
   alongFall, BOX_SPOT, changeFor, gapTo, groundAt, HALF_X, HALF_Z, isFlat, isTall, newTown, onTable, sharePoints, startsFor, strengthOf, toughness, underFall,
 } from './town.ts';
 import type { Building } from './town.ts';
+import { Train } from './train.ts';
 import {
   BOX_COST, BOX_SECONDS, BUILDINGS, CLIMB_LIFT, CLIMB_SECONDS, CRASH_HITS, CRASH_SPEED, DOWN_SECONDS, EARLY_PRESS, FIRST_READY_SECONDS, FLAT_SECONDS,
   FLOOR_HEIGHT, GRACE_SECONDS, HEIGHT, INPUT_LASTS, KNOCK_LIFT, KNOCK_SPEED, MAX_REWIND, OFF_DROP, OVER_SECONDS, RADIUS, READY_SECONDS, ROUND_SECONDS, ROUNDS,
@@ -23,7 +27,7 @@ const REWIND_TICKS = Math.round(MAX_REWIND / DT);
 /** What everyone starts a round with. */
 const FRESH = {
   status: 'in' as Status, backAt: 0, move: [0, 0] as [number, number], moveUntil: 0, hopPressed: -Infinity, smashPressed: -Infinity, readyAt: 0,
-  downUntil: 0, safeUntil: 0, freeAt: -Infinity, knockedBy: null, crashed: true, gained: 0,
+  powerPressed: -Infinity, powerReadyAt: 0, doing: null as Doing | null, downUntil: 0, slipUntil: 0, safeUntil: 0, freeAt: -Infinity, knockedBy: null, crashed: true, gained: 0,
 };
 
 export interface Person extends Body {
@@ -39,22 +43,30 @@ export interface Person extends Body {
   /** When they last pressed each button and it hasn't happened yet. */
   hopPressed: number;
   smashPressed: number;
-  /** How many ticks behind the server their screen was when they pressed smash. */
+  powerPressed: number;
+  /** How many ticks behind the server their screen was when they pressed smash or their power. */
   behind: number;
   /** When they can smash again. */
   readyAt: number;
+  /** The same for their power, and what they're doing with it now. */
+  powerReadyAt: number;
+  doing: Doing | null;
   downUntil: number;
+  /** Being pushed along until then. */
+  slipUntil: number;
   safeUntil: number;
   /** When they could last move again after something that wasn't up to them. */
   freeAt: number;
-  /** Who knocked them over, and whether they've already fallen into a building since. */
+  /** Who knocked them over or pushed them, and whether they've already fallen into a building since. */
   knockedBy: string | null;
   crashed: boolean;
   /** Where they were in the last few ticks, newest first, for judging a smash by what the smasher saw. */
   past: { x: number; y: number; z: number }[];
   smashes: number;
+  powers: number;
   hops: number;
   knocks: number;
+  flung: number;
   caught: number;
   falls: number;
   score: number;
@@ -93,13 +105,19 @@ export class Match {
   tough = 1;
   visits: Visit[] = [];
   flat = false;
+  readonly train = new Train();
+  readonly army: Army;
+  /** What crabs have thrown, and how many so far. */
+  thrown: Thrown[] = [];
+  throws = 0;
   private readonly random: () => number;
 
   constructor(ids: string[], random: () => number = Math.random) {
     this.random = random;
+    this.army = new Army(random);
     this.players = ids.map((id, i): Person => ({
       id, seat: i, kind: MONSTERS[i % MONSTERS.length]!, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0,
-      ...FRESH, behind: 0, past: [], smashes: 0, hops: 0, knocks: 0, caught: 0, falls: 0, score: 0, seen: 0, have: 0,
+      ...FRESH, behind: 0, past: [], smashes: 0, powers: 0, hops: 0, knocks: 0, flung: 0, caught: 0, falls: 0, score: 0, seen: 0, have: 0,
     }));
     this.startRound();
   }
@@ -126,7 +144,19 @@ export class Match {
     const p = this.find(id);
     if (!p || this.phase !== 'play') return;
     p.smashPressed = this.now;
-    p.behind = Math.min(REWIND_TICKS, Math.max(0, Math.round((this.madeAt - shownAt) / TICK_MS)));
+    p.behind = this.ticksBack(shownAt);
+  }
+
+  /** The same for their power. */
+  power(id: string, shownAt = this.madeAt): void {
+    const p = this.find(id);
+    if (!p || this.phase !== 'play') return;
+    p.powerPressed = this.now;
+    p.behind = this.ticksBack(shownAt);
+  }
+
+  private ticksBack(shownAt: number): number {
+    return Math.min(REWIND_TICKS, Math.max(0, Math.round((this.madeAt - shownAt) / TICK_MS)));
   }
 
   /** Picks a monster, before the first round only. */
@@ -163,6 +193,25 @@ export class Match {
     return p.safeUntil > this.now + TINY;
   }
 
+  isSlipping(p: Person): boolean {
+    return p.slipUntil > this.now + TINY;
+  }
+
+  /** In its ball, nothing can knock the hamster over. */
+  isRolling(p: Person): boolean {
+    return p.doing?.kind === 'hamster';
+  }
+
+  isLooking(): boolean {
+    return this.dad()?.stage === 'look';
+  }
+
+  private going(p: Person): Going {
+    if (this.isDown(p)) return 'down';
+    if (p.doing && GOING_WITH[p.kind] !== 'walk') return GOING_WITH[p.kind];
+    return this.isSlipping(p) ? 'slip' : 'walk';
+  }
+
   // --- Rounds ---
 
   private startRound(): void {
@@ -173,6 +222,9 @@ export class Match {
     this.tough = toughness(this.players.length);
     this.town = newTown(this.round).map((b) => ({ ...b, rev: 0, helpers: new Map(), by: null }));
     this.visits = planVisits(this.random);
+    this.train.reset();
+    this.army.clear();
+    this.thrown = [];
     const starts = startsFor(this.round, 8);
     for (const p of this.players) {
       const start = starts[(p.seat + this.round - 1) % starts.length]!;
@@ -200,10 +252,13 @@ export class Match {
 
   /** Everybody stops, back on the table if they were off it. */
   private settle(): void {
+    this.thrown = [];
+    this.army.clear();
+    this.train.wreck = null;
     for (const b of this.town) if (b.fall) this.change(b, () => { b.fall = null; });
     for (const p of this.players) {
       if (p.status !== 'in' || !onTable(p.x, p.z)) this.putBack(p);
-      Object.assign(p, { status: 'in', backAt: 0, move: [0, 0], vx: 0, vy: 0, vz: 0, y: groundAt(this.town, p.x, p.z), downUntil: 0, safeUntil: 0 });
+      Object.assign(p, { status: 'in', backAt: 0, move: [0, 0], vx: 0, vy: 0, vz: 0, y: groundAt(this.town, p.x, p.z), downUntil: 0, slipUntil: 0, safeUntil: 0, doing: null });
     }
   }
 
@@ -214,9 +269,16 @@ export class Match {
     if (this.phase === 'play') {
       this.getUp();
       this.look();
+      const looking = this.isLooking();
       this.useSmashes();
+      this.usePowers(looking);
       for (const p of this.players) this.walk(p);
       this.keepApart();
+      flyThrown(this, DT, looking);
+      // Dad still wins: the train stops, and so does the army.
+      this.train.tick(this, DT, looking);
+      if (looking) this.army.freeze(this);
+      else this.army.tick(this, DT);
       this.topple();
       this.comeBack();
       for (const p of this.onTop()) {
@@ -235,6 +297,7 @@ export class Match {
       this.phase = 'play';
       this.startedAt = this.now;
       this.phaseEnds = this.now + ROUND_SECONDS;
+      this.army.start(this);
     } else if (this.phase === 'scores') {
       this.startRound();
     } else {
@@ -258,7 +321,7 @@ export class Match {
   // --- Dad ---
 
   /**
-   * While he's looking, anyone who pushes the stick, hops or smashes is caught. Only what they press counts, not where they end up, so
+   * While he's looking, anyone who pushes the stick, hops, smashes or uses their power is caught. Only what they press counts, not where they end up, so
    * nobody's caught for sliding, falling or being knocked over. The short grace starts when he does, or when they can move again.
    */
   private look(): void {
@@ -267,7 +330,7 @@ export class Match {
     for (const p of this.onTop()) {
       const from = Math.max(this.startedAt + dad.started, p.freeAt) + GRACE_SECONDS;
       if (this.isDown(p) || this.now < from - TINY) continue;
-      if (this.pushing(p) || p.hopPressed >= from - TINY || p.smashPressed >= from - TINY) this.boxUp(p);
+      if (this.pushing(p) || p.hopPressed >= from - TINY || p.smashPressed >= from - TINY || p.powerPressed >= from - TINY) this.boxUp(p);
     }
   }
 
@@ -281,7 +344,7 @@ export class Match {
   }
 
   private takeAway(p: Person, status: Status, seconds: number): void {
-    Object.assign(p, { status, backAt: this.now + seconds, vx: 0, vy: 0, vz: 0, downUntil: 0, knockedBy: null, crashed: true, hopPressed: -Infinity, smashPressed: -Infinity, past: [] });
+    Object.assign(p, { status, backAt: this.now + seconds, vx: 0, vy: 0, vz: 0, downUntil: 0, slipUntil: 0, doing: null, knockedBy: null, crashed: true, hopPressed: -Infinity, smashPressed: -Infinity, powerPressed: -Infinity, past: [] });
   }
 
   /** Lets people out of the toy box, and back up onto the table. */
@@ -319,6 +382,10 @@ export class Match {
   /** Anyone who's been down long enough is on their feet again, and safe for a moment. */
   private getUp(): void {
     for (const p of this.onTop()) {
+      if (p.slipUntil !== 0 && !this.isSlipping(p)) {
+        p.slipUntil = 0;
+        if (!this.isDown(p)) Object.assign(p, { knockedBy: null, crashed: true });
+      }
       if (p.downUntil === 0 || this.isDown(p)) continue;
       Object.assign(p, { downUntil: 0, safeUntil: this.now + SAFE_SECONDS, freeAt: this.now, knockedBy: null, crashed: true });
     }
@@ -326,25 +393,35 @@ export class Match {
 
   private walk(p: Person): void {
     if (p.status !== 'in') return;
-    const down = this.isDown(p);
-    if (!down && this.pressed(p.hopPressed) && onGround(p, this.town)) {
+    const going = this.going(p);
+    if (going !== 'down' && going !== 'still' && this.pressed(p.hopPressed) && onGround(p, this.town)) {
       p.hopPressed = -Infinity;
       p.hops++;
       hop(p);
     }
     const [dx, dz] = this.pushing(p) ? p.move : [0, 0];
     const [vx, vz] = [p.vx, p.vz];
-    const bump = step(p, dx, dz, DT, down, this.town);
-    if (down && !p.crashed && bump >= CRASH_SPEED) this.crash(p, vx, vz);
+    const bump = step(p, dx, dz, DT, going, this.town);
+    if (going === 'roll') {
+      const wall = bump > 0 && this.wallAhead(p, Math.sin(p.yaw), Math.cos(p.yaw));
+      if (wall) rollInto(this, p, wall);
+    } else if (!p.crashed && bump >= CRASH_SPEED) {
+      this.crash(p, vx, vz);
+    }
   }
 
-  /** Someone who was knocked over has fallen into a building, which counts as a smash by whoever did it. */
+  /** The building just past someone, going this way. */
+  private wallAhead(p: Person, nx: number, nz: number): Target | null {
+    const at = { x: p.x + nx * RADIUS, z: p.z + nz * RADIUS };
+    const near = this.town.filter((b) => b.floors.length > 0).sort((a, b) => gapTo(a.lot, at) - gapTo(b.lot, at))[0];
+    return near && gapTo(near.lot, at) <= RADIUS ? near : null;
+  }
+
+  /** Someone who was knocked over or pushed has gone into a building, which counts as a smash by whoever did it. */
   private crash(p: Person, vx: number, vz: number): void {
     const far = Math.hypot(vx, vz) || 1;
-    // Just past the wall they hit.
-    const at = { x: p.x + (vx / far) * RADIUS, z: p.z + (vz / far) * RADIUS };
-    const near = this.town.filter((b) => b.floors.length > 0).sort((a, b) => gapTo(a.lot, at) - gapTo(b.lot, at))[0];
-    if (!near || gapTo(near.lot, at) > RADIUS) return;
+    const near = this.wallAhead(p, vx / far, vz / far);
+    if (!near) return;
     p.crashed = true;
     this.hurt(near, CRASH_HITS, p.knockedBy, Math.atan2(vx, vz));
   }
@@ -370,19 +447,26 @@ export class Match {
 
   /** Works out everyone's smashes before anybody goes flying, so two people can knock each other over. */
   private useSmashes(): void {
-    const looking = this.dad()?.stage === 'look';
+    const looking = this.isLooking();
     const hits: { by: Person; rival: Person; nx: number; nz: number }[] = [];
     for (const p of this.onTop()) {
-      if (!this.pressed(p.smashPressed) || p.readyAt > this.now + TINY || this.isDown(p)) continue;
+      if (!this.pressed(p.smashPressed) || p.readyAt > this.now + TINY || this.isDown(p) || p.doing) continue;
       p.smashPressed = -Infinity;
       p.readyAt = this.now + SMASH_WAIT;
       p.smashes++;
       const target = this.inFront(p);
       if (target) this.hurt(target, 1, p.id, p.yaw, Math.max(0, Math.floor((p.y + 0.3) / FLOOR_HEIGHT)));
-      // Nobody can be hit while he's looking.
+      const reaches = (u: { x: number; y: number; z: number }) => {
+        const [dx, dz] = [u.x - p.x, u.z - p.z];
+        const far = Math.hypot(dx, dz);
+        return far <= SMASH_RIVAL_REACH && u.y - p.y <= HEIGHT && (far < 0.4 || Math.abs(angleTo(p.yaw, Math.atan2(dx, dz))) <= SMASH_ARC);
+      };
+      this.army.smash(this, p.id, reaches);
+      // Nobody can be hit while he's looking, and the train's stopped.
       if (looking) continue;
+      if (this.train.inReach(p)) this.train.derail(this, p.id);
       for (const rival of this.onTop()) {
-        if (rival === p || this.isDown(rival) || this.isSafe(rival)) continue;
+        if (rival === p || this.isDown(rival) || this.isSafe(rival) || this.isRolling(rival)) continue;
         const saw = rival.past[Math.min(p.behind, rival.past.length - 1)] ?? rival;
         const [dx, dz] = [saw.x - p.x, saw.z - p.z];
         const far = Math.hypot(dx, dz);
@@ -410,14 +494,46 @@ export class Match {
     return best;
   }
 
+  /** Starts powers, and keeps them going. Dad stops them all, though anything already thrown still lands. */
+  private usePowers(looking: boolean): void {
+    if (looking) {
+      for (const p of this.players) p.doing = null;
+      return;
+    }
+    for (const p of this.onTop()) {
+      if (this.pressed(p.powerPressed) && p.powerReadyAt <= this.now + TINY && !this.isDown(p) && !p.doing) {
+        p.powerPressed = -Infinity;
+        startPower(this, p);
+      }
+    }
+    // Someone may be knocked over by somebody else's before their own turn.
+    for (const p of this.onTop()) if (p.doing) usePower(this, p, p.doing);
+  }
+
   /** Knocks someone over. If they fall into a building, `by` did it. */
-  private knock(rival: Person, by: string | null, nx: number, nz: number): void {
-    if (this.isDown(rival) || this.isSafe(rival)) return;
+  knock(rival: Person, by: string | null, nx: number, nz: number, speed: number = KNOCK_SPEED): void {
+    if (this.isDown(rival) || this.isSafe(rival) || this.isRolling(rival) || this.isLooking()) return;
     Object.assign(rival, {
-      vx: nx * KNOCK_SPEED, vz: nz * KNOCK_SPEED, vy: KNOCK_LIFT, downUntil: this.now + DOWN_SECONDS, knockedBy: by, crashed: false,
+      doing: null, slipUntil: 0, powerPressed: -Infinity, vx: nx * speed, vz: nz * speed, vy: KNOCK_LIFT, downUntil: this.now + DOWN_SECONDS, knockedBy: by, crashed: false,
       hopPressed: -Infinity, smashPressed: -Infinity,
     });
     rival.knocks++;
+    rival.flung++;
+  }
+
+  /** Pushes someone along without knocking them over. If it's a rival's doing and they slide into a building, that counts as `by`'s. */
+  push(p: Person, by: string | null, nx: number, nz: number, speed: number, seconds: number): void {
+    if (this.isDown(p) || this.isSafe(p) || this.isRolling(p) || this.isLooking()) return;
+    Object.assign(p, { vx: nx * speed, vz: nz * speed, slipUntil: this.now + seconds, knockedBy: by, crashed: by === null });
+    p.flung++;
+  }
+
+  /** Points for something other than a building. */
+  award(id: string, points: number): void {
+    const p = this.find(id);
+    if (!p) return;
+    p.score += points;
+    p.gained += points;
   }
 
   // --- The town ---
@@ -458,10 +574,7 @@ export class Match {
   private payFor(b: Target, by: string | null): void {
     const helpers = new Map([...b.helpers].filter(([id]) => this.find(id)));
     for (const [id, points] of sharePoints(BUILDINGS[b.lot.kind].points, by ?? '', helpers)) {
-      const p = this.find(id);
-      if (!p) continue;
-      p.score += points;
-      p.gained += points;
+      this.award(id, points);
     }
   }
 
@@ -475,7 +588,7 @@ export class Match {
       const { by } = b;
       this.change(b, () => { b.fall = null; });
       for (const i of underFall(this.town, b, yaw)) this.hurt(this.town[i]!, TOPPLE_HITS * this.tough, by, yaw, 0, true);
-      if (this.dad()?.stage === 'look') continue;
+      if (this.isLooking()) continue;
       for (const p of this.onTop()) {
         const { along, side } = alongFall(b.lot, yaw, p);
         if (along < 0 || along > TALL[b.lot.kind as keyof typeof TALL] + RADIUS || Math.abs(side) > TOPPLE_WIDTH + RADIUS || p.y > HEIGHT) continue;
@@ -502,6 +615,10 @@ export class Match {
       town: { from, rev: this.rev, changed: this.town.flatMap((b, i) => (b.rev > from ? [changeFor(b, i)] : [])) },
       flat: this.flat,
       dad: dad && { n: dad.n, stage: dad.stage, left: round(dad.left) },
+      train: this.train.view(this.phase === 'play' && dad?.stage !== 'look'),
+      army: this.army.view(this.now),
+      flying: [...this.army.darts.map((d) => ({ ...d, what: 'dart' as const })), ...this.thrown]
+        .map(({ n, what, x, y, z, yaw }): FlyingView => ({ n: what === 'dart' ? n : -n, what, x: round(x), y: round(y), z: round(z), yaw: round(yaw) })),
       players: this.players.map((p) => ({
         id: p.id,
         kind: p.kind,
@@ -510,10 +627,17 @@ export class Match {
         ...(Object.fromEntries(BODY_KEYS.map((key) => [key, round(key === 'yaw' ? angleTo(0, p.yaw) : p[key], 1000)])) as unknown as Body),
         down: this.isDown(p),
         safe: this.isSafe(p),
+        slip: this.isSlipping(p),
         wait: round(Math.max(0, p.readyAt - this.now)),
+        powerWait: round(Math.max(0, p.powerReadyAt - this.now)),
+        busy: p.doing ? round(Math.max(0.01, p.doing.endsAt - this.now)) : 0,
+        far: round(p.doing?.far ?? 0),
+        holding: p.doing?.holding ?? null,
         smashes: p.smashes,
+        powers: p.powers,
         hops: p.hops,
         knocks: p.knocks,
+        flung: p.flung,
         caught: p.caught,
         falls: p.falls,
         score: p.score,
