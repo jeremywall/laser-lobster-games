@@ -775,7 +775,7 @@ function createEffects(scene: THREE.Scene) {
         add(i % 3 ? paper : fire, {
           x: x + (dx / length) * size, y: y + (dy / length) * size, z: z + (dz / length) * size,
           vx: (dx / length) * speed, vy: (dy / length) * speed + 0.8, vz: (dz / length) * speed,
-          left: 0.35 + Math.random() * 0.4, size: 0.025 + Math.random() * 0.04 * Math.min(1.6, size + 0.4), grow: 0, fall: 9, color: SOAP_DROPS[i % SOAP_DROPS.length]!,
+          left: 0.35 + Math.random() * 0.4, size: (0.03 + Math.random() * 0.05) * Math.min(1.6, size + 0.4), grow: 0, fall: 9, color: SOAP_DROPS[i % SOAP_DROPS.length]!,
         });
       }
     },

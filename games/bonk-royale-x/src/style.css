@@ -249,6 +249,7 @@
 /* A phone on its side: smaller slots and bars, so the mallet and all the guns fit beside the buttons. */
 @media (pointer: coarse) and (max-width: 1000px) {
   .nr-bars { width: 160px; }
+  .nr-slots { gap: 4px; }
   .nr-slot { min-width: 40px; padding: 3px 4px; }
   .nr-slot-name { display: none; }
   .nr-slot-ammo { font-size: 0.62rem; }

@@ -92,14 +92,14 @@ const SOAP_FRAGMENT = `
     float edge = 1.0 - abs(facing);
     // Bands of color swimming slowly over it, as the soap runs thicker and thinner.
     float swim = vSpot.y * 2.2 + sin(vSpot.x * 3.0 + time * 0.7) * 0.6 + sin(vSpot.z * 2.6 - time * 0.5) * 0.6 + edge * 1.6 + time * 0.15;
-    vec3 bands = 0.5 + 0.5 * cos(6.2832 * (swim * 0.45 + vec3(0.0, 0.33, 0.67)));
+    vec3 bands = 0.62 + 0.38 * cos(6.2832 * (swim * 0.45 + vec3(0.0, 0.33, 0.67)));
     float rim = pow(edge, 2.4);
     // Two glints of the sky, and only on the outside.
     float glint = smoothstep(0.93, 0.97, dot(n, normalize(vec3(-0.5, 0.6, 0.62)))) + 0.6 * smoothstep(0.975, 0.99, dot(n, normalize(vec3(0.45, -0.5, 0.74))));
     if (facing < 0.0) glint = 0.0;
-    float alpha = facing > 0.0 ? 0.1 + 0.7 * rim : 0.12 + 0.14 * rim;
-    vec3 color = mix(bands * bands * (0.9 + 0.7 * rim), vec3(1.7), min(1.0, 0.1 * rim + glint));
-    gl_FragColor = vec4(color * light, min(1.0, alpha + glint * 0.8));
+    float alpha = facing > 0.0 ? 0.07 + 0.6 * rim : 0.09 + 0.1 * rim;
+    vec3 color = mix(bands * (0.8 + 0.6 * rim), vec3(1.6), min(1.0, 0.15 * rim + glint));
+    gl_FragColor = vec4(color * light, min(1.0, alpha + glint * 0.6));
   }`;
 
 const bubbleShape = shapes.sphere(1, 32);

@@ -84,6 +84,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | 🐙 Kraken Snack | knocked out by the kraken (the number is how many slams they took) | — |
 | 🐔 Chicken Magnet | hit by the most eggs from the chicken rain | 1 |
 | 👽 Alien Hunter | the most aliens knocked out | 1 |
+| 🫧 Bubble Trouble | the most times catching someone in a bubble (aliens don't count) | 1 |
 | 🔨 Whack Attack | the most things bonked with the mallet | 1 |
 | 🎯 Sharpshooter | the longest-range hit on someone, in meters | 30 m (`SHARP_RANGE`) |
 | 🟢 Slime Time | the most players slimed as a ghost | 1 |
@@ -106,7 +107,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 - **Counting:** `Match` keeps a `Tally` for each player (`awards.ts`) during the fight: pads, air
   time, eggs, slams, aliens, gnomes, longest hit (the shooter's distance from who they hit, for
   rockets when it blows up), damage taken (before shields and armor, the zone too), gear, meters
-  walked, things bonked with the mallet, shots (a shotgun blast is one, a flamethrower puff is one, and
+  walked, things bonked with the mallet, people caught in a bubble (which also counts for longest hit, from when it caught them), shots (a shotgun blast is one, a flamethrower puff is one, and
   a mallet swing is none), seconds lasted, players
   slimed, gifts, washes and swipes.
 
@@ -176,7 +177,7 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **Jumping:** high enough to get onto a crate or car, or over a fence (up to about 1.6).
 - **The drop:** everyone rides in on a giant pigeon and floats down from it by parachute (see "The pigeon
   ride"). You fall no faster than 7 units a second until you land.
-- **Landing** never hurts, from any height.
+- **Landing** never hurts, from any height, except falling out of a bubble (see "The bubble gun").
 - **How people walk:** everyone (you, other players and bots) steps in time with how fast they
   go, so their feet stay put on the ground. Each step lifts the knee and bends it, straightens it
   to plant the heel, and pushes off the back foot, with the boot tipping at the ankle. The body
@@ -366,6 +367,7 @@ gun has is under "Ammo and reloading" below.
 | Shotgun | 1 every 0.85 s | 8 pellets × 11 | 0.09 rad | 30 | Pellets lose up to half their damage with distance. |
 | Sniper | 1 every 1.2 s | 90 | none | 260 | Right mouse or Z zooms. |
 | RPG | 1 every 1.4 s | Up to 85 | none | 200 | The rocket flies at 45 a second and blows up on walls, the ground, or people. The blast reaches 5.5 units and does 40% at its edge. |
+| Bubble gun | 1 a second | Up to 20, from the fall | none, but it wobbles | 40 | A slow bubble that floats people up and drops them. See "The bubble gun". |
 | Flamethrower | 20 times a second | 5 | 0.22 rad cone | 18 | Burns everyone in the cone who isn't behind a wall. Archived: see below. |
 
 - **The flamethrower is archived.** Nothing hands it out: it isn't a map pickup, pigeon loot,
@@ -388,6 +390,43 @@ gun has is under "Ammo and reloading" below.
 - **Your own rockets** never hurt you.
 - **Low gravity:** rockets fired then fly 1.5 times as far (300) before they blow up by themselves.
 
+### The bubble gun
+
+It hardly hurts, but it gets people out of your way, and out in the open. The rules and numbers are in
+`bubble.ts`; its ammo is under "Ammo and reloading".
+
+- **The shot:** one bubble a second. It flies at 18 a second (`BUBBLE_SPEED`), twice as fast as walking, so you can
+  see it coming and step aside. It wobbles up to 0.45 to the side and 0.25 up and down (`BUBBLE_WOBBLE`), each its own
+  way, and is 0.5 from its middle to its edge (`BUBBLE_RADIUS`). It pops on walls, the ground and tree trunks, or after
+  40 units.
+- **A hit** traps whoever it touches in a big bubble (1.4 from its middle to its edge, `CATCH_RADIUS`; half that round
+  someone tiny and double round a giant). It floats them straight up 12 units, about 40 feet (`CATCH_HEIGHT`), in 3 s
+  (`CATCH_SECONDS`), then pops. It catches people who are walking, sliding, jumping, under a parachute or being washed
+  away. Never the one who fired it.
+- **In the bubble** you can look around and swap weapons, but not walk, jump, shoot, swing, reload, dance, use things or
+  pick them up. Being caught stops a reload, a dance, a slide and opening a loot box. Nothing can knock you about in there: not the
+  pigeon's gust, not the tsunami. The zone still hurts (or heals, in a disco storm).
+- **The fall** does up to 20 damage (`SPECS.bubble` in `shared.ts`): all of it from 12 units or more, and less from lower down, in step
+  (`fallDamage`). Shield and armor soak it up like a shot, giants take half and a tiny shooter does less. It's a hit from whoever fired, so a knockout
+  is theirs, with 🫧 in the feed. **It's the one fall that hurts:** every other landing is free. You can steer as you fall.
+- **Landing on a roof** or a tree top counts as landing, and it's a shorter fall, so it hurts less. So does landing on a bounce
+  pad or a mushroom cap, which then throws you. The tsunami's water breaks the fall.
+- **Popping it early:** anyone's shot, blast, flame, laser, mallet swing, egg, swipe or other bubble pops it. That hit does nothing else
+  to the person inside: no damage and no knock back, even from the rest of a shotgun blast. The bubble is as big a target as it looks.
+- **Roofs and trees:** it pops as soon as it touches the eaves of a roof or the leaves of a tree, so standing under one is
+  good cover. The leaves start at the top of the trunk and reach 1.9 (pine), 2.2 (leafy) or 1.6 (palm) times the tree's size
+  out from it (`leavesReach`). The server works out how long it'll last as it catches you (`lastsFor`).
+- **Nobody gets stuck:** you can't be caught again for 3 s after a bubble pops (`CATCH_AGAIN`). One that touches you before then
+  just pops.
+- **Aliens** can be bubbled the same way, and the fall does 20 to them too. Their saucer can still beam them back up out of one.
+- **Everything else** only pops it: the sasquatch, the giant pigeon, zoo animals, the kraken's tentacles and garden gnomes. It goes
+  through ghosts, chickens and pickups.
+- **When the fight ends** with someone still in the air, they come down unhurt, so it never changes who won.
+- **Seen and heard:** a see-through bubble with a bright edge, two glints and slow bands of pink, gold, green and blue. It swells up
+  with a bounce and quivers. People inside roll gently about, and so does your view. From inside you see only a faint shimmer. It bursts into droplets. For the sounds
+  see "Sounds". Notes say who caught you, and who you caught. A controller gives a soft wobble as you're caught.
+- **The gun** is a teal toy with a pink wand ring on the front, a film of soap across it, and a bottle of soap upside down on top.
+
 ### Ammo and reloading
 
 The host picks **Ammo: Limited or Endless** in the lobby, on every site. New lobbies start on Limited
@@ -401,6 +440,7 @@ The host picks **Ammo: Limited or Endless** in the lobby, on every site. New lob
 | Shotgun | 6 | 12 | 2.2 s | 6 |
 | Sniper | 4 | 8 | 2 s | 4 |
 | RPG | 1 | 3 | 2.5 s | 1 |
+| Bubble gun | 3 | 6 | 2 s | 3 |
 
 - **Found guns** come loaded, with the spare ammo above. That goes for guns on the map, from aliens,
   from the giant pigeon and from the pirates' chest.
@@ -416,7 +456,7 @@ The host picks **Ammo: Limited or Endless** in the lobby, on every site. New lob
   have to swap to it), finding a new gun (which you switch to), starting a dance, and being knocked out. Being hit doesn't.
 - **Nothing left:** 0.3 s after its last shot (`SWITCH_AFTER`) you switch to your best gun that's loaded, else
   your best that needs reloading, else the mallet (`nextWeapon`; the RPG is best, then the
-  sniper, the shotgun and the SMG). An empty gun can't be picked, and swapping skips it, until you find
+  sniper, the shotgun, the SMG and last the bubble gun, which can hardly knock anyone out by itself: `GUNS_RANKED`). An empty gun can't be picked, and swapping skips it, until you find
   ammo for it. If all your guns were empty, finding some ammo brings one back out.
 - **Knocked out:** you leave your best gun with anything in it, with exactly what's left in it. If all your guns are
   empty you leave the best one, empty. Picking up an empty gun doesn't switch to it, but
@@ -444,6 +484,8 @@ left hand does the work:
 - **Sniper:** the bolt is lifted and pulled back, four brass rounds go in, and it's pushed home.
 - **RPG:** a new rocket is lined up with the front of the tube, slid in, and slapped on the nose. The tube shows
   empty once it's fired. On a body the arm stretches like a cartoon's to reach.
+- **Bubble gun:** the empty soap bottle is plucked off the top like a cork, and a full one is plugged in, neck down,
+  and glugs.
 
 **Endless** plays as it did before ammo was limited: guns never run out or reload, there are no ammo boxes or
 ammo numbers, you can't pick up a gun you already have, and pressing R makes a joke.
@@ -612,7 +654,7 @@ for fun: they never help or hurt anyone.
 
 ### Pickups
 
-- **Kinds:** SMG, shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25), and ammo boxes with
+- **Kinds:** SMG, shotgun, sniper, RPG, bubble gun (on a pink ring; 20 a map, `BUBBLE_GUN_COUNT`, where there are about 28 shotguns), health (+40), shield (+25) and armor (+25), and ammo boxes with
   limited ammo (see "Ammo and reloading"). Ghosts drop gifts
   (a surprise that always opens: +20 health, shield or armor, or a sugar rush; see "Ghosts").
 - **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
@@ -630,7 +672,7 @@ hum. The rules and numbers are in `loot.ts`.
   you hold, the box shakes harder and its hum climbs. Everyone near sees it shake. You can shuffle about while you hold, as long as
   you stay close.
 - **What pops out:** it bursts open and throws out 3 different things (`lootInside`), all round it, for anyone to grab after
-  0.6 s (`LOOT_WAIT`): an SMG, shotgun, sniper, RPG, health, shield or armor, picked by `LOOT_WEIGHTS`. They last 60 s, like
+  0.6 s (`LOOT_WAIT`): an SMG, shotgun, sniper, RPG, bubble gun, health, shield or armor, picked by `LOOT_WEIGHTS`. They last 60 s, like
   anything else dropped.
 - **With limited ammo** one of the 3 is always a big ammo box: a wide red tray of six shells that gives every gun you carry
   twice what an ordinary ammo box does (`LOOT_AMMO`). Like those, you need a gun to take it.
@@ -722,7 +764,7 @@ in `invasion.ts`).
   That's 8 SMG bullets, one close shotgun blast, one sniper shot, or one rocket. Every weapon
   hurts them, and so does the zone.
 - **Knocked out:** they pop in a cartoon puff of green smoke and leave a pickup that lasts
-  60 s: health (30%), shield (30%), armor (20%), or a random weapon: shotgun, sniper or RPG (20%).
+  60 s: health (30%), shield (30%), armor (20%), or a random weapon: shotgun, sniper, RPG or bubble gun (20%).
 - **Their size to shots:** the same cylinder as people, but 1.5 tall instead of 1.8.
 
 ### The sasquatch
@@ -810,7 +852,7 @@ Whether it comes and when are picked at random when the map is built (`pigeonMom
   off forward and up over 4 s (`PIGEON_LEAVE`). Everyone sees "🐦 The pigeon panicked and
   dropped its loot!". A pile of 6 pickups (`PIGEON_LOOT`) lands on the ground just below the
   edge it sat on: health, shield, armor or a weapon, picked at random (`PIGEON_LOOT_KINDS`:
-  health 3, shield 3, armor 2, and shotgun, sniper and RPG 1 each, out of 11). They last 60 s like other drops.
+  health 3, shield 3, armor 2, and shotgun, sniper and RPG 1 each, and bubble gun 0.7, out of 11.7). They last 60 s like other drops.
   Nobody gets a knockout for it.
 - **Leaving by itself:** if nobody scares it off, it flies away 60 s after landing
   (`PIGEON_STAYS`), with a few calm wingbeats and "🐦 The pigeon flew away", and drops nothing.
@@ -1332,7 +1374,7 @@ The game's details panel on the site lists these controls too, from `controls` i
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
-  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, R reloads, holding G opens a loot box (see "The Use button"), 1–5 pick a weapon (1 is the mallet), and
+  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, R reloads, holding G opens a loot box (see "The Use button"), 1–6 pick a weapon (1 is the mallet, 6 the bubble gun), and
   Q and E swap through the ones you have. V switches between 1st and 3rd person, and X swaps
   which shoulder the 3rd-person camera looks over (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
@@ -1369,7 +1411,7 @@ The game's details panel on the site lists these controls too, from `controls` i
   - The controller rumbles (`rumble.ts`) when you're hit by anything, even when your shield or
     armor soaks it all and you lose no health: a short light buzz for a small hit like an SMG
     bullet, up to a hard 0.35 s shake for a sniper shot, a rocket or a sasquatch swipe. Being
-    blown by the giant pigeon's gust or caught by the tsunami, which don't hurt, rumble too. So does
+    blown by the giant pigeon's gust or caught by the tsunami or in a bubble, which don't hurt, rumble too. So does
     your own mallet landing on something, with a short thunk.
     Only while a controller was the last thing used, and only on pads and browsers that can
     rumble; the zone doesn't.
@@ -1537,7 +1579,13 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   someone.
 - **Weapons:** they swap to whatever they have that suits the distance: the flamethrower
   (under 14 units) or shotgun up close, the SMG or RPG in the middle, and the sniper far away.
-- **Saving ammo** (limited ammo only): they don't shoot at anyone further than 50 with the SMG or 24 with the
+- **The bubble gun:** they get it out for anyone 8 to 26 units away (`BUBBLE_MIDDLE`) that a bubble can catch right now, person or
+  alien, while it's loaded, and stand about 15 off (`BUBBLE_STAND`). Bubbles are slow, so they aim 75% of the way ahead of someone
+  running (`BUBBLE_LEAD`). Once it has caught someone, or in the 3 s after, they go back to another gun. It doesn't count as a gun to fight with, so with only that and the mallet they
+  still look for another. They don't dodge bubbles.
+- **People in bubbles:** they leave them until last, and only pop 15% of the bubbles they could (`BUBBLE_POP_CHANCE`, decided once for
+  each). Caught in one themselves, they just look about until it pops.
+- **Saving ammo** (limited ammo only): they don't shoot at anyone further than 50 with the SMG, 28 with the bubble gun or 24 with the
   shotgun (`SAVE_AMMO`), or while their aim is more than 1.2 units off to the side (`AIM_CLOSE`), so they waste
   fewer shots. They only shoot at the pigeon and tentacles with more than one full load left (`KEEP_LOADS`).
 - **Reloading** (limited ammo only): an empty gun reloads by itself, but with someone in sight they swap to another that's
@@ -1658,11 +1706,14 @@ the next to work out what happened:
   as you swing, from your browser), and a hollow thunk with a dog-toy squeak when a swing lands on
   or near you, or is yours. It takes the place of the tick your shots make when they hit
 - reloading: clicks, clacks and clunks that match each gun's act (`RELOAD_SOUNDS` in `reload.ts`): the
-  magazine in and out, a hollow pop for each shell, a clink for each round, a pump, a bolt, and a slap that makes the RPG
-  ring like a pan. Yours are full volume, and others' are quieter and only within 18 units (`RELOAD_EARSHOT`; played by
+  magazine in and out, a hollow pop for each shell, a clink for each round, a pump, a bolt, a slap that makes the RPG
+  ring like a pan, and a cork's pop, a plug and three glugs for the bubble gun. Yours are full volume, and others' are quieter and only within 18 units (`RELOAD_EARSHOT`; played by
   your browser, not from `cues.ts`)
 - loot boxes: a soft two-note hum within 24 units of the nearest one (`HUM_EARSHOT`; played by your browser, not from `cues.ts`), which climbs and
   flutters as you open it, then a cork's "pock", a rattle and a happy run up as one bursts open, yours or within 70 units
+- the bubble gun: a round, rising bloop as a bubble lets go (yours as you fire, or a quieter one within 70 units), a deep, wobbly bwoooop that climbs as one
+  catches you, someone you fired at, or anyone within 70 units, a big, loud, wet pop with droplets pattering after it as that bursts, and a little pop as one that caught
+  nobody bursts within 30 units (`FIZZLE_EARSHOT`)
 - finding ammo: a jingly handful of shells. A gun running out for good: a dry click and a droopy "aw"
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
@@ -1958,9 +2009,15 @@ which is dropped last, to the top, which is dropped first:
 |---|---|---|
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
 | `arena.ts` | `PICKUP_COUNT` / `SMG_COUNT` / `AMMO_COUNT` / `PICKUP_SPREAD` | 160 / 50 more / 45 more with limited ammo / 9 apart |
+| `arena.ts` | `BUBBLE_GUN_COUNT` | 20 |
+| `bubble.ts` | `BUBBLE_SPEED` / `BUBBLE_RADIUS` / `BUBBLE_WOBBLE` | 18 a second / 0.5 / 0.45 to the side, 0.25 up and down |
+| `bubble.ts` | `CATCH_RADIUS` / `CATCH_SECONDS` / `CATCH_HEIGHT` / `CATCH_AGAIN` | 1.4 / 3 s / 12 up / 3 s |
+| `bubble.ts` | `leavesReach` (× the tree's size) | pine 1.9, leafy 2.2, palm 1.6 |
+| `shared.ts` | `SPECS.bubble` | one a second, up to 20 damage from the fall, 40 reach |
+| `bot.ts` | `BUBBLE_MIDDLE` / `BUBBLE_STAND` / `BUBBLE_LEAD` / `BUBBLE_POP_CHANCE` | 8–26 / 15 / 0.75 / 0.15 |
 | `arena.ts` | `LOOT_COUNT` / `LOOT_SPREAD` / `LOOT_ROOM` | 12 / 55 / 2 |
 | `loot.ts` | `LOOT_OPEN_SECONDS` / `LOOT_OPEN_REACH` / `LOOT_THINGS` | 1 s / 2.4 / 3 |
-| `loot.ts` | `LOOT_WEIGHTS` | shotgun, health, shield, armor 3 each; SMG, sniper, RPG 2 each |
+| `loot.ts` | `LOOT_WEIGHTS` | shotgun, health, shield, armor 3 each; SMG, sniper, RPG, bubble gun 2 each |
 | `loot.ts` | `LOOT_AMMO` | a big ammo box gives 2 times an ordinary one |
 | `loot.ts` | `LOOT_TOSS` / `LOOT_POP` / `LOOT_FROM` / `LOOT_WAIT` | 3.2 out / 6 up / from 0.8 high / 0.6 s |
 | `use.ts` | `USE_LEVEL` | 2 (nothing further above or below you can be used) |
@@ -2035,7 +2092,7 @@ which is dropped last, to the top, which is dropped first:
 | `pigeon.ts` | `PIGEON_HEIGHT` / `PIGEON_RADIUS` / `PIGEON_HP` | 9 / 3.2 / 400 |
 | `pigeon.ts` | `PIGEON_FLAP_EVERY` / `PIGEON_FLAP_WARN` / `PIGEON_FLAP_LASTS` | 4–7 s / 0.6 s / 1.4 s |
 | `pigeon.ts` | `PIGEON_GUST_REACH` / `PIGEON_GUST` | 32 / 60 a second up close, fading to nothing at 32 (about 12 units up close, 4–6 at 15–20 away) |
-| `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, shotgun, sniper and RPG 1 each / lands 3 out from the wall |
+| `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, shotgun, sniper and RPG 1 each, bubble gun 0.7 / lands 3 out from the wall |
 | `cues.ts` | `COO_EARSHOT` / `COO_CLOSE` / `COO_VOLUME` / `COO_GAP` / `COO_JITTER` | 110 / 15 / 0.04 to 0.4 / 2.6 s / ±35% |
 | `bot.ts` | `PIGEON_WATCH` / `PIGEON_WATCH_FROM` | 90 / 8 past where the loot lands |
 | `pirates.ts` | `PIRATE_CHANCE` / `PIRATE_WINDOW` | 1 in 3 Island games / 30–120 s into the fight |
@@ -2185,6 +2242,11 @@ which is dropped last, to the top, which is dropped first:
 - **Bot skill:** the manifest's `options` has `botSkill`, with Normal listed first because the
   first choice is the default. `server.ts` reads it with `botSkillOf` (`bot.ts`) from `ctx.options`
   and gives it to each `Bot`.
+- **The bubble gun** (`bubble.ts`): `Match.bubbles` are the ones in the air. `moveBubbles` moves each along its line plus its wobble (`bubbleAt`), with a ray so walls stop it, and
+  `bubbleTouches` says what it hit. `Fighter.caught` and `Alien.caught` are the bubble they're in, and `falling` is who fired it and how high they were when it popped. `moveFighter` hands over to
+  `floatUp` while you're in one. `hurt` and `hurtAlien` pop it (`burst`) instead of hurting, and ignore anything else that lands on the same tick (`burstAt`), which is how the rest
+  of a shotgun blast is stopped. `shapeOf` makes the bubble what shots, rockets and swings hit. `fallOut` does the damage on landing. States carry `bubbles`, `catches` and `bursts`, and an alien
+  in one has mode 3. `lastsFor` can tell how long it'll last at once because people go straight up and nothing solid moves.
 - **Test options:** `server.ts` passes `ctx.testOptions` through `testPicks` to `Match`. The
   lobby server only fills it in when test tools are on, and only with the manifest's own
   choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
@@ -2418,6 +2480,9 @@ which is dropped last, to the top, which is dropped first:
 - **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
   on a pad. The server's "landed" only packs your parachute away once you're near the ground in
   your own browser as well, because during a bounce the server's news is a little behind yours.
+- **Floating up in a bubble** is predicted too. `caught` on each player says when it caught them, how high they were and how long it lasts, and your browser works out
+  the same `floatAt` at the server's time for that step (like low gravity's), so you go up smoothly and start to fall when the server says you do. If someone
+  pops it early, you hear a moment later, and fall from there.
 - **Mushroom caps and your size** are predicted too. Your browser passes the caps to the same
   `stepFlight` while the ring is up at the server's time for that step (`capsNow`, worked out like
   low gravity's), so a cap throws you the moment you reach it, with a boing and a squash. It walks
@@ -2603,6 +2668,8 @@ which is dropped last, to the top, which is dropped first:
   see-through additive cones that ignore the fog: 8 meshes, made the first time there's a disco
   storm and hidden afterwards. The rainbow zone wall is the same wall with its color changed.
   The screen's colored edge is a CSS variable changed twice a second.
+- **Bubbles** (`createBubble` in `models.ts`, run by `createBubbles` in `client.ts`) are one ball shape and one small shader (`soapFilm`) shared by them all: clearer in the middle, brighter toward the
+  edge, with bands of color that swim with `swirlSoap`. They're the same at every quality level, dimmer at night, and kept to be used again. The droplets come from the shared particle pools.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -2633,6 +2700,10 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **The bubble gun** (#434) has tests (the shot, the ride up, the fall and who it counts for, popping it early with every weapon, roofs and trees, the 3 s after,
+  aliens, what it does nothing to, the end of the fight, the award, the sounds, your browser agreeing with the server, and the bots). It was looked at as still frames in a
+  headless browser, in both views and on a phone's size of screen both ways up. Nobody has played it: how the sounds are, whether bubbles are too easy or hard to land, whether 3 s is too long to be stuck, and a real
+  controller, phone and Chromebook are untried.
 - **The pigeon ride** (#433) has tests (the line, jumping, being dropped off, the reach, landing on the Island, nobody
   being hurt, picking things up, your browser agreeing with the server, and bots spreading out). It was tried in a headless browser with
   keys and pretend touch, and looked at as still frames on all four maps, in both views, and on a phone's size of screen both ways up.
