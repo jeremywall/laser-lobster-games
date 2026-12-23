@@ -41,14 +41,17 @@ const GNOME = { radius: 0.35, height: 0.95 };
 /** Something someone has turned into, standing on the map. `id` doesn't say who it is. */
 export interface Prop { id: number; kind: DisguiseKind; x: number; y: number; z: number; yaw: number }
 
-/** What it's called, an icon for it, and where your camera sits while you're one: how far up it looks from, and how far back and up from there. */
+/**
+ * What it's called, an icon for it, and where your camera sits while you're one: how far up it looks
+ * from, and how far back and up from there. Up over the top of a tree, so the others round it aren't in the way.
+ */
 export const DISGUISE_LOOKS: Record<DisguiseKind, { icon: string; name: string; a: string; look: number; back: number; up: number }> = {
   bush: { icon: '🌿', name: 'Bush', a: 'a bush', look: 0.8, back: 4.6, up: 1.5 },
-  tree: { icon: '🌲', name: 'Tree', a: 'a tree', look: 3.4, back: 12, up: 2.4 },
+  tree: { icon: '🌲', name: 'Tree', a: 'a tree', look: 6, back: 8.5, up: 4.5 },
   gnome: { icon: '🧙', name: 'Gnome', a: 'a garden gnome', look: 0.7, back: 3.6, up: 1.2 },
   crate: { icon: '📦', name: 'Crate', a: 'a crate', look: 0.9, back: 4.8, up: 1.7 },
   trashcan: { icon: '🗑️', name: 'Trash can', a: 'a trash can', look: 0.8, back: 4.2, up: 1.4 },
-  palm: { icon: '🌴', name: 'Palm', a: 'a palm tree', look: 3.2, back: 11, up: 2 },
+  palm: { icon: '🌴', name: 'Palm', a: 'a palm tree', look: 4.2, back: 9, up: 3.6 },
 };
 
 /** One bit of a prop that shots can hit: a cylinder, or a square block this far from its middle to each side. */

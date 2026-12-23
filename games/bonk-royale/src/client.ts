@@ -3991,7 +3991,7 @@ export const game: ClientGame<State, Action> = {
         setText(costumeKey, controls.pad ? '↓' : 'T');
         costumeSlot.classList.toggle('is-owned', wait === 0);
         costumeSlot.classList.toggle('is-held', !!hidingAs);
-        setText(hideButton, wait ? `${icon} ${wait}` : `${icon} Hide`);
+        setText(hideButton, `${icon}\n${wait || 'Hide'}`);
         hideButton.classList.toggle('is-waiting', wait > 0);
       }
 
