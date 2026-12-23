@@ -1,34 +1,18 @@
 import * as THREE from 'three';
-import { CUP, CUPS, DRAWERS, DRIPS, isOn, progressAt, ROOMS, inside, routeAt, SWITCHES, TAPES } from './office.ts';
-import { createSign } from './shapes.ts';
-import { THROWERS } from './sheets.ts';
+import { CUP, inside, isOn, TANK_HIGH } from './office.ts';
+import type { Office } from './office.ts';
+import { putterAt } from './putter.ts';
+import { createSign, dice, join } from './shapes.ts';
+import { MOST_SHEETS } from './sheets.ts';
 import type { Sheet } from './sheets.ts';
 import { BAND, CLIP, STICKY } from './supplies.ts';
-import { SWITCH_NEAR, TAPE_NEAR } from './tuning.ts';
+import { PUTTER_LONG, SWITCH_NEAR, TAPE_NEAR } from './tuning.ts';
 
 /** Everything lying about that does something: switches, drawers, tape, coffee, flying paper and whatever's been thrown. */
 
 const ON = new THREE.Color(0x5dff9b);
 const OFF = new THREE.Color(0xff5a4a);
 
-/** Joins shapes into one, each with its own color. They all have to be indexed or none of them. */
-function join(parts: readonly (readonly [THREE.BufferGeometry, THREE.ColorRepresentation])[]): THREE.BufferGeometry {
-  const [at, normals, colors]: [number[], number[], number[]] = [[], [], []];
-  for (const [shape, tint] of parts) {
-    const flat = shape.index ? shape.toNonIndexed() : shape;
-    const color = new THREE.Color(tint);
-    at.push(...flat.getAttribute('position').array);
-    normals.push(...flat.getAttribute('normal').array);
-    for (let i = 0; i < flat.getAttribute('position').count; i++) colors.push(color.r, color.g, color.b);
-    if (flat !== shape) flat.dispose();
-    shape.dispose();
-  }
-  const joined = new THREE.BufferGeometry();
-  joined.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-  joined.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  joined.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  return joined;
-}
 const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
 /** A sticky note, a rubber band or a paper clip, about 1 across, facing +z. */
@@ -43,10 +27,11 @@ export function supplyShape(kind: number): THREE.BufferGeometry {
 }
 
 /** The switches: a cord from the ceiling with a big glowing handle, a ring on the floor, and dashes along the floor to its fan. */
-function cords() {
+function cords(office: Office) {
+  const { switches: SWITCHES } = office;
   const group = new THREE.Group();
   const lights = SWITCHES.map((s) => {
-    const high = ROOMS.find((r) => r.name !== 'duct' && inside(r, s.x, 5, s.z))!.y1;
+    const high = office.rooms.find((r) => r.name !== 'duct' && inside(r, s.x, 5, s.z))!.y1;
     const parts: THREE.BufferGeometry[] = [
       new THREE.CylinderGeometry(0.09, 0.09, high - 3, 5).translate(0, (high + 3) / 2, 0),
       new THREE.CylinderGeometry(0.35, 1, 2, 10).translate(0, 7, 0), new THREE.SphereGeometry(0.62, 10, 8).translate(0, 5.6, 0),
@@ -60,7 +45,7 @@ function cords() {
     mesh.position.set(s.x, 0, s.z);
     const sign = createSign('FAN SWITCH', 1.5, '#ffffff', '#23408f');
     sign.position.set(s.x, 10.6, s.z);
-    sign.rotation.y = routeAt(progressAt(s.x, 5, s.z)).yaw + Math.PI;
+    sign.rotation.y = office.routeAt(office.progressAt(s.x, 5, s.z)).yaw + Math.PI;
     group.add(mesh, sign);
     return mesh.material;
   });
@@ -83,7 +68,131 @@ function several(shape: THREE.BufferGeometry, material: THREE.Material, many: nu
   return mesh;
 }
 
-export function createGadgets() {
+/** The lights on the server room's machines, all one draw, blinking away by themselves on the graphics card. */
+function blinkers(office: Office): THREE.Mesh {
+  const random = dice(64);
+  const lists = { position: [] as number[], tint: [] as number[], beat: [] as number[] };
+  const { place, plan } = office.sectionOf('server');
+  for (const o of plan.solids) {
+    if (o.kind !== 'rack') continue;
+    for (const side of [-1, 1]) for (let x = o.x0 + 0.9; x < o.x1 - 0.8; x += 1.25) for (let k = 0; k < 6; k++) {
+      if (random() < 0.45) continue;
+      const y = 1.1 + (k * o.y1) / 6 + random() * 0.5;
+      const z = side < 0 ? o.z0 - 0.16 : o.z1 + 0.16;
+      const wide = random() < 0.2 ? 0.8 : 0.32;
+      const color = new THREE.Color([0x5dff9b, 0x5dff9b, 0x4fd8ff, 0xffb03d, 0xff5a4a][Math.floor(random() * 5)]!);
+      const [fast, late] = [random() < 0.35 ? 0 : 1 + random() * 5, random() * 6];
+      for (const [dx, dy] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) {
+        const p = place.spot({ x: x + dx * wide, z });
+        lists.position.push(p.x, y + dy * 0.32, p.z);
+        lists.tint.push(color.r, color.g, color.b);
+        lists.beat.push(fast, late);
+      }
+    }
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(lists.position, 3));
+  shape.setAttribute('tint', new THREE.Float32BufferAttribute(lists.tint, 3));
+  shape.setAttribute('beat', new THREE.Float32BufferAttribute(lists.beat, 2));
+  return new THREE.Mesh(shape, new THREE.ShaderMaterial({
+    uniforms: { time: { value: 0 } }, side: THREE.DoubleSide,
+    vertexShader: `
+attribute vec3 tint;
+attribute vec2 beat;
+uniform float time;
+varying vec3 vColor;
+void main() {
+  vColor = tint * (beat.x == 0.0 ? 0.9 : step(0.0, sin(time * beat.x + beat.y)) * 0.95 + 0.12);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+    fragmentShader: `
+varying vec3 vColor;
+void main() {
+  gl_FragColor = vec4(vColor, 1.0);
+  #include <colorspace_fragment>
+}`,
+  }));
+}
+
+/** The boss's fish tank: the water, and some fish going up and down it. */
+function fishTank(office: Office) {
+  const group = new THREE.Group();
+  const { place, plan } = office.sectionOf('boss');
+  const tank = place.box(plan.solids.find((s) => s.kind === 'tank')!);
+  const middle = { x: (tank.x0 + tank.x1) / 2, z: (tank.z0 + tank.z1) / 2 };
+  const alongX = tank.x1 - tank.x0 > tank.z1 - tank.z0;
+  const long = Math.max(tank.x1 - tank.x0, tank.z1 - tank.z0);
+  const [wide, deep] = [tank.x1 - tank.x0 - 0.5, tank.z1 - tank.z0 - 0.5];
+  const water = new THREE.Mesh(new THREE.BoxGeometry(wide, TANK_HIGH - 5.6, deep).translate(0, (TANK_HIGH + 5) / 2, 0), new THREE.MeshBasicMaterial({ color: 0x2f9fe0, transparent: true, opacity: 0.4, depthWrite: false }));
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(wide, deep).rotateX(-Math.PI / 2).translate(0, TANK_HIGH - 0.4, 0), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.55, depthWrite: false }));
+  water.renderOrder = 4;
+  top.renderOrder = 5;
+  const body = join([
+    [new THREE.SphereGeometry(0.9, 10, 8).scale(1.35, 0.9, 0.5), 0xffffff], [new THREE.ConeGeometry(0.75, 1.1, 4).rotateZ(-Math.PI / 2).scale(1, 1, 0.3).translate(-1.6, 0, 0), 0xffe0a0],
+    [new THREE.SphereGeometry(0.17, 6, 5).translate(0.75, 0.2, 0.36), 0x10131c], [new THREE.SphereGeometry(0.17, 6, 5).translate(0.75, 0.2, -0.36), 0x10131c],
+  ]);
+  const FISH = [0xff8a3d, 0xffd23c, 0xff5f8a, 0xff8a3d, 0x9be7ff, 0xb9f59a];
+  const fish = new THREE.InstancedMesh(body, new THREE.MeshBasicMaterial({ vertexColors: true }), FISH.length);
+  FISH.forEach((color, i) => fish.setColorAt(i, new THREE.Color(color)));
+  fish.frustumCulled = false;
+  group.position.set(middle.x, 0, middle.z);
+  if (!alongX) fish.rotation.y = Math.PI / 2;
+  group.add(water, top, fish);
+  const pose = new THREE.Object3D();
+  return {
+    group,
+    update(time: number) {
+      FISH.forEach((_, i) => {
+        const t = time * (0.28 + i * 0.05) + i * 2.3;
+        pose.position.set(Math.sin(t) * (long / 2 - 3.5), 9 + Math.sin(i * 2.1) * 2 + Math.sin(time * 1.3 + i) * 0.5, Math.cos(i * 1.7) * 2.8);
+        pose.rotation.set(0, Math.cos(t) > 0 ? 0 : Math.PI, Math.sin(time * 7 + i) * 0.06);
+        pose.scale.setScalar(0.9 + (i % 3) * 0.25);
+        pose.updateMatrix();
+        fish.setMatrixAt(i, pose.matrix);
+      });
+      fish.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+/** The boss's clock, with a golf putter for a pendulum, and stripes on the floor under its swing. */
+function bossClock(office: Office) {
+  const group = new THREE.Group();
+  const { pivot } = putterAt(office, 0)!;
+  const { place } = office.sectionOf('boss');
+  const paint = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const face = new THREE.Mesh(join([
+    [box(7.5, 7.5, 2.4, 0, 3), 0x7a4526], [box(8.2, 0.7, 3, 0, 6.9), 0xe0b050], [box(8.2, 0.7, 3, 0, -0.9), 0xe0b050],
+    ...[-1, 1].flatMap((side) => [
+      [new THREE.CylinderGeometry(3, 3, 0.2, 24).rotateX(Math.PI / 2).translate(0, 3, side * 1.25), 0xfff3d0], [box(0.35, 2.2, 0.1, 0, 3.9, side * 1.42), 0x1a1d28], [box(0.35, 1.7, 0.1, side * 0.6, 3.3, side * 1.42), 0x1a1d28],
+    ] as const),
+    [new THREE.CylinderGeometry(0.4, 0.4, 3, 8).translate(0, 8, 0), 0xe0b050],
+  ]), paint);
+  const putter = new THREE.Mesh(join([
+    [new THREE.CylinderGeometry(0.26, 0.26, PUTTER_LONG - 1, 8).translate(0, -(PUTTER_LONG - 1) / 2, 0), 0xeef2fa], [new THREE.CylinderGeometry(0.5, 0.42, 5, 8).translate(0, -3, 0), 0xc4281f],
+    [box(1.4, 1.6, 5.2, 0, -PUTTER_LONG, 0.9), 0xd8a850], [box(1.7, 0.5, 5.4, 0, -PUTTER_LONG - 0.7, 0.9), 0xfff3d0],
+  ]), paint);
+  for (const mesh of [face, putter]) {
+    mesh.position.set(pivot.x, pivot.y, pivot.z);
+    group.add(mesh);
+  }
+  const across = place.way(1, 0);
+  // So its own x is the way it swings.
+  const yaw = Math.atan2(-across.z, across.x);
+  face.rotation.y = yaw;
+  putter.rotation.order = 'YXZ';
+  putter.rotation.y = yaw;
+  const stripes: (readonly [THREE.BufferGeometry, number])[] = [];
+  for (let x = -16; x <= 16; x += 4) stripes.push([new THREE.PlaneGeometry(2.4, 1.1).rotateX(-Math.PI / 2).translate(x, 0.2, 0), 0xffd23c]);
+  const floor = new THREE.Mesh(join(stripes), paint);
+  floor.position.set(pivot.x, 0, pivot.z);
+  floor.rotation.y = yaw;
+  group.add(floor);
+  return { group, update(time: number) { putter.rotation.z = putterAt(office, time)!.lean; } };
+}
+
+export function createGadgets(office: Office) {
+  const { cups: CUPS, drawers: DRAWERS, drips: DRIPS, tapes: TAPES } = office;
   const group = new THREE.Group();
   const pose = new THREE.Object3D();
   const put = (mesh: THREE.InstancedMesh, i: number) => {
@@ -91,7 +200,8 @@ export function createGadgets() {
     mesh.setMatrixAt(i, pose.matrix);
     mesh.instanceMatrix.needsUpdate = true;
   };
-  const { group: hung, update: updateCords } = cords();
+  const { group: hung, update: updateCords } = cords(office);
+  const [lights, tank, clock] = [blinkers(office), fishTank(office), bossClock(office)];
 
   // Drawers, open, with things sticking out of them, and a glow from the floor up to show how high they count.
   const drawer = join([
@@ -136,18 +246,21 @@ export function createGadgets() {
     put(streams, i);
   });
 
-  const papers = several(new THREE.PlaneGeometry(2.2, 2.9), new THREE.MeshBasicMaterial({ color: 0xfaf6ea, side: THREE.DoubleSide }), THROWERS.length * 3);
+  const papers = several(new THREE.PlaneGeometry(2.2, 2.9), new THREE.MeshBasicMaterial({ color: 0xfaf6ea, side: THREE.DoubleSide }), MOST_SHEETS);
   /** One of each that's flying about, by number. */
   const shapes = [STICKY, BAND, CLIP].map(supplyShape);
   const paint = new THREE.MeshBasicMaterial({ vertexColors: true });
   const flying = new Map<number, THREE.Mesh>();
-  group.add(hung, drawers, beams, rolls, near, mugs, drops, streams, papers);
+  group.add(hung, lights, tank.group, clock.group, drawers, beams, rolls, near, mugs, drops, streams, papers);
 
   return {
     group,
-    /** `looked` says whether you've just looked in a drawer. */
-    update(time: number, { flips, bits, sheets, shots, looked }: { flips: readonly number[]; bits: number; sheets: readonly Sheet[]; shots: readonly { n: number; kind: number; x: number; y: number; z: number }[]; looked: (drawer: number) => boolean }) {
+    /** `swing` is how long the race has been going, for the boss's clock, and `looked` says whether you've just looked in a drawer. */
+    update(time: number, { swing, flips, bits, sheets, shots, looked }: { swing: number; flips: readonly number[]; bits: number; sheets: readonly Sheet[]; shots: readonly { n: number; kind: number; x: number; y: number; z: number }[]; looked: (drawer: number) => boolean }) {
       updateCords(flips, bits);
+      (lights.material as THREE.ShaderMaterial).uniforms.time!.value = time;
+      tank.update(time);
+      clock.update(swing);
       DRAWERS.forEach((d, i) => {
         const size = looked(i) ? 0.35 : 1;
         pose.position.set(d.x, 7 + Math.sin(time * 2 + i) * 0.4, d.z);
@@ -173,7 +286,7 @@ export function createGadgets() {
           put(drops, i * EACH + k);
         }
       });
-      papers.count = Math.min(sheets.length, THROWERS.length * 3);
+      papers.count = Math.min(sheets.length, MOST_SHEETS);
       sheets.slice(0, papers.count).forEach((s, i) => {
         pose.position.set(s.x, Math.max(0.15, s.y), s.z);
         pose.rotation.set(s.age * 3.1 + 0.6, s.age * 1.7, Math.sin(s.age * 5) * 0.5);

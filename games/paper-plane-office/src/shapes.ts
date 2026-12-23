@@ -77,3 +77,22 @@ export function disposeAll(root: THREE.Object3D): void {
     if (node instanceof THREE.InstancedMesh) node.dispose();
   });
 }
+
+/** Joins shapes into one, each with its own color. They all have to be indexed or none of them. */
+export function join(parts: readonly (readonly [THREE.BufferGeometry, THREE.ColorRepresentation])[]): THREE.BufferGeometry {
+  const [at, normals, colors]: [number[], number[], number[]] = [[], [], []];
+  for (const [shape, tint] of parts) {
+    const flat = shape.index ? shape.toNonIndexed() : shape;
+    const color = new THREE.Color(tint);
+    at.push(...flat.getAttribute('position').array);
+    normals.push(...flat.getAttribute('normal').array);
+    for (let i = 0; i < flat.getAttribute('position').count; i++) colors.push(color.r, color.g, color.b);
+    if (flat !== shape) flat.dispose();
+    shape.dispose();
+  }
+  const joined = new THREE.BufferGeometry();
+  joined.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  joined.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  joined.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return joined;
+}

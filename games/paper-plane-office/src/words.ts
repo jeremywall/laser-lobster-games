@@ -1,5 +1,10 @@
+import type { Award, AwardKind } from './awards.ts';
 import type { Controls } from './controls.ts';
+import { AREAS, AREA_LOOKS } from './office.ts';
+import type { Office } from './office.ts';
 import type { PlaneView, Result, State } from './shared.ts';
+import { stageOf } from './surprise.ts';
+import type { Surprise, SurpriseKind } from './surprise.ts';
 import { CRUMPLES } from './tuning.ts';
 
 /** What the screen says, worked out from the state, so the tests can read it without a browser. */
@@ -23,7 +28,7 @@ export function bannerText(state: State, mine: PlaneView | undefined): string {
 export const clockText = (state: State) => (state.phase !== 'race' ? '0:00' : state.last ? `0:${String(Math.ceil(state.clock)).padStart(2, '0')}` : timeText(state.time).slice(0, -2));
 
 /** A hint about how you're flying, or nothing. */
-export const warningText = (plane: { stalled: boolean }) => (plane.stalled ? 'Stalling! Nose down' : '');
+export const warningText = (plane: { stalled: boolean }, backward = false) => (plane.stalled ? 'Stalling! Nose down' : backward ? 'Wrong way! Turn around' : '');
 
 /** How to play, for whatever you're playing with. */
 export function helpText(using: Controls['using'], flipped: boolean): string {
@@ -41,7 +46,7 @@ export const throwText = (using: Controls['using']) => `Drawers have things to t
 export function troubles(p: Pick<PlaneView, 'crumple' | 'soggy' | 'heavy'>): string[] {
   return [
     ...(p.crumple > 0 ? [`📄 Crumpled ${'●'.repeat(p.crumple)}${'○'.repeat(CRUMPLES - p.crumple)}`] : []),
-    ...(p.soggy > 0 ? [`☕ Soggy ${Math.ceil(p.soggy)}`] : []),
+    ...(p.soggy > 0 ? [`💧 Soggy ${Math.ceil(p.soggy)}`] : []),
     ...(p.heavy > 0 ? [`📎 Nose-heavy ${Math.ceil(p.heavy)}`] : []),
   ];
 }
@@ -68,3 +73,42 @@ export function boardTitle(state: State, me: string, nameOf: (id: string) => str
 
 /** How somebody did in the race just gone: their time, or how far they got. */
 export const resultText = (r: Result) => (r.out !== null ? timeText(r.out) : `${Math.round(r.share * 100)}% there`);
+
+/** Tonight's way through, an area at a time. */
+export const routeText = (order: readonly number[]) => [...order.map((n) => { const { emoji, name } = AREA_LOOKS[AREAS[n]!]; return `${emoji} ${name}`; }), '🪟 Window'].join(' → ');
+
+const SURPRISE_WORDS: Record<SurpriseKind, { emoji: string; coming: (where: string) => string; now: string }> = {
+  cat: { emoji: '🐈', coming: (where) => `The office cat’s waking up in ${where}! Keep away from its tower`, now: 'The cat’s about' },
+  vacuum: { emoji: '🤖', coming: (where) => `The robot vacuum’s starting up in ${where}! Fly high`, now: 'Vacuum running' },
+  sprinklers: { emoji: '💦', coming: (where) => `The sprinklers are about to go off in ${where}!`, now: 'Sprinklers on' },
+  cleaner: { emoji: '🍃', coming: (where) => `The night cleaner’s got the leaf blower out in ${where}!`, now: 'Leaf blower' },
+};
+/** Where a surprise is, for the middle of a sentence. */
+const whereIs = (s: Surprise, office: Office) => { const name = office.sections[s.section]!.plan.name; return `the ${name === 'mail' ? 'mail room' : AREA_LOOKS[name].name.toLowerCase()}`; };
+/** The warning just before one. */
+export const surpriseText = (s: Surprise, office: Office) => `${SURPRISE_WORDS[s.kind].emoji} ${SURPRISE_WORDS[s.kind].coming(whereIs(s, office))}`;
+/** What stays on the screen while one's coming or going on, or nothing. */
+export function alertText(surprises: readonly Surprise[], time: number, office: Office): string {
+  return surprises.filter((s) => ['warning', 'going'].includes(stageOf(s, time).stage)).map((s) => {
+    const { emoji, now } = SURPRISE_WORDS[s.kind];
+    return `${emoji} ${stageOf(s, time).stage === 'warning' ? 'Watch out' : now}: ${whereIs(s, office)}`;
+  }).join(' · ');
+}
+
+const AWARD_WORDS: Record<AwardKind, { title: string; says: (n: number) => string }> = {
+  crumpled: { title: '🗞️ Most crumpled', says: (n) => `bumped ${plural(n, 'time')}, hard` },
+  soggy: { title: '💧 Soggiest', says: (n) => `soaked ${plural(n, 'time')}` },
+  shredded: { title: '🎊 Most shredded', says: (n) => `${plural(n, 'trip')} through the shredder` },
+  threw: { title: '📎 Office menace', says: (n) => `hit rivals ${plural(n, 'time')}` },
+  hit: { title: '🎯 Notice board', says: (n) => `got hit ${plural(n, 'time')}` },
+  crashed: { title: '🧹 Floor inspector', says: (n) => `landed on it ${plural(n, 'time')}` },
+  ducts: { title: '🕳️ Duct tourist', says: (n) => `${plural(n, 'trip')} through the ducts` },
+  switches: { title: '💡 Meddler', says: (n) => `pulled ${plural(n, 'cord')}` },
+  taped: { title: '🩹 Mostly tape', says: (n) => `taped up ${plural(n, 'time')}` },
+  batted: { title: '🐈 Cat toy', says: (n) => `batted ${plural(n, 'time')}` },
+  vacuumed: { title: '🤖 Dust bunny', says: (n) => `vacuumed up ${plural(n, 'time')}` },
+  putted: { title: '⛳ Hole in one', says: (n) => `putted ${plural(n, 'time')}` },
+  slapped: { title: '📄 Paper cut', says: (n) => `hit by ${plural(n, 'flying sheet')}` },
+  spotless: { title: '✨ Fresh off the printer', says: () => 'not a crease to report' },
+};
+export const awardText = (a: Award) => ({ title: AWARD_WORDS[a.what].title, says: AWARD_WORDS[a.what].says(a.num) });

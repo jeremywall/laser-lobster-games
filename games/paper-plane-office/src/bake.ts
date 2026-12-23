@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { LAMPS } from './office.ts';
+import type { Lamp } from './office.ts';
+import { HERE } from './place.ts';
+import type { Place } from './place.ts';
 
 /**
  * The office's light is worked out once, when it's built, and painted into the corners of everything. So a room full of desk lamps
@@ -25,8 +27,17 @@ const tint = new THREE.Color();
 export class Baker {
   private chunks = new Map<string, { at: number[]; colors: number[]; index: number[] }>();
   private readonly patches: readonly Patch[];
-  constructor(patches: readonly Patch[] = []) {
+  private readonly lamps: readonly Lamp[];
+  private place: Place = HERE;
+  constructor(lamps: readonly Lamp[] = [], patches: readonly Patch[] = []) {
+    this.lamps = lamps;
     this.patches = patches;
+  }
+
+  /** Everything from here on is on this area's own plan, and is put wherever the area is. */
+  within(place: Place): this {
+    this.place = place;
+    return this;
   }
 
   private light(x: number, y: number, z: number, nx: number, ny: number, nz: number): [number, number, number] {
@@ -35,7 +46,7 @@ export class Baker {
     const sky = (0.75 + 0.25 * ny) * low;
     const moon = Math.max(0, nx * MOON.x + ny * MOON.y + nz * MOON.z) * low;
     let [r, g, b] = [NIGHT.r * sky + MOONLIGHT.r * moon, NIGHT.g * sky + MOONLIGHT.g * moon, NIGHT.b * sky + MOONLIGHT.b * moon];
-    for (const lamp of LAMPS) {
+    for (const lamp of this.lamps) {
       const [dx, dy, dz] = [lamp.x - x, lamp.y - y, lamp.z - z];
       const far = Math.hypot(dx, dy, dz);
       if (far > LAMP_REACH * lamp.size) continue;
@@ -58,10 +69,17 @@ export class Baker {
   }
 
   /**
-   * A flat panel from a corner along two sides. It faces the way `u` turned toward `v` says. With `bright` it glows by itself, that
+   * A flat panel from a corner along two sides (`one` and `two`). It faces the way `one` turned toward `two` says. With `bright` it glows by itself, that
    * much; otherwise it's lit. `cell` is the biggest its squares can be, and `mottle` makes each a slightly different shade.
    */
-  panel(color: THREE.ColorRepresentation, from: Vec, u: Vec, v: Vec, { bright = 0, cell = 7, mottle = 0 }: { bright?: number; cell?: number; mottle?: number } = {}): this {
+  panel(color: THREE.ColorRepresentation, corner: Vec, one: Vec, two: Vec, { bright = 0, cell = 7, mottle = 0 }: { bright?: number; cell?: number; mottle?: number } = {}): this {
+    let [from, u, v] = [corner, one, two];
+    if (this.place !== HERE) {
+      const [p, a, b] = [this.place.spot({ x: from[0], z: from[2] }), this.place.way(u[0], u[2]), this.place.way(v[0], v[2])];
+      [from, u, v] = [[p.x, from[1], p.z], [a.x, u[1], a.z], [b.x, v[1], b.z]];
+      // The other way round, it would face backward, so it starts from the other corner.
+      if (this.place.flip) [from, u] = [[from[0] + u[0], from[1] + u[1], from[2] + u[2]], [-u[0], -u[1], -u[2]]];
+    }
     const [lu, lv] = [Math.hypot(...u), Math.hypot(...v)];
     const [nu, nv] = bright > 0 ? [1, 1] : [Math.max(1, Math.ceil(lu / cell)), Math.max(1, Math.ceil(lv / cell))];
     let [nx, ny, nz] = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];

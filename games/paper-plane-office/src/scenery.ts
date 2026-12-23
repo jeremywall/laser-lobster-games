@@ -1,47 +1,61 @@
 import * as THREE from 'three';
 import { Baker } from './bake.ts';
 import type { Patch, Vec } from './bake.ts';
-import { AIR, CHECKPOINTS, DRIPS, DUCTS, FAN, FINISH, inside, LAMPS, ROOMS, routeAt, SHREDDERS, SOLIDS } from './office.ts';
-import type { Room, Solid } from './office.ts';
+import { AREA_LOOKS, BAY, CORRIDOR, FAN, inside } from './office.ts';
+import type { Lamp, Office, Plan, Room, Section, Solid } from './office.ts';
+import { ahead, HERE, Place } from './place.ts';
+import type { Frame } from './place.ts';
 import { createSign, dice, picture } from './shapes.ts';
 
-/** The office at night, built from the same lists the rules use. It never changes, so it's lit once and drawn in a few big pieces. */
+/** The office at night, built from the same lists the rules use. It doesn't change during a race, so it's lit once and drawn in
+ * a few big pieces. Each area's drawn on its own plan, and then put wherever it is this time. */
 
 export const DARK = 0x0a1230;
 const PAPER = 0xfaf6ea;
 const BRIGHTS = [0xe5484d, 0x3f7fd6, 0xf2b632, 0x35a06f, 0xb05bd6, 0xff8a3d, 0x27b5b5, 0xff6fa3];
 const pick = <T>(list: readonly T[], n: number) => list[((Math.floor(n) % list.length) + list.length) % list.length]!;
 
-/** The big windows down the outside walls. `out` is which side of the wall is outside. */
+/** The big windows down the outside walls, on each area's plan. `out` is which side of the wall is outside. */
 interface Glass { x: number; z: number; alongX: boolean; out: -1 | 1; wide: number }
-const GLASS: Glass[] = [];
-for (let z = 200; z < 420; z += 22) GLASS.push({ x: -58, z, alongX: false, out: -1, wide: 15 });
-for (const x of [94, 116, 138, 160, 182, 224, 246, 268, 290, 312]) GLASS.push({ x, z: 450, alongX: true, out: 1, wide: 15 });
-for (let z = 70; z < 320; z += 22) GLASS.push({ x: 360, z, alongX: false, out: 1, wide: 15 });
+const GLASS: Partial<Record<Plan['name'], Glass[]>> = {
+  cubicles: Array.from({ length: 10 }, (_, i) => ({ x: -58, z: 200 + i * 22, alongX: false, out: -1, wide: 15 })),
+  break: [94, 116, 138, 160, 182].map((x) => ({ x, z: 450, alongX: true, out: 1, wide: 15 })),
+  copy: [224, 246, 268, 290, 312].map((x) => ({ x, z: 450, alongX: true, out: 1, wide: 15 })),
+  boss: [-29, -8, 13].map((x) => ({ x, z: 124, alongX: true, out: 1, wide: 15 })),
+};
 const GLASS_LOW = 11;
 const GLASS_HIGH = 27;
 
 /** Where the moon comes through them and lands on the floor. */
-const PATCHES: Patch[] = GLASS.map(({ x, z, alongX, out, wide }) => {
-  const h = wide / 2 - 0.5;
-  return alongX ? [x - h, x + h, z - out * 24 - 6, z - out * 24 + 6] : [x - out * 24 - 6, x - out * 24 + 6, z - h, z + h];
-});
-// And a big one from the open window.
-PATCHES.push([283, 317, 56, 84]);
+function patchesIn(office: Office): Patch[] {
+  const patch = (place: Place, x0: number, x1: number, z0: number, z1: number): Patch => {
+    const b = place.box({ x0, x1, y0: 0, y1: 0, z0, z1 });
+    return [b.x0, b.x1, b.z0, b.z1];
+  };
+  const patches = office.sections.flatMap(({ plan, place }) => (GLASS[plan.name] ?? []).map(({ x, z, alongX, out, wide }) => {
+    const h = wide / 2 - 0.5;
+    return alongX ? patch(place, x - h, x + h, z - out * 24 - 6, z - out * 24 + 6) : patch(place, x - out * 24 - 6, x - out * 24 + 6, z - h, z + h);
+  }));
+  // And a big one from the open window.
+  patches.push(patch(new Place({ x: 0, z: 0, turn: 0 }, office.window), -17, 17, -12, 15));
+  return patches;
+}
 
 const COLORS: Record<Room['name'], { floor: number; wall: number; roof: number; mottle: number; /** Laid in two colors, like a kitchen. */ other?: number }> = {
   mail: { floor: 0x8b7a6b, wall: 0xb9a98c, roof: 0x5a5f73, mottle: 0.1 },
-  west: { floor: 0x4e6a8f, wall: 0xa9b2c6, roof: 0x5a5f73, mottle: 0.16 },
+  cubicles: { floor: 0x4e6a8f, wall: 0xa9b2c6, roof: 0x5a5f73, mottle: 0.16 },
   break: { floor: 0xa9a08c, wall: 0xd0b48e, roof: 0x5a5f73, mottle: 0, other: 0x5b6f78 },
   copy: { floor: 0x5d7f72, wall: 0xaebdb4, roof: 0x5a5f73, mottle: 0.16 },
-  east: { floor: 0x7a5d86, wall: 0xbcaec4, roof: 0x5a5f73, mottle: 0.16 },
+  boss: { floor: 0x7d3f48, wall: 0xb08a62, roof: 0x5a4a4a, mottle: 0.08 },
+  server: { floor: 0x46557a, wall: 0x8f9fbd, roof: 0x4a5068, mottle: 0.2 },
   door: { floor: 0x757a88, wall: 0xc4c8d4, roof: 0x5a5f73, mottle: 0 },
+  bay: { floor: 0x7a6f8c, wall: 0xc4c8d4, roof: 0x5a5f73, mottle: 0.1 },
   duct: { floor: 0x9aa6b8, wall: 0xaab6c6, roof: 0x9aa6b8, mottle: 0.12 },
   outside: { floor: 0, wall: 0, roof: 0, mottle: 0 },
 };
 
 /** The inside of a room, with a hole wherever another room opens into it. */
-function shell(s: Baker, room: Room): void {
+function shell(s: Baker, room: Room, { rooms: ROOMS }: Office): void {
   const { x0, x1, y0, y1, z0, z1 } = room;
   const look = COLORS[room.name];
   const cuts = (from: number, to: number, key: 'x' | 'y' | 'z', step: number) => {
@@ -60,13 +74,13 @@ function shell(s: Baker, room: Room): void {
   const [xs, ys, zs] = [cuts(x0, x1, 'x', cell), cuts(y0, y1, 'y', cell), cuts(z0, z1, 'z', cell)];
   const how = { cell: 20, mottle: 0 };
   // The floor's laid in squares of carpet.
-  const tile = room.name === 'duct' || room.name === 'door' ? 5 : 4;
+  const tile = room.name === 'duct' || room.name === 'door' || room.name === 'bay' ? 5 : 4;
   for (const [a, b] of cuts(x0, x1, 'x', tile)) {
     for (const [c, d] of cuts(z0, z1, 'z', tile)) {
       const [x, z] = [(a + b) / 2, (c + d) / 2];
       if (open(x, y0 - 0.1, z)) continue;
       // Where a doorway overlaps a room, just one of them has the floor.
-      if (room.name === 'door' && ROOMS.some((o) => o.name !== 'door' && o.name !== 'duct' && o.name !== 'outside' && inside(o, x, 1, z))) continue;
+      if ((room.name === 'door' || room.name === 'bay') && ROOMS.some((o) => o.name !== 'door' && o.name !== 'bay' && o.name !== 'duct' && o.name !== 'outside' && inside(o, x, 1, z))) continue;
       const shade = 1 + look.mottle * (((Math.floor(x / 4) * 7 + Math.floor(z / 4) * 13) % 5) / 2.5 - 0.8);
       const color = look.other !== undefined && (Math.floor(x / 4) + Math.floor(z / 4)) % 2 ? look.other : look.floor;
       s.panel(new THREE.Color(color).multiplyScalar(shade), [a, y0, d], [b - a, 0, 0], [0, 0, c - d], how);
@@ -135,7 +149,7 @@ function thing(s: Baker, o: Solid, random: () => number): void {
       break;
     }
     case 'shelf': {
-      // Pigeonholes, with the odd letter sticking out.
+      // Pigeonholes, with the odd letter sticking out. In the boss's office, it's books.
       const face = x < 0 ? 1 : -1;
       const front = x + face * (w / 2);
       s.box(0x8a6744, [x - face * 0.4, y, z], [w - 0.8, h, d]);
@@ -256,6 +270,42 @@ function thing(s: Baker, o: Solid, random: () => number): void {
       // The stand and the dispenser: its roll is in gadgets.ts.
       s.box(0x8d97a8, [x, 1.9, z], [w - 0.8, 3.8, d - 0.6]).box(0x2f62b8, [x, 4.3, z], [w, 1, d], { bright: 0.5 }).box(0x2f62b8, [x - w / 2 + 0.4, 5.6, z], [0.7, 2.4, d - 0.4], { bright: 0.5 }).box(0xdfe5f0, [x - w / 2 + 0.4, 6.9, z], [0.8, 0.2, d - 0.2], { bright: 0.9 });
       break;
+    case 'rack': {
+      // Its lights are in gadgets.ts, since they blink.
+      s.box(0x1c2233, [x, y, z], [w, h, d], { cell: 5 }).box(0x3a4560, [x, h + 0.1, z], [w + 0.3, 0.4, d + 0.3]);
+      const many = Math.round(w / 5);
+      for (let i = 0; i <= many; i++) for (const side of [-1, 1]) s.box(0x46526e, [x - w / 2 + (i * w) / many, y, z + side * (d / 2 + 0.05)], [0.4, h, 0.16]);
+      for (const side of [-1, 1]) for (let k = 1; k < 6; k++) s.box(0x2b3550, [x, (k * h) / 6, z + side * (d / 2 + 0.04)], [w, 0.24, 0.1]);
+      // Cables up to the ceiling.
+      for (const [i, color] of [0x3f7fd6, 0xe5484d, 0xf2b632].entries()) s.box(color, [x - w / 4 + i * 1.1, (h + 30) / 2, z], [0.4, 30 - h, 0.4], { cell: 8 });
+      break;
+    }
+    case 'tank': {
+      // The stand, the sand and the frame: the water and the fish are in gadgets.ts.
+      s.box(0x5a3422, [x, 2.4, z], [w, 4.8, d], { cell: 5 }).box(0xe8c98a, [x, 5.1, z], [w - 0.6, 0.7, d - 0.6], { bright: 0.75 });
+      for (const side of [-1, 1]) for (const high of [4.9, h - 0.2]) s.box(0x2a3042, [x, high, z + side * (d / 2 - 0.2)], [w, 0.5, 0.5]).box(0x2a3042, [x + side * (w / 2 - 0.2), high, z], [0.5, 0.5, d]);
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) s.box(0x2a3042, [x + dx * (w / 2 - 0.2), (h + 4.8) / 2, z + dz * (d / 2 - 0.2)], [0.5, h - 4.8, 0.5]);
+      // A little castle, and some weed.
+      s.box(0xb9a0d8, [x + 6, 7, z], [3.6, 3.4, 3], { bright: 0.7 }).box(0xb9a0d8, [x + 4.8, 8.6, z], [1.2, 6, 1.2], { bright: 0.75 }).box(0xb9a0d8, [x + 7.2, 8.2, z], [1.2, 5, 1.2], { bright: 0.75 });
+      for (let i = 0; i < 9; i++) s.box(i % 2 ? 0x3fbf6a : 0x2f9a78, [x - w / 2 + 2 + random() * (w - 4), 6.5 + random(), z + (random() - 0.5) * (d - 3)], [0.35, 3 + random() * 2, 0.35], { bright: 0.7 });
+      break;
+    }
+    case 'boss': {
+      // The boss's desk: far too big, with a gold rim.
+      s.box(0x6b3320, [x, (h - 0.7) / 2, z], [w - 2, h - 0.7, d - 2], { cell: 5 }).box(0x8f4a2c, [x, h - 0.35, z], [w, 0.7, d], { cell: 4 }).box(0xe0b050, [x, h - 0.8, z], [w + 0.1, 0.25, d + 0.1]);
+      for (let i = 0; i < 4; i++) s.box(0x8f4a2c, [x - w / 2 + 6 + i * ((w - 12) / 3), 3.6, z - d / 2 + 0.9], [6.4, 5, 0.3]).box(0xe0b050, [x - w / 2 + 6 + i * ((w - 12) / 3), 4.6, z - d / 2 + 0.7], [1.6, 0.4, 0.3]);
+      s.box(0x2f7a55, [x, h + 0.05, z], [14, 0.1, 7]).box(0x1a1d28, [x + 11, h + 0.9, z + 1], [3, 1.8, 2.4]).box(0xe0b050, [x, h + 0.7, z - 3.6], [8, 1.3, 0.8]);
+      for (let i = 0; i < 6; i++) paper(x + (random() - 0.5) * (w - 8), h, z + (random() - 0.5) * (d - 4));
+      break;
+    }
+    case 'chair':
+      s.box(0x3a2028, [x, 5, z - 1], [w, 1.4, d + 2]).box(0x54303c, [x, y + 2.5, z + 0.6], [w, h - 5, d - 1.4], { cell: 3 }).box(0xe0b050, [x, h - 0.1, z + 0.6], [w + 0.2, 0.4, d - 1.2]).box(0x8e97a8, [x, 2.2, z], [0.8, 4.4, 0.8]);
+      break;
+    case 'tree':
+      // The cat's tower: every area has one, just in case.
+      s.box(0xb98a5a, [x, 0.4, z], [w, 0.8, d]).box(0xe0c49a, [x + 1.2, h / 2, z + 1.2], [1.5, h, 1.5], { cell: 2.5 }).box(0xe0c49a, [x - 1.3, 3, z - 1.2], [1.3, 6, 1.3], { cell: 2.5 });
+      s.box(0xb05bd6, [x - 1, 5.8, z - 0.8], [3, 0.6, 3.2], { hung: true }).box(0xb05bd6, [x, h - 0.5, z], [w, 1, d], { hung: true, cell: 2.5 }).box(0xe5484d, [x - 1.8, h - 2.6, z + 1.8], [0.8, 0.8, 0.8]).box(PAPER, [x - 1.8, h - 1.6, z + 1.8], [0.1, 1.4, 0.1]);
+      break;
     case 'pillar':
       s.box(0xc2c6d2, [x, y, z], [w, h, d], { cell: 5 }).box(0x8d93a5, [x, 0.8, z], [w + 0.5, 1.6, d + 0.5]).box(0xff8a3d, [x, 7, z], [w + 0.1, 1.2, d + 0.1]);
       break;
@@ -266,8 +316,8 @@ function thing(s: Baker, o: Solid, random: () => number): void {
   }
 }
 
-function lamps(s: Baker): void {
-  for (const { x, y, z, size } of LAMPS) {
+function lamps(s: Baker, list: readonly Lamp[]): void {
+  for (const { x, y, z, size } of list) {
     s.box(0x2a3042, [x, y - 2.8 * size, z], [1.6 * size, 0.3, 1.6 * size]).box(0xaab4c6, [x, y - 1.3 * size, z], [0.25, 3 * size, 0.25]);
     s.box(0xff9b4a, [x, y + 0.5 * size, z], [2.6 * size, 1.3 * size, 2.6 * size], { bright: 0.95 }).box(0xfff1c9, [x, y - 0.25 * size, z], [2.1 * size, 0.3, 2.1 * size], { bright: 1.5, hung: true });
   }
@@ -291,7 +341,7 @@ function city(g: CanvasRenderingContext2D, width: number, height: number, random
   }
 }
 
-function glass(): THREE.Group {
+function glass(office: Office): THREE.Group {
   const random = dice(9);
   const map = picture(512, 256, (g) => {
     const fade = g.createLinearGradient(0, 0, 0, 256);
@@ -308,8 +358,11 @@ function glass(): THREE.Group {
   const rays: number[] = [];
   const fade: number[] = [];
   const frames = new Baker();
-  GLASS.forEach(({ x, z, alongX, out, wide }, i) => {
-    const at = (a: number, y: number, into: number): Vec => (alongX ? [x + a, y, z - out * into] : [x - out * into, y, z + a]);
+  const panes = office.sections.flatMap(({ plan, place }) => (GLASS[plan.name] ?? []).map((pane) => ({ ...pane, place })));
+  panes.forEach(({ x, z, alongX, out, wide, place }, i) => {
+    const flat = (a: number, y: number, into: number): Vec => (alongX ? [x + a, y, z - out * into] : [x - out * into, y, z + a]);
+    const at = (a: number, y: number, into: number): Vec => { const [px, py, pz] = flat(a, y, into); const p = place.spot({ x: px, z: pz }); return [p.x, py, p.z]; };
+    frames.within(place);
     const h = wide / 2;
     const quad = (list: number[], corners: Vec[]) => { for (const n of [0, 1, 2, 0, 2, 3]) list.push(...corners[n]!); };
     quad(points, [at(-h, GLASS_LOW, 0.1), at(h, GLASS_LOW, 0.1), at(h, GLASS_HIGH, 0.1), at(-h, GLASS_HIGH, 0.1)]);
@@ -319,7 +372,7 @@ function glass(): THREE.Group {
     for (const side of [-h + 0.5, h - 0.5]) quad(rays, [at(side, GLASS_LOW, 0.4), at(side, GLASS_HIGH, 0.4), at(side, 0.2, 30), at(side, 0.2, 18)]);
     quad(rays, [at(-h + 0.5, GLASS_HIGH, 0.4), at(h - 0.5, GLASS_HIGH, 0.4), at(h - 0.5, 0.2, 30), at(-h + 0.5, 0.2, 30)]);
     for (let n = 0; n < 3; n++) for (const f of n < 2 ? [1, 1, 0, 1, 0, 0] : [1, 1, 0, 1, 0, 0]) fade.push(f, f, f);
-    const bar = (a: number, y: number, long: number, tall: number) => frames.box(0xdfe5f0, at(a, y, 0.3), alongX ? [long, tall, 0.6] : [0.6, tall, long]);
+    const bar = (a: number, y: number, long: number, tall: number) => frames.box(0xdfe5f0, flat(a, y, 0.3), alongX ? [long, tall, 0.6] : [0.6, tall, long]);
     bar(0, GLASS_LOW - 0.3, wide + 1.2, 0.7);
     bar(0, GLASS_HIGH + 0.3, wide + 1.2, 0.7);
     for (const a of [-h - 0.2, 0, h + 0.2]) bar(a, (GLASS_LOW + GLASS_HIGH) / 2, 0.5, GLASS_HIGH - GLASS_LOW);
@@ -338,7 +391,7 @@ function glass(): THREE.Group {
 }
 
 /** The night outside, only ever seen through the open window. */
-function night(): THREE.Group {
+function night(office: Office): THREE.Group {
   const random = dice(77);
   const group = new THREE.Group();
   const map = picture(1024, 512, (g) => {
@@ -359,13 +412,15 @@ function night(): THREE.Group {
     city(g, 1024, 512, random, 392, 0.5);
   });
   const back = new THREE.Mesh(new THREE.PlaneGeometry(560, 280), new THREE.MeshBasicMaterial({ map, fog: false }));
-  back.position.set(300, 24, -190);
+  const { x, z } = ahead(office.window, 240);
+  back.position.set(x, 24, z);
+  back.rotation.y = office.outYaw + Math.PI;
   group.add(back);
   return group;
 }
 
 /** Curtains blowing about on either side of the way out. */
-function curtains(): { mesh: THREE.Mesh; update(time: number): void } {
+function curtains(office: Office): { mesh: THREE.Mesh; update(time: number): void } {
   const shape = new THREE.PlaneGeometry(9, 28, 12, 6);
   const [left, right] = [shape.clone().translate(-19, 0, 0), shape.clone().translate(19, 0, 0)];
   const at = [left, right].map((s) => s.toNonIndexed().getAttribute('position').array as Float32Array);
@@ -378,7 +433,9 @@ function curtains(): { mesh: THREE.Mesh; update(time: number): void } {
   joined.setAttribute('position', position);
   joined.computeBoundingSphere();
   const mesh = new THREE.Mesh(joined, new THREE.MeshBasicMaterial({ color: 0x9db4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.55, depthWrite: false }));
-  mesh.position.set(300, 14, 54);
+  const { x, z } = ahead(office.window, 14);
+  mesh.position.set(x, 14, z);
+  mesh.rotation.y = office.outYaw + Math.PI;
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   return {
@@ -396,13 +453,14 @@ function curtains(): { mesh: THREE.Mesh; update(time: number): void } {
 }
 
 /** Which way to go: glowing arrows along the floor, and a dashed line at each checkpoint. */
-function floorLights(): THREE.Mesh {
+function floorLights(office: Office): THREE.Mesh {
+  const { checkpoints: CHECKPOINTS, finish: FINISH } = office;
   const at: number[] = [];
   const colors: number[] = [];
   const tri = (color: THREE.Color, ...points: [number, number][]) => { for (const [x, z] of points) { at.push(x, 0.09, z); colors.push(color.r, color.g, color.b); } };
   const [cyan, green] = [new THREE.Color(0x4fd8ff).multiplyScalar(0.75), new THREE.Color(0x7dffb0)];
   for (let along = 24; along < FINISH - 6; along += 17) {
-    const { x, z, yaw } = routeAt(along);
+    const { x, z, yaw } = office.routeAt(along);
     if (CHECKPOINTS.some((c, i) => i > 0 && Math.abs(c.along - along) < 5)) continue;
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
     const p = (across: number, ahead: number): [number, number] => [x + across * cos + ahead * sin, z - across * sin + ahead * cos];
@@ -415,7 +473,7 @@ function floorLights(): THREE.Mesh {
   }
   CHECKPOINTS.forEach(({ along }, i) => {
     if (i === 0) return;
-    const { x, z, yaw } = routeAt(along);
+    const { x, z, yaw } = office.routeAt(along);
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
     for (let across = -13.5; across <= 13.5; across += 3) {
       const p = (a: number, ahead: number): [number, number] => [x + a * cos + ahead * sin, z - a * sin + ahead * cos];
@@ -430,7 +488,7 @@ function floorLights(): THREE.Mesh {
 }
 
 /** Words to steer by. `yaw` is the way you're flying when you read them. */
-function signs(): THREE.Object3D[] {
+function signs(office: Office): THREE.Object3D[] {
   const all: THREE.Object3D[] = [];
   const hang = (text: string, x: number, y: number, z: number, yaw: number, high = 3.2, ink = '#d6fff0', plate = '#0c6b4c') => {
     const sign = createSign(text, high, ink, plate);
@@ -438,28 +496,49 @@ function signs(): THREE.Object3D[] {
     sign.rotation.y = yaw + Math.PI;
     all.push(sign);
   };
-  hang('CUBICLES', 0, 23, 159.4, 0);
-  hang('⬅  THIS WAY', 10, 25.5, 429.4, 0);
-  hang('BREAK ROOM', 57.4, 23.5, 402, Math.PI / 2);
-  hang('COPY ROOM', 199.4, 23.5, 395, Math.PI / 2);
-  hang('⬅  WINDOW', 329.4, 22, 396, Math.PI / 2);
-  hang('TO THE WINDOW', 300, 23.4, 350.6, Math.PI);
-  hang('✦ OPEN WINDOW ✦', 300, 30, 50.8, Math.PI, 2.8);
-  for (const [x, z, yaw] of [[57.4, 300, Math.PI / 2], [230, 350.6, Math.PI]] as const) hang('AIR DUCT · SHORTCUT', x, 26.2, z, yaw, 2.3, '#1a1d28', '#ffd23c');
-  for (const s of SHREDDERS) {
-    const sign = createSign('SHREDDER', 1.9, '#ffffff', '#c4281f');
-    sign.position.set(s.x - s.half - 0.2, 4, s.z);
-    sign.rotation.y = -Math.PI / 2;
-    const other = createSign('SHREDDER', 1.9, '#ffffff', '#c4281f');
-    other.position.set(s.x + s.half + 0.2, 4, s.z);
-    other.rotation.y = Math.PI / 2;
-    all.push(sign, other);
-  }
+  /** The same, on an area's plan. */
+  const inside = ({ place }: Section, text: string, x: number, y: number, z: number, yaw: number, ...how: [number?, string?, string?]) => {
+    const p = place.spot({ x, z });
+    hang(text, p.x, y, p.z, place.yaw(yaw), ...how);
+  };
+  office.sections.forEach((s, i) => {
+    const next = office.sections[i + 1];
+    const door = ahead(s.place.frame(s.plan.exit), -0.6);
+    if (next && next.plan.name !== 'mail') hang(AREA_LOOKS[next.plan.name].name.toUpperCase(), door.x, 26.5, door.z, door.turn * (Math.PI / 2), 2.6);
+    // On the wall you'd fly into if you didn't turn. Every plan with a bend turns left, unless it's the other way round.
+    const turn = s.place.flip ? 'THIS WAY  ➡' : '⬅  THIS WAY';
+    const other = s.place.flip ? '⬅' : '➡';
+    // Across from where a duct comes out: the last one's in the bay, which is wider.
+    const over = (next ? CORRIDOR.half : BAY.half) - 0.4;
+    if (s.plan.name === 'cubicles') {
+      inside(s, turn, 10, 25.5, 429.4, 0);
+      inside(s, other, 76.8, 19, 300, Math.PI / 2, 4.4, '#1a1d28', '#ffd23c');
+      inside(s, turn, 69, 18, 402 + over, 0, 2.6);
+    }
+    if (s.plan.name === 'copy') {
+      inside(s, turn, 329.4, 22, 396, Math.PI / 2);
+      inside(s, other, 230, 19, 330.8, Math.PI, 4.4, '#1a1d28', '#ffd23c');
+      inside(s, turn, 300 + over, 18, 338, Math.PI / 2, 2.6);
+    }
+    if (s.plan.name === 'boss') inside(s, turn, 34, 29, 123.4, 0, 2.8);
+    if (s.plan.name === 'server') inside(s, 'THIS WAY', 38, 27, 67.3, 0, 2.6);
+    for (const { x, z, yaw } of MOUTHS[s.plan.name]?.slice(0, 1) ?? []) inside(s, 'AIR DUCT · SHORTCUT', x - Math.sin(yaw) * 0.4, 26.2, z - Math.cos(yaw) * 0.4, yaw, 2.3, '#1a1d28', '#ffd23c');
+    for (const o of s.plan.shredders) for (const side of [-1, 1]) inside(s, 'SHREDDER', o.x + side * (o.half + 0.2), 4, o.z, (-side * Math.PI) / 2, 1.9, '#ffffff', '#c4281f');
+  });
+  const out = ahead(office.window, 3);
+  hang('✦ OPEN WINDOW ✦', out.x, 26.2, out.z, office.outYaw, 2.8);
   return all;
 }
 
+/** Where each area's duct comes out of the wall, on its plan: the way in first. `yaw` is the way you'd be flying. */
+const MOUTHS: Partial<Record<Plan['name'], { x: number; z: number; yaw: number; half: number }[]>> = {
+  cubicles: [{ x: 57.8, z: 300, yaw: Math.PI / 2, half: 10 }, { x: 69, z: 388.3, yaw: 0, half: 7.5 }],
+  copy: [{ x: 230, z: 350.2, yaw: Math.PI, half: 10 }, { x: 286.3, z: 338, yaw: Math.PI / 2, half: 7.5 }],
+  server: [{ x: -4, z: 67.8, yaw: 0, half: 7.5 }, { x: -4, z: 92.2, yaw: 0, half: 7.5 }],
+};
+
 /** Whiteboards nobody's wiped, all with the same drawing on them. */
-function whiteboards(): THREE.Group {
+function whiteboards(office: Office): THREE.Group {
   const map = picture(512, 256, (g) => {
     g.fillStyle = '#8d9ac6';
     g.fillRect(0, 0, 512, 256);
@@ -486,7 +565,13 @@ function whiteboards(): THREE.Group {
   const group = new THREE.Group();
   const material = new THREE.MeshBasicMaterial({ map });
   const shape = new THREE.PlaneGeometry(22, 11);
-  for (const [x, y, z, yaw] of [[-30, 17, 429.6, Math.PI], [-33.7, 16, 88, Math.PI / 2], [33.7, 17, 92, -Math.PI / 2], [329.7, 14, 425, -Math.PI / 2], [240.3, 18, 176, Math.PI / 2], [262, 17, 50.3, 0]] as const) {
+  const boards: [Plan['name'], number, number, number, number][] = [
+    ['cubicles', -30, 17, 429.6, Math.PI], ['mail', -33.7, 16, 88, Math.PI / 2], ['mail', 33.7, 17, 92, -Math.PI / 2], ['copy', 329.7, 14, 425, -Math.PI / 2], ['server', -53.7, 21, 128, Math.PI / 2], ['boss', 61.7, 20, 36, -Math.PI / 2],
+  ];
+  for (const [name, bx, y, bz, by] of boards) {
+    const { place } = office.sectionOf(name);
+    const { x, z } = place.spot({ x: bx, z: bz });
+    const yaw = place.yaw(by);
     const mesh = new THREE.Mesh(shape, material);
     mesh.position.set(x, y, z);
     mesh.rotation.y = yaw;
@@ -496,7 +581,7 @@ function whiteboards(): THREE.Group {
 }
 
 /** Frames round the ducts and doors, so you can see where they are in the dark. */
-function frames(s: Baker): void {
+function frames(s: Baker, office: Office): void {
   const YELLOW = 0xffd23c;
   const bar = (color: number, a: Vec, b: Vec, thick: number, bright: number) =>
     s.box(color, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [Math.abs(a[0] - b[0]) + thick, Math.abs(a[1] - b[1]) + thick, Math.abs(a[2] - b[2]) + thick], { bright, hung: true });
@@ -505,40 +590,41 @@ function frames(s: Baker): void {
     for (const side of [-half, half]) bar(color, at(side, low), at(side, high), 0.8, bright);
     if (low > 1) bar(color, at(-half, low), at(half, low), 0.8, bright);
   };
-  ring(YELLOW, (a, y) => [57.8, y, 300 + a], 5, 14, 24, 0.8);
-  ring(YELLOW, (a, y) => [120 + a, y, 350.2], 5, 14, 24, 0.5);
-  ring(YELLOW, (a, y) => [230 + a, y, 350.2], 5, 14, 24, 0.8);
-  ring(YELLOW, (a, y) => [240.2, y, 290 + a], 5, 14, 24, 0.5);
-  ring(0x2fd08a, (a, y) => [a, y, 159.8], 11, 0, 20, 0.6);
-  ring(0x2fd08a, (a, y) => [57.8, y, 402 + a], 14, 0, 20, 0.6);
-  ring(0x2fd08a, (a, y) => [199.8, y, 395 + a], 14, 0, 20, 0.6);
-  ring(0x2fd08a, (a, y) => [300 + a, y, 350.2], 14, 0, 20, 0.6);
-  ring(PAPER, (a, y) => [300 + a, y, 50.2], 20, 0, 28, 0.8);
+  const across = (f: Frame, far: number) => (a: number, y: number): Vec => { const p = ahead(f, far, a); return [p.x, y, p.z]; };
+  for (const { plan, place } of office.sections) {
+    s.within(place);
+    for (const [i, { x, z, yaw, half }] of (MOUTHS[plan.name] ?? []).entries()) ring(YELLOW, (a, y) => [x + Math.cos(yaw) * a, y, z - Math.sin(yaw) * a], half, 14, 24, i === 0 ? 0.8 : 0.5);
+    if (plan.name === 'server') ring(0x2fd08a, (a, y) => [38 + a, y, 67.8], 14, 0, 25, 0.6);
+  }
+  s.within(HERE);
+  office.sections.slice(0, -1).forEach(({ plan, place }) => ring(0x2fd08a, across(place.frame(plan.exit), -0.2), CORRIDOR.half, 0, CORRIDOR.high, 0.6));
+  ring(PAPER, across(office.window, -0.2), BAY.half, 0, BAY.high, 0.8);
+  ring(PAPER, across(office.window, BAY.long - 0.4), BAY.half - 0.4, 0, BAY.high - 0.4, 0.9);
   // Seams along the ducts, so you can tell how fast you're going.
-  for (const { line } of DUCTS) {
+  for (const { line } of office.ducts) {
     for (let i = 1; i < line.length; i++) {
       const [a, b] = [line[i - 1]!, line[i]!];
       const long = Math.hypot(b.x - a.x, b.z - a.z);
       for (let t = 9; t < long - 6; t += 9) {
         const [x, z] = [a.x + ((b.x - a.x) * t) / long, a.z + ((b.z - a.z) * t) / long];
-        const across = Math.abs(b.x - a.x) > 1;
-        for (const side of [-4.9, 4.9]) s.box(0x6fa8d8, across ? [x, 19, z + side] : [x + side, 19, z], across ? [0.5, 10, 0.2] : [0.2, 10, 0.5], { bright: 0.55 });
-        for (const y of [14.1, 23.9]) s.box(0x6fa8d8, [x, y, z], across ? [0.5, 0.2, 10] : [10, 0.2, 0.5], { bright: 0.55, hung: true });
+        const wide = Math.abs(b.x - a.x) > 1;
+        for (const side of [-7.4, 7.4]) s.box(0x6fa8d8, wide ? [x, 19, z + side] : [x + side, 19, z], wide ? [0.5, 10, 0.2] : [0.2, 10, 0.5], { bright: 0.55 });
+        for (const y of [14.1, 23.9]) s.box(0x6fa8d8, [x, y, z], wide ? [0.5, 0.2, 15] : [15, 0.2, 0.5], { bright: 0.55, hung: true });
       }
     }
   }
   // Vents are set into the floor, with a warm rim.
-  for (const a of AIR) {
-    if (a.kind !== 'vent') continue;
+  for (const a of office.air) {
+    if (a.ceiling || (a.kind !== 'vent' && !(a.kind === 'hot' && a.y === 0))) continue;
     const r = Math.min(4.5, a.radius * 0.55);
-    s.panel(0x151a2c, [a.x - r, 0.05, a.z + r], [r * 2, 0, 0], [0, 0, -r * 2], { bright: 1 });
+    s.panel(a.kind === 'hot' ? 0x9a2a12 : 0x151a2c, [a.x - r, 0.05, a.z + r], [r * 2, 0, 0], [0, 0, -r * 2], { bright: 1 });
     for (let i = 0; i < 7; i++) s.panel(0x8e97a8, [a.x - r, 0.12, a.z - r + 0.55 + (i * (r * 2 - 0.7)) / 6.4], [r * 2, 0, 0], [0, 0, -0.45], { bright: 0.7 });
     for (const side of [-1, 1]) s.box(0xff9b3d, [a.x + side * r, 0.12, a.z], [0.5, 0.24, r * 2 + 0.5], { bright: 1 }).box(0xff9b3d, [a.x, 0.12, a.z + side * r], [r * 2 + 0.5, 0.24, 0.5], { bright: 1 });
   }
 }
 
-/** The coffee pipe: out of the machine, along under the ceiling, and over each drip, with a puddle below. */
-function coffeePipe(s: Baker): void {
+/** On the break room's plan. The coffee pipe: out of the machine, along under the ceiling, and over each drip, with a puddle below. */
+function coffeePipe(s: Baker, { plan: { drips: DRIPS } }: Section): void {
   const COPPER = 0xd07a3a;
   const HIGH = 27.4;
   const run = (a: Vec, b: Vec) => s.box(COPPER, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [Math.abs(a[0] - b[0]) + 0.9, Math.abs(a[1] - b[1]) + 0.9, Math.abs(a[2] - b[2]) + 0.9], { hung: true, cell: 5, bright: 0.42 });
@@ -552,8 +638,16 @@ function coffeePipe(s: Baker): void {
   }
 }
 
+/** The boss's putting green, on its plan: a strip of it under the clock, with a flag at the end that nobody's ever got near. */
+function green(s: Baker): void {
+  s.panel(0x3f9a55, [-18, 0.06, 78], [15, 0, 0], [0, 0, -36], { cell: 3, mottle: 0.12 });
+  for (const x of [-18, -3]) s.box(0x2d6e3e, [x, 0.15, 60], [0.5, 0.3, 36]);
+  s.panel(0x10131c, [-8.2, 0.1, 74.6], [1.8, 0, 0], [0, 0, -1.8], { bright: 1 }).box(PAPER, [-7.3, 3, 73.7], [0.2, 6, 0.2]).box(0xe5484d, [-6.2, 5.3, 73.7], [2, 1.3, 0.12], { bright: 0.8 });
+  for (const [x, z] of [[-14, 50], [-6, 55], [-15, 68], [-5, 66]] as const) s.box(PAPER, [x, 0.3, z], [0.6, 0.6, 0.6]);
+}
+
 /** Soft round glows, for the lamps and the printers' lights. */
-function glows(): { group: THREE.Group; ready: THREE.Mesh[] } {
+function glows({ lamps: LAMPS, checkpoints: CHECKPOINTS }: Office): { group: THREE.Group; ready: THREE.Mesh[] } {
   const group = new THREE.Group();
   const map = picture(64, 64, (g) => {
     const fade = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -579,25 +673,30 @@ function glows(): { group: THREE.Group; ready: THREE.Mesh[] } {
   return { group, ready };
 }
 
-export function createScenery() {
+export function createScenery(office: Office) {
   const random = dice(31);
-  const s = new Baker(PATCHES);
-  for (const room of ROOMS) if (room.name !== 'outside') shell(s, room);
-  for (const o of SOLIDS) thing(s, o, random);
-  lamps(s);
-  frames(s);
-  coffeePipe(s);
+  const s = new Baker(office.lamps, patchesIn(office));
+  for (const room of office.rooms) if (room.name !== 'outside') shell(s, room, office);
+  for (const section of office.sections) {
+    s.within(section.place);
+    for (const o of section.plan.solids) thing(s, o, random);
+    lamps(s, section.plan.lamps);
+    if (section.plan.name === 'break') coffeePipe(s, section);
+    if (section.plan.name === 'boss') green(s);
+  }
+  s.within(HERE);
+  frames(s, office);
   // Pipes and dead strip lights across the ceilings, so you can tell how fast you're going up there.
-  for (const room of ROOMS) {
-    if (room.name === 'duct' || room.name === 'door' || room.name === 'outside') continue;
+  for (const room of office.rooms) {
+    if (room.name === 'duct' || room.name === 'door' || room.name === 'bay' || room.name === 'outside') continue;
     for (let z = room.z0 + 14; z < room.z1 - 8; z += 26) for (let x = room.x0 + 14; x < room.x1 - 8; x += 26) s.box(0xaab4cc, [x, room.y1 - 0.25, z], [2, 0.5, 10], { hung: true });
   }
   // A clock on the mail room wall, stuck at midnight.
   s.box(PAPER, [0, 24, 0.3], [6, 6, 0.4], { bright: 0.5 }).box(0x1a1d28, [0, 25.2, 0.6], [0.4, 2.4, 0.1]).box(0x1a1d28, [0, 24.8, 0.6], [0.5, 1.6, 0.1]);
   const group = s.build();
-  const drapes = curtains();
-  const { group: lights, ready } = glows();
-  group.add(glass(), night(), drapes.mesh, floorLights(), lights, whiteboards(), ...signs());
+  const drapes = curtains(office);
+  const { group: lights, ready } = glows(office);
+  group.add(glass(office), night(office), drapes.mesh, floorLights(office), lights, whiteboards(office), ...signs(office));
   let was = -1;
   return {
     group,

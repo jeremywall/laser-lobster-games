@@ -1,4 +1,5 @@
 import { angleTo, brush, stepPlane } from './physics.ts';
+import type { Air, Office } from './office.ts';
 import type { Body, Fly } from './physics.ts';
 import type { PlaneView } from './shared.ts';
 
@@ -22,9 +23,9 @@ export class Self {
     this.body = bodyOf(view);
   }
 
-  /** `others` are the other planes where they're drawn, so yours slides off them straight away, and `flips` is the switches. Says how hard you bumped. */
-  step(fly: Fly, dt: number, now: number, others: Body[] = [], flips = 0): number {
-    const hard = stepPlane(this.body, fly, dt, flips);
+  /** `others` are the other planes where they're drawn, so yours slides off them straight away, and `flips` and `gusts` are the air (see stepPlane). Says how hard you bumped. */
+  step(office: Office, fly: Fly, dt: number, now: number, others: Body[] = [], flips = 0, gusts: readonly Air[] = []): number {
+    const hard = stepPlane(office, this.body, fly, dt, flips, gusts);
     if (dt > 0) for (const o of others) brush(this.body, o, true);
     this.past.push({ ...this.body, at: now });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();

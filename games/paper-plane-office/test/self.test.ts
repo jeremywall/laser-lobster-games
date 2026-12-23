@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BALL, DART, STUNT } from '../src/folds.ts';
 import type { Match } from '../src/match.ts';
-import { CHECKPOINTS, SWITCHES } from '../src/office.ts';
 import { STILL } from '../src/physics.ts';
 import type { Fly } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
 import type { PlaneView } from '../src/shared.ts';
-import { DT, put, racing } from './help.ts';
+import { DT, HOME, put, racing } from './help.ts';
 
 /**
  * Your own browser flies ahead of the server by `late` ticks each way. Runs both and says how far the browser's plane ever
@@ -26,7 +25,7 @@ function together(fold: number, seconds: number, late: number, flyAt: (t: number
     const fly = flyAt(tick * DT);
     toServer.push(fly);
     // The browser draws more often than the server ticks.
-    for (let k = 0; k < 3; k++) self.step(fly, DT / 3, (tick + (k + 1) / 3) * DT * 1000);
+    for (let k = 0; k < 3; k++) self.step(HOME, fly, DT / 3, (tick + (k + 1) / 3) * DT * 1000);
     wentTo.push({ x: self.body.x, y: self.body.y, z: self.body.z });
     if (tick >= late) {
       each(match, tick * DT);
@@ -75,12 +74,12 @@ test('being crumpled and soaked, and switches changing the air, all fly the same
   const { worst } = together(STUNT, 3, 2, (t) => ({ steer: t < 1 ? 0.2 : 0, nose: 0, easy: true }), (match) => put(match, 'a', 0, 18, 20, { crumple: 3, soggy: 2, heavy: 1 }));
   assert.ok(worst < 1.5, `${worst} apart`);
   // The fan by the first switch, off and on.
-  const { fan } = SWITCHES[0]!;
+  const { fan } = HOME.switches[0]!;
   const speeds = [0, 1].map((flips) => {
     const match = racing(['a'], { fold: STUNT });
     put(match, 'a', fan.x, fan.y, fan.z, { yaw: fan.yaw });
     const self = new Self(match.view().planes[0]!);
-    for (let i = 0; i < 20; i++) self.step(STILL, DT, i * 50, [], flips);
+    for (let i = 0; i < 20; i++) self.step(HOME, STILL, DT, i * 50, [], flips);
     return self.body.speed;
   });
   assert.ok(speeds[0]! > speeds[1]! + 3, `${speeds}`);
@@ -89,8 +88,8 @@ test('being crumpled and soaked, and switches changing the air, all fly the same
 test('being put somewhere else is taken as it is', () => {
   const match = racing(['a']);
   const self = new Self(match.view().planes[0]!);
-  for (let i = 1; i < 10; i++) self.step(STILL, DT, i * 50);
-  const { x, y, z } = CHECKPOINTS[4]!;
+  for (let i = 1; i < 10; i++) self.step(HOME, STILL, DT, i * 50);
+  const { x, y, z } = HOME.checkpoints[4]!;
   put(match, 'a', x, y, z);
   self.correct(match.view().planes[0]!, 400);
   assert.ok(Math.hypot(self.body.x - x, self.body.z - z) < 3);

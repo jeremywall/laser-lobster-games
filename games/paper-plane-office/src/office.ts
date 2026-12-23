@@ -1,122 +1,21 @@
 /**
- * The office: the rooms, everything solid in them, the moving air, the way through and the checkpoints. The server and the
- * browser both read it, and the scenery is built from it, so what you see is what you hit.
- *
- * The way through is a big U: from the mail room (z 0) up through the west cubicles, along the break room and the copy room (toward
- * +x) and back down the east cubicles to the open window. Two air ducts cut the corners.
+ * The whole office for one race: the mail room, then the five areas in some order with a short corridor between each, and then the
+ * open window. It's put together from the plans in areas.ts. The server and the browser both build it from the order alone, so they
+ * always agree, and each works with the office of the race it's on.
  */
+import { AREAS, MAIL, PLANS } from './areas.ts';
+import type { Air, Lamp, Plan, Room, Solid } from './areas.ts';
+import { ahead, at, box, HERE, inside, overlap, Place, QUARTER, seenFrom, wayOf } from './place.ts';
+import type { Box, Frame, Spot } from './place.ts';
 
-export interface Box { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
-const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box => ({ x0, x1, y0, y1, z0, z1 });
+export { AREAS, AREA_LOOKS, DESK_HIGH, FAN, PARTITION_HIGH, TANK_HIGH, TREE_HIGH } from './areas.ts';
+export type { Air, AreaName, Lamp, Plan, Room, RoomName, Solid, SolidKind } from './areas.ts';
+export { inside } from './place.ts';
+export type { Box, Spot } from './place.ts';
 
-export type RoomName = 'mail' | 'west' | 'break' | 'copy' | 'east' | 'door' | 'duct' | 'outside';
-export interface Room extends Box { name: RoomName }
-const room = (name: RoomName, b: Box): Room => ({ name, ...b });
-
-// The first duct: in from the west cubicles, round a corner and out over the break room.
-const FIRST_DUCT = [room('duct', box(55, 125, 14, 24, 295, 305)), room('duct', box(115, 125, 14, 24, 295, 353))];
-// The second: from the copy room, round a corner, into the east cubicles.
-const SECOND_DUCT = [room('duct', box(225, 235, 14, 24, 285, 353)), room('duct', box(225, 243, 14, 24, 285, 295))];
-
-/**
- * Where there's air to fly in. You're always inside at least one of these, and where two overlap you can go from one to the
- * other, so doors and ducts reach a little way into the rooms they join.
- */
-export const ROOMS: readonly Room[] = [
-  room('mail', box(-34, 34, 0, 28, 0, 160)),
-  room('door', box(-11, 11, 0, 20, 157, 183)),
-  room('west', box(-58, 58, 0, 30, 180, 430)),
-  room('door', box(55, 85, 0, 20, 388, 416)),
-  room('break', box(82, 200, 0, 30, 350, 450)),
-  room('door', box(197, 215, 0, 20, 381, 409)),
-  room('copy', box(212, 330, 0, 30, 350, 450)),
-  room('door', box(286, 314, 0, 20, 327, 353)),
-  room('east', box(240, 360, 0, 32, 50, 330)),
-  // The open window, and the night outside it.
-  room('door', box(280, 320, 0, 28, 42, 53)),
-  room('outside', box(150, 450, -60, 120, -400, 45)),
-  ...FIRST_DUCT,
-  ...SECOND_DUCT,
-];
-
-/** Past here you're out of the window. */
-export const WINDOW_Z = 46;
-/** The mail room's as far back as the window is, but it's over on the other side of the building. */
-export const isOut = (p: { x: number; z: number }) => p.x > 240 && p.z < WINDOW_Z;
-
-// --- The way through ---
-
-export interface Spot { x: number; z: number }
-const at = (x: number, z: number): Spot => ({ x, z });
-
-/** Down the middle of the good way through, clear along the floor for a rolling ball. */
-export const ROUTE: readonly Spot[] = [
-  at(0, 10), at(-9, 55), at(9, 105), at(0, 145), at(0, 190),
-  at(13, 240), at(-13, 295), at(0, 345), at(10, 385), at(34, 402), at(72, 402),
-  at(105, 402), at(145, 411), at(192, 389), at(240, 409), at(280, 402), at(300, 380), at(300, 338),
-  at(300, 315), at(287, 262), at(313, 200), at(287, 138), at(300, 92), at(300, 30),
-];
-
-const steps: number[] = [0];
-for (let i = 1; i < ROUTE.length; i++) steps.push(steps[i - 1]! + Math.hypot(ROUTE[i]!.x - ROUTE[i - 1]!.x, ROUTE[i]!.z - ROUTE[i - 1]!.z));
-
-/** The nearest place on a line, as a share of the way along it, and how far off it is. */
-function nearest(p: Spot, a: Spot, b: Spot): { t: number; off: number } {
-  const [dx, dz] = [b.x - a.x, b.z - a.z];
-  const t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)));
-  return { t, off: Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z) };
-}
-
-function alongMain(p: Spot): { along: number; off: number } {
-  let best = { along: 0, off: Infinity };
-  for (let i = 1; i < ROUTE.length; i++) {
-    const { t, off } = nearest(p, ROUTE[i - 1]!, ROUTE[i]!);
-    if (off < best.off) best = { along: steps[i - 1]! + (steps[i]! - steps[i - 1]!) * t, off };
-  }
-  return best;
-}
-
-export const inside = (b: Box, x: number, y: number, z: number, room = 0) =>
-  x > b.x0 + room && x < b.x1 - room && y > b.y0 + room && y < b.y1 - room && z > b.z0 + room && z < b.z1 - room;
-
-/** The ducts, each as a line through its middle. Going through one counts as going the same share of the way it skips. */
-const ductLine = (line: Spot[], rooms: Room[]) => {
-  const long = [0];
-  for (let i = 1; i < line.length; i++) long.push(long[i - 1]! + Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.z - line[i - 1]!.z));
-  return { line, rooms, long, from: alongMain(line[0]!).along, to: alongMain(line.at(-1)!).along };
-};
-export const DUCTS = [
-  ductLine([at(55, 300), at(120, 300), at(120, 353)], FIRST_DUCT),
-  ductLine([at(230, 353), at(230, 290), at(243, 290)], SECOND_DUCT),
-];
-
-/** How far along the way through somewhere is, in units. */
-export function progressAt(x: number, y: number, z: number): number {
-  for (const { line, rooms, long, from, to } of DUCTS) {
-    if (!rooms.some((r) => inside(r, x, y, z)) || ROOMS.some((r) => r.name !== 'duct' && inside(r, x, y, z))) continue;
-    let best = { long: 0, off: Infinity };
-    for (let i = 1; i < line.length; i++) {
-      const { t, off } = nearest({ x, z }, line[i - 1]!, line[i]!);
-      if (off < best.off) best = { long: long[i - 1]! + (long[i]! - long[i - 1]!) * t, off };
-    }
-    return from + ((to - from) * best.long) / long.at(-1)!;
-  }
-  return alongMain({ x, z }).along;
-}
-
-/** The place this far along, and the way it's heading there. */
-export function routeAt(along: number): Spot & { yaw: number } {
-  let i = 1;
-  while (i < ROUTE.length - 1 && steps[i]! < along) i++;
-  const [a, b] = [ROUTE[i - 1]!, ROUTE[i]!];
-  const t = (along - steps[i - 1]!) / (steps[i]! - steps[i - 1]!);
-  return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
-}
-
-/** How far it is to the window. */
-export const FINISH = alongMain({ x: 300, z: WINDOW_Z }).along;
-
-// --- Checkpoints, each with a printer beside it ---
+/** Which area comes when: numbers into AREAS. */
+export type Order = readonly number[];
+export const isOrder = (o: unknown): o is Order => Array.isArray(o) && o.length === AREAS.length && AREAS.every((_, i) => o.includes(i));
 
 export interface Checkpoint {
   /** How far along it is. */
@@ -127,273 +26,331 @@ export interface Checkpoint {
   z: number;
   yaw: number;
 }
-
-const checkpoint = (gate: Spot, printer: Spot, y = 13, on = 34): Checkpoint => {
-  const { along } = alongMain(gate);
-  // It throws you at the way through this much further on, so you aren't flung at the outside of a bend.
-  const to = routeAt(along + on);
-  return { along, x: printer.x, y, z: printer.z, yaw: Math.atan2(to.x - printer.x, to.z - printer.z) };
-};
-/** The first is the start. */
-export const CHECKPOINTS: readonly Checkpoint[] = [
-  checkpoint(at(0, 10), at(-16, 8)),
-  checkpoint(at(0, 88), at(27, 84)),
-  checkpoint(at(0, 186), at(-17, 187)),
-  checkpoint(at(0, 292), at(-34, 290), 14),
-  checkpoint(at(3, 356), at(-15, 356)),
-  checkpoint(at(96, 402), at(97, 421)),
-  checkpoint(at(222, 401), at(224, 426), 14),
-  checkpoint(at(300, 372), at(322, 380)),
-  checkpoint(at(295, 288), at(322, 296), 14, 56),
-  checkpoint(at(300, 170), at(328, 176), 14, 75),
-];
-
-// --- Everything solid ---
-
-export type SolidKind = 'desk' | 'wall' | 'shelf' | 'table' | 'copier' | 'parcel' | 'cabinet' | 'printer' | 'shredder' | 'cart' | 'pillar' | 'monitor' | 'fan'
-  | 'counter' | 'coffee' | 'fridge' | 'vending' | 'microwave' | 'toaster' | 'cooler' | 'tape';
-export interface Solid extends Box { kind: SolidKind; tint: number }
-export const SOLIDS: Solid[] = [];
-const solid = (kind: SolidKind, x: number, z: number, wide: number, deep: number, y1: number, y0 = 0, tint = SOLIDS.length) => {
-  SOLIDS.push({ kind, ...box(x - wide / 2, x + wide / 2, y0, y1, z - deep / 2, z + deep / 2), tint });
-};
-
-/** Desk lamps: where the light is, and how bright. */
-export interface Lamp { x: number; y: number; z: number; size: number }
-export const LAMPS: Lamp[] = [];
-
-export const PARTITION_HIGH = 9;
-export const DESK_HIGH = 5;
-
-/** One cubicle: three partitions, a desk against the back, and its open side facing the way through (`face` is a direction). */
-function cubicle(x: number, z: number, wide: number, deep: number, face: 'x+' | 'x-' | 'z+' | 'z-', lamp: boolean): void {
-  const thick = 0.7;
-  const alongX = face[0] === 'x';
-  const way = face[1] === '+' ? 1 : -1;
-  if (alongX) {
-    solid('wall', x - way * (wide / 2), z, thick, deep, PARTITION_HIGH);
-    for (const side of [-1, 1]) solid('wall', x, z + side * (deep / 2), wide, thick, PARTITION_HIGH);
-    solid('desk', x - way * (wide / 2 - 3.2), z, 5, deep - 3, DESK_HIGH);
-    solid('monitor', x - way * (wide / 2 - 2.2), z - 1, 1, 5, DESK_HIGH + 3.6, DESK_HIGH);
-    if (lamp) LAMPS.push({ x: x - way * (wide / 2 - 3.4), y: DESK_HIGH + 3, z: z + (deep / 2 - 3.6), size: 1 });
-  } else {
-    solid('wall', x, z - way * (deep / 2), wide, thick, PARTITION_HIGH);
-    for (const side of [-1, 1]) solid('wall', x + side * (wide / 2), z, thick, deep, PARTITION_HIGH);
-    solid('desk', x, z - way * (deep / 2 - 3.2), wide - 3, 5, DESK_HIGH);
-    solid('monitor', x - 1, z - way * (deep / 2 - 2.2), 5, 1, DESK_HIGH + 3.6, DESK_HIGH);
-    if (lamp) LAMPS.push({ x: x + (wide / 2 - 3.6), y: DESK_HIGH + 3, z: z - way * (deep / 2 - 3.4), size: 1 });
-  }
-}
-
-// The mail room: pigeonholes along the walls, sorting tables to weave between, and piles of parcels.
-solid('cart', 0, 9, 22, 6, 7.2);
-for (const side of [-1, 1]) for (const z of [34, 62, 118]) solid('shelf', side * 31.5, z, 5, 24, 15);
-solid('table', 15, 52, 16, 9, 6);
-solid('table', -15, 104, 16, 9, 6);
-solid('parcel', -24, 78, 9, 9, 8);
-solid('parcel', -22, 87, 6, 6, 5);
-solid('parcel', 25, 142, 11, 10, 10);
-solid('parcel', 16, 146, 6, 6, 5);
-solid('parcel', -24, 144, 10, 10, 7);
-LAMPS.push({ x: 19, y: 9.5, z: 52, size: 1.2 }, { x: -19, y: 9.5, z: 104, size: 1.2 }, { x: 29, y: 17.5, z: 118, size: 1 }, { x: -29, y: 17.5, z: 34, size: 1 });
-
-// The west cubicles. The way through winds between two islands.
-for (const z of [205, 227, 249, 271]) cubicle(-44, z, 20, 20, 'x+', z % 4 < 2);
-for (const z of [325, 347, 369, 391]) cubicle(-44, z, 20, 20, 'x+', z % 4 > 1);
-for (const z of [205, 227, 249]) cubicle(44, z, 20, 20, 'x-', z !== 227);
-for (const z of [332, 354]) cubicle(44, z, 20, 20, 'x-', z === 332);
-solid('table', -13, 240, 14, 12, 6);
-solid('cabinet', -13, 252, 12, 5, 11);
-solid('table', 15, 282, 13, 9, 6);
-solid('pillar', -20, 345, 6, 6, 30);
-solid('pillar', 22, 320, 6, 6, 30);
-LAMPS.push({ x: -17, y: 9.5, z: 238, size: 1.2 }, { x: 19, y: 9.5, z: 282, size: 1.2 });
-
-// The break room: a kitchen along one side, tables to weave round, and something hot on two of the counters.
-solid('counter', 152, 353.7, 46, 7, 5.5);
-solid('coffee', 138, 353.4, 9, 5, 13, 5.5);
-solid('fridge', 184, 354.5, 9, 8, 15);
-for (const x of [90, 100]) solid('vending', x, 354.5, 9, 8, 14);
-solid('counter', 170, 376, 14, 8, 5.5);
-solid('microwave', 170, 376, 8, 5.4, 9.5, 5.5);
-solid('counter', 150, 425, 13, 8, 5.5);
-solid('toaster', 150, 425, 6.4, 5, 9.3, 5.5);
-solid('table', 145, 392, 15, 10, 6);
-solid('table', 106, 432, 14, 10, 6);
-solid('table', 180, 432, 14, 10, 6);
-solid('cooler', 194, 445, 5, 5, 11);
-LAMPS.push({ x: 140, y: 9.5, z: 390, size: 1.2 }, { x: 110, y: 9.5, z: 434, size: 1.2 }, { x: 184, y: 9.5, z: 430, size: 1.2 }, { x: 162, y: 9, z: 353, size: 1 });
-
-// The copy room: a row of copiers down one side (see the moving air), a shredder, and paper everywhere.
-solid('shelf', 326.5, 363, 5, 22, 15);
-solid('table', 256, 357, 20, 9, 6);
-solid('parcel', 218, 442, 9, 9, 8);
-solid('parcel', 304, 442, 11, 9, 9);
-solid('parcel', 314, 444, 7, 7, 5);
-solid('parcel', 283, 357, 9, 8, 6);
-LAMPS.push({ x: 262, y: 9.5, z: 357, size: 1.2 }, { x: 249, y: 9, z: 442, size: 1.1 }, { x: 271, y: 9, z: 442, size: 1.1 }, { x: 326, y: 17.5, z: 356, size: 1 });
-
-// The east cubicles, and an open end by the window.
-for (const z of [256, 234, 212, 190]) cubicle(254, z, 20, 20, 'x+', z % 4 === 0);
-for (const z of [262, 240, 218, 196, 152]) cubicle(346, z, 20, 20, 'x-', z % 4 !== 0);
-solid('table', 313, 258, 14, 11, 6);
-solid('cabinet', 285, 200, 12, 5, 11);
-solid('table', 314, 138, 14, 11, 6);
-solid('pillar', 266, 160, 6, 6, 32);
-solid('pillar', 334, 118, 6, 6, 32);
-solid('table', 262, 96, 14, 10, 6);
-solid('table', 338, 84, 14, 10, 6);
-LAMPS.push({ x: 317, y: 9.5, z: 258, size: 1.2 }, { x: 318, y: 9.5, z: 138, size: 1.2 }, { x: 258, y: 9.5, z: 96, size: 1 }, { x: 342, y: 9.5, z: 84, size: 1 });
-
-/** Each printer sits on a filing cabinet. */
-CHECKPOINTS.forEach((c) => {
-  solid('cabinet', c.x, c.z, 6, 6, c.y - 4.6);
-  solid('printer', c.x, c.z, 7, 7, c.y - 1.4, c.y - 4.6);
-});
-
-// --- Shredders: get near the top of one and it's got you ---
-
-export const SHREDDERS: readonly (Spot & { high: number; half: number })[] = [
-  // Right under the way into the first duct, for whoever doesn't quite make it.
-  { x: 49, z: 300, high: 8, half: 5 },
-  // In the copy room, for whoever cuts the corner.
-  { x: 268, z: 374, high: 8, half: 5 },
-  // And in the open, on the inside of the last bend.
-  { x: 270, z: 128, high: 8, half: 5 },
-];
-/** You're shredded this close above the top. */
-export const SHRED_HIGH = 1.8;
-for (const s of SHREDDERS) solid('shredder', s.x, s.z, s.half * 2, s.half * 2, s.high);
-
-// --- Moving air ---
-
-/** `x` and `z` are the middle of rising or sinking air, or where a beam starts. */
-export interface Air {
-  /** `hot` is above a copier or something in the kitchen: it lifts you like a vent, and dries you too. */
-  kind: 'vent' | 'hot' | 'fan' | 'duct' | 'shredder';
-  x: number;
-  y: number;
-  z: number;
-  /** Which way a beam blows. */
-  yaw: number;
-  /** How wide it is from the middle, and how far it reaches: up for vents, and along for beams. */
-  radius: number;
-  reach: number;
-  /** How fast the air is, in units a second. */
-  speed: number;
-  /** Which of SWITCHES works it, for some fans, and whether it's one that's usually off. */
-  cord?: number;
-  off?: boolean;
-}
-export const AIR: Air[] = [];
-const vent = (x: number, z: number, speed = 12.5, radius = 8, reach = 24) => AIR.push({ kind: 'vent', x, y: 0, z, yaw: 0, radius, reach, speed });
-const hot = (x: number, z: number, y: number, reach = 24, radius = 7.5) => AIR.push({ kind: 'hot', x, y, z, yaw: 0, radius, reach: reach - y, speed: 12 });
-const copier = (x: number, z: number, reach = 24) => {
-  solid('copier', x, z, 8, 6, 5.6);
-  hot(x, z, 5, reach);
-};
-/** How big a fan is, and how far the middle of it is behind where its air starts. */
-export const FAN = { radius: 4, back: 1.6 };
-const fan = (x: number, z: number, toX: number, toZ: number, y = 9, reach = 46, speed = 12) => {
-  const yaw = Math.atan2(toX - x, toZ - z);
-  AIR.push({ kind: 'fan', x, y, z, yaw, radius: 7.5, reach, speed });
-  solid('fan', x - Math.sin(yaw) * FAN.back, z - Math.cos(yaw) * FAN.back, 5, 5, y + FAN.radius);
-};
-
 /** A cord hanging from the ceiling. Fly through it and its fan goes on, or off, for a bit, and then back. */
 export interface Switch extends Spot { fan: Air }
-export const SWITCHES: Switch[] = [];
-/** Hangs one for the fan that was just put up. */
-const cord = (x: number, z: number, off = false) => {
-  const air = AIR.at(-1)!;
-  Object.assign(air, { cord: SWITCHES.length, off });
-  SWITCHES.push({ x, z, fan: air });
+export interface Duct {
+  line: Spot[];
+  rooms: Room[];
+  long: number[];
+  from: number;
+  to: number;
+  /** How a bot flies it: which point is just inside, and how far along to start. */
+  points: Spot[];
+  start: number;
+}
+/** One of the areas, where it's ended up. */
+export interface Section {
+  plan: Plan;
+  place: Place;
+  /** Its own rooms, and the corridor into it. */
+  rooms: Room[];
+  corridor: Room | null;
+  /** How far along the way it starts, from the end of its corridor, and ends. */
+  from: number;
+  to: number;
+}
+interface Leg { a: Spot; b: Spot; /** How far along it starts, how long it is, and which section it's in. */ from: number; long: number; section: number }
+
+/** Corridors are this long, wide and high, and reach this far into the rooms at each end. */
+export const CORRIDOR = { long: 24, half: 14, high: 25, into: 3 };
+/** The bay with the open window in it, and how far down it you're out. */
+export const BAY = { long: 24, half: 20, high: 28, out: 20 };
+/** How far you can see out of the window, where there mustn't be any building: as wide as this if there's a way to, or else less. */
+const VIEW = { halves: [115, 60], far: 245 };
+const TILE = 20;
+
+const corridorFrom = (f: Frame, b = CORRIDOR as { long: number; half: number; high: number }): Box => {
+  const [p, q] = [ahead(f, -CORRIDOR.into, -b.half), ahead(f, b.long + (b === CORRIDOR ? CORRIDOR.into : 0), b.half)];
+  return box(Math.min(p.x, q.x), Math.max(p.x, q.x), 0, b.high, Math.min(p.z, q.z), Math.max(p.z, q.z));
 };
+
+/** Where each area goes if these ones are the other way round, or null if they'd get in each other's way. */
+function layOut(order: Order, flips: number, wide: number): { places: Place[]; exit: Frame } | null {
+  const places: Place[] = [];
+  let door = MAIL.exit;
+  const taken: Box[][] = [MAIL.rooms];
+  for (const [i, n] of order.entries()) {
+    const plan = PLANS[AREAS[n]!];
+    const place = new Place(plan.entry, ahead(door, CORRIDOR.long), ((flips >> i) & 1) === 1);
+    const rooms = [...plan.rooms, ...plan.ducts.flatMap((d) => d.rooms)].map((r) => place.box(r));
+    // Never up against one it isn't joined to, or in the way of its corridor. An area's own duct may come out in the next corridor.
+    const mine = [...rooms, corridorFrom(door)];
+    if (taken.some((others, k) => others.some((o) => (k === taken.length - 1 ? rooms : mine).some((r) => overlap(r, o, k === taken.length - 1 ? 0.5 : 4))))) return null;
+    taken.push(mine);
+    places.push(place);
+    door = place.frame(plan.exit);
+  }
+  const [p, q] = [ahead(door, 1, -wide), ahead(door, VIEW.far, wide)];
+  const view = box(Math.min(p.x, q.x), Math.max(p.x, q.x), 0, 1, Math.min(p.z, q.z), Math.max(p.z, q.z));
+  const last = taken.at(-1)!;
+  if (taken.some((rooms) => rooms !== last && rooms.some((r) => overlap(r, view)))) return null;
+  return { places, exit: door };
+}
+
+/** The nearest place on a line, as a share of the way along it, and how far off it is. */
+function nearest(p: Spot, a: Spot, b: Spot): { t: number; off: number } {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)));
+  return { t, off: Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z) };
+}
+
+export class Office {
+  readonly order: Order;
+  /**
+   * Where there's air to fly in. You're always inside at least one of these, and where two overlap you can go from one to the
+   * other, so corridors and ducts reach a little way into the rooms they join.
+   */
+  readonly rooms: Room[] = [];
+  /** The mail room, and then the areas in order. */
+  readonly sections: Section[] = [];
+  /** The middle of the way through, all of it. */
+  readonly route: Spot[] = [];
+  private readonly legs: Leg[] = [];
+  readonly checkpoints: Checkpoint[] = [];
+  readonly solids: Solid[] = [];
+  readonly lamps: Lamp[] = [];
+  readonly air: Air[] = [];
+  readonly switches: Switch[] = [];
+  readonly tapes: Spot[] = [];
+  readonly cups: (Spot & { y: number })[] = [];
+  readonly drips: Spot[] = [];
+  readonly drawers: Spot[] = [];
+  readonly shredders: (Spot & { high: number; half: number })[] = [];
+  readonly ducts: Duct[] = [];
+  /** The wall the open window's in, facing out. Past `out` along it, you're out. */
+  readonly window: Frame;
+  /** How far it is to the window. */
+  readonly finish: number;
+  /** Air worth going to, with how far along the way through it is, and how far off to the side. */
+  readonly goodAir: { x: number; z: number; along: number; off: number }[];
+  private readonly solidTiles = new Map<number, Solid[]>();
+  private readonly airTiles = new Map<number, Air[]>();
+
+  constructor(order: Order) {
+    this.order = order;
+    const { places, exit } = arrange(order);
+    this.window = exit;
+    const door = (f: Frame): Room => ({ name: 'door', ...corridorFrom(f) });
+    this.add(MAIL, HERE, null);
+    order.forEach((n, i) => {
+      const before = i === 0 ? MAIL.exit : places[i - 1]!.frame(PLANS[AREAS[order[i - 1]!]!].exit);
+      this.add(PLANS[AREAS[n]!], places[i]!, door(before));
+      // The air in a corridor.
+      const middle = ahead(before, CORRIDOR.long / 2);
+      this.air.push({ kind: 'vent', x: middle.x, y: 0, z: middle.z, yaw: 0, radius: 8, reach: 17, speed: 9.5 });
+    });
+    const past = ahead(exit, BAY.out + 16);
+    this.route.push(at(past.x, past.z));
+    this.leg(this.route.length - 1, order.length);
+    this.rooms.push({ name: 'bay', ...corridorFrom(exit, BAY) }, { name: 'outside', ...this.nightAir(exit) });
+    this.finish = this.legs.at(-1)!.from + BAY.out;
+    // Everything that depends on how far along something is, now that's known.
+    for (const [i, s] of this.sections.entries()) {
+      for (const c of s.plan.checkpoints) {
+        const [gate, printer] = [s.place.spot(c.gate), s.place.spot(c.printer)];
+        const along = this.alongMain(gate, [i]).along;
+        // It throws you at the way through this much further on, so you aren't flung at the outside of a bend.
+        const to = this.routeAt(along + c.on);
+        this.checkpoints.push({ along, ...printer, y: c.y, yaw: Math.atan2(to.x - printer.x, to.z - printer.z) });
+      }
+      for (const along of s.plan.drawers) for (const right of [5, -5]) {
+        const { x, z, yaw } = this.routeAt(s.from + along);
+        this.drawers.push(at(x - Math.cos(yaw) * right, z + Math.sin(yaw) * right));
+      }
+      for (const d of s.plan.ducts) {
+        const line = d.line.map((p) => s.place.spot(p));
+        const long = [0];
+        for (let k = 1; k < line.length; k++) long.push(long[k - 1]! + Math.hypot(line[k]!.x - line[k - 1]!.x, line[k]!.z - line[k - 1]!.z));
+        const points = d.points.map((p) => s.place.spot(p));
+        this.ducts.push({
+          line, long, points, rooms: d.rooms.map((r) => s.place.box(r)), start: this.alongMain(points[0]!, [i]).along - d.early,
+          from: this.alongMain(line[0]!, [i]).along, to: this.alongMain(line.at(-1)!, [i, i + 1]).along,
+        });
+      }
+    }
+    for (const d of this.ducts) this.rooms.push(...d.rooms);
+    for (const s of this.solids) this.tile(this.solidTiles, s, s, 1);
+    for (const a of this.air) {
+      const far = a.kind === 'fan' || a.kind === 'duct' ? a.reach + a.radius : a.radius;
+      this.tile(this.airTiles, a, box(a.x - far, a.x + far, 0, 1, a.z - far, a.z + far), 0);
+    }
+    this.goodAir = this.air.filter((a) => (a.kind === 'vent' || a.kind === 'hot') && a.cord === undefined).map((a) => {
+      const along = this.progressAt(a.x, 10, a.z);
+      const on = this.routeAt(along);
+      return { x: a.x, z: a.z, along, off: Math.hypot(a.x - on.x, a.z - on.z) };
+    });
+  }
+
+  /** Just outside the window, for whatever's flown out of it. */
+  private nightAir(exit: Frame): Box {
+    const [p, q] = [ahead(exit, BAY.out - 4, -90), ahead(exit, 260, 90)];
+    return box(Math.min(p.x, q.x), Math.max(p.x, q.x), -60, 120, Math.min(p.z, q.z), Math.max(p.z, q.z));
+  }
+
+  private tile<T>(tiles: Map<number, T[]>, what: T, b: Box, room: number): void {
+    for (let i = Math.floor((b.x0 - room) / TILE); i <= Math.floor((b.x1 + room) / TILE); i++) {
+      for (let k = Math.floor((b.z0 - room) / TILE); k <= Math.floor((b.z1 + room) / TILE); k++) {
+        const key = i * 4096 + k;
+        const list = tiles.get(key);
+        if (list) list.push(what);
+        else tiles.set(key, [what]);
+      }
+    }
+  }
+
+  private leg(i: number, section: number): void {
+    const [a, b] = [this.route[i - 1]!, this.route[i]!];
+    const last = this.legs.at(-1);
+    this.legs.push({ a, b, from: last ? last.from + last.long : 0, long: Math.hypot(b.x - a.x, b.z - a.z), section });
+  }
+
+  private add(plan: Plan, place: Place, corridor: Room | null): void {
+    const section = this.sections.length;
+    const rooms = plan.rooms.map((r) => place.box(r));
+    if (corridor) this.rooms.push(corridor);
+    this.rooms.push(...rooms);
+    let from = 0;
+    plan.route.forEach((p, i) => {
+      this.route.push(place.spot(p));
+      if (this.route.length > 1) this.leg(this.route.length - 1, section);
+      if (i === 0) from = this.legs.length > 0 ? this.legs.at(-1)!.from + this.legs.at(-1)!.long : 0;
+    });
+    const end = this.legs.at(-1)!;
+    this.sections.push({ plan, place, rooms, corridor, from, to: end.from + end.long });
+    for (const s of plan.solids) this.solids.push(place.box(s));
+    for (const l of plan.lamps) this.lamps.push({ ...l, ...place.spot(l) });
+    const air = plan.air.map((a): Air => ({ ...a, ...place.spot(a), yaw: a.kind === 'fan' || a.kind === 'duct' ? place.yaw(a.yaw) : 0 }));
+    this.air.push(...air);
+    for (const c of plan.cords) {
+      air[c.air]!.cord = this.switches.length;
+      this.switches.push({ ...place.spot(c), fan: air[c.air]! });
+    }
+    const spots = <T extends Spot>(list: T[]): T[] => list.map((s) => ({ ...s, ...place.spot(s) }));
+    this.tapes.push(...spots(plan.tapes));
+    this.cups.push(...spots(plan.cups));
+    this.drips.push(...spots(plan.drips));
+    this.shredders.push(...spots(plan.shredders));
+  }
+
+  /** `sections` keeps it to some of them, so a wall between two is never jumped over. */
+  private alongMain(p: Spot, sections?: readonly number[]): { along: number; off: number } {
+    let best = { along: 0, off: Infinity };
+    for (const { a, b, from, long, section } of this.legs) {
+      if (sections && !sections.includes(section)) continue;
+      const { t, off } = nearest(p, a, b);
+      if (off < best.off) best = { along: from + long * t, off };
+    }
+    return best;
+  }
+
+  /** The section somewhere's in: the mail room is 0. In a corridor, it's the one it leads to. */
+  sectionAt(x: number, z: number): number {
+    for (let i = this.sections.length - 1; i >= 0; i--) {
+      const { rooms, corridor } = this.sections[i]!;
+      if (rooms.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) || (corridor && x >= corridor.x0 && x <= corridor.x1 && z >= corridor.z0 && z <= corridor.z1)) return i;
+    }
+    return -1;
+  }
+
+  /** How far along the way through somewhere is, in units. */
+  progressAt(x: number, y: number, z: number): number {
+    for (const { line, rooms, long, from, to } of this.ducts) {
+      if (!rooms.some((r) => inside(r, x, y, z)) || this.rooms.some((r) => r.name !== 'duct' && inside(r, x, y, z))) continue;
+      let best = { long: 0, off: Infinity };
+      for (let i = 1; i < line.length; i++) {
+        const { t, off } = nearest({ x, z }, line[i - 1]!, line[i]!);
+        if (off < best.off) best = { long: long[i - 1]! + (long[i]! - long[i - 1]!) * t, off };
+      }
+      return from + ((to - from) * best.long) / long.at(-1)!;
+    }
+    const i = this.sectionAt(x, z);
+    // The bay belongs to the section after the last.
+    const last = this.sections.length - 1;
+    return this.alongMain({ x, z }, i === -1 ? undefined : i === last ? [i, i + 1] : [i]).along;
+  }
+
+  /** The place this far along, and the way it's heading there. */
+  routeAt(along: number): Spot & { yaw: number } {
+    let i = 0;
+    while (i < this.legs.length - 1 && this.legs[i + 1]!.from < along) i++;
+    const { a, b, from, long } = this.legs[i]!;
+    const t = (along - from) / long;
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
+  }
+
+  /** How far past the window somewhere is: more than 0 is out. Only counts through the window itself. */
+  outBy(p: Spot): number {
+    const { far, across } = seenFrom(this.window, p);
+    return Math.abs(across) > BAY.half + 1 ? -Infinity : far - BAY.out;
+  }
+
+  /** The solid things near a bit of floor, so nobody has to check every one in the building. */
+  solidsNear(x: number, z: number): readonly Solid[] { return this.solidTiles.get(Math.floor(x / TILE) * 4096 + Math.floor(z / TILE)) ?? NO_SOLIDS; }
+  /** And the moving air. */
+  airNear(x: number, z: number): readonly Air[] { return this.airTiles.get(Math.floor(x / TILE) * 4096 + Math.floor(z / TILE)) ?? NO_AIR; }
+
+  /** The area by its name, wherever it is this race. */
+  sectionOf(name: Plan['name']): Section { return this.sections.find((s) => s.plan.name === name)!; }
+  /** Which way out of the window is. */
+  get outYaw(): number { return this.window.turn * QUARTER; }
+  get outWay(): Spot { return wayOf(this.window.turn); }
+}
+const NO_SOLIDS: Solid[] = [];
+const NO_AIR: Air[] = [];
+
+/** Turns areas round until they all fit. Which way is always the same for the same order. */
+function arrange(order: Order) {
+  const pick = order.reduce((all, n) => (all * 7 + n * 3 + 1) % 9973, 5);
+  for (const wide of VIEW.halves) {
+    const fits = [];
+    for (let flips = 0; flips < 1 << order.length; flips++) {
+      const plan = layOut(order, flips, wide);
+      if (plan) fits.push(plan);
+    }
+    if (fits.length > 0) return fits[pick % fits.length]!;
+  }
+  throw new Error(`There's no room for ${order.join()}`);
+}
+
+const built = new Map<string, Office>();
+/** The office for an order. The last few are kept, since every lobby and test asks for the same ones over and over. */
+export function officeFor(order: Order): Office {
+  const key = order.join('');
+  let office = built.get(key);
+  if (!office) {
+    office = new Office([...order]);
+    if (built.size >= 24) built.delete(built.keys().next().value!);
+    built.set(key, office);
+  }
+  return office;
+}
+
 /** Which switches have been flown through, a bit each, from the seconds each has left. */
 export const flipsOf = (flips: readonly number[]) => flips.reduce((all, left, i) => (left > 0 ? all | (1 << i) : all), 0);
 /** Whether it's blowing, given which switches have been flown through (a bit each). */
 export const isOn = (a: Air, flips: number) => a.cord === undefined || !!a.off === ((flips >> a.cord) & 1) > 0;
 
-vent(-8, 50);
-copier(8, 80);
-vent(8, 112);
-fan(-10, 128, 0, 160);
-vent(0, 170, 10, 7, 17);
-vent(9, 212);
-fan(20, 222, 6, 264, 11);
-cord(5, 274);
-vent(-5, 264);
-// This one's on the way to the first duct, and throws you high enough for it.
-vent(26, 298, 17, 9, 26);
-vent(-8, 314);
-copier(10, 354);
-fan(-6, 372, 24, 404, 9, 40);
-vent(8, 378, 10, 7, 18);
-vent(38, 402, 11, 8, 20);
-vent(71, 402, 9, 8, 17);
-fan(90, 389, 130, 407);
-cord(137, 417);
-vent(112, 402);
-vent(150, 413);
-vent(181, 395, 11, 8, 20);
-hot(170, 376, 9, 26);
-hot(150, 425, 9, 26);
-fan(188, 380, 226, 408, 10);
-// And this one's for the second.
-vent(230, 374, 17, 9, 26);
-vent(222, 406);
-fan(219, 377, 262, 406, 10, 50, 17);
-cord(206, 403, true);
-copier(250, 396);
-vent(260, 407);
-// The row that throws its paper about: see sheets.ts.
-for (const x of [238, 260, 282]) copier(x, 436);
-fan(278, 412, 304, 376, 9, 38);
-vent(297, 387, 11, 7, 20);
-vent(300, 356, 11, 8, 20);
-fan(309, 322, 288, 268, 10, 52, 17);
-cord(291, 343, true);
-vent(299, 312);
-vent(287, 270);
-fan(278, 250, 306, 212, 10);
-cord(303, 202);
-vent(310, 216);
-vent(306, 193, 11, 7, 20);
-copier(293, 176);
-vent(288, 150);
-fan(280, 134, 298, 96, 10);
-vent(299, 104);
-fan(288, 92, 302, 48, 9, 50, 14);
-fan(318, 84, 304, 46, 10, 44, 18);
-cord(307, 112, true);
-// Ducts blow you through, round the corner and out.
-const duct = (x: number, z: number, toX: number, toZ: number) => AIR.push({ kind: 'duct', x, y: 19, z, yaw: Math.atan2(toX - x, toZ - z), radius: 5, reach: Math.hypot(toX - x, toZ - z), speed: 21 });
-duct(44, 300, 116, 300);
-duct(120, 295, 120, 366);
-duct(230, 364, 230, 294);
-duct(225, 290, 254, 290);
-for (const s of SHREDDERS) AIR.push({ kind: 'shredder', x: s.x, y: s.high, z: s.z, yaw: 0, radius: 8, reach: 7, speed: 7 });
-
 /** Where everyone is before they're thrown: in a row on the mail cart. */
 export const cartSpot = (slot: number, of: number) => ({ x: (slot - (of - 1) / 2) * 2.8, y: 8.2, z: 11, yaw: 0 });
 
-// --- Tape, coffee and supplies ---
-
-/** Tape dispensers, each on its own stand beside the way. */
-export const TAPES: readonly Spot[] = [at(-9, 200), at(-1, 292), at(160, 392), at(267, 395), at(303, 246), at(284, 108)];
-for (const t of TAPES) solid('tape', t.x, t.z, 4, 3, 7);
-
-/** Big mugs of coffee somebody left, standing on tables: `y` is the table top. Not solid: you go through the coffee. */
+/** Big mugs of coffee: not solid, so you go through the coffee. */
 export const CUP = { radius: 1.3, high: 2.6 };
-export const CUPS: readonly (Spot & { y: number })[] = [
-  { x: -8, y: 6, z: 242 }, { x: 10.5, y: 6, z: 281 }, { x: 150.5, y: 6, z: 394 }, { x: 103, y: 6, z: 431 }, { x: 177, y: 6, z: 433 }, { x: 155, y: 5.5, z: 354 },
-  { x: 250, y: 6, z: 358 }, { x: 308, y: 6, z: 260 }, { x: 309, y: 6, z: 136 },
-];
-/** Where the break room's coffee pipe leaks, all the way down to a puddle. */
-export const DRIPS: readonly Spot[] = [at(127, 397), at(163, 411), at(186, 401)];
+/** You're shredded this close above the top of a shredder. */
+export const SHRED_HIGH = 1.8;
 
-/** Desk drawers full of supplies, floating in pairs across the way: how far along, and how far to the right. */
-export const DRAWERS: readonly Spot[] = ([[128, 5], [128, -5], [230, 5], [230, -5], [322, 6], [322, -6], [494, 5], [494, -5], [612, 5], [612, -5], [748, 5], [748, -5], [856, 5], [856, -5], [950, 5], [950, -5]] as const).map(([along, right]) => {
-  const { x, z, yaw } = routeAt(along);
-  return at(x - Math.cos(yaw) * right, z + Math.sin(yaw) * right);
-});
+const shuffled = <T>(list: readonly T[], random: () => number): T[] => {
+  const all = [...list];
+  for (let i = all.length - 1; i > 0; i--) {
+    const k = Math.floor(random() * (i + 1));
+    [all[i], all[k]] = [all[k]!, all[i]!];
+  }
+  return all;
+};
+/** An order for each race of a game: no two races start or finish with the same area, so the way out's always somewhere new. */
+export function pickOrders(races: number, random: () => number): Order[] {
+  const last = shuffled(AREAS.map((_, i) => i), random);
+  return Array.from({ length: races }, (_, race) => {
+    const [end, start] = [last[race % 5]!, last[(race + 2) % 5]!];
+    return [start, ...shuffled(AREAS.map((_, i) => i).filter((n) => n !== end && n !== start), random), end];
+  });
+}
