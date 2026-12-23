@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cuesFor, winners } from '../src/cues.ts';
+import { TRICKS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
 import { calm, eatNow, started } from './help.ts';
 
@@ -28,6 +29,27 @@ test('being eaten pops, and nudges giggle', () => {
   assert.deepEqual(cuesFor(...between({ a: { mode: 'ghost' } }), 'a'), ['popMe']);
   assert.deepEqual(cuesFor(...between({ b: { nudged: 1 } }), 'a'), ['giggle']);
   assert.deepEqual(cuesFor(...between({ a: { nudged: 1 } }), 'a'), ['nudged', 'giggle']);
+});
+
+test('each trick and a ghost’s chill has its own noise, and so does a decoy that’s been popped', () => {
+  for (const trick of TRICKS) assert.deepEqual(cuesFor(...between({ b: { tricks: 1, doing: trick } }), 'a'), [trick]);
+  assert.deepEqual(cuesFor(...between({ b: { chills: 1 } }), 'a'), ['chill']);
+  assert.deepEqual(cuesFor(...between({ a: { chills: 1 } }), 'a'), ['chilled']);
+  const [before, after] = between({ b: { doing: 'rice' } });
+  before.decoys = [[1, 'b', 0, 0, 1], [2, 'b', 3, 0, 1]];
+  assert.deepEqual(cuesFor(before, { ...after, decoys: [[2, 'b', 3, 0, 1]] }, 'a'), ['poof']);
+  // They all go quietly when the trick's over.
+  for (const p of after.players) p.doing = null;
+  assert.deepEqual(cuesFor(before, after, 'a'), []);
+});
+
+test('hot sauce drips and then pours, and the hands rub together and then squash', () => {
+  for (const [kind, warning, going] of [['sauce', 'drip', 'pour'], ['squeeze', 'rub', 'squash']] as const) {
+    const trouble = { kind, side: -1, x: 0, left: 1, force: 0 } as const;
+    const [before, after] = between({}, { trouble });
+    assert.deepEqual(cuesFor(before, after, 'a'), [warning]);
+    assert.deepEqual(cuesFor(after, { ...after, trouble: { ...trouble, left: 0 } }, 'a'), [going]);
+  }
 });
 
 test('only your own grip makes a noise', () => {

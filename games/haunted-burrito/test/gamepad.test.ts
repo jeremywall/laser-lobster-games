@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BUTTON, DEADZONE, GRAB_BUTTONS, HOP_BUTTONS, isActive, isHeld, newPress, readPads, shapeStick, TRIGGER } from '../src/gamepad.ts';
+import { BUTTON, DEADZONE, GRAB_BUTTONS, HOP_BUTTONS, isActive, isHeld, newPress, readPads, shapeStick, TRICK_BUTTONS, TRIGGER } from '../src/gamepad.ts';
 import type { PadLike } from '../src/gamepad.ts';
 
 /** A pad with its left stick at [x, y] and these buttons held. */
@@ -39,6 +39,13 @@ test('✕ hops once a press, and R2 or R1 grabs for as long as it’s held', () 
     assert.ok(isHeld(GRAB_BUTTONS, down) && newPress(GRAB_BUTTONS, up, down));
     assert.ok(!newPress(GRAB_BUTTONS, down, down), 'a nudge is once a press');
   }
+});
+
+test('□ does your trick, once a press', () => {
+  const up = readPads([pad()]).down;
+  const square = readPads([pad([0, 0], [BUTTON.square])]).down;
+  assert.ok(newPress(TRICK_BUTTONS, up, square) && !newPress(TRICK_BUTTONS, square, square));
+  assert.ok(!newPress(HOP_BUTTONS, up, square) && !isHeld(GRAB_BUTTONS, square));
 });
 
 test('R2 needs a proper squeeze', () => {

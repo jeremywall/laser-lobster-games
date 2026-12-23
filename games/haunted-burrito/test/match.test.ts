@@ -120,7 +120,7 @@ test('at the steepest tilt you can still walk away from the mouth, slowly', () =
 test('gripping stops the slide until the grip runs out, and takes as long to come back', () => {
   const match = started(2);
   const steep = { ...match.plan.bites[0]!, tilt: -0.45, warnAt: 0, at: 1000 };
-  match.plan = { first: -1, bites: [steep], turnAt: Infinity, turnEnds: Infinity };
+  match.plan = { first: -1, bites: [steep], troubles: [], turnAt: Infinity, turnEnds: Infinity };
   match.clock = 1;
   const a = at(match, 'a');
   place(a, 10);

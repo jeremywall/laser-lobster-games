@@ -36,14 +36,15 @@
 .hb-picker-note { margin: 4px 0 10px; font-weight: 800; opacity: 0.9; font-variant-numeric: tabular-nums; }
 .hb-cards { display: grid; grid-template-columns: repeat(4, 132px); gap: 10px; }
 .hb-card {
-  display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 176px; padding: 6px 4px 8px; border: 3px solid transparent; border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 152px; padding: 6px 4px 8px; border: 3px solid transparent; border-radius: 16px;
   background: #ffffff1c; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation;
 }
 .hb-card:hover { background: #ffffff2e; }
 .hb-card.is-picked { border-color: #ffe14d; background: #ffffff33; }
 .hb-card:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
-.hb-card-picture { width: 84px; height: 84px; }
+.hb-card-picture { width: 76px; height: 76px; }
 .hb-card-name { font: 400 1.15rem/1.2 'Lilita One', sans-serif; }
+.hb-picker-trick { margin-top: 10px; font-weight: 800; color: #ffe98a; }
 .hb-card-who { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 4px; max-width: 100%; }
 .hb-who {
   max-width: 100%; padding: 0 7px; overflow: hidden; border-radius: 99px; background: var(--player); color: var(--dark);
@@ -75,6 +76,7 @@
   border-radius: 20px; cursor: pointer; touch-action: none; background: #ffc45c; color: var(--dark); font: 400 1.4rem/1.15 'Lilita One', sans-serif;
 }
 .hb-button.is-hop { background: #8fdcff; }
+.hb-button.is-trick { background: #b8f57a; }
 /* Your grip drains down the button. */
 .hb-button::before { content: ''; position: absolute; inset: 0; background: #a8743a; transform-origin: top; scale: 1 var(--used, 0); }
 .hb-button.is-ghost { background: #d9c4ff; }
@@ -109,9 +111,14 @@
   .hb-round { font-size: 0.68rem; padding: 1px 7px; }
   .hb-help { font-size: 0.86rem; padding: 3px 10px; }
   .hb-picker { padding: 10px; }
-  .hb-cards { grid-template-columns: repeat(2, minmax(0, 150px)); gap: 7px; }
-  .hb-card { min-height: 132px; }
-  .hb-card-picture { width: 62px; height: 62px; }
+  .hb-picker { width: calc(100% - 12px); }
+  .hb-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .hb-card { min-height: 124px; border-radius: 12px; }
+  .hb-card-picture { width: 56px; height: 56px; }
+  .hb-card-name { font-size: 1rem; }
+  .hb-who { padding: 0 5px; font-size: 0.66rem; }
+  /* Room for two lines, so the cards stay put. */
+  .hb-picker-trick { min-height: 2.8em; font-size: 0.9rem; }
   .hb-row-why { font-size: 0.74rem; }
 }
 /* A phone held sideways. */
@@ -128,9 +135,12 @@
   .hb-picker { padding: 6px 12px 8px; top: 52%; }
   .hb-picker-title { font-size: 1.15rem; }
   .hb-picker-note { margin: 0 0 4px; font-size: 0.8rem; }
-  .hb-cards { grid-template-columns: repeat(4, 104px); gap: 6px; }
-  .hb-card { min-height: 128px; padding: 3px; }
-  .hb-card-picture { width: 58px; height: 58px; }
+  .hb-picker { width: max-content; }
+  .hb-cards { grid-template-columns: repeat(4, 112px); gap: 4px; }
+  .hb-card { min-height: 84px; padding: 1px 3px 2px; border-width: 2px; border-radius: 12px; }
+  .hb-card-picture { width: 42px; height: 42px; }
+  .hb-card-who { margin-top: 1px; }
+  .hb-picker-trick { min-height: 0; margin-top: 4px; font-size: 0.8rem; }
   .hb-card-name { font-size: 0.95rem; }
   .hb-who { font-size: 0.64rem; }
   .hb-board { width: min(620px, calc(100% - 20px)); max-height: calc(100% - 38px); top: 54%; padding: 6px 12px 8px; }

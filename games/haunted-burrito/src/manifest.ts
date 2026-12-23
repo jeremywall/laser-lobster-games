@@ -8,12 +8,13 @@ export const manifest: GameManifest = {
   tagline: 'Stay inside the burrito while somebody eats it. Get eaten, and you come back to haunt it!',
   emoji: '🌯',
   about:
-    'You’re a bean, a piece of cheese, an avocado or a jalapeño, inside a burrito that somebody is eating. Glowing tooth marks show what the next bite takes, and the whole burrito tips toward the mouth. Scramble away, or hold on tight before your grip gets tired. Slide out of the end and you’ve got two seconds to climb back in. Halfway through, the eater turns the burrito around and starts on the other end. Get eaten and you’re a ghost who nudges whoever’s left. Outlast the others to score, and be the last one in the burrito for a bonus.',
+    'You’re an ingredient inside a burrito that somebody is eating: a bean, cheese, avocado, jalapeño, tomato, rice, lettuce or a mysterious raisin, each with its own trick. Glowing tooth marks show what the next bite takes, and the whole burrito tips toward the mouth. Scramble away, or hold on tight before your grip gets tired. Slide out of the end and you’ve got two seconds to climb back in. In between, hot sauce pours in, or the hands squeeze. Halfway through, the eater turns the burrito around and starts on the other end. Get eaten and you’re a ghost who nudges and chills whoever’s left. Outlast the others to score, and be the last one in the burrito for a bonus.',
   tags: ['Party', 'Action'],
   colors: ['#ffc45c', '#6a3bb0'],
   added: '2026-12-23',
   minPlayers: 2,
   maxPlayers: 8,
+  bots: true,
   sound: true,
   // New: only on the beta site until it's been played.
   testOnly: true,
@@ -26,7 +27,9 @@ export const manifest: GameManifest = {
     { action: 'Move (a ghost floats in any direction)', keys: 'WASD or arrows', pad: 'Left stick (speed follows how far you push) or d-pad', touch: 'Drag anywhere (a joystick appears where you touch)' },
     { action: 'Hop, or climb back in', keys: 'Space', pad: '✕ (A)', touch: 'Hop button' },
     { action: 'Grab the tortilla, and whoever’s right in front of you (hold)', keys: 'F, or hold the left mouse button', pad: 'R2 (RT) or R1 (RB)', touch: 'Grab button' },
+    { action: 'Your ingredient’s trick (then it needs several seconds)', keys: 'E', pad: '□ (X)', touch: 'Trick button (named after the trick, above Hop or beside it)' },
     { action: 'Shake off someone who’s grabbed you', keys: 'Wiggle left and right', pad: 'Wiggle left and right', touch: 'Wiggle the joystick left and right' },
     { action: 'Ghost: nudge', keys: 'F, or the left mouse button', pad: 'R2 (RT) or R1 (RB)', touch: 'Nudge button (the Grab button changes its name)' },
+    { action: 'Ghost: chill someone, so their grip tires faster', keys: 'E', pad: '□ (X)', touch: 'Chill button (the Trick button changes its name)' },
   ],
 };

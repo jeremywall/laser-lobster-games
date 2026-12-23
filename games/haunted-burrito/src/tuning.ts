@@ -28,7 +28,7 @@ export const QUIET_SECONDS = 1.5;
 export const OUTLAST_POINTS = 1;
 /** More, for being last. */
 export const LAST_POINTS = 2;
-/** To each ghost who nudged someone in the `HAUNT_SECONDS` before they were eaten. */
+/** To each ghost who nudged or chilled someone in the `HAUNT_SECONDS` before they were eaten. */
 export const HAUNT_POINTS = 1;
 export const HAUNT_SECONDS = 3;
 
@@ -64,6 +64,37 @@ export const LAST_TILT = 32;
 export const TILT_IN = 0.8;
 export const TILT_STAY = 0.2;
 export const TILT_OUT = 0.8;
+
+// --- Trouble between bites ---
+
+/** How many of the gaps between bites have hot sauce or a squeeze in them each round, with at least one of each. */
+export const TROUBLE_COUNT = 4;
+/** Only while there's at least this much burrito, so there's always somewhere to go. */
+export const TROUBLE_ROOM = 15;
+/** Its warning starts this long after a bite, lasts this long, and then the trouble does. */
+export const TROUBLE_AFTER = 0.5;
+export const TROUBLE_WARNING = 1.7;
+export const TROUBLE_SECONDS = 2;
+/** It's over at least this long before the next tooth marks show. A gap that's too short for all this gets longer. */
+export const TROUBLE_REST = 0.4;
+/** How long it takes to get going, and to stop. */
+export const TROUBLE_RAMP = 0.35;
+/** The sauce pours in this far along from the mouth's end. Past there it stays dry. */
+export const SAUCE_FROM = 0.6;
+/** How deep it is, how fast it carries you along, and how much faster a grip tires in it. */
+export const SAUCE_DEPTH = 2;
+export const SAUCE_SPEED = 10;
+export const SAUCE_TIRES = 1.4;
+/** How far the hands push in the top and the bottom. */
+export const SQUEEZE_IN = 3.2;
+/** How much of the burrito the squeeze takes in, either side of its middle, and at most how far. The flat part in the middle is this share of that. */
+export const SQUEEZE_WIDE = 0.3;
+export const SQUEEZE_MOST = 8;
+export const SQUEEZE_FLAT = 0.5;
+/** How fast things squirt out of an open end. */
+export const SQUIRT_OUT_SPEED = 15;
+/** How firmly both of them carry you. */
+export const DRIFT_GRIP = 5;
 
 // --- Moving ---
 
@@ -133,6 +164,48 @@ export const NUDGE_PAIR_SECONDS = 1;
 export const LOOSE_SECONDS = 0.6;
 /** Someone hanging who's nudged can't climb for this long. */
 export const HANG_NUDGE_SECONDS = 0.6;
+
+export const CHILL_WAIT = 6;
+export const CHILL_SECONDS = 4;
+/** How much faster a chilled grip tires. */
+export const CHILL_TIRES = 2;
+
+// --- Tricks ---
+
+/** Nobody can use theirs until this long after "go". */
+export const FIRST_TRICK_WAIT = 2;
+/** From using it to using it again. */
+export const TRICK_WAITS = { bean: 6, cheese: 7, avocado: 8, jalapeno: 9, tomato: 7, rice: 8, lettuce: 8 } as const;
+/** How long each one goes on for. The ones that are over at once are only this long to be seen. */
+export const TRICK_SECONDS = { bean: 1.2, cheese: 0.8, avocado: 2, jalapeno: 0.5, tomato: 0.4, rice: 2.5, lettuce: 3 } as const;
+/** How much faster than walking a bean rolls. */
+export const ROLL_PACE = 2.1;
+/** How far the cheese stretches, how fast it reels in, and how fast it lets go at the end. */
+export const STRETCH_REACH = 16;
+export const REEL_SPEED = 36;
+export const REEL_END = 9;
+/** What it costs someone who's gripping when they're pulled at or squirted, since they don't move. */
+export const TUG = 0.25;
+/** Each slippery patch is this far to either side of its middle, and lasts this long. */
+export const SLIME_SIZE = 1.9;
+export const SLIME_SECONDS = 5;
+/** How much less feet hold on there. */
+export const SLIME_GRIP = 0.28;
+/** How far a burn reaches, what it costs the jalapeño, how it makes people jump, and how long before they can grab again. */
+export const BURN_REACH = 9;
+export const BURN_COST = 0.5;
+export const BURN_JUMP = [7, 13] as const;
+export const BURN_LOOSE = 1;
+/** How far the juice goes, how much higher or lower someone can be, how hard it pushes, and how hard it pushes the tomato back. */
+export const JUICE_REACH = 14;
+export const JUICE_HIGH = 4.2;
+export const JUICE_SPEED = [23, 7] as const;
+export const JUICE_BACK = 12;
+export const DECOYS = 3;
+/** How the lettuce jumps up, how much it weighs while floating, and how fast it can come down. */
+export const FLOAT_JUMP = 24;
+export const FLOAT_WEIGHT = 0.18;
+export const FLOAT_FALL = 4;
 
 // --- Loose filling ---
 

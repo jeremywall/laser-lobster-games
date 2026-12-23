@@ -5,9 +5,9 @@
  * Game controllers: see gamepad.ts. They're read once a frame, in `poll`, and their pushes add
  * to the keys and the thumb joystick.
  *
- * Copied from Grandma's Purse, with a grab you hold instead of a shove and a trick.
+ * Copied from Grandma's Purse, with a grab you hold instead of a shove.
  */
-import { cap, GRAB_BUTTONS, HOP_BUTTONS, isActive, isHeld, newPress, readPads } from './gamepad.ts';
+import { cap, GRAB_BUTTONS, HOP_BUTTONS, isActive, isHeld, newPress, readPads, TRICK_BUTTONS } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
 export interface Controls {
@@ -30,9 +30,10 @@ const KEYS: Record<string, [number, number]> = {
 };
 const STICK_SIZE = 48;
 
-/** `onGrab` is called as grab goes down, which is also a ghost's nudge. */
+/** `onGrab` is called as grab goes down, which is also a ghost's nudge. `onTrick` is a ghost's chill too. */
 export function createControls(
-  area: HTMLElement, knob: HTMLElement, hopButton: HTMLElement, grabButton: HTMLElement, onHop: () => void, onGrab: () => void,
+  area: HTMLElement, knob: HTMLElement, { hop: hopButton, grab: grabButton, trick: trickButton }: Record<'hop' | 'grab' | 'trick', HTMLElement>,
+  { onHop, onGrab, onTrick }: Record<'onHop' | 'onGrab' | 'onTrick', () => void>,
 ): Controls {
   const held = new Set<string>();
   let thumb: { id: number; x: number; y: number } | null = null;
@@ -58,6 +59,9 @@ export function createControls(
       if (e.repeat) return;
       held.add(e.code);
       onGrab();
+    } else if (e.code === 'KeyE') {
+      e.preventDefault();
+      if (!e.repeat) onTrick();
     }
   }
   const onKeyUp = (e: KeyboardEvent) => held.delete(e.code);
@@ -114,6 +118,10 @@ export function createControls(
     e.preventDefault();
     onHop();
   }
+  function onTrickDown(e: PointerEvent) {
+    e.preventDefault();
+    onTrick();
+  }
   function onGrabDown(e: PointerEvent) {
     e.preventDefault();
     grabbing.add(e.pointerId);
@@ -131,7 +139,8 @@ export function createControls(
   area.addEventListener('pointercancel', onPointerEnd);
   hopButton.addEventListener('pointerdown', onHopDown);
   grabButton.addEventListener('pointerdown', onGrabDown);
-  for (const button of [hopButton, grabButton]) button.addEventListener('mousedown', keepFocus);
+  trickButton.addEventListener('pointerdown', onTrickDown);
+  for (const button of [hopButton, grabButton, trickButton]) button.addEventListener('mousedown', keepFocus);
   knob.hidden = true;
 
   return {
@@ -174,6 +183,7 @@ export function createControls(
       }
       if (newPress(HOP_BUTTONS, before, padState.down)) onHop();
       if (newPress(GRAB_BUTTONS, before, padState.down)) onGrab();
+      if (newPress(TRICK_BUTTONS, before, padState.down)) onTrick();
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);

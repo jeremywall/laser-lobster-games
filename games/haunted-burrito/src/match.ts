@@ -1,15 +1,16 @@
-import { ceilingAt, endOf, floorAt, isOpen, planBites, tiltAt, wholeTube } from './burrito.ts';
+import { ceilingAt, ceilingIn, dealTroubles, endOf, floorAt, floorIn, inSauce, isOpen, planBites, tiltAt, troubleAt, wholeTube } from './burrito.ts';
 import type { Plan, Tube } from './burrito.ts';
-import { bump, isOut, keepIn, onGround, step, tether } from './physics.ts';
+import { bump, isOut, keepIn, onGround, onSlime, pushFor, step, tether } from './physics.ts';
 import type { Ball } from './physics.ts';
-import { clamp, FILLINGS, FOODS } from './shared.ts';
-import type { FillingKind, Food, Phase, PlayerView, Side, State } from './shared.ts';
+import { clamp, FILLINGS, FOODS, TRICKS } from './shared.ts';
+import type { FillingKind, Food, Phase, PlayerView, Side, State, Trick } from './shared.ts';
+import { carryOn, reelIn, startTrick } from './tricks.ts';
 import {
-  ALL_READY_SECONDS, ARM_LENGTH, CLIMB_SPEED, CLIMB_WAIT, DONE_SECONDS, EARLY_PRESS, FILLING_COUNT, FILLING_SIZE, FILLING_WEIGHT,
-  FIRST_NUDGE_WAIT, GHOST_ROOM, GHOST_SPEED, GRAB_REACH, GRIP_BACK_SECONDS, GRIP_SECONDS, HALF_HEIGHT, HALF_LENGTH, HANG_NUDGE_SECONDS,
+  ALL_READY_SECONDS, ARM_LENGTH, CHILL_SECONDS, CHILL_TIRES, CHILL_WAIT, CLIMB_SPEED, CLIMB_WAIT, DONE_SECONDS, EARLY_PRESS, FILLING_COUNT, FILLING_SIZE, FILLING_WEIGHT,
+  FIRST_NUDGE_WAIT, FIRST_TRICK_WAIT, GHOST_ROOM, GHOST_SPEED, GRAB_REACH, GRIP_BACK_SECONDS, GRIP_SECONDS, HALF_HEIGHT, HALF_LENGTH, HANG_NUDGE_SECONDS,
   HANG_SECONDS, HAUNT_POINTS, HAUNT_SECONDS, HOP_SPEED, LAST_POINTS, LOOSE_SECONDS, MIN_GRIP, NUDGE_PAIR_SECONDS, NUDGE_REACH, NUDGE_SPEED,
-  NUDGE_WAIT, OUTLAST_POINTS, PICK_SECONDS, QUIET_SECONDS, RADIUS, READY_SECONDS, RESCUE_REACH, ROUND_CHOICES, SCORES_SECONDS,
-  SHAKEN_SECONDS, STEPS, TICK_MS, TORTILLA_REACH, WIGGLE_SECONDS, WIGGLES,
+  NUDGE_WAIT, OUTLAST_POINTS, PICK_SECONDS, QUIET_SECONDS, RADIUS, READY_SECONDS, RESCUE_REACH, ROUND_CHOICES, SAUCE_TIRES,
+  SCORES_SECONDS, SHAKEN_SECONDS, STEPS, TICK_MS, TORTILLA_REACH, TRICK_WAITS, WIGGLE_SECONDS, WIGGLES,
 } from './tuning.ts';
 
 /** The rules, with no clock or network of their own, so the tests can drive them. */
@@ -30,6 +31,8 @@ export interface Person extends Ball {
   slipped: boolean;
   grip: number;
   stuck: boolean;
+  /** Which side of the burrito they're gripping, and how far they are from it, so a squeeze takes them along. */
+  hangsOn: { ceiling: boolean; off: number };
   holds: Person | null;
   /** Can't grab until then. */
   looseUntil: number;
@@ -43,15 +46,32 @@ export interface Person extends Ball {
   dropAt: number;
   climbAt: number;
   nudgeAt: number;
-  /** When each ghost last nudged them. */
+  /** When each ghost last nudged them, and last nudged or chilled them. */
   nudges: Map<string, number>;
+  haunts: Map<string, number>;
+  chilledUntil: number;
+  /** The trick a raisin has this round, and whether anyone's seen it yet. */
+  mystery: Trick;
+  shown: boolean;
+  /** When they can do their trick, or a ghost can chill someone. */
+  trickAt: number;
+  /** The trick they're in the middle of, and until when. */
+  doing: Trick | null;
+  doingUntil: number;
+  /** What a cheese's stretched arm has hold of. */
+  reel: { who: Person | null; x: number; y: number } | null;
+  /** Where they last left some slime. */
+  slimeAt: number;
   heardAt: number;
   seen: number;
+  flung: number;
   nudged: number;
+  chills: number;
   slips: number;
   hops: number;
   pulls: number;
   shakes: number;
+  tricks: number;
   score: number;
   outlasted: number;
   last: number;
@@ -59,6 +79,11 @@ export interface Person extends Ball {
 }
 
 export interface Filling extends Ball { n: number; kind: FillingKind }
+
+/** A slippery patch that an avocado left behind. */
+export interface Slime { n: number; owner: string; x: number; until: number }
+/** A grain that looks just like the rice it came from. */
+export interface Decoy extends Ball { n: number; owner: Person; face: Side; turnsAt: number; until: number }
 
 export interface MatchOptions { rounds?: number; random?: () => number }
 
@@ -78,6 +103,10 @@ export class Match {
   clock = PICK_SECONDS;
   players: Person[];
   filling: Filling[] = [];
+  slime: Slime[] = [];
+  decoys: Decoy[] = [];
+  /** For numbering slime and decoys. */
+  made = 0;
   tube: Tube = wholeTube();
   plan: Plan;
   /** Which end the mouth is at. */
@@ -86,7 +115,7 @@ export class Match {
   bites = 0;
   /** Players eaten so far this round, even if they've left since. */
   private eaten = 0;
-  private random: () => number;
+  readonly random: () => number;
 
   constructor(ids: string[], { rounds = ROUND_CHOICES[0], random = Math.random }: MatchOptions = {}) {
     this.rounds = rounds;
@@ -94,8 +123,8 @@ export class Match {
     this.plan = planBites(-1);
     const foods = this.shuffle([...FOODS]);
     this.players = ids.map((id, i) => ({
-      id, food: foods[i % foods.length]!, score: 0, nudged: 0, slips: 0, hops: 0, pulls: 0, shakes: 0, seen: 0, heardAt: 0,
-      push: [0, 0] as [number, number], grab: false, ...this.fresh(),
+      id, food: foods[i % foods.length]!, score: 0, flung: 0, nudged: 0, chills: 0, slips: 0, hops: 0, pulls: 0, shakes: 0, tricks: 0, seen: 0,
+      heardAt: 0, push: [0, 0] as [number, number], grab: false, mystery: TRICKS[0] as Trick, ...this.fresh(),
     }));
     this.setUp();
   }
@@ -138,18 +167,57 @@ export class Match {
     if (p && this.phase === 'pick') p.ready = true;
   }
 
+  /** The trick someone has this round. */
+  trickOf(p: Person): Trick {
+    return p.food === 'raisin' ? p.mystery : p.food;
+  }
+
+  /** An ingredient does its trick, and a ghost chills whoever's closest. */
+  trick(id: string): void {
+    const p = this.find(id);
+    if (this.phase !== 'play' || !p || this.now < p.trickAt - LEVEL) return;
+    if (p.mode === 'ghost') this.chill(p);
+    if (p.mode !== 'in') return;
+    const kind = this.trickOf(p);
+    Object.assign(p, { trickAt: this.now + TRICK_WAITS[kind], shown: true, tricks: p.tricks + 1 });
+    startTrick(this, p, kind);
+  }
+
+  private chill(ghost: Person): void {
+    const target = this.closest(ghost, NUDGE_REACH, this.living.filter((p) => p.mode === 'in'));
+    if (!target) return;
+    ghost.trickAt = this.now + CHILL_WAIT;
+    if ('owner' in target) {
+      this.popDecoy(target);
+      return;
+    }
+    target.chilledUntil = this.now + CHILL_SECONDS;
+    target.chills += 1;
+    target.haunts.set(ghost.id, this.now);
+  }
+
+  /** Whoever's closest of these, or a decoy, if it's fooled them. */
+  private closest(from: { x: number; y: number }, reach: number, people: Person[]): Person | Decoy | undefined {
+    const far = (p: Ball) => Math.hypot(p.x - from.x, p.y - from.y);
+    return [...people, ...this.decoys].filter((p) => far(p) <= reach).sort((a, b) => far(a) - far(b))[0];
+  }
+
   /** A ghost nudges whoever's closest, away from itself. With nobody in reach it does nothing, and can try again. */
   nudge(id: string): void {
     const ghost = this.find(id);
     if (this.phase !== 'play' || ghost?.mode !== 'ghost' || this.now < ghost.nudgeAt) return;
-    const far = (p: Person) => Math.hypot(p.x - ghost.x, p.y - ghost.y);
-    const target = this.living.filter((p) => far(p) <= NUDGE_REACH).sort((a, b) => far(a) - far(b))[0];
+    const target = this.closest(ghost, NUDGE_REACH, this.living);
     if (!target) return;
     ghost.nudgeAt = this.now + NUDGE_WAIT;
+    if ('owner' in target) {
+      this.popDecoy(target);
+      return;
+    }
     const away: Side = Math.abs(target.x - ghost.x) > 0.5 ? (target.x > ghost.x ? 1 : -1) : ghost.face;
     ghost.face = away;
     const helped = [...target.nudges].some(([other, at]) => other !== id && this.now - at <= NUDGE_PAIR_SECONDS);
     target.nudges.set(id, this.now);
+    target.haunts.set(id, this.now);
     target.nudged += 1;
     if (target.mode === 'hang') {
       target.climbAt = Math.max(target.climbAt, this.now + HANG_NUDGE_SECONDS);
@@ -158,13 +226,9 @@ export class Match {
     // One ghost can't shift someone who's holding on. Two together can.
     if (target.stuck || target.holds) {
       if (!helped) return;
-      this.letGo(target);
-      target.slips += 1;
-      target.slipped = target.grab;
-      target.looseUntil = this.now + LOOSE_SECONDS;
+      this.slip(target, LOOSE_SECONDS);
     }
-    target.vx += away * NUDGE_SPEED[0];
-    target.vy -= NUDGE_SPEED[1];
+    this.fling(target, away * NUDGE_SPEED[0], -NUDGE_SPEED[1]);
   }
 
   leave(id: string): void {
@@ -172,6 +236,7 @@ export class Match {
     if (!p) return;
     this.release(p);
     this.players = this.players.filter((other) => other !== p);
+    this.decoys = this.decoys.filter((d) => d.owner !== p);
     if (this.players.length < 2) {
       if (this.players.length === 0) this.finished = true;
       else if (this.phase !== 'done') this.show('done', DONE_SECONDS);
@@ -216,8 +281,10 @@ export class Match {
 
     // Once the round's over, the burrito settles level.
     this.tube.tilt = this.phase === 'play' ? tiltAt(this.plan, this.clock) : this.tube.tilt * 0.85;
+    this.tube.trouble = this.phase === 'play' ? troubleAt(this.plan, this.clock) : null;
     // The mouth goes round halfway through the turn.
     if (this.phase === 'play' && this.clock >= (this.plan.turnAt + this.plan.turnEnds) / 2) this.mouth = this.plan.first === 1 ? -1 : 1;
+    carryOn(this);
     this.hold(dt);
     this.move(dt);
     if (this.phase === 'play') this.eat();
@@ -226,21 +293,27 @@ export class Match {
   private show(phase: Phase, clock: number): void {
     this.phase = phase;
     this.clock = clock;
+    if (phase === 'play') for (const p of this.players) p.trickAt = this.now + FIRST_TRICK_WAIT;
   }
 
   /** A whole new burrito, with everyone in it. */
   private setUp(): void {
     this.show('pick', PICK_SECONDS);
     this.tube = wholeTube();
-    this.plan = planBites(this.random() < 0.5 ? -1 : 1);
+    this.plan = planBites(this.random() < 0.5 ? -1 : 1, dealTroubles(this.random));
     this.mouth = this.plan.first;
     this.bites = 0;
     this.eaten = 0;
+    this.slime = [];
+    this.decoys = [];
     const spots = this.shuffle(this.players.map((_, i) => i));
     const gap = Math.min(9, ((HALF_LENGTH - 4) * 2) / this.players.length);
     this.players.forEach((p, i) => {
       const x = (spots[i]! - (this.players.length - 1) / 2) * gap;
-      Object.assign(p, this.fresh(), { x, y: floorAt(x) - RADIUS, face: x > 0 ? -1 : 1 });
+      // A different one from last time.
+      const others = TRICKS.filter((t) => t !== p.mystery);
+      const mystery = others[Math.floor(this.random() * others.length)]!;
+      Object.assign(p, this.fresh(), { x, y: floorAt(x) - RADIUS, face: x > 0 ? -1 : 1, mystery });
     });
     this.filling = Array.from({ length: FILLING_COUNT }, (_, n) => {
       const size = FILLING_SIZE[0] + this.random() * (FILLING_SIZE[1] - FILLING_SIZE[0]);
@@ -252,8 +325,9 @@ export class Match {
   private fresh() {
     return {
       ready: false, x: 0, y: 0, vx: 0, vy: 0, size: RADIUS, give: 1, air: 0, face: 1 as Side, mode: 'in' as PlayerView['mode'], grabbed: false,
-      slipped: false, grip: 1, stuck: false, holds: null, looseUntil: 0, shakenUntil: 0, wiggles: [], hopAsked: -Infinity, hangSide: 1 as Side,
-      dropAt: 0, climbAt: 0, nudgeAt: 0, nudges: new Map<string, number>(), outlasted: 0, last: 0, haunted: 0,
+      slipped: false, grip: 1, stuck: false, hangsOn: { ceiling: false, off: 0 }, holds: null, looseUntil: 0, shakenUntil: 0, wiggles: [], hopAsked: -Infinity, hangSide: 1 as Side,
+      dropAt: 0, climbAt: 0, nudgeAt: 0, nudges: new Map<string, number>(), haunts: new Map<string, number>(), chilledUntil: 0,
+      shown: false, trickAt: 0, doing: null, doingUntil: 0, reel: null, slimeAt: 0, outlasted: 0, last: 0, haunted: 0,
     };
   }
 
@@ -267,15 +341,42 @@ export class Match {
 
   // --- Holding on ---
 
-  private letGo(p: Person): void {
+  letGo(p: Person): void {
     p.stuck = false;
     p.holds = null;
   }
 
-  /** Lets go of everyone, and makes everyone let go of them. */
-  private release(p: Person): void {
+  /** They lose their grip, and can't grab again until they've let go of the button, or for this long. */
+  slip(p: Person, seconds = 0): void {
     this.letGo(p);
-    for (const other of this.players) if (other.holds === p) other.holds = null;
+    p.slips += 1;
+    p.slipped = p.grab;
+    p.looseUntil = Math.max(p.looseUntil, this.now + seconds);
+  }
+
+  /** Sends someone flying. */
+  fling(p: Person, vx: number, vy: number): void {
+    p.vx += vx;
+    p.vy += vy;
+    p.flung += 1;
+  }
+
+  popDecoy(d: Decoy): void {
+    this.decoys = this.decoys.filter((o) => o !== d);
+  }
+
+  /** Lets go of everyone, and makes everyone let go of them. */
+  release(p: Person): void {
+    this.letGo(p);
+    this.freeFrom(p);
+  }
+
+  /** Makes everyone let go of them. */
+  freeFrom(p: Person): void {
+    for (const other of this.players) {
+      if (other.holds === p) other.holds = null;
+      if (other.reel?.who === p) other.reel = null;
+    }
   }
 
   isHeld(p: Person): boolean {
@@ -295,7 +396,7 @@ export class Match {
     if (!turned) return;
     p.wiggles = [...p.wiggles.filter((at) => this.now - at <= WIGGLE_SECONDS), this.now];
     if (p.wiggles.length < WIGGLES) return;
-    for (const other of this.players) if (other.holds === p) other.holds = null;
+    this.freeFrom(p);
     p.wiggles = [];
     p.shakes += 1;
     p.shakenUntil = this.now + SHAKEN_SECONDS;
@@ -304,16 +405,19 @@ export class Match {
   /** The nearest part of the tortilla to them is within arm's reach. */
   private canReachTortilla(p: Person): boolean {
     const reach = RADIUS + TORTILLA_REACH;
-    if (floorAt(p.x) - p.y <= reach || p.y - ceilingAt(p.x) <= reach) return true;
+    if (p.y - ceilingAt(p.x) <= reach) return true;
+    if (floorAt(p.x) - p.y <= reach && !onSlime(this.slime, p.id, p.x)) return true;
     return ([-1, 1] as const).some((side) => !isOpen(this.tube, side) && Math.abs(endOf(this.tube, side) - p.x) <= reach);
   }
 
   /** Whoever's closest and in front of them, or right above or below. */
   private inFront(p: Person): Person | null {
-    const far = (o: Person) => Math.hypot(o.x - p.x, o.y - p.y);
-    return this.players
-      .filter((o) => o !== p && o.mode === 'in' && this.now >= o.shakenUntil && far(o) <= RADIUS * 2 + GRAB_REACH && (o.x - p.x) * p.face > -RADIUS / 2)
-      .sort((a, b) => far(a) - far(b))[0] ?? null;
+    const people = this.players.filter((o) => o !== p && o.mode === 'in' && this.now >= o.shakenUntil && (o.x - p.x) * p.face > -RADIUS / 2);
+    const found = this.closest(p, RADIUS * 2 + GRAB_REACH, people);
+    if (!found || !('owner' in found)) return found ?? null;
+    // It's only a decoy, and it comes apart in their hands. Nobody's fooled by their own.
+    if (found.owner !== p) this.popDecoy(found);
+    return null;
   }
 
   private hold(dt: number): void {
@@ -323,7 +427,11 @@ export class Match {
         continue;
       }
       const holding = p.stuck || p.holds !== null;
+      // Rolling and floating go on until they're done, or until you grab again.
+      const away = p.doing === 'bean' || p.doing === 'lettuce';
+      if (away && p.grabbed) p.doing = null;
       if (!p.grab) this.letGo(p);
+      else if ((away && !p.grabbed) || p.reel?.who === null) this.letGo(p);
       else if (!p.slipped && this.now >= p.looseUntil && (holding || p.grip >= MIN_GRIP)) {
         // Pressing the button grabs someone too. Someone hanging comes first, and is pulled in.
         const hanging = p.grabbed && this.players.find((o) => o.mode === 'hang' && Math.hypot(o.x - p.x, o.y - p.y) <= RESCUE_REACH);
@@ -331,20 +439,26 @@ export class Match {
           this.climb(hanging);
           hanging.pulls += 1;
         } else if (p.grabbed) p.holds = this.inFront(p);
-        if (!p.stuck && this.canReachTortilla(p)) p.stuck = true;
+        if (!p.stuck && this.canReachTortilla(p)) {
+          p.stuck = true;
+          const [below, above] = [floorIn(this.tube, p.x) - p.y, p.y - ceilingIn(this.tube, p.x)];
+          p.hangsOn = above < below || onSlime(this.slime, p.id, p.x) ? { ceiling: true, off: above } : { ceiling: false, off: below };
+        }
       }
+      // Somebody's slimed the floor they're holding.
+      if (p.stuck && !p.hangsOn.ceiling && onSlime(this.slime, p.id, p.x)) this.slip(p);
       p.grabbed = false;
       if (p.stuck || p.holds) {
-        p.grip = Math.max(0, p.grip - dt / GRIP_SECONDS);
-        if (p.grip === 0) {
-          this.letGo(p);
-          p.slipped = true;
-          p.slips += 1;
-        }
-      } else {
+        const tires = (this.now < p.chilledUntil ? CHILL_TIRES : 1) * (inSauce(this.tube, p) ? SAUCE_TIRES : 1);
+        p.grip = Math.max(0, p.grip - (dt * tires) / GRIP_SECONDS);
+        if (p.grip === 0) this.slip(p);
+      } else if (!inSauce(this.tube, p)) {
         p.grip = Math.min(1, p.grip + dt / GRIP_BACK_SECONDS);
       }
-      if (p.stuck) [p.vx, p.vy] = [0, 0];
+      if (p.stuck) {
+        [p.vx, p.vy] = [0, 0];
+        p.y = p.hangsOn.ceiling ? ceilingIn(this.tube, p.x) + p.hangsOn.off : floorIn(this.tube, p.x) - p.hangsOn.off;
+      }
       p.give = p.stuck ? 0 : 1;
     }
   }
@@ -354,7 +468,7 @@ export class Match {
   private move(dt: number): void {
     const people = this.players.filter((p) => p.mode === 'in');
     for (const p of people) {
-      if (this.now - p.hopAsked > EARLY_PRESS || p.stuck || !onGround(p)) continue;
+      if (this.now - p.hopAsked > EARLY_PRESS || p.stuck || p.reel?.who === null || !onGround(p)) continue;
       p.hopAsked = -Infinity;
       p.vy = -HOP_SPEED;
       p.air = 1;
@@ -365,15 +479,28 @@ export class Match {
       else if (p.mode === 'hang' && this.now - p.hopAsked <= Math.max(EARLY_PRESS, CLIMB_WAIT) && this.now >= p.climbAt) this.climb(p);
     }
 
-    const balls: Ball[] = [...people, ...this.filling];
+    for (const d of this.decoys) {
+      if (this.now < d.turnsAt) continue;
+      // They wander about, and hop, like people do.
+      d.turnsAt = this.now + 0.3 + this.random() * 0.8;
+      if (this.random() < 0.5) d.face = d.face === 1 ? -1 : 1;
+      if (this.random() < 0.3 && onGround(d)) d.vy = -HOP_SPEED;
+    }
+
+    const balls: Ball[] = [...people, ...this.decoys, ...this.filling];
     for (let i = 0; i < STEPS; i++) {
-      for (const p of people) if (!p.stuck) step(p, p.push[0], this.tube, dt / STEPS);
+      for (const p of people) {
+        if (reelIn(this, p, dt / STEPS) || p.stuck) continue;
+        step(p, pushFor(p.doing, p.push[0], p.face), this.tube, dt / STEPS, { doing: p.doing, slimed: onSlime(this.slime, p.id, p.x) });
+      }
+      for (const d of this.decoys) step(d, d.face * 0.8, this.tube, dt / STEPS);
       for (const f of this.filling) step(f, null, this.tube, dt / STEPS);
       balls.forEach((a, n) => { for (const b of balls.slice(n + 1)) bump(a, b); });
       for (const p of people) if (p.holds) tether(p, p.holds, RADIUS * 2 + ARM_LENGTH);
       for (const b of balls) if (b.give > 0) keepIn(b, this.tube);
     }
     for (const p of people) if (isOut(p, this.tube)) this.fallOut(p);
+    this.decoys = this.decoys.filter((d) => !isOut(d, this.tube));
     // Filling that's dropped out of an open end is gone.
     this.filling = this.filling.filter((f) => f.y < HALF_HEIGHT * 4);
   }
@@ -397,7 +524,7 @@ export class Match {
     const edge = endOf(this.tube, side);
     Object.assign(p, {
       mode: 'hang', hangSide: side, face: side === 1 ? -1 : 1, x: edge + side * RADIUS * 0.8, y: floorAt(edge) + RADIUS * 1.5, vx: 0, vy: 0,
-      hopAsked: -Infinity, dropAt: this.now + HANG_SECONDS, climbAt: this.now + CLIMB_WAIT, wiggles: [],
+      hopAsked: -Infinity, dropAt: this.now + HANG_SECONDS, climbAt: this.now + CLIMB_WAIT, wiggles: [], doing: null, reel: null,
     });
   }
 
@@ -420,6 +547,8 @@ export class Match {
         if (taken || bite.last) gone.add(p);
       }
       this.filling = this.filling.filter((f) => f.x < bite.from || f.x > bite.to);
+      this.decoys = this.decoys.filter((d) => d.x < bite.from || d.x > bite.to);
+      this.slime = this.slime.filter((s) => s.x < bite.from || s.x > bite.to);
       if (bite.side === -1) Object.assign(this.tube, { left: bite.to, leftOpen: true });
       else Object.assign(this.tube, { right: bite.from, rightOpen: true });
     }
@@ -432,11 +561,13 @@ export class Match {
     for (const p of gone) {
       this.release(p);
       this.award(p, 'outlasted', before * OUTLAST_POINTS);
-      for (const [id, at] of p.nudges) {
+      this.decoys = this.decoys.filter((d) => d.owner !== p);
+      for (const [id, at] of p.haunts) {
         const ghost = this.now - at <= HAUNT_SECONDS + LEVEL ? this.find(id) : undefined;
         if (ghost) this.award(ghost, 'haunted', HAUNT_POINTS);
       }
-      Object.assign(p, { mode: 'ghost', give: 1, vx: 0, vy: -6, nudgeAt: this.now + FIRST_NUDGE_WAIT, stuck: false, holds: null });
+      Object.assign(p, { mode: 'ghost', give: 1, vx: 0, vy: -6, nudgeAt: this.now + FIRST_NUDGE_WAIT, trickAt: this.now + FIRST_NUDGE_WAIT, stuck: false,
+        holds: null, doing: null, reel: null });
     }
     this.eaten += gone.length;
     const left = this.living;
@@ -466,13 +597,20 @@ export class Match {
       left: round2(tube.left), right: round2(tube.right), leftOpen: tube.leftOpen, rightOpen: tube.rightOpen, tilt: Math.round(tube.tilt * 1e4) / 1e4,
       mouth: this.mouth, turning: turning === null ? null : round2(turning), bites: this.bites,
       bite: bite && { side: bite.side, from: round2(bite.from), to: round2(bite.to), left: round2(Math.max(0, bite.at - this.clock)), last: bite.last },
+      trouble: tube.trouble && { ...tube.trouble, x: round2(tube.trouble.x), left: round2(tube.trouble.left), force: round2(tube.trouble.force) },
       players: this.players.map((p) => ({
         id: p.id, food: p.food, ready: p.ready, x: round2(p.x), y: round2(p.y), vx: round2(p.vx), vy: round2(p.vy), face: p.face, air: round2(Math.min(1, p.air)),
         mode: p.mode, grip: round2(p.grip), stuck: p.stuck, holds: p.holds?.id ?? null, hang: p.mode === 'hang' ? round2(Math.max(0, p.dropAt - this.now)) : 0,
-        nudgeIn: p.mode === 'ghost' ? round2(Math.max(0, p.nudgeAt - this.now)) : 0, nudged: p.nudged, slips: p.slips, hops: p.hops, pulls: p.pulls,
-        shakes: p.shakes, score: p.score, outlasted: p.outlasted, last: p.last, haunted: p.haunted, seen: p.seen,
+        nudgeIn: p.mode === 'ghost' ? round2(Math.max(0, p.nudgeAt - this.now)) : 0,
+        // Nobody's told which trick a raisin has until it's used.
+        trick: p.food !== 'raisin' || p.shown ? this.trickOf(p) : null, trickIn: playing ? round2(Math.max(0, p.trickAt - this.now)) : 0, doing: p.doing,
+        reels: p.reel?.who?.id ?? null, reel: p.reel && !p.reel.who ? [round2(p.reel.x), round2(p.reel.y)] as [number, number] : null,
+        chill: p.mode === 'in' ? round2(Math.max(0, p.chilledUntil - this.now)) : 0,
+        flung: p.flung, nudged: p.nudged, chills: p.chills, slips: p.slips, hops: p.hops, pulls: p.pulls, shakes: p.shakes, tricks: p.tricks, score: p.score, outlasted: p.outlasted, last: p.last, haunted: p.haunted, seen: p.seen,
       })),
       filling: this.filling.map((f) => [f.n, f.kind, round2(f.x), round2(f.y), round2(f.size)]),
+      slime: this.slime.map((s) => [s.n, s.owner, round2(s.x), round2(s.until - this.now)]),
+      decoys: this.decoys.map((d) => [d.n, d.owner.id, round2(d.x), round2(d.y), d.face]),
     };
   }
 }

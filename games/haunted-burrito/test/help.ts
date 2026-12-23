@@ -1,4 +1,4 @@
-import { floorAt } from '../src/burrito.ts';
+import { floorAt, planBites } from '../src/burrito.ts';
 import { Match } from '../src/match.ts';
 import type { Person } from '../src/match.ts';
 import type { Phase } from '../src/shared.ts';
@@ -44,16 +44,16 @@ export function started(count: number, rounds = 3): Match {
 export function begin(match: Match): void {
   untilPhase(match, 'play');
   match.filling = [];
-  if (match.plan.bites[0]!.side === 1) [match.plan, match.mouth] = [mirrored(match), -1];
-}
-function mirrored(match: Match): Match['plan'] {
-  const { plan } = match;
-  return { ...plan, first: -1, bites: plan.bites.map((b) => ({ ...b, side: b.side === 1 ? -1 : 1, from: -b.to, to: -b.from, tilt: -b.tilt })) };
+  // No trouble either, unless a test asks for it.
+  match.plan = planBites(-1);
+  match.mouth = -1;
+  // Tricks are ready at once.
+  for (const p of match.players) p.trickAt = match.now;
 }
 
 /** Takes the bites out of a round, so nothing tips and nobody's bitten. An end can be open already. */
 export function calm(match: Match, open: 'left' | 'none' = 'none'): Match {
-  match.plan = { first: -1, bites: [], turnAt: Infinity, turnEnds: Infinity };
+  match.plan = { first: -1, bites: [], troubles: [], turnAt: Infinity, turnEnds: Infinity };
   if (open === 'left') Object.assign(match.tube, { left: -15, leftOpen: true });
   return match;
 }
