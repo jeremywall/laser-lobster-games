@@ -254,6 +254,9 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
+      '@lobster/lawn-time-ago':
+        specifier: workspace:*
+        version: link:../../games/lawn-time-ago
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
@@ -350,6 +353,9 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
+      '@lobster/lawn-time-ago':
+        specifier: workspace:*
+        version: link:../../games/lawn-time-ago
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
@@ -581,6 +587,19 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+
+  games/lawn-time-ago:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
 
   games/paint-party:
     dependencies:

@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cuesFor, driftCues } from '../src/cues.ts';
+import { noHistory, SPOTS } from '../src/history.ts';
+import type { State } from '../src/shared.ts';
+import { DRIFT_BIG, DRIFT_SMALL } from '../src/tuning.ts';
+import { bannerText, changeLines, ordinal, winnerText } from '../src/words.ts';
+import { racing } from './help.ts';
+
+const nameOf = (id: string) => ({ a: 'Anna', d: 'Dave' })[id] ?? 'Someone';
+const state = (more: Partial<State> = {}): State => ({ ...racing(['a', 'd']).view('a'), ...more });
+
+test('the storm says who did what', () => {
+  const history = noHistory();
+  history[SPOTS.findIndex((p) => p.kind === 'sapling')] = 'd';
+  const first = changeLines(0, history, nameOf);
+  assert.equal(first.length, SPOTS.filter((p) => p.age === 0).length);
+  assert.deepEqual(first[0], { icon: '✂️', who: 'Dave mowed the sapling', text: 'the shortcut stays open' });
+  assert.ok(first.slice(1).every((l) => l.who.startsWith('Nobody mowed')));
+  assert.ok(changeLines(1, history, nameOf).some((l) => /wider/.test(l.text)));
+});
+
+test('the big words', () => {
+  const s = state();
+  const [mine] = s.mowers;
+  assert.equal(bannerText({ ...s, phase: 'ready', clock: 3.6 }, mine, false), '3');
+  assert.equal(bannerText({ ...s, clock: 20 }, mine, true), 'Wrong way!');
+  assert.equal(bannerText({ ...s, clock: 20, lastChance: 11.2 }, mine, false), 'Hurry! 12');
+  assert.equal(bannerText({ ...s, clock: 20 }, { ...mine!, finished: 90, place: 2 }, false), '2nd place!');
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st']);
+});
+
+test('who won, alone, clearly and tied', () => {
+  const row = (id: string, total: number) => ({ id, total, place: 1, cut: 0, forPlace: total, forGrass: 0 });
+  assert.equal(winnerText(state({ results: [row('d', 14), row('a', 8)] }), 'a', nameOf), 'Dave wins!');
+  assert.equal(winnerText(state({ results: [row('a', 14), row('d', 8)] }), 'a', nameOf), 'You win!');
+  assert.equal(winnerText(state({ results: [row('d', 12), row('a', 12)] }), 'a', nameOf), 'You and Dave tie!');
+  assert.equal(winnerText(state({ results: [row('a', 14)] }), 'a', nameOf), 'All mowed!');
+});
+
+test('noises for what just happened to you', () => {
+  const s = state();
+  const [a, d] = s.mowers;
+  const me = (more: object) => ({ ...s, mowers: [{ ...a!, ...more }, d!] });
+  assert.deepEqual(cuesFor(s, s, 'a'), []);
+  assert.deepEqual(cuesFor(s, me({ dunk: 2 }), 'a'), ['splash']);
+  assert.deepEqual(cuesFor(s, me({ dunk: 2 }), 'd'), ['splashFar']);
+  assert.deepEqual(cuesFor(s, me({ bumps: 1 }), 'a'), ['bump']);
+  assert.deepEqual(cuesFor(s, { ...s, phase: 'storm' }, 'a'), ['storm']);
+  const mowed = { ...s, spots: s.spots.map((_, i) => (i === 0 ? 'a' : null)) };
+  assert.deepEqual(cuesFor(s, mowed, 'a'), ['snip']);
+  assert.deepEqual(cuesFor(s, mowed, 'd'), []);
+  const slide = (charge: number, drift = 1, boost = 0) => ({ drift, charge, boost });
+  assert.deepEqual(driftCues(slide(DRIFT_SMALL - 0.1), slide(DRIFT_SMALL)), ['charged']);
+  assert.deepEqual(driftCues(slide(DRIFT_BIG), slide(DRIFT_BIG + 0.1)), []);
+  assert.deepEqual(driftCues(slide(DRIFT_BIG), slide(0, 0, 1)), ['boost']);
+});
