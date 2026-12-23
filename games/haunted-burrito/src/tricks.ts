@@ -1,4 +1,4 @@
-import { ceilingIn } from './burrito.ts';
+import { ceilingAt, ceilingIn, downIn, floorIn, hasCeiling } from './burrito.ts';
 import type { Match, Person } from './match.ts';
 import { onGround } from './physics.ts';
 import type { Side, Trick } from './shared.ts';
@@ -40,7 +40,9 @@ const STARTS: Record<Trick, (match: Match, p: Person) => void> = {
     match.letGo(p);
     const { left, right } = match.tube;
     const x = clamp(p.x + p.face * STRETCH_REACH, left + RADIUS, right - RADIUS);
-    p.reel = { who: null, x, y: ceilingIn(match.tube, x) + RADIUS };
+    // Along whatever's on top right now: the ceiling, a taco's rim, or the floor while it's upside down.
+    const roof = hasCeiling(match.tube) ? ceilingIn(match.tube, x) : ceilingAt(x, match.tube.meal);
+    p.reel = { who: null, x, y: downIn(match.tube) === 1 ? roof + RADIUS : floorIn(match.tube, x) - RADIUS };
   },
   avocado(match, p) {
     slime(match, p);
@@ -70,14 +72,14 @@ const STARTS: Record<Trick, (match: Match, p: Person) => void> = {
     for (let i = 0; i < DECOYS; i++) {
       const face: Side = i % 2 === 0 ? 1 : -1;
       match.decoys.push({
-        n: match.made++, owner: p, x: p.x + face * 0.4, y: p.y, vx: face * (9 + i * 5), vy: -i * 8, size: RADIUS, give: 1, air: p.air, face,
+        n: match.made++, owner: p, x: p.x + face * 0.4, y: p.y, vx: face * (9 + i * 5), vy: -i * 8 * downIn(match.tube), size: RADIUS, give: 1, air: p.air, face,
         turnsAt: match.now + 0.4 + match.random() * 0.4, until: p.doingUntil,
       });
     }
   },
   lettuce(match, p) {
     match.letGo(p);
-    p.vy = -FLOAT_JUMP;
+    p.vy = -FLOAT_JUMP * downIn(match.tube);
     p.air = 1;
     p.flung += 1;
   },

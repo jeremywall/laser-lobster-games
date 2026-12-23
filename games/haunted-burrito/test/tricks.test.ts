@@ -177,7 +177,7 @@ test('people slide further on slime', () => {
     const { match, b } = as('avocado', 0, 20);
     place(match.find('a')!, -20);
     if (slimy) match.slime = [-9, -6, -3, 0, 3].map((x, n) => ({ n, owner: 'a', x, until: Infinity }));
-    match.plan = { ...match.plan, bites: [{ side: -1, from: -26, to: -20.8, warnAt: match.clock, at: 1000, tilt: -0.3, last: false }] };
+    match.plan = { ...match.plan, bites: [{ side: -1, from: -26, to: -20.8, warnAt: match.clock, at: 1000, tilt: -0.3, tiltIn: 0.8, rocks: 0, stays: 0.2, last: false }] };
     run(match, 1);
     return -b.x;
   };
@@ -279,7 +279,7 @@ test('decoys go when a bite takes them, or when their rice is eaten', () => {
 
 test('a lettuce rises and comes down slowly, hardly sliding when it’s tipped', () => {
   const { match, a, b } = as('lettuce', -8, 20);
-  match.plan = { ...match.plan, bites: [{ side: -1, from: -26, to: -20.8, warnAt: match.clock, at: 1000, tilt: -0.4, last: false }] };
+  match.plan = { ...match.plan, bites: [{ side: -1, from: -26, to: -20.8, warnAt: match.clock, at: 1000, tilt: -0.4, tiltIn: 0.8, rocks: 0, stays: 0.2, last: false }] };
   const ground = a.y;
   match.trick('a');
   run(match, 1);

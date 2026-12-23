@@ -1,13 +1,13 @@
-import { endOf, isWet, squeezeWidth, squirts } from './burrito.ts';
+import { downIn, endOf, isWet, squeezeWidth, squirts, tumblesOut, turnOf } from './burrito.ts';
 import type { Match } from './match.ts';
-import { onGround } from './physics.ts';
+import { canHopIn, onGround } from './physics.ts';
 import type { PlayerView, Side, State, Trick } from './shared.ts';
 import { clamp, FOODS } from './shared.ts';
-import { ARM_LENGTH, BURN_REACH, JUICE_REACH, MIN_GRIP, NUDGE_REACH, RADIUS, SLIME_SIZE } from './tuning.ts';
+import { ARM_LENGTH, BURN_REACH, FLIP_GRIP, JUICE_REACH, MIN_GRIP, NUDGE_REACH, RADIUS, SLIME_SIZE } from './tuning.ts';
 
 /**
  * A bot for one player. It runs from tooth marks, saves its grip for when the burrito tips, and
- * keeps clear of the mouth in between. As a ghost it gets behind someone and nudges them toward the
+ * keeps clear of the mouth in between. Spilled on the floor, it runs back and hops in. As a ghost it gets behind someone and nudges them toward the
  * mouth. It only knows what a player sees (`Match.view()`), so it can't tell a decoy from the real
  * thing or what a raisin's trick is. It's meant to be beaten: it takes a moment to notice things,
  * misses some of them for a while, and stops short of safety now and then.
@@ -30,6 +30,8 @@ const MISJUDGES = 0.12;
 const SHORT = -0.8;
 /** How often it lets go as soon as the teeth have closed, before the burrito's level again. */
 const HASTY = 0.2;
+/** How often it thinks to hold on when the gloves fumble, or it's about to be turned over with an open end some way off. */
+const BRACES = 0.55;
 /** Where it waits between bites, as a share of the way from the mouth: somewhere in here, or here once the other end's open too. */
 const WAITS = [0.15, 0.85] as const;
 const WAITS_OPEN = [0.2, 0.65] as const;
@@ -57,6 +59,7 @@ export class Bot {
   private noticesAt = 0;
   private margin = 2;
   private hasty = false;
+  private braces = false;
   /** How far along the burrito it's heading, from the mouth's end (0) to the other (1), and until when. */
   private spot = 0.6;
   private spotUntil = 0;
@@ -93,6 +96,7 @@ export class Bot {
     else if (state.phase !== 'play') match.steer(this.id, 0, 0, false, 0);
     else if (me.mode === 'ghost') this.haunt(match, state, me);
     else if (me.mode === 'hang') this.hang(match);
+    else if (me.mode === 'floor') this.runBack(match, state, me);
     else this.survive(match, state, me);
   }
 
@@ -131,15 +135,26 @@ export class Bot {
     this.climbing = true;
   }
 
+  /** Out on the floor: back to the end, and in. */
+  private runBack(match: Match, state: State, me: Me): void {
+    if (!this.climbing) this.noticesAt = match.now + this.between(NOTICES) + (this.random() < DOZES ? DOZE_SECONDS : 0);
+    this.climbing = true;
+    const going = match.now >= this.noticesAt;
+    this.steer(match, going ? -me.side * this.pace : 0, false);
+    if (going && canHopIn(me, state, me.side) && this.hopAt === Infinity) this.hopAt = match.now + this.between(PRESSES);
+  }
+
   // --- Staying in ---
 
   /** Whether it's taken in the warning that's showing. */
   private notices(match: Match, state: State): boolean {
-    const warning = state.bite ? `bite ${state.round} ${state.bites}` : state.trouble ? `trouble ${state.round} ${state.bites}` : '';
+    const what = state.bite ? 'bite' : state.trouble ? 'trouble' : state.drop && state.drop.stage !== 'pickup' ? 'drop' : '';
+    const warning = what && `${what} ${state.round} ${state.bites}`;
     if (warning !== this.warning) {
       this.warning = warning;
       if (warning === '') return false;
       this.hasty = this.random() < HASTY;
+      this.braces = this.random() < BRACES;
       this.noticesAt = match.now + this.between(NOTICES) + (this.random() < DOZES ? DOZE_SECONDS : 0);
       this.margin = this.random() < MISJUDGES ? SHORT : this.between(MARGIN);
     }
@@ -151,6 +166,7 @@ export class Bot {
     const seen = this.notices(match, state);
     const bite = seen ? state.bite : null;
     const trouble = seen && !bite ? state.trouble : null;
+    const falling = seen && !bite && state.drop !== null && state.drop.stage !== 'floor' && state.drop.stage !== 'pickup';
     /** Where it has to be, if it isn't there, and whether to hold on. */
     let goal: number | null = null;
     let hold = false;
@@ -173,6 +189,10 @@ export class Bot {
       const { flat } = squeezeWidth(state);
       if (trouble.left > 0.2 && Math.abs(me.x - trouble.x) < flat + 7) goal = trouble.x;
       else hold = true;
+    } else if (trouble?.kind === 'flip' && (this.braces || tumblesOut(state, me.x) !== 0)) {
+      hold = me.stuck || me.grip > FLIP_GRIP + 0.1;
+    } else if (falling) {
+      hold = this.braces;
     } else if (!trouble && Math.abs(state.tilt) > 0.12 && me.stuck && !this.hasty) {
       hold = true;
     } else if (!trouble) {
@@ -241,7 +261,7 @@ export class Bot {
       jalapeno: () => settled && me.grip > 0.65 && close(BURN_REACH - 1).length > 0,
       tomato: () => bite !== null && hold && ahead(JUICE_REACH - 2),
       rice: () => state.players.some((p) => p.holds === me.id) || (bite !== null && close(5).length > 1),
-      lettuce: () => hold && (state.trouble?.kind === 'sauce' || (bite !== null && me.grip < 0.45)),
+      lettuce: () => hold && downIn(state) === 1 && (state.trouble?.kind === 'sauce' || (bite !== null && me.grip < 0.45)),
     };
     // Not knowing what a raisin does, it tries it when it's in a fix.
     const good = me.trick ? wants[me.trick]() : hurry || (hold && me.grip < 0.4);
@@ -256,9 +276,11 @@ export class Bot {
 
   private haunt(match: Match, state: State, me: Me): void {
     const { now } = match;
+    // Where they are on the screen, whichever way up it is inside.
+    const turn = turnOf(state.trouble);
     const alive = [
-      ...state.players.filter((p) => p.mode !== 'ghost').map((p) => ({ key: p.id, x: p.x, y: p.y, p: p as PlayerView | null })),
-      ...state.decoys.map(([n, , x, y]) => ({ key: `decoy ${n}`, x, y, p: null })),
+      ...state.players.filter((p) => p.mode !== 'ghost').map((p) => ({ key: p.id, x: p.x, y: p.mode === 'in' ? p.y * turn : p.y, p: p as PlayerView | null })),
+      ...state.decoys.map(([n, , x, y]) => ({ key: `decoy ${n}`, x, y: y * turn, p: null })),
     ];
     let prey = alive.find((a) => a.key === this.prey);
     if (!prey || now >= this.preyUntil) {
@@ -271,8 +293,9 @@ export class Bot {
       match.steer(this.id, 0, 0, false, 0);
       return;
     }
-    // Behind them, to push them toward the mouth.
-    const [dx, dy] = [prey.x - state.mouth * (RADIUS + ARM_LENGTH) - me.x, prey.y - 1.5 - me.y];
+    // Behind them, to push them toward the mouth, or away from the burrito if they've been spilled.
+    const outward = prey.p?.mode === 'floor' ? prey.p.side : state.mouth;
+    const [dx, dy] = [prey.x - outward * (RADIUS + ARM_LENGTH) - me.x, prey.y - 1.5 - me.y];
     const push = Math.min(1, Math.hypot(dx, dy) / 3) * this.pace;
     const long = Math.hypot(dx, dy) || 1;
     // It steers by the screen, and the burrito's tipped.
@@ -280,11 +303,12 @@ export class Bot {
     const [x, y] = [(dx / long) * push, (dy / long) * push];
     match.steer(this.id, x * cos - y * sin, x * sin + y * cos, false, 0);
     if (far(prey, me) > NUDGE_REACH - 0.5 || this.random() > HAUNTS) return;
-    const behind = (prey.x - me.x) * state.mouth > 0.6;
-    const soon = state.bite !== null || prey.p?.mode === 'hang' || this.random() < 0.15;
+    const behind = (prey.x - me.x) * outward > 0.6;
+    const outside = prey.p?.mode === 'hang' || prey.p?.mode === 'floor';
+    const soon = state.bite !== null || outside || this.random() < 0.15;
     const tight = prey.p?.stuck === true;
     // One nudge is wasted on someone who's holding on, unless another ghost has just been at them.
     if (me.nudgeIn === 0 && this.nudgeAt === Infinity && behind && soon && (!tight || this.random() < 0.3)) this.nudgeAt = now + this.between(PRESSES);
-    if (me.trickIn === 0 && this.trickAt === Infinity && prey.p?.mode === 'in' && (tight || prey.p.grip < 0.6)) this.trickAt = now + this.between(PRESSES);
+    if (me.trickIn === 0 && this.trickAt === Infinity && prey.p && (prey.p.mode === 'floor' || (prey.p.mode === 'in' && (tight || prey.p.grip < 0.6)))) this.trickAt = now + this.between(PRESSES);
   }
 }

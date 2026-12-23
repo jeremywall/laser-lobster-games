@@ -1,14 +1,14 @@
-import { ceilingIn, driftAt, endOf, floorIn, isOpen, slopeOf } from './burrito.ts';
+import { ceilingIn, downIn, driftAt, endOf, floorIn, groundOf, isOpen, slopeOf, weightIn } from './burrito.ts';
 import type { Tube } from './burrito.ts';
 import type { Side, Trick } from './shared.ts';
 import {
-  AIR_DRAG, AIR_GRIP, BOUNCE, COYOTE_SECONDS, DRIFT_GRIP, FALL_OUT, FILLING_GRIP, FLOAT_FALL, FLOAT_WEIGHT, GRAVITY, MAX_FALL, ROLL_PACE,
-  SLIDE_GRIP, SLIME_GRIP, SLIME_SIZE, WALK_GRIP, WALK_SPEED,
+  AIR_DRAG, AIR_GRIP, BOUNCE, COYOTE_SECONDS, DRIFT_GRIP, FALL_OUT, FILLING_GRIP, FLOAT_FALL, FLOAT_WEIGHT, FLOOR_CHILLED, FLOOR_PACE, FLOOR_REACH,
+  FLOOR_ROOM, GRAVITY, MAX_FALL, ROLL_PACE, SLIDE_GRIP, SLIME_GRIP, SLIME_SIZE, WALK_GRIP, WALK_SPEED,
 } from './tuning.ts';
 
 /**
- * The simple physics: everything's a ball in a bumpy tube. The burrito stays level here, and
- * gravity turns instead, so tipping it makes everything slide along. The browser uses `step` too, to
+ * The simple physics: everything's a ball in a bumpy tube. The burrito stays level and the right way
+ * up here, and gravity turns instead, so tipping it makes everything slide along. The browser uses `step` too, to
  * move you before the server answers.
  */
 
@@ -44,6 +44,7 @@ export const onSlime = (slime: readonly { x: number; owner: string }[], id: stri
 /** Moves one ball. `push` is -1 to 1 for a player walking left or right, and null for filling. */
 export function step(b: Ball, push: number | null, tube: Tube, dt: number, { doing, slimed }: Gait = NORMAL): void {
   const drift = driftAt(tube, b);
+  const down = downIn(tube);
   const floating = doing === 'lettuce';
   const weight = GRAVITY * (floating ? FLOAT_WEIGHT : 1);
   let grip = push === null ? (onGround(b) ? FILLING_GRIP : AIR_DRAG)
@@ -53,7 +54,8 @@ export function step(b: Ball, push: number | null, tube: Tube, dt: number, { doi
   // Worked out this way, it comes to the same however long the step is.
   const goal = (push ?? 0) * WALK_SPEED * (doing === 'bean' ? ROLL_PACE : 1) + drift + (weight * Math.sin(tube.tilt)) / grip;
   b.vx = goal + (b.vx - goal) * Math.exp(-grip * dt);
-  b.vy = Math.min(floating ? FLOAT_FALL : MAX_FALL, b.vy + weight * Math.cos(tube.tilt) * dt);
+  b.vy += weight * weightIn(tube) * Math.cos(tube.tilt) * dt;
+  if (b.vy * down > (floating ? FLOAT_FALL : MAX_FALL)) b.vy = down * (floating ? FLOAT_FALL : MAX_FALL);
   b.x += b.vx * dt;
   b.y += b.vy * dt;
   b.air += dt;
@@ -75,6 +77,7 @@ export function keepIn(b: Ball, tube: Tube): void {
     b.x -= side * past;
     if (b.vx * side > 0) b.vx = 0;
   }
+  const down = downIn(tube);
   // The floor's surface faces up, and the ceiling's faces down.
   for (const up of [-1, 1] as const) {
     const at = (x: number) => (up === -1 ? floorIn : ceilingIn)(tube, x);
@@ -90,12 +93,12 @@ export function keepIn(b: Ball, tube: Tube): void {
       b.vx -= into * nx;
       b.vy -= into * ny;
     }
-    if (up === -1) b.air = 0;
+    if (up === -down) b.air = 0;
   }
 }
 
-/** Pushes two balls apart if they overlap, and bounces them off each other. */
-export function bump(a: Ball, b: Ball): void {
+/** Pushes two balls apart if they overlap, and bounces them off each other. `down` is which way they fall. */
+export function bump(a: Ball, b: Ball, down: Side = 1): void {
   const give = a.give + b.give;
   const [dx, dy] = [b.x - a.x, b.y - a.y];
   const apart = Math.hypot(dx, dy);
@@ -107,8 +110,8 @@ export function bump(a: Ball, b: Ball): void {
   a.y -= (ny * over * a.give) / give;
   b.x += (nx * over * b.give) / give;
   b.y += (ny * over * b.give) / give;
-  if (ny > 0.5) a.air = 0;
-  if (ny < -0.5) b.air = 0;
+  if (ny * down > 0.5) a.air = 0;
+  if (ny * down < -0.5) b.air = 0;
   const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
   if (closing <= 0) return;
   // Standing on someone isn't a bounce, or everyone on a head would jitter.
@@ -138,3 +141,34 @@ export function tether(a: Ball, b: Ball, length: number): void {
   b.vx -= (nx * parting * b.give) / give;
   b.vy -= (ny * parting * b.give) / give;
 }
+
+// --- Out on the floor ---
+
+/** Moves someone who's spilled out, along the ground between the end of the burrito on this `side` and the edge of the picture. */
+export function stepOutside(b: Ball, push: number, tube: Tube, side: Side, chilled: boolean, dt: number): void {
+  const grip = onGround(b) ? (push ? WALK_GRIP : SLIDE_GRIP) : push ? AIR_GRIP : AIR_DRAG;
+  const goal = push * WALK_SPEED * FLOOR_PACE * (chilled ? FLOOR_CHILLED : 1);
+  b.vx = goal + (b.vx - goal) * Math.exp(-grip * dt);
+  b.vy = Math.min(MAX_FALL, b.vy + GRAVITY * dt);
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  b.air += dt;
+  keepOutside(b, tube, side);
+}
+
+export function keepOutside(b: Ball, tube: Tube, side: Side): void {
+  const out = side * (b.x - endOf(tube, side));
+  const [near, far] = [b.size + 0.4, FLOOR_ROOM - b.size];
+  if (out < near || out > far) {
+    b.x = endOf(tube, side) + side * (out < near ? near : far);
+    if (out < near ? b.vx * side < 0 : b.vx * side > 0) b.vx = 0;
+  }
+  const ground = groundOf(tube.meal) - b.size;
+  if (b.y < ground) return;
+  b.y = ground;
+  b.vy = Math.min(0, b.vy);
+  b.air = 0;
+}
+
+/** Close enough to the end to hop back in. */
+export const canHopIn = (b: Pick<Ball, 'x'>, tube: Tube, side: Side) => side * (b.x - endOf(tube, side)) <= FLOOR_REACH;

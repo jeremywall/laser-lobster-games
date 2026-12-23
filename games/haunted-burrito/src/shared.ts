@@ -29,6 +29,11 @@ export const TRICK_WORDS: Record<Food, string> = {
 
 export const isFood = (value: unknown): value is Food => FOODS.includes(value as Food);
 
+/** What's being eaten. It's a different one each round, in this order. */
+export const MEALS = ['burrito', 'taco', 'sub'] as const;
+export type Meal = (typeof MEALS)[number];
+export const mealFor = (round: number): Meal => MEALS[(round - 1) % MEALS.length]!;
+
 export const FILLINGS = ['corn', 'onion', 'olive'] as const;
 export type FillingKind = (typeof FILLINGS)[number];
 
@@ -41,7 +46,8 @@ export interface PlayerView {
   ready: boolean;
   /**
    * Where they are and how fast they're going, along the burrito and down across it, from the middle
-   * of the whole burrito. It's the same whichever way the burrito is tipped.
+   * of the whole burrito. It's the same whichever way the burrito is tipped. For someone inside it's the
+   * same even while it's turned over; for everyone else, down is always down the screen.
    */
   x: number;
   y: number;
@@ -50,8 +56,10 @@ export interface PlayerView {
   face: Side;
   /** Seconds since they last stood on something. */
   air: number;
-  /** In the burrito, hanging from an open end, or a ghost. */
-  mode: 'in' | 'hang' | 'ghost';
+  /** In the burrito, hanging from an open end, spilled out on the floor, or a ghost. */
+  mode: 'in' | 'hang' | 'floor' | 'ghost';
+  /** Which end they're hanging from, or on the floor by. */
+  side: Side;
   /** How much grip they've left, 0 to 1. */
   grip: number;
   /** Holding on to the tortilla. */
@@ -75,7 +83,8 @@ export interface PlayerView {
   chill: number;
   /** How many times, all game, they've been sent flying by something, so their browser takes on the new speed at once. */
   flung: number;
-  /** How many times, all game, they've been nudged, chilled, lost their grip, hopped, been pulled in, shaken someone off and done a trick. */
+  /** How many times, all game, they've spilled out on the floor, been nudged, chilled, lost their grip, hopped, been pulled in, shaken someone off and done a trick. */
+  spills: number;
   nudged: number;
   chills: number;
   slips: number;
@@ -100,7 +109,7 @@ export type SlimeView = [n: number, owner: string, x: number, left: number];
 /** One of a rice's decoys: its number, whose it is, its spot, and the way it's facing. */
 export type DecoyView = [n: number, owner: string, x: number, y: number, face: Side];
 
-export const TROUBLES = ['sauce', 'squeeze'] as const;
+export const TROUBLES = ['sauce', 'squeeze', 'flip'] as const;
 export type TroubleKind = (typeof TROUBLES)[number];
 
 /** What the eater's up to between two bites. */
@@ -108,12 +117,22 @@ export interface Trouble {
   kind: TroubleKind;
   /** The end the mouth's at, which hot sauce runs toward. */
   side: Side;
-  /** Where the sauce pours in, or the middle of the squeeze. */
+  /** Where the sauce pours in, or the middle of the squeeze or the flip. */
   x: number;
   /** Seconds until it starts, while there's only a warning, and then 0. */
   left: number;
-  /** How hard it's going, 0 to 1. */
+  /** How hard it's going, 0 to 1. For a flip, how far it's turned over: 1 is upside down. */
   force: number;
+  /** How hard a flip is shaking everything along, -1 to 1. More than 0 is toward the mouth. */
+  sway: number;
+}
+
+/** The burrito's been dropped, or is about to be. */
+export interface Drop {
+  /** Slipping out of the gloves, falling, on the floor, or being picked up. */
+  stage: 'fumble' | 'fall' | 'floor' | 'pickup';
+  /** Seconds left of that. */
+  left: number;
 }
 
 export interface BiteView {
@@ -129,6 +148,8 @@ export interface BiteView {
 
 export interface State {
   phase: Phase;
+  /** What's being eaten this round. */
+  meal: Meal;
   /**
    * When this state was due, in ms since the game began. Browsers space states by this, not by when
    * they arrive, which bunches up on slow laptops.
@@ -151,8 +172,9 @@ export interface State {
   turning: number | null;
   /** The next bite, once its tooth marks show. */
   bite: BiteView | null;
-  /** Hot sauce or a squeeze, from when its warning shows. */
+  /** Hot sauce, a squeeze or a flip, from when its warning shows. */
   trouble: Trouble | null;
+  drop: Drop | null;
   /** How many bites so far this round. */
   bites: number;
   players: PlayerView[];

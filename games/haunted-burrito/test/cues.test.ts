@@ -45,7 +45,7 @@ test('each trick and a ghost’s chill has its own noise, and so does a decoy th
 
 test('hot sauce drips and then pours, and the hands rub together and then squash', () => {
   for (const [kind, warning, going] of [['sauce', 'drip', 'pour'], ['squeeze', 'rub', 'squash']] as const) {
-    const trouble = { kind, side: -1, x: 0, left: 1, force: 0 } as const;
+    const trouble = { kind, side: -1, x: 0, left: 1, force: 0, sway: 0 } as const;
     const [before, after] = between({}, { trouble });
     assert.deepEqual(cuesFor(before, after, 'a'), [warning]);
     assert.deepEqual(cuesFor(after, { ...after, trouble: { ...trouble, left: 0 } }, 'a'), [going]);

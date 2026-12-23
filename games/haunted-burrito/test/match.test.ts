@@ -5,7 +5,7 @@ import { Match } from '../src/match.ts';
 import type { Person } from '../src/match.ts';
 import { FOODS } from '../src/shared.ts';
 import {
-  GRIP_BACK_SECONDS, GRIP_SECONDS, HALF_LENGTH, HANG_SECONDS, NUDGE_WAIT, PICK_SECONDS, RADIUS, READY_SECONDS, TICK_MS,
+  GRIP_BACK_SECONDS, GRIP_SECONDS, HALF_LENGTH, HANG_SECONDS, NUDGE_WAIT, PICK_SECONDS, RADIUS, READY_SECONDS, SKY, TICK_MS,
 } from '../src/tuning.ts';
 import { begin, calm, eatNow, ids, keepHolding, place, run, seeded, started, until, untilPhase } from './help.ts';
 
@@ -120,7 +120,7 @@ test('at the steepest tilt you can still walk away from the mouth, slowly', () =
 test('gripping stops the slide until the grip runs out, and takes as long to come back', () => {
   const match = started(2);
   const steep = { ...match.plan.bites[0]!, tilt: -0.45, warnAt: 0, at: 1000 };
-  match.plan = { first: -1, bites: [steep], troubles: [], turnAt: Infinity, turnEnds: Infinity };
+  match.plan = { first: -1, bites: [steep], troubles: [], drop: null, turns: [] };
   match.clock = 1;
   const a = at(match, 'a');
   place(a, 10);
@@ -524,7 +524,9 @@ test('a round ends within 90 seconds for 2 to 8 players, even if nobody moves', 
 
 test('it holds together with everyone mashing everything, all game long', () => {
   let shared = 0;
+  let spilled = 0;
   const lengths: number[] = [];
+  const eaten = new Set<string>();
   for (let n = 2; n <= 8; n++) {
     for (let seed = 0; seed < 6; seed++) {
       const random = seeded(seed * 31 + n);
@@ -537,11 +539,13 @@ test('it holds together with everyone mashing everything, all game long', () => 
           if (random() < 0.15) match.steer(p.id, random() * 2 - 1, random() * 2 - 1, random() < 0.4, i);
           if (random() < 0.05) match.hop(p.id);
           if (random() < 0.2) match.nudge(p.id);
+          if (random() < 0.05) match.trick(p.id);
         }
         match.tick();
         if (match.phase === 'play' && before !== 'play') from = match.now;
         if (match.phase !== 'play' && before === 'play') {
           lengths.push(match.now - from);
+          eaten.add(`${match.tube.meal} ${n}`);
           const last = match.players.filter((p) => p.last > 0);
           assert.ok(last.length > 0);
           if (last.length > 1) shared += 1;
@@ -552,13 +556,16 @@ test('it holds together with everyone mashing everything, all game long', () => 
         before = match.phase;
         for (const p of match.players) {
           assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
-          if (p.mode === 'in') assert.ok(p.y < floorAt(p.x) + 0.5 && p.y > -9, `${p.id} at ${p.x}, ${p.y}`);
+          if (p.mode === 'in') assert.ok(p.y < floorAt(p.x, match.tube.meal) + 0.5 && p.y > (match.tube.meal === 'taco' ? -SKY : -9), `${p.id} at ${p.x}, ${p.y}`);
           assert.ok(p.grip >= 0 && p.grip <= 1);
         }
       }
       assert.ok(match.winnerIds().length > 0);
+      spilled += match.players.reduce((sum, p) => sum + p.spills, 0);
     }
   }
+  assert.ok(spilled > 20, `${spilled} spilled`);
+  assert.equal(eaten.size, 3 * 7, 'every food, with 2 to 8 players');
   assert.ok(Math.max(...lengths) < 90);
   assert.ok(shared < lengths.length / 2, `${shared} of ${lengths.length} rounds had a shared last place`);
 });

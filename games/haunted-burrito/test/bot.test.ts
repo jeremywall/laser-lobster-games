@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { Bot } from '../src/bot.ts';
 import { Match } from '../src/match.ts';
 import type { Person } from '../src/match.ts';
-import { TURN_AFTER } from '../src/tuning.ts';
 import { eatNow, ids, place, seeded, started } from './help.ts';
 
 /** A game where everyone past the first `people` is a bot. */
@@ -35,7 +34,7 @@ test('bots finish a game by themselves, alive and as ghosts, in any number', () 
       for (const p of match.players) {
         if (p.haunted > 0) haunted.add(p.id);
         if (p.slips > 0) slipped.add(p.id);
-        if (p.mode === 'ghost' && match.phase === 'play' && match.bites < TURN_AFTER) early += 1;
+        if (p.mode === 'ghost' && match.phase === 'play' && match.bites < 5) early += 1;
       }
     }
     assert.equal(lengths.length, 3);
