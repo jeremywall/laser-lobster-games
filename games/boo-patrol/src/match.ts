@@ -10,7 +10,7 @@ import type { Floor, Prop } from './hotel.ts';
 import { speedOf, stepWalk } from './physics.ts';
 import type { BeamView, GhostMood, Pay, Phase, PropView, State, TrapState } from './shared.ts';
 import {
-  BANK_RELIEF, BEAM_RANGE, BLAST_DRAG, BLAST_REACH, BLAST_SPEED, BLOWN_TIRED, BOSS_CALM, BOSS_FRIGHT, BOSS_PAY, BOT_CALM, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, COOLER_BEAMS,
+  BANK_RELIEF, BEAM_RANGE, BLAST_DRAG, BLAST_REACH, BLAST_SPEED, BLOWN_TIRED, BOSS_CALM, BOSS_FRIGHT, BOSS_PAY, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, COOLER_BEAMS,
   CROSS_CALM, CROSS_SECONDS, DOUBLE_TRAPS, DROP_BUMP, DROP_HIT, DROP_SECONDS, FLEE_SECONDS, FLUSH_SECONDS, FOOD_HIT, FOOD_SECONDS, FOOD_SPEED, FRAGILE, FRIGHT_RATE, GHOST_PAY,
   GOO_SECONDS, GOO_SPEED, GOOD_PAY, HIT_SCARE, INPUT_LASTS, JUST_OPENED, LITTLE_ONES, LOCK_ANGLE, LOSSES, LOST_SECONDS, OFFERS, OVER_SECONDS, OVERHEAT_SECONDS, PLATE, PLATE_BUMP, POSSESS_SAFE,
   POSSESS_SECONDS, PROPS, RAID_SECONDS, RAINCOATS, READY_SECONDS, ROUNDS, SCAN_CLOSE, SCAN_RANGE, SCAN_WALL, SHARED_HEAT, SLIDE_DRAG, SLIDE_SPEED, SLIDE_STOP, SLIME_SAFE, SLIME_SECONDS, SMASH_CHANCE, SNAP_ANGLE, SNAP_RANGE,
@@ -1014,7 +1014,7 @@ export class Match {
   private scare(): void {
     if (this.phase !== 'play') return;
     const rate = this.boss ? BOSS_FRIGHT[this.difficulty][this.seat]!
-      : FRIGHT_RATE[this.difficulty][this.round - 1]![this.seat]! * (1 - BOT_CALM * this.players.filter((p) => p.bot).length);
+      : FRIGHT_RATE[this.difficulty][this.round - 1]![this.seat]!;
     if (this.ghosts.some(isLoose)) this.scareBy(rate * DT);
     if (this.fright >= 100) this.endRound(false);
   }

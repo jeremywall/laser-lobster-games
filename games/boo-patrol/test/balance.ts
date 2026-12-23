@@ -1,6 +1,6 @@
 /**
  * How hard the game is: whole games played by the scripted crews, 40 of each, for the table in DESIGN.md. It's not a
- * test, since it takes a minute or more. Run it after changing a number in tuning.ts or anything in bot.ts:
+ * test, since it takes about 4 minutes. Run it after changing a number in tuning.ts or anything in bot.ts:
  *
  *   node test/balance.ts                      every crew, on every difficulty
  *   node test/balance.ts normal 200           one difficulty (or `all`), with more games, for a steadier answer

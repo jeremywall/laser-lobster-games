@@ -11,7 +11,7 @@ import type { Trap } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 import {
-  BANK_RELIEF, BOSS_FRIGHT, BOSS_GRIT, BOT_CALM, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, CROSS_SECONDS, DROP_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, JUST_OPENED,
+  BANK_RELIEF, BOSS_FRIGHT, BOSS_GRIT, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, CROSS_SECONDS, DROP_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, JUST_OPENED,
   LOSSES, LOST_SECONDS, OVER_SECONDS, RAID_SECONDS, REST_SECONDS, ROUNDS, SLIME_SECONDS, SMASH_CHANCE, SPECIALS, SPIT_WARNING, SWOOP_AFTER, SWOOP_WARNING, THROW_WARNING,
   TIRE_SECONDS, TUG_REACH, WRIGGLE,
 } from '../src/tuning.ts';
@@ -741,7 +741,7 @@ test('each difficulty is tougher than the one before, on every floor and for eve
   for (const rates of [FRIGHT_RATE.normal, FRIGHT_RATE.hard]) for (const crew of crews) assert.ok(rates[0][crew]! < Math.min(rates[1][crew]!, rates[2][crew]!));
 });
 
-test('the fright meter goes by the difficulty, the crew and how many of them are bots', () => {
+test('the fright meter goes by the difficulty and the size of the crew, bots included', () => {
   for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     for (const [people, bots] of [[1, 0], [3, 0], [1, 3]] as const) {
       const ids = ['a', 'b', 'c', 'd'].slice(0, people + bots);
@@ -750,7 +750,7 @@ test('the fright meter goes by the difficulty, the crew and how many of them are
       for (const g of m.ghosts) g.until = Infinity;
       const before = m.fright;
       run(m, 10);
-      const rate = FRIGHT_RATE[difficulty][0][ids.length - 1]! * (1 - BOT_CALM * bots);
+      const rate = FRIGHT_RATE[difficulty][0][ids.length - 1]!;
       assert.ok(Math.abs(m.fright - before - rate * 10) < 0.1, `${difficulty}, ${people} and ${bots} bots`);
       // And banking a ghost takes its share off.
       m.fright = 50;
