@@ -324,7 +324,7 @@ Shove and Trick buttons don't work, and inside a smaller purse nothing does unti
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Left is always left on the screen, even after the
 burrito's turned around, and up is up the screen for ghosts, however far it's tipped. Controller pushes add to the keys and the thumb joystick,
-capped at full speed. Each press is one hop or nudge, however long it's held, but grabbing lasts as long as you hold it (and your grip does).
+capped at full speed. Each press is one hop, trick, nudge or chill, however long it's held, but grabbing lasts as long as you hold it (and your grip does).
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
@@ -333,8 +333,10 @@ capped at full speed. Each press is one hop or nudge, however long it's held, bu
 | Move (a ghost floats in any direction) | WASD or arrows | Left stick (speed follows how far you push) or d-pad | Drag anywhere (a joystick appears where you touch) |
 | Hop, or climb back in | Space | ✕ (A) | Hop button |
 | Grab the tortilla, and whoever’s right in front of you (hold) | F, or hold the left mouse button | R2 (RT) or R1 (RB) | Grab button |
+| Your ingredient’s trick (then it needs several seconds) | E | □ (X) | Trick button (named after the trick, above Hop or beside it) |
 | Shake off someone who’s grabbed you | Wiggle left and right | Wiggle left and right | Wiggle the joystick left and right |
 | Ghost: nudge | F, or the left mouse button | R2 (RT) or R1 (RB) | Nudge button (the Grab button changes its name) |
+| Ghost: chill someone, so their grip tires faster | E | □ (X) | Chill button (the Trick button changes its name) |
 
 ## Iceberg Sumo
 

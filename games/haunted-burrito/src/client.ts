@@ -492,7 +492,7 @@ export const game: ClientGame<State, Action> = {
       if (p.mode === 'hang') return `${hopKey()}: climb back in, quick!`;
       if (p.mode === 'ghost') {
         const [nudge, chill] = controls.pad ? [' (R2)', ' (□)'] : touch ? ['', ''] : [' (F)', ' (E)'];
-        return `You’re a ghost! Get close, then nudge${nudge}, or chill${chill} to tire their grip. If they’re holding on, it takes two nudges.`;
+        return `You’re a ghost! Nudge${nudge} people about, or chill${chill} someone who’s holding on.`;
       }
       if (held && !p.stuck) return 'Someone’s got you! Wiggle left and right to shake them off.';
       if (state.players.some((o) => o.mode === 'hang' && Math.hypot(o.x - p.x, o.y - p.y) < 14)) return `${grabKey()}: pull them back in!`;

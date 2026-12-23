@@ -6,7 +6,7 @@ import { TICK_MS } from '../src/tuning.ts';
 import { calm, place, started } from './help.ts';
 import type { Match } from '../src/match.ts';
 
-interface Hands { push: [number, number]; hop?: boolean; nudged?: boolean }
+interface Hands { push: [number, number]; hop?: boolean; nudged?: boolean; trick?: boolean }
 
 /**
  * Plays your own browser against the server, `delay` ms apart each way, drawing 60 times a second. Returns the
@@ -19,9 +19,9 @@ function play(match: Match, delay: number, seconds: number, hands: (t: number) =
   const self = new Self(mine(latest));
   let up: { at: number; run: () => void }[] = [];
   let down: { at: number; view: State }[] = [];
-  let [jump, sentAt, nextTick, hopped] = [0, -Infinity, TICK_MS, false];
+  let [jump, sentAt, nextTick, hopped, tricked] = [0, -Infinity, TICK_MS, false, false];
   for (let now = 0; now < seconds * 1000; now += 1000 / 60) {
-    const { push, hop, nudged } = hands(now / 1000);
+    const { push, hop, nudged, trick } = hands(now / 1000);
     for (const m of up.filter((u) => u.at <= now)) m.run();
     up = up.filter((u) => u.at > now);
     for (; nextTick <= now; nextTick += TICK_MS) {
@@ -45,7 +45,11 @@ function play(match: Match, delay: number, seconds: number, hands: (t: number) =
       up.push({ at: now + delay, run: () => match.hop('a') });
     }
     hopped = hop === true;
-    self.step(push, latest, [], 1 / 60, now);
+    if (trick && !tricked) {
+      tricked = true;
+      up.push({ at: now + delay, run: () => match.trick('a') });
+    }
+    self.step(push, latest, [], 1 / 60, now, latest.slime.map(([, owner, x]) => ({ owner, x })));
   }
   return { jump, apart: Math.hypot(self.body.x - me.x, self.body.y - me.y) };
 }
@@ -77,6 +81,26 @@ test('a nudge shows up smoothly, and ends in the right place', () => {
   const { jump, apart } = play(alone(), 60, 3, (t) => ({ push: [0, 0], nudged: t > 1 && t < 1.05 }));
   assert.ok(jump < 1.2, `jumped ${jump.toFixed(2)}`);
   assert.ok(apart < 0.4, `ended ${apart.toFixed(2)} apart`);
+});
+
+test('rolling, floating and being washed along look the same too, once the browser’s heard', () => {
+  for (const food of ['bean', 'lettuce'] as const) {
+    const match = alone();
+    match.find('a')!.food = food;
+    const { jump, apart } = play(match, 60, 5, (t) => ({ push: [t < 1.4 ? 1 : 0, 0], trick: t > 0.4 }));
+    assert.equal(match.find('a')!.tricks, 1);
+    assert.ok(jump < 2, `${food} jumped ${jump.toFixed(2)}`);
+    assert.ok(apart < 0.5, `${food} ended ${apart.toFixed(2)} apart`);
+  }
+  for (const kind of ['sauce', 'squeeze'] as const) {
+    const match = alone();
+    place(match.find('a')!, 6);
+    Object.assign(match.tube, { left: -20, leftOpen: true });
+    match.plan = { ...match.plan, troubles: [{ kind, side: -1, x: kind === 'sauce' ? 12 : 14, warnAt: 0, at: match.clock + 1, ends: match.clock + 3 }] };
+    const { jump, apart } = play(match, 60, 5, (t) => ({ push: [t > 1.5 && t < 3 ? 1 : 0, 0] }));
+    assert.ok(jump < 1, `${kind} jumped ${jump.toFixed(2)}`);
+    assert.ok(apart < 0.6, `${kind} ended ${apart.toFixed(2)} apart`);
+  }
 });
 
 test('ghosts float the same way in the browser as on the server', () => {
