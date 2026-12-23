@@ -1551,7 +1551,7 @@ const CUSHIONS = [0xff6b5a, 0x4fc3ff, 0xc6ff3d, 0xc77dff, 0xffd23f, 0xff8fc7, 0x
  * The pigeon everyone rides in on: cream and caramel, in a leather flying cap, goggles and a long
  * red scarf, with a red saddle rug, cushions and a brass rail on its back. About 23 across the
  * wings, facing +z, with the top of the saddle at y 0. It's a different bird from the City's gray one.
- * Each part that moves is baked into one mesh, so the whole bird is 7 draws.
+ * Each part that moves is baked into one mesh, so the whole bird is 8 draws.
  */
 export function createRidePigeon(): RidePigeonModel {
   const group = root();
