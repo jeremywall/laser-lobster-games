@@ -1635,7 +1635,7 @@ export class Match {
   /** Into the seat next to whoever's driving. */
   private hopIn(p: Fighter, id: number): void {
     const v = this.vehicles.find((o) => o.id === id);
-    if (!v || !v.driver || v.passenger) return;
+    if (!v || !v.driver || v.passenger || VEHICLES[v.kind].seats.length < 2) return;
     this.climbIn(p, v);
     v.passenger = p.id;
     p.passenger = v.id;
