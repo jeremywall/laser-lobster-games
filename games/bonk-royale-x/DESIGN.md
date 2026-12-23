@@ -1588,8 +1588,10 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   instead of 75), so they're fair, not blind. In tests a bot ignores someone 60 away at night
   and still spots someone 40 away, and a whole Forest bot game at night plays to the end.
 
-With 8 Normal bots, a game usually ends after 1½–3½ minutes of fighting. In a few bot games, Easy ones
-took about 4½ minutes and Hard ones about 1½, and with the skills mixed, a Hard bot won every time.
+With 8 Normal bots, a game usually ends after 2–4 minutes of fighting. In a few bot games, Easy ones
+took about 4 to 4½ minutes and Hard ones about 1½. With the skills mixed (before the mallet), a Hard bot
+won every time. In the nine bot games played with the mallet (#430), every bot steered its parachute down to a
+gun and had one as the fight started, so bots bonk each other only now and then.
 
 ## Sounds
 

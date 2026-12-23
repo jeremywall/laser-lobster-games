@@ -46,7 +46,7 @@ import {
 } from './kraken.ts';
 import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
-  AIM_STEADY, AIM_WALK, aimDirection, awardsShown, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
+  AIM_STEADY, AIM_WALK, aimDirection, awardsShown, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasGun, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
   spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { Action, PlayerView, State, WeaponId } from './shared.ts';
@@ -3285,7 +3285,9 @@ export const game: ClientGame<State, Action> = {
         return 'WASD floats, Space up, C or Shift down. Fly into players to slime them. G drops a gift.';
       }
       if (state.phase !== 'play' || !self) return '';
-      return state.clock > GAME_SECONDS - 15 ? 'All you have is your mallet. Go and find a gun!' : '';
+      if (state.clock <= GAME_SECONDS - 15) return '';
+      return hasGun(state.players.find((p) => p.id === me)?.owned ?? 0) ? 'Grab weapons and gear! Stay inside the zone.'
+        : 'All you have is your mallet. Go and find a gun!';
     }
 
     function bannerText(state: State): [string, string] {

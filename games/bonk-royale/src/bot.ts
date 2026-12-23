@@ -22,8 +22,9 @@ import type { PickupKind, WeaponId } from './shared.ts';
 
 /**
  * A computer player. It looks for a gun, grabs gear, keeps inside the zone, and shoots at people
- * it can see (or bonks them with its mallet up close, or when that's all it has), but it waits a while before its first shot, pauses between bursts,
- * and doesn't aim perfectly, so it's fun rather than mean. The host picks how good it is.
+ * it can see, or bonks them with its mallet up close or when that's all it has. But it waits a
+ * while before its first shot, pauses between bursts, and doesn't aim perfectly, so it's fun
+ * rather than mean. The host picks how good it is.
  */
 
 const DT = TICK_MS / 1000;
