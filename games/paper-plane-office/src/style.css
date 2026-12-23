@@ -166,6 +166,7 @@
   .pp-banner { top: 22%; }
   .pp-help { bottom: 50px; padding: 6px 16px; max-width: calc(100% - 330px); }
   .pp-gauge { bottom: 8px; left: 38%; width: 34%; }
+  .pp-way { top: 16px; bottom: auto; left: 46%; width: calc(100% - 370px); }
   .pp-throw { width: 88px; height: 88px; bottom: 10px; }
   .pp-toggles { right: 108px; bottom: 10px; }
   .pp-toggle { padding: 4px 10px; font-size: 0.86rem; }

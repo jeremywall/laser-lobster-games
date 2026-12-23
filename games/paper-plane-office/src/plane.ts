@@ -36,7 +36,7 @@ class Sheet {
     const middle = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
     const cut = (color: THREE.Color, a: P, b: P, c: P, times: number): void => {
       if (times === 0) {
-        const dark = 1 - Math.max(0, hash(a[0] * 31 + b[1] * 57 + c[2] * 83)) * 0.32 * level;
+        const dark = 1 - Math.max(0, hash(a[0] * 31 + b[1] * 57 + c[2] * 83)) * 0.24 * level;
         this.tri(color.clone().multiplyScalar(dark), knock(a), knock(b), knock(c));
         return;
       }
@@ -130,7 +130,7 @@ export interface PlanePose {
 export interface PlaneState { soggy: boolean; stuck: boolean; heavy: boolean; holds: number | null }
 
 const DRY = new THREE.Color(0xffffff);
-const WET = new THREE.Color(0xa87848);
+const WET = new THREE.Color(0xc49a6c);
 
 export function createPlane(color: string, number: number) {
   const main = new THREE.Color(color);

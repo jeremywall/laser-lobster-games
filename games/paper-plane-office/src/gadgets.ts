@@ -99,7 +99,7 @@ export function createGadgets() {
     [box(0.9, 0.24, 0.3, 0, 0, 1.3), 0xfff3c4], [box(0.9, 0.9, 0.08, -0.8, 0.35, 0.1).rotateZ(0.2), 0xffe14d], [new THREE.TorusGeometry(0.42, 0.09, 5, 12).translate(0.15, 0.6, -0.2), 0xff5f8a], [box(0.12, 1.2, 0.12, 0.95, 0.5, 0.2), 0xdfe7f5], [box(0.12, 1, 0.12, 1.25, 0.45, 0.2), 0xdfe7f5],
   ]);
   const drawers = several(drawer, new THREE.MeshBasicMaterial({ vertexColors: true }), DRAWERS.length);
-  const beams = several(new THREE.CylinderGeometry(0.9, 1.5, 16, 10, 1, true).translate(0, 8, 0), new THREE.MeshBasicMaterial({ color: 0xffc04a, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), DRAWERS.length);
+  const beams = several(new THREE.CylinderGeometry(0.9, 1.5, 16, 10, 1, true).translate(0, 8, 0), new THREE.MeshBasicMaterial({ color: 0xffc04a, transparent: true, opacity: 0.08, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), DRAWERS.length);
   beams.renderOrder = 4;
 
   // Tape: the rolls go round, over a ring on the floor that shows how near you have to be.
