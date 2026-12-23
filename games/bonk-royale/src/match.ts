@@ -2281,7 +2281,8 @@ export class Match {
     for (const p of this.players) if (!standing.has(p.team) && p.place === 0) this.teamOut(p.team);
     for (const p of this.players) {
       if (!p.down) continue;
-      const helpers = this.players.filter((o) => o.alive && areMates(o, p) && !o.gliding && !o.caught && o.washed === 0 && isBeside(o, p));
+      // A bush doesn't help anyone up: that would give it away.
+      const helpers = this.players.filter((o) => o.alive && areMates(o, p) && !o.gliding && !o.caught && !o.hiding && o.washed === 0 && isBeside(o, p));
       const helper = helpers.find((o) => o.id === p.helper) ?? helpers[0];
       if (!helper) {
         p.helper = '';

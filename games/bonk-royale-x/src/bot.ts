@@ -373,6 +373,8 @@ export class Bot {
       }
       // It carries on as usual, and the first step it takes ends the disguise.
       this.hideUntil = 0;
+      // Beside a teammate who's down it wouldn't take a step, so it hops out.
+      if (this.helping) match.jump(this.id);
     }
 
     // Aim at the target with a wobble that settles down the longer it watches them.

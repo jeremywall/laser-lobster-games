@@ -592,7 +592,7 @@ themselves is where it starts, and plays exactly as it did before there were tea
   move or do anything. "💫 You're down!" counts down.
 - **Getting someone up:** stand within 2.5 units of them (`HELP_REACH`), on the same level, for 3 s (`HELP_SECONDS`). There's no button. A ring
   fills up for both of you. They get up with 30 health (`HELP_HP`) in a burst of confetti. Stepping away starts it over. You can shoot while you help, and being
-  hit doesn't stop it.
+  hit doesn't stop it, but in disguise you have to come out first.
 - **Knowing they need you:** a red "Pip is down!" sign at the top counts down, their row under the minimap flashes, they're a pulsing red cross on the
   minimap, and there's a dizzy ring over their head, or an arrow round your crosshair when they're off your screen.
 - **Out of time:** after 20 s (`DOWN_SECONDS`) you're out, drop your things as usual, and come back as a ghost. The clock stops while someone's helping.

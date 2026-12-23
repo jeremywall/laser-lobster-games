@@ -212,7 +212,7 @@ export function createMates(wrap: HTMLElement, status: HTMLElement, side: HTMLEl
       const down = team.filter((p) => p.down > 0 && !p.helper).sort((a, b) => farTo(a) - farTo(b))[0];
       const needed = !!down && !!mine?.alive && state.phase === 'play';
       show(sign, needed);
-      if (needed) say(sign, `💫 ${nameOf(down.id)} is down! ${farTo(down) > HELP_REACH ? `Go and stand beside them · ${Math.ceil(down.down)}s` : 'Stay right there'}`);
+      if (needed) say(sign, `💫 ${nameOf(down.id)} is down! ${farTo(down) > HELP_REACH ? `Go and stand beside them · ${Math.ceil(down.down)}s` : mine.as ? 'Come out of your disguise to help' : 'Stay right there'}`);
 
       // The ring while you're helping someone up, or being helped.
       const helping = mine?.down ? (mine.helper ? mine : undefined) : team.find((p) => p.helper === me);

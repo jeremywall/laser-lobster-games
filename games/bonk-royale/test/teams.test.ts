@@ -208,6 +208,21 @@ test('a teammate beside you for 3 seconds gets you up with 30 health; stepping a
   assert.equal(a.hp, HELP_HP - 10, 'and they can be hurt again');
 });
 
+test('someone in disguise has to come out of it to help', () => {
+  const match = fight([['a', 'b'], ['c', 'd']]);
+  hit(match, 'a', 'c');
+  const a = who(match, 'a');
+  put(match, 'b', a.x + 1.5, a.z);
+  who(match, 'b').disguise = 'bush';
+  match.hide('b');
+  run(match, HELP_SECONDS + 0.5);
+  assert.ok(who(match, 'b').hiding);
+  assert.deepEqual([a.down, a.helper], [true, '']);
+  match['unhide'](who(match, 'b'));
+  run(match, HELP_SECONDS + 0.1);
+  assert.ok(a.alive);
+});
+
 test('the clock stops while someone helps, and after 20 seconds without it you are out, and a ghost', () => {
   const match = fight([['a', 'b'], ['c', 'd']]);
   hit(match, 'a', 'c');
@@ -393,6 +408,21 @@ test('a bot goes and gets a teammate up when it\'s safe', () => {
   play(match, [new Bot('x', seeded(4))], DOWN_SECONDS, () => who(match, 'a').alive);
   assert.ok(who(match, 'a').alive, 'it got them up');
   assert.ok(match.now < 100);
+});
+
+test('a bot hiding right beside a teammate who goes down comes out and helps', () => {
+  const match = fight([['a', 'x'], ['c', 'd']]);
+  match.bots.add('x');
+  put(match, 'a', 0, 0);
+  put(match, 'x', 1.2, 0);
+  put(match, 'c', 150, 150);
+  put(match, 'd', 150, 140);
+  who(match, 'x').disguise = 'bush';
+  match.hide('x');
+  assert.ok(who(match, 'x').hiding);
+  hit(match, 'a', 'c');
+  play(match, [new Bot('x', seeded(4))], 10, () => who(match, 'a').alive);
+  assert.ok(who(match, 'a').alive);
 });
 
 test('a bot never shoots its teammates, even with nobody else about', () => {
