@@ -31,7 +31,8 @@ export function hop(b: Body): void {
 
 /**
  * `dx` and `dz` say which way to go, and are never longer than 1 together. `going` is how (see shared.ts): someone who's
- * down skids along instead, and a ball always rolls the way it faces, so pushing only steers it. Returns how fast they walked or fell into the side of something: 0 if they didn't.
+ * down skids along instead, and a ball always rolls the way it faces, so pushing only steers it. Returns how fast they
+ * walked or fell into the side of something: 0 if they didn't.
  */
 export function step(b: Body, dx: number, dz: number, dt: number, going: Going, town: readonly Building[]): number {
   const grounded = onGround(b, town);
