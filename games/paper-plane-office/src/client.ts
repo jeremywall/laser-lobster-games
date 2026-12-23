@@ -38,6 +38,10 @@ const TAG = { perUnit: 0.042, least: 0.6, most: 2.6, hide: 4, fade: 8 };
 const NOTE_MS = 2600;
 /** A crash stays in view this long before the camera's off to the printer. */
 const CRASH_VIEW = 1.1;
+/** How far out each fold's wing tips are, for the streaks off them. */
+const TIPS = [0.8, 1.45, 1.15, 0.45];
+/** Other planes this near the camera aren't drawn, or they'd fill the screen. */
+const TOO_NEAR = 4.5;
 const CAMERA = { back: 7.6, high: 2.5, ahead: 9 };
 /** Your picks are kept on this device, for next time. */
 const KEYS = { fold: 'paper-plane-office.fold', easy: 'paper-plane-office.easy', flip: 'paper-plane-office.flip' };
@@ -223,7 +227,8 @@ export const game: ClientGame<State, Action> = {
       let d = drawn.get(p.id);
       if (d) return d;
       const model = createPlane(colorOf(p.id), players.findIndex((o) => o.id === p.id));
-      const trail = createTrail(colorOf(p.id));
+      // Yours is short, so it doesn't get in the camera's way.
+      const trail = createTrail(colorOf(p.id), p.id === me ? 6 : 20);
       scene.add(model.root, trail.mesh);
       let label: THREE.Sprite | undefined;
       if (p.id !== me) scene.add(label = createLabel(nameOf(p.id), colorOf(p.id)));
@@ -454,11 +459,11 @@ export const game: ClientGame<State, Action> = {
         model.root.position.set(x, y, z);
         const speed = waitingToGo ? 0 : at.speed;
         model.pose({ dt, time, yaw: at.yaw, pitch: waitingToGo ? 0.12 : at.pitch, turn: racing ? d.turn : 0, speed, stalled: isMe && self ? self.body.stalled : p.stalled, still });
-        if (racing && !jumped) d.trail.update(dt, x, y, z, at.yaw, fold === BALL ? 0.35 : 0.28 + at.speed * 0.012);
+        if (racing && !jumped) d.trail.update(dt, x - Math.sin(at.yaw) * 0.7, y + 0.15, z - Math.cos(at.yaw) * 0.7, at.yaw, TIPS[fold]!);
         else d.trail.clear();
       }
       model.root.visible = shown;
-      if (d.label) d.label.visible = shown;
+      if (d.label) d.label.visible = shown && state.phase !== 'pick';
 
       // Its shadow, straight down on whatever's below.
       const ground = topAt(x, z, y) + 0.14;
@@ -562,8 +567,9 @@ export const game: ClientGame<State, Action> = {
       breeze.update(now / 1000);
       bits.update(dt);
 
-      // Name tags keep a modest size on screen and fade out when someone's close.
-      for (const d of drawn.values()) {
+      for (const [id, d] of drawn) {
+        if (id !== watching && state.phase !== 'pick' && camera.position.distanceTo(d.model.root.position) < TOO_NEAR) d.model.root.visible = false;
+        // Name tags keep a modest size on screen and fade out when someone's close.
         if (!d.label?.visible) continue;
         const from = camera.position.distanceTo(d.model.root.position);
         const size = clamp(from * TAG.perUnit, TAG.least, TAG.most);
@@ -592,8 +598,8 @@ export const game: ClientGame<State, Action> = {
       if (state.phase === 'break' || state.phase === 'over') {
         // Looking out of the window.
         const sway = still ? 0 : Math.sin(time * 0.2);
-        want.set(300 + sway * 8, 13, 104);
-        look.set(300, tall ? 6 : 13, 40);
+        want.set(304 + sway * 6, 13, 84);
+        look.set(300, tall ? 6 : 10, 40);
         pace = 3;
         blocked = false;
         jump = !!camPos && camPos.distanceTo(want) > 90;

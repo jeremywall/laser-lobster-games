@@ -320,4 +320,4 @@ duct(225, 290, 254, 290);
 for (const s of SHREDDERS) AIR.push({ kind: 'shredder', x: s.x, y: s.high, z: s.z, yaw: 0, radius: 8, reach: 7, speed: 7 });
 
 /** Where everyone is before they're thrown: in a row on the mail cart. */
-export const cartSpot = (slot: number, of: number) => ({ x: (slot - (of - 1) / 2) * 2.5, y: 8.2, z: 11, yaw: 0 });
+export const cartSpot = (slot: number, of: number) => ({ x: (slot - (of - 1) / 2) * 2.8, y: 8.2, z: 11, yaw: 0 });

@@ -15,6 +15,7 @@ export interface PlaneView {
   wy: number;
   wz: number;
   stalled: boolean;
+  flung: number;
   /** Seconds until they're printed again, or 0 while they're flying. */
   gone: number;
   /** The checkpoint they'd be printed at: an index into CHECKPOINTS. */

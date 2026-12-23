@@ -33,6 +33,8 @@ export interface Body {
   wz: number;
   /** Too slow to fly, with its nose dropping. */
   stalled: boolean;
+  /** Seconds left, just after the throw, when nose-down does nothing. */
+  flung: number;
 }
 
 export interface Fly {
@@ -54,7 +56,7 @@ export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - fr
 const toward = (now: number, target: number, most: number) => now + clamp(target - now, -most, most);
 
 export const newBody = (fold: number, at: { x: number; y: number; z: number; yaw: number }, speed = 0, pitch = 0): Body =>
-  ({ fold, x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch, speed, vy: 0, wx: 0, wy: 0, wz: 0, stalled: false });
+  ({ fold, x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch, speed, vy: 0, wx: 0, wy: 0, wz: 0, stalled: false, flung: 0 });
 
 const over = (b: Box, x: number, z: number, room: number) => x > b.x0 - room && x < b.x1 + room && z > b.z0 - room && z < b.z1 + room;
 
@@ -153,7 +155,8 @@ export function stepPlane(b: Body, fly: Fly, dt: number): number {
   const was = { x: b.x, y: b.y, z: b.z, pitch: b.pitch };
   const fold = FOLDS[b.fold]!;
   let steer = clamp(fly.steer, -1, 1);
-  const nose = clamp(fly.nose, -1, 1);
+  const nose = clamp(fly.nose, b.flung > 0 ? 0 : -1, 1);
+  b.flung = Math.max(0, b.flung - dt);
   if (fly.easy) steer = clamp(steer + pullOf(b, steer), -1, 1);
   windAt(b.x, b.y, b.z, wind);
   const grip = 1 - Math.exp(-dt * AIR_GRIP);

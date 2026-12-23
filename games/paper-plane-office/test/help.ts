@@ -36,7 +36,7 @@ export function run(match: Match, seconds: number, until: () => boolean = () => 
 }
 
 export function put(match: Match, id: string, x: number, y: number, z: number, more: Partial<Plane> = {}): Plane {
-  return Object.assign(match.plane(id)!, { x, y, z, yaw: 0, pitch: 0, vy: 0, wx: 0, wy: 0, wz: 0, speed: 14, stalled: false, gone: 0, fly: STILL }, more);
+  return Object.assign(match.plane(id)!, { x, y, z, yaw: 0, pitch: 0, vy: 0, wx: 0, wy: 0, wz: 0, speed: 14, stalled: false, flung: 0, gone: 0, fly: STILL }, more);
 }
 
 /** Somebody sensible flying: toward good air, up in it, down a bit out of it, and never too slow. */

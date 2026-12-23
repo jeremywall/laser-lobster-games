@@ -82,6 +82,20 @@ test('holding nose-down at the right moment gives a boost, and holding it all al
   assert.deepEqual(after(0.8, 0.3), { speed: THROW_SPEED, boosted: false }, 'let go too soon');
 });
 
+test('holding on for the boost a bit too long does not fly you into the floor', () => {
+  for (const fold of [DART, GLIDER, STUNT]) {
+    const match = new Match(['a']);
+    match.choose('a', fold);
+    const p = match.plane('a')!;
+    run(match, 60, () => match.phase === 'race', () => match.steer('a', { steer: 0, nose: match.phase === 'ready' && match.clock < 0.6 ? -1 : 0, easy: false }, 1));
+    run(match, 0.9, () => false, () => match.steer('a', { steer: 0, nose: -1, easy: false }, 2));
+    run(match, 6, () => false, () => match.steer('a', pilot(p), 3));
+    assert.equal(p.cp, 1);
+    assert.equal(p.gone, 0);
+    assert.ok(!match.news.some((h) => h.what === 'crash'));
+  }
+});
+
 test('landing on the floor gets you printed at your last checkpoint, 3 seconds later', () => {
   for (const fold of [DART, GLIDER, STUNT]) {
     const match = racing(['a'], { fold });

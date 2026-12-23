@@ -11,7 +11,7 @@ import type { PlaneView } from './shared.ts';
 const BIG_MISS = 5;
 const KEEP_MS = 1500;
 
-export const bodyOf = ({ fold, x, y, z, yaw, pitch, speed, vy, wx, wy, wz, stalled }: PlaneView): Body => ({ fold, x, y, z, yaw, pitch, speed, vy, wx, wy, wz, stalled });
+export const bodyOf = ({ fold, x, y, z, yaw, pitch, speed, vy, wx, wy, wz, stalled, flung }: PlaneView): Body => ({ fold, x, y, z, yaw, pitch, speed, vy, wx, wy, wz, stalled, flung });
 
 export class Self {
   body: Body;

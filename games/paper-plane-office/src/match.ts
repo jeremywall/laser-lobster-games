@@ -4,7 +4,7 @@ import { brush, clamp, newBody, stepPlane, STILL } from './physics.ts';
 import type { Body, Fly } from './physics.ts';
 import type { Happening, PlaneView, Result, State } from './shared.ts';
 import {
-  BOOST_SPEED, BOOST_WINDOW, BREAK_SECONDS, FLOOR, LAST_SECONDS, OVER_SECONDS, PICK_SECONDS, POINTS, PRINT_SECONDS, PRINT_SPEED, RACE_MOST, READY_SECONDS,
+  BOOST_SPEED, BOOST_WINDOW, BREAK_SECONDS, FLOOR, FLUNG_SECONDS, LAST_SECONDS, OVER_SECONDS, PICK_SECONDS, POINTS, PRINT_SECONDS, PRINT_SPEED, RACE_MOST, READY_SECONDS,
   THROW_PITCH, THROW_SPEED, TICK_MS,
 } from './tuning.ts';
 
@@ -151,6 +151,7 @@ export class Match {
       p.speed = THROW_SPEED + (boost ? BOOST_SPEED : 0);
       p.pitch = p.fold === BALL ? 0 : THROW_PITCH;
       p.vy = p.fold === BALL ? 4 : 0;
+      p.flung = FLUNG_SECONDS;
       if (boost) this.tell('boost', p.id);
     }
   }
@@ -235,7 +236,7 @@ export class Match {
       last: this.outs.length > 0,
       planes: this.planes.map((p): PlaneView => ({
         id: p.id, fold: p.fold, x: r2(p.x), y: r2(p.y), z: r2(p.z), yaw: r3(Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw))), pitch: r3(p.pitch), speed: r2(p.speed), vy: r2(p.vy),
-        wx: r2(p.wx), wy: r2(p.wy), wz: r2(p.wz), stalled: p.stalled, gone: r2(Math.max(0, p.gone)), cp: p.cp, far: Math.round(p.far), place: places.get(p.id)!,
+        wx: r2(p.wx), wy: r2(p.wy), wz: r2(p.wz), stalled: p.stalled, flung: r2(p.flung), gone: r2(Math.max(0, p.gone)), cp: p.cp, far: Math.round(p.far), place: places.get(p.id)!,
         out: p.out === null ? null : r2(p.out), total: sum(p.races), seen: p.seen,
       })),
       news: this.news,

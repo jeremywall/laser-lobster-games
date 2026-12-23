@@ -22,6 +22,8 @@ export const THROW_PITCH = 0.16;
 /** Point the nose down within this long before the throw, and still be holding it, for this much more speed. */
 export const BOOST_WINDOW = 1;
 export const BOOST_SPEED = 9;
+/** Nose-down does nothing for this long after the throw, so holding it for the boost doesn't fly you into the floor. */
+export const FLUNG_SECONDS = 0.8;
 
 // --- Flying (each fold changes these; see folds.ts) ---
 /** How hard falling speeds you up and climbing slows you down, in units/s². */

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Baker } from './bake.ts';
 import type { Patch, Vec } from './bake.ts';
-import { AIR, CHECKPOINTS, FAN, FINISH, inside, LAMPS, ROOMS, routeAt, SHREDDERS, SOLIDS } from './office.ts';
+import { AIR, CHECKPOINTS, DUCTS, FAN, FINISH, inside, LAMPS, ROOMS, routeAt, SHREDDERS, SOLIDS } from './office.ts';
 import type { Room, Solid } from './office.ts';
 import { createSign, dice, picture } from './shapes.ts';
 
@@ -221,14 +221,14 @@ function lamps(s: Baker): void {
 }
 
 /** A city at night, for the windows and for outside. */
-function city(g: CanvasRenderingContext2D, width: number, height: number, random: () => number, ground: number): void {
+function city(g: CanvasRenderingContext2D, width: number, height: number, random: () => number, ground: number, tall = 1): void {
   for (let layer = 0; layer < 3; layer++) {
     for (let x = -10; x < width; ) {
       const w = 18 + random() * 34;
-      const h = (0.16 + random() * 0.34) * height * (1 - layer * 0.22);
+      const h = (0.16 + random() * 0.34) * height * tall * (1 - layer * 0.22);
       g.fillStyle = ['#25346b', '#1a2652', '#101a3c'][layer]!;
       g.fillRect(x, ground - h, w, h + height);
-      for (let wy = ground - h + 5; wy < ground + 40; wy += 8) for (let wx = x + 4; wx < x + w - 5; wx += 7) {
+      for (let wy = ground - h + 5; wy < Math.min(height, ground + 60); wy += 8) for (let wx = x + 4; wx < x + w - 5; wx += 7) {
         if (random() > 0.3) continue;
         g.fillStyle = ['#ffd98a', '#ffe9b8', '#9fc4ff'][Math.floor(random() * 3)]!;
         g.fillRect(wx, wy, 3, 4);
@@ -296,14 +296,14 @@ function night(): THREE.Group {
     g.fillRect(0, 0, 1024, 512);
     g.fillStyle = '#ffffff';
     for (let i = 0; i < 260; i++) g.fillRect(random() * 1024, random() * 250, 1 + random() * 1.6, 1 + random() * 1.6);
-    const glow = g.createRadialGradient(560, 110, 10, 560, 110, 170);
+    const glow = g.createRadialGradient(585, 205, 8, 585, 205, 150);
     glow.addColorStop(0, '#fff7d8');
     glow.addColorStop(0.22, '#fff3c4');
     glow.addColorStop(0.25, '#a8b8ee90');
     glow.addColorStop(1, '#a8b8ee00');
     g.fillStyle = glow;
-    g.fillRect(380, 0, 360, 300);
-    city(g, 1024, 512, random, 360);
+    g.fillRect(430, 50, 310, 310);
+    city(g, 1024, 512, random, 392, 0.5);
   });
   const back = new THREE.Mesh(new THREE.PlaneGeometry(560, 280), new THREE.MeshBasicMaterial({ map, fog: false }));
   back.position.set(300, 24, -190);
@@ -386,12 +386,12 @@ function signs(): THREE.Object3D[] {
     all.push(sign);
   };
   hang('CUBICLES', 0, 23, 159.4, 0);
-  hang('THIS WAY  ➜', -8, 25.5, 429.4, 0);
+  hang('⬅  THIS WAY', 10, 25.5, 429.4, 0);
   hang('WINDOW THIS WAY', 57.4, 23.5, 402, Math.PI / 2);
-  hang('➜  WINDOW', 329.4, 22, 400, Math.PI / 2);
+  hang('⬅  WINDOW', 329.4, 22, 396, Math.PI / 2);
   hang('TO THE WINDOW', 300, 23.4, 350.6, Math.PI);
   hang('✦ OPEN WINDOW ✦', 300, 30, 50.8, Math.PI, 2.8);
-  for (const [x, z, yaw] of [[57.4, 300, Math.PI / 2], [230, 350.6, Math.PI]] as const) hang('AIR DUCT · SHORTCUT', x, 26.4, z, yaw, 3, '#1a1d28', '#ffd23c');
+  for (const [x, z, yaw] of [[57.4, 300, Math.PI / 2], [230, 350.6, Math.PI]] as const) hang('AIR DUCT · SHORTCUT', x, 26.2, z, yaw, 2.3, '#1a1d28', '#ffd23c');
   for (const s of SHREDDERS) {
     const sign = createSign('SHREDDER', 1.9, '#ffffff', '#c4281f');
     sign.position.set(s.x - s.half - 0.2, 4, s.z);
@@ -402,6 +402,43 @@ function signs(): THREE.Object3D[] {
     all.push(sign, other);
   }
   return all;
+}
+
+/** Whiteboards nobody's wiped, all with the same drawing on them. */
+function whiteboards(): THREE.Group {
+  const map = picture(512, 256, (g) => {
+    g.fillStyle = '#8d9ac6';
+    g.fillRect(0, 0, 512, 256);
+    g.fillStyle = '#b9c4e6';
+    g.fillRect(10, 10, 492, 236);
+    g.lineWidth = 5;
+    g.lineCap = g.lineJoin = 'round';
+    const line = (color: string, ...points: [number, number][]) => {
+      g.strokeStyle = color;
+      g.beginPath();
+      points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.stroke();
+    };
+    line('#23408f', [40, 150], [170, 60], [120, 165], [40, 150], [98, 158], [170, 60]);
+    for (let i = 0; i < 6; i++) line('#23408f', [185 + i * 26, 74 + Math.sin(i * 1.3) * 16], [198 + i * 26, 74 + Math.sin(i * 1.3 + 0.6) * 16]);
+    line('#b03030', [360, 40], [450, 40], [450, 120], [360, 120], [360, 40]);
+    line('#b03030', [405, 40], [405, 120]);
+    line('#b03030', [360, 80], [450, 80]);
+    line('#2b7a4b', [40, 210], [120, 210], [150, 185], [200, 222], [250, 190], [300, 214], [470, 170]);
+    g.fillStyle = '#23408f';
+    g.font = '800 25px "Nunito Variable", system-ui, sans-serif';
+    g.fillText('OUT BY MIDNIGHT!', 190, 150);
+  });
+  const group = new THREE.Group();
+  const material = new THREE.MeshBasicMaterial({ map });
+  const shape = new THREE.PlaneGeometry(22, 11);
+  for (const [x, y, z, yaw] of [[-30, 17, 429.6, Math.PI], [-33.7, 16, 88, Math.PI / 2], [33.7, 17, 92, -Math.PI / 2], [329.7, 14, 425, -Math.PI / 2], [240.3, 18, 176, Math.PI / 2], [262, 17, 50.3, 0]] as const) {
+    const mesh = new THREE.Mesh(shape, material);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = yaw;
+    group.add(mesh);
+  }
+  return group;
 }
 
 /** Frames round the ducts and doors, so you can see where they are in the dark. */
@@ -422,6 +459,19 @@ function frames(s: Baker): void {
   ring(0x2fd08a, (a, y) => [57.8, y, 402 + a], 14, 0, 20, 0.6);
   ring(0x2fd08a, (a, y) => [300 + a, y, 350.2], 14, 0, 20, 0.6);
   ring(PAPER, (a, y) => [300 + a, y, 50.2], 20, 0, 28, 0.8);
+  // Seams along the ducts, so you can tell how fast you're going.
+  for (const { line } of DUCTS) {
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1]!, line[i]!];
+      const long = Math.hypot(b.x - a.x, b.z - a.z);
+      for (let t = 9; t < long - 6; t += 9) {
+        const [x, z] = [a.x + ((b.x - a.x) * t) / long, a.z + ((b.z - a.z) * t) / long];
+        const across = Math.abs(b.x - a.x) > 1;
+        for (const side of [-4.9, 4.9]) s.box(0x6fa8d8, across ? [x, 19, z + side] : [x + side, 19, z], across ? [0.5, 10, 0.2] : [0.2, 10, 0.5], { bright: 0.55 });
+        for (const y of [14.1, 23.9]) s.box(0x6fa8d8, [x, y, z], across ? [0.5, 0.2, 10] : [10, 0.2, 0.5], { bright: 0.55, hung: true });
+      }
+    }
+  }
   // Vents are set into the floor, with a warm rim.
   for (const a of AIR) {
     if (a.kind !== 'vent') continue;
@@ -476,7 +526,7 @@ export function createScenery() {
   const group = s.build();
   const drapes = curtains();
   const { group: lights, ready } = glows();
-  group.add(glass(), night(), drapes.mesh, floorLights(), lights, ...signs());
+  group.add(glass(), night(), drapes.mesh, floorLights(), lights, whiteboards(), ...signs());
   let was = -1;
   return {
     group,

@@ -60,7 +60,7 @@ void main() {
   vec3 wide = normalize(cross(dir, normalize(seen.xyz)) + vec3(0.0001));
   seen.xyz += dir * position.y * how.w * how.y * 0.16 + wide * position.x * how.w;
   float far = -seen.z;
-  vColor = vec4(tint, smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.7, t) * smoothstep(170.0, 60.0, far) * smoothstep(1.5, 5.0, far) * 0.75);
+  vColor = vec4(tint, smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.7, t) * smoothstep(170.0, 60.0, far) * smoothstep(5.0, 12.0, far) * 0.8);
   gl_Position = projectionMatrix * seen;
 }`;
 const DUST_FRAGMENT = `
@@ -142,7 +142,7 @@ function dust(each: number): THREE.Mesh {
       const r = Math.sqrt(random()) * a.radius * (a.kind === 'duct' ? 0.85 : 0.72);
       const [p, q] = [Math.cos(turn) * r, Math.sin(turn) * r];
       const from = upright ? [a.x + p, a.y + (way.y < 0 ? a.reach : 0.3), a.z + q] : [a.x + Math.cos(a.yaw) * p, a.y + q, a.z - Math.sin(a.yaw) * p];
-      specks.push([...from, way.x, way.y, way.z, a.reach * 0.92, a.speed * (0.8 + random() * 0.4), random(), 0.1 + random() * 0.09, color.r, color.g, color.b]);
+      specks.push([...from, way.x, way.y, way.z, a.reach * 0.92, a.speed * (0.8 + random() * 0.4), random(), 0.07 + random() * 0.06, color.r, color.g, color.b]);
     }
   }
   // Shuffled, so drawing only some of them thins all of it out evenly.

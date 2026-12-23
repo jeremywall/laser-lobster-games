@@ -10,11 +10,11 @@ export type Vec = readonly [number, number, number];
 
 /** Moonlight comes in through the windows, from up and to one side. */
 const MOON = new THREE.Vector3(-0.45, 0.7, -0.55).normalize();
-const LAMP_REACH = 25;
+const LAMP_REACH = 31;
 /** Nothing's ever blacker than this. */
-const NIGHT = { r: 0.3, g: 0.37, b: 0.62 };
-const MOONLIGHT = { r: 0.24, g: 0.33, b: 0.6 };
-const WARM = { r: 2.1, g: 1.2, b: 0.5 };
+const NIGHT = { r: 0.17, g: 0.215, b: 0.4 };
+const MOONLIGHT = { r: 0.17, g: 0.25, b: 0.5 };
+const WARM = { r: 2.3, g: 1.25, b: 0.5 };
 
 /** Squares of moonlight on the floor, under the windows: [x0, x1, z0, z1]. */
 export type Patch = readonly [number, number, number, number];

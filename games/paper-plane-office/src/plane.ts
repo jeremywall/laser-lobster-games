@@ -62,8 +62,8 @@ function foldShape(fold: number, main: THREE.Color): THREE.BufferGeometry {
   } else if (fold === 1) {
     // The Glider: a blunt nose and great wide wings.
     both((_, m) => {
-      s.quad(pale, m([0.05, 0.08, 0.95]), m([0.95, 0.2, 0.42]), m([0.95, 0.2, -0.3]), m([0.05, 0.05, -0.55]));
-      s.quad(main, m([0.95, 0.2, 0.42]), m([1.5, 0.3, 0.12]), m([1.5, 0.3, -0.34]), m([0.95, 0.2, -0.3]));
+      s.quad(pale, m([0.05, 0.08, 0.95]), m([0.85, 0.18, 0.42]), m([0.85, 0.18, -0.3]), m([0.05, 0.05, -0.55]));
+      s.quad(main, m([0.85, 0.18, 0.42]), m([1.32, 0.27, 0.16]), m([1.32, 0.27, -0.32]), m([0.85, 0.18, -0.3]));
       s.tri(main, m([0.05, 0.09, 0.95]), m([0.5, 0.145, 0.69]), m([0.05, 0.075, 0.45]));
       s.quad(deep, m([0.04, 0.05, 0.95]), m([0.04, 0.05, -0.55]), m([0, -0.34, -0.55]), m([0, -0.3, 0.6]));
       s.quad(pale, m([0.05, 0.05, -0.55]), m([0.42, 0.12, -0.95]), m([0.42, 0.12, -1.25]), m([0.03, 0.05, -1.2]));
@@ -133,17 +133,21 @@ export function createPlane(color: string, number: number) {
 }
 export type PlaneModel = ReturnType<typeof createPlane>;
 
-/** A faint streak behind a plane, in its color, so you can see where everyone's been. */
+/** Faint streaks off a plane's wing tips, in its color, so you can see where everyone's been. */
 export function createTrail(color: string, points = 20) {
-  const at = new Float32Array(points * 6);
-  const colors = new Float32Array(points * 6);
-  const tint = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.25);
+  // Two ribbons, each two edges wide.
+  const at = new Float32Array(points * 12);
+  const colors = new Float32Array(points * 12);
+  const tint = new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.35);
   const index: number[] = [];
-  for (let i = 0; i < points; i++) {
-    // Added on to what's behind it, so black is nothing.
-    const fade = (1 - i / (points - 1)) ** 1.5 * 0.55;
-    for (let k = 0; k < 2; k++) colors.set([tint.r * fade, tint.g * fade, tint.b * fade], i * 6 + k * 3);
-    if (i > 0) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+  for (let tip = 0; tip < 2; tip++) {
+    for (let i = 0; i < points; i++) {
+      // Added on to what's behind it, so black is nothing.
+      const fade = (1 - i / (points - 1)) ** 1.4 * 0.8;
+      const first = (tip * points + i) * 2;
+      for (let k = 0; k < 2; k++) colors.set([tint.r * fade, tint.g * fade, tint.b * fade], (first + k) * 3);
+      if (i > 0) index.push(first - 2, first - 1, first, first - 1, first + 1, first);
+    }
   }
   const shape = new THREE.BufferGeometry();
   const position = new THREE.BufferAttribute(at, 3);
@@ -161,7 +165,8 @@ export function createTrail(color: string, points = 20) {
       spots.length = 0;
       mesh.visible = false;
     },
-    update(dt: number, x: number, y: number, z: number, yaw: number, wide: number) {
+    /** `span` is how far out its wing tips are. */
+    update(dt: number, x: number, y: number, z: number, yaw: number, span: number) {
       const here = { x, y, z, sin: Math.sin(yaw), cos: Math.cos(yaw) };
       since += dt;
       if (spots.length === 0 || since > 0.045) {
@@ -169,10 +174,12 @@ export function createTrail(color: string, points = 20) {
         spots.unshift(here);
         if (spots.length > points) spots.pop();
       } else spots[0] = here;
-      for (let i = 0; i < points; i++) {
-        const s = spots[Math.min(i, spots.length - 1)]!;
-        const half = wide * (1 - i / points);
-        at.set([s.x - s.cos * half, s.y, s.z + s.sin * half, s.x + s.cos * half, s.y, s.z - s.sin * half], i * 6);
+      for (let tip = 0; tip < 2; tip++) {
+        for (let i = 0; i < points; i++) {
+          const s = spots[Math.min(i, spots.length - 1)]!;
+          const [near, far] = tip ? [span - 0.045, span + 0.045] : [-span - 0.045, -span + 0.045];
+          at.set([s.x + s.cos * near, s.y, s.z - s.sin * near, s.x + s.cos * far, s.y, s.z - s.sin * far], (tip * points + i) * 6);
+        }
       }
       position.needsUpdate = true;
       mesh.visible = spots.length > 2;
