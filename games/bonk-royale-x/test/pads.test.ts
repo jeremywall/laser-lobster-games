@@ -4,7 +4,7 @@ import { buildArena, isFree, MAP_KINDS, PAD_RADIUS, padAt, trunkRadius } from '.
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
 import { Match } from '../src/match.ts';
-import { CHUTE_OPENS, DROP_HEIGHT, GLIDE_FALL, GRAVITY, LAUNCH, PAD_COOLDOWN, stepFlight } from '../src/physics.ts';
+import { CHUTE_OPENS, GLIDE_FALL, GRAVITY, LAUNCH, PAD_COOLDOWN, stepFlight } from '../src/physics.ts';
 import type { Body, Flight } from '../src/physics.ts';
 import { MAX_HP } from '../src/shared.ts';
 import { giveGuns } from './guns.ts';
@@ -82,7 +82,7 @@ test('walking onto a pad throws you up, about as high as the drop, then the para
     if (p.gliding && chuteAt < 0) chuteAt = p.y;
   }
   const highest = LAUNCH ** 2 / (2 * GRAVITY);
-  assert.ok(top > 22 && top <= DROP_HEIGHT, `topped out at ${top}`);
+  assert.ok(top > 22 && top <= 34, `topped out at ${top}`);
   assert.ok(top > highest - 1, `topped out at ${top}, expected about ${highest}`);
   // The parachute opens near the top, then it's a slow fall.
   assert.ok(chuteAt > highest - 2, `chute opened at ${chuteAt}`);

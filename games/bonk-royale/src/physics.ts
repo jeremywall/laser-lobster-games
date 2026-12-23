@@ -16,13 +16,11 @@ export const RADIUS = 0.6;
 export const HEIGHT = 1.8;
 /** From your feet to your eyes, where shots start. */
 export const EYE = 1.55;
-/** How fast you float down at the start. */
+/** How fast you float down under a parachute: off the giant pigeon (see ride.ts), or after a bounce. */
 export const GLIDE_FALL = 7;
-/** Where everyone starts the drop from. */
-export const DROP_HEIGHT = 34;
 /**
  * How fast a bounce pad throws you straight up. You top out LAUNCH² / (2 × GRAVITY) above it,
- * about 27 units: a little under the drop.
+ * about 27 units.
  */
 export const LAUNCH = 36;
 /** The parachute opens by itself once you're rising slower than this, just before the top. */
@@ -31,7 +29,7 @@ export const CHUTE_OPENS = 3;
 export const PAD_COOLDOWN = 1;
 /**
  * In low gravity a pad throws you at most this many times as high as usual (about 54 up), so
- * you top out high above the drop but still float back down in under 10 s.
+ * you top out high up but still float back down in under 10 s.
  */
 export const LOW_PAD_TOP = 2;
 

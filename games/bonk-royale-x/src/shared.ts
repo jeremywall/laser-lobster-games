@@ -2,6 +2,7 @@
 
 import type { MapKind } from './arena.ts';
 import type { Award } from './awards.ts';
+import type { RideView } from './ride.ts';
 import type { Using } from './use.ts';
 
 export const TICK_MS = 50;
@@ -71,6 +72,7 @@ export const CHOICE_NAMES: Record<Choice, string> = {
   city: 'City', island: 'Island', suburbs: 'Suburbs', forest: 'Forest', random: 'Random',
 };
 
+/** `ready` is the ride in on the giant pigeon (see ride.ts). */
 export type Phase = 'pick' | 'ready' | 'play' | 'done';
 
 /** How long the `done` phase shows the result, in seconds, when there are no awards. */
@@ -117,8 +119,10 @@ export interface PlayerView {
   /** What they're holding Use on, and how far along it is (see use.ts), or null. */
   using: Using | null;
   firing: boolean;
-  /** Still floating down at the start. */
+  /** Floating down under a parachute, or still on the giant pigeon. */
   gliding: boolean;
+  /** Still on the giant pigeon's back (see ride.ts). */
+  riding: boolean;
   kills: number;
   /** 1 for the winner, 2 for the last one knocked out, and so on. 0 while still in. */
   place: number;
@@ -185,6 +189,8 @@ export interface State {
   /** Whether ammo is limited: guns run out and need reloading, and there are ammo boxes (see ammo.ts). */
   limited: boolean;
   players: PlayerView[];
+  /** The giant pigeon everyone rides in on, from when it sets off until it has flown out of sight (see ride.ts); null otherwise. */
+  ride: RideView | null;
   zone: Zone | null;
   /** Which of the map's pickup spots are empty right now. */
   gone: number[];
@@ -380,7 +386,8 @@ export type Action =
   }
   /** As a ghost: drop a gift. */
   | { gift: true }
-  | { press: 'jump' }
+  /** Jump, or jump off the giant pigeon. `view` is as above, so you leave it where you saw it. */
+  | { press: 'jump'; view?: number }
   /** Start a dance (1 to DANCES.length, see dances.ts), or 0 to stop. */
   | { dance: number }
   /** Reload the gun they're holding, with limited ammo. The server decides whether they can (see ammo.ts). */

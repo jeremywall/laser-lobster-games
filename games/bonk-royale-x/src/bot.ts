@@ -1,6 +1,6 @@
 import { BOT_DANCE_KO, BOT_DANCE_SAFE, BOT_DANCE_SECONDS, BOT_DANCE_WIN, DANCES } from './dances.ts';
 import { ammoSpec, isUsable, loadsLeft, nextWeapon, total } from './ammo.ts';
-import { canSee, groundAt, HALF, nearestFree, SHORE } from './arena.ts';
+import { canSee, groundAt, HALF, isInside, nearestFree, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { GNOME_HEIGHT } from './gnomes.ts';
 import type { Gnome } from './gnomes.ts';
@@ -16,6 +16,7 @@ import { EGG_BLAST } from './chickens.ts';
 import { isUp, KRAKEN_SLAM_RADIUS, partsOf } from './kraken.ts';
 import type { Tentacle } from './kraken.ts';
 import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_SPEED, tsunamiStage } from './tsunami.ts';
+import { RIDE_BOARD, RIDE_SECONDS, seatAt } from './ride.ts';
 import { SLIDE_COST } from './slide.ts';
 import { LOOT_OPEN_REACH } from './loot.ts';
 import { areUp, SIZE_SCALE } from './mushrooms.ts';
@@ -34,6 +35,12 @@ const DT = TICK_MS / 1000;
 const THINK_EVERY = 0.25;
 /** Seconds into the fight before its first shot, so everyone can grab some gear. */
 const FIRST_SHOT: [number, number] = [15, 25];
+/** It jumps off the giant pigeon at a moment of its own, and picks somewhere to land this far off to one side of there (it can float about 90). */
+const LAND_OUT: [number, number] = [15, 65];
+/** It lands by a gun if there's one within this distance of the place it picked. */
+const LAND_GUN = 25;
+/** It lands at least this far in from the edge of the map. */
+const LAND_EDGE = 15;
 /** How long it shoots for before a rest, in seconds. */
 const BURST: [number, number] = [0.8, 1.8];
 
@@ -216,6 +223,9 @@ export class Bot {
   private burstUntil = 0;
   private restUntil = 0;
   private goal: Point | null = null;
+  /** When it jumps off the giant pigeon, in seconds into the ride, once it has decided; and where it's floating down to, until it lands. */
+  private jumpAt = Infinity;
+  private landing: Point | null = null;
   private goalUntil = 0;
   private strafe = 1;
   private strafeUntil = 0;
@@ -271,6 +281,11 @@ export class Bot {
     }
     if (!me?.alive || !match.arena || (match.phase !== 'ready' && match.phase !== 'play')) return;
     if (match.phase === 'play') this.play += DT;
+    if (me.riding) {
+      if (!this.landing) this.pickLanding(match, me);
+      if (match.rideTime() >= this.jumpAt) match.jump(this.id);
+      return;
+    }
 
     // Sometimes it dances after knocking someone out, if nobody else is close.
     if (me.kills > this.kills) {
@@ -439,6 +454,31 @@ export class Bot {
 
   // --- Deciding what to do ---
 
+  /**
+   * When to jump off the giant pigeon, and where to land. Everyone aboard has their own share of
+   * the ride, so bots jump one by one, all along it, and each heads off to one side at random.
+   */
+  private pickLanding(match: Match, me: Fighter): void {
+    const arena = match.arena!;
+    const ride = match.ride!;
+    const count = match.players.length;
+    // Not the same bot first every game: the line it flies is random, so it says who starts.
+    const turn = (match.players.indexOf(me) + Math.floor(Math.abs(ride.x0 * 100))) % count;
+    this.jumpAt = RIDE_BOARD + 0.1 + ((turn + this.random()) / count) * (RIDE_SECONDS - RIDE_BOARD - 0.3);
+    const from = seatAt(ride, this.jumpAt, me.seat);
+    const guns = arena.pickups.filter((p) => (WEAPONS as string[]).includes(p.kind) && isInside(arena, p.x, p.z, LAND_EDGE));
+    let spot: Point = from;
+    for (let i = 0; i < 20; i++) {
+      const way = from.yaw + (this.random() < 0.5 ? 1 : -1) * this.between(0.5, 2.6);
+      const out = this.between(...LAND_OUT);
+      spot = { x: from.x + Math.sin(way) * out, z: from.z + Math.cos(way) * out };
+      if (isInside(arena, spot.x, spot.z, LAND_EDGE)) break;
+      spot = from;
+    }
+    const gun = guns.reduce<Point | null>((best, g) => (far(g, spot) < (best ? far(best, spot) : LAND_GUN) ? g : best), null);
+    this.landing = gun ?? nearestFree(arena, spot.x, spot.z, 1);
+  }
+
   private plan(match: Match, me: Fighter): void {
     const arena = match.arena!;
     this.noticeIfStuck(match, me);
@@ -478,6 +518,16 @@ export class Bot {
     } else {
       this.tidyUp(match, me);
     }
+
+    // Floating down off the giant pigeon, it steers for the place it picked. After that it's on its own.
+    if (this.landing && me.gliding) {
+      this.outside = this.hunting = false;
+      this.box = -1;
+      this.goal = this.landing;
+      this.goalUntil = this.now + 1;
+      return;
+    }
+    this.landing = null;
 
     const zone = match.zone();
     const center = { x: zone.nx, z: zone.nz };
@@ -801,6 +851,8 @@ export class Bot {
         }
       }
     }
+    // Right over the place it's landing, it comes straight down.
+    if (this.landing && me.gliding && !flee && far(this.landing, me) < 0.6) heading = null;
     // Next to the loot box it wants, it stops and opens it.
     const box = arena.loot[this.box];
     this.atBox = !!box && !match.lootOpened.includes(this.box) && !flee && !fighting && dodge === null && !me.gliding

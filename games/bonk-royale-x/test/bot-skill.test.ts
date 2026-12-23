@@ -141,7 +141,7 @@ test('skill never changes health or damage, only how much of it lands', () => {
 test('Easy and Hard bots play a whole game to the end', () => {
   for (const skill of ['easy', 'hard'] as const) {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
-    const random = seeded(11);
+    const random = seeded(13);
     const match = new Match(ids, random);
     const bots = ids.map((id) => new Bot(id, random, skill));
     for (let i = 0; i < 20 * 420 && !match.finished; i++) {

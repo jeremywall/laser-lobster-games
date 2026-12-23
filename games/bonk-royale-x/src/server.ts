@@ -42,7 +42,7 @@ export const game: ServerGame = {
         if (!a || typeof a !== 'object') return;
         if (typeof a.vote === 'number') match.vote(playerId, a.vote);
         if (typeof a.weapon === 'number') match.pickWeapon(playerId, a.weapon);
-        if (a.press === 'jump') match.jump(playerId);
+        if (a.press === 'jump') match.jump(playerId, typeof a.view === 'number' ? a.view : NaN);
         if (a.gift === true) match.gift(playerId);
         if (a.reload === true) match.reload(playerId);
         if (typeof a.dance === 'number') match.dance(playerId, a.dance);

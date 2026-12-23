@@ -205,6 +205,7 @@ test('it works on whatever guns work on: aliens, gnomes, the sasquatch, zoo anim
   const match = fight(['a', 'b']);
   put(match, 'a', 0, 0);
   put(match, 'b', 80, 80);
+  who(match, 'a').yaw = 0;
   const at = { x: 0, y: 0, z: 2, past: [] };
   match.aliens = [{ ...at, id: 1, ufo: 1, mode: 1, hp: ALIEN_HP } as never];
   match['swing'](who(match, 'a'));
