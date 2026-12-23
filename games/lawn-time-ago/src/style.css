@@ -27,10 +27,10 @@
 }
 @keyframes lt-pop { from { transform: scale(0.6); opacity: 0; } }
 .lt-help {
-  position: absolute; bottom: 14px; left: 50%; translate: -50%; width: max-content; max-width: min(560px, calc(100% - 24px)); padding: 8px 18px; border-radius: 16px;
+  position: absolute; bottom: 14px; left: 50%; translate: -50%; width: max-content; max-width: min(560px, calc(100% - 400px)); padding: 8px 18px; border-radius: 16px;
   background: #1c2b1ae0; text-align: center; font-size: clamp(0.82rem, 2.6vmin, 1.02rem); line-height: 1.35;
 }
-.lt[data-using='touch'] .lt-help { bottom: 138px; }
+.lt[data-using='touch'] .lt-help { bottom: 212px; max-width: calc(100% - 24px); }
 .lt-help b { display: block; color: #c6ff7d; }
 
 /* The thumb joystick only goes side to side. */
@@ -39,15 +39,28 @@
   content: ''; position: absolute; top: 50%; left: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: #fffffff0;
   transform: translateX(var(--x, 0px));
 }
-.lt-buttons { position: absolute; right: 14px; bottom: 16px; display: none; align-items: flex-end; gap: 14px; }
-.lt[data-using='touch'] .lt-buttons { display: flex; }
+/* The bag and the item above Brake and Drift, which only touch screens have. */
+.lt-buttons { position: absolute; right: 14px; bottom: 16px; display: grid; grid-template-columns: auto auto; place-items: end center; gap: 12px 14px; }
+.lt:not([data-using='touch']) :is(.is-brake, .is-drift) { display: none; }
 .lt-button {
   display: grid; place-items: center; padding: 0; border-radius: 50%; border: 4px solid #fff; color: #fff; pointer-events: auto; touch-action: none;
   font: 400 1.2rem/1 'Lilita One', sans-serif; text-shadow: 0 2px 0 var(--dark);
 }
 .lt-button.is-drift { width: 104px; height: 104px; background: #e8772ecc; font-size: 1.5rem; }
 .lt-button.is-brake { width: 74px; height: 74px; background: #c9303fcc; }
+.lt-button:is(.is-spray, .is-item) { position: relative; width: 76px; height: 76px; border-color: #ffffff90; background: #1c2b1a99; opacity: 0.75; }
+.lt-button.is-spray { background: conic-gradient(#8fd14a calc(var(--full, 0) * 360deg), #1c2b1a99 0); }
+.lt-button.is-ready { border-color: #fff; opacity: 1; }
+.lt-button.is-item.is-ready { background: #6a3fd0d9; }
+.lt-button.is-item.is-gold { border-color: #ffd23c; background: #b07a10e6; box-shadow: 0 0 14px #ffd23c; }
+.lt-icon { font-size: 2.1rem; line-height: 1; pointer-events: none; }
+.lt-key { position: absolute; right: -4px; bottom: -6px; min-width: 26px; padding: 3px 6px; border-radius: 8px; background: #fffbe8; color: var(--dark); font-size: 0.95rem; text-shadow: none; pointer-events: none; }
+.lt-key:empty { display: none; }
 .lt-button.is-down { filter: brightness(1.35); transform: scale(0.94); }
+
+/* Clippings all over your screen. */
+.lt-cover { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transform: translateY(6%); transition: opacity 0.35s, transform 0.35s; }
+.lt-cover.is-on { opacity: 0.96; transform: none; transition: none; }
 
 /* The jump through time. */
 .lt-storm { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; background: #2a1460; }
@@ -72,6 +85,7 @@
   position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: min(520px, calc(100% - 20px)); max-height: calc(100% - 16px); overflow: auto; padding: 14px 16px 16px;
   border-radius: 22px; background: #1c2b1af2; border: 3px solid #c6ff7d; text-align: center; pointer-events: auto;
 }
+.lt-board p { margin: 8px 0 0; font-size: clamp(0.85rem, 2.6vmin, 1rem); }
 .lt-board h2 { margin: 0 0 8px; font: 400 clamp(1.5rem, 6.4vmin, 2.8rem)/1.05 'Lilita One', sans-serif; }
 .lt-board table { width: 100%; border-spacing: 0 4px; border-collapse: separate; font-size: clamp(0.85rem, 2.8vmin, 1.05rem); }
 .lt-board th { padding: 0 8px; font-size: 0.8em; opacity: 0.8; text-align: right; }
@@ -81,11 +95,15 @@
 .lt-board td:last-child { border-radius: 0 10px 10px 0; font: 400 1.25em/1.2 'Lilita One', sans-serif; color: #ffe066; }
 .lt-board tr.is-me td { background: #ffffff38; }
 
+@media (max-width: 760px) {
+  .lt:not([data-using='touch']) .lt-help { bottom: 108px; max-width: calc(100% - 24px); }
+}
 @media (max-height: 420px) {
   .lt-banner { top: 16%; }
   /* Beside the buttons, on a phone held sideways. */
   .lt[data-using='touch'] .lt-help { left: 12px; bottom: 12px; translate: 0; max-width: calc(100% - 240px); }
-  .lt-news { padding: 8px 14px 10px; }
+  .lt-news { padding: 8px 14px 10px; width: min(820px, calc(100% - 24px)); }
+  .lt-news ul { grid-template-columns: 1fr 1fr; }
   .lt-news li { padding: 2px 12px 2px 8px; }
   .lt-board { padding: 8px 12px; }
   .lt-board table { border-spacing: 0 2px; }

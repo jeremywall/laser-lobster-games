@@ -47,6 +47,33 @@ export function createSounds(audio: GameAudio) {
       noise(1600, 200, 0.4, 0.35);
       tune([392, 587, 784], 0.07, 0.22);
     },
+    grab: () => tune([784, 1175], 0.06, 0.2),
+    spray() {
+      noise(900, 3600, 0.7, 0.42);
+      noise(2600, 700, 0.5, 0.2);
+    },
+    ouch() {
+      noise(700, 200, 0.2, 0.35);
+      tone({ wave: 'triangle', from: 520, to: 130, lasts: 0.55, volume: 0.28 });
+    },
+    gotcha: () => tune([988, 1319], 0.07, 0.2),
+    egg() {
+      tone({ from: 300, to: 180, lasts: 0.12, volume: 0.3 });
+      tone({ wave: 'triangle', from: 1300, to: 1900, at: 0.9, lasts: 0.1, volume: 0.14 });
+    },
+    lance() {
+      tune([523, 523, 784], 0.09, 0.25);
+      noise(300, 1800, 0.5, 0.25);
+    },
+    lasso() {
+      noise(700, 2600, 0.3, 0.3);
+      tone({ wave: 'triangle', from: 260, to: 620, lasts: 0.28, volume: 0.2 });
+    },
+    hose: () => noise(3200, 1500, 1, 0.3),
+    hover() {
+      tone({ from: 180, to: 900, lasts: 0.8, volume: 0.24 });
+      tone({ wave: 'triangle', from: 360, to: 1350, lasts: 0.8, volume: 0.12 });
+    },
     finish: () => tune([523, 659, 784, 1047], 0.11, 0.3),
     win: () => tune([523, 523, 523, 659, 784, 659, 784, 1047], 0.13, 0.32),
     lose: () => tune([392, 440, 523], 0.17, 0.26),

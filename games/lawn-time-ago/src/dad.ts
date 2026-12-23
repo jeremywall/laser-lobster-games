@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { ItemKind } from './items.ts';
+import type { Kit } from './kit.ts';
 import { Sculpture } from './shapes.ts';
 
 /** A suburban dad on a ride-on mower, facing +z and about 4 long. Everything in their player's color matches. */
@@ -7,7 +9,7 @@ const SKIN = [0xf2c39b, 0xc68642, 0x8d5524, 0xffdbac, 0xe0ac69];
 const HAIR = [0x5b3a21, 0x2a2320, 0xa8a49c, 0xb5651d, 0x1d1a1a];
 const DARK = 0x2a2d31;
 
-export function createMower(color: string, look: number) {
+export function createMower(color: string, look: number, kit: Kit) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -105,10 +107,36 @@ export function createMower(color: string, look: number) {
   flame.visible = false;
   root.add(flame);
 
+  // What he's holding, up over his shoulder where everyone behind can see it.
+  const holding = new THREE.Mesh(undefined, kit.material);
+  holding.visible = false;
+  holding.castShadow = true;
+  body.add(holding);
+
   return {
     root,
     body,
     flame,
+    /** Shows the item he has, or a lance out in front once he's charging with it. */
+    hold(kind: ItemKind | null, charging: boolean, time: number) {
+      const shown = charging ? 'lance' : kind;
+      holding.visible = shown !== null;
+      if (!shown) return;
+      holding.geometry = kit.shape(shown);
+      if (charging) {
+        holding.position.set(-0.75, 1.75, 1.6);
+        holding.rotation.set(0.04, 0, 0);
+        holding.scale.setScalar(1);
+      } else {
+        holding.position.set(-1.05, 2.9, -0.9);
+        holding.rotation.set(shown === 'lance' ? -1.2 : 0, shown === 'lance' ? 0 : time * 1.5, 0);
+        holding.scale.setScalar(shown === 'lance' ? 0.75 : 0.62);
+      }
+    },
+    /** Takes the kit's own shape and paint back out, so it isn't thrown away with the mower. */
+    release() {
+      holding.removeFromParent();
+    },
     /** `distance` rolled, `turn` for the front wheels in radians, and `lean` for the dad. */
     move(distance: number, turn: number, lean: number) {
       for (const t of tires) {

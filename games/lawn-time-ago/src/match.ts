@@ -1,15 +1,21 @@
 import { autoDrive } from './driver.ts';
 import { fromSpot, groundFor, inPond, LAST_AGE, noHistory, safeSpot, SPOTS, youngSpots } from './history.ts';
 import type { Ground } from './history.ts';
+import { itemFor, PICKUPS, THINGS } from './items.ts';
+import type { Harm, ItemKind, Thing, ThingKind } from './items.ts';
 import { Lawn } from './lawn.ts';
-import { clamp, collide, newBody, stepMower } from './physics.ts';
+import { clamp, collide, HURTS, knock, newBody, stepMower } from './physics.ts';
 import type { Body, Drive } from './physics.ts';
 import type { LawnView, MowerView, Result, State } from './shared.ts';
-import { gap, gridSpot, LENGTH, locate, pointAt } from './track.ts';
+import { gap, gridSpot, inCut, LENGTH, locate, pointAt } from './track.ts';
 import {
-  BUMP_FELT, DECK, DONE_SECONDS, DUNK_SECONDS, GRASS_POINTS, HEDGE_SLOW, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PLACE_POINTS,
-  READY_SECONDS, RELEASE_GAP, RELEASE_SPEED, SPOT_REACH, STORM_SECONDS, STUCK_DISTANCE, STUCK_SECONDS, TICK_MS,
+  BABY_SECONDS, BAG_FULL, BAG_LEAST, BREAK_SECONDS, BUMP_FELT, DECK, DONE_SECONDS, DUNK_SECONDS, EGG_REACH, GOLD, GRASS_POINTS, HALF_WIDTH,
+  HATCH_SECONDS, HEDGE_SLOW, HOSE_REACH, HOSE_SECONDS, HOVER_SECONDS, HURT_SECONDS, LANCE_REACH, LANCE_SECONDS, LANCE_SHOVE, LASSO_PULL,
+  LASSO_REACH, LASSO_SECONDS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PICKUP_REACH, PICKUP_SECONDS, PLACE_POINTS, POST_SECONDS, PUDDLE_AHEAD,
+  PUDDLE_EVERY, PUDDLE_RADIUS, PUDDLE_SECONDS, PUFF_EVERY, PUFF_RADIUS, PUFF_SECONDS, READY_SECONDS, RELEASE_GAP, RELEASE_SPEED, SAFE_SECONDS,
+  SPOT_REACH, SPRAY_SECONDS, STORM_SECONDS, STUCK_DISTANCE, STUCK_SECONDS, TICK_MS,
 } from './tuning.ts';
+import { partyFor, touching } from './wild.ts';
 
 const DT = TICK_MS / 1000;
 
@@ -32,48 +38,104 @@ export interface Mower extends Body {
   cut: number;
   /** Seconds into the race when they finished, or -1. */
   finishedAt: number;
+  /** Seconds until something can hit them again. It covers the time they're held up too. */
+  safe: number;
+  hits: number;
+  what: Harm | '';
+  by: string;
+  spraying: boolean;
+  held: ItemKind | null;
+  gold: boolean;
+  joust: number;
+  hose: number;
+  /** A lasso in use: who's on it (null for a fence post), where that is, and seconds left. */
+  rope: { to: string | null; x: number; z: number; left: number } | null;
+  /** Seconds since the last puff of clippings, and the last puddle. */
+  puffed: number;
+  watered: number;
   /** For spotting someone who's stuck: where they were, and how long they've been trying to leave. */
   stuck: { x: number; z: number; time: number };
 }
 
 /** On the track and in charge of their own mower. */
-const racing = (m: Mower) => m.hold <= 0 && m.dunk <= 0 && m.finishedAt < 0;
+export const racing = (m: Mower) => m.hold <= 0 && m.dunk <= 0 && m.finishedAt < 0;
+
+/** Where something is from a mower: how far ahead of it, and how far to its right. */
+export function fromMower(m: Body, x: number, z: number): { ahead: number; right: number } {
+  const [dx, dz] = [x - m.x, z - m.z];
+  const [fx, fz] = [Math.sin(m.yaw), Math.cos(m.yaw)];
+  return { ahead: dx * fx + dz * fz, right: dx * -fz + dz * fx };
+}
 
 export class Match {
   phase: State['phase'] = 'ready';
+  /** Which race this is, from 0, and how many there are. */
+  race = 0;
+  readonly races: number;
   age = 0;
   /** Seconds left in `ready`, `storm` and `done`; seconds since this age began in `play`. */
   clock = READY_SECONDS;
-  /** Seconds of racing in all, without the storms. */
+  /** Seconds of racing in all this race, without the storms. */
   raced = 0;
   /** When the current tick was due, in ms since the round began. Set by the server's pace. */
   madeAt = 0;
   finished = false;
   /** Everyone who started, so the lawn can call them by number. */
   readonly crew: string[];
-  mowers: Mower[];
+  mowers: Mower[] = [];
   /** Who mowed each spot, or null. */
   history = noHistory();
   ground: Ground;
   lawn: Lawn;
   lastChance = -1;
   results: Result[] | null = null;
+  /** Points from all the races so far. */
+  readonly sums = new Map<string, number>();
+  /** Seconds until each of PICKUPS is back, or 0 if it's there. */
+  pickups = PICKUPS.map(() => 0);
+  things: Thing[] = [];
   private ticks = 0;
+  private count = 0;
   /** How much of the log each player has been sent, for `news`. */
   private sent = new Map<string, number>();
 
-  constructor(ids: string[]) {
+  constructor(ids: string[], races = 1) {
     this.crew = [...ids];
+    this.races = races;
     this.ground = groundFor(0, this.history);
     this.lawn = new Lawn(this.ground);
-    this.mowers = ids.map((id, number) => {
-      const at = gridSpot(number);
+    this.lineUp(ids);
+  }
+
+  /** Everyone on the grid, the first of them in front, with a fresh history. */
+  private lineUp(ids: string[]): void {
+    this.phase = 'ready';
+    this.clock = READY_SECONDS;
+    this.age = 0;
+    this.raced = 0;
+    this.lastChance = -1;
+    this.results = null;
+    this.history = noHistory();
+    this.newGround();
+    const seen = new Map(this.mowers.map((m) => [m.id, m.seen]));
+    this.mowers = ids.map((id, slot) => {
+      const at = gridSpot(slot);
       const s = locate(at.x, at.z).s;
       return {
-        ...newBody(at), id, number, drive: { steer: 0, gas: 0, drift: false }, seen: 0, progress: gap(0, s), s,
-        hold: 0, dunk: 0, bumps: 0, hit: 0, cut: 0, finishedAt: -1, stuck: { x: at.x, z: at.z, time: 0 },
+        ...newBody(at), id, number: this.crew.indexOf(id), drive: { steer: 0, gas: 0, drift: false }, seen: seen.get(id) ?? 0, progress: gap(0, s), s,
+        hold: 0, dunk: 0, bumps: 0, hit: 0, cut: 0, finishedAt: -1, safe: 0, hits: 0, what: '', by: '', spraying: false,
+        held: null, gold: false, joust: 0, hose: 0, rope: null, puffed: 0, watered: 0, stuck: { x: at.x, z: at.z, time: 0 },
       };
     });
+  }
+
+  /** The track for the age it is now, with all its grass and pick-ups. */
+  private newGround(): void {
+    this.ground = groundFor(this.age, this.history);
+    this.lawn = new Lawn(this.ground);
+    this.sent.clear();
+    this.things = [];
+    this.pickups.fill(0);
   }
 
   mower(id: string): Mower | undefined {
@@ -90,6 +152,7 @@ export class Match {
   leave(id: string): void {
     this.mowers = this.mowers.filter((m) => m.id !== id);
     this.sent.delete(id);
+    this.sums.delete(id);
   }
 
   /** Everyone, from the front. Those who have finished come first, in the order they did. */
@@ -106,8 +169,8 @@ export class Match {
   /** Whoever has the most points of those still here. More than one is a tie. */
   winnerIds(): string[] {
     const here = (this.results ?? []).filter((r) => this.mower(r.id));
-    const best = Math.max(...here.map((r) => r.total));
-    return here.filter((r) => r.total === best).map((r) => r.id);
+    const best = Math.max(...here.map((r) => r.sum));
+    return here.filter((r) => r.sum === best).map((r) => r.id);
   }
 
   tick(): void {
@@ -120,7 +183,11 @@ export class Match {
         this.phase = 'play';
         this.clock = 0;
       } else if (this.phase === 'storm') this.nextAge();
-      else this.finished = true;
+      else if (this.race + 1 < this.races) {
+        this.race++;
+        // Whoever came last starts at the front.
+        this.lineUp(this.order().reverse().map((m) => m.id));
+      } else this.finished = true;
       return;
     }
 
@@ -128,8 +195,11 @@ export class Match {
     this.raced += DT;
     // Take turns at going first, so nobody always wins a square they both reached at once.
     const n = this.mowers.length;
-    for (let i = 0; i < n; i++) this.move(this.mowers[(i + this.ticks) % n]!);
+    const turns = this.mowers.map((_, i) => this.mowers[(i + this.ticks) % n]!);
+    for (const m of turns) this.move(m);
     this.bump();
+    for (const m of turns) if (racing(m)) this.work(m);
+    this.touch(turns);
 
     const leader = this.mowers.reduce<Mower | null>((best, m) => (!best || m.progress > best.progress ? m : best), null);
     const late = this.clock >= MAX_AGE_SECONDS;
@@ -166,15 +236,18 @@ export class Match {
     const s = stepMower(m, drive, this.ground, DT, m.s);
     m.progress += gap(m.s, s);
     m.s = s;
+    m.safe = ran(m.safe);
     if (over) return;
 
-    m.cut += this.lawn.mow(m.number, x, z, m.x, m.z, DECK);
+    const fresh = this.lawn.mow(m.number, x, z, m.x, m.z, DECK);
+    m.cut += fresh;
+    if (!m.spraying) m.bag = Math.min(1, m.bag + fresh / BAG_FULL);
     for (const i of youngSpots(this.age, this.history)) {
       if (fromSpot(i, m.x, m.z) > SPOT_REACH) continue;
       this.history[i] = m.id;
       if (SPOTS[i]!.kind === 'hedge') m.speed *= 1 - HEDGE_SLOW;
     }
-    if (inPond(m.x, m.z)) {
+    if (inPond(m.x, m.z) && m.hover <= 0) {
       m.dunk = DUNK_SECONDS;
       this.stop(m);
       return;
@@ -182,6 +255,7 @@ export class Match {
     if (this.age === LAST_AGE && m.progress >= LENGTH) {
       // The moment they crossed, so two in the same tick are still told apart.
       m.finishedAt = Math.max(0, this.raced - Math.min(DT, (m.progress - LENGTH) / Math.max(1, Math.abs(m.speed))));
+      this.stop(m, m.speed);
       return;
     }
     if (Math.hypot(m.x - m.stuck.x, m.z - m.stuck.z) > STUCK_DISTANCE) m.stuck = { x: m.x, z: m.z, time: 0 };
@@ -189,8 +263,12 @@ export class Match {
     if (m.stuck.time >= STUCK_SECONDS) this.putBack(m);
   }
 
-  private stop(m: Mower): void {
-    m.speed = m.kx = m.kz = m.drift = m.charge = m.boost = 0;
+  /** Ends everything they were in the middle of. What's in the bag and in their hand stays. */
+  private stop(m: Mower, speed = 0): void {
+    m.kx = m.kz = m.drift = m.charge = m.boost = m.hover = m.hurt = m.how = m.joust = m.hose = 0;
+    m.speed = speed;
+    m.spraying = false;
+    m.rope = null;
   }
 
   /** Back on the track, at or just behind where they left it. */
@@ -202,6 +280,7 @@ export class Match {
     m.yaw = at.yaw;
     m.progress += gap(m.s, at.s);
     m.s = locate(at.x, at.z, at.s).s;
+    m.safe = Math.max(m.safe, SAFE_SECONDS);
     m.stuck = { x: m.x, z: m.z, time: 0 };
   }
 
@@ -211,6 +290,10 @@ export class Match {
     for (let i = 0; i < here.length; i++) {
       for (let j = i + 1; j < here.length; j++) {
         const [a, b] = [here[i]!, here[j]!];
+        // Someone with a lance goes straight through, and `work` throws the other one aside.
+        if (a.joust > 0 !== b.joust > 0) continue;
+        // On the ends of a lasso, one's pulled past the other instead of into them.
+        if (a.rope?.to === b.id || b.rope?.to === a.id) continue;
         const hit = collide(a, b);
         if (hit < BUMP_FELT) continue;
         for (const m of [a, b]) {
@@ -222,26 +305,187 @@ export class Match {
     }
   }
 
+  // --- Clippings and items ---
+
+  /**
+   * Something hits a mower: they're held up for a second, and then safe from everything for two.
+   * Returns false, and does nothing, if they're still safe from the last thing.
+   */
+  hurt(m: Mower, how: number, what: Harm, by = ''): boolean {
+    if (!racing(m) || m.safe > 0) return false;
+    m.hurt = HURT_SECONDS;
+    m.how = how;
+    m.safe = HURT_SECONDS + SAFE_SECONDS;
+    m.hits++;
+    m.what = what;
+    m.by = by;
+    m.boost = m.joust = m.hose = m.drift = m.charge = 0;
+    m.rope = null;
+    return true;
+  }
+
+  /** Empties the bag of clippings out of the back. */
+  spray(id: string): void {
+    const m = this.mower(id);
+    if (!m || this.phase !== 'play' || !racing(m) || m.spraying || m.hurt > 0 || m.bag < BAG_LEAST) return;
+    m.spraying = true;
+    m.puffed = PUFF_EVERY;
+  }
+
+  /** Uses the item they're holding. */
+  use(id: string): void {
+    const m = this.mower(id);
+    if (!m || this.phase !== 'play' || !racing(m) || !m.held || m.hurt > 0) return;
+    const { held } = m;
+    const more = m.gold ? GOLD : 1;
+    m.held = null;
+    if (held === 'egg') {
+      // A golden one is a pair.
+      for (const right of m.gold ? [-2.2, 2.2] : [0]) this.leaveThing('egg', m, -3.4, right, HATCH_SECONDS);
+    } else if (held === 'lance') {
+      m.joust = LANCE_SECONDS * more;
+      m.boost = Math.max(m.boost, m.joust);
+    } else if (held === 'hover') {
+      m.hover = HOVER_SECONDS * more;
+      m.boost = Math.max(m.boost, m.hover);
+    } else if (held === 'hose') {
+      m.hose = HOSE_SECONDS * more;
+      m.watered = PUDDLE_EVERY;
+    } else {
+      const to = this.ahead(m, LASSO_REACH);
+      const post = pointAt(m.s + 26, HALF_WIDTH + 0.6);
+      m.rope = { to: to?.id ?? null, x: to?.x ?? post.x, z: to?.z ?? post.z, left: (to ? LASSO_SECONDS : POST_SECONDS) * more };
+      m.boost = Math.max(m.boost, m.rope.left);
+      if (to) this.hurt(to, HURTS.slow, 'lasso', m.id);
+    }
+    m.gold = false;
+  }
+
+  /** The next person in front of them who's still racing, if they're within reach. */
+  ahead(m: Mower, reach: number): Mower | null {
+    let best: Mower | null = null;
+    for (const o of this.mowers) {
+      if (o === m || !racing(o) || o.progress <= m.progress || o.progress > m.progress + reach) continue;
+      if (!best || o.progress < best.progress) best = o;
+    }
+    return best;
+  }
+
+  /** Leaves something this far in front of a mower (or behind it) and to its right. With `onLawn`, not past the edge of the track. */
+  private leaveThing(kind: ThingKind, m: Mower, ahead: number, right: number, left: number, onLawn = false): void {
+    const [fx, fz] = [Math.sin(m.yaw), Math.cos(m.yaw)];
+    const [x, z] = [m.x + fx * ahead - fz * right, m.z + fz * ahead + fx * right];
+    if (onLawn && Math.abs(locate(x, z, m.s).side) > HALF_WIDTH && !(this.ground.open && inCut(x, z))) return;
+    this.things.push({ id: ++this.count, kind, x, z, by: m.id, old: 0, left });
+  }
+
+  /** Whatever a mower has on the go this tick: pick-ups, spraying, and items being used. */
+  private work(m: Mower): void {
+    PICKUPS.forEach((at, i) => {
+      if (this.pickups[i]! > 0 || m.held || Math.hypot(at.x - m.x, at.z - m.z) > PICKUP_REACH) return;
+      this.pickups[i] = PICKUP_SECONDS;
+      m.held = itemFor(this.age);
+      // The back half get the golden ones.
+      m.gold = this.order().indexOf(m) >= Math.ceil(this.mowers.length / 2);
+    });
+
+    if (m.spraying) {
+      m.bag = Math.max(0, m.bag - DT / SPRAY_SECONDS);
+      for (m.puffed += DT; m.puffed >= PUFF_EVERY; m.puffed -= PUFF_EVERY) this.leaveThing('puff', m, -3, 0, PUFF_SECONDS);
+      if (m.bag <= 1e-9) {
+        m.bag = 0;
+        m.spraying = false;
+      }
+    }
+
+    if (m.joust > 0) {
+      m.joust = ran(m.joust);
+      for (const o of this.mowers) {
+        if (o === m || Math.hypot(o.x - m.x, o.z - m.z) > LANCE_REACH) continue;
+        const { ahead, right } = fromMower(m, o.x, o.z);
+        if (ahead < -1 || !this.hurt(o, HURTS.spin, 'lance', m.id)) continue;
+        // Out to whichever side of the lance they're on.
+        const side = (right < 0 ? -1 : 1) * LANCE_SHOVE;
+        knock(o, -Math.cos(m.yaw) * side, Math.sin(m.yaw) * side);
+      }
+    }
+
+    if (m.hose > 0) {
+      m.hose = ran(m.hose);
+      for (const o of this.mowers) {
+        if (o === m) continue;
+        const { ahead, right } = fromMower(m, o.x, o.z);
+        if (ahead > 0 && ahead < HOSE_REACH && Math.abs(right) < 1.6 + ahead * 0.12) this.hurt(o, HURTS.slide, 'hose', m.id);
+      }
+      for (m.watered += DT; m.watered >= PUDDLE_EVERY; m.watered -= PUDDLE_EVERY) this.leaveThing('puddle', m, PUDDLE_AHEAD, 0, PUDDLE_SECONDS, true);
+    }
+
+    if (m.rope) {
+      const to = m.rope.to === null ? null : this.mower(m.rope.to);
+      if (to) Object.assign(m.rope, { x: to.x, z: to.z });
+      m.rope.left -= DT;
+      const away = Math.hypot(m.rope.x - m.x, m.rope.z - m.z);
+      if (to && away > 6) {
+        m.kx += ((to.x - m.x) / away) * LASSO_PULL * DT;
+        m.kz += ((to.z - m.z) / away) * LASSO_PULL * DT;
+      }
+      // Let go of anyone who's left, splashed, finished, or been passed.
+      if (m.rope.left <= 0 || (m.rope.to !== null && (!to || !racing(to) || m.progress > to.progress + 4))) m.rope = null;
+    }
+  }
+
+  /** Things on the track, wild or left there, get older, and get whoever drives into them. */
+  private touch(turns: Mower[]): void {
+    this.pickups = this.pickups.map(ran);
+    for (const m of turns) {
+      if (m.safe > 0 || !racing(m)) continue;
+      const wild = touching(this.ground, this.clock, m.x, m.z);
+      if (wild === 'animal') this.hurt(m, HURTS.spin, (['herd', 'dragon', 'chickens'] as const)[partyFor(this.ground.nest)]!);
+      else if (wild === 'vine' && m.hover <= 0) this.hurt(m, HURTS.slow, 'vines');
+    }
+    const gone = new Set<Thing>();
+    for (const t of this.things) {
+      t.old += DT;
+      t.left -= DT;
+      if (t.left <= 1e-9) {
+        if (t.kind === 'egg') Object.assign(t, { kind: 'baby', left: BABY_SECONDS });
+        else gone.add(t);
+        continue;
+      }
+      for (const m of turns) {
+        // Floating goes over anything lying on the ground, but not a cloud.
+        if (m.id === t.by || gone.has(t) || (m.hover > 0 && t.kind !== 'puff')) continue;
+        const reach = t.kind === 'puff' ? PUFF_RADIUS : t.kind === 'puddle' ? PUDDLE_RADIUS : EGG_REACH;
+        if (Math.hypot(t.x - m.x, t.z - m.z) > reach) continue;
+        if (t.kind === 'puff') this.hurt(m, HURTS.slow, 'clippings', t.by);
+        else if (t.kind === 'puddle') this.hurt(m, HURTS.slide, 'hose', t.by);
+        else if (this.hurt(m, HURTS.spin, 'egg', t.by)) gone.add(t);
+      }
+    }
+    if (gone.size > 0) this.things = this.things.filter((t) => !gone.has(t));
+  }
+
+  // --- From one age, or race, to the next ---
+
   /** The storm lets everyone out into the next age, in their order, half a second apart. */
   private nextAge(): void {
     const order = this.order();
     this.age++;
     this.phase = 'play';
     this.clock = 0;
-    this.ground = groundFor(this.age, this.history);
-    this.lawn = new Lawn(this.ground);
-    this.sent.clear();
+    this.newGround();
     order.forEach((m, i) => {
       const at = pointAt(0, order.length === 1 ? 0 : i % 2 === 0 ? -3 : 3);
-      this.stop(m);
-      Object.assign(m, { x: at.x, z: at.z, yaw: at.yaw, speed: RELEASE_SPEED, s: 0, progress: 0, dunk: 0, hold: i * RELEASE_GAP });
+      this.stop(m, RELEASE_SPEED);
+      Object.assign(m, { x: at.x, z: at.z, yaw: at.yaw, s: 0, progress: 0, dunk: 0, safe: 0, hold: i * RELEASE_GAP });
       m.stuck = { x: m.x, z: m.z, time: 0 };
     });
   }
 
   private end(): void {
     this.phase = 'done';
-    this.clock = DONE_SECONDS;
+    this.clock = this.race + 1 < this.races ? BREAK_SECONDS : DONE_SECONDS;
+    this.things = [];
     const order = this.order();
     this.results = order
       .map((m, i) => {
@@ -249,10 +493,15 @@ export class Match {
         // The same amount of grass is the same bonus.
         const more = this.mowers.filter((o) => o.cut > m.cut).length;
         const forGrass = m.cut > 0 ? GRASS_POINTS[more] ?? 0 : 0;
-        return { id: m.id, place: i + 1, cut: m.cut, forPlace, forGrass, total: forPlace + forGrass };
+        const total = forPlace + forGrass;
+        const sum = (this.sums.get(m.id) ?? 0) + total;
+        this.sums.set(m.id, sum);
+        return { id: m.id, place: i + 1, cut: m.cut, forPlace, forGrass, total, sum };
       })
-      .sort((a, b) => b.total - a.total || a.place - b.place);
+      .sort((a, b) => b.sum - a.sum || a.place - b.place);
   }
+
+  // --- What browsers are told ---
 
   /** Their browser says it only has the first `have` squares, so the next state starts from there. */
   missed(id: string, have: number): void {
@@ -270,17 +519,26 @@ export class Match {
   view(playerId: string): State {
     const mowers: MowerView[] = this.mowers.map((m) => ({
       id: m.id, x: round(m.x), z: round(m.z), yaw: round(m.yaw, 200), speed: round(m.speed), kx: round(m.kx), kz: round(m.kz),
-      drift: m.drift, charge: round(m.charge), boost: round(m.boost), hold: round(m.hold), dunk: round(m.dunk),
-      bumps: m.bumps, hit: round(m.hit, 10), place: 0, cut: m.cut,
+      drift: m.drift, charge: round(m.charge), boost: round(m.boost), hover: round(m.hover), hurt: round(m.hurt), how: m.how, safe: round(m.safe),
+      hits: m.hits, what: m.what, by: m.by, bag: round(m.bag, 100), spray: m.spraying ? 1 : 0, held: m.held ?? '', gold: m.gold ? 1 : 0,
+      joust: round(m.joust), hose: round(m.hose), rope: m.rope ? [m.rope.to ?? '', round(m.rope.x), round(m.rope.z)] : null,
+      hold: round(m.hold), dunk: round(m.dunk), bumps: m.bumps, hit: round(m.hit, 10), place: 0, cut: m.cut,
       finished: m.finishedAt >= 0 ? round(m.finishedAt, 100) : -1, seen: m.seen,
     }));
     this.order().forEach((m, i) => { mowers.find((v) => v.id === m.id)!.place = i + 1; });
     return {
-      phase: this.phase, at: this.madeAt, age: this.age, clock: round(this.clock, 100),
+      phase: this.phase, at: this.madeAt, race: this.race, races: this.races, age: this.age, clock: round(this.clock, 100),
       lastChance: this.lastChance < 0 ? -1 : round(this.lastChance, 10),
-      mowers, spots: [...this.history], lawn: this.news(playerId), crew: this.crew, results: this.results,
+      mowers, spots: [...this.history], pickups: this.pickups.map((n) => (n > 0 ? 0 : 1)).join(''),
+      things: this.things.map((t) => [t.id, THINGS.indexOf(t.kind), round(t.x, 10), round(t.z, 10)]),
+      lawn: this.news(playerId), crew: this.crew, results: this.results,
     };
   }
+}
+
+/** A countdown, a tick later. */
+function ran(seconds: number): number {
+  return seconds <= DT + 1e-9 ? 0 : seconds - DT;
 }
 
 function round(n: number, by = 20): number {

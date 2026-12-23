@@ -15,8 +15,9 @@ export const RELEASE_SPEED = 20;
 export const LAST_CHANCE_SECONDS = 20;
 /** If nobody gets round in this long, the storm comes anyway (or in the last age, the race ends). */
 export const MAX_AGE_SECONDS = 180;
-/** The results. */
+/** The results, at the end of the game and between races. */
 export const DONE_SECONDS = 11;
+export const BREAK_SECONDS = 9;
 
 // --- Points ---
 export const PLACE_POINTS = [10, 8, 6, 5, 4, 3, 2, 1] as const;
@@ -97,10 +98,76 @@ export const DECK = 2.1;
 export const SPOT_REACH = 1.2;
 /** Mowing through a hedge costs this share of your speed. */
 export const HEDGE_SLOW = 0.45;
-/** Half the width of a boost strip, one age and two ages after its flowers. */
-export const STRIP_HALF = [2.6, 4.6] as const;
+/** Half the width of a boost strip, one age after its flowers, two, three and four. */
+export const STRIP_HALF = [2.6, 3.6, 4.6, 5.6] as const;
 /** Half the length of a boost strip. */
 export const STRIP_LENGTH = 7;
 export const STRIP_BOOST = 0.9;
 /** Half how thick a grown wall is. */
 export const WALL_THICK = 1.6;
+
+// --- What the nest and the weed turn into ---
+/** The wanderers go from side to side of the track: this far from the middle each way, and this long there and back. */
+export const WANDER_SWING = 8.5;
+export const WANDER_SECONDS = 17;
+/** The vines come this far in from the edge, give or take, and swing this many radians either way. */
+export const VINE_REACH = 11.5;
+export const VINE_STRETCH = 2;
+export const VINE_SWING = 0.4;
+/** How thick a vine is to a mower: a bit less than it looks. */
+export const VINE_THICK = 1.3;
+
+// --- Being hit ---
+/** Anything that hits you holds you up for this long, and then nothing can hit you for this long. */
+export const HURT_SECONDS = 1;
+export const SAFE_SECONDS = 2;
+/** Spinning: how quickly speed goes, per second, and the least it leaves you with. */
+export const SPIN_DRAG = 1.7;
+export const SPIN_SPEED = 6;
+/** Slowed by clippings, a lasso or a vine: your top speed. */
+export const SLOW_TOP = 9;
+/** Sliding on water: how quickly speed goes, and the share of your steering that still works. */
+export const SLIDE_DRAG = 1.3;
+export const SLIDE_STEER = 0.2;
+
+// --- Clippings ---
+/** Squares of fresh grass that fill the bag. */
+export const BAG_FULL = 600;
+/** You can't spray with less than this share of a bag. */
+export const BAG_LEAST = 0.25;
+/** A full bag takes this much off your top speed. */
+export const BAG_SLOW = 0.03;
+/** How long a full bag takes to spray, and how often it leaves a puff. */
+export const SPRAY_SECONDS = 1;
+export const PUFF_EVERY = 0.15;
+export const PUFF_RADIUS = 3;
+export const PUFF_SECONDS = 1.8;
+
+// --- Items ---
+/** A pick-up comes back this long after someone takes it. */
+export const PICKUP_SECONDS = 4;
+export const PICKUP_REACH = 2.6;
+/** The golden ones, for people in the back half, last this much longer. */
+export const GOLD = 1.4;
+/** An egg hatches this long after it's dropped, and what comes out waits this long for someone. */
+export const HATCH_SECONDS = 1;
+export const BABY_SECONDS = 20;
+export const EGG_REACH = 2.4;
+export const LANCE_SECONDS = 1.2;
+export const LANCE_REACH = 4;
+/** How hard a lance throws someone aside. */
+export const LANCE_SHOVE = 17;
+export const LASSO_SECONDS = 1.2;
+/** How far ahead a lasso can catch someone, along the track. */
+export const LASSO_REACH = 75;
+/** How hard the rope pulls you toward them, in units/s². */
+export const LASSO_PULL = 26;
+/** The tug from a fence post, when there's nobody to catch. */
+export const POST_SECONDS = 0.7;
+export const HOSE_SECONDS = 1;
+export const HOSE_REACH = 19;
+export const PUDDLE_EVERY = 0.3;
+export const PUDDLE_AHEAD = 15;
+export const PUDDLE_RADIUS = 2.6;
+export const PUDDLE_SECONDS = 2.5;
+export const HOVER_SECONDS = 1.5;

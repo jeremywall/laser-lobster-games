@@ -332,7 +332,8 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the
 mower goes by itself; the buttons show once you touch the screen and hide if you press a key or use a
-controller. Mowing needs no button: driving over something cuts it.
+controller, except the 🌿 (clippings) and item buttons, which always show what's in them. Mowing needs no button:
+driving over something cuts it.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
@@ -340,6 +341,8 @@ controller. Mowing needs no button: driving over something cuts it.
 | Go | W or ↑ | R2 (RT), by how far it’s squeezed | Automatic on touch |
 | Brake, then reverse | S or ↓ | L2 (LT), by how far it’s squeezed | Brake button |
 | Drift (hold while steering, and let go for a boost) | Space | ✕ (A) or R1 (RB) | Drift button |
+| Spray your clippings behind you | F | □ (X) | Mouse: click anywhere. Touch: 🌿 button, which shows how full the bag is |
+| Use your item | E | ○ (B) | Item button, which shows what you have (tap or click it) |
 
 ## Reverse Zoo
 

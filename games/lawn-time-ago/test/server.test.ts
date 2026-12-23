@@ -4,12 +4,11 @@ import type { GameContext } from '@lobster/game-sdk';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 
-function start() {
+function start(players: GameContext['players'] = [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f' }], options = {}) {
   let check = () => {};
   let winners: string[] | null = null;
   const ctx: GameContext = {
-    players: [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f' }],
-    hostId: 'a', testOptions: {}, options: {},
+    players, hostId: 'a', testOptions: {}, options,
     sync() {}, after: () => () => {}, every: (_ms, fn) => { check = fn; return () => {}; }, finish: (result) => { winners = result.winnerIds; },
   };
   const g = game.create(ctx);
@@ -21,7 +20,7 @@ test('nonsense from a browser is ignored', () => {
   const before = JSON.stringify(view());
   for (const action of [
     null, undefined, 7, 'drive', [], {}, { drive: 'left' }, { drive: [1, 1] }, { drive: [NaN, 0, 0] }, { drive: [Infinity, 0, 0], n: 1 },
-    { drive: [1, 1, '1'] }, { lawn: -1 }, { lawn: 'all' }, { lawn: 1.5 },
+    { drive: [1, 1, '1'] }, { lawn: -1 }, { lawn: 'all' }, { lawn: 1.5 }, { press: 'everything' }, { press: 1 }, { press: 'spray' }, { press: 'item' },
   ]) {
     g.onAction('a', action);
     g.onAction('nobody', action);
@@ -49,4 +48,17 @@ test('it runs on the clock and does what players ask', (t) => {
   assert.equal(view().mowers.length, 1);
   tick(() => winners() !== null);
   assert.deepEqual(winners(), ['a']);
+});
+
+test('bots drive by themselves, and the host can pick three races', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { check, view, winners } = start([{ id: 'a', name: 'A', color: '#f00' }, { id: 'bot-1', name: 'Bolt', color: '#0f0', isBot: true }], { races: '3' });
+  const seen = new Set<string>();
+  for (; !winners() && now < 1_200_000; now += 50) {
+    check();
+    if (!winners()) seen.add(`${view().race} ${view().phase}`);
+  }
+  assert.deepEqual(winners(), ['bot-1']);
+  for (const race of [0, 1, 2]) for (const phase of ['ready', 'play', 'storm', 'done']) assert.ok(seen.has(`${race} ${phase}`), `${race} ${phase}`);
 });

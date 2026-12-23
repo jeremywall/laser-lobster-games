@@ -1,6 +1,7 @@
 import { changes, SPOTS } from './history.ts';
 import type { History } from './history.ts';
-import type { MowerView, State } from './shared.ts';
+import type { Harm } from './items.ts';
+import type { MowerView, Result, State } from './shared.ts';
 
 /** What the screen says, worked out from the state, so the tests can read it without a browser. */
 
@@ -9,6 +10,7 @@ export const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 
 /** What changed, for the storm: "Dave mowed the sapling: the shortcut stays open". */
 export function changeLines(age: number, history: History, nameOf: (id: string) => string): { icon: string; who: string; text: string }[] {
   return changes(age, history).map(({ spot, icon, by, text }) => {
+    if (spot === null) return { icon, who: 'The flowers nobody mowed', text };
     const { name, age: from } = SPOTS[spot]!;
     if (from < age) return { icon, who: `Nobody ever mowed ${name}`, text };
     return { icon, who: `${by ? nameOf(by) : 'Nobody'} mowed ${name}`, text };
@@ -27,21 +29,52 @@ export function bannerText(state: State, mine: MowerView | undefined, wrongWay: 
   return wrongWay ? 'Wrong way!' : '';
 }
 
-export function winnerText(state: State, me: string, nameOf: (id: string) => string): string {
-  const results = state.results ?? [];
-  if (results.length === 1) return 'All mowed!';
-  const best = results[0]?.total;
-  const winners = results.filter((r) => r.total === best).map((r) => (r.id === me ? 'You' : nameOf(r.id)));
-  if (winners.length > 1) {
-    // "You and Dave tie!"
-    const sorted = winners.sort((a, b) => Number(b === 'You') - Number(a === 'You'));
-    return `${sorted.slice(0, -1).join(', ')} and ${sorted.at(-1)} tie!`;
+/** What just hit you, and whose fault it was. */
+export function ouchText(what: Harm, who: string): string {
+  switch (what) {
+    case 'egg': return `🐣 ${who} hatched something in your way!`;
+    case 'lance': return `🏇 ${who} knocked you aside!`;
+    case 'lasso': return `🤠 ${who} lassoed you!`;
+    case 'hose': return `💦 ${who} soaked the grass!`;
+    case 'clippings': return `🌿 ${who} covered you in clippings!`;
+    case 'herd': return '🦕 You ran into the herd!';
+    case 'dragon': return '🐉 You ran into the dragon!';
+    case 'chickens': return '🐔 You ran into the chicken farm!';
+    case 'vines': return '👾 The weed grabbed you!';
   }
-  return winners[0] === 'You' ? 'You win!' : `${winners[0] ?? 'Nobody'} wins!`;
+}
+
+/** What you just did to someone else, or null if it wasn't you. */
+export function gotchaText(what: Harm, who: string): string {
+  const icon = { egg: '🐣', lance: '🏇', lasso: '🤠', hose: '💦', clippings: '🌿' }[what as string] ?? '';
+  const did = { egg: 'tripped', lance: 'knocked over', lasso: 'lassoed', hose: 'soaked', clippings: 'covered' }[what as string] ?? 'got';
+  return `${icon} You ${did} ${who}!`;
+}
+
+export const lastRace = (state: State) => state.race + 1 >= state.races;
+
+/** Whoever won: this race, or at the end the whole game. */
+export function winners(state: State): Result[] {
+  const results = state.results ?? [];
+  const points = (r: Result) => (lastRace(state) ? r.sum : r.total);
+  const best = Math.max(...results.map(points));
+  return results.filter((r) => points(r) === best);
+}
+
+export function winnerText(state: State, me: string, nameOf: (id: string) => string): string {
+  const prize = lastRace(state) ? '' : ` race ${state.race + 1}`;
+  if (state.results?.length === 1) return prize ? `That’s${prize} mowed!` : 'All mowed!';
+  const names = winners(state).map((r) => (r.id === me ? 'You' : nameOf(r.id)));
+  if (names.length > 1) {
+    // "You and Dave tie!"
+    const sorted = names.sort((a, b) => Number(b === 'You') - Number(a === 'You'));
+    return `${sorted.slice(0, -1).join(', ')} and ${sorted.at(-1)} tie${prize}!`;
+  }
+  return names[0] === 'You' ? `You win${prize}!` : `${names[0] ?? 'Nobody'} wins${prize}!`;
 }
 
 export function helpText(using: 'keys' | 'touch' | 'pad'): string {
-  if (using === 'pad') return 'Steer with the left stick. R2 (RT) goes and L2 (LT) brakes. Hold ✕ (A) or R1 (RB) in a corner to drift.';
-  if (using === 'touch') return 'Drag on the left to steer. You go by yourself! Hold Drift in a corner, and let go for a boost.';
-  return 'W A S D or arrow keys to drive. Hold Space in a corner to drift, and let go for a boost.';
+  if (using === 'pad') return 'Steer with the left stick. R2 (RT) goes and L2 (LT) brakes. Hold ✕ (A) or R1 (RB) in a corner to drift. □ (X) sprays clippings and ○ (B) uses your item.';
+  if (using === 'touch') return 'Drag on the left to steer. You go by yourself! Hold Drift in a corner, and let go for a boost. Tap 🌿 to spray clippings and the box to use your item.';
+  return 'W A S D or arrow keys to drive. Hold Space in a corner to drift, and let go for a boost. F or click sprays clippings, and E uses your item.';
 }
