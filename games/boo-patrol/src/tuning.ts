@@ -64,7 +64,7 @@ export const SPECIALS: Record<Difficulty, [KindsByCrew, KindsByCrew, KindsByCrew
 export const FRIGHT_RATE: Record<Difficulty, [ByCrew, ByCrew, ByCrew]> = {
   normal: [[0.65, 0.62, 0.6, 0.6], [0.97, 0.86, 0.78, 0.73], [0.97, 0.86, 0.78, 0.73]],
   easy: [[0.38, 0.38, 0.38, 0.38], [0.35, 0.35, 0.35, 0.35], [0.35, 0.35, 0.35, 0.35]],
-  hard: [[0.7, 0.66, 0.65, 0.65], [1.0, 0.88, 0.82, 0.74], [1.0, 0.88, 0.82, 0.74]],
+  hard: [[0.7, 0.66, 0.65, 0.65], [0.98, 0.87, 0.82, 0.76], [0.98, 0.87, 0.82, 0.76]],
 };
 /** Bots leave the best bits to people, which takes longer, so it rises this much slower for each one in the crew. Not for the boss. */
 export const BOT_CALM = 0;
@@ -234,7 +234,7 @@ export const BOSS_FRIGHT: Record<Difficulty, ByCrew> = {
   normal: [1.08, 1.0, 0.86, 0.82], easy: [0.28, 0.28, 0.28, 0.28], hard: [1.1, 1.02, 0.88, 0.84],
 };
 /** How many seconds of beam wear him out, added up over everyone's, for a crew of 1, 2, 3 and 4. */
-export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [18, 44, 68, 88], easy: [12, 31, 48, 64], hard: [21, 51, 78, 100] };
+export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [18, 44, 68, 88], easy: [12, 31, 48, 64], hard: [20, 47, 73, 92] };
 export const BOSS_SPEED = 1.7;
 /** Held by a beam, he moves at this share of that. */
 export const BOSS_HELD = 0.45;
