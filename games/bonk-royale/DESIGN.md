@@ -1562,6 +1562,10 @@ took about 4 to 4½ minutes and Hard ones about 1½. With the skills mixed (befo
 won every time. In the nine bot games played with the mallet (#430), every bot steered its parachute down to a
 gun and had one as the fight started, so bots bonk each other only now and then.
 
+In eight more bot games with 8 bots (#431, rules only, no drawing), limited ammo didn't change how long games take: 137–240 s with Normal
+bots, against 194 and 229 s with endless ammo. Bots fired 540–820 shots instead of 940–1900, reloaded 60–165 times a game between
+them, took 5–17 ammo boxes, and never ran out: they pick up several guns, and carried about 11–16 full loads over all of them.
+
 ## Sounds
 
 All sounds are made by the synth, so there are no audio files. `cues.ts` compares one state with
