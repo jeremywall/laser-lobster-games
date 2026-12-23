@@ -54,7 +54,7 @@ export const EASY_PULL = 0.36;
 /** Below this it brings the nose up by itself, if there's the speed for it. */
 export const EASY_LOW = 5;
 /** It won't let you climb once you're slower than this. */
-export const EASY_SLOW = 9;
+export const EASY_SLOW = 10;
 /** And you can't point more than this far up or down with it on. */
 export const EASY_NOSE = 0.5;
 

@@ -65,7 +65,7 @@ export function aimFrom(x: number, y: number, z: number): { x: number; z: number
   // Bits off to one side are for the ducts, which are for people to find.
   for (const a of GOOD_AIR) {
     const far = a.along - along;
-    if (far > 5 && far < least && a.off < 9) [best, least] = [{ ...on, x: a.x, z: a.z }, far];
+    if (far > 5 && far < least && a.off < 10) [best, least] = [{ ...on, x: a.x, z: a.z }, far];
   }
   return best;
 }

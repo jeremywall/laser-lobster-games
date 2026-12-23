@@ -57,7 +57,7 @@ test('going through a duct, you get steadily further along', () => {
 });
 
 test('there is rising air every little way, and nothing solid standing in a vent', () => {
-  const alongs = GOOD_AIR.filter((a) => a.off < 9).map((a) => a.along).sort((a, b) => a - b);
+  const alongs = GOOD_AIR.filter((a) => a.off < 10).map((a) => a.along).sort((a, b) => a - b);
   for (let i = 1; i < alongs.length; i++) assert.ok(alongs[i]! - alongs[i - 1]! < 62, `nothing between ${alongs[i - 1]} and ${alongs[i]}`);
   assert.ok(alongs[0]! < 60 && alongs.at(-1)! > FINISH - 70);
   for (const a of AIR) if (a.kind === 'vent') assert.ok(!inSolid(a.x, 1, a.z, 2), `vent at ${a.x}, ${a.z}`);
