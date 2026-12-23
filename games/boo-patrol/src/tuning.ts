@@ -47,7 +47,7 @@ export const SPECIALS: Record<Difficulty, [KindsByCrew, KindsByCrew, KindsByCrew
   ]],
   hard: [[[], [], [], []], [
     ['thrower', 'thrower', 'pretender', 'pretender'],
-    ['thrower', 'thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
+    ['thrower', 'pretender', 'pretender', 'possessor', 'splitter'],
     ['thrower', 'thrower', 'pretender', 'pretender', 'possessor', 'possessor', 'splitter'],
     ['thrower', 'thrower', 'pretender', 'pretender', 'pretender', 'possessor', 'possessor', 'splitter'],
   ], [
@@ -64,7 +64,7 @@ export const SPECIALS: Record<Difficulty, [KindsByCrew, KindsByCrew, KindsByCrew
 export const FRIGHT_RATE: Record<Difficulty, [ByCrew, ByCrew, ByCrew]> = {
   normal: [[0.65, 0.62, 0.6, 0.6], [0.97, 0.86, 0.78, 0.73], [0.97, 0.86, 0.78, 0.73]],
   easy: [[0.38, 0.38, 0.38, 0.38], [0.35, 0.35, 0.35, 0.35], [0.35, 0.35, 0.35, 0.35]],
-  hard: [[0.7, 0.66, 0.65, 0.65], [0.98, 0.87, 0.82, 0.76], [0.98, 0.87, 0.82, 0.76]],
+  hard: [[0.7, 0.66, 0.65, 0.65], [0.98, 0.87, 0.87, 0.78], [0.98, 0.87, 0.87, 0.78]],
 };
 /** Bots leave the best bits to people, which takes longer, so it rises this much slower for each one in the crew. Not for the boss. */
 export const BOT_CALM = 0;
@@ -228,13 +228,13 @@ export const LITTLE_TIRES = 2;
 /** He takes this long to get up, with a warning, before anything happens. */
 export const WAKE_SECONDS = 5;
 /** The fright meter comes down to this as he does, if it was higher, so nobody meets him with the hotel nearly lost. */
-export const BOSS_CALM: Record<Difficulty, number> = { normal: 35, easy: 20, hard: 40 };
+export const BOSS_CALM: Record<Difficulty, number> = { normal: 35, easy: 20, hard: 37 };
 /** And then rises this fast, a second, until he's caught. */
 export const BOSS_FRIGHT: Record<Difficulty, ByCrew> = {
-  normal: [1.08, 1.0, 0.86, 0.82], easy: [0.28, 0.28, 0.28, 0.28], hard: [1.1, 1.02, 0.88, 0.84],
+  normal: [1.08, 1.0, 0.86, 0.82], easy: [0.28, 0.28, 0.28, 0.28], hard: [1.1, 1.01, 0.87, 0.83],
 };
 /** How many seconds of beam wear him out, added up over everyone's, for a crew of 1, 2, 3 and 4. */
-export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [18, 44, 68, 88], easy: [12, 31, 48, 64], hard: [20, 47, 73, 92] };
+export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [18, 44, 68, 88], easy: [12, 31, 48, 64], hard: [20, 46, 72, 89] };
 export const BOSS_SPEED = 1.7;
 /** Held by a beam, he moves at this share of that. */
 export const BOSS_HELD = 0.45;
