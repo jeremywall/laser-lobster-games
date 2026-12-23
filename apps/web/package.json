@@ -38,6 +38,7 @@
     "@lobster/reverse-zoo": "workspace:*",
     "@lobster/road-rascals": "workspace:*",
     "@lobster/shadow-tag": "workspace:*",
+    "@lobster/snack-bombers": "workspace:*",
     "@lobster/statue-sneak": "workspace:*",
     "@lobster/tiny-kaiju": "workspace:*",
     "@lobster/turd-toss": "workspace:*",
