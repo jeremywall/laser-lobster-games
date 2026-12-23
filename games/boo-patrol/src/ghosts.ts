@@ -129,7 +129,7 @@ function comeOut(m: Match, g: Ghost): void {
   }
   g.mode = 'float';
   g.until = m.now + between(m, g.kind === 'pretender' ? FLUSTERED : OUT_FOR);
-  g.swoopAt = m.now + between(m, g.kind === 'thrower' ? THROW_EVERY : g.kind === 'possessor' ? EAGER : SWOOP_AFTER);
+  g.swoopAt = m.now + between(m, g.kind === 'thrower' ? THROW_EVERY : g.kind === 'possessor' ? EAGER : SWOOP_AFTER[m.difficulty]);
   g.goal = wander(m, g);
 }
 

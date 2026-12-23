@@ -10,7 +10,9 @@ import { BOSS_REACH, DROP_HIT, FLUSH_SECONDS } from './tuning.ts';
 /**
  * Bot crewmates. They play through the same `steer` and `use` a browser sends, and only know what a
  * person would: the ghosts that are out, and their own scanner's reading for the ones that aren't.
- * They leave the traps to people unless nobody's free.
+ *
+ * They help rather than lead. While somebody's playing, bots leave the traps to them, look for hidden ghosts at a
+ * stroll, and only hold on to a loose ghost for a while. They drop everything to join in with a person who has one.
  */
 
 // Bot skill. Times are in seconds, distances in meters and angles in radians.
@@ -33,16 +35,26 @@ const COOL_HEAD_CHANCE = 0.75;
 const LET_GO_HEAT = 0.85;
 /** It starts again once its beam is this cool. */
 const COOL_ENOUGH = 0.15;
-/** A trap job is left this long for people when one of them is free, and this long when none are. */
-export const PATIENCE = 7;
+/** A trap job is left this long for people who are playing, and this long when they're all away, slimed or possessed. */
+export const PATIENCE = 25;
 export const NOBODY_FREE = 2.5;
-/** Someone who hasn't touched the controls for this long isn't counted on, or a trap for this long. */
-export const AWAY = 5;
-export const NOT_KEEN = 40;
+/** Someone who hasn't touched the controls for this long isn't playing. */
+export const AWAY = 20;
+/** Holding a ghost by itself while somebody's playing, a bot lets go after somewhere between these, or once it's this tired, and leaves it be for a while. */
+export const GRIP: [number, number] = [2.5, 4.5];
+const NEARLY_TIRED = 0.75;
+const LET_BE = 7;
+/** It won't start on one that's more tired than this: that's for people to finish off. */
+const TOO_TIRED = 0.45;
+/** How often it hangs on and finishes the job anyway: with somebody playing, and with nobody. */
+const STUBBORN_CHANCE = 0.12;
+const LEFT_TO_IT_CHANCE = 0.35;
 /** How close to a ghost, or furniture, a bot stands to beam it. */
 const BEAM_FROM = 5.5;
 /** How far a bot goes to help with a ghost, or to clean someone. */
 const HELP_WITHIN = 24;
+/** A person holding one alone is worth coming further for. */
+const JOIN_WITHIN = 40;
 const CLEAN_WITHIN = 13;
 /** Someone possessed is worth running further for. */
 const EXPEL_WITHIN = 22;
@@ -54,12 +66,21 @@ const LOOK_UP_CHANCE = 0.7;
 /** How far from the boss a bot stands to beam him, and where it puts the traps down for him: the middle of the roof. */
 const BOSS_FROM = 7;
 const BOSS_SPOT = { x: 6, z: 6 };
-/** A look round before trying each hiding place, and how long before trying the same one again. */
-const PONDER: [number, number] = [0.6, 2];
+/** How long it takes over each hiding place before trying another, and how long before trying the same one again. */
+const PONDER: [number, number] = [4, 9];
 const TRIED_FOR = 14;
+/** In between, it tags along this close behind someone who's playing. */
+const FOLLOW_FROM = 3.5;
+/** Or stands guard this close to a full trap, and sees off any ghost that comes within this much of it. */
+const GUARD_FROM = 2.4;
+const GUARD_REACH = 9;
 
 type Spot = { x: number; z: number };
 type Job = { trap: Trap; does: 'pickUp' | 'open' };
+
+/** Somebody who's at the controls, so bots leave them the best bits. */
+const isPlaying = (m: Match, p: Person) => !p.bot && m.now - p.activeAt < AWAY;
+const somebodyPlaying = (m: Match) => m.players.some((p) => isPlaying(m, p));
 
 const between = ([low, high]: readonly [number, number], random: () => number) => low + random() * (high - low);
 const farFrom = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -97,6 +118,12 @@ export class Bot {
   private side = 1;
   private cooling = false;
   private coolHead = true;
+  /** The ghost it's holding by itself, when it'll let go, and whether it hangs on instead. */
+  private gripping: number | null = null;
+  private gripUntil = 0;
+  private stubborn = false;
+  /** Ghosts it's had enough of for now, and until when. */
+  private letBe = new Map<number, number>();
   /** The swoop it's seen coming, and whether it does anything about it. */
   private swooper: number | null = null;
   private dodges = false;
@@ -130,7 +157,9 @@ export class Bot {
     if (this.cleanSomeone(m, p)) return;
     const job = this.trapJob(m, p);
     if (job) return this.go(m, p, job.trap, 1.4, () => this.press(m));
-    const ghost = this.pick(m, p);
+    const post = this.guardPost(m, p);
+    const ghost = this.pick(m, p, post);
+    if (!ghost && post) return this.guard(m, p, post);
     if (!ghost) return this.search(m, p, crew);
     this.checking = null;
     this.hunt(m, p, ghost);
@@ -138,8 +167,9 @@ export class Bot {
 
   private startOver(round: string): void {
     this.round = round;
-    this.checking = this.room = this.noticeAt = this.swooper = this.ducking = this.under = null;
+    this.checking = this.room = this.noticeAt = this.swooper = this.ducking = this.under = this.gripping = null;
     this.tried.clear();
+    this.letBe.clear();
     this.visited.clear();
     this.jobKey = '';
     this.cooling = false;
@@ -222,9 +252,9 @@ export class Bot {
 
   // --- Traps ---
 
-  /** Someone who could see to a trap: not carrying one, slimed, beaming, away, or leaving the traps alone. */
-  private someoneFree(m: Match): boolean {
-    return m.players.some((o) => !o.bot && !m.carriedBy(o) && !m.isSlimed(o) && o.possessed === null && !o.wantsBeam && !o.lock && m.now - o.activeAt < AWAY && m.now - o.trapAt < NOT_KEEN);
+  /** Someone who can see to the traps, even if they're busy just now: not away, slimed or possessed. */
+  private someoneCan(m: Match): boolean {
+    return m.players.some((o) => isPlaying(m, o) && !m.isSlimed(o) && o.possessed === null);
   }
 
   /** A trap job for this bot, once it's waited long enough for a person to do it. */
@@ -232,7 +262,7 @@ export class Bot {
     const job = this.nextJob(m);
     const key = job ? `${job.trap.id} ${job.does}` : '';
     if (key !== this.jobKey) [this.jobKey, this.jobSince] = [key, m.now];
-    if (!job || m.now - this.jobSince < (this.someoneFree(m) ? PATIENCE : NOBODY_FREE)) return null;
+    if (!job || m.now - this.jobSince < (this.someoneCan(m) ? PATIENCE : NOBODY_FREE)) return null;
     // Whichever bot is handiest does it. One that can't beam just now is ideal.
     const cost = (o: Person) => farFrom(o, job.trap) + (o.lock ? (m.holding(o.lock).length > 1 ? 6 : 14) : 0) - (o.hot || m.isSlimed(o) ? 8 : 0);
     const best = m.players.filter((o) => o.bot && o.possessed === null && !m.carriedBy(o)).sort((a, b) => cost(a) - cost(b))[0];
@@ -292,19 +322,47 @@ export class Bot {
     }, true);
   }
 
+  /** The full trap this bot should stand guard over until someone banks it: the closest free bot does. */
+  private guardPost(m: Match, p: Person): Trap | null {
+    if (p.lock || m.boss || !somebodyPlaying(m)) return null;
+    const posts = m.traps.filter((t) => t.carrier === null && t.ghosts.length > 0);
+    const free = m.players.filter((o) => o.bot && !o.lock && o.possessed === null && !m.carriedBy(o));
+    return posts.find((t) => free.every((o) => o === p || farFrom(p, t) < farFrom(o, t))) ?? null;
+  }
+
+  /** Stands by a full trap, looking about. */
+  private guard(m: Match, p: Person, trap: Trap): void {
+    this.checking = null;
+    this.go(m, p, trap, GUARD_FROM, () => this.lookAbout(m), true);
+  }
+
+  private lookAbout(m: Match): void {
+    this.turn(this.aim + Math.sin(m.now * 0.9 + this.id.length) * 0.05);
+    m.steer(this.id, 0, 0, this.aim, false, 0);
+  }
+
   // --- Beaming ghosts ---
 
+  /** Whether a bot should leave a ghost to the people playing: another bot has it, it's had a go, or it's nearly worn out. */
+  private leaves(m: Match, g: Ghost, post: Trap | null): boolean {
+    if (m.holding(g).some((o) => !o.bot) || !somebodyPlaying(m)) return false;
+    if (g.mode === 'raid') return false;
+    if (post && farFrom(g, post) > GUARD_REACH) return true;
+    return (this.letBe.get(g.id) ?? 0) > m.now || (m.holding(g).length > 0 && g.kind !== 'splitter') || (g.tired > TOO_TIRED && !g.sleepy);
+  }
+
   /** Which ghost to beam: one a teammate is struggling with first, then whichever is closest. */
-  private pick(m: Match, p: Person): Ghost | null {
+  private pick(m: Match, p: Person, post: Trap | null): Ghost | null {
     if (p.lock) return p.lock;
     if (m.boss) return isOut(m.boss) ? m.boss : null;
     let best: Ghost | null = null;
     let bestCost = Infinity;
     for (const g of m.ghosts) {
-      if (!isOut(g) || farFrom(g, p) > HELP_WITHIN) continue;
       const others = m.holding(g).length;
+      const person = others === 1 && !m.holding(g)[0]!.bot;
+      if (!isOut(g) || farFrom(g, p) > (person ? JOIN_WITHIN : HELP_WITHIN) || this.leaves(m, g, post)) continue;
       const big = this.costOfBig(m, p, g, others);
-      const cost = farFrom(g, p) + big + (inSight(m, g, p) ? 0 : 7) + (others === 1 ? -7 : others >= 2 ? 14 : 0)
+      const cost = farFrom(g, p) + big + (inSight(m, g, p) ? 0 : 7) + (person ? -25 : others === 1 ? -7 : others >= 2 ? 14 : 0)
         // Stop one with an armful of food before it empties it.
         - (g.mode === 'raid' ? 8 : 0) - (g.food > 0 ? 4 : 0) - (g.sleepy ? 5 : 0);
       if (cost < bestCost) [best, bestCost] = [g, cost];
@@ -340,8 +398,12 @@ export class Bot {
       this.cooling = true;
       return m.steer(this.id, 0, 0, this.aim, false, 0);
     }
-    const helpers = m.holding(g).filter((o) => o !== p);
     if (g.kind === 'boss') return this.holdBoss(m, p, g);
+    if (this.neededElsewhere(m, p, g) || this.hadEnough(m, p, g)) {
+      this.letBe.set(g.id, m.now + LET_BE);
+      return m.steer(this.id, 0, 0, this.aim, false, 0);
+    }
+    const helpers = m.holding(g).filter((o) => o !== p);
     const trap = helpers.length > 0 || g.sleepy
       ? m.traps.filter((t) => t.state === 'open' && farFrom(t, g) < 10 && inSight(m, t, p)).sort((a, b) => farFrom(a, g) - farFrom(b, g))[0]
       : undefined;
@@ -357,6 +419,34 @@ export class Bot {
     const to = leader ? { x: leader.x + Math.sin(leader.aim) * 3.5, z: leader.z + Math.cos(leader.aim) * 3.5 } : g;
     this.turn(towards(p, farFrom(to, p) > 1 ? to : g));
     this.walk(m, p, towards(p, g), farFrom(g, p) > 6 ? PACE : 0, true);
+  }
+
+  /** Someone who's playing is holding one alone, and this bot is the one to help: no other is free, or closer. */
+  private neededElsewhere(m: Match, p: Person, g: Ghost): boolean {
+    if (g.sleepy || m.holding(g).length > 1) return false;
+    const alone = m.players.find((o) => isPlaying(m, o) && o.lock && m.holding(o.lock).length === 1 && farFrom(o.lock, p) < JOIN_WITHIN);
+    if (!alone) return false;
+    const cost = (o: Person) => farFrom(alone.lock!, o) + (o.lock ? 100 : 0);
+    return !m.players.some((o) => o.bot && o !== p && !m.isSlimed(o) && o.possessed === null && !o.hot && !m.carriedBy(o) && cost(o) < cost(p));
+  }
+
+  /**
+   * Bots hold a ghost so people can come and help, not to catch it themselves. If nobody comes, a bot soon lets go, before
+   * the ghost is worn out. It keeps hold of one that's worn out already, for whoever did it. Two with a splitter see it
+   * through: it only bursts, and the little ones are still there to catch.
+   */
+  private hadEnough(m: Match, p: Person, g: Ghost): boolean {
+    if (m.holding(g).some((o) => !o.bot) || (g.kind === 'splitter' && m.holding(g).length > 1)) {
+      this.gripping = null;
+      return false;
+    }
+    if (this.gripping !== g.id) {
+      this.gripping = g.id;
+      this.gripUntil = m.now + between(GRIP, this.random);
+      this.stubborn = this.random() < (somebodyPlaying(m) ? STUBBORN_CHANCE : LEFT_TO_IT_CHANCE);
+    }
+    if (this.stubborn) return false;
+    return g.sleepy ? p.heat > LET_GO_HEAT : m.now >= this.gripUntil || g.tired > NEARLY_TIRED;
   }
 
   /** Keeps its beam on the boss, and drags him between the traps once he's worn out and they're both open. */
@@ -407,7 +497,10 @@ export class Bot {
 
   // --- Finding hidden ghosts ---
 
-  /** Follows its scanner to furniture that fits what it says, and shines at it. With no reading, tries another room. */
+  /**
+   * Follows its scanner to furniture that fits what it says, and shines at it. With no reading, tries another room. Between
+   * one piece and the next, it tags along with somebody who's playing.
+   */
   private search(m: Match, p: Person, crew: readonly Bot[]): void {
     const reading = m.scan(p);
     const { floor } = m;
@@ -424,13 +517,15 @@ export class Bot {
         .filter((i) => misfit(i) < 0.12 && !((this.tried.get(i) ?? 0) > m.now))
         .sort((a, b) => cost(a) - cost(b))[0] ?? null;
       this.shoneFor = 0;
-      this.ponderUntil = m.now + between(PONDER, this.random);
     }
-    if (this.checking === null) return this.explore(m, p);
+    if (this.checking === null) {
+      const friend = this.friend(m, crew);
+      return friend && m.now < this.ponderUntil ? this.follow(m, p, friend) : this.explore(m, p);
+    }
     const at = spot(this.checking);
     this.go(m, p, at, BEAM_FROM, () => {
       const left = this.turn(towards(p, at));
-      const beam = left < 0.15 && m.now >= this.ponderUntil && !p.hot && !m.isSlimed(p) && !m.carriedBy(p);
+      const beam = left < 0.15 && !p.hot && !m.isSlimed(p) && !m.carriedBy(p);
       if (beam && this.crossers(m, p, at, null).some((o) => m.shiningAt(o) !== this.checking || o.lock)) return this.stepAside(m, p, at);
       m.steer(this.id, 0, 0, this.aim, beam, 0);
       if (beam) this.shoneFor += 0.05;
@@ -441,6 +536,24 @@ export class Bot {
   private giveUp(m: Match): void {
     if (this.checking !== null) this.tried.set(this.checking, m.now + TRIED_FOR);
     this.checking = null;
+    this.ponderUntil = m.now + between(PONDER, this.random);
+  }
+
+  /** Who this bot tags along with: bots share themselves out between everyone who's playing. */
+  private friend(m: Match, crew: readonly Bot[]): Person | undefined {
+    const playing = m.players.filter((o) => isPlaying(m, o));
+    return playing[crew.indexOf(this) % Math.max(1, playing.length)];
+  }
+
+  /** Keeps close behind someone, out of the way of where they're pointing. */
+  private follow(m: Match, p: Person, friend: Person): void {
+    this.go(m, p, friend, FOLLOW_FROM, () => {
+      // Too close, or in front of them: step round.
+      const ahead = Math.abs(angleTo(friend.aim, towards(friend, p)));
+      if (ahead > 0.9) return this.lookAbout(m);
+      const side = angleTo(friend.aim, towards(friend, p)) >= 0 ? 1 : -1;
+      this.walk(m, p, friend.aim + (Math.PI / 2) * side, PACE * 0.6, false);
+    }, true);
   }
 
   private explore(m: Match, p: Person): void {

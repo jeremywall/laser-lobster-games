@@ -58,9 +58,8 @@ export interface Person {
   coat: number;
   /** The upgrade they've voted for, by its place in `offers`. */
   vote: number | null;
-  /** When they last moved, beamed or pressed something, and when they last did something with a trap. */
+  /** When they last moved, looked round, beamed or pressed something. */
   activeAt: number;
-  trapAt: number;
   /** Flung back by a blast, in meters a second. */
   fling: [number, number];
   slimes: number;
@@ -202,7 +201,7 @@ export class Match {
     this.random = random;
     this.players = ids.map((id): Person => ({
       id, bot: bots.includes(id), x: 0, z: 0, yaw: 0, move: [0, 0], aim: 0, wantsBeam: false, inputUntil: 0, lock: null, slipping: 0,
-      slimedUntil: 0, safeUntil: 0, possessed: null, calmUntil: 0, heat: 0, hot: false, coat: 0, vote: null, activeAt: 0, trapAt: 0, fling: [0, 0], slimes: 0, cleans: 0, blasted: 0,
+      slimedUntil: 0, safeUntil: 0, possessed: null, calmUntil: 0, heat: 0, hot: false, coat: 0, vote: null, activeAt: 0, fling: [0, 0], slimes: 0, cleans: 0, blasted: 0,
       overheats: 0, shrugs: 0, bonks: 0, tally: noTally(), seen: 0,
     }));
     this.startRound();
@@ -230,10 +229,11 @@ export class Match {
     p.seen = n;
     const shrink = Math.max(1, Math.hypot(x, z));
     p.move = [x / shrink, z / shrink];
+    const looked = Number.isFinite(aim) && Math.abs(angleTo(p.aim, aim)) > 0.01;
     if (Number.isFinite(aim)) p.aim = wrap(aim);
     p.wantsBeam = beam;
     p.inputUntil = this.now + INPUT_LASTS;
-    if (beam || x || z) p.activeAt = this.now;
+    if (beam || x || z || looked) p.activeAt = this.now;
   }
 
   /** The Use button: whatever `whatUse` says it does here. */
@@ -249,7 +249,6 @@ export class Match {
     );
     if (!use) return;
     const carried = this.carriedBy(p);
-    if (use.does !== 'clean') p.trapAt = this.now;
     if (use.does === 'clean') {
       const friend = this.find(use.who)!;
       if (this.isSlimed(friend)) {
@@ -459,7 +458,7 @@ export class Match {
     if (this.now < this.phaseEnds - 1e-6) return;
     if (this.phase === 'ready') {
       this.phase = 'play';
-      for (const p of this.players) p.trapAt = this.now;
+      for (const p of this.players) p.activeAt = this.now;
     } else if (this.phase === 'over') {
       this.finished = true;
     } else {
@@ -782,11 +781,16 @@ export class Match {
     const boss = newGhost(this.ghosts.length, 'boss');
     this.ghosts.push(boss);
     wake(this, boss);
-    this.fright = Math.min(this.fright, BOSS_CALM);
+    this.fright = Math.min(this.fright, BOSS_CALM[this.difficulty]);
   }
 
   private get hitScare(): number {
-    return HIT_SCARE[clamp(this.players.length, 1, 4) - 1]!;
+    return HIT_SCARE[this.seat]!;
+  }
+
+  /** Where to look in the lists of numbers for a crew of 1, 2, 3 and 4. */
+  get seat(): number {
+    return clamp(this.players.length, 1, 4) - 1;
   }
 
   get boss(): Ghost | undefined {
@@ -844,7 +848,7 @@ export class Match {
     // Only as it gets there, so one coming out of a desk doesn't always break the lamp on top.
     if (by !== g.brushing && by !== -1) {
       const held = this.holding(g).length > 0;
-      if (held || ((g.mode === 'flee' || g.mode === 'swoop') && this.random() < SMASH_CHANCE)) this.smash(by, this.holding(g));
+      if (held || ((g.mode === 'flee' || g.mode === 'swoop') && this.random() < SMASH_CHANCE[this.difficulty])) this.smash(by, this.holding(g));
     }
     g.brushing = by;
   }
@@ -907,7 +911,7 @@ export class Match {
   /** Into the van it goes. The empty trap goes back to its place. */
   private bank(trap: Trap): void {
     for (const g of trap.ghosts) if (g.kind !== 'boss' || ++this.halves === this.traps.length) g.mode = 'banked';
-    this.fright = Math.max(0, this.fright - (BANK_RELIEF * trap.ghosts.length) / this.ghostsInAll());
+    this.fright = Math.max(0, this.fright - (BANK_RELIEF[this.difficulty] * trap.ghosts.length) / this.ghostsInAll());
     Object.assign(trap, trapHomes[trap.id]!, { state: 'closed', home: true, carrier: null, ghosts: [], left: 0 });
     if (!this.ghosts.every((g) => g.mode === 'banked')) return;
     if (this.floor.lair && !this.boss) this.wakeBoss();
@@ -1009,7 +1013,8 @@ export class Match {
 
   private scare(): void {
     if (this.phase !== 'play') return;
-    const rate = this.boss ? BOSS_FRIGHT[this.difficulty] : FRIGHT_RATE[this.difficulty][this.round - 1]!;
+    const rate = this.boss ? BOSS_FRIGHT[this.difficulty][this.seat]!
+      : FRIGHT_RATE[this.difficulty][this.round - 1]![this.seat]!;
     if (this.ghosts.some(isLoose)) this.scareBy(rate * DT);
     if (this.fright >= 100) this.endRound(false);
   }

@@ -11,9 +11,11 @@ import type { Trap } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 import {
-  BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, CROSS_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, JUST_OPENED, LOSSES, LOST_SECONDS, OVER_SECONDS,
-  RAID_SECONDS, REST_SECONDS, ROUNDS, SLIME_SECONDS, SWOOP_WARNING, TIRE_SECONDS, TUG_REACH, WRIGGLE,
+  BANK_RELIEF, BOSS_FRIGHT, BOSS_GRIT, BREAKOUT_SECONDS, CATCH_REACH, COOL_SECONDS, CROSS_SECONDS, DROP_SECONDS, FLUSH_SECONDS, FRIGHT_RATE, GHOSTS, JUST_OPENED,
+  LOSSES, LOST_SECONDS, OVER_SECONDS, RAID_SECONDS, REST_SECONDS, ROUNDS, SLIME_SECONDS, SMASH_CHANCE, SPECIALS, SPIT_WARNING, SWOOP_AFTER, SWOOP_WARNING, THROW_WARNING,
+  TIRE_SECONDS, TUG_REACH, WRIGGLE,
 } from '../src/tuning.ts';
+import type { Difficulty } from '../src/tuning.ts';
 import { whatUse } from '../src/use.ts';
 import { PEOPLE, playGame, run, seeded } from './helpers.ts';
 
@@ -661,7 +663,7 @@ test('the fright meter rises while ghosts are loose, and a full one loses the ro
   const { length } = m.ghosts;
   const before = m.fright;
   run(m, 10);
-  assert.ok(Math.abs(m.fright - before - FRIGHT_RATE.normal[0] * 10) < 0.1);
+  assert.ok(Math.abs(m.fright - before - FRIGHT_RATE.normal[0][0] * 10) < 0.1);
   m.fright = 99.99;
   run(m, 0.1);
   assert.equal(m.phase, 'lost');
@@ -699,7 +701,7 @@ test('banking the last ghost of a floor clears it, and nobody has won until the 
 });
 
 test('difficulty and the size of the crew set how many ghosts there are', () => {
-  for (const difficulty of ['normal', 'easy'] as const) {
+  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     let last = 0;
     for (let crew = 1; crew <= 4; crew++) {
       const m = new Match(['a', 'b', 'c', 'd'].slice(0, crew), difficulty, seeded(crew));
@@ -710,8 +712,55 @@ test('difficulty and the size of the crew set how many ghosts there are', () => 
     }
   }
   GHOSTS.easy.forEach((crews, round) => crews.forEach((n, i) => assert.ok(n < GHOSTS.normal[round]![i]!)));
-  for (const [first, second] of [GHOSTS.easy, GHOSTS.normal]) assert.ok(second.every((n, i) => n > first[i]!), 'the second round has more');
-  FRIGHT_RATE.easy.forEach((rate, round) => assert.ok(rate < FRIGHT_RATE.normal[round]!));
+  for (const [first, second] of Object.values(GHOSTS)) assert.ok(second.every((n, i) => n > first[i]!), 'the second round has more');
+});
+
+/** Every number in a list of lists, in order. */
+const flat = (list: unknown[]) => list.flat(Infinity) as number[];
+
+test('each difficulty is tougher than the one before, on every floor and for every crew', () => {
+  const crews = [0, 1, 2, 3];
+  for (const [mild, tough] of [['easy', 'normal'], ['normal', 'hard']] as const) {
+    const milder = (name: string, a: number[], b: number[]) => a.forEach((n, i) => assert.ok(n < b[i]!, `${name}, ${mild} to ${tough}: ${n} and ${b[i]}`));
+    milder('fright', flat(FRIGHT_RATE[mild]), flat(FRIGHT_RATE[tough]));
+    milder('boss fright', BOSS_FRIGHT[mild], BOSS_FRIGHT[tough]);
+    milder('boss grit', BOSS_GRIT[mild], BOSS_GRIT[tough]);
+    milder('smashing', [SMASH_CHANCE[mild]], [SMASH_CHANCE[tough]]);
+    // Banking takes less off, and there's less warning.
+    milder('banking', [BANK_RELIEF[tough]], [BANK_RELIEF[mild]]);
+    for (const [name, warning] of Object.entries({ SWOOP_WARNING, THROW_WARNING, SPIT_WARNING, DROP_SECONDS })) milder(name, [warning[tough]], [warning[mild]]);
+    milder('swooping', SWOOP_AFTER[tough], SWOOP_AFTER[mild]);
+  }
+  for (const round of [1, 2]) {
+    for (const crew of crews) {
+      const count = (d: Difficulty) => SPECIALS[d][round]![crew]!.length;
+      assert.ok(count('easy') <= count('normal') && count('normal') < count('hard'), `special ghosts on floor ${round + 1} for a crew of ${crew + 1}`);
+    }
+  }
+  // The first floor is the warm-up.
+  for (const rates of [FRIGHT_RATE.normal, FRIGHT_RATE.hard]) for (const crew of crews) assert.ok(rates[0][crew]! < Math.min(rates[1][crew]!, rates[2][crew]!));
+});
+
+test('the fright meter goes by the difficulty and the size of the crew, bots included', () => {
+  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+    for (const [people, bots] of [[1, 0], [3, 0], [1, 3]] as const) {
+      const ids = ['a', 'b', 'c', 'd'].slice(0, people + bots);
+      const m = new Match(ids, difficulty, seeded(5), ids.slice(people));
+      while (m.phase === 'ready') m.tick();
+      for (const g of m.ghosts) g.until = Infinity;
+      const before = m.fright;
+      run(m, 10);
+      const rate = FRIGHT_RATE[difficulty][0][ids.length - 1]!;
+      assert.ok(Math.abs(m.fright - before - rate * 10) < 0.1, `${difficulty}, ${people} and ${bots} bots`);
+      // And banking a ghost takes its share off.
+      m.fright = 50;
+      fill(m, 0, 0, 0, -14);
+      m.traps[0]!.carrier = 'a';
+      put(m, 'a', -2, -21);
+      m.use('a', 0);
+      assert.ok(Math.abs(m.fright - (50 - BANK_RELIEF[difficulty] / m.ghosts.length)) < 0.01);
+    }
+  }
 });
 
 test('ghosts hide somewhere different each game', () => {
@@ -741,7 +790,7 @@ test('the scanner grows stronger close to a hidden ghost, is weaker through a wa
 
 test('one person alone can win, with every step done through the controls', () => {
   for (const seed of [77, 154, 231]) {
-    const m = new Match(['a'], 'normal', seeded(seed));
+    const m = new Match(['a'], 'easy', seeded(seed));
     playGame(m, PEOPLE);
     assert.equal(m.finished, true);
     assert.equal(m.won, true);
@@ -750,7 +799,7 @@ test('one person alone can win, with every step done through the controls', () =
 
 test('crews of 2, 3 and 4 can win', () => {
   for (const crew of [2, 3, 4]) {
-    const m = new Match(['a', 'b', 'c', 'd'].slice(0, crew), 'normal', seeded(crew * 77));
+    const m = new Match(['a', 'b', 'c', 'd'].slice(0, crew), 'easy', seeded(crew * 77));
     playGame(m, PEOPLE);
     assert.equal(m.won, true, `a crew of ${crew}`);
     assert.equal(m.winners.length, crew);
@@ -766,6 +815,14 @@ test('a crew that does nothing loses twice and the game ends', () => {
 });
 
 // --- The server half ---
+
+test('the server plays Hard when the lobby picks it, and Normal when it picks nothing it knows', () => {
+  const pick = (difficulty: string) => (game.create({
+    players: [{ id: 'a', name: 'A', color: '#f00' }], hostId: 'a', testOptions: {}, options: { difficulty },
+    sync() {}, after: () => () => {}, every: () => () => {}, finish() {},
+  } satisfies GameContext).view('a') as State).difficulty;
+  assert.deepEqual(['easy', 'normal', 'hard', 'silly'].map(pick), ['easy', 'normal', 'hard', 'normal']);
+});
 
 test('the server reads the difficulty, takes only sensible actions, and drops people who leave', () => {
   let tick = () => {};
@@ -793,7 +850,7 @@ test('the manifest offers Normal first, for 1 to 4 people, under test tools', ()
   assert.equal(manifest.testOnly, true);
   assert.equal(manifest.coop, true);
   assert.deepEqual([manifest.minPlayers, manifest.maxPlayers], [1, 4]);
-  assert.deepEqual(manifest.options?.[0]?.choices.map((c) => c.value), ['normal', 'easy']);
+  assert.deepEqual(manifest.options?.[0]?.choices.map((c) => c.value), ['normal', 'easy', 'hard']);
   assert.equal(manifest.testOptions, undefined);
   assert.equal(manifest.bots, true);
 });
