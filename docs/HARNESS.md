@@ -109,7 +109,8 @@ by a usage limit, a crash or its time limit. So the work isn't lost with the mac
 
 A session that stopped to ask questions skips all this. `.github/scripts/leftover-work.sh` decides
 what's left, and `.github/scripts/save-work.sh` pushes it. The `save` job is separate so the job
-Claude works in never has a workflow token that can write to the repository.
+Claude works in never has a workflow token that can write to the repository. The finishing session was
+tried out on GitHub with #478.
 
 ## Versions
 
