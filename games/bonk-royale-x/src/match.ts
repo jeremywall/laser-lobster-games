@@ -44,6 +44,7 @@ import {
   SMALL_REGROW, sproutRing,
 } from './mushrooms.ts';
 import type { Shroom, Size } from './mushrooms.ts';
+import { MALLET_SHOVE, MALLET_SHOVE_UP, malletHit } from './mallet.ts';
 import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, LOW_GRAVITY_NOTICE, LOW_ROCKET_REACH } from './gravity.ts';
 import {
   floatGhost, GHOST_DELAY, ghostStart, GIFT_ARMOR, GIFT_COOLDOWN, GIFT_HEAL, GIFT_RUSH, GIFT_SHIELD, giftFor, giftSpot, SLIME_AGAIN, SLIME_COOLDOWN, touches,
@@ -57,7 +58,7 @@ import type { Slide } from './slide.ts';
 import { CAP_HIT, clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
 import type { Body, Cap, Flight } from './physics.ts';
 import {
-  AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
+  AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
   ROCKET_SPEED, SPECS, spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { PickupKind, Phase, Shot, State, Zone } from './shared.ts';
@@ -128,7 +129,7 @@ export interface Fighter extends Body, Flight {
   outAt: number;
   /** Where they were on recent ticks, newest last, for checking shots back in time. */
   past: [number, number, number][];
-  /** A knock back across the ground that fades away, from a sasquatch swipe, a pigeon's gust or a gnome popping. */
+  /** A knock back across the ground that fades away, from a mallet, a sasquatch swipe, a pigeon's gust or a gnome popping. */
   shove: [number, number];
   /** 0 dry, 1 being washed along by the tsunami, 2 tumbling where it dumped them. They can't walk or jump unless dry. */
   washed: 0 | 1 | 2;
@@ -338,6 +339,9 @@ export class Match {
   zoneEnd = { x: 0, z: 0 };
   private shots: Shot[] = [];
   private hits = new Map<string, [string, string, number]>();
+  /** Who swung their mallet this tick, and everything they bonked: [by, on, x, y, z]. */
+  private swings: string[] = [];
+  private bonks: [string, string, number, number, number][] = [];
   private booms: [number, number, number, string][] = [];
   private outs: [string, string, number][] = [];
   private pops: [string, number, number, number][] = [];
@@ -386,7 +390,7 @@ export class Match {
     this.solo = ids.length === 1;
     this.players = ids.map((id): Fighter => ({
       id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
-      hp: MAX_HP, shield: 0, armor: 0, weapon: 0, owned: 1, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
+      hp: MAX_HP, shield: 0, armor: 0, weapon: MALLET, owned: 1 << MALLET, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
@@ -496,6 +500,8 @@ export class Match {
     this.now += DT;
     this.shots = [];
     this.hits.clear();
+    this.swings = [];
+    this.bonks = [];
     this.booms = [];
     this.outs = [];
     this.pops = [];
@@ -776,9 +782,57 @@ export class Match {
     // Fast weapons can fire more than once a tick.
     while (p.nextShot <= this.now + 1e-6) {
       p.nextShot += spec.every;
-      p.tally.shots++;
-      this.fire(p);
+      if (p.weapon === MALLET) {
+        this.swing(p);
+      } else {
+        p.tally.shots++;
+        this.fire(p);
+      }
       if (!p.alive || this.phase !== 'play') return;
+    }
+  }
+
+  /** Swings the mallet: it bonks everything in front that's close enough, and sends people flying. */
+  private swing(p: Fighter): void {
+    const arena = this.arena!;
+    const eye = [p.x, p.y + eyeOf(p), p.z] as const;
+    const { damage } = SPECS.mallet;
+    this.swings.push(p.id);
+    /** Whether the swing lands on something standing at `at`. If so, everyone hears about it. */
+    const lands = (on: string, at: readonly [number, number, number], height: number, radius: number): boolean => {
+      const spot = malletHit(arena, eye, p.yaw, p.pitch, at, height, radius);
+      if (!spot) return false;
+      this.bonks.push([p.id, on, round(spot[0]), round(spot[1]), round(spot[2])]);
+      p.tally.bonks++;
+      return true;
+    };
+    for (const other of this.players) {
+      if (other === p || !other.alive) continue;
+      const scale = SIZE_SCALE[other.size];
+      if (!lands(other.id, this.whereWas(other, p.rewind), this.heightWas(other, p.rewind), HIT_RADIUS * scale)) continue;
+      // Away from whoever swung, and up.
+      const far = Math.hypot(other.x - p.x, other.z - p.z);
+      const [ax, az] = far > 0.01 ? [(other.x - p.x) / far, (other.z - p.z) / far] : [Math.sin(p.yaw), Math.cos(p.yaw)];
+      other.shove = [ax * MALLET_SHOVE, az * MALLET_SHOVE];
+      if (!other.gliding && !other.rising && isGrounded(arena, other, true)) other.vy = MALLET_SHOVE_UP;
+      this.hurt(other, damage, p.id, MALLET);
+    }
+    // And everything else that guns work on.
+    for (const a of [...this.aliens]) {
+      if (a.mode !== 2 && lands(`alien:${a.id}`, this.whereWas(a, p.rewind), ALIEN_HEIGHT, HIT_RADIUS)) this.hurtAlien(a, damage, p.id);
+    }
+    for (const g of [...this.gnomes]) {
+      if (g.mode !== 2 && lands(`gnome:${g.id}`, this.whereWas(g, p.rewind), GNOME_HEIGHT, GNOME_HIT_RADIUS)) this.hurtGnome(g, damage, p.id);
+    }
+    const s = this.squatch;
+    if (s && lands('sasquatch', this.whereWas(s, p.rewind), SQUATCH_HEIGHT, SQUATCH_RADIUS)) this.shrug(p.id, s.x, eye[1], s.z);
+    for (const a of this.animals) {
+      if (lands(`zoo:${a.id}`, this.whereWas(a, p.rewind), ANIMALS[a.kind].height, ANIMALS[a.kind].radius)) this.spookAnimal(a, p.id, p);
+    }
+    const g = this.pigeon;
+    if (g && isHittable(g) && lands('pigeon', this.whereWas(g, p.rewind), PIGEON_HEIGHT, PIGEON_RADIUS)) this.hurtPigeon(damage, p.id);
+    for (const t of this.kraken?.tentacles ?? []) {
+      if (partsOf(t).some((part) => lands(`tentacle:${t.id}`, [part.x, part.y, part.z], part.height, KRAKEN_RADIUS))) this.hurtTentacle(t, damage, p.id);
     }
   }
 
@@ -1741,9 +1795,9 @@ export class Match {
     const killer = this.find(by);
     if (killer && killer !== p) killer.kills++;
     this.outs.push([by, p.id, weapon]);
-    // Leave something useful behind: their best weapon, and some health.
-    const best = WEAPONS.findLastIndex((_, i) => i > 0 && hasWeapon(p.owned, i));
-    const leave: PickupKind[] = best > 0 ? [WEAPONS[best] as PickupKind, 'health'] : ['health'];
+    // Leave something useful behind: their best gun, if they found one, and some health. Never the mallet.
+    const best = WEAPONS.findLastIndex((_, i) => i !== MALLET && hasWeapon(p.owned, i));
+    const leave: PickupKind[] = best >= 0 ? [WEAPONS[best] as PickupKind, 'health'] : ['health'];
     // Tossed out either side, so they float further in low gravity.
     leave.forEach((kind, i) => {
       const side = i ? 1 : -1;
@@ -1938,6 +1992,8 @@ export class Match {
       }),
       shots: this.shots,
       hits: [...this.hits.values()].map(([by, on, damage]) => [by, on, Math.round(damage)]),
+      swings: this.swings,
+      bonks: this.bonks,
       booms: this.booms,
       outs: this.outs,
       ufos: this.ufos.map((u) => [u.id, round(u.x), round(u.y), round(u.z), u.stage]),

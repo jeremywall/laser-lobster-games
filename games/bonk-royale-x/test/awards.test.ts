@@ -6,6 +6,7 @@ import {
 import type { Entrant, Tally } from '../src/awards.ts';
 import { Match } from '../src/match.ts';
 import { AWARD_POP, AWARDS_AFTER, awardsShown, DONE_SECONDS, doneSeconds } from '../src/shared.ts';
+import { giveGuns } from './guns.ts';
 
 function entrant(id: string, more: Partial<Omit<Entrant, 'tally'>> = {}, tally: Partial<Tally> = {}): Entrant {
   return { id, bot: false, kills: 0, alive: true, by: '', ...more, tally: { ...newTally(), lasted: 100, ...tally } };
@@ -159,6 +160,7 @@ function fight(...ids: string[]) {
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 const who = (match: Match, id: string) => match.players.find((p) => p.id === id)!;

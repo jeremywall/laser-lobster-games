@@ -6,6 +6,7 @@ import type { Vec } from './engine.ts';
 import type { Moves } from './dances.ts';
 import { bodyPose, legPose, stepping } from './gait.ts';
 import type { Gait } from './gait.ts';
+import { malletTilt } from './mallet.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 export { paint } from './engine.ts';
@@ -18,6 +19,8 @@ const PANTS = [0x3b4a3a, 0x2f3b52, 0x4a3f33, 0x3d3d46];
 const ball = shapes.sphere(1, 16);
 const cube = shapes.box(1);
 const rod = shapes.cylinder(1, 1, 1, 12);
+/** A smoother cylinder, for big round things. */
+const drum = shapes.cylinder(1, 1, 1, 28);
 const capsule = shapes.capsule(1, 1, 12);
 const cone = shapes.cone(1, 1, 14);
 
@@ -32,6 +35,8 @@ export interface GunModel {
   muzzle: Vector3;
   /** Where the other hand holds the front of the gun when aiming, in the gun's own space. */
   fore: Vector3;
+  /** Only the mallet has this: turns it about the grip, from 0 at rest to 1 bonked down (see swingAt in mallet.ts). */
+  swing?: (strike: number) => void;
 }
 
 const along: Vec = [Math.PI / 2, 0, 0];
@@ -45,7 +50,27 @@ export function createGun(id: WeaponId): GunModel {
   const orange = paint(0xff8a1f, 0.45);
   let muzzle: Vec = [0, 0.06, 0.6];
   let fore: Vec = [0, -0.05, 0.3];
-  if (id === 'smg') {
+  let swing: GunModel['swing'];
+  if (id === 'mallet') {
+    // A giant squeaky mallet: a wooden handle, and a fat pink rubber head with yellow squeaker ribs
+    // round its middle and a cream pad on each end.
+    const rubber = paint(0xff5fa2, 0.35);
+    const rib = paint(0xffd23f, 0.4);
+    const pad = paint(0xfff3dc, 0.55);
+    const turn = pivot(group, 0, 0, 0);
+    part(turn, rod, paint(0xc98a4b, 0.6), [0, 0.28, 0], [0.026, 0.8, 0.026]);
+    part(turn, rod, grip, [0, 0, 0], [0.033, 0.22, 0.033]);
+    part(turn, ball, rib, [0, -0.13, 0], [0.042, 0.042, 0.042]);
+    part(turn, drum, rubber, [0, 0.74, 0], [0.18, 0.46, 0.18], along);
+    for (const z of [-0.08, 0, 0.08]) part(turn, drum, rib, [0, 0.74, z], [0.2, 0.035, 0.2], along);
+    for (const side of [-1, 1]) part(turn, drum, pad, [0, 0.74, side * 0.24], [0.2, 0.06, 0.2], along);
+    swing = (strike) => {
+      const { tip, lean } = malletTilt(strike);
+      turn.rotation.set(tip, 0, lean);
+    };
+    muzzle = [-0.22, 0.68, 0.5];
+    fore = [0, 0.14, 0.04];
+  } else if (id === 'smg') {
     part(group, cube, dark, [0, 0.06, 0.1], [0.085, 0.12, 0.42]);
     part(group, cube, steel, [0, 0.13, 0.1], [0.05, 0.025, 0.38]);
     for (let i = 0; i < 6; i++) part(group, cube, dark, [0, 0.145, -0.06 + i * 0.065], [0.055, 0.012, 0.03]);
@@ -121,7 +146,8 @@ export function createGun(id: WeaponId): GunModel {
     fore = [0, -0.06, 0.38];
   }
   bakeEach(group);
-  return { group, muzzle: new Vector3(...muzzle), fore: new Vector3(...fore) };
+  swing?.(0);
+  return { group, muzzle: new Vector3(...muzzle), fore: new Vector3(...fore), swing };
 }
 
 // --- People ---
@@ -136,10 +162,11 @@ export interface PersonModel {
    * 1: how much they're sprinting, for a bigger arm swing and a lean forward. `gait` is how
    * they're walking (see gait.ts): the steps, and the bob and sway of the body. `slide` is 0 to 1:
    * how far into a slide's pose they are (see slide.ts), low and leaning back with one leg out in front.
+   * `swing` is how far into its strike their mallet is (see swingAt in mallet.ts).
    */
   pose(p: {
     gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
-    sprint?: number; slide?: number;
+    sprint?: number; slide?: number; swing?: number;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: Vector3): Vector3;
@@ -325,7 +352,7 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0 }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0 }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -370,6 +397,10 @@ export function createPerson(color: string, look: number): PersonModel {
       group.rotation.x = run * 0.16 + body.lean * ground;
       aim.rotation.x += Math.sin(cycle) * run * 0.3;
       aim.rotation.z += Math.cos(cycle) * run * 0.18;
+      // Swinging the mallet: the arms go up and come down with it, and the body leans into it.
+      const strike = weapon === 'mallet' ? swing : 0;
+      aim.rotation.x += strike * 0.45;
+      group.rotation.x += Math.max(0, strike) * 0.12;
       if (slide > 0.001 && !emote) {
         // Sliding: dropped low and leaning back, one leg out straight in front and the other
         // tucked under. The arms keep aiming where they look.
@@ -421,6 +452,7 @@ export function createPerson(color: string, look: number): PersonModel {
         if (held) show(held.group, false);
         held = gun;
       }
+      gun.swing?.(strike);
       show(gun.group, !emote);
     },
     muzzle(target) {

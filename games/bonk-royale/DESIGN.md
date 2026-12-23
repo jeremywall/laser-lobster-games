@@ -84,6 +84,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | 🐙 Kraken Snack | knocked out by the kraken (the number is how many slams they took) | — |
 | 🐔 Chicken Magnet | hit by the most eggs from the chicken rain | 1 |
 | 👽 Alien Hunter | the most aliens knocked out | 1 |
+| 🔨 Whack Attack | the most things bonked with the mallet | 1 |
 | 🎯 Sharpshooter | the longest-range hit on someone, in meters | 30 m (`SHARP_RANGE`) |
 | 🟢 Slime Time | the most players slimed as a ghost | 1 |
 | 🦶 Bigfoot's Buddy | swiped by the sasquatch the most | 1 |
@@ -94,7 +95,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | 🛡️ Tank | the most damage taken by someone still standing at the end; or, if nobody qualifies, the most shield and armor picked up (the chest's armor counts) | 60 damage (`TANK_TAKEN`), or 50 gear (`ARMORED_GEAR`) |
 | 🏃 Marathon | the furthest walked, in meters (on the ground, under your own steam) | 80 m (`MARATHON_WALK`) |
 | 🎁 Secret Santa | the most ghost gifts dropped | 1 |
-| 🙈 Pacifist | the fewest shots fired by someone who lasted at least 40 s and half the fight; the longest-lasting wins a tie | at most 30 shots (`PACIFIST_SHOTS`) |
+| 🙈 Pacifist | the fewest shots fired by someone who lasted at least 40 s and half the fight; the longest-lasting wins a tie | at most 30 shots (`PACIFIST_SHOTS`), and nothing bonked with the mallet |
 
 - **Picking:** the table is in order of how notable each award is. Each goes to whoever did it
   most; ties go to players before bots, then to whoever joined first. Going down the table, an
@@ -105,7 +106,8 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 - **Counting:** `Match` keeps a `Tally` for each player (`awards.ts`) during the fight: pads, air
   time, eggs, slams, aliens, gnomes, longest hit (the shooter's distance from who they hit, for
   rockets when it blows up), damage taken (before shields and armor, the zone too), gear, meters
-  walked, shots (a shotgun blast is one, a flamethrower puff is one), seconds lasted, players
+  walked, things bonked with the mallet, shots (a shotgun blast is one, a flamethrower puff is one, and
+  a mallet swing is none), seconds lasted, players
   slimed, gifts, washes and swipes.
 
 ## The vote
@@ -149,7 +151,10 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
   point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
   that's flat across them.
-- **Pickups:** every map has 160 pickup spots out in the open, at least 9 units apart.
+- **Pickups:** every map has 210 pickup spots out in the open, at least 9 units apart: 160 of every
+  kind (`PICKUP_COUNT`), and 50 more SMGs (`SMG_COUNT`), placed last so adding them moved nothing
+  else. About 115 of them are guns. From where people land, the nearest gun is
+  usually about 18 units away (2 s on foot), and within 36 (4 s) 19 times in 20.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
   come from the seed like everything else, placed after the rest of the map so adding them moved
   nothing. Each is in the open, at least 20 units from the edge, at least 50 from the next pad
@@ -289,14 +294,40 @@ light above it so you can spot it from far away. Pads show on the minimap as pin
 - **Pickups** can't be grabbed while gliding, same as at the drop.
 - **Low gravity** throws you about twice as high, about 54 up (see "Low gravity").
 
+### The mallet
+
+Everyone, bots included, drops in with a giant squeaky mallet and nothing else, and has to find a
+gun. The mallet is always slot 1: it can't be dropped, lost or left behind (`MALLET` in
+`shared.ts`; how it works is in `mallet.ts`).
+
+- **A swing** does 25 damage, so 4 knock out someone with no shield or armor. You can swing every
+  0.8 s, and holding fire keeps swinging. It lands the moment you swing.
+- **What it reaches:** everything within 3 units of your eyes, measured to the near side of it,
+  and within 0.6 rad (`MALLET_WIDE`) either side of where you aim. Up and down is looser (0.8 rad,
+  `MALLET_TALL`), so a gnome by your feet is easy to hit. One swing bonks everything in reach.
+- **Walls stop it.** You have to be able to see their middle or their top, so a low fence between
+  you doesn't get in the way.
+- **Flying back:** a hit knocks people about 6 units away from you (`MALLET_SHOVE`, fading like the
+  sasquatch's swipe) and up off the ground (`MALLET_SHOVE_UP`). There's no fall damage, even when
+  you're knocked off a roof.
+- **Everything guns work on**, it works on: aliens, garden gnomes (one bonk pops one), the giant
+  pigeon, the kraken's tentacles and zoo animals (which bolt). Like shots, it does nothing to the
+  sasquatch but ruffle its fur.
+- **Aiming** with it (L2) only slows your walk, and moves the camera in like any other weapon.
+- **Seen and heard:** it swings up and down in your hands and in everyone's 3rd-person body
+  (`swingAt`), with a whoosh. When it lands there's a hollow thunk and a rubbery squeak, and yellow
+  and pink stars. Your controller gives a short thunk too (`RUMBLE_BONK`). A swing isn't gunfire,
+  so a miss shows no arc round the crosshair; a hit on you does.
+
 ### Weapons
 
-Everyone starts with the SMG. Ammo never runs out and there's no reloading: how often you can
-shoot is the only limit. Pressing R just says so.
+Everyone starts with only a mallet (see "The mallet" above) and finds the rest. Ammo never runs out
+and there's no reloading: how often you can shoot is the only limit. Pressing R just says so.
 
 | Weapon | Shots | Damage | Spread | Reach | Notes |
 |---|---|---|---|---|---|
-| SMG | 10 a second | 8 | 0.035 rad | 70 | |
+| Mallet | 1 every 0.8 s | 25 | — | 3 | Slot 1, always yours. Knocks people flying. |
+| SMG | 10 a second | 8 | 0.035 rad | 70 | The most common gun on the map. |
 | Shotgun | 1 every 0.85 s | 8 pellets × 11 | 0.09 rad | 30 | Pellets lose up to half their damage with distance. |
 | Sniper | 1 every 1.2 s | 90 | none | 260 | Right mouse or Z zooms. |
 | RPG | 1 every 1.4 s | Up to 85 | none | 200 | The rocket flies at 45 a second and blows up on walls, the ground, or people. The blast reaches 5.5 units and does 40% at its edge. |
@@ -486,7 +517,7 @@ for fun: they never help or hurt anyone.
 
 ### Pickups
 
-- **Kinds:** shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25). Ghosts drop gifts
+- **Kinds:** SMG, shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25). Ghosts drop gifts
   (a surprise that always opens: +20 health, shield or armor, or a sugar rush; see "Ghosts").
 - **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
 - **Leaving them:** you can't pick up a weapon you already have, or health, shield or armor
@@ -1173,7 +1204,7 @@ The game's details panel on the site lists these controls too, from `controls` i
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
-  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, 1–5 pick a weapon, and
+  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, 1–5 pick a weapon (1 is the mallet), and
   Q and E swap through the ones you have. V switches between 1st and 3rd person, and X swaps
   which shoulder the 3rd-person camera looks over (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
@@ -1210,7 +1241,8 @@ The game's details panel on the site lists these controls too, from `controls` i
   - The controller rumbles (`rumble.ts`) when you're hit by anything, even when your shield or
     armor soaks it all and you lose no health: a short light buzz for a small hit like an SMG
     bullet, up to a hard 0.35 s shake for a sniper shot, a rocket or a sasquatch swipe. Being
-    blown by the giant pigeon's gust or caught by the tsunami, which don't hurt, rumble too.
+    blown by the giant pigeon's gust or caught by the tsunami, which don't hurt, rumble too. So does
+    your own mallet landing on something, with a short thunk.
     Only while a controller was the last thing used, and only on pads and browsers that can
     rumble; the zone doesn't.
 
@@ -1333,7 +1365,7 @@ Ghosts don't watch at all (see "Ghosts" below).
 
 Bots grab gear, keep inside the zone, and fight, but they're built to be fun rather than mean:
 
-- **First shot:** they wait 15–25 seconds into the fight, so everyone can grab some gear. That's
+- **First shot (or swing):** they wait 15–25 seconds into the fight, so everyone can grab some gear. That's
   the same at every skill.
 - **Skill:** the host picks **Bot skill** in the game's details panel, on every site, and everyone
   else in the lobby sees the pick. It's Normal unless the host changes it, for all the bots in the
@@ -1374,6 +1406,14 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   someone.
 - **Weapons:** they swap to whatever they have that suits the distance: the flamethrower
   (under 14 units) or shotgun up close, the SMG or RPG in the middle, and the sniper far away.
+- **Finding a gun:** with only the mallet, the nearest gun within 120 units (`GUN_REACH`), or the
+  pirates' treasure, comes before everything but the zone. On the way they only stop to fight
+  someone within 10 (`MALLET_FIGHT`). They leave the giant pigeon and the kraken's tentacles alone
+  until they have a gun.
+- **The mallet:** they swap to it when whoever they're after is within 4 (`MALLET_CLOSE`), or when
+  it's all they have, and back to a gun when they aren't. They walk right up, swing once they're in reach, and
+  rest between swings for as long as their skill rests between bursts. They ignore anyone more than 2.5 above
+  or below them (`MALLET_LEVEL`), and hold their ground against a garden gnome so they can bonk it first.
 - **Getting around:** they head for the zone first, then for pickups they need within 60 units,
   then wander inside the next circle. They strafe while fighting, step around anything in the
   way, hop over low things, and jump and sidestep when stuck.
@@ -1445,8 +1485,10 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   instead of 75), so they're fair, not blind. In tests a bot ignores someone 60 away at night
   and still spots someone 40 away, and a whole Forest bot game at night plays to the end.
 
-With 8 Normal bots, a game usually ends after 1½–3½ minutes of fighting. In a few bot games, Easy ones
-took about 4½ minutes and Hard ones about 1½, and with the skills mixed, a Hard bot won every time.
+With 8 Normal bots, a game usually ends after 2–4 minutes of fighting. In a few bot games, Easy ones
+took about 4 to 4½ minutes and Hard ones about 1½. With the skills mixed (before the mallet), a Hard bot
+won every time. In the nine bot games played with the mallet (#430), every bot steered its parachute down to a
+gun and had one as the fight started, so bots bonk each other only now and then.
 
 ## Sounds
 
@@ -1461,6 +1503,9 @@ the next to work out what happened:
   shimmer) when a gift pops open (yours, one you opened, or one within 70 units), a happy little swooping whoosh when your ghost slimes
   someone, a wet, gooey squelch when you're slimed or someone within 70 units is, and a soft ding
   when your slime is ready again (played by your browser, not from `cues.ts`)
+- the mallet: a whoosh as anyone within 20 units swings and misses (`WHOOSH_EARSHOT`; your own plays
+  as you swing, from your browser), and a hollow thunk with a dog-toy squeak when a swing lands on
+  or near you, or is yours. It takes the place of the tick your shots make when they hit
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
   your bar runs out (played by your browser, not from `cues.ts`)
@@ -1750,7 +1795,7 @@ which is dropped last, to the top, which is dropped first:
 | Where | Setting | Value |
 |---|---|---|
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
-| `arena.ts` | `PICKUP_COUNT` | 160 |
+| `arena.ts` | `PICKUP_COUNT` / `SMG_COUNT` / `PICKUP_SPREAD` | 160 / 50 more / 9 apart |
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
@@ -1773,12 +1818,18 @@ which is dropped last, to the top, which is dropped first:
 | `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm, forced low gravity, forced zoo animals, forced nightfall or a forced mushroom ring turn up (beta test options) |
 | `match.ts` | `SHOVE_STEP` | 0.5: a knock back that moves you further than this in a tick is split into steps this long, so it can't carry you through a wall |
 | `shared.ts` | `SPECS` | see the weapons table |
+| `mallet.ts` | `MALLET_WIDE` / `MALLET_TALL` | 0.6 rad either side / 0.8 rad above or below |
+| `mallet.ts` | `MALLET_SHOVE` / `MALLET_SHOVE_UP` | 30 a second (about 6 units in all) / 7 up |
+| `mallet.ts` | `SWING_LASTS` | 0.55 s, just for show: it lands at once |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
 | `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` / `DROP_HEIGHT` | 9 / 8.8 / 24 / 7 / 34 |
 | `bot.ts` | `FIRST_SHOT` / `BURST` | 15–25 / 0.8–1.8 s |
 | `bot.ts` | `BOT_SKILLS` | reactions, rests and aim for Easy, Normal and Hard: see the table in "Bots" |
 | `bot.ts` | `SIGHT` / `LOOT_REACH` | 75 / 60 |
+| `bot.ts` | `GUN_REACH` / `MALLET_FIGHT` | 120 / 10 |
+| `bot.ts` | `MALLET_CLOSE` / `MALLET_STAND` / `MALLET_SWING` / `MALLET_LEVEL` | 4 / 2 / 3.4 / 2.5 up or down |
+| `bot.ts` | `GNOME_BONK_BACK_OFF` | 1.7 |
 | `bot.ts` | `DODGE_REACH` / `DODGE_SHARE` | 14 / 0.6 of lasers |
 | `invasion.ts` | `UFO_CHANCE` / `UFO_WINDOW` | 1 in 3 / 30–180 s into the fight |
 | `invasion.ts` | `UFO_COUNTS` / `UFO_APART` | 1 UFO 50%, 2 35%, 3 15% / 40 units apart |
@@ -1886,6 +1937,7 @@ which is dropped last, to the top, which is dropped first:
 | `client.ts` | `PAD_TURN` / `PAD_TILT` | 3.2 / 2.2 radians a second at full tilt, curved (squared) and scaled by zoom |
 | `gamepad.ts` | `DEADZONE` / `TRIGGER` | 0.15 of a stick's travel / 0.3 of a trigger's |
 | `rumble.ts` | `RUMBLE_TAP` / `RUMBLE_HEAVY` / `RUMBLE_FULL_HIT` | a hit rumbles strong 0.25, weak 0.45 for 90 ms at 0 damage, up to 1, 1 for 350 ms at 60 damage or more |
+| `rumble.ts` | `RUMBLE_BONK` | your mallet landing: 0.6, 0.4 for 130 ms |
 | `rumble.ts` | `RUMBLE_GUST` / `RUMBLE_WASH` | the pigeon's gust: 0.5, 0.8 for 300 ms; the tsunami: 0.8, 1 for 600 ms |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `shared.ts` | `AIM_WALK` / `AIM_STEADY` | aiming with L2: 0.5 of walking speed / 0.4 of the spread and kick |
@@ -1989,6 +2041,13 @@ which is dropped last, to the top, which is dropped first:
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
+- **The mallet:** firing with it calls `swing` instead of `fire` (`match.ts`), which tries `malletHit`
+  (`mallet.ts`) on every person and thing, checked back in time like shots. Each state carries
+  `swings` (who swung) and `bonks` ([by, on, x, y, z] for each thing hit); the damage is in `hits`
+  as usual, with weapon 0 in `outs`. Swings aren't in `shots`, so they draw no tracers. Your browser
+  starts your own swing and whoosh at once and waits for the server to say what it bonked. When
+  you're the one bonked, it pops you up off the ground itself (`Self.pop`), because the server's
+  answers only correct where you are across the ground.
 - **Each state** carries what happened that tick (`shots`, `hits`, `booms`, `outs`, `pops`), so
   browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom. Each
   blast in `booms` says whose rocket it was, so your own don't show as incoming fire.
@@ -2363,6 +2422,12 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **The mallet** (#430) has tests (its damage, timing and reach, walls and fences, the knock back,
+  no fall damage off a roof, everything it works on, the sounds and rumble, the award, how near
+  guns are to where you land, and bots using it) and was looked at in a headless browser as still
+  frames, in both views and in both games, and on a phone's size of screen. It hasn't been played:
+  how a swing feels, how it sounds, how the knock back looks to whoever is hit over a real
+  network, and whether kids find a gun quickly enough are untried.
 - **Bot skill** (#429) has tests (Normal's numbers, each skill's reactions, rests and aim as they
   play out, a hit doing the same damage at every skill, whole Easy and Hard bot games, and the
   server reading the pick), but how Easy feels to a young kid and Hard to a good player hasn't been

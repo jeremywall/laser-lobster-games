@@ -8,6 +8,7 @@ import { DANCE_EARSHOT, DANCE_LOOP, danceMoves, DANCES, isDance, type Moves, whe
 import { newGait } from '../src/gait.ts';
 import { Match } from '../src/match.ts';
 import { MAX_HP } from '../src/shared.ts';
+import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -32,6 +33,7 @@ function fight(...ids: string[]) {
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, id: string, x: number, z: number) {

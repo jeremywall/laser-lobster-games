@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { INCOMING_FADE, INCOMING_MOST, INCOMING_RANGE, IncomingFire, markerAngle, strength } from '../src/incoming.ts';
 import { Match } from '../src/match.ts';
 import type { State } from '../src/shared.ts';
+import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -23,6 +24,7 @@ function fight(...ids: string[]) {
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
   for (const p of match.players) p.hp = 1e9;
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, i: number, x: number, z: number, yaw = 0) {

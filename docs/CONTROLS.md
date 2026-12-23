@@ -130,13 +130,13 @@ The one difference is the Quality setting, which only Bonk Royale has.
 |---|---|---|---|
 | Move | WASD or arrows | Left stick | Left-half thumb joystick (appears where you touch) |
 | Aim | — (mouse) | Right stick (slower while zoomed) | Mouse: click the game to lock the pointer, then move it (Esc lets go; if the browser won't lock, drag). Touch: drag anywhere outside the joystick |
-| Fire | F or Enter (hold) | R2 (RT) (hold) | Mouse: left button (hold). Touch: Fire button (hold) |
+| Fire, or swing the mallet | F or Enter (hold) | R2 (RT) (hold) | Mouse: left button (hold). Touch: Fire button (hold) |
 | Zoom (sniper scope; with other weapons in 3rd person, in over your shoulder) | Z (hold) | L2 (LT) (hold) | Mouse: right button (hold). Touch: — |
 | Aim steadier (gun up, half-speed walk) | — | L2 (LT) (hold) | — |
 | Jump | Space | ✕ (A) | Jump button |
 | Sprint | Hold Left Shift, or double-tap W or ↑ and keep holding it | L3 (click left stick); stays on until you stop moving, fire, aim or the bar runs out | Touch: push the joystick right out to the edge of its circle. Mouse: — |
 | Slide (while sprinting; again to cancel) | C | R3 (click right stick) or ○ (B) | Touch: Slide button (shows while you sprint). Mouse: — |
-| Pick a weapon | 1–5 | — | Tap or click a weapon slot |
+| Pick a weapon (1 is the mallet) | 1–5 | — | Tap or click a weapon slot |
 | Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
 | Reload (just a joke: there's no reloading) | R | □ (X) | — |
 | 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
@@ -161,7 +161,7 @@ hold it (or hold Shift) to sprint, and C slides. As a ghost, a tap of Space floa
 and holding it floats down. The mouse isn't used, so it never locks.
 
 **Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
-help text shows its buttons, and it rumbles when you're hit.
+help text shows its buttons, and it rumbles when you're hit or your mallet lands.
 
 ## Dodgeball
 

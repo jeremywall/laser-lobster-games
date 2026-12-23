@@ -297,7 +297,7 @@ function snipe(match: Match, x: number, z: number, aim: [number, number]): numbe
   const [a, b] = match.players as [typeof match.players[0], typeof match.players[0]];
   put(match, 1, x, z);
   Object.assign(b, { hp: MAX_HP, shield: 0, armor: 0 });
-  a.owned = 0b11111;
+  a.owned = 0b111111;
   a.weapon = WEAPONS.indexOf('sniper');
   a.nextShot = 0;
   for (let i = 0; i < 3; i++) {
@@ -367,7 +367,7 @@ test('being knocked out puts you back to normal size', () => {
   make(match, 2);
   const p = match.players[0]!;
   p.hp = 1;
-  Object.assign(match.players[1]!, { owned: 0b11111, weapon: WEAPONS.indexOf('sniper'), nextShot: 0 });
+  Object.assign(match.players[1]!, { owned: 0b111111, weapon: WEAPONS.indexOf('sniper'), nextShot: 0 });
   put(match, 1, 0, 20);
   match.input('b', [0, 0], [Math.PI, Math.atan2(1.6 - 1.55, 20)], true, 0, match.madeAt, true);
   tick(match);

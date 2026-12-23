@@ -10,6 +10,7 @@ import {
   newSlide, SLIDE_COOLDOWN, SLIDE_COST, SLIDE_FRICTION, SLIDE_HEIGHT, SLIDE_LONGEST, SLIDE_SPEED, slideAfter, stepSlide,
 } from '../src/slide.ts';
 import { newSprint, SPRINT_PACE, SPRINT_SPEED } from '../src/sprint.ts';
+import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -30,6 +31,7 @@ function fight(...ids: string[]) {
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, id: string, x: number, z: number, y = 0) {
@@ -275,8 +277,8 @@ test('sliding is low: shots at standing height go over you, and shots aimed down
   const shootAt = (slide: boolean, pitch: number) => {
     const match = fight('a', 'b');
     const [a, b] = [who(match, 'a'), who(match, 'b')];
-    a.owned |= 1 << 2;
-    a.weapon = 2;
+    a.owned |= 1 << 3;
+    a.weapon = 3;
     put(match, 'a', 0, 0);
     put(match, 'b', 0, 6);
     // b runs away from a, along a's aim, and slides (or not).

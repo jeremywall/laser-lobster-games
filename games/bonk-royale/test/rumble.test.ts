@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { RUMBLE_GUST, RUMBLE_HEAVY, RUMBLE_TAP, RUMBLE_WASH, rumbleFor } from '../src/rumble.ts';
 import type { State } from '../src/shared.ts';
 
-function tick(parts: Partial<Pick<State, 'hits' | 'gusts' | 'washes'>>): Pick<State, 'hits' | 'gusts' | 'washes'> {
-  return { hits: [], gusts: [], washes: [], ...parts };
+function tick(parts: Partial<Pick<State, 'hits' | 'gusts' | 'washes' | 'bonks'>>): Pick<State, 'hits' | 'gusts' | 'washes' | 'bonks'> {
+  return { hits: [], gusts: [], washes: [], bonks: [], ...parts };
 }
 
 test('nothing happening to you does not rumble', () => {

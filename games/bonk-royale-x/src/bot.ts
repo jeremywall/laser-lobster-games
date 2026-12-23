@@ -17,13 +17,14 @@ import type { Tentacle } from './kraken.ts';
 import { along, frontAt, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_SPEED, tsunamiStage } from './tsunami.ts';
 import { SLIDE_COST } from './slide.ts';
 import { areUp, SIZE_SCALE } from './mushrooms.ts';
-import { CHOICES, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
+import { CHOICES, hasGun, hasWeapon, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 /**
- * A computer player. It grabs gear, keeps inside the zone, and shoots at people
- * it can see, but it waits a while before its first shot, pauses between bursts,
- * and doesn't aim perfectly, so it's fun rather than mean. The host picks how good it is.
+ * A computer player. It looks for a gun, grabs gear, keeps inside the zone, and shoots at people
+ * it can see, or bonks them with its mallet up close or when that's all it has. But it waits a
+ * while before its first shot, pauses between bursts, and doesn't aim perfectly, so it's fun
+ * rather than mean. The host picks how good it is.
  */
 
 const DT = TICK_MS / 1000;
@@ -64,6 +65,19 @@ const SIGHT = 75;
 export const sightOf = (match: Pick<Match, 'darkness'>) => sightIn(match.darkness(), SIGHT);
 /** It goes for pickups within this distance. */
 const LOOT_REACH = 60;
+/** With only its mallet, a gun this close comes before anything else but the zone. */
+export const GUN_REACH = 120;
+/** It switches to its mallet for someone this close, whatever else it's carrying. */
+export const MALLET_CLOSE = 4;
+/** On its way to its first gun, it only stops to fight someone this close. */
+const MALLET_FIGHT = 10;
+/** Fighting with the mallet, it walks right up to this close... */
+const MALLET_STAND = 2;
+/** ...swings once they're this close, and leaves anyone this far above or below it alone. */
+const MALLET_SWING = SPECS.mallet.range + 0.4;
+const MALLET_LEVEL = 2.5;
+/** It holds its ground with the mallet until a garden gnome is this close, so it can bonk it first. */
+const GNOME_BONK_BACK_OFF = 1.7;
 /** A ghost's gift always does some good (see ghost.ts), so it's worth a short detour within this distance, whatever its health. */
 export const GIFT_DETOUR = 30;
 /** Under this much health it's badly hurt, and goes for a real health pack before a gift. */
@@ -154,7 +168,7 @@ const SLIDE_CHANCE = 0.025;
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Which weapons it likes at each distance, best first. */
+/** Which guns it likes at each distance, best first. */
 function favorites(distance: number): WeaponId[] {
   if (distance < 14) return ['flame', 'shotgun', 'smg', 'rpg'];
   if (distance < 22) return ['shotgun', 'smg', 'rpg', 'flame'];
@@ -193,6 +207,8 @@ export class Bot {
   private celebrated = false;
   /** Heading for safety, out of the zone. */
   private outside = false;
+  /** With only its mallet, and on its way to a gun. */
+  private hunting = false;
   /** Why it's in a hurry this tick, if it is; and the last reason, and whether it chose to sprint for it. */
   private rush: Rush | null = null;
   private lastRush: Rush | null = null;
@@ -263,7 +279,7 @@ export class Bot {
         Math.atan2(dx, dz) + Math.sin(t) * error,
         Math.atan2(dy, Math.hypot(dx, dz)) + Math.sin(t * 1.3 + 2) * error * 0.6,
       ];
-      fire = this.wantsToShoot(match, watched);
+      fire = me.weapon === MALLET ? this.wantsToSwing(match, me, target, watched) : this.wantsToShoot(match, watched);
     }
     const move = this.steer(match, me, aim[0]);
     const sprint = this.wantsToSprint(me, fire);
@@ -329,6 +345,14 @@ export class Bot {
     return true;
   }
 
+  /** Swings once at someone close enough, then rests as it would between bursts of shots. */
+  private wantsToSwing(match: Match, me: Fighter, target: Point & { y: number }, watched: number): boolean {
+    if (match.phase !== 'play' || this.play < this.shootFrom || watched < this.reaction || this.now < this.restUntil) return false;
+    if (far(target, me) > MALLET_SWING || Math.abs(target.y - me.y) > MALLET_LEVEL || me.nextShot > match.now + DT + 1e-6) return false;
+    this.restUntil = this.now + this.between(...BOT_SKILLS[this.skill].rest);
+    return true;
+  }
+
   // --- Deciding what to do ---
 
   private plan(match: Match, me: Fighter): void {
@@ -343,12 +367,14 @@ export class Bot {
     // Garden gnomes waddling its way are worth popping before they reach it.
     const gnomes = match.gnomes.filter((g) => g.mode !== 2 && far(g, me) < GNOME_SHOOT
       && canSee(arena, me.x, me.y + EYE, me.z, g.x, g.y + GNOME_HEIGHT * 0.5, g.z));
-    // With nobody else about, it shoots the giant pigeon, to scare it into dropping its loot.
-    const pigeon = match.pigeon;
+    // With nobody else about, it shoots the giant pigeon, to scare it into dropping its loot. That,
+    // and shooting tentacles, takes a gun.
+    const armed = hasGun(me.owned);
+    const pigeon = armed ? match.pigeon : null;
     const scare = pigeon && isHittable(pigeon) && far(pigeon, me) < SIGHT
       && canSee(arena, me.x, me.y + EYE, me.z, pigeon.x, pigeon.y + PIGEON_HEIGHT * 0.45, pigeon.z) ? pigeon : null;
     // Or a kraken's tentacle it can see, to make it pull back under.
-    const tentacle = match.kraken?.tentacles.find((t) => isUp(t) && far(t, me) < SIGHT * 0.6
+    const tentacle = match.kraken?.tentacles.find((t) => armed && isUp(t) && far(t, me) < SIGHT * 0.6
       && partsOf(t).length > 0 && canSee(arena, me.x, me.y + EYE, me.z, t.x, 3, t.z)) ?? null;
     const seen = [...people, ...aliens, ...gnomes].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare ?? tentacle;
     if (seen !== this.target) {
@@ -358,8 +384,11 @@ export class Bot {
     this.target = seen;
 
     if (seen) {
-      const choice = favorites(far(seen, me)).map((w) => WEAPONS.indexOf(w)).find((i) => hasWeapon(me.owned, i));
-      if (choice !== undefined && choice !== me.weapon) match.pickWeapon(this.id, choice);
+      // Up close the mallet comes out, for anyone (or anything) it can reach.
+      const close = far(seen, me) < MALLET_CLOSE && Math.abs(seen.y - me.y) < MALLET_LEVEL && seen !== pigeon && seen !== tentacle;
+      const gun = favorites(far(seen, me)).map((w) => WEAPONS.indexOf(w)).find((i) => hasWeapon(me.owned, i));
+      const choice = close || gun === undefined ? MALLET : gun;
+      if (choice !== me.weapon) match.pickWeapon(this.id, choice);
     }
 
     const zone = match.zone();
@@ -370,9 +399,18 @@ export class Bot {
     const safe = (p: Point, margin: number) => far(p, center) < Math.max(4, zone.nr - margin)
       || (zone.wait > 20 && far(p, zone) < zone.r - margin) || dancing(p);
     this.outside = !safe(me, 4);
+    this.hunting = false;
     if (this.outside) {
       // Head for safety before anything else.
       this.goal = { x: center.x + (me.x - center.x) * 0.3, z: center.z + (me.z - center.z) * 0.3 };
+      this.goalUntil = this.now + 2;
+      return;
+    }
+    // With only its mallet, it goes for the nearest gun.
+    const gun = armed ? null : this.gunNear(match, me, (p) => safe(p, 2));
+    if (gun) {
+      this.hunting = true;
+      this.goal = gun;
       this.goalUntil = this.now + 2;
       return;
     }
@@ -431,6 +469,19 @@ export class Bot {
       this.goal = { x: center.x + Math.sin(angle) * out, z: center.z + Math.cos(angle) * out };
       this.goalUntil = this.now + this.between(6, 12);
     }
+  }
+
+  /** The nearest gun lying about, or the pirates' treasure (there's one in it), that it's safe to go for. */
+  private gunNear(match: Match, me: Fighter, safe: (p: Point) => boolean): Point | null {
+    const isGun = (kind: PickupKind) => (WEAPONS as string[]).includes(kind);
+    const guns: Point[] = [
+      ...match.arena!.pickups.filter((p, i) => match.pickupBackAt[i]! <= match.now && isGun(p.kind)),
+      ...match.drops.filter((d) => isGun(d.kind)),
+      ...(match.chest ? [match.chest] : []),
+    ];
+    let best: Point | null = null;
+    for (const gun of guns) if (far(gun, me) < (best ? far(best, me) : GUN_REACH) && safe(gun)) best = gun;
+    return best;
   }
 
   /**
@@ -528,7 +579,11 @@ export class Bot {
     const goal = this.goal && this.viaPad(match, me, this.goal);
     let heading: number | null = goal ? Math.atan2(goal.x - me.x, goal.z - me.z) : null;
     const target = this.target;
-    const fighting = !!target && match.phase === 'play' && this.play >= this.shootFrom;
+    // With the mallet it has to get right up to them, so on its way to a gun, or back to the zone,
+    // it only fights someone close.
+    const melee = me.weapon === MALLET;
+    const fighting = !!target && match.phase === 'play' && this.play >= this.shootFrom
+      && (!melee || (Math.abs(target.y - me.y) < MALLET_LEVEL && ((!this.hunting && !this.outside) || far(target, me) < MALLET_FIGHT)));
     this.rush = this.outside && heading !== null && !fighting ? 'zone' : null;
     let flee = false;
     if (fighting) {
@@ -543,7 +598,11 @@ export class Bot {
       const ideal = Math.min(spec.range * 0.6, 30);
       const distance = far(target, me);
       if (distance > ideal + 5) heading = facing + this.strafe * 0.6;
-      if (distance > ideal + CHASE_GAP) this.rush = 'chase';
+      if (melee) {
+        // Right up to them, then round them.
+        heading = facing + this.strafe * (distance > MALLET_STAND ? 0.15 : Math.PI / 2);
+        if (distance > MALLET_FIGHT) this.rush = 'chase';
+      } else if (distance > ideal + CHASE_GAP) this.rush = 'chase';
       else if (distance < ideal - 5) heading = facing + Math.PI - this.strafe * 0.6;
       else heading = facing + this.strafe * (Math.PI / 2);
     }
@@ -555,7 +614,7 @@ export class Bot {
     }
     // And it keeps out of reach of gnomes, which are slower than it is.
     const gnome = match.phase === 'play'
-      ? match.gnomes.find((g) => g.mode !== 2 && far(g, me) < GNOME_BACK_OFF && Math.abs(g.y - me.y) < 2) : undefined;
+      ? match.gnomes.find((g) => g.mode !== 2 && far(g, me) < (melee && fighting && this.now >= this.restUntil ? GNOME_BONK_BACK_OFF : GNOME_BACK_OFF) && Math.abs(g.y - me.y) < 2) : undefined;
     if (gnome) {
       heading = Math.atan2(me.x - gnome.x, me.z - gnome.z) + this.strafe * 0.35;
       flee = true;
