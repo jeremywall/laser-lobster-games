@@ -1,17 +1,17 @@
 /**
- * The Use button: hold it (G, □ or the button on a touch screen) next to something to use it. Only
- * loot boxes (loot.ts) so far, but anything that can say where it is, how near you must be and how
- * long to hold can join in. The server runs it, in `useThings` in match.ts, and the browser uses
+ * The Use button: hold it (G, □ or the button on a touch screen) next to something to use it: a
+ * loot box (loot.ts), or a vehicle, to get in or out (vehicles.ts). Anything that can say where it
+ * is, how near you must be and how long to hold can join in. The server runs it, in `useThings` in match.ts, and the browser uses
  * the same rules to know when to show the button and its prompt.
  */
 
 /** Everything that can be used. A kind's place in here is how states name it, so add new ones at the end. */
-export const USE_KINDS = ['loot'] as const;
+export const USE_KINDS = ['loot', 'drive', 'leave'] as const;
 export type UseKind = (typeof USE_KINDS)[number];
 
 export interface Usable {
   kind: UseKind;
-  /** Which one: a loot box's place in the map's list. */
+  /** Which one: a loot box's or a vehicle's place in the map's list. */
   id: number;
   x: number;
   y: number;
@@ -76,6 +76,8 @@ export class UseClock {
 /** What using each kind of thing is called: the touch button's name, and the end of "Hold G to…". */
 const VERBS: Record<UseKind, { button: string; icon: string; to: string }> = {
   loot: { button: 'Open', icon: '📦', to: 'open' },
+  drive: { button: 'Drive', icon: '🏎️', to: 'drive' },
+  leave: { button: 'Get out', icon: '🚪', to: 'get out' },
 };
 /** What you're playing with. */
 export type Device = 'keys' | 'pad' | 'touch';

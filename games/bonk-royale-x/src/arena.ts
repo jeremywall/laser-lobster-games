@@ -8,6 +8,7 @@
 
 import type { DisguiseKind } from './disguise.ts';
 import type { PickupKind } from './shared.ts';
+import type { VehicleKind } from './vehicles.ts';
 
 export type MapKind = 'city' | 'island' | 'suburbs' | 'forest';
 export const MAP_KINDS: MapKind[] = ['city', 'island', 'suburbs', 'forest'];
@@ -44,6 +45,14 @@ export const TRASHCAN_COUNT = 110;
 export const LOOT_COUNT = 12;
 const LOOT_SPREAD = 55;
 const LOOT_ROOM = 2;
+/** How many of each vehicle you can drive there are (see vehicles.ts), 16 in all. Cars are only where there are roads. */
+export const VEHICLES_ON: Record<MapKind, Record<VehicleKind, number>> = {
+  city: { car: 6, kart: 5, cart: 5 }, suburbs: { car: 6, kart: 5, cart: 5 }, forest: { car: 0, kart: 8, cart: 8 }, island: { car: 0, kart: 8, cart: 8 },
+};
+/** How far apart they keep, how much room each has round it, and how much clear road in front. */
+const VEHICLE_SPREAD = 45;
+const VEHICLE_ROOM = 1.6;
+const VEHICLE_AHEAD = 14;
 /** Pickups keep at least this far apart. */
 const PICKUP_SPREAD = 9;
 /** Change these to tune the bounce pads: how many each map tries for, and how far apart they keep. */
@@ -146,6 +155,8 @@ export interface Pad { x: number; z: number; y?: number }
 export interface Hill { x: number; z: number; r: number; h: number }
 /** A garden gnome standing on a lawn, a bush, or a trash can, facing `yaw`. Just for show: nothing bumps into it. */
 export interface Ornament { x: number; z: number; yaw: number }
+/** A vehicle to drive, standing on the ground facing `yaw` (see vehicles.ts). The parked cars in `boxes` are only cover. */
+export interface VehicleSpot { kind: VehicleKind; x: number; z: number; y: number; yaw: number }
 
 export interface Arena {
   kind: MapKind;
@@ -163,6 +174,8 @@ export interface Arena {
   /** The Forest's and the Suburbs' bushes, and the City's trash cans, for anyone in disguise to blend in with. */
   bushes: Ornament[];
   trashcans: Ornament[];
+  /** Where the vehicles start. */
+  vehicles: VehicleSpot[];
   /** The Island's and the Forest's hills. The other maps are flat, so they have none. */
   hills: Hill[];
   /** No ground anywhere is higher than this. */
@@ -267,7 +280,7 @@ export function isFree(a: Arena, x: number, z: number, radius: number): boolean 
 export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena {
   const hills = buildHills(kind, seed);
   const a: Arena = {
-    kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], hills, peak: 0,
+    kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], bushes: [], trashcans: [], vehicles: [], hills, peak: 0,
   };
   a.peak = peakOf(a);
   /** The lowest and highest ground under a rectangle: its corners and middle. */
@@ -406,6 +419,8 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
   // Bushes and trash cans aren't solid either, so they go in the gaps, clear of anything to pick up.
   if (kind === 'forest' || kind === 'suburbs') placeBushes(a, seeded(seed ^ 0x6a09e667));
   if (kind === 'city') placeTrashcans(a, seeded(seed ^ 0x510e527f));
+  // And the vehicles last, with their own random numbers too, so they move nothing.
+  placeVehicles(a, seeded(seed ^ 0x428a2f98));
   return a;
 }
 
@@ -465,6 +480,40 @@ function placeTrashcans(a: Arena, random: () => number) {
     const [along, edge] = [between(1, 29), random() < 0.5 ? 0.6 : 29.4];
     const [x, z] = random() < 0.5 ? [s.x0 + along, s.z0 + edge] : [s.x0 + edge, s.z0 + along];
     if (hasRoom(a, x, z, 0.45, a.trashcans, 9)) a.trashcans.push({ x, z, yaw: between(0, Math.PI * 2) });
+  }
+}
+
+/** Vehicles: in the open, spread out over the whole map, facing somewhere they can drive. Cars stand on the roads. */
+function placeVehicles(a: Arena, random: () => number) {
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const near = (list: readonly { x: number; z: number }[], x: number, z: number, gap: number) => list.some((o) => Math.hypot(o.x - x, o.z - z) < gap);
+  const roads = a.strips.filter((s) => s.look === 'road');
+  const { car, kart, cart } = VEHICLES_ON[a.kind];
+  const kinds: VehicleKind[] = [...Array<VehicleKind>(car).fill('car'), ...Array<VehicleKind>(kart).fill('kart'), ...Array<VehicleKind>(cart).fill('cart')];
+  for (const kind of kinds) {
+    // On a crowded map they may have to stand a bit closer together.
+    for (let i = 0; i < 6000; i++) {
+      const spread = VEHICLE_SPREAD * (i < 3000 ? 1 : 0.6);
+      let [x, z, yaw] = [between(-HALF, HALF), between(-HALF, HALF), between(0, Math.PI * 2)];
+      if (kind === 'car') {
+        const road = roads[Math.floor(random() * roads.length)]!;
+        const [mx, mz] = [(road.x0 + road.x1) / 2, (road.z0 + road.z1) / 2];
+        const long = road.x1 - road.x0 > road.z1 - road.z0;
+        if (long) z = mz + between(-2, 2);
+        else x = mx + between(-2, 2);
+        yaw = (long ? Math.PI / 2 : 0) + (random() < 0.5 ? Math.PI : 0);
+      }
+      if (!isInside(a, x, z, 14) || near(a.vehicles, x, z, spread) || !isFree(a, x, z, VEHICLE_ROOM + 1)) continue;
+      if (near(a.pickups, x, z, 3.5) || near(a.pads, x, z, PAD_RADIUS + 5) || near(a.loot, x, z, 5)) continue;
+      if (near(a.gnomes, x, z, 3) || near(a.bushes, x, z, 3) || near(a.trashcans, x, z, 3)) continue;
+      const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+      if (Math.abs(groundAt(a, x + sin * 2, z + cos * 2) - groundAt(a, x - sin * 2, z - cos * 2)) > 0.5) continue;
+      let clear = true;
+      for (let far = 1; clear && far <= VEHICLE_AHEAD; far++) clear = isInside(a, x + sin * far, z + cos * far, 3) && isFree(a, x + sin * far, z + cos * far, VEHICLE_ROOM);
+      if (!clear) continue;
+      a.vehicles.push({ kind, x, z, y: groundAt(a, x, z), yaw });
+      break;
+    }
   }
 }
 
