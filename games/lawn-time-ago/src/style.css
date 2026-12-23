@@ -83,8 +83,9 @@
 .lt-news li > span:first-child { font-size: 1.7em; }
 .lt-news b { display: block; color: #ffe066; }
 
-.lt-end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; }
-.lt-end > div { min-height: 0; overflow: auto; border-radius: 22px; }
+.lt-end { container-type: size; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; }
+/* On the tiniest phones the book can be dragged up and down. */
+.lt-end > div { min-height: 0; overflow: auto; border-radius: 22px; touch-action: pan-y; }
 .lt-board { width: min(520px, 100%); padding: 14px 16px 16px; background: #1c2b1af2; border: 3px solid #c6ff7d; text-align: center; }
 /* One page at a time, unless there's room for both. */
 .lt-end:not(.is-roomy):not(.is-book) .lt-book, .lt-end:not(.is-roomy).is-book .lt-board, .lt-end.is-roomy .lt-flip { display: none; }
@@ -137,11 +138,49 @@
 .lt-board td:last-child { border-radius: 0 10px 10px 0; font: 400 1.25em/1.2 'Lilita One', sans-serif; color: #ffe066; }
 .lt-board tr.is-me td { background: #ffffff38; }
 
+/* By the room there is in the game, not the window: narrow, then short, then a phone held sideways. */
+@container (max-width: 700px) {
+  .lt-book { padding: 10px 14px 12px; background: #f7ecd0; }
+  .lt-book > div { columns: 1; }
+}
+@container (max-height: 680px) {
+  .lt-board { padding: 8px 14px 12px; }
+  .lt-board h2 { margin-bottom: 2px; font-size: clamp(1.4rem, 5vmin, 2.1rem); }
+  .lt-board table { border-spacing: 0 3px; font-size: 0.95rem; }
+  .lt-board td { padding: 1px 8px; }
+  .lt-board ul { margin-top: 4px; }
+  .lt-board li { padding: 2px 8px; font-size: 0.82rem; }
+}
+@container (max-height: 680px) and (min-width: 700px) {
+  .lt-end:not(.is-roomy) .lt-board { width: min(760px, 100%); }
+  .lt-end:not(.is-roomy) .lt-board ul { grid-template-columns: repeat(3, 1fr); }
+}
+@container (max-height: 420px) {
+  /* The awards go beside the points. */
+  .lt-end:not(.is-roomy) .lt-board { display: grid; grid-template-columns: 1.7fr 1fr; gap: 0 10px; align-items: center; width: 100%; padding: 4px 12px 6px; }
+  .lt-board :is(h2, p) { grid-column: 1 / -1; }
+  .lt-end:not(.is-roomy) .lt-board ul { grid-template-columns: 1fr; margin: 0; }
+  .lt-board h2 { margin: 0; font-size: 1.3rem; }
+  .lt-board table { border-spacing: 0 1px; font-size: 0.84rem; }
+  .lt-board li { padding: 2px 7px; font-size: 0.76rem; line-height: 1.1; }
+  .lt-board p { margin-top: 3px; font-size: 0.8rem; }
+  .lt-book { width: 100%; padding: 4px 14px 6px; }
+  .lt-book > div { columns: 2; column-gap: 28px; }
+  .lt-book h2 { margin-bottom: 0; font-size: 1.2rem; }
+  .lt-book h3 { padding-top: 1px; }
+  .lt-book li { padding: 1px 0; line-height: 1.12; }
+  .lt-flip { padding: 2px 14px; font-size: 0.9rem; border-width: 2px; }
+}
+
+@container (max-height: 330px) or ((max-width: 420px) and (max-height: 640px)) {
+  .lt-book { padding: 3px 12px 4px; }
+  .lt-book li { padding: 1px 0; font-size: 0.71rem; line-height: 1.08; }
+  .lt-book h3 { font-size: 0.85rem; }
+}
+
 @media (max-width: 760px) {
   .lt-pick-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .lt-pick-head { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; align-items: center; }
-  .lt-book { padding: 10px 14px 12px; background: #f7ecd0; }
-  .lt-book > div { columns: 1; }
   .lt:not([data-using='touch']) .lt-help { bottom: 108px; max-width: calc(100% - 24px); }
 }
 @media (max-height: 420px) {
@@ -151,24 +190,11 @@
   .lt-news { padding: 8px 14px 10px; width: min(820px, calc(100% - 24px)); }
   .lt-news ul { grid-template-columns: 1fr 1fr; }
   .lt-news li { padding: 2px 12px 2px 8px; }
-  .lt-board { width: min(760px, 100%); padding: 6px 12px; }
-  .lt-board h2 { margin-bottom: 2px; }
-  .lt-board ul { grid-template-columns: repeat(3, 1fr); margin-top: 3px; }
-  .lt-board li { padding: 1px 7px; }
-  .lt-book { width: 100%; padding: 4px 14px 6px; }
-  .lt-book > div { columns: 2; column-gap: 28px; }
-  .lt-book h2 { margin-bottom: 0; }
-  .lt-book h3 { padding-top: 1px; }
-  .lt-book li { padding: 1px 0; line-height: 1.12; }
-  .lt-end { gap: 4px; padding: 4px; }
-  .lt-flip { padding: 2px 14px; font-size: 0.9rem; border-width: 2px; }
   .lt-pick { bottom: 6px; padding: 5px 10px 7px; gap: 4px; }
   .lt-pick-row { grid-template-columns: 5.6em repeat(4, minmax(0, 1fr)); }
   .lt-pick-head { grid-column: auto; flex-direction: column; align-items: flex-start; }
   .lt-choice { flex-direction: row; gap: 5px; padding: 3px; }
   .lt-choice span { font-size: 1.25rem; }
-  .lt-board table { border-spacing: 0 2px; }
-  .lt-board td { padding: 1px 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lt-storm.is-on .lt-swirl { animation: none; }

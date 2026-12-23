@@ -23,7 +23,8 @@ export function changeLines(course: Course, age: number, history: History, nameO
 export interface Chapter {
   icon: string;
   title: string;
-  lines: { icon: string; spot: string; who: string; text: string }[];
+  /** As in "Dave mowed the sapling" and ", so there was…". */
+  lines: { icon: string; who: string; spot: string; tale: string }[];
 }
 
 /** The history book: what happened to every spot, age by age, and whose fault it was. */
@@ -34,12 +35,8 @@ export function historyBook(course: Course, history: History, nameOf: (id: strin
     lines: course.spots.flatMap((spot, i) => {
       if (spot.age !== age) return [];
       const by = history[i];
-      const { mowed, left } = KINDS[spot.kind];
-      const what = by ? mowed : left;
-      return [{
-        icon: iconFor(course, i, LAST_AGE, history) ?? what.icon, spot: spot.name[0]!.toUpperCase() + spot.name.slice(1),
-        who: by ? nameOf(by) : 'Nobody', text: `mowed ${spot.kind === 'flowers' ? 'them' : 'it'}, ${what.tale}`,
-      }];
+      const { icon: became, tale } = KINDS[spot.kind][by ? 'mowed' : 'left'];
+      return [{ icon: iconFor(course, i, LAST_AGE, history) ?? became, who: by ? nameOf(by) : 'Nobody', spot: spot.name, tale }];
     }),
   }));
 }

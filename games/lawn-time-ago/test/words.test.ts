@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { COURSES } from '../src/courses.ts';
 import { cuesFor, driftCues } from '../src/cues.ts';
 import { noHistory } from '../src/history.ts';
 import type { State } from '../src/shared.ts';
 import { DRIFT_BIG, DRIFT_SMALL } from '../src/tuning.ts';
-import { bannerText, changeLines, gotchaText, ordinal, ouchText, winnerText } from '../src/words.ts';
+import { awardLines, bannerText, changeLines, gotchaText, historyBook, ordinal, ouchText, winnerText } from '../src/words.ts';
 import { course, racing } from './help.ts';
 
 const { spots } = course;
@@ -22,7 +23,7 @@ test('the storm says who did what', () => {
   const later = changeLines(course, 1, history, nameOf);
   assert.equal(later.filter((l) => /wider/.test(l.text)).length, 1);
   assert.ok(later.some((l) => /dragon/.test(l.text)));
-  for (let age = 0; age < 4; age++) assert.ok(changeLines(course, age, noHistory(course), nameOf).length <= 6, 'too much to read in 3 seconds');
+  for (const each of COURSES) for (let age = 0; age < 4; age++) assert.ok(changeLines(each, age, noHistory(each), nameOf).length <= 6, 'too much to read in 3 seconds');
 });
 
 test('the big words', () => {
@@ -79,4 +80,27 @@ test('noises for what just happened to you', () => {
   assert.deepEqual(driftCues(slide(DRIFT_SMALL - 0.1), slide(DRIFT_SMALL)), ['charged']);
   assert.deepEqual(driftCues(slide(DRIFT_BIG), slide(DRIFT_BIG + 0.1)), []);
   assert.deepEqual(driftCues(slide(DRIFT_BIG), slide(0, 0, 1)), ['boost']);
+});
+
+test('the history book has every spot, in its age, and who’s to blame', () => {
+  for (const each of COURSES) {
+    const history = noHistory(each);
+    history[each.sapling] = 'd';
+    const book = historyBook(each, history, nameOf);
+    assert.deepEqual(book.map((c) => c.title), ['Dinosaurs', 'Castles', 'Wild West', 'Today']);
+    assert.equal(book.flatMap((c) => c.lines).length, each.spots.length);
+    const [first] = book[0]!.lines;
+    assert.deepEqual([first!.icon, `${first!.who} mowed ${first!.spot}${first!.tale}`], ['✂️', `Dave mowed ${each.spots[0]!.name} and saved the shortcut`]);
+    assert.ok(book.flatMap((c) => c.lines).slice(1).every((l) => l.who === 'Nobody' && l.icon !== '✂️' && l.tale));
+    // By the end the weed wears a crown, and the nest is a chicken farm.
+    assert.ok(book[0]!.lines.some((l) => l.icon === '👑') && book[0]!.lines.some((l) => l.icon === '🐔'));
+  }
+});
+
+test('the awards say who got them and why', () => {
+  const lines = awardLines([{ kind: 'history', ids: ['d'], n: 3 }, { kind: 'pond', ids: ['a', 'd'], n: 1 }], nameOf);
+  assert.deepEqual(lines, [
+    { icon: '📜', name: 'Ruined History', who: 'Dave', why: 'mowed 3 spots' },
+    { icon: '🦆', name: 'Pond Inspector', who: 'Anna and Dave', why: 'fell in once' },
+  ]);
 });

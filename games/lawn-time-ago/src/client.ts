@@ -73,7 +73,7 @@ const OUTFIT_KEY = 'lawn-time-ago.outfit';
 /** While you're picking, the camera's this far round toward your front, in radians, and this far away. */
 const PICK_VIEW = { round: 2.55, back: 6.6, high: 3 };
 /** At least this wide and high, the points and the history book fit side by side. */
-const ROOMY = { wide: 1000, high: 500 };
+const ROOMY = { wide: 1000, high: 540 };
 
 interface Pose { x: number; z: number; yaw: number; speed: number }
 
@@ -931,8 +931,7 @@ export const game: ClientGame<State, Action> = {
         list.append(...lines.map((l) => {
           const line = document.createElement('li');
           const words = document.createElement('span');
-          const who = Object.assign(document.createElement('i'), { textContent: l.who });
-          words.append(Object.assign(document.createElement('b'), { textContent: l.spot }), ' ', who, ` ${l.text}`);
+          words.append(Object.assign(document.createElement('i'), { textContent: l.who }), ' mowed ', Object.assign(document.createElement('b'), { textContent: l.spot }), l.tale);
           line.append(Object.assign(document.createElement('span'), { textContent: l.icon }), words);
           return line;
         }));

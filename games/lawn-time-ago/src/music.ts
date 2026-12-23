@@ -7,8 +7,10 @@ import { AGES } from './history.ts';
  * simple waves a moment ahead of when it's heard.
  */
 
-/** How loud it is. It sits under the mower. */
-const VOLUME = 0.3;
+/** How loud it is, beside the mower's engine. */
+const VOLUME = 0.4;
+/** The quieter bands are turned up to match the ones with big drums. */
+const LEVELS = [1, 1.8, 1.8, 1, 0.95];
 /** Half beats a minute, and how much quicker the last lap is. */
 export const PACE = 236;
 export const LAST_LAP = 1.24;
@@ -184,11 +186,12 @@ export function createMusic({ context, output }: GameAudio): Music {
       // Back from the background: don't play everything that was missed.
       if (nextAt < now) nextAt = now + 0.02;
       const gap = stepSeconds(age);
+      const level = LEVELS[age]!;
       for (; nextAt < now + 0.15; nextAt += gap) {
         for (const part of stepAt(step, age)) {
           const at = nextAt + (part.at ?? 0) * gap;
-          if ('drum' in part) beat(part, at);
-          else pitched(part.wave, hertz(part.half + (part.from ?? 0)), hertz(part.half), 0.07, at, part.lasts * gap, part.loud, soften);
+          if ('drum' in part) beat({ ...part, loud: part.loud * level }, at);
+          else pitched(part.wave, hertz(part.half + (part.from ?? 0)), hertz(part.half), 0.07, at, part.lasts * gap, part.loud * level, soften);
         }
         step++;
       }

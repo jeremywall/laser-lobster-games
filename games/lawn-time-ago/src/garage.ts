@@ -2,7 +2,7 @@
 
 export const MOWERS = [
   { id: 'ride-on', icon: '🚜', name: 'Ride-on' },
-  { id: 'push', icon: '🛹', name: 'Push mower' },
+  { id: 'push', icon: '🏃', name: 'Push mower' },
   { id: 'robot', icon: '🤖', name: 'Robot' },
   { id: 'goat', icon: '🐐', name: 'Goat on wheels' },
 ] as const;

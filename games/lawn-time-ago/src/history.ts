@@ -18,35 +18,35 @@ export const AGES = [
 ] as const;
 export const LAST_AGE = AGES.length - 1;
 
-/** `text` is for the storm. `tale` finishes "Dave mowed it," or "Nobody mowed it," in the history book at the end. */
+/** `text` is for the storm. `tale` finishes "Dave mowed the sapling" or "Nobody mowed the sapling" in the history book at the end. */
 interface Outcome { icon: string; text: string; tale: string }
 
 /** What each kind of spot becomes, for the icon over it and the words during the storm. */
 export const KINDS: Record<Kind, { icon: string; mowed: Outcome; left: Outcome }> = {
   sapling: {
     icon: '🌱',
-    mowed: { icon: '✂️', text: 'the shortcut stays open', tale: 'and saved the shortcut' },
-    left: { icon: '🌳', text: 'a giant tree blocks the shortcut', tale: 'so a giant tree blocked the shortcut' },
+    mowed: { icon: '✂️', text: 'the shortcut stays open', tale: ' and saved the shortcut' },
+    left: { icon: '🌳', text: 'a giant tree blocks the shortcut', tale: ', so a giant tree blocked the shortcut' },
   },
   flowers: {
     icon: '🌼',
-    mowed: { icon: '✂️', text: 'it’s plain grass now', tale: 'so there was no boost strip' },
-    left: { icon: '⚡', text: 'they’re a boost strip now', tale: 'so everyone got a boost strip' },
+    mowed: { icon: '✂️', text: 'it’s plain grass now', tale: ', so there was no boost strip' },
+    left: { icon: '⚡', text: 'they’re a boost strip now', tale: ', so everyone got a boost strip' },
   },
   hedge: {
     icon: '🌿',
-    mowed: { icon: '✂️', text: 'there’s a gap to drive through', tale: 'and left a gap for everyone' },
-    left: { icon: '🧱', text: 'it’s a great big wall now', tale: 'so it grew into a great big wall' },
+    mowed: { icon: '✂️', text: 'there’s a gap to drive through', tale: ' and left a gap for everyone' },
+    left: { icon: '🧱', text: 'it’s a great big wall now', tale: ', so it grew into a great big wall' },
   },
   nest: {
     icon: '🥚',
-    mowed: { icon: '✂️', text: 'nothing will wander out of it', tale: 'so nothing ever hatched' },
-    left: { icon: '🦕', text: 'there’s a herd crossing the track', tale: 'so we got a herd, a dragon and a chicken farm' },
+    mowed: { icon: '✂️', text: 'nothing will wander out of it', tale: ', so nothing ever hatched' },
+    left: { icon: '🦕', text: 'there’s a herd crossing the track', tale: ', so we got a herd, a dragon and a chicken farm' },
   },
   weed: {
     icon: '☘️',
-    mowed: { icon: '✂️', text: 'that’s the end of it', tale: 'before it got any ideas' },
-    left: { icon: '👾', text: 'it’s bigger, and it’s looking at you', tale: 'so now it’s in charge' },
+    mowed: { icon: '✂️', text: 'that’s the end of it', tale: ' before it got any ideas' },
+    left: { icon: '👾', text: 'it’s bigger, and it’s looking at you', tale: ', so now it’s in charge' },
   },
 };
 
