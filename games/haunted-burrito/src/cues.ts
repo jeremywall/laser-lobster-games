@@ -1,0 +1,48 @@
+import type { State } from './shared.ts';
+
+/** Something worth making a noise about. */
+export type Cue =
+  | 'tick' | 'go' | 'creak' | 'chomp' | 'turn' | 'grab' | 'slip' | 'pop' | 'popMe' | 'out' | 'pull' | 'shake' | 'giggle' | 'nudged' | 'hop'
+  | 'pick' | 'point' | 'roundOver' | 'win' | 'finish';
+
+/** Everyone with the best score, if anyone's scored. */
+export function winners(state: Pick<State, 'players'>): string[] {
+  if (state.players.length === 1) return [state.players[0]!.id];
+  const best = Math.max(0, ...state.players.map((p) => p.score));
+  return best > 0 ? state.players.filter((p) => p.score === best).map((p) => p.id) : [];
+}
+
+/** Compares two updates and works out what just happened. Your own hop comes from the browser itself. */
+export function cuesFor(before: State, after: State, me: string): Cue[] {
+  const cues = new Set<Cue>();
+  const second = Math.ceil(after.clock);
+  if ((after.phase === 'ready' || after.phase === 'pick') && second <= 3 && second >= 1 && (before.phase !== after.phase || Math.ceil(before.clock) !== second)) cues.add('tick');
+  if (after.phase !== before.phase) {
+    if (after.phase === 'play') cues.add('go');
+    if (after.phase === 'scores') cues.add('roundOver');
+    if (after.phase === 'done') cues.add(winners(after).includes(me) ? 'win' : 'finish');
+  }
+  if (after.round !== before.round) return [...cues]; // Everything else was reset.
+
+  if (after.bite && !before.bite) cues.add('creak');
+  if (after.bites > before.bites) cues.add('chomp');
+  if (after.turning !== null && before.turning === null) cues.add('turn');
+
+  for (const p of after.players) {
+    const was = before.players.find((o) => o.id === p.id);
+    if (!was) continue;
+    const mine = p.id === me;
+    if (p.mode === 'ghost' && was.mode !== 'ghost') cues.add(mine ? 'popMe' : 'pop');
+    if (p.mode === 'hang' && was.mode !== 'hang') cues.add('out');
+    if (p.pulls > was.pulls) cues.add('pull');
+    if (p.shakes > was.shakes) cues.add('shake');
+    if (p.nudged > was.nudged) cues.add(mine ? 'nudged' : 'giggle');
+    if (mine && p.slips > was.slips) cues.add('slip');
+    if (mine && ((p.stuck && !was.stuck) || (p.holds && !was.holds))) cues.add('grab');
+    if (mine && p.haunted > was.haunted) cues.add('point');
+    if (!mine && p.hops > was.hops) cues.add('hop');
+  }
+  // Someone being haunted giggles along with whoever did it.
+  if (cues.has('nudged')) cues.add('giggle');
+  return [...cues];
+}
