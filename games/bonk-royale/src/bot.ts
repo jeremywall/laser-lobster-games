@@ -1,4 +1,5 @@
 import { BOT_DANCE_KO, BOT_DANCE_SAFE, BOT_DANCE_SECONDS, BOT_DANCE_WIN, DANCES } from './dances.ts';
+import { BUBBLE_GUN, BUBBLE_SPEED } from './bubble.ts';
 import { ammoSpec, isUsable, loadsLeft, nextWeapon, total } from './ammo.ts';
 import { canSee, groundAt, HALF, isInside, nearestFree, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
@@ -84,7 +85,7 @@ export const LOW_LOADS = 2;
 /** ...and goes this far for an ammo box or another gun. */
 const AMMO_REACH = 90;
 /** It doesn't waste ammo on anyone further away than this. A gun that isn't here can hit whoever it can see. */
-const SAVE_AMMO: Partial<Record<WeaponId, number>> = { smg: 50, shotgun: 24 };
+const SAVE_AMMO: Partial<Record<WeaponId, number>> = { smg: 50, shotgun: 24, bubble: 28 };
 /** Nor when its aim is further off than this many units to the side of them, on top of the gun's own spread. */
 const AIM_CLOSE = 1.2;
 /** Resting between bursts, it reloads a gun with under this share of a full load, if they're at least this far away. */
@@ -92,6 +93,14 @@ const REST_RELOAD = 0.4;
 const RELOAD_ROOM = 12;
 /** It only shoots at things that can wait (the pigeon, a tentacle) while it has more full loads than this, to keep some for people. */
 const KEEP_LOADS = 1;
+/** It gets out its bubble gun (see bubble.ts) for someone this far away, if a bubble can catch them. */
+export const BUBBLE_MIDDLE: [number, number] = [8, 26];
+/** It likes to stand this far away while it blows bubbles. */
+const BUBBLE_STAND = 15;
+/** Bubbles are slow, so it aims this share of the way ahead of someone running, to where they'll be when it gets there. */
+const BUBBLE_LEAD = 0.75;
+/** The chance that it pops the bubble someone's floating up in. It makes up its mind once for each. */
+export const BUBBLE_POP_CHANCE = 0.15;
 /** Passing an ammo box, it picks it up unless it has this many. */
 const ENOUGH = 5;
 /** On its way to its first gun, it only stops to fight someone this close. */
@@ -200,13 +209,16 @@ const SLIDE_CHANCE = 0.025;
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** Which guns it likes at each distance, best first. */
+/** Which guns it likes at each distance, best first. The bubble gun has its own rules, in `gunFor`. */
 function favorites(distance: number): WeaponId[] {
   if (distance < 14) return ['flame', 'shotgun', 'smg', 'rpg'];
   if (distance < 22) return ['shotgun', 'smg', 'rpg', 'flame'];
   if (distance < 45) return ['smg', 'rpg', 'sniper', 'shotgun'];
   return ['sniper', 'rpg', 'smg'];
 }
+
+/** Whether someone (or an alien) is floating up in a bubble. */
+const isCaught = (p: object): p is { id: string | number; caught: { at: number } } => 'caught' in p && p.caught !== null;
 
 export class Bot {
   readonly id: string;
@@ -250,6 +262,8 @@ export class Bot {
   private skipBoxes = new Set<number>();
   /** Standing at that box with nothing to run from or fight, so it holds Use. */
   private atBox = false;
+  /** The last bubble it made up its mind about popping: who's in it and since when, and whether it will. */
+  private popping = { key: '', yes: false };
   /** Why it's in a hurry this tick, if it is; and the last reason, and whether it chose to sprint for it. */
   private rush: Rush | null = null;
   private lastRush: Rush | null = null;
@@ -287,6 +301,14 @@ export class Bot {
       return;
     }
 
+    // Caught in a bubble, there's nothing to do but look about until it pops.
+    if (me.caught) {
+      this.danceUntil = 0;
+      this.atBox = false;
+      match.input(this.id, [0, 0], [me.yaw + Math.sin(this.now * 3 + this.wobble) * 0.15, -0.3], false, 0, match.madeAt);
+      return;
+    }
+
     // Sometimes it dances after knocking someone out, if nobody else is close.
     if (me.kills > this.kills) {
       this.kills = me.kills;
@@ -316,8 +338,9 @@ export class Bot {
       const { wobbleStart, wobbleBest } = BOT_SKILLS[this.skill];
       const error = wobbleBest + (wobbleStart - wobbleBest) * Math.exp(-watched / 1.5);
       const t = this.now * 2.3 + this.wobble;
-      const dx = target.x - me.x;
-      const dz = target.z - me.z;
+      const [leadX, leadZ] = me.weapon === BUBBLE_GUN ? this.lead(me, target) : [0, 0];
+      const dx = target.x + leadX - me.x;
+      const dz = target.z + leadZ - me.z;
       const chest = target === match.pigeon ? PIGEON_HEIGHT * 0.45 : match.aliens.includes(target as Alien) ? 0.8
         : match.gnomes.includes(target as Gnome) ? GNOME_HEIGHT * 0.5 : 'tx' in target ? 3 : 1.1 * SIZE_SCALE[(target as Fighter).size];
       const dy = target.y + chest - (me.y + EYE * SIZE_SCALE[me.size]);
@@ -327,6 +350,7 @@ export class Bot {
       ];
       fire = me.weapon === MALLET ? this.wantsToSwing(match, me, target, watched)
         : this.wantsToShoot(match, watched) && this.couldHit(match, me, target, aim, [Math.atan2(dx, dz), Math.atan2(dy, Math.hypot(dx, dz))]);
+      if (fire && isCaught(target) && !this.willPop(target)) fire = false;
       if (!fire && this.now < this.restUntil && far(target, me) > RELOAD_ROOM) this.topUp(match, me, REST_RELOAD);
     }
     const move = this.steer(match, me, aim[0]);
@@ -410,23 +434,47 @@ export class Bot {
     if (spec && me.ammo[me.weapon]![0] < spec.clip * share) match.reload(this.id);
   }
 
-  /** Whether it has a gun it can use: with limited ammo, one with anything left in it. */
+  /**
+   * Whether it has a gun it can knock people out with: with limited ammo, one with anything left in
+   * it. A bubble gun on its own isn't enough, so it keeps looking for another.
+   */
   private isArmed(match: Match, me: Fighter): boolean {
-    return match.limited ? nextWeapon(me.owned, me.ammo) !== MALLET : hasGun(me.owned);
+    const owned = me.owned & ~(1 << BUBBLE_GUN);
+    return match.limited ? nextWeapon(owned, me.ammo) !== MALLET : hasGun(owned);
+  }
+
+  /** How far ahead of someone running to aim a bubble, from how far they've come over the last few ticks. */
+  private lead(me: Fighter, target: Point): [number, number] {
+    const past = 'past' in target ? target.past as [number, number, number][] : [];
+    const back = Math.min(4, past.length - 1);
+    if (back <= 0) return [0, 0];
+    const [x, , z] = past[past.length - 1 - back]!;
+    const share = (far(target, me) / BUBBLE_SPEED) * BUBBLE_LEAD / (back * DT);
+    return [(target.x - x) * share, (target.z - z) * share];
+  }
+
+  /** Whether it'll pop the bubble someone's in, rather than wait for it to drop them: only now and then. */
+  private willPop(target: { id: string | number; caught: { at: number } | null }): boolean {
+    const key = `${target.id}@${target.caught!.at}`;
+    if (this.popping.key !== key) this.popping = { key, yes: this.random() < BUBBLE_POP_CHANCE };
+    return this.popping.yes;
   }
 
   /**
    * The best gun it has for someone this far away: with limited ammo, one that's loaded and
-   * reaches them if it can, else one it could reload. Undefined with nothing to shoot.
+   * reaches them if it can, else one it could reload. Undefined with nothing to shoot. At middle
+   * range it's the bubble gun, if it's loaded and a bubble would catch them (`bubbles`).
    */
-  private gunFor(match: Match, me: Fighter, distance: number): number | undefined {
+  private gunFor(match: Match, me: Fighter, distance: number, bubbles: boolean): number | undefined {
+    if (bubbles && hasWeapon(me.owned, BUBBLE_GUN) && distance >= BUBBLE_MIDDLE[0] && distance <= BUBBLE_MIDDLE[1]
+      && (!match.limited || me.ammo[BUBBLE_GUN]![0] > 0)) return BUBBLE_GUN;
     const guns = favorites(distance).map((w) => WEAPONS.indexOf(w)).filter((i) => hasWeapon(me.owned, i));
     if (!match.limited) return guns[0];
     const usable = guns.filter((i) => isUsable(me.owned, me.ammo, i));
     const reaches = (i: number) => distance <= (SAVE_AMMO[WEAPONS[i]!] ?? Infinity);
     const loaded = (i: number) => !ammoSpec(i) || me.ammo[i]![0] > 0;
     // Everything it has may be out of its list for this distance (a shotgun, far off), so there's nextWeapon.
-    const any = nextWeapon(me.owned, me.ammo);
+    const any = nextWeapon(me.owned & ~(1 << BUBBLE_GUN), me.ammo);
     return usable.find((i) => loaded(i) && reaches(i)) ?? usable.find(reaches) ?? usable[0] ?? (any === MALLET ? undefined : any);
   }
 
@@ -502,7 +550,9 @@ export class Bot {
     // Or a kraken's tentacle it can see, to make it pull back under.
     const tentacle = match.kraken?.tentacles.find((t) => spare && isUp(t) && far(t, me) < SIGHT * 0.6
       && partsOf(t).length > 0 && canSee(arena, me.x, me.y + EYE, me.z, t.x, 3, t.z)) ?? null;
-    const seen = [...people, ...aliens, ...gnomes].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare ?? tentacle;
+    // Someone in a bubble can wait, while there's anyone else about.
+    const seen = [...people, ...aliens, ...gnomes]
+      .sort((a, b) => Number(isCaught(a)) - Number(isCaught(b)) || far(a, me) - far(b, me))[0] ?? scare ?? tentacle;
     if (seen !== this.target) {
       this.seenSince = this.now;
       this.reaction = this.between(...BOT_SKILLS[this.skill].reaction);
@@ -512,7 +562,8 @@ export class Bot {
     if (seen) {
       // Up close the mallet comes out, for anyone (or anything) it can reach.
       const close = far(seen, me) < MALLET_CLOSE && Math.abs(seen.y - me.y) < MALLET_LEVEL && seen !== pigeon && seen !== tentacle;
-      const gun = this.gunFor(match, me, far(seen, me));
+      const catchable = 'bubbleSafe' in seen && !seen.caught && match.now >= seen.bubbleSafe && !('mode' in seen && seen.mode !== 1);
+      const gun = this.gunFor(match, me, far(seen, me), catchable);
       const choice = close || gun === undefined ? MALLET : gun;
       if (choice !== me.weapon) match.pickWeapon(this.id, choice);
     } else {
@@ -772,7 +823,7 @@ export class Bot {
         if (isLow(match.gravity()) && !me.gliding && isGrounded(arena, me, true)) match.jump(this.id);
       }
       const spec = SPECS[WEAPONS[me.weapon]!];
-      const ideal = Math.min(spec.range * 0.6, 30);
+      const ideal = me.weapon === BUBBLE_GUN ? BUBBLE_STAND : Math.min(spec.range * 0.6, 30);
       const distance = far(target, me);
       if (distance > ideal + 5) heading = facing + this.strafe * 0.6;
       if (melee) {

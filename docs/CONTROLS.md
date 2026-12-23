@@ -136,7 +136,7 @@ The one difference is the Quality setting, which only Bonk Royale has.
 | Jump, and jump off the giant pigeon at the start | Space | ✕ (A) | Jump button |
 | Sprint | Hold Left Shift, or double-tap W or ↑ and keep holding it | L3 (click left stick); stays on until you stop moving, fire, aim or the bar runs out | Touch: push the joystick right out to the edge of its circle. Mouse: — |
 | Slide (while sprinting; again to cancel) | C | R3 (click right stick) or ○ (B) | Touch: Slide button (shows while you sprint). Mouse: — |
-| Pick a weapon (1 is the mallet) | 1–5 | — | Tap or click a weapon slot |
+| Pick a weapon (1 is the mallet) | 1–6 | — | Tap or click a weapon slot |
 | Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
 | Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box | Touch: tap your ammo, by the Fire button. Mouse: — |
 | Use: open the loot box you're next to | G (hold) | □ (X) (hold) | Touch: Open button (hold; shows while you're next to one). Mouse: — |

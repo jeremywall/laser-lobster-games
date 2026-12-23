@@ -38,9 +38,9 @@ export function usableNear(at: { x: number; y: number; z: number }, things: read
   return best;
 }
 
-/** Whether someone has their hands free to use things: standing in the fight, and not shooting, dancing or being washed along. */
-export function canUse(p: { alive: boolean; gliding: boolean; firing: boolean; dance: number; washed: number }): boolean {
-  return p.alive && !p.gliding && !p.firing && !p.dance && p.washed === 0;
+/** Whether someone has their hands free to use things: standing in the fight, and not shooting, dancing, being washed along or caught in a bubble. */
+export function canUse(p: { alive: boolean; gliding: boolean; firing: boolean; dance: number; washed: number; caught?: unknown }): boolean {
+  return p.alive && !p.gliding && !p.firing && !p.dance && p.washed === 0 && !p.caught;
 }
 
 /** What someone's using, as states send it: [index into USE_KINDS, which one, how far along, 0 to 1]. */

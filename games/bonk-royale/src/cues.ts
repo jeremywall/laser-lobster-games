@@ -1,3 +1,4 @@
+import { BUBBLE_GUN, BUBBLE_RADIUS } from './bubble.ts';
 import { DANCE_EARSHOT } from './dances.ts';
 import { DISCO_WARN } from './disco.ts';
 import { LOW_GRAVITY_LASTS } from './gravity.ts';
@@ -23,7 +24,8 @@ export type Cue =
   | 'dance'
   | 'footstep' | 'winded' | 'slide'
   | 'bonk' | 'whoosh'
-  | 'ammo' | 'dry' | 'unbox';
+  | 'ammo' | 'dry' | 'unbox'
+  | 'farBloop' | 'caught' | 'burst' | 'fizzle';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -31,6 +33,8 @@ const EARSHOT = 70;
 export const CHICKEN_EARSHOT = 30;
 /** A mallet swinging at nothing is only a whoosh, so it's only heard close by. */
 export const WHOOSH_EARSHOT = 20;
+/** A bubble popping on nothing much is quiet too. */
+const FIZZLE_EARSHOT = 30;
 /** Alien lasers are quieter, so they're only heard closer. */
 const LASER_EARSHOT = 45;
 /** The pirate ship's cannons carry across the water: heard this far from the ship. */
@@ -135,7 +139,7 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
-  if (old.gliding && !mine.gliding) cues.add('land');
+  if (old.gliding && !mine.gliding && !mine.caught) cues.add('land');
   // A mallet landing is a squeaky bonk, instead of the tick of a shot that hit, and one that misses
   // is a whoosh. Your own whoosh plays the moment you swing, so only others' are here.
   const bonked = new Set(after.bonks.map(([by]) => by));
@@ -159,7 +163,20 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
     if (mine.hp > old.hp + step || mine.shield > old.shield + step || mine.armor > old.armor) cues.add('gear');
   }
   for (const [x, , z] of after.booms) cues.add(near(x, z) ? 'boom' : 'farBoom');
-  if (after.shots.some(([by, , x, , z]) => by !== me && near(x, z))) cues.add('farShot');
+  for (const [by, weapon, x, , z] of after.shots) if (by !== me && near(x, z)) cues.add(weapon === BUBBLE_GUN ? 'farBloop' : 'farShot');
+  // Bubbles: catching you, someone you fired at, or anyone near, and popping, loudly with someone in it.
+  const spotOf = (id: string) => {
+    const alien = after.aliens.find((a) => `alien:${a[0]}` === id);
+    return alien ? { x: alien[1], z: alien[3] } : find(after, id);
+  };
+  if (after.catches.some(([by, on]) => {
+    const at = spotOf(on);
+    return by === me || on === me || (!!at && near(at.x, at.z));
+  })) cues.add('caught');
+  for (const [x, , z, size] of after.bursts) {
+    const loud = size > BUBBLE_RADIUS + 0.01;
+    if (loud ? near(x, z) : Math.hypot(x - mine.x, z - mine.z) < FIZZLE_EARSHOT) cues.add(loud ? 'burst' : 'fizzle');
+  }
   const fired = new Set(before.lasers.map(([id]) => id));
   if (after.lasers.some(([id, x, , z]) => !fired.has(id) && Math.hypot(x - mine.x, z - mine.z) < LASER_EARSHOT)) cues.add('laser');
   if (after.pops.some(([by, x, , z]) => by === me || near(x, z))) cues.add('splat');

@@ -1,5 +1,6 @@
 import { canSee, floorAt, isInside, nearestFree } from './arena.ts';
 import type { Arena } from './arena.ts';
+import type { Caught, Falling } from './bubble.ts';
 import { findWay, isGrounded, JUMP, stepWalk } from './physics.ts';
 import type { Body } from './physics.ts';
 import { TICK_MS } from './shared.ts';
@@ -63,7 +64,7 @@ export const LASER_LASTS = 2.2;
 
 /** What a knocked-out alien leaves behind, and how likely each is. Weapons are picked at random. */
 const ALIEN_DROPS: [PickupKind | 'weapon', number][] = [['health', 0.3], ['shield', 0.3], ['armor', 0.2], ['weapon', 0.2]];
-const DROP_WEAPONS: PickupKind[] = ['shotgun', 'sniper', 'rpg'];
+const DROP_WEAPONS: PickupKind[] = ['shotgun', 'sniper', 'rpg', 'bubble'];
 
 const DT = TICK_MS / 1000;
 
@@ -106,6 +107,11 @@ export interface Alien extends Body {
   circle: number;
   /** Where they were on recent ticks, newest last, for checking shots back in time. */
   past: [number, number, number][];
+  /** In a bubble, falling out of one, and until when no other can catch it (see bubble.ts). */
+  caught: Caught | null;
+  falling: Falling | null;
+  bubbleSafe: number;
+  burstAt: number;
 }
 
 export interface Laser { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -222,6 +228,7 @@ export function beamDown(ufo: Ufo, id: number, random: () => number): Alien {
     id, ufo: ufo.id, x: ufo.spot.x + Math.sin(a) * out, y: ufo.y - 3, z: ufo.spot.z + Math.cos(a) * out, vy: 0,
     hp: ALIEN_HP, yaw: a, mode: 0, target: null, seenSince: 0, reaction: 1, nextShot: 0, nextThought: 0,
     heading: null, circle: random() < 0.5 ? -1 : 1, past: [],
+    caught: null, falling: null, bubbleSafe: 0, burstAt: -Infinity,
   };
 }
 

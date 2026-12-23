@@ -18,7 +18,7 @@ export interface ReloadPose {
   tip: number;
   roll: number;
   move: Spot;
-  /** How far the loose bit (the SMG's magazine, a shell, a round or a rocket) is from where it goes in, or null while there isn't one. */
+  /** How far the loose bit (the SMG's magazine, a shell, a round, a rocket or a bottle of bubble soap) is from where it goes in, or null while there isn't one. */
   load: Spot | null;
   /** How far back the SMG's and sniper's bolt or the shotgun's pump is pulled, 0 to 1. */
   slide: number;
@@ -55,9 +55,9 @@ function feed(t: number, from: number, to: number, count: number, start: Spot): 
 }
 
 /** Where the free hand holds each gun between shots: the same as `fore` in models.ts. */
-const FORE = { smg: [0, -0.1, 0.32], shotgun: [0, -0.03, 0.32], sniper: [0, -0.06, 0.34], rpg: [0, -0.08, 0.32] } satisfies Record<string, Spot>;
+const FORE = { smg: [0, -0.1, 0.32], shotgun: [0, -0.03, 0.32], sniper: [0, -0.06, 0.34], rpg: [0, -0.08, 0.32], bubble: [0, -0.07, 0.3] } satisfies Record<string, Spot>;
 /** Where each gun's loose bit goes in. */
-export const LOAD_AT = { smg: [0, -0.1, 0.17], shotgun: [0, -0.03, 0.08], sniper: [0.045, 0.07, 0.05], rpg: [0, 0.12, 0.78] } satisfies Record<string, Spot>;
+export const LOAD_AT = { smg: [0, -0.1, 0.17], shotgun: [0, -0.03, 0.08], sniper: [0.045, 0.07, 0.05], rpg: [0, 0.12, 0.78], bubble: [0, 0.14, 0.02] } satisfies Record<string, Spot>;
 /** How many shells and rounds go in, whatever was in there already. */
 const SHELLS = 4;
 const ROUNDS = 4;
@@ -120,6 +120,21 @@ export function reloadPose(weapon: WeaponId, t: number): ReloadPose | null {
       [0, FORE.rpg], [0.14, add(nose, from)], [0.42, add(nose, [0, 0, 0.32])], [0.5, add(nose, [0, 0, 0.32])], [0.74, nose],
       [0.78, [0.04, 0.12, 1.08]], [0.81, [0.04, 0.12, 1]], [0.87, [0.04, 0.05, 1.04]], [1, FORE.rpg],
     ]);
+  } else if (weapon === 'bubble') {
+    // The empty soap bottle is plucked off the top, and a full one is plugged in, neck down, to glug away.
+    pose.turn = 0.35 * up;
+    pose.tip = 0.12 * up;
+    pose.roll = 0.3 * up + 0.05 * Math.sin((t - 0.62) * 60) * pulse(t, 0.62, 0.74, 0.88);
+    const lifted: Spot = [0.1, 0.3, -0.06];
+    const fresh: Spot = [0.32, -0.42, -0.02];
+    pose.load = t >= 0.27 && t < 0.35 ? null
+      : t < 0.27 ? track(t, [[0.1, [0, 0, 0]], [0.27, lifted]])
+        : track(t, [[0.35, fresh], [0.5, [0.05, 0.24, 0]], [0.6, [0, 0, 0]]]);
+    const neck = add(LOAD_AT.bubble, [0.05, 0.06, 0]);
+    pose.hand = track(t, [
+      [0, FORE.bubble], [0.1, neck], [0.27, add(neck, lifted)], [0.35, add(neck, fresh)], [0.5, add(neck, [0.05, 0.24, 0])],
+      [0.6, neck], [0.86, neck], [1, FORE.bubble],
+    ]);
   } else {
     return null;
   }
@@ -147,7 +162,7 @@ export function reachArm(a: Spot, b: Spot): { middle: Spot; tip: number; turn: n
 }
 
 /** The noises a reload makes. sounds.ts plays them. */
-export type ReloadSound = 'out' | 'in' | 'rack' | 'shell' | 'pump' | 'open' | 'round' | 'close' | 'heave' | 'scrape' | 'thump';
+export type ReloadSound = 'out' | 'in' | 'rack' | 'shell' | 'pump' | 'open' | 'round' | 'close' | 'heave' | 'scrape' | 'thump' | 'cork' | 'plug' | 'glug';
 const evenly = (from: number, to: number, count: number, sound: ReloadSound): [number, ReloadSound][] =>
   Array.from({ length: count }, (_, i) => [from + ((i + 0.75) / count) * (to - from), sound]);
 
@@ -157,6 +172,7 @@ export const RELOAD_SOUNDS: Partial<Record<WeaponId, readonly [number, ReloadSou
   shotgun: [...evenly(0.12, 0.76, SHELLS, 'shell'), [0.86, 'pump'], [0.93, 'pump']],
   sniper: [[0.12, 'open'], ...evenly(0.26, 0.72, ROUNDS, 'round'), [0.82, 'close']],
   rpg: [[0.18, 'heave'], [0.55, 'scrape'], [0.8, 'thump']],
+  bubble: [[0.13, 'cork'], [0.6, 'plug'], ...evenly(0.62, 0.9, 3, 'glug')],
 };
 /** Someone else reloading is heard from this close. */
 export const RELOAD_EARSHOT = 18;

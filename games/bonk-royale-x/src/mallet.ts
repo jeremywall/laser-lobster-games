@@ -17,7 +17,7 @@ export const MALLET_WIDE = 0.6;
 export const MALLET_TALL = 0.8;
 /**
  * How hard a hit knocks someone back, away from you, and up. It dies away like every other knock
- * back: about MALLET_SHOVE / SQUATCH_SHOVE_FADE (6) units in all. There's no fall damage, ever.
+ * back: about MALLET_SHOVE / SQUATCH_SHOVE_FADE (6) units in all. The landing never hurts.
  */
 export const MALLET_SHOVE = 30;
 export const MALLET_SHOVE_UP = 7;

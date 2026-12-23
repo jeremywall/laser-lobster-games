@@ -11,7 +11,7 @@ import {
   gustAt, PIGEON_ARRIVE, PIGEON_GUST, PIGEON_GUST_REACH, PIGEON_HEIGHT, PIGEON_HP, PIGEON_LEAVE, PIGEON_LOOT, PIGEON_STAYS,
   PIGEON_WINDOW, pigeonMoment,
 } from '../src/pigeon.ts';
-import { MAX_HP } from '../src/shared.ts';
+import { MAX_HP, WEAPONS } from '../src/shared.ts';
 import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
@@ -227,7 +227,7 @@ test('rockets and flames scare it too', () => {
   put(match, 1, -150, -150);
   g.nextFlap = Infinity;
   const a = match.players[0]!;
-  a.owned = 0b111111;
+  a.owned = 0b1111111;
   fillGuns([a]);
   a.weapon = 4;
   match.input('a', [0, 0], aimAt(match, 'a'), true, 0, 0);
@@ -236,7 +236,7 @@ test('rockets and flames scare it too', () => {
   const after = g.hp;
   // Up on its roof, with the flamethrower.
   put(match, 0, g.x - forward[0] * 8, g.z - forward[1] * 8, BUILDING.h);
-  a.weapon = 5;
+  a.weapon = WEAPONS.indexOf('flame');
   match.input('a', [0, 0], aimAt(match, 'a'), true, 0, 0);
   run(match, 0.5);
   assert.ok(g.hp < after, 'flames');

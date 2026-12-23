@@ -25,6 +25,11 @@ const PICKUP_COUNT = 160;
 export const SMG_COUNT = 50;
 /** How many ammo boxes there are, with limited ammo (see ammo.ts). */
 export const AMMO_COUNT = 45;
+/**
+ * How many bubble guns there are (see bubble.ts): a bit rarer than the shotgun, which there are
+ * about 28 of.
+ */
+export const BUBBLE_GUN_COUNT = 20;
 /** How many loot boxes there are (see loot.ts), how far apart they keep, and how much open ground each has around it. */
 export const LOOT_COUNT = 12;
 const LOOT_SPREAD = 55;
@@ -283,10 +288,10 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
     return true;
   };
   /** A spot anywhere on the map. */
-  const anywhere = (margin: number) => {
+  const anywhere = (margin: number, roll = random) => {
     for (;;) {
-      const x = between(-HALF, HALF);
-      const z = between(-HALF, HALF);
+      const x = -HALF + roll() * 2 * HALF;
+      const z = -HALF + roll() * 2 * HALF;
       if (isInside(a, x, z, margin)) return { x, z };
     }
   };
@@ -365,10 +370,10 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
   // Garden gnomes come after that, for the same reason. They aren't solid, so they move nothing.
   if (kind === 'suburbs') placeGnomes(a, random);
 
-  // And the SMGs come after that, then the ammo boxes last of all, so a map without them is the same otherwise.
-  const more = (kind: PickupKind, count: number) => {
+  // And the SMGs come after that, then the bubble guns, and the ammo boxes last of all, so a map without them is the same otherwise.
+  const more = (kind: PickupKind, count: number, random: () => number) => {
     for (let i = 0, placed = 0; i < 8000 && placed < count; i++) {
-      const { x, z } = anywhere(6);
+      const { x, z } = anywhere(6, random);
       if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD)) continue;
       if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
       if (a.loot.some((b) => Math.hypot(b.x - x, b.z - z) < LOOT_ROOM + 1.5)) continue;
@@ -376,10 +381,12 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
       placed++;
     }
   };
-  more('smg', SMG_COUNT);
+  more('smg', SMG_COUNT, random);
   // Loot boxes have their own random numbers, so they're in the same places with or without ammo boxes.
   placeLoot(a, seeded(seed ^ 0x3c6ef372));
-  if (ammoBoxes) more('ammo', AMMO_COUNT);
+  // And so do the bubble guns.
+  more('bubble', BUBBLE_GUN_COUNT, seeded(seed ^ 0x1f83d9ab));
+  if (ammoBoxes) more('ammo', AMMO_COUNT, random);
   return a;
 }
 

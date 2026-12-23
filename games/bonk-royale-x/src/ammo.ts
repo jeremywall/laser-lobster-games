@@ -32,6 +32,7 @@ export const AMMO: Partial<Record<WeaponId, AmmoSpec>> = {
   shotgun: { clip: 6, spare: 12, reload: 2.2, box: 6 },
   sniper: { clip: 4, spare: 8, reload: 2, box: 4 },
   rpg: { clip: 1, spare: 3, reload: 2.5, box: 1 },
+  bubble: { clip: 3, spare: 6, reload: 2, box: 3 },
 };
 /** Once a gun has nothing left at all, it's this long after its last shot before you switch to something else. */
 export const SWITCH_AFTER = 0.3;
@@ -62,11 +63,19 @@ export function isUsable(owned: number, ammo: readonly Rounds[], weapon: number)
 export const gunsCarried = (owned: number) => WEAPONS.flatMap((_, i) => (hasWeapon(owned, i) && ammoSpec(i) ? [i] : []));
 
 /**
+ * Every gun, worst first. The later one is in WEAPONS the better, except the bubble gun: it can
+ * hardly knock anyone out on its own, so any other gun beats it.
+ */
+export const GUNS_RANKED: readonly number[] = [
+  WEAPONS.indexOf('bubble'), ...WEAPONS.flatMap((w, i) => (i === MALLET || w === 'bubble' ? [] : [i])),
+];
+
+/**
  * What to switch to when a gun runs out: the best gun that's ready to fire, else the best that
- * only needs reloading, else the mallet. The later a gun is in WEAPONS, the better.
+ * only needs reloading, else the mallet.
  */
 export function nextWeapon(owned: number, ammo: readonly Rounds[]): number {
-  const guns = WEAPONS.map((_, i) => i).filter((i) => i !== MALLET && isUsable(owned, ammo, i));
+  const guns = GUNS_RANKED.filter((i) => isUsable(owned, ammo, i));
   return guns.findLast((i) => !ammoSpec(i) || ammo[i]![0] > 0) ?? guns.at(-1) ?? MALLET;
 }
 

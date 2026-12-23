@@ -1,6 +1,6 @@
 import {
   Color3, Constants, CreateBoxVertexData, CreateCapsuleVertexData, CreateCylinderVertexData, CreateIcoSphereVertexData,
-  CreateSphereVertexData, DynamicTexture, Material, MaterialPluginBase, Matrix, Mesh, PBRMaterial, Quaternion, Texture, TransformNode, Vector3,
+  CreateSphereVertexData, CreateTorusVertexData, DynamicTexture, Material, MaterialPluginBase, Matrix, Mesh, PBRMaterial, Quaternion, Texture, TransformNode, Vector3,
   VertexData,
 } from '@babylonjs/core';
 import { AbstractMesh as AbstractMeshClass } from '@babylonjs/core';
@@ -264,6 +264,8 @@ export const shapes = {
     radius, height: length + radius * 2, tessellation: sides, subdivisions: 1, capSubdivisions: 6,
   })),
   ico: (radius: number, subdivisions: number, flat = true) => Geo.from(CreateIcoSphereVertexData({ radius, subdivisions, flat })),
+  /** A ring as thick as `tube` round y, `radius` from its middle to the middle of the tube. */
+  torus: (radius: number, tube: number, sides = 24) => Geo.from(CreateTorusVertexData({ diameter: radius * 2, thickness: tube * 2, tessellation: sides })),
   /** A flat ring lying on the ground, facing up. Its texture runs round it in u and outwards in v. */
   ring: (inner: number, outer: number, around = 32, rings = 1) => {
     const g = new Geo([], [], [], []);

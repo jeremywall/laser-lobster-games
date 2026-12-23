@@ -1,8 +1,12 @@
 import { DANCE_STOP_MOVE, isDance } from './dances.ts';
 import { buildArena, canSee, floorAt, groundAt, MAP_KINDS, nearestFree, pushOut, rayHit } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
-import { ammoSpec, freshRounds, gunsCarried, isUsable, nextWeapon, noRounds, SWITCH_AFTER, total } from './ammo.ts';
+import { ammoSpec, freshRounds, gunsCarried, GUNS_RANKED, isUsable, nextWeapon, noRounds, SWITCH_AFTER, total } from './ammo.ts';
 import type { AmmoMode, AmmoSpec, Rounds } from './ammo.ts';
+import {
+  BUBBLE_GUN, BUBBLE_RADIUS, BUBBLE_SPEED, bubbleAt, CATCH_AGAIN, CATCH_RADIUS, fallDamage, floatAt, lastsFor, middleOf,
+} from './bubble.ts';
+import type { Bubble, Caught, Falling } from './bubble.ts';
 import {
   ALIEN_GUN, ALIEN_HEIGHT, alienDrop, alienGroups, arrive, BEAM_EVERY, beamDown, LASER_DAMAGE, LASER_LASTS, LASER_SPEED, moveAlien,
   moveUfo, ufoCount, ufoMoment,
@@ -184,6 +188,12 @@ export interface Fighter extends Body, Flight {
   using: { kind: UseKind; id: number; since: number } | null;
   /** They finished using something, or were stopped, and must let go before Use does anything more. */
   useSpent: boolean;
+  /** In a bubble, or falling out of one (see bubble.ts), or null. */
+  caught: Caught | null;
+  falling: Falling | null;
+  /** No bubble can catch them again until then, and when one last popped round them. */
+  bubbleSafe: number;
+  burstAt: number;
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -286,6 +296,8 @@ export class Match {
   /** Which of the map's loot boxes have been opened (see loot.ts). */
   lootOpened: number[] = [];
   rockets: Rocket[] = [];
+  /** Bubbles in the air (see bubble.ts). */
+  bubbles: Bubble[] = [];
   /** The surprise UFOs, while they're here, and the aliens and laser bolts they brought. */
   ufos: Ufo[] = [];
   aliens: Alien[] = [];
@@ -375,6 +387,9 @@ export class Match {
   private bonks: [string, string, number, number, number][] = [];
   private booms: [number, number, number, string][] = [];
   private outs: [string, string, number][] = [];
+  /** Who a bubble caught this tick, and the bubbles that popped. */
+  private catches: [string, string][] = [];
+  private bursts: [number, number, number, number][] = [];
   private pops: [string, number, number, number][] = [];
   private swipes: string[] = [];
   private bounces: [string, number][] = [];
@@ -431,6 +446,7 @@ export class Match {
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
       wantUse: false, using: null, useSpent: false, riding: false, seat, leaveFrom: 0, dropping: true,
+      caught: null, falling: null, bubbleSafe: 0, burstAt: -Infinity,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -508,7 +524,7 @@ export class Match {
       p.dance = 0;
       return;
     }
-    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || (this.phase !== 'play' && this.phase !== 'done')) return;
+    if (!isDance(dance) || !p.alive || p.gliding || p.washed !== 0 || p.slide.on || p.caught || (this.phase !== 'play' && this.phase !== 'done')) return;
     p.dance = dance;
     // Dancing puts the gun away, so it stops a reload.
     p.reloadAt = 0;
@@ -536,7 +552,7 @@ export class Match {
   reload(id: string): void {
     const p = this.find(id);
     const spec = p && this.specOf(p);
-    if (!spec || !p.alive || p.dance || p.reloadAt > 0 || this.phase !== 'play') return;
+    if (!spec || !p.alive || p.dance || p.caught || p.reloadAt > 0 || this.phase !== 'play') return;
     const [loaded, spare] = p.ammo[p.weapon]!;
     if (loaded < spec.clip && spare > 0) p.reloadAt = this.now + spec.reload;
   }
@@ -578,6 +594,8 @@ export class Match {
     this.bonks = [];
     this.booms = [];
     this.outs = [];
+    this.catches = [];
+    this.bursts = [];
     this.pops = [];
     this.swipes = [];
     this.bounces = [];
@@ -632,6 +650,7 @@ export class Match {
         this.loadUp(p);
       }
       this.moveRockets();
+      this.moveBubbles();
       this.moveDrops();
       this.moveLasers();
       this.hurtOutsideZone();
@@ -784,6 +803,8 @@ export class Match {
         const { x, y, z } = seatAt(this.ride!, t, p.seat);
         Object.assign(p, { x, y, z, vy: 0 });
       }
+    } else if (p.alive && p.caught) {
+      this.floatUp(p);
     } else if (p.alive) {
       const listening = p.inputUntil > this.now;
       // Washed along by the tsunami, or tumbling where it dumped you, you can't walk or jump.
@@ -829,6 +850,7 @@ export class Match {
         if (pad < 0) pad = hit;
       }
       if (!p.gliding) p.dropping = false;
+      if (p.falling) this.fallOut(p, pad >= 0 || isGrounded(arena, p, true));
       if (pad >= CAP_HIT) {
         this.boings.push([p.id, pad - CAP_HIT]);
         p.tally.pads++;
@@ -889,7 +911,7 @@ export class Match {
    */
   private loadUp(p: Fighter): void {
     const spec = this.specOf(p);
-    if (!spec || !p.alive) return;
+    if (!spec || !p.alive || p.caught) return;
     const rounds = p.ammo[p.weapon]!;
     if (p.reloadAt > 0) {
       if (this.now < p.reloadAt - 1e-6) return;
@@ -906,8 +928,8 @@ export class Match {
 
   private shoot(p: Fighter): void {
     const rounds = this.specOf(p) && p.ammo[p.weapon]!;
-    // No shooting while dancing or reloading, or with nothing loaded.
-    if (!p.alive || !p.firing || p.dance || (rounds && (p.reloadAt > 0 || rounds[0] <= 0))) {
+    // No shooting while dancing, reloading or in a bubble, or with nothing loaded.
+    if (!p.alive || !p.firing || p.dance || p.caught || (rounds && (p.reloadAt > 0 || rounds[0] <= 0))) {
       p.nextShot = Math.max(p.nextShot, this.now);
       return;
     }
@@ -945,8 +967,13 @@ export class Match {
     };
     for (const other of this.players) {
       if (other === p || !other.alive) continue;
-      const scale = SIZE_SCALE[other.size];
-      if (!lands(other.id, this.whereWas(other, p.rewind), this.heightWas(other, p.rewind), HIT_RADIUS * scale)) continue;
+      const { at, height, radius } = this.shapeOf(other, p.rewind);
+      if (!lands(other.id, at, height, radius)) continue;
+      // Someone in a bubble only has it popped: they don't go flying.
+      if (other.caught) {
+        this.burst(other);
+        continue;
+      }
       // Away from whoever swung, and up.
       const far = Math.hypot(other.x - p.x, other.z - p.z);
       const [ax, az] = far > 0.01 ? [(other.x - p.x) / far, (other.z - p.z) / far] : [Math.sin(p.yaw), Math.cos(p.yaw)];
@@ -955,8 +982,12 @@ export class Match {
       this.hurt(other, damage, p.id, MALLET);
     }
     // And everything else that guns work on.
+    const landsOnAlien = (a: Alien) => {
+      const { at, height, radius } = this.alienShape(a, p.rewind);
+      return lands(`alien:${a.id}`, at, height, radius);
+    };
     for (const a of [...this.aliens]) {
-      if (a.mode !== 2 && lands(`alien:${a.id}`, this.whereWas(a, p.rewind), ALIEN_HEIGHT, HIT_RADIUS)) this.hurtAlien(a, damage, p.id);
+      if (a.mode !== 2 && landsOnAlien(a)) this.hurtAlien(a, damage, p.id);
     }
     for (const g of [...this.gnomes]) {
       if (g.mode !== 2 && lands(`gnome:${g.id}`, this.whereWas(g, p.rewind), GNOME_HEIGHT, GNOME_HIT_RADIUS)) this.hurtGnome(g, damage, p.id);
@@ -987,6 +1018,15 @@ export class Match {
         id: this.nextId++, owner: p.id, x: eye[0] + dx * 0.8, y: eye[1] + dy * 0.8, z: eye[2] + dz * 0.8,
         vx: dx * ROCKET_SPEED, vy: dy * ROCKET_SPEED, vz: dz * ROCKET_SPEED, until: this.now + reach / ROCKET_SPEED,
       });
+      this.shots.push([p.id, p.weapon, ...eye.map(round) as [number, number, number], ...eye.map(round) as [number, number, number]]);
+      return;
+    }
+
+    if (weapon === 'bubble') {
+      // Blown out just in front of them, or against whatever's right in front of them.
+      const out = Math.max(0, rayHit(arena, eye[0], eye[1], eye[2], dx, dy, dz, 0.9) - 0.1);
+      const from: [number, number, number] = [eye[0] + dx * out, eye[1] + dy * out, eye[2] + dz * out];
+      this.bubbles.push({ id: this.nextId++, owner: p.id, x: from[0], y: from[1], z: from[2], from, dir: [dx, dy, dz], firedAt: this.now });
       this.shots.push([p.id, p.weapon, ...eye.map(round) as [number, number, number], ...eye.map(round) as [number, number, number]]);
       return;
     }
@@ -1085,9 +1125,9 @@ export class Match {
       let target: Fighter | Alien | Gnome | null = null;
       for (const other of this.players) {
         if (other === p || !other.alive) continue;
-        const at = this.whereWas(other, p.rewind);
-        // Someone sliding is low, so shots at standing height go over them.
-        const t = hitPerson(eye, [ax, ay, az], at, this.heightWas(other, p.rewind), HIT_RADIUS * SIZE_SCALE[other.size]);
+        // Someone sliding is low, so shots at standing height go over them. Someone in a bubble is as big as it is.
+        const { at, height, radius } = this.shapeOf(other, p.rewind);
+        const t = hitPerson(eye, [ax, ay, az], at, height, radius);
         if (t !== null && t < reach) {
           reach = t;
           target = other;
@@ -1095,7 +1135,8 @@ export class Match {
       }
       for (const alien of this.aliens) {
         if (alien.mode === 2) continue;
-        const t = hitPerson(eye, [ax, ay, az], this.whereWas(alien, p.rewind), ALIEN_HEIGHT);
+        const { at, height, radius } = this.alienShape(alien, p.rewind);
+        const t = hitPerson(eye, [ax, ay, az], at, height, radius);
         if (t !== null && t < reach) {
           reach = t;
           target = alien;
@@ -1186,6 +1227,19 @@ export class Match {
     return (low ? SLIDE_HEIGHT : HEIGHT) * SIZE_SCALE[p.size];
   }
 
+  /** What shots can hit of a player, now or `ago` seconds back: them, or the whole bubble they're caught in. */
+  private shapeOf(p: Fighter, ago?: number): Shape {
+    const at = ago === undefined ? [p.x, p.y, p.z] as const : this.whereWas(p, ago);
+    const scale = SIZE_SCALE[p.size];
+    if (p.caught) return bubbleShape(at, middleOf(scale), CATCH_RADIUS * scale);
+    return { at, height: ago === undefined ? heightOf(p) : this.heightWas(p, ago), radius: HIT_RADIUS * scale };
+  }
+
+  private alienShape(a: Alien, ago?: number): Shape {
+    const at = ago === undefined ? [a.x, a.y, a.z] as const : this.whereWas(a, ago);
+    return a.caught ? bubbleShape(at, ALIEN_HEIGHT / 2, CATCH_RADIUS) : { at, height: ALIEN_HEIGHT, radius: HIT_RADIUS };
+  }
+
   /** Where someone was `ago` seconds back, from the last few ticks. */
   private whereWas(p: { x: number; y: number; z: number; past: [number, number, number][] }, ago: number): [number, number, number] {
     const back = Math.round(ago / DT);
@@ -1203,10 +1257,8 @@ export class Match {
         r.x += dx * wall;
         r.y += dy * wall;
         r.z += dz * wall;
-        const person = this.players.some((p) => p.alive && p.id !== r.owner
-          && Math.hypot(p.x - r.x, p.z - r.z) < HIT_RADIUS * SIZE_SCALE[p.size] + 0.2 && r.y > p.y - 0.2 && r.y < p.y + heightOf(p) + 0.2)
-          || this.aliens.some((a) => a.mode !== 2
-            && Math.hypot(a.x - r.x, a.z - r.z) < HIT_RADIUS + 0.2 && r.y > a.y - 0.2 && r.y < a.y + ALIEN_HEIGHT + 0.2)
+        const person = this.players.some((p) => p.alive && p.id !== r.owner && isTouching(this.shapeOf(p), r, 0.2))
+          || this.aliens.some((a) => a.mode !== 2 && isTouching(this.alienShape(a), r, 0.2))
           || this.gnomes.some((g) => g.mode !== 2
             && Math.hypot(g.x - r.x, g.z - r.z) < GNOME_HIT_RADIUS + 0.2 && r.y > g.y - 0.2 && r.y < g.y + GNOME_HEIGHT + 0.2);
         const s = this.squatch;
@@ -1294,6 +1346,135 @@ export class Match {
     }
   }
 
+  // --- The bubble gun ---
+
+  /**
+   * Bubbles wobble along until they touch something. A person or an alien who can be caught is; on
+   * anything else, from a wall to the sasquatch, they just pop, and so they do in the end.
+   */
+  private moveBubbles(): void {
+    const arena = this.arena!;
+    const reach = SPECS.bubble.range / BUBBLE_SPEED;
+    this.bubbles = this.bubbles.filter((b) => {
+      const since = this.now - b.firedAt;
+      const [x, y, z] = bubbleAt(b, Math.min(since, reach));
+      const step = Math.hypot(x - b.x, y - b.y, z - b.z);
+      if (step > 1e-6) {
+        const [dx, dy, dz] = [(x - b.x) / step, (y - b.y) / step, (z - b.z) / step];
+        // In two goes, so it can't slip past anyone.
+        for (let i = 0; i < 2; i++) {
+          const wall = rayHit(arena, b.x, b.y, b.z, dx, dy, dz, step / 2);
+          b.x += dx * wall;
+          b.y += dy * wall;
+          b.z += dz * wall;
+          if (this.bubbleTouches(b) || wall < step / 2 - 1e-6) {
+            this.bursts.push([round(b.x), round(b.y), round(b.z), BUBBLE_RADIUS]);
+            return false;
+          }
+        }
+      }
+      if (since < reach) return true;
+      this.bursts.push([round(b.x), round(b.y), round(b.z), BUBBLE_RADIUS]);
+      return false;
+    });
+  }
+
+  /**
+   * Whether a bubble has touched something here that stops it. If it's someone it can catch, it
+   * does, and then it's round them instead. If they're in one already, that one pops too.
+   */
+  private bubbleTouches(b: Bubble): boolean {
+    const touches = (shape: Shape) => isTouching(shape, b, BUBBLE_RADIUS);
+    for (const p of this.players) {
+      if (!p.alive || p.id === b.owner || !touches(this.shapeOf(p))) continue;
+      if (p.caught) this.burst(p);
+      else if (this.now >= p.bubbleSafe - 1e-6) this.catchPlayer(p, b);
+      return true;
+    }
+    for (const a of this.aliens) {
+      if (a.mode === 2 || !touches(this.alienShape(a))) continue;
+      if (a.caught) this.burstAlien(a);
+      else if (a.mode === 1 && this.now >= a.bubbleSafe - 1e-6) {
+        a.falling = null;
+        a.vy = 0;
+        a.caught = { by: b.owner, at: this.now, from: a.y, lasts: lastsFor(this.arena!, a.x, a.y, a.z) };
+        this.catches.push([b.owner, `alien:${a.id}`]);
+      }
+      return true;
+    }
+    const still = (at: { x: number; y: number; z: number }, height: number, radius: number) => touches({ at: [at.x, at.y, at.z], height, radius });
+    const g = this.pigeon;
+    return this.gnomes.some((o) => o.mode !== 2 && still(o, GNOME_HEIGHT, GNOME_HIT_RADIUS))
+      || (!!this.squatch && still(this.squatch, SQUATCH_HEIGHT, SQUATCH_RADIUS))
+      || (!!g && isHittable(g) && still(g, PIGEON_HEIGHT, PIGEON_RADIUS))
+      || this.animals.some((o) => still(o, ANIMALS[o.kind].height, ANIMALS[o.kind].radius))
+      || (this.kraken?.tentacles.some((t) => partsOf(t).some((part) => still(part, part.height, KRAKEN_RADIUS))) ?? false);
+  }
+
+  /** A bubble catches someone: whatever they were doing stops, and up they go. */
+  private catchPlayer(p: Fighter, { owner }: Bubble): void {
+    p.caught = { by: owner, at: this.now, from: p.y, lasts: lastsFor(this.arena!, p.x, p.y, p.z, SIZE_SCALE[p.size]) };
+    Object.assign(p, { falling: null, vy: 0, shove: [0, 0], gliding: false, rising: false, dropping: false, washed: 0, dance: 0, reloadAt: 0, slide: newSlide() });
+    this.stopUsing(p);
+    this.catches.push([owner, p.id]);
+    const shooter = this.find(owner);
+    if (!shooter) return;
+    shooter.tally.bubbled++;
+    shooter.tally.longest = Math.max(shooter.tally.longest, Math.hypot(shooter.x - p.x, shooter.y - p.y, shooter.z - p.z));
+  }
+
+  /** Floating up in a bubble, until it's all the way up or touches something. */
+  private floatUp(p: Fighter): void {
+    const { at, from, lasts } = p.caught!;
+    const since = this.now - at;
+    p.y = from + floatAt(Math.min(since, lasts));
+    p.vy = 0;
+    p.shove = [0, 0];
+    if (since >= lasts - 1e-6) this.burst(p);
+    if (p.inputUntil <= this.now) p.firing = p.aiming = p.wantSprint = p.wantCrouch = p.wantUse = false;
+  }
+
+  /** The bubble round someone pops, and they start to fall. */
+  private burst(p: Fighter): void {
+    if (!p.caught) return;
+    const scale = SIZE_SCALE[p.size];
+    this.bursts.push([round(p.x), round(p.y + middleOf(scale)), round(p.z), round(CATCH_RADIUS * scale)]);
+    Object.assign(p, { falling: { by: p.caught.by, from: p.y }, caught: null, vy: 0, shove: [0, 0], bubbleSafe: this.now + CATCH_AGAIN, burstAt: this.now });
+  }
+
+  private burstAlien(a: Alien): void {
+    if (!a.caught) return;
+    this.bursts.push([round(a.x), round(a.y + ALIEN_HEIGHT / 2), round(a.z), CATCH_RADIUS]);
+    Object.assign(a, { falling: { by: a.caught.by, from: a.y }, caught: null, vy: 0, bubbleSafe: this.now + CATCH_AGAIN, burstAt: this.now });
+  }
+
+  /**
+   * Falling out of a bubble. Landing, on the ground or up on anything, hurts, and it's a hit from
+   * whoever fired. The tsunami breaks the fall, and nobody's hurt once the fight is over.
+   */
+  private fallOut(p: Fighter, landed: boolean): void {
+    const { by, from } = p.falling!;
+    if (this.phase === 'play' && p.washed === 0 && !landed) return;
+    p.falling = null;
+    if (this.phase === 'play' && p.washed === 0) this.hurt(p, fallDamage(from - p.y), by, BUBBLE_GUN);
+  }
+
+  /** Moves an alien that's in a bubble, or notices it landing from one. Returns whether it's still stuck in it. */
+  private floatAlien(a: Alien): boolean {
+    // Its saucer beaming it back up gets it out of anything.
+    if (a.mode === 2) a.caught = a.falling = null;
+    if (a.falling && isGrounded(this.arena!, a)) {
+      const { by, from } = a.falling;
+      a.falling = null;
+      this.hurtAlien(a, fallDamage(from - a.y), by);
+    }
+    if (!a.caught) return false;
+    const since = this.now - a.caught.at;
+    a.y = a.caught.from + floatAt(Math.min(since, a.caught.lasts));
+    if (since >= a.caught.lasts - 1e-6) this.burstAlien(a);
+    return true;
+  }
+
   /** Drops fall until they land, slowly in low gravity, and then stay put. */
   private moveDrops(): void {
     const arena = this.arena!;
@@ -1347,7 +1528,7 @@ export class Match {
         if (this.playTime >= m.backAt - 1e-6) m.backAt = 0;
         continue;
       }
-      const eater = this.players.find((p) => p.alive && !p.gliding && !p.rising
+      const eater = this.players.find((p) => p.alive && !p.gliding && !p.rising && !p.caught
         && Math.hypot(p.x - m.x, p.z - m.z) < EAT_REACH && Math.abs(p.y - m.y) < 1.5);
       if (!eater) continue;
       // A new roll every time, and the clock starts over.
@@ -1572,7 +1753,7 @@ export class Match {
     if (stage === 0) return;
     const front = frontAt(since);
     for (const p of this.players) {
-      if (!p.alive || p.gliding) continue;
+      if (!p.alive || p.gliding || p.caught) continue;
       if (p.washed !== 1 && isCaught(wave.side, front, p)) {
         p.washed = 1;
         this.washes.push(p.id);
@@ -1824,8 +2005,8 @@ export class Match {
       ufo.nextBeam = this.now + BEAM_EVERY;
     }
     const ufoOf = (a: Alien) => this.ufos.find((u) => u.id === a.ufo) ?? null;
-    for (const alien of this.aliens) {
-      const aim = moveAlien(arena, alien, this.players, ufoOf(alien), this.now, this.random);
+    for (const alien of [...this.aliens]) {
+      const aim = this.floatAlien(alien) ? null : moveAlien(arena, alien, this.players, ufoOf(alien), this.now, this.random);
       alien.past.push([alien.x, alien.y, alien.z]);
       if (alien.past.length > Math.ceil(MAX_REWIND / DT) + 2) alien.past.shift();
       if (!aim) continue;
@@ -1854,8 +2035,7 @@ export class Match {
         l.x += dx * wall;
         l.y += dy * wall;
         l.z += dz * wall;
-        const person = this.players.find((p) => p.alive
-          && Math.hypot(p.x - l.x, p.z - l.z) < HIT_RADIUS * SIZE_SCALE[p.size] + 0.15 && l.y > p.y - 0.1 && l.y < p.y + heightOf(p) + 0.1);
+        const person = this.players.find((p) => p.alive && isTouching(this.shapeOf(p), l, 0.15));
         if (person) {
           this.hurt(person, LASER_DAMAGE, 'alien', -1);
           return false;
@@ -1869,6 +2049,11 @@ export class Match {
   /** Aliens have no shield or armor. A knocked-out one pops and leaves a pickup behind. */
   private hurtAlien(a: Alien, amount: number, by: string): void {
     if (a.hp <= 0 || amount <= 0 || !this.aliens.includes(a)) return;
+    // A hit on the bubble it's in only pops that, however many pellets there were.
+    if (by !== 'zone') {
+      if (a.caught) this.burstAlien(a);
+      if (a.burstAt >= this.now - 1e-6) return;
+    }
     a.hp -= amount;
     if (by !== 'zone') {
       const key = `${by}>alien:${a.id}`;
@@ -1892,6 +2077,9 @@ export class Match {
    */
   private hurt(p: Fighter, amount: number, by: string, weapon: number, leaves = 0): void {
     if (!p.alive || amount <= 0) return;
+    // A hit on the bubble they're in only pops that, however many pellets there were.
+    if (p.caught) this.burst(p);
+    if (p.burstAt >= this.now - 1e-6) return;
     // A tiny shooter's shots are weaker, and giants take less from everything (see mushrooms.ts).
     const shooter = weapon >= 0 ? this.find(by) : undefined;
     amount *= SIZE_TAKES[p.size] * (shooter ? SIZE_DEALS[shooter.size] : 1);
@@ -1899,7 +2087,8 @@ export class Match {
     p.dance = 0;
     this.stopUsing(p);
     p.tally.taken += amount;
-    if (shooter && shooter !== p) shooter.tally.longest = Math.max(shooter.tally.longest, Math.hypot(shooter.x - p.x, shooter.y - p.y, shooter.z - p.z));
+    // A bubble's hit was noted when it caught them: by the time they land, anyone could be anywhere.
+    if (shooter && shooter !== p && weapon !== BUBBLE_GUN) shooter.tally.longest = Math.max(shooter.tally.longest, Math.hypot(shooter.x - p.x, shooter.y - p.y, shooter.z - p.z));
     const shield = Math.min(p.shield, amount);
     p.shield -= shield;
     let left = amount - shield;
@@ -1924,6 +2113,7 @@ export class Match {
     p.slide = newSlide();
     p.reloadAt = 0;
     p.using = null;
+    p.caught = p.falling = null;
     p.hp = 0;
     p.firing = false;
     p.place = this.players.filter((o) => o.alive).length + 1;
@@ -1937,7 +2127,7 @@ export class Match {
     this.outs.push([by, p.id, weapon]);
     // Leave something useful behind: their best gun, if they found one, and some health. Never the
     // mallet. With limited ammo it's the best one with any left, and it has what's left in it.
-    const guns = WEAPONS.map((_, i) => i).filter((i) => i !== MALLET && hasWeapon(p.owned, i));
+    const guns = GUNS_RANKED.filter((i) => hasWeapon(p.owned, i));
     const best = (this.limited ? guns.findLast((i) => isUsable(p.owned, p.ammo, i)) : undefined) ?? guns.at(-1) ?? -1;
     const leave: PickupKind[] = best >= 0 ? [WEAPONS[best] as PickupKind, 'health'] : ['health'];
     // Tossed out either side, so they float further in low gravity.
@@ -2078,7 +2268,7 @@ export class Match {
   private grabPickups(): void {
     const arena = this.arena!;
     for (const p of this.players) {
-      if (!p.alive || p.gliding) continue;
+      if (!p.alive || p.gliding || p.caught) continue;
       const near = (x: number, y: number, z: number) => Math.hypot(p.x - x, p.z - z) < PICKUP_REACH && Math.abs(p.y - y) < 2;
       arena.pickups.forEach((spot, i) => {
         if (this.pickupBackAt[i]! > this.now || !near(spot.x, spot.y, spot.z) || !this.take(p, spot.kind)) return;
@@ -2209,7 +2399,7 @@ export class Match {
         ammo: this.limited ? gunsCarried(p.owned).map((i) => [i, ...p.ammo[i]!]) : [],
         reload: p.reloadAt > 0 && this.phase === 'play' ? round(Math.max(0.01, p.reloadAt - this.now)) : 0,
         using: this.usingView(p),
-        firing: p.alive && p.firing && !p.dance && this.phase === 'play',
+        firing: p.alive && p.firing && !p.dance && !p.caught && this.phase === 'play',
         gliding: p.gliding,
         riding: p.riding,
         kills: p.kills,
@@ -2228,6 +2418,7 @@ export class Match {
         size: p.size,
         sizeLeft: p.size ? round(Math.max(0, p.sizeUntil - this.now)) : 0,
         rush: p.alive ? round(Math.max(0, p.rushUntil - this.now)) : 0,
+        caught: p.caught && [Math.round(this.madeAt - (this.now - p.caught.at) * 1000), round(p.caught.from), round(p.caught.lasts)],
       })),
       ride: this.rideView(),
       zone: this.arena && this.zone(),
@@ -2239,6 +2430,9 @@ export class Match {
         const speed = Math.hypot(r.vx, r.vy, r.vz) || 1;
         return [r.id, round(r.x), round(r.y), round(r.z), round(Math.atan2(r.vx, r.vz)), round(Math.asin(r.vy / speed))];
       }),
+      bubbles: this.bubbles.map((b) => [b.id, round(b.x), round(b.y), round(b.z)]),
+      catches: this.catches,
+      bursts: this.bursts,
       shots: this.shots,
       hits: [...this.hits.values()].map(([by, on, damage]) => [by, on, Math.round(damage)]),
       swings: this.swings,
@@ -2246,7 +2440,7 @@ export class Match {
       booms: this.booms,
       outs: this.outs,
       ufos: this.ufos.map((u) => [u.id, round(u.x), round(u.y), round(u.z), u.stage]),
-      aliens: this.aliens.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), Math.ceil(Math.max(0, a.hp)), a.mode]),
+      aliens: this.aliens.map((a) => [a.id, round(a.x), round(a.y), round(a.z), round(a.yaw), Math.ceil(Math.max(0, a.hp)), a.caught ? 3 : a.mode]),
       lasers: this.lasers.map((l) => [
         l.id, round(l.x), round(l.y), round(l.z), round(Math.atan2(l.vx, l.vz)), round(Math.asin(l.vy / LASER_SPEED)),
       ]),
@@ -2306,6 +2500,19 @@ export class Match {
     };
   }
 }
+
+/** Something shots can hit: a cylinder, standing at `at`. */
+interface Shape { at: readonly [number, number, number]; height: number; radius: number }
+
+/** A bubble round someone whose feet are at `at`. */
+const bubbleShape = ([x, y, z]: readonly [number, number, number], middle: number, radius: number): Shape => (
+  { at: [x, y + middle - radius, z], height: radius * 2, radius }
+);
+
+/** Whether something this wide, here, touches a shape. */
+const isTouching = ({ at, height, radius }: Shape, b: { x: number; y: number; z: number }, wide: number) => (
+  Math.hypot(at[0] - b.x, at[2] - b.z) < radius + wide && b.y > at[1] - wide && b.y < at[1] + height + wide
+);
 
 /** How tall a player is right now: about half height while sliding (see slide.ts), and scaled when tiny or giant (see mushrooms.ts). */
 export const heightOf = (p: { slide: Slide; size: Size }) => (p.slide.on ? SLIDE_HEIGHT : HEIGHT) * SIZE_SCALE[p.size];

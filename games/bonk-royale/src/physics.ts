@@ -113,7 +113,7 @@ export const capSpeed = (gravity: number) => CAP_LAUNCH * Math.sqrt(Math.min(1, 
 
 /**
  * A step of walking, plus the bounce pads and mushroom caps. Landing from a glide packs the
- * parachute away (no fall damage, ever), the parachute opens near the top of a bounce, and
+ * parachute away (landing never hurts here; only a fall out of a bubble does, in bubble.ts), the parachute opens near the top of a bounce, and
  * stepping onto a pad while `pads` is on throws you up. Walking into a cap, or falling onto one
  * (even under a parachute), throws you up off its top. `gravity` is a share of normal (see
  * gravity.ts). It's for people, so tree tops are a floor (see floorAt). Returns the pad that

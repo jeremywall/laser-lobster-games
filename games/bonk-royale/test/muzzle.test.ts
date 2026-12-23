@@ -23,7 +23,7 @@ test('each gun has its own muzzle, at the end of its own barrel', () => {
 });
 
 test('a reload starts and ends with the free hand where it holds each gun, and its loose bits back in place', () => {
-  for (const id of ['smg', 'shotgun', 'sniper', 'rpg'] as const) {
+  for (const id of ['smg', 'shotgun', 'sniper', 'rpg', 'bubble'] as const) {
     const gun = createGun(id);
     for (const t of [0, 1]) assert.ok(gun.fore.distanceTo(new THREE.Vector3(...reloadPose(id, t)!.hand)) < 1e-9, `${id} at ${t}`);
     /** Round everything that shows. A spare shell or round is hidden between reloads. */
