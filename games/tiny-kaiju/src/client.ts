@@ -264,6 +264,8 @@ export const game: ClientGame<State, Action> = {
       basement.paint(round);
       bits.clear();
       folk.start(round);
+      // Get everything ready to draw now, hidden things too, or the first crack makes the game stutter.
+      renderer.compile(scene, view.camera);
     }
 
     /** Brings our town up to date, and says what happened to it. */
@@ -340,17 +342,18 @@ export const game: ClientGame<State, Action> = {
       return latest?.phase === 'play' && self !== null && p?.status === 'in' && !p.down;
     };
 
-    /** A press a moment too early waits its turn. */
-    function useButtons(now: number) {
+    /** A press a moment too early waits its turn. However slow the last frame was, a press during it always counts. */
+    function useButtons(now: number, frameTook: number) {
       if (!canAct() || !self) return;
-      if (now - hopAsked <= EARLY_PRESS * 1000 && self.canHop(town)) {
+      const waits = EARLY_PRESS * 1000 + frameTook;
+      if (now - hopAsked <= waits && self.canHop(town)) {
         hopAsked = -Infinity;
         send({ hop: true });
         self.hop();
         sounds.play('hop');
         rings.add(self.body, 0.9);
       }
-      if (now - smashAsked <= EARLY_PRESS * 1000 && now >= smashReadyAt) {
+      if (now - smashAsked <= waits && now >= smashReadyAt) {
         smashAsked = -Infinity;
         smashReadyAt = now + SMASH_WAIT * 1000;
         send({ smash: playback(now) });
@@ -477,6 +480,8 @@ export const game: ClientGame<State, Action> = {
       if (eased === 0) {
         basement.lamp.castShadow = false;
         bits.fewer();
+        // Everything's drawn differently without shadows, so get it all ready at once.
+        renderer.compile(scene, view.camera);
       } else if (sharpness > 0.6) {
         sharpness = Math.max(0.6, sharpness * 0.75);
         renderer.setPixelRatio(sharpness);
@@ -505,7 +510,7 @@ export const game: ClientGame<State, Action> = {
       const steering = state.phase === 'play';
       const move: [number, number] = steering ? view.ground(controls.stick) : [0, 0];
       sendMove(move, now);
-      useButtons(now);
+      useButtons(now, elapsed * 1000);
       const isIn = me_.status === 'in';
       if (self && steering && isIn) {
         // Catch up in small steps, so a slow device still hits the same walls.
