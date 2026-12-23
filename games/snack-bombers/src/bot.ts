@@ -24,7 +24,7 @@ type Goal =
 /** Gives up on whatever it's after when it's taken this long. */
 const PATIENCE = { snack: 9, rob: 10, bump: 6, bomb: 7 } as const;
 /** How long between robberies and between bumps, and up to this much more. */
-const ROB_REST = [18, 22] as const;
+const ROB_REST = [28, 26] as const;
 const BUMP_REST = [9, 14] as const;
 /** How often it means to drop a small snack on somebody instead of taking it home. */
 const BOMBER = 0.3;
@@ -170,7 +170,7 @@ export class Bot {
     if (PEOPLE.some((p, i) => !match.isCross(i) && end.y < headOf(p) + 1 && flat(personAt(p, match.time), end) < reach)) return true;
     return match.gulls.some((o) => o !== g && o.peace <= 0 && o.safe <= 0 && o.tumble <= 0 && path.some((at, i) => {
       const then = soon(o, ((i + 1) * TICK_MS) / 1000);
-      return flat(then, at) < 1 && Math.abs(then.y - at.y) < 1;
+      return flat(then, at) < 1.6 && Math.abs(then.y - at.y) < 1.2;
     }));
   }
 
@@ -289,7 +289,7 @@ export class Bot {
   private imperfect(g: Gull, fly: Fly): Fly {
     if (g.tumble > 0 || g.sit >= 0) return fly;
     const wander = Math.sin(this.time * 1.9 + this.wobble) * 0.3 * (1 - this.skill);
-    return { ...fly, steer: clamp(fly.steer + wander, -1, 1), push: fly.push !== 0 ? fly.push : this.skill * 1.2 - 0.5 };
+    return { ...fly, steer: clamp(fly.steer + wander, -1, 1), push: fly.push !== 0 ? fly.push : this.skill * 1.5 - 0.8 };
   }
 
   /** Turns hard when the kid's aiming at it, if it notices. */

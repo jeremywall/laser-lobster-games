@@ -132,7 +132,7 @@ They use the same controls as everyone else. A bot looks for something to do eve
 
 - **Snacks:** it goes for what's worth the most for the time it takes, counting double points, and only what it can get home before the end. It's less keen if somebody's nearer, or granny's awake.
 - **Bombs:** it means to drop 3 in 10 of the smaller snacks on someone, and any it can't get home in time. It only lets go when it would hit. After 7 s without a chance it goes home instead.
-- **Robbing:** every 18 to 40 s at the most. **Bumping** somebody who's carrying something: every 9 to 23 s at the most.
+- **Robbing:** every 28 to 54 s at the most. **Bumping** somebody who's carrying something: every 9 to 23 s at the most.
 - **Guarding:** if somebody's in its nest and it's within 40, it goes and dives on them.
 - **Fun, not mean:** a gull who's been bumped, bombed or robbed by another gull is left alone by every bot for 9 s.
 - **Skill** goes from 0 to 1, spread evenly over the bots in a game. Better ones fly faster and straighter, look more often, and more of them turn away from the water.
@@ -262,5 +262,6 @@ and the camera and name tags are in `src/client.ts`.
 - **Not tried on a real phone or Chromebook,** only at phone sizes in a browser on a computer without a graphics card, which can't show the real frame rate.
 - **Shift five times** on Windows brings up its Sticky Keys question, which can be turned off there.
 - **Bombs against going home:** somebody good at bombing could do as well with fries as with trips home, since a splat is 1 point and quicker. Watch for it on beta. `SPLAT_POINTS`, the reach of each bomb and how long people stay cross (`CROSS_SECONDS`) are what to change.
+- **Bots:** in nine test games, skill made only a small difference to the scores, and most robberies worked, about one a round for each bot. `ROB_REST` in `src/bot.ts` changes how often they try.
 - **The kid can be behind you** when aiming at you. The note and the sound say so, but nothing points the way.
 - **Controllers** only work on secure pages (https or localhost), so not over plain http on home Wi-Fi.
