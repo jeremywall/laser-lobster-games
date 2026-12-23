@@ -9,6 +9,7 @@
  * - **Sprint** (see sprint.ts): hold Left Shift, or double-tap forward (W or ↑) and keep holding it.
  * - **Slide** (see slide.ts): press C while sprinting; it runs on once you let go, and a second press cancels it. Not Ctrl:
  *   with W held, Ctrl+W would close the tab.
+ * - **Use** (see use.ts): hold G, or □, next to something you can use. As a ghost they drop gifts instead.
  * - **Game controllers:** see gamepad.ts. They're read once a frame, in `poll`.
  */
 import { BUTTON, CROUCH_BUTTONS, isActive, newPresses, readPads } from './gamepad.ts';
@@ -17,7 +18,7 @@ import type { PadState } from './gamepad.ts';
 /**
  * A number picks that weapon slot (or, with the dance wheel open, that dance). `reload` reloads
  * your gun, with limited ammo (and drops a gift, as a ghost). `view` switches between 1st and 3rd
- * person, and `shoulder` swaps which shoulder the 3rd-person camera looks over (X). `gift` drops a ghost's gift. `emote` opens or closes the dance wheel (B). `up` and
+ * person, and `shoulder` swaps which shoulder the 3rd-person camera looks over (X). `gift` drops a ghost's gift (while you're in, holding the same key is Use). `emote` opens or closes the dance wheel (B). `up` and
  * `down` are a controller's d-pad: up opens the dance wheel, and with it open, the d-pad picks a
  * dance (see dances.ts). `sprint` is a controller's L3, which turns sprinting on (see sprint.ts). `quality` steps the Quality setting on to the next one (a controller's
  * Share button).
@@ -43,6 +44,8 @@ export interface Controls {
   readonly sinking: boolean;
   /** Holding crouch to slide (C, R3 or ○, not Shift, which sprints): a press while sprinting slides (see slide.ts). */
   readonly crouching: boolean;
+  /** Holding Use (G or □), which opens a loot box you're next to (see use.ts). */
+  readonly using: boolean;
   /**
    * Asking to sprint from the keyboard or a touch screen: holding Shift, holding forward after a
    * double-tap, or the touch joystick pushed out to the edge. A controller's L3 is a press instead.
@@ -68,6 +71,8 @@ const PRESSES: Record<string, Press> = {
 const FIRE_KEYS = new Set(['KeyF', 'Enter', 'NumpadEnter']);
 /** Crouch, which floats a ghost down. Shift also sprints, while you're still in. */
 const DOWN_KEYS = new Set(['KeyC', 'ShiftLeft', 'ShiftRight']);
+/** Held, it uses things. Pressed, it drops a ghost's gift. */
+const USE_KEY = 'KeyG';
 const SPRINT_KEYS = new Set(['ShiftLeft', 'ShiftRight']);
 const FORWARD_KEYS = new Set(['KeyW', 'ArrowUp']);
 /** Two presses of forward this close together, in milliseconds, sprint for as long as it's held. */
@@ -128,8 +133,8 @@ export function createControls(
       held.add(e.code);
     } else if (e.code in PRESSES) {
       e.preventDefault();
-      // Space is also held, to float a ghost up.
-      if (e.code === 'Space') held.add(e.code);
+      // Space is also held, to float a ghost up, and G to use things.
+      if (e.code === 'Space' || e.code === USE_KEY) held.add(e.code);
       if (!e.repeat) onPress(PRESSES[e.code]!);
     }
   }
@@ -291,6 +296,9 @@ export function createControls(
     },
     get crouching() {
       return held.has('KeyC') || CROUCH_BUTTONS.some((b) => padState.down.has(b));
+    },
+    get using() {
+      return held.has(USE_KEY) || padState.down.has(BUTTON.square);
     },
     get sinking() {
       return [...held].some((c) => DOWN_KEYS.has(c)) || padState.down.has(BUTTON.circle);

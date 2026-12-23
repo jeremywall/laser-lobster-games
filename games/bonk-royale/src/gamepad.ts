@@ -3,7 +3,8 @@
  *
  * - Left stick moves, right stick aims.
  * - R2 fires. L2 aims: the gun comes up, you walk slower and shoot steadier, and the sniper zooms.
- * - Cross jumps. Square reloads, with limited ammo (see ammo.ts). Triangle switches 1st and 3rd person.
+ * - Cross jumps. Square reloads, with limited ammo (see ammo.ts), but next to something you can use, holding it uses
+ *   that instead (see use.ts). Triangle switches 1st and 3rd person.
  * - Share (Create, or Back/View on an Xbox pad) steps the Quality setting: Auto, Low, Medium, High.
  * - L1 and R1 (or the d-pad's left and right) swap weapons.
  * - Clicking the left stick (L3) sprints, until you stop moving, fire, aim or the bar runs out (see sprint.ts).

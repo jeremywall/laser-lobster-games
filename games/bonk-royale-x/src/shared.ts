@@ -2,6 +2,7 @@
 
 import type { MapKind } from './arena.ts';
 import type { Award } from './awards.ts';
+import type { Using } from './use.ts';
 
 export const TICK_MS = 50;
 export const MAX_HP = 100;
@@ -54,10 +55,12 @@ export const BLAST_RADIUS = 5.5;
 
 /**
  * A 'gift' is the surprise a ghost drops (see ghost.ts): it always opens. Only ghosts leave them.
- * 'ammo' is a box with some ammo for every gun you carry (see ammo.ts), only with limited ammo.
+ * 'ammo' is a box with some ammo for every gun you carry (see ammo.ts), only with limited ammo, and
+ * 'bigammo' is a bigger one with more in it, only from loot boxes (see loot.ts).
  */
-export type PickupKind = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift' | 'ammo';
-export const PICKUPS: PickupKind[] = ['smg', 'shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift', 'ammo'];
+export type PickupKind = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift' | 'ammo' | 'bigammo';
+export const PICKUPS: PickupKind[] = ['smg', 'shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift', 'ammo', 'bigammo'];
+export const isAmmo = (kind: PickupKind) => kind === 'ammo' || kind === 'bigammo';
 /** How much a health, shield, or armor pickup gives. */
 export const BOOST = { health: 40, shield: 25, armor: 25 } as const;
 
@@ -111,6 +114,8 @@ export interface PlayerView {
   ammo: [number, number, number][];
   /** Seconds left of reloading the weapon they're holding, or 0 when they aren't. */
   reload: number;
+  /** What they're holding Use on, and how far along it is (see use.ts), or null. */
+  using: Using | null;
   firing: boolean;
   /** Still floating down at the start. */
   gliding: boolean;
@@ -183,7 +188,11 @@ export interface State {
   zone: Zone | null;
   /** Which of the map's pickup spots are empty right now. */
   gone: number[];
-  /** Things knocked-out players left behind: [id, index into PICKUPS, x, y, z]. */
+  /** Which of the map's loot boxes have been opened (see loot.ts). They stay open. */
+  lootOpened: number[];
+  /** Loot boxes that burst open this tick: [who opened it, which one]. */
+  unboxed: [string, number][];
+  /** Things knocked-out players left behind, and things from loot boxes: [id, index into PICKUPS, x, y, z]. */
   drops: [number, number, number, number, number][];
   /** [id, x, y, z, yaw, pitch] */
   rockets: [number, number, number, number, number, number][];
@@ -362,9 +371,10 @@ export type Action =
    * `aiming` is holding the gun up (L2): slower walking, steadier shots.
    * `sprint` is asking to sprint: the server decides whether they are (see sprint.ts).
    * `crouch` is holding crouch, which slides while sprinting (see slide.ts).
+   * `use` is holding Use: the server decides whether there's anything to use (see use.ts).
    */
   | {
-    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; sprint?: boolean; crouch?: boolean; n: number; view: number;
+    move: [number, number]; aim: [number, number]; fire: boolean; aiming?: boolean; sprint?: boolean; crouch?: boolean; use?: boolean; n: number; view: number;
     /** As a ghost: -1 floats down, 1 floats up. */
     rise?: number;
   }

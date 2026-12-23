@@ -25,6 +25,10 @@ const PICKUP_COUNT = 160;
 export const SMG_COUNT = 50;
 /** How many ammo boxes there are, with limited ammo (see ammo.ts). */
 export const AMMO_COUNT = 45;
+/** How many loot boxes there are (see loot.ts), how far apart they keep, and how much open ground each has around it. */
+export const LOOT_COUNT = 12;
+const LOOT_SPREAD = 55;
+const LOOT_ROOM = 2;
 /** Pickups keep at least this far apart. */
 const PICKUP_SPREAD = 9;
 /** Change these to tune the bounce pads: how many each map tries for, and how far apart they keep. */
@@ -119,6 +123,8 @@ export interface Tree { x: number; z: number; y: number; size: number; kind: 'pi
 /** Flat ground markings, drawn but not solid. */
 export interface Strip { x0: number; x1: number; z0: number; z1: number; look: 'road' | 'sidewalk' | 'lawn' | 'sand' | 'path' }
 export interface PickupSpot { x: number; z: number; y: number; kind: PickupKind }
+/** A loot box standing on the ground, turned by `yaw`. It isn't solid. */
+export interface LootBox { x: number; z: number; y: number; yaw: number }
 /** A bounce pad, flat on the ground at `y` (0 if left out). */
 export interface Pad { x: number; z: number; y?: number }
 /** A round hill: `h` high in the middle, easing smoothly down to nothing `r` from it. */
@@ -135,6 +141,7 @@ export interface Arena {
   trees: Tree[];
   strips: Strip[];
   pickups: PickupSpot[];
+  loot: LootBox[];
   pads: Pad[];
   /** The Suburbs' garden gnomes. Other maps have none. */
   gnomes: Ornament[];
@@ -242,7 +249,7 @@ export function isFree(a: Arena, x: number, z: number, radius: number): boolean 
 export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena {
   const hills = buildHills(kind, seed);
   const a: Arena = {
-    kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], pads: [], gnomes: [], hills, peak: 0,
+    kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], loot: [], pads: [], gnomes: [], hills, peak: 0,
   };
   a.peak = peakOf(a);
   /** The lowest and highest ground under a rectangle: its corners and middle. */
@@ -364,11 +371,14 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
       const { x, z } = anywhere(6);
       if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD)) continue;
       if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
+      if (a.loot.some((b) => Math.hypot(b.x - x, b.z - z) < LOOT_ROOM + 1.5)) continue;
       a.pickups.push({ x, z, y: groundAt(a, x, z), kind });
       placed++;
     }
   };
   more('smg', SMG_COUNT);
+  // Loot boxes have their own random numbers, so they're in the same places with or without ammo boxes.
+  placeLoot(a, seeded(seed ^ 0x3c6ef372));
   if (ammoBoxes) more('ammo', AMMO_COUNT);
   return a;
 }
@@ -376,6 +386,21 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
 /** The bounce pad someone standing here is on, or -1. */
 export function padAt(a: Arena, x: number, z: number, y: number): number {
   return a.pads.findIndex((p) => y <= (p.y ?? 0) + 0.3 && Math.hypot(p.x - x, p.z - z) < PAD_RADIUS);
+}
+
+/** Puts loot boxes in the open, spread out over the whole map, on ground that's flat enough to stand on. */
+function placeLoot(a: Arena, random: () => number) {
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const near = (list: readonly { x: number; z: number }[], x: number, z: number, gap: number) => list.some((o) => Math.hypot(o.x - x, o.z - z) < gap);
+  for (let i = 0; i < 20000 && a.loot.length < LOOT_COUNT; i++) {
+    const x = between(-HALF, HALF);
+    const z = between(-HALF, HALF);
+    if (!isInside(a, x, z, 12) || !isClear(a, x - 1, x + 1, z - 1, z + 1, LOOT_ROOM)) continue;
+    if (near(a.loot, x, z, LOOT_SPREAD) || near(a.pickups, x, z, 3) || near(a.pads, x, z, PAD_RADIUS + 4) || near(a.gnomes, x, z, 2)) continue;
+    const heights = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dz]) => groundAt(a, x + dx!, z + dz!));
+    if (Math.max(...heights) - Math.min(...heights) > 0.4) continue;
+    a.loot.push({ x, z, y: groundAt(a, x, z), yaw: between(0, Math.PI * 2) });
+  }
 }
 
 type Place = (x: number, z: number, width: number, depth: number, h: number, look: Look, gap?: number) => boolean;

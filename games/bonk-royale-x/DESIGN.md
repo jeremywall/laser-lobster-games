@@ -269,6 +269,10 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   usually about 18 units away (2 s on foot), and within 36 (4 s) 19 times in 20.
 - **Ammo boxes:** with limited ammo there are 45 more spots, each an ammo box (`AMMO_COUNT`),
   placed after everything else. A map with endless ammo is the same map without them.
+- **Loot boxes:** every map has 12 (`LOOT_COUNT`), from the map's seed but with their own random numbers, so
+  they're in the same places with limited or endless ammo. Each is in the open on flat enough ground, at least 12
+  units from the edge, 55 from the next box (`LOOT_SPREAD`), 2 from anything solid (`LOOT_ROOM`), and clear of
+  pickups, bounce pads and gnomes. See "Loot boxes" below.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
   come from the seed like everything else, placed after the rest of the map so adding them moved
   nothing. Each is in the open, at least 20 units from the edge, at least 50 from the next pad
@@ -698,6 +702,38 @@ for fun: they never help or hurt anyone.
 - **Leaving them:** you can't pick up health, shield or armor you're already full of, an ammo box
   with no gun, or, with endless ammo, a weapon you already have. A ghost's gift is the exception: it always opens.
 - **Coming back:** a pickup returns to its spot 30 s after someone takes it.
+
+### Loot boxes
+
+There are 12 on every map: chunky teal toy crates with googly eyes and a coral lid that won't sit still, with a
+minty light leaking out from under it, a glowing ring on the ground, a soft beam of light overhead and a soft
+hum. The rules and numbers are in `loot.ts`.
+
+- **Opening one:** stand within 2.4 units (`LOOT_OPEN_REACH`) and hold Use for 1 s (`LOOT_OPEN_SECONDS`). A ring fills while
+  you hold, the box shakes harder and its hum climbs. Everyone near sees it shake. You can shuffle about while you hold, as long as
+  you stay close.
+- **What pops out:** it bursts open and throws out 3 different things (`lootInside`), all round it, for anyone to grab after
+  0.6 s (`LOOT_WAIT`): an SMG, shotgun, sniper, RPG, health, shield or armor, picked by `LOOT_WEIGHTS`. They last 60 s, like
+  anything else dropped.
+- **With limited ammo** one of the 3 is always a big ammo box: a wide red tray of six shells that gives every gun you carry
+  twice what an ordinary ammo box does (`LOOT_AMMO`). Like those, you need a gun to take it.
+- **Stopping:** letting go, walking away, being hit or shooting stops the opening, and so do dancing and being washed away. It starts again from
+  nothing, and you have to let go of Use first. The zone's damage isn't a hit.
+- **Two people** can hold Use on the same box. Whoever finishes first opens it.
+- **Once a game:** an opened box is gone for good.
+- You can walk through them, like pickups, and nothing hurts or moves them. They don't show on the little map.
+
+### The Use button
+
+Hold it next to something to use it: G on a keyboard, □ on a controller, and a button on touch screens that only
+shows when there's something to use, named for what it does ("Open"). Only loot boxes use it so far, but
+it's built for more, such as vehicles.
+
+- **The prompt**, under the crosshair, says which button for what you're playing with ("Hold G to open", "Hold □ to open" or "Hold the
+  Open button") beside the ring. On a phone held upright it sits over the crosshair.
+- **□ reloads** when you aren't next to something you can use. Next to a box it only opens it.
+- **Ghosts** can't use things: G and □ drop their gifts.
+- **Holding it early** is fine: it starts once you're close enough. After it's done, or stopped, let go before the next one.
 
 ### The zone
 
@@ -1380,7 +1416,7 @@ The game's details panel on the site lists these controls too, from `controls` i
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
-  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, R reloads, 1–5 pick a weapon (1 is the mallet), and
+  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, R reloads, holding G opens a loot box (see "The Use button"), 1–5 pick a weapon (1 is the mallet), and
   Q and E swap through the ones you have. V switches between 1st and 3rd person, and X swaps
   which shoulder the 3rd-person camera looks over (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
@@ -1390,7 +1426,7 @@ The game's details panel on the site lists these controls too, from `controls` i
   the pointer. If the browser won't lock it, dragging aims instead.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
-  weapon slots. Tapping your ammo, by the Fire button, reloads. Pushing the joystick right out to the edge of its circle sprints; ease back to
+  weapon slots. Tapping your ammo, by the Fire button, reloads. Next to a loot box an Open button shows: hold it. Pushing the joystick right out to the edge of its circle sprints; ease back to
   walk. While you sprint a Slide button shows: tap it to slide, and tap it again to cancel. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
   while you can dance. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
@@ -1402,7 +1438,7 @@ The game's details panel on the site lists these controls too, from `controls` i
     let go and it carries on, press again to cancel it and sprint on.
   - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
     steadier (see "Weapons"), and with the sniper it zooms.
-  - ✕ jumps. □ reloads. △ switches between 1st and 3rd person. R3 doesn't swap shoulders on a controller; it slides.
+  - ✕ jumps. □ reloads, or, held next to a loot box, opens it. △ switches between 1st and 3rd person. R3 doesn't swap shoulders on a controller; it slides.
   - L1 and R1, or the d-pad's left and right, swap weapons.
   - D-pad ↑ opens the dance wheel; then ↑, →, ↓ or ← picks dance 1 to 4 (L1 and R1 pick 4 and
     2 too, while it's open).
@@ -1429,6 +1465,7 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 - **Moving:** up and down move, and left and right turn.
 - **Sprinting:** double-tap up and keep holding it (or hold Shift). C while sprinting slides.
 - **Firing:** Enter.
+- **Opening a loot box:** hold G.
 - **Aim help:** stronger aim help, which also turns you toward anyone within about 17° of the
   crosshair who isn't behind a wall. With nobody there, the view levels itself out.
 - **The mouse** isn't used, so it never locks.
@@ -1581,6 +1618,10 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
 - **Finding ammo** (limited ammo only): under two full loads over all their guns (`LOW_LOADS`), the nearest ammo box or gun within
   90 (`AMMO_REACH`) comes before other gear, unless they're badly hurt. Under five (`ENOUGH`) they pick up boxes like
   other gear. With nothing left at all they act as if they had only the mallet.
+- **Loot boxes:** once they have a gun (or there's no gun to go for), one within 45 units (`BOX_REACH`) comes before other gear, but not before the zone, treasure or ammo they
+  badly need. They leave it if it's outside where the zone is heading, or anyone they can see is within 30 of it or of them
+  (`BOX_ALONE`). They stand by it and hold Use, unless they're fighting or running from something. If a hit stops them they try again, and they
+  give up on one they can't get to after 15 s (`BOX_GIVE_UP`).
 - **Finding a gun:** with only the mallet, the nearest gun within 120 units (`GUN_REACH`), or the
   pirates' treasure, comes before everything but the zone. On the way they only stop to fight
   someone within 10 (`MALLET_FIGHT`). They leave the giant pigeon and the kraken's tentacles alone
@@ -1669,6 +1710,9 @@ In eight more bot games with 8 bots (#431, rules only, no drawing), limited ammo
 bots, against 194 and 229 s with endless ammo. Bots fired 540–820 shots instead of 940–1900, reloaded 60–165 times a game between
 them, took 5–17 ammo boxes, and never ran out: they pick up several guns, and carried about 11–16 full loads over all of them.
 
+In 24 bot games with 8 Normal bots (#432, 6 on each map, rules only), about 8 of the 12 loot boxes were opened in each, and games took 182 s on average
+instead of 161 s in the same games without boxes.
+
 ## Sounds
 
 All sounds are made by the synth, so there are no audio files. `cues.ts` compares one state with
@@ -1689,6 +1733,8 @@ the next to work out what happened:
   magazine in and out, a hollow pop for each shell, a clink for each round, a pump, a bolt, and a slap that makes the RPG
   ring like a pan. Yours are full volume, and others' are quieter and only within 18 units (`RELOAD_EARSHOT`; played by
   your browser, not from `cues.ts`)
+- loot boxes: a soft two-note hum within 24 units of the nearest one (`HUM_EARSHOT`; played by your browser, not from `cues.ts`), which climbs and
+  flutters as you open it, then a cork's "pock", a rattle and a happy run up as one bursts open, yours or within 70 units
 - finding ammo: a jingly handful of shells. A gun running out for good: a dry click and a droopy "aw"
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
@@ -1847,6 +1893,15 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 |---|---|---|
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
 | `arena.ts` | `PICKUP_COUNT` / `SMG_COUNT` / `AMMO_COUNT` / `PICKUP_SPREAD` | 160 / 50 more / 45 more with limited ammo / 9 apart |
+| `arena.ts` | `LOOT_COUNT` / `LOOT_SPREAD` / `LOOT_ROOM` | 12 / 55 / 2 |
+| `loot.ts` | `LOOT_OPEN_SECONDS` / `LOOT_OPEN_REACH` / `LOOT_THINGS` | 1 s / 2.4 / 3 |
+| `loot.ts` | `LOOT_WEIGHTS` | shotgun, health, shield, armor 3 each; SMG, sniper, RPG 2 each |
+| `loot.ts` | `LOOT_AMMO` | a big ammo box gives 2 times an ordinary one |
+| `loot.ts` | `LOOT_TOSS` / `LOOT_POP` / `LOOT_FROM` / `LOOT_WAIT` | 3.2 out / 6 up / from 0.8 high / 0.6 s |
+| `use.ts` | `USE_LEVEL` | 2 (nothing further above or below you can be used) |
+| `cues.ts` | `HUM_EARSHOT` / `HUM_VOLUME` | 24 / 0.07 |
+| `client.ts` / `models.ts` | `LOOT_DETAIL` / `LOOT_BEAM` | 80 (further off, only the beam is drawn) / 0.24 |
+| `bot.ts` | `BOX_REACH` / `BOX_ALONE` / `BOX_STAND` / `BOX_GIVE_UP` | 45 / 30 / 1.6 / 15 s |
 | `ammo.ts` | `AMMO` | loaded, spare, reload time and box for each gun: see "Ammo and reloading" |
 | `ammo.ts` | `SWITCH_AFTER` / `TIME_TO_RELOAD` / `NEARLY_OUT` | 0.3 s / a third of a load / half a load |
 | `reload.ts` | `SHELLS` / `ROUNDS` / `RELOAD_EARSHOT` | 4 / 4, just for show / 18 |
@@ -2106,6 +2161,12 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   there's nothing left. A drop's `rounds` is what's in a gun someone left. States carry `limited`, and each player's
   `ammo` and `reload` (seconds left), for everyone, so browsers can draw others reloading. A browser asks with
   `{ reload: true }`. It builds its map with or without ammo boxes from `limited`.
+- **Using things:** browsers send `use: true` with their input while Use is held, wherever they are, and repeat it so it doesn't lapse.
+  Each tick `useThings` finds the nearest thing in reach (`usables` lists them, `usableNear` in `use.ts` picks), counts how long it's been held
+  in the fighter's `using`, and does it. `useSpent` makes them let go in between. To make something else usable, add its kind to
+  `USE_KINDS`, its words to `VERBS`, and it to `usables`, `useThings` and the browser's list. Each player's `using` is in states for everyone.
+- **Loot boxes:** they're in the arena's `loot`, which every browser builds from the seed. States carry `lootOpened` (which
+  are gone) and `unboxed` (who opened which this tick). What pops out are ordinary drops, with a `takeAfter`.
 - **The mallet:** firing with it calls `swing` instead of `fire` (`match.ts`), which tries `malletHit`
   (`mallet.ts`) on every person and thing, checked back in time like shots. Each state carries
   `swings` (who swung) and `bonks` ([by, on, x, y, z] for each thing hit); the damage is in `hits`
@@ -2500,9 +2561,15 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   bounce (`PAD_WOBBLE`), and the ring pulses.
 - **Slow devices:** every device starts with everything on, and one that can't keep up eases off
   step by step (see "Keeping it fast").
+- **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it
+  isn't in your way. They cast no shadows.
 
 ## Known issues
 
+- **Loot boxes and the Use button** (#432) have tests (where boxes go, opening and everything that stops it, what's inside, the prompt, the hum,
+  and bots opening them). They were tried in a headless browser with a key, a pretend controller and pretend touch, and looked at as still
+  frames, some on a phone's size of screen. Nobody has played it: how they sound, how easy they are to spot and whether
+  what's inside is worth it are untried, and so are a real controller and phone.
 - **Limited ammo and reloading** (#431) have tests (what each gun holds and how long it takes, every way a reload starts and
   stops, running out, a second gun, ammo boxes, what's left behind, Endless being as it was, the
   acts moving smoothly, and bots saving, reloading and finding ammo). They were tried in a headless browser with keys, a

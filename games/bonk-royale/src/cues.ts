@@ -23,7 +23,7 @@ export type Cue =
   | 'dance'
   | 'footstep' | 'winded' | 'slide'
   | 'bonk' | 'whoosh'
-  | 'ammo' | 'dry';
+  | 'ammo' | 'dry' | 'unbox';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -183,6 +183,8 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (fresh.some(([, , , , x, , z]) => Math.hypot(x - mine.x, z - mine.z) < WHISTLE_EARSHOT)) cues.add('whistle');
   if (after.booms.some(([x, , z, by]) => by === 'pirates' && near(x, z))) cues.add('splash');
   if (after.looted?.[0] === me) cues.add('treasure');
+  // A loot box bursting open (see loot.ts). Whoever opened one is always right next to it.
+  if (after.unboxed.some(([who]) => who === me || after.players.some((p) => p.id === who && near(p.x, p.z)))) cues.add('unbox');
   // The tsunami catching you, or anyone near, is a big watery sploosh.
   if (after.washes.some((id) => id === me || after.players.some((p) => p.id === id && near(p.x, p.z)))) cues.add('washed');
   // The kraken's tentacles burst up, slam down and pull back with a splash, for anyone near, and
@@ -273,6 +275,17 @@ export function cooAt(distance: number): number | null {
   if (distance >= COO_EARSHOT) return null;
   const close = Math.min(1, (COO_EARSHOT - distance) / (COO_EARSHOT - COO_CLOSE));
   return COO_VOLUME.far + (COO_VOLUME.close - COO_VOLUME.far) * close;
+}
+
+// Change these to tune the loot boxes' hum. Distances are from the nearest one to you, across the ground.
+/** Further than this, it's silent. */
+export const HUM_EARSHOT = 24;
+/** As loud as it gets, right beside one: soft. */
+export const HUM_VOLUME = 0.07;
+
+/** How loud a loot box hums this far away, or 0 when it's too far to hear. */
+export function humAt(distance: number): number {
+  return HUM_VOLUME * Math.max(0, Math.min(1, 1 - distance / HUM_EARSHOT)) ** 1.5;
 }
 
 /** Whether someone is out in the disco storm, healing (and dancing), in this update. */

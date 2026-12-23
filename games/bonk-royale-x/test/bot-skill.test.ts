@@ -38,6 +38,7 @@ function duel(skill: BotSkill | undefined, seed: number, seconds = 40) {
   arena.trees = [];
   arena.hills = [];
   arena.pickups = [];
+  arena.loot = [];
   arena.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();

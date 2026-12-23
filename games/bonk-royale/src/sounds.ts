@@ -1,6 +1,6 @@
 import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
-import { COO_GAP, COO_JITTER, cooAt, GROWL_JITTER, growlAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
+import { COO_GAP, COO_JITTER, cooAt, GROWL_JITTER, growlAt, humAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
 import type { Cue } from './cues.ts';
 import { DISCO_BPM } from './disco.ts';
 import { CANNON_FLIGHT } from './pirates.ts';
@@ -30,6 +30,12 @@ export interface Sounds {
    * every frame: it keeps a beat going while it's above 0.
    */
   music(level: number): void;
+  /**
+   * How far the nearest unopened loot box is from you, or null when there isn't one or you're out,
+   * and how far along you are opening it (0 to 1). Call it every frame: it hums softly, and the
+   * hum climbs as you open one.
+   */
+  hum(distance: number | null, opening: number): void;
   /** A beep for a vote or a weapon swap. */
   click(): void;
   destroy(): void;
@@ -48,6 +54,18 @@ export function createSounds(audio: GameAudio): Sounds {
   const roarVolume = new GainNode(context, { gain: 0 });
   roar.connect(roarFilter).connect(roarVolume).connect(output);
   roar.start();
+
+  // Loot boxes hum the same way: two soft notes, a fifth apart, that swell and sink.
+  const HUM = [146.8, 220] as const;
+  const humVolume = new GainNode(context, { gain: 0 });
+  const humSwell = new GainNode(context, { gain: 1 });
+  const swell = new OscillatorNode(context, { type: 'sine', frequency: 0.9 });
+  const swellDepth = new GainNode(context, { gain: 0.35 });
+  swell.connect(swellDepth).connect(humSwell.gain);
+  const humNotes = HUM.map((frequency) => new OscillatorNode(context, { type: 'triangle', frequency }));
+  for (const n of humNotes) n.connect(humSwell);
+  humSwell.connect(humVolume).connect(output);
+  for (const n of [swell, ...humNotes]) n.start();
 
   // The disco storm's dance music has its own volume knob, so it can swell and fade smoothly.
   const musicVolume = new GainNode(context, { gain: 0 });
@@ -381,6 +399,13 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ wave: 'triangle', from: 1500, to: 620, at: 0.11, lasts: 0.17, volume: 0.2 });
     },
     whoosh: () => whoosh(0.12),
+    /** A loot box bursts open: the lid pops off with a cork's "pock", a rattle of bits, and a happy run up. */
+    unbox() {
+      tone({ from: 180, to: 720, lasts: 0.09, volume: 0.45 });
+      noise(1800, 500, 0.16, 0.35);
+      for (const [i, from] of [520, 700, 610].entries()) tone({ wave: 'square', from, to: from * 0.7, at: 0.08 + i * 0.05, lasts: 0.04, volume: 0.07 });
+      for (const [i, from] of [587, 740, 880, 1175].entries()) tone({ wave: 'triangle', from, at: 0.1 + i * 0.07, lasts: 0.28, volume: 0.14 });
+    },
     /** An ammo box, or a second gun's ammo: a jingly handful of shells. */
     ammo() {
       for (const [i, from] of [1900, 2500, 2150, 2900].entries()) tone({ wave: 'triangle', from, to: from * 0.9, at: i * 0.055, lasts: 0.09, volume: 0.13 });
@@ -842,6 +867,13 @@ export function createSounds(audio: GameAudio): Sounds {
       lastCoo = now;
       cooAfter = 1 + (Math.random() * 2 - 1) * COO_JITTER;
     },
+    hum(distance, opening) {
+      const now = context.currentTime;
+      const volume = distance === null || !isReady() ? 0 : humAt(distance) * (1 + opening);
+      humVolume.gain.setTargetAtTime(volume, now, 0.12);
+      humNotes.forEach((n, i) => n.frequency.setTargetAtTime(HUM[i]! * (1 + opening), now, 0.05));
+      swell.frequency.setTargetAtTime(0.9 + opening * 9, now, 0.05);
+    },
     music(level) {
       const now = context.currentTime;
       musicVolume.gain.setTargetAtTime(isReady() ? level * 0.22 : 0, now, 0.25);
@@ -866,6 +898,8 @@ export function createSounds(audio: GameAudio): Sounds {
     destroy() {
       roar.stop();
       roarVolume.disconnect();
+      for (const n of [swell, ...humNotes]) n.stop();
+      humVolume.disconnect();
       musicVolume.disconnect();
     },
   };

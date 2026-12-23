@@ -9,6 +9,7 @@ import type { Gait } from './gait.ts';
 import { malletTilt } from './mallet.ts';
 import { LOAD_AT, posed, reachArm, reloadPose } from './reload.ts';
 import type { ReloadPose } from './reload.ts';
+import { isAmmo } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 export { paint } from './engine.ts';
@@ -648,18 +649,23 @@ function buildPickup(kind: PickupKind, item: TransformNode) {
     part(item, cube, vest, [0, 0, 0], [0.55, 0.6, 0.22]);
     part(item, cube, paint(0xffd34f, 0.4, 0.4, 0.4), [0, 0.12, 0.115], [0.4, 0.08, 0.01]);
     for (const side of [-1, 1]) part(item, cube, vest, [side * 0.18, 0.36, 0], [0.12, 0.14, 0.2]);
-  } else if (kind === 'ammo') {
+  } else if (isAmmo(kind)) {
     // An open red tin with three fat, shiny shells poking out of the top, and a yellow stripe round it.
+    // The big one from a loot box is a wide tray of six, with two stripes.
+    const big = kind === 'bigammo';
+    const wide = big ? 1.1 : 0.66;
+    const deep = big ? 0.56 : 0.4;
     const tin = paint(0xe0453a, 0.45, 0.2, 0.15);
     const brass = paint(0xffc53d, 0.25, 0.7, 0.2);
-    part(item, cube, tin, [0, -0.1, 0], [0.66, 0.36, 0.4]);
-    part(item, cube, paint(0xffd23f, 0.45, 0, 0.3), [0, -0.1, 0], [0.67, 0.09, 0.41]);
-    part(item, cube, paint(0x7a1f1a, 0.8), [0, 0.085, 0], [0.58, 0.01, 0.32]);
-    for (const x of [-0.19, 0, 0.19]) {
+    const stripe = paint(0xffd23f, 0.45, 0, 0.3);
+    part(item, cube, tin, [0, -0.1, 0], [wide, 0.36, deep]);
+    for (const y of big ? [-0.18, -0.02] : [-0.1]) part(item, cube, stripe, [0, y, 0], [wide + 0.01, big ? 0.06 : 0.09, deep + 0.01]);
+    part(item, cube, paint(0x7a1f1a, 0.8), [0, 0.085, 0], [wide - 0.08, 0.01, deep - 0.08]);
+    for (const x of big ? [-0.42, -0.25, -0.08, 0.08, 0.25, 0.42] : [-0.19, 0, 0.19]) {
       part(item, rod, brass, [x, 0.17, 0], [0.075, 0.22, 0.075]);
       part(item, cone, paint(0xb8703a, 0.35, 0.5, 0.1), [x, 0.36, 0], [0.075, 0.17, 0.075]);
     }
-    for (const side of [-1, 1]) part(item, cube, paint(0x888888, 0.4, 0.6), [side * 0.36, -0.05, 0], [0.05, 0.07, 0.2]);
+    for (const side of [-1, 1]) part(item, cube, paint(0x888888, 0.4, 0.6), [side * (wide / 2 + 0.03), -0.05, 0], [0.05, 0.07, 0.2]);
   } else {
     const gun = createGun(kind);
     gun.group.scaling.setAll(1.5);
@@ -677,7 +683,7 @@ export function createPickup(kind: PickupKind): TransformNode {
   const item = pivot(group, 0, 0, 0);
   item.name = 'item';
   buildPickup(kind, item);
-  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : kind === 'ammo' ? 0xff5a5a : 0xff8a3d;
+  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : isAmmo(kind) ? 0xff5a5a : 0xff8a3d;
   // One ring shape, and one material for each color, so every pickup's ring is drawn together.
   let ringLook = ringLooks.get(ringColor);
   if (!ringLook || ringLook.getScene() !== scene()) {
@@ -687,6 +693,72 @@ export function createPickup(kind: PickupKind): TransformNode {
   caster(part(group, pickupRing, ringLook, [0, -0.95, 0], [1, 1, 1]), false);
   bakeEach(group);
   return group;
+}
+
+// --- Loot boxes ---
+
+/** The colors of a loot box: teal, coral and cream, and its minty glow. Its burst of confetti uses them too. */
+export const LOOT_COLORS = [0x1fa8a0, 0xff7f6b, 0xfff3dc, 0x5dffd0];
+const [LOOT_TEAL, LOOT_CORAL, LOOT_CREAM, LOOT_GLOW] = LOOT_COLORS as [number, number, number, number];
+
+/** How bright its beam of light is from far off. */
+const LOOT_BEAM = 0.24;
+
+export interface LootBoxModel {
+  group: TransformNode;
+  /** Its box, without the beam of light: only worth drawing close by. */
+  near: TransformNode;
+  /**
+   * Lets its lid rattle now and then, and shakes it harder as someone opens it (`share`, 0 to 1).
+   * Its beam fades as you get near (`away`), so it's never in your way. `time` is in seconds.
+   */
+  pose(time: number, share: number, away: number): void;
+}
+
+/**
+ * A loot box: a chunky teal toy crate with cream corners, a pair of googly eyes and a coral lid that
+ * won't sit still, with a minty light leaking out from under it and a soft beam over it. It stands
+ * on the ground, facing +z.
+ */
+export function createLootBox(): LootBoxModel {
+  const group = root('loot box');
+  const near = pivot(group, 0, 0, 0);
+  const cream = paint(LOOT_CREAM, 0.6);
+  part(near, cube, paint(LOOT_TEAL, 0.5, 0, 0.12), [0, 0.42, 0], [1.3, 0.72, 0.96]);
+  part(near, cube, cream, [0, 0.07, 0], [1.4, 0.14, 1.06]);
+  for (const x of [-0.62, 0.62]) for (const z of [-0.45, 0.45]) part(near, cube, cream, [x, 0.42, z], [0.16, 0.74, 0.16]);
+  // The light leaking out under the lid.
+  part(near, cube, paint(LOOT_GLOW, 0.4, 0, 1.6), [0, 0.82, 0], [1.22, 0.12, 0.88]);
+  for (const side of [-1, 1]) {
+    part(near, ball, paint(0xffffff, 0.25), [side * 0.24, 0.5, 0.49], [0.17, 0.17, 0.07]);
+    part(near, ball, paint(0x16161a, 0.3), [side * 0.21, 0.46 + side * 0.03, 0.54], [0.08, 0.08, 0.04]);
+  }
+  const lid = pivot(near, 0, 0.9, 0);
+  const coral = paint(LOOT_CORAL, 0.45, 0, 0.12);
+  part(lid, cube, coral, [0, 0.08, 0], [1.42, 0.18, 1.08]);
+  part(lid, cube, coral, [0, 0.2, 0], [1.1, 0.12, 0.78]);
+  part(lid, cube, cream, [0, 0.085, 0], [0.24, 0.2, 1.1]);
+  part(lid, ball, cream, [0, 0.32, 0], [0.13, 0.13, 0.13]);
+  const ring = shapes.ring(1.05, 1.3, 36).mesh('ring', shine('loot ring', LOOT_GLOW, { alpha: 0.7, bright: 1.5 }), near);
+  ring.position.y = 0.05;
+  const beam = shine('loot beam', LOOT_GLOW, { alpha: LOOT_BEAM, additive: true, doubleSide: true });
+  shapes.cylinder(0.35, 0.6, 18, 16, true).translate(0, 9, 0).mesh('beam', beam, group);
+  bakeEach(group);
+  return {
+    group,
+    near,
+    pose(time, share, away) {
+      beam.alpha = LOOT_BEAM * Math.max(0.2, Math.min(1, (away - 4) / 20));
+      // By itself the lid gives a little rattle every couple of seconds. Being opened, it never stops.
+      const idle = Math.max(0, Math.sin(time * 2.6) - 0.75) * 1.6;
+      const rattle = Math.max(idle, share > 0 ? 0.5 + share : 0);
+      lid.position.y = 0.9 + Math.abs(Math.sin(time * 31)) * 0.09 * rattle;
+      lid.rotation.z = Math.sin(time * 37) * 0.07 * rattle;
+      lid.rotation.x = Math.cos(time * 29) * 0.05 * rattle;
+      near.rotation.z = Math.sin(time * 43) * 0.05 * share;
+      near.scaling.set(1 + 0.12 * share, 1 - 0.1 * share + Math.sin(time * 24) * 0.05 * share, 1 + 0.12 * share);
+    },
+  };
 }
 
 // --- Ghosts ---

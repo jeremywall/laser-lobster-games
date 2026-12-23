@@ -40,6 +40,7 @@ function fight(ids: string[], mode?: AmmoMode, kind: MapKind = 'city') {
   arena.trees = [];
   arena.hills = [];
   arena.pickups = [];
+  arena.loot = [];
   arena.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();

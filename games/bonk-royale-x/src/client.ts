@@ -26,11 +26,15 @@ import { createMap } from './map.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
-  createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createPad, createPerson, createPickup,
+  createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
   createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createSasquatch,
   createShip, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS,
 } from './models.ts';
-import type { GhostModel, GunModel } from './models.ts';
+import { LOOT_COLORS } from './models.ts';
+import type { GhostModel, GunModel, LootBoxModel } from './models.ts';
+import { LOOT_OPEN_SECONDS, lootToUse } from './loot.ts';
+import { canUse, USE_KINDS, usableNear, UseClock, usePrompt } from './use.ts';
+import type { Device as PlayingWith, Usable } from './use.ts';
 import { angleTo, CAP_HIT, clamp, EYE, HEIGHT, isGrounded } from './physics.ts';
 import type { Cap } from './physics.ts';
 import { areUp, CAP_RADIUS, CAP_TOP, grownAt, MUSHROOM_LASTS, SIZE_SCALE, SIZE_SPEED, sizeOf } from './mushrooms.ts';
@@ -49,7 +53,7 @@ import {
 } from './kraken.ts';
 import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
-  AIM_STEADY, AIM_WALK, aimDirection, awardsShown, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasGun, hasWeapon, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
+  AIM_STEADY, AIM_WALK, aimDirection, awardsShown, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasGun, hasWeapon, isAmmo, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
   spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { Action, PlayerView, State, WeaponId } from './shared.ts';
@@ -145,6 +149,8 @@ const DISCO_GLOWS = ['#ff3b6baa', '#ffa63baa', '#fff13baa', '#3bff8aaa', '#3bb8f
 const PICKUP_SHOW = 75;
 /** A bounce pad further away than this only shows its beam of light. */
 const PAD_DETAIL = 70;
+/** And so does a loot box further away than this. */
+const LOOT_DETAIL = 80;
 /** How long a pad wobbles after it throws someone. */
 const PAD_WOBBLE = 0.7;
 /** With easy controls, a ghost floats up while Space was tapped for less than this many seconds, and down while it's held longer. */
@@ -1599,6 +1605,8 @@ export const game: ClientGame<State, Action> = {
     let world: World | null = null;
     let map: ReturnType<typeof createMap> | null = null;
     let pickupModels: TransformNode[] = [];
+    /** The loot boxes, in the map's order. Opened ones are hidden. */
+    let lootModels: LootBoxModel[] = [];
     /** The bounce pads, and when each last threw someone, in seconds of page time. */
     let padModels: { model: TransformNode; bouncedAt: number }[] = [];
     const squashPad = (pad: number) => {
@@ -1666,6 +1674,14 @@ export const game: ClientGame<State, Action> = {
         for (const mesh of model.getChildMeshes()) caster(mesh, false);
         return model;
       });
+      lootModels = arena.loot.map((b) => {
+        const model = createLootBox();
+        model.group.position.set(b.x, b.y, b.z);
+        model.group.rotation.y = b.yaw;
+        // One small box each: too little to be worth a shadow.
+        for (const mesh of model.group.getChildMeshes()) caster(mesh, false);
+        return model;
+      });
       padModels = arena.pads.map((p) => {
         const model = createPad(PAD_RADIUS);
         model.position.set(p.x, p.y ?? 0, p.z);
@@ -1706,6 +1722,11 @@ export const game: ClientGame<State, Action> = {
     const trickText = el('nr-trick-text', trickRing, 'span');
     const giftText = el('nr-trick-gift', trickRing, 'span');
     trickRing.hidden = true;
+    // Next to something you can use: which button to hold, and a ring that fills while you do.
+    const useSign = el('nr-use', wrap);
+    const useRing = el('nr-use-ring', useSign, 'span');
+    const useText = el('', useSign, 'span');
+    useSign.hidden = true;
     // Green slime across the screen when a ghost flies into you.
     const slimeSplat = el('nr-slime', wrap);
 
@@ -1841,11 +1862,12 @@ export const game: ClientGame<State, Action> = {
     danceButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('emote'); });
     const giftButton = button('🎁 Gift', 'nr-gift');
     const swapButton = button('Swap', 'nr-swap');
+    const useButton = button('Use', 'nr-usebutton');
     const downButton = button('Down', 'nr-down');
     const slideButton = button('Slide', 'nr-slide');
     const jumpButton = button('Jump', 'nr-jump');
     const fireButton = button('Fire', 'nr-fire');
-    giftButton.hidden = downButton.hidden = slideButton.hidden = true;
+    giftButton.hidden = useButton.hidden = downButton.hidden = slideButton.hidden = true;
     swapButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('next'); });
     giftButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('gift'); });
     /** The on-screen Jump and Down buttons, held: a ghost floats up or down while they are. */
@@ -1865,6 +1887,12 @@ export const game: ClientGame<State, Action> = {
     /** The on-screen Slide button, held: it shows while you sprint, and you slide for as long as you hold it. */
     let touchSlide = false;
     holdButton(slideButton, (on) => { touchSlide = on; });
+    /** The on-screen Use button, held: it only shows next to something to use (see use.ts). */
+    let touchUse = false;
+    holdButton(useButton, (on) => { touchUse = on; });
+    /** What we're next to and could use, worked out each frame, and how full our ring is. */
+    let useThing: Usable | null = null;
+    const useClock = new UseClock();
     /** Crouch counts as held until this page time (ms), so a quick tap is still there when the next input goes out. */
     let crouchUntil = 0;
     let crouchWas = false;
@@ -2101,7 +2129,8 @@ export const game: ClientGame<State, Action> = {
       }
       if (press === 'gift') return;
       if (press === 'reload') {
-        tryReload();
+        // Next to something you can use, □ does that instead.
+        if (!(controls.pad && useThing)) tryReload();
         return;
       }
       if (!latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return;
@@ -2269,20 +2298,21 @@ export const game: ClientGame<State, Action> = {
      */
     let aim = { yaw: 0, pitch: 0 };
 
-    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false, crouch: false };
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false, crouch: false, use: false };
     let sentAt = 0;
     let n = 0;
     const sentTimes = new Map<number, number>();
     /** How old the server's answers are, in milliseconds. */
     let lag = 80;
 
-    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false, crouch = false) {
+    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false, crouch = false, use = false) {
       if (!self && !ghostSelf) return;
-      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || crouch !== sent.crouch || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
+      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || crouch !== sent.crouch || use !== sent.use || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
         || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004;
-      const busy = fire || crouch || rise !== 0 || move[0] !== 0 || move[1] !== 0;
+      // The server lets go of anything it hasn't heard about for a moment, so keep saying it.
+      const busy = fire || crouch || use || rise !== 0 || move[0] !== 0 || move[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch };
+      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch, use };
       sentAt = now;
       sentTimes.set(++n, now);
       send({
@@ -2290,6 +2320,7 @@ export const game: ClientGame<State, Action> = {
         ...(rise !== 0 ? { rise } : {}),
         ...(sprint ? { sprint } : {}),
         ...(crouch ? { crouch } : {}),
+        ...(use ? { use } : {}),
       });
     }
 
@@ -2753,7 +2784,8 @@ export const game: ClientGame<State, Action> = {
       if (crouchRaw && !crouchWas) crouchUntil = now + CROUCH_TAP_MS;
       crouchWas = crouchRaw;
       const crouch = crouchRaw || now < crouchUntil;
-      sendInput(move, firing, aiming, now, rise, wantSprint, crouch);
+      // Holding Use anywhere is fine: the server decides whether there's anything to use.
+      sendInput(move, firing, aiming, now, rise, wantSprint, crouch, !!self && (controls.using || touchUse));
       const sprintBlocked = aiming || firing || myDance !== 0 || mine.washed !== 0;
       const slideBlocked = aiming || myDance !== 0 || mine.washed !== 0 || state.phase !== 'play';
       const wasSpent = self?.sprint.spent ?? false;
@@ -2900,6 +2932,25 @@ export const game: ClientGame<State, Action> = {
         named(model, 'spring').scaling.y = 1 - 0.7 * wobble;
         setAlpha(named(model, 'ring') as AbstractMesh, 0.55 + 0.25 * Math.sin(time * 4) + 0.2 * Math.abs(wobble));
       }
+
+      // Loot boxes: rattling to themselves, shaking harder as someone opens one, and gone once they're open.
+      useThing = self && state.phase === 'play' && canUse({ ...mine, gliding: self.gliding, firing: false, dance: myDance })
+        ? usableNear(self.body, lootToUse(arena, state.lootOpened)) : null;
+      let humming = Infinity;
+      const opening = new Map<number, number>();
+      for (const p of state.players) {
+        if (p.using && USE_KINDS[p.using[0]] === 'loot') opening.set(p.using[1], Math.max(opening.get(p.using[1]) ?? 0, p.using[2]));
+      }
+      lootModels.forEach(({ group, near: detail, pose }, i) => {
+        const shut = !state.lootOpened.includes(i);
+        show(group, shut);
+        if (!shut) return;
+        const away = Math.hypot(group.position.x - viewer.x, group.position.z - viewer.z);
+        humming = Math.min(humming, away);
+        show(detail, away < LOOT_DETAIL);
+        if (away < LOOT_DETAIL) pose(time + i * 1.7, opening.get(i) ?? 0, away);
+      });
+      sounds.hum(self && state.phase === 'play' ? humming : null, useClock.at(now) ?? 0);
 
       // Pickups, bobbing and turning.
       const gone = new Set(state.gone);
@@ -3329,6 +3380,23 @@ export const game: ClientGame<State, Action> = {
           sounds.play('slimeReady');
         }
       }
+      // Next to something you can use: which button, and the ring.
+      const device: PlayingWith = controls.pad ? 'pad' : touch ? 'touch' : 'keys';
+      const prompt = useThing && usePrompt(useThing.kind, device);
+      const share = useClock.at(now);
+      useSign.hidden = !prompt || !!wheelUntil;
+      useButton.hidden = !prompt;
+      if (prompt) {
+        setText(useRing, prompt.icon);
+        setText(useText, prompt.text);
+        setText(useButton, prompt.button);
+        useSign.style.setProperty('--share', (share ?? 0).toFixed(3));
+        useSign.classList.toggle('is-on', share !== null);
+      } else if (touchUse) {
+        // It went away while it was held, and a hidden button never hears you let go.
+        touchUse = false;
+        useButton.classList.remove('is-down');
+      }
       giftButton.hidden = downButton.hidden = !ghosting;
       giftButton.classList.toggle('is-waiting', ghosting && now < giftReadyAt);
       // A floating ghost has nothing to fire: it slimes people by flying into them.
@@ -3391,7 +3459,7 @@ export const game: ClientGame<State, Action> = {
         setText(ammoSpare, `/ ${rounds[1]}`);
         for (const name of ['reload', 'low', 'empty'] as const) ammoBox.classList.toggle(`is-${name}`, level === name && progress === null);
         // How to reload, whenever you could.
-        const could = progress === null && rounds[1] > 0 && rounds[0] < ammoSpec(weapon)!.clip;
+        const could = progress === null && !(controls.pad && useThing) && rounds[1] > 0 && rounds[0] < ammoSpec(weapon)!.clip;
         ammoHint.hidden = !could;
         setText(ammoHint, controls.pad ? '□ Reload' : touch ? '↻ Reload' : 'R Reload');
       }
@@ -3410,10 +3478,10 @@ export const game: ClientGame<State, Action> = {
     function helpText(state: State): string {
       if (state.phase === 'ready') {
         const reloads = (how: string) => (state.limited ? how : '');
-        if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances.`;
-        if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, V switches the view, B dances.`;
-        if (touch) return `Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. ${reloads('Tap your ammo to reload. ')}💃 dances. Steer while you float down!`;
-        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–5 or the wheel to swap, V switches the view, X swaps shoulders, B dances.`;
+        if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, hold □ next to a loot box to open it, △ switches the view, d-pad ↑ dances.`;
+        if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, hold G to open a loot box, V switches the view, B dances.`;
+        if (touch) return `Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. ${reloads('Tap your ammo to reload. ')}Hold Open next to a loot box. 💃 dances. Steer while you float down!`;
+        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–5 or the wheel to swap, hold G to open a loot box, V switches the view, X swaps shoulders, B dances.`;
       }
       if (state.phase === 'play' && ghostSelf) {
         if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';
@@ -3547,6 +3615,7 @@ export const game: ClientGame<State, Action> = {
 
         const mine = state.players.find((p) => p.id === me);
         for (const p of state.players) actors.get(p.id)?.reload.note(p.weapon, p.alive ? p.reload : 0, now);
+        useClock.note(mine?.using ?? null, useThing?.seconds ?? LOOT_OPEN_SECONDS, now);
         if (before) {
           for (const cue of cuesFor(before, state, me)) sounds.play(cue);
           // The controller shakes when you're shot, blown or knocked about, even for no damage.
@@ -3563,7 +3632,10 @@ export const game: ClientGame<State, Action> = {
           if (ammo === 'dry') showToast(`Your ${SPECS[WEAPONS[was!.weapon]!].name} is out of ammo! Look for a red ammo box`);
           // Stood on an ammo box with only a mallet: say why nothing happens.
           if (state.limited && mine?.alive && state.phase === 'play' && now - saidNoGun > 8000 && gunsCarried(mine.owned).length === 0
-            && arena?.pickups.some((p, i) => p.kind === 'ammo' && !state.gone.includes(i) && Math.hypot(p.x - mine.x, p.z - mine.z) < 1.7 && Math.abs(p.y - mine.y) < 2)) {
+            && [
+              ...(arena?.pickups.filter((p, i) => p.kind === 'ammo' && !state.gone.includes(i)) ?? []),
+              ...state.drops.filter(([, kind]) => isAmmo(PICKUPS[kind]!)).map(([, , x, y, z]) => ({ x, y, z })),
+            ].some((p) => Math.hypot(p.x - mine.x, p.z - mine.z) < 1.7 && Math.abs(p.y - mine.y) < 2)) {
             saidNoGun = now;
             showToast('An ammo box! Find a gun first, then come back');
           }
@@ -3749,6 +3821,14 @@ export const game: ClientGame<State, Action> = {
             // X: the gift lights up the ground round it in a soft purple, with one of the flash lights that are always there.
             if (p) effects.glow(p.x, p.y + 0.8, p.z, 12, 8, 0.5, 0xc77dff);
             if (who === me) showToast('🎁 You dropped a gift!');
+          }
+          // A loot box bursting open: sparks, its own colors flying everywhere, and a flash of its light.
+          for (const [, id] of state.unboxed) {
+            const box = arena?.loot[id];
+            if (!box) continue;
+            effects.confetti(box.x, box.y + 0.4, box.z, LOOT_COLORS);
+            effects.sparks(box.x, box.y + 0.9, box.z, LOOT_COLORS[3]!, 16, 6);
+            effects.glow(box.x, box.y + 1, box.z, 18, 12, 0.5, LOOT_COLORS[3]!);
           }
           // A gift popping open: purple and gold confetti, and a toast for who opened it and the ghost who dropped it.
           for (const [who, from, inside, x, y, z] of state.opened) {
