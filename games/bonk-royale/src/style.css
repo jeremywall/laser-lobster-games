@@ -258,6 +258,21 @@
   .nr-ammo { position: absolute; right: 0; bottom: 116px; }
 }
 
+/* Next to something you can use: a ring that fills (--share, 0 to 1, from client.ts) while you hold Use, and which button that is. */
+.nr-use {
+  position: absolute; left: 50%; bottom: 22%; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 5px 16px 5px 5px;
+  border-radius: 99px; background: #04182acc; pointer-events: none; font: 400 1.15rem/1.1 'Lilita One', sans-serif; white-space: nowrap;
+}
+.nr-use[hidden] { display: none; }
+.nr-use-ring {
+  display: grid; place-content: center; width: 48px; aspect-ratio: 1; border-radius: 50%; font-size: 1.35rem; line-height: 1;
+  background:
+    radial-gradient(circle, #0c2c48 60%, transparent 62%),
+    conic-gradient(#5dffd0 calc(var(--share, 0) * 360deg), #ffffff33 0);
+}
+.nr-use.is-on .nr-use-ring { scale: 1.12; }
+.nr-usebutton { min-width: 84px; background: #5dffd0e6; }
+
 /* A ghost's trick ring: it fills up until the ghost can slime again (--charge, 0 to 1, from client.ts), and shows the gift's countdown. */
 .nr-trick {
   position: absolute; left: 50%; bottom: 22%; translate: -50% 0; width: 86px; aspect-ratio: 1; border-radius: 50%;

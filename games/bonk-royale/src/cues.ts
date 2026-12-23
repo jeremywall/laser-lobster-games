@@ -277,6 +277,17 @@ export function cooAt(distance: number): number | null {
   return COO_VOLUME.far + (COO_VOLUME.close - COO_VOLUME.far) * close;
 }
 
+// Change these to tune the loot boxes' hum. Distances are from the nearest one to you, across the ground.
+/** Further than this, it's silent. */
+export const HUM_EARSHOT = 24;
+/** As loud as it gets, right beside one: soft. */
+export const HUM_VOLUME = 0.07;
+
+/** How loud a loot box hums this far away, or 0 when it's too far to hear. */
+export function humAt(distance: number): number {
+  return HUM_VOLUME * Math.max(0, Math.min(1, 1 - distance / HUM_EARSHOT)) ** 1.5;
+}
+
 /** Whether someone is out in the disco storm, healing (and dancing), in this update. */
 export function dancing(state: State, p: { x: number; z: number }): boolean {
   const zone = state.zone;

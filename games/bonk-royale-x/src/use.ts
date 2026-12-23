@@ -72,3 +72,17 @@ export class UseClock {
     return this.key ? Math.min(1, Math.max(0, (now - this.startedAt) / this.lasts)) : null;
   }
 }
+
+/** What using each kind of thing is called: the touch button's name, and the end of "Hold G to…". */
+const VERBS: Record<UseKind, { button: string; icon: string; to: string }> = {
+  loot: { button: 'Open', icon: '📦', to: 'open' },
+};
+/** What you're playing with. */
+export type Device = 'keys' | 'pad' | 'touch';
+
+/** The prompt next to something you can use, naming the right button, and the touch button's name. */
+export function usePrompt(kind: UseKind, device: Device): { icon: string; text: string; button: string } {
+  const { button, icon, to } = VERBS[kind];
+  const text = device === 'touch' ? `Hold the ${button} button` : `Hold ${device === 'pad' ? '□' : 'G'} to ${to}`;
+  return { icon, text, button: `${icon} ${button}` };
+}
