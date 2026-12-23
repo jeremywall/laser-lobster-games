@@ -1,6 +1,6 @@
 # Bonk Royale
 
-Drop in, grab gear, and be the last one standing. Ammo never runs out!
+Drop in with a squeaky mallet, grab guns and gear, and be the last one standing!
 
 Levi's idea: a first-person battle royale (three.js). The graphics lean realistic (brick,
 glass, grass, shiny cars) but stay silly: everyone has googly eyes and a goofy hat, and rubber
@@ -155,6 +155,8 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   kind (`PICKUP_COUNT`), and 50 more SMGs (`SMG_COUNT`), placed last so adding them moved nothing
   else. About 115 of them are guns. From where people land, the nearest gun is
   usually about 18 units away (2 s on foot), and within 36 (4 s) 19 times in 20.
+- **Ammo boxes:** with limited ammo there are 45 more spots, each an ammo box (`AMMO_COUNT`),
+  placed after everything else. A map with endless ammo is the same map without them.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
   come from the seed like everything else, placed after the rest of the map so adding them moved
   nothing. Each is in the open, at least 20 units from the edge, at least 50 from the next pad
@@ -321,8 +323,8 @@ gun. The mallet is always slot 1: it can't be dropped, lost or left behind (`MAL
 
 ### Weapons
 
-Everyone starts with only a mallet (see "The mallet" above) and finds the rest. Ammo never runs out
-and there's no reloading: how often you can shoot is the only limit. Pressing R just says so.
+Everyone starts with only a mallet (see "The mallet" above) and finds the rest. How much ammo each
+gun has is under "Ammo and reloading" below.
 
 | Weapon | Shots | Damage | Spread | Reach | Notes |
 |---|---|---|---|---|---|
@@ -352,6 +354,66 @@ and there's no reloading: how often you can shoot is the only limit. Pressing R 
   same for its own prediction.
 - **Your own rockets** never hurt you.
 - **Low gravity:** rockets fired then fly 1.5 times as far (300) before they blow up by themselves.
+
+### Ammo and reloading
+
+The host picks **Ammo: Limited or Endless** in the lobby, on every site. New lobbies start on Limited
+(`ammo` in the manifest's `options`). The rules and numbers are in `ammo.ts`.
+
+**Limited**
+
+| Gun | Loaded when full | Spare when found | Reloading takes | From an ammo box |
+|---|---|---|---|---|
+| SMG | 30 | 60 | 1.5 s | 30 |
+| Shotgun | 6 | 12 | 2.2 s | 6 |
+| Sniper | 4 | 8 | 2 s | 4 |
+| RPG | 1 | 3 | 2.5 s | 1 |
+
+- **Found guns** come loaded, with the spare ammo above. That goes for guns on the map, from aliens,
+  from the giant pigeon and from the pirates' chest.
+- **One of each gun:** a gun you already have adds all its ammo to your spare instead. There's no
+  limit to how much you can carry. It doesn't swap you off what you're holding.
+- **Ammo boxes** are open red tins with three fat shells sticking out, on a red ring. There's one kind, and it gives
+  some ammo for every gun you carry. You can't take one with no gun: it stays put, and a note says
+  to find a gun first. They come back after 30 s like other pickups.
+- **Reloading:** R, □, or tapping your ammo on a touch screen. It keeps what was still loaded. A gun
+  that's empty does it by itself, also when you swap to it or find ammo for it. You can't
+  shoot meanwhile, but you can walk, sprint, jump and slide.
+- **Canceling:** swapping weapons stops a reload, and nothing goes in. So does swinging the mallet (you
+  have to swap to it), finding a new gun (which you switch to), starting a dance, and being knocked out. Being hit doesn't.
+- **Nothing left:** 0.3 s after its last shot (`SWITCH_AFTER`) you switch to your best gun that's loaded, else
+  your best that needs reloading, else the mallet (`nextWeapon`; the RPG is best, then the
+  sniper, the shotgun and the SMG). An empty gun can't be picked, and swapping skips it, until you find
+  ammo for it. If all your guns were empty, finding some ammo brings one back out.
+- **Knocked out:** you leave your best gun with anything in it, with exactly what's left in it. If all your guns are
+  empty you leave the best one, empty. Picking up an empty gun doesn't switch to it, but
+  lets you use ammo boxes.
+- **The server decides** all of it. Your browser only counts your own shots off
+  a moment early (`LoadedGuess`), so the number keeps up with the trigger.
+- **The scope** closes while you reload, and aiming (L2) lowers the gun, so you can see what you're doing.
+- **The flamethrower** (archived) never runs out.
+
+**On screen**
+
+- What's loaded, big, and what's spare sit over the weapon slots, or over the Fire button on a phone
+  held sideways. Each slot also shows its own gun's numbers.
+- It says how to reload whenever you could. The number goes amber at a third of a load or less, and red and pulsing
+  at half a load or less with nothing spare (`levelOf`).
+- Over the crosshair, "Reloading…" has a bar that fills, and the crosshair fades. "Low ammo!" shows there for 2.5 s when you're
+  nearly out.
+- Finding ammo makes the number jump, and a gun running out for good says so.
+
+**The reloading acts** (`reload.ts`) are the same in your own hands and on everyone's bodies, where the
+left hand does the work:
+
+- **SMG:** the magazine drops out, a new one goes in, and the bolt on top is racked.
+- **Shotgun:** it's rolled over, four fat red shells go in underneath, and it's pumped.
+- **Sniper:** the bolt is lifted and pulled back, four brass rounds go in, and it's pushed home.
+- **RPG:** a new rocket is lined up with the front of the tube, slid in, and slapped on the nose. The tube shows
+  empty once it's fired. On a body the arm stretches like a cartoon's to reach.
+
+**Endless** plays as it did before ammo was limited: guns never run out or reload, there are no ammo boxes or
+ammo numbers, you can't pick up a gun you already have, and pressing R makes a joke.
 
 ### Where shots come from
 
@@ -517,11 +579,12 @@ for fun: they never help or hurt anyone.
 
 ### Pickups
 
-- **Kinds:** SMG, shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25). Ghosts drop gifts
+- **Kinds:** SMG, shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25), and ammo boxes with
+  limited ammo (see "Ammo and reloading"). Ghosts drop gifts
   (a surprise that always opens: +20 health, shield or armor, or a sugar rush; see "Ghosts").
 - **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
-- **Leaving them:** you can't pick up a weapon you already have, or health, shield or armor
-  you're already full of. A ghost's gift is the exception: it always opens.
+- **Leaving them:** you can't pick up health, shield or armor you're already full of, an ammo box
+  with no gun, or, with endless ammo, a weapon you already have. A ghost's gift is the exception: it always opens.
 - **Coming back:** a pickup returns to its spot 30 s after someone takes it.
 
 ### The zone
@@ -1204,7 +1267,7 @@ The game's details panel on the site lists these controls too, from `controls` i
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
-  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, 1–5 pick a weapon (1 is the mallet), and
+  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, R reloads, 1–5 pick a weapon (1 is the mallet), and
   Q and E swap through the ones you have. V switches between 1st and 3rd person, and X swaps
   which shoulder the 3rd-person camera looks over (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
@@ -1214,7 +1277,7 @@ The game's details panel on the site lists these controls too, from `controls` i
   the pointer. If the browser won't lock it, dragging aims instead.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
-  weapon slots. Pushing the joystick right out to the edge of its circle sprints; ease back to
+  weapon slots. Tapping your ammo, by the Fire button, reloads. Pushing the joystick right out to the edge of its circle sprints; ease back to
   walk. While you sprint a Slide button shows: tap it to slide, and tap it again to cancel. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
   while you can dance. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
@@ -1226,7 +1289,7 @@ The game's details panel on the site lists these controls too, from `controls` i
     let go and it carries on, press again to cancel it and sprint on.
   - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
     steadier (see "Weapons"), and with the sniper it zooms.
-  - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person. R3 doesn't swap shoulders on a controller; it slides.
+  - ✕ jumps. □ reloads. △ switches between 1st and 3rd person. R3 doesn't swap shoulders on a controller; it slides.
   - Share (Create on newer pads, View or Back on Xbox) steps the Quality setting on: Auto, Low,
     Medium, High (see "Quality levels"), with a note saying which.
   - L1 and R1, or the d-pad's left and right, swap weapons.
@@ -1406,6 +1469,15 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   someone.
 - **Weapons:** they swap to whatever they have that suits the distance: the flamethrower
   (under 14 units) or shotgun up close, the SMG or RPG in the middle, and the sniper far away.
+- **Saving ammo** (limited ammo only): they don't shoot at anyone further than 50 with the SMG or 24 with the
+  shotgun (`SAVE_AMMO`), or while their aim is more than 1.2 units off to the side (`AIM_CLOSE`), so they waste
+  fewer shots. They only shoot at the pigeon and tentacles with more than one full load left (`KEEP_LOADS`).
+- **Reloading** (limited ammo only): an empty gun reloads by itself, but with someone in sight they swap to another that's
+  loaded and reaches. Resting between bursts with the target over 12 away (`RELOAD_ROOM`), they top up a gun under 40% full (`REST_RELOAD`).
+  With nobody in sight they reload everything they carry, one gun at a time.
+- **Finding ammo** (limited ammo only): under two full loads over all their guns (`LOW_LOADS`), the nearest ammo box or gun within
+  90 (`AMMO_REACH`) comes before other gear, unless they're badly hurt. Under five (`ENOUGH`) they pick up boxes like
+  other gear. With nothing left at all they act as if they had only the mallet.
 - **Finding a gun:** with only the mallet, the nearest gun within 120 units (`GUN_REACH`), or the
   pirates' treasure, comes before everything but the zone. On the way they only stop to fight
   someone within 10 (`MALLET_FIGHT`). They leave the giant pigeon and the kraken's tentacles alone
@@ -1506,6 +1578,11 @@ the next to work out what happened:
 - the mallet: a whoosh as anyone within 20 units swings and misses (`WHOOSH_EARSHOT`; your own plays
   as you swing, from your browser), and a hollow thunk with a dog-toy squeak when a swing lands on
   or near you, or is yours. It takes the place of the tick your shots make when they hit
+- reloading: clicks, clacks and clunks that match each gun's act (`RELOAD_SOUNDS` in `reload.ts`): the
+  magazine in and out, a hollow pop for each shell, a clink for each round, a pump, a bolt, and a slap that makes the RPG
+  ring like a pan. Yours are full volume, and others' are quieter and only within 18 units (`RELOAD_EARSHOT`; played by
+  your browser, not from `cues.ts`)
+- finding ammo: a jingly handful of shells. A gun running out for good: a dry click and a droopy "aw"
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
   your bar runs out (played by your browser, not from `cues.ts`)
@@ -1795,7 +1872,10 @@ which is dropped last, to the top, which is dropped first:
 | Where | Setting | Value |
 |---|---|---|
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
-| `arena.ts` | `PICKUP_COUNT` / `SMG_COUNT` / `PICKUP_SPREAD` | 160 / 50 more / 9 apart |
+| `arena.ts` | `PICKUP_COUNT` / `SMG_COUNT` / `AMMO_COUNT` / `PICKUP_SPREAD` | 160 / 50 more / 45 more with limited ammo / 9 apart |
+| `ammo.ts` | `AMMO` | loaded, spare, reload time and box for each gun: see "Ammo and reloading" |
+| `ammo.ts` | `SWITCH_AFTER` / `TIME_TO_RELOAD` / `NEARLY_OUT` | 0.3 s / a third of a load / half a load |
+| `reload.ts` | `SHELLS` / `ROUNDS` / `RELOAD_EARSHOT` | 4 / 4, just for show / 18 |
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
@@ -1828,6 +1908,9 @@ which is dropped last, to the top, which is dropped first:
 | `bot.ts` | `BOT_SKILLS` | reactions, rests and aim for Easy, Normal and Hard: see the table in "Bots" |
 | `bot.ts` | `SIGHT` / `LOOT_REACH` | 75 / 60 |
 | `bot.ts` | `GUN_REACH` / `MALLET_FIGHT` | 120 / 10 |
+| `bot.ts` | `LOW_LOADS` / `ENOUGH` / `KEEP_LOADS` / `AMMO_REACH` | 2 / 5 / 1 full loads / 90 |
+| `bot.ts` | `SAVE_AMMO` / `AIM_CLOSE` | SMG 50, shotgun 24 / 1.2 |
+| `bot.ts` | `REST_RELOAD` / `RELOAD_ROOM` | 0.4 of a load / 12 |
 | `bot.ts` | `MALLET_CLOSE` / `MALLET_STAND` / `MALLET_SWING` / `MALLET_LEVEL` | 4 / 2 / 3.4 / 2.5 up or down |
 | `bot.ts` | `GNOME_BONK_BACK_OFF` | 1.7 |
 | `bot.ts` | `DODGE_REACH` / `DODGE_SHARE` | 14 / 0.6 of lasers |
@@ -2041,6 +2124,12 @@ which is dropped last, to the top, which is dropped first:
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
+- **Ammo:** `server.ts` reads the pick with `ammoModeOf` (`ammo.ts`) and gives it to `Match`, whose `limited`
+  says whether any of it applies. Each `Fighter` has `ammo` (loaded and spare for each weapon) and `reloadAt`. After
+  shooting each tick, `loadUp` finishes a reload, starts one for an empty gun, or switches weapon when
+  there's nothing left. A drop's `rounds` is what's in a gun someone left. States carry `limited`, and each player's
+  `ammo` and `reload` (seconds left), for everyone, so browsers can draw others reloading. A browser asks with
+  `{ reload: true }`. It builds its map with or without ammo boxes from `limited`.
 - **The mallet:** firing with it calls `swing` instead of `fire` (`match.ts`), which tries `malletHit`
   (`mallet.ts`) on every person and thing, checked back in time like shots. Each state carries
   `swings` (who swung) and `bonks` ([by, on, x, y, z] for each thing hit); the damage is in `hits`
@@ -2422,6 +2511,12 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **Limited ammo and reloading** (#431) have tests (what each gun holds and how long it takes, every way a reload starts and
+  stops, running out, a second gun, ammo boxes, what's left behind, Endless being as it was, the
+  acts moving smoothly, and bots saving, reloading and finding ammo). They were tried in a headless browser with keys, a
+  pretend controller and touch, and looked at as still frames in both views, on a computer's and a phone's
+  size of screen. Nobody has played it: how the reloads sound and feel, whether there's enough ammo about, and a real controller
+  and phone are untried.
 - **The mallet** (#430) has tests (its damage, timing and reach, walls and fences, the knock back,
   no fall damage off a roof, everything it works on, the sounds and rumble, the award, how near
   guns are to where you land, and bots using it) and was looked at in a headless browser as still
