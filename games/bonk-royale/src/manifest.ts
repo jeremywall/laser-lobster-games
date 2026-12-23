@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'Drop in with a squeaky mallet, grab guns and gear, and be the last one standing!',
   emoji: '🎯',
   about:
-    'A first-person battle royale. Drop in with only a giant squeaky mallet, grab the best guns and gear you can find, crack open glowing loot boxes, and stay inside the shrinking zone. Reload, and look for ammo boxes when you\'re running low, or have the host pick endless ammo. The last lobster standing wins. The graphics suit your device: glowing lights, soft shadows and swaying trees on a strong computer, and a lighter look that runs smoothly on Chromebooks and phones. Change it with the Quality button.',
+    'A first-person battle royale. Ride in on a giant pigeon, jump off wherever you like with only a squeaky mallet, grab the best guns and gear you can find, crack open glowing loot boxes, and stay inside the shrinking zone. Reload, and look for ammo boxes when you\'re running low, or have the host pick endless ammo. The last lobster standing wins. The graphics suit your device: glowing lights, soft shadows and swaying trees on a strong computer, and a lighter look that runs smoothly on Chromebooks and phones. Change it with the Quality button.',
   tags: ['Shooter', 'Action'],
   colors: ['#ff8a3d', '#5b1d7a'],
   added: '2026-12-14',
@@ -186,7 +186,7 @@ export const manifest: GameManifest = {
     { action: 'Fire, or swing the mallet', keys: 'F or Enter (hold)', pad: 'R2 (RT) (hold)', touch: 'Mouse: left button (hold). Touch: Fire button (hold)' },
     { action: 'Zoom (sniper scope; with other weapons in 3rd person, in over your shoulder)', keys: 'Z (hold)', pad: 'L2 (LT) (hold)', touch: 'Mouse: right button (hold)' },
     { action: 'Aim steadier (gun up, half-speed walk)', pad: 'L2 (LT) (hold)' },
-    { action: 'Jump', keys: 'Space', pad: '✕ (A)', touch: 'Jump button' },
+    { action: 'Jump, and jump off the giant pigeon at the start', keys: 'Space', pad: '✕ (A)', touch: 'Jump button' },
     { action: 'Sprint', keys: 'Hold Left Shift, or double-tap W or ↑ and keep holding it', pad: 'L3 (click left stick); stays on until you stop moving, fire, aim or the bar runs out', touch: 'Touch: push the joystick right out to the edge of its circle' },
     { action: 'Slide (while sprinting; again to cancel)', keys: 'C', pad: 'R3 (click right stick) or ○ (B)', touch: 'Touch: Slide button (shows while you sprint)' },
     { action: 'Pick a weapon (1 is the mallet)', keys: '1–5', touch: 'Tap or click a weapon slot' },

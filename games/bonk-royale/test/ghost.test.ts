@@ -156,6 +156,9 @@ test("ghosts can't be hurt by shots, rockets or the zone, and never win", () => 
 
 test('a gift every GIFT_COOLDOWN, on its own countdown', () => {
   const match = fight('a', 'b', 'c');
+  // Out of the way, so nobody opens it.
+  put(match, 'b', -100, 0);
+  put(match, 'c', 100, 0);
   haunt(match, 'a');
   match.gift('a');
   match.tick();

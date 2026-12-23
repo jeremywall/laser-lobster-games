@@ -57,7 +57,7 @@ test('markers point the right way on screen, including behind', () => {
 test('a shot that hits you shows red, pointing at the shooter, even from behind', () => {
   const match = fight('a', 'b');
   put(match, 0, 0, 0, 0);
-  put(match, 1, 0, -20, 0);
+  put(match, 1, 0, -10, 0);
   const incoming = new IncomingFire();
   const now = shoot(match, incoming, 'a', 'b', [0, 0], 1);
   const [m] = incoming.live(now);

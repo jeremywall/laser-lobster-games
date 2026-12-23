@@ -7,7 +7,7 @@ import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } fr
 import type { Rounds } from './ammo.ts';
 import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
-import { aimedPitch, blockedShot, crosshairAim, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_INSIDE, viewPoint } from './camera.ts';
+import { aimedPitch, blockedShot, crosshairAim, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
 import { chuteCords } from './chute.ts';
@@ -23,11 +23,13 @@ import { newGait, stepGait } from './gait.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
+import { bobAt, RIDE_BOARD, RIDE_SECONDS, rideAt, rideOf } from './ride.ts';
+import type { RideView } from './ride.ts';
 import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
-  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createSasquatch,
+  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch,
   createShip, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS,
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
@@ -147,6 +149,14 @@ const DISCO_GLOWS = ['#ff3b6baa', '#ffa63baa', '#fff13baa', '#3bff8aaa', '#3bb8f
  * to draw, and past where the fog starts (70) one is only a few pixels.
  */
 const PICKUP_SHOW = 75;
+/** A pickup further away than this, counting height too, only shows its ring: from up on the giant pigeon that's all of them. */
+const PICKUP_DETAIL = 62;
+/** Off the giant pigeon, its camera eases in to yours over this many seconds. */
+const LEAP_EASE = 0.8;
+/** If the server hasn't let us off the pigeon this long after we jumped, in ms, we're still on it. */
+const LEAP_CONFIRM = 1500;
+/** Up here the wind is at its loudest, and it dies away as you float down. */
+const WIND_HIGH = 60;
 /** A bounce pad further away than this only shows its beam of light. */
 const PAD_DETAIL = 70;
 /** And so does a loot box further away than this. */
@@ -315,9 +325,9 @@ function createActor(player: Player, look: number) {
       person.pose({
         gait, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, swing: swingAt(clockNow - swungAt),
-        reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
+        sit: view.riding, reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
-      show(chute, view.gliding);
+      show(chute, view.gliding && !view.riding);
       show(label, nearby);
       glowLook.alpha = shieldFlash * 0.45;
       show(glow, shieldFlash > 0);
@@ -1579,6 +1589,8 @@ export const game: ClientGame<State, Action> = {
     let squatchSpot: Spot | null = null;
     // The City's giant pigeon, made the first time it swoops in. Shots stop on it while it's in reach.
     let pigeonActor: ReturnType<typeof createPigeonActor> | null = null;
+    // The giant pigeon everyone rides in on, made with the first map (see ride.ts).
+    let ridePigeon: ReturnType<typeof createRidePigeon> | null = null;
     let pigeonSpot: Spot | null = null;
     // The Island's pirate ship, its cannonballs and its treasure, made the first time it comes.
     let pirates: ReturnType<typeof createPirates> | null = null;
@@ -1829,6 +1841,11 @@ export const game: ClientGame<State, Action> = {
     });
     ammoBox.addEventListener('animationend', () => ammoBox.classList.remove('is-more'));
     // Over the crosshair: how far a reload has got, or that you're nearly out.
+    // On the giant pigeon: which button jumps off.
+    const leapSign = el('nr-leap', wrap);
+    const leapKey = el('nr-leap-key', leapSign, 'span');
+    const leapText = el('', leapSign, 'span');
+    leapSign.hidden = true;
     const loadSign = el('nr-load', wrap);
     const loadText = el('', loadSign);
     const loadBar = el('nr-load-bar', loadSign);
@@ -2040,6 +2057,16 @@ export const game: ClientGame<State, Action> = {
     const playback = (now: number) => now - offset - DELAY_MS;
     /** Null while we're out, or before we have a map. */
     let self: Self | null = null;
+    /** When we jumped off the giant pigeon, in page time (ms), until the server says we're off; 0 otherwise. */
+    let leaptAt = 0;
+    /** Sitting on the giant pigeon's back, as far as we know: from the moment we jump, we aren't. */
+    const aboard = () => !self && !leaptAt && latest?.phase === 'ready' && !!latest.players.find((p) => p.id === me)?.riding;
+    /** Seconds into the ride, as our screen shows it, or -1 with no ride. */
+    const rideNow = (now: number, ride: RideView | null | undefined = latest?.ride) => (ride ? (playback(now) - ride[4]) / 1000 : -1);
+    /** How much the camera is still on its way in from the pigeon's view, 1 to 0, and how far off it started. */
+    let leaping = 0;
+    const rideEye = new Vector3();
+    const leapOff = new Vector3();
     let shown: Spot = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
     let slack = { x: 0, y: 0, z: 0 };
     const view = { yaw: 0, pitch: 0 };
@@ -2134,13 +2161,17 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       if (!latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return;
+      if (aboard()) {
+        if (press === 'jump') leap();
+        return;
+      }
       if (!self) {
         // Out of the game: these watch someone else instead (but not while a ghost is on its way).
         if ((press === 'jump' || press === 'next') && mayWatch(!!ghostSelf, solo, latest.phase)) watchNext();
         return;
       }
       const dry = latest.players.find((p) => p.id === me)?.washed === 0;
-      if (press === 'jump' && latest.phase === 'play' && dry && self.jump()) {
+      if (press === 'jump' && dry && self.jump()) {
         // Jumping stops a dance: the server stops it when it hears about the jump.
         myDance = 0;
         send({ press: 'jump' });
@@ -2156,6 +2187,19 @@ export const game: ClientGame<State, Action> = {
           }
         }
       }
+    }
+    /** Jump off the giant pigeon, straight away: the server lets us off where our screen showed it. */
+    function leap() {
+      const mine = latest?.players.find((p) => p.id === me);
+      const now = performance.now();
+      if (!mine || !arena || rideNow(now) < RIDE_BOARD) return;
+      send({ press: 'jump', view: Math.round(playback(now)) });
+      const { x, y, z } = friendAt(me, around(playback(now)), mine);
+      self = new Self(arena, { ...mine, x, y, z, vy: 0, gliding: true });
+      slack = { x: 0, y: shown.y - y, z: 0 };
+      leaptAt = now;
+      sounds.play('leap');
+      effects.feathers(x, y, z, 8, 0.8);
     }
     /** As a ghost, drop a gift if one's ready. */
     function dropGift() {
@@ -2210,7 +2254,7 @@ export const game: ClientGame<State, Action> = {
     }
 
     const controls = createControls(wrap, el('nr-stick', wrap), onPress, (dx, dy) => {
-      if (!self && !floating()) return;
+      if (!self && !floating() && !aboard()) return;
       const zoomed = fov / baseFov;
       const turn = (controls.locked ? MOUSE_TURN : TOUCH_TURN) * zoomed;
       view.yaw -= dx * turn;
@@ -2283,7 +2327,9 @@ export const game: ClientGame<State, Action> = {
         view.pitch += (best.pitch - view.pitch) * (1 - Math.exp(-6 * dt));
         if (easy) view.yaw += angleTo(view.yaw, best.yaw) * (1 - Math.exp(-2.5 * dt));
       } else if (easy) {
-        view.pitch *= Math.exp(-2 * dt);
+        // Level, or looking down at where you're going to land while you float down.
+        const rest = self.gliding ? RIDE_PITCH : 0;
+        view.pitch += (rest - view.pitch) * (1 - Math.exp(-2 * dt));
       }
     }
 
@@ -2306,7 +2352,7 @@ export const game: ClientGame<State, Action> = {
     let lag = 80;
 
     function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false, crouch = false, use = false) {
-      if (!self && !ghostSelf) return;
+      if (!self && !ghostSelf && !aboard()) return;
       const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || crouch !== sent.crouch || use !== sent.use || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
         || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004;
       // The server lets go of anything it hasn't heard about for a moment, so keep saying it.
@@ -2631,8 +2677,9 @@ export const game: ClientGame<State, Action> = {
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
       if (!state || !mine || !arena || !world || history.length === 0) return;
-      // Skip one-off hitches, and the first seconds of a map while the graphics card builds its shaders.
-      if (elapsed < 0.2 && now > settledAt) easeOff(elapsed);
+      // Skip one-off hitches, the first seconds of a map while the graphics card builds its shaders, and the ride
+      // in: there's far more to see from up there, which says nothing about the fight.
+      if (elapsed < 0.2 && now > settledAt && state.phase !== 'ready') easeOff(elapsed);
       const time = now / 1000;
       // Our dance, put right by the server: it stops one when we're hit, and may never have started it.
       if (myDance) {
@@ -2758,7 +2805,7 @@ export const game: ClientGame<State, Action> = {
         chickens?.hide();
       }
 
-      const steering = !!self || floating();
+      const steering = !!self || floating() || aboard();
       if (steering && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
       if (steering) {
         const [lookX, lookY] = controls.look;
@@ -2787,7 +2834,7 @@ export const game: ClientGame<State, Action> = {
       // Holding Use anywhere is fine: the server decides whether there's anything to use.
       sendInput(move, firing, aiming, now, rise, wantSprint, crouch, !!self && (controls.using || touchUse));
       const sprintBlocked = aiming || firing || myDance !== 0 || mine.washed !== 0;
-      const slideBlocked = aiming || myDance !== 0 || mine.washed !== 0 || state.phase !== 'play';
+      const slideBlocked = aiming || myDance !== 0 || mine.washed !== 0 || (state.phase !== 'play' && state.phase !== 'ready');
       const wasSpent = self?.sprint.spent ?? false;
       const wasSliding = slidingNow;
       let walk: [number, number] = [move[0], move[1]];
@@ -2839,10 +2886,21 @@ export const game: ClientGame<State, Action> = {
       }
       const fade = Math.exp(-9 * dt);
       slack = { x: slack.x * fade, y: slack.y * fade, z: slack.z * fade };
+      const onboard = aboard();
       const base = self ? self.body : ghostSelf ? ghostSelf.body : friendAt(me, moment, mine);
       shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
+      const since = rideNow(now, state.ride);
+      // The giant pigeon, with everyone still on it going up and down as it beats its wings.
+      const bobbing = state.ride ? bobAt(since) : 0;
+      if (onboard) shown.y += bobbing;
+      for (const p of state.players) {
+        const at = p.riding ? others.get(p.id) : undefined;
+        if (at) at.y += bobbing;
+      }
+      drawRide(state, since, bobbing);
       if (!aimed) {
         view.yaw = shown.yaw = mine.yaw;
+        if (onboard) view.pitch = shown.pitch = RIDE_PITCH;
         aimed = true;
       }
       eye.set(shown.x, shown.y + (ghostSelf ? GHOST_EYE : eyeHeight()), shown.z);
@@ -2924,7 +2982,7 @@ export const game: ClientGame<State, Action> = {
       // Bounce pads: the mat squashes and springs back after a bounce, and the ring pulses.
       const viewer = watchingSpot ?? shown;
       for (const { model, bouncedAt } of padModels) {
-        const near = Math.hypot(model.position.x - viewer.x, model.position.z - viewer.z) < PAD_DETAIL;
+        const near = Math.hypot(model.position.x - viewer.x, model.position.y - viewer.y, model.position.z - viewer.z) < PAD_DETAIL;
         show(named(model, 'near'), near);
         if (!near) continue;
         const since = time - bouncedAt;
@@ -2934,7 +2992,7 @@ export const game: ClientGame<State, Action> = {
       }
 
       // Loot boxes: rattling to themselves, shaking harder as someone opens one, and gone once they're open.
-      useThing = self && state.phase === 'play' && canUse({ ...mine, gliding: self.gliding, firing: false, dance: myDance })
+      useThing = self && (state.phase === 'play' || state.phase === 'ready') && canUse({ ...mine, gliding: self.gliding, firing: false, dance: myDance })
         ? usableNear(self.body, lootToUse(arena, state.lootOpened)) : null;
       let humming = Infinity;
       const opening = new Map<number, number>();
@@ -2945,12 +3003,12 @@ export const game: ClientGame<State, Action> = {
         const shut = !state.lootOpened.includes(i);
         show(group, shut);
         if (!shut) return;
-        const away = Math.hypot(group.position.x - viewer.x, group.position.z - viewer.z);
+        const away = Math.hypot(group.position.x - viewer.x, group.position.y - viewer.y, group.position.z - viewer.z);
         humming = Math.min(humming, away);
         show(detail, away < LOOT_DETAIL);
         if (away < LOOT_DETAIL) pose(time + i * 1.7, opening.get(i) ?? 0, away);
       });
-      sounds.hum(self && state.phase === 'play' ? humming : null, useClock.at(now) ?? 0);
+      sounds.hum(self && !self.gliding && (state.phase === 'play' || state.phase === 'ready') ? humming : null, useClock.at(now) ?? 0);
 
       // Pickups, bobbing and turning.
       const gone = new Set(state.gone);
@@ -2960,6 +3018,10 @@ export const game: ClientGame<State, Action> = {
         show(model, !gone.has(i) && Math.hypot(model.position.x - near.x, model.position.z - near.z) < PICKUP_SHOW);
         if (!isShown(model)) return;
         const item = (model.metadata ??= { item: named(model, 'item') }).item as TransformNode;
+        // From up on the giant pigeon only its ring is drawn: the rest is too small to see.
+        const close = Math.hypot(model.position.x - near.x, model.position.y - near.y, model.position.z - near.z) < PICKUP_DETAIL;
+        show(item, close);
+        if (!close) return;
         item.position.y = Math.sin(time * 2 + i) * 0.12;
         item.rotation.y = time * 1.4 + i;
       });
@@ -3049,6 +3111,8 @@ export const game: ClientGame<State, Action> = {
       const fromEdge = zone ? zone.r - Math.hypot((watchingSpot ?? shown).x - zone.x, (watchingSpot ?? shown).z - zone.z) : 0;
       sounds.music(disco ? (fromEdge < 0 ? 1 : clamp(1 - fromEdge / 80, 0.3, 1)) : 0);
 
+      // Up high there's further to see.
+      world.rise(clamp((camera.position.y - 35) / 30, 0, 1));
       world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z);
       world.update(time);
       world.night(dark, sunset);
@@ -3068,6 +3132,7 @@ export const game: ClientGame<State, Action> = {
         state.eggs.map(([, x, , z]) => ({ x, z })),
         [...animalSpots.entries()].map(([id, at]) => ({ id, x: at.x, z: at.z })),
         state.shrooms.map(([, kind, x, , z]) => ({ big: kind === 0, x, z })),
+        state.ride && state.phase === 'ready' ? { line: rideOf(state.ride), ...rideAt(rideOf(state.ride), since) } : null,
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -3091,9 +3156,31 @@ export const game: ClientGame<State, Action> = {
       updateHud(state, mine);
       drawIncoming(state, now);
 
-      show(hand, !!self && !zoomedIn && !behind);
+      show(hand, !!self && !zoomedIn && !behind && leaping <= 0);
       scene.render();
     });
+
+    /** The giant pigeon, from when it sets off until it's out of sight: its wings, its coos, and the wind up there. */
+    function drawRide(state: State, since: number, bobbing: number) {
+      const falling = !!self && self.gliding ? 0.55 * clamp((shown.y - 6) / WIND_HIGH, 0, 1) : 0;
+      sounds.wind(state.phase === 'done' ? 0 : aboard() ? 1 : falling);
+      if (!state.ride) {
+        sounds.ride(null, 0);
+        if (ridePigeon) show(ridePigeon.group, false);
+        return;
+      }
+      if (!ridePigeon) {
+        ridePigeon = createRidePigeon();
+      }
+      const at = rideAt(rideOf(state.ride), since);
+      show(ridePigeon.group, true);
+      ridePigeon.group.position.set(at.x, at.y + bobbing, at.z);
+      // It tips its nose up as it climbs away at the end, and shrinks into the distance.
+      const away = clamp((since - RIDE_SECONDS) / 3, 0, 1);
+      ridePigeon.group.rotation.set(-0.25 * away, at.yaw, Math.sin(since * 0.8) * 0.03);
+      ridePigeon.pose(since);
+      sounds.ride(aboard() ? 0 : Math.hypot(at.x - shown.x, at.y - shown.y, at.z - shown.z), since);
+    }
 
     let watchingSpot: Spot | null = null;
     let zoomedIn = false;
@@ -3193,6 +3280,32 @@ export const game: ClientGame<State, Action> = {
     }
 
     function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
+      if (aboard() && state.ride) {
+        // On the giant pigeon the camera circles it, further back, in 1st person too.
+        zoomedIn = false;
+        behind = true;
+        watchingSpot = null;
+        pulled = 3;
+        leaping = 1;
+        const since = rideNow(now, state.ride);
+        const middle = rideAt(rideOf(state.ride), since);
+        middle.y += bobAt(since);
+        camera.position.set(...rideSpot(middle, view.yaw, view.pitch));
+        look(camera.position.add(forward), 0);
+        rideEye.copyFrom(camera.position);
+        return;
+      }
+      placeCamera(state, mine, others, dt, now);
+      if (leaping <= 0) return;
+      // Just off it, the camera swoops in from there to where it usually sits.
+      if (leaping === 1) rideEye.subtractToRef(camera.position, leapOff);
+      leaping = Math.max(0, leaping - dt / LEAP_EASE);
+      const left = leaping * leaping * (3 - 2 * leaping);
+      camera.position.addInPlace(leapOff.scale(left));
+      look(camera.position.add(forward), 0);
+    }
+
+    function placeCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
       zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play' && reloadNow(now) === null;
       // In 3rd person, the sniper's scope still looks out of your own eyes.
       // Dancing, the camera swings round behind you so you can see yourself, and back when you stop.
@@ -3355,12 +3468,20 @@ export const game: ClientGame<State, Action> = {
       const alive = !!self;
       const ghosting = floating() && state.phase === 'play';
       const sniper = WEAPONS[weapon] === 'sniper';
+      const riding = aboard();
+      const jumpable = riding && rideNow(performance.now()) >= RIDE_BOARD;
+      // On a touch screen the Jump button says it instead.
+      leapSign.hidden = !jumpable || (touch && !controls.pad);
+      setText(leapKey, controls.pad ? '✕' : 'Space');
+      setText(leapText, 'Jump!');
+      jumpButton.classList.toggle('is-leap', jumpable);
+      mapCanvas.classList.toggle('is-ride', riding);
       cross.hidden = !(alive || ghosting) || !playing;
       cross.classList.toggle('is-wide', WEAPONS[weapon] === 'mallet' || WEAPONS[weapon] === 'shotgun' || WEAPONS[weapon] === 'flame');
       cross.classList.toggle('is-scope', sniper && zoomedIn);
       scope.hidden = !(sniper && zoomedIn);
       wrap.classList.toggle('is-locked', controls.locked);
-      lockHint.hidden = touch || easy || controls.pad || controls.locked || !(alive || ghosting) || !playing;
+      lockHint.hidden = touch || easy || controls.pad || controls.locked || !(alive || ghosting || riding) || !playing;
 
       // A ghost's trick ring fills up until it can slime someone again, and says when the next gift's ready.
       const now = performance.now();
@@ -3400,12 +3521,12 @@ export const game: ClientGame<State, Action> = {
       giftButton.hidden = downButton.hidden = !ghosting;
       giftButton.classList.toggle('is-waiting', ghosting && now < giftReadyAt);
       // A floating ghost has nothing to fire: it slimes people by flying into them.
-      fireButton.hidden = ghosting;
+      fireButton.hidden = ghosting || riding;
       danceButton.hidden = !canDance();
-      setText(jumpButton, ghosting ? 'Up' : 'Jump');
+      setText(jumpButton, ghosting ? 'Up' : riding ? 'Jump!' : 'Jump');
       // Slide shows while you sprint, and stays while you're holding it.
       slideButton.hidden = !self || !(sprintingNow || slidingNow || touchSlide);
-      swapButton.hidden = !!ghostSelf;
+      swapButton.hidden = !!ghostSelf || riding;
       // Slime covers the screen and blurs the view for a moment, then drips off.
       const slimy = clamp((slimeUntil - now) / (SLIME_SPLAT * 1000), 0, 1);
       const covered = slimy > 0 ? Math.min(1, slimy * 2.5).toFixed(2) : '0';
@@ -3476,7 +3597,13 @@ export const game: ClientGame<State, Action> = {
     }
 
     function helpText(state: State): string {
-      if (state.phase === 'ready') {
+      if (aboard()) {
+        if (controls.pad) return 'Look round with the right stick.';
+        if (easy) return 'Turn with left and right.';
+        return touch ? '' : 'Look round with the mouse.';
+      }
+      // Still floating down once the fight's on, there's still time to read how to play.
+      if (state.phase === 'ready' || (state.phase === 'play' && self?.gliding && state.clock > GAME_SECONDS - 10)) {
         const reloads = (how: string) => (state.limited ? how : '');
         if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, hold □ next to a loot box to open it, △ switches the view, d-pad ↑ dances.`;
         if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, hold G to open a loot box, V switches the view, B dances.`;
@@ -3498,7 +3625,11 @@ export const game: ClientGame<State, Action> = {
     function bannerText(state: State): [string, string] {
       const mine = state.players.find((p) => p.id === me);
       if (state.phase === 'pick') return ['', ''];
-      if (state.phase === 'ready') return [`Dropping in… ${Math.ceil(state.clock)}`, ''];
+      if (state.phase === 'ready') {
+        const down = self && !self.gliding;
+        return [`Fight in ${Math.ceil(state.clock)}`, aboard() ? 'Pick a place to land, and hop off when you like'
+          : down ? 'Grab what you can!' : 'Steer to where you want to land'];
+      }
       if (state.phase === 'play') {
         if (!mine || mine.alive) return ['', ''];
         const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽'
@@ -3631,7 +3762,7 @@ export const game: ClientGame<State, Action> = {
           if (ammo === 'more') ammoBox.classList.add('is-more');
           if (ammo === 'dry') showToast(`Your ${SPECS[WEAPONS[was!.weapon]!].name} is out of ammo! Look for a red ammo box`);
           // Stood on an ammo box with only a mallet: say why nothing happens.
-          if (state.limited && mine?.alive && state.phase === 'play' && now - saidNoGun > 8000 && gunsCarried(mine.owned).length === 0
+          if (state.limited && mine?.alive && !mine.gliding && (state.phase === 'play' || state.phase === 'ready') && now - saidNoGun > 8000 && gunsCarried(mine.owned).length === 0
             && [
               ...(arena?.pickups.filter((p, i) => p.kind === 'ammo' && !state.gone.includes(i)) ?? []),
               ...state.drops.filter(([, kind]) => isAmmo(PICKUPS[kind]!)).map(([, , x, y, z]) => ({ x, y, z })),
@@ -3856,14 +3987,25 @@ export const game: ClientGame<State, Action> = {
         if (mine) {
           timeAnswer(mine.seen, now);
           const active = mine.alive && !!arena && (state.phase === 'ready' || state.phase === 'play' || state.phase === 'done');
-          if (active && !self) {
+          if (leaptAt && (!mine.riding || now - leaptAt > LEAP_CONFIRM)) {
+            // The server's let us off too. If it never does, we're still sitting there.
+            if (mine.riding) self = null;
+            leaptAt = 0;
+          }
+          if (active && !self && !mine.riding) {
             self = new Self(arena!, mine);
             slack = { x: 0, y: 0, z: 0 };
+            // The ride ended with us still on it: we drop off from where the pigeon is on our screen.
+            if (before?.players.find((p) => p.id === me)?.riding) {
+              slack = { x: shown.x - mine.x, y: shown.y - mine.y, z: shown.z - mine.z };
+              showToast('🐦 Last stop! The pigeon dropped you off');
+              sounds.play('leap');
+            }
           } else if (!active && self) {
             self = null;
             // Out of a game with others, you'll be back as a ghost in a moment, so the mouse stays locked.
             if (document.pointerLockElement && (solo || state.phase !== 'play')) document.exitPointerLock();
-          } else if (self) {
+          } else if (self && !mine.riding) {
             const { x, y, z } = self.body;
             self.correct(mine, now - lag);
             slack.x += x - self.body.x;

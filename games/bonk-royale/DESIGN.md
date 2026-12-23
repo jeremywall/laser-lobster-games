@@ -22,7 +22,7 @@ and server entry are gone; its rules were the same as these all along. Bonk Roya
 | Phase | How long | What happens |
 |---|---|---|
 | `pick` | Up to 12 s | Everyone votes for a map. It ends 1.2 s after the last vote. |
-| `ready` | 5 s | "Dropping in… 5". Everyone floats down by parachute and can steer. Nobody can shoot. |
+| `ready` | 15 s | "Fight in 15". Everyone rides across the map on a giant pigeon and jumps off where they like (see "The pigeon ride"). Nobody can be hurt. |
 | `play` | Until one is left, at most 360 s | Fight. The zone shrinks in stages. |
 | `done` | 7 s, or 12 s with awards | The winner and your place, with the funny awards as cards under it (see "Awards"), then back to the lobby. |
 
@@ -174,8 +174,8 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 
 - **Walking:** 9 units a second.
 - **Jumping:** high enough to get onto a crate or car, or over a fence (up to about 1.6).
-- **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
-  edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
+- **The drop:** everyone rides in on a giant pigeon and floats down from it by parachute (see "The pigeon
+  ride"). You fall no faster than 7 units a second until you land.
 - **Landing** never hurts, from any height.
 - **How people walk:** everyone (you, other players and bots) steps in time with how fast they
   go, so their feet stay put on the ground. Each step lifts the knee and bends it, straightens it
@@ -191,6 +191,35 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   ground the whole way, so you can jump from anywhere on a slope. Hills block shots and hide
   people behind them, so the top of one sees further and the far side is cover.
 - **Low gravity** makes jumps about 3 times as high, and slower to come down (see "Low gravity").
+
+### The pigeon ride
+
+Everyone sits together on the back of a giant pigeon that flies straight across the map, and jumps off
+wherever they like (`ride.ts`, issue #433). The ride is the whole `ready` phase. It's not the City's surprise pigeon
+(see "The giant pigeon"): that one is gray, sits on a roof and comes later.
+
+- **The line:** a random straight line over the middle of the map, the same for everyone. It sets off 180 units out
+  (`RIDE_REACH`), passes within 45 of the middle (`RIDE_DRIFT`), and ends 180 out on the far side 15 s later
+  (`RIDE_SECONDS`), at about 24 units a second. The passengers sit 70 units up (`RIDE_HEIGHT`; the tallest building is about 37).
+- **Jumping off:** Jump, any time after the first second (`RIDE_BOARD`, so the press that voted for the map can't throw
+  you off). Your parachute is open at once: you fall no faster than 7 a second and steer at walking speed, so you're in the air for about
+  10 s and can land up to about 90 units from where you jumped.
+- **The far side:** anyone still on when the ride ends is dropped off there, always over land.
+- **Until the ride ends** nobody can shoot, swing or be hurt, and the zone's clock and the surprises wait. Once you've landed you can
+  run, jump, slide, pick things up and open loot boxes. Bounce pads and dances wait for the fight.
+- **When it ends** the fight is on, also for anyone still floating down. Like after a bounce, they can shoot and be shot.
+- **The Island:** wherever you steer, you stop at the shore, so nobody lands in the sea.
+- **Awards:** floating down off the pigeon doesn't count as time off the ground.
+- **The pigeon:** cream and caramel, about 23 units across the wings, in a leather flying cap with goggles and a long red
+  scarf. On its back is a red saddle rug with a brass rail and eight colored cushions, two by two, and everyone sits on theirs with
+  their legs out and their mallet up. It beats its wings four times, then glides, over and over, going up and down a little
+  as it does. After the ride it climbs away over the edge of the map for 8 s (`RIDE_LEAVES`).
+- **On screen:** "Fight in 12" counts down with what to do under it. A big bouncing "Space Jump!" (✕ on a controller) shows as soon as you
+  can jump; on a touch screen the Jump button itself turns big and yellow and says "Jump!", and the other buttons wait. The minimap
+  grows while you ride, and shows the line as a yellow dashed arrow and the pigeon where it is now.
+- **The view:** in both 1st and 3rd person the camera circles the pigeon from 15 behind (`RIDE_BACK`) and 5.5 up (`RIDE_UP`),
+  starting out looking ahead and down. Look round with the mouse, right stick or a thumb. When you jump it swoops in to your own view over 0.8 s
+  (`LEAP_EASE`). With easy controls the view tips down by itself while you float, so you can see where you'll land.
 
 ### Sprinting
 
@@ -262,7 +291,7 @@ down a hill. The server decides it, so everyone sees the same slide.
   you can't chain slides for ever.
 - **Cooldown:** 1 s (`SLIDE_COOLDOWN`) after a slide ends before you can slide again.
 - **Can't slide:** while aiming, floating down (at the start or after a bounce pad), dancing,
-  being washed along by the tsunami, as a ghost, in the air, or before the fight starts. You can't
+  being washed along by the tsunami, as a ghost, or in the air. You can't
   start a dance mid-slide.
 - **Feel:** your body drops low and leans back with one leg straight out in front and the other
   tucked under, the gun still on your aim. The view drops with you, tilts a touch and widens like a
@@ -276,10 +305,10 @@ A bright pink trampoline with yellow springs, a glowing ring round it, and a fai
 light above it so you can spot it from far away. Pads show on the minimap as pink dots.
 
 - **The launch:** walk (or jump) onto a pad, within 1.7 units of its middle (`PAD_RADIUS`),
-  and it throws you straight up at 36 units a second (`LAUNCH`). You top out about 27 units up,
-  a little under the drop's 34. The mat squashes and springs back, and it goes "boing".
+  and it throws you straight up at 36 units a second (`LAUNCH`). You top out about 27 units up.
+  The mat squashes and springs back, and it goes "boing".
 - **The parachute** opens by itself just before the top, once you're rising slower than 3 units a
-  second (`CHUTE_OPENS`). It's the drop's parachute: you fall no faster than 7 a second
+  second (`CHUTE_OPENS`). It's the same parachute as off the pigeon: you fall no faster than 7 a second
   (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
   5–6 s in the air, so you can glide 40–50 units, straight over buildings and fences. Come down onto a tree and you land on its top (see
   "Tree tops").
@@ -290,14 +319,14 @@ light above it so you can spot it from far away. Pads show on the minimap as pin
 - **Cooldown:** after you land from a glide, a pad waits 1 s (`PAD_COOLDOWN`) before it throws
   you again, so you can step off if you land on one. Stand on it longer and up you go again.
   A normal jump onto a pad doesn't wait.
-- **When:** pads only work during the fight, not while everyone's dropping in. They work for
+- **When:** pads only work during the fight, not during the pigeon ride. They work for
   players and bots alike.
 - **Shooting while gliding** is allowed, and you can be shot. Mid-fight, a bounce is a way to
   escape or to get the drop on someone, and shooting down from the sky is fun. It's fair
   because someone gliding is easy to hit: they fall slowly and steadily, can't jump or dodge
-  up and down, and stand out against the sky under a big parachute. At the drop nobody can
+  up and down, and stand out against the sky under a big parachute. On the pigeon ride nobody can
   shoot, because the fight hasn't started.
-- **Pickups** can't be grabbed while gliding, same as at the drop.
+- **Pickups** can't be grabbed while gliding, same as when you float down off the pigeon.
 - **Low gravity** throws you about twice as high, about 54 up (see "Low gravity").
 
 ### The mallet
@@ -1074,8 +1103,8 @@ are picked at random when the map is built (`gravityMoment` in `gravity.ts`).
   - **Jumping:** the same push off the ground goes about 3 times as high (about 4.8 instead of
     1.6) and stays up about 3 times as long (about 2.2 s), so you can hop onto cars, sheds and low
     roofs, and float over fences.
-  - **Bounce pads** throw you about twice as high as usual, about 54 up (`LOW_PAD_TOP`), well above
-    the drop. The parachute opens near the top as usual, and you glide down for about 8 s.
+  - **Bounce pads** throw you about twice as high as usual, about 54 up (`LOW_PAD_TOP`).
+    The parachute opens near the top as usual, and you glide down for about 8 s.
   - **Rockets** fired while it's on fly 1.5 times as far (`LOW_ROCKET_REACH`), 300 instead of 200,
     before they blow up by themselves.
   - **Drops** from someone knocked out float down slowly and land further out.
@@ -1373,7 +1402,7 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
   to float down. C floats a ghost down too.
 - **Double-tap:** two presses of forward within 0.3 s (`DOUBLE_TAP_MS` in `controls.ts`).
 - **Touch:** the thumb counts as at the edge once it's 0.95 of the way out (`TOUCH_SPRINT_EDGE`).
-- **On screen:** the help text while dropping in says how to sprint with whatever you're using.
+- **On screen:** the help text while you float down off the pigeon says how to sprint with whatever you're using.
 
 ### View
 
@@ -1465,6 +1494,8 @@ Ghosts don't watch at all (see "Ghosts" below).
 
 Bots grab gear, keep inside the zone, and fight, but they're built to be fun rather than mean:
 
+- **Jumping off the pigeon:** each bot has its own share of the ride to jump in, so they go one by one, all along it, and it's not the
+  same one first every game. Each picks a place 15 to 65 units off to one side, by a gun if there's one within 25 of it, and steers down to it.
 - **First shot (or swing):** they wait 15–25 seconds into the fight, so everyone can grab some gear. That's
   the same at every skill.
 - **Skill:** the host picks **Bot skill** in the game's details panel, on every site, and everyone
@@ -1615,7 +1646,7 @@ instead of 161 s in the same games without boxes.
 All sounds are made by the synth, so there are no audio files. `cues.ts` compares one state with
 the next to work out what happened:
 
-- the drop, landing, the start, and the countdown
+- setting off on the giant pigeon, landing, the start, and the countdown
 - each award card at the end: a little pop and a ding as it pops in (played by your browser when
   the card comes up, not from `cues.ts`)
 - ghosts: a wobbly rising "woooo" as you come back as one, a sparkly chime when a gift is dropped
@@ -1707,6 +1738,10 @@ Some sounds come from elsewhere:
 - **Your own shots** play the moment you fire, from `sounds.ts`.
 - **Your own bounce** boings the moment your browser throws you up, not when the server hears
   about it. Landing after it plays the usual landing thud.
+- **The pigeon ride** (`sounds.ts`: `ride` and `wind`, called every frame): a soft whump each time its wings come down, timed from
+  the same clock that moves them (`whumpsBy` in `ride.ts`), three coos (`RIDE_COOS`: setting off, halfway and goodbye), and
+  wind that rises and falls. The pigeon is heard from up to 110 units away (`RIDE_EARSHOT`), so also as it flies off without you. The wind goes on more quietly as you
+  float down, and dies away near the ground. Jumping off is a falling "wheee" and the whump of your parachute, the moment you press Jump.
 - **The flamethrower** is a roar that's loudest when it's yours, and quieter for anyone else
   flaming within 40 units.
 - **The sasquatch's growl** warns you it's near, from `sounds.ts` (`growl`), called every frame
@@ -1767,7 +1802,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 | Pine | 6.5 (the top tier, below the point) | 1.0 |
 | Palm | 6.1 (the middle of the fronds) | 1.5 |
 
-- **Landing:** come down onto a top (from the drop's parachute, a pad's glide, or falling off
+- **Landing:** come down onto a top (from the pigeon's parachute, a pad's glide, or falling off
   something higher) and you stop on it, the same as a box's top or a roof. Landing packs the
   parachute away, with no damage.
 - **Only from above:** a top only catches you once you're already at or above it (within 0.3, as
@@ -1944,7 +1979,7 @@ which is dropped last, to the top, which is dropped first:
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
-| `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` | 12 / 5 / 360 s |
+| `match.ts` | `PICK_SECONDS` / the ride / `GAME_SECONDS` | 12 / 15 (`RIDE_SECONDS` in `ride.ts`) / 360 s |
 | `shared.ts` | `DONE_SECONDS` / `AWARDS_READ` | 7 s / 5 s more with awards |
 | `shared.ts` | `AWARDS_AFTER` / `AWARD_POP` | 0.4 s / 0.15 s |
 | `awards.ts` | `AWARDS_MOST` / `AWARDS_FEWEST` | 5 / 3 |
@@ -1953,7 +1988,14 @@ which is dropped last, to the top, which is dropped first:
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
-| `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
+| `ride.ts` | `RIDE_SECONDS` / `RIDE_BOARD` / `RIDE_LEAVES` | 15 / 1 / 8 s |
+| `ride.ts` | `RIDE_HEIGHT` / `RIDE_REACH` / `RIDE_DRIFT` | 70 up / sets off and ends 180 from the middle / passes within 45 of it |
+| `ride.ts` | `SEAT_WIDE` / `SEAT_GAP` | 1.5 across / 1.75 front to back |
+| `ride.ts` | `FLAP_EVERY` / `FLAP_BEATS` / `FLAP_ROUND` / `RIDE_COOS` | a beat every 0.9 s / 4 beats / then a glide, 5.4 s in all / coos at 1.4, 7.8 and 14.4 s |
+| `camera.ts` | `RIDE_BACK` / `RIDE_UP` / `RIDE_PITCH` | 15 / 5.5 / starts looking down 0.42 rad |
+| `client.ts` | `LEAP_EASE` / `PICKUP_DETAIL` | 0.8 s / 62 (further off, only a pickup's ring is drawn) |
+| `world.ts` | `FOG_HIGH` | the fog reaches 300 from up on the pigeon |
+| `bot.ts` | `LAND_OUT` / `LAND_GUN` / `LAND_EDGE` | 15–65 to one side / 25 / 15 in from the edge |
 | `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm, forced low gravity, forced zoo animals, forced nightfall or a forced mushroom ring turn up (beta test options) |
 | `match.ts` | `SHOVE_STEP` | 0.5: a knock back that moves you further than this in a tick is split into steps this long, so it can't carry you through a wall |
 | `shared.ts` | `SPECS` | see the weapons table |
@@ -1962,7 +2004,7 @@ which is dropped last, to the top, which is dropped first:
 | `mallet.ts` | `SWING_LASTS` | 0.55 s, just for show: it lands at once |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
-| `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` / `DROP_HEIGHT` | 9 / 8.8 / 24 / 7 / 34 |
+| `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` | 9 / 8.8 / 24 / 7 |
 | `bot.ts` | `FIRST_SHOT` / `BURST` | 15–25 / 0.8–1.8 s |
 | `bot.ts` | `BOT_SKILLS` | reactions, rests and aim for Easy, Normal and Hard: see the table in "Bots" |
 | `bot.ts` | `SIGHT` / `LOOT_REACH` | 75 / 60 |
@@ -2129,6 +2171,11 @@ which is dropped last, to the top, which is dropped first:
 ### Server
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly.
+- **The pigeon ride** (`ride.ts`): `planRide` picks the line, and `rideAt` and `seatAt` say where the pigeon and each seat on it are at any
+  moment. States carry `ride` (the line, and when it set off in `at` units) until it's out of sight, so browsers work out the same place
+  from the clock. While a player is `riding`, the server keeps them on their seat, with `gliding` on too, so nothing treats them as
+  on the ground. `{ press: 'jump', view }` says what time the player's screen was showing, and they leave the pigeon where they saw it (up to
+  0.35 s back, as for shots). `letGo` lets them off, then and at the end. In `ready` the server also runs `moveDrops`, `useThings` and `grabPickups`.
 - **Awards:** `Match` adds to each player's `Tally` as things happen, and calls `pickAwards`
   (`awards.ts`) as the fight ends. The `done` phase lasts `doneSeconds(count)` (`shared.ts`).
   Browsers work out how many cards are up from the state's `clock` (`awardsShown`), and draw
@@ -2359,6 +2406,9 @@ which is dropped last, to the top, which is dropped first:
   it. Your aim is yours alone, so it never waits for the server.
 - **Corrections:** the server's answer is compared with where you were back then, and any
   difference is blended in gently.
+- **Jumping off the pigeon** is predicted too: your browser starts your `Self` from your seat, as drawn, the moment you press Jump, and pays no
+  attention to the server's answers until they say you're off (or for 1.5 s, `LEAP_CONFIRM`: if the server never let you go, you're back on).
+  Dropped off at the end, you carry on from where the pigeon was on your screen.
 - **Sprinting** is predicted too: each step your browser runs the same `stepSprint` on its own
   bar (`Self.sprintStep`) with the same blocks, before walking. The server's bar is compared with
   ours back then, and if they're more than 0.1 apart, ours is moved by the difference.
@@ -2565,12 +2615,17 @@ which is dropped last, to the top, which is dropped first:
   `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
-  else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
+  else shows on it, except the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
   treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, and escaped zoo animals. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
   bounce (`PAD_WOBBLE`), and the ring pulses.
+- **The pigeon everyone rides in on** (`createRidePigeon` in `models.ts`) is simple shapes joined into 8 meshes, one for each part that moves: the body, the head,
+  two scarf ends and two-part wings. Except at High each passenger is one
+  still shape (`statueOf`), painted on its corners, instead of dozens: in a headless browser that took the ride at Low from about 680 draws to 330 at most in the City, with everyone aboard.
+- **From up high:** The fog moves further out the higher the camera is (`rise` in `world.ts`), to 300 units (at Low it only thins, so there's no more map to draw), and beyond 62 units
+  a pickup is only its ring (`PICKUP_DETAIL`). Auto doesn't step down during the ride, since it says nothing about how the fight will run.
 - **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it
   isn't in your way.
 - **Slow devices:** see "Quality levels". Chromebooks, phones, tablets and 2-core devices start
@@ -2578,6 +2633,11 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **The pigeon ride** (#433) has tests (the line, jumping, being dropped off, the reach, landing on the Island, nobody
+  being hurt, picking things up, your browser agreeing with the server, and bots spreading out). It was tried in a headless browser with
+  keys and pretend touch, and looked at as still frames on all four maps, in both views, and on a phone's size of screen both ways up.
+  Nobody has played it: how the wings, wind, coos and the jump sound, how the camera feels as it swoops in, whether 15 s and 70 units up are right, and a real
+  controller, phone and Chromebook are untried.
 - **Loot boxes and the Use button** (#432) have tests (where boxes go, opening and everything that stops it, what's inside, the prompt, the hum,
   and bots opening them). They were tried in a headless browser with a key, a pretend controller and pretend touch, and looked at as still
   frames, some on a phone's size of screen. Nobody has played it: how they sound, how easy they are to spot and whether
@@ -2699,7 +2759,7 @@ which is dropped last, to the top, which is dropped first:
 - **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
   the cooldown, being shot while gliding, the boing cue, and a bot using one) but haven't been
   seen, heard or played in a browser yet, nor tried on a phone or Chromebook. Gliding goes at
-  walking speed like the drop, so a bounce is a straight line over everything rather than
+  walking speed like the drop off the pigeon, so a bounce is a straight line over everything rather than
   faster across open ground.
 
 - **The big maps** have only been drawn in a headless browser, where the busiest views take

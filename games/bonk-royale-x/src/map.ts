@@ -1,11 +1,12 @@
 import { groundAt, HALF, INLAND, SHORE, trunkRadius } from './arena.ts';
 import type { Arena } from './arena.ts';
+import type { Ride } from './ride.ts';
 import type { Zone } from './shared.ts';
 
 /** The zoo animals' colors on the map, by id: [face, head and ring]. */
 const ANIMAL_COLORS: [string, string][] = [['#262326', '#e8a39a'], ['#b7804a', '#f3dcb8'], ['#3a383c', '#c8c4cc']];
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, the magic mushroom ring, the disco ball and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but the giant pigeon everyone rides in on and the line it flies, UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, the magic mushroom ring, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -99,7 +100,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
       tentacles: readonly { x: number; z: number; slam: { x: number; z: number } | null }[] = [],
       eggs: readonly { x: number; z: number }[] = [],
       animals: readonly { id: number; x: number; z: number }[] = [],
-      shrooms: readonly { big: boolean; x: number; z: number }[] = []) {
+      shrooms: readonly { big: boolean; x: number; z: number }[] = [],
+      ride: { line: Ride; x: number; z: number; yaw: number } | null = null) {
       g.drawImage(base, 0, 0);
       // In a disco storm, the outside cycles through the rainbow.
       const hue = Math.floor(performance.now() / 8) % 360;
@@ -374,6 +376,62 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.arc(x, z, m.big ? 4 : 2.5, 0, Math.PI * 2);
         g.fill();
         g.stroke();
+      }
+      // The ride in: the line it flies, dashed, with an arrowhead at the far end, bright where it
+      // still has to go; and the pigeon, a cream bird with its wings out.
+      if (ride) {
+        const { x0, z0, x1, z1 } = ride.line;
+        const [fx, fz, tx, tz, x, z] = [at(x0), at(z0), at(x1), at(z1), at(ride.x), at(ride.z)];
+        const line = (ax: number, az: number, bx: number, bz: number, width: number, color: string) => {
+          g.lineWidth = width;
+          g.strokeStyle = color;
+          g.beginPath();
+          g.moveTo(ax, az);
+          g.lineTo(bx, bz);
+          g.stroke();
+        };
+        line(fx, fz, tx, tz, 7, '#04182a88');
+        g.setLineDash([9, 6]);
+        line(fx, fz, x, z, 3, '#ffffff66');
+        line(x, z, tx, tz, 4, '#ffe14d');
+        g.setLineDash([]);
+        const turned = (cx: number, cz: number, draw: () => void) => {
+          g.save();
+          g.translate(cx, cz);
+          g.rotate(-ride.yaw);
+          draw();
+          g.restore();
+        };
+        turned(tx, tz, () => {
+          g.fillStyle = '#ffe14d';
+          g.strokeStyle = '#04182a';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(0, -11);
+          g.lineTo(8, 3);
+          g.lineTo(-8, 3);
+          g.closePath();
+          g.fill();
+          g.stroke();
+        });
+        turned(x, z, () => {
+          g.fillStyle = '#c98a55';
+          g.strokeStyle = '#04182a';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.ellipse(0, 0, 19, 5.5, 0, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          g.fillStyle = '#fff3dc';
+          g.beginPath();
+          g.ellipse(0, 1, 6.5, 12, 0, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          g.beginPath();
+          g.arc(0, -12, 4.5, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        });
       }
       if (!me) return;
       g.save();

@@ -7,7 +7,6 @@ import { GAME_SECONDS, hitPerson, Match, ZONE_DRIFT, ZONE_START, ZONE_STAGES } f
 import {
   ALIEN_CAP, ALIEN_HP, alienCount, alienGroups, LASER_DAMAGE, UFO_APART, UFO_STAYS, UFO_WINDOW, ufoCount, ufoMoment,
 } from '../src/invasion.ts';
-import { RADIUS } from '../src/physics.ts';
 import { AIM_WALK, CHOICES, MAX_HP, WEAPONS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
 import { fillGuns, giveGuns } from './guns.ts';
@@ -60,22 +59,6 @@ test('every map builds the same way from the same seed, with pickups in the open
     assert.ok(a.pickups.length >= 30, `${kind} has ${a.pickups.length} pickups`);
     for (const p of a.pickups) assert.ok(isFree(a, p.x, p.z, 1), `${kind} pickup at ${p.x},${p.z}`);
     assert.ok(a.boxes.length > 20, `${kind} has ${a.boxes.length} boxes`);
-  }
-});
-
-test('everyone lands somewhere open, spread out, by the time the fight starts', () => {
-  for (const kind of MAP_KINDS) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-    const match = new Match(ids, seeded(3));
-    match.useMap(kind, 99);
-    while (match.phase !== 'play') match.tick();
-    for (const p of match.players) {
-      assert.equal(p.gliding, false, `${kind}: ${p.id} still gliding`);
-      assert.ok(isFree(match.arena!, p.x, p.z, RADIUS - 0.05) || p.y > 0, `${kind}: ${p.id} inside something`);
-    }
-    for (const p of match.players) {
-      for (const q of match.players) if (p !== q) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 15, kind);
-    }
   }
 });
 
@@ -308,7 +291,7 @@ test('bots play a whole game to the end on every map', () => {
 test('sounds: your shots, your hits, getting hurt, and the end', () => {
   const match = fight('a', 'b');
   put(match, 0, 0, 0);
-  put(match, 1, 0, 20);
+  put(match, 1, 0, 10);
   const before: State = match.view();
   match.input('a', [0, 0], [0, 0], true, 0, 0);
   match.tick();

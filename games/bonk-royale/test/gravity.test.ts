@@ -8,7 +8,7 @@ import {
 } from '../src/gravity.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match, TEST_SOON, testPicks } from '../src/match.ts';
-import { DROP_HEIGHT, GRAVITY, JUMP, LAUNCH, LOW_PAD_TOP } from '../src/physics.ts';
+import { GRAVITY, JUMP, LAUNCH, LOW_PAD_TOP } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
 import { MAX_HP, ROCKET_SPEED, SPECS, TICK_MS, WEAPONS } from '../src/shared.ts';
 import { fillGuns } from './guns.ts';
@@ -143,7 +143,7 @@ test('bounce pads throw you much higher in low gravity', () => {
   }
   const normal = LAUNCH ** 2 / (2 * GRAVITY);
   assert.ok(top > normal * (LOW_PAD_TOP - 0.2) && top < normal * LOW_PAD_TOP + 1, `topped out at ${top}`);
-  assert.ok(top > DROP_HEIGHT);
+  assert.ok(top > 34);
   // It still floats you down under the parachute, and lands you safely.
   run(match, 15);
   assert.equal(p.y, 0);

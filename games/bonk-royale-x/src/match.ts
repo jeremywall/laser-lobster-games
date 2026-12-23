@@ -1,5 +1,5 @@
 import { DANCE_STOP_MOVE, isDance } from './dances.ts';
-import { buildArena, canSee, floorAt, groundAt, HALF, MAP_KINDS, nearestFree, pushOut, rayHit, SHORE } from './arena.ts';
+import { buildArena, canSee, floorAt, groundAt, MAP_KINDS, nearestFree, pushOut, rayHit } from './arena.ts';
 import type { Arena, MapKind } from './arena.ts';
 import { ammoSpec, freshRounds, gunsCarried, isUsable, nextWeapon, noRounds, SWITCH_AFTER, total } from './ammo.ts';
 import type { AmmoMode, AmmoSpec, Rounds } from './ammo.ts';
@@ -54,13 +54,15 @@ import { gravityAt, gravityMoment, isLow, LOW_GRAVITY_EASE, LOW_GRAVITY_LASTS, L
 import {
   floatGhost, GHOST_DELAY, ghostStart, GIFT_ARMOR, GIFT_COOLDOWN, GIFT_HEAL, GIFT_RUSH, GIFT_SHIELD, giftFor, giftSpot, SLIME_AGAIN, SLIME_COOLDOWN, touches,
 } from './ghost.ts';
+import { planRide, RIDE_BOARD, RIDE_HEIGHT, RIDE_LEAVES, RIDE_SECONDS, seatAt } from './ride.ts';
+import type { Ride, RideView } from './ride.ts';
 import { newTally, pickAwards } from './awards.ts';
 import type { Award, Tally } from './awards.ts';
 import { newSprint, SPRINT_PACE, stepSprint } from './sprint.ts';
 import type { Sprint } from './sprint.ts';
 import { holdSprint, jumpOut, newSlide, SLIDE_EYE, SLIDE_HEIGHT, slideAfter, stepSlide } from './slide.ts';
 import type { Slide } from './slide.ts';
-import { CAP_HIT, clamp, DROP_HEIGHT, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
+import { CAP_HIT, clamp, EYE, GRAVITY, HEIGHT, isGrounded, JUMP, stepFlight, stepsFor, WALK_SPEED } from './physics.ts';
 import type { Body, Cap, Flight } from './physics.ts';
 import {
   AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
@@ -72,8 +74,6 @@ import type { PickupKind, Phase, Shot, State, Zone } from './shared.ts';
 const PICK_SECONDS = 12;
 /** Once everyone has voted, wait this long so the last vote shows. */
 const PICK_SETTLE = 1.2;
-/** Long enough to float all the way down. */
-const READY_SECONDS = 5;
 export const GAME_SECONDS = 360;
 /** Pickups come back this long after someone takes them. */
 const PICKUP_BACK_AFTER = 30;
@@ -87,8 +87,6 @@ const HIT_RADIUS = 0.75;
 const MAX_REWIND = 0.35;
 /** Keep still and stop firing if a player's browser goes quiet. */
 const INPUT_LASTS = 1;
-/** How far from the middle everyone lands, as a share of the map. */
-const DROP_RING = 0.62;
 /** What a knocked-out player leaves is tossed out sideways this fast, and up this fast, then falls. */
 const DROP_TOSS = 2;
 const DROP_POP = 4;
@@ -157,6 +155,13 @@ export interface Fighter extends Body, Flight {
   slimeAt: number;
   /** Ghosts can't slime them again until then. */
   slimeSafe: number;
+  /** Still on the giant pigeon's back (see ride.ts), and which seat is theirs. They count as `gliding` too. */
+  riding: boolean;
+  seat: number;
+  /** How far into the ride the pigeon was, on their screen, when they last pressed Jump. */
+  leaveFrom: number;
+  /** Not landed from the drop yet, so being up in the air doesn't count toward an award. */
+  dropping: boolean;
   /** What they did this fight, for the awards at the end (see awards.ts). */
   tally: Tally;
   /** The dance they're doing (1 to DANCES.length, see dances.ts), or 0. */
@@ -274,6 +279,10 @@ export class Match {
   /** When each pickup spot fills again. Anything up to now means it's there. */
   pickupBackAt: number[] = [];
   drops: Drop[] = [];
+  /** The line the giant pigeon flies everyone in along (see ride.ts), once there's a map. */
+  ride: Ride | null = null;
+  /** When it set off. */
+  private rideFrom = 0;
   /** Which of the map's loot boxes have been opened (see loot.ts). */
   lootOpened: number[] = [];
   rockets: Rocket[] = [];
@@ -415,13 +424,13 @@ export class Match {
     this.test = test;
     this.limited = ammo === 'limited';
     this.solo = ids.length === 1;
-    this.players = ids.map((id): Fighter => ({
-      id, alive: true, x: 0, y: DROP_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
+    this.players = ids.map((id, seat): Fighter => ({
+      id, alive: true, x: 0, y: RIDE_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: MALLET, owned: 1 << MALLET, ammo: noRounds(), reloadAt: 0, shotAt: -Infinity, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
       rewind: 0, seen: 0, jump: false, nextShot: 0, gliding: true, rising: false, padReady: 0, kills: 0, place: 0, by: '', outAt: 0, past: [], shove: [0, 0],
       washed: 0, tumbleUntil: 0, ghost: false, ghostAt: Infinity, rise: 0, giftAt: 0, slimeAt: 0, slimeSafe: 0, tally: newTally(), dance: 0,
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
-      wantUse: false, using: null, useSpent: false,
+      wantUse: false, using: null, useSpent: false, riding: false, seat, leaveFrom: 0, dropping: true,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -456,9 +465,20 @@ export class Match {
     p.rewind = Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0;
   }
 
-  jump(id: string): void {
+  /**
+   * Jumps, or jumps off the giant pigeon. `view` is the server time, in `at` units, that their
+   * screen was showing: they leave the pigeon where they saw it (see `ride`).
+   */
+  jump(id: string, view = NaN): void {
     const p = this.find(id);
-    if (p?.alive) p.jump = true;
+    if (!p?.alive || !this.arena) return;
+    p.jump = true;
+    p.leaveFrom = this.rideTime() - (Number.isFinite(view) ? clamp((this.madeAt - view) / 1000, 0, MAX_REWIND) : 0);
+  }
+
+  /** Seconds since the giant pigeon set off. */
+  rideTime(): number {
+    return this.now - this.rideFrom;
   }
 
   /** A ghost drops a gift below it. One every GIFT_COOLDOWN. */
@@ -589,6 +609,12 @@ export class Match {
     }
     if (this.phase === 'play') this.playTime += DT;
     for (const p of this.players) this.moveFighter(p);
+    if (this.phase === 'ready') {
+      // Nobody can be hurt until the ride's over, but whoever has landed can start looking for gear.
+      this.moveDrops();
+      for (const p of this.players) this.useThings(p);
+      this.grabPickups();
+    }
     if (this.phase === 'play') {
       this.haunt();
       this.invade();
@@ -618,6 +644,8 @@ export class Match {
     const over = this.phase === 'play' && (this.solo ? alive === 0 : alive <= 1);
     if (!over && this.now < this.phaseEnds - 1e-6) return;
     if (this.phase === 'ready') {
+      // The ride's over: anyone still on is dropped off, and the fight's on.
+      for (const p of this.players) if (p.riding) this.letGo(p, RIDE_SECONDS);
       this.phase = 'play';
       this.phaseEnds = this.now + GAME_SECONDS;
     } else if (this.phase === 'play') {
@@ -634,7 +662,7 @@ export class Match {
     }
   }
 
-  /** Counts the votes, builds the map, and drops everyone in. */
+  /** Counts the votes, builds the map, and sets everyone off on the giant pigeon. */
   private start(): void {
     const counts = CHOICES.map((_, i) => [...this.votes.values()].filter((v) => v === i).length);
     const most = Math.max(...counts);
@@ -653,13 +681,7 @@ export class Match {
     const angle = this.random() * Math.PI * 2;
     const far = this.random() * ZONE_DRIFT;
     this.zoneEnd = { x: Math.sin(angle) * far, z: Math.cos(angle) * far };
-    const ring = (arena.round ? SHORE : HALF) * DROP_RING;
-    const turn = this.random() * Math.PI * 2;
-    this.players.forEach((p, i) => {
-      const a = turn + (i / this.players.length) * Math.PI * 2;
-      const spot = nearestFree(arena, Math.sin(a) * ring, Math.cos(a) * ring, 1);
-      Object.assign(p, { x: spot.x, z: spot.z, y: DROP_HEIGHT, vy: 0, gliding: true, rising: false, padReady: 0, yaw: a + Math.PI, past: [], sprint: newSprint(), slide: newSlide() });
-    });
+    const heading = this.random() * Math.PI * 2;
     // Only some games have an invasion, of one, two or three UFOs.
     this.ufoAt = ufoMoment(this.random);
     this.ufoCount = this.ufoAt === Infinity ? 1 : ufoCount(this.random);
@@ -688,6 +710,14 @@ export class Match {
     this.nightAt = nightMoment(kind, this.random);
     // And only some Forest games have a magic mushroom ring. Rolled last, so adding it didn't change the rest.
     this.mushroomAt = mushroomMoment(kind, this.random);
+    // Everyone's on the giant pigeon, setting off. Rolled last too.
+    this.ride = planRide(heading, this.random());
+    this.rideFrom = this.now;
+    for (const p of this.players) {
+      Object.assign(p, seatAt(this.ride, 0, p.seat), {
+        vy: 0, riding: true, dropping: true, gliding: true, rising: false, padReady: 0, jump: false, past: [], sprint: newSprint(), slide: newSlide(),
+      });
+    }
     // Test options (beta only) can force them, soon, or keep them away.
     const { ufos, sasquatch, pigeon, pirates, gnomes, tsunami, kraken, chickens, disco, gravity, zoo, night, mushrooms } = this.test;
     if (ufos !== undefined) {
@@ -707,7 +737,7 @@ export class Match {
     if (night !== undefined) this.nightAt = night && kind === 'forest' ? TEST_SOON : Infinity;
     if (mushrooms !== undefined) this.mushroomAt = mushrooms && kind === 'forest' ? TEST_SOON : Infinity;
     this.phase = 'ready';
-    this.phaseEnds = this.now + READY_SECONDS;
+    this.phaseEnds = this.now + RIDE_SECONDS;
   }
 
   /** Gravity right now, as a share of normal: below 1 only while low gravity is on (see gravity.ts). */
@@ -730,9 +760,31 @@ export class Match {
     return Math.round(this.madeAt - since * 1000);
   }
 
+  /** Off the giant pigeon's back, from where it was `t` seconds into the ride: they float down from there. */
+  private letGo(p: Fighter, t: number): void {
+    const { x, y, z } = seatAt(this.ride!, t, p.seat);
+    Object.assign(p, { x, y, z, vy: 0, riding: false, gliding: true, rising: false });
+  }
+
+  /** When the giant pigeon set off, and the line it flies, until it's out of sight; null otherwise. */
+  private rideView(): RideView | null {
+    const since = this.rideTime();
+    if (!this.ride || (this.phase !== 'ready' && this.phase !== 'play') || since > RIDE_SECONDS + RIDE_LEAVES) return null;
+    const { x0, z0, x1, z1 } = this.ride;
+    return [x0, z0, x1, z1, Math.round(this.madeAt - since * 1000)];
+  }
+
   private moveFighter(p: Fighter): void {
     const arena = this.arena!;
-    if (p.alive) {
+    if (p.riding) {
+      // Sitting on the pigeon, until they jump. They leave it where it was on their own screen.
+      const t = this.rideTime();
+      if (p.jump && t >= RIDE_BOARD) this.letGo(p, Math.max(0, p.leaveFrom));
+      else {
+        const { x, y, z } = seatAt(this.ride!, t, p.seat);
+        Object.assign(p, { x, y, z, vy: 0 });
+      }
+    } else if (p.alive) {
       const listening = p.inputUntil > this.now;
       // Washed along by the tsunami, or tumbling where it dumped you, you can't walk or jump.
       if (p.washed === 2 && this.now >= p.tumbleUntil) p.washed = 0;
@@ -742,7 +794,8 @@ export class Match {
       // being washed along stops it.
       const blocked = p.aiming || p.firing || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0;
       // A jump out of a slide keeps the slide's speed (see slide.ts).
-      if (p.jump && p.washed === 0 && !p.gliding && this.phase === 'play' && isGrounded(arena, p, true)) {
+      const active = this.phase === 'ready' || this.phase === 'play';
+      if (p.jump && p.washed === 0 && !p.gliding && active && isGrounded(arena, p, true)) {
         p.vy = JUMP;
         jumpOut(p.slide);
       }
@@ -752,7 +805,7 @@ export class Match {
       // stops a slide or keeps one from starting; firing doesn't.
       const glide = stepSlide(p.slide, p.sprint, {
         crouch: listening && p.wantCrouch,
-        blocked: p.aiming || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0 || this.phase !== 'play',
+        blocked: p.aiming || p.gliding || p.rising || p.dance !== 0 || p.washed !== 0 || !active,
         grounded: isGrounded(arena, p, true),
         move,
       }, DT);
@@ -775,6 +828,7 @@ export class Match {
         const hit = stepFlight(arena, p, p, mx, mz, DT / steps, this.now, this.phase === 'play', this.gravity(), caps);
         if (pad < 0) pad = hit;
       }
+      if (!p.gliding) p.dropping = false;
       if (pad >= CAP_HIT) {
         this.boings.push([p.id, pad - CAP_HIT]);
         p.tally.pads++;
@@ -783,8 +837,8 @@ export class Match {
         p.tally.pads++;
       }
       slideAfter(p.slide, Math.hypot(p.x - fromX, p.z - fromZ), p.y - fromY, isGrounded(arena, p, true), DT, this.gravity());
-      if (this.phase === 'play') {
-        // For the awards: walking is on the ground, under your own steam.
+      if (this.phase === 'play' && !p.dropping) {
+        // For the awards: walking is on the ground, under your own steam. Floating down from the pigeon doesn't count.
         if (!isGrounded(arena, p, true)) p.tally.air += DT;
         else if (p.washed === 0 && (dx !== 0 || dz !== 0)) p.tally.walked += Math.hypot(p.x - fromX, p.z - fromZ);
       }
@@ -2157,6 +2211,7 @@ export class Match {
         using: this.usingView(p),
         firing: p.alive && p.firing && !p.dance && this.phase === 'play',
         gliding: p.gliding,
+        riding: p.riding,
         kills: p.kills,
         place: p.place,
         by: p.by,
@@ -2174,6 +2229,7 @@ export class Match {
         sizeLeft: p.size ? round(Math.max(0, p.sizeUntil - this.now)) : 0,
         rush: p.alive ? round(Math.max(0, p.rushUntil - this.now)) : 0,
       })),
+      ride: this.rideView(),
       zone: this.arena && this.zone(),
       gone: this.pickupBackAt.flatMap((at, i) => (at > this.now ? [i] : [])),
       lootOpened: this.lootOpened,
