@@ -49,6 +49,11 @@ Every `harness:ready` label starts a run, and runs go one at a time. `queue: max
 once queues a run for each. Each run takes the next ready issue when it starts, which may not
 be the one whose label started it.
 
+**Which issue a run worked.** A run's name only says which issue queued it, as in "Harness run
+(queued by #12)", because GitHub sets the name before the run picks an issue. The issue it
+worked is in the summary on the run's page, and that issue has a comment linking to the run.
+Adding any other label makes a run too, named "Nothing to do", which is skipped.
+
 **The order.** Issues labeled `priority:high` go first, then ones with no priority label, then
 ones labeled `priority:low`, each oldest first (by when the issue was filed). Each run looks
 afresh when it starts, so to reorder the queue, add or remove a priority label at any time: the
