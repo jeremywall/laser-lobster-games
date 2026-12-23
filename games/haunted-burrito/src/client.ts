@@ -10,7 +10,7 @@ import { isFree, Self } from './self.ts';
 import { clamp, FOOD_NAMES, FOODS, mix } from './shared.ts';
 import type { Action, Food, PlayerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
-import { EARLY_PRESS, FILLING_WEIGHT, NUDGE_REACH, RADIUS, READY_SECONDS, SCORES_SECONDS, TICK_MS } from './tuning.ts';
+import { EARLY_PRESS, FILLING_WEIGHT, MIN_GRIP, NUDGE_REACH, RADIUS, READY_SECONDS, SCORES_SECONDS, TICK_MS } from './tuning.ts';
 import { aim, follow, middle } from './view.ts';
 import type { Camera, Insets } from './view.ts';
 import './style.css';
@@ -133,6 +133,7 @@ export const game: ClientGame<State, Action> = {
     // --- What we do ---
 
     let hopAsked = -Infinity;
+    let grabbedAt = -Infinity;
     /** Our pick, until the server's heard it. */
     let picked: { food: Food; at: number } | null = null;
     let pickedAt = -Infinity;
@@ -160,6 +161,7 @@ export const game: ClientGame<State, Action> = {
     function onGrab() {
       const p = mine();
       // Our latest turn goes first, so it reaches the way we face now.
+      grabbedAt = performance.now();
       if (p?.mode === 'ghost') send({ nudge: true });
       else if (latest && latest.phase !== 'pick') sendMove(performance.now(), true);
     }
@@ -317,8 +319,8 @@ export const game: ClientGame<State, Action> = {
       const free = isFree(p, held);
       let goal: { x: number; y: number };
       if (self && moving && free) {
-        const stuck = p.mode === 'in' && controls.grab && p.grip > 0.1;
-        // Don't walk off while the server's hearing that we've grabbed on.
+        // Don't walk off while the server's hearing that we've grabbed on. If it hasn't caught by then, there was nothing to hold.
+        const stuck = p.mode === 'in' && controls.grab && p.grip >= MIN_GRIP && now - grabbedAt < lag + 200;
         const push: [number, number] = stuck ? [0, 0] : controls.stick;
         if (now - hopAsked <= EARLY_PRESS * 1000 && self.canHop && p.mode === 'in' && !stuck) {
           hopAsked = -Infinity;
