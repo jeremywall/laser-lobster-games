@@ -1,3 +1,4 @@
+import { areMates } from './teams.ts';
 import type { State } from './shared.ts';
 import { WEAPONS } from './shared.ts';
 
@@ -56,13 +57,15 @@ export class IncomingFire {
     const mine = after.players.find((p) => p.id === me);
     if (mine && mine.alive && after.phase === 'play') {
       const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < INCOMING_RANGE;
+      // You, or a teammate: nothing they do can hurt you.
+      const friendly = (by: string) => by === me || after.players.some((p) => p.id === by && areMates(p, mine));
       // Near misses first, so a hit from the same shooter on the same tick wins.
       for (const [by, , x, , z] of after.shots) {
-        if (by !== me && near(x, z)) this.add({ key: by, x, z, hit: false, at: now });
+        if (!friendly(by) && near(x, z)) this.add({ key: by, x, z, hit: false, at: now });
       }
       // The flamethrower doesn't send shots, only that it's going.
       for (const p of after.players) {
-        if (p.id !== me && p.alive && p.firing && WEAPONS[p.weapon] === 'flame' && near(p.x, p.z)) {
+        if (!friendly(p.id) && p.alive && p.firing && WEAPONS[p.weapon] === 'flame' && near(p.x, p.z)) {
           this.add({ key: p.id, x: p.x, z: p.z, hit: false, at: now });
         }
       }
@@ -71,7 +74,7 @@ export class IncomingFire {
         if (near(from.x, from.z)) this.add({ ...from, hit: false, at: now });
       }
       for (const [x, , z, by] of after.booms) {
-        if (by !== me && near(x, z)) this.add({ key: `boom:${by}`, x, z, hit: false, at: now });
+        if (!friendly(by) && near(x, z)) this.add({ key: `boom:${by}`, x, z, hit: false, at: now });
       }
       for (const [by, on] of after.hits) {
         if (on !== me || by === me || by === 'zone' || by === 'sasquatch' || by === 'pirates' || by === 'kraken' || by === 'chicken') continue;
