@@ -12,7 +12,7 @@ import { CLIP_SECONDS, CRUMPLES, FLOOR, PRINT_SECONDS, SAFE_SECONDS, SHEET_KEEP,
 import { ahead } from '../src/place.ts';
 import { DT, flyTo, HOME, ORDERS, pilot, plainMatch, put, racing, run, spotIn, yawIn } from './help.ts';
 
-const { air: AIR, checkpoints: CHECKPOINTS, cups: CUPS, drawers: DRAWERS, drips: DRIPS, finish: FINISH, rooms: ROOMS, solids: SOLIDS, switches: SWITCHES, tapes: TAPES } = HOME;
+const { air: AIR, cups: CUPS, drawers: DRAWERS, drips: DRIPS, finish: FINISH, rooms: ROOMS, solids: SOLIDS, switches: SWITCHES, tapes: TAPES } = HOME;
 const stepPlane = (b: Body, how: Fly, dt: number) => step(HOME, b, how, dt);
 const COPY = yawIn('copy', Math.PI / 2);
 const near = (a: number, b: number, by = 0.11) => assert.ok(Math.abs(a - b) <= by, `${a} is not about ${b}`);

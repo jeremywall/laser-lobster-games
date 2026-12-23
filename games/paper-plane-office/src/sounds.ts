@@ -2,7 +2,7 @@ import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
 import type { Cue } from './cues.ts';
 
-/** One-off noises, and the air past your wings, the air you're riding in and the hum of the office, which never stop. */
+/** One-off noises, and the air past your wings, the air you're riding in the fans humming and the office's own hum, which never stop. */
 export function createSounds(audio: GameAudio) {
   const { tone, noise, tune, isReady } = createSynth(audio);
   const { context, output } = audio;
@@ -79,8 +79,48 @@ export function createSounds(audio: GameAudio) {
       crackle(6, 0.05, 1.3);
     },
     print() {
-      for (let i = 0; i < 4; i++) tone({ wave: 'square', from: i % 2 ? 520 : 440, at: i * 0.07, lasts: 0.06, volume: 0.07 });
-      noise(700, 2600, 0.3, 0.3);
+      // It grumbles about it, and then does it.
+      tone({ wave: 'sawtooth', from: 130 + Math.random() * 25, to: 92, lasts: 0.2, volume: 0.13 });
+      tone({ wave: 'sawtooth', from: 112, to: 70 + Math.random() * 15, at: 0.2, lasts: 0.3, volume: 0.14 });
+      for (let i = 0; i < 5; i++) tone({ wave: 'square', from: i % 2 ? 210 : 180, at: 0.05 + i * 0.085, lasts: 0.05, volume: 0.05 });
+      setTimeout(() => { if (isReady()) noise(700, 2600, 0.3, 0.3); }, 260);
+    },
+    bat() {
+      noise(700, 2600, 0.1, 0.4);
+      tone({ wave: 'sawtooth', from: 620, to: 980, at: 0.04, lasts: 0.16, volume: 0.12 });
+      crackle(3, 0.3);
+    },
+    batFar: () => tone({ wave: 'sawtooth', from: 620, to: 980, lasts: 0.14, volume: 0.02 }),
+    gobble() {
+      noise(300, 2400, 0.35, 0.45);
+      tone({ wave: 'sawtooth', from: 160, to: 420, lasts: 0.35, volume: 0.2 });
+      tone({ wave: 'sine', from: 210, to: 90, at: 0.36, lasts: 0.2, volume: 0.35 });
+    },
+    gobbleFar: () => tone({ wave: 'sine', from: 210, to: 90, lasts: 0.2, volume: 0.06 }),
+    putt() {
+      tone({ wave: 'triangle', from: 1450, to: 900, lasts: 0.07, volume: 0.35 });
+      noise(1800, 500, 0.12, 0.35);
+      tone({ wave: 'sine', from: 500, to: 1100, at: 0.08, lasts: 0.3, volume: 0.12 });
+    },
+    // The four warnings.
+    cat() {
+      tone({ wave: 'sawtooth', from: 480, to: 760, lasts: 0.22, volume: 0.1 });
+      tone({ wave: 'sawtooth', from: 760, to: 400, at: 0.2, lasts: 0.45, volume: 0.1 });
+      tone({ wave: 'triangle', from: 500, to: 820, at: 0.75, lasts: 0.3, volume: 0.14 });
+    },
+    vacuum() {
+      tune([1047, 1319, 1568], 0.12, 0.2, 'square');
+      tone({ wave: 'sawtooth', from: 60, to: 230, at: 0.6, lasts: 1.6, volume: 0.12 });
+    },
+    sprinklers() { for (let i = 0; i < 6; i++) tone({ wave: 'square', from: i % 2 ? 880 : 1175, at: i * 0.18, lasts: 0.15, volume: 0.09 }); },
+    cleaner() {
+      // Pulling the cord a couple of times before it starts.
+      for (const at of [0, 0.4]) tone({ wave: 'sawtooth', from: 70, to: 120, at, lasts: 0.22, volume: 0.16 });
+      tone({ wave: 'sawtooth', from: 80, to: 210, at: 0.85, lasts: 1.5, volume: 0.15 });
+    },
+    dress() {
+      crackle(4, 0.2, 1.1);
+      tone({ wave: 'triangle', from: 440, to: 590, lasts: 0.1, volume: 0.14 });
     },
     checkpoint: () => tune([784, 1047], 0.08, 0.24),
     out: () => tune([523, 659, 784, 1047, 1319], 0.08, 0.32),
@@ -115,15 +155,34 @@ export function createSounds(audio: GameAudio) {
   const hum = new OscillatorNode(context, { type: 'triangle', frequency: 60 });
   const humVolume = new GainNode(context, { gain: 0 });
   hum.connect(humVolume).connect(output);
-  source.start();
-  hum.start();
+  // A fan: a low buzz that comes and goes with its blades.
+  const blades = new OscillatorNode(context, { type: 'sawtooth', frequency: 92 });
+  const bladeTone = new BiquadFilterNode(context, { type: 'lowpass', frequency: 330, Q: 1.2 });
+  const flutter = new OscillatorNode(context, { type: 'sine', frequency: 17 });
+  const flutterDepth = new GainNode(context, { gain: 0.35 });
+  const chop = new GainNode(context, { gain: 0.65 });
+  const fanVolume = new GainNode(context, { gain: 0 });
+  flutter.connect(flutterDepth).connect(chop.gain);
+  blades.connect(bladeTone).connect(chop).connect(fanVolume).connect(output);
+  // A motor, for the vacuum and the leaf blower, and rain, for the sprinklers.
+  const motor = new OscillatorNode(context, { type: 'sawtooth', frequency: 130 });
+  const motorTone = new BiquadFilterNode(context, { type: 'lowpass', frequency: 900, Q: 0.8 });
+  const motorVolume = new GainNode(context, { gain: 0 });
+  motor.connect(motorTone).connect(motorVolume).connect(output);
+  const rainTone = new BiquadFilterNode(context, { type: 'highpass', frequency: 2600, Q: 0.5 });
+  const rainVolume = new GainNode(context, { gain: 0 });
+  source.connect(rainTone).connect(rainVolume).connect(output);
+  const running = [source, hum, blades, flutter, motor];
+  for (const node of running) node.start();
 
   return {
     play(cue: Cue) {
       if (isReady()) cues[cue]();
     },
-    /** Call every frame: how fast you're going, and how strong the air you're riding in is, each 0 to 1. */
-    air(speed: number, riding: number) {
+    /** Paper being pulled about in a tight turn or a stall. */
+    rustle(hard: number) { if (isReady()) crackle(1 + Math.round(hard * 2), 0.05 + hard * 0.09, 0.7 + Math.random() * 0.4); },
+    /** Call every frame: how fast you're going, how strong the air you're riding in is, and how near a fan, a motor and the rain are, each 0 to 1. */
+    air(speed: number, riding: number, fan: number, engine: number, rain: number) {
       if (!isReady()) return;
       const now = context.currentTime;
       windTone.frequency.setTargetAtTime(300 + speed * speed * 1500, now, 0.1);
@@ -131,11 +190,14 @@ export function createSounds(audio: GameAudio) {
       airTone.frequency.setTargetAtTime(320 + riding * 500, now, 0.15);
       airVolume.gain.setTargetAtTime(riding * 0.16, now, 0.15);
       humVolume.gain.setTargetAtTime(0.012, now, 0.5);
+      fanVolume.gain.setTargetAtTime(fan * 0.1, now, 0.15);
+      motorVolume.gain.setTargetAtTime(engine * 0.07, now, 0.2);
+      motor.frequency.setTargetAtTime(105 + engine * 60, now, 0.3);
+      rainVolume.gain.setTargetAtTime(rain * 0.09, now, 0.3);
     },
     destroy() {
-      source.stop();
-      hum.stop();
-      for (const node of [source, windTone, windVolume, airTone, airVolume, hum, humVolume]) node.disconnect();
+      for (const node of running) node.stop();
+      for (const node of [...running, windTone, windVolume, airTone, airVolume, humVolume, bladeTone, flutterDepth, chop, fanVolume, motorTone, motorVolume, rainTone, rainVolume]) node.disconnect();
     },
   };
 }

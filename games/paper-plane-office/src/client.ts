@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import type { ClientGame } from '@lobster/game-sdk';
+import { createActors } from './actors.ts';
 import { strength } from './air.ts';
 import { createBits } from './bits.ts';
 import { createBreeze } from './breeze.ts';
 import { createControls } from './controls.ts';
 import { clockCues, newsCue, noteFor } from './cues.ts';
 import { BALL, FOLDS, isFold } from './folds.ts';
-import { AIR, CHECKPOINTS, DRAWERS, FINISH, flipsOf } from './office.ts';
+import { createMusic } from './music.ts';
+import { AREAS, AREA_LOOKS, flipsOf, isOn, officeFor } from './office.ts';
+import type { Office, Order } from './office.ts';
+import { paintPapers } from './paperPictures.ts';
+import { isPaper, PAPERS } from './papers.ts';
+import { ahead } from './place.ts';
 import { angleTo, clamp, STILL, topAt } from './physics.ts';
 import type { Body, Fly } from './physics.ts';
 import { createGadgets } from './gadgets.ts';
@@ -20,9 +26,10 @@ import type { Action, Happening, PlaneView, State } from './shared.ts';
 import { sheetsAt } from './sheets.ts';
 import { createSounds } from './sounds.ts';
 import { STICKY, SUPPLIES } from './supplies.ts';
+import { cleanerAt, gustsAt, stageOf, vacuumAt } from './surprise.ts';
 import { DRAWER_REST, FASTEST, PRINT_SECONDS, STALL, STALL_OUT, TICK_MS } from './tuning.ts';
 import { clearShare } from './view.ts';
-import { bannerText, boardTitle, clockText, helpText, placeText, resultText, throwText, troubles, warningText, winners } from './words.ts';
+import { alertText, awardText, bannerText, boardTitle, clockText, helpText, placeText, resultText, routeText, throwText, troubles, warningText, winners } from './words.ts';
 import './style.css';
 
 /** Other planes are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -45,9 +52,11 @@ const CRASH_VIEW = 1.1;
 const TIPS = [0.8, 1.45, 1.15, 0.45];
 /** Other planes this near the camera aren't drawn, or they'd fill the screen. */
 const TOO_NEAR = 4.5;
+/** Flying the wrong way for this long, in seconds, gets you told. */
+const BACKWARD_SECONDS = 1.6;
 const CAMERA = { back: 7.6, high: 2.5, ahead: 9 };
 /** Your picks are kept on this device, for next time. */
-const KEYS = { fold: 'paper-plane-office.fold', easy: 'paper-plane-office.easy', flip: 'paper-plane-office.flip' };
+const KEYS = { fold: 'paper-plane-office.fold', paper: 'paper-plane-office.paper', easy: 'paper-plane-office.easy', flip: 'paper-plane-office.flip' };
 
 interface Pose { x: number; y: number; z: number; yaw: number; pitch: number; speed: number; vy: number }
 
@@ -81,6 +90,7 @@ export const game: ClientGame<State, Action> = {
     renderer.setPixelRatio(sharpness);
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const sounds = createSounds(audio());
+    const music = createMusic(audio());
 
     const byId = new Map(players.map((p) => [p.id, p]));
     const nameOf = (id: string) => byId.get(id)?.name ?? 'Someone';
@@ -104,7 +114,8 @@ export const game: ClientGame<State, Action> = {
     const list = el('pp-list', hud);
     const way = el('pp-way', hud);
     el('pp-way-end', way, 'span').textContent = '🪟';
-    CHECKPOINTS.forEach((c, i) => { if (i > 0) el('pp-tick', way, 'i').style.left = `${(c.along / FINISH) * 100}%`; });
+    /** A tick for each checkpoint, and a picture for each area, since they're somewhere new every race. */
+    const wayMarks = el('pp-way-marks', way);
     const rows = new Map(players.map((p) => {
       const row = el(`pp-row${p.id === me ? ' is-me' : ''}`, list);
       row.style.setProperty('--player', p.color);
@@ -141,6 +152,9 @@ export const game: ClientGame<State, Action> = {
     gaugeBar.style.setProperty('--stall', `${(STALL_OUT / FASTEST) * 100}%`);
     const gaugeFill = el('pp-gauge-fill', gaugeBar);
 
+    /** Whatever's going on, for as long as it is. */
+    const alert = el('pp-alert', hud);
+    alert.hidden = true;
     const chips = el('pp-chips', hud);
     /** A sticky note in your face. */
     const sticky = el('pp-sticky', hud);
@@ -198,6 +212,20 @@ export const game: ClientGame<State, Action> = {
       button.addEventListener('click', () => chooseFold(i));
       return button;
     });
+    const paperRow = el('pp-papers', picker);
+    paperRow.setAttribute('role', 'group');
+    paperRow.setAttribute('aria-label', 'Your paper');
+    const pictures = paintPapers();
+    const paperName = el('pp-paper-name', paperRow, 'span');
+    const paperButtons = PAPERS.map(({ name }, i) => {
+      const button = el('pp-paper', paperRow, 'button');
+      button.tabIndex = -1;
+      button.setAttribute('aria-label', name);
+      button.append(pictures[i]!);
+      button.addEventListener('click', () => choosePaper(i));
+      return button;
+    });
+    const pickRoute = el('pp-pick-route', picker);
     const board = el('pp-board', wrap);
     board.hidden = true;
     const knob = el('pp-knob', wrap);
@@ -208,9 +236,39 @@ export const game: ClientGame<State, Action> = {
     scene.background = new THREE.Color(DARK);
     scene.fog = new THREE.Fog(DARK, 90, 330);
     const camera = new THREE.PerspectiveCamera(66, 1, 0.3, 700);
-    const scenery = createScenery();
-    const breeze = createBreeze(modest ? 14 : small ? 20 : 32, DARK);
-    const gadgets = createGadgets();
+    /** Everything that's different each race: the office, and all that's in it. */
+    interface World { office: Office; scenery: ReturnType<typeof createScenery>; breeze: ReturnType<typeof createBreeze>; gadgets: ReturnType<typeof createGadgets>; actors: ReturnType<typeof createActors> }
+    let world: World | null = null;
+    function build(order: Order): World {
+      if (world && world.office.order.join() === order.join()) return world;
+      if (world) takeDown(world);
+      const office = officeFor(order);
+      const made: World = { office, scenery: createScenery(office), breeze: createBreeze(office, modest ? 14 : small ? 20 : 32, DARK), gadgets: createGadgets(office), actors: createActors(office) };
+      if (eased > 0) made.breeze.fewer();
+      scene.add(made.scenery.group, made.breeze.group, made.gadgets.group, made.actors.group);
+      wayMarks.replaceChildren();
+      office.checkpoints.forEach((c, i) => { if (i > 0) el('pp-tick', wayMarks, 'i').style.left = `${(c.along / office.finish) * 100}%`; });
+      office.sections.slice(1).forEach(({ from, to }, i) => {
+        const mark = el('pp-way-area', wayMarks, 'span');
+        mark.textContent = AREA_LOOKS[AREAS[order[i]!]!].emoji;
+        mark.style.left = `${((from + to) / 2 / office.finish) * 100}%`;
+      });
+      return world = made;
+    }
+    function takeDown({ scenery, breeze, gadgets, actors }: World) {
+      gadgets.dispose();
+      for (const { group } of [scenery, breeze, gadgets, actors]) {
+        scene.remove(group);
+        disposeAll(group);
+      }
+      world = null;
+    }
+    const papers = pictures.map((canvas) => {
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 4;
+      return map;
+    });
     const bits = createBits(modest ? 80 : small ? 140 : 240);
     // Only the planes and the bits are lit as they go.
     scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x8a7a9a, 2.3));
@@ -231,7 +289,7 @@ export const game: ClientGame<State, Action> = {
     /** A ring round your own shadow, which is right underneath you. */
     const target = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.4, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
     target.renderOrder = 2;
-    scene.add(scenery.group, breeze.group, gadgets.group, bits.mesh, shadows, target);
+    scene.add(bits.mesh, shadows, target);
 
     interface Drawn {
       model: PlaneModel;
@@ -246,7 +304,7 @@ export const game: ClientGame<State, Action> = {
     function drawnFor(p: PlaneView): Drawn {
       let d = drawn.get(p.id);
       if (d) return d;
-      const model = createPlane(colorOf(p.id), players.findIndex((o) => o.id === p.id));
+      const model = createPlane(colorOf(p.id), players.findIndex((o) => o.id === p.id), papers);
       // Yours is short, so it doesn't get in the camera's way.
       const trail = createTrail(colorOf(p.id), p.id === me ? 6 : 20);
       scene.add(model.root, trail.mesh);
@@ -261,6 +319,7 @@ export const game: ClientGame<State, Action> = {
 
     let latest: State | null = null;
     let pickedFold: number | null = null;
+    let pickedPaper: number | null = null;
     /** Recent states, oldest first, each at its time on the server's clock. */
     let history: { at: number; state: State }[] = [];
     /** Our clock minus the server's, worked out from the earliest arrivals. */
@@ -276,6 +335,9 @@ export const game: ClientGame<State, Action> = {
     let waiting: Happening[] = [];
     let bumpedAt = -Infinity;
     let shake = 0;
+    /** How long you've been going the wrong way. */
+    let backward = 0;
+    let rustledAt = 0;
 
     /** When we last looked in each drawer, so they look shut to us for a bit. */
     const looked = new Map<number, number>();
@@ -296,6 +358,7 @@ export const game: ClientGame<State, Action> = {
       else if (press.what === 'easy') setEasy(!easy);
       else if (press.what === 'flip') setFlip(!flipped);
       else if (press.what === 'pick') chooseFold(press.which);
+      else if (press.what === 'dress') choosePaper((paperNow() + press.way + PAPERS.length) % PAPERS.length);
       else if (latest?.phase === 'pick') chooseFold((foldNow() + press.way + FOLDS.length) % FOLDS.length);
     });
 
@@ -338,11 +401,22 @@ export const game: ClientGame<State, Action> = {
       send({ fold });
       save(KEYS.fold, String(fold));
     }
+    const paperNow = () => pickedPaper ?? mineIn(latest)?.paper ?? 0;
+    function choosePaper(paper: number) {
+      if (latest?.phase !== 'pick' || paper === paperNow()) return;
+      pickedPaper = paper;
+      sounds.play('dress');
+      send({ paper });
+      save(KEYS.paper, String(paper));
+    }
     /** Starts out as whatever we were last time. */
     function foldLastTime() {
       const saved = load(KEYS.fold);
       const fold = saved === null ? null : Number(saved);
       if (latest?.phase === 'pick' && isFold(fold)) send({ fold: pickedFold = fold });
+      const kept = load(KEYS.paper);
+      const paper = kept === null ? null : Number(kept);
+      if (latest?.phase === 'pick' && isPaper(paper)) send({ paper: pickedPaper = paper });
     }
 
     function sendFly(fly: Fly, now: number) {
@@ -402,7 +476,7 @@ export const game: ClientGame<State, Action> = {
       slowness = 0;
       if (eased++ === 0) {
         bits.fewer();
-        breeze.fewer();
+        world?.breeze.fewer();
       }
       if (sharpness > 0.6) {
         sharpness = Math.max(0.6, sharpness * 0.78);
@@ -439,9 +513,12 @@ export const game: ClientGame<State, Action> = {
     }
 
     function happen(h: Happening, now: number) {
-      const cue = newsCue(h, me);
+      if (!world || !latest) return;
+      const { office } = world;
+      const where = { office, surprises: latest.surprises };
+      const cue = newsCue(h, me, where);
       if (cue) sounds.play(cue);
-      const text = noteFor(h, me, nameOf);
+      const text = noteFor(h, me, nameOf, where);
       if (text) say(text, now);
       const at = drawn.get(h.who)?.at;
       const color = colorOf(h.who);
@@ -451,13 +528,16 @@ export const game: ClientGame<State, Action> = {
       if (h.what === 'boost') burst(14, [0xffe066, color], at, 6, 3, 0.13, 0.7, 4);
       if (h.what === 'crumple') burst(isMe(h) ? 12 : 5, [0xffffff, color], at, 6, 4, 0.11, 0.7);
       if (h.what === 'tape') burst(isMe(h) ? 18 : 8, [0xffe9a0, 0xffffff], at, 5, 5, 0.1, 0.8, 5);
-      if (h.what === 'splash') burst(isMe(h) ? 26 : 12, [0x6b3a1a, 0x9a5a28, 0xc98a4a], at, 7, 6, 0.14, 0.9);
+      if (h.what === 'splash') burst(isMe(h) ? 26 : 12, h.num ? [0x7cc4ff, 0xc8ecff, 0x4fa0e8] : [0x6b3a1a, 0x9a5a28, 0xc98a4a], at, 7, 6, 0.14, 0.9);
       if (h.what === 'dry') burst(isMe(h) ? 14 : 6, [0xe8f0ff, 0xc8d4ea], at, 3, 4, 0.13, 1.1, -3);
+      if (h.what === 'bat') burst(isMe(h) ? 14 : 8, [0xffffff, color, 0xe88a3a], at, 8, 5, 0.13, 0.8);
+      if (h.what === 'putt') burst(isMe(h) ? 16 : 8, [0xffffff, 0xffe066, color], at, 9, 5, 0.13, 0.8);
+      if (h.what === 'vacuum') burst(isMe(h) ? 30 : 16, [0xffffff, color, 0x9aa6b8], at, 5, 8, 0.12, 1.2, 9);
       if (h.what === 'sheet') burst(8, [0xffffff], at, 6, 4, 0.12, 0.7);
       if (h.what === 'hit') burst(14, [[0xffe14d], [0xff5f8a], [0xdfe7f5]][h.num ?? 0]!, at, 7, 5, 0.12, 0.8);
       if (isMe(h) && (h.what === 'find' || h.what === 'empty')) {
         // The nearest one's the one we've just looked in.
-        const far = DRAWERS.map((d) => Math.hypot(d.x - at.x, d.z - at.z));
+        const far = office.drawers.map((d) => Math.hypot(d.x - at.x, d.z - at.z));
         looked.set(far.indexOf(Math.min(...far)), now);
         if (h.what === 'find') burst(12, [0xffe066, 0xffffff], at, 5, 5, 0.12, 0.7, 5);
       }
@@ -467,9 +547,9 @@ export const game: ClientGame<State, Action> = {
         sticky.style.setProperty('--y', `${34 + Math.random() * 14}%`);
         sticky.style.setProperty('--turn', `${around(24)}deg`);
       }
-      if (isMe(h) && (h.what === 'hit' || h.what === 'sheet')) shake = Math.max(shake, 0.6);
+      if (isMe(h) && (h.what === 'hit' || h.what === 'sheet' || h.what === 'bat' || h.what === 'putt')) shake = Math.max(shake, 0.6);
       if (h.what === 'out') burst(h.who === me ? 50 : 20, [color, 0xffe066, 0xffffff, 0x4fd8ff], at, 12, 9, 0.2, 1.8, 6);
-      if (h.who === me && (h.what === 'crash' || h.what === 'shred')) shake = 1;
+      if (h.who === me && (h.what === 'crash' || h.what === 'shred' || h.what === 'vacuum')) shake = 1;
     }
 
     // --- Every frame ---
@@ -485,7 +565,7 @@ export const game: ClientGame<State, Action> = {
     let watching = me;
     let outFor = 0;
 
-    function drawPlane(state: State, p: PlaneView, at: Pose & { gone: number }, now: number, dt: number, index: number) {
+    function drawPlane(office: Office, state: State, p: PlaneView, at: Pose & { gone: number }, now: number, dt: number, index: number) {
       const d = drawnFor(p);
       const isMe = p.id === me;
       const { model } = d;
@@ -496,6 +576,7 @@ export const game: ClientGame<State, Action> = {
       d.at = { x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch: at.pitch, speed: at.speed, vy: at.vy };
       const fold = isMe && pickedFold !== null ? pickedFold : p.fold;
       model.fold(fold, p.crumple);
+      model.paper(isMe && pickedPaper !== null ? pickedPaper : p.paper);
       const loose = state.phase === 'race' && p.out === null && at.gone <= 0;
       model.show({ soggy: p.soggy > 0, stuck: loose && p.stuck > 0, heavy: loose && p.heavy > 0, holds: loose ? p.holds : null }, time);
       if (loose && p.soggy > 0 && Math.random() < dt * 16) bits.throw(0x8a4a22, at.x + around(1), at.y - 0.2, at.z + around(1), 0, -2, 0, 0.09, 0.7);
@@ -506,7 +587,7 @@ export const game: ClientGame<State, Action> = {
       if (racing && at.gone > 0) {
         // Lying where it came down, and then sliding out of the printer.
         const since = PRINT_SECONDS - at.gone;
-        const c = CHECKPOINTS[p.cp]!;
+        const c = office.checkpoints[p.cp]!;
         if (at.gone < 1) {
           const slide = (1 - at.gone) * 3 - 3;
           [x, y, z] = [c.x + Math.sin(c.yaw) * slide, c.y - 0.6, c.z + Math.cos(c.yaw) * slide];
@@ -530,7 +611,7 @@ export const game: ClientGame<State, Action> = {
       if (d.label) d.label.visible = shown && state.phase !== 'pick';
 
       // Its shadow, straight down on whatever's below.
-      const ground = topAt(x, z, y) + 0.14;
+      const ground = topAt(office, x, z, y) + 0.14;
       const high = clamp((y - ground) / 26, 0, 1);
       flat.position.set(x, ground, z);
       flat.scale.setScalar(shown && p.out === null ? 1.25 - high * 0.35 : 0);
@@ -550,6 +631,8 @@ export const game: ClientGame<State, Action> = {
       lastFrame = now;
       if (!latest || history.length === 0 || wrap.clientWidth === 0) return;
       const state = latest;
+      if (!world) return;
+      const { office, scenery, breeze, gadgets, actors } = world;
       const racing = state.phase === 'race';
       if (elapsed < 0.5 && racing) easeOff(elapsed);
       const mine = mineIn(state);
@@ -583,9 +666,10 @@ export const game: ClientGame<State, Action> = {
           self = new Self(mine);
           slack = { x: 0, y: 0, z: 0, yaw: 0 };
         }
-        // Small steps, however slow the frames are, so we fly like the server does.
+        // Small steps, however slow the frames are, so we fly like the server does, in the air as it'll be when it hears from us.
+        const gusts = gustsAt(office, state.surprises, state.time + clamp((now - offset - state.at + lag) / 1000, 0, 1));
         let hard = 0;
-        for (let left = dt; left > 1e-6; left -= STEP_S) hard = Math.max(hard, self.step(fly, Math.min(left, STEP_S), now, others, flips));
+        for (let left = dt; left > 1e-6; left -= STEP_S) hard = Math.max(hard, self.step(office, fly, Math.min(left, STEP_S), now, others, flips, gusts));
         if (hard > 0.15 && now - bumpedAt > 220) {
           bumpedAt = now;
           sounds.play(mine.fold === BALL ? 'bounce' : 'bump');
@@ -602,7 +686,7 @@ export const game: ClientGame<State, Action> = {
       let index = 0;
       for (const p of state.planes) {
         const pose = poses.get(p.id);
-        if (pose) drawPlane(state, p, pose, now, dt, index++);
+        if (pose) drawPlane(office, state, p, pose, now, dt, index++);
       }
       shadows.count = index;
       shadows.instanceMatrix.needsUpdate = true;
@@ -627,15 +711,17 @@ export const game: ClientGame<State, Action> = {
       }
       const shown = poses.get(watching) ?? poses.values().next().value;
       const subject = state.planes.find((p) => p.id === watching);
-      if (shown) moveCamera(state, shown, subject, now, dt);
+      if (shown) moveCamera(office, state, shown, subject, now, dt);
       scenery.update(still ? 0 : now / 1000, mine?.cp ?? 0);
       breeze.update(now / 1000, dt, flips);
       // Our own plane's drawn where the server will have it once it's heard from us, so the flying paper is too.
-      const ahead = racing ? (now - offset - state.at + (self ? lag : -delay)) / 1000 : 0;
+      const swing = racing ? Math.max(0, state.time + clamp((now - offset - state.at + (self ? lag : -delay)) / 1000, -1, 1)) : now / 1000;
       gadgets.update(now / 1000, {
-        flips: state.flips, bits: flips, sheets: racing ? sheetsAt(Math.max(0, state.time + clamp(ahead, -1, 1))) : [], shots: racing ? shotsAt(when) : [],
+        swing, flips: state.flips, bits: flips, sheets: racing ? sheetsAt(office, swing) : [], shots: racing ? shotsAt(when) : [],
         looked: (i) => now - (looked.get(i) ?? -Infinity) < DRAWER_REST * 1000,
       });
+      const flyers = racing ? state.planes.filter((p) => p.out === null && p.gone <= 0).flatMap((p) => poses.get(p.id) ?? []) : [];
+      actors.update(state.surprises, racing ? swing : 0, now / 1000, dt, flyers, camera.position, bits);
       bits.update(dt);
 
       for (const [id, d] of drawn) {
@@ -653,12 +739,38 @@ export const game: ClientGame<State, Action> = {
       }
 
       const live = self?.body;
-      sounds.air(live ? clamp(live.speed / FASTEST, 0, 1) : 0, live ? Math.min(1, AIR.reduce((most, a) => Math.max(most, strength(a, live.x, live.y, live.z)), 0)) : 0);
+      const ear = live ?? shown;
+      const near = (x: number, z: number, far: number) => (ear ? clamp(1 - Math.hypot(x - ear.x, z - ear.z) / far, 0, 1) : 0);
+      const here = office.sectionAt(camera.position.x, camera.position.z);
+      let [fan, engine, rain] = [0, 0, 0];
+      if (racing) {
+        for (const a of office.air) if ((a.kind === 'fan' || a.ceiling) && isOn(a, flips)) fan = Math.max(fan, near(a.x, a.z, a.ceiling ? 30 : 24));
+        for (const s of state.surprises) {
+          if (stageOf(s, swing).stage !== 'going') continue;
+          if (s.kind === 'sprinklers' && s.section === here) rain = 1;
+          else if (s.kind === 'vacuum' || s.kind === 'cleaner') {
+            const at = s.kind === 'vacuum' ? vacuumAt(office, s, swing) : cleanerAt(office, s, swing);
+            engine = Math.max(engine, near(at.x, at.z, 60));
+          }
+        }
+      }
+      sounds.air(live ? clamp(live.speed / FASTEST, 0, 1) : 0, live ? Math.min(1, office.airNear(live.x, live.z).reduce((most, a) => Math.max(most, isOn(a, flips) ? strength(a, live.x, live.y, live.z) : 0), 0)) : 0, fan, engine, rain);
+      music.update(state.phase !== 'over' || state.clock > 2, racing ? 'race' : 'hush', racing && state.last);
+      if (live && live.fold !== BALL) {
+        // Paper rustles in a tight turn, and flaps about in a stall.
+        const pull = live.stalled ? 1 : Math.abs(fly.steer) * clamp(live.speed / 24, 0, 1);
+        if (pull > 0.55 && now - rustledAt > 200 + Math.random() * 260) {
+          rustledAt = now;
+          sounds.rustle(pull);
+        }
+      }
+      const along = live ? office.routeAt(office.progressAt(live.x, live.y, live.z)) : null;
+      backward = live && along && Math.abs(angleTo(live.yaw, along.yaw)) > 2.1 ? backward + dt : 0;
       renderer.render(scene, camera);
       showWords(state, now);
     });
 
-    function moveCamera(state: State, at: Pose & { gone: number }, subject: PlaneView | undefined, now: number, dt: number) {
+    function moveCamera(office: Office, state: State, at: Pose & { gone: number }, subject: PlaneView | undefined, now: number, dt: number) {
       const time = now / 1000;
       const tall = wrap.clientWidth < wrap.clientHeight;
       const want = new THREE.Vector3();
@@ -669,8 +781,9 @@ export const game: ClientGame<State, Action> = {
       if (state.phase === 'break' || state.phase === 'over') {
         // Looking out of the window.
         const sway = still ? 0 : Math.sin(time * 0.2);
-        want.set(304 + sway * 6, 13, 84);
-        look.set(300, tall ? 6 : 10, 40);
+        const [from, to] = [ahead(office.window, -14, -4 - sway * 6), ahead(office.window, 30)];
+        want.set(from.x, 13, from.z);
+        look.set(to.x, tall ? 6 : 10, to.z);
         pace = 3;
         blocked = false;
         jump = !!camPos && camPos.distanceTo(want) > 90;
@@ -683,13 +796,14 @@ export const game: ClientGame<State, Action> = {
         blocked = false;
       } else if (subject && subject.out !== null) {
         // Out of the window and away.
-        want.set(300, 15, 66);
+        const from = ahead(office.window, 1);
+        want.set(from.x, 15, from.z);
         look.set(at.x, at.y, at.z);
         blocked = false;
         pace = 4;
       } else if (at.gone > 0 && subject) {
         const since = PRINT_SECONDS - at.gone;
-        const c = CHECKPOINTS[subject.cp]!;
+        const c = office.checkpoints[subject.cp]!;
         if (since > CRASH_VIEW) {
           // Over the printer's shoulder, so you're already facing the right way.
           want.set(c.x - Math.sin(c.yaw) * CAMERA.back, c.y + CAMERA.high + 0.6, c.z - Math.cos(c.yaw) * CAMERA.back);
@@ -723,7 +837,7 @@ export const game: ClientGame<State, Action> = {
       camera.position.copy(camPos);
       if (blocked) {
         // In front of whatever's in the way: in quickly, and out again slowly.
-        const share = clearShare(at.gone > 0 ? { ...at, y: Math.max(at.y, 2) } : at, camPos);
+        const share = clearShare(office, at.gone > 0 ? { ...at, y: Math.max(at.y, 2) } : at, camPos);
         camShare = share < camShare ? share : Math.min(share, camShare + dt * 0.9);
         if (camShare < 1 && at.gone <= 0) camera.position.lerpVectors(tmp.set(at.x, at.y + 0.5, at.z), camPos, Math.max(0.28, camShare));
       }
@@ -756,7 +870,7 @@ export const game: ClientGame<State, Action> = {
         setText(helpThrow, throwText(using));
       }
       const live = self?.body;
-      const warn = live ? warningText(live) : watching !== me && state.phase === 'race' ? `Watching ${nameOf(watching)}` : '';
+      const warn = live ? warningText(live, backward > BACKWARD_SECONDS) : watching !== me && state.phase === 'race' ? `Watching ${nameOf(watching)}` : '';
       setText(warning, warn);
       warning.hidden = warn === '';
       warning.classList.toggle('is-calm', !live);
@@ -765,6 +879,9 @@ export const game: ClientGame<State, Action> = {
         gaugeFill.style.width = `${clamp(live.speed / FASTEST, 0, 1) * 100}%`;
         gauge.classList.toggle('is-slow', live.fold !== BALL && live.speed < STALL + 1.5);
       }
+      const alarm = world && state.phase === 'race' ? alertText(state.surprises, state.time, world.office) : '';
+      setText(alert, alarm);
+      alert.hidden = alarm === '';
       const flying = !!mine && !!live && mine.gone <= 0;
       const trouble = flying ? troubles(mine) : [];
       if (chips.childElementCount !== trouble.length) chips.replaceChildren(...trouble.map(() => document.createElement('span')));
@@ -782,6 +899,14 @@ export const game: ClientGame<State, Action> = {
       wrap.classList.toggle('is-picking', state.phase === 'pick');
       if (!picker.hidden) {
         setText(pickTitle, `Pick your fold! Race ${state.race + 1} of ${state.races} in ${Math.max(1, Math.ceil(state.clock))}`);
+        setText(pickRoute, `Tonight: ${routeText(state.order)}`);
+        const paper = paperNow();
+        setText(paperName, PAPERS[paper]!.name);
+        paperButtons.forEach((button, i) => {
+          if (button.classList.contains('is-on') === (i === paper)) return;
+          button.classList.toggle('is-on', i === paper);
+          button.setAttribute('aria-pressed', String(i === paper));
+        });
         const fold = foldNow();
         foldButtons.forEach((button, i) => {
           if (button.classList.contains('is-on') === (i === fold)) return;
@@ -801,7 +926,7 @@ export const game: ClientGame<State, Action> = {
         setText(place, racing ? String(p.place + 1) : '');
         setText(doing, !racing ? '' : p.out !== null ? '🪟' : p.gone > 0 ? '🖨️' : '');
         setText(points, String(p.total));
-        dot.style.left = `${clamp(p.far / FINISH, 0, 1) * 100}%`;
+        dot.style.left = `${clamp(p.far / officeFor(state.order).finish, 0, 1) * 100}%`;
       }
     }
 
@@ -822,7 +947,17 @@ export const game: ClientGame<State, Action> = {
         for (const word of [name, `${placeText(r.place)} · ${resultText(r)}`, ...(several ? r.races.map(String) : []), String(r.total)]) row.insertCell().textContent = word;
       }
       const next = Object.assign(document.createElement('p'), { textContent: `Race ${state.race + 2} of ${state.races} is next. You can pick a new fold!` });
-      board.replaceChildren(title, table, ...(state.phase === 'break' ? [next] : []));
+      const awards = document.createElement('div');
+      awards.className = 'pp-awards';
+      for (const a of state.phase === 'over' ? state.awards ?? [] : []) {
+        const { title: called, says } = awardText(a);
+        const card = el('pp-award', awards);
+        card.style.setProperty('--player', colorOf(a.who));
+        el('', card, 'b').textContent = called;
+        el('pp-award-who', card, 'span').textContent = a.who === me ? 'You' : nameOf(a.who);
+        el('', card, 'small').textContent = says;
+      }
+      board.replaceChildren(title, table, ...(state.phase === 'break' ? [next] : [awards]));
     }
 
     return {
@@ -830,12 +965,14 @@ export const game: ClientGame<State, Action> = {
         const now = performance.now();
         const before = latest;
         latest = state;
+        build(state.order);
         if (!before) {
           foldLastTime();
           // Whatever happened before we got here is old news.
           heard = state.news.at(-1)?.n ?? 0;
         } else for (const cue of clockCues(before, state, me)) sounds.play(cue);
         if (mineIn(state)?.fold === pickedFold || state.phase === 'race') pickedFold = null;
+        if (mineIn(state)?.paper === pickedPaper || state.phase === 'race') pickedPaper = null;
 
         // A state can only arrive late, never early, so trust the earliest ones and
         // drift slowly toward later ones in case the two clocks run at different speeds.
@@ -896,9 +1033,11 @@ export const game: ClientGame<State, Action> = {
         stopTalking();
         controls.destroy();
         sounds.destroy();
+        music.stop();
         stats('');
         for (const d of drawn.values()) d.model.dispose();
-        gadgets.dispose();
+        if (world) takeDown(world);
+        for (const map of papers) map.dispose();
         disposeAll(scene);
         shadowMap.dispose();
         renderer.dispose();

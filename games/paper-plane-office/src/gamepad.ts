@@ -1,7 +1,7 @@
 /**
  * Game controllers. Based on Snack Bombers'.
  *
- * - Left stick (or the d-pad) steers and points the nose up or down. While you're picking a fold, left and right choose.
+ * - Left stick (or the d-pad) steers and points the nose up or down. While you're picking, left and right choose a fold, and up and down a paper.
  * - A (Cross) throws what you're holding.
  * - Y (Triangle on a PlayStation pad) turns the easy setting on or off, and X (Square) flips up and down.
  *

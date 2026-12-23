@@ -6,8 +6,8 @@
 import { CHOOSE, CHOOSE_AGAIN, readPads, shape } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
-/** Something that happens once when it's pressed. `choose` is which way to go along the folds, and `pick` is one of them. */
-export type Press = { what: 'throw' } | { what: 'easy' } | { what: 'flip' } | { what: 'choose'; way: -1 | 1 } | { what: 'pick'; which: number };
+/** Something that happens once when it's pressed. `choose` is which way to go along the folds, `pick` is one of them, and `dress` is which way to go along the papers. */
+export type Press = { what: 'throw' } | { what: 'easy' } | { what: 'flip' } | { what: 'choose'; way: -1 | 1 } | { what: 'dress'; way: -1 | 1 } | { what: 'pick'; which: number };
 
 export interface Controls {
   /** -1 (left) to 1 (right). */
@@ -57,14 +57,14 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onPress: (p
   let stick = { steer: 0, up: 0 };
   let pad: PadState = readPads([]);
   let [steer, up] = [0, 0];
-  /** Whether the stick's been back to the middle since it last chose a fold. */
-  let armed = true;
+  /** Whether the stick's been back to the middle since it last chose a fold, or a paper. */
+  let [armed, dressed] = [true, false];
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const digit = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
     const press: Press | null = e.code === 'Space' ? { what: 'throw' } : e.code === 'KeyE' ? { what: 'easy' } : e.code === 'KeyF' ? { what: 'flip' } : digit ? { what: 'pick', which: Number(digit[1]) - 1 }
-      : LEFT.includes(e.code) ? { what: 'choose', way: -1 } : RIGHT.includes(e.code) ? { what: 'choose', way: 1 } : null;
+      : LEFT.includes(e.code) ? { what: 'choose', way: -1 } : RIGHT.includes(e.code) ? { what: 'choose', way: 1 } : UP.includes(e.code) ? { what: 'dress', way: -1 } : DOWN.includes(e.code) ? { what: 'dress', way: 1 } : null;
     if (!press && !HELD.includes(e.code)) return;
     using = 'keys';
     if (press && !e.repeat) onPress(press);
@@ -136,6 +136,12 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onPress: (p
       else if (armed && Math.abs(pad.steer) > CHOOSE) {
         armed = false;
         onPress({ what: 'choose', way: pad.steer < 0 ? -1 : 1 });
+      }
+      if (Math.abs(pad.up) < CHOOSE_AGAIN) dressed = false;
+      // Not both at once, if it's pushed into a corner.
+      else if (!dressed && Math.abs(pad.up) > CHOOSE && Math.abs(pad.steer) < CHOOSE) {
+        dressed = true;
+        onPress({ what: 'dress', way: pad.up > 0 ? -1 : 1 });
       }
       const across = (has(RIGHT) ? 1 : 0) - (has(LEFT) ? 1 : 0);
       const along = (has(UP) ? 1 : 0) - (has(DOWN) ? 1 : 0);

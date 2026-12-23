@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BALL, DART, GLIDER, STUNT } from '../src/folds.ts';
 import { Match } from '../src/match.ts';
-import { AREAS, BAY, officeFor } from '../src/office.ts';
+import { BAY } from '../src/office.ts';
 import {
   BOOST_SPEED, BREAK_SECONDS, LAST_SECONDS, OVER_SECONDS, PICK_SECONDS, POINTS, PRINT_SECONDS, RACE_MOST, READY_SECONDS, THROW_SPEED,
 } from '../src/tuning.ts';

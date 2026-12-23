@@ -83,7 +83,6 @@ const SURPRISE_WORDS: Record<SurpriseKind, { emoji: string; coming: (where: stri
   sprinklers: { emoji: '💦', coming: (where) => `The sprinklers are about to go off in ${where}!`, now: 'Sprinklers on' },
   cleaner: { emoji: '🍃', coming: (where) => `The night cleaner’s got the leaf blower out in ${where}!`, now: 'Leaf blower' },
 };
-export const surpriseEmoji = (kind: SurpriseKind) => SURPRISE_WORDS[kind].emoji;
 /** Where a surprise is, for the middle of a sentence. */
 const whereIs = (s: Surprise, office: Office) => { const name = office.sections[s.section]!.plan.name; return `the ${name === 'mail' ? 'mail room' : AREA_LOOKS[name].name.toLowerCase()}`; };
 /** The warning just before one. */

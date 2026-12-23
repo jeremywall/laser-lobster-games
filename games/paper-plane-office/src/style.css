@@ -28,6 +28,8 @@
 .pp-way { position: absolute; top: 20px; left: 50%; translate: -50%; width: min(420px, calc(100% - 470px)); height: 9px; border-radius: 99px; background: #0c1330b0; border: 2px solid #ffffff80; }
 .pp-way-end { position: absolute; left: 100%; top: 50%; translate: 4px -52%; font-size: 1.4rem; line-height: 1; }
 .pp-tick { position: absolute; top: 50%; width: 3px; height: 11px; translate: -50% -50%; background: #7dffb0; border-radius: 2px; }
+/* Which area's where, over the bar. */
+.pp-way-area { position: absolute; top: -19px; translate: -50%; font-size: 0.86rem; line-height: 1; opacity: 0.95; }
 .pp-dot { position: absolute; top: 50%; width: 15px; height: 15px; translate: -50% -50%; border-radius: 50%; background: var(--player); border: 2px solid #fff; transition: left 0.12s linear; }
 .pp-dot.is-me { width: 21px; height: 21px; border-width: 3px; z-index: 1; }
 
@@ -39,6 +41,8 @@
   position: absolute; top: 13%; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 40px); padding: 5px 18px; border-radius: 99px; background: #fffbe8; color: var(--dark);
   font-size: clamp(0.9rem, 3vmin, 1.2rem); text-align: center; animation: pp-pop 0.25s ease-out;
 }
+/* A surprise, for as long as it lasts. */
+.pp-alert { position: absolute; top: 42px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 40px); padding: 3px 14px; border-radius: 99px; background: #c4281fe6; font-size: clamp(0.8rem, 2.6vmin, 1.02rem); text-align: center; }
 @keyframes pp-pop { from { transform: scale(0.6); opacity: 0; } }
 .pp-warning { position: absolute; bottom: 94px; left: 50%; translate: -50%; width: max-content; padding: 4px 16px; border-radius: 99px; background: #d8432ee6; font: 400 clamp(1.1rem, 4vmin, 1.6rem)/1.2 'Lilita One', sans-serif; }
 .pp-warning.is-calm { background: #0c1330cc; }
@@ -112,6 +116,19 @@
 .pp-pips { display: flex; gap: 3px; }
 .pp-pips i { width: 9px; height: 9px; border-radius: 50%; background: #ffffff38; }
 .pp-pips i.is-on { background: var(--gold); }
+
+.pp-papers { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.pp-paper-name { min-width: 8.6em; text-align: right; font-weight: 800; font-size: 0.95rem; }
+.pp-paper { width: 44px; height: 44px; padding: 0; overflow: hidden; border: 3px solid #ffffff50; border-radius: 10px; background: none; cursor: pointer; touch-action: manipulation; }
+.pp-paper canvas { display: block; width: 100%; height: 100%; }
+.pp-paper.is-on { border-color: var(--gold); outline: 2px solid var(--gold); }
+.pp-pick-route { text-align: center; font-weight: 700; font-size: clamp(0.74rem, 2.3vmin, 0.94rem); line-height: 1.25; opacity: 0.95; }
+
+.pp-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin-top: 8px; }
+.pp-award { display: grid; padding: 5px 8px 6px; border-left: 7px solid var(--player); border-radius: 10px; background: #ffffff1f; text-align: left; line-height: 1.2; font-size: 0.86rem; }
+.pp-award b { color: var(--gold); }
+.pp-award-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.pp-award small { font-size: 0.78rem; opacity: 0.9; }
 
 .pp-board {
   position: absolute; left: 50%; bottom: 14px; translate: -50%; width: min(620px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; touch-action: pan-y;

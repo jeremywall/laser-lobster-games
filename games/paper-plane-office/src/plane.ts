@@ -4,7 +4,7 @@ import { supplyShape } from './gadgets.ts';
 import { dice } from './shapes.ts';
 import { CLIP, STICKY } from './supplies.ts';
 
-/** The four folds, each out of a few flat triangles of paper, with the player's color on it. They face +z. */
+/** The four folds, each out of a few flat triangles of whatever paper they've picked, with the player's color on it. They face +z. */
 
 type P = readonly [number, number, number];
 const PAPER = new THREE.Color(0xfffdf4);
@@ -13,10 +13,13 @@ const PAPER = new THREE.Color(0xfffdf4);
 class Sheet {
   private at: number[] = [];
   private colors: number[] = [];
-  tri(color: THREE.Color, a: P, b: P, c: P): this {
-    for (const p of [a, b, c]) {
+  /** Where each corner is on the picture on the paper: straight down through it, as if it had been laid on top. */
+  private spots: number[] = [];
+  tri(color: THREE.Color, a: P, b: P, c: P, on: readonly [P, P, P] = [a, b, c]): this {
+    for (const [i, p] of [a, b, c].entries()) {
       this.at.push(...p);
       this.colors.push(color.r, color.g, color.b);
+      this.spots.push(0.5 + on[i]![0] / 2.7, 0.5 + (on[i]![2] + on[i]![1] * 0.6) / 2.9);
     }
     return this;
   }
@@ -25,7 +28,7 @@ class Sheet {
   rumple(level: number, sag: number): this {
     if (level === 0) return this;
     const [at, colors] = [this.at, this.colors];
-    [this.at, this.colors] = [[], []];
+    [this.at, this.colors, this.spots] = [[], [], []];
     const hash = (n: number) => { const s = Math.sin(n) * 43758.5453; return s - Math.floor(s) - 0.5; };
     // The same corner always goes to the same place, so nothing comes apart.
     const knock = ([x, y, z]: P): P => {
@@ -37,7 +40,7 @@ class Sheet {
     const cut = (color: THREE.Color, a: P, b: P, c: P, times: number): void => {
       if (times === 0) {
         const dark = 1 - Math.max(0, hash(a[0] * 31 + b[1] * 57 + c[2] * 83)) * 0.24 * level;
-        this.tri(color.clone().multiplyScalar(dark), knock(a), knock(b), knock(c));
+        this.tri(color.clone().multiplyScalar(dark), knock(a), knock(b), knock(c), [a, b, c]);
         return;
       }
       const [ab, bc, ca] = [middle(a, b), middle(b, c), middle(c, a)];
@@ -54,6 +57,7 @@ class Sheet {
     const shape = new THREE.BufferGeometry();
     shape.setAttribute('position', new THREE.Float32BufferAttribute(this.at, 3));
     shape.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    shape.setAttribute('uv', new THREE.Float32BufferAttribute(this.spots, 2));
     shape.computeVertexNormals();
     return shape;
   }
@@ -132,10 +136,11 @@ export interface PlaneState { soggy: boolean; stuck: boolean; heavy: boolean; ho
 const DRY = new THREE.Color(0xffffff);
 const WET = new THREE.Color(0xc49a6c);
 
-export function createPlane(color: string, number: number) {
+/** `papers` is a picture for each of PAPERS. */
+export function createPlane(color: string, number: number, papers: readonly THREE.Texture[]) {
   const main = new THREE.Color(color);
   const root = new THREE.Group();
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true, map: papers[0]! });
   const body = new THREE.Mesh(undefined, material);
   body.scale.setScalar(1.15);
   root.add(body);
@@ -166,6 +171,7 @@ export function createPlane(color: string, number: number) {
       body.geometry.dispose();
       body.geometry = foldShape(which, main, crumple);
     },
+    paper(which: number) { material.map = papers[which] ?? papers[0]!; },
     show({ soggy, stuck, heavy, holds }: PlaneState, time: number) {
       material.color.copy(soggy ? WET : DRY);
       note.visible = stuck;

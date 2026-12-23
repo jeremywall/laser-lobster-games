@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { AIR, FAN, isOn, SWITCHES } from './office.ts';
-import type { Air } from './office.ts';
+import { FAN, isOn } from './office.ts';
+import type { Air, Office } from './office.ts';
 import { dice } from './shapes.ts';
 
 /**
@@ -76,7 +76,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-function ribbons(haze: THREE.Color, power: number[]): THREE.Mesh {
+function ribbons({ air: AIR }: Office, haze: THREE.Color, power: number[]): THREE.Mesh {
   const lists = { position: [] as number[], way: [] as number[], side: [] as number[], bit: [] as number[], tint: [] as number[], cord: [] as number[] };
   const index: number[] = [];
   const random = dice(8);
@@ -106,11 +106,11 @@ function ribbons(haze: THREE.Color, power: number[]): THREE.Mesh {
   for (const a of AIR) {
     const [way, color] = [wayOf(a), colorOf(a)];
     if (a.kind === 'vent' || a.kind === 'hot') {
-      const r = a.kind === 'hot' ? 2.6 : Math.min(4.5, a.radius * 0.55);
-      const many = 8;
+      const r = a.ceiling ? 8 : a.kind === 'hot' && a.y > 0 ? 2.6 : Math.min(4.5, a.radius * 0.55);
+      const many = a.ceiling ? 12 : 8;
       for (let i = 0; i < many; i++) {
         const turn = (i / many) * Math.PI * 2 + 0.4;
-        tie(a.x + Math.cos(turn) * r, a.kind === 'hot' ? a.y + 0.6 : 0.2, a.z + Math.sin(turn) * r, way, 4.5 + a.speed * 0.28 + random() * 1.5, color);
+        tie(a.x + Math.cos(turn) * r, a.kind === 'hot' ? a.y + 0.6 : 0.2, a.z + Math.sin(turn) * r, way, 4.5 + a.speed * 0.28 + random() * 1.5, color, a.cord);
       }
     } else if (a.kind === 'fan') {
       for (let i = 0; i < 8; i++) {
@@ -131,12 +131,12 @@ function ribbons(haze: THREE.Color, power: number[]): THREE.Mesh {
   const shape = new THREE.BufferGeometry();
   for (const [name, list] of Object.entries(lists)) shape.setAttribute(name, new THREE.Float32BufferAttribute(list, name === 'bit' ? 4 : name === 'cord' ? 1 : 3));
   shape.setIndex(index);
-  const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({ vertexShader: RIBBON_VERTEX, fragmentShader: RIBBON_FRAGMENT, defines: { CORDS: SWITCHES.length }, uniforms: { time: { value: 0 }, power: { value: power }, haze: { value: haze } }, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({ vertexShader: RIBBON_VERTEX, fragmentShader: RIBBON_FRAGMENT, defines: { CORDS: power.length }, uniforms: { time: { value: 0 }, power: { value: power }, haze: { value: haze } }, side: THREE.DoubleSide }));
   mesh.frustumCulled = false;
   return mesh;
 }
 
-function dust(each: number, power: number[]): THREE.Mesh {
+function dust({ air: AIR }: Office, each: number, power: number[]): THREE.Mesh {
   const random = dice(21);
   const lists = { from: [] as number[], way: [] as number[], how: [] as number[], tint: [] as number[], cord: [] as number[] };
   const specks: number[][] = [];
@@ -169,14 +169,14 @@ function dust(each: number, power: number[]): THREE.Mesh {
   shape.setIndex([0, 1, 2, 0, 2, 3]);
   for (const [name, list] of Object.entries(lists)) shape.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), name === 'how' ? 4 : name === 'cord' ? 1 : 3));
   shape.instanceCount = specks.length;
-  const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({ vertexShader: DUST_VERTEX, fragmentShader: DUST_FRAGMENT, defines: { CORDS: SWITCHES.length }, uniforms: { time: { value: 0 }, power: { value: power } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({ vertexShader: DUST_VERTEX, fragmentShader: DUST_FRAGMENT, defines: { CORDS: power.length }, uniforms: { time: { value: 0 }, power: { value: power } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
   return mesh;
 }
 
 /** The fans' heads, all one draw, and their blades, all another. */
-function fans() {
+function fans({ air: AIR }: Office) {
   const spots = AIR.filter((a) => a.kind === 'fan');
   const cage = new THREE.TorusGeometry(FAN.radius, 0.28, 6, 20);
   const heads = new THREE.InstancedMesh(cage, new THREE.MeshBasicMaterial({ color: 0x9fc4e8 }), spots.length);
@@ -202,8 +202,17 @@ function fans() {
   });
   heads.frustumCulled = blades.frustumCulled = false;
   const turned = spots.map((_, i) => i);
+  // The boss's ceiling fan, on a pole.
+  const big = AIR.find((a) => a.ceiling)!;
+  const parts = [0, 1, 2, 3, 4].map((i) => new THREE.BoxGeometry(2.6, 0.2, 10).translate(0, 0, 6.6).rotateY((i / 5) * Math.PI * 2));
+  const ceiling = new THREE.Group();
+  const wood = new THREE.MeshBasicMaterial({ color: 0x8a5a3a });
+  const brass = new THREE.MeshBasicMaterial({ color: 0xd8a850 });
+  for (const shape of parts) ceiling.add(new THREE.Mesh(shape, wood));
+  ceiling.add(new THREE.Mesh(new THREE.CylinderGeometry(2, 1.4, 1.4, 14), brass), new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 4, 8).translate(0, 2, 0), brass));
+  ceiling.position.set(big.x, 28.4, big.z);
   return {
-    heads, blades,
+    heads, blades, ceiling,
     update(dt: number, power: readonly number[]) {
       spots.forEach((a, i) => {
         place(a);
@@ -213,17 +222,19 @@ function fans() {
         blades.setMatrixAt(i, pose.matrix);
       });
       blades.instanceMatrix.needsUpdate = true;
+      ceiling.rotation.y += dt * 4 * power[big.cord!]!;
     },
   };
 }
 
 /** `each` is how many specks of dust each bit of air has. */
-export function createBreeze(each: number, haze: THREE.ColorRepresentation) {
+export function createBreeze(office: Office, each: number, haze: THREE.ColorRepresentation) {
+  const { switches: SWITCHES } = office;
   const group = new THREE.Group();
   /** How hard each fan with a switch is blowing, 0 to 1: they take a moment to speed up and slow down. */
   const power = SWITCHES.map((s) => (isOn(s.fan, 0) ? 1 : 0));
-  const [streamers, specks, spinning] = [ribbons(new THREE.Color(haze), power), dust(each, power), fans()];
-  group.add(streamers, specks, spinning.heads, spinning.blades);
+  const [streamers, specks, spinning] = [ribbons(office, new THREE.Color(haze), power), dust(office, each, power), fans(office)];
+  group.add(streamers, specks, spinning.heads, spinning.blades, spinning.ceiling);
   const shape = specks.geometry as THREE.InstancedBufferGeometry;
   return {
     group,

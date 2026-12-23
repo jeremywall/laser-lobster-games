@@ -4,7 +4,7 @@
  * always agree, and each works with the office of the race it's on.
  */
 import { AREAS, MAIL, PLANS } from './areas.ts';
-import type { Air, AreaName, Lamp, Plan, Room, Solid } from './areas.ts';
+import type { Air, Lamp, Plan, Room, Solid } from './areas.ts';
 import { ahead, at, box, HERE, inside, overlap, Place, QUARTER, seenFrom, wayOf } from './place.ts';
 import type { Box, Frame, Spot } from './place.ts';
 
