@@ -658,8 +658,35 @@ test('your own browser drives the same way as the server, and is put right when 
   near(self.body.x, v.x, 0.3);
   near(self.body.z, v.z, 0.3);
   near(self.body.yaw, v.yaw, 0.05);
-  self.hold({ x: 1, y: 2, z: 3, yaw: 1 }, at + 1);
-  assert.deepEqual([self.body.x, self.body.y, self.body.vx], [1, 2, 0]);
+});
+
+test('washed along or tipped over, your browser follows the server instead of fighting it, and then drives on', () => {
+  const match = fight();
+  getIn(match);
+  const mine = () => vehiclesIn(match.arena!, match.view('a'))[0]!;
+  const self = new DriveSelf(match.arena!, mine());
+  let at = 0;
+  for (; at < 1000; at += TICK_MS) self.step(0, 1, DT, at, true);
+  // The first time says how far it jumped, so it can glide there. After that it only follows.
+  const { x, z } = self.body;
+  const jump = self.hold({ x: x + 1, y: 2, z: z - 3, yaw: 1 }, at);
+  assert.ok(jump);
+  near(jump.x, 1, 1e-9);
+  near(jump.z, -3, 1e-9);
+  assert.deepEqual([self.body.y, self.body.vx, self.body.vz], [2, 0, 0]);
+  assert.equal(self.hold({ x: x + 2, y: 2, z: z - 3, yaw: 1 }, at + TICK_MS), null);
+  // The server's news doesn't move it meanwhile, nor just before we've seen it tip on our own screen.
+  const held = { ...self.body };
+  self.correct({ ...mine(), x: 50 }, at);
+  assert.deepEqual(self.body, held);
+  self.step(0, 0, DT, at + TICK_MS * 2, true);
+  const rolling = { ...self.body };
+  self.correct({ ...mine(), x: 50, mode: 2 }, at + TICK_MS);
+  assert.deepEqual(self.body, rolling);
+  // Back on its wheels, it's put right as usual, and the next tip glides again.
+  self.correct({ ...mine(), x: 50 }, at + TICK_MS);
+  assert.ok(self.body.x > x + 10);
+  assert.ok(self.hold({ x: 0, y: 0, z: 0, yaw: 0 }, at + TICK_MS * 3));
 });
 
 test('bots jump out of the way of one heading for them, and never drive', () => {

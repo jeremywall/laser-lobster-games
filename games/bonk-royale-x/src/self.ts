@@ -171,6 +171,8 @@ export class DriveSelf {
   readonly id: number;
   readonly kind: VehicleKind;
   body: Drive;
+  /** Going where the server has it, as nobody can drive it just now (see `hold`). */
+  held = false;
   private arena: Arena;
   private past: (Spot & { yaw: number })[] = [];
 
@@ -188,6 +190,7 @@ export class DriveSelf {
    */
   step(steer: number, gas: number, dt: number, now: number, pads: boolean, gravity = 1, caps: readonly Cap[] = [], others: readonly Seen[] = []): DriveStep {
     const { body, kind } = this;
+    this.held = false;
     const step = stepDrive(this.arena, body, kind, steer, gas, dt, gravity, pads, caps);
     for (const o of others) {
       const over = o.id === this.id ? null : vehiclesTouch(body, kind, o, o.kind);
@@ -204,10 +207,17 @@ export class DriveSelf {
     return step;
   }
 
-  /** Washed along or lying on its side: put where the server has it. */
-  hold({ x, y, z, yaw }: { x: number; y: number; z: number; yaw: number }, now: number): void {
-    Object.assign(this.body, { x, y, z, yaw, vx: 0, vz: 0, vy: 0 });
+  /**
+   * Washed along or lying on its side: put where the server has it. Returns how far that moved it,
+   * the first time, so it can be drawn gliding there. After that it's just following along.
+   */
+  hold({ x, y, z, yaw }: { x: number; y: number; z: number; yaw: number }, now: number): { x: number; y: number; z: number } | null {
+    const { body } = this;
+    const jump = this.held ? null : { x: x - body.x, y: y - body.y, z: z - body.z };
+    this.held = true;
+    Object.assign(body, { x, y, z, yaw, vx: 0, vz: 0, vy: 0 });
     this.remember(now);
+    return jump;
   }
 
   private remember(now: number): void {
@@ -216,8 +226,12 @@ export class DriveSelf {
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
   }
 
-  /** `then` is the moment in our own past that the server's answer is about. */
+  /**
+   * `then` is the moment in our own past that the server's answer is about. While nobody can drive
+   * it, there's nothing to put right: `hold` puts it where the server says.
+   */
   correct(seen: Seen, then: number): void {
+    if (this.held || seen.mode !== 0) return;
     const i = this.past.findIndex((p) => p.at >= then);
     const was = this.past[i];
     if (!was || i === 0) return;

@@ -3164,8 +3164,10 @@ export const game: ClientGame<State, Action> = {
         const ours = vehicles.find((v) => v.id === driving!.id);
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
           // Washed along, or lying on its side, it goes where the server has it.
-          if (ours && ours.mode !== 0) driving.hold(ours, now);
-          else {
+          if (ours && ours.mode !== 0) {
+            const jump = driving.hold(ours, now);
+            if (jump) slack = { x: slack.x - jump.x, y: slack.y - jump.y, z: slack.z - jump.z };
+          } else {
             const { pad } = driving.step(...drive, Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), capsNow(now), parked);
             if (pad >= 0) squashPad(pad);
             if (pad !== -1) sounds.play(pad >= 0 ? 'boing' : 'capBoing');
