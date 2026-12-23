@@ -18,6 +18,13 @@ export const SHORE = 200;
 /** How far the island's grass reaches from the middle. Sand runs from here to the shore. */
 export const INLAND = 162;
 const PICKUP_COUNT = 160;
+/**
+ * And this many SMGs on top of those. Everyone drops in with only a mallet, so it's the most
+ * common gun, and there's nearly always some gun a few seconds' walk from where you land.
+ */
+export const SMG_COUNT = 50;
+/** Pickups keep at least this far apart. */
+const PICKUP_SPREAD = 9;
 /** Change these to tune the bounce pads: how many each map tries for, and how far apart they keep. */
 export const PAD_COUNT = 10;
 const PAD_SPREAD = 50;
@@ -327,7 +334,7 @@ export function buildArena(kind: MapKind, seed: number): Arena {
   const total = weights.reduce((sum, [, w]) => sum + w, 0);
   for (let i = 0; i < 16000 && a.pickups.length < PICKUP_COUNT; i++) {
     const { x, z } = anywhere(6);
-    if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < 9)) continue;
+    if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD)) continue;
     let roll = random() * total;
     const kind = weights.find(([, w]) => (roll -= w) < 0)?.[0] ?? 'health';
     a.pickups.push({ x, z, y: groundAt(a, x, z), kind });
@@ -348,6 +355,15 @@ export function buildArena(kind: MapKind, seed: number): Arena {
 
   // Garden gnomes come after that, for the same reason. They aren't solid, so they move nothing.
   if (kind === 'suburbs') placeGnomes(a, random);
+
+  // And the SMGs come last of all.
+  for (let i = 0, placed = 0; i < 8000 && placed < SMG_COUNT; i++) {
+    const { x, z } = anywhere(6);
+    if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD)) continue;
+    if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
+    a.pickups.push({ x, z, y: groundAt(a, x, z), kind: 'smg' });
+    placed++;
+  }
   return a;
 }
 

@@ -24,7 +24,7 @@ test('the flamethrower is archived: nothing hands it out, but it is still a weap
   for (let i = 0; i < 500; i++) {
     assert.ok(!pigeonLoot(random).includes('flame'));
     assert.notEqual(alienDrop(random), 'flame');
-    assert.notEqual(WEAPONS[chestWeapon(0b11111, random)], 'flame');
+    assert.notEqual(WEAPONS[chestWeapon(0b111111, random)], 'flame');
   }
   assert.ok(!CHEST_WEAPONS.includes('flame'));
 });

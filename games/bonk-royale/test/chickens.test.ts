@@ -12,6 +12,7 @@ import { cuesFor } from '../src/cues.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match, TEST_SOON, testPicks } from '../src/match.ts';
 import { MAX_HP } from '../src/shared.ts';
+import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -41,6 +42,7 @@ function playing(kind: MapKind, ...ids: string[]) {
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, i: number, x: number, z: number) {
@@ -268,7 +270,6 @@ test('browsers hear it start, chickens land and squawk, and eggs pop', () => {
 test('bots run from an egg before it pops', () => {
   const match = playing('city', 'a');
   put(match, 0, 0, 0);
-  match.players[0]!.weapon = 0;
   match.eggs.push({ id: 1, x: 0.5, y: 0, z: 0.5, popAt: match.now + EGG_FUSE });
   match.chickenAt = match.playTime;
   const bot = new Bot('a', seeded(9));

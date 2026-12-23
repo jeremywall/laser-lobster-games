@@ -11,6 +11,7 @@ import {
   isForward, newSprint, SPRINT_LASTS, SPRINT_PACE, SPRINT_REFILL, SPRINT_REST, SPRINT_SPEED, stepSprint,
 } from '../src/sprint.ts';
 import type { Sprint } from '../src/sprint.ts';
+import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -31,6 +32,7 @@ function fight(...ids: string[]) {
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, id: string, x: number, z: number) {

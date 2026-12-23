@@ -10,13 +10,15 @@ export const MAX_ARMOR = 50;
 /** Armor soaks up this share of each hit, until it runs out. */
 export const ARMOR_SOAKS = 0.5;
 
-export type WeaponId = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame';
-/** In slot order: key 1 is the SMG, and so on. */
-export const WEAPONS: WeaponId[] = ['smg', 'shotgun', 'sniper', 'rpg', 'flame'];
+export type WeaponId = 'mallet' | 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame';
+/** In slot order: key 1 is the mallet, 2 the SMG, and so on. */
+export const WEAPONS: WeaponId[] = ['mallet', 'smg', 'shotgun', 'sniper', 'rpg', 'flame'];
+/** Everyone starts with the mallet and nothing else, and always has it (see mallet.ts). */
+export const MALLET = WEAPONS.indexOf('mallet');
 
 export interface WeaponSpec {
   name: string;
-  /** Seconds between shots. Ammo never runs out, so this is the only limit. */
+  /** Seconds between shots (or swings). Ammo never runs out, so this is the only limit. */
   every: number;
   /** Per pellet, or the most a rocket's blast can do. */
   damage: number;
@@ -27,6 +29,7 @@ export interface WeaponSpec {
 }
 
 export const SPECS: Record<WeaponId, WeaponSpec> = {
+  mallet: { name: 'Mallet', every: 0.8, damage: 25, pellets: 1, spread: 0, range: 3 },
   smg: { name: 'SMG', every: 0.1, damage: 8, pellets: 1, spread: 0.035, range: 70 },
   shotgun: { name: 'Shotgun', every: 0.85, damage: 11, pellets: 8, spread: 0.09, range: 30 },
   sniper: { name: 'Sniper', every: 1.2, damage: 90, pellets: 1, spread: 0, range: 260 },
@@ -50,8 +53,8 @@ export const ROCKET_SPEED = 45;
 export const BLAST_RADIUS = 5.5;
 
 /** A 'gift' is the surprise a ghost drops (see ghost.ts): it always opens. Only ghosts leave them. */
-export type PickupKind = 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift';
-export const PICKUPS: PickupKind[] = ['shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift'];
+export type PickupKind = 'smg' | 'shotgun' | 'sniper' | 'rpg' | 'flame' | 'health' | 'shield' | 'armor' | 'gift';
+export const PICKUPS: PickupKind[] = ['smg', 'shotgun', 'sniper', 'rpg', 'flame', 'health', 'shield', 'armor', 'gift'];
 /** How much a health, shield, or armor pickup gives. */
 export const BOOST = { health: 40, shield: 25, armor: 25 } as const;
 
@@ -185,6 +188,13 @@ export interface State {
    * 'tentacle:<id>' for one of the kraken's tentacles.
    */
   hits: [string, string, number][];
+  /** Who swung their mallet this tick. */
+  swings: string[];
+  /**
+   * What those swings bonked: [by, on, x, y, z]. `on` is as in `hits`, or 'sasquatch', or
+   * 'zoo:<id>' for a zoo animal. Any damage is in `hits` too. A person it hit goes flying.
+   */
+  bonks: [string, string, number, number, number][];
   /** Rocket blasts: [x, y, z, whose rocket it was], or 'pirates' for a cannonball landing. */
   booms: [number, number, number, string][];
   /** [by, on, weapon]: `by` is 'zone', 'alien', 'sasquatch', 'pirates', 'gnome', 'kraken' or 'chicken', and `weapon` is -1, when one of those did it. */
@@ -363,3 +373,5 @@ export function aimDirection(yaw: number, pitch: number): [number, number, numbe
 }
 
 export const hasWeapon = (owned: number, weapon: number) => (owned & (1 << weapon)) !== 0;
+/** Whether they've found anything besides the mallet. */
+export const hasGun = (owned: number) => (owned & ~(1 << MALLET)) !== 0;

@@ -26,7 +26,9 @@ export interface Tally {
   gear: number;
   /** How far they walked, in meters. */
   walked: number;
-  /** Shots fired (a whole shotgun blast is one). */
+  /** Things they bonked with the mallet. */
+  bonks: number;
+  /** Shots fired (a whole shotgun blast is one). Mallet swings aren't shots. */
   shots: number;
   /** Seconds they lasted in the fight: until they were knocked out, or the end. */
   lasted: number;
@@ -40,7 +42,7 @@ export interface Tally {
 }
 
 export const newTally = (): Tally => ({
-  pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, shots: 0,
+  pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, bonks: 0, shots: 0,
   lasted: 0, slimes: 0, gifts: 0, washes: 0, swipes: 0,
 });
 
@@ -61,7 +63,7 @@ export interface Entrant {
  * and 'glider' seconds in the air; 'tank' counts damage taken and 'armored' gear picked up.
  */
 export type AwardKind =
-  | 'bonk' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
+  | 'bonk' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'mallet' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
   | 'flyer' | 'glider' | 'tank' | 'armored' | 'marathon' | 'gifts' | 'pacifist';
 
 /** [kind, player id, the number behind it]. */
@@ -74,6 +76,7 @@ export const AWARD_LOOKS: Record<AwardKind, { emoji: string; title: string; says
   kraken: { emoji: '🐙', title: 'Kraken Snack', says: (n) => `slammed ${plural(n, 'time')}. Crunchy!` },
   eggs: { emoji: '🐔', title: 'Chicken Magnet', says: (n) => `${plural(n, 'egg')} to the face` },
   aliens: { emoji: '👽', title: 'Alien Hunter', says: (n) => `${plural(n, 'alien')} sent home` },
+  mallet: { emoji: '🔨', title: 'Whack Attack', says: (n) => plural(n, 'mallet bonk') },
   sharp: { emoji: '🎯', title: 'Sharpshooter', says: (n) => `a hit from ${n} m away` },
   slimes: { emoji: '🟢', title: 'Slime Time', says: (n) => `slimed ${plural(n, 'player')} (as a ghost)` },
   squatch: { emoji: '🦶', title: "Bigfoot's Buddy", says: (n) => `swiped by the sasquatch ${plural(n, 'time')}` },
@@ -106,7 +109,7 @@ export const TANK_TAKEN = 60;
 export const ARMORED_GEAR = 50;
 /** Marathon needs at least this many meters. */
 export const MARATHON_WALK = 80;
-/** A Pacifist lasted at least this many seconds (and half the fight), and fired no more than this. */
+/** A Pacifist lasted at least this many seconds (and half the fight), fired no more than this, and bonked nobody with the mallet. */
 export const PACIFIST_LASTED = 40;
 export const PACIFIST_SHOTS = 30;
 
@@ -126,6 +129,7 @@ const RULES: Rule[] = [
   { kind: 'kraken', score: (e) => (e.by === 'kraken' ? Math.max(1, e.tally.slams) : null) },
   { kind: 'eggs', score: (e) => (e.tally.eggs >= 1 ? e.tally.eggs : null) },
   { kind: 'aliens', score: (e) => (e.tally.aliens >= 1 ? e.tally.aliens : null) },
+  { kind: 'mallet', score: (e) => (e.tally.bonks >= 1 ? e.tally.bonks : null) },
   { kind: 'sharp', score: (e) => (e.tally.longest >= SHARP_RANGE ? Math.round(e.tally.longest) : null) },
   { kind: 'slimes', score: (e) => (e.tally.slimes >= 1 ? e.tally.slimes : null) },
   { kind: 'squatch', score: (e) => (e.tally.swipes >= 1 ? e.tally.swipes : null) },
@@ -141,7 +145,8 @@ const RULES: Rule[] = [
   { kind: 'gifts', score: (e) => (e.tally.gifts >= 1 ? e.tally.gifts : null) },
   {
     kind: 'pacifist', fewest: true, then: (e) => e.tally.lasted,
-    score: (e, fight) => (e.tally.lasted >= Math.max(PACIFIST_LASTED, fight / 2) - 1e-6 && e.tally.shots <= PACIFIST_SHOTS ? e.tally.shots : null),
+    score: (e, fight) => (e.tally.lasted >= Math.max(PACIFIST_LASTED, fight / 2) - 1e-6 && e.tally.shots <= PACIFIST_SHOTS
+      && e.tally.bonks === 0 ? e.tally.shots : null),
   },
 ];
 /** Only one of each pair is given: the second only if nobody earned the first. */

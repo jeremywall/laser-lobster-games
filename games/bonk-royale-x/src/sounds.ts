@@ -8,7 +8,7 @@ import type { WeaponId } from './shared.ts';
 
 export interface Sounds {
   play(cue: Cue): void;
-  /** Your own shot, played the moment you fire. */
+  /** Your own shot (or the whoosh of your mallet), played the moment you fire. */
   fire(weapon: WeaponId): void;
   /** How loud the flamethrower roar is, from 0 (silent) to 1 (yours). Call it every frame. */
   flame(level: number): void;
@@ -136,6 +136,11 @@ export function createSounds(audio: GameAudio): Sounds {
       node.start(start);
       node.stop(start + lasts);
     }
+  }
+
+  /** Something big and light swung through the air. */
+  function whoosh(volume: number) {
+    noise(350, 1500, 0.22, volume);
   }
 
   /** A deep, rumbly growl: a low buzz, muffled, with a rattle in its throat. */
@@ -365,6 +370,14 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(500, 160, 0.55, 0.22);
       noise(2600, 900, 0.3, 0.07);
     },
+    /** The mallet lands: a hollow thunk, and a squeak like a dog toy being squashed and let go. */
+    bonk() {
+      tone({ from: 190, to: 70, lasts: 0.14, volume: 0.5 });
+      noise(900, 300, 0.05, 0.25);
+      tone({ wave: 'triangle', from: 760, to: 1650, at: 0.02, lasts: 0.1, volume: 0.24 });
+      tone({ wave: 'triangle', from: 1500, to: 620, at: 0.11, lasts: 0.17, volume: 0.2 });
+    },
+    whoosh: () => whoosh(0.12),
     hit: () => tone({ wave: 'square', from: 1400, lasts: 0.05, volume: 0.09 }),
     hurt() {
       tone({ from: 220, to: 90, lasts: 0.16, volume: 0.4 });
@@ -679,6 +692,7 @@ export function createSounds(audio: GameAudio): Sounds {
   };
 
   const shots: Record<WeaponId, () => void> = {
+    mallet: () => whoosh(0.3),
     smg() {
       noise(2600, 700, 0.07, 0.35);
       tone({ wave: 'square', from: 180, to: 90, lasts: 0.05, volume: 0.12 });

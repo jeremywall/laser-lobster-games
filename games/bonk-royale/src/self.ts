@@ -79,6 +79,15 @@ export class Self {
   }
 
   /**
+   * Knocked up off the ground, by a mallet. The server's answers carry us back across the ground,
+   * but leave jumps to us, so the way up starts here.
+   */
+  pop(up: number): void {
+    if (this.flight.gliding || this.flight.rising || !isGrounded(this.arena, this.body, true)) return;
+    this.body.vy = up;
+  }
+
+  /**
    * `now` is in milliseconds. `pads` says whether bounce pads work yet. `gravity` is a share of
    * normal, worked out the same way as the server's (see gravity.ts). `wash`, while the tsunami is
    * washing us along, carries us with it (see tsunami.ts). `caps` are the mushroom caps that

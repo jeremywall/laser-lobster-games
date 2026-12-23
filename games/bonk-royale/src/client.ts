@@ -126,12 +126,12 @@ const DANCE_CONFIRM = 1200;
 /** Lawn gnomes further away than this aren't drawn: they're small, and there are over a hundred. */
 const GNOME_SHOW = 70;
 
-const ICONS: Record<WeaponId, string> = { smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', flame: '🔥' };
+const ICONS: Record<WeaponId, string> = { mallet: '🔨', smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', flame: '🔥' };
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
   city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', random: '🎲',
 };
 /** How far each shot kicks the view up, in radians. */
-const KICK: Record<WeaponId, number> = { smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, flame: 0 };
+const KICK: Record<WeaponId, number> = { mallet: 0, smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, flame: 0 };
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);

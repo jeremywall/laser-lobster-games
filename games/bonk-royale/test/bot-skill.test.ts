@@ -9,6 +9,7 @@ import { Match } from '../src/match.ts';
 import { game } from '../src/server.ts';
 import { MAX_HP, TICK_MS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
+import { giveGuns } from './guns.ts';
 
 const SKILLS: BotSkill[] = ['easy', 'normal', 'hard'];
 const DT = TICK_MS / 1000;
@@ -39,6 +40,7 @@ function duel(skill: BotSkill | undefined, seed: number, seconds = 40) {
   arena.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   const [me, dummy] = match.players as [Match['players'][0], Match['players'][0]];
   const bot = skill ? new Bot('bot', seeded(seed), skill) : new Bot('bot', seeded(seed));
   const ticks: Tick[] = [];

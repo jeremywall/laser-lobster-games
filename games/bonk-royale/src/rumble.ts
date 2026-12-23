@@ -1,6 +1,6 @@
 /**
  * Controller rumble: the pad shakes when you're shot, blown or knocked about, even when your
- * shield or armor soaks it all up and you lose no health.
+ * shield or armor soaks it all up and you lose no health, and when your mallet lands on something.
  *
  * `rumbleFor` works on plain numbers, so the tests can run it without a browser. `shakePads`
  * hands the shake to every connected pad that can rumble; the rest, and browsers without
@@ -28,8 +28,11 @@ export const RUMBLE_GUST: Shake = { strong: 0.5, weak: 0.8, ms: 300 };
 /** Caught by the tsunami, which does no damage. */
 export const RUMBLE_WASH: Shake = { strong: 0.8, weak: 1, ms: 600 };
 
+/** Your own mallet landing on something: a short, solid thunk. */
+export const RUMBLE_BONK: Shake = { strong: 0.6, weak: 0.4, ms: 130 };
+
 /** How the pad should shake for what happened to you this tick, or null for not at all. */
-export function rumbleFor(state: Pick<State, 'hits' | 'gusts' | 'washes'>, me: string): Shake | null {
+export function rumbleFor(state: Pick<State, 'hits' | 'gusts' | 'washes' | 'bonks'>, me: string): Shake | null {
   const shakes: Shake[] = [];
   for (const [, on, damage] of state.hits) {
     if (on !== me) continue;
@@ -42,6 +45,7 @@ export function rumbleFor(state: Pick<State, 'hits' | 'gusts' | 'washes'>, me: s
     });
   }
   if (state.gusts.includes(me)) shakes.push(RUMBLE_GUST);
+  if (state.bonks.some(([by]) => by === me)) shakes.push(RUMBLE_BONK);
   if (state.washes.includes(me)) shakes.push(RUMBLE_WASH);
   if (shakes.length === 0) return null;
   return {

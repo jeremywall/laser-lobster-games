@@ -21,12 +21,15 @@ export type Cue =
   | 'ghost' | 'gift' | 'tada' | 'slime' | 'slimed' | 'slimeReady'
   | 'award'
   | 'dance'
-  | 'footstep' | 'winded' | 'slide';
+  | 'footstep' | 'winded' | 'slide'
+  | 'bonk' | 'whoosh';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
 /** Chickens are quiet, so they're only heard closer. */
 export const CHICKEN_EARSHOT = 30;
+/** A mallet swinging at nothing is only a whoosh, so it's only heard close by. */
+export const WHOOSH_EARSHOT = 20;
 /** Alien lasers are quieter, so they're only heard closer. */
 const LASER_EARSHOT = 45;
 /** The pirate ship's cannons carry across the water: heard this far from the ship. */
@@ -115,7 +118,15 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
 
   if (old.gliding && !mine.gliding) cues.add('land');
-  if (after.hits.some(([by, on]) => by === me && on !== me)) cues.add('hit');
+  // A mallet landing is a squeaky bonk, instead of the tick of a shot that hit, and one that misses
+  // is a whoosh. Your own whoosh plays the moment you swing, so only others' are here.
+  const bonked = new Set(after.bonks.map(([by]) => by));
+  if (after.hits.some(([by, on]) => by === me && on !== me) && !bonked.has(me)) cues.add('hit');
+  if (after.bonks.some(([by, on, x, , z]) => by === me || on === me || near(x, z))) cues.add('bonk');
+  if (after.swings.some((id) => {
+    const p = id === me || bonked.has(id) ? undefined : find(after, id);
+    return !!p && Math.hypot(p.x - mine.x, p.z - mine.z) < WHOOSH_EARSHOT;
+  })) cues.add('whoosh');
   if (after.hits.some(([, on]) => on === me) || (mine.alive && mine.hp < old.hp)) cues.add('hurt');
   if (after.outs.some(([by, on]) => by === me && on !== me)) cues.add('ko');
   if (old.alive && !mine.alive) cues.add('out');

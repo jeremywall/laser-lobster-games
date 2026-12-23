@@ -7,6 +7,7 @@ import { Match } from '../src/match.ts';
 import { CHUTE_OPENS, DROP_HEIGHT, GLIDE_FALL, GRAVITY, LAUNCH, PAD_COOLDOWN, stepFlight } from '../src/physics.ts';
 import type { Body, Flight } from '../src/physics.ts';
 import { MAX_HP } from '../src/shared.ts';
+import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -25,6 +26,7 @@ function field(...ids: string[]) {
   Object.assign(arena, { boxes: [], trees: [], pickups: [], pads: [{ x: 0, z: 0 }] });
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, i: number, x: number, z: number) {
