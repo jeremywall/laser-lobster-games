@@ -86,6 +86,31 @@ after each part that's done, even if checks wouldn't pass yet. So a run cut shor
 cap, the job timeout or a usage limit leaves a branch the next run builds on. Once a pull
 request exists, it pushes only finished work, because a push whose checks pass merges itself.
 
+### When a session ends early
+
+The GitHub token Claude works with lasts one hour, and the action doesn't renew it. A longer
+session is refused when it pushes or opens its pull request (#437). A session can also be cut off
+by a usage limit, a crash or its time limit. So the work isn't lost with the machine:
+
+1. **Claude knows about the hour.** Its prompt gives the time it started, and asks it to push after
+   every commit and to have the pull request open within about 50 minutes, without rushing
+   unfinished work into one.
+2. **A second session finishes the job.** If the first one ends with work that isn't pushed or has
+   no pull request, "Finish the job" starts another on the same machine, with a new token and up to
+   25 minutes. It pushes, does any small part that's missing, runs the checks and opens the pull
+   request. If more than a small part is missing it doesn't open one, because it would merge
+   unfinished.
+3. **The workflow saves what's still unpushed,** uncommitted changes included, without needing
+   Claude. The `save` job pushes it to the issue's branch, so adding `harness:ready` again
+   continues from it, and says so on the issue. If that branch has an open pull request, or commits
+   the saved work doesn't have, it goes to `harness/issue-<number>-saved-<run>` instead. Delete
+   that branch when you're done with it. If even that push fails, the run's page keeps the work as
+   the `unpushed-work` file for 14 days.
+
+A session that stopped to ask questions skips all this. `.github/scripts/leftover-work.sh` decides
+what's left, and `.github/scripts/save-work.sh` pushes it. The `save` job is separate so the job
+Claude works in never has a workflow token that can write to the repository.
+
 ## Versions
 
 Every pull request the harness opens bumps the version of what it changes, so beta and prod
@@ -241,6 +266,8 @@ merging, keeps its label.
 | `.github/workflows/release-pr.yml` | Keeps the "Release to prod" pull request open and up to date |
 | `.github/workflows/release-tag.yml` | Tags each release and makes its GitHub Release |
 | `.github/scripts/pick-issue.sh` | Picks the next ready issue and its model; `harness.yml` fetches it from `main` at the start of each run |
+| `.github/scripts/leftover-work.sh` | Finds work a session left without a pull request, and packs up what isn't pushed; `harness.yml` fetches it from `main` |
+| `.github/scripts/save-work.sh` | Pushes that work to a branch and says where on the issue |
 | `.github/scripts/close-parents.sh` | Closes a parent issue once all its sub-issues are closed; `harness-automerge.yml` and `harness-parents.yml` fetch it from `main` |
 | `.github/scripts/release-notes.sh` | Writes the version changes and merged pull requests for a release |
 | `.github/ISSUE_TEMPLATE/*.yml` | The Bug, New game, Feature and Harness forms |
@@ -268,8 +295,10 @@ Done once, by the repo owner:
 | Runs at a time | 1 (`concurrency: harness`) | `harness.yml` |
 | Waiting runs kept | 100 (`queue: max`) | `harness.yml` |
 | Wait for the pull request to merge | 20 min | `harness.yml` |
-| Job timeout | 110 min | `harness.yml` |
-| Turn cap | 200 | `harness.yml` |
+| Job timeout | 145 min | `harness.yml` |
+| Claude's session | 90 min, 200 turns | `harness.yml` |
+| Finishing session | 25 min, 80 turns | `harness.yml` |
+| Unpushed work kept on the run's page | 14 days | `harness.yml` |
 | Nightly sweep | 09:17 UTC | `harness.yml` |
 | `@claude` job timeout | 60 min | `claude.yml` |
 | `@claude` turn cap | 100 | `claude.yml` |
@@ -297,7 +326,7 @@ Done once, by the repo owner:
 - **Tokens.** Checkout runs with `persist-credentials: false`, so git pushes with the Claude
   app token rather than the workflow's read-only `GITHUB_TOKEN`. In `harness.yml`, `GH_TOKEN` is
   set only on the steps that label and comment, so Claude's own `gh` commands also use the app
-  token. In `claude.yml`, a step after checkout puts the read-only token in the remote URL,
+  token. That token lasts an hour; see "When a session ends early". In `claude.yml`, a step after checkout puts the read-only token in the remote URL,
   because on `@claude` comments the action fetches before it sets up its own token; it then
   swaps in the app token for the push. Keep it that way when changing these workflows.
 - **`@claude` runs code on any pull request.** The action treats `claude[bot]` as an author

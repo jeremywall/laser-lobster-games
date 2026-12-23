@@ -204,6 +204,7 @@ const notes=[
  ['The harness can\u2019t change workflows','The Claude app can\u2019t push to .github/workflows/, so those tickets end harness:failed. Do them from a local session.'],
  ['A stuck PR holds the queue 20 minutes','If a PR fails checks, has a conflict or is a draft, the run stops waiting and the next issue starts. Fix that PR with @claude, or close it.'],
  ['It saves progress as it goes','Until the branch has a PR, Claude commits and pushes each finished part, so a run cut short by the turn cap, the time limit or a usage limit leaves work the next run builds on. Once a PR exists it pushes only finished work, because a push whose checks pass merges itself.'],
+ ['A session that ends early keeps its work','Claude\u2019s access to GitHub lasts an hour. If a session ends with work that has no PR, a second one with new access gets up to 25 minutes to finish and open it. Anything still unpushed is saved to a branch, with a comment on the issue saying where.'],
  ['No helper agents','A run ends when Claude\u2019s turn does, so work handed to background agents was lost (#172). harness.yml and claude.yml turn the Agent tool off, and the harness is told not to run commands in the background. Big jobs take longer, but nothing is stranded.']
 ];
 document.getElementById('notes').innerHTML=notes.map(([h,p])=>`<div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join('');
