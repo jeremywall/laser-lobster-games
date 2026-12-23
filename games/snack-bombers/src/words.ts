@@ -133,7 +133,7 @@ export function boardTitle(state: State, me: string, nameOf: (id: string) => str
 
 const AWARDS: Record<AwardKind, readonly [icon: string, title: string, why: (n: number) => string]> = {
   stolen: ['🍟', 'Stickiest beak', (n) => `${plural(n, 'snack')} stolen`],
-  splat: ['🎯', 'Best splat', (n) => (n === 1 ? 'Got somebody right on the head' : `${n} in one go`)],
+  splat: ['🎯', 'Best splat', (n) => (n === 1 ? 'Right on the head' : `${n} in one go`)],
   soaked: ['💦', 'Soggiest bird', (n) => `Soaked ${times(n)}`],
   robbed: ['🦹', 'Biggest thief', (n) => `Robbed ${n === 1 ? 'a nest' : `nests ${times(n)}`}`],
   tangled: ['🪁', 'Kite magnet', (n) => `Tangled up ${times(n)}`],
@@ -143,7 +143,7 @@ const AWARDS: Record<AwardKind, readonly [icon: string, title: string, why: (n: 
   big: ['💪', 'Heavy lifter', (n) => `${plural(n, 'giant snack')} brought home`],
   bonked: ['💥', 'Flying menace', (n) => `Knocked into gulls ${times(n)}`],
   ouch: ['🤕', 'Most ruffled feathers', (n) => `Knocked about ${times(n)}`],
-  angel: ['😇', 'Suspiciously well behaved', () => 'We’re watching you'],
+  angel: ['😇', 'Suspiciously good', () => 'We’re watching you'],
 };
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 /** What an award's called, and why they got it. */

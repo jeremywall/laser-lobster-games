@@ -7,8 +7,8 @@ import { paint, Sculpture } from './shapes.ts';
 
 const PAIRS = [[0xe5484d, 0xffd23c], [0x7a4fd6, 0x52e0d0], [0x35a06f, 0xffe066], [0xff6fa3, 0x3f7fd6]] as const;
 const FLAGS = 14;
-/** Strings and flags are drawn bigger further off: from this far, growing this slowly, up to this much. */
-const GROW = { from: 14, per: 26, most: 2.6 };
+/** Strings and flags are drawn bigger further off, and smaller right by the camera: from this far, growing this slowly, down to and up to this much. */
+const GROW = { from: 14, per: 26, least: 0.55, most: 2.6 };
 /** A string flutters harder when you're this near it. */
 const CLOSE = 15;
 
@@ -50,7 +50,7 @@ export function createKites() {
   const pose = new THREE.Object3D();
   const color = new THREE.Color();
   const spot = new THREE.Vector3();
-  const near = (x: number, y: number, z: number, camera: THREE.Vector3) => clamp(1 + (spot.set(x, y, z).distanceTo(camera) - GROW.from) / GROW.per, 1, GROW.most);
+  const near = (x: number, y: number, z: number, camera: THREE.Vector3) => clamp(1 + (spot.set(x, y, z).distanceTo(camera) - GROW.from) / GROW.per, GROW.least, GROW.most);
 
   return {
     group,

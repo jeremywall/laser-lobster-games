@@ -107,7 +107,7 @@
 .sb-board tr.is-flock td { background: color-mix(in srgb, var(--player) 70%, var(--dark)); font-weight: 800; }
 /* The funny awards, beside the scores if there's room. */
 .sb-board.has-awards { width: min(1000px, calc(100% - 20px)); }
-.sb-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; text-align: left; }
+.sb-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; text-align: left; }
 .sb-awards li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 9px; align-content: center; padding: 5px 10px; border-left: 7px solid var(--player); border-radius: 10px; background: #ffffff1a; line-height: 1.2; }
 .sb-awards li.is-me { background: #ffffff40; }
 .sb-awards span { grid-row: 1 / 4; align-self: center; font-size: 1.8rem; }
@@ -132,6 +132,11 @@
 @media (max-width: 560px) and (min-height: 500px) {
   .sb-note { top: 30%; border-radius: 18px; }
   .sb-banner { top: 36%; }
+  .sb-awards li { padding: 5px 6px; column-gap: 6px; border-left-width: 5px; }
+}
+/* No room for both whole flocks on a phone, so it's their scores and yours. */
+@media (max-width: 560px), (max-height: 460px) {
+  .sb-list.is-flocks .sb-row:not(.is-me) { display: none; }
 }
 /* A phone held sideways. */
 @media (max-height: 460px) {
@@ -151,6 +156,12 @@
   .sb-board table { border-spacing: 0 2px; font-size: 0.82rem; }
   .sb-board td { padding: 1px 8px; }
   .sb-board p { margin: 2px 0 0; font-size: 0.8rem; }
+  .sb-awards { gap: 4px; }
+  .sb-awards li { padding: 1px 8px; }
+  .sb-awards span { font-size: 1.4rem; }
+  .sb-awards b { font-size: 0.9rem; }
+  .sb-awards i { font-size: 0.85rem; }
+  .sb-awards small { font-size: 0.72rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sb-note, .sb-board, .sb-arrow { animation: none; }

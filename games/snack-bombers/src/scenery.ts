@@ -9,9 +9,9 @@ import { crestAt, reaches, surfaceAt, waterline, WAVE_SECONDS } from './wave.ts'
 /** What the sky and the light are like in the morning, in the afternoon and at sunset. Anything between is a mix. */
 interface Daylight { top: number; middle: number; haze: number; cloud: number; sun: number; sunAt: readonly [number, number, number]; sunSize: number; above: number; below: number; glow: number; beam: number; bright: number; beamAt: readonly [number, number, number]; sea: number }
 const DAY: readonly [Daylight, Daylight, Daylight] = [
-  { top: 0x5fa8e6, middle: 0xaedcf2, haze: 0xfbe9d2, cloud: 0xfff1e2, sun: 0xfff0b8, sunAt: [230, 105, 320], sunSize: 1.05, above: 0xe6efff, below: 0xe2c48c, glow: 1.75, beam: 0xffe0b0, bright: 1.95, beamAt: [80, 75, 60], sea: 0xf4f6ff },
+  { top: 0x5fa8e6, middle: 0xaedcf2, haze: 0xfbe9d2, cloud: 0xfff1e2, sun: 0xfff0b8, sunAt: [230, 105, 320], sunSize: 1.05, above: 0xe6efff, below: 0xe2c48c, glow: 1.75, beam: 0xffe6c0, bright: 2.3, beamAt: [80, 75, 60], sea: 0xf4f6ff },
   { top: 0x2f9be8, middle: 0x7fcdf5, haze: 0xcdeefb, cloud: 0xffffff, sun: 0xfff3b0, sunAt: [-190, 190, 330], sunSize: 1, above: 0xe8f6ff, below: 0xe6c98a, glow: 1.9, beam: 0xfff2d6, bright: 2.1, beamAt: [-60, 110, 50], sea: 0xffffff },
-  { top: 0x4a56a8, middle: 0xe88a86, haze: 0xffc48e, cloud: 0xffb9a0, sun: 0xffe07a, sunAt: [-120, 52, 430], sunSize: 1.7, above: 0xffd3c0, below: 0xcf9468, glow: 1.65, beam: 0xffa765, bright: 2.1, beamAt: [-60, 55, 90], sea: 0xffc2a8 },
+  { top: 0x4a56a8, middle: 0xe88a86, haze: 0xffc48e, cloud: 0xffb9a0, sun: 0xffe07a, sunAt: [-120, 52, 430], sunSize: 1.7, above: 0xdccdf6, below: 0xcf9468, glow: 1.85, beam: 0xffb075, bright: 1.9, beamAt: [-60, 55, 90], sea: 0xf6e6ff },
 ];
 const BRIGHTS = [0xe5484d, 0x3f7fd6, 0xf2b632, 0x35a06f, 0xb05bd6, 0xff8a3d, 0x27b5b5, 0xff6fa3];
 const WHITE = 0xffffff;
@@ -108,7 +108,9 @@ function sea() {
   group.add(wet, moving, big.group);
   return {
     group,
-    tint: (water.material as THREE.MeshLambertMaterial).color,
+    tint(color: THREE.Color) {
+      for (const own of [water.material.color, big.tint]) own.copy(color);
+    },
     /** `sea` is seconds since the big wave's horn. */
     update(time: number, sea: number, still: boolean) {
       const wash = Math.sin(time * 0.75);
@@ -123,7 +125,7 @@ function sea() {
 
 /** How much of the big wave is drawn: this many rows back from the edge of the water, this far apart, and this many across. */
 const ROWS = { count: 90, gap: 1.6, across: 26, wide: 150 } as const;
-const FROTH = 110;
+const FROTH = 420;
 
 /** The big wave: a sheet of water that's bent into shape every frame, with froth along the top. It's only there while there's a wave. */
 function bigWave() {
@@ -139,21 +141,22 @@ function bigWave() {
   shape.setAttribute('position', new THREE.BufferAttribute(points, 3).setUsage(THREE.DynamicDrawUsage));
   shape.setAttribute('color', new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage));
   shape.setIndex(index);
-  const sheet = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide }));
+  const sheet = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.88, depthWrite: false, side: THREE.DoubleSide }));
   sheet.frustumCulled = false;
-  const froth = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), FROTH);
+  const froth = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 }), FROTH);
   froth.frustumCulled = false;
   group.add(sheet, froth);
   group.visible = false;
-  const [deep, pale, white] = [new THREE.Color(0x1f93bf), new THREE.Color(0x5fd6e6), new THREE.Color(0xffffff)];
+  const [deep, pale, white] = [new THREE.Color(0x36afd4), new THREE.Color(0x86e6f0), new THREE.Color(0xffffff)];
   const color = new THREE.Color();
   const pose = new THREE.Object3D();
   const random = dice(77);
-  const balls = Array.from({ length: FROTH }, () => ({ x: (random() - 0.5) * 2 * ROWS.wide, back: random() * 3, size: 0.45 + random() * 0.8, beat: random() * 6 }));
+  const balls = Array.from({ length: FROTH }, () => ({ x: (random() - 0.5) * 2 * 105, back: random() * 4 - 0.6, size: 0.25 + random() * 0.6, beat: random() * 6 }));
   /** The front isn't quite straight. */
   const bend = (x: number) => Math.sin(x * 0.11) * 1.3 + Math.sin(x * 0.037 + 1) * 1.6;
   return {
     group,
+    tint: sheet.material.color,
     update(time: number, sea: number, still: boolean) {
       group.visible = sea > 2 && sea < WAVE_SECONDS;
       if (!group.visible) return;
@@ -167,13 +170,14 @@ function bigWave() {
         for (let c = 0; c < ROWS.across; c++) {
           const x = (c / (ROWS.across - 1) - 0.5) * 2 * ROWS.wide;
           const i = (r * ROWS.across + c) * 3;
+          // Streaks running back from the top.
+          const streak = high > 0.3 ? Math.max(0, Math.sin(x * 0.9 + r * 0.35)) * 0.16 : 0;
           points.set([x, 0.09 + high * (1 + Math.sin(x * 0.2 + time * 2) * 0.07), z + bend(x)], i);
-          colors.set([color.r, color.g, color.b], i);
+          colors.set([color.r + streak, color.g + streak, color.b + streak], i);
         }
       }
       shape.getAttribute('position').needsUpdate = true;
       shape.getAttribute('color').needsUpdate = true;
-      shape.computeVertexNormals();
       // It rolls along on top, and goes flat once the wave's as far as it's getting.
       const high = surfaceAt(Math.max(crest, line) + 0.5, sea);
       const left = clamp(high / 1.6, 0, 1);
@@ -535,7 +539,7 @@ export function createScenery() {
       sun.color.copy(mix('beam'));
       sun.intensity = amount('bright');
       sun.position.copy(between('beamAt'));
-      water.tint.copy(mix('sea'));
+      water.tint(mix('sea'));
     },
     /** `sea` is seconds since the big wave's horn, or -1. */
     update(time: number, camera: THREE.Vector3, sea: number, still: boolean) {

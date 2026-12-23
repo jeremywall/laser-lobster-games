@@ -815,6 +815,7 @@ export const game: ClientGame<State, Action> = {
       const flocked = state.gulls.some((g) => g.flock >= 0);
       const totals = flockTotals(state.gulls);
       const flockOrder = totals.map((n, f) => totals.filter((o, other) => o > n || (o === n && other < f)).length);
+      list.classList.toggle('is-flocks', flocked);
       flockRows.forEach(({ row, points }, f) => {
         row.hidden = !flocked;
         row.style.order = String(flockOrder[f]! * 20);
