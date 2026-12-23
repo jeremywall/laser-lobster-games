@@ -62,14 +62,14 @@ export const SPECIALS: Record<Difficulty, [KindsByCrew, KindsByCrew, KindsByCrew
  * The first floor is a warm-up. The boss has a rate of his own, below.
  */
 export const FRIGHT_RATE: Record<Difficulty, [ByCrew, ByCrew, ByCrew]> = {
-  normal: [[0.6, 0.6, 0.6, 0.6], [0.75, 0.75, 0.75, 0.75], [0.75, 0.75, 0.75, 0.75]],
+  normal: [[0.65, 0.62, 0.6, 0.6], [0.97, 0.86, 0.78, 0.73], [0.97, 0.86, 0.78, 0.73]],
   easy: [[0.38, 0.38, 0.38, 0.38], [0.35, 0.35, 0.35, 0.35], [0.35, 0.35, 0.35, 0.35]],
-  hard: [[0.65, 0.65, 0.65, 0.65], [0.8, 0.8, 0.8, 0.8], [0.8, 0.8, 0.8, 0.8]],
+  hard: [[0.7, 0.66, 0.65, 0.65], [1.0, 0.88, 0.82, 0.74], [1.0, 0.88, 0.82, 0.74]],
 };
 /** Bots leave the best bits to people, which takes longer, so it rises this much slower for each one in the crew. Not for the boss. */
-export const BOT_CALM = 0.05;
+export const BOT_CALM = 0;
 /** Banking every ghost would take this much off the fright meter in all, shared between them. */
-export const BANK_RELIEF: Record<Difficulty, number> = { normal: 30, easy: 45, hard: 25 };
+export const BANK_RELIEF: Record<Difficulty, number> = { normal: 30, easy: 45, hard: 28 };
 /** How long a ghost puffs itself up before it swoops: your time to dodge. */
 export const SWOOP_WARNING: Record<Difficulty, number> = { normal: 1.2, easy: 1.6, hard: 0.9 };
 
@@ -228,10 +228,10 @@ export const LITTLE_TIRES = 2;
 /** He takes this long to get up, with a warning, before anything happens. */
 export const WAKE_SECONDS = 5;
 /** The fright meter comes down to this as he does, if it was higher, so nobody meets him with the hotel nearly lost. */
-export const BOSS_CALM: Record<Difficulty, number> = { normal: 35, easy: 20, hard: 45 };
+export const BOSS_CALM: Record<Difficulty, number> = { normal: 35, easy: 20, hard: 40 };
 /** And then rises this fast, a second, until he's caught. */
 export const BOSS_FRIGHT: Record<Difficulty, ByCrew> = {
-  normal: [0.5, 0.5, 0.5, 0.5], easy: [0.28, 0.28, 0.28, 0.28], hard: [0.6, 0.6, 0.6, 0.6],
+  normal: [1.08, 1.0, 0.86, 0.82], easy: [0.28, 0.28, 0.28, 0.28], hard: [1.1, 1.02, 0.88, 0.84],
 };
 /** How many seconds of beam wear him out, added up over everyone's, for a crew of 1, 2, 3 and 4. */
 export const BOSS_GRIT: Record<Difficulty, ByCrew> = { normal: [18, 44, 68, 88], easy: [12, 31, 48, 64], hard: [21, 51, 78, 100] };
@@ -259,7 +259,7 @@ export const DROP_HIT = 1.3;
 /** A piece that hits you knocks you away this fast. */
 export const DROP_BUMP = 7;
 /** What each hit, from slime or furniture, adds to the fright meter, for a crew of 1, 2, 3 and 4: he aims at everyone at once. */
-export const HIT_SCARE: ByCrew = [3.5, 2.5, 1.9, 1.4];
+export const HIT_SCARE: ByCrew = [3.5, 1.6, 1.1, 0.7];
 /** Worn out, he sits down in a daze for this long, for a crew of 1, 2, 3 and 4 (and EASY_DAZE more on Easy). */
 export const DAZE_SECONDS: ByCrew = [40, 32, 28, 28];
 export const EASY_DAZE = 10;
