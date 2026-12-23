@@ -1,7 +1,7 @@
 import type { ItemKind, Trait } from './items.ts';
 import type { Body } from './physics.ts';
 import type { Spot } from './purse.ts';
-import { ROUND_CHOICES } from './tuning.ts';
+import { EVENTS, ROUND_CHOICES } from './tuning.ts';
 
 /** Everything the server and the browser must agree on. */
 
@@ -31,14 +31,20 @@ export interface PlayerView extends Body {
   shoves: number;
   hops: number;
   shoved: number;
+  /** How many times this game Grandma's shaken them. */
+  jolted: number;
   /** Seconds left of their trick (0 when it isn't on), seconds until they can do it again, and how many this game. */
   trick: number;
   trickWait: number;
   tricks: number;
   /** Frozen by a jingle: they can't do anything. */
   frozen: boolean;
+  /** A phone's ringing close by: they can't shove or do tricks. */
+  deaf: boolean;
   /** Who a stick of gum is stuck to and dragging. */
   pulls: string | null;
+  /** Who a smaller purse has swallowed. */
+  holds: string | null;
   score: number;
   /** Points scored this round. */
   gained: number;
@@ -63,8 +69,18 @@ export interface HandView {
   right: boolean;
 }
 
-/** Something a trick left behind: a spot of a lipstick streak, a blot of ink or a cloud of perfume. */
-export type ZoneKind = 'streak' | 'ink' | 'cloud';
+/** Something odd that happens to everyone. Each is described in tuning.ts. */
+export type EventKind = keyof typeof EVENTS;
+export interface EventView {
+  kind: EventKind;
+  /** The warning, and then the event itself. */
+  stage: 'warn' | 'on';
+  /** Seconds left in this stage. */
+  left: number;
+}
+
+/** Something a trick left behind: a spot of a lipstick streak, a blot of ink, a cloud of perfume, a puddle or an awful smell. */
+export type ZoneKind = 'streak' | 'ink' | 'cloud' | 'puddle' | 'stink';
 export interface Zone extends Spot {
   /** Never used twice in a game. */
   n: number;
@@ -106,6 +122,9 @@ export interface State {
   /** What she wanted, once the round is over. */
   wanted: ItemKind | null;
   hand: HandView | null;
+  /** Her other hand, when it joins in. It always does the same as the first, somewhere else. */
+  other: HandView | null;
+  event: EventView | null;
   /** Reaches still to come this round, with the one under way. */
   reaches: number;
   players: PlayerView[];
@@ -116,6 +135,9 @@ export interface State {
   /** Who has the most points, once the game is over. */
   winners: string[];
 }
+
+/** The hands in the purse right now. */
+export const handsOf = <H>(state: { hand: H | null; other: H | null }): H[] => [state.hand, state.other].filter((h) => h !== null);
 
 /**
  * `move` is [x, z] across the ground. `shove` and `trick` are the time (as `at`) of the moment the player's screen was

@@ -23,6 +23,9 @@ import { manifest as shadowTag } from '@lobster/shadow-tag/manifest';
 import { manifest as yesterdaysGhost } from '@lobster/yesterdays-ghost/manifest';
 import { manifest as booPatrol } from '@lobster/boo-patrol/manifest';
 import { manifest as grandmasPurse } from '@lobster/grandmas-purse/manifest';
+import { manifest as reverseZoo } from '@lobster/reverse-zoo/manifest';
+import { manifest as tinyKaiju } from '@lobster/tiny-kaiju/manifest';
+import { manifest as lawnTimeAgo } from '@lobster/lawn-time-ago/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -32,6 +35,9 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: lawnTimeAgo, load: () => import('@lobster/lawn-time-ago/client') },
+  { manifest: tinyKaiju, load: () => import('@lobster/tiny-kaiju/client') },
+  { manifest: reverseZoo, load: () => import('@lobster/reverse-zoo/client') },
   { manifest: grandmasPurse, load: () => import('@lobster/grandmas-purse/client') },
   { manifest: booPatrol, load: () => import('@lobster/boo-patrol/client') },
   { manifest: yesterdaysGhost, load: () => import('@lobster/yesterdays-ghost/client') },

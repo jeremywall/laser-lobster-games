@@ -3,36 +3,41 @@ import { clamp, groundAt } from './purse.ts';
 import type { HandStage, HandView } from './shared.ts';
 import { DROP_SECONDS, HAND_REACH, LIFT_SECONDS, SHADOW_SECONDS, TOSS_LEFT } from './tuning.ts';
 
-/** Grandma's giant, friendly hand, and the shadow that shows where it's coming. */
+/** Grandma's giant, friendly hands, and the shadows that show where they're coming. She mostly uses one. */
 
 const ball = new THREE.SphereGeometry(1, 24, 18);
 
 /**
- * The shadow, painted on by the lining's own material (see `takeShadow`), so it follows every slope and
+ * The shadows, painted on by the lining's own material (see `takeShadow`), so it follows every slope and
  * pocket: a dark patch that darkens as the hand gets near, with a bright edge as far as it can reach.
  */
 export interface HandShadow {
-  /** Its middle, x and z, then how far the hand reaches and how dark it is (0 is none). */
-  spot: { value: THREE.Vector4 };
+  /** For each hand, its middle, x and z, then how far the hand reaches and how dark it is (0 is none). */
+  spots: { value: [THREE.Vector4, THREE.Vector4] };
   edge: { value: THREE.Color };
 }
-export const createShadow = (): HandShadow => ({ spot: { value: new THREE.Vector4(0, 0, 1, 0) }, edge: { value: new THREE.Color() } });
+export const createShadow = (): HandShadow => ({
+  spots: { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] }, edge: { value: new THREE.Color() },
+});
 
 /** Lets the hand's shadow fall on a material. */
 export function takeShadow<M extends THREE.Material>(material: M, shadow: HandShadow): M {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.handSpot = shadow.spot;
+    shader.uniforms.handSpots = shadow.spots;
     shader.uniforms.handEdge = shadow.edge;
     shader.vertexShader = `varying vec2 vUnderHand;\n${shader.vertexShader}`
       .replace('#include <project_vertex>', '#include <project_vertex>\nvUnderHand = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    shader.fragmentShader = `varying vec2 vUnderHand;\nuniform vec4 handSpot;\nuniform vec3 handEdge;\n${shader.fragmentShader}`
+    shader.fragmentShader = `varying vec2 vUnderHand;\nuniform vec4 handSpots[2];\nuniform vec3 handEdge;\n${shader.fragmentShader}`
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        float far = distance(vUnderHand, handSpot.xy) / handSpot.z;
-        float soft = fwidth(far) + 0.001;
-        float dark = handSpot.w * (1.0 - smoothstep(0.55 + 0.4 * handSpot.w, 1.0, far));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.1, 0.03, 0.1), dark);
-        float ring = smoothstep(0.93 - soft, 0.93, far) * (1.0 - smoothstep(1.0 - soft, 1.0, far));
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, handEdge, ring * step(0.001, handSpot.w));`);
+        for (int i = 0; i < 2; i++) {
+          vec4 spot = handSpots[i];
+          float far = distance(vUnderHand, spot.xy) / spot.z;
+          float soft = fwidth(far) + 0.001;
+          float dark = spot.w * (1.0 - smoothstep(0.55 + 0.4 * spot.w, 1.0, far));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.1, 0.03, 0.1), dark);
+          float ring = smoothstep(0.93 - soft, 0.93, far) * (1.0 - smoothstep(1.0 - soft, 1.0, far));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, handEdge, ring * step(0.001, spot.w));
+        }`);
   };
   return material;
 }
@@ -67,7 +72,9 @@ function poseAt(stage: HandStage, left: number, caught: boolean): { up: number; 
   return { up: AWAY * clamp((gone - 0.12) / (LIFT_SECONDS - 0.12), 0, 1) ** 1.8, closed: 1 - letGo };
 }
 
-export function createHand(scene: THREE.Scene, shadow: HandShadow) {
+/** `which` is 0 for the hand she always uses, and 1 for the other one: the same the other way round, without the ring and pearls. */
+export function createHand(scene: THREE.Scene, shadow: HandShadow, which: 0 | 1) {
+  const spot = shadow.spots.value[which];
   const group = new THREE.Group();
   const skin = new THREE.MeshPhongMaterial({ color: 0xf3c3a0, specular: 0x332018, shininess: 12 });
   const soft = new THREE.MeshPhongMaterial({ color: 0xe9ae8a, specular: 0x332018, shininess: 12 });
@@ -86,6 +93,8 @@ export function createHand(scene: THREE.Scene, shadow: HandShadow) {
   // The palm, face down, with the fingers toward the camera.
   const hand = new THREE.Group();
   hand.position.set(0, 0.95, -0.35);
+  // Turned inside out like this, three.js still draws the right sides.
+  hand.scale.x = which ? -1 : 1;
   group.add(hand);
   add(hand, ball, skin, [0, 0.12, -0.1], [1.12, 0.46, 1.05]);
   add(hand, ball, soft, [0, 0.42, -0.25], [0.7, 0.2, 0.6]);
@@ -115,7 +124,7 @@ export function createHand(scene: THREE.Scene, shadow: HandShadow) {
   }
   const fingers = [
     finger(-0.78, 0.55, -0.3, 0.25, [0.62, 0.5]),
-    finger(-0.28, 0.75, -0.1, 0.28, [0.8, 0.62], true),
+    finger(-0.28, 0.75, -0.1, 0.28, [0.8, 0.62], which === 0),
     finger(0.28, 0.75, 0.1, 0.28, [0.8, 0.62]),
     finger(0.78, 0.55, 0.3, 0.26, [0.7, 0.55]),
   ];
@@ -131,7 +140,7 @@ export function createHand(scene: THREE.Scene, shadow: HandShadow) {
   add(arm, new THREE.CylinderGeometry(1.5, 0.9, 16, 24), wool, [0, 9.1, 0]);
   // Pearls round her wrist.
   const pearl = new THREE.MeshPhongMaterial({ color: 0xfff6ea, specular: 0xffffff, shininess: 90 });
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < (which ? 0 : 14); i++) {
     const a = (i / 14) * Math.PI * 2;
     add(arm, ball, pearl, [Math.cos(a) * 0.74, 0.55, Math.sin(a) * 0.74], [0.13, 0.13, 0.13]);
   }
@@ -147,7 +156,7 @@ export function createHand(scene: THREE.Scene, shadow: HandShadow) {
     show(view: HandView | null, left: number, turn: number, edgeColor: string, time: number): THREE.Vector3 | null {
       group.visible = view !== null;
       const shadowed = view !== null && view.stage !== 'lift';
-      if (!shadowed) shadow.spot.value.w = 0;
+      if (!shadowed) spot.w = 0;
       if (!view) return null;
       const { up, closed } = poseAt(view.stage, left, view.caught !== null && !view.right);
       const ground = groundAt(view.x, view.z);
@@ -161,7 +170,7 @@ export function createHand(scene: THREE.Scene, shadow: HandShadow) {
       thumb.forEach((joint, j) => { joint.rotation.x = 0.3 + closed * (j ? 0.7 : 0.5); });
       if (shadowed) {
         const near = view.stage === 'drop' ? 1 : clamp(1 - left / SHADOW_SECONDS, 0, 1);
-        shadow.spot.value.set(view.x, view.z, HAND_REACH, 0.35 + near * 0.35);
+        spot.set(view.x, view.z, HAND_REACH, 0.35 + near * 0.35);
         // It pulses, faster as the hand gets near.
         shadow.edge.value.set(edgeColor).multiplyScalar(0.85 + Math.sin(time * (6 + near * 8)) * 0.15);
       }

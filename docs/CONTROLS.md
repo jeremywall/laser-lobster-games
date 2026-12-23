@@ -38,8 +38,11 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Diner Rush](#diner-rush)
 - [Grandma's Purse](#grandmas-purse)
 - [Iceberg Sumo](#iceberg-sumo)
+- [Lawn Time Ago](#lawn-time-ago)
+- [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
 - [Statue Sneak](#statue-sneak)
+- [Tiny Kaiju](#tiny-kaiju)
 - [Turd Toss](#turd-toss)
 - [Yesterday's Ghost](#yesterdays-ghost)
 - [Input Test 2D](#input-test-2d)
@@ -305,7 +308,9 @@ the bottom says what Grab or Use will do there.
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
 is away from the camera, in both the view from above and the cutaway, and the camera never turns. Controller
 pushes add to the keys and the thumb joystick, capped at full speed. Each press is one hop, shove or trick,
-however long it's held. Each item has its own trick, and the Trick button shows its picture.
+however long it's held. Each item has its own trick, and the Trick button shows its picture. The very old phone's
+trick sets it off by itself the way it's facing, and it can still be steered. Near someone else's ringing phone the
+Shove and Trick buttons don't work, and inside a smaller purse nothing does until it spits you out.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
@@ -322,6 +327,49 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 |---|---|---|---|
 | Slide | WASD or arrows | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer) |
 | Charge a shove, then let go to shove | Space or Enter (hold, then let go) | No controller support yet | Shove! button (hold, then let go) |
+
+## Lawn Time Ago
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. On a touch screen the
+mower goes by itself; the buttons show once you touch the screen and hide if you press a key or use a
+controller, except the 🌿 (clippings) and item buttons, which always show what's in them. Mowing needs no button:
+driving over something cuts it. For the 10 seconds before the first race, the buttons that spray and use an item
+pick your mower and your dad instead. On a small screen, the final screen has a button to turn between the points and
+the history book (tap or click it), which also turns by itself.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Pick your mower (before the first race) | F (the next one) | □ (X) (the next one) | Tap or click one |
+| Pick your dad (before the first race) | E (the next one) | ○ (B) (the next one) | Tap or click one |
+| Steer | A and D, or ← and → | Left stick, or d-pad ← and → (full lock) | Left-half thumb joystick (appears where you touch), side to side |
+| Go | W or ↑ | R2 (RT), by how far it’s squeezed | Automatic on touch |
+| Brake, then reverse | S or ↓ | L2 (LT), by how far it’s squeezed | Brake button |
+| Drift (hold while steering, and let go for a boost) | Space | ✕ (A) or R1 (RB) | Drift button |
+| Spray your clippings behind you | F | □ (X) | Mouse: click anywhere. Touch: 🌿 button, which shows how full the bag is |
+| Use your item | E | ○ (B) | Item button, which shows what you have (tap or click it) |
+
+## Reverse Zoo
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
+is away from the glass, and the camera never turns. The d-pad strikes poses here instead of moving. Controller
+pushes add to the keys and the thumb joystick, capped at full speed. Sitting, dancing, waving and lying down last
+until you move or shove, and striking one stops you even with the stick still held: let go or turn it to set off again.
+Jumping lasts while it's held, and you can walk while you do it. The number pad's 1 to 5 work too.
+At the trough at feeding time, Grab eats for as long as it's held (its button says "Eat (hold)"), and you stay put until you
+let go. The gorilla's keys have no button: walk into them to pick them up, and to the door to use them. Nor do partners, on a
+sign for two: strike the pose close to someone else who's doing it. The controls are the same in the living room and the office.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick (speed follows how far you push) | Left-half thumb joystick (appears where you touch) |
+| Grab or put down | E | □ (X) | Grab button |
+| Eat at feeding time (beside the trough) | E (hold) | □ (X) (hold) | Grab button (hold) |
+| Shove (the way you’re facing) | F, or click | R2 (RT) or R1 (RB) | Shove button |
+| Sit | 1 | D-pad left | Sit picture button |
+| Jump (hold) | 2 | ✕ (A) | Jump picture button |
+| Dance | 3 | D-pad right | Dance picture button |
+| Wave | 4 | D-pad up | Wave picture button |
+| Lie down | 5 | D-pad down | Lie down picture button |
 
 ## Shadow Tag
 
@@ -355,6 +403,22 @@ pick your statue while the next round is announced and on the scores between rou
 | Shove the nearest statue (statues) | F, or click | R2 (RT) or R1 (RB) | Shove button |
 | Flashlight off or on (the guard) | F, or click | R2 (RT) or R1 (RB) | Light button |
 | Pick your statue (between rounds) | Q (the next one) | △ (Y) (the next one) | Tap one in the row at the bottom |
+
+## Tiny Kaiju
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
+is away from the camera, which never moves. Controller pushes add to the keys and the thumb joystick, capped at
+full speed. Each press is one hop, smash or power, however long it's held. While Dad's looking, using any of them gets
+you caught. Before the first round, the same left and right that move you pick your monster instead, one for each push. It's all the same
+in each of the three towns. Getting out from under the cat's paw is only walking, and nothing needs pressing at the end, with the toy boxes and awards.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
+| Hop | Space | ✕ (A) | Hop button |
+| Smash (the way you’re facing) | F, or click | R2 (RT) or R1 (RB) | Smash button |
+| Use your monster’s power (the way you’re facing) | E | □ (X) | Power button |
+| Pick your monster (before the first round) | A and D, or left and right arrows | Left stick or d-pad, left and right | Tap or click one |
 
 ## Turd Toss
 

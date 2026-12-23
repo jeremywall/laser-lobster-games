@@ -4,15 +4,17 @@ import type { Match, Person } from './match.ts';
 import { onGround } from './physics.ts';
 import { angleTo, clamp, groundAt, HALF_X, HALF_Z, outside } from './purse.ts';
 import type { Spot } from './purse.ts';
+import { handsOf } from './shared.ts';
 import { isIn } from './tricks.ts';
 import {
-  BLAST_REACH, CLUE_TIMES, DROP_SECONDS, HAND_REACH, INK_AHEAD, ITEM_RADIUS, JINGLE_REACH, REACHES, SHOVE_ARC, SHOVE_REACH, STEP_UP, STICK_REACH,
+  BLAST_REACH, CLUE_TIMES, DROP_SECONDS, GULP_REACH, GULP_SECONDS, HAND_REACH, INK_AHEAD, ITEM_RADIUS, JINGLE_REACH, REACHES, SHOO_REACH, SHOVE_ARC,
+  SHOVE_REACH, SPLASH_REACH, STEP_UP, STICK_REACH, STINK_SIZE,
 } from './tuning.ts';
 
 /**
  * A bot for one player. It works out from the clues whether it fits, then goes for the hand's shadow or keeps out from
  * under it, and shoves and does its trick along the way. It only knows what a player could: the clues given so far,
- * where the shadow is, and rivals it can see, a little late. It's meant to be beaten, so it takes a moment to notice
+ * where the shadow is (either one, if both hands are in), and rivals it can see, a little late. In the dark it sees nothing. It's meant to be beaten, so it takes a moment to notice
  * things, misses the odd reach, and now and then gets the clues wrong.
  */
 
@@ -91,7 +93,7 @@ export class Bot {
 
   think(match: Match): void {
     const me = match.find(this.id);
-    if (!me || match.phase !== 'play' || me.status !== 'in') return;
+    if (!me || match.phase !== 'play' || me.status !== 'in' || match.holder(me)) return;
     if (match.round !== this.round) this.newRound(match);
     this.listen(match);
     this.press(match);
@@ -146,9 +148,10 @@ export class Bot {
     return right ? (sure ? true : null) : false;
   }
 
-  /** Where the hand's coming down, once it's noticed the shadow or if it's peeked. */
+  /** Where the hand's coming down, once it's noticed the shadow or if it's peeked. With two of them, the closer one is what matters. */
   private hand(match: Match, me: Person): Danger | null {
-    const { hand, now } = match;
+    const { now } = match;
+    const [hand] = match.isDark() ? [] : handsOf(match).sort((a, b) => far(a, me) - far(b, me));
     if (hand && hand.n !== this.reach) {
       this.reach = hand.n;
       this.noticesAt = this.random() < DOZES ? Infinity : now + this.between(NOTICES);
@@ -162,7 +165,8 @@ export class Bot {
 
   /** Rivals it can see, where it sees them. Not anyone under some junk or in a cloud. */
   private rivals(match: Match, me: Person): (Spot & { p: Person })[] {
-    return match.inside()
+    if (match.isDark()) return [];
+    return match.loose()
       .filter((p) => p !== me && !match.cover(p) && !isIn(match.zones, 'cloud', me.id, p))
       .map((p) => {
         const { x, z } = p.past[Math.min(this.late, p.past.length - 1)] ?? p;
@@ -287,10 +291,26 @@ export class Bot {
       case 'mint':
         if (!hand) return forFun;
         return fit ? under && close(BLAST_REACH - 0.3).length > 0 : close(BLAST_REACH - 0.3).some((r) => this.isWrong(r.p) && this.lands(me, r, hand));
+      case 'goldfish':
+        if (!hand) return forFun;
+        return fit ? under && close(SPLASH_REACH - 0.2).length > 0 : close(SPLASH_REACH - 0.2).some((r) => this.isWrong(r.p) && this.lands(me, r, hand));
+      case 'grandpa':
+        if (!hand) return forFun;
+        return fit ? under && close(SHOO_REACH + 0.8).length > 0 : close(SHOO_REACH - 0.1).some((r) => this.isWrong(r.p) && this.lands(me, r, hand));
+      case 'purse':
+        // To get someone out of its way if it fits, and to spit them under her hand if it doesn't.
+        if (!hand) return forFun;
+        return fit ? close(GULP_REACH + 0.4).length > 0 && hand.closes < GULP_SECONDS + 0.4
+          : !under && hand.closes > GULP_SECONDS && hand.closes < GULP_SECONDS + 0.8 && close(GULP_REACH + 0.4).some((r) => this.isWrong(r.p));
+      case 'sandwich':
+        if (!hand) return forFun;
+        return fit ? under && close(STINK_SIZE + 1).length > 0 : !under && close(STINK_SIZE - 0.2).some((r) => this.isWrong(r.p) && this.toward(me, r, hand));
+      case 'phone':
+        return (hurry && facing) || forFun;
       case 'keys':
         if (!hand) return forFun;
         return fit ? close(JINGLE_REACH - 0.3).some((r) => far(r, hand) < far(me, hand) + 1) : !under && close(JINGLE_REACH - 0.3).some((r) => this.isWrong(r.p) && far(r, hand) < HAND_REACH);
-      case 'coin': case 'lipstick': case 'coupon':
+      case 'coin': case 'lipstick': case 'coupon': case 'dentures':
         return (hurry && facing) || forFun;
       case 'hairpin':
         return (hurry && facing && (!fit || far(me, goal) > 4)) || forFun;
