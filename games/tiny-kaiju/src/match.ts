@@ -1,4 +1,7 @@
 import { Army } from './army.ts';
+import { giveAwards, noTally } from './awards.ts';
+import type { Award, Tally } from './awards.ts';
+import { Cat } from './cat.ts';
 import { dadAt, planVisits } from './dad.ts';
 import type { Visit } from './dad.ts';
 import { angleTo, BODY_KEYS, hop, nudge, onGround, step } from './physics.ts';
@@ -13,9 +16,9 @@ import {
 import type { Building } from './town.ts';
 import { Train } from './train.ts';
 import {
-  BOX_COST, BOX_SECONDS, BUILDINGS, CLIMB_LIFT, CLIMB_SECONDS, CRASH_HITS, CRASH_SPEED, DOWN_SECONDS, EARLY_PRESS, FIRST_READY_SECONDS, FLAT_SECONDS,
+  BATTED_SECONDS, BOX_COST, BOX_SECONDS, BUILDINGS, CLIMB_LIFT, CLIMB_SECONDS, CRASH_HITS, CRASH_SPEED, DOWN_SECONDS, EARLY_PRESS, FIRST_READY_SECONDS, FLAT_SECONDS,
   FLOOR_HEIGHT, GRACE_SECONDS, HEIGHT, INPUT_LASTS, KNOCK_LIFT, KNOCK_SPEED, MAX_REWIND, OFF_DROP, OVER_SECONDS, RADIUS, READY_SECONDS, ROUND_SECONDS, ROUNDS,
-  SAFE_SECONDS, SCORES_SECONDS, SMASH_ARC, SMASH_REACH, SMASH_RIVAL_REACH, SMASH_WAIT, STILL, TALL, TOPPLE_HITS, TOPPLE_SECONDS, TOPPLE_WIDTH,
+  SAFE_SECONDS, SCORES_SECONDS, SMASH_ARC, SMASH_REACH, SMASH_RIVAL_REACH, SMASH_WAIT, STILL, TALL,
 } from './tuning.ts';
 
 const DT = TICK_MS / 1000;
@@ -69,11 +72,14 @@ export interface Person extends Body {
   flung: number;
   caught: number;
   falls: number;
+  batted: number;
   score: number;
   gained: number;
   seen: number;
   /** The last town change their browser has. */
   have: number;
+  /** What they've been up to, for the awards at the end. */
+  tally: Tally;
 }
 
 /** A building as the server knows it. */
@@ -107,6 +113,11 @@ export class Match {
   flat = false;
   readonly train = new Train();
   readonly army: Army;
+  readonly cat: Cat;
+  awards: Award[] = [];
+  /** Which of Dad's visits he last looked in on, and how many times he has this game. */
+  private lookedOn = '';
+  private looks = 0;
   /** What crabs have thrown, and how many so far. */
   thrown: Thrown[] = [];
   throws = 0;
@@ -115,9 +126,10 @@ export class Match {
   constructor(ids: string[], random: () => number = Math.random) {
     this.random = random;
     this.army = new Army(random);
+    this.cat = new Cat(random);
     this.players = ids.map((id, i): Person => ({
       id, seat: i, kind: MONSTERS[i % MONSTERS.length]!, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0,
-      ...FRESH, behind: 0, past: [], smashes: 0, powers: 0, hops: 0, knocks: 0, flung: 0, caught: 0, falls: 0, score: 0, seen: 0, have: 0,
+      ...FRESH, behind: 0, past: [], smashes: 0, powers: 0, hops: 0, knocks: 0, flung: 0, caught: 0, falls: 0, batted: 0, score: 0, seen: 0, have: 0, tally: noTally(),
     }));
     this.startRound();
   }
@@ -224,6 +236,7 @@ export class Match {
     this.visits = planVisits(this.random);
     this.train.reset();
     this.army.clear();
+    this.cat.clear();
     this.thrown = [];
     const starts = startsFor(this.round, 8);
     for (const p of this.players) {
@@ -248,12 +261,16 @@ export class Match {
     this.settle();
     const best = Math.max(...this.players.map((p) => p.score));
     this.winners = this.players.filter((p) => p.score === best).map((p) => p.id);
+    this.awards = giveAwards(this.players.map((p) => ({
+      id: p.id, tally: { ...p.tally, good: p.caught > 0 ? 0 : this.looks, boxed: p.caught, knocked: p.knocks, falls: p.falls, hops: p.hops, powers: p.powers },
+    })), this.random);
   }
 
   /** Everybody stops, back on the table if they were off it. */
   private settle(): void {
     this.thrown = [];
     this.army.clear();
+    this.cat.clear();
     this.train.wreck = null;
     for (const b of this.town) if (b.fall) this.change(b, () => { b.fall = null; });
     for (const p of this.players) {
@@ -270,6 +287,7 @@ export class Match {
       this.getUp();
       this.look();
       const looking = this.isLooking();
+      this.countLook();
       this.useSmashes();
       this.usePowers(looking);
       for (const p of this.players) this.walk(p);
@@ -279,6 +297,7 @@ export class Match {
       this.train.tick(this, DT, looking);
       if (looking) this.army.freeze(this);
       else this.army.tick(this, DT);
+      this.cat.tick(this, looking);
       this.topple();
       this.comeBack();
       for (const p of this.onTop()) {
@@ -298,6 +317,7 @@ export class Match {
       this.startedAt = this.now;
       this.phaseEnds = this.now + ROUND_SECONDS;
       this.army.start(this);
+      this.cat.start(this);
     } else if (this.phase === 'scores') {
       this.startRound();
     } else {
@@ -334,6 +354,15 @@ export class Match {
     }
   }
 
+  /** Each time he looks in, for the best behaved. */
+  private countLook(): void {
+    const dad = this.dad();
+    const visit = `${this.round} ${dad?.n}`;
+    if (dad?.stage !== 'look' || visit === this.lookedOn) return;
+    this.lookedOn = visit;
+    this.looks++;
+  }
+
   private boxUp(p: Person): void {
     const cost = Math.min(BOX_COST, p.score);
     p.score -= cost;
@@ -345,6 +374,18 @@ export class Match {
 
   private takeAway(p: Person, status: Status, seconds: number): void {
     Object.assign(p, { status, backAt: this.now + seconds, vx: 0, vy: 0, vz: 0, downUntil: 0, slipUntil: 0, doing: null, knockedBy: null, crashed: true, hopPressed: -Infinity, smashPressed: -Infinity, powerPressed: -Infinity, past: [] });
+  }
+
+  /** The cat sends someone flying off the nearest edge. They'll climb back up there. */
+  bat(p: Person): void {
+    if (p.status !== 'in' || this.isSafe(p) || this.isRolling(p) || this.isLooking()) return;
+    p.batted++;
+    p.tally.cat++;
+    const sideways = HALF_X - Math.abs(p.x) < HALF_Z - Math.abs(p.z);
+    this.takeAway(p, 'off', BATTED_SECONDS + CLIMB_SECONDS);
+    if (sideways) p.x = (p.x < 0 ? -1 : 1) * (HALF_X + 1.2);
+    else p.z = (p.z < 0 ? -1 : 1) * (HALF_Z + 1.2);
+    p.y = 0;
   }
 
   /** Lets people out of the toy box, and back up onto the table. */
@@ -519,6 +560,8 @@ export class Match {
     });
     rival.knocks++;
     rival.flung++;
+    const knocker = this.find(by);
+    if (knocker) knocker.tally.knocks++;
   }
 
   /** Pushes someone along without knocking them over. If it's a rival's doing and they slide into a building, that counts as `by`'s. */
@@ -563,7 +606,7 @@ export class Match {
       }
       if (b.floors.length > 0) return;
       if (isTall(b.lot.kind)) {
-        b.fall = { yaw, left: TOPPLE_SECONDS };
+        b.fall = { yaw, left: TALL[b.lot.kind].seconds };
         b.by = by;
       }
       this.payFor(b, by);
@@ -572,26 +615,40 @@ export class Match {
 
   /** Shares out the points for a building that's just come down. Anyone who's left misses out. */
   private payFor(b: Target, by: string | null): void {
+    const last = this.find(by);
+    if (last) last.tally[isTall(b.lot.kind) ? 'toppled' : 'felled']++;
     const helpers = new Map([...b.helpers].filter(([id]) => this.find(id)));
     for (const [id, points] of sharePoints(BUILDINGS[b.lot.kind].points, by ?? '', helpers)) {
       this.award(id, points);
     }
   }
 
+  /** The cat squashes a whole building. Nobody gets anything for it, however much they'd done. */
+  flatten(b: Target): void {
+    if (b.floors.length === 0) return;
+    this.change(b, () => { b.floors = []; });
+    for (const id of b.helpers.keys()) {
+      const p = this.find(id);
+      if (p) p.tally.cat++;
+    }
+  }
+
   /** Tall buildings on their way down. Whatever they land on is hurt, and whoever's there is knocked over, all to the credit of whoever felled them. */
   private topple(): void {
     for (const b of this.town) {
-      if (!b.fall) continue;
+      const { kind } = b.lot;
+      if (!b.fall || !isTall(kind)) continue;
+      const { high, wide, hits } = TALL[kind];
       b.fall.left -= DT;
       if (b.fall.left > TINY) continue;
       const { yaw } = b.fall;
       const { by } = b;
       this.change(b, () => { b.fall = null; });
-      for (const i of underFall(this.town, b, yaw)) this.hurt(this.town[i]!, TOPPLE_HITS * this.tough, by, yaw, 0, true);
+      for (const i of underFall(this.town, b, yaw)) this.hurt(this.town[i]!, hits * this.tough, by, yaw, 0, true);
       if (this.isLooking()) continue;
       for (const p of this.onTop()) {
         const { along, side } = alongFall(b.lot, yaw, p);
-        if (along < 0 || along > TALL[b.lot.kind as keyof typeof TALL] + RADIUS || Math.abs(side) > TOPPLE_WIDTH + RADIUS || p.y > HEIGHT) continue;
+        if (along < 0 || along > high + RADIUS || Math.abs(side) > wide + RADIUS || p.y > HEIGHT) continue;
         // Out to the side they were on, and a bit the way it fell.
         const out = yaw - (side >= 0 ? 1 : -1) * 1.1;
         this.knock(p, by, Math.sin(out), Math.cos(out));
@@ -617,6 +674,7 @@ export class Match {
       dad: dad && { n: dad.n, stage: dad.stage, left: round(dad.left) },
       train: this.train.view(this.phase === 'play' && dad?.stage !== 'look'),
       army: this.army.view(this.now),
+      cat: this.cat.view(this.now),
       flying: [...this.army.darts.map((d) => ({ ...d, what: 'dart' as const })), ...this.thrown]
         .map(({ n, what, x, y, z, yaw }): FlyingView => ({ n: what === 'dart' ? n : -n, what, x: round(x), y: round(y), z: round(z), yaw: round(yaw) })),
       players: this.players.map((p) => ({
@@ -640,11 +698,13 @@ export class Match {
         flung: p.flung,
         caught: p.caught,
         falls: p.falls,
+        batted: p.batted,
         score: p.score,
         gained: p.gained,
         seen: p.seen,
       })),
       winners: this.winners,
+      awards: this.awards,
     };
   }
 }

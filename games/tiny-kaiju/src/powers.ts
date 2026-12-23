@@ -5,8 +5,8 @@ import type { MonsterKind, Throwable } from './shared.ts';
 import { alongFall, cellAt, cells, gapTo, isTall, strengthOf } from './town.ts';
 import type { Lot, Spot } from './town.ts';
 import {
-  FLOOR_HEIGHT, GRAB_REACH, GUST_HITS, GUST_PUSH, GUST_REACH, GUST_SLIP, GUST_SPEED, GUST_TALL, HEIGHT, POWERS, RADIUS, ROLL_HITS, SODA_HITS, SODA_REACH, SODA_SPEED, SODA_WIDE,
-  SPIN_HITS, SPIN_REACH, SPIN_RIVAL_REACH, THROW_DROP, THROW_HITS, THROW_LIFT, THROW_SPEED, TONGUE_HITS, TONGUE_REACH, TONGUE_SPEED, TONGUE_WIDE,
+  FLOOR_HEIGHT, GRAB_REACH, GUST_HITS, GUST_PUSH, GUST_REACH, GUST_SLIP, GUST_SPEED, HEIGHT, POWERS, RADIUS, ROLL_HITS, SODA_HITS, SODA_REACH, SODA_SPEED, SODA_WIDE,
+  SPIN_HITS, SPIN_REACH, SPIN_RIVAL_REACH, TALL, THROW_DROP, THROW_HITS, THROW_LIFT, THROW_SPEED, TONGUE_HITS, TONGUE_REACH, TONGUE_SPEED, TONGUE_WIDE,
 } from './tuning.ts';
 
 /** What each monster's power does, a tick at a time. How long they last and wait is in tuning.ts, and what they do to walking in shared.ts. */
@@ -153,7 +153,7 @@ function hitToys(match: Match, p: Person, kind: Straight, yaw: number, far: numb
   return match.army.smash(match, p.id, (u) => canReach(p, u) && reaches(u));
 }
 
-/** Tall ones are most of the way to toppling, and the way it blows. Stacks of three or more lose the top one, and everything else gets a knock. */
+/** Tall ones are some of the way to toppling, and the way it blows. Stacks of three or more lose the top one, and everything else gets a knock. */
 function gust(match: Match, p: Person, doing: Doing, since: number): void {
   doing.far = Math.min(GUST_REACH, since * GUST_SPEED);
   const { yaw, far } = doing;
@@ -162,7 +162,7 @@ function gust(match: Match, p: Person, doing: Doing, since: number): void {
     doing.hit.add(b);
     const { kind } = b.lot;
     const strength = strengthOf(kind, match.tough);
-    if (isTall(kind)) match.hurt(b, Math.ceil(strength * GUST_TALL), p.id, yaw);
+    if (isTall(kind)) match.hurt(b, Math.ceil(strength * TALL[kind].gust), p.id, yaw);
     else if (b.floors.length >= 3) match.hurt(b, strength, p.id, yaw, b.floors.length - 1);
     else match.hurt(b, GUST_HITS, p.id, yaw, levelOf(p.y));
   }

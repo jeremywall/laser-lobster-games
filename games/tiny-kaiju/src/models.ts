@@ -314,8 +314,8 @@ export function createMonster(kind: MonsterKind, color: string): MonsterModel {
   };
 }
 
-/** Pictures of the monsters for the buttons that pick them, drawn with the game's own renderer. */
-export function drawPictures(renderer: THREE.WebGLRenderer, kinds: readonly MonsterKind[], color: string): Record<MonsterKind, string> {
+/** Pictures of monsters, for the buttons that pick them and the boxes at the end, drawn with the game's own renderer. It has to be given its size back afterward. */
+export function drawPictures(renderer: THREE.WebGLRenderer, toys: readonly { kind: MonsterKind; color: string }[]): string[] {
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b0a0, 2.4));
   const sun = new THREE.DirectionalLight(0xffffff, 2);
@@ -329,8 +329,7 @@ export function drawPictures(renderer: THREE.WebGLRenderer, kinds: readonly Mons
   const ratio = renderer.getPixelRatio();
   renderer.setPixelRatio(1);
   renderer.setSize(224, 224, false);
-  const pictures = {} as Record<MonsterKind, string>;
-  for (const kind of kinds) {
+  const pictures = toys.map(({ kind, color }) => {
     const model = createMonster(kind, color);
     model.pose({ stride: 0, pace: 0, smash: 0, power: -1, tipped: 0, air: false, stiff: true, time: 0 });
     model.group.rotation.y = turns[kind] ?? 0;
@@ -338,10 +337,11 @@ export function drawPictures(renderer: THREE.WebGLRenderer, kinds: readonly Mons
     if (kind === 'dino') model.group.position.set(0.55, 0.15, 0);
     scene.add(model.group);
     renderer.render(scene, camera);
-    pictures[kind] = renderer.domElement.toDataURL();
+    const picture = renderer.domElement.toDataURL();
     scene.remove(model.group);
     model.group.traverse((node) => { if (node instanceof THREE.Mesh) node.geometry.dispose(); });
-  }
+    return picture;
+  });
   disposeAll(scene);
   renderer.setPixelRatio(ratio);
   return pictures;

@@ -2,7 +2,7 @@
 
 // --- Rounds ---
 
-/** Each has its own layout of the village (see town.ts). */
+/** Each has its own town: a village, a city, and a city with a skyscraper (see town.ts). */
 export const ROUNDS = 3;
 export const ROUND_SECONDS = 90;
 /** Everyone stands still in the new town. */
@@ -12,7 +12,7 @@ export const FIRST_READY_SECONDS = 12;
 /** The scores between rounds. */
 export const SCORES_SECONDS = 7;
 /** The winner, at the end. */
-export const OVER_SECONDS = 9;
+export const OVER_SECONDS = 14;
 /** With the whole town flat, the dust settles for this long before the round ends. */
 export const FLAT_SECONDS = 1.6;
 
@@ -77,20 +77,26 @@ export const BUILDINGS = {
   church: { points: 5, hits: 8 },
   steeple: { points: 10, hits: 12 },
   tower: { points: 10, hits: 12 },
+  office: { points: 5, hits: 4 },
+  stadium: { points: 10, hits: 10 },
+  bridge: { points: 10, hits: 18 },
+  skyscraper: { points: 24, hits: 45 },
 } as const;
 /** Each player after the second makes every building this much tougher, so a big group doesn't run out of town. */
 export const TOUGHER_EACH = 0.3;
 /** Whoever brings a building down gets this share, rounded to a whole point. The rest goes to everyone else who hurt it. */
 export const LAST_BLOW_SHARE = 2 / 3;
 
-/** The tall ones take this long to come down... */
-export const TOPPLE_SECONDS = 1.1;
-/** ...and are this tall, which is how far they reach... */
-export const TALL = { steeple: 4.2, tower: 3.7 } as const;
-/** ...and this wide either side of the line they fall along. */
-export const TOPPLE_WIDTH = 0.55;
-/** They hurt whatever they land on as much as this many smashes (more with more players, as buildings get tougher). */
-export const TOPPLE_HITS = 12;
+/**
+ * The tall ones: how `high` they are, which is how far they reach, how `wide` they land either side of the line they fall along,
+ * how many `seconds` they take to come down, how many `hits` they're worth to whatever they land on (more with more players, as
+ * buildings get tougher), and what share of the way to toppling one `gust` from a moth gets them.
+ */
+export const TALL = {
+  steeple: { high: 4.2, wide: 0.55, seconds: 1.1, hits: 12, gust: 0.4 },
+  tower: { high: 3.7, wide: 0.55, seconds: 1.1, hits: 12, gust: 0.4 },
+  skyscraper: { high: 7.2, wide: 1.05, seconds: 2.2, hits: 24, gust: 0.15 },
+} as const;
 
 // --- Powers ---
 
@@ -118,10 +124,9 @@ export const THROW_HITS = 9;
 export const ROLL_SPEED = 7.5;
 export const ROLL_TURN = 4;
 export const ROLL_HITS = 3;
-/** Moth: how far the gust goes, and how fast. It does this share of what it takes to topple a tall one, and this many smashes to the rest. */
+/** Moth: how far the gust goes, how fast, and how many smashes it's worth to a low building (see TALL for the others). */
 export const GUST_REACH = 5;
 export const GUST_SPEED = 13;
-export const GUST_TALL = 0.4;
 export const GUST_HITS = 1;
 /** Rivals in it are sent this fast, and slide for this long. */
 export const GUST_PUSH = 9;
@@ -184,6 +189,29 @@ export const DART_SLIP = 0.3;
 /** What one's worth, and how long until another takes its place. */
 export const TOY_POINTS = 1;
 export const ARMY_BACK = 20;
+
+// --- The cat ---
+
+/** It wanders in once a round, from this round on, at a random time between these many seconds after "go". */
+export const CAT_ROUND = 2;
+export const CAT_COMES = [15, 58] as const;
+/** It takes this long to arrive and to go, or this long if Dad shoos it away. */
+export const CAT_ARRIVES = 2;
+export const CAT_LEAVES = 1.6;
+export const CAT_BOLTS = 0.8;
+/** This many swipes of its paw, and then it's bored, with this long between them (random each time). */
+export const CAT_SWIPES = 5;
+export const SWIPE_GAP = [0.6, 1.2] as const;
+/** How often a swipe is meant for a monster, not a building. */
+export const SWIPE_AT_MONSTER = 0.6;
+/** The shadow shows for this long before the paw lands. It follows whoever it's meant for, until this long before. */
+export const SHADOW_SECONDS = 1.4;
+export const SHADOW_STOPS = 0.75;
+/** Everyone this close to the middle of the paw is batted off the table. It stays down for this long. */
+export const PAW_REACH = 1.4;
+export const PAW_STAYS = 0.45;
+/** How long they fly for, before the wait to climb back up. */
+export const BATTED_SECONDS = 0.7;
 
 // --- Dad ---
 

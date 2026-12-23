@@ -93,6 +93,8 @@ export class Train {
   derail(match: Match, by: string): void {
     if (!this.onTrack) return;
     this.derails++;
+    const p = match.find(by);
+    if (p) p.tally.derails++;
     this.by = by;
     this.struck.clear();
     this.wreck = this.parts().map((part, i) => {

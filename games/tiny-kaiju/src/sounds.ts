@@ -30,6 +30,19 @@ export function createSounds(audio: GameAudio) {
     tone({ wave: 'square', from: 1040, to: 400, at: at + 0.12, lasts: 0.34, volume: 0.04 });
   };
 
+  /** A big cat's meow, up and then down again. */
+  const meow = (at: number, [low, high, end]: readonly [number, number, number], lasts: number, volume: number) => {
+    for (const [wave, times, loud] of [['sawtooth', 1, 0.55], ['triangle', 1, 1], ['triangle', 2, 0.35]] as const) {
+      tone({ wave, from: low * times, to: high * times, at, lasts: lasts * 0.45, volume: volume * loud });
+      tone({ wave, from: high * times, to: end * times, at: at + lasts * 0.38, lasts: lasts * 0.62, volume: volume * loud });
+    }
+  };
+  /** A toy car's horn. Each one's a bit different. */
+  const honk = (at: number, volume: number) => {
+    const from = [392, 440, 494, 587][Math.floor(Math.random() * 4)]!;
+    for (const pitch of [from, from * 1.26]) for (const n of [0, 0.15]) tone({ wave: 'square', from: pitch, at: at + n, lasts: n ? 0.2 : 0.1, volume });
+  };
+
   /** The train's whistle: two notes together, short and then long. */
   const whistle = (volume: number) => {
     for (const [at, lasts] of [[0, 0.16], [0.24, 0.5]] as const) for (const from of [830, 1045]) tone({ wave: 'triangle', from, to: from * 0.98, at, lasts, volume });
@@ -79,6 +92,45 @@ export function createSounds(audio: GameAudio) {
       for (let i = 0; i < 9; i++) tone({ wave: 'square', from: 900 - i * 60 + Math.random() * 300, to: 240, at: i * 0.07, lasts: 0.06, volume: 0.07 });
       thud(0.45, 150);
     },
+    honk() {
+      honk(0.1, 0.035);
+      if (Math.random() < 0.4) honk(0.4, 0.025);
+    },
+    // The skyscraper: a very long groan, with a siren, and the biggest crash there is.
+    quake() {
+      for (let i = 0; i < 18; i++) tone({ wave: 'sawtooth', from: 150 - i * 4 + Math.random() * 12, at: i * 0.11, lasts: 0.13, volume: 0.07 + i * 0.003 });
+      noise(140, 420, 2.1, 0.3);
+      tone({ from: 1000, to: 120, at: 0.7, lasts: 1.5, volume: 0.12 });
+      for (let i = 0; i < 4; i++) tone({ from: i % 2 ? 880 : 660, to: i % 2 ? 660 : 880, at: i * 0.5, lasts: 0.5, volume: 0.05 });
+      roar(0.1);
+    },
+    crash() {
+      thud(0.8, 95);
+      tone({ from: 70, to: 28, lasts: 0.9, volume: 0.7 });
+      noise(1300, 120, 1.1, 0.5);
+      crumble(20, 0.4);
+      for (let i = 0; i < 3; i++) honk(0.6 + i * 0.3, 0.03);
+    },
+    meow: () => meow(0, [330, 620, 380], 0.8, 0.17),
+    // Mrrrp?
+    shadow() {
+      for (let i = 0; i < 6; i++) tone({ wave: 'triangle', from: 190 + i * 38, at: i * 0.05, lasts: 0.05, volume: 0.13 });
+    },
+    paw() {
+      thud(0.6, 130);
+      noise(1800, 500, 0.12, 0.25);
+    },
+    bored: () => meow(0, [420, 460, 260], 0.6, 0.11),
+    yowl() {
+      meow(0, [500, 1150, 420], 0.6, 0.18);
+      noise(5000, 2600, 0.4, 0.2);
+      for (let i = 0; i < 6; i++) tone({ from: 190, to: 90, at: 0.35 + i * 0.09, lasts: 0.07, volume: 0.2 - i * 0.025 });
+    },
+    batted() {
+      thud(0.5, 240);
+      tone({ from: 300, to: 1500, lasts: 0.35, volume: 0.2 });
+      tone({ from: 1500, to: 150, at: 0.35, lasts: 0.9, volume: 0.18 });
+    },
     // A tiny bugle.
     army: () => tune([523, 523, 659, 784, 659, 784], 0.09, 0.13, 'square'),
     dart() {
@@ -124,7 +176,7 @@ export function createSounds(audio: GameAudio) {
       for (let i = 0; i < 5; i++) footstep(i * 0.36, 0.3 + i * 0.07);
       creak(1.55, true);
     },
-    // “Huh.”
+    // “Huh.” If he's shooing the cat, it yowls over him.
     open() {
       noise(500, 1400, 0.2, 0.2);
       tune([392, 294], 0.12, 0.28, 'square');

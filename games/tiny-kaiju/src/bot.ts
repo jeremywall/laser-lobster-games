@@ -1,10 +1,11 @@
+import { isShaded } from './cat.ts';
 import type { Match, Person, Target } from './match.ts';
 import { Ground } from './paths.ts';
 import type { Way } from './paths.ts';
 import { angleTo, clamp } from './physics.ts';
 import { isSmall, isStraight, lotAlong, REACHES, spotAlong } from './powers.ts';
 import { MONSTERS } from './shared.ts';
-import { gapTo, HALF_X, HALF_Z, isTall, strengthOf } from './town.ts';
+import { gapTo, groundAt, HALF_X, HALF_Z, isTall, strengthOf } from './town.ts';
 import type { Spot } from './town.ts';
 import { nearestTrack, trackAhead, TRACK_LONG } from './track.ts';
 import {
@@ -13,7 +14,8 @@ import {
 
 /**
  * A bot for one player. It goes for whatever's worth the most for the time it'll take, which often means the last blow on something
- * somebody else has nearly brought down. It knocks people over, uses its power, dodges or derails the train, and freezes for Dad, mostly in time.
+ * somebody else has nearly brought down. It knocks people over, uses its power, dodges or derails the train, steps out of the cat's shadow, and
+ * freezes for Dad, mostly in time.
  * It only knows what a player could see. It's meant to be beaten: it takes a moment to do anything, walks slower and smashes less often than a person.
  */
 
@@ -37,6 +39,9 @@ const THAWS: Range = [0.15, 0.7];
 /** How often it notices the train coming, and how often it has a go at it. */
 const MINDS_TRAIN = 0.8;
 const DERAILS = 0.3;
+/** How often it notices the shadow of the cat's paw, and how soon after it appears. */
+const MINDS_CAT = 0.65;
+const NOTICES_PAW: Range = [0.3, 0.75];
 /** How much one bot fancies a building more or less than another does. */
 const TASTE: Range = [0.6, 1.5];
 /** After this long getting nowhere, it steps aside. */
@@ -69,6 +74,9 @@ export class Bot {
   private lap = '';
   private mindsTrain = false;
   private fanciesTrain = false;
+  /** Which swipe of the cat's it last thought about, and when it steps out of the way. */
+  private swipe = -1;
+  private fleesAt = 0;
   private last: Spot = { x: 0, z: 0 };
   private stuckFor = 0;
   private asideUntil = 0;
@@ -155,9 +163,9 @@ export class Bot {
 
   private act(match: Match, me: Person, took: number): void {
     if (!ground?.isFor(match.town)) ground = new Ground(match.town);
-    const train = this.dodge(match, me);
-    if (train) {
-      this.steer(match, me, train.x - me.x, train.z - me.z);
+    const aside = this.flee(match, me) ?? this.dodge(match, me);
+    if (aside) {
+      this.steer(match, me, aside.x - me.x, aside.z - me.z);
       return;
     }
     if (this.powerAt === null && !me.doing && me.powerReadyAt <= match.now && this.wantsPower(match, me) && this.random() < POWERS_UP) {
@@ -288,6 +296,28 @@ export class Bot {
     if (kind === 'dino') return standing.filter((b) => gapTo(b.lot, me) < SPIN_REACH).length + rivals.filter((r) => far(r, me) < SPIN_RIVAL_REACH - 0.2).length >= 2;
     if (kind === 'hamster') return standing.some((b) => isSmall(b) && lotAlong('frog', me, yaw, 3, b.lot) !== null);
     return standing.some((b) => lotAlong('frog', me, yaw, 4, b.lot) !== null) || rivals.some((r) => spotAlong('frog', me, yaw, 4, r) !== null);
+  }
+
+  // --- The cat ---
+
+  /** Somewhere to step to if the shadow of its paw is over it, if it's noticed. */
+  private flee(match: Match, me: Person): Spot | null {
+    const { paw, swipes } = match.cat;
+    if (!paw || paw.landed || !isShaded(paw, me)) return null;
+    if (swipes !== this.swipe) {
+      this.swipe = swipes;
+      this.fleesAt = this.random() < MINDS_CAT ? match.now + this.between(NOTICES_PAW) : Infinity;
+    }
+    if (match.now < this.fleesAt) return null;
+    // The way out with the most room, of eight.
+    const ways = Array.from({ length: 8 }, (_, i) => {
+      const [nx, nz] = [Math.sin((i * Math.PI) / 4), Math.cos((i * Math.PI) / 4)];
+      let clear = 0;
+      while (clear < 2 && groundAt(match.town, me.x + nx * (clear + 0.3), me.z + nz * (clear + 0.3)) === 0) clear += 0.3;
+      const at = { x: me.x + nx * clear, z: me.z + nz * clear };
+      return { at, far: far(at, paw) };
+    });
+    return ways.reduce((best, way) => (way.far > best.far ? way : best)).at;
   }
 
   // --- The train ---

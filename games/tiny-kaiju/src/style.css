@@ -76,6 +76,32 @@
 .tk-row-gained.is-lost { color: #ffab9c; }
 .tk-row-score { min-width: 2ch; text-align: right; font: 400 1.3rem/1.2 'Lilita One', sans-serif; }
 
+/* The end: everyone's monster back in its box. */
+.tk-board.is-over { width: fit-content; max-width: 97%; max-height: 86%; padding: 12px 16px 14px; }
+.tk-shelf { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(var(--across, 4), minmax(0, 210px)); justify-content: center; gap: 10px; }
+.tk-pack {
+  position: relative; display: flex; flex-direction: column; padding: 6px; border-radius: 10px 10px 6px 6px; color: #14100a; text-align: left;
+  background: linear-gradient(160deg, #ffffff59, #fff0 45%), var(--player); box-shadow: 0 4px 0 #0006;
+}
+/* The hole it hangs up by. */
+.tk-pack::before { content: ''; position: absolute; top: 5px; left: 50%; translate: -50%; width: 34px; height: 8px; border-radius: 99px; background: #16232b; z-index: 1; }
+.tk-pack.is-me { outline: 3px solid #fffaf0; }
+.tk-pack.is-winner { box-shadow: 0 4px 0 #0006, 0 0 0 4px #ffe14d; }
+.tk-pack-window {
+  position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 7px; border: 2px solid #ffffffa6; padding-top: 10px;
+  background: radial-gradient(circle at 50% 70%, #fff6d6, #8fd0e8 75%);
+}
+/* Light on the plastic. */
+.tk-pack-window::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, #fff0 30%, #ffffff8c 36%, #ffffff26 44%, #fff0 50%); }
+.tk-pack-picture { width: auto; height: clamp(70px, 17vh, 124px); aspect-ratio: 1; object-fit: contain; }
+.tk-pack-star { position: absolute; right: 4px; bottom: 2px; font-size: 1.7rem; line-height: 1.1; z-index: 1; }
+.tk-pack-words { flex: 1; min-width: 0; margin-top: 5px; padding: 3px 8px 5px; border-radius: 7px; background: #fffaf0; line-height: 1.2; }
+.tk-pack-line { display: flex; gap: 6px; align-items: baseline; justify-content: space-between; }
+.tk-pack-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.tk-pack-score { font: 400 1.35rem/1.1 'Lilita One', sans-serif; }
+.tk-pack-award { font: 400 1.02rem/1.15 'Lilita One', sans-serif; color: #a02a10; }
+.tk-pack-why { font-size: 0.8rem; font-weight: 700; }
+
 .tk-help {
   position: absolute; left: 50%; bottom: 10px; translate: -50%; width: max-content; max-width: calc(100% - 20px); padding: 6px 14px; border-radius: 12px;
   background: #16232be6; font-weight: 800; text-align: center; pointer-events: none;
@@ -127,6 +153,14 @@
   .tk-buttons { gap: 6px; }
   .tk-button { width: 78px; font-size: 1.15rem; }
   .tk-help { bottom: 100px; font-size: 0.9rem; padding: 4px 12px; }
+  .tk-board.is-over { padding: 8px 8px 10px; }
+  .tk-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 7px; }
+  .tk-pack { padding: 4px; }
+  .tk-pack-picture { height: clamp(44px, 8.4vh, 84px); }
+  .tk-pack-words { padding: 2px 6px 3px; font-size: 0.86rem; }
+  .tk-pack-score { font-size: 1.1rem; }
+  .tk-pack-award { font-size: 0.86rem; }
+  .tk-pack-why { font-size: 0.7rem; }
 }
 /* A phone held sideways: the table fills the height, and everything else tucks into the sides. */
 @media (max-height: 480px) and (min-aspect-ratio: 5/4) {
@@ -150,6 +184,18 @@
   .tk-intro-how { font-size: 0.82rem; line-height: 1.25; margin-top: 2px; }
   .tk-board { width: min(560px, 74%); padding: 6px 16px 10px; }
   .tk-board-list { grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+  .tk-board.is-over { width: 98%; max-height: 98%; inset-block-start: 50%; padding: 3px 8px 6px; }
+  .tk-board.is-over .tk-board-note { display: none; }
+  .tk-board.is-over .tk-board-title { font-size: 1.1rem; margin-bottom: 3px; }
+  .tk-shelf { gap: 6px; }
+  .tk-pack { flex-direction: row; gap: 4px; padding: 4px; }
+  .tk-pack::before { left: 34px; width: 22px; height: 6px; }
+  .tk-pack-window { flex: none; width: 34%; }
+  .tk-pack-picture { width: 100%; height: auto; }
+  .tk-pack-words { margin: 0; padding: 2px 5px; font-size: 0.78rem; }
+  .tk-pack-score { font-size: 1rem; }
+  .tk-pack-award { font-size: 0.8rem; }
+  .tk-pack-why { font-size: 0.66rem; line-height: 1.15; }
 }
 @media (pointer: coarse) {
   .tk-key { display: none; }
