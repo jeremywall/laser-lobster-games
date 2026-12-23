@@ -263,6 +263,9 @@ importers:
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
+      '@lobster/paper-plane-office':
+        specifier: workspace:*
+        version: link:../../games/paper-plane-office
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -368,6 +371,9 @@ importers:
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
+      '@lobster/paper-plane-office':
+        specifier: workspace:*
+        version: link:../../games/paper-plane-office
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -624,6 +630,19 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+
+  games/paper-plane-office:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
 
   games/reverse-zoo:
     dependencies:

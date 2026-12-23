@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { clockCues, newsCue, noteFor } from '../src/cues.ts';
+import { FOLDS } from '../src/folds.ts';
+import type { PlaneView, Result, State } from '../src/shared.ts';
+import { bannerText, boardTitle, clockText, helpText, placeText, resultText, timeText, warningText } from '../src/words.ts';
+
+const plane = (id: string, more: Partial<PlaneView> = {}): PlaneView =>
+  ({ id, fold: 0, x: 0, y: 10, z: 0, yaw: 0, pitch: 0, speed: 14, vy: 0, wx: 0, wy: 0, wz: 0, stalled: false, flung: 0, gone: 0, cp: 0, far: 0, place: 0, out: null, total: 0, seen: 0, ...more });
+const state = (more: Partial<State> = {}): State =>
+  ({ phase: 'race', at: 0, race: 0, races: 3, clock: 120, time: 30, last: false, planes: [plane('me'), plane('b')], news: [], results: null, ...more });
+const result = (id: string, place: number, total: number, out: number | null = null, share = 0.5): Result => ({ id, place, total, races: [total], out, share });
+const nameOf = (id: string) => id.toUpperCase();
+
+test('the countdown, the throw, and the last five seconds', () => {
+  assert.equal(bannerText(state({ phase: 'ready', clock: 2.4 }), undefined), '3');
+  assert.equal(bannerText(state({ time: 0.5 }), undefined), 'Fly!');
+  assert.equal(bannerText(state(), undefined), '');
+  assert.equal(bannerText(state({ last: true, clock: 4.2 }), undefined), '5');
+  assert.equal(bannerText(state({ last: true, clock: 12, time: 73 }), plane('me', { out: 71, place: 1 })), 'Out in 2nd!');
+  assert.equal(bannerText(state({ last: true, clock: 9, time: 76 }), plane('me', { out: 71, place: 1 })), '');
+  assert.equal(bannerText(state({ phase: 'break' }), undefined), '');
+});
+
+test('the clock counts up, and then down once somebody is out', () => {
+  assert.equal(clockText(state({ time: 71.26 })), '1:11');
+  assert.equal(clockText(state({ last: true, clock: 8.2 })), '0:09');
+  assert.equal(clockText(state({ phase: 'pick' })), '0:00');
+  assert.equal(timeText(71.26), '1:11.2');
+  assert.equal(timeText(59.99), '0:59.9');
+  assert.deepEqual([0, 1, 2, 3, 7].map(placeText), ['1st', '2nd', '3rd', '4th', '8th']);
+});
+
+test('a stall says what to do about it', () => {
+  assert.equal(warningText({ stalled: true }), 'Stalling! Nose down');
+  assert.equal(warningText({ stalled: false }), '');
+});
+
+test('the help matches what you are playing with, and which way up it is', () => {
+  assert.match(helpText('keys', false), /W for nose up · S for nose down/);
+  assert.match(helpText('keys', true), /S for nose up · W for nose down/);
+  assert.match(helpText('touch', true), /down for nose up/);
+  assert.match(helpText('pad', false), /up for nose up/);
+});
+
+test('the scores say who won', () => {
+  const results = [result('b', 0, 10, 65), result('me', 1, 7)];
+  assert.equal(boardTitle(state({ phase: 'break', results }), 'me', nameOf), 'Race 1: B got out first!');
+  assert.equal(boardTitle(state({ phase: 'break', results: [result('me', 0, 10)] }), 'me', nameOf), 'Race 1: You got the furthest!');
+  assert.match(boardTitle(state({ phase: 'over', results }), 'me', nameOf), /^✈️ B wins!/);
+  assert.match(boardTitle(state({ phase: 'over', results }), 'b', nameOf), /You win!/);
+  assert.match(boardTitle(state({ phase: 'over', results: [result('b', 0, 10), result('me', 1, 10)] }), 'me', nameOf), /B and You tie/);
+  assert.equal(resultText(results[0]!), '1:05.0');
+  assert.equal(resultText(results[1]!), '50% there');
+});
+
+test('what you hear', () => {
+  assert.deepEqual(clockCues(state({ phase: 'pick', clock: 0.05 }), state({ phase: 'ready', clock: 3 }), 'me'), ['tick']);
+  assert.deepEqual(clockCues(state({ phase: 'ready', clock: 0.05 }), state({ clock: 180 }), 'me'), ['go']);
+  assert.deepEqual(clockCues(state(), state({ last: true, clock: 20 }), 'me'), ['hurry']);
+  assert.deepEqual(clockCues(state({ last: true, clock: 4.01 }), state({ last: true, clock: 3.96 }), 'me'), ['tick']);
+  assert.deepEqual(clockCues(state(), state({ clock: 119.95, planes: [plane('me', { cp: 1 })] }), 'me'), ['checkpoint']);
+  assert.deepEqual(clockCues(state({ last: true, clock: 0.05 }), state({ phase: 'over', clock: 15, results: [result('me', 0, 10)] }), 'me'), ['win']);
+  assert.equal(newsCue({ n: 1, at: 0, what: 'shred', who: 'b' }, 'me'), 'shredFar');
+  assert.equal(newsCue({ n: 1, at: 0, what: 'print', who: 'b' }, 'me'), null);
+});
+
+test('notes about what happened', () => {
+  assert.match(noteFor({ n: 1, at: 0, what: 'out', who: 'b', num: 0 }, 'me', nameOf)!, /B is out of the window! 20 seconds left/);
+  assert.match(noteFor({ n: 1, at: 0, what: 'crash', who: 'me' }, 'me', nameOf)!, /Printing you again/);
+  assert.equal(noteFor({ n: 1, at: 0, what: 'crash', who: 'b' }, 'me', nameOf), null);
+});
+
+test('four folds, each with stars that match how it flies', () => {
+  assert.deepEqual(FOLDS.map((f) => f.name), ['Dart', 'Glider', 'Stunt', 'Crumpled Ball']);
+  const best = (key: 'speed' | 'turning' | 'floating') => FOLDS.reduce((a, b) => (b[key] > a[key] ? b : a)).id;
+  assert.deepEqual([best('speed'), best('floating'), best('turning')], ['dart', 'glider', 'stunt']);
+});

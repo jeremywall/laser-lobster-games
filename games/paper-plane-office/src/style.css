@@ -1,0 +1,160 @@
+.pp {
+  position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 18px; background: #0a1230; color: #fff;
+  /* Drags steer the plane, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  --dark: #0c1330; --gold: #ffd35c; --shade: 0 3px 0 var(--dark), 0 0 12px var(--dark), 0 0 4px var(--dark);
+}
+.pp, .pp * { box-sizing: border-box; }
+.pp [hidden] { display: none !important; }
+.pp-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pp-hud { position: absolute; inset: 0; pointer-events: none; font-weight: 800; }
+
+.pp-corner { position: absolute; top: 10px; left: 14px; display: grid; justify-items: start; gap: 3px; }
+.pp-place { font: 400 clamp(2.4rem, 10vmin, 4.4rem)/1 'Lilita One', sans-serif; color: var(--gold); text-shadow: var(--shade); }
+.pp-clock { font: 400 clamp(1.5rem, 5.6vmin, 2.4rem)/1 'Lilita One', sans-serif; text-shadow: var(--shade); font-variant-numeric: tabular-nums; }
+.pp-race { padding: 2px 11px; border-radius: 99px; background: #0c1330cc; font-size: clamp(0.8rem, 2.6vmin, 1.05rem); white-space: nowrap; }
+.pp.is-last .pp-clock { color: #ff9b6a; }
+.pp.is-last .pp-race { background: #d8432ee6; }
+
+.pp-list { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 3px; width: clamp(140px, 30vmin, 215px); }
+.pp-row { display: flex; align-items: center; gap: 5px; padding: 2px 9px 2px 6px; border-left: 7px solid var(--player); border-radius: 8px; background: #0c1330a6; font-size: clamp(0.78rem, 2.4vmin, 1rem); line-height: 1.35; }
+.pp-row.is-me { background: #0c1330e6; outline: 2px solid #ffffffb0; }
+.pp-row-place { min-width: 1ch; font: 400 1.05em/1.2 'Lilita One', sans-serif; }
+.pp-row-place:empty { display: none; }
+.pp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-points { font: 400 1.2em/1.2 'Lilita One', sans-serif; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+/* How far along everyone is, from the cart to the window. */
+.pp-way { position: absolute; top: 20px; left: 50%; translate: -50%; width: min(420px, calc(100% - 470px)); height: 9px; border-radius: 99px; background: #0c1330b0; border: 2px solid #ffffff80; }
+.pp-way-end { position: absolute; left: 100%; top: 50%; translate: 4px -52%; font-size: 1.4rem; line-height: 1; }
+.pp-tick { position: absolute; top: 50%; width: 3px; height: 11px; translate: -50% -50%; background: #7dffb0; border-radius: 2px; }
+.pp-dot { position: absolute; top: 50%; width: 15px; height: 15px; translate: -50% -50%; border-radius: 50%; background: var(--player); border: 2px solid #fff; transition: left 0.12s linear; }
+.pp-dot.is-me { width: 21px; height: 21px; border-width: 3px; z-index: 1; }
+
+.pp-banner {
+  position: absolute; inset: 20% 0 auto; padding: 0 20px; text-align: center; overflow-wrap: anywhere;
+  font: 400 clamp(2rem, 10.5vmin, 5.2rem)/1.1 'Lilita One', sans-serif; text-shadow: var(--shade);
+}
+.pp-note {
+  position: absolute; top: 13%; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 40px); padding: 5px 18px; border-radius: 99px; background: #fffbe8; color: var(--dark);
+  font-size: clamp(0.9rem, 3vmin, 1.2rem); text-align: center; animation: pp-pop 0.25s ease-out;
+}
+@keyframes pp-pop { from { transform: scale(0.6); opacity: 0; } }
+.pp-warning { position: absolute; bottom: 58px; left: 50%; translate: -50%; width: max-content; padding: 4px 16px; border-radius: 99px; background: #d8432ee6; font: 400 clamp(1.1rem, 4vmin, 1.6rem)/1.2 'Lilita One', sans-serif; }
+.pp-warning.is-calm { background: #0c1330cc; }
+.pp-help {
+  position: absolute; bottom: 60px; left: 50%; translate: -50%; width: max-content; max-width: min(600px, calc(100% - 40px)); padding: 9px 20px; border-radius: 16px;
+  background: #0c1330e0; text-align: center; font-size: clamp(0.85rem, 2.6vmin, 1.05rem); line-height: 1.4;
+}
+.pp-help b { display: block; color: var(--gold); }
+.pp-help span { display: block; }
+.pp-help i { font-style: normal; }
+.pp-help .is-up { color: #ffa94d; }
+.pp-help .is-along { color: #6fe0ff; }
+
+.pp-gauge { position: absolute; bottom: 16px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 9px; width: min(290px, 44%); padding: 5px 13px; border-radius: 99px; background: #0c1330cc; font-size: 0.92rem; }
+.pp-gauge-bar { position: relative; flex: 1; height: 13px; border-radius: 99px; overflow: hidden; background: linear-gradient(90deg, #a8332a var(--stall), #ffffff30 var(--stall)); }
+.pp-gauge-fill { height: 100%; border-radius: 99px; background: #7dffb0; }
+.pp-gauge.is-slow .pp-gauge-fill { background: #ff9b6a; }
+
+.pp-knob { position: absolute; width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%; border: 3px solid #ffffffb0; background: #0c13304d; pointer-events: none; }
+.pp-knob::after {
+  content: ''; position: absolute; top: 50%; left: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: #fffffff0;
+  transform: translate(var(--x, 0px), var(--y, 0px));
+}
+/* No use while you're picking, or while the scores are up. */
+.pp.is-picking .pp-knob, .pp:has(.pp-board:not([hidden])) .pp-knob { display: none; }
+
+.pp-toggles { position: absolute; right: 12px; bottom: 14px; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.pp-toggle {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 13px; border-radius: 14px; border: 3px solid #ffffff70; background: #0c1330cc; color: #fff; cursor: pointer; touch-action: none;
+  font-family: inherit; font-weight: 800; font-size: 0.98rem; line-height: 1.1;
+}
+.pp-toggle b { margin-left: auto; color: #c7cfe6; }
+.pp-toggle.is-on { border-color: #7dffb0; }
+.pp-toggle.is-on b { color: #7dffb0; }
+.pp-key { min-width: 26px; padding: 3px 7px; border-radius: 8px; background: #fffbe8; color: var(--dark); font-size: 0.95rem; line-height: 1; text-align: center; }
+.pp-key:empty { display: none; }
+.pp.is-picking .pp-toggles { right: auto; left: 12px; top: 12px; bottom: auto; }
+
+/* Picking a fold. */
+.pp-pick { position: absolute; left: 50%; bottom: 12px; translate: -50%; width: min(860px, calc(100% - 20px)); display: grid; gap: 8px; padding: 10px 12px 12px; border-radius: 20px; background: #0c1330e6; border: 3px solid var(--gold); }
+.pp-pick-title { text-align: center; font: 400 clamp(1.05rem, 4vmin, 1.6rem)/1.15 'Lilita One', sans-serif; }
+.pp-pick-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pp-choice {
+  display: grid; justify-items: center; align-content: start; gap: 3px; padding: 8px 8px 10px; border: 3px solid #ffffff40; border-radius: 15px; background: #ffffff1a; color: #fff;
+  font-weight: 800; font-size: 0.85rem; line-height: 1.2; font-family: inherit; touch-action: manipulation; cursor: pointer;
+}
+.pp-choice.is-on { border-color: var(--gold); background: #3158b8; }
+.pp-picture svg { display: block; width: clamp(46px, 11vmin, 82px); }
+.pp-choice-name { font: 400 1.25rem/1.1 'Lilita One', sans-serif; }
+.pp-says { min-height: 2.4em; opacity: 0.92; }
+.pp-ratings { display: grid; grid-template-columns: auto auto; gap: 2px 8px; align-items: center; text-align: left; font-size: 0.8rem; }
+.pp-pips { display: flex; gap: 3px; }
+.pp-pips i { width: 9px; height: 9px; border-radius: 50%; background: #ffffff38; }
+.pp-pips i.is-on { background: var(--gold); }
+
+.pp-board {
+  position: absolute; left: 50%; bottom: 14px; translate: -50%; width: min(620px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; touch-action: pan-y;
+  padding: 12px 18px 14px; border-radius: 22px; background: #0c1330eb; border: 3px solid var(--gold); text-align: center; animation: pp-pop 0.3s ease-out;
+}
+.pp-board h2 { margin: 0 0 6px; font: 400 clamp(1.4rem, 5.6vmin, 2.4rem)/1.08 'Lilita One', sans-serif; overflow-wrap: anywhere; }
+.pp-board table { width: 100%; border-spacing: 0 4px; border-collapse: separate; font-size: clamp(0.88rem, 2.8vmin, 1.08rem); }
+.pp-board th { padding: 0 8px; font-size: 0.78em; opacity: 0.85; text-align: right; }
+.pp-board td { padding: 4px 8px; background: #ffffff16; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pp-board :is(th, td):first-child { text-align: left; }
+.pp-board td:first-child { max-width: 0; width: 46%; overflow: hidden; text-overflow: ellipsis; border-left: 8px solid var(--player); border-radius: 10px 0 0 10px; }
+.pp-board td:last-child { border-radius: 0 10px 10px 0; font: 400 1.25em/1.2 'Lilita One', sans-serif; color: var(--gold); }
+.pp-board tr.is-me td { background: #ffffff38; }
+.pp-board p { margin: 6px 0 0; font-size: clamp(0.82rem, 2.6vmin, 1rem); }
+
+/* Not enough room between the corner and the list: under them instead. */
+@media (max-width: 760px) {
+  .pp-way { top: auto; bottom: 66px; width: calc(100% - 270px); }
+  .pp-warning { bottom: 88px; }
+  .pp-help { bottom: 130px; }
+}
+@media (max-width: 640px) {
+  .pp-pick-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pp-choice { grid-template-columns: auto 1fr; justify-items: start; column-gap: 8px; padding: 6px 7px; }
+  .pp-picture { grid-row: 1 / 3; }
+  .pp-picture svg { width: 44px; }
+  .pp-choice-name { align-self: center; font-size: 1.08rem; }
+  .pp-says { display: none; }
+  .pp-ratings { grid-column: 1 / -1; width: 100%; }
+  .pp-board th { padding: 0 5px; }
+  .pp-board td { padding: 4px 6px; }
+}
+/* A phone held upright: under the corner and the scores. */
+@media (max-width: 560px) and (min-height: 500px) {
+  .pp-note { top: 29%; border-radius: 18px; }
+  .pp-banner { top: 35%; }
+  .pp-way { bottom: 132px; width: calc(100% - 70px); }
+  .pp-gauge { left: 12px; translate: 0; width: calc(100% - 190px); }
+  .pp-warning { bottom: 156px; }
+  .pp-help { bottom: 164px; }
+}
+/* A phone held sideways. */
+@media (max-height: 460px) {
+  .pp-list { gap: 2px; }
+  .pp-row { font-size: 0.74rem; line-height: 1.2; }
+  .pp-banner { top: 22%; }
+  .pp-help { bottom: 50px; padding: 6px 16px; max-width: calc(100% - 330px); }
+  .pp-gauge { bottom: 8px; }
+  .pp-warning { bottom: 46px; }
+  .pp-pick { bottom: 6px; padding: 5px 10px 8px; gap: 4px; }
+  .pp-choice { grid-template-columns: auto 1fr; justify-items: start; column-gap: 8px; padding: 5px 8px; gap: 1px 8px; }
+  .pp-picture { grid-row: 1 / 3; }
+  .pp-picture svg { width: 40px; }
+  .pp-choice-name { font-size: 1rem; align-self: center; }
+  .pp-says { display: none; }
+  .pp-ratings { grid-column: 1 / -1; font-size: 0.74rem; }
+  .pp-board { bottom: 6px; padding: 5px 14px 7px; }
+  .pp-board h2 { margin: 0; font-size: 1.3rem; }
+  .pp-board table { border-spacing: 0 2px; font-size: 0.82rem; }
+  .pp-board td { padding: 1px 8px; }
+  .pp-board p { margin: 2px 0 0; font-size: 0.8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-note, .pp-board { animation: none; }
+}

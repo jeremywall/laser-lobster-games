@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { GameContext } from '@lobster/game-sdk';
+import { game } from '../src/server.ts';
+import type { State } from '../src/shared.ts';
+import { PICK_SECONDS, READY_SECONDS } from '../src/tuning.ts';
+
+function start(options: Record<string, string> = { races: '3' }, players: GameContext['players'] = [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f' }]) {
+  let check = () => {};
+  let winners: string[] | null = null;
+  const ctx: GameContext = {
+    players, hostId: 'a', testOptions: {}, options,
+    sync() {}, after: () => () => {}, every: (_ms, fn) => { check = fn; return () => {}; }, finish: (result) => { winners = result.winnerIds; },
+  };
+  const g = game.create(ctx);
+  return { g, check: () => check(), view: () => g.view('a') as State, winners: () => winners };
+}
+
+test('nonsense from a browser is ignored', () => {
+  const { g, view } = start();
+  const before = JSON.stringify(view());
+  for (const action of [
+    null, undefined, 7, 'fly', [], {}, { fly: 'up' }, { fly: [1, 1] }, { fly: [NaN, 0, 0] }, { fly: [Infinity, 0, 0], n: 1 }, { fly: [1, 1, '1'] },
+    { fold: 'dart' }, { fold: -1 }, { fold: 4 }, { fold: 1.5 }, { fold: null },
+  ]) {
+    g.onAction('a', action);
+    g.onAction('nobody', action);
+  }
+  assert.equal(JSON.stringify(view()), before);
+});
+
+test('it runs on the clock and does what players ask', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { g, check, view, winners } = start();
+  g.onAction('a', { fold: 3 });
+  assert.equal(view().planes[0]!.fold, 3);
+  const tick = (until: () => boolean) => { for (; !until() && now < 1_200_000; now += 10) check(); };
+  tick(() => view().phase === 'race');
+  assert.ok(Math.abs(now - (PICK_SECONDS + READY_SECONDS) * 1000) < 100, `it began at ${now}`);
+  // Way over the limit counts as flat out.
+  g.onAction('b', { fly: [99, 0, 0], n: 3 });
+  const at = now;
+  tick(() => now > at + 1000);
+  const after = view().planes[1]!;
+  assert.ok(after.yaw < -0.8 && after.yaw > -2, `${after.yaw}`);
+  assert.equal(after.seen, 3);
+  g.onPlayerLeave!('b');
+  assert.equal(view().planes.length, 1);
+  tick(() => winners() !== null);
+  assert.deepEqual(winners(), ['a']);
+});
+
+test('the host picks three races or five, and it is only on beta', () => {
+  assert.equal(start().view().races, 3);
+  assert.equal(start({ races: '5' }).view().races, 5);
+  assert.deepEqual(game.manifest.options![0]!.choices.map((c) => c.value), ['3', '5']);
+  assert.equal(game.manifest.testOnly, true);
+  assert.deepEqual([game.manifest.minPlayers, game.manifest.maxPlayers], [1, 8]);
+});
