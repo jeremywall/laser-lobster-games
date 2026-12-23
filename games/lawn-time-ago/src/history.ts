@@ -18,46 +18,47 @@ export const AGES = [
 ] as const;
 export const LAST_AGE = AGES.length - 1;
 
-interface Outcome { icon: string; text: string }
+/** `text` is for the storm. `tale` finishes "Dave mowed it," or "Nobody mowed it," in the history book at the end. */
+interface Outcome { icon: string; text: string; tale: string }
 
 /** What each kind of spot becomes, for the icon over it and the words during the storm. */
 export const KINDS: Record<Kind, { icon: string; mowed: Outcome; left: Outcome }> = {
   sapling: {
     icon: '🌱',
-    mowed: { icon: '✂️', text: 'the shortcut stays open' },
-    left: { icon: '🌳', text: 'a giant tree blocks the shortcut' },
+    mowed: { icon: '✂️', text: 'the shortcut stays open', tale: 'and saved the shortcut' },
+    left: { icon: '🌳', text: 'a giant tree blocks the shortcut', tale: 'so a giant tree blocked the shortcut' },
   },
   flowers: {
     icon: '🌼',
-    mowed: { icon: '✂️', text: 'it’s plain grass now' },
-    left: { icon: '⚡', text: 'they’re a boost strip now' },
+    mowed: { icon: '✂️', text: 'it’s plain grass now', tale: 'so there was no boost strip' },
+    left: { icon: '⚡', text: 'they’re a boost strip now', tale: 'so everyone got a boost strip' },
   },
   hedge: {
     icon: '🌿',
-    mowed: { icon: '✂️', text: 'there’s a gap to drive through' },
-    left: { icon: '🧱', text: 'it’s a great big wall now' },
+    mowed: { icon: '✂️', text: 'there’s a gap to drive through', tale: 'and left a gap for everyone' },
+    left: { icon: '🧱', text: 'it’s a great big wall now', tale: 'so it grew into a great big wall' },
   },
   nest: {
     icon: '🥚',
-    mowed: { icon: '✂️', text: 'nothing will wander out of it' },
-    left: { icon: '🦕', text: 'there’s a herd crossing the track' },
+    mowed: { icon: '✂️', text: 'nothing will wander out of it', tale: 'so nothing ever hatched' },
+    left: { icon: '🦕', text: 'there’s a herd crossing the track', tale: 'so we got a herd, a dragon and a chicken farm' },
   },
   weed: {
     icon: '☘️',
-    mowed: { icon: '✂️', text: 'that’s the end of it' },
-    left: { icon: '👾', text: 'it’s bigger, and it’s looking at you' },
+    mowed: { icon: '✂️', text: 'that’s the end of it', tale: 'before it got any ideas' },
+    left: { icon: '👾', text: 'it’s bigger, and it’s looking at you', tale: 'so now it’s in charge' },
   },
 };
 
 /** What wanders out of the nest, one, two, three and four ages later. */
-export const WANDERERS: readonly (Outcome & { name: string })[] = [
+export const WANDERERS: readonly { name: string; icon: string; text: string }[] = [
   { name: 'the herd', ...KINDS.nest.left },
   { name: 'the dragon', icon: '🐉', text: 'the herd hatched a dragon' },
   { name: 'the chicken farm', icon: '🐔', text: 'the dragon’s great-grandchildren run a chicken farm' },
   { name: 'the chicken farm', icon: '🐔', text: 'the chicken farm has space helmets now' },
 ];
 /** The weed, one, two, three and four ages later. */
-export const WEEDS: readonly Outcome[] = [
+export const WEEDS: readonly { icon: string; text: string }[] = [
   KINDS.weed.left,
   { icon: '👾', text: 'it’s as big as a barn' },
   { icon: '👾', text: 'it’s bigger than a house' },
@@ -154,11 +155,12 @@ export function changes(course: Course, age: number, history: History): Change[]
     const old = age - spot.age;
     if (old === 0) {
       const by = history[i] ?? null;
-      list.push({ spot: i, by, ...(by ? kind.mowed : kind.left) });
+      const { icon, text } = by ? kind.mowed : kind.left;
+      list.push({ spot: i, by, icon, text });
     } else if (old > 0 && !history[i]) {
       if (spot.kind === 'flowers') wider ||= old < STRIP_HALF.length;
       if (spot.kind === 'nest') older.push({ spot: i, by: null, icon: WANDERERS[old]!.icon, text: WANDERERS[old]!.text });
-      if (spot.kind === 'weed') older.push({ spot: i, by: null, ...WEEDS[old]! });
+      if (spot.kind === 'weed') older.push({ spot: i, by: null, icon: WEEDS[old]!.icon, text: WEEDS[old]!.text });
     }
   });
   if (wider) older.push({ spot: null, by: null, icon: '⚡', text: 'the old boost strips got wider' });

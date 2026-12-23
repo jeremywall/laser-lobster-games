@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { dice, paint, picture, Sculpture } from './shapes.ts';
+import { COURSES } from './courses.ts';
+import type { Course } from './courses.ts';
+import { weedAt } from './creatures.ts';
 import type { GrassColors } from './grass.ts';
-import { POND, SPOTS } from './history.ts';
-import { locate, locateCut, pointAt } from './track.ts';
 import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
 
 /** What's different about how each age looks: its colors, its trees and buildings, and what lines the track. */
@@ -19,12 +20,13 @@ export interface Look {
   edge(): Sculpture;
   /** Things dotted about, and how much room each needs. */
   props: { build(): Sculpture; count: number; room: number }[];
-  /** Big things there's one of, away from the track. */
+  /** Big things there's one of, away from the track. They're put where they look best on the first track, and moved clear of the others (`settle`). */
   sights(): THREE.Object3D;
 }
 
-/** Puts a model somewhere, turned, at a size. */
-function stand(model: THREE.Mesh, x: number, z: number, turn = 0, size = 1): THREE.Mesh {
+/** Puts a model somewhere, turned, at a size. With `room`, it's left out unless there's that much room round it. */
+function stand(model: THREE.Mesh, x: number, z: number, turn = 0, size = 1, room?: number): THREE.Mesh {
+  model.userData.room = room;
   model.position.set(x, 0, z);
   model.rotation.y = turn;
   model.scale.setScalar(size);
@@ -233,7 +235,7 @@ const today: Look = {
     ] as const) {
       const home = new THREE.Mesh(homes[kind], material);
       home.castShadow = home.receiveShadow = true;
-      if (clear(x, z, 11)) group.add(stand(home, x, z, turn));
+      group.add(stand(home, x, z, turn, 1, 11));
     }
     // A water tower to find your way by.
     group.add(stand(new Sculpture()
@@ -301,7 +303,7 @@ const west: Look = {
     ] as const) {
       const front = new THREE.Mesh(shops[kind], material);
       front.castShadow = front.receiveShadow = true;
-      if (clear(x, z, 8)) group.add(stand(front, x, z, turn));
+      group.add(stand(front, x, z, turn, 1, 8));
     }
     group.add(
       stand(mesa(60, 95).mesh(), -260, 300), stand(mesa(45, 75).mesh(), -340, 180, 0.6), stand(mesa(55, 110).mesh(), 330, 220, 1), stand(mesa(38, 70).mesh(), 340, -200, 0.3), stand(mesa(42, 85).mesh(), -330, -210, 2),
@@ -368,8 +370,50 @@ const future: Look = {
 export const LOOKS: readonly Look[] = [dinosaurs, castles, west, today, future];
 
 /** Whether something with this much room round it is well clear of the track, the shortcut and the pond. */
-const clear = (x: number, z: number, room: number) => Math.hypot(x - POND.x, z - POND.z) > POND.r + 1.5 + room
-  && Math.abs(locate(x, z).side) > HALF_WIDTH + 1.5 + room && Math.abs(locateCut(x, z).side) > CUT_HALF + 1.5 + room;
+const clear = ({ track, pond }: Course, x: number, z: number, room: number) => Math.hypot(x - pond.x, z - pond.z) > pond.r + 1.5 + room
+  && Math.abs(track.locate(x, z).side) > HALF_WIDTH + 1.5 + room && Math.abs(track.locateCut(x, z).side) > CUT_HALF + 1.5 + room;
+
+/** How far a sight can be moved to find room for it. */
+const FARTHEST_MOVE = 110;
+
+/**
+ * Finds a place for each of an age's big things. The first track is what they were laid out round,
+ * so there they only have to fit. On any other, each goes to the nearest place that's clear of the
+ * track and of the ones before it, and turns to face the track. Returns the ground they take up.
+ */
+function settle(course: Course, sights: THREE.Object3D): [x: number, z: number, room: number][] {
+  const taken: [number, number, number][] = [];
+  for (const sight of [...sights.children]) {
+    const { position: at, userData } = sight;
+    // Flying saucers and planets are out of everyone's way.
+    if (at.y !== 0 || !(sight instanceof THREE.Mesh)) continue;
+    if (course === COURSES[0]) {
+      if (userData.room && !clear(course, at.x, at.z, userData.room)) sight.removeFromParent();
+      else taken.push([at.x, at.z, 13]);
+      continue;
+    }
+    sight.geometry.computeBoundingBox();
+    const box = sight.geometry.boundingBox!;
+    const room: number = userData.room ?? Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z) * sight.scale.x;
+    let found = false;
+    for (let away = 0; away <= FARTHEST_MOVE && !found; away += 5) {
+      for (let i = 0; i < (away ? 16 : 1) && !found; i++) {
+        const [x, z] = [at.x + Math.cos((i / 8) * Math.PI) * away, at.z + Math.sin((i / 8) * Math.PI) * away];
+        if (!clear(course, x, z, room) || taken.some(([tx, tz, r]) => Math.hypot(tx - x, tz - z) < r + room * 0.8)) continue;
+        found = true;
+        if (away > 0) {
+          at.set(x, 0, z);
+          const { s } = course.track.locate(x, z);
+          const near = course.track.center(s);
+          sight.rotation.y = Math.atan2(near.x - x, near.z - z);
+        }
+        taken.push([x, z, room]);
+      }
+    }
+    if (!found) sight.removeFromParent();
+  }
+  return taken;
+}
 
 /** Low hills all round the horizon, so the land doesn't just stop. */
 function hills(color: number): THREE.Mesh {
@@ -388,18 +432,16 @@ function hills(color: number): THREE.Mesh {
 }
 
 /** Everything round the track for one age, past what lines it. */
-export function createScenery(age: number, fewer: boolean): THREE.Group {
+export function createScenery(course: Course, age: number, fewer: boolean): THREE.Group {
   const look = LOOKS[age]!;
   const group = new THREE.Group();
-  group.add(look.sights(), hills(look.land));
+  const sights = look.sights();
+  const taken = settle(course, sights);
+  group.add(sights, hills(look.land));
   const random = dice(age * 31 + 7);
   const pose = new THREE.Object3D();
-  const taken: [number, number, number][] = [];
-  // Keep off the big things.
-  for (const sight of group.children[0]!.children) if (sight.position.y === 0) taken.push([sight.position.x, sight.position.z, 13]);
-  // And the mystery weed.
-  const weed = SPOTS.find((p) => p.kind === 'weed')!;
-  const root = pointAt(weed.s, Math.sign(weed.side) * (HALF_WIDTH + 5));
+  // Keep off the mystery weed too.
+  const root = weedAt(course);
   taken.push([root.x, root.z, 7]);
   for (const prop of look.props) {
     const count = fewer ? Math.ceil(prop.count * 0.6) : prop.count;
@@ -408,7 +450,7 @@ export function createScenery(age: number, fewer: boolean): THREE.Group {
     for (let tries = 0; tries < count * 14 && placed < count; tries++) {
       const x = (random() * 2 - 1) * 260;
       const z = (random() * 2 - 1) * 230;
-      if (taken.some(([tx, tz, room]) => Math.hypot(tx - x, tz - z) < room + prop.room) || !clear(x, z, prop.room)) continue;
+      if (taken.some(([tx, tz, room]) => Math.hypot(tx - x, tz - z) < room + prop.room) || !clear(course, x, z, prop.room)) continue;
       taken.push([x, z, prop.room]);
       pose.position.set(x, 0, z);
       pose.rotation.y = random() * Math.PI * 2;

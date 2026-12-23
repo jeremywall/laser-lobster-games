@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { createCreatures } from './creatures.ts';
 import type { Grass } from './grass.ts';
-import { groundFor, inPond, KINDS, POND, SPOT_AT, SPOTS } from './history.ts';
+import type { Course, HistorySpot } from './courses.ts';
+import { groundFor, inPond, KINDS } from './history.ts';
 import type { Ground, History, Slab } from './history.ts';
-import { itemFor, PICKUPS } from './items.ts';
+import { itemFor } from './items.ts';
 import type { Kit } from './kit.ts';
 import { lawnMask } from './lawn.ts';
 import { createScenery, createSky, LOOKS } from './scenery.ts';
 import { createLabel, dice, disposeAll, paint, picture, Sculpture } from './shapes.ts';
-import { center, CUT, cutPoint, inCut, locate, pointAt, POINT_COUNT, STEP } from './track.ts';
 import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
 
 /** One age of the track, for one history: the lawn, what lines it, the pond, and whatever everyone's mowing did. */
@@ -39,18 +39,20 @@ function strip(left: Point[], right: Point[], y: number, material: THREE.Materia
 
 /** What lines the track: one piece for every bit of edge, except where there's a way through. */
 function edges(ground: Ground): THREE.InstancedMesh {
+  const { track } = ground.course;
+  const { cut } = track;
   const pieces: [Point, Point][] = [];
   const add = (a: Point, b: Point, skip: (p: Point) => boolean) => {
     if (!skip({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })) pieces.push([a, b]);
   };
   for (const side of [-1, 1]) {
     const at = (HALF_WIDTH + 0.6) * side;
-    for (let i = 0; i < POINT_COUNT; i++) {
-      add(pointAt(i * STEP, at), pointAt((i + 1) * STEP, at), (p) => (ground.open && inCut(p.x, p.z, 0.2)) || inPond(p.x, p.z, -1));
+    for (let i = 0; i < track.points; i++) {
+      add(track.pointAt(i * track.step, at), track.pointAt((i + 1) * track.step, at), (p) => (ground.open && track.inCut(p.x, p.z, 0.2)) || inPond(ground.course, p.x, p.z, -1));
     }
     if (!ground.open) continue;
-    for (let d = CUT.from - 12; d < CUT.to + 12; d += 3.5) {
-      add(cutPoint(d, (CUT_HALF + 0.6) * side), cutPoint(d + 3.5, (CUT_HALF + 0.6) * side), (p) => Math.abs(locate(p.x, p.z).side) < HALF_WIDTH + 0.6);
+    for (let d = cut.from - 12; d < cut.to + 12; d += 3.5) {
+      add(track.cutPoint(d, (CUT_HALF + 0.6) * side), track.cutPoint(d + 3.5, (CUT_HALF + 0.6) * side), (p) => Math.abs(track.locate(p.x, p.z).side) < HALF_WIDTH + 0.6);
     }
   }
   const mesh = new THREE.InstancedMesh(LOOKS[ground.age]!.edge().shape(), paint(), pieces.length);
@@ -68,8 +70,8 @@ function edges(ground: Ground): THREE.InstancedMesh {
 }
 
 /** The start and finish: a checkered line, and the ring of light everyone comes out of the storm through. */
-function startLine(): THREE.Group {
-  const line = center(0);
+function startLine({ track }: Course): THREE.Group {
+  const line = track.center(0);
   const group = new THREE.Group();
   group.position.set(line.x, 0, line.z);
   group.rotation.y = line.yaw;
@@ -99,25 +101,25 @@ function startLine(): THREE.Group {
 }
 
 /** The pond, with someone from the age having a dip in it. */
-function pond(age: number): { group: THREE.Group; friend: THREE.Object3D } {
+function water({ track, pond }: Course, age: number): { group: THREE.Group; friend: THREE.Object3D } {
   const group = new THREE.Group();
-  group.position.set(POND.x, 0, POND.z);
+  group.position.set(pond.x, 0, pond.z);
   const disc = (radius: number, y: number, color: number) => {
     const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 36).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color }));
     mesh.position.y = y;
     mesh.receiveShadow = true;
     group.add(mesh);
   };
-  disc(POND.r + 0.7, 0.07, 0xd9c48c);
-  disc(POND.r - 0.1, 0.1, 0x2a7fb8);
-  disc(POND.r - 1.6, 0.13, 0x3b9ad1);
+  disc(pond.r + 0.7, 0.07, 0xd9c48c);
+  disc(pond.r - 0.1, 0.1, 0x2a7fb8);
+  disc(pond.r - 1.6, 0.13, 0x3b9ad1);
   const around = new Sculpture();
   const random = dice(9);
   // Reeds and lily pads, on the side away from the track.
-  const away = Math.atan2(POND.x - center(POND.s).x, POND.z - center(POND.s).z);
+  const away = Math.atan2(pond.x - track.center(pond.s).x, pond.z - track.center(pond.s).z);
   for (let i = 0; i < 26; i++) {
     const a = away + (random() - 0.5) * 2.6;
-    const [x, z] = [Math.sin(a) * (POND.r - 0.4), Math.cos(a) * (POND.r - 0.4)];
+    const [x, z] = [Math.sin(a) * (pond.r - 0.4), Math.cos(a) * (pond.r - 0.4)];
     around.tube(0x4f8a3c, [x, 1.1, z], [0.09, 2.2 + random(), 0.09], { sides: 4, turn: [random() * 0.3, 0, random() * 0.3] });
     if (i % 3 === 0) around.ball(0x7a4a24, [x, 2.4, z], [0.16, 0.5, 0.16]);
   }
@@ -151,11 +153,16 @@ function pond(age: number): { group: THREE.Group; friend: THREE.Object3D } {
   return { group, friend: mesh };
 }
 
-const PETALS: Record<string, readonly [number, number]> = { 'the daisies': [0xffffff, 0xfff2a8], 'the roses': [0xe8344e, 0xff7f95], 'the tulips': [0xffa52e, 0xb45cff], 'the bluebonnets': [0x4f6fe8, 0x8fb0ff], 'the petunias': [0xff5fa8, 0xc04fe0] };
+const PETALS: Record<string, readonly [number, number]> = {
+  'the daisies': [0xffffff, 0xfff2a8], 'the roses': [0xe8344e, 0xff7f95], 'the tulips': [0xffa52e, 0xb45cff], 'the bluebonnets': [0x4f6fe8, 0x8fb0ff], 'the petunias': [0xff5fa8, 0xc04fe0],
+  'the buttercups': [0xffd829, 0xffef8a], 'the lilies': [0xffffff, 0xffb8d8], 'the poppies': [0xff5a2e, 0xe8344e], 'the marigolds': [0xff9a1f, 0xffc62e],
+};
+
+/** Dots of color on some of the hedges. */
+const BERRIES: Record<string, number> = { 'the holly hedge': 0xe8242e, 'the royal hedge': 0xf5c542, 'the lilac hedge': 0xc9a0ff, 'the palm hedge': 0xffb13d };
 
 /** Something that can still be mowed. */
-function young(i: number): THREE.Object3D {
-  const spot = SPOTS[i]!;
+function young(spot: HistorySpot, i: number): THREE.Object3D {
   const s = new Sculpture();
   const random = dice(i * 17 + 3);
   if (spot.kind === 'sapling') {
@@ -181,23 +188,27 @@ function young(i: number): THREE.Object3D {
       const a = (i / 5) * Math.PI * 2;
       s.ball(i % 2 ? 0x66b84a : 0x7ccf5a, [Math.cos(a) * 0.7, 0.35, Math.sin(a) * 0.7], [0.75, 0.1, 0.3], [0, -a, 0.4]);
     }
-  } else if (spot.name === 'the cactus hedge') {
+  } else if (spot.age === 2) {
     for (let x = -spot.wide + 0.6; x < spot.wide; x += 1.05) {
       const tall = 1.5 + random() * 0.9;
       s.tube(random() < 0.5 ? 0x4f8f4a : 0x63a85c, [x, tall / 2, (random() - 0.5) * 0.6], [0.5, tall, 0.5], { top: 0.9, sides: 7 }).ball(0x63a85c, [x, tall, 0], [0.45, 0.35, 0.45]);
       if (random() < 0.5) s.ball(0xff7fb0, [x, tall + 0.35, 0], [0.22, 0.16, 0.22]);
     }
   } else {
+    // Palm fronds, holly berries, lilac... or just a hedge.
+    const berries = BERRIES[spot.name];
     for (let x = -spot.wide + 0.6; x < spot.wide; x += 1.15) {
       const green = [0x2f7d3a, 0x3c9147, 0x276e33][Math.floor(random() * 3)]!;
       s.lump(green, [x, 0.75 + random() * 0.2, (random() - 0.5) * 0.5], [0.95, 0.95 + random() * 0.25, 0.95], [random(), random(), 0]);
+      if (berries) for (let n = 0; n < 3; n++) s.ball(berries, [x + (random() - 0.5) * 0.9, 1 + random() * 0.8, (random() < 0.5 ? -1 : 1) * (0.7 + random() * 0.2)], [0.16, 0.16, 0.16]);
     }
   }
   return s.mesh();
 }
 
 /** The tree the sapling grew into, right across the way in, and its roots across the way out. */
-function giantTree(): THREE.Object3D {
+function giantTree({ track }: Course): THREE.Object3D {
+  const { cut } = track;
   const group = new THREE.Group();
   const bark = [0x6b4a30, 0x7d5839];
   const tree = new Sculpture()
@@ -210,23 +221,23 @@ function giantTree(): THREE.Object3D {
   // A face in the bark, looking pleased with itself.
   tree.box(0x3a2718, [-1.3, 6.5, 4.1], [0.7, 1.3, 0.5]).box(0x3a2718, [1.3, 6.5, 4.1], [0.7, 1.3, 0.5]).ring(0x3a2718, [0, 4.6, 4.1], 1.1, 0.22, [0, 0, 0]);
   const trunk = tree.mesh();
-  const mouth = cutPoint(CUT.from + 3.5);
+  const mouth = track.cutPoint(cut.from + 3.5);
   trunk.position.set(mouth.x, 0, mouth.z);
   trunk.rotation.y = mouth.yaw + Math.PI;
   group.add(trunk);
   // Bushes fill the rest, all the way to the other end.
   const wild = new Sculpture();
   const random = dice(40);
-  for (let d = CUT.from + 9; d < CUT.to - 1; d += 2.6) {
-    const p = cutPoint(d, (random() * 2 - 1) * (CUT_HALF - 2));
+  for (let d = cut.from + 9; d < cut.to - 1; d += 2.6) {
+    const p = track.cutPoint(d, (random() * 2 - 1) * (CUT_HALF - 2));
     wild.lump([0x2f7d3a, 0x3c9147, 0x4aa251][Math.floor(random() * 3)]!, [p.x, 0.9, p.z], [2.4 + random(), 1.7 + random(), 2.4 + random()], [0, random() * 3, 0]);
   }
   group.add(wild.mesh());
   return group;
 }
 
-/** The wall a hedge grew into. */
-function wall(slab: Slab, age: number): THREE.Object3D {
+/** The wall a hedge grew into. `side` is the side of the track it's on: 1 is right, -1 left. */
+function wall(slab: Slab, side: number, age: number): THREE.Object3D {
   const s = new Sculpture();
   const random = dice(slab.spot + 60);
   // Stone, adobe, brick, and whatever they build walls out of in the far future.
@@ -246,7 +257,7 @@ function wall(slab: Slab, age: number): THREE.Object3D {
   }
   for (let x = -slab.wide; x <= slab.wide; x += 1.7) s.lump(random() < 0.5 ? 0x2f7d3a : 0x3c9147, [x, tall + 0.4, 0], [1.3, 0.9, 1.7]);
   // A striped post at the end you go round.
-  const end = -Math.sign(SPOTS[slab.spot]!.side) * slab.wide;
+  const end = -side * slab.wide;
   // Right of the way everyone's going is -x here.
   for (let y = 0; y < 4; y++) s.box(y % 2 ? 0xffffff : 0xe8343f, [-end, y * 1.6 + 0.8, 0], [0.7, 1.6, slab.long * 2 + 0.5]);
   return s.mesh();
@@ -266,8 +277,9 @@ export interface World {
   dispose(): void;
 }
 
-export function createWorld(age: number, history: History, grass: Grass, kit: Kit, shadowSize: number, fewer: boolean): World {
-  const ground = groundFor(age, history);
+export function createWorld(course: Course, age: number, history: History, grass: Grass, kit: Kit, shadowSize: number, fewer: boolean): World {
+  const ground = groundFor(course, age, history);
+  const { track, pickups: rows } = course;
   const look = LOOKS[age]!;
   const root = new THREE.Group();
   const mask = lawnMask(ground);
@@ -284,16 +296,16 @@ export function createWorld(age: number, history: History, grass: Grass, kit: Ki
 
   // The lawns belong to the grass, which outlives this age, so they're only borrowed.
   const lawns: THREE.Mesh[] = [];
-  const all = Array.from({ length: POINT_COUNT + 1 }, (_, i) => i * STEP);
-  lawns.push(strip(all.map((s) => pointAt(s, -HALF_WIDTH)), all.map((s) => pointAt(s, HALF_WIDTH)), 0.02, grass.ground));
+  const all = Array.from({ length: track.points + 1 }, (_, i) => i * track.step);
+  lawns.push(strip(all.map((s) => track.pointAt(s, -HALF_WIDTH)), all.map((s) => track.pointAt(s, HALF_WIDTH)), 0.02, grass.ground));
   if (ground.open) {
     const cut: number[] = [];
-    for (let d = CUT.from - 14; d <= CUT.to + 14; d += 3) cut.push(d);
-    lawns.push(strip(cut.map((d) => cutPoint(d, -CUT_HALF)), cut.map((d) => cutPoint(d, CUT_HALF)), 0, grass.ground));
+    for (let d = track.cut.from - 14; d <= track.cut.to + 14; d += 3) cut.push(d);
+    lawns.push(strip(cut.map((d) => track.cutPoint(d, -CUT_HALF)), cut.map((d) => track.cutPoint(d, CUT_HALF)), 0, grass.ground));
   }
-  root.add(...lawns, edges(ground), createScenery(age, fewer), startLine());
-  const water = pond(age);
-  root.add(water.group);
+  root.add(...lawns, edges(ground), createScenery(course, age, fewer), startLine(course));
+  const pond = water(course, age);
+  root.add(pond.group);
 
   const arrows = picture(64, 64, (g) => {
     g.fillStyle = '#ff8a1f';
@@ -326,29 +338,29 @@ export function createWorld(age: number, history: History, grass: Grass, kit: Ki
     root.add(flowers);
   }
   for (const slab of ground.walls) {
-    const mesh = wall(slab, age);
+    const mesh = wall(slab, Math.sign(course.spots[slab.spot]!.side), age);
     mesh.position.set(slab.x, 0, slab.z);
     mesh.rotation.y = slab.yaw;
     root.add(mesh);
   }
-  if (!ground.open) root.add(giantTree());
+  if (!ground.open) root.add(giantTree(course));
   const creatures = createCreatures(ground);
   root.add(creatures.group);
 
   // Pick-ups: this age's item, turning over a ring of light. The kit owns the shape, so it outlives this age too.
-  const items = new THREE.InstancedMesh(kit.shape(itemFor(age)), kit.material, PICKUPS.length);
-  const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1.5, 0.13, 6, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xb48cff }), PICKUPS.length);
+  const items = new THREE.InstancedMesh(kit.shape(itemFor(age)), kit.material, rows.length);
+  const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1.5, 0.13, 6, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xb48cff }), rows.length);
   for (const mesh of [items, rings]) mesh.frustumCulled = false;
   items.castShadow = true;
   root.add(items, rings);
   const pose = new THREE.Object3D();
-  const sizes = PICKUPS.map(() => 1);
+  const sizes = rows.map(() => 1);
 
   /** What can be mowed in this age, each with an icon showing what it becomes if it isn't. */
-  const spots = SPOTS.flatMap((spot, i) => {
+  const spots = course.spots.flatMap((spot, i) => {
     if (spot.age !== age) return [];
-    const at = SPOT_AT[i]!;
-    const model = young(i);
+    const at = course.spotAt[i]!;
+    const model = young(spot, i);
     model.position.set(at.x, 0, at.z);
     model.rotation.y = at.yaw;
     const kind = KINDS[spot.kind];
@@ -385,7 +397,7 @@ export function createWorld(age: number, history: History, grass: Grass, kit: Ki
     },
     update(time, camera, clock, pickups, eyes) {
       creatures.update(clock, time, eyes);
-      PICKUPS.forEach((at, i) => {
+      rows.forEach((at, i) => {
         // Gone at once when taken, and back with a little pop.
         sizes[i] = pickups[i] === '0' ? 0 : sizes[i]! + (1 - sizes[i]!) * 0.15;
         pose.position.set(at.x, 1.9 + Math.sin(time * 2.2 + i) * 0.2, at.z);
@@ -399,8 +411,8 @@ export function createWorld(age: number, history: History, grass: Grass, kit: Ki
       });
       items.instanceMatrix.needsUpdate = rings.instanceMatrix.needsUpdate = true;
       arrows.offset.y = (-time * 1.6) % 1;
-      water.friend.position.set(Math.sin(time * 0.35) * 3, 0.1 + Math.sin(time * 1.7) * 0.15, Math.cos(time * 0.35) * 3);
-      water.friend.rotation.y = time * 0.35 + Math.PI / 2;
+      pond.friend.position.set(Math.sin(time * 0.35) * 3, 0.1 + Math.sin(time * 1.7) * 0.15, Math.cos(time * 0.35) * 3);
+      pond.friend.rotation.y = time * 0.35 + Math.PI / 2;
       for (const { icon } of spots) {
         const away = icon.position.distanceTo(camera);
         const size = Math.max(2, Math.min(7, away * 0.052));

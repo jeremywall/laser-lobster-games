@@ -1,5 +1,7 @@
+import { AWARDS } from './awards.ts';
+import type { Award } from './awards.ts';
 import type { Course } from './courses.ts';
-import { changes } from './history.ts';
+import { AGES, changes, iconFor, KINDS, LAST_AGE } from './history.ts';
 import type { History } from './history.ts';
 import type { Harm } from './items.ts';
 import type { MowerView, Result, State } from './shared.ts';
@@ -15,6 +17,38 @@ export function changeLines(course: Course, age: number, history: History, nameO
     const { name, age: from } = course.spots[spot]!;
     if (from < age) return { icon, who: `Nobody ever mowed ${name}`, text };
     return { icon, who: `${by ? nameOf(by) : 'Nobody'} mowed ${name}`, text };
+  });
+}
+
+export interface Chapter {
+  icon: string;
+  title: string;
+  lines: { icon: string; spot: string; who: string; text: string }[];
+}
+
+/** The history book: what happened to every spot, age by age, and whose fault it was. */
+export function historyBook(course: Course, history: History, nameOf: (id: string) => string): Chapter[] {
+  return AGES.slice(0, LAST_AGE).map(({ icon, name }, age) => ({
+    icon,
+    title: name,
+    lines: course.spots.flatMap((spot, i) => {
+      if (spot.age !== age) return [];
+      const by = history[i];
+      const { mowed, left } = KINDS[spot.kind];
+      const what = by ? mowed : left;
+      return [{
+        icon: iconFor(course, i, LAST_AGE, history) ?? what.icon, spot: spot.name[0]!.toUpperCase() + spot.name.slice(1),
+        who: by ? nameOf(by) : 'Nobody', text: `mowed ${spot.kind === 'flowers' ? 'them' : 'it'}, ${what.tale}`,
+      }];
+    }),
+  }));
+}
+
+/** The awards, as "🏆 Best Kept Lawn", who got it, and what for. */
+export function awardLines(awards: readonly Award[], nameOf: (id: string) => string): { icon: string; name: string; who: string; why: string }[] {
+  return awards.map(({ kind, ids, n }) => {
+    const { icon, name, why } = AWARDS[kind];
+    return { icon, name, who: ids.map(nameOf).join(' and '), why: why(n) };
   });
 }
 

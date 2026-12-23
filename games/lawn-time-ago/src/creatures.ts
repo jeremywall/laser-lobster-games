@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { SPOTS } from './history.ts';
+import type { Course } from './courses.ts';
 import type { Ground } from './history.ts';
 import { dice, paint, Sculpture } from './shapes.ts';
-import { pointAt } from './track.ts';
+import type { Spotted } from './track.ts';
 import { HALF_WIDTH, VINE_REACH } from './tuning.ts';
-import { animals, NEST, partyFor, vines, WEED } from './wild.ts';
+import { animals, partyFor, vines } from './wild.ts';
 
 /** How the wanderers and the mystery weed look. Where they are is in wild.ts. */
 
@@ -120,10 +120,14 @@ function vine(): Sculpture {
 }
 
 /** Where the plant stands, just off the track beside where it was left. */
-const WEED_AT = pointAt(SPOTS[WEED]!.s, Math.sign(SPOTS[WEED]!.side) * (HALF_WIDTH + 5));
+export function weedAt({ track, spots, weed }: Course): Spotted {
+  return track.pointAt(spots[weed]!.s, Math.sign(spots[weed]!.side) * (HALF_WIDTH + 5));
+}
 
 /** Whatever's alive in this age. */
 export function createCreatures(ground: Ground) {
+  const { track, spots, nest } = ground.course;
+  const stem = weedAt(ground.course);
   const group = new THREE.Group();
   const party: THREE.Mesh[] = [];
   if (ground.nest > 0) {
@@ -136,7 +140,7 @@ export function createCreatures(ground: Ground) {
   let arms: THREE.InstancedMesh | null = null;
   if (ground.weed > 0) {
     weed = plant(ground.weed).mesh();
-    weed.position.set(WEED_AT.x, 0, WEED_AT.z);
+    weed.position.set(stem.x, 0, stem.z);
     group.add(weed);
     const count = vines(ground, 0).length;
     if (count > 0) {
@@ -152,7 +156,7 @@ export function createCreatures(ground: Ground) {
     /** `clock` is the seconds since the age began, as near as we can tell, and `eyes` is where to look. */
     update(clock: number, time: number, eyes: { x: number; z: number }) {
       animals(ground, clock).forEach((a, i) => {
-        const at = pointAt(SPOTS[NEST]!.s + a.along, a.side);
+        const at = track.pointAt(spots[nest]!.s + a.along, a.side);
         const mesh = party[i]!;
         // Walking: a hop for chickens, and a sway for the rest.
         mesh.position.set(at.x, Math.abs(Math.sin(time * 6 + i * 1.3)) * (ground.nest > 2 && i > 0 ? 0.45 : 0.12), at.z);
@@ -161,7 +165,7 @@ export function createCreatures(ground: Ground) {
         mesh.rotation.z = Math.sin(time * 5 + i) * 0.05;
       });
       if (weed) {
-        weed.rotation.y = Math.atan2(eyes.x - WEED_AT.x, eyes.z - WEED_AT.z);
+        weed.rotation.y = Math.atan2(eyes.x - stem.x, eyes.z - stem.z);
         weed.rotation.z = Math.sin(time * 1.3) * 0.08;
         weed.scale.setScalar(size * (1 + Math.sin(time * 2.1) * 0.03));
       }

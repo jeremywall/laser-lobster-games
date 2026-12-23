@@ -14,7 +14,9 @@
 .lt-place small { font-size: 0.42em; opacity: 0.9; }
 .lt-age, .lt-grass { padding: 2px 11px; border-radius: 99px; background: #1c2b1acc; font-size: clamp(0.8rem, 2.6vmin, 1.05rem); white-space: nowrap; }
 .lt-grass { font: 400 clamp(1rem, 3.4vmin, 1.4rem)/1.35 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; color: #c6ff7d; }
-.lt-map { position: absolute; right: 10px; top: 10px; width: clamp(104px, 24vmin, 170px); height: auto; border-radius: 14px; background: #1c2b1a77; }
+.lt-mapbox { position: absolute; right: 10px; top: 10px; width: clamp(104px, 24vmin, 170px); text-align: center; }
+.lt-map { display: block; width: 100%; height: auto; border-radius: 14px; background: #1c2b1a77; }
+.lt-track { margin-top: 2px; font-size: clamp(0.72rem, 2.2vmin, 0.95rem); line-height: 1.2; text-shadow: var(--shade); }
 
 .lt-banner {
   position: absolute; inset: 24% 0 auto; padding: 0 20px; text-align: center; overflow-wrap: anywhere;
@@ -81,10 +83,50 @@
 .lt-news li > span:first-child { font-size: 1.7em; }
 .lt-news b { display: block; color: #ffe066; }
 
-.lt-board {
-  position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: min(520px, calc(100% - 20px)); max-height: calc(100% - 16px); overflow: auto; padding: 14px 16px 16px;
-  border-radius: 22px; background: #1c2b1af2; border: 3px solid #c6ff7d; text-align: center; pointer-events: auto;
+.lt-end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; }
+.lt-end > div { min-height: 0; overflow: auto; border-radius: 22px; }
+.lt-board { width: min(520px, 100%); padding: 14px 16px 16px; background: #1c2b1af2; border: 3px solid #c6ff7d; text-align: center; }
+/* One page at a time, unless there's room for both. */
+.lt-end:not(.is-roomy):not(.is-book) .lt-book, .lt-end:not(.is-roomy).is-book .lt-board, .lt-end.is-roomy .lt-flip { display: none; }
+.lt-end.is-roomy { flex-direction: row; gap: 14px; }
+.lt-end.is-roomy > div { max-height: 100%; }
+.lt-end.is-roomy .lt-board { flex: 0 1 460px; }
+.lt-end.is-roomy .lt-book { flex: 0 1 780px; }
+.lt-flip { flex: none; padding: 6px 18px; border: 3px solid #fff; border-radius: 99px; background: #6a3fd0; color: #fff; font: 400 1.05rem/1.2 'Lilita One', sans-serif; }
+.lt-board ul { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; text-align: left; font-size: clamp(0.78rem, 2.4vmin, 0.95rem); line-height: 1.2; }
+.lt-board li { display: flex; align-items: center; gap: 7px; padding: 4px 8px; border-radius: 10px; background: #ffe0661f; }
+.lt-board li > span:first-child { font-size: 1.5em; }
+.lt-board li > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.lt-board li b { display: block; color: #ffe066; }
+.lt-board small { opacity: 0.85; }
+
+/* An old book, open in the middle. */
+.lt-book {
+  width: min(820px, 100%); padding: 12px 22px 16px; border: 5px solid #7a4a24; color: #3d2a17; animation: lt-open 0.35s ease-out;
+  background: linear-gradient(90deg, #0000 47%, #8a5f3c38 50%, #0000 53%), #f7ecd0;
 }
+@keyframes lt-open { from { transform: scaleX(0.3); opacity: 0; } }
+.lt-book h2 { margin: 0 0 6px; text-align: center; font: 400 clamp(1.3rem, 5vmin, 2.1rem)/1.1 'Lilita One', sans-serif; }
+.lt-book > div { columns: 2; column-gap: 44px; }
+.lt-book section { break-inside: avoid; }
+.lt-book h3 { margin: 0; padding-top: 5px; font: 400 clamp(0.95rem, 3vmin, 1.2rem)/1.2 'Lilita One', sans-serif; color: #7a3b2a; }
+.lt-book ul { margin: 0; padding: 0; list-style: none; }
+.lt-book li { display: flex; gap: 8px; padding: 3px 0; border-bottom: 1px dotted #8a5f3c80; font-size: clamp(0.78rem, 2.5vmin, 0.98rem); line-height: 1.22; }
+.lt-book li > span:first-child { font-size: 1.3em; line-height: 1; }
+.lt-book i { font-style: normal; font-weight: 800; color: #b3282d; }
+
+/* Picking a mower and a dad. */
+.lt-pick { position: absolute; left: 50%; bottom: 12px; translate: -50%; width: min(680px, calc(100% - 20px)); display: grid; gap: 7px; padding: 10px 12px 12px; border-radius: 20px; background: #1c2b1ae6; border: 3px solid #c6ff7d; }
+.lt-pick-title { text-align: center; font: 400 clamp(1.05rem, 4vmin, 1.6rem)/1.15 'Lilita One', sans-serif; }
+.lt-pick-row { display: grid; grid-template-columns: 5.6em repeat(4, minmax(0, 1fr)); gap: 6px; align-items: stretch; }
+.lt-pick-head { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; font-weight: 800; color: #c6ff7d; font-size: 0.95rem; line-height: 1.1; }
+.lt-pick-head .lt-key { position: static; text-align: center; }
+.lt-choice {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 4px 3px; border: 3px solid #ffffff40; border-radius: 13px; background: #ffffff1a; color: #fff;
+  font: 800 0.84rem/1.08 inherit; font-family: inherit; touch-action: manipulation; cursor: pointer;
+}
+.lt-choice span { font-size: 1.6rem; line-height: 1.15; }
+.lt-choice.is-on { border-color: #ffe066; background: #6a3fd0; }
 .lt-board p { margin: 8px 0 0; font-size: clamp(0.85rem, 2.6vmin, 1rem); }
 .lt-board h2 { margin: 0 0 8px; font: 400 clamp(1.5rem, 6.4vmin, 2.8rem)/1.05 'Lilita One', sans-serif; }
 .lt-board table { width: 100%; border-spacing: 0 4px; border-collapse: separate; font-size: clamp(0.85rem, 2.8vmin, 1.05rem); }
@@ -96,6 +138,10 @@
 .lt-board tr.is-me td { background: #ffffff38; }
 
 @media (max-width: 760px) {
+  .lt-pick-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lt-pick-head { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; align-items: center; }
+  .lt-book { padding: 10px 14px 12px; background: #f7ecd0; }
+  .lt-book > div { columns: 1; }
   .lt:not([data-using='touch']) .lt-help { bottom: 108px; max-width: calc(100% - 24px); }
 }
 @media (max-height: 420px) {
@@ -105,11 +151,26 @@
   .lt-news { padding: 8px 14px 10px; width: min(820px, calc(100% - 24px)); }
   .lt-news ul { grid-template-columns: 1fr 1fr; }
   .lt-news li { padding: 2px 12px 2px 8px; }
-  .lt-board { padding: 8px 12px; }
+  .lt-board { width: min(760px, 100%); padding: 6px 12px; }
+  .lt-board h2 { margin-bottom: 2px; }
+  .lt-board ul { grid-template-columns: repeat(3, 1fr); margin-top: 3px; }
+  .lt-board li { padding: 1px 7px; }
+  .lt-book { width: 100%; padding: 4px 14px 6px; }
+  .lt-book > div { columns: 2; column-gap: 28px; }
+  .lt-book h2 { margin-bottom: 0; }
+  .lt-book h3 { padding-top: 1px; }
+  .lt-book li { padding: 1px 0; line-height: 1.12; }
+  .lt-end { gap: 4px; padding: 4px; }
+  .lt-flip { padding: 2px 14px; font-size: 0.9rem; border-width: 2px; }
+  .lt-pick { bottom: 6px; padding: 5px 10px 7px; gap: 4px; }
+  .lt-pick-row { grid-template-columns: 5.6em repeat(4, minmax(0, 1fr)); }
+  .lt-pick-head { grid-column: auto; flex-direction: column; align-items: flex-start; }
+  .lt-choice { flex-direction: row; gap: 5px; padding: 3px; }
+  .lt-choice span { font-size: 1.25rem; }
   .lt-board table { border-spacing: 0 2px; }
   .lt-board td { padding: 1px 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lt-storm.is-on .lt-swirl { animation: none; }
-  .lt-toast { animation: none; }
+  .lt-toast, .lt-book { animation: none; }
 }

@@ -47,6 +47,11 @@ export function createSounds(audio: GameAudio) {
       noise(1600, 200, 0.4, 0.35);
       tune([392, 587, 784], 0.07, 0.22);
     },
+    pick() {
+      noise(1200, 500, 0.08, 0.25);
+      tone({ wave: 'triangle', from: 520, to: 780, lasts: 0.12, volume: 0.22 });
+    },
+    page: () => noise(900, 4200, 0.28, 0.3),
     grab: () => tune([784, 1175], 0.06, 0.2),
     spray() {
       noise(900, 3600, 0.7, 0.42);

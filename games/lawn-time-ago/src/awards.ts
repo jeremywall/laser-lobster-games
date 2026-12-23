@@ -6,7 +6,7 @@ export const AWARDS = {
   menace: { icon: '😈', name: 'Neighborhood Menace', why: (n: number) => `got people ${times(n)}` },
   magnet: { icon: '🎯', name: 'Trouble Magnet', why: (n: number) => `was hit ${times(n)}` },
   pond: { icon: '🦆', name: 'Pond Inspector', why: (n: number) => `fell in ${times(n)}` },
-  socks: { icon: '🧦', name: 'Cleanest Socks', why: () => 'not a bump, a hit or a splash' },
+  socks: { icon: '🧦', name: 'Cleanest Socks', why: (n: number) => (n === 0 ? 'not a scratch' : `only ${n} ${n === 1 ? 'knock' : 'knocks'}`) },
 } as const;
 export type AwardKind = keyof typeof AWARDS;
 
@@ -30,15 +30,19 @@ export interface Deeds {
 const MOST_SHARING = 2;
 
 export function awardsFor(deeds: readonly Deeds[]): Award[] {
-  const most = (kind: AwardKind, score: (d: Deeds) => number): Award[] => {
-    const n = Math.max(0, ...deeds.map(score));
-    const ids = deeds.filter((d) => score(d) === n).map((d) => d.id);
-    return n > 0 && ids.length <= MOST_SHARING ? [{ kind, ids, n }] : [];
+  const give = (kind: AwardKind, n: number, to: Deeds[]): Award[] => (to.length > 0 && to.length <= MOST_SHARING ? [{ kind, n, ids: to.map((d) => d.id) }] : []);
+  const most = (kind: AwardKind, score: (d: Deeds) => number) => {
+    const n = Math.max(...deeds.map(score));
+    return n > 0 ? give(kind, n, deeds.filter((d) => score(d) === n)) : [];
   };
+  // The least trouble, out of everyone who really raced.
+  const raced = deeds.filter((d) => d.cut > 0);
+  const knocks = (d: Deeds) => d.hits + d.splashes + d.bumps;
+  const fewest = Math.min(...raced.map(knocks));
   return [
     ...most('lawn', (d) => d.cut), ...most('history', (d) => d.mowed), ...most('menace', (d) => d.got),
     ...most('magnet', (d) => d.hits), ...most('pond', (d) => d.splashes),
-    // Anyone who raced and nothing happened to.
-    ...most('socks', (d) => (d.cut > 0 && d.hits + d.splashes + d.bumps === 0 ? 1 : 0)),
+    // On your own there's nobody to be cleaner than.
+    ...(raced.length > 1 ? give('socks', fewest, raced.filter((d) => knocks(d) === fewest)) : []),
   ];
 }

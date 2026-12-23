@@ -12,7 +12,7 @@ const given = (list: Deeds[]) => Object.fromEntries(awardsFor(list).map((a) => [
 test('each award goes to whoever did the most of it', () => {
   assert.deepEqual(given([
     deeds('a', { cut: 900 }), deeds('b', { mowed: 4 }), deeds('c', { got: 3 }), deeds('d', { hits: 6 }), deeds('e', { splashes: 2 }), deeds('f', { hits: 0, bumps: 0 }),
-  ]), { lawn: ['a', 900], history: ['b', 4], menace: ['c', 3], magnet: ['d', 6], pond: ['e', 2], socks: ['f', 1] });
+  ]), { lawn: ['a', 900], history: ['b', 4], menace: ['c', 3], magnet: ['d', 6], pond: ['e', 2], socks: ['f', 0] });
 });
 
 test('two can share one, but if nobody stands out, or nobody did it, there isn’t one', () => {
@@ -21,13 +21,15 @@ test('two can share one, but if nobody stands out, or nobody did it, there isn�
   assert.equal(shared.pond, undefined);
   assert.equal(shared.magnet, undefined, 'everyone was hit once');
   assert.deepEqual(awardsFor([]), []);
-  assert.equal(given([deeds('a', { cut: 0, hits: 0, bumps: 0 })]).socks, undefined, 'sitting still doesn’t count');
+  assert.deepEqual(given([deeds('a', { cut: 0, hits: 0, bumps: 0 }), deeds('b'), deeds('c', { hits: 3 })]).socks, ['b', 2], 'sitting still doesn’t count');
+  assert.equal(given([deeds('a')]).socks, undefined, 'nobody to be cleaner than');
 });
 
 test('every award says what it’s for', () => {
   for (const { icon, name, why } of Object.values(AWARDS)) for (const n of [1, 2, 7]) assert.ok(icon && name && why(n));
   assert.equal(AWARDS.pond.why(1), 'fell in once');
   assert.equal(AWARDS.history.why(1), 'mowed 1 spot');
+  assert.equal(AWARDS.socks.why(0), 'not a scratch');
 });
 
 test('a race counts what everyone got up to, and starts again for the next', () => {
