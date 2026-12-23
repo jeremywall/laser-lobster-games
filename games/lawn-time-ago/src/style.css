@@ -200,3 +200,7 @@
   .lt-storm.is-on .lt-swirl { animation: none; }
   .lt-toast, .lt-book { animation: none; }
 }
+/* Under the map and the corner, on a phone held upright. */
+@media (max-width: 560px) and (min-height: 500px) {
+  .lt-toast { top: 146px; width: max-content; }
+}
