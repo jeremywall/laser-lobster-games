@@ -40,7 +40,7 @@
   font-size: clamp(0.9rem, 3vmin, 1.2rem); text-align: center; animation: pp-pop 0.25s ease-out;
 }
 @keyframes pp-pop { from { transform: scale(0.6); opacity: 0; } }
-.pp-warning { position: absolute; bottom: 58px; left: 50%; translate: -50%; width: max-content; padding: 4px 16px; border-radius: 99px; background: #d8432ee6; font: 400 clamp(1.1rem, 4vmin, 1.6rem)/1.2 'Lilita One', sans-serif; }
+.pp-warning { position: absolute; bottom: 94px; left: 50%; translate: -50%; width: max-content; padding: 4px 16px; border-radius: 99px; background: #d8432ee6; font: 400 clamp(1.1rem, 4vmin, 1.6rem)/1.2 'Lilita One', sans-serif; }
 .pp-warning.is-calm { background: #0c1330cc; }
 .pp-help {
   position: absolute; bottom: 60px; left: 50%; translate: -50%; width: max-content; max-width: min(600px, calc(100% - 40px)); padding: 9px 20px; border-radius: 16px;
@@ -65,7 +65,26 @@
 /* No use while you're picking, or while the scores are up. */
 .pp.is-picking .pp-knob, .pp:has(.pp-board:not([hidden])) .pp-knob { display: none; }
 
-.pp-toggles { position: absolute; right: 12px; bottom: 14px; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+/* What you're holding, and the button that throws it. */
+.pp-throw {
+  position: absolute; right: 12px; bottom: 14px; width: 104px; height: 104px; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 4px; border-radius: 50%;
+  border: 3px solid #ffffff50; background: #0c1330a6; color: #c7cfe6; cursor: pointer; touch-action: none; font-family: inherit; font-weight: 800; font-size: 0.82rem; line-height: 1.1;
+}
+.pp-throw.is-on { border: 4px solid var(--gold); background: #3158b8; color: #fff; }
+.pp-throw-picture { font-size: 2.3rem; line-height: 1; }
+.pp-throw-picture:empty { display: none; }
+/* Crumpled, soggy or nose-heavy. */
+.pp-chips { position: absolute; bottom: 58px; left: 50%; translate: -50%; display: flex; gap: 6px; width: max-content; }
+.pp-chips span { padding: 3px 11px; border-radius: 99px; background: #7a4a1ee6; font-size: clamp(0.78rem, 2.5vmin, 1rem); white-space: nowrap; }
+/* Covers part of the view, but never all of it. */
+.pp-sticky {
+  position: absolute; left: var(--x, 50%); top: var(--y, 40%); width: min(46vmin, 46%); aspect-ratio: 1; margin: calc(min(46vmin, 46%) / -2) 0 0 calc(min(46vmin, 46%) / -2); rotate: var(--turn, 6deg);
+  background: linear-gradient(#e9c62f 0 14%, #ffe14d 14%); border-radius: 2px 2px 26px 2px; box-shadow: 0 10px 26px #0009; animation: pp-stick 0.16s ease-out;
+}
+.pp-sticky::after { content: 'gone home!\A back at 9'; white-space: pre; position: absolute; inset: 14% 0 0; display: grid; place-items: center; text-align: center; color: #5a4300; font: 700 clamp(1.1rem, 6.4vmin, 3rem)/1.25 'Patrick Hand', 'Nunito Variable', sans-serif; }
+@keyframes pp-stick { from { transform: scale(1.7); opacity: 0; } }
+
+.pp-toggles { position: absolute; right: 12px; bottom: 128px; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .pp-toggle {
   display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 13px; border-radius: 14px; border: 3px solid #ffffff70; background: #0c1330cc; color: #fff; cursor: pointer; touch-action: none;
   font-family: inherit; font-weight: 800; font-size: 0.98rem; line-height: 1.1;
@@ -111,7 +130,8 @@
 /* Not enough room between the corner and the list: under them instead. */
 @media (max-width: 760px) {
   .pp-way { top: auto; bottom: 66px; width: calc(100% - 270px); }
-  .pp-warning { bottom: 88px; }
+  .pp-chips { bottom: 90px; }
+  .pp-warning { bottom: 124px; }
   .pp-help { bottom: 130px; }
 }
 @media (max-width: 640px) {
@@ -131,7 +151,12 @@
   .pp-banner { top: 35%; }
   .pp-way { bottom: 132px; width: calc(100% - 70px); }
   .pp-gauge { left: 12px; translate: 0; width: calc(100% - 190px); }
-  .pp-warning { bottom: 156px; }
+  .pp-throw { width: 96px; height: 96px; }
+  /* Over the gauge, on the other side from the Throw button. */
+  .pp-toggles { right: auto; left: 12px; bottom: 60px; flex-direction: row; }
+  .pp-toggle { padding: 5px 9px; font-size: 0.88rem; gap: 6px; }
+  .pp-chips { bottom: 154px; flex-wrap: wrap; justify-content: center; width: calc(100% - 30px); }
+  .pp-warning { bottom: 190px; }
   .pp-help { bottom: 164px; }
 }
 /* A phone held sideways. */
@@ -140,8 +165,12 @@
   .pp-row { font-size: 0.74rem; line-height: 1.2; }
   .pp-banner { top: 22%; }
   .pp-help { bottom: 50px; padding: 6px 16px; max-width: calc(100% - 330px); }
-  .pp-gauge { bottom: 8px; }
-  .pp-warning { bottom: 46px; }
+  .pp-gauge { bottom: 8px; left: 38%; width: 34%; }
+  .pp-throw { width: 88px; height: 88px; bottom: 10px; }
+  .pp-toggles { right: 108px; bottom: 10px; }
+  .pp-toggle { padding: 4px 10px; font-size: 0.86rem; }
+  .pp-chips { bottom: 44px; left: 38%; }
+  .pp-warning { bottom: 74px; left: 38%; }
   .pp-pick { bottom: 6px; padding: 5px 10px 8px; gap: 4px; }
   .pp-choice { grid-template-columns: auto 1fr; justify-items: start; column-gap: 8px; padding: 5px 8px; gap: 1px 8px; }
   .pp-picture { grid-row: 1 / 3; }
@@ -156,5 +185,5 @@
   .pp-board p { margin: 2px 0 0; font-size: 0.8rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pp-note, .pp-board { animation: none; }
+  .pp-note, .pp-board, .pp-sticky { animation: none; }
 }

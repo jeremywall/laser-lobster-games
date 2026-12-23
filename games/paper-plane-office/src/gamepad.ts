@@ -2,6 +2,7 @@
  * Game controllers. Based on Snack Bombers'.
  *
  * - Left stick (or the d-pad) steers and points the nose up or down. While you're picking a fold, left and right choose.
+ * - A (Cross) throws what you're holding.
  * - Y (Triangle on a PlayStation pad) turns the easy setting on or off, and X (Square) flips up and down.
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox and PlayStation pads share.
@@ -27,6 +28,7 @@ export interface PadState {
   steer: number;
   /** -1 (pushed down) to 1 (pushed up), before any flipping. */
   up: number;
+  throw: boolean;
   easy: boolean;
   flip: boolean;
   /** Whether anything at all is being touched. */
@@ -55,5 +57,5 @@ export function readPads(pads: readonly (PadLike | null)[]): PadState {
   const along = (down.has(BUTTON.up) ? 1 : 0) - (down.has(BUTTON.down) ? 1 : 0);
   // Pushing a stick away from you is -1.
   const [steer, up] = across !== 0 || along !== 0 ? [across, along] : [stick.x, -stick.y || 0];
-  return { steer, up, easy: down.has(BUTTON.y), flip: down.has(BUTTON.x), active: down.size > 0 || steer !== 0 || up !== 0 };
+  return { steer, up, throw: down.has(BUTTON.a), easy: down.has(BUTTON.y), flip: down.has(BUTTON.x), active: down.size > 0 || steer !== 0 || up !== 0 };
 }
