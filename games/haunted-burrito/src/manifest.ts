@@ -1,0 +1,32 @@
+import type { GameManifest } from '@lobster/game-sdk';
+import pkg from '../package.json' with { type: 'json' };
+
+export const manifest: GameManifest = {
+  id: 'haunted-burrito',
+  name: 'Haunted Burrito',
+  version: pkg.version,
+  tagline: 'Stay inside the burrito while somebody eats it. Get eaten, and you come back to haunt it!',
+  emoji: '🌯',
+  about:
+    'You’re a bean, a piece of cheese, an avocado or a jalapeño, inside a burrito that somebody is eating. Glowing tooth marks show what the next bite takes, and the whole burrito tips toward the mouth. Scramble away, or hold on tight before your grip gets tired. Slide out of the end and you’ve got two seconds to climb back in. Halfway through, the eater turns the burrito around and starts on the other end. Get eaten and you’re a ghost who nudges whoever’s left. Outlast the others to score, and be the last one in the burrito for a bonus.',
+  tags: ['Party', 'Action'],
+  colors: ['#ffc45c', '#6a3bb0'],
+  added: '2026-12-23',
+  minPlayers: 2,
+  maxPlayers: 8,
+  sound: true,
+  // New: only on the beta site until it's been played.
+  testOnly: true,
+  options: [
+    { key: 'rounds', label: 'Rounds', choices: [{ value: '3', label: '3 rounds (about 5 minutes)' }, { value: '5', label: '5 rounds' }] },
+  ],
+  controls: [
+    { action: 'Pick your ingredient (before each round)', keys: 'A and D, or ← and →', pad: 'Left stick or d-pad, ← and →', touch: 'Tap or click one' },
+    { action: 'Say you’re ready (before each round)', keys: 'Space', pad: '✕ (A)', touch: 'Ready! button' },
+    { action: 'Move (a ghost floats in any direction)', keys: 'WASD or arrows', pad: 'Left stick (speed follows how far you push) or d-pad', touch: 'Drag anywhere (a joystick appears where you touch)' },
+    { action: 'Hop, or climb back in', keys: 'Space', pad: '✕ (A)', touch: 'Hop button' },
+    { action: 'Grab the tortilla, and whoever’s right in front of you (hold)', keys: 'F, or hold the left mouse button', pad: 'R2 (RT) or R1 (RB)', touch: 'Grab button' },
+    { action: 'Shake off someone who’s grabbed you', keys: 'Wiggle left and right', pad: 'Wiggle left and right', touch: 'Wiggle the joystick left and right' },
+    { action: 'Ghost: nudge', keys: 'F, or the left mouse button', pad: 'R2 (RT) or R1 (RB)', touch: 'Nudge button (the Grab button changes its name)' },
+  ],
+};

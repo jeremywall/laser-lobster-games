@@ -239,6 +239,9 @@ importers:
       '@lobster/grandmas-purse':
         specifier: workspace:*
         version: link:../../games/grandmas-purse
+      '@lobster/haunted-burrito':
+        specifier: workspace:*
+        version: link:../../games/haunted-burrito
       '@lobster/iceberg-sumo':
         specifier: workspace:*
         version: link:../../games/iceberg-sumo
@@ -338,6 +341,9 @@ importers:
       '@lobster/grandmas-purse':
         specifier: workspace:*
         version: link:../../games/grandmas-purse
+      '@lobster/haunted-burrito':
+        specifier: workspace:*
+        version: link:../../games/haunted-burrito
       '@lobster/iceberg-sumo':
         specifier: workspace:*
         version: link:../../games/iceberg-sumo
@@ -543,6 +549,12 @@ importers:
       '@types/three':
         specifier: 0.187.0
         version: 0.187.0
+
+  games/haunted-burrito:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
 
   games/iceberg-sumo:
     dependencies:

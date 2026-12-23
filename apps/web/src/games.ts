@@ -26,6 +26,7 @@ import { manifest as grandmasPurse } from '@lobster/grandmas-purse/manifest';
 import { manifest as reverseZoo } from '@lobster/reverse-zoo/manifest';
 import { manifest as tinyKaiju } from '@lobster/tiny-kaiju/manifest';
 import { manifest as lawnTimeAgo } from '@lobster/lawn-time-ago/manifest';
+import { manifest as hauntedBurrito } from '@lobster/haunted-burrito/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -35,6 +36,7 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: hauntedBurrito, load: () => import('@lobster/haunted-burrito/client') },
   { manifest: lawnTimeAgo, load: () => import('@lobster/lawn-time-ago/client') },
   { manifest: tinyKaiju, load: () => import('@lobster/tiny-kaiju/client') },
   { manifest: reverseZoo, load: () => import('@lobster/reverse-zoo/client') },

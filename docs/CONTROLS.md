@@ -37,6 +37,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Bubble Zap](#bubble-zap)
 - [Diner Rush](#diner-rush)
 - [Grandma's Purse](#grandmas-purse)
+- [Haunted Burrito](#haunted-burrito)
 - [Iceberg Sumo](#iceberg-sumo)
 - [Lawn Time Ago](#lawn-time-ago)
 - [Reverse Zoo](#reverse-zoo)
@@ -318,6 +319,22 @@ Shove and Trick buttons don't work, and inside a smaller purse nothing does unti
 | Hop | Space | ✕ (A) | Hop button |
 | Shove (the way you’re facing) | F, or click | R2 (RT) or R1 (RB) | Shove button |
 | Do your item’s trick | E | □ (X) | Trick button |
+
+## Haunted Burrito
+
+Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Left is always left on the screen, even after the
+burrito's turned around, and up is up the screen for ghosts, however far it's tipped. Controller pushes add to the keys and the thumb joystick,
+capped at full speed. Each press is one hop or nudge, however long it's held, but grabbing lasts as long as you hold it (and your grip does).
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Pick your ingredient (before each round) | A and D, or ← and → | Left stick or d-pad, ← and → | Tap or click one |
+| Say you’re ready (before each round) | Space | ✕ (A) | Ready! button |
+| Move (a ghost floats in any direction) | WASD or arrows | Left stick (speed follows how far you push) or d-pad | Drag anywhere (a joystick appears where you touch) |
+| Hop, or climb back in | Space | ✕ (A) | Hop button |
+| Grab the tortilla, and whoever’s right in front of you (hold) | F, or hold the left mouse button | R2 (RT) or R1 (RB) | Grab button |
+| Shake off someone who’s grabbed you | Wiggle left and right | Wiggle left and right | Wiggle the joystick left and right |
+| Ghost: nudge | F, or the left mouse button | R2 (RT) or R1 (RB) | Nudge button (the Grab button changes its name) |
 
 ## Iceberg Sumo
 

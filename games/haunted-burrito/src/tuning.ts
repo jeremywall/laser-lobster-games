@@ -1,0 +1,143 @@
+/**
+ * Every number worth tuning, for the server and the browser alike. Distances are in units: the
+ * whole burrito is 52 long, and an ingredient is 4.8 across. Times are in seconds, and angles in
+ * degrees.
+ */
+
+export const TICK_MS = 50;
+/** The physics takes this many smaller steps in each tick. */
+export const STEPS = 3;
+
+// --- The game ---
+
+export const ROUND_CHOICES = [3, 5] as const;
+/** Time to pick an ingredient. */
+export const PICK_SECONDS = 10;
+/** Once everybody's said they're ready, no more than this. */
+export const ALL_READY_SECONDS = 1;
+/** "3, 2, 1" inside the burrito, before the bites are on their way. */
+export const READY_SECONDS = 3;
+export const SCORES_SECONDS = 7;
+export const DONE_SECONDS = 10;
+/** Someone whose browser goes quiet for this long stops, and lets go. */
+export const QUIET_SECONDS = 1.5;
+
+// --- Points ---
+
+/** For each player eaten before you. */
+export const OUTLAST_POINTS = 1;
+/** More, for being last. */
+export const LAST_POINTS = 2;
+/** To each ghost who nudged someone in the `HAUNT_SECONDS` before they were eaten. */
+export const HAUNT_POINTS = 1;
+export const HAUNT_SECONDS = 3;
+
+// --- The burrito ---
+
+/** Half its length, from the middle to either end. */
+export const HALF_LENGTH = 26;
+/** From the middle to the floor, and to the ceiling. */
+export const HALF_HEIGHT = 7.5;
+/** The two waves that make the lining bumpy: how high, and how close together. */
+export const BUMPS = [{ height: 0.16, every: 11 }, { height: 0.12, every: 23 }] as const;
+/** How much of each end is rounded, before it's bitten off, and how far the floor rises there. */
+export const CAP_LENGTH = 5;
+export const CAP_RISE = 4.4;
+
+// --- Bites ---
+
+/** How many bites eat the whole burrito. The last one takes everything that's left. */
+export const BITES = 10;
+/** The first bite is this long after "go". */
+export const FIRST_BITE = 8;
+/** Each bite comes sooner after the last than the one before: the gap is multiplied by this. */
+export const BITE_SPEEDUP = 0.92;
+/** How long the tooth marks glow first. */
+export const WARNING_SECONDS = 2;
+/** The eater turns the burrito around after this many bites, and it takes this much longer. */
+export const TURN_AFTER = 5;
+export const TURN_SECONDS = 3.2;
+/** How far it tips for the first bite, and for the last. */
+export const FIRST_TILT = 15;
+export const LAST_TILT = 32;
+/** How long it takes to tip, how long it stays there after the bite, and how long to come back level. */
+export const TILT_IN = 0.8;
+export const TILT_STAY = 0.2;
+export const TILT_OUT = 0.8;
+
+// --- Moving ---
+
+export const RADIUS = 2.4;
+export const GRAVITY = 62;
+export const WALK_SPEED = 13;
+/** How firmly feet hold on: higher is quicker to start and turn, and slides less on a slope. */
+export const WALK_GRIP = 5;
+/** The same with nothing pressed. */
+export const SLIDE_GRIP = 3.2;
+/** And in the air: steering, and not. */
+export const AIR_GRIP = 3;
+export const AIR_DRAG = 0.8;
+export const HOP_SPEED = 33;
+export const MAX_FALL = 45;
+/** You can still hop this long after leaving the ground, and a press this early still counts. */
+export const COYOTE_SECONDS = 0.1;
+export const EARLY_PRESS = 0.15;
+/** How bouncy a bump is: 0 is a sandbag and 1 a rubber ball. */
+export const BOUNCE = 0.45;
+
+// --- Holding on ---
+
+/** A full grip lasts this long, and takes this long to come back. */
+export const GRIP_SECONDS = 4;
+export const GRIP_BACK_SECONDS = 4;
+/** You need at least this much of a grip to grab. */
+export const MIN_GRIP = 0.1;
+/** How far from you the tortilla can be, and still be grabbed. */
+export const TORTILLA_REACH = 2.2;
+/** How big the gap to another player can be, and how far apart you can then get. */
+export const GRAB_REACH = 1.6;
+export const ARM_LENGTH = 2.2;
+/** Change direction this many times, this quickly, to shake everyone off. */
+export const WIGGLES = 4;
+export const WIGGLE_SECONDS = 1.4;
+/** Then nobody can grab you for a moment. */
+export const SHAKEN_SECONDS = 1.5;
+
+// --- Falling out ---
+
+/** This far past an open end and you're out, hanging from the edge. */
+export const FALL_OUT = 0.8;
+export const HANG_SECONDS = 2;
+/** You can't climb straight back up. */
+export const CLIMB_WAIT = 0.35;
+/** How you come back in: along, and up, over the head of anyone by the edge. */
+export const CLIMB_SPEED = [12, 22] as const;
+/** How close someone has to be to pull you in. */
+export const RESCUE_REACH = 10.5;
+
+// --- Ghosts ---
+
+export const GHOST_SPEED = 17;
+/** How far past the burrito they can float: along it, and above and below its middle. */
+export const GHOST_ROOM = [5, 12.5] as const;
+/** From the middle of a ghost to the middle of whoever it nudges. */
+export const NUDGE_REACH = 7;
+export const NUDGE_WAIT = 3;
+/** The wait after turning into a ghost. */
+export const FIRST_NUDGE_WAIT = 1;
+/** How hard a nudge is: along, and up. */
+export const NUDGE_SPEED = [16, 8] as const;
+/** Nudges from two ghosts this close together work on someone who's gripping. */
+export const NUDGE_PAIR_SECONDS = 1;
+/** Then they can't grab again for a moment. */
+export const LOOSE_SECONDS = 0.6;
+/** Someone hanging who's nudged can't climb for this long. */
+export const HANG_NUDGE_SECONDS = 0.6;
+
+// --- Loose filling ---
+
+export const FILLING_COUNT = 9;
+export const FILLING_SIZE = [1.2, 1.8] as const;
+/** How heavy a piece is, next to a player's 1. */
+export const FILLING_WEIGHT = 0.3;
+export const FILLING_GRIP = 1.6;
