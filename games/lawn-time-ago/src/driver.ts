@@ -36,10 +36,12 @@ export function autoDrive(b: Body, s: number, ground: Ground, history: History, 
     return { steer: steerTo(b, goal.x, goal.z), gas: b.speed > 24 ? 0 : 1, drift: false };
   }
   let lane = clearLane(ground, s);
+  let nearest = Infinity;
   SPOTS.forEach((spot, i) => {
     if (spot.kind === 'sapling' || spot.age !== ground.age || history[i]) return;
     const away = gap(s, spot.s);
-    if (away < -4 || away > 45) return;
+    if (away < -4 || away > 45 || away > nearest) return;
+    nearest = away;
     if (mow.has(i)) lane = spot.side - Math.sign(spot.side) * 2;
     else lane = -Math.sign(spot.side) * (spot.kind === 'hedge' ? 8 : 5);
   });

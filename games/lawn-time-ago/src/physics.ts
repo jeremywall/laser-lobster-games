@@ -2,9 +2,9 @@ import { fromSlab, inPond, onSlab, SPOTS } from './history.ts';
 import type { Ground } from './history.ts';
 import { center, cutPoint, cutProgress, locate, locateCut } from './track.ts';
 import {
-  BIG_BOOST, BOOST_GAS, BOOST_SPEED, BRAKE, BUMP_BOUNCE, BUMP_MIN, BUMP_SHOVE, COAST, CUT_HALF, DRIFT_BEND, DRIFT_BIG, DRIFT_KEEP,
+  BAG_SLOW, BIG_BOOST, BOOST_GAS, BOOST_SPEED, BRAKE, BUMP_BOUNCE, BUMP_MIN, BUMP_SHOVE, COAST, CUT_HALF, DRIFT_BEND, DRIFT_BIG, DRIFT_KEEP,
   DRIFT_SMALL, DRIFT_SPEED, DRIFT_STEER, DRIFT_TOP, DRIFT_TURN, EDGE, GAS, HALF_WIDTH, KNOCK_FADE, KNOCK_MAX, MOWER_RADIUS, OVER_SPEED,
-  PIVOT_SPEED, REVERSE_GAS, REVERSE_SPEED, SMALL_BOOST, STRIP_BOOST, TOP_SPEED, TURN, TURN_FADE,
+  PIVOT_SPEED, REVERSE_GAS, REVERSE_SPEED, SLIDE_DRAG, SLIDE_STEER, SLOW_TOP, SMALL_BOOST, SPIN_DRAG, SPIN_SPEED, STRIP_BOOST, TOP_SPEED, TURN, TURN_FADE,
 } from './tuning.ts';
 
 /**
@@ -27,7 +27,17 @@ export interface Body {
   charge: number;
   /** Seconds of boost left. */
   boost: number;
+  /** Seconds left of floating over the pond and anything lying on the track. */
+  hover: number;
+  /** Seconds left of being held up by whatever hit it, and how: one of HURTS. */
+  hurt: number;
+  how: number;
+  /** How full its bag of clippings is, 0 to 1. A full one is a bit slower. */
+  bag: number;
 }
+
+/** The ways of being held up: spinning round, slowed right down, or sliding with hardly any steering. */
+export const HURTS = { spin: 1, slow: 2, slide: 3 } as const;
 
 export interface Drive {
   /** -1 (left) to 1 (right). */
@@ -38,7 +48,7 @@ export interface Drive {
 }
 
 export const newBody = (at: { x: number; z: number; yaw: number }, speed = 0): Body => ({
-  x: at.x, z: at.z, yaw: at.yaw, speed, kx: 0, kz: 0, drift: 0, charge: 0, boost: 0,
+  x: at.x, z: at.z, yaw: at.yaw, speed, kx: 0, kz: 0, drift: 0, charge: 0, boost: 0, hover: 0, hurt: 0, how: 0, bag: 0,
 });
 
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -60,9 +70,14 @@ function endDrift(b: Body, earned: boolean): void {
  * Returns how far round it is now.
  */
 export function stepMower(b: Body, drive: Drive, ground: Ground, dt: number, near: number): number {
-  const { steer, gas } = drive;
+  const hurt = b.hurt > 0 ? b.how : 0;
+  const loose = hurt === HURTS.spin || hurt === HURTS.slide;
+  const steer = loose ? drive.steer * SLIDE_STEER : drive.steer;
+  const gas = loose ? 0 : drive.gas;
+  b.hurt = Math.max(0, b.hurt - dt);
 
-  if (b.drift !== 0) {
+  if (hurt) endDrift(b, false);
+  else if (b.drift !== 0) {
     if (!drive.drift) endDrift(b, true);
     else if (gas < 0 || b.speed < DRIFT_KEEP) endDrift(b, false);
   } else if (drive.drift && gas >= 0 && b.speed >= DRIFT_SPEED && Math.abs(steer) >= DRIFT_STEER) {
@@ -70,12 +85,13 @@ export function stepMower(b: Body, drive: Drive, ground: Ground, dt: number, nea
     b.charge = 0;
   }
 
-  const boosting = b.boost > 0;
+  const boosting = b.boost > 0 && !hurt;
   if (boosting) b.speed += BOOST_GAS * dt;
   else if (gas > 0) b.speed += GAS * gas * dt;
   else if (gas < 0) b.speed += (b.speed > 0 ? BRAKE : REVERSE_GAS) * gas * dt;
   else b.speed *= Math.exp(-COAST * dt);
-  const limit = boosting ? BOOST_SPEED : b.drift !== 0 ? DRIFT_TOP : TOP_SPEED;
+  if (loose && b.speed > SPIN_SPEED) b.speed = Math.max(SPIN_SPEED, b.speed * Math.exp(-(hurt === HURTS.spin ? SPIN_DRAG : SLIDE_DRAG) * dt));
+  const limit = boosting ? BOOST_SPEED : (hurt === HURTS.slow ? SLOW_TOP : b.drift !== 0 ? DRIFT_TOP : TOP_SPEED) * (1 - BAG_SLOW * b.bag);
   // Too fast, such as when a boost runs out, means easing back down to the limit.
   if (b.speed > limit) b.speed = Math.max(limit, b.speed - (OVER_SPEED + (boosting ? BOOST_GAS : GAS)) * dt);
   b.speed = Math.max(-REVERSE_SPEED, b.speed);
@@ -97,8 +113,11 @@ export function stepMower(b: Body, drive: Drive, ground: Ground, dt: number, nea
   b.kz *= fade;
   if (Math.hypot(b.kx, b.kz) < 0.05) b.kx = b.kz = 0;
 
-  if (inPond(b.x, b.z)) b.speed *= Math.exp(-9 * dt);
-  for (const strip of ground.strips) if (fromSlab(strip, b.x, b.z) === 0) b.boost = Math.max(b.boost, STRIP_BOOST);
+  const wet = inPond(b.x, b.z);
+  if (wet && b.hover <= 0) b.speed *= Math.exp(-9 * dt);
+  // It never runs out over the water.
+  if (b.hover > 0) b.hover = Math.max(wet ? 0.05 : 0, b.hover - dt);
+  if (!hurt) for (const strip of ground.strips) if (fromSlab(strip, b.x, b.z) === 0) b.boost = Math.max(b.boost, STRIP_BOOST);
   for (const wall of ground.walls) hitWall(b, wall, dt);
   return stayOn(b, ground, near, dt);
 }
@@ -213,7 +232,7 @@ export function collide(a: Body, b: Body, solid = false): number {
 }
 
 /** Adds a change of velocity to a mower: along its nose to its speed, the rest as a knock. */
-function knock(k: Body, vx: number, vz: number): void {
+export function knock(k: Body, vx: number, vz: number): void {
   const fx = Math.sin(k.yaw);
   const fz = Math.cos(k.yaw);
   const want = k.speed + vx * fx + vz * fz;

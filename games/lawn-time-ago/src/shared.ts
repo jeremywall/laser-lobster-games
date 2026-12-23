@@ -1,4 +1,5 @@
 /** Everything the server and the browser must agree on. */
+import type { Harm, ItemKind } from './items.ts';
 import type { Cuts } from './lawn.ts';
 
 export interface MowerView {
@@ -16,6 +17,28 @@ export interface MowerView {
   charge: number;
   /** Seconds of boost left. */
   boost: number;
+  /** Seconds left of floating. */
+  hover: number;
+  /** Seconds left of being held up, and how (see HURTS). */
+  hurt: number;
+  how: number;
+  /** Seconds until something can hit them again. */
+  safe: number;
+  /** How many things have hit them, what the last was, and whose it was ('' for nobody's). */
+  hits: number;
+  what: Harm | '';
+  by: string;
+  /** How full their bag of clippings is, 0 to 1, and whether they're spraying it (0 or 1). */
+  bag: number;
+  spray: number;
+  /** The item they're holding, and whether it's a golden one (0 or 1). */
+  held: ItemKind | '';
+  gold: number;
+  /** Seconds left of charging with a lance, and of spraying a hose. */
+  joust: number;
+  hose: number;
+  /** The other end of their lasso: who's on it ('' for a fence post), and where that is. */
+  rope: [id: string, x: number, z: number] | null;
   /** Seconds until they come out of the storm. They aren't on the track until then. */
   hold: number;
   /** Seconds left in the pond. */
@@ -38,10 +61,12 @@ export interface Result {
   id: string;
   place: number;
   cut: number;
-  /** Points for the place, for the grass, and in all. */
+  /** Points for the place, for the grass, and in all, this race. */
   forPlace: number;
   forGrass: number;
   total: number;
+  /** Points over every race so far. */
+  sum: number;
 }
 
 /** News of the lawn: every square cut since the last state this player was sent. */
@@ -60,6 +85,9 @@ export interface State {
    * space states by this rather than by counting them or by when they arrived.
    */
   at: number;
+  /** Which race this is, from 0, and how many there are. */
+  race: number;
+  races: number;
   /** An index into AGES. During the storm it's still the one that's ending. */
   age: number;
   /** Seconds left in `ready`, `storm` and `done`; seconds since this age began in `play`. */
@@ -69,14 +97,20 @@ export interface State {
   mowers: MowerView[];
   /** Who mowed each of SPOTS, or null. */
   spots: (string | null)[];
+  /** A 1 for each of PICKUPS that's there, and a 0 for each that's been taken. */
+  pickups: string;
+  /** What's been left on the track: its id, which of THINGS it is, and where. */
+  things: [id: number, kind: number, x: number, z: number][];
   lawn: LawnView;
   /** The numbers `lawn.cuts` uses for people: everyone who started, in order. */
   crew: string[];
-  /** Best first, once the race is over. */
+  /** The most points first, once the race is over. */
   results: Result[] | null;
 }
 
 export type Action =
   | { drive: [steer: number, gas: number, drift: 0 | 1]; n: number }
+  /** Spray clippings, or use the item. */
+  | { press: 'spray' | 'item' }
   /** This browser has only this many squares, and has missed some since. */
   | { lawn: number };
