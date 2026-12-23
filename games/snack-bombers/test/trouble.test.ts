@@ -16,6 +16,7 @@ function start(ids = ['a']): Match {
   const match = playing(ids, 3, 7, true);
   noMore(match);
   match.snacks = [];
+  match.trouble.noStrings = true;
   for (const id of ids) put(match, id, 60, 20, 55);
   // One thing at a time: the others are far away or asleep.
   match.trouble.kid.left = match.trouble.granny.rest = match.trouble.granny.left = 999;

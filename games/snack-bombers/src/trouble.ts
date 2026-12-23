@@ -1,12 +1,13 @@
-import { DOG_RUNS, GRANNY, KID, PEOPLE, SIZES } from './beach.ts';
+import { DOG_RUNS, GRANNY, isAfloat, KID, PEOPLE, SIZES } from './beach.ts';
 import type { Gull, Match } from './match.ts';
 import { angleTo, clamp } from './physics.ts';
 import type { TroubleView } from './shared.ts';
 import {
-  AIM_LOCK, AIM_SECONDS, DOG_BITE, DOG_CROUCH, DOG_HIGH, DOG_LEAP, DOG_LEAP_HIGH, DOG_LEAP_SPEED, DOG_NEAR, DOG_REST, DOG_RUN, DOG_SEES, DOG_TROT, GRANNY_AWAKE, GRANNY_AWAKE_MORE,
+  AIM_LOCK, AIM_SECONDS, ALWAYS_REST, DOG_BITE, DOG_CROUCH, DOG_HIGH, DOG_LEAP, DOG_LEAP_HIGH, DOG_LEAP_SPEED, DOG_NEAR, DOG_REST, DOG_RUN, DOG_SEES, DOG_TROT, GRANNY_AWAKE, GRANNY_AWAKE_MORE,
   GRANNY_DOZE, GRANNY_DOZE_MORE, GRANNY_HIGH, GRANNY_LIFT, GRANNY_REACH, GRANNY_REST, GRANNY_SEES, KID_HIGH, KID_REACH, KID_REST, KID_REST_MORE, SOAK_SECONDS, TICK_MS, WATER_REACH,
   WATER_SECONDS, WATER_SPEED,
 } from './tuning.ts';
+import { WAVE_SECONDS } from './wave.ts';
 
 /** Whoever on the beach fights back: the kid with the water gun, the dog, and granny with her umbrella. */
 
@@ -27,6 +28,8 @@ export interface Water { x: number; y: number; z: number; vx: number; vy: number
 export class Trouble {
   /** Nobody does anything. For tests. */
   off = false;
+  /** The kites' strings don't catch anybody. For tests of the others. */
+  noStrings = false;
   /** `target` is who the kid's aiming at, and `left` is seconds until the squirt, or until the kid looks for someone. */
   kid = { target: '', last: '', left: 0, yaw: 0, at: { x: 0, y: 0, z: 0 } };
   water: Water | null = null;
@@ -40,9 +43,14 @@ export class Trouble {
     this.random = random;
   }
 
+  /** How much of their usual rest they have. */
+  private get idle(): number {
+    return this.match.setup.always ? ALWAYS_REST : 1;
+  }
+
   /** At the start of each round. */
   reset(): void {
-    this.kid = { target: '', last: '', left: KID_REST, yaw: 0, at: { x: 0, y: 0, z: 0 } };
+    this.kid = { target: '', last: '', left: KID_REST * this.idle, yaw: 0, at: { x: 0, y: 0, z: 0 } };
     this.water = null;
     this.dog = { x: (this.random() * 2 - 1) * DOG_RUNS.x * 0.8, y: 0, z: DOG_RUNS.z, yaw: Math.PI / 2, way: this.random() < 0.5 ? 1 : -1, mode: 'trot', left: 0, vx: 0, vz: 0, high: 0, target: '', bit: false };
     this.granny = { mode: 'watch', left: GRANNY_AWAKE, rest: 0, yaw: 0 };
@@ -65,6 +73,11 @@ export class Trouble {
     if (match.isCross(KID)) {
       kid.target = '';
       kid.left = Math.max(kid.left, 1);
+      return;
+    }
+    // Out at sea and having far too much fun.
+    if (isAfloat(me, match.time, match.wave)) {
+      kid.target = '';
       return;
     }
     kid.left -= DT;
@@ -102,7 +115,7 @@ export class Trouble {
     this.water = { ...from, vx: ((kid.at.x - from.x) / far) * WATER_SPEED, vy: ((kid.at.y - from.y) / far) * WATER_SPEED, vz: ((kid.at.z - from.z) / far) * WATER_SPEED, age: 0 };
     match.tell({ what: 'squirt', who: '', whom: kid.target, kind: -1 });
     kid.target = '';
-    kid.left = KID_REST + this.random() * KID_REST_MORE;
+    kid.left = (KID_REST + this.random() * KID_REST_MORE) * this.idle;
   }
 
   private muzzle(): { x: number; y: number; z: number } {
@@ -123,6 +136,7 @@ export class Trouble {
       const hit = this.match.gulls.find((g) => g.tumble <= 0 && g.safe <= 0 && Math.hypot(g.x - w.x, g.y - w.y, g.z - w.z) < WATER_REACH);
       if (!hit) continue;
       hit.soak = SOAK_SECONDS;
+      hit.tally.soaked++;
       this.match.stopRobbing(hit);
       this.match.tell({ what: 'soak', who: '', whom: hit.id, kind: -1 });
       this.water = null;
@@ -164,24 +178,26 @@ export class Trouble {
           match.fright(g);
         }
       }
-      if (dog.left <= 0) Object.assign(dog, { mode: 'rest', left: DOG_REST, y: 0 });
+      if (dog.left <= 0) Object.assign(dog, { mode: 'rest', left: DOG_REST * this.idle, y: 0 });
       return;
     }
     if (dog.mode === 'rest') {
       if (dog.left <= 0) dog.mode = 'trot';
       return;
     }
+    // It doesn't like getting wet, so it runs up the beach until the wave's gone.
+    const hiding = match.sea > 3 && match.sea < WAVE_SECONDS;
     // Whoever's carrying something first, and then whoever's nearest.
-    const seen = match.gulls.filter((g) => low(g) && flat(g, dog) < DOG_SEES).sort((a, b) => Number(b.held !== null) - Number(a.held !== null) || flat(a, dog) - flat(b, dog))[0];
+    const seen = hiding ? undefined : match.gulls.filter((g) => low(g) && flat(g, dog) < DOG_SEES).sort((a, b) => Number(b.held !== null) - Number(a.held !== null) || flat(a, dog) - flat(b, dog))[0];
     if (seen && flat(soon(seen, DOG_CROUCH + DOG_LEAP * 0.45), dog) < DOG_NEAR) {
       Object.assign(dog, { mode: 'crouch', left: DOG_CROUCH, target: seen.id });
       return;
     }
     if (Math.abs(dog.x) > DOG_RUNS.x) dog.way = -Math.sign(dog.x);
-    const to = seen ? soon(seen, 0.5) : { x: dog.x + dog.way * 6, z: DOG_RUNS.z };
+    const to = seen ? soon(seen, 0.5) : { x: dog.x + dog.way * 6, z: DOG_RUNS.z - (hiding ? DOG_RUNS.stray + 3 : 0) };
     const turn = angleTo(dog.yaw, facing(dog, { x: clamp(to.x, -DOG_RUNS.x - 2, DOG_RUNS.x + 2), z: clamp(to.z, DOG_RUNS.z - DOG_RUNS.stray, DOG_RUNS.z + DOG_RUNS.stray) }));
     dog.yaw += clamp(turn, -7 * DT, 7 * DT);
-    const speed = seen ? DOG_RUN : DOG_TROT;
+    const speed = seen || (hiding && dog.z > DOG_RUNS.z - DOG_RUNS.stray + 0.5) ? DOG_RUN : DOG_TROT;
     dog.x += Math.sin(dog.yaw) * speed * DT;
     dog.z = clamp(dog.z + Math.cos(dog.yaw) * speed * DT, DOG_RUNS.z - DOG_RUNS.stray, DOG_RUNS.z + DOG_RUNS.stray);
   }
@@ -202,12 +218,15 @@ export class Trouble {
     const near = (reach: number) => match.gulls.filter((g) => g.y < GRANNY_HIGH && g.tumble <= 0 && g.safe <= 0 && flat(g, me) < reach);
     if (granny.mode === 'lift') {
       if (granny.rest > 0) return;
-      Object.assign(granny, { mode: 'watch', rest: GRANNY_REST });
+      Object.assign(granny, { mode: 'watch', rest: GRANNY_REST * this.idle });
       match.tell({ what: 'swing', who: '', kind: -1 });
-      for (const g of near(GRANNY_REACH)) match.tell({ what: 'swat', who: '', whom: g.id, kind: match.tumble(g) });
+      for (const g of near(GRANNY_REACH)) {
+        g.tally.swatted++;
+        match.tell({ what: 'swat', who: '', whom: g.id, kind: match.tumble(g) });
+      }
       return;
     }
-    if (granny.left <= 0) {
+    if (granny.left <= 0 && !match.setup.always) {
       const awake = granny.mode === 'doze';
       granny.mode = awake ? 'watch' : 'doze';
       granny.left = awake ? GRANNY_AWAKE + this.random() * GRANNY_AWAKE_MORE : GRANNY_DOZE + this.random() * GRANNY_DOZE_MORE;

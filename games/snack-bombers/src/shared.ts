@@ -1,4 +1,5 @@
 /** Everything the server and the browser must agree on. */
+import type { Award } from './awards.ts';
 import type { SnackKind } from './snacks.ts';
 
 export interface GullView {
@@ -19,6 +20,8 @@ export interface GullView {
   /** Seconds left of being soaked (no flapping) and sticky (slow). */
   soak: number;
   sticky: number;
+  /** Seconds left of being tangled in a kite string. */
+  tangle: number;
   /** 1 if they're spinning round while they tumble. */
   spin: number;
   /** The nest they're sitting in, robbing it, or -1, and how many seconds they've sat there. */
@@ -30,9 +33,11 @@ export interface GullView {
   wings: number;
   /** Which place on the pier their nest has. */
   nest: number;
+  /** Which of FLOCKS they're in, or -1 if it's everyone for themselves. Flockmates share a nest and what's in it. */
+  flock: number;
   /** What they've brought home this round, oldest first: a digit for each snack. */
   haul: string;
-  /** Points this round, and over all of them so far. */
+  /** Points this round, and over all of them so far. These are what they got themselves: a flock's score is everybody's in it. */
   round: number;
   total: number;
   /** The last `n` the server got from them, so their browser can work out the delay. */
@@ -71,7 +76,9 @@ export interface Happening {
     /** The kid aims, squirts and gets someone. */
     | 'aim' | 'squirt' | 'soak'
     /** The dog leaps, and gets someone. Granny swings, and gets someone. */
-    | 'woof' | 'bite' | 'swing' | 'swat';
+    | 'woof' | 'bite' | 'swing' | 'swat'
+    /** Somebody's caught in a kite string. The big wave's horn goes, and then it gets to the beach. */
+    | 'tangle' | 'horn' | 'wave';
   /** Whoever did it, or '' if it wasn't a gull. For a drop, whoever let go. */
   who: string;
   /** The snack, or -1 if there wasn't one: the one stolen or dropped, or for anyone who's hit, the one they lost. */
@@ -80,6 +87,9 @@ export interface Happening {
   num?: number;
   /** Whoever it was done to: hit, aimed at or robbed. */
   whom?: string;
+  /** For robbing a flock's nest: which flock, and everyone in it. `whom` is only one of them. */
+  flock?: number;
+  mates?: string[];
   /** For `bonk`, what it was that hit them. */
   bomb?: SnackKind;
   /** For `splat`: where, and which PEOPLE and UMBRELLAS got it. */
@@ -105,6 +115,15 @@ export interface State {
   clock: number;
   /** Seconds the beach has been going, which says where the walkers are. */
   time: number;
+  /** When the big wave's horn went, in the same seconds as `time`, or -1 if there hasn't been one this round. */
+  wave: number;
+  /** The time of day, 0 (morning) to 1 (sunset), and how busy the beach is, 0 to 1. */
+  day: number;
+  crowd: number;
+  /** How long a round lasts. */
+  lasts: number;
+  /** Whether the game's own bot is making up the numbers in a flock. */
+  guest: boolean;
   gulls: GullView[];
   snacks: SnackView[];
   bombs: BombView[];
@@ -113,6 +132,8 @@ export interface State {
   news: Happening[];
   /** Between rounds, and at the end. */
   results: Result[] | null;
+  /** At the end of the game. */
+  awards: Award[] | null;
 }
 
 export type Action =

@@ -23,14 +23,14 @@ export class Self {
   private left = -Infinity;
 
   constructor(view: GullView) {
-    const { x, y, z, yaw, speed, vy, tumble, sway, soak, sticky, spin, sit } = view;
-    this.body = { x, y, z, yaw, speed, vy, tumble, sway, soak, sticky, spin, sit, load: loadOf(view) };
+    const { x, y, z, yaw, speed, vy, tumble, sway, soak, sticky, tangle, spin, sit } = view;
+    this.body = { x, y, z, yaw, speed, vy, tumble, sway, soak, sticky, tangle, spin, sit, load: loadOf(view) };
   }
 
-  /** `others` are the other gulls where they're drawn, so yours slides off them straight away. */
-  step(fly: Fly, dt: number, now: number, others: Body[] = []): void {
+  /** `others` are the other gulls where they're drawn, so yours slides off them straight away. `sea` is seconds since the big wave's horn. */
+  step(fly: Fly, dt: number, now: number, others: Body[] = [], sea = -1): void {
     const sat = this.body.sit;
-    stepGull(this.body, fly, dt);
+    stepGull(this.body, fly, dt, sea);
     if (sat >= 0 && this.body.sit < 0) this.left = now;
     // The server does this once a tick, so do the same amount over the same time.
     if (dt > 0) for (const o of others) brush(this.body, o, true);
@@ -48,7 +48,7 @@ export class Self {
     const missed = Math.hypot(view.x - was.x, view.y - was.y, view.z - was.z);
     // Being bumped only comes from the server, and so does bouncing off somebody, and landing in a nest.
     const landed = (view.sit >= 0) !== (was.sit >= 0);
-    const share = missed > BIG_MISS || landed || (view.tumble > 0) !== (was.tumble > 0) || Math.abs(view.vy - was.vy) > 12 ? 1 : 0.2;
+    const share = missed > BIG_MISS || landed || (view.tumble > 0) !== (was.tumble > 0) || (view.tangle > 0) !== (was.tangle > 0) || Math.abs(view.vy - was.vy) > 12 ? 1 : 0.2;
     const fix = {
       x: (view.x - was.x) * share, y: (view.y - was.y) * share, z: (view.z - was.z) * share, yaw: angleTo(was.yaw, view.yaw) * share,
       speed: (view.speed - was.speed) * share, vy: (view.vy - was.vy) * share, sway: angleTo(was.sway, view.sway) * share,
@@ -64,9 +64,10 @@ export class Self {
       spot.load = load;
       const since = (spot.at - was.at) / 1000;
       spot.tumble = Math.max(0, view.tumble - since);
+      spot.tangle = Math.max(0, view.tangle - since);
       spot.soak = Math.max(0, view.soak - since);
       // This one waits for the tumbling to be over.
-      spot.sticky = Math.max(0, view.sticky - Math.max(0, since - view.tumble));
+      spot.sticky = Math.max(0, view.sticky - Math.max(0, since - view.tumble - view.tangle));
       spot.spin = view.spin;
       // We might have flapped off since then, which we know before the server does.
       if (landed) spot.sit = view.sit;

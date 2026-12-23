@@ -1,6 +1,6 @@
 import { STILL } from '../src/physics.ts';
 import { Match } from '../src/match.ts';
-import type { Gull } from '../src/match.ts';
+import type { Gull, Setup } from '../src/match.ts';
 import type { SnackKind } from '../src/snacks.ts';
 import { TICK_MS } from '../src/tuning.ts';
 
@@ -12,11 +12,12 @@ export function dice(seed: number): () => number {
   return () => ((n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296);
 }
 
-/** A match whose first round has just begun. The dog and the others leave everyone alone unless there's `trouble`. */
-export function playing(ids: string[] = ['a', 'b'], rounds = 3, seed = 7, trouble = false): Match {
-  const match = new Match(ids, rounds, dice(seed));
+/** A match whose first round has just begun, with no big wave. The dog and the others leave everyone alone unless there's `trouble`. */
+export function playing(ids: string[] = ['a', 'b'], rounds = 3, seed = 7, trouble = false, setup: Setup = {}): Match {
+  const match = new Match(ids, rounds, dice(seed), setup);
   match.trouble.off = !trouble;
   run(match, 60, () => match.phase === 'play');
+  match.waveIn = Infinity;
   return match;
 }
 
@@ -33,7 +34,7 @@ export function run(match: Match, seconds: number, until: () => boolean = () => 
 }
 
 export function put(match: Match, id: string, x: number, y: number, z: number, more: Partial<Gull> = {}): Gull {
-  return Object.assign(match.gull(id)!, { x, y, z, yaw: 0, vy: 0, speed: 16, tumble: 0, safe: 0, soak: 0, sticky: 0, sit: -1, fly: STILL }, more);
+  return Object.assign(match.gull(id)!, { x, y, z, yaw: 0, vy: 0, speed: 16, tumble: 0, safe: 0, soak: 0, sticky: 0, tangle: 0, sit: -1, fly: STILL }, more);
 }
 
 /** The only snack about is this one, lying at a place. */
