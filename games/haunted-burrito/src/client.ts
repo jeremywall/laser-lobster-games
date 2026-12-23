@@ -545,8 +545,8 @@ export const game: ClientGame<State, Action> = {
       if (state.phase === 'play') {
         if (state.turning !== null) return 'They’re turning it around!\nThe other end’s next';
         if (state.bite?.last) return 'Last bite!';
-        if (state.drop?.stage === 'fumble') return 'Butterfingers!\nHold on!';
-        if (state.drop?.stage === 'floor') return `Five-second rule!\n${Math.max(1, Math.ceil(state.drop.left))}`;
+        if (state.drop?.stage === 'fumble') return 'Butterfingers! Hold on!';
+        if (state.drop?.stage === 'floor') return `Five-second rule! ${Math.max(1, Math.ceil(state.drop.left))}`;
         if (state.trouble && state.trouble.left > 0) return { sauce: 'Hot sauce!', squeeze: 'Squeeze!', flip: 'Over it goes!' }[state.trouble.kind];
         if (now - eatenAt < 1600) return 'Eaten! Now haunt them…';
         return '';

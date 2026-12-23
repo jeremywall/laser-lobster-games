@@ -63,8 +63,8 @@ export function createSounds(audio: GameAudio) {
     // A slide whistle, all the way down.
     fall: () => tone({ wave: 'sine', from: 1500, to: 260, lasts: 0.5, volume: 0.3 }),
     splat() {
-      tone({ wave: 'sine', from: 210, to: 48, lasts: 0.35, volume: 0.6 });
-      noise(1100, 260, 0.35, 0.7);
+      tone({ wave: 'sine', from: 210, to: 48, lasts: 0.35, volume: 0.4 });
+      noise(1100, 260, 0.35, 0.45);
       tune([330, 262], 0.16, 0.14);
     },
     count: () => tone({ wave: 'triangle', from: 660, to: 640, lasts: 0.12, volume: 0.32 }),

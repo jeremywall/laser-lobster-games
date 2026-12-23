@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Self } from '../src/self.ts';
+import { groundOf } from '../src/burrito.ts';
+import { MEALS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
-import { TICK_MS } from '../src/tuning.ts';
-import { calm, place, started } from './help.ts';
+import { RADIUS, TICK_MS, TROUBLE_SECONDS } from '../src/tuning.ts';
+import { calm, place, started, startedWith } from './help.ts';
 import type { Match } from '../src/match.ts';
 
 interface Hands { push: [number, number]; hop?: boolean; nudged?: boolean; trick?: boolean }
@@ -41,7 +43,7 @@ function play(match: Match, delay: number, seconds: number, hands: (t: number) =
       up.push({ at: now + delay, run: () => match.steer('a', ...push, false, 1) });
     }
     if (hop && !hopped && self.canHop) {
-      self.hop();
+      self.hop(latest);
       up.push({ at: now + delay, run: () => match.hop('a') });
     }
     hopped = hop === true;
@@ -100,6 +102,33 @@ test('rolling, floating and being washed along look the same too, once the brows
     const { jump, apart } = play(match, 60, 5, (t) => ({ push: [t > 1.5 && t < 3 ? 1 : 0, 0] }));
     assert.ok(jump < 1, `${kind} jumped ${jump.toFixed(2)}`);
     assert.ok(apart < 0.6, `${kind} ended ${apart.toFixed(2)} apart`);
+  }
+});
+
+test('so does being turned over, with a hop off the ceiling in the middle', () => {
+  for (const meal of MEALS) {
+    const match = calm(startedWith(meal, 2));
+    place(match.find('a')!, -3, meal);
+    place(match.find('b')!, 20, meal);
+    match.plan = { ...match.plan, troubles: [{ kind: 'flip', side: -1, x: 0, warnAt: 0, at: match.clock + 1, ends: match.clock + 1 + TROUBLE_SECONDS }] };
+    const { jump, apart } = play(match, 60, 5, (t) => ({ push: [t > 1.5 && t < 2.5 ? 1 : 0, 0], hop: Math.abs(t - 2.3) < 0.1 }));
+    assert.equal(match.find('a')!.hops, 1);
+    // Going over is quick, and the browser hears of it a moment late.
+    assert.ok(jump < 1.6, `${meal} jumped ${jump.toFixed(2)}`);
+    assert.ok(apart < 0.5, `${meal} ended ${apart.toFixed(2)} apart`);
+  }
+});
+
+test('running and hopping on the floor look the same too, chilled or not', () => {
+  for (const chilled of [false, true]) {
+    const match = alone();
+    Object.assign(match.tube, { left: -14, leftOpen: true });
+    match.plan = { ...match.plan, drop: { warnAt: 0, falls: 0, lands: 0, picked: match.clock + 9, ends: match.clock + 10 } };
+    Object.assign(match.find('a')!, { mode: 'floor', hangSide: -1, x: -28, y: groundOf('burrito') - RADIUS, chilledUntil: chilled ? 1e9 : 0 });
+    const { jump, apart } = play(match, 60, 2, (t) => ({ push: [t < 1.2 ? 1 : 0, 0], hop: Math.abs(t - 0.6) < 0.1 }));
+    assert.equal(match.find('a')!.mode, 'floor');
+    assert.ok(jump < 0.6, `jumped ${jump.toFixed(2)}`);
+    assert.ok(apart < 0.4, `ended ${apart.toFixed(2)} apart`);
   }
 });
 

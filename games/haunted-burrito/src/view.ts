@@ -42,7 +42,7 @@ export interface Subject { left: number; right: number; mouth: Side; bites: numb
 export function boxFor({ left, right, mouth, bites, meal = 'burrito', drop = null }: Subject): { x0: number; x1: number; y0: number; y1: number } {
   const half = (right - left) / 2;
   // On the floor there's no mouth about, and people at both ends.
-  if (drop && drop.stage !== 'pickup') return { x0: -half - FLOOR_ROOM, x1: half + FLOOR_ROOM, y0: -GHOST_ROOM[1] - 0.5, y1: GHOST_ROOM[1] + 0.5 };
+  if (drop && drop.stage !== 'pickup') return { x0: -half - FLOOR_ROOM - 2.5, x1: half + FLOOR_ROOM + 2.5, y0: -GHOST_ROOM[1] - 0.5, y1: GHOST_ROOM[1] + 0.5 };
   const [x0, x1] = [-half - (mouth === -1 ? MOUTH_ROOM : OTHER_ROOM), half + (mouth === 1 ? MOUTH_ROOM : OTHER_ROOM)];
   const box = { x0, x1, y0: -GHOST_ROOM[1] - 0.5, y1: GHOST_ROOM[1] + 0.5 };
   const full = mouth * TILTS[meal][clamp(bites, 0, TILTS[meal].length - 1)]!;

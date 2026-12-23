@@ -148,6 +148,8 @@ export function drawScene(g: G, s: Scene): void {
   }
   drawMouth(g, s, jaw, 'back');
   if (!s.gone) {
+    // Behind everyone, so their faces show.
+    if (s.trouble?.kind === 'flip' && s.trouble.left > 0) drawTurnArrows(g, s);
     for (const f of s.filling) drawFilling(g, f);
     for (const a of s.actors) if (a.mode === 'in') drawActor(g, s, a);
     inFood(() => {
@@ -160,7 +162,6 @@ export function drawScene(g: G, s: Scene): void {
         drawToothMarks(g, s, s.bite);
       }
     });
-    if (s.trouble?.kind === 'flip' && s.trouble.left > 0) drawTurnArrows(g, s);
   }
   for (const hand of hands) drawFingers(g, s, hand);
   drawMouth(g, s, jaw, 'front');
@@ -1084,7 +1085,13 @@ function drawSigns(g: G, s: Scene) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const y = -RADIUS - 0.9 - size * 0.65;
-    if (a.mode === 'floor' && a.me) sign(g, a.outside === -1 ? 'Back in! ▶▶' : '◀◀ Back in!', y - size * 1.5, size * 1.15, '#ffe14d');
+    if (a.mode === 'floor' && a.me) {
+      // Nudged toward the burrito, so it isn't cut off by the edge of the picture.
+      g.save();
+      g.translate(-a.outside * size * 1.4, 0);
+      sign(g, a.outside === -1 ? 'Back in! ▶' : '◀ Back in!', y - size * 1.5, size * 1.15, '#ffe14d');
+      g.restore();
+    }
     if (a.held && a.me) sign(g, '◀ Wiggle! ▶', y - size * 1.5, size * 1.15, '#ffe14d');
     const width = g.measureText(a.name).width + size * 0.8;
     g.globalAlpha = a.mode === 'ghost' && !a.me ? 0.6 : 1;

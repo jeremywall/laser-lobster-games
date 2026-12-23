@@ -323,7 +323,8 @@ Shove and Trick buttons don't work, and inside a smaller purse nothing does unti
 ## Haunted Burrito
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Left is always left on the screen, even after the
-burrito's turned around, and up is up the screen for ghosts, however far it's tipped. Controller pushes add to the keys and the thumb joystick,
+burrito's turned around or turned over, and up is up the screen for ghosts, however far it's tipped. Hop is always away from whatever you're standing on, even when that's
+the ceiling. Spilled out on the floor, you run back with Move, and hop close to the end to get in (the button says Hop in!). Controller pushes add to the keys and the thumb joystick,
 capped at full speed. Each press is one hop, trick, nudge or chill, however long it's held, but grabbing lasts as long as you hold it (and your grip does).
 
 | Action | Keyboard | Controller | Touch / mouse |
@@ -331,7 +332,7 @@ capped at full speed. Each press is one hop, trick, nudge or chill, however long
 | Pick your ingredient (before each round) | A and D, or ← and → | Left stick or d-pad, ← and → | Tap or click one |
 | Say you’re ready (before each round) | Space | ✕ (A) | Ready! button |
 | Move (a ghost floats in any direction) | WASD or arrows | Left stick (speed follows how far you push) or d-pad | Drag anywhere (a joystick appears where you touch) |
-| Hop, or climb back in | Space | ✕ (A) | Hop button |
+| Hop, climb back in, or hop back in off the floor | Space | ✕ (A) | Hop button |
 | Grab the tortilla, and whoever’s right in front of you (hold) | F, or hold the left mouse button | R2 (RT) or R1 (RB) | Grab button |
 | Your ingredient’s trick (then it needs several seconds) | E | □ (X) | Trick button (named after the trick, above Hop or beside it) |
 | Shake off someone who’s grabbed you | Wiggle left and right | Wiggle left and right | Wiggle the joystick left and right |

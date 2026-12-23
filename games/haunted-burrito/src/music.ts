@@ -8,7 +8,7 @@ import { clamp } from './shared.ts';
  */
 
 /** How loud it is. It sits under everything else. */
-const VOLUME = 0.3;
+const VOLUME = 0.25;
 /** Half beats a minute with all of the food left, and with none. There are six to a bar. */
 const SLOW = 260;
 const FAST = 450;
