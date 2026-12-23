@@ -1,7 +1,9 @@
-import { ceilingAt, endOf, floorAt, isOpen, slopeOf } from './burrito.ts';
+import { ceilingIn, driftAt, endOf, floorIn, isOpen, slopeOf } from './burrito.ts';
 import type { Tube } from './burrito.ts';
+import type { Side, Trick } from './shared.ts';
 import {
-  AIR_DRAG, AIR_GRIP, BOUNCE, COYOTE_SECONDS, FALL_OUT, FILLING_GRIP, GRAVITY, MAX_FALL, SLIDE_GRIP, WALK_GRIP, WALK_SPEED,
+  AIR_DRAG, AIR_GRIP, BOUNCE, COYOTE_SECONDS, DRIFT_GRIP, FALL_OUT, FILLING_GRIP, FLOAT_FALL, FLOAT_WEIGHT, GRAVITY, MAX_FALL, ROLL_PACE,
+  SLIDE_GRIP, SLIME_GRIP, SLIME_SIZE, WALK_GRIP, WALK_SPEED,
 } from './tuning.ts';
 
 /**
@@ -24,15 +26,34 @@ export interface Ball {
 
 export const onGround = (b: Pick<Ball, 'air'>) => b.air < COYOTE_SECONDS;
 
+/** What's different about how someone's moving. */
+export interface Gait {
+  /** The trick they're in the middle of. */
+  doing: Trick | null;
+  /** They're on somebody else's slime. */
+  slimed: boolean;
+}
+const NORMAL: Gait = { doing: null, slimed: false };
+
+/** A bean keeps rolling the way it's facing, whatever you press. */
+export const pushFor = (doing: Trick | null, push: number, face: Side) => (doing === 'bean' ? (Math.abs(push) > 0.35 ? Math.sign(push) : face) : push);
+
+/** Whether someone's on a patch of somebody else's slime. */
+export const onSlime = (slime: readonly { x: number; owner: string }[], id: string, x: number) => slime.some((s) => s.owner !== id && Math.abs(s.x - x) <= SLIME_SIZE);
+
 /** Moves one ball. `push` is -1 to 1 for a player walking left or right, and null for filling. */
-export function step(b: Ball, push: number | null, tube: Tube, dt: number): void {
-  const grip = push === null ? (onGround(b) ? FILLING_GRIP : AIR_DRAG)
-    : onGround(b) ? (push ? WALK_GRIP : SLIDE_GRIP)
-      : push ? AIR_GRIP : AIR_DRAG;
+export function step(b: Ball, push: number | null, tube: Tube, dt: number, { doing, slimed }: Gait = NORMAL): void {
+  const drift = driftAt(tube, b);
+  const floating = doing === 'lettuce';
+  const weight = GRAVITY * (floating ? FLOAT_WEIGHT : 1);
+  let grip = push === null ? (onGround(b) ? FILLING_GRIP : AIR_DRAG)
+    : onGround(b) ? (push ? WALK_GRIP : SLIDE_GRIP) * (slimed ? SLIME_GRIP : 1)
+      : push || floating ? AIR_GRIP : AIR_DRAG;
+  if (drift !== 0) grip = Math.max(grip, DRIFT_GRIP);
   // Worked out this way, it comes to the same however long the step is.
-  const goal = (push ?? 0) * WALK_SPEED + (GRAVITY * Math.sin(tube.tilt)) / grip;
+  const goal = (push ?? 0) * WALK_SPEED * (doing === 'bean' ? ROLL_PACE : 1) + drift + (weight * Math.sin(tube.tilt)) / grip;
   b.vx = goal + (b.vx - goal) * Math.exp(-grip * dt);
-  b.vy = Math.min(MAX_FALL, b.vy + GRAVITY * Math.cos(tube.tilt) * dt);
+  b.vy = Math.min(floating ? FLOAT_FALL : MAX_FALL, b.vy + weight * Math.cos(tube.tilt) * dt);
   b.x += b.vx * dt;
   b.y += b.vy * dt;
   b.air += dt;
@@ -56,7 +77,7 @@ export function keepIn(b: Ball, tube: Tube): void {
   }
   // The floor's surface faces up, and the ceiling's faces down.
   for (const up of [-1, 1] as const) {
-    const at = up === -1 ? floorAt : ceilingAt;
+    const at = (x: number) => (up === -1 ? floorIn : ceilingIn)(tube, x);
     const slope = slopeOf(at, b.x);
     const flat = 1 / Math.hypot(1, slope);
     const inside = b.size - up * (b.y - at(b.x)) * flat;

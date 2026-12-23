@@ -25,7 +25,7 @@ function play(match: Match, delay: number, seconds: number, hands: (t: number) =
     for (const m of up.filter((u) => u.at <= now)) m.run();
     up = up.filter((u) => u.at > now);
     for (; nextTick <= now; nextTick += TICK_MS) {
-      if (nudged) Object.assign(me, { vx: 16, vy: -8, nudged: 1 });
+      if (nudged) Object.assign(me, { vx: 16, vy: -8, flung: 1 });
       match.tick();
       down.push({ at: now + delay, view: match.view() });
     }

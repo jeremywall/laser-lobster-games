@@ -24,7 +24,7 @@ test('the lobby’s rounds are the ones the game knows, 3 first', () => {
   assert.equal(start().view().rounds, 3);
   assert.equal(start({ rounds: '5' }).view().rounds, 5);
   assert.equal(start({ rounds: '99' }).view().rounds, 3);
-  assert.deepEqual([manifest.minPlayers, manifest.maxPlayers, manifest.testOnly, manifest.bots], [2, 8, true, undefined]);
+  assert.deepEqual([manifest.minPlayers, manifest.maxPlayers, manifest.testOnly, manifest.bots], [2, 8, true, true]);
 });
 
 test('nonsense from a browser is ignored', () => {
@@ -32,7 +32,7 @@ test('nonsense from a browser is ignored', () => {
   const before = JSON.stringify(view());
   for (const action of [
     null, undefined, 7, 'hop', [], {}, { steer: 'left' }, { steer: [1] }, { steer: [NaN, 0] }, { steer: [1, '1'] }, { steer: [Infinity, 0], grab: true },
-    { hop: 1 }, { nudge: 'a' }, { food: 'pizza' }, { food: ['bean'] }, { food: 'toString' }, { ready: 'yes' }, { nudge: true },
+    { hop: 1 }, { nudge: 'a' }, { food: 'pizza' }, { food: ['bean'] }, { food: 'toString' }, { ready: 'yes' }, { nudge: true }, { trick: true }, { trick: 'bean' },
   ]) {
     g.onAction('a', action);
     g.onAction('nobody', action);

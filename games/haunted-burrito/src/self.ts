@@ -1,14 +1,14 @@
 import type { Tube } from './burrito.ts';
-import { bump, isOut, keepIn, onGround, step } from './physics.ts';
+import { bump, isOut, keepIn, onGround, onSlime, pushFor, step } from './physics.ts';
 import type { Ball } from './physics.ts';
-import type { PlayerView } from './shared.ts';
+import type { PlayerView, Side, Trick } from './shared.ts';
 import { clamp } from './shared.ts';
 import { GHOST_ROOM, GHOST_SPEED, HOP_SPEED, RADIUS, STEPS, TICK_MS } from './tuning.ts';
 
 /**
  * Moves your own player straight away, before the server has heard about it. The server's answer is
  * always a little old, so it's compared with where we were back then, and any difference is blended in.
- * Holding on, hanging and being held are left to the server.
+ * Holding on, hanging, being held and a cheese's stretch are left to the server.
  */
 
 const KEEP_MS = 1500;
@@ -20,18 +20,24 @@ const KEYS = ['x', 'y', 'vx', 'vy'] as const;
 const LONGEST = TICK_MS / 1000 / STEPS;
 
 /** Whether it's us or the server who says where we are. */
-export const isFree = (view: PlayerView, held: boolean) => view.mode === 'ghost' || (view.mode === 'in' && !view.stuck && !view.holds && !held);
+export const isFree = (view: PlayerView, held: boolean) => view.mode === 'ghost' || (view.mode === 'in' && !view.stuck && !view.holds && !view.reel && !held);
 
 export class Self {
   body: Ball;
-  private nudged: number;
+  private flung: number;
   private ghost: boolean;
+  private readonly id: string;
+  private face: Side;
+  private doing: Trick | null;
   private past: (Pick<Ball, (typeof KEYS)[number]> & { at: number })[] = [];
 
   constructor(view: PlayerView) {
     this.body = { x: view.x, y: view.y, vx: view.vx, vy: view.vy, size: RADIUS, give: 1, air: view.air };
-    this.nudged = view.nudged;
+    this.id = view.id;
+    this.flung = view.flung;
     this.ghost = view.mode === 'ghost';
+    this.face = view.face;
+    this.doing = view.doing;
   }
 
   get canHop(): boolean {
@@ -44,12 +50,13 @@ export class Self {
   }
 
   /** `others` are the balls we can bump into, wherever they're drawn. We only move ourselves. */
-  step(push: [number, number], tube: Tube, others: readonly Ball[], dt: number, now: number): void {
+  step(push: [number, number], tube: Tube, others: readonly Ball[], dt: number, now: number, slime: readonly { x: number; owner: string }[] = []): void {
+    if (Math.abs(push[0]) > 0.35) this.face = push[0] > 0 ? 1 : -1;
     if (this.ghost) this.float(push, tube, dt);
     else {
       for (let left = dt; left > 1e-5; left -= LONGEST) {
         const small = Math.min(LONGEST, left);
-        step(this.body, push[0], tube, small);
+        step(this.body, pushFor(this.doing, push[0], this.face), tube, small, { doing: this.doing, slimed: onSlime(slime, this.id, this.body.x) });
         for (const other of others) bump(this.body, { ...other });
         keepIn(this.body, tube);
       }
@@ -72,13 +79,16 @@ export class Self {
   /** Jumps straight to where the server says. */
   reset(view: PlayerView): void {
     Object.assign(this.body, { x: view.x, y: view.y, vx: view.vx, vy: view.vy, air: view.air });
-    this.nudged = view.nudged;
+    this.flung = view.flung;
     this.ghost = view.mode === 'ghost';
+    this.face = view.face;
+    this.doing = view.doing;
     this.past = [];
   }
 
   /** `then` is the moment in our own past that the server's answer is about. */
   correct(view: PlayerView, then: number, tube: Tube): void {
+    this.doing = view.doing;
     const i = this.past.findIndex((p) => p.at >= then);
     const was = this.past[i];
     if (!was || i === 0) return;
@@ -86,9 +96,9 @@ export class Self {
       this.reset(view);
       return;
     }
-    // A nudge is news to us, so take on all of that speed at once.
-    const flung = view.nudged !== this.nudged;
-    this.nudged = view.nudged;
+    // Being nudged, squirted or burned is news to us, so take on all of that speed at once.
+    const flung = view.flung !== this.flung;
+    this.flung = view.flung;
     const spots = [this.body, ...this.past.slice(i)];
     for (const key of KEYS) {
       const fix = (view[key] - was[key]) * (flung && key.startsWith('v') ? 1 : SHARE);
