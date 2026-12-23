@@ -31,6 +31,11 @@
   font-size: clamp(0.9rem, 3vmin, 1.2rem); text-align: center; animation: sb-pop 0.25s ease-out;
 }
 @keyframes sb-pop { from { transform: scale(0.6); opacity: 0; } }
+/* Robbing a nest, or how long you're soaked or sticky. */
+.sb-bar {
+  position: absolute; top: 72%; left: 50%; translate: -50%; min-width: 210px; padding: 6px 16px; border-radius: 99px; border: 3px solid #fff; text-align: center; white-space: nowrap;
+  font-size: clamp(0.9rem, 2.8vmin, 1.1rem); background: linear-gradient(90deg, #2c8fdc calc(var(--share, 0) * 100%), #12324ad9 0);
+}
 .sb-help {
   position: absolute; bottom: 14px; left: 50%; translate: -50%; width: max-content; max-width: min(600px, calc(100% - 270px)); padding: 9px 20px; border-radius: 16px;
   background: #12324ae0; text-align: center; font-size: clamp(0.85rem, 2.6vmin, 1.05rem); line-height: 1.4;
@@ -42,6 +47,8 @@
 /* The way home. It's moved about by its middle. */
 .sb-home { position: absolute; top: 0; left: 0; width: 0; height: 0; display: grid; place-items: center; place-content: center; gap: 1px; font: 400 1.1rem/1 'Lilita One', sans-serif; text-shadow: var(--shade); }
 .sb-home-word { order: -1; }
+.sb-home.is-thief { color: #ff5a3c; font-size: 1.5rem; }
+.sb-home.is-thief .sb-arrow { color: #ff5a3c; }
 .sb-arrow { font-size: 2.3rem; line-height: 0.9; color: #ffe066; animation: sb-throb 0.7s ease-in-out infinite alternate; }
 @keyframes sb-throb { to { scale: 1.22; } }
 
@@ -60,6 +67,7 @@
 }
 .sb-button.is-flap { width: 108px; height: 108px; background: #2c8fdccc; font-size: 1.6rem; }
 .sb-button.is-dive { width: 86px; height: 86px; background: #e8772ecc; }
+.sb-button.is-flap.is-wet { opacity: 0.45; }
 .sb-button.is-drop { grid-column: 2; width: 84px; height: 84px; border-color: #ffffff80; background: #12324a80; opacity: 0.7; }
 .sb-button.is-drop.is-ready { border-color: #ffe066; background: #12324ad9; opacity: 1; }
 .sb:not([data-using='touch']) :is(.is-flap, .is-dive) { display: none; }
