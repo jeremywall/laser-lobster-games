@@ -49,20 +49,21 @@ export function createPowerEffect(kind: MonsterKind, color: string): PowerEffect
   }
 
   if (kind === 'moth') {
-    // Curls of wind, one after another.
-    const curls = Array.from({ length: 6 }, (_, i) => add(new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.07, 6, 18, Math.PI * 1.1), glass(i % 2 ? 0xffffff : 0xcdefff, 0.8))));
+    // Bows of wind, one after another, lying flat so they show from above.
+    const bow = new THREE.TorusGeometry(1, 0.075, 6, 20, Math.PI * 0.72).rotateZ(Math.PI * 0.14).rotateX(Math.PI / 2);
+    const bows = Array.from({ length: 6 }, (_, i) => add(new THREE.Mesh(bow, glass(i % 2 ? 0xffffff : 0xcdefff, 0.8))));
     return {
       group,
       show(age, _far, _holding, _stride, _dt, time) {
         group.visible = age >= 0;
         if (!group.visible) return;
-        curls.forEach((curl, i) => {
-          const far = age * GUST_SPEED - i * 0.8;
-          curl.visible = far > 0.3 && far < GUST_REACH;
-          curl.position.set(Math.sin(i * 2.5) * far * 0.12, 0.85, far + 0.3);
-          curl.scale.setScalar(0.55 + far * 0.24);
-          curl.rotation.z = time * 12 + i * 1.9;
-          curl.material.opacity = 0.85 * (1 - far / (GUST_REACH + 1));
+        bows.forEach((one, i) => {
+          const far = age * GUST_SPEED - i * 0.75;
+          one.visible = far > 0.3 && far < GUST_REACH;
+          const wide = 0.6 + far * 0.32;
+          one.position.set(Math.sin(time * 20 + i * 2) * 0.12, 0.7 + (i % 3) * 0.25, far + 0.6 - wide * 0.7);
+          one.scale.set(wide, 1.4, wide * 0.7);
+          one.material.opacity = 0.95 * (1 - far / (GUST_REACH + 1.5));
         });
       },
     };

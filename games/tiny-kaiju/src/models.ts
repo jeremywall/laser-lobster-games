@@ -334,7 +334,8 @@ export function drawPictures(renderer: THREE.WebGLRenderer, kinds: readonly Mons
     const model = createMonster(kind, color);
     model.pose({ stride: 0, pace: 0, smash: 0, power: -1, tipped: 0, air: false, stiff: true, time: 0 });
     model.group.rotation.y = turns[kind] ?? 0;
-    if (kind === 'dino') model.group.position.x = -0.35;
+    if (kind === 'dino' || kind === 'moth') model.group.scale.multiplyScalar(kind === 'dino' ? 0.86 : 0.88);
+    if (kind === 'dino') model.group.position.set(0.55, 0.15, 0);
     scene.add(model.group);
     renderer.render(scene, camera);
     pictures[kind] = renderer.domElement.toDataURL();

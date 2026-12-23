@@ -125,7 +125,7 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       effect.group.rotation.y = at.yaw;
       effect.show(using, p.far, p.holding, stride, dt, time);
       model.pose({ stride, pace, smash, power: using < 0 ? -1 : using / lastsFor(kind), tipped: p.status === 'off' ? 0.5 : tipped, air: at.y > ground + 0.12 || p.status === 'off', stiff: stiff && !p.down, time });
-      label.position.y = p.down ? 1.75 : 2.15;
+      label.position.y = p.down ? 1.75 : p.holding ? 3 : 2.15;
       bubble.visible = p.safe && !p.down && Math.sin(time * 16) > -0.35;
       stars.visible = p.down;
       stars.rotation.y = time * 5;
