@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clockCues, newsCue, noteFor } from '../src/cues.ts';
-import { BALL, FOLDS } from '../src/folds.ts';
+import { FOLDS } from '../src/folds.ts';
 import type { PlaneView, Result, State } from '../src/shared.ts';
 import { bannerText, boardTitle, clockText, helpText, placeText, resultText, timeText, warningText } from '../src/words.ts';
 
@@ -17,7 +17,8 @@ test('the countdown, the throw, and the last five seconds', () => {
   assert.equal(bannerText(state({ time: 0.5 }), undefined), 'Fly!');
   assert.equal(bannerText(state(), undefined), '');
   assert.equal(bannerText(state({ last: true, clock: 4.2 }), undefined), '5');
-  assert.equal(bannerText(state({ last: true, clock: 4.2 }), plane('me', { out: 71, place: 1 })), 'Out in 2nd!');
+  assert.equal(bannerText(state({ last: true, clock: 12, time: 73 }), plane('me', { out: 71, place: 1 })), 'Out in 2nd!');
+  assert.equal(bannerText(state({ last: true, clock: 9, time: 76 }), plane('me', { out: 71, place: 1 })), '');
   assert.equal(bannerText(state({ phase: 'break' }), undefined), '');
 });
 
@@ -30,10 +31,9 @@ test('the clock counts up, and then down once somebody is out', () => {
   assert.deepEqual([0, 1, 2, 3, 7].map(placeText), ['1st', '2nd', '3rd', '4th', '8th']);
 });
 
-test('a stall says what to do about it, and the ball never has one', () => {
-  assert.equal(warningText({ stalled: true, speed: 5, y: 9 }, 0, BALL), 'Stalling! Nose down');
-  assert.equal(warningText({ stalled: false, speed: 15, y: 9 }, 0, BALL), '');
-  assert.equal(warningText({ stalled: true, speed: 5, y: 9 }, BALL, BALL), '');
+test('a stall says what to do about it', () => {
+  assert.equal(warningText({ stalled: true }), 'Stalling! Nose down');
+  assert.equal(warningText({ stalled: false }), '');
 });
 
 test('the help matches what you are playing with, and which way up it is', () => {

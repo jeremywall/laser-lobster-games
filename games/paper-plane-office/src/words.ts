@@ -13,7 +13,8 @@ export function bannerText(state: State, mine: PlaneView | undefined): string {
   if (state.phase === 'ready') return String(Math.max(1, Math.ceil(state.clock)));
   if (state.phase !== 'race') return '';
   if (state.time < 1.1) return 'Fly!';
-  if (mine?.out != null) return `Out in ${placeText(mine.place)}!`;
+  // For a moment, and then it's out of the way of whoever you're watching.
+  if (mine?.out != null && state.time - mine.out < 3) return `Out in ${placeText(mine.place)}!`;
   return state.last && state.clock <= 5 && state.clock > 0 ? String(Math.ceil(state.clock)) : '';
 }
 
@@ -21,11 +22,7 @@ export function bannerText(state: State, mine: PlaneView | undefined): string {
 export const clockText = (state: State) => (state.phase !== 'race' ? '0:00' : state.last ? `0:${String(Math.ceil(state.clock)).padStart(2, '0')}` : timeText(state.time).slice(0, -2));
 
 /** A hint about how you're flying, or nothing. */
-export function warningText(plane: { stalled: boolean; speed: number; y: number }, fold: number, ball: number): string {
-  if (fold === ball) return '';
-  if (plane.stalled) return 'Stalling! Nose down';
-  return '';
-}
+export const warningText = (plane: { stalled: boolean }) => (plane.stalled ? 'Stalling! Nose down' : '');
 
 /** How to play, for whatever you're playing with. */
 export function helpText(using: Controls['using'], flipped: boolean): string {

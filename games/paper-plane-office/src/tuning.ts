@@ -1,4 +1,4 @@
-/** Every number worth tuning, in one place. Distances are in units (a paper plane is about 1.6 long, a desk 5 high), times in seconds. */
+/** Every number worth tuning, in one place. Distances are in units (a paper plane is about 2 long, a desk 5 high), times in seconds. */
 
 // --- The game ---
 export const TICK_MS = 50;

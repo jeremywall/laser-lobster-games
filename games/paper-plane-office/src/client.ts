@@ -684,7 +684,7 @@ export const game: ClientGame<State, Action> = {
         setText(helpLine, helpText(using, flipped));
       }
       const live = self?.body;
-      const warn = live ? warningText(live, live.fold, BALL) : watching !== me && state.phase === 'race' ? `Watching ${nameOf(watching)}` : '';
+      const warn = live ? warningText(live) : watching !== me && state.phase === 'race' ? `Watching ${nameOf(watching)}` : '';
       setText(warning, warn);
       warning.hidden = warn === '';
       warning.classList.toggle('is-calm', !live);
