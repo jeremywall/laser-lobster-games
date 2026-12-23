@@ -35,9 +35,8 @@ import type { Vehicle } from './vehicles.ts';
  * rather than mean. With limited ammo it only shoots when it could hit, reloads when it's got a
  * moment, and looks for more when it's running low. It walks right past anyone in disguise, unless
  * it saw them change or comes close, and hides in one itself now and then. The host picks how good it is.
- * It
- * jumps out of the way of vehicles (see vehicles.ts), but doesn't drive. On a team (see teams.ts), it jumps off the giant pigeon after whoever it follows, stays fairly near
- * them, and gets teammates back up when it's safe.
+ * It jumps out of the way of vehicles (see vehicles.ts), but doesn't drive. On a team (see teams.ts),
+ * it jumps off the giant pigeon after whoever it follows, stays fairly near them, and gets teammates back up when it's safe.
  */
 
 const DT = TICK_MS / 1000;
