@@ -1549,6 +1549,37 @@ function bits(parent: THREE.Object3D, ...at: number[]) {
   };
 }
 
+/**
+ * A model as it stands right now, as one still shape with its colors painted on: one draw instead
+ * of dozens. At Low the passengers on the giant pigeon are drawn like this. Bits that are hidden are left out.
+ */
+export function statueOf(model: THREE.Object3D): THREE.Mesh {
+  model.updateWorldMatrix(true, true);
+  const inside = model.matrixWorld.clone().invert();
+  const shapes: THREE.BufferGeometry[] = [];
+  const color = new THREE.Color();
+  const visit = (node: THREE.Object3D) => {
+    if (!node.visible) return;
+    if (node instanceof THREE.Mesh) {
+      const from = node.geometry as THREE.BufferGeometry;
+      const g = from.index ? from.toNonIndexed() : from.clone();
+      for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+      g.applyMatrix4(inside.clone().multiply(node.matrixWorld));
+      color.copy((node.material as THREE.MeshStandardMaterial).color);
+      const count = g.getAttribute('position').count;
+      const colors = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) color.toArray(colors, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      shapes.push(g);
+    }
+    node.children.forEach(visit);
+  };
+  visit(model);
+  const statue = new THREE.Mesh(mergeGeometries(shapes), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
+  for (const g of shapes) g.dispose();
+  return statue;
+}
+
 /** The passengers' cushions, front to back in pairs. */
 const CUSHIONS = [0xff6b5a, 0x4fc3ff, 0xc6ff3d, 0xc77dff, 0xffd23f, 0xff8fc7, 0x5dffd0, 0xff9a3d];
 
@@ -1591,7 +1622,7 @@ export function createRidePigeon(): RidePigeonModel {
     body.add(ball, color, [x, 0, z - 0.1], [0.58, 0.2, 0.58]);
   });
   // A strap round its tummy holds it all on.
-  body.add(drum, leather, [0, -2.72, 0.4], [3.42, 0.5, 2.78], along);
+  body.add(drum, leather, [0, -2.9, 0.4], [3.56, 0.5, 2.68], along);
   // A tail like a fan.
   for (let i = -2; i <= 2; i++) {
     body.add(ball, i % 2 ? toffee : caramel, [i * 0.95, -2.2 - Math.abs(i) * 0.12, -8.6 + Math.abs(i) * 0.35], [0.85, 0.2, 2.6], [-0.12, -i * 0.2, 0]);

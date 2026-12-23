@@ -364,3 +364,17 @@
   text-shadow: 0 2px 0 #04182a, 0 0 8px #04182a;
 }
 .nr-award-says { font: 800 clamp(0.7rem, 2vmin, 1.05rem)/1.2 'Nunito Variable', sans-serif; opacity: 0.9; }
+
+/* On the giant pigeon: which button jumps off, big and bouncing, and a bigger map to pick a place on. */
+.nr-leap {
+  position: absolute; left: 50%; bottom: 9%; translate: -50% 0; display: flex; align-items: center; gap: 12px; padding: 9px 24px 9px 10px;
+  border-radius: 99px; background: #ffe14d; color: #04182a; pointer-events: none; white-space: nowrap;
+  font: 400 1.9rem/1 'Lilita One', sans-serif; box-shadow: 0 5px 0 #04182acc; animation: nr-leap 0.9s ease-in-out infinite;
+}
+.nr-leap[hidden] { display: none; }
+.nr-leap-key { padding: 8px 16px; border-radius: 99px; background: #04182a; color: #fff; font-size: 1.25rem; line-height: 1.1; }
+@keyframes nr-leap { 50% { scale: 1.07; } }
+@media (prefers-reduced-motion: reduce) { .nr-leap, .nr-button.is-leap { animation: none; } }
+.nr-map { transition: width 0.4s; }
+.nr-map.is-ride { width: min(250px, 38vmin); }
+.nr-button.is-leap { min-width: 120px; min-height: 104px; background: #ffe14d; font-size: 1.7rem; animation: nr-leap 0.9s ease-in-out infinite; }

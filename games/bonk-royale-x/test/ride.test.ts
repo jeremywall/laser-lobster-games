@@ -5,7 +5,8 @@ import type { MapKind } from '../src/arena.ts';
 import { Bot } from '../src/bot.ts';
 import { Match } from '../src/match.ts';
 import { GLIDE_FALL, RADIUS, WALK_SPEED } from '../src/physics.ts';
-import { planRide, RIDE_BOARD, RIDE_DRIFT, RIDE_HEIGHT, RIDE_LEAVES, RIDE_REACH, RIDE_SECONDS, rideAt, rideOf, seatAt, seatOf } from '../src/ride.ts';
+import { planRide, RIDE_BOARD, RIDE_DRIFT, RIDE_HEIGHT, RIDE_LEAVES, RIDE_REACH, RIDE_SECONDS, rideAt, rideOf, seatAt, seatOf, whumpsBy, wingsAt } from '../src/ride.ts';
+import { Self } from '../src/self.ts';
 import { MAX_HP } from '../src/shared.ts';
 
 const IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
@@ -110,15 +111,40 @@ test('you leave the pigeon where it was on your own screen', () => {
   until(match, 6);
   match.jump('a', match.madeAt - 150);
   tick(match);
-  const seat = seatAt(match.ride!, 6 - 0.15 + 0.05, 0);
+  const seat = seatAt(match.ride!, 6 - 0.15, 0);
   const a = who(match, 'a');
   assert.ok(Math.hypot(a.x - seat.x, a.z - seat.z) < 0.1, `off by ${Math.hypot(a.x - seat.x, a.z - seat.z)}`);
   // But never further back than any other late message.
   match.jump('b', -1e9);
   tick(match);
   const b = who(match, 'b');
-  const was = seatAt(match.ride!, match.rideTime() - 0.35, 1);
+  const was = seatAt(match.ride!, match.rideTime() - 0.4, 1);
   assert.ok(Math.hypot(b.x - was.x, b.z - was.z) < 0.1);
+});
+
+test('jumping off feels instant: your own browser floats you down the same way the server does', () => {
+  const match = aboard('city', ['a', 'b']);
+  const [LATE, BEHIND] = [2, 2];
+  // Your screen shows things BEHIND ticks late, and each message takes LATE ticks.
+  until(match, 6);
+  const shown = match.madeAt - (LATE + BEHIND) * 50;
+  const seat = seatAt(match.ride!, 6 - (LATE + BEHIND) * 0.05, 0);
+  const self = new Self(match.arena!, { ...match.view().players[0]!, x: seat.x, y: seat.y, z: seat.z, vy: 0, gliding: true });
+  const answers: { at: number; view: ReturnType<Match['view']>['players'][number] }[] = [];
+  let worst = 0;
+  for (let i = 0; i < 40; i++) {
+    if (i === LATE) match.jump('a', shown);
+    if (i >= LATE) match.input('a', [1, 0], [0, 0], false, 0, 0);
+    tick(match);
+    self.step([1, 0], 0.05, i * 50, false);
+    answers.push({ at: i, view: match.view().players[0]! });
+    const answer = answers.find((a) => a.at === i - LATE);
+    if (!answer || answer.view.riding) continue;
+    const { x, y, z } = self.body;
+    self.correct(answer.view, (i - 2 * LATE) * 50);
+    worst = Math.max(worst, Math.hypot(x - self.body.x, y - self.body.y, z - self.body.z));
+  }
+  assert.ok(worst < 0.5, `put right by ${worst} in one go`);
 });
 
 test('steering the whole way down reaches a good way out from its path', () => {
@@ -236,6 +262,22 @@ test('after the ride the pigeon climbs away and is gone', () => {
   assert.ok(rideAt(match.ride!, RIDE_SECONDS + 5).y > RIDE_HEIGHT + 10);
   until(match, RIDE_SECONDS + RIDE_LEAVES + 0.1);
   assert.equal(match.view().ride, null);
+});
+
+test('its wings beat without a jolt, and each beat down is one whump', () => {
+  let was = wingsAt(0);
+  let whumps = 0;
+  for (let t = 0.01; t < RIDE_SECONDS + RIDE_LEAVES; t += 0.01) {
+    const now = wingsAt(t);
+    assert.ok(Math.abs(now) <= 1 && Math.abs(now - was) < 0.15, `jumped at ${t}`);
+    if (whumpsBy(t) > whumps) {
+      assert.equal(whumpsBy(t), whumps + 1);
+      assert.ok(now > 0.7, `a whump with the wings at ${now}`);
+      whumps++;
+    }
+    was = now;
+  }
+  assert.ok(whumps > 10);
 });
 
 test('bots jump one by one, all along the ride, and head for different places', () => {

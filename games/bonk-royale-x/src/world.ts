@@ -97,6 +97,9 @@ function byChunk<T>(list: readonly T[], where: (item: T) => [number, number]): T
   return [...groups.values()];
 }
 
+/** From up on the giant pigeon the fog reaches this far, on a map where it's closer (see `rise`). */
+const FOG_HIGH = 300;
+
 export interface Mood { sky: number; horizon: number; ground: number; sun: number; fogNear: number; fogFar: number }
 export const MOODS: Record<MapKind, Mood> = {
   city: { sky: 0x5aa8e6, horizon: 0xcfe6f2, ground: 0x8a8578, sun: 0xfff1d6, fogNear: 70, fogFar: 260 },
@@ -388,6 +391,11 @@ export interface World {
   sun: DirectionalLight;
   /** Shows the chunks near (x, z), and hides those lost in the fog. */
   follow(x: number, z: number): void;
+  /**
+   * Thins the fog for a view from up high, from 0 (on the ground) to 1 (on the giant pigeon), so you
+   * can see where things are. Call it before `night` and `follow`.
+   */
+  rise(high: number): void;
   update(time: number): void;
   /**
    * The Forest's nightfall: `dark` from 0 (day) to 1 (night), `sunset` how orange the sky is (see
@@ -428,11 +436,11 @@ export function createWorld(arena: Arena, fancy: boolean): World {
    * Map pieces, with how close you must be for each to be drawn. Anything solid goes out to the
    * fog, where it's fully hidden anyway, so cover never vanishes, even through the scope.
    */
-  const parts: { mesh: AbstractMesh; x: number; z: number; r: number; range: number }[] = [];
+  const parts: { mesh: AbstractMesh; x: number; z: number; r: number; range: number; solid: boolean }[] = [];
   const addPart = (mesh: AbstractMesh, range = mood.fogFar + 8) => {
     mesh.computeWorldMatrix(true);
     const sphere = mesh.getBoundingInfo().boundingSphere;
-    parts.push({ mesh, x: sphere.centerWorld.x, z: sphere.centerWorld.z, r: sphere.radiusWorld, range });
+    parts.push({ mesh, x: sphere.centerWorld.x, z: sphere.centerWorld.z, r: sphere.radiusWorld, range, solid: range === mood.fogFar + 8 });
     mesh.receiveShadows = true;
     mesh.freezeWorldMatrix();
   };
@@ -1005,6 +1013,16 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     const from = typeof day === 'number' ? lin(day) : day;
     return Color3.Lerp(Color3.Lerp(from, lin(sunsetColor), sunsetShare), lin(nightColor), dark);
   };
+  /** How far the fog reaches now, which is further from up high. */
+  let fogNear = mood.fogNear;
+  let fogFar = mood.fogFar;
+  function rise(high: number) {
+    fogFar = mood.fogFar + Math.max(0, FOG_HIGH - mood.fogFar) * high;
+    fogNear = mood.fogNear + (Math.max(mood.fogNear, fogFar * 0.55) - mood.fogNear) * high;
+    const s = scene();
+    s.fogStart = fogNear;
+    s.fogEnd = fogFar;
+  }
   function night(dark: number, sunset: number) {
     if (!dusk && dark <= 0 && sunset <= 0) return;
     const s = scene();
@@ -1033,8 +1051,8 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       look.emissiveColor = Color3.Lerp(lin(0x8d98a6).scale(1 - 0.93 * dark), lin(NIGHT.sunsetHorizon), sunset * 0.3);
     }
     s.fogColor = mixed(mood.horizon, NIGHT.sunsetFog, sunset * 0.7, NIGHT.fog, dark);
-    s.fogStart = mood.fogNear + (NIGHT.fogNear - mood.fogNear) * dark;
-    s.fogEnd = mood.fogFar + (NIGHT.fogFar - mood.fogFar) * dark;
+    s.fogStart = fogNear + (NIGHT.fogNear - fogNear) * dark;
+    s.fogEnd = fogFar + (NIGHT.fogFar - fogFar) * dark;
     s.environmentIntensity = 0.75 * (1 - (1 - NIGHT.shine) * dark);
   }
 
@@ -1043,6 +1061,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     mood,
     sun,
     night,
+    rise,
     environment: probe.cubeTexture,
     dropMirror() {
       if (!seaMirror || !seaLook) return false;
@@ -1053,7 +1072,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     },
     follow(x, z) {
       // Chunks lost in the fog aren't drawn at all.
-      for (const p of parts) p.mesh.setEnabled(Math.hypot(p.x - x, p.z - z) - p.r < p.range);
+      for (const p of parts) p.mesh.setEnabled(Math.hypot(p.x - x, p.z - z) - p.r < p.range + (p.solid ? fogFar - mood.fogFar : 0));
     },
     update(time) {
       clock.value = time;

@@ -26,7 +26,7 @@ import { GAME_SECONDS, hitPerson } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
-  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch,
+  createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch, statueOf,
   createShip, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS,
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
@@ -241,13 +241,15 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   let swungAt = -Infinity;
   /** How far they are into reloading. */
   const reload = new ReloadClock();
+  /** At Low, the still figure they're drawn as while they ride the giant pigeon. */
+  let statue: THREE.Mesh | null = null;
 
   return {
     reload,
     root,
     person,
     /** Poses them for this frame. True when they're dancing and it's time to puff out a music note. */
-    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false): boolean {
+    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false, simple = false): boolean {
       const clockNow = performance.now() / 1000;
       const doing = view.alive ? view.dance ?? 0 : 0;
       if (doing !== emote) {
@@ -279,6 +281,15 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, swing: swingAt(clockNow - swungAt),
         sit: view.riding, reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
+      const still = simple && view.riding;
+      person.group.visible = true;
+      if (still && !statue) body.add(statue = statueOf(person.group));
+      if (!still && statue) {
+        body.remove(statue);
+        statue.geometry.dispose();
+        statue = null;
+      }
+      person.group.visible = !still;
       chute.visible = view.gliding && !view.riding;
       label.visible = nearby;
       (glow.material as THREE.MeshBasicMaterial).opacity = shieldFlash * 0.45;
@@ -2407,7 +2418,9 @@ export const game: ClientGame<State, Action> = {
         view.pitch += (best.pitch - view.pitch) * (1 - Math.exp(-6 * dt));
         if (easy) view.yaw += angleTo(view.yaw, best.yaw) * (1 - Math.exp(-2.5 * dt));
       } else if (easy) {
-        view.pitch *= Math.exp(-2 * dt);
+        // Level, or looking down at where you're going to land while you float down.
+        const rest = self.gliding ? RIDE_PITCH : 0;
+        view.pitch += (rest - view.pitch) * (1 - Math.exp(-2 * dt));
       }
     }
 
@@ -2795,8 +2808,9 @@ export const game: ClientGame<State, Action> = {
       const state = latest;
       const mine = state?.players.find((p) => p.id === me);
       if (!state || !mine || !arena || !world || history.length === 0) return;
-      // Only on Auto, and not in the first seconds of a map, while the graphics card builds its shaders.
-      if (quality === 'auto' && now > settleAt) easeOff(elapsed);
+      // Only on Auto, and not in the first seconds of a map, while the graphics card builds its shaders, nor on
+      // the ride in: there's far more to see from up there, which says nothing about the fight.
+      if (quality === 'auto' && now > settleAt && state.phase !== 'ready') easeOff(elapsed);
       // A round that ended without slowing down counts as a calm one.
       if (state.phase === 'done' && !saved) {
         saved = true;
@@ -3050,7 +3064,7 @@ export const game: ClientGame<State, Action> = {
         // Your own dance shows the moment you pick it.
         const note = actor.show(
           at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow, sliding: slidingNow } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
-          state.phase === 'play' && dancing(state, at),
+          state.phase === 'play' && dancing(state, at), rung === 0,
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
         actor.glowAtNight(personGlow(dark, Math.hypot(at.x - eye.x, at.z - eye.z)));
@@ -3291,7 +3305,7 @@ export const game: ClientGame<State, Action> = {
       updateHud(state, mine);
       drawIncoming(state, now);
 
-      const hands = !!self && !zoomedIn && !behind;
+      const hands = !!self && !zoomedIn && !behind && leaping <= 0;
       if (pipeline) pipeline.render(hands);
       else {
         renderer.render(scene, camera);
@@ -3597,10 +3611,11 @@ export const game: ClientGame<State, Action> = {
       const sniper = WEAPONS[weapon] === 'sniper';
       const riding = aboard();
       const jumpable = riding && rideNow(performance.now()) >= RIDE_BOARD;
-      leapSign.hidden = !jumpable;
-      setText(leapKey, controls.pad ? '✕' : touch ? 'Tap Jump' : 'Space');
-      setText(leapText, touch && !controls.pad ? 'to hop off!' : 'Jump!');
-      jumpButton.classList.toggle('is-leap', riding);
+      // On a touch screen the Jump button says it instead.
+      leapSign.hidden = !jumpable || (touch && !controls.pad);
+      setText(leapKey, controls.pad ? '✕' : 'Space');
+      setText(leapText, 'Jump!');
+      jumpButton.classList.toggle('is-leap', jumpable);
       mapCanvas.classList.toggle('is-ride', riding);
       cross.hidden = !(alive || ghosting) || !playing;
       cross.classList.toggle('is-wide', WEAPONS[weapon] === 'mallet' || WEAPONS[weapon] === 'shotgun' || WEAPONS[weapon] === 'flame');
@@ -3723,12 +3738,18 @@ export const game: ClientGame<State, Action> = {
     }
 
     function helpText(state: State): string {
-      if (state.phase === 'ready') {
+      if (aboard()) {
+        if (controls.pad) return 'Look round with the right stick.';
+        if (easy) return 'Turn with left and right.';
+        return touch ? '' : 'Look round with the mouse.';
+      }
+      // Still floating down once the fight's on, there's still time to read how to play.
+      if (state.phase === 'ready' || (state.phase === 'play' && self?.gliding && state.clock > GAME_SECONDS - 10)) {
         const reloads = (how: string) => (state.limited ? how : '');
-        if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps (off the pigeon too), L1 and R1 swap, hold □ next to a loot box to open it, △ switches the view, d-pad ↑ dances, Share sets the quality.`;
-        if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps (off the pigeon too), Q and E swap, hold G to open a loot box, V switches the view, B dances.`;
+        if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, hold □ next to a loot box to open it, △ switches the view, d-pad ↑ dances, Share sets the quality.`;
+        if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, hold G to open a loot box, V switches the view, B dances.`;
         if (touch) return `Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. ${reloads('Tap your ammo to reload. ')}Hold Open next to a loot box. 💃 dances. Steer while you float down!`;
-        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps (off the pigeon too). Click and hold to fire, ${reloads('R to reload, ')}1–5 or the wheel to swap, hold G to open a loot box, V switches the view, X swaps shoulders, B dances.`;
+        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–5 or the wheel to swap, hold G to open a loot box, V switches the view, X swaps shoulders, B dances.`;
       }
       if (state.phase === 'play' && ghostSelf) {
         if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';

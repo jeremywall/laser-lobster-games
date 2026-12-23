@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'Bonk Royale HD rebuilt on Babylon.js, with even fancier graphics. Best on a computer.',
   emoji: '💎',
   about:
-    'The same first-person battle royale as Bonk Royale, rebuilt on the Babylon.js engine for its best graphics yet: shiny materials, soft shadows in every corner, a sea that mirrors the island, a living sky, swaying trees, and film-like finishing. Drop in with only a giant squeaky mallet, grab the best guns and gear you can find, crack open glowing loot boxes, and stay inside the shrinking zone. Reload, and look for ammo boxes when you\'re running low, or have the host pick endless ammo. Made for computers with a good graphics card; it may run slowly on laptops, phones and tablets.',
+    'The same first-person battle royale as Bonk Royale, rebuilt on the Babylon.js engine for its best graphics yet: shiny materials, soft shadows in every corner, a sea that mirrors the island, a living sky, swaying trees, and film-like finishing. Ride in on a giant pigeon, jump off wherever you like with only a squeaky mallet, grab the best guns and gear you can find, crack open glowing loot boxes, and stay inside the shrinking zone. Reload, and look for ammo boxes when you\'re running low, or have the host pick endless ammo. Made for computers with a good graphics card; it may run slowly on laptops, phones and tablets.',
   tags: ['Shooter', 'Action'],
   colors: ['#7df9ff', '#2b0b5e'],
   added: '2026-12-17',
@@ -186,7 +186,7 @@ export const manifest: GameManifest = {
     { action: 'Fire, or swing the mallet', keys: 'F or Enter (hold)', pad: 'R2 (RT) (hold)', touch: 'Mouse: left button (hold). Touch: Fire button (hold)' },
     { action: 'Zoom (sniper scope; with other weapons in 3rd person, in over your shoulder)', keys: 'Z (hold)', pad: 'L2 (LT) (hold)', touch: 'Mouse: right button (hold)' },
     { action: 'Aim steadier (gun up, half-speed walk)', pad: 'L2 (LT) (hold)' },
-    { action: 'Jump', keys: 'Space', pad: '✕ (A)', touch: 'Jump button' },
+    { action: 'Jump, and jump off the giant pigeon at the start', keys: 'Space', pad: '✕ (A)', touch: 'Jump button' },
     { action: 'Sprint', keys: 'Hold Left Shift, or double-tap W or ↑ and keep holding it', pad: 'L3 (click left stick); stays on until you stop moving, fire, aim or the bar runs out', touch: 'Touch: push the joystick right out to the edge of its circle' },
     { action: 'Slide (while sprinting; again to cancel)', keys: 'C', pad: 'R3 (click right stick) or ○ (B)', touch: 'Touch: Slide button (shows while you sprint)' },
     { action: 'Pick a weapon (1 is the mallet)', keys: '1–5', touch: 'Tap or click a weapon slot' },

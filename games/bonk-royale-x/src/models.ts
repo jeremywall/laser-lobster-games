@@ -9,6 +9,7 @@ import type { Gait } from './gait.ts';
 import { malletTilt } from './mallet.ts';
 import { LOAD_AT, posed, reachArm, reloadPose } from './reload.ts';
 import type { ReloadPose } from './reload.ts';
+import { seatOf, wingsAt } from './ride.ts';
 import { isAmmo } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -218,7 +219,7 @@ export interface PersonModel {
    */
   pose(p: {
     gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
-    sprint?: number; slide?: number; swing?: number; reload?: number | null; loaded?: boolean;
+    sprint?: number; slide?: number; swing?: number; sit?: boolean; reload?: number | null; loaded?: boolean;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: Vector3): Vector3;
@@ -416,7 +417,7 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, reload = null, loaded = true }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, sit = false, reload = null, loaded = true }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -481,6 +482,17 @@ export function createPerson(color: string, look: number): PersonModel {
         // Leaning back tips the arms up: turn them back down so the gun stays on the aim.
         aim.rotation.x += 0.45 * slide;
         head.rotation.x += 0.3 * slide;
+      }
+      if (sit) {
+        // On the giant pigeon: sat on a cushion with both legs out in front, looking about.
+        legs.forEach(({ leg, knee, ankle }, i) => {
+          leg.position.z = 0;
+          leg.rotation.set(-1.4, 0, (i ? 1 : -1) * 0.16);
+          knee.rotation.x = 0.32;
+          ankle.rotation.x = -0.1;
+        });
+        group.position.y = -0.66;
+        group.rotation.x = -0.08;
       }
       if (emote) {
         // A dance emote: the whole body follows it, and the gun (and the arms holding it) is put away.
@@ -1509,6 +1521,132 @@ export function createPigeon(): PigeonModel {
       head.position.z = 0.2 + coo * Math.sin(time * 9) * 0.035;
       head.rotation.x = coo * Math.sin(time * 9 + 1) * 0.15;
       pupils.forEach((p, i) => { p.position.y = 0.02 + Math.sin(time * 3 + i * 2) * 0.008; });
+    },
+  };
+}
+
+// --- The giant pigeon everyone rides in on ---
+
+export interface RidePigeonModel {
+  group: TransformNode;
+  /** `t` is seconds into the ride: it beats its wings by it (see wingsAt in ride.ts). Call it every frame. */
+  pose(t: number): void;
+}
+
+/** Shapes hung from their own pivot, in plain paint. They're baked together at the end, by `bakeEach`. */
+function bits(parent: TransformNode, ...at: number[]) {
+  const node = pivot(parent, at[0] ?? 0, at[1] ?? 0, at[2] ?? 0);
+  return {
+    pivot: node,
+    add(shape: Geo, color: number, spot: Vec, size: Vec, turn: Vec = [0, 0, 0]) {
+      part(node, shape, paint(color, 0.75), spot, size, turn);
+    },
+  };
+}
+
+/** The passengers' cushions, front to back in pairs. */
+const CUSHIONS = [0xff6b5a, 0x4fc3ff, 0xc6ff3d, 0xc77dff, 0xffd23f, 0xff8fc7, 0x5dffd0, 0xff9a3d];
+
+/**
+ * The pigeon everyone rides in on: cream and caramel, in a leather flying cap, goggles and a long
+ * red scarf, with a red saddle rug, cushions and a brass rail on its back. About 23 across the
+ * wings, facing +z, with the top of the saddle at y 0. It's a different bird from the City's gray one.
+ * Each part that moves is baked into one mesh, so the whole bird is 7 draws.
+ */
+export function createRidePigeon(): RidePigeonModel {
+  const group = root();
+  const cream = 0xf6ead0;
+  const pale = 0xfff8ea;
+  const caramel = 0xc98a55;
+  const toffee = 0x9c6238;
+  const red = 0xe2453c;
+  const gold = 0xe8b44a;
+  const leather = 0x7a4a2a;
+  const pink = 0xf08a96;
+
+  const body = bits(group);
+  body.add(ball, cream, [0, -2.65, 0], [3.5, 2.7, 7.4]);
+  body.add(ball, pale, [0, -3.3, 2.4], [2.9, 2.5, 4.6]);
+  // Feet tucked away underneath, trailing toes.
+  for (const side of [-1, 1]) {
+    body.add(ball, cream, [side * 1.5, -4.9, -2.2], [0.8, 0.7, 1.3]);
+    for (const turn of [-0.3, 0, 0.3]) body.add(ball, pink, [side * 1.5 + turn * 1.4, -5.3, -4], [0.2, 0.18, 0.95], [0.1, -turn, 0]);
+  }
+  // The saddle rug, hanging over the sides, with gold trim.
+  body.add(cube, red, [0, -0.42, 0], [4.1, 0.7, 8]);
+  for (const side of [-1, 1]) {
+    body.add(cube, gold, [side * 2.06, -0.2, 0], [0.12, 0.34, 8.1]);
+    body.add(cube, gold, [0, -0.2, side * 4.02], [4.2, 0.34, 0.12]);
+    // A brass rail along each side, on little posts.
+    body.add(rod, gold, [side * 1.95, 0.55, 0], [0.07, 7.6, 0.07], along);
+    for (const z of [-3.7, -1.85, 0, 1.85, 3.7]) body.add(rod, gold, [side * 1.95, 0.2, z], [0.06, 0.75, 0.06]);
+  }
+  CUSHIONS.forEach((color, i) => {
+    const [x, z] = seatOf(i);
+    body.add(ball, color, [x, 0, z - 0.1], [0.58, 0.2, 0.58]);
+  });
+  // A strap round its tummy holds it all on.
+  body.add(drum, leather, [0, -2.9, 0.4], [3.56, 0.5, 2.68], along);
+  // A tail like a fan.
+  for (let i = -2; i <= 2; i++) {
+    body.add(ball, i % 2 ? toffee : caramel, [i * 0.95, -2.2 - Math.abs(i) * 0.12, -8.6 + Math.abs(i) * 0.35], [0.85, 0.2, 2.6], [-0.12, -i * 0.2, 0]);
+  }
+
+  // The neck and head: a flying cap, goggles, a beak, and big googly eyes out to the sides.
+  const head = bits(group, 0, -1.4, 5.6);
+  head.add(ball, cream, [0, 0.3, 0.3], [2, 2.5, 2.1], [0.55, 0, 0]);
+  head.add(ball, 0xe8a27c, [0, 0.9, 0.7], [1.75, 1.3, 1.8], [0.5, 0, 0]);
+  head.add(ball, cream, [0, 2.9, 1.9], [1.45, 1.45, 1.5]);
+  head.add(ball, leather, [0, 3.2, 1.6], [1.54, 1.4, 1.5], [-0.25, 0, 0]);
+  for (const side of [-1, 1]) {
+    head.add(ball, leather, [side * 1.35, 2.3, 1.5], [0.3, 0.8, 0.5]);
+    // Goggles pushed up on the cap.
+    head.add(drum, gold, [side * 0.6, 4.05, 2.55], [0.52, 0.3, 0.52], [1.05, 0, 0]);
+    head.add(drum, 0x8fe0ff, [side * 0.6, 4.14, 2.7], [0.4, 0.1, 0.4], [1.05, 0, 0]);
+    head.add(ball, 0xffffff, [side * 1.02, 2.95, 2.75], [0.62, 0.66, 0.55]);
+    head.add(ball, 0x111111, [side * 1.3, 2.85, 3.08], [0.27, 0.3, 0.22]);
+  }
+  head.add(cube, toffee, [0, 3.85, 2.45], [2.7, 0.24, 0.3], [-0.5, 0, 0]);
+  head.add(ball, pale, [0, 2.65, 3.35], [0.5, 0.32, 0.42]);
+  head.add(cone, 0xf2a33c, [0, 2.4, 3.9], [0.42, 1.5, 0.36], [Math.PI / 2 + 0.18, 0, 0]);
+  // The scarf's knot goes round the neck, and its two ends stream out behind.
+  head.add(drum, red, [0, 1.75, 1.35], [1.5, 0.62, 1.5], [0.5, 0, 0]);
+  const scarf = [-1, 1].map((side) => {
+    const end = bits(group, side * 1.35, 0.5, 6.1);
+    end.add(cube, red, [side * 0.1, 0.3, -1.5], [0.6, 0.1, 3]);
+    end.add(cube, pale, [side * 0.1, 0.31, -2.2], [0.62, 0.1, 0.35]);
+    end.add(cube, pale, [side * 0.1, 0.31, -2.85], [0.62, 0.1, 0.3]);
+    return end.pivot;
+  });
+
+  // Each wing bends at the wrist, so the tip whips after the rest.
+  const wings = [-1, 1].map((side) => {
+    const arm = bits(group, side * 2.6, -1.3, 1.2);
+    arm.add(ball, caramel, [side * 2.7, 0, -0.4], [3.3, 0.42, 2.7]);
+    arm.add(ball, cream, [side * 1.6, 0.08, 0.7], [2.3, 0.45, 1.6]);
+    for (const n of [0, 1, 2]) arm.add(ball, toffee, [side * (1.6 + n * 1.35), -0.04, -2.5], [0.75, 0.16, 1.7], [0, side * 0.12 * n, 0]);
+    const tip = bits(arm.pivot, side * 5.4, 0, 0.2);
+    tip.add(ball, caramel, [side * 1.4, 0, -0.5], [2.2, 0.28, 2]);
+    for (const n of [0, 1, 2, 3]) tip.add(ball, n % 2 ? pale : toffee, [side * (0.6 + n * 0.95), -0.03, -1.7 + n * 0.22], [0.62, 0.13, 2.1], [0, side * (0.1 + 0.24 * n), 0]);
+    return { arm: arm.pivot, tip: tip.pivot, side };
+  });
+
+  bakeEach(group);
+  return {
+    group,
+    pose(t) {
+      const up = wingsAt(t);
+      const late = wingsAt(t - 0.13);
+      for (const { arm, tip, side } of wings) {
+        arm.rotation.z = side * (0.1 + up * 0.55);
+        tip.rotation.z = side * (late * 0.75 - up * 0.2);
+      }
+      head.pivot.rotation.x = Math.sin(t * 1.3 + 0.6) * 0.05;
+      head.pivot.rotation.y = Math.sin(t * 0.7) * 0.16;
+      scarf.forEach((end, i) => {
+        end.rotation.x = 0.12 + Math.sin(t * 7 + i * 1.8) * 0.16;
+        end.rotation.y = Math.sin(t * 5 + i * 2.4) * 0.14;
+      });
     },
   };
 }
