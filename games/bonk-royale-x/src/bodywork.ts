@@ -358,6 +358,12 @@ export class Rig {
   }
 }
 
+/** How someone in it is tipped, when they're turned this far round from the way it faces: a passenger can look any way they like. */
+export function leanOf({ pitch, roll }: { pitch: number; roll: number }, turned: number): { pitch: number; roll: number } {
+  const [sin, cos] = [Math.sin(turned), Math.cos(turned)];
+  return { pitch: pitch * cos - roll * sin, roll: pitch * sin + roll * cos };
+}
+
 /** How far the front wheels turn, in radians. */
 export const WHEEL_TURN = 0.5;
 

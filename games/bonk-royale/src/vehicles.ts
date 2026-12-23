@@ -148,6 +148,8 @@ export const HONK_EVERY = 0.35;
 /** How close you must be to get in, how long you hold Use to get in or out, and the fastest it can be rolling to get in. */
 export const ENTER_REACH = 2.9;
 export const ENTER_SECONDS = 0.25;
+/** A passenger holds it a bit longer to get out, as a tap of the same button on a controller (□) reloads. */
+export const HOP_OFF_SECONDS = 0.5;
 export const ENTER_SPEED = 4;
 
 /** Where a vehicle is and how it's moving. `yaw` is the way it faces, which in a skid isn't the way it goes. */
@@ -485,9 +487,9 @@ export function vehiclesToUse(
 }
 
 /** What Use does for someone in one: gets them out, or with nobody driving, lets the passenger take over. */
-export const insideToUse = (v: Pick<Vehicle, 'id' | 'x' | 'y' | 'z' | 'driver'>): Usable => (
-  { kind: v.driver ? 'leave' : 'take', id: v.id, x: v.x, y: v.y, z: v.z, reach: Infinity, seconds: ENTER_SECONDS }
-);
+export const insideToUse = (v: Pick<Vehicle, 'id' | 'x' | 'y' | 'z' | 'driver'>, passenger = false): Usable => ({
+  kind: v.driver ? 'leave' : 'take', id: v.id, x: v.x, y: v.y, z: v.z, reach: Infinity, seconds: passenger && v.driver ? HOP_OFF_SECONDS : ENTER_SECONDS,
+});
 
 /** A vehicle as browsers know it. */
 export interface Seen extends Omit<Drive, 'vy'> { id: number; kind: VehicleKind; steer: number; hp: number; mode: VehicleMode; driver: string; passenger: string }

@@ -45,7 +45,7 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
     const body = new THREE.Mesh(shared(`${kind}/${paint}`, () => merge(piecesOf(kind).filter((p) => !p.lamp), paint)), bodyLook);
     body.castShadow = body.receiveShadow = true;
     const lit = piecesOf(kind).filter((p) => p.lamp);
-    // The go-kart has no lamps, so an empty mesh stands in for them.
+    // The go-kart and some others have no lamps, so an empty mesh stands in for them.
     const lamps = lit.length > 0 ? new THREE.Mesh(shared(`${kind}/lamps`, () => merge(lit, paint)), lampLook) : new THREE.Mesh();
     const wheels = new THREE.Group();
     const turns = WHEELS[kind].map(({ x, z, radius, wide, front }) => {
@@ -97,7 +97,7 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
         group.rotation.set(stance.pitch, v.yaw, stance.roll);
         wheels.visible = lamps.visible = close;
         if (wheels.visible) for (const { mesh, radius, front } of turns) mesh.rotation.set(stance.spin / radius, front ? -stance.steer * WHEEL_TURN : 0, 0);
-        if (!withArrows || v.driver || v.mode !== 0 || far > ARROW_SHOW) continue;
+        if (!withArrows || v.driver || v.passenger || v.mode !== 0 || far > ARROW_SHOW) continue;
         const { up, turn } = arrowAt(v.id, time);
         place.position.set(v.x, v.y + ARROW_OVER[v.kind] + up, v.z);
         place.rotation.set(0, turn, 0);
@@ -109,11 +109,11 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
       arrows.count = n;
       arrows.instanceMatrix.needsUpdate = true;
     },
-    /** Where whoever's driving one sits, as it's drawn right now, and how it's tipped. */
-    seat(id: number, kind: VehicleKind): { x: number; y: number; z: number; pitch: number; roll: number } | null {
+    /** Where someone in one sits (0 is the driver's seat), as it's drawn right now, and how it's tipped. */
+    seat(id: number, kind: VehicleKind, seat = 0): { x: number; y: number; z: number; pitch: number; roll: number } | null {
       const model = models.get(id);
       if (!model?.group.visible) return null;
-      const [left, up, ahead] = VEHICLES[kind].seats[0]!;
+      const [left, up, ahead] = VEHICLES[kind].seats[seat]!;
       const { group } = model;
       group.updateMatrixWorld();
       group.localToWorld(at.set(left, up, ahead));

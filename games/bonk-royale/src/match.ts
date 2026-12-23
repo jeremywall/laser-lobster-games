@@ -2886,7 +2886,7 @@ export class Match {
   /** Everything Use works on for someone right now: in a vehicle, only getting out of it, or taking the wheel. */
   private usables(p: Fighter): Usable[] {
     const mine = this.vehicleOf(p);
-    return mine ? [insideToUse(mine)] : [
+    return mine ? [insideToUse(mine, p.passenger >= 0)] : [
       ...lootToUse(this.arena!, this.lootOpened), ...vehiclesToUse(this.vehicles, (id) => !this.teamed || this.isMate(id, p)),
     ];
   }
