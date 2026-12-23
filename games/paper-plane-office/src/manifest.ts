@@ -9,7 +9,7 @@ export const manifest: GameManifest = {
   tagline: 'You’re a paper plane loose in a giant office at night. Ride the breeze and race to the open window!',
   emoji: '✈️',
   about:
-    'Everyone’s gone home, and the paper planes are racing. You’ve got no engine: point your nose down to go faster and up to climb, but climb too long and you’ll stall. Orange ribbons are warm air that lifts you, from floor vents and hot copiers. Blue ones are fans that push you along. Pick a fold before each race: the speedy Dart, the floaty Glider, the twisty Stunt, or the Crumpled Ball, which flies terribly but bounces off everything. Hard bumps crumple you, so fly past a tape dispenser to get flat again, and keep out of the coffee: it makes you soggy until you fly over something hot. Fly through hanging cords to switch fans on or off, and look in the floating drawers for sticky notes, rubber bands and paper clips to throw. Land on the floor and a printer prints you again at your last checkpoint. Stay out of the shredder, and look for shortcuts through the air ducts. There’s an easy setting that keeps you level. The most points over 3 or 5 races wins.',
+    'Everyone’s gone home, and the paper planes are racing: through the cubicles, the break room, the copy room, the boss’s office and the server room, in a different order every time, to an open window that’s never in the same place. You’ve got no engine: point your nose down to go faster and up to climb, but climb too long and you’ll stall. Orange ribbons are warm air that lifts you, from floor vents and hot copiers. Blue ones are fans that push you along. Pick a fold before each race: the speedy Dart, the floaty Glider, the twisty Stunt, or the Crumpled Ball, which flies terribly but bounces off everything. Hard bumps crumple you, so fly past a tape dispenser to get flat again, and keep out of the coffee: it makes you soggy until you fly over something hot. Fly through hanging cords to switch fans on or off, and look in the floating drawers for sticky notes, rubber bands and paper clips to throw. Land on the floor and a printer prints you again at your last checkpoint. Stay out of the shredder, and look for shortcuts through the air ducts. Watch out for the office cat, the robot vacuum, the sprinklers and the night cleaner’s leaf blower. There’s an easy setting that keeps you level. The most points over 3 or 5 races wins.',
   tags: ['Racing', 'Action'],
   colors: ['#ffb45c', '#1d2c63'],
   added: '2026-12-23',
@@ -38,6 +38,7 @@ export const manifest: GameManifest = {
   ],
   controls: [
     { action: 'Pick your fold (before each race)', keys: 'A and D, or ← and → (or 1 to 4)', pad: 'Left stick, or d-pad ← and →', touch: 'Tap or click one' },
+    { action: 'Pick your paper (before each race, just for looks)', keys: 'W and S, or ↑ and ↓', pad: 'Left stick, or d-pad ↑ and ↓', touch: 'Tap or click one' },
     { action: 'Steer', keys: 'A and D, or ← and →', pad: 'Left stick, or d-pad ← and →', touch: 'Thumb joystick (appears where you touch), side to side' },
     { action: 'Nose up to climb, and slow down', keys: 'W or ↑', pad: 'Left stick or d-pad ↑', touch: 'Thumb joystick, up' },
     { action: 'Nose down to go faster', keys: 'S or ↓', pad: 'Left stick or d-pad ↓', touch: 'Thumb joystick, down' },

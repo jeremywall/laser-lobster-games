@@ -190,7 +190,7 @@ export const CLEANER_SECONDS = 20;
 /** The cat has a go this often, with its paw up for this long first. It gets the nearest plane this close, and not much higher or lower. */
 export const CAT_EVERY = 1.7;
 export const CAT_WINDS_UP = 0.6;
-export const CAT_NEAR = 9.5;
+export const CAT_NEAR = 11;
 export const CAT_TALL = 9;
 /** A bat shoves you away this fast and leaves you this share of your speed. */
 export const CAT_SHOVE = 24;

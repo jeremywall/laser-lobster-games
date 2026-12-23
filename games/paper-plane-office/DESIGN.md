@@ -1,11 +1,11 @@
 # Paper Plane Office
 
 Paper planes loose in a giant office after everyone's gone home. You've got no engine, so you ride the air from vents, fans and hot copiers in a
-race from the mail room to the open window.
+race from the mail room, through five areas in a different order each time, to the open window.
 
 The plan is issue #452, built in three stages. Stage 1 (#457) was flying, moving air, one route with two shortcuts, checkpoints, the four folds,
 being printed again, the shredder, and races with points. Stage 2 (#458) added bots, crumpling and coffee, tape, switches, supplies to throw, the break room and the copy room.
-Stage 3 (#459) adds the last areas, the four surprises, a different route each race, papers and music.
+Stage 3 (#459) added the boss's office and the server room, a different route each race, the four surprises, papers, awards and music.
 
 1 to 8 players, with bots. In the game browser it's tagged Racing and Action (`src/manifest.ts`).
 It's 3D, drawn with three.js, with the camera behind your plane. The client's prediction and timing, the controller code and the server loop started as copies of
@@ -22,18 +22,18 @@ Three races (the default) or five, with the `races` option. That's about 6 or 9 
 
 | Phase | How long | What happens |
 |---|---|---|
-| `pick` | 12 s | Before every race. Everyone's on the mail cart, picking a fold. |
+| `pick` | 12 s | Before every race. Everyone's on the mail cart, picking a fold and a paper. It says which way tonight's race goes. |
 | `ready` | 3 s | 3, 2, 1. It says how to play. |
-| `race` | About 80 to 95 s | Everyone's thrown off the cart together. |
+| `race` | About 75 to 100 s | Everyone's thrown off the cart together. |
 | `break` | 9 s | Between races: places, times and points, looking out of the window. |
-| `over` | 15 s | After the last race: the final scores and who won. Then it's back to the lobby. |
+| `over` | 15 s | After the last race: the final scores, who won, and the awards. Then it's back to the lobby. |
 
 - **The end of a race:** 20 s after the first plane's out of the window, or a moment after the last one if that's sooner. A race nobody finishes ends by itself after 180 s.
 - **Places:** planes that got out, in order, and then everyone else by the furthest they got, even if they were being printed at the time.
 - **Points by place:** 10, 7, 5, 4, 3, 2, 1, 1. The most over all the races wins, and a tie is shared.
 - **Places on the cart** move along one each race.
 - **Once you're out,** you watch your plane go, and then whoever's in front of those still flying.
-- **Leaving** takes you out of the race and the scores.
+- **Leaving** takes you out of the race, the scores and the awards.
 
 ## Rules
 
@@ -70,24 +70,37 @@ bounces less and rolls a bit faster. It's slower than a well-flown plane, but it
 
 | Air | What it does | How you see it |
 |---|---|---|
-| Floor vents (24) | Lift you | Orange ribbons and dust going up |
-| Hot things (9): copiers, the microwave and the toaster | Lift you, and dry you at once if you're soggy | The same, off something glowing |
-| Fans (12) | Carry you along, and speed you up if you're facing their way | Blue ribbons and dust, and spinning blades |
-| Air ducts (2) | The same, harder, round a corner | Blue ribbons and dust inside |
+| Floor vents (25), one in every corridor | Lift you | Orange ribbons and dust going up |
+| Hot things (14): copiers, the microwave, the toaster and the server room's red grilles | Lift you, and dry you at once if you're soggy | The same, off something glowing |
+| The boss's ceiling fan | Turned round to pull the air up, over a wide patch | Orange ribbons, and big wooden blades |
+| Fans (11) | Carry you along, and speed you up if you're facing their way | Blue ribbons and dust, and spinning blades |
+| Air ducts (3) | The same, harder, round a corner | Blue ribbons and dust inside |
 | Shredders (3) | Pull you down | Red dust |
 
 - **Strongest in the middle** and gone at the edges. Rising air gives out toward the top, so nobody's pinned to the ceiling.
-- **Two extra-strong vents** sit in front of the two ducts and throw you high enough to get in.
+- **Three extra-strong ones** sit in front of the three ducts and throw you high enough to get in.
 
-### The way through (`src/office.ts`)
+### The way through (`src/areas.ts`, `src/office.ts`)
 
-- **A big U, 1,054 long:** the mail room, the west cubicles, the break room, the copy room, and the east cubicles to the open window, with a door between each. Glowing arrows on the floor and green signs show the way.
-- **Two shortcuts** through air ducts, high on the wall, with yellow frames and signs. The first goes from the west cubicles to the break room and the second from the copy room to the east cubicles. Each saves a well-flown plane 2 or 3 seconds. There's a shredder right under the first.
-- **Ten checkpoints,** counting the start, each a dashed green line on the floor with a printer beside it. Going through a duct counts as going the same share of the way it skips, so it takes you past the checkpoints there too.
-- **The break room** has a kitchen along one side, with a coffee machine whose pipe runs under the ceiling and leaks in three places, a microwave and a toaster to dry off over, a fridge, vending machines and tables.
-- **The copy room** has a row of hot copiers that throw sheets of paper across the way, one more copier on the way, a shredder for whoever cuts the corner, shelves and piles of paper.
-- **Never stuck:** there's rising air on the way at least every 62 along. `test/stuck.test.ts` flies every fold out of every printer to the next checkpoint, with the easy setting on and off and with nobody steering at all, and rolls a ball out of every corner of every room.
-  `test/mischief.test.ts` does it again fully crumpled and soggy the whole time, with the six switches every way they can be (all 64).
+- **Mail room, five areas, window.** It always starts in the mail room, and then goes through the cubicles, the break room, the copy room, the boss's office and the server room in any order, with a
+  short corridor before each. The open window's at the end of the last one, in a bay of its own. It's 1,151 long whatever the order.
+- **A different order each race,** picked by the server and the same for everyone. No two races of a game start or finish with the same area, so the way out's always somewhere new. All 120 orders can come up.
+- **The areas turn to fit:** three of them have a bend, and any of them can be swapped left to right, so the building's a different shape every time and never runs into itself. The same order always comes out the same.
+- **Finding your way:** glowing arrows on the floor, and signs over every door, on the walls you'd hit if you didn't turn, and across from where the ducts come out. "Wrong way! Turn around" shows if you go backward for 1.6 s.
+- **Twelve checkpoints,** counting the start, each a dashed green line on the floor with a printer beside it. Going through a duct counts as going the same share of the way it skips, so it takes you past the checkpoints there too.
+- **Three shortcuts** through air ducts, high on the wall, with yellow frames and signs: out of the cubicles and out of the copy room, each round a corner into the corridor after it (or the window's bay), and straight through the wall in
+  the server room. There's a shredder right under the first.
+
+| Area | What's there |
+|---|---|
+| Cubicles | Two islands to wind between, cubicles down both sides, and a shredder under the duct |
+| Break room | A kitchen along one side, with a coffee machine whose pipe runs under the ceiling and leaks in three places, a microwave and a toaster to dry off over, a fridge, vending machines and tables |
+| Copy room | A row of hot copiers that throw sheets of paper across the way, one more copier on the way, a shredder for whoever cuts the corner, shelves and piles of paper |
+| Boss's office | A big fish tank to go round, a clock with a golf putter for a pendulum, a putting green, a huge desk, a ceiling fan that lifts you, and a shredder on the inside of the bend |
+| Server room | Two halls of blinking machines with a doorway between them off to one side, strong hot air from red grilles in the floor, and the straight duct |
+
+- **Never stuck:** there's rising air on the way at least every 62 along. `test/stuck.test.ts` flies every fold out of every printer to the next checkpoint, and the whole way in one flight, in all 120 orders. It does it with the easy setting and nobody steering at all in some of them,
+  and rolls a ball out of every corner of every room. `test/mischief.test.ts` does it again fully crumpled and soggy the whole time, with the five switches every way they can be (all 32), and `test/surprise.test.ts` with each surprise in each area.
 - **What you see is what you hit:** the scenery is built from the same lists of rooms and boxes the rules use. Only small things (lamps, mugs and paper) and the curtains aren't solid.
 
 ### Bumping and crashing
@@ -105,17 +118,18 @@ bounces less and rolls a bit faster. It's slower than a well-flown plane, but it
 - **Tape dispensers (6)** stand beside the way in a ring on the floor. Pass inside the ring, under 17 high, and all your crumples come off.
 - **Being printed again** makes you flat, dry and new.
 
-### Coffee
+### Coffee and water
 
-- **Drips (3)** run from the leaky pipe in the break room all the way to the floor, so they get the ball too. **Big mugs (9)** stand on tables, and only get you if you fly low over them. The good way through keeps clear of all of them.
+- **Drips (3)** run from the leaky pipe in the break room all the way to the floor, so they get the ball too. **Big mugs (8)** stand on tables and the boss's desk, and only get you if you fly low over them. The good way through keeps clear of all of them.
 - **Soggy for 5 s:** heavier, a bit slower, and rising air does a bit less. You turn brown and drip.
-- **Flying over something hot** dries you at once: any copier, the microwave or the toaster. Floor vents don't.
+- **Water does the same,** but you turn blue: skimming closer than 2 over the fish tank, or being under the sprinklers.
+- **Flying over something hot** dries you at once: any copier, the microwave, the toaster or a red grille in the server room. Floor vents don't, and nothing does under the sprinklers.
 
 ### Switches
 
-- **Six cords** hang from the ceiling, each with a big handle and dashes along the floor to its fan. Fly through one, at any height, and its fan changes for 6 s and then goes back. Until then, flying through it again does nothing. It blinks just before.
-- **Three fans are usually on,** and their cords hang past them, so you can turn one off for whoever's behind you: the west cubicles, the break room, and halfway down the east cubicles.
-- **Three are usually off,** and their cords hang before them, off to one side, so you can turn on a strong push for yourself: into the copy room, into the east cubicles, and at the window.
+- **Five cords,** one in each area, hang from the ceiling, each with a big handle and dashes along the floor to its fan. Fly through one, at any height, and its fan changes for 6 s and then goes back. Until then, flying through it again does nothing. It blinks just before.
+- **Three fans are usually on,** and their cords hang past them, so you can turn one off for whoever's behind you: in the cubicles and the break room, and the boss's ceiling fan.
+- **Two are usually off,** and their cords hang before them, off to one side, so you can turn on a strong push for yourself: into the copy room, and through the server room's second hall.
 - **Green** means the fan's on, and red that it's off. Its ribbons go limp and its blades stop.
 - **They all start as usual** each race. No fan's ever needed to get anywhere (see "Never stuck").
 
@@ -139,20 +153,52 @@ bounces less and rolls a bit faster. It's slower than a well-flown plane, but it
 The three copiers along the copy room's wall each throw a sheet of paper across the way every 2.7 s. One that hits you shoves you along with it and costs 18% of your speed. It doesn't crumple you.
 Where they are depends only on the race's clock (`src/sheets.ts`), so nobody has to be told.
 
+### The boss's clock (`src/putter.ts`)
+
+It hangs over the way through the boss's office, and its pendulum's a golf putter, swinging right across and back every 3.8 s. Its head or its shaft knocks you along at 24 the way it's going, takes 15% of your speed and crumples you a level, and then can't again for 1.5 s.
+Yellow stripes on the floor show where it swings. Like the sheets, where it is depends only on the race's clock.
+
+### Surprises (`src/surprise.ts`)
+
+One or two a race, each in a different area. They all turn up before any comes back. You can see where each will be from the start: the cat's asleep on its tower, the vacuum's parked, the cleaner's standing there, and there are red sprinkler heads on the ceiling.
+
+- **The warning:** once the first plane's within 40 of the area, there's 3.5 s of it: a note for everyone, a noise, a red lamp flashing over it, and a red label at the top that stays for as long as it lasts.
+- **Each happens once,** and then it's over for that race.
+
+| Surprise | How long | What it does |
+|---|---|---|
+| The office cat | 22 s | Sits up on its tower and has a go every 1.7 s, with its paw up for 0.6 s first. It gets the nearest plane within 11 (the ring on the floor) and 9 above or below: shoved away at 24, 20% slower, and crumpled a level. Every area has a tower. |
+| The robot vacuum | 22 s | Drives up and down the middle of the way at 7, pulling in anything lower than 9 and within 11. Within 2.4 and it's got you, even the ball: you're printed again. |
+| The sprinklers | 12 s | Soak everyone in that room, however high, and its hot air doesn't dry anyone until they stop. The corridors stay dry. |
+| The leaf blower | 20 s | The night cleaner, in big headphones, waves it from side to side across the way: a beam of air at 19, reaching 46. |
+
 ### The start
 
 - **Everyone's thrown** at 19 from side by side on the mail cart.
 - **The boost:** press nose-down in the last second of the countdown, and still be holding it at the throw, for 9 more speed. Holding it from before then does nothing, and so does letting go too soon.
 - **For 0.8 s after the throw** nose-down does nothing, so holding on a bit too long doesn't fly you into the floor.
 
+### Papers (`src/papers.ts`)
+
+What you're folded out of: lined, graph, a pizza menu, a tax form, a treasure map or a crayon drawing. It's picked with your fold, remembered on the device, and only for looks. We made up and painted them all (`src/paperPictures.ts`).
+
+### Awards (`src/awards.ts`)
+
+At the very end, counted over the whole game.
+
+- **Always given, if anybody did it:** Most crumpled, Soggiest, Most shredded, and Office menace (the most supplies that hit somebody). A tie goes to whoever has fewer.
+- **For whoever hasn't got one:** whatever they did the most of next to everyone else. Duct tourist (ducts), Cat toy, Dust bunny (vacuumed up), Hole in one (putted), Floor inspector (crashes), Meddler (cords), Notice board (got hit), Mostly tape and Paper cut (flying sheets).
+- **Fresh off the printer** is for whoever didn't do any of it.
+
 ## Bots (`src/bot.ts`)
 
 They steer, point their noses and throw like everybody else, without the easy setting.
 
-- **Folds:** each picks one that few of the others have, and tends to change between races.
+- **Folds:** each picks one that few of the others have, and tends to change between races. Papers are any old one.
 - **The way:** they head for the next rising air, go up in it, and fly lower and faster out of it the better they are. Each keeps a bit to one side, so they don't fly nose to tail.
-- **Shortcuts:** better ones mean to take each duct more often (20% to 47% of the time). They go over the strong vent first, and think better of it if they're too low to get in. Balls leave the first one alone.
+- **Shortcuts:** better ones mean to take each duct more often (20% to 47% of the time). They go over the strong vent first, and think better of it if they're too low to get in, or if they aren't out after 12 s. Balls never do.
 - **What's lying about:** they go for a tape dispenser once they're crumpled, look in drawers just ahead when they've nothing, and sometimes go for a switch: about half the time for a fan that's off, and a quarter for one that's on.
+- **Surprises:** they steer round the cat and the vacuum once they're up to something, wider the better they are. They ignore the putter, the sprinklers and the leaf blower.
 - **Throwing:** 1.5 to 7.5 s after they find something, sooner for the better ones.
 - **Mistakes:** every 3 to 16 s, they steer the wrong way, dive, climb too hard or let go of everything for 0.3 to 1.1 s. Clumsier ones do it more often, for longer. They also bump into things, get soaked, and miss the boost.
 - **Skill** goes from 0.15 to 0.9, spread evenly over the bots in a game.
@@ -161,9 +207,9 @@ They steer, point their noses and throw like everybody else, without the easy se
 
 The game's details panel on the site lists these too, from `controls` in `src/manifest.ts`. Keep that list the same as this game's section of `docs/CONTROLS.md`.
 
-- **Keyboard:** A and D or left and right steer. W or up is nose up, and S or down is nose down. E turns the easy setting on or off, and F flips up and down. While picking, A and D or 1 to 4 choose a fold.
+- **Keyboard:** A and D or left and right steer. W or up is nose up, and S or down is nose down. E turns the easy setting on or off, and F flips up and down. While picking, A and D or 1 to 4 choose a fold, and W and S a paper.
 - **Touch:** drag anywhere for a thumb joystick. The Easy and Up/down buttons are over the Throw button (top left while you're picking, and beside it on phones), and can be clicked too.
-- **Game controller** (`src/gamepad.ts`): the left stick or d-pad steers and points, and chooses a fold while you're picking. △ (Y) is the easy setting and □ (X) flips. Several pads on one device count as one.
+- **Game controller** (`src/gamepad.ts`): the left stick or d-pad steers and points. While you're picking, left and right choose a fold, and up and down a paper. △ (Y) is the easy setting and □ (X) flips. Several pads on one device count as one.
 - **Up is nose up** unless it's flipped. The flip is remembered on the device.
 - **Steering eases in** over 0.17 s.
 - **Throwing:** Space, ✕ (A), or the round button bottom right, which shows what you're holding and can be tapped or clicked.
@@ -171,13 +217,15 @@ The game's details panel on the site lists these too, from `controls` in `src/ma
 ## Screen
 
 - **Top left:** your place, the clock and which race it is. The clock counts up, and then down from 20 in orange once somebody's out.
-- **Top middle:** everyone's dot on the way from the cart to the window, with a tick for each checkpoint. On phones it's lower down.
+- **Top middle:** everyone's dot on the way from the cart to the window, with a tick for each checkpoint and a picture for each area. On phones it's lower down. Under it, a red label for any surprise that's coming or going on, and where.
+- **While picking:** the folds, the papers, and tonight's areas in order.
 - **Top right:** everyone in order with their points, 🖨️ for being printed, 🪟 for out, and a 🗣️ by whoever's talking in voice chat.
 - **Bottom middle:** your speed, with the stalling part of the bar in red.
 - **Over your speed:** how crumpled you are, and the seconds left of being soggy or nose-heavy.
 - **Bottom right:** what you're holding, and how to throw it.
 - **A sticky note** covers just under half the height of the screen, somewhere different each time.
 - **Under you:** your shadow with a white ring round it, straight down. It shows how high you are and what you're over.
+- **At the end:** the scores, with the awards under them.
 - **In the middle:** the countdown, "Fly!", your place when you get out, and the last 5 seconds. Notes say when you crash, get shredded or get the boost, and who's out.
 - **Names** float over everyone else, and streaks in their color follow their wing tips.
 - **The light on a printer** is green on the one that would print you, and blue on the ones behind it.
@@ -186,11 +234,12 @@ The game's details panel on the site lists these too, from `controls` in `src/ma
 
 A huge moonlit office with warm desk lamps, and no assets: everything's boxes, flat paper triangles and painted canvases.
 
-- **The light is baked** (`src/bake.ts`): the glow of 29 lamps, the moonlight and the bright patches under the windows are worked out once and painted into the corners of everything. Nothing in the office is lit as it's drawn, so it's cheap on phones.
-- **The office** (`src/scenery.ts`): cubicles with notes pinned up, desks, screen savers, pigeonholes, parcels, whiteboards, city windows with shafts of moonlight, and the open window with its curtains blowing and the moon outside.
+- **The light is baked** (`src/bake.ts`): the glow of about 30 lamps, the moonlight and the bright patches under the windows are worked out once a race and painted into the corners of everything. Nothing in the office is lit as it's drawn, so it's cheap on phones.
+- **The office** (`src/scenery.ts`): cubicles with notes pinned up, desks, screen savers, pigeonholes, parcels, whiteboards, city windows with shafts of moonlight, and the open window with its curtains blowing and the moon outside. Each area's drawn on its own plan and then put wherever it is this race.
 - **The air** (`src/breeze.ts`): all the ribbons are one draw and all the dust is another, moved by the graphics card, which is told how hard each fan with a switch is blowing.
-- **Everything that does something** (`src/gadgets.ts`): cords, drawers, rolls of tape, mugs, drips, flying sheets and whatever's been thrown.
-- **The planes** (`src/plane.ts`): white paper with the player's lobby color on the wings and keel. They bank into turns and shiver when they stall. Crumpling cuts every triangle into 16 and knocks the corners about.
+- **Everything that does something** (`src/gadgets.ts`): cords, drawers, rolls of tape, mugs, drips, flying sheets, the boss's clock and fish, the servers' blinking lights (one draw) and whatever's been thrown.
+- **The surprises** (`src/actors.ts`): the cat, which watches the nearest plane, the vacuum, the cleaner, and the rain, which is only drawn near you.
+- **The planes** (`src/plane.ts`): whichever paper you picked, with the player's lobby color on the wings and keel. They bank into turns and shiver when they stall. Crumpling cuts every triangle into 16 and knocks the corners about.
 - **The camera** (`src/client.ts`, `src/view.ts`) comes in closer when something's in the way, turns slowly for the ball so its bounces aren't sickening, and doesn't draw other planes right in front of it.
 - **People who ask for less motion** (`prefers-reduced-motion`) get no shaking, shivering, blowing curtains or widening view. The air still moves, since you need to see it.
 
@@ -198,8 +247,11 @@ A huge moonlit office with warm desk lamps, and no assets: everything's boxes, f
 
 Made with the SDK's synth and a few filters (`src/sounds.ts`, chosen by `src/cues.ts`): wind that follows your speed, a rush when you're in moving air, a very quiet office hum, scrunching for a crash,
 a growl and tearing for the shredder, beeps and a whoosh from the printer, bumps and bounces, checkpoints, the countdown, the boost, getting out, the last 20 seconds, picking a fold, and a win or lose tune.
-For stage 2: crumpling, tape being pulled off its roll, a splash, a sizzle as you dry, a slap from a sheet, a click and a fan speeding up or slowing down, finding something or nothing, throwing, being hit by each supply, and hitting somebody.
-Other people's are much quieter. There's no music until stage 3.
+Then crumpling, tape being pulled off its roll, a splash, a sizzle as you dry, a slap from a sheet, a click and a fan speeding up or slowing down, finding something or nothing, throwing, being hit by each supply, and hitting somebody.
+Paper rustles in a tight turn and flaps in a stall, fans hum as you pass them, the printer grumbles before it prints you, and each surprise has its own warning (a meow, some beeps and a motor, an alarm, and a cord being pulled), with the motors and the rain going on for as long as they do.
+Other people's are much quieter.
+
+**Music** (`src/music.ts`): our own tiptoeing little tune, on a plucked bass and a vibraphone with somebody typing along. It's just the tune while you're picking and looking at the scores, the whole band in a race, and 20% faster for the last 20 seconds.
 
 ## Tuning
 
@@ -231,6 +283,14 @@ Nearly all of it is in `src/tuning.ts`. Distances are in units (a plane is about
 | `SHOT_SPEED` / `SHOT_FAR` / `SHOT_SECONDS` / `SHOT_NEAR` / `SAFE_SECONDS` | 46 / 130 / 4 s / 2 / 3 s |
 | `STICKY_SECONDS` / `PING_TURN` / `PING_SHOVE` / `CLIP_SECONDS` / `HEAVY_RATE` / `BALL_HEAVY` | 2 s / 0.5 radians / 26 / 3 s / 0.8 radians a second / 1.5 |
 | `SHEET_EVERY` / `SHEET_NEAR` / `SHEET_SHOVE` / `SHEET_KEEP` / `SHEET_REST` | 2.7 s / 2 / 13 / 0.82 / 1 s |
+| `PUTTER_LONG` / `PUTTER_HIGH` / `PUTTER_SWING` / `PUTTER_SECONDS` | 20 / 23 up / 1.05 radians each way / 3.8 s |
+| `PUTTER_NEAR` / `PUTTER_SHAFT` / `PUTTER_KNOCK` / `PUTTER_KEEP` / `PUTTER_REST` | 3 / 1.3 / 24 / 0.85 / 1.5 s |
+| `TANK_NEAR` | 2 |
+| `SECOND_SURPRISE` / `SURPRISE_EARLY` / `SURPRISE_WARNS` | 0.5 / 40 before / 3.5 s |
+| `CAT_SECONDS` / `VACUUM_SECONDS` / `SPRINKLER_SECONDS` / `CLEANER_SECONDS` | 22 / 22 / 12 / 20 s |
+| `CAT_EVERY` / `CAT_WINDS_UP` / `CAT_NEAR` / `CAT_TALL` / `CAT_SHOVE` / `CAT_KEEP` | 1.7 s / 0.6 s / 11 / 9 / 24 / 0.8 |
+| `VACUUM_PULL` / `VACUUM_WIDE` / `VACUUM_HIGH` / `VACUUM_NEAR` / `VACUUM_SPEED` | 9 / 11 / 9 up / 2.4 / 7 |
+| `BLOWER_SPEED` / `BLOWER_REACH` / `BLOWER_WAVE` / `BLOWER_SECONDS` | 19 / 46 / 0.7 radians each way / 5 s |
 | `FLOOR` / `PRINT_SECONDS` / `PRINT_SPEED` | 0.45 up / 3 s / 16 |
 
 | Fold | Drag | Turn (radians a second) | Sink | Lift |
@@ -240,24 +300,34 @@ Nearly all of it is in `src/tuning.ts`. Distances are in units (a plane is about
 | Stunt | 0.0085 | 2.5 | 1 | 1 |
 | Crumpled Ball | None (it has its own speeds) | 2.2 | None | 1 |
 
-Each fold's numbers are in `src/folds.ts`. Where everything is, and how strong each bit of air is (most vents are 12.5, copiers 12, the ones by the ducts 17, fans 12, the ones that are usually off 17 or 18, ducts 21), is in `src/office.ts`. So are the tape, mugs, drips, switches and drawers, and how far you can be from a shredder's top
-(`SHRED_HIGH`, 1.8). How the bots fly is in `src/bot.ts`. How fast steering eases is in `src/controls.ts`, dead zones are in `src/gamepad.ts`, and the camera and name tags are in `src/client.ts`.
+Each fold's numbers are in `src/folds.ts`. Where everything is, and how strong each bit of air is (most vents are 12.5, copiers 12, the server room's grilles 14, the ones by the ducts 17, fans 12, the ones that are usually off 17, the ceiling fan 10, ducts 21), is in `src/areas.ts`. So are the tape, mugs, drips, switches and drawers,
+the cat's towers, and where the vacuum drives and the cleaner stands. The corridors, the window's bay and how far you can be from a shredder's top (`SHRED_HIGH`, 1.8) are in `src/office.ts`. How the bots fly is in `src/bot.ts`. How fast steering eases is in `src/controls.ts`, dead zones are in `src/gamepad.ts`, and the camera and name tags are in `src/client.ts`.
 
-**How long it takes:** a careful autopilot gets the Dart out in about 63 s, the Stunt in 68, the Glider in 78 and the ball in 80. Letting go of everything with the easy setting on
-gets there in about 74 to 95 s, with a few crashes for the Dart and one for the Stunt. With eight bots the first is out after about 56 to 78 s, a race takes 76 to 98 s, and four or five of them get out.
+**How long it takes:** a careful autopilot gets the Dart out in about 69 s, the Stunt in 75, and the Glider and the ball in 85, whatever the order. In 18 races of eight bots, the first was out after 52 to 79 s, a race took 72 to 97 s, and four or five of them got out. The Stunt and the Dart
+usually did best, and the Glider and the ball about two places worse.
+
+### Test options (beta only)
+
+In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
+
+- **First area** and **Last area:** pick which area comes right after the mail room, and which has the window. The same one for both only counts for the first.
+- **Surprises:** none, or one of the four in the first area of every race, about 10 s in.
 
 ## How it's built
 
 ### Server
 
-- **The rules** live in `Match` (`match.ts`), which the tests drive directly. The office, the air, the folds and the flying (`office.ts`, `air.ts`, `folds.ts`, `physics.ts`) are shared with the browser.
-- **The building is a list of rooms** (boxes of air that overlap at doors and ducts) and a list of solid boxes in them. You're always kept inside a room, so nothing gets through a wall however fast it's going.
-- **Progress** (`progressAt`) is how far along a line down the middle of the way through you are. The line's clear along the floor, so a ball can always roll it.
+- **The rules** live in `Match` (`match.ts`), which the tests drive directly. The office, the air, the folds and the flying (`areas.ts`, `office.ts`, `air.ts`, `folds.ts`, `physics.ts`) are shared with the browser.
+- **The office is built from the order of its areas** (`officeFor`, about 1 ms), which is all the server sends. Each area's a plan of its own, with a way in and a way out, and a `Place` (`place.ts`) turns it a quarter turn at a time, maybe swaps it left to right, and puts it down. `arrange` tries every way round and picks from the ones that fit.
+  Everything that asks about the office is given one, since each lobby on the server is in its own.
+- **The building is a list of rooms** (boxes of air that overlap at corridors and ducts) and a list of solid boxes in them. You're always kept inside a room, so nothing gets through a wall however fast it's going.
+- **Progress** (`progressAt`) is how far along a line down the middle of the way through you are. The line's clear along the floor, so a ball can always roll it. It only looks at the line in the area you're in, since another one may be just through the wall.
 - **Ticks:** one every 50 ms, kept on the clock by `Pace` from the game SDK. Each state is stamped with `at`, the time it was due.
 - **The switches** are sent as the seconds each has left. The flying code gets them as a number with a bit for each (`flipsOf`), so the browser and the server blow you about the same.
+- **Surprises** are sent as a kind, an area and when each woke up. What they do after that depends only on the time, so the browser works out the same air (`gustsAt`) as the server.
 - **What happens** (boosts, crashes, crumpling, splashes, switches, hits and the rest) is sent as a list of news (`Happening`), numbered, for 2 s each. Browsers play the ones they haven't heard.
 - **Two out in the same tick:** whoever crossed the window sooner within it.
-- **Actions:** `{ fly: [turn, nose, easy], n }`, sent already flipped, `{ fold }`, which counts while picking, and `{ throw: true }`.
+- **Actions:** `{ fly: [turn, nose, easy], n }`, sent already flipped, `{ fold }` and `{ paper }`, which count while picking, and `{ throw: true }`.
 - **Size:** a state is under 4 KB with eight players. Nothing's secret, so everyone gets the same one.
 
 ### Browser
@@ -265,13 +335,14 @@ gets there in about 74 to 95 s, with a few crashes for the Dart and one for the 
 - **Your own plane** is flown straight away with the same `stepPlane` code (`self.ts`), then nudged toward where the server says it was. Crashing, being printed, crumpling, coffee and being hit come only from the server, and are blended in. `test/self.test.ts` checks the two agree over a slow connection.
 - **Other planes** are drawn 100 ms in the past, gliding between states spaced by their `at` stamps, not by when they arrive. On a bumpy connection that grows, up to 350 ms. Their news waits until they're drawn doing it.
 - **Flying sheets** are drawn where they'll be when the server hears from you, like your own plane. Thrown things are drawn in the past, like other planes.
-- **Draws:** about 70 to 130 a frame with 8 players, and 40,000 to 80,000 triangles. There are no shadow maps and no lights except on the planes and the flying bits.
+- **Each race's office** is built as picking begins, which holds up one frame (170 to 370 ms on a slow computer), and the last one's thrown away.
+- **Draws:** about 65 to 145 a frame with 8 players, and 45,000 to 95,000 triangles. There are no shadow maps and no lights except on the planes and the flying bits.
 - **Slow devices:** phones, Chromebooks and 2-core devices start with fewer pixels and less dust, and Chromebooks and 2-core devices with no edge smoothing. Any device that can't keep up halves its dust and then drops its pixel count. The frame counter on the beta site says how many pixels it's drawing.
 
 ### Tests
 
-`office.test.ts` (the way's clear, checkpoints, ducts, air), `physics.test.ts` (flying, stalling, the easy setting, the folds, air, bumping, the ball, and that nothing gets out of the building), `stuck.test.ts` (any fold can always get there, a clumsy little kid with
-the easy setting included), `match.test.ts` (races, picking, the throw and the boost, printing, the shredder, places, points, leaving, and eight planes racing the whole way), `mischief.test.ts` (crumpling, tape, coffee, switches, supplies, sheets, and never being stuck at the worst of it), `bot.test.ts` (whole games of bots),
+`office.test.ts` (in all 120 orders: it fits, the way's clear, checkpoints, ducts, air), `physics.test.ts` (flying, stalling, the easy setting, the folds, air, bumping, the ball, and that nothing gets out of the building), `stuck.test.ts` (any fold can always get there, a clumsy little kid with
+the easy setting included), `match.test.ts` (races, picking, the throw and the boost, printing, the shredder, places, points, leaving, and eight planes racing the whole way), `mischief.test.ts` (crumpling, tape, coffee, switches, supplies, sheets, and never being stuck at the worst of it), `surprise.test.ts` (each surprise, the putter, the fish tank, and that nobody's ever stopped by one), `awards.test.ts` (awards and papers), `music.test.ts`, `bot.test.ts` (whole games of bots),
 `self.test.ts` (the browser and the server agreeing), `words.test.ts` (what the screen says and what you hear),
 `gamepad.test.ts` (controllers and the thumb joystick) and `server.test.ts`.
 
@@ -280,8 +351,9 @@ the easy setting included), `match.test.ts` (races, picking, the throw and the b
 - **Not play-tested yet** by people. The speeds, how much air there is, and how the folds compare are first guesses, checked with an autopilot and with bots.
 - **The easy setting flies most of the way by itself.** Letting go of everything still finishes, though well behind anyone who's trying. If that feels like cheating, turn down `EASY_PULL`.
 - **Without the easy setting it's hard** for someone who jabs at the keys: the test's clumsy kid crashes about 5 to 13 times a race.
-- **Nobody has listened to the sounds.** Controllers were tried only with a pretend one in the browser.
-- **Not tried on a real phone or Chromebook,** only at phone sizes in a browser on a computer without a graphics card, where it ran at about 17 to 23 frames a second with eight planes.
+- **Nobody has listened to the sounds or the music.** Controllers were tried only with a pretend one in the browser.
+- **Not tried on a real phone or Chromebook,** only at phone sizes in a browser on a computer without a graphics card, where it ran at about 17 to 35 frames a second with eight planes.
 - **Bots are balanced against each other,** not against people. Supplies come thick and fast with eight planes: each gets hit about three times a race. If that's too much, turn down `FIND_FIRST` or take away some of `DRAWERS`.
-- **You can go backward,** and nothing but the arrows says so.
+- **Bots hardly ever get batted, vacuumed or shredded,** since they know to keep away. People should meet all three more.
+- **Three of the areas always bend, and two never do,** so once you know an area, only which way it bends is new.
 - **Controllers** only work on secure pages (https or localhost), so not over plain http on home Wi-Fi.

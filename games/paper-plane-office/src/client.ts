@@ -1021,7 +1021,7 @@ export const game: ClientGame<State, Action> = {
         }
         showPlaces(state);
         const after = state.phase === 'break' || state.phase === 'over';
-        if (after && (board.hidden || before?.planes.length !== state.planes.length)) showBoard(state);
+        if (after && (board.hidden || before?.phase !== state.phase || before.planes.length !== state.planes.length)) showBoard(state);
         board.hidden = !after;
         toggles.hidden = after;
         corner.hidden = way.hidden = after || state.phase === 'pick';
