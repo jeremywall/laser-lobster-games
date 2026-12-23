@@ -150,6 +150,16 @@ test('one tall building can fell another, all to the credit of whoever felled th
   assert.equal(score(match, 'b'), 0);
 });
 
+test('a water tower fells a steeple however many are playing', () => {
+  for (let n = 2; n <= 8; n++) {
+    const match = started(Array.from({ length: n }, (_, i) => `p${i}`));
+    const [tower, steeple] = build(match, [{ kind: 'tower', w: 1.2, d: 1.2, x: -5 }, { kind: 'steeple', w: 1.1, d: 1.1, x: -2.2 }]);
+    match.hurt(tower!, 99, 'p0', Math.PI / 2);
+    until(match, () => !tower!.fall);
+    assert.ok(steeple!.fall, `not with ${n} players`);
+  }
+});
+
 test('a chain reaction still shares with whoever had already hurt the second building', () => {
   const match = started(['a', 'b']);
   const [tower, steeple] = build(match, [{ kind: 'tower', w: 1.2, d: 1.2, x: -5 }, { kind: 'steeple', w: 1.1, d: 1.1, x: -2.2 }]);

@@ -388,7 +388,8 @@ pick your statue while the next round is announced and on the scores between rou
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
 is away from the camera, which never moves. Controller pushes add to the keys and the thumb joystick, capped at
 full speed. Each press is one hop, smash or power, however long it's held. While Dad's looking, using any of them gets
-you caught. Before the first round, the same left and right that move you pick your monster instead, one for each push.
+you caught. Before the first round, the same left and right that move you pick your monster instead, one for each push. It's all the same
+in each of the three towns. Getting out from under the cat's paw is only walking, and nothing needs pressing at the end, with the toy boxes and awards.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|

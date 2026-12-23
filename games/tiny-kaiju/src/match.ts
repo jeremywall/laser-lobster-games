@@ -644,7 +644,7 @@ export class Match {
       const { yaw } = b.fall;
       const { by } = b;
       this.change(b, () => { b.fall = null; });
-      for (const i of underFall(this.town, b, yaw)) this.hurt(this.town[i]!, hits * this.tough, by, yaw, 0, true);
+      for (const i of underFall(this.town, b, yaw)) this.hurt(this.town[i]!, Math.ceil(hits * this.tough), by, yaw, 0, true);
       if (this.isLooking()) continue;
       for (const p of this.onTop()) {
         const { along, side } = alongFall(b.lot, yaw, p);
