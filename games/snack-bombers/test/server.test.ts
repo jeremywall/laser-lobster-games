@@ -58,3 +58,12 @@ test('the host picks three rounds or five', () => {
   assert.equal(start({ rounds: '5' }).view().rounds, 5);
   assert.deepEqual(game.manifest.options![0]!.choices.map((c) => c.value), ['3', '5']);
 });
+
+test('bots play for whoever the lobby says is one', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { check, view, winners } = start({ rounds: '3' }, [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f', isBot: true }]);
+  for (; winners() === null && now < 900_000; now += 10) check();
+  assert.deepEqual(winners(), ['b']);
+  assert.ok(view().gulls.find((g) => g.id === 'b')!.total > 20);
+});

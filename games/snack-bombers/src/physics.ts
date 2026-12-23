@@ -1,7 +1,7 @@
-import { BACK_Z, CANOPY, FRONT_Z, HALF_X, PIER, STAND, UMBRELLAS } from './beach.ts';
+import { BACK_Z, CANOPY, FRONT_Z, HALF_X, nestAt, PIER, STAND, UMBRELLAS } from './beach.ts';
 import {
   CEILING, CLIMB, CLIMB_COST, CRUISE, DIVE, DIVE_BOOST, DIVE_GAS, EASE_OVER, EDGE_TURN, EDGE_WIND, FASTER, FLAP_GAS, GLIDE_GAS, GULL_WIDE,
-  HEAVY_CEILING, HEAVY_CLIMB, HEAVY_SINK, HEAVY_SLOW, HEAVY_TURN, LEVEL_OUT, SINK, SKIM, SLOWER, SLOW_DOWN, SPEED_UP, TUMBLE_SPEED, TURN, TURN_SLOW, WOBBLE, WOBBLE_RATE,
+  HEAVY_CEILING, HEAVY_CLIMB, HEAVY_SINK, HEAVY_SLOW, HEAVY_TURN, LEVEL_OUT, SINK, SKIM, SLOWER, SLOW_DOWN, SPEED_UP, SPIN_RATE, STICKY_SLOW, TUMBLE_SPEED, TURN, TURN_SLOW, WOBBLE, WOBBLE_RATE,
 } from './tuning.ts';
 
 /**
@@ -25,6 +25,13 @@ export interface Body {
   load: number;
   /** How far through its wobble it is, in radians. */
   sway: number;
+  /** Seconds left of being soaked, when it can't flap, and of being sticky, when it's slow. */
+  soak: number;
+  sticky: number;
+  /** 1 if it spins round while it tumbles. */
+  spin: number;
+  /** Which nest it's sitting in, robbing it, or -1. */
+  sit: number;
 }
 
 export interface Fly {
@@ -44,7 +51,7 @@ export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - fr
 /** Moves `now` toward `target` by at most `most`. */
 const toward = (now: number, target: number, most: number) => now + clamp(target - now, -most, most);
 
-export const newBody = (at: { x: number; y: number; z: number; yaw: number }, speed = 0): Body => ({ x: at.x, y: at.y, z: at.z, yaw: at.yaw, speed, vy: 0, tumble: 0, load: 0, sway: 0 });
+export const newBody = (at: { x: number; y: number; z: number; yaw: number }, speed = 0): Body => ({ x: at.x, y: at.y, z: at.z, yaw: at.yaw, speed, vy: 0, tumble: 0, load: 0, sway: 0, soak: 0, sticky: 0, spin: 0, sit: -1 });
 
 /** How high you can go with this much weight. */
 export const ceilingFor = (load: number) => CEILING - HEAVY_CEILING * load;
@@ -101,28 +108,62 @@ function windTurn(b: Body, dt: number): void {
   b.yaw += Math.sign(turn || 1) * Math.min(Math.abs(turn), EDGE_TURN * Math.min(1, Math.hypot(outX, outZ)) * dt);
 }
 
+/** Sitting in a nest is this far above the middle of it. */
+export const PERCH = 0.75;
+
+/** In somebody's nest: settles into it, and turns on the spot. Flapping takes off again. */
+function sitStill(b: Body, fly: Fly, dt: number): void {
+  if (fly.flap && b.soak <= 0) {
+    takeOff(b);
+    return;
+  }
+  const nest = nestAt(b.sit);
+  const ease = 1 - Math.exp(-dt * 9);
+  b.x += (nest.x - b.x) * ease;
+  b.y += (nest.y + PERCH - b.y) * ease;
+  b.z += (nest.z - b.z) * ease;
+  b.yaw -= clamp(fly.steer, -1, 1) * TURN * dt;
+  b.speed = b.vy = 0;
+}
+
+export function takeOff(b: Body): void {
+  b.sit = -1;
+  b.speed = CRUISE * 0.8;
+  b.vy = CLIMB * 0.6;
+}
+
 /** Moves a gull by `dt` seconds. */
 export function stepGull(b: Body, fly: Fly, dt: number): void {
   const loose = b.tumble > 0;
   b.tumble = Math.max(0, b.tumble - dt);
+  const sticky = b.sticky > 0 && !loose ? 1 - STICKY_SLOW : 1;
+  // It doesn't start to wear off until you've stopped tumbling.
+  if (!loose) b.sticky = Math.max(0, b.sticky - dt);
+  const soaked = b.soak > 0;
+  b.soak = Math.max(0, b.soak - dt);
+  if (b.sit >= 0) {
+    sitStill(b, fly, dt);
+    if (b.sit >= 0) return;
+  }
   const { load } = b;
   const push = loose ? 0 : clamp(fly.push, -1, 1);
   const steer = loose ? 0 : clamp(fly.steer, -1, 1);
   // Flapping beats diving, so whoever presses everything goes up.
-  const flap = !loose && fly.flap;
+  const flap = !loose && !soaked && fly.flap;
   const dive = !loose && fly.dive && !flap;
 
   let want = CRUISE + push * (push > 0 ? FASTER : SLOWER) - (flap ? CLIMB_COST : 0);
-  want = want * (1 - HEAVY_SLOW * load) + (dive ? DIVE_BOOST * clamp(-b.vy / DIVE, 0, 1) : 0);
+  want = want * (1 - HEAVY_SLOW * load) * sticky + (dive ? DIVE_BOOST * clamp(-b.vy / DIVE, 0, 1) : 0);
   if (loose) want = TUMBLE_SPEED;
-  b.speed = toward(b.speed, want, (want > b.speed ? SPEED_UP : loose ? SPEED_UP : SLOW_DOWN) * dt);
+  b.speed = toward(b.speed, want, (want > b.speed || loose || sticky < 1 ? SPEED_UP : SLOW_DOWN) * dt);
 
   b.sway += WOBBLE_RATE * dt;
   // Squared, so only the big things are any trouble.
   b.yaw += (Math.sin(b.sway) * WOBBLE * load * load - steer * (TURN + Math.max(0, -push) * TURN_SLOW) * (1 - HEAVY_TURN * load)) * dt;
+  if (loose && b.spin) b.yaw += SPIN_RATE * dt;
   windTurn(b, dt);
 
-  if (flap) b.vy = toward(b.vy, CLIMB * (1 - HEAVY_CLIMB * load), FLAP_GAS * dt);
+  if (flap) b.vy = toward(b.vy, CLIMB * (1 - HEAVY_CLIMB * load) * sticky, FLAP_GAS * dt);
   else if (dive) b.vy = toward(b.vy, -DIVE, DIVE_GAS * dt);
   else b.vy = toward(b.vy, loose ? -SINK * 3 : -SINK * (1 + HEAVY_SINK * load), GLIDE_GAS * dt);
   // Too high: up to a stop, or gently down if something heavy's just been picked up.
@@ -148,6 +189,7 @@ export function stepGull(b: Body, fly: Fly, dt: number): void {
 
 /** Two gulls who brush against each other are eased apart. With `still`, only the first one moves. */
 export function brush(a: Body, b: Body, still = false): void {
+  if (a.sit >= 0 || b.sit >= 0) return;
   const [dx, dz] = [a.x - b.x, a.z - b.z];
   const far = Math.hypot(dx, dz);
   if (far >= GULL_WIDE || Math.abs(a.y - b.y) >= 1.2) return;

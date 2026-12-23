@@ -1,12 +1,17 @@
 import * as THREE from 'three';
-import { PEOPLE, personAt, SIZES } from './beach.ts';
+import { GRANNY, KID, PEOPLE, personAt, SIZES } from './beach.ts';
 import type { Person } from './beach.ts';
 import { angleTo } from './physics.ts';
 import { createLabel, dice, paint, Sculpture } from './shapes.ts';
+import type { TroubleView } from './shared.ts';
+import { SODA, WATERMELON } from './snacks.ts';
+import type { SnackKind } from './snacks.ts';
+import { CROSS_SECONDS } from './tuning.ts';
 
 /**
  * Everybody on the beach: cartoon people of all ages, in ordinary beach clothes. Each has a body of their own, and all the
- * arms and legs are one draw. They face +z. When they're robbed they jump up and down and shout about it.
+ * arms and legs are one draw. They face +z. When they're robbed or splatted they jump up and down and shout about it.
+ * What the kid with the water gun and granny hold is in fighters.ts.
  */
 
 const SKINS = [0xffd9b8, 0xf2bd91, 0xd99a68, 0xb0713f, 0x8a5530, 0x633c22];
@@ -105,7 +110,7 @@ export function createFolk(scene: THREE.Scene) {
   PEOPLE.forEach((_, i) => { for (let n = 0; n < 4; n++) limbs.setColorAt(i * 4 + n, tint.set(looks[i]!.skin)); });
   scene.add(limbs);
 
-  const state = PEOPLE.map((p, i) => ({ yaw: p.yaw, cross: 0, toward: 0, duck: 0, reach: 1, step: i }));
+  const state = PEOPLE.map((p, i) => ({ yaw: p.yaw, cross: 0, toward: 0, duck: 0, reach: 1, step: i, mess: -1 as SnackKind | -1, messy: 0, awake: 1 }));
   const pose = new THREE.Object3D();
   const joint = new THREE.Matrix4();
   const way = new THREE.Vector3();
@@ -121,14 +126,30 @@ export function createFolk(scene: THREE.Scene) {
     shouts.splice(i, 1);
   };
 
+  const head = new THREE.Vector3();
+
   return {
     spots,
-    /** Somebody's just been robbed by whoever's at x, z. */
-    robbed(who: number, text: string, x: number, z: number, time: number) {
+    /** Where somebody's body is, for what they're holding. */
+    matrixOf: (who: number) => bodies[who]!.matrix,
+    /** Whether they've still got lunch all over them, or are still cross, so they're no points. */
+    crossed: (who: number) => state[who]!.messy > 0,
+    /** Calls back with everybody who's wearing a snack, and where it goes. */
+    wearing(each: (kind: SnackKind, at: THREE.Vector3, size: number, yaw: number) => void) {
+      state.forEach((p, i) => {
+        if (p.messy <= 0 || p.mess < 0) return;
+        const size = SIZES[PEOPLE[i]!.age];
+        each(p.mess, head.set(0, 2.62 + (1 - size) * 0.5, 0.05).applyMatrix4(bodies[i]!.matrix), 0.62 * Math.min(1, p.messy * 3), p.yaw);
+      });
+    },
+    /** Somebody's just been robbed by whoever's at x, z, or had `mess` land on them. */
+    robbed(who: number, text: string, x: number, z: number, time: number, mess: SnackKind | -1 = -1) {
       const p = state[who];
       if (!p) return;
       const at = personAt(PEOPLE[who]!, time);
       p.cross = CROSS;
+      p.messy = CROSS_SECONDS;
+      p.mess = mess;
       p.toward = Math.atan2(x - at.x, z - at.z);
       const already = shouts.findIndex((s) => s.who === who);
       if (already >= 0) hush(already);
@@ -138,7 +159,7 @@ export function createFolk(scene: THREE.Scene) {
       shouts.push({ label, who, left: 2.2 });
     },
     /** `holding` says who has a snack in their hand, and `gulls` are where the gulls are, for ducking. */
-    update(dt: number, time: number, holding: ReadonlySet<number>, gulls: readonly { x: number; y: number; z: number }[], camera: THREE.Camera, now: number, still: boolean) {
+    update(dt: number, time: number, holding: ReadonlySet<number>, gulls: readonly { x: number; y: number; z: number }[], trouble: TroubleView, swinging: number, camera: THREE.Camera, now: number, still: boolean) {
       PEOPLE.forEach((person, i) => {
         const p = state[i]!;
         const at = personAt(person, time);
@@ -147,29 +168,37 @@ export function createFolk(scene: THREE.Scene) {
         const before = p.cross;
         p.cross = Math.max(0, p.cross - dt);
         const cross = p.cross > 0;
+        p.messy = Math.max(0, p.messy - dt);
+        // The kid with the water gun, and granny, who gets out of her chair when she wakes up.
+        const aiming = i === KID && trouble.kid.aim !== '' && !cross;
+        const lifting = i === GRANNY && !cross && (trouble.granny.mode === 'lift' || swinging > 0);
+        p.awake += ((i === GRANNY && trouble.granny.mode === 'doze' && !cross ? 0 : 1) - p.awake) * (1 - Math.exp(-dt * 8));
+        const asleep = 1 - p.awake;
         // A big jump at first, and then little angry ones. Whoever's lying down or sitting gets up.
         const since = CROSS - p.cross;
         const up = cross && (stance === 'lie' || stance === 'sit' || stance === 'dig') ? Math.min(1, since * 6, p.cross * 3) : 0;
-        const hop = cross && !still ? Math.abs(Math.sin(since * 8)) * (since < 0.4 ? 0.7 : 0.22) * Math.min(1, p.cross) : 0;
+        const hop = cross && !still ? Math.abs(Math.sin(since * 8)) * (since < 0.4 ? (p.mess === WATERMELON ? 2.2 : 0.7) : 0.22) * Math.min(1, p.cross) : 0;
         if (before > 0 && !cross) p.toward = 0;
-        const near = stance !== 'swim' && !cross && gulls.some((g) => g.y < 3.6 && Math.hypot(g.x - at.x, g.z - at.z) < 3.2);
+        const near = stance !== 'swim' && stance !== 'guard' && !aiming && !cross && gulls.some((g) => g.y < 3.6 && Math.hypot(g.x - at.x, g.z - at.z) < 3.2);
         p.duck += ((near ? 1 : 0) - p.duck) * (1 - Math.exp(-dt * 12));
         p.reach += ((holding.has(i) && !cross ? 1 : 0) - p.reach) * (1 - Math.exp(-dt * 9));
-        const want = cross && stance !== 'walk' ? p.toward : at.yaw;
+        const want = cross && stance !== 'walk' ? p.toward : i === KID ? trouble.kid.yaw : i === GRANNY && asleep < 0.5 ? trouble.granny.yaw : at.yaw;
         p.yaw += angleTo(p.yaw, want) * Math.min(1, dt * 9);
         if (at.walking) p.step += dt * 6.5 / Math.sqrt(size);
 
-        const seated = (stance === 'sit' || stance === 'dig' || stance === 'lie') ? 1 - up : 0;
+        const seated = (stance === 'sit' || stance === 'dig' || stance === 'lie') ? 1 - up : asleep;
         const flat = stance === 'lie' ? 1 - up : 0;
         // How far down everything is: on the sand, on a bench, or in the sea.
-        const bench = stance === 'sit' && person.z < -25 ? 0.62 : 0.2;
+        const bench = (stance === 'sit' && person.z < -25) || stance === 'guard' ? 0.62 : 0.2;
         let y = hop + (at.walking ? Math.abs(Math.sin(p.step)) * 0.07 : 0);
         y -= seated * (0.72 * size - (flat > 0 ? 0 : bench));
         if (stance === 'swim') y = -0.95 * size + Math.sin(time * 1.6 + i) * 0.12 + hop;
         const body = bodies[i]!;
         const breathe = 1 + Math.sin(time * 2 + i) * 0.012;
         body.position.set(at.x, y, at.z);
-        body.rotation.set(-flat * 1.5 + p.duck * 0.45 * (1 - flat), p.yaw, stance === 'swim' ? Math.sin(time * 1.3 + i) * 0.06 : at.walking ? Math.sin(p.step) * 0.04 : cross && !still ? Math.sin(since * 17) * 0.06 : 0);
+        // Soda spins them round, and granny's whole swing goes round with her.
+        const spun = still ? 0 : cross && p.mess === SODA ? Math.max(0, 1.6 - since) ** 2 * 7 : i === GRANNY ? swinging * Math.PI * 2 : 0;
+        body.rotation.set(-flat * 1.5 + p.duck * 0.45 * (1 - flat) + asleep * 0.22, p.yaw + spun, stance === 'swim' ? Math.sin(time * 1.3 + i) * 0.06 : at.walking ? Math.sin(p.step) * 0.04 : cross && !still ? Math.sin(since * 17) * 0.06 : 0);
         body.scale.set(size, size * breathe * (1 - p.duck * 0.12), size);
         if (flat > 0) {
           // On their back, with their feet toward the sea.
@@ -186,6 +215,10 @@ export function createFolk(scene: THREE.Scene) {
           if (arm) {
             pose.position.set(side * SHOULDER.x, SHOULDER.y, 0);
             if (cross) way.set(side * (0.45 + Math.sin(since * 19 + n * 2) * 0.35), 1, 0.25);
+            else if (aiming) way.set(side * -0.35, 0.12, 0.9);
+            else if (stance === 'squirt') way.set(side * -0.3, -0.35, 0.8);
+            else if (lifting && side < 0) way.set(0.05, swinging > 0 ? -0.1 : 0.9, swinging > 0 ? 1 : 0.2);
+            else if (stance === 'guard' && side < 0) way.set(-0.05, asleep > 0.5 ? -0.6 : -0.25, 0.9);
             else if (p.duck > 0.4) way.set(side * -0.25, 0.8, 0.35);
             else if (stance === 'dig') way.set(side * 0.1, -0.45 + Math.sin(time * 5 + n * 2) * 0.3, 0.8);
             else if (stance === 'lie') way.set(side * 0.75, 0.6, -0.1);
