@@ -10,7 +10,6 @@
  * - Clicking the right stick (R3), or pressing ○, while sprinting slides. Let go and it carries on; press again to
  *   cancel it and sprint on (see slide.ts).
  * - D-pad up opens the dance wheel; with it open, d-pad up, right, down and left pick dances 1 to 4.
- * - D-pad down turns you into the disguise you carry, while the wheel is shut (see disguise.ts).
  * - As a ghost: ✕ held floats up and ○ held floats down, □ drops a gift (they slime players by flying into them). Ghosts
  *   don't watch anyone (see ghost.ts).
  *

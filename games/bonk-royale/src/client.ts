@@ -4,7 +4,7 @@ import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } fr
 import type { Rounds } from './ammo.ts';
 import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
-import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_INSIDE, viewPoint } from './camera.ts';
+import { aimedPitch, blockedShot, crosshairAim, lensScale, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_GAP, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
 import { BUBBLE_RADIUS, CATCH_RADIUS, floatAt, middleOf } from './bubble.ts';
@@ -16,6 +16,8 @@ import { MALLET_SHOVE_UP, swingAt } from './mallet.ts';
 import { RELOAD_EARSHOT, RELOAD_SOUNDS, reloadPose } from './reload.ts';
 import { ammoChange, cuesFor, dancing, gravityChange } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
+import { DISGUISE_AGAIN, DISGUISE_LOOKS, DISGUISES, propOf } from './disguise.ts';
+import type { DisguiseKind, Prop } from './disguise.ts';
 import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, wheelPick } from './dances.ts';
 import { newGait, stepGait } from './gait.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
@@ -23,7 +25,7 @@ import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './inc
 import { createMap } from './map.ts';
 import { bobAt, RIDE_BOARD, RIDE_SECONDS, rideAt, rideOf } from './ride.ts';
 import type { RideView } from './ride.ts';
-import { GAME_SECONDS, hitPerson } from './match.ts';
+import { GAME_SECONDS, hitPerson, hitShape, shapesOfProp } from './match.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
@@ -144,6 +146,14 @@ const EASY_TAP_RISE = 0.3;
 const WHEEL_LASTS = 4000;
 /** If the server hasn't said we're dancing this long after we asked, in ms, we aren't. */
 const DANCE_CONFIRM = 1200;
+/** If the server hasn't let us out of a disguise this long after we stirred, in ms, we're still in it. */
+const SHED_CONFIRM = 1200;
+/** The camera moves out as you hide, and back in as you come out, over this many seconds. */
+const HIDE_EASE = 0.35;
+/** The colors of the bits of leaf and paper in the puff as someone turns into something. */
+const COSTUME_BITS = [0xfff3dc, 0x9be86a, 0xffd34f, 0xffffff];
+/** Room for this many people disguised as gnomes, on top of the real ones. */
+const MOST_GNOME_PROPS = 16;
 /** Lawn gnomes further away than this aren't drawn: they're small, and there are over a hundred. */
 const GNOME_SHOW = 70;
 
@@ -358,7 +368,7 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
   const geometry = createGnomeGeometry();
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
   const place = new THREE.Object3D();
-  const ornaments = new THREE.InstancedMesh(geometry, material, Math.max(1, arena.gnomes.length));
+  const ornaments = new THREE.InstancedMesh(geometry, material, Math.max(1, arena.gnomes.length + MOST_GNOME_PROPS));
   ornaments.count = 0;
   ornaments.frustumCulled = false;
   const live = new THREE.InstancedMesh(geometry, material, GNOME_COUNT[1]);
@@ -370,13 +380,18 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
   const walks = new Map<number, { x: number; z: number; stride: number; pace: number }>();
   /** Where the ornaments near you were last worked out from. */
   let from: { x: number; z: number } | null = null;
+  /** Who was disguised as one then. */
+  let faked = '';
   return {
     /**
      * Draws the ornaments within GNOME_SHOW of (x, z), except at these spots, whose gnomes came
-     * alive. It only works them out again once you've moved a few steps.
+     * alive, and anyone disguised as one. It only works them out again once you've moved a few steps,
+     * or someone hides.
      */
-    ornaments(x: number, z: number, woke: readonly number[]) {
-      let changed = false;
+    ornaments(x: number, z: number, woke: readonly number[], fakes: readonly Prop[]) {
+      const key = fakes.map((f) => f.id).join();
+      let changed = key !== faked;
+      faked = key;
       for (const i of woke) {
         if (hidden.has(i)) continue;
         hidden.add(i);
@@ -392,6 +407,14 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
         place.updateMatrix();
         ornaments.setMatrixAt(n++, place.matrix);
       });
+      // Anyone disguised as one, just the same.
+      for (const f of fakes.slice(0, MOST_GNOME_PROPS)) {
+        if (Math.hypot(f.x - x, f.z - z) > GNOME_SHOW + 4) continue;
+        place.position.set(f.x, f.y, f.z);
+        place.rotation.set(0, f.yaw, 0);
+        place.updateMatrix();
+        ornaments.setMatrixAt(n++, place.matrix);
+      }
       ornaments.count = n;
       ornaments.instanceMatrix.needsUpdate = true;
     },
@@ -699,6 +722,22 @@ function createEffects(scene: THREE.Scene) {
           x: x + ball() * spread, y: y + ball() * spread, z: z + ball() * spread, vx: ball() * 2.5, vy: 0.5 + Math.random() * 1.5,
           vz: ball() * 2.5, left: 1 + Math.random() * 0.8, size: 0.16 + Math.random() * 0.12, grow: 0.3, fall: 1.2,
           color: [0xf4f4f4, 0xb9c0cf, 0x8b95aa][i % 3]!,
+        });
+      }
+    },
+    /** A soft puff with a few bright bits in it, as someone turns into something or back. */
+    costume(x: number, y: number, z: number) {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        add(smoke, {
+          x: x + Math.sin(a) * 0.35, y: y + 0.3 + Math.random() * 1.1, z: z + Math.cos(a) * 0.35, vx: Math.sin(a) * 1.8, vy: 0.3 + Math.random() * 0.7, vz: Math.cos(a) * 1.8,
+          left: 0.45 + Math.random() * 0.3, size: 0.32 + Math.random() * 0.2, grow: 1.3, fall: -0.2, color: 0xf1ece0,
+        });
+      }
+      for (let i = 0; i < 12; i++) {
+        add(paper, {
+          x, y: y + 0.8, z, vx: ball() * 2.6, vy: 1.5 + Math.random() * 2.2, vz: ball() * 2.6, left: 0.6 + Math.random() * 0.4,
+          size: 0.04 + Math.random() * 0.03, grow: 0, fall: 6, color: COSTUME_BITS[i % COSTUME_BITS.length]!,
         });
       }
     },
@@ -1992,6 +2031,19 @@ export const game: ClientGame<State, Action> = {
       return node;
     });
 
+    // The disguise you carry (see disguise.ts), beside the weapons. On a touch screen it's the Hide button instead.
+    const costumeSlot = el('nr-slot nr-costume', slotList);
+    const costumeIcon = el('nr-slot-icon', costumeSlot, 'span');
+    const costumeName = el('nr-slot-name', costumeSlot, 'span');
+    const costumeWait = el('nr-slot-ammo', costumeSlot, 'span');
+    const costumeKey = el('nr-slot-key', costumeSlot, 'span');
+    costumeSlot.hidden = true;
+    costumeSlot.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onPress('disguise');
+    });
+
     const buttons = el('nr-buttons', bottom);
     function button(label: string, className: string) {
       const node = el(`nr-button ${className}`, buttons, 'button') as HTMLButtonElement;
@@ -2005,11 +2057,13 @@ export const game: ClientGame<State, Action> = {
     const giftButton = button('🎁 Gift', 'nr-gift');
     const swapButton = button('Swap', 'nr-swap');
     const useButton = button('Use', 'nr-usebutton');
+    const hideButton = button('Hide', 'nr-hide');
+    hideButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('disguise'); });
     const downButton = button('Down', 'nr-down');
     const slideButton = button('Slide', 'nr-slide');
     const jumpButton = button('Jump', 'nr-jump');
     const fireButton = button('Fire', 'nr-fire');
-    giftButton.hidden = useButton.hidden = downButton.hidden = slideButton.hidden = true;
+    giftButton.hidden = useButton.hidden = hideButton.hidden = downButton.hidden = slideButton.hidden = true;
     swapButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('next'); });
     giftButton.addEventListener('pointerdown', (e) => { e.preventDefault(); onPress('gift'); });
     /** The on-screen Jump and Down buttons, held: a ghost floats up or down while they are. */
@@ -2161,6 +2215,7 @@ export const game: ClientGame<State, Action> = {
     function startDance(dance: number) {
       openWheel(false);
       if (!canDance()) return;
+      shed();
       myDance = dance;
       myDanceAt = performance.now();
       myDanceSeen = false;
@@ -2213,6 +2268,19 @@ export const game: ClientGame<State, Action> = {
     const playback = (now: number) => now - offset - DELAY_MS;
     /** Null while we're out, or before we have a map. */
     let self: Self | null = null;
+    /**
+     * Disguises (see disguise.ts). What we're hiding as this frame, or null: the server says when it
+     * starts, and it ends here the moment we stir. `shedProp` is the one we've come out of before the
+     * server heard, and when; `lastProp` is the last one that was us, so nobody else's; and `props` is
+     * everything to draw, us too, this frame.
+     */
+    let hidingAs: Prop | null = null;
+    let shedProp = 0;
+    let shedAt = 0;
+    let lastProp = 0;
+    let props: Prop[] = [];
+    /** When our disguise is ready again, in page time (ms). */
+    let costumeReadyAt = 0;
     /** When we jumped off the giant pigeon, in page time (ms), until the server says we're off; 0 otherwise. */
     let leaptAt = 0;
     /** Sitting on the giant pigeon's back, as far as we know: from the moment we jump, we aren't. */
@@ -2279,7 +2347,10 @@ export const game: ClientGame<State, Action> = {
         if (canDance()) openWheel(true);
         return;
       }
-      if (press === 'down') return;
+      if (press === 'down' || press === 'disguise') {
+        tryHide();
+        return;
+      }
       if (press === 'shoulder') {
         if (pov !== 'third') return;
         shoulderWant = -shoulderWant;
@@ -2332,8 +2403,9 @@ export const game: ClientGame<State, Action> = {
       }
       const dry = latest.players.find((p) => p.id === me)?.washed === 0;
       if (press === 'jump' && dry && !inBubble && self.jump()) {
-        // Jumping stops a dance: the server stops it when it hears about the jump.
+        // Jumping stops a dance, and a disguise: the server stops it when it hears about the jump.
         myDance = 0;
+        shed();
         send({ press: 'jump' });
       }
       if (press === 'next' || press === 'prev') {
@@ -2360,6 +2432,28 @@ export const game: ClientGame<State, Action> = {
       leaptAt = now;
       sounds.play('leap');
       effects.feathers(x, y, z, 8, 0.8);
+    }
+    /** Asks the server to turn us into the disguise we carry, or says why not. */
+    function tryHide() {
+      const mine = latest?.players.find((p) => p.id === me);
+      if (!self || !arena || !mine || (latest?.phase !== 'play' && latest?.phase !== 'ready')) return;
+      const now = performance.now();
+      if (!mine.disguise) showToast('🥸 No disguise yet! Look for a toy bush or crate in funny glasses');
+      else if (hidingAs) showToast('You\'re hiding already! Move, jump or shoot to come out');
+      else if (now < costumeReadyAt) showToast(`Your disguise is ready in ${Math.ceil((costumeReadyAt - now) / 1000)} s`);
+      else if (Math.hypot(...controls.stick) > DANCE_STOP_MOVE || controls.firing) showToast('Stand still to hide!');
+      else if (self.gliding || self.flight.rising || mine.washed !== 0 || inBubble || slidingNow || !isGrounded(arena, self.body, true)) showToast('You can only hide with your feet on the ground');
+      else send({ disguise: true });
+    }
+    /** Out of our disguise, straight away, with a puff: the server ends it when it hears what we did. */
+    function shed() {
+      if (!hidingAs) return;
+      shedProp = hidingAs.id;
+      shedAt = performance.now();
+      costumeReadyAt = shedAt + DISGUISE_AGAIN * 1000;
+      hidingAs = null;
+      effects.costume(shown.x, shown.y, shown.z);
+      sounds.play('undisguise');
     }
     /** As a ghost, drop a gift if one's ready. */
     function dropGift() {
@@ -2463,7 +2557,7 @@ export const game: ClientGame<State, Action> = {
       const reach = easy ? 0.3 : 0.12;
       const eye = { x: shown.x, y: shown.y + eyeHeight(), z: shown.z };
       // In 3rd person the crosshair is the middle of the camera's view, so steer it from there.
-      const from = behind ? shoulderSpot(view.yaw, aimedNow()) : eye;
+      const from = behind ? cameraSpot(view.yaw, aimedNow()) : eye;
       let best: { yaw: number; pitch: number } | null = null;
       let bestOff = reach;
       const targets: [Spot, number][] = [
@@ -2578,7 +2672,9 @@ export const game: ClientGame<State, Action> = {
 
     function friendAt(id: string, moment: ReturnType<typeof around>, now: PlayerView): Spot {
       const b = moment.b.players.find((p) => p.id === id) ?? now;
-      const a = moment.a.players.find((p) => p.id === id) ?? b;
+      let a = moment.a.players.find((p) => p.id === id) ?? b;
+      // Just out of a disguise: we were never told where they'd been.
+      if (a.hidden) a = b;
       const smooth = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 3;
       const t = smooth ? moment.t : Math.min(1, moment.t);
       return {
@@ -2634,6 +2730,16 @@ export const game: ClientGame<State, Action> = {
           struck = true;
         }
       }
+      // Whatever someone has turned into stops shots like the rest of the map. Only the server says whether it was someone.
+      for (const prop of props) {
+        if (prop.id === hidingAs?.id) continue;
+        for (const shape of shapesOfProp(prop)) {
+          const t = hitShape(o, d, shape);
+          if (t === null || t >= reach) continue;
+          reach = t;
+          struck = false;
+        }
+      }
       for (const [, at] of aliens) {
         const t = hitPerson(o, d, ...targetOf(at, ALIEN_HEIGHT));
         if (t !== null && t < reach) {
@@ -2687,6 +2793,20 @@ export const game: ClientGame<State, Action> = {
       return { x: eye.x + back[0] * k, y: eye.y + back[1] * k, z: eye.z + back[2] * k };
     }
 
+    /** Where the camera sits while we're hiding, looking this way: out behind what we are, so we can see it, in front of any wall. */
+    function hidingSpot(as: Prop, yaw: number, pitch: number) {
+      const { look, back, up } = DISGUISE_LOOKS[as.kind];
+      const middle = { x: eye.x, y: shown.y + look, z: eye.z };
+      const [x, y, z] = viewPoint(middle, yaw, pitch, 0, up, -back);
+      const [dx, dy, dz] = [x - middle.x, y - middle.y, z - middle.z];
+      const length = Math.hypot(dx, dy, dz);
+      const room = arena ? rayHit(arena, middle.x, middle.y, middle.z, dx / length, dy / length, dz / length, length) : length;
+      const k = Math.max(0.05, Math.min(length, room - THIRD_GAP) / length);
+      return { x: middle.x + dx * k, y: middle.y + dy * k, z: middle.z + dz * k };
+    }
+    /** Where the camera behind us sits, hiding or not. */
+    const cameraSpot = (yaw: number, pitch: number) => (hidingAs ? hidingSpot(hidingAs, yaw, pitch) : shoulderSpot(yaw, pitch));
+
     /** Works out `aim`, and marks the crosshair when cover in front of you would stop the shot. */
     function takeAim(others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
       const pitch = aimedNow();
@@ -2696,7 +2816,7 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       const found = crosshairAim(
-        eye, shoulderSpot(view.yaw, pitch), view.yaw, pitch, (o, d, far) => shotReach(o, d, far, others, aliens, gnomes).reach,
+        eye, cameraSpot(view.yaw, pitch), view.yaw, pitch, (o, d, far) => shotReach(o, d, far, others, aliens, gnomes).reach,
       );
       aim = { yaw: found.yaw, pitch: found.pitch };
       const ground = arena;
@@ -2788,7 +2908,7 @@ export const game: ClientGame<State, Action> = {
     }
 
     function watchNext(step = 1) {
-      const alive = latest?.players.filter((p) => p.alive && p.id !== me) ?? [];
+      const alive = latest?.players.filter((p) => p.alive && !p.hidden && p.id !== me) ?? [];
       if (alive.length === 0) return;
       const i = alive.findIndex((p) => p.id === watching);
       watching = alive[i < 0 ? 0 : (i + step + alive.length) % alive.length]!.id;
@@ -2913,9 +3033,24 @@ export const game: ClientGame<State, Action> = {
 
       // Where everyone else is.
       const others = new Map<string, Spot>();
-      for (const p of state.players) {
+      /** Someone who has just hidden, as we last saw them: others are drawn a little in the past. Hidden for real, they're not in `others`. */
+      const asSeen = (p: PlayerView) => (p.hidden ? moment.b.players.find((q) => q.id === p.id) ?? p : p);
+      for (const newest of state.players) {
+        const p = asSeen(newest);
+        if (p.hidden || moment.b.players.find((q) => q.id === p.id)?.hidden) continue;
         if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding, scale: SIZE_SCALE[sizeOf(p.size)], caught: !!p.caught });
       }
+      // What anyone in disguise has turned into. Ours is drawn as soon as the server says so, and gone as soon as we stir.
+      const myProp = self ? mine.disguise?.[1] ?? 0 : 0;
+      if (myProp) lastProp = myProp;
+      if (myProp === shedProp && now - shedAt > SHED_CONFIRM) shedProp = 0;
+      const found = myProp && myProp !== shedProp ? state.props.find((p) => p[0] === myProp) : undefined;
+      hidingAs = found ? propOf(found) : null;
+      if (hidingAs && ((controls.firing && state.phase === 'play') || (useThing && (controls.using || touchUse)) || Math.hypot(...controls.stick) > DANCE_STOP_MOVE)) shed();
+      props = moment.b.props.filter((p) => p[0] !== lastProp).map(propOf);
+      if (hidingAs) props.push(hidingAs);
+      world.setProps(props);
+
       // And every alien, gliding between updates the same way.
       const aliens = new Map<number, Spot>();
       for (const b of moment.b.aliens) {
@@ -2983,7 +3118,7 @@ export const game: ClientGame<State, Action> = {
       }
       if (gnomeView) {
         const viewer = watchingSpot ?? shown;
-        gnomeView.ornaments(viewer.x, viewer.z, moment.b.gnomeSpots);
+        gnomeView.ornaments(viewer.x, viewer.z, moment.b.gnomeSpots, props.filter((p) => p.kind === 'gnome'));
         gnomeView.draw(gnomeSpots, dt, time);
       }
 
@@ -3034,7 +3169,8 @@ export const game: ClientGame<State, Action> = {
       view.pitch -= settle;
       kicked -= settle;
       helpAim(dt, others, aliens, gnomeSpots);
-      const move: [number, number] = inBubble ? [0, 0] : wantedMove();
+      // Hiding, a stick that's nearly still doesn't creep us along: anything more has ended it already.
+      const move: [number, number] = inBubble || hidingAs ? [0, 0] : wantedMove();
       // Moving stops a dance: the server stops it when it hears we're moving.
       if (myDance && Math.hypot(move[0], move[1]) > DANCE_STOP_MOVE) myDance = 0;
       const firing = controls.firing && !!self && state.phase === 'play' && !myDance && !inBubble;
@@ -3137,7 +3273,8 @@ export const game: ClientGame<State, Action> = {
 
       // Everyone's bodies.
       for (const [id, actor] of actors) {
-        const p = state.players.find((player) => player.id === id);
+        const found = state.players.find((player) => player.id === id);
+        const p = found && asSeen(found);
         const at = id === me ? shown : others.get(id);
         // Each step of a reload clicks and clunks, quieter for someone else's and only close by.
         if (p?.alive && at) {
@@ -3146,7 +3283,7 @@ export const game: ClientGame<State, Action> = {
           for (const step of actor.reload.steps(w, now, RELOAD_SOUNDS[WEAPONS[w]!] ?? [])) sounds.reload(step, level);
         }
         // Your own body only shows from behind, and not once the camera's backed right up to you.
-        if (!p || !p.alive || !at || (id === me && self && (!behind || pulled < THIRD_INSIDE))) {
+        if (!p || !p.alive || !at || (id === me && self && (hidingAs || !behind || pulled < THIRD_INSIDE))) {
           actor.hide();
           continue;
         }
@@ -3451,6 +3588,12 @@ export const game: ClientGame<State, Action> = {
     /** How far in and up the gun is for a reload, 0 to 1. */
     let busy = 0;
 
+    /** Whether we were hiding on the last frame; and for the glide in or out, where the camera was, how far off that is, and how much is left. */
+    let wasHiding = false;
+    let hideLeft = 0;
+    const cameraWas = new THREE.Vector3();
+    const hideOff = new THREE.Vector3();
+
     /** Every bubble: little ones in the air, gliding between updates, and big ones round people and aliens. */
     function drawBubbles(state: State, moment: ReturnType<typeof around>, others: Map<string, Spot>, aliens: Map<number, Spot>, time: number, dark: number) {
       const t = Math.min(1, moment.t);
@@ -3565,7 +3708,18 @@ export const game: ClientGame<State, Action> = {
         rideEye.copy(camera.position);
         return;
       }
+      cameraWas.copy(camera.position);
       placeCamera(state, mine, others, dt, now);
+      // Into a disguise or out of it, the camera glides from where it was.
+      if (!!hidingAs !== wasHiding) {
+        wasHiding = !!hidingAs;
+        hideOff.subVectors(cameraWas, camera.position);
+        hideLeft = 1;
+      }
+      if (hideLeft > 0) {
+        hideLeft = Math.max(0, hideLeft - dt / HIDE_EASE);
+        camera.position.addScaledVector(hideOff, hideLeft * hideLeft * (3 - 2 * hideLeft));
+      }
       if (leaping <= 0) return;
       // Just off it, the camera swoops in from there to where it usually sits.
       if (leaping === 1) leapOff.subVectors(rideEye, camera.position);
@@ -3575,12 +3729,12 @@ export const game: ClientGame<State, Action> = {
     }
 
     function placeCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
-      zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play' && reloadNow(now) === null;
+      zoomedIn = !!self && !hidingAs && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play' && reloadNow(now) === null;
       // In 3rd person, the sniper's scope still looks out of your own eyes.
       // Dancing, the camera swings round behind you so you can see yourself, and back when you stop.
-      behind = (pov === 'third' || (!!self && myDance > 0)) && (!!self || floating()) && !zoomedIn;
+      behind = (pov === 'third' || (!!self && (myDance > 0 || !!hidingAs))) && (!!self || floating()) && !zoomedIn;
       // Aiming (L2), or holding the right mouse button or Z, in 3rd person moves the camera in over your shoulder.
-      const tight = behind && !!self && (aiming || controls.zooming);
+      const tight = behind && !!self && !hidingAs && (aiming || controls.zooming);
       shoulderZoom += ((tight ? 1 : 0) - shoulderZoom) * (1 - Math.exp(-12 * dt));
       shoulderSide += (shoulderWant - shoulderSide) * (1 - Math.exp(-10 * dt));
       const fov = zoomedIn ? ZOOM_FOV : aiming || tight ? baseFov * AIM_FOV : sprintingNow || slidingNow ? baseFov + SPRINT_FOV : baseFov;
@@ -3594,6 +3748,14 @@ export const game: ClientGame<State, Action> = {
         // Sliding, it tilts a touch.
         const roll = (mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0)
           + (inBubble ? 0.07 * Math.sin(now / 1000 * 2.6) : 0) + lowered * SLIDE_ROLL;
+        if (hidingAs) {
+          // Hiding, it sits further out, so you can see what you are. In 1st person too.
+          const { x, y, z } = hidingSpot(hidingAs, view.yaw, view.pitch);
+          camera.position.set(x, y, z);
+          camera.rotation.set(view.pitch, view.yaw + Math.PI, roll);
+          pulled = 3;
+          return;
+        }
         if (behind) {
           // Behind your shoulder, pulled in front of any wall or ground in the way.
           const back = new THREE.Vector3(...shoulderOffset(view.yaw, view.pitch, shoulderZoom, shoulderSide));
@@ -3816,6 +3978,23 @@ export const game: ClientGame<State, Action> = {
         node.style.display = WEAPONS[i] === 'flame' && !hasWeapon(mine.owned, i) ? 'none' : '';
       });
 
+      // The disguise you carry: which it is, how to use it, and how long until you can again.
+      const costume = alive && mine.disguise ? DISGUISES[mine.disguise[0]] : undefined;
+      costumeSlot.hidden = !costume;
+      hideButton.hidden = !costume || !playing || !!hidingAs || self!.gliding;
+      if (costume) {
+        const { icon, name } = DISGUISE_LOOKS[costume];
+        const wait = hidingAs ? 0 : Math.ceil(Math.max(0, costumeReadyAt - now) / 1000);
+        setText(costumeIcon, icon);
+        setText(costumeName, name);
+        setText(costumeWait, hidingAs ? 'Hiding' : wait ? `${wait} s` : 'Ready');
+        setText(costumeKey, controls.pad ? '↓' : 'T');
+        costumeSlot.classList.toggle('is-owned', wait === 0);
+        costumeSlot.classList.toggle('is-held', !!hidingAs);
+        setText(hideButton, wait ? `${icon} ${wait}` : `${icon} Hide`);
+        hideButton.classList.toggle('is-waiting', wait > 0);
+      }
+
       const text = helpText(state);
       setText(help, text);
       help.hidden = text === '';
@@ -3857,10 +4036,10 @@ export const game: ClientGame<State, Action> = {
       // Still floating down once the fight's on, there's still time to read how to play.
       if (state.phase === 'ready' || (state.phase === 'play' && self?.gliding && state.clock > GAME_SECONDS - 10)) {
         const reloads = (how: string) => (state.limited ? how : '');
-        if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, hold □ next to a loot box to open it, △ switches the view, d-pad ↑ dances, Share sets the quality.`;
-        if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, hold G to open a loot box, V switches the view, B dances.`;
-        if (touch) return `Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. ${reloads('Tap your ammo to reload. ')}Hold Open next to a loot box. 💃 dances. Steer while you float down!`;
-        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–6 or the wheel to swap, hold G to open a loot box, V switches the view, X swaps shoulders, B dances.`;
+        if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, hold □ next to a loot box to open it, d-pad ↓ hides once you find a disguise, △ switches the view, d-pad ↑ dances, Share sets the quality.`;
+        if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, hold G to open a loot box, T hides once you find a disguise, V switches the view, B dances.`;
+        if (touch) return `Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. ${reloads('Tap your ammo to reload. ')}Hold Open next to a loot box. Find a disguise, then stand still and tap Hide. 💃 dances. Steer while you float down!`;
+        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–6 or the wheel to swap, hold G to open a loot box, T hides once you find a disguise, V switches the view, X swaps shoulders, B dances.`;
       }
       if (state.phase === 'play' && ghostSelf) {
         if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';
@@ -4000,7 +4179,10 @@ export const game: ClientGame<State, Action> = {
         for (const p of state.players) actors.get(p.id)?.reload.note(p.weapon, p.alive ? p.reload : 0, now);
         useClock.note(mine?.using ?? null, useThing?.seconds ?? LOOT_OPEN_SECONDS, now);
         if (before) {
-          for (const cue of cuesFor(before, state, me)) sounds.play(cue);
+          // Coming out of your own disguise puffed the moment you stirred.
+          const changes = state.changes.filter(([id]) => id !== shedProp);
+          for (const cue of cuesFor(before, state, me)) if (cue !== 'undisguise' || changes.length > 0) sounds.play(cue);
+          for (const [, x, y, z] of changes) effects.costume(x, y, z);
           // The controller shakes when you're shot, blown or knocked about, even for no damage.
           const shake = controls.pad ? rumbleFor(state, me) : null;
           if (shake) shakePads(shake);
@@ -4010,6 +4192,13 @@ export const game: ClientGame<State, Action> = {
           // Mallets: everyone else's swings, stars where they land, and you popping up if one got you.
           for (const by of state.swings) if (by !== me) actors.get(by)?.swing();
           const was = before.players.find((p) => p.id === me);
+          const costume: DisguiseKind | undefined = mine?.disguise ? DISGUISES[mine.disguise[0]] : undefined;
+          if (costume && mine?.disguise) {
+            const { icon, a } = DISGUISE_LOOKS[costume];
+            const how = controls.pad ? 'press d-pad ↓' : touch ? 'tap Hide' : 'press T';
+            if (was?.disguise?.[0] !== mine.disguise[0]) showToast(`${icon} You can turn into ${a}! Stand still and ${how}`);
+            else if (mine.disguise[1] && !was.disguise[1]) showToast(`${icon} You're ${a}! Move, jump or shoot to come out`);
+          }
           const ammo = was && mine ? ammoChange(was, mine) : null;
           if (ammo === 'more') ammoBox.classList.add('is-more');
           if (ammo === 'dry') showToast(`Your ${SPECS[WEAPONS[was!.weapon]!].name} is out of ammo! Look for a red ammo box`);
@@ -4299,6 +4488,8 @@ export const game: ClientGame<State, Action> = {
             if (mine.slime > 0 && now >= slimeReadyAt) slimeRang = false;
             slimeReadyAt = now + mine.slime * 1000;
           }
+          // Until the server has heard that we came out, our own guess at when it's ready stands.
+          if (mine.disguise && !mine.disguise[1]) costumeReadyAt = now + mine.disguise[2] * 1000;
           if (mine.weapon !== serverWeapon) {
             // Picking up a new weapon switches to it.
             serverWeapon = mine.weapon;

@@ -18,11 +18,11 @@ import type { PadState } from './gamepad.ts';
 /**
  * A number picks that weapon slot (or, with the dance wheel open, that dance). `reload` reloads
  * your gun, with limited ammo (and drops a gift, as a ghost). `view` switches between 1st and 3rd
- * person, and `shoulder` swaps which shoulder the 3rd-person camera looks over (X). `disguise` turns you into the disguise you carry (T, see disguise.ts). `gift` drops a ghost's gift (while you're in, holding the same key is Use). `emote` opens or closes the dance wheel (B). `up` and
+ * person, and `shoulder` swaps which shoulder the 3rd-person camera looks over (X). `gift` drops a ghost's gift (while you're in, holding the same key is Use). `emote` opens or closes the dance wheel (B). `up` and
  * `down` are a controller's d-pad: up opens the dance wheel, and with it open, the d-pad picks a
- * dance (see dances.ts); otherwise down is `disguise`. `sprint` is a controller's L3, which turns sprinting on (see sprint.ts).
+ * dance (see dances.ts). `sprint` is a controller's L3, which turns sprinting on (see sprint.ts).
  */
-export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'shoulder' | 'disguise' | 'gift' | 'emote' | 'up' | 'down' | 'sprint' | number;
+export type Press = 'jump' | 'next' | 'prev' | 'reload' | 'view' | 'shoulder' | 'gift' | 'emote' | 'up' | 'down' | 'sprint' | number;
 
 export interface Controls {
   /** [right, forward]. Each part is -1 to 1, and the whole is never longer than 1. */
@@ -64,7 +64,7 @@ const KEYS: Record<string, [number, number]> = {
   ArrowDown: [0, -1], KeyS: [0, -1],
 };
 const PRESSES: Record<string, Press> = {
-  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view', KeyX: 'shoulder', KeyG: 'gift', KeyB: 'emote', KeyT: 'disguise',
+  Space: 'jump', KeyQ: 'prev', KeyE: 'next', KeyR: 'reload', KeyV: 'view', KeyX: 'shoulder', KeyG: 'gift', KeyB: 'emote',
   Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6,
 };
 const FIRE_KEYS = new Set(['KeyF', 'Enter', 'NumpadEnter']);
