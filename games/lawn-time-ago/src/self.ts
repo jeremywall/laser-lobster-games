@@ -23,8 +23,8 @@ export class Self {
   private past: (Body & { at: number })[] = [];
 
   constructor(view: MowerView, s: number) {
-    const { x, z, yaw, speed, kx, kz, drift, charge, boost } = view;
-    this.body = { x, z, yaw, speed, kx, kz, drift, charge, boost };
+    const { x, z, yaw, speed, kx, kz, drift, charge, boost, hover, hurt, how, bag } = view;
+    this.body = { x, z, yaw, speed, kx, kz, drift, charge, boost, hover, hurt, how, bag };
     this.s = s;
   }
 
@@ -50,6 +50,16 @@ export class Self {
     // A boost one of us had back then and the other didn't, such as a strip that was only just missed.
     const boost = view.boost - was.boost;
     if (Math.abs(boost) > BOOST_SLACK) this.body.boost = Math.max(0, this.body.boost + boost);
+    // Being hit, floating and the bag only ever come from the server, so what it says goes, less the time since.
+    const hear = (b: Body, at: number) => {
+      const since = (at - was.at) / 1000;
+      b.hurt = Math.max(0, view.hurt - since);
+      b.hover = Math.max(0, view.hover - since);
+      b.how = view.how;
+      b.bag = view.bag;
+    };
+    hear(this.body, this.past.at(-1)!.at);
+    for (const p of this.past.slice(i)) hear(p, p.at);
     const missed = Math.hypot(view.x - was.x, view.z - was.z);
     const share = missed > BIG_MISS ? 1 : 0.2;
     const fix = {

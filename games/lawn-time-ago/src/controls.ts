@@ -1,11 +1,11 @@
 /**
  * Keys, touch and game controllers. WASD or the arrow keys steer, go and brake, and holding Space
- * drifts. On a touch screen, dragging on the left half is a joystick that appears under your
- * thumb, going is automatic, and there are Drift and Brake buttons. Game controllers are read
- * once a frame, in `update` (see gamepad.ts).
+ * drifts. F or a click sprays clippings and E uses the item. On a touch screen, dragging on the
+ * left half is a joystick that appears under your thumb, going is automatic, and there's a button
+ * for everything else. Game controllers are read once a frame, in `update` (see gamepad.ts).
  */
-import { isActive, readPads } from './gamepad.ts';
-import type { PadState } from './gamepad.ts';
+import { isActive, newPresses, readPads } from './gamepad.ts';
+import type { PadState, Press } from './gamepad.ts';
 import type { Drive } from './physics.ts';
 
 export interface Controls {
@@ -38,9 +38,13 @@ export function thumbSteer(pixels: number): number {
   return push <= STICK_DEAD ? 0 : (Math.sign(pixels) * (push - STICK_DEAD)) / (1 - STICK_DEAD);
 }
 
+const PRESS_KEYS: Readonly<Record<string, Press>> = { KeyF: 'spray', KeyE: 'item' };
 const KEYS = ['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD', 'ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space'];
 
-export function createControls(area: HTMLElement, knob: HTMLElement, buttons: { drift: HTMLElement; brake: HTMLElement }): Controls {
+/** `buttons` are held down, and `taps` each do something once when they're pressed. */
+export function createControls(
+  area: HTMLElement, knob: HTMLElement, buttons: { drift: HTMLElement; brake: HTMLElement }, taps: Record<Press, HTMLElement>, onPress: (press: Press) => void,
+): Controls {
   const held = new Set<string>();
   const pressed = new Set<string>();
   const has = (...codes: string[]) => codes.some((c) => held.has(c));
@@ -54,6 +58,13 @@ export function createControls(area: HTMLElement, knob: HTMLElement, buttons: { 
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // Space or Enter on the End game or Leave button still presses it.
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement && !area.contains(e.target)) return;
+    const press = PRESS_KEYS[e.code];
+    if (press) {
+      using = 'keys';
+      if (!e.repeat) onPress(press);
+      e.preventDefault();
+      return;
+    }
     if (!KEYS.includes(e.code)) return;
     using = 'keys';
     held.add(e.code);
@@ -74,7 +85,10 @@ export function createControls(area: HTMLElement, knob: HTMLElement, buttons: { 
   }
 
   function onPointerDown(e: PointerEvent) {
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse') {
+      if (e.button === 0 && !(e.target as Element).closest('button')) onPress('spray');
+      return;
+    }
     using = 'touch';
     if ((e.target as Element).closest('button')) return;
     const box = area.getBoundingClientRect();
@@ -105,6 +119,12 @@ export function createControls(area: HTMLElement, knob: HTMLElement, buttons: { 
     });
     for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) node.addEventListener(end, () => pressed.delete(name));
   }
+  for (const [press, node] of Object.entries(taps)) {
+    node.addEventListener('pointerdown', (e) => {
+      if (e.button === 0) onPress(press as Press);
+      e.preventDefault();
+    });
+  }
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', letGo);
@@ -128,7 +148,9 @@ export function createControls(area: HTMLElement, knob: HTMLElement, buttons: { 
       let pads: (Gamepad | null)[] = [];
       // Browsers only offer controllers to secure (https or localhost) pages; elsewhere this is missing or throws.
       try { pads = document.hidden ? [] : [...(navigator.getGamepads?.() ?? [])]; } catch { /* No controllers here. */ }
+      const before = pad;
       pad = readPads(pads);
+      for (const press of newPresses(before, pad)) onPress(press);
       if (isActive(pad)) using = 'pad';
       const keys = (has('ArrowRight', 'KeyD') ? 1 : 0) - (has('ArrowLeft', 'KeyA') ? 1 : 0);
       steer = easeSteer(steer, thumb ? thumbX : keys !== 0 ? keys : pad.steer, dt);

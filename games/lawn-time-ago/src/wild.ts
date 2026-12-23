@@ -13,7 +13,7 @@ export const NEST = SPOTS.findIndex((p) => p.kind === 'nest');
 export const WEED = SPOTS.findIndex((p) => p.kind === 'weed');
 
 export interface Animal {
-  /** Which way they're all going: 1 is right. */
+  /** Which way they're all going: 1 is right, -1 left, and in between while they turn round. */
   facing: number;
   /** How far along the track from the nest it is, how far to the right of the middle, and how big around. */
   along: number;
@@ -38,8 +38,8 @@ export function animals(ground: Ground, clock: number): Animal[] {
   if (ground.nest === 0) return [];
   const turn = (clock / WANDER_SECONDS) * Math.PI * 2;
   const middle = Math.sin(turn) * WANDER_SWING;
-  const facing = Math.cos(turn) >= 0 ? 1 : -1;
-  // They turn round by swapping ends, so the front one's always in front.
+  // They take over a second to turn round, so nothing ever jumps across the track.
+  const facing = Math.max(-1, Math.min(1, Math.cos(turn) * 4));
   return PARTY[partyFor(ground.nest)]!.map(([along, across, r]) => ({ facing, along, side: middle + across * facing, r }));
 }
 

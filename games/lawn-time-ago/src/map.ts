@@ -1,4 +1,4 @@
-import { KINDS, POND, SPOT_AT, SPOTS } from './history.ts';
+import { iconFor, POND, SPOT_AT, SPOTS } from './history.ts';
 import type { Ground, History } from './history.ts';
 import type { MowerView } from './shared.ts';
 import { center, CUT, cutPoint, LENGTH } from './track.ts';
@@ -57,9 +57,8 @@ export function createMap(canvas: HTMLCanvasElement, colorOf: (id: string) => st
     paper.font = '30px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
     paper.textAlign = 'center';
     paper.textBaseline = 'middle';
-    SPOTS.forEach((spot, i) => {
-      const kind = KINDS[spot.kind];
-      const now = spot.age === ground.age ? !history[i] && kind.icon : spot.age < ground.age && !history[i] && kind.left.icon;
+    SPOTS.forEach((_, i) => {
+      const now = iconFor(i, ground.age, history);
       if (now) paper.fillText(now, ...at(SPOT_AT[i]!.x, SPOT_AT[i]!.z));
     });
   }

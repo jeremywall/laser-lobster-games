@@ -1,10 +1,11 @@
 /**
- * Game controllers, laid out like a console kart racer. Copied from Road Rascals, with a drift
- * button instead of an item.
+ * Game controllers, laid out like a console kart racer. Copied from Road Rascals, and
+ * changed since.
  *
  * - Left stick (or the d-pad's left and right) steers.
  * - R2 / RT goes and L2 / LT brakes and then reverses, both by how far they're squeezed.
  * - A (Cross on a PlayStation pad) or R1 / RB drifts, while it's held.
+ * - X (Square) sprays clippings, and B (Circle) uses the item. These count once a press.
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox and PlayStation pads share.
  * Everything here works on plain numbers, so the tests can run it without a browser.
@@ -23,6 +24,15 @@ export const BUTTON = {
 
 /** Buttons that drift while they're held. */
 export const DRIFT_BUTTONS: readonly number[] = [BUTTON.a, BUTTON.rb];
+
+export type Press = 'spray' | 'item';
+/** Buttons that do something once each time they're pressed. */
+export const PRESS_BUTTONS: Readonly<Record<number, Press>> = { [BUTTON.x]: 'spray', [BUTTON.b]: 'item' };
+
+/** What was pressed between one look at the pads and the next. */
+export function newPresses(before: PadState, after: PadState): Press[] {
+  return Object.entries(PRESS_BUTTONS).flatMap(([b, press]) => (after.down.has(Number(b)) && !before.down.has(Number(b)) ? [press] : []));
+}
 
 /** The parts of the browser's Gamepad we read. */
 export interface PadLike {

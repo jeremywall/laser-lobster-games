@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { createCreatures } from './creatures.ts';
 import type { Grass } from './grass.ts';
 import { groundFor, inPond, KINDS, POND, SPOT_AT, SPOTS } from './history.ts';
 import type { Ground, History, Slab } from './history.ts';
+import { itemFor, PICKUPS } from './items.ts';
+import type { Kit } from './kit.ts';
 import { lawnMask } from './lawn.ts';
 import { createScenery, createSky, LOOKS } from './scenery.ts';
 import { createLabel, dice, disposeAll, paint, picture, Sculpture } from './shapes.ts';
@@ -130,6 +133,14 @@ function pond(age: number): { group: THREE.Group; friend: THREE.Object3D } {
     // A sea serpent, in three humps.
     for (let i = 0; i < 3; i++) friend.ring(0x3f8f7a, [0, 0, -1.6 - i * 2.8], 1.1, 0.4, [0, Math.PI / 2, 0]);
     friend.tube(0x3f8f7a, [0, 1.6, 0.6], [0.5, 3.2, 0.5], { turn: [0.2, 0, 0] }).ball(0x3f8f7a, [0, 3.3, 1.3], [0.6, 0.6, 1]).tube(0xf5c542, [0, 4, 1], [0.45, 0.4, 0.45], { top: 1.2, sides: 6 });
+  } else if (age === 2) {
+    // A crocodile in a cowboy hat.
+    friend.ball(0x5d8f3f, [0, 0.1, -1.6], [1, 0.55, 2.4]).ball(0x5d8f3f, [0, 0.35, 0.9], [0.8, 0.5, 0.9]).box(0x5d8f3f, [0, 0.3, 2.2], [1, 0.4, 1.9]).ball(0xfff27a, [-0.4, 0.85, 1], [0.22, 0.24, 0.22]).ball(0xfff27a, [0.4, 0.85, 1], [0.22, 0.24, 0.22])
+      .tube(0x8a5f3c, [0, 1.1, 0.4], [1.15, 0.12, 1.15], { sides: 12 }).tube(0x9c6f48, [0, 1.5, 0.4], [0.6, 0.8, 0.6], { top: 0.8, sides: 10 });
+  } else if (age === 4) {
+    // A robot duck.
+    friend.ball(0xcfd6e6, [0, 0.6, 0], [1.3, 0.9, 1.8]).ball(0xe8ecf6, [0, 2, 1.1], [0.75, 0.75, 0.75]).box(0xffa52e, [0, 1.85, 1.95], [0.7, 0.22, 0.7]).ball(0x7ff3ff, [-0.4, 2.2, 1.65], [0.16, 0.2, 0.12]).ball(0x7ff3ff, [0.4, 2.2, 1.65], [0.16, 0.2, 0.12])
+      .tube(0xff5fd0, [0, 3, 1.1], [0.07, 0.8, 0.07], { sides: 4 }).ball(0xff5fd0, [0, 3.45, 1.1], [0.2, 0.2, 0.2]).ring(0x7ff3ff, [0, 0.35, 0], 1.6, 0.14, [Math.PI / 2, 0, 0]);
   } else {
     // A blow-up flamingo.
     friend.ring(0xff6fa5, [0, 0.35, 0], 1.6, 0.6, [Math.PI / 2, 0, 0]).tube(0xff6fa5, [0, 1.7, 1.5], [0.35, 2.4, 0.35]).ball(0xff6fa5, [0, 3, 1.8], [0.45, 0.45, 0.7]).ball(0x2b2b2b, [0, 2.8, 2.5], [0.2, 0.3, 0.3]);
@@ -140,7 +151,7 @@ function pond(age: number): { group: THREE.Group; friend: THREE.Object3D } {
   return { group, friend: mesh };
 }
 
-const PETALS: Record<string, readonly [number, number]> = { 'the daisies': [0xffffff, 0xfff2a8], 'the roses': [0xe8344e, 0xff7f95], 'the tulips': [0xffa52e, 0xb45cff] };
+const PETALS: Record<string, readonly [number, number]> = { 'the daisies': [0xffffff, 0xfff2a8], 'the roses': [0xe8344e, 0xff7f95], 'the tulips': [0xffa52e, 0xb45cff], 'the bluebonnets': [0x4f6fe8, 0x8fb0ff], 'the petunias': [0xff5fa8, 0xc04fe0] };
 
 /** Something that can still be mowed. */
 function young(i: number): THREE.Object3D {
@@ -156,6 +167,25 @@ function young(i: number): THREE.Object3D {
       const [x, z] = [(random() * 2 - 1) * spot.wide, (random() * 2 - 1) * spot.long];
       const tall = 1 + random() * 0.7;
       s.tube(0x3c8f3c, [x, tall / 2, z], [0.06, tall, 0.06], { sides: 4 }).lump(petals[n % 2]!, [x, tall, z], [0.36, 0.2, 0.36]).ball(0xffd23c, [x, tall + 0.14, z], [0.14, 0.12, 0.14]);
+    }
+  } else if (spot.kind === 'nest') {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      s.tube(i % 2 ? 0x9b7a45 : 0xb8955a, [Math.sin(a) * 1.35, 0.35 + (i % 3) * 0.12, Math.cos(a) * 1.35], [0.2, 1.5, 0.2], { sides: 5, turn: [0, a, Math.PI / 2 + (random() - 0.5) * 0.4] });
+    }
+    for (const [x, z, turn] of [[0, 0.45, 0.2], [-0.5, -0.35, -0.3], [0.5, -0.35, 0.3]] as const) s.ball(0xf3ead2, [x, 0.95, z], [0.5, 0.7, 0.5], [0, 0, turn]).ball(0x7fb069, [x + 0.15, 1.2, z + 0.35], [0.18, 0.2, 0.14]);
+  } else if (spot.kind === 'weed') {
+    // Only little, but it's already got its eye on you.
+    s.tube(0x4a8f3c, [0, 0.7, 0], [0.14, 1.4, 0.14], { sides: 6 }).ball(0xa04ad0, [0, 1.65, 0], [0.55, 0.5, 0.5]).ball(0xffffff, [0, 1.7, -0.42], [0.28, 0.3, 0.14]).ball(0x1b1b1b, [0, 1.7, -0.54], [0.12, 0.16, 0.06]);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      s.ball(i % 2 ? 0x66b84a : 0x7ccf5a, [Math.cos(a) * 0.7, 0.35, Math.sin(a) * 0.7], [0.75, 0.1, 0.3], [0, -a, 0.4]);
+    }
+  } else if (spot.name === 'the cactus hedge') {
+    for (let x = -spot.wide + 0.6; x < spot.wide; x += 1.05) {
+      const tall = 1.5 + random() * 0.9;
+      s.tube(random() < 0.5 ? 0x4f8f4a : 0x63a85c, [x, tall / 2, (random() - 0.5) * 0.6], [0.5, tall, 0.5], { top: 0.9, sides: 7 }).ball(0x63a85c, [x, tall, 0], [0.45, 0.35, 0.45]);
+      if (random() < 0.5) s.ball(0xff7fb0, [x, tall + 0.35, 0], [0.22, 0.16, 0.22]);
     }
   } else {
     for (let x = -spot.wide + 0.6; x < spot.wide; x += 1.15) {
@@ -199,7 +229,8 @@ function giantTree(): THREE.Object3D {
 function wall(slab: Slab, age: number): THREE.Object3D {
   const s = new Sculpture();
   const random = dice(slab.spot + 60);
-  const [a, b] = age === 1 ? [0x9d988d, 0xb7b2a6] : [0xb5563f, 0xc76a50];
+  // Stone, adobe, brick, and whatever they build walls out of in the far future.
+  const [a, b] = ([[0x9d988d, 0xb7b2a6], [0xc98b5a, 0xdba06c], [0xb5563f, 0xc76a50], [0x6f63d8, 0x8f86f0]] as const)[age - 1]!;
   const tall = 5;
   for (let y = 0; y < 5; y++) {
     const shift = y % 2 ? 0.75 : 0;
@@ -230,12 +261,12 @@ export interface World {
   sun: THREE.DirectionalLight;
   /** Hides spots once they're mowed. */
   mowed(history: History): void;
-  /** Call every frame. */
-  update(time: number, camera: THREE.Vector3): void;
+  /** Call every frame. `clock` is the seconds since the age began, `pickups` which of them are there, and `eyes` where you are. */
+  update(time: number, camera: THREE.Vector3, clock: number, pickups: string, eyes: { x: number; z: number }): void;
   dispose(): void;
 }
 
-export function createWorld(age: number, history: History, grass: Grass, shadowSize: number, fewer: boolean): World {
+export function createWorld(age: number, history: History, grass: Grass, kit: Kit, shadowSize: number, fewer: boolean): World {
   const ground = groundFor(age, history);
   const look = LOOKS[age]!;
   const root = new THREE.Group();
@@ -301,6 +332,17 @@ export function createWorld(age: number, history: History, grass: Grass, shadowS
     root.add(mesh);
   }
   if (!ground.open) root.add(giantTree());
+  const creatures = createCreatures(ground);
+  root.add(creatures.group);
+
+  // Pick-ups: this age's item, turning over a ring of light. The kit owns the shape, so it outlives this age too.
+  const items = new THREE.InstancedMesh(kit.shape(itemFor(age)), kit.material, PICKUPS.length);
+  const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(1.5, 0.13, 6, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xb48cff }), PICKUPS.length);
+  for (const mesh of [items, rings]) mesh.frustumCulled = false;
+  items.castShadow = true;
+  root.add(items, rings);
+  const pose = new THREE.Object3D();
+  const sizes = PICKUPS.map(() => 1);
 
   /** What can be mowed in this age, each with an icon showing what it becomes if it isn't. */
   const spots = SPOTS.flatMap((spot, i) => {
@@ -341,7 +383,21 @@ export function createWorld(age: number, history: History, grass: Grass, shadowS
     mowed(now) {
       for (const { i, model, icon } of spots) model.visible = icon.visible = !now[i];
     },
-    update(time, camera) {
+    update(time, camera, clock, pickups, eyes) {
+      creatures.update(clock, time, eyes);
+      PICKUPS.forEach((at, i) => {
+        // Gone at once when taken, and back with a little pop.
+        sizes[i] = pickups[i] === '0' ? 0 : sizes[i]! + (1 - sizes[i]!) * 0.15;
+        pose.position.set(at.x, 1.9 + Math.sin(time * 2.2 + i) * 0.2, at.z);
+        pose.rotation.y = time * 1.6 + i;
+        pose.scale.setScalar(sizes[i]! * 1.15);
+        pose.updateMatrix();
+        items.setMatrixAt(i, pose.matrix);
+        pose.position.y = 0.3;
+        pose.updateMatrix();
+        rings.setMatrixAt(i, pose.matrix);
+      });
+      items.instanceMatrix.needsUpdate = rings.instanceMatrix.needsUpdate = true;
       arrows.offset.y = (-time * 1.6) % 1;
       water.friend.position.set(Math.sin(time * 0.35) * 3, 0.1 + Math.sin(time * 1.7) * 0.15, Math.cos(time * 0.35) * 3);
       water.friend.rotation.y = time * 0.35 + Math.PI / 2;
@@ -358,6 +414,8 @@ export function createWorld(age: number, history: History, grass: Grass, shadowS
         lawn.geometry.dispose();
         lawn.removeFromParent();
       }
+      items.removeFromParent();
+      items.dispose();
       disposeAll(root);
       disposeAll(sky);
       sun.shadow.map?.dispose();
