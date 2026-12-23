@@ -23,20 +23,41 @@ import type { PickupKind, WeaponId } from './shared.ts';
 /**
  * A computer player. It grabs gear, keeps inside the zone, and shoots at people
  * it can see, but it waits a while before its first shot, pauses between bursts,
- * and doesn't aim perfectly, so it's fun rather than mean.
+ * and doesn't aim perfectly, so it's fun rather than mean. The host picks how good it is.
  */
 
 const DT = TICK_MS / 1000;
 const THINK_EVERY = 0.25;
 /** Seconds into the fight before its first shot, so everyone can grab some gear. */
 const FIRST_SHOT: [number, number] = [15, 25];
-/** Seconds of seeing someone before it starts shooting at them. */
-const REACTION: [number, number] = [0.5, 1.1];
+/** How long it shoots for before a rest, in seconds. */
 const BURST: [number, number] = [0.8, 1.8];
-const REST: [number, number] = [0.8, 1.8];
-/** How far off its aim starts, in radians, and how far off it gets after tracking someone a while. */
-const WOBBLE_START = 0.13;
-const WOBBLE_BEST = 0.045;
+
+/** How good the bots are: the host picks it in the lobby (`botSkill` in manifest.ts). */
+export type BotSkill = 'easy' | 'normal' | 'hard';
+/**
+ * What the skill changes: only how well they aim, how fast they react and how long they rest.
+ * Their health, their damage and everything else about them is the same at every skill.
+ */
+export const BOT_SKILLS: Record<BotSkill, {
+  /** Seconds of seeing someone before it starts shooting at them. */
+  reaction: [number, number];
+  /** Seconds between bursts. */
+  rest: [number, number];
+  /** How far off its aim starts, in radians... */
+  wobbleStart: number;
+  /** ...and how far off it still is after tracking someone a while. */
+  wobbleBest: number;
+}> = {
+  easy: { reaction: [1.2, 2.2], rest: [1.8, 3.2], wobbleStart: 0.25, wobbleBest: 0.11 },
+  normal: { reaction: [0.5, 1.1], rest: [0.8, 1.8], wobbleStart: 0.13, wobbleBest: 0.045 },
+  hard: { reaction: [0.25, 0.55], rest: [0.35, 0.8], wobbleStart: 0.08, wobbleBest: 0.025 },
+};
+/** The skill the host picked, from the lobby's options. Anything it doesn't know is Normal. */
+export function botSkillOf(options: Readonly<Record<string, string>>): BotSkill {
+  const picked = options.botSkill;
+  return picked === 'easy' || picked === 'hard' ? picked : 'normal';
+}
 /** It doesn't notice anyone further away than this. */
 const SIGHT = 75;
 /** How far it notices people right now, from how dark it is (see nightfall.ts). */
@@ -143,6 +164,7 @@ function favorites(distance: number): WeaponId[] {
 
 export class Bot {
   readonly id: string;
+  readonly skill: BotSkill;
   private random: () => number;
   private now = 0;
   private play = 0;
@@ -176,8 +198,9 @@ export class Bot {
   private lastRush: Rush | null = null;
   private keen = false;
 
-  constructor(id: string, random: () => number = Math.random) {
+  constructor(id: string, random: () => number = Math.random, skill: BotSkill = 'normal') {
     this.id = id;
+    this.skill = skill;
     this.random = random;
     this.voteAt = this.between(1, 4);
     this.shootFrom = this.between(...FIRST_SHOT);
@@ -228,7 +251,8 @@ export class Bot {
     let fire = false;
     if (target) {
       const watched = this.now - this.seenSince;
-      const error = WOBBLE_BEST + (WOBBLE_START - WOBBLE_BEST) * Math.exp(-watched / 1.5);
+      const { wobbleStart, wobbleBest } = BOT_SKILLS[this.skill];
+      const error = wobbleBest + (wobbleStart - wobbleBest) * Math.exp(-watched / 1.5);
       const t = this.now * 2.3 + this.wobble;
       const dx = target.x - me.x;
       const dz = target.z - me.z;
@@ -297,7 +321,7 @@ export class Bot {
     if (this.now < this.restUntil) return false;
     if (this.now < this.burstUntil) return true;
     if (this.burstUntil > 0 && this.now - this.burstUntil < 0.1) {
-      this.restUntil = this.now + this.between(...REST);
+      this.restUntil = this.now + this.between(...BOT_SKILLS[this.skill].rest);
       this.burstUntil = 0;
       return false;
     }
@@ -329,7 +353,7 @@ export class Bot {
     const seen = [...people, ...aliens, ...gnomes].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare ?? tentacle;
     if (seen !== this.target) {
       this.seenSince = this.now;
-      this.reaction = this.between(...REACTION);
+      this.reaction = this.between(...BOT_SKILLS[this.skill].reaction);
     }
     this.target = seen;
 

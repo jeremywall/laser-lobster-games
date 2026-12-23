@@ -1,6 +1,6 @@
 import type { ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
-import { Bot } from './bot.ts';
+import { Bot, botSkillOf } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match, testPicks } from './match.ts';
 import { TICK_MS } from './shared.ts';
@@ -16,7 +16,8 @@ export const game: ServerGame = {
   create(ctx) {
     const match = new Match(ctx.players.map((p) => p.id), Math.random, testPicks(ctx.testOptions));
     const pace = new Pace(performance.now(), TICK_MS);
-    const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
+    const skill = botSkillOf(ctx.options);
+    const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id, Math.random, skill));
     // Knocked-out bots don't come back as ghosts.
     for (const bot of bots) {
       match.noGhosts.add(bot.id);
