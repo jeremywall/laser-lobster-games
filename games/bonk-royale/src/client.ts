@@ -26,11 +26,13 @@ import { createMap } from './map.ts';
 import { bobAt, RIDE_BOARD, RIDE_SECONDS, rideAt, rideOf } from './ride.ts';
 import type { RideView } from './ride.ts';
 import { GAME_SECONDS, hitPerson, hitShape, shapesOfProp } from './match.ts';
+import { createMates, listNames, matesOf, resultText, teamsText } from './mates.ts';
+import { areMates, TEAM_GIFT, teamLook, teamsStanding } from './teams.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
   createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch, statueOf,
-  createShip, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS, createBubble, swirlSoap,
+  createShip, createStars, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS, createBubble, swirlSoap,
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
 import type { GhostModel, GunModel, LootBoxModel } from './models.ts';
@@ -230,11 +232,13 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
   slimeCoat.position.y = 0.95;
   slimeCoat.scale.set(0.68, 1, 0.68);
   slimeCoat.visible = false;
+  // Knocked down (see teams.ts): little stars going round and round over their head.
+  const stars = createStars();
   // At night, a faint glow round them, so they can still be seen in the dark.
   const nightGlow = createPersonGlow(player.color);
   // Everything but their name grows and shrinks with a magic mushroom (see mushrooms.ts).
   const body = new THREE.Group();
-  body.add(person.group, chute, glow, slimeCoat, nightGlow);
+  body.add(person.group, chute, glow, slimeCoat, nightGlow, stars);
   root.add(body, label);
   scene.add(root);
   /** How big they're drawn, eased toward their size so they grow and shrink with a boing. */
@@ -267,7 +271,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
     root,
     person,
     /** Poses them for this frame. True when they're dancing and it's time to puff out a music note. */
-    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, grooving = false, simple = false): boolean {
+    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, ground: number, grooving = false, simple = false): boolean {
+      const down = view.down > 0;
       const clockNow = performance.now() / 1000;
       const doing = view.alive ? view.dance ?? 0 : 0;
       if (doing !== emote) {
@@ -294,11 +299,13 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       // Washed along by the tsunami they bob and sway; dumped, they tumble about.
       // In a bubble they roll gently about.
       const tumble = view.washed === 2 ? 0.7 : view.washed === 1 || view.caught ? 0.25 : 0;
-      root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : view.caught ? 2.6 : 4));
+      root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : view.caught ? 2.6 : 4)) + (down ? 0.13 * Math.sin(clockNow * 2.3) : 0);
+      stars.visible = down;
+      stars.rotation.y = clockNow * 3.4;
       person.pose({
-        gait, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || !!view.caught || at.y > 0.3 && view.vy !== 0, hurt, dance,
+        gait, pitch: down ? -0.75 + 0.12 * Math.sin(clockNow * 1.7) : at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || !!view.caught || (down ? at.y - ground >= 0.3 : at.y > 0.3 && view.vy !== 0), hurt, dance,
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, swing: swingAt(clockNow - swungAt),
-        sit: view.riding, reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
+        sit: view.riding || (down && at.y - ground < 0.3), reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
       const still = simple && view.riding;
       person.group.visible = true;
@@ -1931,6 +1938,7 @@ export const game: ClientGame<State, Action> = {
     testLabel.hidden = true;
     const side = el('nr-side', top);
     const mapCanvas = el('nr-map', side, 'canvas') as HTMLCanvasElement;
+    const matesView = createMates(wrap, status, side, me, players);
     const banner = el('nr-banner', wrap);
     banner.setAttribute('role', 'status');
     const bannerMain = el('nr-banner-main', banner, 'span');
@@ -2221,6 +2229,7 @@ export const game: ClientGame<State, Action> = {
     const vote = el('nr-vote', wrap);
     el('', vote, 'h2').textContent = 'Pick a map!';
     const voteHelp = el('', vote, 'p');
+    const voteTeams = el('nr-vote-teams', vote, 'p');
     const cardList = el('nr-cards', vote);
     let focusCard = 0;
     const cards = CHOICES.map((choice, i) => {
@@ -2503,19 +2512,22 @@ export const game: ClientGame<State, Action> = {
     }
 
     const controls = createControls(wrap, el('nr-stick', wrap), onPress, (dx, dy) => {
-      if (!self && !floating() && !aboard()) return;
+      if (!self && !floating() && !aboard() && !isDown()) return;
       const zoomed = camera.fov / baseFov;
       const turn = (controls.locked ? MOUSE_TURN : TOUCH_TURN) * zoomed;
       view.yaw -= dx * turn;
       view.pitch = clamp(view.pitch - dy * turn, -1.45, 1.45);
     }, () => easy);
 
+    /** Whether we're knocked down, waiting for a teammate (see teams.ts). We can still look round. */
+    const isDown = () => (latest?.players.find((p) => p.id === me)?.down ?? 0) > 0;
+
     let toastTimer = 0;
-    function showToast(text: string) {
+    function showToast(text: string, lasts = 2200) {
       setText(toast, text);
       toast.hidden = false;
       clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(() => { toast.hidden = true; }, 2200);
+      toastTimer = window.setTimeout(() => { toast.hidden = true; }, lasts);
     }
 
     /** Which way the controls point, as [x, z] across the ground. */
@@ -3035,6 +3047,9 @@ export const game: ClientGame<State, Action> = {
         if (p.hidden || moment.b.players.find((q) => q.id === p.id)?.hidden) continue;
         if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding, scale: SIZE_SCALE[sizeOf(p.size)], caught: !!p.caught });
       }
+      // Everyone knocked down, sitting where they fell. Nothing can hit them, so they aren't in `others`. And everyone we can hit: not our own team.
+      const downed = new Map(state.players.filter((p) => p.down > 0 && p.id !== me).map((p) => [p.id, friendAt(p.id, moment, p)]));
+      const foes = mine.team < 0 ? others : new Map([...others].filter(([id]) => !areMates(mine, state.players.find((p) => p.id === id) ?? mine)));
       // What anyone in disguise has turned into. Ours is drawn as soon as the server says so, and gone as soon as we stir.
       const myProp = self ? mine.disguise?.[1] ?? 0 : 0;
       if (myProp) lastProp = myProp;
@@ -3152,7 +3167,7 @@ export const game: ClientGame<State, Action> = {
         chickens?.hide();
       }
 
-      const steering = !!self || floating() || aboard();
+      const steering = !!self || floating() || aboard() || isDown();
       if (steering && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
       if (steering) {
         const [lookX, lookY] = controls.look;
@@ -3163,7 +3178,7 @@ export const game: ClientGame<State, Action> = {
       const settle = kicked * (1 - Math.exp(-5 * dt));
       view.pitch -= settle;
       kicked -= settle;
-      helpAim(dt, others, aliens, gnomeSpots);
+      helpAim(dt, foes, aliens, gnomeSpots);
       // Hiding, a stick that's nearly still doesn't creep us along: anything more has ended it already.
       const move: [number, number] = inBubble || hidingAs ? [0, 0] : wantedMove();
       // Moving stops a dance: the server stops it when it hears we're moving.
@@ -3263,14 +3278,14 @@ export const game: ClientGame<State, Action> = {
       }
       eye.set(shown.x, shown.y + (ghostSelf ? GHOST_EYE : eyeHeight()), shown.z);
       forward.set(...aimDirection(view.yaw, view.pitch));
-      takeAim(others, aliens, gnomeSpots);
-      fireLocally(now, others, aliens, gnomeSpots);
+      takeAim(foes, aliens, gnomeSpots);
+      fireLocally(now, foes, aliens, gnomeSpots);
 
       // Everyone's bodies.
       for (const [id, actor] of actors) {
         const found = state.players.find((player) => player.id === id);
         const p = found && asSeen(found);
-        const at = id === me ? shown : others.get(id);
+        const at = id === me ? (p?.down ? { ...shown, yaw: p.yaw } : shown) : others.get(id) ?? downed.get(id);
         // Each step of a reload clicks and clunks, quieter for someone else's and only close by.
         if (p?.alive && at) {
           const w = id === me && self ? weapon : p.weapon;
@@ -3278,7 +3293,8 @@ export const game: ClientGame<State, Action> = {
           for (const step of actor.reload.steps(w, now, RELOAD_SOUNDS[WEAPONS[w]!] ?? [])) sounds.reload(step, level);
         }
         // Your own body only shows from behind, and not once the camera's backed right up to you.
-        if (!p || !p.alive || !at || (id === me && self && (hidingAs || !behind || pulled < THIRD_INSIDE))) {
+        // A teammate in disguise is only the thing they've turned into, with their name over it.
+        if (!p || !(p.alive || p.down) || !at || (id !== me && p.as) || (id === me && self && (hidingAs || !behind || pulled < THIRD_INSIDE))) {
           actor.hide();
           continue;
         }
@@ -3286,7 +3302,9 @@ export const game: ClientGame<State, Action> = {
         const mineNow = id === me && self;
         // Your own dance shows the moment you pick it.
         const note = actor.show(
-          at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow, sliding: slidingNow } : p, dt, !mineNow && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE,
+          at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow, sliding: slidingNow } : p, dt,
+          // Teammates have names that show through walls instead (see mates.ts).
+          id !== me && !areMates(p, mine) && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE, arena ? floorAt(arena, at.x, at.z, at.y + 0.5, true) : 0,
           state.phase === 'play' && dancing(state, at), !has(rung, 'finish'),
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
@@ -3497,7 +3515,7 @@ export const game: ClientGame<State, Action> = {
       const chestAt = state.chest && { x: state.chest[0], z: state.chest[1] };
       map?.draw(
         zone, state.ufos, squatchSpot, pigeonSpot, pirates?.ship ?? null, chestAt,
-        self || floating() ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
+        self || floating() || isDown() ? { ...shown, color: colorOf(me) } : watchingSpot && watching ? { ...watchingSpot, color: colorOf(watching) } : null, disco,
         [...gnomeSpots.values()].filter((g) => g.mode !== 2),
         wave && tsunamiStage((playback(now) - wave[0]) / 1000) <= 1
           ? { side: wave[1], front: frontAt((playback(now) - wave[0]) / 1000) } : null,
@@ -3508,6 +3526,9 @@ export const game: ClientGame<State, Action> = {
         [...animalSpots.entries()].map(([id, at]) => ({ id, x: at.x, z: at.z })),
         state.shrooms.map(([, kind, x, , z]) => ({ big: kind === 0, x, z })),
         state.ride && state.phase === 'ready' ? { line: rideOf(state.ride), ...rideAt(rideOf(state.ride), since) } : null,
+        matesOf(state.players, me).filter((p) => (p.alive && !p.riding) || p.down).map((p) => ({
+          ...(others.get(p.id) ?? downed.get(p.id) ?? p), color: teamLook(state.teams!.mode, p.team).color, down: p.down > 0,
+        })),
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -3529,6 +3550,9 @@ export const game: ClientGame<State, Action> = {
       hurtTint.style.opacity = String(hurtLevel);
       drawHands(state, dt, now, walk);
       updateHud(state, mine);
+      matesView.draw(state, {
+        spots: new Map([...others, ...downed]), from: { ...(watchingSpot ?? shown), yaw: watchingSpot?.yaw ?? view.yaw }, project, ground: (x, z) => (arena ? groundAt(arena, x, z) : 0),
+      });
       drawIncoming(state, now);
 
       const hands = !!self && !zoomedIn && !behind && leaping <= 0;
@@ -3541,6 +3565,15 @@ export const game: ClientGame<State, Action> = {
         }
       }
     });
+
+    /** Where something in the world is on the screen, for what's drawn on top of it (see mates.ts). */
+    function project(x: number, y: number, z: number) {
+      camera.updateMatrixWorld();
+      const front = camera.worldToLocal(onScreen.set(x, y, z)).z < -0.05;
+      onScreen.applyMatrix4(camera.projectionMatrix);
+      return { x: (onScreen.x + 1) / 2, y: (1 - onScreen.y) / 2, front };
+    }
+    const onScreen = new THREE.Vector3();
 
     /** The giant pigeon, from when it sets off until it's out of sight: its wings, its coos, and the wind up there. */
     function drawRide(state: State, since: number, bobbing: number) {
@@ -3724,10 +3757,11 @@ export const game: ClientGame<State, Action> = {
     }
 
     function placeCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
+      const downNow = mine.down > 0;
       zoomedIn = !!self && !hidingAs && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play' && reloadNow(now) === null;
       // In 3rd person, the sniper's scope still looks out of your own eyes.
       // Dancing, the camera swings round behind you so you can see yourself, and back when you stop.
-      behind = (pov === 'third' || (!!self && (myDance > 0 || !!hidingAs))) && (!!self || floating()) && !zoomedIn;
+      behind = (pov === 'third' || (!!self && (myDance > 0 || !!hidingAs)) || downNow) && (!!self || floating() || downNow) && !zoomedIn;
       // Aiming (L2), or holding the right mouse button or Z, in 3rd person moves the camera in over your shoulder.
       const tight = behind && !!self && !hidingAs && (aiming || controls.zooming);
       shoulderZoom += ((tight ? 1 : 0) - shoulderZoom) * (1 - Math.exp(-12 * dt));
@@ -3737,7 +3771,8 @@ export const game: ClientGame<State, Action> = {
         camera.fov += (fov - camera.fov) * (1 - Math.exp(-18 * dt));
         camera.updateProjectionMatrix();
       }
-      if (self || state.phase === 'ready') {
+      // Knocked down, it looks at us from behind, and we can look round.
+      if (self || downNow || state.phase === 'ready') {
         watchingSpot = null;
         // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
         // Sliding, it tilts a touch.
@@ -3890,7 +3925,7 @@ export const game: ClientGame<State, Action> = {
       cross.classList.toggle('is-scope', sniper && zoomedIn);
       scope.hidden = !(sniper && zoomedIn);
       wrap.classList.toggle('is-locked', controls.locked);
-      lockHint.hidden = touch || easy || controls.pad || controls.locked || !(alive || ghosting || riding) || !playing;
+      lockHint.hidden = touch || easy || controls.pad || controls.locked || !(alive || ghosting || riding || mine.down) || !playing;
 
       // A ghost's trick ring fills up until it can slime someone again, and says when the next gift's ready.
       const now = performance.now();
@@ -3930,12 +3965,13 @@ export const game: ClientGame<State, Action> = {
       giftButton.hidden = downButton.hidden = !ghosting;
       giftButton.classList.toggle('is-waiting', ghosting && now < giftReadyAt);
       // A floating ghost has nothing to fire: it slimes people by flying into them.
-      fireButton.hidden = ghosting || riding;
+      fireButton.hidden = ghosting || riding || mine.down > 0;
+      jumpButton.hidden = mine.down > 0;
       danceButton.hidden = !canDance();
       setText(jumpButton, ghosting ? 'Up' : riding ? 'Jump!' : 'Jump');
       // Slide shows while you sprint, and stays while you're holding it.
       slideButton.hidden = !self || !(sprintingNow || slidingNow || touchSlide);
-      swapButton.hidden = !!ghostSelf || riding;
+      swapButton.hidden = !!ghostSelf || riding || mine.down > 0;
       // Slime covers the screen and blurs the view for a moment, then drips off.
       const slimy = clamp((slimeUntil - now) / (SLIME_SPLAT * 1000), 0, 1);
       const covered = slimy > 0 ? Math.min(1, slimy * 2.5).toFixed(2) : '0';
@@ -4058,19 +4094,26 @@ export const game: ClientGame<State, Action> = {
       }
       if (state.phase === 'play') {
         if (!mine || mine.alive) return ['', ''];
+        if (mine.down) {
+          // The ring says who's helping, once someone is.
+          return ["💫 You're down!", mine.helper ? 'Hold on!' : `A teammate beside you can get you up. ${Math.ceil(mine.down)} s left`];
+        }
         const by = mine.by === 'zone' ? 'the zone' : mine.by === 'alien' ? 'an alien 👽'
           : mine.by === 'sasquatch' ? 'the sasquatch 🦶' : mine.by === 'pirates' ? 'a cannonball 🏴‍☠️'
             : mine.by === 'gnome' ? 'a garden gnome 🍄' : mine.by === 'kraken' ? 'the kraken 🐙' : mine.by === 'chicken' ? 'an egg 🥚'
               : nameOf(mine.by);
+        // With teams, nobody's placed until their whole team is out.
+        const came = !state.teams || state.teams.off ? `You came #${mine.place}.` : mine.place ? `Your team came #${mine.place}.` : "Your team's still in!";
         if (floating()) {
-          return performance.now() - ghostSince < 4000 ? ["👻 You're a ghost!", `Knocked out by ${by}. You came #${mine.place}.`] : ['', ''];
+          return performance.now() - ghostSince < 4000 ? ["👻 You're a ghost!", `Knocked out by ${by}. ${came}`] : ['', ''];
         }
         const watch = !watching ? '' : !mayWatch(false, solo, state.phase) ? `Watching ${nameOf(watching)}.`
           : `Watching ${nameOf(watching)}. ${touch ? 'Tap Jump' : 'Press Space'} for someone else.`;
-        return [`Knocked out by ${by}!`, `${solo ? '' : `You came #${mine.place}. `}${watch}`];
+        return [`Knocked out by ${by}!`, `${solo ? '' : `${came} `}${watch}`];
       }
       const kos = mine ? `${mine.kills} knockout${mine.kills === 1 ? '' : 's'}` : '';
       if (solo) return [mine?.alive ? 'You survived!' : 'Knocked out!', kos];
+      if (state.teams && !state.teams.off) return resultText(state, me, nameOf);
       const won = state.players.filter((p) => p.place === 1);
       const place = mine ? `You came #${mine.place} with ${kos}.` : '';
       if (won.length === 0) return ['Nobody won!', place];
@@ -4078,7 +4121,8 @@ export const game: ClientGame<State, Action> = {
       return [won[0]!.id === me ? 'You win! 🏆' : `${nameOf(won[0]!.id)} wins!`, won[0]!.id === me ? kos : place];
     }
 
-    function addFeed(by: string, on: string, weaponIndex: number) {
+    /** Who got whom, with `down` for only knocking them down. */
+    function addFeed(by: string, on: string, weaponIndex: number, down = false) {
       const line = el('nr-feed-line', feed);
       line.style.setProperty('--who', colorOf(by));
       line.style.setProperty('--whom', colorOf(on));
@@ -4101,6 +4145,22 @@ export const game: ClientGame<State, Action> = {
         line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
       }
       el('', line, 'i').textContent = nameOf(on);
+      if (down) line.append(' 💫');
+      showFeed(line);
+    }
+
+    /** Someone got a teammate back up. */
+    function addHelp(by: string, on: string) {
+      const line = el('nr-feed-line', feed);
+      line.style.setProperty('--who', colorOf(by));
+      line.style.setProperty('--whom', colorOf(on));
+      el('', line, 'b').textContent = nameOf(by);
+      line.append(' 🤝 ');
+      el('', line, 'i').textContent = nameOf(on);
+      showFeed(line);
+    }
+
+    function showFeed(line: HTMLElement) {
       while (feed.children.length > 5) feed.firstElementChild!.remove();
       window.setTimeout(() => line.remove(), 6000);
     }
@@ -4140,6 +4200,11 @@ export const game: ClientGame<State, Action> = {
       });
       setText(voteHelp, controls.pad ? 'L1 and R1 pick a map, ✕ votes.'
         : touch ? 'Tap the one you want.' : 'Click one, or press 1–5. Arrows and Enter work too.');
+      const teams = teamsText(state, me, nameOf);
+      voteTeams.hidden = !teams;
+      setText(voteTeams, teams ?? '');
+      const mine = state.players.find((p) => p.id === me);
+      if (state.teams && !state.teams.off && mine) voteTeams.style.setProperty('--team', teamLook(state.teams.mode, mine.team).color);
       setText(voteClock, `Starting in ${Math.ceil(state.clock)}…`);
     }
 
@@ -4411,7 +4476,8 @@ export const game: ClientGame<State, Action> = {
           // A gift popping open: purple and gold confetti, and a toast for who opened it and the ghost who dropped it.
           for (const [who, from, inside, x, y, z] of state.opened) {
             effects.confetti(x, y, z, GIFT_CONFETTI);
-            if (who === me) showToast(giftToast(inside, nameOf(from)));
+            const giver = state.players.find((p) => p.id === from);
+            if (who === me) showToast(giftToast(inside, nameOf(from), giver && mine && areMates(giver, mine) ? TEAM_GIFT : 1));
             else if (from === me) showToast(`🎁 ${nameOf(who)} opened your gift!`);
           }
           if (mine?.ghost && !before.players.find((p) => p.id === me)?.ghost) showToast("👻 You're a ghost! Fly into players to slime them");
@@ -4419,6 +4485,31 @@ export const game: ClientGame<State, Action> = {
           for (const [who] of state.dances) {
             const p = state.players.find((q) => q.id === who);
             if (p && (who === me || Math.hypot(p.x - eye.x, p.z - eye.z) < DANCE_EARSHOT)) effects.notes(p.x, p.y + 2, p.z, 8);
+          }
+          // Teams: who you're with as it starts, teammates jumping off the giant pigeon, and people knocked down and helped up.
+          if (state.phase === 'ready' && before.phase === 'pick') {
+            const text = teamsText(state, me, nameOf);
+            if (text) showToast(text, 5000);
+          }
+          if (state.phase === 'ready' && mine) {
+            const jumped = matesOf(state.players, me).filter((p) => !p.riding && before.players.find((q) => q.id === p.id)?.riding);
+            if (jumped.length > 0) showToast(`🪂 ${listNames(jumped.map((p) => nameOf(p.id)))} jumped!`);
+          }
+          for (const [by, on, w] of state.downs) {
+            addFeed(by, on, w, true);
+            const p = state.players.find((q) => q.id === on);
+            if (p) effects.sparks(p.x, p.y + 1.6, p.z, 0xffe14d, 16, 5);
+            if (by === me) {
+              showToast(`💫 You knocked down ${nameOf(on)}!`);
+              showMarker(true);
+            }
+          }
+          for (const [by, on] of state.ups) {
+            addHelp(by, on);
+            const p = state.players.find((q) => q.id === on);
+            if (p) effects.confetti(p.x, p.y + 0.6, p.z);
+            if (on === me) showToast(`🤝 ${nameOf(by)} got you back up!`);
+            else if (by === me) showToast(`🤝 You got ${nameOf(on)} back up!`);
           }
           for (const [by, on, w] of state.outs) {
             addFeed(by, on, w);
@@ -4496,7 +4587,8 @@ export const game: ClientGame<State, Action> = {
 
         const alive = state.players.filter((p) => p.alive).length;
         aliveLabel.hidden = zoneLabel.hidden = state.phase === 'pick';
-        setText(aliveLabel, solo ? '🎯 Survive!' : `👥 ${alive} left`);
+        const teamsLeft = teamsStanding(state.players).size;
+        setText(aliveLabel, solo ? '🎯 Survive!' : state.teams && !state.teams.off ? `👥 ${teamsLeft} team${teamsLeft === 1 ? '' : 's'} left` : `👥 ${alive} left`);
         const zone = state.zone;
         zoneLabel.classList.toggle('is-closing', !!zone?.shrinking);
         const zoneText = !zone || state.phase !== 'play' ? ''

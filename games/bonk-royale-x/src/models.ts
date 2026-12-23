@@ -1072,6 +1072,21 @@ export function createPad(radius: number): TransformNode {
   return group;
 }
 
+/** The little stars that go round someone's head while they sit knocked down (see teams.ts). Turn it to spin them. */
+export function createStars(parent: TransformNode): TransformNode {
+  const group = pivot(parent);
+  const gold = shine('star', 0xffe14d, { bright: 1.5 });
+  const shape = shapes.ico(1, 1);
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const star = shape.mesh('star', gold, group);
+    star.position.set(Math.sin(angle) * 0.46, 1.52 + (i % 2) * 0.09, Math.cos(angle) * 0.46);
+    star.scaling.set(0.06, 0.1, 0.06);
+  }
+  show(group, false);
+  return group;
+}
+
 /** A name that floats over someone's head and stays the same size on screen. */
 export function createLabel(text: string, color: string): Mesh {
   const canvas = document.createElement('canvas');

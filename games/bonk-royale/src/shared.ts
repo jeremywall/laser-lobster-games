@@ -4,6 +4,7 @@ import type { MapKind } from './arena.ts';
 import type { Award } from './awards.ts';
 import type { DisguiseKind, PropView } from './disguise.ts';
 import type { RideView } from './ride.ts';
+import type { TeamMode } from './teams.ts';
 import type { Using } from './use.ts';
 
 export const TICK_MS = 50;
@@ -129,7 +130,7 @@ export interface PlayerView {
   /** Still on the giant pigeon's back (see ride.ts). */
   riding: boolean;
   kills: number;
-  /** 1 for the winner, 2 for the last one knocked out, and so on. 0 while still in. */
+  /** 1 for the winner, 2 for the last one knocked out, and so on. 0 while still in. With teams it's the whole team's, once they're all out. */
   place: number;
   /** Who knocked them out: a player id, 'zone', 'alien', 'sasquatch', 'pirates', 'gnome', 'kraken', 'chicken' (an egg), or '' while they're still in. */
   by: string;
@@ -175,6 +176,18 @@ export interface PlayerView {
    * for everyone else.
    */
   disguise: [number, number, number] | null;
+  /** Which team they're on (see teams.ts), or -1 without teams. */
+  team: number;
+  /**
+   * Knocked down (see teams.ts), seconds left for a teammate to help before they're out; 0 otherwise.
+   * They aren't `alive` meanwhile: nothing can hit them. If they're out in the end, `by` is whoever knocked them down.
+   */
+  down: number;
+  /** Who's helping them up, or '', and how far along that is, 0 to 1. */
+  helper: string;
+  help: number;
+  /** You or a teammate, in disguise: the id in `props` of what they are right now; 0 otherwise. Anyone else in disguise is `hidden`. */
+  as: number;
 }
 
 export interface Zone {
@@ -210,6 +223,12 @@ export interface State {
   /** Whether ammo is limited: guns run out and need reloading, and there are ammo boxes (see ammo.ts). */
   limited: boolean;
   players: PlayerView[];
+  /** The teams the host picked (see teams.ts), or null. When they're `off`, that didn't work with who's here, so everyone's for themselves. */
+  teams: { mode: TeamMode; off: boolean } | null;
+  /** Who was knocked down this tick, with teams: [by, who, weapon], as in `outs`. */
+  downs: [string, string, number][];
+  /** Who was helped back up this tick: [by, who]. */
+  ups: [string, string][];
   /** The giant pigeon everyone rides in on, from when it sets off until it has flown out of sight (see ride.ts); null otherwise. */
   ride: RideView | null;
   zone: Zone | null;

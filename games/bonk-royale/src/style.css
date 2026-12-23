@@ -390,3 +390,67 @@
 .nr-map { transition: width 0.4s; }
 .nr-map.is-ride { width: min(250px, 38vmin); }
 .nr-button.is-leap { min-width: 120px; min-height: 104px; background: #ffe14d; font-size: 1.7rem; animation: nr-leap 0.9s ease-in-out infinite; }
+
+/* Your team (see mates.ts). Their list is under the map: names, health, and what they're up to. */
+.nr-mates { display: grid; gap: 3px; width: 150px; padding: 5px 8px 7px; border-radius: 12px; background: #04182acc; }
+.nr-mates[hidden] { display: none; }
+.nr-mates-title { color: var(--team); font: 400 0.95rem/1.15 'Lilita One', sans-serif; white-space: nowrap; }
+.nr-mate { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 6px; border-radius: 6px; }
+.nr-mate-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: 0.82rem; line-height: 1.25; }
+.nr-mate-status { font: 400 0.82rem/1.25 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
+.nr-mate-bar { position: relative; grid-column: 1 / -1; height: 8px; border-radius: 4px; background: #ffffff1f; overflow: hidden; }
+.nr-mate-hp { height: 100%; border-radius: 4px; background: linear-gradient(#6df58f, #2fbf5a); transition: width 0.15s; }
+.nr-mate-shield { position: absolute; left: 0; bottom: 0; height: 3px; background: #7fd8ff; transition: width 0.15s; }
+.nr-mate.is-low .nr-mate-hp { background: linear-gradient(#ff7b6b, #e23b2e); }
+.nr-mate.is-out { opacity: 0.5; }
+.nr-mate.is-down { padding: 1px 5px; margin: 0 -5px; background: #d9342b; animation: nr-mate-down 0.8s ease-in-out infinite; }
+@keyframes nr-mate-down { 50% { background: #ff7a3c; } }
+@media (max-width: 700px), (max-height: 500px) {
+  .nr-mates { width: 104px; padding: 4px 6px 5px; }
+  .nr-mates-title { font-size: 0.75rem; }
+  .nr-mate-name, .nr-mate-status { font-size: 0.7rem; }
+  .nr-mate-bar { height: 5px; }
+}
+
+/* The names over their heads, which show through walls, placed on the screen by mates.ts. */
+.nr-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.nr-tags[hidden], .nr-tags [hidden] { display: none; }
+.nr-tag { position: absolute; left: 0; top: 0; display: grid; justify-items: center; will-change: transform; white-space: nowrap; }
+.nr-tag-name {
+  padding: 1px 9px 2px; border-radius: 99px; background: #04182ab8; border: 2px solid var(--team); color: var(--team);
+  font: 400 0.95rem/1.15 'Lilita One', sans-serif;
+}
+.nr-tag-away { min-height: 1em; font: 800 0.72rem/1.15 'Nunito Variable', sans-serif; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.nr-tag.is-down .nr-tag-name { background: #d9342b; border-color: #fff; color: #fff; }
+.nr-tag.is-down .nr-tag-away { font-size: 0.95rem; }
+/* Fills (--share, 0 to 1) as someone gets them up. */
+.nr-tag-ring {
+  display: grid; place-content: center; width: 46px; aspect-ratio: 1; margin-bottom: 3px; border-radius: 50%; font-size: 1.35rem; line-height: 1;
+  background: radial-gradient(circle, #0c2c48 60%, transparent 62%), conic-gradient(#5dffd0 calc(var(--share, 0) * 360deg), #ff8a6bcc 0);
+  animation: nr-leap 0.8s ease-in-out infinite;
+}
+/* Coming down off the giant pigeon: a line to the ground under them, and a ring there. */
+.nr-tag-line {
+  position: absolute; left: 0; top: 0; height: 3px; margin-top: -1.5px; transform-origin: 0 50%; opacity: 0.75;
+  background: repeating-linear-gradient(90deg, var(--team) 0 9px, transparent 9px 15px);
+}
+.nr-tag-landing { position: absolute; left: 0; top: 0; aspect-ratio: 1 / 0.45; border: 3px solid var(--team); border-radius: 50%; background: #ffffff38; }
+/* Down and out of sight: an arrow round the crosshair points to them. */
+.nr-tag-arrow {
+  position: absolute; left: 50%; top: 50%; width: clamp(190px, 44vmin, 340px); aspect-ratio: 1; margin: calc(clamp(190px, 44vmin, 340px) / -2);
+}
+.nr-tag-arrow-head {
+  position: absolute; left: 50%; top: 0; width: 38px; height: 34px; translate: -50% 0; background: #ff5a3c; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%);
+  animation: nr-tag-arrow 0.7s ease-in-out infinite;
+}
+@keyframes nr-tag-arrow { 50% { translate: -50% -8px; background: #ffd34f; } }
+.nr-rescue {
+  padding: 7px 18px; border-radius: 22px; background: #d9342be6; text-align: center; font: 400 1.2rem/1.15 'Lilita One', sans-serif; animation: nr-mate-down 0.8s ease-in-out infinite;
+}
+.nr-rescue[hidden] { display: none; }
+.nr-helping { bottom: 34%; }
+/* Which team you're on, or why there aren't any, on the map vote. */
+.nr-vote .nr-vote-teams { font: 400 1.25rem/1.25 'Lilita One', sans-serif; opacity: 1; color: var(--team, #ffd84f); }
+.nr-vote-teams[hidden] { display: none; }
+@media (max-width: 700px), (max-height: 500px) { .nr-rescue { font-size: 0.95rem; } .nr-tag-name { font-size: 0.8rem; } }
+@media (prefers-reduced-motion: reduce) { .nr-mate.is-down, .nr-tag-ring, .nr-tag-arrow-head, .nr-rescue { animation: none; } }

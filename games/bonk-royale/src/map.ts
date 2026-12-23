@@ -6,7 +6,7 @@ import type { Zone } from './shared.ts';
 /** The zoo animals' colors on the map, by id: [face, head and ring]. */
 const ANIMAL_COLORS: [string, string][] = [['#262326', '#e8a39a'], ['#b7804a', '#f3dcb8'], ['#3a383c', '#c8c4cc']];
 
-/** The little map in the corner. Up on the map is always the same way. Nobody else shows on it, but the giant pigeon everyone rides in on and the line it flies, UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, the magic mushroom ring, the disco ball and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Of everyone else only your teammates show on it (see teams.ts), but the giant pigeon everyone rides in on and the line it flies, UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, the magic mushroom ring, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -101,7 +101,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
       eggs: readonly { x: number; z: number }[] = [],
       animals: readonly { id: number; x: number; z: number }[] = [],
       shrooms: readonly { big: boolean; x: number; z: number }[] = [],
-      ride: { line: Ride; x: number; z: number; yaw: number } | null = null) {
+      ride: { line: Ride; x: number; z: number; yaw: number } | null = null,
+      mates: readonly { x: number; z: number; yaw: number; color: string; down: boolean }[] = []) {
       g.drawImage(base, 0, 0);
       // In a disco storm, the outside cycles through the rainbow.
       const hue = Math.floor(performance.now() / 8) % 360;
@@ -433,23 +434,48 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
           g.stroke();
         });
       }
-      if (!me) return;
-      g.save();
-      g.translate(at(me.x), at(me.z));
-      g.rotate(-me.yaw);
-      g.scale(SIZE / 240, SIZE / 240);
-      g.beginPath();
-      g.moveTo(0, -11);
-      g.lineTo(8, 8);
-      g.lineTo(0, 3);
-      g.lineTo(-8, 8);
-      g.closePath();
-      g.fillStyle = me.color;
-      g.fill();
-      g.lineWidth = 2.5;
-      g.strokeStyle = '#fff';
-      g.stroke();
-      g.restore();
+      const arrow = (who: { x: number; z: number; yaw: number; color: string }, size: number, edge: string) => {
+        g.save();
+        g.translate(at(who.x), at(who.z));
+        g.rotate(-who.yaw);
+        g.scale((SIZE / 240) * size, (SIZE / 240) * size);
+        g.beginPath();
+        g.moveTo(0, -11);
+        g.lineTo(8, 8);
+        g.lineTo(0, 3);
+        g.lineTo(-8, 8);
+        g.closePath();
+        g.fillStyle = who.color;
+        g.fill();
+        g.lineWidth = 2.5;
+        g.strokeStyle = edge;
+        g.stroke();
+        g.restore();
+      };
+      // Teammates are smaller arrows in the team's color, or a pulsing red cross where one's knocked down.
+      for (const mate of mates) {
+        if (!mate.down) {
+          arrow(mate, 0.85, '#04182a');
+          continue;
+        }
+        const [x, z] = [at(mate.x), at(mate.z)];
+        g.strokeStyle = `rgba(255, 70, 50, ${1 - pulse})`;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(x, z, 9 + pulse * 14, 0, Math.PI * 2);
+        g.stroke();
+        g.fillStyle = '#e2332a';
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x, z, 9, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#ffffff';
+        g.fillRect(x - 5, z - 1.5, 10, 3);
+        g.fillRect(x - 1.5, z - 5, 3, 10);
+      }
+      if (me) arrow(me, 1, '#fff');
     },
   };
 }

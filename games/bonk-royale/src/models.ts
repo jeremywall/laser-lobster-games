@@ -1051,6 +1051,22 @@ export function createPad(radius: number): THREE.Group {
   return group;
 }
 
+/** The little stars that go round someone's head while they sit knocked down (see teams.ts). Turn the group to spin them. */
+export function createStars(): THREE.Group {
+  const group = new THREE.Group();
+  const gold = new THREE.MeshBasicMaterial({ color: 0xffe14d });
+  const shape = new THREE.OctahedronGeometry(1);
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const star = new THREE.Mesh(shape, gold);
+    star.position.set(Math.sin(angle) * 0.46, 1.52 + (i % 2) * 0.09, Math.cos(angle) * 0.46);
+    star.scale.set(0.06, 0.1, 0.06);
+    group.add(star);
+  }
+  group.visible = false;
+  return group;
+}
+
 /** A name that floats over someone's head and stays the same size on screen. */
 export function createLabel(text: string, color: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
