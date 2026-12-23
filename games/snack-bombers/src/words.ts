@@ -91,7 +91,7 @@ export function shoutFor(h: Happening): string {
 export function helpText(using: Controls['using']): string {
   if (using === 'pad') return 'Left stick turns · ✕ (A) flaps up · R2 (RT) dives · □ (X) drops your snack';
   if (using === 'touch') return 'Drag on the left to turn · Hold Flap to go up · Hold Dive to swoop · Tap your snack to drop it';
-  return 'A and D turn · Space flaps up · Shift dives · F drops your snack';
+  return 'A and D turn · Space flaps up · Shift or E dives · F drops your snack';
 }
 
 /** The snacks and what they're worth, on one line. */

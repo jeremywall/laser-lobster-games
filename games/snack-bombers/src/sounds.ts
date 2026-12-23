@@ -110,6 +110,20 @@ export function createSounds(audio: GameAudio) {
     },
     swing: () => noise(500, 1600, 0.2, 0.3),
     swat: () => noise(1900, 300, 0.12, 0.5),
+    tangle() {
+      // A string being twanged, and a cross gull.
+      for (const [i, from] of [880, 660, 990].entries()) tone({ wave: 'sawtooth', from, to: from * 0.55, at: i * 0.08, lasts: 0.3, volume: 0.13 });
+      squawk(3, 0.13, 1.35);
+    },
+    horn() {
+      // A big old ship's horn, twice.
+      for (const [at, lasts] of [[0, 0.9], [1.15, 1.9]] as const) for (const [from, volume] of [[116, 0.3], [147, 0.24], [233, 0.1]] as const) tone({ wave: 'sawtooth', from: from * 0.97, to: from, at, lasts, volume });
+    },
+    wave() {
+      noise(260, 900, 1.1, 0.55);
+      noise(1500, 350, 3.2, 0.4);
+      squawk(2, 0.06, 1.1);
+    },
     hat() {
       noise(1200, 500, 0.08, 0.22);
       tone({ wave: 'triangle', from: 520, to: 780, lasts: 0.12, volume: 0.22 });

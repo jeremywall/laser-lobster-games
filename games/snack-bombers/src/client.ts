@@ -1,26 +1,30 @@
 import * as THREE from 'three';
 import type { ClientGame } from '@lobster/game-sdk';
-import { CANOPY, GRANNY, KID, nestAt, PEOPLE, SHORE_Z, spotAt, SPOTS } from './beach.ts';
+import { CANOPY, GRANNY, isHere, KID, nestAt, PEOPLE, perchAt, SHORE_Z, spotAt, SPOTS } from './beach.ts';
 import { createBits } from './bits.ts';
 import { createControls } from './controls.ts';
 import { clockCues, newsCues } from './cues.ts';
 import { createFighters } from './fighters.ts';
+import { FLOCKS, GUEST } from './flocks.ts';
 import { createFolk } from './folk.ts';
 import { createGull, shadowShape } from './gull.ts';
 import type { GullModel } from './gull.ts';
 import { HATS, isHat } from './hats.ts';
+import { createKites } from './kites.ts';
+import { createMusic } from './music.ts';
 import { angleTo, clamp, newBody, STILL, topAt } from './physics.ts';
 import type { Body, Fly } from './physics.ts';
 import { createMesses, SPLAT_COLORS } from './messes.ts';
-import { createNest, createScenery, createShadows, HAZE, pileSpot, seaNear } from './scenery.ts';
+import { createNest, createScenery, createShadows, pileSpot, seaNear } from './scenery.ts';
 import { loadOf, Self } from './self.ts';
 import { createLabel, disposeAll } from './shapes.ts';
-import type { Action, GullView, Happening, State } from './shared.ts';
+import type { Action, GullView, Happening, Result, State } from './shared.ts';
 import { createSnacks } from './snackModels.ts';
 import { SNACKS } from './snacks.ts';
 import { createSounds } from './sounds.ts';
-import { CRUISE, DIVE_BOOST, ROB_SECONDS, ROUND_SECONDS, SKIM, SOAK_SECONDS, STICKY_SECONDS, TICK_MS } from './tuning.ts';
-import { bannerText, boardTitle, clockText, helpText, isRush, noteFor, pricesText, shoutFor, splatShout, winners } from './words.ts';
+import { CRUISE, DIVE_BOOST, ROB_SECONDS, SKIM, SOAK_SECONDS, STICKY_SECONDS, TANGLE_SECONDS, TICK_MS } from './tuning.ts';
+import { surfaceAt, WAVE_SECONDS } from './wave.ts';
+import { awardText, bannerText, boardTitle, clockText, dayName, flockTotals, helpText, isRush, noteFor, pricesText, shoutFor, splatShout, winners } from './words.ts';
 import './style.css';
 
 /** Other gulls are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -72,8 +76,11 @@ export const game: ClientGame<State, Action> = {
     renderer.setPixelRatio(sharpness);
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const sounds = createSounds(audio());
+    const music = createMusic(audio());
 
-    const byId = new Map(players.map((p) => [p.id, p]));
+    // The game's own bot is only there to even up two flocks.
+    const everyone = [...players, GUEST];
+    const byId = new Map(everyone.map((p) => [p.id, p]));
     const nameOf = (id: string) => byId.get(id)?.name ?? 'Someone';
     const colorOf = (id: string) => byId.get(id)?.color ?? '#cccccc';
 
@@ -87,7 +94,15 @@ export const game: ClientGame<State, Action> = {
     const clock = el('sb-clock', corner);
     const roundLabel = el('sb-round', corner);
     const list = el('sb-list', hud);
-    const rows = new Map(players.map((p) => {
+    /** Each flock's score, above everyone in it. */
+    const flockRows = FLOCKS.map(({ icon, name, color }) => {
+      const row = el('sb-flock', list);
+      row.hidden = true;
+      row.style.setProperty('--player', color);
+      el('sb-name', row, 'span').textContent = `${icon} ${name}`;
+      return { row, points: el('sb-points', row, 'b') };
+    });
+    const rows = new Map(everyone.map((p) => {
       const row = el(`sb-row${p.id === me ? ' is-me' : ''}`, list);
       row.style.setProperty('--player', p.color);
       const talk = el('sb-talk', row, 'span');
@@ -111,6 +126,12 @@ export const game: ClientGame<State, Action> = {
     const homeArrow = el('sb-arrow', homeward, 'span');
     homeArrow.textContent = '➤';
     const homeWord = el('sb-home-word', homeward, 'span');
+    /** Which way the kid with the water gun is, while aiming at you. */
+    const kidward = el('sb-home is-kid', hud);
+    kidward.hidden = true;
+    const kidArrow = el('sb-arrow', kidward, 'span');
+    kidArrow.textContent = '➤';
+    el('sb-home-word', kidward, 'span').textContent = '💦';
     /** A bar for robbing a nest, or for how long you're soaked or sticky. */
     const bar = el('sb-bar', hud);
     bar.hidden = true;
@@ -163,10 +184,18 @@ export const game: ClientGame<State, Action> = {
     // --- The scene ---
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(HAZE);
-    scene.fog = new THREE.Fog(HAZE, 130, 430);
     const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 900);
     const scenery = createScenery();
+    scene.background = scenery.haze;
+    const fog = scene.fog = new THREE.Fog(0xffffff, 130, 430);
+    let day = -1;
+    /** The sky and the light only change between rounds. */
+    function setDay(now: number) {
+      if (day === now) return;
+      scenery.setDay(day = now);
+      fog.color.copy(scenery.haze);
+    }
+    const kites = createKites();
     const folk = createFolk(scene);
     const fighters = createFighters(scene, folk.matrixOf);
     const messes = createMesses();
@@ -174,16 +203,16 @@ export const game: ClientGame<State, Action> = {
     const bits = createBits(modest ? 70 : small ? 130 : 260);
     const shadows = createShadows(PEOPLE.length + 40);
     // Gulls' own shadows show which way they're facing, and which one's yours.
-    const gullShadows = new THREE.InstancedMesh(shadowShape(), new THREE.MeshBasicMaterial({ color: 0x2a1d08, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }), Math.max(1, players.length));
+    const gullShadows = new THREE.InstancedMesh(shadowShape(), new THREE.MeshBasicMaterial({ color: 0x2a1d08, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }), players.length + 1);
     gullShadows.frustumCulled = false;
     gullShadows.renderOrder = 2;
     /** A ring round your own shadow, which is right underneath you. */
     const target = new THREE.Mesh(new THREE.RingGeometry(1.45, 1.7, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
     target.renderOrder = 2;
     /** Light standing over your own nest, so you can always find it. */
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.9, 34, 16, 1, true), new THREE.MeshBasicMaterial({ color: colorOf(me), transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.9, 34, 16, 1, true), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     beam.renderOrder = 4;
-    scene.add(scenery.group, scenery.sky, snacks.group, messes.group, bits.mesh, shadows.mesh, gullShadows, target, beam);
+    scene.add(scenery.group, scenery.sky, snacks.group, messes.group, kites.group, bits.mesh, shadows.mesh, gullShadows, target, beam);
 
     interface Drawn {
       model: GullModel;
@@ -198,15 +227,36 @@ export const game: ClientGame<State, Action> = {
       drips: number;
     }
     const drawn = new Map<string, Drawn>();
+    /** Flockmates share one. */
+    const nests = new Map<string, ReturnType<typeof createNest>>();
+    /** A gull's own color, or its flock's. */
+    const sideColor = (g: GullView) => (g.flock < 0 ? colorOf(g.id) : FLOCKS[g.flock]!.color);
+    function nestFor(g: GullView) {
+      const key = g.flock < 0 ? g.id : `flock ${g.flock}`;
+      let nest = nests.get(key);
+      if (nest) return nest;
+      const ours = g.id === me || (g.flock >= 0 && g.flock === mineIn(latest)?.flock);
+      nest = createNest(sideColor(g), g.flock < 0 ? (ours ? 'Your nest' : nameOf(g.id)) : ours ? 'Your flock’s nest' : FLOCKS[g.flock]!.name, g.flock < 0 ? 1 : 1.6);
+      nests.set(key, nest);
+      scene.add(nest.root);
+      return nest;
+    }
+    /** Where someone sits before and after a round: on their own nest, or round the edge of their flock's. */
+    function perchOf(state: State, g: GullView): { x: number; y: number; z: number } {
+      const flock = g.flock < 0 ? [g] : state.gulls.filter((o) => o.flock === g.flock);
+      const spot = perchAt(g.nest, flock.indexOf(g), flock.length);
+      // On top of the pile, if there's only one.
+      return { x: spot.x, y: spot.y + (flock.length > 1 ? 0.62 : 0.45 + Math.min(1.4, g.haul.length * 0.07)), z: spot.z };
+    }
     function drawnFor(g: GullView): Drawn {
       let d = drawn.get(g.id);
       if (d) return d;
       const mine = g.id === me;
-      const model = createGull(colorOf(g.id), players.findIndex((p) => p.id === g.id));
-      const nest = createNest(colorOf(g.id), mine ? 'Your nest' : nameOf(g.id));
-      scene.add(model.root, nest.root);
+      const model = createGull(sideColor(g), everyone.findIndex((p) => p.id === g.id), colorOf(g.id));
+      const nest = nestFor(g);
+      scene.add(model.root);
       let label: THREE.Sprite | undefined;
-      if (!mine) scene.add(label = createLabel(nameOf(g.id), colorOf(g.id)));
+      if (!mine) scene.add(label = createLabel(nameOf(g.id), sideColor(g)));
       d = { model, nest, label, at: { ...g }, turn: 0, haul: g.haul.length, popped: -Infinity, owed: 0, drips: 0 };
       drawn.set(g.id, d);
       return d;
@@ -346,13 +396,19 @@ export const game: ClientGame<State, Action> = {
     }
 
     function happen(h: Happening, now: number, time: number) {
+      // Everybody hears the wave coming.
+      if (h.what === 'wave') {
+        PEOPLE.map((p, i) => ({ p, i, far: shown ? Math.hypot(p.x - shown.x, p.z - shown.z) : 0 })).filter(({ p }) => p.sea && isHere(p, latest!.crowd)).sort((a, b) => a.far - b.far).slice(0, 5)
+          .forEach(({ i }, n) => folk.shout(i, ['Wheee!', 'Surf’s up!', 'Again! Again!', 'My sandcastle!', 'I can’t swi… oh, a ring!'][n]!));
+        shake = Math.max(shake, 0.6);
+      }
       const from = h.at3 ? { x: h.at3[0], z: h.at3[2] } : h.what === 'woof' ? fighters.dog : PEOPLE[h.what === 'swing' ? GRANNY : KID]!;
       for (const cue of newsCues(h, me, !!shown && Math.hypot(from.x - shown.x, from.z - shown.z) < EARSHOT)) sounds.play(cue);
       const text = noteFor(h, me, nameOf);
       if (text) say(text, now);
       const who = drawn.get(h.who)?.at;
       if (h.what === 'steal' && who) {
-        folk.robbed(h.num ?? 0, shoutFor(h), who.x, who.z, time);
+        folk.robbed(h.num ?? 0, shoutFor(h), who.x, who.z, time, latest!.wave);
         burst(8, [0xffe9a8, 0xffffff], who, 7, 6, 0.13, 0.6);
       }
       if (h.what === 'home' && who) burst(h.who === me ? 26 : 12, [colorOf(h.who), 0xffe066, 0xffffff], who, 10, 9, 0.2, 1);
@@ -364,12 +420,14 @@ export const game: ClientGame<State, Action> = {
         else if (h.who === me) shake = Math.max(shake, 0.5);
       }
       if (h.what === 'soak' && hit) burst(26, [0x4fc3ff, 0x9fe8f5, 0xffffff], hit, 9, 7, 0.17, 0.9);
+      if (h.what === 'tangle' && hit) burst(12, [0xe5484d, 0xffd23c, 0xffffff], hit, 6, 4, 0.16, 1, 5);
       if (h.what === 'swing') fighters.swing();
       if (h.what === 'robbed' && hit) burst(8, [0xc09a5c, 0x9a7040], nestAt(gullNow(h.whom!)?.nest ?? 0), 6, 7, 0.16, 0.9);
       if (h.what === 'splat' && h.at3) splat(h, h.at3, time);
     }
 
-    const gullNow = (id: string) => latest?.gulls.find((g) => g.id === id);
+    const gullIn = (state: State | null, id: string) => state?.gulls.find((g) => g.id === id);
+    const gullNow = (id: string) => gullIn(latest, id);
 
     function splat(h: Happening, [x, y, z]: [number, number, number], time: number) {
       const at = { x, y, z };
@@ -382,7 +440,7 @@ export const game: ClientGame<State, Action> = {
       if (wet) burst(14, [0xffffff, 0x9fe8f5], at, 6, 9, 0.18, 0.7);
       else if (h.umbrella !== undefined && h.umbrella >= 0) messes.add(h.kind, x, Math.max(y - 0.2, CANOPY.low + 0.3), z, 0.6);
       else if (!h.people?.length || y < 0.6) messes.add(h.kind, x, topAt(x, z, y + 0.5) + 0.02, z);
-      for (const who of h.people ?? []) folk.robbed(who, splatShout(h, who), x, z, time, h.kind);
+      for (const who of h.people ?? []) folk.robbed(who, splatShout(h, who), x, z, time, latest!.wave, h.kind);
       if (h.who === me && h.num) shake = Math.max(shake, 0.25);
     }
 
@@ -397,7 +455,7 @@ export const game: ClientGame<State, Action> = {
     let camBack = 9;
     let shown: Pose | null = null;
 
-    function drawGull(state: State, g: GullView, at: Pose, now: number, dt: number, index: number) {
+    function drawGull(state: State, g: GullView, at: Pose, now: number, dt: number, index: number, sea: number) {
       const d = drawnFor(g);
       const isMe = g.id === me;
       const { model } = d;
@@ -413,12 +471,13 @@ export const game: ClientGame<State, Action> = {
       const sitting = (isMe && self ? self.body.sit : g.sit) >= 0;
       const wings = !playing || sitting ? 0 : isMe ? (controls.fly.flap ? 1 : controls.fly.dive ? -1 : 0) : g.wings;
       const tumble = isMe && self ? self.body.tumble : g.tumble;
+      const tangled = playing && (isMe && self ? self.body.tangle : g.tangle) > 0;
       const load = loadOf(g);
       const sway = isMe && self ? self.body.sway : g.sway + (now - offset - state.at) / 1000 * 5;
-      const beat = model.pose({ time, dt, wings: tumble > 0 ? 0 : wings, vy: playing ? at.vy : 0, turn: playing ? d.turn : 0, tumble, load, sway, perched: !playing || sitting, still });
+      const beat = model.pose({ time, dt, wings: tumble > 0 || tangled ? 0 : wings, vy: playing ? at.vy : 0, turn: playing ? d.turn : 0, tumble, load, sway, tangled, perched: !playing || sitting, still });
       if (beat && isMe) sounds.flap();
       // Nobody can bump them while they flicker.
-      model.root.visible = !(playing && g.safe > 0 && tumble <= 0 && !still && Math.floor(now / 80) % 4 === 3);
+      model.root.visible = !(playing && g.safe > 0 && tumble <= 0 && !tangled && !still && Math.floor(now / 80) % 4 === 3);
       if (g.held >= 0) {
         const lean = Math.sin(sway) * load * load * (still ? 0 : 0.3);
         snacks.add(g.held, at.x - Math.sin(at.yaw) * 0.1, at.y - 0.72, at.z - Math.cos(at.yaw) * 0.1, g.held >= 4 ? 0.95 : 0.85, at.yaw, 0.1, lean);
@@ -432,7 +491,8 @@ export const game: ClientGame<State, Action> = {
       }
 
       // Its shadow, straight down on whatever's below.
-      const ground = topAt(at.x, at.z, at.y) + (at.z > SHORE_Z && topAt(at.x, at.z, at.y) === 0 ? 0.13 : 0.12);
+      const water = surfaceAt(at.z, sea);
+      const ground = Math.max(water, topAt(at.x, at.z, at.y)) + (at.z > SHORE_Z && topAt(at.x, at.z, at.y) === 0 ? 0.13 : 0.12);
       flat.position.set(at.x, ground + 0.02, at.z);
       flat.rotation.set(0, at.yaw, 0);
       const spread = 1.95 * (wings < 0 ? 0.72 : 1);
@@ -444,16 +504,18 @@ export const game: ClientGame<State, Action> = {
       // Skimming throws up sand or spray.
       if (playing && !sitting && at.y - (ground - 0.12) < SKIM + 0.45 && at.speed > 8) {
         d.owed = Math.min(3, d.owed + dt * 26);
-        const wet = at.z > SHORE_Z && ground < 1;
+        const wet = water > 0 || (at.z > SHORE_Z && ground < 1);
         for (; d.owed >= 1; d.owed--) bits.throw(wet ? (Math.random() < 0.5 ? 0xffffff : 0x9fe8f5) : 0xf3dca0, at.x + around(1.2), ground, at.z + around(1.2), around(3) - Math.sin(at.yaw) * 2, 1.5 + Math.random() * 2.5, around(3) - Math.cos(at.yaw) * 2, 0.13, 0.5, 9);
       }
 
+      // One of a flock draws the pile for all of them.
+      if (state.gulls.find((o) => o.nest === g.nest) !== g) return;
       if (g.haul.length > d.haul) d.popped = now;
       d.haul = g.haul.length;
       d.nest.move(g.nest);
       const nest = nestAt(g.nest);
       [...g.haul].forEach((kind, i) => {
-        const p = pileSpot(i);
+        const p = pileSpot(i, g.flock >= 0);
         const newest = i === g.haul.length - 1 ? clamp((now - d.popped) / 260, 0, 1) : 1;
         snacks.add(Number(kind), nest.x + p.x, nest.y - 0.35 + p.y + (1 - newest) * 1.5, nest.z + p.z, 0.72 * (0.4 + newest * 0.6), p.yaw);
       });
@@ -483,6 +545,9 @@ export const game: ClientGame<State, Action> = {
       while (history.length > 2 && history[1]!.at < when) history.shift();
       /** Seconds the beach has been going, right now. */
       const time = Math.max(0, state.time + clamp((now - offset - state.at) / 1000, -0.2, 0.5));
+      /** Seconds since the big wave's horn, or -1. */
+      const sea = state.wave < 0 || !(playing || state.phase === 'break' || state.phase === 'over') ? -1 : time - state.wave;
+      setDay(state.day);
       while (waiting[0] && waiting[0].at <= when) happen(waiting.shift()!, now, time);
 
       const poses = new Map<string, Pose>();
@@ -490,9 +555,7 @@ export const game: ClientGame<State, Action> = {
       for (const g of state.gulls) {
         if (!playing) {
           // On their nests, before a round and after it.
-          const nest = nestAt(g.nest);
-          // Sitting in it, or on top of the pile.
-          poses.set(g.id, { x: nest.x, y: nest.y + 0.45 + Math.min(1.4, g.haul.length * 0.07), z: nest.z, yaw: Math.PI, speed: 0, vy: 0 });
+          poses.set(g.id, { ...perchOf(state, g), yaw: Math.PI, speed: 0, vy: 0 });
           continue;
         }
         if (g.id === me) continue;
@@ -504,7 +567,7 @@ export const game: ClientGame<State, Action> = {
       if (mine && playing) {
         if (!self) self = new Self(mine);
         // Small steps, however slow the frames are, so we fly like the server does.
-        for (let left = dt; left > 1e-6; left -= STEP_S) self.step(fly, Math.min(left, STEP_S), now, others);
+        for (let left = dt; left > 1e-6; left -= STEP_S) self.step(fly, Math.min(left, STEP_S), now, others, sea);
         // Carry on from where we were drawn, closing the gap over a moment.
         const pull = Math.exp(-dt * 8);
         slack = { x: slack.x * pull, y: slack.y * pull, z: slack.z * pull, yaw: slack.yaw * pull };
@@ -521,16 +584,16 @@ export const game: ClientGame<State, Action> = {
       let index = 0;
       for (const g of state.gulls) {
         const pose = poses.get(g.id);
-        if (pose) drawGull(state, g, pose, now, dt, index++);
+        if (pose) drawGull(state, g, pose, now, dt, index++, sea);
       }
       gullShadows.count = index;
       gullShadows.instanceMatrix.needsUpdate = true;
       for (const [id, d] of drawn) {
         const here = poses.has(id);
         if (!here) d.model.root.visible = false;
-        d.nest.root.visible = state.gulls.some((g) => g.id === id);
         if (d.label) d.label.visible = here;
       }
+      for (const [key, nest] of nests) nest.root.visible = state.gulls.some((g) => g.id === key || `flock ${g.flock}` === key);
 
       // Snacks: bobbing where they're offered, and falling where they're dropped.
       const holding = new Set<number>();
@@ -543,7 +606,7 @@ export const game: ClientGame<State, Action> = {
         const far = (x: number, z: number) => clamp(1 + (Math.hypot(camera.position.x - x, camera.position.z - z) - GROW.from) / GROW.per, 1, GROW.most) * pop;
         if (spot >= 0) {
           const place = SPOTS[spot]!;
-          const at = spotAt(place, time);
+          const at = spotAt(place, time, state.wave);
           if (place.held) holding.add(place.owner);
           const size = far(at.x, at.z);
           const bob = still ? 0 : (Math.sin(now / 320 + id) + 1) * 0.06;
@@ -579,14 +642,15 @@ export const game: ClientGame<State, Action> = {
         born.delete(id);
         loose.delete(id);
       }
-      folk.update(dt, time, holding, playing ? [...poses.values()] : [], state.trouble, fighters.swinging, camera, now, still);
+      folk.update(dt, time, holding, playing ? [...poses.values()] : [], state.trouble, fighters.swinging, camera, now, still, state.wave, state.crowd);
       folk.wearing((kind, at, size, yaw) => snacks.add(kind, at.x, at.y, at.z, size, yaw, 0.12, 0.1));
       snacks.end();
       fighters.update(state.trouble, poses.get(state.trouble.kid.aim) ?? null, dt, now, camera, bits, still);
       shadows.add(fighters.dog.x, 0.115, fighters.dog.z, 1.1);
       // Where your snack would land, instead of the ring that's right under you.
       const aiming = playing && self && mine && mine.held >= 0 && self.body.tumble <= 0;
-      messes.update(dt, state.patches, aiming ? { body: { ...self!.body, ...poses.get(me)! }, kind: mine!.held, time, crossed: folk.crossed } : null, now, still);
+      messes.update(dt, state.patches, aiming ? { body: { ...self!.body, ...poses.get(me)! }, kind: mine!.held, time, wave: state.wave, crowd: state.crowd, crossed: folk.crossed } : null, now, still, sea);
+      kites.update(time, state.wave, state.crowd, camera.position, playing ? shown : null, still);
       for (const { x, z, size } of folk.spots) if (size > 0) shadows.add(x, 0.11, z, size);
       shadows.end();
       bits.update(dt);
@@ -599,15 +663,18 @@ export const game: ClientGame<State, Action> = {
       (beam.material as THREE.MeshBasicMaterial).opacity = laden ? 0.2 + (still ? 0 : Math.sin(now / 220) * 0.06) : 0.07;
 
       if (shown) moveCamera(state, shown, now, dt);
-      scenery.update(now / 1000, camera.position);
+      scenery.update(now / 1000, camera.position, sea, still);
 
       // Name tags keep a modest size on screen and fade out when someone's close.
-      for (const [id, d] of drawn) {
-        const away = camera.position.distanceTo(tmp.set(d.nest.root.position.x, 9, d.nest.root.position.z));
+      const ours = drawn.get(me)?.nest;
+      for (const { root, label } of nests.values()) {
+        const away = camera.position.distanceTo(tmp.set(root.position.x, 9, root.position.z));
         const high = clamp(away * 0.03, 0.6, 1.5);
-        d.nest.label.scale.set(high * (d.nest.label.userData.wide as number), high, 1);
+        label.scale.set(high * (label.userData.wide as number), high, 1);
         // Yours has the arrow over it while you're on your way.
-        d.nest.label.visible = playing ? away < 60 && !(laden && id === me) : id !== me || state.phase === 'break' || state.phase === 'over';
+        label.visible = playing ? away < 60 && !(laden && root === ours?.root) : root !== ours?.root || state.phase === 'break' || state.phase === 'over';
+      }
+      for (const d of drawn.values()) {
         if (!d.label?.visible) continue;
         const from = camera.position.distanceTo(d.model.root.position);
         const size = clamp(from * TAG.perUnit, TAG.least, TAG.most);
@@ -618,12 +685,16 @@ export const game: ClientGame<State, Action> = {
         d.label.material.opacity = fade;
       }
 
-      sounds.air(playing && shown ? shown.speed : 0, shown ? seaNear(shown.z) : 0.5);
+      const rolling = sea >= 0 && sea < WAVE_SECONDS;
+      // The waves go quiet while the sea's out, and then they really don't.
+      sounds.air(playing && shown ? shown.speed : 0, rolling ? (sea < 4 ? 0.1 : 4) : shown ? seaNear(shown.z) : 0.5);
+      music.update(true, state.day, isRush(state), rolling && sea < 9 ? 1 : 0);
       renderer.render(scene, camera);
       const thief = playing && !!mine && state.gulls.some((g) => g.sit === mine.nest);
       setText(homeWord, thief ? 'Thief!' : 'Nest');
       homeward.classList.toggle('is-thief', thief);
-      pointHome((laden || thief) && nest ? nest : null);
+      point(homeward, homeArrow, (laden || thief) && nest ? { ...nest, y: nest.y + 2.6 } : null);
+      point(kidward, kidArrow, playing && state.trouble.kid.aim === me ? { x: PEOPLE[KID]!.x, y: 2.6, z: PEOPLE[KID]!.z } : null);
       showBar(state, mine);
       showWords(state, now);
     });
@@ -676,12 +747,12 @@ export const game: ClientGame<State, Action> = {
       camera.updateMatrixWorld();
     }
 
-    /** The way home while you've got something: over your nest if you can see it, or at the edge of the screen. */
-    function pointHome(nest: { x: number; y: number; z: number } | null) {
-      homeward.hidden = !nest;
-      if (!nest) return;
+    /** An arrow over somewhere, such as your nest, if you can see it, or at the edge of the screen. */
+    function point(mark: HTMLElement, arrow: HTMLElement, to: { x: number; y: number; z: number } | null) {
+      mark.hidden = !to;
+      if (!to) return;
       const [w, h] = [wrap.clientWidth, wrap.clientHeight];
-      tmp.set(nest.x, nest.y + 2.6, nest.z).applyMatrix4(camera.matrixWorldInverse);
+      tmp.set(to.x, to.y, to.z).applyMatrix4(camera.matrixWorldInverse);
       const round = Math.atan2(tmp.x, -tmp.z);
       const ahead = tmp.z < -1;
       tmp.applyMatrix4(camera.projectionMatrix);
@@ -691,8 +762,8 @@ export const game: ClientGame<State, Action> = {
         y = h * 0.47 - Math.cos(round) * h * 0.27;
         turn = (round * 180) / Math.PI - 90;
       }
-      homeward.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-      homeArrow.style.transform = `rotate(${turn.toFixed(0)}deg)`;
+      mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      arrow.style.transform = `rotate(${turn.toFixed(0)}deg)`;
     }
 
     function showBar(state: State, mine: GullView | undefined) {
@@ -700,18 +771,19 @@ export const game: ClientGame<State, Action> = {
       const robbing = !!body && body.sit >= 0 && !!mine;
       const soaked = !!body && body.soak > 0;
       const sticky = !!body && body.sticky > 0;
-      bar.hidden = !(robbing || soaked || sticky);
+      const tangled = !!body && body.tangle > 0;
+      bar.hidden = !(robbing || soaked || sticky || tangled);
       flapButton.classList.toggle('is-wet', soaked);
-      if (!body || !(robbing || soaked || sticky)) return;
-      setText(barWord, robbing ? '🪺 Robbing the nest…' : soaked ? '💦 Soaked: no flapping!' : '🍦 Sticky: slowed down!');
-      const share = robbing ? mine.rob / ROB_SECONDS : soaked ? body.soak / SOAK_SECONDS : body.sticky / STICKY_SECONDS;
+      if (!body || bar.hidden) return;
+      setText(barWord, tangled ? '🪁 Tangled up!' : robbing ? '🪺 Robbing the nest…' : soaked ? '💦 Soaked: no flapping!' : '🍦 Sticky: slowed down!');
+      const share = tangled ? body.tangle / TANGLE_SECONDS : robbing ? mine.rob / ROB_SECONDS : soaked ? body.soak / SOAK_SECONDS : body.sticky / STICKY_SECONDS;
       bar.style.setProperty('--share', clamp(share, 0, 1).toFixed(3));
     }
 
     // --- Words ---
 
     function showWords(state: State, now: number) {
-      const text = bannerText(state, ROUND_SECONDS - state.clock);
+      const text = bannerText(state, state.lasts - state.clock);
       setText(banner, text);
       banner.hidden = text === '';
       const rush = isRush(state);
@@ -719,10 +791,10 @@ export const game: ClientGame<State, Action> = {
       if (!note.hidden && now > noteUntil) note.hidden = true;
       const { using } = controls;
       setText(dropKey, using === 'pad' ? '□' : using === 'touch' ? '' : 'F');
-      const early = state.round === 0 && (state.phase === 'ready' || (state.phase === 'play' && ROUND_SECONDS - state.clock < 7));
+      const early = state.round === 0 && (state.phase === 'ready' || (state.phase === 'play' && state.lasts - state.clock < 7));
       help.hidden = !early || (using === 'touch' && state.phase === 'play');
       if (early) {
-        setText(helpTitle, 'Fly low through a snack to steal it. Take it home to your nest, or drop it on somebody!');
+        setText(helpTitle, `Fly low through a snack to steal it. Take it home to your ${state.gulls.some((g) => g.flock >= 0) ? 'flock’s nest' : 'nest'}, or drop it on somebody!`);
         setText(helpLine, helpText(using));
       }
       picker.hidden = state.phase !== 'pick';
@@ -740,12 +812,21 @@ export const game: ClientGame<State, Action> = {
 
     function showScores(state: State) {
       const order = [...state.gulls].sort((a, b) => b.total - a.total);
+      const flocked = state.gulls.some((g) => g.flock >= 0);
+      const totals = flockTotals(state.gulls);
+      const flockOrder = totals.map((n, f) => totals.filter((o, other) => o > n || (o === n && other < f)).length);
+      flockRows.forEach(({ row, points }, f) => {
+        row.hidden = !flocked;
+        row.style.order = String(flockOrder[f]! * 20);
+        setText(points, String(totals[f]));
+      });
       for (const [id, { row, has, points }] of rows) {
         const place = order.findIndex((g) => g.id === id);
         row.hidden = place < 0;
         if (place < 0) continue;
         const g = order[place]!;
-        row.style.order = String(place);
+        // A flock's all together, under its own score.
+        row.style.order = String(g.flock < 0 ? place : flockOrder[g.flock]! * 20 + place + 1);
         setText(has, g.held >= 0 ? SNACKS[g.held]!.icon : '');
         setText(points, String(g.total));
       }
@@ -760,15 +841,45 @@ export const game: ClientGame<State, Action> = {
       for (const word of ['', ...(several ? upTo : []), 'Points']) head.append(Object.assign(document.createElement('th'), { textContent: word }));
       const body = table.createTBody();
       const best = winners(state.gulls);
-      for (const r of state.results ?? []) {
+      const over = state.phase === 'over';
+      const addRow = (color: string, name: string, points: readonly number[], total: number) => {
         const row = body.insertRow();
-        row.style.setProperty('--player', colorOf(r.id));
-        row.classList.toggle('is-me', r.id === me);
-        const hat = HATS[state.gulls.find((g) => g.id === r.id)?.hat ?? 0]!.icon;
-        for (const word of [`${hat} ${r.id === me ? 'You' : nameOf(r.id)}${state.phase === 'over' && best.includes(r.id) ? ' 🏆' : ''}`, ...(several ? r.rounds.map(String) : []), String(r.total)]) row.insertCell().textContent = word;
+        row.style.setProperty('--player', color);
+        for (const word of [name, ...(several ? points.map(String) : []), String(total)]) row.insertCell().textContent = word;
+        return row;
+      };
+      const addGulls = (results: readonly Result[], cups: boolean) => {
+        for (const r of results) {
+          const hat = HATS[state.gulls.find((g) => g.id === r.id)?.hat ?? 0]!.icon;
+          addRow(colorOf(r.id), `${hat} ${r.id === me ? 'You' : nameOf(r.id)}${cups && over && best.includes(r.id) ? ' 🏆' : ''}`, r.rounds, r.total).classList.toggle('is-me', r.id === me);
+        }
+      };
+      const results = state.results ?? [];
+      const totals = flockTotals(state.gulls);
+      if (state.gulls.some((g) => g.flock >= 0)) {
+        for (const f of totals[0]! >= totals[1]! ? [0, 1] : [1, 0]) {
+          const members = results.filter((r) => gullIn(state, r.id)?.flock === f);
+          const won = over && members.some((r) => best.includes(r.id));
+          addRow(FLOCKS[f]!.color, `${FLOCKS[f]!.icon} ${FLOCKS[f]!.name}${won ? ' 🏆' : ''}`, upTo.map((_, i) => members.reduce((sum, r) => sum + r.rounds[i]!, 0)), totals[f]!).classList.add('is-flock');
+          addGulls(members, false);
+        }
+      } else addGulls(results, true);
+      const next = Object.assign(document.createElement('p'), { textContent: `Round ${state.round + 2} of ${state.rounds} is next, and the beach is getting busier. ${totals.some((n) => n > 0) ? 'The flocks swap nests.' : 'Everyone moves along a nest.'}` });
+      const awards = document.createElement('ul');
+      awards.className = 'sb-awards';
+      for (const a of state.awards ?? []) {
+        if (!gullIn(state, a.who)) continue;
+        const { icon, title: called, why } = awardText(a);
+        const item = document.createElement('li');
+        item.classList.toggle('is-me', a.who === me);
+        item.style.setProperty('--player', colorOf(a.who));
+        item.append(Object.assign(document.createElement('span'), { textContent: icon }), Object.assign(document.createElement('b'), { textContent: called }), Object.assign(document.createElement('i'), { textContent: a.who === me ? 'You' : nameOf(a.who) }), Object.assign(document.createElement('small'), { textContent: why }));
+        awards.append(item);
       }
-      const next = Object.assign(document.createElement('p'), { textContent: `Round ${state.round + 2} of ${state.rounds} is next. Everyone moves along a nest.` });
-      board.replaceChildren(title, table, ...(state.phase === 'break' ? [next] : []));
+      board.classList.toggle('has-awards', over && awards.childElementCount > 0);
+      const main = document.createElement('div');
+      main.append(table, ...(state.phase === 'break' ? [next] : []));
+      board.replaceChildren(title, main, ...(over ? [awards] : []));
     }
 
     return {
@@ -783,6 +894,8 @@ export const game: ClientGame<State, Action> = {
         } else for (const cue of clockCues(before, state, me)) sounds.play(cue);
         if (state.phase !== 'pick' && mineIn(state)?.hat === pickedHat) pickedHat = null;
         if (before && before.round !== state.round) messes.clear();
+        // The time of day, as each round's about to start.
+        if (state.phase === 'ready' && before?.phase !== 'ready') say(`${dayName(state.day)}${state.round === 0 ? '' : state.round === state.rounds - 1 ? ': the last round, and the beach is packed!' : ': the beach is getting busier!'}`, now);
 
         // A state can only arrive late, never early, so trust the earliest ones and
         // drift slowly toward later ones in case the two clocks run at different speeds.
@@ -807,13 +920,14 @@ export const game: ClientGame<State, Action> = {
           if (h.n <= heard) continue;
           heard = h.n;
           // Our own news is about where our gull is now, and everyone else's about where they're drawn.
-          if (h.who === me || h.whom === me) happen(h, now, state.time);
+          if (h.who === me || h.whom === me || h.mates?.includes(me)) happen(h, now, state.time);
           else waiting.push(h);
         }
 
         const mine = mineIn(state);
         if (mine) {
           timeAnswer(mine.seen, now);
+          (beam.material as THREE.MeshBasicMaterial).color.set(sideColor(mine));
           if (self && state.phase === 'play') {
             const { x, y, z, yaw } = self.body;
             self.correct(mine, now - lag);
@@ -830,7 +944,7 @@ export const game: ClientGame<State, Action> = {
         if (after && (board.hidden || before?.gulls.length !== state.gulls.length)) showBoard(state);
         board.hidden = !after;
         corner.hidden = list.hidden = buttons.hidden = after || state.phase === 'pick';
-        setText(clock, clockText(state.phase === 'ready' ? { ...state, phase: 'play', clock: ROUND_SECONDS } : state));
+        setText(clock, clockText(state.phase === 'ready' ? { ...state, phase: 'play', clock: state.lasts } : state));
         setText(roundLabel, isRush(state) ? 'Double points!' : `Round ${state.round + 1} of ${state.rounds}`);
       },
       destroy() {
@@ -839,6 +953,7 @@ export const game: ClientGame<State, Action> = {
         stopTalking();
         controls.destroy();
         sounds.destroy();
+        music.stop();
         stats('');
         for (const d of drawn.values()) d.model.dispose();
         disposeAll(scene);

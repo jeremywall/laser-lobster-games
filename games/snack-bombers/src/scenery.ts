@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import { BACK_Z, CANOPY, CASTLES, nestAt, NEST_HIGH, PIER, SHORE_Z, STAND, TABLES, TOWELS, UMBRELLAS } from './beach.ts';
+import { clamp } from './math.ts';
 import { createLabel, dice, paint, picture, Sculpture } from './shapes.ts';
+import { crestAt, reaches, surfaceAt, waterline, WAVE_SECONDS } from './wave.ts';
 
-/** The beach itself: sand, sea, sky, the pier and everything lying about. It never changes, so it's only a few draws. */
+/** The beach itself: sand, sea, sky, the pier and everything lying about. Only the sea moves, so it's only a few draws. */
 
-export const HAZE = 0xcdeefb;
+/** What the sky and the light are like in the morning, in the afternoon and at sunset. Anything between is a mix. */
+interface Daylight { top: number; middle: number; haze: number; cloud: number; sun: number; sunAt: readonly [number, number, number]; sunSize: number; above: number; below: number; glow: number; beam: number; bright: number; beamAt: readonly [number, number, number]; sea: number }
+const DAY: readonly [Daylight, Daylight, Daylight] = [
+  { top: 0x5fa8e6, middle: 0xaedcf2, haze: 0xfbe9d2, cloud: 0xfff1e2, sun: 0xfff0b8, sunAt: [230, 105, 320], sunSize: 1.05, above: 0xe6efff, below: 0xe2c48c, glow: 1.75, beam: 0xffe0b0, bright: 1.95, beamAt: [80, 75, 60], sea: 0xf4f6ff },
+  { top: 0x2f9be8, middle: 0x7fcdf5, haze: 0xcdeefb, cloud: 0xffffff, sun: 0xfff3b0, sunAt: [-190, 190, 330], sunSize: 1, above: 0xe8f6ff, below: 0xe6c98a, glow: 1.9, beam: 0xfff2d6, bright: 2.1, beamAt: [-60, 110, 50], sea: 0xffffff },
+  { top: 0x4a56a8, middle: 0xe88a86, haze: 0xffc48e, cloud: 0xffb9a0, sun: 0xffe07a, sunAt: [-120, 52, 430], sunSize: 1.7, above: 0xffd3c0, below: 0xcf9468, glow: 1.65, beam: 0xffa765, bright: 2.1, beamAt: [-60, 55, 90], sea: 0xffc2a8 },
+];
 const BRIGHTS = [0xe5484d, 0x3f7fd6, 0xf2b632, 0x35a06f, 0xb05bd6, 0xff8a3d, 0x27b5b5, 0xff6fa3];
 const WHITE = 0xffffff;
 const WOOD = 0xb98a5a;
@@ -13,7 +21,7 @@ const DARK_WOOD = 0x8a6340;
 /** How far the sand goes, past where anyone can fly. */
 const WIDE = 190;
 
-function sand(): THREE.Mesh {
+function sand(): THREE.Mesh[] {
   const random = dice(5);
   const map = picture(512, 512, (g) => {
     g.fillStyle = '#f6dfa4';
@@ -39,7 +47,10 @@ function sand(): THREE.Mesh {
   map.repeat.set(WIDE / 11, 8);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(WIDE * 2, 88).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map }));
   mesh.position.z = SHORE_Z + 3 - 44;
-  return mesh;
+  // The bottom of the sea, for when it pulls back.
+  const bed = new THREE.Mesh(new THREE.PlaneGeometry(WIDE * 2, 44).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xc9a56a }));
+  bed.position.set(0, -0.01, SHORE_Z + 24);
+  return [mesh, bed];
 }
 
 /** A strip along the edge of the water, with a wavy front. */
@@ -61,7 +72,7 @@ function edge(from: number, wave: number, color: number, opacity: number, y: num
   return mesh;
 }
 
-function sea(): { group: THREE.Group; update(time: number): void } {
+function sea() {
   const random = dice(12);
   const map = picture(512, 512, (g) => {
     g.fillStyle = '#2fb2d6';
@@ -90,11 +101,19 @@ function sea(): { group: THREE.Group; update(time: number): void } {
   wet.renderOrder = -3;
   foam.renderOrder = -2;
   shallow.renderOrder = -1;
-  group.add(water, wet, foam, shallow);
+  // Everything but the wet sand goes in and out with the big wave.
+  const moving = new THREE.Group();
+  moving.add(water, foam, shallow);
+  const big = bigWave();
+  group.add(wet, moving, big.group);
   return {
     group,
-    update(time) {
+    tint: (water.material as THREE.MeshLambertMaterial).color,
+    /** `sea` is seconds since the big wave's horn. */
+    update(time: number, sea: number, still: boolean) {
       const wash = Math.sin(time * 0.75);
+      moving.position.z = waterline(sea) - SHORE_Z;
+      big.update(time, sea, still);
       foam.position.z = wash * 1.1;
       shallow.position.z = wash * 0.9 + 0.35;
       map.offset.set(Math.sin(time * 0.1) * 0.1, time * 0.012);
@@ -102,24 +121,85 @@ function sea(): { group: THREE.Group; update(time: number): void } {
   };
 }
 
-function sky(): THREE.Group {
+/** How much of the big wave is drawn: this many rows back from the edge of the water, this far apart, and this many across. */
+const ROWS = { count: 90, gap: 1.6, across: 26, wide: 150 } as const;
+const FROTH = 110;
+
+/** The big wave: a sheet of water that's bent into shape every frame, with froth along the top. It's only there while there's a wave. */
+function bigWave() {
   const group = new THREE.Group();
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(460, 24, 12), new THREE.MeshBasicMaterial({
-    side: THREE.BackSide, fog: false, depthWrite: false,
-    map: picture(8, 256, (g) => {
-      const fade = g.createLinearGradient(0, 0, 0, 256);
-      fade.addColorStop(0, '#2f9be8');
-      fade.addColorStop(0.38, '#7fcdf5');
-      fade.addColorStop(0.5, `#${HAZE.toString(16)}`);
-      fade.addColorStop(1, `#${HAZE.toString(16)}`);
-      g.fillStyle = fade;
-      g.fillRect(0, 0, 8, 256);
-    }),
-  }));
+  const points = new Float32Array(ROWS.count * ROWS.across * 3);
+  const colors = new Float32Array(points.length);
+  const index: number[] = [];
+  for (let r = 1; r < ROWS.count; r++) for (let c = 1; c < ROWS.across; c++) {
+    const [a, b, d, e] = [(r - 1) * ROWS.across + c - 1, (r - 1) * ROWS.across + c, r * ROWS.across + c - 1, r * ROWS.across + c];
+    index.push(a, d, b, b, d, e);
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.BufferAttribute(points, 3).setUsage(THREE.DynamicDrawUsage));
+  shape.setAttribute('color', new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage));
+  shape.setIndex(index);
+  const sheet = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide }));
+  sheet.frustumCulled = false;
+  const froth = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), FROTH);
+  froth.frustumCulled = false;
+  group.add(sheet, froth);
+  group.visible = false;
+  const [deep, pale, white] = [new THREE.Color(0x1f93bf), new THREE.Color(0x5fd6e6), new THREE.Color(0xffffff)];
+  const color = new THREE.Color();
+  const pose = new THREE.Object3D();
+  const random = dice(77);
+  const balls = Array.from({ length: FROTH }, () => ({ x: (random() - 0.5) * 2 * ROWS.wide, back: random() * 3, size: 0.45 + random() * 0.8, beat: random() * 6 }));
+  /** The front isn't quite straight. */
+  const bend = (x: number) => Math.sin(x * 0.11) * 1.3 + Math.sin(x * 0.037 + 1) * 1.6;
+  return {
+    group,
+    update(time: number, sea: number, still: boolean) {
+      group.visible = sea > 2 && sea < WAVE_SECONDS;
+      if (!group.visible) return;
+      const line = waterline(sea);
+      const crest = crestAt(sea);
+      for (let r = 0; r < ROWS.count; r++) {
+        const z = line + r * ROWS.gap;
+        const high = r === 0 ? 0 : surfaceAt(z, sea);
+        const top = clamp((high - 1.9) / 1.6, 0, 1);
+        color.copy(deep).lerp(pale, clamp(high / 3, 0, 1)).lerp(white, r < 2 ? 0.75 : top * 0.6);
+        for (let c = 0; c < ROWS.across; c++) {
+          const x = (c / (ROWS.across - 1) - 0.5) * 2 * ROWS.wide;
+          const i = (r * ROWS.across + c) * 3;
+          points.set([x, 0.09 + high * (1 + Math.sin(x * 0.2 + time * 2) * 0.07), z + bend(x)], i);
+          colors.set([color.r, color.g, color.b], i);
+        }
+      }
+      shape.getAttribute('position').needsUpdate = true;
+      shape.getAttribute('color').needsUpdate = true;
+      shape.computeVertexNormals();
+      // It rolls along on top, and goes flat once the wave's as far as it's getting.
+      const high = surfaceAt(Math.max(crest, line) + 0.5, sea);
+      const left = clamp(high / 1.6, 0, 1);
+      froth.visible = left > 0.02;
+      balls.forEach((b, i) => {
+        const roll = still ? 0 : Math.sin(time * 9 + b.beat);
+        const z = Math.max(crest, line) - 0.8 + b.back;
+        pose.position.set(b.x, Math.max(0.2, surfaceAt(z + 0.9, sea) * 0.95 + roll * 0.25), z + bend(b.x));
+        pose.rotation.set(time * 4 + b.beat, 0, b.beat);
+        pose.scale.setScalar(b.size * left * (1 + roll * 0.15));
+        pose.updateMatrix();
+        froth.setMatrixAt(i, pose.matrix);
+      });
+      froth.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+function sky() {
+  const group = new THREE.Group();
+  const map = picture(8, 256, () => {});
+  const pen = (map.image as HTMLCanvasElement).getContext('2d')!;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(460, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map }));
   dome.renderOrder = -10;
-  const sun = new THREE.Mesh(new THREE.CircleGeometry(26, 32), new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false, depthWrite: false }));
-  sun.position.set(-190, 190, 330);
-  sun.lookAt(0, 0, 0);
+  const sunColor = new THREE.MeshBasicMaterial({ fog: false, depthWrite: false });
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(26, 32), sunColor);
   sun.renderOrder = -9;
   const random = dice(21);
   const s = new Sculpture();
@@ -128,10 +208,25 @@ function sky(): THREE.Group {
     const [x, y, z] = [Math.sin(a) * 340, 78 + random() * 75, Math.cos(a) * 340];
     for (let n = 0; n < 4; n++) s.ball(WHITE, [x + Math.cos(a) * (n - 1.5) * 19, y + (n % 2) * 6, z - Math.sin(a) * (n - 1.5) * 19], [17 + random() * 8, 9 + random() * 6, 17 + random() * 8]);
   }
-  const clouds = new THREE.Mesh(s.shape(), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false, transparent: true, opacity: 0.9 }));
+  const cloudColor = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false, transparent: true, opacity: 0.9 });
+  const clouds = new THREE.Mesh(s.shape(), cloudColor);
   clouds.renderOrder = -8;
   group.add(dome, sun, clouds);
-  return group;
+  return {
+    group,
+    paint(light: (key: 'top' | 'middle' | 'haze' | 'cloud' | 'sun') => THREE.Color, at: THREE.Vector3, size: number) {
+      const fade = pen.createLinearGradient(0, 0, 0, 256);
+      for (const [stop, key] of [[0, 'top'], [0.38, 'middle'], [0.5, 'haze'], [1, 'haze']] as const) fade.addColorStop(stop, `#${light(key).getHexString()}`);
+      pen.fillStyle = fade;
+      pen.fillRect(0, 0, 8, 256);
+      map.needsUpdate = true;
+      cloudColor.color.copy(light('cloud'));
+      sunColor.color.copy(light('sun'));
+      sun.position.copy(at);
+      sun.scale.setScalar(size);
+      sun.lookAt(0, 0, 0);
+    },
+  };
 }
 
 /** One side of a canopy or an awning, `n` of `sides`. */
@@ -192,7 +287,6 @@ function things(): THREE.Mesh[] {
       s.box(DARK_WOOD, [lx, 0.52, lz], [0.16, 1.04, 1.2], [0, yaw, 0]).box(DARK_WOOD, [lx, 0.44, lz], [0.16, 0.14, 3.3], [0, yaw, 0]);
     }
   });
-  for (const { x, z } of CASTLES) castle(on(x), x, z);
   // Shells, starfish and pebbles, down by the water.
   for (let i = 0; i < 70; i++) {
     const [x, z] = [(random() - 0.5) * 128, SHORE_Z - 3 - random() * 10];
@@ -353,7 +447,7 @@ export function createShadows(count: number) {
 }
 
 /** Somebody's nest, on a post in their color, with their name on it. */
-export function createNest(color: string, name: string) {
+export function createNest(color: string, name: string, size = 1) {
   const main = new THREE.Color(color);
   const s = new Sculpture();
   const random = dice(name.length * 97 + main.getHex());
@@ -368,7 +462,10 @@ export function createNest(color: string, name: string) {
   // Its flag's off to one side, out of the way of whoever's looking past it from the sea.
   s.tube(WHITE, [1.75, 2.1, 0], [0.07, 3.8, 0.07], { sides: 6 }).box(main, [2.6, 3.45, 0], [1.6, 1, 0.06]).ball(0xffd23c, [1.75, 4.05, 0], [0.14, 0.14, 0.14]);
   const root = new THREE.Group();
-  root.add(new THREE.Mesh(s.shape(), paint()));
+  const body = new THREE.Mesh(s.shape(), paint());
+  // A flock's is wider, on the same post.
+  body.scale.set(size, 1, size);
+  root.add(body);
   const label = createLabel(name, color);
   label.position.y = 5;
   root.add(label);
@@ -382,10 +479,21 @@ export function createNest(color: string, name: string) {
   };
 }
 
+/** How many snacks go in each ring of the pile, and how wide it is. A flock's nest holds more. */
+const PILES = {
+  own: [[7, 0.95], [6, 0.72], [4, 0.42]],
+  flock: [[11, 1.35], [10, 1.05], [8, 0.8], [6, 0.55], [4, 0.36]],
+} as const;
 /** Where each snack in a nest sits: in rings, and then in more on top, so a good haul is a heap. */
-export function pileSpot(i: number): { x: number; y: number; z: number; yaw: number } {
-  const layer = i < 7 ? 0 : i < 13 ? 1 : i < 17 ? 2 : 3 + Math.floor((i - 17) / 2);
-  const [start, many, r] = [[0, 7, 0.95], [7, 6, 0.72], [13, 4, 0.42]][layer] as [number, number, number] | undefined ?? [17 + (layer - 3) * 2, 2, 0.22];
+export function pileSpot(i: number, flock = false): { x: number; y: number; z: number; yaw: number } {
+  const rings = PILES[flock ? 'flock' : 'own'];
+  let [layer, start] = [0, 0];
+  for (; layer < rings.length && i >= start + rings[layer]![0]; layer++) start += rings[layer]![0];
+  let [many, r]: readonly [number, number] = rings[layer] ?? [2, 0.22];
+  if (layer >= rings.length) {
+    layer += Math.floor((i - start) / 2);
+    start = i - ((i - start) % 2);
+  }
   const a = ((i - start) / many) * Math.PI * 2 + layer * 0.6;
   return { x: Math.sin(a) * r, y: 0.72 + layer * 0.5, z: Math.cos(a) * r, yaw: a * 1.7 + i };
 }
@@ -394,17 +502,47 @@ export function createScenery() {
   const group = new THREE.Group();
   const water = sea();
   const heavens = sky();
-  group.add(sand(), water.group, ...things(), pier(), stand(), ...backdrop());
-  const light = new THREE.HemisphereLight(0xe8f6ff, 0xe6c98a, 1.9);
-  const sun = new THREE.DirectionalLight(0xfff2d6, 2.1);
-  sun.position.set(-60, 110, 50);
+  const castles = CASTLES.map(({ x, z }) => {
+    const s = new Sculpture();
+    castle(s, 0, 0);
+    const mesh = new THREE.Mesh(s.shape(), paint());
+    mesh.position.set(x, 0, z);
+    return mesh;
+  });
+  group.add(...sand(), water.group, ...things(), ...castles, pier(), stand(), ...backdrop());
+  const light = new THREE.HemisphereLight();
+  const sun = new THREE.DirectionalLight();
   group.add(light, sun);
+  const haze = new THREE.Color();
   return {
     group,
-    sky: heavens,
-    update(time: number, camera: THREE.Vector3) {
-      water.update(time);
-      heavens.position.set(camera.x, 0, camera.z);
+    sky: heavens.group,
+    /** What's far away fades into this. */
+    haze,
+    /** Changes the sky and the light: 0 is the morning and 1 is sunset. */
+    setDay(day: number) {
+      const from = day < 0.5 ? 0 : 1;
+      const [a, b, t] = [DAY[from]!, DAY[from + 1]!, day * 2 - from];
+      type Shade = { [K in keyof Daylight]: Daylight[K] extends number ? K : never }[keyof Daylight];
+      const mix = (key: Shade) => new THREE.Color(a[key]).lerp(new THREE.Color(b[key]), t);
+      const between = (key: 'sunAt' | 'beamAt') => new THREE.Vector3(...a[key]).lerp(new THREE.Vector3(...b[key]), t);
+      const amount = (key: 'glow' | 'bright' | 'sunSize') => a[key] + (b[key] - a[key]) * t;
+      heavens.paint(mix, between('sunAt'), amount('sunSize'));
+      haze.copy(mix('haze'));
+      light.color.copy(mix('above'));
+      light.groundColor.copy(mix('below'));
+      light.intensity = amount('glow');
+      sun.color.copy(mix('beam'));
+      sun.intensity = amount('bright');
+      sun.position.copy(between('beamAt'));
+      water.tint.copy(mix('sea'));
+    },
+    /** `sea` is seconds since the big wave's horn, or -1. */
+    update(time: number, camera: THREE.Vector3, sea: number, still: boolean) {
+      water.update(time, sea, still);
+      // Nothing left of these but a lump.
+      for (const mesh of castles) mesh.scale.y = 1 - 0.8 * clamp(sea - reaches(mesh.position.z), 0, 1);
+      heavens.group.position.set(camera.x, 0, camera.z);
     },
   };
 }

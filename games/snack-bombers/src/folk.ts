@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GRANNY, KID, PEOPLE, personAt, SIZES } from './beach.ts';
+import { GRANNY, isHere, KID, PEOPLE, personAt, SIZES } from './beach.ts';
 import type { Person } from './beach.ts';
 import { angleTo } from './physics.ts';
 import { createLabel, dice, paint, Sculpture } from './shapes.ts';
@@ -7,6 +7,7 @@ import type { TroubleView } from './shared.ts';
 import { SODA, WATERMELON } from './snacks.ts';
 import type { SnackKind } from './snacks.ts';
 import { CROSS_SECONDS } from './tuning.ts';
+import { waterline } from './wave.ts';
 
 /**
  * Everybody on the beach: cartoon people of all ages, in ordinary beach clothes. Each has a body of their own, and all the
@@ -92,6 +93,14 @@ function dress(person: Person, i: number): Look {
 }
 
 const UP = new THREE.Vector3(0, -1, 0);
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** A rubber ring, for a grown-up: white, and painted in stripes. */
+function ringShape(): THREE.BufferGeometry {
+  const s = new Sculpture();
+  for (let n = 0; n < 12; n++) s.bead(n % 2 ? WHITE : 0xff5a4a, [Math.sin((n / 12) * Math.PI * 2) * 0.74, 1.06, Math.cos((n / 12) * Math.PI * 2) * 0.74], [0.27, 0.2, 0.27]);
+  return s.shape();
+}
 
 export function createFolk(scene: THREE.Scene) {
   const material = paint();
@@ -109,8 +118,13 @@ export function createFolk(scene: THREE.Scene) {
   const tint = new THREE.Color();
   PEOPLE.forEach((_, i) => { for (let n = 0; n < 4; n++) limbs.setColorAt(i * 4 + n, tint.set(looks[i]!.skin)); });
   scene.add(limbs);
+  // A rubber ring for everyone the big wave gets. Nobody knows where they come from.
+  const floats = new THREE.InstancedMesh(ringShape(), new THREE.MeshLambertMaterial({ vertexColors: true }), PEOPLE.length);
+  floats.frustumCulled = false;
+  floats.count = 0;
+  scene.add(floats);
 
-  const state = PEOPLE.map((p, i) => ({ yaw: p.yaw, cross: 0, toward: 0, duck: 0, reach: 1, step: i, mess: -1 as SnackKind | -1, messy: 0, awake: 1 }));
+  const state = PEOPLE.map((p, i) => ({ yaw: p.yaw, cross: 0, toward: 0, duck: 0, reach: 1, step: i, mess: -1 as SnackKind | -1, messy: 0, awake: 1, dry: 0 }));
   const pose = new THREE.Object3D();
   const joint = new THREE.Matrix4();
   const way = new THREE.Vector3();
@@ -127,8 +141,17 @@ export function createFolk(scene: THREE.Scene) {
   };
 
   const head = new THREE.Vector3();
+  function shout(who: number, text: string) {
+    const already = shouts.findIndex((s) => s.who === who);
+    if (already >= 0) hush(already);
+    else if (shouts.length >= 5) hush(0);
+    const label = createLabel(text, '#12324a', '#ffffff');
+    scene.add(label);
+    shouts.push({ label, who, left: 2.2 });
+  }
 
   return {
+    shout,
     spots,
     /** Where somebody's body is, for what they're holding. */
     matrixOf: (who: number) => bodies[who]!.matrix,
@@ -143,28 +166,35 @@ export function createFolk(scene: THREE.Scene) {
       });
     },
     /** Somebody's just been robbed by whoever's at x, z, or had `mess` land on them. */
-    robbed(who: number, text: string, x: number, z: number, time: number, mess: SnackKind | -1 = -1) {
+    robbed(who: number, text: string, x: number, z: number, time: number, wave: number, mess: SnackKind | -1 = -1) {
       const p = state[who];
       if (!p) return;
-      const at = personAt(PEOPLE[who]!, time);
+      const at = personAt(PEOPLE[who]!, time, wave);
       p.cross = CROSS;
       p.messy = CROSS_SECONDS;
       p.mess = mess;
       p.toward = Math.atan2(x - at.x, z - at.z);
-      const already = shouts.findIndex((s) => s.who === who);
-      if (already >= 0) hush(already);
-      else if (shouts.length >= 5) hush(0);
-      const label = createLabel(text, '#12324a', '#ffffff');
-      scene.add(label);
-      shouts.push({ label, who, left: 2.2 });
+      shout(who, text);
     },
     /** `holding` says who has a snack in their hand, and `gulls` are where the gulls are, for ducking. */
-    update(dt: number, time: number, holding: ReadonlySet<number>, gulls: readonly { x: number; y: number; z: number }[], trouble: TroubleView, swinging: number, camera: THREE.Camera, now: number, still: boolean) {
+    update(dt: number, time: number, holding: ReadonlySet<number>, gulls: readonly { x: number; y: number; z: number }[], trouble: TroubleView, swinging: number, camera: THREE.Camera, now: number, still: boolean, wave: number, crowd: number) {
+      const line = wave < 0 ? -Infinity : waterline(time - wave);
+      let floating = 0;
       PEOPLE.forEach((person, i) => {
         const p = state[i]!;
-        const at = personAt(person, time);
+        const body = bodies[i]!;
+        body.visible = isHere(person, crowd);
+        if (!body.visible) {
+          for (let n = 0; n < 4; n++) limbs.setMatrixAt(i * 4 + n, NOWHERE);
+          spots[i] = { x: 0, z: 0, size: 0 };
+          return;
+        }
+        const at = personAt(person, time, wave);
         const size = SIZES[person.age];
-        const { stance } = person;
+        const swept = person.stance !== 'swim' && at.afloat > 0.3;
+        const stance = swept ? 'swim' : person.stance;
+        // The sea's gone out from under them.
+        p.dry += ((person.stance === 'swim' && line > at.z + 1 ? 1 : 0) - p.dry) * (1 - Math.exp(-dt * 5));
         const before = p.cross;
         p.cross = Math.max(0, p.cross - dt);
         const cross = p.cross > 0;
@@ -192,8 +222,8 @@ export function createFolk(scene: THREE.Scene) {
         const bench = (stance === 'sit' && person.z < -25) || stance === 'guard' ? 0.62 : 0.2;
         let y = hop + (at.walking ? Math.abs(Math.sin(p.step)) * 0.07 : 0);
         y -= seated * (0.72 * size - (flat > 0 ? 0 : bench));
-        if (stance === 'swim') y = -0.95 * size + Math.sin(time * 1.6 + i) * 0.12 + hop;
-        const body = bodies[i]!;
+        if (stance === 'swim') y = (-0.95 * size + Math.sin(time * 1.6 + i) * 0.12) * (1 - p.dry) + hop;
+        y += at.y;
         const breathe = 1 + Math.sin(time * 2 + i) * 0.012;
         body.position.set(at.x, y, at.z);
         // Soda spins them round, and granny's whole swing goes round with her.
@@ -202,11 +232,12 @@ export function createFolk(scene: THREE.Scene) {
         body.scale.set(size, size * breathe * (1 - p.duck * 0.12), size);
         if (flat > 0) {
           // On their back, with their feet toward the sea.
-          body.position.y = y * (1 - flat) + 0.34 * size * flat;
+          body.position.y = y * (1 - flat) + (0.34 * size + at.y) * flat;
           body.position.x -= Math.sin(p.yaw) * 0.9 * flat * -1;
           body.position.z += Math.cos(p.yaw) * 0.9 * flat;
         }
         body.updateMatrix();
+        if (swept) floats.setMatrixAt(floating++, body.matrix);
         spots[i] = { x: at.x, z: at.z, size: stance === 'swim' ? 0 : (0.62 + flat * 0.3) * size };
 
         for (let n = 0; n < 4; n++) {
@@ -215,8 +246,10 @@ export function createFolk(scene: THREE.Scene) {
           if (arm) {
             pose.position.set(side * SHOULDER.x, SHOULDER.y, 0);
             if (cross) way.set(side * (0.45 + Math.sin(since * 19 + n * 2) * 0.35), 1, 0.25);
+            else if (stance === 'kite') way.set(side * -0.3, 0.55 + Math.sin(time * 2.2 + n) * 0.12, 0.8);
+            else if (swept && side > 0) way.set(0.5, 1, 0.1 + Math.sin(time * 7 + i) * 0.4);
             else if (aiming) way.set(side * -0.35, 0.12, 0.9);
-            else if (stance === 'squirt') way.set(side * -0.3, -0.35, 0.8);
+            else if (stance === 'squirt' || (swept && i === KID)) way.set(side * -0.3, -0.35, 0.8);
             else if (lifting && side < 0) way.set(0.05, swinging > 0 ? -0.1 : 0.9, swinging > 0 ? 1 : 0.2);
             else if (stance === 'guard' && side < 0) way.set(-0.05, asleep > 0.5 ? -0.6 : -0.25, 0.9);
             else if (p.duck > 0.4) way.set(side * -0.25, 0.8, 0.35);
@@ -235,12 +268,15 @@ export function createFolk(scene: THREE.Scene) {
           }
           pose.quaternion.setFromUnitVectors(UP, way.normalize());
           const thick = arm ? 0.1 : 0.13;
-          pose.scale.set(thick, stance === 'swim' && !arm ? 0.01 : arm ? 0.72 : bench > 0.5 && seated > 0.5 ? 0.7 : 0.84, thick);
+          pose.scale.set(thick, stance === 'swim' && !arm && p.dry < 0.5 ? 0.01 : arm ? 0.72 : bench > 0.5 && seated > 0.5 ? 0.7 : 0.84, thick);
           pose.updateMatrix();
           limbs.setMatrixAt(i * 4 + n, joint.multiplyMatrices(body.matrix, pose.matrix));
         }
       });
       limbs.instanceMatrix.needsUpdate = true;
+      floats.count = floating;
+      floats.visible = floating > 0;
+      floats.instanceMatrix.needsUpdate = true;
 
       for (let i = shouts.length - 1; i >= 0; i--) {
         const s = shouts[i]!;
@@ -249,8 +285,8 @@ export function createFolk(scene: THREE.Scene) {
           hush(i);
           continue;
         }
-        const { x, z } = bodies[s.who]!.position;
-        const size = Math.min(2.4, Math.max(0.8, camera.position.distanceTo(s.label.position.set(x, 3.4 * SIZES[PEOPLE[s.who]!.age] + 0.5 + (still ? 0 : Math.sin(now / 60) * 0.05), z)) * 0.05)) * Math.min(1, (2.2 - s.left) * 8, s.left * 5);
+        const { x, y, z } = bodies[s.who]!.position;
+        const size = Math.min(2.4, Math.max(0.8, camera.position.distanceTo(s.label.position.set(x, Math.max(0, y) + 3.4 * SIZES[PEOPLE[s.who]!.age] + 0.5 + (still ? 0 : Math.sin(now / 60) * 0.05), z)) * 0.05)) * Math.min(1, (2.2 - s.left) * 8, s.left * 5);
         s.label.scale.set(size * (s.label.userData.wide as number), size, 1);
       }
     },

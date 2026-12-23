@@ -1,3 +1,4 @@
+import { clamp } from './math.ts';
 import { FRIES, HOT_DOG, ICE_CREAM, PIZZA, SODA, WATERMELON } from './snacks.ts';
 import type { SnackKind } from './snacks.ts';
 import { drained, reaches, SHORE_Z, surfaceAt, WASH_Z } from './wave.ts';
@@ -224,7 +225,7 @@ const between = (a: number, b: number, t: number) => a + (b - a) * t;
 export function personAt(person: Person, time: number, wave = -1): Standing {
   const sea = wave < 0 ? -1 : time - wave;
   const hit = reaches(person.z);
-  if (!person.sea || sea <= hit) return { ...onSand(person, time), y: person.stance === 'swim' ? surfaceAt(person.z, sea) : 0, afloat: person.stance === 'swim' ? 1 : 0 };
+  if (!person.sea || sea <= hit) return { ...onSand(person, time), y: person.stance === 'swim' ? surfaceAt(person.z, sea) * clamp((sea - hit) * 2.5, 0, 1) : 0, afloat: person.stance === 'swim' ? 1 : 0 };
   const from = onSand(person, wave + hit);
   const out = drained(sea);
   const z = between(from.z, person.sea.z, out);
@@ -280,7 +281,7 @@ export function fromString(line: readonly { x: number; y: number; z: number }[],
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1]!, line[i]!];
     const [dx, dy, dz] = [b.x - a.x, b.y - a.y, b.z - a.z];
-    const s = Math.min(1, Math.max(0, ((at.x - a.x) * dx + (at.y - a.y) * dy + (at.z - a.z) * dz) / (dx * dx + dy * dy + dz * dz)));
+    const s = clamp(((at.x - a.x) * dx + (at.y - a.y) * dy + (at.z - a.z) * dz) / (dx * dx + dy * dy + dz * dz), 0, 1);
     least = Math.min(least, Math.hypot(a.x + dx * s - at.x, a.y + dy * s - at.y, a.z + dz * s - at.z));
   }
   return least;

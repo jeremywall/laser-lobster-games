@@ -12,7 +12,7 @@ export const RUSH_SECONDS = 15;
 export const RUSH_TIMES = 2;
 /** The scores, between rounds and at the end. */
 export const BREAK_SECONDS = 9;
-export const OVER_SECONDS = 15;
+export const OVER_SECONDS = 20;
 
 // --- Flying ---
 /** You're always gliding forward at about this speed. */

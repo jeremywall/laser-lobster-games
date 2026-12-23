@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PEOPLE, personAt, headOf } from './beach.ts';
+import { headOf, isHere, PEOPLE, personAt } from './beach.ts';
 import { landing, splatOf } from './bombs.ts';
 import { clamp, topAt } from './physics.ts';
 import type { Body } from './physics.ts';
@@ -7,6 +7,7 @@ import { HOT_DOG, PIZZA } from './snacks.ts';
 import type { SnackKind } from './snacks.ts';
 import type { PatchView } from './shared.ts';
 import { PATCH_REACH } from './tuning.ts';
+import { reaches, WAVE_SECONDS } from './wave.ts';
 
 /** The rings that show where your snack would land, and the messes on the sand when they do. */
 
@@ -70,8 +71,10 @@ export function createMesses() {
       if (messes.length > MESSES) messes.shift();
     },
     /** `aim` is your own gull if it's carrying something, and `people` is who can be splatted. Says if the ring's on somebody. */
-    update(dt: number, patches: readonly PatchView[], aim: { body: Body; kind: SnackKind; time: number; crossed: (person: number) => boolean } | null, now: number, still: boolean): boolean {
+    update(dt: number, patches: readonly PatchView[], aim: { body: Body; kind: SnackKind; time: number; wave: number; crowd: number; crossed: (person: number) => boolean } | null, now: number, still: boolean, sea = -1): boolean {
       let n = 0;
+      // The big wave cleans up.
+      if (sea > 0 && sea < WAVE_SECONDS) for (let i = messes.length - 1; i >= 0; i--) if (messes[i]!.y < 1 && sea > reaches(messes[i]!.z)) messes.splice(i, 1);
       for (const [id, x, y, z, left] of patches.slice(0, MESSES)) put(blobs, n++, x, y + 0.075, z, PATCH_REACH * Math.min(1, left), SPLAT_COLORS[2]![0], id);
       messes.forEach((m, i) => {
         m.left -= dt;
@@ -87,9 +90,9 @@ export function createMesses() {
         const { touches, path } = landing(aim.body, aim.kind);
         const { people } = splatOf(aim.kind);
         const hits = (at: { x: number; y: number; z: number }) => PEOPLE.some((p, i) => {
-          if (aim.crossed(i) || at.y > headOf(p) + 1) return false;
-          const who = personAt(p, aim.time);
-          return Math.hypot(who.x - at.x, who.z - at.z) < people;
+          if (aim.crossed(i) || !isHere(p, aim.crowd)) return false;
+          const who = personAt(p, aim.time, aim.wave);
+          return at.y < who.y + headOf(p, who.afloat > 0.5) + 1 && Math.hypot(who.x - at.x, who.z - at.z) < people;
         });
         const through = aim.kind === HOT_DOG || aim.kind === PIZZA;
         onSomebody = (aim.kind === PIZZA ? path : touches).some(hits);
