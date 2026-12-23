@@ -349,11 +349,11 @@ export interface PersonModel {
    * how far into a slide's pose they are (see slide.ts), low and leaning back with one leg out in front.
    * `swing` is how far into its strike their mallet is (see swingAt in mallet.ts). `reload` is how
    * far they are into reloading their gun, 0 to 1, or null when they aren't, and `loaded` is whether
-   * there's anything in it.
+   * there's anything in it. `wheel` is how far they're turning a vehicle's steering wheel, -1 to 1, or null when they aren't driving.
    */
   pose(p: {
     gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
-    sprint?: number; slide?: number; swing?: number; sit?: boolean; reload?: number | null; loaded?: boolean;
+    sprint?: number; slide?: number; swing?: number; sit?: boolean; reload?: number | null; loaded?: boolean; wheel?: number | null;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: THREE.Vector3): THREE.Vector3;
@@ -545,7 +545,7 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, sit = false, reload = null, loaded = true }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, sit = false, reload = null, loaded = true, wheel = null }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -622,6 +622,8 @@ export function createPerson(color: string, look: number): PersonModel {
         group.position.y = -0.66;
         group.rotation.x = -0.08;
       }
+      // Driving a vehicle, both hands are on the steering wheel, so the gun's put away.
+      const away = !!emote || wheel !== null;
       if (emote) {
         // A dance emote: the whole body follows it, and the gun (and the arms holding it) is put away.
         legs.forEach(({ leg, knee, ankle }, i) => {
@@ -635,12 +637,17 @@ export function createPerson(color: string, look: number): PersonModel {
         head.rotation.set(0, emote.headTurn, emote.headTilt);
       }
       // Dancing swaps the gun-holding arms for the dancing ones; when not, those hang at rest, hidden.
-      aim.visible = !emote;
+      aim.visible = !away;
       danceArms.forEach(({ shoulder, elbow }, i) => {
         const side = i ? 1 : -1;
-        shoulder.visible = !!emote;
+        shoulder.visible = away;
         shoulder.rotation.set(-(emote?.armsUp[i] ?? 0), 0, side * (DANCE_ARM_REST + (emote?.armsOut[i] ?? 0)));
         elbow.rotation.x = -(emote?.elbows[i] ?? 0);
+        if (wheel !== null && !emote) {
+          // Out in front and in toward each other, one up and the other down as they steer.
+          shoulder.rotation.set(-0.95 + side * wheel * 0.22, 0, side * -0.12);
+          elbow.rotation.x = -0.5;
+        }
       });
       const shake = walking * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? emote.wobble : 0);
       for (const eye of eyes) eye(dt, shake);
@@ -682,7 +689,7 @@ export function createPerson(color: string, look: number): PersonModel {
         freeArm.scale.y = 0.26;
       }
       wasReloading = !!act;
-      gun.group.visible = !emote;
+      gun.group.visible = !away;
     },
     muzzle(target) {
       if (!held) return group.localToWorld(target.set(0, 1.4, 0.6));
@@ -1205,7 +1212,7 @@ export function createGnomeGeometry(): THREE.BufferGeometry {
 // --- The chicken rain ---
 
 /** Paints a shape one color on its corners, sized, turned and moved into place, ready to merge. */
-function painted(shape: THREE.BufferGeometry, color: number, at: Vec, size: Vec, turn: Vec = [0, 0, 0]): THREE.BufferGeometry {
+export function painted(shape: THREE.BufferGeometry, color: number, at: Vec, size: Vec, turn: Vec = [0, 0, 0]): THREE.BufferGeometry {
   const g = shape.clone();
   g.applyMatrix4(new THREE.Matrix4().compose(
     new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size),

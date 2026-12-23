@@ -55,7 +55,7 @@ import type { Shroom, Size } from './mushrooms.ts';
 import { LOOT_AMMO, LOOT_FROM, LOOT_POP, LOOT_TOSS, LOOT_WAIT, lootInside, lootToUse } from './loot.ts';
 import {
   BLAST_SHOVE, circlesOf, clearSpot, crashDamage, DRIVER_SHOVE, HONK_EVERY, leaveToUse, longOf, newVehicle, onGround, pushFrom, RAM_AGAIN, RAM_CREDIT, RAM_SPEED,
-  ramDamage, ramShove, ramUp, RUN_OVER, seatIn, stepDrive, STUCK_REACH, STUCK_SECONDS, TIP_BLAST, TIP_SECONDS, touching, VEHICLES, vehiclesToUse, vehiclesTouch,
+  ramDamage, ramShove, ramUp, RUN_OVER, SEATED, seatIn, stepDrive, STUCK_REACH, STUCK_SECONDS, TIP_BLAST, TIP_SECONDS, touching, VEHICLES, vehiclesToUse, vehiclesTouch,
 } from './vehicles.ts';
 import type { Vehicle } from './vehicles.ts';
 import { canUse, USE_KINDS, usableNear } from './use.ts';
@@ -106,8 +106,6 @@ const DROP_POP = 4;
 /** You hop up this fast as you get out of a vehicle, and this fast when it breaks down under you. */
 const HOP_OUT = 3;
 const HOP_BROKEN = 7;
-/** How tall whoever is sitting in one is to a shot. */
-const SEATED = 1.25;
 /** How fast a vehicle spins as the tsunami washes it along. */
 const WASH_SPIN = 1.6;
 

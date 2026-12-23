@@ -14,7 +14,7 @@ import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
 import { MALLET_SHOVE_UP, swingAt } from './mallet.ts';
 import { RELOAD_EARSHOT, RELOAD_SOUNDS, reloadPose } from './reload.ts';
-import { ammoChange, cuesFor, dancing, gravityChange } from './cues.ts';
+import { ammoChange, cuesFor, dancing, engineAt, gravityChange, honkAt } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
 import { DISGUISE_AGAIN, DISGUISE_LOOKS, DISGUISES, propOf } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
@@ -23,6 +23,8 @@ import { newGait, stepGait } from './gait.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
+import { CHASE, CHASE_FOV, CHASE_PITCH, CHASE_TURN, CHASE_WAIT } from './bodywork.ts';
+import { createGarage } from './garage.ts';
 import { bobAt, RIDE_BOARD, RIDE_SECONDS, rideAt, rideOf } from './ride.ts';
 import type { RideView } from './ride.ts';
 import { GAME_SECONDS, hitPerson, hitShape, shapesOfProp } from './match.ts';
@@ -39,6 +41,10 @@ import type { GhostModel, GunModel, LootBoxModel } from './models.ts';
 import { LOOT_OPEN_SECONDS, lootToUse } from './loot.ts';
 import { canUse, USE_KINDS, usableNear, UseClock, usePrompt } from './use.ts';
 import type { Device as PlayingWith, Usable } from './use.ts';
+import {
+  circlesOf, driveFrom, forwardOf, HONK_EVERY, leaveToUse, pushFrom, ramUp, RUN_OVER, SEATED, seatIn, VEHICLES, vehiclesIn, vehiclesToUse,
+} from './vehicles.ts';
+import type { Seen } from './vehicles.ts';
 import { angleTo, CAP_HIT, clamp, EYE, HEIGHT, isGrounded } from './physics.ts';
 import type { Cap } from './physics.ts';
 import { areUp, CAP_RADIUS, CAP_TOP, grownAt, MUSHROOM_LASTS, SIZE_SCALE, SIZE_SPEED, sizeOf } from './mushrooms.ts';
@@ -48,7 +54,7 @@ import { ANIMALS, ZOO_KINDS } from './zoo.ts';
 import { PIGEON_FLAP_LASTS, PIGEON_FLAP_WARN, PIGEON_HEIGHT, PIGEON_HP, PIGEON_RADIUS } from './pigeon.ts';
 import { CANNON_BLAST, CANNON_FLIGHT } from './pirates.ts';
 import { CHICKEN_MOST, EGG_BLAST, EGG_FUSE, EGG_MOST } from './chickens.ts';
-import { GhostSelf, Self } from './self.ts';
+import { DriveSelf, GhostSelf, Self } from './self.ts';
 import { SPRINT_MOVING, SPRINT_PACE } from './sprint.ts';
 import { SLIDE_EYE, SLIDE_HEIGHT } from './slide.ts';
 import { GHOST_EYE, giftToast, mayWatch, SLIME_AGAIN, SLIME_DRIP, SLIME_SPLAT, slimeCharge } from './ghost.ts';
@@ -189,7 +195,10 @@ const clock = (seconds: number) => {
  * how big they are from a magic mushroom (see mushrooms.ts), 1 for normal. `caught` is floating up
  * in a bubble (see bubble.ts), so shots hit that instead.
  */
-type Spot = { x: number; y: number; z: number; yaw: number; pitch: number; low?: boolean; scale?: number; caught?: boolean };
+type Spot = { x: number; y: number; z: number; yaw: number; pitch: number; low?: boolean; scale?: number; caught?: boolean; seated?: boolean };
+
+/** Where someone sits in the vehicle they're driving, how it's tipped, and how far they're turning the wheel. */
+type Seat = { x: number; y: number; z: number; pitch: number; roll: number; steer: number };
 
 /** What a shot at someone can hit, as the server has it: them, or the bubble they're in. */
 function targetOf(at: Spot, height: number, scale = 1): [readonly [number, number, number], number, number] {
@@ -200,6 +209,8 @@ function targetOf(at: Spot, height: number, scale = 1): [readonly [number, numbe
 /** One player's body, with their name and their parachute. */
 function createActor(player: Player, look: number, scene: THREE.Scene) {
   const root = new THREE.Group();
+  // Turned, then tipped, then rolled, as the vehicles are.
+  root.rotation.order = 'YXZ';
   const person = createPerson(player.color, look);
   const label = createLabel(player.name, player.color);
   label.position.y = 2.35;
@@ -271,7 +282,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
     root,
     person,
     /** Poses them for this frame. True when they're dancing and it's time to puff out a music note. */
-    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, ground: number, grooving = false, simple = false): boolean {
+    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, ground: number, grooving = false, simple = false, seat: Seat | null = null): boolean {
       const down = view.down > 0;
       const clockNow = performance.now() / 1000;
       const doing = view.alive ? view.dance ?? 0 : 0;
@@ -299,13 +310,19 @@ function createActor(player: Player, look: number, scene: THREE.Scene) {
       // Washed along by the tsunami they bob and sway; dumped, they tumble about.
       // In a bubble they roll gently about.
       const tumble = view.washed === 2 ? 0.7 : view.washed === 1 || view.caught ? 0.25 : 0;
+      root.rotation.x = 0;
       root.rotation.z = tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : view.caught ? 2.6 : 4)) + (down ? 0.13 * Math.sin(clockNow * 2.3) : 0);
+      if (seat) {
+        // In a vehicle they sit where its seat is, and lean and tip with it.
+        root.position.set(seat.x, seat.y, seat.z);
+        root.rotation.set(seat.pitch, at.yaw, seat.roll);
+      }
       stars.visible = down;
       stars.rotation.y = clockNow * 3.4;
       person.pose({
-        gait, pitch: down ? -0.75 + 0.12 * Math.sin(clockNow * 1.7) : at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || !!view.caught || (down ? at.y - ground >= 0.3 : at.y > 0.3 && view.vy !== 0), hurt, dance,
+        gait, pitch: down ? -0.75 + 0.12 * Math.sin(clockNow * 1.7) : at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: !seat && (view.gliding || !!view.caught || (down ? at.y - ground >= 0.3 : at.y > 0.3 && view.vy !== 0)), hurt, dance,
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, swing: swingAt(clockNow - swungAt),
-        sit: view.riding || (down && at.y - ground < 0.3), reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
+        wheel: seat ? seat.steer : null, sit: !!seat || view.riding || (down && at.y - ground < 0.3), reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
       const still = simple && view.riding;
       person.group.visible = true;
@@ -704,6 +721,16 @@ function createEffects(scene: THREE.Scene) {
         add(smoke, {
           x: x + ball() * 0.3, y: y + 0.08, z: z + ball() * 0.3, vx: ball() * 0.6, vy: 0.3 + Math.random() * 0.3, vz: ball() * 0.6,
           left: 0.45 + Math.random() * 0.2, size: 0.16, grow: 2.2, fall: 0, color: 0xc8b48c,
+        });
+      }
+    },
+    /** A gray wisp from a battered vehicle, or with more of them, the puff as it breaks down. */
+    smoke(x: number, y: number, z: number, count = 1) {
+      for (let i = 0; i < count; i++) {
+        const wide = count > 1 ? 1 : 0.15;
+        add(smoke, {
+          x: x + ball() * wide, y: y + Math.random() * wide, z: z + ball() * wide, vx: ball() * (0.3 + wide), vy: 1 + Math.random() * 1.6, vz: ball() * (0.3 + wide),
+          left: 0.8 + Math.random() * 0.7, size: 0.2 + wide * 0.45, grow: 2.2, fall: -0.4, color: [0x4a4a4e, 0x6d6d72, 0x8f8f95][i % 3]!,
         });
       }
     },
@@ -1793,6 +1820,9 @@ export const game: ClientGame<State, Action> = {
     // The disco storm's mirror ball, made the first time there's one.
     let discoBall: ReturnType<typeof createDiscoBall> | null = null;
 
+    /** The vehicles, made with the map, and where they all are this frame (see vehicles.ts). */
+    let garage: ReturnType<typeof createGarage> | null = null;
+    let vehicles: Seen[] = [];
     let arena: Arena | null = null;
     let world: World | null = null;
     let map: ReturnType<typeof createMap> | null = null;
@@ -1851,6 +1881,7 @@ export const game: ClientGame<State, Action> = {
       scene.environmentIntensity = 0.75;
       handScene.environmentIntensity = 0.9;
       map = createMap(mapCanvas, arena);
+      garage = createGarage(scene, arena);
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
       if (kind === 'forest') fireflies = createFireflies(scene, arena);
       pickupModels = arena.pickups.map((p) => {
@@ -1986,13 +2017,16 @@ export const game: ClientGame<State, Action> = {
       const node = el(`nr-bar is-${kind}`, bars);
       const fill = el('nr-bar-fill', node);
       const text = el('nr-bar-text', node);
-      el('', text, 'span').textContent = label;
+      const name = el('', text, 'span');
+      name.textContent = label;
       const value = el('', text, 'span');
-      return { node, fill, value };
+      return { node, fill, value, label: name };
     }
     const shieldBar = bar('shield', 'Shield');
     const armorBar = bar('armor', 'Armor');
     const hpBar = bar('hp', 'Health');
+    // While you're driving: how much your vehicle has left.
+    const vehicleBar = bar('vehicle', 'Go-kart');
     // The sprint bar, under Health (see sprint.ts).
     const sprintBar = el('nr-sprint', bars);
     const sprintFill = el('nr-sprint-fill', sprintBar);
@@ -2205,7 +2239,7 @@ export const game: ClientGame<State, Action> = {
     /** Whether you could dance right now: in the fight or on the end-of-round screen, on your feet. */
     function canDance(): boolean {
       const mine = latest?.players.find((p) => p.id === me);
-      return !!self && !!mine?.alive && !mine.gliding && mine.washed === 0 && !mine.caught && (latest?.phase === 'play' || latest?.phase === 'done');
+      return !!self && !!mine?.alive && !mine.gliding && mine.washed === 0 && !mine.caught && mine.driving < 0 && (latest?.phase === 'play' || latest?.phase === 'done');
     }
     /**
      * The dance we're doing, as far as we know: set the moment we pick one, so the camera and gun
@@ -2213,6 +2247,8 @@ export const game: ClientGame<State, Action> = {
      * whether the server has said we're dancing since.
      */
     let myDance = 0;
+    /** When we got into the vehicle we're driving, in page time (ms). */
+    let drivingSince = 0;
     let myDanceAt = 0;
     let myDanceSeen = false;
     function startDance(dance: number) {
@@ -2295,6 +2331,11 @@ export const game: ClientGame<State, Action> = {
     let leaping = 0;
     const rideEye = new THREE.Vector3();
     const leapOff = new THREE.Vector3();
+    /** The vehicle we're driving, moved by our own browser (see self.ts), or null. When we last looked about in it, and honked, in page time (ms). */
+    let driving: DriveSelf | null = null;
+    let drivingYaw = 0;
+    let lookedAt = -Infinity;
+    let honkedAt = -Infinity;
     let shown: Spot = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
     let slack = { x: 0, y: 0, z: 0 };
     const view = { yaw: 0, pitch: 0 };
@@ -2392,7 +2433,7 @@ export const game: ClientGame<State, Action> = {
       if (press === 'gift') return;
       if (press === 'reload') {
         // Next to something you can use, □ does that instead.
-        if (!(controls.pad && useThing)) tryReload();
+        if (!(controls.pad && useThing) && !driving) tryReload();
         return;
       }
       if (!latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return;
@@ -2403,6 +2444,15 @@ export const game: ClientGame<State, Action> = {
       if (!self) {
         // Out of the game: these watch someone else instead (but not while a ghost is on its way).
         if ((press === 'jump' || press === 'next') && mayWatch(!!ghostSelf, solo, latest.phase)) watchNext();
+        return;
+      }
+      if (driving) {
+        // Both hands on the wheel: Jump honks, and there's nothing to swap or shoot.
+        if (press === 'jump' && performance.now() - honkedAt > HONK_EVERY * 1000) {
+          honkedAt = performance.now();
+          sounds.honk(driving.kind, 1);
+          send({ press: 'jump' });
+        }
         return;
       }
       const dry = latest.players.find((p) => p.id === me)?.washed === 0;
@@ -2442,7 +2492,8 @@ export const game: ClientGame<State, Action> = {
       const mine = latest?.players.find((p) => p.id === me);
       if (!self || !arena || !mine || (latest?.phase !== 'play' && latest?.phase !== 'ready')) return;
       const now = performance.now();
-      if (!mine.disguise) showToast('🥸 No disguise yet! Look for a toy bush or crate in funny glasses');
+      if (driving) showToast('A bush can\'t drive! Get out first');
+      else if (!mine.disguise) showToast('🥸 No disguise yet! Look for a toy bush or crate in funny glasses');
       else if (hidingAs) showToast('You\'re hiding already! Move, jump or shoot to come out');
       else if (now < costumeReadyAt) showToast(`Your disguise is ready in ${Math.ceil((costumeReadyAt - now) / 1000)} s`);
       else if (Math.hypot(...controls.stick) > DANCE_STOP_MOVE || controls.firing) showToast('Stand still to hide!');
@@ -2500,7 +2551,7 @@ export const game: ClientGame<State, Action> = {
     }
     function choose(i: number) {
       const mine = latest?.players.find((p) => p.id === me);
-      if (!mine || !self || !hasWeapon(mine.owned, i) || i === weapon) return;
+      if (!mine || !self || driving || !hasWeapon(mine.owned, i) || i === weapon) return;
       if (!canHold(mine, i)) {
         showToast(`The ${SPECS[WEAPONS[i]!].name} is empty! Look for a red ammo box`);
         return;
@@ -2517,6 +2568,7 @@ export const game: ClientGame<State, Action> = {
       const turn = (controls.locked ? MOUSE_TURN : TOUCH_TURN) * zoomed;
       view.yaw -= dx * turn;
       view.pitch = clamp(view.pitch - dy * turn, -1.45, 1.45);
+      lookedAt = performance.now();
     }, () => easy);
 
     /** Whether we're knocked down, waiting for a teammate (see teams.ts). We can still look round. */
@@ -2560,7 +2612,7 @@ export const game: ClientGame<State, Action> = {
 
     /** Gently steers your aim onto someone near the crosshair, for touch screens, controllers and easy controls. */
     function helpAim(dt: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
-      if (!(easy || touch || controls.pad) || !self || !arena) return;
+      if (!(easy || touch || controls.pad) || !self || !arena || driving) return;
       const reach = easy ? 0.3 : 0.12;
       const eye = { x: shown.x, y: shown.y + eyeHeight(), z: shown.z };
       // In 3rd person the crosshair is the middle of the camera's view, so steer it from there.
@@ -2606,21 +2658,21 @@ export const game: ClientGame<State, Action> = {
      */
     let aim = { yaw: 0, pitch: 0 };
 
-    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false, crouch: false, use: false };
+    let sent = { move: [0, 0] as [number, number], yaw: 0, pitch: 0, fire: false, aiming: false, rise: 0, sprint: false, crouch: false, use: false, drive: [0, 0] as [number, number] };
     let sentAt = 0;
     let n = 0;
     const sentTimes = new Map<number, number>();
     /** How old the server's answers are, in milliseconds. */
     let lag = 80;
 
-    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false, crouch = false, use = false) {
+    function sendInput(move: [number, number], fire: boolean, aiming: boolean, now: number, rise = 0, sprint = false, crouch = false, use = false, drive: [number, number] = [0, 0]) {
       if (!self && !ghostSelf && !aboard()) return;
-      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || crouch !== sent.crouch || use !== sent.use || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
+      const changed = fire !== sent.fire || aiming !== sent.aiming || rise !== sent.rise || sprint !== sent.sprint || crouch !== sent.crouch || use !== sent.use || Math.hypot(drive[0] - sent.drive[0], drive[1] - sent.drive[1]) > 0.04 || Math.hypot(move[0] - sent.move[0], move[1] - sent.move[1]) > 0.04
         || Math.abs(angleTo(sent.yaw, aim.yaw)) > 0.004 || Math.abs(sent.pitch - aim.pitch) > 0.004;
       // The server lets go of anything it hasn't heard about for a moment, so keep saying it.
-      const busy = fire || crouch || use || rise !== 0 || move[0] !== 0 || move[1] !== 0;
+      const busy = fire || crouch || use || rise !== 0 || move[0] !== 0 || move[1] !== 0 || drive[0] !== 0 || drive[1] !== 0;
       if (now - sentAt < (changed ? SEND_EVERY_MS : busy ? REPEAT_MS : Infinity)) return;
-      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch, use };
+      sent = { move, yaw: aim.yaw, pitch: aim.pitch, fire, aiming, rise, sprint, crouch, use, drive };
       sentAt = now;
       sentTimes.set(++n, now);
       send({
@@ -2629,6 +2681,7 @@ export const game: ClientGame<State, Action> = {
         ...(sprint ? { sprint } : {}),
         ...(crouch ? { crouch } : {}),
         ...(use ? { use } : {}),
+        ...(driving ? { drive: [Math.round(drive[0] * 100) / 100, Math.round(drive[1] * 100) / 100] as [number, number] } : {}),
       });
     }
 
@@ -2731,7 +2784,7 @@ export const game: ClientGame<State, Action> = {
       let struck = false;
       for (const [, at] of others) {
         const scale = at.scale ?? 1;
-        const t = hitPerson(o, d, ...targetOf(at, (at.low ? SLIDE_HEIGHT : HEIGHT) * scale, scale));
+        const t = hitPerson(o, d, ...targetOf(at, (at.seated ? SEATED : at.low ? SLIDE_HEIGHT : HEIGHT) * scale, scale));
         if (t !== null && t < reach) {
           reach = t;
           struck = true;
@@ -2758,6 +2811,18 @@ export const game: ClientGame<State, Action> = {
         if (at.mode === 2) continue;
         const t = hitPerson(o, d, [at.x, at.y, at.z], GNOME_HEIGHT, GNOME_HIT_RADIUS);
         if (t !== null && t < reach) {
+          reach = t;
+          struck = true;
+        }
+      }
+      // Vehicles stop shots low down, but for our own team's. A hit on one counts, so it's marked.
+      for (const v of vehicles) {
+        const driver = v.driver ? latest?.players.find((p) => p.id === v.driver) : undefined;
+        const mine = latest?.players.find((p) => p.id === me);
+        if (driver && mine && areMates(driver, mine)) continue;
+        for (const c of circlesOf(v, v.kind)) {
+          const t = hitPerson(o, d, [c.x, v.y, c.z], VEHICLES[v.kind].body, VEHICLES[v.kind].radius);
+          if (t === null || t >= reach) continue;
           reach = t;
           struck = true;
         }
@@ -2811,6 +2876,22 @@ export const game: ClientGame<State, Action> = {
       const k = Math.max(0.05, Math.min(length, room - THIRD_GAP) / length);
       return { x: middle.x + dx * k, y: middle.y + dy * k, z: middle.z + dz * k };
     }
+    /** Where the camera sits behind the vehicle we're driving, in front of any wall. */
+    function chaseSpot(kind: DriveSelf['kind']) {
+      const { back, up } = CHASE[kind];
+      const middle = { x: shown.x, y: shown.y + 1, z: shown.z };
+      const [x, y, z] = viewPoint(middle, view.yaw, view.pitch, 0, up, -back);
+      const [dx, dy, dz] = [x - middle.x, y - middle.y, z - middle.z];
+      const length = Math.hypot(dx, dy, dz);
+      const room = arena ? rayHit(arena, middle.x, middle.y, middle.z, dx / length, dy / length, dz / length, length) : length;
+      // It pulls in at once, so it never sees through a wall, and eases back out.
+      chased = chased <= 0 ? Math.min(length, room - THIRD_GAP) : pullOut(chased, room, length, frameTime);
+      const k = Math.max(0.15, chased / length);
+      return { x: middle.x + dx * k, y: middle.y + dy * k, z: middle.z + dz * k };
+    }
+    /** How far out it is now, or 0 while we aren't driving; and how long this frame is, in seconds. */
+    let chased = 0;
+    let frameTime = 0;
     /** Where the camera behind us sits, hiding or not. */
     const cameraSpot = (yaw: number, pitch: number) => (hidingAs ? hidingSpot(hidingAs, yaw, pitch) : shoulderSpot(yaw, pitch));
 
@@ -2836,7 +2917,7 @@ export const game: ClientGame<State, Action> = {
       const spec = SPECS[id];
       const rounds = roundsNow(now);
       const ready = !rounds || (rounds[0] > 0 && reloadNow(now) === null);
-      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play' && !myDance && !inBubble && ready;
+      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play' && !myDance && !inBubble && !driving && ready;
       if (!firing) {
         nextShot = Math.max(nextShot, now);
         return;
@@ -3045,7 +3126,7 @@ export const game: ClientGame<State, Action> = {
       for (const newest of state.players) {
         const p = asSeen(newest);
         if (p.hidden || moment.b.players.find((q) => q.id === p.id)?.hidden) continue;
-        if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding, scale: SIZE_SCALE[sizeOf(p.size)], caught: !!p.caught });
+        if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding, seated: p.driving >= 0, scale: SIZE_SCALE[sizeOf(p.size)], caught: !!p.caught });
       }
       // Everyone knocked down, sitting where they fell. Nothing can hit them, so they aren't in `others`. And everyone we can hit: not our own team.
       const downed = new Map(state.players.filter((p) => p.down > 0 && p.id !== me).map((p) => [p.id, friendAt(p.id, moment, p)]));
@@ -3060,6 +3141,15 @@ export const game: ClientGame<State, Action> = {
       props = moment.b.props.filter((p) => p[0] !== lastProp).map(propOf);
       if (hidingAs) props.push(hidingAs);
       world.setProps(props);
+
+      // Every vehicle, gliding between updates too. Ours is put where we've driven it to, further down.
+      const was = new Map(vehiclesIn(arena, moment.a).map((v) => [v.id, v]));
+      vehicles = vehiclesIn(arena, moment.b).map((b) => {
+        const a = was.get(b.id) ?? b;
+        const t = Math.hypot(b.x - a.x, b.z - a.z) < 3 ? moment.t : Math.min(1, moment.t);
+        return { ...b, x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), z: mix(a.z, b.z, t), yaw: mixAngle(a.yaw, b.yaw, Math.min(1, t)) };
+      });
+      const parked = vehicles.filter((v) => v.id !== driving?.id);
 
       // And every alien, gliding between updates the same way.
       const aliens = new Map<number, Spot>();
@@ -3168,41 +3258,67 @@ export const game: ClientGame<State, Action> = {
       }
 
       const steering = !!self || floating() || aboard() || isDown();
-      if (steering && easy) view.yaw -= controls.stick[0] * EASY_TURN * dt;
+      if (steering && easy && !driving) view.yaw -= controls.stick[0] * EASY_TURN * dt;
       if (steering) {
         const [lookX, lookY] = controls.look;
         const zoomed = camera.fov / baseFov;
         view.yaw -= lookX * PAD_TURN * zoomed * dt;
         view.pitch = clamp(view.pitch - lookY * PAD_TILT * zoomed * dt, -1.45, 1.45);
+        if (lookX !== 0 || lookY !== 0) lookedAt = now;
+      }
+      if (driving) {
+        // The view turns with what we're driving, and swings back round behind it once we've stopped looking about.
+        view.yaw += angleTo(drivingYaw, driving.body.yaw);
+        drivingYaw = driving.body.yaw;
+        if (now - lookedAt > CHASE_WAIT * 1000) {
+          const back = 1 - Math.exp(-CHASE_TURN * dt);
+          view.yaw += angleTo(view.yaw, driving.body.yaw) * back;
+          view.pitch += (CHASE_PITCH - view.pitch) * back;
+        }
       }
       const settle = kicked * (1 - Math.exp(-5 * dt));
       view.pitch -= settle;
       kicked -= settle;
       helpAim(dt, foes, aliens, gnomeSpots);
       // Hiding, a stick that's nearly still doesn't creep us along: anything more has ended it already.
-      const move: [number, number] = inBubble || hidingAs ? [0, 0] : wantedMove();
+      const move: [number, number] = inBubble || hidingAs || driving ? [0, 0] : wantedMove();
+      const drive = driving && (state.phase !== 'pick') ? driveFrom(controls.stick, controls.gas, controls.brake) : [0, 0] as [number, number];
       // Moving stops a dance: the server stops it when it hears we're moving.
       if (myDance && Math.hypot(move[0], move[1]) > DANCE_STOP_MOVE) myDance = 0;
-      const firing = controls.firing && !!self && state.phase === 'play' && !myDance && !inBubble;
-      aiming = controls.aiming && !!self && (state.phase === 'play' || state.phase === 'ready');
+      const firing = controls.firing && !!self && state.phase === 'play' && !myDance && !inBubble && !driving;
+      aiming = controls.aiming && !!self && !driving && (state.phase === 'play' || state.phase === 'ready');
       const rise = floating() ? ghostRise(now) : 0;
       // A controller's sprint stays on until we stop moving, fire, aim or the bar runs out.
       if (!self || Math.hypot(move[0], move[1]) < SPRINT_MOVING || firing || aiming || self.sprint.spent) padSprint = false;
-      const wantSprint = !!self && (controls.sprinting || padSprint);
+      const wantSprint = !!self && !driving && (controls.sprinting || padSprint);
       // A press of crouch (C, R3, ○ or the Slide button) slides while sprinting, and another cancels it (see slide.ts).
-      const crouchRaw = !!self && (controls.crouching || touchSlide);
+      const crouchRaw = !!self && !driving && (controls.crouching || touchSlide);
       if (crouchRaw && !crouchWas) crouchUntil = now + CROUCH_TAP_MS;
       crouchWas = crouchRaw;
       const crouch = crouchRaw || now < crouchUntil;
       // Holding Use anywhere is fine: the server decides whether there's anything to use.
-      sendInput(move, firing, aiming, now, rise, wantSprint, crouch, !!self && (controls.using || touchUse));
+      sendInput(move, firing, aiming, now, rise, wantSprint, crouch, !!self && (controls.using || touchUse), drive);
       const sprintBlocked = aiming || firing || myDance !== 0 || mine.washed !== 0;
       const slideBlocked = aiming || myDance !== 0 || mine.washed !== 0 || (state.phase !== 'play' && state.phase !== 'ready');
       const wasSpent = self?.sprint.spent ?? false;
       const wasSliding = slidingNow;
       let walk: [number, number] = [move[0], move[1]];
       // Catch up in small steps, so a slow device still hits the same walls.
-      if (self && bubbled && inBubble) {
+      if (self && driving) {
+        const ours = vehicles.find((v) => v.id === driving!.id);
+        for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
+          // Washed along, or lying on its side, it goes where the server has it.
+          if (ours && ours.mode !== 0) driving.hold(ours, now);
+          else {
+            const { pad } = driving.step(...drive, Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), capsNow(now), parked);
+            if (pad >= 0) squashPad(pad);
+            if (pad !== -1) sounds.play(pad >= 0 ? 'boing' : 'capBoing');
+          }
+          self.sprintStep(false, true, [0, 0], view.yaw, Math.min(0.05, left));
+        }
+        self.float(seatIn(driving.body, driving.kind), now);
+        sprintingNow = false;
+      } else if (self && bubbled && inBubble) {
         // Up we float, just as the server has it. Where it caught us may be a step from where we'd got to.
         const up = { x: mine.x, y: bubbled[1] + floatAt(bubbledFor), z: mine.z };
         if (!wasInBubble) {
@@ -3228,8 +3344,14 @@ export const game: ClientGame<State, Action> = {
           const quick = SIZE_SPEED[sizeOf(mine.size)];
           walk = [walk[0] * quick, walk[1] * quick];
           // Your own bounce boings straight away, not when the server hears about it.
+          const wash = washNow(now, mine);
+          const ground = arena;
           const pad = self.step(
-            mine.washed === 0 ? walk : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), washNow(now, mine), capsNow(now),
+            mine.washed === 0 ? walk : [0, 0], Math.min(0.05, left), now, state.phase === 'play', gravityNow(now), (body) => {
+              wash?.(body);
+              // We walk round vehicles, and they push us out of the way, as the server has it.
+              for (const v of vehicles) pushFrom(ground, body, v, v.kind, Math.min(0.05, left));
+            }, capsNow(now),
           );
           if (pad >= CAP_HIT) {
             shroomRing?.squash(pad - CAP_HIT);
@@ -3262,6 +3384,15 @@ export const game: ClientGame<State, Action> = {
       const onboard = aboard();
       const base = self ? self.body : ghostSelf ? ghostSelf.body : friendAt(me, moment, mine);
       shown = { x: base.x + slack.x, y: Math.max(0, base.y + slack.y), z: base.z + slack.z, yaw: view.yaw, pitch: view.pitch };
+      // The one we're driving, where we've driven it to, for everything that draws or hears it.
+      if (driving) {
+        const { body, id } = driving;
+        const mineNow = { ...body, x: body.x + slack.x, y: body.y + slack.y, z: body.z + slack.z, steer: drive[0] };
+        vehicles = vehicles.map((v) => (v.id === id ? { ...v, ...mineNow } : v));
+        wantGas = drive[1];
+      }
+      garage?.show(vehicles, watchingSpot ?? shown, dt, time, !driving && (state.phase === 'ready' || state.phase === 'play'));
+      hearVehicles(now, dt);
       const since = rideNow(now, state.ride);
       // The giant pigeon, with everyone still on it going up and down as it beats its wings.
       const bobbing = state.ride ? bobAt(since) : 0;
@@ -3285,7 +3416,7 @@ export const game: ClientGame<State, Action> = {
       for (const [id, actor] of actors) {
         const found = state.players.find((player) => player.id === id);
         const p = found && asSeen(found);
-        const at = id === me ? (p?.down ? { ...shown, yaw: p.yaw } : shown) : others.get(id) ?? downed.get(id);
+        const at = id === me ? (p?.down ? { ...shown, yaw: p.yaw } : driving ? { ...shown, yaw: driving.body.yaw, pitch: 0 } : shown) : others.get(id) ?? downed.get(id);
         // Each step of a reload clicks and clunks, quieter for someone else's and only close by.
         if (p?.alive && at) {
           const w = id === me && self ? weapon : p.weapon;
@@ -3294,18 +3425,20 @@ export const game: ClientGame<State, Action> = {
         }
         // Your own body only shows from behind, and not once the camera's backed right up to you.
         // A teammate in disguise is only the thing they've turned into, with their name over it.
-        if (!p || !(p.alive || p.down) || !at || (id !== me && p.as) || (id === me && self && (hidingAs || !behind || pulled < THIRD_INSIDE))) {
+        if (!p || !(p.alive || p.down) || !at || (id !== me && p.as) || (id === me && self && !driving && (hidingAs || !behind || pulled < THIRD_INSIDE))) {
           actor.hide();
           continue;
         }
         // Your body holds the weapon you've picked, before the server hears about it, and has no name over it.
         const mineNow = id === me && self;
+        const ride = p.driving >= 0 ? vehicles.find((v) => v.id === p.driving) : undefined;
+        const seated = ride && garage?.seat(ride.id, ride.kind);
         // Your own dance shows the moment you pick it.
         const note = actor.show(
           at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow, sliding: slidingNow } : p, dt,
           // Teammates have names that show through walls instead (see mates.ts).
           id !== me && !areMates(p, mine) && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE, arena ? floorAt(arena, at.x, at.z, at.y + 0.5, true) : 0,
-          state.phase === 'play' && dancing(state, at), !has(rung, 'finish'),
+          state.phase === 'play' && dancing(state, at), !has(rung, 'finish'), ride && seated ? { ...seated, steer: ride.steer } : null,
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
         actor.glowAtNight(personGlow(dark, Math.hypot(at.x - eye.x, at.z - eye.z)));
@@ -3377,7 +3510,7 @@ export const game: ClientGame<State, Action> = {
 
       // Loot boxes: rattling to themselves, shaking harder as someone opens one, and gone once they're open.
       useThing = self && (state.phase === 'play' || state.phase === 'ready') && canUse({ ...mine, gliding: self.gliding, firing: false, dance: myDance })
-        ? usableNear(self.body, lootToUse(arena, state.lootOpened)) : null;
+        ? usableNear(self.body, driving ? [leaveToUse({ ...self.body, id: driving.id })] : [...lootToUse(arena, state.lootOpened), ...vehiclesToUse(vehicles)]) : null;
       let humming = Infinity;
       const opening = new Map<number, number>();
       for (const p of state.players) {
@@ -3529,6 +3662,7 @@ export const game: ClientGame<State, Action> = {
         matesOf(state.players, me).filter((p) => (p.alive && !p.riding) || p.down).map((p) => ({
           ...(others.get(p.id) ?? downed.get(p.id) ?? p), color: teamLook(state.teams!.mode, p.team).color, down: p.down > 0,
         })),
+        vehicles.filter((v) => !v.driver),
       );
 
       // The flamethrower roar: loudest when it's yours.
@@ -3555,7 +3689,7 @@ export const game: ClientGame<State, Action> = {
       });
       drawIncoming(state, now);
 
-      const hands = !!self && !zoomedIn && !behind && leaping <= 0;
+      const hands = !!self && !driving && !zoomedIn && !behind && leaping <= 0;
       if (pipeline) pipeline.render(hands);
       else {
         renderer.render(scene, camera);
@@ -3598,6 +3732,33 @@ export const game: ClientGame<State, Action> = {
       sounds.ride(aboard() ? 0 : Math.hypot(at.x - shown.x, at.y - shown.y, at.z - shown.z), since);
     }
 
+    /** Smoke, dust and noise from every vehicle: the loudest engine near you, squealing tires, and a trail of smoke from a battered one. */
+    function hearVehicles(now: number, dt: number) {
+      let loudest: ReturnType<typeof engineAt> & { kind: Seen['kind']; skid: number } | null = null;
+      const near = watchingSpot ?? shown;
+      const going = latest?.phase === 'play' || latest?.phase === 'ready';
+      for (const v of vehicles) {
+        const rig = garage?.rig(v.id);
+        const far = Math.hypot(v.x - near.x, v.z - near.z);
+        if (far > 80 || !rig) continue;
+        const { hp, radius, top } = VEHICLES[v.kind];
+        const speed = Math.abs(forwardOf(v));
+        const back = { x: v.x - Math.sin(v.yaw) * radius * 1.4, z: v.z - Math.cos(v.yaw) * radius * 1.4 };
+        if (rig.grounded && speed > 4 && Math.random() < dt * (rig.skid > 0 ? 26 : 5)) effects.dust(back.x, v.y, back.z);
+        // Under half its health it trails smoke, thicker the worse it is.
+        if (v.hp < hp / 2 && Math.random() < dt * 14 * (1 - v.hp / (hp / 2))) effects.smoke(v.x + Math.sin(v.yaw) * radius * 0.6, v.y + 0.8, v.z + Math.cos(v.yaw) * radius * 0.6);
+        if (!v.driver || !going) continue;
+        const ours = v.id === driving?.id;
+        const engine = engineAt(v.kind, Math.max(speed / top, ours ? Math.abs(wantGas) * 0.25 : 0), far, ours);
+        if (ours || !loudest || (engine.volume > loudest.volume && !driving)) loudest = { ...engine, kind: v.kind, skid: rig.skid };
+        if (ours) break;
+      }
+      sounds.engine(loudest);
+      void now;
+    }
+    /** How hard we're on the gas, for the engine. */
+    let wantGas = 0;
+
     let watchingSpot: Spot | null = null;
     let zoomedIn = false;
     /** Whether the camera is behind you in 3rd person just now, and how far out from your eyes it is. */
@@ -3616,8 +3777,8 @@ export const game: ClientGame<State, Action> = {
     /** How far in and up the gun is for a reload, 0 to 1. */
     let busy = 0;
 
-    /** Whether we were hiding on the last frame; and for the glide in or out, where the camera was, how far off that is, and how much is left. */
-    let wasHiding = false;
+    /** Whether we were hiding or driving on the last frame; and for the glide in or out, where the camera was, how far off that is, and how much is left. */
+    let wasBehind = '';
     let hideLeft = 0;
     const cameraWas = new THREE.Vector3();
     const hideOff = new THREE.Vector3();
@@ -3738,9 +3899,11 @@ export const game: ClientGame<State, Action> = {
       }
       cameraWas.copy(camera.position);
       placeCamera(state, mine, others, dt, now);
-      // Into a disguise or out of it, the camera glides from where it was.
-      if (!!hidingAs !== wasHiding) {
-        wasHiding = !!hidingAs;
+      // Into a disguise or a vehicle, or out of one, the camera glides from where it was.
+      const outBehind = hidingAs ? 'hiding' : driving ? 'driving' : '';
+      if (!driving) chased = 0;
+      if (outBehind !== wasBehind) {
+        wasBehind = outBehind;
         hideOff.subVectors(cameraWas, camera.position);
         hideLeft = 1;
       }
@@ -3758,15 +3921,16 @@ export const game: ClientGame<State, Action> = {
 
     function placeCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
       const downNow = mine.down > 0;
-      zoomedIn = !!self && !hidingAs && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play' && reloadNow(now) === null;
+      zoomedIn = !!self && !hidingAs && !driving && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play' && reloadNow(now) === null;
       // In 3rd person, the sniper's scope still looks out of your own eyes.
       // Dancing, the camera swings round behind you so you can see yourself, and back when you stop.
-      behind = (pov === 'third' || (!!self && (myDance > 0 || !!hidingAs)) || downNow) && (!!self || floating() || downNow) && !zoomedIn;
+      behind = (pov === 'third' || (!!self && (myDance > 0 || !!hidingAs || !!driving)) || downNow) && (!!self || floating() || downNow) && !zoomedIn;
       // Aiming (L2), or holding the right mouse button or Z, in 3rd person moves the camera in over your shoulder.
       const tight = behind && !!self && !hidingAs && (aiming || controls.zooming);
       shoulderZoom += ((tight ? 1 : 0) - shoulderZoom) * (1 - Math.exp(-12 * dt));
       shoulderSide += (shoulderWant - shoulderSide) * (1 - Math.exp(-10 * dt));
-      const fov = zoomedIn ? ZOOM_FOV : aiming || tight ? baseFov * AIM_FOV : sprintingNow || slidingNow ? baseFov + SPRINT_FOV : baseFov;
+      const rush = driving ? Math.min(1, Math.abs(forwardOf(driving.body)) / VEHICLES[driving.kind].top) : 0;
+      const fov = driving ? baseFov + CHASE_FOV * rush * rush : zoomedIn ? ZOOM_FOV : aiming || tight ? baseFov * AIM_FOV : sprintingNow || slidingNow ? baseFov + SPRINT_FOV : baseFov;
       if (Math.abs(camera.fov - fov) > 0.01) {
         camera.fov += (fov - camera.fov) * (1 - Math.exp(-18 * dt));
         camera.updateProjectionMatrix();
@@ -3778,6 +3942,15 @@ export const game: ClientGame<State, Action> = {
         // Sliding, it tilts a touch.
         const roll = (mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0)
           + (inBubble ? 0.07 * Math.sin(now / 1000 * 2.6) : 0) + lowered * SLIDE_ROLL;
+        if (driving) {
+          // Driving, it sits behind the vehicle, in 1st person too.
+          frameTime = dt;
+          const { x, y, z } = chaseSpot(driving.kind);
+          camera.position.set(x, y, z);
+          camera.rotation.set(view.pitch, view.yaw + Math.PI, roll);
+          pulled = 3;
+          return;
+        }
         if (hidingAs) {
           // Hiding, it sits further out, so you can see what you are. In 1st person too.
           const { x, y, z } = hidingSpot(hidingAs, view.yaw, view.pitch);
@@ -3920,7 +4093,7 @@ export const game: ClientGame<State, Action> = {
       setText(leapText, 'Jump!');
       jumpButton.classList.toggle('is-leap', jumpable);
       mapCanvas.classList.toggle('is-ride', riding);
-      cross.hidden = !(alive || ghosting) || !playing;
+      cross.hidden = !(alive || ghosting) || !playing || !!driving;
       cross.classList.toggle('is-wide', WEAPONS[weapon] === 'mallet' || WEAPONS[weapon] === 'shotgun' || WEAPONS[weapon] === 'flame');
       cross.classList.toggle('is-scope', sniper && zoomedIn);
       scope.hidden = !(sniper && zoomedIn);
@@ -3949,7 +4122,8 @@ export const game: ClientGame<State, Action> = {
       const device: PlayingWith = controls.pad ? 'pad' : touch ? 'touch' : 'keys';
       const prompt = useThing && usePrompt(useThing.kind, device);
       const share = useClock.at(now);
-      useSign.hidden = !prompt || !!wheelUntil;
+      // In a vehicle it only says how to get out for a while, or when you've stopped. The button's always there.
+      useSign.hidden = !prompt || !!wheelUntil || (!!driving && now - drivingSince > 5000 && Math.hypot(driving.body.vx, driving.body.vz) > 2 && share === null);
       useButton.hidden = !prompt;
       if (prompt) {
         setText(useRing, prompt.icon);
@@ -3965,13 +4139,13 @@ export const game: ClientGame<State, Action> = {
       giftButton.hidden = downButton.hidden = !ghosting;
       giftButton.classList.toggle('is-waiting', ghosting && now < giftReadyAt);
       // A floating ghost has nothing to fire: it slimes people by flying into them.
-      fireButton.hidden = ghosting || riding || mine.down > 0;
+      fireButton.hidden = ghosting || riding || mine.down > 0 || !!driving;
       jumpButton.hidden = mine.down > 0;
       danceButton.hidden = !canDance();
-      setText(jumpButton, ghosting ? 'Up' : riding ? 'Jump!' : 'Jump');
+      setText(jumpButton, ghosting ? 'Up' : riding ? 'Jump!' : driving ? '📣 Honk' : 'Jump');
       // Slide shows while you sprint, and stays while you're holding it.
       slideButton.hidden = !self || !(sprintingNow || slidingNow || touchSlide);
-      swapButton.hidden = !!ghostSelf || riding || mine.down > 0;
+      swapButton.hidden = !!ghostSelf || riding || mine.down > 0 || !!driving;
       // Slime covers the screen and blurs the view for a moment, then drips off.
       const slimy = clamp((slimeUntil - now) / (SLIME_SPLAT * 1000), 0, 1);
       const covered = slimy > 0 ? Math.min(1, slimy * 2.5).toFixed(2) : '0';
@@ -3989,14 +4163,22 @@ export const game: ClientGame<State, Action> = {
       fill(shieldBar, mine.shield, MAX_SHIELD);
       fill(armorBar, mine.armor, MAX_ARMOR);
       hpBar.node.classList.toggle('is-low', mine.hp <= 30);
+      const ours = driving && vehicles.find((v) => v.id === driving!.id);
+      vehicleBar.node.hidden = !ours;
+      if (ours) {
+        const { name, icon, hp } = VEHICLES[ours.kind];
+        setText(vehicleBar.label, `${icon} ${name}`);
+        fill(vehicleBar, ours.hp, hp);
+        vehicleBar.node.classList.toggle('is-low', ours.hp < hp * 0.3);
+      }
       const stamina = self ? self.sprint.bar : mine.sprint;
       const width = `${(100 * stamina).toFixed(1)}%`;
       if (sprintFill.style.width !== width) sprintFill.style.width = width;
       sprintBar.classList.toggle('is-shown', stamina < 0.999 || sprintingNow);
       sprintBar.classList.toggle('is-empty', stamina <= 0.005);
 
-      slotList.hidden = !alive;
-      const rounds = alive ? roundsNow(now) : null;
+      slotList.hidden = !alive || !!driving;
+      const rounds = alive && !driving ? roundsNow(now) : null;
       showAmmo(rounds, now, state.phase === 'play');
       slots.forEach((node, i) => {
         node.classList.toggle('is-owned', hasWeapon(mine.owned, i));
@@ -4012,7 +4194,7 @@ export const game: ClientGame<State, Action> = {
       // The disguise you carry: which it is, how to use it, and how long until you can again.
       const costume = alive && mine.disguise ? DISGUISES[mine.disguise[0]] : undefined;
       costumeSlot.hidden = !costume;
-      hideButton.hidden = !costume || !playing || !!hidingAs || self!.gliding;
+      hideButton.hidden = !costume || !playing || !!hidingAs || !!driving || self!.gliding;
       if (costume) {
         const { icon, name } = DISGUISE_LOOKS[costume];
         const wait = hidingAs ? 0 : Math.ceil(Math.max(0, costumeReadyAt - now) / 1000);
@@ -4078,6 +4260,11 @@ export const game: ClientGame<State, Action> = {
         if (touch) return 'Left thumb floats, Up and Down rise and sink. Fly into players to slime them. 🎁 drops a gift.';
         return 'WASD floats, Space up, C or Shift down. Fly into players to slime them. G drops a gift.';
       }
+      if (driving && performance.now() - drivingSince < 9000) {
+        if (controls.pad) return 'Left stick steers and goes. R2 is gas, L2 brakes and backs up. ✕ honks, right stick looks round, hold □ to get out.';
+        if (touch) return 'Left thumb drives: push the way you want to go. Hold Get out to hop out.';
+        return `${easy ? 'Up goes, down brakes and backs up, left and right steer' : 'W goes, S brakes and backs up, A and D steer'}. Space honks, hold G to get out.`;
+      }
       if (state.phase !== 'play' || !self) return '';
       if (state.clock <= GAME_SECONDS - 15) return '';
       return hasGun(state.players.find((p) => p.id === me)?.owned ?? 0) ? (state.limited ? 'Grab guns, ammo and gear! Stay inside the zone.' : 'Grab weapons and gear! Stay inside the zone.')
@@ -4142,7 +4329,7 @@ export const game: ClientGame<State, Action> = {
         line.append('🥚 An egg got ');
       } else {
         el('', line, 'b').textContent = nameOf(by);
-        line.append(` ${ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
+        line.append(` ${weaponIndex === RUN_OVER ? '🏎️' : ICONS[WEAPONS[weaponIndex] ?? 'smg']} `);
       }
       el('', line, 'i').textContent = nameOf(on);
       if (down) line.append(' 💫');
@@ -4277,6 +4464,34 @@ export const game: ClientGame<State, Action> = {
             // Bonked in a bubble, only that pops.
             if (on === me && !was?.caught) self?.pop(MALLET_SHOVE_UP);
           }
+          // Vehicles: people launched off the front of them, crunches, breakdowns and horns.
+          for (const [by, on, , speed] of state.rams) {
+            const p = state.players.find((q) => q.id === on);
+            if (p) {
+              effects.sparks(p.x, p.y + 0.6, p.z, 0xffe14d, 12, 6);
+              effects.dust(p.x, p.y, p.z);
+            }
+            if (on === me) {
+              self?.pop(ramUp(speed));
+              showToast(`🏎️ Boing! ${nameOf(by)} ran into you!`);
+            } else if (by === me) showToast(`🏎️ Boing! You sent ${nameOf(on)} flying!`);
+          }
+          for (const [id] of state.crashes) {
+            const v = vehicles.find((o) => o.id === id);
+            garage?.rig(id)?.shake();
+            if (v) effects.sparks(v.x + Math.sin(v.yaw) * 1.2, v.y + 0.5, v.z + Math.cos(v.yaw) * 1.2, 0xffd9a0, 10, 6);
+          }
+          for (const [, x, y, z] of state.breakdowns) {
+            effects.smoke(x, y + 0.4, z, 30);
+            effects.sparks(x, y + 0.7, z, 0xffc24f, 14, 6);
+          }
+          const drove = before.players.find((p) => p.id === me)?.driving ?? -1;
+          if (state.breakdowns.some(([id]) => id === drove)) showToast('💨 Pfffft! It broke down! Hop out and find another');
+          for (const id of state.honks) {
+            const v = vehicles.find((o) => o.id === id);
+            // Yours honked the moment you pressed it.
+            if (v && id !== mine?.driving) sounds.honk(v.kind, honkAt(Math.hypot(v.x - shown.x, v.z - shown.z)));
+          }
           // Other people's shots, from their barrels.
           for (const [by, w, x0, y0, z0, x1, y1, z1] of state.shots) {
             if (by === me) continue;
@@ -4307,6 +4522,7 @@ export const game: ClientGame<State, Action> = {
             const victim = state.players.find((p) => p.id === on);
             const old = before.players.find((p) => p.id === on);
             actors.get(on)?.ouch(!!old && old.shield > 0);
+            if (on.startsWith('vehicle:')) garage?.rig(Number(on.slice(8)))?.shake();
             if (on.startsWith('alien:')) alienActors.get(Number(on.slice(6)))?.ouch();
             if (by === me && on !== me) {
               popNumber(damage);
@@ -4541,8 +4757,33 @@ export const game: ClientGame<State, Action> = {
             }
           } else if (!active && self) {
             self = null;
+            driving = null;
             // Out of a game with others, you'll be back as a ghost in a moment, so the mouse stays locked.
             if (document.pointerLockElement && (solo || state.phase !== 'play')) document.exitPointerLock();
+          } else if (self && mine.driving >= 0 && arena) {
+            // Driving: the vehicle's put right, and we just sit in it. Getting in, the view glides over.
+            const ours = vehiclesIn(arena, state).find((v) => v.id === mine.driving);
+            if (ours && driving?.id !== ours.id) {
+              const from = self.body;
+              driving = new DriveSelf(arena, ours);
+              const seat = seatIn(ours, ours.kind);
+              slack = { x: slack.x + from.x - seat.x, y: slack.y + from.y - seat.y, z: slack.z + from.z - seat.z };
+              drivingYaw = ours.yaw;
+              drivingSince = now;
+              lookedAt = -Infinity;
+              myDance = 0;
+            } else if (ours && driving) {
+              const { x, y, z } = driving.body;
+              driving.correct(ours, now - lag);
+              slack.x += x - driving.body.x;
+              slack.y += y - driving.body.y;
+              slack.z += z - driving.body.z;
+            }
+          } else if (self && driving) {
+            // Out of it: we're beside it now.
+            driving = null;
+            self = new Self(arena!, mine);
+            slack = { x: shown.x - mine.x, y: shown.y - mine.y, z: shown.z - mine.z };
           } else if (self && !mine.riding) {
             const { x, y, z } = self.body;
             self.correct(mine, now - lag);

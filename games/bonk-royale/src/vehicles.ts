@@ -55,7 +55,7 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
   },
   cart: {
     name: 'Golf cart', icon: '⛳', hp: 120, top: 15.5, reverse: 7, gas: 9, turn: 2.1, grip: 8, bounce: 0.65, hop: 0.5,
-    radius: 0.85, along: [0.65, -0.65], tall: 1.9, body: 0.8, seats: [[0.42, 0.55, -0.1], [-0.42, 0.55, -0.1]], weight: 1.4,
+    radius: 0.85, along: [0.65, -0.65], tall: 2.1, body: 0.8, seats: [[0.42, 0.55, -0.1], [-0.42, 0.55, -0.1]], weight: 1.4,
   },
   car: {
     name: 'Car', icon: '🚗', hp: 200, top: 19.5, reverse: 8, gas: 11, turn: 1.9, grip: 7, bounce: 0.3, hop: 0.2,
@@ -114,6 +114,8 @@ export const STUCK_REACH = 1.2;
 export const STUCK_SECONDS = 2.5;
 /** Whatever knocks the driver back (a sasquatch, a gust, a mallet) shoves what they're driving this much as hard. */
 export const DRIVER_SHOVE = 0.45;
+/** How tall whoever's sitting in one is to a shot, from its seat up. */
+export const SEATED = 1.25;
 /** Between honks, in seconds. */
 export const HONK_EVERY = 0.35;
 

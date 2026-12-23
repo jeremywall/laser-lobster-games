@@ -6,7 +6,7 @@ import type { Zone } from './shared.ts';
 /** The zoo animals' colors on the map, by id: [face, head and ring]. */
 const ANIMAL_COLORS: [string, string][] = [['#262326', '#e8a39a'], ['#b7804a', '#f3dcb8'], ['#3a383c', '#c8c4cc']];
 
-/** The little map in the corner. Up on the map is always the same way. Of everyone else only your teammates show on it (see teams.ts), but the giant pigeon everyone rides in on and the line it flies, UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, the magic mushroom ring, the disco ball and bounce pads do. */
+/** The little map in the corner. Up on the map is always the same way. Of everyone else only your teammates show on it (see teams.ts), but the giant pigeon everyone rides in on and the line it flies, UFOs, the sasquatch, the giant pigeon, the pirate ship, its treasure, garden gnomes that have come alive, the tsunami's wave, the kraken's tentacles, eggs from the chicken rain, escaped zoo animals, vehicles nobody's driving, the magic mushroom ring, the disco ball and bounce pads do. */
 
 /** In canvas pixels. The page shows it smaller, so small things on the bigger maps stay sharp. */
 const SIZE = 320;
@@ -102,7 +102,8 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
       animals: readonly { id: number; x: number; z: number }[] = [],
       shrooms: readonly { big: boolean; x: number; z: number }[] = [],
       ride: { line: Ride; x: number; z: number; yaw: number } | null = null,
-      mates: readonly { x: number; z: number; yaw: number; color: string; down: boolean }[] = []) {
+      mates: readonly { x: number; z: number; yaw: number; color: string; down: boolean }[] = [],
+      vehicles: readonly { x: number; z: number; yaw: number }[] = []) {
       g.drawImage(base, 0, 0);
       // In a disco storm, the outside cycles through the rainbow.
       const hue = Math.floor(performance.now() / 8) % 360;
@@ -151,6 +152,20 @@ export function createMap(canvas: HTMLCanvasElement, arena: Arena) {
         g.beginPath();
         g.arc(x, z, 9 + pulse * 12, 0, Math.PI * 2);
         g.stroke();
+      }
+      // Each vehicle nobody's driving is a little yellow car from above, facing the way it does.
+      for (const v of vehicles) {
+        g.save();
+        g.translate(at(v.x), at(v.z));
+        g.rotate(-v.yaw);
+        g.fillStyle = '#1b1b1f';
+        g.fillRect(-4.2, -4.6, 8.4, 2.6);
+        g.fillRect(-4.2, 2, 8.4, 2.6);
+        g.fillStyle = '#ffe14d';
+        g.fillRect(-2.8, -5.6, 5.6, 11.2);
+        g.fillStyle = '#04182a';
+        g.fillRect(-1.8, -2.4, 3.6, 2.4);
+        g.restore();
       }
       // Each UFO is a green saucer, with a ring that pulses so it catches the eye.
       for (const ufo of ufos) {
