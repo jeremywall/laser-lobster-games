@@ -85,7 +85,7 @@ test('the boss gets up once every other ghost on the third floor is in the van, 
   m.fright = 80;
   bankTheRest(m);
   assert.equal(m.phase, 'play', 'not over yet');
-  assert.ok(m.fright <= BOSS_CALM);
+  assert.ok(m.fright <= BOSS_CALM.normal);
   const view = m.view('a');
   assert.deepEqual(view.boss, { daze: 0, caught: false });
   assert.equal(view.ghosts[0]!.mood, 'wake');
@@ -95,7 +95,7 @@ test('the boss gets up once every other ghost on the third floor is in the van, 
   assert.equal(m.view('a').ghosts[0]!.mood, 'float');
   const before = m.fright;
   run(m, 5);
-  assert.ok(Math.abs(m.fright - before - BOSS_FRIGHT.normal * 5) < 0.1);
+  assert.ok(Math.abs(m.fright - before - BOSS_FRIGHT.normal[1] * 5) < 0.1);
 });
 
 test('he only roams the roof, and leaves people alone until they come up', () => {
@@ -160,8 +160,8 @@ test('a bang on the roof drops furniture on everyone, after its shadow has shown
   const { m, boss } = meet(['a', 'b']);
   put(m, 'a', 6, 1);
   put(m, 'b', 12, 1);
-  Object.assign(boss, { mode: 'slam', until: m.now + SLAM_WARNING });
-  run(m, SLAM_WARNING + 0.05);
+  Object.assign(boss, { mode: 'slam', until: m.now + SLAM_WARNING.normal });
+  run(m, SLAM_WARNING.normal + 0.05);
   still(boss);
   assert.equal(m.slams, 1);
   const { drops } = m.view('a');

@@ -399,7 +399,7 @@ export class Bot {
       return m.steer(this.id, 0, 0, this.aim, false, 0);
     }
     if (g.kind === 'boss') return this.holdBoss(m, p, g);
-    if (this.hadEnough(m, p, g)) {
+    if (this.neededElsewhere(m, p, g) || this.hadEnough(m, p, g)) {
       this.letBe.set(g.id, m.now + LET_BE);
       return m.steer(this.id, 0, 0, this.aim, false, 0);
     }
@@ -421,12 +421,22 @@ export class Bot {
     this.walk(m, p, towards(p, g), farFrom(g, p) > 6 ? PACE : 0, true);
   }
 
+  /** Someone who's playing is holding one alone, and this bot is the one to help: no other is free, or closer. */
+  private neededElsewhere(m: Match, p: Person, g: Ghost): boolean {
+    if (g.sleepy || m.holding(g).length > 1) return false;
+    const alone = m.players.find((o) => isPlaying(m, o) && o.lock && m.holding(o.lock).length === 1 && farFrom(o.lock, p) < JOIN_WITHIN);
+    if (!alone) return false;
+    const cost = (o: Person) => farFrom(alone.lock!, o) + (o.lock ? 100 : 0);
+    return !m.players.some((o) => o.bot && o !== p && !m.isSlimed(o) && o.possessed === null && !o.hot && !m.carriedBy(o) && cost(o) < cost(p));
+  }
+
   /**
    * Bots hold a ghost so people can come and help, not to catch it themselves. If nobody comes, a bot soon lets go, before
-   * the ghost is worn out. It keeps hold of one that's worn out already, for whoever did it.
+   * the ghost is worn out. It keeps hold of one that's worn out already, for whoever did it. Two with a splitter see it
+   * through: it only bursts, and the little ones are still there to catch.
    */
   private hadEnough(m: Match, p: Person, g: Ghost): boolean {
-    if (m.holding(g).some((o) => !o.bot)) {
+    if (m.holding(g).some((o) => !o.bot) || (g.kind === 'splitter' && m.holding(g).length > 1)) {
       this.gripping = null;
       return false;
     }

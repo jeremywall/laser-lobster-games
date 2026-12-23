@@ -58,7 +58,7 @@ function toss(m: Match, kind: 'pie' | 'plate', x = 1, z = -4) {
 // --- Which ghosts there are ---
 
 test('the first floor has only basic ghosts, and a crew on the second meets all four new kinds', () => {
-  for (const difficulty of ['normal', 'easy'] as const) {
+  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     for (const crew of [1, 2, 3, 4]) {
       assert.deepEqual([...new Set(kindsFor(difficulty, 1, crew))], ['basic']);
       const kinds = new Set(kindsFor(difficulty, 2, crew));
@@ -69,7 +69,7 @@ test('the first floor has only basic ghosts, and a crew on the second meets all 
 });
 
 test('nobody on their own gets a possessor or a splitter, but one person with a bot does', () => {
-  for (const difficulty of ['normal', 'easy'] as const) {
+  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
     for (const floor of SPECIALS[difficulty]) assert.ok(!floor[0].includes('possessor') && !floor[0].includes('splitter'));
   }
   assert.ok(!upstairs(['a']).ghosts.some((g) => g.kind === 'possessor' || g.kind === 'splitter'));
