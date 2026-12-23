@@ -9,7 +9,7 @@ import { gapTo, groundAt, HALF_X, HALF_Z, isTall, strengthOf } from './town.ts';
 import type { Spot } from './town.ts';
 import { nearestTrack, trackAhead, TRACK_LONG } from './track.ts';
 import {
-  BUILDINGS, HEIGHT, LAST_BLOW_SHARE, SMASH_ARC, SMASH_RIVAL_REACH, SMASH_WAIT, SPIN_REACH, SPIN_RIVAL_REACH, TOY_POINTS, TRAIN_GAP, TRAIN_PARTS, TRAIN_SPEED, WALK_SPEED,
+  BUILDINGS, HEIGHT, LAST_BLOW_SHARE, PAW_REACH, SMASH_ARC, SMASH_RIVAL_REACH, SMASH_WAIT, SPIN_REACH, SPIN_RIVAL_REACH, TOY_POINTS, TRAIN_GAP, TRAIN_PARTS, TRAIN_SPEED, WALK_SPEED,
 } from './tuning.ts';
 
 /**
@@ -42,6 +42,8 @@ const DERAILS = 0.3;
 /** How often it notices the shadow of the cat's paw, and how soon after it appears. */
 const MINDS_CAT = 0.65;
 const NOTICES_PAW: Range = [0.3, 0.75];
+/** How near the edge of the shadow it won't go, in meters. */
+const KEEPS_CLEAR = 1;
 /** How much one bot fancies a building more or less than another does. */
 const TASTE: Range = [0.6, 1.5];
 /** After this long getting nowhere, it steps aside. */
@@ -300,15 +302,18 @@ export class Bot {
 
   // --- The cat ---
 
-  /** Somewhere to step to if the shadow of its paw is over it, if it's noticed. */
+  /** Somewhere to step to if the shadow of its paw is over it, if it's noticed. Once it's out, it waits there until the paw's come down. */
   private flee(match: Match, me: Person): Spot | null {
     const { paw, swipes } = match.cat;
-    if (!paw || paw.landed || !isShaded(paw, me)) return null;
+    if (!paw || paw.landed) return null;
+    const under = isShaded(paw, me);
+    if (!under && far(me, paw) > PAW_REACH + KEEPS_CLEAR) return null;
     if (swipes !== this.swipe) {
       this.swipe = swipes;
       this.fleesAt = this.random() < MINDS_CAT ? match.now + this.between(NOTICES_PAW) : Infinity;
     }
     if (match.now < this.fleesAt) return null;
+    if (!under && far(me, paw) > PAW_REACH + 0.3) return me;
     // The way out with the most room, of eight.
     const ways = Array.from({ length: 8 }, (_, i) => {
       const [nx, nz] = [Math.sin((i * Math.PI) / 4), Math.cos((i * Math.PI) / 4)];

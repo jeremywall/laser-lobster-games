@@ -12,9 +12,9 @@ import { CAT_ARRIVES, PAW_REACH, SHADOW_SECONDS } from './tuning.ts';
 
 const [FUR, STRIPE, CREAM, PINK, DARK] = [0xf09a45, 0xc96a24, 0xfff0dc, 0xff9fa6, 0x1c2230];
 /** Between the toy box and the door, in the gap behind the table. */
-const FACE = { x: -0.9, y: 1.55, z: -HALF_Z - 1.45 };
+const FACE = { x: -0.9, y: 2.5, z: -HALF_Z - 1.45 };
 /** How far below the tabletop it hides. */
-const HIDDEN = -4.5;
+const HIDDEN = -5.6;
 /** The leg's a chain of balls, from the shoulder, up over the town and down to the paw. */
 const LINKS = 26;
 /** How long the paw takes to come down and to go back up, in seconds. */

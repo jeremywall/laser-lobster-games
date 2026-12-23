@@ -3,18 +3,26 @@ import { test } from 'node:test';
 import {
   applyChange, buildingAt, changeFor, groundAt, HALF_X, HALF_Z, heightOf, isTall, lotsFor, newTown, sharePoints, startsFor, strengthOf, toughness, underFall,
 } from '../src/town.ts';
-import type { Building } from '../src/town.ts';
-import { ELBOW_ROOM, FLOOR_HEIGHT, RADIUS, TALL } from '../src/tuning.ts';
+import type { Building, BuildingKind } from '../src/town.ts';
+import { BUILDINGS, ELBOW_ROOM, FLOOR_HEIGHT, RADIUS, TALL } from '../src/tuning.ts';
 import { build, find, place, score, smash, started, until } from './help.ts';
 import { run } from './help.ts';
 
-test('each round has its own layout, with a few more buildings each time', () => {
-  assert.deepEqual([1, 2, 3].map((r) => lotsFor(r).length), [25, 28, 31]);
+test('a village, then a city, then a bigger city with a skyscraper in the middle', () => {
+  assert.deepEqual([1, 2, 3].map((r) => lotsFor(r).length), [25, 29, 37]);
+  const worth = [1, 2, 3].map((r) => lotsFor(r).reduce((sum, l) => sum + BUILDINGS[l.kind].points, 0));
+  assert.deepEqual(worth, [60, 87, 143]);
+  const count = (round: number, kind: BuildingKind) => lotsFor(round).filter((l) => l.kind === kind).length;
+  assert.deepEqual([1, 2, 3].map((r) => count(r, 'skyscraper')), [0, 0, 1]);
+  assert.deepEqual([count(1, 'office'), count(2, 'bridge'), count(2, 'stadium')], [0, 1, 1]);
+  assert.ok(count(2, 'office') >= 4 && count(3, 'office') > count(2, 'office'));
+  const { x, z } = lotsFor(3).find((l) => l.kind === 'skyscraper')!;
+  assert.ok(Math.hypot(x, z) < 1e-9);
   assert.equal(new Set([1, 2, 3].map((r) => JSON.stringify(lotsFor(r)))).size, 3);
   for (const round of [1, 2, 3]) {
     const lots = lotsFor(round);
-    for (const kind of ['house', 'shop', 'barn', 'church', 'steeple', 'tower'] as const) assert.ok(lots.some((l) => l.kind === kind), `round ${round} has no ${kind}`);
-    assert.ok(lots.every((l) => l.floors >= 1 && l.floors <= 4));
+    for (const kind of ['house', 'shop', 'hall', 'tower'] as const) assert.ok(lots.some((l) => l.kind === kind), `round ${round} has no ${kind}`);
+    assert.ok(lots.every((l) => l.floors >= 1 && l.floors <= 5));
     assert.ok(lots.some((l) => l.floors === 4));
     lots.forEach((a, i) => {
       assert.ok(Math.abs(a.x) + a.w / 2 < HALF_X && Math.abs(a.z) + a.d / 2 < HALF_Z, 'off the table');
@@ -168,13 +176,13 @@ test('a toppling building knocks over whoever’s under it, and a building they 
   assert.ok(house!.helpers.has('a') && !house!.helpers.has('b'));
 });
 
-test('in the village, every tall building can reach another building', () => {
+test('in every town, every tall building can reach another building', () => {
   for (const round of [1, 2, 3]) {
     const town = newTown(round);
     for (const b of town.filter((t) => isTall(t.lot.kind))) {
       const best = Math.max(...Array.from({ length: 16 }, (_, i) => underFall(town, b, (i * Math.PI) / 8).length));
       assert.ok(best >= 2, `round ${round}: the ${b.lot.kind} only reaches ${best}`);
-      assert.ok(TALL[b.lot.kind as 'tower'] > 3);
+      assert.ok(TALL[b.lot.kind as 'tower'].high > 3);
     }
   }
 });

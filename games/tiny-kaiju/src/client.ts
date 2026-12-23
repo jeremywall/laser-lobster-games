@@ -739,12 +739,14 @@ export const game: ClientGame<State, Action> = {
       help.hidden = text === '';
     }
 
+    /** It was the cat that sent us off the table. */
+    let batted = false;
     /** What the clock said when we first saw this round being played. */
     let clockAtStart = 0;
     function helpText(state: State, p: PlayerView): string {
       if (state.phase !== 'play') return '';
       if (p.status === 'box') return 'Dad saw you move! He’ll let you out in a moment.';
-      if (p.status === 'off') return 'You’ll climb back up in a moment.';
+      if (p.status === 'off') return `${batted ? 'The cat got you! ' : ''}You’ll climb back up in a moment.`;
       if (state.dad?.stage === 'look') return 'Don’t touch anything!';
       if (trainComing) return '🚂 Here comes the train! Smash it or step aside';
       if (state.cat?.paw && !state.cat.paw.down) return '🐾 Get out from under that shadow!';
@@ -885,6 +887,8 @@ export const game: ClientGame<State, Action> = {
           // By now the server's heard about our last press, if it's going to, so it knows best.
           if (now - powerSentAt > 900) powerReadyAt = now + me_.powerWait * 1000;
           const old = before?.players.find((p) => p.id === me);
+          if (me_.status !== 'off') batted = false;
+          else if (old && me_.batted > old.batted) batted = true;
           if (!self || state.phase !== 'play' || before?.phase !== 'play' || me_.status !== 'in' || old?.status !== 'in') {
             // Placed by the server, at the start of a round or back on the table.
             if (self) self.reset(me_);

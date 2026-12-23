@@ -34,7 +34,7 @@ const EARNED: Record<Stat, About> = {
 };
 /** For someone who didn't do more of anything than everyone else. It's all on the packaging. */
 const SPARE: Record<Exclude<AwardId, Stat>, Omit<About, 'big' | 'why'> & { why: string }> = {
-  sealed: { emoji: '✨', name: 'Factory Sealed', why: 'Not a scratch' },
+  sealed: { emoji: '🎁', name: 'Factory Sealed', why: 'Not a scratch' },
   batteries: { emoji: '🔋', name: 'Batteries Not Included', why: 'It says so on the box' },
   assembly: { emoji: '🔧', name: 'Some Assembly Required', why: 'Came in a big box' },
   ages: { emoji: '🧒', name: 'Ages 3 and Up', why: 'Well, about three' },

@@ -153,13 +153,16 @@
   .tk-buttons { gap: 6px; }
   .tk-button { width: 78px; font-size: 1.15rem; }
   .tk-help { bottom: 100px; font-size: 0.9rem; padding: 4px 12px; }
-  .tk-board.is-over { padding: 8px 8px 10px; }
+  .tk-board.is-over { width: 97%; padding: 8px 8px 10px; }
   .tk-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 7px; }
-  .tk-pack { padding: 4px; }
-  .tk-pack-picture { height: clamp(44px, 8.4vh, 84px); }
-  .tk-pack-words { padding: 2px 6px 3px; font-size: 0.86rem; }
-  .tk-pack-score { font-size: 1.1rem; }
-  .tk-pack-award { font-size: 0.86rem; }
+  .tk-pack { flex-direction: row; gap: 4px; padding: 4px; }
+  .tk-pack::before { left: 32px; width: 20px; height: 6px; }
+  .tk-pack-window { flex: none; width: 34%; }
+  .tk-pack-picture { width: 100%; height: auto; }
+  .tk-pack-star { font-size: 1.4rem; right: 1px; }
+  .tk-pack-words { margin: 0; padding: 3px 5px; font-size: 0.8rem; }
+  .tk-pack-score { font-size: 1.05rem; }
+  .tk-pack-award { font-size: 0.85rem; }
   .tk-pack-why { font-size: 0.7rem; }
 }
 /* A phone held sideways: the table fills the height, and everything else tucks into the sides. */

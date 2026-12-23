@@ -98,8 +98,9 @@ export function createSounds(audio: GameAudio) {
     },
     // The skyscraper: a very long groan, with a siren, and the biggest crash there is.
     quake() {
-      for (let i = 0; i < 18; i++) tone({ wave: 'sawtooth', from: 150 - i * 4 + Math.random() * 12, at: i * 0.11, lasts: 0.13, volume: 0.07 + i * 0.003 });
-      noise(140, 420, 2.1, 0.3);
+      for (let i = 0; i < 18; i++) tone({ wave: 'sawtooth', from: 150 - i * 4 + Math.random() * 12, at: i * 0.11, lasts: 0.13, volume: 0.13 + i * 0.005 });
+      for (let i = 0; i < 9; i++) tone({ from: 74 - i * 2, to: 44, at: i * 0.24, lasts: 0.3, volume: 0.22 + i * 0.03 });
+      noise(140, 420, 2.1, 0.5);
       tone({ from: 1000, to: 120, at: 0.7, lasts: 1.5, volume: 0.12 });
       for (let i = 0; i < 4; i++) tone({ from: i % 2 ? 880 : 660, to: i % 2 ? 660 : 880, at: i * 0.5, lasts: 0.5, volume: 0.05 });
       roar(0.1);

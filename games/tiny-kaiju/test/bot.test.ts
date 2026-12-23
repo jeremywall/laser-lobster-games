@@ -4,7 +4,7 @@ import { Bot } from '../src/bot.ts';
 import { Match } from '../src/match.ts';
 import { Ground } from '../src/paths.ts';
 import { groundAt, newTown, onTable, startsFor } from '../src/town.ts';
-import { ROUNDS } from '../src/tuning.ts';
+import { ROUNDS, SHADOW_SECONDS } from '../src/tuning.ts';
 import { build, dadComes, place, seeded, started, until } from './help.ts';
 
 function play(count: number, seed: number) {
@@ -66,10 +66,31 @@ test('a bot takes the last blow on something nearly down over something new', ()
   assert.ok(match.find('a')!.score >= 3);
 });
 
-test('there’s a way to every building in every village', () => {
+test('there’s a way to every building in every town', () => {
   for (const round of [1, 2, 3]) {
     const town = newTown(round);
     const way = new Ground(town).from(startsFor(round, 1)[0]!);
     for (const b of town) assert.ok(way.to(b.lot, 0.95), `round ${round}: no way to the ${b.lot.kind} at ${b.lot.x}, ${b.lot.z}`);
   }
+});
+
+test('a bot mostly steps out from under the cat’s paw, but not always', () => {
+  let batted = 0;
+  const swipes = 150;
+  for (let i = 0; i < swipes; i++) {
+    const match = started(['a', 'b'], i);
+    build(match, [{ kind: 'barn', x: 0, z: 0, floors: 2, w: 3.1, d: 1.45 }]);
+    const [a, b] = match.players;
+    place(a!, 0, 1.4, Math.PI);
+    place(b!, -8, 7);
+    const bot = new Bot('a', seeded(i + 1));
+    match.cat.stage = 'plays';
+    match.cat.paw = { x: a!.x, z: a!.z, at: { id: 'a' }, landsAt: match.now + SHADOW_SECONDS, landed: false };
+    until(match, () => {
+      bot.think(match);
+      return match.cat.swipes === 1;
+    });
+    batted += a!.batted;
+  }
+  assert.ok(batted > swipes * 0.15 && batted < swipes * 0.6, `${batted} of ${swipes}`);
 });

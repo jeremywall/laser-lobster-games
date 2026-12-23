@@ -4,7 +4,7 @@ import type { Match } from '../src/match.ts';
 import { lastsFor, MONSTERS, waitFor } from '../src/shared.ts';
 import type { MonsterKind } from '../src/shared.ts';
 import { cellAt, cells, strengthOf } from '../src/town.ts';
-import { CRASH_HITS, GRACE_SECONDS, GUST_TALL, ROLL_HITS, SODA_HITS, SODA_REACH, SPIN_HITS, THROW_HITS, TONGUE_HITS } from '../src/tuning.ts';
+import { CRASH_HITS, GRACE_SECONDS, ROLL_HITS, SODA_HITS, SODA_REACH, SPIN_HITS, TALL, THROW_HITS, TONGUE_HITS } from '../src/tuning.ts';
 import { build, dadComes, place, power, run, score, started, until } from './help.ts';
 
 /** `a` in the middle of an empty table facing +x, with the others well out of the way. */
@@ -126,7 +126,7 @@ test('moth: the gust is most of a topple for tall ones, takes the top off a stac
   assert.equal(hall!.floors.length, 3);
   assert.equal(b.knocks, 0);
   assert.ok(b.x > 2, `pushed to ${b.x}`);
-  const hits = Math.ceil(strengthOf('tower', match.tough) * GUST_TALL);
+  const hits = Math.ceil(strengthOf('tower', match.tough) * TALL.tower.gust);
   assert.equal(tower!.helpers.get('a'), hits);
   // A few of those bring it down, away from the moth.
   for (let i = 1; i * hits < strengthOf('tower', match.tough); i++) {
