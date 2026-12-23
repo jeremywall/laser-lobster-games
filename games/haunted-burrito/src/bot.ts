@@ -17,7 +17,7 @@ import { ARM_LENGTH, BURN_REACH, JUICE_REACH, MIN_GRIP, NUDGE_REACH, RADIUS, SLI
 const THINK_EVERY = 0.15;
 /** How long it takes to notice a warning, at the least and most. Now and then it's looking the other way, and takes this much longer. */
 const NOTICES = [0.25, 0.8] as const;
-const DOZES = 0.14;
+const DOZES = 0.2;
 const DOZE_SECONDS = 0.9;
 /** How long it takes to press a button, and to climb when it's fallen out. */
 const PRESSES = [0.05, 0.25] as const;
@@ -26,8 +26,13 @@ const CLIMBS = [0.6, 1.9] as const;
 const PACE = [0.82, 1] as const;
 /** How far past the tooth marks it stops, and how often it gets that wrong, by how much. */
 const MARGIN = [1, 4] as const;
-const MISJUDGES = 0.08;
+const MISJUDGES = 0.12;
 const SHORT = -0.8;
+/** How often it lets go as soon as the teeth have closed, before the burrito's level again. */
+const HASTY = 0.2;
+/** Where it waits between bites, as a share of the way from the mouth: somewhere in here, or here once the other end's open too. */
+const WAITS = [0.15, 0.85] as const;
+const WAITS_OPEN = [0.2, 0.65] as const;
 /** How often it takes a good chance to use its trick, each time it thinks, and to use it for no reason. */
 const TRICKS = 0.3;
 const FOR_FUN = 0.006;
@@ -51,6 +56,7 @@ export class Bot {
   private warning = '';
   private noticesAt = 0;
   private margin = 2;
+  private hasty = false;
   /** How far along the burrito it's heading, from the mouth's end (0) to the other (1), and until when. */
   private spot = 0.6;
   private spotUntil = 0;
@@ -132,6 +138,8 @@ export class Bot {
     const warning = state.bite ? `bite ${state.round} ${state.bites}` : state.trouble ? `trouble ${state.round} ${state.bites}` : '';
     if (warning !== this.warning) {
       this.warning = warning;
+      if (warning === '') return false;
+      this.hasty = this.random() < HASTY;
       this.noticesAt = match.now + this.between(NOTICES) + (this.random() < DOZES ? DOZE_SECONDS : 0);
       this.margin = this.random() < MISJUDGES ? SHORT : this.between(MARGIN);
     }
@@ -165,6 +173,8 @@ export class Bot {
       const { flat } = squeezeWidth(state);
       if (trouble.left > 0.2 && Math.abs(me.x - trouble.x) < flat + 7) goal = trouble.x;
       else hold = true;
+    } else if (!trouble && Math.abs(state.tilt) > 0.12 && me.stuck && !this.hasty) {
+      hold = true;
     } else if (!trouble) {
       goal = this.wander(match, state);
       if (Math.abs(goal - me.x) < 1.5) goal = null;
@@ -194,7 +204,7 @@ export class Bot {
     if (match.now >= this.spotUntil) {
       this.spotUntil = match.now + this.between(WANDERS);
       const open = state.mouth === -1 ? state.rightOpen : state.leftOpen;
-      this.spot = open ? 0.4 + this.random() * 0.3 : 0.35 + this.random() * 0.55;
+      this.spot = this.between(open ? WAITS_OPEN : WAITS);
     }
     return endOf(state, state.mouth) - state.mouth * (state.right - state.left) * this.spot;
   }
