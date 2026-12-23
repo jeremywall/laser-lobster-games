@@ -7,7 +7,7 @@ import { Lawn } from './lawn.ts';
 import { clamp, collide, HURTS, knock, newBody, stepMower } from './physics.ts';
 import type { Body, Drive } from './physics.ts';
 import type { LawnView, MowerView, Result, State } from './shared.ts';
-import { gap, gridSpot, LENGTH, locate, pointAt } from './track.ts';
+import { gap, gridSpot, inCut, LENGTH, locate, pointAt } from './track.ts';
 import {
   BABY_SECONDS, BAG_FULL, BAG_LEAST, BREAK_SECONDS, BUMP_FELT, DECK, DONE_SECONDS, DUNK_SECONDS, EGG_REACH, GOLD, GRASS_POINTS, HALF_WIDTH,
   HATCH_SECONDS, HEDGE_SLOW, HOSE_REACH, HOSE_SECONDS, HOVER_SECONDS, HURT_SECONDS, LANCE_REACH, LANCE_SECONDS, LANCE_SHOVE, LASSO_PULL,
@@ -371,10 +371,12 @@ export class Match {
     return best;
   }
 
-  /** Leaves something on the track, this far in front of a mower (or behind it) and to its right. */
-  private leaveThing(kind: ThingKind, m: Mower, ahead: number, right: number, left: number): void {
+  /** Leaves something this far in front of a mower (or behind it) and to its right. With `onLawn`, not past the edge of the track. */
+  private leaveThing(kind: ThingKind, m: Mower, ahead: number, right: number, left: number, onLawn = false): void {
     const [fx, fz] = [Math.sin(m.yaw), Math.cos(m.yaw)];
-    this.things.push({ id: ++this.count, kind, x: m.x + fx * ahead - fz * right, z: m.z + fz * ahead + fx * right, by: m.id, old: 0, left });
+    const [x, z] = [m.x + fx * ahead - fz * right, m.z + fz * ahead + fx * right];
+    if (onLawn && Math.abs(locate(x, z, m.s).side) > HALF_WIDTH && !(this.ground.open && inCut(x, z))) return;
+    this.things.push({ id: ++this.count, kind, x, z, by: m.id, old: 0, left });
   }
 
   /** Whatever a mower has on the go this tick: pick-ups, spraying, and items being used. */
@@ -415,7 +417,7 @@ export class Match {
         const { ahead, right } = fromMower(m, o.x, o.z);
         if (ahead > 0 && ahead < HOSE_REACH && Math.abs(right) < 1.6 + ahead * 0.12) this.hurt(o, HURTS.slide, 'hose', m.id);
       }
-      for (m.watered += DT; m.watered >= PUDDLE_EVERY; m.watered -= PUDDLE_EVERY) this.leaveThing('puddle', m, PUDDLE_AHEAD, 0, PUDDLE_SECONDS);
+      for (m.watered += DT; m.watered >= PUDDLE_EVERY; m.watered -= PUDDLE_EVERY) this.leaveThing('puddle', m, PUDDLE_AHEAD, 0, PUDDLE_SECONDS, true);
     }
 
     if (m.rope) {

@@ -10,7 +10,7 @@ export const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 
 /** What changed, for the storm: "Dave mowed the sapling: the shortcut stays open". */
 export function changeLines(age: number, history: History, nameOf: (id: string) => string): { icon: string; who: string; text: string }[] {
   return changes(age, history).map(({ spot, icon, by, text }) => {
-    if (spot === null) return { icon, who: 'Nobody ever mowed the flowers', text };
+    if (spot === null) return { icon, who: 'The flowers nobody mowed', text };
     const { name, age: from } = SPOTS[spot]!;
     if (from < age) return { icon, who: `Nobody ever mowed ${name}`, text };
     return { icon, who: `${by ? nameOf(by) : 'Nobody'} mowed ${name}`, text };
@@ -34,7 +34,7 @@ export function ouchText(what: Harm, who: string): string {
   switch (what) {
     case 'egg': return `🐣 ${who} hatched something in your way!`;
     case 'lance': return `🏇 ${who} knocked you aside!`;
-    case 'lasso': return `➰ ${who} lassoed you!`;
+    case 'lasso': return `🤠 ${who} lassoed you!`;
     case 'hose': return `💦 ${who} soaked the grass!`;
     case 'clippings': return `🌿 ${who} covered you in clippings!`;
     case 'herd': return '🦕 You ran into the herd!';
@@ -46,7 +46,7 @@ export function ouchText(what: Harm, who: string): string {
 
 /** What you just did to someone else, or null if it wasn't you. */
 export function gotchaText(what: Harm, who: string): string {
-  const icon = { egg: '🐣', lance: '🏇', lasso: '➰', hose: '💦', clippings: '🌿' }[what as string] ?? '';
+  const icon = { egg: '🐣', lance: '🏇', lasso: '🤠', hose: '💦', clippings: '🌿' }[what as string] ?? '';
   const did = { egg: 'tripped', lance: 'knocked over', lasso: 'lassoed', hose: 'soaked', clippings: 'covered' }[what as string] ?? 'got';
   return `${icon} You ${did} ${who}!`;
 }

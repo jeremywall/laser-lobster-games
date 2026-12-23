@@ -98,6 +98,7 @@ export const game: ClientGame<State, Action> = {
     const wrap = el('lt', root);
     renderer.domElement.className = 'lt-canvas';
     wrap.append(renderer.domElement);
+    const cover = el('lt-cover', wrap, 'canvas') as HTMLCanvasElement;
     const hud = el('lt-hud', wrap);
     const corner = el('lt-corner', hud);
     const placeLabel = el('lt-place', corner);
@@ -115,7 +116,6 @@ export const game: ClientGame<State, Action> = {
     const help = el('lt-help', hud);
     const helpTitle = el('', help, 'b');
     const helpLine = el('', help, 'span');
-    const cover = el('lt-cover', wrap, 'canvas') as HTMLCanvasElement;
     const buttons = el('lt-buttons', hud);
     const makeButton = (name: string, what = name) => {
       const button = el(`lt-button is-${name.toLowerCase()}`, buttons, 'button');
@@ -474,7 +474,7 @@ export const game: ClientGame<State, Action> = {
         else if (slide.how === HURTS.slide) model.root.rotation.y += Math.sin(slide.hurt * 9) * 0.45;
       }
       // Nothing can hit them while they flicker.
-      model.body.visible = !(m.safe > 0 && slide.hurt <= 0 && driving(state, m) && !stillness && Math.floor(now / 110) % 2 === 1);
+      if (m.safe > 0 && slide.hurt <= 0 && driving(state, m) && !stillness && Math.floor(now / 110) % 2 === 1) model.root.visible = false;
       model.body.rotation.z = d.lean + d.jolt * 0.18 * Math.sin(now / 28);
       model.body.rotation.x = (dunked ? 0.35 : 0) + d.jolt * 0.1 * Math.sin(now / 37);
       model.move(at.speed * dt, d.turn, -d.lean * 2.6);

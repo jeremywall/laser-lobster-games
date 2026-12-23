@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { easeSteer, thumbSteer } from '../src/controls.ts';
-import { BUTTON, DEADZONE, isActive, readPads, shapeAxis } from '../src/gamepad.ts';
+import { BUTTON, DEADZONE, isActive, newPresses, readPads, shapeAxis } from '../src/gamepad.ts';
 import type { PadLike } from '../src/gamepad.ts';
 
 function pad(axes: number[], down: Record<number, number> = {}): PadLike {
@@ -64,4 +64,14 @@ test('the thumb joystick steers by how far it goes, up to full lock', () => {
   assert.ok(thumbSteer(20) > 0.2 && thumbSteer(20) < 0.6);
   assert.equal(thumbSteer(200), 1);
   assert.equal(thumbSteer(-200), -1);
+});
+
+test('X sprays and B uses the item, once each time they are pressed', () => {
+  const presses: Record<number, number>[] = [{}, { [BUTTON.x]: 1 }, { [BUTTON.x]: 1, [BUTTON.b]: 1 }];
+  const [off, x, both] = presses.map((down) => readPads([pad([0, 0], down)]));
+  assert.deepEqual(newPresses(off!, x!), ['spray']);
+  assert.deepEqual(newPresses(x!, x!), []);
+  assert.deepEqual(newPresses(x!, both!), ['item']);
+  assert.deepEqual(newPresses(both!, off!), []);
+  assert.equal(both!.drift, false);
 });

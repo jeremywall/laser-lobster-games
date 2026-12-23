@@ -189,6 +189,7 @@ export interface Change { spot: number | null; icon: string; by: string | null; 
 /** What this age's spots will be in the next, and what's become of the older ones that are still growing. */
 export function changes(age: number, history: History): Change[] {
   const list: Change[] = [];
+  const older: Change[] = [];
   let wider = false;
   SPOTS.forEach((spot, i) => {
     const kind = KINDS[spot.kind];
@@ -198,12 +199,12 @@ export function changes(age: number, history: History): Change[] {
       list.push({ spot: i, by, ...(by ? kind.mowed : kind.left) });
     } else if (old > 0 && !history[i]) {
       if (spot.kind === 'flowers') wider ||= old < STRIP_HALF.length;
-      if (spot.kind === 'nest') list.push({ spot: i, by: null, icon: WANDERERS[old]!.icon, text: WANDERERS[old]!.text });
-      if (spot.kind === 'weed') list.push({ spot: i, by: null, ...WEEDS[old]! });
+      if (spot.kind === 'nest') older.push({ spot: i, by: null, icon: WANDERERS[old]!.icon, text: WANDERERS[old]!.text });
+      if (spot.kind === 'weed') older.push({ spot: i, by: null, ...WEEDS[old]! });
     }
   });
-  if (wider) list.push({ spot: null, by: null, icon: '⚡', text: 'the old boost strips got wider' });
-  return list;
+  if (wider) older.push({ spot: null, by: null, icon: '⚡', text: 'the old boost strips got wider' });
+  return [...list, ...older];
 }
 
 /** The side of the track with the most room at `s`: the middle, unless a wall, the vines or the pond is near. */

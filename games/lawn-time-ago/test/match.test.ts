@@ -4,7 +4,7 @@ import { LAST_AGE, noHistory, POND } from '../src/history.ts';
 import { Match } from '../src/match.ts';
 import { gap, LENGTH, pointAt } from '../src/track.ts';
 import {
-  DONE_SECONDS, DUNK_SECONDS, GRASS_POINTS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PLACE_POINTS, READY_SECONDS, RELEASE_GAP, STORM_SECONDS,
+  BREAK_SECONDS, DONE_SECONDS, DUNK_SECONDS, GRASS_POINTS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PLACE_POINTS, READY_SECONDS, RELEASE_GAP, STORM_SECONDS,
   STUCK_SECONDS,
 } from '../src/tuning.ts';
 import { auto, DT, put, racing, run } from './help.ts';
@@ -21,7 +21,7 @@ test('nobody moves during the countdown', () => {
   assert.deepEqual([match.mower('a')!.x, match.mower('a')!.z], [before.x, before.z]);
 });
 
-test('a lap takes about 40 seconds, and a whole race goes through three ages', () => {
+test('a lap takes about 40 seconds, and a whole race goes through five ages, in about 4 minutes', () => {
   const match = racing(['a']);
   const laps: number[] = [];
   for (let age = 0; age <= LAST_AGE; age++) {
@@ -29,7 +29,10 @@ test('a lap takes about 40 seconds, and a whole race goes through three ages', (
     laps.push(run(match, 90, () => match.phase !== 'play', () => auto(match, { a: { cut: true } })));
     run(match, 10, () => match.phase === 'play' || match.phase === 'done');
   }
+  assert.equal(laps.length, 5);
   for (const lap of laps) assert.ok(lap > 35 && lap < 45, laps.join(' '));
+  const all = laps.reduce((a, b) => a + b) + STORM_SECONDS * 4;
+  assert.ok(all > 200 && all < 260, `${all} s in all`);
   assert.equal(match.phase, 'done');
   assert.deepEqual(match.winnerIds(), ['a']);
   near(run(match, 30, () => match.finished), DONE_SECONDS, 0.3);
@@ -313,4 +316,42 @@ test('the first person home leaving still leaves everyone their 20 seconds', () 
   match.leave('a');
   run(match, 60, () => match.phase === 'done');
   assert.deepEqual(match.winnerIds(), ['b']);
+});
+
+test('three races: points add up, and history and the grass start over each time', () => {
+  const match = racing(['a', 'b', 'c'], LAST_AGE, ['a'], 3);
+  const finish = (order: string[], cut: Record<string, number>) => {
+    match.age = LAST_AGE;
+    order.forEach((id, i) => {
+      put(match, id, LENGTH + 5);
+      Object.assign(match.mower(id)!, { finishedAt: 100 + i, cut: cut[id] });
+    });
+    match.tick();
+    assert.equal(match.phase, 'done');
+    return Object.fromEntries(match.results!.map((r) => [r.id, [r.total, r.sum]]));
+  };
+  match.mower('b')!.held = 'egg';
+  // 10 + 1, 8 + 2 and 6 + 4.
+  assert.deepEqual(finish(['a', 'b', 'c'], { a: 1, b: 2, c: 3 }), { a: [11, 11], b: [10, 10], c: [10, 10] });
+  near(run(match, 30, () => match.phase === 'ready'), BREAK_SECONDS);
+  assert.equal(match.finished, false);
+  assert.deepEqual([match.race, match.age, match.clock, match.results], [1, 0, READY_SECONDS, null]);
+  assert.deepEqual(match.history, noHistory());
+  assert.equal(match.lawn.log.length, 0);
+  assert.ok(match.mowers.every((m) => m.cut === 0 && m.held === null && m.bag === 0 && m.finishedAt < 0));
+  // Whoever came last is at the front, and the lawn still knows everyone by the same number.
+  assert.deepEqual(ids(match), ['c', 'b', 'a']);
+  assert.deepEqual(['a', 'b', 'c'].map((id) => match.mower(id)!.number), [0, 1, 2]);
+
+  run(match, 30, () => match.phase === 'play');
+  assert.deepEqual(finish(['c', 'b', 'a'], { a: 3, b: 2, c: 1 }), { a: [10, 21], b: [10, 20], c: [11, 21] });
+  run(match, 30, () => match.phase === 'play');
+  assert.equal(match.view('a').race, 2);
+  assert.deepEqual(finish(['b', 'a', 'c'], { a: 0, b: 0, c: 0 }), { a: [8, 29], b: [10, 30], c: [6, 27] });
+  assert.deepEqual(match.results!.map((r) => r.id), ['b', 'a', 'c']);
+  assert.deepEqual(match.winnerIds(), ['b']);
+  // b wins on points over all three, unless they've gone.
+  match.leave('b');
+  assert.deepEqual(match.winnerIds(), ['a']);
+  near(run(match, 30, () => match.finished), DONE_SECONDS);
 });

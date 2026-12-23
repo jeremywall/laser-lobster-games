@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { noHistory, POND, SPOTS } from '../src/history.ts';
+import { HURTS } from '../src/physics.ts';
 import type { Drive } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
 import type { MowerView } from '../src/shared.ts';
@@ -59,6 +60,24 @@ test('a boost strip works straight away too', () => {
   const { worst, self } = together(1.2, 2, () => straight, (match) => put(match, 'a', strip.s - 16, strip.side, 28), 1);
   assert.ok(self.body.speed > 34, `${self.body.speed}`);
   assert.ok(worst < 1.5, `${worst} apart`);
+});
+
+test('being hit, which only the server knows about, is soon the same on both sides', () => {
+  for (const how of Object.values(HURTS)) {
+    let match!: ReturnType<typeof racing>;
+    const { self, m } = together(2.4, 2, (t) => {
+      if (Math.abs(t - 0.5) < 0.01) match.hurt(match.mower('a')!, how, 'egg');
+      return straight;
+    }, (made) => {
+      match = made;
+      put(match, 'a', 200, 4, 30);
+    }, 1);
+    assert.equal(m.hits, 1);
+    assert.equal(self.body.hurt, 0);
+    // The browser is two ticks ahead, which is about 3 at this speed.
+    assert.ok(Math.hypot(self.body.x - m.x, self.body.z - m.z) < 5, `${Math.hypot(self.body.x - m.x, self.body.z - m.z)} apart`);
+    assert.ok(Math.abs(self.body.speed - m.speed) < 3);
+  }
 });
 
 test('being put somewhere else is taken as it is', () => {

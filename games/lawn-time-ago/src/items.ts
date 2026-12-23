@@ -9,7 +9,7 @@ export const itemFor = (age: number): ItemKind => ITEMS[Math.min(age, AGES.lengt
 export const ITEM_INFO: Record<ItemKind, { icon: string; name: string; does: string }> = {
   egg: { icon: '🐣', name: 'Dinosaur egg', does: 'drop it behind you' },
   lance: { icon: '🏇', name: 'Jousting lance', does: 'charge!' },
-  lasso: { icon: '➰', name: 'Lasso', does: 'catch whoever’s ahead' },
+  lasso: { icon: '🤠', name: 'Lasso', does: 'catch whoever’s ahead' },
   hose: { icon: '💦', name: 'Garden hose', does: 'soak whoever’s ahead' },
   hover: { icon: '🛸', name: 'Hover boost', does: 'float over anything' },
 };

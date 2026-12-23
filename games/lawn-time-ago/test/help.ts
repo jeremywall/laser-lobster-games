@@ -10,8 +10,8 @@ import { TICK_MS } from '../src/tuning.ts';
 export const DT = TICK_MS / 1000;
 
 /** A match that has just started racing, with everyone sitting still. */
-export function racing(ids: string[] = ['a', 'b'], age = 0, history: (string | null)[] = []): Match {
-  const match = new Match(ids);
+export function racing(ids: string[] = ['a', 'b'], age = 0, history: (string | null)[] = [], races = 1): Match {
+  const match = new Match(ids, races);
   while (match.phase === 'ready') match.tick();
   if (age > 0) {
     match.age = age;
@@ -24,7 +24,7 @@ export function racing(ids: string[] = ['a', 'b'], age = 0, history: (string | n
 
 export function put(match: Match, id: string, s: number, side = 0, speed = 0): Mower {
   const m = match.mower(id)!;
-  Object.assign(m, pointAt(s, side), { speed, kx: 0, kz: 0, drift: 0, charge: 0, boost: 0, hold: 0, dunk: 0 });
+  Object.assign(m, pointAt(s, side), { speed, kx: 0, kz: 0, drift: 0, charge: 0, boost: 0, hold: 0, dunk: 0, hurt: 0, safe: 0, hover: 0 });
   m.s = locate(m.x, m.z, s).s;
   // As if they'd driven there from the start.
   m.progress = s > LENGTH / 2 ? s : gap(0, m.s);
@@ -41,6 +41,12 @@ export function run(match: Match, seconds: number, until: () => boolean = () => 
     ticks++;
   }
   return ticks * DT;
+}
+
+/** Repeatable random numbers. */
+export function dice(seed: number): () => number {
+  let n = seed;
+  return () => ((n = (n * 1664525 + 1013904223) % 4294967296) / 4294967296);
 }
 
 /** Lets the simple driver drive these players for a tick. */

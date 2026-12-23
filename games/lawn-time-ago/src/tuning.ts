@@ -161,7 +161,7 @@ export const LASSO_SECONDS = 1.2;
 /** How far ahead a lasso can catch someone, along the track. */
 export const LASSO_REACH = 75;
 /** How hard the rope pulls you toward them, in units/s². */
-export const LASSO_PULL = 14;
+export const LASSO_PULL = 26;
 /** The tug from a fence post, when there's nobody to catch. */
 export const POST_SECONDS = 0.7;
 export const HOSE_SECONDS = 1;

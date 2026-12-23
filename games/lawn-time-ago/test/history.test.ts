@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { autoDrive } from '../src/driver.ts';
 import { changes, fromSlab, groundFor, LAST_AGE, noHistory, POND, SPOT_AT, SPOTS, youngSpots } from '../src/history.ts';
+import type { Ground } from '../src/history.ts';
 import { cellAt, lawnMask } from '../src/lawn.ts';
-import { angleTo } from '../src/physics.ts';
+import { angleTo, HURTS, newBody, stepMower } from '../src/physics.ts';
+import type { Body, Drive } from '../src/physics.ts';
 import { center, CUT, cutPoint, gap, LENGTH, pointAt } from '../src/track.ts';
-import { HALF_WIDTH, MOWER_RADIUS } from '../src/tuning.ts';
-import { auto, put, racing, run } from './help.ts';
+import { HALF_WIDTH, HURT_SECONDS, MOWER_RADIUS, RELEASE_SPEED, SAFE_SECONDS } from '../src/tuning.ts';
+import { touching } from '../src/wild.ts';
+import { auto, DT, put, racing, run } from './help.ts';
 
 const sapling = SPOTS.findIndex((p) => p.kind === 'sapling');
 const where = (i: number, back = 0) => (SPOTS[i]!.kind === 'sapling' ? cutPoint(CUT.from + SPOTS[i]!.s - back, SPOTS[i]!.side) : pointAt(SPOTS[i]!.s - back, SPOTS[i]!.side));
 
-test('all three kinds are there in the first age, and new ones in the castle age', () => {
-  assert.deepEqual(new Set(SPOTS.filter((p) => p.age === 0).map((p) => p.kind)), new Set(['sapling', 'flowers', 'hedge']));
-  assert.ok(SPOTS.some((p) => p.age === 1));
+test('all five kinds are there in the first age, and there are new spots in every age but the last', () => {
+  assert.deepEqual(new Set(SPOTS.filter((p) => p.age === 0).map((p) => p.kind)), new Set(['sapling', 'flowers', 'hedge', 'nest', 'weed']));
+  for (let age = 0; age < LAST_AGE; age++) assert.ok(SPOTS.some((p) => p.age === age));
   assert.ok(SPOTS.every((p) => p.age < LAST_AGE), 'a spot in the last age could never matter');
 });
 
@@ -50,7 +54,7 @@ for (const [i, spot] of SPOTS.entries()) {
     for (let age = 0; age <= LAST_AGE; age++) {
       const left = groundFor(age, noHistory());
       const cut = groundFor(age, noHistory().map((_, n) => (n === i ? 'a' : null)));
-      const has = (g: typeof left) => (spot.kind === 'sapling' ? !g.open : (spot.kind === 'hedge' ? g.walls : g.strips).some((w) => w.spot === i));
+      const has = (g: typeof left) => (spot.kind === 'sapling' ? !g.open : spot.kind === 'nest' || spot.kind === 'weed' ? g[spot.kind] === age - spot.age && age > spot.age : (spot.kind === 'hedge' ? g.walls : g.strips).some((w) => w.spot === i));
       assert.equal(has(cut), false, `mowed, there's nothing there in age ${age}`);
       assert.equal(has(left), age > spot.age, `left alone, it's grown by age ${age}`);
       assert.equal(youngSpots(age, noHistory()).includes(i), age === spot.age);
@@ -69,10 +73,10 @@ for (const [i, spot] of SPOTS.entries()) {
 
 test('a boost strip is wider every age, and speeds you up', () => {
   const i = SPOTS.findIndex((p) => p.kind === 'flowers' && p.age === 0);
-  const wide = [1, 2].map((age) => groundFor(age, noHistory()).strips.find((s) => s.spot === i)!.wide);
-  assert.ok(wide[1]! > wide[0]!);
-  assert.ok(Math.abs(SPOTS[i]!.side) + wide[1]! < HALF_WIDTH, 'it stays on the track');
-  assert.ok(changes(1, noHistory()).some((c) => c.spot === i && /wider/.test(c.text)));
+  const wide = [1, 2, 3, 4].map((age) => groundFor(age, noHistory()).strips.find((s) => s.spot === i)!.wide);
+  for (let k = 1; k < 4; k++) assert.ok(wide[k]! > wide[k - 1]!);
+  assert.ok(Math.abs(SPOTS[i]!.side) + wide[3]! < HALF_WIDTH, 'it stays on the track');
+  assert.ok(changes(1, noHistory()).some((c) => /wider/.test(c.text)));
 
   const match = racing(['a'], 1);
   const m = put(match, 'a', SPOTS[i]!.s - 10, SPOTS[i]!.side, 28);
@@ -126,34 +130,67 @@ function gapSide(x: number, z: number, s: number): number {
   return Math.hypot(x - c.x, z - c.z);
 }
 
-// 2 to the power of 6 histories: whichever spots were mowed, someone can get round.
-const histories = Array.from({ length: 2 ** SPOTS.length }, (_, bits) => SPOTS.map((_, i) => ((bits >> i) & 1 ? 'x' : null)));
+/**
+ * Drives one lap of every different track an age can have: 4,096 of them in the last one. Tracks are
+ * the same until the first spot that differs, so it only drives each stretch once for each history
+ * that matters by then: a bit before each spot, it carries on both with it mowed and with it left.
+ * Whatever's alive hits the mower as it would in a match. Returns how many laps there were, and the longest.
+ */
+function everyTrack(age: number, seconds: number, drive: (b: Body, s: number, ground: Ground, cut: boolean) => Drive, cuts: boolean[]) {
+  const old = SPOTS.flatMap((spot, i) => (spot.age < age ? [{ i, from: (spot.kind === 'sapling' ? 270 : spot.s) - 60 }] : [])).sort((a, b) => a.from - b.from);
+  let laps = 0;
+  let longest = 0;
+  const go = (b: Body, s: number, progress: number, clock: number, safe: number, history: (string | null)[], next: number, cut: boolean) => {
+    const ground = groundFor(age, history);
+    while (progress < LENGTH) {
+      const spot = old[next];
+      if (spot && progress >= spot.from) {
+        const left = history.map((by, i) => (i === spot.i ? null : by));
+        go({ ...b }, s, progress, clock, safe, left, next + 1, false);
+        // Only an open shortcut is worth trying both ways.
+        for (const way of SPOTS[spot.i]!.kind === 'sapling' ? cuts : [cut]) go({ ...b }, s, progress, clock, safe, history, next + 1, way);
+        return;
+      }
+      const to = stepMower(b, drive(b, s, ground, cut), ground, DT, s);
+      progress += gap(s, to);
+      s = to;
+      clock += DT;
+      safe -= DT;
+      const wild = safe > 0 ? null : touching(ground, clock, b.x, b.z);
+      if (wild) {
+        Object.assign(b, { hurt: HURT_SECONDS, how: wild === 'animal' ? HURTS.spin : HURTS.slow });
+        safe = HURT_SECONDS + SAFE_SECONDS;
+      }
+      assert.ok(clock < seconds, `stuck at ${s} with ${ground.key}, cut: ${cut}`);
+    }
+    laps++;
+    longest = Math.max(longest, clock);
+  };
+  // What's still to come counts as mowed until it's near.
+  go(newBody(pointAt(0, 0), RELEASE_SPEED), 0, 0, 0, 0, SPOTS.map(() => 'x'), 0, false);
+  return { laps, longest };
+}
 
 test('every combination of spots leaves a track that can be finished, in every age', () => {
   for (let age = 1; age <= LAST_AGE; age++) {
-    const seen = new Set<string>();
-    for (const history of histories) {
-      const ground = groundFor(age, history);
-      if (seen.has(ground.key)) continue;
-      seen.add(ground.key);
-      for (const cut of ground.open ? [false, true] : [false]) {
-        const match = racing(['a'], age, history);
-        const took = run(match, 70, () => match.phase !== 'play', () => auto(match, { a: { cut } }));
-        assert.notEqual(match.phase, 'play', `stuck at ${match.mower('a')!.s} with ${ground.key}, cut: ${cut}`);
-        assert.ok(took < 50, `${took} s with ${ground.key}`);
-      }
-    }
-    assert.equal(seen.size, 2 ** SPOTS.filter((p) => p.age < age).length);
+    const { laps } = everyTrack(age, 55, (b, s, ground, cut) => autoDrive(b, s, ground, noHistory(), { cut }), [false, true]);
+    // Half of them have the shortcut open, and those are driven both ways.
+    assert.equal(laps, 1.5 * 2 ** SPOTS.filter((p) => p.age < age).length);
   }
 });
 
 test('nobody can get stuck: a driver who only ever holds go gets round every version of the last age', () => {
-  for (const history of histories) {
-    const match = racing(['a'], LAST_AGE, history);
-    match.steer('a', 0, 1, false, 1);
-    run(match, 175, () => match.phase !== 'play');
-    assert.equal(match.phase, 'done', `stuck at ${match.mower('a')!.s} with ${match.ground.key}`);
-    assert.ok(match.mower('a')!.finishedAt >= 0);
+  const { laps } = everyTrack(LAST_AGE, 175, () => ({ steer: 0, gas: 1, drift: false }), [false]);
+  assert.equal(laps, 2 ** SPOTS.length);
+});
+
+test('they get round in a real race too, with everything left alone and with everything mowed', () => {
+  for (const history of [noHistory(), SPOTS.map(() => 'x')]) {
+    for (let age = 1; age <= LAST_AGE; age++) {
+      const match = racing(['a'], age, history);
+      const took = run(match, 70, () => match.phase !== 'play', () => auto(match, { a: {} }));
+      assert.ok(took < 50, `${took} s in age ${age}`);
+    }
   }
 });
 
