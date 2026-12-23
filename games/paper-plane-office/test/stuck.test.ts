@@ -68,6 +68,16 @@ test('a little kid with the easy setting on gets there too, in the time there is
   });
 });
 
+test('letting go of everything with the easy setting on gets any fold from every printer to the next checkpoint', () => {
+  FOLDS.forEach((fold, f) => {
+    CHECKPOINTS.forEach((c, i) => {
+      const b = newBody(f, c, PRINT_SPEED, f === BALL ? 0 : THROW_PITCH);
+      const went = flyTo(b, CHECKPOINTS[i + 1]?.along ?? FINISH - 1, 25, () => ({ steer: 0, nose: 0, easy: true }));
+      assert.ok(went.there, `${fold.id} from printer ${i}: ${went.crashed ? 'crashed' : 'ran out of time'} at ${progressAt(b.x, b.y, b.z).toFixed(0)}`);
+    });
+  });
+});
+
 test('shredders are somewhere you can keep away from: nobody sensible ever ends up in one', () => {
   FOLDS.forEach((fold, f) => {
     const b = newBody(f, { x: 0, y: 8.2, z: 11, yaw: 0 }, PRINT_SPEED);

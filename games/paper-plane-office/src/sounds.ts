@@ -13,6 +13,47 @@ export function createSounds(audio: GameAudio) {
   }
 
   const cues: Record<Cue, () => void> = {
+    crumple() {
+      crackle(6, 0.4, 0.8);
+      noise(900, 350, 0.18, 0.3);
+    },
+    tape() {
+      // Pulled off the roll, and then patted down.
+      noise(1700, 4600, 0.24, 0.3);
+      tune([880, 1175], 0.07, 0.2);
+    },
+    splash() {
+      noise(1400, 300, 0.3, 0.38);
+      tone({ wave: 'sine', from: 520, to: 180, lasts: 0.22, volume: 0.26 });
+      tone({ wave: 'sine', from: 380, to: 640, at: 0.16, lasts: 0.1, volume: 0.16 });
+    },
+    dry: () => noise(5200, 3600, 0.5, 0.16),
+    sheet: () => noise(3200, 700, 0.13, 0.4),
+    switchOn() {
+      tone({ wave: 'square', from: 300, lasts: 0.04, volume: 0.13 });
+      tone({ wave: 'triangle', from: 220, to: 560, at: 0.05, lasts: 0.4, volume: 0.22 });
+    },
+    switchOff() {
+      tone({ wave: 'square', from: 300, lasts: 0.04, volume: 0.13 });
+      tone({ wave: 'triangle', from: 520, to: 160, at: 0.05, lasts: 0.45, volume: 0.22 });
+    },
+    find() {
+      noise(700, 1500, 0.12, 0.2);
+      tune([698, 880, 1047], 0.06, 0.24);
+    },
+    empty: () => tone({ wave: 'triangle', from: 300, to: 200, lasts: 0.2, volume: 0.2 }),
+    throw: () => noise(900, 3000, 0.2, 0.32),
+    throwFar: () => noise(900, 2600, 0.15, 0.04),
+    nobody: () => tone({ wave: 'triangle', from: 240, lasts: 0.1, volume: 0.2 }),
+    stuck() {
+      noise(1700, 350, 0.08, 0.5);
+      tone({ wave: 'sine', from: 260, to: 170, lasts: 0.14, volume: 0.25 });
+    },
+    ping() {
+      for (let i = 0; i < 4; i++) tone({ wave: 'sawtooth', from: 420 - i * 45, to: 300 - i * 40, at: i * 0.06, lasts: 0.09, volume: 0.15 });
+    },
+    clip: () => tune([2093, 1568, 2093], 0.045, 0.16),
+    gotThem: () => tune([1047, 1319], 0.06, 0.22),
     tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.35 }),
     go() {
       tone({ wave: 'triangle', from: 880, lasts: 0.4, volume: 0.35 });

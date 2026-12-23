@@ -381,7 +381,9 @@ no throttle: pointing your nose down is how you go faster. Up points your nose u
 is on by default on phones and tablets and off elsewhere, and keeps you level when you let go. It and the flip are
 remembered on the device, and their buttons always show in a race and while you're picking. The Crumpled Ball has
 no nose: up bounces higher, and down bounces less and rolls faster. For the first 0.8 seconds after the throw, nose-down does
-nothing, so holding it for the boost is safe.
+nothing, so holding it for the boost is safe. What you throw goes at the nearest plane ahead by itself,
+or the nearest behind if there's nobody ahead, so there's nothing to aim. The Throw button always shows in a race, with what
+you're holding in it.
 
 | Action | Keyboard | Controller | Touch / mouse |
 |---|---|---|---|
@@ -389,6 +391,7 @@ nothing, so holding it for the boost is safe.
 | Steer | A and D, or ← and → | Left stick, or d-pad ← and → | Thumb joystick (appears where you touch), side to side |
 | Nose up to climb, and slow down | W or ↑ | Left stick or d-pad ↑ | Thumb joystick, up |
 | Nose down to go faster | S or ↓ | Left stick or d-pad ↓ | Thumb joystick, down |
+| Throw your sticky note, rubber band or paper clip | Space | ✕ (A) | Throw button (tap or click it) |
 | Boost at the start | Point your nose down when the countdown says 1, and hold it | Point your nose down when the countdown says 1, and hold it | Point your nose down when the countdown says 1, and hold it |
 | Easy setting on or off | E | △ (Y) | Easy button (tap or click it) |
 | Flip up and down | F | □ (X) | Flip button (tap or click it) |

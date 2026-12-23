@@ -1,5 +1,5 @@
 /**
- * Keys, touch and game controllers. WASD or the arrow keys steer and point the nose, E turns the easy setting on or off and F
+ * Keys, touch and game controllers. WASD or the arrow keys steer and point the nose, Space throws, E turns the easy setting on or off and F
  * flips up and down. On a touch screen, dragging anywhere is a joystick that appears under your thumb. Game controllers are read
  * once a frame, in `update` (see gamepad.ts).
  */
@@ -7,7 +7,7 @@ import { CHOOSE, CHOOSE_AGAIN, readPads, shape } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
 /** Something that happens once when it's pressed. `choose` is which way to go along the folds, and `pick` is one of them. */
-export type Press = { what: 'easy' } | { what: 'flip' } | { what: 'choose'; way: -1 | 1 } | { what: 'pick'; which: number };
+export type Press = { what: 'throw' } | { what: 'easy' } | { what: 'flip' } | { what: 'choose'; way: -1 | 1 } | { what: 'pick'; which: number };
 
 export interface Controls {
   /** -1 (left) to 1 (right). */
@@ -63,7 +63,7 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onPress: (p
   function onKeyDown(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const digit = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
-    const press: Press | null = e.code === 'KeyE' ? { what: 'easy' } : e.code === 'KeyF' ? { what: 'flip' } : digit ? { what: 'pick', which: Number(digit[1]) - 1 }
+    const press: Press | null = e.code === 'Space' ? { what: 'throw' } : e.code === 'KeyE' ? { what: 'easy' } : e.code === 'KeyF' ? { what: 'flip' } : digit ? { what: 'pick', which: Number(digit[1]) - 1 }
       : LEFT.includes(e.code) ? { what: 'choose', way: -1 } : RIGHT.includes(e.code) ? { what: 'choose', way: 1 } : null;
     if (!press && !HELD.includes(e.code)) return;
     using = 'keys';
@@ -129,6 +129,7 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onPress: (p
       const before = pad;
       pad = readPads(pads);
       if (pad.active) using = 'pad';
+      if (pad.throw && !before.throw) onPress({ what: 'throw' });
       if (pad.easy && !before.easy) onPress({ what: 'easy' });
       if (pad.flip && !before.flip) onPress({ what: 'flip' });
       if (Math.abs(pad.steer) < CHOOSE_AGAIN) armed = true;

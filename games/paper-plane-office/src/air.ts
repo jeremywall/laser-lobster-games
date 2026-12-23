@@ -1,4 +1,4 @@
-import { AIR, progressAt, routeAt } from './office.ts';
+import { AIR, isOn, progressAt, routeAt } from './office.ts';
 import type { Air } from './office.ts';
 
 /** The moving air: which way it's blowing anywhere, and where the nearest good bit is. */
@@ -15,7 +15,7 @@ const soft = (share: number) => {
 /** How strongly one of them blows here, 0 to 1. */
 export function strength(a: Air, x: number, y: number, z: number): number {
   const [dx, dy, dz] = [x - a.x, y - a.y, z - a.z];
-  if (a.kind === 'vent' || a.kind === 'copier' || a.kind === 'shredder') {
+  if (a.kind === 'vent' || a.kind === 'hot' || a.kind === 'shredder') {
     if (dy < -1 || dy > a.reach || Math.abs(dx) > a.radius || Math.abs(dz) > a.radius) return 0;
     // It gives out toward the top, so nobody's pinned to the ceiling.
     return soft(Math.hypot(dx, dz) / a.radius) * clamp(((a.reach - dy) / a.reach) * 3.2, 0, 1);
@@ -29,13 +29,14 @@ export function strength(a: Air, x: number, y: number, z: number): number {
   return soft(Math.hypot(across, dy) / (a.radius + along * 0.05)) * (1 - 0.6 * (along / a.reach)) * clamp((a.reach - along) / 6, 0, 1);
 }
 
-export function windAt(x: number, y: number, z: number, into: Wind = { x: 0, y: 0, z: 0 }): Wind {
+/** `flips` is which switches have been flown through, a bit each. */
+export function windAt(x: number, y: number, z: number, into: Wind = { x: 0, y: 0, z: 0 }, flips = 0): Wind {
   into.x = into.y = into.z = 0;
   for (const a of AIR) {
-    if (Math.abs(x - a.x) > a.reach + a.radius || Math.abs(z - a.z) > a.reach + a.radius) continue;
+    if (Math.abs(x - a.x) > a.reach + a.radius || Math.abs(z - a.z) > a.reach + a.radius || !isOn(a, flips)) continue;
     const blow = strength(a, x, y, z) * a.speed;
     if (blow === 0) continue;
-    if (a.kind === 'vent' || a.kind === 'copier') into.y += blow;
+    if (a.kind === 'vent' || a.kind === 'hot') into.y += blow;
     else if (a.kind === 'shredder') into.y -= blow;
     else {
       into.x += Math.sin(a.yaw) * blow;
@@ -45,8 +46,11 @@ export function windAt(x: number, y: number, z: number, into: Wind = { x: 0, y: 
   return into;
 }
 
+/** Whether it's over something hot enough to dry you: a copier, the toaster or the microwave. */
+export const isHot = (x: number, y: number, z: number) => AIR.some((a) => a.kind === 'hot' && strength(a, x, y, z) > 0.05);
+
 /** Air worth going to, with how far along the way through it is. */
-export const GOOD_AIR = AIR.filter((a) => a.kind === 'vent' || a.kind === 'copier').map((a) => ({ x: a.x, z: a.z, along: progressAt(a.x, 10, a.z), off: 0 }));
+export const GOOD_AIR = AIR.filter((a) => a.kind === 'vent' || a.kind === 'hot').map((a) => ({ x: a.x, z: a.z, along: progressAt(a.x, 10, a.z), off: 0 }));
 for (const a of GOOD_AIR) {
   const on = routeAt(a.along);
   a.off = Math.hypot(a.x - on.x, a.z - on.z);

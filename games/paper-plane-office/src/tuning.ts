@@ -90,6 +90,68 @@ export const BOUNCE_DOWN = 0.15;
 /** Off walls. */
 export const BOUNCE_SIDE = 0.8;
 
+// --- Crumpling and coffee ---
+/** How crumpled you can get. */
+export const CRUMPLES = 3;
+/** A bump this square on (0 to 1), and this fast into the wall, crumples you, and then not again for a moment. */
+export const HARD_BUMP = 0.5;
+export const HARD_SPEED = 8;
+export const CRUMPLE_REST = 1;
+/** Each crumple adds this share to a plane's drag, and this much to how fast it sinks. */
+export const CRUMPLE_DRAG = 0.08;
+export const CRUMPLE_SINK = 0.15;
+/** Coffee does this for this long, and lets rising air do this share of what it did. */
+export const SOGGY_SECONDS = 5;
+export const SOGGY_DRAG = 0.12;
+export const SOGGY_SINK = 0.4;
+export const SOGGY_LIFT = 0.95;
+/** The ball loses this share of its speed for each crumple. Soggy, it's this many times heavier and slower. */
+export const BALL_CRUMPLE = 0.05;
+export const BALL_SOGGY = 1.18;
+/** How near you have to get to a drip or a mug, from the middle. */
+export const DRIP_NEAR = 2;
+export const CUP_NEAR = 2.1;
+/** And to a tape dispenser, below this high. */
+export const TAPE_NEAR = 6.5;
+export const TAPE_HIGH = 17;
+
+// --- Switches ---
+export const SWITCH_SECONDS = 6;
+export const SWITCH_NEAR = 2.8;
+
+// --- Supplies ---
+/** How near a drawer, and how high above the floor it still counts. You can look in the same one again after this long. */
+export const DRAWER_NEAR = 3;
+export const DRAWER_HIGH = 16;
+export const DRAWER_REST = 8;
+/** The chance of finding something, in first place and in last. */
+export const FIND_FIRST = 0.4;
+export const FIND_LAST = 1;
+/** How fast a thrown thing goes, how far away somebody can be, and how long before it gives up. */
+export const SHOT_SPEED = 46;
+export const SHOT_FAR = 130;
+export const SHOT_SECONDS = 4;
+export const SHOT_NEAR = 2;
+/** Nobody can be hit again until this long after a hit. */
+export const SAFE_SECONDS = 3;
+export const STICKY_SECONDS = 2;
+/** The rubber band turns you this far, in radians, and shoves you sideways this fast. */
+export const PING_TURN = 0.5;
+export const PING_SHOVE = 26;
+/** The paper clip pulls the nose down this fast, in radians a second, for this long. It makes the ball this many times heavier. */
+export const CLIP_SECONDS = 3;
+export const HEAVY_RATE = 0.8;
+export const BALL_HEAVY = 1.5;
+
+// --- The copy room's flying sheets ---
+/** Each copier throws one this often. */
+export const SHEET_EVERY = 2.7;
+export const SHEET_NEAR = 2;
+/** One that hits you shoves you this fast, and leaves you this share of your speed. It can't happen again for a moment. */
+export const SHEET_SHOVE = 13;
+export const SHEET_KEEP = 0.82;
+export const SHEET_REST = 1;
+
 // --- Crashing ---
 /** Lower than this and you're on the floor. */
 export const FLOOR = 0.45;

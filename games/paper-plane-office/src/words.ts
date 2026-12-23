@@ -1,5 +1,6 @@
 import type { Controls } from './controls.ts';
 import type { PlaneView, Result, State } from './shared.ts';
+import { CRUMPLES } from './tuning.ts';
 
 /** What the screen says, worked out from the state, so the tests can read it without a browser. */
 
@@ -31,6 +32,18 @@ export function helpText(using: Controls['using'], flipped: boolean): string {
   if (using === 'pad') return `Left stick steers · ${stickUp} for nose up · ${stickDown} for nose down`;
   if (using === 'touch') return `Drag your thumb to steer · ${stickUp} for nose up · ${stickDown} for nose down`;
   return `A and D steer · ${up} for nose up · ${down} for nose down`;
+}
+
+/** How to throw what you're holding. */
+export const throwText = (using: Controls['using']) => `Drawers have things to throw: ${using === 'pad' ? '✕ (A)' : using === 'touch' ? 'the Throw button' : 'Space'} throws`;
+
+/** What's wrong with your plane right now, a few words each. */
+export function troubles(p: Pick<PlaneView, 'crumple' | 'soggy' | 'heavy'>): string[] {
+  return [
+    ...(p.crumple > 0 ? [`📄 Crumpled ${'●'.repeat(p.crumple)}${'○'.repeat(CRUMPLES - p.crumple)}`] : []),
+    ...(p.soggy > 0 ? [`☕ Soggy ${Math.ceil(p.soggy)}`] : []),
+    ...(p.heavy > 0 ? [`📎 Nose-heavy ${Math.ceil(p.heavy)}`] : []),
+  ];
 }
 
 /** Whoever has the most points. More than one is a tie. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AIR, FAN } from './office.ts';
+import { AIR, FAN, isOn, SWITCHES } from './office.ts';
 import type { Air } from './office.ts';
 import { dice } from './shapes.ts';
 
@@ -12,27 +12,31 @@ const UP = new THREE.Color(0xffa03d);
 const ALONG = new THREE.Color(0x4fd8ff);
 const DOWN = new THREE.Color(0xff4a3d);
 const colorOf = (a: Air) => (a.kind === 'shredder' ? DOWN : a.kind === 'fan' || a.kind === 'duct' ? ALONG : UP);
-const wayOf = (a: Air): THREE.Vector3 => (a.kind === 'vent' || a.kind === 'copier' ? new THREE.Vector3(0, 1, 0) : a.kind === 'shredder' ? new THREE.Vector3(0, -1, 0) : new THREE.Vector3(Math.sin(a.yaw), 0, Math.cos(a.yaw)));
+const wayOf = (a: Air): THREE.Vector3 => (a.kind === 'vent' || a.kind === 'hot' ? new THREE.Vector3(0, 1, 0) : a.kind === 'shredder' ? new THREE.Vector3(0, -1, 0) : new THREE.Vector3(Math.sin(a.yaw), 0, Math.cos(a.yaw)));
 
 const RIBBON_VERTEX = `
 attribute vec3 way;
 attribute vec3 side;
 attribute vec4 bit; // how far along it is, which edge, where in its wave it is, and how long it is
 attribute vec3 tint;
+attribute float cord; // the switch that works it, or -1
 uniform float time;
+uniform float power[CORDS];
 varying vec3 vColor;
 varying float vFar;
 void main() {
   vec3 across = cross(way, side);
   float along = bit.x;
+  // They hang limp when the fan's off.
+  float on = cord < 0.0 ? 1.0 : power[int(cord)];
   float wave = sin(time * 7.0 + bit.z - along * 6.5) * along * 0.9;
   float sway = cos(time * 4.3 + bit.z * 1.7 - along * 4.0) * along * 0.7;
   float twist = sin(time * 3.0 + bit.z - along * 5.0) * 0.9;
   vec3 wide = side * cos(twist) + across * sin(twist);
-  vec3 at = position + way * along * bit.w * (0.94 + 0.06 * sin(time * 5.0 + bit.z)) + side * wave + across * sway + wide * bit.y * 0.24 * (1.0 - along * 0.35);
+  vec3 at = position + way * along * bit.w * (0.94 + 0.06 * sin(time * 5.0 + bit.z)) * (0.12 + 0.88 * on) + (side * wave + across * sway) * on - vec3(0.0, along * 2.2 * (1.0 - on), 0.0) + wide * bit.y * 0.24 * (1.0 - along * 0.35);
   vec4 seen = modelViewMatrix * vec4(at, 1.0);
   vFar = -seen.z;
-  vColor = tint * (0.75 + 0.35 * cos(twist + bit.y));
+  vColor = tint * (0.4 + 0.6 * on) * (0.75 + 0.35 * cos(twist + bit.y));
   gl_Position = projectionMatrix * seen;
 }`;
 const RIBBON_FRAGMENT = `
@@ -49,7 +53,9 @@ attribute vec3 from;
 attribute vec3 way;
 attribute vec4 how; // how far it goes, how fast, where it starts, and how big it is
 attribute vec3 tint;
+attribute float cord;
 uniform float time;
+uniform float power[CORDS];
 varying vec4 vColor;
 void main() {
   float t = fract(how.z + time * how.y / how.x);
@@ -60,7 +66,7 @@ void main() {
   vec3 wide = normalize(cross(dir, normalize(seen.xyz)) + vec3(0.0001));
   seen.xyz += dir * position.y * how.w * how.y * 0.16 + wide * position.x * how.w;
   float far = -seen.z;
-  vColor = vec4(tint, smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.7, t) * smoothstep(170.0, 60.0, far) * smoothstep(5.0, 12.0, far) * 0.8);
+  vColor = vec4(tint, smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.7, t) * smoothstep(170.0, 60.0, far) * smoothstep(5.0, 12.0, far) * 0.8 * (cord < 0.0 ? 1.0 : power[int(cord)]));
   gl_Position = projectionMatrix * seen;
 }`;
 const DUST_FRAGMENT = `
@@ -70,12 +76,12 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-function ribbons(haze: THREE.Color): THREE.Mesh {
-  const lists = { position: [] as number[], way: [] as number[], side: [] as number[], bit: [] as number[], tint: [] as number[] };
+function ribbons(haze: THREE.Color, power: number[]): THREE.Mesh {
+  const lists = { position: [] as number[], way: [] as number[], side: [] as number[], bit: [] as number[], tint: [] as number[], cord: [] as number[] };
   const index: number[] = [];
   const random = dice(8);
   const STEPS = 9;
-  const tie = (x: number, y: number, z: number, way: THREE.Vector3, long: number, color: THREE.Color) => {
+  const tie = (x: number, y: number, z: number, way: THREE.Vector3, long: number, color: THREE.Color, cord = -1) => {
     const side = new THREE.Vector3(Math.abs(way.y) > 0.5 ? 1 : 0, Math.abs(way.y) > 0.5 ? 0 : 1, 0);
     if (Math.abs(way.y) > 0.5) side.applyAxisAngle(way, random() * 6);
     const phase = random() * 6.28;
@@ -89,6 +95,7 @@ function ribbons(haze: THREE.Color): THREE.Mesh {
         lists.side.push(side.x, side.y, side.z);
         lists.bit.push(i / STEPS, edge, phase, long);
         lists.tint.push(shade.r, shade.g, shade.b);
+        lists.cord.push(cord);
       }
       if (i > 0) {
         const n = first + i * 2;
@@ -98,18 +105,18 @@ function ribbons(haze: THREE.Color): THREE.Mesh {
   };
   for (const a of AIR) {
     const [way, color] = [wayOf(a), colorOf(a)];
-    if (a.kind === 'vent' || a.kind === 'copier') {
-      const r = a.kind === 'copier' ? 2.6 : Math.min(4.5, a.radius * 0.55);
+    if (a.kind === 'vent' || a.kind === 'hot') {
+      const r = a.kind === 'hot' ? 2.6 : Math.min(4.5, a.radius * 0.55);
       const many = 8;
       for (let i = 0; i < many; i++) {
         const turn = (i / many) * Math.PI * 2 + 0.4;
-        tie(a.x + Math.cos(turn) * r, a.kind === 'copier' ? 5.6 : 0.2, a.z + Math.sin(turn) * r, way, 4.5 + a.speed * 0.28 + random() * 1.5, color);
+        tie(a.x + Math.cos(turn) * r, a.kind === 'hot' ? a.y + 0.6 : 0.2, a.z + Math.sin(turn) * r, way, 4.5 + a.speed * 0.28 + random() * 1.5, color);
       }
     } else if (a.kind === 'fan') {
       for (let i = 0; i < 8; i++) {
         const turn = (i / 8) * Math.PI * 2;
         const across = Math.cos(turn) * (FAN.radius - 0.4);
-        tie(a.x + Math.cos(a.yaw) * across, a.y + Math.sin(turn) * (FAN.radius - 0.4), a.z - Math.sin(a.yaw) * across, way, 8 + random() * 2, color);
+        tie(a.x + Math.cos(a.yaw) * across, a.y + Math.sin(turn) * (FAN.radius - 0.4), a.z - Math.sin(a.yaw) * across, way, 8 + random() * 2, color, a.cord);
       }
     } else if (a.kind === 'duct') {
       // Round the way in, streaming inside.
@@ -122,16 +129,16 @@ function ribbons(haze: THREE.Color): THREE.Mesh {
     }
   }
   const shape = new THREE.BufferGeometry();
-  for (const [name, list] of Object.entries(lists)) shape.setAttribute(name, new THREE.Float32BufferAttribute(list, name === 'bit' ? 4 : 3));
+  for (const [name, list] of Object.entries(lists)) shape.setAttribute(name, new THREE.Float32BufferAttribute(list, name === 'bit' ? 4 : name === 'cord' ? 1 : 3));
   shape.setIndex(index);
-  const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({ vertexShader: RIBBON_VERTEX, fragmentShader: RIBBON_FRAGMENT, uniforms: { time: { value: 0 }, haze: { value: haze } }, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({ vertexShader: RIBBON_VERTEX, fragmentShader: RIBBON_FRAGMENT, defines: { CORDS: SWITCHES.length }, uniforms: { time: { value: 0 }, power: { value: power }, haze: { value: haze } }, side: THREE.DoubleSide }));
   mesh.frustumCulled = false;
   return mesh;
 }
 
-function dust(each: number): THREE.Mesh {
+function dust(each: number, power: number[]): THREE.Mesh {
   const random = dice(21);
-  const lists = { from: [] as number[], way: [] as number[], how: [] as number[], tint: [] as number[] };
+  const lists = { from: [] as number[], way: [] as number[], how: [] as number[], tint: [] as number[], cord: [] as number[] };
   const specks: number[][] = [];
   for (const a of AIR) {
     const [way, color] = [wayOf(a), colorOf(a)];
@@ -142,7 +149,7 @@ function dust(each: number): THREE.Mesh {
       const r = Math.sqrt(random()) * a.radius * (a.kind === 'duct' ? 0.85 : 0.72);
       const [p, q] = [Math.cos(turn) * r, Math.sin(turn) * r];
       const from = upright ? [a.x + p, a.y + (way.y < 0 ? a.reach : 0.3), a.z + q] : [a.x + Math.cos(a.yaw) * p, a.y + q, a.z - Math.sin(a.yaw) * p];
-      specks.push([...from, way.x, way.y, way.z, a.reach * 0.92, a.speed * (0.8 + random() * 0.4), random(), 0.07 + random() * 0.06, color.r, color.g, color.b]);
+      specks.push([...from, way.x, way.y, way.z, a.reach * 0.92, a.speed * (0.8 + random() * 0.4), random(), 0.07 + random() * 0.06, color.r, color.g, color.b, a.cord ?? -1]);
     }
   }
   // Shuffled, so drawing only some of them thins all of it out evenly.
@@ -155,13 +162,14 @@ function dust(each: number): THREE.Mesh {
     lists.way.push(...s.slice(3, 6));
     lists.how.push(...s.slice(6, 10));
     lists.tint.push(...s.slice(10, 13));
+    lists.cord.push(s[13]!);
   }
   const shape = new THREE.InstancedBufferGeometry();
   shape.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   shape.setIndex([0, 1, 2, 0, 2, 3]);
-  for (const [name, list] of Object.entries(lists)) shape.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), name === 'how' ? 4 : 3));
+  for (const [name, list] of Object.entries(lists)) shape.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(list), name === 'how' ? 4 : name === 'cord' ? 1 : 3));
   shape.instanceCount = specks.length;
-  const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({ vertexShader: DUST_VERTEX, fragmentShader: DUST_FRAGMENT, uniforms: { time: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({ vertexShader: DUST_VERTEX, fragmentShader: DUST_FRAGMENT, defines: { CORDS: SWITCHES.length }, uniforms: { time: { value: 0 }, power: { value: power } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
   return mesh;
@@ -193,12 +201,14 @@ function fans() {
     heads.setMatrixAt(i, pose.matrix);
   });
   heads.frustumCulled = blades.frustumCulled = false;
+  const turned = spots.map((_, i) => i);
   return {
     heads, blades,
-    update(time: number) {
+    update(dt: number, power: readonly number[]) {
       spots.forEach((a, i) => {
         place(a);
-        pose.rotateZ(time * 11 + i);
+        turned[i]! += dt * 11 * (a.cord === undefined ? 1 : power[a.cord]!);
+        pose.rotateZ(turned[i]!);
         pose.updateMatrix();
         blades.setMatrixAt(i, pose.matrix);
       });
@@ -210,14 +220,18 @@ function fans() {
 /** `each` is how many specks of dust each bit of air has. */
 export function createBreeze(each: number, haze: THREE.ColorRepresentation) {
   const group = new THREE.Group();
-  const [streamers, specks, spinning] = [ribbons(new THREE.Color(haze)), dust(each), fans()];
+  /** How hard each fan with a switch is blowing, 0 to 1: they take a moment to speed up and slow down. */
+  const power = SWITCHES.map((s) => (isOn(s.fan, 0) ? 1 : 0));
+  const [streamers, specks, spinning] = [ribbons(new THREE.Color(haze), power), dust(each, power), fans()];
   group.add(streamers, specks, spinning.heads, spinning.blades);
   const shape = specks.geometry as THREE.InstancedBufferGeometry;
   return {
     group,
-    update(time: number) {
+    /** `flips` is which switches have been flown through. */
+    update(time: number, dt: number, flips: number) {
+      SWITCHES.forEach((s, i) => { power[i]! += ((isOn(s.fan, flips) ? 1 : 0) - power[i]!) * (1 - Math.exp(-dt * 5)); });
       for (const mesh of [streamers, specks]) (mesh.material as THREE.ShaderMaterial).uniforms.time!.value = time;
-      spinning.update(time);
+      spinning.update(dt, power);
     },
     fewer() { shape.instanceCount = Math.ceil(shape.instanceCount / 2.5); },
   };

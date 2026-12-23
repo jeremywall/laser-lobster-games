@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Baker } from './bake.ts';
 import type { Patch, Vec } from './bake.ts';
-import { AIR, CHECKPOINTS, DUCTS, FAN, FINISH, inside, LAMPS, ROOMS, routeAt, SHREDDERS, SOLIDS } from './office.ts';
+import { AIR, CHECKPOINTS, DRIPS, DUCTS, FAN, FINISH, inside, LAMPS, ROOMS, routeAt, SHREDDERS, SOLIDS } from './office.ts';
 import type { Room, Solid } from './office.ts';
 import { createSign, dice, picture } from './shapes.ts';
 
@@ -16,7 +16,7 @@ const pick = <T>(list: readonly T[], n: number) => list[((Math.floor(n) % list.l
 interface Glass { x: number; z: number; alongX: boolean; out: -1 | 1; wide: number }
 const GLASS: Glass[] = [];
 for (let z = 200; z < 420; z += 22) GLASS.push({ x: -58, z, alongX: false, out: -1, wide: 15 });
-for (let x = 104; x < 330; x += 22) GLASS.push({ x, z: 450, alongX: true, out: 1, wide: 15 });
+for (const x of [94, 116, 138, 160, 182, 224, 246, 268, 290, 312]) GLASS.push({ x, z: 450, alongX: true, out: 1, wide: 15 });
 for (let z = 70; z < 320; z += 22) GLASS.push({ x: 360, z, alongX: false, out: 1, wide: 15 });
 const GLASS_LOW = 11;
 const GLASS_HIGH = 27;
@@ -29,10 +29,11 @@ const PATCHES: Patch[] = GLASS.map(({ x, z, alongX, out, wide }) => {
 // And a big one from the open window.
 PATCHES.push([283, 317, 56, 84]);
 
-const COLORS: Record<Room['name'], { floor: number; wall: number; roof: number; mottle: number }> = {
+const COLORS: Record<Room['name'], { floor: number; wall: number; roof: number; mottle: number; /** Laid in two colors, like a kitchen. */ other?: number }> = {
   mail: { floor: 0x8b7a6b, wall: 0xb9a98c, roof: 0x5a5f73, mottle: 0.1 },
   west: { floor: 0x4e6a8f, wall: 0xa9b2c6, roof: 0x5a5f73, mottle: 0.16 },
-  middle: { floor: 0x5d7f72, wall: 0xaebdb4, roof: 0x5a5f73, mottle: 0.16 },
+  break: { floor: 0xa9a08c, wall: 0xd0b48e, roof: 0x5a5f73, mottle: 0, other: 0x5b6f78 },
+  copy: { floor: 0x5d7f72, wall: 0xaebdb4, roof: 0x5a5f73, mottle: 0.16 },
   east: { floor: 0x7a5d86, wall: 0xbcaec4, roof: 0x5a5f73, mottle: 0.16 },
   door: { floor: 0x757a88, wall: 0xc4c8d4, roof: 0x5a5f73, mottle: 0 },
   duct: { floor: 0x9aa6b8, wall: 0xaab6c6, roof: 0x9aa6b8, mottle: 0.12 },
@@ -67,7 +68,8 @@ function shell(s: Baker, room: Room): void {
       // Where a doorway overlaps a room, just one of them has the floor.
       if (room.name === 'door' && ROOMS.some((o) => o.name !== 'door' && o.name !== 'duct' && o.name !== 'outside' && inside(o, x, 1, z))) continue;
       const shade = 1 + look.mottle * (((Math.floor(x / 4) * 7 + Math.floor(z / 4) * 13) % 5) / 2.5 - 0.8);
-      s.panel(new THREE.Color(look.floor).multiplyScalar(shade), [a, y0, d], [b - a, 0, 0], [0, 0, c - d], how);
+      const color = look.other !== undefined && (Math.floor(x / 4) + Math.floor(z / 4)) % 2 ? look.other : look.floor;
+      s.panel(new THREE.Color(color).multiplyScalar(shade), [a, y0, d], [b - a, 0, 0], [0, 0, c - d], how);
     }
   }
   for (const [a, b] of xs) {
@@ -203,6 +205,57 @@ function thing(s: Baker, o: Solid, random: () => number): void {
       for (let i = 0; i < 10; i++) paper(x + (random() - 0.5) * (w - 3), h - 0.1, z + (random() - 0.5) * (d - 3));
       break;
     }
+    case 'counter': {
+      s.box(0xe9e2d2, [x, h - 0.25, z], [w + 0.3, 0.5, d + 0.3], { cell: 4 }).box(0x3f7d8c, [x, (h - 0.5) / 2, z], [w, h - 0.5, d], { cell: 5 });
+      const many = Math.max(2, Math.round(w / 5));
+      for (let i = 0; i < many; i++) for (const side of [-1, 1]) {
+        const at = x - w / 2 + ((i + 0.5) * w) / many;
+        s.box(0x57a0b0, [at, 2.4, z + side * (d / 2 + 0.04)], [w / many - 0.5, 4, 0.1]).box(0xf2e2b0, [at + w / many / 2 - 0.9, 3.4, z + side * (d / 2 + 0.14)], [0.3, 1, 0.16]);
+      }
+      break;
+    }
+    case 'coffee': {
+      // The machine the pipe comes out of, with a red light on.
+      s.box(0x6b2f2a, [x, y, z], [w, h, d], { cell: 4 }).box(0x2a1a18, [x, o.y0 + 2, z + d / 2 + 0.05], [w - 2, 3.2, 0.2]).box(0xd9b48a, [x, o.y0 + 5, z + d / 2 + 0.06], [w - 1.6, 1.4, 0.16], { bright: 0.8 });
+      for (const [k, color] of [0xff5a4a, 0x7dffb0, 0xffd23c].entries()) s.box(color, [x - 2 + k * 2, o.y0 + 6.4, z + d / 2 + 0.08], [0.8, 0.8, 0.2], { bright: 1 });
+      s.box(0xf4f1e8, [x, o.y0 + 1.1, z + d / 2 + 0.3], [1.6, 1.8, 0.9]);
+      break;
+    }
+    case 'fridge': {
+      s.box(0xdfe6ee, [x, y, z], [w, h, d], { cell: 5 }).box(0x8d97a8, [x, h * 0.62, z + d / 2 + 0.03], [w, 0.2, 0.1]);
+      for (const k of [h * 0.35, h * 0.78]) s.box(0x8d97a8, [x - w / 2 + 1, k, z + d / 2 + 0.3], [0.4, 3, 0.5]);
+      for (let i = 0; i < 6; i++) s.box(pick(BRIGHTS, i * 3), [x - 1.5 + random() * 5, 5 + random() * 8, z + d / 2 + 0.08], [1 + random(), 1 + random(), 0.08]);
+      break;
+    }
+    case 'vending': {
+      s.box(o.tint % 2 ? 0xc23b4a : 0x2f62b8, [x, y, z], [w, h, d], { cell: 5 }).box(0xcfeaff, [x - 1, h * 0.58, z + d / 2 + 0.05], [w - 3.4, h * 0.66, 0.14], { bright: 0.75 });
+      for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) s.box(pick(BRIGHTS, random() * 9), [x - 3 + i * 1.4, 5 + k * 2.1, z + d / 2 + 0.16], [0.9, 1.3, 0.14], { bright: 0.9 });
+      s.box(0x1a1d28, [x + w / 2 - 1.2, h * 0.6, z + d / 2 + 0.08], [1.3, 3, 0.14]).box(0x7dffb0, [x + w / 2 - 1.2, h * 0.68, z + d / 2 + 0.16], [0.9, 0.7, 0.1], { bright: 1 });
+      break;
+    }
+    case 'microwave': {
+      s.box(0xe4e8ef, [x, y, z], [w, h, d], { cell: 4 });
+      for (const side of [-1, 1]) {
+        s.box(0xffb347, [x - 1, y, z + side * (d / 2 + 0.05)], [w - 3, h - 1.2, 0.14], { bright: 1.15 }).box(0x2a3042, [x + w / 2 - 1.1, y, z + side * (d / 2 + 0.05)], [1.6, h - 1, 0.14]);
+        s.box(0x7dffb0, [x + w / 2 - 1.1, y + 0.9, z + side * (d / 2 + 0.14)], [1.2, 0.6, 0.1], { bright: 1.1 });
+      }
+      // Hot on top.
+      s.box(0xff8a3d, [x, o.y1 + 0.02, z], [w - 1.4, 0.06, d - 1.2], { bright: 0.9 });
+      break;
+    }
+    case 'toaster': {
+      s.box(0xe06a5a, [x, y - 0.2, z], [w, h - 0.4, d], { cell: 4 }).box(0xf0f2f6, [x, o.y1 - 0.2, z], [w - 0.5, 0.4, d - 0.5]);
+      for (const side of [-1, 1]) s.box(0xff7a2a, [x, o.y1 + 0.03, z + side * 1.2], [w - 2, 0.08, 0.9], { bright: 1.3 }).box(0xb87a3c, [x, o.y1 + 0.7, z + side * 1.2], [w - 2.6, 1.6, 0.6]);
+      s.box(0x2a3042, [x + w / 2 + 0.3, y, z], [0.6, 0.6, 1.4]);
+      break;
+    }
+    case 'cooler':
+      s.box(0xe8ecf4, [x, 3, z], [w, 6, d], { cell: 4 }).box(0x7cc4ff, [x, 8.5, z], [w - 1, h - 6, d - 1], { bright: 0.55 }).box(0x3f7fd6, [x - 0.7, 4.4, z - d / 2 - 0.2], [0.6, 0.6, 0.5]).box(0xe5484d, [x + 0.7, 4.4, z - d / 2 - 0.2], [0.6, 0.6, 0.5]);
+      break;
+    case 'tape':
+      // The stand and the dispenser: its roll is in gadgets.ts.
+      s.box(0x8d97a8, [x, 1.9, z], [w - 0.8, 3.8, d - 0.6]).box(0x2f62b8, [x, 4.3, z], [w, 1, d], { bright: 0.5 }).box(0x2f62b8, [x - w / 2 + 0.4, 5.6, z], [0.7, 2.4, d - 0.4], { bright: 0.5 }).box(0xdfe5f0, [x - w / 2 + 0.4, 6.9, z], [0.8, 0.2, d - 0.2], { bright: 0.9 });
+      break;
     case 'pillar':
       s.box(0xc2c6d2, [x, y, z], [w, h, d], { cell: 5 }).box(0x8d93a5, [x, 0.8, z], [w + 0.5, 1.6, d + 0.5]).box(0xff8a3d, [x, 7, z], [w + 0.1, 1.2, d + 0.1]);
       break;
@@ -387,7 +440,8 @@ function signs(): THREE.Object3D[] {
   };
   hang('CUBICLES', 0, 23, 159.4, 0);
   hang('⬅  THIS WAY', 10, 25.5, 429.4, 0);
-  hang('WINDOW THIS WAY', 57.4, 23.5, 402, Math.PI / 2);
+  hang('BREAK ROOM', 57.4, 23.5, 402, Math.PI / 2);
+  hang('COPY ROOM', 199.4, 23.5, 395, Math.PI / 2);
   hang('⬅  WINDOW', 329.4, 22, 396, Math.PI / 2);
   hang('TO THE WINDOW', 300, 23.4, 350.6, Math.PI);
   hang('✦ OPEN WINDOW ✦', 300, 30, 50.8, Math.PI, 2.8);
@@ -457,6 +511,7 @@ function frames(s: Baker): void {
   ring(YELLOW, (a, y) => [240.2, y, 290 + a], 5, 14, 24, 0.5);
   ring(0x2fd08a, (a, y) => [a, y, 159.8], 11, 0, 20, 0.6);
   ring(0x2fd08a, (a, y) => [57.8, y, 402 + a], 14, 0, 20, 0.6);
+  ring(0x2fd08a, (a, y) => [199.8, y, 395 + a], 14, 0, 20, 0.6);
   ring(0x2fd08a, (a, y) => [300 + a, y, 350.2], 14, 0, 20, 0.6);
   ring(PAPER, (a, y) => [300 + a, y, 50.2], 20, 0, 28, 0.8);
   // Seams along the ducts, so you can tell how fast you're going.
@@ -479,6 +534,21 @@ function frames(s: Baker): void {
     s.panel(0x151a2c, [a.x - r, 0.05, a.z + r], [r * 2, 0, 0], [0, 0, -r * 2], { bright: 1 });
     for (let i = 0; i < 7; i++) s.panel(0x8e97a8, [a.x - r, 0.12, a.z - r + 0.55 + (i * (r * 2 - 0.7)) / 6.4], [r * 2, 0, 0], [0, 0, -0.45], { bright: 0.7 });
     for (const side of [-1, 1]) s.box(0xff9b3d, [a.x + side * r, 0.12, a.z], [0.5, 0.24, r * 2 + 0.5], { bright: 1 }).box(0xff9b3d, [a.x, 0.12, a.z + side * r], [r * 2 + 0.5, 0.24, 0.5], { bright: 1 });
+  }
+}
+
+/** The coffee pipe: out of the machine, along under the ceiling, and over each drip, with a puddle below. */
+function coffeePipe(s: Baker): void {
+  const COPPER = 0xd07a3a;
+  const HIGH = 27.4;
+  const run = (a: Vec, b: Vec) => s.box(COPPER, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [Math.abs(a[0] - b[0]) + 0.9, Math.abs(a[1] - b[1]) + 0.9, Math.abs(a[2] - b[2]) + 0.9], { hung: true, cell: 5, bright: 0.42 });
+  run([138, 12.5, 353], [138, HIGH, 353]);
+  run([138, HIGH, 353], [138, HIGH, 404]);
+  run([Math.min(...DRIPS.map((d) => d.x)), HIGH, 404], [Math.max(...DRIPS.map((d) => d.x)), HIGH, 404]);
+  for (const { x, z } of DRIPS) {
+    run([x, HIGH, 404], [x, HIGH, z]);
+    s.box(0x8a4a22, [x, HIGH - 0.9, z], [1.5, 1.2, 1.5], { hung: true, bright: 0.5 });
+    for (const [w, d] of [[5.4, 2.8], [2.8, 5.4], [4.4, 4.4]] as const) s.panel(0x5a3014, [x - w / 2, 0.07, z + d / 2], [w, 0, 0], [0, 0, -d], { bright: 0.8 });
   }
 }
 
@@ -516,6 +586,7 @@ export function createScenery() {
   for (const o of SOLIDS) thing(s, o, random);
   lamps(s);
   frames(s);
+  coffeePipe(s);
   // Pipes and dead strip lights across the ceilings, so you can tell how fast you're going up there.
   for (const room of ROOMS) {
     if (room.name === 'duct' || room.name === 'door' || room.name === 'outside') continue;
@@ -539,5 +610,3 @@ export function createScenery() {
     },
   };
 }
-
-

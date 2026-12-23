@@ -16,6 +16,16 @@ export interface PlaneView {
   wz: number;
   stalled: boolean;
   flung: number;
+  /** How crumpled they are, from 0 (flat) to 3, and the seconds left of being soggy and nose-heavy. */
+  crumple: number;
+  soggy: number;
+  heavy: number;
+  /** Seconds left with a sticky note in their face. */
+  stuck: number;
+  /** Seconds until they can be hit again. */
+  safe: number;
+  /** The supply they're holding, an index into SUPPLIES, or null. */
+  holds: number | null;
   /** Seconds until they're printed again, or 0 while they're flying. */
   gone: number;
   /** The checkpoint they'd be printed at: an index into CHECKPOINTS. */
@@ -37,10 +47,19 @@ export interface Happening {
   n: number;
   /** When, in the same milliseconds as `State.at`. */
   at: number;
-  what: 'boost' | 'crash' | 'shred' | 'print' | 'out';
+  what:
+    | 'boost' | 'crash' | 'shred' | 'print' | 'out'
+    /** Crumpled, taped flat again, splashed with coffee, dried off, or hit by a sheet of paper. */
+    | 'crumple' | 'tape' | 'splash' | 'dry' | 'sheet'
+    /** Flew through a switch. */
+    | 'switch'
+    /** Found a supply or an empty drawer, threw what they had, had nobody near to throw it at, or were hit by one. */
+    | 'find' | 'empty' | 'throw' | 'nobody' | 'hit';
   who: string;
-  /** For `out`, their place, from 0. */
+  /** For `out`, their place, from 0. For `crumple`, how crumpled they are now. For `switch`, which one. For supplies, which kind. */
   num?: number;
+  /** For `hit`, who threw it. */
+  by?: string;
 }
 
 /** How everybody did, the most points first. */
@@ -53,6 +72,18 @@ export interface Result {
   place: number;
   out: number | null;
   share: number;
+}
+
+/** A supply on its way to somebody. */
+export interface Shot {
+  n: number;
+  /** An index into SUPPLIES. */
+  kind: number;
+  from: string;
+  to: string;
+  x: number;
+  y: number;
+  z: number;
 }
 
 export interface State {
@@ -72,6 +103,9 @@ export interface State {
   /** Whether somebody's out already. */
   last: boolean;
   planes: PlaneView[];
+  /** Seconds until each of SWITCHES goes back, or 0 if it's as usual. */
+  flips: number[];
+  shots: Shot[];
   news: Happening[];
   /** Between races, and at the end. */
   results: Result[] | null;
@@ -80,4 +114,6 @@ export interface State {
 export type Action =
   | { fly: [steer: number, nose: number, easy: 0 | 1]; n: number }
   /** Which fold to be, before each race. */
-  | { fold: number };
+  | { fold: number }
+  /** Throw what you're holding. */
+  | { throw: true };

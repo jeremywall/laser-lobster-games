@@ -4,8 +4,9 @@ import { BALL, FOLDS } from './folds.ts';
 import { ROOMS, SOLIDS } from './office.ts';
 import type { Box } from './office.ts';
 import {
-  AIR_GAS, AIR_GRIP, BALL_DRIFT, BALL_GRAVITY, BALL_ROLL, BODY, BOUNCE, BOUNCE_DOWN, BOUNCE_SIDE, BOUNCE_UP, BUMP_COST, BUMP_LEAST, BUMP_TURN, CRUISE, CUSHION, CUSHION_RATE, EASY_LOW,
-  EASY_NOSE, EASY_PULL, EASY_SLOW, FASTEST, FLOOR, GRAVITY, NOSE_DOWN, NOSE_RATE, NOSE_UP, PLANE_WIDE, SETTLE, SETTLE_EASY, STALL, STALL_NOSE, STALL_OUT, STALL_RATE, TURN_COST,
+  AIR_GAS, AIR_GRIP, BALL_CRUMPLE, BALL_DRIFT, BALL_GRAVITY, BALL_HEAVY, BALL_ROLL, BALL_SOGGY, BODY, BOUNCE, BOUNCE_DOWN, BOUNCE_SIDE, BOUNCE_UP, BUMP_COST, BUMP_LEAST, BUMP_TURN, CRUISE,
+  CRUMPLE_DRAG, CRUMPLE_SINK, CUSHION, CUSHION_RATE, EASY_LOW, EASY_NOSE, EASY_PULL, EASY_SLOW, FASTEST, FLOOR, GRAVITY, HEAVY_RATE, NOSE_DOWN, NOSE_RATE, NOSE_UP, PLANE_WIDE, SETTLE, SETTLE_EASY,
+  SOGGY_DRAG, SOGGY_LIFT, SOGGY_SINK, STALL, STALL_NOSE, STALL_OUT, STALL_RATE, TURN_COST,
 } from './tuning.ts';
 
 /**
@@ -35,6 +36,11 @@ export interface Body {
   stalled: boolean;
   /** Seconds left, just after the throw, when nose-down does nothing. */
   flung: number;
+  /** How crumpled it is, from 0 (flat) to CRUMPLES. */
+  crumple: number;
+  /** Seconds left of being soggy with coffee, and of having a paper clip on its nose. */
+  soggy: number;
+  heavy: number;
 }
 
 export interface Fly {
@@ -56,7 +62,7 @@ export const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - fr
 const toward = (now: number, target: number, most: number) => now + clamp(target - now, -most, most);
 
 export const newBody = (fold: number, at: { x: number; y: number; z: number; yaw: number }, speed = 0, pitch = 0): Body =>
-  ({ fold, x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch, speed, vy: 0, wx: 0, wy: 0, wz: 0, stalled: false, flung: 0 });
+  ({ fold, x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch, speed, vy: 0, wx: 0, wy: 0, wz: 0, stalled: false, flung: 0, crumple: 0, soggy: 0, heavy: 0 });
 
 const over = (b: Box, x: number, z: number, room: number) => x > b.x0 - room && x < b.x1 + room && z > b.z0 - room && z < b.z1 + room;
 
@@ -150,20 +156,23 @@ function pullOf(b: Body, steer: number): number {
   return clamp(-off * 1.6, -1, 1) * (EASY_PULL / FOLDS[b.fold]!.turn) * (1 - Math.abs(steer));
 }
 
-/** Moves it by `dt` seconds. Says how hard it bumped into something, 0 to 1. */
-export function stepPlane(b: Body, fly: Fly, dt: number): number {
+/** Moves it by `dt` seconds. `flips` is which switches have been flown through. Says how hard it bumped into something, 0 to 1. */
+export function stepPlane(b: Body, fly: Fly, dt: number, flips = 0): number {
   const was = { x: b.x, y: b.y, z: b.z, pitch: b.pitch };
   const fold = FOLDS[b.fold]!;
   let steer = clamp(fly.steer, -1, 1);
   const nose = clamp(fly.nose, b.flung > 0 ? 0 : -1, 1);
   b.flung = Math.max(0, b.flung - dt);
+  b.soggy = Math.max(0, b.soggy - dt);
+  b.heavy = Math.max(0, b.heavy - dt);
+  const wet = b.soggy > 0;
   if (fly.easy) steer = clamp(steer + pullOf(b, steer), -1, 1);
-  windAt(b.x, b.y, b.z, wind);
+  windAt(b.x, b.y, b.z, wind, flips);
   const grip = 1 - Math.exp(-dt * AIR_GRIP);
   b.wx += (wind.x - b.wx) * grip;
   b.wz += (wind.z - b.wz) * grip;
   if (b.fold === BALL) return stepBall(b, steer, nose, dt, was);
-  b.wy += (wind.y * fold.lift - b.wy) * grip;
+  b.wy += (wind.y * fold.lift * (wet ? SOGGY_LIFT : 1) - b.wy) * grip;
 
   // The nose.
   if (b.speed < STALL) b.stalled = true;
@@ -183,6 +192,7 @@ export function stepPlane(b: Body, fly: Fly, dt: number): number {
     }
     if (Math.abs(nose) > 0.05) b.pitch += push * NOSE_RATE * dt;
     else b.pitch += (rest - b.pitch) * (1 - Math.exp(-dt * (fly.easy ? SETTLE_EASY : SETTLE)));
+    if (b.heavy > 0) b.pitch -= HEAVY_RATE * dt;
     if (b.pitch < 0 && b.y < CUSHION) b.pitch = Math.min(0, b.pitch + CUSHION_RATE * (1 - b.y / CUSHION) * dt);
     // Eased back inside what's allowed, so switching the easy setting on never jerks the nose.
     b.pitch = clamp(b.pitch, Math.min(least, was.pitch + NOSE_RATE * 1.5 * dt), Math.max(most, was.pitch - NOSE_RATE * 1.5 * dt));
@@ -192,11 +202,11 @@ export function stepPlane(b: Body, fly: Fly, dt: number): number {
   const [sinP, cosP] = [Math.sin(b.pitch), Math.cos(b.pitch)];
   const [sinY, cosY] = [Math.sin(b.yaw), Math.cos(b.yaw)];
   const behind = Math.max(0, wind.x * sinY + wind.z * cosY);
-  b.speed += (-GRAVITY * sinP - fold.drag * b.speed * b.speed - TURN_COST * Math.abs(steer) + behind * AIR_GAS) * dt;
+  b.speed += (-GRAVITY * sinP - fold.drag * (1 + b.crumple * CRUMPLE_DRAG + (wet ? SOGGY_DRAG : 0)) * b.speed * b.speed - TURN_COST * Math.abs(steer) + behind * AIR_GAS) * dt;
   b.speed = clamp(b.speed, 3, FASTEST);
   b.yaw -= steer * fold.turn * clamp(b.speed / CRUISE, 0.6, 1.1) * dt;
 
-  b.vy = b.speed * sinP - fold.sink * clamp(CRUISE / b.speed, 0.6, 2.2) + b.wy;
+  b.vy = b.speed * sinP - (fold.sink + b.crumple * CRUMPLE_SINK + (wet ? SOGGY_SINK : 0)) * clamp(CRUISE / b.speed, 0.6, 2.2) + b.wy;
   b.x += (Math.sin(b.yaw) * b.speed * cosP + b.wx) * dt;
   b.y += b.vy * dt;
   b.z += (Math.cos(b.yaw) * b.speed * cosP + b.wz) * dt;
@@ -229,11 +239,14 @@ function stepBall(b: Body, steer: number, nose: number, dt: number, was: { x: nu
   b.stalled = false;
   b.wy = 0;
   const behind = Math.max(0, wind.x * Math.sin(b.yaw) + wind.z * Math.cos(b.yaw));
-  b.speed = toward(b.speed, (rolling ? BALL_ROLL + Math.max(0, -nose) * 2 : BALL_DRIFT) + behind * 0.4, (rolling ? 14 : 5) * dt);
+  // Heavy paper falls harder and bounces less.
+  const weight = (b.soggy > 0 ? BALL_SOGGY : 1) * (b.heavy > 0 ? BALL_HEAVY : 1);
+  const slower = (1 - b.crumple * BALL_CRUMPLE) / (b.soggy > 0 ? BALL_SOGGY : 1);
+  b.speed = toward(b.speed, (rolling ? BALL_ROLL + Math.max(0, -nose) * 2 : BALL_DRIFT) * slower + behind * 0.4, (rolling ? 14 : 5) * dt);
   b.yaw -= steer * fold.turn * dt;
-  b.vy -= BALL_GRAVITY * (1 - Math.max(0, nose) * 0.15) * dt;
+  b.vy -= BALL_GRAVITY * weight * (1 - Math.max(0, nose) * 0.15) * dt;
   // Rising air throws it up in the end, however heavily it's coming down.
-  if (wind.y !== 0) b.vy += (wind.y * fold.lift - b.vy) * (1 - Math.exp(-dt * Math.abs(wind.y) * 0.35));
+  if (wind.y !== 0) b.vy += (wind.y * fold.lift * (b.soggy > 0 ? SOGGY_LIFT : 1) - b.vy) * (1 - Math.exp(-dt * Math.abs(wind.y) * 0.35));
   b.x += (Math.sin(b.yaw) * b.speed + b.wx) * dt;
   b.y += b.vy * dt;
   b.z += (Math.cos(b.yaw) * b.speed + b.wz) * dt;
@@ -243,8 +256,8 @@ function stepBall(b: Body, steer: number, nose: number, dt: number, was: { x: nu
   const landed = b.y < FLOOR;
   b.y = Math.max(b.y, FLOOR);
   if ((landed || hit.y > 1e-9) && b.vy < 0) {
-    const back = nose > 0.3 ? BOUNCE_UP : nose < -0.3 ? BOUNCE_DOWN : BOUNCE;
-    hard = Math.max(hard, clamp((-b.vy - 4) / 16, 0, 0.8));
+    const back = (nose > 0.3 ? BOUNCE_UP : nose < -0.3 ? BOUNCE_DOWN : BOUNCE) / weight;
+    hard = Math.max(hard, clamp((-b.vy - 4) / 16, 0, 0.45));
     // Little bounces come to nothing, unless it's being bounced on purpose.
     b.vy = b.vy < (nose > 0.3 ? -0.8 : -2) ? -b.vy * back : 0;
   } else if (hit.y < -1e-9) b.vy = Math.min(0, -b.vy * BOUNCE);

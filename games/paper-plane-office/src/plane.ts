@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { BALL } from './folds.ts';
+import { supplyShape } from './gadgets.ts';
 import { dice } from './shapes.ts';
+import { CLIP, STICKY } from './supplies.ts';
 
 /** The four folds, each out of a few flat triangles of paper, with the player's color on it. They face +z. */
 
@@ -19,6 +21,35 @@ class Sheet {
     return this;
   }
   quad(color: THREE.Color, a: P, b: P, c: P, d: P): this { return this.tri(color, a, b, c).tri(color, a, c, d); }
+  /** Crumpled this much: every triangle in small pieces, knocked about, sagging toward the wing tips, some in shadow. */
+  rumple(level: number, sag: number): this {
+    if (level === 0) return this;
+    const [at, colors] = [this.at, this.colors];
+    [this.at, this.colors] = [[], []];
+    const hash = (n: number) => { const s = Math.sin(n) * 43758.5453; return s - Math.floor(s) - 0.5; };
+    // The same corner always goes to the same place, so nothing comes apart.
+    const knock = ([x, y, z]: P): P => {
+      const key = Math.round(x * 50) * 1.7 + Math.round(y * 50) * 9.1 + Math.round(z * 50) * 3.3;
+      const by = 0.11 * level;
+      return [x + hash(key) * by * 0.7, y + hash(key + 5) * by * 1.25 - Math.abs(x) ** 1.4 * sag * level, z + hash(key + 9) * by * 0.8];
+    };
+    const middle = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const cut = (color: THREE.Color, a: P, b: P, c: P, times: number): void => {
+      if (times === 0) {
+        const dark = 1 - Math.max(0, hash(a[0] * 31 + b[1] * 57 + c[2] * 83)) * 0.24 * level;
+        this.tri(color.clone().multiplyScalar(dark), knock(a), knock(b), knock(c));
+        return;
+      }
+      const [ab, bc, ca] = [middle(a, b), middle(b, c), middle(c, a)];
+      cut(color, a, ab, ca, times - 1);
+      cut(color, ab, b, bc, times - 1);
+      cut(color, ca, bc, c, times - 1);
+      cut(color, ab, bc, ca, times - 1);
+    };
+    const p = (i: number): P => [at[i]!, at[i + 1]!, at[i + 2]!];
+    for (let i = 0; i < at.length; i += 9) cut(new THREE.Color(colors[i]!, colors[i + 1]!, colors[i + 2]!), p(i), p(i + 3), p(i + 6), 2);
+    return this;
+  }
   shape(): THREE.BufferGeometry {
     const shape = new THREE.BufferGeometry();
     shape.setAttribute('position', new THREE.Float32BufferAttribute(this.at, 3));
@@ -31,7 +62,7 @@ class Sheet {
 /** The same on both sides: `side` flips x. */
 const both = (draw: (side: number, m: (p: P) => P) => void) => { for (const side of [-1, 1]) draw(side, ([x, y, z]) => [x * side, y, z]); };
 
-function foldShape(fold: number, main: THREE.Color): THREE.BufferGeometry {
+function foldShape(fold: number, main: THREE.Color, crumple = 0): THREE.BufferGeometry {
   const s = new Sheet();
   const pale = PAPER.clone().lerp(main, 0.16);
   const deep = main.clone().multiplyScalar(0.75);
@@ -50,7 +81,8 @@ function foldShape(fold: number, main: THREE.Color): THREE.BufferGeometry {
     };
     for (let i = 0; i < at.count; i += 3) s.tri(i % 4 === 0 ? main : i % 5 === 0 ? pale.clone().multiplyScalar(0.82) : pale, corner(i), corner(i + 1), corner(i + 2));
     ball.dispose();
-    return s.shape();
+    // It can't sag, but it gets dented and scruffy.
+    return s.rumple(crumple, 0).shape();
   }
   if (fold === 0) {
     // The Dart: long and thin.
@@ -78,7 +110,7 @@ function foldShape(fold: number, main: THREE.Color): THREE.BufferGeometry {
       s.tri(deep, m([0.03, 0.05, 1.1]), m([0.05, 0.05, -0.78]), m([0, -0.4, -0.78]));
     });
   }
-  return s.shape();
+  return s.rumple(crumple, 0.13).shape();
 }
 
 export interface PlanePose {
@@ -94,6 +126,12 @@ export interface PlanePose {
   still: boolean;
 }
 
+/** What's been done to a plane, and what it's holding (an index into SUPPLIES, or null). */
+export interface PlaneState { soggy: boolean; stuck: boolean; heavy: boolean; holds: number | null }
+
+const DRY = new THREE.Color(0xffffff);
+const WET = new THREE.Color(0xc49a6c);
+
 export function createPlane(color: string, number: number) {
   const main = new THREE.Color(color);
   const root = new THREE.Group();
@@ -101,17 +139,40 @@ export function createPlane(color: string, number: number) {
   const body = new THREE.Mesh(undefined, material);
   body.scale.setScalar(1.15);
   root.add(body);
-  let folded = -1;
+  // Whatever's stuck on it: a note over the front, a paper clip on the nose, and what it's holding, underneath.
+  const paint = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const shapes = [0, 1, 2].map(supplyShape);
+  const extra = (onto: THREE.Object3D, kind: number, size: number, at: P, tip = 0) => {
+    const mesh = new THREE.Mesh(shapes[kind], paint);
+    mesh.scale.setScalar(size);
+    mesh.position.set(...at);
+    mesh.rotation.x = tip;
+    mesh.visible = false;
+    onto.add(mesh);
+    return mesh;
+  };
+  const note = extra(body, STICKY, 1.15, [0, 0.45, 0.35], -0.9);
+  const clip = extra(body, CLIP, 1.1, [0, 0.1, 1.45], 1.4);
+  const held = extra(root, STICKY, 0.62, [0, -0.75, -0.2]);
+  let [folded, crumpled] = [-1, 0];
   let [lean, spin] = [0, 0];
   return {
     root,
     body,
-    fold(which: number) {
-      if (which === folded) return;
-      folded = which;
+    fold(which: number, crumple = 0) {
+      if (which === folded && crumple === crumpled) return;
+      if (which !== folded) body.rotation.set(0, 0, 0);
+      [folded, crumpled] = [which, crumple];
       body.geometry.dispose();
-      body.geometry = foldShape(which, main);
-      body.rotation.set(0, 0, 0);
+      body.geometry = foldShape(which, main, crumple);
+    },
+    show({ soggy, stuck, heavy, holds }: PlaneState, time: number) {
+      material.color.copy(soggy ? WET : DRY);
+      note.visible = stuck;
+      clip.visible = heavy;
+      held.visible = holds !== null;
+      if (holds !== null) held.geometry = shapes[holds]!;
+      held.rotation.y = time * 2.4;
     },
     pose({ dt, time, yaw, pitch, turn, speed, stalled, still }: PlanePose) {
       root.rotation.y = yaw;
@@ -128,6 +189,8 @@ export function createPlane(color: string, number: number) {
     dispose() {
       body.geometry.dispose();
       material.dispose();
+      for (const shape of shapes) shape.dispose();
+      paint.dispose();
     },
   };
 }

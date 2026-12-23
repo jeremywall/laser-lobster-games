@@ -23,14 +23,15 @@ test('the left stick steers and points by how far it is pushed, and the d-pad do
   assert.deepEqual([both.steer, both.up], [-1, -1]);
 });
 
-test('△ is the easy setting and □ flips, and nothing else is either', () => {
+test('✕ throws, △ is the easy setting and □ flips, and nothing else is any of them', () => {
   const keys = (...down: number[]) => {
-    const { easy, flip } = readPads([pad([0, 0], down)]);
-    return [easy, flip];
+    const { throw: thrown, easy, flip } = readPads([pad([0, 0], down)]);
+    return [thrown, easy, flip];
   };
-  assert.deepEqual(keys(BUTTON.y), [true, false]);
-  assert.deepEqual(keys(BUTTON.x), [false, true]);
-  assert.deepEqual(keys(BUTTON.a, BUTTON.b, BUTTON.lb, BUTTON.rb, BUTTON.lt, BUTTON.rt), [false, false]);
+  assert.deepEqual(keys(BUTTON.a), [true, false, false]);
+  assert.deepEqual(keys(BUTTON.y), [false, true, false]);
+  assert.deepEqual(keys(BUTTON.x), [false, false, true]);
+  assert.deepEqual(keys(BUTTON.b, BUTTON.lb, BUTTON.rb, BUTTON.lt, BUTTON.rt), [false, false, false]);
 });
 
 test('two pads count as one, and missing ones are skipped', () => {

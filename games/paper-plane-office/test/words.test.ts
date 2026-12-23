@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clockCues, newsCue, noteFor } from '../src/cues.ts';
 import { FOLDS } from '../src/folds.ts';
-import type { PlaneView, Result, State } from '../src/shared.ts';
-import { bannerText, boardTitle, clockText, helpText, placeText, resultText, timeText, warningText } from '../src/words.ts';
+import { SWITCHES } from '../src/office.ts';
+import type { Happening, PlaneView, Result, State } from '../src/shared.ts';
+import { BAND, CLIP, STICKY } from '../src/supplies.ts';
+import { bannerText, boardTitle, clockText, helpText, placeText, resultText, throwText, timeText, troubles, warningText } from '../src/words.ts';
 
 const plane = (id: string, more: Partial<PlaneView> = {}): PlaneView =>
-  ({ id, fold: 0, x: 0, y: 10, z: 0, yaw: 0, pitch: 0, speed: 14, vy: 0, wx: 0, wy: 0, wz: 0, stalled: false, flung: 0, gone: 0, cp: 0, far: 0, place: 0, out: null, total: 0, seen: 0, ...more });
+  ({ id, fold: 0, x: 0, y: 10, z: 0, yaw: 0, pitch: 0, speed: 14, vy: 0, wx: 0, wy: 0, wz: 0, stalled: false, flung: 0, crumple: 0, soggy: 0, heavy: 0, stuck: 0, safe: 0, holds: null, gone: 0, cp: 0, far: 0, place: 0, out: null, total: 0, seen: 0, ...more });
 const state = (more: Partial<State> = {}): State =>
-  ({ phase: 'race', at: 0, race: 0, races: 3, clock: 120, time: 30, last: false, planes: [plane('me'), plane('b')], news: [], results: null, ...more });
+  ({ phase: 'race', at: 0, race: 0, races: 3, clock: 120, time: 30, last: false, planes: [plane('me'), plane('b')], flips: [0, 0, 0, 0, 0, 0], shots: [], news: [], results: null, ...more });
 const result = (id: string, place: number, total: number, out: number | null = null, share = 0.5): Result => ({ id, place, total, races: [total], out, share });
 const nameOf = (id: string) => id.toUpperCase();
 
@@ -69,6 +71,35 @@ test('notes about what happened', () => {
   assert.match(noteFor({ n: 1, at: 0, what: 'out', who: 'b', num: 0 }, 'me', nameOf)!, /B is out of the window! 20 seconds left/);
   assert.match(noteFor({ n: 1, at: 0, what: 'crash', who: 'me' }, 'me', nameOf)!, /Printing you again/);
   assert.equal(noteFor({ n: 1, at: 0, what: 'crash', who: 'b' }, 'me', nameOf), null);
+});
+
+test('what has been done to you is on the screen', () => {
+  assert.deepEqual(troubles(plane('me')), []);
+  assert.deepEqual(troubles(plane('me', { crumple: 2, soggy: 3.2, heavy: 0.4 })), ['📄 Crumpled ●●○', '☕ Soggy 4', '📎 Nose-heavy 1']);
+  assert.match(throwText('keys'), /Space/);
+  assert.match(throwText('pad'), /✕/);
+  assert.match(throwText('touch'), /Throw button/);
+});
+
+test('supplies, switches and coffee say what happened, to whoever it happened to', () => {
+  const news = (what: Happening['what'], more: Partial<Happening> = {}): Happening => ({ n: 1, at: 0, what, who: 'me', ...more });
+  const say = (h: Happening) => noteFor(h, 'me', nameOf);
+  assert.match(say(news('hit', { num: STICKY, by: 'b' }))!, /B stuck a note on you/);
+  assert.match(say(news('hit', { num: BAND, by: 'b' }))!, /B pinged you/);
+  assert.match(say(news('hit', { num: CLIP, by: 'b' }))!, /B clipped your nose/);
+  assert.match(say(news('hit', { who: 'b', num: BAND, by: 'me' }))!, /Got B/);
+  assert.equal(say(news('hit', { who: 'b', num: BAND, by: 'c' })), null);
+  assert.match(say(news('find', { num: CLIP }))!, /Paper clip/);
+  SWITCHES.forEach((s, i) => {
+    assert.match(say(news('switch', { num: i }))!, s.fan.off ? /Fan on/ : /Fan off/);
+    assert.equal(newsCue(news('switch', { num: i }), 'me'), s.fan.off ? 'switchOn' : 'switchOff');
+  });
+  for (const what of ['crumple', 'tape', 'splash', 'dry', 'sheet', 'empty', 'nobody'] as const) {
+    assert.ok(say(news(what, { num: 1 })), what);
+    assert.equal(newsCue(news(what), 'me'), what);
+    assert.equal(say(news(what, { who: 'b', num: 1 })), null);
+    assert.equal(newsCue(news(what, { who: 'b' }), 'me'), null);
+  }
 });
 
 test('four folds, each with stars that match how it flies', () => {

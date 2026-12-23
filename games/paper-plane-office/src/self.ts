@@ -11,7 +11,8 @@ import type { PlaneView } from './shared.ts';
 const BIG_MISS = 5;
 const KEEP_MS = 1500;
 
-export const bodyOf = ({ fold, x, y, z, yaw, pitch, speed, vy, wx, wy, wz, stalled, flung }: PlaneView): Body => ({ fold, x, y, z, yaw, pitch, speed, vy, wx, wy, wz, stalled, flung });
+export const bodyOf = ({ fold, x, y, z, yaw, pitch, speed, vy, wx, wy, wz, stalled, flung, crumple, soggy, heavy }: PlaneView): Body =>
+  ({ fold, x, y, z, yaw, pitch, speed, vy, wx, wy, wz, stalled, flung, crumple, soggy, heavy });
 
 export class Self {
   body: Body;
@@ -21,9 +22,9 @@ export class Self {
     this.body = bodyOf(view);
   }
 
-  /** `others` are the other planes where they're drawn, so yours slides off them straight away. Says how hard you bumped. */
-  step(fly: Fly, dt: number, now: number, others: Body[] = []): number {
-    const hard = stepPlane(this.body, fly, dt);
+  /** `others` are the other planes where they're drawn, so yours slides off them straight away, and `flips` is the switches. Says how hard you bumped. */
+  step(fly: Fly, dt: number, now: number, others: Body[] = [], flips = 0): number {
+    const hard = stepPlane(this.body, fly, dt, flips);
     if (dt > 0) for (const o of others) brush(this.body, o, true);
     this.past.push({ ...this.body, at: now });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
@@ -32,6 +33,8 @@ export class Self {
 
   /** `then` is the moment in our own past that the server's answer is about. */
   correct(view: PlaneView, then: number): void {
+    // Only the server knows when you're crumpled, soaked or clipped.
+    Object.assign(this.body, { crumple: view.crumple, soggy: view.soggy, heavy: view.heavy });
     const i = this.past.findIndex((p) => p.at >= then);
     const was = this.past[i];
     if (!was || i === 0) return;
