@@ -348,7 +348,7 @@ export const game: ClientGame<State, Action> = {
       if (h.what === 'bump') {
         const hit = drawn.get(h.whom ?? '')?.at;
         // Feathers, which float down.
-        if (hit) burst(20, [0xffffff, 0xf4f7fa, colorOf(h.whom!)], hit, 9, 5, 0.24, 1.5, 4);
+        if (hit) burst(20, [0xffffff, 0xf4f7fa, colorOf(h.whom!)], hit, 9, 5, 0.15, 1.5, 4);
         if (h.whom === me) shake = 1;
         else if (h.who === me) shake = Math.max(shake, 0.5);
       }
@@ -385,7 +385,7 @@ export const game: ClientGame<State, Action> = {
       const beat = model.pose({ time, dt, wings: tumble > 0 ? 0 : wings, vy: playing ? at.vy : 0, turn: playing ? d.turn : 0, tumble, load, sway, perched: !playing, still });
       if (beat && isMe) sounds.flap();
       // Nobody can bump them while they flicker.
-      model.root.visible = !(playing && g.safe > 0 && tumble <= 0 && !still && Math.floor(now / 110) % 2 === 1);
+      model.root.visible = !(playing && g.safe > 0 && tumble <= 0 && !still && Math.floor(now / 80) % 4 === 3);
       if (g.held >= 0) {
         const lean = Math.sin(sway) * load * load * (still ? 0 : 0.3);
         snacks.add(g.held, at.x - Math.sin(at.yaw) * 0.1, at.y - 0.72, at.z - Math.cos(at.yaw) * 0.1, g.held >= 4 ? 0.95 : 0.85, at.yaw, 0.1, lean);
@@ -451,7 +451,8 @@ export const game: ClientGame<State, Action> = {
         if (!playing) {
           // On their nests, before a round and after it.
           const nest = nestAt(g.nest);
-          poses.set(g.id, { x: nest.x, y: nest.y + 0.9, z: nest.z, yaw: Math.PI, speed: 0, vy: 0 });
+          // Sitting in it, or on top of the pile.
+          poses.set(g.id, { x: nest.x, y: nest.y + 0.45 + Math.min(1.4, g.haul.length * 0.07), z: nest.z, yaw: Math.PI, speed: 0, vy: 0 });
           continue;
         }
         if (g.id === me) continue;
@@ -475,7 +476,7 @@ export const game: ClientGame<State, Action> = {
       }
       shown = poses.get(me) ?? poses.values().next().value ?? shown;
 
-      snacks.begin();
+      snacks.begin(camera);
       shadows.begin();
       let index = 0;
       for (const g of state.gulls) {
@@ -536,17 +537,18 @@ export const game: ClientGame<State, Action> = {
       target.visible = playing && !!mine;
       beam.visible = !!nest && playing;
       if (nest) beam.position.set(nest.x, nest.y + 17.5, nest.z);
-      (beam.material as THREE.MeshBasicMaterial).opacity = laden ? 0.3 + (still ? 0 : Math.sin(now / 220) * 0.08) : 0.1;
+      (beam.material as THREE.MeshBasicMaterial).opacity = laden ? 0.2 + (still ? 0 : Math.sin(now / 220) * 0.06) : 0.07;
 
       if (shown) moveCamera(state, shown, now, dt);
       scenery.update(now / 1000, camera.position);
 
       // Name tags keep a modest size on screen and fade out when someone's close.
-      for (const d of drawn.values()) {
+      for (const [id, d] of drawn) {
         const away = camera.position.distanceTo(tmp.set(d.nest.root.position.x, 9, d.nest.root.position.z));
         const high = clamp(away * 0.03, 0.6, 1.5);
         d.nest.label.scale.set(high * (d.nest.label.userData.wide as number), high, 1);
-        d.nest.label.visible = playing ? away < 60 : true;
+        // Yours has the arrow over it while you're on your way.
+        d.nest.label.visible = playing ? away < 60 && !(laden && id === me) : id !== me || state.phase === 'break' || state.phase === 'over';
         if (!d.label?.visible) continue;
         const from = camera.position.distanceTo(d.model.root.position);
         const size = clamp(from * TAG.perUnit, TAG.least, TAG.most);
@@ -588,7 +590,7 @@ export const game: ClientGame<State, Action> = {
         const high = picking ? PICK_VIEW.high : 3.5 + clamp(-at.vy * 0.06, -0.4, 1);
         want.set(at.x - Math.sin(camYaw) * camBack, Math.max(1.5, at.y + high), at.z - Math.cos(camYaw) * camBack);
         const ahead = picking ? 0 : 7;
-        look.set(at.x + Math.sin(camYaw) * ahead, picking ? at.y - (tall ? 0.6 : 0.9) : at.y - 0.3 + clamp(at.vy * 0.1, -1.3, 0.8), at.z + Math.cos(camYaw) * ahead);
+        look.set(at.x + Math.sin(camYaw) * ahead, picking ? at.y - (tall ? 0.6 : 0.9) : at.y - 0.3 - Math.min(2.6, (at.y - SKIM) * 0.2) + clamp(at.vy * 0.1, -1.3, 0.8), at.z + Math.cos(camYaw) * ahead);
         if (state.phase === 'ready') pace = 4;
       }
       if (still && after && camPos && camPos.distanceTo(want) > 1) jumped = true;
@@ -678,7 +680,7 @@ export const game: ClientGame<State, Action> = {
       const table = document.createElement('table');
       const several = state.round > 0;
       const head = table.createTHead().insertRow();
-      const upTo = Array.from({ length: state.round + 1 }, (_, i) => `Round ${i + 1}`);
+      const upTo = Array.from({ length: state.round + 1 }, (_, i) => `R${i + 1}`);
       for (const word of ['', ...(several ? upTo : []), 'Points']) head.append(Object.assign(document.createElement('th'), { textContent: word }));
       const body = table.createTBody();
       const best = winners(state.gulls);

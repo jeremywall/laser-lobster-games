@@ -196,7 +196,7 @@ function things(): THREE.Mesh[] {
   // Shells, starfish and pebbles, down by the water.
   for (let i = 0; i < 70; i++) {
     const [x, z] = [(random() - 0.5) * 128, SHORE_Z - 3 - random() * 10];
-    if (i % 6 === 0) for (let n = 0; n < 5; n++) on(x).ball(0xff8a5c, [x + Math.sin(n * 1.257 + i) * 0.2, 0.06, z + Math.cos(n * 1.257 + i) * 0.2], [0.1, 0.06, 0.2], [0, n * 1.257 + i, 0]);
+    if (i % 6 === 0) for (let n = 0; n < 5; n++) on(x).bead(0xff8a5c, [x + Math.sin(n * 1.257 + i) * 0.2, 0.06, z + Math.cos(n * 1.257 + i) * 0.2], [0.1, 0.06, 0.2], [0, n * 1.257 + i, 0]);
     else on(x).lump([0xfdf3e3, 0xf4b8a8, 0xbfae96][i % 3]!, [x, 0.05, z], [0.1 + random() * 0.12, 0.08, 0.1 + random() * 0.1], [0, i, 0]);
   }
   return halves.map((s) => new THREE.Mesh(s.shape(), paint()));
@@ -243,7 +243,7 @@ function stand(): THREE.Group {
   for (let i = 0; i < 9; i++) s.box(i % 2 ? WHITE : 0x238f8a, [x - halfX + 0.6 + i * 1.1, 0.85, front + 0.02], [0.55, 1.6, 0.06]);
   s.box(WOOD, [x, 1.72, front + 0.35], [halfX * 2 + 0.4, 0.16, 1.4]).box(0xffe9a8, [x, high - 0.3, z], [halfX * 2 + 0.5, 0.35, halfZ * 2 + 0.4]);
   // A striped awning, with shelves of sauce behind it.
-  for (let i = 0; i < 10; i++) s.box(i % 2 ? WHITE : 0xe5484d, [x - halfX + 0.5 + i, high - 0.65, front + 0.75], [1, 0.1, 1.9], [0.4, 0, 0]).ball(i % 2 ? WHITE : 0xe5484d, [x - halfX + 0.5 + i, high - 1.05, front + 1.62], [0.5, 0.22, 0.08]);
+  for (let i = 0; i < 10; i++) s.box(i % 2 ? WHITE : 0xe5484d, [x - halfX + 0.5 + i, high - 0.65, front + 0.75], [1, 0.1, 1.9], [0.4, 0, 0]).bead(i % 2 ? WHITE : 0xe5484d, [x - halfX + 0.5 + i, high - 1.05, front + 1.62], [0.5, 0.22, 0.08]);
   for (let i = 0; i < 9; i++) s.tube([0xe5484d, 0xffd91f, 0x35a06f][i % 3]!, [x - 3.8 + i * 0.95, 3.1, z - halfZ + 0.75], [0.17, 0.6, 0.17], { top: 0.7, sides: 8 });
   s.box(WOOD, [x, 2.75, z - halfZ + 0.75], [halfX * 2 - 1, 0.1, 0.7]);
   // A giant ice cream on the roof.
@@ -263,9 +263,9 @@ function palm(s: Sculpture, x: number, z: number, high: number, turn: number): v
   const [tx, tz] = [x + Math.sin(turn) * 2.1, z + Math.cos(turn) * 2.1];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + turn;
-    s.ball(i % 2 ? 0x3fa650 : 0x57bf5f, [tx + Math.sin(a) * 1.7, high + 0.25, tz + Math.cos(a) * 1.7], [0.48, 0.13, 1.8], [0.35, a, 0]).ball(0x3fa650, [tx + Math.sin(a) * 3.4, high - 0.85, tz + Math.cos(a) * 3.4], [0.32, 0.1, 0.95], [1, a, 0]);
+    s.bead(i % 2 ? 0x3fa650 : 0x57bf5f, [tx + Math.sin(a) * 1.7, high + 0.25, tz + Math.cos(a) * 1.7], [0.48, 0.13, 1.8], [0.35, a, 0]).bead(0x3fa650, [tx + Math.sin(a) * 3.4, high - 0.85, tz + Math.cos(a) * 3.4], [0.32, 0.1, 0.95], [1, a, 0]);
   }
-  for (let i = 0; i < 3; i++) s.ball(0x7a4a24, [tx + Math.sin(i * 2.1) * 0.45, high - 0.25, tz + Math.cos(i * 2.1) * 0.45], [0.3, 0.32, 0.3]);
+  for (let i = 0; i < 3; i++) s.bead(0x7a4a24, [tx + Math.sin(i * 2.1) * 0.45, high - 0.25, tz + Math.cos(i * 2.1) * 0.45], [0.3, 0.32, 0.3]);
 }
 
 /** Behind the beach: the promenade, huts, palms and a town. And out at sea, boats and a lighthouse. */
@@ -281,7 +281,7 @@ function backdrop(): THREE.Mesh[] {
     else {
       // A beach hut, striped down the front.
       const z = wall - 7;
-      land.box(color, [x, 3.2, z], [4.4, 3.8, 4.4]).box(WHITE, [x, 2.8, z + 2.22], [1.5, 2.9, 0.1]).ball(color, [x + 0.5, 2.7, z + 2.32], [0.1, 0.1, 0.1]);
+      land.box(color, [x, 3.2, z], [4.4, 3.8, 4.4]).box(WHITE, [x, 2.8, z + 2.22], [1.5, 2.9, 0.1]).bead(color, [x + 0.5, 2.7, z + 2.32], [0.1, 0.1, 0.1]);
       for (const dx of [-1.8, -1.1, 1.1, 1.8]) land.box(WHITE, [x + dx, 3.2, z + 2.21], [0.3, 3.8, 0.06]);
       for (const side of [-1, 1]) land.box(0xfdf6e6, [x + side * 1.25, 5.85, z], [3.1, 0.22, 5.1], [0, 0, side * -0.62]);
       land.box(color, [x, 5.5, z], [2.6, 1, 4.3]);
@@ -365,11 +365,12 @@ export function createNest(color: string, name: string) {
     s.box([0x9a7040, 0xc09a5c, 0x7d5a34][i % 3]!, [Math.sin(a) * r, 0.22 + random() * 0.42, Math.cos(a) * r], [1.5 + random(), 0.1, 0.1], [random() * 0.3, a + (random() - 0.5) * 0.7, (random() - 0.5) * 0.4]);
   }
   s.ring(main, [0, 0.62, 0], 1.62, 0.13, [Math.PI / 2, 0, 0]);
-  s.tube(WHITE, [0, 2.3, 1.7], [0.07, 4.2, 0.07], { sides: 6 }).box(main, [0.85, 3.8, 1.7], [1.6, 1, 0.06]).ball(0xffd23c, [0, 4.45, 1.7], [0.14, 0.14, 0.14]);
+  // Its flag's off to one side, out of the way of whoever's looking past it from the sea.
+  s.tube(WHITE, [1.75, 2.1, 0], [0.07, 3.8, 0.07], { sides: 6 }).box(main, [2.6, 3.45, 0], [1.6, 1, 0.06]).ball(0xffd23c, [1.75, 4.05, 0], [0.14, 0.14, 0.14]);
   const root = new THREE.Group();
   root.add(new THREE.Mesh(s.shape(), paint()));
   const label = createLabel(name, color);
-  label.position.y = 5.4;
+  label.position.y = 5;
   root.add(label);
   return {
     root,

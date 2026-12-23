@@ -40,16 +40,16 @@ function dress(person: Person, i: number): Look {
   const round = old ? 1.16 : 1;
   if (style === 2) {
     s.tube(first, [0, 1.02, 0], [0.5 * round, 0.86, 0.38 * round], { top: 0.62, sides: 12 }).ball(first, [0, 1.42, 0], [0.33 * round, 0.28, 0.25 * round]);
-    for (let n = 0; n < 7; n++) s.ball(WHITE, [Math.sin(n * 0.9) * 0.43 * round, 0.76 + (n % 3) * 0.2, Math.cos(n * 0.9) * 0.33 * round], [0.06, 0.06, 0.05]);
+    for (let n = 0; n < 7; n++) s.bead(WHITE, [Math.sin(n * 0.9) * 0.43 * round, 0.76 + (n % 3) * 0.2, Math.cos(n * 0.9) * 0.33 * round], [0.06, 0.06, 0.05]);
     for (const x of [-0.2, 0.2]) s.box(first, [x, 1.62, 0.02], [0.08, 0.2, 0.34]);
-    s.ball(skin, [0, 1.58, 0], [0.34, 0.16, 0.2]);
+    s.bead(skin, [0, 1.58, 0], [0.34, 0.16, 0.2]);
   } else {
     s.ball(first, [0, 1.3, 0], [0.4 * round, 0.46, 0.28 * round]).tube(second, [0, 0.86, 0], [0.4 * round, 0.34, 0.3 * round], { top: 0.92, sides: 12 });
-    if (style === 1) for (let n = 0; n < 9; n++) s.ball(n % 2 ? WHITE : second, [Math.sin(n * 0.72) * 0.36 * round, 1.12 + (n % 3) * 0.17, Math.cos(n * 0.72) * 0.25 * round], [0.08, 0.08, 0.05]);
+    if (style === 1) for (let n = 0; n < 9; n++) s.bead(n % 2 ? WHITE : second, [Math.sin(n * 0.72) * 0.36 * round, 1.12 + (n % 3) * 0.17, Math.cos(n * 0.72) * 0.25 * round], [0.08, 0.08, 0.05]);
     if (style === 0) s.tube(WHITE, [0, 1.3, 0], [0.405 * round, 0.12, 0.29 * round], { sides: 12 });
     // Sleeves, except on a swimsuit.
-    if (style !== 3) for (const x of [-1, 1]) s.ball(first, [x * 0.4, 1.56, 0], [0.18, 0.17, 0.18]);
-    else s.ball(skin, [0, 1.62, 0], [0.37, 0.13, 0.2]);
+    if (style !== 3) for (const x of [-1, 1]) s.bead(first, [x * 0.4, 1.56, 0], [0.18, 0.17, 0.18]);
+    else s.bead(skin, [0, 1.62, 0], [0.37, 0.13, 0.2]);
   }
   if (person.stance === 'serve') s.box(WHITE, [0, 1.15, 0.28], [0.5, 0.75, 0.06]);
 
@@ -59,19 +59,19 @@ function dress(person: Person, i: number): Look {
   s.tube(skin, [0, 1.76, 0], [0.12, 0.2, 0.12], { sides: 8 }).ball(skin, [0, y, 0], [r, r * 1.05, r]);
   const shades = person.stance === 'lie' || (person.age !== 'tot' && random() < 0.35);
   for (const x of [-1, 1]) {
-    s.ball(skin, [x * r, y, 0], [r * 0.2, r * 0.26, r * 0.16]).ball(0xff9d8a, [x * r * 0.56, y - r * 0.28, r * 0.76], [r * 0.18, r * 0.13, r * 0.1]);
-    if (shades) s.ball(DARK, [x * r * 0.38, y + r * 0.12, r * 0.86], [r * 0.32, r * 0.24, r * 0.16]);
-    else s.ball(DARK, [x * r * 0.36, y + r * 0.12, r * 0.92], [r * 0.12, r * 0.18, r * 0.08]);
+    s.bead(skin, [x * r, y, 0], [r * 0.2, r * 0.26, r * 0.16]).bead(0xff9d8a, [x * r * 0.56, y - r * 0.28, r * 0.76], [r * 0.18, r * 0.13, r * 0.1]);
+    if (shades) s.bead(DARK, [x * r * 0.38, y + r * 0.12, r * 0.86], [r * 0.32, r * 0.24, r * 0.16]);
+    else s.bead(DARK, [x * r * 0.36, y + r * 0.12, r * 0.92], [r * 0.12, r * 0.18, r * 0.08]);
   }
   if (shades) s.box(DARK, [0, y + r * 0.16, r * 0.9], [r * 0.5, r * 0.08, r * 0.1]);
-  s.ball(skin, [0, y - r * 0.06, r * 1.02], [r * 0.14, r * 0.12, r * 0.14]).box(0x9c3b34, [0, y - r * 0.42, r * 0.88], [r * 0.5, r * 0.09, r * 0.1]);
+  s.bead(skin, [0, y - r * 0.06, r * 1.02], [r * 0.14, r * 0.12, r * 0.14]).box(0x9c3b34, [0, y - r * 0.42, r * 0.88], [r * 0.5, r * 0.09, r * 0.1]);
 
   const bald = old && random() < 0.4;
   if (!bald) s.ball(hair, [0, y + r * 0.3, -r * 0.18], [r * 1.07, r * 0.86, r * 1.02]);
-  else for (const x of [-1, 1]) s.ball(hair, [x * r * 0.86, y + r * 0.05, -r * 0.2], [r * 0.26, r * 0.4, r * 0.55]);
+  else for (const x of [-1, 1]) s.bead(hair, [x * r * 0.86, y + r * 0.05, -r * 0.2], [r * 0.26, r * 0.4, r * 0.55]);
   const long = !bald && random() < 0.5;
-  if (long && old) s.ball(hair, [0, y + r * 1.15, -r * 0.35], [r * 0.45, r * 0.4, r * 0.45]);
-  else if (long) s.ball(hair, [0, y - r * 0.45, -r * 0.6], [r * 0.85, r * 1.1, r * 0.45]);
+  if (long && old) s.bead(hair, [0, y + r * 1.15, -r * 0.35], [r * 0.45, r * 0.4, r * 0.45]);
+  else if (long) s.bead(hair, [0, y - r * 0.45, -r * 0.6], [r * 0.85, r * 1.1, r * 0.45]);
   const top = pick(['sun', 'cap', 'bucket', 'none', 'none'] as const);
   const cloth = pick(BRIGHTS);
   if (person.stance === 'serve') s.box(WHITE, [0, y + r * 1.02, 0], [r * 1.1, r * 0.4, r * 1.8]).box(first, [0, y + r * 0.92, 0], [r * 1.14, r * 0.14, r * 1.84]);
@@ -80,7 +80,7 @@ function dress(person: Person, i: number): Look {
   else if (top === 'bucket') s.tube(cloth, [0, y + r * 0.85, 0], [r * 1.05, r * 0.7, r * 1.05], { top: 0.8, sides: 12 }).tube(cloth, [0, y + r * 0.48, 0], [r * 1.5, r * 0.24, r * 1.5], { top: 0.72, sides: 12 });
   // A rubber ring for the swimmers.
   if (person.stance === 'swim') {
-    for (let n = 0; n < 10; n++) s.ball(n % 2 ? WHITE : cloth, [Math.sin((n / 10) * Math.PI * 2) * 0.72, 1.08, Math.cos((n / 10) * Math.PI * 2) * 0.72], [0.28, 0.2, 0.28]);
+    for (let n = 0; n < 10; n++) s.bead(n % 2 ? WHITE : cloth, [Math.sin((n / 10) * Math.PI * 2) * 0.72, 1.08, Math.cos((n / 10) * Math.PI * 2) * 0.72], [0.28, 0.2, 0.28]);
   }
   if (person.stance === 'dig') s.tube(cloth, [0.95, 0.24, 0.75], [0.24, 0.46, 0.24], { top: 1.25, sides: 12 }).ring(WHITE, [0.95, 0.48, 0.75], 0.27, 0.03);
   return { skin, body: s.shape() };
@@ -98,7 +98,7 @@ export function createFolk(scene: THREE.Scene) {
     return mesh;
   });
   // Every arm and leg hangs down 1 from where it joins on, with a hand or a foot at the end.
-  const limbs = new THREE.InstancedMesh(new Sculpture().tube(WHITE, [0, -0.46, 0], [0.8, 0.96, 0.8], { top: 1.2, sides: 7 }).ball(WHITE, [0, -1, 0], [1.15, 0.13, 1.15]).ball(WHITE, [0, 0, 0], [1, 0.1, 1]).shape(), new THREE.MeshLambertMaterial(), PEOPLE.length * 4);
+  const limbs = new THREE.InstancedMesh(new Sculpture().tube(WHITE, [0, -0.46, 0], [0.8, 0.96, 0.8], { top: 1.2, sides: 6 }).bead(WHITE, [0, -1, 0], [1.15, 0.13, 1.15]).shape(), new THREE.MeshLambertMaterial(), PEOPLE.length * 4);
   limbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   limbs.frustumCulled = false;
   const tint = new THREE.Color();

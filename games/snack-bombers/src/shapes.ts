@@ -10,6 +10,8 @@ export type Vec = readonly [number, number, number];
 
 const box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 const ball = new THREE.SphereGeometry(1, 10, 8).toNonIndexed();
+/** For little things, and things there are a lot of. */
+const bead = new THREE.SphereGeometry(1, 7, 5).toNonIndexed();
 const lump = new THREE.IcosahedronGeometry(1, 1);
 const tubes = new Map<string, THREE.BufferGeometry>();
 /** A cylinder 1 tall. `top` is how wide it is at the top (0 for a cone), and `sides` how many it has. */
@@ -44,6 +46,7 @@ export class Sculpture {
   }
   box(color: THREE.ColorRepresentation, at: Vec, size: Vec, turn?: Vec): this { return this.add(box, color, at, size, turn); }
   ball(color: THREE.ColorRepresentation, at: Vec, size: Vec, turn?: Vec): this { return this.add(ball, color, at, size, turn); }
+  bead(color: THREE.ColorRepresentation, at: Vec, size: Vec, turn?: Vec): this { return this.add(bead, color, at, size, turn); }
   /** A faceted lump, for leaves and rocks. */
   lump(color: THREE.ColorRepresentation, at: Vec, size: Vec, turn?: Vec): this { return this.add(lump, color, at, size, turn); }
   /** Standing up: `size` is its radius, height and radius. */
