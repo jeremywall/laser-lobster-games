@@ -1,4 +1,4 @@
-import { ceilingAt, floorAt } from './burrito.ts';
+import { ceilingAt, floorAt, slopeOf } from './burrito.ts';
 import { drawFood, drawGhost, INK } from './food.ts';
 import type { Look } from './food.ts';
 import type { BiteView, FillingKind, PlayerView, Side } from './shared.ts';
@@ -85,17 +85,24 @@ export function drawScene(g: G, s: Scene): void {
   const jaw = jawFor(s);
   const hands = handSpots(s);
   for (const hand of hands) drawArm(g, hand);
-  if (!s.gone) drawInside(g, s);
+  if (!s.gone) {
+    drawInside(g, s);
+    if (s.bite) drawDoomed(g, s, s.bite, 'inside');
+  }
   drawMouth(g, s, jaw, 'back');
   if (!s.gone) {
     for (const f of s.filling) drawFilling(g, f);
     for (const a of s.actors) if (a.mode === 'in') drawActor(g, a);
     drawShell(g, s);
-    if (s.bite) drawToothMarks(g, s, s.bite);
+    if (s.bite) {
+      drawDoomed(g, s, s.bite, 'tortilla');
+      drawToothMarks(g, s, s.bite);
+    }
   }
-  for (const a of s.actors) if (a.mode === 'hang') drawActor(g, a);
   for (const hand of hands) drawFingers(g, hand);
   drawMouth(g, s, jaw, 'front');
+  // In front of the hands and the mouth, so you can see who needs pulling in.
+  for (const a of s.actors) if (a.mode === 'hang') drawActor(g, a);
   for (const a of s.actors) if (a.mode === 'ghost') drawActor(g, a);
   for (const c of s.crumbs) drawCrumb(g, c);
   for (const r of s.rings) drawRing(g, r);
@@ -141,7 +148,7 @@ function scoops(g: G, x: number, y0: number, y1: number, into: number) {
   for (let i = 0; i < 3; i++) g.quadraticCurveTo(x + into, y0 + size * (i + 0.5), x, y0 + size * (i + 1));
 }
 
-/** The inside, `out` units bigger all round. */
+/** The inside, up to the lining. */
 function insidePath(g: G, s: Scene) {
   g.beginPath();
   g.moveTo(s.left, ceilingAt(s.left));
@@ -184,19 +191,41 @@ function drawInside(g: G, s: Scene) {
 
 /** The tortilla's top and bottom, joined round any end that's still closed. `out` is how far outside the lining to draw. */
 function shellPath(g: G, s: Scene, out: number) {
-  const top = (x: number) => ceilingAt(x) - out;
-  const bottom = (x: number) => floorAt(x) + out;
-  const xs = [...along(s.left, s.right)];
+  const there = [...along(s.left, s.right)];
+  const back = [...there].reverse();
+  /** A point this far out from the lining, straight out of it even where the ends curve in. */
+  const edge = (at: (x: number) => number, up: Side, x: number): [number, number] => {
+    const slope = slopeOf(at, x);
+    const flat = 1 / Math.hypot(1, slope);
+    // A bitten end is cut straight across.
+    const lean = (x === s.left && s.leftOpen) || (x === s.right && s.rightOpen) ? 0 : up * slope * flat * out;
+    return [x + lean, at(x) - up * flat * out];
+  };
+  const top = (x: number) => edge(ceilingAt, 1, x);
+  const bottom = (x: number) => edge(floorAt, -1, x);
+  const round = (side: Side, from: [number, number], to: [number, number]) => {
+    const past = (side === 1 ? s.right : s.left) + side * (1.1 + out * 1.25);
+    g.bezierCurveTo(past, from[1] * 0.55, past, to[1] * 0.55, ...to);
+  };
+  const alongTop = () => there.forEach((x) => g.lineTo(...top(x)));
+  const alongBottom = () => back.forEach((x) => g.lineTo(...bottom(x)));
   g.beginPath();
-  if (s.leftOpen) g.moveTo(s.left, top(s.left));
-  else {
-    g.moveTo(s.left, bottom(s.left));
-    g.bezierCurveTo(s.left - 0.8 - out * 1.5, bottom(s.left) - 1, s.left - 0.8 - out * 1.5, top(s.left) + 1, s.left, top(s.left));
+  if (s.rightOpen) {
+    // From one side of the open end, round the other end if that's closed, and back.
+    g.moveTo(...bottom(s.right));
+    alongBottom();
+    if (s.leftOpen) g.moveTo(...top(s.left));
+    else round(-1, bottom(s.left), top(s.left));
+    alongTop();
+    return;
   }
-  for (const x of xs) g.lineTo(x, top(x));
-  if (s.rightOpen) g.moveTo(s.right, bottom(s.right));
-  else g.bezierCurveTo(s.right + 0.8 + out * 1.5, top(s.right) + 1, s.right + 0.8 + out * 1.5, bottom(s.right) - 1, s.right, bottom(s.right));
-  for (const x of xs.reverse()) g.lineTo(x, bottom(x));
+  g.moveTo(...top(s.left));
+  alongTop();
+  round(1, top(s.right), bottom(s.right));
+  alongBottom();
+  if (s.leftOpen) return;
+  round(-1, bottom(s.left), top(s.left));
+  g.closePath();
 }
 
 function drawShell(g: G, s: Scene) {
@@ -239,17 +268,36 @@ function drawShell(g: G, s: Scene) {
   g.restore();
 }
 
+/** The doomed part of the burrito glows red: the inside from behind everyone, so their faces show, and then the tortilla. */
+function drawDoomed(g: G, s: Scene, bite: BiteView, part: 'inside' | 'tortilla') {
+  const near = 1 - bite.left / WARNING_SECONDS;
+  const deep = HALF_HEIGHT + SHELL + 4;
+  g.save();
+  g.beginPath();
+  g.rect(bite.from - (bite.side === -1 ? 6 : 0), -deep, bite.to - bite.from + 6, deep * 2);
+  g.clip();
+  g.lineCap = 'butt';
+  g.fillStyle = `rgba(255, 60, 60, ${0.26 + 0.2 * flashFor(s, near) + 0.12 * near})`;
+  g.strokeStyle = g.fillStyle;
+  if (part === 'inside') {
+    insidePath(g, s);
+    g.fill();
+  } else {
+    shellPath(g, s, SHELL / 2);
+    g.lineWidth = SHELL;
+    g.stroke();
+  }
+  g.restore();
+}
+const flashFor = (s: Scene, near: number) => 0.55 + 0.45 * Math.sin(s.time * mix(9, 26, near));
+
 /** Glowing marks round what the next bite takes, flashing faster as it gets closer. */
 function drawToothMarks(g: G, s: Scene, bite: BiteView) {
   const line = bite.side === -1 ? bite.to : bite.from;
   const near = 1 - bite.left / WARNING_SECONDS;
-  const flash = 0.55 + 0.45 * Math.sin(s.time * mix(9, 26, near));
+  const flash = flashFor(s, near);
   const [top, bottom] = [-HALF_HEIGHT - SHELL, HALF_HEIGHT + SHELL];
   g.save();
-  g.beginPath();
-  g.rect(bite.from - (bite.side === -1 ? 3 : 0), top - 1, bite.to - bite.from + 3, bottom - top + 2);
-  g.fillStyle = `rgba(255, 70, 60, ${0.2 + 0.16 * flash + 0.12 * near})`;
-  g.fill();
   if (!bite.last) {
     const teeth = 7;
     const size = (bottom - top) / teeth;
@@ -368,17 +416,11 @@ function drawMouth(g: G, s: Scene, jaw: Jaw, part: 'back' | 'front') {
     const chin = tall + 2.2 + smile * 0.6;
     g.save();
     g.rotate(Math.sin(s.time * 1.7) * 0.02);
-    g.beginPath();
-    g.moveTo(-4.6, chin - 1.4);
-    g.quadraticCurveTo(0, chin + 0.8, 4.6, chin - 1.4);
-    g.lineTo(3.4, chin + 3.6);
-    g.lineTo(0.2, chin + 5.4);
-    g.lineTo(-3.4, chin + 3.6);
-    g.closePath();
+    const napkin = new Path2D(`M-4.6 ${chin - 1.4}Q0 ${chin + 0.8} 4.6 ${chin - 1.4}L3.4 ${chin + 2.6}L0.2 ${chin + 3.9}L-3.4 ${chin + 2.6}Z`);
     g.fillStyle = '#fffaf0';
-    g.fill();
+    g.fill(napkin);
     g.save();
-    g.clip();
+    g.clip(napkin);
     g.strokeStyle = '#ff6f6faa';
     g.lineWidth = 0.6;
     for (let i = -3; i <= 3; i++) {
@@ -392,7 +434,7 @@ function drawMouth(g: G, s: Scene, jaw: Jaw, part: 'back' | 'front') {
     g.restore();
     g.strokeStyle = INK;
     g.lineWidth = 0.42;
-    g.stroke();
+    g.stroke(napkin);
     g.restore();
 
     lips();
@@ -404,6 +446,7 @@ function drawMouth(g: G, s: Scene, jaw: Jaw, part: 'back' | 'front') {
     g.fillStyle = '#ff7d8e';
     g.fill();
     g.restore();
+    drawTeeth(g, jaw, wide, tall, smile, lips);
   } else {
     g.save();
     // Only the half away from the burrito, unless it's shut.
@@ -414,9 +457,7 @@ function drawMouth(g: G, s: Scene, jaw: Jaw, part: 'back' | 'front') {
     }
     drawTeeth(g, jaw, wide, tall, smile, lips);
     g.restore();
-    return;
   }
-  drawTeeth(g, jaw, wide, tall, smile, lips);
   g.restore();
 }
 
@@ -575,7 +616,9 @@ function drawSigns(g: G, s: Scene) {
   // Never smaller than this on the screen, even on a phone.
   const size = Math.max(1.5, 10.5 / s.camera.scale);
   const upright = -s.tilt;
-  const order = [...s.actors].sort((a, b) => Number(a.me) - Number(b.me));
+  // Ghosts' names go underneath, and yours on top.
+  const rank = (a: Actor) => (a.me ? 2 : a.mode === 'ghost' ? 0 : 1);
+  const order = [...s.actors].sort((a, b) => rank(a) - rank(b));
   for (const a of order) {
     g.save();
     g.translate(a.x, a.y);
@@ -599,7 +642,7 @@ function drawSigns(g: G, s: Scene) {
     const y = -RADIUS - 0.9 - size * 0.65;
     if (a.held && a.me) sign(g, '◀ Wiggle! ▶', y - size * 1.5, size * 1.15, '#ffe14d');
     const width = g.measureText(a.name).width + size * 0.8;
-    g.globalAlpha = a.mode === 'ghost' && !a.me ? 0.7 : 1;
+    g.globalAlpha = a.mode === 'ghost' && !a.me ? 0.6 : 1;
     g.beginPath();
     g.roundRect(-width / 2, y - size * 0.66, width, size * 1.32, size * 0.66);
     g.fillStyle = a.me ? a.color : '#2a1230d9';

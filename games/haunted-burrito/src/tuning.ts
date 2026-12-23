@@ -119,7 +119,7 @@ export const RESCUE_REACH = 10.5;
 
 export const GHOST_SPEED = 17;
 /** How far past the burrito they can float: along it, and above and below its middle. */
-export const GHOST_ROOM = [7, 12.5] as const;
+export const GHOST_ROOM = [5, 12.5] as const;
 /** From the middle of a ghost to the middle of whoever it nudges. */
 export const NUDGE_REACH = 7;
 export const NUDGE_WAIT = 3;

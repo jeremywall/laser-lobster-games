@@ -279,7 +279,7 @@ export const game: ClientGame<State, Action> = {
         const arm = p.holds ? spotOf(p.holds) ?? null : null;
         return {
           id: p.id, name: nameOf(p.id), me: p.id === me, x, y, food: p.food, color: colorOf(p.id), face: Math.abs(push) > 0.35 ? (push > 0 ? 1 : -1) : p.face,
-          mode: p.mode, grip: p.grip, stuck: p.stuck, arm, held: p.id === me && held, hang: state.phase === 'play' ? p.hang : 0, nudgeIn: p.nudgeIn,
+          mode: p.mode, grip: p.grip, stuck: p.stuck, arm, held: p.id === me && held && !p.stuck, hang: state.phase === 'play' ? p.hang : 0, nudgeIn: p.nudgeIn,
           aiming: p.id === target, squash: feet.squash, worried: state.phase === 'play' && worriedAt(p, x), time, stride: feet.stride, walking,
         };
       });
@@ -415,10 +415,10 @@ export const game: ClientGame<State, Action> = {
       if (state.phase !== 'play') return '';
       if (p.mode === 'hang') return `${hopKey()}: climb back in, quick!`;
       if (p.mode === 'ghost') {
-        const nudge = controls.pad ? 'R2' : touch ? 'Nudge' : 'F';
-        return `You’re a ghost! Float up to someone and nudge them (${nudge}). It takes two of you to shift someone who’s holding on.`;
+        const nudge = controls.pad ? ' (R2)' : touch ? '' : ' (F)';
+        return `You’re a ghost! Get close to someone and nudge them${nudge}. If they’re holding on, it takes two.`;
       }
-      if (held) return 'Someone’s got you! Wiggle left and right to shake them off.';
+      if (held && !p.stuck) return 'Someone’s got you! Wiggle left and right to shake them off.';
       if (state.players.some((o) => o.mode === 'hang' && Math.hypot(o.x - p.x, o.y - p.y) < 14)) return `${grabKey()}: pull them back in!`;
       if (p.grip < 0.25 && (p.stuck || p.holds)) return 'Your grip’s nearly gone!';
       if (state.bite && !p.stuck) {

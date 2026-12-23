@@ -95,12 +95,15 @@
   .hb-buttons { flex-direction: row; }
   .hb-button { width: 104px; height: 84px; }
   .hb-help { bottom: 102px; max-width: calc(100% - 12px); }
-  .hb-banner { inset: 20% 0 auto; }
+  .hb-banner { inset: 15% 0 auto; }
 }
 @media (max-width: 640px) {
   .hb-top { inset: 6px 6px auto; gap: 6px; }
   .hb-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-  .hb-chip { font-size: 0.72rem; padding: 0 6px; gap: 3px; min-width: 0; }
+  .hb-chip { position: relative; font-size: 0.72rem; padding: 0 6px; gap: 3px; min-width: 0; }
+  /* On the chip's corner, so the name keeps its room. */
+  .hb-chip.is-ghost .hb-chip-name::before { content: none; }
+  .hb-chip.is-ghost::after { content: '👻'; position: absolute; top: -9px; left: -5px; font-size: 0.85rem; }
   .hb-chip-name { flex: 1; min-width: 0; }
   .hb-chip-score { font-size: 0.9rem; }
   .hb-round { font-size: 0.68rem; padding: 1px 7px; }

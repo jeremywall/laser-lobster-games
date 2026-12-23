@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Self } from '../src/self.ts';
+import type { State } from '../src/shared.ts';
+import { TICK_MS } from '../src/tuning.ts';
+import { calm, place, started } from './help.ts';
+import type { Match } from '../src/match.ts';
+
+interface Hands { push: [number, number]; hop?: boolean; nudged?: boolean }
+
+/**
+ * Plays your own browser against the server, `delay` ms apart each way, drawing 60 times a second. Returns the
+ * furthest any one answer moved you, and how far apart you ended up.
+ */
+function play(match: Match, delay: number, seconds: number, hands: (t: number) => Hands): { jump: number; apart: number } {
+  const me = match.find('a')!;
+  const mine = (state: State) => state.players.find((p) => p.id === 'a')!;
+  let latest = match.view();
+  const self = new Self(mine(latest));
+  let up: { at: number; run: () => void }[] = [];
+  let down: { at: number; view: State }[] = [];
+  let [jump, sentAt, nextTick, hopped] = [0, -Infinity, TICK_MS, false];
+  for (let now = 0; now < seconds * 1000; now += 1000 / 60) {
+    const { push, hop, nudged } = hands(now / 1000);
+    for (const m of up.filter((u) => u.at <= now)) m.run();
+    up = up.filter((u) => u.at > now);
+    for (; nextTick <= now; nextTick += TICK_MS) {
+      if (nudged) Object.assign(me, { vx: 16, vy: -8, nudged: 1 });
+      match.tick();
+      down.push({ at: now + delay, view: match.view() });
+    }
+    for (const d of down.filter((u) => u.at <= now)) {
+      const { x, y } = self.body;
+      latest = d.view;
+      self.correct(mine(latest), now - delay * 2 - TICK_MS / 2, latest);
+      jump = Math.max(jump, Math.hypot(self.body.x - x, self.body.y - y));
+      down = down.filter((u) => u !== d);
+    }
+    if (now - sentAt >= 60) {
+      sentAt = now;
+      up.push({ at: now + delay, run: () => match.steer('a', ...push, false, 1) });
+    }
+    if (hop && !hopped && self.canHop) {
+      self.hop();
+      up.push({ at: now + delay, run: () => match.hop('a') });
+    }
+    hopped = hop === true;
+    self.step(push, latest, [], 1 / 60, now);
+  }
+  return { jump, apart: Math.hypot(self.body.x - me.x, self.body.y - me.y) };
+}
+
+function alone(): Match {
+  const match = calm(started(2));
+  place(match.find('a')!, -8);
+  place(match.find('b')!, 20);
+  return match;
+}
+
+test('walking and hopping look the same in the browser as on the server, so its answers hardly move you', () => {
+  const { jump, apart } = play(alone(), 60, 5, (t) => ({ push: [t < 1 ? 1 : t < 2 ? -1 : t < 3 ? 0.5 : 0, 0], hop: Math.abs(t - 0.6) < 0.1 || Math.abs(t - 2.4) < 0.1 }));
+  assert.ok(jump < 0.8, `jumped ${jump.toFixed(2)}`);
+  assert.ok(apart < 0.4, `ended ${apart.toFixed(2)} apart`);
+});
+
+test('so does sliding as the burrito tips', () => {
+  const match = started(2);
+  match.clock = match.plan.bites[0]!.warnAt - 0.5;
+  place(match.find('a')!, 10);
+  place(match.find('b')!, 20);
+  const { jump, apart } = play(match, 60, 3.5, (t) => ({ push: [t > 1.5 && t < 2.2 ? 1 : 0, 0] }));
+  assert.ok(jump < 0.8, `jumped ${jump.toFixed(2)}`);
+  assert.ok(apart < 0.5, `ended ${apart.toFixed(2)} apart`);
+});
+
+test('a nudge shows up smoothly, and ends in the right place', () => {
+  const { jump, apart } = play(alone(), 60, 3, (t) => ({ push: [0, 0], nudged: t > 1 && t < 1.05 }));
+  assert.ok(jump < 1.2, `jumped ${jump.toFixed(2)}`);
+  assert.ok(apart < 0.4, `ended ${apart.toFixed(2)} apart`);
+});
+
+test('ghosts float the same way in the browser as on the server', () => {
+  const match = calm(started(3));
+  Object.assign(match.find('a')!, { mode: 'ghost', x: 0, y: 0 });
+  const { jump, apart } = play(match, 60, 3, (t) => ({ push: t < 1 ? [0.7, -0.7] : t < 2 ? [-1, 0] : [0, 0] }));
+  assert.ok(jump < 0.6, `jumped ${jump.toFixed(2)}`);
+  assert.ok(apart < 0.3, `ended ${apart.toFixed(2)} apart`);
+});

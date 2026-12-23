@@ -24,28 +24,35 @@ export interface Camera {
 
 /** How much room the mouth takes past its end of the burrito. */
 export const MOUTH_ROOM = 14;
-const OTHER_ROOM = 7;
+const OTHER_ROOM = 5;
+/** The middle of the open mouth past the end, and how far up and down its lips are from there. */
+export const LIPS = [5.5, 12.5] as const;
 /** From the middle to the outside of the tortilla, with names or fingers past it. */
 const SHELL = HALF_HEIGHT + 4.5;
 /** Never this much closer than when the burrito's whole. */
 const CLOSEST = 1.7;
 
-const TILTS = planBites(1).bites.map((b) => b.tilt);
+/** How far it tips for each bite, whichever way. */
+const TILTS = planBites(1).bites.map((b) => Math.abs(b.tilt));
 
-/** The box that has to be on screen for this much burrito, from its middle, level and tipped for the next bite. */
+/** The box that has to be on screen for this much burrito, from its middle, level, and tipped for the next bite. */
 export function boxFor(left: number, right: number, mouth: Side, bites: number): { x0: number; x1: number; y0: number; y1: number } {
   const half = (right - left) / 2;
   const [x0, x1] = [-half - (mouth === -1 ? MOUTH_ROOM : OTHER_ROOM), half + (mouth === 1 ? MOUTH_ROOM : OTHER_ROOM)];
   const box = { x0, x1, y0: -GHOST_ROOM[1] - 0.5, y1: GHOST_ROOM[1] + 0.5 };
-  const tilt = mouth * TILTS[clamp(bites, 0, BITES - 1)]!;
-  for (const x of [x0, x1]) {
-    for (const y of [-SHELL, SHELL]) {
-      const across = x * Math.cos(tilt) - y * Math.sin(tilt);
-      const down = x * Math.sin(tilt) + y * Math.cos(tilt);
-      box.x0 = Math.min(box.x0, across);
-      box.x1 = Math.max(box.x1, across);
-      box.y0 = Math.min(box.y0, down);
-      box.y1 = Math.max(box.y1, down);
+  const full = mouth * TILTS[clamp(bites, 0, BITES - 1)]!;
+  // Each end, and the mouth's lips when it's wide open.
+  const lips = mouth * (half + LIPS[0]);
+  for (const tilt of [full / 2, full]) {
+    for (const [x, high] of [[x0, SHELL], [x1, SHELL], [lips, LIPS[1]]] as const) {
+      for (const y of [-high, high]) {
+        const across = x * Math.cos(tilt) - y * Math.sin(tilt);
+        const down = x * Math.sin(tilt) + y * Math.cos(tilt);
+        box.x0 = Math.min(box.x0, across);
+        box.x1 = Math.max(box.x1, across);
+        box.y0 = Math.min(box.y0, down);
+        box.y1 = Math.max(box.y1, down);
+      }
     }
   }
   return box;
