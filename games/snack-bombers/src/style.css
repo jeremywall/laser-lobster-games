@@ -1,0 +1,129 @@
+.sb {
+  position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 18px; background: #7fcdf5; color: #fff;
+  /* Drags steer the gull, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  --dark: #12324a; --shade: 0 3px 0 var(--dark), 0 0 12px var(--dark), 0 0 4px var(--dark);
+}
+.sb, .sb * { box-sizing: border-box; }
+.sb [hidden] { display: none !important; }
+.sb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sb-hud { position: absolute; inset: 0; pointer-events: none; font-weight: 800; }
+
+.sb-corner { position: absolute; top: 10px; left: 14px; display: grid; justify-items: start; gap: 4px; }
+.sb-clock { font: 400 clamp(2rem, 8.5vmin, 3.8rem)/1 'Lilita One', sans-serif; text-shadow: var(--shade); font-variant-numeric: tabular-nums; }
+.sb-round { padding: 2px 11px; border-radius: 99px; background: #12324acc; font-size: clamp(0.8rem, 2.6vmin, 1.05rem); white-space: nowrap; }
+.sb.is-rush .sb-clock { color: #ffe066; }
+.sb.is-rush .sb-round { background: #e8472ee6; }
+
+.sb-list { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 3px; width: clamp(130px, 30vmin, 210px); }
+.sb-row { display: flex; align-items: center; gap: 5px; padding: 2px 9px 2px 6px; border-left: 7px solid var(--player); border-radius: 8px; background: #12324aa6; font-size: clamp(0.78rem, 2.4vmin, 1rem); line-height: 1.35; }
+.sb-row.is-me { background: #12324ae6; outline: 2px solid #ffffffb0; }
+.sb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-points { font: 400 1.2em/1.2 'Lilita One', sans-serif; color: #ffe066; font-variant-numeric: tabular-nums; }
+
+.sb-banner {
+  position: absolute; inset: 22% 0 auto; padding: 0 20px; text-align: center; overflow-wrap: anywhere;
+  font: 400 clamp(2rem, 10.5vmin, 5.2rem)/1.1 'Lilita One', sans-serif; text-shadow: var(--shade);
+}
+.sb.is-rush .sb-banner { color: #ffe066; }
+.sb-note {
+  position: absolute; top: 14%; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 40px); padding: 5px 18px; border-radius: 99px; background: #fffbe8; color: var(--dark);
+  font-size: clamp(0.9rem, 3vmin, 1.2rem); text-align: center; animation: sb-pop 0.25s ease-out;
+}
+@keyframes sb-pop { from { transform: scale(0.6); opacity: 0; } }
+.sb-help {
+  position: absolute; bottom: 14px; left: 50%; translate: -50%; width: max-content; max-width: min(600px, calc(100% - 270px)); padding: 9px 20px; border-radius: 16px;
+  background: #12324ae0; text-align: center; font-size: clamp(0.85rem, 2.6vmin, 1.05rem); line-height: 1.4;
+}
+.sb-help b { display: block; color: #ffe066; }
+.sb-help span { display: block; }
+.sb-prices { white-space: pre-wrap; }
+
+/* The way home. It's moved about by its middle. */
+.sb-home { position: absolute; top: 0; left: 0; width: 0; height: 0; display: grid; place-items: center; place-content: center; gap: 1px; font: 400 1.1rem/1 'Lilita One', sans-serif; text-shadow: var(--shade); }
+.sb-home-word { order: -1; }
+.sb-arrow { font-size: 2.3rem; line-height: 0.9; color: #ffe066; animation: sb-throb 0.7s ease-in-out infinite alternate; }
+@keyframes sb-throb { to { scale: 1.22; } }
+
+.sb-knob { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; border: 3px solid #ffffffb0; background: #12324a4d; pointer-events: none; }
+.sb-knob::after {
+  content: ''; position: absolute; top: 50%; left: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: #fffffff0;
+  transform: translate(var(--x, 0px), var(--y, 0px));
+}
+/* What you're carrying, above Dive and Flap, which only touch screens have. */
+.sb-buttons { position: absolute; right: 14px; bottom: 16px; display: grid; grid-template-columns: auto auto; place-items: end center; gap: 10px 14px; }
+.sb-button {
+  position: relative; display: grid; place-items: center; place-content: center; padding: 0; border-radius: 50%; border: 4px solid #fff; color: #fff; pointer-events: auto; touch-action: none;
+  font: 400 1.35rem/1 'Lilita One', sans-serif; text-shadow: 0 2px 0 var(--dark);
+}
+.sb-button.is-flap { width: 108px; height: 108px; background: #2c8fdccc; font-size: 1.6rem; }
+.sb-button.is-dive { width: 86px; height: 86px; background: #e8772ecc; }
+.sb-button.is-drop { grid-column: 2; width: 84px; height: 84px; border-color: #ffffff80; background: #12324a80; opacity: 0.7; }
+.sb-button.is-drop.is-ready { border-color: #ffe066; background: #12324ad9; opacity: 1; }
+.sb:not([data-using='touch']) :is(.is-flap, .is-dive) { display: none; }
+.sb-icon { font-size: 2.3rem; line-height: 1; pointer-events: none; }
+.sb-word { font-size: 0.95rem; pointer-events: none; }
+.sb-key { min-width: 26px; padding: 3px 7px; border-radius: 8px; background: #fffbe8; color: var(--dark); font-size: 0.95rem; line-height: 1; text-align: center; text-shadow: none; pointer-events: none; }
+.sb-button .sb-key { position: absolute; right: -4px; bottom: -4px; }
+.sb-key:empty { display: none; }
+.sb-button.is-down { filter: brightness(1.35); transform: scale(0.94); }
+
+/* Picking a hat. */
+.sb-pick { position: absolute; left: 50%; bottom: 12px; translate: -50%; width: min(760px, calc(100% - 20px)); display: grid; gap: 8px; padding: 10px 12px 12px; border-radius: 20px; background: #12324ae6; border: 3px solid #ffe066; }
+.sb-pick-title { display: flex; justify-content: center; align-items: center; gap: 8px; font: 400 clamp(1.05rem, 4vmin, 1.6rem)/1.15 'Lilita One', sans-serif; }
+.sb-pick-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.sb-choice {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 5px 2px; border: 3px solid #ffffff40; border-radius: 13px; background: #ffffff1a; color: #fff;
+  font-weight: 800; font-size: 0.8rem; line-height: 1.08; font-family: inherit; touch-action: manipulation; cursor: pointer;
+}
+.sb-choice span { font-size: 1.7rem; line-height: 1.15; }
+.sb-choice.is-on { border-color: #ffe066; background: #2c8fdc; }
+
+.sb-board {
+  position: absolute; left: 50%; bottom: 14px; translate: -50%; width: min(560px, calc(100% - 20px)); max-height: calc(100% - 20px); overflow: auto; touch-action: pan-y;
+  padding: 12px 18px 14px; border-radius: 22px; background: #12324aeb; border: 3px solid #ffe066; text-align: center; animation: sb-pop 0.3s ease-out;
+}
+.sb-board h2 { margin: 0 0 6px; font: 400 clamp(1.4rem, 5.6vmin, 2.4rem)/1.08 'Lilita One', sans-serif; overflow-wrap: anywhere; }
+.sb-board table { width: 100%; border-spacing: 0 4px; border-collapse: separate; font-size: clamp(0.88rem, 2.8vmin, 1.08rem); }
+.sb-board th { padding: 0 8px; font-size: 0.78em; opacity: 0.85; text-align: right; }
+.sb-board td { padding: 4px 8px; background: #ffffff16; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sb-board :is(th, td):first-child { text-align: left; }
+.sb-board td:first-child { max-width: 0; width: 55%; overflow: hidden; text-overflow: ellipsis; border-left: 8px solid var(--player); border-radius: 10px 0 0 10px; }
+.sb-board td:last-child { border-radius: 0 10px 10px 0; font: 400 1.25em/1.2 'Lilita One', sans-serif; color: #ffe066; }
+.sb-board tr.is-me td { background: #ffffff38; }
+.sb-board p { margin: 6px 0 0; font-size: clamp(0.82rem, 2.6vmin, 1rem); }
+
+.sb[data-using='touch'] .sb-help { bottom: 226px; max-width: calc(100% - 24px); }
+@media (max-width: 640px) {
+  .sb-pick-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sb:not([data-using='touch']) .sb-help { bottom: 112px; max-width: calc(100% - 24px); }
+  .sb-board th { padding: 0 5px; }
+  .sb-board td { padding: 4px 6px; }
+}
+/* A phone held upright: under the clock and the scores. */
+@media (max-width: 560px) and (min-height: 500px) {
+  .sb-note { top: 30%; border-radius: 18px; }
+  .sb-banner { top: 36%; }
+}
+/* A phone held sideways. */
+@media (max-height: 460px) {
+  .sb-list { gap: 2px; }
+  .sb-row { font-size: 0.74rem; line-height: 1.2; }
+  .sb-banner { top: 24%; }
+  .sb[data-using='touch'] .sb-help { left: 12px; bottom: 12px; translate: 0; max-width: calc(100% - 270px); }
+  .sb-button.is-flap { width: 92px; height: 92px; }
+  .sb-button.is-dive { width: 76px; height: 76px; }
+  .sb-button.is-drop { width: 68px; height: 68px; }
+  .sb-icon { font-size: 1.8rem; }
+  .sb-pick { bottom: 6px; padding: 5px 10px 7px; gap: 4px; }
+  .sb-choice { padding: 2px; font-size: 0.72rem; }
+  .sb-choice span { font-size: 1.3rem; }
+  .sb-board { bottom: 6px; padding: 5px 14px 7px; }
+  .sb-board h2 { margin: 0; font-size: 1.3rem; }
+  .sb-board table { border-spacing: 0 2px; font-size: 0.82rem; }
+  .sb-board td { padding: 1px 8px; }
+  .sb-board p { margin: 2px 0 0; font-size: 0.8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-note, .sb-board, .sb-arrow { animation: none; }
+}
