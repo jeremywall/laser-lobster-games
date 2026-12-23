@@ -409,7 +409,8 @@ there's nothing to land on.
 ## Snack Bombers
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You're always gliding forward, so
-letting go of everything just flies straight on. Holding flap and dive together goes up. On a touch screen the
+letting go of everything just flies straight on. Holding flap and dive together goes up. While you're soaked by the
+water gun, flapping does nothing for 2 seconds. While you're sitting in a nest, turning turns you on the spot. On a touch screen the
 Flap and Dive buttons show once you touch the screen and hide if you press a key or use a controller. The Drop
 button always shows, with what you're carrying in it. For the 10 seconds before the first round, the button that
 drops picks your hat instead.
@@ -422,7 +423,8 @@ drops picks your hat instead.
 | Flap up (hold to keep climbing) | Space | ✕ (A) | Flap button |
 | Dive (hold) | Shift | R2 (RT) | Dive button |
 | Steal a snack | By itself, when you fly low through one | By itself, when you fly low through one | By itself, when you fly low through one |
-| Drop your snack | F | □ (X) | Drop button, which shows what you have (tap or click it) |
+| Drop your snack on somebody (a ring shows where it will land) | F | □ (X) | Drop button, which shows what you have (tap or click it) |
+| Rob a nest | By itself, when you fly into someone else’s with nothing in your beak. Space takes off | By itself, when you fly into someone else’s with nothing in your beak. ✕ (A) takes off | By itself, when you fly into someone else’s with nothing in your beak. Flap takes off |
 
 ## Statue Sneak
 
