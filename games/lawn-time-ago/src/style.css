@@ -1,0 +1,93 @@
+.lt {
+  position: relative; height: 100%; min-height: 0; overflow: hidden; border-radius: 18px; background: #79bf5c; color: #fff;
+  /* Drags steer the mower, so they mustn't scroll or select anything. */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  --dark: #1c2b1a; --shade: 0 3px 0 var(--dark), 0 0 12px var(--dark), 0 0 4px var(--dark);
+}
+.lt [hidden] { display: none !important; }
+.lt-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.lt-hud { position: absolute; inset: 0; pointer-events: none; font-weight: 800; }
+
+.lt-corner { position: absolute; top: 10px; left: 14px; display: grid; justify-items: start; gap: 4px; }
+.lt-place { font: 400 clamp(2.2rem, 9vmin, 4.4rem)/1 'Lilita One', sans-serif; text-shadow: var(--shade); }
+.lt-place small { font-size: 0.42em; opacity: 0.9; }
+.lt-age, .lt-grass { padding: 2px 11px; border-radius: 99px; background: #1c2b1acc; font-size: clamp(0.8rem, 2.6vmin, 1.05rem); white-space: nowrap; }
+.lt-grass { font: 400 clamp(1rem, 3.4vmin, 1.4rem)/1.35 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; color: #c6ff7d; }
+.lt-map { position: absolute; right: 10px; top: 10px; width: clamp(104px, 24vmin, 170px); height: auto; border-radius: 14px; background: #1c2b1a77; }
+
+.lt-banner {
+  position: absolute; inset: 24% 0 auto; padding: 0 20px; text-align: center; overflow-wrap: anywhere;
+  font: 400 clamp(2rem, 10vmin, 5rem)/1.1 'Lilita One', sans-serif; text-shadow: var(--shade);
+}
+.lt-banner.is-wrong { color: #ffb0a0; }
+.lt-toast {
+  position: absolute; top: 64px; left: 50%; translate: -50%; max-width: calc(100% - 40px); padding: 4px 16px; border-radius: 99px; background: #fffbe8; color: var(--dark);
+  font-size: clamp(0.85rem, 2.8vmin, 1.1rem); text-align: center; animation: lt-pop 0.25s ease-out;
+}
+@keyframes lt-pop { from { transform: scale(0.6); opacity: 0; } }
+.lt-help {
+  position: absolute; bottom: 14px; left: 50%; translate: -50%; width: max-content; max-width: min(560px, calc(100% - 24px)); padding: 8px 18px; border-radius: 16px;
+  background: #1c2b1ae0; text-align: center; font-size: clamp(0.82rem, 2.6vmin, 1.02rem); line-height: 1.35;
+}
+.lt-help b { display: block; color: #c6ff7d; }
+
+/* The thumb joystick only goes side to side. */
+.lt-knob { position: absolute; width: 132px; height: 56px; margin: -28px 0 0 -66px; border-radius: 99px; border: 3px solid #ffffffb0; background: #1c2b1a55; pointer-events: none; }
+.lt-knob::after {
+  content: ''; position: absolute; top: 50%; left: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: #fffffff0;
+  transform: translateX(var(--x, 0px));
+}
+.lt-buttons { position: absolute; right: 14px; bottom: 16px; display: none; align-items: flex-end; gap: 14px; }
+.lt[data-using='touch'] .lt-buttons { display: flex; }
+.lt-button {
+  display: grid; place-items: center; padding: 0; border-radius: 50%; border: 4px solid #fff; color: #fff; pointer-events: auto; touch-action: none;
+  font: 400 1.2rem/1 'Lilita One', sans-serif; text-shadow: 0 2px 0 var(--dark);
+}
+.lt-button.is-drift { width: 104px; height: 104px; background: #e8772ecc; font-size: 1.5rem; }
+.lt-button.is-brake { width: 74px; height: 74px; background: #c9303fcc; }
+.lt-button.is-down { filter: brightness(1.35); transform: scale(0.94); }
+
+/* The jump through time. */
+.lt-storm { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; background: #2a1460; }
+.lt-storm.is-on { opacity: 1; visibility: visible; transition: opacity 0.22s; }
+.lt-swirl {
+  position: absolute; top: 50%; left: 50%; width: 190vmax; height: 190vmax; margin: -95vmax 0 0 -95vmax; border-radius: 50%;
+  background:
+    radial-gradient(circle, #fff 0, #bfa4ff 5%, #0000 22%),
+    repeating-conic-gradient(from 0deg, #5a2fc0 0deg 12deg, #7c4be6 12deg 20deg, #3a1c8a 20deg 32deg, #46b8e6 32deg 36deg);
+  opacity: 0.75;
+}
+.lt-storm.is-on .lt-swirl { animation: lt-spin 3s linear infinite; }
+@keyframes lt-spin { to { transform: rotate(-360deg); } }
+.lt-news { position: relative; width: min(620px, calc(100% - 24px)); max-height: calc(100% - 16px); padding: 14px 20px 16px; border-radius: 22px; background: #1b1038ee; border: 3px solid #c8a8ff; text-align: center; }
+.lt-news h2 { margin: 0 0 8px; font: 400 clamp(1.5rem, 6vmin, 2.6rem)/1.1 'Lilita One', sans-serif; }
+.lt-news ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.lt-news li { display: flex; align-items: center; gap: 12px; padding: 5px 14px 5px 10px; border-radius: 14px; background: #ffffff1c; text-align: left; font-size: clamp(0.92rem, 3.2vmin, 1.2rem); line-height: 1.22; }
+.lt-news li > span:first-child { font-size: 1.7em; }
+.lt-news b { display: block; color: #ffe066; }
+
+.lt-board {
+  position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: min(520px, calc(100% - 20px)); max-height: calc(100% - 16px); overflow: auto; padding: 14px 16px 16px;
+  border-radius: 22px; background: #1c2b1af2; border: 3px solid #c6ff7d; text-align: center; pointer-events: auto;
+}
+.lt-board h2 { margin: 0 0 8px; font: 400 clamp(1.5rem, 6.4vmin, 2.8rem)/1.05 'Lilita One', sans-serif; }
+.lt-board table { width: 100%; border-spacing: 0 4px; border-collapse: separate; font-size: clamp(0.85rem, 2.8vmin, 1.05rem); }
+.lt-board th { padding: 0 8px; font-size: 0.8em; opacity: 0.8; text-align: right; }
+.lt-board td { padding: 4px 8px; background: #ffffff16; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lt-board :is(th, td):first-child { text-align: left; }
+.lt-board td:first-child { max-width: 0; width: 45%; overflow: hidden; text-overflow: ellipsis; border-left: 8px solid var(--player); border-radius: 10px 0 0 10px; }
+.lt-board td:last-child { border-radius: 0 10px 10px 0; font: 400 1.25em/1.2 'Lilita One', sans-serif; color: #ffe066; }
+.lt-board tr.is-me td { background: #ffffff38; }
+
+@media (max-height: 420px) {
+  .lt-banner { top: 16%; }
+  .lt-news { padding: 8px 14px 10px; }
+  .lt-news li { padding: 2px 12px 2px 8px; }
+  .lt-board { padding: 8px 12px; }
+  .lt-board table { border-spacing: 0 2px; }
+  .lt-board td { padding: 1px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-storm.is-on .lt-swirl { animation: none; }
+  .lt-toast { animation: none; }
+}
