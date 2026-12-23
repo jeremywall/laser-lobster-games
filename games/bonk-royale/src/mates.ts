@@ -106,8 +106,8 @@ const show = (node: HTMLElement, on: boolean) => {
   if (node.hidden === on) node.hidden = !on;
 };
 
-/** `wrap` is the whole game, and `side` the column with the map in it. */
-export function createMates(wrap: HTMLElement, side: HTMLElement, me: string, players: readonly Player[]) {
+/** `wrap` is the whole game, `status` the column of labels at the top, and `side` the one with the map in it. */
+export function createMates(wrap: HTMLElement, status: HTMLElement, side: HTMLElement, me: string, players: readonly Player[]) {
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? 'Someone';
   // Under everything else on the screen, but over the 3D view.
   const layer = document.createElement('div');
@@ -115,7 +115,7 @@ export function createMates(wrap: HTMLElement, side: HTMLElement, me: string, pl
   wrap.querySelector('canvas')!.after(layer);
   const list = make('nr-mates', side);
   const title = make('nr-mates-title', list);
-  const sign = make('nr-rescue', wrap);
+  const sign = make('nr-rescue', status);
   const ring = make('nr-use nr-helping', wrap);
   const ringIcon = make('nr-use-ring', ring, 'span');
   const ringText = make('', ring, 'span');
@@ -182,7 +182,7 @@ export function createMates(wrap: HTMLElement, side: HTMLElement, me: string, pl
         show(mate.tag, seen);
         if (seen) {
           mate.tag.style.transform = `translate(${(head.x * wide).toFixed(1)}px, ${(head.y * high).toFixed(1)}px) translate(-50%, -100%)`;
-          mate.tag.style.opacity = !down && far < CLOSE ? String(CLOSE_FADE) : '1';
+          mate.tag.style.opacity = !down && !p.riding && far < CLOSE ? String(CLOSE_FADE) : '1';
           mate.tag.classList.toggle('is-down', down);
           show(mate.tagRing, down);
           if (down) mate.tag.style.setProperty('--share', p.help.toFixed(3));

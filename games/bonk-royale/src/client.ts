@@ -1938,7 +1938,7 @@ export const game: ClientGame<State, Action> = {
     testLabel.hidden = true;
     const side = el('nr-side', top);
     const mapCanvas = el('nr-map', side, 'canvas') as HTMLCanvasElement;
-    const matesView = createMates(wrap, side, me, players);
+    const matesView = createMates(wrap, status, side, me, players);
     const banner = el('nr-banner', wrap);
     banner.setAttribute('role', 'status');
     const bannerMain = el('nr-banner-main', banner, 'span');
