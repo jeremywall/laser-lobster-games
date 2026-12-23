@@ -275,6 +275,9 @@ importers:
       '@lobster/shadow-tag':
         specifier: workspace:*
         version: link:../../games/shadow-tag
+      '@lobster/snack-bombers':
+        specifier: workspace:*
+        version: link:../../games/snack-bombers
       '@lobster/statue-sneak':
         specifier: workspace:*
         version: link:../../games/statue-sneak
@@ -377,6 +380,9 @@ importers:
       '@lobster/shadow-tag':
         specifier: workspace:*
         version: link:../../games/shadow-tag
+      '@lobster/snack-bombers':
+        specifier: workspace:*
+        version: link:../../games/snack-bombers
       '@lobster/statue-sneak':
         specifier: workspace:*
         version: link:../../games/statue-sneak
@@ -646,6 +652,19 @@ importers:
         version: 0.187.0
 
   games/shadow-tag:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
+  games/snack-bombers:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*

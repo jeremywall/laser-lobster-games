@@ -1,0 +1,106 @@
+import type { GameAudio } from '@lobster/game-sdk';
+import { createSynth } from '@lobster/game-sdk/synth';
+import type { Cue } from './cues.ts';
+import { CRUISE, DIVE_BOOST } from './tuning.ts';
+
+/** One-off noises, and the wind and the waves, which never stop. */
+export function createSounds(audio: GameAudio) {
+  const { tone, noise, tune, isReady } = createSynth(audio);
+  const { context, output } = audio;
+
+  /** A gull's squawk: a few quick falling cries. */
+  function squawk(times: number, volume: number, pitch = 1) {
+    for (let i = 0; i < times; i++) {
+      const at = i * 0.15;
+      tone({ wave: 'sawtooth', from: 1150 * pitch, to: 640 * pitch, at, lasts: 0.13, volume: volume * 0.45 });
+      tone({ wave: 'triangle', from: 1500 * pitch, to: 820 * pitch, at, lasts: 0.14, volume });
+    }
+  }
+  /** Somebody being cross, in no words at all. */
+  function grumble(volume: number) {
+    const pitch = 0.75 + Math.random() * 0.9;
+    [230, 290, 200].forEach((from, i) => tone({ wave: 'sawtooth', from: from * pitch, to: from * pitch * 0.8, at: 0.16 + i * 0.12, lasts: 0.12, volume }));
+  }
+
+  const cues: Record<Cue, () => void> = {
+    tick: () => tone({ wave: 'triangle', from: 440, lasts: 0.14, volume: 0.35 }),
+    go() {
+      tone({ wave: 'triangle', from: 880, lasts: 0.4, volume: 0.35 });
+      squawk(3, 0.14);
+    },
+    rush: () => tune([784, 988, 784, 988, 1175], 0.09, 0.28),
+    whistle() {
+      for (const at of [0, 0.05, 0.1, 0.15, 0.2, 0.25]) tone({ from: 2100, to: 2350, at, lasts: 0.07, volume: 0.14 });
+      tone({ from: 2200, to: 2000, at: 0.34, lasts: 0.5, volume: 0.14 });
+    },
+    steal() {
+      noise(2400, 700, 0.12, 0.35);
+      tune([659, 988], 0.06, 0.24);
+      grumble(0.07);
+    },
+    stealFar: () => grumble(0.022),
+    home: () => tune([784, 1047, 1319], 0.07, 0.28),
+    homeBig() {
+      tune([523, 659, 784, 1047, 1319], 0.07, 0.3);
+      squawk(2, 0.12);
+    },
+    homeFar: () => tune([784, 1047], 0.07, 0.06),
+    bump() {
+      noise(900, 150, 0.16, 0.4);
+      tone({ wave: 'square', from: 300, to: 90, lasts: 0.16, volume: 0.18 });
+      tune([988, 1319], 0.07, 0.18);
+    },
+    ouch() {
+      noise(900, 150, 0.18, 0.4);
+      squawk(2, 0.16, 1.2);
+      tone({ wave: 'triangle', from: 620, to: 140, at: 0.1, lasts: 0.7, volume: 0.24 });
+    },
+    bumpFar: () => squawk(1, 0.04, 1.2),
+    drop: () => tone({ from: 900, to: 260, lasts: 0.4, volume: 0.2 }),
+    hat() {
+      noise(1200, 500, 0.08, 0.22);
+      tone({ wave: 'triangle', from: 520, to: 780, lasts: 0.12, volume: 0.22 });
+    },
+    win() {
+      tune([523, 659, 784, 659, 784, 1047, 1047], 0.13, 0.32);
+      squawk(3, 0.1);
+    },
+    lose: () => tune([392, 440, 523], 0.17, 0.26),
+  };
+
+  // The wind past your ears, and waves that come and go behind it.
+  const hiss = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+  const samples = hiss.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  const source = new AudioBufferSourceNode(context, { buffer: hiss, loop: true });
+  const windTone = new BiquadFilterNode(context, { type: 'bandpass', frequency: 500, Q: 0.7 });
+  const windVolume = new GainNode(context, { gain: 0 });
+  const seaTone = new BiquadFilterNode(context, { type: 'lowpass', frequency: 520, Q: 0.4 });
+  const seaVolume = new GainNode(context, { gain: 0 });
+  source.connect(windTone).connect(windVolume).connect(output);
+  source.connect(seaTone).connect(seaVolume).connect(output);
+  source.start();
+
+  return {
+    play(cue: Cue) {
+      if (isReady()) cues[cue]();
+    },
+    /** One beat of your wings. */
+    flap() {
+      if (isReady()) noise(420, 170, 0.13, 0.17);
+    },
+    /** Call every frame: how fast you're going (0 when you're not), and how near the sea you are, 0 to 1. */
+    air(speed: number, sea: number) {
+      if (!isReady()) return;
+      const now = context.currentTime;
+      const share = Math.min(1, speed / (CRUISE + DIVE_BOOST));
+      windTone.frequency.setTargetAtTime(280 + share * share * 1100, now, 0.1);
+      windVolume.gain.setTargetAtTime(share * share * 0.13, now, 0.12);
+      seaVolume.gain.setTargetAtTime((0.02 + sea * 0.05) * (0.6 + 0.4 * Math.sin(now * 0.75)), now, 0.2);
+    },
+    destroy() {
+      source.stop();
+      for (const node of [source, windTone, windVolume, seaTone, seaVolume]) node.disconnect();
+    },
+  };
+}
