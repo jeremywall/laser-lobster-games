@@ -45,28 +45,46 @@ details panel, and it's beside the game's name at the top while playing.
 - **The result** is shared: everyone wins, or nobody does. The manifest's `coop` makes the lobby say
   "Sam and Pip won Boo Patrol together!"
 
+### Difficulty
+
+A lobby option (`options`): Normal, Easy or Hard. Normal is the default, so it's first in the list. All of the numbers are in `src/tuning.ts`.
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| **Who it's for** | Younger kids | Most crews: a fair first floor, then a tense second and third | A crew that has won on Normal |
+| **Fright meter, a second** (first floor / upstairs / the boss) | 0.38 / 0.35 / 0.28 | 0.6 / 0.75 / 0.5 | 0.65 / 0.8 / 0.6 |
+| **Banking every ghost on a floor** takes off | 45 | 30 | 25 |
+| **Swoops:** how soon, and the warning | 4 to 9 s, 1.6 s | 3 to 7 s, 1.2 s | 2 to 5 s, 0.9 s |
+| **Throws:** the warning | 1.1 s | 0.8 s | 0.6 s |
+| **A loose ghost rushing past breaks things** | 40% of the time | 60% | 70% |
+| **The boss** brings the meter down to | 20 | 35 | 45 |
+| **His spit, arms and shadow** warn for | 1.4, 0.8 and 2 s | 1, 0.8 and 1.5 s | 0.75, 0.6 and 1.2 s |
+| **Beam to wear him out,** by crew | 12, 31, 48, 64 s | 18, 44, 68, 88 s | 21, 51, 78, 100 s |
+
+There are more ghosts and more special ones the harder it gets, too (below).
+
 ### How many ghosts
 
-More for bigger crews, and fewer on Easy. **Difficulty** is a lobby option (`options`): Normal is the
-default. A retry counts the crew again, so it's easier if someone has left.
+More for bigger crews, and fewer on Easy. A retry counts the crew again, so it's easier if someone has left.
 
-| Crew, bots included | 1 | 2 | 3 | 4 | Fright meter |
-|---|---|---|---|---|---|
-| **Normal** | 4, 5, then 2 | 7, 8, then 4 | 8, 9, then 5 | 9, 10, then 6 | +0.55 a second, then +0.5 upstairs, which takes longer to search |
-| **Easy** | 3, 4, then 1 | 5, 6, then 3 | 6, 7, then 4 | 7, 8, then 5 | +0.38, then +0.35, and ghosts warn for longer before they swoop (1.6 s, not 1.2) or throw (1.1 s, not 0.8) |
+| Crew, bots included | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| **Easy** | 3, 4, then 1 | 5, 6, then 3 | 6, 7, then 4 | 7, 8, then 5 |
+| **Normal** | 4, 5, then 2 | 7, 8, then 4 | 8, 9, then 5 | 9, 10, then 6 |
+| **Hard** | 4, 5, then 2 | 7, 8, then 5 | 8, 9, then 6 | 9, 10, then 7 |
 
 The first floor has only basic ghosts, so it's the place to learn. On the second, a splitter counts here as the three it bursts
 into, so the number on screen starts two lower and goes up when it does. The third floor's don't count the boss. These are the second floor's others (`SPECIALS`); the rest are basic:
 
 | Crew, bots included | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|
-| **Food throwers** | 1 | 1 | 1 | 2 (Easy 1) |
-| **Pretenders** | 1 | 1 | 2 (Easy 1) | 2 |
-| **Possessors** | none | 1 | 1 | 1 |
+| **Food throwers** | 1 (Hard 2) | 1 (Hard 2) | 1 (Hard 2) | 2 (Easy 1) |
+| **Pretenders** | 1 (Hard 2) | 1 (Hard 2) | 2 (Easy 1) | 2 (Hard 3) |
+| **Possessors** | none | 1 | 1 (Hard 2) | 1 (Hard 2) |
 | **Splitters** | none | 1 | 1 | 1 |
 
-The third floor always has a pretender, a possessor for a crew of 2 or more, and a splitter for 3 or more (Easy none). There are no food throwers,
-since there's no kitchen.
+The third floor always has a pretender, a possessor for a crew of 2 or more, and a splitter for 3 or more (Easy none, Hard for 2 or more). Hard has a second pretender
+there, except for a crew of 2, and a second possessor for a crew of 4. There are no food throwers, since there's no kitchen.
 
 One person with no bots never gets a possessor or a splitter, since both need a second person. If everyone else leaves, the ones left
 turn into basic ghosts.
@@ -74,9 +92,11 @@ turn into basic ghosts.
 ### The fright meter
 
 It rises steadily, from 0 to 100, while any ghost is loose, whether hiding or out. A ghost in a trap
-isn't loose, so with every last one trapped the meter stops. Banking a ghost takes some off: 45 shared
-between all the floor's ghosts, never below 0. With nothing banked, it fills in about 3 minutes on
-Normal's first floor and 4½ on Easy's. Everything that breaks adds a little too (see below). The boss has a rate of his own.
+isn't loose, so with every last one trapped the meter stops. Banking a ghost takes some off: 30 on Normal shared
+between all the floor's ghosts, never below 0. With nothing banked, it fills in under 3 minutes on
+Normal's first floor and about 4½ on Easy's. Everything that breaks adds a little too (see below). The boss has a rate of his own.
+
+**With bots,** it rises 5% slower for each one in the crew (`BOT_CALM`), since they leave the best bits to people, which takes longer. Not for the boss.
 
 ### The basic ghost
 
@@ -88,8 +108,8 @@ Normal's first floor and 4½ on Easy's. Everything that breaks adds a little too
   through walls and over furniture.
 - **Flushed out:** shine a beam at its furniture for 0.7 s (less with two) from within 8 m. The
   furniture shakes, and the ghost darts out.
-- **Swooping:** 4 to 9 s after coming out, a floating ghost picks the nearest person within 8 m in
-  plain sight. It puffs up, turns red, shows a "!" and moans for 1.2 s. Then it swoops for 1.1 s,
+- **Swooping:** 3 to 7 s after coming out (Easy 4 to 9, Hard 2 to 5), a floating ghost picks the nearest person within 8 m in
+  plain sight. It puffs up, turns red, shows a "!" and moans for 1.2 s (Easy 1.6, Hard 0.9). Then it swoops for 1.1 s,
   bending only a little, so running sideways dodges it. Beaming it stops it.
 - **Fleeing:** when it gets free it runs, through walls, toward whichever of a few spots is furthest from the crew.
 
@@ -101,7 +121,7 @@ Orange and round, with a saucepan for a hat. It can't sit still: it only hides f
 
 - **Raiding the kitchen:** with nothing to throw, it heads there, rattles about for 1.6 s, and leaves with four pies and
   plates whirling round it.
-- **Throwing:** it goes looking for people. With someone in plain sight within 9 m it puffs up, turns red and shows a "!" for 0.8 s, then
+- **Throwing:** it goes looking for people. With someone in plain sight within 9 m it puffs up, turns red and shows a "!" for 0.8 s (Easy 1.1, Hard 0.6), then
   throws a pie or a plate (at random) at where they are. That flies straight, so a step sideways dodges it. The next comes 1.6 to 3 s later. It never swoops.
 - **A pie** slimes you, just like a swoop. A raincoat stops it.
 - **A plate** knocks you back and makes you let go of your ghost. It always breaks, whatever it hits: $5 and +0.4 fright each.
@@ -146,15 +166,15 @@ A big green one, with three little faces in its belly.
 brows and a walrus mustache. All that racket has kept him awake.
 
 - **Getting up:** when the last of the third floor's ghosts goes in the van, the hotel shakes and he rises through the roof, yawning, for 5 s. The
-  fright meter drops to 20 if it was higher, then goes up by 0.4 a second (Easy 0.28) until he's caught.
+  fright meter drops to 35 if it was higher (Easy 20, Hard 45), then goes up by 0.5 a second (Easy 0.28, Hard 0.6) until he's caught.
 - **Where he goes:** he drifts round the middle of the rooftop, at 45% speed while he's beamed. He never leaves it or hides. With nobody
   up there he does nothing, but the meter keeps rising.
 - **Wearing him out:** he can't be dragged and never wriggles free. Every second of beam counts, and everyone's adds up: it takes 18, 44, 68 or 88 in all for a crew of
-  1, 2, 3 or 4 (Easy 12, 31, 48 or 64). It never wears off, so take turns to cool down. The bar at the top of the screen empties as he tires.
-- **Spitting slime:** his cheeks swell, he turns green and shows a "!" for 1 s (Easy 1.4). Then he spits three blobs at the closest person, spread out,
+  1, 2, 3 or 4 (Easy 12, 31, 48 or 64, Hard 21, 51, 78 or 100). It never wears off, so take turns to cool down. The bar at the top of the screen empties as he tires.
+- **Spitting slime:** his cheeks swell, he turns green and shows a "!" for 1 s (Easy 1.4, Hard 0.75). Then he spits three blobs at the closest person, spread out,
   and one at everyone else in sight within 15 m. A step sideways dodges them. One that hits slimes you, or slides off a raincoat.
-- **Falling furniture:** he throws up his arms for 0.8 s and bangs on the roof. A shadow with a red ring appears under everyone on the roof, and two more nearby.
-  A yellow ring closes in on each, and 1.5 s later (Easy 2) a sofa, an armchair, a bathtub, a wardrobe, a drum or a toybox lands there. It knocks anyone within
+- **Falling furniture:** he throws up his arms for 0.8 s (Hard 0.6) and bangs on the roof. A shadow with a red ring appears under everyone on the roof, and two more nearby.
+  A yellow ring closes in on each, and 1.5 s later (Easy 2, Hard 1.2) a sofa, an armchair, a bathtub, a wardrobe, a drum or a toybox lands there. It knocks anyone within
   1.3 m away and makes them let go. It costs nothing: it's his own furniture.
 - **How often:** every 2.2 to 3.8 s; sooner once he's half worn out, and less often for one person alone. Never the same thing three times running.
 - **Each hit** adds to the fright meter: 3.5, 2.5, 1.9 or 1.4 for a crew of 1, 2, 3 or 4.
@@ -249,7 +269,7 @@ They're all mended for a retry.
 
 - **A ghost held by a beam** smashes anything it bumps into (within 0.8 m), so drag it round the vases, and
   don't drag one under the chandelier.
-- **A loose ghost** fleeing or swooping past something has a 40% chance of knocking it over. One just floating by doesn't.
+- **A loose ghost** fleeing or swooping past something has a 60% chance (Easy 40%, Hard 70%) of knocking it over. One just floating by doesn't.
 - **It counts as they get there:** a ghost that comes out of a desk doesn't break the lamp on top on its way out.
 - **A crossed-beams blast** smashes everything near it.
 - People can't break anything by walking. The vases (and a lamp) on stands are in the way, though.
@@ -343,13 +363,19 @@ The second floor also has 16 nooks and the third 13: spots by the walls where a 
 ## Bots
 
 `src/bot.ts`. Bots play through the same `steer` and `use` a browser sends, and only know what a person would: the ghosts
-that are out, and their own scanner's reading.
+that are out, and their own scanner's reading. **They help, and people lead,** the same way on every difficulty. "Playing" below means someone has touched the
+controls, or looked round, in the last 20 s (`AWAY`).
 
-- **Finding ghosts:** a bot works out which furniture fits what its scanner says, goes to the closest and shines at it. If
-  nothing comes out in about a second it tries another, and not the same one again for 14 s. With no reading, it tries another room. Bots
-  look in different places from each other.
-- **Holding ghosts:** a ghost one teammate is struggling with comes first, then whichever is closest, within 24 m. With an open trap close by, they drag the
-  ghost over it. Holding one with a person, they pull the way that person is pulling.
+- **Joining in:** a person holding a ghost alone comes before anything else but slime and possessors, up to 40 m away. If every bot is busy with ghosts of their own, the closest
+  lets go and comes. They pull the way that person is pulling, or toward an open trap close by.
+- **Traps are for people.** A trap job (fetching one, opening one that was dropped, or banking a full one) is left for 25 s for someone who's playing (`PATIENCE`), even if
+  they're busy. When everyone who's playing is slimed or possessed, or nobody's playing, a bot does it after 2.5 s (`NOBODY_FREE`). A trap a bot has slid is left to open by itself.
+- **Holding a ghost alone:** a bot goes for a loose ghost within 24 m, but lets go after 2.5 to 4.5 s, or once it's 75% worn out, and leaves it be for 7 s. 12% of the time it
+  hangs on (35% with nobody playing). While someone's playing, it doesn't join another bot's ghost, or start on one that's nearly half worn out: that's for people to finish.
+- **Finding ghosts:** a bot works out which furniture fits what its scanner says, goes to the closest and shines at it for about a second. Then it takes 4 to 9 s before the
+  next piece, and doesn't try the same one again for 14 s. With no reading, it tries another room. Bots look in different places from each other.
+- **In between,** a bot tags along about 3.5 m from someone who's playing, out of the way of where they're pointing. Several bots share themselves out between everyone.
+- **Guarding:** the closest free bot stands by a full trap until someone banks it, and beams any ghost that comes within 9 m of it, above all one that's after the trap.
 - **Beams getting hot:** when someone else has the ghost too, a bot usually lets go at 85% to cool down. One time in four it
   forgets, and overheats.
 - **Crossed beams:** a bot steps round to where its beam won't cross anyone's before turning it on. If beams do cross, it
@@ -359,12 +385,9 @@ that are out, and their own scanner's reading.
 - **Pretenders:** when their scanner says so, bots try the lamps, chairs and plants standing about, just like the furniture. They can't tell a real one by looking.
 - **Possessors:** the closest bot runs up to 22 m to blow one out of a teammate, even if it has to let go of a ghost. A possessed bot
   holds still, so it's easy to help.
-- **Splitters:** a bot only starts on one if someone else is free to join in, and joins in with anyone holding one alone.
+- **Splitters:** a bot only starts on one if someone else is free to join in, and joins in with anyone holding one alone, bots too. Two bots see it through until it bursts.
 - **The boss:** bots beam him from about 7 m, and step out from under falling furniture 70% of the time. They leave the traps to people, just like
   downstairs. When it's up to them, they slide each one in by the other, or into the middle of the roof. Once he's worn out they drag him between the two.
-- **Traps are for people.** A bot does a trap job (fetching one, opening one that was dropped, or banking one) only when it's needed and nobody's
-  free, after 2.5 s. Someone's free unless they're carrying a trap, slimed, beaming, or haven't touched the controls for 5 s, or a
-  trap for 40 s. If someone is free but the job is left for 7 s, a bot does it anyway. A trap a bot has slid is left to open by itself.
 - **They walk** at 90% speed, and turn no faster than a person.
 
 ## Controls
@@ -445,13 +468,13 @@ Everything that sets how it plays is in `src/tuning.ts`, each with a comment. Th
 | Setting | Value |
 |---|---|
 | `GHOSTS` / `SPECIALS` | How many, and which aren't basic, by difficulty, floor and crew (see above) |
-| `FRIGHT_RATE` / `BANK_RELIEF` | 0.55, then 0.5 (Easy 0.38, then 0.35) a second / 45 in all |
+| `FRIGHT_RATE` / `BOT_CALM` / `BANK_RELIEF` | By difficulty, floor and crew (see above) / 5% slower for each bot / 45, 30, 25 in all on Easy, Normal and Hard |
 | `READY_SECONDS` / `LOST_SECONDS` / `OVER_SECONDS` / `LOSSES` | 6 / 7 / 16 s / 2 |
 | `VOTE_SECONDS` / `VOTED_SECONDS` | 18 / 2.5 s |
 | `OVERHEAT_SECONDS` / `COOL_SECONDS` / `HEAT_WARNING` | 10 / 3 s / 0.65 |
 | `SHARED_HEAT` | 0.5: how fast beams on the same ghost heat up |
 | `GHOST_PAY` / `BOSS_PAY` / `GOOD_PAY` / `FRAGILE` | $100 / $500 / 0.9 / what each thing costs (see above) |
-| `SMASH_REACH` / `SMASH_CHANCE` / `BLAST_REACH` | 0.8 m / 0.4 / 4.5 m |
+| `SMASH_REACH` / `SMASH_CHANCE` / `BLAST_REACH` | 0.8 m / 0.6 (Easy 0.4, Hard 0.7) / 4.5 m |
 | `COOLER_BEAMS` | 1, 1.3, 1.6 times as long: without the upgrade, with it, and the super kind |
 | `STRONGER_PULL` / `DOUBLE_TRAPS` / `FASTER_SHOES` / `RAINCOATS` | What each of the other upgrades does, the same way |
 | `WALK_SPEED` / `BEAMING_SLOW` / `CARRY_SLOW` | 5.5 m a second / 0.65 / 0.88 |
@@ -460,23 +483,23 @@ Everything that sets how it plays is in `src/tuning.ts`, each with a comment. Th
 | `TIRE_SECONDS` / `REST_SECONDS` / `SLEEPY_SLOW` | 4 / 12 s / 0.3 |
 | `PULL_SPEED` / `DRAG_SPEED` / `TIRED_DRAG_SPEED` | 1.3 / 3.6 / 1.9 m a second |
 | `FLOAT_SPEED` / `FLEE_SPEED` / `SWOOP_SPEED` / `RAID_SPEED` | 1.8 / 4.6 / 8.5 / 3.4 m a second |
-| `HIDDEN_FOR` / `OUT_FOR` / `SWOOP_AFTER` | 14 to 28 / 9 to 16 / 4 to 9 s |
+| `HIDDEN_FOR` / `OUT_FOR` / `SWOOP_AFTER` | 14 to 28 / 9 to 16 / 3 to 7 s (Easy 4 to 9, Hard 2 to 5) |
 | `FLUSH_SECONDS` / `FLUSH_RANGE` / `SHINE_ANGLE` | 0.7 s / 8 m / 0.26 radians |
-| `SWOOP_WARNING` / `SLIME_SECONDS` / `SLIME_SAFE` / `CLEAN_REACH` | 1.2 s (Easy 1.6) / 8 / 4 s / 2.4 m |
+| `SWOOP_WARNING` / `SLIME_SECONDS` / `SLIME_SAFE` / `CLEAN_REACH` | 1.2 s (Easy 1.6, Hard 0.9) / 8 / 4 s / 2.4 m |
 | `KIND_SPEED` | How fast each kind is, next to a basic ghost: thrower and pretender 1.1, possessor 1.05, splitter 0.75, little one 1.3 |
 | `RESTLESS` / `EAGER` | 6 to 14 / 2 to 5 s |
 | `LOAD_SECONDS` / `ARMFUL` | 1.6 s / 4 |
-| `THROW_WARNING` / `THROW_EVERY` / `THROW_SIGHT` | 0.8 s (Easy 1.1) / 1.6 to 3 s / 9 m |
+| `THROW_WARNING` / `THROW_EVERY` / `THROW_SIGHT` | 0.8 s (Easy 1.1, Hard 0.6) / 1.6 to 3 s / 9 m |
 | `FOOD_SPEED` / `FOOD_SECONDS` / `FOOD_HIT` / `PLATE_BUMP` | 9 m a second / 1.3 s / 0.75 m / 4.5 m a second |
 | `PROPS` / `FLUSTERED` / `SETTLE_AWAY` | 7 / 16 to 26 s / 4 m |
 | `POSSESS_SECONDS` / `POSSESS_SAFE` / `BLOWN_TIRED` | 8 / 10 s / 0.5 |
 | `BURST_SECONDS` / `BURST_REACH` / `LITTLE_ONES` / `LITTLE_TIRES` | 4 s / 2 m / 3 / 2 times |
-| `WAKE_SECONDS` / `BOSS_CALM` / `BOSS_FRIGHT` | 5 s / 20 / 0.4 (Easy 0.28) a second |
-| `BOSS_GRIT` | 18, 44, 68, 88 s of beam by crew (Easy 12, 31, 48, 64) |
+| `WAKE_SECONDS` / `BOSS_CALM` / `BOSS_FRIGHT` | 5 s / 35 (Easy 20, Hard 45) / 0.5 (Easy 0.28, Hard 0.6) a second |
+| `BOSS_GRIT` | 18, 44, 68, 88 s of beam by crew (Easy 12, 31, 48, 64, Hard 21, 51, 78, 100) |
 | `BOSS_SPEED` / `BOSS_HELD` / `BOSS_HEAVY` | 1.7 m a second / 0.45 / 0.75 |
 | `BOSS_EVERY` / `BOSS_CROSS` / `BOSS_ALONE` | 2.2 to 3.8 s / 0.72 / 1.3 times |
-| `SPIT_WARNING` / `SPIT_SPREAD` / `SPIT_SIGHT` / `GOO_SPEED` / `GOO_SECONDS` | 1 s (Easy 1.4) / 0.42 radians / 15 m / 7.5 m a second / 2 s |
-| `SLAM_WARNING` / `DROP_SECONDS` / `DROP_EXTRAS` / `DROP_HIT` / `DROP_BUMP` | 0.8 / 1.5 s (Easy 2) / 2 / 1.3 m / 7 m a second |
+| `SPIT_WARNING` / `SPIT_SPREAD` / `SPIT_SIGHT` / `GOO_SPEED` / `GOO_SECONDS` | 1 s (Easy 1.4, Hard 0.75) / 0.42 radians / 15 m / 7.5 m a second / 2 s |
+| `SLAM_WARNING` / `DROP_SECONDS` / `DROP_EXTRAS` / `DROP_HIT` / `DROP_BUMP` | 0.8 s (Hard 0.6) / 1.5 s (Easy 2, Hard 1.2) / 2 / 1.3 m / 7 m a second |
 | `HIT_SCARE` | 3.5, 2.5, 1.9, 1.4 by crew |
 | `DAZE_SECONDS` / `EASY_DAZE` / `DAZE_KEEPS` / `DAZE_SCARE` / `BOSS_REACH` | 40, 32, 28, 28 s by crew / 10 s / 0.55 / 5 / 3 m |
 | `CROSS_SECONDS` / `BLAST_SPEED` | 1 s / 10 m a second |
@@ -546,14 +569,15 @@ do dodge should find him easier than this.
 
 ### Tests
 
-- `test/match.test.ts`: the rules, traps opening by themselves and tugging, whole games played by the scripted crew, and the server's half.
+- `test/match.test.ts`: the rules, the three difficulties, traps opening by themselves and tugging, whole games played by the scripted crew, and the server's half.
 - `test/upgrades.test.ts`: overheating, sharing a ghost, breakable things, pay, floors, voting and ties, and what each upgrade does.
 - `test/ghosts.test.ts`: the four new kinds, what bots do about each, who gets which, and moving up to the second floor.
 - `test/boss.test.ts`: the boss's tricks, wearing him out, both traps, winning and losing, the retry, the whole fight for crews of 1 and 4 and with bots, and the awards.
 - `test/sounds.test.ts`: the music building up, the warning crackle, and every sound and voice of the fight turning up.
-- `test/bot.test.ts`: what bots do, leaving traps to people, and whole games of one person with 1, 2 and 3 bots.
+- `test/bot.test.ts`: what bots do, joining in, leaving traps and tired ghosts to people, taking over when nobody can, and whole games of one person with 1, 2 and 3 bots.
 - `test/hotel.test.ts`: on every floor, everywhere can be walked to, every room has two ways in, nothing blocks a doorway, and a trap can't slide out of reach.
 - `test/gamepad.test.ts`: the controller.
+- `test/balance.ts` isn't a test, and `pnpm test` leaves it out: run it by hand with `node test/balance.ts` to play the practice games behind the table above.
 
 ## Known issues
 
@@ -563,7 +587,7 @@ do dodge should find him easier than this.
   annoying, whether food can be dodged, and whether the second floor is too big a step up. On the roof, look at how long the boss takes, whether 1.5 s is
   enough to get off a shadow, whether it's clear that he needs both traps, and whether carrying both halves of him to the van is a fun end or a chore.
 - **Losing to the boss** means catching the third floor's ghosts again before another go at him.
-- **One bot isn't enough by itself:** three bots can clear the hotel while the person only watches, but with one or two the person has to join in.
+- **Bots don't win by themselves:** with someone who only watches, even three bots mostly lose on Normal. That's on purpose.
 - **The lobby stays lit** after its chandelier falls, since the lamplight is painted on.
 - **Someone leaving mid-floor** makes it harder for the rest, since the number of ghosts doesn't drop until the next floor or a retry.
 - **A burst splitter** leaves two beams that were on one ghost pointing at nothing, so they can cross for a moment.
