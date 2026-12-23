@@ -11,7 +11,7 @@ import type { Tentacle } from '../src/kraken.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match, TEST_SOON, testPicks } from '../src/match.ts';
 import { MAX_HP } from '../src/shared.ts';
-import { giveGuns } from './guns.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -190,6 +190,7 @@ test('shooting a tentacle enough makes it pull back under the water for a while'
   put(match, 0, 0, SHORE - 40);
   const p = match.players[0]!;
   p.owned |= 1 << 3;
+  fillGuns([p]);
   p.weapon = 3;
   const pitch = 0;
   let hits = 0;

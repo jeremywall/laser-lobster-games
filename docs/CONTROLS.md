@@ -138,7 +138,7 @@ The one difference is the Quality setting, which only Bonk Royale has.
 | Slide (while sprinting; again to cancel) | C | R3 (click right stick) or ○ (B) | Touch: Slide button (shows while you sprint). Mouse: — |
 | Pick a weapon (1 is the mallet) | 1–5 | — | Tap or click a weapon slot |
 | Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
-| Reload (just a joke: there's no reloading) | R | □ (X) | — |
+| Reload (with limited ammo; an empty gun does it by itself) | R | □ (X) | Touch: tap your ammo, by the Fire button. Mouse: — |
 | 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
 | Swap shoulders (3rd person) | X | — | — |
 | Easy controls on or off | — | — | "Easy controls" button, bottom left |

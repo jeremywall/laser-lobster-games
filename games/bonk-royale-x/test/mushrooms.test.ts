@@ -12,6 +12,7 @@ import {
 import type { Shroom } from '../src/mushrooms.ts';
 import { CAP_HIT, GRAVITY, stepFlight, WALK_SPEED } from '../src/physics.ts';
 import { MAX_HP, SPECS, TICK_MS, WEAPONS } from '../src/shared.ts';
+import { fillGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -298,6 +299,7 @@ function snipe(match: Match, x: number, z: number, aim: [number, number]): numbe
   put(match, 1, x, z);
   Object.assign(b, { hp: MAX_HP, shield: 0, armor: 0 });
   a.owned = 0b111111;
+  fillGuns([a]);
   a.weapon = WEAPONS.indexOf('sniper');
   a.nextShot = 0;
   for (let i = 0; i < 3; i++) {
@@ -368,6 +370,7 @@ test('being knocked out puts you back to normal size', () => {
   const p = match.players[0]!;
   p.hp = 1;
   Object.assign(match.players[1]!, { owned: 0b111111, weapon: WEAPONS.indexOf('sniper'), nextShot: 0 });
+  fillGuns([match.players[1]!]);
   put(match, 1, 0, 20);
   match.input('b', [0, 0], [Math.PI, Math.atan2(1.6 - 1.55, 20)], true, 0, match.madeAt, true);
   tick(match);
@@ -439,7 +442,7 @@ test('bots grab small mushrooms close by and sometimes bounce on the caps', () =
   // Whole Forest games with bots, the mushrooms forced on, play to the end, and bots use the caps.
   let bounced = 0;
   let ate = 0;
-  for (let seed = 0; seed < 4; seed++) {
+  for (let seed = 0; seed < 5; seed++) {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
     const random = seeded(seed + 30);
     const game = new Match(ids, random, { map: 'forest', mushrooms: true });

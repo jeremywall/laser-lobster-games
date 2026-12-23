@@ -27,6 +27,8 @@
 .nr-cross::after { top: 12px; left: 0; height: 2px; width: 26px; }
 /* In 3rd person, cover in front of you would stop the shot: the crosshair turns red. */
 .nr-cross.is-blocked::before, .nr-cross.is-blocked::after { background: #ff5a5a; }
+/* Reloading, there's nothing to aim. */
+.nr-cross.is-busy { opacity: 0.35; }
 .nr-cross.is-wide { width: 54px; height: 54px; }
 .nr-cross.is-wide::before { left: 26px; height: 54px; }
 .nr-cross.is-wide::after { top: 26px; width: 54px; }
@@ -147,7 +149,36 @@
 .nr-pill[aria-pressed='true'] { background: #c6ff3d; border-color: #c6ff3d; color: #04182a; }
 .nr-pill:focus-visible { outline: 3px solid #eafaff; outline-offset: 2px; }
 
-.nr-slots { display: flex; gap: 6px; margin: 0 auto; align-self: flex-end; }
+.nr-hold { display: grid; justify-items: center; gap: 6px; margin: 0 auto; align-self: flex-end; }
+/* What's loaded and spare in the gun you're holding, over the weapon slots. On a touch screen it's also the Reload button. */
+.nr-ammo {
+  display: flex; align-items: baseline; gap: 6px; padding: 4px 14px 5px; border: 2px solid transparent; border-radius: 14px;
+  background: #04182acc; color: #f4f7fb; font: 400 1.15rem/1 'Lilita One', sans-serif; font-variant-numeric: tabular-nums;
+  pointer-events: none; touch-action: none;
+}
+.nr-ammo-loaded { font-size: 2rem; min-width: 1.1em; text-align: right; }
+.nr-ammo-spare { opacity: 0.8; }
+.nr-ammo-hint {
+  align-self: center; padding: 3px 8px; border-radius: 8px; background: #ffffff24; font: 800 0.75rem/1.1 'Nunito Variable', sans-serif;
+}
+.nr-ammo.is-reload { border-color: #ffc93d; }
+.nr-ammo.is-reload .nr-ammo-loaded { color: #ffc93d; }
+.nr-ammo.is-low, .nr-ammo.is-empty { border-color: #ff6b5a; }
+.nr-ammo.is-low .nr-ammo-loaded, .nr-ammo.is-empty .nr-ammo-loaded { color: #ff8a7a; }
+.nr-ammo.is-low { animation: nr-ammo-low 0.8s ease-in-out infinite; }
+@keyframes nr-ammo-low { 50% { background: #7a1f1acc; } }
+.nr-ammo.is-more { animation: nr-ammo-more 0.4s ease-out; }
+@keyframes nr-ammo-more { 40% { scale: 1.2; background: #2f7a3fcc; } }
+/* Over the crosshair: a bar that fills while you reload, and a warning when you're nearly out. */
+.nr-load {
+  position: absolute; left: 50%; top: calc(50% - 82px); translate: -50% 0; min-width: 132px; padding: 5px 12px 7px; border-radius: 12px;
+  background: #04182acc; text-align: center; pointer-events: none; font: 400 1.05rem/1.15 'Lilita One', sans-serif; white-space: nowrap;
+}
+.nr-load.is-low { background: #b8322ee6; padding-bottom: 5px; }
+.nr-load-bar { height: 7px; margin-top: 5px; border-radius: 4px; background: #ffffff2e; overflow: hidden; }
+.nr-load-fill { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(#fff38a, #ffc93d); }
+
+.nr-slots { display: flex; gap: 6px; }
 .nr-slot {
   display: grid; justify-items: center; min-width: 66px; padding: 5px 8px 6px; border-radius: 12px;
   background: #04182a99; border: 2px solid transparent; opacity: 0.4; font: 800 0.72rem/1.15 'Nunito Variable', sans-serif;
@@ -156,6 +187,10 @@
 .nr-slot.is-held { border-color: #c6ff3d; background: #22341dcc; }
 .nr-slot-icon { font-size: 1.35rem; line-height: 1.2; }
 .nr-slot-key { opacity: 0.7; }
+.nr-slot-ammo { font-size: 0.7rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A gun with nothing left in it can't be picked until you find it some ammo. */
+.nr-slot.is-dry { opacity: 0.55; }
+.nr-slot.is-dry .nr-slot-ammo { color: #ff8a7a; }
 
 .nr-buttons { display: flex; gap: 10px; margin-left: auto; }
 .nr-button {
@@ -208,12 +243,19 @@
 @media (pointer: coarse) {
   .nr-slot-key { display: none; }
   .nr-slots { pointer-events: auto; }
+  .nr-ammo { pointer-events: auto; border-color: #eafaff66; padding: 8px 14px; cursor: pointer; }
+  .nr-ammo:active { translate: 0 2px; background: #22341d; }
 }
 /* A phone on its side: smaller slots and bars, so the mallet and all the guns fit beside the buttons. */
 @media (pointer: coarse) and (max-width: 1000px) {
   .nr-bars { width: 160px; }
   .nr-slot { min-width: 40px; padding: 3px 4px; }
   .nr-slot-name { display: none; }
+  .nr-slot-ammo { font-size: 0.62rem; }
+}
+/* And the ammo sits over the Fire button, in reach of your thumb. */
+@media (pointer: coarse) and (orientation: landscape) {
+  .nr-ammo { position: absolute; right: 0; bottom: 116px; }
 }
 
 /* A ghost's trick ring: it fills up until the ghost can slime again (--charge, 0 to 1, from client.ts), and shows the gift's countdown. */

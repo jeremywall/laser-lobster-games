@@ -10,7 +10,7 @@ import {
   newSlide, SLIDE_COOLDOWN, SLIDE_COST, SLIDE_FRICTION, SLIDE_HEIGHT, SLIDE_LONGEST, SLIDE_SPEED, slideAfter, stepSlide,
 } from '../src/slide.ts';
 import { newSprint, SPRINT_PACE, SPRINT_SPEED } from '../src/sprint.ts';
-import { giveGuns } from './guns.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -278,6 +278,7 @@ test('sliding is low: shots at standing height go over you, and shots aimed down
     const match = fight('a', 'b');
     const [a, b] = [who(match, 'a'), who(match, 'b')];
     a.owned |= 1 << 3;
+    fillGuns([a]);
     a.weapon = 3;
     put(match, 'a', 0, 0);
     put(match, 'b', 0, 6);

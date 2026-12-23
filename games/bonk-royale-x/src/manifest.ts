@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'Bonk Royale HD rebuilt on Babylon.js, with even fancier graphics. Best on a computer.',
   emoji: '💎',
   about:
-    'The same first-person battle royale as Bonk Royale, rebuilt on the Babylon.js engine for its best graphics yet: shiny materials, soft shadows in every corner, a sea that mirrors the island, a living sky, swaying trees, and film-like finishing. Drop in with only a giant squeaky mallet, grab the best guns and gear you can find, and stay inside the shrinking zone. Made for computers with a good graphics card; it may run slowly on laptops, phones and tablets.',
+    'The same first-person battle royale as Bonk Royale, rebuilt on the Babylon.js engine for its best graphics yet: shiny materials, soft shadows in every corner, a sea that mirrors the island, a living sky, swaying trees, and film-like finishing. Drop in with only a giant squeaky mallet, grab the best guns and gear you can find, and stay inside the shrinking zone. Reload, and look for ammo boxes when you\'re running low, or have the host pick endless ammo. Made for computers with a good graphics card; it may run slowly on laptops, phones and tablets.',
   tags: ['Shooter', 'Action'],
   colors: ['#7df9ff', '#2b0b5e'],
   added: '2026-12-17',
@@ -25,6 +25,15 @@ export const manifest: GameManifest = {
         { value: 'normal', label: 'Normal' },
         { value: 'easy', label: 'Easy' },
         { value: 'hard', label: 'Hard' },
+      ],
+    },
+    // Read by ammoModeOf in ammo.ts.
+    {
+      key: 'ammo',
+      label: 'Ammo',
+      choices: [
+        { value: 'limited', label: 'Limited' },
+        { value: 'endless', label: 'Endless' },
       ],
     },
   ],
@@ -182,7 +191,7 @@ export const manifest: GameManifest = {
     { action: 'Slide (while sprinting; again to cancel)', keys: 'C', pad: 'R3 (click right stick) or ○ (B)', touch: 'Touch: Slide button (shows while you sprint)' },
     { action: 'Pick a weapon (1 is the mallet)', keys: '1–5', touch: 'Tap or click a weapon slot' },
     { action: 'Swap weapon', keys: 'Q and E', pad: 'L1 (LB) and R1 (RB), or d-pad ← and →', touch: 'Mouse: wheel (while locked). Touch: Swap button' },
-    { action: 'Reload (just a joke: there\'s no reloading)', keys: 'R', pad: '□ (X)' },
+    { action: 'Reload (with limited ammo; an empty gun does it by itself)', keys: 'R', pad: '□ (X)', touch: 'Touch: tap your ammo, by the Fire button' },
     { action: '1st or 3rd person view', keys: 'V', pad: '△ (Y)', touch: '"View" button, bottom left' },
     { action: 'Swap shoulders (3rd person)', keys: 'X' },
     { action: 'Easy controls on or off', touch: '"Easy controls" button, bottom left' },

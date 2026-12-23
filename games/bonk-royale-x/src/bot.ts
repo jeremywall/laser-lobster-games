@@ -1,4 +1,5 @@
 import { BOT_DANCE_KO, BOT_DANCE_SAFE, BOT_DANCE_SECONDS, BOT_DANCE_WIN, DANCES } from './dances.ts';
+import { ammoSpec, isUsable, loadsLeft, nextWeapon, total } from './ammo.ts';
 import { canSee, groundAt, HALF, nearestFree, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { GNOME_HEIGHT } from './gnomes.ts';
@@ -24,7 +25,8 @@ import type { PickupKind, WeaponId } from './shared.ts';
  * A computer player. It looks for a gun, grabs gear, keeps inside the zone, and shoots at people
  * it can see, or bonks them with its mallet up close or when that's all it has. But it waits a
  * while before its first shot, pauses between bursts, and doesn't aim perfectly, so it's fun
- * rather than mean. The host picks how good it is.
+ * rather than mean. With limited ammo it only shoots when it could hit, reloads when it's got a
+ * moment, and looks for more when it's running low. The host picks how good it is.
  */
 
 const DT = TICK_MS / 1000;
@@ -65,10 +67,25 @@ const SIGHT = 75;
 export const sightOf = (match: Pick<Match, 'darkness'>) => sightIn(match.darkness(), SIGHT);
 /** It goes for pickups within this distance. */
 const LOOT_REACH = 60;
-/** With only its mallet, a gun this close comes before anything else but the zone. */
+/** With only its mallet (or nothing left to shoot), a gun this close comes before anything else but the zone. */
 export const GUN_REACH = 120;
 /** It switches to its mallet for someone this close, whatever else it's carrying. */
 export const MALLET_CLOSE = 4;
+/** With limited ammo, it looks for more once it has under this many full loads left, over all its guns... */
+export const LOW_LOADS = 2;
+/** ...and goes this far for an ammo box or another gun. */
+const AMMO_REACH = 90;
+/** It doesn't waste ammo on anyone further away than this. A gun that isn't here can hit whoever it can see. */
+const SAVE_AMMO: Partial<Record<WeaponId, number>> = { smg: 50, shotgun: 24 };
+/** Nor when its aim is further off than this many units to the side of them, on top of the gun's own spread. */
+const AIM_CLOSE = 1.2;
+/** Resting between bursts, it reloads a gun with under this share of a full load, if they're at least this far away. */
+const REST_RELOAD = 0.4;
+const RELOAD_ROOM = 12;
+/** It only shoots at things that can wait (the pigeon, a tentacle) while it has more full loads than this, to keep some for people. */
+const KEEP_LOADS = 1;
+/** Passing an ammo box, it picks it up unless it has this many. */
+const ENOUGH = 5;
 /** On its way to its first gun, it only stops to fight someone this close. */
 const MALLET_FIGHT = 10;
 /** Fighting with the mallet, it walks right up to this close... */
@@ -279,7 +296,9 @@ export class Bot {
         Math.atan2(dx, dz) + Math.sin(t) * error,
         Math.atan2(dy, Math.hypot(dx, dz)) + Math.sin(t * 1.3 + 2) * error * 0.6,
       ];
-      fire = me.weapon === MALLET ? this.wantsToSwing(match, me, target, watched) : this.wantsToShoot(match, watched);
+      fire = me.weapon === MALLET ? this.wantsToSwing(match, me, target, watched)
+        : this.wantsToShoot(match, watched) && this.couldHit(match, me, target, aim, [Math.atan2(dx, dz), Math.atan2(dy, Math.hypot(dx, dz))]);
+      if (!fire && this.now < this.restUntil && far(target, me) > RELOAD_ROOM) this.topUp(match, me, REST_RELOAD);
     }
     const move = this.steer(match, me, aim[0]);
     const sprint = this.wantsToSprint(me, fire);
@@ -345,6 +364,55 @@ export class Bot {
     return true;
   }
 
+  /** With limited ammo, whether a shot now could hit: they're near enough for the gun, and its aim isn't way off. */
+  private couldHit(match: Match, me: Fighter, target: Point, aim: [number, number], at: [number, number]): boolean {
+    if (!match.limited) return true;
+    const gun = WEAPONS[me.weapon]!;
+    const d = far(target, me);
+    if (d > (SAVE_AMMO[gun] ?? Infinity)) return false;
+    return Math.hypot(angleTo(aim[0], at[0]), aim[1] - at[1]) < SPECS[gun].spread + Math.atan2(AIM_CLOSE, d);
+  }
+
+  /** Reloads the gun it's holding, if it has under this share of a full load. */
+  private topUp(match: Match, me: Fighter, share: number): void {
+    const spec = match.limited ? ammoSpec(me.weapon) : undefined;
+    if (spec && me.ammo[me.weapon]![0] < spec.clip * share) match.reload(this.id);
+  }
+
+  /** Whether it has a gun it can use: with limited ammo, one with anything left in it. */
+  private isArmed(match: Match, me: Fighter): boolean {
+    return match.limited ? nextWeapon(me.owned, me.ammo) !== MALLET : hasGun(me.owned);
+  }
+
+  /**
+   * The best gun it has for someone this far away: with limited ammo, one that's loaded and
+   * reaches them if it can, else one it could reload. Undefined with nothing to shoot.
+   */
+  private gunFor(match: Match, me: Fighter, distance: number): number | undefined {
+    const guns = favorites(distance).map((w) => WEAPONS.indexOf(w)).filter((i) => hasWeapon(me.owned, i));
+    if (!match.limited) return guns[0];
+    const usable = guns.filter((i) => isUsable(me.owned, me.ammo, i));
+    const reaches = (i: number) => distance <= (SAVE_AMMO[WEAPONS[i]!] ?? Infinity);
+    const loaded = (i: number) => !ammoSpec(i) || me.ammo[i]![0] > 0;
+    // Everything it has may be out of its list for this distance (a shotgun, far off), so there's nextWeapon.
+    const any = nextWeapon(me.owned, me.ammo);
+    return usable.find((i) => loaded(i) && reaches(i)) ?? usable.find(reaches) ?? usable[0] ?? (any === MALLET ? undefined : any);
+  }
+
+  /** With nobody about, it reloads whatever isn't full: the gun it's holding first, then any that are empty. */
+  private tidyUp(match: Match, me: Fighter): void {
+    if (!match.limited || me.reloadAt > 0) return;
+    const [loaded, spare] = me.ammo[me.weapon]!;
+    const spec = ammoSpec(me.weapon);
+    if (spec && loaded < spec.clip && spare > 0) {
+      match.reload(this.id);
+      return;
+    }
+    const empty = WEAPONS.findIndex((_, i) => i !== me.weapon && ammoSpec(i) && hasWeapon(me.owned, i) && me.ammo[i]![0] <= 0 && me.ammo[i]![1] > 0);
+    // Holding an empty gun reloads it.
+    if (empty >= 0) match.pickWeapon(this.id, empty);
+  }
+
   /** Swings once at someone close enough, then rests as it would between bursts of shots. */
   private wantsToSwing(match: Match, me: Fighter, target: Point & { y: number }, watched: number): boolean {
     if (match.phase !== 'play' || this.play < this.shootFrom || watched < this.reaction || this.now < this.restUntil) return false;
@@ -368,13 +436,15 @@ export class Bot {
     const gnomes = match.gnomes.filter((g) => g.mode !== 2 && far(g, me) < GNOME_SHOOT
       && canSee(arena, me.x, me.y + EYE, me.z, g.x, g.y + GNOME_HEIGHT * 0.5, g.z));
     // With nobody else about, it shoots the giant pigeon, to scare it into dropping its loot. That,
-    // and shooting tentacles, takes a gun.
-    const armed = hasGun(me.owned);
-    const pigeon = armed ? match.pigeon : null;
+    // and shooting tentacles, takes a gun with ammo to spare.
+    const armed = this.isArmed(match, me);
+    const loads = match.limited ? loadsLeft(me.owned, me.ammo) : Infinity;
+    const spare = armed && loads > KEEP_LOADS;
+    const pigeon = spare ? match.pigeon : null;
     const scare = pigeon && isHittable(pigeon) && far(pigeon, me) < SIGHT
       && canSee(arena, me.x, me.y + EYE, me.z, pigeon.x, pigeon.y + PIGEON_HEIGHT * 0.45, pigeon.z) ? pigeon : null;
     // Or a kraken's tentacle it can see, to make it pull back under.
-    const tentacle = match.kraken?.tentacles.find((t) => armed && isUp(t) && far(t, me) < SIGHT * 0.6
+    const tentacle = match.kraken?.tentacles.find((t) => spare && isUp(t) && far(t, me) < SIGHT * 0.6
       && partsOf(t).length > 0 && canSee(arena, me.x, me.y + EYE, me.z, t.x, 3, t.z)) ?? null;
     const seen = [...people, ...aliens, ...gnomes].sort((a, b) => far(a, me) - far(b, me))[0] ?? scare ?? tentacle;
     if (seen !== this.target) {
@@ -386,9 +456,11 @@ export class Bot {
     if (seen) {
       // Up close the mallet comes out, for anyone (or anything) it can reach.
       const close = far(seen, me) < MALLET_CLOSE && Math.abs(seen.y - me.y) < MALLET_LEVEL && seen !== pigeon && seen !== tentacle;
-      const gun = favorites(far(seen, me)).map((w) => WEAPONS.indexOf(w)).find((i) => hasWeapon(me.owned, i));
+      const gun = this.gunFor(match, me, far(seen, me));
       const choice = close || gun === undefined ? MALLET : gun;
       if (choice !== me.weapon) match.pickWeapon(this.id, choice);
+    } else {
+      this.tidyUp(match, me);
     }
 
     const zone = match.zone();
@@ -406,8 +478,8 @@ export class Bot {
       this.goalUntil = this.now + 2;
       return;
     }
-    // With only its mallet, it goes for the nearest gun.
-    const gun = armed ? null : this.gunNear(match, me, (p) => safe(p, 2));
+    // With only its mallet, or nothing left to shoot, it goes for the nearest gun or ammo.
+    const gun = armed ? null : this.gunNear(match, me, (p) => safe(p, 2), GUN_REACH);
     if (gun) {
       this.hunting = true;
       this.goal = gun;
@@ -431,6 +503,13 @@ export class Bot {
     if (chest && match.phase === 'play' && far(chest, me) < CHEST_HUNT && safe(chest, 2)) {
       this.goal = chest;
       this.goalUntil = this.now + 2;
+      return;
+    }
+    // Running low, it goes for more ammo before other gear, unless it's badly hurt.
+    const ammo = loads < LOW_LOADS && me.hp >= BADLY_HURT ? this.gunNear(match, me, (p) => safe(p, 2), AMMO_REACH) : null;
+    if (ammo) {
+      this.goal = ammo;
+      this.goalUntil = this.now + 3;
       return;
     }
     const loot = this.lootNear(match, me);
@@ -471,16 +550,19 @@ export class Bot {
     }
   }
 
-  /** The nearest gun lying about, or the pirates' treasure (there's one in it), that it's safe to go for. */
-  private gunNear(match: Match, me: Fighter, safe: (p: Point) => boolean): Point | null {
-    const isGun = (kind: PickupKind) => (WEAPONS as string[]).includes(kind);
+  /**
+   * The nearest gun lying about with something in it, or an ammo box if it has a gun to use it in,
+   * or the pirates' treasure (there's a gun in it), within `reach`, that it's safe to go for.
+   */
+  private gunNear(match: Match, me: Fighter, safe: (p: Point) => boolean, reach: number): Point | null {
+    const isGun = (kind: PickupKind) => (WEAPONS as string[]).includes(kind) || (kind === 'ammo' && hasGun(me.owned));
     const guns: Point[] = [
       ...match.arena!.pickups.filter((p, i) => match.pickupBackAt[i]! <= match.now && isGun(p.kind)),
-      ...match.drops.filter((d) => isGun(d.kind)),
+      ...match.drops.filter((d) => isGun(d.kind) && !(d.rounds && total(d.rounds) <= 0)),
       ...(match.chest ? [match.chest] : []),
     ];
     let best: Point | null = null;
-    for (const gun of guns) if (far(gun, me) < (best ? far(best, me) : GUN_REACH) && safe(gun)) best = gun;
+    for (const gun of guns) if (far(gun, me) < (best ? far(best, me) : reach) && safe(gun)) best = gun;
     return best;
   }
 
@@ -494,11 +576,13 @@ export class Bot {
       if (kind === 'health' || kind === 'gift') return me.hp < 80;
       if (kind === 'shield') return me.shield < MAX_SHIELD;
       if (kind === 'armor') return me.armor < MAX_ARMOR;
+      // An ammo box is worth picking up on the way until it has enough. When it's low that's in `plan`.
+      if (kind === 'ammo') return hasGun(me.owned) && loadsLeft(me.owned, me.ammo) < ENOUGH;
       return !hasWeapon(me.owned, WEAPONS.indexOf(kind));
     };
     const options: (Point & { kind: PickupKind })[] = [
       ...arena.pickups.filter((p, i) => match.pickupBackAt[i]! <= match.now && wants(p.kind)),
-      ...match.drops.filter((d) => d.kind !== 'gift' && wants(d.kind)),
+      ...match.drops.filter((d) => d.kind !== 'gift' && wants(d.kind) && !(d.rounds && total(d.rounds) <= 0)),
     ];
     const reachable = options.filter((p) => far(p, me) < LOOT_REACH).sort((a, b) => far(a, me) - far(b, me));
     const pack = me.hp < BADLY_HURT ? reachable.find((p) => p.kind === 'health') : undefined;

@@ -23,6 +23,8 @@ const PICKUP_COUNT = 160;
  * common gun, and there's nearly always some gun a few seconds' walk from where you land.
  */
 export const SMG_COUNT = 50;
+/** How many ammo boxes there are, with limited ammo (see ammo.ts). */
+export const AMMO_COUNT = 45;
 /** Pickups keep at least this far apart. */
 const PICKUP_SPREAD = 9;
 /** Change these to tune the bounce pads: how many each map tries for, and how far apart they keep. */
@@ -237,7 +239,7 @@ export function isFree(a: Arena, x: number, z: number, radius: number): boolean 
   return isClear(a, x - radius, x + radius, z - radius, z + radius, 0);
 }
 
-export function buildArena(kind: MapKind, seed: number): Arena {
+export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena {
   const hills = buildHills(kind, seed);
   const a: Arena = {
     kind, seed, round: kind === 'island', boxes: [], trees: [], strips: [], pickups: [], pads: [], gnomes: [], hills, peak: 0,
@@ -356,14 +358,18 @@ export function buildArena(kind: MapKind, seed: number): Arena {
   // Garden gnomes come after that, for the same reason. They aren't solid, so they move nothing.
   if (kind === 'suburbs') placeGnomes(a, random);
 
-  // And the SMGs come last of all.
-  for (let i = 0, placed = 0; i < 8000 && placed < SMG_COUNT; i++) {
-    const { x, z } = anywhere(6);
-    if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD)) continue;
-    if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
-    a.pickups.push({ x, z, y: groundAt(a, x, z), kind: 'smg' });
-    placed++;
-  }
+  // And the SMGs come after that, then the ammo boxes last of all, so a map without them is the same otherwise.
+  const more = (kind: PickupKind, count: number) => {
+    for (let i = 0, placed = 0; i < 8000 && placed < count; i++) {
+      const { x, z } = anywhere(6);
+      if (!isFree(a, x, z, 1.5) || a.pickups.some((p) => Math.hypot(p.x - x, p.z - z) < PICKUP_SPREAD)) continue;
+      if (a.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_RADIUS + 2.5)) continue;
+      a.pickups.push({ x, z, y: groundAt(a, x, z), kind });
+      placed++;
+    }
+  };
+  more('smg', SMG_COUNT);
+  if (ammoBoxes) more('ammo', AMMO_COUNT);
   return a;
 }
 

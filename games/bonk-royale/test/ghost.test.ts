@@ -13,7 +13,7 @@ import { pickAwards, AWARD_LOOKS, newTally } from '../src/awards.ts';
 import { Match } from '../src/match.ts';
 import { HEIGHT, WALK_SPEED } from '../src/physics.ts';
 import { MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS } from '../src/shared.ts';
-import { giveGuns } from './guns.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -128,6 +128,7 @@ test("ghosts can't be hurt by shots, rockets or the zone, and never win", () => 
   // Float down in front of a's gun, and get shot at.
   Object.assign(b, { x: 0, z: 10, y: 0 });
   who(match, 'a').owned = 0b11111;
+  fillGuns([who(match, 'a')]);
   for (const weapon of [0, 1, 3, 4]) {
     who(match, 'a').weapon = weapon;
     for (let i = 0; i < 20; i++) {

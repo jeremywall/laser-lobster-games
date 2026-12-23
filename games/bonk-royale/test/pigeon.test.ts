@@ -12,7 +12,7 @@ import {
   PIGEON_WINDOW, pigeonMoment,
 } from '../src/pigeon.ts';
 import { MAX_HP } from '../src/shared.ts';
-import { giveGuns } from './guns.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -227,6 +227,7 @@ test('rockets and flames scare it too', () => {
   g.nextFlap = Infinity;
   const a = match.players[0]!;
   a.owned = 0b111111;
+  fillGuns([a]);
   a.weapon = 4;
   match.input('a', [0, 0], aimAt(match, 'a'), true, 0, 0);
   run(match, 1);

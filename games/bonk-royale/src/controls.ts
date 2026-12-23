@@ -15,8 +15,8 @@ import { BUTTON, CROUCH_BUTTONS, isActive, newPresses, readPads } from './gamepa
 import type { PadState } from './gamepad.ts';
 
 /**
- * A number picks that weapon slot (or, with the dance wheel open, that dance). `reload` does
- * nothing but make a joke (and drops a gift, as a ghost). `view` switches between 1st and 3rd
+ * A number picks that weapon slot (or, with the dance wheel open, that dance). `reload` reloads
+ * your gun, with limited ammo (and drops a gift, as a ghost). `view` switches between 1st and 3rd
  * person, and `shoulder` swaps which shoulder the 3rd-person camera looks over (X). `gift` drops a ghost's gift. `emote` opens or closes the dance wheel (B). `up` and
  * `down` are a controller's d-pad: up opens the dance wheel, and with it open, the d-pad picks a
  * dance (see dances.ts). `sprint` is a controller's L3, which turns sprinting on (see sprint.ts). `quality` steps the Quality setting on to the next one (a controller's
