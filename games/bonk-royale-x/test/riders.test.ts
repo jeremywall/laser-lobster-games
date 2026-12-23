@@ -211,8 +211,10 @@ test('the two in it can\'t hurt each other, and everyone else can hurt them both
   act(match, 'c', { aim: [0, Math.atan2(b.y + 1 - 1.55, 12)], fire: true });
   match.tick();
   assert.ok(b.hp < MAX_HP, 'shot from behind, over the bench');
-  // Beside it again, there's no truce any more.
+  // Beside it again, there's no truce any more. A passenger holds Use a bit longer, as a tap reloads on a controller.
   hold(match, 'b', 0.4, { use: true });
+  assert.ok(isAboard(b));
+  hold(match, 'b', 0.2, { use: true });
   b.weapon = 0;
   put(match, 'b', a.x - 2, a.z);
   hold(match, 'b', DT);
