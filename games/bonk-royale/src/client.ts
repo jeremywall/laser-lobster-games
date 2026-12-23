@@ -1581,6 +1581,8 @@ export const game: ClientGame<State, Action> = {
     const handGuns = new Map<WeaponId, GunModel>(WEAPONS.map((w) => {
       const gun = createGun(w);
       gun.group.rotation.y = Math.PI;
+      // The mallet's so big it would fill the view.
+      if (w === 'mallet') gun.group.scale.setScalar(0.75);
       gun.group.visible = false;
       hand.add(gun.group);
       return [w, gun];
@@ -3285,8 +3287,11 @@ export const game: ClientGame<State, Action> = {
         -0.27 + raised * 0.09 + Math.abs(Math.cos(bob)) * 0.012 * walking * sway,
         -0.7 + recoil * 0.06 * (aiming ? AIM_STEADY : 1),
       );
-      hand.position.x -= Math.max(0, strike) * 0.18;
-      hand.position.y += strike * 0.12;
+      if (id === 'mallet') {
+        // It's big, so it's held a bit lower, out of the way of the view.
+        hand.position.x += 0.07 - Math.max(0, strike) * 0.24;
+        hand.position.y += strike * 0.19 - 0.07;
+      }
       // Out in a disco storm, your gun dances too.
       groove += ((meDancing ? 1 : 0) - groove) * (1 - Math.exp(-4 * dt));
       const swing = Math.sin((now / 1000) * (DISCO_BPM / 60) * Math.PI);
@@ -3544,8 +3549,8 @@ export const game: ClientGame<State, Action> = {
           // Mallets: everyone else's swings, stars where they land, and you popping up if one got you.
           for (const by of state.swings) if (by !== me) actors.get(by)?.swing();
           for (const [, on, x, y, z] of state.bonks) {
-            effects.sparks(x, y, z, 0xffe14d, 12, 6);
-            effects.sparks(x, y, z, 0xff5fa2, 6, 4);
+            effects.sparks(x, y, z, 0xffe14d, 5, 5);
+            effects.sparks(x, y, z, 0xff5fa2, 3, 4);
             if (on === me) self?.pop(MALLET_SHOVE_UP);
           }
           // Other people's shots, from their barrels.
