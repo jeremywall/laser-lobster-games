@@ -239,6 +239,8 @@ export class Army {
     this.units = this.units.filter((u) => !gone.includes(u));
     for (const u of gone) this.coming.push({ kind: u.kind, at: match.now + ARMY_BACK });
     match.award(by, TOY_POINTS * gone.length);
+    const p = match.find(by);
+    if (p) p.tally.toys += gone.length;
     return gone.length;
   }
 

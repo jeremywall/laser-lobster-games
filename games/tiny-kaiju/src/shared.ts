@@ -1,3 +1,4 @@
+import type { Award } from './awards.ts';
 import type { Body } from './physics.ts';
 import type { Change } from './town.ts';
 import { POWERS } from './tuning.ts';
@@ -60,6 +61,8 @@ export interface PlayerView extends Body {
   flung: number;
   caught: number;
   falls: number;
+  /** Sent flying off the table by the cat. */
+  batted: number;
   score: number;
   /** Points this round. Being caught can make it less than zero. */
   gained: number;
@@ -128,11 +131,22 @@ export interface FlyingView {
   yaw: number;
 }
 
+/** Coming in, playing with everyone, or leaving because it's bored or Dad shooed it away. */
+export type CatStage = 'comes' | 'plays' | 'leaves';
+export interface CatView {
+  stage: CatStage;
+  shooed: boolean;
+  /** How many times its paw has come down this game. */
+  swipes: number;
+  /** Where the paw's shadow is, how many seconds until it lands, and whether it's down. */
+  paw: { x: number; z: number; lands: number; down: boolean } | null;
+}
+
 export interface State {
   phase: Phase;
   /** When this state was due, in milliseconds since the game began. Browsers space states by it. */
   at: number;
-  /** From 1. It also says which layout the village has. */
+  /** From 1. It also says which town it is. */
   round: number;
   rounds: number;
   /** Seconds left in this phase. */
@@ -145,9 +159,13 @@ export interface State {
   dad: DadView | null;
   train: TrainView;
   army: UnitView[];
+  /** The family cat, while it's here. */
+  cat: CatView | null;
   flying: FlyingView[];
   players: PlayerView[];
   winners: string[];
+  /** One for everybody, at the very end. */
+  awards: Award[];
 }
 
 /** `move` is [x, z] across the table. `smash` and `power` are the moment (as `at`) their screen was showing. `have` is the last town change they have. */

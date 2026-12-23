@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { ClientGame, Player } from '@lobster/game-sdk';
+import { describe } from './awards.ts';
 import { createBasement } from './basement.ts';
 import { createBits, createRings } from './bits.ts';
 import { createTownKit } from './buildings.ts';
@@ -9,8 +10,10 @@ import { cuesFor, powerCue } from './cues.ts';
 import { createPowerEffect } from './effects.ts';
 import type { PowerEffect } from './effects.ts';
 import { createFolk } from './folk.ts';
+import { createKitty } from './kitty.ts';
 import { createMonster, createRing, drawPictures } from './models.ts';
 import type { MonsterModel } from './models.ts';
+import { createMusic } from './music.ts';
 import { angleTo, clamp } from './physics.ts';
 import { Self } from './self.ts';
 import { createLabel, disposeAll, sizeLabel } from './shapes.ts';
@@ -18,11 +21,11 @@ import { GOING_WITH, lastsFor, MONSTERS, TICK_MS, waitFor } from './shared.ts';
 import type { Action, Going, MonsterKind, PlayerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import './style.css';
-import { applyChange, groundAt, newTown } from './town.ts';
+import { applyChange, groundAt, isTall, newTown } from './town.ts';
 import type { Building, TownEvent } from './town.ts';
 import { createToys } from './toys.ts';
 import { nearestTrack, trackAhead } from './track.ts';
-import { ARMY_ROUND, BUILDINGS, EARLY_PRESS, FLOOR_HEIGHT, LOOK_SECONDS, PAUSE_SECONDS, SMASH_WAIT, STEPS_SECONDS, TALL, TRAIN_REACH, TRAIN_SPEED, WALK_SPEED } from './tuning.ts';
+import { ARMY_ROUND, BATTED_SECONDS, BUILDINGS, EARLY_PRESS, FLOOR_HEIGHT, LOOK_SECONDS, PAUSE_SECONDS, SMASH_WAIT, STEPS_SECONDS, TALL, TRAIN_REACH, TRAIN_SPEED, WALK_SPEED } from './tuning.ts';
 import { createView } from './view.ts';
 
 /** Friends are drawn slightly in the past, so there's always a next spot to glide to. */
@@ -87,14 +90,17 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
   let [pace, stride, smash, tipped, sunk] = [0, 0, 0, 0, 0];
   /** How long their power's been going, in seconds, or -1. */
   let using = -1;
+  /** Batted off the table by the cat: where from, and how long ago. */
+  let flight: { from: Pose; age: number } | null = null;
   return {
     label,
     /** What's been shown already, so each thing is only shown once. */
-    seen: null as { smashes: number; powers: number; knocks: number; score: number; air: boolean } | null,
+    seen: null as { smashes: number; powers: number; knocks: number; batted: number; score: number; air: boolean } | null,
     at: { x: 0, y: 0, z: 0 },
     moving: false,
     smash() { smash = 1; },
     power() { using = 0; },
+    bat() { if (last) flight = { from: { ...last }, age: 0 }; },
     show(at: Pose, p: PlayerView, ground: number, dt: number, time: number, stiff: boolean) {
       if (p.kind !== kind) {
         if (kind) models[kind]!.model.group.visible = models[kind]!.effect.group.visible = false;
@@ -105,15 +111,27 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
         }
         models[kind]!.model.group.visible = true;
       }
+      let spin = 0;
+      if (flight) {
+        flight.age += dt;
+        const t = flight.age / BATTED_SECONDS;
+        if (p.status !== 'off' || t >= 1) {
+          flight = null;
+        } else {
+          // Head over heels, up over the town and down past the edge.
+          at = { x: mix(flight.from.x, p.x, t), y: mix(flight.from.y, 0, t) + Math.sin(t * Math.PI) * 4.2, z: mix(flight.from.z, p.z, t), yaw: at.yaw };
+          spin = t * Math.PI * 4;
+        }
+      }
       const moved = last && p.status !== 'box' ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
-      last = { ...at };
-      const speed = p.down || moved > 1 ? 0 : clamp(moved / Math.max(dt, 0.001) / WALK_SPEED, 0, 1);
+      if (!flight) last = { ...at };
+      const speed = p.down || flight || moved > 1 ? 0 : clamp(moved / Math.max(dt, 0.001) / WALK_SPEED, 0, 1);
       pace += (speed - pace) * (1 - Math.exp(-14 * dt));
       stride += Math.min(moved, 1);
       smash = Math.max(0, smash - dt * 3.4);
       tipped += ((p.down ? 1 : 0) - tipped) * (1 - Math.exp(-13 * dt));
       // Down past the edge of the table and out of sight.
-      sunk = p.status === 'off' ? sunk + dt : 0;
+      sunk = p.status === 'off' && !flight ? sunk + dt : 0;
       const y = at.y - sunk * 7 - sunk * sunk * 9;
       group.visible = sunk < 0.75;
       group.position.set(at.x, y, at.z);
@@ -121,7 +139,7 @@ function createActor(player: Player, isMe: boolean, scene: THREE.Scene) {
       // Dad, a rival or the edge of the table can stop it early.
       if (using >= 0) using += dt;
       if (using > lastsFor(kind) || p.down || stiff || p.status !== 'in') using = -1;
-      model.group.rotation.y = p.status === 'box' ? 0 : at.yaw;
+      model.group.rotation.set(-spin, p.status === 'box' ? 0 : at.yaw, 0, 'YXZ');
       effect.group.rotation.y = at.yaw;
       effect.show(using, p.far, p.holding, stride, dt, time);
       model.pose({ stride, pace, smash, power: using < 0 ? -1 : using / lastsFor(kind), tipped: p.status === 'off' ? 0.5 : tipped, air: at.y > ground + 0.12 || p.status === 'off', stiff: stiff && !p.down, time });
@@ -152,7 +170,7 @@ export const game: ClientGame<State, Action> = {
     renderer.setPixelRatio(sharpness);
     renderer.setClearColor(0x000000, 0);
     const infoOf = new Map(players.map((p) => [p.id, p]));
-    const pictures = drawPictures(renderer, MONSTERS, infoOf.get(me)?.color ?? '#7ad67a');
+    const pictures = drawPictures(renderer, MONSTERS.map((kind) => ({ kind, color: infoOf.get(me)?.color ?? '#7ad67a' })));
 
     const wrap = el('tk', root);
     renderer.domElement.className = 'tk-canvas';
@@ -195,10 +213,10 @@ export const game: ClientGame<State, Action> = {
     const intro = el('tk-intro', wrap);
     const introTitle = el('tk-intro-title', intro);
     const picks = el('tk-picks', intro);
-    const pickButtons = MONSTERS.map((kind) => {
+    const pickButtons = MONSTERS.map((kind, i) => {
       const button = el('tk-pick', picks, 'button') as HTMLButtonElement;
       const image = el('tk-pick-picture', button, 'img') as HTMLImageElement;
-      image.src = pictures[kind];
+      image.src = pictures[i]!;
       image.alt = '';
       el('tk-pick-name', button, 'span').textContent = NAMES[kind].name;
       button.addEventListener('mousedown', (e) => e.preventDefault());
@@ -212,6 +230,7 @@ export const game: ClientGame<State, Action> = {
     const boardTitle = el('tk-board-title', board);
     const boardNote = el('tk-board-note', board);
     const boardList = el('tk-board-list', board, 'ol');
+    const shelf = el('tk-shelf', board, 'ol');
 
     const help = el('tk-help', wrap);
     const buttons = el('tk-buttons', wrap);
@@ -234,7 +253,9 @@ export const game: ClientGame<State, Action> = {
 
     // --- What we know ---
 
-    const sounds = createSounds(audio());
+    const sound = audio();
+    const sounds = createSounds(sound);
+    const music = createMusic(sound);
     const stillness = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const touch = window.matchMedia('(pointer: coarse)').matches;
     let latest: State | null = null;
@@ -257,6 +278,7 @@ export const game: ClientGame<State, Action> = {
     const bits = createBits(scene, modest);
     const rings = createRings(scene);
     const folk = createFolk(scene, modest);
+    const kitty = createKitty(scene);
     const toys = createToys(scene, bits.puff, (at, color) => {
       bits.burst(at, 0.8, 0.8, color, 9);
       bits.puff(at.x, at.y, at.z, 4, 0.3, 1.8);
@@ -323,7 +345,7 @@ export const game: ClientGame<State, Action> = {
       for (const e of events) {
         const { lot } = town[e.i]!;
         const model = models[e.i]!;
-        const tall = lot.kind === 'steeple' || lot.kind === 'tower';
+        const tall = isTall(lot.kind);
         if (e.type === 'crack') {
           model.hit();
           bits.burst({ x: lot.x, y: (e.level + 0.3) * FLOOR_HEIGHT, z: lot.z }, lot.w * 1.1, lot.d * 1.1, model.color, 5);
@@ -338,18 +360,21 @@ export const game: ClientGame<State, Action> = {
           bits.puff(lot.x, 0.2, lot.z, 8, 0.4, 2);
           folk.scare(lot.x + Math.sin(e.yaw) * 2, lot.z + Math.cos(e.yaw) * 2, 3.5);
         } else if (e.type === 'land') {
-          jolt = 1;
-          const long = TALL[lot.kind as keyof typeof TALL];
-          for (let far = 0.6; far < long; far += 0.7) {
+          const { high, wide } = TALL[lot.kind as keyof typeof TALL];
+          const huge = lot.kind === 'skyscraper';
+          jolt = huge ? 1.7 : 1;
+          for (let far = 0.6; far < high; far += 0.7) {
             const at = { x: lot.x + Math.sin(e.yaw) * far, y: 0.2, z: lot.z + Math.cos(e.yaw) * far };
-            bits.burst(at, 1, 1, far > long * 0.6 ? (lot.kind === 'tower' ? 0xe5484d : 0x5a6f8f) : model.color, 8, e.yaw);
-            bits.puff(at.x, 0.2, at.z, 6, 0.5, 2.8);
+            bits.burst(at, wide * 1.8, wide * 1.8, far > high * 0.6 ? (lot.kind === 'steeple' ? 0x5a6f8f : lot.kind === 'tower' ? 0xe5484d : 0x31567c) : model.color, huge ? 14 : 8, e.yaw);
+            bits.puff(at.x, 0.2, at.z, huge ? 9 : 6, huge ? 0.75 : 0.5, huge ? 3.8 : 2.8);
           }
-          // The heap lies along the way it fell.
-          const mid = long * 0.5;
+          // The heaps lie along the way it fell.
           const across = Math.abs(Math.sin(e.yaw));
-          bits.heap({ ...lot, x: lot.x + Math.sin(e.yaw) * mid, z: lot.z + Math.cos(e.yaw) * mid, w: mix(0.9, long, across), d: mix(long, 0.9, across) }, model.color);
-          folk.scare(lot.x, lot.z, 6);
+          for (const share of huge ? [0.2, 0.5, 0.8] : [0.5]) {
+            const long = huge ? high * 0.34 : high;
+            bits.heap({ ...lot, x: lot.x + Math.sin(e.yaw) * high * share, z: lot.z + Math.cos(e.yaw) * high * share, w: mix(wide * 1.7, long, across), d: mix(long, wide * 1.7, across) }, model.color);
+          }
+          folk.scare(lot.x, lot.z, huge ? 9 : 6);
         }
       }
     }
@@ -601,7 +626,9 @@ export const game: ClientGame<State, Action> = {
       toys.show(state, moment, engine, dt, time);
       const boxed = state.players.filter((p) => p.status === 'box').map((p) => p.id);
       const since = dad ? sinceDad(state, now) : 0;
-      basement.show(dad?.stage ?? null, since, boxed.length, dt, time);
+      basement.show(dad?.stage ?? null, since, state.cat?.shooed ?? false, boxed.length, dt, time);
+      kitty.show(state, clamp((now - offset - state.at) / 1000, 0, 0.3), dt, time);
+      music.update(state);
 
       for (const [id, actor] of actors) {
         const p = state.players.find((player) => player.id === id);
@@ -622,16 +649,22 @@ export const game: ClientGame<State, Action> = {
             if (id !== me) actor.power();
             if (p.holding === 'car' || p.holding === 'tree') folk.take(p.holding, at.x, at.z);
           }
+          if (p.batted > actor.seen.batted) actor.bat();
           if (p.knocks > actor.seen.knocks) rings.add({ x: at.x, y: at.y + 0.5, z: at.z }, 1.8, '#ffe14d');
           if (actor.seen.air && !air && ground > -1) bits.puff(at.x, ground + 0.05, at.z, 3, 0.2, 1.4);
           const scored = p.score - actor.seen.score;
           if (scored > 0) floatUp(`+${scored}`, infoOf.get(id)?.color ?? '#fff', at);
           if (scored < 0) floatUp(`−${-scored}`, '#ff8f7a', at);
         }
-        actor.seen = { smashes: p.smashes, powers: p.powers, knocks: p.knocks, score: p.score, air };
+        actor.seen = { smashes: p.smashes, powers: p.powers, knocks: p.knocks, batted: p.batted, score: p.score, air };
       }
 
-      town.forEach((b, i) => models[i]!.show(b, state.tough, dt, time));
+      town.forEach((b, i) => {
+        const model = models[i]!;
+        model.show(b, state.tough, dt, time);
+        const { lot } = b;
+        if (lot.kind === 'skyscraper') model.fade(b.floors.length > 0 && isIn && shown.y < 1 && shown.z < lot.z && lot.z - shown.z < 7.5 && Math.abs(shown.x - lot.x) < lot.w / 2 + 0.7, dt);
+      });
       folk.update(town, [...actors.values()].map((a) => ({ ...a.at, moving: a.moving })), dt, time);
       bits.update(dt);
       rings.update(dt);
@@ -659,7 +692,7 @@ export const game: ClientGame<State, Action> = {
       view.fit(width, height, squat ? { top: 34, right: 96, bottom: 6, left: 96 } : wide ? { top: 62, right: 16, bottom: 14, left: 16 } : { top: 112, right: 4, bottom: 96, left: 4 });
       const size = view.label(clamp(Math.min(width, height) / 27, 15, 28), height);
       for (const actor of actors.values()) sizeLabel(actor.label, size);
-      sizeLabel(basement.huh, size * 1.5);
+      for (const label of [...basement.words, kitty.label]) sizeLabel(label, size * 1.5);
     }
     // Only when the game's own size changes, so the camera never moves because a score got longer.
     const resizer = new ResizeObserver(resize);
@@ -706,14 +739,18 @@ export const game: ClientGame<State, Action> = {
       help.hidden = text === '';
     }
 
+    /** It was the cat that sent us off the table. */
+    let batted = false;
     /** What the clock said when we first saw this round being played. */
     let clockAtStart = 0;
     function helpText(state: State, p: PlayerView): string {
       if (state.phase !== 'play') return '';
       if (p.status === 'box') return 'Dad saw you move! He’ll let you out in a moment.';
-      if (p.status === 'off') return 'You’ll climb back up in a moment.';
+      if (p.status === 'off') return `${batted ? 'The cat got you! ' : ''}You’ll climb back up in a moment.`;
       if (state.dad?.stage === 'look') return 'Don’t touch anything!';
       if (trainComing) return '🚂 Here comes the train! Smash it or step aside';
+      if (state.cat?.paw && !state.cat.paw.down) return '🐾 Get out from under that shadow!';
+      if (state.cat?.stage === 'comes') return '🐈 It’s the cat! Watch for the shadow of its paw';
       if (state.round === ARMY_ROUND && state.army.some((u) => u.landing)) return '🪖 The toy army! Smash them for a point each';
       if (state.round !== 1 || clockAtStart - state.clock > HELP_SECONDS) return '';
       if (controls.pad) return 'Left stick moves, ✕ hops, R2 smashes and □ is your power.';
@@ -725,26 +762,76 @@ export const game: ClientGame<State, Action> = {
       if (intro.hidden) return;
       const first = state.round === 1;
       picks.hidden = introPower.hidden = !first;
-      setText(introTitle, first ? 'Pick your monster!' : state.round === state.rounds ? 'Last round! The biggest village yet' : `Round ${state.round}: a bigger village`);
+      setText(introTitle, first ? 'Pick your monster!' : state.round === state.rounds ? 'Last round! A city with a skyscraper' : `Round ${state.round}: the city`);
       setText(introHow, first
         ? `Houses are worth ${BUILDINGS.house.points}, shops ${BUILDINGS.shop.points}, big buildings ${BUILDINGS.barn.points}, and the steeple and water tower ${BUILDINGS.tower.points}. When Dad comes, let go of everything and freeze like a toy!`
-        : state.round === ARMY_ROUND ? 'The toy army’s coming, with foam darts. Smash them for a point each! And listen for footsteps.' : 'Smash the train off its rails as it goes by something big. And listen for footsteps!');
+        : state.round === ARMY_ROUND ? `Offices are worth ${BUILDINGS.office.points}, and the bridge, the stadium and the water tower ${BUILDINGS.bridge.points}. The toy army’s coming, with foam darts, and so is the cat. When you see its paw’s shadow, get out of the way!`
+        : `The skyscraper’s worth ${BUILDINGS.skyscraper.points}, and everyone who helps gets a share. It falls away from whoever lands the last blow, and flattens what it lands on!`);
       if (!picked) showPicks(p.kind);
+    }
+
+    /** Everyone's monster, in their own color, for its box at the end. */
+    const portraits = new Map<string, string>();
+    /** Drawn while everyone's standing still before the last round, since it can take a moment on a slow device. */
+    function takePortraits(state: State) {
+      if (state.phase !== 'over' && (state.phase !== 'ready' || state.round < state.rounds)) return;
+      const missing = state.players.filter((p) => !portraits.has(p.id));
+      if (missing.length === 0) return;
+      const drawn = drawPictures(renderer, missing.map((p) => ({ kind: p.kind, color: infoOf.get(p.id)?.color ?? '#ffffff' })));
+      missing.forEach((p, i) => portraits.set(p.id, drawn[i]!));
+      resize();
+    }
+
+    /** The end: every monster back in its box, with an award on the front. */
+    function fillShelf(state: State) {
+      const rows = [...state.players].sort((a, b) => b.score - a.score);
+      shelf.style.setProperty('--across', String(Math.min(4, rows.length)));
+      shelf.replaceChildren(...rows.map((r) => {
+        const pack = document.createElement('li');
+        const won = state.winners.includes(r.id);
+        pack.className = `tk-pack${r.id === me ? ' is-me' : ''}${won ? ' is-winner' : ''}`;
+        pack.style.setProperty('--player', infoOf.get(r.id)?.color ?? '#fff');
+        const front = el('tk-pack-window', pack);
+        const image = el('tk-pack-picture', front, 'img') as HTMLImageElement;
+        image.src = portraits.get(r.id) ?? '';
+        image.alt = NAMES[r.kind].name;
+        if (won) el('tk-pack-star', front, 'span').textContent = '🏆';
+        const words = el('tk-pack-words', pack);
+        const line = el('tk-pack-line', words);
+        el('tk-pack-name', line, 'span').textContent = nameOf(r.id);
+        el('tk-pack-score', line, 'span').textContent = String(r.score);
+        const award = state.awards.find((a) => a.who === r.id);
+        if (award) {
+          const { emoji, name, why } = describe(award);
+          el('tk-pack-award', words).textContent = `${emoji} ${name}`;
+          el('tk-pack-why', words).textContent = why;
+        }
+        return pack;
+      }));
     }
 
     function showBoard(state: State) {
       board.hidden = state.phase !== 'scores' && state.phase !== 'over';
       if (board.hidden) return;
-      if (state.phase === 'over') {
+      const over = state.phase === 'over';
+      board.classList.toggle('is-over', over);
+      boardList.hidden = over;
+      shelf.hidden = !over;
+      if (over) {
         const names = state.winners.map(nameOf);
         setText(boardTitle, state.winners.includes(me)
           ? (names.length > 1 ? 'You tied for the win!' : 'You win!')
           : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)} tie!` : `${names[0] ?? 'Nobody'} wins!`);
-        setText(boardNote, 'Final scores');
-      } else {
-        setText(boardTitle, state.flat ? 'The whole town’s flat!' : 'Time’s up!');
-        setText(boardNote, `Scores after round ${state.round} of ${state.rounds}`);
+        setText(boardNote, 'Everybody back in their boxes!');
+        const key = state.players.map((r) => r.id).join('|');
+        if (shelf.dataset.rows !== key) {
+          shelf.dataset.rows = key;
+          fillShelf(state);
+        }
+        return;
       }
+      setText(boardTitle, state.flat ? 'The whole town’s flat!' : 'Time’s up!');
+      setText(boardNote, `Scores after round ${state.round} of ${state.rounds}`);
       const rows = [...state.players].sort((a, b) => b.score - a.score);
       const key = rows.map((r) => `${r.id}:${r.score}:${r.gained}`).join('|');
       if (boardList.dataset.rows === key) return;
@@ -800,6 +887,8 @@ export const game: ClientGame<State, Action> = {
           // By now the server's heard about our last press, if it's going to, so it knows best.
           if (now - powerSentAt > 900) powerReadyAt = now + me_.powerWait * 1000;
           const old = before?.players.find((p) => p.id === me);
+          if (me_.status !== 'off') batted = false;
+          else if (old && me_.batted > old.batted) batted = true;
           if (!self || state.phase !== 'play' || before?.phase !== 'play' || me_.status !== 'in' || old?.status !== 'in') {
             // Placed by the server, at the start of a round or back on the table.
             if (self) self.reset(me_);
@@ -838,12 +927,14 @@ export const game: ClientGame<State, Action> = {
         clockLabel.hidden = clockLabel.textContent === '';
         clockLabel.classList.toggle('is-low', state.phase === 'play' && seconds <= 10);
         setText(roundLabel, `Round ${state.round} of ${state.rounds}`);
+        takePortraits(state);
         showBoard(state);
       },
       destroy() {
         cancelAnimationFrame(frame);
         resizer.disconnect();
         controls.destroy();
+        music.stop();
         stopTalking();
         disposeAll(scene);
         renderer.dispose();

@@ -3,9 +3,9 @@ import { clamp } from './physics.ts';
 import { createLabel, picture, Sculpture } from './shapes.ts';
 import { inward, TRACK_LONG, trackAt } from './track.ts';
 import type { DadStage } from './shared.ts';
-import { BOX_SPOT, cellAt, cells, CELL, FAR_DOWN, HALF_X, HALF_Z, isRoad, lotsFor } from './town.ts';
+import { BOX_SPOT, cellAt, cells, CELL, FAR_DOWN, HALF_X, HALF_Z, isCity, isRoad, lotsFor } from './town.ts';
 
-/** The basement: the table with the village's roads painted on it, the stairs, the door with Dad behind it, and the toy box. */
+/** The basement: the table with the town's roads painted on it, the stairs, the door with Dad behind it, and the toy box. */
 
 /** The doorway, in the back wall. `y` is the landing it opens onto. */
 export const DOOR = { x: 4.4, y: 0.4, z: -HALF_Z - 2.7, wide: 3.1, tall: 3.4 };
@@ -15,20 +15,42 @@ const BOX = { wide: 3.4, tall: 1.05, deep: 1.5 };
 
 const PIXELS = 60;
 
-/** The tabletop, from above: grass, roads with dashes down the middle, and a yard round each building. */
+/** The tabletop, from above: grass or paving, the river, roads with dashes down the middle, and a yard round each building. */
 function paintTown(g: CanvasRenderingContext2D, round: number): void {
   const [wide, tall] = [HALF_X * 2 * PIXELS, HALF_Z * 2 * PIXELS];
   const px = (x: number) => (x + HALF_X) * PIXELS;
   const pz = (z: number) => (z + HALF_Z) * PIXELS;
-  g.fillStyle = '#7cc26a';
+  const city = isCity(round);
+  g.fillStyle = city ? '#a9b8a4' : '#7cc26a';
   g.fillRect(0, 0, wide, tall);
-  // Little tufts, the same every time.
-  for (let i = 0; i < 700; i++) {
-    g.fillStyle = i % 3 ? '#6db45d' : '#93d17c';
-    g.fillRect((i * 397.3) % wide, (i * 211.7) % tall, 5, 3);
+  if (city) {
+    // Paving stones, and a bit of park where the trees are.
+    g.strokeStyle = '#9aaa97';
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let x = 0; x < wide; x += 38) g.rect(x, -1, 38, tall + 2);
+    for (let z = 0; z < tall; z += 38) g.rect(-1, z, wide + 2, 38);
+    g.stroke();
+    g.fillStyle = '#7cc26a';
+    for (const { column, row } of cells(round, 'T')) {
+      const { x, z } = cellAt(column, row);
+      g.beginPath();
+      g.roundRect(px(x - CELL * 0.45), pz(z - CELL * 0.45), CELL * 0.9 * PIXELS, CELL * 0.9 * PIXELS, 22);
+      g.fill();
+    }
+  } else {
+    // Little tufts, the same every time.
+    for (let i = 0; i < 700; i++) {
+      g.fillStyle = i % 3 ? '#6db45d' : '#93d17c';
+      g.fillRect((i * 397.3) % wide, (i * 211.7) % tall, 5, 3);
+    }
   }
+  const river = cells(round, '~');
+  if (river.length > 0) paintRiver(g, px(cellAt(river[0]!.column, 0).x), tall);
   for (const lot of lotsFor(round)) {
     const tidy = lot.kind === 'house' || lot.kind === 'barn';
+    // Water, not a yard, under the bridge.
+    if (lot.kind === 'bridge') continue;
     g.fillStyle = tidy ? '#a4d67f' : '#d9cfb8';
     g.beginPath();
     g.roundRect(px(lot.x - lot.w / 2 - 0.17), pz(lot.z - lot.d / 2 - 0.17), (lot.w + 0.34) * PIXELS, (lot.d + 0.34) * PIXELS, 10);
@@ -60,6 +82,28 @@ function paintTown(g: CanvasRenderingContext2D, round: number): void {
   }
   g.setLineDash([]);
   paintTrack(g, px, pz);
+}
+
+/** The river, from the back of the table to the front. It's only painted, so everyone wades straight across. */
+function paintRiver(g: CanvasRenderingContext2D, middle: number, tall: number): void {
+  const half = CELL * 0.46 * PIXELS;
+  const bank = (side: number, y: number) => middle + side * half + Math.sin(y / 70) * 5;
+  for (const [grow, color] of [[7, '#d9c99a'], [0, '#58a9d6']] as const) {
+    g.fillStyle = color;
+    g.beginPath();
+    for (let y = 0; y <= tall; y += 12) g.lineTo(bank(-1, y) - grow, y);
+    for (let y = tall; y >= 0; y -= 12) g.lineTo(bank(1, y) + grow, y);
+    g.fill();
+  }
+  g.strokeStyle = '#a5dcf4';
+  g.lineWidth = 4;
+  for (let i = 0; i < 46; i++) {
+    const x = middle + (((i * 37.7) % 74) - 37);
+    const y = (i * 211.3) % tall;
+    g.beginPath();
+    g.arc(x, y, 9, Math.PI * 1.15, Math.PI * 1.85);
+    g.stroke();
+  }
 }
 
 /** Gravel, sleepers and two rails, all round the edge. */
@@ -239,9 +283,11 @@ export function createBasement(scene: THREE.Scene) {
   beam.renderOrder = 2;
   scene.add(beam);
   const huh = createLabel('“Huh.”', '#ffe9b0');
+  const shoo = createLabel('“Shoo, kitty!”', '#ffe9b0');
   huh.position.set(DOOR.x - DOOR.wide * 0.95, DOOR.y + DOOR.tall * 0.72, DOOR.z + 1.2);
-  huh.visible = false;
-  scene.add(huh);
+  shoo.position.copy(huh.position);
+  huh.visible = shoo.visible = false;
+  scene.add(huh, shoo);
 
   // --- The toy box ---
 
@@ -265,18 +311,20 @@ export function createBasement(scene: THREE.Scene) {
   let step = 0;
   let lidOpen = 0;
   let dim = 1;
+  let shooed = false;
 
   return {
     lamp,
-    huh,
+    /** What Dad says. */
+    words: [huh, shoo],
     paint(round: number) {
       paintTown(canvas.getContext('2d')!, round);
       map.needsUpdate = true;
     },
     /** Where the `n`th person in the toy box is. They stand in it with their heads out. */
     seat: (n: number, of: number) => ({ x: BOX_AT.x + (n - (of - 1) / 2) * Math.min(1.25, 2.7 / Math.max(1, of)), y: BOX_AT.y + 0.12, z: BOX_AT.z }),
-    /** `since` is how long he's been at this stage. */
-    show(stage: DadStage | null, since: number, boxed: number, dt: number, time: number) {
+    /** `since` is how long he's been at this stage, and `shooing` is when the cat's in trouble. */
+    show(stage: DadStage | null, since: number, shooing: boolean, boxed: number, dt: number, time: number) {
       const looking = stage === 'look';
       // Footsteps make the door rattle, and it creaks open a crack just before he looks in.
       const want = looking ? 1 : stage === 'pause' ? 0.1 : stage === 'steps' && since > 1.6 ? 0.07 : 0;
@@ -294,7 +342,11 @@ export function createBasement(scene: THREE.Scene) {
         puff.scale.setScalar(0.6 + t);
         puff.material.opacity = 0.5 * (1 - t);
       });
-      huh.visible = looking && since > 0.7 && since < 2.4;
+      const says = looking && since > (shooed ? 0.1 : 0.7) && since < 2.4;
+      if (!looking) shooed = false;
+      else if (shooing) shooed = true;
+      huh.visible = says && !shooed;
+      shoo.visible = says && shooed;
       beam.material.opacity = open * open * 0.42;
       beam.visible = open > 0.12;
       dim += ((looking ? 0.62 : 1) - dim) * (1 - Math.exp(-8 * dt));

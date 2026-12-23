@@ -108,3 +108,57 @@ test('the train coming off and coming back, the army landing, firing and being s
   for (const cue of ['derail', 'back', 'army', 'dart', 'toy'] as const) assert.equal(heard.includes(cue), true, `no ${cue}`);
   assert.equal(heard.filter((c) => c === 'army').length, 1);
 });
+
+test('the skyscraper has a groan and a crash of its own, and cars hoot when something comes down in the city', () => {
+  const match = started(['a', 'b']);
+  match.round = 3;
+  match.town = newTown(3).map((b) => ({ ...b, rev: 0, helpers: new Map(), by: null }));
+  const from = match.now;
+  let felled = false;
+  const heard = listen(match, 'b', () => {
+    if (!felled) match.hurt(find(match, 'skyscraper'), 999, 'a', Math.PI / 2);
+    felled = true;
+    return match.now - from > 3;
+  });
+  assert.ok(heard.indexOf('quake') >= 0 && heard.indexOf('crash') > heard.indexOf('quake'), heard.join());
+  assert.ok(heard.includes('honk') && !heard.includes('topple'), heard.join());
+});
+
+test('nobody hoots in the village', () => {
+  const match = started(['a', 'b']);
+  let hit = false;
+  const heard = listen(match, 'a', () => {
+    if (!hit) match.hurt(find(match, 'house'), 99, 'a', 0, 0, true);
+    hit = true;
+    return match.now - match.startedAt > 1;
+  });
+  assert.ok(heard.includes('pop') && !heard.includes('honk'), heard.join());
+});
+
+test('the cat: a meow, its paw’s shadow and then the paw, and a yowl if Dad shoos it or a bored mew if not', () => {
+  for (const shooed of [true, false]) {
+    const match = started(['a', 'b']);
+    match.cat.comesAt = match.now + 0.2;
+    if (shooed) match.visits = [{ starts: match.now - match.startedAt + 5, looks: true, lasts: 3 }];
+    let was = match.cat.stage;
+    const heard = listen(match, 'a', () => {
+      const left = was !== null && match.cat.stage === null;
+      was = match.cat.stage;
+      return left;
+    });
+    const order = (['meow', 'shadow', 'paw', shooed ? 'yowl' : 'bored'] as const).map((cue) => heard.indexOf(cue));
+    assert.ok(order.every((at, i) => at >= 0 && at > (order[i - 1] ?? -1)), heard.join());
+    assert.ok(!heard.includes(shooed ? 'bored' : 'yowl'));
+  }
+});
+
+test('only the one who’s batted hears themselves go', () => {
+  for (const me of ['a', 'b']) {
+    const match = started(['a', 'b']);
+    const before = match.view(me);
+    match.bat(match.find('a')!);
+    const heard = cuesFor(before, match.view(me), [], me);
+    assert.equal(heard.includes('batted'), me === 'a');
+    assert.ok(!heard.includes('fall'));
+  }
+});

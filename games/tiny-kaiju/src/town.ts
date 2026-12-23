@@ -1,6 +1,6 @@
-import { BUILDINGS, ELBOW_ROOM, FLOOR_HEIGHT, LAST_BLOW_SHARE, TALL, TOPPLE_WIDTH, TOUGHER_EACH } from './tuning.ts';
+import { BUILDINGS, ELBOW_ROOM, FLOOR_HEIGHT, LAST_BLOW_SHARE, TALL, TOUGHER_EACH } from './tuning.ts';
 
-/** The table and the village on it: what's where, and what's left of it. The browser uses the same code. */
+/** The table and the town on it: what's where, and what's left of it. The browser uses the same code. */
 
 export interface Spot { x: number; z: number }
 
@@ -20,8 +20,10 @@ export const BOX_SPOT: Spot = { x: -6.4, z: -HALF_Z };
 export const FAR_DOWN = -8;
 
 /**
- * `h` and `H` are houses with one and two floors, `s` and `S` shops with two and three, `t` the town hall, `w` a water
- * tower, `B-` a barn and `c-` a church, each two squares wide, and `^` the church's steeple. `=` is road, `T` trees and `.` grass.
+ * The village, the city, and the city with a skyscraper in the middle. `h` and `H` are houses with one and two floors, `s` and `S` shops with
+ * two and three, `o` and `O` offices with four and five, `t` the town hall, `w` a water tower, `B` a barn, `c` a church and `^` its steeple, `U` the
+ * stadium, `b` the bridge and `X` the skyscraper. `-` is more of a building that takes up several squares. `=` is road, `~` river, `T` trees and
+ * `.` grass, or paving in a city.
  */
 const LAYOUTS = [
   [
@@ -35,37 +37,44 @@ const LAYOUTS = [
     'ThT=.T=TT',
   ],
   [
-    'Hs=hT=shH',
-    'hT=ws=h.S',
+    'Oo=S~o=OH',
+    'sh=w~s=sh',
+    '===b--===',
+    'tS=h~H=U-',
+    'Hs=T~s=--',
     '=========',
-    '^c-=t=B-h',
-    'hTH=.=shT',
-    '=========',
-    'sh=HTh=hs',
-    'TH=T.s=TT',
+    'sh=H~s=hS',
+    'Th=T~T=sT',
   ],
   [
-    'hH=Sh=Hsh',
-    'Tw=hT=shT',
+    'oOs=t=SOo',
+    'Shw=s=Hho',
     '=========',
-    'sh=c-^=B-',
-    'HS=ThT=hH',
+    'c-^=X=oOS',
+    'Hso=-=sho',
     '=========',
-    'hsh=tH=sw',
-    'HTh=.T=Th',
+    'shH=S=wsh',
+    'hTs=T=hTs',
   ],
 ] as const;
 
-const LETTERS: Record<string, { kind: BuildingKind; floors: number; w: number; d: number }> = {
+/** `columns` and `rows` are how many squares it takes up, from its letter to the right and toward the front, if it's more than one. */
+interface Plan { kind: BuildingKind; floors: number; w: number; d: number; columns?: number; rows?: number }
+const LETTERS: Record<string, Plan> = {
   h: { kind: 'house', floors: 1, w: 1.3, d: 1.2 },
   H: { kind: 'house', floors: 2, w: 1.3, d: 1.2 },
   s: { kind: 'shop', floors: 2, w: 1.45, d: 1.3 },
   S: { kind: 'shop', floors: 3, w: 1.45, d: 1.3 },
+  o: { kind: 'office', floors: 4, w: 1.4, d: 1.35 },
+  O: { kind: 'office', floors: 5, w: 1.4, d: 1.35 },
   t: { kind: 'hall', floors: 4, w: 1.5, d: 1.45 },
-  B: { kind: 'barn', floors: 2, w: 3.1, d: 1.45 },
-  c: { kind: 'church', floors: 2, w: 3.1, d: 1.35 },
+  B: { kind: 'barn', floors: 2, w: 3.1, d: 1.45, columns: 2 },
+  c: { kind: 'church', floors: 2, w: 3.1, d: 1.35, columns: 2 },
   '^': { kind: 'steeple', floors: 1, w: 1.1, d: 1.1 },
   w: { kind: 'tower', floors: 1, w: 1.2, d: 1.2 },
+  U: { kind: 'stadium', floors: 2, w: 3.35, d: 3.2, columns: 2, rows: 2 },
+  b: { kind: 'bridge', floors: 1, w: 5.2, d: 1.3, columns: 3 },
+  X: { kind: 'skyscraper', floors: 1, w: 1.8, d: 2, rows: 2 },
 };
 
 /** Where a building stands. Its walls are `w` across and `d` deep. */
@@ -104,21 +113,25 @@ export function cells(round: number, letter: string): { column: number; row: num
   return layoutFor(round).flatMap((line, row) => [...line].flatMap((l, column) => (l === letter ? [{ column, row }] : [])));
 }
 
+/** The first round is out in the country. After that it's a city, with offices and paving. */
+export const isCity = (round: number) => (round - 1) % LAYOUTS.length > 0;
+
 export const isRoad = (round: number, column: number, row: number) => layoutFor(round)[row]?.[column] === '=';
 
 export function lotsFor(round: number): Lot[] {
   return layoutFor(round).flatMap((line, row) => [...line].flatMap((letter, column) => {
     const plan = LETTERS[letter];
     if (!plan) return [];
-    const { x, z } = cellAt(column, row);
-    return [{ ...plan, x: line[column + 1] === '-' ? x + CELL / 2 : x, z }];
+    const { kind, floors, w, d, columns = 1, rows = 1 } = plan;
+    const { x, z } = cellAt(column + (columns - 1) / 2, row + (rows - 1) / 2);
+    return [{ kind, floors, w, d, x, z }];
   }));
 }
 
 export const newBuilding = (lot: Lot): Building => ({ lot, floors: Array.from({ length: lot.floors }, (_, was) => ({ was, hurt: 0 })), fall: null });
 export const newTown = (round: number): Building[] => lotsFor(round).map(newBuilding);
 
-/** The steeple and the water tower come down all in one piece. */
+/** The steeple, the water tower and the skyscraper come down all in one piece. */
 export const isTall = (kind: BuildingKind): kind is keyof typeof TALL => kind in TALL;
 
 export const toughness = (players: number) => 1 + Math.max(0, players - 2) * TOUGHER_EACH;
@@ -127,7 +140,7 @@ export const strengthOf = (kind: BuildingKind, tough: number) => Math.round(BUIL
 
 export function heightOf({ lot, floors }: Building): number {
   if (floors.length === 0) return 0;
-  return isTall(lot.kind) ? TALL[lot.kind] : floors.length * FLOOR_HEIGHT;
+  return isTall(lot.kind) ? TALL[lot.kind].high : floors.length * FLOOR_HEIGHT;
 }
 
 export const isFlat = (town: readonly Building[]) => town.every((b) => b.floors.length === 0 && !b.fall);
@@ -168,10 +181,11 @@ export function underFall(town: readonly Building[], from: Building, yaw: number
   const { lot } = from;
   if (!isTall(lot.kind)) return [];
   const under: number[] = [];
-  for (let far = 0.8; far <= TALL[lot.kind]; far += 0.15) {
+  const { high, wide } = TALL[lot.kind];
+  for (let far = 0.8; far <= high; far += 0.15) {
     const at = { x: lot.x + Math.sin(yaw) * far, z: lot.z + Math.cos(yaw) * far };
     town.forEach((b, i) => {
-      if (b !== from && b.floors.length > 0 && !under.includes(i) && gapTo(b.lot, at) <= TOPPLE_WIDTH) under.push(i);
+      if (b !== from && b.floors.length > 0 && !under.includes(i) && gapTo(b.lot, at) <= wide) under.push(i);
     });
   }
   return under;

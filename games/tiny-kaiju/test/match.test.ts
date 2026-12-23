@@ -168,7 +168,7 @@ test('three rounds of 90 seconds, a new town each time, and then the winner', ()
     until(match, () => match.phase !== 'play');
     assert.ok(Math.abs(match.now - from - ROUND_SECONDS) < 0.06, `${match.now - from}`);
   }
-  assert.deepEqual(towns, [25, 28, 31]);
+  assert.deepEqual(towns, [25, 29, 37]);
   assert.equal(match.phase, 'over');
   assert.deepEqual(match.winners, ['b']);
   until(match, () => match.finished);
@@ -188,7 +188,7 @@ test('the round ends early once the whole town is flat, after the dust settles',
   assert.equal(match.phase, 'scores');
   assert.equal(score(match, 'a'), 11);
   untilPhase(match, 'ready');
-  assert.equal(match.town.length, 28);
+  assert.equal(match.town.length, 29);
   assert.equal(match.view().flat, false);
 });
 
