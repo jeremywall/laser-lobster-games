@@ -136,7 +136,7 @@ export const BAG_FULL = 600;
 /** You can't spray with less than this share of a bag. */
 export const BAG_LEAST = 0.25;
 /** A full bag takes this much off your top speed. */
-export const BAG_SLOW = 0.05;
+export const BAG_SLOW = 0.03;
 /** How long a full bag takes to spray, and how often it leaves a puff. */
 export const SPRAY_SECONDS = 1;
 export const PUFF_EVERY = 0.15;
@@ -165,9 +165,9 @@ export const LASSO_PULL = 26;
 /** The tug from a fence post, when there's nobody to catch. */
 export const POST_SECONDS = 0.7;
 export const HOSE_SECONDS = 1;
-export const HOSE_REACH = 22;
+export const HOSE_REACH = 19;
 export const PUDDLE_EVERY = 0.3;
 export const PUDDLE_AHEAD = 15;
 export const PUDDLE_RADIUS = 2.6;
-export const PUDDLE_SECONDS = 4;
+export const PUDDLE_SECONDS = 2.5;
 export const HOVER_SECONDS = 1.5;

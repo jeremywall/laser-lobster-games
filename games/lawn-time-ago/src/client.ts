@@ -630,6 +630,7 @@ export const game: ClientGame<State, Action> = {
         const pose = poses.get(id);
         d.model.root.visible = !!pose;
         if (d.label) d.label.visible = !!pose;
+        if (d.rope && !pose) d.rope.line.visible = d.rope.loop.visible = false;
       }
       for (const m of state.mowers) {
         const pose = poses.get(m.id);

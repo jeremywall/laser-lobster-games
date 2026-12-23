@@ -20,7 +20,7 @@ import { animalSpan, NEST, vines, WEED } from './wild.ts';
  */
 
 /** The share of top speed the worst and the best bot keep to. */
-const SLOWEST = 0.73;
+const SLOWEST = 0.71;
 const FASTEST = 0.95;
 /** How often any of the bots mean to mow each kind of spot. The more bots there are, the less each one wants to, so history can go either way. */
 const MOWS = { sapling: 0.6, flowers: 0.3, hedge: 0.5, nest: 0.4, weed: 0.4 } as const;
@@ -47,6 +47,8 @@ export class Bot {
   /** Seconds until it looks again, and until it's ready to use what it's holding. */
   private look = 0;
   private wait = 0;
+  /** Seconds until it'll spray again, so nobody's driving through clippings all race. */
+  private rest = 0;
   /** How long it's been holding the same thing. */
   private held = 0;
   /** What it's made up its mind about for this race, and this age. */
@@ -82,8 +84,12 @@ export class Bot {
     if (this.look <= 0) {
       this.look = 0.35 - this.skill * 0.2;
       this.lane = this.pickLane(match, m);
-      if (m.bag > 0.45 && this.behind(match, m, 13) && this.random() < 0.25 + this.skill * 0.3) match.spray(this.id);
+      if (m.bag > 0.5 && this.rest <= 0 && this.behind(match, m, 11)) {
+        match.spray(this.id);
+        this.rest = 22 + this.random() * 26;
+      }
     }
+    this.rest -= dt;
     this.useItem(match, m, dt);
     this.drive(match, m);
   }
@@ -103,7 +109,7 @@ export class Bot {
   private drive(match: Match, m: Mower): void {
     const { ground, history } = match;
     const wander = Math.sin(match.clock * 1.7 + this.wobble) * 0.16 * (1 - this.skill);
-    const gas = m.boost <= 0 && m.speed > TOP_SPEED * (SLOWEST + (FASTEST - SLOWEST) * this.skill ** 1.9) ? 0 : 1;
+    const gas = m.boost <= 0 && m.speed > TOP_SPEED * (SLOWEST + (FASTEST - SLOWEST) * this.skill ** 2.3) ? 0 : 1;
     if (this.cuts && ground.open && gap(m.s, CUT.s0) < 34 && gap(m.s, CUT.s1) > 4) {
       const { steer, gas: slow } = autoDrive(m, m.s, ground, history, { cut: true, mow: this.mows });
       match.steer(this.id, steer + wander, Math.min(gas, slow), false, ++this.n);
@@ -201,14 +207,14 @@ export class Bot {
   private useItem(match: Match, m: Mower, dt: number): void {
     if (!m.held) {
       this.held = 0;
-      this.wait = 0.5 + this.random() * (2.6 - this.skill * 1.6);
+      this.wait = 2 + this.random() * 7;
       return;
     }
     this.held += dt;
     this.wait -= dt;
     if (this.wait > 0 || m.hurt > 0) return;
     // Nobody hangs on to one forever.
-    if (this.held > 9 || this.worthIt(match, m)) match.use(this.id);
+    if (this.held > 14 || this.worthIt(match, m)) match.use(this.id);
   }
 
   private worthIt(match: Match, m: Mower): boolean {
@@ -222,7 +228,7 @@ export class Bot {
       case 'egg': return this.behind(match, m, 30);
       case 'lance': return inFront(16, 3.5);
       case 'lasso': return (match.ahead(m, 45)?.safe ?? 1) <= 0;
-      case 'hose': return inFront(19, 3);
+      case 'hose': return inFront(17, 3);
       default: return straight;
     }
   }
