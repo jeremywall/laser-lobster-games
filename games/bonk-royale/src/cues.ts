@@ -22,7 +22,8 @@ export type Cue =
   | 'award'
   | 'dance'
   | 'footstep' | 'winded' | 'slide'
-  | 'bonk' | 'whoosh';
+  | 'bonk' | 'whoosh'
+  | 'ammo' | 'dry';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -58,6 +59,23 @@ export function tsunamiChange(before: State, after: State): 'siren' | 'surge' | 
   if (!before.tsunami) return 'siren';
   if (crossed(wave[0] + TSUNAMI_WARNING * 1000)) return 'surge';
   return null;
+}
+
+/**
+ * Whether you found more ammo ('more') or a gun has nothing left ('dry') between two updates, or
+ * null. A gun reloading isn't either: that only moves its spare ammo.
+ */
+export function ammoChange(old: Pick<PlayerView, 'ammo'>, now: Pick<PlayerView, 'ammo' | 'alive'>): 'more' | 'dry' | null {
+  let change: 'more' | 'dry' | null = null;
+  if (!now.alive) return null;
+  for (const [weapon, loaded, spare] of now.ammo) {
+    const was = old.ammo.find((a) => a[0] === weapon);
+    if (!was) continue;
+    const before = was[1] + was[2];
+    if (loaded + spare > before) return 'more';
+    if (loaded + spare === 0 && before > 0) change = 'dry';
+  }
+  return change;
 }
 
 /** Compares two updates and works out what just happened. Countdown ticks come from elsewhere. */
@@ -130,7 +148,11 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.hits.some(([, on]) => on === me) || (mine.alive && mine.hp < old.hp)) cues.add('hurt');
   if (after.outs.some(([by, on]) => by === me && on !== me)) cues.add('ko');
   if (old.alive && !mine.alive) cues.add('out');
+  // With limited ammo: more of it from a box or a second gun, and a gun with nothing left at all.
+  const ammo = ammoChange(old, mine);
+  if (ammo === 'dry') cues.add('dry');
   if (mine.owned !== old.owned) cues.add('pickup');
+  else if (ammo === 'more') cues.add('ammo');
   // Healing in a disco storm comes a point at a time, so that isn't a pickup.
   else {
     const step = dancing(after, mine) ? 2 : 0;

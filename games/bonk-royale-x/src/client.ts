@@ -3,6 +3,8 @@ import {
 } from '@babylonjs/core';
 import type { AbstractMesh, Material } from '@babylonjs/core';
 import type { ClientGame, Player } from '@lobster/game-sdk';
+import { ammoSpec, gunsCarried, isUsable, levelOf, LoadedGuess, ReloadClock } from './ammo.ts';
+import type { Rounds } from './ammo.ts';
 import { buildArena, canSee, floorAt, groundAt, PAD_RADIUS, rayHit, SHORE } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, pullOut, readView, SCOPE_MUZZLE, shoulderOffset, THIRD_INSIDE, viewPoint } from './camera.ts';
@@ -13,7 +15,8 @@ import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
 import { MALLET_SHOVE_UP, swingAt } from './mallet.ts';
-import { cuesFor, dancing, gravityChange } from './cues.ts';
+import { RELOAD_EARSHOT, RELOAD_SOUNDS, reloadPose } from './reload.ts';
+import { ammoChange, cuesFor, dancing, gravityChange } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
 import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, wheelPick } from './dances.ts';
 import { newGait, stepGait } from './gait.ts';
@@ -46,7 +49,7 @@ import {
 } from './kraken.ts';
 import { along, carry, frontAt, TSUNAMI_DEPTH, TSUNAMI_DRAIN, TSUNAMI_LAND, TSUNAMI_STEADY, TSUNAMI_WARNING, tsunamiStage } from './tsunami.ts';
 import {
-  AIM_STEADY, AIM_WALK, aimDirection, awardsShown, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasGun, hasWeapon, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
+  AIM_STEADY, AIM_WALK, aimDirection, awardsShown, BLAST_RADIUS, CHOICE_NAMES, CHOICES, hasGun, hasWeapon, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS, SPECS,
   spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
 import type { Action, PlayerView, State, WeaponId } from './shared.ts';
@@ -269,8 +272,11 @@ function createActor(player: Player, look: number) {
   let noteAt = 0;
   /** When they last swung their mallet (page time, s). */
   let swungAt = -Infinity;
+  /** How far they are into reloading. */
+  const reload = new ReloadClock();
 
   return {
+    reload,
     root,
     person,
     /** Poses them for this frame. True when they're dancing and it's time to puff out a music note. */
@@ -303,6 +309,7 @@ function createActor(player: Player, look: number) {
       person.pose({
         gait, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, swing: swingAt(clockNow - swungAt),
+        reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
       show(chute, view.gliding);
       show(label, nearby);
@@ -1785,11 +1792,34 @@ export const game: ClientGame<State, Action> = {
     const sprintBar = el('nr-sprint', bars);
     const sprintFill = el('nr-sprint-fill', sprintBar);
 
-    const slotList = el('nr-slots', bottom);
+    // What you're holding: its ammo, over the weapon slots. On a touch screen, tapping it reloads.
+    const holding = el('nr-hold', bottom);
+    const ammoBox = el('nr-ammo', holding, 'button') as HTMLButtonElement;
+    const ammoLoaded = el('nr-ammo-loaded', ammoBox, 'span');
+    const ammoSpare = el('nr-ammo-spare', ammoBox, 'span');
+    const ammoHint = el('nr-ammo-hint', ammoBox, 'span');
+    ammoBox.hidden = true;
+    ammoBox.tabIndex = -1;
+    ammoBox.setAttribute('aria-label', 'Reload');
+    ammoBox.addEventListener('mousedown', (e) => e.preventDefault());
+    ammoBox.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      onPress('reload');
+    });
+    ammoBox.addEventListener('animationend', () => ammoBox.classList.remove('is-more'));
+    // Over the crosshair: how far a reload has got, or that you're nearly out.
+    const loadSign = el('nr-load', wrap);
+    const loadText = el('', loadSign);
+    const loadBar = el('nr-load-bar', loadSign);
+    const loadFill = el('nr-load-fill', loadBar);
+    loadSign.hidden = true;
+
+    const slotList = el('nr-slots', holding);
     const slots = WEAPONS.map((w, i) => {
       const node = el('nr-slot', slotList);
       el('nr-slot-icon', node, 'span').textContent = ICONS[w];
       el('nr-slot-name', node, 'span').textContent = SPECS[w].name;
+      el('nr-slot-ammo', node, 'span');
       el('nr-slot-key', node, 'span').textContent = String(i + 1);
       node.addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -1989,6 +2019,13 @@ export const game: ClientGame<State, Action> = {
     /** The weapon we're holding, which we change before the server hears about it. */
     let weapon = 0;
     let serverWeapon = 0;
+    /** Our own shots since the server's last count, so the ammo on screen keeps up with the trigger. */
+    const guess = new LoadedGuess();
+    /** Until when "Low ammo!" shows over the crosshair, in page time (ms), and whether the gun we're holding was low. */
+    let lowUntil = 0;
+    let wasLow = false;
+    /** When we last said that ammo boxes are no use without a gun, in page time (ms). */
+    let saidNoGun = -Infinity;
     let watching: string | null = null;
     /** Our own ghost, once we're back as one. A ghost just floats: it never watches anyone. */
     let ghostSelf: GhostSelf | null = null;
@@ -2064,7 +2101,7 @@ export const game: ClientGame<State, Action> = {
       }
       if (press === 'gift') return;
       if (press === 'reload') {
-        showToast('No reloading in Bonk Royale X! 😎');
+        tryReload();
         return;
       }
       if (!latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return;
@@ -2084,7 +2121,7 @@ export const game: ClientGame<State, Action> = {
         if (!mine) return;
         for (let step = 1; step < WEAPONS.length; step++) {
           const i = (weapon + (press === 'next' ? step : -step) + WEAPONS.length) % WEAPONS.length;
-          if (hasWeapon(mine.owned, i)) {
+          if (canHold(mine, i)) {
             choose(i);
             break;
           }
@@ -2098,10 +2135,47 @@ export const game: ClientGame<State, Action> = {
       // The server says when the next one's ready; until it does, don't send another.
       giftReadyAt = performance.now() + 1000;
     }
+    /** Whether we could swap to a weapon: we have it, and with limited ammo it isn't empty. */
+    function canHold(mine: PlayerView, i: number): boolean {
+      if (!latest?.limited) return hasWeapon(mine.owned, i);
+      return isUsable(mine.owned, WEAPONS.map((_, w): Rounds => roundsOf(mine, w)), i);
+    }
+    /** What the server last said is in a gun: [loaded, spare]. */
+    function roundsOf(mine: PlayerView, w: number): Rounds {
+      const found = mine.ammo.find((a) => a[0] === w);
+      return found ? [found[1], found[2]] : [0, 0];
+    }
+    /** What's in the gun we're holding right now, counting shots the server hasn't answered yet, or null if it never runs out. */
+    function roundsNow(now: number): Rounds | null {
+      const mine = latest?.players.find((p) => p.id === me);
+      if (!mine || !latest?.limited || !ammoSpec(weapon)) return null;
+      const [loaded, spare] = roundsOf(mine, weapon);
+      return [guess.left(loaded, now, lag + TICK_MS), spare];
+    }
+    /** How far we are into reloading the gun we're holding, 0 to 1, or null. */
+    const reloadNow = (now: number) => (self ? actors.get(me)!.reload.at(weapon, now) : null);
+    /** Asks the server to reload, or says why not. */
+    function tryReload() {
+      if (!self || !latest || (latest.phase !== 'play' && latest.phase !== 'ready')) return;
+      const now = performance.now();
+      const spec = ammoSpec(weapon);
+      const rounds = roundsNow(now);
+      if (!latest.limited) showToast('No reloading with endless ammo! 😎');
+      else if (weapon === MALLET) showToast('Nobody reloads a mallet! 🔨');
+      else if (!spec || !rounds || myDance || reloadNow(now) !== null) return;
+      else if (rounds[0] >= spec.clip) showToast(`The ${SPECS[WEAPONS[weapon]!].name} is full already`);
+      else if (rounds[1] <= 0) showToast('No spare ammo! Look for a red ammo box');
+      else send({ reload: true });
+    }
     function choose(i: number) {
       const mine = latest?.players.find((p) => p.id === me);
       if (!mine || !self || !hasWeapon(mine.owned, i) || i === weapon) return;
+      if (!canHold(mine, i)) {
+        showToast(`The ${SPECS[WEAPONS[i]!].name} is empty! Look for a red ammo box`);
+        return;
+      }
       weapon = i;
+      guess.clear();
       send({ weapon: i });
       sounds.click();
     }
@@ -2389,7 +2463,9 @@ export const game: ClientGame<State, Action> = {
     function fireLocally(now: number, others: Map<string, Spot>, aliens: Map<number, Spot>, gnomes: Map<number, Spot & { mode: number }>) {
       const id = WEAPONS[weapon]!;
       const spec = SPECS[id];
-      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play' && !myDance;
+      const rounds = roundsNow(now);
+      const ready = !rounds || (rounds[0] > 0 && reloadNow(now) === null);
+      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play' && !myDance && ready;
       if (!firing) {
         nextShot = Math.max(nextShot, now);
         return;
@@ -2399,6 +2475,11 @@ export const game: ClientGame<State, Action> = {
       while (nextShot <= now) {
         nextShot += spec.every * 1000;
         if (id === 'flame') continue;
+        // One less in the gun. The last one goes, and then it's the server's turn to reload it.
+        if (rounds) {
+          if (rounds[0]-- <= 0) break;
+          guess.shot(now);
+        }
         sounds.fire(id);
         if (id === 'mallet') {
           // The server says what it bonks.
@@ -2741,6 +2822,12 @@ export const game: ClientGame<State, Action> = {
       for (const [id, actor] of actors) {
         const p = state.players.find((player) => player.id === id);
         const at = id === me ? shown : others.get(id);
+        // Each step of a reload clicks and clunks, quieter for someone else's and only close by.
+        if (p?.alive && at) {
+          const w = id === me && self ? weapon : p.weapon;
+          const level = id === me ? 1 : 0.6 * (1 - Math.hypot(at.x - eye.x, at.z - eye.z) / RELOAD_EARSHOT);
+          for (const step of actor.reload.steps(w, now, RELOAD_SOUNDS[WEAPONS[w]!] ?? [])) sounds.reload(step, level);
+        }
         // Your own body only shows from behind, and not once the camera's backed right up to you.
         if (!p || !p.alive || !at || (id === me && self && (!behind || pulled < THIRD_INSIDE))) {
           actor.hide();
@@ -2972,6 +3059,8 @@ export const game: ClientGame<State, Action> = {
     /** Holding the gun up to aim (L2), and how far up it is, 0 to 1. */
     let aiming = false;
     let raised = 0;
+    /** How far in and up the gun is for a reload, 0 to 1. */
+    let busy = 0;
 
     /** The UFOs, their aliens, and their laser bolts. */
     function drawInvasion(moment: ReturnType<typeof around>, aliens: Map<number, Spot>, dt: number, time: number) {
@@ -3053,7 +3142,7 @@ export const game: ClientGame<State, Action> = {
     }
 
     function moveCamera(state: State, mine: PlayerView, others: Map<string, Spot>, dt: number, now: number) {
-      zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play';
+      zoomedIn = !!self && WEAPONS[weapon] === 'sniper' && controls.zooming && state.phase === 'play' && reloadNow(now) === null;
       // In 3rd person, the sniper's scope still looks out of your own eyes.
       // Dancing, the camera swings round behind you so you can see yourself, and back when you stop.
       behind = (pov === 'third' || (!!self && myDance > 0)) && (!!self || floating()) && !zoomedIn;
@@ -3152,8 +3241,13 @@ export const game: ClientGame<State, Action> = {
       // The mallet comes down in front of you as you swing it.
       const strike = id === 'mallet' ? swingAt((now - swungAt) / 1000) : 0;
       gun.swing?.(strike);
+      // Reloading, the gun comes in to the middle and up, where you can see your other hand at work on it.
+      const progress = reloadNow(now);
+      const act = progress === null ? null : reloadPose(id, progress);
+      gun.load?.(act, (roundsNow(now)?.[0] ?? 1) > 0);
+      busy += ((act ? 1 : 0) - busy) * (1 - Math.exp(-14 * dt));
       // Aiming brings the gun up to the middle of the view, where it hardly bobs.
-      raised += ((aiming && id !== 'mallet' ? 1 : 0) - raised) * (1 - Math.exp(-14 * dt));
+      raised += ((aiming && id !== 'mallet' && !act ? 1 : 0) - raised) * (1 - Math.exp(-14 * dt));
       const sway = 1 - raised * 0.7;
       hand.position.set(
         0.27 - raised * 0.27 + Math.sin(bob) * 0.012 * sway,
@@ -3165,16 +3259,25 @@ export const game: ClientGame<State, Action> = {
         hand.position.x += 0.07 - Math.max(0, strike) * 0.24;
         hand.position.y += strike * 0.19 - 0.07;
       }
+      hand.position.x -= busy * 0.12;
+      hand.position.y += busy * 0.07;
+      if (act) {
+        // The gun in your hands is turned round to point away from you, so its sideways and forward are flipped.
+        hand.position.x -= act.move[0] * 0.72;
+        hand.position.y += act.move[1] * 0.72;
+        hand.position.z -= act.move[2] * 0.72;
+      }
       // Out in a disco storm, your gun dances too.
       groove += ((meDancing ? 1 : 0) - groove) * (1 - Math.exp(-4 * dt));
       const swing = Math.sin((now / 1000) * (DISCO_BPM / 60) * Math.PI);
       hand.position.x += groove * swing * 0.03;
       hand.position.y += groove * Math.abs(swing) * 0.02;
-      hand.rotation.set(recoil * 0.12, 0, groove * swing * 0.15);
+      hand.rotation.set(recoil * 0.12 + (act?.tip ?? 0), 0, groove * swing * 0.15 - (act?.roll ?? 0));
       // The left hand rises with the gun and takes hold of its front, turned round with it.
-      show(offHand, raised > 0.02);
+      show(offHand, raised > 0.02 || !!act);
       const lower = 1 - raised;
       offHand.position.set(-gun.fore.x - lower * 0.15, gun.fore.y - lower * 0.4, -gun.fore.z + lower * 0.2).addInPlace(gun.group.position);
+      if (act) offHand.position.set(-act.hand[0], act.hand[1], -act.hand[2]).addInPlace(gun.group.position);
       // The muzzle, turned round with the gun to point away from you.
       handFlash.position.set(-gun.muzzle.x, gun.muzzle.y, -gun.muzzle.z).addInPlace(gun.group.position);
       handFlash.scaling.setAll(0.8 + Math.random() * 0.8);
@@ -3259,9 +3362,15 @@ export const game: ClientGame<State, Action> = {
       sprintBar.classList.toggle('is-empty', stamina <= 0.005);
 
       slotList.hidden = !alive;
+      const rounds = alive ? roundsNow(now) : null;
+      showAmmo(rounds, now, state.phase === 'play');
       slots.forEach((node, i) => {
         node.classList.toggle('is-owned', hasWeapon(mine.owned, i));
         node.classList.toggle('is-held', i === weapon);
+        const uses = state.limited && hasWeapon(mine.owned, i) && !!ammoSpec(i);
+        const [loaded, spare] = i === weapon && rounds ? rounds : roundsOf(mine, i);
+        setText(node.querySelector<HTMLElement>('.nr-slot-ammo')!, uses ? `${loaded}/${spare}` : '');
+        node.classList.toggle('is-dry', uses && loaded + spare <= 0);
         // The flamethrower is archived: nothing hands it out, so keep its slot out of the way.
         node.style.display = WEAPONS[i] === 'flame' && !hasWeapon(mine.owned, i) ? 'none' : '';
       });
@@ -3271,12 +3380,40 @@ export const game: ClientGame<State, Action> = {
       help.hidden = text === '';
     }
 
+    /** The ammo in the gun you're holding, and the sign over the crosshair while you reload or when you're nearly out. */
+    function showAmmo(rounds: Rounds | null, now: number, playing: boolean) {
+      ammoBox.hidden = !rounds;
+      const progress = rounds && playing ? reloadNow(now) : null;
+      const level = rounds ? levelOf(weapon, rounds) : 'full';
+      cross.classList.toggle('is-busy', progress !== null);
+      if (rounds) {
+        setText(ammoLoaded, String(rounds[0]));
+        setText(ammoSpare, `/ ${rounds[1]}`);
+        for (const name of ['reload', 'low', 'empty'] as const) ammoBox.classList.toggle(`is-${name}`, level === name && progress === null);
+        // How to reload, whenever you could.
+        const could = progress === null && rounds[1] > 0 && rounds[0] < ammoSpec(weapon)!.clip;
+        ammoHint.hidden = !could;
+        setText(ammoHint, controls.pad ? '□ Reload' : touch ? '↻ Reload' : 'R Reload');
+      }
+      // Nearly out says so for a moment, and the number stays red.
+      const low = level === 'low' && playing;
+      if (low && !wasLow) lowUntil = now + 2500;
+      wasLow = low;
+      const warn = progress === null && low && now < lowUntil;
+      loadSign.hidden = progress === null && !warn;
+      loadSign.classList.toggle('is-low', warn);
+      loadBar.hidden = progress === null;
+      setText(loadText, warn ? 'Low ammo!' : 'Reloading…');
+      if (progress !== null) loadFill.style.width = `${(100 * progress).toFixed(1)}%`;
+    }
+
     function helpText(state: State): string {
       if (state.phase === 'ready') {
-        if (controls.pad) return 'Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances.';
-        if (easy) return 'Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, Space jumps, Q and E swap, V switches the view, B dances.';
-        if (touch) return 'Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. 💃 dances. Steer while you float down!';
-        return 'WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, 1–5 or the wheel to swap, V switches the view, X swaps shoulders, B dances.';
+        const reloads = (how: string) => (state.limited ? how : '');
+        if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, △ switches the view, d-pad ↑ dances.`;
+        if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, V switches the view, B dances.`;
+        if (touch) return `Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. ${reloads('Tap your ammo to reload. ')}💃 dances. Steer while you float down!`;
+        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–5 or the wheel to swap, V switches the view, X swaps shoulders, B dances.`;
       }
       if (state.phase === 'play' && ghostSelf) {
         if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';
@@ -3286,7 +3423,7 @@ export const game: ClientGame<State, Action> = {
       }
       if (state.phase !== 'play' || !self) return '';
       if (state.clock <= GAME_SECONDS - 15) return '';
-      return hasGun(state.players.find((p) => p.id === me)?.owned ?? 0) ? 'Grab weapons and gear! Stay inside the zone.'
+      return hasGun(state.players.find((p) => p.id === me)?.owned ?? 0) ? (state.limited ? 'Grab guns, ammo and gear! Stay inside the zone.' : 'Grab weapons and gear! Stay inside the zone.')
         : 'All you have is your mallet. Go and find a gun!';
     }
 
@@ -3409,6 +3546,7 @@ export const game: ClientGame<State, Action> = {
         }
 
         const mine = state.players.find((p) => p.id === me);
+        for (const p of state.players) actors.get(p.id)?.reload.note(p.weapon, p.alive ? p.reload : 0, now);
         if (before) {
           for (const cue of cuesFor(before, state, me)) sounds.play(cue);
           // The controller shakes when you're shot, blown or knocked about, even for no damage.
@@ -3419,6 +3557,16 @@ export const game: ClientGame<State, Action> = {
           for (const [by, pad] of state.bounces) if (by !== me || !self) squashPad(pad);
           // Mallets: everyone else's swings, stars where they land, and you popping up if one got you.
           for (const by of state.swings) if (by !== me) actors.get(by)?.swing();
+          const was = before.players.find((p) => p.id === me);
+          const ammo = was && mine ? ammoChange(was, mine) : null;
+          if (ammo === 'more') ammoBox.classList.add('is-more');
+          if (ammo === 'dry') showToast('Out of ammo! Look for a red ammo box, or another gun');
+          // Stood on an ammo box with only a mallet: say why nothing happens.
+          if (state.limited && mine?.alive && state.phase === 'play' && now - saidNoGun > 8000 && gunsCarried(mine.owned).length === 0
+            && arena?.pickups.some((p, i) => p.kind === 'ammo' && !state.gone.includes(i) && Math.hypot(p.x - mine.x, p.z - mine.z) < 1.7 && Math.abs(p.y - mine.y) < 2)) {
+            saidNoGun = now;
+            showToast('An ammo box! Find a gun first, then come back');
+          }
           for (const [, on, x, y, z] of state.bonks) {
             effects.sparks(x, y, z, 0xffe14d, 5, 5);
             effects.sparks(x, y, z, 0xff5fa2, 3, 4);
@@ -3670,6 +3818,7 @@ export const game: ClientGame<State, Action> = {
             // Picking up a new weapon switches to it.
             serverWeapon = mine.weapon;
             weapon = mine.weapon;
+            guess.clear();
           }
           if (!hasWeapon(mine.owned, weapon)) weapon = 0;
         }

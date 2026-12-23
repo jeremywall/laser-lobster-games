@@ -5,6 +5,8 @@ import type { Moves } from './dances.ts';
 import { bodyPose, legPose, stepping } from './gait.ts';
 import type { Gait } from './gait.ts';
 import { malletTilt } from './mallet.ts';
+import { LOAD_AT, reachArm, reloadPose } from './reload.ts';
+import type { ReloadPose } from './reload.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 /** People, weapons, and pickups, built from simple shapes. They all face +z. */
@@ -68,6 +70,11 @@ export interface GunModel {
   fore: THREE.Vector3;
   /** Only the mallet has this: turns it about the grip, from 0 at rest to 1 bonked down (see swingAt in mallet.ts). */
   swing?: (strike: number) => void;
+  /**
+   * Guns that reload have this. It moves their loose bits for a reload (see reloadPose in reload.ts), or
+   * puts them back with null. `loaded` is whether anything's in it, which shows on the RPG.
+   */
+  load?: (pose: ReloadPose | null, loaded: boolean) => void;
 }
 
 const along: Vec = [Math.PI / 2, 0, 0];
@@ -82,6 +89,7 @@ export function createGun(id: WeaponId): GunModel {
   let muzzle: Vec = [0, 0.06, 0.6];
   let fore: Vec = [0, -0.05, 0.3];
   let swing: GunModel['swing'];
+  let load: GunModel['load'];
   if (id === 'mallet') {
     // A giant squeaky mallet: a wooden handle, and a fat pink rubber head with yellow squeaker ribs
     // round its middle and a cream pad on each end.
@@ -103,13 +111,23 @@ export function createGun(id: WeaponId): GunModel {
     fore = [0, 0.14, 0.04];
   } else if (id === 'smg') {
     part(group, cube, dark, [0, 0.06, 0.1], [0.085, 0.12, 0.42]);
-    part(group, cube, steel, [0, 0.13, 0.1], [0.05, 0.025, 0.38]);
+    // The bolt on top slides back, and the magazine comes out.
+    const bolt = pivot(group, 0, 0, 0);
+    part(bolt, cube, steel, [0, 0.13, 0.1], [0.05, 0.025, 0.38]);
+    part(bolt, cube, orange, [0.04, 0.13, 0.16], [0.05, 0.022, 0.025]);
+    const mag = pivot(group, 0, 0, 0);
     for (let i = 0; i < 6; i++) part(group, cube, dark, [0, 0.145, -0.06 + i * 0.065], [0.055, 0.012, 0.03]);
     part(group, rod, dark, [0, 0.075, 0.38], [0.04, 0.18, 0.04], along);
     part(group, rod, steel, [0, 0.075, 0.5], [0.022, 0.12, 0.022], along);
     part(group, rod, orange, [0, 0.075, 0.565], [0.026, 0.02, 0.026], along);
     part(group, cube, grip, [0, -0.06, 0.0], [0.06, 0.17, 0.075], [0.28, 0, 0]);
-    part(group, cube, dark, [0, -0.1, 0.17], [0.045, 0.2, 0.07], [-0.18, 0, 0]);
+    part(mag, cube, dark, [0, -0.1, 0.17], [0.045, 0.2, 0.07], [-0.18, 0, 0]);
+    part(mag, cube, orange, [0, -0.2, 0.188], [0.05, 0.02, 0.078], [-0.18, 0, 0]);
+    load = (pose) => {
+      bolt.position.z = -0.1 * (pose?.slide ?? 0);
+      mag.visible = !pose || !!pose.load;
+      mag.position.set(...(pose?.load ?? [0, 0, 0]));
+    };
     part(group, cube, orange, [0, -0.06, 0.32], [0.05, 0.12, 0.05], [0.15, 0, 0]);
     part(group, cube, steel, [0, 0.17, 0.27], [0.012, 0.05, 0.02]);
     part(group, cube, steel, [0, 0.165, -0.05], [0.04, 0.04, 0.02]);
@@ -121,12 +139,23 @@ export function createGun(id: WeaponId): GunModel {
     const wood = paint(0x9a5d33, 0.55);
     part(group, rod, steel, [0, 0.09, 0.4], [0.034, 0.72, 0.034], along);
     part(group, rod, dark, [0, 0.03, 0.34], [0.03, 0.56, 0.03], along);
-    part(group, cube, wood, [0, 0.03, 0.32], [0.085, 0.085, 0.22]);
-    for (let i = 0; i < 5; i++) part(group, cube, paint(0x6e3f20, 0.6), [0, 0.03, 0.23 + i * 0.045], [0.09, 0.09, 0.012]);
+    // The pump slides back, and fat red shells go in underneath.
+    const pump = pivot(group, 0, 0, 0);
+    part(pump, cube, wood, [0, 0.03, 0.32], [0.085, 0.085, 0.22]);
+    for (let i = 0; i < 5; i++) part(pump, cube, paint(0x6e3f20, 0.6), [0, 0.03, 0.23 + i * 0.045], [0.09, 0.09, 0.012]);
     part(group, cube, dark, [0, 0.05, 0.03], [0.09, 0.13, 0.22]);
     part(group, ball, orange, [0, 0.13, 0.75], [0.012, 0.012, 0.012]);
     part(group, cube, grip, [0, -0.05, -0.04], [0.05, 0.1, 0.05], [0.4, 0, 0]);
     part(group, cube, wood, [0, -0.02, -0.24], [0.075, 0.14, 0.34], [0.14, 0, 0]);
+    const shell = pivot(group, ...LOAD_AT.shotgun);
+    part(shell, rod, paint(0xe0453a, 0.45), [0, 0, 0.02], [0.03, 0.09, 0.03], along);
+    part(shell, rod, paint(0xffc53d, 0.25, 0.7), [0, 0, -0.035], [0.032, 0.03, 0.032], along);
+    load = (pose) => {
+      pump.position.z = -0.12 * (pose?.slide ?? 0);
+      const at = pose?.load;
+      shell.visible = !!at;
+      if (at) shell.position.set(LOAD_AT.shotgun[0] + at[0], LOAD_AT.shotgun[1] + at[1], LOAD_AT.shotgun[2] + at[2]);
+    };
     part(group, cube, grip, [0, -0.05, -0.42], [0.078, 0.17, 0.03], [0.14, 0, 0]);
     muzzle = [0, 0.09, 0.76];
     fore = [0, -0.03, 0.32];
@@ -140,8 +169,20 @@ export function createGun(id: WeaponId): GunModel {
     part(group, rod, dark, [0, 0.17, -0.06], [0.045, 0.05, 0.045], along);
     part(group, rod, paint(0x6fd3ff, 0.05, 0.3, 0.6), [0, 0.17, 0.3], [0.04, 0.005, 0.04], along);
     for (const z of [0.02, 0.18]) part(group, cube, steel, [0, 0.12, z], [0.03, 0.06, 0.03]);
-    part(group, rod, steel, [0.06, 0.08, -0.02], [0.012, 0.08, 0.012], [0, 0, Math.PI / 2]);
-    part(group, ball, steel, [0.1, 0.08, -0.02], [0.02, 0.02, 0.02]);
+    // The bolt's handle turns up and pulls back, and big brass rounds go in beside it.
+    const bolt = pivot(group, 0, 0.08, -0.02);
+    part(bolt, rod, steel, [0.06, 0, 0], [0.012, 0.08, 0.012], [0, 0, Math.PI / 2]);
+    part(bolt, ball, steel, [0.1, 0, 0], [0.02, 0.02, 0.02]);
+    const bullet = pivot(group, ...LOAD_AT.sniper);
+    part(bullet, rod, paint(0xffc53d, 0.25, 0.7), [0, 0, 0], [0.018, 0.1, 0.018], along);
+    part(bullet, cone, paint(0xb8703a, 0.35, 0.5), [0, 0, 0.075], [0.018, 0.05, 0.018], along);
+    load = (pose) => {
+      bolt.position.z = -0.02 - 0.12 * (pose?.slide ?? 0);
+      bolt.rotation.z = 0.9 * (pose?.lift ?? 0);
+      const at = pose?.load;
+      bullet.visible = !!at;
+      if (at) bullet.position.set(LOAD_AT.sniper[0] + at[0], LOAD_AT.sniper[1] + at[1], LOAD_AT.sniper[2] + at[2]);
+    };
     for (const side of [-1, 1]) part(group, rod, dark, [side * 0.03, -0.01, 0.55], [0.01, 0.22, 0.01], [Math.PI / 2 - 0.15, 0, 0]);
     part(group, cube, grip, [0, -0.06, -0.02], [0.05, 0.14, 0.06], [0.3, 0, 0]);
     part(group, cube, body, [0, 0, -0.32], [0.07, 0.16, 0.32]);
@@ -153,8 +194,15 @@ export function createGun(id: WeaponId): GunModel {
     part(group, rod, tube, [0, 0.12, 0.1], [0.075, 1.05, 0.075], along);
     for (const z of [-0.3, 0.1, 0.5]) part(group, rod, dark, [0, 0.12, z], [0.082, 0.04, 0.082], along);
     part(group, cone, tube, [0, 0.12, -0.49], [0.11, 0.14, 0.11], [-Math.PI / 2, 0, 0]);
-    part(group, rod, paint(0xd94a3a, 0.45), [0, 0.12, 0.7], [0.05, 0.12, 0.05], along);
-    part(group, cone, paint(0xd94a3a, 0.45), [0, 0.12, 0.86], [0.1, 0.22, 0.1], along);
+    // The rocket's nose sticks out of the front, until it's fired.
+    const rocket = pivot(group, 0, 0, 0);
+    part(rocket, rod, paint(0xd94a3a, 0.45), [0, 0.12, 0.7], [0.05, 0.12, 0.05], along);
+    part(rocket, rod, dark, [0, 0.12, 0.54], [0.04, 0.2, 0.04], along);
+    part(rocket, cone, paint(0xd94a3a, 0.45), [0, 0.12, 0.86], [0.1, 0.22, 0.1], along);
+    load = (pose, loaded) => {
+      rocket.visible = pose ? !!pose.load : loaded;
+      rocket.position.set(...(pose?.load ?? [0, 0, 0]));
+    };
     part(group, cube, grip, [0, -0.04, 0.02], [0.05, 0.17, 0.06], [0.2, 0, 0]);
     part(group, cube, grip, [0, -0.03, 0.32], [0.05, 0.14, 0.06]);
     part(group, cube, dark, [0.09, 0.2, 0.18], [0.04, 0.09, 0.12]);
@@ -177,7 +225,8 @@ export function createGun(id: WeaponId): GunModel {
     fore = [0, -0.06, 0.38];
   }
   swing?.(0);
-  return { group, muzzle: new THREE.Vector3(...muzzle), fore: new THREE.Vector3(...fore), swing };
+  load?.(null, true);
+  return { group, muzzle: new THREE.Vector3(...muzzle), fore: new THREE.Vector3(...fore), swing, load };
 }
 
 // --- People ---
@@ -192,11 +241,13 @@ export interface PersonModel {
    * 1: how much they're sprinting, for a bigger arm swing and a lean forward. `gait` is how
    * they're walking (see gait.ts): the steps, and the bob and sway of the body. `slide` is 0 to 1:
    * how far into a slide's pose they are (see slide.ts), low and leaning back with one leg out in front.
-   * `swing` is how far into its strike their mallet is (see swingAt in mallet.ts).
+   * `swing` is how far into its strike their mallet is (see swingAt in mallet.ts). `reload` is how
+   * far they are into reloading their gun, 0 to 1, or null when they aren't, and `loaded` is whether
+   * there's anything in it.
    */
   pose(p: {
     gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
-    sprint?: number; slide?: number; swing?: number;
+    sprint?: number; slide?: number; swing?: number; reload?: number | null; loaded?: boolean;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: THREE.Vector3): THREE.Vector3;
@@ -297,6 +348,18 @@ function hat(head: THREE.Object3D, kind: number, team: THREE.Material): (dt: num
 const DANCE_SHOULDER: Vec = [0.24, 1.36, 0];
 const DANCE_ARM_REST = 0.3;
 
+/** Where a person holds their gun and their hands, and the shoulder of the arm that does the reloading, in the space their arms aim in. */
+const GUN_HELD: Vec = [0.04, -0.1, 0.32];
+const HANDS: Vec = [0.03, -0.14, 0.36];
+const FREE_SHOULDER: Vec = [0.24, -0.04, 0.04];
+
+/** Where the free hand is in a reload, turned and moved with the gun into the space a person's arms aim in. */
+function toArms({ tip, roll, move, hand: [x, y, z] }: ReloadPose): Vec {
+  const [rx, ry] = [x * Math.cos(roll) - y * Math.sin(roll), x * Math.sin(roll) + y * Math.cos(roll)];
+  const [ty, tz] = [ry * Math.cos(tip) + z * Math.sin(tip), z * Math.cos(tip) - ry * Math.sin(tip)];
+  return [GUN_HELD[0] + move[0] + rx, GUN_HELD[1] + move[1] + ty, GUN_HELD[2] + move[2] + tz];
+}
+
 /** A player, in their own color. \`look\` picks their skin, trousers and hat. */
 export function createPerson(color: string, look: number): PersonModel {
   const group = new THREE.Group();
@@ -346,17 +409,17 @@ export function createPerson(color: string, look: number): PersonModel {
 
   // The arms and weapon turn together to aim up and down.
   const aim = pivot(group, 0, 1.38, 0);
-  for (const [side, at, turn] of [
+  const arms = ([
     [1, [0.2, -0.1, 0.12], [-1.25, 0, 0.35]],
     [-1, [-0.12, -0.08, 0.2], [-1.4, 0, -0.6]],
-  ] as const) {
+  ] as const).map(([side, at, turn]) => {
     part(aim, capsule, team, [side * 0.22, -0.02, 0.02], [0.085, 0.085, 0.085]);
-    part(aim, capsule, shirt, at as Vec, [0.06, 0.26, 0.06], turn as Vec);
-  }
-  const hands = pivot(aim, 0.03, -0.14, 0.36);
+    return part(aim, capsule, shirt, at as Vec, [0.06, 0.26, 0.06], turn as Vec);
+  });
+  const hands = pivot(aim, ...HANDS);
   const glove = paint(0x2b2520, 0.8);
   part(hands, ball, glove, [0.04, -0.02, -0.06], [0.052, 0.052, 0.052]);
-  part(hands, ball, glove, [-0.02, 0, 0.12], [0.052, 0.052, 0.052]);
+  const free = part(hands, ball, glove, [-0.02, 0, 0.12], [0.052, 0.052, 0.052]);
   // A second pair of arms for dance emotes, shown instead of the gun-holding ones: each turns at its
   // own shoulder and bends at the elbow (see Moves in dances.ts), from hanging relaxed at the side.
   const danceArms = [-1, 1].map((side) => {
@@ -371,12 +434,13 @@ export function createPerson(color: string, look: number): PersonModel {
   });
   const guns = new Map<WeaponId, GunModel>();
   let held: GunModel | null = null;
+  let wasReloading = false;
   let last = performance.now();
 
   return {
     group,
     aim,
-    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0 }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, reload = null, loaded = true }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -468,7 +532,7 @@ export function createPerson(color: string, look: number): PersonModel {
       let gun = guns.get(weapon);
       if (!gun) {
         gun = createGun(weapon);
-        gun.group.position.set(0.04, -0.1, 0.32);
+        gun.group.position.set(...GUN_HELD);
         guns.set(weapon, gun);
         aim.add(gun.group);
       }
@@ -477,6 +541,29 @@ export function createPerson(color: string, look: number): PersonModel {
         held = gun;
       }
       gun.swing?.(strike);
+      // Reloading: the gun comes round to be worked on, and the free hand does the work, with its arm reaching after it.
+      const act = reload === null || emote ? null : reloadPose(weapon, reload);
+      gun.load?.(act, loaded);
+      const [mx, my, mz] = act?.move ?? [0, 0, 0];
+      gun.group.position.set(GUN_HELD[0] + mx, GUN_HELD[1] + my, GUN_HELD[2] + mz);
+      gun.group.rotation.set(-(act?.tip ?? 0), 0, act?.roll ?? 0);
+      const freeArm = arms[0]!;
+      if (act) {
+        const at = toArms(act);
+        free.position.set(at[0] - HANDS[0], at[1] - HANDS[1], at[2] - HANDS[2]);
+        const reach = reachArm(FREE_SHOULDER, at);
+        freeArm.rotation.order = 'YXZ';
+        freeArm.position.set(...reach.middle);
+        freeArm.rotation.set(reach.tip, reach.turn, 0);
+        freeArm.scale.y = reach.length / 3 + 0.02;
+      } else if (wasReloading) {
+        free.position.set(-0.02, 0, 0.12);
+        freeArm.rotation.order = 'XYZ';
+        freeArm.position.set(0.2, -0.1, 0.12);
+        freeArm.rotation.set(-1.25, 0, 0.35);
+        freeArm.scale.y = 0.26;
+      }
+      wasReloading = !!act;
       gun.group.visible = !emote;
     },
     muzzle(target) {

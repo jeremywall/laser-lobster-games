@@ -4,12 +4,15 @@ import { COO_GAP, COO_JITTER, cooAt, GROWL_JITTER, growlAt, SNARL_GAP, SNARL_REA
 import type { Cue } from './cues.ts';
 import { DISCO_BPM } from './disco.ts';
 import { CANNON_FLIGHT } from './pirates.ts';
+import type { ReloadSound } from './reload.ts';
 import type { WeaponId } from './shared.ts';
 
 export interface Sounds {
   play(cue: Cue): void;
   /** Your own shot (or the whoosh of your mallet), played the moment you fire. */
   fire(weapon: WeaponId): void;
+  /** One step of a reload (see RELOAD_SOUNDS in reload.ts), at this share of full volume: 1 for yours. */
+  reload(step: ReloadSound, level: number): void;
   /** How loud the flamethrower roar is, from 0 (silent) to 1 (yours). Call it every frame. */
   flame(level: number): void;
   /**
@@ -378,6 +381,19 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ wave: 'triangle', from: 1500, to: 620, at: 0.11, lasts: 0.17, volume: 0.2 });
     },
     whoosh: () => whoosh(0.12),
+    /** An ammo box, or a second gun's ammo: a jingly handful of shells. */
+    ammo() {
+      for (const [i, from] of [1900, 2500, 2150, 2900].entries()) tone({ wave: 'triangle', from, to: from * 0.9, at: i * 0.055, lasts: 0.09, volume: 0.13 });
+      noise(3200, 1400, 0.22, 0.1);
+      tone({ from: 330, to: 495, at: 0.05, lasts: 0.14, volume: 0.16 });
+    },
+    /** A gun has nothing left at all: a dry click, and a droopy "aw". */
+    dry() {
+      noise(3000, 1500, 0.03, 0.35);
+      tone({ wave: 'square', from: 900, to: 500, lasts: 0.03, volume: 0.12 });
+      tone({ wave: 'triangle', from: 392, to: 370, at: 0.1, lasts: 0.14, volume: 0.17 });
+      tone({ wave: 'triangle', from: 330, to: 262, at: 0.25, lasts: 0.26, volume: 0.17 });
+    },
     hit: () => tone({ wave: 'square', from: 1400, lasts: 0.05, volume: 0.09 }),
     hurt() {
       tone({ from: 220, to: 90, lasts: 0.16, volume: 0.4 });
@@ -712,7 +728,69 @@ export function createSounds(audio: GameAudio): Sounds {
     flame() {},
   };
 
+  /** A hard little knock of metal or plastic. */
+  function clack(from: number, level: number, volume: number) {
+    noise(from * 2.2, from, 0.035, volume * level);
+    tone({ wave: 'square', from, to: from * 0.55, lasts: 0.04, volume: volume * 0.35 * level });
+  }
+  /** Every step of every gun's reload. Each gun's own mix of these is in RELOAD_SOUNDS. */
+  const steps: Record<ReloadSound, (level: number) => void> = {
+    out(level) {
+      clack(1300, level, 0.3);
+      noise(900, 300, 0.16, 0.12 * level);
+    },
+    in(level) {
+      clack(700, level, 0.5);
+      tone({ from: 210, to: 110, lasts: 0.08, volume: 0.3 * level });
+    },
+    rack(level) {
+      clack(1700, level, 0.35);
+      noise(2600, 1200, 0.09, 0.14 * level);
+    },
+    /** A fat shell popped in: thock, with a hollow little pop. */
+    shell(level) {
+      clack(520, level, 0.32);
+      tone({ from: 300 + Math.random() * 60, to: 620, lasts: 0.07, volume: 0.26 * level });
+    },
+    /** Half a pump, back or forward: it's heard twice. */
+    pump(level) {
+      noise(1500, 500, 0.1, 0.42 * level);
+      tone({ wave: 'square', from: 230, to: 110, lasts: 0.06, volume: 0.17 * level });
+    },
+    open(level) {
+      clack(1000, level, 0.32);
+      noise(1200, 2400, 0.13, 0.16 * level);
+    },
+    round(level) {
+      const from = 1700 + Math.random() * 300;
+      tone({ wave: 'triangle', from, to: from * 1.15, lasts: 0.08, volume: 0.16 * level });
+      clack(900, level, 0.14);
+    },
+    close(level) {
+      noise(2400, 1000, 0.1, 0.16 * level);
+      clack(620, level, 0.5);
+    },
+    /** The next rocket hauled up: a soft grunt of a low note. */
+    heave(level) {
+      tone({ wave: 'triangle', from: 120, to: 190, lasts: 0.24, volume: 0.24 * level });
+      noise(500, 900, 0.25, 0.08 * level);
+    },
+    scrape(level) {
+      noise(600, 1700, 0.42, 0.16 * level);
+      tone({ from: 150, to: 330, lasts: 0.42, volume: 0.1 * level });
+    },
+    /** A good slap on its nose, and the tube rings like a pan. */
+    thump(level) {
+      tone({ from: 150, to: 60, lasts: 0.16, volume: 0.5 * level });
+      noise(800, 250, 0.06, 0.3 * level);
+      tone({ wave: 'triangle', from: 640, to: 610, at: 0.02, lasts: 0.35, volume: 0.13 * level });
+    },
+  };
+
   return {
+    reload(step, level) {
+      if (isReady() && level > 0) steps[step](level);
+    },
     play(cue) {
       if (isReady()) sounds[cue]();
     },
