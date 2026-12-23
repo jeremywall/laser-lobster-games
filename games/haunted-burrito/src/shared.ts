@@ -32,6 +32,12 @@ export const isFood = (value: unknown): value is Food => FOODS.includes(value as
 /** What's being eaten. It's a different one each round, in this order. */
 export const MEALS = ['burrito', 'taco', 'sub'] as const;
 export type Meal = (typeof MEALS)[number];
+/** What's different about each one, for the picker. */
+export const MEAL_WORDS: Record<Meal, string> = {
+  burrito: 'It’s bitten from one end, and then the other',
+  taco: 'There’s no ceiling to hold, and it rocks before it tips',
+  sub: 'Long and low, with two quick bites at a time',
+};
 export const mealFor = (round: number): Meal => MEALS[(round - 1) % MEALS.length]!;
 
 export const FILLINGS = ['corn', 'onion', 'olive'] as const;

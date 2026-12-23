@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cuesFor, winners } from '../src/cues.ts';
 import { TRICKS } from '../src/shared.ts';
-import type { State } from '../src/shared.ts';
+import type { Drop, State } from '../src/shared.ts';
 import { calm, eatNow, started } from './help.ts';
 
 /** Two updates, the second with these changes for some players and the rest of the state. */
@@ -24,6 +24,27 @@ test('the bites creak, chomp and turn', () => {
   assert.deepEqual(cuesFor(...between({}, { turning: 0 }), 'a'), ['turn']);
 });
 
+test('each food has its own bite, and every third one’s followed by a happy hum', () => {
+  for (const [meal, sound] of [['burrito', 'chomp'], ['taco', 'crunch'], ['sub', 'munch']] as const) {
+    assert.deepEqual(cuesFor(...between({}, { meal, bites: 1 }), 'a'), [sound]);
+    assert.deepEqual(cuesFor(...between({}, { meal, bites: 3 }), 'a'), [sound, 'yum']);
+  }
+});
+
+test('dropping it goes whoa, whistles, splats, counts down and is picked up', () => {
+  const [before, after] = between();
+  const at = (stage: Drop['stage'], left: number): State => ({ ...after, drop: { stage, left } });
+  assert.deepEqual(cuesFor(before, at('fumble', 1), 'a'), ['fumble']);
+  assert.deepEqual(cuesFor(at('fumble', 0.05), at('fall', 0.5), 'a'), ['fall']);
+  assert.deepEqual(cuesFor(at('fall', 0.05), at('floor', 5), 'a'), ['splat']);
+  assert.deepEqual(cuesFor(at('floor', 4.05), at('floor', 4), 'a'), ['count']);
+  assert.deepEqual(cuesFor(at('floor', 4), at('floor', 3.95), 'a'), []);
+  assert.deepEqual(cuesFor(at('floor', 0), at('pickup', 0.7), 'a'), ['pickup']);
+  assert.deepEqual(cuesFor(...between({ a: { mode: 'floor' } }), 'a'), ['out']);
+  const [inside, spilled] = between({ b: { mode: 'floor' } });
+  assert.deepEqual(cuesFor(spilled, inside, 'a'), ['pull']);
+});
+
 test('being eaten pops, and nudges giggle', () => {
   assert.deepEqual(cuesFor(...between({ b: { mode: 'ghost' } }), 'a'), ['pop']);
   assert.deepEqual(cuesFor(...between({ a: { mode: 'ghost' } }), 'a'), ['popMe']);
@@ -43,8 +64,8 @@ test('each trick and a ghost’s chill has its own noise, and so does a decoy th
   assert.deepEqual(cuesFor(before, after, 'a'), []);
 });
 
-test('hot sauce drips and then pours, and the hands rub together and then squash', () => {
-  for (const [kind, warning, going] of [['sauce', 'drip', 'pour'], ['squeeze', 'rub', 'squash']] as const) {
+test('hot sauce drips and then pours, the hands rub together and then squash, and it’s jiggled and then tumbles', () => {
+  for (const [kind, warning, going] of [['sauce', 'drip', 'pour'], ['squeeze', 'rub', 'squash'], ['flip', 'jiggle', 'tumble']] as const) {
     const trouble = { kind, side: -1, x: 0, left: 1, force: 0, sway: 0 } as const;
     const [before, after] = between({}, { trouble });
     assert.deepEqual(cuesFor(before, after, 'a'), [warning]);

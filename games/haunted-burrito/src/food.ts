@@ -13,6 +13,9 @@ export interface Look {
   face: Side;
   /** Something's about to happen to them. */
   worried: boolean;
+  /** Holding on for all they're worth, or tumbling about. */
+  straining?: boolean;
+  dizzy?: boolean;
   /** Seconds, for blinking and waving. */
   time: number;
   /** How far through a step they are, in radians, and how far their feet move. */
@@ -194,6 +197,18 @@ function drawBody(g: G, food: Food) {
   g.restore();
 }
 
+/** The leafy star on top of a tomato. */
+function leaves(g: G) {
+  filled(g, '#3f9a3c', () => {
+    g.moveTo(-1.5, -1.75);
+    for (const [cx, cy, x, y] of [[-0.6, -2.3, -0.35, -2.2], [-0.4, -2.9, 0.1, -3.1], [0.3, -2.6, 0.35, -2.2], [0.9, -2.3, 1.5, -1.75], [0.8, -1.75, 0.5, -1.85], [0.2, -1.5, 0, -1.3], [-0.2, -1.5, -0.5, -1.85], [-0.8, -1.75, -1.5, -1.75]] as const) g.quadraticCurveTo(cx, cy, x, y);
+  }, 0.16);
+}
+/** A jalapeño's stalk. */
+function stalk(g: G) {
+  stroke(g, '#1d6b34', 0.6, () => { g.moveTo(0, -2.2); g.quadraticCurveTo(0.1, -2.9, 0.7, -3); });
+}
+
 function outline(g: G, food: Food, color: string) {
   g.beginPath();
   OUTLINES[food](g);
@@ -210,11 +225,85 @@ function outline(g: G, food: Food, color: string) {
 /** Where each one's eyes go. */
 const EYES: Record<Food, number> = { bean: -0.75, cheese: 0.15, avocado: -0.75, jalapeno: -0.6, tomato: -0.35, rice: -0.8, lettuce: -0.4, raisin: -0.4 };
 
+const stroke = (g: G, color: string, width: number, path: () => void) => {
+  g.beginPath();
+  path();
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.stroke();
+};
+const filled = (g: G, color: string, path: () => void, edge = 0.14) => {
+  g.beginPath();
+  path();
+  g.closePath();
+  g.fillStyle = color;
+  g.fill();
+  if (edge === 0) return;
+  g.strokeStyle = INK;
+  g.lineWidth = edge;
+  g.stroke();
+};
+
+/** What makes each one's face its own. It's drawn round the eyes, which are `y` down, and it's what a ghost keeps. */
+const FEATURES: Record<Food, (g: G, y: number, look: Look) => void> = {
+  // Two big goofy front teeth.
+  bean(g, y, look) {
+    if (look.worried || look.straining) return;
+    for (const side of [-1, 1]) filled(g, '#ffffff', () => g.roundRect(side * 0.2 - 0.19, y + 1.32, 0.38, 0.5, 0.08), 0.11);
+  },
+  // One eyebrow that thinks it's better than you.
+  cheese(g, y) {
+    stroke(g, '#a8690c', 0.3, () => { g.moveTo(-1.25, y - 0.95); g.quadraticCurveTo(-0.7, y - 1.05, -0.25, y - 0.8); });
+    stroke(g, '#a8690c', 0.3, () => { g.moveTo(0.25, y - 1.2); g.quadraticCurveTo(0.75, y - 1.75, 1.3, y - 1.15); });
+  },
+  // Half asleep, whatever happens.
+  avocado(g, y, look) {
+    if (look.worried || look.dizzy) return;
+    for (const side of [-1, 1]) {
+      filled(g, '#8fbf4a', () => { g.moveTo(side * 0.68 - 0.68, y - 0.08); g.bezierCurveTo(side * 0.68 - 0.68, y - 1.02, side * 0.68 + 0.68, y - 1.02, side * 0.68 + 0.68, y - 0.08); });
+    }
+  },
+  // A very serious mustache.
+  jalapeno(g, y) {
+    for (const side of [-1, 1]) {
+      stroke(g, INK, 0.36, () => { g.moveTo(side * 0.2, y - 0.62); g.lineTo(side * 1.2, y - 1.12); });
+      filled(g, INK, () => { g.moveTo(0, y + 0.72); g.quadraticCurveTo(side * 0.75, y + 0.5, side * 1.2, y + 1.02); g.quadraticCurveTo(side * 1.5, y + 0.95, side * 1.6, y + 0.5); g.quadraticCurveTo(side * 1.75, y + 1.5, side * 0.95, y + 1.32); g.quadraticCurveTo(side * 0.4, y + 1.25, 0, y + 0.95); }, 0);
+    }
+  },
+  // Rosy cheeks, and lashes to flutter.
+  tomato(g, y) {
+    for (const side of [-1, 1]) {
+      dot(g, side * 1.45, y + 0.85, 0.42, 0.28);
+      g.fillStyle = '#ffb3a6d0';
+      g.fill();
+      for (const [x, up] of [[0.95, 0.72], [1.25, 0.42]] as const) stroke(g, INK, 0.16, () => { g.moveTo(side * x, y - up); g.lineTo(side * (x + 0.35), y - up - 0.35); });
+    }
+  },
+  // Round glasses, for such a small grain.
+  rice(g, y) {
+    for (const side of [-1, 1]) stroke(g, '#c0392b', 0.19, () => g.arc(side * 0.7, y, 0.86, 0, Math.PI * 2));
+    stroke(g, '#c0392b', 0.19, () => { g.moveTo(-0.12, y - 0.25); g.quadraticCurveTo(0, y - 0.42, 0.12, y - 0.25); });
+  },
+  // Always has its tongue out.
+  lettuce(g, y, look) {
+    if (look.worried || look.straining) return;
+    filled(g, '#ff7d9b', () => { g.moveTo(0.02, y + 1.3); g.lineTo(0.62, y + 1.22); g.bezierCurveTo(0.95, y + 2.2, 0.1, y + 2.3, 0.02, y + 1.3); });
+    for (const side of [-1, 1]) stroke(g, '#3f7a22', 0.2, () => { g.moveTo(side * 0.35, y - 1); g.quadraticCurveTo(side * 0.75, y - 1.4, side * 1.15, y - 1.05); });
+  },
+  // About a hundred years old: bushy eyebrows and a beard.
+  raisin(g, y) {
+    for (const side of [-1, 1]) {
+      filled(g, '#f4eefa', () => { g.moveTo(side * 0.12, y - 0.6); g.quadraticCurveTo(side * 0.7, y - 1.5, side * 1.6, y - 0.85); g.quadraticCurveTo(side * 1, y - 0.8, side * 0.12, y - 0.6); });
+    }
+    filled(g, '#f4eefa', () => { g.moveTo(-0.8, y + 1.7); g.quadraticCurveTo(-0.7, y + 2.5, -0.3, y + 2.35); g.quadraticCurveTo(0, y + 3.05, 0.3, y + 2.35); g.quadraticCurveTo(0.7, y + 2.5, 0.8, y + 1.7); g.quadraticCurveTo(0, y + 2.05, -0.8, y + 1.7); });
+  },
+};
+
 function drawFace(g: G, look: Look) {
   const y = EYES[look.food];
   const lean = look.face * 0.35;
   // A blink every few seconds, each at their own time.
-  const blink = (look.time + look.color.length + look.color.charCodeAt(2) * 0.37) % 3.7 < 0.12;
+  const blink = !look.dizzy && (look.time + look.color.length + look.color.charCodeAt(2) * 0.37) % 3.7 < 0.12;
   const big = look.worried ? 1.18 : 1;
   for (const side of [-1, 1]) {
     const x = lean + side * 0.68;
@@ -225,23 +314,34 @@ function drawFace(g: G, look: Look) {
     g.lineWidth = 0.16;
     g.stroke();
     if (blink) continue;
-    dot(g, x + look.face * 0.2, y + 0.08, look.worried ? 0.22 : 0.32);
-    g.fillStyle = INK;
-    g.fill();
+    if (look.dizzy) {
+      // Round and round.
+      stroke(g, INK, 0.15, () => { for (let i = 0; i <= 18; i++) g.lineTo(x + Math.cos(i * 0.7 + look.time * 9 * side) * i * 0.027, y + Math.sin(i * 0.7 + look.time * 9 * side) * i * 0.03); });
+      continue;
+    }
+    // Squeezed up with the effort.
+    if (look.straining && !look.worried) stroke(g, INK, 0.22, () => { g.moveTo(x - side * 0.38, y); g.lineTo(x + side * 0.3, y - 0.3); g.moveTo(x - side * 0.38, y); g.lineTo(x + side * 0.3, y + 0.3); });
+    else {
+      dot(g, x + look.face * 0.2, y + 0.08, look.worried ? 0.22 : 0.32);
+      g.fillStyle = INK;
+      g.fill();
+    }
   }
   const mouth = y + 1.2;
-  if (look.worried) {
+  if (look.dizzy) stroke(g, INK, 0.2, () => { for (let i = 0; i <= 8; i++) g.lineTo(lean - 0.6 + i * 0.15, mouth + 0.15 + Math.sin(i * 1.6 + look.time * 14) * 0.14); });
+  else if (look.worried) {
     dot(g, lean, mouth + 0.15, 0.34, 0.42 + Math.sin(look.time * 22) * 0.06);
     g.fillStyle = '#6b1f3c';
     g.fill();
-  } else {
-    g.beginPath();
-    g.arc(lean, mouth - 0.3, 0.48, 0.25, Math.PI - 0.25);
-    g.strokeStyle = INK;
-    g.lineWidth = 0.24;
-    g.lineCap = 'round';
-    g.stroke();
-  }
+  } else if (look.straining) {
+    // Gritted teeth.
+    filled(g, '#ffffff', () => g.roundRect(lean - 0.55, mouth - 0.12, 1.1, 0.46, 0.16), 0.15);
+    stroke(g, INK, 0.09, () => { for (const x of [-0.2, 0.15]) { g.moveTo(lean + x, mouth - 0.1); g.lineTo(lean + x, mouth + 0.32); } g.moveTo(lean - 0.5, mouth + 0.11); g.lineTo(lean + 0.5, mouth + 0.11); });
+  } else stroke(g, INK, 0.24, () => g.arc(lean, mouth - 0.3, 0.48, 0.25, Math.PI - 0.25));
+  g.save();
+  g.translate(lean, 0);
+  FEATURES[look.food](g, y, look);
+  g.restore();
 }
 
 export function drawFood(g: G, look: Look): void {
@@ -264,24 +364,11 @@ export function drawFood(g: G, look: Look): void {
   if (look.food === 'cheese' || look.food === 'jalapeno') g.scale(-look.face, 1);
   outline(g, look.food, look.color);
   if (look.food === 'jalapeno') {
-    g.strokeStyle = '#1d6b34';
-    g.lineWidth = 0.6;
-    g.beginPath();
-    g.moveTo(0, -2.2);
-    g.quadraticCurveTo(0.1, -2.9, 0.7, -3);
-    g.stroke();
+    stalk(g);
   }
   drawBody(g, look.food);
   if (look.food === 'tomato') {
-    // A leafy star on top.
-    g.fillStyle = '#3f9a3c';
-    g.strokeStyle = INK;
-    g.lineWidth = 0.16;
-    g.beginPath();
-    g.moveTo(-1.5, -1.75);
-    for (const [cx, cy, x, y] of [[-0.6, -2.3, -0.35, -2.2], [-0.4, -2.9, 0.1, -3.1], [0.3, -2.6, 0.35, -2.2], [0.9, -2.3, 1.5, -1.75], [0.8, -1.75, 0.5, -1.85], [0.2, -1.5, 0, -1.3], [-0.2, -1.5, -0.5, -1.85], [-0.8, -1.75, -1.5, -1.75]] as const) g.quadraticCurveTo(cx, cy, x, y);
-    g.fill();
-    g.stroke();
+    leaves(g);
   }
   g.restore();
   drawFace(g, look);
@@ -311,7 +398,34 @@ function drawFrost(g: G, time: number) {
   g.restore();
 }
 
-/** A little sheet ghost in the ingredient's color. */
+/** What's left of each ingredient on its ghost's sheet, before the face goes on. */
+const HAUNTED: Record<Food, (g: G) => void> = {
+  bean: (g) => { for (const [x, y] of [[-1.35, 0.6], [1.3, 1], [0.4, 1.4], [1.1, -1.7]] as const) { dot(g, x, y, 0.24); g.fill(); } },
+  cheese: (g) => { for (const [x, y, size] of [[-1.3, 0.9, 0.42], [1.25, 0.6, 0.5], [0.2, 1.35, 0.32], [1, -1.9, 0.3]] as const) { dot(g, x, y, size, size * 0.85); g.fill(); } },
+  avocado(g) {
+    dot(g, 0, 1.15, 0.85, 0.72);
+    g.fillStyle = '#8a5230cc';
+    g.fill();
+  },
+  jalapeno: stalk,
+  tomato(g) {
+    g.translate(0, -0.55);
+    leaves(g);
+  },
+  rice: (g) => { for (const [x, y, turn] of [[-1.2, 0.9, 0.6], [1.2, 0.8, -0.5], [0.3, 1.5, 0.2]] as const) { dot(g, x, y, 0.2, 0.42, turn); g.fill(); } },
+  // A frilly bonnet.
+  lettuce(g) {
+    filled(g, COLORS.lettuce.main, () => {
+      g.moveTo(-1.75, -1.5);
+      for (const [cx, cy, x, y] of [[-2.7, -2.2, -1.6, -2.4], [-1.5, -3.6, -0.6, -2.9], [0, -4, 0.6, -2.9], [1.5, -3.6, 1.6, -2.4], [2.7, -2.2, 1.75, -1.5], [0, -2.9, -1.75, -1.5]] as const) g.quadraticCurveTo(cx, cy, x, y);
+    }, 0.2);
+  },
+  raisin(g) {
+    for (const side of [-1, 1]) stroke(g, COLORS.raisin.main, 0.18, () => { g.moveTo(side * 1.8, 0.4); g.quadraticCurveTo(side * 1.2, 0.6, side * 1.1, 1.3); g.moveTo(side * 0.5, -2.3); g.quadraticCurveTo(side * 0.9, -2, side * 1.5, -1.9); });
+  },
+};
+
+/** A little sheet ghost in the ingredient's color, with something left of who it was. */
 export function drawGhost(g: G, look: Look, mine: boolean): void {
   const wave = look.time * 5 + look.color.charCodeAt(1);
   g.save();
@@ -337,6 +451,11 @@ export function drawGhost(g: G, look: Look, mine: boolean): void {
   g.strokeStyle = look.color;
   g.lineWidth = 0.42;
   g.stroke();
+  g.save();
+  g.lineCap = 'round';
+  g.fillStyle = COLORS[look.food].main;
+  HAUNTED[look.food](g);
+  g.restore();
   g.fillStyle = INK;
   for (const side of [-1, 1]) {
     dot(g, look.face * 0.35 + side * 0.65, -0.75, 0.3, 0.45);
@@ -349,5 +468,8 @@ export function drawGhost(g: G, look: Look, mine: boolean): void {
     g.fillStyle = '#ff9db8';
     g.fill();
   }
+  g.lineCap = 'round';
+  g.translate(look.face * 0.35, 0);
+  FEATURES[look.food](g, -0.75, { ...look, worried: false, straining: false, dizzy: look.food === 'avocado' });
   g.restore();
 }

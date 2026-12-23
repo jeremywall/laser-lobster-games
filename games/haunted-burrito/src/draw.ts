@@ -1,14 +1,17 @@
-import { ceilingIn, floorIn, isWet, slopeOf, squeezeWidth, squirts } from './burrito.ts';
+import { ceilingAt, ceilingIn, floorIn, groundOf, hasCeiling, isWet, slopeOf, squeezeWidth, squirts, tumblesOut, turnOf } from './burrito.ts';
 import { drawFood, drawGhost, INK } from './food.ts';
 import type { Look } from './food.ts';
-import type { BiteView, FillingKind, PlayerView, Side, Trouble } from './shared.ts';
+import type { BiteView, Drop, FillingKind, Meal, PlayerView, Side, Trouble } from './shared.ts';
 import { clamp, mix } from './shared.ts';
 import {
-  HALF_HEIGHT, HALF_LENGTH, HANG_SECONDS, NUDGE_WAIT, RADIUS, SAUCE_DEPTH, SLIME_SECONDS, SLIME_SIZE, SQUEEZE_IN, TROUBLE_WARNING, WARNING_SECONDS,
+  FALL_SECONDS, FLOOR_ROOM, FLOOR_SECONDS, HANG_SECONDS, NUDGE_WAIT, PICKUP_SECONDS, RADIUS, SAUCE_DEPTH, SHAPES, SLIME_SECONDS, SLIME_SIZE, TROUBLE_WARNING, WARNING_SECONDS,
 } from './tuning.ts';
 import type { Camera } from './view.ts';
 
-/** Draws one frame. Everything but the background is in the burrito's own units, and tips with it. */
+/**
+ * Draws one frame. Everything but the background is in the burrito's own units, and tips with it.
+ * People's spots here are always by the screen, so they stay the right way up while it's turned over.
+ */
 
 type G = CanvasRenderingContext2D;
 
@@ -25,6 +28,8 @@ export interface Actor extends Look {
   arm: { x: number; y: number } | null;
   /** Where a cheese's stretched arm has got to. */
   reel: { x: number; y: number } | null;
+  /** Which end they're on the floor by. */
+  outside: Side;
   /** One of your own decoys, which you can see through. */
   mine: boolean;
   held: boolean;
@@ -49,6 +54,7 @@ export interface Scene {
   sharp: number;
   camera: Camera;
   middle: [number, number];
+  meal: Meal;
   tilt: number;
   left: number;
   right: number;
@@ -58,6 +64,7 @@ export interface Scene {
   turning: number | null;
   bite: BiteView | null;
   trouble: Trouble | null;
+  drop: Drop | null;
   slime: { x: number; left: number }[];
   /** Seconds since the teeth last closed. */
   sinceBite: number;
@@ -75,6 +82,21 @@ const MOUTH_REACH = 5.6;
 /** The same every time for the same number: for spots and grains of rice. */
 const scatter = (n: number) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 
+/** What each food's made of: its outside, a lighter stripe along it, the lining, the toasted spots, and the back wall from top to bottom. */
+const LOOKS: Record<Meal, { shell: string; light: string; lining: string; spots: [string, string]; wall: [string, string, string] }> = {
+  burrito: { shell: '#f2c784', light: '#fbe0ad', lining: '#ffeec9', spots: ['#c98a4488', '#a5632c80'], wall: ['#5e3462', '#794669', '#a8664f'] },
+  taco: { shell: '#f2ae2e', light: '#ffd061', lining: '#ffe595', spots: ['#c8791f99', '#a85c1890'], wall: ['#8a4f3c', '#96583a', '#b3712f'] },
+  sub: { shell: '#d08d43', light: '#ecbd78', lining: '#fff3d6', spots: ['#fff0c8cc', '#f6dca0cc'], wall: ['#4c3a63', '#6d4460', '#94614e'] },
+};
+
+/** The top of the inside: the ceiling, or a taco's rim, though there's nothing there. */
+const roofOf = (s: Scene, x: number) => (hasCeiling(s) ? ceilingIn(s, x) : ceilingAt(x, s.meal));
+/** How tall the food's drawn while it's being turned over: 1 is as usual, and -1 upside down. It never goes quite flat. */
+const flipOf = (s: Scene) => { const turn = turnOf(s.trouble); return (turn >= 0 ? 1 : -1) * Math.max(0.14, Math.abs(turn)); };
+/** The bottom and the top of the inside, as they are on the screen. */
+const lowOf = (s: Scene, x: number) => { const flip = flipOf(s); return flip > 0 ? floorIn(s, x) * flip : roofOf(s, x) * flip; };
+const highOf = (s: Scene, x: number) => { const flip = flipOf(s); return flip > 0 ? roofOf(s, x) * flip : floorIn(s, x) * flip; };
+
 const dot = (g: G, x: number, y: number, rx: number, ry = rx, turn = 0) => {
   g.beginPath();
   g.ellipse(x, y, rx, ry, turn, 0, Math.PI * 2);
@@ -87,8 +109,10 @@ export function drawScene(g: G, s: Scene): void {
   g.translate(s.middle[0], s.middle[1]);
   g.scale(scale, scale);
   g.translate(-x, -y);
-  // Turning it around gives it a wobble.
-  const wobble = s.turning === null ? 0 : Math.sin(s.turning * Math.PI * 4) * 0.07 * Math.sin(s.turning * Math.PI);
+  // Turning it around gives it a wobble, and so does losing hold of it.
+  const wobble = s.turning !== null ? Math.sin(s.turning * Math.PI * 4) * 0.07 * Math.sin(s.turning * Math.PI)
+    : s.drop?.stage === 'fumble' ? Math.sin(s.time * 13) * 0.035
+      : s.trouble?.kind === 'flip' ? Math.sin(s.time * 24) * (s.trouble.left > 0 ? 0.018 : 0.03) : 0;
   g.rotate(s.tilt + wobble);
   g.translate(-pivot, 0);
   g.lineCap = 'round';
@@ -96,29 +120,52 @@ export function drawScene(g: G, s: Scene): void {
 
   const jaw = jawFor(s);
   const hands = handSpots(s);
+  /** Turned over, or squashed by landing. People aren't. */
+  const inFood = (draw: () => void) => {
+    g.save();
+    g.scale(1, flipOf(s));
+    if (s.drop?.stage === 'floor') {
+      const since = FLOOR_SECONDS - s.drop.left;
+      const ground = groundOf(s.meal);
+      g.translate(0, ground);
+      g.scale(1, 1 - 0.2 * Math.exp(-6 * since) * Math.cos(since * 18));
+      g.translate(0, -ground);
+    }
+    draw();
+    g.restore();
+  };
+  if (s.drop) drawGround(g, s, s.drop);
   if (s.trouble?.kind === 'sauce') drawBottle(g, s, s.trouble);
-  for (const hand of hands) drawArm(g, hand);
+  for (const hand of hands) drawArm(g, s, hand);
   if (!s.gone) {
-    drawInside(g, s);
-    if (s.trouble) drawFlow(g, s, s.trouble);
-    for (const p of s.slime) drawSlime(g, s, p);
-    if (s.bite) drawDoomed(g, s, s.bite, 'inside');
+    inFood(() => {
+      if (s.meal === 'taco') drawToppings(g, s);
+      drawInside(g, s);
+      if (s.trouble) drawFlow(g, s, s.trouble);
+      for (const p of s.slime) drawSlime(g, s, p);
+      if (s.bite) drawDoomed(g, s, s.bite, 'inside');
+    });
   }
   drawMouth(g, s, jaw, 'back');
   if (!s.gone) {
     for (const f of s.filling) drawFilling(g, f);
     for (const a of s.actors) if (a.mode === 'in') drawActor(g, s, a);
-    if (s.trouble?.kind === 'sauce') drawSauce(g, s, s.trouble);
-    drawShell(g, s);
-    if (s.bite) {
-      drawDoomed(g, s, s.bite, 'tortilla');
-      drawToothMarks(g, s, s.bite);
-    }
+    inFood(() => {
+      if (s.trouble?.kind === 'sauce') drawSauce(g, s, s.trouble);
+      drawShell(g, s);
+      if (s.trouble?.kind === 'flip' && s.meal === 'taco') drawNapkin(g, s, s.trouble);
+      if (s.drop) drawSplits(g, s, s.drop);
+      if (s.bite) {
+        drawDoomed(g, s, s.bite, 'tortilla');
+        drawToothMarks(g, s, s.bite);
+      }
+    });
+    if (s.trouble?.kind === 'flip' && s.trouble.left > 0) drawTurnArrows(g, s);
   }
-  for (const hand of hands) drawFingers(g, hand);
+  for (const hand of hands) drawFingers(g, s, hand);
   drawMouth(g, s, jaw, 'front');
   // In front of the hands and the mouth, so you can see who needs pulling in.
-  for (const a of s.actors) if (a.mode === 'hang') drawActor(g, s, a);
+  for (const a of s.actors) if (a.mode === 'hang' || a.mode === 'floor') drawActor(g, s, a);
   for (const a of s.actors) if (a.mode === 'ghost') drawActor(g, s, a);
   for (const c of s.crumbs) drawCrumb(g, c);
   for (const r of s.rings) drawRing(g, r);
@@ -168,31 +215,30 @@ function scoops(g: G, x: number, y0: number, y1: number, into: number) {
 /** The inside, up to the lining. */
 function insidePath(g: G, s: Scene) {
   g.beginPath();
-  g.moveTo(s.left, ceilingIn(s, s.left));
-  for (const x of along(s.left, s.right)) g.lineTo(x, ceilingIn(s, x));
-  if (s.rightOpen) scoops(g, s.right, ceilingIn(s, s.right), floorIn(s, s.right), -1.7);
+  g.moveTo(s.left, roofOf(s, s.left));
+  for (const x of along(s.left, s.right)) g.lineTo(x, roofOf(s, x));
+  if (s.rightOpen) scoops(g, s.right, roofOf(s, s.right), floorIn(s, s.right), -1.7);
   else g.quadraticCurveTo(s.right + 1.4, 0, s.right, floorIn(s, s.right));
   for (const x of [...along(s.left, s.right)].reverse()) g.lineTo(x, floorIn(s, x));
-  if (s.leftOpen) scoops(g, s.left, floorIn(s, s.left), ceilingIn(s, s.left), 1.7);
-  else g.quadraticCurveTo(s.left - 1.4, 0, s.left, ceilingIn(s, s.left));
+  if (s.leftOpen) scoops(g, s.left, floorIn(s, s.left), roofOf(s, s.left), 1.7);
+  else g.quadraticCurveTo(s.left - 1.4, 0, s.left, roofOf(s, s.left));
   g.closePath();
 }
 
 function drawInside(g: G, s: Scene) {
   g.save();
   insidePath(g, s);
-  const wall = g.createLinearGradient(0, -HALF_HEIGHT, 0, HALF_HEIGHT);
-  wall.addColorStop(0, '#5e3462');
-  wall.addColorStop(0.55, '#794669');
-  wall.addColorStop(1, '#a8664f');
+  const { half, high } = SHAPES[s.meal];
+  const wall = g.createLinearGradient(0, -high, 0, high);
+  LOOKS[s.meal].wall.forEach((color, i) => wall.addColorStop([0, 0.55, 1][i]!, color));
   g.fillStyle = wall;
   g.fill();
   g.clip();
   // Rice and salad pressed against the back, dim enough to see everyone in front of it.
   for (let i = 0; i < 110; i++) {
-    const x = (scatter(i) - 0.5) * HALF_LENGTH * 2;
+    const x = (scatter(i) - 0.5) * half * 2;
     if (x < s.left - 1 || x > s.right + 1) continue;
-    const y = (scatter(i + 200) - 0.5) * HALF_HEIGHT * 2;
+    const y = (scatter(i + 200) - 0.5) * high * 2;
     const kind = scatter(i + 400);
     if (kind < 0.7) {
       dot(g, x, y, 0.62, 0.24, scatter(i + 600) * 3);
@@ -227,6 +273,22 @@ function shellPath(g: G, s: Scene, out: number) {
   const alongTop = () => there.forEach((x) => g.lineTo(...top(x)));
   const alongBottom = () => back.forEach((x) => g.lineTo(...bottom(x)));
   g.beginPath();
+  if (!hasCeiling(s)) {
+    // A taco's one curve, up to the rim at any end that's still there.
+    const corner = (x: number, side: Side): [number, number] => [x + side * (0.6 + out * 0.8), ceilingAt(x, s.meal)];
+    const [first, last] = [bottom(s.left), bottom(s.right)];
+    if (s.leftOpen) g.moveTo(...first);
+    else {
+      const [x, y] = corner(s.left, -1);
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x - 0.4, mix(y, first[1], 0.75), ...first);
+    }
+    for (const x of there) g.lineTo(...bottom(x));
+    if (s.rightOpen) return;
+    const [x, y] = corner(s.right, 1);
+    g.quadraticCurveTo(x + 0.4, mix(y, last[1], 0.75), x, y);
+    return;
+  }
   if (s.rightOpen) {
     // From one side of the open end, round the other end if that's closed, and back.
     g.moveTo(...bottom(s.right));
@@ -246,9 +308,10 @@ function shellPath(g: G, s: Scene, out: number) {
 }
 
 function drawShell(g: G, s: Scene) {
+  const look = LOOKS[s.meal];
   g.save();
   g.lineCap = 'butt';
-  for (const [color, width] of [[INK, SHELL + 0.9], ['#f2c784', SHELL], ['#fbe0ad', SHELL * 0.45]] as const) {
+  for (const [color, width] of [[INK, SHELL + 0.9], [look.shell, SHELL], [look.light, SHELL * 0.45]] as const) {
     shellPath(g, s, SHELL / 2);
     g.strokeStyle = color;
     g.lineWidth = width;
@@ -256,23 +319,24 @@ function drawShell(g: G, s: Scene) {
   }
   // The soft lining.
   shellPath(g, s, 0.1);
-  g.strokeStyle = '#ffeec9';
-  g.lineWidth = 0.42;
+  g.strokeStyle = look.lining;
+  g.lineWidth = s.meal === 'sub' ? 0.8 : 0.42;
   g.stroke();
-  // Toasted spots.
+  // Toasted spots, or seeds on a sub.
   for (let i = 0; i < 34; i++) {
-    const x = (scatter(i + 900) - 0.5) * (HALF_LENGTH * 2 - 6);
-    const size = 0.5 + scatter(i + 950) * 0.8;
+    const x = (scatter(i + 900) - 0.5) * (SHAPES[s.meal].half * 2 - 6);
+    const size = s.meal === 'sub' ? 0.42 : 0.5 + scatter(i + 950) * 0.8;
     if (x - size < s.left || x + size > s.right) continue;
-    const up = i % 2 === 0;
+    const up = i % 2 === 0 || s.meal === 'sub';
+    if (up && !hasCeiling(s)) continue;
     dot(g, x, up ? ceilingIn(s, x) - 0.75 - scatter(i) * 0.9 : floorIn(s, x) + 0.75 + scatter(i) * 0.9, size, size * 0.42);
-    g.fillStyle = i % 3 ? '#c98a4488' : '#a5632c80';
+    g.fillStyle = look.spots[i % 3 ? 0 : 1];
     g.fill();
   }
   // Fresh tooth marks on the open ends.
   for (const [open, x, side] of [[s.leftOpen, s.left, -1], [s.rightOpen, s.right, 1]] as const) {
     if (!open) continue;
-    for (const y of [ceilingIn(s, x) - SHELL / 2, floorIn(s, x) + SHELL / 2]) {
+    for (const y of [...(hasCeiling(s) ? [ceilingIn(s, x) - SHELL / 2] : []), floorIn(s, x) + SHELL / 2]) {
       g.beginPath();
       g.moveTo(x, y - SHELL / 2 - 0.3);
       g.quadraticCurveTo(x - side * 1, y - SHELL / 4, x, y);
@@ -288,7 +352,7 @@ function drawShell(g: G, s: Scene) {
 /** The doomed part of the burrito glows red: the inside from behind everyone, so their faces show, and then the tortilla. */
 function drawDoomed(g: G, s: Scene, bite: BiteView, part: 'inside' | 'tortilla') {
   const near = 1 - bite.left / WARNING_SECONDS;
-  const deep = HALF_HEIGHT + SHELL + 4;
+  const deep = SHAPES[s.meal].high + SHELL + 4;
   g.save();
   g.beginPath();
   g.rect(bite.from - (bite.side === -1 ? 6 : 0), -deep, bite.to - bite.from + 6, deep * 2);
@@ -313,7 +377,7 @@ function drawToothMarks(g: G, s: Scene, bite: BiteView) {
   const line = bite.side === -1 ? bite.to : bite.from;
   const near = 1 - bite.left / WARNING_SECONDS;
   const flash = flashFor(s, near);
-  const [top, bottom] = [-HALF_HEIGHT - SHELL, HALF_HEIGHT + SHELL];
+  const [top, bottom] = [-SHAPES[s.meal].high - SHELL, SHAPES[s.meal].high + SHELL];
   g.save();
   if (!bite.last) {
     const teeth = 7;
@@ -336,14 +400,15 @@ function drawToothMarks(g: G, s: Scene, bite: BiteView) {
 
 // --- Trouble ---
 
-/** Arrows along the floor, everywhere the sauce will wash you or a squeeze will squirt you. */
+/** Arrows everywhere the sauce will wash you, a squeeze will squirt you, or a flip will tip you out. */
 function drawFlow(g: G, s: Scene, t: Trouble) {
-  const way = (x: number): Side | 0 => (t.kind === 'sauce' ? (isWet(t, x) ? t.side : 0) : squirts(s, x));
+  const way = (x: number): Side | 0 => (t.kind === 'sauce' ? (isWet(t, x) ? t.side : 0) : t.kind === 'flip' ? tumblesOut(s, x) : squirts(s, x));
+  const deep = SHAPES[s.meal].high + 2;
   const pulse = 0.55 + 0.45 * Math.sin(s.time * 11);
   g.save();
   insidePath(g, s);
   g.clip();
-  const color = t.kind === 'sauce' ? '255, 96, 40' : '255, 214, 74';
+  const color = t.kind === 'sauce' ? '255, 96, 40' : t.kind === 'flip' ? '196, 130, 255' : '255, 214, 74';
   // The danger, from end to end.
   let from: number | null = null;
   for (let x = s.left; x <= s.right + 0.5; x += 0.5) {
@@ -351,13 +416,13 @@ function drawFlow(g: G, s: Scene, t: Trouble) {
     if (inside) from ??= x;
     else if (from !== null) {
       g.fillStyle = `rgba(${color}, ${0.16 + 0.14 * pulse})`;
-      g.fillRect(from - 0.5, -HALF_HEIGHT - 2, x - from + 0.5, HALF_HEIGHT * 2 + 4);
+      g.fillRect(from - 0.5, -deep, x - from + 0.5, deep * 2);
       from = null;
     }
   }
   g.strokeStyle = `rgba(255, 244, 205, ${0.45 + 0.3 * pulse})`;
   g.lineWidth = 0.6;
-  const gap = 4.4;
+  const gap = t.kind === 'flip' ? 2.4 : 4.4;
   for (let i = Math.floor(s.left / gap) - 1; i * gap < s.right + gap; i++) {
     const side = way(i * gap);
     if (side === 0) continue;
@@ -373,7 +438,7 @@ function drawFlow(g: G, s: Scene, t: Trouble) {
     // Safe and snug.
     const { flat } = squeezeWidth(s);
     g.fillStyle = `rgba(150, 255, 150, ${0.14 + 0.08 * pulse})`;
-    g.fillRect(t.x - flat, -HALF_HEIGHT - 2, flat * 2, HALF_HEIGHT * 2 + 4);
+    g.fillRect(t.x - flat, -deep, flat * 2, deep * 2);
   }
   g.restore();
 }
@@ -384,7 +449,7 @@ const bottleIn = (t: Trouble) => (t.left > 0 ? clamp((TROUBLE_WARNING - t.left) 
 /** A bottle of hot sauce, tipped up over the top. */
 function drawBottle(g: G, s: Scene, t: Trouble) {
   g.save();
-  g.translate(t.x, ceilingIn(s, t.x) - SHELL - 0.2 - (1 - bottleIn(t)) * 16);
+  g.translate(t.x, roofOf(s, t.x) - (hasCeiling(s) ? SHELL : 0) - 0.2 - (1 - bottleIn(t)) * 16);
   g.rotate(Math.sin(s.time * 20) * 0.05);
   g.strokeStyle = INK;
   g.lineWidth = 0.4;
@@ -412,7 +477,7 @@ function drawBottle(g: G, s: Scene, t: Trouble) {
 
 /** The sauce itself, over everyone's feet. */
 function drawSauce(g: G, s: Scene, t: Trouble) {
-  const top = ceilingIn(s, t.x);
+  const top = roofOf(s, t.x);
   g.save();
   g.fillStyle = '#e8421fdd';
   g.strokeStyle = '#ff9a4a';
@@ -479,6 +544,167 @@ function drawSlime(g: G, s: Scene, { x, left }: Scene['slime'][number]) {
   g.restore();
 }
 
+/** Two arrows chasing each other round, the way it's about to go over. */
+function drawTurnArrows(g: G, s: Scene) {
+  const middle = (s.left + s.right) / 2;
+  g.save();
+  g.translate(middle, 0);
+  g.globalAlpha = 0.65 + 0.35 * Math.sin(s.time * 11);
+  for (const [color, width] of [[INK, 1.7], ['#e9d2ff', 0.95]] as const) {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    for (const side of [-1, 1] as const) {
+      const [rx, ry] = [3.4, SHAPES[s.meal].high + SHELL + 1.4];
+      g.beginPath();
+      g.ellipse(0, 0, rx, ry, 0, side === 1 ? -1.25 : Math.PI - 1.25, side === 1 ? 1.25 : Math.PI + 1.25);
+      const [x, y] = [side * rx * Math.cos(1.25), side * ry * Math.sin(1.25)];
+      g.moveTo(x + side * 2.2, y - side * 0.4);
+      g.lineTo(x, y);
+      g.lineTo(x + side * 0.4, y - side * 2.6);
+      g.stroke();
+    }
+  }
+  g.restore();
+}
+
+/** Red and white checks, for the napkins. */
+function checks(g: G, x0: number, y0: number, x1: number, y1: number, size: number) {
+  g.fillStyle = '#fffaf0';
+  g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  g.fillStyle = '#ff6f6f88';
+  for (let x = Math.floor(x0 / size) * size; x < x1; x += size * 2) g.fillRect(x, y0, size, y1 - y0);
+  for (let y = Math.floor(y0 / size) * size; y < y1; y += size * 2) g.fillRect(x0, y, x1 - x0, size);
+}
+
+/** Held over the top of a taco while it's upside down, so nobody falls out. */
+function drawNapkin(g: G, s: Scene, t: Trouble) {
+  const over = t.left > 0 ? clamp((TROUBLE_WARNING - t.left) * 1.3, 0, 1) : clamp(t.force * 5, 0, 1);
+  if (over === 0) return;
+  g.save();
+  g.translate(0, -(1 - over) * 18);
+  const [from, to] = [s.left - 1.6, s.right + 1.6];
+  const points = [...along(from, to)];
+  g.beginPath();
+  points.forEach((x) => g.lineTo(x, ceilingAt(x, s.meal) - 0.1));
+  points.reverse().forEach((x) => g.lineTo(x, ceilingAt(x, s.meal) - 2.1 - 0.35 * Math.sin(x * 1.3 + s.time * 3)));
+  g.closePath();
+  g.strokeStyle = INK;
+  g.lineWidth = 0.9;
+  g.stroke();
+  g.clip();
+  checks(g, from - 1, -SHAPES[s.meal].high - 4, to + 1, 0, 1.1);
+  g.restore();
+}
+
+// --- Dropped ---
+
+/** The kitchen floor, which comes up to meet it. */
+function drawGround(g: G, s: Scene, drop: Drop) {
+  if (drop.stage === 'fumble') return;
+  const away = drop.stage === 'fall' ? (drop.left / FALL_SECONDS) ** 0.7 : drop.stage === 'pickup' ? (1 - drop.left / PICKUP_SECONDS) ** 2 : 0;
+  const middle = (s.left + s.right) / 2;
+  const wide = 190;
+  g.save();
+  g.translate(middle, groundOf(s.meal) + 0.3 + away * 50);
+  const tiles = g.createLinearGradient(0, 0, 0, 26);
+  tiles.addColorStop(0, '#8fd0c4');
+  tiles.addColorStop(1, '#4a8f96');
+  g.fillStyle = tiles;
+  g.fillRect(-wide, 0, wide * 2, 120);
+  g.strokeStyle = '#ffffff50';
+  g.lineWidth = 0.35;
+  g.beginPath();
+  for (let i = -16; i <= 16; i++) {
+    g.moveTo(i * 9, 0);
+    g.lineTo(i * 26, 60);
+  }
+  for (const y of [2.6, 7.5, 16, 30]) {
+    g.moveTo(-wide, y);
+    g.lineTo(wide, y);
+  }
+  g.stroke();
+  g.fillStyle = INK;
+  g.fillRect(-wide, -0.25, wide * 2, 0.5);
+  // Where it's fallen, and a few bits of filling that fell out.
+  dot(g, 0, 1.1, (s.right - s.left) / 2 + 3, 1.1);
+  g.fillStyle = '#2a123055';
+  g.fill();
+  const half = (s.right - s.left) / 2;
+  for (let i = 0; i < 26; i++) {
+    const side = i % 2 ? 1 : -1;
+    dot(g, side * (half + 1 + scatter(i + 20) * (FLOOR_ROOM - 2)), 0.5 + scatter(i + 60) * 2.4, 0.45 + scatter(i) * 0.4, 0.25, scatter(i + 5) * 3);
+    g.fillStyle = ['#fff6dc', '#9ad65a', '#ff8f5a', '#ffd23f'][i % 4]!;
+    g.fill();
+  }
+  g.restore();
+}
+
+/** It bursts at any end that hadn't been bitten off yet. The gloves pinch it shut again. */
+function drawSplits(g: G, s: Scene, drop: Drop) {
+  if (drop.stage !== 'floor' && drop.stage !== 'pickup') return;
+  const open = drop.stage === 'floor' ? clamp((FLOOR_SECONDS - drop.left) * 7, 0, 1) : drop.left / PICKUP_SECONDS;
+  for (const [closed, x, side] of [[!s.leftOpen, s.left, -1], [!s.rightOpen, s.right, 1]] as const) {
+    if (!closed) continue;
+    const [top, bottom] = [roofOf(s, x) - 1.2, floorIn(s, x) + 0.6];
+    const middle = (top + bottom) / 2;
+    const tall = ((bottom - top) / 2 + 0.5) * open;
+    g.save();
+    g.translate(x + side * 0.9, middle);
+    g.scale(side, 1);
+    g.beginPath();
+    g.moveTo(-3.2, 0);
+    for (const [px, py] of [[-1.4, -0.45], [-1.7, -0.85], [0.4, -0.7], [2.4, -1.25], [2.6, 1.25], [0.4, 0.7], [-1.7, 0.85], [-1.4, 0.45]] as const) g.lineTo(px, py * tall);
+    g.closePath();
+    g.fillStyle = LOOKS[s.meal].wall[0];
+    g.fill();
+    g.strokeStyle = INK;
+    g.lineWidth = 0.5;
+    g.stroke();
+    // The torn flaps, folded back.
+    for (const up of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(-0.6, up * tall * 0.85);
+      g.lineTo(3.4, up * tall * 1.15);
+      g.lineTo(1.6, up * (tall * 1.15 + 1.9 * open));
+      g.closePath();
+      g.fillStyle = LOOKS[s.meal].shell;
+      g.fill();
+      g.stroke();
+    }
+    g.restore();
+  }
+}
+
+/** Lettuce and cheese, poking up behind a taco's rim. */
+function drawToppings(g: G, s: Scene) {
+  for (let i = 0; i < 46; i++) {
+    const x = (i / 45 - 0.5) * SHAPES.taco.half * 2 * 0.97;
+    if (x < s.left + 0.6 || x > s.right - 0.6) continue;
+    const y = ceilingAt(x, 'taco');
+    const size = 0.9 + scatter(i + 30) * 0.8;
+    if (i % 3 === 2) {
+      g.save();
+      g.translate(x, y - 0.4);
+      g.rotate((scatter(i) - 0.5) * 1.6);
+      g.beginPath();
+      g.roundRect(-0.35, -1.8, 0.7, 3, 0.3);
+      g.fillStyle = '#ffcb35';
+      g.fill();
+      g.strokeStyle = INK;
+      g.lineWidth = 0.2;
+      g.stroke();
+      g.restore();
+      continue;
+    }
+    dot(g, x, y - 0.1, size * 1.2, size, scatter(i + 8) * 2);
+    g.fillStyle = i % 2 ? '#8fd64a' : '#74bd3a';
+    g.fill();
+    g.strokeStyle = INK;
+    g.lineWidth = 0.22;
+    g.stroke();
+  }
+}
+
 const FILLING_COLORS: Record<FillingKind, [main: string, light: string]> = { corn: ['#ffd23f', '#fff0a0'], onion: ['#d9a4e8', '#f7e4ff'], olive: ['#5d7a3a', '#a9c06a'] };
 
 function drawFilling(g: G, f: Scene['filling'][number]) {
@@ -537,6 +763,10 @@ function jawFor(s: Scene): Jaw {
   if (s.turning !== null) {
     // Away on one side, and back on the other.
     out += 26 * Math.sin(Math.PI * clamp(s.turning * 1.3 - 0.15, 0, 1));
+  } else if (s.drop) {
+    // A gasp, and then it's left behind.
+    open = 0.42;
+    out += s.drop.stage === 'fumble' ? Math.sin(s.time * 13) * 0.4 : s.drop.stage === 'fall' ? 40 * (1 - s.drop.left / FALL_SECONDS) : s.drop.stage === 'pickup' ? 40 * (s.drop.left / PICKUP_SECONDS) : 60;
   } else if (s.bite) {
     const t = 1 - s.bite.left / WARNING_SECONDS;
     open = mix(0.16, 1, clamp(t * 1.6, 0, 1));
@@ -670,23 +900,41 @@ function handSpots(s: Scene): Hand[] {
   const drop = s.gone ? 7 : away * 7;
   // A squeeze as it tips.
   const spread = Math.max(3.1, long * 0.27);
+  const both = (down: number, out = 0, top = false): Hand[] => ([-1, 1] as const).map((side) => ({ x: middle + side * (spread + out), down, lean: side * 0.28, top }));
+  if (s.drop && !s.gone) {
+    const { stage, left } = s.drop;
+    if (stage === 'fumble') return ([-1, 1] as const).map((side) => ({ x: middle + side * spread + Math.sin(s.time * 13 + side) * 2, down: Math.abs(Math.sin(s.time * 9 + side)) * 2, lean: side * 0.28 + Math.sin(s.time * 17 + side) * 0.3 }));
+    if (stage === 'fall') return both(9 * (1 - left / FALL_SECONDS) + 2, 14 * (1 - left / FALL_SECONDS));
+    // Then they reach down from above for it.
+    if (stage === 'floor') return left > 1.6 ? [] : both(34 * clamp((left - 0.15) / 1.45, 0, 1), 0, true);
+    return [...both(30 * (left / PICKUP_SECONDS)), ...both(34 * (1 - left / PICKUP_SECONDS), 0, true)];
+  }
   if (s.trouble?.kind === 'squeeze' && !s.gone) {
     // One hand slides to the middle, and the other goes round to the top. Then they push.
     const { x, left, force } = s.trouble;
     const ready = left > 0 ? clamp((1 - left / TROUBLE_WARNING) * 1.6, 0, 1) : clamp(force * 3, 0, 1);
     const eager = left > 0 ? Math.sin(s.time * 22) * 0.18 * ready : 0;
-    const push = force * SQUEEZE_IN - eager;
-    const low: Hand = { x: mix(middle - spread, x, clamp(ready * 1.4, 0, 1)), down: -push, lean: -0.28 * (1 - ready) };
-    return [low, ready < 0.45 ? { x: middle + spread, down: 26 * ready, lean: 0.28 } : { x, down: 34 * (1 - ready) - push, lean: 0.1, top: true }];
+    if (!hasCeiling(s)) return ([-1, 1] as const).map((side) => ({ x: mix(middle + side * spread, x + side * 3.3, clamp(ready * 1.4, 0, 1)), down: eager, lean: side * 0.28 * (1 - ready) }));
+    const low: Hand = { x: mix(middle - spread, x, clamp(ready * 1.4, 0, 1)), down: eager, lean: -0.28 * (1 - ready) };
+    return [low, ready < 0.45 ? { x: middle + spread, down: 26 * ready, lean: 0.28 } : { x, down: 34 * (1 - ready) + eager, lean: 0.1, top: true }];
   }
-  return ([-1, 1] as const).map((side) => ({ x: middle + side * spread + side * away * 3, down: drop, lean: side * 0.28 }));
+  if (s.trouble?.kind === 'flip' && !s.gone) {
+    // Shaking it, and then letting go for a moment as it goes over.
+    const loose = 1 - Math.abs(turnOf(s.trouble));
+    return both(Math.sin(s.time * 24) * 0.35 + loose * 4, Math.sin(s.time * 24) * 0.4);
+  }
+  return both(drop, away * 3);
 }
 
 const GLOVE = '#fff8ec';
-function drawArm(g: G, { x, down, lean, top }: Hand) {
+/** From the middle of the food to its outside, below or above, where a hand holds it. */
+const edgeFor = (s: Scene, { x, top }: Hand) => { const at = clamp(x, s.left, s.right); return (top ? -highOf(s, at) : lowOf(s, at)) + SHELL; };
+
+function drawArm(g: G, s: Scene, hand: Hand) {
+  const { x, down, lean, top } = hand;
   g.save();
   if (top) g.scale(1, -1);
-  g.translate(x, HALF_HEIGHT + SHELL + 1.7 + down);
+  g.translate(x, edgeFor(s, hand) + 1.7 + down);
   g.rotate(-lean);
   for (const [color, width] of [[INK, 5.2], ['#ff8a3c', 4.4]] as const) {
     g.beginPath();
@@ -710,10 +958,11 @@ function drawArm(g: G, { x, down, lean, top }: Hand) {
   g.restore();
 }
 
-function drawFingers(g: G, { x, down, lean, top }: Hand) {
+function drawFingers(g: G, s: Scene, hand: Hand) {
+  const { x, down, lean, top } = hand;
   g.save();
   if (top) g.scale(1, -1);
-  g.translate(x, HALF_HEIGHT + SHELL + 0.7 + down);
+  g.translate(x, edgeFor(s, hand) + 0.7 + down);
   g.rotate(-lean * 0.4);
   g.fillStyle = GLOVE;
   g.strokeStyle = INK;
@@ -762,7 +1011,9 @@ function drawActor(g: G, s: Scene, a: Actor) {
     reach(a.face * 2, -RADIUS * 1.35);
   } else if (a.stuck) {
     // Hands on whichever is closer: the floor, the ceiling, or a closed end.
-    const [below, above] = [floorIn(s, a.x) - a.y, a.y - ceilingIn(s, a.x)];
+    let [below, above] = [lowOf(s, a.x) - a.y, a.y - highOf(s, a.x)];
+    // There's nothing but air along the top of a taco.
+    if (!hasCeiling(s)) [below, above] = flipOf(s) > 0 ? [below, Infinity] : [Infinity, above];
     const y = Math.min(below, above) < RADIUS * 2.2 ? (below <= above ? below : -above) : 0;
     const wide = y === 0 ? RADIUS * 1.4 : RADIUS * 1.02;
     // Worn-out arms shake.
@@ -833,6 +1084,7 @@ function drawSigns(g: G, s: Scene) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const y = -RADIUS - 0.9 - size * 0.65;
+    if (a.mode === 'floor' && a.me) sign(g, a.outside === -1 ? 'Back in! ▶▶' : '◀◀ Back in!', y - size * 1.5, size * 1.15, '#ffe14d');
     if (a.held && a.me) sign(g, '◀ Wiggle! ▶', y - size * 1.5, size * 1.15, '#ffe14d');
     const width = g.measureText(a.name).width + size * 0.8;
     g.globalAlpha = a.mode === 'ghost' && !a.me ? 0.6 : 1;
