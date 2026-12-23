@@ -43,11 +43,13 @@ export interface Tally {
   washes: number;
   /** Times the sasquatch swiped them. */
   swipes: number;
+  /** Teammates they helped back up (see teams.ts). */
+  helped: number;
 }
 
 export const newTally = (): Tally => ({
   pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, bonks: 0, bubbled: 0, hidden: 0, shots: 0,
-  lasted: 0, slimes: 0, gifts: 0, washes: 0, swipes: 0,
+  lasted: 0, slimes: 0, gifts: 0, washes: 0, swipes: 0, helped: 0,
 });
 
 /** Someone who could win an award: what they did, and how their round went. */
@@ -67,7 +69,7 @@ export interface Entrant {
  * and 'glider' seconds in the air; 'tank' counts damage taken and 'armored' gear picked up.
  */
 export type AwardKind =
-  | 'bonk' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'bubbles' | 'mallet' | 'disguise' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
+  | 'bonk' | 'helper' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'bubbles' | 'mallet' | 'disguise' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
   | 'flyer' | 'glider' | 'tank' | 'armored' | 'marathon' | 'gifts' | 'pacifist';
 
 /** [kind, player id, the number behind it]. */
@@ -76,6 +78,7 @@ export type Award = [AwardKind, string, number];
 /** How it looks: a big emoji, a title, and how to say the number ("7 bounce pads"). */
 export const AWARD_LOOKS: Record<AwardKind, { emoji: string; title: string; says: (n: number) => string }> = {
   bonk: { emoji: '🏆', title: 'Bonk Master', says: (n) => plural(n, 'knockout') },
+  helper: { emoji: '🤝', title: 'Helping Claw', says: (n) => `got ${plural(n, 'teammate')} back up` },
   speedrun: { emoji: '💨', title: 'Speed Run', says: (n) => `out after ${n} s. It happens to the best of us!` },
   kraken: { emoji: '🐙', title: 'Kraken Snack', says: (n) => `slammed ${plural(n, 'time')}. Crunchy!` },
   eggs: { emoji: '🐔', title: 'Chicken Magnet', says: (n) => `${plural(n, 'egg')} to the face` },
@@ -134,6 +137,7 @@ interface Rule {
 /** In order of how notable they are: the first ones are picked, and shown, first. */
 const RULES: Rule[] = [
   { kind: 'bonk', score: (e) => (e.kills >= 1 ? e.kills : null) },
+  { kind: 'helper', score: (e) => (e.tally.helped >= 1 ? e.tally.helped : null) },
   { kind: 'kraken', score: (e) => (e.by === 'kraken' ? Math.max(1, e.tally.slams) : null) },
   { kind: 'eggs', score: (e) => (e.tally.eggs >= 1 ? e.tally.eggs : null) },
   { kind: 'aliens', score: (e) => (e.tally.aliens >= 1 ? e.tally.aliens : null) },

@@ -4,7 +4,8 @@
  * can't pick anything up. Every GIFT_COOLDOWN they can drop a gift, a surprise that always opens
  * with whatever its finder needs most (see `giftFor`), and they chase
  * players to slime them: flying into someone splats green slime across their screen for a moment.
- * Slime never hurts. The server works out the touches (see `touches`), so every screen agrees.
+ * Slime never hurts. With teams (teams.ts), they only slime the others, and their gifts are worth more to their own.
+ * The server works out the touches (see `touches`), so every screen agrees.
  *
  * The server and your own browser both move ghosts with `floatGhost`, so yours answers the
  * controls straight away.
@@ -68,10 +69,10 @@ export function giftFor(p: { hp: number; shield: number; armor: number }, maxHp:
   return 3;
 }
 
-/** What the toast says to whoever opens a gift, from what was inside and the name of the ghost who dropped it. */
-export function giftToast(inside: number, from: string): string {
-  const what = inside === 0 ? `+${GIFT_HEAL} health` : inside === 1 ? `+${GIFT_SHIELD} shield` : inside === 2 ? `+${GIFT_ARMOR} armor`
-    : `Sugar rush! Free sprinting for ${GIFT_RUSH} s`;
+/** What the toast says to whoever opens a gift, from what was inside and the name of the ghost who dropped it. A teammate's is worth `much` more (TEAM_GIFT in teams.ts). */
+export function giftToast(inside: number, from: string, much = 1): string {
+  const what = inside === 0 ? `+${GIFT_HEAL * much} health` : inside === 1 ? `+${GIFT_SHIELD * much} shield` : inside === 2 ? `+${GIFT_ARMOR * much} armor`
+    : `Sugar rush! Free sprinting for ${GIFT_RUSH * much} s`;
   return `🎁 ${what}, from ${from}'s ghost!`;
 }
 

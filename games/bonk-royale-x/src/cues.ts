@@ -4,6 +4,7 @@ import { DISCO_WARN } from './disco.ts';
 import { DISGUISE_EARSHOT } from './disguise.ts';
 import { LOW_GRAVITY_LASTS } from './gravity.ts';
 import { TSUNAMI_WARNING } from './tsunami.ts';
+import { areMates } from './teams.ts';
 import type { PlayerView, State } from './shared.ts';
 
 /** Something worth making a noise about. Your own shots play the moment you fire, so they aren't here. */
@@ -27,7 +28,8 @@ export type Cue =
   | 'bonk' | 'whoosh'
   | 'ammo' | 'dry' | 'unbox'
   | 'farBloop' | 'caught' | 'burst' | 'fizzle'
-  | 'costume' | 'disguise' | 'undisguise';
+  | 'costume' | 'disguise' | 'undisguise'
+  | 'dizzy' | 'mateDown' | 'helpedUp';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
@@ -153,7 +155,15 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   })) cues.add('whoosh');
   if (after.hits.some(([, on]) => on === me) || (mine.alive && mine.hp < old.hp)) cues.add('hurt');
   if (after.outs.some(([by, on]) => by === me && on !== me)) cues.add('ko');
-  if (old.alive && !mine.alive) cues.add('out');
+  if ((old.alive || old.down > 0) && !mine.alive && !mine.down) cues.add('out');
+  // With teams: you knocked someone down, you were, or a teammate was; and someone back on their feet, for the two of them and anyone near.
+  if (after.downs.some(([by, on]) => by === me && on !== me)) cues.add('ko');
+  if (mine.down && !old.down) cues.add('dizzy');
+  if (after.downs.some(([, on]) => areMates(mine, find(after, on) ?? mine))) cues.add('mateDown');
+  if (after.ups.some(([by, on]) => {
+    const p = find(after, on);
+    return by === me || on === me || (!!p && (areMates(mine, p) || near(p.x, p.z)));
+  })) cues.add('helpedUp');
   // With limited ammo: more of it from a box or a second gun, and a gun with nothing left at all.
   const ammo = ammoChange(old, mine);
   if (ammo === 'dry') cues.add('dry');
@@ -162,7 +172,7 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   // Healing in a disco storm comes a point at a time, so that isn't a pickup.
   else {
     const step = dancing(after, mine) ? 2 : 0;
-    if (mine.hp > old.hp + step || mine.shield > old.shield + step || mine.armor > old.armor) cues.add('gear');
+    if (mine.hp > old.hp + step || mine.shield > old.shield + step || mine.armor > old.armor) cues.add(old.down ? 'helpedUp' : 'gear');
   }
   for (const [x, , z] of after.booms) cues.add(near(x, z) ? 'boom' : 'farBoom');
   for (const [by, weapon, x, , z] of after.shots) if (by !== me && near(x, z)) cues.add(weapon === BUBBLE_GUN ? 'farBloop' : 'farShot');

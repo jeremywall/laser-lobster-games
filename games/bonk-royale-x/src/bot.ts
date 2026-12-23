@@ -22,6 +22,7 @@ import { RIDE_BOARD, RIDE_SECONDS, seatAt } from './ride.ts';
 import { SLIDE_COST } from './slide.ts';
 import { LOOT_OPEN_REACH } from './loot.ts';
 import { areUp, SIZE_SCALE } from './mushrooms.ts';
+import { areMates, HELP_LEVEL, HELP_SECONDS, isBeside } from './teams.ts';
 import { CHOICES, hasGun, hasWeapon, isAmmo, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, SPECS, TICK_MS, WEAPONS } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
@@ -32,6 +33,8 @@ import type { PickupKind, WeaponId } from './shared.ts';
  * rather than mean. With limited ammo it only shoots when it could hit, reloads when it's got a
  * moment, and looks for more when it's running low. It walks right past anyone in disguise, unless
  * it saw them change or comes close, and hides in one itself now and then. The host picks how good it is.
+ * On a team (see teams.ts), it jumps off the giant pigeon after whoever it follows, stays fairly near
+ * them, and gets teammates back up when it's safe.
  */
 
 const DT = TICK_MS / 1000;
@@ -193,11 +196,11 @@ const CAP_CHANCE = 0.35;
 const CAP_REACH = 35;
 
 /**
- * Why it might sprint: to get back into the zone, to run from danger, or to close in on someone
- * it's fighting. The share of times it does, for each.
+ * Why it might sprint: to get back into the zone, to run from danger, to close in on someone
+ * it's fighting, or to reach a teammate who's down. The share of times it does, for each.
  */
-type Rush = 'zone' | 'flee' | 'chase';
-const SPRINT_CHANCE: Record<Rush, number> = { zone: 0.8, flee: 0.7, chase: 0.4 };
+type Rush = 'zone' | 'flee' | 'chase' | 'help';
+const SPRINT_CHANCE: Record<Rush, number> = { zone: 0.8, flee: 0.7, chase: 0.4, help: 0.9 };
 /** It only starts a sprint with at least this much bar, so it doesn't stutter on a nearly empty one. */
 const SPRINT_MIN = 0.35;
 /** It sprints to close in on someone only when they're this much further than it likes. */
@@ -207,6 +210,21 @@ const CHASE_GAP = 12;
  * slide.ts): about once every 2 s of sprinting. It just taps crouch, and the slide runs on its own.
  */
 const SLIDE_CHANCE = 0.025;
+
+// On a team. It follows the nearest person on it, or with only bots, the first one standing.
+/** It jumps off the giant pigeon this long after whoever it follows, in seconds, and lands this far from where they're heading. */
+const FOLLOW_JUMP: [number, number] = [0.25, 1.1];
+const FOLLOW_LAND = 9;
+/** It goes back to them once they're this far away, and wanders within this far of them. */
+export const TEAM_FAR = 40;
+const TEAM_WANDER = 16;
+/** It goes for a teammate who's down from this far away... */
+const HELP_FROM = 90;
+/** ...with nobody it can see this near to them or to itself. Once it's beside them it stays, unless someone's this close. */
+const HELP_ALONE = 26;
+const HELP_BRAVE = 9;
+/** It stands this close to them. */
+const HELP_STAND = 1.6;
 
 interface Point { x: number; z: number }
 const far = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -262,6 +280,8 @@ export class Bot {
   private box = -1;
   private boxSince = 0;
   private skipBoxes = new Set<number>();
+  /** The teammate it's going to get back up, if there is one. */
+  private helping: Fighter | null = null;
   /** Standing at that box with nothing to run from or fight, so it holds Use. */
   private atBox = false;
   /** It has just picked somewhere new to wander, so it might hide instead. */
@@ -305,6 +325,7 @@ export class Bot {
     if (match.phase === 'play') this.play += DT;
     if (me.riding) {
       if (!this.landing) this.pickLanding(match, me);
+      this.followDown(match, me);
       if (match.rideTime() >= this.jumpAt) match.jump(this.id);
       return;
     }
@@ -320,7 +341,8 @@ export class Bot {
     // Sometimes it dances after knocking someone out, if nobody else is close.
     if (me.kills > this.kills) {
       this.kills = me.kills;
-      const alone = !match.players.some((p) => p !== me && p.alive && !this.isFooled(p) && far(p, me) < BOT_DANCE_SAFE);
+      const alone = !match.players.some((p) => p !== me && p.alive && !areMates(p, me) && !this.isFooled(p) && far(p, me) < BOT_DANCE_SAFE)
+        && !match.players.some((p) => p.down && areMates(p, me));
       if (alone && this.random() < BOT_DANCE_KO) this.startDance(match);
     }
     if (this.now < this.danceUntil) {
@@ -427,7 +449,7 @@ export class Bot {
    */
   private watchChanges(match: Match, me: Fighter): void {
     for (const p of match.players) {
-      if (p === me) continue;
+      if (p === me || areMates(p, me)) continue;
       if (!p.hiding) {
         this.disguised.delete(p.id);
         continue;
@@ -455,14 +477,14 @@ export class Bot {
   private wantsToHide(match: Match, me: Fighter): boolean {
     const whim = this.whim;
     this.whim = false;
-    if (match.phase !== 'play' || this.target || this.outside || this.hunting || this.box >= 0 || !match.canHide(me)) return false;
+    if (match.phase !== 'play' || this.target || this.outside || this.hunting || this.helping || this.box >= 0 || !match.canHide(me)) return false;
     if (match.zone().shrinking) return false;
     return this.random() < (whim ? BOT_HIDE_CHANCE : me.hp < BADLY_HURT ? BOT_HIDE_HURT : 0);
   }
 
   /** Whether it goes on hiding, rather than coming out to fight someone close, to get back in the zone, or because it's bored. */
   private staysHidden(me: Fighter): boolean {
-    if (this.now >= this.hideUntil || this.outside) return false;
+    if (this.now >= this.hideUntil || this.outside || this.helping) return false;
     return !this.target || far(this.target, me) > BOT_POUNCE;
   }
 
@@ -604,12 +626,66 @@ export class Bot {
     this.landing = gun ?? nearestFree(arena, spot.x, spot.z, 1);
   }
 
+  // --- On a team ---
+
+  /** Who it sticks with: the nearest person on its team, or with only bots, the first one standing. Null if that's itself, or there's nobody. */
+  private leaderOf(match: Match, me: Fighter): Fighter | null {
+    const mates = match.players.filter((p) => p.alive && areMates(p, me));
+    const people = mates.filter((p) => !match.bots.has(p.id));
+    if (people.length > 0) return people.reduce((best, p) => (far(p, me) < far(best, me) ? p : best));
+    const first = match.players.find((p) => p.alive && p.team === me.team);
+    return me.team < 0 || first === me ? null : first ?? null;
+  }
+
+  /** On the giant pigeon, it waits for whoever it follows to jump, and then goes after them. */
+  private followDown(match: Match, me: Fighter): void {
+    const leader = this.leaderOf(match, me);
+    if (!leader) return;
+    if (leader.riding) this.jumpAt = Infinity;
+    else if (this.jumpAt === Infinity) this.jumpAt = match.rideTime() + this.between(...FOLLOW_JUMP);
+  }
+
+  /** Where to land so it's near whoever it follows: a spot of its own to one side of them. */
+  private landNear(match: Match, me: Fighter): Point | null {
+    const leader = this.leaderOf(match, me);
+    if (!leader || leader.riding) return null;
+    const side = this.wobble;
+    const spot = { x: leader.x + Math.sin(side) * FOLLOW_LAND, z: leader.z + Math.cos(side) * FOLLOW_LAND };
+    return nearestFree(match.arena!, spot.x, spot.z, 1);
+  }
+
+  /**
+   * A knocked-down teammate to go and get up: the nearest it can reach in time, when it's safe there
+   * and on the way, unless someone else has it covered.
+   */
+  private mateToHelp(match: Match, me: Fighter, enemies: readonly (Point & { y: number })[]): Fighter | null {
+    if (match.phase !== 'play') return null;
+    const zone = match.zone();
+    const downs = match.players.filter((p) => p.down && areMates(p, me)).sort((a, b) => far(a, me) - far(b, me));
+    for (const p of downs) {
+      const d = far(p, me);
+      if (d > HELP_FROM || (p.helper !== me.id && d / WALK_SPEED > p.downUntil - match.now)) continue;
+      // Right under them, or over them, it can't get any closer.
+      if (d < HELP_STAND + 1 && Math.abs(p.y - me.y) > HELP_LEVEL) continue;
+      // Someone's already with them, or another bot's nearer.
+      if (p.helper !== me.id && match.players.some((o) => o !== me && o.alive && areMates(o, p) && far(o, p) < d && (o.id === p.helper || match.bots.has(o.id)))) continue;
+      const room = isBeside(me, p) ? HELP_BRAVE : HELP_ALONE;
+      if (enemies.some((e) => far(e, p) < room || far(e, me) < room)) continue;
+      // Out in the zone it's only worth it with health to spare for the way there, the wait and the way back.
+      const out = Math.max(0, far(p, zone) - zone.r);
+      const inZone = out > 0 ? (d + out) / WALK_SPEED + HELP_SECONDS : 0;
+      if (match.discoLeft() <= 0 && inZone * zone.hurts > me.hp - 25) continue;
+      return p;
+    }
+    return null;
+  }
+
   private plan(match: Match, me: Fighter): void {
     const arena = match.arena!;
     this.noticeIfStuck(match, me);
     // The nearest person or alien it can see: not so far at night.
     const sight = sightOf(match);
-    const people = match.players.filter((p) => p !== me && p.alive && !this.isFooled(p) && far(p, me) < sight
+    const people = match.players.filter((p) => p !== me && p.alive && !areMates(p, me) && !this.isFooled(p) && far(p, me) < sight
       && canSee(arena, me.x, me.y + EYE, me.z, p.x, p.y + 1.2, p.z));
     const aliens = match.aliens.filter((a) => a.mode !== 2 && far(a, me) < sight
       && canSee(arena, me.x, me.y + EYE, me.z, a.x, a.y + 0.9, a.z));
@@ -648,7 +724,10 @@ export class Bot {
     }
 
     // Floating down off the giant pigeon, it steers for the place it picked. After that it's on its own.
+    this.helping = null;
     if (this.landing && me.gliding) {
+      // On a team, that follows whoever it's with as they float down.
+      this.landing = this.landNear(match, me) ?? this.landing;
       this.outside = this.hunting = false;
       this.box = -1;
       this.goal = this.landing;
@@ -668,6 +747,13 @@ export class Bot {
     this.hunting = false;
     const boxWas = this.box;
     this.box = -1;
+    // Getting a teammate back up comes first, when it's safe to.
+    this.helping = this.mateToHelp(match, me, [...people, ...aliens, ...gnomes]);
+    if (this.helping) {
+      this.goal = this.helping;
+      this.goalUntil = this.now + 2;
+      return;
+    }
     if (this.outside) {
       // Head for safety before anything else.
       this.goal = { x: center.x + (me.x - center.x) * 0.3, z: center.z + (me.z - center.z) * 0.3 };
@@ -679,6 +765,13 @@ export class Bot {
     if (gun) {
       this.hunting = true;
       this.goal = gun;
+      this.goalUntil = this.now + 2;
+      return;
+    }
+    // A long way from the rest of its team, it goes back to them.
+    const leader = this.leaderOf(match, me);
+    if (leader && far(leader, me) > TEAM_FAR && safe(leader, 2)) {
+      this.goal = this.near(arena, leader);
       this.goalUntil = this.now + 2;
       return;
     }
@@ -741,12 +834,25 @@ export class Bot {
         this.goalUntil = this.now + 5;
         return;
       }
+      if (leader && safe(leader, 4)) {
+        this.goal = this.near(arena, leader);
+        this.goalUntil = this.now + this.between(3, 6);
+        this.whim = true;
+        return;
+      }
       const angle = this.random() * Math.PI * 2;
       const out = this.random() * Math.max(5, Math.min(zone.nr, zone.r) * 0.7);
       this.goal = { x: center.x + Math.sin(angle) * out, z: center.z + Math.cos(angle) * out };
       this.goalUntil = this.now + this.between(6, 12);
       this.whim = true;
     }
+  }
+
+  /** Somewhere to wander to near a teammate. */
+  private near(arena: Arena, p: Point): Point {
+    const angle = this.random() * Math.PI * 2;
+    const out = 4 + this.random() * (TEAM_WANDER - 4);
+    return nearestFree(arena, p.x + Math.sin(angle) * out, p.z + Math.cos(angle) * out, 1);
   }
 
   /**
@@ -831,7 +937,7 @@ export class Bot {
   private noticeIfStuck(match: Match, me: Fighter): void {
     if (this.now < this.checkAt) return;
     this.checkAt = this.now + 1.5;
-    if (!me.gliding && !me.using && !me.hiding && far(me, this.checkSpot) < 1) {
+    if (!me.gliding && !me.using && !me.hiding && !(this.helping && isBeside(me, this.helping)) && far(me, this.checkSpot) < 1) {
       this.unstickUntil = this.now + 0.8;
       this.unstickTurn = this.random() < 0.5 ? -1 : 1;
       this.goal = null;
@@ -892,9 +998,9 @@ export class Bot {
     const melee = me.weapon === MALLET;
     const fighting = !!target && match.phase === 'play' && this.play >= this.shootFrom
       && (!melee || (Math.abs(target.y - me.y) < MALLET_LEVEL && ((!this.hunting && !this.outside) || far(target, me) < MALLET_FIGHT)));
-    this.rush = this.outside && heading !== null && !fighting ? 'zone' : null;
+    this.rush = this.helping && !isBeside(me, this.helping) ? 'help' : this.outside && heading !== null && !fighting ? 'zone' : null;
     let flee = false;
-    if (fighting) {
+    if (fighting && !this.helping) {
       // Sidestep back and forth, keeping a comfortable distance.
       if (this.now > this.strafeUntil) {
         this.strafe = -this.strafe;
@@ -989,6 +1095,9 @@ export class Bot {
     this.atBox = !!box && !match.lootOpened.includes(this.box) && !flee && !fighting && dodge === null && !me.gliding
       && far(box, me) < BOX_STAND && Math.abs(box.y - me.y) < 1.5;
     if (this.atBox) heading = null;
+    // Beside a teammate who's down, it stands still until they're up, shooting if it has to.
+    const mate = this.helping;
+    if (mate?.down && !flee && dodge === null && far(mate, me) < HELP_STAND && Math.abs(mate.y - me.y) < HELP_LEVEL) heading = null;
     if (flee) this.rush = 'flee';
     if (heading === null) {
       this.rush = null;

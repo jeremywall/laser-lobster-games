@@ -5,6 +5,7 @@ import { Bot, botSkillOf } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match, testPicks } from './match.ts';
 import { TICK_MS } from './shared.ts';
+import { teamModeOf } from './teams.ts';
 
 /** Windows timers fire no closer than about 15.6 ms anyway. */
 const CHECK_MS = 10;
@@ -15,15 +16,13 @@ const isPair = (v: unknown): v is [number, number] =>
 export const game: ServerGame = {
   manifest,
   create(ctx) {
-    const match = new Match(ctx.players.map((p) => p.id), Math.random, testPicks(ctx.testOptions), ammoModeOf(ctx.options));
+    const robots = ctx.players.filter((p) => p.isBot).map((p) => p.id);
+    const match = new Match(ctx.players.map((p) => p.id), Math.random, testPicks(ctx.testOptions), ammoModeOf(ctx.options), teamModeOf(ctx.options), robots);
     const pace = new Pace(performance.now(), TICK_MS);
     const skill = botSkillOf(ctx.options);
-    const bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id, Math.random, skill));
+    const bots = robots.map((id) => new Bot(id, Math.random, skill));
     // Knocked-out bots don't come back as ghosts.
-    for (const bot of bots) {
-      match.noGhosts.add(bot.id);
-      match.bots.add(bot.id);
-    }
+    for (const id of robots) match.noGhosts.add(id);
     // Check often and tick when one is due, so ticks really are TICK_MS apart.
     ctx.every(CHECK_MS, () => {
       for (let n = pace.due(performance.now()); n > 0 && !match.finished; n--) {
@@ -36,7 +35,7 @@ export const game: ServerGame = {
       if (match.finished) ctx.finish({ winnerIds: match.winnerIds() });
     });
     return {
-      // Everyone is sent their own: nobody's told who or where someone in disguise is.
+      // Everyone is sent their own: only their team's told who or where someone in disguise is.
       view: (playerId) => match.view(playerId),
       onAction(playerId, action) {
         const a = action as Record<string, unknown> | null;

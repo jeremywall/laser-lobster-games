@@ -74,6 +74,8 @@ import {
   AIM_WALK, aimDirection, ARMOR_SOAKS, BLAST_RADIUS, BOOST, CHOICES, doneSeconds, hasWeapon, MALLET, MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS,
   ROCKET_SPEED, SPECS, spreadOf, TICK_MS, WEAPONS,
 } from './shared.ts';
+import { areMates, DOWN_SECONDS, drawTeams, HELP_HP, HELP_SECONDS, isBeside, TEAM_GIFT, teamsStanding } from './teams.ts';
+import type { TeamMode } from './teams.ts';
 import type { PickupKind, Phase, PlayerView, Shot, State, Zone } from './shared.ts';
 
 // Change these to tune the game. Times are in seconds.
@@ -203,6 +205,15 @@ export interface Fighter extends Body, Flight {
   hiding: Prop | null;
   /** What they were on each of the ticks in `past`, newest last: null for themselves. */
   forms: (Prop | null)[];
+  /** Which team they're on (see teams.ts), or -1 without teams. */
+  team: number;
+  /** Knocked down, and waiting for a teammate: not `alive`, but not out yet either. */
+  down: boolean;
+  /** When they're out if nobody helps, what knocked them down (`by` says who), who's helping and for how long so far. */
+  downUntil: number;
+  downWeapon: number;
+  helper: string;
+  helped: number;
 }
 
 export interface Rocket { id: number; owner: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; until: number }
@@ -378,6 +389,12 @@ export class Match {
   readonly noGhosts = new Set<string>();
   /** The bots, who lose ties for awards to people. */
   readonly bots = new Set<string>();
+  /** The teams the host picked (see teams.ts), and whether there are any: not if they didn't work with who's here. */
+  readonly teamMode: TeamMode;
+  readonly teamed: boolean;
+  /** Who was knocked down this tick, and who was helped up. */
+  private downs: [string, string, number][] = [];
+  private ups: [string, string][] = [];
   /** The round's funny awards, picked when the fight ends. */
   awards: Award[] = [];
   now = 0;
@@ -446,11 +463,15 @@ export class Match {
   /** Whether guns run out and need reloading: the host's Ammo option (see ammo.ts). */
   readonly limited: boolean;
 
-  constructor(ids: string[], random: () => number = Math.random, test: TestPicks = {}, ammo: AmmoMode = 'limited') {
+  constructor(ids: string[], random: () => number = Math.random, test: TestPicks = {}, ammo: AmmoMode = 'limited', teams: TeamMode = 'none', bots: readonly string[] = []) {
     this.random = random;
     this.test = test;
     this.limited = ammo === 'limited';
     this.solo = ids.length === 1;
+    for (const id of bots) this.bots.add(id);
+    this.teamMode = teams;
+    const drawn = drawTeams(teams, ids, this.bots, random);
+    this.teamed = drawn !== null;
     this.players = ids.map((id, seat): Fighter => ({
       id, alive: true, x: 0, y: RIDE_HEIGHT, z: 0, vy: 0, yaw: 0, pitch: 0,
       hp: MAX_HP, shield: 0, armor: 0, weapon: MALLET, owned: 1 << MALLET, ammo: noRounds(), reloadAt: 0, shotAt: -Infinity, move: [0, 0], firing: false, aiming: false, inputUntil: 0,
@@ -459,6 +480,7 @@ export class Match {
       wantSprint: false, sprint: newSprint(), wantCrouch: false, slide: newSlide(), lows: [], size: 0, sizeUntil: 0, rushUntil: 0,
       wantUse: false, using: null, useSpent: false, riding: false, seat, leaveFrom: 0, dropping: true,
       caught: null, falling: null, bubbleSafe: 0, burstAt: -Infinity, disguise: null, disguiseAt: 0, hiding: null, forms: [],
+      team: drawn?.get(id) ?? -1, down: false, downUntil: 0, downWeapon: -1, helper: '', helped: 0,
     }));
     // A forced map skips the vote.
     if (test.map) this.useMap(test.map, Math.floor(this.random() * 1e9));
@@ -624,6 +646,10 @@ export class Match {
   winnerIds(): string[] {
     const alive = this.players.filter((p) => p.alive);
     if (this.solo) return alive.map((p) => p.id);
+    if (this.teamed) {
+      const best = this.phase === 'done' ? null : this.bestTeams();
+      return this.players.filter((p) => (best ? best.includes(p.team) : p.place === 1)).map((p) => p.id);
+    }
     if (alive.length === 0) {
       // Knocked out together on the very last tick: they share it.
       const last = Math.max(...this.players.map((p) => p.outAt));
@@ -632,6 +658,31 @@ export class Match {
     const toughness = (p: Fighter) => p.hp + p.shield + p.armor;
     const best = Math.max(...alive.map(toughness));
     return alive.filter((p) => toughness(p) === best).map((p) => p.id);
+  }
+
+  /**
+   * The winning team, or teams if they're level: the last one standing, or whichever has the most
+   * health, shield and armor between them if time ran out. If they all went out at once, the last to go.
+   */
+  private bestTeams(): number[] {
+    const standing = [...teamsStanding(this.players)];
+    const score = standing.length > 0 ? (team: number) => this.teamToughness(team)
+      : (team: number) => Math.max(...this.players.filter((p) => p.team === team).map((p) => p.outAt));
+    const teams = standing.length > 0 ? standing : [...new Set(this.players.map((p) => p.team))];
+    const best = Math.max(...teams.map(score));
+    return teams.filter((team) => score(team) >= best - 1e-6);
+  }
+
+  /** The health, shield and armor of everyone on a team who's standing, all told. */
+  private teamToughness(team: number): number {
+    return this.players.filter((p) => p.alive && p.team === team).reduce((sum, p) => sum + p.hp + p.shield + p.armor, 0);
+  }
+
+  /** Whether `by` is on the same team as someone. Teammates can't do anything to each other. */
+  private isMate(by: string, p: Fighter): boolean {
+    if (!this.teamed) return false;
+    const other = this.find(by);
+    return !!other && areMates(other, p);
   }
 
   private find(id: string): Fighter | undefined {
@@ -648,6 +699,8 @@ export class Match {
     this.bonks = [];
     this.booms = [];
     this.outs = [];
+    this.downs = [];
+    this.ups = [];
     this.catches = [];
     this.bursts = [];
     this.changes = this.changed;
@@ -710,12 +763,14 @@ export class Match {
       this.moveDrops();
       this.moveLasers();
       this.hurtOutsideZone();
+      this.helpUp();
       for (const p of this.players) this.useThings(p);
       this.grabPickups();
       this.drops = this.drops.filter((d) => d.until > this.now);
     }
 
-    const alive = this.players.filter((p) => p.alive).length;
+    // With teams, it's how many teams have anyone standing.
+    const alive = this.teamed ? teamsStanding(this.players).size : this.players.filter((p) => p.alive).length;
     const over = this.phase === 'play' && (this.solo ? alive === 0 : alive <= 1);
     if (!over && this.now < this.phaseEnds - 1e-6) return;
     if (this.phase === 'ready') {
@@ -930,6 +985,13 @@ export class Match {
       const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
       p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
       if (!listening) p.firing = p.aiming = p.wantSprint = p.wantCrouch = p.wantUse = false;
+    } else if (p.down) {
+      // Sitting dizzy where they fell, once whatever knocked them down has stopped carrying them.
+      const [mx, mz] = [p.shove[0] / WALK_SPEED, p.shove[1] / WALK_SPEED];
+      const steps = stepsFor(mx, mz, DT);
+      for (let i = 0; i < steps; i++) stepFlight(arena, p, p, mx, mz, DT / steps, this.now, false, this.gravity());
+      const fade = Math.exp(-SQUATCH_SHOVE_FADE * DT);
+      p.shove = Math.hypot(...p.shove) < 0.2 ? [0, 0] : [p.shove[0] * fade, p.shove[1] * fade];
     } else if (p.ghost && p.inputUntil > this.now) {
       floatGhost(arena, p, p.move, p.rise, DT);
     }
@@ -958,7 +1020,7 @@ export class Match {
     }
     for (const g of this.players) {
       if (!g.ghost || this.now < g.slimeAt - 1e-6) continue;
-      const victim = this.players.find((p) => p.alive && p.slimeSafe <= this.now + 1e-6 && touches(arena, g, p, HIT_RADIUS * SIZE_SCALE[p.size], heightOf(p)));
+      const victim = this.players.find((p) => p.alive && !areMates(g, p) && p.slimeSafe <= this.now + 1e-6 && touches(arena, g, p, HIT_RADIUS * SIZE_SCALE[p.size], heightOf(p)));
       if (!victim) continue;
       g.slimeAt = this.now + SLIME_COOLDOWN;
       g.tally.slimes++;
@@ -1032,7 +1094,7 @@ export class Match {
       return true;
     };
     for (const other of this.players) {
-      if (other === p || !other.alive) continue;
+      if (other === p || !other.alive || areMates(p, other)) continue;
       const shapes = this.shapesOf(other, p.rewind);
       const { at, height, radius } = shapes.find((s) => reaches(s.at, s.height, s.radius)) ?? shapes[0]!;
       if (!lands(other.id, at, height, radius)) continue;
@@ -1101,7 +1163,7 @@ export class Match {
     if (weapon === 'flame') {
       // A cone of fire: everyone in it, in reach, and not behind a wall gets burned. Aliens too.
       for (const other of [...this.players, ...this.aliens]) {
-        if (other === p || ('kills' in other ? !other.alive : other.mode === 2)) continue;
+        if (other === p || ('kills' in other ? !other.alive || areMates(p, other) : other.mode === 2)) continue;
         // Tiny and giant people are smaller and bigger targets (see mushrooms.ts).
         const scale = 'kills' in other ? SIZE_SCALE[other.size] : 1;
         const cx = other.x - eye[0];
@@ -1191,7 +1253,8 @@ export class Match {
       let reach = rayHit(arena, eye[0], eye[1], eye[2], ax, ay, az, spec.range);
       let target: Fighter | Alien | Gnome | null = null;
       for (const other of this.players) {
-        if (other === p || !other.alive) continue;
+        // Shots go right past a teammate.
+        if (other === p || !other.alive || areMates(p, other)) continue;
         // Someone sliding is low, so shots at standing height go over them. Someone in a bubble is as big as it is.
         // Someone in disguise is as big as whatever they are.
         for (const shape of this.shapesOf(other, p.rewind)) {
@@ -1333,7 +1396,7 @@ export class Match {
         r.x += dx * wall;
         r.y += dy * wall;
         r.z += dz * wall;
-        const person = this.players.some((p) => p.alive && p.id !== r.owner && this.shapesOf(p).some((s) => isTouching(s, r, 0.2)))
+        const person = this.players.some((p) => p.alive && p.id !== r.owner && !this.isMate(r.owner, p) && this.shapesOf(p).some((s) => isTouching(s, r, 0.2)))
           || this.aliens.some((a) => a.mode !== 2 && isTouching(this.alienShape(a), r, 0.2))
           || this.gnomes.some((g) => g.mode !== 2
             && Math.hypot(g.x - r.x, g.z - r.z) < GNOME_HIT_RADIUS + 0.2 && r.y > g.y - 0.2 && r.y < g.y + GNOME_HEIGHT + 0.2);
@@ -1364,8 +1427,8 @@ export class Match {
     const spec = SPECS.rpg;
     const rpg = WEAPONS.indexOf('rpg');
     for (const p of this.players) {
-      // Your own rockets never hurt you.
-      if (!p.alive || p.id === r.owner) continue;
+      // Your own rockets never hurt you, or your team.
+      if (!p.alive || p.id === r.owner || this.isMate(r.owner, p)) continue;
       // Measured to their middle, which is higher on a giant and lower on someone tiny.
       let middle = SIZE_SCALE[p.size];
       let far = Math.hypot(p.x - r.x, p.y + middle - r.y, p.z - r.z);
@@ -1469,7 +1532,7 @@ export class Match {
   private bubbleTouches(b: Bubble): boolean {
     const touches = (shape: Shape) => isTouching(shape, b, BUBBLE_RADIUS);
     for (const p of this.players) {
-      if (!p.alive || p.id === b.owner || !this.shapesOf(p).some(touches)) continue;
+      if (!p.alive || p.id === b.owner || this.isMate(b.owner, p) || !this.shapesOf(p).some(touches)) continue;
       if (p.caught) this.burst(p);
       else if (this.now >= p.bubbleSafe - 1e-6) this.catchPlayer(p, b);
       return true;
@@ -2160,7 +2223,7 @@ export class Match {
    * takes them below that much health, so it can't knock them out.
    */
   private hurt(p: Fighter, amount: number, by: string, weapon: number, leaves = 0): void {
-    if (!p.alive || amount <= 0) return;
+    if (!p.alive || amount <= 0 || this.isMate(by, p)) return;
     // A hit on the bubble they're in only pops that, however many pellets there were.
     if (p.caught) this.burst(p);
     if (p.burstAt >= this.now - 1e-6) return;
@@ -2185,7 +2248,67 @@ export class Match {
     const hit = this.hits.get(key) ?? [by, p.id, 0];
     hit[2] += amount;
     this.hits.set(key, hit);
-    if (p.hp <= 0.001) this.knockOut(p, by, weapon);
+    if (p.hp <= 0.001) this.fell(p, by, weapon);
+  }
+
+  // --- Knocked down (see teams.ts) ---
+
+  /** Someone's out of health: out, or with a teammate still standing, only knocked down. */
+  private fell(p: Fighter, by: string, weapon: number): void {
+    if (this.players.some((o) => o.alive && areMates(o, p))) {
+      this.knockDown(p, by, weapon);
+      return;
+    }
+    this.knockOut(p, by, weapon);
+    this.teamOut(p.team);
+  }
+
+  /** Down they go, to sit dizzy. They keep everything they carry, in case someone gets them up. */
+  private knockDown(p: Fighter, by: string, weapon: number): void {
+    this.unhide(p);
+    Object.assign(p, {
+      alive: false, down: true, downUntil: this.now + DOWN_SECONDS, downWeapon: weapon, helper: '', helped: 0, by, hp: 0, size: 0, sizeUntil: 0, rushUntil: 0,
+      dance: 0, washed: 0, slide: newSlide(), reloadAt: 0, using: null, caught: null, falling: null, firing: false, aiming: false, gliding: false, rising: false,
+    });
+    this.downs.push([by, p.id, weapon]);
+  }
+
+  /** Teammates beside someone knocked down get them up; anyone nobody gets to in time is out. */
+  private helpUp(): void {
+    if (!this.teamed) return;
+    // The last one standing on a team may have left the game.
+    const standing = teamsStanding(this.players);
+    for (const p of this.players) if (!standing.has(p.team) && p.place === 0) this.teamOut(p.team);
+    for (const p of this.players) {
+      if (!p.down) continue;
+      const helpers = this.players.filter((o) => o.alive && areMates(o, p) && !o.gliding && !o.caught && o.washed === 0 && isBeside(o, p));
+      const helper = helpers.find((o) => o.id === p.helper) ?? helpers[0];
+      if (!helper) {
+        p.helper = '';
+        p.helped = 0;
+        if (this.now >= p.downUntil - 1e-6) this.knockOut(p, p.by, p.downWeapon);
+        continue;
+      }
+      p.helper = helper.id;
+      p.helped += DT;
+      p.downUntil += DT;
+      if (p.helped < HELP_SECONDS - 1e-6) continue;
+      this.getUp(p);
+      helper.tally.helped++;
+      this.ups.push([helper.id, p.id]);
+    }
+  }
+
+  private getUp(p: Fighter): void {
+    Object.assign(p, { alive: true, down: false, hp: HELP_HP, by: '', helper: '', helped: 0, shove: [0, 0], jump: false });
+  }
+
+  /** Nobody on this team is standing, so anyone still down is out too, and the whole team's place is settled. */
+  private teamOut(team: number): void {
+    if (team < 0) return;
+    for (const p of this.players) if (p.down && p.team === team) this.knockOut(p, p.by, p.downWeapon);
+    const place = teamsStanding(this.players).size + 1;
+    for (const p of this.players) if (p.team === team) p.place = place;
   }
 
   private knockOut(p: Fighter, by: string, weapon: number): void {
@@ -2193,6 +2316,9 @@ export class Match {
     this.unhide(p);
     p.disguise = null;
     p.alive = false;
+    p.down = false;
+    p.helper = '';
+    p.helped = 0;
     p.size = 0;
     p.sizeUntil = 0;
     p.rushUntil = 0;
@@ -2204,7 +2330,7 @@ export class Match {
     p.caught = p.falling = null;
     p.hp = 0;
     p.firing = false;
-    p.place = this.players.filter((o) => o.alive).length + 1;
+    if (!this.teamed) p.place = this.players.filter((o) => o.alive).length + 1;
     p.by = by;
     p.outAt = this.now;
     p.tally.lasted = this.playTime;
@@ -2282,7 +2408,7 @@ export class Match {
       // The zone goes straight through shields and armor.
       p.hp -= zone.hurts * DT;
       p.tally.taken += zone.hurts * DT;
-      if (p.hp <= 0.001) this.knockOut(p, 'zone', -1);
+      if (p.hp <= 0.001) this.fell(p, 'zone', -1);
     }
     // It hurts aliens too, but not in a disco storm.
     if (disco) return;
@@ -2371,20 +2497,22 @@ export class Match {
   /** Opens a ghost's gift: it always opens, with whatever they need most (see giftFor in ghost.ts). */
   private openGift(p: Fighter, d: Drop): true {
     const inside = giftFor(p, MAX_HP, MAX_SHIELD, MAX_ARMOR);
+    // It's best for the ghost's own team.
+    const much = d.from !== undefined && this.isMate(d.from, p) ? TEAM_GIFT : 1;
     if (inside === 0) {
-      p.hp = Math.min(MAX_HP, p.hp + GIFT_HEAL);
+      p.hp = Math.min(MAX_HP, p.hp + GIFT_HEAL * much);
     } else if (inside === 1) {
-      p.tally.gear += Math.min(MAX_SHIELD, p.shield + GIFT_SHIELD) - p.shield;
-      p.shield = Math.min(MAX_SHIELD, p.shield + GIFT_SHIELD);
+      p.tally.gear += Math.min(MAX_SHIELD, p.shield + GIFT_SHIELD * much) - p.shield;
+      p.shield = Math.min(MAX_SHIELD, p.shield + GIFT_SHIELD * much);
     } else if (inside === 2) {
-      p.tally.gear += Math.min(MAX_ARMOR, p.armor + GIFT_ARMOR) - p.armor;
-      p.armor = Math.min(MAX_ARMOR, p.armor + GIFT_ARMOR);
+      p.tally.gear += Math.min(MAX_ARMOR, p.armor + GIFT_ARMOR * much) - p.armor;
+      p.armor = Math.min(MAX_ARMOR, p.armor + GIFT_ARMOR * much);
     } else {
       // A sugar rush: a full sprint bar, and free sprinting for a while.
       p.sprint.bar = 1;
       p.sprint.spent = false;
       p.sprint.rest = 0;
-      p.rushUntil = this.now + GIFT_RUSH;
+      p.rushUntil = this.now + GIFT_RUSH * much;
     }
     this.opened.push([p.id, d.from ?? '', inside, round(d.x), round(d.y), round(d.z)]);
     return true;
@@ -2452,8 +2580,19 @@ export class Match {
     return true;
   }
 
-  /** At the end, whoever is still in shares first place. */
+  /** At the end, whoever is still in shares first place. With teams it goes to the winning one, and anyone still down gets up. */
   private placeSurvivors(): void {
+    if (this.teamed) {
+      const best = this.bestTeams();
+      const standing = [...teamsStanding(this.players)].map((team) => [team, this.teamToughness(team)] as const);
+      for (const p of this.players) {
+        const mine = standing.find(([team]) => team === p.team);
+        if (best.includes(p.team)) p.place = 1;
+        else if (mine) p.place = standing.filter(([, tough]) => tough > mine[1] + 1e-6).length + 1;
+      }
+      for (const p of this.players) if (p.down) this.getUp(p);
+      return;
+    }
     for (const p of this.players) if (p.alive) p.place = 1;
   }
 
@@ -2467,16 +2606,22 @@ export class Match {
     return Math.round(this.madeAt - since * 1000);
   }
 
-  /** What someone else is told about a player in disguise: that they're still in, and nothing more (see disguise.ts). */
+  /** What the other side is told about a player in disguise: that they're still in, and nothing more (see disguise.ts). */
   private hiddenView(p: Fighter): PlayerView {
     return {
       id: p.id, alive: true, hidden: true, x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, hp: 0, shield: 0, armor: 0, weapon: MALLET, owned: 0, ammo: [], reload: 0,
       using: null, firing: false, gliding: false, riding: false, kills: p.kills, place: 0, by: '', seen: 0, washed: 0, ghost: false, gift: 0, slime: 0, slimed: 0,
       dance: 0, sprinting: false, sprint: 0, sliding: false, size: 0, sizeLeft: 0, caught: null, rush: 0, disguise: null,
+      team: p.team, down: 0, helper: '', help: 0, as: 0,
     };
   }
 
-  /** The state as `viewer` is sent it. It's the same for everyone, but for people in disguise: only they know who and where they are. */
+  /** Whether `viewer` knows who and where someone is: always, unless they're in disguise and on nobody's side but their own. */
+  private isKnownTo(viewer: string, p: Fighter): boolean {
+    return !p.hiding || p.id === viewer || this.isMate(viewer, p);
+  }
+
+  /** The state as `viewer` is sent it. It's the same for everyone, but for people in disguise: only they and their team know who and where they are. */
   view(viewer = ''): State {
     return {
       phase: this.phase,
@@ -2485,7 +2630,7 @@ export class Match {
       votes: Object.fromEntries(this.votes),
       map: this.arena && { kind: this.arena.kind, seed: this.arena.seed },
       limited: this.limited,
-      players: this.players.map((p): PlayerView => (p.hiding && p.id !== viewer ? this.hiddenView(p) : {
+      players: this.players.map((p): PlayerView => (!this.isKnownTo(viewer, p) ? this.hiddenView(p) : {
         id: p.id,
         alive: p.alive,
         x: round(p.x),
@@ -2525,7 +2670,15 @@ export class Match {
         hidden: false,
         disguise: p.disguise && p.id === viewer
           ? [DISGUISES.indexOf(p.disguise), p.hiding?.id ?? 0, p.hiding ? DISGUISE_AGAIN : round(Math.max(0, p.disguiseAt - this.now))] : null,
+        team: p.team,
+        down: p.down ? round(Math.max(0.01, p.downUntil - this.now)) : 0,
+        helper: p.helper,
+        help: p.down ? round(Math.min(1, p.helped / HELP_SECONDS)) : 0,
+        as: p.hiding?.id ?? 0,
       })),
+      teams: this.teamMode === 'none' ? null : { mode: this.teamMode, off: !this.teamed },
+      downs: this.downs,
+      ups: this.ups,
       // In the order they were made, which says nothing about whose they are.
       props: this.players.flatMap((p) => (p.hiding ? [p.hiding] : [])).sort((a, b) => a.id - b.id)
         .map((h) => [h.id, DISGUISES.indexOf(h.kind), round(h.x), round(h.y), round(h.z), round(h.yaw)]),
@@ -2583,7 +2736,7 @@ export class Match {
       munches: this.munches,
       boings: this.boings,
       // Being back to normal size is nobody else's business while you're a bush.
-      shrunk: this.shrunk.filter((id) => id === viewer || !this.find(id)?.hiding),
+      shrunk: this.shrunk.filter((id) => !this.find(id)?.hiding || this.isKnownTo(viewer, this.find(id)!)),
       tsunami: this.tsunamiView(),
       washes: this.washes,
       kraken: this.krakenLeft(),

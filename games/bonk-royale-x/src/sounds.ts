@@ -402,6 +402,23 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ from: 240, to: 60, lasts: 0.26, volume: 0.3 });
       tone({ wave: 'sine', from: 160, to: 320, lasts: 0.18, volume: 0.12 });
     },
+    /** You're knocked down, with teams: a woozy slide down, and little birds tweeting round your head. */
+    dizzy() {
+      tone({ wave: 'triangle', from: 520, to: 130, lasts: 0.7, volume: 0.3 });
+      tone({ from: 90, to: 45, at: 0.55, lasts: 0.25, volume: 0.45 });
+      for (const [i, n] of [2093, 2489, 2217, 2637].entries()) tone({ wave: 'sine', from: n, to: n * 1.18, at: 0.8 + i * 0.17, lasts: 0.1, volume: 0.09 });
+    },
+    /** A teammate's down: two quick honks and a falling "uh-oh". */
+    mateDown() {
+      tune([392, 392], 0.13, 0.2, 'square');
+      tone({ wave: 'triangle', from: 587, at: 0.32, lasts: 0.16, volume: 0.26 });
+      tone({ wave: 'triangle', from: 415, to: 370, at: 0.5, lasts: 0.32, volume: 0.26 });
+    },
+    /** Someone's back on their feet: a springy pop, and a bright little climb. */
+    helpedUp() {
+      tone({ wave: 'sine', from: 180, to: 720, lasts: 0.16, volume: 0.28 });
+      for (const [i, n] of [523, 698, 880, 1175].entries()) tone({ wave: 'triangle', from: n, at: 0.12 + i * 0.08, lasts: 0.22, volume: 0.13 });
+    },
     /** Your ghost can slime again: a soft, bright ding. */
     slimeReady: () => tone({ wave: 'sine', from: 1320, lasts: 0.25, volume: 0.12 }),
     go() {

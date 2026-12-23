@@ -36,6 +36,17 @@ export const manifest: GameManifest = {
         { value: 'endless', label: 'Endless' },
       ],
     },
+    // Read by teamModeOf in teams.ts.
+    {
+      key: 'teams',
+      label: 'Teams',
+      choices: [
+        { value: 'none', label: 'Everyone for themselves' },
+        { value: 'pairs', label: 'Pairs' },
+        { value: 'two', label: 'Two big teams' },
+        { value: 'bots', label: 'Everyone vs bots' },
+      ],
+    },
   ],
   // Beta only: the host can force the rare events. Read in server.ts; see testPicks in match.ts.
   // Map comes first: the events that only happen on one map stay hidden until that map is picked.
