@@ -10,6 +10,7 @@ import type { Arena } from './arena.ts';
 import { aimedPitch, blockedShot, crosshairAim, pullOut, readView, RIDE_PITCH, rideSpot, SCOPE_MUZZLE, shoulderOffset, THIRD_INSIDE, viewPoint } from './camera.ts';
 import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
+import { BUBBLE_RADIUS, CATCH_RADIUS, floatAt, middleOf } from './bubble.ts';
 import { chuteCords } from './chute.ts';
 import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
@@ -30,7 +31,7 @@ import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
   createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
   createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch,
-  createShip, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS,
+  createShip, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS, createBubble, swirlSoap,
 } from './models.ts';
 import { LOOT_COLORS } from './models.ts';
 import type { GhostModel, GunModel, LootBoxModel } from './models.ts';
@@ -174,12 +175,12 @@ const DANCE_CONFIRM = 1200;
 /** Lawn gnomes further away than this aren't drawn: they're small, and there are over a hundred. */
 const GNOME_SHOW = 70;
 
-const ICONS: Record<WeaponId, string> = { mallet: '🔨', smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', flame: '🔥' };
+const ICONS: Record<WeaponId, string> = { mallet: '🔨', smg: '🔫', shotgun: '💥', sniper: '🎯', rpg: '🚀', bubble: '🫧', flame: '🔥' };
 const MAP_ICONS: Record<(typeof CHOICES)[number], string> = {
   city: '🏙️', island: '🏝️', suburbs: '🏡', forest: '🌲', random: '🎲',
 };
 /** How far each shot kicks the view up, in radians. */
-const KICK: Record<WeaponId, number> = { mallet: 0, smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, flame: 0 };
+const KICK: Record<WeaponId, number> = { mallet: 0, smg: 0.006, shotgun: 0.035, sniper: 0.05, rpg: 0.04, bubble: 0.015, flame: 0 };
 
 function el(className: string, parent: HTMLElement, tag = 'div'): HTMLElement {
   const node = document.createElement(tag);
@@ -206,9 +207,16 @@ const setAlpha = (mesh: AbstractMesh, alpha: number) => {
 
 /**
  * `low` is sliding (see slide.ts), so shots aimed at standing height go over them. `scale` is
- * how big they are from a magic mushroom (see mushrooms.ts), 1 for normal.
+ * how big they are from a magic mushroom (see mushrooms.ts), 1 for normal. `caught` is floating up
+ * in a bubble (see bubble.ts), so shots hit that instead.
  */
-type Spot = { x: number; y: number; z: number; yaw: number; pitch: number; low?: boolean; scale?: number };
+type Spot = { x: number; y: number; z: number; yaw: number; pitch: number; low?: boolean; scale?: number; caught?: boolean };
+
+/** What a shot at someone can hit, as the server has it: them, or the bubble they're in. */
+function targetOf(at: Spot, height: number, scale = 1): Parameters<typeof hitPerson>[2] extends infer P ? [P, number, number] : never {
+  const radius = CATCH_RADIUS * scale;
+  return at.caught ? [[at.x, at.y + height / 2 - radius, at.z], radius * 2, radius] : [[at.x, at.y, at.z], height, 0.75 * scale];
+}
 
 /** The top of a ball, down to `reach` radians from straight up: a parachute's canopy. */
 function dome(radius: number, reach: number, around = 16, rings = 8): Geo {
@@ -320,10 +328,11 @@ function createActor(player: Player, look: number) {
       show(root, true);
       root.position.set(at.x, at.y, at.z);
       // Washed along by the tsunami they bob and sway; dumped, they tumble about.
-      const tumble = view.washed === 2 ? 0.7 : view.washed === 1 ? 0.25 : 0;
-      root.rotation.set(0, at.yaw, tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : 4)));
+      // In a bubble they roll gently about.
+      const tumble = view.washed === 2 ? 0.7 : view.washed === 1 || view.caught ? 0.25 : 0;
+      root.rotation.set(0, at.yaw, tumble * Math.sin(performance.now() / 1000 * (view.washed === 2 ? 9 : view.caught ? 2.6 : 4)));
       person.pose({
-        gait, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || at.y > 0.3 && view.vy !== 0, hurt, dance,
+        gait, pitch: at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: view.gliding || !!view.caught || at.y > 0.3 && view.vy !== 0, hurt, dance,
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, swing: swingAt(clockNow - swungAt),
         sit: view.riding, reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
@@ -440,6 +449,50 @@ function createGnomes(arena: Arena) {
 }
 
 /** Short-lived bright things: tracers, flashes, fire, smoke, and sparks. */
+/**
+ * The bubble gun's bubbles: little ones wobbling through the air, and big ones round people and
+ * aliens. A new one swells up with a bounce, and they all quiver as they go.
+ */
+function createBubbles() {
+  const live = new Map<string, { mesh: Mesh; since: number }>();
+  const spare: Mesh[] = [];
+  return {
+    /** Draws these, and takes away the rest. Each is known by its `key`, and is this big from its middle to its edge. */
+    draw(bubbles: readonly { key: string; x: number; y: number; z: number; size: number }[], time: number, dark: number) {
+      const seen = new Set<string>();
+      for (const { key, x, y, z, size } of bubbles) {
+        seen.add(key);
+        let b = live.get(key);
+        if (!b) {
+          const mesh = spare.pop() ?? createBubble();
+          show(mesh, true);
+          b = { mesh, since: time };
+          live.set(key, b);
+        }
+        const age = time - b.since;
+        const grown = 1 - Math.exp(-9 * age) * Math.cos(age * 16) * 0.75;
+        const quiver = 0.035 + 0.12 * Math.exp(-3 * age);
+        b.mesh.position.set(x, y, z);
+        b.mesh.rotation.y = time * 0.4;
+        b.mesh.scaling.set(
+          size * grown * (1 + quiver * Math.sin(time * 7 + b.since * 9)), size * grown * (1 + quiver * Math.sin(time * 7 + b.since * 9 + 2.1)),
+          size * grown * (1 + quiver * Math.sin(time * 7 + b.since * 9 + 4.2)),
+        );
+      }
+      if (live.size > 0) swirlSoap(time, dark);
+      for (const [key, b] of live) {
+        if (seen.has(key)) continue;
+        show(b.mesh, false);
+        spare.push(b.mesh);
+        live.delete(key);
+      }
+    },
+  };
+}
+
+/** The colors of the droplets a bubble bursts into. */
+const SOAP_DROPS = [0xffffff, 0xbdf3ff, 0xffc9ec, 0xfff3b0, 0xc9ffe0];
+
 /** At night a muzzle flash is this much bigger again, and its light this much brighter again. */
 const NIGHT_FLASH = 0.8;
 const NIGHT_FLASH_LIGHT = 1;
@@ -752,6 +805,20 @@ function createEffects() {
       f.mesh.scaling.setAll(1.4);
       show(f.mesh, true);
       f.left = 0.08;
+    },
+    /** A bubble bursting: droplets flung out from all over its skin, more of them the bigger it was. */
+    bubblePop(x: number, y: number, z: number, size: number) {
+      const count = size > 1 ? 46 : 10;
+      for (let i = 0; i < count; i++) {
+        const [dx, dy, dz] = [rnd(), rnd(), rnd()];
+        const length = Math.hypot(dx, dy, dz) || 1;
+        const speed = (1.5 + Math.random() * 3) * Math.sqrt(size);
+        add(i % 3 ? paper : fire, {
+          x: x + (dx / length) * size, y: y + (dy / length) * size, z: z + (dz / length) * size,
+          vx: (dx / length) * speed, vy: (dy / length) * speed + 0.8, vz: (dz / length) * speed,
+          left: 0.35 + Math.random() * 0.4, size: 0.025 + Math.random() * 0.04 * Math.min(1.6, size + 0.4), grow: 0, fall: 9, color: SOAP_DROPS[i % SOAP_DROPS.length]!,
+        });
+      }
     },
     /** Sparks where a shot lands, or a cloud in someone's color when they're knocked out. */
     sparks(x: number, y: number, z: number, color: number, count: number, speed = 5) {
@@ -1570,6 +1637,7 @@ export const game: ClientGame<State, Action> = {
     const effects = createEffects();
     const actors = new Map(players.map((p, i) => [p.id, createActor(p, i)]));
     const rocketModels = new Map<number, TransformNode>();
+    const bubbles = createBubbles();
     /** Everyone's ghost, made the first time they're one, with their name over it. */
     const ghostModels = new Map<string, { model: GhostModel; label: Mesh }>();
     const dropModels = new Map<number, TransformNode>();
@@ -1992,7 +2060,7 @@ export const game: ClientGame<State, Action> = {
     /** Whether you could dance right now: in the fight or on the end-of-round screen, on your feet. */
     function canDance(): boolean {
       const mine = latest?.players.find((p) => p.id === me);
-      return !!self && !!mine?.alive && !mine.gliding && mine.washed === 0 && (latest?.phase === 'play' || latest?.phase === 'done');
+      return !!self && !!mine?.alive && !mine.gliding && mine.washed === 0 && !mine.caught && (latest?.phase === 'play' || latest?.phase === 'done');
     }
     /**
      * The dance we're doing, as far as we know: set the moment we pick one, so the camera and gun
@@ -2171,7 +2239,7 @@ export const game: ClientGame<State, Action> = {
         return;
       }
       const dry = latest.players.find((p) => p.id === me)?.washed === 0;
-      if (press === 'jump' && dry && self.jump()) {
+      if (press === 'jump' && dry && !inBubble && self.jump()) {
         // Jumping stops a dance: the server stops it when it hears about the jump.
         myDance = 0;
         send({ press: 'jump' });
@@ -2307,8 +2375,9 @@ export const game: ClientGame<State, Action> = {
       let best: { yaw: number; pitch: number } | null = null;
       let bestOff = reach;
       const targets: [Spot, number][] = [
-        ...[...others.values()].map((o): [Spot, number] => [o, 1.1 * (o.scale ?? 1)]),
-        ...[...aliens.values()].map((a): [Spot, number] => [a, 0.8]),
+        // Not onto anyone in a bubble: popping it only lets them down gently.
+        ...[...others.values()].filter((o) => !o.caught).map((o): [Spot, number] => [o, 1.1 * (o.scale ?? 1)]),
+        ...[...aliens.values()].filter((a) => !a.caught).map((a): [Spot, number] => [a, 0.8]),
         ...[...gnomes.values()].filter((g) => g.mode !== 2).map((g): [Spot, number] => [g, GNOME_HEIGHT * 0.5]),
       ];
       const chest = (at: Spot, up: number) => at.y + up;
@@ -2461,14 +2530,14 @@ export const game: ClientGame<State, Action> = {
       let struck = false;
       for (const [, at] of others) {
         const scale = at.scale ?? 1;
-        const t = hitPerson(o, d, [at.x, at.y, at.z], (at.low ? SLIDE_HEIGHT : HEIGHT) * scale, 0.75 * scale);
+        const t = hitPerson(o, d, ...targetOf(at, (at.low ? SLIDE_HEIGHT : HEIGHT) * scale, scale));
         if (t !== null && t < reach) {
           reach = t;
           struck = true;
         }
       }
       for (const [, at] of aliens) {
-        const t = hitPerson(o, d, [at.x, at.y, at.z], ALIEN_HEIGHT);
+        const t = hitPerson(o, d, ...targetOf(at, ALIEN_HEIGHT));
         if (t !== null && t < reach) {
           reach = t;
           struck = true;
@@ -2542,7 +2611,7 @@ export const game: ClientGame<State, Action> = {
       const spec = SPECS[id];
       const rounds = roundsNow(now);
       const ready = !rounds || (rounds[0] > 0 && reloadNow(now) === null);
-      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play' && !myDance && ready;
+      const firing = controls.firing && !!self && !!arena && latest?.phase === 'play' && !myDance && !inBubble && ready;
       if (!firing) {
         nextShot = Math.max(nextShot, now);
         return;
@@ -2572,6 +2641,10 @@ export const game: ClientGame<State, Action> = {
         const from = handMuzzle(muzzle).clone();
         view.pitch = clamp(view.pitch + kick, -1.45, 1.45);
         kicked += kick;
+        if (id === 'bubble') {
+          effects.bubblePop(from.x, from.y, from.z, 0.15);
+          continue;
+        }
         show(handFlash, true);
         flashUntil = now + 50;
         if (behind) effects.flash(from, id === 'shotgun' ? 0.35 : 0.22);
@@ -2623,6 +2696,8 @@ export const game: ClientGame<State, Action> = {
       watching = alive[i < 0 ? 0 : (i + step + alive.length) % alive.length]!.id;
     }
     let wasFiring = false;
+    /** Whether we're floating up in a bubble right now, timed like gravityNow so we fall when the server says we do. */
+    let inBubble = false;
     /**
      * Sprinting from a controller: clicking L3 turns it on, and it stays on until you stop moving,
      * fire, aim or the bar runs out.
@@ -2681,6 +2756,10 @@ export const game: ClientGame<State, Action> = {
       // in: there's far more to see from up there, which says nothing about the fight.
       if (elapsed < 0.2 && now > settledAt && state.phase !== 'ready') easeOff(elapsed);
       const time = now / 1000;
+      const bubbled = self ? mine.caught : null;
+      const bubbledFor = bubbled ? Math.max(0, (now - offset + lag - bubbled[0]) / 1000) : 0;
+      const wasInBubble = inBubble;
+      inBubble = !!bubbled && bubbledFor < bubbled[2];
       // Our dance, put right by the server: it stops one when we're hit, and may never have started it.
       if (myDance) {
         if (mine.dance === myDance) myDanceSeen = true;
@@ -2698,7 +2777,7 @@ export const game: ClientGame<State, Action> = {
       // Where everyone else is.
       const others = new Map<string, Spot>();
       for (const p of state.players) {
-        if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding, scale: SIZE_SCALE[sizeOf(p.size)] });
+        if (p.id !== me && p.alive) others.set(p.id, { ...friendAt(p.id, moment, p), low: p.sliding, scale: SIZE_SCALE[sizeOf(p.size)], caught: !!p.caught });
       }
       // And every alien, gliding between updates the same way.
       const aliens = new Map<number, Spot>();
@@ -2707,6 +2786,7 @@ export const game: ClientGame<State, Action> = {
         const t = Math.hypot(b[1] - a[1], b[3] - a[3]) < 3 ? moment.t : Math.min(1, moment.t);
         aliens.set(b[0], {
           x: mix(a[1], b[1], t), y: Math.max(0, mix(a[2], b[2], t)), z: mix(a[3], b[3], t), yaw: mixAngle(a[4], b[4], Math.min(1, t)), pitch: 0,
+          caught: b[6] === 3,
         });
       }
 
@@ -2817,10 +2897,10 @@ export const game: ClientGame<State, Action> = {
       view.pitch -= settle;
       kicked -= settle;
       helpAim(dt, others, aliens, gnomeSpots);
-      const move = wantedMove();
+      const move: [number, number] = inBubble ? [0, 0] : wantedMove();
       // Moving stops a dance: the server stops it when it hears we're moving.
       if (myDance && Math.hypot(move[0], move[1]) > DANCE_STOP_MOVE) myDance = 0;
-      const firing = controls.firing && !!self && state.phase === 'play' && !myDance;
+      const firing = controls.firing && !!self && state.phase === 'play' && !myDance && !inBubble;
       aiming = controls.aiming && !!self && (state.phase === 'play' || state.phase === 'ready');
       const rise = floating() ? ghostRise(now) : 0;
       // A controller's sprint stays on until we stop moving, fire, aim or the bar runs out.
@@ -2839,7 +2919,17 @@ export const game: ClientGame<State, Action> = {
       const wasSliding = slidingNow;
       let walk: [number, number] = [move[0], move[1]];
       // Catch up in small steps, so a slow device still hits the same walls.
-      if (self) {
+      if (self && bubbled && inBubble) {
+        // Up we float, just as the server has it. Where it caught us may be a step from where we'd got to.
+        const up = { x: mine.x, y: bubbled[1] + floatAt(bubbledFor), z: mine.z };
+        if (!wasInBubble) {
+          slack.x += self.body.x - up.x;
+          slack.y += self.body.y - up.y;
+          slack.z += self.body.z - up.z;
+        }
+        self.float(up, now);
+        sprintingNow = false;
+      } else if (self) {
         for (let left = Math.min(0.25, elapsed); left > 1e-4; left -= 0.05) {
           // Sliding, sprinting goes faster and aiming walks slower, just as the server has it.
           const glide = self.slideStep(crouch, wantSprint, slideBlocked, move, Math.min(0.05, left));
@@ -2951,6 +3041,9 @@ export const game: ClientGame<State, Action> = {
           effects.flame(from, new Vector3(...aimDirection(at.yaw, at.pitch)), 3);
         }
       }
+
+      // Bubbles: in the air, and round everyone caught in one, you too.
+      drawBubbles(state, moment, others, aliens, time, dark);
 
       // Ghosts, faded, with their names. Your own only shows from behind, in 3rd person.
       for (const p of state.players) {
@@ -3200,6 +3293,23 @@ export const game: ClientGame<State, Action> = {
     /** How far in and up the gun is for a reload, 0 to 1. */
     let busy = 0;
 
+    /** Every bubble: little ones in the air, gliding between updates, and big ones round people and aliens. */
+    function drawBubbles(state: State, moment: ReturnType<typeof around>, others: Map<string, Spot>, aliens: Map<number, Spot>, time: number, dark: number) {
+      const t = Math.min(1, moment.t);
+      const all = moment.b.bubbles.map(([id, x, y, z]) => {
+        const a = moment.a.bubbles.find((o) => o[0] === id);
+        return { key: `air:${id}`, x: a ? mix(a[1], x, t) : x, y: a ? mix(a[2], y, t) : y, z: a ? mix(a[3], z, t) : z, size: BUBBLE_RADIUS };
+      });
+      for (const p of state.players) {
+        const at = p.id === me && self ? shown : others.get(p.id);
+        if (!p.alive || !at || !(p.id === me && self ? inBubble : p.caught)) continue;
+        const scale = SIZE_SCALE[sizeOf(p.size)];
+        all.push({ key: p.id, x: at.x, y: at.y + middleOf(scale), z: at.z, size: CATCH_RADIUS * scale });
+      }
+      for (const [id, at] of aliens) if (at.caught) all.push({ key: `alien:${id}`, x: at.x, y: at.y + ALIEN_HEIGHT / 2, z: at.z, size: CATCH_RADIUS });
+      bubbles.draw(all, time, dark);
+    }
+
     /** The UFOs, their aliens, and their laser bolts. */
     function drawInvasion(moment: ReturnType<typeof around>, aliens: Map<number, Spot>, dt: number, time: number) {
       const t = Math.min(1, moment.t);
@@ -3241,7 +3351,7 @@ export const game: ClientGame<State, Action> = {
         const v = byId.get(id)!;
         actor.show(at, v[5], v[6] !== 1, dt, time, Math.hypot(at.x - near.x, at.z - near.z) < LABEL_RANGE);
         // A green glow while they float down the beam, or back up it.
-        if (v[6] !== 1 && Math.random() < dt * 20) effects.sparks(at.x, at.y + 0.7, at.z, 0x7dff6a, 1, 1.5);
+        if ((v[6] === 0 || v[6] === 2) && Math.random() < dt * 20) effects.sparks(at.x, at.y + 0.7, at.z, 0x7dff6a, 1, 1.5);
       }
 
       const flying = new Set<number>();
@@ -3321,7 +3431,7 @@ export const game: ClientGame<State, Action> = {
         // Washed along by the tsunami the view bobs; tumbling where it dumped you, it rolls about.
         // Sliding, it tilts a touch.
         const roll = (mine.washed === 2 ? 0.35 * Math.sin(now / 1000 * 9) : mine.washed === 1 ? 0.12 * Math.sin(now / 1000 * 4) : 0)
-          + lowered * SLIDE_ROLL;
+          + (inBubble ? 0.07 * Math.sin(now / 1000 * 2.6) : 0) + lowered * SLIDE_ROLL;
         if (behind) {
           // Behind your shoulder, pulled in front of any wall or ground in the way.
           const back = new Vector3(...shoulderOffset(view.yaw, view.pitch, shoulderZoom, shoulderSide));
@@ -3608,7 +3718,7 @@ export const game: ClientGame<State, Action> = {
         if (controls.pad) return `Left stick moves, click it (L3) to sprint, R3 (or ○) slides, right stick aims. R2 fires, hold L2 to aim steadier, ${reloads('□ reloads, ')}✕ jumps, L1 and R1 swap, hold □ next to a loot box to open it, △ switches the view, d-pad ↑ dances.`;
         if (easy) return `Up and down move, left and right turn, double-tap up to sprint, C slides, and C again stops it. Enter fires, ${reloads('R reloads, ')}Space jumps, Q and E swap, hold G to open a loot box, V switches the view, B dances.`;
         if (touch) return `Left thumb moves: push it right to the edge to sprint, then tap Slide to slide, and tap it again to stop. Right thumb aims. ${reloads('Tap your ammo to reload. ')}Hold Open next to a loot box. 💃 dances. Steer while you float down!`;
-        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–5 or the wheel to swap, hold G to open a loot box, V switches the view, X swaps shoulders, B dances.`;
+        return `WASD moves, hold Shift to sprint, C slides (C again stops it), Space jumps. Click and hold to fire, ${reloads('R to reload, ')}1–6 or the wheel to swap, hold G to open a loot box, V switches the view, X swaps shoulders, B dances.`;
       }
       if (state.phase === 'play' && ghostSelf) {
         if (controls.pad) return 'Left stick floats, ✕ up, ○ down. Fly into players to slime them. □ drops a gift.';
@@ -3773,7 +3883,8 @@ export const game: ClientGame<State, Action> = {
           for (const [, on, x, y, z] of state.bonks) {
             effects.sparks(x, y, z, 0xffe14d, 5, 5);
             effects.sparks(x, y, z, 0xff5fa2, 3, 4);
-            if (on === me) self?.pop(MALLET_SHOVE_UP);
+            // Bonked in a bubble, only that pops.
+            if (on === me && !was?.caught) self?.pop(MALLET_SHOVE_UP);
           }
           // Other people's shots, from their barrels.
           for (const [by, w, x0, y0, z0, x1, y1, z1] of state.shots) {
@@ -3781,11 +3892,21 @@ export const game: ClientGame<State, Action> = {
             const actor = actors.get(by);
             const from = actor && isShown(actor.root) ? actor.person.muzzle(new Vector3()) : new Vector3(x0, y0, z0);
             const id = WEAPONS[w];
+            if (id === 'bubble') {
+              effects.bubblePop(from.x, from.y, from.z, 0.15);
+              continue;
+            }
             effects.flash(from, id === 'shotgun' ? 0.35 : 0.22);
             if (id === 'rpg') continue;
             const to = new Vector3(x1, y1, z1);
             effects.tracer(from, to, id === 'sniper' ? 0.06 : 0.03, id === 'sniper' ? 0.3 : 0.08);
             if (Vector3.Distance(to, new Vector3(x0, y0, z0)) < SPECS[id ?? 'smg'].range - 0.1) effects.sparks(x1, y1, z1, 0xffffff, 3);
+          }
+          for (const [x, y, z, size] of state.bursts) effects.bubblePop(x, y, z, size);
+          for (const [by, on] of state.catches) {
+            if (by === me) showMarker(false);
+            if (on === me) showToast(`🫧 Bloop! Caught in ${nameOf(by)}'s bubble!`);
+            else if (by === me) showToast(on.startsWith('alien:') ? '🫧 You bubbled an alien!' : `🫧 You bubbled ${nameOf(on)}!`);
           }
           for (const [x, y, z, by] of state.booms) {
             effects.boom(x, y, z);
