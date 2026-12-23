@@ -1,6 +1,6 @@
 import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
-import type { Cue } from './cues.ts';
+import type { Cue, PowerCue } from './cues.ts';
 
 export function createSounds(audio: GameAudio) {
   const { tone, noise, tune, isReady } = createSynth(audio);
@@ -30,7 +30,66 @@ export function createSounds(audio: GameAudio) {
     tone({ wave: 'square', from: 1040, to: 400, at: at + 0.12, lasts: 0.34, volume: 0.04 });
   };
 
-  const sounds: Record<Cue | 'tick' | 'hop', () => void> = {
+  /** The train's whistle: two notes together, short and then long. */
+  const whistle = (volume: number) => {
+    for (const [at, lasts] of [[0, 0.16], [0.24, 0.5]] as const) for (const from of [830, 1045]) tone({ wave: 'triangle', from, to: from * 0.98, at, lasts, volume });
+    noise(3000, 2400, 0.5, volume * 0.25);
+  };
+  /** Each power, at any volume (1 is your own). */
+  const powers: Record<PowerCue, (v: number) => void> = {
+    // Pssshhh, and a burp.
+    soda(v) {
+      noise(5200, 2200, 0.5, 0.3 * v);
+      for (let i = 0; i < 6; i++) tone({ from: 500 + Math.random() * 700, to: 1300, at: i * 0.07, lasts: 0.05, volume: 0.08 * v });
+      tone({ wave: 'sawtooth', from: 150, to: 85, at: 0.52, lasts: 0.2, volume: 0.13 * v });
+    },
+    heave(v) {
+      tone({ wave: 'triangle', from: 170, to: 340, lasts: 0.34, volume: 0.25 * v });
+      noise(500, 1900, 0.22, 0.2 * v);
+      tone({ from: 700, to: 260, at: 0.44, lasts: 0.25, volume: 0.16 * v });
+    },
+    roll(v) {
+      for (let i = 0; i < 12; i++) tone({ wave: 'triangle', from: 130 + (i % 2) * 50, to: 95, at: i * 0.13, lasts: 0.1, volume: 0.2 * v });
+      noise(420, 300, 1.4, 0.16 * v);
+    },
+    gust(v) {
+      noise(500, 2100, 0.3, 0.32 * v);
+      noise(1900, 350, 0.55, 0.24 * v);
+      for (let i = 0; i < 5; i++) thud(0.07 * v, 220 + i * 12);
+    },
+    tongue(v) {
+      tone({ from: 260, to: 1150, lasts: 0.14, volume: 0.22 * v });
+      tone({ from: 1100, to: 240, at: 0.2, lasts: 0.16, volume: 0.2 * v });
+      tone({ wave: 'sawtooth', from: 170, to: 95, at: 0.37, lasts: 0.13, volume: 0.13 * v });
+    },
+    spin(v) {
+      for (let i = 0; i < 3; i++) tone({ from: 260 + i * 70, to: 620 + i * 90, at: i * 0.15, lasts: 0.14, volume: 0.17 * v });
+      noise(700, 2400, 0.45, 0.24 * v);
+    },
+  };
+  const powerSounds = Object.fromEntries((Object.keys(powers) as PowerCue[]).flatMap((cue) => [[cue, () => powers[cue](1)], [`${cue}Far`, () => powers[cue](0.35)]])) as Record<PowerCue | `${PowerCue}Far`, () => void>;
+
+  const sounds: Record<Cue | 'tick' | 'hop' | 'whistle', () => void> = {
+    ...powerSounds,
+    whistle: () => whistle(0.16),
+    back: () => whistle(0.09),
+    derail() {
+      whistle(0.05);
+      noise(1800, 260, 0.6, 0.3);
+      for (let i = 0; i < 9; i++) tone({ wave: 'square', from: 900 - i * 60 + Math.random() * 300, to: 240, at: i * 0.07, lasts: 0.06, volume: 0.07 });
+      thud(0.45, 150);
+    },
+    // A tiny bugle.
+    army: () => tune([523, 523, 659, 784, 659, 784], 0.09, 0.13, 'square'),
+    dart() {
+      tone({ from: 950, to: 230, lasts: 0.08, volume: 0.12 });
+      noise(1500, 500, 0.06, 0.1);
+    },
+    toy() {
+      tone({ wave: 'square', from: 700, to: 160, lasts: 0.15, volume: 0.11 });
+      noise(2400, 700, 0.12, 0.2);
+    },
+    pushed: () => tone({ from: 340, to: 200, lasts: 0.16, volume: 0.24 }),
     tick: () => tone({ wave: 'triangle', from: 660, lasts: 0.09, volume: 0.25 }),
     go() {
       tone({ wave: 'triangle', from: 990, lasts: 0.35, volume: 0.3 });
@@ -99,7 +158,7 @@ export function createSounds(audio: GameAudio) {
 
   return {
     /** Sounds too close to the last of the same kind blur into one, so with half the town coming down there aren't too many. */
-    play(cue: Cue | 'tick' | 'hop') {
+    play(cue: Cue | 'tick' | 'hop' | 'whistle') {
       if (!isReady()) return;
       const now = performance.now();
       if (now - (last.get(cue) ?? -Infinity) < 60) return;

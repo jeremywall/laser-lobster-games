@@ -10,8 +10,8 @@ export type BuildingKind = keyof typeof BUILDINGS;
 export const CELL = 1.9;
 export const COLUMNS = 9;
 export const ROWS = 8;
-/** The table is a bit bigger than the town, so there's an edge to walk along, and to be knocked off. */
-const EDGE = 0.75;
+/** The table is a bit bigger than the town, so there's an edge to walk along with the train's track on it, and to be knocked off. */
+const EDGE = 1.05;
 export const HALF_X = (COLUMNS * CELL) / 2 + EDGE;
 export const HALF_Z = (ROWS * CELL) / 2 + EDGE;
 /** Where the toy box is, just off the back of the table on the left. They come out of it onto the nearest free spot. */

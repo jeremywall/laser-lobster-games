@@ -5,9 +5,9 @@
  * Game controllers: see gamepad.ts. They're read once a frame, in `poll`, and their pushes add
  * to the keys and the thumb joystick.
  *
- * Copied from Grandma's Purse, with a smash instead of a shove and a trick.
+ * Copied from Grandma's Purse, with a smash instead of a shove and a power instead of a trick.
  */
-import { cap, HOP_BUTTONS, isActive, newPress, readPads, SMASH_BUTTONS } from './gamepad.ts';
+import { cap, HOP_BUTTONS, isActive, newPress, POWER_BUTTONS, readPads, SMASH_BUTTONS } from './gamepad.ts';
 import type { PadState } from './gamepad.ts';
 
 export interface Controls {
@@ -28,7 +28,7 @@ const KEYS: Record<string, [number, number]> = {
 };
 const STICK_SIZE = 48;
 
-export function createControls(area: HTMLElement, knob: HTMLElement, onHop: () => void, onSmash: () => void): Controls {
+export function createControls(area: HTMLElement, knob: HTMLElement, onHop: () => void, onSmash: () => void, onPower: () => void): Controls {
   const held = new Set<string>();
   let thumb: { id: number; x: number; y: number } | null = null;
   let thumbStick: [number, number] = [0, 0];
@@ -49,6 +49,9 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onHop: () =
     } else if (e.code === 'KeyF') {
       e.preventDefault();
       if (!e.repeat) onSmash();
+    } else if (e.code === 'KeyE') {
+      e.preventDefault();
+      if (!e.repeat) onPower();
     }
   }
   const onKeyUp = (e: KeyboardEvent) => held.delete(e.code);
@@ -143,6 +146,7 @@ export function createControls(area: HTMLElement, knob: HTMLElement, onHop: () =
       }
       if (newPress(HOP_BUTTONS, before, padState.down)) onHop();
       if (newPress(SMASH_BUTTONS, before, padState.down)) onSmash();
+      if (newPress(POWER_BUTTONS, before, padState.down)) onPower();
     },
     destroy() {
       window.removeEventListener('keydown', onKeyDown);

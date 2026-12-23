@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cuesFor } from '../src/cues.ts';
+import { cuesFor, powerCue } from '../src/cues.ts';
 import type { Cue } from '../src/cues.ts';
 import type { Match } from '../src/match.ts';
+import { MONSTERS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
 import { applyChange, newTown } from '../src/town.ts';
 import { PAUSE_SECONDS } from '../src/tuning.ts';
@@ -76,4 +77,34 @@ test('the end of the game: a win for the winner', () => {
   assert.equal(match.phase, 'over');
   assert.ok(cuesFor(before, match.view('a'), [], 'a').includes('win'));
   assert.ok(cuesFor(before, match.view('b'), [], 'b').includes('finish'));
+});
+
+test('each power has a sound of its own, quieter when it isn’t yours', () => {
+  for (const kind of MONSTERS) {
+    const [mine, theirs] = ['a', 'b'].map((me) => {
+      const match = started(['a', 'b']);
+      const a = match.find('a')!;
+      Object.assign(a, { kind, x: 0, z: -2.85 });
+      match.power('a');
+      return listen(match, me, () => a.powers === 1);
+    });
+    assert.ok(mine!.includes(powerCue(kind)), `${kind}: ${mine}`);
+    assert.ok(theirs!.includes(`${powerCue(kind)}Far`), `${kind}: ${theirs}`);
+  }
+});
+
+test('the train coming off and coming back, the army landing, firing and being smashed', () => {
+  const match = started(['a', 'b']);
+  match.train.reset();
+  match.round = 2;
+  match.army.start(match);
+  let derailed = false;
+  const heard = listen(match, 'a', () => {
+    if (!derailed) match.train.derail(match, 'a');
+    derailed = true;
+    if (match.now - match.startedAt > 16) match.army.smash(match, 'a', () => true);
+    return match.now - match.startedAt > 24;
+  });
+  for (const cue of ['derail', 'back', 'army', 'dart', 'toy'] as const) assert.equal(heard.includes(cue), true, `no ${cue}`);
+  assert.equal(heard.filter((c) => c === 'army').length, 1);
 });

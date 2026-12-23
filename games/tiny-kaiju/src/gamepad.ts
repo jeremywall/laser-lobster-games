@@ -1,13 +1,14 @@
 /**
- * Game controllers. Copied from Grandma's Purse, with a smash instead of a shove and a trick.
+ * Game controllers. Copied from Grandma's Purse, with a smash instead of a shove and a power instead of a trick.
  *
  * - Left stick moves; how far you push sets the speed.
  * - The d-pad moves too, at full speed in eight directions.
  * - ✕ hops.
  * - R2 or R1 smashes.
+ * - □ uses your power.
  *
  * Buttons are numbered by the browser's "standard" layout, which Xbox pads share: Cross is A,
- * R2 is RT and R1 is RB.
+ * Square is X, R2 is RT and R1 is RB.
  *
  * Everything here works on plain numbers, so the tests can run it without a browser.
  */
@@ -24,9 +25,10 @@ export const BUTTON = {
   up: 12, down: 13, left: 14, right: 15,
 } as const;
 
-/** The buttons that hop and smash. */
+/** The buttons that hop, smash and use your power. */
 export const HOP_BUTTONS: readonly number[] = [BUTTON.cross];
 export const SMASH_BUTTONS: readonly number[] = [BUTTON.r2, BUTTON.r1];
+export const POWER_BUTTONS: readonly number[] = [BUTTON.square];
 
 /** The parts of the browser's Gamepad we read. */
 export interface PadLike {

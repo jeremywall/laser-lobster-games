@@ -266,6 +266,7 @@ test('eight players mashing every button never leaves anyone stuck in a wall', (
       if (random() < 0.08) match.steer(p.id, random() * 2 - 1, random() * 2 - 1, i);
       if (random() < 0.1) match.smash(p.id);
       if (random() < 0.03) match.hop(p.id);
+      if (random() < 0.05) match.power(p.id);
     }
     match.tick();
     for (const p of match.onTop()) {

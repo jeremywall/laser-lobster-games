@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from './physics.ts';
 import { createLabel, picture, Sculpture } from './shapes.ts';
+import { inward, TRACK_LONG, trackAt } from './track.ts';
 import type { DadStage } from './shared.ts';
 import { BOX_SPOT, cellAt, cells, CELL, FAR_DOWN, HALF_X, HALF_Z, isRoad, lotsFor } from './town.ts';
 
@@ -58,6 +59,38 @@ function paintTown(g: CanvasRenderingContext2D, round: number): void {
     }
   }
   g.setLineDash([]);
+  paintTrack(g, px, pz);
+}
+
+/** Gravel, sleepers and two rails, all round the edge. */
+function paintTrack(g: CanvasRenderingContext2D, px: (x: number) => number, pz: (z: number) => number): void {
+  const line = (off: number, wide: number, color: string) => {
+    g.strokeStyle = color;
+    g.lineWidth = wide;
+    g.beginPath();
+    for (let far = 0; far < TRACK_LONG; far += 0.15) {
+      const at = trackAt(far);
+      const side = inward(at);
+      g.lineTo(px(at.x + side.x * off), pz(at.z + side.z * off));
+    }
+    g.closePath();
+    g.stroke();
+  };
+  line(0, 40, '#b9ad97');
+  g.strokeStyle = '#7a5236';
+  g.lineWidth = 7;
+  for (let far = 0; far < TRACK_LONG - 0.1; far += TRACK_LONG / Math.round(TRACK_LONG / 0.31)) {
+    const at = trackAt(far);
+    const side = inward(at);
+    g.beginPath();
+    g.moveTo(px(at.x - side.x * 0.27), pz(at.z - side.z * 0.27));
+    g.lineTo(px(at.x + side.x * 0.27), pz(at.z + side.z * 0.27));
+    g.stroke();
+  }
+  for (const off of [-0.17, 0.17]) {
+    line(off, 5, '#4a4f57');
+    line(off, 2, '#dfe5ea');
+  }
 }
 
 /** Dad, from his slippers up. Most of him is hidden by the wall over the door. */

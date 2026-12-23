@@ -387,7 +387,7 @@ pick your statue while the next round is announced and on the scores between rou
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. Moves are on screen: up
 is away from the camera, which never moves. Controller pushes add to the keys and the thumb joystick, capped at
-full speed. Each press is one hop or smash, however long it's held. While Dad's looking, using any of them gets
+full speed. Each press is one hop, smash or power, however long it's held. While Dad's looking, using any of them gets
 you caught. Before the first round, the same left and right that move you pick your monster instead, one for each push.
 
 | Action | Keyboard | Controller | Touch / mouse |
@@ -395,6 +395,7 @@ you caught. Before the first round, the same left and right that move you pick y
 | Move | WASD or arrows | Left stick (speed follows how far you push), or d-pad (full speed, eight directions) | Left-half thumb joystick (appears where you touch) |
 | Hop | Space | ✕ (A) | Hop button |
 | Smash (the way you’re facing) | F, or click | R2 (RT) or R1 (RB) | Smash button |
+| Use your monster’s power (the way you’re facing) | E | □ (X) | Power button |
 | Pick your monster (before the first round) | A and D, or left and right arrows | Left stick or d-pad, left and right | Tap or click one |
 
 ## Turd Toss

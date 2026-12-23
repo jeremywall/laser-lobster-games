@@ -1,6 +1,6 @@
 import { angleTo, BODY_KEYS, hop, onGround, step } from './physics.ts';
 import type { Body } from './physics.ts';
-import type { PlayerView } from './shared.ts';
+import type { Going, PlayerView } from './shared.ts';
 import type { Building } from './town.ts';
 import { groundAt } from './town.ts';
 import { STEP_UP } from './tuning.ts';
@@ -21,13 +21,13 @@ const copy = (b: Body): Body => Object.fromEntries(BODY_KEYS.map((key) => [key, 
 
 export class Self {
   body: Body;
-  /** How many times we'd been knocked over, the last we heard. */
-  private knocks: number;
+  /** How many times we'd been sent flying or sliding, the last we heard. */
+  private flung: number;
   private past: (Body & { at: number })[] = [];
 
   constructor(view: PlayerView) {
     this.body = copy(view);
-    this.knocks = view.knocks;
+    this.flung = view.flung;
   }
 
   canHop(town: readonly Building[]): boolean {
@@ -38,8 +38,8 @@ export class Self {
     hop(this.body);
   }
 
-  step(move: [number, number], dt: number, now: number, down: boolean, town: readonly Building[]): void {
-    step(this.body, move[0], move[1], dt, down, town);
+  step(move: [number, number], dt: number, now: number, going: Going, town: readonly Building[]): void {
+    step(this.body, move[0], move[1], dt, going, town);
     this.past.push({ at: now, ...this.body });
     while (this.past.length > 0 && now - this.past[0]!.at > KEEP_MS) this.past.shift();
   }
@@ -47,7 +47,7 @@ export class Self {
   /** Jumps straight to where the server says, such as at the start of a round. */
   reset(view: PlayerView): void {
     this.body = copy(view);
-    this.knocks = view.knocks;
+    this.flung = view.flung;
     this.past = [];
   }
 
@@ -57,9 +57,9 @@ export class Self {
     const was = this.past[i];
     if (!was || i === 0) return true;
     if (Math.hypot(view.x - was.x, view.z - was.z) > BIG_MISS) return false;
-    // Being knocked over is news to us, so take on all of that speed at once.
-    const flung = view.knocks !== this.knocks;
-    this.knocks = view.knocks;
+    // Being knocked over or pushed is news to us, so take on all of that speed at once.
+    const flung = view.flung !== this.flung;
+    this.flung = view.flung;
     const { x, z } = this.body;
     const spots = [this.body, ...this.past.slice(i)];
     for (const key of BODY_KEYS) {
