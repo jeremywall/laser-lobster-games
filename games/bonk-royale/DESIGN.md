@@ -1333,7 +1333,22 @@ Ghosts don't watch at all (see "Ghosts" below).
 
 Bots grab gear, keep inside the zone, and fight, but they're built to be fun rather than mean:
 
-- **First shot:** they wait 15–25 seconds into the fight, so everyone can grab some gear.
+- **First shot:** they wait 15–25 seconds into the fight, so everyone can grab some gear. That's
+  the same at every skill.
+- **Skill:** the host picks **Bot skill** in the game's details panel, on every site, and everyone
+  else in the lobby sees the pick. It's Normal unless the host changes it, for all the bots in the
+  round. It changes three things (`BOT_SKILLS` in `bot.ts`), and never a bot's health, damage, how
+  long its bursts are, how far it sees or where it goes:
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | Sees you this long before shooting (`reaction`) | 1.2–2.2 s | 0.5–1.1 s | 0.25–0.55 s |
+  | Rests between bursts (`rest`) | 1.8–3.2 s | 0.8–1.8 s | 0.35–0.8 s |
+  | How far off its aim starts (`wobbleStart`) | 0.25 rad | 0.13 rad | 0.08 rad |
+  | How far off it still is once settled (`wobbleBest`) | 0.11 rad | 0.045 rad | 0.025 rad |
+
+  Easy is meant for a young kid's first game, and Hard should make a good player work for a win.
+  Normal is exactly how the bots were before there was a choice.
 - **Dancing:** after knocking someone out, a bot with nobody else within 30 (`BOT_DANCE_SAFE`)
   dances 35% of the time (`BOT_DANCE_KO`), a random dance for 2–4 s (`BOT_DANCE_SECONDS`),
   standing still and not shooting; getting hit stops it like anyone's. A bot that wins dances
@@ -1430,7 +1445,8 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   instead of 75), so they're fair, not blind. In tests a bot ignores someone 60 away at night
   and still spots someone 40 away, and a whole Forest bot game at night plays to the end.
 
-With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
+With 8 Normal bots, a game usually ends after 1½–3½ minutes of fighting. In a few bot games, Easy ones
+took about 4½ minutes and Hard ones about 1½, and with the skills mixed, a Hard bot won every time.
 
 ## Sounds
 
@@ -1760,8 +1776,9 @@ which is dropped last, to the top, which is dropped first:
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
 | `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` / `DROP_HEIGHT` | 9 / 8.8 / 24 / 7 / 34 |
-| `bot.ts` | `FIRST_SHOT` / `REACTION` / `BURST` / `REST` | 15–25 / 0.5–1.1 / 0.8–1.8 / 0.8–1.8 s |
-| `bot.ts` | `WOBBLE_START` / `WOBBLE_BEST` / `SIGHT` / `LOOT_REACH` | 0.13 / 0.045 rad / 75 / 60 |
+| `bot.ts` | `FIRST_SHOT` / `BURST` | 15–25 / 0.8–1.8 s |
+| `bot.ts` | `BOT_SKILLS` | reactions, rests and aim for Easy, Normal and Hard: see the table in "Bots" |
+| `bot.ts` | `SIGHT` / `LOOT_REACH` | 75 / 60 |
 | `bot.ts` | `DODGE_REACH` / `DODGE_SHARE` | 14 / 0.6 of lasers |
 | `invasion.ts` | `UFO_CHANCE` / `UFO_WINDOW` | 1 in 3 / 30–180 s into the fight |
 | `invasion.ts` | `UFO_COUNTS` / `UFO_APART` | 1 UFO 50%, 2 35%, 3 15% / 40 units apart |
@@ -1924,6 +1941,9 @@ which is dropped last, to the top, which is dropped first:
   them as plain HTML cards inside the result banner (`.nr-awards` in `style.css`), wrapping and
   sized with `vmin`, so they fit a phone and a TV.
   Bots are marked with `Match.bots` (set by `server.ts`), so people win ties.
+- **Bot skill:** the manifest's `options` has `botSkill`, with Normal listed first because the
+  first choice is the default. `server.ts` reads it with `botSkillOf` (`bot.ts`) from `ctx.options`
+  and gives it to each `Bot`.
 - **Test options:** `server.ts` passes `ctx.testOptions` through `testPicks` to `Match`. The
   lobby server only fills it in when test tools are on, and only with the manifest's own
   choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
@@ -2343,6 +2363,10 @@ which is dropped last, to the top, which is dropped first:
 
 ## Known issues
 
+- **Bot skill** (#429) has tests (Normal's numbers, each skill's reactions, rests and aim as they
+  play out, a hit doing the same damage at every skill, whole Easy and Hard bot games, and the
+  server reading the pick), but how Easy feels to a young kid and Hard to a good player hasn't been
+  tried by people.
 - **Ghost gifts that always open** (#298) have tests (each of the four contents, the sugar rush
   ending after 5 s, landing on the ground below a building, roof or tree top, landing on dry land
   from over the sea, a bot at full health going for one, never staying unopened) but haven't been

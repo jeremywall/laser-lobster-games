@@ -16,6 +16,18 @@ export const manifest: GameManifest = {
   maxPlayers: 8,
   bots: true,
   sound: true,
+  // Read by botSkillOf in bot.ts. Normal is first because the first choice is the default.
+  options: [
+    {
+      key: 'botSkill',
+      label: 'Bot skill',
+      choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'easy', label: 'Easy' },
+        { value: 'hard', label: 'Hard' },
+      ],
+    },
+  ],
   // Beta only: the host can force the rare events. Read in server.ts; see testPicks in match.ts.
   // Map comes first: the events that only happen on one map stay hidden until that map is picked.
   testOptions: [
