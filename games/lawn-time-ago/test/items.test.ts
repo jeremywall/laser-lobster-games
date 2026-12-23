@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { POND } from '../src/history.ts';
-import { itemFor, ITEMS, PICKUPS } from '../src/items.ts';
+import { itemFor, ITEMS } from '../src/items.ts';
 import type { ItemKind } from '../src/items.ts';
 import type { Match } from '../src/match.ts';
 import { HURTS } from '../src/physics.ts';
-import { gap, LENGTH, locate, pointAt } from '../src/track.ts';
 import {
   BAG_LEAST, BAG_SLOW, GOLD, HATCH_SECONDS, HOVER_SECONDS, HURT_SECONDS, LANCE_SECONDS, PICKUP_SECONDS, PUDDLE_SECONDS, PUFF_SECONDS, SAFE_SECONDS, TOP_SPEED,
 } from '../src/tuning.ts';
-import { auto, DT, put, racing, run } from './help.ts';
+import { auto, course, DT, put, racing, run } from './help.ts';
 
+const { track, pond, pickups } = course;
 const near = (a: number, b: number, by = 0.11) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
 /** Two on a straight, `behind` following `front`. */
 function pair(apart: number, side = 0, age = 0): Match {
@@ -26,7 +25,7 @@ test('each age has its own pick-up, and holding one leaves the rest where they a
   for (const [age, kind] of ITEMS.entries()) {
     assert.equal(itemFor(age), kind);
     const match = racing(['a'], age, Array(12).fill('x'));
-    const at = PICKUPS.findIndex((p) => p.s === 285 && p.side === 0);
+    const at = pickups.findIndex((p) => p.s === 285 && p.side === 0);
     const a = put(match, 'a', 283, 0, 10);
     run(match, 1, () => a.held !== null, straight(match));
     assert.equal(a.held, kind);
@@ -42,7 +41,7 @@ test('each age has its own pick-up, and holding one leaves the rest where they a
 
 test('the back half get golden ones', () => {
   const match = racing(['a', 'b', 'c', 'd']);
-  ['a', 'b', 'c', 'd'].forEach((id, i) => put(match, id, 285 - i * 0.1, PICKUPS[3 + (i % 3)]!.side));
+  ['a', 'b', 'c', 'd'].forEach((id, i) => put(match, id, 285 - i * 0.1, pickups[3 + (i % 3)]!.side));
   for (const id of ['a', 'b', 'c', 'd']) {
     match.pickups.fill(0);
     match.mower(id)!.held = null;
@@ -58,7 +57,7 @@ test('the back half get golden ones', () => {
 test('an item is kept through the storm, and used only once', () => {
   const match = racing(['a']);
   give(match, 'a', 'egg');
-  put(match, 'a', LENGTH - 1, 0, 30);
+  put(match, 'a', track.length - 1, 0, 30);
   run(match, 10, () => match.age === 1, straight(match));
   const a = match.mower('a')!;
   assert.equal(a.held, 'egg');
@@ -95,11 +94,11 @@ test('lance: a charge that knocks people aside, straight through them', () => {
   match.use('behind');
   const [front, behind] = [match.mower('front')!, match.mower('behind')!];
   assert.ok(Math.abs(behind.joust - LANCE_SECONDS) < 1e-9);
-  const before = locate(front.x, front.z, front.s).side;
+  const before = track.locate(front.x, front.z, front.s).side;
   run(match, 1.1, undefined, straight(match));
   assert.deepEqual([front.what, front.by], ['lance', 'behind']);
-  assert.ok(locate(front.x, front.z, front.s).side - before > 3, 'off to the side they were on');
-  assert.ok(gap(front.s, behind.s) > 0 && behind.speed > 33 && behind.bumps === 0, 'the charge carries on');
+  assert.ok(track.locate(front.x, front.z, front.s).side - before > 3, 'off to the side they were on');
+  assert.ok(track.gap(front.s, behind.s) > 0 && behind.speed > 33 && behind.bumps === 0, 'the charge carries on');
 });
 
 test('lasso: pulls you up to the person ahead and slows them', () => {
@@ -110,8 +109,8 @@ test('lasso: pulls you up to the person ahead and slows them', () => {
   assert.deepEqual([front.what, front.how], ['lasso', HURTS.slow]);
   assert.equal(match.view('front').mowers[1]!.rope![0], 'front');
   run(match, 1.4, undefined, straight(match));
-  assert.ok(gap(behind.s, front.s) < 5, `still ${gap(behind.s, front.s)} behind`);
-  assert.ok(locate(behind.x, behind.z, behind.s).side > 1, `pulled toward them, to ${locate(behind.x, behind.z, behind.s).side}`);
+  assert.ok(track.gap(behind.s, front.s) < 5, `still ${track.gap(behind.s, front.s)} behind`);
+  assert.ok(track.locate(behind.x, behind.z, behind.s).side > 1, `pulled toward them, to ${track.locate(behind.x, behind.z, behind.s).side}`);
   assert.equal(behind.rope, null);
 });
 
@@ -145,7 +144,7 @@ test('hose: whoever’s ahead slides, and the puddles get whoever comes next', (
 
 test('hover: over the pond, the vines, puddles and eggs, and never dropped in the water', () => {
   const match = racing(['a', 'b'], 4);
-  const a = put(match, 'a', POND.s - 16, -11, 30);
+  const a = put(match, 'a', pond.s - 16, -11, 30);
   put(match, 'b', 400);
   give(match, 'a', 'hover');
   match.use('a');
@@ -154,14 +153,14 @@ test('hover: over the pond, the vines, puddles and eggs, and never dropped in th
   let fastest = 0;
   run(match, 1.2, undefined, () => {
     match.steer('a', 0, 1, false, 1);
-    if (Math.hypot(a.x - POND.x, a.z - POND.z) < POND.r) over = true;
+    if (Math.hypot(a.x - pond.x, a.z - pond.z) < pond.r) over = true;
     fastest = Math.max(fastest, a.speed);
     assert.equal(a.dunk, 0);
   });
   assert.ok(over, 'missed the pond');
   assert.ok(fastest > 35, `only ${fastest}`);
   // It runs out over the middle, but waits for dry land.
-  Object.assign(a, { x: POND.x, z: POND.z, s: POND.s, hover: 0.1, boost: 0, speed: 0, kx: 0, kz: 0 });
+  Object.assign(a, { x: pond.x, z: pond.z, s: pond.s, hover: 0.1, boost: 0, speed: 0, kx: 0, kz: 0 });
   match.steer('a', 0, 0, false, 1);
   run(match, 1);
   assert.equal(a.dunk, 0);
@@ -259,7 +258,7 @@ test('what’s on the track is gone by the next age', () => {
   const match = pair(20);
   give(match, 'front', 'egg');
   match.use('front');
-  put(match, 'front', LENGTH - 1, 0, 30);
+  put(match, 'front', track.length - 1, 0, 30);
   run(match, 10, () => match.age === 1, straight(match));
   assert.deepEqual(match.view('front').things, []);
 });
@@ -267,7 +266,7 @@ test('what’s on the track is gone by the next age', () => {
 test('puddles stay on the lawn', () => {
   const match = racing(['a', 'b'], 3);
   const a = put(match, 'a', 230, 11);
-  a.yaw = pointAt(230, 0).yaw - Math.PI / 2;
+  a.yaw = track.pointAt(230, 0).yaw - Math.PI / 2;
   give(match, 'a', 'hose');
   match.use('a');
   run(match, 0.5);

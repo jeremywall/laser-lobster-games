@@ -1,27 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cuesFor, driftCues } from '../src/cues.ts';
-import { noHistory, SPOTS } from '../src/history.ts';
+import { noHistory } from '../src/history.ts';
 import type { State } from '../src/shared.ts';
 import { DRIFT_BIG, DRIFT_SMALL } from '../src/tuning.ts';
 import { bannerText, changeLines, gotchaText, ordinal, ouchText, winnerText } from '../src/words.ts';
-import { racing } from './help.ts';
+import { course, racing } from './help.ts';
 
+const { spots } = course;
 const nameOf = (id: string) => ({ a: 'Anna', d: 'Dave' })[id] ?? 'Someone';
 const state = (more: Partial<State> = {}): State => ({ ...racing(['a', 'd']).view('a'), ...more });
 
 test('the storm says who did what', () => {
-  const history = noHistory();
-  history[SPOTS.findIndex((p) => p.kind === 'sapling')] = 'd';
-  const first = changeLines(0, history, nameOf);
-  assert.equal(first.length, SPOTS.filter((p) => p.age === 0).length);
+  const history = noHistory(course);
+  history[spots.findIndex((p) => p.kind === 'sapling')] = 'd';
+  const first = changeLines(course, 0, history, nameOf);
+  assert.equal(first.length, spots.filter((p) => p.age === 0).length);
   assert.deepEqual(first[0], { icon: '✂️', who: 'Dave mowed the sapling', text: 'the shortcut stays open' });
   assert.ok(first.slice(1).every((l) => l.who.startsWith('Nobody mowed')));
   // Later on: the wider strips in one line, and what the nest and the weed are up to now.
-  const later = changeLines(1, history, nameOf);
+  const later = changeLines(course, 1, history, nameOf);
   assert.equal(later.filter((l) => /wider/.test(l.text)).length, 1);
   assert.ok(later.some((l) => /dragon/.test(l.text)));
-  for (let age = 0; age < 4; age++) assert.ok(changeLines(age, noHistory(), nameOf).length <= 6, 'too much to read in 3 seconds');
+  for (let age = 0; age < 4; age++) assert.ok(changeLines(course, age, noHistory(course), nameOf).length <= 6, 'too much to read in 3 seconds');
 });
 
 test('the big words', () => {

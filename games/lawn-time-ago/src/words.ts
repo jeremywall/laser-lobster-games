@@ -1,4 +1,5 @@
-import { changes, SPOTS } from './history.ts';
+import type { Course } from './courses.ts';
+import { changes } from './history.ts';
 import type { History } from './history.ts';
 import type { Harm } from './items.ts';
 import type { MowerView, Result, State } from './shared.ts';
@@ -8,10 +9,10 @@ import type { MowerView, Result, State } from './shared.ts';
 export const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 
 /** What changed, for the storm: "Dave mowed the sapling: the shortcut stays open". */
-export function changeLines(age: number, history: History, nameOf: (id: string) => string): { icon: string; who: string; text: string }[] {
-  return changes(age, history).map(({ spot, icon, by, text }) => {
+export function changeLines(course: Course, age: number, history: History, nameOf: (id: string) => string): { icon: string; who: string; text: string }[] {
+  return changes(course, age, history).map(({ spot, icon, by, text }) => {
     if (spot === null) return { icon, who: 'The flowers nobody mowed', text };
-    const { name, age: from } = SPOTS[spot]!;
+    const { name, age: from } = course.spots[spot]!;
     if (from < age) return { icon, who: `Nobody ever mowed ${name}`, text };
     return { icon, who: `${by ? nameOf(by) : 'Nobody'} mowed ${name}`, text };
   });

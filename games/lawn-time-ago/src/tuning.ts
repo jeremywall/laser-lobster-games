@@ -2,6 +2,8 @@
 
 // --- The race ---
 export const TICK_MS = 50;
+/** Picking a mower and a dad, before the first race only. */
+export const PICK_SECONDS = 10;
 /** Countdown before the race. */
 export const READY_SECONDS = 4;
 /** The jump between ages: the storm reaches you for the first part, and the rest shows what changed. */
@@ -15,9 +17,11 @@ export const RELEASE_SPEED = 20;
 export const LAST_CHANCE_SECONDS = 20;
 /** If nobody gets round in this long, the storm comes anyway (or in the last age, the race ends). */
 export const MAX_AGE_SECONDS = 180;
-/** The results, at the end of the game and between races. */
-export const DONE_SECONDS = 11;
-export const BREAK_SECONDS = 9;
+/** The points, awards and history book, at the end of the game and between races. */
+export const DONE_SECONDS = 18;
+export const BREAK_SECONDS = 15;
+/** Where there's no room for both at once, the points show for this much of it, and then the book. */
+export const BOARD_SHARE = 0.42;
 
 // --- Points ---
 export const PLACE_POINTS = [10, 8, 6, 5, 4, 3, 2, 1] as const;

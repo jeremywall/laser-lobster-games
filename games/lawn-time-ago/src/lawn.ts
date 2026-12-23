@@ -1,10 +1,10 @@
+import { COURSES } from './courses.ts';
 import { fromSlab, inPond } from './history.ts';
 import type { Ground } from './history.ts';
-import { center, CUT_LENGTH, cutPoint, locate, locateCut, POINT_COUNT, STEP } from './track.ts';
 import { CELL, CUT_HALF, HALF_WIDTH, MOWER_RADIUS } from './tuning.ts';
 
 /**
- * The lawn: a grid of squares over the whole map. The server decides who cut each square first,
+ * The lawn: a grid of squares over the whole map, big enough for any of the tracks. The server decides who cut each square first,
  * and sends browsers only the new ones, in order.
  */
 
@@ -12,12 +12,14 @@ let x0 = Infinity;
 let x1 = -Infinity;
 let z0 = Infinity;
 let z1 = -Infinity;
-for (let i = 0; i < POINT_COUNT; i++) {
-  const c = center(i * STEP);
-  x0 = Math.min(x0, c.x);
-  x1 = Math.max(x1, c.x);
-  z0 = Math.min(z0, c.z);
-  z1 = Math.max(z1, c.z);
+for (const { track } of COURSES) {
+  for (let i = 0; i < track.points; i++) {
+    const c = track.center(i * track.step);
+    x0 = Math.min(x0, c.x);
+    x1 = Math.max(x1, c.x);
+    z0 = Math.min(z0, c.z);
+    z1 = Math.max(z1, c.z);
+  }
 }
 /** The corner of the grid, and how many squares across and down it is. */
 export const GRID_X = Math.floor(x0 - HALF_WIDTH - CELL * 2);
@@ -53,25 +55,25 @@ export function* cellsNear(ax: number, az: number, bx: number, bz: number, reach
   }
 }
 
-/** Every square of the loop (1) and of the shortcut (2), before there's anything on them. */
-const plain = (() => {
+/** For each track, every square of the loop (1) and of the shortcut (2), before there's anything on them. */
+const plain = COURSES.map(({ track }) => {
   const mask = new Uint8Array(CELLS);
-  for (let i = 0; i < POINT_COUNT; i++) {
-    const s = i * STEP;
-    const c = center(s);
-    for (const cell of cellsNear(c.x, c.z, c.x, c.z, HALF_WIDTH + STEP)) {
+  for (let i = 0; i < track.points; i++) {
+    const s = i * track.step;
+    const c = track.center(s);
+    for (const cell of cellsNear(c.x, c.z, c.x, c.z, HALF_WIDTH + track.step)) {
       if (mask[cell]) continue;
-      if (Math.abs(locate(cellX(cell), cellZ(cell), s).side) <= HALF_WIDTH) mask[cell] = 1;
+      if (Math.abs(track.locate(cellX(cell), cellZ(cell), s).side) <= HALF_WIDTH) mask[cell] = 1;
     }
   }
-  for (let d = 0; d < CUT_LENGTH; d += STEP) {
-    const p = cutPoint(d);
-    for (const cell of cellsNear(p.x, p.z, p.x, p.z, CUT_HALF + STEP)) {
-      if (!mask[cell] && Math.abs(locateCut(cellX(cell), cellZ(cell)).side) <= CUT_HALF) mask[cell] = 2;
+  for (let d = 0; d < track.cutLength; d += track.step) {
+    const p = track.cutPoint(d);
+    for (const cell of cellsNear(p.x, p.z, p.x, p.z, CUT_HALF + track.step)) {
+      if (!mask[cell] && track.inCut(cellX(cell), cellZ(cell))) mask[cell] = 2;
     }
   }
   return mask;
-})();
+});
 
 const masks = new Map<string, Uint8Array>();
 
@@ -81,11 +83,11 @@ export function lawnMask(ground: Ground): Uint8Array {
   if (mask) return mask;
   mask = new Uint8Array(CELLS);
   for (let cell = 0; cell < CELLS; cell++) {
-    const kind = plain[cell]!;
+    const kind = plain[ground.course.number]![cell]!;
     if (kind === 0 || (kind === 2 && !ground.open)) continue;
     const x = cellX(cell);
     const z = cellZ(cell);
-    if (inPond(x, z, -0.5)) continue;
+    if (inPond(ground.course, x, z, -0.5)) continue;
     if (ground.walls.some((w) => fromSlab(w, x, z) < MOWER_RADIUS * 0.4)) continue;
     if (ground.strips.some((w) => fromSlab(w, x, z) === 0)) continue;
     mask[cell] = 1;

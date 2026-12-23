@@ -1,22 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groundFor, noHistory, POND } from '../src/history.ts';
+import { groundFor, noHistory } from '../src/history.ts';
 import { cellAt, CELLS, cellX, cellZ, Lawn, lawnMask, packCuts, unpackCuts } from '../src/lawn.ts';
-import { pointAt } from '../src/track.ts';
 import { STORM_SECONDS } from '../src/tuning.ts';
-import { auto, put, racing, run } from './help.ts';
+import { auto, course, put, racing, run } from './help.ts';
 
-const ground = groundFor(0, noHistory());
+const { track, pond } = course;
+const ground = groundFor(course, 0, noHistory(course));
 
 test('a square counts once, for whoever cut it first', () => {
   const lawn = new Lawn(ground);
-  const [from, to] = [pointAt(60, 0), pointAt(90, 0)];
+  const [from, to] = [track.pointAt(60, 0), track.pointAt(90, 0)];
   const first = lawn.mow(0, from.x, from.z, to.x, to.z, 2);
   assert.ok(first > 30, `only ${first}`);
   assert.equal(lawn.mow(1, from.x, from.z, to.x, to.z, 2), 0);
   assert.equal(lawn.cutBy[cellAt(from.x, from.z)], 1);
   // Going a bit wider finds fresh grass.
-  const wide = [pointAt(60, 3), pointAt(90, 3)] as const;
+  const wide = [track.pointAt(60, 3), track.pointAt(90, 3)] as const;
   const fresh = lawn.mow(1, wide[0].x, wide[0].z, wide[1].x, wide[1].z, 2);
   assert.ok(fresh > 10 && fresh < first);
   assert.equal(lawn.log.length, first + fresh);
@@ -25,9 +25,9 @@ test('a square counts once, for whoever cut it first', () => {
 
 test('the pond, and everything off the track, is not grass', () => {
   const mask = lawnMask(ground);
-  assert.equal(mask[cellAt(POND.x, POND.z)], 0);
-  assert.equal(mask[cellAt(...xz(pointAt(50, 25)))], 0);
-  assert.equal(mask[cellAt(...xz(pointAt(400, 0)))], 1);
+  assert.equal(mask[cellAt(pond.x, pond.z)], 0);
+  assert.equal(mask[cellAt(...xz(track.pointAt(50, 25)))], 0);
+  assert.equal(mask[cellAt(...xz(track.pointAt(400, 0)))], 1);
   for (const cell of [0, 1234, CELLS - 1]) assert.equal(cellAt(cellX(cell), cellZ(cell)), cell);
 });
 const xz = (p: { x: number; z: number }): [number, number] => [p.x, p.z];

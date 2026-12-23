@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LAST_AGE, noHistory, POND } from '../src/history.ts';
+import { LAST_AGE, noHistory } from '../src/history.ts';
 import { Match } from '../src/match.ts';
-import { gap, LENGTH, pointAt } from '../src/track.ts';
 import {
-  BREAK_SECONDS, DONE_SECONDS, DUNK_SECONDS, GRASS_POINTS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PLACE_POINTS, READY_SECONDS, RELEASE_GAP, STORM_SECONDS,
+  BREAK_SECONDS, DONE_SECONDS, DUNK_SECONDS, GRASS_POINTS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PICK_SECONDS, PLACE_POINTS, READY_SECONDS, RELEASE_GAP, STORM_SECONDS,
   STUCK_SECONDS,
 } from '../src/tuning.ts';
-import { auto, DT, put, racing, run } from './help.ts';
+import { auto, course, DT, put, racing, run } from './help.ts';
 
+const { track, pond } = course;
 const near = (a: number, b: number, by = 0.11) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
 const ids = (match: Match) => match.order().map((m) => m.id);
 
@@ -16,8 +16,8 @@ test('nobody moves during the countdown', () => {
   const match = new Match(['a', 'b']);
   const before = { ...match.mower('a')! };
   match.steer('a', 0, 1, false, 1);
-  const took = run(match, 10, () => match.phase === 'play');
-  near(took, READY_SECONDS);
+  const took = run(match, 30, () => match.phase === 'play');
+  near(took, PICK_SECONDS + READY_SECONDS, 0.16);
   assert.deepEqual([match.mower('a')!.x, match.mower('a')!.z], [before.x, before.z]);
 });
 
@@ -40,7 +40,7 @@ test('a lap takes about 40 seconds, and a whole race goes through five ages, in 
 
 test('the storm keeps everyone’s order and closes the gaps', () => {
   const match = racing(['a', 'b', 'c', 'd']);
-  put(match, 'c', LENGTH - 3, 0, 30);
+  put(match, 'c', track.length - 3, 0, 30);
   put(match, 'a', 1000);
   put(match, 'd', 400);
   put(match, 'b', 60);
@@ -72,13 +72,13 @@ test('the storm keeps everyone’s order and closes the gaps', () => {
 
 test('someone in the pond when the storm comes is out of it for the next age', () => {
   const match = racing(['a', 'b']);
-  put(match, 'a', LENGTH - 2, 0, 30);
-  Object.assign(match.mower('b')!, { x: POND.x, z: POND.z, s: POND.s });
+  put(match, 'a', track.length - 2, 0, 30);
+  Object.assign(match.mower('b')!, { x: pond.x, z: pond.z, s: pond.s });
   match.tick();
   assert.ok(match.mower('b')!.dunk > 0);
   run(match, 10, () => match.age === 1);
   assert.equal(match.mower('b')!.dunk, 0);
-  near(gap(0, match.mower('b')!.s), 0, 1);
+  near(track.gap(0, match.mower('b')!.s), 0, 1);
 });
 
 test('driving backward over the line, or round the wrong way, is no lap', () => {
@@ -89,11 +89,11 @@ test('driving backward over the line, or round the wrong way, is no lap', () => 
   assert.ok(m.progress < -40, `${m.progress}`);
   assert.equal(match.phase, 'play');
   // All the way back round to the line, and forward over it again: still no lap.
-  m.progress = -LENGTH + 5;
-  Object.assign(m, pointAt(5, 0), { s: 5, speed: 0 });
+  m.progress = -track.length + 5;
+  Object.assign(m, track.pointAt(5, 0), { s: 5, speed: 0 });
   m.yaw += Math.PI;
   run(match, 2, undefined, () => match.steer('a', 0, 1, false, 1));
-  assert.ok(m.progress < -LENGTH);
+  assert.ok(m.progress < -track.length);
   m.yaw += Math.PI;
   run(match, 4, undefined, () => match.steer('a', 0, 1, false, 1));
   assert.equal(match.phase, 'play');
@@ -103,7 +103,7 @@ test('driving backward over the line, or round the wrong way, is no lap', () => 
 test('going in and out of the shortcut, either way, never gains anything', () => {
   const match = racing(['a']);
   const m = put(match, 'a', 290, 6, 0);
-  const track = () => { near(gap(0, m.s) < 0 ? m.progress - LENGTH : m.progress, gap(0, m.s) < 0 ? gap(0, m.s) : m.s, 0.01); };
+  const check = () => { near(track.gap(0, m.s) < 0 ? m.progress - track.length : m.progress, track.gap(0, m.s) < 0 ? track.gap(0, m.s) : m.s, 0.01); };
   let turn = 0;
   let biggest = 0;
   let last = m.progress;
@@ -115,7 +115,7 @@ test('going in and out of the shortcut, either way, never gains anything', () =>
     match.steer('a', turn, random() < 0.2 ? -1 : 1, random() < 0.3, 1);
     biggest = Math.max(biggest, Math.abs(m.progress - last));
     last = m.progress;
-    if (match.phase === 'play' && m.progress > 0 && m.progress < LENGTH) track();
+    if (match.phase === 'play' && m.progress > 0 && m.progress < track.length) check();
   });
   assert.ok(biggest < 45, `jumped ${biggest}`);
 });
@@ -139,9 +139,9 @@ test('a mower in the shortcut is always somewhere between its two ends', () => {
 test('the last lap ends the race: 20 seconds for everyone else, who are placed by how far they got', () => {
   const match = racing(['a', 'b', 'c', 'd'], LAST_AGE);
   put(match, 'a', 700);
-  put(match, 'b', LENGTH - 20, 0, 30);
+  put(match, 'b', track.length - 20, 0, 30);
   put(match, 'c', 300);
-  put(match, 'd', LENGTH - 60, 4, 30);
+  put(match, 'd', track.length - 60, 4, 30);
   for (const id of ['b', 'd']) match.steer(id, 0, 1, false, 1);
   run(match, 5, () => match.mower('b')!.finishedAt >= 0);
   assert.equal(match.phase, 'play');
@@ -155,8 +155,8 @@ test('the last lap ends the race: 20 seconds for everyone else, who are placed b
 
 test('it ends straight away once everyone is home', () => {
   const match = racing(['a', 'b'], LAST_AGE);
-  put(match, 'a', LENGTH - 4, 4, 30);
-  put(match, 'b', LENGTH - 8, -4, 30);
+  put(match, 'a', track.length - 4, 4, 30);
+  put(match, 'b', track.length - 8, -4, 30);
   run(match, 3, () => match.phase === 'done', () => ['a', 'b'].forEach((id) => match.steer(id, 0, 1, false, 1)));
   assert.equal(match.phase, 'done');
   assert.deepEqual(ids(match), ['a', 'b']);
@@ -164,8 +164,8 @@ test('it ends straight away once everyone is home', () => {
 
 test('two over the line in the same tick are still told apart', () => {
   const match = racing(['a', 'b'], LAST_AGE);
-  put(match, 'a', LENGTH - 1, 5, 30);
-  put(match, 'b', LENGTH - 0.3, -5, 30);
+  put(match, 'a', track.length - 1, 5, 30);
+  put(match, 'b', track.length - 0.3, -5, 30);
   match.tick();
   assert.deepEqual(ids(match), ['b', 'a']);
 });
@@ -183,7 +183,7 @@ function ended(cut: Record<string, number>): Match {
   const names = Object.keys(cut);
   const match = racing(names, LAST_AGE);
   names.forEach((id, i) => {
-    put(match, id, LENGTH + 5);
+    put(match, id, track.length + 5);
     Object.assign(match.mower(id)!, { finishedAt: 100 + i, cut: cut[id] });
   });
   match.tick();
@@ -209,20 +209,20 @@ test('a tie is a shared win, and the same grass is the same bonus', () => {
 
 test('the pond: about 2 seconds, then back on the track, no further on than before', () => {
   const match = racing(['a']);
-  const m = put(match, 'a', POND.s - 14, -11, 30);
+  const m = put(match, 'a', pond.s - 14, -11, 30);
   match.steer('a', 0, 1, false, 1);
   run(match, 2, () => m.dunk > 0);
   assert.ok(m.dunk > 0, 'missed the pond');
   const before = m.progress;
   near(run(match, 5, () => m.dunk === 0), DUNK_SECONDS);
-  assert.ok(Math.hypot(m.x - POND.x, m.z - POND.z) > POND.r + 2);
+  assert.ok(Math.hypot(m.x - pond.x, m.z - pond.z) > pond.r + 2);
   assert.ok(m.progress <= before + 0.01);
   run(match, 1);
   assert.ok(m.speed > 10 && m.dunk === 0, 'off again');
 });
 
 test('someone who can’t get anywhere is put back on the track', () => {
-  const match = racing(['a'], 1, noHistory());
+  const match = racing(['a'], 1, noHistory(course));
   const m = put(match, 'a', 600);
   // Held against nothing at all, which no real wall can manage.
   const pin = { x: m.x, z: m.z };
@@ -239,8 +239,8 @@ test('someone who can’t get anywhere is put back on the track', () => {
 
 test('mowers knock each other aside, and a good shove reaches the pond', () => {
   const match = racing(['a', 'b']);
-  const b = put(match, 'b', POND.s - 4, -2, 0);
-  const a = put(match, 'a', POND.s - 4, 5, 0);
+  const b = put(match, 'b', pond.s - 4, -2, 0);
+  const a = put(match, 'a', pond.s - 4, 5, 0);
   a.yaw = Math.atan2(b.x - a.x, b.z - a.z);
   a.speed = 30;
   match.steer('a', 0, 1, false, 1);
@@ -286,7 +286,7 @@ test('someone leaving, even the leader, doesn’t stop the race', () => {
   put(match, 'c', 200);
   match.leave('a');
   assert.deepEqual(ids(match), ['b', 'c']);
-  put(match, 'b', LENGTH - 2, 0, 30);
+  put(match, 'b', track.length - 2, 0, 30);
   match.steer('b', 0, 1, false, 1);
   run(match, 1, () => match.phase === 'storm');
   assert.equal(match.phase, 'storm');
@@ -310,7 +310,7 @@ test('the winner leaving during the results makes it the next one’s win', () =
 
 test('the first person home leaving still leaves everyone their 20 seconds', () => {
   const match = racing(['a', 'b'], LAST_AGE);
-  put(match, 'a', LENGTH - 1, 0, 30);
+  put(match, 'a', track.length - 1, 0, 30);
   put(match, 'b', 300);
   run(match, 1, () => match.lastChance > 0);
   match.leave('a');
@@ -319,11 +319,11 @@ test('the first person home leaving still leaves everyone their 20 seconds', () 
 });
 
 test('three races: points add up, and history and the grass start over each time', () => {
-  const match = racing(['a', 'b', 'c'], LAST_AGE, ['a'], 3);
+  const match = racing(['a', 'b', 'c'], LAST_AGE, ['a'], [0, 1, 0]);
   const finish = (order: string[], cut: Record<string, number>) => {
     match.age = LAST_AGE;
     order.forEach((id, i) => {
-      put(match, id, LENGTH + 5);
+      put(match, id, track.length + 5);
       Object.assign(match.mower(id)!, { finishedAt: 100 + i, cut: cut[id] });
     });
     match.tick();
@@ -336,7 +336,7 @@ test('three races: points add up, and history and the grass start over each time
   near(run(match, 30, () => match.phase === 'ready'), BREAK_SECONDS);
   assert.equal(match.finished, false);
   assert.deepEqual([match.race, match.age, match.clock, match.results], [1, 0, READY_SECONDS, null]);
-  assert.deepEqual(match.history, noHistory());
+  assert.deepEqual(match.history, noHistory(course));
   assert.equal(match.lawn.log.length, 0);
   assert.ok(match.mowers.every((m) => m.cut === 0 && m.held === null && m.bag === 0 && m.finishedAt < 0));
   // Whoever came last is at the front, and the lawn still knows everyone by the same number.

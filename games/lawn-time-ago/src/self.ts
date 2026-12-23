@@ -2,7 +2,7 @@ import type { Ground } from './history.ts';
 import { angleTo, collide, stepMower } from './physics.ts';
 import type { Body, Drive } from './physics.ts';
 import type { MowerView } from './shared.ts';
-import { locate } from './track.ts';
+import type { Track } from './track.ts';
 
 /**
  * Drives your own mower straight away, before the server has heard about it.
@@ -20,11 +20,13 @@ export class Self {
   body: Body;
   /** Roughly how far round the track we are. */
   s: number;
+  private track: Track;
   private past: (Body & { at: number })[] = [];
 
-  constructor(view: MowerView, s: number) {
+  constructor(view: MowerView, track: Track, s = track.locate(view.x, view.z).s) {
     const { x, z, yaw, speed, kx, kz, drift, charge, boost, hover, hurt, how, bag } = view;
     this.body = { x, z, yaw, speed, kx, kz, drift, charge, boost, hover, hurt, how, bag };
+    this.track = track;
     this.s = s;
   }
 
@@ -76,6 +78,6 @@ export class Self {
       if (Math.abs(boost) > BOOST_SLACK && spot !== this.body) spot.boost = Math.max(0, spot.boost + boost);
     }
     // Put somewhere else altogether, such as back on the track: find our place again.
-    if (share === 1) this.s = locate(this.body.x, this.body.z).s;
+    if (share === 1) this.s = this.track.locate(this.body.x, this.body.z).s;
   }
 }
