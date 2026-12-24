@@ -1,12 +1,17 @@
+import { BUBBLE_GUN, BUBBLE_RADIUS } from './bubble.ts';
 import { DANCE_EARSHOT } from './dances.ts';
 import { DISCO_WARN } from './disco.ts';
+import { DISGUISE_EARSHOT } from './disguise.ts';
 import { LOW_GRAVITY_LASTS } from './gravity.ts';
 import { TSUNAMI_WARNING } from './tsunami.ts';
+import { areMates } from './teams.ts';
 import type { PlayerView, State } from './shared.ts';
+import { isAboard } from './vehicles.ts';
+import type { VehicleKind } from './vehicles.ts';
 
 /** Something worth making a noise about. Your own shots play the moment you fire, so they aren't here. */
 export type Cue =
-  | 'tick' | 'go' | 'drop' | 'land' | 'hit' | 'hurt' | 'ko' | 'out' | 'pickup' | 'gear' | 'boom' | 'farBoom'
+  | 'tick' | 'go' | 'drop' | 'leap' | 'land' | 'hit' | 'hurt' | 'ko' | 'out' | 'pickup' | 'gear' | 'boom' | 'farBoom'
   | 'farShot' | 'zone' | 'win' | 'finish' | 'ufo' | 'ufoLeave' | 'laser' | 'splat' | 'roar' | 'thump' | 'shrug' | 'boing'
   | 'pigeon' | 'flap' | 'squawk' | 'flutter' | 'shanty' | 'cannon' | 'whistle' | 'splash' | 'treasure' | 'bell'
   | 'disco' | 'discoSoon' | 'discoOver'
@@ -21,12 +26,22 @@ export type Cue =
   | 'ghost' | 'gift' | 'tada' | 'slime' | 'slimed' | 'slimeReady'
   | 'award'
   | 'dance'
-  | 'footstep' | 'winded' | 'slide';
+  | 'footstep' | 'winded' | 'slide'
+  | 'bonk' | 'whoosh'
+  | 'ammo' | 'dry' | 'unbox'
+  | 'farBloop' | 'caught' | 'burst' | 'fizzle'
+  | 'costume' | 'disguise' | 'undisguise'
+  | 'dizzy' | 'mateDown' | 'helpedUp'
+  | 'getIn' | 'getOut' | 'rammed' | 'crash' | 'breakdown';
 
 /** Things further away than this are too far to hear. */
 const EARSHOT = 70;
 /** Chickens are quiet, so they're only heard closer. */
 export const CHICKEN_EARSHOT = 30;
+/** A mallet swinging at nothing is only a whoosh, so it's only heard close by. */
+export const WHOOSH_EARSHOT = 20;
+/** A bubble popping on nothing much is quiet too. */
+const FIZZLE_EARSHOT = 30;
 /** Alien lasers are quieter, so they're only heard closer. */
 const LASER_EARSHOT = 45;
 /** The pirate ship's cannons carry across the water: heard this far from the ship. */
@@ -55,6 +70,23 @@ export function tsunamiChange(before: State, after: State): 'siren' | 'surge' | 
   if (!before.tsunami) return 'siren';
   if (crossed(wave[0] + TSUNAMI_WARNING * 1000)) return 'surge';
   return null;
+}
+
+/**
+ * Whether you found more ammo ('more') or a gun has nothing left ('dry') between two updates, or
+ * null. A gun reloading isn't either: that only moves its spare ammo.
+ */
+export function ammoChange(old: Pick<PlayerView, 'ammo'>, now: Pick<PlayerView, 'ammo' | 'alive'>): 'more' | 'dry' | null {
+  let change: 'more' | 'dry' | null = null;
+  if (!now.alive) return null;
+  for (const [weapon, loaded, spare] of now.ammo) {
+    const was = old.ammo.find((a) => a[0] === weapon);
+    if (!was) continue;
+    const before = was[1] + was[2];
+    if (loaded + spare > before) return 'more';
+    if (loaded + spare === 0 && before > 0) change = 'dry';
+  }
+  return change;
 }
 
 /** Compares two updates and works out what just happened. Countdown ticks come from elsewhere. */
@@ -113,20 +145,59 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (after.animals.length === 0 && before.animals.length > 0 && after.phase === 'play') cues.add('zooOver');
   if (!mine || !old) return [...cues];
   const near = (x: number, z: number) => Math.hypot(x - mine.x, z - mine.z) < EARSHOT;
+  const nearWho = (id: string) => after.players.some((p) => p.id === id && near(p.x, p.z));
 
-  if (old.gliding && !mine.gliding) cues.add('land');
-  if (after.hits.some(([by, on]) => by === me && on !== me)) cues.add('hit');
+  if (old.gliding && !mine.gliding && !mine.caught) cues.add('land');
+  // A mallet landing is a squeaky bonk, instead of the tick of a shot that hit, and one that misses
+  // is a whoosh. Your own whoosh plays the moment you swing, so only others' are here.
+  const bonked = new Set(after.bonks.map(([by]) => by));
+  if (after.hits.some(([by, on]) => by === me && on !== me) && !bonked.has(me)) cues.add('hit');
+  if (after.bonks.some(([by, on, x, , z]) => by === me || on === me || near(x, z))) cues.add('bonk');
+  if (after.swings.some((id) => {
+    const p = id === me || bonked.has(id) ? undefined : find(after, id);
+    return !!p && Math.hypot(p.x - mine.x, p.z - mine.z) < WHOOSH_EARSHOT;
+  })) cues.add('whoosh');
   if (after.hits.some(([, on]) => on === me) || (mine.alive && mine.hp < old.hp)) cues.add('hurt');
   if (after.outs.some(([by, on]) => by === me && on !== me)) cues.add('ko');
-  if (old.alive && !mine.alive) cues.add('out');
+  if ((old.alive || old.down > 0) && !mine.alive && !mine.down) cues.add('out');
+  // With teams: you knocked someone down, you were, or a teammate was; and someone back on their feet, for the two of them and anyone near.
+  if (after.downs.some(([by, on]) => by === me && on !== me)) cues.add('ko');
+  if (mine.down && !old.down) cues.add('dizzy');
+  if (after.downs.some(([, on]) => areMates(mine, find(after, on) ?? mine))) cues.add('mateDown');
+  if (after.ups.some(([by, on]) => {
+    const p = find(after, on);
+    return by === me || on === me || (!!p && (areMates(mine, p) || near(p.x, p.z)));
+  })) cues.add('helpedUp');
+  // With limited ammo: more of it from a box or a second gun, and a gun with nothing left at all.
+  const ammo = ammoChange(old, mine);
+  if (ammo === 'dry') cues.add('dry');
   if (mine.owned !== old.owned) cues.add('pickup');
+  else if (ammo === 'more') cues.add('ammo');
   // Healing in a disco storm comes a point at a time, so that isn't a pickup.
   else {
     const step = dancing(after, mine) ? 2 : 0;
-    if (mine.hp > old.hp + step || mine.shield > old.shield + step || mine.armor > old.armor) cues.add('gear');
+    if (mine.hp > old.hp + step || mine.shield > old.shield + step || mine.armor > old.armor) cues.add(old.down ? 'helpedUp' : 'gear');
   }
   for (const [x, , z] of after.booms) cues.add(near(x, z) ? 'boom' : 'farBoom');
-  if (after.shots.some(([by, , x, , z]) => by !== me && near(x, z))) cues.add('farShot');
+  for (const [by, weapon, x, , z] of after.shots) if (by !== me && near(x, z)) cues.add(weapon === BUBBLE_GUN ? 'farBloop' : 'farShot');
+  // Finding a disguise, and anyone close by turning into something with a puff, or back. It never says who.
+  if (mine.disguise && mine.disguise[0] !== (old.disguise?.[0] ?? -1)) cues.add('costume');
+  for (const [, x, , z, into] of after.changes) {
+    if (Math.hypot(x - mine.x, z - mine.z) < DISGUISE_EARSHOT) cues.add(into ? 'disguise' : 'undisguise');
+  }
+  // Bubbles: catching you, someone you fired at, or anyone near, and popping, loudly with someone in it.
+  const spotOf = (id: string) => {
+    const alien = after.aliens.find((a) => `alien:${a[0]}` === id);
+    return alien ? { x: alien[1], z: alien[3] } : find(after, id);
+  };
+  if (after.catches.some(([by, on]) => {
+    const at = spotOf(on);
+    return by === me || on === me || (!!at && near(at.x, at.z));
+  })) cues.add('caught');
+  for (const [x, , z, size] of after.bursts) {
+    const loud = size > BUBBLE_RADIUS + 0.01;
+    if (loud ? near(x, z) : Math.hypot(x - mine.x, z - mine.z) < FIZZLE_EARSHOT) cues.add(loud ? 'burst' : 'fizzle');
+  }
   const fired = new Set(before.lasers.map(([id]) => id));
   if (after.lasers.some(([id, x, , z]) => !fired.has(id) && Math.hypot(x - mine.x, z - mine.z) < LASER_EARSHOT)) cues.add('laser');
   if (after.pops.some(([by, x, , z]) => by === me || near(x, z))) cues.add('splat');
@@ -150,6 +221,19 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (fresh.some(([, , , , x, , z]) => Math.hypot(x - mine.x, z - mine.z) < WHISTLE_EARSHOT)) cues.add('whistle');
   if (after.booms.some(([x, , z, by]) => by === 'pirates' && near(x, z))) cues.add('splash');
   if (after.looted?.[0] === me) cues.add('treasure');
+  // A loot box bursting open (see loot.ts). Whoever opened one is always right next to it.
+  if (after.unboxed.some(([who]) => who === me || after.players.some((p) => p.id === who && near(p.x, p.z)))) cues.add('unbox');
+  // Vehicles: getting in or out, launching someone with a silly boing, a hard crash, and one breaking
+  // down. Honks have their own sound for each kind, so client.ts plays those.
+  if (isAboard(mine) && (!isAboard(old) || mine.driving !== old.driving)) cues.add('getIn');
+  if (!isAboard(mine) && isAboard(old) && mine.alive && !mine.caught) cues.add('getOut');
+  if (after.rams.some(([by, on]) => by === me || on === me || nearWho(on))) cues.add('rammed');
+  const nearCar = (id: number) => {
+    const v = after.vehicles.find((o) => o[0] === id);
+    return (isAboard(mine) && id === Math.max(mine.driving, mine.passenger)) || (!!v && near(v[1], v[3]));
+  };
+  if (after.crashes.some(([id]) => nearCar(id))) cues.add('crash');
+  if (after.breakdowns.some(([id, x, , z]) => (isAboard(old) && id === Math.max(old.driving, old.passenger)) || near(x, z))) cues.add('breakdown');
   // The tsunami catching you, or anyone near, is a big watery sploosh.
   if (after.washes.some((id) => id === me || after.players.some((p) => p.id === id && near(p.x, p.z)))) cues.add('washed');
   // The kraken's tentacles burst up, slam down and pull back with a splash, for anyone near, and
@@ -172,7 +256,6 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   // Ghosts: a spooky "woooo" as you come back as one, a sparkly chime for a gift, a happy whoosh
   // for the ghost who slimes someone, and a squelch for whoever's slimed and anyone near.
   if (mine.ghost && !old.ghost) cues.add('ghost');
-  const nearWho = (id: string) => after.players.some((p) => p.id === id && near(p.x, p.z));
   if (after.gifts.some((who) => who === me || nearWho(who))) cues.add('gift');
   // A gift popping open plays a "ta-da", for whoever opened it, the ghost who dropped it, and anyone near.
   if (after.opened.some(([who, from, , x, , z]) => who === me || from === me || near(x, z))) cues.add('tada');
@@ -241,6 +324,38 @@ export function cooAt(distance: number): number | null {
   const close = Math.min(1, (COO_EARSHOT - distance) / (COO_EARSHOT - COO_CLOSE));
   return COO_VOLUME.far + (COO_VOLUME.close - COO_VOLUME.far) * close;
 }
+
+// Change these to tune the loot boxes' hum. Distances are from the nearest one to you, across the ground.
+/** Further than this, it's silent. */
+export const HUM_EARSHOT = 24;
+/** As loud as it gets, right beside one: soft. */
+export const HUM_VOLUME = 0.07;
+
+/** How loud a loot box hums this far away, or 0 when it's too far to hear. */
+export function humAt(distance: number): number {
+  return HUM_VOLUME * Math.max(0, Math.min(1, 1 - distance / HUM_EARSHOT)) ** 1.5;
+}
+
+// Change these to tune the engines. Distances are from the vehicle to you, across the ground.
+/** Further than this, it's silent. */
+export const ENGINE_EARSHOT = 55;
+/** As loud as it gets, right beside one, and in the driver's seat, where it never stops, so it's softer. */
+export const ENGINE_VOLUME = { near: 0.13, mine: 0.07 };
+/** How high each one's engine hums, idling and flat out, in hertz: the go-kart buzzes, the golf cart
+ * whines and the car rumbles. The rest have no engine: the tricycle's pedals whir, the bathtub gurgles and the shopping cart's wheels rumble. */
+export const ENGINE_PITCH: Record<VehicleKind, readonly [number, number]> = { kart: [70, 190], cart: [110, 260], car: [42, 105], trike: [150, 340], tub: [55, 120], basket: [48, 130] };
+
+/** How an engine sounds: how high, and how loud from this far away (0 is in the driver's seat). `pace` is its share of top speed. */
+export function engineAt(kind: VehicleKind, pace: number, distance: number, mine = false): { pitch: number; volume: number } {
+  const [idle, flat] = ENGINE_PITCH[kind];
+  const share = Math.min(1, Math.max(0, pace));
+  const fade = mine ? 1 : Math.max(0, 1 - distance / ENGINE_EARSHOT) ** 1.6;
+  return { pitch: idle + (flat - idle) * share, volume: (mine ? ENGINE_VOLUME.mine : ENGINE_VOLUME.near) * fade * (0.55 + 0.45 * share) };
+}
+
+/** A honk is heard this far away, quieter the further it is. Yours is 1. */
+export const HONK_EARSHOT = 90;
+export const honkAt = (distance: number) => 0.7 * Math.max(0, 1 - distance / HONK_EARSHOT) ** 1.3;
 
 /** Whether someone is out in the disco storm, healing (and dancing), in this update. */
 export function dancing(state: State, p: { x: number; z: number }): boolean {

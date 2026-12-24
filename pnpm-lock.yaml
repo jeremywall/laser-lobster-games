@@ -221,6 +221,9 @@ importers:
       '@lobster/bonk-royale-x':
         specifier: workspace:*
         version: link:../../games/bonk-royale-x
+      '@lobster/boo-patrol':
+        specifier: workspace:*
+        version: link:../../games/boo-patrol
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -233,6 +236,12 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/grandmas-purse':
+        specifier: workspace:*
+        version: link:../../games/grandmas-purse
+      '@lobster/haunted-burrito':
+        specifier: workspace:*
+        version: link:../../games/haunted-burrito
       '@lobster/iceberg-sumo':
         specifier: workspace:*
         version: link:../../games/iceberg-sumo
@@ -248,21 +257,42 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
+      '@lobster/lawn-time-ago':
+        specifier: workspace:*
+        version: link:../../games/lawn-time-ago
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
+      '@lobster/paper-pilots':
+        specifier: workspace:*
+        version: link:../../games/paper-pilots
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@lobster/reverse-zoo':
+        specifier: workspace:*
+        version: link:../../games/reverse-zoo
       '@lobster/road-rascals':
         specifier: workspace:*
         version: link:../../games/road-rascals
+      '@lobster/shadow-tag':
+        specifier: workspace:*
+        version: link:../../games/shadow-tag
+      '@lobster/snack-bombers':
+        specifier: workspace:*
+        version: link:../../games/snack-bombers
       '@lobster/statue-sneak':
         specifier: workspace:*
         version: link:../../games/statue-sneak
+      '@lobster/tiny-kaiju':
+        specifier: workspace:*
+        version: link:../../games/tiny-kaiju
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
+      '@lobster/yesterdays-ghost':
+        specifier: workspace:*
+        version: link:../../games/yesterdays-ghost
       ws:
         specifier: 8.23.2
         version: 8.23.2
@@ -299,6 +329,9 @@ importers:
       '@lobster/bonk-royale-x':
         specifier: workspace:*
         version: link:../../games/bonk-royale-x
+      '@lobster/boo-patrol':
+        specifier: workspace:*
+        version: link:../../games/boo-patrol
       '@lobster/bubble-zap':
         specifier: workspace:*
         version: link:../../games/bubble-zap
@@ -311,6 +344,12 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+      '@lobster/grandmas-purse':
+        specifier: workspace:*
+        version: link:../../games/grandmas-purse
+      '@lobster/haunted-burrito':
+        specifier: workspace:*
+        version: link:../../games/haunted-burrito
       '@lobster/iceberg-sumo':
         specifier: workspace:*
         version: link:../../games/iceberg-sumo
@@ -326,21 +365,42 @@ importers:
       '@lobster/laser-dodge':
         specifier: workspace:*
         version: link:../../games/laser-dodge
+      '@lobster/lawn-time-ago':
+        specifier: workspace:*
+        version: link:../../games/lawn-time-ago
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
+      '@lobster/paper-pilots':
+        specifier: workspace:*
+        version: link:../../games/paper-pilots
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@lobster/reverse-zoo':
+        specifier: workspace:*
+        version: link:../../games/reverse-zoo
       '@lobster/road-rascals':
         specifier: workspace:*
         version: link:../../games/road-rascals
+      '@lobster/shadow-tag':
+        specifier: workspace:*
+        version: link:../../games/shadow-tag
+      '@lobster/snack-bombers':
+        specifier: workspace:*
+        version: link:../../games/snack-bombers
       '@lobster/statue-sneak':
         specifier: workspace:*
         version: link:../../games/statue-sneak
+      '@lobster/tiny-kaiju':
+        specifier: workspace:*
+        version: link:../../games/tiny-kaiju
       '@lobster/turd-toss':
         specifier: workspace:*
         version: link:../../games/turd-toss
+      '@lobster/yesterdays-ghost':
+        specifier: workspace:*
+        version: link:../../games/yesterdays-ghost
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -451,6 +511,19 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
 
+  games/boo-patrol:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
   games/bubble-zap:
     dependencies:
       '@lobster/game-sdk':
@@ -475,6 +548,25 @@ importers:
       '@types/three':
         specifier: 0.187.0
         version: 0.187.0
+
+  games/grandmas-purse:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
+  games/haunted-burrito:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
 
   games/iceberg-sumo:
     dependencies:
@@ -520,13 +612,78 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
 
+  games/lawn-time-ago:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
   games/paint-party:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
 
+  games/paper-pilots:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
+  games/reverse-zoo:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
   games/road-rascals:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
+  games/shadow-tag:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
+  games/snack-bombers:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
@@ -552,11 +709,37 @@ importers:
         specifier: 0.187.0
         version: 0.187.0
 
+  games/tiny-kaiju:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
   games/turd-toss:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+
+  games/yesterdays-ghost:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
 
   packages/game-sdk: {}
 

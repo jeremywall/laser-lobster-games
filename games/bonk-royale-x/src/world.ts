@@ -3,8 +3,10 @@ import {
   MirrorTexture, PBRMaterial, Plane, ReflectionProbe, ShaderLanguage, ShaderMaterial, Texture, TransformNode, Vector3,
 } from '@babylonjs/core';
 import type { AbstractMesh, BaseTexture, Material, Mesh, UniformBuffer } from '@babylonjs/core';
-import { groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
+import { DISGUISES_ON, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
+import { CRATE_SIZE, PALM_SIZE, propFor, TREE_SIZE } from './disguise.ts';
+import type { DisguiseKind, Prop } from './disguise.ts';
 import { bumpsFrom, canvasTexture, caster, casts, Copies, Geo, lin, meshList, pbr, placeAt, scene, shapes, shine } from './engine.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
@@ -96,6 +98,9 @@ function byChunk<T>(list: readonly T[], where: (item: T) => [number, number]): T
   }
   return [...groups.values()];
 }
+
+/** From up on the giant pigeon the fog reaches this far, on a map where it's closer (see `rise`). */
+const FOG_HIGH = 300;
 
 export interface Mood { sky: number; horizon: number; ground: number; sun: number; fogNear: number; fogFar: number }
 export const MOODS: Record<MapKind, Mood> = {
@@ -220,6 +225,11 @@ class Faces {
   }
 
   /** One mesh for each chunk, all sharing the material. */
+  /** Everything in it as one shape, for making copies of. */
+  whole(): Geo {
+    return Geo.merge([...this.parts.values()]);
+  }
+
   meshes(material: Material, parent: TransformNode): Mesh[] {
     return [...this.parts.values()].map((part) => {
       const mesh = part.mesh('faces', material, parent);
@@ -386,8 +396,18 @@ export interface World {
   mood: Mood;
   /** The sun, for its shadows and its light shafts. */
   sun: DirectionalLight;
+  /**
+   * What people in disguise have turned into (see disguise.ts), drawn with the same shapes, colors and
+   * shadows as the real ones here. Garden gnomes aren't the map's, so the client draws those. Call it before `follow`.
+   */
+  setProps(props: readonly Prop[]): void;
   /** Shows the chunks near (x, z), and hides those lost in the fog. */
   follow(x: number, z: number): void;
+  /**
+   * Thins the fog for a view from up high, from 0 (on the ground) to 1 (on the giant pigeon), so you
+   * can see where things are. Call it before `night` and `follow`.
+   */
+  rise(high: number): void;
   update(time: number): void;
   /**
    * The Forest's nightfall: `dark` from 0 (day) to 1 (night), `sunset` how orange the sky is (see
@@ -428,11 +448,11 @@ export function createWorld(arena: Arena, fancy: boolean): World {
    * Map pieces, with how close you must be for each to be drawn. Anything solid goes out to the
    * fog, where it's fully hidden anyway, so cover never vanishes, even through the scope.
    */
-  const parts: { mesh: AbstractMesh; x: number; z: number; r: number; range: number }[] = [];
+  const parts: { mesh: AbstractMesh; x: number; z: number; r: number; range: number; solid: boolean }[] = [];
   const addPart = (mesh: AbstractMesh, range = mood.fogFar + 8) => {
     mesh.computeWorldMatrix(true);
     const sphere = mesh.getBoundingInfo().boundingSphere;
-    parts.push({ mesh, x: sphere.centerWorld.x, z: sphere.centerWorld.z, r: sphere.radiusWorld, range });
+    parts.push({ mesh, x: sphere.centerWorld.x, z: sphere.centerWorld.z, r: sphere.radiusWorld, range, solid: range === mood.fogFar + 8 });
     mesh.receiveShadows = true;
     mesh.freezeWorldMatrix();
   };
@@ -804,14 +824,16 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   // Seen from every side, so no roof is ever see-through.
   const shingleMaterial = surfaceMaterial(look.shingles, 0.9);
   shingleMaterial.backFaceCulling = false;
+  // Kept even on a map with no crates left on it: a disguise could be one.
+  const crateMaterial = surfaceMaterial(look.crate, 0.85);
   const meshes: [Faces, Material][] = [
     [office, surfaceMaterial(look.office, 1)], [shops, surfaceMaterial(look.shop, 1)], [siding, surfaceMaterial(look.siding, 1)],
     [roofs, shingleMaterial], [hedges, surfaceMaterial(look.leaves, 0.95)], [wood, surfaceMaterial(look.boards, 0.9)], [plain, solid(0.75)],
-    [crates, surfaceMaterial(look.crate, 0.85)], [carPaint, glossy], [glass, shiny], [lamps, glowing],
+    [crates, crateMaterial], [carPaint, glossy], [glass, shiny], [lamps, glowing],
   ];
   for (const [faces, material] of meshes) {
     if (faces.empty) {
-      material.dispose();
+      if (material !== crateMaterial) material.dispose();
       continue;
     }
     for (const mesh of faces.meshes(material, world)) {
@@ -837,7 +859,16 @@ export function createWorld(arena: Arena, fancy: boolean): World {
   const leafMaterial = surfaceMaterial(look.leaves, 0.85);
   // Tree tops sway in the wind; trunks stay put.
   new Sway(leafMaterial, LEAF_SWAY, 1.5, 7.5);
+  /** One piece of something there are lots of: its shape, its look, and its colors if they vary. */
+  interface Piece { shape: Geo; material: PBRMaterial; tints?: number[] }
+  /** Everything someone in disguise can turn into, in pieces, and how big it is. */
+  const costumes = new Map<DisguiseKind, { pieces: Piece[]; size: number }>();
   function plant(kind: 'pine' | 'round' | 'palm', trunk: Geo, crown: Geo, tints: number[]) {
+    if (kind !== 'round') {
+      costumes.set(kind === 'pine' ? 'tree' : 'palm', {
+        size: kind === 'pine' ? TREE_SIZE : PALM_SIZE, pieces: [{ shape: trunk, material: barkMaterial }, { shape: crown, material: leafMaterial, tints }],
+      });
+    }
     let n = 0;
     for (const list of byChunk(arena.trees.filter((t) => t.kind === kind), (t) => [t.x, t.z])) {
       const trunks = new Copies(trunk.mesh(`${kind} trunks`, barkMaterial, world), list.length);
@@ -893,6 +924,85 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       ...[[0.25, 0.15], [-0.15, 0.25], [0.05, -0.28]].map(([dx, dz]) => shapes.sphere(0.22, 6).translate(0.5 + dx!, 5.85, dz!)),
     ]).repeat(3).flat(),
     [0x4f9a3f, 0x5aa845]);
+
+  // --- Bushes and trash cans, and whatever anyone in disguise has turned into ---
+  /** A bush: a low heap of leafy clumps, about BUSH (in disguise.ts) in size. */
+  const bush = Geo.merge([
+    [0.6, 0, 0.5, 0], [0.48, 0.42, 0.36, 0.14], [0.46, -0.4, 0.38, -0.08], [0.42, 0.1, 0.33, -0.44], [0.42, -0.12, 0.33, 0.44], [0.36, 0.06, 0.84, 0.03],
+  ].map(([r, x, y, z], i) => lumpy(shapes.ico(r!, 3, false), 0.13, i + 9).translate(x!, y!, z!))).repeat(3).flat();
+  /** A dented old metal trash can with a domed lid, about TRASHCAN in size. */
+  const trashcan = Geo.merge([
+    shapes.cylinder(0.38, 0.32, 0.94, 24).translate(0, 0.49, 0).paint(0x7d8a8f),
+    ...[0.2, 0.5, 0.8].map((y) => shapes.cylinder(0.345 + y * 0.065, 0.34 + y * 0.065, 0.05, 24).translate(0, y, 0).paint(0x667277)),
+    shapes.cylinder(0.42, 0.42, 0.07, 24).translate(0, 0.98, 0).paint(0x94a2a7),
+    shapes.sphere(0.39, 12).scale(1, 0.34, 1).translate(0, 1.01, 0).paint(0x8a979c),
+    shapes.box(0.2, 0.05, 0.06).translate(0, 1.16, 0).paint(0x4f595d),
+    ...[-1, 1].map((side) => shapes.box(0.05, 0.07, 0.18).translate(side * 0.39, 0.72, 0).paint(0x4f595d)),
+  ]);
+  const crateFaces = new Faces();
+  crateFaces.setColor(0xffffff, 0.95);
+  const half = CRATE_SIZE / 2;
+  crateFaces.box(-half, half, 0, CRATE_SIZE, -half, half);
+  const metal = pbr('metal', { rough: 0.45, metal: 0.35 });
+  const bushTints = arena.kind === 'forest' ? [0x3f7a34, 0x356b30, 0x4a8638] : [0x4f9a3f, 0x5fae48, 0x458f3c];
+  costumes.set('bush', { size: 1, pieces: [{ shape: bush, material: leafMaterial, tints: bushTints }] });
+  costumes.set('trashcan', { size: 1, pieces: [{ shape: trashcan, material: metal }] });
+  costumes.set('crate', { size: 1, pieces: [{ shape: crateFaces.whole(), material: crateMaterial }] });
+
+  /** Copies of one piece, all with its look: `most` of them at once. */
+  const copiesOf = ({ shape, material, tints }: Piece, most: number) => {
+    const copies = new Copies(shape.mesh('bushes and bins', material, world), most, !!tints);
+    copies.mesh.receiveShadows = true;
+    caster(copies.mesh);
+    return copies;
+  };
+  /** Stands copy `i` here. Its color goes by where it is, like the trees' go by the order they're in. */
+  const stand = (copies: Copies, i: number, { x, y, z, yaw }: Pick<Prop, 'x' | 'y' | 'z' | 'yaw'>, size: number, tints?: number[]) => {
+    copies.set(i, placeAt(x, y, z, 0, yaw, 0, size));
+    const n = Math.abs(Math.floor(x * 37 + z * 91));
+    if (tints) copies.color(i, lin(tints[n % tints.length]!).scale(0.85 + ((n * 37) % 30) / 100));
+  };
+  for (const [kind, list] of [['bush', arena.bushes], ['trashcan', arena.trashcans]] as const) {
+    const piece = costumes.get(kind)!.pieces[0]!;
+    for (const group of byChunk(list, (o) => [o.x, o.z])) {
+      const copies = copiesOf(piece, group.length);
+      group.forEach((o, i) => {
+        // They come in slightly different sizes, on either side of a disguise's.
+        const size = kind === 'bush' ? 0.88 + ((Math.abs(Math.floor(o.x * 53 + o.z * 29)) * 7) % 26) / 100 : 1;
+        stand(copies, i, propFor(arena, 0, kind, { ...o, y: height(o.x, o.z) }), size, piece.tints);
+      });
+      copies.done(group.length, true);
+      addPart(copies.mesh);
+    }
+  }
+
+  /** Never more people than this in a game. */
+  const MOST_PROPS = 16;
+  /** Copies of everything someone could turn into on this map, ready and waiting, so the first to hide doesn't make it stutter. */
+  const propCopies = new Map(DISGUISES_ON[arena.kind].flatMap((kind) => {
+    const costume = costumes.get(kind);
+    if (!costume) return [];
+    const all = costume.pieces.map((piece) => copiesOf(piece, MOST_PROPS));
+    for (const copies of all) copies.done(0);
+    return [[kind, all] as const];
+  }));
+  let props: readonly Prop[] = [];
+  let propsDrawn = '';
+  /** Draws the props near enough to be out of the fog, which is as far as the real ones are drawn. It only does any work when that changes. */
+  function drawProps(x: number, z: number) {
+    const near = props.filter((p) => Math.hypot(p.x - x, p.z - z) < fogFar + 8);
+    const key = near.map((p) => p.id).join();
+    if (key === propsDrawn) return;
+    propsDrawn = key;
+    for (const [kind, all] of propCopies) {
+      const { pieces, size } = costumes.get(kind)!;
+      const these = near.filter((p) => p.kind === kind).slice(0, MOST_PROPS);
+      all.forEach((copies, k) => {
+        these.forEach((p, i) => stand(copies, i, p, size, pieces[k]!.tints));
+        copies.done(these.length);
+      });
+    }
+  }
 
   // --- Grass tufts on the lawns, close up only ---
   if (fancy) {
@@ -1005,6 +1115,16 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     const from = typeof day === 'number' ? lin(day) : day;
     return Color3.Lerp(Color3.Lerp(from, lin(sunsetColor), sunsetShare), lin(nightColor), dark);
   };
+  /** How far the fog reaches now, which is further from up high. */
+  let fogNear = mood.fogNear;
+  let fogFar = mood.fogFar;
+  function rise(high: number) {
+    fogFar = mood.fogFar + Math.max(0, FOG_HIGH - mood.fogFar) * high;
+    fogNear = mood.fogNear + (Math.max(mood.fogNear, fogFar * 0.55) - mood.fogNear) * high;
+    const s = scene();
+    s.fogStart = fogNear;
+    s.fogEnd = fogFar;
+  }
   function night(dark: number, sunset: number) {
     if (!dusk && dark <= 0 && sunset <= 0) return;
     const s = scene();
@@ -1033,8 +1153,8 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       look.emissiveColor = Color3.Lerp(lin(0x8d98a6).scale(1 - 0.93 * dark), lin(NIGHT.sunsetHorizon), sunset * 0.3);
     }
     s.fogColor = mixed(mood.horizon, NIGHT.sunsetFog, sunset * 0.7, NIGHT.fog, dark);
-    s.fogStart = mood.fogNear + (NIGHT.fogNear - mood.fogNear) * dark;
-    s.fogEnd = mood.fogFar + (NIGHT.fogFar - mood.fogFar) * dark;
+    s.fogStart = fogNear + (NIGHT.fogNear - fogNear) * dark;
+    s.fogEnd = fogFar + (NIGHT.fogFar - fogFar) * dark;
     s.environmentIntensity = 0.75 * (1 - (1 - NIGHT.shine) * dark);
   }
 
@@ -1043,6 +1163,7 @@ export function createWorld(arena: Arena, fancy: boolean): World {
     mood,
     sun,
     night,
+    rise,
     environment: probe.cubeTexture,
     dropMirror() {
       if (!seaMirror || !seaLook) return false;
@@ -1051,9 +1172,13 @@ export function createWorld(arena: Arena, fancy: boolean): World {
       seaMirror = null;
       return true;
     },
+    setProps(next) {
+      props = next;
+    },
     follow(x, z) {
+      drawProps(x, z);
       // Chunks lost in the fog aren't drawn at all.
-      for (const p of parts) p.mesh.setEnabled(Math.hypot(p.x - x, p.z - z) - p.r < p.range);
+      for (const p of parts) p.mesh.setEnabled(Math.hypot(p.x - x, p.z - z) - p.r < p.range + (p.solid ? fogFar - mood.fogFar : 0));
     },
     update(time) {
       clock.value = time;

@@ -1,15 +1,20 @@
 import type { GameAudio } from '@lobster/game-sdk';
 import { createSynth } from '@lobster/game-sdk/synth';
-import { COO_GAP, COO_JITTER, cooAt, GROWL_JITTER, growlAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
+import { COO_GAP, COO_JITTER, cooAt, ENGINE_PITCH, GROWL_JITTER, growlAt, humAt, SNARL_GAP, SNARL_REACH } from './cues.ts';
 import type { Cue } from './cues.ts';
 import { DISCO_BPM } from './disco.ts';
 import { CANNON_FLIGHT } from './pirates.ts';
+import type { ReloadSound } from './reload.ts';
+import { RIDE_COOS, whumpsBy } from './ride.ts';
 import type { WeaponId } from './shared.ts';
+import type { VehicleKind } from './vehicles.ts';
 
 export interface Sounds {
   play(cue: Cue): void;
-  /** Your own shot, played the moment you fire. */
+  /** Your own shot (or the whoosh of your mallet), played the moment you fire. */
   fire(weapon: WeaponId): void;
+  /** One step of a reload (see RELOAD_SOUNDS in reload.ts), at this share of full volume: 1 for yours. */
+  reload(step: ReloadSound, level: number): void;
   /** How loud the flamethrower roar is, from 0 (silent) to 1 (yours). Call it every frame. */
   flame(level: number): void;
   /**
@@ -27,10 +32,33 @@ export interface Sounds {
    * every frame: it keeps a beat going while it's above 0.
    */
   music(level: number): void;
+  /**
+   * How far the nearest unopened loot box is from you, or null when there isn't one or you're out,
+   * and how far along you are opening it (0 to 1). Call it every frame: it hums softly, and the
+   * hum climbs as you open one.
+   */
+  hum(distance: number | null, opening: number): void;
+  /**
+   * The ride in on the giant pigeon: how far it is from you and how many seconds it has been flying
+   * (see ride.ts), or null when it's gone. Call it every frame: its wings whump, and it coos.
+   */
+  ride(distance: number | null, since: number): void;
+  /** How strong the wind in your ears is, from 0 to 1: on the pigeon, and falling from up high. Call it every frame. */
+  wind(level: number): void;
+  /**
+   * The loudest engine you can hear (see engineAt in cues.ts), or null for none, and how hard its
+   * tires are squealing, 0 to 1. Call it every frame.
+   */
+  engine(engine: { kind: VehicleKind; pitch: number; volume: number; skid: number } | null): void;
+  /** A vehicle's horn, at this share of full volume. */
+  honk(kind: VehicleKind, level: number): void;
   /** A beep for a vote or a weapon swap. */
   click(): void;
   destroy(): void;
 }
+
+/** The giant pigeon everyone rides in on is heard this far away, quieter the further it gets. */
+const RIDE_EARSHOT = 110;
 
 export function createSounds(audio: GameAudio): Sounds {
   const { context, output } = audio;
@@ -45,6 +73,46 @@ export function createSounds(audio: GameAudio): Sounds {
   const roarVolume = new GainNode(context, { gain: 0 });
   roar.connect(roarFilter).connect(roarVolume).connect(output);
   roar.start();
+
+  // And the wind up high, which rises and falls a little as it blows.
+  const windNoise = new AudioBufferSourceNode(context, { buffer: hiss, loop: true, playbackRate: 0.6 });
+  const windFilter = new BiquadFilterNode(context, { type: 'bandpass', frequency: 420, Q: 0.7 });
+  const windVolume = new GainNode(context, { gain: 0 });
+  windNoise.connect(windFilter).connect(windVolume).connect(output);
+  windNoise.start();
+
+  // Loot boxes hum the same way: two soft notes, a fifth apart, that swell and sink.
+  const HUM = [146.8, 220] as const;
+  const humVolume = new GainNode(context, { gain: 0 });
+  const humSwell = new GainNode(context, { gain: 1 });
+  const swell = new OscillatorNode(context, { type: 'sine', frequency: 0.9 });
+  const swellDepth = new GainNode(context, { gain: 0.35 });
+  swell.connect(swellDepth).connect(humSwell.gain);
+  const humNotes = HUM.map((frequency) => new OscillatorNode(context, { type: 'triangle', frequency }));
+  for (const n of humNotes) n.connect(humSwell);
+  humSwell.connect(humVolume).connect(output);
+  for (const n of [swell, ...humNotes]) n.start();
+
+  // And so does an engine: a buzzy note chugging away, with a squeal of tires over it.
+  const motor = new OscillatorNode(context, { type: 'sawtooth', frequency: 60 });
+  const motorSub = new OscillatorNode(context, { type: 'triangle', frequency: 30 });
+  const chug = new OscillatorNode(context, { type: 'sine', frequency: 9 });
+  const chugDepth = new GainNode(context, { gain: 0.35 });
+  const motorTone = new BiquadFilterNode(context, { type: 'lowpass', frequency: 500, Q: 1.5 });
+  const motorBeat = new GainNode(context, { gain: 0.65 });
+  const motorVolume = new GainNode(context, { gain: 0 });
+  chug.connect(chugDepth).connect(motorBeat.gain);
+  motor.connect(motorTone);
+  motorSub.connect(motorTone);
+  motorTone.connect(motorBeat).connect(motorVolume).connect(output);
+  const squealNoise = new AudioBufferSourceNode(context, { buffer: hiss, loop: true });
+  const squealTone = new BiquadFilterNode(context, { type: 'bandpass', frequency: 1500, Q: 9 });
+  const squealVolume = new GainNode(context, { gain: 0 });
+  squealNoise.connect(squealTone).connect(squealVolume).connect(output);
+  for (const n of [motor, motorSub, chug, squealNoise]) n.start();
+  let motorKind: VehicleKind | null = null;
+  /** When the next squeak, gurgle or rattle is due, from the ones without an engine. */
+  let rollAt = 0;
 
   // The disco storm's dance music has its own volume knob, so it can swell and fade smoothly.
   const musicVolume = new GainNode(context, { gain: 0 });
@@ -93,6 +161,14 @@ export function createSounds(audio: GameAudio): Sounds {
   let musicStep = -1;
   let musicAt = 0;
 
+  /** A bubble swelling and letting go, at this share of full volume and pitch. */
+  function bloop(level: number, pitch: number) {
+    const from = (190 + Math.random() * 30) * pitch;
+    tone({ from, to: from * 1.5, lasts: 0.12, volume: 0.42 * level });
+    tone({ from: from * 1.4, to: from * 3.4, at: 0.1, lasts: 0.11, volume: 0.36 * level });
+    noise(700, 1500, 0.14, 0.09 * level);
+  }
+
   /** A wobbly, spooky whistle, like an old film's flying saucer. */
   function spooky(from: number, to: number, lasts: number, volume: number) {
     const start = context.currentTime;
@@ -136,6 +212,11 @@ export function createSounds(audio: GameAudio): Sounds {
       node.start(start);
       node.stop(start + lasts);
     }
+  }
+
+  /** Something big and light swung through the air. */
+  function whoosh(volume: number) {
+    noise(350, 1500, 0.22, volume);
   }
 
   /** A deep, rumbly growl: a low buzz, muffled, with a rattle in its throat. */
@@ -296,6 +377,8 @@ export function createSounds(audio: GameAudio): Sounds {
 
   let shrugUntil = 0;
   let lastCoo = -1;
+  /** How far into the ride we were last frame, or -1. */
+  let rideWas = -1;
   let cooAfter = 1;
   const sounds: Record<Cue, () => void> = {
     /** The disco storm starts: a funky rising sweep and a bright chord, heard by everyone. */
@@ -348,6 +431,23 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ from: 240, to: 60, lasts: 0.26, volume: 0.3 });
       tone({ wave: 'sine', from: 160, to: 320, lasts: 0.18, volume: 0.12 });
     },
+    /** You're knocked down, with teams: a woozy slide down, and little birds tweeting round your head. */
+    dizzy() {
+      tone({ wave: 'triangle', from: 520, to: 130, lasts: 0.7, volume: 0.3 });
+      tone({ from: 90, to: 45, at: 0.55, lasts: 0.25, volume: 0.45 });
+      for (const [i, n] of [2093, 2489, 2217, 2637].entries()) tone({ wave: 'sine', from: n, to: n * 1.18, at: 0.8 + i * 0.17, lasts: 0.1, volume: 0.09 });
+    },
+    /** A teammate's down: two quick honks and a falling "uh-oh". */
+    mateDown() {
+      tune([392, 392], 0.13, 0.2, 'square');
+      tone({ wave: 'triangle', from: 587, at: 0.32, lasts: 0.16, volume: 0.26 });
+      tone({ wave: 'triangle', from: 415, to: 370, at: 0.5, lasts: 0.32, volume: 0.26 });
+    },
+    /** Someone's back on their feet: a springy pop, and a bright little climb. */
+    helpedUp() {
+      tone({ wave: 'sine', from: 180, to: 720, lasts: 0.16, volume: 0.28 });
+      for (const [i, n] of [523, 698, 880, 1175].entries()) tone({ wave: 'triangle', from: n, at: 0.12 + i * 0.08, lasts: 0.22, volume: 0.13 });
+    },
     /** Your ghost can slime again: a soft, bright ding. */
     slimeReady: () => tone({ wave: 'sine', from: 1320, lasts: 0.25, volume: 0.12 }),
     go() {
@@ -355,6 +455,13 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ wave: 'square', from: 784, at: 0.12, lasts: 0.4, volume: 0.14 });
     },
     drop: () => noise(300, 1500, 1.2, 0.25),
+    /** Off the giant pigeon: a slide-whistle "wheee" down, and the whump of the parachute opening. */
+    leap() {
+      tone({ wave: 'sine', from: 1250, to: 420, lasts: 0.5, volume: 0.16 });
+      noise(500, 1600, 0.3, 0.25);
+      tone({ from: 110, to: 60, at: 0.32, lasts: 0.22, volume: 0.4 });
+      noise(1400, 300, 0.25, 0.2);
+    },
     land: () => tone({ from: 150, to: 60, lasts: 0.2, volume: 0.45 }),
     /** A quick soft footfall, played with every stride while you sprint. */
     footstep: () => noise(700, 150, 0.06, 0.1),
@@ -364,6 +471,34 @@ export function createSounds(audio: GameAudio): Sounds {
     slide() {
       noise(500, 160, 0.55, 0.22);
       noise(2600, 900, 0.3, 0.07);
+    },
+    /** The mallet lands: a hollow thunk, and a squeak like a dog toy being squashed and let go. */
+    bonk() {
+      tone({ from: 190, to: 70, lasts: 0.14, volume: 0.5 });
+      noise(900, 300, 0.05, 0.25);
+      tone({ wave: 'triangle', from: 760, to: 1650, at: 0.02, lasts: 0.1, volume: 0.24 });
+      tone({ wave: 'triangle', from: 1500, to: 620, at: 0.11, lasts: 0.17, volume: 0.2 });
+    },
+    whoosh: () => whoosh(0.12),
+    /** A loot box bursts open: the lid pops off with a cork's "pock", a rattle of bits, and a happy run up. */
+    unbox() {
+      tone({ from: 180, to: 720, lasts: 0.09, volume: 0.45 });
+      noise(1800, 500, 0.16, 0.35);
+      for (const [i, from] of [520, 700, 610].entries()) tone({ wave: 'square', from, to: from * 0.7, at: 0.08 + i * 0.05, lasts: 0.04, volume: 0.07 });
+      for (const [i, from] of [587, 740, 880, 1175].entries()) tone({ wave: 'triangle', from, at: 0.1 + i * 0.07, lasts: 0.28, volume: 0.14 });
+    },
+    /** An ammo box, or a second gun's ammo: a jingly handful of shells. */
+    ammo() {
+      for (const [i, from] of [1900, 2500, 2150, 2900].entries()) tone({ wave: 'triangle', from, to: from * 0.9, at: i * 0.055, lasts: 0.09, volume: 0.13 });
+      noise(3200, 1400, 0.22, 0.1);
+      tone({ from: 330, to: 495, at: 0.05, lasts: 0.14, volume: 0.16 });
+    },
+    /** A gun has nothing left at all: a dry click, and a droopy "aw". */
+    dry() {
+      noise(3000, 1500, 0.03, 0.35);
+      tone({ wave: 'square', from: 900, to: 500, lasts: 0.03, volume: 0.12 });
+      tone({ wave: 'triangle', from: 392, to: 370, at: 0.1, lasts: 0.14, volume: 0.17 });
+      tone({ wave: 'triangle', from: 330, to: 262, at: 0.25, lasts: 0.26, volume: 0.17 });
     },
     hit: () => tone({ wave: 'square', from: 1400, lasts: 0.05, volume: 0.09 }),
     hurt() {
@@ -671,6 +806,76 @@ export function createSounds(audio: GameAudio): Sounds {
       tone({ wave: 'sawtooth', from: 600, to: 380, at: 0.1, lasts: 0.15, volume: 0.08 });
       noise(1500, 600, 0.2, 0.1);
     },
+    /** Into the driver's seat: a door, and an engine coughing into life. */
+    getIn() {
+      noise(700, 250, 0.08, 0.35);
+      tone({ from: 160, to: 80, lasts: 0.09, volume: 0.35 });
+      for (let i = 0; i < 3; i++) tone({ wave: 'sawtooth', from: 55 + i * 12, to: 75 + i * 14, at: 0.12 + i * 0.09, lasts: 0.08, volume: 0.14 });
+    },
+    getOut() {
+      noise(500, 900, 0.07, 0.2);
+      tone({ from: 110, to: 170, lasts: 0.07, volume: 0.2 });
+      noise(700, 220, 0.09, 0.35);
+    },
+    /** Someone launched off the front of a vehicle: a big silly boing, with a slide whistle up after them. */
+    rammed() {
+      tone({ from: 130, to: 60, lasts: 0.1, volume: 0.5 });
+      boing(0.42);
+      tone({ from: 420, to: 1500, at: 0.08, lasts: 0.42, volume: 0.12 });
+    },
+    /** A hard crash: a crunch, and a hubcap rolling away. */
+    crash() {
+      noise(1700, 260, 0.2, 0.6);
+      tone({ from: 120, to: 45, lasts: 0.18, volume: 0.5 });
+      for (let i = 0; i < 5; i++) tone({ wave: 'triangle', from: 880 - i * 25, to: 840 - i * 25, at: 0.2 + i * 0.075 * (1 - i * 0.08), lasts: 0.05, volume: 0.09 });
+    },
+    /** One breaks down: it splutters, sags, and lets go a long puff of smoke. */
+    breakdown() {
+      for (let i = 0; i < 4; i++) {
+        noise(500 - i * 70, 160, 0.08, 0.5);
+        tone({ wave: 'sawtooth', from: 120 - i * 18, to: 60 - i * 8, at: i * 0.12, lasts: 0.08, volume: 0.22 });
+      }
+      tone({ wave: 'triangle', from: 520, to: 90, at: 0.45, lasts: 0.6, volume: 0.24 });
+      breath(0.4, 0.9, 1600, 300, 0.5);
+    },
+    /** Someone near you fires a bubble gun: the same bloop as yours, further off. */
+    farBloop: () => bloop(0.4, 0.9),
+    /** A bubble closes round you, or someone near: a deep, wobbly bwoooop that rises with them. */
+    caught() {
+      bloop(0.8, 0.6);
+      for (let i = 0; i < 5; i++) {
+        tone({ wave: 'sine', from: 260 + i * 60, to: 330 + i * 75, at: 0.16 + i * 0.09, lasts: 0.1, volume: 0.17 - i * 0.02 });
+      }
+    },
+    /** The bubble round someone pops: a big, loud, wet pop, and droplets pattering after it. */
+    burst() {
+      noise(6000, 1500, 0.05, 0.75);
+      tone({ from: 950, to: 130, lasts: 0.1, volume: 0.6 });
+      tone({ wave: 'triangle', from: 420, to: 90, at: 0.02, lasts: 0.16, volume: 0.35 });
+      for (let i = 0; i < 6; i++) tone({ from: 1500 + Math.random() * 1400, to: 900, at: 0.09 + i * 0.045, lasts: 0.03, volume: 0.06 });
+    },
+    /** A little bubble pops on a wall near you, having caught nobody. */
+    fizzle() {
+      noise(5200, 2600, 0.03, 0.2);
+      tone({ from: 1250, to: 420, lasts: 0.05, volume: 0.2 });
+    },
+    /** Picking up a disguise: a swish of cloth and a sneaky little tiptoe of notes. */
+    costume() {
+      noise(2400, 900, 0.18, 0.16);
+      for (const [i, from] of [330, 392, 370, 494].entries()) tone({ wave: 'triangle', from, to: from * 0.97, at: 0.05 + i * 0.1, lasts: 0.07, volume: 0.17 });
+    },
+    /** Turning into something, you or anyone right by: a soft puff, and a quick slide down as they shrink into it. */
+    disguise() {
+      noise(1500, 350, 0.22, 0.32);
+      tone({ from: 760, to: 210, at: 0.02, lasts: 0.16, volume: 0.2 });
+      tone({ wave: 'triangle', from: 165, to: 150, at: 0.18, lasts: 0.09, volume: 0.22 });
+    },
+    /** And back again: the same puff, with the slide going up and a "ta!" on top. */
+    undisguise() {
+      noise(500, 2000, 0.2, 0.32);
+      tone({ from: 230, to: 820, at: 0.02, lasts: 0.14, volume: 0.2 });
+      tone({ wave: 'triangle', from: 880, at: 0.16, lasts: 0.12, volume: 0.14 });
+    },
     splat() {
       tone({ from: 300, to: 900, lasts: 0.12, volume: 0.3 });
       tone({ wave: 'triangle', from: 900, to: 220, at: 0.1, lasts: 0.22, volume: 0.22 });
@@ -679,6 +884,7 @@ export function createSounds(audio: GameAudio): Sounds {
   };
 
   const shots: Record<WeaponId, () => void> = {
+    mallet: () => whoosh(0.3),
     smg() {
       noise(2600, 700, 0.07, 0.35);
       tone({ wave: 'square', from: 180, to: 90, lasts: 0.05, volume: 0.12 });
@@ -695,10 +901,157 @@ export function createSounds(audio: GameAudio): Sounds {
       noise(500, 2500, 0.5, 0.5);
       tone({ from: 90, to: 160, lasts: 0.4, volume: 0.3 });
     },
+    /** The bubble gun: a round, rising bloop as the bubble swells and lets go. */
+    bubble: () => bloop(1, 1),
     flame() {},
   };
 
+  /** How each engine sounds: its note, how much it chugs, and how loud it is under any noises below. The golf cart is electric: a smooth whine, with hardly any chug in it. */
+  const motors: Record<VehicleKind, { wave: OscillatorType; chug: number; loud: number }> = {
+    kart: { wave: 'sawtooth', chug: 0.35, loud: 1 }, cart: { wave: 'triangle', chug: 0.08, loud: 1 }, car: { wave: 'sawtooth', chug: 0.35, loud: 1 },
+    trike: { wave: 'triangle', chug: 0.35, loud: 0.3 }, tub: { wave: 'triangle', chug: 0.3, loud: 0.8 }, basket: { wave: 'sawtooth', chug: 0.35, loud: 0.35 },
+  };
+  /** What the ones without an engine do as they roll, each this often in seconds, creeping along and flat out: the tricycle squeaks, the bathtub gurgles and the shopping cart rattles. */
+  let squeaked = false;
+  const rolls: Partial<Record<VehicleKind, { every: readonly [number, number]; play: (volume: number) => void }>> = {
+    trike: {
+      every: [0.55, 0.19],
+      play(volume) {
+        // Eek, and then ook.
+        squeaked = !squeaked;
+        const from = squeaked ? 1750 : 1250;
+        tone({ from, to: from * (squeaked ? 1.35 : 0.8), lasts: 0.09, volume: volume * 1.1 });
+        tone({ wave: 'triangle', from: from * 1.5, to: from * 1.9, lasts: 0.06, volume: volume * 0.3 });
+      },
+    },
+    tub: {
+      every: [0.5, 0.16],
+      play(volume) {
+        const from = 150 + Math.random() * 170;
+        tone({ from, to: from * 2.3, lasts: 0.08, volume: volume * 1.7 });
+        if (Math.random() < 0.3) noise(700, 1500, 0.16, volume * 0.8);
+      },
+    },
+    basket: {
+      every: [0.2, 0.055],
+      play(volume) {
+        const from = 1500 + Math.random() * 1500;
+        noise(from * 1.6, from, 0.03, volume * 1.5);
+        tone({ wave: 'square', from: from * 0.8, to: from * 0.7, lasts: 0.03, volume: volume * 0.35 });
+      },
+    },
+  };
+
+  /** Each vehicle's horn: the go-kart goes meep-meep, the golf cart boops, the car goes ba-doo, the tricycle rings its bell, the bathtub quacks and the shopping cart beeps like a checkout. */
+  const horns: Record<VehicleKind, (level: number) => void> = {
+    kart(level) {
+      for (const at of [0, 0.13]) tone({ wave: 'square', from: 940, to: 960, at, lasts: 0.09, volume: 0.13 * level });
+    },
+    cart(level) {
+      tone({ wave: 'triangle', from: 520, to: 500, lasts: 0.2, volume: 0.34 * level });
+      tone({ wave: 'square', from: 260, to: 250, lasts: 0.2, volume: 0.05 * level });
+    },
+    car(level) {
+      for (const [from, at, lasts] of [[392, 0, 0.1], [311, 0.11, 0.26]] as const) {
+        tone({ wave: 'sawtooth', from, at, lasts, volume: 0.13 * level });
+        tone({ wave: 'square', from: from * 1.26, at, lasts, volume: 0.08 * level });
+      }
+    },
+    trike(level) {
+      for (const at of [0, 0.12, 0.3, 0.42]) {
+        tone({ wave: 'triangle', from: 2350, at, lasts: 0.16, volume: 0.2 * level });
+        tone({ from: 3520, at, lasts: 0.1, volume: 0.09 * level });
+      }
+    },
+    tub(level) {
+      for (const at of [0, 0.19]) {
+        tone({ wave: 'sawtooth', from: 620, to: 390, at, lasts: 0.13, volume: 0.17 * level });
+        tone({ wave: 'square', from: 930, to: 560, at, lasts: 0.1, volume: 0.06 * level });
+      }
+    },
+    basket(level) {
+      for (const at of [0, 0.16, 0.32]) tone({ wave: 'square', from: at < 0.3 ? 1320 : 1760, at, lasts: at < 0.3 ? 0.08 : 0.2, volume: 0.1 * level });
+    },
+  };
+
+  /** A hard little knock of metal or plastic. */
+  function clack(from: number, level: number, volume: number) {
+    noise(from * 2.2, from, 0.035, volume * level);
+    tone({ wave: 'square', from, to: from * 0.55, lasts: 0.04, volume: volume * 0.35 * level });
+  }
+  /** Every step of every gun's reload. Each gun's own mix of these is in RELOAD_SOUNDS. */
+  const steps: Record<ReloadSound, (level: number) => void> = {
+    out(level) {
+      clack(1300, level, 0.3);
+      noise(900, 300, 0.16, 0.12 * level);
+    },
+    in(level) {
+      clack(700, level, 0.5);
+      tone({ from: 210, to: 110, lasts: 0.08, volume: 0.3 * level });
+    },
+    rack(level) {
+      clack(1700, level, 0.35);
+      noise(2600, 1200, 0.09, 0.14 * level);
+    },
+    /** A fat shell popped in: thock, with a hollow little pop. */
+    shell(level) {
+      clack(520, level, 0.32);
+      tone({ from: 300 + Math.random() * 60, to: 620, lasts: 0.07, volume: 0.26 * level });
+    },
+    /** Half a pump, back or forward: it's heard twice. */
+    pump(level) {
+      noise(1500, 500, 0.1, 0.42 * level);
+      tone({ wave: 'square', from: 230, to: 110, lasts: 0.06, volume: 0.17 * level });
+    },
+    open(level) {
+      clack(1000, level, 0.32);
+      noise(1200, 2400, 0.13, 0.16 * level);
+    },
+    round(level) {
+      const from = 1700 + Math.random() * 300;
+      tone({ wave: 'triangle', from, to: from * 1.15, lasts: 0.08, volume: 0.16 * level });
+      clack(900, level, 0.14);
+    },
+    close(level) {
+      noise(2400, 1000, 0.1, 0.16 * level);
+      clack(620, level, 0.5);
+    },
+    /** The next rocket hauled up: a soft grunt of a low note. */
+    heave(level) {
+      tone({ wave: 'triangle', from: 120, to: 190, lasts: 0.24, volume: 0.24 * level });
+      noise(500, 900, 0.25, 0.08 * level);
+    },
+    scrape(level) {
+      noise(600, 1700, 0.42, 0.16 * level);
+      tone({ from: 150, to: 330, lasts: 0.42, volume: 0.1 * level });
+    },
+    /** The empty soap bottle pops off like a cork. */
+    cork(level) {
+      tone({ from: 260, to: 780, lasts: 0.07, volume: 0.4 * level });
+      noise(2200, 900, 0.04, 0.2 * level);
+    },
+    plug(level) {
+      clack(480, level, 0.35);
+      tone({ from: 240, to: 130, lasts: 0.09, volume: 0.28 * level });
+    },
+    /** Soap glugging down out of the full one. */
+    glug(level) {
+      const from = 170 + Math.random() * 50;
+      tone({ from, to: from * 2.1, lasts: 0.09, volume: 0.36 * level });
+      tone({ from: from * 1.6, to: from * 0.9, at: 0.09, lasts: 0.05, volume: 0.16 * level });
+    },
+    /** A good slap on its nose, and the tube rings like a pan. */
+    thump(level) {
+      tone({ from: 150, to: 60, lasts: 0.16, volume: 0.5 * level });
+      noise(800, 250, 0.06, 0.3 * level);
+      tone({ wave: 'triangle', from: 640, to: 610, at: 0.02, lasts: 0.35, volume: 0.13 * level });
+    },
+  };
+
   return {
+    reload(step, level) {
+      if (isReady() && level > 0) steps[step](level);
+    },
     play(cue) {
       if (isReady()) sounds[cue]();
     },
@@ -750,6 +1103,26 @@ export function createSounds(audio: GameAudio): Sounds {
       lastCoo = now;
       cooAfter = 1 + (Math.random() * 2 - 1) * COO_JITTER;
     },
+    ride(distance, since) {
+      const near = distance === null || !isReady() ? 0 : Math.max(0, 1 - distance / RIDE_EARSHOT);
+      if (near > 0 && rideWas >= 0) {
+        if (whumpsBy(since) > whumpsBy(rideWas)) wings(1, 0.5, 0.4 * near);
+        if (RIDE_COOS.some((at) => rideWas < at && since >= at)) coo(0.4 * near, 0.95 + Math.random() * 0.1);
+      }
+      rideWas = distance === null ? -1 : since;
+    },
+    wind(level) {
+      const now = context.currentTime;
+      windVolume.gain.setTargetAtTime(isReady() ? level * (0.2 + 0.05 * Math.sin(now * 1.7)) : 0, now, 0.25);
+      windFilter.frequency.setTargetAtTime(380 + level * 260 + 90 * Math.sin(now * 0.9), now, 0.3);
+    },
+    hum(distance, opening) {
+      const now = context.currentTime;
+      const volume = distance === null || !isReady() ? 0 : humAt(distance) * (1 + opening);
+      humVolume.gain.setTargetAtTime(volume, now, 0.12);
+      humNotes.forEach((n, i) => n.frequency.setTargetAtTime(HUM[i]! * (1 + opening), now, 0.05));
+      swell.frequency.setTargetAtTime(0.9 + opening * 9, now, 0.05);
+    },
     music(level) {
       const now = context.currentTime;
       musicVolume.gain.setTargetAtTime(isReady() ? level * 0.22 : 0, now, 0.25);
@@ -768,12 +1141,47 @@ export function createSounds(audio: GameAudio): Sounds {
         musicAt += 30 / DISCO_BPM;
       }
     },
+    engine(engine) {
+      const now = context.currentTime;
+      const on = engine && isReady() ? engine : null;
+      motorVolume.gain.setTargetAtTime(on ? on.volume * motors[on.kind].loud : 0, now, 0.08);
+      squealVolume.gain.setTargetAtTime(on ? on.skid * on.volume * 5 : 0, now, 0.05);
+      if (!on) return;
+      if (on.kind !== motorKind) {
+        motorKind = on.kind;
+        motor.type = motors[on.kind].wave;
+        chugDepth.gain.setTargetAtTime(motors[on.kind].chug, now, 0.05);
+      }
+      const roll = rolls[on.kind];
+      const [idle, flat] = ENGINE_PITCH[on.kind];
+      const pace = (on.pitch - idle) / (flat - idle);
+      if (roll && now >= rollAt && pace > 0.05 && on.volume > 0.002) {
+        const [slow, fast] = roll.every;
+        rollAt = now + (slow + (fast - slow) * pace) * (0.85 + Math.random() * 0.3);
+        roll.play(on.volume);
+      }
+      motor.frequency.setTargetAtTime(on.pitch, now, 0.07);
+      motorSub.frequency.setTargetAtTime(on.pitch / 2, now, 0.07);
+      chug.frequency.setTargetAtTime(on.pitch / 7, now, 0.07);
+      motorTone.frequency.setTargetAtTime(250 + on.pitch * 5, now, 0.1);
+      squealTone.frequency.setTargetAtTime(1350 + 250 * Math.sin(now * 23), now, 0.03);
+    },
+    honk(kind, level) {
+      if (isReady() && level > 0.01) horns[kind](level);
+    },
     click: () => {
       if (isReady()) tone({ wave: 'triangle', from: 880, lasts: 0.06, volume: 0.15 });
     },
     destroy() {
       roar.stop();
+      windNoise.stop();
+      windVolume.disconnect();
       roarVolume.disconnect();
+      for (const n of [swell, ...humNotes]) n.stop();
+      humVolume.disconnect();
+      for (const n of [motor, motorSub, chug, squealNoise]) n.stop();
+      motorVolume.disconnect();
+      squealVolume.disconnect();
       musicVolume.disconnect();
     },
   };

@@ -1,4 +1,4 @@
-import { Color3, DynamicTexture, Mesh, PBRMaterial, TransformNode, Vector3 } from '@babylonjs/core';
+import { Color3, DynamicTexture, Mesh, PBRMaterial, ShaderMaterial, TransformNode, Vector3 } from '@babylonjs/core';
 import type { AbstractMesh, Node } from '@babylonjs/core';
 import { DISCO_BPM } from './disco.ts';
 import { bakeEach, caster, Geo, hsl, moving, part, paint, pbr, pivot, scene, shapes, shine, show, srgb, toWorld } from './engine.ts';
@@ -6,6 +6,13 @@ import type { Vec } from './engine.ts';
 import type { Moves } from './dances.ts';
 import { bodyPose, legPose, stepping } from './gait.ts';
 import type { Gait } from './gait.ts';
+import { malletTilt } from './mallet.ts';
+import { LOAD_AT, posed, reachArm, reloadPose } from './reload.ts';
+import type { ReloadPose } from './reload.ts';
+import { seatOf, wingsAt } from './ride.ts';
+import { isDisguise } from './disguise.ts';
+import type { DisguiseKind } from './disguise.ts';
+import { isAmmo } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
 
 export { paint } from './engine.ts';
@@ -18,6 +25,8 @@ const PANTS = [0x3b4a3a, 0x2f3b52, 0x4a3f33, 0x3d3d46];
 const ball = shapes.sphere(1, 16);
 const cube = shapes.box(1);
 const rod = shapes.cylinder(1, 1, 1, 12);
+/** A smoother cylinder, for big round things. */
+const drum = shapes.cylinder(1, 1, 1, 28);
 const capsule = shapes.capsule(1, 1, 12);
 const cone = shapes.cone(1, 1, 14);
 
@@ -32,9 +41,93 @@ export interface GunModel {
   muzzle: Vector3;
   /** Where the other hand holds the front of the gun when aiming, in the gun's own space. */
   fore: Vector3;
+  /** Only the mallet has this: turns it about the grip, from 0 at rest to 1 bonked down (see swingAt in mallet.ts). */
+  swing?: (strike: number) => void;
+  /**
+   * Guns that reload have this. It moves their loose bits for a reload (see reloadPose in reload.ts), or
+   * puts them back with null. `loaded` is whether anything's in it, which shows on the RPG.
+   */
+  load?: (pose: ReloadPose | null, loaded: boolean) => void;
 }
 
 const along: Vec = [Math.PI / 2, 0, 0];
+
+const wand = shapes.torus(0.095, 0.016);
+let film: PBRMaterial | null = null;
+/** The film of soap across the bubble gun's ring: a faint pink sheen you can see through. */
+function soapFilm(): PBRMaterial {
+  if (!film || film.getScene() !== scene()) {
+    film = shine('soap film', 0xffc4ea, { alpha: 0.32, doubleSide: true });
+    film.freeze();
+  }
+  return film;
+}
+
+const SOAP_VERTEX = `
+  precision highp float;
+  attribute vec3 position;
+  attribute vec3 normal;
+  uniform mat4 world;
+  uniform mat4 view;
+  uniform mat4 projection;
+  varying vec3 vNormal;
+  varying vec3 vView;
+  varying vec3 vSpot;
+  void main() {
+    mat4 at = view * world;
+    vec4 seen = at * vec4(position, 1.0);
+    vNormal = mat3(at) * normal;
+    vView = -seen.xyz;
+    vSpot = position;
+    gl_Position = projection * seen;
+  }`;
+const SOAP_FRAGMENT = `
+  precision highp float;
+  uniform float time;
+  uniform float light;
+  varying vec3 vNormal;
+  varying vec3 vView;
+  varying vec3 vSpot;
+  void main() {
+    vec3 n = normalize(vNormal);
+    float facing = dot(n, normalize(vView));
+    float edge = 1.0 - abs(facing);
+    // Bands of color swimming slowly over it, as the soap runs thicker and thinner.
+    float swim = vSpot.y * 2.2 + sin(vSpot.x * 3.0 + time * 0.7) * 0.6 + sin(vSpot.z * 2.6 - time * 0.5) * 0.6 + edge * 1.6 + time * 0.15;
+    vec3 bands = 0.62 + 0.38 * cos(6.2832 * (swim * 0.45 + vec3(0.0, 0.33, 0.67)));
+    float rim = pow(edge, 2.4);
+    // Two glints of the sky, and only on the outside.
+    float glint = smoothstep(0.93, 0.97, dot(n, normalize(vec3(-0.5, 0.6, 0.62)))) + 0.6 * smoothstep(0.975, 0.99, dot(n, normalize(vec3(0.45, -0.5, 0.74))));
+    if (facing < 0.0) glint = 0.0;
+    float alpha = facing > 0.0 ? 0.07 + 0.6 * rim : 0.09 + 0.1 * rim;
+    vec3 color = mix(bands * (0.8 + 0.6 * rim), vec3(1.6), min(1.0, 0.15 * rim + glint));
+    gl_FragColor = vec4(color * light, min(1.0, alpha + glint * 0.6));
+  }`;
+
+const bubbleShape = shapes.sphere(1, 32);
+let soap: ShaderMaterial | null = null;
+/**
+ * A bubble, 1 unit from its middle to its edge: nearly clear in the middle and brighter toward the
+ * edge, with slow bands of pink, gold, green and blue swimming over it, and two bright glints. Seen
+ * from inside, only the bands show. They all share one material, so `swirlSoap` moves them all.
+ */
+export function createBubble(): Mesh {
+  if (!soap || soap.getScene() !== scene()) {
+    soap = new ShaderMaterial('soap', scene(), { vertexSource: SOAP_VERTEX, fragmentSource: SOAP_FRAGMENT }, {
+      attributes: ['position', 'normal'], uniforms: ['world', 'view', 'projection', 'time', 'light'], needAlphaBlending: true,
+    });
+    soap.backFaceCulling = false;
+    soap.disableDepthWrite = true;
+    soap.setFloat('time', 0);
+    soap.setFloat('light', 1);
+  }
+  return caster(bubbleShape.mesh('bubble', soap), false);
+}
+/** Swims the colors on every bubble, and dims them in the dark (0 to 1). Call it every frame, with the time in seconds. */
+export function swirlSoap(time: number, dark: number): void {
+  soap?.setFloat('time', time % 1000);
+  soap?.setFloat('light', 1 - 0.55 * dark);
+}
 
 /** A weapon held at its grip, pointing along +z. Real-ish metal with bright toy-colored bits. */
 export function createGun(id: WeaponId): GunModel {
@@ -45,15 +138,46 @@ export function createGun(id: WeaponId): GunModel {
   const orange = paint(0xff8a1f, 0.45);
   let muzzle: Vec = [0, 0.06, 0.6];
   let fore: Vec = [0, -0.05, 0.3];
-  if (id === 'smg') {
+  let swing: GunModel['swing'];
+  let load: GunModel['load'];
+  if (id === 'mallet') {
+    // A giant squeaky mallet: a wooden handle, and a fat pink rubber head with yellow squeaker ribs
+    // round its middle and a cream pad on each end.
+    const rubber = paint(0xff5fa2, 0.35);
+    const rib = paint(0xffd23f, 0.4);
+    const pad = paint(0xfff3dc, 0.55);
+    const turn = pivot(group, 0, 0, 0);
+    part(turn, rod, paint(0xc98a4b, 0.6), [0, 0.28, 0], [0.026, 0.8, 0.026]);
+    part(turn, rod, grip, [0, 0, 0], [0.033, 0.22, 0.033]);
+    part(turn, ball, rib, [0, -0.13, 0], [0.042, 0.042, 0.042]);
+    part(turn, drum, rubber, [0, 0.74, 0], [0.18, 0.46, 0.18], along);
+    for (const z of [-0.08, 0, 0.08]) part(turn, drum, rib, [0, 0.74, z], [0.2, 0.035, 0.2], along);
+    for (const side of [-1, 1]) part(turn, drum, pad, [0, 0.74, side * 0.24], [0.2, 0.06, 0.2], along);
+    swing = (strike) => {
+      const { tip, lean } = malletTilt(strike);
+      turn.rotation.set(tip, 0, lean);
+    };
+    muzzle = [-0.22, 0.68, 0.5];
+    fore = [0, 0.14, 0.04];
+  } else if (id === 'smg') {
     part(group, cube, dark, [0, 0.06, 0.1], [0.085, 0.12, 0.42]);
-    part(group, cube, steel, [0, 0.13, 0.1], [0.05, 0.025, 0.38]);
+    // The bolt on top slides back, and the magazine comes out.
+    const bolt = pivot(group, 0, 0, 0);
+    part(bolt, cube, steel, [0, 0.13, 0.1], [0.05, 0.025, 0.38]);
+    part(bolt, cube, orange, [0.04, 0.13, 0.16], [0.05, 0.022, 0.025]);
+    const mag = pivot(group, 0, 0, 0);
     for (let i = 0; i < 6; i++) part(group, cube, dark, [0, 0.145, -0.06 + i * 0.065], [0.055, 0.012, 0.03]);
     part(group, rod, dark, [0, 0.075, 0.38], [0.04, 0.18, 0.04], along);
     part(group, rod, steel, [0, 0.075, 0.5], [0.022, 0.12, 0.022], along);
     part(group, rod, orange, [0, 0.075, 0.565], [0.026, 0.02, 0.026], along);
     part(group, cube, grip, [0, -0.06, 0.0], [0.06, 0.17, 0.075], [0.28, 0, 0]);
-    part(group, cube, dark, [0, -0.1, 0.17], [0.045, 0.2, 0.07], [-0.18, 0, 0]);
+    part(mag, cube, dark, [0, -0.1, 0.17], [0.045, 0.2, 0.07], [-0.18, 0, 0]);
+    part(mag, cube, orange, [0, -0.2, 0.188], [0.05, 0.02, 0.078], [-0.18, 0, 0]);
+    load = (pose) => {
+      bolt.position.z = -0.1 * (pose?.slide ?? 0);
+      show(mag, !pose || !!pose.load);
+      mag.position.set(...(pose?.load ?? [0, 0, 0]));
+    };
     part(group, cube, orange, [0, -0.06, 0.32], [0.05, 0.12, 0.05], [0.15, 0, 0]);
     part(group, cube, steel, [0, 0.17, 0.27], [0.012, 0.05, 0.02]);
     part(group, cube, steel, [0, 0.165, -0.05], [0.04, 0.04, 0.02]);
@@ -65,12 +189,23 @@ export function createGun(id: WeaponId): GunModel {
     const wood = paint(0x9a5d33, 0.55);
     part(group, rod, steel, [0, 0.09, 0.4], [0.034, 0.72, 0.034], along);
     part(group, rod, dark, [0, 0.03, 0.34], [0.03, 0.56, 0.03], along);
-    part(group, cube, wood, [0, 0.03, 0.32], [0.085, 0.085, 0.22]);
-    for (let i = 0; i < 5; i++) part(group, cube, paint(0x6e3f20, 0.6), [0, 0.03, 0.23 + i * 0.045], [0.09, 0.09, 0.012]);
+    // The pump slides back, and fat red shells go in underneath.
+    const pump = pivot(group, 0, 0, 0);
+    part(pump, cube, wood, [0, 0.03, 0.32], [0.085, 0.085, 0.22]);
+    for (let i = 0; i < 5; i++) part(pump, cube, paint(0x6e3f20, 0.6), [0, 0.03, 0.23 + i * 0.045], [0.09, 0.09, 0.012]);
     part(group, cube, dark, [0, 0.05, 0.03], [0.09, 0.13, 0.22]);
     part(group, ball, orange, [0, 0.13, 0.75], [0.012, 0.012, 0.012]);
     part(group, cube, grip, [0, -0.05, -0.04], [0.05, 0.1, 0.05], [0.4, 0, 0]);
     part(group, cube, wood, [0, -0.02, -0.24], [0.075, 0.14, 0.34], [0.14, 0, 0]);
+    const shell = pivot(group, ...LOAD_AT.shotgun);
+    part(shell, rod, paint(0xe0453a, 0.45), [0, 0, 0.02], [0.03, 0.09, 0.03], along);
+    part(shell, rod, paint(0xffc53d, 0.25, 0.7), [0, 0, -0.035], [0.032, 0.03, 0.032], along);
+    load = (pose) => {
+      pump.position.z = -0.12 * (pose?.slide ?? 0);
+      const at = pose?.load;
+      show(shell, !!at);
+      if (at) shell.position.set(LOAD_AT.shotgun[0] + at[0], LOAD_AT.shotgun[1] + at[1], LOAD_AT.shotgun[2] + at[2]);
+    };
     part(group, cube, grip, [0, -0.05, -0.42], [0.078, 0.17, 0.03], [0.14, 0, 0]);
     muzzle = [0, 0.09, 0.76];
     fore = [0, -0.03, 0.32];
@@ -84,8 +219,20 @@ export function createGun(id: WeaponId): GunModel {
     part(group, rod, dark, [0, 0.17, -0.06], [0.045, 0.05, 0.045], along);
     part(group, rod, paint(0x6fd3ff, 0.05, 0.3, 0.6), [0, 0.17, 0.3], [0.04, 0.005, 0.04], along);
     for (const z of [0.02, 0.18]) part(group, cube, steel, [0, 0.12, z], [0.03, 0.06, 0.03]);
-    part(group, rod, steel, [0.06, 0.08, -0.02], [0.012, 0.08, 0.012], [0, 0, Math.PI / 2]);
-    part(group, ball, steel, [0.1, 0.08, -0.02], [0.02, 0.02, 0.02]);
+    // The bolt's handle turns up and pulls back, and big brass rounds go in beside it.
+    const bolt = pivot(group, 0, 0.08, -0.02);
+    part(bolt, rod, steel, [0.06, 0, 0], [0.012, 0.08, 0.012], [0, 0, Math.PI / 2]);
+    part(bolt, ball, steel, [0.1, 0, 0], [0.02, 0.02, 0.02]);
+    const bullet = pivot(group, ...LOAD_AT.sniper);
+    part(bullet, rod, paint(0xffc53d, 0.25, 0.7), [0, 0, 0], [0.018, 0.1, 0.018], along);
+    part(bullet, cone, paint(0xb8703a, 0.35, 0.5), [0, 0, 0.075], [0.018, 0.05, 0.018], along);
+    load = (pose) => {
+      bolt.position.z = -0.02 - 0.12 * (pose?.slide ?? 0);
+      bolt.rotation.z = 0.9 * (pose?.lift ?? 0);
+      const at = pose?.load;
+      show(bullet, !!at);
+      if (at) bullet.position.set(LOAD_AT.sniper[0] + at[0], LOAD_AT.sniper[1] + at[1], LOAD_AT.sniper[2] + at[2]);
+    };
     for (const side of [-1, 1]) part(group, rod, dark, [side * 0.03, -0.01, 0.55], [0.01, 0.22, 0.01], [Math.PI / 2 - 0.15, 0, 0]);
     part(group, cube, grip, [0, -0.06, -0.02], [0.05, 0.14, 0.06], [0.3, 0, 0]);
     part(group, cube, body, [0, 0, -0.32], [0.07, 0.16, 0.32]);
@@ -97,14 +244,50 @@ export function createGun(id: WeaponId): GunModel {
     part(group, rod, tube, [0, 0.12, 0.1], [0.075, 1.05, 0.075], along);
     for (const z of [-0.3, 0.1, 0.5]) part(group, rod, dark, [0, 0.12, z], [0.082, 0.04, 0.082], along);
     part(group, cone, tube, [0, 0.12, -0.49], [0.11, 0.14, 0.11], [-Math.PI / 2, 0, 0]);
-    part(group, rod, paint(0xd94a3a, 0.45), [0, 0.12, 0.7], [0.05, 0.12, 0.05], along);
-    part(group, cone, paint(0xd94a3a, 0.45), [0, 0.12, 0.86], [0.1, 0.22, 0.1], along);
+    // The rocket's nose sticks out of the front, until it's fired.
+    const rocket = pivot(group, 0, 0, 0);
+    part(rocket, rod, paint(0xd94a3a, 0.45), [0, 0.12, 0.7], [0.05, 0.12, 0.05], along);
+    part(rocket, rod, dark, [0, 0.12, 0.54], [0.04, 0.2, 0.04], along);
+    part(rocket, cone, paint(0xd94a3a, 0.45), [0, 0.12, 0.86], [0.1, 0.22, 0.1], along);
+    load = (pose, loaded) => {
+      show(rocket, pose ? !!pose.load : loaded);
+      rocket.position.set(...(pose?.load ?? [0, 0, 0]));
+    };
     part(group, cube, grip, [0, -0.04, 0.02], [0.05, 0.17, 0.06], [0.2, 0, 0]);
     part(group, cube, grip, [0, -0.03, 0.32], [0.05, 0.14, 0.06]);
     part(group, cube, dark, [0.09, 0.2, 0.18], [0.04, 0.09, 0.12]);
     part(group, rod, paint(0xff4d4d, 0.1, 0, 1), [0.09, 0.22, 0.25], [0.012, 0.005, 0.012], along);
     muzzle = [0, 0.12, 0.98];
     fore = [0, -0.08, 0.32];
+  } else if (id === 'bubble') {
+    // A chunky toy: a round teal body, a pink wand ring at the front with a shiny film of soap across
+    // it, and a bottle of soap plugged in upside down on top.
+    const teal = paint(0x2cc4c9, 0.35);
+    const pink = paint(0xff7ac0, 0.35);
+    const lemon = paint(0xffe14d, 0.4);
+    part(group, capsule, teal, [0, 0.03, 0.1], [0.085, 0.13, 0.085], along);
+    for (const z of [0.02, 0.18]) part(group, drum, lemon, [0, 0.03, z], [0.09, 0.022, 0.09], along);
+    part(group, rod, teal, [0, 0.05, 0.4], [0.034, 0.2, 0.034], along);
+    part(group, cone, pink, [0, 0.05, 0.49], [0.075, 0.09, 0.075], [-Math.PI / 2, 0, 0]);
+    part(group, wand, pink, [0, 0.05, 0.56], [1, 1, 1], along);
+    caster(part(group, drum, soapFilm(), [0, 0.05, 0.56], [0.09, 0.004, 0.09], along), false);
+    part(group, cube, grip, [0, -0.09, 0.0], [0.055, 0.17, 0.07], [0.28, 0, 0]);
+    part(group, cube, pink, [0, -0.05, 0.3], [0.05, 0.1, 0.055], [0.12, 0, 0]);
+    part(group, rod, lemon, [0, 0.115, 0.02], [0.045, 0.03, 0.045]);
+    // The bottle: soap inside, and a pink cap for a base, now it's upside down.
+    const bottle = pivot(group, ...LOAD_AT.bubble);
+    bottle.scaling.setAll(0.8);
+    part(bottle, rod, lemon, [0, 0, 0], [0.026, 0.05, 0.026]);
+    part(bottle, capsule, paint(0x8fd8ff, 0.12, 0, 0.25), [0, 0.11, 0], [0.055, 0.055, 0.055]);
+    part(bottle, cube, paint(0xffffff, 0.5), [0, 0.11, 0], [0.114, 0.05, 0.05]);
+    part(bottle, rod, pink, [0, 0.195, 0], [0.048, 0.03, 0.048]);
+    load = (pose) => {
+      const at = pose ? pose.load : [0, 0, 0] as const;
+      show(bottle, !!at);
+      if (at) bottle.position.set(LOAD_AT.bubble[0] + at[0], LOAD_AT.bubble[1] + at[1], LOAD_AT.bubble[2] + at[2]);
+    };
+    muzzle = [0, 0.05, 0.58];
+    fore = [0, -0.07, 0.3];
   } else {
     const tank = paint(0xff7a1a, 0.4, 0.3);
     part(group, rod, tank, [0, 0.0, -0.06], [0.09, 0.38, 0.09], along);
@@ -121,7 +304,9 @@ export function createGun(id: WeaponId): GunModel {
     fore = [0, -0.06, 0.38];
   }
   bakeEach(group);
-  return { group, muzzle: new Vector3(...muzzle), fore: new Vector3(...fore) };
+  swing?.(0);
+  load?.(null, true);
+  return { group, muzzle: new Vector3(...muzzle), fore: new Vector3(...fore), swing, load };
 }
 
 // --- People ---
@@ -136,10 +321,13 @@ export interface PersonModel {
    * 1: how much they're sprinting, for a bigger arm swing and a lean forward. `gait` is how
    * they're walking (see gait.ts): the steps, and the bob and sway of the body. `slide` is 0 to 1:
    * how far into a slide's pose they are (see slide.ts), low and leaning back with one leg out in front.
+   * `swing` is how far into its strike their mallet is (see swingAt in mallet.ts). `reload` is how
+   * far they are into reloading their gun, 0 to 1, or null when they aren't, and `loaded` is whether
+   * there's anything in it. `wheel` is how far they're turning a vehicle's steering wheel, -1 to 1, or null when they aren't driving.
    */
   pose(p: {
     gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
-    sprint?: number; slide?: number;
+    sprint?: number; slide?: number; swing?: number; sit?: boolean; reload?: number | null; loaded?: boolean; wheel?: number | null;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: Vector3): Vector3;
@@ -247,6 +435,17 @@ function hat(head: Node, kind: number, team: PBRMaterial): (dt: number) => void 
 const DANCE_SHOULDER: Vec = [0.24, 1.36, 0];
 const DANCE_ARM_REST = 0.3;
 
+/** Where a person holds their gun and their hands, and the shoulder of the arm that does the reloading, in the space their arms aim in. */
+const GUN_HELD: Vec = [0.04, -0.1, 0.32];
+const HANDS: Vec = [0.03, -0.14, 0.36];
+const FREE_SHOULDER: Vec = [0.24, -0.04, 0.04];
+
+/** Where the free hand is in a reload, turned and moved with the gun into the space a person's arms aim in. */
+function toArms(pose: ReloadPose): Vec {
+  const [x, y, z] = posed(pose, pose.hand);
+  return [GUN_HELD[0] + x, GUN_HELD[1] + y, GUN_HELD[2] + z];
+}
+
 /** A player, in their own color. \`look\` picks their skin, trousers and hat. */
 export function createPerson(color: string, look: number): PersonModel {
   const group = root();
@@ -294,17 +493,17 @@ export function createPerson(color: string, look: number): PersonModel {
 
   // The arms and weapon turn together to aim up and down.
   const aim = pivot(group, 0, 1.38, 0);
-  for (const [side, at, turn] of [
+  const arms = ([
     [1, [0.2, -0.1, 0.12], [-1.25, 0, 0.35]],
     [-1, [-0.12, -0.08, 0.2], [-1.4, 0, -0.6]],
-  ] as const) {
+  ] as const).map(([side, at, turn]) => {
     part(aim, capsule, team, [side * 0.22, -0.02, 0.02], [0.085, 0.085, 0.085]);
-    part(aim, capsule, shirt, at as Vec, [0.06, 0.26, 0.06], turn as Vec);
-  }
-  const hands = pivot(aim, 0.03, -0.14, 0.36);
+    return moving(part(aim, capsule, shirt, at as Vec, [0.06, 0.26, 0.06], turn as Vec));
+  });
+  const hands = pivot(aim, ...HANDS);
   const glove = paint(0x2b2520, 0.8);
   part(hands, ball, glove, [0.04, -0.02, -0.06], [0.052, 0.052, 0.052]);
-  part(hands, ball, glove, [-0.02, 0, 0.12], [0.052, 0.052, 0.052]);
+  const free = moving(part(hands, ball, glove, [-0.02, 0, 0.12], [0.052, 0.052, 0.052]));
   // A second pair of arms for dance emotes, shown instead of the gun-holding ones: each turns at its
   // own shoulder and bends at the elbow (see Moves in dances.ts), from hanging relaxed at the side.
   const danceArms = [-1, 1].map((side) => {
@@ -318,6 +517,7 @@ export function createPerson(color: string, look: number): PersonModel {
   });
   const guns = new Map<WeaponId, GunModel>();
   let held: GunModel | null = null;
+  let wasReloading = false;
   let last = performance.now();
 
   bakeEach(group);
@@ -325,7 +525,7 @@ export function createPerson(color: string, look: number): PersonModel {
   return {
     group,
     aim,
-    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0 }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, sit = false, reload = null, loaded = true, wheel = null }) {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -370,6 +570,10 @@ export function createPerson(color: string, look: number): PersonModel {
       group.rotation.x = run * 0.16 + body.lean * ground;
       aim.rotation.x += Math.sin(cycle) * run * 0.3;
       aim.rotation.z += Math.cos(cycle) * run * 0.18;
+      // Swinging the mallet: the arms go up and come down with it, and the body leans into it.
+      const strike = weapon === 'mallet' ? swing : 0;
+      aim.rotation.x += strike * 0.45;
+      group.rotation.x += Math.max(0, strike) * 0.12;
       if (slide > 0.001 && !emote) {
         // Sliding: dropped low and leaning back, one leg out straight in front and the other
         // tucked under. The arms keep aiming where they look.
@@ -387,6 +591,19 @@ export function createPerson(color: string, look: number): PersonModel {
         aim.rotation.x += 0.45 * slide;
         head.rotation.x += 0.3 * slide;
       }
+      if (sit) {
+        // On the giant pigeon: sat on a cushion with both legs out in front, looking about.
+        legs.forEach(({ leg, knee, ankle }, i) => {
+          leg.position.z = 0;
+          leg.rotation.set(-1.4, 0, (i ? 1 : -1) * 0.16);
+          knee.rotation.x = 0.32;
+          ankle.rotation.x = -0.1;
+        });
+        group.position.y = -0.66;
+        group.rotation.x = -0.08;
+      }
+      // Driving a vehicle, both hands are on the steering wheel, so the gun's put away.
+      const away = !!emote || wheel !== null;
       if (emote) {
         // A dance emote: the whole body follows it, and the gun (and the arms holding it) is put away.
         legs.forEach(({ leg, knee, ankle }, i) => {
@@ -400,12 +617,17 @@ export function createPerson(color: string, look: number): PersonModel {
         head.rotation.set(0, emote.headTurn, emote.headTilt);
       }
       // Dancing swaps the gun-holding arms for the dancing ones; when not, those hang at rest, hidden.
-      show(aim, !emote);
+      show(aim, !away);
       danceArms.forEach(({ shoulder, elbow }, i) => {
         const side = i ? 1 : -1;
-        show(shoulder, !!emote);
+        show(shoulder, away);
         shoulder.rotation.set(-(emote?.armsUp[i] ?? 0), 0, side * (DANCE_ARM_REST + (emote?.armsOut[i] ?? 0)));
         elbow.rotation.x = -(emote?.elbows[i] ?? 0);
+        if (wheel !== null && !emote) {
+          // Out in front and in toward each other, one up and the other down as they steer.
+          shoulder.rotation.set(-0.95 + side * wheel * 0.22, 0, side * -0.12);
+          elbow.rotation.x = -0.5;
+        }
       });
       const shake = walking * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? emote.wobble : 0);
       for (const eye of eyes) eye(dt, shake);
@@ -413,7 +635,7 @@ export function createPerson(color: string, look: number): PersonModel {
       let gun = guns.get(weapon);
       if (!gun) {
         gun = createGun(weapon);
-        gun.group.position.set(0.04, -0.1, 0.32);
+        gun.group.position.set(...GUN_HELD);
         guns.set(weapon, gun);
         gun.group.parent = aim;
       }
@@ -421,7 +643,29 @@ export function createPerson(color: string, look: number): PersonModel {
         if (held) show(held.group, false);
         held = gun;
       }
-      show(gun.group, !emote);
+      gun.swing?.(strike);
+      // Reloading: the gun comes round to be worked on, and the free hand does the work, with its arm reaching after it.
+      const act = reload === null || emote ? null : reloadPose(weapon, reload);
+      gun.load?.(act, loaded);
+      const [mx, my, mz] = act?.move ?? [0, 0, 0];
+      gun.group.position.set(GUN_HELD[0] + mx, GUN_HELD[1] + my, GUN_HELD[2] + mz);
+      gun.group.rotation.set(-(act?.tip ?? 0), act?.turn ?? 0, act?.roll ?? 0);
+      const freeArm = arms[0]!;
+      if (act) {
+        const at = toArms(act);
+        free.position.set(at[0] - HANDS[0], at[1] - HANDS[1], at[2] - HANDS[2]);
+        const reach = reachArm(FREE_SHOULDER, at);
+        freeArm.position.set(...reach.middle);
+        freeArm.rotation.set(reach.tip, reach.turn, 0);
+        freeArm.scaling.y = reach.length / 3 + 0.02;
+      } else if (wasReloading) {
+        free.position.set(-0.02, 0, 0.12);
+        freeArm.position.set(0.2, -0.1, 0.12);
+        freeArm.rotation.set(-1.25, 0, 0.35);
+        freeArm.scaling.y = 0.26;
+      }
+      wasReloading = !!act;
+      show(gun.group, !away);
     },
     muzzle(target) {
       if (!held) return toWorld(group, new Vector3(0, 1.4, 0.6), target);
@@ -508,6 +752,51 @@ export function createMushroom(big: boolean, color: number, radius: number, top:
 
 // --- Pickups ---
 
+/** What a disguise looks like lying about: a toy version of the thing, in dark glasses with a big nose and a mustache. */
+function buildCostume(kind: DisguiseKind, item: TransformNode) {
+  const leaf = paint(0x4f9a3f, 0.85, 0, 0.12);
+  const bark = paint(0x8a6a4e, 0.9);
+  /** Where the glasses sit: this high, and this far out in front. */
+  let face: [number, number] = [0.02, 0.3];
+  if (kind === 'bush') {
+    for (const [r, x, y, z] of [[0.27, 0, 0, 0], [0.21, 0.23, -0.08, 0.03], [0.2, -0.22, -0.07, -0.02], [0.17, 0.05, 0.2, 0]] as const) part(item, ball, leaf, [x, y, z], [r, r, r]);
+    face = [0.02, 0.28];
+  } else if (kind === 'tree') {
+    part(item, rod, bark, [0, -0.33, 0], [0.07, 0.26, 0.07]);
+    for (const [r, y] of [[0.32, -0.08], [0.25, 0.16], [0.17, 0.38]] as const) part(item, cone, paint(0x2f7a3d, 0.85, 0, 0.12), [0, y, 0], [r, 0.36, r]);
+    face = [-0.02, 0.27];
+  } else if (kind === 'palm') {
+    part(item, rod, bark, [0, -0.12, 0], [0.07, 0.62, 0.07]);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      part(item, ball, leaf, [Math.sin(a) * 0.2, 0.22, Math.cos(a) * 0.2], [0.08, 0.035, 0.24], [0.35, a, 0]);
+    }
+    face = [0, 0.09];
+  } else if (kind === 'gnome') {
+    part(item, ball, paint(0x2f6fc8, 0.55, 0, 0.12), [0, -0.2, 0], [0.22, 0.22, 0.2]);
+    part(item, ball, paint(0xf6c7a8, 0.6), [0, 0.06, 0], [0.16, 0.15, 0.16]);
+    part(item, cone, paint(0xd8322e, 0.55, 0, 0.12), [0, 0.32, 0], [0.18, 0.42, 0.18]);
+    face = [0.08, 0.17];
+  } else if (kind === 'crate') {
+    part(item, cube, paint(0xc08a4f, 0.8, 0, 0.1), [0, 0, 0], [0.5, 0.5, 0.5]);
+    for (const y of [-0.21, 0.21]) part(item, cube, paint(0x8a5a30, 0.8), [0, y, 0], [0.53, 0.08, 0.53]);
+    face = [0.03, 0.27];
+  } else {
+    part(item, rod, paint(0x8b979c, 0.4, 0.5, 0.08), [0, -0.05, 0], [0.22, 0.46, 0.22]);
+    part(item, rod, paint(0x9fb0b6, 0.4, 0.5, 0.08), [0, 0.2, 0], [0.25, 0.05, 0.25]);
+    part(item, ball, paint(0x9fb0b6, 0.4, 0.5, 0.08), [0, 0.22, 0], [0.2, 0.09, 0.2]);
+    face = [0.02, 0.23];
+  }
+  const dark = paint(0x17171c, 0.25, 0.1);
+  const [up, out] = face;
+  for (const side of [-1, 1]) {
+    part(item, ball, dark, [side * 0.095, up + 0.06, out], [0.08, 0.065, 0.03]);
+    part(item, ball, dark, [side * 0.06, up - 0.1, out + 0.02], [0.075, 0.03, 0.03], [0, 0, side * -0.3]);
+  }
+  part(item, cube, dark, [0, up + 0.08, out], [0.26, 0.02, 0.02]);
+  part(item, ball, paint(0xff9f8a, 0.5, 0, 0.15), [0, up - 0.02, out + 0.05], [0.055, 0.065, 0.065]);
+}
+
 /** A pickup floating over the ground. Weapons show the weapon; the rest have their own shapes. */
 /** What a pickup is: a med kit, a ghost's gift, a shield potion, a vest of armor or a gun, built on `item`. */
 function buildPickup(kind: PickupKind, item: TransformNode) {
@@ -532,6 +821,25 @@ function buildPickup(kind: PickupKind, item: TransformNode) {
     part(item, cube, vest, [0, 0, 0], [0.55, 0.6, 0.22]);
     part(item, cube, paint(0xffd34f, 0.4, 0.4, 0.4), [0, 0.12, 0.115], [0.4, 0.08, 0.01]);
     for (const side of [-1, 1]) part(item, cube, vest, [side * 0.18, 0.36, 0], [0.12, 0.14, 0.2]);
+  } else if (isAmmo(kind)) {
+    // An open red tin with three fat, shiny shells poking out of the top, and a yellow stripe round it.
+    // The big one from a loot box is a wide tray of six, with two stripes.
+    const big = kind === 'bigammo';
+    const wide = big ? 1.1 : 0.66;
+    const deep = big ? 0.56 : 0.4;
+    const tin = paint(0xe0453a, 0.45, 0.2, 0.15);
+    const brass = paint(0xffc53d, 0.25, 0.7, 0.2);
+    const stripe = paint(0xffd23f, 0.45, 0, 0.3);
+    part(item, cube, tin, [0, -0.1, 0], [wide, 0.36, deep]);
+    for (const y of big ? [-0.18, -0.02] : [-0.1]) part(item, cube, stripe, [0, y, 0], [wide + 0.01, big ? 0.06 : 0.09, deep + 0.01]);
+    part(item, cube, paint(0x7a1f1a, 0.8), [0, 0.085, 0], [wide - 0.08, 0.01, deep - 0.08]);
+    for (const x of big ? [-0.42, -0.25, -0.08, 0.08, 0.25, 0.42] : [-0.19, 0, 0.19]) {
+      part(item, rod, brass, [x, 0.17, 0], [0.075, 0.22, 0.075]);
+      part(item, cone, paint(0xb8703a, 0.35, 0.5, 0.1), [x, 0.36, 0], [0.075, 0.17, 0.075]);
+    }
+    for (const side of [-1, 1]) part(item, cube, paint(0x888888, 0.4, 0.6), [side * (wide / 2 + 0.03), -0.05, 0], [0.05, 0.07, 0.2]);
+  } else if (isDisguise(kind)) {
+    buildCostume(kind, item);
   } else {
     const gun = createGun(kind);
     gun.group.scaling.setAll(1.5);
@@ -549,7 +857,7 @@ export function createPickup(kind: PickupKind): TransformNode {
   const item = pivot(group, 0, 0, 0);
   item.name = 'item';
   buildPickup(kind, item);
-  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : 0xff8a3d;
+  const ringColor = kind === 'gift' ? 0xc77dff : kind === 'health' ? 0x5dff8a : kind === 'shield' ? 0x4fc3ff : kind === 'armor' ? 0xffd34f : isAmmo(kind) ? 0xff5a5a : kind === 'bubble' ? 0xff9ad2 : isDisguise(kind) ? 0x9be86a : 0xff8a3d;
   // One ring shape, and one material for each color, so every pickup's ring is drawn together.
   let ringLook = ringLooks.get(ringColor);
   if (!ringLook || ringLook.getScene() !== scene()) {
@@ -559,6 +867,72 @@ export function createPickup(kind: PickupKind): TransformNode {
   caster(part(group, pickupRing, ringLook, [0, -0.95, 0], [1, 1, 1]), false);
   bakeEach(group);
   return group;
+}
+
+// --- Loot boxes ---
+
+/** The colors of a loot box: teal, coral and cream, and its minty glow. Its burst of confetti uses them too. */
+export const LOOT_COLORS = [0x1fa8a0, 0xff7f6b, 0xfff3dc, 0x5dffd0];
+const [LOOT_TEAL, LOOT_CORAL, LOOT_CREAM, LOOT_GLOW] = LOOT_COLORS as [number, number, number, number];
+
+/** How bright its beam of light is from far off. */
+const LOOT_BEAM = 0.24;
+
+export interface LootBoxModel {
+  group: TransformNode;
+  /** Its box, without the beam of light: only worth drawing close by. */
+  near: TransformNode;
+  /**
+   * Lets its lid rattle now and then, and shakes it harder as someone opens it (`share`, 0 to 1).
+   * Its beam fades as you get near (`away`), so it's never in your way. `time` is in seconds.
+   */
+  pose(time: number, share: number, away: number): void;
+}
+
+/**
+ * A loot box: a chunky teal toy crate with cream corners, a pair of googly eyes and a coral lid that
+ * won't sit still, with a minty light leaking out from under it and a soft beam over it. It stands
+ * on the ground, facing +z.
+ */
+export function createLootBox(): LootBoxModel {
+  const group = root('loot box');
+  const near = pivot(group, 0, 0, 0);
+  const cream = paint(LOOT_CREAM, 0.6);
+  part(near, cube, paint(LOOT_TEAL, 0.5, 0, 0.12), [0, 0.42, 0], [1.3, 0.72, 0.96]);
+  part(near, cube, cream, [0, 0.07, 0], [1.4, 0.14, 1.06]);
+  for (const x of [-0.62, 0.62]) for (const z of [-0.45, 0.45]) part(near, cube, cream, [x, 0.42, z], [0.16, 0.74, 0.16]);
+  // The light leaking out under the lid.
+  part(near, cube, paint(LOOT_GLOW, 0.4, 0, 1.6), [0, 0.82, 0], [1.22, 0.12, 0.88]);
+  for (const side of [-1, 1]) {
+    part(near, ball, paint(0xffffff, 0.25), [side * 0.24, 0.5, 0.49], [0.17, 0.17, 0.07]);
+    part(near, ball, paint(0x16161a, 0.3), [side * 0.21, 0.46 + side * 0.03, 0.54], [0.08, 0.08, 0.04]);
+  }
+  const lid = pivot(near, 0, 0.9, 0);
+  const coral = paint(LOOT_CORAL, 0.45, 0, 0.12);
+  part(lid, cube, coral, [0, 0.08, 0], [1.42, 0.18, 1.08]);
+  part(lid, cube, coral, [0, 0.2, 0], [1.1, 0.12, 0.78]);
+  part(lid, cube, cream, [0, 0.085, 0], [0.24, 0.2, 1.1]);
+  part(lid, ball, cream, [0, 0.32, 0], [0.13, 0.13, 0.13]);
+  const ring = shapes.ring(1.05, 1.3, 36).mesh('ring', shine('loot ring', LOOT_GLOW, { alpha: 0.7, bright: 1.5 }), near);
+  ring.position.y = 0.05;
+  const beam = shine('loot beam', LOOT_GLOW, { alpha: LOOT_BEAM, additive: true, doubleSide: true });
+  shapes.cylinder(0.35, 0.6, 18, 16, true).translate(0, 9, 0).mesh('beam', beam, group);
+  bakeEach(group);
+  return {
+    group,
+    near,
+    pose(time, share, away) {
+      beam.alpha = LOOT_BEAM * Math.max(0.2, Math.min(1, (away - 4) / 20));
+      // By itself the lid gives a little rattle every couple of seconds. Being opened, it never stops.
+      const idle = Math.max(0, Math.sin(time * 2.6) - 0.75) * 1.6;
+      const rattle = Math.max(idle, share > 0 ? 0.5 + share : 0);
+      lid.position.y = 0.9 + Math.abs(Math.sin(time * 31)) * 0.09 * rattle;
+      lid.rotation.z = Math.sin(time * 37) * 0.07 * rattle;
+      lid.rotation.x = Math.cos(time * 29) * 0.05 * rattle;
+      near.rotation.z = Math.sin(time * 43) * 0.05 * share;
+      near.scaling.set(1 + 0.12 * share, 1 - 0.1 * share + Math.sin(time * 24) * 0.05 * share, 1 + 0.12 * share);
+    },
+  };
 }
 
 // --- Ghosts ---
@@ -705,6 +1079,21 @@ export function createPad(radius: number): TransformNode {
   return group;
 }
 
+/** The little stars that go round someone's head while they sit knocked down (see teams.ts). Turn it to spin them. */
+export function createStars(parent: TransformNode): TransformNode {
+  const group = pivot(parent);
+  const gold = shine('star', 0xffe14d, { bright: 1.5 });
+  const shape = shapes.ico(1, 1);
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const star = shape.mesh('star', gold, group);
+    star.position.set(Math.sin(angle) * 0.46, 1.52 + (i % 2) * 0.09, Math.cos(angle) * 0.46);
+    star.scaling.set(0.06, 0.1, 0.06);
+  }
+  show(group, false);
+  return group;
+}
+
 /** A name that floats over someone's head and stays the same size on screen. */
 export function createLabel(text: string, color: string): Mesh {
   const canvas = document.createElement('canvas');
@@ -848,7 +1237,7 @@ export function createGnomeGeometry(): Geo {
 // --- The chicken rain ---
 
 /** Paints a shape one color on its corners, sized, turned and moved into place, ready to merge. */
-function painted(shape: Geo, color: number, at: Vec, size: Vec, turn: Vec = [0, 0, 0]): Geo {
+export function painted(shape: Geo, color: number, at: Vec, size: Vec, turn: Vec = [0, 0, 0]): Geo {
   return shape.clone().place(at, size, turn).paint(color);
 }
 
@@ -1309,6 +1698,132 @@ export function createPigeon(): PigeonModel {
       head.position.z = 0.2 + coo * Math.sin(time * 9) * 0.035;
       head.rotation.x = coo * Math.sin(time * 9 + 1) * 0.15;
       pupils.forEach((p, i) => { p.position.y = 0.02 + Math.sin(time * 3 + i * 2) * 0.008; });
+    },
+  };
+}
+
+// --- The giant pigeon everyone rides in on ---
+
+export interface RidePigeonModel {
+  group: TransformNode;
+  /** `t` is seconds into the ride: it beats its wings by it (see wingsAt in ride.ts). Call it every frame. */
+  pose(t: number): void;
+}
+
+/** Shapes hung from their own pivot, in plain paint. They're baked together at the end, by `bakeEach`. */
+function bits(parent: TransformNode, ...at: number[]) {
+  const node = pivot(parent, at[0] ?? 0, at[1] ?? 0, at[2] ?? 0);
+  return {
+    pivot: node,
+    add(shape: Geo, color: number, spot: Vec, size: Vec, turn: Vec = [0, 0, 0]) {
+      part(node, shape, paint(color, 0.75), spot, size, turn);
+    },
+  };
+}
+
+/** The passengers' cushions, front to back in pairs. */
+const CUSHIONS = [0xff6b5a, 0x4fc3ff, 0xc6ff3d, 0xc77dff, 0xffd23f, 0xff8fc7, 0x5dffd0, 0xff9a3d];
+
+/**
+ * The pigeon everyone rides in on: cream and caramel, in a leather flying cap, goggles and a long
+ * red scarf, with a red saddle rug, cushions and a brass rail on its back. About 23 across the
+ * wings, facing +z, with the top of the saddle at y 0. It's a different bird from the City's gray one.
+ * Each part that moves is baked into one mesh, so the whole bird is 8 draws.
+ */
+export function createRidePigeon(): RidePigeonModel {
+  const group = root();
+  const cream = 0xf6ead0;
+  const pale = 0xfff8ea;
+  const caramel = 0xc98a55;
+  const toffee = 0x9c6238;
+  const red = 0xe2453c;
+  const gold = 0xe8b44a;
+  const leather = 0x7a4a2a;
+  const pink = 0xf08a96;
+
+  const body = bits(group);
+  body.add(ball, cream, [0, -2.65, 0], [3.5, 2.7, 7.4]);
+  body.add(ball, pale, [0, -3.3, 2.4], [2.9, 2.5, 4.6]);
+  // Feet tucked away underneath, trailing toes.
+  for (const side of [-1, 1]) {
+    body.add(ball, cream, [side * 1.5, -4.9, -2.2], [0.8, 0.7, 1.3]);
+    for (const turn of [-0.3, 0, 0.3]) body.add(ball, pink, [side * 1.5 + turn * 1.4, -5.3, -4], [0.2, 0.18, 0.95], [0.1, -turn, 0]);
+  }
+  // The saddle rug, hanging over the sides, with gold trim.
+  body.add(cube, red, [0, -0.42, 0], [4.1, 0.7, 8]);
+  for (const side of [-1, 1]) {
+    body.add(cube, gold, [side * 2.06, -0.2, 0], [0.12, 0.34, 8.1]);
+    body.add(cube, gold, [0, -0.2, side * 4.02], [4.2, 0.34, 0.12]);
+    // A brass rail along each side, on little posts.
+    body.add(rod, gold, [side * 1.95, 0.55, 0], [0.07, 7.6, 0.07], along);
+    for (const z of [-3.7, -1.85, 0, 1.85, 3.7]) body.add(rod, gold, [side * 1.95, 0.2, z], [0.06, 0.75, 0.06]);
+  }
+  CUSHIONS.forEach((color, i) => {
+    const [x, z] = seatOf(i);
+    body.add(ball, color, [x, 0, z - 0.1], [0.58, 0.2, 0.58]);
+  });
+  // A strap round its tummy holds it all on.
+  body.add(drum, leather, [0, -2.9, 0.4], [3.56, 0.5, 2.68], along);
+  // A tail like a fan.
+  for (let i = -2; i <= 2; i++) {
+    body.add(ball, i % 2 ? toffee : caramel, [i * 0.95, -2.2 - Math.abs(i) * 0.12, -8.6 + Math.abs(i) * 0.35], [0.85, 0.2, 2.6], [-0.12, -i * 0.2, 0]);
+  }
+
+  // The neck and head: a flying cap, goggles, a beak, and big googly eyes out to the sides.
+  const head = bits(group, 0, -1.4, 5.6);
+  head.add(ball, cream, [0, 0.3, 0.3], [2, 2.5, 2.1], [0.55, 0, 0]);
+  head.add(ball, 0xe8a27c, [0, 0.9, 0.7], [1.75, 1.3, 1.8], [0.5, 0, 0]);
+  head.add(ball, cream, [0, 2.9, 1.9], [1.45, 1.45, 1.5]);
+  head.add(ball, leather, [0, 3.2, 1.6], [1.54, 1.4, 1.5], [-0.25, 0, 0]);
+  for (const side of [-1, 1]) {
+    head.add(ball, leather, [side * 1.35, 2.3, 1.5], [0.3, 0.8, 0.5]);
+    // Goggles pushed up on the cap.
+    head.add(drum, gold, [side * 0.6, 4.05, 2.55], [0.52, 0.3, 0.52], [1.05, 0, 0]);
+    head.add(drum, 0x8fe0ff, [side * 0.6, 4.14, 2.7], [0.4, 0.1, 0.4], [1.05, 0, 0]);
+    head.add(ball, 0xffffff, [side * 1.02, 2.95, 2.75], [0.62, 0.66, 0.55]);
+    head.add(ball, 0x111111, [side * 1.3, 2.85, 3.08], [0.27, 0.3, 0.22]);
+  }
+  head.add(cube, toffee, [0, 3.85, 2.45], [2.7, 0.24, 0.3], [-0.5, 0, 0]);
+  head.add(ball, pale, [0, 2.65, 3.35], [0.5, 0.32, 0.42]);
+  head.add(cone, 0xf2a33c, [0, 2.4, 3.9], [0.42, 1.5, 0.36], [Math.PI / 2 + 0.18, 0, 0]);
+  // The scarf's knot goes round the neck, and its two ends stream out behind.
+  head.add(drum, red, [0, 1.75, 1.35], [1.5, 0.62, 1.5], [0.5, 0, 0]);
+  const scarf = [-1, 1].map((side) => {
+    const end = bits(group, side * 1.35, 0.5, 6.1);
+    end.add(cube, red, [side * 0.1, 0.3, -1.5], [0.6, 0.1, 3]);
+    end.add(cube, pale, [side * 0.1, 0.31, -2.2], [0.62, 0.1, 0.35]);
+    end.add(cube, pale, [side * 0.1, 0.31, -2.85], [0.62, 0.1, 0.3]);
+    return end.pivot;
+  });
+
+  // Each wing bends at the wrist, so the tip whips after the rest.
+  const wings = [-1, 1].map((side) => {
+    const arm = bits(group, side * 2.6, -1.3, 1.2);
+    arm.add(ball, caramel, [side * 2.7, 0, -0.4], [3.3, 0.42, 2.7]);
+    arm.add(ball, cream, [side * 1.6, 0.08, 0.7], [2.3, 0.45, 1.6]);
+    for (const n of [0, 1, 2]) arm.add(ball, toffee, [side * (1.6 + n * 1.35), -0.04, -2.5], [0.75, 0.16, 1.7], [0, side * 0.12 * n, 0]);
+    const tip = bits(arm.pivot, side * 5.4, 0, 0.2);
+    tip.add(ball, caramel, [side * 1.4, 0, -0.5], [2.2, 0.28, 2]);
+    for (const n of [0, 1, 2, 3]) tip.add(ball, n % 2 ? pale : toffee, [side * (0.6 + n * 0.95), -0.03, -1.7 + n * 0.22], [0.62, 0.13, 2.1], [0, side * (0.1 + 0.24 * n), 0]);
+    return { arm: arm.pivot, tip: tip.pivot, side };
+  });
+
+  bakeEach(group);
+  return {
+    group,
+    pose(t) {
+      const up = wingsAt(t);
+      const late = wingsAt(t - 0.13);
+      for (const { arm, tip, side } of wings) {
+        arm.rotation.z = side * (0.1 + up * 0.55);
+        tip.rotation.z = side * (late * 0.75 - up * 0.2);
+      }
+      head.pivot.rotation.x = Math.sin(t * 1.3 + 0.6) * 0.05;
+      head.pivot.rotation.y = Math.sin(t * 0.7) * 0.16;
+      scarf.forEach((end, i) => {
+        end.rotation.x = 0.12 + Math.sin(t * 7 + i * 1.8) * 0.16;
+        end.rotation.y = Math.sin(t * 5 + i * 2.4) * 0.14;
+      });
     },
   };
 }

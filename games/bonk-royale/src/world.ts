@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
+import { DISGUISES_ON, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, trunkHeight, trunkRadius } from './arena.ts';
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
+import { CRATE_SIZE, PALM_SIZE, propFor, TREE_SIZE } from './disguise.ts';
+import type { DisguiseKind, Prop } from './disguise.ts';
 import { has } from './quality.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
@@ -431,6 +433,16 @@ export interface World {
    * nightfall.ts). Fades the sky, the light, the clouds and the fog in `scene`. Call it every frame.
    */
   night(dark: number, sunset: number, scene: THREE.Scene): void;
+  /**
+   * Thins the fog for a view from up high, from 0 (on the ground) to 1 (on the giant pigeon), so you
+   * can see where things are. Call it before `night` and `follow`.
+   */
+  rise(high: number, scene: THREE.Scene): void;
+  /**
+   * What people in disguise have turned into (see disguise.ts), drawn with the same shapes, colors and
+   * shadows as the real ones here. Garden gnomes aren't the map's, so the client draws those. Call it before `follow`.
+   */
+  setProps(props: readonly Prop[]): void;
   /** Keeps the sun's shadows around the player. */
   follow(x: number, z: number): void;
   update(time: number): void;
@@ -443,6 +455,9 @@ export interface World {
    */
   setRung(rung: number): void;
 }
+
+/** From up on the giant pigeon the fog reaches this far, on a map where it's closer (see `rise`). */
+const FOG_HIGH = 300;
 
 const STRIP_LOOKS = ['road', 'sidewalk', 'lawn', 'sand', 'path'] as const;
 
@@ -471,7 +486,7 @@ export function createWorld(arena: Arena, rung: number): World {
    * Map pieces, with how close you must be for each to be drawn. Anything solid goes out to the
    * fog, where it's fully hidden anyway, so cover never vanishes, even through the scope.
    */
-  const parts: { mesh: THREE.Mesh; x: number; z: number; r: number; range: number }[] = [];
+  const parts: { mesh: THREE.Mesh; x: number; z: number; r: number; range: number; solid: boolean }[] = [];
   const addPart = (mesh: THREE.Mesh, range = mood.fogFar + 8) => {
     let sphere: THREE.Sphere;
     if (mesh instanceof THREE.InstancedMesh) {
@@ -481,7 +496,7 @@ export function createWorld(arena: Arena, rung: number): World {
       mesh.geometry.computeBoundingSphere();
       sphere = mesh.geometry.boundingSphere!;
     }
-    parts.push({ mesh, x: sphere.center.x, z: sphere.center.z, r: sphere.radius, range });
+    parts.push({ mesh, x: sphere.center.x, z: sphere.center.z, r: sphere.radius, range, solid: range === mood.fogFar + 8 });
     world.add(mesh);
   };
   const toSun = TO_SUN;
@@ -891,14 +906,16 @@ export function createWorld(arena: Arena, rung: number): World {
   // Seen from every side, so no roof is ever see-through.
   const shingleMaterial = surfaceMaterial(look.shingles, 0.9);
   shingleMaterial.side = THREE.DoubleSide;
+  // Kept even on a map with no crates left on it: a disguise could be one.
+  const crateMaterial = surfaceMaterial(look.crate, 0.85);
   const meshes: [Faces, THREE.Material][] = [
     [office, surfaceMaterial(look.office, 1)], [shops, surfaceMaterial(look.shop, 1)], [siding, surfaceMaterial(look.siding, 1)],
     [roofs, shingleMaterial], [hedges, surfaceMaterial(look.leaves, 0.95)], [wood, surfaceMaterial(look.boards, 0.9)], [plain, solid(0.75)],
-    [crates, surfaceMaterial(look.crate, 0.85)], [carPaint, glossy], [glass, shiny], [lamps, glowing],
+    [crates, crateMaterial], [carPaint, glossy], [glass, shiny], [lamps, glowing],
   ];
   for (const [faces, material] of meshes) {
     if (faces.empty) {
-      material.dispose();
+      if (material !== crateMaterial) material.dispose();
       continue;
     }
     for (const mesh of faces.meshes(material)) {
@@ -939,7 +956,16 @@ export function createWorld(arena: Arena, rung: number): World {
   // High: tree tops sway in the wind; trunks stay put.
   if (built('wind')) sway(leafMaterial, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
   const leafShadow = built('wind') ? swayingShadow(wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow') : null;
+  /** One piece of something there are lots of: its shape, its look, its colors if they vary, and its shadow if that sways. */
+  interface Piece { shape: THREE.BufferGeometry; material: THREE.Material; tints?: number[]; shadow?: THREE.Material | null }
+  /** Everything someone in disguise can turn into, in pieces, and how big it is. */
+  const costumes = new Map<DisguiseKind, { pieces: Piece[]; size: number }>();
   function plant(kind: 'pine' | 'round' | 'palm', trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[]) {
+    if (kind !== 'round') {
+      costumes.set(kind === 'pine' ? 'tree' : 'palm', {
+        size: kind === 'pine' ? TREE_SIZE : PALM_SIZE, pieces: [{ shape: trunk, material: barkMaterial }, { shape: crown, material: leafMaterial, tints, shadow: leafShadow }],
+      });
+    }
     let n = 0;
     for (const list of byChunk(arena.trees.filter((t) => t.kind === kind), (t) => [t.x, t.z])) {
       const trunks = new THREE.InstancedMesh(trunk, barkMaterial, list.length);
@@ -1000,6 +1026,102 @@ export function createWorld(arena: Arena, rung: number): World {
       ...[[0.25, 0.15], [-0.15, 0.25], [0.05, -0.28]].map(([dx, dz]) => unindexed(new THREE.SphereGeometry(0.22, 8, 6).translate(0.5 + dx!, 5.85, dz!))),
     ]),
     [0x4f9a3f, 0x5aa845]);
+
+  // --- Bushes and trash cans, and whatever anyone in disguise has turned into ---
+  /** A bush: a low heap of leafy clumps, about BUSH (in disguise.ts) in size. */
+  const bush = mergeGeometries([
+    [0.6, 0, 0.5, 0], [0.48, 0.42, 0.36, 0.14], [0.46, -0.4, 0.38, -0.08], [0.42, 0.1, 0.33, -0.44], [0.42, -0.12, 0.33, 0.44], [0.36, 0.06, 0.84, 0.03],
+  ].map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r!, 2), 0.13, i + 9).translate(x!, y!, z!))));
+  const colored = (geometry: THREE.BufferGeometry, tone: number) => {
+    color.set(tone);
+    const count = geometry.getAttribute('position').count;
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [color.r, color.g, color.b]).flat(), 3));
+    return unindexed(geometry);
+  };
+  /** A dented old metal trash can with a domed lid, about TRASHCAN in size. */
+  const trashcan = mergeGeometries([
+    colored(new THREE.CylinderGeometry(0.38, 0.32, 0.94, 16).translate(0, 0.49, 0), 0x7d8a8f),
+    ...[0.2, 0.5, 0.8].map((y) => colored(new THREE.CylinderGeometry(0.345 + y * 0.065, 0.34 + y * 0.065, 0.05, 16).translate(0, y, 0), 0x667277)),
+    colored(new THREE.CylinderGeometry(0.42, 0.42, 0.07, 16).translate(0, 0.98, 0), 0x94a2a7),
+    colored(new THREE.SphereGeometry(0.39, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.34, 1).translate(0, 1.01, 0), 0x8a979c),
+    colored(new THREE.BoxGeometry(0.2, 0.05, 0.06).translate(0, 1.16, 0), 0x4f595d),
+    ...[-1, 1].map((side) => colored(new THREE.BoxGeometry(0.05, 0.07, 0.18).translate(side * 0.39, 0.72, 0), 0x4f595d)),
+  ]);
+  const crateFaces = new Faces();
+  crateFaces.setColor(0xffffff, 0.95);
+  const half = CRATE_SIZE / 2;
+  crateFaces.box(-half, half, 0, CRATE_SIZE, -half, half);
+  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 });
+  const bushTints = arena.kind === 'forest' ? [0x3f7a34, 0x356b30, 0x4a8638] : [0x4f9a3f, 0x5fae48, 0x458f3c];
+  costumes.set('bush', { size: 1, pieces: [{ shape: bush, material: leafMaterial, tints: bushTints }] });
+  costumes.set('trashcan', { size: 1, pieces: [{ shape: trashcan, material: metal }] });
+  costumes.set('crate', { size: 1, pieces: [{ shape: mergeGeometries(crateFaces.meshes(crateMaterial).map((m) => m.geometry)), material: crateMaterial }] });
+
+  /** Copies of one piece, all with its look: `most` of them at once. */
+  function copiesOf({ shape, material, shadow }: Piece, most: number): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(shape, material, most);
+    if (shadow) mesh.customDepthMaterial = shadow;
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  }
+  /** Stands copy `i` here. Its color goes by where it is, like the trees' go by the order they're in. */
+  function stand(mesh: THREE.InstancedMesh, i: number, { x, y, z, yaw }: Pick<Prop, 'x' | 'y' | 'z' | 'yaw'>, size: number, tints?: number[]) {
+    spot.position.set(x, y, z);
+    spot.rotation.set(0, yaw, 0);
+    spot.scale.setScalar(size);
+    spot.updateMatrix();
+    mesh.setMatrixAt(i, spot.matrix);
+    const n = Math.abs(Math.floor(x * 37 + z * 91));
+    if (tints) mesh.setColorAt(i, color.set(tints[n % tints.length]!).multiplyScalar(0.85 + ((n * 37) % 30) / 100));
+  }
+  for (const [kind, list] of [['bush', arena.bushes], ['trashcan', arena.trashcans]] as const) {
+    const piece = costumes.get(kind)!.pieces[0]!;
+    for (const group of byChunk(list, (o) => [o.x, o.z])) {
+      const mesh = copiesOf(piece, group.length);
+      group.forEach((o, i) => {
+        // They come in slightly different sizes, on either side of a disguise's.
+        const size = kind === 'bush' ? 0.88 + ((Math.abs(Math.floor(o.x * 53 + o.z * 29)) * 7) % 26) / 100 : 1;
+        stand(mesh, i, propFor(arena, 0, kind, { ...o, y: height(o.x, o.z) }), size, piece.tints);
+      });
+      addPart(mesh);
+    }
+  }
+
+  /** Never more people than this in a game. */
+  const MOST_PROPS = 16;
+  /** Copies of everything someone could turn into on this map, ready and waiting. */
+  const propMeshes = new Map(DISGUISES_ON[arena.kind].flatMap((kind) => {
+    const costume = costumes.get(kind);
+    if (!costume) return [];
+    const meshes = costume.pieces.map((piece) => {
+      const mesh = copiesOf(piece, MOST_PROPS);
+      mesh.count = 0;
+      mesh.visible = mesh.frustumCulled = false;
+      world.add(mesh);
+      return mesh;
+    });
+    return [[kind, meshes] as const];
+  }));
+  let props: readonly Prop[] = [];
+  let propsDrawn = '';
+  /** Draws the props near enough to be out of the fog, which is as far as the real ones are drawn. It only does any work when that changes. */
+  function drawProps(x: number, z: number) {
+    const near = props.filter((p) => Math.hypot(p.x - x, p.z - z) < fogFar + 8);
+    const key = near.map((p) => p.id).join();
+    if (key === propsDrawn) return;
+    propsDrawn = key;
+    for (const [kind, meshes] of propMeshes) {
+      const { pieces, size } = costumes.get(kind)!;
+      const these = near.filter((p) => p.kind === kind).slice(0, MOST_PROPS);
+      meshes.forEach((mesh, k) => {
+        these.forEach((p, i) => stand(mesh, i, p, size, pieces[k]!.tints));
+        mesh.count = these.length;
+        mesh.visible = these.length > 0;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      });
+    }
+  }
 
   // --- Grass tufts on the lawns, close up only ---
   /** Each chunk of tufts, with how many it has. */
@@ -1121,6 +1243,16 @@ export function createWorld(arena: Arena, rung: number): World {
   let nightSky: { sunset: THREE.Mesh; night: THREE.Mesh; stars: THREE.Points; moon: THREE.Sprite } | null = null;
   const dayFog = new THREE.Color(mood.horizon);
   const tint = new THREE.Color();
+  /** How far the fog reaches now, which is further from up high. */
+  let fogNear = mood.fogNear;
+  let fogFar = mood.fogFar;
+  function rise(high: number, scene: THREE.Scene) {
+    // Low draws no further than it does on the ground, so there's no more to draw: it only clears the haze nearer to you.
+    const further = now > 0 ? Math.max(0, FOG_HIGH - mood.fogFar) * high : 0;
+    fogFar = mood.fogFar + further;
+    fogNear = mood.fogNear + (Math.max(mood.fogNear, fogFar * 0.55) - mood.fogNear) * high;
+    if (scene.fog instanceof THREE.Fog) [scene.fog.near, scene.fog.far] = [fogNear, fogFar];
+  }
   function night(dark: number, sunset: number, scene: THREE.Scene) {
     if (!nightSky && dark <= 0 && sunset <= 0) return;
     if (!nightSky) {
@@ -1184,8 +1316,8 @@ export function createWorld(arena: Arena, rung: number): World {
     }
     if (scene.fog instanceof THREE.Fog) {
       scene.fog.color.copy(dayFog).lerp(tint.set(NIGHT.sunsetFog), sunset * 0.7).lerp(tint.set(NIGHT.fog), dark);
-      scene.fog.near = mood.fogNear + (NIGHT.fogNear - mood.fogNear) * dark;
-      scene.fog.far = mood.fogFar + (NIGHT.fogFar - mood.fogFar) * dark;
+      scene.fog.near = fogNear + (NIGHT.fogNear - fogNear) * dark;
+      scene.fog.far = fogFar + (NIGHT.fogFar - fogFar) * dark;
     }
     scene.environmentIntensity = 0.75 * (1 - (1 - NIGHT.shine) * dark);
   }
@@ -1194,14 +1326,19 @@ export function createWorld(arena: Arena, rung: number): World {
     group: world,
     mood,
     night,
+    rise,
+    setProps(next) {
+      props = next;
+    },
     follow(x, z) {
+      drawProps(x, z);
       // Snap to whole units so shadows don't shimmer as you walk.
       const sx = Math.round(x);
       const sz = Math.round(z);
       sun.position.set(sx + toSun.x, toSun.y, sz + toSun.z);
       sun.target.position.set(sx, 0, sz);
       // Chunks lost in the fog aren't drawn at all.
-      for (const p of parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) - p.r < p.range;
+      for (const p of parts) p.mesh.visible = Math.hypot(p.x - x, p.z - z) - p.r < p.range + (p.solid ? fogFar - mood.fogFar : 0);
     },
     update(time) {
       clock.value = time;

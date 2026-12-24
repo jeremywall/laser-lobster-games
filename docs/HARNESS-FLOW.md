@@ -130,6 +130,10 @@ are branches, pull requests and sites. The orange path is auto-merge and the que
   pushes each finished part, so a run cut short by the turn cap, the time limit or a usage limit
   leaves work the next run builds on. Once a pull request exists it pushes only finished work,
   because a push whose checks pass merges itself.
+- **A session that ends early keeps its work.** Claude's access to GitHub lasts an hour. If a
+  session ends with work that has no pull request, a second one with new access gets up to 25
+  minutes to finish and open it. Anything still unpushed is saved to a branch, with a comment on
+  the issue saying where.
 - **No helper agents.** A run ends when Claude's turn does, so work handed to background agents
   was lost (#172). `harness.yml` and `claude.yml` turn the Agent tool off, and the harness is
   told not to run commands in the background. Big jobs take longer, but nothing is stranded.

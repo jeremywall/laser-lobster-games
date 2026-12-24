@@ -26,7 +26,17 @@ export interface Tally {
   gear: number;
   /** How far they walked, in meters. */
   walked: number;
-  /** Shots fired (a whole shotgun blast is one). */
+  /** Things they bonked with the mallet. */
+  bonks: number;
+  /** Times they caught someone in a bubble (see bubble.ts). */
+  bubbled: number;
+  /** People they launched by driving into them (see vehicles.ts). */
+  rammed: number;
+  /** How far they drove, in meters. Riding along as a passenger doesn't count. */
+  driven: number;
+  /** Seconds spent hiding as something, in disguise (see disguise.ts). */
+  hidden: number;
+  /** Shots fired (a whole shotgun blast is one). Mallet swings aren't shots. */
   shots: number;
   /** Seconds they lasted in the fight: until they were knocked out, or the end. */
   lasted: number;
@@ -37,11 +47,13 @@ export interface Tally {
   washes: number;
   /** Times the sasquatch swiped them. */
   swipes: number;
+  /** Teammates they helped back up (see teams.ts). */
+  helped: number;
 }
 
 export const newTally = (): Tally => ({
-  pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, shots: 0,
-  lasted: 0, slimes: 0, gifts: 0, washes: 0, swipes: 0,
+  pads: 0, air: 0, eggs: 0, slams: 0, aliens: 0, gnomes: 0, longest: 0, taken: 0, gear: 0, walked: 0, bonks: 0, bubbled: 0, rammed: 0, driven: 0, hidden: 0, shots: 0,
+  lasted: 0, slimes: 0, gifts: 0, washes: 0, swipes: 0, helped: 0,
 });
 
 /** Someone who could win an award: what they did, and how their round went. */
@@ -61,7 +73,7 @@ export interface Entrant {
  * and 'glider' seconds in the air; 'tank' counts damage taken and 'armored' gear picked up.
  */
 export type AwardKind =
-  | 'bonk' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
+  | 'bonk' | 'helper' | 'speedrun' | 'kraken' | 'eggs' | 'aliens' | 'bubbles' | 'driver' | 'roadtrip' | 'mallet' | 'disguise' | 'sharp' | 'slimes' | 'squatch' | 'surf' | 'gnomes'
   | 'flyer' | 'glider' | 'tank' | 'armored' | 'marathon' | 'gifts' | 'pacifist';
 
 /** [kind, player id, the number behind it]. */
@@ -70,10 +82,16 @@ export type Award = [AwardKind, string, number];
 /** How it looks: a big emoji, a title, and how to say the number ("7 bounce pads"). */
 export const AWARD_LOOKS: Record<AwardKind, { emoji: string; title: string; says: (n: number) => string }> = {
   bonk: { emoji: '🏆', title: 'Bonk Master', says: (n) => plural(n, 'knockout') },
+  helper: { emoji: '🤝', title: 'Helping Claw', says: (n) => `got ${plural(n, 'teammate')} back up` },
   speedrun: { emoji: '💨', title: 'Speed Run', says: (n) => `out after ${n} s. It happens to the best of us!` },
   kraken: { emoji: '🐙', title: 'Kraken Snack', says: (n) => `slammed ${plural(n, 'time')}. Crunchy!` },
   eggs: { emoji: '🐔', title: 'Chicken Magnet', says: (n) => `${plural(n, 'egg')} to the face` },
   aliens: { emoji: '👽', title: 'Alien Hunter', says: (n) => `${plural(n, 'alien')} sent home` },
+  bubbles: { emoji: '🫧', title: 'Bubble Trouble', says: (n) => `${plural(n, 'bubble')} with someone inside` },
+  driver: { emoji: '🏎️', title: 'Road Hog', says: (n) => `sent ${plural(n, 'player')} flying. Boing!` },
+  roadtrip: { emoji: '🚗', title: 'Road Trip', says: (n) => `drove ${n} m. Are we there yet?` },
+  mallet: { emoji: '🔨', title: 'Whack Attack', says: (n) => plural(n, 'mallet bonk') },
+  disguise: { emoji: '🥸', title: 'Master of Disguise', says: (n) => `hid in plain sight for ${n} s` },
   sharp: { emoji: '🎯', title: 'Sharpshooter', says: (n) => `a hit from ${n} m away` },
   slimes: { emoji: '🟢', title: 'Slime Time', says: (n) => `slimed ${plural(n, 'player')} (as a ghost)` },
   squatch: { emoji: '🦶', title: "Bigfoot's Buddy", says: (n) => `swiped by the sasquatch ${plural(n, 'time')}` },
@@ -100,13 +118,17 @@ export const AWARDS_FEWEST = 3;
 export const SHARP_RANGE = 30;
 /** Frequent Flyer by air time (when nobody used a bounce pad) needs at least this many seconds. */
 export const GLIDER_AIR = 4;
+/** A Master of Disguise hid for at least this many seconds, all told. */
+export const DISGUISE_HIDDEN = 5;
 /** A Tank took at least this much damage and is still standing at the end. */
 export const TANK_TAKEN = 60;
 /** Or, if nobody did, picked up at least this much shield and armor. */
 export const ARMORED_GEAR = 50;
+/** A Road Trip is at least this many meters behind the wheel. */
+export const ROADTRIP_DRIVEN = 200;
 /** Marathon needs at least this many meters. */
 export const MARATHON_WALK = 80;
-/** A Pacifist lasted at least this many seconds (and half the fight), and fired no more than this. */
+/** A Pacifist lasted at least this many seconds (and half the fight), fired no more than this, and bonked nobody with the mallet. */
 export const PACIFIST_LASTED = 40;
 export const PACIFIST_SHOTS = 30;
 
@@ -123,9 +145,15 @@ interface Rule {
 /** In order of how notable they are: the first ones are picked, and shown, first. */
 const RULES: Rule[] = [
   { kind: 'bonk', score: (e) => (e.kills >= 1 ? e.kills : null) },
+  { kind: 'helper', score: (e) => (e.tally.helped >= 1 ? e.tally.helped : null) },
   { kind: 'kraken', score: (e) => (e.by === 'kraken' ? Math.max(1, e.tally.slams) : null) },
   { kind: 'eggs', score: (e) => (e.tally.eggs >= 1 ? e.tally.eggs : null) },
   { kind: 'aliens', score: (e) => (e.tally.aliens >= 1 ? e.tally.aliens : null) },
+  { kind: 'bubbles', score: (e) => (e.tally.bubbled >= 1 ? e.tally.bubbled : null) },
+  { kind: 'driver', score: (e) => (e.tally.rammed >= 1 ? e.tally.rammed : null) },
+  { kind: 'roadtrip', score: (e) => (e.tally.driven >= ROADTRIP_DRIVEN ? Math.round(e.tally.driven) : null) },
+  { kind: 'mallet', score: (e) => (e.tally.bonks >= 1 ? e.tally.bonks : null) },
+  { kind: 'disguise', score: (e) => (e.tally.hidden >= DISGUISE_HIDDEN ? Math.round(e.tally.hidden) : null) },
   { kind: 'sharp', score: (e) => (e.tally.longest >= SHARP_RANGE ? Math.round(e.tally.longest) : null) },
   { kind: 'slimes', score: (e) => (e.tally.slimes >= 1 ? e.tally.slimes : null) },
   { kind: 'squatch', score: (e) => (e.tally.swipes >= 1 ? e.tally.swipes : null) },
@@ -141,7 +169,8 @@ const RULES: Rule[] = [
   { kind: 'gifts', score: (e) => (e.tally.gifts >= 1 ? e.tally.gifts : null) },
   {
     kind: 'pacifist', fewest: true, then: (e) => e.tally.lasted,
-    score: (e, fight) => (e.tally.lasted >= Math.max(PACIFIST_LASTED, fight / 2) - 1e-6 && e.tally.shots <= PACIFIST_SHOTS ? e.tally.shots : null),
+    score: (e, fight) => (e.tally.lasted >= Math.max(PACIFIST_LASTED, fight / 2) - 1e-6 && e.tally.shots <= PACIFIST_SHOTS
+      && e.tally.bonks === 0 ? e.tally.shots : null),
   },
 ];
 /** Only one of each pair is given: the second only if nobody earned the first. */

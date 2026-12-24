@@ -84,9 +84,9 @@ test('T counts as a game key only when a control names it', () => {
   assert.ok(!controlsUseT(undefined));
 });
 
-test('no game uses T today, so T is push-to-talk in every game', () => {
-  // If a game takes T, push-to-talk's key is left off there: say so in docs/CONTROLS.md.
-  for (const g of games) assert.ok(!controlsUseT(g.manifest.controls), `${g.manifest.id} uses T`);
+test('T is push-to-talk in every game but Bonk Royale and X, where it hides you in a disguise', () => {
+  // If another game takes T, push-to-talk's key is left off there: say so in docs/CONTROLS.md.
+  assert.deepEqual(games.filter((g) => controlsUseT(g.manifest.controls)).map((g) => g.manifest.id).sort(), ['bonk-royale', 'bonk-royale-x']);
 });
 
 test('the mic is live with open mic, and with push-to-talk only while held', () => {

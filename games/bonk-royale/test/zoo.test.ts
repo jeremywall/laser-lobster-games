@@ -10,6 +10,7 @@ import {
   ANIMALS, KANGAROO_HOP, ZOO_BURST, ZOO_KINDS, ZOO_LASTS, ZOO_MAPS, ZOO_SPOOK_FOR, ZOO_WINDOW, zooMoment,
 } from '../src/zoo.ts';
 import type { Animal } from '../src/zoo.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -31,8 +32,10 @@ function fight(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, i: number, x: number, z: number) {
@@ -217,7 +220,8 @@ test("shots can't hurt them, stop on them, and send them running the other way",
   letOut(match);
   const gorilla = animal(match, 'gorilla');
   const a = match.players[0]!;
-  a.owned = 0b11111;
+  a.owned = 0b111111;
+  fillGuns([a]);
   let spooks = 0;
   for (const weapon of ['smg', 'shotgun', 'sniper', 'rpg', 'flame'] as const) {
     a.weapon = WEAPONS.indexOf(weapon);

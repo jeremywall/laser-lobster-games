@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { INCOMING_FADE, INCOMING_MOST, INCOMING_RANGE, IncomingFire, markerAngle, strength } from '../src/incoming.ts';
 import { Match } from '../src/match.ts';
 import type { State } from '../src/shared.ts';
+import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -20,9 +21,11 @@ function fight(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
   for (const p of match.players) p.hp = 1e9;
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, i: number, x: number, z: number, yaw = 0) {
@@ -54,7 +57,7 @@ test('markers point the right way on screen, including behind', () => {
 test('a shot that hits you shows red, pointing at the shooter, even from behind', () => {
   const match = fight('a', 'b');
   put(match, 0, 0, 0, 0);
-  put(match, 1, 0, -20, 0);
+  put(match, 1, 0, -10, 0);
   const incoming = new IncomingFire();
   const now = shoot(match, incoming, 'a', 'b', [0, 0], 1);
   const [m] = incoming.live(now);

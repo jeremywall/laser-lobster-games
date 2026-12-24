@@ -128,13 +128,14 @@ game's details panel, and it's beside the game's name at the top while playing.
 | Phase | How long | What happens |
 |---|---|---|
 | `pick` | Up to 12 s | Everyone votes for a map. It ends 1.2 s after the last vote. |
-| `ready` | 5 s | "Dropping in… 5". Everyone floats down by parachute and can steer. Nobody can shoot. |
-| `play` | Until one is left, at most 360 s | Fight. The zone shrinks in stages. |
+| `ready` | 15 s | "Fight in 15". Everyone rides across the map on a giant pigeon and jumps off where they like (see "The pigeon ride"). Nobody can be hurt. |
+| `play` | Until one (or one team) is left, at most 360 s | Fight. The zone shrinks in stages. |
 | `done` | 7 s, or 12 s with awards | The winner and your place, with the funny awards as cards under it (see "Awards"), then back to the lobby. |
 
 - **Winning:** the last one standing wins. If the last two are knocked out on the same tick,
   they share it. If time runs out, whoever has the most health, shield and armor left wins,
   and ties share.
+- **Teams:** the host can pick pairs, two big teams, or everyone against the bots. Then the last team standing wins (see "Teams").
 - **Alone:** with one player it's about surviving. The game ends when you're knocked out or
   time runs out, and you win if you're still standing.
 - **Aliens** never count as standing, and knocking them out doesn't count toward winning
@@ -162,6 +163,7 @@ game's details panel, and it's beside the game's name at the top while playing.
   "Nightfall").
 - **The magic mushroom ring** never hurts anyone, never counts toward winning and never ends the
   game; being tiny or giant has a catch either way (see "The magic mushroom ring").
+- **Vehicles** never count as standing, and a knockout from driving into someone counts for the driver (see "Vehicles").
 - **Ghosts** (players already knocked out) never count as standing and never change who wins
   (see "Ghosts").
 
@@ -193,9 +195,15 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | Award | Earned by | Needs |
 |---|---|---|
 | 🏆 Bonk Master | the most knockouts | 1 |
+| 🤝 Helping Claw | the most teammates helped back up, with teams (see "Teams") | 1 |
 | 🐙 Kraken Snack | knocked out by the kraken (the number is how many slams they took) | — |
 | 🐔 Chicken Magnet | hit by the most eggs from the chicken rain | 1 |
 | 👽 Alien Hunter | the most aliens knocked out | 1 |
+| 🫧 Bubble Trouble | the most times catching someone in a bubble (aliens don't count) | 1 |
+| 🏎️ Road Hog | the most players launched by driving into them (see "Vehicles") | 1 |
+| 🚗 Road Trip | the furthest driven, in meters (riding along as a passenger doesn't count) | 200 m (`ROADTRIP_DRIVEN`) |
+| 🔨 Whack Attack | the most things bonked with the mallet | 1 |
+| 🥸 Master of Disguise | the longest time spent in disguise, in seconds, all told | 5 s (`DISGUISE_HIDDEN`) |
 | 🎯 Sharpshooter | the longest-range hit on someone, in meters | 30 m (`SHARP_RANGE`) |
 | 🟢 Slime Time | the most players slimed as a ghost | 1 |
 | 🦶 Bigfoot's Buddy | swiped by the sasquatch the most | 1 |
@@ -206,7 +214,7 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 | 🛡️ Tank | the most damage taken by someone still standing at the end; or, if nobody qualifies, the most shield and armor picked up (the chest's armor counts) | 60 damage (`TANK_TAKEN`), or 50 gear (`ARMORED_GEAR`) |
 | 🏃 Marathon | the furthest walked, in meters (on the ground, under your own steam) | 80 m (`MARATHON_WALK`) |
 | 🎁 Secret Santa | the most ghost gifts dropped | 1 |
-| 🙈 Pacifist | the fewest shots fired by someone who lasted at least 40 s and half the fight; the longest-lasting wins a tie | at most 30 shots (`PACIFIST_SHOTS`) |
+| 🙈 Pacifist | the fewest shots fired by someone who lasted at least 40 s and half the fight; the longest-lasting wins a tie | at most 30 shots (`PACIFIST_SHOTS`), and nothing bonked with the mallet |
 
 - **Picking:** the table is in order of how notable each award is. Each goes to whoever did it
   most; ties go to players before bots, then to whoever joined first. Going down the table, an
@@ -217,8 +225,9 @@ longer (`AWARDS_READ`), 12 s in all, to leave time to read them.
 - **Counting:** `Match` keeps a `Tally` for each player (`awards.ts`) during the fight: pads, air
   time, eggs, slams, aliens, gnomes, longest hit (the shooter's distance from who they hit, for
   rockets when it blows up), damage taken (before shields and armor, the zone too), gear, meters
-  walked, shots (a shotgun blast is one, a flamethrower puff is one), seconds lasted, players
-  slimed, gifts, washes and swipes.
+  walked, things bonked with the mallet, people launched with a vehicle, meters driven, people caught in a bubble (which also counts for longest hit, from when it caught them), seconds in disguise, shots (a shotgun blast is one, a flamethrower puff is one, and
+  a mallet swing is none), seconds lasted, players
+  slimed, gifts, washes, swipes and teammates helped up.
 
 ## The vote
 
@@ -239,14 +248,17 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 - **City:** a grid of ten streets each way with 9 × 9 blocks, one of them right in the middle.
   Most blocks have buildings with alleys between them, tallest toward the middle of town, and
   12 are plazas with a fountain, trees, crates and benches. There are about 80 parked cars to
-  hide behind, crates along the roads, and a row of shops around the edge.
+  hide behind, crates along the roads, and a row of shops around the edge. About 110 trash cans
+  (`TRASHCAN_COUNT`) stand along the edges of the sidewalks and plazas, just for show.
 - **Suburbs:** six streets and five avenues lined with houses facing the road. There are
   sheds, hedges, and trees in the yards, low fences between back yards that you can hop over,
   and cars along the curb. A few lots are empty and have trees instead. About half the houses
   have a garden gnome on the front lawn or out the back (about 110–130 a map). They're just for
-  show, and nothing bumps into them, until the gnome uprising.
+  show, and nothing bumps into them, until the gnome uprising. About half the houses (`BUSH_SHARE`) have a
+  bush or two against the wall, front or back, also just for show.
 - **Forest:** about 1,100 pines and leafy trees, with rocks, logs, cabins, a clearing in the
-  middle and four smaller ones further out, all over rolling hills (see "Hills").
+  middle and four smaller ones further out, all over rolling hills (see "Hills"). There are 130 bushes
+  (`BUSH_COUNT`) too, just for show.
 - **Island:** a round island surrounded by water, with grass out to 162 units and sand from there
   to the shore. Palms grow near the beach and leafy trees inland, with huts, rocks, crates, and a
   red-and-white lighthouse. The grass rises into hills, and the beach stays flat (see "Hills").
@@ -261,7 +273,23 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
   point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
   that's flat across them.
-- **Pickups:** every map has 160 pickup spots out in the open, at least 9 units apart.
+- **Pickups:** every map has 210 pickup spots out in the open, at least 9 units apart: 160 of every
+  kind (`PICKUP_COUNT`), and 50 more SMGs (`SMG_COUNT`), placed last so adding them moved nothing
+  else. About 115 of them are guns. From where people land, the nearest gun is
+  usually about 18 units away (2 s on foot), and within 36 (4 s) 19 times in 20.
+- **Ammo boxes:** with limited ammo there are 45 more spots, each an ammo box (`AMMO_COUNT`),
+  placed after every other pickup. A map with endless ammo is the same map without them.
+- **Disguises:** 28 more spots (`DISGUISE_COUNT`), half for each of the map's two (`DISGUISES_ON`; see "Disguises"). The bushes and trash cans, which
+  are there for people in disguise to blend in with, go down last of all, with their own random numbers, so adding them moved nothing. They aren't
+  solid, to people or to shots, and they keep clear of pickups, pads, loot boxes and gnomes.
+- **Loot boxes:** every map has 12 (`LOOT_COUNT`), from the map's seed but with their own random numbers, so
+  they're in the same places with limited or endless ammo. Each is in the open on flat enough ground, at least 12
+  units from the edge, 55 from the next box (`LOOT_SPREAD`), 2 from anything solid (`LOOT_ROOM`), and clear of
+  pickups, bounce pads and gnomes. See "Loot boxes" below.
+- **Vehicles to drive:** every map has 16 (`VEHICLES_ON`), mostly the small silly ones: 2 to 4 each of the go-kart, golf cart, tricycle, bathtub and
+  shopping cart, and 3 regular cars in the City and Suburbs. The Island and the Forest have no roads, so no cars. They go down last of all, from the map's seed with their own random numbers, so adding
+  them moved nothing. Cars stand on the roads. Each is in the open on flat enough ground, facing at least 14 units of clear way (`VEHICLE_AHEAD`), 45 from the
+  next one (`VEHICLE_SPREAD`, less if the map's crowded), and clear of pickups, pads, loot boxes, gnomes, bushes and trash cans. The parked cars are still only cover. See "Vehicles" below.
 - **Bounce pads:** every map tries for 10 (`PAD_COUNT`), and in practice always gets them. They
   come from the seed like everything else, placed after the rest of the map so adding them moved
   nothing. Each is in the open, at least 20 units from the edge, at least 50 from the next pad
@@ -275,9 +303,9 @@ the island is round with its edge 200 units from the middle. (Before, they were 
 
 - **Walking:** 9 units a second.
 - **Jumping:** high enough to get onto a crate or car, or over a fence (up to about 1.6).
-- **The drop:** everyone starts 34 units up, spread around a ring at 62% of the way to the
-  edge (about 130 units out), facing the middle. You fall no faster than 7 units a second until you land.
-- **Landing** never hurts, from any height.
+- **The drop:** everyone rides in on a giant pigeon and floats down from it by parachute (see "The pigeon
+  ride"). You fall no faster than 7 units a second until you land.
+- **Landing** never hurts, from any height, except falling out of a bubble (see "The bubble gun").
 - **How people walk:** everyone (you, other players and bots) steps in time with how fast they
   go, so their feet stay put on the ground. Each step lifts the knee and bends it, straightens it
   to plant the heel, and pushes off the back foot, with the boot tipping at the ankle. The body
@@ -292,6 +320,35 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   ground the whole way, so you can jump from anywhere on a slope. Hills block shots and hide
   people behind them, so the top of one sees further and the far side is cover.
 - **Low gravity** makes jumps about 3 times as high, and slower to come down (see "Low gravity").
+
+### The pigeon ride
+
+Everyone sits together on the back of a giant pigeon that flies straight across the map, and jumps off
+wherever they like (`ride.ts`, issue #433). The ride is the whole `ready` phase. It's not the City's surprise pigeon
+(see "The giant pigeon"): that one is gray, sits on a roof and comes later.
+
+- **The line:** a random straight line over the middle of the map, the same for everyone. It sets off 180 units out
+  (`RIDE_REACH`), passes within 45 of the middle (`RIDE_DRIFT`), and ends 180 out on the far side 15 s later
+  (`RIDE_SECONDS`), at about 24 units a second. The passengers sit 70 units up (`RIDE_HEIGHT`; the tallest building is about 37).
+- **Jumping off:** Jump, any time after the first second (`RIDE_BOARD`, so the press that voted for the map can't throw
+  you off). Your parachute is open at once: you fall no faster than 7 a second and steer at walking speed, so you're in the air for about
+  10 s and can land up to about 90 units from where you jumped.
+- **The far side:** anyone still on when the ride ends is dropped off there, always over land.
+- **Until the ride ends** nobody can shoot, swing or be hurt, and the zone's clock and the surprises wait. Once you've landed you can
+  run, jump, slide, pick things up, open loot boxes and drive (nobody can be run over yet). Bounce pads and dances wait for the fight.
+- **When it ends** the fight is on, also for anyone still floating down. Like after a bounce, they can shoot and be shot.
+- **The Island:** wherever you steer, you stop at the shore, so nobody lands in the sea.
+- **Awards:** floating down off the pigeon doesn't count as time off the ground.
+- **The pigeon:** cream and caramel, about 23 units across the wings, in a leather flying cap with goggles and a long red
+  scarf. On its back is a red saddle rug with a brass rail and eight colored cushions, two by two, and everyone sits on theirs with
+  their legs out and their mallet up. It beats its wings four times, then glides, over and over, going up and down a little
+  as it does. After the ride it climbs away over the edge of the map for 8 s (`RIDE_LEAVES`).
+- **On screen:** "Fight in 12" counts down with what to do under it. A big bouncing "Space Jump!" (✕ on a controller) shows as soon as you
+  can jump; on a touch screen the Jump button itself turns big and yellow and says "Jump!", and the other buttons wait. The minimap
+  grows while you ride, and shows the line as a yellow dashed arrow and the pigeon where it is now.
+- **The view:** in both 1st and 3rd person the camera circles the pigeon from 15 behind (`RIDE_BACK`) and 5.5 up (`RIDE_UP`),
+  starting out looking ahead and down. Look round with the mouse, right stick or a thumb. When you jump it swoops in to your own view over 0.8 s
+  (`LEAP_EASE`). With easy controls the view tips down by itself while you float, so you can see where you'll land.
 
 ### Sprinting
 
@@ -363,7 +420,7 @@ down a hill. The server decides it, so everyone sees the same slide.
   you can't chain slides for ever.
 - **Cooldown:** 1 s (`SLIDE_COOLDOWN`) after a slide ends before you can slide again.
 - **Can't slide:** while aiming, floating down (at the start or after a bounce pad), dancing,
-  being washed along by the tsunami, as a ghost, in the air, or before the fight starts. You can't
+  being washed along by the tsunami, as a ghost, or in the air. You can't
   start a dance mid-slide.
 - **Feel:** your body drops low and leans back with one leg straight out in front and the other
   tucked under, the gun still on your aim. The view drops with you, tilts a touch and widens like a
@@ -377,10 +434,10 @@ A bright pink trampoline with yellow springs, a glowing ring round it, and a fai
 light above it so you can spot it from far away. Pads show on the minimap as pink dots.
 
 - **The launch:** walk (or jump) onto a pad, within 1.7 units of its middle (`PAD_RADIUS`),
-  and it throws you straight up at 36 units a second (`LAUNCH`). You top out about 27 units up,
-  a little under the drop's 34. The mat squashes and springs back, and it goes "boing".
+  and it throws you straight up at 36 units a second (`LAUNCH`). You top out about 27 units up.
+  The mat squashes and springs back, and it goes "boing".
 - **The parachute** opens by itself just before the top, once you're rising slower than 3 units a
-  second (`CHUTE_OPENS`). It's the drop's parachute: you fall no faster than 7 a second
+  second (`CHUTE_OPENS`). It's the same parachute as off the pigeon: you fall no faster than 7 a second
   (`GLIDE_FALL`) and steer with the usual controls at walking speed. From a pad that's about
   5–6 s in the air, so you can glide 40–50 units, straight over buildings and fences. Come down onto a tree and you land on its top (see
   "Tree tops").
@@ -391,27 +448,54 @@ light above it so you can spot it from far away. Pads show on the minimap as pin
 - **Cooldown:** after you land from a glide, a pad waits 1 s (`PAD_COOLDOWN`) before it throws
   you again, so you can step off if you land on one. Stand on it longer and up you go again.
   A normal jump onto a pad doesn't wait.
-- **When:** pads only work during the fight, not while everyone's dropping in. They work for
+- **When:** pads only work during the fight, not during the pigeon ride. They work for
   players and bots alike.
 - **Shooting while gliding** is allowed, and you can be shot. Mid-fight, a bounce is a way to
   escape or to get the drop on someone, and shooting down from the sky is fun. It's fair
   because someone gliding is easy to hit: they fall slowly and steadily, can't jump or dodge
-  up and down, and stand out against the sky under a big parachute. At the drop nobody can
+  up and down, and stand out against the sky under a big parachute. On the pigeon ride nobody can
   shoot, because the fight hasn't started.
-- **Pickups** can't be grabbed while gliding, same as at the drop.
+- **Pickups** can't be grabbed while gliding, same as when you float down off the pigeon.
 - **Low gravity** throws you about twice as high, about 54 up (see "Low gravity").
+
+### The mallet
+
+Everyone, bots included, drops in with a giant squeaky mallet and nothing else, and has to find a
+gun. The mallet is always slot 1: it can't be dropped, lost or left behind (`MALLET` in
+`shared.ts`; how it works is in `mallet.ts`).
+
+- **A swing** does 25 damage, so 4 knock out someone with no shield or armor. You can swing every
+  0.8 s, and holding fire keeps swinging. It lands the moment you swing.
+- **What it reaches:** everything within 3 units of your eyes, measured to the near side of it,
+  and within 0.6 rad (`MALLET_WIDE`) either side of where you aim. Up and down is looser (0.8 rad,
+  `MALLET_TALL`), so a gnome by your feet is easy to hit. One swing bonks everything in reach.
+- **Walls stop it.** You have to be able to see their middle or their top, so a low fence between
+  you doesn't get in the way.
+- **Flying back:** a hit knocks people about 6 units away from you (`MALLET_SHOVE`, fading like the
+  sasquatch's swipe) and up off the ground (`MALLET_SHOVE_UP`). There's no fall damage, even when
+  you're knocked off a roof.
+- **Everything guns work on**, it works on: aliens, garden gnomes (one bonk pops one), the giant
+  pigeon, the kraken's tentacles and zoo animals (which bolt). Like shots, it does nothing to the
+  sasquatch but ruffle its fur.
+- **Aiming** with it (L2) only slows your walk, and moves the camera in like any other weapon.
+- **Seen and heard:** it swings up and down in your hands and in everyone's 3rd-person body
+  (`swingAt`), with a whoosh. When it lands there's a hollow thunk and a rubbery squeak, and yellow
+  and pink stars. Your controller gives a short thunk too (`RUMBLE_BONK`). A swing isn't gunfire,
+  so a miss shows no arc round the crosshair; a hit on you does.
 
 ### Weapons
 
-Everyone starts with the SMG. Ammo never runs out and there's no reloading: how often you can
-shoot is the only limit. Pressing R just says so.
+Everyone starts with only a mallet (see "The mallet" above) and finds the rest. How much ammo each
+gun has is under "Ammo and reloading" below.
 
 | Weapon | Shots | Damage | Spread | Reach | Notes |
 |---|---|---|---|---|---|
-| SMG | 10 a second | 8 | 0.035 rad | 70 | |
+| Mallet | 1 every 0.8 s | 25 | — | 3 | Slot 1, always yours. Knocks people flying. |
+| SMG | 10 a second | 8 | 0.035 rad | 70 | The most common gun on the map. |
 | Shotgun | 1 every 0.85 s | 8 pellets × 11 | 0.09 rad | 30 | Pellets lose up to half their damage with distance. |
 | Sniper | 1 every 1.2 s | 90 | none | 260 | Right mouse or Z zooms. |
 | RPG | 1 every 1.4 s | Up to 85 | none | 200 | The rocket flies at 45 a second and blows up on walls, the ground, or people. The blast reaches 5.5 units and does 40% at its edge. |
+| Bubble gun | 1 a second | Up to 20, from the fall | none, but it wobbles | 40 | A slow bubble that floats people up and drops them. See "The bubble gun". |
 | Flamethrower | 20 times a second | 5 | 0.22 rad cone | 18 | Burns everyone in the cone who isn't behind a wall. Archived: see below. |
 
 - **The flamethrower is archived.** Nothing hands it out: it isn't a map pickup, pigeon loot,
@@ -433,6 +517,134 @@ shoot is the only limit. Pressing R just says so.
   same for its own prediction.
 - **Your own rockets** never hurt you.
 - **Low gravity:** rockets fired then fly 1.5 times as far (300) before they blow up by themselves.
+
+### The bubble gun
+
+It hardly hurts, but it gets people out of your way, and out in the open. The rules and numbers are in
+`bubble.ts`; its ammo is under "Ammo and reloading".
+
+- **The shot:** one bubble a second. It flies at 18 a second (`BUBBLE_SPEED`), twice as fast as walking, so you can
+  see it coming and step aside. It wobbles up to 0.45 to the side and 0.25 up and down (`BUBBLE_WOBBLE`), each its own
+  way, and is 0.5 from its middle to its edge (`BUBBLE_RADIUS`). It pops on walls, the ground and tree trunks, or after
+  40 units.
+- **A hit** traps whoever it touches in a big bubble (1.4 from its middle to its edge, `CATCH_RADIUS`; half that round
+  someone tiny and double round a giant). It floats them straight up 12 units, about 40 feet (`CATCH_HEIGHT`), in 3 s
+  (`CATCH_SECONDS`), then pops. It catches people who are walking, sliding, jumping, under a parachute or being washed
+  away. Never the one who fired it.
+- **In the bubble** you can look around and swap weapons, but not walk, jump, shoot, swing, reload, dance, use things or
+  pick them up. Being caught stops a reload, a dance, a slide and opening a loot box. Nothing can knock you about in there: not the
+  pigeon's gust, not the tsunami. The zone still hurts (or heals, in a disco storm).
+- **The fall** does up to 20 damage (`SPECS.bubble` in `shared.ts`): all of it from 12 units or more, and less from lower down, in step
+  (`fallDamage`). Shield and armor soak it up like a shot, giants take half and a tiny shooter does less. It's a hit from whoever fired, so a knockout
+  is theirs, with 🫧 in the feed. **It's the one fall that hurts:** every other landing is free. You can steer as you fall.
+- **Landing on a roof** or a tree top counts as landing, and it's a shorter fall, so it hurts less. So does landing on a bounce
+  pad or a mushroom cap, which then throws you. The tsunami's water breaks the fall.
+- **Popping it early:** anyone's shot, blast, flame, laser, mallet swing, egg, swipe or other bubble pops it. That hit does nothing else
+  to the person inside: no damage and no knock back, even from the rest of a shotgun blast. The bubble is as big a target as it looks.
+- **Roofs and trees:** it pops as soon as it touches the eaves of a roof or the leaves of a tree, so standing under one is
+  good cover. The leaves start at the top of the trunk and reach 1.9 (pine), 2.2 (leafy) or 1.6 (palm) times the tree's size
+  out from it (`leavesReach`). The server works out how long it'll last as it catches you (`lastsFor`).
+- **Nobody gets stuck:** you can't be caught again for 3 s after a bubble pops (`CATCH_AGAIN`). One that touches you before then
+  just pops.
+- **Aliens** can be bubbled the same way, and the fall does 20 to them too. Their saucer can still beam them back up out of one.
+- **Everything else** only pops it: the sasquatch, the giant pigeon, zoo animals, the kraken's tentacles and garden gnomes. It goes
+  through ghosts, chickens and pickups.
+- **When the fight ends** with someone still in the air, they come down unhurt, so it never changes who won.
+- **Seen and heard:** a see-through bubble with a bright edge, two glints and slow bands of pink, gold, green and blue. It swells up
+  with a bounce and quivers. People inside roll gently about, and so does your view. From inside you see only a faint shimmer. It bursts into droplets. For the sounds
+  see "Sounds". Notes say who caught you, and who you caught. A controller gives a soft wobble as you're caught.
+- **The gun** is a teal toy with a pink wand ring on the front, a film of soap across it, and a bottle of soap upside down on top.
+
+### Disguises
+
+Something to find that turns you into a thing from the map, that looks just like the real ones there. The rules are in `disguise.ts`.
+
+- **Each map has its own two:** a bush or a tree (a pine) in the Forest, a garden gnome or a bush in the Suburbs, a crate or a trash can in the City, and a
+  palm or a crate on the Island. Lying about, one is a toy version of the thing in dark glasses, with a big nose and a mustache, on a light green ring.
+- **You carry one at a time.** Picking up a different one swaps it, and the old one is gone. The same one again stays where it is. It isn't a weapon,
+  so it never leaves your hands empty, and it's not in loot boxes. Getting knocked out loses it.
+- **Using it:** press T, d-pad ↓, or the Hide button. (T is push-to-talk in other games, so here that's only the 🗣️ button in the top bar.) You turn into the thing in a soft puff. You have to be standing still with your feet on something:
+  not in the air, under a parachute, on the giant pigeon, in a bubble or falling out of one, sliding, washed along, being knocked about, or a ghost. It works
+  up on roofs too, and as soon as you've landed off the pigeon. When you can't, a note says why.
+- **It ends** when you move, jump, shoot, swing the mallet, use something, dance or get hit (even if a shield soaks it up), or when anything else moves you: a gust, a
+  wave, a bounce pad, a bubble. A ghost sliming you ends it too. There's another puff, and whatever you did happens at once, so you can jump out shooting.
+- **What doesn't end it:** looking around, which never turns the thing, aiming, swapping weapons and reloading. A stick that's only a little off its middle doesn't either.
+- **You keep it,** and it's ready again 3 s after it ends (`DISGUISE_AGAIN`), for the whole round.
+- **What others see** (but not your team, see "Teams") is one more bush. No name, no weapon, nothing on the minimap, and no sign of slime, a sugar rush or being tiny or giant: the thing is always its usual size. Aim help doesn't
+  pull toward it, and a shot that hits it sparks like a shot at a wall; only the hit marker and the damage say otherwise. The puff can be heard within 20 units (`DISGUISE_EARSHOT`).
+- **The hit area is the thing's,** not yours (`bitsOf`): a gnome and a trash can are small, a crate is a square block, and a tree is its trunk and its branches, so it's easy to hit.
+  Rocket blasts are measured to the nearest bit of it.
+- **It stands like the real ones:** crates square to the map, trees turned the way a tree there would be, and on a slope, down to the lowest ground under it (`propFor`).
+- **Your own view** goes to 3rd person, further out than usual, even if you play in 1st: right behind something small, and up over the top of a tree, so the others round it aren't in the way
+  (`DISGUISE_LOOKS`). The sniper's scope is off. The crosshair still shows where your shot will go.
+- **In disguise** you don't pick anything up or eat mushrooms. The zone still hurts you, and doesn't give you away until it knocks you out. Everyone comes out when the fight ends.
+- **Creatures** are fooled too: aliens, the sasquatch, garden gnomes, the kraken and the pirates' gunners leave you alone unless they're within 6 units (`DISGUISE_NOTICE`; the gunners never aim at you). Zoo
+  animals, the pigeon's gusts, eggs and slams that land on you anyway still get you.
+- **On screen:** the disguise you carry is beside your weapons, with "Ready", "Hiding" or the seconds left. On a touch screen it's the Hide button instead.
+- **Real or not?** A real bush, gnome or trash can lets shots through, and someone in disguise doesn't. Crates and trees stop both.
+
+### Ammo and reloading
+
+The host picks **Ammo: Limited or Endless** in the lobby, on every site. New lobbies start on Limited
+(`ammo` in the manifest's `options`). The rules and numbers are in `ammo.ts`.
+
+**Limited**
+
+| Gun | Loaded when full | Spare when found | Reloading takes | From an ammo box |
+|---|---|---|---|---|
+| SMG | 30 | 60 | 1.5 s | 30 |
+| Shotgun | 6 | 12 | 2.2 s | 6 |
+| Sniper | 4 | 8 | 2 s | 4 |
+| RPG | 1 | 3 | 2.5 s | 1 |
+| Bubble gun | 3 | 6 | 2 s | 3 |
+
+- **Found guns** come loaded, with the spare ammo above. That goes for guns on the map, from aliens,
+  from the giant pigeon and from the pirates' chest.
+- **One of each gun:** a gun you already have adds all its ammo to your spare instead. There's no
+  limit to how much you can carry. It doesn't swap you off what you're holding.
+- **Ammo boxes** are open red tins with three fat shells sticking out, on a red ring. There's one kind, and it gives
+  some ammo for every gun you carry. You can't take one with no gun: it stays put, and a note says
+  to find a gun first. They come back after 30 s like other pickups.
+- **Reloading:** R, □, or tapping your ammo on a touch screen. It keeps what was still loaded. A gun
+  that's empty does it by itself, also when you swap to it or find ammo for it. You can't
+  shoot meanwhile, but you can walk, sprint, jump and slide.
+- **Canceling:** swapping weapons stops a reload, and nothing goes in. So does swinging the mallet (you
+  have to swap to it), finding a new gun (which you switch to), starting a dance, and being knocked out. Being hit doesn't.
+- **Nothing left:** 0.3 s after its last shot (`SWITCH_AFTER`) you switch to your best gun that's loaded, else
+  your best that needs reloading, else the mallet (`nextWeapon`; the RPG is best, then the
+  sniper, the shotgun, the SMG and last the bubble gun, which can hardly knock anyone out by itself: `GUNS_RANKED`). An empty gun can't be picked, and swapping skips it, until you find
+  ammo for it. If all your guns were empty, finding some ammo brings one back out.
+- **Knocked out:** you leave your best gun with anything in it, with exactly what's left in it. If all your guns are
+  empty you leave the best one, empty. Picking up an empty gun doesn't switch to it, but
+  lets you use ammo boxes.
+- **The server decides** all of it. Your browser only counts your own shots off
+  a moment early (`LoadedGuess`), so the number keeps up with the trigger.
+- **The scope** closes while you reload, and aiming (L2) lowers the gun, so you can see what you're doing.
+- **The flamethrower** (archived) never runs out.
+
+**On screen**
+
+- What's loaded, big, and what's spare sit over the weapon slots, or over the Fire button on a phone
+  held sideways. Each slot also shows its own gun's numbers.
+- It says how to reload whenever you could. The number goes amber at a third of a load or less, and red and pulsing
+  at half a load or less with nothing spare (`levelOf`).
+- Over the crosshair, "Reloading…" has a bar that fills, and the crosshair fades. "Low ammo!" shows there for 2.5 s when you're
+  nearly out.
+- Finding ammo makes the number jump, and a gun running out for good says so.
+
+**The reloading acts** (`reload.ts`) are the same in your own hands and on everyone's bodies, where the
+left hand does the work:
+
+- **SMG:** the magazine drops out, a new one goes in, and the bolt on top is racked.
+- **Shotgun:** it's rolled over, four fat red shells go in underneath, and it's pumped.
+- **Sniper:** the bolt is lifted and pulled back, four brass rounds go in, and it's pushed home.
+- **RPG:** a new rocket is lined up with the front of the tube, slid in, and slapped on the nose. The tube shows
+  empty once it's fired. On a body the arm stretches like a cartoon's to reach.
+- **Bubble gun:** the empty soap bottle is plucked off the top like a cork, and a full one is plugged in, neck down,
+  and glugs.
+
+**Endless** plays as it did before ammo was limited: guns never run out or reload, there are no ammo boxes or
+ammo numbers, you can't pick up a gun you already have, and pressing R makes a joke.
 
 ### Where shots come from
 
@@ -467,6 +679,49 @@ turn and react even when you can't see the shooter, or have the sound off (`inco
 - **Armor:** up to 50, gold. It soaks up half of what gets past the shield, until it runs out.
 - **The zone** goes straight through shield and armor.
 - **Alien lasers** hit shield and armor like any other shot.
+
+### Teams
+
+The host picks **Teams** in the game's details panel, on every site (`teams` in `src/manifest.ts`, rules in `teams.ts`). Everyone for
+themselves is where it starts, and plays exactly as it did before there were teams.
+
+| Choice | Who's together |
+|---|---|
+| Everyone for themselves | nobody |
+| Pairs | twos. An odd one out plays alone. Needs 3 players |
+| Two big teams | half and half, up to 4 against 4 |
+| Everyone vs bots | all the people against all the bots, however many of each |
+
+- **Drawing them:** at random each round, people before bots (`drawTeams`). In Pairs, people are paired with people, and only the last
+  one over gets a bot. In Two big teams, the people are split as evenly as they go, then the bots, so each side has as near as possible
+  the same number of both. Uneven teams still play. The map vote says who you're with, and so does a toast as the ride starts.
+- **If it can't work** (there'd be only one team: no bots for Everyone vs bots, or two players in Pairs), the map vote and a toast say
+  why, and it's everyone for themselves.
+- **Names and colors:** Team Coral 🪸, Bubble 🫧, Kelp 🌿 and Starfish ⭐, or Team Lobster 🦞 and Team Robot 🤖 in Everyone vs bots.
+- **Teammates can't hurt each other** with anything. Shots, rockets and bubbles go right past a teammate, a mallet doesn't move them, a blast does
+  nothing to them, and gunfire from them near you doesn't put an arc round your crosshair. Aim help ignores them.
+- **Seeing them:** a name in the team's color over each teammate's head, through walls and at any distance, with how far away they are
+  past 12 units. It fades when you're within 5. They're smaller arrows in the team's color on the minimap. Under the minimap is your team's name and each
+  teammate's name, health and shield, with an icon for what they're up to (🐦 still on the pigeon, 🪂 floating down, 🫧 in a bubble, 🥸 in disguise,
+  💫 down, 🤝 being helped, 👻 out). Your team knows where you are in disguise: they see the bush, with your name over it. Nobody else is told.
+- **The drop:** "🪂 Pip jumped!" shows as a teammate goes, and while they float down a dashed line runs from them to a ring on the ground
+  under them, so you can see where they'll land and follow.
+- **Knocked down:** at 0 health with a teammate still standing, you're not out. You sit dizzy where you fell, rocking about with stars going round
+  your head, and keep everything you carry. Nothing can hit you, the zone included, and nothing chases you. You can look around, from behind yourself, but not
+  move or do anything. "💫 You're down!" counts down.
+- **Getting someone up:** stand within 2.5 units of them (`HELP_REACH`), on the same level, for 3 s (`HELP_SECONDS`). There's no button. A ring
+  fills up for both of you. They get up with 30 health (`HELP_HP`) in a burst of confetti. Stepping away starts it over. You can shoot while you help, and being
+  hit doesn't stop it, but in disguise you have to come out first.
+- **Knowing they need you:** a red "Pip is down!" sign at the top counts down, their row under the minimap flashes, they're a pulsing red cross on the
+  minimap, and there's a dizzy ring over their head, or an arrow round your crosshair when they're off your screen.
+- **Out of time:** after 20 s (`DOWN_SECONDS`) you're out, drop your things as usual, and come back as a ghost. The clock stops while someone's helping.
+- **Whose knockout:** whoever knocked you down gets it, but only once you're really out. The feed shows a knock down with 💫, and someone helped up with 🤝.
+- **A whole team down** is out at once, so a team of one is out straight away. If the last one standing leaves the game, the rest of their team is out too.
+- **Winning:** the last team standing wins, everyone on it, ghosts too. Winners still down get up for the end screen. If time runs out, each team's
+  health, shield and armor are added up (someone down adds nothing), and the most wins; ties share. If the last teams go out on the same tick, they share it. The end
+  screen says "Team Coral wins!" with everyone on it, and your team's place. Before your team is out, a ghost's banner says "Your team's still in!".
+- **Ghosts** only slime other teams, and their gifts are worth twice as much to their own (`TEAM_GIFT`): 40 health, 40 shield, 40 armor or a 10 s sugar rush.
+  Anyone else gets the usual.
 
 ### Ghosts
 
@@ -598,12 +853,103 @@ for fun: they never help or hurt anyone.
 
 ### Pickups
 
-- **Kinds:** shotgun, sniper, RPG, health (+40), shield (+25) and armor (+25). Ghosts drop gifts
+- **Kinds:** SMG, shotgun, sniper, RPG, bubble gun (on a pink ring; 20 a map, `BUBBLE_GUN_COUNT`, where there are about 28 shotguns), health (+40), shield (+25) and armor (+25), and ammo boxes with
+  limited ammo (see "Ammo and reloading"). Ghosts drop gifts
   (a surprise that always opens: +20 health, shield or armor, or a sugar rush; see "Ghosts").
+  And disguises (see "Disguises").
 - **Grabbing:** walk within 1.7 units. Picking up a new weapon switches to it.
-- **Leaving them:** you can't pick up a weapon you already have, or health, shield or armor
-  you're already full of. A ghost's gift is the exception: it always opens.
+- **Leaving them:** you can't pick up health, shield or armor you're already full of, an ammo box
+  with no gun, or, with endless ammo, a weapon you already have. A ghost's gift is the exception: it always opens.
 - **Coming back:** a pickup returns to its spot 30 s after someone takes it.
+
+### Loot boxes
+
+There are 12 on every map: chunky teal toy crates with googly eyes and a coral lid that won't sit still, with a
+minty light leaking out from under it, a glowing ring on the ground, a soft beam of light overhead and a soft
+hum. The rules and numbers are in `loot.ts`.
+
+- **Opening one:** stand within 2.4 units (`LOOT_OPEN_REACH`) and hold Use for 1 s (`LOOT_OPEN_SECONDS`). A ring fills while
+  you hold, the box shakes harder and its hum climbs. Everyone near sees it shake. You can shuffle about while you hold, as long as
+  you stay close.
+- **What pops out:** it bursts open and throws out 3 different things (`lootInside`), all round it, for anyone to grab after
+  0.6 s (`LOOT_WAIT`): an SMG, shotgun, sniper, RPG, bubble gun, health, shield or armor, picked by `LOOT_WEIGHTS`. They last 60 s, like
+  anything else dropped.
+- **With limited ammo** one of the 3 is always a big ammo box: a wide red tray of six shells that gives every gun you carry
+  twice what an ordinary ammo box does (`LOOT_AMMO`). Like those, you need a gun to take it.
+- **Stopping:** letting go, walking away, being hit or shooting stops the opening, and so do dancing and being washed away. It starts again from
+  nothing, and you have to let go of Use first. The zone's damage isn't a hit.
+- **Two people** can hold Use on the same box. Whoever finishes first opens it.
+- **Once a game:** an opened box is gone for good.
+- You can walk through them, like pickups, and nothing hurts or moves them. They don't show on the little map.
+
+### The Use button
+
+Hold it next to something to use it: G on a keyboard, □ on a controller, and a button on touch screens that only
+shows when there's something to use, named for what it does ("Open", "Drive", "Hop in", "Take over" or "Get out"). It opens loot boxes and gets you in and out of vehicles, and
+it's built for more.
+
+- **The prompt**, under the crosshair, says which button for what you're playing with ("Hold G to open", "Hold □ to open" or "Hold the
+  Open button") beside the ring. It isn't there while you're in a vehicle, where the help in the corner says how to get out, unless there's a wheel to take. On a phone held upright it sits over the crosshair.
+- **□ reloads** when you aren't next to something you can use. Next to a box it only opens it. For a passenger in a vehicle a tap reloads, and holding it for 0.5 s (`HOP_OFF_SECONDS`) gets you out.
+- **Ghosts** can't use things: G and □ drop their gifts.
+- **Holding it early** is fine: it starts once you're close enough. After it's done, or stopped, let go before the next one.
+
+### Vehicles
+
+Six kinds of vehicle stand about, 16 in all on every map, for anyone to hop into and drive (`vehicles.ts`). A yellow arrow bounces over each
+empty one, so they don't get mistaken for the parked cars, and they're little yellow cars on the minimap.
+
+| | Go-kart 🏎️ | Golf cart ⛳ | Car 🚗 | Tricycle 🚲 | Bathtub 🛁 | Shopping cart 🛒 |
+|---|---|---|---|---|---|---|
+| What it's like | the quickest on the flat | bounces off everything | sturdy and heavy | slow, squeaky, and it weaves about by itself, but it turns tightly | slides round corners sideways, and leaves a trail of bubbles | rattles, nothing special on the flat, and up to twice as fast down a hill |
+| Where | everywhere | everywhere | City and Suburbs | everywhere | everywhere | everywhere |
+| Top speed (walking is 9, sprinting 13.5) | 22 | 15.5 | 19.5 | 12 | 17 | 14.5, and 29 downhill |
+| Backing up | 8 | 7 | 8 | 5 | 6 | 6 |
+| Health | 90 | 120 | 200 | 60 | 150 | 80 |
+| Seats | 1 | 2 | 2 | 1 | 2 | 2 |
+
+- **What makes them different** is in `VEHICLES`: `grip` (how well the tires hold), `wobble` (how much it weaves) and `downhill` (the fastest it goes down a hill, in shares of its top speed),
+  besides the numbers above. The weaving is worked out from where it is, so your browser and the server agree on it.
+
+- **Getting in:** hold Use for 0.25 s (`ENTER_SECONDS`) within 2.9 units (`ENTER_REACH`) of one with nobody driving that's hardly rolling (`ENTER_SPEED`). You can as
+  soon as you've landed from the pigeon ride. Getting in ends a disguise, a dance, a reload and a slide.
+- **Getting out:** hold Use again, at any speed. You hop out on your own side, or whichever side has room, never inside anything solid, and it rolls to a stop without you.
+- **Driving:** left and right steer. Up goes, and down brakes and then backs up. It only turns while it's rolling, more gently at top speed, so it's easy to hold straight. A stick is at full gas
+  from about half way (`GAS_FULL`), so steering with a thumb never slows you down. There's no fuel.
+- **While you drive** you can't shoot, swing, reload, change weapon, dance, hide, pick things up or help a teammate up. Jump honks. Your sprint bar fills up.
+- **Passengers:** the golf cart, car, bathtub and shopping cart hold two. With someone driving and a free seat, slowed right down, Use says "Hop in".
+  - **Who:** anyone can ride with anyone, but with teams only teammates can share one.
+  - **What they do:** look where they like, shoot, reload, swap weapons and swing the mallet, and honk too. Not sprint, slide, dance, hide, pick things up or help a teammate up.
+  - **A truce:** two people in the same vehicle can't hurt each other, whoever they are, until one gets out. Otherwise a mallet or a shotgun would always hit the driver too.
+  - **If the driver goes** (gets out, is knocked out or leaves), it rolls to a stop, and the passenger can hold Use to take the wheel. Holding it again gets them out.
+  - **Their view** can be 1st or 3rd person. In 3rd it sits further back and up than on foot (`SEAT_BACK`, `SEAT_UP`), to see over the vehicle. It turns with the vehicle, but not while they're firing or aiming.
+- **The camera** sits behind it in 3rd person, whichever view you have picked, and swings round behind you as you turn. Look about with the mouse, a drag or the right stick, and it swings back after 1.2 s
+  (`CHASE_WAIT`). It widens a bit at speed. A purple bar under your health shows how much the vehicle has left.
+- **Driving into someone** at 6 or more (`RAM_SPEED`) launches them up and away with a silly boing, for 10 to 30 health, the most from 19 up (`RAM_DAMAGE`, `RAM_FULL`). Shield and
+  armor soak it like a shot. A knockout counts for the driver, even one who hopped out up to 3 s ago (`RAM_CREDIT`). The same vehicle can't launch the same person again for 2 s (`RAM_AGAIN`), nor you just after you get out. Any slower only pushes them. Teammates are only ever pushed.
+- **On foot** you walk round one. You can jump over the small ones, but not a golf cart.
+- **Its health:** shots, the mallet, fire, rockets and hard crashes wear it down. A crash over 9 (`CRASH_SPEED`) takes 1.5 for each unit a second over, and a gentler knock nothing. Under half, it
+  trails smoke. At 0 it breaks down for good in a puff of smoke ("Pfffft!"), and everyone in it hops out unhurt.
+- **Being shot in one:** the bodywork stops shots low down, and whoever's in it sticks out over it and can be shot as usual. Your team's shots do nothing to a vehicle a teammate's in.
+- **The world:** they climb hills (slower up, faster down), slide along or bounce off walls, trees and each other (the heavier one gives way less), and stop dead at the water's edge and the map's edge without a scratch. Nobody can get one into the sea.
+- **Stuck or tipped over:** with the gas held and getting nowhere for 2.5 s (`STUCK_SECONDS`), one hops to the nearest clear spot, facing a way it can go. On its side, it springs back up after 1.3 s (`TIP_SECONDS`).
+
+What the rest of the game does to them:
+
+| What | To a vehicle |
+|---|---|
+| The zone | Nothing. Everyone in it is hurt outside it as usual, so it's no place to hide. |
+| Bounce pads and mushroom caps | Throw it about 10 up and on the way it was going. It lands on its wheels without a scratch. |
+| Bubbles | Lift the driver right out of the seat (or the passenger, if there's nobody else to lift), and it rolls on without them. An empty one just pops the bubble. |
+| Rockets, cannonballs and the kraken's slams | Hurt it, shove it away, and tip it over if they're within 2 (`TIP_BLAST`). |
+| Chicken eggs | Hurt it, but don't shove it. |
+| Alien lasers | Hurt it. |
+| The tsunami | Washes it along spinning, everyone in it and all, and sets it down on its side when the water lets go. It hurts nobody. |
+| The sasquatch's swipe, the giant pigeon's gust, a mallet | Whatever would knock someone in it back shoves it instead, 0.45 as hard (`DRIVER_SHOVE`). |
+| Driving into the sasquatch | It doesn't budge: you bounce off. |
+| Driving into zoo animals, gnomes, aliens and chickens | Animals run off, gnomes pop, aliens are hurt, and chickens scatter. |
+| Low gravity | It flies further off bumps and pads. |
+| The magic mushrooms and disco | You can't eat a small mushroom from a vehicle. The disco heals everyone in it as usual. |
 
 ### The zone
 
@@ -675,7 +1021,7 @@ in `invasion.ts`).
   That's 8 SMG bullets, one close shotgun blast, one sniper shot, or one rocket. Every weapon
   hurts them, and so does the zone.
 - **Knocked out:** they pop in a cartoon puff of green smoke and leave a pickup that lasts
-  60 s: health (30%), shield (30%), armor (20%), or a random weapon: shotgun, sniper or RPG (20%).
+  60 s: health (30%), shield (30%), armor (20%), or a random weapon: shotgun, sniper, RPG or bubble gun (20%).
 - **Their size to shots:** the same cylinder as people, but 1.5 tall instead of 1.8.
 
 ### The sasquatch
@@ -763,7 +1109,7 @@ Whether it comes and when are picked at random when the map is built (`pigeonMom
   off forward and up over 4 s (`PIGEON_LEAVE`). Everyone sees "🐦 The pigeon panicked and
   dropped its loot!". A pile of 6 pickups (`PIGEON_LOOT`) lands on the ground just below the
   edge it sat on: health, shield, armor or a weapon, picked at random (`PIGEON_LOOT_KINDS`:
-  health 3, shield 3, armor 2, and shotgun, sniper and RPG 1 each, out of 11). They last 60 s like other drops.
+  health 3, shield 3, armor 2, and shotgun, sniper and RPG 1 each, and bubble gun 0.7, out of 11.7). They last 60 s like other drops.
   Nobody gets a knockout for it.
 - **Leaving by itself:** if nobody scares it off, it flies away 60 s after landing
   (`PIGEON_STAYS`), with a few calm wingbeats and "🐦 The pigeon flew away", and drops nothing.
@@ -1056,8 +1402,8 @@ are picked at random when the map is built (`gravityMoment` in `gravity.ts`).
   - **Jumping:** the same push off the ground goes about 3 times as high (about 4.8 instead of
     1.6) and stays up about 3 times as long (about 2.2 s), so you can hop onto cars, sheds and low
     roofs, and float over fences.
-  - **Bounce pads** throw you about twice as high as usual, about 54 up (`LOW_PAD_TOP`), well above
-    the drop. The parachute opens near the top as usual, and you glide down for about 8 s.
+  - **Bounce pads** throw you about twice as high as usual, about 54 up (`LOW_PAD_TOP`).
+    The parachute opens near the top as usual, and you glide down for about 8 s.
   - **Rockets** fired while it's on fly 1.5 times as far (`LOW_ROCKET_REACH`), 300 instead of 200,
     before they blow up by themselves.
   - **Drops** from someone knocked out float down slowly and land further out.
@@ -1286,7 +1632,7 @@ The game's details panel on the site lists these controls too, from `controls` i
 ### Normal
 
 - **Keyboard:** WASD or arrows move. Hold Left Shift to sprint (or double-tap W or ↑ and keep
-  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, 1–5 pick a weapon, and
+  holding it), and press C while sprinting to slide, and C again to cancel it (see "Sliding"). Space jumps, F or Enter fires, R reloads, holding G opens a loot box or gets you into a vehicle (see "The Use button"), T turns you into the disguise you carry (see "Disguises"), 1–6 pick a weapon (1 is the mallet, 6 the bubble gun), and
   Q and E swap through the ones you have. V switches between 1st and 3rd person, and X swaps
   which shoulder the 3rd-person camera looks over (see "View").
   B opens the dance wheel, then 1–4 picks a dance (see "Dance emotes"); B again closes it.
@@ -1296,7 +1642,7 @@ The game's details panel on the site lists these controls too, from `controls` i
   the pointer. If the browser won't lock it, dragging aims instead.
 - **Touch:** drag on the left half for a joystick that appears under your thumb, and drag
   anywhere else to aim. Fire (hold), Jump and Swap buttons are on screen, and you can tap the
-  weapon slots. Pushing the joystick right out to the edge of its circle sprints; ease back to
+  weapon slots. Tapping your ammo, by the Fire button, reloads. Next to a loot box an Open button shows, and next to a vehicle a Drive button: hold it. With a disguise, a Hide button shows. Pushing the joystick right out to the edge of its circle sprints; ease back to
   walk. While you sprint a Slide button shows: tap it to slide, and tap it again to cancel. The 💃 button opens the dance wheel, and tapping a dance starts it; it only shows
   while you can dance. Aiming gets a little help: the view tilts up or down toward someone near the
   crosshair.
@@ -1308,8 +1654,9 @@ The game's details panel on the site lists these controls too, from `controls` i
     let go and it carries on, press again to cancel it and sprint on.
   - R2 fires (hold). L2 (hold) aims: the gun comes up, you walk at half speed and shoot
     steadier (see "Weapons"), and with the sniper it zooms.
-  - ✕ jumps. □ is reload, which just makes the joke. △ switches between 1st and 3rd person. R3 doesn't swap shoulders on a controller; it slides.
+  - ✕ jumps. □ reloads, or, held next to a loot box or a vehicle, opens it or gets you in. △ switches between 1st and 3rd person. R3 doesn't swap shoulders on a controller; it slides.
   - L1 and R1, or the d-pad's left and right, swap weapons.
+  - D-pad ↓ turns you into the disguise you carry, unless the dance wheel is open.
   - D-pad ↑ opens the dance wheel; then ↑, →, ↓ or ← picks dance 1 to 4 (L1 and R1 pick 4 and
     2 too, while it's open).
   - In the map vote, L1 and R1 (or the d-pad) move along the maps and ✕ votes.
@@ -1321,7 +1668,8 @@ The game's details panel on the site lists these controls too, from `controls` i
   - The controller rumbles (`rumble.ts`) when you're hit by anything, even when your shield or
     armor soaks it all and you lose no health: a short light buzz for a small hit like an SMG
     bullet, up to a hard 0.35 s shake for a sniper shot, a rocket or a sasquatch swipe. Being
-    blown by the giant pigeon's gust or caught by the tsunami, which don't hurt, rumble too.
+    blown by the giant pigeon's gust or caught by the tsunami or in a bubble, which don't hurt, rumble too. So does
+    your own mallet landing on something, with a short thunk, launching someone with a vehicle, and crashing one hard.
     Only while a controller was the last thing used, and only on pads and browsers that can
     rumble; the zone doesn't.
 
@@ -1334,9 +1682,28 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
 - **Moving:** up and down move, and left and right turn.
 - **Sprinting:** double-tap up and keep holding it (or hold Shift). C while sprinting slides.
 - **Firing:** Enter.
+- **Opening a loot box, or getting in or out of a vehicle:** hold G.
+- **Driving:** up goes, down brakes and backs up, left and right steer, and Space honks.
+- **Hiding in a disguise:** T.
 - **Aim help:** stronger aim help, which also turns you toward anyone within about 17° of the
   crosshair who isn't behind a wall. With nobody there, the view levels itself out.
 - **The mouse** isn't used, so it never locks.
+
+### Driving
+
+| | Keyboard and mouse | Easy controls | Touch | Controller |
+|---|---|---|---|---|
+| Get in or out | hold G | hold G | hold Drive or Hop in, or Get out | hold □ |
+| Take the wheel, once the driver's gone | hold G | hold G | hold Take over | hold □ |
+| Steer | A and D, or ← and → | left and right | left thumb, left and right | left stick |
+| Go | W or ↑ | up | left thumb up | R2, or left stick up |
+| Brake, then back up | S or ↓ | down | left thumb down | L2, or left stick down |
+| Look about | mouse | — | drag on the right | right stick |
+| Honk | Space | Space | Honk (the Jump button) | ✕ |
+
+The triggers win over the stick. The help text in the corner says all this for whatever you're using. The Fire, Swap, dance and weapon buttons are hidden while you drive.
+
+Passengers look, aim, fire, reload and swap with the usual controls, and moving does nothing (with easy controls, left and right still turn). On a controller a tap of □ reloads, and holding it gets you out.
 
 ### Sprint
 
@@ -1352,7 +1719,7 @@ the old name, `no-reload-rumble-easy-controls`, still counts).
   to float down. C floats a ghost down too.
 - **Double-tap:** two presses of forward within 0.3 s (`DOUBLE_TAP_MS` in `controls.ts`).
 - **Touch:** the thumb counts as at the edge once it's 0.95 of the way out (`TOUCH_SPRINT_EDGE`).
-- **On screen:** the help text while dropping in says how to sprint with whatever you're using.
+- **On screen:** the help text while you float down off the pigeon says how to sprint with whatever you're using.
 
 ### View
 
@@ -1406,6 +1773,11 @@ on; see below).
   touch, controllers and easy controls steers the crosshair from where the camera is, so it
   lands on the person it's helping you aim at.
 
+### Teams
+
+Nothing new to press. Stand beside a teammate who's down for 3 s to get them up. Knocked down yourself, you can still look around (the mouse, a drag, the right
+stick, or left and right with easy controls), and the Fire, Jump and Swap buttons are hidden on a touch screen.
+
 ### Watching
 
 When you're out, the camera follows whoever knocked you out from behind, or else someone still
@@ -1436,7 +1808,31 @@ Ghosts don't watch at all (see "Ghosts" below).
 
 Bots grab gear, keep inside the zone, and fight, but they're built to be fun rather than mean:
 
-- **First shot:** they wait 15–25 seconds into the fight, so everyone can grab some gear.
+- **Jumping off the pigeon:** each bot has its own share of the ride to jump in, so they go one by one, all along it, and it's not the
+  same one first every game. Each picks a place 15 to 65 units off to one side, by a gun if there's one within 25 of it, and steers down to it.
+- **First shot (or swing):** they wait 15–25 seconds into the fight, so everyone can grab some gear. That's
+  the same at every skill.
+- **Skill:** the host picks **Bot skill** in the game's details panel, on every site, and everyone
+  else in the lobby sees the pick. It's Normal unless the host changes it, for all the bots in the
+  round. It changes three things (`BOT_SKILLS` in `bot.ts`), and never a bot's health, damage, how
+  long its bursts are, how far it sees or where it goes:
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | Sees you this long before shooting (`reaction`) | 1.2–2.2 s | 0.5–1.1 s | 0.25–0.55 s |
+  | Rests between bursts (`rest`) | 1.8–3.2 s | 0.8–1.8 s | 0.35–0.8 s |
+  | How far off its aim starts (`wobbleStart`) | 0.25 rad | 0.13 rad | 0.08 rad |
+  | How far off it still is once settled (`wobbleBest`) | 0.11 rad | 0.045 rad | 0.025 rad |
+
+  Easy is meant for a young kid's first game, and Hard should make a good player work for a win.
+  Normal is exactly how the bots were before there was a choice.
+- **On a team** (see "Teams"): bots never aim at teammates, and aren't fooled by a teammate's disguise.
+  - **Who they follow:** the nearest person on their team who's standing, or with only bots, the first one on the list.
+  - **Jumping off the pigeon:** they wait for whoever they follow to jump, go 0.25–1.1 s after them (`FOLLOW_JUMP`), and land about 9 away from them (`FOLLOW_LAND`).
+  - **Staying near:** once they have a gun they go back when they're over 40 away (`TEAM_FAR`), and wander within 16 (`TEAM_WANDER`). Finding a gun, and the zone, come first.
+  - **Helping:** they go to a teammate who's down within 90 (`HELP_FROM`), before anything else, sprinting 90% of the time, if they can get there in time and nobody they can
+    see is within 26 of either of them (`HELP_ALONE`). Once beside them they stand still until it's done, shooting if they have to, unless someone comes within 9 (`HELP_BRAVE`).
+    One bot goes at a time, the nearest. They only go out into the zone for someone with health to spare. They come out of a disguise to help.
 - **Dancing:** after knocking someone out, a bot with nobody else within 30 (`BOT_DANCE_SAFE`)
   dances 35% of the time (`BOT_DANCE_KO`), a random dance for 2–4 s (`BOT_DANCE_SECONDS`),
   standing still and not shooting; getting hit stops it like anyone's. A bot that wins dances
@@ -1462,6 +1858,47 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   someone.
 - **Weapons:** they swap to whatever they have that suits the distance: the flamethrower
   (under 14 units) or shotgun up close, the SMG or RPG in the middle, and the sniper far away.
+- **The bubble gun:** they get it out for anyone 8 to 26 units away (`BUBBLE_MIDDLE`) that a bubble can catch right now, person or
+  alien, while it's loaded, and stand about 15 off (`BUBBLE_STAND`). Bubbles are slow, so they aim 75% of the way ahead of someone
+  running (`BUBBLE_LEAD`). Once it has caught someone, or in the 3 s after, they go back to another gun. It doesn't count as a gun to fight with, so with only that and the mallet they
+  still look for another. They don't dodge bubbles.
+- **People in bubbles:** they leave them until last, and only pop 15% of the bubbles they could (`BUBBLE_POP_CHANCE`, decided once for
+  each). Caught in one themselves, they just look about until it pops.
+- **Disguises:** a bot walks right past someone in disguise unless it knows who it is. It does if it saw them change: they were in sight and within
+  about 70° of the way it was facing (`BOT_SAW`), or it was already after them. It also does once it's within 6 units (`DISGUISE_NOTICE`) with nothing in between.
+  Then it knows until they come out. It aims at the middle of short things.
+- **Bots in disguise:** they pick one up if they have none, and keep it. With nobody in sight, nothing better to do and the zone not closing, a bot hides
+  30% of the times it would have wandered off somewhere new (`BOT_HIDE_CHANCE`), and sooner when it's badly hurt (`BOT_HIDE_HURT`). It keeps dead still for 8–20 s
+  (`BOT_HIDE_SECONDS`), and comes out fighting if anyone it can see comes within 9 units (`BOT_POUNCE`), or when it has to leave for the zone.
+- **Saving ammo** (limited ammo only): they don't shoot at anyone further than 50 with the SMG, 28 with the bubble gun or 24 with the
+  shotgun (`SAVE_AMMO`), or while their aim is more than 1.2 units off to the side (`AIM_CLOSE`), so they waste
+  fewer shots. They only shoot at the pigeon and tentacles with more than one full load left (`KEEP_LOADS`).
+- **Reloading** (limited ammo only): an empty gun reloads by itself, but with someone in sight they swap to another that's
+  loaded and reaches. Resting between bursts with the target over 12 away (`RELOAD_ROOM`), they top up a gun under 40% full (`REST_RELOAD`).
+  With nobody in sight they reload everything they carry, one gun at a time.
+- **Finding ammo** (limited ammo only): under two full loads over all their guns (`LOW_LOADS`), the nearest ammo box or gun within
+  90 (`AMMO_REACH`) comes before other gear, unless they're badly hurt. Under five (`ENOUGH`) they pick up boxes like
+  other gear. With nothing left at all they act as if they had only the mallet.
+- **Loot boxes:** once they have a gun (or there's no gun to go for), one within 45 units (`BOX_REACH`) comes before other gear, but not before the zone, treasure or ammo they
+  badly need. They leave it if it's outside where the zone is heading, or anyone they can see is within 30 of it or of them
+  (`BOX_ALONE`). They stand by it and hold Use, unless they're fighting or running from something. If a hit stops them they try again, and they
+  give up on one they can't get to after 15 s (`BOX_GIVE_UP`).
+- **Vehicles:** they run out of the way of one going faster than 4 and heading for them, off to whichever side of its path they're on, once it's within
+  14 units (`VEHICLE_DODGE`), or 6 if it's coming up behind them (`VEHICLE_BEHIND`). They don't always make it. They don't bother with a teammate's.
+- **Driving** (`chauffeur.ts` turns the wheel, `bot.ts` decides when and where): out of the zone with at least 25 to go (`RIDE_TRIP`), 3 times in 4 (`RIDE_CHANCE`) they take an empty vehicle within 45
+  (`RIDE_REACH`), if nobody they can see is within 18, and drive it in. With nothing else to do they sometimes go for a spin (`SPIN_CHANCE`). It comes to a trip or two a game. They
+  get out once they're 10 inside the next circle (`RIDE_IN`), or where they were going, or after 35 s.
+- **Not getting stuck:** they look 15 ahead for a clear way. If they've hardly moved in 1.6 s they back up for a second, and the next time they get out, walk, and leave that one alone for 40 s (`RIDE_SKIP`).
+- **Riding along:** they hop in with a teammate who's driving within 16 (`HOP_REACH`) and has slowed down, and shoot from there. They get out to help someone up, after 6 s going nowhere
+  (`HOP_BORED`), or when the driver goes, unless they're out of the zone: then they take the wheel. They only ride with teammates.
+- **Finding a gun:** with only the mallet, the nearest gun within 120 units (`GUN_REACH`), or the
+  pirates' treasure, comes before everything but the zone. On the way they only stop to fight
+  someone within 10 (`MALLET_FIGHT`). They leave the giant pigeon and the kraken's tentacles alone
+  until they have a gun.
+- **The mallet:** they swap to it when whoever they're after is within 4 (`MALLET_CLOSE`), or when
+  it's all they have, and back to a gun when they aren't. They walk right up, swing once they're in reach, and
+  rest between swings for as long as their skill rests between bursts. They ignore anyone more than 2.5 above
+  or below them (`MALLET_LEVEL`), and hold their ground against a garden gnome so they can bonk it first.
 - **Getting around:** they head for the zone first, then for pickups they need within 60 units,
   then wander inside the next circle. They strafe while fighting, step around anything in the
   way, hop over low things, and jump and sidestep when stuck.
@@ -1533,14 +1970,26 @@ Bots grab gear, keep inside the zone, and fight, but they're built to be fun rat
   instead of 75), so they're fair, not blind. In tests a bot ignores someone 60 away at night
   and still spots someone 40 away, and a whole Forest bot game at night plays to the end.
 
-With 8 bots, a game usually ends after 1½–3½ minutes of fighting.
+With 8 Normal bots, a game usually ends after 2–4 minutes of fighting. In a few bot games, Easy ones
+took about 4 to 4½ minutes and Hard ones about 1½. With the skills mixed (before the mallet), a Hard bot
+won every time. In the nine bot games played with the mallet (#430), every bot steered its parachute down to a
+gun and had one as the fight started, so bots bonk each other only now and then.
+
+In eight more bot games with 8 bots (#431, rules only, no drawing), limited ammo didn't change how long games take: 137–240 s with Normal
+bots, against 194 and 229 s with endless ammo. Bots fired 540–820 shots instead of 940–1900, reloaded 60–165 times a game between
+them, took 5–17 ammo boxes, and never ran out: they pick up several guns, and carried about 11–16 full loads over all of them.
+
+In 24 bot games with 8 Normal bots (#432, 6 on each map, rules only), about 8 of the 12 loot boxes were opened in each, and games took 182 s on average
+instead of 161 s in the same games without boxes.
 
 ## Sounds
 
 All sounds are made by the synth, so there are no audio files. `cues.ts` compares one state with
 the next to work out what happened:
 
-- the drop, landing, the start, and the countdown
+- setting off on the giant pigeon, landing, the start, and the countdown
+- with teams: a woozy slide down and tweeting birds as you're knocked down, two honks and an "uh-oh" when a teammate is, and a springy
+  pop and a climb when someone's helped up (you, a teammate or anyone near)
 - each award card at the end: a little pop and a ding as it pops in (played by your browser when
   the card comes up, not from `cues.ts`)
 - ghosts: a wobbly rising "woooo" as you come back as one, a sparkly chime when a gift is dropped
@@ -1548,6 +1997,26 @@ the next to work out what happened:
   shimmer) when a gift pops open (yours, one you opened, or one within 70 units), a happy little swooping whoosh when your ghost slimes
   someone, a wet, gooey squelch when you're slimed or someone within 70 units is, and a soft ding
   when your slime is ready again (played by your browser, not from `cues.ts`)
+- the mallet: a whoosh as anyone within 20 units swings and misses (`WHOOSH_EARSHOT`; your own plays
+  as you swing, from your browser), and a hollow thunk with a dog-toy squeak when a swing lands on
+  or near you, or is yours. It takes the place of the tick your shots make when they hit
+- reloading: clicks, clacks and clunks that match each gun's act (`RELOAD_SOUNDS` in `reload.ts`): the
+  magazine in and out, a hollow pop for each shell, a clink for each round, a pump, a bolt, a slap that makes the RPG
+  ring like a pan, and a cork's pop, a plug and three glugs for the bubble gun. Yours are full volume, and others' are quieter and only within 18 units (`RELOAD_EARSHOT`; played by
+  your browser, not from `cues.ts`)
+- loot boxes: a soft two-note hum within 24 units of the nearest one (`HUM_EARSHOT`; played by your browser, not from `cues.ts`), which climbs and
+  flutters as you open it, then a cork's "pock", a rattle and a happy run up as one bursts open, yours or within 70 units
+- the bubble gun: a round, rising bloop as a bubble lets go (yours as you fire, or a quieter one within 70 units), a deep, wobbly bwoooop that climbs as one
+  catches you, someone you fired at, or anyone within 70 units, a big, loud, wet pop with droplets pattering after it as that bursts, and a little pop as one that caught
+  nobody bursts within 30 units (`FIZZLE_EARSHOT`)
+- vehicles: a door and an engine coughing into life as you get in, and a door as you get out; a big silly boing with a slide whistle as one launches someone, you, by you or near you; a
+  crunch and a hubcap rolling away for a hard crash near you; and a splutter and a long sagging puff as one breaks down. Horns are heard up to 90 units away
+  (`HONK_EARSHOT`): the go-kart goes meep-meep, the golf cart boops, the car goes ba-doo, the tricycle rings its bell, the bathtub quacks and the shopping cart beeps like a checkout. Yours honks as you press it
+- engines (played by your browser every frame, not from `cues.ts`): the loudest one near you, up to 55 units away (`ENGINE_EARSHOT`), or your own. The go-kart buzzes, the golf cart whines and the car rumbles. The others have no engine: the tricycle squeaks, the bathtub gurgles and the shopping cart rattles, over a quiet hum
+  (`ENGINE_PITCH`), higher the faster it goes, and tires squeal while it skids
+- disguises: a swish of cloth and four tiptoeing notes as you find one, a soft puff with a slide down as you or anyone within 20 units turns into something, and the same puff with a
+  slide up and a "ta!" as they come out
+- finding ammo: a jingly handful of shells. A gun running out for good: a dry click and a droopy "aw"
 - your hits landing, getting hurt, knocking someone out, and being knocked out
 - sprinting: quick soft footsteps while you sprint on the ground, and a short puff of breath when
   your bar runs out (played by your browser, not from `cues.ts`)
@@ -1622,6 +2091,10 @@ Some sounds come from elsewhere:
 - **Your own shots** play the moment you fire, from `sounds.ts`.
 - **Your own bounce** boings the moment your browser throws you up, not when the server hears
   about it. Landing after it plays the usual landing thud.
+- **The pigeon ride** (`sounds.ts`: `ride` and `wind`, called every frame): a soft whump each time its wings come down, timed from
+  the same clock that moves them (`whumpsBy` in `ride.ts`), three coos (`RIDE_COOS`: setting off, halfway and goodbye), and
+  wind that rises and falls. The pigeon is heard from up to 110 units away (`RIDE_EARSHOT`), so also as it flies off without you. The wind goes on more quietly as you
+  float down, and dies away near the ground. Jumping off is a falling "wheee" and the whump of your parachute, the moment you press Jump.
 - **The flamethrower** is a roar that's loudest when it's yours, and quieter for anyone else
   flaming within 40 units.
 - **The sasquatch's growl** warns you it's near, from `sounds.ts` (`growl`), called every frame
@@ -1682,7 +2155,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 | Pine | 6.5 (the top tier, below the point) | 1.0 |
 | Palm | 6.1 (the middle of the fronds) | 1.5 |
 
-- **Landing:** come down onto a top (from the drop's parachute, a pad's glide, or falling off
+- **Landing:** come down onto a top (from the pigeon's parachute, a pad's glide, or falling off
   something higher) and you stop on it, the same as a box's top or a roof. Landing packs the
   parachute away, with no damage.
 - **Only from above:** a top only catches you once you're already at or above it (within 0.3, as
@@ -1703,8 +2176,62 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 
 | Where | Setting | Value |
 |---|---|---|
+| `teams.ts` | `DOWN_SECONDS` / `HELP_SECONDS` / `HELP_HP` | out after 20 s down without help / 3 s to get someone up / with 30 health |
+| `teams.ts` | `HELP_REACH` / `HELP_LEVEL` / `TEAM_GIFT` | beside someone is within 2.5 across / 2 up or down / a gift is worth 2 times as much to the ghost's own team |
+| `mates.ts` | `CLOSE` / `CLOSE_FADE` / `EDGE` / `LANDING` | names fade within 5 / to 0.45 / this close to the screen's edge (0.06 of it) counts as off it / the landing ring is about 5 across |
+| `bot.ts` | `TEAM_FAR` / `TEAM_WANDER` / `FOLLOW_JUMP` / `FOLLOW_LAND` | 40 / 16 / 0.25–1.1 s / 9 |
+| `bot.ts` | `HELP_FROM` / `HELP_ALONE` / `HELP_BRAVE` / `HELP_STAND` | 90 / 26 / 9 / 1.6 |
 | `arena.ts` | `HALF` / `SHORE` / `INLAND` | 210 (maps are 420 across) / 200 / 162 |
-| `arena.ts` | `PICKUP_COUNT` | 160 |
+| `arena.ts` | `PICKUP_COUNT` / `SMG_COUNT` / `AMMO_COUNT` / `PICKUP_SPREAD` | 160 / 50 more / 45 more with limited ammo / 9 apart |
+| `arena.ts` | `BUBBLE_GUN_COUNT` | 20 |
+| `arena.ts` | `DISGUISES_ON` / `DISGUISE_COUNT` | two for each map / 28, half of each |
+| `arena.ts` | `BUSH_COUNT` / `BUSH_SHARE` / `TRASHCAN_COUNT` | 130 in the Forest / 0.55 of Suburbs houses / 110 in the City |
+| `disguise.ts` | `DISGUISE_AGAIN` / `DISGUISE_NOTICE` / `DISGUISE_NUDGE` / `DISGUISE_EARSHOT` | 3 s / 6 / 0.05 / 20 |
+| `disguise.ts` | `TREE_SIZE` / `PALM_SIZE` / `CRATE_SIZE` / `BUSH` / `TRASHCAN` | 1.2 / 1.1 / 1.5 / 0.85 wide, 1.15 high / 0.42 wide, 1.15 high |
+| `disguise.ts` | `BITS` / `DISGUISE_LOOKS` | what shots can hit of each / its icon and name, and where your camera sits |
+| `disguise.ts` | `BOT_HIDE_CHANCE` / `BOT_HIDE_HURT` / `BOT_HIDE_SECONDS` / `BOT_POUNCE` / `BOT_SAW` | 0.3 / 0.12 a think / 8–20 s / 9 / 1.2 |
+| `awards.ts` | `DISGUISE_HIDDEN` | 5 s |
+| `bubble.ts` | `BUBBLE_SPEED` / `BUBBLE_RADIUS` / `BUBBLE_WOBBLE` | 18 a second / 0.5 / 0.45 to the side, 0.25 up and down |
+| `bubble.ts` | `CATCH_RADIUS` / `CATCH_SECONDS` / `CATCH_HEIGHT` / `CATCH_AGAIN` | 1.4 / 3 s / 12 up / 3 s |
+| `bubble.ts` | `leavesReach` (× the tree's size) | pine 1.9, leafy 2.2, palm 1.6 |
+| `shared.ts` | `SPECS.bubble` | one a second, up to 20 damage from the fall, 40 reach |
+| `bot.ts` | `BUBBLE_MIDDLE` / `BUBBLE_STAND` / `BUBBLE_LEAD` / `BUBBLE_POP_CHANCE` | 8–26 / 15 / 0.75 / 0.15 |
+| `arena.ts` | `LOOT_COUNT` / `LOOT_SPREAD` / `LOOT_ROOM` | 12 / 55 / 2 |
+| `loot.ts` | `LOOT_OPEN_SECONDS` / `LOOT_OPEN_REACH` / `LOOT_THINGS` | 1 s / 2.4 / 3 |
+| `loot.ts` | `LOOT_WEIGHTS` | shotgun, health, shield, armor 3 each; SMG, sniper, RPG, bubble gun 2 each |
+| `loot.ts` | `LOOT_AMMO` | a big ammo box gives 2 times an ordinary one |
+| `loot.ts` | `LOOT_TOSS` / `LOOT_POP` / `LOOT_FROM` / `LOOT_WAIT` | 3.2 out / 6 up / from 0.8 high / 0.6 s |
+| `vehicles.ts` | `VEHICLES` | each one's health, top speed, gas, turning, grip, bounce, wobble, downhill speed, size, seats and weight: see "Vehicles" |
+| `vehicles.ts` | `DRIVE_BRAKE` / `DRIVE_COAST` / `DRIVE_EMPTY` | 30 / 6 / 14 a second, each second |
+| `vehicles.ts` | `GAS_FULL` / `SKID_SPEED` | 0.55 of the way / sliding sideways over 3.2 |
+| `vehicles.ts` | `VEHICLE_LAUNCH` / `VEHICLE_LAUNCH_ON` | 22 up / at least 8 on |
+| `vehicles.ts` | `CRASH_SPEED` / `CRASH_HURTS` | 9 / 1.5 for each unit a second over |
+| `vehicles.ts` | `RAM_SPEED` / `RAM_DAMAGE` / `RAM_FULL` / `RAM_AGAIN` / `RAM_CREDIT` | 6 / 10–30 / 19 / 2 s / 3 s |
+| `vehicles.ts` | `RAM_SHOVE` / `RAM_UP` | 14 and 1.1 of its speed across / 6 and 0.3 of its speed up |
+| `vehicles.ts` | `TIP_SECONDS` / `TIP_BLAST` / `BLAST_SHOVE` / `DRIVER_SHOVE` | 1.3 s / 2 / 13 / 0.45 |
+| `vehicles.ts` | `STUCK_REACH` / `STUCK_SECONDS` | under 1.2 / for 2.5 s |
+| `vehicles.ts` | `ENTER_REACH` / `ENTER_SECONDS` / `HOP_OFF_SECONDS` / `ENTER_SPEED` / `HONK_EVERY` | 2.9 / 0.25 s / 0.5 s / 4 / 0.35 s |
+| `vehicles.ts` | `HILL_DRAG` / `HILL_SLOWEST` / `HILL_STEEP` / `WOBBLE_EVERY` | 1.1 / 0.6 / 1 in 7 / 7 |
+| `vehicles.ts` | `SEATED` / `SEATED_EYE` | 1.25 tall / 1.05 up, from the seat |
+| `camera.ts` | `SEAT_BACK` / `SEAT_UP` | 1.9 / 0.6 further than on foot |
+| `arena.ts` | `VEHICLES_ON` / `VEHICLE_SPREAD` / `VEHICLE_ROOM` / `VEHICLE_AHEAD` | 16 a map / 45 / 1.6 / 14 |
+| `match.ts` | `HOP_OUT` / `HOP_BROKEN` / `WASH_SPIN` | 3 up / 7 up / 1.6 radians a second |
+| `bodywork.ts` | `CHASE` / `CHASE_PITCH` / `CHASE_TURN` / `CHASE_WAIT` / `CHASE_FOV` | 5.2–7.4 back and 1.7–2.2 up / -0.2 / 4.5 / 1.2 s / 9 degrees |
+| `garage.ts` | `SHOW` / `DETAIL` / `ARROW_SHOW` | 220 / 90 / 150 |
+| `bot.ts` | `VEHICLE_FAST` / `VEHICLE_DODGE` / `VEHICLE_BEHIND` / `VEHICLE_CLEAR` | 4 / 14 / 6 / 1.6 |
+| `bot.ts` | `RIDE_CHANCE` / `RIDE_TRIP` / `RIDE_REACH` / `RIDE_ALONE` / `SPIN_CHANCE` | 0.75 / 25 / 45 / 18 / 0.2 |
+| `bot.ts` | `RIDE_LASTS` / `RIDE_THERE` / `RIDE_FIGHT` / `RIDE_IN` / `RIDE_SOUND` / `BOARD_GIVE_UP` / `RIDE_SKIP` | 35 s / 9 / 25 / 10 / 0.3 / 12 s / 40 s |
+| `bot.ts` | `HOP_REACH` / `HOP_BORED` / `HOP_AGAIN` | 16 / 6 s / 12 s |
+| `chauffeur.ts` | `LOOK` / `CHECK_EVERY` / `CHECK_FAR` / `BACK_UP` | 15 / 1.6 s / 2.2 / 1 s |
+| `cues.ts` | `ENGINE_EARSHOT` / `ENGINE_VOLUME` / `ENGINE_PITCH` / `HONK_EARSHOT` | 55 / 0.13 near, 0.07 yours / 42–340 Hz / 90 |
+| `rumble.ts` | `RUMBLE_RAM` / `RUMBLE_CRASH` | 160 ms / 220 ms |
+| `use.ts` | `USE_LEVEL` | 2 (nothing further above or below you can be used) |
+| `cues.ts` | `HUM_EARSHOT` / `HUM_VOLUME` | 24 / 0.07 |
+| `client.ts` / `models.ts` | `LOOT_DETAIL` / `LOOT_BEAM` | 80 (further off, only the beam is drawn) / 0.24 |
+| `bot.ts` | `BOX_REACH` / `BOX_ALONE` / `BOX_STAND` / `BOX_GIVE_UP` | 45 / 30 / 1.6 / 15 s |
+| `ammo.ts` | `AMMO` | loaded, spare, reload time and box for each gun: see "Ammo and reloading" |
+| `ammo.ts` | `SWITCH_AFTER` / `TIME_TO_RELOAD` / `NEARLY_OUT` | 0.3 s / a third of a load / half a load |
+| `reload.ts` | `SHELLS` / `ROUNDS` / `RELOAD_EARSHOT` | 4 / 4, just for show / 18 |
 | `arena.ts` | `ROOFS` (rise / overhang) | house 2.6 / 0.6, cabin 2.2 / 0.7, hut 2.6 / 0.9 |
 | `arena.ts` | `ROOF_STEP` | 0.6 |
 | `arena.ts` | `crownTop` / `crownRadius` (× the tree's size) | leafy 6.2 / 1.6, pine 6.5 / 1.0, palm 6.1 / 1.5 |
@@ -1714,7 +2241,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
-| `match.ts` | `PICK_SECONDS` / `READY_SECONDS` / `GAME_SECONDS` | 12 / 5 / 360 s |
+| `match.ts` | `PICK_SECONDS` / the ride / `GAME_SECONDS` | 12 / 15 (`RIDE_SECONDS` in `ride.ts`) / 360 s |
 | `shared.ts` | `DONE_SECONDS` / `AWARDS_READ` | 7 s / 5 s more with awards |
 | `shared.ts` | `AWARDS_AFTER` / `AWARD_POP` | 0.4 s / 0.15 s |
 | `awards.ts` | `AWARDS_MOST` / `AWARDS_FEWEST` | 5 / 3 |
@@ -1723,15 +2250,32 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 | `match.ts` | `PICKUP_BACK_AFTER` / `DROP_LASTS` / `PICKUP_REACH` | 30 s / 60 s / 1.7 |
 | `match.ts` | `HIT_RADIUS` / `MAX_REWIND` | 0.75 / 0.35 s |
 | `match.ts` | `ZONE_START` / `ZONE_STAGES` / `ZONE_DRIFT` | 305 / see the zone table / 74 |
-| `match.ts` | `DROP_RING` | 0.62 of the way to the edge |
+| `ride.ts` | `RIDE_SECONDS` / `RIDE_BOARD` / `RIDE_LEAVES` | 15 / 1 / 8 s |
+| `ride.ts` | `RIDE_HEIGHT` / `RIDE_REACH` / `RIDE_DRIFT` | 70 up / sets off and ends 180 from the middle / passes within 45 of it |
+| `ride.ts` | `SEAT_WIDE` / `SEAT_GAP` | 1.5 across / 1.75 front to back |
+| `ride.ts` | `FLAP_EVERY` / `FLAP_BEATS` / `FLAP_ROUND` / `RIDE_COOS` | a beat every 0.9 s / 4 beats / then a glide, 5.4 s in all / coos at 1.4, 7.8 and 14.4 s |
+| `camera.ts` | `RIDE_BACK` / `RIDE_UP` / `RIDE_PITCH` | 15 / 5.5 / starts looking down 0.42 rad |
+| `client.ts` | `LEAP_EASE` / `PICKUP_DETAIL` | 0.8 s / 62 (further off, only a pickup's ring is drawn) |
+| `world.ts` | `FOG_HIGH` | the fog reaches 300 from up on the pigeon |
+| `bot.ts` | `LAND_OUT` / `LAND_GUN` / `LAND_EDGE` | 15–65 to one side / 25 / 15 in from the edge |
 | `match.ts` | `TEST_SOON` | 10 s: when forced UFOs, a forced sasquatch, a forced pigeon, a forced pirate ship, a forced gnome uprising, a forced tsunami, a forced kraken, forced chicken rain, a forced disco storm, forced low gravity, forced zoo animals, forced nightfall or a forced mushroom ring turn up (beta test options) |
 | `match.ts` | `SHOVE_STEP` | 0.5: a knock back that moves you further than this in a tick is split into steps this long, so it can't carry you through a wall |
 | `shared.ts` | `SPECS` | see the weapons table |
+| `mallet.ts` | `MALLET_WIDE` / `MALLET_TALL` | 0.6 rad either side / 0.8 rad above or below |
+| `mallet.ts` | `MALLET_SHOVE` / `MALLET_SHOVE_UP` | 30 a second (about 6 units in all) / 7 up |
+| `mallet.ts` | `SWING_LASTS` | 0.55 s, just for show: it lands at once |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
-| `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` / `DROP_HEIGHT` | 9 / 8.8 / 24 / 7 / 34 |
-| `bot.ts` | `FIRST_SHOT` / `REACTION` / `BURST` / `REST` | 15–25 / 0.5–1.1 / 0.8–1.8 / 0.8–1.8 s |
-| `bot.ts` | `WOBBLE_START` / `WOBBLE_BEST` / `SIGHT` / `LOOT_REACH` | 0.13 / 0.045 rad / 75 / 60 |
+| `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` | 9 / 8.8 / 24 / 7 |
+| `bot.ts` | `FIRST_SHOT` / `BURST` | 15–25 / 0.8–1.8 s |
+| `bot.ts` | `BOT_SKILLS` | reactions, rests and aim for Easy, Normal and Hard: see the table in "Bots" |
+| `bot.ts` | `SIGHT` / `LOOT_REACH` | 75 / 60 |
+| `bot.ts` | `GUN_REACH` / `MALLET_FIGHT` | 120 / 10 |
+| `bot.ts` | `LOW_LOADS` / `ENOUGH` / `KEEP_LOADS` / `AMMO_REACH` | 2 / 5 / 1 full loads / 90 |
+| `bot.ts` | `SAVE_AMMO` / `AIM_CLOSE` | SMG 50, shotgun 24 / 1.2 |
+| `bot.ts` | `REST_RELOAD` / `RELOAD_ROOM` | 0.4 of a load / 12 |
+| `bot.ts` | `MALLET_CLOSE` / `MALLET_STAND` / `MALLET_SWING` / `MALLET_LEVEL` | 4 / 2 / 3.4 / 2.5 up or down |
+| `bot.ts` | `GNOME_BONK_BACK_OFF` | 1.7 |
 | `bot.ts` | `DODGE_REACH` / `DODGE_SHARE` | 14 / 0.6 of lasers |
 | `invasion.ts` | `UFO_CHANCE` / `UFO_WINDOW` | 1 in 3 / 30–180 s into the fight |
 | `invasion.ts` | `UFO_COUNTS` / `UFO_APART` | 1 UFO 50%, 2 35%, 3 15% / 40 units apart |
@@ -1753,7 +2297,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 | `pigeon.ts` | `PIGEON_HEIGHT` / `PIGEON_RADIUS` / `PIGEON_HP` | 9 / 3.2 / 400 |
 | `pigeon.ts` | `PIGEON_FLAP_EVERY` / `PIGEON_FLAP_WARN` / `PIGEON_FLAP_LASTS` | 4–7 s / 0.6 s / 1.4 s |
 | `pigeon.ts` | `PIGEON_GUST_REACH` / `PIGEON_GUST` | 32 / 60 a second up close, fading to nothing at 32 (about 12 units up close, 4–6 at 15–20 away) |
-| `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, shotgun, sniper and RPG 1 each / lands 3 out from the wall |
+| `pigeon.ts` | `PIGEON_LOOT` / `PIGEON_LOOT_KINDS` / `LOOT_OUT` | 6 / health 3, shield 3, armor 2, shotgun, sniper and RPG 1 each, bubble gun 0.7 / lands 3 out from the wall |
 | `cues.ts` | `COO_EARSHOT` / `COO_CLOSE` / `COO_VOLUME` / `COO_GAP` / `COO_JITTER` | 110 / 15 / 0.04 to 0.4 / 2.6 s / ±35% |
 | `bot.ts` | `PIGEON_WATCH` / `PIGEON_WATCH_FROM` | 90 / 8 past where the loot lands |
 | `pirates.ts` | `PIRATE_CHANCE` / `PIRATE_WINDOW` | 1 in 3 Island games / 30–120 s into the fight |
@@ -1839,6 +2383,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 | `client.ts` | `PAD_TURN` / `PAD_TILT` | 3.2 / 2.2 radians a second at full tilt, curved (squared) and scaled by zoom |
 | `gamepad.ts` | `DEADZONE` / `TRIGGER` | 0.15 of a stick's travel / 0.3 of a trigger's |
 | `rumble.ts` | `RUMBLE_TAP` / `RUMBLE_HEAVY` / `RUMBLE_FULL_HIT` | a hit rumbles strong 0.25, weak 0.45 for 90 ms at 0 damage, up to 1, 1 for 350 ms at 60 damage or more |
+| `rumble.ts` | `RUMBLE_BONK` | your mallet landing: 0.6, 0.4 for 130 ms |
 | `rumble.ts` | `RUMBLE_GUST` / `RUMBLE_WASH` | the pigeon's gust: 0.5, 0.8 for 300 ms; the tsunami: 0.8, 1 for 600 ms |
 | `client.ts` | `EASY_TURN` / `FOV` / `ZOOM_FOV` | 2.2 radians a second / 75° (88° on tall screens) / 22° |
 | `shared.ts` | `AIM_WALK` / `AIM_STEADY` | aiming with L2: 0.5 of walking speed / 0.4 of the spread and kick |
@@ -1890,12 +2435,36 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 ### Server
 
 - **The rules** live in `Match` (`match.ts`), which the tests drive directly.
+- **The pigeon ride** (`ride.ts`): `planRide` picks the line, and `rideAt` and `seatAt` say where the pigeon and each seat on it are at any
+  moment. States carry `ride` (the line, and when it set off in `at` units) until it's out of sight, so browsers work out the same place
+  from the clock. While a player is `riding`, the server keeps them on their seat, with `gliding` on too, so nothing treats them as
+  on the ground. `{ press: 'jump', view }` says what time the player's screen was showing, and they leave the pigeon where they saw it (up to
+  0.35 s back, as for shots). `letGo` lets them off, then and at the end. In `ready` the server also runs `moveDrops`, `useThings` and `grabPickups`.
 - **Awards:** `Match` adds to each player's `Tally` as things happen, and calls `pickAwards`
   (`awards.ts`) as the fight ends. The `done` phase lasts `doneSeconds(count)` (`shared.ts`).
   Browsers work out how many cards are up from the state's `clock` (`awardsShown`), and draw
   them as plain HTML cards inside the result banner (`.nr-awards` in `style.css`), wrapping and
   sized with `vmin`, so they fit a phone and a TV.
   Bots are marked with `Match.bots` (set by `server.ts`), so people win ties.
+- **Bot skill:** the manifest's `options` has `botSkill`, with Normal listed first because the
+  first choice is the default. `server.ts` reads it with `botSkillOf` (`bot.ts`) from `ctx.options`
+  and gives it to each `Bot`.
+- **Teams** (`teams.ts`): `server.ts` reads the choice with `teamModeOf` and hands it to `Match` with the bots' ids, and `Match` draws the teams as it's made
+  (`Fighter.team`, -1 without any). With no teams it rolls nothing, so the rest of the round's rolls are as they were. `hurt`, `swing`, `fire`, `moveRockets`, `explode` and `bubbleTouches` all skip teammates
+  (`areMates`). `fell` decides between `knockDown` and `knockOut`. Someone down isn't `alive`, so everything that looks for people to hit, chase or push already leaves them
+  be; `Fighter.down` tells them from someone who's out. `helpUp` runs the help and the 20 s each tick, and `teamOut` settles a whole team's place. States carry `teams`, `downs` and `ups`, and each player's `team`, `down`, `helper` and `help`.
+  `view` sends teammates in disguise as they are, with `as` naming the thing in `props` they've turned into.
+- **The bubble gun** (`bubble.ts`): `Match.bubbles` are the ones in the air. `moveBubbles` moves each along its line plus its wobble (`bubbleAt`), with a ray so walls stop it, and
+  `bubbleTouches` says what it hit. `Fighter.caught` and `Alien.caught` are the bubble they're in, and `falling` is who fired it and how high they were when it popped. `moveFighter` hands over to
+  `floatUp` while you're in one. `hurt` and `hurtAlien` pop it (`burst`) instead of hurting, and ignore anything else that lands on the same tick (`burstAt`), which is how the rest
+  of a shotgun blast is stopped. `shapesOf` makes the bubble what shots, rockets and swings hit. `fallOut` does the damage on landing. States carry `bubbles`, `catches` and `bursts`, and an alien
+  in one has mode 3. `lastsFor` can tell how long it'll last at once because people go straight up and nothing solid moves.
+- **Disguises** (`disguise.ts`): `Fighter.disguise` is the one they carry, and `hiding` is the `Prop` they are while they hide. `Match.hide` starts it if `canHide`, and `unhide` ends it: from
+  `moveFighter` when they stir (`isStirring`) or end up somewhere else, and from `hurt`, `catchPlayer`, `haunt`, `dance` and `knockOut`. `forms` keeps what they were on each recent tick, so shots
+  are checked against what the shooter saw, and a whole shotgun blast hits the thing even though the first pellet ends it. `shapesOf` gives every bit of it, and `hitShape` knows about square ones.
+- **What the server says about someone hiding:** each player is sent their own state (`Match.view(viewer)`). In everyone else's, a hiding player is `hidden`, still in, and all zeros: no place, health, weapon or
+  timers (`hiddenView`). What they've turned into is in `props`, with an id made up for it and no word of whose it is, in the order they were made. `changes` are the puffs. Only you get `disguise`, with
+  which of the `props` is you. A browser has to be told what to draw, so someone reading the messages could work out that a bush which isn't on the map is somebody, but not who.
 - **Test options:** `server.ts` passes `ctx.testOptions` through `testPicks` to `Match`. The
   lobby server only fills it in when test tools are on, and only with the manifest's own
   choices. A forced map is built as the match is made, so it starts in `ready`. Forced events
@@ -1941,6 +2510,30 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 - **Making up for delay:** `view` is the server time the shooter's screen was showing other
   people at. The server keeps everyone's last few positions and checks the shot against where
   they were then, up to 0.35 s back.
+- **Ammo:** `server.ts` reads the pick with `ammoModeOf` (`ammo.ts`) and gives it to `Match`, whose `limited`
+  says whether any of it applies. Each `Fighter` has `ammo` (loaded and spare for each weapon) and `reloadAt`. After
+  shooting each tick, `loadUp` finishes a reload, starts one for an empty gun, or switches weapon when
+  there's nothing left. A drop's `rounds` is what's in a gun someone left. States carry `limited`, and each player's
+  `ammo` and `reload` (seconds left), for everyone, so browsers can draw others reloading. A browser asks with
+  `{ reload: true }`. It builds its map with or without ammo boxes from `limited`.
+- **Using things:** browsers send `use: true` with their input while Use is held, wherever they are, and repeat it so it doesn't lapse.
+  Each tick `useThings` finds the nearest thing in reach (`usables` lists them, `usableNear` in `use.ts` picks), counts how long it's been held
+  in the fighter's `using`, and does it. `useSpent` makes them let go in between. To make something else usable, add its kind to
+  `USE_KINDS`, its words to `VERBS`, and it to `usables`, `useThings` and the browser's list. Each player's `using` is in states for everyone.
+- **Loot boxes:** they're in the arena's `loot`, which every browser builds from the seed. States carry `lootOpened` (which
+  are gone) and `unboxed` (who opened which this tick). What pops out are ordinary drops, with a `takeAfter`.
+- **Vehicles** (`vehicles.ts`): where they start is in the arena's `vehicles`, which every browser builds from the seed. `moveVehicles` in `match.ts` runs `stepDrive` for each every
+  tick, before anyone moves, then bumps them apart (`collide`) and launches people (`runOver`). To the walls each is two or three circles in a row, so it slides off corners. One standing still with nobody driving is
+  `asleep` and costs nothing. Browsers send `drive: [right, gas]` with their input. States carry `vehicles` (only those that anything has happened to), `broken`, and this tick's
+  `rams`, `crashes`, `breakdowns` and `honks`; `vehiclesIn` puts those together with the map's. Each player's `driving` is which one they're driving, or -1, and `passenger` which one they're riding in. A vehicle's view ends with both their ids. A knockout by one has `RUN_OVER` (-2) as its weapon.
+  Shots at them are checked back in time like shots at people. A passenger's own shots start from where their screen had them, back in time too (`eyeFrom`), as they're being carried along.
+- **The mallet:** firing with it calls `swing` instead of `fire` (`match.ts`), which tries `malletHit`
+  (`mallet.ts`) on every person and thing, checked back in time like shots. Each state carries
+  `swings` (who swung) and `bonks` ([by, on, x, y, z] for each thing hit); the damage is in `hits`
+  as usual, with weapon 0 in `outs`. Swings aren't in `shots`, so they draw no tracers. Your browser
+  starts your own swing and whoosh at once and waits for the server to say what it bonked. When
+  you're the one bonked, it pops you up off the ground itself (`Self.pop`), because the server's
+  answers only correct where you are across the ground.
 - **Each state** carries what happened that tick (`shots`, `hits`, `booms`, `outs`, `pops`), so
   browsers can draw tracers, blasts, green puffs and the feed of who knocked out whom. Each
   blast in `booms` says whose rocket it was, so your own don't show as incoming fire.
@@ -2098,15 +2691,26 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   it. Your aim is yours alone, so it never waits for the server.
 - **Corrections:** the server's answer is compared with where you were back then, and any
   difference is blended in gently.
+- **Jumping off the pigeon** is predicted too: your browser starts your `Self` from your seat, as drawn, the moment you press Jump, and pays no
+  attention to the server's answers until they say you're off (or for 1.5 s, `LEAP_CONFIRM`: if the server never let you go, you're back on).
+  Dropped off at the end, you carry on from where the pigeon was on your screen.
 - **Sprinting** is predicted too: each step your browser runs the same `stepSprint` on its own
   bar (`Self.sprintStep`) with the same blocks, before walking. The server's bar is compared with
   ours back then, and if they're more than 0.1 apart, ours is moved by the difference.
 - **Sliding** is predicted too: each step your browser runs the same `stepSlide` (`Self.slideStep`)
   before the sprint, and `slideAfter` after the move, and a jump calls `jumpOut`, so your slide
   starts the moment you press crouch. The browser keeps a quick tap of crouch held for 60 ms (`CROUCH_TAP_MS`) so the server's next tick hears it. Your view drops to the slide's eye height, eased in and out.
+- **Driving** is predicted too: your browser runs the same `stepDrive` (`DriveSelf` in `self.ts`) with the same stick, bounces off the other vehicles as it draws them, and blends in the server's answer, turning and all. While it's washed along or on
+  its side (`mode` isn't 0) nobody's driving, so `hold` puts it where the server has it instead, the camera gliding over, and `correct` waits. On foot, `pushFrom` keeps you out of vehicles just as the server does.
+- **Riding along** isn't predicted: a passenger sits wherever the vehicle is drawn, a moment behind the server like everyone else.
 - **Bounces** are predicted too, with the same `stepFlight`, so you fly up the moment you step
   on a pad. The server's "landed" only packs your parachute away once you're near the ground in
   your own browser as well, because during a bounce the server's news is a little behind yours.
+- **Floating up in a bubble** is predicted too. `caught` on each player says when it caught them, how high they were and how long it lasts, and your browser works out
+  the same `floatAt` at the server's time for that step (like low gravity's), so you go up smoothly and start to fall when the server says you do. If someone
+  pops it early, you hear a moment later, and fall from there.
+- **Coming out of a disguise** is predicted: the moment you move, jump, fire or use something, your browser shows you again with a puff (`shed` in `client.ts`), and leaves out the thing you were until the
+  server agrees. Going in waits for the server. Others are drawn a little in the past, so someone hiding is still drawn as themselves until their puff.
 - **Mushroom caps and your size** are predicted too. Your browser passes the caps to the same
   `stepFlight` while the ring is up at the server's time for that step (`capsNow`, worked out like
   low gravity's), so a cap throws you the moment you reach it, with a boing and a squash. It walks
@@ -2304,10 +2908,14 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   the shoulder and mirrored for the left), and the eggs (`createEggGeometry`, colored per egg so
   they can flash red). That's 3 draws for up to 32 chickens and 8 eggs, plus a pooled target
   marker for each egg. Egg pops and feather puffs come from the shared particle pools.
+- **Bubbles** (`createBubble` in `models.ts`, run by `createBubbles` in `client.ts`) are one ball shape and one small shader shared by them all (`SOAP_FRAGMENT`): clearer in the middle, brighter toward the
+  edge, with bands of color that swim with `swirlSoap`, and glints bright enough to glow. They're dimmer at night, and kept to be used again. The droplets come from the shared particle pools.
 - **The disco ball** (`createDiscoBall` in `models.ts`) is a faceted mirror sphere, a chain and six
   see-through additive cones that ignore the fog: 8 meshes, made the first time there's a disco
   storm and hidden afterwards. The rainbow zone wall is the same wall with its color changed.
   The screen's colored edge is a CSS variable changed twice a second.
+- **Bushes, trash cans and disguises** are drawn in `world.ts`: `costumes` has each thing's shapes and materials, and both the real ones and the disguises are thin instances (`Copies`) of the same ones, with the same
+  shadows and wind, drawn as far as the fog. So they match. `setProps` says what to draw. Garden gnomes are drawn with the lawn ornaments (`createGnomes` in `client.ts`), out to the same distance.
 - **Your gun** is drawn last, in its own rendering group with the depth cleared, so it never
   pokes through walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -2319,18 +2927,74 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
   each alien laser started, so a laser hit can point back at it. Each frame, `drawIncoming` in
   `client.ts` turns up to 6 pooled arcs round the crosshair (`.nr-incoming-arc`, a circle with
   only its top border showing) with a CSS rotation and opacity, so it costs almost nothing.
+- **Your team on screen** (`mates.ts`): the list, the names, the landing lines, the arrows, the sign and the ring are all HTML over the 3D view, so
+  they show through walls and are the same in both games. Each game only gives it `project`, which says where a spot in the world is on the screen. Teammates don't get the usual 3D name.
+  The stars over someone who's down are `createStars` in `models.ts`, and they sit with the same pose as on the pigeon.
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
-  else shows on it, except the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
-  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, and escaped zoo animals. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
+  else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
+  treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
 - **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
   bounce (`PAD_WOBBLE`), and the ring pulses.
 - **Slow devices:** every device starts with everything on, and one that can't keep up eases off
   step by step (see "Keeping it fast").
+- **The pigeon everyone rides in on** (`createRidePigeon` in `models.ts`) is simple shapes baked into 8 meshes, one for each part that moves: the body, the head,
+  two scarf ends and two-part wings.
+- **From up high:** The fog moves further out the higher the camera is (`rise` in `world.ts`), to 300 units, and beyond 62 units
+  a pickup is only its ring (`PICKUP_DETAIL`). The game doesn't ease its graphics off during the ride, since it says nothing about how the fight will run.
+- **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`, which both games share): each one's parts are baked together, with glossy paint and chrome, and ones that match share the result. The bathtub's bubbles are bits from the same pool as smoke and dust. Past 90 units the wheels aren't drawn, and past 220
+  nothing is. `Rig` leans, bounces, tilts, skids and tips each one, just for show. The arrows are drawn all at once.
+- **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it
+  isn't in your way. They cast no shadows.
 
 ## Known issues
 
+- **More vehicles, passengers and bot drivers** (#438) have tests (how each drives, who can ride, what a passenger can and can't do, taking the wheel, the truce, breaking down, the award, and bots driving,
+  getting stuck and hopping in). Riding, taking the wheel, driving on and getting out were tried with keys in a headless browser, and the new ones looked at as still frames. Nobody has played it: how
+  each one feels and sounds, whether the bathtub slides too much, whether shooting from a moving vehicle is too hard, whether the truce should go, and a real controller, phone and Chromebook are untried.
+- **Vehicles** (#437) have tests (where they stand, how each drives, walls, water, hills and pads, getting in and out, launching people and who it counts for, wearing one down, being stuck
+  or tipped, every surprise, teammates, your browser agreeing with the server, bots dodging, whole games of bots, the sounds and how they lean). They were driven in a headless browser with keys and
+  a pretend thumb, and looked at as still frames. Nobody has played it: how the driving feels, whether a young kid can steer it, whether 10 to 30 health is fair, how the engines, horns and boings sound, and a real controller, phone and Chromebook are untried.
+- **Get out on a small phone or window** sits where Drive did, so in a short window it can cover part of the minimap.
+- **Teams** (#436) have tests (drawing them, every weapon on a teammate, going down, being helped, running out of time, whole teams, ties and places, someone leaving, ghosts, disguises,
+  the sounds, the award, the words on screen, and bots following, helping and playing whole rounds in each kind of team). They were looked at as still frames in a headless browser in both games, on a computer's and a
+  phone's size of screen. Nobody has played it: how the sounds are, whether 20 s and 3 s are right, whether the names and signs are too much with four on a team, how
+  the drop feels with friends, and a real controller, phone and Chromebook are untried.
+- **Everyone vs bots** isn't balanced for the numbers: one person against seven bots who stick together is hard. Bot skill is the way to change it.
+- **Disguises** (#435) have tests (where they and the things they match are, swapping, everything that ends one and doesn't, the 3 s after, where you can't, what others are told, what shots can hit,
+  the zone, the puffs, creatures, the award, and the bots). They were tried in a headless browser with a key, a pretend controller and a pretend tap, and looked at as still frames next to the real things on all
+  four maps, and on a phone's size of screen both ways up. Nobody has played it: how the sounds are, whether a gnome is too hard to hit or a tree too easy, whether bots hide too much, how the camera feels
+  over a tree, and a real controller, phone and Chromebook are untried.
+- **The bubble gun** (#434) has tests (the shot, the ride up, the fall and who it counts for, popping it early with every weapon, roofs and trees, the 3 s after,
+  aliens, what it does nothing to, the end of the fight, the award, the sounds, your browser agreeing with the server, and the bots). It was looked at as still frames in a
+  headless browser, in both views and on a phone's size of screen both ways up. Nobody has played it: how the sounds are, whether bubbles are too easy or hard to land, whether 3 s is too long to be stuck, and a real
+  controller, phone and Chromebook are untried.
+- **The pigeon ride** (#433) has tests (the line, jumping, being dropped off, the reach, landing on the Island, nobody
+  being hurt, picking things up, your browser agreeing with the server, and bots spreading out). It was tried in a headless browser with
+  keys and pretend touch, and looked at as still frames on all four maps, in both views, and on a phone's size of screen both ways up.
+  Nobody has played it: how the wings, wind, coos and the jump sound, how the camera feels as it swoops in, whether 15 s and 70 units up are right, and a real
+  controller, phone and Chromebook are untried.
+- **Loot boxes and the Use button** (#432) have tests (where boxes go, opening and everything that stops it, what's inside, the prompt, the hum,
+  and bots opening them). They were tried in a headless browser with a key, a pretend controller and pretend touch, and looked at as still
+  frames, some on a phone's size of screen. Nobody has played it: how they sound, how easy they are to spot and whether
+  what's inside is worth it are untried, and so are a real controller and phone.
+- **Limited ammo and reloading** (#431) have tests (what each gun holds and how long it takes, every way a reload starts and
+  stops, running out, a second gun, ammo boxes, what's left behind, Endless being as it was, the
+  acts moving smoothly, and bots saving, reloading and finding ammo). They were tried in a headless browser with keys, a
+  pretend controller and touch, and looked at as still frames in both views, on a computer's and a phone's
+  size of screen. Nobody has played it: how the reloads sound and feel, whether there's enough ammo about, and a real controller
+  and phone are untried.
+- **The mallet** (#430) has tests (its damage, timing and reach, walls and fences, the knock back,
+  no fall damage off a roof, everything it works on, the sounds and rumble, the award, how near
+  guns are to where you land, and bots using it) and was looked at in a headless browser as still
+  frames, in both views and in both games, and on a phone's size of screen. It hasn't been played:
+  how a swing feels, how it sounds, how the knock back looks to whoever is hit over a real
+  network, and whether kids find a gun quickly enough are untried.
+- **Bot skill** (#429) has tests (Normal's numbers, each skill's reactions, rests and aim as they
+  play out, a hit doing the same damage at every skill, whole Easy and Hard bot games, and the
+  server reading the pick), but how Easy feels to a young kid and Hard to a good player hasn't been
+  tried by people.
 - **Ghost gifts that always open** (#298) have tests (each of the four contents, the sugar rush
   ending after 5 s, landing on the ground below a building, roof or tree top, landing on dry land
   from over the sea, a bot at full health going for one, never staying unopened) but haven't been
@@ -2449,7 +3113,7 @@ so you stand on the leaves, and scales with the tree's size. At size 1:
 - **Bounce pads** have tests (placement, launch height, parachute, steering, landing safely,
   the cooldown, being shot while gliding, the boing cue, and a bot using one) but haven't been
   seen, heard or played in a browser yet, nor tried on a phone or Chromebook. Gliding goes at
-  walking speed like the drop, so a bounce is a straight line over everything rather than
+  walking speed like the drop off the pigeon, so a bounce is a straight line over everything rather than
   faster across open ground.
 
 - **The big maps** have only been drawn in a headless browser, where the busiest views take

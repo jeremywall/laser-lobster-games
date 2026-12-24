@@ -27,6 +27,8 @@
 .nr-cross::after { top: 12px; left: 0; height: 2px; width: 26px; }
 /* In 3rd person, cover in front of you would stop the shot: the crosshair turns red. */
 .nr-cross.is-blocked::before, .nr-cross.is-blocked::after { background: #ff5a5a; }
+/* Reloading, there's nothing to aim. */
+.nr-cross.is-busy { opacity: 0.35; }
 .nr-cross.is-wide { width: 54px; height: 54px; }
 .nr-cross.is-wide::before { left: 26px; height: 54px; }
 .nr-cross.is-wide::after { top: 26px; width: 54px; }
@@ -132,6 +134,9 @@
 .nr-bar.is-hp.is-low .nr-bar-fill { background: linear-gradient(#ff7b6b, #e23b2e); }
 .nr-bar.is-shield .nr-bar-fill { background: linear-gradient(#7fd8ff, #2f9ee8); }
 .nr-bar.is-armor .nr-bar-fill { background: linear-gradient(#ffe27a, #e0a92a); }
+.nr-bar[hidden] { display: none; }
+.nr-bar.is-vehicle .nr-bar-fill { background: linear-gradient(#d9b3ff, #9a5cf0); }
+.nr-bar.is-vehicle.is-low .nr-bar-fill { background: linear-gradient(#ffb36b, #e2662e); }
 /* The sprint bar: thin, under Health. Only shown while it's draining or refilling; it fades out when full and flashes when empty. */
 .nr-sprint { position: relative; height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; opacity: 0; transition: opacity 0.6s; }
 .nr-sprint.is-shown { opacity: 1; transition: opacity 0.15s; }
@@ -147,7 +152,36 @@
 .nr-pill[aria-pressed='true'] { background: #c6ff3d; border-color: #c6ff3d; color: #04182a; }
 .nr-pill:focus-visible { outline: 3px solid #eafaff; outline-offset: 2px; }
 
-.nr-slots { display: flex; gap: 6px; margin: 0 auto; align-self: flex-end; }
+.nr-hold { display: grid; justify-items: center; gap: 6px; margin: 0 auto; align-self: flex-end; }
+/* What's loaded and spare in the gun you're holding, over the weapon slots. On a touch screen it's also the Reload button. */
+.nr-ammo {
+  display: flex; align-items: baseline; gap: 6px; padding: 4px 14px 5px; border: 2px solid transparent; border-radius: 14px;
+  background: #04182acc; color: #f4f7fb; font: 400 1.15rem/1 'Lilita One', sans-serif; font-variant-numeric: tabular-nums;
+  pointer-events: none; touch-action: none;
+}
+.nr-ammo-loaded { font-size: 2rem; min-width: 1.1em; text-align: right; }
+.nr-ammo-spare { opacity: 0.8; }
+.nr-ammo-hint {
+  align-self: center; padding: 3px 8px; border-radius: 8px; background: #ffffff24; font: 800 0.75rem/1.1 'Nunito Variable', sans-serif;
+}
+.nr-ammo.is-reload { border-color: #ffc93d; }
+.nr-ammo.is-reload .nr-ammo-loaded { color: #ffc93d; }
+.nr-ammo.is-low, .nr-ammo.is-empty { border-color: #ff6b5a; }
+.nr-ammo.is-low .nr-ammo-loaded, .nr-ammo.is-empty .nr-ammo-loaded { color: #ff8a7a; }
+.nr-ammo.is-low { animation: nr-ammo-low 0.8s ease-in-out infinite; }
+@keyframes nr-ammo-low { 50% { background: #7a1f1acc; } }
+.nr-ammo.is-more { animation: nr-ammo-more 0.4s ease-out; }
+@keyframes nr-ammo-more { 40% { scale: 1.2; background: #2f7a3fcc; } }
+/* Over the crosshair: a bar that fills while you reload, and a warning when you're nearly out. */
+.nr-load {
+  position: absolute; left: 50%; top: calc(50% - 82px); translate: -50% 0; min-width: 132px; padding: 5px 12px 7px; border-radius: 12px;
+  background: #04182acc; text-align: center; pointer-events: none; font: 400 1.05rem/1.15 'Lilita One', sans-serif; white-space: nowrap;
+}
+.nr-load.is-low { background: #b8322ee6; padding-bottom: 5px; }
+.nr-load-bar { height: 7px; margin-top: 5px; border-radius: 4px; background: #ffffff2e; overflow: hidden; }
+.nr-load-fill { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(#fff38a, #ffc93d); }
+
+.nr-slots { display: flex; gap: 6px; }
 .nr-slot {
   display: grid; justify-items: center; min-width: 66px; padding: 5px 8px 6px; border-radius: 12px;
   background: #04182a99; border: 2px solid transparent; opacity: 0.4; font: 800 0.72rem/1.15 'Nunito Variable', sans-serif;
@@ -156,8 +190,12 @@
 .nr-slot.is-held { border-color: #c6ff3d; background: #22341dcc; }
 .nr-slot-icon { font-size: 1.35rem; line-height: 1.2; }
 .nr-slot-key { opacity: 0.7; }
+.nr-slot-ammo { font-size: 0.7rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A gun with nothing left in it can't be picked until you find it some ammo. */
+.nr-slot.is-dry { opacity: 0.55; }
+.nr-slot.is-dry .nr-slot-ammo { color: #ff8a7a; }
 
-.nr-buttons { display: flex; gap: 10px; margin-left: auto; }
+.nr-buttons { position: relative; display: flex; gap: 10px; margin-left: auto; }
 .nr-button {
   display: grid; justify-items: center; align-content: center; min-width: 78px; min-height: 72px; padding: 6px 10px;
   border: 0; border-radius: 18px; cursor: pointer; pointer-events: auto; touch-action: none;
@@ -208,6 +246,58 @@
 @media (pointer: coarse) {
   .nr-slot-key { display: none; }
   .nr-slots { pointer-events: auto; }
+  .nr-ammo { pointer-events: auto; border-color: #eafaff66; padding: 8px 14px; cursor: pointer; }
+  .nr-ammo:active { translate: 0 2px; background: #22341d; }
+}
+/* A phone on its side: smaller slots and bars, so the mallet and all the guns fit beside the buttons. */
+@media (pointer: coarse) and (max-width: 1000px) {
+  .nr-bars { width: 160px; }
+  .nr-slots { gap: 4px; }
+  .nr-slot { min-width: 40px; padding: 3px 4px; }
+  .nr-slot-name { display: none; }
+  .nr-slot-ammo { font-size: 0.62rem; }
+}
+/* And the ammo sits over the Fire button, in reach of your thumb. */
+@media (pointer: coarse) and (orientation: landscape) {
+  .nr-ammo { position: absolute; right: 0; bottom: 116px; }
+}
+
+/* Next to something you can use: a ring that fills (--share, 0 to 1, from client.ts) while you hold Use, and which button that is. */
+.nr-use {
+  position: absolute; left: 50%; bottom: 22%; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 5px 16px 5px 5px;
+  border-radius: 99px; background: #04182acc; pointer-events: none; font: 400 1.15rem/1.1 'Lilita One', sans-serif; white-space: nowrap;
+}
+.nr-use[hidden] { display: none; }
+.nr-use-ring {
+  display: grid; place-content: center; width: 48px; aspect-ratio: 1; border-radius: 50%; font-size: 1.35rem; line-height: 1;
+  background:
+    radial-gradient(circle, #0c2c48 60%, transparent 62%),
+    conic-gradient(#5dffd0 calc(var(--share, 0) * 360deg), #ffffff33 0);
+}
+.nr-use.is-on .nr-use-ring { scale: 1.12; }
+/* Over the other buttons, so they stay put under your thumb as it comes and goes, and clear of the ammo. */
+.nr-usebutton { position: absolute; right: 0; bottom: calc(100% + 130px); min-width: 96px; min-height: 58px; background: #5dffd0e6; }
+@media (pointer: coarse) and (orientation: landscape) {
+  .nr-usebutton { right: 196px; bottom: calc(100% + 10px); }
+}
+/* The disguise you carry: beside the weapons, or a button on a touch screen, over the others and next to Use. */
+.nr-costume { margin-left: 6px; opacity: 0.55; }
+.nr-costume.is-held { border-color: #9be86a; }
+.nr-hide { position: absolute; right: 0; bottom: calc(100% + 200px); min-width: 66px; min-height: 58px; background: #9be86ae6; white-space: pre; }
+.nr-hide.is-waiting { opacity: 0.5; }
+@media (pointer: coarse) {
+  .nr-costume { display: none; }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .nr-hide { right: 302px; bottom: calc(100% + 10px); }
+}
+/* On a phone, out of the way of the bars, the ammo and that button. */
+@media (pointer: coarse) and (orientation: portrait) {
+  .nr-use { bottom: auto; top: calc(50% - 150px); }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .nr-use { bottom: 36%; font-size: 1rem; }
+  .nr-use-ring { width: 36px; font-size: 1.05rem; }
 }
 
 /* A ghost's trick ring: it fills up until the ghost can slime again (--charge, 0 to 1, from client.ts), and shows the gift's countdown. */
@@ -289,3 +379,81 @@
   text-shadow: 0 2px 0 #04182a, 0 0 8px #04182a;
 }
 .nr-award-says { font: 800 clamp(0.7rem, 2vmin, 1.05rem)/1.2 'Nunito Variable', sans-serif; opacity: 0.9; }
+
+/* On the giant pigeon: which button jumps off, big and bouncing, and a bigger map to pick a place on. */
+.nr-leap {
+  position: absolute; left: 50%; bottom: 9%; translate: -50% 0; display: flex; align-items: center; gap: 12px; padding: 9px 24px 9px 10px;
+  border-radius: 99px; background: #ffe14d; color: #04182a; pointer-events: none; white-space: nowrap;
+  font: 400 1.9rem/1 'Lilita One', sans-serif; box-shadow: 0 5px 0 #04182acc; animation: nr-leap 0.9s ease-in-out infinite;
+}
+.nr-leap[hidden] { display: none; }
+.nr-leap-key { padding: 8px 16px; border-radius: 99px; background: #04182a; color: #fff; font-size: 1.25rem; line-height: 1.1; }
+@keyframes nr-leap { 50% { scale: 1.07; } }
+@media (prefers-reduced-motion: reduce) { .nr-leap, .nr-button.is-leap { animation: none; } }
+.nr-map { transition: width 0.4s; }
+.nr-map.is-ride { width: min(250px, 38vmin); }
+.nr-button.is-leap { min-width: 120px; min-height: 104px; background: #ffe14d; font-size: 1.7rem; animation: nr-leap 0.9s ease-in-out infinite; }
+
+/* Your team (see mates.ts). Their list is under the map: names, health, and what they're up to. */
+.nr-mates { display: grid; gap: 3px; width: 150px; padding: 5px 8px 7px; border-radius: 12px; background: #04182acc; }
+.nr-mates[hidden] { display: none; }
+.nr-mates-title { color: var(--team); font: 400 0.95rem/1.15 'Lilita One', sans-serif; white-space: nowrap; }
+.nr-mate { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 6px; border-radius: 6px; }
+.nr-mate-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: 0.82rem; line-height: 1.25; }
+.nr-mate-status { font: 400 0.82rem/1.25 'Lilita One', sans-serif; font-variant-numeric: tabular-nums; }
+.nr-mate-bar { position: relative; grid-column: 1 / -1; height: 8px; border-radius: 4px; background: #ffffff1f; overflow: hidden; }
+.nr-mate-hp { height: 100%; border-radius: 4px; background: linear-gradient(#6df58f, #2fbf5a); transition: width 0.15s; }
+.nr-mate-shield { position: absolute; left: 0; bottom: 0; height: 3px; background: #7fd8ff; transition: width 0.15s; }
+.nr-mate.is-low .nr-mate-hp { background: linear-gradient(#ff7b6b, #e23b2e); }
+.nr-mate.is-out { opacity: 0.5; }
+.nr-mate.is-down { padding: 1px 5px; margin: 0 -5px; background: #d9342b; animation: nr-mate-down 0.8s ease-in-out infinite; }
+@keyframes nr-mate-down { 50% { background: #ff7a3c; } }
+@media (max-width: 700px), (max-height: 500px) {
+  .nr-mates { width: 104px; padding: 4px 6px 5px; }
+  .nr-mates-title { font-size: 0.75rem; }
+  .nr-mate-name, .nr-mate-status { font-size: 0.7rem; }
+  .nr-mate-bar { height: 5px; }
+}
+
+/* The names over their heads, which show through walls, placed on the screen by mates.ts. */
+.nr-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.nr-tags[hidden], .nr-tags [hidden] { display: none; }
+.nr-tag { position: absolute; left: 0; top: 0; display: grid; justify-items: center; will-change: transform; white-space: nowrap; }
+.nr-tag-name {
+  padding: 1px 9px 2px; border-radius: 99px; background: #04182ab8; border: 2px solid var(--team); color: var(--team);
+  font: 400 0.95rem/1.15 'Lilita One', sans-serif;
+}
+.nr-tag-away { min-height: 1em; font: 800 0.72rem/1.15 'Nunito Variable', sans-serif; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.nr-tag.is-down .nr-tag-name { background: #d9342b; border-color: #fff; color: #fff; }
+.nr-tag.is-down .nr-tag-away { font-size: 0.95rem; }
+/* Fills (--share, 0 to 1) as someone gets them up. */
+.nr-tag-ring {
+  display: grid; place-content: center; width: 46px; aspect-ratio: 1; margin-bottom: 3px; border-radius: 50%; font-size: 1.35rem; line-height: 1;
+  background: radial-gradient(circle, #0c2c48 60%, transparent 62%), conic-gradient(#5dffd0 calc(var(--share, 0) * 360deg), #ff8a6bcc 0);
+  animation: nr-leap 0.8s ease-in-out infinite;
+}
+/* Coming down off the giant pigeon: a line to the ground under them, and a ring there. */
+.nr-tag-line {
+  position: absolute; left: 0; top: 0; height: 3px; margin-top: -1.5px; transform-origin: 0 50%; opacity: 0.75;
+  background: repeating-linear-gradient(90deg, var(--team) 0 9px, transparent 9px 15px);
+}
+.nr-tag-landing { position: absolute; left: 0; top: 0; aspect-ratio: 1 / 0.45; border: 3px solid var(--team); border-radius: 50%; background: #ffffff38; }
+/* Down and out of sight: an arrow round the crosshair points to them. */
+.nr-tag-arrow {
+  position: absolute; left: 50%; top: 50%; width: clamp(190px, 44vmin, 340px); aspect-ratio: 1; margin: calc(clamp(190px, 44vmin, 340px) / -2);
+}
+.nr-tag-arrow-head {
+  position: absolute; left: 50%; top: 0; width: 38px; height: 34px; translate: -50% 0; background: #ff5a3c; clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%);
+  animation: nr-tag-arrow 0.7s ease-in-out infinite;
+}
+@keyframes nr-tag-arrow { 50% { translate: -50% -8px; background: #ffd34f; } }
+.nr-rescue {
+  padding: 7px 18px; border-radius: 22px; background: #d9342be6; text-align: center; font: 400 1.2rem/1.15 'Lilita One', sans-serif; animation: nr-mate-down 0.8s ease-in-out infinite;
+}
+.nr-rescue[hidden] { display: none; }
+.nr-helping { bottom: 34%; }
+/* Which team you're on, or why there aren't any, on the map vote. */
+.nr-vote .nr-vote-teams { font: 400 1.25rem/1.25 'Lilita One', sans-serif; opacity: 1; color: var(--team, #ffd84f); }
+.nr-vote-teams[hidden] { display: none; }
+@media (max-width: 700px), (max-height: 500px) { .nr-rescue { font-size: 0.95rem; } .nr-tag-name { font-size: 0.8rem; } }
+@media (prefers-reduced-motion: reduce) { .nr-mate.is-down, .nr-tag-ring, .nr-tag-arrow-head, .nr-rescue { animation: none; } }

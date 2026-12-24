@@ -44,6 +44,8 @@ export interface GameManifest {
   maxPlayers: number;
   /** Set this if the game can play for bots. Without it, rounds leave them out. */
   bots?: boolean;
+  /** Set this if everyone wins or loses together, so the lobby says the crew won instead of that they tied. */
+  coop?: boolean;
   /** Set this if the game makes noise, so players get a mute button. */
   sound?: boolean;
   /**

@@ -34,6 +34,7 @@ function island(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
@@ -175,7 +176,7 @@ test('it leaves a treasure chest on the beach that gives a good weapon and full 
   const rpg = WEAPONS.indexOf('rpg');
   for (let i = 0; i < 30; i++) {
     assert.equal(chestWeapon(1 | (1 << sniper), random), rpg);
-    assert.ok([sniper, rpg].includes(chestWeapon(0b11111, random)));
+    assert.ok([sniper, rpg].includes(chestWeapon(0b111111, random)));
   }
 });
 

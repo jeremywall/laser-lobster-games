@@ -8,9 +8,10 @@ import {
 } from '../src/gravity.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match, TEST_SOON, testPicks } from '../src/match.ts';
-import { DROP_HEIGHT, GRAVITY, JUMP, LAUNCH, LOW_PAD_TOP } from '../src/physics.ts';
+import { GRAVITY, JUMP, LAUNCH, LOW_PAD_TOP } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
 import { MAX_HP, ROCKET_SPEED, SPECS, TICK_MS, WEAPONS } from '../src/shared.ts';
+import { fillGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -142,7 +143,7 @@ test('bounce pads throw you much higher in low gravity', () => {
   }
   const normal = LAUNCH ** 2 / (2 * GRAVITY);
   assert.ok(top > normal * (LOW_PAD_TOP - 0.2) && top < normal * LOW_PAD_TOP + 1, `topped out at ${top}`);
-  assert.ok(top > DROP_HEIGHT);
+  assert.ok(top > 34);
   // It still floats you down under the parachute, and lands you safely.
   run(match, 15);
   assert.equal(p.y, 0);
@@ -204,6 +205,7 @@ test('rockets fly further in low gravity', () => {
   put(match, 0, 30, 30);
   const p = match.players[0]!;
   p.owned |= 1 << WEAPONS.indexOf('rpg');
+  fillGuns([p]);
   p.weapon = WEAPONS.indexOf('rpg');
   const fire = () => {
     match.input('a', [0, 0], [0, 0.2], true, 0, 0);
@@ -231,6 +233,7 @@ test("what you drop floats down slowly in low gravity, and further out", () => {
     const p = match.players[0]!;
     Object.assign(p, { y: 12, vy: 0, past: [] });
     p.owned |= 1 << WEAPONS.indexOf('sniper');
+    fillGuns([p]);
     // Knocked out in the air.
     (match as unknown as { knockOut(p: unknown, by: string, weapon: number): void }).knockOut(p, 'zone', -1);
     assert.equal(p.alive, false);

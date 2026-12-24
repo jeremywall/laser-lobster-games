@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { aimedPitch, HAND_FOV, lensScale, SCOPE_MUZZLE, viewPoint } from '../src/camera.ts';
 import { createGun } from '../src/models.ts';
+import { reloadPose } from '../src/reload.ts';
 import { aimDirection, SPECS } from '../src/shared.ts';
 import type { WeaponId } from '../src/shared.ts';
 
@@ -19,6 +20,25 @@ test('each gun has its own muzzle, at the end of its own barrel', () => {
     seen.add(gun.muzzle.toArray().join());
   }
   assert.ok(seen.size > 1, 'the guns do not all share one muzzle');
+});
+
+test('a reload starts and ends with the free hand where it holds each gun, and its loose bits back in place', () => {
+  for (const id of ['smg', 'shotgun', 'sniper', 'rpg', 'bubble'] as const) {
+    const gun = createGun(id);
+    for (const t of [0, 1]) assert.ok(gun.fore.distanceTo(new THREE.Vector3(...reloadPose(id, t)!.hand)) < 1e-9, `${id} at ${t}`);
+    /** Round everything that shows. A spare shell or round is hidden between reloads. */
+    const box = () => {
+      const all = new THREE.Box3();
+      gun.group.updateMatrixWorld(true);
+      gun.group.traverseVisible((o) => { if (o instanceof THREE.Mesh) all.expandByObject(o); });
+      return all;
+    };
+    const rest = box();
+    gun.load!(reloadPose(id, 0.4), false);
+    gun.load!(null, true);
+    assert.ok(box().equals(rest), id);
+  }
+  assert.equal(createGun('mallet').load, undefined);
 });
 
 test('the sniper has the longest barrel of the guns that you aim', () => {

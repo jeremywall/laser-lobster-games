@@ -10,6 +10,7 @@ import {
   along, carry, frontAt, isCaught, TSUNAMI_DEPTH, TSUNAMI_END, TSUNAMI_FAR, TSUNAMI_LAND, TSUNAMI_LASTS, TSUNAMI_SLOW, TSUNAMI_STEADY, TSUNAMI_WARNING,
   TSUNAMI_WINDOW, tsunamiMoment, tsunamiStage,
 } from '../src/tsunami.ts';
+import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -34,9 +35,11 @@ function island(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, i: number, x: number, z: number, y = 0) {
@@ -217,7 +220,6 @@ test('browsers hear a siren as it appears and a roar as it hits the beach, and a
 test('bots with no hill to climb run away from the wave when the siren sounds', () => {
   const match = island('a');
   put(match, 0, 0, 185);
-  match.players[0]!.weapon = 0;
   const bot = new Bot('a', seeded(9));
   siren(match);
   run(match, TSUNAMI_WARNING - 0.5, () => bot.think(match));
@@ -240,7 +242,6 @@ test('bots climb the nearest hill ahead of the wave and wait up there', () => {
   const match = island('a');
   match.arena!.hills = [{ x: 0, z: 60, r: 40, h: 7 }, { x: 0, z: -60, r: 40, h: 7 }];
   put(match, 0, 0, 120);
-  match.players[0]!.weapon = 0;
   const bot = new Bot('a', seeded(9));
   siren(match);
   const a = match.players[0]!;

@@ -13,6 +13,7 @@ import { pickAwards, AWARD_LOOKS, newTally } from '../src/awards.ts';
 import { Match } from '../src/match.ts';
 import { HEIGHT, WALK_SPEED } from '../src/physics.ts';
 import { MAX_ARMOR, MAX_HP, MAX_SHIELD, PICKUPS } from '../src/shared.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -34,9 +35,11 @@ function fight(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, id: string, x: number, z: number) {
@@ -125,8 +128,9 @@ test("ghosts can't be hurt by shots, rockets or the zone, and never win", () => 
   assert.equal(b.ghost, true);
   // Float down in front of a's gun, and get shot at.
   Object.assign(b, { x: 0, z: 10, y: 0 });
-  who(match, 'a').owned = 0b1111;
-  for (const weapon of [0, 2, 3]) {
+  who(match, 'a').owned = 0b11111;
+  fillGuns([who(match, 'a')]);
+  for (const weapon of [0, 1, 3, 4]) {
     who(match, 'a').weapon = weapon;
     for (let i = 0; i < 20; i++) {
       match.input('a', [0, 0], [0, 0], true, 0, 0);
@@ -152,6 +156,9 @@ test("ghosts can't be hurt by shots, rockets or the zone, and never win", () => 
 
 test('a gift every GIFT_COOLDOWN, on its own countdown', () => {
   const match = fight('a', 'b', 'c');
+  // Out of the way, so nobody opens it.
+  put(match, 'b', -100, 0);
+  put(match, 'c', 100, 0);
   haunt(match, 'a');
   match.gift('a');
   match.tick();

@@ -11,6 +11,7 @@ import {
   isForward, newSprint, SPRINT_LASTS, SPRINT_PACE, SPRINT_REFILL, SPRINT_REST, SPRINT_SPEED, stepSprint,
 } from '../src/sprint.ts';
 import type { Sprint } from '../src/sprint.ts';
+import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -28,9 +29,11 @@ function fight(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, id: string, x: number, z: number) {
@@ -204,6 +207,8 @@ test('your own browser sprints the same as the server, and agrees with it', () =
 
 test('bots sprint back into the zone, and let go when the bar runs out', () => {
   const match = fight('bot', 'b');
+  // With nothing about to drive instead.
+  match.vehicles = [];
   const bot = new Bot('bot', () => 0.01);
   // Well into the fight, with the circle small and the bot far outside it.
   match.playTime = 250;

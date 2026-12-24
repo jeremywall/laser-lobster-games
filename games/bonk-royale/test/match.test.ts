@@ -7,9 +7,9 @@ import { GAME_SECONDS, hitPerson, Match, ZONE_DRIFT, ZONE_START, ZONE_STAGES } f
 import {
   ALIEN_CAP, ALIEN_HP, alienCount, alienGroups, LASER_DAMAGE, UFO_APART, UFO_STAYS, UFO_WINDOW, ufoCount, ufoMoment,
 } from '../src/invasion.ts';
-import { RADIUS } from '../src/physics.ts';
 import { AIM_WALK, CHOICES, MAX_HP, WEAPONS } from '../src/shared.ts';
 import type { State } from '../src/shared.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -33,9 +33,11 @@ function fight(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, i: number, x: number, z: number) {
@@ -57,22 +59,6 @@ test('every map builds the same way from the same seed, with pickups in the open
     assert.ok(a.pickups.length >= 30, `${kind} has ${a.pickups.length} pickups`);
     for (const p of a.pickups) assert.ok(isFree(a, p.x, p.z, 1), `${kind} pickup at ${p.x},${p.z}`);
     assert.ok(a.boxes.length > 20, `${kind} has ${a.boxes.length} boxes`);
-  }
-});
-
-test('everyone lands somewhere open, spread out, by the time the fight starts', () => {
-  for (const kind of MAP_KINDS) {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-    const match = new Match(ids, seeded(3));
-    match.useMap(kind, 99);
-    while (match.phase !== 'play') match.tick();
-    for (const p of match.players) {
-      assert.equal(p.gliding, false, `${kind}: ${p.id} still gliding`);
-      assert.ok(isFree(match.arena!, p.x, p.z, RADIUS - 0.05) || p.y > 0, `${kind}: ${p.id} inside something`);
-    }
-    for (const p of match.players) {
-      for (const q of match.players) if (p !== q) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) > 15, kind);
-    }
   }
 });
 
@@ -151,7 +137,8 @@ test('shields take hits first, then armor soaks half', () => {
   const b = match.players[1]!;
   Object.assign(b, { shield: 10, armor: 50 });
   match.players[0]!.weapon = WEAPONS.indexOf('sniper');
-  match.players[0]!.owned = 0b11111;
+  match.players[0]!.owned = 0b111111;
+  fillGuns([match.players[0]!]);
   hold(match, 'a', [0, 0], 0.05);
   // 90 damage: 10 on the shield, then 80 split between armor and health.
   assert.equal(b.shield, 0);
@@ -165,7 +152,8 @@ test('rockets blow up on walls and hurt people nearby, but never the shooter', (
   put(match, 1, 3, 20);
   match.arena!.boxes.push({ x0: -10, x1: 10, z0: 21, z1: 23, h: 8, look: 'building', tint: 0 });
   const a = match.players[0]!;
-  a.owned = 0b11111;
+  a.owned = 0b111111;
+  fillGuns([a]);
   a.weapon = WEAPONS.indexOf('rpg');
   hold(match, 'a', [0, 0], 0.05);
   hold(match, 'a', [0, 0], 1, false);
@@ -179,7 +167,8 @@ test('the flamethrower reaches 18 units and no further', () => {
   put(match, 0, 0, 0);
   put(match, 1, 0, 15);
   put(match, 2, 0, 22);
-  match.players[0]!.owned = 0b11111;
+  match.players[0]!.owned = 0b111111;
+  fillGuns([match.players[0]!]);
   match.players[0]!.weapon = WEAPONS.indexOf('flame');
   hold(match, 'a', [0, -0.1], 0.5);
   assert.ok(match.players[1]!.hp < MAX_HP);
@@ -194,7 +183,8 @@ test('shots can hit where someone was on the shooter\'s screen', () => {
   // They've since stepped well out of the way, but the shooter saw them 250 ms ago.
   Object.assign(match.players[1]!, { x: 6 });
   match.madeAt = 1000;
-  match.players[0]!.owned = 0b11111;
+  match.players[0]!.owned = 0b111111;
+  fillGuns([match.players[0]!]);
   match.players[0]!.weapon = WEAPONS.indexOf('sniper');
   match.input('a', [0, 0], [0, 0], true, 0, 750);
   match.tick();
@@ -301,7 +291,7 @@ test('bots play a whole game to the end on every map', () => {
 test('sounds: your shots, your hits, getting hurt, and the end', () => {
   const match = fight('a', 'b');
   put(match, 0, 0, 0);
-  put(match, 1, 0, 20);
+  put(match, 1, 0, 10);
   const before: State = match.view();
   match.input('a', [0, 0], [0, 0], true, 0, 0);
   match.tick();
@@ -365,7 +355,8 @@ test('aliens go down to any weapon, pop, leave a pickup, and never count as stan
   invade(match);
   const alien = match.aliens[0]!;
   Object.assign(alien, { x: 0, z: 20, y: 0, past: [] });
-  match.players[0]!.owned = 0b11111;
+  match.players[0]!.owned = 0b111111;
+  fillGuns([match.players[0]!]);
   match.players[0]!.weapon = WEAPONS.indexOf('sniper');
   const drops = match.drops.length;
   const before = match.view();

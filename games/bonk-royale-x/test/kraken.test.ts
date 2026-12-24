@@ -11,6 +11,7 @@ import type { Tentacle } from '../src/kraken.ts';
 import { manifest } from '../src/manifest.ts';
 import { Match, TEST_SOON, testPicks } from '../src/match.ts';
 import { MAX_HP } from '../src/shared.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -35,9 +36,11 @@ function island(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.arena!.pads = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, i: number, x: number, z: number, y = 0) {
@@ -187,8 +190,9 @@ test('shooting a tentacle enough makes it pull back under the water for a while'
   // Standing inland, facing it, with the sniper: 90 a shot.
   put(match, 0, 0, SHORE - 40);
   const p = match.players[0]!;
-  p.owned |= 1 << 2;
-  p.weapon = 2;
+  p.owned |= 1 << 3;
+  fillGuns([p]);
+  p.weapon = 3;
   const pitch = 0;
   let hits = 0;
   for (let i = 0; i < 100 && arm.mode !== 5; i++) {
@@ -266,7 +270,6 @@ test('bots run from where a tentacle is about to slam', () => {
   wakeUp(match);
   const arm = onlyArm(match);
   put(match, 0, 0, SHORE - 15);
-  match.players[0]!.weapon = 0;
   const bot = new Bot('a', seeded(9));
   arm.until = match.now;
   run(match, KRAKEN_WARN + 0.2, () => bot.think(match));

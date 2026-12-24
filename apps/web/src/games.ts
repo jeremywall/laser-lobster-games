@@ -19,6 +19,16 @@ import { manifest as dinerRush } from '@lobster/diner-rush/manifest';
 import { manifest as bonkBilliards } from '@lobster/bonk-billiards/manifest';
 import { manifest as dodgeball } from '@lobster/dodgeball/manifest';
 import { manifest as statueSneak } from '@lobster/statue-sneak/manifest';
+import { manifest as shadowTag } from '@lobster/shadow-tag/manifest';
+import { manifest as yesterdaysGhost } from '@lobster/yesterdays-ghost/manifest';
+import { manifest as booPatrol } from '@lobster/boo-patrol/manifest';
+import { manifest as grandmasPurse } from '@lobster/grandmas-purse/manifest';
+import { manifest as reverseZoo } from '@lobster/reverse-zoo/manifest';
+import { manifest as tinyKaiju } from '@lobster/tiny-kaiju/manifest';
+import { manifest as lawnTimeAgo } from '@lobster/lawn-time-ago/manifest';
+import { manifest as hauntedBurrito } from '@lobster/haunted-burrito/manifest';
+import { manifest as snackBombers } from '@lobster/snack-bombers/manifest';
+import { manifest as paperPilots } from '@lobster/paper-pilots/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -28,6 +38,16 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: paperPilots, load: () => import('@lobster/paper-pilots/client') },
+  { manifest: snackBombers, load: () => import('@lobster/snack-bombers/client') },
+  { manifest: hauntedBurrito, load: () => import('@lobster/haunted-burrito/client') },
+  { manifest: lawnTimeAgo, load: () => import('@lobster/lawn-time-ago/client') },
+  { manifest: tinyKaiju, load: () => import('@lobster/tiny-kaiju/client') },
+  { manifest: reverseZoo, load: () => import('@lobster/reverse-zoo/client') },
+  { manifest: grandmasPurse, load: () => import('@lobster/grandmas-purse/client') },
+  { manifest: booPatrol, load: () => import('@lobster/boo-patrol/client') },
+  { manifest: yesterdaysGhost, load: () => import('@lobster/yesterdays-ghost/client') },
+  { manifest: shadowTag, load: () => import('@lobster/shadow-tag/client') },
   { manifest: statueSneak, load: () => import('@lobster/statue-sneak/client') },
   { manifest: dodgeball, load: () => import('@lobster/dodgeball/client') },
   { manifest: bonkBilliards, load: () => import('@lobster/bonk-billiards/client') },

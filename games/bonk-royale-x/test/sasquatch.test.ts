@@ -10,6 +10,7 @@ import {
 } from '../src/sasquatch.ts';
 import { WALK_SPEED } from '../src/physics.ts';
 import { MAX_HP, WEAPONS } from '../src/shared.ts';
+import { fillGuns, giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
   return () => {
@@ -33,8 +34,10 @@ function fight(...ids: string[]) {
   match.arena!.trees = [];
   match.arena!.hills = [];
   match.arena!.pickups = [];
+  match.arena!.loot = [];
   match.pickupBackAt = [];
   while (match.phase !== 'play') match.tick();
+  giveGuns(match.players);
   return match;
 }
 function put(match: Match, i: number, x: number, z: number) {
@@ -113,7 +116,8 @@ test('nothing hurts it: bullets, rockets and flames stop on it and do nothing', 
   put(match, 1, 0, 25);
   const s = bring(match, 0, 10, true);
   const a = match.players[0]!;
-  a.owned = 0b11111;
+  a.owned = 0b111111;
+  fillGuns([a]);
   let shrugs = 0;
   for (const weapon of ['smg', 'shotgun', 'sniper', 'rpg', 'flame'] as const) {
     a.weapon = WEAPONS.indexOf(weapon);
