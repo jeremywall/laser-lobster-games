@@ -463,7 +463,7 @@ function hills(color: number, track: Track): THREE.Mesh {
   const { x, z, reach } = spread(track);
   for (let i = 0; i < 30; i++) {
     const a = (i / 30) * Math.PI * 2 + random() * 0.15;
-    const away = reach + 180 + random() * 90;
+    const away = reach + 215 + random() * 90;
     shade.set(color).multiplyScalar(0.72 + random() * 0.3);
     s.ball(shade, [x + Math.cos(a) * away, -8, z + Math.sin(a) * away], [70 + random() * 60, 26 + random() * 34, 60]);
   }
