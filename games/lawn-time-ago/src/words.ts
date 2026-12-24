@@ -1,5 +1,6 @@
 import { AWARDS } from './awards.ts';
 import type { Award } from './awards.ts';
+import type { BoostKind } from './boxes.ts';
 import type { Course } from './courses.ts';
 import { AGES, changes, iconFor, KINDS, LAST_AGE } from './history.ts';
 import type { History } from './history.ts';
@@ -60,6 +61,9 @@ export function bannerText(state: State, mine: MowerView | undefined, wrongWay: 
   if (state.lastChance >= 0) return `Hurry! ${Math.ceil(state.lastChance)}`;
   return wrongWay ? 'Wrong way!' : '';
 }
+
+/** What was in the boost box. */
+export const PRIZES: Record<BoostKind, string> = { putt: '💨 Putt-putt!', turbo: '⚡ Turbo!', mega: '🔥 Mega boost!', rocket: '🚀 ROCKET MOWER!' };
 
 /** What just hit you, and whose fault it was. */
 export function ouchText(what: Harm, who: string): string {

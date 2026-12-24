@@ -177,3 +177,32 @@ export const PUDDLE_AHEAD = 15;
 export const PUDDLE_RADIUS = 2.6;
 export const PUDDLE_SECONDS = 2.5;
 export const HOVER_SECONDS = 1.5;
+
+// --- Boost boxes ---
+/** How many groups of boxes each age has. Each is three boxes, side by side. */
+export const BOX_GROUPS = 5;
+/** How close the middle of a mower gets to a box to take it. */
+export const BOX_REACH = 2.3;
+/** From one box in a group to the next: more than twice the reach, so nobody takes two at once. */
+export const BOX_GAP = 6;
+/** The middle box is at most this far from the middle of the track, so there's always a way past. */
+export const BOX_SIDE = 4;
+/** A box comes back this long after someone takes it. */
+export const BOX_SECONDS = 6;
+/** Seconds of boost for each thing that can be inside. */
+export const BOX_BOOST = { putt: 0.6, turbo: 1.2, mega: 2.2, rocket: 1.8 } as const;
+/** How fast a rocket mower goes. Every other boost is BOOST_SPEED. */
+export const ROCKET_SPEED = 48;
+/** How often each is inside, for the front half and for the back half. Each adds up to 1. */
+export const BOX_ODDS = {
+  front: { putt: 0.45, turbo: 0.35, mega: 0.15, rocket: 0.05 },
+  back: { putt: 0.315, turbo: 0.315, mega: 0.25, rocket: 0.12 },
+} as const;
+/** Where groups can be: this far along the track from any spot or row of pick-ups. */
+export const BOX_CLEAR = 24;
+/** Nothing you could crash into, and no sharp bend, for this far after one. */
+export const BOX_RUNWAY = 75;
+/** The tightest bend there can be in the runway, as the radius of its middle. */
+export const BOX_BEND = 45;
+/** Groups are at least this far from each other. */
+export const BOX_SPREAD = 120;

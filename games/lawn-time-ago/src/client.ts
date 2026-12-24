@@ -3,6 +3,7 @@ import type { ClientGame } from '@lobster/game-sdk';
 import { createBits } from './bits.ts';
 import { createControls } from './controls.ts';
 import { COURSES } from './courses.ts';
+import { BOX_COLORS, createCrates } from './crates.ts';
 import { cuesFor, driftCues } from './cues.ts';
 import { createMower } from './dad.ts';
 import { DADS, isOutfit, MOWERS } from './garage.ts';
@@ -29,7 +30,7 @@ import {
   BAG_LEAST, BOARD_SHARE, BREAK_SECONDS, BUMP_FELT, DECK, DONE_SECONDS, STORM_SECONDS, SWEEP_SECONDS, TICK_MS, TOP_SPEED,
 } from './tuning.ts';
 import {
-  awardLines, bannerText, changeLines, gotchaText, helpText, historyBook, lastRace, ordinal, ouchText, winnerText,
+  awardLines, bannerText, changeLines, gotchaText, helpText, historyBook, lastRace, ordinal, ouchText, PRIZES, winnerText,
 } from './words.ts';
 import { createWorld, SHADOW_SPAN } from './world.ts';
 import type { World } from './world.ts';
@@ -54,6 +55,10 @@ const SHAKE_SIZE = 0.35;
 const HARD_HIT = 25;
 /** The server's word on a bump we already showed ourselves is ignored for this long. */
 const OWN_BUMP_MS = 500;
+/** The same for the pop of a boost box. */
+const OWN_POP_MS = 1000;
+/** The fire behind a rocket mower. */
+const FIRE = [0xff5a1f, 0xffb13d, 0xfff27a];
 /** How far the body swings round in a drift, and how far it leans in a corner, in radians. */
 const DRIFT_SWING = 0.42;
 const MAX_LEAN = 0.09;
@@ -205,8 +210,9 @@ export const game: ClientGame<State, Action> = {
     const bits = createBits(modest ? 60 : small ? 120 : 260);
     const storm = createStorm();
     const things = createThings();
+    const crates = createCrates();
     const kit = createKit();
-    scene.add(grass.field, bits.mesh, storm.group, things.group);
+    scene.add(grass.field, bits.mesh, storm.group, things.group, crates.group);
     const map = createMap(mapCanvas, colorOf, me);
     // The shadow picture is only as big as the ground around you, so it moves with you, in steps
     // of one texel so the shadows don't shimmer.
@@ -389,6 +395,8 @@ export const game: ClientGame<State, Action> = {
     let lag = 80;
     /** When our own mower last bumped someone in the browser, so the server's echo isn't played twice. */
     let ownBumpAt = -Infinity;
+    /** The same for driving into a boost box. */
+    let ownPopAt = -Infinity;
     let shake = 0;
     let cutting = 0;
 
@@ -555,7 +563,11 @@ export const game: ClientGame<State, Action> = {
       model.body.rotation.x = (dunked ? 0.35 : 0) + d.jolt * 0.1 * Math.sin(now / 37);
       model.move(at.speed * dt, d.turn, -d.lean * 2.6);
       model.flame.visible = slide.boost > 0;
-      model.flame.scale.setScalar(0.85 + Math.sin(now / 40) * 0.2);
+      const rocket = slide.boost > 0 && slide.rocket > 0;
+      const flare = (rocket ? 2.1 : 0.85) + Math.sin(now / 40) * 0.2;
+      model.flame.scale.setScalar(flare);
+      // However big it is, it starts at the back.
+      model.flame.position.z = -2 - 1.3 * Math.max(1, flare);
       model.hold(m.held || null, m.joust > 0, now / 1000);
       drawRope(d, m, at);
 
@@ -573,13 +585,15 @@ export const game: ClientGame<State, Action> = {
         }
       }
       const colors = world ? LOOKS[world.ground.age]!.grass : LOOKS[0]!.grass;
-      d.owed = Math.min(4, d.owed + dt * (d.spray * 34 + (slide.drift !== 0 ? 46 : 0) + (slide.boost > 0 ? 24 : 0)));
+      d.owed = Math.min(4, d.owed + dt * (d.spray * 34 + (slide.drift !== 0 ? 46 : 0) + (rocket ? 90 : slide.boost > 0 ? 24 : 0)));
       for (; d.owed >= 1; d.owed--) {
         const pick = Math.random();
         // The mower's right is -x when it faces +z.
         if (slide.drift !== 0 && pick < 0.6) {
           const side = Math.random() < 0.5 ? -1 : 1;
           bits.throw(SPARKS[chargeLevel(slide.charge)]!, at.x - fx * 1.4 + fz * side * 1.2, 0.3, at.z - fz * 1.4 - fx * side * 1.2, -fx * 5 + around(7), 2 + Math.random() * 4, -fz * 5 + around(7), 0.16, 0.4);
+        } else if (rocket && pick < 0.85) {
+          bits.throw(FIRE[Math.floor(pick * 30) % 3]!, at.x - fx * 3.4, 0.9, at.z - fz * 3.4, -fx * 9 + around(6), 1 + around(4), -fz * 9 + around(6), 0.42, 0.5, -3);
         } else if (slide.boost > 0 && pick < 0.7) {
           bits.throw(0xf4f0ff, at.x - fx * 2.8, 0.8, at.z - fz * 2.8, -fx * 6 + around(3), around(2), -fz * 6 + around(3), 0.4, 0.5, -2);
         } else if (d.spray > 0.1) {
@@ -675,6 +689,10 @@ export const game: ClientGame<State, Action> = {
             const before = { ...self.body };
             hit = Math.max(hit, self.step(drive, world.ground, Math.min(left, STEP_S), now, others));
             for (const cue of driftCues(before, self.body)) sounds.play(cue);
+            if (self.open(crates.places(state), state.boxes, now)) {
+              sounds.play('pop');
+              ownPopAt = now;
+            }
           }
           if (hit >= BUMP_FELT && now - ownBumpAt > OWN_BUMP_MS / 2) {
             sounds.play('bump');
@@ -713,6 +731,9 @@ export const game: ClientGame<State, Action> = {
         const pose = poses.get(m.id);
         if (pose) drawMower(state, m, pose, now, dt);
       }
+      crates.places(state);
+      const popped = crates.draw(world?.ground.age === state.age, (i) => state.boxes[i] === '1' && !self?.took(i, now), time, stillness);
+      for (const { x, z } of popped) for (let i = 0; i < 14; i++) bits.throw(BOX_COLORS[i % 3]!, x + around(1.6), 2 + around(1.6), z + around(1.6), around(14), 4 + Math.random() * 6, around(14), 0.32, 0.7);
       things.draw(state.phase === 'play' ? state.things : [], time);
       if (storming > 0.25) for (const d of drawn.values()) d.model.root.position.y = Math.min(9, (storming - 0.25) ** 2 * 40);
       bits.update(dt);
@@ -752,7 +773,7 @@ export const game: ClientGame<State, Action> = {
         camLook.lerp(look, 1 - Math.exp(-dt * 11));
         camera.lookAt(camLook);
         const boosting = (self?.body.boost ?? 0) > 0 && !stillness;
-        const fov = (tall ? 80 : 64) + (boosting ? 9 : 0);
+        const fov = (tall ? 80 : 64) + (boosting ? ((self?.body.rocket ?? 0) > 0 ? 16 : 9) : 0);
         camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 6));
         camera.updateProjectionMatrix();
 
@@ -784,7 +805,7 @@ export const game: ClientGame<State, Action> = {
       });
       music.update(state.phase !== 'done', world?.ground.age ?? 0);
       renderer.render(scene, camera);
-      if (world) map.draw(world.ground, state.spots, state.mowers.map((m) => (m.id === me && shown ? { ...m, x: shown.x, z: shown.z } : m)));
+      if (world) map.draw(world.ground, state.spots, state.mowers.map((m) => (m.id === me && shown ? { ...m, x: shown.x, z: shown.z } : m)), world.ground.age === state.age ? crates.places(state).filter((_, i) => i % 3 === 1 && state.boxes.slice(i - 1, i + 2) !== '000') : []);
       showWords(state, mine);
     });
 
@@ -961,8 +982,8 @@ export const game: ClientGame<State, Action> = {
         const before = latest;
         if (before) {
           for (const cue of cuesFor(before, state, me)) {
-            // We already made the noise when our own mower bumped in the browser.
-            if (cue !== 'bump' || now - ownBumpAt > OWN_BUMP_MS) sounds.play(cue);
+            // We already made the noise when our own mower bumped, or took a box, in the browser.
+            if (cue === 'bump' ? now - ownBumpAt > OWN_BUMP_MS : cue === 'pop' ? now - ownPopAt > OWN_POP_MS : true) sounds.play(cue);
           }
           if (state.age === before.age && state.race === before.race) {
             const i = state.spots.findIndex((by, k) => by && !before.spots[k]);
@@ -973,7 +994,8 @@ export const game: ClientGame<State, Action> = {
               say(ouchText(mine.what, nameOf(mine.by)));
               shake = Math.max(shake, 0.8);
               if (mine.what === 'clippings') coverScreen(now);
-            } else if (got?.what) say(gotchaText(got.what, nameOf(got.id)));
+            } else if (mine && mine.prize && mine.boxes > (before.mowers.find((m) => m.id === me)?.boxes ?? mine.boxes)) say(PRIZES[mine.prize]);
+            else if (got?.what) say(gotchaText(got.what, nameOf(got.id)));
             else if (i >= 0) say(`✂️ ${state.spots[i] === me ? 'You' : nameOf(state.spots[i]!)} mowed ${course.spots[i]!.name}!`);
           }
         }

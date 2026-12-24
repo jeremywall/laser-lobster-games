@@ -62,6 +62,27 @@ export function createSounds(audio: GameAudio) {
       tone({ wave: 'triangle', from: 520, to: 130, lasts: 0.55, volume: 0.28 });
     },
     gotcha: () => tune([988, 1319], 0.07, 0.2),
+    // A boost box bursting, and then a rising note for what was inside, with more fuss the better it is.
+    pop() {
+      noise(2400, 700, 0.09, 0.4);
+      tone({ wave: 'triangle', from: 320, to: 900, lasts: 0.09, volume: 0.3 });
+    },
+    putt: () => tone({ wave: 'triangle', from: 440, to: 740, at: 0.06, lasts: 0.22, volume: 0.24 }),
+    turbo() {
+      noise(300, 2000, 0.5, 0.24);
+      tone({ wave: 'triangle', from: 440, to: 1100, at: 0.06, lasts: 0.35, volume: 0.26 });
+    },
+    mega() {
+      noise(300, 2800, 0.9, 0.34);
+      tune([523, 659, 784, 1047], 0.07, 0.24);
+      tone({ wave: 'sawtooth', from: 150, to: 900, lasts: 0.8, volume: 0.13 });
+    },
+    rocket() {
+      noise(200, 3600, 1.5, 0.45);
+      tune([523, 659, 784, 1047, 1319, 1568], 0.07, 0.26);
+      tone({ wave: 'sawtooth', from: 90, to: 1300, lasts: 1.4, volume: 0.16 });
+      tone({ from: 60, to: 120, lasts: 1.2, volume: 0.3 });
+    },
     egg() {
       tone({ from: 300, to: 180, lasts: 0.12, volume: 0.3 });
       tone({ wave: 'triangle', from: 1300, to: 1900, at: 0.9, lasts: 0.1, volume: 0.14 });

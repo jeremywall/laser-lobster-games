@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BOOSTS } from '../src/boxes.ts';
 import { COURSES } from '../src/courses.ts';
 import { cuesFor, driftCues } from '../src/cues.ts';
 import { noHistory } from '../src/history.ts';
 import type { State } from '../src/shared.ts';
 import { DRIFT_BIG, DRIFT_SMALL } from '../src/tuning.ts';
-import { awardLines, bannerText, changeLines, gotchaText, historyBook, ordinal, ouchText, winnerText } from '../src/words.ts';
+import { awardLines, bannerText, changeLines, gotchaText, historyBook, ordinal, ouchText, PRIZES, winnerText } from '../src/words.ts';
 import { course, racing } from './help.ts';
 
 const { spots } = course;
@@ -73,6 +74,11 @@ test('noises for what just happened to you', () => {
   assert.deepEqual(cuesFor(s, mowed, 'd'), []);
   assert.deepEqual(cuesFor(s, me({ held: 'egg' }), 'a'), ['grab']);
   assert.deepEqual(cuesFor(me({ held: 'egg' }), s, 'a'), ['egg']);
+  for (const prize of BOOSTS) {
+    assert.deepEqual(cuesFor(s, me({ boxes: 1, prize }), 'a'), ['pop', prize]);
+    assert.deepEqual(cuesFor(s, me({ boxes: 1, prize }), 'd'), []);
+  }
+  assert.equal(new Set(BOOSTS.map((prize) => PRIZES[prize])).size, BOOSTS.length);
   assert.deepEqual(cuesFor(s, me({ spray: 1 }), 'a'), ['spray']);
   assert.deepEqual(cuesFor(s, me({ hits: 1, what: 'lance', by: 'd' }), 'a'), ['ouch']);
   assert.deepEqual(cuesFor(s, me({ hits: 1, what: 'lance', by: 'd' }), 'd'), ['gotcha']);

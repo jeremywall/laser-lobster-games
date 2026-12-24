@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { boxesIn } from '../src/boxes.ts';
 import { noHistory } from '../src/history.ts';
 import { HURTS } from '../src/physics.ts';
 import type { Drive } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
 import type { MowerView } from '../src/shared.ts';
+import { BOX_BOOST } from '../src/tuning.ts';
 import { course, DT, put, racing, pond } from './help.ts';
 
 const { track, spots } = course;
@@ -20,6 +22,11 @@ function together(seconds: number, late: number, driveAt: (t: number) => Drive, 
   const wentTo: { x: number; z: number }[] = [];
   const toServer: Drive[] = [];
   const toBrowser: MowerView[] = [];
+  // What the browser's been told about the boost boxes, and how many it took.
+  const boxes = boxesIn(course, match.groups);
+  const told: string[] = [];
+  let there = match.view('a').boxes;
+  let popped = 0;
   let worst = 0;
   let boosts = 0;
   for (let tick = 0; tick < seconds / DT; tick++) {
@@ -27,7 +34,11 @@ function together(seconds: number, late: number, driveAt: (t: number) => Drive, 
     toServer.push(drive);
     // The browser draws more often than the server ticks.
     const before = self.body.boost;
-    for (let k = 0; k < 3; k++) self.step(drive, match.ground, DT / 3, (tick + (k + 1) / 3) * DT * 1000);
+    for (let k = 0; k < 3; k++) {
+      const now = (tick + (k + 1) / 3) * DT * 1000;
+      self.step(drive, match.ground, DT / 3, now);
+      if (self.open(boxes, there, now)) popped++;
+    }
     if (self.body.boost > before + 0.2) boosts++;
     wentTo.push({ x: self.body.x, z: self.body.z });
     if (tick >= late) {
@@ -38,12 +49,14 @@ function together(seconds: number, late: number, driveAt: (t: number) => Drive, 
       const mine = wentTo[tick - late]!;
       worst = Math.max(worst, Math.hypot(m.x - mine.x, m.z - mine.z));
       toBrowser.push(view());
+      told.push(match.view('a').boxes);
     }
     // What the server did `late` ticks ago arrives now, and it's about `late` ticks before that.
     const heard = toBrowser[tick - late * 2];
+    there = told[tick - late * 2] ?? there;
     if (heard) self.correct(heard, (tick - late * 2 + 1) * DT * 1000 - 1);
   }
-  return { worst, boosts, self, m: match.mower('a')! };
+  return { worst, boosts, popped, self, m: match.mower('a')! };
 }
 
 const straight: Drive = { steer: 0, gas: 1, drift: false };
@@ -61,6 +74,56 @@ test('a boost strip works straight away too', () => {
   const { worst, self } = together(1.2, 2, () => straight, (match) => put(match, 'a', strip.s - 16, strip.side, 28), 1);
   assert.ok(self.body.speed > 34, `${self.body.speed}`);
   assert.ok(worst < 1.5, `${worst} apart`);
+});
+
+test('a boost box starts straight away, and what was in it is soon the same on both sides', () => {
+  for (const late of [1, 2, 4]) for (const [kind, roll] of [['putt', 0.9], ['turbo', 0.3], ['mega', 0.1], ['rocket', 0.01]] as const) {
+    let match!: ReturnType<typeof racing>;
+    const setUp = (made: ReturnType<typeof racing>) => {
+      match = made;
+      Object.assign(match, { random: () => roll });
+      match.putBoxes([[230, 0]]);
+      put(match, 'a', 215, 0.3, 30);
+    };
+    // The box is half a second away.
+    const early = together(0.6, late, () => straight, setUp, 1);
+    assert.equal(early.popped, 1);
+    assert.ok(early.self.body.boost > 0.3 && early.self.body.speed > 31, `${kind} hasn't started: ${early.self.body.speed}`);
+    if (late > 1) assert.equal(early.m.boxes, 0, 'before the server knows');
+    const { self, m, popped, worst } = together(1.4, late, () => straight, setUp, 1);
+    assert.deepEqual([m.prize, m.boxes, popped], [kind, 1, 1]);
+    // Only a rocket is much faster than what the browser guessed until it hears.
+    assert.ok(worst < (kind === 'rocket' ? 4 : 1.5), `${kind}: ${worst} apart, ${late} ticks late`);
+    const behind = late * DT;
+    assert.ok(Math.abs(self.body.boost - Math.max(0, m.boost - behind)) < 0.35, `${kind}: ${self.body.boost} here and ${m.boost} there`);
+    assert.ok(Math.abs(self.body.rocket - Math.max(0, m.rocket - behind)) < 0.12, `${kind}: ${self.body.rocket} here and ${m.rocket} there`);
+    // Everything's run out, and they're together again.
+    const after = together(4, late, () => straight, (made) => { setUp(made); put(made, 'a', 205, 0.3, 30); }, 1);
+    assert.equal(after.self.body.boost, 0);
+    assert.ok(Math.abs(after.self.body.speed - after.m.speed) < 1);
+    assert.ok(BOX_BOOST[kind] < 4 && after.popped === 1);
+  }
+});
+
+test('a box someone else got to first is given back', () => {
+  const match = racing(['a', 'b']);
+  match.putBoxes([[230, 0]]);
+  put(match, 'a', 229, 0, 30);
+  const boxes = boxesIn(course, match.groups);
+  const self = new Self(match.view('a').mowers[0]!, track, match.mower('a')!.s);
+  self.step(straight, match.ground, DT, 50);
+  self.step(straight, match.ground, DT, 100);
+  assert.ok(self.open(boxes, '111', 100));
+  assert.ok(!self.open(boxes, '111', 110), 'only once');
+  assert.ok(self.took(1, 110) && !self.took(0, 110));
+  assert.ok(self.body.boost > 0.5);
+  // The server's had it as gone all along.
+  match.boxes[1]!.gone = 3;
+  match.tick();
+  match.tick();
+  self.correct(match.view('a').mowers[0]!, 100);
+  assert.equal(self.body.boost, 0);
+  assert.ok(!self.took(1, 1200), 'and we stop hiding it');
 });
 
 test('being hit, which only the server knows about, is soon the same on both sides', () => {

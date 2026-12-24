@@ -1,5 +1,6 @@
 /** Everything the server and the browser must agree on. */
 import type { Award } from './awards.ts';
+import type { BoostKind, BoxGroup } from './boxes.ts';
 import type { Outfit } from './garage.ts';
 import type { Harm, ItemKind } from './items.ts';
 import type { Cuts } from './lawn.ts';
@@ -20,6 +21,11 @@ export interface MowerView {
   charge: number;
   /** Seconds of boost left. */
   boost: number;
+  /** Seconds of it left as a rocket mower. */
+  rocket: number;
+  /** How many boost boxes they've taken this race, and what was in the last. */
+  boxes: number;
+  prize: BoostKind | '';
   /** Seconds left of floating. */
   hover: number;
   /** Seconds left of being held up, and how (see HURTS). */
@@ -104,6 +110,9 @@ export interface State {
   spots: (string | null)[];
   /** A 1 for each of the track's pick-ups that's there, and a 0 for each that's been taken. */
   pickups: string;
+  /** Where this age's groups of boost boxes are, and a 1 or a 0 for each box, as for the pick-ups (`boxesIn` has them in order). */
+  groups: BoxGroup[];
+  boxes: string;
   /** What's been left on the track: its id, which of THINGS it is, and where. */
   things: [id: number, kind: number, x: number, z: number][];
   lawn: LawnView;

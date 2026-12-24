@@ -5,7 +5,7 @@ import { fromMower, racing } from './match.ts';
 import type { Match, Mower } from './match.ts';
 import { angleTo, chargeLevel, clamp } from './physics.ts';
 import type { Track } from './track.ts';
-import { DRIFT_BEND, DRIFT_SPEED, DRIFT_TURN, HALF_WIDTH, TOP_SPEED, WALL_THICK } from './tuning.ts';
+import { BOX_REACH, DRIFT_BEND, DRIFT_SPEED, DRIFT_TURN, HALF_WIDTH, TOP_SPEED, WALL_THICK } from './tuning.ts';
 import { animalSpan, vines } from './wild.ts';
 
 /**
@@ -206,6 +206,8 @@ export class Bot {
       const { side, s: at } = spots[strip.spot]!;
       if (near(at, 40, 0)) marks.push([side - strip.wide, side + strip.wide, -14 - this.skill * 14]);
     }
+    // Whatever's inside is as much of a surprise to a bot as to anyone.
+    for (const box of match.boxes) if (box.gone <= 0 && near(box.s, 40, 0)) marks.push([box.side - BOX_REACH, box.side + BOX_REACH, -14 - this.skill * 14]);
     spots.forEach((spot, i) => {
       if (spot.kind === 'sapling' || spot.age !== ground.age || history[i] || !near(spot.s, 46)) return;
       marks.push([spot.side - spot.wide - 2.6, spot.side + spot.wide + 2.6, this.mows.has(i) ? -45 : 120]);

@@ -1,3 +1,4 @@
+import type { BoostKind } from './boxes.ts';
 import type { ItemKind } from './items.ts';
 import { chargeLevel } from './physics.ts';
 import type { State } from './shared.ts';
@@ -6,7 +7,7 @@ import { winners } from './words.ts';
 /** Something worth making a noise about. */
 export type Cue =
   | 'tick' | 'go' | 'bump' | 'splash' | 'splashFar' | 'snip' | 'charged' | 'boost' | 'storm' | 'arrive' | 'finish' | 'win' | 'lose'
-  | 'pick' | 'page' | 'grab' | 'spray' | 'ouch' | 'gotcha' | ItemKind;
+  | 'pick' | 'page' | 'grab' | 'spray' | 'ouch' | 'gotcha' | 'pop' | BoostKind | ItemKind;
 
 /** Compares two updates and works out what just happened to you. Drifting and boosting come from the browser itself (`driftCues`). */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -28,6 +29,7 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (!was || !now || after.race !== before.race) return [...cues];
   if (now.held && !was.held) cues.add('grab');
   if (was.held && !now.held) cues.add(was.held);
+  if (now.boxes > was.boxes && now.prize) cues.add('pop').add(now.prize);
   if (now.spray && !was.spray) cues.add('spray');
   if (now.hits > was.hits) cues.add('ouch');
   if (after.phase === 'play' && after.age > 0 && now.hold === 0 && (was.hold > 0 || before.phase === 'storm')) cues.add('arrive');
