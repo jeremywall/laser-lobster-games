@@ -28,7 +28,7 @@ import { manifest as tinyKaiju } from '@lobster/tiny-kaiju/manifest';
 import { manifest as lawnTimeAgo } from '@lobster/lawn-time-ago/manifest';
 import { manifest as hauntedBurrito } from '@lobster/haunted-burrito/manifest';
 import { manifest as snackBombers } from '@lobster/snack-bombers/manifest';
-import { manifest as paperPlaneOffice } from '@lobster/paper-plane-office/manifest';
+import { manifest as paperPilots } from '@lobster/paper-pilots/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -38,7 +38,7 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
-  { manifest: paperPlaneOffice, load: () => import('@lobster/paper-plane-office/client') },
+  { manifest: paperPilots, load: () => import('@lobster/paper-pilots/client') },
   { manifest: snackBombers, load: () => import('@lobster/snack-bombers/client') },
   { manifest: hauntedBurrito, load: () => import('@lobster/haunted-burrito/client') },
   { manifest: lawnTimeAgo, load: () => import('@lobster/lawn-time-ago/client') },

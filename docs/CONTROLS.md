@@ -40,7 +40,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Haunted Burrito](#haunted-burrito)
 - [Iceberg Sumo](#iceberg-sumo)
 - [Lawn Time Ago](#lawn-time-ago)
-- [Paper Plane Office](#paper-plane-office)
+- [Paper Pilots](#paper-pilots)
 - [Reverse Zoo](#reverse-zoo)
 - [Shadow Tag](#shadow-tag)
 - [Snack Bombers](#snack-bombers)
@@ -381,7 +381,7 @@ the history book (tap or click it), which also turns by itself.
 | Spray your clippings behind you | F | □ (X) | Mouse: click anywhere. Touch: 🌿 button, which shows how full the bag is |
 | Use your item | E | ○ (B) | Item button, which shows what you have (tap or click it) |
 
-## Paper Plane Office
+## Paper Pilots
 
 Test tools only. From `src/controls.ts`, `src/gamepad.ts` and `src/client.ts`. You're always flying forward, and there's
 no throttle: pointing your nose down is how you go faster. Up points your nose up unless you flip it. The easy setting

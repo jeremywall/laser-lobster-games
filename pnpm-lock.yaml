@@ -263,9 +263,9 @@ importers:
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
-      '@lobster/paper-plane-office':
+      '@lobster/paper-pilots':
         specifier: workspace:*
-        version: link:../../games/paper-plane-office
+        version: link:../../games/paper-pilots
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -371,9 +371,9 @@ importers:
       '@lobster/paint-party':
         specifier: workspace:*
         version: link:../../games/paint-party
-      '@lobster/paper-plane-office':
+      '@lobster/paper-pilots':
         specifier: workspace:*
-        version: link:../../games/paper-plane-office
+        version: link:../../games/paper-pilots
       '@lobster/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -631,7 +631,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/game-sdk
 
-  games/paper-plane-office:
+  games/paper-pilots:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*

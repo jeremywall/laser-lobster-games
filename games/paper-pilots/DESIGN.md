@@ -1,4 +1,4 @@
-# Paper Plane Office
+# Paper Pilots
 
 Paper planes loose in a giant office after everyone's gone home. You've got no engine, so you ride the air from vents, fans and hot copiers in a
 race from the mail room, through five areas in a different order each time, to the open window.
@@ -6,6 +6,7 @@ race from the mail room, through five areas in a different order each time, to t
 The plan is issue #452, built in three stages. Stage 1 (#457) was flying, moving air, one route with two shortcuts, checkpoints, the four folds,
 being printed again, the shredder, and races with points. Stage 2 (#458) added bots, crumpling and coffee, tape, switches, supplies to throw, the break room and the copy room.
 Stage 3 (#459) added the boss's office and the server room, a different route each race, the four surprises, papers, awards and music.
+It was called Paper Plane Office until #480.
 
 1 to 8 players, with bots. In the game browser it's tagged Racing and Action (`src/manifest.ts`).
 It's 3D, drawn with three.js, with the camera behind your plane. The client's prediction and timing, the controller code and the server loop started as copies of

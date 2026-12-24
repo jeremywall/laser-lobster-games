@@ -3,8 +3,8 @@ import { AREAS, AREA_LOOKS } from './names.ts';
 import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
-  id: 'paper-plane-office',
-  name: 'Paper Plane Office',
+  id: 'paper-pilots',
+  name: 'Paper Pilots',
   version: pkg.version,
   tagline: 'You’re a paper plane loose in a giant office at night. Ride the breeze and race to the open window!',
   emoji: '✈️',
