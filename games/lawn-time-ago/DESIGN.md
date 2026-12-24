@@ -18,7 +18,7 @@ top while playing.
 
 ## A game
 
-One race of five laps, 7 to 8 minutes with everything. Each lap is one age: **Dinosaurs**, **Castles**, the **Wild West**, **Today**, then the **Far Future**.
+One race of five laps, about 8 minutes with everything. Each lap is one age: **Dinosaurs**, **Castles**, the **Wild West**, **Today**, then the **Far Future**.
 The host can pick one race (the default) or three, with the `races` option, and how good the bots are with `botSkill`: **Normal** (the default), **Easy** or **Hard** (see [Bots](#bots-srcbotts)).
 
 Each race is on one of two tracks, **Maple Loop** or **Willow Bend**, picked at random. Three races are never all on the same one (`pickCourses` in `src/courses.ts`).
@@ -29,7 +29,8 @@ Where test tools are on, the host can force one with the **Track** test option.
 | `pick` | 10 s, before the first race only | Everyone picks a mower and a dad, with the camera round in front of them. |
 | `ready` | 4 s | Everyone sits on the grid, in pairs behind the line. The banner counts 3, 2, 1. |
 | `play` | About 80 s a lap | Everyone races. `clock` counts up from 0 in each age. |
-| `storm` | 4 s | When the leader finishes any lap but the last: the jump to the next age. Then back to `play`. |
+| `storm` | 8 s | When the leader finishes any lap but the last: the jump to the next age, and what changed. |
+| `set` | 3 s | Everyone waits in line at the start of the new age, with a 3, 2, 1, Go! Then back to `play`. |
 | `done` | 18 s, or 15 between races | Everyone's points, the awards and the history book, then the next race or back to the lobby. |
 
 - **The last lap** ends normally. The race ends 35 seconds after the first person crosses, or as soon as everyone has. Anyone still driving is
@@ -65,7 +66,7 @@ Two people can share one. If more than two tie, or nobody did it, it isn't given
 ### The history book
 
 Beside the points, or on the next page where there's no room for both: every spot, age by age, with who mowed it (or "Nobody") and what came of it, such as "Dave mowed the sapling and
-saved the shortcut". Each race has its own.
+saved the shortcut". For the nest, that's everything that came out of it by the age the race got to: a herd of dinosaurs, a dragon and chickens in space helmets. Each race has its own.
 
 ### People leaving
 
@@ -73,7 +74,7 @@ The race carries on, even for one person. Their mower goes, and what they mowed 
 
 ## Changing history
 
-Each track has twelve spots that can be mowed, each with a sign over it showing what it becomes if nobody does (such as 🌱→🌳). There's one history, shared by everyone.
+Each track has twelve spots that can be mowed, each with a sign over it showing what it becomes if nobody does (such as 🌱→🌳). The nest's sign is a red warning (🥚→🦕 ⚠️), because leaving it is trouble for the rest of the race. There's one history, shared by everyone.
 
 On **Maple Loop:**
 
@@ -128,9 +129,27 @@ It also drives all of those with someone who only holds go and never steers. Two
 
 ## The time storm
 
-When the leader finishes a lap, a whirlwind comes up the track to each person, picks them up and takes over the screen. For about 3 seconds it says what changed and who
-did it ("Dave mowed the sapling: the shortcut stays open"), and what the nest, the weed and the old boost strips are up to. That's never more than six lines. Then everyone comes out over the start line of the next age,
-**in their order, half a second apart**, already going at 20. The lawn's long again and everything's in its new place. You keep your bag of clippings and your item.
+When the leader finishes a lap, a whirlwind comes up the track to each person, picks them up and takes over the screen. For about 7 seconds it says what changed and who
+did it ("Dave mowed the sapling: the shortcut stays open"), and what the nest, the weed and the old boost strips are up to. That's never more than six lines, all there from the start, and they fit on a phone.
+
+**The nest stands out.** Until somebody's mowed it, every storm says that nobody did and what's coming, in orange and a bit bigger than the rest. After the first storm it's the top line too, so
+someone who only reads one still knows where the dragon came from. Each track has its own name for the nest.
+
+| Going into | If nobody mowed the nest |
+|---|---|
+| Castles | "Nobody mowed the dinosaur nest: a herd of dinosaurs is on the track!" |
+| Wild West | "Nobody mowed the dinosaur nest: now there's a dragon on the track!" |
+| Today | "Nobody mowed the dinosaur nest: now it's a chicken farm on wheels!" |
+| Far Future | "Nobody mowed the dinosaur nest: the chickens are back, in space helmets!" |
+
+If somebody did, the first storm says so ("Dave mowed the dinosaur nest: no dinosaurs on the track") and later ones don't mention it. The weed's lines work the same way, without the orange.
+
+**Then a countdown:** the storm clears, and for 3 seconds everyone sees the new age and their own mower at the start line, with a big 3, 2, 1, Go! Nobody can drive, spray, use an item or be hit until Go, which is when the age's
+clock, the wanderers and the vines start. You can hold go early, but it does nothing until it's your turn.
+
+**Nobody loses their lead.** People wait in their order, in pairs 7 apart, the first two on the line. Every other pair is further out to the sides, so nobody's in front of anyone's camera. At Go the leader's off, already going at 20, and the rest
+cross the line **in their order, half a second apart**, at the same speed. Those further back roll up to it by themselves just in time, so waiting further back costs nothing.
+The lawn's long again and everything's in its new place. You keep your bag of clippings and your item.
 
 ## Rules
 
@@ -275,7 +294,7 @@ The game's details panel on the site lists these too, from `controls` in `src/ma
 - **Top right:** a small map, with the track's name under it, everyone's dot, the ponds, a small yellow dot for each group of boost boxes with any left in it (three side by side would be too small to tell apart), and an icon for every spot: what it is now (🌱 🌼 🌿 🥚 ☘️), or what it became (🌳 ⚡ 🧱, whatever came out of the nest, and 👾). Spots that were mowed are gone.
 - **Bottom right:** your bag, filling up round the 🌿, and your item, with a gold ring if it's a golden one. Each shows its key or button, except on touch, and can be clicked or tapped.
 - **Names** over everyone else, the same size however far away they are, up to a point. They fade out up close.
-- **In the middle:** the countdown, "Splash!", "Hurry! 12" and your place once you've finished. A note says who mowed what as it happens.
+- **In the middle:** the countdowns, "Splash!", "Hurry! 12" and your place once you've finished. A note says who mowed what as it happens.
 - **Clippings** cover about a third of the screen in clumps for a second, under the words and the map.
 - **At the end** of each race: a table of places, grass and points, with the awards under it, and the history book. They're side by side where the game has at least 1000 by 540 pixels.
   Anywhere smaller, it turns from the points to the book by itself after 42% of the time, and a button turns it either way.
@@ -300,10 +319,10 @@ Bright and cartoony, with no assets: everything's made of simple shapes and pain
 ## Sounds
 
 Made with the SDK's synth and a few oscillators (`src/sounds.ts`, chosen by `src/cues.ts`): a mower engine that follows your speed and whines in a drift, a hiss while you're cutting fresh grass,
-bumps, a splash (a quieter one for other people's), a snip when you mow a spot, a ping for each level of drift boost, a whoosh for the boost, the time storm, coming out of it, each item, a boost box (a pop, then a rising note for what was inside, longer and louder for a Mega and most of all for a Rocket mower), spraying, being hit and hitting someone, picking a mower or a dad, turning to the history book, the countdown, a finish jingle and a win or lose tune.
+bumps, a splash (a quieter one for other people's), a snip when you mow a spot, a ping for each level of drift boost, a whoosh for the boost, the time storm, setting off when it's your turn after one, each item, a boost box (a pop, then a rising note for what was inside, longer and louder for a Mega and most of all for a Rocket mower), spraying, being hit and hitting someone, picking a mower or a dad, turning to the history book, both countdowns (the same ticks), a finish jingle and a win or lose tune.
 
 **Music** (`src/music.ts`): one proud tune, our own, eight bars long and in C. Each age plays it its own way: bone horns, logs and stomping; a harpsichord and a recorder over a drone; a whistling cowboy with a banjo and hooves; a garage band; and
-robots with an echo. It changes over in the storm without missing a beat. The last lap, which is always the far future, is 24% faster. It stops for the results.
+robots with an echo. It changes over about a second into the storm without missing a beat, so the new age's band plays while you read what changed, once the storm's own whoosh (2.5 s) has gone by. The last lap, which is always the far future, is 24% faster. It stops for the results.
 
 ## Tuning
 
@@ -312,9 +331,11 @@ Nearly all of it is in `src/tuning.ts`. Distances are in units (a mower is about
 | Setting | Value |
 |---|---|
 | `PICK_SECONDS` / `READY_SECONDS` | 10 / 4 s |
-| `STORM_SECONDS` / `SWEEP_SECONDS` | 4 s, of which the whirlwind takes 1 |
+| `STORM_SECONDS` / `SWEEP_SECONDS` | 8 s, of which the whirlwind takes 1 |
+| `SET_SECONDS` | 3 s of countdown after each storm |
 | `DONE_SECONDS` / `BREAK_SECONDS` / `BOARD_SHARE` | 18 / 15 s between races / 0.42 of that on the points before the book |
 | `RELEASE_GAP` / `RELEASE_SPEED` | 0.5 s apart / at 20 |
+| `QUEUE_ROW` / `QUEUE_SIDES` | Pairs wait 7 apart / 3 to each side of the middle, then 9, in turn |
 | `LAST_CHANCE_SECONDS` / `MAX_AGE_SECONDS` | 35 / 300 s |
 | `PLACE_POINTS` / `GRASS_POINTS` | 10, 8, 6, 5, 4, 3, 2, 1 / 4, 2, 1 |
 | `HALF_WIDTH` / `CUT_HALF` / `EDGE` | 14 / 6.5 / a mower's middle stops 1.4 short of the edge |
@@ -368,11 +389,13 @@ The tracks, with their shapes, spots, ponds and pick-ups, are one list: `COURSES
   about 3 KB with eight. A browser that finds it's missed some, such as after opening the page again, says how many it has (`{ lawn: 0 }`) and gets the rest in parts, 5,000 squares or 15 KB in each state. A whole lawn, about 90 KB, takes 7 states, or a third of a second.
 - **Boost boxes:** the server picks where they are when an age begins, and what's in one when it's hit. Each state has the five groups' places and which boxes are there, about 80 characters. A box is taken if the mower passed close enough at any time in the tick, so fast ones don't jump over it.
 - **Each race** starts with `lineUp`, which puts everything back to the beginning but the points.
+- **The line after a storm:** `queueSpot` in `track.ts` says where someone waits and how they roll up to the start line, from their place in it and the seconds until it's their turn (`hold`). The server moves them until then.
 - **`driver.ts`** is a simple driver that goes round whatever's in the way. Mowers that have finished use it, and so do the tests.
 
 ### Browser
 
 - **Your own mower** is driven straight away with the same `stepMower` code (`self.ts`), drifting and boosts included, then nudged toward where the server says it was. It bumps off the others where they're drawn. Being hit, floating, being a rocket mower, and the bag come only from the server, and are carried on from there. `test/self.test.ts` checks that the two agree over a slow connection.
+- **When you can drive** is one function, `driving` in `shared.ts`, worked out from the state: not in a countdown, the line after a storm or the pond. `test/self.test.ts` checks that it's just when the server lets you.
 - **A boost box** you hit pops straight away and starts the smallest boost there is, because it's always at least that. The rest comes with the server's answer. If someone else got there first, the boost is taken back, and the box shows again after 1 s if it's still there.
 - **Your own stripe** is cut straight away too. If the server never agrees, the grass stands up again after 1.5 s. Other people's appears when they're drawn cutting it.
 - **Other mowers** are drawn 100 ms in the past, gliding between states spaced by their `at` stamps, not by when they arrive. On a bumpy connection that grows, up to 350 ms.
@@ -388,12 +411,13 @@ The tracks, with their shapes, spots, ponds and pick-ups, are one list: `COURSES
 ### Tests
 
 `history.test.ts` (each spot, every combination) and `wild.test.ts` (the wanderers and vines, and room to get past), both on every track, `courses.test.ts` (picking tracks, their shapes, and something to do in both halves), `awards.test.ts`, `crowd.test.ts` (only drawing what's in sight), `music.test.ts` (the same tune in every age, and faster on the last lap), `items.test.ts` (each item, clippings, being hit and being safe after), `boxes.test.ts` (the odds, the groups of 3, where they can and can't be after lots of different histories, coming back, and boosts not cutting each other short),
-`bot.test.ts` (bots finishing races), `bot-skill.test.ts` (the host's pick of Easy, Normal or Hard, and how hard each is; the made-up drivers for both are in `races.ts`), `lawn.test.ts` (grass), `match.test.ts` (the storm, laps, the finish, points, three races, the ponds, bumps, drifting, leaving), `self.test.ts` (the browser and the server agreeing), `words.test.ts` (what the screen says and what you hear),
+`bot.test.ts` (bots finishing races), `bot-skill.test.ts` (the host's pick of Easy, Normal or Hard, and how hard each is; the made-up drivers for both are in `races.ts`), `lawn.test.ts` (grass), `match.test.ts` (the storm, the countdown after it, laps, the finish, points, three races, the ponds, bumps, drifting, leaving), `self.test.ts` (the browser and the server agreeing), `words.test.ts` (what the screen says, with the nest's line in every storm on every track, and what you hear),
 `gamepad.test.ts` and `server.test.ts`.
 
 ## Known issues
 
 - **Not play-tested yet** by people, on either track. The speeds, the drift, how hard bumps are, how much each spot matters, and how strong each item is are first guesses, checked only against pretend drivers. So are the bot skills: the bots were too easy when they were tried on beta, and Normal and Hard are from after that. The tracks were made twice as long after playing on beta, and nobody's played those yet.
+- **The longer storm and the countdown** haven't been played: whether 7 seconds is right for the slowest reader and not too long for everyone else is for beta to say.
 - **Boost boxes** haven't been played either: whether they're too strong, and whether the back half's luck is too good, is for beta to say.
 - **Nobody has listened to the sounds or the music.** The music's loudness was measured, not heard. Also, controllers have tests but haven't been tried with a real one.
 - **Not tried on a real phone,** only at phone sizes in a browser on a computer without a graphics card, which can't show the real frame rate.

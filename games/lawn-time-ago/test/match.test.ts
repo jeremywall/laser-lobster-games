@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COURSES } from '../src/courses.ts';
 import { LAST_AGE, noHistory } from '../src/history.ts';
-import { Match } from '../src/match.ts';
+import { fromMower, Match } from '../src/match.ts';
 import {
   BREAK_SECONDS, DONE_SECONDS, DUNK_SECONDS, GRASS_POINTS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PICK_SECONDS, PLACE_POINTS, READY_SECONDS, RELEASE_GAP, RELEASE_SPEED, SET_SECONDS, STORM_SECONDS,
   STUCK_SECONDS,
@@ -114,6 +114,11 @@ for (const { name, number, track: loop } of COURSES) {
     assert.deepEqual(ids(match), everyone);
     assert.deepEqual(match.view('a').mowers.map((m) => m.place), [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.ok(apart(match.mowers) > 5, `${apart(match.mowers)} apart`);
+    // The camera is 10 or so behind, so there's nobody between it and the mower it's on.
+    for (const m of match.mowers) for (const o of match.mowers) {
+      const { ahead, right } = fromMower(m, o.x, o.z);
+      assert.ok(o === m || ahead > -1 || ahead < -13 || Math.abs(right) > 5, `${o.id} is in the way of ${m.id}'s camera`);
+    }
     const back = match.mowers.map((m) => -m.progress);
     assert.ok(back[0] === 0 && back.every((d, i) => i === 0 || d >= back[i - 1]!) && back[7]! < 25, back.join(' '));
     for (const id of everyone) match.steer(id, 0, 1, false, 1);
@@ -131,8 +136,7 @@ for (const { name, number, track: loop } of COURSES) {
         if (m.hold > 0 || out.includes(m.id)) continue;
         out.push(m.id);
         near(clock, (out.length - 1) * RELEASE_GAP, 0.001);
-        // Just as if there'd been no countdown.
-        const at = loop.pointAt(0, i % 2 === 0 ? -3 : 3);
+        const at = loop.pointAt(0, [-3, 3, -9, 9][i % 4]!);
         assert.deepEqual([m.x, m.z, m.yaw, m.speed, m.progress, m.s], [at.x, at.z, at.yaw, RELEASE_SPEED, 0, 0]);
       }
       assert.ok(apart(match.mowers) > 4, `${apart(match.mowers)} apart at ${clock}`);

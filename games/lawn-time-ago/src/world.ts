@@ -369,8 +369,8 @@ export function createWorld(course: Course, age: number, history: History, grass
     model.position.set(at.x, 0, at.z);
     model.rotation.y = at.yaw;
     const sign = signFor(spot.kind);
-    // A warning is yellow and black.
-    const icon = createLabel(sign.text, '#1c2b1a', sign.trouble ? '#ffcf24' : '#ffffffe8', sign.trouble ? '#1c2b1a' : undefined);
+    // A warning is red, with a white edge.
+    const icon = sign.trouble ? createLabel(sign.text, '#ffffff', '#c8201c', '#ffffff') : createLabel(sign.text, '#1c2b1a', '#ffffffe8');
     icon.position.set(at.x, 5.4, at.z);
     root.add(model, icon);
     return [{ i, model, icon }];

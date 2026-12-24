@@ -15,8 +15,11 @@ export const SET_SECONDS = 3;
 export const RELEASE_GAP = 0.5;
 /** How fast they're already going when they do. */
 export const RELEASE_SPEED = 20;
-/** Until then they wait in pairs: this far to each side of the middle, and this far from one pair to the next. */
-export const QUEUE_SIDE = 3;
+/**
+ * Until then they wait in pairs, this far from one pair to the next. Pairs take turns at being this
+ * far to each side of the middle, so nobody's right behind anyone, where their camera is.
+ */
+export const QUEUE_SIDES = [3, 9] as const;
 export const QUEUE_ROW = 7;
 /** Left for everyone else once the first person finishes. */
 export const LAST_CHANCE_SECONDS = 35;
