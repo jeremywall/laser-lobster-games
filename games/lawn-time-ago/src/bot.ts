@@ -16,7 +16,7 @@ import { animalSpan, vines } from './wild.ts';
  *
  * `skill` goes from 0 to about 1. A better bot drives closer to flat out, takes a tighter line, sees
  * trouble sooner, steers straighter, and slides and takes the shortcut more often. How good the
- * worst and the best are depends on the bot skill the host picked. Nothing depends on where people are.
+ * worst and the best are depends on the bot skill the host picked. How fast it goes never depends on where people are.
  */
 
 /** How good the bots are: the host picks it in the lobby (`botSkill` in manifest.ts). */
@@ -31,11 +31,14 @@ type Range = readonly [from: number, to: number];
 export interface Level {
   /** The `skill` of the worst bot and of the best. */
   skill: Range;
-  /** The share of top speed the worst and the best keep to. */
+  /** The share of top speed the worst and the best keep to. Over 1 is never letting off: nobody goes faster than top speed without a boost. */
   pace: Range;
-  /** Seconds they hold an item before they look for a good moment to use it, and the longest they hold one. */
+  /** How the rest are spread between those two: 1 is evenly, more than that puts more of them near the slow end, and less near the fast one. */
+  curve: number;
+  /** Seconds they hold an item before they look for a good moment to use it. */
   waits: Range;
-  holds: number;
+  /** How full its bag has to be for it to spray. */
+  bag: number;
   /** Seconds between one spray of clippings and the next, at least. */
   rests: Range;
   /** Whether they save an item that gives a boost until they aren't already boosting. */
@@ -44,12 +47,14 @@ export interface Level {
 /** What the host's pick changes: only how well they play. Their mowers, boosts and items are the same as everybody's at every one of them. */
 export const BOT_SKILLS: Record<BotSkill, Level> = {
   // As the bots were before there was a choice.
-  easy: { skill: [0, 1], pace: [0.71, 0.95], waits: [2, 9], holds: 14, rests: [22, 48], saves: false },
-  normal: { skill: [0.4, 1.05], pace: [0.85, 0.99], waits: [1, 5], holds: 14, rests: [18, 40], saves: true },
+  easy: { skill: [0, 1], pace: [0.71, 0.95], curve: 2.3, waits: [2, 9], bag: 0.5, rests: [22, 48], saves: false },
+  normal: { skill: [0.28, 1.15], pace: [0.71, 1.02], curve: 1.1, waits: [1, 5], bag: 0.4, rests: [22, 48], saves: true },
   // For people who know the tracks.
-  hard: { skill: [0.75, 1.1], pace: [0.93, 1], waits: [0.5, 3], holds: 14, rests: [14, 32], saves: true },
+  hard: { skill: [0.65, 1.2], pace: [0.78, 1.02], curve: 0.5, waits: [0, 1.5], bag: 0.3, rests: [14, 32], saves: true },
 };
 
+/** Seconds after which they use an item whatever's going on. */
+const LONGEST_HELD = 14;
 /** How often any of the bots mean to mow each kind of spot. The more bots there are, the less each one wants to, so history can go either way. */
 const MOWS = { sapling: 0.6, flowers: 0.3, hedge: 0.5, nest: 0.4, weed: 0.4 } as const;
 const LANES = Array.from({ length: 13 }, (_, i) => (i - 6) * 1.9);
@@ -99,10 +104,9 @@ export class Bot {
     this.id = id;
     this.level = level;
     this.ways = BOT_SKILLS[level];
-    const { skill, pace } = this.ways;
+    const { skill, pace, curve } = this.ways;
     this.skill = skill[0] + (skill[1] - skill[0]) * rank;
-    // Most of them are nearer the slow end.
-    this.pace = pace[0] + (pace[1] - pace[0]) * rank ** 2.3;
+    this.pace = pace[0] + (pace[1] - pace[0]) * rank ** curve;
     this.pack = pack;
     this.random = random;
     this.greed = random();
@@ -123,7 +127,7 @@ export class Bot {
     if (this.look <= 0) {
       this.look = 0.35 - this.skill * 0.2;
       this.lane = this.pickLane(match, m);
-      if (m.bag > 0.5 && this.rest <= 0 && this.behind(match, m, 11)) {
+      if (m.bag > this.ways.bag && this.rest <= 0 && this.behind(match, m, 11)) {
         match.spray(this.id);
         this.rest = this.between(this.ways.rests);
       }
@@ -259,7 +263,7 @@ export class Bot {
     this.wait -= dt;
     if (this.wait > 0 || m.hurt > 0) return;
     // Nobody hangs on to one forever.
-    if (this.held > this.ways.holds || this.worthIt(match, m)) match.use(this.id);
+    if (this.held > LONGEST_HELD || this.worthIt(match, m)) match.use(this.id);
   }
 
   private worthIt(match: Match, m: Mower): boolean {

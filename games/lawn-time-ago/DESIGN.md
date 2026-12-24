@@ -201,17 +201,18 @@ They fill in up to 8, use the same controls as everyone else and follow the same
 | | Easy | Normal (the default) | Hard |
 |---|---|---|---|
 | For | First-timers and young kids. The bots as they were before there was a choice. | People who've played a few races | People who know the tracks |
-| The clean driver wins | 87% | 51% | 29% |
-| The beginner comes, on average | 4.4 | 7.8 | 8.0 |
-| Hits a race on someone who never dodges (the beginner) | 10.5 | 11.4 | 9.4 |
-| Bots that drift | 4.7 of 7 | 7 of 7 | 7 of 7 |
-| Spots that get mowed | 48% | 54% | 55% |
+| The clean driver wins | 84% | 46% | 22% |
+| The beginner comes, on average | 4.5 of 8 | 6.6 | 7.9 |
+| Hits a race on someone who never dodges (the beginner) | 10.5 | 12.1 | 11.1 |
+| Bots that drift | 4.5 of 7 | 6.4 of 7 | 7 of 7 |
+| Spots that get mowed | 47% | 52% | 54% |
 
 The clean driver and the beginner are made up, in `test/races.ts`, and race seven bots. The clean driver knows the tricks. The beginner is slow to react and wobbly, and doesn't drift, dodge or take the shortcut. These were measured over
-120 races for each. `test/bot-skill.test.ts` checks them over far fewer, so it allows plenty of room.
+400 races for the clean driver and 200 for the beginner, half on each track. `test/bot-skill.test.ts` checks them over far fewer, so it allows plenty of room.
 
-- **Fair at every level:** only how well they drive changes. They have the same mowers, top speed, boosts and items as people, and nothing they do depends on whether people are ahead or behind.
-- **Both tracks** are about as hard as each other.
+- **Fair at every level:** only how well they drive changes. They have the same mowers, top speed, boosts and items as people, and they never speed up or slow down because of where people are.
+- **The tracks:** a leading bot laps Maple Loop in about 39.5 s on Easy and 37.5 s on Normal and Hard, and Willow Bend in about 1.5 s less. The clean driver wins more often on Willow Bend at every level (91%, 49% and 31%, against 77%, 42% and 13%). The beginner does about as well on either.
+- **The last bot** finishes about 18 s after the first on Easy (or is still going when the race ends, at 20), 15 s on Normal and 9 s on Hard.
 - **Lanes:** a few times a second, a bot scores 13 lanes ahead of it by what's in the way (walls, the pond, wanderers, vines, things people left, slower mowers), what's worth having (boost strips, pick-ups), and where the
   grass is fresh. Some care more about grass than others.
 - **Skill** goes from 0 to about 1. A better one takes a tighter line, steers straighter, sees trouble sooner, dodges more, and goes for the boost strips and the shortcut more often. Only those over 0.35 drift.
@@ -224,11 +225,12 @@ What each level changes is `BOT_SKILLS` in `src/bot.ts`:
 
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| `skill`: from the worst to the best | 0 to 1 | 0.4 to 1.05 | 0.75 to 1.1 |
-| `pace`: the share of top speed they keep to | 71% to 95% | 85% to 99% | 93% to 100% |
-| `waits`: how long they hold an item before looking for a good moment | 2 to 9 s | 1 to 5 s | 0.5 to 3 s |
-| `holds`: the longest they hold one | 14 s | 14 s | 14 s |
-| `rests`: how long from one spray to the next, at least | 22 to 48 s | 18 to 40 s | 14 to 32 s |
+| `skill`: the worst bot's and the best's | 0 to 1 | 0.28 to 1.15 | 0.65 to 1.2 |
+| `pace`: the share of top speed they keep to (over 1 is never letting off) | 0.71 to 0.95 | 0.71 to 1.02 | 0.78 to 1.02 |
+| `curve`: how the rest are spread between those (1 is evenly, more is nearer the slow end, less is nearer the fast one) | 2.3 | 1.1 | 0.5 |
+| `waits`: how long they hold an item before looking for a good moment | 2 to 9 s | 1 to 5 s | 0 to 1.5 s |
+| `bag`: how full their bag has to be to spray | 0.5 | 0.4 | 0.3 |
+| `rests`: how long from one spray to the next, at least | 22 to 48 s | 22 to 48 s | 14 to 32 s |
 | `saves`: whether they save an item's boost while they're boosting | No | Yes | Yes |
 
 ## Controls
@@ -361,7 +363,7 @@ The tracks, with their shapes, spots, ponds and pick-ups, are one list: `COURSES
 
 ## Known issues
 
-- **Not play-tested yet** by people, on either track. The speeds, the drift, how hard bumps are, how much each spot matters, how strong each item is and how good the bots are are first guesses, checked only against pretend drivers.
+- **Not play-tested yet** by people, on either track. The speeds, the drift, how hard bumps are, how much each spot matters, and how strong each item is are first guesses, checked only against pretend drivers. So are the bot skills: the bots were too easy when they were tried on beta, and Normal and Hard are from after that.
 - **Nobody has listened to the sounds or the music.** The music's loudness was measured, not heard. Also, controllers have tests but haven't been tried with a real one.
 - **Not tried on a real phone,** only at phone sizes in a browser on a computer without a graphics card, which can't show the real frame rate.
 - **The grass bonus** is worth less than a place or two, so it may not tempt people off the racing line. Watch for that on beta.
