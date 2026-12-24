@@ -212,7 +212,7 @@ export const game: ClientGame<State, Action> = {
     const things = createThings();
     const crates = createCrates();
     const kit = createKit();
-    scene.add(grass.field, bits.mesh, storm.group, things.group, crates.group);
+    scene.add(grass.field, bits.mesh, storm.group, things.group, crates.mesh);
     const map = createMap(mapCanvas, colorOf, me);
     // The shadow picture is only as big as the ground around you, so it moves with you, in steps
     // of one texel so the shadows don't shimmer.
@@ -562,12 +562,11 @@ export const game: ClientGame<State, Action> = {
       model.body.rotation.z = d.lean + d.jolt * 0.18 * Math.sin(now / 28);
       model.body.rotation.x = (dunked ? 0.35 : 0) + d.jolt * 0.1 * Math.sin(now / 37);
       model.move(at.speed * dt, d.turn, -d.lean * 2.6);
-      model.flame.visible = slide.boost > 0;
       const rocket = slide.boost > 0 && slide.rocket > 0;
-      const flare = (rocket ? 2.1 : 0.85) + Math.sin(now / 40) * 0.2;
-      model.flame.scale.setScalar(flare);
-      // However big it is, it starts at the back.
-      model.flame.position.z = -2 - 1.3 * Math.max(1, flare);
+      model.flame.visible = slide.boost > 0 && !rocket;
+      model.flame.scale.setScalar(0.85 + Math.sin(now / 40) * 0.2);
+      model.blaze.visible = rocket;
+      model.blaze.scale.set(1 + Math.sin(now / 27) * 0.1, 1 + Math.sin(now / 33) * 0.1, 1 + Math.sin(now / 40) * 0.25);
       model.hold(m.held || null, m.joust > 0, now / 1000);
       drawRope(d, m, at);
 

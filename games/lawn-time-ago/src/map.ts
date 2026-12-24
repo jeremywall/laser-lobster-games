@@ -86,10 +86,10 @@ export function createMap(canvas: HTMLCanvasElement, colorOf: (id: string) => st
       // Three side by side would be too small to tell apart, so there's one dot for each group.
       for (const box of boxes) {
         g.fillStyle = '#ffe629';
-        g.strokeStyle = '#0a4fd0';
+        g.strokeStyle = '#1c2b1a';
         g.lineWidth = 3;
         g.beginPath();
-        g.arc(...at(box.x, box.z), 5.5, 0, Math.PI * 2);
+        g.arc(...at(box.x, box.z), 7, 0, Math.PI * 2);
         g.fill();
         g.stroke();
       }

@@ -9,7 +9,7 @@ import type { Ground } from '../src/history.ts';
 import type { Match } from '../src/match.ts';
 import { HURTS, newBody, stepMower } from '../src/physics.ts';
 import {
-  BOOST_SPEED, BOX_BOOST, BOX_GAP, BOX_GROUPS, BOX_ODDS, BOX_REACH, BOX_RUNWAY, BOX_SECONDS, BOX_SIDE, EDGE, HALF_WIDTH, HOVER_SECONDS, MOWER_RADIUS, ROCKET_SPEED, STRIP_BOOST, TOP_SPEED,
+  BOOST_SPEED, BOX_BOOST, BOX_GAP, BOX_GROUPS, BOX_ODDS, BOX_REACH, BOX_RUNWAY, BOX_SECONDS, BOX_SIDE, BOX_SPREAD, EDGE, HALF_WIDTH, HOVER_SECONDS, MOWER_RADIUS, ROCKET_SPEED, STRIP_BOOST, TOP_SPEED,
 } from '../src/tuning.ts';
 import { course, dice, DT, put, racing, run } from './help.ts';
 
@@ -195,7 +195,7 @@ test('every age has 5 groups of 3, one in each part of the lap, with room for a 
       assert.equal(groups.length, BOX_GROUPS, ground.key);
       groups.forEach(([s], i) => {
         assert.equal(Math.floor((s / lap) * BOX_GROUPS), i, 'one in each fifth');
-        assert.ok(ground.course.track.wrap(groups[(i + 1) % BOX_GROUPS]![0] - s) >= 100, `${groups.join(' ')} are bunched up`);
+        assert.ok(ground.course.track.wrap(groups[(i + 1) % BOX_GROUPS]![0] - s) >= BOX_SPREAD, `${groups.join(' ')} are bunched up`);
       });
       const boxes = boxesIn(ground.course, groups);
       assert.equal(boxes.length, 15);

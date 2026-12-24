@@ -185,6 +185,27 @@ Ten rows of three pick-ups cross the track, never more than about 350 apart. Eac
 
 **Golden ones** are for whoever's in the back half when they pick it up. They last 1.4 times as long.
 
+### Boost boxes
+
+Spinning blue boxes with a lightning bolt on every side (`src/boxes.ts`). Driving into one starts a random boost at once. It doesn't use your item slot, so you can keep an item too, and a note on screen says which you got.
+
+| Boost | What it does | In the front half | In the back half |
+|---|---|---|---|
+| 💨 Putt-putt | 0.6 s of boost | 45% | 31.5% |
+| ⚡ Turbo | 1.2 s of boost | 35% | 31.5% |
+| 🔥 Mega | 2.2 s of boost | 15% | 25% |
+| 🚀 Rocket mower | 1.8 s at 48, where any other boost is 40, with flames out of the back | 5% | 12% |
+
+- **The back half** is whoever's in it when they hit the box. On your own, you're in the front half.
+- **They come in groups of 3,** side by side across the track and 6 apart. A mower takes a box from 2.3 away, so it can't take two at once. Each box has its own random boost, rolled when it's hit.
+- **Each age has 5 groups,** in new places every time: one somewhere in each fifth of the lap, at least 120 apart, and not where one was the age before.
+- **The middle of a group** is up to 4 either side of the middle of the track, picked at random, so there's always room to drive past.
+- **Never near anything else:** they're at least 24 along the track from every spot, whatever it became and every row of pick-ups, at least 20 from both ends of the shortcut, and 50 past the start line or 30 before it.
+- **A clear run after them:** for 75 there's no hedge, wall, pond, wanderer or vine, and no bend tighter than a rocket mower can hold.
+- **A box comes back** in the same place 6 s after it's taken.
+- **They're boosts like any other.** They work with drifting, boost strips and floating, and a hit ends them. The longest boost counts, so a new one never cuts it short and they never add up. A rocket mower that picks up a Mega is a rocket for as long as it was going to be, and then has the rest of the Mega.
+- **While you're being held up by a hit** you can't take one, just as a boost strip does nothing. It stays there for the next person.
+
 ### Being hit
 
 - **One rule for everything** (`hurt` in `src/match.ts`): clippings, items, the wanderers and the vines all hold you up for a second, and then nothing can hit you for 2 more. You flicker while you're safe.
@@ -202,22 +223,23 @@ They fill in up to 8, use the same controls as everyone else and follow the same
 | | Easy | Normal (the default) | Hard |
 |---|---|---|---|
 | For | First-timers and young kids | People who've played a few races | People who know the tracks |
-| The clean driver wins | 86% | 49% | 17% |
-| The beginner comes, on average | 4.5 of 8 | 6.5 | 7.9 |
-| Hits a race on someone who never dodges (the beginner) | 20 | 21 | 19 |
+| The clean driver wins | 85% | 48% | 20% |
+| The beginner comes, on average | 4.8 of 8 | 6.6 | 7.9 |
+| Hits a race on someone who never dodges (the beginner) | 19 | 21 | 19 |
 | Bots that drift | 4.6 of 7 | 6.4 of 7 | 7 of 7 |
-| Spots that get mowed | 47% | 50% | 53% |
+| Spots that get mowed | 47% | 50% | 54% |
 
 The clean driver and the beginner are made up, in `test/races.ts`, and race seven bots. The clean driver knows the tricks. The beginner is slow to react and wobbly, and doesn't drift, dodge or take the shortcut. These were measured over
 400 races for the clean driver and 200 for the beginner, half on each track. `test/bot-skill.test.ts` checks them over far fewer, so it allows plenty of room.
 
 - **Fair at every level:** only how well they drive changes. They have the same mowers, top speed, boosts and items as people, and they never speed up or slow down because of where people are.
-- **The tracks:** a leading bot laps Maple Loop in about 79 s on Easy and 78 s on Normal and Hard, and Willow Bend in about 5 s less. The clean driver wins a bit more often on Willow Bend at every level (91%, 53% and 18%, against 81%, 46% and 16%). 
-- **The last bot** finishes about 28 s after the first on Easy (the race ends at 35), 22 s on Normal and 15 s on Hard.
-- **Lanes:** a few times a second, a bot scores 13 lanes ahead of it by what's in the way (walls, ponds, wanderers, vines, things people left, slower mowers), what's worth having (boost strips, pick-ups), and where the
+- **The tracks:** a leading bot laps Maple Loop in about 77 s on Easy and Normal and 76 s on Hard, and Willow Bend in about 6 s less. The clean driver wins a bit more often on Willow Bend at every level (89%, 52% and 24%, against 81%, 44% and 16%).
+- **The last bot** finishes about 23 s after the first on Easy (the race ends at 35), 20 s on Normal and 15 s on Hard.
+- **Lanes:** a few times a second, a bot scores 13 lanes ahead of it by what's in the way (walls, ponds, wanderers, vines, things people left, slower mowers), what's worth having (boost strips, boost boxes, pick-ups), and where the
   grass is fresh. Some care more about grass than others.
 - **Skill** goes from 0 to about 1. A better one takes a tighter line, steers straighter, sees trouble sooner, dodges more, and goes for the boost strips and the shortcut more often. Only those over 0.35 drift.
   Each bot has a rank, spread evenly over the bots in a game from the worst (0) to the best (1), and the level says what skill and pace that comes to.
+- **Boost boxes** are worth as much to a bot as a boost strip, and more to a better one. They don't know what's inside. Each takes 10 to 12 a race, and the clean driver 15 to 20.
 - **History:** each bot makes up its mind at the start of a race which spots it'll mow. The more bots there are, the less each one wants to, so a spot is about as likely to be left as mowed however many are playing, and at every level.
 - **Items and clippings:** they hold an item for a few seconds and then use it once there's someone to use it on, or after 14 s anyway. They spray when someone's right behind, and then not again for a while. On Normal and Hard they also
   save an item that gives a boost until they aren't already boosting.
@@ -250,7 +272,7 @@ The game's details panel on the site lists these too, from `controls` in `src/ma
 
 - **Top left:** your place, the age and lap, and your grass.
 - **Before the first race:** the mowers and dads to pick from, along the bottom, with yours in front of you.
-- **Top right:** a small map, with the track's name under it, everyone's dot, the ponds, and an icon for every spot: what it is now (🌱 🌼 🌿 🥚 ☘️), or what it became (🌳 ⚡ 🧱, whatever came out of the nest, and 👾). Spots that were mowed are gone.
+- **Top right:** a small map, with the track's name under it, everyone's dot, the ponds, a small yellow dot for each group of boost boxes with any left in it (three side by side would be too small to tell apart), and an icon for every spot: what it is now (🌱 🌼 🌿 🥚 ☘️), or what it became (🌳 ⚡ 🧱, whatever came out of the nest, and 👾). Spots that were mowed are gone.
 - **Bottom right:** your bag, filling up round the 🌿, and your item, with a gold ring if it's a golden one. Each shows its key or button, except on touch, and can be clicked or tapped.
 - **Names** over everyone else, the same size however far away they are, up to a point. They fade out up close.
 - **In the middle:** the countdown, "Splash!", "Hurry! 12" and your place once you've finished. A note says who mowed what as it happens.
@@ -278,7 +300,7 @@ Bright and cartoony, with no assets: everything's made of simple shapes and pain
 ## Sounds
 
 Made with the SDK's synth and a few oscillators (`src/sounds.ts`, chosen by `src/cues.ts`): a mower engine that follows your speed and whines in a drift, a hiss while you're cutting fresh grass,
-bumps, a splash (a quieter one for other people's), a snip when you mow a spot, a ping for each level of drift boost, a whoosh for the boost, the time storm, coming out of it, each item, spraying, being hit and hitting someone, picking a mower or a dad, turning to the history book, the countdown, a finish jingle and a win or lose tune.
+bumps, a splash (a quieter one for other people's), a snip when you mow a spot, a ping for each level of drift boost, a whoosh for the boost, the time storm, coming out of it, each item, a boost box (a pop, then a rising note for what was inside, longer and louder for a Mega and most of all for a Rocket mower), spraying, being hit and hitting someone, picking a mower or a dad, turning to the history book, the countdown, a finish jingle and a win or lose tune.
 
 **Music** (`src/music.ts`): one proud tune, our own, eight bars long and in C. Each age plays it its own way: bone horns, logs and stomping; a harpsichord and a recorder over a drone; a whistling cowboy with a banjo and hooves; a garage band; and
 robots with an echo. It changes over in the storm without missing a beat. The last lap, which is always the far future, is 24% faster. It stops for the results.
@@ -317,6 +339,10 @@ Nearly all of it is in `src/tuning.ts`. Distances are in units (a mower is about
 | `BAG_FULL` / `BAG_LEAST` / `BAG_SLOW` | 600 squares / 0.25 / 0.03 of your top speed |
 | `SPRAY_SECONDS` / `PUFF_EVERY` / `PUFF_RADIUS` / `PUFF_SECONDS` | 1 s for a full bag / 0.15 s / 3 / 1.8 s |
 | `PICKUP_SECONDS` / `PICKUP_REACH` / `GOLD` | 4 s / 2.6 / 1.4 times as long |
+| `BOX_GROUPS` / `BOX_GAP` / `BOX_REACH` / `BOX_SIDE` | 5 of three boxes / 6 / 2.3 / the middle one is up to 4 off to a side |
+| `BOX_SECONDS` / `BOX_BOOST` / `ROCKET_SPEED` | 6 s / 0.6, 1.2, 2.2 and 1.8 s / 48 |
+| `BOX_ODDS` | See [Boost boxes](#boost-boxes) |
+| `BOX_CLEAR` / `BOX_RUNWAY` / `BOX_BEND` / `BOX_SPREAD` | 24 / 75 / a radius of 45 at the tightest / 120 |
 | `HATCH_SECONDS` / `BABY_SECONDS` / `EGG_REACH` | 1 / 20 s / 2.4 |
 | `LANCE_SECONDS` / `LANCE_REACH` / `LANCE_SHOVE` | 1.2 s / 4 / 17 |
 | `LASSO_SECONDS` / `LASSO_REACH` / `LASSO_PULL` / `POST_SECONDS` | 1.2 s / 75 / 26 / 0.7 s |
@@ -340,32 +366,35 @@ The tracks, with their shapes, spots, ponds and pick-ups, are one list: `COURSES
 - **Actions:** `{ outfit: [mower, dad] }`, which counts until the first race starts, `{ drive: [steer, gas, drift], n }`, `{ press: 'spray' | 'item' }`, and `{ lawn }`, see below.
 - **Only new squares are sent.** The lawn is a grid of 339 by 322 squares, big enough for either track (three characters can number 262,144, and there are 109,158), and the server keeps a list of them in the order they were cut. Each state has the ones cut since the last state that player was sent, three characters each. That's under 120 characters with two people cutting, in a state of
   about 3 KB with eight. A browser that finds it's missed some, such as after opening the page again, says how many it has (`{ lawn: 0 }`) and gets the rest in parts, 5,000 squares or 15 KB in each state. A whole lawn, about 90 KB, takes 7 states, or a third of a second.
+- **Boost boxes:** the server picks where they are when an age begins, and what's in one when it's hit. Each state has the five groups' places and which boxes are there, about 80 characters. A box is taken if the mower passed close enough at any time in the tick, so fast ones don't jump over it.
 - **Each race** starts with `lineUp`, which puts everything back to the beginning but the points.
 - **`driver.ts`** is a simple driver that goes round whatever's in the way. Mowers that have finished use it, and so do the tests.
 
 ### Browser
 
-- **Your own mower** is driven straight away with the same `stepMower` code (`self.ts`), drifting and boosts included, then nudged toward where the server says it was. It bumps off the others where they're drawn. Being hit, floating, and the bag come only from the server, and are carried on from there. `test/self.test.ts` checks that the two agree over a slow connection.
+- **Your own mower** is driven straight away with the same `stepMower` code (`self.ts`), drifting and boosts included, then nudged toward where the server says it was. It bumps off the others where they're drawn. Being hit, floating, being a rocket mower, and the bag come only from the server, and are carried on from there. `test/self.test.ts` checks that the two agree over a slow connection.
+- **A boost box** you hit pops straight away and starts the smallest boost there is, because it's always at least that. The rest comes with the server's answer. If someone else got there first, the boost is taken back, and the box shows again after 1 s if it's still there.
 - **Your own stripe** is cut straight away too. If the server never agrees, the grass stands up again after 1.5 s. Other people's appears when they're drawn cutting it.
 - **Other mowers** are drawn 100 ms in the past, gliding between states spaced by their `at` stamps, not by when they arrive. On a bumpy connection that grows, up to 350 ms.
 - **The grass** (`grass.ts`) costs the same however much is cut, or however long the track is. Two small pictures, a pixel for each square, say what's lawn and who cut it. The ground's shader paints stripes from them, and the blades of long grass, which are one draw and always around the camera, look themselves up in the same pictures to know whether to stand up. Only the squares that change are sent to the graphics card.
 - **The mowers and dads** are made again for each age, as one shape each, while the storm covers the screen. One takes 2 or 3 ms, and is 4,000 to 9,000 triangles.
 - **The next age** (`world.ts`) is built while the storm covers the screen, so there's no stutter in the race. Working out what's lawn takes about 1 ms, and finding places for the scenery about 10 to 15.
 - **Crowds** (`crowd.ts`): what lines the track, the scenery, and the houses and shops, which there are lots of, are only drawn within 180 to 320 of the camera (less on phones) and in front of it, and in the shadows only right around you. So a frame is 50,000 to 190,000 triangles, fewer than when the tracks were half as long.
-- **Draws:** about 30 to 110 a frame, the most when all 8 players are in sight. What lines the track, each kind of scenery, the pick-ups, everything people leave on the track (`things.ts`) by kind, and all the flying bits (`bits.ts`) are one draw each. Item models (`kit.ts`) are made once and shared. A frame's script takes about 2 ms.
+- **Draws:** about 30 to 110 a frame, the most when all 8 players are in sight. What lines the track, each kind of scenery, the pick-ups, the boost boxes (`crates.ts`), everything people leave on the track (`things.ts`) by kind, and all the flying bits (`bits.ts`) are one draw each. Item models (`kit.ts`) are made once and shared. A frame's script takes about 2 ms.
 - **The land** past the track is in many pieces and pushed back a little. As two huge triangles, rounding put it in front of the lawn for a frame now and then.
 - **Slow devices:** phones start with smaller shadows, less grass and scenery and fewer pixels, and Chromebooks and 2-core devices with no shadows and no edge smoothing. Any device that can't keep up drops its shadows and half its grass first, and then its pixel count. The frame counter on the beta site says
   which it's doing.
 
 ### Tests
 
-`history.test.ts` (each spot, every combination) and `wild.test.ts` (the wanderers and vines, and room to get past), both on every track, `courses.test.ts` (picking tracks, their shapes, and something to do in both halves), `awards.test.ts`, `crowd.test.ts` (only drawing what's in sight), `music.test.ts` (the same tune in every age, and faster on the last lap), `items.test.ts` (each item, clippings, being hit and being safe after),
+`history.test.ts` (each spot, every combination) and `wild.test.ts` (the wanderers and vines, and room to get past), both on every track, `courses.test.ts` (picking tracks, their shapes, and something to do in both halves), `awards.test.ts`, `crowd.test.ts` (only drawing what's in sight), `music.test.ts` (the same tune in every age, and faster on the last lap), `items.test.ts` (each item, clippings, being hit and being safe after), `boxes.test.ts` (the odds, the groups of 3, where they can and can't be after lots of different histories, coming back, and boosts not cutting each other short),
 `bot.test.ts` (bots finishing races), `bot-skill.test.ts` (the host's pick of Easy, Normal or Hard, and how hard each is; the made-up drivers for both are in `races.ts`), `lawn.test.ts` (grass), `match.test.ts` (the storm, laps, the finish, points, three races, the ponds, bumps, drifting, leaving), `self.test.ts` (the browser and the server agreeing), `words.test.ts` (what the screen says and what you hear),
 `gamepad.test.ts` and `server.test.ts`.
 
 ## Known issues
 
 - **Not play-tested yet** by people, on either track. The speeds, the drift, how hard bumps are, how much each spot matters, and how strong each item is are first guesses, checked only against pretend drivers. So are the bot skills: the bots were too easy when they were tried on beta, and Normal and Hard are from after that. The tracks were made twice as long after playing on beta, and nobody's played those yet.
+- **Boost boxes** haven't been played either: whether they're too strong, and whether the back half's luck is too good, is for beta to say.
 - **Nobody has listened to the sounds or the music.** The music's loudness was measured, not heard. Also, controllers have tests but haven't been tried with a real one.
 - **Not tried on a real phone,** only at phone sizes in a browser on a computer without a graphics card, which can't show the real frame rate.
 - **The grass bonus** is worth less than a place or two, so it may not tempt people off the racing line. Watch for that on beta.
