@@ -2,7 +2,7 @@ import { Track } from './track.ts';
 import type { Spotted } from './track.ts';
 import { POND_RADIUS, POND_SIDE } from './tuning.ts';
 
-/** The tracks there are to race on, and what's on each: the spots that can be mowed, the pond and the pick-ups. */
+/** The tracks there are to race on, and what's on each: the spots that can be mowed, the ponds and the pick-ups. */
 
 export type Kind = 'sapling' | 'flowers' | 'hedge' | 'nest' | 'weed';
 
@@ -21,6 +21,8 @@ export interface HistorySpot {
   wide: number;
 }
 
+export interface Pond extends Spotted { s: number; side: number; r: number }
+
 export interface Course {
   /** Its place in COURSES, which is what's sent to browsers. */
   number: number;
@@ -34,8 +36,8 @@ export interface Course {
   sapling: number;
   nest: number;
   weed: number;
-  /** The pond: `side` is 1 if it's on the right of the track, and -1 on the left. */
-  pond: Spotted & { s: number; side: number; r: number };
+  /** The ponds: `side` is 1 if it's on the right of the track, and -1 on the left. */
+  ponds: readonly Pond[];
   /** Rows of pick-ups across the track, clear of every spot and what it becomes. */
   pickups: readonly (Spotted & { s: number; side: number })[];
 }
@@ -43,13 +45,13 @@ export interface Course {
 /** How far to the right of the middle each pick-up in a row is. */
 const PICKUP_SIDES = [-8, 0, 8];
 
-function lay(number: number, name: string, track: Track, spots: readonly HistorySpot[], pond: { s: number; side: 1 | -1 }, rows: readonly number[]): Course {
+function lay(number: number, name: string, track: Track, spots: readonly HistorySpot[], ponds: readonly { s: number; side: 1 | -1 }[], rows: readonly number[]): Course {
   const find = (kind: Kind) => spots.findIndex((p) => p.kind === kind);
   return {
     number, name, track, spots,
     spotAt: spots.map((p) => (p.kind === 'sapling' ? track.cutPoint(track.cut.from + p.s, p.side) : track.pointAt(p.s, p.side))),
     sapling: find('sapling'), nest: find('nest'), weed: find('weed'),
-    pond: { ...track.pointAt(pond.s, pond.side * POND_SIDE), ...pond, r: POND_RADIUS },
+    ponds: ponds.map((pond) => ({ ...track.pointAt(pond.s, pond.side * POND_SIDE), ...pond, r: POND_RADIUS })),
     pickups: rows.flatMap((s) => PICKUP_SIDES.map((side) => ({ s, side, ...track.pointAt(s, side) }))),
   };
 }
@@ -63,54 +65,60 @@ const weed = { kind: 'weed', long: 0.9, wide: 0.9 } as const;
 const hedge = { kind: 'hedge', long: 1.1, wide: 8.5 } as const;
 
 export const COURSES: readonly Course[] = [
-  // Mostly right-hand bends, with the pond and then the shortcut near the start.
+  // Mostly right-hand bends. A pond and then the shortcut near the start, a hairpin and a long
+  // straight in the middle, and two more hairpins, back to back, near the end.
   lay(0, 'Maple Loop', new Track(
     [
-      [0, -114], [83, -116], [144, -98], [163, -35], [159, 44], [150, 122], [105, 147], [65, 114],
-      [68, 39], [54, -24], [0, -40], [-32, 9], [-42, 83], [-96, 107], [-140, 61], [-112, -9],
-      [-150, -70], [-96, -112],
+      [0, -114], [83, -116], [144, -98], [163, -35], [159, 44], [152, 130], [106, 162], [62, 124],
+      [68, 39], [54, -24], [0, -40], [-32, 9], [-38, 84], [-22, 156], [34, 202], [110, 212],
+      [166, 244], [150, 296], [80, 308], [-40, 308], [-146, 306], [-206, 272], [-208, 206], [-160, 166],
+      [-108, 132], [-94, 64], [-94, -4], [-106, -52], [-138, -60], [-160, -20], [-172, 44], [-206, 72],
+      [-240, 28], [-240, -52], [-212, -104], [-150, -118], [-80, -114],
     ],
     [[158, 44], [154, 68], [140, 90], [112, 100], [86, 90], [74, 66], [70, 40]],
   ), [
     { ...sapling, age: 0, name: 'the sapling', s: 16, side: 2.8 },
     { ...flowers, age: 0, name: 'the daisies', s: 225, side: -5 },
-    { ...nest, age: 0, name: 'the dinosaur nest', s: 545, side: 5 },
-    { ...hedge, age: 0, name: 'the fern hedge', s: 652, side: -7 },
-    { ...weed, age: 0, name: 'the mystery weed', s: 965, side: -8 },
-    { ...flowers, age: 1, name: 'the roses', s: 748, side: 5 },
-    { ...hedge, age: 1, name: 'the castle hedge', s: 890, side: 7 },
-    { ...flowers, age: 1, name: 'the tulips', s: 1140, side: -5 },
+    { ...nest, age: 0, name: 'the dinosaur nest', s: 1385, side: 5 },
+    { ...hedge, age: 0, name: 'the fern hedge', s: 685, side: -7 },
+    { ...weed, age: 0, name: 'the mystery weed', s: 2235, side: -8 },
+    { ...flowers, age: 1, name: 'the roses', s: 800, side: 5 },
+    { ...hedge, age: 1, name: 'the castle hedge', s: 1155, side: 7 },
+    { ...flowers, age: 1, name: 'the tulips', s: 1720, side: -5 },
     // On the long way round, for whoever doesn't take the shortcut.
-    { ...flowers, age: 2, name: 'the bluebonnets', s: 450, side: -5 },
-    { ...hedge, age: 2, name: 'the cactus hedge', s: 1070, side: 7 },
+    { ...flowers, age: 2, name: 'the bluebonnets', s: 440, side: -5 },
+    { ...hedge, age: 2, name: 'the cactus hedge', s: 2110, side: 7 },
     { ...flowers, age: 3, name: 'the petunias', s: 82, side: 5 },
-    { ...hedge, age: 3, name: 'the privet hedge', s: 820, side: 7 },
-  ], { s: 150, side: -1 }, [45, 285, 595, 930, 1105]),
+    { ...hedge, age: 3, name: 'the privet hedge', s: 1560, side: 7 },
+  ], [{ s: 150, side: -1 }, { s: 1945, side: 1 }], [40, 285, 600, 900, 1060, 1290, 1480, 1830, 2045, 2340]),
 
-  // Shaped like an M and driven the other way round: mostly left-hand bends, with the pond in the
-  // dip, the shortcut over halfway round, and the weed on the right.
+  // Shaped like an M standing on a long straight, and driven the other way round: mostly left-hand
+  // bends. An S-bend early on, a pond after the dip in the M, the shortcut over halfway round, the
+  // weed on the right, and another pond on the way into the last bend.
   lay(1, 'Willow Bend', new Track(
     [
-      [150, 30], [152, -40], [122, -100], [60, -108], [16, -66], [-28, -62], [-66, -104], [-126, -112],
-      [-160, -62], [-150, -4], [-156, 60], [-146, 112], [-104, 134], [-66, 106], [-68, 44], [-32, 4],
-      [20, 14], [40, 62], [66, 116], [124, 122], [152, 84],
+      [-40, 328], [70, 328], [170, 318], [224, 274], [214, 206], [152, 174], [104, 138], [106, 84],
+      [168, 58], [222, 18], [226, -54], [172, -106], [106, -120], [52, -100], [14, -52], [-30, -50],
+      [-66, -104], [-126, -116], [-166, -64], [-152, -4], [-158, 60], [-150, 122], [-104, 154], [-62, 118],
+      [-68, 44], [-32, 4], [20, 10], [42, 62], [42, 134], [6, 196], [-60, 212], [-130, 200],
+      [-186, 228], [-192, 292], [-140, 326],
     ],
     [[-153, 40], [-150, 62], [-137, 80], [-112, 88], [-88, 78], [-74, 56], [-68, 34]],
   ), [
     { ...sapling, age: 0, name: 'the acorn sprout', s: 16, side: -2.8 },
-    { ...flowers, age: 0, name: 'the buttercups', s: 75, side: 5 },
-    { ...hedge, age: 0, name: 'the palm hedge', s: 140, side: -7 },
-    { ...nest, age: 0, name: 'the giant nest', s: 540, side: -5 },
-    { ...weed, age: 0, name: 'the odd little weed', s: 970, side: 8 },
-    { ...hedge, age: 1, name: 'the holly hedge', s: 425, side: -7 },
-    { ...flowers, age: 1, name: 'the lilies', s: 810, side: -5 },
-    { ...hedge, age: 1, name: 'the royal hedge', s: 880, side: 7 },
-    { ...hedge, age: 2, name: 'the prickly pear hedge', s: 290, side: 7 },
+    { ...flowers, age: 0, name: 'the buttercups', s: 100, side: 5 },
+    { ...hedge, age: 0, name: 'the palm hedge', s: 255, side: -7 },
+    { ...nest, age: 0, name: 'the giant nest', s: 715, side: -5 },
+    { ...weed, age: 0, name: 'the odd little weed', s: 1845, side: 8 },
+    { ...hedge, age: 1, name: 'the holly hedge', s: 1200, side: -7 },
+    { ...flowers, age: 1, name: 'the lilies', s: 590, side: -5 },
+    { ...hedge, age: 1, name: 'the royal hedge', s: 1680, side: 7 },
+    { ...hedge, age: 2, name: 'the prickly pear hedge', s: 1030, side: 7 },
     // On the long way round.
-    { ...flowers, age: 2, name: 'the poppies', s: 700, side: 5 },
-    { ...flowers, age: 3, name: 'the marigolds', s: 215, side: -5 },
-    { ...hedge, age: 3, name: 'the lilac hedge', s: 1060, side: -7 },
-  ], { s: 355, side: 1 }, [35, 250, 485, 845, 1110]),
+    { ...flowers, age: 2, name: 'the poppies', s: 1480, side: 5 },
+    { ...flowers, age: 3, name: 'the marigolds', s: 945, side: -5 },
+    { ...hedge, age: 3, name: 'the lilac hedge', s: 2160, side: -7 },
+  ], [{ s: 1110, side: 1 }, { s: 2080, side: 1 }], [45, 190, 440, 650, 850, 1070, 1275, 1620, 1910, 2240]),
 ];
 
 /**

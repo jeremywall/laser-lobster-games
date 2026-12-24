@@ -14,9 +14,9 @@ export const RELEASE_GAP = 0.5;
 /** How fast they're already going when they do. */
 export const RELEASE_SPEED = 20;
 /** Left for everyone else once the first person finishes. */
-export const LAST_CHANCE_SECONDS = 20;
+export const LAST_CHANCE_SECONDS = 35;
 /** If nobody gets round in this long, the storm comes anyway (or in the last age, the race ends). */
-export const MAX_AGE_SECONDS = 180;
+export const MAX_AGE_SECONDS = 300;
 /** The points, awards and history book, at the end of the game and between races. */
 export const DONE_SECONDS = 18;
 export const BREAK_SECONDS = 15;
@@ -75,16 +75,16 @@ export const MOWER_RADIUS = 1.5;
 export const BUMP_BOUNCE = 0.7;
 /** Touching mowers always part at least this fast. */
 export const BUMP_MIN = 5;
-/** Every bump gives this much more of a sideways shove, for getting people into the pond. */
+/** Every bump gives this much more of a sideways shove, for getting people into a pond. */
 export const BUMP_SHOVE = 1.35;
 export const KNOCK_FADE = 3;
 export const KNOCK_MAX = 24;
 /** A bump closing at least this fast makes a sound and a jolt. */
 export const BUMP_FELT = 4;
 
-// --- The pond, and getting stuck ---
+// --- The ponds, and getting stuck ---
 export const POND_RADIUS = 11;
-/** The middle of the pond is this far from the middle of the track. */
+/** The middle of a pond is this far from the middle of the track. */
 export const POND_SIDE = 15;
 export const DUNK_SECONDS = 2;
 /** Trying to drive for this long while hardly moving puts you back on the track. */
@@ -96,6 +96,8 @@ export const STUCK_DISTANCE = 2;
 export const CELL = 1.5;
 /** How far from the middle of a mower it cuts. */
 export const DECK = 2.1;
+/** One state carries news of at most this many squares, which is about 15 KB. */
+export const PART_SQUARES = 5000;
 
 // --- History ---
 /** How close you have to get to mow each kind of spot, past its own size. */

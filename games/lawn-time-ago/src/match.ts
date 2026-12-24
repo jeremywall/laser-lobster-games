@@ -420,7 +420,7 @@ export class Match {
 
   /** Whatever a mower has on the go this tick: pick-ups, spraying, and items being used. */
   private work(m: Mower): void {
-    this.course.pickups.forEach((at, i) => {
+    if (!m.held) this.course.pickups.forEach((at, i) => {
       if (this.pickups[i]! > 0 || m.held || Math.hypot(at.x - m.x, at.z - m.z) > PICKUP_REACH) return;
       this.pickups[i] = PICKUP_SECONDS;
       m.held = itemFor(this.age);
@@ -548,12 +548,12 @@ export class Match {
     if (this.mower(id) && Number.isSafeInteger(have) && have >= 0 && have <= this.lawn.log.length) this.sent.set(id, have);
   }
 
-  /** The lawn since the last state this player was sent. The lobby sends every view it asks for, once and in order. */
+  /** The lawn since the last state this player was sent, or the next part of it if there's a lot. The lobby sends every view it asks for, once and in order. */
   private news(id: string): LawnView {
     const from = this.sent.get(id) ?? 0;
-    const rev = this.lawn.log.length;
+    const { rev, cuts } = this.lawn.since(from);
     this.sent.set(id, rev);
-    return { from, rev, cuts: this.lawn.since(from) };
+    return { from, rev, cuts };
   }
 
   view(playerId: string): State {

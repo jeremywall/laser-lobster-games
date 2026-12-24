@@ -4,7 +4,7 @@ import { AWARDS, awardsFor } from '../src/awards.ts';
 import type { Deeds } from '../src/awards.ts';
 import { LAST_AGE } from '../src/history.ts';
 import { HURTS } from '../src/physics.ts';
-import { auto, course, put, racing, run } from './help.ts';
+import { auto, course, put, racing, run, pond } from './help.ts';
 
 const deeds = (id: string, more: Partial<Deeds> = {}): Deeds => ({ id, cut: 100, mowed: 0, got: 0, hits: 1, splashes: 0, bumps: 1, ...more });
 const given = (list: Deeds[]) => Object.fromEntries(awardsFor(list).map((a) => [a.kind, [a.ids.join(' '), a.n]]));
@@ -35,7 +35,7 @@ test('every award says what it’s for', () => {
 test('a race counts what everyone got up to, and starts again for the next', () => {
   const match = racing(['a', 'b', 'c'], LAST_AGE, [], [0, 1]);
   match.history.fill('b', 0, 3);
-  const { pond, track } = course;
+  const { track } = course;
   const c = put(match, 'c', 300);
   match.hurt(match.mower('a')!, HURTS.spin, 'egg', 'b');
   match.hurt(c, HURTS.slow, 'vines');

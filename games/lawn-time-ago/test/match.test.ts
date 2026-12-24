@@ -6,9 +6,9 @@ import {
   BREAK_SECONDS, DONE_SECONDS, DUNK_SECONDS, GRASS_POINTS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PICK_SECONDS, PLACE_POINTS, READY_SECONDS, RELEASE_GAP, STORM_SECONDS,
   STUCK_SECONDS,
 } from '../src/tuning.ts';
-import { auto, course, DT, put, racing, run } from './help.ts';
+import { auto, course, DT, put, racing, run, pond } from './help.ts';
 
-const { track, pond } = course;
+const { track } = course;
 const near = (a: number, b: number, by = 0.11) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
 const ids = (match: Match) => match.order().map((m) => m.id);
 
@@ -21,18 +21,18 @@ test('nobody moves during the countdown', () => {
   assert.deepEqual([match.mower('a')!.x, match.mower('a')!.z], [before.x, before.z]);
 });
 
-test('a lap takes about 40 seconds, and a whole race goes through five ages, in about 4 minutes', () => {
+test('a lap takes about 80 seconds, and a whole race goes through five ages, in about 7 minutes', () => {
   const match = racing(['a']);
   const laps: number[] = [];
   for (let age = 0; age <= LAST_AGE; age++) {
     assert.equal(match.age, age);
-    laps.push(run(match, 90, () => match.phase !== 'play', () => auto(match, { a: { cut: true } })));
+    laps.push(run(match, 180, () => match.phase !== 'play', () => auto(match, { a: { cut: true } })));
     run(match, 10, () => match.phase === 'play' || match.phase === 'done');
   }
   assert.equal(laps.length, 5);
-  for (const lap of laps) assert.ok(lap > 35 && lap < 45, laps.join(' '));
+  for (const lap of laps) assert.ok(lap > 72 && lap < 88, laps.join(' '));
   const all = laps.reduce((a, b) => a + b) + STORM_SECONDS * 4;
-  assert.ok(all > 200 && all < 260, `${all} s in all`);
+  assert.ok(all > 390 && all < 460, `${all} s in all`);
   assert.equal(match.phase, 'done');
   assert.deepEqual(match.winnerIds(), ['a']);
   near(run(match, 30, () => match.finished), DONE_SECONDS, 0.3);
@@ -136,7 +136,7 @@ test('a mower in the shortcut is always somewhere between its two ends', () => {
   });
 });
 
-test('the last lap ends the race: 20 seconds for everyone else, who are placed by how far they got', () => {
+test('the last lap ends the race: 35 seconds for everyone else, who are placed by how far they got', () => {
   const match = racing(['a', 'b', 'c', 'd'], LAST_AGE);
   put(match, 'a', 700);
   put(match, 'b', track.length - 20, 0, 30);
@@ -173,7 +173,7 @@ test('two over the line in the same tick are still told apart', () => {
 test('if nobody moves, the storm comes anyway, and the race still ends', () => {
   const match = racing(['a', 'b']);
   near(run(match, 999, () => match.phase === 'storm'), MAX_AGE_SECONDS, 0.2);
-  run(match, 999, () => match.phase === 'done');
+  run(match, 1999, () => match.phase === 'done');
   assert.equal(match.age, LAST_AGE);
   assert.equal(match.results!.length, 2);
 });
@@ -308,7 +308,7 @@ test('the winner leaving during the results makes it the next one’s win', () =
   assert.ok(match.finished);
 });
 
-test('the first person home leaving still leaves everyone their 20 seconds', () => {
+test('the first person home leaving still leaves everyone their 35 seconds', () => {
   const match = racing(['a', 'b'], LAST_AGE);
   put(match, 'a', track.length - 1, 0, 30);
   put(match, 'b', 300);

@@ -72,9 +72,9 @@ export interface Result {
   sum: number;
 }
 
-/** News of the lawn: every square cut since the last state this player was sent. */
+/** News of the lawn: the squares cut since the last state this player was sent. If there are a lot, the rest come in the next ones. */
 export interface LawnView {
-  /** How many squares had been cut before these, and now. */
+  /** How many squares had been cut before these, and with them. */
   from: number;
   rev: number;
   cuts: Cuts;

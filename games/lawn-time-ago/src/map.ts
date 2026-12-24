@@ -2,6 +2,7 @@ import type { Course } from './courses.ts';
 import { iconFor } from './history.ts';
 import type { Ground, History } from './history.ts';
 import type { MowerView } from './shared.ts';
+import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
 
 /** The small map: the track from above, the history spots, and a dot for everyone. */
 
@@ -19,7 +20,8 @@ export function createMap(canvas: HTMLCanvasElement, colorOf: (id: string) => st
   let scale = 1;
   /** Fits a track on the map. */
   function unfold({ track }: Course) {
-    loop = Array.from({ length: 90 }, (_, i) => track.center((i / 90) * track.length));
+    const points = Math.ceil(track.length / 13);
+    loop = Array.from({ length: points }, (_, i) => track.center((i / points) * track.length));
     const xs = loop.map((p) => p.x);
     const zs = loop.map((p) => p.z);
     middle = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
@@ -41,28 +43,32 @@ export function createMap(canvas: HTMLCanvasElement, colorOf: (id: string) => st
     const key = ground.key + history.map((by) => (by ? 1 : 0)).join('');
     if (key === drawn) return;
     drawn = key;
-    const { track, pond, spots, spotAt } = ground.course;
+    const { track, ponds, spots, spotAt } = ground.course;
     unfold(ground.course);
     paper.clearRect(0, 0, SIZE, SIZE);
     paper.lineJoin = paper.lineCap = 'round';
     const cut = Array.from({ length: 14 }, (_, i) => track.cutPoint(track.cut.from + ((track.cut.to - track.cut.from) * i) / 13));
-    for (const [color, wide] of [['#1c2b1a', 26], ['#a6dd62', 19]] as const) {
+    // A bit wider than life, but with room left between one stretch and the next.
+    const wide = HALF_WIDTH * 2.3 * scale;
+    for (const [color, more] of [['#1c2b1a', 6], ['#a6dd62', 0]] as const) {
       paper.strokeStyle = color;
-      paper.lineWidth = wide;
+      paper.lineWidth = wide + more;
       line(paper, loop, true);
-      paper.lineWidth = wide - 9;
+      paper.lineWidth = CUT_HALF * 2.3 * scale + more;
       if (ground.open) line(paper, cut, false);
     }
     paper.fillStyle = '#3b9ad1';
-    paper.beginPath();
-    paper.arc(...at(pond.x, pond.z), pond.r * scale, 0, Math.PI * 2);
-    paper.fill();
+    for (const pond of ponds) {
+      paper.beginPath();
+      paper.arc(...at(pond.x, pond.z), pond.r * scale, 0, Math.PI * 2);
+      paper.fill();
+    }
     // The start line.
     const start = track.center(0);
     paper.strokeStyle = '#ffffff';
     paper.lineWidth = 5;
     line(paper, [-14, 14].map((side) => ({ x: start.x + start.rx * side, z: start.z + start.rz * side })), false);
-    paper.font = '30px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    paper.font = '27px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
     paper.textAlign = 'center';
     paper.textBaseline = 'middle';
     spots.forEach((_, i) => {
@@ -83,7 +89,7 @@ export function createMap(canvas: HTMLCanvasElement, colorOf: (id: string) => st
         g.strokeStyle = m.id === me ? '#ffffff' : '#1c2b1a';
         g.lineWidth = m.id === me ? 5 : 3;
         g.beginPath();
-        g.arc(...at(m.x, m.z), m.id === me ? 13 : 9, 0, Math.PI * 2);
+        g.arc(...at(m.x, m.z), m.id === me ? 13 : 8, 0, Math.PI * 2);
         g.fill();
         g.stroke();
       }
