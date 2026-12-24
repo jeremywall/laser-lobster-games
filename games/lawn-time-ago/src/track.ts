@@ -161,6 +161,19 @@ export class Track {
     return { s, side };
   }
 
+  /** Whether any of the loop's center line is within `reach` of a place. Quick, for trying lots of places. */
+  passes(x: number, z: number, reach: number): boolean {
+    const { xs, zs } = this;
+    // Only look closely round the points that could have it: every spot is within half a stride of one.
+    const stride = 8;
+    const spare = (stride / 2 + 1) * this.step;
+    for (let i = 0; i < this.points; i += stride) {
+      if (Math.hypot(x - xs[i]!, z - zs[i]!) > reach + spare) continue;
+      if (Math.abs(this.locate(x, z, i * this.step).side) <= reach) return true;
+    }
+    return false;
+  }
+
   // --- The shortcut ---
 
   /** A point on the shortcut's middle, `d` along it, moved `side` to the right. */

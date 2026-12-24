@@ -35,7 +35,7 @@ test('every award says what it’s for', () => {
 test('a race counts what everyone got up to, and starts again for the next', () => {
   const match = racing(['a', 'b', 'c'], LAST_AGE, [], [0, 1]);
   match.history.fill('b', 0, 3);
-  const { pond, track } = course;
+  const { ponds: [pond], track } = course;
   const c = put(match, 'c', 300);
   match.hurt(match.mower('a')!, HURTS.spin, 'egg', 'b');
   match.hurt(c, HURTS.slow, 'vines');

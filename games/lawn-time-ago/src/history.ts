@@ -140,7 +140,7 @@ export function fromSlab(slab: Slab | (Spotted & { long: number; wide: number })
 /** How far a point is from a spot, 0 when on it. */
 export const fromSpot = (course: Course, i: number, x: number, z: number): number => fromSlab({ ...course.spotAt[i]!, long: course.spots[i]!.long, wide: course.spots[i]!.wide }, x, z);
 
-export const inPond = ({ pond }: Course, x: number, z: number, margin = 0): boolean => Math.hypot(x - pond.x, z - pond.z) < pond.r - margin;
+export const inPond = ({ ponds }: Course, x: number, z: number, margin = 0): boolean => ponds.some((pond) => Math.hypot(x - pond.x, z - pond.z) < pond.r - margin);
 
 /** One line of "what changed", for the storm at the end of an age. `spot` is null for all the old boost strips at once. */
 export interface Change { spot: number | null; icon: string; by: string | null; text: string }
@@ -167,9 +167,9 @@ export function changes(course: Course, age: number, history: History): Change[]
   return [...list, ...older];
 }
 
-/** The side of the track with the most room at `s`: the middle, unless a wall, the vines or the pond is near. */
+/** The side of the track with the most room at `s`: the middle, unless a wall, the vines or a pond is near. */
 export function clearLane(ground: Ground, s: number, ahead = 45): number {
-  const { spots, track, pond, weed } = ground.course;
+  const { spots, track, ponds, weed } = ground.course;
   let nearest = Infinity;
   let lane: number | null = null;
   for (const wall of ground.walls) {
@@ -184,8 +184,8 @@ export function clearLane(ground: Ground, s: number, ahead = 45): number {
   // The weed's vines come in from its side.
   const vines = ground.weed < 4 ? Infinity : track.gap(s, spots[weed]!.s);
   if (vines > -12 && vines < ahead) return -Math.sign(spots[weed]!.side) * 7;
-  const water = track.gap(s, pond.s);
-  return water > -12 && water < ahead ? -pond.side * 5 : 0;
+  const pond = ponds.find((p) => track.gap(s, p.s) > -12 && track.gap(s, p.s) < ahead);
+  return pond ? -pond.side * 5 : 0;
 }
 
 /** Somewhere safe to put someone back on the track: at `s`, or a little behind it, never in front. */

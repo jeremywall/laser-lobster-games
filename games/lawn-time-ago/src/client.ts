@@ -763,7 +763,7 @@ export const game: ClientGame<State, Action> = {
         grass.around(camera.position.x + Math.sin(camYaw) * (small ? 20 : 28), camera.position.z + Math.cos(camYaw) * (small ? 20 : 28), stillness ? 0 : time);
         if (state.phase === 'play' && world.ground.age === state.age) wild = Math.max(0, state.clock + (now - offset - state.at + lag) / 1000);
         else if (state.phase !== 'storm' || world.ground.age !== state.age) wild = 0;
-        world.update(time, camera.position, wild, state.pickups, shown);
+        world.update(time, camera, wild, state.pickups, shown);
       }
 
       // Name tags keep a modest size on screen and fade out when someone's close.

@@ -548,12 +548,12 @@ export class Match {
     if (this.mower(id) && Number.isSafeInteger(have) && have >= 0 && have <= this.lawn.log.length) this.sent.set(id, have);
   }
 
-  /** The lawn since the last state this player was sent. The lobby sends every view it asks for, once and in order. */
+  /** The lawn since the last state this player was sent, or the next part of it if there's a lot. The lobby sends every view it asks for, once and in order. */
   private news(id: string): LawnView {
     const from = this.sent.get(id) ?? 0;
-    const rev = this.lawn.log.length;
+    const { rev, cuts } = this.lawn.since(from);
     this.sent.set(id, rev);
-    return { from, rev, cuts: this.lawn.since(from) };
+    return { from, rev, cuts };
   }
 
   view(playerId: string): State {

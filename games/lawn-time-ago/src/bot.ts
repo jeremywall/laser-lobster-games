@@ -187,7 +187,7 @@ export class Bot {
   /** The best lane for the next second or two. */
   private pickLane(match: Match, m: Mower): number {
     const { ground, history, clock } = match;
-    const { spots, track, pond, pickups, nest, weed } = match.course;
+    const { spots, track, ponds, pickups, nest, weed } = match.course;
     const { s } = m;
     const speed = Math.max(12, m.speed);
     const sight = 26 + this.skill * 26;
@@ -210,7 +210,7 @@ export class Bot {
       if (spot.kind === 'sapling' || spot.age !== ground.age || history[i] || !near(spot.s, 46)) return;
       marks.push([spot.side - spot.wide - 2.6, spot.side + spot.wide + 2.6, this.mows.has(i) ? -45 : 120]);
     });
-    if (near(pond.s, 45, 14) && m.hover <= 0) marks.push(pond.side < 0 ? [-HALF_WIDTH, -1.5, 400] : [1.5, HALF_WIDTH, 400]);
+    for (const pond of ponds) if (near(pond.s, 45, 14) && m.hover <= 0) marks.push(pond.side < 0 ? [-HALF_WIDTH, -1.5, 400] : [1.5, HALF_WIDTH, 400]);
     if (near(spots[nest]!.s, sight, 3)) {
       const span = animalSpan(ground, clock + Math.max(0, track.gap(s, spots[nest]!.s)) / speed);
       if (span) marks.push([span[0] - 2.2, span[1] + 2.2, 300]);

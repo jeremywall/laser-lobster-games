@@ -41,7 +41,7 @@ export function createMap(canvas: HTMLCanvasElement, colorOf: (id: string) => st
     const key = ground.key + history.map((by) => (by ? 1 : 0)).join('');
     if (key === drawn) return;
     drawn = key;
-    const { track, pond, spots, spotAt } = ground.course;
+    const { track, ponds, spots, spotAt } = ground.course;
     unfold(ground.course);
     paper.clearRect(0, 0, SIZE, SIZE);
     paper.lineJoin = paper.lineCap = 'round';
@@ -54,9 +54,11 @@ export function createMap(canvas: HTMLCanvasElement, colorOf: (id: string) => st
       if (ground.open) line(paper, cut, false);
     }
     paper.fillStyle = '#3b9ad1';
-    paper.beginPath();
-    paper.arc(...at(pond.x, pond.z), pond.r * scale, 0, Math.PI * 2);
-    paper.fill();
+    for (const pond of ponds) {
+      paper.beginPath();
+      paper.arc(...at(pond.x, pond.z), pond.r * scale, 0, Math.PI * 2);
+      paper.fill();
+    }
     // The start line.
     const start = track.center(0);
     paper.strokeStyle = '#ffffff';

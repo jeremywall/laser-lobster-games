@@ -7,13 +7,16 @@ import { CELL } from './tuning.ts';
  * How the lawn looks. Two small pictures the size of the lawn's grid say which squares are grass
  * and which have been cut (and in whose color). The ground reads them to paint stripes, and the
  * blades of long grass around you read them to know whether to stand up. So a fully cut lawn
- * costs nothing more to draw than a fresh one, however many people cut it.
+ * costs nothing more to draw than a fresh one, however many people cut it. Only the squares that
+ * change are sent to the graphics card.
  */
 
 /** How much of the cutter's own color shows in a stripe. */
 const TINT = 0.12;
 /** How tall the long grass is. */
 const TALL = 1.15;
+/** How many changed squares can be sent to the graphics card one by one, in one frame. */
+const MOST_RANGES = 400;
 
 export interface GrassColors { tall: number; short: number }
 
@@ -22,6 +25,18 @@ export function createGrass(blades: number, range: number) {
   const cuts = new Uint8Array(CELLS * 4);
   const cutMap = new THREE.DataTexture(cuts, COLS, ROWS, THREE.RGBAFormat);
   cutMap.magFilter = cutMap.minFilter = THREE.LinearFilter;
+  /** Whether all of it has to be sent to the graphics card, not just the squares that have changed since the last frame. */
+  let whole = true;
+  cutMap.onUpdate = () => { whole = false; };
+  function changed(cell: number) {
+    // With a lot of them, such as when somebody joins partway through, one big picture is quicker than lots of little ones.
+    if (cutMap.updateRanges.length >= MOST_RANGES) {
+      whole = true;
+      cutMap.clearUpdateRanges();
+    }
+    if (!whole) cutMap.addUpdateRange(cell * 4, 4);
+    cutMap.needsUpdate = true;
+  }
   const lawn = new Uint8Array(CELLS);
   const lawnMap = new THREE.DataTexture(lawn, COLS, ROWS, THREE.RedFormat);
   lawnMap.unpackAlignment = 1;
@@ -133,6 +148,8 @@ export function createGrass(blades: number, range: number) {
     grow(mask: Uint8Array, colors: GrassColors) {
       for (let i = 0; i < CELLS; i++) lawn[i] = mask[i] ? 255 : 0;
       cuts.fill(0);
+      whole = true;
+      cutMap.clearUpdateRanges();
       cutMap.needsUpdate = lawnMap.needsUpdate = true;
       shared.tallTint.value.set(colors.tall);
       shared.shortTint.value.set(colors.short);
@@ -142,12 +159,12 @@ export function createGrass(blades: number, range: number) {
       cuts[cell * 4 + 1] = color.g * 255;
       cuts[cell * 4 + 2] = color.b * 255;
       cuts[cell * 4 + 3] = 255;
-      cutMap.needsUpdate = true;
+      changed(cell);
     },
     /** It turned out nobody cut this after all. */
     uncut(cell: number) {
       cuts.fill(0, cell * 4, cell * 4 + 4);
-      cutMap.needsUpdate = true;
+      changed(cell);
     },
     /** Puts the blades around a point on the map. */
     around(x: number, z: number, time: number) {
