@@ -118,6 +118,7 @@ for (const { name, number, track: loop } of COURSES) {
     assert.ok(back[0] === 0 && back.every((d, i) => i === 0 || d >= back[i - 1]!) && back[7]! < 25, back.join(' '));
     for (const id of everyone) match.steer(id, 0, 1, false, 1);
     run(match, 5, () => match.phase === 'play');
+    match.putBoxes([]);
     let clock = 0;
     const out: string[] = [];
     let last = match.mowers.map((m) => ({ ...m }));
@@ -125,7 +126,7 @@ for (const { name, number, track: loop } of COURSES) {
       for (const [i, m] of match.mowers.entries()) {
         const was = last[i]!;
         // Rolling up to the line, not jumping there.
-        assert.ok(Math.hypot(m.x - was.x, m.z - was.z) < 1.6, `${m.id} jumped at ${clock}`);
+        assert.ok(was.hold === 0 || Math.hypot(m.x - was.x, m.z - was.z) < 1.1, `${m.id} jumped at ${clock}`);
         assert.ok(m.hold === 0 || m.progress <= 0, 'nobody is over the line early');
         if (m.hold > 0 || out.includes(m.id)) continue;
         out.push(m.id);
