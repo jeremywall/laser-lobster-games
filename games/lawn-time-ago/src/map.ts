@@ -4,7 +4,7 @@ import type { Ground, History } from './history.ts';
 import type { MowerView } from './shared.ts';
 import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
 
-/** The small map: the track from above, the history spots, and a dot for everyone. */
+/** The small map: the track from above, the history spots, the boost boxes, and a dot for everyone. */
 
 const SIZE = 280;
 
@@ -78,10 +78,21 @@ export function createMap(canvas: HTMLCanvasElement, colorOf: (id: string) => st
   }
 
   return {
-    draw(ground: Ground, history: History, mowers: MowerView[]) {
+    /** `boxes` are the middles of the groups of boost boxes with any left in them. */
+    draw(ground: Ground, history: History, mowers: MowerView[], boxes: readonly { x: number; z: number }[]) {
       layOut(ground, history);
       g.clearRect(0, 0, SIZE, SIZE);
       g.drawImage(under, 0, 0);
+      // Three side by side would be too small to tell apart, so there's one dot for each group.
+      for (const box of boxes) {
+        g.fillStyle = '#ffe629';
+        g.strokeStyle = '#1c2b1a';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(...at(box.x, box.z), 7, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
       // You last, so you're on top.
       for (const m of [...mowers].sort((a, b) => Number(a.id === me) - Number(b.id === me))) {
         if (m.hold > 0 && m.id !== me) continue;
