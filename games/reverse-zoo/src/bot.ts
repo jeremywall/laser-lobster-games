@@ -1,4 +1,4 @@
-import type { Match, Person, Prop } from './match.ts';
+import type { Match, Peanut, Person, Prop } from './match.ts';
 import { wayRound } from './paths.ts';
 import { angleTo, distance, door, EDGE_X, EDGE_Z, isAt, isAtTrough, middleOf, places, pushOut, trough } from './room.ts';
 import type { PlaceId, Spot } from './room.ts';
@@ -9,7 +9,8 @@ import { GRAB_REACH, NEAR_REACH, PARTNER_REACH, PLAYER_RADIUS, SHOVE_REACH } fro
 /**
  * A bot for one player. It reads the sign, fetches what it needs and strikes the pose, dives for peanuts, shoves
  * now and then, and joins in with feeding time and the keys. It only presses what a person could. It's meant to be beaten: it
- * takes a moment to notice things, walks slower than a person, and sometimes reads the sign all wrong.
+ * takes a moment to notice things, walks slower than a person, and sometimes reads the sign all wrong. How much depends on the
+ * bot skill the host picked.
  */
 
 /** Seconds between a bot's decisions, at the least and most (random each time). */
@@ -29,8 +30,14 @@ export interface Skill {
   wrongLasts: Range;
   /** It leaves off posing to pick up peanuts once this many have landed near it. */
   greed: Range;
+  /** Seconds a peanut's been on the floor before it sees it could have it. */
+  spots: Range;
+  /** How often it fancies a peanut that was thrown to somebody else. Rolled for each one. */
+  pinches: number;
   /** How often, each time it could, it shoves someone in front of it who's doing well. */
   mean: Range;
+  /** How often it goes and shoves someone for a prop when they're all taken. Rolled for each sign. */
+  snatches: number;
   /** How often it forgets the gorilla's looking. */
   reckless: number;
   /** How likely it is to go after the keys, or after whoever has them. */
@@ -41,10 +48,30 @@ export interface Skill {
   eats: Range;
 }
 
-/** What bots are like. The tests also have one that plays like a person who's paying attention. */
-const BOT: Skill = {
-  reads: [1, 2.4], press: [0.12, 0.45], pace: [0.8, 0.95], wrong: 0.18, wrongLasts: [3, 5.5], greed: [2, 4],
-  mean: [0.008, 0.03], reckless: 0.45, fanciesKeys: 0.7, patience: [3, 6], eats: [4, 12],
+/** How good the bots are: the host picks it in the lobby (`botSkill` in manifest.ts). */
+export type BotSkill = 'easy' | 'normal' | 'hard';
+/** The one the host picked, from the lobby's options. Anything it doesn't know is Normal. */
+export function botSkillOf(options: Readonly<Record<string, string>>): BotSkill {
+  const picked = options.botSkill;
+  return picked === 'easy' || picked === 'hard' ? picked : 'normal';
+}
+
+/** What the host's pick changes: only how well they play. The tests also have two that play like people (test/bot.test.ts). */
+export const BOT_SKILLS: Record<BotSkill, Skill> = {
+  // For young kids and first-timers.
+  easy: {
+    reads: [3, 5], press: [0.6, 1.3], pace: [0.55, 0.7], wrong: 0.4, wrongLasts: [4, 6], greed: [4, 6], spots: [1, 2.2], pinches: 0.15,
+    mean: [0.0005, 0.002], snatches: 0.05, reckless: 0.3, fanciesKeys: 0.4, patience: [2, 4], eats: [3, 7],
+  },
+  normal: {
+    reads: [2, 3.8], press: [0.35, 0.9], pace: [0.7, 0.85], wrong: 0.28, wrongLasts: [3.5, 6], greed: [3, 5], spots: [0.5, 1.4], pinches: 0.5,
+    mean: [0.003, 0.012], snatches: 0.5, reckless: 0.4, fanciesKeys: 0.6, patience: [3, 6], eats: [4, 10],
+  },
+  // For people who know the game: as the bots were before there was a choice.
+  hard: {
+    reads: [1, 2.4], press: [0.12, 0.45], pace: [0.8, 0.95], wrong: 0.18, wrongLasts: [3, 5.5], greed: [2, 4], spots: [0, 0], pinches: 1,
+    mean: [0.008, 0.03], snatches: 1, reckless: 0.45, fanciesKeys: 0.7, patience: [3, 6], eats: [4, 12],
+  },
 };
 
 /** How near a peanut has to be for it to break off, and how far it goes for one with no sign to do. */
@@ -61,6 +88,7 @@ export class Bot {
   private readonly pace: number;
   private readonly greed: number;
   private readonly mean: number;
+  private readonly spots: number;
   private thinkAt = 0;
   /** What it last saw on the board, when it will have read it, and what it thinks it says until it knows better. */
   private board = '';
@@ -74,6 +102,10 @@ export class Bot {
   /** When it will press what it's about to. */
   private pressAt: number | null = null;
   private collecting = false;
+  /** Whether it fancies each peanut thrown to somebody else, by the peanut's id. */
+  private fancied = new Map<number, boolean>();
+  /** Whether it'll shove someone for a prop on this sign. */
+  private snatching = false;
   private wantsKeys = false;
   private sawKeys = false;
   private keysAt = 0;
@@ -84,17 +116,21 @@ export class Bot {
   private was: Spot & { at: number } = { x: 0, z: 0, at: 0 };
   private sidestep = { until: 0, way: 1 };
 
-  constructor(id: string, random: () => number = Math.random, skill: Skill = BOT) {
+  constructor(id: string, random: () => number = Math.random, skill: Skill = BOT_SKILLS.normal) {
     this.id = id;
     this.skill = skill;
     this.random = random;
     this.pace = this.between(this.skill.pace);
     this.greed = Math.round(this.between(this.skill.greed));
     this.mean = this.between(this.skill.mean);
+    this.spots = this.between(this.skill.spots);
   }
 
   private between([low, high]: Range): number {
-    return low + (high - low) * this.random();
+    return low === high ? low : low + (high - low) * this.random();
+  }
+  private chance(often: number): boolean {
+    return often >= 1 || this.random() < often;
   }
   private pick<T>(list: readonly T[]): T {
     return list[Math.floor(this.random() * list.length)]!;
@@ -106,6 +142,7 @@ export class Bot {
     if (match.phase !== 'play') {
       this.board = '';
       this.sawKeys = false;
+      this.fancied.clear();
       return;
     }
     this.notice(match);
@@ -129,6 +166,7 @@ export class Bot {
       this.readAt = match.now + this.between(this.skill.reads);
       this.stand = this.pressAt = null;
       this.collecting = false;
+      this.snatching = this.chance(this.skill.snatches);
       this.aloneAt = this.readAt + this.between(this.skill.patience);
       this.mistake = match.sign && this.random() < this.skill.wrong ? this.misread(match, match.sign) : null;
       this.wrongUntil = this.mistake ? this.readAt + this.between(this.skill.wrongLasts) : 0;
@@ -219,9 +257,9 @@ export class Bot {
   // --- Peanuts ---
 
   private peanuts(match: Match, me: Person, sign: Sign | null): boolean {
-    const landed = match.peanuts.filter((n) => match.now >= n.landsAt - 0.15 && n.goneAt > match.now + 0.4);
+    const landed = match.peanuts.filter((n) => match.now >= n.landsAt - 0.15 + this.spots && n.goneAt > match.now + 0.4);
     const reach = sign ? PEANUT_NEAR : PEANUT_FAR;
-    const near = landed.filter((n) => distance(n, me) <= reach);
+    const near = landed.filter((n) => distance(n, me) <= reach && this.fancies(n));
     if (near.length === 0) {
       this.collecting = false;
       return false;
@@ -234,6 +272,13 @@ export class Bot {
     this.collecting = true;
     this.walk(match, me, near.reduce((a, b) => (distance(b, me) < distance(a, me) ? b : a)));
     return true;
+  }
+
+  /** Its own, always. Anyone else's, only as often as its skill says. */
+  private fancies({ id, to }: Peanut): boolean {
+    if (to === this.id) return true;
+    if (!this.fancied.has(id)) this.fancied.set(id, this.chance(this.skill.pinches));
+    return this.fancied.get(id)!;
   }
 
   // --- Signs ---
@@ -256,7 +301,8 @@ export class Bot {
         else this.press(match, () => match.grab(this.id));
         return;
       }
-      // All taken, so it has to come out of someone's hands.
+      // All taken, so it has to come out of someone's hands, or it waits for one to be put down.
+      if (!this.snatching) return this.potter(match, me);
       const holders = match.players.filter((p) => p !== me && !p.out && match.heldBy(p)?.kind === sign.hold);
       if (holders.length === 0) return this.potter(match, me);
       const rival = holders.reduce((a, b) => (distance(b, me) < distance(a, me) ? b : a));

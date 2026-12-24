@@ -25,6 +25,14 @@ export const manifest: GameManifest = {
         { value: '5', label: '5 days' },
       ],
     },
+    // Read by botSkillOf in bot.ts. Normal is first because the first choice is the default.
+    {
+      key: 'botSkill', label: 'Bot skill', choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'easy', label: 'Easy' },
+        { value: 'hard', label: 'Hard' },
+      ],
+    },
   ],
   testOptions: [
     {

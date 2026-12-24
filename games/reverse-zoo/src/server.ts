@@ -1,6 +1,6 @@
 import type { ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
-import { Bot } from './bot.ts';
+import { Bot, BOT_SKILLS, botSkillOf } from './bot.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
 import { daysFor, roomFor, TICK_MS } from './shared.ts';
@@ -16,7 +16,8 @@ export const game: ServerGame = {
       days: daysFor(ctx.options.days), allTrouble: ctx.testOptions.trouble === 'all', strangest: ctx.testOptions.signs === 'strange',
       room: roomFor(ctx.testOptions.room),
     });
-    let bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id));
+    const skill = BOT_SKILLS[botSkillOf(ctx.options)];
+    let bots = ctx.players.filter((p) => p.isBot).map((p) => new Bot(p.id, Math.random, skill));
     const pace = new Pace(performance.now(), TICK_MS);
     // Check often and tick when one is due, so ticks really are TICK_MS apart.
     ctx.every(CHECK_MS, () => {
