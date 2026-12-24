@@ -82,11 +82,12 @@ test('a boost box starts straight away, and what was in it is soon the same on b
     const setUp = (made: ReturnType<typeof racing>) => {
       match = made;
       Object.assign(match, { random: () => roll });
-      match.putBoxes([[230, 0]]);
-      put(match, 'a', 215, 0.3, 30);
+      // On the long straight.
+      match.putBoxes([[1250, 0]]);
+      put(match, 'a', 1235, 0.3, 30);
     };
     // The box is half a second away.
-    const early = together(0.6, late, () => straight, setUp, 1);
+    const early = together(0.5, late, () => straight, setUp, 1);
     assert.equal(early.popped, 1);
     assert.ok(early.self.body.boost > 0.3 && early.self.body.speed > 31, `${kind} hasn't started: ${early.self.body.speed}`);
     if (late > 1) assert.equal(early.m.boxes, 0, 'before the server knows');
@@ -97,11 +98,11 @@ test('a boost box starts straight away, and what was in it is soon the same on b
     const behind = late * DT;
     assert.ok(Math.abs(self.body.boost - Math.max(0, m.boost - behind)) < 0.35, `${kind}: ${self.body.boost} here and ${m.boost} there`);
     assert.ok(Math.abs(self.body.rocket - Math.max(0, m.rocket - behind)) < 0.12, `${kind}: ${self.body.rocket} here and ${m.rocket} there`);
-    // Everything's run out, and they're together again.
-    const after = together(4, late, () => straight, (made) => { setUp(made); put(made, 'a', 205, 0.3, 30); }, 1);
+    // Once it’s run out, they’re together again.
+    const after = together(1.3 + BOX_BOOST[kind], late, () => straight, setUp, 1);
     assert.equal(after.self.body.boost, 0);
-    assert.ok(Math.abs(after.self.body.speed - after.m.speed) < 1);
-    assert.ok(BOX_BOOST[kind] < 4 && after.popped === 1);
+    assert.ok(Math.abs(after.self.body.speed - after.m.speed) < 1, `${kind}: ${after.self.body.speed} here and ${after.m.speed} there`);
+    assert.equal(after.popped, 1);
   }
 });
 
