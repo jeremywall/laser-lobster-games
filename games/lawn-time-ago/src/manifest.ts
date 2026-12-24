@@ -20,6 +20,14 @@ export const manifest: GameManifest = {
   testOnly: true,
   options: [
     { key: 'races', label: 'Races', choices: [{ value: '1', label: '1 race (about 4 minutes)' }, { value: '3', label: '3 races, points added up' }] },
+    // Read by botSkillOf in bot.ts. Normal is first because the first choice is the default.
+    {
+      key: 'botSkill', label: 'Bot skill', choices: [
+        { value: 'normal', label: 'Normal' },
+        { value: 'easy', label: 'Easy' },
+        { value: 'hard', label: 'Hard' },
+      ],
+    },
   ],
   testOptions: [
     // The names and numbers of COURSES. A test checks they match, so the site doesn't have to load the tracks for its game browser.

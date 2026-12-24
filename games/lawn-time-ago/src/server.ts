@@ -1,6 +1,6 @@
 import type { ServerGame } from '@lobster/game-sdk';
 import { Pace } from '@lobster/game-sdk/pace';
-import { Bot, spreadSkills } from './bot.ts';
+import { Bot, botSkillOf, spreadSkills } from './bot.ts';
 import { COURSES, pickCourses } from './courses.ts';
 import { isOutfit } from './garage.ts';
 import { manifest } from './manifest.ts';
@@ -16,8 +16,9 @@ export const game: ServerGame = {
     const only = COURSES.find((c) => String(c.number) === ctx.testOptions.track)?.number ?? null;
     const match = new Match(ctx.players.map((p) => p.id), pickCourses(ctx.options.races === '3' ? 3 : 1, Math.random, only));
     const robots = ctx.players.filter((p) => p.isBot);
-    const skills = spreadSkills(robots.length);
-    const bots = robots.map((p, i) => new Bot(p.id, skills[i]!, robots.length));
+    const level = botSkillOf(ctx.options);
+    const ranks = spreadSkills(robots.length);
+    const bots = robots.map((p, i) => new Bot(p.id, ranks[i]!, robots.length, Math.random, level));
     const pace = new Pace(performance.now(), TICK_MS);
     // Check often and tick when one is due, so ticks really are TICK_MS apart (see Pace).
     ctx.every(CHECK_MS, () => {

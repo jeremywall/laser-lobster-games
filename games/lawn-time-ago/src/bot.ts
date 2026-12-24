@@ -14,18 +14,47 @@ import { animalSpan, vines } from './wild.ts';
  * where the grass is fresh) and picks one. Then it steers for it, slides round the bends, and
  * uses what it's holding when there's somebody to use it on.
  *
- * `skill` goes from 0 to 1. A better bot drives closer to flat out, takes a tighter line, sees
- * trouble sooner, steers straighter, and slides and takes the shortcut more often.
+ * `skill` goes from 0 to about 1. A better bot drives closer to flat out, takes a tighter line, sees
+ * trouble sooner, steers straighter, and slides and takes the shortcut more often. How good the
+ * worst and the best are depends on the bot skill the host picked. Nothing depends on where people are.
  */
 
-/** The share of top speed the worst and the best bot keep to. */
-const SLOWEST = 0.71;
-const FASTEST = 0.95;
+/** How good the bots are: the host picks it in the lobby (`botSkill` in manifest.ts). */
+export type BotSkill = 'easy' | 'normal' | 'hard';
+/** The one the host picked, from the lobby's options. Anything it doesn't know is Normal. */
+export function botSkillOf(options: Readonly<Record<string, string>>): BotSkill {
+  const picked = options.botSkill;
+  return picked === 'easy' || picked === 'hard' ? picked : 'normal';
+}
+
+type Range = readonly [from: number, to: number];
+export interface Level {
+  /** The `skill` of the worst bot and of the best. */
+  skill: Range;
+  /** The share of top speed the worst and the best keep to. */
+  pace: Range;
+  /** Seconds they hold an item before they look for a good moment to use it, and the longest they hold one. */
+  waits: Range;
+  holds: number;
+  /** Seconds between one spray of clippings and the next, at least. */
+  rests: Range;
+  /** Whether they save an item that gives a boost until they aren't already boosting. */
+  saves: boolean;
+}
+/** What the host's pick changes: only how well they play. Their mowers, boosts and items are the same as everybody's at every one of them. */
+export const BOT_SKILLS: Record<BotSkill, Level> = {
+  // As the bots were before there was a choice.
+  easy: { skill: [0, 1], pace: [0.71, 0.95], waits: [2, 9], holds: 14, rests: [22, 48], saves: false },
+  normal: { skill: [0.4, 1.05], pace: [0.85, 0.99], waits: [1, 5], holds: 14, rests: [18, 40], saves: true },
+  // For people who know the tracks.
+  hard: { skill: [0.75, 1.1], pace: [0.93, 1], waits: [0.5, 3], holds: 14, rests: [14, 32], saves: true },
+};
+
 /** How often any of the bots mean to mow each kind of spot. The more bots there are, the less each one wants to, so history can go either way. */
 const MOWS = { sapling: 0.6, flowers: 0.3, hedge: 0.5, nest: 0.4, weed: 0.4 } as const;
 const LANES = Array.from({ length: 13 }, (_, i) => (i - 6) * 1.9);
 
-/** Skills for this many bots, spread evenly from poor to good, in no special order. */
+/** How good each of this many bots is for its level, spread evenly from 0 (the worst) to 1 (the best), in no special order. */
 export function spreadSkills(count: number, random: () => number = Math.random): number[] {
   const skills = Array.from({ length: count }, (_, i) => clamp((i + 0.5) / count + (random() - 0.5) * 0.14, 0, 1));
   for (let i = count - 1; i > 0; i--) {
@@ -37,7 +66,12 @@ export function spreadSkills(count: number, random: () => number = Math.random):
 
 export class Bot {
   readonly id: string;
+  readonly level: BotSkill;
   readonly skill: number;
+  /** What its level says. */
+  private ways: Level;
+  /** The share of top speed it keeps to. */
+  private pace: number;
   private random: () => number;
   /** How many bots there are. */
   private pack: number;
@@ -60,9 +94,15 @@ export class Bot {
   private likes: number;
   private wobble: number;
 
-  constructor(id: string, skill: number, pack: number, random: () => number = Math.random) {
+  /** `rank` is how good it is for its level, from `spreadSkills`. */
+  constructor(id: string, rank: number, pack: number, random: () => number = Math.random, level: BotSkill = 'normal') {
     this.id = id;
-    this.skill = skill;
+    this.level = level;
+    this.ways = BOT_SKILLS[level];
+    const { skill, pace } = this.ways;
+    this.skill = skill[0] + (skill[1] - skill[0]) * rank;
+    // Most of them are nearer the slow end.
+    this.pace = pace[0] + (pace[1] - pace[0]) * rank ** 2.3;
     this.pack = pack;
     this.random = random;
     this.greed = random();
@@ -85,12 +125,16 @@ export class Bot {
       this.lane = this.pickLane(match, m);
       if (m.bag > 0.5 && this.rest <= 0 && this.behind(match, m, 11)) {
         match.spray(this.id);
-        this.rest = 22 + this.random() * 26;
+        this.rest = this.between(this.ways.rests);
       }
     }
     this.rest -= dt;
     this.useItem(match, m, dt);
     this.drive(match, m);
+  }
+
+  private between([from, to]: Range): number {
+    return from + this.random() * (to - from);
   }
 
   /** Makes up its mind about the race's spots, and each age's shortcut. */
@@ -109,7 +153,7 @@ export class Bot {
     const { ground, history } = match;
     const { track } = match.course;
     const wander = Math.sin(match.clock * 1.7 + this.wobble) * 0.16 * (1 - this.skill);
-    const gas = m.boost <= 0 && m.speed > TOP_SPEED * (SLOWEST + (FASTEST - SLOWEST) * this.skill ** 2.3) ? 0 : 1;
+    const gas = m.boost <= 0 && m.speed > TOP_SPEED * this.pace ? 0 : 1;
     if (this.cuts && ground.open && track.gap(m.s, track.cut.s0) < 34 && track.gap(m.s, track.cut.s1) > 4) {
       const { steer, gas: slow } = autoDrive(m, m.s, ground, history, { cut: true, mow: this.mows });
       match.steer(this.id, steer + wander, Math.min(gas, slow), false, ++this.n);
@@ -208,17 +252,19 @@ export class Bot {
   private useItem(match: Match, m: Mower, dt: number): void {
     if (!m.held) {
       this.held = 0;
-      this.wait = 2 + this.random() * 7;
+      this.wait = this.between(this.ways.waits);
       return;
     }
     this.held += dt;
     this.wait -= dt;
     if (this.wait > 0 || m.hurt > 0) return;
     // Nobody hangs on to one forever.
-    if (this.held > 14 || this.worthIt(match, m)) match.use(this.id);
+    if (this.held > this.ways.holds || this.worthIt(match, m)) match.use(this.id);
   }
 
   private worthIt(match: Match, m: Mower): boolean {
+    // An egg and a hose are the only ones that don't.
+    if (this.ways.saves && m.boost > 0 && m.held !== 'egg' && m.held !== 'hose') return false;
     const straight = Math.abs(this.bend(match.course.track, m.s, 40)) < 0.5;
     const inFront = (reach: number, wide: number) => match.mowers.some((o) => {
       if (o === m || !racing(o) || o.safe > 0) return false;
