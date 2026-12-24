@@ -58,7 +58,7 @@ test('an item is kept through the storm, and used only once', () => {
   const match = racing(['a']);
   give(match, 'a', 'egg');
   put(match, 'a', track.length - 1, 0, 30);
-  run(match, 10, () => match.age === 1, straight(match));
+  run(match, 20, () => match.age === 1 && match.phase === 'play', straight(match));
   const a = match.mower('a')!;
   assert.equal(a.held, 'egg');
   match.use('a');

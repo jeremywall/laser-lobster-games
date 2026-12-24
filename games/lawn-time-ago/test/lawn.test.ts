@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { groundFor, noHistory } from '../src/history.ts';
 import { cellAt, CELLS, cellX, cellZ, Lawn, lawnMask, packCuts, unpackCuts } from '../src/lawn.ts';
-import { PART_SQUARES, STORM_SECONDS } from '../src/tuning.ts';
+import { PART_SQUARES, SET_SECONDS, STORM_SECONDS } from '../src/tuning.ts';
 import { auto, course, put, racing, run, pond } from './help.ts';
 
 const { track } = course;
@@ -57,7 +57,7 @@ test('every age starts with a full lawn, and what you cut still counts', () => {
   run(match, 120, () => match.phase === 'storm', () => auto(match, { a: {} }));
   const cut = match.mower('a')!.cut;
   assert.ok(cut > 2000);
-  run(match, STORM_SECONDS + 1, () => match.phase === 'play');
+  run(match, STORM_SECONDS + SET_SECONDS + 1, () => match.phase === 'play');
   assert.equal(match.age, 1);
   assert.equal(match.lawn.log.length, 0);
   assert.equal(match.mower('a')!.cut, cut);

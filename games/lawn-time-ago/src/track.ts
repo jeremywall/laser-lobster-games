@@ -241,13 +241,14 @@ export class Track {
    * start line. `slot` is their place in the line, of `count`. The ones further back roll up in time to
    * cross it at RELEASE_SPEED just as their wait is over, so waiting further back costs nothing.
    */
-  queueSpot(slot: number, count: number, hold: number): Spotted & { behind: number; speed: number } {
+  queueSpot(slot: number, count: number, hold: number): Spotted & { ahead: number; speed: number } {
     const row = Math.floor(slot / 2) * QUEUE_ROW;
     // From a standstill to that speed, evenly, takes this long.
     const takes = (2 * row) / RELEASE_SPEED;
     const rolled = Math.max(0, takes - hold);
     const speed = hold <= 0 ? RELEASE_SPEED : takes > 0 ? (RELEASE_SPEED * rolled) / takes : 0;
-    const behind = hold <= 0 ? 0 : row - (speed * rolled) / 2;
-    return { ...this.pointAt(-behind, count === 1 ? 0 : slot % 2 === 0 ? -QUEUE_SIDE : QUEUE_SIDE), behind, speed };
+    // Below zero is behind the line.
+    const ahead = hold <= 0 ? 0 : (speed * rolled) / 2 - row;
+    return { ...this.pointAt(ahead, count === 1 ? 0 : slot % 2 === 0 ? -QUEUE_SIDE : QUEUE_SIDE), ahead, speed };
   }
 }

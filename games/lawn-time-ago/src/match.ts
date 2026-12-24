@@ -573,8 +573,8 @@ export class Match {
   private queue(m: Mower): void {
     const { track } = this.course;
     // Before Go, even the first is sitting still.
-    const { x, z, yaw, behind, speed } = track.queueSpot(m.slot, this.line, this.phase === 'set' ? Infinity : m.hold);
-    Object.assign(m, { x, z, yaw, speed, s: track.wrap(-behind), progress: 0 - behind });
+    const { x, z, yaw, ahead, speed } = track.queueSpot(m.slot, this.line, this.phase === 'set' ? Infinity : m.hold);
+    Object.assign(m, { x, z, yaw, speed, s: track.wrap(ahead), progress: ahead });
     m.from = { x, z };
     m.stuck = { x, z, time: 0 };
   }
