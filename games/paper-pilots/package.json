@@ -1,6 +1,6 @@
 {
-  "name": "@lobster/paper-plane-office",
-  "version": "1.2.0",
+  "name": "@lobster/paper-pilots",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "exports": {

@@ -3,8 +3,8 @@ import { AREAS, AREA_LOOKS } from './names.ts';
 import pkg from '../package.json' with { type: 'json' };
 
 export const manifest: GameManifest = {
-  id: 'paper-plane-office',
-  name: 'Paper Plane Office',
+  id: 'paper-pilots',
+  name: 'Paper Pilots',
   version: pkg.version,
   tagline: 'You’re a paper plane loose in a giant office at night. Ride the breeze and race to the open window!',
   emoji: '✈️',
@@ -20,7 +20,7 @@ export const manifest: GameManifest = {
   // New: only on the beta site until it's been played.
   testOnly: true,
   options: [
-    { key: 'races', label: 'Races', choices: [{ value: '3', label: '3 races (about 6 minutes)' }, { value: '5', label: '5 races (about 9 minutes)' }] },
+    { key: 'races', label: 'Races', choices: [{ value: '3', label: '3 races (about 7 minutes)' }, { value: '5', label: '5 races (about 11 minutes)' }] },
   ],
   testOptions: [
     { key: 'first', label: 'First area', choices: [{ value: 'random', label: 'A random one' }, ...AREAS.map((value) => ({ value, label: AREA_LOOKS[value].name }))] },

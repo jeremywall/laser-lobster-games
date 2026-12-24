@@ -56,7 +56,7 @@ const TOO_NEAR = 4.5;
 const BACKWARD_SECONDS = 1.6;
 const CAMERA = { back: 7.6, high: 2.5, ahead: 9 };
 /** Your picks are kept on this device, for next time. */
-const KEYS = { fold: 'paper-plane-office.fold', paper: 'paper-plane-office.paper', easy: 'paper-plane-office.easy', flip: 'paper-plane-office.flip' };
+const KEYS = { fold: 'paper-pilots.fold', paper: 'paper-pilots.paper', easy: 'paper-pilots.easy', flip: 'paper-pilots.flip' };
 
 interface Pose { x: number; y: number; z: number; yaw: number; pitch: number; speed: number; vy: number }
 
