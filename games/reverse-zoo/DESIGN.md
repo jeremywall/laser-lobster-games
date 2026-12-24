@@ -24,7 +24,7 @@ zoo" or "human exhibit": they name a real and racist part of history.
 
 Everyone's for themselves in one shared room, and the most peanuts wins. **Each day is in the living room or the office,**
 picked at random. The host picks **3 days** (the default) or **5
-days** in the lobby (`options` in the manifest).
+days** in the lobby, and how good the bots are (see "Bots"). Both are `options` in the manifest.
 
 | Phase | How long | What happens |
 |---|---|---|
@@ -214,22 +214,62 @@ Everyone sees everything (`Match.view()`). The only secret is the next sign, whi
 
 ## Bots
 
-Each bot (`bot.ts`) plays by the same rules as people, pressing the same buttons. It thinks every 0.1 to 0.2 s:
+Each bot (`bot.ts`) plays by the same rules as people, pressing the same buttons.
 
-- **Signs:** it reads the sign, fetches the prop (from the bin too), goes to the place and strikes the pose. If every prop is taken, it goes
-  and shoves someone who has one.
-- **Getting it wrong:** nearly 1 time in 5 it misreads the sign, with the wrong pose or the wrong prop, and proudly does that for a
+**Bot skill** is the host's pick in the lobby (`botSkill` in the manifest's `options`), for everyone and not just on beta. It's for all the bots in the
+game, and it's Normal unless the host changes it. It only changes how well they play:
+
+| | Who it's for | Someone new wins against three | Against one |
+|---|---|---|---|
+| **Easy** | Young kids and first-timers | About 80% of games | About 93% |
+| **Normal** | Most people, new to the game or not | About 50% | About 65% |
+| **Hard** | People who know the game. Just as the bots were before there was a choice. | About 1% | About 3% |
+
+"Someone new" is a made-up player in the tests, over 3-day games. See "How they're balanced" below.
+
+They think every 0.1 to 0.2 s:
+
+- **Signs:** it reads the sign, fetches the prop (from the bin too), goes to the place and strikes the pose. If every prop is taken, a Hard bot
+  goes and shoves someone who has one. Normal bots do that on 7 signs in 10, and Easy ones seldom. Otherwise it wanders about until one's put down.
+- **Getting it wrong:** now and then it misreads the sign, with the wrong pose or the wrong prop, and proudly does that for a
   few seconds before it notices.
 - **Signs for two:** it goes to the nearest person without a partner, favoring anyone already in the pose. After 3 to 6 s with no luck it
   goes to the stand-in.
-- **Peanuts:** it breaks off posing once 2 to 4 have landed nearby, and dives for anyone's when there's no sign to do.
-- **Shoving:** now and then it shoves someone in front of it who's doing well, and nearly always whoever has the keys. It mostly
-  behaves while the gorilla's looking, but not always: about half of games with three bots, one gets caught.
-- **Trouble:** it eats at the trough for 4 to 12 s before it can't stand any more, and goes for the keys 7 times in 10.
+- **Peanuts:** it breaks off posing once 2 to 4 it fancies have landed nearby, and dives for them when there's no sign to do. It always fancies its
+  own. On Hard it fancies everyone else's as well, on Normal not quite half of them, and on Easy a quarter. It still picks up any it walks over. Easy and Normal bots also
+  take a moment to see that some have landed.
+- **Shoving:** now and then it shoves someone in front of it who's doing well, and nearly always whoever has the keys, at every level. In a 3-day game with
+  three bots, each presses Shove about 10 times on Hard, 5 on Normal and 1 or 2 on Easy. It mostly behaves while the gorilla's looking, but not always: one
+  gets caught in about half of Hard games, a quarter of Normal ones and hardly any Easy ones.
+- **Trouble:** it eats at the trough for a while before it can't stand any more, and goes for the keys 6 or 7 times in 10.
 
-**They're meant to be beaten.** Bots take 1 to 2.4 s to read a sign, and each walks at its own pace, 80% to 95% of a
-person's. The tests have a made-up player who reads a little faster, seldom gets it wrong and walks at nearly full speed, and they win about 55% of
-3-day games against three bots, with about 73 peanuts to the bots' 59 each. The numbers are in `BOT` at the top of `bot.ts`.
+The numbers are in `BOT_SKILLS` at the top of `bot.ts`. A range is rolled once for each bot where it says so, so no two in a game are quite alike,
+and otherwise each time:
+
+| Setting | Easy | Normal | Hard |
+|---|---|---|---|
+| `reads`: seconds to read a new sign, or notice feeding time or the keys | 1.8 to 3.5 | 1.6 to 3.2 | 1 to 2.4 |
+| `press`: seconds before pressing Grab or striking a pose | 0.3 to 0.8 | 0.25 to 0.7 | 0.12 to 0.45 |
+| `pace`: share of a person's walking speed (each bot) | 71% to 86% | 74% to 89% | 80% to 95% |
+| `wrong`: signs it misreads | 30% | 25% | 18% |
+| `wrongLasts`: seconds before it notices | 3.5 to 6 | 3.2 to 5.7 | 3 to 5.5 |
+| `greed`: peanuts nearby before it stops posing (each bot) | 2 to 4 | 2 to 4 | 2 to 4 |
+| `spots`: seconds after peanuts land before it goes for them (each bot) | 0.3 to 1 | 0.25 to 0.9 | 0 |
+| `pinches`: how many of other people's peanuts it goes for | 25% | 45% | All |
+| `mean`: how often it shoves someone in front who's doing well, each time it thinks (each bot) | 0.05% to 0.2% | 0.3% to 1.2% | 0.8% to 3% |
+| `snatches`: signs on which it'll shove someone for a prop | 15% | 70% | All |
+| `reckless`: how often it forgets the gorilla's looking | 30% | 40% | 45% |
+| `fanciesKeys`: how often it goes for the keys, or whoever has them | 60% | 60% | 70% |
+| `patience`: seconds it looks for a partner | 3 to 6 | 3 to 6 | 3 to 6 |
+| `eats`: seconds it eats for | 4 to 10 | 4 to 10 | 4 to 12 |
+
+**How they're balanced.** The tests have two made-up players, who play the way a bot does but better:
+
+- **Someone new to the game** takes 2 to 3.5 s to read a sign and 0.3 to 0.8 s before each press, walks at 85% to 100% speed and gets 1 sign in 10 wrong.
+  They only think of shoving someone for a prop on about 1 sign in 3. The table of levels has how often they win. Easy and Normal are close together
+  because small changes make a big difference to who wins.
+- **Someone who knows it** reads a little faster than a Hard bot, seldom gets it wrong and walks at nearly full speed. They win about 55% of games against three Hard bots,
+  with about 73 peanuts to the bots' 58 each, and nearly every game against three Normal ones, with about 111 to 44.
 
 ## Controls
 
@@ -359,8 +399,8 @@ words in `PROP_NAMES` (`client.ts`). **A new place** needs its spot in `places` 
   to come and which shoves he might have seen. `test/gorilla.test.ts` covers what he sees and misses, time-out, and props going to the
   bin and back. `test/trouble.test.ts` covers the day's plan, changing signs, feeding time and the keys.
 - **Finding the way** round furniture is `wayRound` in `paths.ts`, for the bots and the gorilla.
-- **Bots:** `server.ts` runs a `Bot` for each player with `isBot`, just before each tick. `test/bot.test.ts` plays whole games with them, and
-  checks that they're beatable.
+- **Bots:** `server.ts` runs a `Bot` for each player with `isBot`, just before each tick. It gives them all the level from `botSkillOf`. `test/bot.test.ts` plays whole games with them at every
+  level, and checks how often the two made-up players beat them. Each peanut on the server has `to`, whoever it was thrown to, for the bots. It isn't sent to browsers.
 - **Whether a sign is right** is `partsOf` in `signs.ts`, which lists each part of it and whether it's done. The browser uses the
   same code for the green pictures and hints, but only the server's `doing` earns anything.
 - **Ticks:** one every 50 ms (`TICK_MS`), kept on the clock by `Pace` from the game SDK, checked every 10 ms. Each tick is
@@ -389,11 +429,14 @@ words in `PROP_NAMES` (`client.ts`). **A new place** needs its spot in `places` 
 
 ## Known issues
 
-- **Not play-tested yet** by people: the walking speed, how many peanuts there are, the reach and wait of a shove, the size
-  of the rooms, how near partners have to be, how often trouble comes and how good the bots are are first guesses. Nobody has listened to the sounds or the
+- **Hardly play-tested yet** by people. The walking speed, how many peanuts there are, the reach and wait of a shove, the size
+  of the rooms, how near partners have to be and how often trouble comes are first guesses. The bots were too good when
+  they were tried on beta (#482), and nobody has played the easier ones yet. Nobody has listened to the sounds or the
   music yet.
 - **Crowding:** eight people going for the couch, the TV or the trough hide each other a bit.
 - **The same room can come up every day,** about 1 game in 4 with 3 days, since each is picked at random.
+- **The gorilla can pin someone behind his bin,** between it and the glass, while he's standing at it. They can't get out until he moves on, which can take
+  up to about 7 seconds.
 - **Bots nearly always get the keys to the door** within the 20 seconds, so the gorilla seldom has to come back for them.
 - **News over the back wall** can cover the head of someone standing on the couch for a few seconds.
 - **Shoves are judged by where people are on the server,** not where the shover's screen showed them, so on a slow connection a

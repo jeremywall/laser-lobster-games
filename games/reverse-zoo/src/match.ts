@@ -72,7 +72,8 @@ export interface Person {
 }
 
 export interface Prop extends Spot { id: number; kind: PropKind; by: string | null; binned: boolean }
-export interface Peanut extends Spot { id: number; fromX: number; fromZ: number; thrownAt: number; landsAt: number; goneAt: number }
+/** `to` is whoever it was thrown to, or knocked out of. Anyone can have it. */
+export interface Peanut extends Spot { id: number; to: string; fromX: number; fromZ: number; thrownAt: number; landsAt: number; goneAt: number }
 
 /** The gorilla's keys, once he's dropped them. */
 export interface Keys extends Spot { by: string | null; landsAt: number; backAt: number }
@@ -673,7 +674,7 @@ export class Match {
     const spill = Math.min(SHOVE_SPILLS, rival.today);
     rival.score -= spill;
     rival.today -= spill;
-    for (let i = 0; i < spill; i++) this.throwPeanut(this.near(rival, SPILL_FAR), rival, SPILL_SECONDS);
+    for (let i = 0; i < spill; i++) this.throwPeanut(rival, SPILL_FAR, rival, SPILL_SECONDS);
   }
 
   /** A random spot this far from someone. */
@@ -744,15 +745,15 @@ export class Match {
   /** An animal throws a peanut near someone. */
   private feed(p: Person): void {
     const from = { x: p.x * 0.6 + this.between([-2, 2]), z: CROWD_Z };
-    this.throwPeanut(this.near(p, THROW_FAR), from, THROW_SECONDS);
+    this.throwPeanut(p, THROW_FAR, from, THROW_SECONDS);
   }
 
-  private throwPeanut(to: Spot, from: Spot, inAir: number): void {
-    const at = { ...to };
+  private throwPeanut(to: Person, far: readonly [number, number], from: Spot, inAir: number): void {
+    const at = { ...this.near(to, far) };
     pushOut(at, this.room, PROP_RADIUS);
     const landsAt = this.now + inAir;
     this.peanuts.push({
-      id: ++this.lastId, x: at.x, z: at.z, fromX: from.x, fromZ: from.z, thrownAt: this.now, landsAt, goneAt: landsAt + PEANUT_LASTS,
+      id: ++this.lastId, to: to.id, x: at.x, z: at.z, fromX: from.x, fromZ: from.z, thrownAt: this.now, landsAt, goneAt: landsAt + PEANUT_LASTS,
     });
   }
 

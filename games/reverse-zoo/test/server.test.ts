@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { GameContext } from '@lobster/game-sdk';
+import { Bot, BOT_SKILLS } from '../src/bot.ts';
 import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 import { signById } from '../src/signs.ts';
@@ -72,4 +73,32 @@ test('bots play by themselves, and the test option brings on the trouble', (t) =
   g.onPlayerLeave!('b');
   check();
   assert.deepEqual((g.view('a') as State).winners, ['a']);
+});
+
+test('the host picks how good the bots are, on every site, and it’s Normal unless they do', () => {
+  const pick = game.manifest.options!.find((o) => o.key === 'botSkill')!;
+  assert.equal(pick.label, 'Bot skill');
+  assert.deepEqual(pick.choices, [{ value: 'normal', label: 'Normal' }, { value: 'easy', label: 'Easy' }, { value: 'hard', label: 'Hard' }]);
+  assert.ok(!game.manifest.testOptions!.some((o) => o.key === 'botSkill'));
+});
+
+test('every bot gets the skill the host picked', (t) => {
+  const used = (options: Record<string, string>) => {
+    let now = 0;
+    const clock = t.mock.method(performance, 'now', () => now);
+    const skills = new Set<unknown>();
+    const think = t.mock.method(Bot.prototype, 'think', function (this: Bot) { skills.add(this.skill); });
+    let check = () => {};
+    game.create({
+      players: ['a', 'b', 'c'].map((id) => ({ id, name: id, color: '#f00', isBot: id !== 'a' })),
+      hostId: 'a', testOptions: {}, options,
+      sync() {}, after: () => () => {}, every: (_ms, fn) => { check = fn; return () => {}; }, finish() {},
+    });
+    for (; now < 200; now += 10) check();
+    think.mock.restore();
+    clock.mock.restore();
+    return [...skills];
+  };
+  for (const botSkill of ['easy', 'normal', 'hard'] as const) assert.deepEqual(used({ days: '3', botSkill }), [BOT_SKILLS[botSkill]]);
+  assert.deepEqual(used({ days: '3' }), [BOT_SKILLS.normal]);
 });
