@@ -22,6 +22,7 @@ import type { Body, Drive } from './physics.ts';
 import { LOOKS } from './scenery.ts';
 import { Self } from './self.ts';
 import { createLabel, disposeAll } from './shapes.ts';
+import { driving } from './shared.ts';
 import type { Action, MowerView, State } from './shared.ts';
 import { createSounds } from './sounds.ts';
 import { createStorm } from './storm.ts';
@@ -467,8 +468,6 @@ export const game: ClientGame<State, Action> = {
       return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: mixAngle(a.yaw, b.yaw, t), speed: a.speed + (b.speed - a.speed) * t };
     }
 
-    const driving = (s: State, m: MowerView | undefined) => s.phase === 'play' && !!m && m.finished < 0 && m.hold === 0 && m.dunk === 0;
-
     // --- Keeping it smooth ---
 
     let slowness = 0;
@@ -628,6 +627,9 @@ export const game: ClientGame<State, Action> = {
     let lastFrame = performance.now();
     let camAge = -1;
     let camCourse = course;
+    let wasStorming = false;
+    /** Whether our own mower was waiting in line, last frame. */
+    let queued = false;
     /** Seconds into the age for whatever moves by itself, at the moment our own mower is drawn at. */
     let wild = 0;
     let frame = requestAnimationFrame(function draw(now) {
@@ -646,7 +648,7 @@ export const game: ClientGame<State, Action> = {
       const drive = controls.drive;
       if (driving(state, mine)) sendDrive(drive, now);
       else if (state.phase === 'storm' || state.phase === 'done') sendDrive({ steer: 0, gas: 0, drift: false }, now);
-      // Holding go through the countdown, the pond or the wait to come out counts from the first moment.
+      // Holding go through a countdown, the pond or the wait to set off counts from the first moment.
       else if (mine) sendDrive(drive, now);
 
       // The storm: it sweeps up the track to us, and then it's all over the screen while the next age is built.
@@ -667,7 +669,7 @@ export const game: ClientGame<State, Action> = {
       const poses = new Map<string, Pose>();
       const others: Body[] = [];
       for (const m of state.mowers) {
-        if (m.id === me || m.hold > 0) continue;
+        if (m.id === me) continue;
         const pose = poseAt(m.id, when);
         if (!pose) continue;
         poses.set(m.id, pose);
@@ -680,7 +682,11 @@ export const game: ClientGame<State, Action> = {
       if (mine) {
         let at: Pose | null;
         if (driving(state, mine) && world) {
-          if (!self) self = new Self(mine, course.track);
+          if (!self) {
+            self = new Self(mine, course.track);
+            // Rolling up to the line we were drawn a bit in the past, and now we're not.
+            if (queued && shown) slack = { x: shown.x - self.body.x, z: shown.z - self.body.z, yaw: angleTo(self.body.yaw, shown.yaw) };
+          }
           const from = { ...self.body };
           // Small steps, however slow the frames are, so we drive like the server does.
           let hit = -1;
@@ -705,13 +711,14 @@ export const game: ClientGame<State, Action> = {
           if (world.ground.age === lawnAge) fresh = cutOwn(from, at, now);
         } else {
           self = null;
-          // Finished, it rolls on by itself, so it glides like everyone else's.
-          at = mine.finished >= 0 ? poseAt(me, when) ?? mine : mine;
+          // Finished, or waiting in line after a storm, it rolls by itself, so it glides like everyone else's.
+          at = mine.finished >= 0 || mine.hold > 0 ? poseAt(me, when) ?? mine : mine;
         }
+        queued = mine.hold > 0;
         // Carry on from where we were drawn, closing the gap over a moment.
         const pull = Math.exp(-dt * 7);
         slack = { x: slack.x * pull, z: slack.z * pull, yaw: slack.yaw * pull };
-        shown = { x: at.x + slack.x, z: at.z + slack.z, yaw: at.yaw + slack.yaw, speed: driving(state, mine) || mine.finished >= 0 ? at.speed : 0 };
+        shown = { x: at.x + slack.x, z: at.z + slack.z, yaw: at.yaw + slack.yaw, speed: driving(state, mine) || mine.finished >= 0 || queued ? at.speed : 0 };
         if (storming > 0.25 && !stillness) {
           // Picked up and spun round.
           shown.yaw += (storming - 0.25) ** 2 * 14;
@@ -743,7 +750,10 @@ export const game: ClientGame<State, Action> = {
         storm.show(storming >= 0 && storming < SWEEP_SECONDS + 0.4 ? track.center(s + 80 * Math.max(0, 1 - storming / SWEEP_SECONDS)) : null, time);
 
         // The camera follows from behind.
-        const jumped = !camPos || camAge !== world.ground.age || camCourse !== course || camPos.distanceTo(tmp.set(shown.x, 5.6, shown.z)) > 45;
+        // The next age starts with the camera already behind you, wherever the storm caught you.
+        const landed = wasStorming && storming < 0;
+        wasStorming = storming >= 0;
+        const jumped = !camPos || landed || camAge !== world.ground.age || camCourse !== course || camPos.distanceTo(tmp.set(shown.x, 5.6, shown.z)) > 45;
         camAge = world.ground.age;
         camCourse = course;
         const picking = state.phase === 'pick';
@@ -900,8 +910,9 @@ export const game: ClientGame<State, Action> = {
     function showNews(state: State) {
       const next = AGES[Math.min(LAST_AGE, state.age + 1)]!;
       newsTitle.textContent = `${next.icon} ${next.name}!`;
-      newsList.replaceChildren(...changeLines(course, state.age, state.spots, youOr).map(({ icon, who, text }) => {
+      newsList.replaceChildren(...changeLines(course, state.age, state.spots, youOr).map(({ icon, who, text, trouble }) => {
         const line = document.createElement('li');
+        line.classList.toggle('is-trouble', trouble);
         const words = document.createElement('span');
         const lead = document.createElement('b');
         lead.textContent = who;
@@ -945,7 +956,7 @@ export const game: ClientGame<State, Action> = {
       const title = document.createElement('h2');
       title.textContent = '📖 What you did to history';
       const pages = document.createElement('div');
-      for (const { icon, title: age, lines } of historyBook(course, state.spots, youOr)) {
+      for (const { icon, title: age, lines } of historyBook(course, state.spots, youOr, state.age)) {
         const chapter = document.createElement('section');
         const list = document.createElement('ul');
         list.append(...lines.map((l) => {

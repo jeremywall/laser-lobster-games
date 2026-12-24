@@ -5,8 +5,9 @@ import { noHistory } from '../src/history.ts';
 import { HURTS } from '../src/physics.ts';
 import type { Drive } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
+import { driving } from '../src/shared.ts';
 import type { MowerView } from '../src/shared.ts';
-import { BOX_BOOST } from '../src/tuning.ts';
+import { BOX_BOOST, SET_SECONDS } from '../src/tuning.ts';
 import { course, DT, put, racing, pond } from './help.ts';
 
 const { track, spots } = course;
@@ -143,6 +144,53 @@ test('being hit, which only the server knows about, is soon the same on both sid
     assert.ok(Math.hypot(self.body.x - m.x, self.body.z - m.z) < 5, `${Math.hypot(self.body.x - m.x, self.body.z - m.z)} apart`);
     assert.ok(Math.abs(self.body.speed - m.speed) < 3);
   }
+});
+
+test('the browser and the server agree about when you can move, after a storm', () => {
+  // Everyone holds go and steers from the moment the storm clears, and in another match nobody touches anything.
+  const everyone = ['a', 'b', 'c', 'd', 'e'];
+  const [busy, idle] = [0, 1].map(() => {
+    const match = racing(everyone);
+    everyone.forEach((id, i) => put(match, id, track.length - 1 - i * 50, 0, 30));
+    match.steer('a', 0, 1, false, 1);
+    while (match.phase !== 'set') match.tick();
+    match.putBoxes([]);
+    match.steer('a', 0, 0, false, 1);
+    return match;
+  }) as [ReturnType<typeof racing>, ReturnType<typeof racing>];
+  const go: Drive = { steer: 0.1, gas: 1, drift: false };
+  for (const id of everyone) busy.steer(id, go.steer, go.gas, go.drift, 2);
+  const selves = new Map<string, Self>();
+  const since = new Map<string, number>();
+  const began: string[] = [];
+  let waited = 0;
+  // Until the last has been off for a while.
+  for (let tick = 0; tick < 6.5 / DT; tick++) {
+    const [now, still] = [busy.view('a'), idle.view('a')];
+    if (now.phase === 'set') waited++;
+    for (const [i, m] of now.mowers.entries()) {
+      if (!driving(now, m)) {
+        assert.ok(!selves.has(m.id));
+        assert.deepEqual([m.x, m.z, m.yaw, m.speed], [still.mowers[i]!.x, still.mowers[i]!.z, still.mowers[i]!.yaw, still.mowers[i]!.speed], 'what they held did something early');
+        continue;
+      }
+      if (!selves.has(m.id)) {
+        selves.set(m.id, new Self(m, track));
+        began.push(m.id);
+        since.set(m.id, tick);
+      }
+      // After that, how the state's numbers are rounded adds up.
+      if (tick - since.get(m.id)! > 1.5 / DT) continue;
+      const { body } = selves.get(m.id)!;
+      assert.ok(Math.hypot(body.x - m.x, body.z - m.z) < 0.5, `${m.id} is ${Math.hypot(body.x - m.x, body.z - m.z)} apart`);
+    }
+    // The browser drives everyone it thinks can drive, and the server ticks.
+    for (const self of selves.values()) self.step(go, busy.ground, DT, tick * 50);
+    busy.tick();
+    idle.tick();
+  }
+  assert.equal(waited, SET_SECONDS / DT);
+  assert.deepEqual(began, everyone);
 });
 
 test('being put somewhere else is taken as it is', () => {

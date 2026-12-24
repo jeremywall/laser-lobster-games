@@ -3,7 +3,7 @@ import { createCreatures } from './creatures.ts';
 import { Crowd } from './crowd.ts';
 import type { Grass } from './grass.ts';
 import type { Course, HistorySpot, Pond } from './courses.ts';
-import { groundFor, inPond, KINDS } from './history.ts';
+import { groundFor, inPond } from './history.ts';
 import type { Ground, History, Slab } from './history.ts';
 import { itemFor } from './items.ts';
 import type { Kit } from './kit.ts';
@@ -11,6 +11,7 @@ import { lawnMask } from './lawn.ts';
 import { createScenery, createSky, LOOKS, spread } from './scenery.ts';
 import { createLabel, dice, disposeAll, paint, picture, Sculpture } from './shapes.ts';
 import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
+import { signFor } from './words.ts';
 
 /** One age of the track, for one history: the lawn, what lines it, the ponds, and whatever everyone's mowing did. */
 
@@ -367,8 +368,9 @@ export function createWorld(course: Course, age: number, history: History, grass
     const model = young(spot, i);
     model.position.set(at.x, 0, at.z);
     model.rotation.y = at.yaw;
-    const kind = KINDS[spot.kind];
-    const icon = createLabel(`${kind.icon}→${kind.left.icon}`, '#1c2b1a', '#ffffffe8');
+    const sign = signFor(spot.kind);
+    // A warning is red, with a white edge.
+    const icon = sign.trouble ? createLabel(sign.text, '#ffffff', '#c8201c', '#ffffff') : createLabel(sign.text, '#1c2b1a', '#ffffffe8');
     icon.position.set(at.x, 5.4, at.z);
     root.add(model, icon);
     return [{ i, model, icon }];

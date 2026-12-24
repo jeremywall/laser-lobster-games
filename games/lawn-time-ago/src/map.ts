@@ -95,7 +95,6 @@ export function createMap(canvas: HTMLCanvasElement, colorOf: (id: string) => st
       }
       // You last, so you're on top.
       for (const m of [...mowers].sort((a, b) => Number(a.id === me) - Number(b.id === me))) {
-        if (m.hold > 0 && m.id !== me) continue;
         g.fillStyle = colorOf(m.id);
         g.strokeStyle = m.id === me ? '#ffffff' : '#1c2b1a';
         g.lineWidth = m.id === me ? 5 : 3;

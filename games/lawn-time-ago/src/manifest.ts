@@ -19,7 +19,7 @@ export const manifest: GameManifest = {
   // New: only on the beta site until it's been played.
   testOnly: true,
   options: [
-    { key: 'races', label: 'Races', choices: [{ value: '1', label: '1 race (about 7 minutes)' }, { value: '3', label: '3 races, points added up (about 22 minutes)' }] },
+    { key: 'races', label: 'Races', choices: [{ value: '1', label: '1 race (about 8 minutes)' }, { value: '3', label: '3 races, points added up (about 23 minutes)' }] },
     // Read by botSkillOf in bot.ts. Normal is first because the first choice is the default.
     {
       key: 'botSkill', label: 'Bot skill', choices: [
