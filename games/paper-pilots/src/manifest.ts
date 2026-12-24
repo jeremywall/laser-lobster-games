@@ -21,6 +21,8 @@ export const manifest: GameManifest = {
   testOnly: true,
   options: [
     { key: 'races', label: 'Races', choices: [{ value: '3', label: '3 races (about 7 minutes)' }, { value: '5', label: '5 races (about 11 minutes)' }] },
+    // Read by botSkillOf in bot.ts. Normal is first because the first choice is the default.
+    { key: 'botSkill', label: 'Bot skill', choices: [{ value: 'normal', label: 'Normal' }, { value: 'easy', label: 'Easy' }, { value: 'hard', label: 'Hard' }] },
   ],
   testOptions: [
     { key: 'first', label: 'First area', choices: [{ value: 'random', label: 'A random one' }, ...AREAS.map((value) => ({ value, label: AREA_LOOKS[value].name }))] },

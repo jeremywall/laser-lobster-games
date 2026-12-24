@@ -7,6 +7,7 @@ import { game } from '../src/server.ts';
 import type { State } from '../src/shared.ts';
 import { SURPRISES } from '../src/surprise.ts';
 import { PICK_SECONDS, READY_SECONDS } from '../src/tuning.ts';
+import { dice } from './help.ts';
 
 function start(options: Record<string, string> = { races: '3' }, players: GameContext['players'] = [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f' }], testOptions: Record<string, string> = {}) {
   let check = () => {};
@@ -73,6 +74,29 @@ test('the host picks three races or five, and it is only on beta', () => {
   assert.deepEqual(game.manifest.options![0]!.choices.map((c) => c.value), ['3', '5']);
   assert.equal(game.manifest.testOnly, true);
   assert.deepEqual([game.manifest.minPlayers, game.manifest.maxPlayers], [1, 8]);
+});
+
+test('the host picks how good the bots are, on every site, and it is Normal unless they do', () => {
+  const pick = game.manifest.options!.find((o) => o.key === 'botSkill')!;
+  assert.equal(pick.label, 'Bot skill');
+  assert.deepEqual(pick.choices, [{ value: 'normal', label: 'Normal' }, { value: 'easy', label: 'Easy' }, { value: 'hard', label: 'Hard' }]);
+  assert.ok(!game.manifest.testOptions!.some((o) => o.key === 'botSkill'));
+});
+
+test('the bot skill the host picks is how the bots fly', (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const how = (botSkill: string) => {
+    now = 0;
+    const random = t.mock.method(Math, 'random', dice(7));
+    const { check, view } = start({ races: '3', botSkill }, [{ id: 'b', name: 'B', color: '#00f', isBot: true }]);
+    for (; now < (PICK_SECONDS + READY_SECONDS + 20) * 1000; now += 10) check();
+    random.mock.restore();
+    return JSON.stringify(view().planes);
+  };
+  const [easy, normal, hard] = ['easy', 'normal', 'hard'].map(how);
+  assert.equal(new Set([easy, normal, hard]).size, 3);
+  assert.equal(how('nonsense'), normal);
 });
 
 test('the beta test options pick the first and last areas, and a surprise', () => {
