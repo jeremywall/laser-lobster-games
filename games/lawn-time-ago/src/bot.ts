@@ -46,9 +46,9 @@ export interface Level {
 }
 /** What the host's pick changes: only how well they play. Their mowers, boosts and items are the same as everybody's at every one of them. */
 export const BOT_SKILLS: Record<BotSkill, Level> = {
-  // As the bots were before there was a choice.
-  easy: { skill: [0, 1], pace: [0.71, 0.95], curve: 2.3, waits: [2, 9], bag: 0.5, rests: [22, 48], saves: false },
-  normal: { skill: [0.28, 1.15], pace: [0.71, 1.02], curve: 1.1, waits: [1, 5], bag: 0.4, rests: [22, 48], saves: true },
+  // For first-timers and young kids.
+  easy: { skill: [0, 1], pace: [0.73, 0.97], curve: 1.6, waits: [2, 9], bag: 0.5, rests: [22, 48], saves: false },
+  normal: { skill: [0.28, 1.08], pace: [0.73, 1], curve: 0.9, waits: [1, 5], bag: 0.4, rests: [22, 48], saves: true },
   // For people who know the tracks.
   hard: { skill: [0.65, 1.2], pace: [0.78, 1.02], curve: 0.5, waits: [0, 1.5], bag: 0.3, rests: [14, 32], saves: true },
 };

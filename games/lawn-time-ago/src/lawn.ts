@@ -38,7 +38,8 @@ export function cellAt(x: number, z: number): number {
 }
 
 /** Every square whose middle is within `reach` of the line from a to b. */
-export function* cellsNear(ax: number, az: number, bx: number, bz: number, reach: number): Generator<number> {
+export function cellsNear(ax: number, az: number, bx: number, bz: number, reach: number): number[] {
+  const cells: number[] = [];
   const dx = bx - ax;
   const dz = bz - az;
   const square = dx * dx + dz * dz;
@@ -51,9 +52,10 @@ export function* cellsNear(ax: number, az: number, bx: number, bz: number, reach
       const x = GRID_X + (col + 0.5) * CELL;
       const z = GRID_Z + (row + 0.5) * CELL;
       const t = square === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / square));
-      if (Math.hypot(x - ax - dx * t, z - az - dz * t) <= reach) yield row * COLS + col;
+      if ((x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2 <= reach * reach) cells.push(row * COLS + col);
     }
   }
+  return cells;
 }
 
 interface Plain { loop: number[]; cut: number[] }

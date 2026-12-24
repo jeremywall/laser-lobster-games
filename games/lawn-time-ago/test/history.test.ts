@@ -12,7 +12,7 @@ import { touching } from '../src/wild.ts';
 import { auto, DT, put, racing, run } from './help.ts';
 
 for (const course of COURSES) {
-  const { name, track, spots, spotAt, pond } = course;
+  const { name, track, spots, spotAt, ponds } = course;
   const race = (ids: string[], age = 0, history: (string | null)[] = []) => racing(ids, age, history, [course.number]);
   const where = (i: number, back = 0) => (spots[i]!.kind === 'sapling' ? track.cutPoint(track.cut.from + spots[i]!.s - back, spots[i]!.side) : track.pointAt(spots[i]!.s - back, spots[i]!.side));
 
@@ -133,25 +133,51 @@ for (const course of COURSES) {
   }
 
   /**
-   * Drives one lap of every different track an age can have: 4,096 of them in the last one. Tracks are
-   * the same until the first spot that differs, so it only drives each stretch once for each history
-   * that matters by then: a bit before each spot, it carries on both with it mowed and with it left.
+   * Drives one lap of every different track an age can have: 4,096 of them in the last one, with
+   * none left out. Tracks are the same until the first spot that differs, so it only drives each
+   * stretch once for each history that matters by then: a bit before each spot, it carries on both
+   * with it mowed and with it left. And once two of them are past what differed, and get to the next
+   * spot at the same place, speed and heading, the rest of the lap is the same for both, so it's
+   * driven once and counts for both.
    * Whatever's alive hits the mower as it would in a match. Returns how many laps there were, and the longest.
    */
   function everyTrack(age: number, seconds: number, drive: (b: Body, s: number, ground: Ground, cut: boolean) => Drive, cuts: boolean[]) {
-    const old = spots.flatMap((spot, i) => (spot.age < age ? [{ i, from: (spot.kind === 'sapling' ? track.cut.s0 - 60 : spot.s) - 60 }] : [])).sort((a, b) => a.from - b.from);
-    let laps = 0;
-    let longest = 0;
-    const go = (b: Body, s: number, progress: number, clock: number, safe: number, history: (string | null)[], next: number, cut: boolean) => {
+    const { s0, s1 } = track.cut;
+    const old = spots
+      .flatMap((spot, i) => {
+        if (spot.age >= age) return [];
+        const [first, last] = spot.kind === 'sapling' ? [s0 - 60, s1] : [spot.s, spot.s];
+        // It's on the way from here to here.
+        return [{ i, from: first - 60, to: last + 30 }];
+      })
+      .sort((a, b) => a.from - b.from);
+    const alive = old.filter(({ i }) => i === course.nest || i === course.weed);
+    /** The rest of the lap from each spot, for each way of getting there: how many laps it makes, and how long the longest takes. */
+    const driven = new Map<string, { laps: number; longest: number }>();
+    const go = (b: Body, s: number, progress: number, clock: number, safe: number, history: (string | null)[], next: number, cut: boolean): { laps: number; longest: number } => {
       const ground = groundFor(course, age, history);
+      const began = clock;
       while (progress < track.length) {
         const spot = old[next];
         if (spot && progress >= spot.from) {
-          const left = history.map((by, i) => (i === spot.i ? null : by));
-          go({ ...b }, s, progress, clock, safe, left, next + 1, false);
-          // Only an open shortcut is worth trying both ways.
-          for (const way of spots[spot.i]!.kind === 'sapling' ? cuts : [cut]) go({ ...b }, s, progress, clock, safe, history, next + 1, way);
-          return;
+          // Everything that makes a difference to the rest of the lap. Where the wanderers and the vines are depends on the time.
+          const near = (n: number, by: number) => Math.round(n / by);
+          const key = [
+            next, near(progress, 0.5), near(track.locate(b.x, b.z, s).side, 0.1), near(b.yaw, 0.02), near(b.speed, 0.25), near(Math.hypot(b.kx, b.kz), 0.1), near(b.boost, 0.05), near(b.hurt, 0.05), b.how, near(Math.max(0, safe), 0.05),
+            alive.some(({ to }) => to > progress) ? near(clock, 0.1) : '',
+            ...old.slice(0, next).map((o) => (o.to > progress ? `${history[o.i] ? 'x' : 'o'}${cut}` : '')),
+          ].join(' ');
+          let rest = driven.get(key);
+          if (!rest) {
+            const left = history.map((by, i) => (i === spot.i ? null : by));
+            const ways = [go({ ...b }, s, progress, clock, safe, left, next + 1, false)];
+            // Only an open shortcut is worth trying both ways.
+            for (const way of spots[spot.i]!.kind === 'sapling' ? cuts : [cut]) ways.push(go({ ...b }, s, progress, clock, safe, history, next + 1, way));
+            rest = { laps: ways.reduce((sum, w) => sum + w.laps, 0), longest: Math.max(...ways.map((w) => w.longest)) };
+            driven.set(key, rest);
+          }
+          assert.ok(clock + rest.longest < seconds, `${clock + rest.longest} s with ${ground.key}`);
+          return { laps: rest.laps, longest: clock - began + rest.longest };
         }
         const to = stepMower(b, drive(b, s, ground, cut), ground, DT, s);
         progress += track.gap(s, to);
@@ -165,24 +191,22 @@ for (const course of COURSES) {
         }
         assert.ok(clock < seconds, `stuck at ${s} with ${ground.key}, cut: ${cut}`);
       }
-      laps++;
-      longest = Math.max(longest, clock);
+      return { laps: 1, longest: clock - began };
     };
     // What's still to come counts as mowed until it's near.
-    go(newBody(track.pointAt(0, 0), RELEASE_SPEED), 0, 0, 0, 0, spots.map(() => 'x'), 0, false);
-    return { laps, longest };
+    return go(newBody(track.pointAt(0, 0), RELEASE_SPEED), 0, 0, 0, 0, spots.map(() => 'x'), 0, false);
   }
 
   test(`${name}: every combination of spots leaves a track that can be finished, in every age`, () => {
     for (let age = 1; age <= LAST_AGE; age++) {
-      const { laps } = everyTrack(age, 55, (b, s, ground, cut) => autoDrive(b, s, ground, noHistory(course), { cut }), [false, true]);
+      const { laps } = everyTrack(age, 105, (b, s, ground, cut) => autoDrive(b, s, ground, noHistory(course), { cut }), [false, true]);
       // Half of them have the shortcut open, and those are driven both ways.
       assert.equal(laps, 1.5 * 2 ** spots.filter((p) => p.age < age).length);
     }
   });
 
   test(`${name}: nobody can get stuck: a driver who only ever holds go gets round every version of the last age`, () => {
-    const { laps } = everyTrack(LAST_AGE, 175, () => ({ steer: 0, gas: 1, drift: false }), [false]);
+    const { laps } = everyTrack(LAST_AGE, 295, () => ({ steer: 0, gas: 1, drift: false }), [false]);
     assert.equal(laps, 2 ** spots.length);
   });
 
@@ -190,8 +214,8 @@ for (const course of COURSES) {
     for (const history of [noHistory(course), spots.map(() => 'x')]) {
       for (let age = 1; age <= LAST_AGE; age++) {
         const match = race(['a'], age, history);
-        const took = run(match, 70, () => match.phase !== 'play', () => auto(match, { a: {} }));
-        assert.ok(took < 50, `${took} s in age ${age}`);
+        const took = run(match, 130, () => match.phase !== 'play', () => auto(match, { a: {} }));
+        assert.ok(took < 95, `${took} s in age ${age}`);
       }
     }
   });
@@ -205,11 +229,11 @@ for (const course of COURSES) {
     }
   });
 
-  test(`${name}: spots are spread out, away from the pond and the start`, () => {
+  test(`${name}: spots are spread out, away from the ponds and the start`, () => {
     const at = spots.map((p) => (p.kind === 'sapling' ? track.cut.s0 + p.s : p.s));
     for (const [i, s] of at.entries()) {
       assert.ok(s > 60 && s < track.length - 60);
-      assert.ok(Math.abs(track.gap(s, pond.s)) > 40);
+      for (const pond of ponds) assert.ok(Math.abs(track.gap(s, pond.s)) > 40);
       for (const other of at.slice(i + 1)) assert.ok(Math.abs(track.gap(s, other)) > 40);
     }
   });

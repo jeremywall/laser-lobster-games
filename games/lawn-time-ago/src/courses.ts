@@ -93,8 +93,8 @@ export const COURSES: readonly Course[] = [
   ], [{ s: 150, side: -1 }, { s: 1945, side: 1 }], [40, 285, 600, 900, 1060, 1290, 1480, 1830, 2045, 2340]),
 
   // Shaped like an M standing on a long straight, and driven the other way round: mostly left-hand
-  // bends, with an S-bend and then a pond early on, another pond after the dip in the M, the
-  // shortcut over halfway round, and the weed on the right.
+  // bends. An S-bend early on, a pond after the dip in the M, the shortcut over halfway round, the
+  // weed on the right, and another pond on the way into the last bend.
   lay(1, 'Willow Bend', new Track(
     [
       [-40, 328], [70, 328], [170, 318], [224, 274], [214, 206], [152, 174], [104, 138], [106, 84],
@@ -118,7 +118,7 @@ export const COURSES: readonly Course[] = [
     { ...flowers, age: 2, name: 'the poppies', s: 1480, side: 5 },
     { ...flowers, age: 3, name: 'the marigolds', s: 945, side: -5 },
     { ...hedge, age: 3, name: 'the lilac hedge', s: 2160, side: -7 },
-  ], [{ s: 340, side: 1 }, { s: 1110, side: 1 }], [45, 175, 440, 650, 825, 1275, 1620, 1765, 1960, 2270]),
+  ], [{ s: 1110, side: 1 }, { s: 2080, side: 1 }], [45, 190, 440, 650, 850, 1070, 1275, 1620, 1910, 2240]),
 ];
 
 /**

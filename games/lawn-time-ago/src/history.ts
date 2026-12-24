@@ -111,7 +111,11 @@ export function groundFor(course: Course, age: number, history: History): Ground
 }
 
 /** The spots that can be mowed right now. */
-export const youngSpots = (course: Course, age: number, history: History): number[] => course.spots.flatMap((spot, i) => (spot.age === age && !history[i] ? [i] : []));
+export function youngSpots(course: Course, age: number, history: History): number[] {
+  const young: number[] = [];
+  course.spots.forEach((spot, i) => { if (spot.age === age && !history[i]) young.push(i); });
+  return young;
+}
 
 /** What a spot is in this age, as an icon, or null if there's nothing there. */
 export function iconFor(course: Course, i: number, age: number, history: History): string | null {

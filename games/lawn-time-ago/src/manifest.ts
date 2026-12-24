@@ -8,7 +8,7 @@ export const manifest: GameManifest = {
   tagline: 'Race time-traveling lawn mowers through history. What you mow in one age changes the track in the next!',
   emoji: '🌱',
   about:
-    'Suburban dads race through history on time-traveling mowers: a ride-on, a push mower, a robot or a goat on wheels. Each lap is a later age on the same track, one of two picked at random: dinosaurs, castles, the Wild West, today and the far future. What gets mowed changes what comes next, and everyone shares one history. Mow the sapling and the shortcut stays open, or leave it and a giant tree blocks the way. Leave the flowers and they become a boost strip. Mow through a hedge, or it grows into a wall. Leave the dinosaur nest or the mystery weed, and see what happens. Drift round corners for a boost, spray your clippings at whoever’s behind you, and pick up each age’s item, from a dinosaur egg to a hover boost. Bump your friends into the pond, and cut the most grass for bonus points. When the leader finishes a lap, a time storm sweeps everybody into the next age together. At the end, the history book says who’s to blame.',
+    'Suburban dads race through history on time-traveling mowers: a ride-on, a push mower, a robot or a goat on wheels. Each lap is a later age on the same track, one of two picked at random: dinosaurs, castles, the Wild West, today and the far future. What gets mowed changes what comes next, and everyone shares one history. Mow the sapling and the shortcut stays open, or leave it and a giant tree blocks the way. Leave the flowers and they become a boost strip. Mow through a hedge, or it grows into a wall. Leave the dinosaur nest or the mystery weed, and see what happens. Drift round corners for a boost, spray your clippings at whoever’s behind you, and pick up each age’s item, from a dinosaur egg to a hover boost. Bump your friends into a pond, and cut the most grass for bonus points. When the leader finishes a lap, a time storm sweeps everybody into the next age together. At the end, the history book says who’s to blame.',
   tags: ['Racing', 'Action'],
   colors: ['#a5e05b', '#5a3a9a'],
   added: '2026-12-23',
@@ -19,7 +19,7 @@ export const manifest: GameManifest = {
   // New: only on the beta site until it's been played.
   testOnly: true,
   options: [
-    { key: 'races', label: 'Races', choices: [{ value: '1', label: '1 race (about 4 minutes)' }, { value: '3', label: '3 races, points added up' }] },
+    { key: 'races', label: 'Races', choices: [{ value: '1', label: '1 race (about 7 minutes)' }, { value: '3', label: '3 races, points added up (about 22 minutes)' }] },
     // Read by botSkillOf in bot.ts. Normal is first because the first choice is the default.
     {
       key: 'botSkill', label: 'Bot skill', choices: [

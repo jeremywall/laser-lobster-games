@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { groundFor, noHistory } from '../src/history.ts';
 import { cellAt, CELLS, cellX, cellZ, Lawn, lawnMask, packCuts, unpackCuts } from '../src/lawn.ts';
-import { STORM_SECONDS } from '../src/tuning.ts';
-import { auto, course, put, racing, run } from './help.ts';
+import { PART_SQUARES, STORM_SECONDS } from '../src/tuning.ts';
+import { auto, course, put, racing, run, pond } from './help.ts';
 
-const { track, pond } = course;
+const { track } = course;
 const ground = groundFor(course, 0, noHistory(course));
 
 test('a square counts once, for whoever cut it first', () => {
@@ -54,9 +54,9 @@ test('driving cuts a stripe, and following in it cuts next to nothing', () => {
 
 test('every age starts with a full lawn, and what you cut still counts', () => {
   const match = racing(['a', 'b']);
-  run(match, 60, () => match.phase === 'storm', () => auto(match, { a: {} }));
+  run(match, 120, () => match.phase === 'storm', () => auto(match, { a: {} }));
   const cut = match.mower('a')!.cut;
-  assert.ok(cut > 1000);
+  assert.ok(cut > 2000);
   run(match, STORM_SECONDS + 1, () => match.phase === 'play');
   assert.equal(match.age, 1);
   assert.equal(match.lawn.log.length, 0);
@@ -98,10 +98,30 @@ test('browsers are only sent new squares, and the whole lawn when they ask', () 
   assert.deepEqual(match.view('b').lawn.cuts, []);
 });
 
-test('a whole lawn cut by eight people still fits in one message', () => {
-  const lawn = new Lawn(ground);
-  const mask = lawnMask(ground);
-  for (let cell = 0; cell < CELLS; cell++) if (mask[cell]) lawn.mow(cell % 8, cellX(cell), cellZ(cell), cellX(cell), cellZ(cell), 0.1);
-  const size = JSON.stringify(lawn.since(0)).length;
-  assert.ok(size < 60_000, `${size} bytes`);
+test('every square has a number that fits in three characters', () => {
+  assert.ok(CELLS <= 64 ** 3, `${CELLS} squares`);
+});
+
+test('a whole lawn cut by eight people comes in parts, none of them too big, within a second', () => {
+  const match = racing(Array.from({ length: 8 }, (_, i) => `p${i}`));
+  const mask = lawnMask(match.ground);
+  for (let cell = 0; cell < CELLS; cell++) if (mask[cell]) match.lawn.mow(cell % 8, cellX(cell), cellZ(cell), cellX(cell), cellZ(cell), 0.1);
+  assert.ok(match.lawn.log.length > PART_SQUARES * 3, `${match.lawn.log.length} squares`);
+  match.missed('p0', 0);
+  const back = new Uint8Array(CELLS);
+  let have = 0;
+  let states = 0;
+  while (have < match.lawn.log.length) {
+    const { from, rev, cuts } = match.view('p0').lawn;
+    const size = JSON.stringify(cuts).length;
+    assert.ok(size < 16_000, `${size} bytes`);
+    // Each one carries straight on from the one before, as the browser needs it to.
+    assert.equal(from, have);
+    assert.equal(unpackCuts(cuts, (player, cell) => { back[cell] = player + 1; }), rev - from);
+    have = rev;
+    states++;
+  }
+  assert.ok(states < 20, `${states} states`);
+  assert.deepEqual(back, match.lawn.cutBy);
+  assert.deepEqual(match.view('p0').lawn.cuts, []);
 });

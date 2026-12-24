@@ -420,7 +420,7 @@ export class Match {
 
   /** Whatever a mower has on the go this tick: pick-ups, spraying, and items being used. */
   private work(m: Mower): void {
-    this.course.pickups.forEach((at, i) => {
+    if (!m.held) this.course.pickups.forEach((at, i) => {
       if (this.pickups[i]! > 0 || m.held || Math.hypot(at.x - m.x, at.z - m.z) > PICKUP_REACH) return;
       this.pickups[i] = PICKUP_SECONDS;
       m.held = itemFor(this.age);

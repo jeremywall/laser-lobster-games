@@ -11,6 +11,8 @@ export const DT = TICK_MS / 1000;
 
 /** The first track, which most tests use. The ones about tracks go through them all. */
 export const course = COURSES[0]!;
+/** Its first pond. */
+export const pond = course.ponds[0]!;
 
 /** A match that has just started racing, with everyone sitting still. `picks` is the track of each race. */
 export function racing(ids: string[] = ['a', 'b'], age = 0, history: (string | null)[] = [], picks = [0]): Match {

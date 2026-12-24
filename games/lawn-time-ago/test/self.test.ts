@@ -5,9 +5,9 @@ import { HURTS } from '../src/physics.ts';
 import type { Drive } from '../src/physics.ts';
 import { Self } from '../src/self.ts';
 import type { MowerView } from '../src/shared.ts';
-import { course, DT, put, racing } from './help.ts';
+import { course, DT, put, racing, pond } from './help.ts';
 
-const { track, pond, spots } = course;
+const { track, spots } = course;
 /**
  * Your own browser drives ahead of the server by `late` ticks each way. Runs both and says how
  * far the browser's mower ever is from where the server puts it for the same moment.
