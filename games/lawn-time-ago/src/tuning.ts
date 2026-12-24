@@ -7,12 +7,17 @@ export const PICK_SECONDS = 10;
 /** Countdown before the race. */
 export const READY_SECONDS = 4;
 /** The jump between ages: the storm reaches you for the first part, and the rest shows what changed. */
-export const STORM_SECONDS = 4;
+export const STORM_SECONDS = 8;
 export const SWEEP_SECONDS = 1;
-/** After the jump, everyone comes out of the storm this far apart, in their order. */
+/** Then the countdown at the start line of the next age, before anyone moves. */
+export const SET_SECONDS = 3;
+/** After it, everyone sets off over the line this far apart, in their order. */
 export const RELEASE_GAP = 0.5;
 /** How fast they're already going when they do. */
 export const RELEASE_SPEED = 20;
+/** Until then they wait in pairs: this far to each side of the middle, and this far from one pair to the next. */
+export const QUEUE_SIDE = 3;
+export const QUEUE_ROW = 7;
 /** Left for everyone else once the first person finishes. */
 export const LAST_CHANCE_SECONDS = 35;
 /** If nobody gets round in this long, the storm comes anyway (or in the last age, the race ends). */

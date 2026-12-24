@@ -48,7 +48,7 @@ export interface MowerView {
   hose: number;
   /** The other end of their lasso: who's on it ('' for a fence post), and where that is. */
   rope: [id: string, x: number, z: number] | null;
-  /** Seconds until they come out of the storm. They aren't on the track until then. */
+  /** Seconds from the end of the countdown after a storm until it's their turn to set off. Until then they wait in line, and nothing can touch them. */
   hold: number;
   /** Seconds left in the pond. */
   dunk: number;
@@ -87,7 +87,8 @@ export interface LawnView {
 }
 
 export interface State {
-  phase: 'pick' | 'ready' | 'play' | 'storm' | 'done';
+  /** `set` is the countdown at the start line after each storm. */
+  phase: 'pick' | 'ready' | 'play' | 'storm' | 'set' | 'done';
   /**
    * When this state was due, in milliseconds since the round began. Ticks run TICK_MS apart
    * on the clock (see pace.ts), but after a long stall the server skips ahead, so browsers
@@ -99,9 +100,9 @@ export interface State {
   races: number;
   /** The track this race is on: an index into COURSES. */
   track: number;
-  /** An index into AGES. During the storm it's still the one that's ending. */
+  /** An index into AGES. During the storm it's still the one that's ending, and from `set` on it's the next. */
   age: number;
-  /** Seconds left in `pick`, `ready`, `storm` and `done`; seconds since this age began in `play`. */
+  /** Seconds left in `pick`, `ready`, `storm`, `set` and `done`; seconds since this age began in `play`. */
   clock: number;
   /** Seconds left to finish, once someone has; otherwise -1. */
   lastChance: number;
@@ -123,6 +124,9 @@ export interface State {
   /** Given out with the results. */
   awards: Award[] | null;
 }
+
+/** Whether someone's driving their own mower: racing, and not waiting their turn, in the pond or home already. */
+export const driving = (state: Pick<State, 'phase'>, m: MowerView | undefined): boolean => state.phase === 'play' && !!m && m.finished < 0 && m.hold === 0 && m.dunk === 0;
 
 export type Action =
   | { drive: [steer: number, gas: number, drift: 0 | 1]; n: number }

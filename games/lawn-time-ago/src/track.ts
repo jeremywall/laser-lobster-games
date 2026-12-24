@@ -1,4 +1,4 @@
-import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
+import { CUT_HALF, HALF_WIDTH, QUEUE_ROW, QUEUE_SIDE, RELEASE_SPEED } from './tuning.ts';
 
 /**
  * A racetrack: a closed loop around a center line, and one shortcut that leaves it and joins it
@@ -234,5 +234,20 @@ export class Track {
   /** Where to start the race: pairs behind the line, the first row nearest. */
   gridSpot(slot: number): Spotted {
     return this.pointAt(-6 - Math.floor(slot / 2) * 7, slot % 2 === 0 ? -4 : 4);
+  }
+
+  /**
+   * Where someone waits after a storm, `hold` seconds before they set off: in pairs, the first on the
+   * start line. `slot` is their place in the line, of `count`. The ones further back roll up in time to
+   * cross it at RELEASE_SPEED just as their wait is over, so waiting further back costs nothing.
+   */
+  queueSpot(slot: number, count: number, hold: number): Spotted & { behind: number; speed: number } {
+    const row = Math.floor(slot / 2) * QUEUE_ROW;
+    // From a standstill to that speed, evenly, takes this long.
+    const takes = (2 * row) / RELEASE_SPEED;
+    const rolled = Math.max(0, takes - hold);
+    const speed = hold <= 0 ? RELEASE_SPEED : takes > 0 ? (RELEASE_SPEED * rolled) / takes : 0;
+    const behind = hold <= 0 ? 0 : row - (speed * rolled) / 2;
+    return { ...this.pointAt(-behind, count === 1 ? 0 : slot % 2 === 0 ? -QUEUE_SIDE : QUEUE_SIDE), behind, speed };
   }
 }

@@ -19,8 +19,8 @@ import {
   BABY_SECONDS, BAG_FULL, BAG_LEAST, BOX_BOOST, BOX_SECONDS, BREAK_SECONDS, BUMP_FELT, DECK, DONE_SECONDS, DUNK_SECONDS, EGG_REACH, GOLD, GRASS_POINTS, HALF_WIDTH,
   HATCH_SECONDS, HEDGE_SLOW, HOSE_REACH, HOSE_SECONDS, HOVER_SECONDS, HURT_SECONDS, LANCE_REACH, LANCE_SECONDS, LANCE_SHOVE, LASSO_PULL,
   LASSO_REACH, LASSO_SECONDS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PICK_SECONDS, PICKUP_REACH, PICKUP_SECONDS, PLACE_POINTS, POST_SECONDS, PUDDLE_AHEAD,
-  PUDDLE_EVERY, PUDDLE_RADIUS, PUDDLE_SECONDS, PUFF_EVERY, PUFF_RADIUS, PUFF_SECONDS, READY_SECONDS, RELEASE_GAP, RELEASE_SPEED, SAFE_SECONDS,
-  SPOT_REACH, SPRAY_SECONDS, STORM_SECONDS, STUCK_DISTANCE, STUCK_SECONDS, TICK_MS,
+  PUDDLE_EVERY, PUDDLE_RADIUS, PUDDLE_SECONDS, PUFF_EVERY, PUFF_RADIUS, PUFF_SECONDS, READY_SECONDS, RELEASE_GAP, SAFE_SECONDS,
+  SET_SECONDS, SPOT_REACH, SPRAY_SECONDS, STORM_SECONDS, STUCK_DISTANCE, STUCK_SECONDS, TICK_MS,
 } from './tuning.ts';
 import { partyFor, touching } from './wild.ts';
 
@@ -39,6 +39,8 @@ export interface Mower extends Body {
   progress: number;
   /** Where on the lap they were last tick, so the next tick knows how far they went. */
   s: number;
+  /** Their place in the line after the last storm, from 0, and seconds from Go until it's their turn. */
+  slot: number;
   hold: number;
   dunk: number;
   bumps: number;
@@ -92,7 +94,7 @@ export class Match {
   readonly picks: readonly number[];
   course: Course;
   age = 0;
-  /** Seconds left in `pick`, `ready`, `storm` and `done`; seconds since this age began in `play`. */
+  /** Seconds left in `pick`, `ready`, `storm`, `set` and `done`; seconds since this age began in `play`. */
   clock = PICK_SECONDS;
   /** Seconds of racing in all this race, without the storms. */
   raced = 0;
@@ -120,6 +122,8 @@ export class Match {
   private random: () => number;
   private ticks = 0;
   private count = 0;
+  /** How many were in the line after the last storm. */
+  private line = 0;
   /** How much of the log each player has been sent, for `news`. */
   private sent = new Map<string, number>();
 
@@ -160,7 +164,7 @@ export class Match {
       const number = this.crew.indexOf(id);
       return {
         ...newBody(at), id, number, outfit: before.get(id)?.outfit ?? outfitFor(number), drive: { steer: 0, gas: 0, drift: false }, seen: before.get(id)?.seen ?? 0, progress: track.gap(0, s), s,
-        hold: 0, dunk: 0, bumps: 0, hit: 0, cut: 0, finishedAt: -1, safe: 0, hits: 0, what: '', by: '', got: 0, splashes: 0, spraying: false,
+        slot, hold: 0, dunk: 0, bumps: 0, hit: 0, cut: 0, finishedAt: -1, safe: 0, hits: 0, what: '', by: '', got: 0, splashes: 0, spraying: false,
         boxes: 0, prize: '', from: { x: at.x, z: at.z },
         held: null, gold: false, joust: 0, hose: 0, rope: null, puffed: 0, watered: 0, stuck: { x: at.x, z: at.z, time: 0 },
       };
@@ -208,7 +212,7 @@ export class Match {
 
   /** Everyone, from the front. Those who have finished come first, in the order they did. */
   order(): Mower[] {
-    // Still in the storm means behind everyone who's out of it.
+    // Still waiting in line means behind everyone who's set off.
     const far = (m: Mower) => m.progress - m.hold * this.course.track.length;
     return [...this.mowers].sort((a, b) => {
       if (a.finishedAt >= 0 && b.finishedAt >= 0) return a.finishedAt - b.finishedAt;
@@ -237,7 +241,11 @@ export class Match {
         this.phase = 'play';
         this.clock = 0;
       } else if (this.phase === 'storm') this.nextAge();
-      else if (this.race + 1 < this.races) {
+      else if (this.phase === 'set') {
+        this.phase = 'play';
+        this.clock = 0;
+        for (const m of this.mowers) this.queue(m);
+      } else if (this.race + 1 < this.races) {
         this.race++;
         // Whoever came last starts at the front.
         this.lineUp(this.order().reverse().map((m) => m.id));
@@ -274,6 +282,7 @@ export class Match {
     if (m.hold > 0) {
       m.hold = Math.max(0, m.hold - DT);
       if (m.hold < 1e-9) m.hold = 0;
+      this.queue(m);
       return;
     }
     if (m.dunk > 0) {
@@ -545,19 +554,29 @@ export class Match {
 
   // --- From one age, or race, to the next ---
 
-  /** The storm lets everyone out into the next age, in their order, half a second apart. */
+  /** The storm clears, and everyone's at the start line of the next age, in their order, for the countdown. */
   private nextAge(): void {
     const order = this.order();
     this.age++;
-    this.phase = 'play';
-    this.clock = 0;
+    this.phase = 'set';
+    this.clock = SET_SECONDS;
     this.newGround();
-    order.forEach((m, i) => {
-      const at = this.course.track.pointAt(0, order.length === 1 ? 0 : i % 2 === 0 ? -3 : 3);
-      this.stop(m, RELEASE_SPEED);
-      Object.assign(m, { x: at.x, z: at.z, yaw: at.yaw, s: 0, progress: 0, dunk: 0, safe: 0, hold: i * RELEASE_GAP });
-      m.stuck = { x: m.x, z: m.z, time: 0 };
+    this.line = order.length;
+    order.forEach((m, slot) => {
+      this.stop(m);
+      Object.assign(m, { dunk: 0, safe: 0, slot, hold: slot * RELEASE_GAP });
+      this.queue(m);
     });
+  }
+
+  /** Puts someone where they should be in the line after a storm. Those whose turn it is set off over the start line, at speed. */
+  private queue(m: Mower): void {
+    const { track } = this.course;
+    // Before Go, even the first is sitting still.
+    const { x, z, yaw, behind, speed } = track.queueSpot(m.slot, this.line, this.phase === 'set' ? Infinity : m.hold);
+    Object.assign(m, { x, z, yaw, speed, s: track.wrap(-behind), progress: 0 - behind });
+    m.from = { x, z };
+    m.stuck = { x, z, time: 0 };
   }
 
   private end(): void {
