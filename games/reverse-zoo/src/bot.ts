@@ -60,12 +60,13 @@ export function botSkillOf(options: Readonly<Record<string, string>>): BotSkill 
 export const BOT_SKILLS: Record<BotSkill, Skill> = {
   // For young kids and first-timers.
   easy: {
-    reads: [3, 5], press: [0.6, 1.3], pace: [0.55, 0.7], wrong: 0.4, wrongLasts: [4, 6], greed: [4, 6], spots: [1, 2.2], pinches: 0.15,
-    mean: [0.0005, 0.002], snatches: 0.05, reckless: 0.3, fanciesKeys: 0.4, patience: [2, 4], eats: [3, 7],
+    reads: [1.8, 3.5], press: [0.3, 0.8], pace: [0.71, 0.86], wrong: 0.3, wrongLasts: [3.5, 6], greed: [2, 4], spots: [0.3, 1], pinches: 0.25,
+    mean: [0.0005, 0.002], snatches: 0.15, reckless: 0.3, fanciesKeys: 0.6, patience: [3, 6], eats: [4, 10],
   },
+  // An even match for someone new to the game.
   normal: {
-    reads: [2, 3.8], press: [0.35, 0.9], pace: [0.7, 0.85], wrong: 0.28, wrongLasts: [3.5, 6], greed: [3, 5], spots: [0.5, 1.4], pinches: 0.5,
-    mean: [0.003, 0.012], snatches: 0.5, reckless: 0.4, fanciesKeys: 0.6, patience: [3, 6], eats: [4, 10],
+    reads: [1.6, 3.2], press: [0.25, 0.7], pace: [0.74, 0.89], wrong: 0.25, wrongLasts: [3.2, 5.7], greed: [2, 4], spots: [0.25, 0.9], pinches: 0.45,
+    mean: [0.003, 0.012], snatches: 0.7, reckless: 0.4, fanciesKeys: 0.6, patience: [3, 6], eats: [4, 10],
   },
   // For people who know the game: as the bots were before there was a choice.
   hard: {
@@ -84,7 +85,7 @@ const SIDESTEP = 0.45;
 export class Bot {
   readonly id: string;
   private readonly random: () => number;
-  private readonly skill: Skill;
+  readonly skill: Skill;
   private readonly pace: number;
   private readonly greed: number;
   private readonly mean: number;
