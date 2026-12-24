@@ -11,7 +11,8 @@ import { CAT_NEAR, DRAWER_REST, VACUUM_WIDE } from './tuning.ts';
 
 /**
  * Computer planes. They see what players see and only steer, point the nose and throw. They ride the air, look in drawers, go for the
- * tape once they're crumpled, sometimes take a duct, and get it wrong now and then.
+ * tape once they're crumpled, and sometimes take a duct. They fly like people still learning: they notice things late, aim loosely, climb
+ * for too long, and get it wrong now and then.
  */
 
 /** Somewhere a bot's decided to fly to on its way. */
@@ -35,8 +36,49 @@ const DUCT_LOW = 15;
 type Slip = 'left' | 'right' | 'dive' | 'climb' | 'doze';
 const SLIPS: readonly Slip[] = ['left', 'right', 'dive', 'climb', 'doze'];
 
-/** From 0 (clumsy) to 1 (sharp), spread out so they aren't all as good as each other. */
-export const spreadSkills = (many: number): number[] => Array.from({ length: many }, (_, i) => (many === 1 ? 0.5 : 0.15 + (0.75 * ((i * 3) % many)) / Math.max(1, many - 1)));
+/** Between how it is for the clumsiest (skill 0) and the sharpest (skill 1). */
+type Range = readonly [clumsy: number, sharp: number];
+/** How far from perfect they are. Times are in seconds, and distances in units. */
+const LATE: Range = [0.8, 0.25];
+/** How far to the side of what they're heading for they aim, at most. */
+const MISS: Range = [7, 2.5];
+/** How hard they turn for each radian they're off. Less is wider. */
+const TURNS: Range = [1.1, 2.1];
+/** Where they hold their nose out of rising air. Higher is slower. */
+const GLIDES: Range = [-0.045, -0.085];
+/** How often they climb too long in rising air, and how slow they are before they stop. */
+const GREEDY: Range = [0.6, 0.15];
+const GREEDY_SLOW = 8;
+const GREEDY_NOSE = 0.3;
+/** How often they time the nose-down for the boost. */
+const BOOSTS: Range = [0.1, 0.55];
+/** How often they mean to take each duct. */
+const DUCTS: Range = [0.12, 0.28];
+/** How long a slip goes on, at least and at most, and how long it is until the next. */
+const SLIP_LEAST = 0.4;
+const SLIP_MOST: Range = [1.4, 0.8];
+const SLIP_EVERY: Range = [3, 8];
+const SLIP_SPREAD = 5;
+/** How long they hold what they've found before they throw it. */
+const HOLDS: Range = [35, 20];
+const HOLDS_SPREAD = 25;
+
+/** The lowest and highest skill there is, and the middle one. */
+const LEAST = 0.1;
+const MOST = 0.75;
+/**
+ * From 0 (clumsy) to 1 (sharp): mostly in the middle, with a clumsy one or two and one that's good. Shuffled a bit, so they aren't in
+ * order in the lobby.
+ */
+export const spreadSkills = (many: number): number[] => Array.from({ length: many }, (_, i) => {
+  if (many === 1) return 0.5;
+  const step = many % 3 === 0 ? 5 : 3;
+  const at = (2 * ((i * step) % many)) / (many - 1) - 1;
+  return (LEAST + MOST) / 2 + ((MOST - LEAST) / 4) * (at + at ** 3);
+});
+
+/** What a bot sees, and only acts on a moment later. */
+interface Seen { time: number; aim: Spot; rising: boolean }
 
 export class Bot {
   readonly id: string;
@@ -61,12 +103,20 @@ export class Bot {
   /** Seconds until it throws what it's holding. */
   private throwIn = 0;
   private held: number | null = null;
+  /** What it's seen and not acted on yet, oldest first. The first is what it's acting on now. */
+  private seen: Seen[] = [];
+  /** What it was heading for, how far to the side of it it's going, and whether it'll climb too long when it gets there. */
+  private going: Spot = { x: 0, z: 0 };
+  private miss = 0;
+  private greedy = false;
 
   constructor(id: string, skill = 0.5, random: () => number = Math.random) {
     this.id = id;
     this.skill = skill;
     this.random = random;
   }
+
+  private get = ([clumsy, sharp]: Range) => clumsy + (sharp - clumsy) * this.skill;
 
   /** Call before every tick. */
   think(match: Match, dt: number): void {
@@ -86,6 +136,7 @@ export class Bot {
     if (p.gone > 0) {
       this.duct = null;
       this.slip = null;
+      this.seen = [];
       return;
     }
     match.steer(this.id, this.fly(match, p, dt), 0);
@@ -100,24 +151,53 @@ export class Bot {
   }
 
   private plan(office: Office): void {
-    this.dips = this.random() < 0.25 + this.skill * 0.55 ? 0.3 + this.random() * 0.6 : this.random() < 0.5 ? 1.3 + this.random() : 0;
-    this.ducts = office.ducts.map(() => this.random() < 0.15 + this.skill * 0.35);
+    this.dips = this.random() < this.get(BOOSTS) ? 0.3 + this.random() * 0.6 : this.random() < 0.5 ? 1.3 + this.random() : 0;
+    this.ducts = office.ducts.map(() => this.random() < this.get(DUCTS));
     this.cords = spotsIn(office).cords.map((c) => this.random() < (c.off ? 0.55 : 0.25));
     this.side = (this.random() - 0.5) * 7;
     this.duct = null;
     this.slip = null;
     this.slipIn = 3 + this.random() * 6;
     this.held = null;
+    this.seen = [];
+  }
+
+  /** What it's acting on: what it saw a moment ago. */
+  private notice(match: Match, p: Plane, along: number): Seen {
+    const rising = windAt(match.office, p.x, p.y, p.z, undefined, flipsOf(match.flips), gustsAt(match.office, match.surprises, match.time)).y > 3;
+    this.seen.push({ time: match.time, aim: this.aim(match, p, along), rising });
+    while (this.seen.length > 1 && this.seen[1]!.time <= match.time - this.get(LATE)) this.seen.shift();
+    const now = this.seen[0]!;
+    // Somewhere new to go, rather than a bit further along: it aims at that better or worse than the last.
+    if (Math.hypot(now.aim.x - this.going.x, now.aim.z - this.going.z) > 5) {
+      this.miss = (this.random() * 2 - 1) * this.get(MISS);
+      this.greedy = this.random() < this.get(GREEDY);
+    }
+    this.going = now.aim;
+    return now;
   }
 
   private fly(match: Match, p: Plane, dt: number): Fly {
     const { office } = match;
     const along = office.progressAt(p.x, p.y, p.z);
     this.watchDuct(office, p, along, dt);
-    const aim = this.duct ? office.ducts[this.duct.way]!.points[this.duct.next]! : this.dodge(match, p, this.aim(match, p, along));
-    const off = angleTo(p.yaw, Math.atan2(aim.x - p.x, aim.z - p.z));
-    let steer = clamp(-off * 2.5, -1, 1);
-    let nose = clamp((this.height(match, p) - p.pitch) * 4, -1, 1);
+    const { aim, rising } = this.notice(match, p, along);
+    let steer: number;
+    if (this.duct) {
+      // Careful in a duct, however clumsy it is, or it'd never get in.
+      const to = office.ducts[this.duct.way]!.points[this.duct.next]!;
+      steer = clamp(-angleTo(p.yaw, Math.atan2(to.x - p.x, to.z - p.z)) * 2.5, -1, 1);
+    } else {
+      const yaw = Math.atan2(aim.x - p.x, aim.z - p.z);
+      // Less wide of it from close by, or it'd fly sideways.
+      const miss = this.miss * Math.min(1, Math.hypot(aim.x - p.x, aim.z - p.z) / 20);
+      const to = this.dodge(match, p, { x: aim.x + Math.cos(yaw) * miss, z: aim.z - Math.sin(yaw) * miss });
+      const off = angleTo(p.yaw, Math.atan2(to.x - p.x, to.z - p.z));
+      // Just past what it was heading for, and it hasn't noticed what's next: straight on.
+      const past = Math.abs(off) > 1.4 && Math.hypot(to.x - p.x, to.z - p.z) < 14;
+      steer = past ? 0 : clamp(-off * this.get(TURNS), -1, 1);
+    }
+    let nose = clamp((this.height(p, rising) - p.pitch) * 4, -1, 1);
     // A note in the face: it carries on about the way it was going, all over the place.
     if (p.stuck > 0) steer = Math.sin(match.time * 3 + p.number) * 0.6;
     this.slipFor -= dt;
@@ -125,8 +205,8 @@ export class Bot {
     this.slipIn -= dt;
     if (this.slipIn <= 0) {
       this.slip = SLIPS[Math.floor(this.random() * SLIPS.length)]!;
-      this.slipFor = 0.3 + this.random() * (0.8 - this.skill * 0.35);
-      this.slipIn = 3 + this.skill * 7 + this.random() * 6;
+      this.slipFor = SLIP_LEAST + this.random() * (this.get(SLIP_MOST) - SLIP_LEAST);
+      this.slipIn = this.get(SLIP_EVERY) + this.random() * SLIP_SPREAD;
     }
     // Not even a clumsy one lets go in a duct.
     if (this.slip && !this.duct) {
@@ -139,15 +219,16 @@ export class Bot {
     return { steer, nose, easy: false };
   }
 
-  /** Where it wants its nose: up in rising air, down a bit out of it, and lower and faster the better it is. */
-  private height(match: Match, p: Plane): number {
+  /** Where it wants its nose: up in rising air, sometimes for too long, down a bit out of it, and lower and faster the better it is. */
+  private height(p: Plane, rising: boolean): number {
     if (p.fold === BALL) return p.y > 6 ? -0.25 : 0;
-    const rising = windAt(match.office, p.x, p.y, p.z, undefined, flipsOf(match.flips), gustsAt(match.office, match.surprises, match.time)).y > 3;
+    const climbing = this.greedy && rising && !this.duct && p.y < 18;
+    if (climbing && p.speed > GREEDY_SLOW) return GREEDY_NOSE;
     if (p.speed < 10.5) return -0.25;
     if (this.duct) return p.y < 17 ? (p.speed > 11 ? 0.32 : 0.1) : p.y > 21 ? -0.2 : 0.02;
     if (p.y < 7) return p.speed > 12 ? 0.25 : -0.05;
     if (p.y > 18) return -0.3;
-    return rising ? 0.05 : p.y > 11 ? -0.08 - this.skill * 0.05 : -0.08;
+    return rising ? 0.05 : this.get(GLIDES);
   }
 
   /** Starts on a duct it means to take, keeps track of where it's got to, and thinks better of it if it's too low to get in. */
@@ -225,7 +306,7 @@ export class Bot {
   private maybeThrow(match: Match, p: Plane, dt: number): void {
     if (p.holds !== this.held) {
       this.held = p.holds;
-      this.throwIn = 1.5 + this.random() * (6 - this.skill * 3);
+      this.throwIn = this.get(HOLDS) + this.random() * HOLDS_SPREAD;
     }
     if (p.holds === null || (this.throwIn -= dt) > 0) return;
     this.throwIn = 1;
