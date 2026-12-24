@@ -20,7 +20,7 @@ export const manifest: GameManifest = {
   // New: only on the beta site until it's been played.
   testOnly: true,
   options: [
-    { key: 'races', label: 'Races', choices: [{ value: '3', label: '3 races (about 6 minutes)' }, { value: '5', label: '5 races (about 9 minutes)' }] },
+    { key: 'races', label: 'Races', choices: [{ value: '3', label: '3 races (about 7 minutes)' }, { value: '5', label: '5 races (about 11 minutes)' }] },
   ],
   testOptions: [
     { key: 'first', label: 'First area', choices: [{ value: 'random', label: 'A random one' }, ...AREAS.map((value) => ({ value, label: AREA_LOOKS[value].name }))] },

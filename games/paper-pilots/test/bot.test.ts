@@ -92,7 +92,7 @@ test('a bot on its own gets out in time, whatever its fold and however good it i
         run(match, RACE_MOST, () => match.plane('a')!.out !== null, () => bot.think(match, DT));
         if (match.plane('a')!.out !== null) there++;
       }
-      assert.ok(there >= 5, `${fold.id} at ${skill}: ${there} of 6`);
+      assert.ok(there === 6, `${fold.id} at ${skill}: ${there} of 6`);
     });
   }
 });
