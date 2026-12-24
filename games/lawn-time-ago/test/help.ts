@@ -11,11 +11,14 @@ export const DT = TICK_MS / 1000;
 
 /** The first track, which most tests use. The ones about tracks go through them all. */
 export const course = COURSES[0]!;
+/** Its first pond. */
+export const pond = course.ponds[0]!;
 
-/** A match that has just started racing, with everyone sitting still. `picks` is the track of each race. */
+/** A match that has just started racing, with everyone sitting still. `picks` is the track of each race. There are no boost boxes in this first age: `putBoxes` puts some out. */
 export function racing(ids: string[] = ['a', 'b'], age = 0, history: (string | null)[] = [], picks = [0]): Match {
-  const match = new Match(ids, picks);
+  const match = new Match(ids, picks, dice(7));
   while (match.phase !== 'play') match.tick();
+  match.putBoxes([]);
   if (age > 0) {
     match.age = age;
     history.forEach((by, i) => { match.history[i] = by; });

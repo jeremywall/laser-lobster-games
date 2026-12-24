@@ -1,7 +1,8 @@
 import { COURSES } from './courses.ts';
+import type { Course } from './courses.ts';
 import { fromSlab, inPond } from './history.ts';
 import type { Ground } from './history.ts';
-import { CELL, CUT_HALF, HALF_WIDTH, MOWER_RADIUS } from './tuning.ts';
+import { CELL, CUT_HALF, HALF_WIDTH, MOWER_RADIUS, PART_SQUARES } from './tuning.ts';
 
 /**
  * The lawn: a grid of squares over the whole map, big enough for any of the tracks. The server decides who cut each square first,
@@ -37,7 +38,8 @@ export function cellAt(x: number, z: number): number {
 }
 
 /** Every square whose middle is within `reach` of the line from a to b. */
-export function* cellsNear(ax: number, az: number, bx: number, bz: number, reach: number): Generator<number> {
+export function cellsNear(ax: number, az: number, bx: number, bz: number, reach: number): number[] {
+  const cells: number[] = [];
   const dx = bx - ax;
   const dz = bz - az;
   const square = dx * dx + dz * dz;
@@ -50,48 +52,60 @@ export function* cellsNear(ax: number, az: number, bx: number, bz: number, reach
       const x = GRID_X + (col + 0.5) * CELL;
       const z = GRID_Z + (row + 0.5) * CELL;
       const t = square === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / square));
-      if (Math.hypot(x - ax - dx * t, z - az - dz * t) <= reach) yield row * COLS + col;
+      if ((x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2 <= reach * reach) cells.push(row * COLS + col);
     }
   }
+  return cells;
 }
 
-/** For each track, every square of the loop (1) and of the shortcut (2), before there's anything on them. */
-const plain = COURSES.map(({ track }) => {
-  const mask = new Uint8Array(CELLS);
+interface Plain { loop: number[]; cut: number[] }
+const plains = new Map<Course, Plain>();
+
+/** Every square of a track's loop and of its shortcut, before there's anything on them. Worked out the first time it's raced on. */
+function plainLawn(course: Course): Plain {
+  let plain = plains.get(course);
+  if (plain) return plain;
+  const { track } = course;
+  const seen = new Uint8Array(CELLS);
+  plain = { loop: [], cut: [] };
   for (let i = 0; i < track.points; i++) {
     const s = i * track.step;
     const c = track.center(s);
     for (const cell of cellsNear(c.x, c.z, c.x, c.z, HALF_WIDTH + track.step)) {
-      if (mask[cell]) continue;
-      if (Math.abs(track.locate(cellX(cell), cellZ(cell), s).side) <= HALF_WIDTH) mask[cell] = 1;
+      if (seen[cell] || Math.abs(track.locate(cellX(cell), cellZ(cell), s).side) > HALF_WIDTH) continue;
+      seen[cell] = 1;
+      plain.loop.push(cell);
     }
   }
   for (let d = 0; d < track.cutLength; d += track.step) {
     const p = track.cutPoint(d);
     for (const cell of cellsNear(p.x, p.z, p.x, p.z, CUT_HALF + track.step)) {
-      if (!mask[cell] && track.inCut(cellX(cell), cellZ(cell))) mask[cell] = 2;
+      if (seen[cell] || !track.inCut(cellX(cell), cellZ(cell))) continue;
+      seen[cell] = 1;
+      plain.cut.push(cell);
     }
   }
-  return mask;
-});
+  plains.set(course, plain);
+  return plain;
+}
 
 const masks = new Map<string, Uint8Array>();
 
-/** Which squares are grass that can be cut, 1 or 0: not the pond, the walls, the boost strips or a blocked shortcut. */
+/** Which squares are grass that can be cut, 1 or 0: not the ponds, the walls, the boost strips or a blocked shortcut. */
 export function lawnMask(ground: Ground): Uint8Array {
   let mask = masks.get(ground.key);
   if (mask) return mask;
   mask = new Uint8Array(CELLS);
-  for (let cell = 0; cell < CELLS; cell++) {
-    const kind = plain[ground.course.number]![cell]!;
-    if (kind === 0 || (kind === 2 && !ground.open)) continue;
-    const x = cellX(cell);
-    const z = cellZ(cell);
-    if (inPond(ground.course, x, z, -0.5)) continue;
-    if (ground.walls.some((w) => fromSlab(w, x, z) < MOWER_RADIUS * 0.4)) continue;
-    if (ground.strips.some((w) => fromSlab(w, x, z) === 0)) continue;
-    mask[cell] = 1;
-  }
+  const { loop, cut } = plainLawn(ground.course);
+  for (const cell of loop) mask[cell] = 1;
+  if (ground.open) for (const cell of cut) mask[cell] = 1;
+  // Then take out what isn't, looking only at the squares round each thing.
+  const clear = (x: number, z: number, reach: number, there: (x: number, z: number) => boolean) => {
+    for (const cell of cellsNear(x, z, x, z, reach)) if (mask![cell] && there(cellX(cell), cellZ(cell))) mask![cell] = 0;
+  };
+  for (const pond of ground.course.ponds) clear(pond.x, pond.z, pond.r + 1, (x, z) => inPond(ground.course, x, z, -0.5));
+  for (const w of ground.walls) clear(w.x, w.z, Math.hypot(w.long, w.wide) + MOWER_RADIUS, (x, z) => fromSlab(w, x, z) < MOWER_RADIUS * 0.4);
+  for (const w of ground.strips) clear(w.x, w.z, Math.hypot(w.long, w.wide), (x, z) => fromSlab(w, x, z) === 0);
   masks.set(ground.key, mask);
   return mask;
 }
@@ -120,9 +134,14 @@ export class Lawn {
     return fresh;
   }
 
-  /** The squares cut since the log was `from` long, packed small: see `packCuts`. */
-  since(from: number): Cuts {
-    return packCuts(this.log.slice(from), (cell) => this.cutBy[cell]! - 1);
+  /**
+   * The squares cut since the log was `from` long, packed small (see `packCuts`), and how long the
+   * log was after the last of them. There are never more than PART_SQUARES, so someone who needs
+   * the whole lawn gets it over a few states.
+   */
+  since(from: number): { rev: number; cuts: Cuts } {
+    const part = this.log.slice(from, from + PART_SQUARES);
+    return { rev: from + part.length, cuts: packCuts(part, (cell) => this.cutBy[cell]! - 1) };
   }
 }
 

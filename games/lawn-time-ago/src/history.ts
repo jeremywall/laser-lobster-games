@@ -21,8 +21,8 @@ export const LAST_AGE = AGES.length - 1;
 /** `text` is for the storm. `tale` finishes "Dave mowed the sapling" or "Nobody mowed the sapling" in the history book at the end. */
 interface Outcome { icon: string; text: string; tale: string }
 
-/** What each kind of spot becomes, for the icon over it and the words during the storm. */
-export const KINDS: Record<Kind, { icon: string; mowed: Outcome; left: Outcome }> = {
+/** What each kind of spot becomes, for the icon over it and the words during the storm. `trouble` is for one that everybody regrets leaving. */
+export const KINDS: Record<Kind, { icon: string; trouble?: true; mowed: Outcome; left: Outcome }> = {
   sapling: {
     icon: '🌱',
     mowed: { icon: '✂️', text: 'the shortcut stays open', tale: ' and saved the shortcut' },
@@ -40,8 +40,9 @@ export const KINDS: Record<Kind, { icon: string; mowed: Outcome; left: Outcome }
   },
   nest: {
     icon: '🥚',
-    mowed: { icon: '✂️', text: 'nothing will wander out of it', tale: ', so nothing ever hatched' },
-    left: { icon: '🦕', text: 'there’s a herd crossing the track', tale: ', so we got a herd, a dragon and a chicken farm' },
+    trouble: true,
+    mowed: { icon: '✂️', text: 'no dinosaurs on the track', tale: ', so nothing ever hatched' },
+    left: { icon: '🦕', text: 'a herd of dinosaurs is on the track!', tale: ', so we got a herd of dinosaurs' },
   },
   weed: {
     icon: '☘️',
@@ -50,20 +51,26 @@ export const KINDS: Record<Kind, { icon: string; mowed: Outcome; left: Outcome }
   },
 };
 
-/** What wanders out of the nest, one, two, three and four ages later. */
-export const WANDERERS: readonly { name: string; icon: string; text: string }[] = [
-  { name: 'the herd', ...KINDS.nest.left },
-  { name: 'the dragon', icon: '🐉', text: 'the herd hatched a dragon' },
-  { name: 'the chicken farm', icon: '🐔', text: 'the dragon’s great-grandchildren run a chicken farm' },
-  { name: 'the chicken farm', icon: '🐔', text: 'the chicken farm has space helmets now' },
+/** What wanders out of the nest, one, two, three and four ages later. Each `tale` is everything that's come of it by then. */
+export const WANDERERS: readonly Outcome[] = [
+  KINDS.nest.left,
+  { icon: '🐉', text: 'now there’s a dragon on the track!', tale: ', so we got a herd of dinosaurs and a dragon' },
+  { icon: '🐔', text: 'now it’s a chicken farm on wheels!', tale: ', so we got a herd of dinosaurs, a dragon and a chicken farm' },
+  { icon: '🐔', text: 'the chickens are back, in space helmets!', tale: ', so we got a herd of dinosaurs, a dragon and chickens in space helmets' },
 ];
 /** The weed, one, two, three and four ages later. */
-export const WEEDS: readonly { icon: string; text: string }[] = [
-  KINDS.weed.left,
-  { icon: '👾', text: 'it’s as big as a barn' },
-  { icon: '👾', text: 'it’s bigger than a house' },
-  { icon: '👑', text: 'it’s in charge now: watch out for its vines' },
+export const WEEDS: readonly Outcome[] = [
+  { ...KINDS.weed.left, tale: ', so it got bigger' },
+  { icon: '👾', text: 'it’s as big as a barn, and still growing', tale: ', so it got as big as a barn' },
+  { icon: '👾', text: 'it’s bigger than a house, and still growing', tale: ', so it got bigger than a house' },
+  { icon: '👑', text: 'it’s in charge now: watch out for its vines!', tale: KINDS.weed.left.tale },
 ];
+
+/** What came of a spot nobody mowed, by this age: only the nest and the weed go on changing. */
+export function becameOf(kind: Kind, from: number, age: number): Outcome {
+  const later = kind === 'nest' ? WANDERERS : kind === 'weed' ? WEEDS : [];
+  return later[age - from - 1] ?? KINDS[kind].left;
+}
 
 /** A rectangle on the ground: `long` is half its length along `yaw`, and `wide` half its width. */
 export interface Slab extends Spotted { long: number; wide: number; spot: number }
@@ -111,15 +118,18 @@ export function groundFor(course: Course, age: number, history: History): Ground
 }
 
 /** The spots that can be mowed right now. */
-export const youngSpots = (course: Course, age: number, history: History): number[] => course.spots.flatMap((spot, i) => (spot.age === age && !history[i] ? [i] : []));
+export function youngSpots(course: Course, age: number, history: History): number[] {
+  const young: number[] = [];
+  course.spots.forEach((spot, i) => { if (spot.age === age && !history[i]) young.push(i); });
+  return young;
+}
 
 /** What a spot is in this age, as an icon, or null if there's nothing there. */
 export function iconFor(course: Course, i: number, age: number, history: History): string | null {
   const spot = course.spots[i]!;
   if (history[i] || spot.age > age) return null;
   if (spot.age === age) return KINDS[spot.kind].icon;
-  const old = age - spot.age - 1;
-  return (spot.kind === 'nest' ? WANDERERS[old]! : spot.kind === 'weed' ? WEEDS[old]! : KINDS[spot.kind].left).icon;
+  return becameOf(spot.kind, spot.age, age).icon;
 }
 
 /** Turns a place on the map into how far along and across a slab it is, from its middle. */
@@ -140,14 +150,15 @@ export function fromSlab(slab: Slab | (Spotted & { long: number; wide: number })
 /** How far a point is from a spot, 0 when on it. */
 export const fromSpot = (course: Course, i: number, x: number, z: number): number => fromSlab({ ...course.spotAt[i]!, long: course.spots[i]!.long, wide: course.spots[i]!.wide }, x, z);
 
-export const inPond = ({ pond }: Course, x: number, z: number, margin = 0): boolean => Math.hypot(x - pond.x, z - pond.z) < pond.r - margin;
+export const inPond = ({ ponds }: Course, x: number, z: number, margin = 0): boolean => ponds.some((pond) => Math.hypot(x - pond.x, z - pond.z) < pond.r - margin);
 
-/** One line of "what changed", for the storm at the end of an age. `spot` is null for all the old boost strips at once. */
-export interface Change { spot: number | null; icon: string; by: string | null; text: string }
+/** One line of "what changed", for the storm at the end of an age. `spot` is null for all the old boost strips at once. `trouble` lines stand out. */
+export interface Change { spot: number | null; icon: string; by: string | null; text: string; trouble: boolean }
 
-/** What this age's spots will be in the next, and what's become of the older ones that are still growing. */
+/** What this age's spots will be in the next, and what's become of the older ones that are still growing. Old trouble comes first, or nobody would know where it's from. */
 export function changes(course: Course, age: number, history: History): Change[] {
   const list: Change[] = [];
+  const trouble: Change[] = [];
   const older: Change[] = [];
   let wider = false;
   course.spots.forEach((spot, i) => {
@@ -156,20 +167,22 @@ export function changes(course: Course, age: number, history: History): Change[]
     if (old === 0) {
       const by = history[i] ?? null;
       const { icon, text } = by ? kind.mowed : kind.left;
-      list.push({ spot: i, by, icon, text });
+      list.push({ spot: i, by, icon, text, trouble: !by && !!kind.trouble });
     } else if (old > 0 && !history[i]) {
       if (spot.kind === 'flowers') wider ||= old < STRIP_HALF.length;
-      if (spot.kind === 'nest') older.push({ spot: i, by: null, icon: WANDERERS[old]!.icon, text: WANDERERS[old]!.text });
-      if (spot.kind === 'weed') older.push({ spot: i, by: null, icon: WEEDS[old]!.icon, text: WEEDS[old]!.text });
+      if (spot.kind === 'nest' || spot.kind === 'weed') {
+        const { icon, text } = becameOf(spot.kind, spot.age, age + 1);
+        (kind.trouble ? trouble : older).push({ spot: i, by: null, icon, text, trouble: !!kind.trouble });
+      }
     }
   });
-  if (wider) older.push({ spot: null, by: null, icon: '⚡', text: 'the old boost strips got wider' });
-  return [...list, ...older];
+  if (wider) older.push({ spot: null, by: null, icon: '⚡', text: 'the old boost strips got wider', trouble: false });
+  return [...trouble, ...list, ...older];
 }
 
-/** The side of the track with the most room at `s`: the middle, unless a wall, the vines or the pond is near. */
+/** The side of the track with the most room at `s`: the middle, unless a wall, the vines or a pond is near. */
 export function clearLane(ground: Ground, s: number, ahead = 45): number {
-  const { spots, track, pond, weed } = ground.course;
+  const { spots, track, ponds, weed } = ground.course;
   let nearest = Infinity;
   let lane: number | null = null;
   for (const wall of ground.walls) {
@@ -184,8 +197,8 @@ export function clearLane(ground: Ground, s: number, ahead = 45): number {
   // The weed's vines come in from its side.
   const vines = ground.weed < 4 ? Infinity : track.gap(s, spots[weed]!.s);
   if (vines > -12 && vines < ahead) return -Math.sign(spots[weed]!.side) * 7;
-  const water = track.gap(s, pond.s);
-  return water > -12 && water < ahead ? -pond.side * 5 : 0;
+  const pond = ponds.find((p) => track.gap(s, p.s) > -12 && track.gap(s, p.s) < ahead);
+  return pond ? -pond.side * 5 : 0;
 }
 
 /** Somewhere safe to put someone back on the track: at `s`, or a little behind it, never in front. */

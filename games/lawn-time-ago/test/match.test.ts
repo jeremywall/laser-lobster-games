@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { COURSES } from '../src/courses.ts';
 import { LAST_AGE, noHistory } from '../src/history.ts';
-import { Match } from '../src/match.ts';
+import { fromMower, Match } from '../src/match.ts';
 import {
-  BREAK_SECONDS, DONE_SECONDS, DUNK_SECONDS, GRASS_POINTS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PICK_SECONDS, PLACE_POINTS, READY_SECONDS, RELEASE_GAP, STORM_SECONDS,
+  BREAK_SECONDS, DONE_SECONDS, DUNK_SECONDS, GRASS_POINTS, LAST_CHANCE_SECONDS, MAX_AGE_SECONDS, PICK_SECONDS, PLACE_POINTS, READY_SECONDS, RELEASE_GAP, RELEASE_SPEED, SET_SECONDS, STORM_SECONDS,
   STUCK_SECONDS,
 } from '../src/tuning.ts';
-import { auto, course, DT, put, racing, run } from './help.ts';
+import { auto, course, DT, put, racing, run, pond } from './help.ts';
 
-const { track, pond } = course;
+const { track } = course;
 const near = (a: number, b: number, by = 0.11) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
 const ids = (match: Match) => match.order().map((m) => m.id);
 
@@ -21,18 +22,18 @@ test('nobody moves during the countdown', () => {
   assert.deepEqual([match.mower('a')!.x, match.mower('a')!.z], [before.x, before.z]);
 });
 
-test('a lap takes about 40 seconds, and a whole race goes through five ages, in about 4 minutes', () => {
+test('a lap takes about 80 seconds, and a whole race goes through five ages, in about 7 and a half minutes', () => {
   const match = racing(['a']);
   const laps: number[] = [];
   for (let age = 0; age <= LAST_AGE; age++) {
     assert.equal(match.age, age);
-    laps.push(run(match, 90, () => match.phase !== 'play', () => auto(match, { a: { cut: true } })));
-    run(match, 10, () => match.phase === 'play' || match.phase === 'done');
+    laps.push(run(match, 180, () => match.phase !== 'play', () => auto(match, { a: { cut: true } })));
+    run(match, 20, () => match.phase === 'play' || match.phase === 'done');
   }
   assert.equal(laps.length, 5);
-  for (const lap of laps) assert.ok(lap > 35 && lap < 45, laps.join(' '));
-  const all = laps.reduce((a, b) => a + b) + STORM_SECONDS * 4;
-  assert.ok(all > 200 && all < 260, `${all} s in all`);
+  for (const lap of laps) assert.ok(lap > 72 && lap < 88, laps.join(' '));
+  const all = laps.reduce((a, b) => a + b) + (STORM_SECONDS + SET_SECONDS) * 4;
+  assert.ok(all > 420 && all < 480, `${all} s in all`);
   assert.equal(match.phase, 'done');
   assert.deepEqual(match.winnerIds(), ['a']);
   near(run(match, 30, () => match.finished), DONE_SECONDS, 0.3);
@@ -48,8 +49,11 @@ test('the storm keeps everyone’s order and closes the gaps', () => {
   assert.equal(match.phase, 'storm');
   assert.equal(match.age, 0, 'still the old age, for showing what changed');
   assert.deepEqual(ids(match), ['c', 'a', 'd', 'b']);
-  near(run(match, 10, () => match.phase === 'play'), STORM_SECONDS);
-  assert.equal(match.age, 1);
+  near(run(match, 10, () => match.phase !== 'storm'), STORM_SECONDS);
+  assert.deepEqual([match.phase, match.age, match.clock], ['set', 1, SET_SECONDS]);
+  assert.deepEqual(ids(match), ['c', 'a', 'd', 'b']);
+  near(run(match, 10, () => match.phase !== 'set'), SET_SECONDS);
+  assert.deepEqual([match.phase, match.age, match.clock], ['play', 1, 0]);
   assert.deepEqual(ids(match), ['c', 'a', 'd', 'b']);
   assert.deepEqual(match.view('a').mowers.map((m) => m.place), [2, 4, 1, 3]);
 
@@ -68,6 +72,92 @@ test('the storm keeps everyone’s order and closes the gaps', () => {
   assert.deepEqual(ids(match), ['c', 'a', 'd', 'b']);
   const at = match.order().map((m) => m.progress);
   for (let i = 1; i < 4; i++) assert.ok(at[i - 1]! - at[i]! > 8 && at[i - 1]! - at[i]! < 22, at.join(' '));
+});
+
+for (const { name, number, track: loop } of COURSES) {
+  const everyone = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  /** Eight people as the storm clears, a in front and h last. */
+  const lined = (age = 1) => {
+    const match = racing(everyone, age - 1, [], [number]);
+    everyone.forEach((id, i) => put(match, id, loop.length - 1 - i * 40, 0, 30));
+    match.steer('a', 0, 1, false, 1);
+    run(match, 20, () => match.phase === 'set');
+    assert.deepEqual([match.phase, match.age], ['set', age]);
+    return match;
+  };
+
+  test(`${name}: after every storm nobody can do anything for 3 seconds, whatever they hold`, () => {
+    for (let age = 1; age <= LAST_AGE; age++) {
+      const match = lined(age);
+      for (const id of everyone) Object.assign(match.mower(id)!, { held: 'lance', bag: 1 });
+      const where = () => match.mowers.map((m) => [m.id, m.x, m.z, m.yaw, m.speed, m.held, m.bag, m.hits, m.cut, m.boost]);
+      const before = where();
+      let ticks = 0;
+      for (; match.phase === 'set'; ticks++) {
+        assert.deepEqual(where(), before);
+        for (const id of everyone) {
+          match.steer(id, 0.5, 1, true, 1);
+          match.spray(id);
+          match.use(id);
+        }
+        match.tick();
+      }
+      near(ticks * DT, SET_SECONDS, 0.001);
+      assert.deepEqual([match.phase, match.clock, match.things.length, match.lawn.log.length], ['play', 0, 0, 0], 'the age begins at Go');
+      assert.deepEqual(where().map((m) => m.slice(5)), before.map((m) => m.slice(5)));
+    }
+  });
+
+  test(`${name}: they wait in their order without overlapping, and cross the line half a second apart at speed`, () => {
+    const match = lined();
+    const apart = (all: { x: number; z: number }[]) => Math.min(...all.flatMap((m, i) => all.slice(i + 1).map((o) => Math.hypot(m.x - o.x, m.z - o.z))));
+    assert.deepEqual(ids(match), everyone);
+    assert.deepEqual(match.view('a').mowers.map((m) => m.place), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.ok(apart(match.mowers) > 5, `${apart(match.mowers)} apart`);
+    // The camera is 10 or so behind, so there's nobody between it and the mower it's on.
+    for (const m of match.mowers) for (const o of match.mowers) {
+      const { ahead, right } = fromMower(m, o.x, o.z);
+      assert.ok(o === m || ahead > -1 || ahead < -13 || Math.abs(right) > 5, `${o.id} is in the way of ${m.id}'s camera`);
+    }
+    const back = match.mowers.map((m) => -m.progress);
+    assert.ok(back[0] === 0 && back.every((d, i) => i === 0 || d >= back[i - 1]!) && back[7]! < 25, back.join(' '));
+    for (const id of everyone) match.steer(id, 0, 1, false, 1);
+    run(match, 5, () => match.phase === 'play');
+    match.putBoxes([]);
+    let clock = 0;
+    const out: string[] = [];
+    let last = match.mowers.map((m) => ({ ...m }));
+    for (; clock < 4; clock += DT) {
+      for (const [i, m] of match.mowers.entries()) {
+        const was = last[i]!;
+        // Rolling up to the line, not jumping there.
+        assert.ok(was.hold === 0 || Math.hypot(m.x - was.x, m.z - was.z) < 1.1, `${m.id} jumped at ${clock}`);
+        assert.ok(m.hold === 0 || m.progress <= 0, 'nobody is over the line early');
+        if (m.hold > 0 || out.includes(m.id)) continue;
+        out.push(m.id);
+        near(clock, (out.length - 1) * RELEASE_GAP, 0.001);
+        const at = loop.pointAt(0, [-3, 3, -9, 9][i % 4]!);
+        assert.deepEqual([m.x, m.z, m.yaw, m.speed, m.progress, m.s], [at.x, at.z, at.yaw, RELEASE_SPEED, 0, 0]);
+      }
+      assert.ok(apart(match.mowers) > 4, `${apart(match.mowers)} apart at ${clock}`);
+      assert.deepEqual(ids(match), everyone);
+      last = match.mowers.map((m) => ({ ...m }));
+      match.tick();
+    }
+    assert.deepEqual(out, everyone);
+    assert.ok(match.mowers.every((m) => m.bumps === 0));
+  });
+}
+
+test('on your own you wait in the middle of the line, and are off at Go', () => {
+  const match = racing(['a']);
+  put(match, 'a', track.length - 1, 0, 30);
+  run(match, 20, () => match.phase === 'set');
+  const m = match.mower('a')!;
+  const at = track.pointAt(0, 0);
+  assert.deepEqual([m.x, m.z, m.speed], [at.x, at.z, 0]);
+  run(match, 20, () => match.phase === 'play');
+  assert.deepEqual([m.speed, m.hold], [RELEASE_SPEED, 0]);
 });
 
 test('someone in the pond when the storm comes is out of it for the next age', () => {
@@ -136,7 +226,7 @@ test('a mower in the shortcut is always somewhere between its two ends', () => {
   });
 });
 
-test('the last lap ends the race: 20 seconds for everyone else, who are placed by how far they got', () => {
+test('the last lap ends the race: 35 seconds for everyone else, who are placed by how far they got', () => {
   const match = racing(['a', 'b', 'c', 'd'], LAST_AGE);
   put(match, 'a', 700);
   put(match, 'b', track.length - 20, 0, 30);
@@ -173,7 +263,7 @@ test('two over the line in the same tick are still told apart', () => {
 test('if nobody moves, the storm comes anyway, and the race still ends', () => {
   const match = racing(['a', 'b']);
   near(run(match, 999, () => match.phase === 'storm'), MAX_AGE_SECONDS, 0.2);
-  run(match, 999, () => match.phase === 'done');
+  run(match, 1999, () => match.phase === 'done');
   assert.equal(match.age, LAST_AGE);
   assert.equal(match.results!.length, 2);
 });
@@ -292,7 +382,7 @@ test('someone leaving, even the leader, doesn’t stop the race', () => {
   assert.equal(match.phase, 'storm');
   // The leader goes during the storm: the next one's at the front, and starts right away.
   match.leave('b');
-  run(match, 10, () => match.phase === 'play');
+  run(match, 20, () => match.phase === 'play');
   assert.equal(match.mower('c')!.hold, 0);
   assert.deepEqual(match.view('c').mowers.map((m) => m.place), [1]);
   assert.equal(match.view('c').crew.length, 3, 'the lawn still knows people by number');
@@ -308,7 +398,7 @@ test('the winner leaving during the results makes it the next one’s win', () =
   assert.ok(match.finished);
 });
 
-test('the first person home leaving still leaves everyone their 20 seconds', () => {
+test('the first person home leaving still leaves everyone their 35 seconds', () => {
   const match = racing(['a', 'b'], LAST_AGE);
   put(match, 'a', track.length - 1, 0, 30);
   put(match, 'b', 300);

@@ -7,9 +7,9 @@ import { HURTS } from '../src/physics.ts';
 import {
   BAG_LEAST, BAG_SLOW, GOLD, HATCH_SECONDS, HOVER_SECONDS, HURT_SECONDS, LANCE_SECONDS, PICKUP_SECONDS, PUDDLE_SECONDS, PUFF_SECONDS, SAFE_SECONDS, TOP_SPEED,
 } from '../src/tuning.ts';
-import { auto, course, DT, put, racing, run } from './help.ts';
+import { auto, course, DT, put, racing, run, pond } from './help.ts';
 
-const { track, pond, pickups } = course;
+const { track, pickups } = course;
 const near = (a: number, b: number, by = 0.11) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
 /** Two on a straight, `behind` following `front`. */
 function pair(apart: number, side = 0, age = 0): Match {
@@ -58,7 +58,7 @@ test('an item is kept through the storm, and used only once', () => {
   const match = racing(['a']);
   give(match, 'a', 'egg');
   put(match, 'a', track.length - 1, 0, 30);
-  run(match, 10, () => match.age === 1, straight(match));
+  run(match, 20, () => match.age === 1 && match.phase === 'play', straight(match));
   const a = match.mower('a')!;
   assert.equal(a.held, 'egg');
   match.use('a');

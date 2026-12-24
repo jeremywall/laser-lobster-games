@@ -1,4 +1,4 @@
-import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
+import { CUT_HALF, HALF_WIDTH, QUEUE_ROW, QUEUE_SIDES, RELEASE_SPEED } from './tuning.ts';
 
 /**
  * A racetrack: a closed loop around a center line, and one shortcut that leaves it and joins it
@@ -72,6 +72,8 @@ export class Track {
   readonly cut: { readonly from: number; readonly to: number; readonly s0: number; readonly s1: number };
   private readonly xs: number[];
   private readonly zs: number[];
+  /** Which way each piece of the center line goes, and the direction to its right. */
+  private readonly ways: readonly { yaw: number; rx: number; rz: number }[];
   private readonly cutXs: number[];
   private readonly cutZs: number[];
   private readonly cutAt = [0];
@@ -85,6 +87,13 @@ export class Track {
     for (let i = 0; i < this.points; i++) total += Math.hypot(xs[(i + 1) % this.points]! - xs[i]!, zs[(i + 1) % this.points]! - zs[i]!);
     this.length = total;
     this.step = total / this.points;
+    this.ways = xs.map((x, i) => {
+      const dx = xs[(i + 1) % this.points]! - x;
+      const dz = zs[(i + 1) % this.points]! - zs[i]!;
+      const length = Math.hypot(dx, dz);
+      // Facing `yaw` means heading (sin, cos), and right of that is (-cos, sin).
+      return { yaw: Math.atan2(dx, dz), rx: -dz / length, rz: dx / length };
+    });
 
     ({ xs: this.cutXs, zs: this.cutZs } = smooth(cut, false, 0));
     for (let i = 1; i < this.cutXs.length; i++) this.cutAt.push(this.cutAt[i - 1]! + Math.hypot(this.cutXs[i]! - this.cutXs[i - 1]!, this.cutZs[i]! - this.cutZs[i - 1]!));
@@ -100,11 +109,14 @@ export class Track {
     this.cut = { from, to, s0: onLoop(from).s, s1: onLoop(to).s };
   }
 
+  // Both of these are called thousands of times a second, almost always with something already in range.
   private index(i: number): number {
+    if (i >= 0 && i < this.points) return i;
     return ((i % this.points) + this.points) % this.points;
   }
 
   wrap(s: number): number {
+    if (s >= 0 && s < this.length) return s;
     return ((s % this.length) + this.length) % this.length;
   }
 
@@ -121,11 +133,8 @@ export class Track {
     const a = this.index(Math.floor(f));
     const b = this.index(a + 1);
     const t = f - Math.floor(f);
-    const dx = xs[b]! - xs[a]!;
-    const dz = zs[b]! - zs[a]!;
-    const length = Math.hypot(dx, dz);
-    // Facing `yaw` means heading (sin, cos), and right of that is (-cos, sin).
-    return { x: xs[a]! + dx * t, z: zs[a]! + dz * t, yaw: Math.atan2(dx, dz), rx: -dz / length, rz: dx / length };
+    const { yaw, rx, rz } = this.ways[a]!;
+    return { x: xs[a]! + (xs[b]! - xs[a]!) * t, z: zs[a]! + (zs[b]! - zs[a]!) * t, yaw, rx, rz };
   }
 
   /** Where a spot beside the center line is. */
@@ -151,14 +160,27 @@ export class Track {
       const t = Math.max(0, Math.min(1, ((x - xs[i]!) * dx + (z - zs[i]!) * dz) / square));
       const px = xs[i]! + dx * t;
       const pz = zs[i]! + dz * t;
-      const d = Math.hypot(x - px, z - pz);
+      const d = (x - px) ** 2 + (z - pz) ** 2;
       if (d >= best) continue;
       best = d;
       s = this.wrap((first + k + t) * this.step);
       // Past the end of a piece on the outside of a bend, "how far right" is just how far away.
-      side = d * Math.sign((x - px) * -dz + (z - pz) * dx);
+      side = Math.sqrt(d) * Math.sign((x - px) * -dz + (z - pz) * dx);
     }
     return { s, side };
+  }
+
+  /** Whether any of the loop's center line is within `reach` of a place. Quick, for trying lots of places. */
+  passes(x: number, z: number, reach: number): boolean {
+    const { xs, zs } = this;
+    // Only look closely round the points that could have it: every spot is within half a stride of one.
+    const stride = 8;
+    const spare = (stride / 2 + 1) * this.step;
+    for (let i = 0; i < this.points; i += stride) {
+      if (Math.hypot(x - xs[i]!, z - zs[i]!) > reach + spare) continue;
+      if (Math.abs(this.locate(x, z, i * this.step).side) <= reach) return true;
+    }
+    return false;
   }
 
   // --- The shortcut ---
@@ -212,5 +234,23 @@ export class Track {
   /** Where to start the race: pairs behind the line, the first row nearest. */
   gridSpot(slot: number): Spotted {
     return this.pointAt(-6 - Math.floor(slot / 2) * 7, slot % 2 === 0 ? -4 : 4);
+  }
+
+  /**
+   * Where someone waits after a storm, `hold` seconds before they set off: in pairs, the first on the
+   * start line. `slot` is their place in the line, of `count`. The ones further back roll up in time to
+   * cross it at RELEASE_SPEED just as their wait is over, so waiting further back costs nothing.
+   */
+  queueSpot(slot: number, count: number, hold: number): Spotted & { ahead: number; speed: number } {
+    const pair = Math.floor(slot / 2);
+    const row = pair * QUEUE_ROW;
+    const side = count === 1 ? 0 : QUEUE_SIDES[pair % 2]! * (slot % 2 === 0 ? -1 : 1);
+    // From a standstill to that speed, evenly, takes this long.
+    const takes = (2 * row) / RELEASE_SPEED;
+    const rolled = Math.max(0, takes - hold);
+    const speed = hold <= 0 ? RELEASE_SPEED : takes > 0 ? (RELEASE_SPEED * rolled) / takes : 0;
+    // Below zero is behind the line.
+    const ahead = hold <= 0 ? 0 : (speed * rolled) / 2 - row;
+    return { ...this.pointAt(ahead, side), ahead, speed };
   }
 }
