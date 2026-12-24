@@ -195,32 +195,44 @@ At the very end, counted over the whole game.
 
 They steer, point their noses and throw like everybody else, without the easy setting.
 
+**Bot skill** is the host's pick in the lobby (`botSkill` in the manifest's `options`), on every site. It's for all the bots in the game, and it's Normal unless the host changes it:
+
+| | Who it's for | First of eight out | Out before the window closes | Throws by all eight in a race |
+|---|---|---|---|---|
+| **Easy** | Young kids and first-timers | 96 to 108 s, 103 on average | About half | One every three races |
+| **Normal** | Anyone still learning. Just as they were before there was a choice. | 76 to 95 s, 85 on average | About two in three | About 7 |
+| **Hard** | People who know the game. About as good as they were before #480. | 55 to 74 s, 66 on average | About two in five, since the first is out so soon | About 10 |
+
+It only changes how well they fly and how soon they throw (the table of numbers below). Their planes, the physics, the air and the boosts are the same as everybody's at every level.
+
 - **Folds:** each picks one that few of the others have, and tends to change between races. Papers are any old one.
 - **The way:** they head for the next rising air, go up in it, and hold their noses a bit down out of it, lower and faster the better they are. Each keeps a bit to one side, so they don't fly nose to tail.
-- **They're still learning,** so people can win. They fly the same planes as everyone, only less well, and all of it's worse the clumsier they are (the table below):
+- **They're still learning,** so people can win. They fly the same planes as everyone, only less well. All of it's worse the clumsier they are, more so on Easy, and hardly there on Hard (the table below):
   - **They notice late** where to go next, and that they've flown into or out of rising air. If they've passed what they were heading for, they go straight on until then.
   - **They aim loosely,** to one side of the good air, and turn wide.
   - **They climb too long** in some rising air, until they're nearly stalling.
   - **They slip:** they steer the wrong way, dive, climb too hard or let go of everything.
 - **Careful after a crash:** until they're past where they last crashed, they fly just like the autopilot in the tests, which always gets there: no slips, no detours and nothing late or loose. That keeps one from crashing at the same corner all race.
-- **Shortcuts:** they never mean to take more than one duct a race. They go over the strong vent first, fly carefully inside, and think better of it if they're too low to get in, or if they aren't out after 12 s. Balls never do.
+- **Shortcuts:** on Easy and Normal they never mean to take more than one duct a race. On Hard they decide about each one, so they can take several. They go over the strong vent first, fly carefully inside, and think better of it if they're too low to get in, or if they aren't out after 12 s. Balls never do.
 - **What's lying about:** they go for a tape dispenser once they're crumpled, look in drawers just ahead when they've nothing, and sometimes go for a switch: about half the time for a fan that's off, and a quarter for one that's on.
 - **Surprises:** they steer round the cat and the vacuum once they're up to something, wider the better they are. They ignore the putter, the sprinklers and the leaf blower.
-- **Throwing:** they hold on to what they find for 24 to 59 s, less if they're better, so with eight planes each gets hit about once a race.
-- **Skill** goes from 0.1 to 0.75. Out of eight, two are clumsy (0.1 and 0.25), four are in the middle (0.34 to 0.51) and two are good (0.6 and 0.75). A bot on its own is 0.5.
+- **Throwing:** on Normal they hold on to what they find for 24 to 59 s, less if they're better, so with eight planes each gets hit about once a race. Hard is much the same at 14 to 44 s, and on Easy (89 to 132 s) they've usually still got it at the end.
+- **Some are better than others,** whatever the level. Each has its own skill, which goes from 0.1 to 0.75. Out of eight, two are clumsy (0.1 and 0.25), four are in the middle (0.34 to 0.51) and two are good (0.6 and 0.75). A bot on its own is 0.5.
 
-| How they fly (all in `src/bot.ts`) | At skill 0 | At skill 1 |
-|---|---|---|
-| `LATE`: how late they notice things | 0.8 s | 0.25 s |
-| `MISS`: how far to one side they aim, at most | 7 | 2.5 |
-| `TURNS`: how hard they turn for each radian they're off (the autopilot's is 2.5) | 1.1 | 2.1 |
-| `GLIDES`: where they hold the nose out of rising air | 0.045 radians down | 0.075 down |
-| `GREEDY`: how often they climb too long, until they're down to 8 (`GREEDY_SLOW`) | 60% | 25% |
-| `BOOSTS`: how often they get the boost | 10% | 55% |
-| `DUCTS`: how often they mean to take a duct | 30% | 60% |
-| `SLIP_EVERY`: time between slips, plus up to 5 s (`SLIP_SPREAD`) | 3 s | 8 s |
-| `SLIP_LEAST` to `SLIP_MOST`: how long a slip lasts | 0.4 to 1.4 s | 0.4 to 0.8 s |
-| `HOLDS`: how long they hold a supply, plus up to 25 s (`HOLDS_SPREAD`) | 35 s | 20 s |
+How they fly is in `BOT_SKILLS` in `src/bot.ts`. Each is from a bot of skill 0 to one of skill 1:
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| `late`: how late they notice things | 1.1 to 0.6 s | 0.8 to 0.25 s | 0.35 to 0 s |
+| `miss`: how far to one side they aim, at most | 8 to 4.5 | 7 to 2.5 | 3 to 0 |
+| `turns`: how hard they turn for each radian they're off (the autopilot's is 2.5) | 0.95 to 1.5 | 1.1 to 2.1 | 2 to 2.6 |
+| `glides`: how far down they hold the nose out of rising air, in radians (the autopilot's is 0.1) | 0.02 to 0.045 | 0.045 to 0.075 | 0.065 to 0.13 |
+| `greedy`: how often they climb too long, until they're down to 8 (`GREEDY_SLOW`) | 75 to 50% | 60 to 25% | 10 to 0% |
+| `boosts`: how often they get the boost | 0 to 20% | 10 to 55% | 25 to 80% |
+| `ducts`: how often they mean to take a duct | 10 to 25% | 30 to 60% | 15 to 50% for each one (`everyDuct`) |
+| `slipEvery`: time between slips, plus up to 5 s (`SLIP_SPREAD`) | 2 to 5 s | 3 to 8 s | 2.5 to 10 s |
+| `slipMost`: the longest a slip lasts (the shortest is `SLIP_LEAST`, 0.4 s) | 1.8 to 1.2 s | 1.4 to 0.8 s | 1.2 to 0.7 s |
+| `holds`: how long they hold a supply, plus up to 25 s (`HOLDS_SPREAD`) | 110 to 82 s | 35 to 20 s | 20 to 12 s |
 
 ## Controls
 
@@ -323,8 +335,11 @@ Each fold's numbers are in `src/folds.ts`. Where everything is, and how strong e
 the cat's towers, and where the vacuum drives and the cleaner stands. The corridors, the window's bay and how far you can be from a shredder's top (`SHRED_HIGH`, 1.8) are in `src/office.ts`. How the bots fly is in `src/bot.ts`, with its numbers under [Bots](#bots-srcbotts). How fast steering eases is in `src/controls.ts`, dead zones are in `src/gamepad.ts`, and the camera and name tags are in `src/client.ts`.
 
 **How long it takes:** a careful autopilot gets the Dart out in about 69 s, the Stunt in 75, and the Glider and the ball in 85, whatever the order. In the 12 races
-of eight bots in `test/bot.test.ts`, the first was out after 76 to 95 s (85 on average), a race took 96 to 115 s, and about two in three got out (3 to 7 of them), with nearly all the rest most of the way. No bot beat the autopilot's time for its fold. The best bot came about second
+of eight Normal bots in `test/bot.test.ts`, the first was out after 76 to 95 s (85 on average), a race took 96 to 115 s, and about two in three got out (3 to 7 of them), with nearly all the rest most of the way. No bot beat the autopilot's time for its fold. The best bot came about second
 on average, and the clumsiest seventh. The ball and the Stunt usually did best, and the Glider about two places worse. A bot on its own always got out, after 70 to 158 s, so `RACE_MOST` (180 s) cuts nobody off.
+
+**Easy and Hard** were measured over 6 races of eight bots each, also in `test/bot.test.ts` (their times are under [Bots](#bots-srcbotts)). An Easy bot on its own took 96 to 158 s, except for one clumsy Dart in 36 tries that wasn't out by 180 s. A Hard one took 58 to 119 s. The ducts let a Hard bot beat the autopilot, which goes the long way.
+Somebody flying steadily with the easy setting on is out in 69 to 88 s, depending on the fold, so they beat Easy bots: in the test they won all three races against seven of them.
 
 ### Test options (beta only)
 
@@ -362,7 +377,7 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 ### Tests
 
 `office.test.ts` (in all 120 orders: it fits, the way's clear, checkpoints, ducts, air), `physics.test.ts` (flying, stalling, the easy setting, the folds, air, bumping, the ball, and that nothing gets out of the building), `stuck.test.ts` (any fold can always get there, a clumsy little kid with
-the easy setting included), `match.test.ts` (races, picking, the throw and the boost, printing, the shredder, places, points, leaving, and eight planes racing the whole way), `mischief.test.ts` (crumpling, tape, coffee, switches, supplies, sheets, and never being stuck at the worst of it), `surprise.test.ts` (each surprise, the putter, the fish tank, and that nobody's ever stopped by one), `awards.test.ts` (awards and papers), `music.test.ts`, `bot.test.ts` (whole games of bots: how long they take, how often they're hit, that none beats the autopilot or gets stuck, and one on its own),
+the easy setting included), `match.test.ts` (races, picking, the throw and the boost, printing, the shredder, places, points, leaving, and eight planes racing the whole way), `mischief.test.ts` (crumpling, tape, coffee, switches, supplies, sheets, and never being stuck at the worst of it), `surprise.test.ts` (each surprise, the putter, the fish tank, and that nobody's ever stopped by one), `awards.test.ts` (awards and papers), `music.test.ts`, `bot.test.ts` (whole games of bots: how long they take, how often they're hit, that no Normal one beats the autopilot and none gets stuck, the three levels next to each other, somebody steady against Easy ones, and one on its own),
 `self.test.ts` (the browser and the server agreeing), `words.test.ts` (what the screen says and what you hear),
 `gamepad.test.ts` (controllers and the thumb joystick) and `server.test.ts`.
 
@@ -373,8 +388,8 @@ the easy setting included), `match.test.ts` (races, picking, the throw and the b
 - **Without the easy setting it's hard** for someone who jabs at the keys: the test's clumsy kid crashes about 5 to 13 times a race.
 - **Nobody has listened to the sounds or the music.** Controllers were tried only with a pretend one in the browser.
 - **Not tried on a real phone or Chromebook,** only at phone sizes in a browser on a computer without a graphics card, where it ran at about 17 to 35 frames a second with eight planes.
-- **Bots are balanced against an autopilot,** not against people. If they're still too good, turn down `MOST` in `src/bot.ts` for the best ones, or `GLIDES` toward 0 to slow all of them.
-- **The first bot is out a bit sooner than meant** in some races: 76 s at the quickest, where 80 to 100 was the plan.
+- **Bots are balanced against an autopilot,** not against people, at every level. If a level's too good, turn its `glides` in `BOT_SKILLS` (`src/bot.ts`) toward 0 to slow all of them, or turn down `MOST` for the best ones at every level.
+- **The first Normal bot is out a bit sooner than meant** in some races: 76 s at the quickest, where 80 to 100 was the plan.
 - **Bots hardly ever get batted, vacuumed or shredded,** since they know to keep away. People should meet all three more.
 - **Three of the areas always bend, and two never do,** so once you know an area, only which way it bends is new.
 - **Controllers** only work on secure pages (https or localhost), so not over plain http on home Wi-Fi.

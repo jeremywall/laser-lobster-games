@@ -84,7 +84,7 @@ export const BOT_SKILLS: Record<BotSkill, Flying> = {
     late: [0.8, 0.25], miss: [7, 2.5], turns: [1.1, 2.1], glides: [-0.045, -0.075], greedy: [0.6, 0.25], boosts: [0.1, 0.55],
     ducts: [0.3, 0.6], everyDuct: false, slipMost: [1.4, 0.8], slipEvery: [3, 8], holds: [35, 20],
   },
-  // For people who know the game: as good as they were before #480, when they noticed everything at once and flew straight at it.
+  // For people who know the game: about as good as they were before #480, when even the clumsy ones noticed at once and flew straight at it.
   hard: {
     late: [0.35, 0], miss: [3, 0], turns: [2, 2.6], glides: [-0.065, -0.13], greedy: [0.1, 0], boosts: [0.25, 0.8],
     ducts: [0.15, 0.5], everyDuct: true, slipMost: [1.2, 0.7], slipEvery: [2.5, 10], holds: [20, 12],
