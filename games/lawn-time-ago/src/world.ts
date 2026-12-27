@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import { createCreatures } from './creatures.ts';
+import { Crowd } from './crowd.ts';
 import type { Grass } from './grass.ts';
-import type { Course, HistorySpot } from './courses.ts';
-import { groundFor, inPond, KINDS } from './history.ts';
+import type { Course, HistorySpot, Pond } from './courses.ts';
+import { groundFor, inPond } from './history.ts';
 import type { Ground, History, Slab } from './history.ts';
 import { itemFor } from './items.ts';
 import type { Kit } from './kit.ts';
 import { lawnMask } from './lawn.ts';
-import { createScenery, createSky, LOOKS } from './scenery.ts';
+import { createScenery, createSky, LOOKS, spread } from './scenery.ts';
 import { createLabel, dice, disposeAll, paint, picture, Sculpture } from './shapes.ts';
 import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
+import { signFor } from './words.ts';
 
-/** One age of the track, for one history: the lawn, what lines it, the pond, and whatever everyone's mowing did. */
+/** One age of the track, for one history: the lawn, what lines it, the ponds, and whatever everyone's mowing did. */
 
 /** How much ground the sun's shadow picture covers around you. */
 export const SHADOW_SPAN = 110;
@@ -38,7 +40,7 @@ function strip(left: Point[], right: Point[], y: number, material: THREE.Materia
 }
 
 /** What lines the track: one piece for every bit of edge, except where there's a way through. */
-function edges(ground: Ground): THREE.InstancedMesh {
+function edges(ground: Ground, range: number): Crowd {
   const { track } = ground.course;
   const { cut } = track;
   const pieces: [Point, Point][] = [];
@@ -55,18 +57,17 @@ function edges(ground: Ground): THREE.InstancedMesh {
       add(track.cutPoint(d, (CUT_HALF + 0.6) * side), track.cutPoint(d + 3.5, (CUT_HALF + 0.6) * side), (p) => Math.abs(track.locate(p.x, p.z).side) < HALF_WIDTH + 0.6);
     }
   }
-  const mesh = new THREE.InstancedMesh(LOOKS[ground.age]!.edge().shape(), paint(), pieces.length);
   const pose = new THREE.Object3D();
-  pieces.forEach(([a, b], i) => {
+  const places = pieces.map(([a, b]) => {
     pose.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
     pose.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
     pose.scale.set(1, 1, Math.hypot(b.x - a.x, b.z - a.z) / 4);
     pose.updateMatrix();
-    mesh.setMatrixAt(i, pose.matrix);
+    return pose.matrix.clone();
   });
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  return mesh;
+  const crowd = new Crowd(LOOKS[ground.age]!.edge().shape(), paint(), places, range);
+  crowd.mesh.receiveShadow = true;
+  return crowd;
 }
 
 /** The start and finish: a checkered line, and the ring of light everyone comes out of the storm through. */
@@ -100,8 +101,8 @@ function startLine({ track }: Course): THREE.Group {
   return group;
 }
 
-/** The pond, with someone from the age having a dip in it. */
-function water({ track, pond }: Course, age: number): { group: THREE.Group; friend: THREE.Object3D } {
+/** A pond, with someone from the age having a dip in it. */
+function water({ track }: Course, pond: Pond, age: number): { group: THREE.Group; friend: THREE.Object3D } {
   const group = new THREE.Group();
   group.position.set(pond.x, 0, pond.z);
   const disc = (radius: number, y: number, color: number) => {
@@ -272,8 +273,8 @@ export interface World {
   sun: THREE.DirectionalLight;
   /** Hides spots once they're mowed. */
   mowed(history: History): void;
-  /** Call every frame. `clock` is the seconds since the age began, `pickups` which of them are there, and `eyes` where you are. */
-  update(time: number, camera: THREE.Vector3, clock: number, pickups: string, eyes: { x: number; z: number }): void;
+  /** Call every frame. `clock` is the seconds since the age began, `pickups` which of them are there, and `eyes` where you are. The camera has to be in place. */
+  update(time: number, camera: THREE.PerspectiveCamera, clock: number, pickups: string, eyes: { x: number; z: number }): void;
   dispose(): void;
 }
 
@@ -287,10 +288,11 @@ export function createWorld(course: Course, age: number, history: History, grass
 
   // In lots of pieces and pushed back a little: as two huge triangles, rounding sometimes put it in front of the lawn for a frame.
   const land = new THREE.Mesh(
-    new THREE.PlaneGeometry(1600, 1600, 40, 40).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(1920, 1920, 48, 48).rotateX(-Math.PI / 2),
     new THREE.MeshLambertMaterial({ color: look.land, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
   );
-  land.position.y = -0.06;
+  const middle = spread(track);
+  land.position.set(middle.x, -0.06, middle.z);
   land.receiveShadow = true;
   root.add(land);
 
@@ -303,9 +305,12 @@ export function createWorld(course: Course, age: number, history: History, grass
     for (let d = track.cut.from - 14; d <= track.cut.to + 14; d += 3) cut.push(d);
     lawns.push(strip(cut.map((d) => track.cutPoint(d, -CUT_HALF)), cut.map((d) => track.cutPoint(d, CUT_HALF)), 0, grass.ground));
   }
-  root.add(...lawns, edges(ground), createScenery(course, age, fewer), startLine(course));
-  const pond = water(course, age);
-  root.add(pond.group);
+  const scenery = createScenery(course, age, fewer);
+  const edge = edges(ground, fewer ? 180 : 260);
+  const crowds = [edge, ...scenery.crowds];
+  root.add(...lawns, edge.mesh, scenery.group, startLine(course));
+  const ponds = course.ponds.map((pond) => water(course, pond, age));
+  root.add(...ponds.map((p) => p.group));
 
   const arrows = picture(64, 64, (g) => {
     g.fillStyle = '#ff8a1f';
@@ -363,8 +368,9 @@ export function createWorld(course: Course, age: number, history: History, grass
     const model = young(spot, i);
     model.position.set(at.x, 0, at.z);
     model.rotation.y = at.yaw;
-    const kind = KINDS[spot.kind];
-    const icon = createLabel(`${kind.icon}→${kind.left.icon}`, '#1c2b1a', '#ffffffe8');
+    const sign = signFor(spot.kind);
+    // A warning is red, with a white edge.
+    const icon = sign.trouble ? createLabel(sign.text, '#ffffff', '#c8201c', '#ffffff') : createLabel(sign.text, '#1c2b1a', '#ffffffe8');
     icon.position.set(at.x, 5.4, at.z);
     root.add(model, icon);
     return [{ i, model, icon }];
@@ -396,6 +402,8 @@ export function createWorld(course: Course, age: number, history: History, grass
       for (const { i, model, icon } of spots) model.visible = icon.visible = !now[i];
     },
     update(time, camera, clock, pickups, eyes) {
+      camera.updateMatrixWorld();
+      for (const crowd of crowds) crowd.look(camera);
       creatures.update(clock, time, eyes);
       rows.forEach((at, i) => {
         // Gone at once when taken, and back with a little pop.
@@ -411,10 +419,12 @@ export function createWorld(course: Course, age: number, history: History, grass
       });
       items.instanceMatrix.needsUpdate = rings.instanceMatrix.needsUpdate = true;
       arrows.offset.y = (-time * 1.6) % 1;
-      pond.friend.position.set(Math.sin(time * 0.35) * 3, 0.1 + Math.sin(time * 1.7) * 0.15, Math.cos(time * 0.35) * 3);
-      pond.friend.rotation.y = time * 0.35 + Math.PI / 2;
+      for (const { friend } of ponds) {
+        friend.position.set(Math.sin(time * 0.35) * 3, 0.1 + Math.sin(time * 1.7) * 0.15, Math.cos(time * 0.35) * 3);
+        friend.rotation.y = time * 0.35 + Math.PI / 2;
+      }
       for (const { icon } of spots) {
-        const away = icon.position.distanceTo(camera);
+        const away = icon.position.distanceTo(camera.position);
         const size = Math.max(2, Math.min(7, away * 0.052));
         icon.scale.set(size * (icon.userData.wide as number), size, 1);
         icon.position.y = 4.4 + size * 0.5 + Math.sin(time * 2.4) * 0.25;

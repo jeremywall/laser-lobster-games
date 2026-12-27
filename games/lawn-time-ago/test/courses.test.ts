@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COURSES, pickCourses } from '../src/courses.ts';
+import { LAST_AGE } from '../src/history.ts';
 import { cellAt } from '../src/lawn.ts';
 import { Match } from '../src/match.ts';
 import { CUT_HALF, HALF_WIDTH, MOWER_RADIUS } from '../src/tuning.ts';
@@ -49,7 +50,7 @@ test('each race is on the track picked for it, with everyone behind its line', (
   assert.ok(match.finished);
 });
 
-for (const { name, track, pond } of COURSES) {
+for (const { name, track, ponds, pickups, spots } of COURSES) {
   test(`${name}: every bend is wide enough for the lawn, and no two parts of it touch`, () => {
     for (let s = 0; s < track.length; s += 4) {
       const [a, b] = [track.center(s).yaw, track.center(s + 12).yaw];
@@ -63,13 +64,30 @@ for (const { name, track, pond } of COURSES) {
       }
     }
     // Only the bit of track beside it gets wet.
-    assert.ok(Math.abs(track.locate(pond.x, pond.z).side) > pond.r);
+    for (const pond of ponds) assert.ok(Math.abs(track.locate(pond.x, pond.z).side) > pond.r);
   });
 
-  test(`${name}: the shortcut is clear of the loop, saves about 3 seconds, and takes a mower`, () => {
+  test(`${name}: it's long, and there's something to do in both halves`, () => {
+    assert.ok(track.length > 2100 && track.length < 2700, `${track.length}`);
+    assert.equal(ponds.length, 2);
+    assert.equal(pickups.length, 10 * 3);
+    // Never far from the next row of pick-ups.
+    const rows = [...new Set(pickups.map((p) => p.s))];
+    rows.forEach((s, i) => assert.ok(track.wrap(rows[(i + 1) % rows.length]! - s) < 360, `nothing for a while after ${s}`));
+    for (const things of [ponds, spots.filter((p) => p.kind !== 'sapling')]) {
+      const first = things.filter((p) => p.s < track.length / 2).length;
+      assert.ok(first > 0 && first < things.length);
+    }
+    for (let age = 0; age < LAST_AGE; age++) {
+      const at = spots.filter((p) => p.age === age).map((p) => (p.kind === 'sapling' ? track.cut.s0 : p.s) < track.length / 2);
+      assert.ok(at.includes(true) && at.includes(false), `all of age ${age}'s spots are in one half`);
+    }
+  });
+
+  test(`${name}: the shortcut is clear of the loop, saves about 4 seconds, and takes a mower`, () => {
     const { from, to, s0, s1 } = track.cut;
     const saved = track.gap(s0, s1) - (to - from);
-    assert.ok(saved > 80 && saved < 120, `${saved}`);
+    assert.ok(saved > 100 && saved < 150, `${saved}`);
     assert.ok(CUT_HALF > MOWER_RADIUS * 3);
     const middle = track.cutPoint((from + to) / 2);
     assert.ok(Math.abs(track.locate(middle.x, middle.z).side) > HALF_WIDTH + CUT_HALF + 5, 'there’s nothing between it and the track');

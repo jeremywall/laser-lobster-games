@@ -1,3 +1,4 @@
+import type { BoostKind } from './boxes.ts';
 import type { ItemKind } from './items.ts';
 import { chargeLevel } from './physics.ts';
 import type { State } from './shared.ts';
@@ -6,7 +7,7 @@ import { winners } from './words.ts';
 /** Something worth making a noise about. */
 export type Cue =
   | 'tick' | 'go' | 'bump' | 'splash' | 'splashFar' | 'snip' | 'charged' | 'boost' | 'storm' | 'arrive' | 'finish' | 'win' | 'lose'
-  | 'pick' | 'page' | 'grab' | 'spray' | 'ouch' | 'gotcha' | ItemKind;
+  | 'pick' | 'page' | 'grab' | 'spray' | 'ouch' | 'gotcha' | 'pop' | BoostKind | ItemKind;
 
 /** Compares two updates and works out what just happened to you. Drifting and boosting come from the browser itself (`driftCues`). */
 export function cuesFor(before: State, after: State, me: string): Cue[] {
@@ -16,7 +17,9 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   const second = Math.ceil(after.clock) !== Math.ceil(before.clock);
   // The banner's 3, 2, 1: the last second is GO.
   if (after.phase === 'ready' && second && after.clock > 0.5) cues.add('tick');
-  if (after.phase === 'play' && before.phase === 'ready') cues.add('go');
+  // The same after a storm, where each number is a whole second.
+  if (after.phase === 'set' && (second || before.phase !== 'set')) cues.add('tick');
+  if (after.phase === 'play' && (before.phase === 'ready' || before.phase === 'set')) cues.add('go');
   if (after.phase === 'storm' && before.phase !== 'storm') cues.add('storm');
   if (after.lastChance > 0 && after.lastChance <= 5 && Math.ceil(after.lastChance) !== Math.ceil(before.lastChance) && now && now.finished < 0) cues.add('tick');
   after.spots.forEach((by, i) => { if (by === me && before.spots[i] !== me) cues.add('snip'); });
@@ -28,9 +31,11 @@ export function cuesFor(before: State, after: State, me: string): Cue[] {
   if (!was || !now || after.race !== before.race) return [...cues];
   if (now.held && !was.held) cues.add('grab');
   if (was.held && !now.held) cues.add(was.held);
+  if (now.boxes > was.boxes && now.prize) cues.add('pop').add(now.prize);
   if (now.spray && !was.spray) cues.add('spray');
   if (now.hits > was.hits) cues.add('ouch');
-  if (after.phase === 'play' && after.age > 0 && now.hold === 0 && (was.hold > 0 || before.phase === 'storm')) cues.add('arrive');
+  // Your turn to set off. Whoever's first has the "go" for that.
+  if (after.phase === 'play' && now.hold === 0 && was.hold > 0) cues.add('arrive');
   if (now.finished >= 0 && was.finished < 0) cues.add('finish');
   if (now.dunk > 0 && was.dunk === 0) cues.add('splash');
   else if (now.bumps > was.bumps) cues.add('bump');

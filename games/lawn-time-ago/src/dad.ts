@@ -335,6 +335,18 @@ export function createMower(color: string, seat: number, kit: Kit) {
   flame.position.set(0, 0.9, -3.3);
   flame.visible = false;
   root.add(flame);
+  // A rocket mower's: three fires, one inside the other, that you can see through to the hottest.
+  const blaze = new THREE.Group();
+  for (const [color, wide, long, opacity] of [[0xff3d12, 1.15, 6.4, 0.5], [0xff9a1f, 0.8, 5, 0.65], [0xfff6a8, 0.45, 3.4, 0.95]] as const) {
+    const fire = new THREE.Mesh(new THREE.ConeGeometry(wide, long, 10).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+    fire.position.z = -long / 2;
+    // The shortest is the hottest, and goes on top.
+    fire.renderOrder = 7 - long;
+    blaze.add(fire);
+  }
+  blaze.position.set(0, 1, -2);
+  blaze.visible = false;
+  root.add(blaze);
 
   // What he's holding, up over his shoulder where everyone behind can see it.
   const holding = new THREE.Mesh(undefined, kit.material);
@@ -346,6 +358,7 @@ export function createMower(color: string, seat: number, kit: Kit) {
     root,
     body,
     flame,
+    blaze,
     /** Puts them on the mower and in the clothes they picked, with this age's touch. Does nothing if they're wearing it. */
     dress([mower, dad]: Outfit, age: number) {
       const key = `${mower} ${dad} ${age}`;

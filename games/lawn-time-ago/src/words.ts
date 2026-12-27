@@ -1,7 +1,8 @@
 import { AWARDS } from './awards.ts';
 import type { Award } from './awards.ts';
-import type { Course } from './courses.ts';
-import { AGES, changes, iconFor, KINDS, LAST_AGE } from './history.ts';
+import type { BoostKind } from './boxes.ts';
+import type { Course, Kind } from './courses.ts';
+import { AGES, becameOf, changes, KINDS, LAST_AGE } from './history.ts';
 import type { History } from './history.ts';
 import type { Harm } from './items.ts';
 import type { MowerView, Result, State } from './shared.ts';
@@ -10,13 +11,17 @@ import type { MowerView, Result, State } from './shared.ts';
 
 export const ordinal = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? 'th'}`;
 
-/** What changed, for the storm: "Dave mowed the sapling: the shortcut stays open". */
-export function changeLines(course: Course, age: number, history: History, nameOf: (id: string) => string): { icon: string; who: string; text: string }[] {
-  return changes(course, age, history).map(({ spot, icon, by, text }) => {
-    if (spot === null) return { icon, who: 'The flowers nobody mowed', text };
-    const { name, age: from } = course.spots[spot]!;
-    if (from < age) return { icon, who: `Nobody ever mowed ${name}`, text };
-    return { icon, who: `${by ? nameOf(by) : 'Nobody'} mowed ${name}`, text };
+/** The sign over a spot: what it is, and what it becomes if nobody mows it. */
+export function signFor(kind: Kind): { text: string; trouble: boolean } {
+  const { icon, left, trouble = false } = KINDS[kind];
+  return { text: `${icon}→${left.icon}${trouble ? ' ⚠️' : ''}`, trouble };
+}
+
+/** What changed, for the storm: "Dave mowed the sapling: the shortcut stays open". The ones that are `trouble` stand out. */
+export function changeLines(course: Course, age: number, history: History, nameOf: (id: string) => string): { icon: string; who: string; text: string; trouble: boolean }[] {
+  return changes(course, age, history).map(({ spot, icon, by, text, trouble }) => {
+    const who = spot === null ? 'The flowers nobody mowed' : `${by ? nameOf(by) : 'Nobody'} mowed ${course.spots[spot]!.name}`;
+    return { icon, who, text, trouble };
   });
 }
 
@@ -27,16 +32,16 @@ export interface Chapter {
   lines: { icon: string; who: string; spot: string; tale: string }[];
 }
 
-/** The history book: what happened to every spot, age by age, and whose fault it was. */
-export function historyBook(course: Course, history: History, nameOf: (id: string) => string): Chapter[] {
+/** The history book: what happened to every spot, age by age, and whose fault it was. `reached` is the age the race got to. */
+export function historyBook(course: Course, history: History, nameOf: (id: string) => string, reached: number = LAST_AGE): Chapter[] {
   return AGES.slice(0, LAST_AGE).map(({ icon, name }, age) => ({
     icon,
     title: name,
     lines: course.spots.flatMap((spot, i) => {
       if (spot.age !== age) return [];
       const by = history[i];
-      const { icon: became, tale } = KINDS[spot.kind][by ? 'mowed' : 'left'];
-      return [{ icon: iconFor(course, i, LAST_AGE, history) ?? became, who: by ? nameOf(by) : 'Nobody', spot: spot.name, tale }];
+      const { icon, tale } = by ? KINDS[spot.kind].mowed : becameOf(spot.kind, spot.age, reached);
+      return [{ icon, who: by ? nameOf(by) : 'Nobody', spot: spot.name, tale }];
     }),
   }));
 }
@@ -52,14 +57,18 @@ export function awardLines(awards: readonly Award[], nameOf: (id: string) => str
 /** The big words in the middle. */
 export function bannerText(state: State, mine: MowerView | undefined, wrongWay: boolean): string {
   if (state.phase === 'ready') return state.clock > 0.9 ? String(Math.ceil(state.clock - 1)) : 'Mow!';
+  if (state.phase === 'set') return String(Math.max(1, Math.ceil(state.clock)));
   if (state.phase !== 'play') return '';
-  if (state.age === 0 && state.clock < 1.2) return 'Mow!';
+  if (state.clock < 1.2) return state.age === 0 ? 'Mow!' : 'Go!';
   if (!mine) return '';
   if (mine.finished >= 0) return `${ordinal(mine.place)} place!`;
   if (mine.dunk > 0) return 'Splash!';
   if (state.lastChance >= 0) return `Hurry! ${Math.ceil(state.lastChance)}`;
   return wrongWay ? 'Wrong way!' : '';
 }
+
+/** What was in the boost box. */
+export const PRIZES: Record<BoostKind, string> = { putt: '💨 Putt-putt!', turbo: '⚡ Turbo!', mega: '🔥 Mega boost!', rocket: '🚀 ROCKET MOWER!' };
 
 /** What just hit you, and whose fault it was. */
 export function ouchText(what: Harm, who: string): string {

@@ -82,6 +82,9 @@
 .lt-news li { display: flex; align-items: center; gap: 12px; padding: 5px 14px 5px 10px; border-radius: 14px; background: #ffffff1c; text-align: left; font-size: clamp(0.92rem, 3.2vmin, 1.2rem); line-height: 1.22; }
 .lt-news li > span:first-child { font-size: 1.7em; }
 .lt-news b { display: block; color: #ffe066; }
+/* Whatever came out of the nest, so nobody meets a dragon and wonders why. */
+.lt-news li.is-trouble { background: #ffb01f; color: #2a1200; font-size: clamp(1.02rem, 3.7vmin, 1.4rem); font-weight: 700; }
+.lt-news li.is-trouble b { color: #7a1200; }
 
 .lt-end { container-type: size; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; }
 /* On the tiniest phones the book can be dragged up and down. */

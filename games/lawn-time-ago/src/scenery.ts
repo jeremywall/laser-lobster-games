@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { dice, paint, picture, Sculpture } from './shapes.ts';
-import { COURSES } from './courses.ts';
 import type { Course } from './courses.ts';
 import { weedAt } from './creatures.ts';
+import { Crowd } from './crowd.ts';
 import type { GrassColors } from './grass.ts';
+import type { Track } from './track.ts';
 import { CUT_HALF, HALF_WIDTH } from './tuning.ts';
 
 /** What's different about how each age looks: its colors, its trees and buildings, and what lines the track. */
@@ -18,9 +19,9 @@ export interface Look {
   grass: GrassColors;
   /** One piece of what lines the track, 4 long along z. */
   edge(): Sculpture;
-  /** Things dotted about, and how much room each needs. */
+  /** Things dotted about, how many there are for each PER_LAND of land, and how much room each needs. */
   props: { build(): Sculpture; count: number; room: number }[];
-  /** Big things there's one of, away from the track. They're put where they look best on the first track, and moved clear of the others (`settle`). */
+  /** Big things there's one of, away from the track. They're laid out for the first track, and moved clear of whichever one it is (`settle`). */
   sights(): THREE.Object3D;
 }
 
@@ -113,12 +114,17 @@ const dinosaurs: Look = {
         .tube(0xff7a2b, [0, 90.3, 0], [18, 1, 18], { sides: 11 })
         .tube(0xff9a3d, [14, 72, 14], [3, 42, 3], { sides: 6, turn: [0.72, 0, -0.72] })
         .lump(0xcfc6c0, [4, 108, 0], [20, 14, 18]).lump(0xe3dcd6, [18, 124, 6], [26, 15, 22])
-        .mesh(), -250, 330),
-      stand(longNeck(0x6f9e86, 0x557f6b).mesh(), 70, -45, 1.9, 0.95),
+        .mesh(), -390, 400),
+      stand(longNeck(0x6f9e86, 0x557f6b).mesh(), 110, -20, 1.9, 0.95),
       stand(longNeck(0xa98bb0, 0x8a6d93).mesh(), 235, 40, -1.2, 1.15),
-      stand(longNeck(0x7fa3c0, 0x5f83a3).mesh(), 30, 125, 0.4, 0.8),
-      stand(tRex().mesh(), -65, 45, 2.4, 0.95),
+      stand(longNeck(0x7fa3c0, 0x5f83a3).mesh(), 14, 110, 0.4, 0.8),
+      stand(longNeck(0x9fa86b, 0x7f8850).mesh(), -80, 240, 1.7, 0.95),
+      stand(longNeck(0x6f9e86, 0x557f6b).mesh(), -300, -10, 1.4, 1.1),
+      stand(tRex().mesh(), 14, 45, 2.4, 0.95),
       stand(tRex().mesh(), 60, -178, -0.3, 1.1),
+      stand(tRex().mesh(), 60, 262, 0.2, 1),
+      stand(tRex().mesh(), -60, 360, 3, 1.1),
+      stand(tRex().mesh(), -265, 150, 1.6, 1.1),
     );
     return group;
   },
@@ -146,6 +152,11 @@ const tent = (a: number, b: number) => {
   return s.tube(a, [0, 4.8, 0], [3.7, 3.4, 3.7], { top: 0, sides: 8 }).tube(b, [0, 3.2, 0], [3.75, 0.5, 3.75], { sides: 8 })
     .tube(0x6b4a2f, [0, 7, 0], [0.08, 2, 0.08], { sides: 4 }).box(b, [0.7, 7.6, 0], [1.4, 0.7, 0.06]).box(0x3a2f28, [0, 1.3, 2.75], [1.4, 2.6, 0.3]);
 };
+
+const windmill = () => new Sculpture().tube(0xe9dcc2, [0, 7, 0], [5, 14, 5], { top: 0.7, sides: 9 }).tube(0xa5452f, [0, 16, 0], [4.4, 5, 4.4], { top: 0, sides: 9 })
+  .box(0xf7f0df, [0, 13, 4.6], [1.6, 19, 0.25], [0, 0, 0.5]).box(0xf7f0df, [0, 13, 4.6], [19, 1.6, 0.25], [0, 0, 0.5]);
+
+const tower = (roof: number) => new Sculpture().tube(0xb9b4ab, [0, 9, 0], [4.6, 18, 4.6], { sides: 10 }).tube(roof, [0, 21.5, 0], [5.8, 8, 5.8], { top: 0, sides: 10 }).box(0x39404f, [0, 13, 4.4], [1.2, 2.4, 0.6]);
 
 const castles: Look = {
   sky: 0x4f7ed6, haze: 0xe2e6f7, sun: 0xfff0d8, land: 0x5d9a4c,
@@ -175,12 +186,16 @@ const castles: Look = {
   sights() {
     const group = new THREE.Group();
     group.add(
-      stand(castle().mesh(), -20, 235, Math.PI, 1.35),
+      stand(castle().mesh(), -20, 385, Math.PI, 1.35),
       stand(castle().mesh(), 285, -60, -1.7, 0.95),
-      // A windmill in the middle.
-      stand(new Sculpture().tube(0xe9dcc2, [0, 7, 0], [5, 14, 5], { top: 0.7, sides: 9 }).tube(0xa5452f, [0, 16, 0], [4.4, 5, 4.4], { top: 0, sides: 9 })
-        .box(0xf7f0df, [0, 13, 4.6], [1.6, 19, 0.25], [0, 0, 0.5]).box(0xf7f0df, [0, 13, 4.6], [19, 1.6, 0.25], [0, 0, 0.5]).mesh(), 62, -72, 2.6, 1),
-      stand(new Sculpture().tube(0xb9b4ab, [0, 9, 0], [4.6, 18, 4.6], { sides: 10 }).tube(0xa03c44, [0, 21.5, 0], [5.8, 8, 5.8], { top: 0, sides: 10 }).box(0x39404f, [0, 13, 4.4], [1.2, 2.4, 0.6]).mesh(), -72, 50, 2, 1),
+      stand(castle().mesh(), -330, 60, 1.6, 1),
+      // Windmills, one in the middle of each half.
+      stand(windmill().mesh(), 112, -20, 2.6, 1),
+      stand(windmill().mesh(), -70, 255, 0.3, 1),
+      stand(tower(0xa03c44).mesh(), 14, 70, 2, 1),
+      stand(tower(0x3f5fa8).mesh(), -205, -30, 1, 1),
+      stand(tower(0xa03c44).mesh(), 235, 180, -1.4, 1.1),
+      stand(tower(0x3f5fa8).mesh(), -250, 160, 1.4, 1.1),
     );
     return group;
   },
@@ -228,10 +243,13 @@ const today: Look = {
     const material = paint();
     // Streets of houses all round the outside, facing in, and a few in the middle.
     for (const [x, z, turn, kind] of [
-      [-120, -165, 0, 0], [-85, -165, 0, 1], [-50, -165, 0, 2], [-15, -165, 0, 3], [20, -165, 0, 0], [55, -165, 0, 1], [90, -165, 0, 2],
-      [215, -70, -1.57, 1], [212, -30, -1.57, 3], [210, 10, -1.57, 0], [205, 50, -1.57, 2], [200, 90, -1.57, 1],
-      [-185, -20, 1.57, 2], [-190, 25, 1.57, 0], [-185, 70, 1.57, 1], [30, 95, Math.PI, 3], [5, 130, Math.PI, 2], [15, 45, 0, 0], [70, -72, 0, 1], [-70, 20, 1.57, 3],
-      [110, -65, 0, 2], [110, 5, Math.PI, 0], [-60, 145, Math.PI, 1], [-100, 150, Math.PI, 0],
+      [-225, -160, 0, 2], [-190, -165, 0, 3], [-155, -165, 0, 0], [-120, -165, 0, 0], [-85, -165, 0, 1], [-50, -165, 0, 2], [-15, -165, 0, 3], [20, -165, 0, 0], [55, -165, 0, 1], [90, -165, 0, 2],
+      [215, -70, -1.57, 1], [212, -30, -1.57, 3], [210, 10, -1.57, 0], [205, 50, -1.57, 2], [203, 90, -1.57, 1], [200, 130, -1.57, 3], [215, 210, -1.57, 0], [217, 250, -1.57, 2], [205, 300, -1.57, 1],
+      [130, 352, Math.PI, 3], [95, 354, Math.PI, 0], [60, 356, Math.PI, 2], [25, 356, Math.PI, 1], [-10, 356, Math.PI, 3], [-45, 356, Math.PI, 0], [-80, 356, Math.PI, 2], [-115, 356, Math.PI, 1], [-150, 354, Math.PI, 3],
+      [-255, 275, 1.57, 1], [-258, 235, 1.57, 0], [-255, 195, 1.57, 2], [-290, 50, 1.57, 3], [-290, 10, 1.57, 1], [-290, -30, 1.57, 2], [-285, -70, 1.57, 0],
+      // And in the middle.
+      [15, 50, 0, 0], [15, 85, 0, 2], [15, 120, Math.PI, 3], [112, -65, 0, 2], [110, 5, Math.PI, 0], [-150, 262, Math.PI, 3], [-110, 262, Math.PI, 1], [-70, 262, Math.PI, 0], [-30, 262, Math.PI, 2], [40, 262, Math.PI, 1], [90, 262, Math.PI, 3],
+      [-70, 215, 0, 1], [-205, -10, 1.57, 1], [-205, -50, 1.57, 3],
     ] as const) {
       const home = new THREE.Mesh(homes[kind], material);
       home.castShadow = home.receiveShadow = true;
@@ -240,7 +258,7 @@ const today: Look = {
     // A water tower to find your way by.
     group.add(stand(new Sculpture()
       .ball(0x9fd0ea, [0, 34, 0], [10, 8, 10]).box(0xffffff, [0, 34, 0], [20.4, 2, 6]).tube(0xdfe7ea, [0, 14, 0], [2, 28, 2], { sides: 8 })
-      .tube(0xdfe7ea, [-6, 14, -5], [0.6, 29, 0.6], { sides: 6 }).tube(0xdfe7ea, [6, 14, -5], [0.6, 29, 0.6], { sides: 6 }).tube(0xdfe7ea, [0, 14, 7], [0.6, 29, 0.6], { sides: 6 }).mesh(), -10, 215));
+      .tube(0xdfe7ea, [-6, 14, -5], [0.6, 29, 0.6], { sides: 6 }).tube(0xdfe7ea, [6, 14, -5], [0.6, 29, 0.6], { sides: 6 }).tube(0xdfe7ea, [0, 14, 7], [0.6, 29, 0.6], { sides: 6 }).mesh(), -90, 180));
     return group;
   },
 };
@@ -299,18 +317,19 @@ const west: Look = {
     const shops = [shop(0xc98b5a, 0x7a3b2a, 11), shop(0x7fa3a0, 0xf0e2c0, 9), shop(0xb85c46, 0xf5c542, 12), shop(0xd9b87a, 0x5a3a2a, 10)].map((h) => h.shape());
     const material = paint();
     for (const [x, z, turn, kind] of [
-      [-60, -160, 0, 0], [-46, -160, 0, 1], [-32, -160, 0, 2], [-17, -160, 0, 3], [-3, -160, 0, 1], [30, -72, 0, 2], [44, -72, 0, 3], [15, 55, 0, 0], [28, 55, 0, 1], [215, 10, -1.57, 2], [215, 25, -1.57, 3], [-70, 20, 1.57, 0], [-70, 34, 1.57, 1],
+      [-60, -160, 0, 0], [-46, -160, 0, 1], [-32, -160, 0, 2], [-17, -160, 0, 3], [-3, -160, 0, 1], [100, -30, 0, 2], [114, -30, 0, 3], [8, 75, 0, 0], [22, 75, 0, 1], [215, 10, -1.57, 2], [215, 25, -1.57, 3],
+      [60, 262, Math.PI, 0], [45, 262, Math.PI, 1], [30, 262, Math.PI, 2], [-60, 355, Math.PI, 3], [-74, 355, Math.PI, 0], [-88, 355, Math.PI, 1], [-102, 355, Math.PI, 2], [-288, -20, 1.57, 0], [-288, -5, 1.57, 3], [-205, -30, 1.57, 1],
     ] as const) {
       const front = new THREE.Mesh(shops[kind], material);
       front.castShadow = front.receiveShadow = true;
       group.add(stand(front, x, z, turn, 1, 8));
     }
     group.add(
-      stand(mesa(60, 95).mesh(), -260, 300), stand(mesa(45, 75).mesh(), -340, 180, 0.6), stand(mesa(55, 110).mesh(), 330, 220, 1), stand(mesa(38, 70).mesh(), 340, -200, 0.3), stand(mesa(42, 85).mesh(), -330, -210, 2),
-      stand(mesa(9, 24).mesh(), 25, 128, 0.4), stand(mesa(8, 30).mesh(), 108, -30, 1.1),
+      stand(mesa(60, 95).mesh(), -360, 380), stand(mesa(45, 75).mesh(), -390, 180, 0.6), stand(mesa(55, 110).mesh(), 345, 220, 1), stand(mesa(38, 70).mesh(), 340, -200, 0.3), stand(mesa(42, 85).mesh(), -390, -210, 2), stand(mesa(48, 80).mesh(), 140, 480, 1.4),
+      stand(mesa(9, 24).mesh(), 15, 115, 0.4), stand(mesa(8, 30).mesh(), 110, 15, 1.1), stand(mesa(11, 26).mesh(), -110, 262, 0.7), stand(mesa(8, 28).mesh(), -80, 200, 2),
       // A water tower on legs, to find your way by.
       stand(new Sculpture().tube(0x9c6f48, [0, 17, 0], [5, 7, 5], { sides: 12 }).tube(0x6b4a2f, [0, 22, 0], [5.6, 3.4, 5.6], { top: 0, sides: 12 }).tube(0x4a4d52, [0, 15, 0], [5.1, 0.4, 5.1], { sides: 12 }).tube(0x4a4d52, [0, 19, 0], [5.1, 0.4, 5.1], { sides: 12 })
-        .tube(0x7a5232, [-3, 7, -3], [0.4, 14, 0.4], { sides: 5 }).tube(0x7a5232, [3, 7, -3], [0.4, 14, 0.4], { sides: 5 }).tube(0x7a5232, [-3, 7, 3], [0.4, 14, 0.4], { sides: 5 }).tube(0x7a5232, [3, 7, 3], [0.4, 14, 0.4], { sides: 5 }).mesh(), -10, 195),
+        .tube(0x7a5232, [-3, 7, -3], [0.4, 14, 0.4], { sides: 5 }).tube(0x7a5232, [3, 7, -3], [0.4, 14, 0.4], { sides: 5 }).tube(0x7a5232, [-3, 7, 3], [0.4, 14, 0.4], { sides: 5 }).tube(0x7a5232, [3, 7, 3], [0.4, 14, 0.4], { sides: 5 }).mesh(), -10, 262),
     );
     return group;
   },
@@ -345,10 +364,11 @@ const future: Look = {
   sights() {
     const group = new THREE.Group();
     group.add(
-      stand(skyscraper(0x6f63d8, 0x7ff3ff, 80).mesh(), -40, 225), stand(skyscraper(0x8d5fd0, 0xff7fdc, 105).mesh(), 40, 250), stand(skyscraper(0x4f7fd8, 0xfff27a, 70).mesh(), 250, 60), stand(skyscraper(0x6f63d8, 0xff7fdc, 90).mesh(), 265, -80),
-      stand(skyscraper(0x4f7fd8, 0x7ff3ff, 85).mesh(), -240, 60), stand(skyscraper(0x8d5fd0, 0xfff27a, 60).mesh(), 60, -210), stand(skyscraper(0x6f63d8, 0x7ff3ff, 34).mesh(), 25, 120, 0, 0.7), stand(skyscraper(0x8d5fd0, 0xfff27a, 34).mesh(), 108, -30, 0, 0.7),
+      stand(skyscraper(0x6f63d8, 0x7ff3ff, 80).mesh(), -40, 385), stand(skyscraper(0x8d5fd0, 0xff7fdc, 105).mesh(), 60, 400), stand(skyscraper(0x4f7fd8, 0xfff27a, 70).mesh(), 250, 60), stand(skyscraper(0x6f63d8, 0xff7fdc, 90).mesh(), 265, -80),
+      stand(skyscraper(0x4f7fd8, 0x7ff3ff, 85).mesh(), -310, 60), stand(skyscraper(0x8d5fd0, 0xfff27a, 60).mesh(), 60, -210), stand(skyscraper(0x4f7fd8, 0xff7fdc, 75).mesh(), -140, -220), stand(skyscraper(0x6f63d8, 0xfff27a, 95).mesh(), -290, 270), stand(skyscraper(0x8d5fd0, 0x7ff3ff, 65).mesh(), 255, 230),
+      stand(skyscraper(0x6f63d8, 0x7ff3ff, 34).mesh(), 15, 100, 0, 0.7), stand(skyscraper(0x8d5fd0, 0xfff27a, 34).mesh(), 112, -20, 0, 0.7), stand(skyscraper(0x4f7fd8, 0xff7fdc, 34).mesh(), -80, 250, 0, 0.7), stand(skyscraper(0x6f63d8, 0xfff27a, 34).mesh(), 60, 262, 0, 0.7),
     );
-    for (const [x, y, z, size] of [[-70, 46, 40, 1], [115, 60, 30, 1.3], [30, 52, -80, 0.8], [-150, 70, 160, 1.6]] as const) {
+    for (const [x, y, z, size] of [[-70, 46, 40, 1], [115, 60, 30, 1.3], [30, 52, -80, 0.8], [-250, 70, 130, 1.6], [20, 56, 250, 1.2], [-120, 48, 330, 0.9]] as const) {
       const ship = stand(saucer().mesh(), x, z, x, size);
       ship.position.y = y;
       ship.rotation.z = 0.15;
@@ -361,25 +381,34 @@ const future: Look = {
       mesh.position.set(x, y, z);
       group.add(mesh);
     };
-    planet(0xffa86b, 0xffe0b0, -330, 210, 430, 52);
-    planet(0x8fd8ff, 0xffffff, 430, 170, 260, 30);
+    planet(0xffa86b, 0xffe0b0, -330, 210, 480, 52);
+    planet(0x8fd8ff, 0xffffff, 590, 200, 240, 30);
     return group;
   },
 };
 
 export const LOOKS: readonly Look[] = [dinosaurs, castles, west, today, future];
 
-/** Whether something with this much room round it is well clear of the track, the shortcut and the pond. */
-const clear = ({ track, pond }: Course, x: number, z: number, room: number) => Math.hypot(x - pond.x, z - pond.z) > pond.r + 1.5 + room
-  && Math.abs(track.locate(x, z).side) > HALF_WIDTH + 1.5 + room && Math.abs(track.locateCut(x, z).side) > CUT_HALF + 1.5 + room;
+/** The middle of the land a track covers, how far it goes from there each way, and how far away its farthest bit is. */
+export function spread(track: Track): { x: number; z: number; wide: number; long: number; reach: number } {
+  const all = Array.from({ length: track.points }, (_, i) => track.center(i * track.step));
+  const [xs, zs] = [all.map((p) => p.x), all.map((p) => p.z)];
+  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+  const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  return { x, z, wide: (x1 - x0) / 2, long: (z1 - z0) / 2, reach: Math.max(...all.map((p) => Math.hypot(p.x - x, p.z - z))) };
+}
+
+/** Whether something with this much room round it is well clear of the track, the shortcut and the ponds. */
+const clear = ({ track, ponds }: Course, x: number, z: number, room: number) => ponds.every((pond) => Math.hypot(x - pond.x, z - pond.z) > pond.r + 1.5 + room)
+  && !track.passes(x, z, HALF_WIDTH + 1.5 + room) && Math.abs(track.locateCut(x, z).side) > CUT_HALF + 1.5 + room;
 
 /** How far a sight can be moved to find room for it. */
 const FARTHEST_MOVE = 110;
 
 /**
- * Finds a place for each of an age's big things. The first track is what they were laid out round,
- * so there they only have to fit. On any other, each goes to the nearest place that's clear of the
- * track and of the ones before it, and turns to face the track. Returns the ground they take up.
+ * Finds a place for each of an age's big things. They were laid out round the first track. Each goes
+ * to the nearest place that's clear of the track and of the ones before it, and if that's somewhere
+ * else, turns to face the track. Returns the ground they take up.
  */
 function settle(course: Course, sights: THREE.Object3D): [x: number, z: number, room: number][] {
   const taken: [number, number, number][] = [];
@@ -387,19 +416,14 @@ function settle(course: Course, sights: THREE.Object3D): [x: number, z: number, 
     const { position: at, userData } = sight;
     // Flying saucers and planets are out of everyone's way.
     if (at.y !== 0 || !(sight instanceof THREE.Mesh)) continue;
-    if (course === COURSES[0]) {
-      if (userData.room && !clear(course, at.x, at.z, userData.room)) sight.removeFromParent();
-      else taken.push([at.x, at.z, 13]);
-      continue;
-    }
-    sight.geometry.computeBoundingBox();
+    if (!sight.geometry.boundingBox) sight.geometry.computeBoundingBox();
     const box = sight.geometry.boundingBox!;
     const room: number = userData.room ?? Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z) * sight.scale.x;
     let found = false;
     for (let away = 0; away <= FARTHEST_MOVE && !found; away += 5) {
       for (let i = 0; i < (away ? 16 : 1) && !found; i++) {
         const [x, z] = [at.x + Math.cos((i / 8) * Math.PI) * away, at.z + Math.sin((i / 8) * Math.PI) * away];
-        if (!clear(course, x, z, room) || taken.some(([tx, tz, r]) => Math.hypot(tx - x, tz - z) < r + room * 0.8)) continue;
+        if (taken.some(([tx, tz, r]) => Math.hypot(tx - x, tz - z) < r + room * 0.8) || !clear(course, x, z, room)) continue;
         found = true;
         if (away > 0) {
           at.set(x, 0, z);
@@ -415,56 +439,80 @@ function settle(course: Course, sights: THREE.Object3D): [x: number, z: number, 
   return taken;
 }
 
+/** Turns sights that are the same model, such as houses, into a crowd each, so a whole street is one draw. */
+function gather(sights: THREE.Object3D, range: number): Crowd[] {
+  const same = new Map<THREE.BufferGeometry, THREE.Mesh[]>();
+  for (const sight of sights.children) if (sight instanceof THREE.Mesh) same.set(sight.geometry, [...(same.get(sight.geometry) ?? []), sight]);
+  return [...same].flatMap(([shape, meshes]) => {
+    if (meshes.length < 2) return [];
+    const crowd = new Crowd(shape, meshes[0]!.material as THREE.Material, meshes.map((mesh) => {
+      mesh.removeFromParent();
+      mesh.updateMatrix();
+      return mesh.matrix;
+    }), range);
+    crowd.mesh.receiveShadow = true;
+    return [crowd];
+  });
+}
+
 /** Low hills all round the horizon, so the land doesn't just stop. */
-function hills(color: number): THREE.Mesh {
+function hills(color: number, track: Track): THREE.Mesh {
   const s = new Sculpture();
   const random = dice(77);
   const shade = new THREE.Color();
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + random() * 0.15;
-    const away = 390 + random() * 90;
+  const { x, z, reach } = spread(track);
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * Math.PI * 2 + random() * 0.15;
+    const away = reach + 215 + random() * 90;
     shade.set(color).multiplyScalar(0.72 + random() * 0.3);
-    s.ball(shade, [Math.cos(a) * away, -8, Math.sin(a) * away], [70 + random() * 60, 26 + random() * 34, 60]);
+    s.ball(shade, [x + Math.cos(a) * away, -8, z + Math.sin(a) * away], [70 + random() * 60, 26 + random() * 34, 60]);
   }
   const mesh = s.mesh();
   mesh.castShadow = false;
   return mesh;
 }
 
-/** Everything round the track for one age, past what lines it. */
-export function createScenery(course: Course, age: number, fewer: boolean): THREE.Group {
+/** How far past the track things are dotted about. */
+const PAST = 105;
+/** The counts in `Look.props` are for this much land. A bigger track has more. */
+const PER_LAND = 240_000;
+
+/** Everything round the track for one age, past what lines it. The crowds are in the group too, and need to be told where the camera is. */
+export function createScenery(course: Course, age: number, fewer: boolean): { group: THREE.Group; crowds: Crowd[] } {
   const look = LOOKS[age]!;
   const group = new THREE.Group();
   const sights = look.sights();
   const taken = settle(course, sights);
-  group.add(sights, hills(look.land));
+  // Past this the haze has most of it anyway.
+  const range = fewer ? 230 : 320;
+  const crowds = gather(sights, range);
+  group.add(sights, hills(look.land, course.track));
   const random = dice(age * 31 + 7);
   const pose = new THREE.Object3D();
   // Keep off the mystery weed too.
   const root = weedAt(course);
   taken.push([root.x, root.z, 7]);
+  const land = spread(course.track);
+  const [wide, long] = [land.wide + PAST, land.long + PAST];
+  const more = ((wide * long * 4) / PER_LAND) * (fewer ? 0.6 : 1);
   for (const prop of look.props) {
-    const count = fewer ? Math.ceil(prop.count * 0.6) : prop.count;
-    const mesh = new THREE.InstancedMesh(prop.build().shape(), paint(), count);
-    let placed = 0;
-    for (let tries = 0; tries < count * 14 && placed < count; tries++) {
-      const x = (random() * 2 - 1) * 260;
-      const z = (random() * 2 - 1) * 230;
-      if (taken.some(([tx, tz, room]) => Math.hypot(tx - x, tz - z) < room + prop.room) || !clear(course, x, z, prop.room)) continue;
+    const count = Math.ceil(prop.count * more);
+    const places: THREE.Matrix4[] = [];
+    for (let tries = 0; tries < count * 14 && places.length < count; tries++) {
+      const x = land.x + (random() * 2 - 1) * wide;
+      const z = land.z + (random() * 2 - 1) * long;
+      if (!clear(course, x, z, prop.room) || taken.some(([tx, tz, room]) => Math.hypot(tx - x, tz - z) < room + prop.room)) continue;
       taken.push([x, z, prop.room]);
       pose.position.set(x, 0, z);
       pose.rotation.y = random() * Math.PI * 2;
       pose.scale.setScalar(0.8 + random() * 0.6);
       pose.updateMatrix();
-      mesh.setMatrixAt(placed++, pose.matrix);
+      places.push(pose.matrix.clone());
     }
-    mesh.count = placed;
-    mesh.castShadow = true;
-    // It's all round the track, so there's no point checking whether it's on screen.
-    mesh.frustumCulled = false;
-    group.add(mesh);
+    crowds.push(new Crowd(prop.build().shape(), paint(), places, range));
   }
-  return group;
+  group.add(...crowds.map((c) => c.mesh));
+  return { group, crowds };
 }
 
 /** A sky dome in this age's colors, with a sun and clouds. Keep it centered on the camera. */

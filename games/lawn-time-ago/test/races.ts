@@ -18,7 +18,7 @@ export function race(count: number, seed: number, { drive, picks = [seed % COURS
   const random = dice(seed * 7919 + 13);
   for (let i = 0; i < 5; i++) random();
   const ids = [...(drive ? ['me'] : []), ...Array.from({ length: count }, (_, i) => `bot-${i}`)];
-  const match = new Match(ids, picks);
+  const match = new Match(ids, picks, dice(seed * 6007 + 5));
   const bots = spreadSkills(count, random).map((rank, i) => new Bot(`bot-${i}`, rank, count, random, level));
   const seen: Seen = { drifts: 0, drifters: new Set(), used: new Set(), sprays: 0, hits: new Set(), mowed: [], places: [] };
   const sliding = new Map<string, number>();

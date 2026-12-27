@@ -3,7 +3,7 @@ import type { Ground } from './history.ts';
 import {
   BAG_SLOW, BIG_BOOST, BOOST_GAS, BOOST_SPEED, BRAKE, BUMP_BOUNCE, BUMP_MIN, BUMP_SHOVE, COAST, CUT_HALF, DRIFT_BEND, DRIFT_BIG, DRIFT_KEEP,
   DRIFT_SMALL, DRIFT_SPEED, DRIFT_STEER, DRIFT_TOP, DRIFT_TURN, EDGE, GAS, HALF_WIDTH, KNOCK_FADE, KNOCK_MAX, MOWER_RADIUS, OVER_SPEED,
-  PIVOT_SPEED, REVERSE_GAS, REVERSE_SPEED, SLIDE_DRAG, SLIDE_STEER, SLOW_TOP, SMALL_BOOST, SPIN_DRAG, SPIN_SPEED, STRIP_BOOST, TOP_SPEED, TURN, TURN_FADE,
+  PIVOT_SPEED, REVERSE_GAS, REVERSE_SPEED, ROCKET_SPEED, SLIDE_DRAG, SLIDE_STEER, SLOW_TOP, SMALL_BOOST, SPIN_DRAG, SPIN_SPEED, STRIP_BOOST, TOP_SPEED, TURN, TURN_FADE,
 } from './tuning.ts';
 
 /**
@@ -26,6 +26,8 @@ export interface Body {
   charge: number;
   /** Seconds of boost left. */
   boost: number;
+  /** Seconds of that boost left as a rocket mower, which is faster. */
+  rocket: number;
   /** Seconds left of floating over the pond and anything lying on the track. */
   hover: number;
   /** Seconds left of being held up by whatever hit it, and how: one of HURTS. */
@@ -47,7 +49,7 @@ export interface Drive {
 }
 
 export const newBody = (at: { x: number; z: number; yaw: number }, speed = 0): Body => ({
-  x: at.x, z: at.z, yaw: at.yaw, speed, kx: 0, kz: 0, drift: 0, charge: 0, boost: 0, hover: 0, hurt: 0, how: 0, bag: 0,
+  x: at.x, z: at.z, yaw: at.yaw, speed, kx: 0, kz: 0, drift: 0, charge: 0, boost: 0, rocket: 0, hover: 0, hurt: 0, how: 0, bag: 0,
 });
 
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -90,11 +92,12 @@ export function stepMower(b: Body, drive: Drive, ground: Ground, dt: number, nea
   else if (gas < 0) b.speed += (b.speed > 0 ? BRAKE : REVERSE_GAS) * gas * dt;
   else b.speed *= Math.exp(-COAST * dt);
   if (loose && b.speed > SPIN_SPEED) b.speed = Math.max(SPIN_SPEED, b.speed * Math.exp(-(hurt === HURTS.spin ? SPIN_DRAG : SLIDE_DRAG) * dt));
-  const limit = boosting ? BOOST_SPEED : (hurt === HURTS.slow ? SLOW_TOP : b.drift !== 0 ? DRIFT_TOP : TOP_SPEED) * (1 - BAG_SLOW * b.bag);
+  const limit = boosting ? (b.rocket > 0 ? ROCKET_SPEED : BOOST_SPEED) : (hurt === HURTS.slow ? SLOW_TOP : b.drift !== 0 ? DRIFT_TOP : TOP_SPEED) * (1 - BAG_SLOW * b.bag);
   // Too fast, such as when a boost runs out, means easing back down to the limit.
   if (b.speed > limit) b.speed = Math.max(limit, b.speed - (OVER_SPEED + (boosting ? BOOST_GAS : GAS)) * dt);
   b.speed = Math.max(-REVERSE_SPEED, b.speed);
   b.boost = Math.max(0, b.boost - dt);
+  b.rocket = Math.max(0, b.rocket - dt);
 
   // Steering right makes yaw smaller.
   if (b.drift !== 0) {
@@ -236,7 +239,8 @@ export function knock(k: Body, vx: number, vz: number): void {
   const fx = Math.sin(k.yaw);
   const fz = Math.cos(k.yaw);
   const want = k.speed + vx * fx + vz * fz;
-  const speed = clamp(want, -REVERSE_SPEED, BOOST_SPEED);
+  // Nobody's pushed faster than a boost, and a rocket mower keeps what it had.
+  const speed = clamp(want, -REVERSE_SPEED, Math.max(BOOST_SPEED, k.speed));
   const over = want - speed;
   k.speed = speed;
   const side = (vx * fz - vz * fx) * BUMP_SHOVE;

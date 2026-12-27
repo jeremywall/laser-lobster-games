@@ -39,8 +39,8 @@ test('the server gives every bot the skill the host picked', (t) => {
   assert.deepEqual(used({}), ['normal']);
 });
 
-test('Easy bots are as they were before there was a choice', () => {
-  assert.deepEqual(BOT_SKILLS.easy, { skill: [0, 1], pace: [0.71, 0.95], curve: 2.3, waits: [2, 9], bag: 0.5, rests: [22, 48], saves: false });
+test('Easy bots go from hopeless to decent, and only Normal and Hard ones save their boosts', () => {
+  assert.deepEqual(LEVELS.map((level) => BOT_SKILLS[level].saves), [false, true, true]);
   const skills = [0, 0.5, 1].map((rank) => new Bot('a', rank, 7, Math.random, 'easy').skill);
   assert.deepEqual(skills, [0, 0.5, 1]);
 });
@@ -51,9 +51,9 @@ test('Easy bots are as they were before there was a choice', () => {
  * a change elsewhere in the game to deal them different luck: each of these would still pass at least 99 times in 100.
  */
 const TARGETS: Record<BotSkill, { wins: [least: number, most: number]; place: [best: number, worst: number]; hits: number }> = {
-  easy: { wins: [0.5, 1], place: [3.5, 5.7], hits: 13 },
-  normal: { wins: [0.1, 0.8], place: [5, 7.6], hits: 14 },
-  hard: { wins: [0, 0.55], place: [6.6, 8], hits: 17 },
+  easy: { wins: [0.5, 1], place: [3.5, 5.7], hits: 25 },
+  normal: { wins: [0.1, 0.8], place: [5, 7.6], hits: 27 },
+  hard: { wins: [0, 0.55], place: [6.6, 8], hits: 27 },
 };
 const RACES = 14;
 const FEWER = 8;

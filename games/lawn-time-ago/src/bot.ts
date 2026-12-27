@@ -5,7 +5,7 @@ import { fromMower, racing } from './match.ts';
 import type { Match, Mower } from './match.ts';
 import { angleTo, chargeLevel, clamp } from './physics.ts';
 import type { Track } from './track.ts';
-import { DRIFT_BEND, DRIFT_SPEED, DRIFT_TURN, HALF_WIDTH, TOP_SPEED, WALL_THICK } from './tuning.ts';
+import { BOX_REACH, DRIFT_BEND, DRIFT_SPEED, DRIFT_TURN, HALF_WIDTH, TOP_SPEED, WALL_THICK } from './tuning.ts';
 import { animalSpan, vines } from './wild.ts';
 
 /**
@@ -46,9 +46,9 @@ export interface Level {
 }
 /** What the host's pick changes: only how well they play. Their mowers, boosts and items are the same as everybody's at every one of them. */
 export const BOT_SKILLS: Record<BotSkill, Level> = {
-  // As the bots were before there was a choice.
-  easy: { skill: [0, 1], pace: [0.71, 0.95], curve: 2.3, waits: [2, 9], bag: 0.5, rests: [22, 48], saves: false },
-  normal: { skill: [0.28, 1.15], pace: [0.71, 1.02], curve: 1.1, waits: [1, 5], bag: 0.4, rests: [22, 48], saves: true },
+  // For first-timers and young kids.
+  easy: { skill: [0, 1], pace: [0.73, 0.97], curve: 1.6, waits: [2, 9], bag: 0.5, rests: [22, 48], saves: false },
+  normal: { skill: [0.28, 1.08], pace: [0.73, 1], curve: 0.9, waits: [1, 5], bag: 0.4, rests: [22, 48], saves: true },
   // For people who know the tracks.
   hard: { skill: [0.65, 1.2], pace: [0.78, 1.02], curve: 0.5, waits: [0, 1.5], bag: 0.3, rests: [14, 32], saves: true },
 };
@@ -187,7 +187,7 @@ export class Bot {
   /** The best lane for the next second or two. */
   private pickLane(match: Match, m: Mower): number {
     const { ground, history, clock } = match;
-    const { spots, track, pond, pickups, nest, weed } = match.course;
+    const { spots, track, ponds, pickups, nest, weed } = match.course;
     const { s } = m;
     const speed = Math.max(12, m.speed);
     const sight = 26 + this.skill * 26;
@@ -206,11 +206,13 @@ export class Bot {
       const { side, s: at } = spots[strip.spot]!;
       if (near(at, 40, 0)) marks.push([side - strip.wide, side + strip.wide, -14 - this.skill * 14]);
     }
+    // Whatever's inside is as much of a surprise to a bot as to anyone.
+    for (const box of match.boxes) if (box.gone <= 0 && near(box.s, 40, 0)) marks.push([box.side - BOX_REACH, box.side + BOX_REACH, -14 - this.skill * 14]);
     spots.forEach((spot, i) => {
       if (spot.kind === 'sapling' || spot.age !== ground.age || history[i] || !near(spot.s, 46)) return;
       marks.push([spot.side - spot.wide - 2.6, spot.side + spot.wide + 2.6, this.mows.has(i) ? -45 : 120]);
     });
-    if (near(pond.s, 45, 14) && m.hover <= 0) marks.push(pond.side < 0 ? [-HALF_WIDTH, -1.5, 400] : [1.5, HALF_WIDTH, 400]);
+    for (const pond of ponds) if (near(pond.s, 45, 14) && m.hover <= 0) marks.push(pond.side < 0 ? [-HALF_WIDTH, -1.5, 400] : [1.5, HALF_WIDTH, 400]);
     if (near(spots[nest]!.s, sight, 3)) {
       const span = animalSpan(ground, clock + Math.max(0, track.gap(s, spots[nest]!.s)) / speed);
       if (span) marks.push([span[0] - 2.2, span[1] + 2.2, 300]);

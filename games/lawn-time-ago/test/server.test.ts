@@ -33,7 +33,7 @@ test('it runs on the clock and does what players ask', (t) => {
   let now = 0;
   t.mock.method(performance, 'now', () => now);
   const { g, check, view, winners } = start();
-  const tick = (until: () => boolean) => { for (; !until() && now < 900_000; now += 10) check(); };
+  const tick = (until: () => boolean) => { for (; !until() && now < 1_800_000; now += 10) check(); };
   tick(() => view().phase === 'play');
   assert.ok(Math.abs(now - 14_000) < 100, `it began at ${now}`);
   const from = view().mowers[0]!;
@@ -56,7 +56,7 @@ test('bots drive by themselves, and the host can pick three races', (t) => {
   t.mock.method(performance, 'now', () => now);
   const { check, view, winners } = start([{ id: 'a', name: 'A', color: '#f00' }, { id: 'bot-1', name: 'Bolt', color: '#0f0', isBot: true }], { races: '3' });
   const seen = new Set<string>();
-  for (; !winners() && now < 1_200_000; now += 50) {
+  for (; !winners() && now < 2_400_000; now += 50) {
     check();
     if (!winners()) seen.add(`${view().race} ${view().phase}`);
   }

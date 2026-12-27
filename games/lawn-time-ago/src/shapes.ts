@@ -88,8 +88,8 @@ export function picture(width: number, height: number, draw: (g: CanvasRendering
   return map;
 }
 
-/** Words that float over a mower or a spot. `userData.wide` is its width for a height of 1. */
-export function createLabel(text: string, color: string, plate?: string): THREE.Sprite {
+/** Words that float over a mower or a spot, on a `plate` with an `edge` if they're given. `userData.wide` is its width for a height of 1. */
+export function createLabel(text: string, color: string, plate?: string, edge?: string): THREE.Sprite {
   const font = '800 44px "Nunito Variable", "Nunito", system-ui, sans-serif';
   const measure = document.createElement('canvas').getContext('2d')!;
   measure.font = font;
@@ -100,6 +100,13 @@ export function createLabel(text: string, color: string, plate?: string): THREE.
       g.beginPath();
       g.roundRect(2, 2, width - 4, 64, 30);
       g.fill();
+      if (edge) {
+        g.strokeStyle = edge;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.roundRect(4.5, 4.5, width - 9, 59, 28);
+        g.stroke();
+      }
     }
     g.font = font;
     g.textBaseline = 'middle';
