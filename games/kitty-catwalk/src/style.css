@@ -75,6 +75,35 @@
 .is-keys .is-focus { outline: 5px solid #3a97f2; outline-offset: 1px; }
 .kc-waiting { position: absolute; inset: auto 12px 14px; margin: auto; width: fit-content; max-width: calc(100% - 24px); padding: 10px 20px; border-radius: 18px; background: #fff; color: var(--ink); font: 400 1.25rem/1.2 'Lilita One', sans-serif; text-align: center; }
 
+/* A Style Contest: the whole closet to pick from, which scrolls if it doesn't fit, and then cats to vote for. */
+.kc-fur { display: grid; place-items: center; height: 100%; font-size: 1.5rem; line-height: 1; }
+[data-mode='style'] .kc-parts { gap: 3px; }
+[data-mode='style'] .kc-items { grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr)); gap: 6px; margin: -6px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+[data-mode='style'][data-phase='dress'] .kc-items { grid-auto-rows: clamp(56px, 10.6vh, 110px); max-height: calc(3 * clamp(56px, 10.6vh, 110px) + 24px); }
+[data-mode='style'] .kc-item { position: relative; height: 100%; }
+[data-mode='style'][data-phase='vote'] .kc-item { height: clamp(90px, 19vh, 190px); padding: 0; }
+.kc-item-tag { position: absolute; left: 4px; bottom: 3px; padding: 0 8px; border-radius: 99px; background: var(--ink); color: #fff; font: 400 0.95rem/1.4 'Lilita One', sans-serif; }
+.kc-item.is-on .kc-item-tag { background: #d9267f; }
+.kc-item.is-off { cursor: default; background: #d9cddd; border-color: #c9b8cf; }
+.kc-item.is-off img { opacity: 0.6; }
+.kc-item.is-off:active { scale: none; }
+.kc-blackout { position: absolute; inset: 0; background: #1c0830; opacity: 0; pointer-events: none; }
+
+/* A Style Contest's results. Along the bottom, or down the right when it's wide. */
+.kc-board { position: absolute; inset: auto 0 0; display: grid; gap: 8px; padding: 10px; border-radius: 22px 22px 0 0; background: #fff0fa; color: var(--ink); }
+.kc-board-title { text-align: center; font: 400 1.35rem/1.1 'Lilita One', sans-serif; overflow-wrap: anywhere; }
+.kc-board-cats { display: grid; grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr)); gap: 6px; }
+.kc-rank { display: grid; justify-items: center; align-content: start; gap: 2px; min-width: 0; padding: 4px; border-radius: 14px; background: #ecd6f3; font-size: 0.85rem; font-weight: 800; animation: kc-pop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.kc-rank.is-best { background: #ffe9a8; box-shadow: 0 0 0 3px var(--gold); }
+.kc-rank img { width: 100%; height: clamp(60px, 13vh, 150px); object-fit: contain; }
+.kc-rank .kc-cell-by { max-width: 100%; }
+.kc-votes { font: 400 1.1rem/1.3 'Lilita One', sans-serif; }
+.kc-standings { display: grid; gap: 4px; width: min(100%, 420px); }
+.kc-standing { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 12px; border-radius: 12px; background: #ffffff1c; font-weight: 800; font-size: 1.05rem; }
+.kc-standing.is-best { background: #ffc93338; box-shadow: inset 0 0 0 2px var(--gold); }
+.kc-standing .kc-name { flex: 1; max-width: none; text-align: left; }
+.kc-standing-points { font: 400 1.3rem/1.3 'Lilita One', sans-serif; }
+
 /* The reveal. */
 .kc-label { position: absolute; translate: -50% 2px; padding: 2px 12px; border-radius: 99px; background: var(--rose); color: var(--ink); font: 400 1.05rem/1.4 'Lilita One', sans-serif; white-space: nowrap; pointer-events: none; }
 .kc-label.is-secret { background: var(--gold); }
@@ -115,6 +144,10 @@
 .kc.is-wide .kc-tally { grid-template-columns: repeat(8, minmax(0, 1fr)); max-width: 1240px; margin-inline: auto; }
 .kc.is-wide .kc-sum { position: absolute; top: 52px; left: 50%; translate: -50% 0; }
 .kc.is-wide .kc-over { inset: 0 3% 0 auto; margin-block: auto; height: fit-content; width: 48%; }
+.kc.is-wide .kc-board { inset: 0 0 0 auto; width: min(50%, 520px); border-radius: 22px 0 0 22px; align-content: center; padding: 14px; }
+.kc.is-wide[data-mode='style'][data-phase='dress'] .kc-items { grid-auto-rows: clamp(48px, 17vh, 140px); max-height: calc(3 * clamp(48px, 17vh, 140px) + 24px); }
+.kc.is-wide[data-mode='style'][data-phase='vote'] .kc-item { height: clamp(90px, 27vh, 230px); }
+.kc.is-wide .kc-rank img { height: clamp(60px, 19vh, 190px); }
 
 /* Little phones. */
 .kc.is-tight[data-phase='dress'] .kc-total { display: none; }
@@ -148,6 +181,13 @@
 .kc.is-short .kc-over-title { font-size: 1.2rem; }
 .kc.is-short .kc-stars { font-size: 2.2rem; }
 .kc.is-short .kc-over-total { font-size: 1.2rem; }
+.kc.is-short .kc-board { gap: 4px; padding: 6px 8px; }
+.kc.is-short .kc-board-title { font-size: 1.05rem; }
+.kc.is-short .kc-rank { padding: 2px; font-size: 0.75rem; }
+.kc.is-short .kc-votes { font-size: 0.9rem; }
+.kc.is-short .kc-standings.is-long { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kc.is-short .kc-standing { font-size: 0.85rem; padding: 1px 8px; }
+.kc.is-short .kc-standing-points { font-size: 1rem; }
 
 @media (max-width: 480px) {
   .kc-theme { font-size: 1rem; padding-inline: 10px; }

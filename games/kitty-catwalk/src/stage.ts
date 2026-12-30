@@ -19,6 +19,8 @@ export interface Stage {
   celebrate(): void;
   /** The camera is this far back. A tall, thin screen needs it further off, and the fog mustn't reach the cat. */
   fogFrom(far: number): void;
+  /** From 0, the lights as usual, to 1: the house lights down and the spotlights up, for the runway. */
+  dim(amount: number): void;
   /** Lights a spot on the runway round each of these. */
   spotlight(cats: readonly Cat[]): void;
   dispose(): void;
@@ -28,7 +30,8 @@ export function createStage(modest: boolean): Stage {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#3a1458');
   const fog = scene.fog = new THREE.Fog('#3a1458', 11, 24);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xc79be8, 1.9));
+  const house = new THREE.HemisphereLight(0xffffff, 0xc79be8, 1.9);
+  scene.add(house);
   const key = new THREE.DirectionalLight(0xfff3e0, 2);
   key.position.set(2.5, 5, 7);
   scene.add(key);
@@ -148,6 +151,11 @@ export function createStage(modest: boolean): Stage {
     fogFrom(far) {
       fog.near = far + 4;
       fog.far = far + 20;
+    },
+    dim(amount) {
+      house.intensity = 1.9 - amount * 0.75;
+      for (const { beam } of beams) beam.material.opacity = 0.09 + amount * 0.13;
+      for (const pool of pools) pool.material.opacity = 0.55 + amount * 0.3;
     },
     spotlight(cats) {
       pools.forEach((pool, i) => {

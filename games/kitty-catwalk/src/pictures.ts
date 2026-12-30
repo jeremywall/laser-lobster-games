@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import { createCat } from './cat.ts';
+import type { Cat } from './cat.ts';
+import type { Coat } from './coats.ts';
 import { getItem } from './items.ts';
+import { PARTS } from './parts.ts';
 import type { Kind, PartId } from './parts.ts';
+import type { Entry } from './shared.ts';
 import type { Paints } from './paint.ts';
 
-/** Pictures of the items for the buttons: photos of the models, on a cat you can't see. */
+/** Pictures for the buttons: photos of the items, on a cat you can't see, and of whole cats. */
 
 const SIZE = 224;
+const CAT_SIZE = 300;
 /** Which part to try each kind on, and where to look at it from. */
 const SHOTS: Record<Kind, { part: PartId; from: readonly [number, number, number] }> = {
   head: { part: 'head', from: [0.6, 0.5, 5] },
@@ -19,6 +24,10 @@ const SHOTS: Record<Kind, { part: PartId; from: readonly [number, number, number
 export interface Pictures {
   /** An image URL. Takes a photo the first time it's asked for. */
   of(id: string): string;
+  /** A bare cat's face, in this fur. */
+  coat(coat: Coat): string;
+  /** A whole cat, dressed up. */
+  entry(entry: Entry): string;
   dispose(): void;
 }
 
@@ -39,7 +48,35 @@ export function createPictures(paints: Paints): Pictures {
   const box = new THREE.Box3();
   const ball = new THREE.Sphere();
 
+  /** One you can see, made once it's needed. */
+  let model: Cat | null = null;
+  function photo(key: string, { coat, items }: { coat: Coat; items?: Entry['items'] }, size: number, y: number, half: number, x = 0): string {
+    const before = taken.get(key);
+    if (before) return before;
+    if (!model) {
+      model = createCat(paints);
+      scene.add(model.group);
+    }
+    model.group.visible = true;
+    model.groom(coat);
+    for (const part of PARTS) model.wear(part, items?.[part] ?? null);
+    model.pose(0.7, items ? 'pose' : 'idle');
+    camera.position.set(x, y + 0.5, 9);
+    camera.fov = (2 * Math.atan(half / 9) * 180) / Math.PI;
+    camera.lookAt(x, y, 0);
+    camera.updateProjectionMatrix();
+    renderer.setSize(size, size, false);
+    renderer.render(scene, camera);
+    const url = renderer.domElement.toDataURL();
+    renderer.setSize(SIZE, SIZE, false);
+    model.group.visible = false;
+    taken.set(key, url);
+    return url;
+  }
+
   return {
+    coat: (coat) => photo(`${coat.color} ${coat.pattern}`, { coat }, SIZE, 1.95, 0.72),
+    entry: (entry) => photo(JSON.stringify(entry), entry, CAT_SIZE, 1.42, 1.62, 0.22),
     of(id) {
       const before = taken.get(id);
       if (before) return before;
@@ -65,6 +102,7 @@ export function createPictures(paints: Paints): Pictures {
     },
     dispose() {
       cat.dispose();
+      model?.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },
