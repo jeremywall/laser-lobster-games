@@ -7,7 +7,7 @@ import type { Paints } from './paint.ts';
 import { ball, cone, disposeAll, group, moved, ring, rod, tube } from './shapes.ts';
 
 /**
- * The cat: a big head on a small body, standing on its back legs and facing +z. It's about 2.4 tall
+ * The cat: a big head on a small body, standing on its back legs and facing +z. It's about 2.5 tall
  * with its feet at y = 0. Clothes hang on its joints, so they move with it.
  */
 
@@ -26,8 +26,8 @@ export interface Cat {
   dispose(): void;
 }
 
-const HIPS_Y = 0.62;
-const LEG = 0.43;
+const HIPS_Y = 0.71;
+const LEG = 0.52;
 const ARM = 0.42;
 
 export function createCat(paints: Paints): Cat {
@@ -60,7 +60,9 @@ export function createCat(paints: Paints): Cat {
   const torso = new THREE.Group();
   torso.position.y = 0.1;
   hips.add(torso);
-  torso.add(hair(ball(fur, [0.355, 0.43, 0.31], [0, 0.31, 0])), hair(ball(cream, [0.24, 0.3, 0.06], [0, 0.3, 0.27])));
+  // Tops are snug, so the tummy patch goes away under them.
+  const tummy = ball(cream, [0.24, 0.3, 0.06], [0, 0.3, 0.27]);
+  torso.add(hair(ball(fur, [0.355, 0.43, 0.31], [0, 0.31, 0])), hair(group(tummy)));
 
   const head = moved(new THREE.Group(), [0, 1.08, 0]);
   torso.add(head);
@@ -110,7 +112,7 @@ export function createCat(paints: Paints): Cat {
   for (const foot of FEET) {
     const s = sideOf(foot);
     const isArm = foot.startsWith('front');
-    limbs[foot] = isArm ? limb([s * 0.3, 0.55, 0.02], ARM, 0.095) : limb([s * 0.19, -0.05, 0], LEG, 0.13);
+    limbs[foot] = isArm ? limb([s * 0.3, 0.55, 0.02], ARM, 0.095) : limb([s * 0.2, -0.05, 0], LEG, 0.13);
     limbs[foot].paw.rotation.y = s * 0.55;
     if (isArm) limbs[foot].paw.scale.setScalar(0.95);
     (isArm ? torso : hips).add(limbs[foot].pivot);
@@ -145,6 +147,7 @@ export function createCat(paints: Paints): Cat {
         }
         worn.delete(part);
       }
+      if (part === 'top') tummy.visible = !item;
       if (!item) return;
       const pieces = hang(part, buildItem(item, paints));
       for (const piece of pieces) piece.traverse((node) => { if (node.name === 'twinkle') twinkles.add(node); });

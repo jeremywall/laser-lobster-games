@@ -142,62 +142,62 @@ const SHOES: Record<string, Build> = {
   }),
 };
 
-// --- Pants. `main` goes round the hips (about 0.38 across from the middle), and a leg hangs 0.34 down. ---
+// --- Pants. `main` goes round the hips (about 0.38 across from the middle), and a leg hangs 0.4 down. ---
 
-const hips = (m: THREE.Material, puff = 1) => bowl(m, [0.4 * puff, 0.36, 0.36 * puff], 0.28, 1);
+const hips = (m: THREE.Material, puff = 1) => bowl(m, [0.4 * puff, 0.29, 0.36 * puff], 0.22, 1, [0, 0.03, 0]);
 const waist = (m: THREE.Material) => ring(m, 0.35, 0.035, [0, 0.19, 0]);
-const leg = (m: THREE.Material, long = 0.3, top = 0.17, bottom = 0.175) => rod(m, top, bottom, long, [0, -long / 2 + 0.02, 0]);
+const leg = (m: THREE.Material, long = 0.37, top = 0.175, bottom = 0.18) => rod(m, top, bottom, long, [0, -long / 2 + 0.02, 0]);
 const hem = (m: THREE.Material, y: number, r = 0.17, thick = 0.03) => ring(m, r, thick, [0, y, 0]);
 
 const PANTS: Record<string, Build> = {
   'blanket-pants': (p) => ({
     main: group(hips(p.checks(0, 1, 4)), waist(p.plain(0)), box(p.plain(1), [0.13, 0.12, 0.03], [0.14, 0.02, 0.34], [0, 0.35, 0]), box(p.plain(0), [0.07, 0.06, 0.03], [0.142, 0.02, 0.348], [0, 0.35, 0])),
-    limb: () => group(leg(p.checks(0, 1, 2)), hem(p.plain(0), -0.27)),
+    limb: () => group(leg(p.checks(0, 1, 2)), hem(p.plain(0), -0.34)),
   }),
   'velvet-bloomers': (p) => ({
     main: group(hips(p.plain(0), 1.08), waist(p.plain(1)), bow(p.plain(1), p.plain(1), 0.16, [0, 0.17, 0.37])),
-    limb: () => group(ball(p.plain(0), [0.22, 0.2, 0.22], [0, -0.1, 0]), hem(p.plain(1), -0.25, 0.15, 0.045)),
+    limb: () => group(ball(p.plain(0), [0.22, 0.22, 0.22], [0, -0.14, 0]), hem(p.plain(1), -0.33, 0.15, 0.045)),
   }),
   'cake-pants': (p) => ({
     main: group(hips(p.dots(0, 1, 3)), ...around(14, (a) => ball(p.plain(1), [0.075, 0.06, 0.06], [Math.sin(a) * 0.37, 0.18, Math.cos(a) * 0.34])), ball(p.plain(2), [0.07, 0.07, 0.07], [0, 0.17, 0.41])),
-    limb: () => group(leg(p.dots(0, 1, 2)), ...around(8, (a) => ball(p.plain(1), [0.06, 0.055, 0.06], [Math.sin(a) * 0.16, -0.27, Math.cos(a) * 0.16]))),
+    limb: () => group(leg(p.dots(0, 1, 2)), ...around(8, (a) => ball(p.plain(1), [0.06, 0.055, 0.06], [Math.sin(a) * 0.16, -0.34, Math.cos(a) * 0.16]))),
   }),
   'royal-stripes': (p) => ({
     main: group(hips(p.stripes(0, 1, 5)), waist(p.plain(1)), box(p.plain(1), [0.14, 0.1, 0.04], [0, 0.18, 0.35])),
-    limb: () => group(leg(p.stripes(0, 1, 3)), hem(p.plain(1), -0.27)),
+    limb: () => group(leg(p.stripes(0, 1, 3)), hem(p.plain(1), -0.34)),
   }),
   'ragged-pants': (p) => ({
     main: group(hips(p.stripes(0, 1, 5)), ring(p.plain(1), 0.35, 0.055, [0, 0.18, 0]), cone(p.plain(1), 0.08, 0.24, [0.25, 0.05, 0.32], [0.1, 0, 0.2])),
-    limb: () => group(leg(p.stripes(0, 1, 2), 0.2), ...around(7, (a) => cone(p.plain(0), 0.075, 0.13, [Math.sin(a) * 0.145, -0.22, Math.cos(a) * 0.145], [PI, 0, 0], 4))),
+    limb: () => group(leg(p.stripes(0, 1, 3), 0.27), ...around(7, (a) => cone(p.plain(0), 0.075, 0.13, [Math.sin(a) * 0.145, -0.29, Math.cos(a) * 0.145], [PI, 0, 0], 4))),
   }),
   'astronaut-pants': (p) => ({
     main: group(hips(p.plain(0), 1.05), ring(p.plain(1), 0.36, 0.045, [0, 0.18, 0]), box(p.plain(1), [0.16, 0.1, 0.05], [0, 0.17, 0.36])),
     limb: (side) => group(
-      ...[-0.03, -0.12, -0.21].map((y) => ball(p.plain(0), [0.195, 0.075, 0.195], [0, y, 0])),
-      hem(p.plain(1), -0.28, 0.16, 0.04),
-      ball(p.plain(1), [0.075, 0.06, 0.04], [side * 0.02, -0.12, 0.18]),
+      ...[-0.07, -0.17, -0.27].map((y) => ball(p.plain(0), [0.195, 0.075, 0.195], [0, y, 0])),
+      hem(p.plain(1), -0.35, 0.16, 0.04),
+      ball(p.plain(1), [0.075, 0.06, 0.04], [side * 0.02, -0.17, 0.18]),
     ),
   }),
   'galaxy-pants': (p) => ({
     main: group(hips(p.stars(0, 1, 3)), waist(p.plain(1)), star(p.plain(1), 0.1, [0, 0.16, 0.36])),
-    limb: () => group(leg(p.stars(0, 1, 2)), hem(p.plain(1), -0.27)),
+    limb: () => group(leg(p.stars(0, 1, 2)), hem(p.plain(1), -0.34)),
   }),
   'robot-pants': (p) => ({
     main: group(
-      rod(p.plain(0), 0.38, 0.4, 0.3, [0, 0.03, 0], [0, PI / 8, 0], 8),
-      ball(p.plain(0), [0.39, 0.2, 0.36], [0, -0.12, 0]),
+      rod(p.plain(0), 0.38, 0.4, 0.24, [0, 0.06, 0], [0, PI / 8, 0], 8),
+      ball(p.plain(0), [0.39, 0.17, 0.36], [0, -0.06, 0]),
       ...[-0.15, 0, 0.15].map((x) => ball(p.plain(1), [0.045, 0.045, 0.04], [x, 0.06, 0.37])),
       ring(p.plain(1), 0.39, 0.025, [0, 0.18, 0]),
     ),
     limb: () => group(
-      rod(p.plain(0), 0.1, 0.1, 0.32, [0, -0.12, 0]),
-      ...[-0.04, -0.13].map((y) => ring(p.plain(1), 0.12, 0.03, [0, y, 0])),
-      rod(p.plain(0), 0.15, 0.2, 0.12, [0, -0.23, 0], [0, 0, 0], 8),
+      rod(p.plain(0), 0.1, 0.1, 0.36, [0, -0.15, 0]),
+      ...[-0.1, -0.2].map((y) => ring(p.plain(1), 0.12, 0.03, [0, y, 0])),
+      rod(p.plain(0), 0.14, 0.2, 0.12, [0, -0.31, 0], [0, 0, 0], 8),
     ),
   }),
   'scale-leggings': (p) => ({
     main: group(hips(p.scales(0, 1, 5)), waist(p.plain(1)), ...SIDES.map((s) => cutout(p.plain(1), [[0, -0.1], [0.17, 0.02], [0.14, 0.1], [0.2, 0.16], [0, 0.1]], 0.02, [s * 0.36, 0, 0], [0, s === 1 ? 0 : PI, 0]))),
-    limb: () => group(leg(p.scales(0, 1, 3), 0.3, 0.165, 0.15), hem(p.plain(1), -0.27, 0.15)),
+    limb: () => group(leg(p.scales(0, 1, 3), 0.37, 0.165, 0.15), hem(p.plain(1), -0.34, 0.15)),
   }),
   'seaweed-pants': (p) => ({
     main: group(
@@ -206,15 +206,15 @@ const PANTS: Record<string, Build> = {
       ...around(12, (a) => tube(p.plain(0), [[Math.sin(a) * 0.36, 0.14, Math.cos(a) * 0.33], [Math.sin(a + 0.12) * 0.43, -0.03, Math.cos(a + 0.12) * 0.4], [Math.sin(a - 0.08) * 0.42, -0.2, Math.cos(a - 0.08) * 0.4], [Math.sin(a + 0.1) * 0.46, -0.33, Math.cos(a + 0.1) * 0.43]], 0.035)),
       star(p.plain(1), 0.12, [0.12, 0.17, 0.38]),
     ),
-    limb: () => group(leg(p.plain(0), 0.24)),
+    limb: () => group(leg(p.plain(0), 0.34)),
   }),
   'bubble-shorts': (p) => ({
     main: group(hips(p.dots(0, 1, 3), 1.05), waist(p.plain(1))),
-    limb: () => group(ball(p.dots(0, 1, 2), [0.21, 0.15, 0.21], [0, -0.05, 0]), ...around(8, (a) => ball(p.plain(1), [0.05, 0.05, 0.05], [Math.sin(a) * 0.18, -0.17, Math.cos(a) * 0.18]))),
+    limb: () => group(ball(p.dots(0, 1, 2), [0.22, 0.18, 0.22], [0, -0.1, 0]), ...around(8, (a) => ball(p.plain(1), [0.05, 0.05, 0.05], [Math.sin(a) * 0.18, -0.24, Math.cos(a) * 0.18]))),
   }),
   'shell-shorts': (p) => ({
     main: group(hips(p.plain(0)), waist(p.plain(1)), ...[-0.24, 0, 0.24].map((x) => scallop(p.plain(1), p.plain(0), 0.26, [x, 0.04, 0.38 - Math.abs(x) * 0.4], [0, x * 1.8, 0]))),
-    limb: () => group(leg(p.plain(0), 0.16, 0.18, 0.2), hem(p.plain(1), -0.14, 0.19, 0.035)),
+    limb: () => group(leg(p.plain(0), 0.24, 0.18, 0.2), hem(p.plain(1), -0.21, 0.19, 0.035)),
   }),
 };
 
@@ -359,7 +359,7 @@ const TAILS: Record<string, Build> = {
     main: group(
       rod(p.plain(0), 0.24, 0.19, 0.22, [0, -0.13, 0.05]),
       ring(p.plain(0), 0.24, 0.025, [0, -0.02, 0.05]),
-      ring(p.plain(0), 0.2, 0.022, [0, -0.02, 0.05], [PI / 2, 0, 0], PI),
+      ring(p.plain(0), 0.2, 0.022, [0, 0, 0.05], [-PI / 2, 0, 0], PI),
       ball(p.checks(1, 2, 4), [0.22, 0.09, 0.22], [0, 0, 0.05]),
       cutout(p.checks(1, 2, 3), [[-0.16, 0], [0.16, 0], [0, -0.16]], 0.02, [0, 0, 0.28], [0.1, 0, 0]),
     ),
@@ -513,7 +513,7 @@ const HEADS: Record<string, Build> = {
   }),
   antennae: (p) => ({
     main: group(
-      moved(group(ring(p.plain(1), 0.56, 0.035, [0, 0, 0], [PI / 2, 0, 0], PI)), [0, 0, 0.06]),
+      moved(group(ring(p.plain(1), 0.56, 0.035, [0, 0, 0], [-PI / 2, 0, 0], PI)), [0, 0, 0.06]),
       ...SIDES.map((s) => group(
         tube(p.plain(0), [[s * 0.14, 0.52, 0.06], [s * 0.2, 0.7, 0.08], [s * 0.15, 0.82, 0.1], [s * 0.26, 0.95, 0.12]], 0.025),
         ball(p.plain(0), [0.1, 0.1, 0.1], [s * 0.28, 1, 0.12]),

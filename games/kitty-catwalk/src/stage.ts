@@ -17,6 +17,8 @@ export interface Stage {
   update(time: number, dt: number, cheer: number): void;
   /** Confetti falls from the lights. */
   celebrate(): void;
+  /** The camera is this far back. A tall, thin screen needs it further off, and the fog mustn't reach the cat. */
+  fogFrom(far: number): void;
   /** Lights a spot on the runway round each of these. */
   spotlight(cats: readonly Cat[]): void;
   dispose(): void;
@@ -25,7 +27,7 @@ export interface Stage {
 export function createStage(modest: boolean): Stage {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#3a1458');
-  scene.fog = new THREE.Fog('#3a1458', 11, 24);
+  const fog = scene.fog = new THREE.Fog('#3a1458', 11, 24);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xc79be8, 1.9));
   const key = new THREE.DirectionalLight(0xfff3e0, 2);
   key.position.set(2.5, 5, 7);
@@ -52,8 +54,7 @@ export function createStage(modest: boolean): Stage {
     scene.add(rod(folds[i % 2]!, 0.36, 0.36, 9, [x, 4, -7.6], [0, 0, 0], 10));
   }
   scene.add(box(lambert('#5b1a78'), [3, 6, 0.1], [0, 3, -8.6]));
-  const arch = ring(gold, 1.75, 0.13, [0, 2.3, -7.1], [Math.PI / 2, 0, 0], Math.PI);
-  arch.rotation.z = Math.PI;
+  const arch = ring(gold, 1.75, 0.13, [0, 2.3, -7.1], [-Math.PI / 2, 0, 0], Math.PI);
   scene.add(arch, rod(gold, 0.13, 0.13, 2.4, [-1.75, 1.1, -7.1]), rod(gold, 0.13, 0.13, 2.4, [1.75, 1.1, -7.1]));
 
   // The crowd: cats, seen from the side of the runway.
@@ -138,6 +139,10 @@ export function createStage(modest: boolean): Stage {
         bit.fall = 1 + Math.random() * 0.9;
       }
       paper.visible = true;
+    },
+    fogFrom(far) {
+      fog.near = far + 4;
+      fog.far = far + 20;
     },
     spotlight(cats) {
       pools.forEach((pool, i) => {

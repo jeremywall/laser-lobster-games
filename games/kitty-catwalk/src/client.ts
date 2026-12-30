@@ -82,7 +82,7 @@ export const game: ClientGame<State, Action> = {
       g.beginPath();
       g.arc(48, 48, 42, 0, Math.PI * 2);
       g.fillStyle = '#3a1458';
-      g.fill();
+      if (text) g.fill();
       g.lineWidth = 8;
       g.strokeStyle = color;
       g.stroke();
@@ -96,6 +96,10 @@ export const game: ClientGame<State, Action> = {
       badgeMaps.push(map);
       return new THREE.SpriteMaterial({ map, depthTest: false, transparent: true });
     }
+    /** Glows round the part you're dressing. */
+    const here = new THREE.Sprite(badge('#ffc933', ''));
+    here.renderOrder = 4;
+    stage.scene.add(here);
     const badges = new Map(players.map((p) => [p.id, badge(p.color, '?')]));
     const mysteries = new Map(PARTS.map((part) => {
       const sprite = new THREE.Sprite();
@@ -445,15 +449,17 @@ export const game: ClientGame<State, Action> = {
     function freeSpace() {
       const all = wrap.getBoundingClientRect();
       const free = { left: 0, right: all.width, top: 0, bottom: all.height };
-      const lowest = [top, clue, team].filter((n) => !n.hidden).map((n) => n.getBoundingClientRect().bottom - all.top);
-      free.top = Math.max(0, ...lowest);
-      for (const node of [panel, tally, waiting, over]) {
+      const phase = latest?.phase;
+      if (phase === 'dress' || (phase === 'walk' || phase === 'reveal') && !wrap.classList.contains('is-wide')) {
+        free.top = Math.max(...[top, clue, team, sum].filter((n) => !n.hidden).map((n) => n.getBoundingClientRect().bottom - all.top));
+      }
+      for (const node of [card, panel, tally, waiting, over]) {
         if (node.hidden) continue;
         const r = node.getBoundingClientRect();
         // On a wide screen the panel is down the right. Otherwise it's along the bottom.
-        if (r.left - all.left > all.width * 0.3 && r.height > all.height * 0.4) {
+        if (wrap.classList.contains('is-wide') && (node === card || node === panel)) {
           free.right = Math.min(free.right, r.left - all.left);
-          free.top = 0;
+          free.top = wrap.classList.contains('is-short') ? 0 : 60;
         } else free.bottom = Math.min(free.bottom, r.top - all.top);
       }
       if (free.bottom - free.top < 80) free.top = Math.max(0, free.bottom - 80);
@@ -528,7 +534,7 @@ export const game: ClientGame<State, Action> = {
         if (!sprite.visible) continue;
         cat.where(part, sprite.position);
         sprite.position.z += 0.4;
-        if (part === 'head') sprite.position.y += 0.75;
+        if (part === 'head') sprite.position.y += 0.6;
         sprite.position.y += Math.sin(time * 2.4 + sprite.position.x * 4) * 0.02;
       }
       stage.spotlight([cat, twin]);
@@ -543,13 +549,21 @@ export const game: ClientGame<State, Action> = {
       if (current) {
         // Lean in toward the part you're dressing.
         cat.where(current.part, spot);
-        x = spot.x * 0.3;
-        y += (spot.y - y) * 0.3;
-        needW = 2.6;
-        needH = 2.75;
+        x = spot.x * 0.25;
+        y += (spot.y - y) * 0.2;
+        needW = 2.75;
+        needH = 3.15;
       } else if (phase === 'reveal') {
         needW = 5.4;
+        needH = 3.7;
+        y = 1.3;
         x = 0.1;
+      }
+      here.visible = !!current;
+      if (current) {
+        here.position.copy(spot);
+        here.position.z += 0.4;
+        here.scale.setScalar((current.part === 'head' ? 1.5 : current.part === 'top' || current.part === 'pants' ? 0.95 : 0.62) * (1 + Math.sin(time * 5) * 0.05));
       }
       const tan = Math.tan((LENS * Math.PI) / 360);
       const far = Math.max((needH * height) / h, (needW * height) / w) / (2 * tan);
@@ -560,6 +574,7 @@ export const game: ClientGame<State, Action> = {
       camera.aspect = width / height;
       camera.position.set(shot.x, shot.y + shot.far * 0.09, shot.z + shot.far);
       camera.lookAt(shot.x, shot.y, shot.z);
+      stage.fogFrom(shot.far);
       camera.setViewOffset(width, height, shot.left, shot.up, width, height);
 
       [cat, twin].forEach((c, i) => {
@@ -568,7 +583,7 @@ export const game: ClientGame<State, Action> = {
         if (label.hidden) return;
         spot.set(c.group.position.x, 0, 0.5).project(camera);
         label.style.left = `${((spot.x + 1) / 2) * width}px`;
-        label.style.top = `${((1 - spot.y) / 2) * height}px`;
+        label.style.top = `${Math.min(((1 - spot.y) / 2) * height, free.bottom - 34)}px`;
       });
       renderer.render(stage.scene, camera);
     });
@@ -622,6 +637,7 @@ export const game: ClientGame<State, Action> = {
         pictures.dispose();
         paints.dispose();
         for (const material of badges.values()) material.dispose();
+        here.material.dispose();
         for (const map of badgeMaps) map.dispose();
         renderer.dispose();
         renderer.forceContextLoss();
