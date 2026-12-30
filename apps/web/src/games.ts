@@ -29,6 +29,7 @@ import { manifest as lawnTimeAgo } from '@lobster/lawn-time-ago/manifest';
 import { manifest as hauntedBurrito } from '@lobster/haunted-burrito/manifest';
 import { manifest as snackBombers } from '@lobster/snack-bombers/manifest';
 import { manifest as paperPilots } from '@lobster/paper-pilots/manifest';
+import { manifest as kittyCatwalk } from '@lobster/kitty-catwalk/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -38,6 +39,7 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: kittyCatwalk, load: () => import('@lobster/kitty-catwalk/client') },
   { manifest: paperPilots, load: () => import('@lobster/paper-pilots/client') },
   { manifest: snackBombers, load: () => import('@lobster/snack-bombers/client') },
   { manifest: hauntedBurrito, load: () => import('@lobster/haunted-burrito/client') },

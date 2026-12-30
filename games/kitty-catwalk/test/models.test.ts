@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { buildItem, MODEL_IDS } from '../src/itemModels.ts';
+import { getItem, ITEMS } from '../src/items.ts';
+import { ItemPaint } from '../src/paint.ts';
+import type { Paints } from '../src/paint.ts';
+
+/** Paint pots that write down what's used, since real ones need a browser to draw on. */
+function watch(id: string) {
+  const colors = new Set<string>();
+  const patterns = new Set<string>();
+  const plain = new THREE.MeshBasicMaterial();
+  const paints = {
+    for: (item: Parameters<Paints['for']>[0]) => new ItemPaint(paints as unknown as Paints, item),
+    cloth(a: string, b: string, pattern: string) { colors.add(a).add(b); patterns.add(pattern); return plain; },
+    glass(a: string) { colors.add(a); return plain; },
+    twinkle: () => new THREE.SpriteMaterial(),
+  };
+  return { colors, patterns, model: buildItem(id, paints as unknown as Paints) };
+}
+
+test('every item has a model, and every model is an item', () => {
+  assert.deepEqual([...MODEL_IDS].sort(), ITEMS.map((i) => i.id).sort());
+});
+
+test('a model is painted with every color its item lists and no others, so clues match the pictures', () => {
+  for (const { id, kind } of ITEMS) {
+    const { colors, model } = watch(id);
+    model.limb?.(-1);
+    model.limb?.(1);
+    assert.deepEqual([...colors].sort(), [...getItem(id).colors].sort(), id);
+    assert.equal(!!model.limb, kind === 'pants' || kind === 'top', `${id}: pants have legs, tops have sleeves`);
+  }
+});
+
+test('anything drawn with stripes or dots is tagged stripy or spotty', () => {
+  for (const { id, look } of ITEMS) {
+    const { patterns } = watch(id);
+    if (patterns.has('stripes')) assert.ok(look.includes('stripy'), id);
+    if (patterns.has('dots') || patterns.has('stars')) assert.ok(look.includes('spotty'), id);
+  }
+});

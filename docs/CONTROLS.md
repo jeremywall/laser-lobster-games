@@ -39,6 +39,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 - [Grandma's Purse](#grandmas-purse)
 - [Haunted Burrito](#haunted-burrito)
 - [Iceberg Sumo](#iceberg-sumo)
+- [Kitty Catwalk](#kitty-catwalk)
 - [Lawn Time Ago](#lawn-time-ago)
 - [Paper Pilots](#paper-pilots)
 - [Reverse Zoo](#reverse-zoo)
@@ -360,6 +361,20 @@ Test tools only. From `src/controls.ts` and `src/client.ts`.
 |---|---|---|---|
 | Slide | WASD or arrows | No controller support yet | Drag anywhere (a joystick appears under your finger or pointer) |
 | Charge a shove, then let go to shove | Space or Enter (hold, then let go) | No controller support yet | Shove! button (hold, then let go) |
+
+## Kitty Catwalk
+
+Test tools only for now. From `src/controls.ts`, `src/gamepad.ts`, `src/focus.ts` and `src/client.ts`. Everything is a
+button on screen, so touch and the mouse press them directly. Keys and controllers move a blue ring from one to the next,
+which shows once you use them. After your first pick for a part, your next part comes up by itself, and after the last one
+the ring goes to Done!.
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Look through the items | Arrows or WASD (held, they repeat) | D-pad or left stick (held, it repeats) | Just look: they're all on screen |
+| Try an item on (you can change it until you're done) | Enter or Space | ✕ (A) | Tap or click its picture |
+| Go to another of your parts | Q and E, or up to the row of parts, then left and right | L1 (LB) and R1 (RB), or up to the row of parts | Tap or click the part |
+| Say you're done (once all your parts have something on) | Down to Done!, then Enter or Space | Down to Done!, then ✕ (A) | Done! button |
 
 ## Lawn Time Ago
 
