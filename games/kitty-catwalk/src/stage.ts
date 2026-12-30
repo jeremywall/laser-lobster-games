@@ -154,7 +154,7 @@ export function createStage(modest: boolean): Stage {
     },
     dim(amount) {
       house.intensity = 1.9 - amount * 0.75;
-      for (const { beam } of beams) beam.material.opacity = 0.09 + amount * 0.13;
+      for (const { beam } of beams) beam.material.opacity = 0.09 + amount * 0.05;
       for (const pool of pools) pool.material.opacity = 0.55 + amount * 0.3;
     },
     spotlight(cats) {

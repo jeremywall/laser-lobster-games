@@ -43,7 +43,8 @@ export function joined(thing: THREE.Object3D): THREE.Group {
   const byMaterial = new Map<Mat, THREE.BufferGeometry[]>();
   thing.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
-    const geometry = (node.geometry as THREE.BufferGeometry).toNonIndexed().applyMatrix4(node.matrixWorld);
+    const shape = node.geometry as THREE.BufferGeometry;
+    const geometry = (shape.index ? shape.toNonIndexed() : shape.clone()).applyMatrix4(node.matrixWorld);
     const list = byMaterial.get(node.material as Mat) ?? [];
     list.push(geometry);
     byMaterial.set(node.material as Mat, list);

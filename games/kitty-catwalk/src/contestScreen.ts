@@ -222,12 +222,12 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
       return;
     }
     const cats = latest.cats!;
-    const slow = latest.players.filter((p) => !p.done && p.id !== me).map((p) => nameOf(p.id));
+    const slow = waitingFor(latest);
     panel.style.setProperty('--columns', String(columnsFor(cats.length)));
     picker.show({
       tabs: [],
       tab: 0,
-      title: voted === null ? 'Vote for your favorite!' : slow.length ? `Voted! Waiting for ${list(slow)}…` : 'The votes are in!',
+      title: voted === null ? 'Vote for your favorite!' : slow ? `Voted! Waiting for ${slow}…` : 'The votes are in!',
       items: cats.map((entry, i) => ({
         picture: pictures.entry(entry), name: i === latest!.yours ? `Cat ${i + 1}, yours` : `Cat ${i + 1}`,
         on: i === voted, off: i === latest!.yours, tag: i === latest!.yours ? 'Yours' : i === voted ? `${i + 1} ❤️` : String(i + 1),
@@ -236,6 +236,12 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
       focus,
     });
     dressUp(cats[focus.item] ?? cats[0]!);
+  }
+
+  /** Who everyone's waiting for, or how many if that's a lot of names. */
+  function waitingFor(state: ContestState): string | null {
+    const slow = state.players.filter((p) => !p.done && p.id !== me).map((p) => nameOf(p.id));
+    return slow.length > 3 ? `${slow.length} more` : slow.length ? list(slow) : null;
   }
 
   const possessive = (id: string) => (id === me ? 'Your cat' : `${nameOf(id)}’s cat`);
@@ -272,8 +278,8 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
 
     showPanel();
     if (phase === 'dress' && panel.hidden) {
-      const slow = state.players.filter((p) => !p.done && p.id !== me).map((p) => nameOf(p.id));
-      setText(banner, slow.length ? `Looking good! Waiting for ${list(slow)}…` : 'On with the show…');
+      const slow = waitingFor(state);
+      setText(banner, slow ? `Looking good! Waiting for ${slow}…` : 'On with the show…');
     }
     banner.hidden = !(phase === 'runway' || (phase === 'dress' && panel.hidden));
 
