@@ -10,7 +10,7 @@ import { DRESS_BPM, STRUT_BPM } from './tuning.ts';
 
 export type Band = 'dress' | 'strut' | 'party';
 
-const VOLUME: Record<Band, number> = { dress: 0.13, strut: 0.24, party: 0.24 };
+const VOLUME: Record<Band, number> = { dress: 0.24, strut: 0.32, party: 0.32 };
 /** How late every other half beat is, as a share of one. This is the bounce. */
 const SWING = 0.26;
 

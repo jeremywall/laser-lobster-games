@@ -10,13 +10,10 @@ There are two modes, picked in the lobby (the `mode` option in `src/manifest.ts`
 - **Style Contest,** for 3 to 8: everyone dresses their own cat, and the players vote for the best one. With fewer than 3 in the lobby, Play is off
   and says why.
 
-The plan is issue #496, built in three stages:
+The plan is issue #496, built in three stages: Mystery Makeover (#497), Style Contest (#498), and the last seven themes, silly titles, music and
+sounds (#499). All three are here.
 
-1. Mystery Makeover from start to finish, with 3 themes (#497).
-2. **Style Contest, the mode option, fur and voting (#498). This is what's here now.**
-3. The other 7 themes, silly titles at the end, music, sounds and polish.
-
-So for now there's **no sound** and no titles. There are **no bots** in either mode. In the game browser it's tagged Party and Quick.
+There are **no bots** in either mode. In the game browser it's tagged Party and Quick.
 
 **Beta only for now:** the manifest sets `testOnly: true`, so the game browser hides it and the server won't start it unless
 test tools are on (see the README).
@@ -25,7 +22,7 @@ Its version is in `package.json`, read by `src/manifest.ts`.
 
 ## Mystery Makeover
 
-A game of either mode is **5 rounds**, each with a theme. Every theme comes up once before any repeats, and never twice in a row.
+A game of either mode is **5 rounds**, each with a theme, out of 10. No theme comes up twice in a game.
 
 | Phase | How long | What happens |
 |---|---|---|
@@ -33,7 +30,7 @@ A game of either mode is **5 rounds**, each with a theme. Every theme comes up o
 | `dress` | 20 s, and 5 s more for each part you have beyond your first | Everyone picks, blind. It ends early once everyone is done. |
 | `walk` | 6 s | The finished cat struts out (4.2 s), then twirls and poses. |
 | `reveal` | 14 s | The secret outfit walks up beside it, and the eight parts are counted one by one, each with who dressed it, both items and its points. |
-| `over` | 14 s | The team's total, its stars and each round's points. Then everyone goes back to the lobby. |
+| `over` | 18 s | The team's total, its stars, each round's points and the silly titles. Then everyone goes back to the lobby. |
 
 Nobody loses: everyone still here at the end wins together (`coop`), and the stars say how well it went.
 
@@ -101,10 +98,26 @@ round and 120 a game.
 | 1 | less | up to 41 |
 
 These came from 800 simulated games of each: picking at random averages 33 points, picking anything that fits averages 67, and going along with the
-clue as well averages 78 to 79. So knowing the theme is worth about 3 stars, using the clue 4, and 5 takes some luck.
+clue as well averages 77. So knowing the theme is worth about 3 stars, using the clue 4, and 5 takes some luck.
 
-A round of 12 points or more gets confetti and a happy dance, and so does the end of the game. There's no confetti with
-the browser's "reduce motion" setting.
+A round of 12 points or more gets confetti and a happy dance, and so does the end of the game.
+
+### Silly titles
+
+At the end, like achievements. Tied players share a title, and one nobody earned is left out.
+
+| Title | Who gets it |
+|---|---|
+| 🎯 Purrfect Taste | The highest accuracy |
+| 🙀 Fashion Cat-astrophe | The lowest accuracy, unless everyone's level |
+| ⚡ Quick Whiskers | The least time for each part they had. Not pressing Done! counts as all the time you had |
+| 👟 Sole Mate | The highest accuracy with shoes |
+| 💤 Cat Nap | The most random picks |
+| 🛸 Ahead of Their Time | The most picks that didn't fit the theme |
+
+- **Accuracy is the share of your own picks that matched** the secret outfit, so having more parts is no advantage.
+- **Random picks don't count** toward anything but Cat Nap. Someone who never picked for themselves can't get any other title.
+- **Only people still here** at the end get one, and alone there are none, as there's nobody to compare with.
 
 ### People leaving
 
@@ -121,7 +134,7 @@ their connection and comes back carries on where the round is.
 | `runway` | 5.5 s for each cat | The house lights go down, and the cats strut out one at a time in a random order (3 s), then twirl and pose. Each is only "Cat 2 of 5". Your own says it's yours, just to you. |
 | `vote` | 20 s | Everyone picks a favorite from the photos. |
 | `results` | 10 s | The names go up with the votes, and the winner dances. If it's a tie, the tied cats take turns. |
-| `over` | 14 s | Everyone's points, and the winner. Then everyone goes back to the lobby. |
+| `over` | 18 s | Everyone's points and silly titles, and the winner. Then everyone goes back to the lobby. |
 
 ### Dressing your own cat
 
@@ -148,6 +161,19 @@ cat is always cream with patches.
 - **Each vote is 1 point.** The most points after 5 rounds wins, and ties share the win.
 - **Names stay secret until the votes are in.** The dressing and voting screens only show who's done.
 
+### Silly titles
+
+**Everyone still here ends with one, all different** (`starTitles` in `titles.ts`). There are 16 for being the most something:
+
+> ✨ Most Sparkles, 🎩 Bravest Hat (hats that don't fit the theme), 🌈 Walking Rainbow (most colors), 👟 Oddest Shoes, 🎯 Totally On Theme,
+> 🛸 Ahead of Their Time (least on theme), 🎨 Fur Stylist (most fur changes), 🛍️ Tried on Everything (most changes of clothes), 🦓 Earned Their
+> Stripes, 🐞 Spot On, 🌸 Pretty in Pink, 🏅 Good as Gold, 🐾 Perfectly Paired Paws (most matching sets), ⚡ Quick Whiskers, 💤 Cat Nap (most
+> parts left to the game) and 💖 Showstopper (most votes in one round).
+
+- **They're shared out so that as many players as possible get one they earned.** If two tie for one, it goes to whichever of them needs it for that.
+- **Anyone who wasn't the most anything** gets a spare, such as The Cat's Whiskers or Catwalk Legend.
+- They add up over the whole game, and only count what you chose yourself.
+
 ### People leaving
 
 - **While dressing,** their cat goes with them, and nobody waits for them.
@@ -156,19 +182,26 @@ cat is always cream with patches.
 
 ## Themes and items
 
-There are 59 items: 11 shoes, 12 pants, 12 tops, 12 tail decorations and 12 for the head. Each is tagged in `items.ts` with the themes it fits
+There are 152 items: 27 shoes, 30 pants, 31 tops, 33 tail decorations and 31 for the head. Each is tagged in `items.ts` with the themes it fits
 and its colors, main one first. It also says whether it's `sparkly`, `stripy` or `spotty`.
 
 | Theme | Shoes | Pants | Tops | Tail | Head |
 |---|---|---|---|---|---|
-| **Royal picnic** | Buckle, strawberry, picnic-blanket sneakers, crystal slippers | Picnic-blanket, velvet bloomers, frosted cake, royal stripes | Royal robe, ball-gown top, fancy vest, picnic-blanket shirt, pearl party top | Satin bow, picnic basket, cupcake, rose garland | Crown, garden-party hat, top hat and monocle, flower crown |
-| **Space pirate** | Pirate boots, moon boots, rocket boots, alien slippers | Ragged pirate, astronaut, galaxy, robot | Pirate coat, space suit, laser vest, deckhand shirt | Pirate flag, rocket, ringed planet, little flying saucer | Pirate hat and eyepatch, space helmet, alien antennae, star bandana and eyepatch |
-| **Mermaid party** | Flippers, seashell, fish slippers, crystal slippers | Mermaid-scale leggings, seaweed, bubble shorts, seashell shorts | Seashell top, mermaid-scale vest, coral jacket, pearl party top | Mermaid fin, starfish, jellyfish, big seashell | Snorkel and mask, seaweed wig, octopus hat, coral crown |
+| **Royal picnic** | Buckle shoes, strawberry shoes, picnic-blanket sneakers, crystal slippers | Picnic-blanket pants, velvet bloomers, frosted cake pants, royal stripes | Royal robe, ball-gown top, fancy vest, picnic-blanket shirt, pearl party top | Satin bow, picnic basket, cupcake, rose garland | Crown, garden-party hat, top hat and monocle, flower crown, gumdrop crown, ice tiara |
+| **Space pirate** | Pirate boots, moon boots, rocket boots, alien slippers | Ragged pirate pants, astronaut pants, galaxy pants, robot pants, moon and star pants | Pirate coat, space suit, laser vest, deckhand shirt | Pirate flag, rocket, ringed planet, little flying saucer | Pirate hat and eyepatch, space helmet, alien antennae, star bandana and eyepatch |
+| **Mermaid party** | Crystal slippers, flippers, seashell shoes, fish slippers | Mermaid-scale leggings, seaweed pants, bubble shorts, seashell shorts | Seashell top, mermaid-scale vest, coral jacket, pearl party top | Mermaid fin, starfish, jellyfish, big seashell | Snorkel and mask, seaweed wig, octopus hat, coral crown |
+| **Rainy day detective** | Puddle boots, gumshoes, shoes with spats | Tweed pants, raindrop pants, pinstripe pants | Trench coat, raincoat, tweed jacket and tie | Magnifying glass, umbrella, little rain cloud | Top hat and monocle, deerstalker, fedora and mustache, rain hat |
+| **Rock star** | Pirate boots, platform boots, lightning sneakers, studded boots | Galaxy pants, studded pants, flame pants, ripped jeans, lightning pants | Pirate coat, laser vest, studded jacket, guitar shirt, sequin jacket | Pirate flag, electric guitar, microphone, music note, lightning bolt | Star bandana and eyepatch, mohawk and shades, big headphones, star glasses |
+| **Candy kingdom** | Strawberry shoes, gumdrop shoes, candy-cane boots | Frosted cake pants, candy-stripe pants, donut shorts | Gumdrop sweater, candy-cane shirt, gingerbread vest | Cupcake, giant lollipop, wrapped candy, donut, ice-cream cone | Lollipop headband, ice-cream hat, gumdrop crown |
+| **Snow princess** | Crystal slippers, moon boots, fluffy snow boots, ice skates | Velvet bloomers, snowflake leggings, icicle shorts, fluffy snow pants | Royal robe, ball-gown top, pearl party top, snowflake cape, fluffy white coat | Satin bow, snowflake, little snowman, pair of mittens | Crown, ice tiara, fluffy earmuffs, bobble hat |
+| **Wizard school** | Buckle shoes, curly-toed shoes, dragon slippers, winged boots | Galaxy pants, moon and star pants, dragon-scale pants, school uniform pants | Starry wizard robe, school sweater and scarf, potion vest | Broomstick, spell book, bubbling potion | Wizard hat, owl friend, scholar’s cap and glasses |
+| **Beach vacation** | Flippers, seashell shoes, fish slippers, flip-flops, sandals | Bubble shorts, seashell shorts, palm-tree shorts, swimming-ring trunks | Seashell top, coral jacket, tropical shirt, life vest | Starfish, big seashell, beach ball, ice-cream cone, bucket and spade | Garden-party hat, flower crown, snorkel and mask, star glasses, ice-cream hat, palm-tree hat |
+| **Superhero** | Rocket boots, lightning sneakers, hero boots, winged boots | Flame pants, hero tights, lightning pants | Laser vest, hero suit and cape, lightning suit, paw-power suit | Lightning bolt, hero shield, Pow! burst | Hero mask, hero cowl, winged helmet |
 
-Crystal slippers and the pearl party top fit two themes. **An item that could pass for a theme must be tagged with it,** or it could come up as one that
+Plenty of items fit two or three themes, such as the crown (royal picnic and snow princess) and the snorkel (mermaid party and beach vacation). **An item that could pass for a theme must be tagged with it,** or it could come up as one that
 "clearly doesn't fit".
 
-**To add an item:** add it to `ITEMS` with its themes, colors and looks, then build its model in `itemModels.ts` using only those colors.
+**To add an item:** add it to `ITEMS` with its themes, colors and looks, then build its model in `itemModels.ts` or `themeModels.ts` using only those colors.
 The tests check that every item has a model, that it uses every color listed, and that each theme has at least 3 that fit and 3 that don't for every part.
 **To add a theme:** add it to `THEMES` and `THEME_NAMES`, then look through every item for ones that fit it.
 
@@ -187,12 +220,30 @@ Everything is a button with a picture on it, so choosing needs no reading. `docs
 - **Enter and Space** go to the browser's own focused button if there is one, such as Mute. Clicking in the game doesn't take the focus.
 - M and T are left alone, for voice chat.
 
+## Sounds
+
+All made from simple waves in the browser, so there are no sound files. There's nothing you have to hear to play.
+
+- **The runway beat** (`music.ts`) is one eight-bar tune of our own with a swing to it, played three ways: quietly at 104 beats a minute with a
+  walking bass while dressing, voting and counting, with the whole band at 126 for the runway, and with a higher part on top for good news and the end. While
+  dressing, the tune sits out every other time round so it doesn't get tiring.
+- **On the runway:** a meow as each cat sets off, camera clicks, and the crowd goes "ooooh" when it stops to pose. In a Style Contest each cat's
+  voice goes by its place in the show, so it doesn't give away whose it is.
+- **While dressing:** a pop for trying something on, a tap for changing part, a chime and a meow for Done!, and ticks for your last 5 seconds.
+- **The counting:** three notes for an exact match, one for something that fits and a low one for neither. Then clapping, or a droopy little tune under 12 points.
+- **The rest:** a flourish for the round's card, a thump as the lights go down between cats, a blip for a vote, a rising note for each star, and clapping and
+  meows for a round's winner and the end.
+
 ## What it looks like
 
 - **The cat** is drawn with three.js from simple shapes: big head, small body, on its back legs, with its tail out to one side so
-  you can see what's on it. It breathes, blinks and twitches an ear, and its walk bounces.
+  you can see what's on it. It breathes, blinks and twitches an ear. Its walk bounces once a beat, in time with the music: it squashes as it lands,
+  stretches as it springs up, sways its hips and flops its ears.
 - **The stage** is a pink runway with a gold edge and flashing bulbs, curtains, two spotlights and a crowd of cats who jump about more for a
   better score.
+- **Camera flashes** go off in the crowd while a cat is on the runway and at the end, each with a click. They're small, and at least 0.35 s apart.
+- **Confetti** in pinks, purples and gold falls for a good round, a round's winner and the end of the game, where it falls again every 5 s.
+- **With the browser's "reduce motion" setting** there's no confetti and no flashes.
 - **On a phone held upright** the cat is at the top and the pictures below. On a wide screen, including a phone on its side, the
   pictures are down the right. The camera fits the cat into whatever space is left, and leans toward the part you're dressing, which has a gold ring.
 - **Little cat icons** light up the parts someone has, so nobody has to read which paw is which.
@@ -202,7 +253,7 @@ Everything is a button with a picture on it, so choosing needs no reading. `docs
 
 | What | Value | Where |
 |---|---|---|
-| Rounds, phase times, time to dress | see "A game" | `tuning.ts` |
+| Rounds, phase times, time to dress | see the tables above | `tuning.ts` |
 | Late picks still counted after time's up | 0.4 s | `DRESS_GRACE_MS`, `tuning.ts` |
 | Choices for each part | 3 that fit, 3 that don't | `tuning.ts` |
 | Points | 3 exact, 1 fits | `tuning.ts` |
@@ -217,6 +268,9 @@ Everything is a button with a picture on it, so choosing needs no reading. `docs
 | Fairness of the deal | at most 2 parts apart, 300 tries | `deal.ts` |
 | Moving on after a pick | 0.5 s | `NEXT_PART_MS`, `mystery.ts` |
 | The walk and the counting | 4.2 s, then 0.75 s a part | `mystery.ts` |
+| The music's speed, and the walk's | 104 beats a minute dressing, 126 on the runway | `DRESS_BPM` and `STRUT_BPM`, `tuning.ts` |
+| Least time between camera flashes | 0.35 s | `FLASH_GAP_MS`, `tuning.ts` |
+| Camera flashes, and how often confetti falls at the end | 1 to 2.6 a second, 5 s | `mystery.ts`, `contestScreen.ts` |
 | Style Contest: the strut, and the lights between cats | 3 s, 0.28 s | `contestScreen.ts` |
 
 ## How it's built
@@ -227,16 +281,19 @@ Everything is a button with a picture on it, so choosing needs no reading. `docs
 | `deal.ts`, `clues.ts` | Setting up a round: themes, who has what, the secret outfit, the choices and the clue |
 | `match.ts` | Mystery Makeover's rules: phases, picks, deadlines, scoring, and what each player may see |
 | `contest.ts` | The same for a Style Contest, with the votes |
+| `titles.ts` | The silly titles, and who gets each one |
 | `coats.ts` | Fur colors and patterns |
 | `server.ts` | Starts the mode that was picked, checks what browsers send, and wakes up at each deadline |
 | `shared.ts`, `tuning.ts` | The messages, the star rating and the numbers |
 | `client.ts` | Opens the screens for the mode being played |
-| `studio.ts` | What both modes' screens share: the stage, the camera, the names and the round's card |
+| `studio.ts` | What both modes' screens share: the stage, the camera, the names, the round's card, and when the music and the cameras play |
+| `music.ts`, `sounds.ts` | The runway beat, and every other sound |
 | `picker.ts`, `icons.ts`, `style.css` | The panel of pictures, which is the voting screen too |
 | `mystery.ts` | Mystery Makeover's screens and the counting |
 | `contestScreen.ts` | A Style Contest's screens |
 | `focus.ts`, `controls.ts`, `gamepad.ts` | Moving round the buttons with keys or a controller |
-| `cat.ts`, `itemModels.ts`, `shapes.ts`, `paint.ts` | The cat, the clothes and what they're made of |
+| `cat.ts`, `shapes.ts`, `paint.ts` | The cat, and what it and the clothes are made of |
+| `itemModels.ts`, `themeModels.ts`, `modelParts.ts` | The first three themes' clothes, the other seven's, and the plain shoes, shirts and so on they start from |
 | `pictures.ts` | Photos of the items, the fur and whole cats for the buttons |
 | `stage.ts` | The runway, crowd, lights and confetti |
 
@@ -254,7 +311,8 @@ Everything is a button with a picture on it, so choosing needs no reading. `docs
 
 ## Known issues
 
-- Only 3 themes, so two of them come up twice in a game.
+- In a Style Contest there are about 30 things for each part, so the pictures scroll.
+- Three of the items on offer always fit the theme. Where a theme only has three for a part, those are the ones you'll see.
 - With 8 players a Style Contest's runway takes 44 s a round.
 - With only 2 left in a Style Contest, they can only vote for each other.
 - The clue has to be read. The rest works by pictures.

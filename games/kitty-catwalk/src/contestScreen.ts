@@ -201,12 +201,14 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
 
   /** What the cat on the stage has on, so it's only changed when it needs to be. */
   let onStage = '';
-  function dressUp(look: { items: Partial<PerPart<string>>; coat: Coat }) {
+  /** Returns whether it had to change. */
+  function dressUp(look: { items: Partial<PerPart<string>>; coat: Coat }): boolean {
     const key = JSON.stringify(look);
-    if (key === onStage) return;
+    if (key === onStage) return false;
     onStage = key;
     cat.groom(look.coat);
     for (const part of PARTS) cat.wear(part, look.items[part] ?? null);
+    return true;
   }
 
   /** How many cats go in a row, so none is left on its own. */
@@ -373,9 +375,9 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
       const { cats, yours } = latest;
       const i = clamp(Math.floor(at / CAT_WALK_MS), 0, cats.length - 1);
       const mine = at - i * CAT_WALK_MS;
-      dressUp(cats[i]!);
-      // Its photo is for the voting, and taken now so they don't all have to be at once.
-      if (mine < BLACKOUT_MS) pictures.entry(cats[i]!);
+      const changed = dressUp(cats[i]!);
+      // Its photo is for the voting. It's taken now so they aren't all at once, and a frame after the cat changes, as both take a while.
+      if (!changed && mine < BLACKOUT_MS * 2) pictures.entry(cats[i]!);
       setText(banner, `Cat ${i + 1} of ${cats.length}${i === yours ? ': that’s yours! 💖' : ''}`);
       const t = clamp(mine / STRUT_MS, 0, 1);
       mood = t < 1 ? 'walk' : 'pose';

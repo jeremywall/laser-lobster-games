@@ -102,11 +102,11 @@ export function createSounds(audio: GameAudio) {
       tone({ wave: 'sawtooth', from: 330, to: 420, at: 0.08, lasts: 0.1, volume: 0.01 });
     },
     /** The crowd goes "ooooh". */
-    ooh(volume = 0.5) { crowd(volume, 1.5, 1.35); },
+    ooh(volume = 0.11) { crowd(volume, 1.5, 1.35); },
     /** Clapping, and an "ooooh" or a meow or two. */
     cheer() {
       for (let i = 0; i < 46; i++) clap(Math.random() * 1.9, 0.1 + Math.random() * 0.13);
-      crowd(0.4, 1.3, 1.6);
+      crowd(0.11, 1.3, 1.6);
       for (const at of [0.25, 0.7, 1.15]) sounds.meow(undefined, at + Math.random() * 0.2, 0.1);
     },
     /** One part counted: 3 points, 1 or none. */

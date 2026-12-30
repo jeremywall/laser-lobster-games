@@ -208,8 +208,11 @@ export function createStudio({ root, me, players, voice, audio }: ClientContext<
     wrap.classList.toggle('is-low', !wide && height < 620);
     wrap.classList.toggle('is-tight', (wide ? width - Math.min(width / 2, 520) : width) < 430);
     renderer.setSize(width, height, false);
+    const aimed = settled;
     settled = false;
     for (const fn of resized) fn();
+    // Changing size wipes the picture, so draw it again rather than flash up an empty one.
+    if (aimed) renderer.render(stage.scene, camera);
   });
   resizer.observe(wrap);
 
