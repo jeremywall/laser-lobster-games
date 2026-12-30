@@ -26,6 +26,15 @@ test('keeps only the owner’s open new-game issues', () => {
   assert.deepEqual(comingSoonFrom({ message: 'Not Found' }, []), []);
 });
 
+test('leaves out the stages of a game, which are sub-issues', () => {
+  const ideas = comingSoonFrom([
+    issue({ title: 'Kitty Catwalk 1/3: core game', parent_issue_url: 'https://api.github.com/repos/o/r/issues/496' }),
+    issue({ title: 'Game: Kitty Catwalk' }),
+    issue({ title: 'Game: Null Parent', parent_issue_url: null }),
+  ], []);
+  assert.deepEqual(ideas.map((i) => i.name), ['Kitty Catwalk', 'Null Parent']);
+});
+
 test('leaves out games already in the arcade', () => {
   const ideas = comingSoonFrom([issue({ title: 'Game: Bonk Royale X' }), issue({ title: 'Game: laser dodge' }), issue()], ['Bonk Royale X', 'laser-dodge']);
   assert.deepEqual(ideas.map((i) => i.name), ['Space Snails']);
