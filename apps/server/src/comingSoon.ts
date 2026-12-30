@@ -47,10 +47,13 @@ export function clip(text: string, max: number): string {
   return (space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.–—-]+$/, '') + '…';
 }
 
-/** The "The idea" section of an issue made from the new-game template, or the start of the body without one. */
+/**
+ * The section of an issue headed "The idea" (the new-game template) or "Idea" (planning issues),
+ * or the whole body without one.
+ */
 export function ideaSection(body: string): string {
   const lines = body.replace(/\r\n?/g, '\n').split('\n');
-  const start = lines.findIndex((l) => /^\s{0,3}#{1,6}\s*the idea\s*#*\s*$/i.test(l));
+  const start = lines.findIndex((l) => /^\s{0,3}#{1,6}\s*(the\s+)?idea\s*#*\s*$/i.test(l));
   if (start < 0) return body;
   const rest = lines.slice(start + 1);
   const end = rest.findIndex((l) => /^\s{0,3}#{1,6}\s/.test(l));
