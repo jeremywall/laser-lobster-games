@@ -357,6 +357,7 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
   Everything that asks about the office is given one, since each lobby on the server is in its own.
 - **The building is a list of rooms** (boxes of air that overlap at corridors and ducts) and a list of solid boxes in them. You're always kept inside a room, so nothing gets through a wall however fast it's going.
 - **Progress** (`progressAt`) is how far along a line down the middle of the way through you are. The line's clear along the floor, so a ball can always roll it. It only looks at the line in the area you're in, since another one may be just through the wall.
+- **Out of the window** (`outBy`) means past the window's line, level with it, and no more than 245 on (`VIEW.far`), which `arrange` keeps clear of building. In one order (mail room, cubicles, server room, boss's office, break room, copy room) the mail room is straight out from the window, further off than that. Before 1.4.1 there was no limit, so everyone was "out" 3 seconds after the throw.
 - **Ticks:** one every 50 ms, kept on the clock by `Pace` from the game SDK. Each state is stamped with `at`, the time it was due.
 - **The switches** are sent as the seconds each has left. The flying code gets them as a number with a bit for each (`flipsOf`), so the browser and the server blow you about the same.
 - **Surprises** are sent as a kind, an area and when each woke up. What they do after that depends only on the time, so the browser works out the same air (`gustsAt`) as the server.
@@ -376,10 +377,10 @@ In the manifest's `testOptions`, read by `testPicks` in `match.ts`:
 
 ### Tests
 
-`office.test.ts` (in all 120 orders: it fits, the way's clear, checkpoints, ducts, air), `physics.test.ts` (flying, stalling, the easy setting, the folds, air, bumping, the ball, and that nothing gets out of the building), `stuck.test.ts` (any fold can always get there, a clumsy little kid with
+`office.test.ts` (in all 120 orders: it fits, the way's clear, checkpoints, ducts, air, and only the window counts as out), `physics.test.ts` (flying, stalling, the easy setting, the folds, air, bumping, the ball, and that nothing gets out of the building), `stuck.test.ts` (any fold can always get there, a clumsy little kid with
 the easy setting included), `match.test.ts` (races, picking, the throw and the boost, printing, the shredder, places, points, leaving, and eight planes racing the whole way), `mischief.test.ts` (crumpling, tape, coffee, switches, supplies, sheets, and never being stuck at the worst of it), `surprise.test.ts` (each surprise, the putter, the fish tank, and that nobody's ever stopped by one), `awards.test.ts` (awards and papers), `music.test.ts`, `bot.test.ts` (whole games of bots: how long they take, how often they're hit, that no Normal one beats the autopilot and none gets stuck, the three levels next to each other, somebody steady against Easy ones, and one on its own),
 `self.test.ts` (the browser and the server agreeing), `words.test.ts` (what the screen says and what you hear),
-`gamepad.test.ts` (controllers and the thumb joystick) and `server.test.ts`.
+`gamepad.test.ts` (controllers and the thumb joystick) and `server.test.ts`. Their random numbers are fixed (`dice` in `help.ts`), so they go the same way every time.
 
 ## Known issues
 
@@ -392,4 +393,5 @@ the easy setting included), `match.test.ts` (races, picking, the throw and the b
 - **The first Normal bot is out a bit sooner than meant** in some races: 76 s at the quickest, where 80 to 100 was the plan.
 - **Bots hardly ever get batted, vacuumed or shredded,** since they know to keep away. People should meet all three more.
 - **Three of the areas always bend, and two never do,** so once you know an area, only which way it bends is new.
+- **You can fly out through a duct's wall** when the cubicles or the copy room come last (48 of the 120 orders): their duct comes out into the window's bay, and its outer wall is inside the night air past the window (`nightAir` in `src/office.ts`). Off to the side of the window you aren't out, so you'd fall, crash and be printed again.
 - **Controllers** only work on secure pages (https or localhost), so not over plain http on home Wi-Fi.

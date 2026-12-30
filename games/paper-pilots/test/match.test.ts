@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import { BALL, DART, GLIDER, STUNT } from '../src/folds.ts';
 import { Match } from '../src/match.ts';
 import { BAY } from '../src/office.ts';
+import { SURPRISES } from '../src/surprise.ts';
 import {
   BOOST_SPEED, BREAK_SECONDS, LAST_SECONDS, OVER_SECONDS, PICK_SECONDS, POINTS, PRINT_SECONDS, RACE_MOST, READY_SECONDS, THROW_SPEED,
 } from '../src/tuning.ts';
 import { ahead } from '../src/place.ts';
-import { DT, HOME, pilot, plainMatch, put, racing, run, spotIn } from './help.ts';
+import { dice, DT, HOME, ORDERS, pilot, plainMatch, put, racing, run, spotIn } from './help.ts';
 
 const near = (a: number, b: number, by = 0.15) => assert.ok(Math.abs(a - b) <= by, `${a} is not about ${b}`);
 const whats = (match: Match) => match.news.map((h) => h.what);
@@ -21,7 +22,7 @@ const { checkpoints: CHECKPOINTS, finish: FINISH } = HOME;
 const CUBICLES = spotIn('cubicles', 0, 300);
 
 test('three races, each with a pick, a countdown and the scores', () => {
-  const match = new Match(['a', 'b']);
+  const match = new Match(['a', 'b'], 3, dice(1));
   for (const race of [0, 1, 2]) {
     assert.equal(match.race, race);
     assert.equal(match.phase, 'pick');
@@ -40,13 +41,13 @@ test('three races, each with a pick, a countdown and the scores', () => {
 });
 
 test('five races go on for five', () => {
-  const match = new Match(['a'], 5);
+  const match = new Match(['a'], 5, dice(2));
   run(match, 2000);
   assert.equal(match.plane('a')!.races.length, 5);
 });
 
 test('everyone picks a fold before each race, and not during it', () => {
-  const match = new Match(['a', 'b', 'c']);
+  const match = new Match(['a', 'b', 'c'], 3, dice(3));
   assert.deepEqual(match.planes.map((p) => p.fold), [DART, GLIDER, STUNT]);
   match.choose('a', BALL);
   match.choose('b', 9);
@@ -62,7 +63,7 @@ test('everyone picks a fold before each race, and not during it', () => {
 });
 
 test('everyone is thrown together from the cart, all level with each other', () => {
-  const match = new Match(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
+  const match = new Match(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], 3, dice(4));
   for (const p of match.planes) match.steer(p.id, { steer: 1, nose: 0, easy: false }, 1);
   const from = match.planes.map((p) => ({ x: p.x, z: p.z }));
   assert.equal(new Set(from.map((f) => f.z)).size, 1);
@@ -76,7 +77,7 @@ test('everyone is thrown together from the cart, all level with each other', () 
 
 test('holding nose-down at the right moment gives a boost, and holding it all along does not', () => {
   const after = (press: number, letGo = 0) => {
-    const match = new Match(['a']);
+    const match = new Match(['a'], 3, dice(5));
     match.choose('a', DART);
     run(match, 60, () => match.phase === 'ready');
     run(match, 60, () => match.phase === 'race', () => match.steer('a', { steer: 0, nose: match.clock <= press + 1e-6 && match.clock > letGo ? -1 : 0, easy: false }, 1));
@@ -90,16 +91,20 @@ test('holding nose-down at the right moment gives a boost, and holding it all al
 });
 
 test('holding on for the boost a bit too long does not fly you into the floor', () => {
-  for (const fold of [DART, GLIDER, STUNT]) {
-    const match = new Match(['a']);
+  // Whichever way the office goes, and whatever's going on in the first area.
+  for (const order of ORDERS) for (const kind of [null, ...SURPRISES]) for (const fold of [DART, GLIDER, STUNT]) {
+    const match = plainMatch(['a'], 3, dice(6), order);
+    if (kind) match.surprises = [{ kind, section: 1, at: null }];
     match.choose('a', fold);
     const p = match.plane('a')!;
     run(match, 60, () => match.phase === 'race', () => match.steer('a', { steer: 0, nose: match.phase === 'ready' && match.clock < 0.6 ? -1 : 0, easy: false }, 1));
     run(match, 0.9, () => false, () => match.steer('a', { steer: 0, nose: -1, easy: false }, 2));
-    run(match, 6, () => false, () => match.steer('a', pilot(p), 3));
-    assert.equal(p.cp, 1);
-    assert.equal(p.gone, 0);
-    assert.ok(!match.news.some((h) => h.what === 'crash'));
+    run(match, 6, () => false, () => match.steer('a', pilot(p, false, match.office), 3));
+    const how = `fold ${fold} with ${kind ?? 'no surprise'} in ${order}`;
+    assert.equal(p.out, null, how);
+    assert.equal(p.cp, 1, how);
+    assert.equal(p.gone, 0, how);
+    assert.ok(p.tally.crashed === 0 && p.tally.shredded === 0 && p.tally.vacuumed === 0, how);
   }
 });
 
