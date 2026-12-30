@@ -35,6 +35,16 @@ test('progress goes up steadily along the way, and ends at the window', () => {
   });
 });
 
+test('only the window is out: nowhere else in the building counts, however the way through bends', () => {
+  everywhere((o) => {
+    for (const r of o.rooms) {
+      if (r.name === 'bay' || r.name === 'outside') continue;
+      for (let x = r.x0 + 1; x < r.x1; x += 2) for (let z = r.z0 + 1; z < r.z1; z += 2) assert.ok(o.outBy({ x, z }) <= 0, `${r.name} at ${x}, ${z} is out in ${o.order}`);
+    }
+    for (const past of [0.1, 3, 10]) assert.ok(o.outBy(ahead(o.window, BAY.out + past)) > 0, `out of the window isn't out in ${o.order}`);
+  });
+});
+
 test('every order fits: no two areas share any floor, and you can see the night out of the window', () => {
   everywhere((o) => {
     o.sections.forEach((a, i) => o.sections.slice(i + 1).forEach((b) => {

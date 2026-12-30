@@ -36,6 +36,7 @@ test('nonsense from a browser is ignored', () => {
 test('it runs on the clock and does what players ask', (t) => {
   let now = 0;
   t.mock.method(performance, 'now', () => now);
+  t.mock.method(Math, 'random', dice(5));
   const { g, check, view, winners } = start();
   g.onAction('a', { fold: 3 });
   g.onAction('a', { paper: 4 });
@@ -60,6 +61,7 @@ test('it runs on the clock and does what players ask', (t) => {
 test('bots fly for anyone who is one, and nobody else', (t) => {
   let now = 0;
   t.mock.method(performance, 'now', () => now);
+  t.mock.method(Math, 'random', dice(6));
   const { check, view } = start(undefined, [{ id: 'a', name: 'A', color: '#f00' }, { id: 'b', name: 'B', color: '#00f', isBot: true }]);
   for (; now < (PICK_SECONDS + READY_SECONDS + 20) * 1000; now += 10) check();
   const [a, b] = view().planes;
