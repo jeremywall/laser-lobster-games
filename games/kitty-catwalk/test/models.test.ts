@@ -59,3 +59,29 @@ test('every coat looks different on the cat', () => {
   }
   assert.equal(looks.size, COAT_COLORS.length * COAT_PATTERNS.length);
 });
+
+test('fur marks on the chest go away under a top, whichever comes first, and come back', () => {
+  const plain = new THREE.MeshBasicMaterial();
+  const paints = {
+    for: (item: Parameters<Paints['for']>[0]) => new ItemPaint(paints as unknown as Paints, item),
+    cloth: () => plain, glass: () => plain, twinkle: () => new THREE.SpriteMaterial(),
+  };
+  const cat = createCat(paints as unknown as Paints);
+  /** How many of the cat's own pieces show. */
+  const showing = () => {
+    let n = 0;
+    cat.group.traverseVisible((node) => { if (node instanceof THREE.Mesh && node.material !== plain) n++; });
+    return n;
+  };
+  cat.groom({ color: 'black', pattern: 'tuxedo' });
+  const bare = showing();
+  cat.wear('top', 'potion-vest');
+  const dressed = showing();
+  // The tummy patch and the chest mark.
+  assert.equal(dressed, bare - 2);
+  cat.groom({ color: 'black', pattern: 'plain' });
+  cat.groom({ color: 'black', pattern: 'tuxedo' });
+  assert.equal(showing(), dressed);
+  cat.wear('top', null);
+  assert.equal(showing(), bare);
+});
