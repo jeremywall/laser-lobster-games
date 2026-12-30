@@ -1,9 +1,12 @@
 import type { Direction } from './gamepad.ts';
 
-/** Where the keyboard or controller is on the dressing screen: the row of parts, the six items, or Done!. */
+/**
+ * Where the keyboard or controller is on the dressing screen: the row of parts, the items, or the
+ * button under them. The voting screen uses it too, with cats for items.
+ */
 export interface Focus {
   row: 'parts' | 'items' | 'done';
-  /** Which item, 0 to 5. Kept while on another row, to come back to. */
+  /** Which item, from 0. Kept while on another row, to come back to. */
   item: number;
   /** Which of your parts is showing. */
   part: number;
@@ -15,7 +18,7 @@ export interface Screen {
   items: number;
   /** How many items are in each row, which goes by the screen's shape. */
   columns: number;
-  /** Whether Done! can be pressed. */
+  /** Whether the button under the items can be pressed. */
   canFinish: boolean;
 }
 
@@ -34,6 +37,8 @@ export function moveFocus(from: Focus, direction: Direction, { parts, items, col
   }
   const next = item + (direction === 'up' ? -columns : columns);
   if (next < 0) return parts > 1 ? { ...from, row: 'parts' } : from;
+  // Down from above a gap in the last row goes to the last item.
+  if (next >= items && Math.floor(item / columns) < Math.floor((items - 1) / columns)) return { ...from, item: items - 1 };
   if (next >= items) return canFinish ? { ...from, row: 'done' } : from;
   return { ...from, item: next };
 }

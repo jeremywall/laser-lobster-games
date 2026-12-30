@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { optionRoom, pickOptions, shownTestOptions } from '@lobster/game-sdk';
+import { optionNeeds, optionRoom, pickOptions, shownTestOptions } from '@lobster/game-sdk';
 import type { GameContext, GameInstance, GameManifest, GameResult, Player, ServerGame } from '@lobster/game-sdk';
 import { COLORS, MAX_PLAYERS, MAX_VOICE } from '@lobster/protocol';
 import type { ErrorCode, ServerMessage, LobbySnapshot, VoiceIceServer, VoiceSignal } from '@lobster/protocol';
@@ -255,10 +255,11 @@ export class Lobby {
     const players: Player[] = [...this.members.values()]
       .filter((m) => m.conn)
       .map(({ id, name, color }) => ({ id, name, color }));
-    // The game's options are checked like test options, and a choice such as "2v2" caps the players.
+    // The game's options are checked like test options, and a choice such as "2v2" caps the players
+    // or says how many it needs.
     const gameOptions = def.manifest.options ?? [];
     const picked = pickOptions(gameOptions, options, players.length);
-    const minPlayers = def.manifest.minPlayers;
+    const minPlayers = Math.max(def.manifest.minPlayers, optionNeeds(gameOptions, picked));
     const maxPlayers = Math.min(def.manifest.maxPlayers, optionRoom(gameOptions, picked));
     if (def.manifest.bots) {
       players.push(...this.bots().slice(0, Math.max(0, maxPlayers - players.length)));

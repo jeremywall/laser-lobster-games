@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { COAT_PAINT, HOUSE_COAT } from './coats.ts';
+import type { Coat, CoatPattern } from './coats.ts';
 import { buildItem } from './itemModels.ts';
 import type { Model } from './itemModels.ts';
 import { FEET, PARTS } from './parts.ts';
 import type { FootId, PartId } from './parts.ts';
 import type { Paints } from './paint.ts';
 import { ball, cone, disposeAll, group, joined, moved, ring, rod, tube } from './shapes.ts';
+import type { Vec } from './shapes.ts';
 
 /**
  * The cat: a big head on a small body, standing on its back legs and facing +z. It's about 2.5 tall
@@ -17,6 +20,8 @@ export interface Cat {
   group: THREE.Group;
   /** Puts an item on a part, or takes it off. */
   wear(part: PartId, item: string | null): void;
+  /** Changes its fur. */
+  groom(coat: Coat): void;
   /** Hides the cat but not its clothes, for pictures of them. */
   hideFur(): void;
   /** `time` is in seconds. Call it every frame. */
@@ -26,14 +31,24 @@ export interface Cat {
   dispose(): void;
 }
 
+/** What a tuxedo cat's paws, face and chest are, unless the rest of it is white too. */
+const TUXEDO_WHITE = '#fff8f0';
+
 const HIPS_Y = 0.71;
 const LEG = 0.52;
 const ARM = 0.42;
+/** How big the head and the body are, for putting marks on them. */
+const HEAD: Vec = [0.6, 0.52, 0.52];
+const TORSO: Vec = [0.355, 0.43, 0.31];
 
 export function createCat(paints: Paints): Cat {
   const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
-  const fur = lambert('#ffe3c2');
-  const patch = lambert('#d9a06b');
+  // `groom` gives these their colors.
+  const fur = lambert('#ffffff');
+  const marks = lambert('#ffffff');
+  const oddEar = lambert('#ffffff');
+  const tip = lambert('#ffffff');
+  const socks = lambert('#ffffff');
   const pink = lambert('#ff9fb8');
   const dark = new THREE.MeshPhongMaterial({ color: '#33243a', shininess: 90 });
   const iris = lambert('#5cc6b4');
@@ -51,9 +66,10 @@ export function createCat(paints: Paints): Cat {
   // Tail: out to the side, so what's on it can be seen from the front.
   const tail = new THREE.Group();
   tail.position.set(0, -0.02, -0.26);
-  tail.add(hair(tube(fur, [[0, 0, 0], [0.35, -0.12, -0.12], [0.75, 0.02, -0.08], [0.95, 0.32, 0], [1, 0.58, 0.05]], 0.075)));
+  const tailBend: Vec[] = [[0, 0, 0], [0.35, -0.12, -0.12], [0.75, 0.02, -0.08], [0.95, 0.32, 0], [1, 0.58, 0.05]];
+  tail.add(hair(tube(fur, tailBend, 0.075)));
   const tailTip = moved(new THREE.Group(), [1, 0.62, 0.06]);
-  tailTip.add(hair(ball(patch, [0.09, 0.13, 0.09], [0, 0, 0])));
+  tailTip.add(hair(ball(tip, [0.09, 0.13, 0.09], [0, 0, 0])));
   tail.add(tailTip);
   hips.add(tail);
 
@@ -62,17 +78,17 @@ export function createCat(paints: Paints): Cat {
   hips.add(torso);
   // Tops are snug, so the tummy patch goes away under them.
   const tummy = ball(cream, [0.24, 0.3, 0.06], [0, 0.3, 0.27]);
-  torso.add(hair(ball(fur, [0.355, 0.43, 0.31], [0, 0.31, 0])), hair(group(tummy)));
+  torso.add(hair(ball(fur, TORSO, [0, 0.31, 0])), hair(group(tummy)));
 
   const head = moved(new THREE.Group(), [0, 1.08, 0]);
   torso.add(head);
   /** The parts of the face that don't move. */
   const face = new THREE.Group();
-  face.add(ball(fur, [0.6, 0.52, 0.52]));
+  face.add(ball(fur, HEAD));
   const ears: THREE.Object3D[] = [];
   const lids: THREE.Object3D[] = [];
   for (const s of [-1, 1]) {
-    const ear = group(cone(s === 1 ? patch : fur, 0.2, 0.36, [0, 0.14, 0], [0, 0, 0], 20), cone(pink, 0.12, 0.23, [0, 0.12, 0.09], [0.06, 0, 0], 16));
+    const ear = group(cone(s === 1 ? oddEar : fur, 0.2, 0.36, [0, 0.14, 0], [0, 0, 0], 20), cone(pink, 0.12, 0.23, [0, 0.12, 0.09], [0.06, 0, 0], 16));
     ear.scale.z = 0.7;
     moved(ear, [s * 0.38, 0.38, 0], [0, 0, -s * 0.42]);
     ears.push(ear);
@@ -93,9 +109,10 @@ export function createCat(paints: Paints): Cat {
     for (const lift of [0.09, -0.06]) face.add(rod(dark, 0.005, 0.005, 0.3, [s * 0.5, -0.19 + lift * 0.5, 0.36], [0.2, 0, Math.PI / 2 + s * lift * 2], 5));
   }
   face.add(ball(pink, [0.045, 0.032, 0.03], [0, -0.135, 0.525]));
-  // A patch over one ear, and three stripes on top.
-  for (const x of [-0.12, 0, 0.12]) face.add(ball(patch, [0.032, 0.13, 0.03], [x, 0.4, 0.33 - Math.abs(x) * 0.3], [-0.85, 0, -x * 1.2]));
   head.add(hair(joined(face)));
+  // Three stripes on top.
+  const tufts = joined(group(...[-0.12, 0, 0.12].map((x) => ball(marks, [0.032, 0.13, 0.03], [x, 0.4, 0.33 - Math.abs(x) * 0.3], [-0.85, 0, -x * 1.2]))));
+  head.add(hair(group(tufts)));
 
   // Legs and arms, each with a paw on the end. Paws turn out a little, so shoes show their sides.
   interface Limb { pivot: THREE.Group; paw: THREE.Group }
@@ -104,7 +121,7 @@ export function createCat(paints: Paints): Cat {
     const paw = moved(new THREE.Group(), [0, -long, 0]);
     pivot.add(hair(rod(fur, thick, thick * 0.9, long, [0, -long / 2, 0])), paw);
     paw.add(hair(joined(group(
-      ball(fur, [0.13, 0.095, 0.19], [0, -0.04, 0.05]),
+      ball(socks, [0.13, 0.095, 0.19], [0, -0.04, 0.05]),
       ...[-0.07, 0, 0.07].map((x) => ball(cream, [0.045, 0.045, 0.045], [x, -0.05, 0.2 - Math.abs(x) * 0.4])),
     ))));
     return { pivot, paw };
@@ -119,6 +136,89 @@ export function createCat(paints: Paints): Cat {
     if (isArm) limbs[foot].paw.scale.setScalar(0.95);
     (isArm ? torso : hips).add(limbs[foot].pivot);
   }
+
+  // --- Fur ---
+
+  /** A flat mark lying on a round part, facing out from its middle along `toward`. */
+  function mark(on: Vec, toward: Vec, [w, h]: readonly [number, number], turn = 0, lift: Vec = [0, 0, 0]) {
+    const out = new THREE.Vector3(...toward).normalize();
+    const spot = ball(marks, [w, h, 0.03]);
+    spot.position.set(out.x * on[0] + lift[0], out.y * on[1] + lift[1], out.z * on[2] + lift[2]);
+    spot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(out.x / on[0], out.y / on[1], out.z / on[2]).normalize());
+    spot.rotateZ(turn);
+    return spot;
+  }
+  /** A stripe all the way round a leg or arm. */
+  const band = (thick: number, y: number) => ball(marks, [thick * 1.06, 0.03, thick * 1.06], [0, y, 0]);
+  function tailBand(at: number) {
+    const curve = new THREE.CatmullRomCurve3(tailBend.map((p) => new THREE.Vector3(...p)));
+    const stripe = rod(marks, 0.081, 0.081, 0.09);
+    stripe.position.copy(curve.getPointAt(at));
+    stripe.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), curve.getTangentAt(at));
+    return stripe;
+  }
+  const chest: Vec = [0, 0.31, 0];
+  /** The marks each pattern adds, by the joint they move with. */
+  const MARKS: Partial<Record<CoatPattern, () => [THREE.Object3D, THREE.Object3D[]][]>> = {
+    tabby: () => [
+      [head, [-1, 1].flatMap((s) => [0.28, 0.02, -0.24].map((y, i) => mark(HEAD, [s * 0.9, y, 0.42 - i * 0.05], [0.13, 0.03], s * (0.25 - i * 0.2))))],
+      [torso, [0.14, 0.32, 0.5].map((y) => {
+        const wide = Math.sqrt(1 - ((y - 0.31) / TORSO[1]) ** 2) * 1.02;
+        return ball(marks, [TORSO[0] * wide, 0.032, TORSO[2] * wide], [0, y, 0]);
+      })],
+      [tail, [0.35, 0.55, 0.75, 0.92].map(tailBand)],
+      ...FEET.map((foot): [THREE.Object3D, THREE.Object3D[]] => {
+        const arm = foot.startsWith('front');
+        return [limbs[foot].pivot, [0.35, 0.62].map((at) => band(arm ? 0.095 : 0.13, -at * (arm ? ARM : LEG)))];
+      }),
+    ],
+    spots: () => [
+      [head, [
+        mark(HEAD, [-0.32, 0.8, 0.5], [0.1, 0.085]), mark(HEAD, [0.18, 0.72, 0.68], [0.075, 0.065]), mark(HEAD, [0.62, 0.62, 0.4], [0.08, 0.08]),
+        mark(HEAD, [-0.88, 0.1, 0.42], [0.085, 0.1]), mark(HEAD, [0.92, -0.05, 0.38], [0.07, 0.085]), mark(HEAD, [0.72, -0.62, 0.42], [0.07, 0.055]),
+        mark(HEAD, [-0.62, -0.68, 0.42], [0.06, 0.05]),
+      ]],
+      [torso, ([[-0.8, 0.5, 0.5], [0.75, 0.1, 0.6], [-0.75, -0.4, 0.6], [0.7, 0.75, 0.4]] as Vec[]).map((to) => mark(TORSO, to, [0.075, 0.075], 0, chest))],
+      [tail, [0.3, 0.5, 0.7, 0.9].map((at, i) => {
+        const spot = tailBand(at);
+        spot.scale.set(0.8, 0.8, 0.8);
+        spot.position.z += 0.03;
+        spot.position.x += i % 2 ? 0.02 : -0.01;
+        return spot;
+      })],
+      ...FEET.map((foot, i): [THREE.Object3D, THREE.Object3D[]] => {
+        const arm = foot.startsWith('front');
+        const thick = arm ? 0.095 : 0.13;
+        return [limbs[foot].pivot, [0.25, 0.55].map((at, j) => ball(marks, [0.045, 0.05, 0.03], [(j ? -1 : 1) * (i % 2 ? 0.03 : -0.03), -at * (arm ? ARM : LEG), thick * 0.92]))];
+      }),
+    ],
+    tuxedo: () => [
+      [head, [ball(marks, [0.33, 0.25, 0.1], [0, -0.23, 0.4]), mark(HEAD, [0, 0.42, 0.9], [0.06, 0.24])]],
+      [torso, [mark(TORSO, [0, 0.35, 0.9], [0.17, 0.26], 0, chest)]],
+    ],
+  };
+  const drawn = new Map<CoatPattern, THREE.Object3D[]>();
+
+  function groom({ color, pattern }: Coat) {
+    const { fur: main, marks: other } = COAT_PAINT[color];
+    // A white cat's tuxedo is the other way round.
+    const paint = pattern === 'tuxedo' && color !== 'white' ? TUXEDO_WHITE : other;
+    fur.color.set(main);
+    marks.color.set(paint);
+    oddEar.color.set(pattern === 'patches' ? paint : main);
+    tip.color.set(pattern === 'plain' ? main : paint);
+    socks.color.set(pattern === 'tuxedo' ? paint : main);
+    tufts.visible = pattern === 'patches' || pattern === 'tabby';
+    if (!drawn.has(pattern)) {
+      drawn.set(pattern, (MARKS[pattern]?.() ?? []).map(([joint, pieces]) => {
+        const all = joined(group(...pieces));
+        joint.add(all);
+        return all;
+      }));
+    }
+    for (const [which, pieces] of drawn) for (const piece of pieces) piece.visible = which === pattern;
+  }
+  groom(HOUSE_COAT);
 
   // --- Clothes ---
 
@@ -155,6 +255,7 @@ export function createCat(paints: Paints): Cat {
       for (const piece of pieces) piece.traverse((node) => { if (node.name === 'twinkle') twinkles.add(node); });
       worn.set(part, { item, pieces });
     },
+    groom,
     hideFur() { for (const thing of furry) thing.visible = false; },
     pose(time, mood) {
       const walking = mood === 'walk';

@@ -23,6 +23,16 @@ export const OVER_MS = 14_000;
 export const FIT_CHOICES = 3;
 export const WRONG_CHOICES = 3;
 
+/** Style Contest: time to dress your whole cat. */
+export const CONTEST_DRESS_MS = 60_000;
+/** Style Contest: each cat's turn on the runway. */
+export const CAT_WALK_MS = 5500;
+/** Style Contest: time to vote, and how long is left once everyone has, in case of a slip. */
+export const VOTE_MS = 20_000;
+export const VOTES_IN_MS = 1500;
+/** Style Contest: whose cat was whose, and how many votes each got. */
+export const RESULTS_MS = 10_000;
+
 /** Points for each part. */
 export const EXACT_POINTS = 3;
 export const FIT_POINTS = 1;

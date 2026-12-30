@@ -405,6 +405,37 @@ test('game options reach the game checked, with defaults, and cap the players', 
   assert.deepEqual(ctx.options, { size: 'big' });
 });
 
+test('a choice that needs more players won’t start without them', () => {
+  const voting = (bots: boolean): ServerGame => ({
+    ...testGame,
+    manifest: {
+      ...testGame.manifest, id: 'voting', minPlayers: 1, bots,
+      options: [{ key: 'mode', label: 'Mode', choices: [{ value: 'team', label: 'Team' }, { value: 'vote', label: 'Voting', minPlayers: 3 }] }],
+    },
+  });
+  hub = new Hub([voting(false)]);
+  const a = host();
+  a.do({ type: 'bots', count: 5 });
+  const b = join(a.lobby.code, 'Pinchy', COLORS[1]);
+  a.do({ type: 'start', gameId: 'voting', options: { mode: 'vote' } });
+  assert.equal(a.error, 'cant-start'); // This game doesn't take bots, so they don't count.
+  assert.equal(a.lobby.game, null);
+  const c = join(a.lobby.code, 'Snappy', COLORS[2]);
+  c.drop(); // Nor does anyone who's away.
+  a.do({ type: 'start', gameId: 'voting', options: { mode: 'vote' } });
+  assert.equal(a.lobby.game, null);
+  join(a.lobby.code, 'Shelly', COLORS[3]);
+  a.do({ type: 'start', gameId: 'voting', options: { mode: 'vote' } });
+  assert.deepEqual(ctx.options, { mode: 'vote' });
+  assert.equal(ctx.players.length, 3);
+  assert.equal(b.lobby.game?.id, 'voting');
+
+  hub = new Hub([voting(true)]);
+  const d = host();
+  d.do({ type: 'bots', count: 2 }).do({ type: 'start', gameId: 'voting', options: { mode: 'vote' } });
+  assert.equal(ctx.players.length, 3);
+});
+
 test('game options from a browser are checked', () => {
   const start = (options: unknown) => parseClientMessage(JSON.stringify({ type: 'start', gameId: 'x', options }));
   assert.deepEqual(start({ size: 'big', bad: 3 }), { type: 'start', gameId: 'x', options: { size: 'big' } });
