@@ -207,7 +207,10 @@ test options (below) but shown on every site: the host gets a drop-down for each
 details panel, and everyone else sees the choices read-only. The first choice is the default. A
 choice can say how many players it holds (`players`, such as 4 for "2v2"): then the default is the
 first choice with room for everyone in the lobby, Play is off with a hint like "6 people: pick
-3v3 or 4v4" while the pick is too small, and the lobby's bots only fill up to it. The server
+3v3 or 4v4" while the pick is too small, and the lobby's bots only fill up to it. It can also
+say the fewest it works with (`minPlayers`, such as 3 for Kitty Catwalk's Style Contest, where
+players vote): the panel shows "(3+ players)" by it, and Play is off with "Style Contest needs 3
+players" until enough are here. Bots count toward that if the game takes them. The server
 checks the picks against the manifest, like test options, and the game reads every option's pick
 (defaults included) from `ctx.options`.
 

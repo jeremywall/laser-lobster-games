@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { pickOptions, shownTestOptions } from '@lobster/game-sdk';
+import { choiceLabel, pickOptions, shownTestOptions } from '@lobster/game-sdk';
 import type { GameControl, GameManifest, GameOption, TestOption } from '@lobster/game-sdk';
 import { CONTROLS_TABS, controlsFor, deviceTab } from './controlsTab.ts';
 import type { ControlsTab } from './controlsTab.ts';
@@ -160,10 +160,10 @@ function OptionsPanel({ options, picks, onPick, hostName }: {
           <span>{o.label}</span>
           {onPick ? (
             <select value={picks[o.key] ?? ''} onChange={(e) => onPick(o.key, e.target.value)}>
-              {o.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              {o.choices.map((c) => <option key={c.value} value={c.value}>{choiceLabel(c)}</option>)}
             </select>
           ) : (
-            <span className="option-choices">{o.choices.map((c) => c.label).join(' · ')}</span>
+            <span className="option-choices">{o.choices.map(choiceLabel).join(' · ')}</span>
           )}
         </label>
       ))}
