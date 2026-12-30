@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clip, comingSoonFrom, ComingSoonShelf, KEEP_FOR_MS, MAX_IDEA_LENGTH, plainText, RETRY_AFTER_MS } from '../src/comingSoon.ts';
+import { clip, comingSoonFrom, ComingSoonShelf, ideaSection, KEEP_FOR_MS, MAX_IDEA_LENGTH, plainText, RETRY_AFTER_MS } from '../src/comingSoon.ts';
 
 const issue = (over: Record<string, unknown> = {}) => ({
   title: 'Game: Space Snails',
@@ -52,6 +52,19 @@ test('strips Markdown and cuts the idea to length', () => {
   assert.equal(noSection!.idea, 'Just a plain body!');
   const [noBody] = comingSoonFrom([issue({ body: null })], []);
   assert.equal(noBody!.idea, '');
+});
+
+test('finds the idea under "The idea" or "Idea"', () => {
+  const under = (heading: string) =>
+    comingSoonFrom([issue({ body: `Planning notes.\n\n${heading}\n\nSnails race. Slowly.\n\n## Decided\n\n- Shells` })], [])[0]!.idea;
+  for (const heading of ['### The idea', '## Idea', '# IDEA', '###### the Idea', '## idea ##']) {
+    assert.equal(under(heading), 'Snails race.', heading);
+  }
+  for (const heading of ['## Idea board', '## Other ideas', '## Ideas', '## Big idea', 'Idea']) {
+    assert.equal(under(heading), 'Planning notes.', heading);
+  }
+  const neither = 'Snails race. Slowly.\n\n## Decided\n\n- Shells';
+  assert.equal(ideaSection(neither), neither);
 });
 
 test('keeps the ideas for an hour before asking GitHub again', async () => {

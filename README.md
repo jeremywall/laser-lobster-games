@@ -51,8 +51,9 @@ Every game here is dreamed up by a kid and built by Claude, and the site says so
   public API, keeps the answer for an hour and serves it at `/coming-soon`; browsers never call
   GitHub. Ideas for games already built are left out, and so are the stages of a game (any
   sub-issue, by GitHub's `parent_issue_url`). Each is cut to the first sentence of its
-  "The idea" section as plain text, about 140 characters. If GitHub can't be reached the
-  shelf is left out (and the server tries again after 5 minutes). It's built in
+  "The idea" section (what the new-game template makes) or "Idea" section (what planning issues
+  use), or of the whole issue without either, as plain text, about 140 characters. If GitHub
+  can't be reached the shelf is left out (and the server tries again after 5 minutes). It's built in
   `apps/server/src/comingSoon.ts`; `COMING_SOON_REPO` picks another repo.
 - **The designer's name** is a nickname, never a real name, set once in `DESIGNER` in
   `apps/web/src/designer.ts`. No age, school, location or photos of the kid anywhere.
