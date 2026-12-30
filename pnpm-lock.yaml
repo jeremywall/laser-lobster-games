@@ -251,6 +251,9 @@ importers:
       '@lobster/input-test-3d':
         specifier: workspace:*
         version: link:../../games/input-test-3d
+      '@lobster/kitty-catwalk':
+        specifier: workspace:*
+        version: link:../../games/kitty-catwalk
       '@lobster/kitty-dungeon':
         specifier: workspace:*
         version: link:../../games/kitty-dungeon
@@ -359,6 +362,9 @@ importers:
       '@lobster/input-test-3d':
         specifier: workspace:*
         version: link:../../games/input-test-3d
+      '@lobster/kitty-catwalk':
+        specifier: workspace:*
+        version: link:../../games/kitty-catwalk
       '@lobster/kitty-dungeon':
         specifier: workspace:*
         version: link:../../games/kitty-dungeon
@@ -581,6 +587,19 @@ importers:
         version: link:../../packages/game-sdk
 
   games/input-test-3d:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.187.0
+        version: 0.187.0
+
+  games/kitty-catwalk:
     dependencies:
       '@lobster/game-sdk':
         specifier: workspace:*
