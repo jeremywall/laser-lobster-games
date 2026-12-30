@@ -10,15 +10,10 @@ import { FIT_CHOICES, ODD_SHOES, WRONG_CHOICES } from './tuning.ts';
 
 /** What the server sets up for each round: the themes, who dresses what, the secret outfit and the choices. */
 
-/** A theme for each round: every theme once before any repeats, and never the same twice in a row. */
+/** A theme for each round, all different. */
 export function themeOrder(rounds: number, random: Random): ThemeId[] {
-  const order: ThemeId[] = [];
-  while (order.length < rounds) {
-    let next = shuffled(THEMES, random);
-    while (next[0] === order.at(-1)) next = shuffled(THEMES, random);
-    order.push(...next);
-  }
-  return order.slice(0, rounds);
+  if (rounds > THEMES.length) throw new Error(`Only ${THEMES.length} themes for ${rounds} rounds`);
+  return shuffled(THEMES, random).slice(0, rounds);
 }
 
 export type Assignment = Map<string, PartId[]>;

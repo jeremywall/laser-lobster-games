@@ -198,8 +198,14 @@ export function createCat(paints: Paints): Cat {
     ],
   };
   const drawn = new Map<CoatPattern, THREE.Object3D[]>();
+  let pattern: CoatPattern = HOUSE_COAT.pattern;
+  /** Shows this pattern's marks, except on the chest under a top, which is too snug for them. */
+  function showMarks() {
+    for (const [which, pieces] of drawn) for (const piece of pieces) piece.visible = which === pattern && !(piece.parent === torso && worn.has('top'));
+  }
 
-  function groom({ color, pattern }: Coat) {
+  function groom({ color, pattern: next }: Coat) {
+    pattern = next;
     const { fur: main, marks: other } = COAT_PAINT[color];
     // A white cat's tuxedo is the other way round.
     const paint = pattern === 'tuxedo' && color !== 'white' ? TUXEDO_WHITE : other;
@@ -216,13 +222,13 @@ export function createCat(paints: Paints): Cat {
         return all;
       }));
     }
-    for (const [which, pieces] of drawn) for (const piece of pieces) piece.visible = which === pattern;
+    showMarks();
   }
-  groom(HOUSE_COAT);
 
   // --- Clothes ---
 
   const worn = new Map<PartId, { item: string; pieces: THREE.Object3D[] }>();
+  groom(HOUSE_COAT);
   const twinkles = new Set<THREE.Object3D>();
 
   function hang(part: PartId, model: Model): THREE.Object3D[] {
@@ -250,10 +256,14 @@ export function createCat(paints: Paints): Cat {
         worn.delete(part);
       }
       if (part === 'top') tummy.visible = !item;
-      if (!item) return;
+      if (!item) {
+        showMarks();
+        return;
+      }
       const pieces = hang(part, buildItem(item, paints));
       for (const piece of pieces) piece.traverse((node) => { if (node.name === 'twinkle') twinkles.add(node); });
       worn.set(part, { item, pieces });
+      showMarks();
     },
     groom,
     hideFur() { for (const thing of furry) thing.visible = false; },

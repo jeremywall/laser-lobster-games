@@ -16,8 +16,8 @@ export const DRESS_GRACE_MS = 400;
 export const WALK_MS = 6000;
 /** The secret outfit walks out and the parts are counted up, then time to look at it. */
 export const REVEAL_MS = 14_000;
-/** The team's total and stars, before going back to the lobby. */
-export const OVER_MS = 14_000;
+/** The totals and the titles, before going back to the lobby. */
+export const OVER_MS = 18_000;
 
 /** 6 choices for each part: 3 that fit the theme and 3 that don't. */
 export const FIT_CHOICES = 3;

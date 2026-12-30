@@ -143,7 +143,8 @@ test('when time runs out, what’s on stays on and empty parts get something fro
     assert.equal(show.view('p1').left, CONTEST_DRESS_MS);
     const crown = closet('head')[0]!.id;
     assert.ok(show.contest.pick('p1', 0, 'head', crown));
-    assert.ok(show.contest.dye('p1', 0, { color: 'blue', pattern: 'spots' }));
+    // It may be in that fur already.
+    show.contest.dye('p1', 0, { color: 'blue', pattern: 'spots' });
     assert.equal(show.contest.finishPicking('p1', 0, show.now), false, 'not with empty parts');
     show.next();
     assert.equal(show.now, start + CONTEST_DRESS_MS + DRESS_GRACE_MS);
@@ -190,13 +191,13 @@ test('view() never says whose cat is whose before the votes are in', () => {
         show.until(phase);
         if (phase === 'vote') for (const id of ['p2', 'p3']) show.vote(id, 'p1');
         const v = show.view('p1');
-        assert.equal(v.results ?? v.winners ?? v.mine ?? v.vote, null);
+        assert.equal(v.results ?? v.winners ?? v.titles ?? v.mine ?? v.vote, null);
         assert.equal(v.yours, show.contest.owners.indexOf('p1'));
         // The only ids are in the list of players, which is always in the same order.
         assert.deepEqual(v.players.map((p) => p.id), ids(4));
         assert.doesNotMatch(JSON.stringify({ ...v, players: [] }), /p[1-4]"/);
         // Only these keys, so nothing new slips out without this test being looked at.
-        assert.deepEqual(Object.keys(v).sort(), ['cats', 'left', 'mine', 'mode', 'phase', 'players', 'results', 'round', 'theme', 'vote', 'winners', 'yours']);
+        assert.deepEqual(Object.keys(v).sort(), ['cats', 'left', 'mine', 'mode', 'phase', 'players', 'results', 'round', 'theme', 'titles', 'vote', 'winners', 'yours']);
         assert.deepEqual(Object.keys(v.players[1]!).sort(), ['done', 'id', 'points']);
         for (const cat of v.cats!) assert.deepEqual(Object.keys(cat).sort(), ['coat', 'items']);
         assert.equal(v.players.reduce((sum, p) => sum + p.points, 0), r * 2, 'the votes so far aren’t in the points');

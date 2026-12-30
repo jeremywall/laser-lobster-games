@@ -542,13 +542,15 @@ const HEADS: Record<string, Build> = {
 
 const BUILDS: Record<string, Build> = { ...SHOES, ...PANTS, ...TOPS, ...TAILS, ...HEADS, ...THEME_MODELS };
 
-/** Where glitter twinkles, for each kind of item. */
+/** Where glitter twinkles, for each kind of item, and any it doesn't suit. */
 const TWINKLES: Record<string, readonly Vec[]> = {
   shoe: [[-0.12, 0.1, 0.28], [0.13, 0, 0.3]],
   pants: [[-0.25, 0.08, 0.38], [0.22, -0.08, 0.4], [0, -0.2, 0.42]],
   top: [[-0.2, 0.5, 0.36], [0.24, 0.3, 0.38], [-0.12, 0.17, 0.4]],
   tail: [[-0.18, 0.16, 0.2], [0.2, 0.05, 0.2], [0, -0.16, 0.22]],
   head: [[-0.26, 0.62, 0.42], [0.28, 0.7, 0.4], [0.02, 0.86, 0.4]],
+  // Not up where a hat would be.
+  'star-glasses': [[-0.4, 0.14, 0.62], [0.42, -0.1, 0.62], [0.12, 0.12, 0.64]],
 };
 
 /** Builds an item. Sprites in it named 'twinkle' are for the caller to make twinkle. */
@@ -560,7 +562,7 @@ export function buildItem(id: string, paints: Paints): Model {
   const { main, limb } = build(paint);
   const model: Model = { main: joined(main), limb: limb && ((side) => joined(limb(side))) };
   if (item.look.includes('sparkly')) {
-    TWINKLES[item.kind]!.forEach((at, i) => {
+    (TWINKLES[id] ?? TWINKLES[item.kind]!).forEach((at, i) => {
       const sprite = new THREE.Sprite(paint.twinkle() as THREE.SpriteMaterial);
       sprite.name = 'twinkle';
       sprite.position.set(...at);
