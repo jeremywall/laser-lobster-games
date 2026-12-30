@@ -267,7 +267,7 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
       chip.classList.toggle('is-gone', !player);
       done.hidden = !(player && (player.done || (id === me && phase === 'dress' && saidDone)));
     }
-    team.hidden = phase !== 'theme' && phase !== 'dress' && phase !== 'vote';
+    team.hidden = phase !== 'dress' && phase !== 'vote';
 
     card.hidden = phase !== 'theme';
     if (phase === 'theme') {
@@ -402,7 +402,7 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
     studio.circle(tab === 'fur' ? null : tab, spot, time);
     const free = studio.aim(shot, {
       beside: [card, panel, board, over],
-      below: phase === 'theme' && wrap.classList.contains('is-wide') ? [banner, team] : [banner],
+      below: [banner],
       words: phase !== 'theme' && phase !== 'over',
       bar: phase !== 'over',
     }, dt);
