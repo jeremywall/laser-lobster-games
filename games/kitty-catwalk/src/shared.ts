@@ -3,6 +3,7 @@ import type { ThemeId } from './items.ts';
 import type { PartId, PerPart } from './parts.ts';
 import { EXACT_POINTS, ROUNDS, STAR_SHARES } from './tuning.ts';
 import { PARTS } from './parts.ts';
+import type { StarTitle, TeamTitle } from './titles.ts';
 
 /** What the server and the browser both know about, and the messages between them. */
 
@@ -16,7 +17,7 @@ export type Mode = 'mystery' | 'style';
  * - `dress`: everyone picks, blind.
  * - `walk`: the finished cat walks out.
  * - `reveal`: the secret outfit comes out beside it, and the points are counted.
- * - `over`: the team's total and stars.
+ * - `over`: the team's total, stars and titles.
  */
 export type Phase = 'theme' | 'dress' | 'walk' | 'reveal' | 'over';
 
@@ -64,6 +65,8 @@ export interface MysteryState {
   scores: number[];
   /** 1 to 5, once it's over. */
   stars: number | null;
+  /** The silly titles, once it's over. Tied players share one. */
+  titles: TeamTitle[] | null;
 }
 
 // --- Style Contest ---
@@ -74,7 +77,7 @@ export interface MysteryState {
  * - `runway`: the cats strut out one by one, without saying whose they are.
  * - `vote`: everyone picks a favorite.
  * - `results`: whose cat was whose, and the votes.
- * - `over`: everyone's points, and who won.
+ * - `over`: everyone's points and titles, and who won.
  */
 export type ContestPhase = 'theme' | 'dress' | 'runway' | 'vote' | 'results' | 'over';
 
@@ -105,6 +108,8 @@ export interface ContestState {
   results: { by: string; votes: number }[] | null;
   /** Once it's over. */
   winners: readonly string[] | null;
+  /** One each for everyone still here, once it's over. */
+  titles: StarTitle[] | null;
 }
 
 export type State = MysteryState | ContestState;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Cat } from './cat.ts';
+import { starPath } from './paint.ts';
 import { ball, box, cone, disposeAll, group, joined, ring, rod } from './shapes.ts';
 
 /** The fashion show: a runway from the curtain to the camera, a crowd of cats, lights and confetti. */
@@ -9,7 +10,10 @@ export const BACK_Z = -7;
 export const FRONT_Z = 0;
 
 const CONFETTI = 220;
-const PARTY = ['#ff74b8', '#ffc933', '#9257e0', '#5cc6b4', '#ffffff'];
+const PARTY = ['#ff74b8', '#ffc933', '#9257e0', '#ffb0d2', '#ffe9a8', '#c79bf5'];
+/** Camera flashes that can show at once, and how long each one lasts. */
+const FLASHES = 4;
+const FLASH_S = 0.22;
 
 export interface Stage {
   scene: THREE.Scene;
@@ -17,6 +21,8 @@ export interface Stage {
   update(time: number, dt: number, cheer: number): void;
   /** Confetti falls from the lights. */
   celebrate(): void;
+  /** Someone in the crowd takes a photo. */
+  flash(): void;
   /** The camera is this far back. A tall, thin screen needs it further off, and the fog mustn't reach the cat. */
   fogFrom(far: number): void;
   /** From 0, the lights as usual, to 1: the house lights down and the spotlights up, for the runway. */
@@ -24,6 +30,23 @@ export interface Stage {
   /** Lights a spot on the runway round each of these. */
   spotlight(cats: readonly Cat[]): void;
   dispose(): void;
+}
+
+/** A soft glow with four long points. */
+function flashTexture(): THREE.Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const g = canvas.getContext('2d')!;
+  const glow = g.createRadialGradient(64, 64, 0, 64, 64, 46);
+  glow.addColorStop(0, '#ffffff');
+  glow.addColorStop(0.25, '#fff3dcaa');
+  glow.addColorStop(1, '#ffd9f000');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#ffffff';
+  starPath(g, 64, 64, 62, 4, 0.1);
+  g.fill();
+  return new THREE.CanvasTexture(canvas);
 }
 
 export function createStage(modest: boolean): Stage {
@@ -88,6 +111,18 @@ export function createStage(modest: boolean): Stage {
     }
   }
 
+  // Some of them have brought cameras.
+  const snappers = fans.filter((_, i) => i % 5 === 1);
+  for (const { cat } of snappers) cat.add(joined(group(box(folds[1]!, [0.26, 0.17, 0.12], [0, 0.02, 0.36]), ball(gold, [0.06, 0.06, 0.05], [0, 0.02, 0.43]))));
+  const flashMap = flashTexture();
+  const flashes = Array.from({ length: FLASHES }, () => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashMap, transparent: true, depthTest: false, blending: THREE.AdditiveBlending, fog: false }));
+    sprite.visible = false;
+    scene.add(sprite);
+    return { sprite, left: 0 };
+  });
+  let nextFlash = 0;
+
   // Spotlights: soft beams and a pool of light.
   const beams = [-1, 1].map((s) => {
     const beam = new THREE.Mesh(new THREE.ConeGeometry(1.3, 8, 24, 1, true), new THREE.MeshBasicMaterial({
@@ -125,6 +160,13 @@ export function createStage(modest: boolean): Stage {
         cat.rotation.z = Math.sin(time * 1.3 + phase) * 0.06;
       }
       bulbs.forEach((b, i) => b.color.set(Math.floor(time * 2.5) % 2 === i ? '#fffbe0' : '#e8a53a'));
+      for (const f of flashes) {
+        if (!f.sprite.visible) continue;
+        f.left -= dt;
+        f.sprite.visible = f.left > 0;
+        f.sprite.material.opacity = Math.max(0, f.left / FLASH_S);
+        f.sprite.scale.setScalar(1.5 - 0.6 * (f.left / FLASH_S));
+      }
       if (!paper.visible) return;
       let falling = false;
       bits.forEach((bit, i) => {
@@ -147,6 +189,13 @@ export function createStage(modest: boolean): Stage {
         bit.fall = 1 + Math.random() * 0.9;
       }
       paper.visible = true;
+    },
+    flash() {
+      const f = flashes[nextFlash++ % FLASHES]!;
+      const { cat } = snappers[Math.floor(Math.random() * snappers.length)]!;
+      f.sprite.position.set(cat.position.x, cat.position.y + 0.1, cat.position.z).add(new THREE.Vector3(-Math.sign(cat.position.x) * 0.3, 0, 0.35));
+      f.left = FLASH_S;
+      f.sprite.visible = true;
     },
     fogFrom(far) {
       fog.near = far + 4;

@@ -27,10 +27,11 @@ export function moved<T extends THREE.Object3D>(thing: T, at: Vec, turn: Vec = Z
   return thing;
 }
 
-/** Little balls, such as pearls, are drawn with fewer corners. */
+/** Little balls, such as pearls and fluff, are drawn with fewer corners. */
 export const ball = (m: Mat, [x, y, z]: Vec, at: Vec = ZERO, turn: Vec = ZERO) => {
-  const small = Math.max(x, y, z) < 0.08;
-  return place(new THREE.SphereGeometry(1, small ? 12 : 24, small ? 8 : 16).scale(x, y, z), m, at, turn);
+  const size = Math.max(x, y, z);
+  const [round, tall] = size < 0.08 ? [12, 8] : size < 0.11 ? [16, 11] : [24, 16];
+  return place(new THREE.SphereGeometry(1, round, tall).scale(x, y, z), m, at, turn);
 };
 
 /**

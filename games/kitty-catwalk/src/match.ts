@@ -7,6 +7,8 @@ import { pickOne } from './random.ts';
 import type { Random } from './random.ts';
 import { starsFor } from './shared.ts';
 import type { MysteryState, Phase, Worn } from './shared.ts';
+import { newRecord, recordPick, teamTitles } from './titles.ts';
+import type { PickRecord } from './titles.ts';
 import {
   DRESS_EXTRA_MS, DRESS_GRACE_MS, DRESS_MS, EXACT_POINTS, FIRST_THEME_MS, FIT_POINTS, OVER_MS, REVEAL_MS, ROUNDS, THEME_MS, WALK_MS,
 } from './tuning.ts';
@@ -30,6 +32,11 @@ export class Match {
   /** What's been tried on so far. Secret from the rest of the team. */
   private picks = new Map<PartId, string>();
   private done = new Set<string>();
+  private dressedFrom = 0;
+  /** When each player said they were done, if they did. */
+  private doneAt = new Map<string, number>();
+  /** How everyone's picks have gone, for the titles. */
+  private readonly records = new Map<string, PickRecord>();
   /** When each player's own time is up. */
   private deadlines = new Map<string, number>();
   private outfit: PerPart<Worn> | null = null;
@@ -56,6 +63,7 @@ export class Match {
     this.dealt = dealRound(this.theme, this.random);
     this.picks = new Map();
     this.done = new Set();
+    this.doneAt = new Map();
     this.deadlines = new Map();
     this.outfit = this.points = null;
   }
@@ -65,6 +73,7 @@ export class Match {
     if (this.finished || now < this.dueAt) return false;
     if (this.phase === 'theme') {
       this.phase = 'dress';
+      this.dressedFrom = now;
       for (const id of this.players) {
         this.deadlines.set(id, now + DRESS_MS + DRESS_EXTRA_MS * (this.parts.get(id)!.length - 1));
       }
@@ -107,9 +116,20 @@ export class Match {
       return { item: picked ?? pickOne(this.dealt.choices[part], this.random), by: byPart.get(part)!, random: picked === undefined };
     });
     this.points = perPart((part) => pointsFor(this.outfit![part].item, this.dealt.secret[part], this.theme, EXACT_POINTS, FIT_POINTS));
+    this.keepRecords();
     this.phase = 'walk';
     this.dueAt = now + WALK_MS;
     return true;
+  }
+
+  private keepRecords() {
+    for (const id of this.players) {
+      const record = this.records.get(id) ?? newRecord();
+      this.records.set(id, record);
+      for (const part of this.parts.get(id)!) recordPick(record, part, this.picks.get(part), this.dealt.secret[part], this.theme);
+      // Someone who never said they were done took all the time they had.
+      record.ms += (this.doneAt.get(id) ?? this.deadlines.get(id)!) - this.dressedFrom;
+    }
   }
 
   private canPick(id: string, round: number): boolean {
@@ -128,6 +148,7 @@ export class Match {
   finishPicking(id: string, round: number, now: number): boolean {
     if (!this.canPick(id, round) || !this.parts.get(id)!.every((part) => this.picks.has(part))) return false;
     this.done.add(id);
+    this.doneAt.set(id, now);
     if (!this.walkIfReady(now)) this.nextDeadline();
     return true;
   }
@@ -171,6 +192,7 @@ export class Match {
       points: shown ? this.points : null,
       scores: [...this.scores],
       stars: phase === 'over' ? starsFor(this.total) : null,
+      titles: phase === 'over' ? teamTitles(this.players, this.records) : null,
     };
   }
 }

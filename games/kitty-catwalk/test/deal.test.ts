@@ -21,13 +21,16 @@ test('every theme has at least 3 items that fit each part, and 3 that don’t', 
   assert.equal(new Set(ITEMS.map((i) => i.name)).size, ITEMS.length, 'names are unique');
 });
 
-test('themes never come twice in a row, and all of them turn up', () => {
+test('there are 10 themes, no theme repeats within a game, and all of them turn up', () => {
+  assert.equal(THEMES.length, 10);
+  const seen = new Set<string>();
   for (let seed = 0; seed < 300; seed++) {
     const order = themeOrder(ROUNDS, dice(seed));
     assert.equal(order.length, ROUNDS);
-    order.forEach((theme, i) => assert.notEqual(theme, order[i - 1]));
-    assert.equal(new Set(order).size, THEMES.length);
+    assert.equal(new Set(order).size, ROUNDS);
+    for (const theme of order) seen.add(theme);
   }
+  assert.equal(seen.size, THEMES.length);
 });
 
 function rounds(players: number, seed: number): Assignment[] {
@@ -97,7 +100,7 @@ test('the shoes usually match, are sometimes odd, and the clue always says when 
   let odd = 0;
   const seen = new Set<string>();
   for (let seed = 0; seed < 2000; seed++) {
-    const { secret, clue } = dealRound(THEMES[seed % 3]!, dice(seed));
+    const { secret, clue } = dealRound(THEMES[seed % THEMES.length]!, dice(seed));
     const kinds = new Set(FEET.map((foot) => secret[foot])).size;
     assert.ok(kinds <= 2);
     if (kinds === 1) continue;
@@ -115,7 +118,7 @@ test('the clue is always true of the secret outfit, and short', () => {
   for (const { text } of all) assert.ok(!/\ba [aeiou]/i.test(text), text);
   const used = new Set<string>();
   for (let seed = 0; seed < 3000; seed++) {
-    const { secret, clue } = dealRound(THEMES[seed % 3]!, dice(seed));
+    const { secret, clue } = dealRound(THEMES[seed % THEMES.length]!, dice(seed));
     const found = all.find((c) => c.text === clue);
     assert.ok(found, clue);
     assert.ok(found.holds(secret), `${clue} ${JSON.stringify(secret)}`);
@@ -129,7 +132,7 @@ test('clues mean what they say', () => {
   // Checked against the items' own colors and looks, not the clues' own code.
   const colorsOf = (id: string) => getItem(id).colors as readonly string[];
   for (let seed = 0; seed < 1500; seed++) {
-    const { secret, clue } = dealRound(THEMES[seed % 3]!, dice(seed));
+    const { secret, clue } = dealRound(THEMES[seed % THEMES.length]!, dice(seed));
     const worn = PARTS.map((part) => secret[part]);
     const none = /^Nothing (\w+)!$/.exec(clue);
     if (none) assert.ok(worn.every((id) => !colorsOf(id).includes(none[1]!)), clue);

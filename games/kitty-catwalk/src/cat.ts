@@ -8,6 +8,7 @@ import type { FootId, PartId } from './parts.ts';
 import type { Paints } from './paint.ts';
 import { ball, cone, disposeAll, group, joined, moved, ring, rod, tube } from './shapes.ts';
 import type { Vec } from './shapes.ts';
+import { STRUT_BPM } from './tuning.ts';
 
 /**
  * The cat: a big head on a small body, standing on its back legs and facing +z. It's about 2.5 tall
@@ -33,6 +34,9 @@ export interface Cat {
 
 /** What a tuxedo cat's paws, face and chest are, unless the rest of it is white too. */
 const TUXEDO_WHITE = '#fff8f0';
+
+/** The walk bounces once a beat. */
+const STRIDE = (Math.PI * STRUT_BPM) / 60;
 
 const HIPS_Y = 0.71;
 const LEG = 0.52;
@@ -198,8 +202,14 @@ export function createCat(paints: Paints): Cat {
     ],
   };
   const drawn = new Map<CoatPattern, THREE.Object3D[]>();
+  let pattern: CoatPattern = HOUSE_COAT.pattern;
+  /** Shows this pattern's marks, except on the chest under a top, which is too snug for them. */
+  function showMarks() {
+    for (const [which, pieces] of drawn) for (const piece of pieces) piece.visible = which === pattern && !(piece.parent === torso && worn.has('top'));
+  }
 
-  function groom({ color, pattern }: Coat) {
+  function groom({ color, pattern: next }: Coat) {
+    pattern = next;
     const { fur: main, marks: other } = COAT_PAINT[color];
     // A white cat's tuxedo is the other way round.
     const paint = pattern === 'tuxedo' && color !== 'white' ? TUXEDO_WHITE : other;
@@ -216,13 +226,13 @@ export function createCat(paints: Paints): Cat {
         return all;
       }));
     }
-    for (const [which, pieces] of drawn) for (const piece of pieces) piece.visible = which === pattern;
+    showMarks();
   }
-  groom(HOUSE_COAT);
 
   // --- Clothes ---
 
   const worn = new Map<PartId, { item: string; pieces: THREE.Object3D[] }>();
+  groom(HOUSE_COAT);
   const twinkles = new Set<THREE.Object3D>();
 
   function hang(part: PartId, model: Model): THREE.Object3D[] {
@@ -250,24 +260,33 @@ export function createCat(paints: Paints): Cat {
         worn.delete(part);
       }
       if (part === 'top') tummy.visible = !item;
-      if (!item) return;
+      if (!item) {
+        showMarks();
+        return;
+      }
       const pieces = hang(part, buildItem(item, paints));
       for (const piece of pieces) piece.traverse((node) => { if (node.name === 'twinkle') twinkles.add(node); });
       worn.set(part, { item, pieces });
+      showMarks();
     },
     groom,
     hideFur() { for (const thing of furry) thing.visible = false; },
     pose(time, mood) {
       const walking = mood === 'walk';
       const cheering = mood === 'cheer';
-      const step = time * 7.5;
+      const step = time * STRIDE;
       const swing = Math.sin(step);
       const breath = Math.sin(time * 2.2);
-      root.position.y = walking ? Math.abs(Math.cos(step)) * 0.09 : cheering ? Math.abs(Math.sin(time * 6)) * 0.16 : 0;
-      hips.rotation.set(0, walking ? swing * 0.22 : 0, walking ? swing * 0.09 : breath * 0.012);
-      torso.rotation.set(0, walking ? -swing * 0.3 : 0, walking ? -swing * 0.13 : breath * 0.012);
-      head.rotation.set(walking ? Math.abs(swing) * 0.05 : breath * 0.015, walking ? swing * 0.08 : Math.sin(time * 0.7) * 0.1, walking ? swing * 0.09 : cheering ? Math.sin(time * 6) * 0.08 : Math.sin(time * 1.1) * 0.035);
-      tail.rotation.set(0, 0, Math.sin(time * (walking ? 7.5 : 1.8)) * 0.07);
+      /** How far up in a bounce it is, from 0 on the floor to 1. */
+      const up = walking ? Math.abs(Math.cos(step)) : cheering ? Math.abs(Math.sin(time * 6)) : 0;
+      root.position.y = up * (walking ? 0.14 : 0.18);
+      // It squashes as it lands and stretches as it springs up.
+      const stretch = walking || cheering ? 0.95 + up * 0.09 : 1;
+      root.scale.set(1 / Math.sqrt(stretch), stretch, 1 / Math.sqrt(stretch));
+      hips.rotation.set(0, walking ? swing * 0.28 : 0, walking ? swing * 0.12 : breath * 0.012);
+      torso.rotation.set(0, walking ? -swing * 0.36 : 0, walking ? -swing * 0.17 : breath * 0.012);
+      head.rotation.set(walking ? 0.08 - up * 0.12 : breath * 0.015, walking ? swing * 0.08 : Math.sin(time * 0.7) * 0.1, walking ? swing * 0.09 : cheering ? Math.sin(time * 6) * 0.08 : Math.sin(time * 1.1) * 0.035);
+      tail.rotation.set(0, 0, walking ? Math.sin(step) * 0.14 : Math.sin(time * 1.8) * 0.07);
       for (const foot of FEET) {
         const s = sideOf(foot);
         const { pivot, paw } = limbs[foot];
@@ -283,8 +302,11 @@ export function createCat(paints: Paints): Cat {
       // A blink every few seconds.
       const blink = time % 3.7 < 0.13 ? 0.12 : 1;
       for (const eye of lids) eye.scale.y = blink;
+      // They flop about with the bounce.
+      const flop = walking || cheering ? (0.5 - up) * 0.22 : 0;
       const twitch = time % 5.3 < 0.3 ? Math.sin(time * 60) * 0.08 : 0;
-      ears[0]!.rotation.z = 0.42 + twitch;
+      ears[0]!.rotation.z = 0.42 + twitch + flop;
+      ears[1]!.rotation.z = -0.42 - flop;
       for (const t of twinkles) {
         const { size, phase } = t.userData as { size: number; phase: number };
         t.scale.setScalar(size * (0.35 + 0.65 * Math.abs(Math.sin(time * 2.3 + phase))));

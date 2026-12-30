@@ -76,7 +76,7 @@ export function createPictures(paints: Paints): Pictures {
 
   return {
     coat: (coat) => photo(`${coat.color} ${coat.pattern}`, { coat }, SIZE, 1.95, 0.72),
-    entry: (entry) => photo(JSON.stringify(entry), entry, CAT_SIZE, 1.42, 1.52, 0.2),
+    entry: (entry) => photo(JSON.stringify(entry), entry, CAT_SIZE, 1.5, 1.6, 0.2),
     of(id) {
       const before = taken.get(id);
       if (before) return before;

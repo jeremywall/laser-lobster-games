@@ -8,13 +8,14 @@ export const manifest: GameManifest = {
   tagline: 'Dress up fabulous cats for a silly theme, as one team or in a style contest!',
   emoji: '😻',
   about:
-    'A fashion show for very stylish cats, with a silly theme each round, such as a royal picnic. In Mystery Makeover everyone is on the same team, and each player dresses different parts of the same cat: a paw, the tail, the pants, the hat. Nobody sees what the others pick! The cat has a secret outfit in mind, and one short clue is all you get. You score 3 points for each thing that matches it and 1 for anything else that fits the theme, for a star rating to beat next time. In a Style Contest, for 3 or more, you dress a whole cat of your own, fur and all. Every cat struts down the runway without saying whose it is, then you vote for your favorite, but not your own. The most votes after five rounds wins.',
+    'A fashion show for very stylish cats, with a silly theme each round, such as royal picnic, candy kingdom or rainy day detective. In Mystery Makeover everyone is on the same team, and each player dresses different parts of the same cat: a paw, the tail, the pants, the hat. Nobody sees what the others pick! The cat has a secret outfit in mind, and one short clue is all you get. You score 3 points for each thing that matches it and 1 for anything else that fits the theme, for a star rating to beat next time, and silly titles such as Fashion Cat-astrophe. In a Style Contest, for 3 or more, you dress a whole cat of your own, fur and all. Every cat struts down the runway without saying whose it is, then you vote for your favorite, but not your own. The most votes after five rounds wins, and everyone ends with a silly title of their own.',
   tags: ['Party', 'Quick'],
   colors: ['#ff8fcb', '#5b1a78'],
   added: '2026-12-30',
   minPlayers: 1,
   maxPlayers: 8,
   coop: true,
+  sound: true,
   options: [
     {
       key: 'mode', label: 'Mode', choices: [

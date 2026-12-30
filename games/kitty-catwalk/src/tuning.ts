@@ -16,8 +16,8 @@ export const DRESS_GRACE_MS = 400;
 export const WALK_MS = 6000;
 /** The secret outfit walks out and the parts are counted up, then time to look at it. */
 export const REVEAL_MS = 14_000;
-/** The team's total and stars, before going back to the lobby. */
-export const OVER_MS = 14_000;
+/** The totals and the titles, before going back to the lobby. */
+export const OVER_MS = 18_000;
 
 /** 6 choices for each part: 3 that fit the theme and 3 that don't. */
 export const FIT_CHOICES = 3;
@@ -45,3 +45,10 @@ export const LOTS = 4;
 
 /** The share of all the points there are that earns 2, 3, 4 and 5 stars. Any less is 1. */
 export const STAR_SHARES = [0.35, 0.48, 0.6, 0.72] as const;
+
+/** Beats a minute, for the music while dressing and on the runway. The cat struts in time with the second. */
+export const DRESS_BPM = 104;
+export const STRUT_BPM = 126;
+
+/** The least time between camera flashes, so there are never more than 3 in a second. */
+export const FLASH_GAP_MS = 350;

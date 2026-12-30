@@ -8,6 +8,8 @@ import type { PartId, PerPart } from './parts.ts';
 import { pickOne, shuffled } from './random.ts';
 import type { Random } from './random.ts';
 import type { ContestPhase, ContestState, Entry } from './shared.ts';
+import { newStyle, recordStyle, starTitles } from './titles.ts';
+import type { StarTitle, StyleRecord } from './titles.ts';
 import {
   CAT_WALK_MS, CONTEST_DRESS_MS, DRESS_GRACE_MS, FIRST_THEME_MS, OVER_MS, RESULTS_MS, ROUNDS, THEME_MS, VOTE_MS, VOTES_IN_MS,
 } from './tuning.ts';
@@ -34,6 +36,12 @@ export class Contest {
   private votes = new Map<string, number>();
   private readonly points = new Map<string, number>();
   private champions: string[] = [];
+  private dressedFrom = 0;
+  /** When each player said they were done, if they did. */
+  private doneAt = new Map<string, number>();
+  /** What everyone has worn and done, for the titles. */
+  private readonly records = new Map<string, StyleRecord>();
+  private titles: StarTitle[] = [];
   private readonly random: Random;
 
   constructor(ids: readonly string[], now: number, random: Random = Math.random) {
@@ -41,7 +49,10 @@ export class Contest {
     this.random = random;
     this.themes = themeOrder(ROUNDS, random);
     this.dueAt = now + FIRST_THEME_MS;
-    for (const id of ids) this.points.set(id, 0);
+    for (const id of ids) {
+      this.points.set(id, 0);
+      this.records.set(id, newStyle());
+    }
     this.unpack();
   }
 
@@ -55,6 +66,7 @@ export class Contest {
   private unpack() {
     this.wardrobes = new Map(this.players.map((id) => [id, { items: {}, coat: randomCoat(this.random) }]));
     this.done = new Set();
+    this.doneAt = new Map();
     this.show = [];
     this.votes = new Map();
   }
@@ -64,6 +76,7 @@ export class Contest {
     if (this.finished || now < this.dueAt) return false;
     if (this.phase === 'theme') {
       this.phase = 'dress';
+      this.dressedFrom = now;
       this.dueAt = now + CONTEST_DRESS_MS + DRESS_GRACE_MS;
     } else if (this.phase === 'dress') {
       this.startShow(now);
@@ -73,10 +86,12 @@ export class Contest {
     } else if (this.phase === 'vote') {
       this.phase = 'results';
       this.dueAt = now + RESULTS_MS;
-      for (const cat of this.votes.values()) {
-        const { by } = this.show[cat]!;
-        this.points.set(by, this.points.get(by)! + 1);
-      }
+      this.show.forEach(({ by }, cat) => {
+        const votes = this.votesFor(cat);
+        this.points.set(by, this.points.get(by)! + votes);
+        const record = this.records.get(by)!;
+        record.showstopper = Math.max(record.showstopper, votes);
+      });
     } else if (this.phase === 'results') {
       if (this.round + 1 < ROUNDS) {
         this.round++;
@@ -92,10 +107,16 @@ export class Contest {
     return true;
   }
 
+  private votesFor(cat: number): number {
+    return [...this.votes.values()].filter((v) => v === cat).length;
+  }
+
   /** Fills any empty parts from the whole closet, and sends the cats out in a random order. */
   private startShow(now: number) {
     const entries = this.players.map((by) => {
       const { items, coat } = this.wardrobes.get(by)!;
+      const doneAt = this.doneAt.get(by);
+      recordStyle(this.records.get(by)!, items, this.theme, (doneAt ?? now) - this.dressedFrom, doneAt !== undefined);
       return { by, entry: { items: perPart((part) => items[part] ?? pickOne(closet(kindOf(part)), this.random).id), coat } };
     });
     this.show = shuffled(entries, this.random);
@@ -106,6 +127,7 @@ export class Contest {
   private end(now: number) {
     const most = Math.max(...this.players.map((id) => this.points.get(id)!));
     this.champions = this.players.filter((id) => this.points.get(id) === most);
+    this.titles = starTitles(this.players, this.records, this.random);
     this.phase = 'over';
     this.dueAt = now + OVER_MS;
   }
@@ -119,6 +141,8 @@ export class Contest {
     if (!this.canDress(id, round) || !closet(kindOf(part)).some((i) => i.id === item)) return false;
     const { items } = this.wardrobes.get(id)!;
     if (items[part] === item) return false;
+    // Changing your mind, not filling an empty part.
+    if (items[part]) this.records.get(id)!.tried++;
     items[part] = item;
     return true;
   }
@@ -129,6 +153,7 @@ export class Contest {
     const wardrobe = this.wardrobes.get(id)!;
     if (wardrobe.coat.color === color && wardrobe.coat.pattern === pattern) return false;
     wardrobe.coat = { color, pattern };
+    this.records.get(id)!.stylist++;
     return true;
   }
 
@@ -136,6 +161,7 @@ export class Contest {
   finishPicking(id: string, round: number, now: number): boolean {
     if (!this.canDress(id, round) || !PARTS.every((part) => this.wardrobes.get(id)!.items[part])) return false;
     this.done.add(id);
+    this.doneAt.set(id, now);
     this.hurry(now);
     return true;
   }
@@ -192,9 +218,10 @@ export class Contest {
       yours: yours < 0 ? null : yours,
       vote: this.votes.get(id) ?? null,
       results: known && this.show.length
-        ? this.show.map(({ by }, cat) => ({ by, votes: [...this.votes.values()].filter((v) => v === cat).length }))
+        ? this.show.map(({ by }, cat) => ({ by, votes: this.votesFor(cat) }))
         : null,
       winners: phase === 'over' ? this.champions : null,
+      titles: phase === 'over' ? this.titles : null,
     };
   }
 }

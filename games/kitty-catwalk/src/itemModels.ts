@@ -1,42 +1,24 @@
 import * as THREE from 'three';
 import { getItem } from './items.ts';
-import type { ItemPaint, Paints } from './paint.ts';
+import {
+  around, button, collar, cuff, eyepatch, front, hem, hips, leg, PI, shirt, shirtHem, shoe, boot, SIDES, sleeve, waist,
+} from './modelParts.ts';
+import type { Build, Model } from './modelParts.ts';
+import type { Paints } from './paint.ts';
 import { ball, bow, bowl, box, cone, cutout, flower, gem, group, joined, moved, ring, rod, scallop, skull, star, tube } from './shapes.ts';
 import type { Vec } from './shapes.ts';
+import { THEME_MODELS } from './themeModels.ts';
+
+export type { Model } from './modelParts.ts';
 
 /**
- * A model of every item, made from simple shapes. Each one is drawn round the middle of the part it
+ * A model of every item, made from simple shapes: the first three themes' here, and the other seven's
+ * in `themeModels.ts`. Each one is drawn round the middle of the part it
  * goes on (see `cat.ts` for the sizes), facing +z. `p.plain(1)` is the item's second color in
  * `items.ts`: models can only use the colors listed there.
  */
 
-export interface Model {
-  main: THREE.Object3D;
-  /** Pants have legs and tops have sleeves: one for each side, -1 on the left. */
-  limb?: (side: -1 | 1) => THREE.Object3D;
-}
-
-type Build = (p: ItemPaint) => Model;
-const PI = Math.PI;
-const SIDES = [-1, 1] as const;
-
-/** n things, evenly round a circle. */
-function around(n: number, make: (angle: number, i: number) => THREE.Object3D): THREE.Object3D[] {
-  return Array.from({ length: n }, (_, i) => make((i * PI * 2) / n, i));
-}
-
-// --- Shoes. The paw is at the middle, with the toes at +z and the floor at y = -0.14. ---
-
-const shoe = (upper: THREE.Material, sole: THREE.Material) => group(
-  ball(sole, [0.165, 0.045, 0.25], [0, -0.1, 0.07]),
-  ball(upper, [0.155, 0.125, 0.235], [0, -0.02, 0.07]),
-  rod(upper, 0.125, 0.135, 0.1, [0, 0.06, -0.03]),
-);
-const boot = (upper: THREE.Material, sole: THREE.Material, cuff: THREE.Material) => group(
-  shoe(upper, sole),
-  rod(upper, 0.15, 0.135, 0.2, [0, 0.11, -0.03]),
-  ring(cuff, 0.15, 0.035, [0, 0.21, -0.03]),
-);
+// --- Shoes ---
 
 const SHOES: Record<string, Build> = {
   'buckle-shoes': (p) => ({
@@ -142,12 +124,7 @@ const SHOES: Record<string, Build> = {
   }),
 };
 
-// --- Pants. `main` goes round the hips (about 0.38 across from the middle), and a leg hangs 0.4 down. ---
-
-const hips = (m: THREE.Material, puff = 1) => bowl(m, [0.4 * puff, 0.29, 0.36 * puff], 0.22, 1, [0, 0.03, 0]);
-const waist = (m: THREE.Material) => ring(m, 0.35, 0.035, [0, 0.19, 0]);
-const leg = (m: THREE.Material, long = 0.37, top = 0.175, bottom = 0.18) => rod(m, top, bottom, long, [0, -long / 2 + 0.02, 0]);
-const hem = (m: THREE.Material, y: number, r = 0.17, thick = 0.03) => ring(m, r, thick, [0, y, 0]);
+// --- Pants ---
 
 const PANTS: Record<string, Build> = {
   'blanket-pants': (p) => ({
@@ -218,16 +195,7 @@ const PANTS: Record<string, Build> = {
   }),
 };
 
-// --- Tops. `main` goes round the body, from the hips at y = 0 to the neck at y = 0.7. A sleeve hangs down the arm. ---
-
-const shirt = (m: THREE.Material, puff = 1) => bowl(m, [0.39 * puff, 0.44, 0.345 * puff], 0.06, 0.68, [0, 0.32, 0]);
-const shirtHem = (m: THREE.Material) => ring(m, 0.325, 0.03, [0, 0.095, 0]);
-const collar = (m: THREE.Material, r = 0.2, thick = 0.05) => ring(m, r, thick, [0, 0.67, 0]);
-const sleeve = (m: THREE.Material, long = 0.28, top = 0.14, bottom = 0.155) => group(ball(m, [top + 0.01, top, top + 0.01]), rod(m, top, bottom, long, [0, -long / 2, 0]));
-const cuff = (m: THREE.Material, y: number, r = 0.15, thick = 0.035) => ring(m, r, thick, [0, y, 0]);
-/** How far forward the body is at this height, for things pinned to the front. */
-const front = (y: number, x = 0) => 0.345 * Math.sqrt(Math.max(0, 1 - ((y - 0.32) / 0.44) ** 2 - (x / 0.39) ** 2)) + 0.01;
-const button = (m: THREE.Material, y: number, x = 0, r = 0.035) => ball(m, [r, r, r * 0.7], [x, y, front(y, x)]);
+// --- Tops ---
 
 const TOPS: Record<string, Build> = {
   'royal-robe': (p) => ({
@@ -440,12 +408,7 @@ const TAILS: Record<string, Build> = {
   'tail-shell': (p) => ({ main: group(scallop(p.plain(0), p.plain(1), 0.52, [0, 0, 0.06]), ball(p.plain(1), [0.05, 0.05, 0.05], [0, -0.16, 0.16])) }),
 };
 
-// --- Things for the head and face. The head is about 0.6 wide and 0.52 high from its middle; eyes at y = -0.03. ---
-
-const eyepatch = (m: THREE.Material) => group(
-  ball(m, [0.17, 0.18, 0.08], [0.235, -0.02, 0.5], [0, 0.38, 0]),
-  moved(group(ring(m, 0.59, 0.018)), [0, 0.08, 0], [0.08, 0, 0.35]),
-);
+// --- Things for the head and face ---
 
 const HEADS: Record<string, Build> = {
   crown: (p) => ({
@@ -577,15 +540,17 @@ const HEADS: Record<string, Build> = {
   }),
 };
 
-const BUILDS: Record<string, Build> = { ...SHOES, ...PANTS, ...TOPS, ...TAILS, ...HEADS };
+const BUILDS: Record<string, Build> = { ...SHOES, ...PANTS, ...TOPS, ...TAILS, ...HEADS, ...THEME_MODELS };
 
-/** Where glitter twinkles, for each kind of item. */
+/** Where glitter twinkles, for each kind of item, and any it doesn't suit. */
 const TWINKLES: Record<string, readonly Vec[]> = {
   shoe: [[-0.12, 0.1, 0.28], [0.13, 0, 0.3]],
   pants: [[-0.25, 0.08, 0.38], [0.22, -0.08, 0.4], [0, -0.2, 0.42]],
   top: [[-0.2, 0.5, 0.36], [0.24, 0.3, 0.38], [-0.12, 0.17, 0.4]],
   tail: [[-0.18, 0.16, 0.2], [0.2, 0.05, 0.2], [0, -0.16, 0.22]],
   head: [[-0.26, 0.62, 0.42], [0.28, 0.7, 0.4], [0.02, 0.86, 0.4]],
+  // Not up where a hat would be.
+  'star-glasses': [[-0.4, 0.14, 0.62], [0.42, -0.1, 0.62], [0.12, 0.12, 0.64]],
 };
 
 /** Builds an item. Sprites in it named 'twinkle' are for the caller to make twinkle. */
@@ -597,7 +562,7 @@ export function buildItem(id: string, paints: Paints): Model {
   const { main, limb } = build(paint);
   const model: Model = { main: joined(main), limb: limb && ((side) => joined(limb(side))) };
   if (item.look.includes('sparkly')) {
-    TWINKLES[item.kind]!.forEach((at, i) => {
+    (TWINKLES[id] ?? TWINKLES[item.kind]!).forEach((at, i) => {
       const sprite = new THREE.Sprite(paint.twinkle() as THREE.SpriteMaterial);
       sprite.name = 'twinkle';
       sprite.position.set(...at);
