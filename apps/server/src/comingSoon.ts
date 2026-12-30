@@ -47,10 +47,13 @@ export function clip(text: string, max: number): string {
   return (space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.–—-]+$/, '') + '…';
 }
 
-/** The "The idea" section of an issue made from the new-game template, or the start of the body without one. */
+/**
+ * The section of an issue headed "The idea" (the new-game template) or "Idea" (planning issues),
+ * or the whole body without one.
+ */
 export function ideaSection(body: string): string {
   const lines = body.replace(/\r\n?/g, '\n').split('\n');
-  const start = lines.findIndex((l) => /^\s{0,3}#{1,6}\s*the idea\s*#*\s*$/i.test(l));
+  const start = lines.findIndex((l) => /^\s{0,3}#{1,6}\s*(the\s+)?idea\s*#*\s*$/i.test(l));
   if (start < 0) return body;
   const rest = lines.slice(start + 1);
   const end = rest.findIndex((l) => /^\s{0,3}#{1,6}\s/.test(l));
@@ -71,8 +74,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /**
  * The Coming Soon ideas from GitHub's list of issues. Keeps only open issues labeled
  * `ticket:new-game` and written by the repo owner, because anyone can open an issue on a public
- * repo and a stranger's text must never show on the site. Leaves out games already built
- * (`built` holds their names and ids), and turns the rest into short plain text.
+ * repo and a stranger's text must never show on the site. Leaves out sub-issues, which are
+ * stages of a game and not games of their own, and games already built (`built` holds their
+ * names and ids), and turns the rest into short plain text.
  */
 export function comingSoonFrom(issues: unknown, built: readonly string[]): ComingSoonIdea[] {
   if (!Array.isArray(issues)) return [];
@@ -81,6 +85,8 @@ export function comingSoonFrom(issues: unknown, built: readonly string[]): Comin
   for (const issue of issues) {
     if (!isRecord(issue) || issue.pull_request !== undefined) continue;
     if (issue.state !== 'open' || issue.author_association !== 'OWNER') continue;
+    // GitHub sets this only on sub-issues; on the rest it's missing or null.
+    if (issue.parent_issue_url != null) continue;
     const labels = Array.isArray(issue.labels) ? issue.labels : [];
     if (!labels.some((l) => (isRecord(l) ? l.name : l) === LABEL)) continue;
     if (typeof issue.title !== 'string') continue;

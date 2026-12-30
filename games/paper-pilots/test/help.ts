@@ -26,8 +26,8 @@ export const HOME = officeFor(PLAIN);
 /** Somewhere on an area's own plan, in an office. */
 export const spotIn = (area: AreaName | 'mail', x: number, z: number, office: Office = HOME) => office.sectionOf(area).place.spot({ x, z });
 export const yawIn = (area: AreaName | 'mail', yaw: number, office: Office = HOME) => office.sectionOf(area).place.yaw(yaw);
-/** A match that's always in the plain office, with no surprises. */
-export function plainMatch(ids: string[], races = 3, random: () => number = Math.random, order: Order = PLAIN): Match {
+/** A match that's always in the plain office, with no surprises, and the same every time. */
+export function plainMatch(ids: string[], races = 3, random: () => number = dice(1), order: Order = PLAIN): Match {
   const match = new Match(ids, races, random, { surprise: 'never' });
   (match as { orders: readonly Order[] }).orders = Array.from({ length: races }, () => order);
   match.office = officeFor(order);

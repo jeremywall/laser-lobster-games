@@ -23,6 +23,7 @@
     "@lobster/iceberg-sumo": "workspace:*",
     "@lobster/input-test": "workspace:*",
     "@lobster/input-test-3d": "workspace:*",
+    "@lobster/kitty-catwalk": "workspace:*",
     "@lobster/kitty-dungeon": "workspace:*",
     "@lobster/laser-dodge": "workspace:*",
     "@lobster/lawn-time-ago": "workspace:*",
@@ -41,6 +42,6 @@
     "@lobster/tiny-kaiju": "workspace:*",
     "@lobster/turd-toss": "workspace:*",
     "@lobster/yesterdays-ghost": "workspace:*",
-    "ws": "8.23.2"
+    "ws": "8.23.4"
   }
 }

@@ -278,10 +278,13 @@ export class Office {
     return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: Math.atan2(b.x - a.x, b.z - a.z) };
   }
 
-  /** How far past the window somewhere is: more than 0 is out. Only counts through the window itself. */
+  /**
+   * How far past the window somewhere is: more than 0 is out. Only counts through the window itself, and only as far as there's
+   * sure to be no building: the way through can bend right round and pass in front of the window, a long way off.
+   */
   outBy(p: Spot): number {
     const { far, across } = seenFrom(this.window, p);
-    return Math.abs(across) > BAY.half + 1 ? -Infinity : far - BAY.out;
+    return Math.abs(across) > BAY.half + 1 || far > VIEW.far ? -Infinity : far - BAY.out;
   }
 
   /** The solid things near a bit of floor, so nobody has to check every one in the building. */

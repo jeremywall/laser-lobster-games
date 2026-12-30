@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clip, comingSoonFrom, ComingSoonShelf, KEEP_FOR_MS, MAX_IDEA_LENGTH, plainText, RETRY_AFTER_MS } from '../src/comingSoon.ts';
+import { clip, comingSoonFrom, ComingSoonShelf, ideaSection, KEEP_FOR_MS, MAX_IDEA_LENGTH, plainText, RETRY_AFTER_MS } from '../src/comingSoon.ts';
 
 const issue = (over: Record<string, unknown> = {}) => ({
   title: 'Game: Space Snails',
@@ -26,6 +26,15 @@ test('keeps only the owner’s open new-game issues', () => {
   assert.deepEqual(comingSoonFrom({ message: 'Not Found' }, []), []);
 });
 
+test('leaves out the stages of a game, which are sub-issues', () => {
+  const ideas = comingSoonFrom([
+    issue({ title: 'Kitty Catwalk 1/3: core game', parent_issue_url: 'https://api.github.com/repos/o/r/issues/496' }),
+    issue({ title: 'Game: Kitty Catwalk' }),
+    issue({ title: 'Game: Null Parent', parent_issue_url: null }),
+  ], []);
+  assert.deepEqual(ideas.map((i) => i.name), ['Kitty Catwalk', 'Null Parent']);
+});
+
 test('leaves out games already in the arcade', () => {
   const ideas = comingSoonFrom([issue({ title: 'Game: Bonk Royale X' }), issue({ title: 'Game: laser dodge' }), issue()], ['Bonk Royale X', 'laser-dodge']);
   assert.deepEqual(ideas.map((i) => i.name), ['Space Snails']);
@@ -43,6 +52,19 @@ test('strips Markdown and cuts the idea to length', () => {
   assert.equal(noSection!.idea, 'Just a plain body!');
   const [noBody] = comingSoonFrom([issue({ body: null })], []);
   assert.equal(noBody!.idea, '');
+});
+
+test('finds the idea under "The idea" or "Idea"', () => {
+  const under = (heading: string) =>
+    comingSoonFrom([issue({ body: `Planning notes.\n\n${heading}\n\nSnails race. Slowly.\n\n## Decided\n\n- Shells` })], [])[0]!.idea;
+  for (const heading of ['### The idea', '## Idea', '# IDEA', '###### the Idea', '## idea ##']) {
+    assert.equal(under(heading), 'Snails race.', heading);
+  }
+  for (const heading of ['## Idea board', '## Other ideas', '## Ideas', '## Big idea', 'Idea']) {
+    assert.equal(under(heading), 'Planning notes.', heading);
+  }
+  const neither = 'Snails race. Slowly.\n\n## Decided\n\n- Shells';
+  assert.equal(ideaSection(neither), neither);
 });
 
 test('keeps the ideas for an hour before asking GitHub again', async () => {

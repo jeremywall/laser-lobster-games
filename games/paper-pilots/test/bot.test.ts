@@ -170,6 +170,6 @@ test('skills are spread out, and a bot that has left does nothing', () => {
   assert.deepEqual(spreadSkills(1), [0.5]);
   assert.ok(skills.filter((s) => s > 0.3 && s < 0.6).length >= 4, 'mostly in the middle');
   for (let many = 2; many <= 8; many++) assert.equal(new Set(spreadSkills(many)).size, many, `${many} bots`);
-  const match = new Match(['a']);
+  const match = new Match(['a'], 3, dice(1));
   new Bot('gone').think(match, DT);
 });
