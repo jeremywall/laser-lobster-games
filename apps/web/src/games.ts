@@ -107,10 +107,11 @@ export const playerRange = (g: GameManifest) =>
  * choices of the game's options; any left out are on their defaults for this many people.
  */
 export function cantStart(g: GameManifest, online: number, bots: number, picks: Record<string, string> = {}): string | null {
-  if (online + (g.bots ? bots : 0) < g.minPlayers) return `Needs ${g.minPlayers} players`;
+  const helpers = g.bots ? bots : 0;
+  if (online + helpers < g.minPlayers) return `Needs ${g.minPlayers} players`;
   if (online > g.maxPlayers) return `Only ${g.maxPlayers} can play`;
   const options = g.options ?? [];
-  return optionProblem(options, pickOptions(options, picks, online), online);
+  return optionProblem(options, pickOptions(options, picks, online), online, helpers);
 }
 
 export interface Shelf {

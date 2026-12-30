@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultChoice, optionProblem, optionRoom, pickOptions } from '../src/index.ts';
+import { choiceLabel, defaultChoice, optionNeeds, optionProblem, optionRoom, pickOptions } from '../src/index.ts';
 import type { GameOption } from '../src/index.ts';
 
 const teamSize: GameOption = {
@@ -35,4 +35,31 @@ test('a choice too small for everyone says which ones fit', () => {
   assert.equal(optionProblem([teamSize], { teamSize: '2' }, 4), null);
   assert.equal(optionProblem([teamSize], { teamSize: '2' }, 6), '6 people: pick 3v3 or 4v4');
   assert.equal(optionProblem([teamSize], { teamSize: '3' }, 7), '7 people: pick 4v4');
+});
+
+const mode: GameOption = {
+  key: 'mode', label: 'Mode', choices: [{ value: 'team', label: 'Team' }, { value: 'vote', label: 'Voting', minPlayers: 3 }],
+};
+
+test('a choice that needs more people says so', () => {
+  assert.equal(optionNeeds([mode, court], { mode: 'vote', court: 'park' }), 3);
+  assert.equal(optionNeeds([mode], { mode: 'team' }), 0);
+  assert.equal(optionProblem([mode], { mode: 'vote' }, 2), 'Voting needs 3 players');
+  assert.equal(optionProblem([mode], { mode: 'vote' }, 3), null);
+  assert.equal(optionProblem([mode], { mode: 'team' }, 1), null);
+  assert.deepEqual(mode.choices.map(choiceLabel), ['Team', 'Voting (3+ players)']);
+});
+
+test('bots count toward a minimum, as far as there’s room for them', () => {
+  assert.equal(optionProblem([mode], { mode: 'vote' }, 1, 2), null);
+  assert.equal(optionProblem([mode], { mode: 'vote' }, 1, 1), 'Voting needs 3 players');
+  const small: GameOption = { key: 'size', label: 'Size', choices: [{ value: 's', label: 'Small', players: 2 }] };
+  assert.equal(optionProblem([small, mode], { size: 's', mode: 'vote' }, 1, 7), 'Voting needs 3 players');
+});
+
+test('a default suits how many are here, and a pick that doesn’t is kept, so the lobby can say why', () => {
+  const votesFirst: GameOption = { ...mode, choices: [...mode.choices].reverse() };
+  assert.equal(defaultChoice(votesFirst, 2)?.value, 'team');
+  assert.equal(defaultChoice(votesFirst, 3)?.value, 'vote');
+  assert.deepEqual(pickOptions([mode], { mode: 'vote' }, 2), { mode: 'vote' });
 });

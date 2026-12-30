@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { createCat } from '../src/cat.ts';
+import { COAT_COLORS, COAT_PATTERNS } from '../src/coats.ts';
 import { buildItem, MODEL_IDS } from '../src/itemModels.ts';
 import { getItem, ITEMS } from '../src/items.ts';
 import { ItemPaint } from '../src/paint.ts';
@@ -40,4 +42,20 @@ test('anything drawn with stripes or dots is tagged stripy or spotty', () => {
     if (patterns.has('stripes')) assert.ok(look.includes('stripy'), id);
     if (patterns.has('dots') || patterns.has('stars')) assert.ok(look.includes('spotty'), id);
   }
+});
+
+test('every coat looks different on the cat', () => {
+  const cat = createCat({} as Paints);
+  const looks = new Set<string>();
+  for (const color of COAT_COLORS) {
+    for (const pattern of COAT_PATTERNS) {
+      cat.groom({ color, pattern });
+      const drawn: string[] = [];
+      cat.group.traverseVisible((node) => {
+        if (node instanceof THREE.Mesh) drawn.push(`${node.id} ${(node.material as THREE.MeshLambertMaterial).color.getHexString()}`);
+      });
+      looks.add(drawn.join());
+    }
+  }
+  assert.equal(looks.size, COAT_COLORS.length * COAT_PATTERNS.length);
 });

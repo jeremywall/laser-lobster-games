@@ -57,8 +57,8 @@ export interface GameManifest {
   /**
    * Settings for everyone, such as the team size. The host picks them in the game's details panel
    * (on every site, not just beta), and everyone else sees them read-only. The first choice of each
-   * is the default, except when a choice's `players` says it hasn't room for everyone in the
-   * lobby: then the first one that has. The server checks the picks against these, and the game
+   * is the default, except when a choice's `players` or `minPlayers` says it doesn't suit how many
+   * are in the lobby: then the first one that does. The server checks the picks against these, and the game
    * reads them from `ctx.options`.
    */
   options?: GameOption[];
@@ -118,23 +118,32 @@ export interface OptionChoice {
    * up to it. Leave it out for no limit beyond the manifest's `maxPlayers`.
    */
   players?: number;
+  /**
+   * The fewest players this choice works with, such as 3 for a mode where players vote. The
+   * lobby's bots count, if the game takes them. With fewer than that, Play is off and says why.
+   * Leave it out for no limit beyond the manifest's `minPlayers`.
+   */
+  minPlayers?: number;
 }
 
 /**
  * A setting for everyone, such as the team size: the same shape as a test option, shown as a
- * drop-down to the host. A choice can say how many players it holds.
+ * drop-down to the host. A choice can say the most and the fewest players it works with.
  */
 export interface GameOption extends TestOption {
   /** The key in `ctx.options`. */
   key: string;
-  /** The first choice is the default, unless it hasn't room for everyone (see `defaultChoice`). */
+  /** The first choice is the default, unless it doesn't suit how many are here (see `defaultChoice`). */
   choices: OptionChoice[];
 }
 
-/** The choice an option starts on with `people` in the lobby: the first with room for them all, else the biggest. */
+/** How many people too many or too few there are for a choice, or 0 if it suits them. */
+const misfit = ({ players = Infinity, minPlayers = 0 }: OptionChoice, people: number): number =>
+  Math.max(0, people - players, minPlayers - people);
+
+/** The choice an option starts on with `people` in the lobby: the first that suits them, else the nearest to it. */
 export function defaultChoice(option: GameOption, people: number): OptionChoice | undefined {
-  return option.choices.find((c) => (c.players ?? Infinity) >= people)
-    ?? [...option.choices].sort((a, b) => (b.players ?? Infinity) - (a.players ?? Infinity))[0];
+  return [...option.choices].sort((a, b) => misfit(a, people) - misfit(b, people))[0];
 }
 
 /**
@@ -154,34 +163,47 @@ export function pickOptions(
   return Object.fromEntries(Object.entries(picks).filter(([key]) => shown.has(key)));
 }
 
+/** Each option's picked choice, for the options that have one. */
+const pickedChoices = (options: readonly GameOption[], picks: Readonly<Record<string, string>>) =>
+  options.flatMap((option) => {
+    const value = Object.hasOwn(picks, option.key) ? picks[option.key] : undefined;
+    const choice = option.choices.find((c) => c.value === value);
+    return choice ? [{ option, choice }] : [];
+  });
+
 /** The most players these picks have room for (each picked choice's `players`), or Infinity. */
 export function optionRoom(options: readonly GameOption[], picks: Readonly<Record<string, string>>): number {
-  let room = Infinity;
-  for (const o of options) {
-    const choice = o.choices.find((c) => c.value === (Object.hasOwn(picks, o.key) ? picks[o.key] : undefined));
-    if (choice?.players !== undefined) room = Math.min(room, choice.players);
-  }
-  return room;
+  return Math.min(Infinity, ...pickedChoices(options, picks).map(({ choice }) => choice.players ?? Infinity));
+}
+
+/** The fewest players these picks work with (each picked choice's `minPlayers`), or 0. */
+export function optionNeeds(options: readonly GameOption[], picks: Readonly<Record<string, string>>): number {
+  return Math.max(0, ...pickedChoices(options, picks).map(({ choice }) => choice.minPlayers ?? 0));
 }
 
 /**
- * Why these picks can't start with `people` in the lobby, such as "6 people: pick 3v3 or 4v4",
- * or null if they can.
+ * Why these picks can't start with `people` in the lobby, such as "6 people: pick 3v3 or 4v4" or
+ * "Style Contest needs 3 players", or null if they can. `bots` are the lobby's bots, if the game
+ * takes them: they fill whatever room is left, and count toward a choice's `minPlayers`.
  */
 export function optionProblem(
-  options: readonly GameOption[], picks: Readonly<Record<string, string>>, people: number,
+  options: readonly GameOption[], picks: Readonly<Record<string, string>>, people: number, bots = 0,
 ): string | null {
-  if (people <= optionRoom(options, picks)) return null;
-  for (const o of options) {
-    const choice = o.choices.find((c) => c.value === (Object.hasOwn(picks, o.key) ? picks[o.key] : undefined));
-    if ((choice?.players ?? Infinity) >= people) continue;
-    const fit = o.choices.filter((c) => (c.players ?? Infinity) >= people).map((c) => c.label);
-    if (fit.length === 0) return `Too many for ${o.label.toLowerCase()}`;
-    const list = fit.length === 1 ? fit[0] : `${fit.slice(0, -1).join(', ')} or ${fit.at(-1)}`;
-    return `${people} people: pick ${list}`;
+  const everyone = Math.max(people, Math.min(people + bots, optionRoom(options, picks)));
+  for (const { option, choice } of pickedChoices(options, picks)) {
+    if (people > (choice.players ?? Infinity)) {
+      const fit = option.choices.filter((c) => (c.players ?? Infinity) >= people).map((c) => c.label);
+      if (fit.length === 0) return `Too many for ${option.label.toLowerCase()}`;
+      const list = fit.length === 1 ? fit[0] : `${fit.slice(0, -1).join(', ')} or ${fit.at(-1)}`;
+      return `${people} people: pick ${list}`;
+    }
+    if (everyone < (choice.minPlayers ?? 0)) return `${choice.label} needs ${choice.minPlayers} players`;
   }
   return null;
 }
+
+/** A choice's label for the lobby, with the fewest players it needs, such as "Style Contest (3+ players)". */
+export const choiceLabel = ({ label, minPlayers }: OptionChoice): string => (minPlayers ? `${label} (${minPlayers}+ players)` : label);
 
 /**
  * The test options to offer for these picks: those whose `needs` are met. A missing pick counts
