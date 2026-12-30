@@ -4,7 +4,7 @@ import type { Model } from './itemModels.ts';
 import { FEET, PARTS } from './parts.ts';
 import type { FootId, PartId } from './parts.ts';
 import type { Paints } from './paint.ts';
-import { ball, cone, disposeAll, group, moved, ring, rod, tube } from './shapes.ts';
+import { ball, cone, disposeAll, group, joined, moved, ring, rod, tube } from './shapes.ts';
 
 /**
  * The cat: a big head on a small body, standing on its back legs and facing +z. It's about 2.5 tall
@@ -46,7 +46,7 @@ export function createCat(paints: Paints): Cat {
   const hips = new THREE.Group();
   hips.position.y = HIPS_Y;
   root.add(hips);
-  hips.add(hair(ball(fur, [0.36, 0.33, 0.32])));
+  hips.add(hair(ball(fur, [0.36, 0.25, 0.32], [0, 0.02, 0])));
 
   // Tail: out to the side, so what's on it can be seen from the front.
   const tail = new THREE.Group();
@@ -66,8 +66,8 @@ export function createCat(paints: Paints): Cat {
 
   const head = moved(new THREE.Group(), [0, 1.08, 0]);
   torso.add(head);
-  const face = hair(new THREE.Group());
-  head.add(face);
+  /** The parts of the face that don't move. */
+  const face = new THREE.Group();
   face.add(ball(fur, [0.6, 0.52, 0.52]));
   const ears: THREE.Object3D[] = [];
   const lids: THREE.Object3D[] = [];
@@ -76,16 +76,17 @@ export function createCat(paints: Paints): Cat {
     ear.scale.z = 0.7;
     moved(ear, [s * 0.38, 0.38, 0], [0, 0, -s * 0.42]);
     ears.push(ear);
-    const eye = group(
+    const eye = joined(group(
       ball(dark, [0.125, 0.15, 0.06]),
       ball(iris, [0.095, 0.1, 0.045], [0, -0.03, 0.025]),
       ball(dark, [0.06, 0.09, 0.04], [0, -0.005, 0.045]),
       ball(shine, [0.036, 0.042, 0.02], [-0.035, 0.055, 0.075]),
       ball(shine, [0.018, 0.02, 0.012], [0.035, -0.035, 0.08]),
-    );
+    ));
     moved(eye, [s * 0.22, -0.02, 0.455], [0.02, s * 0.38, 0]);
     lids.push(eye);
-    face.add(ear, eye,
+    head.add(hair(ear), hair(eye));
+    face.add(
       ball(pink, [0.085, 0.05, 0.025], [s * 0.37, -0.18, 0.4], [0.2, s * 0.72, 0]),
       ball(cream, [0.105, 0.08, 0.07], [s * 0.07, -0.2, 0.455]),
       ring(dark, 0.055, 0.011, [s * 0.055, -0.2, 0.527], [Math.PI / 2, 0, Math.PI], Math.PI));
@@ -94,6 +95,7 @@ export function createCat(paints: Paints): Cat {
   face.add(ball(pink, [0.045, 0.032, 0.03], [0, -0.135, 0.525]));
   // A patch over one ear, and three stripes on top.
   for (const x of [-0.12, 0, 0.12]) face.add(ball(patch, [0.032, 0.13, 0.03], [x, 0.4, 0.33 - Math.abs(x) * 0.3], [-0.85, 0, -x * 1.2]));
+  head.add(hair(joined(face)));
 
   // Legs and arms, each with a paw on the end. Paws turn out a little, so shoes show their sides.
   interface Limb { pivot: THREE.Group; paw: THREE.Group }
@@ -101,10 +103,10 @@ export function createCat(paints: Paints): Cat {
     const pivot = moved(new THREE.Group(), at);
     const paw = moved(new THREE.Group(), [0, -long, 0]);
     pivot.add(hair(rod(fur, thick, thick * 0.9, long, [0, -long / 2, 0])), paw);
-    paw.add(hair(group(
+    paw.add(hair(joined(group(
       ball(fur, [0.13, 0.095, 0.19], [0, -0.04, 0.05]),
       ...[-0.07, 0, 0.07].map((x) => ball(cream, [0.045, 0.045, 0.045], [x, -0.05, 0.2 - Math.abs(x) * 0.4])),
-    )));
+    ))));
     return { pivot, paw };
   };
   const limbs = {} as Record<FootId, Limb>;

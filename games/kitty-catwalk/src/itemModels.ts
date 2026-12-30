@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getItem } from './items.ts';
 import type { ItemPaint, Paints } from './paint.ts';
-import { ball, bow, bowl, box, cone, cutout, flower, gem, group, moved, ring, rod, scallop, skull, star, tube } from './shapes.ts';
+import { ball, bow, bowl, box, cone, cutout, flower, gem, group, joined, moved, ring, rod, scallop, skull, star, tube } from './shapes.ts';
 import type { Vec } from './shapes.ts';
 
 /**
@@ -443,8 +443,8 @@ const TAILS: Record<string, Build> = {
 // --- Things for the head and face. The head is about 0.6 wide and 0.52 high from its middle; eyes at y = -0.03. ---
 
 const eyepatch = (m: THREE.Material) => group(
-  ball(m, [0.15, 0.15, 0.05], [0.23, -0.02, 0.49], [0, 0.35, 0]),
-  moved(group(ring(m, 0.575, 0.016)), [0, 0.08, 0], [0.08, 0, 0.35]),
+  ball(m, [0.17, 0.18, 0.08], [0.235, -0.02, 0.5], [0, 0.38, 0]),
+  moved(group(ring(m, 0.59, 0.018)), [0, 0.08, 0], [0.08, 0, 0.35]),
 );
 
 const HEADS: Record<string, Build> = {
@@ -594,7 +594,8 @@ export function buildItem(id: string, paints: Paints): Model {
   const build = BUILDS[id];
   if (!build) throw new Error(`No model for ${id}`);
   const paint = paints.for(item);
-  const model = build(paint);
+  const { main, limb } = build(paint);
+  const model: Model = { main: joined(main), limb: limb && ((side) => joined(limb(side))) };
   if (item.look.includes('sparkly')) {
     TWINKLES[item.kind]!.forEach((at, i) => {
       const sprite = new THREE.Sprite(paint.twinkle() as THREE.SpriteMaterial);

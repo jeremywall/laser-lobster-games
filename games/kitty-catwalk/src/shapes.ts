@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Small shapes that clothes and the cat are built from. */
 
@@ -26,8 +27,30 @@ export function moved<T extends THREE.Object3D>(thing: T, at: Vec, turn: Vec = Z
   return thing;
 }
 
-export const ball = (m: Mat, [x, y, z]: Vec, at: Vec = ZERO, turn: Vec = ZERO) =>
-  place(new THREE.SphereGeometry(1, 24, 16).scale(x, y, z), m, at, turn);
+/** Little balls, such as pearls, are drawn with fewer corners. */
+export const ball = (m: Mat, [x, y, z]: Vec, at: Vec = ZERO, turn: Vec = ZERO) => {
+  const small = Math.max(x, y, z) < 0.08;
+  return place(new THREE.SphereGeometry(1, small ? 12 : 24, small ? 8 : 16).scale(x, y, z), m, at, turn);
+};
+
+/**
+ * Joins everything in here that shares a material into one mesh, which draws much faster. For things
+ * whose pieces never move on their own.
+ */
+export function joined(thing: THREE.Object3D): THREE.Group {
+  const holder = group(thing);
+  holder.updateMatrixWorld(true);
+  const byMaterial = new Map<Mat, THREE.BufferGeometry[]>();
+  thing.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const geometry = (node.geometry as THREE.BufferGeometry).toNonIndexed().applyMatrix4(node.matrixWorld);
+    const list = byMaterial.get(node.material as Mat) ?? [];
+    list.push(geometry);
+    byMaterial.set(node.material as Mat, list);
+    node.geometry.dispose();
+  });
+  return group(...[...byMaterial].map(([material, list]) => new THREE.Mesh(mergeGeometries(list), material)));
+}
 
 /** A ball with its top or bottom cut off. `from` and `to` go from 0 at the top to 1 at the bottom. */
 export const bowl = (m: Mat, [x, y, z]: Vec, from: number, to: number, at: Vec = ZERO, turn: Vec = ZERO) =>

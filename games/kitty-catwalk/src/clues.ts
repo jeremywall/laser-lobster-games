@@ -80,11 +80,11 @@ export const MATCHING: Clue = { kind: 'match', text: 'All four shoes match today
 
 export const ODD_CLUES: Record<OddShoes, Clue> = {
   frontBack: {
-    kind: 'odd', text: 'Her front shoes don’t match her back ones!', against: never,
+    kind: 'odd', text: 'Front and back shoes don’t match!', against: never,
     holds: (o) => o.frontLeft === o.frontRight && o.backLeft === o.backRight && o.frontLeft !== o.backLeft,
   },
   leftRight: {
-    kind: 'odd', text: 'Her left shoes don’t match her right ones!', against: never,
+    kind: 'odd', text: 'Left and right shoes don’t match!', against: never,
     holds: (o) => o.frontLeft === o.backLeft && o.frontRight === o.backRight && o.frontLeft !== o.frontRight,
   },
   oneOut: {

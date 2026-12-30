@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Cat } from './cat.ts';
-import { ball, box, cone, disposeAll, group, ring, rod } from './shapes.ts';
+import { ball, box, cone, disposeAll, group, joined, ring, rod } from './shapes.ts';
 
 /** The fashion show: a runway from the curtain to the camera, a crowd of cats, lights and confetti. */
 
@@ -35,27 +35,32 @@ export function createStage(modest: boolean): Stage {
   const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
   const glow = (color: string, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 });
 
+  /** Everything that never moves, joined up at the end. */
+  const still = new THREE.Group();
+
   // The runway, with a gold edge and bulbs along it.
   const runway = lambert('#ffc4e6');
   const gold = lambert('#ffc933');
-  scene.add(box(runway, [4.4, 0.5, 12], [0, -0.25, -3.4]));
-  for (const s of [-1, 1]) scene.add(box(gold, [0.14, 0.56, 12.1], [s * 2.25, -0.25, -3.4]));
-  scene.add(box(gold, [4.64, 0.56, 0.14], [0, -0.25, 2.65]));
-  scene.add(box(lambert('#4d1c73'), [40, 0.1, 40], [0, -0.6, 0]));
+  still.add(box(runway, [4.4, 0.5, 12], [0, -0.25, -3.4]));
+  for (const s of [-1, 1]) still.add(box(gold, [0.14, 0.56, 12.1], [s * 2.25, -0.25, -3.4]));
+  still.add(box(gold, [4.64, 0.56, 0.14], [0, -0.25, 2.65]));
+  still.add(box(lambert('#4d1c73'), [40, 0.1, 40], [0, -0.6, 0]));
   const bulbs: THREE.MeshBasicMaterial[] = [glow('#fff3b0'), glow('#fff3b0')];
-  for (let i = 0; i < 16; i++) for (const s of [-1, 1]) scene.add(ball(bulbs[i % 2]!, [0.06, 0.06, 0.06], [s * 2.25, 0.06, 2.4 - i * 0.72]));
-  for (let i = 0; i < 7; i++) scene.add(ball(bulbs[i % 2]!, [0.06, 0.06, 0.06], [-1.8 + i * 0.6, 0.06, 2.65]));
+  for (let i = 0; i < 16; i++) for (const s of [-1, 1]) still.add(ball(bulbs[i % 2]!, [0.06, 0.06, 0.06], [s * 2.25, 0.06, 2.4 - i * 0.72]));
+  for (let i = 0; i < 7; i++) still.add(ball(bulbs[i % 2]!, [0.06, 0.06, 0.06], [-1.8 + i * 0.6, 0.06, 2.65]));
 
   // Curtains, in folds, with a big gold arch.
   const folds = [lambert('#d9468f'), lambert('#b8327a')];
   for (let i = 0; i < 34; i++) {
     const x = -10 + i * 0.6;
     if (Math.abs(x) < 1.1) continue;
-    scene.add(rod(folds[i % 2]!, 0.36, 0.36, 9, [x, 4, -7.6], [0, 0, 0], 10));
+    still.add(rod(folds[i % 2]!, 0.36, 0.36, 9, [x, 4, -7.6], [0, 0, 0], 10));
   }
-  scene.add(box(lambert('#5b1a78'), [3, 6, 0.1], [0, 3, -8.6]));
+  still.add(box(lambert('#5b1a78'), [3, 6, 0.1], [0, 3, -8.6]));
   const arch = ring(gold, 1.75, 0.13, [0, 2.3, -7.1], [-Math.PI / 2, 0, 0], Math.PI);
-  scene.add(arch, rod(gold, 0.13, 0.13, 2.4, [-1.75, 1.1, -7.1]), rod(gold, 0.13, 0.13, 2.4, [1.75, 1.1, -7.1]));
+  still.add(arch, rod(gold, 0.13, 0.13, 2.4, [-1.75, 1.1, -7.1]), rod(gold, 0.13, 0.13, 2.4, [1.75, 1.1, -7.1]));
+
+  scene.add(joined(still));
 
   // The crowd: cats, seen from the side of the runway.
   const fans: { cat: THREE.Group; y: number; phase: number }[] = [];
@@ -65,12 +70,12 @@ export function createStage(modest: boolean): Stage {
     for (let i = 0; i < 9; i++) {
       for (const s of [-1, 1]) {
         const m = furs[(i * 3 + row + (s + 1)) % furs.length]!;
-        const cat = group(
+        const cat = joined(group(
           ball(m, [0.36, 0.32, 0.32]),
           cone(m, 0.13, 0.26, [-0.2, 0.32, 0], [0, 0, 0.3], 8),
           cone(m, 0.13, 0.26, [0.2, 0.32, 0], [0, 0, -0.3], 8),
           ball(m, [0.4, 0.5, 0.36], [0, -0.65, 0]),
-        );
+        ));
         const y = 0.05 + row * 0.35;
         cat.position.set(s * (3.1 + row * 0.95), y, 1.6 - i * 1.02 + row * 0.4);
         cat.rotation.y = -s * 0.7;

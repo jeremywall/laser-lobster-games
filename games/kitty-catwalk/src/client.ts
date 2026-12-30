@@ -77,8 +77,9 @@ export const game: ClientGame<State, Action> = {
     const badgeMaps: THREE.Texture[] = [];
     function badge(color: string, text: string): THREE.SpriteMaterial {
       const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 96;
+      canvas.width = canvas.height = 192;
       const g = canvas.getContext('2d')!;
+      g.scale(2, 2);
       g.beginPath();
       g.arc(48, 48, 42, 0, Math.PI * 2);
       g.fillStyle = '#3a1458';
@@ -112,15 +113,17 @@ export const game: ClientGame<State, Action> = {
 
     // --- Words and buttons on top ---
 
-    const top = el('kc-top', wrap);
+    /** The top left: everything in a column, so a long clue pushes the rest down. */
+    const info = el('kc-info', wrap);
+    const top = el('kc-top', info);
     const themeChip = el('kc-theme', top);
     const roundChip = el('kc-round', top);
     const totalChip = el('kc-total', top);
     const clock = el('kc-clock', top);
-    const clue = el('kc-clue', wrap);
+    const clue = el('kc-clue', info);
     clue.setAttribute('role', 'status');
 
-    const team = el('kc-team', wrap);
+    const team = el('kc-team', info);
     const chips = new Map(players.map((p) => {
       const chip = el(`kc-chip${p.id === me ? ' is-me' : ''}`, team);
       chip.style.setProperty('--player', p.color);
@@ -183,7 +186,7 @@ export const game: ClientGame<State, Action> = {
       const points = el('kc-cell-points', cell);
       return [part, { cell, by, ours, theirs, points }] as const;
     }));
-    const sum = el('kc-sum', wrap);
+    const sum = el('kc-sum', info);
     sum.setAttribute('role', 'status');
 
     const over = el('kc-over', wrap);
@@ -291,6 +294,7 @@ export const game: ClientGame<State, Action> = {
       const all = mine();
       const current = all[focus.part];
       panel.hidden = !dressing();
+      info.classList.toggle('is-beside', !panel.hidden);
       if (panel.hidden || !current) return;
       const key = all.map((m) => m.part).join();
       if (tabsFor !== key) {
@@ -391,7 +395,7 @@ export const game: ClientGame<State, Action> = {
           theirs.src = pictures.of(state.secret[part]);
           theirs.alt = `Secret: ${getItem(state.secret[part]).name}`;
           setText(by, worn.random ? '🎲 Random' : players.length > 1 ? nameOf(worn.by) : '');
-          by.style.color = worn.random ? '' : colorOf(worn.by);
+          by.style.color = worn.random ? '#ffffff' : colorOf(worn.by);
           setText(points, `+${state.points[part]}`);
           cell.dataset.points = String(state.points[part]);
         }
@@ -424,7 +428,7 @@ export const game: ClientGame<State, Action> = {
       });
       counted = upTo;
       sum.hidden = upTo === 0;
-      setText(sum, upTo < PARTS.length ? `+${points}` : `+${points} of ${PARTS.length * EXACT_POINTS} points!`);
+      setText(sum, upTo < PARTS.length ? `+${points}` : `+${points} of ${PARTS.length * EXACT_POINTS}!`);
       sum.classList.toggle('is-final', upTo === PARTS.length);
     }
 
@@ -450,17 +454,17 @@ export const game: ClientGame<State, Action> = {
       const all = wrap.getBoundingClientRect();
       const free = { left: 0, right: all.width, top: 0, bottom: all.height };
       const phase = latest?.phase;
-      if (phase === 'dress' || (phase === 'walk' || phase === 'reveal') && !wrap.classList.contains('is-wide')) {
-        free.top = Math.max(...[top, clue, team, sum].filter((n) => !n.hidden).map((n) => n.getBoundingClientRect().bottom - all.top));
-      }
+      const wide = wrap.classList.contains('is-wide');
+      // On a wide screen the words are in the corner, clear of the cat.
+      if (wide) free.top = wrap.classList.contains('is-short') || phase === 'over' ? 0 : 50;
+      else if (phase !== 'theme' && phase !== 'over') free.top = info.getBoundingClientRect().bottom - all.top;
+      if (wide && phase === 'theme' && !team.hidden) free.bottom = team.getBoundingClientRect().top - all.top;
       for (const node of [card, panel, tally, waiting, over]) {
         if (node.hidden) continue;
         const r = node.getBoundingClientRect();
         // On a wide screen the panel is down the right. Otherwise it's along the bottom.
-        if (wrap.classList.contains('is-wide') && (node === card || node === panel)) {
-          free.right = Math.min(free.right, r.left - all.left);
-          free.top = wrap.classList.contains('is-short') ? 0 : 60;
-        } else free.bottom = Math.min(free.bottom, r.top - all.top);
+        if (wide && (node === card || node === panel || node === over)) free.right = Math.min(free.right, r.left - all.left);
+        else free.bottom = Math.min(free.bottom, r.top - all.top);
       }
       if (free.bottom - free.top < 80) free.top = Math.max(0, free.bottom - 80);
       return free;
