@@ -28,6 +28,7 @@ import { game as lawnTimeAgo } from '@lobster/lawn-time-ago/server';
 import { game as hauntedBurrito } from '@lobster/haunted-burrito/server';
 import { game as snackBombers } from '@lobster/snack-bombers/server';
 import { game as paperPilots } from '@lobster/paper-pilots/server';
+import { game as kittyCatwalk } from '@lobster/kitty-catwalk/server';
 
 /** Add new games here and in apps/web/src/games.ts. */
-export const games: ServerGame[] = [paperPilots, snackBombers, hauntedBurrito, lawnTimeAgo, tinyKaiju, reverseZoo, grandmasPurse, booPatrol, yesterdaysGhost, shadowTag, statueSneak, dodgeball, bonkBilliards, dinerRush, bonkGolf, basketball, inputTest3d, inputTest, icebergSumo, paintParty, roadRascals, turdToss, bonkRoyaleX, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];
+export const games: ServerGame[] = [kittyCatwalk, paperPilots, snackBombers, hauntedBurrito, lawnTimeAgo, tinyKaiju, reverseZoo, grandmasPurse, booPatrol, yesterdaysGhost, shadowTag, statueSneak, dodgeball, bonkBilliards, dinerRush, bonkGolf, basketball, inputTest3d, inputTest, icebergSumo, paintParty, roadRascals, turdToss, bonkRoyaleX, bonkRoyale, bonkCity, bonkHideSeek, kittyDungeon, laserDodge, bubbleZap];
