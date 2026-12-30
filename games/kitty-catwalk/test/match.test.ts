@@ -142,7 +142,7 @@ test('view() never sends teammates’ picks or the secret outfit before the reve
       assert.deepEqual(v.mine!.map((m) => m.part), v.team[0]!.parts);
       assert.equal(v.outfit ?? v.secret ?? v.points ?? v.stars, null);
       // Only these keys, so nothing new slips out without this test being looked at.
-      assert.deepEqual(Object.keys(v).sort(), ['clue', 'left', 'mine', 'outfit', 'phase', 'points', 'round', 'scores', 'secret', 'stars', 'team', 'theme']);
+      assert.deepEqual(Object.keys(v).sort(), ['clue', 'left', 'mine', 'mode', 'outfit', 'phase', 'points', 'round', 'scores', 'secret', 'stars', 'team', 'theme']);
       assert.deepEqual(Object.keys(v.team[1]!).sort(), ['done', 'id', 'parts']);
       assert.deepEqual(Object.keys(v.mine![0]!).sort(), ['choices', 'part', 'pick']);
       // The cat walks out in the team's picks: still no answer.

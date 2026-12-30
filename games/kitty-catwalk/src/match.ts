@@ -6,7 +6,7 @@ import type { PartId, PerPart } from './parts.ts';
 import { pickOne } from './random.ts';
 import type { Random } from './random.ts';
 import { starsFor } from './shared.ts';
-import type { Phase, State, Worn } from './shared.ts';
+import type { MysteryState, Phase, Worn } from './shared.ts';
 import {
   DRESS_EXTRA_MS, DRESS_GRACE_MS, DRESS_MS, EXACT_POINTS, FIRST_THEME_MS, FIT_POINTS, OVER_MS, REVEAL_MS, ROUNDS, THEME_MS, WALK_MS,
 } from './tuning.ts';
@@ -150,12 +150,13 @@ export class Match {
   }
 
   /** What one player may see. Teammates' picks and the secret outfit stay out of it until the reveal. */
-  view(id: string, now: number): State {
+  view(id: string, now: number): MysteryState {
     const { phase } = this;
     const dressing = phase === 'dress';
     const shown = phase === 'reveal' || phase === 'over';
     const ends = !dressing ? this.dueAt : this.done.has(id) ? now : this.deadlines.get(id) ?? now;
     return {
+      mode: 'mystery',
       phase,
       round: this.round,
       theme: this.theme,

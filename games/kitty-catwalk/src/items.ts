@@ -113,3 +113,5 @@ export function getItem(id: string): Item {
 export const fits = (id: string, theme: ThemeId): boolean => getItem(id).themes.includes(theme);
 export const itemsFor = (kind: Kind, theme: ThemeId): Item[] => ITEMS.filter((i) => i.kind === kind && i.themes.includes(theme));
 export const itemsAgainst = (kind: Kind, theme: ThemeId): Item[] => ITEMS.filter((i) => i.kind === kind && !i.themes.includes(theme));
+/** Everything there is of one kind, in the same order every time. */
+export const closet = (kind: Kind): Item[] => ITEMS.filter((i) => i.kind === kind);

@@ -1,13 +1,19 @@
 import type { ServerGame } from '@lobster/game-sdk';
+import { isCoatColor, isCoatPattern } from './coats.ts';
+import { Contest } from './contest.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
 import { isPart } from './parts.ts';
+
+type Loose<K extends string> = Partial<Record<K, unknown>> | null | undefined;
 
 export const game: ServerGame = {
   manifest,
   create(ctx) {
     const clock = () => performance.now();
-    const match = new Match(ctx.players.map((p) => p.id), clock());
+    const ids = ctx.players.map((p) => p.id);
+    const contest = ctx.options.mode === 'style' ? new Contest(ids, clock()) : null;
+    const match = contest ?? new Match(ids, clock());
     let cancel = () => {};
     // Nothing moves on the server between phases, so it sleeps until the next deadline instead of
     // running a loop. Deadlines are times, not counts, so a late timer can't add up.
@@ -20,17 +26,25 @@ export const game: ServerGame = {
         wait();
       });
     }
-    /** Everyone who's still here finished together. The stars say how well. */
-    const end = () => ctx.finish({ winnerIds: ctx.players.map((p) => p.id) });
+    /** In Mystery Makeover everyone who's still here finished together. The stars say how well. */
+    const end = () => ctx.finish({ winnerIds: contest ? [...contest.winners] : ctx.players.map((p) => p.id) });
     wait();
     return {
       view: (playerId) => match.view(playerId, clock()),
       onAction(playerId, action) {
-        const a = action as { pick?: { round?: unknown; part?: unknown; item?: unknown } | null; done?: unknown } | null;
-        const pick = a?.pick;
+        const a = action as Loose<'pick' | 'done' | 'coat' | 'vote'>;
+        const pick = a?.pick as Loose<'round' | 'part' | 'item'>;
+        const coat = a?.coat as Loose<'round' | 'color' | 'pattern'>;
+        const vote = a?.vote as Loose<'round' | 'cat'>;
         let changed = false;
-        if (pick && typeof pick.round === 'number' && isPart(pick.part) && typeof pick.item === 'string') {
+        if (typeof pick?.round === 'number' && isPart(pick.part) && typeof pick.item === 'string') {
           changed = match.pick(playerId, pick.round, pick.part, pick.item);
+        }
+        if (contest && typeof coat?.round === 'number' && isCoatColor(coat.color) && isCoatPattern(coat.pattern)) {
+          changed = contest.dye(playerId, coat.round, { color: coat.color, pattern: coat.pattern }) || changed;
+        }
+        if (contest && typeof vote?.round === 'number' && typeof vote.cat === 'number') {
+          changed = contest.vote(playerId, vote.round, vote.cat, clock()) || changed;
         }
         if (typeof a?.done === 'number') changed = match.finishPicking(playerId, a.done, clock()) || changed;
         if (!changed) return;
