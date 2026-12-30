@@ -71,8 +71,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /**
  * The Coming Soon ideas from GitHub's list of issues. Keeps only open issues labeled
  * `ticket:new-game` and written by the repo owner, because anyone can open an issue on a public
- * repo and a stranger's text must never show on the site. Leaves out games already built
- * (`built` holds their names and ids), and turns the rest into short plain text.
+ * repo and a stranger's text must never show on the site. Leaves out sub-issues, which are
+ * stages of a game and not games of their own, and games already built (`built` holds their
+ * names and ids), and turns the rest into short plain text.
  */
 export function comingSoonFrom(issues: unknown, built: readonly string[]): ComingSoonIdea[] {
   if (!Array.isArray(issues)) return [];
@@ -81,6 +82,8 @@ export function comingSoonFrom(issues: unknown, built: readonly string[]): Comin
   for (const issue of issues) {
     if (!isRecord(issue) || issue.pull_request !== undefined) continue;
     if (issue.state !== 'open' || issue.author_association !== 'OWNER') continue;
+    // GitHub sets this only on sub-issues; on the rest it's missing or null.
+    if (issue.parent_issue_url != null) continue;
     const labels = Array.isArray(issue.labels) ? issue.labels : [];
     if (!labels.some((l) => (isRecord(l) ? l.name : l) === LABEL)) continue;
     if (typeof issue.title !== 'string') continue;
