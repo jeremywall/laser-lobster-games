@@ -112,6 +112,7 @@ test('the shoes usually match, are sometimes odd, and the clue always says when 
 test('the clue is always true of the secret outfit, and short', () => {
   const all = [...CLUES, MATCHING, ...Object.values(ODD_CLUES)];
   assert.equal(new Set(all.map((c) => c.text)).size, all.length, 'no two clues say the same');
+  for (const { text } of all) assert.ok(!/\ba [aeiou]/i.test(text), text);
   const used = new Set<string>();
   for (let seed = 0; seed < 3000; seed++) {
     const { secret, clue } = dealRound(THEMES[seed % 3]!, dice(seed));
@@ -132,7 +133,7 @@ test('clues mean what they say', () => {
     const worn = PARTS.map((part) => secret[part]);
     const none = /^Nothing (\w+)!$/.exec(clue);
     if (none) assert.ok(worn.every((id) => !colorsOf(id).includes(none[1]!)), clue);
-    const mood = /^She’s in a (\w+) mood!$/.exec(clue);
+    const mood = /^She’s in an? (\w+) mood!$/.exec(clue);
     if (mood) assert.ok(worn.filter((id) => colorsOf(id).includes(mood[1]!)).length >= 4, clue);
     const head = /^Something (\w+) on her head!$/.exec(clue);
     if (head) assert.ok(colorsOf(secret.head).includes(head[1]!), clue);

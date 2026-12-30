@@ -58,7 +58,7 @@ export const CLUES: readonly Clue[] = [
   none('sparkly', 'No sparkles today, please!'),
   none('stripy', 'No stripes today!'),
   none('spotty', 'No dots today!'),
-  ...COLORS.map((c) => lots(c, `She’s in a ${c} mood!`)),
+  ...COLORS.map((c) => lots(c, `She’s in ${c === 'orange' ? 'an' : 'a'} ${c} mood!`)),
   lots('sparkly', 'She’s feeling sparkly today!'),
   ...COLORS.map((c) => paws(c, `${capital(c)} on every paw!`)),
   paws('sparkly', 'Sparkles on every paw!'),

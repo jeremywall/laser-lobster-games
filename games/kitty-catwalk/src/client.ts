@@ -218,21 +218,30 @@ export const game: ClientGame<State, Action> = {
     const dressing = () => latest?.phase === 'dress' && mine().length > 0 && !amDone() && performance.now() < endsAt;
     const canFinish = () => mine().every((m) => tried.has(m.part));
 
+    /** Forgets about moving on to the next part. */
+    function stay() {
+      clearTimeout(nextPart);
+      nextPart = 0;
+    }
+
     function tryOn(i: number) {
       const current = mine()[focus.part];
       const item = current?.choices[i];
       if (!dressing() || !latest || !current || !item) return;
-      const first = !tried.has(current.part);
-      tried.set(current.part, item);
       focus = { ...focus, row: 'items', item: i };
+      // Tapping the same one twice shouldn't stop the next part coming up.
+      if (tried.get(current.part) === item) return showPanel();
+      const moveOn = nextPart !== 0 || !tried.has(current.part);
+      tried.set(current.part, item);
       send({ pick: { round: latest.round, part: current.part, item } });
-      clearTimeout(nextPart);
-      if (first) nextPart = window.setTimeout(goToNextPart, NEXT_PART_MS);
+      stay();
+      if (moveOn) nextPart = window.setTimeout(goToNextPart, NEXT_PART_MS);
       showPanel();
     }
 
     /** Your next part with nothing on it, or Done! once they all have something. */
     function goToNextPart() {
+      nextPart = 0;
       if (!dressing()) return;
       const all = mine();
       const order = all.map((_, i) => (focus.part + 1 + i) % all.length);
@@ -242,7 +251,7 @@ export const game: ClientGame<State, Action> = {
     }
 
     function goToPart(i: number) {
-      clearTimeout(nextPart);
+      stay();
       if (!dressing()) return;
       focus = { row: 'items', item: 0, part: i };
       showPanel();
@@ -251,7 +260,7 @@ export const game: ClientGame<State, Action> = {
     function finish() {
       if (!dressing() || !canFinish() || !latest) return;
       saidDone = true;
-      clearTimeout(nextPart);
+      stay();
       send({ done: latest.round });
       show(latest);
     }
@@ -262,7 +271,7 @@ export const game: ClientGame<State, Action> = {
       step(direction) {
         keysUsed();
         if (!dressing()) return;
-        clearTimeout(nextPart);
+        stay();
         const tops = itemButtons.map(({ button }) => button.offsetTop);
         focus = moveFocus(focus, direction, {
           parts: mine().length, items: itemButtons.length, columns: tops.filter((y) => y === tops[0]).length, canFinish: canFinish(),
@@ -281,7 +290,7 @@ export const game: ClientGame<State, Action> = {
       turn(by) {
         keysUsed();
         if (!dressing()) return;
-        clearTimeout(nextPart);
+        stay();
         focus = turnPart(focus, by, mine().length);
         showPanel();
       },
@@ -335,6 +344,11 @@ export const game: ClientGame<State, Action> = {
       for (const part of PARTS) cat.wear(part, tried.get(part) ?? null);
     }
 
+    /** Upright, the theme's card sits above the team's names, however many rows they take. */
+    function placeCard() {
+      if (!card.hidden) card.style.marginBottom = wrap.classList.contains('is-wide') ? '' : `${info.offsetHeight + 20}px`;
+    }
+
     const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
     function show(state: State) {
@@ -342,7 +356,7 @@ export const game: ClientGame<State, Action> = {
       const theme = THEME_NAMES[state.theme];
       wrap.dataset.phase = phase;
       setText(themeChip, `${theme.emoji} ${theme.name}`);
-      setText(roundChip, `Round ${state.round + 1} of ${ROUNDS}`);
+      setText(roundChip, `Round ${state.round + 1}/${ROUNDS}`);
       setText(clue, `🤫 ${state.clue}`);
       clue.hidden = phase === 'over' || phase === 'theme';
 
@@ -369,6 +383,7 @@ export const game: ClientGame<State, Action> = {
         cardParts.lastElementChild!.textContent = parts.length === PARTS.length
           ? 'You dress the whole cat!'
           : `You dress: ${list(parts.map((p) => PART_NAMES[p].toLowerCase()))}`;
+        placeCard();
       }
 
       showPanel();
@@ -595,10 +610,14 @@ export const game: ClientGame<State, Action> = {
     const resizer = new ResizeObserver(() => {
       const { clientWidth: width, clientHeight: height } = wrap;
       if (!width || !height) return;
-      wrap.classList.toggle('is-wide', width > height * 1.05);
+      const wide = width > height * 1.05;
+      wrap.classList.toggle('is-wide', wide);
       wrap.classList.toggle('is-short', height < 460);
+      wrap.classList.toggle('is-low', !wide && height < 620);
+      wrap.classList.toggle('is-tight', (wide ? width - Math.min(width / 2, 520) : width) < 430);
       renderer.setSize(width, height, false);
       settled = false;
+      placeCard();
     });
     resizer.observe(wrap);
 
@@ -619,7 +638,7 @@ export const game: ClientGame<State, Action> = {
           }
           if (state.phase === 'dress') {
             tried.clear();
-            clearTimeout(nextPart);
+            stay();
             saidDone = false;
             for (const m of state.mine ?? []) if (m.pick) tried.set(m.part, m.pick);
             focus = { row: 'items', item: 0, part: Math.max(0, (state.mine ?? []).findIndex((m) => !m.pick)) };
@@ -631,7 +650,7 @@ export const game: ClientGame<State, Action> = {
       },
       destroy() {
         cancelAnimationFrame(frame);
-        clearTimeout(nextPart);
+        stay();
         resizer.disconnect();
         controls.destroy();
         stopTalking();

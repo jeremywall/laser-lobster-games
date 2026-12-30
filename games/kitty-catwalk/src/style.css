@@ -15,7 +15,7 @@
 .kc-theme, .kc-round, .kc-total { padding: 3px 12px; border-radius: 99px; background: var(--glass); font-weight: 800; font-size: 0.95rem; white-space: nowrap; }
 .kc-theme { background: var(--rose); color: var(--ink); font: 400 1.1rem/1.4 'Lilita One', sans-serif; }
 .kc-clock {
-  margin-left: auto; display: grid; place-items: center; min-width: 50px; height: 50px; border-radius: 50%; background: #fff; color: var(--ink);
+  position: absolute; top: 0; right: 0; display: grid; place-items: center; min-width: 50px; height: 50px; border-radius: 50%; background: #fff; color: var(--ink);
   border: 4px solid var(--gold); font: 400 1.5rem/1 'Lilita One', sans-serif; font-variant-numeric: tabular-nums;
 }
 .kc-clock.is-low { background: #e93645; color: #fff; border-color: #fff; animation: kc-beat 0.5s ease-in-out infinite alternate; }
@@ -40,7 +40,7 @@
 
 /* The start of a round. */
 .kc-card {
-  position: absolute; inset: auto 0 60px; margin: auto; width: min(94%, 560px); height: fit-content; display: grid; justify-items: center; gap: 6px; padding: 18px 20px;
+  position: absolute; inset: auto 0 0; margin: auto; width: min(94%, 560px); height: fit-content; display: grid; justify-items: center; gap: 6px; padding: 18px 20px;
   border-radius: 26px; border: 5px solid var(--gold); background: #ff74b8f2; color: var(--ink); text-align: center; animation: kc-pop 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) both;
 }
 @keyframes kc-pop { from { scale: 0.6; opacity: 0; } }
@@ -116,6 +116,14 @@
 .kc.is-wide .kc-sum { position: absolute; top: 52px; left: 50%; translate: -50% 0; }
 .kc.is-wide .kc-over { inset: 0 3% 0 auto; margin-block: auto; height: fit-content; width: 48%; }
 
+/* Little phones. */
+.kc.is-tight[data-phase='dress'] .kc-total { display: none; }
+.kc.is-low .kc-panel { gap: 5px; padding: 7px 8px; }
+.kc.is-low .kc-part { height: 42px; padding: 2px; }
+.kc.is-low .kc-part-title { display: none; }
+.kc.is-low .kc-item { height: clamp(56px, 12.5vh, 80px); }
+.kc.is-low .kc-done { min-height: 42px; }
+
 /* Phones held sideways. */
 .kc.is-short .kc-panel { gap: 5px; padding: 6px 8px; }
 .kc.is-short .kc-part { height: 38px; padding: 2px; }
@@ -128,6 +136,8 @@
 .kc.is-short[data-phase='dress'] .kc-team { gap: 2px; }
 .kc.is-short[data-phase='dress'] .kc-name { display: none; }
 .kc.is-short .kc-sum { top: 0; font-size: 1.6rem; }
+.kc.is-short[data-phase='reveal'] :is(.kc-round, .kc-clue) { display: none; }
+.kc.is-short.is-tight .kc-clue { font-size: 0.85rem; }
 .kc.is-short .kc-cell { padding: 2px 3px; }
 .kc.is-short .kc-cell-head { height: 20px; }
 .kc.is-short .kc-pair { width: 84%; margin: auto; }
