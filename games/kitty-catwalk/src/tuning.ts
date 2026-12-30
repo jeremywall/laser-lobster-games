@@ -45,3 +45,10 @@ export const LOTS = 4;
 
 /** The share of all the points there are that earns 2, 3, 4 and 5 stars. Any less is 1. */
 export const STAR_SHARES = [0.35, 0.48, 0.6, 0.72] as const;
+
+/** Beats a minute, for the music while dressing and on the runway. The cat struts in time with the second. */
+export const DRESS_BPM = 104;
+export const STRUT_BPM = 126;
+
+/** The least time between camera flashes, so there are never more than 3 in a second. */
+export const FLASH_GAP_MS = 350;

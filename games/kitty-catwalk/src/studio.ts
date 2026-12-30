@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import type { ClientContext } from '@lobster/game-sdk';
 import { ITEMS, THEME_NAMES } from './items.ts';
 import type { ThemeId } from './items.ts';
+import { createMusic } from './music.ts';
+import type { Band } from './music.ts';
 import { Paints } from './paint.ts';
 import type { PartId } from './parts.ts';
 import { createPictures } from './pictures.ts';
 import type { Action } from './shared.ts';
+import { createSounds } from './sounds.ts';
 import { createStage, FRONT_Z } from './stage.ts';
-import { ROUNDS } from './tuning.ts';
+import { FLASH_GAP_MS, ROUNDS } from './tuning.ts';
 
 /**
  * What both modes' screens share: the stage and its camera, the words along the top, everyone's
@@ -46,7 +49,7 @@ export interface Covers {
 
 export type Studio = ReturnType<typeof createStudio>;
 
-export function createStudio({ root, me, players, voice }: ClientContext<Action>) {
+export function createStudio({ root, me, players, voice, audio }: ClientContext<Action>) {
   // First, because it throws if this device can't do 3D.
   // Chromebooks and 2-core laptops start with fewer pixels, no edge smoothing and a smaller crowd.
   const modest = /\bCrOS\b/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 2;
@@ -63,6 +66,16 @@ export function createStudio({ root, me, players, voice }: ClientContext<Action>
   const pictures = createPictures(paints);
   const stage = createStage(modest);
   const camera = new THREE.PerspectiveCamera(LENS, 1, 0.1, 60);
+
+  const sounds = createSounds(audio());
+  const music = createMusic(audio());
+  let band: Band | null = null;
+  /** How many photos the crowd takes a second. */
+  let photos = 0;
+  let photoAt = 0;
+  /** Moments in this phase that have already had their sound. */
+  const had = new Set<string>();
+  let ticked = 0;
 
   const infoOf = new Map(players.map((p) => [p.id, p]));
   const nameOf = (id: string) => (id === me ? 'You' : infoOf.get(id)?.name ?? 'Someone');
@@ -202,7 +215,7 @@ export function createStudio({ root, me, players, voice }: ClientContext<Action>
 
   return {
     wrap, paints, pictures, stage, calm, badge, nameOf, colorOf,
-    info, totalChip, clock, clue, team, chips, card, cardFoot,
+    sounds, info, totalChip, clock, clue, team, chips, card, cardFoot,
 
     showTop(theme: ThemeId, round: number) {
       const { emoji, name } = THEME_NAMES[theme];
@@ -222,7 +235,25 @@ export function createStudio({ root, me, players, voice }: ClientContext<Action>
       const seconds = Math.ceil(left / 1000);
       setText(clock, String(seconds));
       clock.classList.toggle('is-low', seconds <= 5);
+      if (seconds === ticked) return;
+      ticked = seconds;
+      if (seconds > 0 && seconds <= 5) sounds.tick(seconds);
     },
+    /** What the band and the crowd's cameras are up to. Set it every frame. */
+    mood(playing: Band | null, photosPerSecond: number) {
+      band = playing;
+      photos = photosPerSecond;
+    },
+    /**
+     * True once in each phase, when `at` gets to `when`. If this device wasn't here then, such as
+     * someone who has just come back, the moment has passed.
+     */
+    once(key: string, at: number, when = 0): boolean {
+      if (at < when || had.has(key)) return false;
+      had.add(key);
+      return at < when + 700;
+    },
+    newPhase() { had.clear(); },
     onResize(fn: () => void) { resized.push(fn); },
 
     /** Rings the part you're dressing, which is at `at`. */
@@ -271,6 +302,12 @@ export function createStudio({ root, me, players, voice }: ClientContext<Action>
         if (warm < ITEMS.length) pictures.of(ITEMS[warm++]!.id);
         else if (elapsed < 0.5) easeOff(elapsed);
         draw(now, Math.min(0.1, elapsed));
+        music.update(band);
+        if (now > photoAt && Math.random() < photos * elapsed) {
+          photoAt = now + FLASH_GAP_MS;
+          sounds.camera();
+          if (!calm) stage.flash();
+        }
         renderer.render(stage.scene, camera);
       });
     },
@@ -278,6 +315,7 @@ export function createStudio({ root, me, players, voice }: ClientContext<Action>
       cancelAnimationFrame(frame);
       resizer.disconnect();
       stopTalking();
+      music.stop();
       stage.dispose();
       pictures.dispose();
       paints.dispose();

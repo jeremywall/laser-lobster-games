@@ -9,6 +9,7 @@ import { moveFocus, turnPart } from './focus.ts';
 import type { Focus } from './focus.ts';
 import { partIcon } from './icons.ts';
 import { closet } from './items.ts';
+import type { Band } from './music.ts';
 import { FEET, isFoot, kindOf, PART_NAMES, PARTS } from './parts.ts';
 import type { PartId, PerPart } from './parts.ts';
 import { createPicker } from './picker.ts';
@@ -16,6 +17,7 @@ import type { Action, ContestState } from './shared.ts';
 import { BACK_Z, FRONT_Z } from './stage.ts';
 import { clamp, ease, el, list, setText } from './studio.ts';
 import type { Shot, Studio } from './studio.ts';
+import { starTitleWords } from './titles.ts';
 import { CAT_WALK_MS, OVER_MS, RESULTS_MS } from './tuning.ts';
 
 /** A Style Contest's screens: dressing your own cat, the runway, voting and the results. */
@@ -24,12 +26,14 @@ import { CAT_WALK_MS, OVER_MS, RESULTS_MS } from './tuning.ts';
 const STRUT_MS = 3000;
 /** The spotlights go down this long before and after the next cat comes on. */
 const BLACKOUT_MS = 280;
+/** At the end, confetti falls again this often. */
+const CONFETTI_EACH_MS = 5000;
 
 /** What you can change: your cat's fur, then the eight parts. */
 const TABS = ['fur', ...PARTS] as const;
 
 export function createContestScreen(studio: Studio, { me, players, send }: ClientContext<Action>) {
-  const { wrap, paints, pictures, stage, calm, nameOf, colorOf, info, totalChip, clock, clue, team, chips, card, cardFoot } = studio;
+  const { wrap, paints, pictures, stage, sounds, calm, nameOf, colorOf, info, totalChip, clock, clue, team, chips, card, cardFoot } = studio;
   wrap.dataset.mode = 'style';
   clue.hidden = true;
   const cat = createCat(paints);
@@ -68,7 +72,6 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
   let voted: number | null = null;
   let focus: Focus = { row: 'items', item: 0, part: 0 };
   let saidDone = false;
-  let partied = false;
 
   const amDone = () => saidDone || !!latest?.players.find((p) => p.id === me)?.done;
   const dressing = () => latest?.phase === 'dress' && !!latest.mine && !amDone() && performance.now() < endsAt;
@@ -96,11 +99,13 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
   function wear(part: PartId, item: string) {
     if (items[part] === item) return;
     items = { ...items, [part]: item };
+    sounds.pick();
     send({ pick: { round: latest!.round, part, item } });
   }
   function dye(to: Coat) {
     if (coat.color === to.color && coat.pattern === to.pattern) return;
     coat = to;
+    sounds.pick();
     send({ coat: { round: latest!.round, ...to } });
   }
 
@@ -113,6 +118,7 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
       focus = { row: 'items', item: i, part: 0 };
       if (i !== latest.yours && i !== voted) {
         voted = i;
+        sounds.vote();
         send({ vote: { round: latest.round, cat: i } });
       }
       showPanel();
@@ -129,7 +135,9 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
     showPanel();
   }
   function goToTab(i: number) {
-    if (dressing()) open(i);
+    if (!dressing()) return;
+    sounds.turn();
+    open(i);
   }
 
   /** The next part with nothing on it, if there's another besides this one. */
@@ -144,12 +152,15 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
     if (!dressing() || !latest) return;
     if (allOn()) {
       saidDone = true;
+      sounds.done();
       send({ done: latest.round });
       show(latest);
       return;
     }
     const to = nextEmpty();
-    if (to !== undefined) open(to);
+    if (to === undefined) return;
+    sounds.turn();
+    open(to);
   }
 
   const keysUsed = () => wrap.classList.add('is-keys');
@@ -182,7 +193,7 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
     },
     turn(by) {
       keysUsed();
-      if (dressing()) open(turnPart(focus, by, TABS.length).part);
+      if (dressing()) goToTab(turnPart(focus, by, TABS.length).part);
     },
   });
 
@@ -314,9 +325,17 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
       standings.replaceChildren(...[...state.players].sort((a, b) => b.points - a.points).map(({ id, points }) => {
         const row = el(`kc-standing${winners.includes(id) ? ' is-best' : ''}`, standings);
         el('', row, 'span').textContent = winners.includes(id) ? '👑' : '😺';
-        const name = el('kc-name', row, 'span');
+        const about = el('kc-standing-who', row, 'span');
+        const name = el('kc-name', about, 'span');
         name.textContent = nameOf(id);
         name.style.color = colorOf(id);
+        const title = state.titles?.find((t) => t.by === id)?.title;
+        if (title) {
+          const { emoji, name: words, why } = starTitleWords(title);
+          const line = el('kc-standing-title', about, 'span');
+          line.textContent = `${emoji} ${words}`;
+          line.title = why;
+        }
         el('kc-standing-points', row, 'span').textContent = String(points);
         return row;
       }));
@@ -345,6 +364,9 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
     let dark = 0;
     let dim = 0;
     let who: string | null = null;
+    let band: Band = 'dress';
+    let photos = 0;
+    if (phase === 'theme' && studio.once('card', at, 150)) sounds.card();
     cat.group.position.set(0, 0, FRONT_Z);
     cat.group.rotation.y = 0;
     if (phase === 'runway' && latest.cats) {
@@ -361,6 +383,12 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
       if (t === 1) cat.group.rotation.y = ease(clamp((mine - STRUT_MS - 150) / 1100, 0, 1)) * Math.PI * 2;
       cheer = 0.3 + t * 0.4;
       dim = 1;
+      band = 'strut';
+      photos = t < 1 ? 1 : 2.6;
+      if (studio.once(`lights ${i}`, mine)) sounds.lights();
+      // Each cat on the runway has its own voice, by its place in the show.
+      if (studio.once(`meow ${i}`, mine, 600)) sounds.meow(i);
+      if (studio.once(`ooh ${i}`, mine, STRUT_MS)) sounds.ooh();
       dark = 1 - clamp(Math.min(mine, CAT_WALK_MS - mine) / BLACKOUT_MS, 0, 1);
     } else if (phase === 'vote') {
       mood = 'pose';
@@ -377,19 +405,22 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
       const party = phase === 'over' || (star?.votes ?? 0) > 0;
       mood = party ? 'cheer' : 'pose';
       cheer = party ? 1 : 0.2;
-      if (!partied) {
-        partied = true;
-        if (party && !calm) stage.celebrate();
+      if (party) {
+        [band, photos] = ['party', 1.4];
+        if (studio.once('cheer', at)) sounds.cheer();
+        const again = phase === 'over' ? Math.floor(at / CONFETTI_EACH_MS) : 0;
+        if (!calm && studio.once(`confetti ${again}`, at - again * CONFETTI_EACH_MS)) stage.celebrate();
       }
     }
     curtain.style.opacity = String(dark);
+    studio.mood(band, photos);
     cat.pose(time, mood);
     stage.dim(dim);
     stage.spotlight([cat]);
     stage.update(time, dt, cheer);
 
     // The camera: fit the cat into the space that's free.
-    const shot: Shot = { needW: 2.9, needH: 3.2, y: 1.4, x: 0 };
+    const shot: Shot = { needW: 2.9, needH: 3.4, y: 1.5, x: 0 };
     const tab = phase === 'dress' && !panel.hidden ? TABS[focus.part]! : 'fur';
     if (tab !== 'fur') {
       // Lean in toward the part you're dressing.
@@ -397,7 +428,7 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
       shot.x = spot.x * 0.25;
       shot.y += (spot.y - shot.y) * 0.2;
       shot.needW = 2.75;
-      shot.needH = 3.15;
+      shot.needH = 3.35;
     }
     studio.circle(tab === 'fur' ? null : tab, spot, time);
     const free = studio.aim(shot, {
@@ -424,8 +455,8 @@ export function createContestScreen(studio: Studio, { me, players, send }: Clien
         // If we joined partway through, start partway through.
         const lasts = state.phase === 'runway' ? CAT_WALK_MS * (state.cats?.length ?? 0)
           : state.phase === 'results' ? RESULTS_MS : state.phase === 'over' ? OVER_MS : state.left;
+        studio.newPhase();
         phaseAt = now - Math.max(0, lasts - state.left);
-        partied = false;
         if (state.phase === 'dress') {
           saidDone = false;
           items = { ...state.mine?.items };

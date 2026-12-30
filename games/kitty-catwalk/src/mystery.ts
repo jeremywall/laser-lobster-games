@@ -7,6 +7,7 @@ import { moveFocus, turnPart } from './focus.ts';
 import type { Focus } from './focus.ts';
 import { partIcon } from './icons.ts';
 import { getItem } from './items.ts';
+import type { Band } from './music.ts';
 import { PART_NAMES, PARTS } from './parts.ts';
 import type { PartId } from './parts.ts';
 import { createPicker } from './picker.ts';
@@ -15,6 +16,7 @@ import type { Action, MyPart, MysteryState } from './shared.ts';
 import { BACK_Z, FRONT_Z } from './stage.ts';
 import { clamp, ease, el, list, setText } from './studio.ts';
 import type { Shot, Studio } from './studio.ts';
+import { TEAM_TITLES } from './titles.ts';
 import { EXACT_POINTS, REVEAL_MS, WALK_MS } from './tuning.ts';
 
 /** Mystery Makeover's screens: picking your parts, the walk, the counting and the stars. */
@@ -32,9 +34,13 @@ const COUNTED_MS = COUNT_FROM_MS + COUNT_EACH_MS * PARTS.length;
 const APART = 1.35;
 /** This many points in a round gets confetti: half of what there is. */
 const GOOD_ROUND = (PARTS.length * EXACT_POINTS) / 2;
+/** At the end the stars light up one by one from here, and confetti falls again this often. */
+const STARS_FROM_MS = 300;
+const STAR_EACH_MS = 350;
+const CONFETTI_EACH_MS = 5000;
 
 export function createMysteryScreen(studio: Studio, { me, players, send }: ClientContext<Action>) {
-  const { wrap, paints, pictures, stage, calm, badge, nameOf, colorOf, info, totalChip, clock, clue, team, chips, card, cardFoot } = studio;
+  const { wrap, paints, pictures, stage, sounds, calm, badge, nameOf, colorOf, info, totalChip, clock, clue, team, chips, card, cardFoot } = studio;
   const cat = createCat(paints);
   const twin = createCat(paints);
   twin.group.visible = false;
@@ -82,6 +88,7 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
   const starRow = el('kc-stars', over);
   const overTotal = el('kc-over-total', over);
   const overRounds = el('kc-over-rounds', over);
+  const titles = el('kc-titles', over);
   const overNote = el('kc-over-note', over);
 
   // --- What we know ---
@@ -118,6 +125,7 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
     if (tried.get(current.part) === item) return showPanel();
     const moveOn = nextPart !== 0 || !tried.has(current.part);
     tried.set(current.part, item);
+    sounds.pick();
     send({ pick: { round: latest.round, part: current.part, item } });
     stay();
     if (moveOn) nextPart = window.setTimeout(goToNextPart, NEXT_PART_MS);
@@ -138,6 +146,7 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
   function goToPart(i: number) {
     stay();
     if (!dressing()) return;
+    sounds.turn();
     focus = { row: 'items', item: 0, part: i };
     showPanel();
   }
@@ -145,6 +154,7 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
   function finish() {
     if (!dressing() || !canFinish() || !latest) return;
     saidDone = true;
+    sounds.done();
     stay();
     send({ done: latest.round });
     show(latest);
@@ -174,6 +184,7 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
       keysUsed();
       if (!dressing()) return;
       stay();
+      sounds.turn();
       focus = turnPart(focus, by, mine().length);
       showPanel();
     },
@@ -274,6 +285,25 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
         chip.textContent = `Round ${i + 1}: ${score}`;
         return chip;
       }));
+      const won = state.titles ?? [];
+      titles.hidden = won.length === 0;
+      titles.style.setProperty('--from', `${(STARS_FROM_MS + stars * STAR_EACH_MS) / 1000}s`);
+      const key = JSON.stringify(won);
+      if (titles.dataset.for !== key) {
+        titles.dataset.for = key;
+        titles.replaceChildren(...won.map(({ title, by }, i) => {
+          const { emoji, name, why } = TEAM_TITLES[title];
+          const node = el(`kc-title${by.includes(me) ? ' is-mine' : ''}`, titles);
+          node.style.setProperty('--i', String(i));
+          el('kc-title-emoji', node).textContent = emoji;
+          el('kc-title-name', node).textContent = name;
+          el('kc-title-why', node).textContent = why;
+          const who = el('kc-title-by', node);
+          who.textContent = by.length === state.team.length ? 'Everyone!' : list([...by].sort((a, b) => Number(b === me) - Number(a === me)).map(nameOf));
+          who.style.color = by.length === 1 ? colorOf(by[0]!) : '';
+          return node;
+        }));
+      }
       setText(overNote, stars === 5 ? 'Purrfect! You know this cat inside out.' : 'Can you beat it next time?');
     }
   }
@@ -286,6 +316,7 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
       cells.get(part)!.cell.classList.toggle('is-counted', i < upTo);
       if (i < upTo) points += state.points![part];
     });
+    if (upTo === counted + 1 && upTo > 0) sounds.points(state.points![PARTS[upTo - 1]!]);
     counted = upTo;
     sum.hidden = upTo === 0;
     setText(sum, upTo < PARTS.length ? `+${points}` : `+${points} of ${PARTS.length * EXACT_POINTS}!`);
@@ -313,6 +344,9 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
     // Where the cats are and what they're doing.
     let mood: Mood = 'idle';
     let cheer = 0;
+    let band: Band = 'dress';
+    let photos = 0;
+    if (phase === 'theme' && studio.once('card', at, 150)) sounds.card();
     cat.group.position.set(0, 0, FRONT_Z);
     cat.group.rotation.y = 0;
     twin.group.visible = phase === 'reveal';
@@ -324,6 +358,10 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
       // A twirl at the end, to show off the tail.
       if (t === 1) cat.group.rotation.y = ease(clamp((at - STRUT_MS - 200) / 1100, 0, 1)) * Math.PI * 2;
       cheer = 0.35 + t * 0.3;
+      band = 'strut';
+      photos = t < 1 ? 1.2 : 2.6;
+      if (studio.once('meow', at, 700)) sounds.meow(0);
+      if (studio.once('ooh', at, STRUT_MS)) sounds.ooh();
     } else if (phase === 'reveal') {
       const t = ease(clamp(at / JOIN_MS, 0, 1));
       cat.group.position.x = -APART * t;
@@ -333,6 +371,9 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
       twin.pose(time + 1.3, t < 1 ? 'walk' : 'pose');
       cheer = finished ? clamp(total / 24, 0.2, 1) : 0.15;
       if (Math.floor((at - COUNT_FROM_MS) / COUNT_EACH_MS) + 1 !== counted || at < COUNT_FROM_MS) showCount(latest, at);
+      if (finished && total >= GOOD_ROUND) [band, photos] = ['party', 1.6];
+      if (studio.once('twin', at, JOIN_MS / 2)) sounds.meow(4);
+      if (studio.once('counted', at, COUNTED_MS)) (total >= GOOD_ROUND ? sounds.cheer : sounds.never)();
       if (finished && !partied) {
         partied = true;
         if (total >= GOOD_ROUND && !calm) stage.celebrate();
@@ -340,12 +381,13 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
     } else if (phase === 'over') {
       mood = 'cheer';
       cheer = 1;
-      if (!partied) {
-        partied = true;
-        if (!calm) stage.celebrate();
-      }
+      [band, photos] = ['party', 1.2];
+      if (studio.once('cheer', at)) sounds.cheer();
+      for (let i = 0; i < (latest.stars ?? 1); i++) if (studio.once(`star ${i}`, at, STARS_FROM_MS + i * STAR_EACH_MS)) sounds.star(i);
+      if (!calm && studio.once(`confetti ${Math.floor(at / CONFETTI_EACH_MS)}`, at % CONFETTI_EACH_MS)) stage.celebrate();
     }
     if (phase !== 'reveal') sum.hidden = true;
+    studio.mood(band, photos);
     cat.pose(time, mood);
     for (const [part, sprite] of mysteries) {
       if (!sprite.visible) continue;
@@ -358,7 +400,7 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
     stage.update(time, dt, cheer);
 
     // The camera: fit the cats into the space that's free.
-    const shot: Shot = { needW: 2.9, needH: 3.2, y: 1.4, x: 0 };
+    const shot: Shot = { needW: 2.9, needH: 3.4, y: 1.5, x: 0 };
     const current = phase === 'dress' && !panel.hidden ? mine()[focus.part] : undefined;
     if (current) {
       // Lean in toward the part you're dressing.
@@ -366,9 +408,9 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
       shot.x = spot.x * 0.25;
       shot.y += (spot.y - shot.y) * 0.2;
       shot.needW = 2.75;
-      shot.needH = 3.15;
+      shot.needH = 3.35;
     } else if (phase === 'reveal') {
-      Object.assign(shot, { needW: 5.4, needH: 3.7, y: 1.3, x: 0.1 });
+      Object.assign(shot, { needW: 5.4, needH: 3.8, y: 1.38, x: 0.1 });
     }
     studio.circle(current ? current.part : null, spot, time);
     const free = studio.aim(shot, {
@@ -393,6 +435,7 @@ export function createMysteryScreen(studio: Studio, { me, players, send }: Clien
       if (!before || before.round !== state.round || before.phase !== state.phase) {
         // If we joined partway through, start partway through.
         const lasts = state.phase === 'walk' ? WALK_MS : state.phase === 'reveal' ? REVEAL_MS : state.left;
+        studio.newPhase();
         phaseAt = now - Math.max(0, lasts - state.left);
         partied = false;
         counted = -1;
