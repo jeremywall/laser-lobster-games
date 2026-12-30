@@ -157,6 +157,7 @@
 .kc.is-low .kc-part { height: 42px; padding: 2px; }
 .kc.is-low[data-phase='dress'] .kc-part-title { display: none; }
 .kc.is-low .kc-item { height: clamp(56px, 12.5vh, 80px); }
+.kc.is-low .kc-standing { font-size: 0.95rem; padding-block: 1px; }
 .kc.is-low .kc-done { min-height: 42px; }
 
 /* Phones held sideways. */

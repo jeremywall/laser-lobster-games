@@ -17,6 +17,14 @@ test('arrows go round the six items and stop at the edges', () => {
   assert.deepEqual(moveFocus(at('items', 4), 'down', { ...screen, columns: 2 }), at('items', 4));
 });
 
+test('down from above a gap in the last row goes to the last item, and then to the button', () => {
+  const shoes = { ...screen, items: 11, columns: 4, canFinish: true };
+  assert.equal(moveFocus(at('items', 6), 'down', shoes).item, 10);
+  assert.deepEqual(moveFocus(at('items', 7), 'down', shoes), at('items', 10));
+  assert.equal(moveFocus(at('items', 10), 'right', shoes).item, 10);
+  assert.equal(moveFocus(at('items', 10), 'down', shoes).row, 'done');
+});
+
 test('up goes to your parts, where left and right change which one, and down goes to Done! once it’s ready', () => {
   assert.equal(moveFocus(at('items', 1), 'up', screen).row, 'parts');
   assert.equal(moveFocus(at('items', 1), 'up', { ...screen, parts: 1 }).row, 'items');
