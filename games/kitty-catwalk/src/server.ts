@@ -4,6 +4,7 @@ import { Contest } from './contest.ts';
 import { manifest } from './manifest.ts';
 import { Match } from './match.ts';
 import { isPart } from './parts.ts';
+import { MOST_STARS } from './shared.ts';
 
 type Loose<K extends string> = Partial<Record<K, unknown>> | null | undefined;
 
@@ -12,8 +13,8 @@ export const game: ServerGame = {
   create(ctx) {
     const clock = () => performance.now();
     const ids = ctx.players.map((p) => p.id);
-    const contest = ctx.options.mode === 'style' ? new Contest(ids, clock()) : null;
-    const match = contest ?? new Match(ids, clock());
+    const match = ctx.options.mode === 'style' ? new Contest(ids, clock()) : new Match(ids, clock());
+    const contest = match instanceof Contest ? match : null;
     let cancel = () => {};
     // Nothing moves on the server between phases, so it sleeps until the next deadline instead of
     // running a loop. Deadlines are times, not counts, so a late timer can't add up.
@@ -27,7 +28,9 @@ export const game: ServerGame = {
       });
     }
     /** In Mystery Makeover everyone who's still here finished together. The stars say how well. */
-    const end = () => ctx.finish({ winnerIds: contest ? [...contest.winners] : ctx.players.map((p) => p.id) });
+    const end = () => ctx.finish(match instanceof Contest
+      ? { winnerIds: [...match.winners], team: false }
+      : { winnerIds: ctx.players.map((p) => p.id), team: true, stars: { got: match.stars, outOf: MOST_STARS } });
     wait();
     return {
       view: (playerId) => match.view(playerId, clock()),

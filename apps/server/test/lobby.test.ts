@@ -238,6 +238,17 @@ test('finishing records the winner and stops the game timers', () => {
   assert.deepEqual(a.lobby.players.map((p) => p.wins), [0, 1]);
 });
 
+test('a game can also say it was a team round, and its stars', () => {
+  const a = host();
+  const b = join(a.lobby.code);
+  a.do({ type: 'start', gameId: 'test' });
+  ctx.finish({ winnerIds: [a.me.you, b.me.you], team: true, stars: { got: 3, outOf: 5 } });
+  assert.deepEqual(a.lobby.lastResult, { gameId: 'test', winnerNames: ['Claws', 'Pinchy'], team: true, stars: { got: 3, outOf: 5 } });
+  a.do({ type: 'start', gameId: 'test' });
+  ctx.finish({ winnerIds: [a.me.you, b.me.you], team: false });
+  assert.deepEqual(a.lobby.lastResult, { gameId: 'test', winnerNames: ['Claws', 'Pinchy'], team: false });
+});
+
 test('a broken game ends its round and leaves the lobby working', (t) => {
   t.mock.method(console, 'error', () => {});
   const a = host();

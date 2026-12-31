@@ -56,6 +56,7 @@ export class Match {
   /** The answer. For scoring and tests: players only get it through `view`, at the reveal. */
   get secret(): PerPart<string> { return this.dealt.secret; }
   get total(): number { return this.scores.reduce((a, b) => a + b, 0); }
+  get stars(): number { return starsFor(this.total); }
 
   private deal() {
     this.parts = assignParts(this.players, this.past, this.random);
@@ -191,7 +192,7 @@ export class Match {
       secret: shown ? this.dealt.secret : null,
       points: shown ? this.points : null,
       scores: [...this.scores],
-      stars: phase === 'over' ? starsFor(this.total) : null,
+      stars: phase === 'over' ? this.stars : null,
       titles: phase === 'over' ? teamTitles(this.players, this.records) : null,
     };
   }

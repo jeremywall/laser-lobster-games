@@ -44,7 +44,7 @@ export interface GameManifest {
   maxPlayers: number;
   /** Set this if the game can play for bots. Without it, rounds leave them out. */
   bots?: boolean;
-  /** Set this if everyone wins or loses together, so the lobby says the crew won instead of that they tied. */
+  /** Set this if everyone wins or loses together, so the lobby says the crew won instead of that they tied. A round can differ: see `GameResult.team`. */
   coop?: boolean;
   /** Set this if the game makes noise, so players get a mute button. */
   sound?: boolean;
@@ -220,6 +220,16 @@ export function shownTestOptions(options: readonly TestOption[], picks: Readonly
 export interface GameResult {
   /** Everyone who won. More than one is a tie; empty means nobody won. */
   winnerIds: string[];
+  /**
+   * Whether this round was played as a team, for a game with modes of both kinds. Left out, it's
+   * the manifest's `coop`.
+   */
+  team?: boolean;
+  /**
+   * How well the round went, for a game with a star rating. The lobby then says how many stars
+   * `winnerIds` got, instead of that they won.
+   */
+  stars?: { got: number; outOf: number };
 }
 
 export interface GameContext {

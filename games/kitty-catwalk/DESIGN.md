@@ -32,7 +32,8 @@ A game of either mode is **5 rounds**, each with a theme, out of 10. No theme co
 | `reveal` | 14 s | The secret outfit walks up beside it, and the eight parts are counted one by one, each with who dressed it, both items and its points. |
 | `over` | 18 s | The team's total, its stars, each round's points and the silly titles. Then everyone goes back to the lobby. |
 
-Nobody loses: everyone still here at the end wins together (`coop`), and the stars say how well it went.
+Nobody loses: everyone still here at the end finishes together, and the stars say how well it went. Back in the lobby, the message gives
+the stars and doesn't say anyone won: "Sam and Alex got 3 out of 5 stars in Kitty Catwalk!" Everyone's 👑 count still goes up by one.
 
 ### The eight parts
 
@@ -159,6 +160,7 @@ cat is always cream with patches.
 - **You can change your vote** until the votes are in. Once everyone has voted there's 1.5 s left, to see it land or fix a slip. Not voting costs nothing.
 - **Choosing a cat puts it on the stage,** to see it properly. With keys or a controller you can look at each one before voting.
 - **Each vote is 1 point.** The most points after 5 rounds wins, and ties share the win.
+- **Back in the lobby** the message says who won, "Sam won Kitty Catwalk!", or that they tied: "Sam and Alex tied at Kitty Catwalk!"
 - **Names stay secret until the votes are in.** The dressing and voting screens only show who's done.
 
 ### Silly titles
@@ -283,7 +285,7 @@ All made from simple waves in the browser, so there are no sound files. There's 
 | `contest.ts` | The same for a Style Contest, with the votes |
 | `titles.ts` | The silly titles, and who gets each one |
 | `coats.ts` | Fur colors and patterns |
-| `server.ts` | Starts the mode that was picked, checks what browsers send, and wakes up at each deadline |
+| `server.ts` | Starts the mode that was picked, checks what browsers send, wakes up at each deadline, and tells the lobby how it went |
 | `shared.ts`, `tuning.ts` | The messages, the star rating and the numbers |
 | `client.ts` | Opens the screens for the mode being played |
 | `studio.ts` | What both modes' screens share: the stage, the camera, the names, the round's card, and when the music and the cameras play |
@@ -301,6 +303,8 @@ All made from simple waves in the browser, so there are no sound files. There's 
   the secret outfit and the points when the reveal does. A test lists every key that's sent, so nothing new slips out unnoticed.
 - **So is whose cat is whose.** In a Style Contest `view()` sends the cats in a random order with no names, and only tells you which is yours. `results`, with the names,
   is sent once the votes are in. Another test checks that, and lists every key.
+- **The lobby's message goes by the mode,** not just the manifest's `coop`. The game finishes with `team: true` and the `stars` in Mystery Makeover,
+  and `team: false` in a Style Contest (`GameResult` in `packages/game-sdk`).
 - **There's no game loop.** Nothing on the server moves between deadlines, so it sleeps with `ctx.after` until the next one, instead of ticking with
   `Pace`. The browser gets how long is left and runs its own clock and animations. Joining partway through a phase starts partway through its animation.
 - **The pictures are photos** of the real models, taken in the browser on an invisible cat, one a frame while the first theme shows. So there are no image
@@ -317,4 +321,3 @@ All made from simple waves in the browser, so there are no sound files. There's 
 - With only 2 left in a Style Contest, they can only vote for each other.
 - The clue has to be read. The rest works by pictures.
 - With 2 or 3 players someone sometimes keeps a part from the round before.
-- The lobby says the team "won together" however many stars it got. It says that for a tie in a Style Contest too.
