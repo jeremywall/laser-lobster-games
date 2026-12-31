@@ -1,17 +1,22 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from './arena.ts';
+import { flexOn, frondShare, growTree, headingOn, longOf, outlineAt, PALM_HEART, pineShare, spotOn, thickOn } from './fractal.ts';
+import type { Limb, TreeKind } from './fractal.ts';
 import { surface } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
 /**
- * The high-poly trees, bushes and hedges: trunks with roots, ridges of bark and branches, and tops
- * covered in leaves, needles or fronds. Each has a full and a lighter version (`fine` or not), and
+ * The high-poly trees, bushes and hedges. Each has a full and a lighter version (`fine` or not), and
  * keeps to the outline of the simple one in world.ts, since that's what shots, landings and
  * disguises go by.
  *
- * Leaves aren't balls of texture: each one is a little folded leaf of its own, over a dark ball
- * that stops you seeing through. Their corners are painted from dark (deep inside, underneath) to
+ * Where a tree's limbs go is worked out in fractal.ts. This makes shapes of them: a trunk with roots
+ * and ridges of bark, limbs with fewer and fewer sides as they get thinner, and leaves, needles or
+ * leaflets on the last ones. The lighter version is the same tree without its smallest limbs.
+ *
+ * Leaves aren't balls of texture: each one is a little folded leaf of its own. A bush's lie over a dark
+ * ball that stops you seeing through, and a tree's don't. Their corners are painted from dark (deep inside, underneath) to
  * bright (the tips, on top), and lit like the ball they grow on, so a crown looks soft.
  */
 
@@ -103,7 +108,6 @@ function leafy(tufts: readonly Tuft[], count: number, long: number, inside: numb
   return leaves.build();
 }
 
-export const roundTop = (fine: boolean) => (fine ? leafy(ROUND_TOP, 2700, 0.48, 2, 21) : leafy(ROUND_TOP, 700, 0.84, 1, 22));
 export const bushTop = (fine: boolean) => (fine ? leafy(BUSH_HEAP, 1500, 0.19, 2, 23) : leafy(BUSH_HEAP, 420, 0.3, 1, 24));
 
 /** A clipped hedge, `size` across, standing on the ground: leaves on a box, so it's as solid as it looks. */
@@ -127,91 +131,99 @@ export function hedgeTop([w, h, d]: Vec, fine: boolean): THREE.BufferGeometry {
   return leaves.build();
 }
 
-/** A pine's top: four tiers of drooping boughs, each one toothed like needles. */
-export function pineTop(fine: boolean): THREE.BufferGeometry {
-  const random = seeded(26);
-  const leaves = new Leaves();
-  const teeth = fine ? 3 : 2;
-  const rows = fine ? [0, 0.3, 0.58, 0.82] : [0, 0.42, 0.78];
-  PINE_TIERS.forEach(([r, h, y], tier) => {
-    const foot = y - h / 2;
-    leaves.solid(new THREE.ConeGeometry(r * 0.86, h * 0.94, fine ? 18 : 9, 1).translate(0, y + h * 0.02, 0), 0.36);
-    for (const row of rows) {
-      const reach = r * (1 - row);
-      const count = Math.max(5, Math.round((reach * Math.PI * 2) / (fine ? 0.4 : 0.74)));
-      for (let i = 0; i < count; i++) {
-        const a = ((i + (row * 7 + tier * 0.37) % 1 + (random() - 0.5) * 0.5) / count) * Math.PI * 2;
-        const out = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
-        const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
-        const long = reach * (1 + random() * 0.07);
-        const back = Math.max(0.05, long - (fine ? 0.85 : 1.1) * (0.8 + r * 0.16));
-        const top = foot + h * row;
-        // Down along the tier's slope, then a flick up at the tip.
-        const spine = (t: number) => {
-          const far = back + (long - back) * t;
-          return out.clone().multiplyScalar(far).setY(top + ((long - far) / r) * h + 0.05 - 0.13 * Math.sin(t * Math.PI) + 0.02 * tier);
-        };
-        const n = out.clone().multiplyScalar(0.75).setY(0.8).normalize();
-        const wide = (fine ? 0.27 : 0.45) * (0.75 + r * 0.12);
-        const shade = 0.66 + random() * 0.26 + tier * 0.04;
-        for (let k = 0; k < teeth; k++) {
-          const [from, to] = [spine(k / teeth), spine((k + 1) / teeth)];
-          const w = wide * (1 - (k / teeth) ** 2 * 0.75);
-          const tooth = from.clone().lerp(to, 0.85);
-          const lit = (t: number) => shade * (0.6 + 0.6 * t);
-          for (const s of [-1, 1]) {
-            const point = tooth.clone().addScaledVector(side, s * w).setY(tooth.y - w * 0.3);
-            const notch = from.clone().addScaledVector(side, s * w * (k === 0 ? 0.35 : 0.6)).setY(from.y - w * 0.15);
-            leaves.tri(from, to, point, n, [lit(k / teeth), lit((k + 1) / teeth), lit((k + 1) / teeth) * 1.05]);
-            leaves.tri(from, point, notch, n, [lit(k / teeth), lit((k + 1) / teeth) * 1.05, lit(k / teeth)]);
-          }
+// --- Trees, from the limbs in fractal.ts ---
+
+/** How a tree's wood is colored: its bark, which the copies' own colors leave alone. */
+const BARK = new THREE.Color(0x8a6a4e);
+
+/** Collects a tree's triangles. Each corner says where it is, how it's lit and painted, and how much it moves in the wind. */
+class Growth {
+  private position: number[] = [];
+  private normal: number[] = [];
+  private color: number[] = [];
+  private uv: number[] = [];
+  private flex: number[] = [];
+  private index: number[] = [];
+
+  corner(p: THREE.Vector3, n: THREE.Vector3, shade: number, flex: number, u = 0, v = 0): number {
+    this.position.push(p.x, p.y, p.z);
+    this.normal.push(n.x, n.y, n.z);
+    this.color.push(shade, shade, shade);
+    this.uv.push(u, v);
+    this.flex.push(flex);
+    return this.flex.length - 1;
+  }
+  tri(a: number, b: number, c: number) {
+    this.index.push(a, b, c);
+  }
+
+  /** A leaf from its stalk to its tip, folded along the middle: `side` is half its width, `lift` how far its edges are raised. */
+  leaf(from: THREE.Vector3, tip: THREE.Vector3, side: THREE.Vector3, lift: THREE.Vector3, n: THREE.Vector3, shade: number, flex: number, widest = 0.42) {
+    const middle = from.clone().lerp(tip, widest).add(lift);
+    const a = this.corner(from, n, shade * 0.62, flex);
+    const b = this.corner(middle.clone().add(side), n, shade, flex + 0.08);
+    const c = this.corner(tip, n, shade * 1.12, flex + 0.16);
+    const d = this.corner(middle.sub(side), n, shade * 0.88, flex + 0.08);
+    this.tri(a, b, c);
+    this.tri(a, c, d);
+  }
+
+  /** A limb with this many sides and bends, coming to a point if nothing carries on from it. */
+  limb(limb: Limb, sides: number, bends: number, pointed: boolean, shade = 1) {
+    const long = longOf(limb);
+    const rings: number[][] = [];
+    for (let j = 0; j <= bends; j++) {
+      const t = j / bends;
+      const at = spotOn(limb, t);
+      const ahead = headingOn(limb, t);
+      const across = new THREE.Vector3(0.31, 0.17, 0.93).cross(ahead).normalize();
+      const up = ahead.clone().cross(across);
+      const flex = flexOn(limb, t);
+      if (pointed && j === bends) {
+        rings.push([this.corner(at, ahead, shade, flex, 0.5, (t * long) / 1.4)]);
+        continue;
+      }
+      const ring: number[] = [];
+      for (let i = 0; i <= sides; i++) {
+        const a = (i / sides) * Math.PI * 2;
+        const out = across.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
+        ring.push(this.corner(at.clone().addScaledVector(out, thickOn(limb, t)), out, shade, flex, i / sides, (t * long) / 1.4));
+      }
+      rings.push(ring);
+    }
+    for (let j = 0; j < bends; j++) {
+      const [low, high] = [rings[j]!, rings[j + 1]!];
+      for (let i = 0; i < sides; i++) {
+        if (high.length === 1) this.tri(low[i]!, low[i + 1]!, high[0]!);
+        else {
+          this.tri(low[i]!, low[i + 1]!, high[i + 1]!);
+          this.tri(low[i]!, high[i + 1]!, high[i]!);
         }
       }
     }
-  });
-  return leaves.build();
-}
+  }
 
-/** A palm's top: arching fronds, each a stalk with a row of long leaflets down both sides. */
-export function palmTop(fine: boolean): THREE.BufferGeometry {
-  const random = seeded(27);
-  const leaves = new Leaves();
-  const frond = (turn: number, size: number, rise: number, shade: number) => {
-    const pose = new THREE.Matrix4().makeRotationY(turn).multiply(new THREE.Matrix4().makeRotationX(-rise)).setPosition(0.5, 6.1, 0);
-    /** Along the stalk, drooping toward the tip as the simple one's does. */
-    const stalk = (far: number) => new THREE.Vector3(0, -far * far * 0.09, far).multiplyScalar(size);
-    const put = (v: THREE.Vector3) => v.applyMatrix4(pose);
-    const n = new THREE.Vector3(0, 1, 0.25).transformDirection(pose);
-    const pairs = fine ? 17 : 8;
-    const steps = fine ? 6 : 3;
-    for (let k = 0; k < steps; k++) {
-      const [a, b] = [(k / steps) * 3.3, ((k + 1) / steps) * 3.3];
-      const [w, v] = [0.05 * (1 - a / 3.6), 0.05 * (1 - b / 3.6)];
-      const spot = (far: number, x: number) => put(stalk(far).add(new THREE.Vector3(x, 0.02, 0)));
-      leaves.tri(spot(a, w), spot(a, -w), spot(b, v), n, [0.8, 0.8, 0.95]);
-      leaves.tri(spot(a, -w), spot(b, -v), spot(b, v), n, [0.8, 0.95, 0.95]);
+  /** Another shape in with the rest. */
+  add(g: THREE.BufferGeometry, shade: (y: number) => number = () => 1, flex: (y: number) => number = () => 0) {
+    const [at, out, uv] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('uv') as THREE.BufferAttribute | undefined];
+    const first = this.flex.length;
+    for (let i = 0; i < at.count; i++) {
+      this.corner(new THREE.Vector3().fromBufferAttribute(at, i), new THREE.Vector3().fromBufferAttribute(out, i), shade(at.getY(i)), flex(at.getY(i)), uv?.getX(i), uv?.getY(i));
     }
-    for (let k = 0; k < pairs; k++) {
-      const far = 0.25 + (k / (pairs - 1)) * 3.1;
-      const t = far / 3.35;
-      const long = 0.82 * Math.sin(Math.PI * (0.16 + t * 0.74)) + 0.08;
-      for (const s of [-1, 1]) {
-        const from = stalk(far).add(new THREE.Vector3(s * 0.03, 0, 0));
-        const ahead = new THREE.Vector3(s * (0.86 - t * 0.42), -0.3 - random() * 0.14, 0.42 + t * 0.5).multiplyScalar(long * size);
-        const wide = new THREE.Vector3(-s * 0.45, 0, 1).normalize().multiplyScalar((fine ? 0.085 : 0.17) * size);
-        const lit = shade * (0.82 + random() * 0.26);
-        leaves.leaf(put(from.clone()), put(from.clone().add(ahead)), wide.transformDirection(pose).multiplyScalar((fine ? 0.085 : 0.17) * size), new THREE.Vector3(0, 0.03, 0), n.clone().add(new THREE.Vector3(s * 0.2, 0, 0).transformDirection(pose).multiplyScalar(0.2)).normalize(), lit);
-      }
-    }
-  };
-  for (let i = 0; i < 9; i++) frond((i / 9) * Math.PI * 2, 1, 0.25, 1);
-  // Young ones still standing up in the middle, and a bud that closes the top.
-  for (let i = 0; i < (fine ? 6 : 3); i++) frond(0.35 + (i / (fine ? 6 : 3)) * Math.PI * 2, 0.55, 0.62, 1.15);
-  leaves.solid(new THREE.SphereGeometry(0.27, fine ? 12 : 7, fine ? 8 : 5).scale(1, 0.8, 1).translate(0.5, 6.02, 0), 0.6);
-  return leaves.build();
-}
+    for (const i of g.index!.array) this.index.push(first + i);
+  }
 
-// --- Trunks, in the same textured bark as the simple ones ---
+  build(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.color, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('flex', new THREE.Float32BufferAttribute(this.flex, 1));
+    g.setIndex(this.index);
+    return g;
+  }
+}
 
 /** Gives a shape bark: how far round and up each corner is. */
 function barked(g: THREE.BufferGeometry, around: number, up: number): THREE.BufferGeometry {
@@ -230,55 +242,26 @@ function barked(g: THREE.BufferGeometry, around: number, up: number): THREE.Buff
  * A trunk from the ground up: roots spreading out at the foot (low ones, that nobody could hide
  * behind), and ridges of bark. As wide as the simple one everywhere a shot could hit it.
  */
-function trunk(height: number, top: number, bottom: number, fine: boolean, roots: number): THREE.BufferGeometry {
-  const around = fine ? 30 : 12;
-  const rows = fine ? 16 : 7;
+function trunkShape(stem: Limb, fine: boolean, roots: number, turn: number): THREE.BufferGeometry {
+  const height = stem.curve[2].y;
+  const around = fine ? 24 : 10;
+  const rows = fine ? 14 : 6;
   return barked(surface(around, rows, (u, v) => {
     const a = u * Math.PI * 2;
-    const y = height * v ** 1.6;
-    const root = Math.max(0, Math.cos(a * roots + Math.sin(a) * 0.8)) ** 1.5 * 0.62 * Math.exp(-y / 0.2);
-    const ridge = fine ? 0.05 * Math.sin(a * 11 + Math.sin(y * 1.7) * 1.3) + 0.03 * Math.sin(a * 5 - y * 2.2) : 0.04 * Math.sin(a * 4 + y);
-    const r = (bottom + (top - bottom) * (y / height)) * (1 + root + ridge + 0.1 * Math.exp(-y / 0.35));
+    const y = height * v ** 1.8;
+    const root = Math.max(0, Math.cos(a * roots + turn + Math.sin(a) * 0.8)) ** 1.5 * 0.62 * Math.exp(-y / 0.2);
+    const ridge = fine ? 0.05 * Math.sin(a * 8 + Math.sin(y * 1.7) * 1.3) + 0.03 * Math.sin(a * 5 - y * 2.2) : 0.04 * Math.sin(a * 4 + y);
+    const r = thickOn(stem, y / height) * (1 + root + ridge + 0.1 * Math.exp(-y / 0.35));
     return [Math.sin(a) * r, y - (root > 0.05 ? 0.03 : 0), Math.cos(a) * r];
-  }), around, height);
+  }), around, 3.6);
 }
 
-/** A branch, thinner toward its end. */
-function branch(from: Vec, to: Vec, thick: number, fine: boolean): THREE.BufferGeometry {
-  const [a, b] = [new THREE.Vector3(...from), new THREE.Vector3(...to)];
-  const middle = a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, -0.12, 0));
-  const curve = new THREE.QuadraticBezierCurve3(a, middle, b);
-  const around = fine ? 9 : 5;
-  const out = new THREE.Vector3();
-  return barked(surface(around, fine ? 5 : 2, (u, v) => {
-    const at = curve.getPoint(v);
-    const ahead = curve.getTangent(v);
-    const side = new THREE.Vector3(0.3, 0, 1).cross(ahead).normalize();
-    const up = side.clone().cross(ahead);
-    const r = thick * (1 - v * 0.6);
-    out.copy(at).addScaledVector(side, Math.sin(u * Math.PI * 2) * r).addScaledVector(up, -Math.cos(u * Math.PI * 2) * r);
-    return [out.x, out.y, out.z];
-  }), around, 1.2);
-}
-
-export function roundTrunk(fine: boolean): THREE.BufferGeometry {
-  // Branches reach up into the leaves, never lower than a trunk stops a shot.
-  const branches: [Vec, Vec, number][] = [
-    [[0.1, 2.35, 0.05], [1.25, 3.5, 0.5], 0.13], [[-0.1, 2.5, -0.05], [-1.15, 3.55, -0.65], 0.12], [[0, 2.3, -0.1], [0.35, 3.35, -1.2], 0.11], [[0, 2.6, 0.1], [-0.45, 3.6, 1.0], 0.1],
-  ];
-  return mergeGeometries([trunk(3.5, 0.24, 0.42, fine, 5), ...branches.map(([a, b, r]) => branch(a, b, r, fine))]);
-}
-
-export function pineTrunk(fine: boolean): THREE.BufferGeometry {
-  const twigs: [Vec, Vec, number][] = [[[0.25, 1.25, 0.1], [0.58, 1.42, 0.2], 0.04], [[-0.2, 1.55, 0.2], [-0.42, 1.75, 0.45], 0.035], [[0.05, 1.05, -0.3], [0.1, 1.15, -0.6], 0.035]];
-  return mergeGeometries([trunk(3.6, 0.22, 0.42, fine, 6), ...(fine ? twigs : []).map(([a, b, r]) => branch(a, b, r, fine))]);
-}
-
-export function palmTrunk(fine: boolean): THREE.BufferGeometry {
-  const around = fine ? 18 : 9;
+/** A palm's trunk: rings of old, broken-off fronds, leaning the same way on every palm. Shots go by it. */
+function palmStem(fine: boolean): THREE.BufferGeometry {
+  const around = fine ? 14 : 8;
   const rings = fine ? 15 : 8;
-  const each = fine ? 4 : 2;
-  const stem = surface(around, rings * each, (u, v) => {
+  const each = fine ? 3 : 2;
+  return barked(surface(around, rings * each, (u, v) => {
     const a = u * Math.PI * 2;
     const y = v * 6.15;
     const s = y / 1.55;
@@ -286,10 +269,177 @@ export function palmTrunk(fine: boolean): THREE.BufferGeometry {
     const cup = (v * rings) % 1;
     const r = (0.31 - 0.055 * v) * (0.94 + 0.17 * cup) * (1 + 0.35 * Math.exp(-y / 0.22));
     return [s * 0.12 + Math.sin(a) * r, y, Math.cos(a) * r];
-  });
-  const nuts = [[0.27, 0.17], [-0.17, 0.27], [0.05, -0.3]].map(([dx, dz]) => {
-    const nut = new THREE.SphereGeometry(0.21, fine ? 14 : 8, fine ? 10 : 6).scale(0.95, 1.1, 0.95).translate(0.5 + dx!, 5.82, dz!);
-    return nut;
-  });
-  return mergeGeometries([barked(stem, around, 6.15), ...nuts]);
+  }), around, 6.15);
+}
+
+/** A tree's shape in two parts, for whoever paints them differently: the wood, and everything green. */
+export interface TreeParts { wood: THREE.BufferGeometry; green: THREE.BufferGeometry }
+
+/** One tree of this kind. The same seed is always the same tree, and its lighter version (not `fine`) has the same limbs without the smallest. */
+export function treeParts(kind: TreeKind, seed: number, fine: boolean): TreeParts {
+  const limbs = growTree(kind, seed);
+  const random = seeded(seed + (fine ? 1 : 2));
+  const [wood, green] = [new Growth(), new Growth()];
+  if (kind === 'round') leafyParts(limbs, random, fine, wood, green);
+  else if (kind === 'pine') pineParts(limbs, random, fine, wood, green);
+  else palmParts(limbs, random, fine, wood, green);
+  return { wood: wood.build(), green: green.build() };
+}
+
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
+function leafyParts(limbs: readonly Limb[], random: () => number, fine: boolean, wood: Growth, green: Growth) {
+  wood.add(trunkShape(limbs[0]!, fine, 5, random() * 6));
+  const last = fine ? 4 : 3;
+  const sides = fine ? [0, 6, 4, 3, 3] : [0, 4, 3, 3];
+  const bends = fine ? [0, 4, 3, 2, 1] : [0, 3, 2, 1];
+  const middle = new THREE.Vector3(0, 4.3, 0);
+  for (const limb of limbs) {
+    const { level } = limb;
+    if (level === 0 || level > last) continue;
+    wood.limb(limb, sides[level]!, bends[level]!, level === last, 1.05 - level * 0.05);
+    // Leaves are the last split: they come off the twigs a golden turn apart, as the twigs came off the branches.
+    const count = level === last ? (fine ? 9 : 9) : level === last - 1 && fine ? 3 : 0;
+    const long = fine ? 0.44 : 0.72;
+    const start = random() * Math.PI * 2;
+    for (let i = 0; i < count; i++) {
+      const t = level === last ? 0.12 + (0.88 * (i + 1)) / count : 0.5 + 0.16 * i;
+      const at = spotOn(limb, t);
+      const ahead = headingOn(limb, t);
+      const off = new THREE.Vector3(0.31, 0.17, 0.93).cross(ahead).normalize().applyAxisAngle(ahead, start + i * GOLDEN);
+      const way = ahead.clone().multiplyScalar(i === count - 1 ? 1.2 : 0.35).add(off).normalize();
+      const size = long * (0.8 + random() * 0.4);
+      let tip = at.clone().addScaledVector(way, size).addScaledVector(UP, -size * 0.12);
+      // None pokes out past the crown.
+      const out = outlineAt('round', tip);
+      if (out > 1.05) tip = tip.sub(middle).multiplyScalar(1.05 / out).add(middle);
+      const from = at.clone().sub(middle);
+      // Lit like the ball the crown is, with some of its own way of lying.
+      const n = from.clone().normalize().multiplyScalar(0.9).add(way.clone().multiplyScalar(0.45)).addScaledVector(UP, 0.2).normalize();
+      // Leaves lie across the light: their flat side faces out and up.
+      const face = from.clone().normalize().addScaledVector(UP, 0.7).add(new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(0.9)).normalize();
+      const side = way.clone().cross(face).normalize().multiplyScalar(size * (0.3 + random() * 0.08));
+      const deep = Math.min(1, outlineAt('round', at));
+      const shade = 0.36 + 0.42 * deep ** 1.6 + 0.3 * THREE.MathUtils.clamp((at.y - 2.6) / 3.6, 0, 1) + random() * 0.22;
+      green.leaf(at, tip, side, face.multiplyScalar(size * 0.09), n, shade, flexOn(limb, t));
+    }
+  }
+}
+
+function pineParts(limbs: readonly Limb[], random: () => number, fine: boolean, wood: Growth, green: Growth) {
+  wood.add(trunkShape(limbs[0]!, fine, 6, random() * 6), () => 1, (y) => flexOn(limbs[0]!, y / limbs[0]!.curve[2].y));
+  for (const [i, limb] of limbs.entries()) {
+    const { level, top } = limb;
+    if (level === 1) wood.limb(limb, 3, fine ? 2 : 1, true, 0.8);
+    // In the lighter version every other pair does for two.
+    if (level === 0 || (!fine && level === 2 && (i - limb.parent - 1) % 4 > 1)) continue;
+    const long = longOf(limb);
+    const outward = Math.min(1, outlineAt('pine', limb.curve[2]));
+    const lit = 0.56 + 0.42 * outward + 0.12 * (limb.curve[0].y / 8) + random() * 0.24;
+    /** A spray of needles: a blade from here, this long and wide, dark where it starts. */
+    const spray = (from: THREE.Vector3, way: THREE.Vector3, size: number, wide: number, flex: number, shade: number) => {
+      const n = way.clone().setY(0).normalize().multiplyScalar(0.55).addScaledVector(top, 0.8).normalize();
+      const side = way.clone().cross(top).normalize().multiplyScalar(wide);
+      green.leaf(from, from.clone().addScaledVector(way, size).addScaledVector(top, -size * 0.1), side, top.clone().multiplyScalar(wide * 0.35), n, shade, flex, 0.36);
+    };
+    if (level === 1) {
+      // The bough's own tip.
+      spray(spotOn(limb, 0.72), headingOn(limb, 0.9), long * 0.3 + 0.08, fine ? 0.075 : 0.13, flexOn(limb, 0.72), lit);
+      continue;
+    }
+    const wide = (fine ? 0.075 : 0.14) + long * (fine ? 0.1 : 0.2);
+    spray(limb.curve[0], headingOn(limb, 0.5), long, wide, flexOn(limb, 0), lit);
+    if (!fine || long < 0.3) continue;
+    // Each spray is a stem with a pair of smaller ones on it: the rule once more.
+    const ahead = headingOn(limb, 0.5);
+    const across = ahead.clone().cross(top).normalize();
+    for (const [i, t] of [0.3, 0.58].entries()) {
+      const size = long * (pineShare(t) * 1.6 + 0.12);
+      for (const s of [-1, 1]) {
+        const way = across.clone().multiplyScalar(s).addScaledVector(ahead, 0.9).addScaledVector(top, (random() - 0.5) * 0.3).normalize();
+        spray(spotOn(limb, t), way, size, wide * 0.62, flexOn(limb, t), lit * (1.04 + i * 0.05));
+      }
+    }
+  }
+}
+
+function palmParts(limbs: readonly Limb[], random: () => number, fine: boolean, wood: Growth, green: Growth) {
+  wood.add(palmStem(fine));
+  const start = random() * Math.PI * 2;
+  const nuts = 2 + Math.floor(random() * 3);
+  for (let i = 0; i < nuts; i++) {
+    const a = start + (i / nuts) * Math.PI * 2 + random() * 0.4;
+    wood.add(new THREE.SphereGeometry(0.21, fine ? 10 : 6, fine ? 7 : 4).scale(0.95, 1.1, 0.95).translate(0.5 + Math.sin(a) * 0.3, 5.8, Math.cos(a) * 0.3));
+  }
+  // A bud that closes the top.
+  green.add(new THREE.SphereGeometry(0.27, fine ? 10 : 6, fine ? 6 : 4).scale(1, 0.8, 1).translate(PALM_HEART.x, 6.02, 0), () => 0.6);
+  for (const limb of limbs) {
+    const { level, top, curve } = limb;
+    if (level === 0) continue;
+    const long = longOf(limb);
+    /** A flat strip along the limb, as wide as it's thick. */
+    const strip = (bends: number, wide: (t: number) => number, shade: number) => {
+      let before: [number, number] | null = null;
+      for (let j = 0; j <= bends; j++) {
+        const t = j / bends;
+        const at = spotOn(limb, t).addScaledVector(top, 0.012);
+        const side = headingOn(limb, t).cross(top).normalize().multiplyScalar(wide(t));
+        const flex = flexOn(limb, t);
+        const pair: [number, number] = [green.corner(at.clone().sub(side), top, shade * (0.85 + t * 0.2), flex), green.corner(at.add(side), top, shade * (0.85 + t * 0.2), flex)];
+        if (before) {
+          green.tri(before[0], before[1], pair[1]);
+          green.tri(before[0], pair[1], pair[0]);
+        }
+        before = pair;
+      }
+    };
+    if (level === 1) {
+      strip(fine ? 7 : 4, (t) => thickOn(limb, t) + 0.012, 0.92);
+      continue;
+    }
+    const young = limbs[limb.parent]!.curve[2].y > 6.2;
+    const lit = (young ? 1.08 : 0.94) * (0.84 + random() * 0.24);
+    const out = headingOn(limb, 0.5);
+    const across = out.clone().cross(top).normalize();
+    const n = top.clone().addScaledVector(out, 0.25).normalize();
+    if (!fine) {
+      green.leaf(curve[0], curve[2], across.clone().multiplyScalar(0.05 + long * 0.1), top.clone().multiplyScalar(0.03), n, lit, flexOn(limb, 0));
+      continue;
+    }
+    // Each leaflet is a small frond: a rib of its own with leaflets down both sides, which are the last split.
+    const tip = long * 0.42;
+    green.leaf(spotOn(limb, 0.5), curve[2], across.clone().multiplyScalar(0.035 + long * 0.03), top.clone().multiplyScalar(0.012), n, lit * 1.05, flexOn(limb, 0.5));
+    green.leaf(curve[0], spotOn(limb, 0.62), across.clone().multiplyScalar(0.028), top.clone().multiplyScalar(0.006), n, lit * 0.95, flexOn(limb, 0));
+    const pairs = 4;
+    for (let k = 0; k < pairs; k++) {
+      const t = 0.14 + (k / pairs) * 0.76;
+      const from = spotOn(limb, t);
+      const size = Math.min(tip, long * frondShare(t) * 1.55);
+      for (const s of [-1, 1]) {
+        const way = across.clone().multiplyScalar(s * (0.86 - t * 0.4)).addScaledVector(out, 0.55 + t * 0.4).addScaledVector(top, -0.12 - random() * 0.12).normalize();
+        const flex = flexOn(limb, t);
+        const wide = out.clone().multiplyScalar(0.03 + long * 0.034);
+        const a = green.corner(from.clone().sub(wide), n, lit * 0.78, flex);
+        const b = green.corner(from.clone().add(wide), n, lit * 0.86, flex);
+        const c = green.corner(from.clone().addScaledVector(way, size), n, lit * 1.12, flex + 0.08);
+        green.tri(a, b, c);
+      }
+    }
+  }
+}
+
+/**
+ * A tree as the maps draw it: wood and green in one shape, so it's one draw. Each corner's `tree` says how
+ * much it moves in the wind, and whether it's green (1), which takes the copy's color, or wood (0), which doesn't.
+ */
+export function treeShape(kind: TreeKind, seed: number, fine: boolean): THREE.BufferGeometry {
+  const { wood, green } = treeParts(kind, seed, fine);
+  const colors = wood.getAttribute('color');
+  for (let i = 0; i < colors.count; i++) colors.setXYZ(i, colors.getX(i) * BARK.r, colors.getY(i) * BARK.g, colors.getZ(i) * BARK.b);
+  for (const [g, leafy] of [[wood, 0], [green, 1]] as const) {
+    const flex = g.getAttribute('flex');
+    g.setAttribute('tree', new THREE.Float32BufferAttribute(Array.from({ length: flex.count * 2 }, (_, i) => (i % 2 ? leafy : flex.getX(i >> 1))), 2));
+    g.deleteAttribute('flex');
+  }
+  return mergeGeometries([wood, green]);
 }
