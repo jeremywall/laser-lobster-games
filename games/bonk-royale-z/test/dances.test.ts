@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Quaternion, Vector3 } from 'three';
 import type * as THREE from 'three';
 import { createPerson } from '../src/models.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor } from '../src/cues.ts';
-import { DANCE_EARSHOT, DANCE_LOOP, danceMoves, DANCES, isDance, type Moves, wheelPick } from '../src/dances.ts';
+import { LOOPS } from '../src/clips.ts';
+import { CHEER_LOOP, cheerMoves, DANCE_EARSHOT, DANCE_LOOP, danceMoves, DANCES, isDance, type Moves, wheelPick } from '../src/dances.ts';
 import { newGait } from '../src/gait.ts';
 import { Match } from '../src/match.ts';
+import { loopPose } from '../src/recorded.ts';
 import { MAX_HP } from '../src/shared.ts';
+import { FOREARM, UPPER_ARM } from '../src/skeleton.ts';
+import { aboutX, times, turned } from '../src/turns.ts';
 import { giveGuns } from './guns.ts';
 
 function seeded(seed: number) {
@@ -166,8 +171,8 @@ test('only on your feet, in the fight or on the end-of-round screen', () => {
   assert.deepEqual(match.view().dances, [['a', 3]]);
 });
 
-/** Every number in a pose, by name: pairs as name.0 and name.1. */
-const numbers = (m: Moves): [string, number][] =>
+/** Every number in a pose, by name: pairs as name.0 and name.1. Which recording it is, and where in it, are looked at on their own. */
+const numbers = ({ clip: _, ...m }: Moves): [string, number][] =>
   Object.entries(m).flatMap(([key, v]) => (Array.isArray(v) ? v.map((x, i) => [`${key}.${i}`, x] as [string, number]) : [[key, v as number]]));
 
 test('every dance moves, loops, and stays in a sensible range', () => {
@@ -195,6 +200,9 @@ test('every dance moves, loops, and stays in a sensible range', () => {
       for (const [key, v] of numbers(m)) {
         if (key !== 'turn') assert.ok(Math.abs(v - loops.get(key)!) < 1e-6, `${key} loops`);
       }
+      // The recordings come round again too.
+      assert.equal(m.clip?.[0], again.clip?.[0]);
+      if (m.clip) assert.ok(m.clip[1] >= 0 && m.clip[1] < 1 && Math.abs(Math.sin((m.clip[1] - again.clip![1]) * Math.PI)) < 1e-6);
       if (JSON.stringify(m) !== JSON.stringify(danceMoves(d, 0))) moved = true;
     }
     assert.ok(moved, `dance ${d} moves`);
@@ -226,32 +234,50 @@ test('every dance flows smoothly, round the loop too, with no sudden jumps', () 
   }
 });
 
-test('dance arms: up on each hop, out wide for the spin, overhead for the wiggle, bent for the robot', () => {
-  // Happy bounce: arms up at the top of a hop, down on landing, and the eyes bounce only on landing.
-  const top = danceMoves(1, DANCE_LOOP / 8);
-  const land = danceMoves(1, 0);
-  assert.ok(top.armsOut[0] > 2 && top.armsOut[1] > 2);
-  assert.ok(land.armsOut[0] < 0.5 && land.armsOut[1] < 0.5);
-  assert.ok(land.wobble > 0.3 && top.wobble < 0.01);
+/** How high each hand is over its shoulder, dancing a recording. */
+function hands(m: Moves): [number, number] {
+  const pose = loopPose(...m.clip!);
+  return [0, 1].map((side) => {
+    const upper = times(pose.chest, pose.arms!.upper[side]!);
+    return turned(upper, [0, -UPPER_ARM, 0])[1] + turned(times(upper, aboutX(-pose.arms!.elbow[side]!)), [0, -FOREARM, 0])[1];
+  }) as [number, number];
+}
+
+test('the dances are the ones they say: arms up and down on the bounce, right round on the spin, knees and hips on the wiggle, and bent elbows for the robot', () => {
+  const moments = Array.from({ length: 100 }, (_, i) => (i / 100) * DANCE_LOOP);
+  assert.deepEqual([1, 2, 3, 4].map((d) => danceMoves(d, 0).clip?.[0]), ['bounce', undefined, 'spin', 'twist']);
+  // Happy bounce: both arms flung up and back down, twice, and off the ground between. The eyes bounce as they land.
+  const bounce = moments.map((t) => danceMoves(1, t));
+  const up = bounce.map((m) => Math.min(...hands(m)) > 0.2);
+  assert.equal(up.filter((v, i) => v && !up.at(i - 1)).length, 2);
+  assert.ok(bounce.some((m) => Math.max(...hands(m)) < -0.35));
+  const eyes = bounce.map((m) => m.wobble);
+  assert.ok(Math.max(...eyes) > 0.55 && Math.min(...eyes) < 0.01);
   // Robot: elbows at right angles, the arms taking turns, and the eyes dead still.
-  for (let t = 0; t < DANCE_LOOP; t += 0.05) {
-    const m = danceMoves(2, t);
-    assert.equal(m.wobble, 0);
-  }
+  for (const t of moments) assert.equal(danceMoves(2, t).wobble, 0);
   const held = (step: number) => danceMoves(2, ((step + 0.5) / 8) * DANCE_LOOP);
   assert.deepEqual(held(0).elbows, [Math.PI / 2, Math.PI / 2]);
   assert.deepEqual(held(0).armsUp, [...held(1).armsUp].reverse());
-  // Spin: both arms out wide while twirling.
-  const spinning = danceMoves(3, DANCE_LOOP * 0.3);
-  for (const i of [0, 1]) assert.ok(Math.abs(spinning.armsOut[i]! - Math.PI / 2) < 0.4);
-  assert.ok(spinning.turn > 0.5 && spinning.lift > 0);
-  // Wiggle: both arms overhead all the way through, waving by turns.
-  for (let t = 0; t < DANCE_LOOP; t += 0.05) {
-    const m = danceMoves(4, t);
-    assert.ok(m.armsOut[0] > 2 && m.armsOut[1] > 2);
-  }
-  const a = danceMoves(4, DANCE_LOOP / 16);
-  assert.ok(a.armsOut[0] > a.armsOut[1]);
+  // Spin: right round, then a pose with one arm up high.
+  const facing = moments.map((t) => turned(loopPose(...danceMoves(3, t).clip!).pelvis, [0, 0, 1]));
+  let round = 0;
+  facing.forEach((f, i) => { const b = facing[(i + 1) % facing.length]!; round += Math.atan2(Math.sin(Math.atan2(b[0], b[2]) - Math.atan2(f[0], f[2])), Math.cos(Math.atan2(b[0], b[2]) - Math.atan2(f[0], f[2]))); });
+  assert.ok(Math.abs(Math.abs(round) - Math.PI * 4) < 0.01, `turned ${round}`);
+  assert.ok(Math.max(...moments.slice(80).map((t) => Math.max(...hands(danceMoves(3, t))))) > 0.35, 'ta-da');
+  // Wiggle: down and up with the knees bent, hips swinging from side to side.
+  const wiggle = moments.map((t) => loopPose(...danceMoves(4, t).clip!));
+  assert.ok(Math.max(...wiggle.map((p) => Math.min(...p.knee))) > 0.6);
+  const across = wiggle.map((p) => p.at[0]);
+  assert.ok(Math.max(...across) - Math.min(...across) > 0.25);
+});
+
+test('the winner flings both arms up, over and over', () => {
+  const cheer = Array.from({ length: 50 }, (_, i) => cheerMoves((i / 50) * CHEER_LOOP));
+  assert.ok(cheer.every((m) => m.clip![0] === 'cheer' && m.clip![1] >= 0 && m.clip![1] < 1));
+  assert.ok(cheer.filter((m) => Math.min(...hands(m)) > 0.1).length > 8);
+  assert.ok(Math.abs(cheerMoves(CHEER_LOOP).clip![1]) < 1e-9);
+  // About as quick as it was recorded.
+  assert.ok(Math.abs(LOOPS.cheer.seconds - CHEER_LOOP) < 0.1);
 });
 
 test('the dance wheel: keys 1–4 and the d-pad pick dances, other presses pick none', () => {
@@ -342,4 +368,39 @@ test('after a dance the body goes back to its normal pose, as if it never danced
     plain.pose(stance);
     assert.deepEqual(turns(dancer), turns(plain), `dance ${d}`);
   }
+});
+
+test('from one dance to another, and stopping half way through a spin, nothing snaps: the head, arms and legs all come round', (t) => {
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
+  const base = { gait: newGait(), pitch: 0, weapon: 'smg' as const, airborne: false, hurt: 0 };
+  const p = createPerson('#ff0000', 0, 'simple');
+  const [q, v] = [new Quaternion(), new Vector3()];
+  const names = ['pelvis', 'chest', 'head', 'elbow0', 'elbow1', 'wrist0', 'wrist1', 'knee0', 'knee1', 'ankle0', 'ankle1'];
+  const seen = () => {
+    p.group.updateMatrixWorld(true);
+    return names.map((n) => { const o = p.group.getObjectByName(n)!; return { at: o.getWorldPosition(v).clone(), turn: o.getWorldQuaternion(q).clone() }; });
+  };
+  let was: ReturnType<typeof seen> | null = null;
+  const go = (seconds: number, emote: (t: number) => Moves | null, what: string) => {
+    for (let s = 0; s < seconds; s += 1 / 60) {
+      now += 1000 / 60;
+      p.pose({ ...base, emote: emote(s) });
+      const at = seen();
+      at.forEach((a, i) => {
+        if (!was) return;
+        assert.ok(a.at.distanceTo(was[i]!.at) < 0.35, `${what}: ${names[i]} went ${a.at.distanceTo(was[i]!.at)}`);
+        if (names[i] === 'head' || names[i] === 'chest') assert.ok(a.turn.angleTo(was[i]!.turn) < 0.7, `${what}: ${names[i]} turned ${a.turn.angleTo(was[i]!.turn)}`);
+      });
+      was = at;
+    }
+  };
+  go(0.5, () => null, 'standing');
+  for (const d of [1, 3, 4, 2, 3, 1]) go(0.75, (s) => danceMoves(d, s), `dance ${d}`);
+  for (const stop of [0.3, 0.55, 0.8, 1.1]) {
+    go(stop, (s) => danceMoves(3, s), 'spinning');
+    go(0.5, () => null, `stopping after ${stop}`);
+  }
+  go(1, (s) => cheerMoves(s), 'cheering');
+  go(0.5, () => null, 'done cheering');
 });

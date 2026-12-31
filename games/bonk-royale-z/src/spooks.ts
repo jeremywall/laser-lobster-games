@@ -21,7 +21,7 @@ const GLINT = 3;
 const ARM_FROM: Vec = [0.54, 0.83, 0.03];
 const ARM_LONG = 0.15;
 /** How much of the recorded lean shows. */
-const HAUNT_LEAN = 0.8;
+const HAUNT_LEAN = 0.6;
 const ARM_UP = new THREE.Vector3(0, 1, 0);
 
 export interface GhostModel {

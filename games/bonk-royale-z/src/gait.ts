@@ -57,9 +57,14 @@ export interface Gait {
   behind: number;
   /** How much shorter and quicker their strides are than most people's (under 0, longer and slower), at most OWN_STRIDE either way. */
   own: number;
-  /** How many times they've got going from standing still. */
+  /** How many times they've got going from standing about (REST at least), and how long they've stood still so far, in seconds. */
   runs: number;
+  rested: number;
 }
+
+/** Only stopping for a moment, to go back the other way, isn't standing about. */
+const REST = 0.5;
+
 
 /** People's strides are up to this much shorter or longer than each other's, so a crowd doesn't run in step. */
 export const OWN_STRIDE = 0.05;
@@ -74,7 +79,7 @@ export function habitsOf(look: number): Habits {
 
 export function newGait(habits?: Habits): Gait {
   return {
-    own: habits?.stride ?? 0, runs: 0, phase: habits?.phase ?? 0, speed: 0, side: 0, ahead: 1, into: [0, 1], vx: 0, vz: 0, was: 0, turn: 0, yaw: null, feet: [0, 0], round: { foot: -1, at: 0, from: 0 }, behind: 0,
+    own: habits?.stride ?? 0, runs: 0, rested: 0, phase: habits?.phase ?? 0, speed: 0, side: 0, ahead: 1, into: [0, 1], vx: 0, vz: 0, was: 0, turn: 0, yaw: null, feet: [0, 0], round: { foot: -1, at: 0, from: 0 }, behind: 0,
   };
 }
 
@@ -178,11 +183,14 @@ export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: numbe
   }
   // Eased over about a sixth of a second, so starting, stopping and turning round blend.
   const ease = 1 - Math.exp(-6 * dt);
-  const walked = stepping(g);
   g.vx += (vx - g.vx) * ease;
   g.vz += (vz - g.vz) * ease;
   g.speed = Math.hypot(g.vx, g.vz);
-  if (walked < 1 && stepping(g) >= 1) g.runs++;
+  if (stepping(g) < 0.05) g.rested += dt;
+  else if (stepping(g) >= 1) {
+    if (g.rested > REST) g.runs++;
+    g.rested = 0;
+  }
   g.was += (g.speed - g.was) * (1 - Math.exp(-3 * dt));
   if (g.speed > 0.2) {
     g.side = g.vx / g.speed;

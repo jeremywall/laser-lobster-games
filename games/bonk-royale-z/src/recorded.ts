@@ -61,6 +61,8 @@ const ROUND_HIPS = 0.6;
 const ROUND_SHIFT = 0.035;
 /** Ways of standing about. Everyone takes the next one each time they've been for a run, starting from their own. */
 export const STANDS = ['stand', 'proud', 'loose', 'ready'] as const;
+/** How long they take to settle into it, in seconds. */
+const SETTLE_IN = 0.6;
 /** How much bigger or smaller than recorded each person's bounce and swagger is at most, and how much further forward or back they lean, running. */
 const OWN_SWAGGER = 0.3;
 const OWN_LEAN = 0.05;
@@ -363,6 +365,13 @@ export function recordedPose({ gait, time, own, slope = [0, 0], upper = 0, extra
   const at = clipAt(gait.phase, down);
   const standing = STANDS[((own?.stand ?? 0) + gait.runs) % STANDS.length]!;
   sample(standing, time / CLIPS[standing].seconds, 1 - moving, stood);
+  // Their feet stop the way they'll stand, but the rest of them settles into it, so turning straight back the other way doesn't show as a twitch.
+  const settled = smooth(gait.rested / SETTLE_IN);
+  if (settled < 1 && moving < 1 && standing !== 'stand') {
+    stride.fill(0);
+    sample('stand', time / CLIPS.stand.seconds, 1 - moving, stride);
+    for (let i = 0; i < LEGS; i++) stood[i]! += (stride[i]! - stood[i]!) * (1 - settled);
+  }
   const swagger = own?.swagger ?? 0;
   const ways = waysOf(gait);
   /** Where the middle of each foot's time on the ground is, as the turned legs see it: to the left, then ahead. */

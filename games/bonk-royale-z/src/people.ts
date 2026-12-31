@@ -573,6 +573,8 @@ const CHEST_NOD = 0.16;
 const WAIST = 0.45;
 /** How long it takes to blend into another sort of move (jumping, sitting down, a dance), in seconds. */
 const BLEND = 0.16;
+/** And into or out of a recorded dance, which can be facing any way: a bit longer, so nobody whips round. */
+const DANCE_BLEND = 0.28;
 /** Not posed for this long, in seconds, they start over without blending. */
 const AWAY = 0.3;
 /** How far the elbows swing with the recorded arms, though the hands stay on the weapon. */
@@ -700,6 +702,8 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
   const upright = new THREE.Quaternion();
   let sort = -1;
   let blend = 0;
+  /** How long this blend takes, in seconds. */
+  let blendOver = BLEND;
   /** How the arms were as they last let go of a weapon, or took hold of one, to blend from. */
   const armBones = [...shoulder, ...elbow, ...wrist];
   const armsBefore = armBones.map(() => new THREE.Quaternion());
@@ -715,13 +719,13 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
 
   /**
    * Puts a recording (`played`) on the bones, `share` of the way, and blends every sort of move into the next (`next` is which
-   * it is). The bones are posed for the other moves already. Sliding, `under` is how the ground leans, to keep them out of it. `nod` and `roll` are how the chest tips with the weapon.
+   * it is), `fade` further along the blend this frame. The bones are posed for the other moves already. Sliding, `under` is how the ground leans, to keep them out of it. `nod` and `roll` are how the chest tips with the weapon.
    */
-  const play = (played: RecordedPose | null, share: number, next: number, dt: number, fresh: boolean, nod: number, roll: number, under: readonly [number, number] | null) => {
+  const play = (played: RecordedPose | null, share: number, next: number, fade: number, fresh: boolean, nod: number, roll: number, under: readonly [number, number] | null) => {
     if (sort !== next && !fresh) {
       before.copy(stanceNow);
       blend = 1;
-    } else blend = fresh ? 0 : Math.max(0, blend - dt / BLEND);
+    } else blend = fresh ? 0 : Math.max(0, blend - fade);
     sort = next;
     const pose = stanceNow;
     pose.pelvis.copy(group.quaternion).multiply(pelvis.quaternion);
@@ -928,11 +932,14 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       }
       const next = clip ? LOOP_SORTS + LOOP_NAMES.indexOf(clip[0]) : emote ? 3 : airborne ? 1 : aside ? 2 : lying ? 4 : flying ? 5 : 0;
       // In or out of a dance the head has to come round too.
-      if (next !== sort && !fresh && (next >= LOOP_SORTS || sort >= LOOP_SORTS)) {
+      const dancing = next >= LOOP_SORTS || sort >= LOOP_SORTS;
+      if (next !== sort) blendOver = dancing ? DANCE_BLEND : BLEND;
+      const fade = dt / blendOver;
+      if (next !== sort && !fresh && dancing) {
         headBefore.copy(headNow);
         headBlend = 1;
-      } else headBlend = fresh ? 0 : Math.max(0, headBlend - dt / BLEND);
-      play(played, share, next, dt, fresh, lying || clip ? 0 : chest.rotation.x, lying || clip ? 0 : aim.rotation.z * 0.6, slide > 0.001 && !aside ? slope ?? [0, 0] : null);
+      } else headBlend = fresh ? 0 : Math.max(0, headBlend - fade);
+      play(played, share, next, fade, fresh, lying || clip ? 0 : chest.rotation.x, lying || clip ? 0 : aim.rotation.z * 0.6, slide > 0.001 && !aside ? slope ?? [0, 0] : null);
       aim.position.set(...AIM_FROM).add(stanceNow.carry);
       // Whatever the back does, the head looks where they look: half of it from the neck. Down on their back, it goes with the chest.
       facing.copy(pelvis.quaternion).multiply(spine.quaternion).multiply(chest.quaternion).invert();
@@ -973,7 +980,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
         armBlend = fresh ? 0 : 1;
         armsAt = arms;
         armBones.forEach((b, i) => armsBefore[i]!.copy(b.quaternion));
-      } else armBlend = Math.max(0, armBlend - dt / BLEND);
+      } else armBlend = Math.max(0, armBlend - fade);
       if (away) {
         for (const side of [0, 1]) {
           const out = side ? 1 : -1;
