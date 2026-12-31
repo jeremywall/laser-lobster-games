@@ -15,12 +15,36 @@ export interface Recipe {
   to: number;
   /** For running: the frames each foot lands and leaves the ground at, from `from` on. `to` is the foot that lands at `from` landing again. */
   steps?: { right: [number, number]; left: [number, number] };
+  /** Which way they go, from the way they face: ahead if it doesn't say. */
+  goes?: 'ahead' | 'back' | 'left' | 'right';
+}
+
+/** A whole move, played from start to end. */
+export interface MoveRecipe {
+  recording: string;
+  about: string;
+  from: number;
+  to: number;
+  /** In the air, where the game says how high they are; or on the ground, ending up down on it or up on their feet. */
+  kind: 'air' | 'fall' | 'land' | 'getup';
 }
 
 export const RECIPES: Record<string, Recipe> = {
   stand: { recording: '77_02', about: 'standing', from: 61, to: 841 },
   jog: { recording: '35_22', about: 'run/jog', from: 10, to: 98, steps: { right: [10, 38], left: [55, 81] } },
   sprint: { recording: '16_46', about: 'run/jog', from: 19, to: 101, steps: { right: [19, 45], left: [61, 85] } },
+  back: { recording: '141_31', about: 'Walk Backwards', from: 103, to: 166, steps: { right: [103, 125], left: [134, 158] }, goes: 'back' },
+  left: { recording: '141_33', about: 'Walk Sideways, Foot to Foot', from: 718, to: 787, steps: { left: [718, 747], right: [753, 775] }, goes: 'left' },
+  right: { recording: '141_33', about: 'Walk Sideways, Foot to Foot', from: 284, to: 346, steps: { right: [284, 308], left: [310, 340] }, goes: 'right' },
+};
+
+export const MOVE_RECIPES: Record<string, MoveRecipe> = {
+  hop: { recording: '16_03', about: 'high jump', from: 181, to: 250, kind: 'air' },
+  leap: { recording: '127_21', about: 'Run Jump Stop Run', from: 80, to: 131, kind: 'air' },
+  land: { recording: '16_03', about: 'high jump', from: 253, to: 321, kind: 'land' },
+  crash: { recording: '82_04', about: 'Jump off ledge', from: 303, to: 583, kind: 'land' },
+  fall: { recording: '90_18', about: 'RugPullFall', from: 62, to: 170, kind: 'fall' },
+  getup: { recording: '140_08', about: 'Get Up From Ground Laying on Back', from: 143, to: 662, kind: 'getup' },
 };
 
 /** Where a recording is kept, in the BVH version by Bruce Hahne. */

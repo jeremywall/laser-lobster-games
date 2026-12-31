@@ -1,14 +1,17 @@
 import * as THREE from 'three';
+import { airPose, extraOf, lyingPose } from './acting.ts';
+import type { Acting } from './acting.ts';
 import type { Moves } from './dances.ts';
 import type { Detail } from './detail.ts';
 import { DISCO_BPM } from './disco.ts';
-import { bodyPose, legPose, stepping } from './gait.ts';
+import { bodyPose, stepping } from './gait.ts';
 import type { Gait } from './gait.ts';
 import { hand, nailOf, PALM, skinOf } from './hands.ts';
 import { createHat } from './hats.ts';
 import type { HatModel } from './hats.ts';
 import { malletTilt } from './mallet.ts';
-import { recordedPose } from './recorded.ts';
+import { NO_EXTRA, recordedPose } from './recorded.ts';
+import type { RecordedPose } from './recorded.ts';
 import { reloadPose } from './reload.ts';
 import { Clay, clayMaterial, lightShadow, of, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
 import type { Bind, Coat, Sculpture, Slice } from './sculpt.ts';
@@ -514,6 +517,8 @@ export interface PersonModel {
    * 1: how much they're sprinting, for a bigger arm swing and a lean forward. `gait` is how
    * they're walking (see gait.ts): the steps, and the bob and sway of the body. `slide` is 0 to 1:
    * how far into a slide's pose they are (see slide.ts), low and leaning back with one leg out in front.
+   * `airborne` is hanging in the air: under a parachute or in a bubble. Jumping, landing, being hit, falling over and getting
+   * up are in `acting` (see acting.ts), which needs none of these.
    * `slope` is how far the ground under them rises for each unit to their left, and ahead, for their feet to stand on.
    * `swing` is how far into its strike their mallet is (see swingAt in mallet.ts). `reload` is how
    * far they are into reloading their gun, 0 to 1, or null when they aren't, and `loaded` is whether
@@ -521,7 +526,7 @@ export interface PersonModel {
    */
   pose(p: {
     gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
-    sprint?: number; slide?: number; swing?: number; sit?: boolean; slope?: readonly [number, number]; reload?: number | null; loaded?: boolean; wheel?: number | null;
+    sprint?: number; slide?: number; swing?: number; sit?: boolean; slope?: readonly [number, number]; reload?: number | null; loaded?: boolean; wheel?: number | null; acting?: Acting;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: THREE.Vector3): THREE.Vector3;
@@ -621,7 +626,7 @@ class Stance {
 export function createPerson(color: string, look: number, version: Detail = 'full'): PersonModel {
   const group = new THREE.Group();
   const skeleton = createSkeleton();
-  const { pelvis, spine, chest, neck, head, shoulder, elbow, hip, knee, ankle } = skeleton.joints;
+  const { pelvis, spine, chest, neck, head, shoulder, elbow, wrist, hip, knee, ankle } = skeleton.joints;
   const { fingers, pupil, lids } = skeleton.helpers;
   group.add(skeleton.root);
   const team = new THREE.Color(color);
@@ -682,15 +687,19 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
   const upright = new THREE.Quaternion();
   let sort = -1;
   let blend = 0;
+  /** How the arms were as they last let go of a weapon, or took hold of one, to blend from. */
+  const armBones = [...shoulder, ...elbow, ...wrist];
+  const armsBefore = armBones.map(() => new THREE.Quaternion());
+  let wasAway = false;
+  let armBlend = 0;
   /** Nobody stands still in time with their neighbor. */
   const ownTime = look * 2.3;
 
   /**
-   * The recordings play for whoever's standing or running forward (`share` of the way), and every sort of move blends into the
-   * next. The bones are posed for the other moves already. `upper` is how far the chest is turned for the weapon, `nod` and
-   * `roll` how it tips with it.
+   * Puts a recording (`played`) on the bones, `share` of the way, and blends every sort of move into the next (`next` is which
+   * it is). The bones are posed for the other moves already. `nod` and `roll` are how the chest tips with the weapon.
    */
-  const play = (gait: Gait, share: number, next: number, clock: number, dt: number, fresh: boolean, slope: readonly [number, number] | undefined, upper: number, nod: number, roll: number) => {
+  const play = (played: RecordedPose | null, share: number, next: number, dt: number, fresh: boolean, nod: number, roll: number) => {
     if (sort !== next && !fresh) {
       before.copy(stanceNow);
       blend = 1;
@@ -709,9 +718,8 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       elbowsOut[side]!.copy(poles[side]!);
     }
     pelvis.position.set(...AT.pelvis);
-    if (share <= 0 && blend <= 0) return;
-    if (share > 0) {
-      const played = recordedPose({ gait, time: clock / 1000 + ownTime, upper, ...(slope && { slope }) });
+    if (!played && blend <= 0) return;
+    if (played) {
       recorded.at.set(...played.at);
       recorded.pelvis.set(...played.pelvis);
       recorded.chest.set(...played.chest).multiply(turned.setFromEuler(tilt.set(nod, 0, roll)));
@@ -767,25 +775,26 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
   return {
     group,
     detail,
-    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, sit = false, slope, reload = null, loaded = true, wheel = null }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, sit = false, slope, reload = null, loaded = true, wheel = null, acting }) {
       const clock = performance.now();
       const dt = Math.min(0.05, (clock - last) / 1000);
       const fresh = sort < 0 || clock - last > AWAY * 1000;
       last = clock;
       const walking = stepping(gait);
-      const run = airborne ? 0 : sprint * walking;
+      /** Down on the ground, or getting up; and off it, from a jump or a throw. */
+      const lying = !!acting && acting.lying !== 'no' && !emote;
+      const flying = !!acting?.air && !airborne && !sit && !emote;
+      const run = airborne || flying || lying ? 0 : sprint * walking;
       const cycle = gait.phase * Math.PI * 2;
       // The bob, sway and twist of the body with each step; none of it in the air.
-      const ground = airborne ? 0 : 1;
+      const ground = airborne || flying || lying ? 0 : 1;
       const body = bodyPose(gait);
       // Standing still, a slow breath in and out.
       const breathe = Math.sin((clock / 1000) * 2.2) * (1 - walking) * ground;
       // Dancing: a bounce on every beat, hips swaying and a knee bend, the gun waved side to side.
       const beat = (clock / 1000) * (DISCO_BPM / 60) * Math.PI;
-      const groove = airborne ? 0 : dance;
+      const groove = airborne || flying || lying ? 0 : dance;
       const dip = groove * Math.abs(Math.sin(beat));
-      /** How far the hips turn with the leg that's forward. The legs turn back by as much, so the feet still point the way they go. */
-      let hips = -Math.asin(Math.max(-1, Math.min(1, -body.twist * ground)));
       // The recordings turn these every way; the rest only one.
       for (const joint of ankle) joint.rotation.set(0, 0, 0);
       hip.forEach((leg, side) => {
@@ -795,10 +804,10 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
           ankle[side]!.rotation.x = 0.3;
           return;
         }
-        const step = legPose(gait, side);
-        leg.rotation.set(step.hip - dip * 0.25, step.turn - hips, step.spread);
-        knee[side]!.rotation.x = step.knee + dip * 0.5;
-        ankle[side]!.rotation.x = step.ankle - dip * 0.25;
+        // Standing, with the knees giving on every beat of a dance. Walking about is all recordings.
+        leg.rotation.set(-dip * 0.25, 0, 0);
+        knee[side]!.rotation.x = dip * 0.5;
+        ankle[side]!.rotation.x = -dip * 0.25;
       });
       group.position.y = body.bob * ground + breathe * 0.004 - groove * 0.08 * Math.abs(Math.sin(beat));
       group.rotation.y = groove * 0.3 * Math.sin(beat / 2);
@@ -807,7 +816,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       aim.rotation.y = -0.35 * body.twist * ground;
       aim.rotation.z = groove * 0.35 * Math.sin(beat / 2) + 0.03 * body.size * Math.sin(cycle) * ground;
       const look: Vec = [-pitch * 0.4 + 0.01 * breathe, 0, groove * 0.2 * Math.sin(beat)];
-      group.rotation.z = hurt * 0.08 * Math.sin(hurt * 20) + groove * 0.12 * Math.sin(beat / 2 + 1) + (body.sway + body.tilt) * ground;
+      group.rotation.z = groove * 0.12 * Math.sin(beat / 2 + 1) + (body.sway + body.tilt) * ground;
       // Sprinting: leaning into it, with the arms (and the gun in them) pumping in time with the legs.
       group.rotation.x = run * 0.16 + body.lean * ground;
       aim.rotation.x += Math.sin(cycle) * run * 0.3;
@@ -820,7 +829,6 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
         // Sliding: dropped low and leaning back, one leg out straight in front and the other
         // tucked under. The arms keep aiming where they look.
         const mix = (from: number, to: number) => from + (to - from) * slide;
-        hips = mix(hips, 0);
         hip.forEach((leg, side) => {
           leg.rotation.set(mix(leg.rotation.x, side ? -1.15 : -0.15), mix(leg.rotation.y, 0), mix(leg.rotation.z, side ? 0 : -0.15));
           knee[side]!.rotation.x = mix(knee[side]!.rotation.x, side ? 0.1 : 1.9);
@@ -835,7 +843,6 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       }
       if (sit) {
         // On the giant pigeon: sat on a cushion with both legs out in front, looking about.
-        hips = 0;
         hip.forEach((leg, side) => {
           leg.rotation.set(-1.4, 0, (side ? 1 : -1) * 0.16);
           knee[side]!.rotation.x = 0.32;
@@ -846,7 +853,6 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       }
       if (emote) {
         // A dance emote: the whole body follows it, and the gun is put away.
-        hips = 0;
         hip.forEach((leg, side) => {
           leg.rotation.set(-emote.legs[side]!, 0, 0);
           knee[side]!.rotation.x = emote.knees[side]!;
@@ -859,25 +865,39 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
         look[2] = emote.headTilt;
       }
       // Driving a vehicle, both hands are on the steering wheel, so the gun's put away.
-      const away = !!emote || wheel !== null;
+      // Flat on their back, it's dropped beside them.
+      const down = lying && acting.lying === 'fallen';
+      const away = !!emote || wheel !== null || down;
       aim.visible = !away;
 
       // The back: the hips turn one way and the shoulders the other, with the left one forward to reach the
       // front of the gun. Far off and at Low they stand square, as they always did.
       const stance = away || now === 'simple' || weapon === 'mallet' ? 0 : -STANCE;
       const upper = away ? 0 : aim.rotation.y + stance;
-      pelvis.rotation.set(0, hips, 0);
-      spine.rotation.set(0, (upper - hips) * 0.4, away ? 0 : aim.rotation.z * 0.3);
-      chest.rotation.set(away ? 0 : Math.max(-0.2, Math.min(0.2, aim.rotation.x * CHEST_NOD)), (upper - hips) * 0.6, away ? 0 : aim.rotation.z * 0.3);
-      // Standing and running forward are recordings of real people. The rest is posed by now, and blends in and out of them.
-      const aside = away || airborne || sit;
-      const share = aside ? 0 : (1 - walking * (1 - gait.forward)) * (1 - slide) * (1 - groove);
-      play(gait, share, emote ? 3 : airborne ? 1 : aside ? 2 : 0, clock, dt, fresh, slope, group.rotation.y + upper, chest.rotation.x, aim.rotation.z * 0.6);
+      pelvis.rotation.set(0, 0, 0);
+      spine.rotation.set(0, upper * 0.4, away ? 0 : aim.rotation.z * 0.3);
+      chest.rotation.set(away ? 0 : Math.max(-0.2, Math.min(0.2, aim.rotation.x * CHEST_NOD)), upper * 0.6, away ? 0 : aim.rotation.z * 0.3);
+      // Standing, running every way, jumping, falling over and getting up are recordings of real people. The rest is posed by now, and blends in and out of them.
+      const aside = !!emote || wheel !== null || airborne || sit;
+      const share = aside ? 0 : lying || flying ? 1 : (1 - slide) * (1 - groove * (1 - walking));
+      const turnedBy = group.rotation.y + upper;
+      let played: RecordedPose | null = null;
+      if (share > 0) {
+        if (lying) played = lyingPose(acting, slope ?? [0, 0], clock / 1000);
+        else if (flying) played = airPose(acting, gait.turn, turnedBy);
+        else {
+          const extra = acting ? extraOf(acting, walking) : { ...NO_EXTRA };
+          // Dancing on the run: a bounce on every beat.
+          played = recordedPose({ gait, time: clock / 1000 + ownTime, upper: turnedBy, extra: { ...extra, sink: extra.sink + dip * walking * 0.08 }, ...(slope && { slope }) });
+        }
+      }
+      play(played, share, emote ? 3 : airborne ? 1 : aside ? 2 : lying ? 4 : flying ? 5 : 0, dt, fresh, lying ? 0 : chest.rotation.x, lying ? 0 : aim.rotation.z * 0.6);
       aim.position.set(...AIM_FROM).add(stanceNow.carry);
-      // Whatever the back does, the head looks where they look: half of it from the neck.
+      // Whatever the back does, the head looks where they look: half of it from the neck. Down on their back, it goes with the chest.
       facing.copy(pelvis.quaternion).multiply(spine.quaternion).multiply(chest.quaternion).invert();
       turned.setFromEuler(tilt.set(...look));
       facing.multiply(turned);
+      if (down) facing.slerp(turned.identity(), 0.85);
       neck.quaternion.identity().slerp(facing, 0.5);
       head.quaternion.copy(neck.quaternion).invert().multiply(facing);
 
@@ -904,6 +924,11 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       gun.group.rotation.set(-(act?.tip ?? 0), act?.turn ?? 0, act?.roll ?? 0);
       gun.group.visible = !away;
 
+      if (away !== wasAway || fresh) {
+        armBlend = fresh ? 0 : 1;
+        wasAway = away;
+        armBones.forEach((b, i) => armsBefore[i]!.copy(b.quaternion));
+      } else armBlend = Math.max(0, armBlend - dt / BLEND);
       if (away) {
         for (const side of [0, 1]) {
           const out = side ? 1 : -1;
@@ -917,6 +942,10 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
             elbow[side]!.rotation.x = -0.5;
             fingers[side]!.rotation.z = 0;
           }
+          if (down && played?.arms) {
+            shoulder[side]!.quaternion.set(...played.arms.upper[side]!);
+            elbow[side]!.rotation.set(-played.arms.elbow[side]!, 0, 0);
+          }
         }
       } else {
         gun.group.updateMatrix();
@@ -925,9 +954,10 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
         hold(0, gun, grip, FIST, strike, weapon === 'mallet');
         hold(1, gun, act ? act.hand : fore, front === 'round' ? FIST : UNDER, strike, weapon === 'mallet');
       }
+      if (armBlend > 0) armBones.forEach((b, i) => b.quaternion.slerp(armsBefore[i]!, armBlend * armBlend * (3 - 2 * armBlend)));
       skeleton.settle();
 
-      const shake = walking * 0.6 + hurt * 6 + (airborne ? 0.4 : 0) + groove * 0.5 + (emote ? emote.wobble : 0);
+      const shake = walking * 0.6 + hurt * 6 + (airborne || flying ? 0.4 : 0) + groove * 0.5 + (emote ? emote.wobble : 0);
       for (const eye of eyes) eye(dt, shake);
       // A blink every few seconds, and eyes screwed up when they're hit.
       const since = clock / 1000 - blinkAt;

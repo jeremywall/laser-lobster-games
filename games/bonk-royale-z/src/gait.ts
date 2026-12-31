@@ -1,40 +1,31 @@
 /**
- * How a player walks and runs. Running forward and standing are recordings of real people, played by recorded.ts: this keeps where they
- * are in their stride, and how long it is. Going backwards and sideways are worked out here: the steps their legs take, and the bob, sway and twist of their
- * body, worked out from how fast and which way they're going.
+ * How a player gets about on their feet: where they are in their stride, how long it is, which way it goes, and stepping
+ * round to face another way standing still. recorded.ts plays recordings of real people by it, and works out the legs from there.
  *
  * Each browser keeps a `Gait` for every player it draws (bots too), steps it every frame with how
- * far they moved (`stepGait`), and the person model's `pose()` reads the legs and body from it
- * (`legPose`, `bodyPose`). It's plain math, so it's tested in test/gait.test.ts.
+ * far they moved (`stepGait`), and the person model's `pose()` reads the body from it (`recordedPose`, `bodyPose`).
+ * It's plain math, so it's tested in test/gait.test.ts.
  *
- * A stride is one full cycle: both feet take a step. Each foot is planted for the first `duty`
- * share of its cycle, and moves straight back under the hip at the speed the body goes forward, so
- * it doesn't slide on the ground. The rest of the cycle it swings forward through the air, the
- * knee lifting and bending and then straightening to plant the heel. Faster means longer steps and
- * less time on the ground, until sprinting has both feet in the air between steps.
+ * A stride is one full cycle: both feet take a step. Each foot is on the ground for the first share of its cycle (`downAt`),
+ * and goes straight back under them at the speed they go along, so it doesn't slide. The rest of the cycle it swings through
+ * the air. Faster means longer steps and less time on the ground, with both feet in the air between steps.
  */
 
-// Change these to tune the walk. Lengths are in units, speeds in units a second, angles in radians.
-/** From the hip to the sole of the boot, with the leg straight (see AT in skeleton.ts). */
-export const LEG_LENGTH = 0.92;
-/** The furthest a leg swings forward or back from straight down, at full tilt. */
-export const MAX_SWING = 0.82;
-/** How quickly the swing grows with speed: at this speed it's about two thirds of the way to MAX_SWING. */
-export const SWING_SPEED = 5;
-/** The share of a stride a foot is on the ground: most of it standing still, less of it the faster you go... */
-export const DUTY_STILL = 0.62;
-/** ...down to this when sprinting, with both feet off the ground between steps. */
-export const DUTY_SPRINT = 0.33;
-/** The share of a stride a foot spends on the ground drops by this for each unit a second of speed. */
-export const DUTY_DROP = 0.02;
-/** How far the knee bends while the leg swings forward, at walking speed. */
-export const KNEE_LIFT = 1.0;
+// Change these to tune it. Lengths are in units, speeds in units a second, angles in radians.
 /** Walking speed (WALK_SPEED in physics.ts): the body motion is its full size at this speed, and bigger sprinting. */
 export const BODY_SPEED = 9;
 /** How far the body bobs down as each foot plants, at walking speed. */
 export const BOB = 0.035;
-/** Going sideways, the legs turn up to this far (radians) toward the way they're going, and swing to the side for the rest. */
-export const LEG_TURN = 1.0;
+/**
+ * Going at an angle, the legs turn up to this far toward the way they go (or away from it, going backwards). Straight ahead, straight
+ * back and straight to the side they don't turn at all, with recordings for each. It changes smoothly all the way round, so there's
+ * nowhere for them to flicker between two ways of stepping.
+ */
+export const LEG_TURN = 0.6;
+/** Strides are this much shorter and quicker straight to the side, and straight back, and feet go this much less far on the ground. */
+export const SIDE_SHORT = 0.22;
+export const BACK_SHORT = 0.1;
+export const SHORT_REACH = 1.4;
 /** Faster than this is a teleport (respawning, a jump pad's landing), not walking. */
 export const TELEPORT_SPEED = 40;
 
@@ -52,56 +43,23 @@ export interface Gait {
   vz: number;
   /** A slower-easing speed, so stopping can be noticed: `settle` is how much faster they were a moment ago. */
   was: number;
-  /** How far the legs are turned toward the way they're going (rotation.y), eased. The upper body still faces the aim. */
+  /** How far the legs are turned toward the way they're going (rotation.y), eased (see LEG_TURN). The upper body still faces the aim. */
   turn: number;
-  /**
-   * True while they step backwards: going backwards at an angle, the legs turn toward the way
-   * they're going and walk backwards. It switches only well past sideways, so sidestepping doesn't flicker between the two.
-   */
-  back: boolean;
-  /**
-   * How much the recordings cover the way they're going, 0 to 1, eased: all of it forwards and forwards at an angle, and none of it
-   * sideways or backwards, which are the steps worked out here.
-   */
-  forward: number;
+  /** Which way they faced last, or null when they've only just turned up. */
+  yaw: number | null;
+  /** Standing, how far round each foot points from the way they face: feet stay put as they turn, until they step round. Right first. */
+  feet: [number, number];
+  /** Which foot is stepping round (or -1), how far through the step it is, 0 to 1, and which way it pointed as it left. */
+  round: { foot: -1 | 0 | 1; at: number; from: number };
+  /** How long the feet have been left behind, in seconds. */
+  behind: number;
 }
 
 export function newGait(): Gait {
-  return { phase: 0, speed: 0, side: 0, ahead: 1, vx: 0, vz: 0, was: 0, turn: 0, back: false, forward: 1 };
+  return { phase: 0, speed: 0, side: 0, ahead: 1, vx: 0, vz: 0, was: 0, turn: 0, yaw: null, feet: [0, 0], round: { foot: -1, at: 0, from: 0 }, behind: 0 };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-/** How far a leg swings forward and back at this speed (radians). */
-export function swingAt(speed: number): number {
-  return MAX_SWING * (1 - Math.exp(-Math.max(0, speed) / SWING_SPEED));
-}
-
-/** The share of a stride each foot is on the ground at this speed. */
-export function dutyAt(speed: number): number {
-  return clamp(DUTY_STILL - DUTY_DROP * speed, DUTY_SPRINT, DUTY_STILL);
-}
-
-/** How far in front of the hip a foot plants, and how far behind it pushes off. */
-export function reachAt(speed: number): number {
-  return LEG_LENGTH * Math.sin(swingAt(speed));
-}
-
-/**
- * How far the body goes in one stride (both feet stepping) at this speed. A planted foot slides
- * back from `reach` in front to `reach` behind while the body goes forward, in `duty` of the
- * stride, so the stride is that far over `duty`.
- */
-export function strideLength(speed: number): number {
-  return Math.max(0.3, (2 * reachAt(speed)) / dutyAt(speed));
-}
-
-/** Steps a second (two per stride) at this speed. */
-export function stepRate(speed: number): number {
-  return (2 * Math.max(0, speed)) / strideLength(speed);
-}
-
-// --- Running forward, from recordings (see recorded.ts) ---
 
 /** Strides a second, setting off and flat out. People take a little over two at a run, whatever their speed. */
 export const RUN_CADENCE_SLOW = 1.2;
@@ -119,15 +77,69 @@ export const RUN_REACH_STEEP = 0.65;
 /** A foot is never on the ground for more than this share of a stride. */
 export const RUN_DOWN_TOP = 0.46;
 
-/** How far the body goes in one stride, running forward at this speed. */
-export function runStride(speed: number): number {
-  return speed / (RUN_CADENCE - (RUN_CADENCE - RUN_CADENCE_SLOW) * Math.exp(-speed / RUN_CADENCE_SPEED));
+/** How far the body goes in one stride at this speed, `short` (see shortness) being how much shorter than running ahead. */
+export function runStride(speed: number, short = 0): number {
+  return ((1 - short) * speed) / (RUN_CADENCE - (RUN_CADENCE - RUN_CADENCE_SLOW) * Math.exp(-speed / RUN_CADENCE_SPEED));
 }
 
-/** The share of a stride each foot is on the ground, running forward at this speed, on ground this steep (how far it rises for each unit along). */
-export function downAt(speed: number, steep = 0): number {
-  const reach = Math.min(RUN_REACH_TOP, RUN_REACH + RUN_REACH_GAIN * speed) * (1 - RUN_REACH_STEEP * Math.min(1, Math.abs(steep)));
-  return Math.min(RUN_DOWN_TOP, reach / Math.max(1e-6, runStride(speed)));
+/** The share of a stride each foot is on the ground at this speed, on ground this steep (how far it rises for each unit along). */
+export function downAt(speed: number, steep = 0, short = 0): number {
+  const reach = Math.min(RUN_REACH_TOP, RUN_REACH + RUN_REACH_GAIN * speed) * (1 - RUN_REACH_STEEP * Math.min(1, Math.abs(steep))) * (1 - SHORT_REACH * short);
+  return Math.min(RUN_DOWN_TOP, reach / Math.max(1e-6, runStride(speed, short)));
+}
+
+/** How much of each way of going there is, adding up to 1: ahead, back, to the left and to the right, as the turned legs see it. */
+export function waysOf(g: Gait): { ahead: number; back: number; left: number; right: number } {
+  const [c, s] = [Math.cos(g.turn), Math.sin(g.turn)];
+  const [side, ahead] = [g.side * c - g.ahead * s, g.side * s + g.ahead * c];
+  const across = side * side;
+  return { ahead: ahead > 0 ? 1 - across : 0, back: ahead > 0 ? 0 : 1 - across, left: side > 0 ? across : 0, right: side > 0 ? 0 : across };
+}
+
+/** How much shorter their strides are for going sideways or back. */
+export function shortness(g: Gait): number {
+  const { back, left, right } = waysOf(g);
+  return (left + right) * SIDE_SHORT + back * BACK_SHORT;
+}
+
+// --- Turning on the spot ---
+
+/** Past this far round from the way they face, a foot steps round straight away. A smaller turn waits until they've stopped turning. */
+export const TURN_FAR = 0.6;
+export const TURN_NEAR = 0.12;
+export const TURN_WAIT = 0.3;
+/** How long a foot takes to step round, in seconds: about as long as in CMU's recordings of turning in place (69_16). Turning fast, it's quicker. */
+export const TURN_STEP = 0.24;
+/** Feet never point further round than this from the way they face, however fast they spin. */
+export const TURN_MOST = 1.1;
+
+/** Keeps standing feet where they are as they turn by `by`, and steps them round one at a time. */
+function stepRound(g: Gait, by: number, dt: number): void {
+  const { feet, round } = g;
+  const planted = 1 - stepping(g);
+  for (const foot of [0, 1] as const) feet[foot] = clamp(feet[foot] - by, -TURN_MOST, TURN_MOST) * (planted > 0.02 ? 1 : 0);
+  if (planted <= 0.02) {
+    round.foot = -1;
+    g.behind = 0;
+    return;
+  }
+  // Setting off, whatever's left of a turn goes with the first step.
+  if (planted < 0.98) for (const foot of [0, 1] as const) feet[foot] *= Math.exp(-12 * dt);
+  const worst = Math.abs(feet[0]) > Math.abs(feet[1]) ? 0 : 1;
+  const far = Math.abs(feet[worst]);
+  g.behind = far > TURN_NEAR && Math.abs(by) < 0.5 * dt ? g.behind + dt : far > TURN_NEAR ? g.behind : 0;
+  if (round.foot < 0 && (far > TURN_FAR || g.behind > TURN_WAIT)) Object.assign(round, { foot: worst, at: 0, from: feet[worst] });
+  if (round.foot < 0) return;
+  const foot = round.foot === 0 ? 0 : 1;
+  // It goes to where they face now, and the next one goes when it's there.
+  round.at = Math.min(1, round.at + (dt / TURN_STEP) * (1 + 1.5 * clamp((far - TURN_FAR) / (TURN_MOST - TURN_FAR), 0, 1)));
+  round.from = clamp(round.from - by, -TURN_MOST, TURN_MOST);
+  feet[foot] = round.from * (1 - round.at * round.at * (3 - 2 * round.at));
+  if (round.at >= 1) {
+    round.foot = -1;
+    // The other follows without waiting.
+    if (Math.abs(feet[1 - foot as 0 | 1]) > TURN_NEAR) g.behind = TURN_WAIT + dt;
+  }
 }
 
 /**
@@ -155,36 +167,16 @@ export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: numbe
     g.side = g.vx / g.speed;
     g.ahead = g.vz / g.speed;
   }
-  if (g.back ? g.ahead > 0.3 : g.ahead < -0.3) g.back = !g.back;
-  // How far round from forwards (or backwards) they're going, turning the legs as far as they go toward it.
-  let angle = Math.atan2(g.side, g.ahead);
-  if (g.back) angle -= Math.PI * Math.sign(angle);
-  const turn = clamp(angle, -LEG_TURN, LEG_TURN) * stepping(g);
+  // How far round from straight ahead they're going: twice round for the legs, so they face the way they go at every diagonal.
+  const turn = LEG_TURN * 2 * g.side * g.ahead * stepping(g);
   g.turn += (turn - g.turn) * (1 - Math.exp(-8 * dt));
-  const covered = g.back ? 0 : clamp((g.ahead - 0.15) / 0.35, 0, 1);
-  g.forward += (covered - g.forward) * (1 - Math.exp(-10 * dt));
-  const stepped = (g.speed * dt) / strideLength(g.speed);
-  // Running, by how far they really went and not the eased speed, so a foot on the ground stays put as they speed up and slow down.
+  const by = g.yaw === null ? 0 : Math.atan2(Math.sin(yaw - g.yaw), Math.cos(yaw - g.yaw));
+  g.yaw = yaw;
+  stepRound(g, by, dt);
+  // By how far they really went and not the eased speed, so a foot on the ground stays put as they speed up and slow down.
   const went = Math.max(0, vx * g.side + vz * g.ahead) * dt;
-  const ran = g.speed > 0.05 ? Math.min(RUN_CADENCE_TOP * dt, went / runStride(g.speed)) : 0;
-  g.phase = (g.phase + stepped + (ran - stepped) * g.forward) % 1;
-}
-
-/**
- * How one leg is turned: `turn` toward the way they're going (rotation.y), then `hip` forward and
- * back (rotation.x) and `spread` out to the side (rotation.z), in that order (three.js's
- * 'YXZ'); `knee` and `ankle` bent (rotation.x).
- */
-export interface LegPose {
-  turn: number;
-  hip: number;
-  spread: number;
-  knee: number;
-  ankle: number;
-  /** Where the foot is along the way they're going: 1 planted in front, -1 pushing off behind. */
-  reach: number;
-  /** True while the foot is on the ground. */
-  planted: boolean;
+  const ran = g.speed > 0.05 ? Math.min(RUN_CADENCE_TOP * dt, went / runStride(g.speed, shortness(g))) : 0;
+  g.phase = (g.phase + ran) % 1;
 }
 
 /** 0 standing still to 1 walking along: how much of the walk shows. */
@@ -196,54 +188,6 @@ export function stepping(g: Gait): number {
 /** How much they're stopping: 1 just after a run comes to a halt, easing off over a moment. */
 export function settle(g: Gait): number {
   return clamp((g.was - g.speed) / BODY_SPEED, 0, 1);
-}
-
-/** How leg `leg` (0 or 1; leg 0 is at x = -0.12) is turned at this point in the gait. */
-export function legPose(g: Gait, leg: number): LegPose {
-  const duty = dutyAt(g.speed);
-  const p = (g.phase + (leg ? 0.5 : 0)) % 1;
-  const on = stepping(g);
-  let u: number;
-  let lift = 0;
-  let toes: number;
-  if (p < duty) {
-    // Planted, sliding straight back under the hip as fast as the body goes along. The heel
-    // lands with the toes up, the sole goes flat, and the toes push off at the back.
-    u = 1 - (2 * p) / duty;
-    toes = 0.5 * clamp((-u - 0.5) / 0.5, 0, 1) ** 2 - 0.35 * clamp((u - 0.6) / 0.4, 0, 1);
-  } else {
-    // Swinging forward through the air: toes still tipped down from the push off, then up ready for the heel.
-    const q = (p - duty) / (1 - duty);
-    u = -Math.cos(Math.PI * q);
-    lift = Math.sin(Math.PI * q);
-    toes = 0.5 * (1 - q) ** 2 - 0.35 * q * q;
-  }
-  // Which way they're going as the turned leg sees it.
-  const c = Math.cos(g.turn);
-  const s = Math.sin(g.turn);
-  const side = g.side * c - g.ahead * s;
-  const ahead = g.side * s + g.ahead * c;
-  const reach = reachAt(g.speed);
-  // A higher knee the faster they go.
-  const knee = lift * KNEE_LIFT * on * (0.6 + 0.4 * clamp(g.speed / BODY_SPEED, 0, 1.5))
-    // and a little give in the planted knee as the weight comes over it.
-    + (lift ? 0 : 0.12 * on * (1 - Math.abs(u)));
-  // Coming to a stop, the knees give a little.
-  const give = 0.3 * settle(g);
-  // Where the foot is from under the hip, out to the side and ahead, in the turned leg's own space.
-  // Stepping sideways, the legs swing across, set a little wider apart.
-  const out = leg ? 1 : -1;
-  const x = u * reach * side + out * 0.09 * Math.abs(side) * on;
-  const z = u * reach * ahead;
-  // Swinging the leg out to the side, then forward or back, puts the foot just there.
-  const spread = Math.asin(clamp(x / LEG_LENGTH, -1, 1));
-  const hip = -Math.asin(clamp(z / (LEG_LENGTH * Math.cos(spread)), -1, 1))
-    // The thigh lifts forward with the knee, whichever way they're going.
-    - knee * 0.45 * lift - give * 0.5;
-  // The boot stays flat on the ground while planted, hangs a bit in the air, and tips with the step.
-  const flat = -(hip + knee + give) * (1 - lift);
-  // Going backwards the boot tips the other way: landing on the toes, lifting the toes first.
-  return { turn: g.turn, hip, spread, knee: knee + give, ankle: flat + toes * ahead * on, reach: u, planted: lift === 0 };
 }
 
 /** How the body moves with the steps. All of it is 0 standing still. */

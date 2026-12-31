@@ -1,6 +1,6 @@
 /**
- * Plays clips of real people moving (clips.ts) on a person's skeleton: standing still, jogging and sprinting, mixed by how
- * fast they go. It works out how every joint below the neck is turned, on plain numbers, so it's tested without a browser
+ * Plays clips of real people moving (clips.ts) on a person's skeleton: standing still, jogging, sprinting, backing up and
+ * sidestepping, mixed by how fast and which way they go; and whole moves, such as a jump or a fall (acting.ts says when). It works out how every joint below the neck is turned, on plain numbers, so it's tested without a browser
  * (test/recorded.test.ts). people.ts puts it on the bones, with the arms, the weapon and the head on top.
  *
  * The recordings follow the game, never the other way round. People here go much faster than anyone with legs that long
@@ -8,11 +8,11 @@
  * foot is, and the hips and knees are worked out from there. That way a foot on the ground stays just where it landed, at any
  * speed and on any slope, and a knee can't bend the wrong way.
  */
-import { CLIPS } from './clips.ts';
-import { downAt, runStride, settle, stepping } from './gait.ts';
+import { CLIPS, MOVES } from './clips.ts';
+import { downAt, runStride, settle, shortness, SIDE_SHORT, stepping, waysOf } from './gait.ts';
 import type { Gait } from './gait.ts';
-import { AT } from './skeleton.ts';
-import { aboutX, aboutY, aboutZ, cross, fromAxes, fromLine, long, scaled, squareTo, times, turned, undo } from './turns.ts';
+import { AT, FOREARM, UPPER_ARM } from './skeleton.ts';
+import { aboutX, aboutY, aboutZ, cross, fromAxes, fromLine, long, minus, plus, scaled, squareTo, times, turned, undo } from './turns.ts';
 import type { Quat, Vec3 } from './turns.ts';
 
 // Change these to tune how the clips play. Lengths are in units, speeds in units a second, angles in radians.
@@ -49,6 +49,13 @@ const TIPTOE = 0.5;
 const STRAIGHTEST = 0.997;
 /** Hills steeper than this count as this steep, for the feet. */
 export const STEEPEST = 0.8;
+/** Going sideways, the foot that swings past the other goes this much further round behind it than recorded. */
+const PAST = 0.1;
+/** Stepping round to face another way: how high a foot comes up, how far its toe hangs, and how far the hips turn after the chest and shift over the other foot. */
+const ROUND_LIFT = 0.09;
+const ROUND_TIP = 0.35;
+const ROUND_HIPS = 0.6;
+const ROUND_SHIFT = 0.035;
 
 // What's in a clip. The converter (mocap/convert.ts) writes them, so changing these means running it again.
 /** The leg, from the hip to the ankle, and the two halves of it. */
@@ -64,6 +71,9 @@ export const CONTACT = 0.25;
 /** The numbers for each leg, and for a whole frame. */
 export const PER_LEG = 8;
 export const CHANNELS = 17 + 2 * PER_LEG;
+/** The same for a whole move. */
+const PER_MOVE_LEG = 7;
+export const MOVE_CHANNELS = 17 + 2 * PER_MOVE_LEG;
 /** Where in a frame things start: the hips' place and turn, the chest's turn, then the arms and legs, right first. */
 const HIPS_TURN = 3;
 const CHEST_TURN = 6;
@@ -76,9 +86,12 @@ const LEGS = 17;
  * - the hips: how far off where they stand at rest (3), and turned (3)
  * - the chest: turned (3), from the ground and not from the hips
  * - each arm: the upper arm turned from the chest (3), and the elbow's bend
- * - each leg: how far to the side the foot is; how far ahead it is (running, 1 where it lands and -1 where it leaves the
- *   ground); how far off the ground it is; how far up and ahead the knee's hinge points (2); and how far the shoe's toe
+ * - each leg: how far to the left the foot is (sidestepping, how far ahead); how far along the way they go it is (1 where it
+ *   lands and -1 where it leaves the ground; standing, how far ahead); how far off the ground it is; how far up and ahead the knee's hinge points (2); and how far the shoe's toe
  *   points down, round to the left, and rolled over (3)
+ *
+ * A whole move (MOVES) has the hips, chest and arms the same, then for each leg how it's turned at the hip (3), how far the knee
+ * bends, and how the shoe's turned at the ankle (3): 31 numbers a frame.
  *
  * The other turns are three numbers too: the line it's about, as long as the angle (see fromLine in turns.ts).
  */
@@ -86,8 +99,8 @@ export interface Clip {
   frames: number;
   /** How long the recording took. */
   seconds: number;
-  /** Running, where the middle of a foot's time on the ground is, ahead of the hips. */
-  middle: number;
+  /** Where the middle of each foot's time on the ground is from the hips, right first: how far ahead, or sidestepping, how far to the left. */
+  middle: [number, number];
   /** The frames, 16 bits a number, in base64. */
   data: string;
 }
@@ -110,10 +123,11 @@ export function unpacked(clip: Clip): Float32Array {
 }
 
 export type ClipName = keyof typeof CLIPS;
-const opened = new Map<ClipName, Float32Array>();
-const open = (name: ClipName): Float32Array => {
-  let numbers = opened.get(name);
-  if (!numbers) opened.set(name, numbers = unpacked(CLIPS[name]));
+export type MoveName = keyof typeof MOVES;
+const opened = new Map<Clip, Float32Array>();
+const open = (clip: Clip): Float32Array => {
+  let numbers = opened.get(clip);
+  if (!numbers) opened.set(clip, numbers = unpacked(clip));
   return numbers;
 };
 
@@ -121,7 +135,7 @@ const open = (name: ClipName): Float32Array => {
 export function sample(name: ClipName, at: number, share: number, into: Float64Array): void {
   if (share <= 0) return;
   const { frames } = CLIPS[name];
-  const numbers = open(name);
+  const numbers = open(CLIPS[name]);
   const spot = (at - Math.floor(at)) * frames;
   const i = Math.floor(spot) % frames;
   const t = spot - Math.floor(spot);
@@ -132,6 +146,16 @@ export function sample(name: ClipName, at: number, share: number, into: Float64A
   const wc = share * (-3 * t3 + 4 * t2 + t) / 2;
   const wd = share * (t3 - t2) / 2;
   for (let n = 0; n < CHANNELS; n++) into[n]! += wa * numbers[a + n]! + wb * numbers[b + n]! + wc * numbers[c + n]! + wd * numbers[d + n]!;
+}
+
+/** Adds `share` of a whole move to `into`, `at` (0 to 1) of the way through it. */
+export function sampleMove(name: MoveName, at: number, share: number, into: Float64Array): void {
+  const clip: Clip = MOVES[name];
+  const numbers = open(clip);
+  const spot = clamp(at, 0, 1) * (clip.frames - 1);
+  const i = Math.min(clip.frames - 2, Math.floor(spot));
+  const t = spot - i;
+  for (let n = 0; n < MOVE_CHANNELS; n++) into[n]! += share * (numbers[i * MOVE_CHANNELS + n]! * (1 - t) + numbers[(i + 1) * MOVE_CHANNELS + n]! * t);
 }
 
 /** Where in a clip a point of the stride is: a foot is on the ground for `down` of the stride, and for CONTACT of the clip. */
@@ -164,7 +188,21 @@ export interface RecordedPose {
   arm: [Vec3, Vec3];
   /** Whether each foot is on the ground. */
   down: [boolean, boolean];
+  /** In a whole move, how each upper arm is turned from the chest and how far the elbow bends, for when there's no weapon in their hands. */
+  arms?: { upper: [Quat, Quat]; elbow: [number, number] };
 }
+
+/** What acting.ts adds to standing and running: landing, and being hit. All of it is 0 most of the time. */
+export interface Extra {
+  /** How far the hips sink, with the feet staying where they are. */
+  sink: number;
+  /** How far the hips are pushed to their left, and ahead. */
+  push: [number, number];
+  /** How the hips and the chest tip, as fromLine takes it. */
+  hips: Vec3;
+  chest: Vec3;
+}
+export const NO_EXTRA: Extra = { sink: 0, push: [0, 0], hips: [0, 0, 0], chest: [0, 0, 0] };
 
 export interface Moving {
   gait: Gait;
@@ -174,6 +212,7 @@ export interface Moving {
   slope?: readonly [number, number];
   /** How far the chest is turned round for holding a weapon. */
   upper?: number;
+  extra?: Extra;
 }
 
 /** From the hips up to the middle of the back's bend, and to the shoulders the weapon turns about. */
@@ -187,38 +226,138 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const smooth = (t: number) => { const v = clamp(t, 0, 1); return v * v * (3 - 2 * v); };
 const frame = new Float64Array(CHANNELS);
 const stood = new Float64Array(CHANNELS);
-const line = (from: Float64Array, i: number): Quat => fromLine(from[i]!, from[i + 1]!, from[i + 2]!);
+const stride = new Float64Array(CHANNELS);
+const line = (from: ArrayLike<number>, i: number): Quat => fromLine(from[i]!, from[i + 1]!, from[i + 2]!);
 
-export function recordedPose({ gait, time, slope = [0, 0], upper = 0 }: Moving): RecordedPose {
+/** Where the middle of the shoulders gets to, for the weapon to go with. */
+function shouldersAt(at: Vec3, pelvis: Quat, back: Quat): Vec3 {
+  return plus(plus(at, turned(pelvis, [0, WAIST_UP, 0])), turned(back, [0, SHOULDERS_UP - WAIST_UP, 0]));
+}
+
+/** A frame of a whole move as a pose. */
+export function poseOf(numbers: ArrayLike<number>): RecordedPose {
+  const [pelvis, chest] = [line(numbers, HIPS_TURN), line(numbers, CHEST_TURN)];
+  const at: Vec3 = [numbers[0]!, AT.pelvis[1] + numbers[1]!, numbers[2]!];
+  const upper = [0, 1].map((side) => line(numbers, ARMS + side * 4)) as [Quat, Quat];
+  const leg = (side: number) => LEGS + side * PER_MOVE_LEG;
+  return {
+    at, pelvis, chest,
+    hip: [line(numbers, leg(0)), line(numbers, leg(1))],
+    knee: [Math.max(0, numbers[leg(0) + 3]!), Math.max(0, numbers[leg(1) + 3]!)],
+    ankle: [line(numbers, leg(0) + 4), line(numbers, leg(1) + 4)],
+    shoulders: shouldersAt(at, pelvis, chest),
+    arm: upper.map((q) => turned(chest, turned(q, [0, -1, 0]))) as [Vec3, Vec3],
+    arms: { upper, elbow: [Math.max(0, numbers[ARMS + 3]!), Math.max(0, numbers[ARMS + 7]!)] },
+    down: [false, false],
+  };
+}
+
+/** Spots on the chest that touch the ground first, lying down: the backpack's corners, the shoulders and the back of the head. From the ground, stood at rest. */
+const BACK_SPOTS: Vec3[] = [[0.12, 1.12, -0.33], [-0.12, 1.12, -0.33], [0.12, 1.33, -0.31], [-0.12, 1.33, -0.31], [0.25, 1.36, -0.08], [-0.25, 1.36, -0.08], [0, 1.6, -0.17], [0, 1.6, 0.17], [0, 1.2, 0.17]];
+/** And on the hips. */
+const SEAT_SPOTS: Vec3[] = [[0.12, 0.84, -0.13], [-0.12, 0.84, -0.13], [0.2, 0.9, 0], [-0.2, 0.9, 0], [0, 0.88, 0.14]];
+
+/** How high the lowest bit of them is. */
+export function lowestOf(pose: RecordedPose): number {
+  const { at, pelvis, chest } = pose;
+  let lowest = Infinity;
+  const feel = (p: Vec3, round = 0) => { lowest = Math.min(lowest, p[1] - round); };
+  for (const spot of SEAT_SPOTS) feel(plus(at, turned(pelvis, minus(spot, AT.pelvis))));
+  const waist = plus(at, turned(pelvis, [0, WAIST_UP, 0]));
+  const onChest = (spot: Vec3) => plus(waist, turned(chest, minus(spot, [0, AT.pelvis[1] + WAIST_UP, 0])));
+  for (const spot of BACK_SPOTS) feel(onChest(spot));
+  for (const side of [0, 1] as const) {
+    const thigh = times(pelvis, pose.hip[side]);
+    const knee = plus(plus(at, turned(pelvis, [AT.hip[side][0], 0, 0])), turned(thigh, [0, -THIGH, 0]));
+    const shin = times(thigh, aboutX(pose.knee[side]));
+    const ankle = plus(knee, turned(shin, [0, -SHIN, 0]));
+    const shoe = times(shin, pose.ankle[side]);
+    feel(knee, 0.07);
+    for (const end of [HEEL, TOE]) feel(plus(ankle, turned(shoe, [0, -SOLE, end])));
+    if (!pose.arms) continue;
+    const upper = times(chest, pose.arms.upper[side]);
+    const elbow = plus(onChest(AT.shoulder[side]), turned(upper, [0, -UPPER_ARM, 0]));
+    feel(elbow, 0.05);
+    feel(plus(elbow, turned(times(upper, aboutX(-pose.arms.elbow[side])), [0, -FOREARM - 0.06, 0])), 0.04);
+  }
+  return lowest;
+}
+
+/** Lays a pose along the ground, `flat` of the way: all the way lying down, not at all stood up. */
+export function layOn(pose: RecordedPose, slope: readonly [number, number], flat: number): RecordedPose {
+  if (flat <= 0 || (!slope[0] && !slope[1])) return pose;
+  const [left, ahead] = [clamp(slope[0], -STEEPEST, STEEPEST), clamp(slope[1], -STEEPEST, STEEPEST)];
+  const lean = times(aboutZ(Math.atan(left) * flat), aboutX(-Math.atan(ahead) * flat));
+  return {
+    ...pose, at: turned(lean, pose.at), pelvis: times(lean, pose.pelvis), chest: times(lean, pose.chest), shoulders: turned(lean, pose.shoulders),
+    arm: pose.arm.map((v) => turned(lean, v)) as [Vec3, Vec3],
+  };
+}
+
+export function recordedPose({ gait, time, slope = [0, 0], upper = 0, extra = NO_EXTRA }: Moving): RecordedPose {
   const { speed } = gait;
   const moving = stepping(gait);
   const [left, ahead] = [clamp(slope[0], -STEEPEST, STEEPEST), clamp(slope[1], -STEEPEST, STEEPEST)];
   /** How steeply it goes up the way they're going. */
   const climb = left * gait.side + ahead * gait.ahead;
-  const down = downAt(speed, climb);
+  const short = shortness(gait);
+  const down = downAt(speed, climb, short);
   const quick = clamp((speed - JOG_AT) / (SPRINT_AT - JOG_AT), 0, 1);
   const sprint = smooth(quick);
   frame.fill(0);
   stood.fill(0);
   const at = clipAt(gait.phase, down);
   sample('stand', time / CLIPS.stand.seconds, 1 - moving, stood);
-  sample('jog', at, moving * (1 - sprint), frame);
-  sample('sprint', at, moving * sprint, frame);
-  const middle = CLIPS.jog.middle * (1 - sprint) + CLIPS.sprint.middle * sprint + FORWARD + climb * UPHILL;
+  const ways = waysOf(gait);
+  /** Where the middle of each foot's time on the ground is, as the turned legs see it: to the left, then ahead. */
+  const middles: [number, number][] = [[0, 0], [0, 0]];
+  const mix = (name: Exclude<ClipName, 'stand'>, share: number, across: boolean) => {
+    if (share <= 0) return;
+    stride.fill(0);
+    sample(name, at, share, stride);
+    for (const side of [0, 1]) {
+      const c = LEGS + side * PER_LEG;
+      const middle = CLIPS[name].middle[side]! * share;
+      if (across) {
+        // Swinging past the foot that's on the ground, it goes round behind it.
+        middles[side]![1] += stride[c]! - PAST * share * Math.min(1, (stride[c + 2]! / share) * 8);
+        middles[side]![0] += middle;
+        stride[c] = 0;
+      } else middles[side]![1] += middle;
+    }
+    for (let i = 0; i < CHANNELS; i++) frame[i]! += stride[i]!;
+  };
+  mix('jog', moving * ways.ahead * (1 - sprint), false);
+  mix('sprint', moving * ways.ahead * sprint, false);
+  mix('back', moving * ways.back, false);
+  mix('left', moving * ways.left, true);
+  mix('right', moving * ways.right, true);
+  /** How far along the way they go feet land from where they're recorded. */
+  const further = (FORWARD * (1 - short / SIDE_SHORT) + climb * UPHILL) * moving;
   // Half of how far a foot goes back under them while it's down.
-  const reach = (runStride(speed) * down) / 2;
+  const reach = (runStride(speed, short) * down) / 2;
 
   // The legs face the way they go, the hips some of the way there, and the chest stays on the aim.
   const round = gait.turn;
   const way = aboutY(round);
   const leaning = clamp((speed - gait.was) / JOG_AT, 0, 1) * START_LEAN - settle(gait) * STOP_LEAN
-    + (climb * HILL_LEAN + sprint * SPRINT_LEAN) * moving;
+    + (climb * HILL_LEAN + sprint * ways.ahead * SPRINT_LEAN) * moving;
+  /** Leaning so far the way they're going. */
+  const into = (a: number): Quat => fromLine(gait.ahead * a, 0, -gait.side * a);
+  // Standing, the feet are left behind as they turn, and the hips come round between the two.
+  const planted = 1 - moving;
+  const [right, leftFoot] = gait.feet;
+  const hipsBack = ((right + leftFoot) / 2) * ROUND_HIPS * planted;
+  const { foot: rounding, at: roundAt } = gait.round;
+  const lifting = rounding < 0 ? 0 : Math.sin(Math.PI * roundAt) * planted;
   for (let i = 0; i < LEGS; i++) frame[i]! += stood[i]!;
-  const pelvis = times(times(way, times(aboutX(leaning * 0.5), line(frame, HIPS_TURN))), aboutY((HIPS_ROUND - 1) * round));
+  const pelvis = times(fromLine(...extra.hips), times(times(into(leaning * 0.5), times(way, line(frame, HIPS_TURN))), aboutY((HIPS_ROUND - 1) * round + hipsBack)));
   frame[CHEST_TURN + 1]! *= SHOULDERS;
-  const chest = times(times(way, times(aboutX(leaning), line(frame, CHEST_TURN))), aboutY(upper - round));
+  const chest = times(fromLine(...extra.chest), times(times(into(leaning), times(way, line(frame, CHEST_TURN))), aboutY(upper - round)));
   const hips = turned(way, [frame[0]!, 0, frame[2]!]);
-  hips[1] = AT.pelvis[1] + frame[1]! - SOFT - STOP_SINK * settle(gait);
+  hips[0] += extra.push[0] + (rounding === 0 ? 1 : -1) * ROUND_SHIFT * lifting;
+  hips[2] += extra.push[1];
+  hips[1] = AT.pelvis[1] + frame[1]! - SOFT - STOP_SINK * settle(gait) - extra.sink;
 
   // Where each ankle goes: the shoe on the ground, or as far off it as in the clip.
   const spots: Vec3[] = [];
@@ -229,25 +368,31 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0 }: Moving):
     const c = LEGS + side * PER_LEG;
     const p = (gait.phase + (side ? 0.5 : 0)) % 1;
     const on = p < down;
-    landed.push(on || moving < 0.02);
+    const swinging = side === rounding ? lifting : 0;
+    landed.push((on || moving < 0.02) && !swinging);
     // On the ground it goes straight back as fast as they go forward. In the air it goes the way the clip does.
     const along = reach * (on ? 1 - (2 * p) / down : moving > 0 ? frame[c + 1]! / moving : 0);
-    const off = on ? 0 : Math.max(0, frame[c + 2]!) * LIFT;
-    const base = turned(way, [frame[c]!, 0, middle * moving]);
-    const x = base[0] + stood[c]! + gait.side * along;
-    const z = base[2] + stood[c + 1]! + gait.ahead * along;
+    const off = (on ? 0 : Math.max(0, frame[c + 2]!) * LIFT) + ROUND_LIFT * swinging;
+    const base = turned(way, [frame[c]! + middles[side]![0], 0, middles[side]![1]]);
+    // Standing, it stays where it is as they turn round over it.
+    const behind = gait.feet[side]! * planted;
+    const stand = turned(aboutY(behind), [stood[c]!, 0, stood[c + 1]!]);
+    const x = base[0] + stand[0] + gait.side * (along + further);
+    const z = base[2] + stand[2] + gait.ahead * (along + further);
     // The sole lies along the ground, whichever way that leans, and comes level again as it lifts. Up something steep they're on their toes.
     const lies = clamp(1 - off / 0.3, 0, 1);
-    const tip = frame[c + 5]! + stood[c + 5]! + Math.max(0, Math.atan(climb)) * TIPTOE * lies * moving;
-    const splay = frame[c + 6]! + stood[c + 6]!;
+    const tip = frame[c + 5]! + stood[c + 5]! + Math.max(0, Math.atan(climb)) * TIPTOE * lies * moving + ROUND_TIP * swinging;
+    const splay = frame[c + 6]! + stood[c + 6]! + behind;
     const socket = turned(pelvis, [AT.hip[side]![0], 0, 0]);
-    const eased = Math.max(1 - moving, on ? 1 : 1 - smooth(Math.min(p - down, 1 - p) / SINKING));
+    const eased = Math.max(planted, on ? 1 : 1 - smooth(Math.min(p - down, 1 - p) / SINKING));
     // A shoe on a slope reaches less far across the map.
     const [sideways, forward] = [Math.sin(round + splay), Math.cos(round + splay)];
     const flat = 1 + (1 / Math.hypot(1, left * sideways + ahead * forward) - 1) * lies;
+    /** How far in front of them it is, as the foot points. */
+    const behindThem = (gait.side * sideways + gait.ahead * forward) * along;
     let shoe: Quat;
     let spot: Vec3;
-    let short: number;
+    let lacking: number;
     let push = 0;
     for (let tries = 0; ; tries++) {
       shoe = times(way, shoeTurn(tip + push, splay, frame[c + 7]! + stood[c + 7]!));
@@ -259,15 +404,15 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0 }: Moving):
       spot = [ex - sole[0], ex * left + ez * ahead + off - sole[1], ez - sole[2]];
       // How far above where the leg can reach the hips are.
       const across = Math.min(LEG * 0.9, Math.hypot(spot[0] - hips[0] - socket[0], spot[2] - hips[2] - socket[2]));
-      short = hips[1] + socket[1] - spot[1] - Math.sqrt((LEG * STRAIGHTEST) ** 2 - across * across);
+      lacking = hips[1] + socket[1] - spot[1] - Math.sqrt((LEG * STRAIGHTEST) ** 2 - across * across);
       // Behind them, it pushes off further over its toes to reach.
-      if (tries === 3 || short <= 0 || along >= 0 || tip <= 0) break;
-      push = Math.min(PUSH_OFF, push + (short / TOE) * eased * Math.min(1, tip / 0.3));
+      if (tries === 3 || lacking <= 0 || behindThem >= 0 || tip <= 0) break;
+      push = Math.min(PUSH_OFF, push + (lacking / TOE) * eased * Math.min(1, tip / 0.3));
     }
     spots.push(spot);
     shoes.push(shoe);
     // If that's not enough, on a long stride or a steep hill, the hips sink until a foot on the ground can reach it.
-    sink = Math.max(sink, short * eased);
+    sink = Math.max(sink, lacking * eased);
   }
   hips[1] -= sink;
 
@@ -282,7 +427,7 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0 }: Moving):
     const far = clamp(long(to), 0.2, LEG * STRAIGHTEST);
     const toward = scaled(to, 1 / Math.max(1e-6, long(to)));
     const [hy, hz] = [frame[c + 3]! + stood[c + 3]!, frame[c + 4]! + stood[c + 4]!];
-    const hinge = squareTo(turned(way, [Math.sqrt(Math.max(0.1, 1 - hy * hy - hz * hz)), hy, hz]), toward);
+    const hinge = squareTo(turned(times(way, aboutY(gait.feet[side]! * planted)), [Math.sqrt(Math.max(0.1, 1 - hy * hy - hz * hz)), hy, hz]), toward);
     const front = cross(toward, hinge);
     const cos = clamp((THIGH * THIGH + far * far - SHIN * SHIN) / (2 * THIGH * far), -1, 1);
     const sin = Math.sqrt(1 - cos * cos);
@@ -295,7 +440,6 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0 }: Moving):
   }
   const arm = [0, 1].map((side) => turned(chest, turned(line(frame, ARMS + side * 4), [0, -1, 0]))) as [Vec3, Vec3];
   const back = times(chest, aboutY(-upper));
-  const [low, high] = [turned(pelvis, [0, WAIST_UP, 0]), turned(back, [0, SHOULDERS_UP - WAIST_UP, 0])];
-  const shoulders: Vec3 = [hips[0] + low[0] + high[0], hips[1] + low[1] + high[1], hips[2] + low[2] + high[2]];
+  const shoulders = shouldersAt(hips, pelvis, back);
   return { at: hips, shoulders, pelvis, chest, hip: hip as [Quat, Quat], knee: knee as [number, number], ankle: ankle as [Quat, Quat], arm, down: landed as [boolean, boolean] };
 }
