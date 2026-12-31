@@ -185,6 +185,11 @@ playing during games. Keys and buttons are in `docs/CONTROLS.md`.
    for anyone with `isBot`.
    If everyone wins or loses together, set `coop: true` and finish with everybody in `winnerIds`
    (or nobody): the lobby then says the crew won together, not that they tied.
+   `finish` can say more, and a game that leaves these out needs nothing else: `team` says
+   whether this round was played as a team, for a game with modes of both kinds (left out, it's
+   `coop`), and `stars`, such as `{ got: 3, outOf: 5, playerIds }`, makes the lobby say how many
+   stars the players in its `playerIds` got instead of who won. Only the players in `winnerIds` get
+   a 👑 win, so a round can earn stars without earning a win. Kitty Catwalk uses both.
 5. To make noise, set `sound: true` in the manifest and connect sounds to
    `audio().output`. `@lobster/game-sdk/synth` can make simple ones for you. The
    mute button then works by itself.

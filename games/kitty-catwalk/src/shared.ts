@@ -1,7 +1,7 @@
 import type { Coat } from './coats.ts';
 import type { ThemeId } from './items.ts';
 import type { PartId, PerPart } from './parts.ts';
-import { EXACT_POINTS, ROUNDS, STAR_SHARES } from './tuning.ts';
+import { EXACT_POINTS, ROUNDS, STAR_SHARES, WIN_STARS } from './tuning.ts';
 import { PARTS } from './parts.ts';
 import type { StarTitle, TeamTitle } from './titles.ts';
 
@@ -127,7 +127,12 @@ export type Action =
 
 export const MOST_POINTS = ROUNDS * PARTS.length * EXACT_POINTS;
 
+export const MOST_STARS = STAR_SHARES.length + 1;
+
 /** The team's star rating, 1 to 5. */
 export function starsFor(total: number): number {
   return 1 + STAR_SHARES.filter((share) => total >= share * MOST_POINTS).length;
 }
+
+/** Whether that many stars earn the team a win. */
+export const earnsWin = (stars: number) => stars >= WIN_STARS;

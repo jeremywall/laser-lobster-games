@@ -7,18 +7,10 @@ import { Lobster } from './Lobster.tsx';
 import { leaveLobby, send } from './connection.ts';
 import { GameBrowser, GameSearch } from './GameBrowser.tsx';
 import { findGame } from './games.ts';
+import { resultText } from './result.ts';
 import { ABOUT_PATH, Link } from './route.tsx';
 import { BuildFooter, EnvironmentBadge } from './version.tsx';
 import { VoiceButtons, VoiceStatus, VoiceTags, useMicKey } from './VoiceControls.tsx';
-
-function resultText({ gameId, winnerNames }: NonNullable<LobbySnapshot['lastResult']>): string {
-  const manifest = findGame(gameId)?.manifest;
-  const name = manifest?.name ?? 'the game';
-  if (winnerNames.length === 0) return `Nobody won ${name} this time.`;
-  if (winnerNames.length === 1) return `${winnerNames[0]} won ${name}!`;
-  if (manifest?.coop) return `${winnerNames.slice(0, -1).join(', ')} and ${winnerNames.at(-1)} won ${name} together!`;
-  return `${winnerNames.join(' and ')} tied at ${name}!`;
-}
 
 function InviteButton({ code }: { code: string }) {
   const [label, setLabel] = useState('Copy invite link');

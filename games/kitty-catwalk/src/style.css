@@ -136,6 +136,9 @@
 .kc-stars { display: flex; gap: 6px; font-size: clamp(2.6rem, 11vmin, 4.4rem); line-height: 1; }
 .kc-stars span { color: #ffffff30; }
 .kc-stars .is-lit { color: var(--gold); text-shadow: 0 0 16px #ffc93399; animation: kc-pop 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) calc(0.35s * var(--i) + 0.3s) both; }
+/* Says whether that's a win once the stars are lit, so it doesn't give them away. */
+.kc-over-win { font: 400 1.15rem/1.15 'Lilita One', sans-serif; animation: kc-pop 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) var(--from, 1.8s) both; }
+.kc-over-win.is-won { color: var(--gold); }
 .kc-over-total { font: 400 1.6rem/1.1 'Lilita One', sans-serif; }
 .kc-over-rounds { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; font-weight: 800; font-size: 0.85rem; }
 .kc-over-rounds span { padding: 2px 10px; border-radius: 99px; background: #ffffff26; }
@@ -177,6 +180,10 @@
 .kc.is-low .kc-title-name { font-size: 0.88rem; }
 .kc.is-low .kc-title-by { font-size: 0.78rem; }
 .kc.is-low .kc-title-emoji { font-size: 1.2rem; }
+.kc.is-low .kc-over:has(.kc-title) { gap: 4px; padding-block: 9px; }
+.kc.is-low .kc-over-win { font-size: 1.05rem; }
+/* With titles to show there's only room for the line about the win. */
+.kc:is(.is-low, .is-short) .kc-over:has(.kc-title) .kc-over-note { display: none; }
 
 /* Phones held sideways. */
 .kc.is-short .kc-panel { gap: 5px; padding: 6px 8px; }
@@ -201,8 +208,17 @@
 .kc.is-short .kc-over { gap: 3px; padding: 8px 14px; }
 .kc.is-short .kc-over-title { font-size: 1.2rem; }
 .kc.is-short .kc-stars { font-size: 2.2rem; }
+.kc.is-short .kc-over-win { font-size: 1rem; }
 .kc.is-short .kc-over-total { font-size: 1.2rem; }
 .kc.is-short .kc-over:has(.kc-title) :is(.kc-title-why, .kc-over-rounds) { display: none; }
+@media (max-height: 350px) {
+  .kc.is-wide .kc-over:has(.kc-title) { width: 60%; gap: 2px; padding: 3px 8px; }
+  .kc.is-wide .kc-over:has(.kc-title) .kc-over-title { display: none; }
+  .kc.is-wide .kc-over:has(.kc-title) .kc-stars { font-size: 1.8rem; }
+  .kc.is-wide .kc-title { padding: 2px 7px; }
+  .kc.is-wide .kc-title-name { font-size: 0.88rem; }
+  .kc.is-wide .kc-title-by { font-size: 0.78rem; -webkit-line-clamp: 1; }
+}
 .kc.is-short .kc-title { padding: 3px 7px; }
 .kc.is-short .kc-title-name { font-size: 0.85rem; }
 .kc.is-short .kc-title-by { font-size: 0.75rem; -webkit-line-clamp: 1; }

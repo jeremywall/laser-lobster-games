@@ -480,12 +480,19 @@ export class Lobby {
 
   private finishRound(round: Round, result: GameResult): void {
     if (this.round !== round) return;
-    const winners = round.players.filter((p) => result.winnerIds.includes(p.id));
+    const named = (ids: string[]) => round.players.filter((p) => ids.includes(p.id));
+    const winners = named(result.winnerIds);
     for (const { id } of winners) {
       const member = this.members.get(id);
       if (member) member.wins++;
     }
-    this.lastResult = { gameId: round.def.manifest.id, winnerNames: winners.map((w) => w.name) };
+    const { team, stars } = result;
+    this.lastResult = {
+      gameId: round.def.manifest.id,
+      winnerNames: winners.map((w) => w.name),
+      ...(team !== undefined && { team }),
+      ...(stars && { stars: { got: stars.got, outOf: stars.outOf, names: named(stars.playerIds).map((p) => p.name) } }),
+    };
     this.stopRound();
     this.broadcastLobby();
   }

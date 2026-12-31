@@ -1,4 +1,4 @@
-import type { Player } from '@lobster/game-sdk';
+import type { GameResult, Player } from '@lobster/game-sdk';
 import { isRudeName } from './nameFilter.ts';
 
 /** Messages between the website and the lobby server. Games never see these. */
@@ -22,6 +22,14 @@ export interface LobbyPlayer extends Player {
   wins: number;
 }
 
+/** How the last game went, with `team` and `stars` only if the game gave them. */
+export interface LastResult extends Omit<GameResult, 'winnerIds' | 'stars'> {
+  gameId: string;
+  winnerNames: string[];
+  /** `names` is who got the stars, who may not have won. */
+  stars?: { got: number; outOf: number; names: string[] };
+}
+
 export interface LobbySnapshot {
   code: string;
   hostId: string;
@@ -30,7 +38,7 @@ export interface LobbySnapshot {
   /** Computer players filling empty spots. They make room when friends join. */
   bots: Player[];
   game: { id: string; round: number; players: Player[] } | null;
-  lastResult: { gameId: string; winnerNames: string[] } | null;
+  lastResult: LastResult | null;
   /** The server has test tools on (only the beta site), so the host may pick games' test options. */
   testTools: boolean;
   /** Voice chat. Null when the server has voice switched off (the Railway variable VOICE=0). */
