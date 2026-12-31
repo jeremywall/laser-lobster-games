@@ -443,11 +443,11 @@ export class Clay {
     return this.add(g, paint, at, squash, turn);
   }
 
-  /** A smooth curved body through these slices, bottom first. */
-  body(paint: Coat, slices: readonly Slice[], { at = [0, 0, 0] as Vec, turn = [0, 0, 0] as Vec, size = [1, 1, 1] as Vec, lift = 0, detail = 1 } = {}): this {
+  /** A smooth curved body through these slices, bottom first. `detail` is how many sides it gets against the usual, and `along` how many rings. */
+  body(paint: Coat, slices: readonly Slice[], { at = [0, 0, 0] as Vec, turn = [0, 0, 0] as Vec, size = [1, 1, 1] as Vec, lift = 0, detail = 1, along = 1 } = {}): this {
     const wide = Math.max(...slices.map((s) => Math.max(s[1], s[2])));
     const around = Math.max(8, Math.round(this.sides(wide) * detail));
-    const rows = (slices.length - 1) * (this.fine ? 2 : 1);
+    const rows = Math.round((slices.length - 1) * (this.fine ? 2 : 1) * along);
     return this.add(surface(around, rows, (u, v) => onSlice(sliceAt(slices, v), u * Math.PI * 2, lift)), paint, at, size, turn);
   }
 
