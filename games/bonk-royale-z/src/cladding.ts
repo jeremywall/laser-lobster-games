@@ -1,0 +1,281 @@
+import * as THREE from 'three';
+import { libraryBytes, makeLibrary, MATERIAL_NAMES, materialIndex, PICTURE_SIZE, recipeOf } from './materials.ts';
+import type { Cladding, Material } from './materials.ts';
+
+/**
+ * Laying the materials (materials.ts) on models. All of their pictures are in two stacks on the
+ * graphics card, and each corner of a model says which layer it's made of, so a person in cloth,
+ * leather and metal is still one draw.
+ *
+ * Models have no texture coordinates. The pictures are laid on from three sides, as if projected
+ * from the front, the side and above, and blended where a surface faces between two of them. That
+ * goes by where each corner is on the model at rest, before its bones move it, so nothing stretches
+ * or slides about as they do.
+ */
+
+/** Which way a bit's grain runs: along x, y or z. */
+export type Grain = 0 | 1 | 2;
+
+/** What a corner keeps in the fourth number of its `finish`: its material and which way its grain runs. */
+export const stuffCode = (name: Material, grain: Grain = 2): number => materialIndex(name) + grain * 64;
+/** And back again. */
+export const readStuff = (code: number): { name: Material | undefined; grain: number } => ({ name: MATERIAL_NAMES[code % 64], grain: Math.floor(code / 64) });
+
+const COUNT = MATERIAL_NAMES.length;
+const recipes = MATERIAL_NAMES.map(recipeOf);
+/** What the shader needs to know about each material besides its pictures. */
+const uniforms = {
+  stuffTint: { value: null as THREE.DataArrayTexture | null },
+  stuffRelief: { value: null as THREE.DataArrayTexture | null },
+  /** Squares of it to a unit, how metal its metal is, whether that shows as steel, and its sheen. */
+  stuffLook: { value: recipes.map((r) => new THREE.Vector4(1 / (r?.wide ?? 0.2), r?.metal ?? 0, r?.painted ? 1 : 0, r?.sheen ?? 0)) },
+  /** How much its edges wear, how pale and how rough that leaves them, and its mud. */
+  stuffWear: { value: recipes.map((r) => new THREE.Vector4(r?.worn ?? 0, r?.wornPale ?? 1, r?.wornRough ?? 1, r?.mud ?? 0)) },
+};
+
+const stacks = new Map<Cladding, { tint: THREE.DataArrayTexture; relief: THREE.DataArrayTexture }>();
+function stackOf(cladding: Exclude<Cladding, 'none'>) {
+  let made = stacks.get(cladding);
+  if (!made) {
+    const size = PICTURE_SIZE[cladding];
+    const pictures = makeLibrary(size);
+    const texture = (data: Uint8Array) => {
+      const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, size, size, COUNT);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.magFilter = THREE.LinearFilter;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = cladding === 'full' ? 4 : 1;
+      t.needsUpdate = true;
+      return t;
+    };
+    made = { tint: texture(pictures.tint), relief: texture(pictures.relief) };
+    stacks.set(cladding, made);
+  }
+  return made;
+}
+
+/** Lets the graphics card's copies of the pictures go. They're sent again if they're needed again. */
+export function dropPictures(except: Cladding = 'none'): void {
+  for (const [name, { tint, relief }] of stacks) {
+    if (name === except) continue;
+    tint.dispose();
+    relief.dispose();
+  }
+}
+
+/** The materials every clad surface uses, so they can all be switched at once. */
+const clad: THREE.Material[] = [];
+let now: Cladding = 'none';
+const setDefines = (material: THREE.Material) => {
+  if (now === 'none') delete material.defines!.CLADDING;
+  else material.defines!.CLADDING = now === 'full' ? 2 : 1;
+};
+
+/** Draws everything with this much of the materials from now on. The pictures are made the first time they're asked for. */
+export function setCladding(next: Cladding): void {
+  if (next === now) return;
+  now = next;
+  if (next !== 'none') {
+    const { tint, relief } = stackOf(next);
+    uniforms.stuffTint.value = tint;
+    uniforms.stuffRelief.value = relief;
+  }
+  dropPictures(next);
+  for (const material of clad) {
+    setDefines(material);
+    material.needsUpdate = true;
+  }
+}
+/** What's drawn now, and how much graphics memory its pictures take. */
+export const claddingNow = (): { cladding: Cladding; bytes: number } => ({ cladding: now, bytes: libraryBytes(now) });
+
+const VERTEX_START = /* glsl */ `
+#ifdef CLADDING
+  flat varying float vStuff;
+  varying vec3 vRest;
+  varying vec3 vRestNormal;
+  varying mat3 vRestToView;
+#endif`;
+
+const VERTEX = /* glsl */ `
+#ifdef CLADDING
+  // Where this corner is at rest, turned so its grain runs along z.
+  float stuffCode = floor( finish.w + 0.5 );
+  float stuffWay = floor( stuffCode / 64.0 );
+  vStuff = stuffCode - stuffWay * 64.0;
+  mat3 restToView = mat3( 1.0 );
+  #ifdef USE_SKINNING
+    restToView = mat3( skinMatrix );
+  #endif
+  #ifdef USE_INSTANCING
+    restToView = mat3( instanceMatrix ) * restToView;
+  #endif
+  restToView = normalMatrix * restToView;
+  restToView = mat3( normalize( restToView[ 0 ] ), normalize( restToView[ 1 ] ), normalize( restToView[ 2 ] ) );
+  if ( stuffWay < 0.5 ) {
+    vRest = position.yzx; vRestNormal = normal.yzx; vRestToView = mat3( restToView[ 1 ], restToView[ 2 ], restToView[ 0 ] );
+  } else if ( stuffWay < 1.5 ) {
+    vRest = position.zxy; vRestNormal = normal.zxy; vRestToView = mat3( restToView[ 2 ], restToView[ 0 ], restToView[ 1 ] );
+  } else {
+    vRest = position; vRestNormal = normal; vRestToView = restToView;
+  }
+#endif`;
+
+const FRAGMENT_START = /* glsl */ `
+#ifdef CLADDING
+  flat varying float vStuff;
+  varying vec3 vRest;
+  varying vec3 vRestNormal;
+  varying mat3 vRestToView;
+  uniform sampler2DArray stuffTint;
+  uniform sampler2DArray stuffRelief;
+  uniform vec4 stuffLook[ ${COUNT} ];
+  uniform vec4 stuffWear[ ${COUNT} ];
+
+  /** Which way the surface leans, from the relief picture. */
+  vec2 leanOf( vec2 kept ) {
+    vec2 n = kept * 2.00787 - 1.00787;
+    return n / sqrt( max( 0.05, 1.0 - dot( n, n ) ) );
+  }
+  /** The relief alone, laid on from the three sides. */
+  vec3 leanAt( float layer, vec3 at, vec3 dx, vec3 dy, vec3 side ) {
+    vec3 lean = vec3( 0.0 );
+    if ( side.x > 0.0 ) lean.zy += side.x * leanOf( textureGrad( stuffRelief, vec3( at.zy, layer ), dx.zy, dy.zy ).xy );
+    if ( side.y > 0.0 ) lean.zx += side.y * leanOf( textureGrad( stuffRelief, vec3( at.zx, layer ), dx.zx, dy.zx ).xy );
+    if ( side.z > 0.0 ) lean.xy += side.z * leanOf( textureGrad( stuffRelief, vec3( at.xy, layer ), dx.xy, dy.xy ).xy );
+    return lean;
+  }
+#endif`;
+
+/** The color, and everything else read from the pictures along with it. */
+const FRAGMENT_COLOR = /* glsl */ `
+float stuffRough = vFinish.x;
+float stuffMetal = vFinish.y;
+#ifdef CLADDING
+  float crease = 1.0;
+  float sheen = 0.0;
+  vec3 stuffLean = vec3( 0.0 );
+  int stuff = int( vStuff + 0.5 );
+  if ( stuff > 0 ) {
+    vec4 look = stuffLook[ stuff ];
+    vec3 restNormal = normalize( vRestNormal );
+    vec3 side = pow( abs( restNormal ), vec3( 5.0 ) );
+    side = max( side / ( side.x + side.y + side.z ) - 0.06, 0.0 );
+    side /= side.x + side.y + side.z;
+    vec3 restX = dFdx( vRest ), restY = dFdy( vRest );
+    vec3 at = vRest * look.x, dx = restX * look.x, dy = restY * look.x;
+    float layer = vStuff;
+    vec4 tint = vec4( 0.0 );
+    vec4 kept = vec4( 0.0 );
+    if ( side.x > 0.0 ) {
+      tint += side.x * textureGrad( stuffTint, vec3( at.zy, layer ), dx.zy, dy.zy );
+      vec4 r = textureGrad( stuffRelief, vec3( at.zy, layer ), dx.zy, dy.zy );
+      stuffLean.zy += side.x * leanOf( r.xy );
+      kept += side.x * r;
+    }
+    if ( side.y > 0.0 ) {
+      tint += side.y * textureGrad( stuffTint, vec3( at.zx, layer ), dx.zx, dy.zx );
+      vec4 r = textureGrad( stuffRelief, vec3( at.zx, layer ), dx.zx, dy.zx );
+      stuffLean.zx += side.y * leanOf( r.xy );
+      kept += side.y * r;
+    }
+    if ( side.z > 0.0 ) {
+      tint += side.z * textureGrad( stuffTint, vec3( at.xy, layer ), dx.xy, dy.xy );
+      vec4 r = textureGrad( stuffRelief, vec3( at.xy, layer ), dx.xy, dy.xy );
+      stuffLean.xy += side.z * leanOf( r.xy );
+      kept += side.z * r;
+    }
+    vec3 paler = tint.rgb * 1.9922;
+    stuffRough *= kept.z * 1.9922;
+    crease = tint.a;
+    float bare = kept.w;
+
+    #if CLADDING > 1
+      vec4 wear = stuffWear[ stuff ];
+      sheen = look.w;
+      float pixel = max( length( restX ), length( restY ) );
+      // Close up, such as on the gun in your own hands, the same relief again, four times finer.
+      float near = 1.0 - smoothstep( 0.0005, 0.0014, pixel );
+      if ( near > 0.0 ) stuffLean += near * 0.45 * leanAt( layer, at * 4.3, dx * 4.3, dy * 4.3, side );
+      if ( wear.x > 0.0 ) {
+        // An edge is where the surface turns away from itself fast. It's too small to see from far off.
+        vec3 turnX = dFdx( vRestNormal ), turnY = dFdy( vRestNormal );
+        float bend = ( dot( turnX, restX ) + dot( turnY, restY ) ) / max( dot( restX, restX ) + dot( restY, restY ), 1e-10 );
+        float edge = smoothstep( 55.0, 130.0, bend ) * ( 1.0 - smoothstep( 0.004, 0.012, pixel ) );
+        vec2 s = side.x > 0.5 ? vRest.zy : side.y > 0.5 ? vRest.zx : vRest.xy;
+        vec2 sx = side.x > 0.5 ? restX.zy : side.y > 0.5 ? restX.zx : restX.xy;
+        vec2 sy = side.x > 0.5 ? restY.zy : side.y > 0.5 ? restY.zx : restY.xy;
+        vec3 marks = textureGrad( stuffTint, vec3( s * 5.0, 0.0 ), sx * 5.0, sy * 5.0 ).rgb;
+        float worn = wear.x * smoothstep( 0.5, 0.62, edge * 0.42 + marks.r * 0.5 + ( marks.g - 0.5 ) * 0.12 ) * step( 0.01, edge );
+        paler *= mix( 1.0, wear.y, worn );
+        stuffRough *= mix( 1.0, wear.z, worn );
+        bare = max( bare, worn );
+        if ( wear.w > 0.0 ) {
+          float mud = wear.w * ( 1.0 - smoothstep( -0.03, 0.02, vRest.y - marks.b * 0.09 ) );
+          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.19, 0.115, 0.06 ), mud );
+          stuffRough = mix( stuffRough, 1.0, mud );
+        }
+      }
+    #endif
+
+    diffuseColor.rgb *= paler;
+    // Metal that shows through paint is steel, whatever the paint's color.
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.52, 0.54, 0.57 ), bare * look.z );
+    stuffRough = mix( stuffRough, 0.34, bare * look.z );
+    stuffMetal = mix( bare * max( vFinish.y, look.y ), mix( vFinish.y, 1.0, bare ), look.z );
+    stuffRough = clamp( stuffRough, 0.05, 1.0 );
+  }
+#endif`;
+
+const FRAGMENT_NORMAL = /* glsl */ `
+#ifdef CLADDING
+  if ( stuff > 0 ) {
+    // Only what leans along the surface, and turned the way the bones have turned it.
+    vec3 flatNormal = normalize( vRestNormal );
+    stuffLean -= flatNormal * dot( stuffLean, flatNormal );
+    normal = normalize( normal + vRestToView * stuffLean );
+  }
+#endif`;
+
+const FRAGMENT_LIGHT = /* glsl */ `
+#ifdef CLADDING
+  // Less light gets down into the creases.
+  reflectedLight.indirectDiffuse *= crease;
+  reflectedLight.indirectSpecular *= crease;
+  reflectedLight.directDiffuse *= 0.55 + 0.45 * crease;
+  reflectedLight.directSpecular *= 0.4 + 0.6 * crease;
+  #if CLADDING > 1
+    // Loose fibers catch the light round the edges of cloth.
+    float fuzz = sheen * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.5 );
+    reflectedLight.directDiffuse *= 1.0 + 1.1 * fuzz;
+    reflectedLight.indirectDiffuse *= 1.0 + 1.6 * fuzz;
+  #endif
+#endif`;
+
+/**
+ * Makes a material take its color, roughness, metal and glow from the corners of each shape (the
+ * `color` and `finish` attributes), and lay on the pictures of whatever `finish` says it's made of.
+ * With the cladding at `none`, it's just the first part, in the same few lines of shader as ever.
+ */
+export function cladMaterial(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  material.defines ??= {};
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute vec4 finish;\nvarying vec3 vFinish;${VERTEX_START}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFinish = finish.xyz;${VERTEX}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vFinish;${FRAGMENT_START}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${FRAGMENT_COLOR}`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = stuffRough;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = stuffMetal;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${FRAGMENT_NORMAL}`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vFinish.z;')
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>${FRAGMENT_LIGHT}`);
+  };
+  material.customProgramCacheKey = () => 'clay';
+  setDefines(material);
+  clad.push(material);
+  return material;
+}

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Detail } from './detail.ts';
-import { Clay, clayMaterial, coat, lightShadow, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
+import { Clay, clayMaterial, lightShadow, of, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
+import type { Material } from './materials.ts';
 import type { Coat, Sculpture, Slice } from './sculpt.ts';
 import { along, ball, cone, cube, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
@@ -14,20 +15,23 @@ type Piece = (name: 'still' | 'spinner' | 'strap') => Clay;
 /** Where the beanie's propeller spins, above the middle of the head. */
 const SPINNER: Vec = [0, 0.26, 0];
 
+/** What each hat is mostly made of: a painted helmet, a cotton beanie, a shiny card party hat, a painted viking helmet, a felt cowboy hat and a cotton chef's hat. */
+const HAT_STUFF: readonly Material[] = ['paint', 'cloth', 'plastic', 'paint', 'felt', 'cloth'];
+
 /** Bonk Royale's own hats: the simple version. */
 function simpleHat(piece: Piece, kind: number, team: Coat): void {
   const c = piece('still');
-  const white = coat(0xf6f3ea, 0.8);
+  const white = of('felt', 0xf6f3ea, 0.8);
   switch (kind % 6) {
     case 1: {
       // A propeller beanie.
       c.add(ball, team, [0, 0.05, -0.01], [0.168, 0.14, 0.172]);
       c.add(cube, team, [0, 0.02, 0.15], [0.22, 0.02, 0.1]);
-      c.add(rod, coat(0x888888, 0.3, 0.8), [0, 0.22, 0], [0.012, 0.08, 0.012]);
+      c.add(rod, of('metal', 0x888888, 0.3, 0.8), [0, 0.22, 0], [0.012, 0.08, 0.012]);
       const spinner = piece('spinner');
-      spinner.add(cube, coat(0xff3b3b, 0.5), [0.1, 0, 0], [0.2, 0.012, 0.05], [0.3, 0, 0]);
-      spinner.add(cube, coat(0x3b8bff, 0.5), [-0.1, 0, 0], [0.2, 0.012, 0.05], [-0.3, 0, 0]);
-      spinner.add(ball, coat(0xffd23f, 0.4), [0, 0, 0], [0.025, 0.025, 0.025]);
+      spinner.add(cube, of('plastic', 0xff3b3b, 0.5), [0.1, 0, 0], [0.2, 0.012, 0.05], [0.3, 0, 0]);
+      spinner.add(cube, of('plastic', 0x3b8bff, 0.5), [-0.1, 0, 0], [0.2, 0.012, 0.05], [-0.3, 0, 0]);
+      spinner.add(ball, of('plastic', 0xffd23f, 0.4), [0, 0, 0], [0.025, 0.025, 0.025]);
       return;
     }
     case 2: {
@@ -45,8 +49,8 @@ function simpleHat(piece: Piece, kind: number, team: Coat): void {
     case 3: {
       // A viking helmet with horns.
       c.add(ball, team, [0, 0.06, -0.01], [0.175, 0.15, 0.18]);
-      c.add(rod, coat(0xb8bcc2, 0.3, 0.8), [0, 0.01, 0], [0.178, 0.03, 0.183]);
-      const horn = coat(0xf2e6c8, 0.5);
+      c.add(rod, of('metal', 0xb8bcc2, 0.3, 0.8), [0, 0.01, 0], [0.178, 0.03, 0.183]);
+      const horn = of('plastic', 0xf2e6c8, 0.5);
       for (const side of [-1, 1]) {
         c.add(cone, horn, [side * 0.19, 0.12, 0], [0.04, 0.12, 0.04], [0, 0, -side * 1.1]);
         c.add(cone, horn, [side * 0.245, 0.21, 0], [0.025, 0.1, 0.025], [0, 0, -side * 0.2]);
@@ -57,7 +61,7 @@ function simpleHat(piece: Piece, kind: number, team: Coat): void {
       // A cowboy hat.
       c.add(rod, team, [0, 0.1, 0], [0.3, 0.015, 0.27]);
       c.add(rod, team, [0, 0.18, 0], [0.13, 0.15, 0.12]);
-      c.add(rod, coat(0x3a2a1c, 0.7), [0, 0.13, 0], [0.135, 0.03, 0.125]);
+      c.add(rod, of('leather', 0x3a2a1c, 0.7), [0, 0.13, 0], [0.135, 0.03, 0.125]);
       return;
     }
     case 5: {
@@ -72,9 +76,9 @@ function simpleHat(piece: Piece, kind: number, team: Coat): void {
       // A helmet, with goggles pushed up.
       c.add(ball, team, [0, 0.06, -0.01], [0.175, 0.15, 0.18]);
       c.add(cube, team, [0, 0.03, 0.13], [0.3, 0.035, 0.1]);
-      c.add(rod, coat(0x6fd3ff, 0.1, 0.3), [-0.05, 0.13, 0.13], [0.045, 0.04, 0.045], along);
-      c.add(rod, coat(0x6fd3ff, 0.1, 0.3), [0.05, 0.13, 0.13], [0.045, 0.04, 0.045], along);
-      c.add(rod, coat(0x222222, 0.6), [0, 0.13, 0.0], [0.17, 0.02, 0.165]);
+      c.add(rod, of('glass', 0x6fd3ff, 0.1, 0.3), [-0.05, 0.13, 0.13], [0.045, 0.04, 0.045], along);
+      c.add(rod, of('glass', 0x6fd3ff, 0.1, 0.3), [0.05, 0.13, 0.13], [0.045, 0.04, 0.045], along);
+      c.add(rod, of('rubber', 0x222222, 0.6), [0, 0.13, 0.0], [0.17, 0.02, 0.165]);
       return;
     }
   }
@@ -87,12 +91,12 @@ const dome = (wide: number, high: number, deep: number, rim: number, bumps: (tur
     return [Math.sin(a) * Math.cos(e) * wide * out, rim + Math.sin(e) * high * out, Math.cos(a) * Math.cos(e) * deep * out];
   };
 
-const METAL = coat(0xb8bcc2, 0.3, 0.8);
-const WHITE = coat(0xf6f3ea, 0.8);
+const METAL = of('metal', 0xb8bcc2, 0.3, 0.8);
+const WHITE = of('felt', 0xf6f3ea, 0.8);
 
 function detailedHat(piece: Piece, kind: number, team: Coat): void {
   const c = piece('still');
-  const trim = coat('trim', team.rough);
+  const trim: Coat = { ...team, color: 'trim' };
   const around = c.fine ? 40 : 22;
   const rows = c.fine ? 14 : 7;
   const shell = (paint: Coat, at: (u: number, v: number) => Vec) => c.add(surface(around, rows, at), paint, [0, 0, -0.01]);
@@ -116,12 +120,12 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
         const s = (Math.cos(a) + 1) / 2;
         return [x, 0.02 - s * 0.018 - (x * x) * 1.1 + Math.sin(a) * 0.0075, back + 0.01 + s * (reach + 0.012)];
       }, false), team);
-      c.turn(coat(0xffd23f, 0.4), [[0.035, 0.18], [0.03, 0.19, 0.005], [0.012, 0.196, 0.004], [0, 0.196]]);
+      c.turn(of('plastic', 0xffd23f, 0.4), [[0.035, 0.18], [0.03, 0.19, 0.005], [0.012, 0.196, 0.004], [0, 0.196]]);
       c.rod(METAL, [0, 0.222, 0], 0.0085, 0.065);
       const s = piece('spinner');
       for (const side of [-1, 1]) {
         // Each blade twists from its root to its tip.
-        const paint = coat(side > 0 ? 0xff3b3b : 0x3b8bff, 0.4);
+        const paint = of('plastic', side > 0 ? 0xff3b3b : 0x3b8bff, 0.4);
         s.add(surface(s.fine ? 14 : 8, s.fine ? 10 : 6, (u, v) => {
           const t = u;
           const a = v * TAU;
@@ -131,7 +135,7 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
           return [side * (0.012 + t * 0.19), y * Math.cos(twist) - z * Math.sin(twist), (z * Math.cos(twist) + y * Math.sin(twist)) * side];
         }, false), paint);
       }
-      s.turn(coat(0xffd23f, 0.35), [[0, -0.018], [0.02, -0.016, 0.006], [0.024, 0.004, 0.012], [0.01, 0.024, 0.008], [0, 0.026]]);
+      s.turn(of('plastic', 0xffd23f, 0.35), [[0, -0.018], [0.02, -0.016, 0.006], [0.024, 0.004, 0.012], [0.01, 0.024, 0.008], [0, 0.026]]);
       return;
     }
     case 2: {
@@ -181,12 +185,12 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
       const rivets = c.fine ? 18 : 8;
       for (let i = 0; i < rivets; i++) {
         const a = ((i + 0.5) / rivets) * TAU;
-        c.ball(coat(0xd9b23a, 0.3, 0.8), [Math.sin(a) * 0.182, 0.014, Math.cos(a) * 0.187 - 0.006], [0.0075, 0.0075, 0.0075]);
+        c.ball(of('metal', 0xd9b23a, 0.3, 0.8), [Math.sin(a) * 0.182, 0.014, Math.cos(a) * 0.187 - 0.006], [0.0075, 0.0075, 0.0075]);
       }
       // A nose guard between the eyes.
       c.sweep(METAL, [[0, 0.02, 0.184], [0, 0.0, 0.187], [0, -0.008, 0.189]], 0.014, { flat: 0.35, up: [0, 0, 1], steps: 3 });
-      const horn = coat(0xf2e6c8, 0.45);
-      const ridge = coat(0xd9c69c, 0.55);
+      const horn = of('plastic', 0xf2e6c8, 0.45);
+      const ridge = of('plastic', 0xd9c69c, 0.55);
       for (const side of [-1, 1]) {
         c.turn(METAL, [[0.05, -0.012], [0.049, 0.012, 0.006], [0.041, 0.024, 0.006], [0.036, 0.024]], [side * 0.168, 0.095, -0.005], [0, 0, -side * 1.15]);
         const path: Vec[] = [[side * 0.165, 0.094, -0.005], [side * 0.222, 0.122, -0.002], [side * 0.256, 0.175, 0.004], [side * 0.256, 0.226, 0.012], [side * 0.238, 0.268, 0.02]];
@@ -224,9 +228,9 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
         const y = 0.1 + 0.155 * up ** 0.9 + 0.018 * Math.sin(Math.min(1, inward * 2) * Math.PI / 2) - 0.055 * Math.exp(-((x * r) ** 2) / 0.0014) * Math.max(0, v - 0.55) / 0.45;
         return [x * r * pinch, y - 0.012 * z * up, z * r * 0.94];
       }), team);
-      c.body(coat(0x3a2a1c, 0.7), [[0.112, 0.137, 0.129], [0.117, 0.142, 0.134], [0.139, 0.1405, 0.1325], [0.144, 0.134, 0.1265]]);
-      c.box(coat(0xd9b23a, 0.3, 0.8), [0.139, 0.128, 0.01], [0.009, 0.036, 0.044], [0, 0, 0.05], 0.004);
-      c.box(coat(0x3a2a1c, 0.7), [0.142, 0.128, 0.01], [0.007, 0.02, 0.026], [0, 0, 0.05], 0.002);
+      c.body(of('leather', 0x3a2a1c, 0.7), [[0.112, 0.137, 0.129], [0.117, 0.142, 0.134], [0.139, 0.1405, 0.1325], [0.144, 0.134, 0.1265]]);
+      c.box(of('metal', 0xd9b23a, 0.3, 0.8), [0.139, 0.128, 0.01], [0.009, 0.036, 0.044], [0, 0, 0.05], 0.004);
+      c.box(of('leather', 0x3a2a1c, 0.7), [0.142, 0.128, 0.01], [0.007, 0.02, 0.026], [0, 0, 0.05], 0.002);
       if (c.fine) for (let i = 0; i < 44; i++) {
         const a = (i / 44) * TAU;
         const curl = 0.085 * Math.sin(a) ** 2 * 0.85 - 0.03 * Math.cos(a) ** 2 * 0.86;
@@ -264,17 +268,17 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
         const s = (Math.cos(a) + 1) / 2;
         return [x, 0.03 - s * 0.022 + Math.sin(a) * 0.0075, 0.185 * Math.sqrt(1 - (x / 0.2) ** 2) - 0.03 + s * (0.052 * edge + 0.02)];
       }, false), team);
-      const strap = coat(0x222222, 0.6);
+      const strap = of('rubber', 0x222222, 0.6);
       c.body(strap, [[0.108, 0.158, 0.163, -0.01], [0.112, 0.1625, 0.1675, -0.01], [0.138, 0.151, 0.1555, -0.01], [0.142, 0.146, 0.1505, -0.01]]);
       for (const side of [-1, 1]) {
         const spot: Vec = [side * 0.052, 0.13, 0.135];
         const face: Vec = [1.2, side * 0.32, 0];
         c.turn(strap, [[0.04, -0.012], [0.047, -0.01, 0.004], [0.0475, 0.013, 0.004], [0.041, 0.02, 0.003], [0.037, 0.02, 0.002], [0.036, 0.01]], spot, face);
         c.turn(METAL, [[0.036, 0.016], [0.0415, 0.0205, 0.002], [0.0375, 0.023, 0.002], [0.036, 0.016]], spot, face);
-        c.add(ball, coat(0x6fd3ff, 0.06, 0.3, 0.12), [spot[0], spot[1] + 0.004, spot[2] + 0.013], [0.037, 0.037, 0.011], [1.2 - Math.PI / 2, side * 0.32, 0]);
-        if (c.fine) c.ball(coat(0xffffff, 0.05, 0, 0.5), [spot[0] - 0.012, spot[1] + 0.02, spot[2] + 0.0185], [0.009, 0.005, 0.003], [-0.35, side * 0.3, 0.5]);
+        c.add(ball, of('glass', 0x6fd3ff, 0.06, 0.3, 0.12), [spot[0], spot[1] + 0.004, spot[2] + 0.013], [0.037, 0.037, 0.011], [1.2 - Math.PI / 2, side * 0.32, 0]);
+        if (c.fine) c.ball(of('glass', 0xffffff, 0.05, 0, 0.5), [spot[0] - 0.012, spot[1] + 0.02, spot[2] + 0.0185], [0.009, 0.005, 0.003], [-0.35, side * 0.3, 0.5]);
         // The chin strap and its buckle, which stay put when the helmet's tipped back.
-        piece('strap').sweep(coat(0x4a3828, 0.75), [[side * 0.176, 0.06, 0.005], [side * 0.172, 0.01, 0.012], [side * 0.156, -0.07, 0.03], [side * 0.112, -0.135, 0.055], [0, -0.178, 0.066]], 0.0085, { flat: 0.35, up: [[side, 0, 0], [side, 0, 0], [side, -0.2, 0.1], [side, -1, 0.2], [0, -1, 0.3]], steps: 5 });
+        piece('strap').sweep(of('leather', 0x4a3828, 0.75), [[side * 0.176, 0.06, 0.005], [side * 0.172, 0.01, 0.012], [side * 0.156, -0.07, 0.03], [side * 0.112, -0.135, 0.055], [0, -0.178, 0.066]], 0.0085, { flat: 0.35, up: [[side, 0, 0], [side, 0, 0], [side, -0.2, 0.1], [side, -1, 0.2], [0, -1, 0.3]], steps: 5 });
         c.ball(METAL, [side * 0.179, 0.018, 0.01], [0.006, 0.011, 0.011]);
       }
       c.box(strap, [0, 0.134, 0.155], [0.026, 0.012, 0.012], [-0.3, 0, 0], 0.004);
@@ -308,7 +312,7 @@ function hatShapes(kind: number, version: Detail): { name: string; made: Sculptu
       if (!clays.has(name)) clays.set(name, new Clay(version, 0.75));
       return clays.get(name)!;
     };
-    (version === 'simple' ? simpleHat : detailedHat)(piece, kind, coat('team', 0.55));
+    (version === 'simple' ? simpleHat : detailedHat)(piece, kind, of(HAT_STUFF[kind]!, 'team', 0.55));
     made = [...clays].map(([name, clay]) => ({ name, made: clay.build() }));
     if (version === 'full') {
       const lighter = hatShapes(kind, 'lighter');

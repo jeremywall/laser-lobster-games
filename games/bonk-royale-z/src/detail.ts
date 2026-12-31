@@ -1,3 +1,4 @@
+import type { Cladding } from './materials.ts';
 import { has } from './quality.ts';
 
 /**
@@ -33,6 +34,11 @@ export const SQUARE_LIGHTER_RANGE = 42;
 /** The best version this rung of the quality ladder draws, however close it is. */
 export function bestDetail(rung: number): Detail {
   return has(rung, 'fullModels') ? 'full' : has(rung, 'models') ? 'lighter' : 'simple';
+}
+
+/** How much of the materials (see materials.ts) this rung of the quality ladder draws. */
+export function claddingAt(rung: number): Cladding {
+  return has(rung, 'fullMaterials') ? 'full' : has(rung, 'materials') ? 'light' : 'none';
 }
 
 /**

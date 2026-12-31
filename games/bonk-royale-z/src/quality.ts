@@ -26,7 +26,9 @@ export const LADDER = [
   'clouds',
   /** The sun casts shadows: 2048×2048 over 110 units. */
   'shadows',
-  // --- Medium: plain Bonk Royale on a computer, with the lighter high-poly models ---
+  /** People, weapons, hats and parachutes look like what they're made of: cloth, leather, metal (see materials.ts). Low has only their colors. */
+  'materials',
+  // --- Medium: plain Bonk Royale on a computer, with the lighter high-poly models and materials ---
   /** Up to 2 pixels per screen pixel. */
   'sharpest',
   /** 30 clouds lit by the sun (16 plain ones without). */
@@ -45,6 +47,8 @@ export const LADDER = [
   'fireLights',
   /** The full high-poly models up close (see detail.ts). */
   'fullModels',
+  /** The materials at twice the pixels, with worn edges, mud, a sheen on cloth and finer relief close up. */
+  'fullMaterials',
   /** A 4096×4096 shadow map over 160 units. */
   'bigShadows',
   /** The high-range picture with 4-sample edge smoothing, tone mapping and grading. */
@@ -59,7 +63,7 @@ export type Level = 'low' | 'medium' | 'high';
 export type Choice = 'auto' | Level;
 
 /** The rung each level stands on: how many steps from the bottom are on. */
-export const LEVELS: Record<Level, number> = { low: 0, medium: LADDER.indexOf('shadows') + 1, high: LADDER.length };
+export const LEVELS: Record<Level, number> = { low: 0, medium: LADDER.indexOf('materials') + 1, high: LADDER.length };
 export const QUALITIES: readonly Choice[] = ['auto', 'low', 'medium', 'high'];
 export const QUALITY_NAMES: Record<Choice, string> = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High' };
 

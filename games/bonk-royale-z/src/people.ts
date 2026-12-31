@@ -9,8 +9,8 @@ import { createHat } from './hats.ts';
 import type { HatModel } from './hats.ts';
 import { malletTilt } from './mallet.ts';
 import { reloadPose } from './reload.ts';
-import { Clay, clayMaterial, coat, lightShadow, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
-import type { Bind, Sculpture, Slice } from './sculpt.ts';
+import { Clay, clayMaterial, lightShadow, of, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
+import type { Bind, Coat, Sculpture, Slice } from './sculpt.ts';
 import { along, ball, capsule, cube, pivot, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
 import type { WeaponId } from './shared.ts';
@@ -64,40 +64,40 @@ const BOOT = [0, 1].map((side) => between([0.17, `knee${side}` as BoneName], [0.
 const shortCapsule = new THREE.CapsuleGeometry(1, 1, 3, 12);
 
 function simpleBody(c: Clay): void {
-  const team = coat('team', 0.55);
-  const skin = coat('skin', 0.6);
-  const pants = coat('pants', 0.92);
-  const boots = coat(0x2b2520, 0.75);
-  const strap = coat(0x2a2d33, 0.7);
-  const shirt = coat(0xe9e3d3, 0.92);
-  const pouch = coat(0x4a5236, 0.9);
-  const glove = coat(0x2b2520, 0.8);
+  const team = of('quilt', 'team', 0.55);
+  const skin = of('skin', 'skin', 0.6);
+  const pants = of('cloth', 'pants', 0.92);
+  const boots = of('boot', 0x2b2520, 0.75);
+  const strap = of('webbing', 0x2a2d33, 0.7);
+  const shirt = of('cloth', 0xe9e3d3, 0.92);
+  const pouch = of('canvas', 0x4a5236, 0.9);
+  const glove = of('leather', 0x2b2520, 0.8);
   // Shirt, a vest in their color with pouches, a belt with a buckle, and a backpack.
   c.bind = only('chest');
   c.add(capsule, shirt, [0, 1.18, 0], [0.22, 0.22, 0.16]);
   c.add(capsule, team, [0, 1.2, 0], [0.235, 0.16, 0.175]);
   for (const x of [-0.11, 0, 0.11]) c.add(cube, pouch, [x, 1.1, 0.17], [0.09, 0.11, 0.05]);
-  c.add(capsule, coat(0x55613f, 0.9), [0, 1.24, -0.24], [0.17, 0.12, 0.09]);
-  c.add(cube, coat(0x45502f, 0.9), [0, 1.08, -0.32], [0.22, 0.1, 0.06]);
+  c.add(capsule, of('canvas', 0x55613f, 0.9), [0, 1.24, -0.24], [0.17, 0.12, 0.09]);
+  c.add(cube, of('canvas', 0x45502f, 0.9), [0, 1.08, -0.32], [0.22, 0.1, 0.06]);
   for (const side of [-1, 1]) c.add(cube, strap, [side * 0.12, 1.3, 0], [0.05, 0.3, 0.36]);
   c.add(rod, skin, [0, 1.47, 0], [0.065, 0.1, 0.065]);
   c.bind = only('pelvis');
   c.add(capsule, pants, [0, 0.9, 0], [0.21, 0.1, 0.15], [0, 0, Math.PI / 2]);
   c.add(cube, strap, [0, 0.96, 0], [0.45, 0.07, 0.31]);
-  c.add(cube, coat(0xd9b23a, 0.3, 0.8), [0, 0.96, 0.157], [0.07, 0.05, 0.01]);
+  c.add(cube, of('metal', 0xd9b23a, 0.3, 0.8), [0, 0.96, 0.157], [0.07, 0.05, 0.01]);
   c.bind = only('head');
   c.add(ball, skin, [0, 1.6, 0], [0.15, 0.17, 0.155]);
   c.add(ball, skin, [0, 1.575, 0.155], [0.03, 0.035, 0.03]);
   for (const side of [-1, 1]) c.add(ball, skin, [side * 0.15, 1.6, 0], [0.025, 0.045, 0.03]);
   // A big goofy grin.
-  c.add(ball, coat(0x5a1f1f, 0.6), [0, 1.515, 0.12], [0.06, 0.022, 0.03]);
+  c.add(ball, of('skin', 0x5a1f1f, 0.6), [0, 1.515, 0.12], [0.06, 0.022, 0.03]);
   const r = EYE;
   for (const [side, [x, y, z]] of AT.eye.entries()) {
     c.bind = only('head');
-    c.add(ball, coat(0xffffff, 0.15), [x, y, z], [r, r, r * 0.55]);
-    c.add(rod, coat(0xdddddd, 0.3), [x, y, z - 0.01], [r * 1.08, 0.012, r * 1.08], along);
+    c.add(ball, of('plastic', 0xffffff, 0.15), [x, y, z], [r, r, r * 0.55]);
+    c.add(rod, of('metal', 0xdddddd, 0.3), [x, y, z - 0.01], [r * 1.08, 0.012, r * 1.08], along);
     c.bind = only(`pupil${side}` as BoneName);
-    c.add(ball, coat(0x111111, 0.2), [x, y, z + r * 0.42], [r * 0.5, r * 0.5, r * 0.2]);
+    c.add(ball, of('plastic', 0x111111, 0.2), [x, y, z + r * 0.42], [r * 0.5, r * 0.5, r * 0.2]);
   }
   for (const side of [0, 1]) {
     const x = side ? 0.12 : -0.12;
@@ -108,7 +108,7 @@ function simpleBody(c: Clay): void {
     c.add(ball, pants, [x, 0.45, 0.04], [0.07, 0.06, 0.05]);
     c.bind = only(`ankle${side}` as BoneName);
     c.add(cube, boots, [x, 0.04, 0.05], [0.13, 0.1, 0.26]);
-    c.add(cube, coat(0x15120f, 0.9), [x, -0.005, 0.05], [0.14, 0.03, 0.28]);
+    c.add(cube, of('rubber', 0x15120f, 0.9), [x, -0.005, 0.05], [0.14, 0.03, 0.28]);
     const [ax] = AT.shoulder[side]!;
     c.bind = only(`upperArm${side}` as BoneName);
     c.add(shortCapsule, team, [ax, 1.35, 0], [0.085, 0.08, 0.085]);
@@ -132,24 +132,24 @@ const VEST: Slice[] = [[0.99, 0.212, 0.163], [1.05, 0.217, 0.169], [1.14, 0.226,
 const HIPS: Slice[] = [[0.785, 0.02, 0.02], [0.8, 0.1, 0.085], [0.83, 0.162, 0.125], [0.89, 0.2, 0.151], [0.95, 0.206, 0.157], [1.01, 0.202, 0.154]];
 const PACK: Slice[] = [[1.055, 0.11, 0.05, 0, 0, 3], [1.075, 0.15, 0.076, 0, 0, 3.4], [1.15, 0.166, 0.086, 0, 0, 3.6], [1.3, 0.162, 0.08, 0, 0, 3.6], [1.39, 0.145, 0.068, 0, 0, 3.2], [1.425, 0.1, 0.045, 0, 0, 3], [1.432, 0.01, 0.01, 0, 0, 2]];
 
-const SHIRT_COAT = coat(0xe9e3d3, 0.9);
-const SHIRT_TRIM = coat(0xcfc6b0, 0.92);
-const TEAM = coat('team', 0.6);
-const TRIM = coat('trim', 0.65);
-const PANTS_COAT = coat('pants', 0.92);
-const PANTS_TRIM = coat('pantsTrim', 0.92);
-const SKIN = coat('skin', 0.58);
-const HAIR_COAT = coat('hair', 0.85);
-const STRAP = coat(0x2a2d33, 0.72);
-const POUCH = coat(0x4a5236, 0.88);
-const POUCH_FLAP = coat(0x5b6543, 0.86);
-const PACK_COAT = coat(0x55613f, 0.88);
-const PACK_TRIM = coat(0x45502f, 0.88);
-const GOLD = coat(0xd9b23a, 0.3, 0.8);
-const SILVER = coat(0xb8bcc2, 0.3, 0.8);
-const LEATHER = coat(0x2f2822, 0.62);
-const LEATHER_LIGHT = coat(0x4a3e34, 0.65);
-const SOLE = coat(0x15120f, 0.9);
+const SHIRT_COAT = of('cloth', 0xe9e3d3, 0.9);
+const SHIRT_TRIM = of('cloth', 0xcfc6b0, 0.92);
+const TEAM = of('quilt', 'team', 0.6);
+const TRIM = of('quilt', 'trim', 0.65);
+const PANTS_COAT = of('cloth', 'pants', 0.92);
+const PANTS_TRIM = of('cloth', 'pantsTrim', 0.92);
+const SKIN = of('skin', 'skin', 0.58);
+const HAIR_COAT = of('hair', 'hair', 0.85);
+const STRAP = of('webbing', 0x2a2d33, 0.72);
+const POUCH = of('canvas', 0x4a5236, 0.88);
+const POUCH_FLAP = of('canvas', 0x5b6543, 0.86);
+const PACK_COAT = of('canvas', 0x55613f, 0.88);
+const PACK_TRIM = of('canvas', 0x45502f, 0.88);
+const GOLD = of('metal', 0xd9b23a, 0.3, 0.8);
+const SILVER = of('metal', 0xb8bcc2, 0.3, 0.8);
+const LEATHER = of('boot', 0x2f2822, 0.62);
+const LEATHER_LIGHT = of('boot', 0x4a3e34, 0.65);
+const SOLE = of('rubber', 0x15120f, 0.9);
 
 /** A square buckle: a frame with a pin across it, facing `turn` round from the front. */
 function buckle(c: Clay, at: Vec, wide: number, high: number, turn: Vec, metal = GOLD): void {
@@ -167,7 +167,7 @@ function buckle(c: Clay, at: Vec, wide: number, high: number, turn: Vec, metal =
 }
 
 /** A seam round something at a height, with a stitch now and then. */
-function hem(c: Clay, paint: ReturnType<typeof coat>, slices: Slice[], y: number, thick: number, lift = 0): void {
+function hem(c: Clay, paint: Coat, slices: Slice[], y: number, thick: number, lift = 0): void {
   const n = c.fine ? 20 : 12;
   c.sweep(paint, Array.from({ length: n }, (_, i) => onBody(slices, (i / n) * Math.PI * 2, y, lift)), thick, { loop: true, steps: c.fine ? 3 : 2, sides: thick < 0.004 ? 4 : c.fine ? 6 : 4 });
 }
@@ -252,7 +252,7 @@ function torso(c: Clay): void {
     c.box(PANTS_COAT, onBody(belt, turn, 0.96, 0.002), [0.018, 0.074, 0.012], [0, turn, 0], 0.004);
   }
   buckle(c, onBody(belt, 0, 0.96, 0.007), 0.078, 0.058, [0, 0, 0]);
-  if (c.fine) for (const x of [-0.055, -0.07, -0.085]) c.rod(coat(0x0b0b0d, 0.9), [x, 0.96, 0.166 * Math.sqrt(1 - (x / 0.2145) ** 2)], 0.0032, 0.003, along, 0.0005, 8);
+  if (c.fine) for (const x of [-0.055, -0.07, -0.085]) c.rod(of('webbing', 0x0b0b0d, 0.9), [x, 0.96, 0.166 * Math.sqrt(1 - (x / 0.2145) ** 2)], 0.0032, 0.003, along, 0.0005, 8);
   c.box(STRAP, [0.062, 0.96, 0.161], [0.012, 0.056, 0.01], [0, 0.2, 0], 0.003);
 }
 
@@ -279,10 +279,10 @@ function backpack(c: Clay): void {
     c.sweep(STRAP, path, 0.026, { flat: 0.3, up, steps: 5 });
     buckle(c, [side * 0.118, 1.2, front(1.2, 0.025)[2]], 0.056, 0.036, [-0.06, side * 0.28, 0], SILVER);
   }
-  const roll = coat(0x8a7f5a, 0.92);
+  const roll = of('canvas', 0x8a7f5a, 0.92);
   c.turn(roll, [[0, -0.15], [0.03, -0.15, 0.006], [0.043, -0.148, 0.01], [0.043, 0.148, 0.01], [0.03, 0.15, 0.006], [0, 0.15]], [0, 1.032, -0.262], [0, 0, Math.PI / 2]);
   for (const side of [-1, 1]) {
-    c.ring(coat(0x6d6446, 0.92), [side * 0.151, 1.032, -0.262], 0.024, 0.004, [0, 0, Math.PI / 2]);
+    c.ring(of('canvas', 0x6d6446, 0.92), [side * 0.151, 1.032, -0.262], 0.024, 0.004, [0, 0, Math.PI / 2]);
     c.turn(STRAP, [[0.042, -0.012], [0.0475, -0.01, 0.002], [0.0475, 0.01, 0.002], [0.042, 0.012]], [side * 0.09, 1.032, -0.262], [0, 0, Math.PI / 2]);
   }
   c.sweep(STRAP, [[-0.03, 1.425, -0.235], [-0.026, 1.462, -0.24], [0.026, 1.462, -0.24], [0.03, 1.425, -0.235]], 0.0085, { steps: 4 });
@@ -342,7 +342,7 @@ function legs(c: Clay): void {
     for (let i = 0; i < treads; i++) for (const e of [-1, 1]) c.box(SOLE, [x + e * (0.069 - Math.abs(i - 2.6) ** 2 * 0.0022), -0.008, -0.055 + i * 0.036], [0.013, 0.02, 0.016], [0, 0, 0], 0.004);
     // Tongue, eyelets and laces, tied in a bow.
     c.sweep(LEATHER_LIGHT, [[x, 0.066, 0.112], [x, 0.088, 0.086], [x, 0.12, 0.069], [x, 0.17, 0.073], [x, 0.198, 0.082]], 0.026, { flat: 0.3, up: [[0, 1, 0.4], [0, 1, 0.9], [0, 0.2, 1], [0, 0, 1], [0, -0.1, 1]], steps: 4 });
-    const lace = coat(0xe9e3d3, 0.85);
+    const lace = of('webbing', 0xe9e3d3, 0.85);
     const rows = c.fine ? 5 : 3;
     for (let i = 0; i < rows; i++) {
       const t = i / (rows - 1);
@@ -386,7 +386,7 @@ function armsOf(c: Clay): void {
     c.ball(SHIRT_TRIM, [x, 1.09, -0.034], [0.04, 0.05, 0.03]);
     c.bind = only(`forearm${side}` as BoneName);
     c.body(SHIRT_TRIM, [[0.852, 0.036, 0.04, 0, x], [0.857, 0.047, 0.05, 0, x], [0.898, 0.0505, 0.053, 0, x], [0.905, 0.045, 0.047, 0, x]]);
-    c.body(coat(0x4a4338, 0.95), [[0.8535, 0.001, 0.001, 0, x], [0.8545, 0.037, 0.041, 0, x]]);
+    c.body(of('cloth', 0x4a4338, 0.95), [[0.8535, 0.001, 0.001, 0, x], [0.8545, 0.037, 0.041, 0, x]]);
     c.ball(GOLD, [x + s * 0.0495, 0.878, 0.008], [0.004, 0.006, 0.006]);
     hand(c, side, AT.wrist[side]!, GRIP, (of) => { c.bind = only(`${of === 'palm' ? 'wrist' : 'fingers'}${side}` as BoneName); });
   }
@@ -430,13 +430,13 @@ function face(c: Clay): void {
   c.sweep(SKIN, [[0, 1.63, 0.148], [0, 1.605, 0.158], [0, 1.585, 0.168]], (t) => 0.011 + t * 0.008, { steps: 4 });
   for (const s of [-1, 1]) {
     c.ball(SKIN, [s * 0.019, 1.567, 0.158], [0.0145, 0.0135, 0.0165]);
-    if (c.fine) c.ball(coat(0x3a1a14, 0.9), [s * 0.011, 1.5545, 0.17], [0.0055, 0.0035, 0.006]);
+    if (c.fine) c.ball(of('skin', 0x3a1a14, 0.9), [s * 0.011, 1.5545, 0.17], [0.0055, 0.0035, 0.006]);
     // Ears with a rim and a hollow.
     c.ball(SKIN, [s * 0.152, 1.6, -0.002], [0.017, 0.043, 0.029], [0, s * 0.25, 0]);
     c.sweep(SKIN, [[s * 0.16, 1.573, 0.006], [s * 0.167, 1.588, -0.022], [s * 0.169, 1.62, -0.026], [s * 0.167, 1.638, -0.006], [s * 0.163, 1.63, 0.014], [s * 0.159, 1.615, 0.016]], 0.0062, { steps: 5, sides: c.fine ? 8 : 5 });
-    if (c.fine) c.ball(coat('blush', 0.75), [s * 0.1635, 1.603, -0.002], [0.006, 0.019, 0.0125], [0, s * 0.25, 0]);
+    if (c.fine) c.ball(of('skin', 'blush', 0.75), [s * 0.1635, 1.603, -0.002], [0.006, 0.019, 0.0125], [0, s * 0.25, 0]);
     // Rosy cheeks.
-    c.ball(coat('blush', 0.7), skull(new THREE.Vector3(s * 0.62, -0.3, 0.72).normalize(), -0.0055), [0.034, 0.024, 0.0075], [0.28, s * 0.72, 0]);
+    c.ball(of('skin', 'blush', 0.7), skull(new THREE.Vector3(s * 0.62, -0.3, 0.72).normalize(), -0.0055), [0.034, 0.024, 0.0075], [0.28, s * 0.72, 0]);
   }
   // A big goofy grin: lips round a dark mouth, with teeth and a tongue.
   const smile = (x: number, up: number, out: number): Vec => [x, 1.519 + x * x * 5.2 + up, 0.153 - x * x * 5.4 + out];
@@ -445,27 +445,27 @@ function face(c: Clay): void {
     const open = 0.021 * Math.sqrt(Math.max(0, 1 - (x / 0.064) ** 2));
     const a = v * Math.PI * 2;
     return smile(x, Math.sin(a) * open - open * 0.35, Math.cos(a) * 0.006 - 0.0015);
-  }, false), coat(0x4a1518, 0.7));
-  const lip = coat('lip', 0.5);
+  }, false), of('skin', 0x4a1518, 0.7));
+  const lip = of('skin', 'lip', 0.5);
   const xs = [-0.064, -0.05, -0.03, 0, 0.03, 0.05, 0.064];
   const opening = (x: number) => 0.021 * Math.sqrt(Math.max(0, 1 - (x / 0.064) ** 2));
   c.sweep(lip, xs.map((x) => smile(x, opening(x) * 0.66, 0.003)), (t) => 0.0035 + 0.0022 * Math.sin(t * Math.PI), { steps: 4 });
   c.sweep(lip, xs.map((x) => smile(x, -opening(x) * 1.34, 0.003)), (t) => 0.0035 + 0.0032 * Math.sin(t * Math.PI), { steps: 4 });
   for (const n of [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]) {
     const at = smile(n * 0.0148, opening(n * 0.0148) * 0.3, 0.0035);
-    c.box(coat(0xfffaf0, 0.25), at, [0.0142, Math.abs(n) < 1 ? 0.0145 : 0.0115, 0.006], [0, n * 0.16, n * 0.13], 0.0028);
+    c.box(of('plastic', 0xfffaf0, 0.25), at, [0.0142, Math.abs(n) < 1 ? 0.0145 : 0.0115, 0.006], [0, n * 0.16, n * 0.13], 0.0028);
   }
-  c.ball(coat(0xe0686f, 0.5), [0, 1.5, 0.152], [0.026, 0.0065, 0.008]);
+  c.ball(of('skin', 0xe0686f, 0.5), [0, 1.5, 0.152], [0.026, 0.0065, 0.008]);
   // Googly eyes, set in a rim, under heavy lids and bushy brows.
   const r = EYE;
   for (const [side, [x, y, z]] of AT.eye.entries()) {
     const s = side ? 1 : -1;
     c.bind = only('head');
-    c.ball(coat(0xffffff, 0.12), [x, y, z], [r, r, r * 0.62]);
+    c.ball(of('plastic', 0xffffff, 0.12), [x, y, z], [r, r, r * 0.62]);
     c.ring(SKIN, [x, y, z - 0.006], r * 1.02, 0.0095, along);
     c.bind = only(`pupil${side}` as BoneName);
-    c.ball(coat(0x111111, 0.12), [x, y, z + r * 0.5], [r * 0.5, r * 0.5, r * 0.2]);
-    c.ball(coat(0xffffff, 0.1, 0, 0.5), [x - r * 0.16, y + r * 0.18, z + r * 0.67], [r * 0.13, r * 0.13, r * 0.05]);
+    c.ball(of('plastic', 0x111111, 0.12), [x, y, z + r * 0.5], [r * 0.5, r * 0.5, r * 0.2]);
+    c.ball(of('plastic', 0xffffff, 0.1, 0, 0.5), [x - r * 0.16, y + r * 0.18, z + r * 0.67], [r * 0.13, r * 0.13, r * 0.05]);
     // The upper lid closes when they blink. The lower one stays put.
     c.bind = only('lids');
     const lid = (from: number, to: number, size: number) => (u: number, v: number): Vec => {
@@ -474,7 +474,7 @@ function face(c: Clay): void {
       return [x + Math.sin(a) * r * size, y + Math.cos(a) * Math.sin(e) * r * size, z + Math.cos(a) * Math.cos(e) * r * size * 0.74];
     };
     c.add(surface(c.fine ? 22 : 12, c.fine ? 8 : 4, lid(0.62, 2.1, 1.1), false), SKIN);
-    c.sweep(coat('lash', 0.7), [0.04, 0.2, 0.35, 0.5, 0.65, 0.8, 0.96].map((u) => lid(0.62, 1, 1.105)(u, 0)), (t) => 0.0018 + 0.0022 * Math.sin(t * Math.PI), { steps: 3, sides: 6 });
+    c.sweep(of('hair', 'lash', 0.7), [0.04, 0.2, 0.35, 0.5, 0.65, 0.8, 0.96].map((u) => lid(0.62, 1, 1.105)(u, 0)), (t) => 0.0018 + 0.0022 * Math.sin(t * Math.PI), { steps: 3, sides: 6 });
     c.bind = only('head');
     c.add(surface(c.fine ? 20 : 10, c.fine ? 5 : 3, lid(-1.75, -0.92, 1.07), false), SKIN);
     c.sweep(HAIR_COAT, [[x - s * 0.043, y + 0.056, z + 0.025], [x - s * 0.018, y + 0.068, z + 0.034], [x + s * 0.016, y + 0.068, z + 0.024], [x + s * 0.043, y + 0.053, z - 0.001]], (t) => 0.0062 + 0.0045 * Math.sin(Math.min(1, t * 1.1) * Math.PI), { flat: 0.75, up: [0, 0.3, 1], steps: 6 });
