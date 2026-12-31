@@ -8,6 +8,9 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
   #521, version 1.1.0), the maps and the pickups (issue #522, version 1.2.0), then the creatures,
   vehicles and event pieces (issue #523, version 1.3.0). See "High-poly models" for how they're made,
   what's still simple and why, and what to look at when judging it.
+- **Real materials** are being added on top (#534), so cloth looks like cloth and metal like metal. People, weapons,
+  hats and parachutes have them (issue #535, version 1.4.0). The maps, then the creatures, vehicles and events, come next.
+  See "Materials".
 - **Only the looks will change.** The rules, weapons, bots, maps, controls and sounds stay as they
   were copied, and what you see is still what you hit.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
@@ -2094,8 +2097,8 @@ the controls and the camera) is the same at every level.
 ### The ladder
 
 The graphics are a ladder of steps (`LADDER` in `quality.ts`), each one thing that can be
-switched off on its own. Low has none, Medium is the first 5 (plain Bonk Royale on a computer
-before the merge, with the lighter high-poly models), and High has them all (everything Bonk Royale HD had). From the bottom,
+switched off on its own. Low has none, Medium is the first 6 (plain Bonk Royale on a computer
+before the merge, with the lighter high-poly models and materials), and High has them all (everything Bonk Royale HD had). From the bottom,
 which is dropped last, to the top, which is dropped first:
 
 | Step | What it adds | Level |
@@ -2105,6 +2108,7 @@ which is dropped last, to the top, which is dropped first:
 | `tufts` | grass tufts on the lawns, out to 70 units | Medium |
 | `clouds` | 16 plain clouds | Medium |
 | `shadows` | the sun casts shadows: a 2048×2048 map over 110 units | Medium |
+| `materials` | people, weapons, hats and parachutes look like what they're made of, with pictures 256 pixels across (see "Materials") | Medium |
 | `sharpest` | up to 2 pixels per screen pixel | High |
 | `litClouds` | 30 rounder clouds lit by the sun, so their undersides are gray | High |
 | `hdSky` | the sky drawn per pixel, with a thin bright band along the horizon, a warm haze round the sun and a sun bright enough to glow | High |
@@ -2114,13 +2118,14 @@ which is dropped last, to the top, which is dropped first:
 | `bigTextures` | surfaces painted at twice the pixels, with as much anisotropic filtering as the graphics card allows | High |
 | `fireLights` | 4 real lights from muzzle flashes, blasts, your own gun and dropped gifts | High |
 | `fullModels` | the full high-poly models and maps up close | High |
+| `fullMaterials` | those pictures at 512 pixels, with worn edges, mud on boots, a sheen on cloth, and finer relief on what's close up | High |
 | `bigShadows` | a 4096×4096 shadow map over 160 units | High |
 | `finish` | the high-range picture with 4-sample edge smoothing, then tone mapping, grading and a vignette | High |
 | `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
 
 - **Low** (a Chromebook, a phone): 1 pixel per screen pixel, no edge smoothing, no shadows, no
-  grass tufts, no clouds, no finishing pass, and Bonk Royale's own simple models.
-- **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts, clouds and the lighter models.
+  grass tufts, no clouds, no finishing pass, and Bonk Royale's own simple models in flat colors.
+- **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts, clouds, and the lighter models and materials.
 - **High:** all of the table. The edge smoothing is done by the finishing pass.
 
 ### What High adds, from Bonk Royale HD
@@ -2191,19 +2196,19 @@ which is dropped last, to the top, which is dropped first:
 - **What can't change mid-round:** the screen's own edge smoothing is chosen when the game
   starts (on unless the round starts at Low), and anything the map was built without (bigger
   textures, the map's high-poly things, grass tufts or thick grass, wind, the sea's extras) waits for the next map. Shadows,
-  the sky, clouds, fire lights, the finishing pass and the pixel count follow the level straight
+  the materials, the sky, clouds, fire lights, the finishing pass and the pixel count follow the level straight
   away (`setRung` in `world.ts`, `applyRung` in `client.ts`), and switching anything off always
   works straight away.
 - **On the beta site's frame counter** (the platform's frames-per-second counter in the top bar,
   only with test tools on): the game adds a line with `ctx.stats()` (`showStats` in
   `client.ts`) saying the level, the rung and the pixels per screen pixel, such as
-  "Auto (Medium) · step 4/15 · 1.75× px". It changes whenever the level, rung or pixels do.
+  "Auto (Medium) · step 6/19 · 1.75× px". It changes whenever the level, rung or pixels do.
 
 ### Quality tuning
 
 | File | Name | Value |
 |---|---|---|
-| `quality.ts` | `LEVELS` | Low 0 steps / Medium 5 / High all 17 |
+| `quality.ts` | `LEVELS` | Low 0 steps / Medium 6 / High all 19 |
 | `quality.ts` | `mostSharpness` | Low 1 / Medium 1.75 / High 2 pixels per screen pixel |
 | `quality.ts` | `LEAST_SHARPNESS` / `SHARPNESS_STEP` | 0.6 / 0.75, below Low |
 | `quality.ts` | `SLOW_FRAME` / `SLOW_FOR` / `HITCH` / `SETTLE_MS` | 1/38 s / 3 s / 0.2 s / 6000 ms |
@@ -2218,6 +2223,8 @@ which is dropped last, to the top, which is dropped first:
 | `world.ts` | `FOAM_WASH` (share of the foam's width) | 0.12 |
 | `textures.ts` | `BIG_TEXTURE_SCALE` | 2 |
 | `client.ts` | `GLOW` (in `createEffects`) / `NOTE_GLOW` | 4 / 3 |
+| `materials.ts` | `PICTURE_SIZE` | each material's pictures: 256 pixels across at Medium / 512 at High |
+| `materials.ts` | `RECIPES` | each material's width, depth, sheen, wear and mud (see "Materials") |
 | `detail.ts` | `FULL_RANGE` / `LIGHTER_RANGE` / `DETAIL_HOLD` | full models within 5 units / lighter ones within 32 / a version that's on stays on for 1.15 times as far |
 | `detail.ts` | `SQUARE_FULL_RANGE` / `SQUARE_LIGHTER_RANGE` | the map's squares: full within 5 units of a square's edge / lighter within 42 |
 | `detail.ts` | `PEOPLE_FULL` / `CROWD_FULL` / `CROWD_MOST` | 2 people in full at once / 3 of a crowd / 200,000 triangles for a whole crowd, shadows and all |
@@ -3011,7 +3018,7 @@ Everything is modeled in code with a small set of tools.
 **The tools** (`sculpt.ts`):
 
 - **`Clay`** collects the bits of a model and joins them into one shape, with the color, roughness,
-  metal and glow of each bit on its corners (`coat`). Everything made of it shares one material
+  metal and glow of each bit on its corners (`coat`), and what it's made of (`of`, see "Materials"). Everything made of it shares one material
   (`clayMaterial`), so a whole person's body is one draw. The same code makes both the full
   and the lighter version: `Clay` gives curves and bevels fewer sides in the lighter one, and
   `clay.fine` is false there, for leaving out what's too small to see.
@@ -3023,6 +3030,51 @@ Everything is modeled in code with a small set of tools.
 - **Named colors:** a coat can have a name (`'team'`, `'skin'`) instead of a color, filled in for
   each person by `tinted`.
 - `cost(model)` counts the triangles and draws it takes.
+
+**Materials** (`materials.ts` makes them, `cladding.ts` lays them on). At High and Medium, people, weapons, hats, hands and
+parachutes look like what they're made of. Each coat names its material as well as its color, such as
+`of('leather', 0x2f2822, 0.62)`. A plain `coat(...)` is `plain`: only its color and shine, which is all Low ever shows, and what
+everything else in the game still has.
+
+| Material | What it's like | Where it is |
+|---|---|---|
+| `skin` | smooth, with faint pores, pinker patches and a few freckles | faces, fingers, nails |
+| `cloth` | fine weave, a little crumpled | shirts, trousers, sleeves, the beanie and chef's hat |
+| `quilt` | padded, stitched down in diamonds | the vest and shoulders |
+| `canvas` | coarse weave, matte | backpack, pouches, rolled-up mat |
+| `webbing` | ribbed nylon | belt, straps, laces, parachute cords |
+| `leather` | pebbled and creased, a bit shiny | gloves, patches, hat bands, chin strap |
+| `boot` | smoother leather with scuffs, and mud near the ground | boots |
+| `rubber` | dull and dimpled, rubbed smooth in places | grips, pads, soles, goggle frames |
+| `plastic` | smooth and shiny, with hair-thin scratches | googly eyes, teeth, orange tips, the bubble gun, the mallet's head, the party hat |
+| `metal` | brushed, scratched and a little grubby | barrels, bolts, buckles, buttons, brass |
+| `gunmetal` | dark and finely grained, bright where its edges are rubbed | the bodies of guns |
+| `paint` | painted metal, chipped to steel here and there and most at its edges | the RPG, rocket, flamethrower tank, sniper stock, helmets |
+| `wood` | grain and pores under varnish | stocks, the pump, the mallet's handle |
+| `hair` | strands | hair, brows, lashes |
+| `felt` | fuzzy wool | the cowboy hat, pompoms, the mallet's cushions |
+| `ripstop` | thin nylon with a grid of stronger threads | parachutes |
+| `glass` | very shiny, with faint smears | lenses, goggles, the soap bottle |
+
+- **Its pictures** are made in code when the game loads, and repeat without a seam: a color variation, creases,
+  relief, roughness and bare metal. The relief and the creases both come from one picture of how high the surface is, so
+  they always agree. Each color picture averages out at no change, so nobody's color is lighter or darker than it was.
+- **One draw:** all the pictures are two stacks (texture arrays) on the graphics card, one layer for each material. Each
+  corner says which layer it's from, in the fourth number of `finish` (`stuffCode`), so a person's body is still one draw.
+- **No texture coordinates:** the pictures are laid on from the front, the side and above, by where each corner is on the
+  model *at rest*, before its bones move it. So they don't stretch, and they stay put as the body bends. The relief is turned along
+  with the bones. A material with a `grain` has it run the longest way along each bit, so wood goes along a handle.
+- **At High only** (`fullMaterials`): sharp edges wear (found from how fast the surface turns, so no model has to say where), boots
+  get mud, cloth has a soft sheen round its edges, and what's really close, like the gun in your hands, gets the same relief again
+  four times finer.
+- **At Low** none of this is even in the shader, and no pictures are made.
+- **Ghosts** don't have a material: they're see-through and glow, so there's no surface to see.
+- **To add one:** give it a name and a recipe in `RECIPES` (`materials.ts`), and use the name in an `of`. The recipe's `draw` fills in one
+  spot at a time: how high it is (0 to 1), its color, roughness and bare metal. `wide` is how many units one square of it covers,
+  and `deep` how strong the relief is. Only use the `noise` it's given and whole numbers of waves, so it repeats; `test/materials.test.ts`
+  checks that, and that no bit of a person or weapon is left `plain`. Each one adds about 2.8 MB at High and 40 ms of loading.
+
+@@TABLE@@
 
 **The skeleton** (`skeleton.ts`). A person is one skin over one set of 17 joints: pelvis, spine,
 chest, neck and head, and two each of shoulders, elbows, wrists, hips, knees and ankles. Every pose turns the same joints, and
@@ -3155,6 +3207,10 @@ with an SMG is about 78,000 triangles in full, 20,000 lighter and 11,000 simple 
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
+- **Materials** (#535) have tests (every material repeating without a seam and agreeing with itself, every bit of a person, hat, hand, weapon and parachute
+  naming one, one draw for a body, and each quality level's version). They were looked at as still frames in a headless browser, by day and at night, in 1st and
+  3rd person. Nobody has seen them move or measured how fast they run on a real graphics card: whether the weave shimmers in the distance, whether
+  the quilting is too busy, and whether Auto settles somewhere sensible now there's more to work out for each pixel.
 - **High-poly people and weapons** (#521) have tests (the three versions and how many triangles each has,
   outlines close to the old ones, one skeleton, hands on the gun in every pose, knees and elbows that don't pinch,
   shots leaving from the same spot). They were looked at as still frames in a headless browser, in every pose
