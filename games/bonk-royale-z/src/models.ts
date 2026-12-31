@@ -5,6 +5,7 @@ import {
   squatchLeg, squatchMouth,
 } from './beasts.ts';
 import { hen, henEgg, henWing, pigeonBody, pigeonHead, pigeonLeg, pigeonNeck, pigeonPupil, pigeonWing, rideArm, rideBody, rideHead, rideScarf, rideTip } from './birds.ts';
+import { DETAILS } from './detail.ts';
 import type { Detail } from './detail.ts';
 import { DISCO_BPM } from './disco.ts';
 import { seatOf, wingsAt } from './ride.ts';
@@ -12,11 +13,12 @@ import { isDisguise } from './disguise.ts';
 import type { DisguiseKind } from './disguise.ts';
 import { alienAntenna, alienArms, alienBody, alienHead, alienLeg, gnome } from './folk.ts';
 import { goodMesh, isGood, lootBody, lootLid, mushroomCap, mushroomGills, mushroomStem, padFrame, padMat } from './goods.ts';
-import { clayMaterial } from './sculpt.ts';
+import { clayMaterial, cost } from './sculpt.ts';
 import { along, ball, capsule, cone, cube, drum, paint, part, pivot, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
 import { isAmmo } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
+import { cannonball, chestBox, chestLid, domeShape, mirrorChain, mirrorCore, mirrorTiles, saucerHull, shipFlag, shipHull, shipRig, starShape } from './spectacles.ts';
 import { clayShape, dress, versionsOf } from './versions.ts';
 import { createGun } from './weapons.ts';
 
@@ -386,17 +388,31 @@ export function createPad(radius: number, version: Detail = 'simple'): THREE.Gro
 }
 
 /** The little stars that go round someone's head while they sit knocked down (see teams.ts). Turn the group to spin them. */
-export function createStars(): THREE.Group {
+export function createStars(version: Detail = 'simple'): THREE.Group {
   const group = new THREE.Group();
   const gold = new THREE.MeshBasicMaterial({ color: 0xffe14d });
-  const shape = new THREE.OctahedronGeometry(1);
+  const plain = new THREE.OctahedronGeometry(1);
+  const pointed = starShape();
+  // Lit, so their raised middles show.
+  const shiny = paint(0xffd23f, 0.3, 0.2, 0.75);
   for (let i = 0; i < 5; i++) {
     const angle = (i / 5) * Math.PI * 2;
-    const star = new THREE.Mesh(shape, gold);
+    const star = new THREE.Mesh(plain, gold);
     star.position.set(Math.sin(angle) * 0.46, 1.52 + (i % 2) * 0.09, Math.cos(angle) * 0.46);
-    star.scale.set(0.06, 0.1, 0.06);
+    // The point of the star faces out.
+    star.rotation.y = angle + Math.PI / 2;
     group.add(star);
   }
+  const detail = (v: Detail) => {
+    for (const star of group.children as THREE.Mesh[]) {
+      star.geometry = v === 'simple' ? plain : pointed;
+      star.material = v === 'simple' ? gold : shiny;
+      if (v === 'simple') star.scale.set(0.06, 0.1, 0.06);
+      else star.scale.setScalar(0.085);
+    }
+  };
+  detail(version);
+  group.userData.detail = detail;
   group.visible = false;
   return group;
 }
@@ -498,6 +514,13 @@ export function createAlien(version: Detail = 'simple'): AlienModel {
       return gun.localToWorld(target.copy(tip));
     },
   };
+}
+
+let alienCosts: Record<Detail, number> | null = null;
+/** How many triangles an alien takes in this version, for `crowdDetail`. */
+export function alienCost(version: Detail): number {
+  alienCosts ??= Object.fromEntries(DETAILS.map((v) => [v, cost(createAlien(v).group).triangles])) as Record<Detail, number>;
+  return alienCosts[version];
 }
 
 // --- The Suburbs' garden gnomes ---
@@ -615,13 +638,17 @@ export function createEggGeometry(version: Detail = 'simple'): THREE.BufferGeome
 
 export interface UfoModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /** Spins the lights and shows the beam down to the ground, which is `height` below. */
   update(time: number, beam: number, height: number): void;
 }
 
 /** A giant flying saucer, with spinning lights round its rim and a glowing beam. They face down. */
-export function createUfo(): UfoModel {
+export function createUfo(version: Detail = 'simple'): UfoModel {
   const group = new THREE.Group();
+  const hullOf = new THREE.Group();
+  group.add(hullOf);
   // Only partly metal, so it stays bright even underneath, where it can't reflect the sky.
   const hull = paint(0xc8d0da, 0.3, 0.45);
   const dark = paint(0x7a828e, 0.4, 0.4);
@@ -630,10 +657,11 @@ export function createUfo(): UfoModel {
     color, fog: false, transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
   });
   const piece = (shape: THREE.BufferGeometry, material: THREE.Material, at: Vec, size: Vec) => {
-    const mesh = part(group, shape, material, at, size);
+    const mesh = part(simple, shape, material, at, size);
     mesh.castShadow = false;
     return mesh;
   };
+  const simple = new THREE.Group();
   // Smoother than the shared shapes, because it's so big.
   const saucer = new THREE.SphereGeometry(1, 48, 16);
   const rim = new THREE.CylinderGeometry(1, 1, 1, 48);
@@ -642,6 +670,18 @@ export function createUfo(): UfoModel {
   piece(ball, dark, [0, -0.9, 0], [4.5, 0.9, 4.5]);
   piece(ball, paint(0x7fe8ff, 0.05, 0.2, 0.5), [0, 1.1, 0], [3.6, 2.6, 3.6]);
   piece(ball, lit(0x7dff6a), [0, -1.55, 0], [2.4, 0.4, 2.4]);
+
+  const show = versionsOf(hullOf, (v) => {
+    if (v === 'simple') return simple;
+    const it = new THREE.Group();
+    it.add(new THREE.Mesh(clayShape('ufo', v, saucerHull), clayMaterial()));
+    // Glass, so you can see who's flying it.
+    const dome = new THREE.Mesh(domeShape(v === 'full'), new THREE.MeshStandardMaterial({ color: 0x9ff0ff, roughness: 0.04, metalness: 0.15, emissive: 0x2a8fb0, emissiveIntensity: 0.35, transparent: true, opacity: 0.34, depthWrite: false }));
+    dome.position.y = 1.5;
+    dome.scale.set(3.5, 2.25, 3.5);
+    it.add(dome);
+    return it;
+  });
 
   const ring = new THREE.Group();
   group.add(ring);
@@ -655,6 +695,19 @@ export function createUfo(): UfoModel {
     ring.add(bulb);
     return bulb;
   });
+  // In high poly they're all one draw, each in its own socket.
+  const LIGHTS = [0xffe14d, 0xff4d6d, 0x4fd3ff, 0xb46bff];
+  const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 22, 14), new THREE.MeshBasicMaterial({ fog: false }), bulbs.length);
+  bulbs.forEach((_, i) => lights.setColorAt(i, new THREE.Color(LIGHTS[i % LIGHTS.length]!)));
+  lights.frustumCulled = false;
+  ring.add(lights);
+  const place = new THREE.Matrix4();
+  const detail = (v: Detail) => {
+    show(v);
+    lights.visible = v !== 'simple';
+    for (const bulb of bulbs) bulb.visible = v === 'simple';
+  };
+  detail(version);
 
   // The beam's top is at the saucer, and it's stretched down to the ground.
   const beam = new THREE.Mesh(
@@ -669,9 +722,15 @@ export function createUfo(): UfoModel {
 
   return {
     group,
+    detail,
     update(time, level, height) {
       ring.rotation.y = time * 1.6;
-      bulbs.forEach((bulb, i) => bulb.scale.setScalar(0.32 + 0.14 * (0.5 + 0.5 * Math.sin(time * 8 - i * 0.9))));
+      bulbs.forEach((bulb, i) => {
+        const size = 0.32 + 0.14 * (0.5 + 0.5 * Math.sin(time * 8 - i * 0.9));
+        bulb.scale.setScalar(size);
+        if (lights.visible) lights.setMatrixAt(i, place.makeScale(size, size, size).setPosition(bulb.position));
+      });
+      lights.instanceMatrix.needsUpdate = lights.visible;
       beam.visible = level > 0.01;
       beam.scale.y = Math.max(1, height - 1.5);
       (beam.material as THREE.MeshBasicMaterial).opacity = level * (0.16 + 0.05 * Math.sin(time * 11));
@@ -1267,6 +1326,8 @@ export function createRidePigeon(version: Detail = 'simple'): RidePigeonModel {
 
 export interface ShipModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /** Where its cannons are along each side, in the ship's own space (x is out to starboard). */
   cannons: Vec[];
   /** Rocks it on the waves and waves its flag. Call it every frame. */
@@ -1276,9 +1337,9 @@ export interface ShipModel {
 /**
  * A cartoon pirate ship about 22 long, facing +z, its waterline at y 0: a round wooden hull, a
  * cabin at the back, two masts with billowing sails, six cannons, and a black flag with a skull
- * and crossbones up top. About 35 simple shapes.
+ * and crossbones up top. The simple version is about 35 simple shapes.
  */
-export function createShip(): ShipModel {
+export function createShip(version: Detail = 'simple'): ShipModel {
   const group = new THREE.Group();
   const hull = pivot(group, 0, 0, 0);
   const wood = paint(0x7a4a26, 0.8);
@@ -1311,14 +1372,15 @@ export function createShip(): ShipModel {
   }
 
   // Two masts with billowing sails, turned to catch the wind so they show from the side too.
-  for (const [z, h] of [[3, 15], [-2.5, 12]] as const) {
+  const rigs = ([[3, 15], [-2.5, 12]] as const).map(([z, h]) => {
     part(hull, rod, darkWood, [0, 2 + h / 2, z], [0.28, h, 0.28]);
     const rig = pivot(hull, 0, 0, z);
     rig.rotation.y = 0.6;
     part(rig, rod, darkWood, [0, 2 + h * 0.75, 0], [0.15, 7, 0.15], [0, 0, Math.PI / 2]);
     part(rig, ball, sail, [0, 2 + h * 0.55, 0.35], [3.3, h * 0.27, 0.55]);
     part(rig, cube, sail, [0, 2 + h * 0.55, 0], [6.4, h * 0.48, 0.1]);
-  }
+    return { rig, h };
+  });
   part(hull, ball, darkWood, [0, 13.6, 3], [0.8, 0.5, 0.8]);
 
   // The Jolly Roger: a black flag at the top of the main mast with a skull and crossbones.
@@ -1334,8 +1396,13 @@ export function createShip(): ShipModel {
     part(flag, cube, bone, [side * 0.05, -0.45, -1.4], [0.03, 0.14, 1.3], [-Math.PI / 4, 0, 0]);
   }
 
+  const detail = dress('ship', group, [
+    [hull, 'hull', shipHull(cannons)], [flag, 'flag', shipFlag], ...rigs.map(({ rig, h }, i) => [rig, `rig ${i}`, shipRig(h, i === 0)] as const),
+  ], version, 1);
+
   return {
     group,
+    detail,
     cannons,
     pose(time) {
       hull.rotation.z = Math.sin(time * 0.9) * 0.05;
@@ -1348,9 +1415,10 @@ export function createShip(): ShipModel {
 
 /**
  * The pirates' treasure chest: a wooden box with gold bands, its lid open a crack to show the
- * gold inside, and a tall gold beam above it so it's easy to spot from far away.
+ * gold inside, and a tall gold beam above it so it's easy to spot from far away. `userData.detail`
+ * draws it in another version.
  */
-export function createChest(): THREE.Group {
+export function createChest(version: Detail = 'simple'): THREE.Group {
   const group = new THREE.Group();
   const wood = paint(0x8a5528, 0.75);
   const gold = paint(0xffc93c, 0.3, 0.7, 0.25);
@@ -1365,6 +1433,7 @@ export function createChest(): THREE.Group {
   part(group, cube, gold, [0, 0.62, 0.52], [0.26, 0.3, 0.06]);
   // Gold coins peeking out.
   part(group, ball, paint(0xffd94f, 0.25, 0.8, 0.5), [0, 0.82, 0.1], [0.6, 0.15, 0.3]);
+  group.userData.detail = dress('chest', group, [[group, 'box', chestBox], [lid, 'lid', chestLid]], version, 0.8);
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.8, 1.3, 26, 16, 1, true).translate(0, 13, 0),
     new THREE.MeshBasicMaterial({
@@ -1375,9 +1444,15 @@ export function createChest(): THREE.Group {
   return group;
 }
 
-/** A cannonball: a plain black iron ball. */
-export function createCannonball(): THREE.Mesh {
-  const mesh = new THREE.Mesh(ball, paint(0x1d1d22, 0.4, 0.6));
+/** A cannonball: a black iron ball. `userData.detail` draws it in another version. */
+export function createCannonball(version: Detail = 'simple'): THREE.Mesh {
+  const mesh: THREE.Mesh = new THREE.Mesh(ball, paint(0x1d1d22, 0.4, 0.6));
+  const plain = mesh.material;
+  mesh.userData.detail = (v: Detail) => {
+    mesh.geometry = v === 'simple' ? ball : clayShape('cannonball', v, cannonball);
+    mesh.material = v === 'simple' ? plain : clayMaterial();
+  };
+  mesh.userData.detail(version);
   mesh.scale.setScalar(0.45);
   mesh.castShadow = true;
   return mesh;
@@ -1407,6 +1482,8 @@ export function createTargetMarker(radius: number): { group: THREE.Group; fill: 
 
 export interface DiscoBallModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /** Spins the ball and sweeps its rainbow beams round, `time` in seconds. */
   pose(time: number): void;
 }
@@ -1415,18 +1492,36 @@ export interface DiscoBallModel {
  * A giant mirror ball, about 12 across, hanging from a short chain, with six rainbow beams of
  * light that sweep round under it. The beams are cheap see-through cones that ignore the fog.
  */
-export function createDiscoBall(): DiscoBallModel {
+export function createDiscoBall(version: Detail = 'simple'): DiscoBallModel {
   const group = new THREE.Group();
   const spin = new THREE.Group();
   group.add(spin);
   const mirror = new THREE.MeshStandardMaterial({
     color: 0xd8dde6, roughness: 0.12, metalness: 1, flatShading: true, emissive: 0x332244, fog: false,
   });
-  spin.add(new THREE.Mesh(new THREE.IcosahedronGeometry(6, 2), mirror));
-  const chain = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0x777777, fog: false }));
-  chain.scale.set(0.25, 14, 0.25);
-  chain.position.y = 6 + 7;
-  group.add(chain);
+  // The same mirrors, but for tiles that are modeled.
+  const tiled = mirror.clone();
+  tiled.flatShading = false;
+  /** Seen from right across the map, so the fog leaves it alone. */
+  const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5, fog: false });
+  const globe = versionsOf(spin, (v) => {
+    if (v === 'simple') return new THREE.Mesh(new THREE.IcosahedronGeometry(6, 2), mirror);
+    const it = new THREE.Group();
+    it.add(new THREE.Mesh(mirrorTiles(v === 'full'), tiled), new THREE.Mesh(clayShape('mirror core', v, mirrorCore), steel));
+    return it;
+  });
+  const chain = versionsOf(group, (v) => {
+    if (v !== 'simple') return new THREE.Mesh(clayShape('mirror chain', v, mirrorChain), steel);
+    const plain = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0x777777, fog: false }));
+    plain.scale.set(0.25, 14, 0.25);
+    plain.position.y = 6 + 7;
+    return plain;
+  });
+  const detail = (v: Detail) => {
+    globe(v);
+    chain(v);
+  };
+  detail(version);
   const sweep = new THREE.Group();
   group.add(sweep);
   const beam = new THREE.ConeGeometry(9, 80, 12, 1, true).translate(0, -40, 0);
@@ -1443,6 +1538,7 @@ export function createDiscoBall(): DiscoBallModel {
   });
   return {
     group,
+    detail,
     pose(time) {
       spin.rotation.y = time * 0.6;
       sweep.rotation.y = -time * 0.45;
@@ -1452,6 +1548,7 @@ export function createDiscoBall(): DiscoBallModel {
         (mesh.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.08 * beat;
       });
       mirror.emissive.setHSL((time * 0.15) % 1, 0.8, 0.04 + 0.08 * beat);
+      tiled.emissive.copy(mirror.emissive);
     },
   };
 }

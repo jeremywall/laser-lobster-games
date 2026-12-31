@@ -3,14 +3,21 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Arena } from './arena.ts';
 import { ARROW_COLOR, ARROW_OVER, arrowAt, paintOf, piecesOf, Rig, WHEEL_TURN, wheelPieces, WHEELS } from './bodywork.ts';
 import type { Piece, Shape } from './bodywork.ts';
+import { BODIES, wheelOf } from './coachwork.ts';
+import type { Detail } from './detail.ts';
 import { painted } from './models.ts';
+import { Clay, clayMaterial, tinted } from './sculpt.ts';
+import type { Sculpture } from './sculpt.ts';
+import { arrowShape } from './spectacles.ts';
 import { VEHICLES } from './vehicles.ts';
 import type { Seen, VehicleKind } from './vehicles.ts';
+import { clayShape } from './versions.ts';
 
 /**
- * Draws the vehicles (see vehicles.ts, and bodywork.ts for what they're made of). Each one's body
- * is a single shape with its colors painted on, shared by every other one like it, so it's cheap
- * to draw on a Chromebook. The wheels, the lamps and the bouncing arrow are drawn on their own.
+ * Draws the vehicles (see vehicles.ts, bodywork.ts for what the simple ones are made of, and
+ * coachwork.ts for the high-poly ones). Each one's body is a single shape with its colors painted
+ * on, shared by every other one like it, so it's cheap to draw on a Chromebook. The wheels, the
+ * simple ones' lamps and the bouncing arrow are drawn on their own.
  */
 
 /** Further away than this one isn't drawn at all, and further than this it's only its body. */
@@ -25,9 +32,44 @@ const SHAPES: Record<Shape, THREE.BufferGeometry> = {
 };
 const merge = (pieces: Piece[], paint: number) => mergeGeometries(pieces.map((p) => painted(SHAPES[p.shape], p.color === 'paint' ? paint : p.color, p.at, p.size, p.turn)));
 
-interface Model { group: THREE.Group; wheels: THREE.Group; turns: { mesh: THREE.Mesh; radius: number; front: boolean }[]; lamps: THREE.Mesh; rig: Rig }
+interface Model {
+  group: THREE.Group;
+  wheels: THREE.Group;
+  turns: { mesh: THREE.Mesh; radius: number; front: boolean }[];
+  lamps: THREE.Mesh;
+  rig: Rig;
+  version: Detail;
+  detail(version: Detail): void;
+}
 
-export function createGarage(scene: THREE.Scene, arena: Arena) {
+/** The high-poly bodies, kept for the next map. Everything but the color is shared between one kind's paints. */
+const bodies = new Map<string, Sculpture>();
+const paintedBodies = new Map<string, THREE.BufferGeometry>();
+/** One kind's body in this version and paint. */
+export function bodyShape(kind: VehicleKind, version: Detail, color: number): THREE.BufferGeometry {
+  if (version === 'simple') return merge(piecesOf(kind), color);
+  const [plain, key] = [`${kind}/${version}`, `${kind}/${version}/${color}`];
+  let shape = paintedBodies.get(key);
+  if (!shape) {
+    let body = bodies.get(plain);
+    if (!body) {
+      const c = new Clay(version, 0.8);
+      BODIES[kind](c);
+      bodies.set(plain, body = c.build());
+    }
+    paintedBodies.set(key, shape = tinted(body, { paint: color }));
+  }
+  return shape;
+}
+/** One of a kind's wheels, `radius` by `wide`, its axle along x. */
+export const wheelShape = (kind: VehicleKind, version: Detail, radius: number, wide: number): THREE.BufferGeometry =>
+  (version === 'simple' ? merge(wheelPieces(radius, wide), 0).rotateZ(Math.PI / 2) : clayShape(`wheel ${kind} ${radius} ${wide}`, version, wheelOf(kind, radius, wide)));
+
+/**
+ * `detail` picks the version to draw one in, this far from the camera and drawn in that version now.
+ * `best` is the best version there is now.
+ */
+export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: number, y: number, z: number, was: Detail) => Detail, best: () => Detail) {
   const bodyLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 });
   const wheelLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   const lampLook = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -48,8 +90,10 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
     // The go-kart and some others have no lamps, so an empty mesh stands in for them.
     const lamps = lit.length > 0 ? new THREE.Mesh(shared(`${kind}/lamps`, () => merge(lit, paint)), lampLook) : new THREE.Mesh();
     const wheels = new THREE.Group();
+    const simpleBody = body.geometry;
+    const simpleWheel = (radius: number, wide: number) => shared(`wheel/${radius}/${wide}`, () => wheelShape(kind, 'simple', radius, wide));
     const turns = WHEELS[kind].map(({ x, z, radius, wide, front }) => {
-      const mesh = new THREE.Mesh(shared(`wheel/${radius}/${wide}`, () => merge(wheelPieces(radius, wide), paint).rotateZ(Math.PI / 2)), wheelLook);
+      const mesh = new THREE.Mesh(simpleWheel(radius, wide), wheelLook);
       mesh.position.set(x, radius, z);
       mesh.rotation.order = 'YXZ';
       mesh.castShadow = true;
@@ -58,14 +102,29 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
     });
     group.add(body, lamps, wheels);
     scene.add(group);
-    return { group, wheels, turns, lamps, rig: new Rig(kind) };
+    return {
+      group, wheels, turns, lamps, rig: new Rig(kind), version: 'simple',
+      detail(version) {
+        if (version === this.version) return;
+        this.version = version;
+        const simple = version === 'simple';
+        body.geometry = simple ? simpleBody : bodyShape(kind, version, paint);
+        body.material = simple ? bodyLook : clayMaterial();
+        turns.forEach(({ mesh, radius }, i) => {
+          const { wide } = WHEELS[kind][i]!;
+          mesh.geometry = simple ? simpleWheel(radius, wide) : wheelShape(kind, version, radius, wide);
+          mesh.material = simple ? wheelLook : clayMaterial();
+        });
+      },
+    };
   }
 
   const models = new Map<number, Model>();
+  const plainArrow = mergeGeometries([
+    new THREE.ConeGeometry(0.34, 0.5, 4).rotateX(Math.PI).translate(0, 0.25, 0), new THREE.BoxGeometry(0.2, 0.42, 0.2).translate(0, 0.7, 0),
+  ].map((g) => (g.index ? g.toNonIndexed() : g)));
   const arrows = new THREE.InstancedMesh(
-    mergeGeometries([
-      new THREE.ConeGeometry(0.34, 0.5, 4).rotateX(Math.PI).translate(0, 0.25, 0), new THREE.BoxGeometry(0.2, 0.42, 0.2).translate(0, 0.7, 0),
-    ].map((g) => (g.index ? g.toNonIndexed() : g))),
+    plainArrow,
     new THREE.MeshStandardMaterial({ color: ARROW_COLOR, emissive: ARROW_COLOR, emissiveIntensity: 0.9, roughness: 0.5 }), Math.max(1, arena.vehicles.length),
   );
   arrows.frustumCulled = false;
@@ -80,6 +139,7 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
       const here = new Set(vehicles.map((v) => v.id));
       for (const [id, { group }] of models) if (!here.has(id)) group.visible = false;
       let n = 0;
+      arrows.geometry = best() === 'simple' ? plainArrow : clayShape('arrow', 'lighter', arrowShape);
       for (const v of vehicles) {
         const far = Math.hypot(v.x - viewer.x, v.z - viewer.z);
         let model = models.get(v.id);
@@ -95,7 +155,10 @@ export function createGarage(scene: THREE.Scene, arena: Arena) {
         const stance = rig.step(arena, v, dt, time);
         group.position.set(v.x, v.y + stance.lift, v.z);
         group.rotation.set(stance.pitch, v.yaw, stance.roll);
-        wheels.visible = lamps.visible = close;
+        model.detail(detail(v.x, v.y + 0.6, v.z, model.version));
+        wheels.visible = close;
+        // The high-poly body has its lamps in it.
+        lamps.visible = close && model.version === 'simple';
         if (wheels.visible) for (const { mesh, radius, front } of turns) mesh.rotation.set(stance.spin / radius, front ? -stance.steer * WHEEL_TURN : 0, 0);
         if (!withArrows || v.driver || v.passenger || v.mode !== 0 || far > ARROW_SHOW) continue;
         const { up, turn } = arrowAt(v.id, time);
