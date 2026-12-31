@@ -15,9 +15,6 @@ sounds (#499). All three are here.
 
 There are **no bots** in either mode. In the game browser it's tagged Party and Quick.
 
-**Beta only for now:** the manifest sets `testOnly: true`, so the game browser hides it and the server won't start it unless
-test tools are on (see the README).
-
 Its version is in `package.json`, read by `src/manifest.ts`.
 
 ## Mystery Makeover
