@@ -4,10 +4,10 @@ An experiment: a separate copy of Bonk Royale, to be rebuilt with high-poly mode
 it can look without any risk to the real game. It was **copied from Bonk Royale 1.55.0** (issue
 #520, stage 1 of the plan in issue #519).
 
-- **So far people and the maps are in high poly:** people, their weapons, hats, parachutes and
-  ghosts (issue #521, version 1.1.0), then the maps' trees, plants, buildings and props, and the pickups,
-  loot boxes, bounce pads and magic mushrooms (issue #522, version 1.2.0). Creatures (garden gnomes too),
-  vehicles and events come next, and still look the same as in Bonk Royale 1.55.0. See "High-poly models" for how they're made.
+- **Everything in the game is in high poly:** people, their weapons, hats, parachutes and ghosts (issue
+  #521, version 1.1.0), the maps and the pickups (issue #522, version 1.2.0), then the creatures,
+  vehicles and event pieces (issue #523, version 1.3.0). See "High-poly models" for how they're made,
+  what's still simple and why, and what to look at when judging it.
 - **Only the looks will change.** The rules, weapons, bots, maps, controls and sounds stay as they
   were copied, and what you see is still what you hit.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
@@ -2220,6 +2220,8 @@ which is dropped last, to the top, which is dropped first:
 | `client.ts` | `GLOW` (in `createEffects`) / `NOTE_GLOW` | 4 / 3 |
 | `detail.ts` | `FULL_RANGE` / `LIGHTER_RANGE` / `DETAIL_HOLD` | full models within 5 units / lighter ones within 32 / a version that's on stays on for 1.15 times as far |
 | `detail.ts` | `SQUARE_FULL_RANGE` / `SQUARE_LIGHTER_RANGE` | the map's squares: full within 5 units of a square's edge / lighter within 42 |
+| `detail.ts` | `PEOPLE_FULL` / `CROWD_FULL` / `CROWD_MOST` | 2 people in full at once / 3 of a crowd / 200,000 triangles for a whole crowd, shadows and all |
+| `client.ts` | `BIG` / `GNOME_STEP` | how many times as far off each big thing keeps its detail: sasquatch 2.2, zoo animals 1.3, City pigeon 5, ride pigeon 7, UFOs, ship and kraken 8, disco ball 6, vehicles 1.4 / 1.5 units (lawn gnomes are picked again) |
 | `squares.ts` | `SQUARE` / `HIGH_UP` | 35 units wide / past 12 up, everything counts as further away |
 | `spooks.ts` | `GLINT` | the glints in a ghost's eyes: 3 × as bright as white |
 
@@ -2897,19 +2899,19 @@ which is dropped last, to the top, which is dropped first:
   made with the Forest, drawn by a small shader that moves and blinks them on the graphics card;
   the glows on the ground are one instanced mesh of 90 squares, faded by distance; each person's
   glow is one sprite. No real lights are added, so nothing changes the shaders mid-fight.
-- **The giant pigeon** (`createPigeon` in `models.ts`) is about 27 simple shapes in shared
+- **The giant pigeon** (`createPigeon` in `models.ts`) is, at Low, about 27 simple shapes in shared
   materials, built 1 tall and scaled up, the first time it comes. Its wings, tucked feet and
   cooing are worked out from its stage: beating while it flies (faster when it panics), lifting
   slowly and beating down once for a flap, and puffing and bobbing while it sits. Feathers are
   a few particles from the same pool as smoke.
 - **The pirate ship** (`createShip`, `createChest`, `createCannonball` and `createTargetMarker`
   in `models.ts`, run by `createPirates` in `client.ts`) is made the first time it comes. The
-  ship is about 40 simple shapes in shared materials, floating at the water's level and rocking
+  ship is, at Low, about 40 simple shapes in shared materials, floating at the water's level and rocking
   and bobbing, with its flag swinging. Cannonballs and their markers come from a small pool and
   are reused. Cannon smoke, the splash and the chest's sparkles are particles from the same
   pools as smoke and sparks.
 - **Garden gnomes** (`createGnomeGeometry` in `models.ts`, run by `createGnomes` in `client.ts`)
-  are one merged shape of about 1,700 triangles with the colors painted on its corners, so they
+  are, at Low, one merged shape of about 1,900 triangles with the colors painted on its corners, so they
   all share one material. The lawn ornaments are one instanced mesh, holding only those within
   70 units of you (`GNOME_SHOW`, worked out again every few steps you take), so the 110–130 on a
   map cost one draw. Live and frozen gnomes are a second instanced mesh of up to 10; their waddle
@@ -2923,7 +2925,7 @@ which is dropped last, to the top, which is dropped first:
   it slows on the far beach, and collapses as the flood drains and fades. Hills stick up through
   the wave and the flood sheet. While it rolls over the land, a splash of white spray is thrown up at its
   foot near you every 0.15 s, from the same particle pool as the cannonball splash.
-- **The kraken** (`createKraken` in `client.ts`) is two instanced meshes for all 4 tentacles,
+- **The kraken** (`createKraken` in `client.ts`) is, at Low, two instanced meshes for all 4 tentacles,
   made the first time there's one: 16 purple balls a tentacle (`ARM_BALLS`), shrinking from 1.5
   across to 0.3 along a curve from under the water to its tip, and 7 small pink suckers
   (`ARM_SUCKERS`) on the side facing the island (underneath when it's lying down). Each tentacle
@@ -2978,7 +2980,7 @@ which is dropped last, to the top, which is dropped first:
   still shape (`statueOf`), painted on its corners. When people were dozens of shapes each, in a headless browser that took the ride at Low from about 680 draws to 330 at most in the City, with everyone aboard.
 - **From up high:** The fog moves further out the higher the camera is (`rise` in `world.ts`), to 300 units (at Low it only thins, so there's no more map to draw), and beyond 62 units
   a pickup is only its ring (`PICKUP_DETAIL`). Auto doesn't step down during the ride, since it says nothing about how the fight will run.
-- **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`): each one's body is a single low-poly mesh with its colors painted on its corners, so one up close is about 6 draws. The bathtub's bubbles are bits from the same pool as smoke and dust. Past 60 units it's only the body, and past 170
+- **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`): each one's body is a single mesh with its colors painted on its corners, so one up close is about 6 draws. The bathtub's bubbles are bits from the same pool as smoke and dust. Past 60 units it's only the body, and past 170
   nothing. `Rig` leans, bounces, tilts, skids and tips each one, just for show. The arrows are drawn all at once. It's the same at every quality level.
 - **Loot boxes:** the crate and its lid are only drawn within 80 units. Further off it's just the beam, which fades as you walk up so it
   isn't in your way.
@@ -2987,8 +2989,7 @@ which is dropped last, to the top, which is dropped first:
 
 ### High-poly models
 
-People, their hats, weapons, parachutes and ghosts, the maps' things and the pickups are modeled in
-code with a small set of tools. The next stage (creatures, vehicles and events) uses the same ones.
+Everything is modeled in code with a small set of tools.
 
 **The three versions** (`detail.ts`). Every one of these models comes in three:
 
@@ -3079,6 +3080,47 @@ there is, exactly as in Bonk Royale. With the `models` step on, there's a second
 lighter one as far as they're drawn, since that's one draw where the simple one is a handful. Only Low draws the simple ones.
 The mushrooms have gills under their caps and a skirt round the stem.
 
+**Creatures, vehicles and events.** Their simple versions are Bonk Royale's own, still in `models.ts`, `bodywork.ts` and
+`client.ts`, and all Low ever draws. The high-poly ones hang on the same joints and move the same way:
+
+- **`dress`** (`versions.ts`) gives a model its high-poly versions: one mesh for each part that moves, in place of
+  the dozens of simple shapes, so a sasquatch is 7 draws instead of 40.
+- **Fur and feathers** (`pelt.ts`) are little locks laid over a curved skin in rows, like roof tiles. The lighter
+  version has fewer, bigger ones.
+- **Where they're modeled:** sasquatch, ostrich, kangaroo and gorilla in `beasts.ts`; both pigeons, the chickens and eggs in
+  `birds.ts`; aliens and garden gnomes in `folk.ts`; vehicle bodies and wheels in `coachwork.ts`; UFOs, ship, chest, cannonballs, disco ball,
+  tentacles, tsunami, stars and the vehicles' arrow in `spectacles.ts`.
+- **Big things** show their detail from further off (`bigDetailAt`), and stay lighter however far, since that's fewer draws than the simple one.
+  Vehicles do go back to simple past about 45 units.
+- **Crowds** (gnomes, chickens, eggs: `crowd.ts`; aliens): only the 3 nearest are in full, and `crowdDetail` makes the furthest
+  simpler if a crowd would take over 200,000 triangles.
+- **The kraken** is one smooth skin for each tentacle, bent every frame along the same curve and as thick as the old chain of balls, with two rows of cupped suckers.
+- **Shadows:** a full model casts its lighter version's shadow (`withShadow`, `lightShadow` in `sculpt.ts`), and with the `models` step on,
+  the simple trees far off cast the shadow of a few plain lumps. That halved what shadows take at High.
+- **Hits** aren't changed: the server works them out from the same shapes as before.
+
+**Still simple, on purpose:** lights and flat marks, which have no shape to model: laser bolts, beams, muzzle flashes, smoke and
+sparks, the target rings, foam rings, glows and the zone wall. A bubble is already a smooth ball.
+
+**What the busiest moments take** (Suburbs, eight people close together, 3rd person, a headless browser, shadows and finishing passes counted):
+
+| | | High | Medium | Low |
+|---|---|---|---|---|
+| 3 UFOs and 12 aliens | Bonk Royale | 1,210,000 triangles, 2,156 draws | 945,000, 2,102 | 454,000, 1,041 |
+| | Bonk Royale Z | 1,514,000, 704 | 1,110,000, 651 | 452,000, 559 |
+| Chicken rain and 3 vehicles | Bonk Royale | 1,132,000, 1,575 | 852,000, 1,496 | 401,000, 716 |
+| | Bonk Royale Z | 1,552,000, 552 | 1,114,000, 491 | 401,000, 237 |
+
+The sasquatch in the Forest with everyone there is 1,478,000 at High in 479 draws. The two tables below are from before shadows were trimmed, so High takes less than they say now.
+
+**What to look at when judging the experiment:**
+
+- How smoothly High and Medium run on a real graphics card in a fight, above all with an event on. Does Auto settle somewhere sensible on a slow device?
+- Fur, feathers and wings in motion, and the shading on them: only still frames have been seen.
+- Whether things changing version as you walk up to them shows, and any stutter the first time an event starts, when its shapes are made.
+- Whether creatures and vehicles still read at a glance, and still look like Bonk Royale.
+- Whether it's enough better than Bonk Royale to be worth the extra triangles.
+
 **What the maps take** (the busiest of 40 views at eye height on seed 5 of each map, the map alone, counting shadows but not
 the finishing passes, in a headless browser):
 
@@ -3118,6 +3160,11 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   shots leaving from the same spot). They were looked at as still frames in a headless browser, in every pose
   and in a game at each quality level. Nobody has watched them move or measured how fast they run on a real
   graphics card, and with everyone crowded within 5 units High goes over the 1.5 million triangles #519 aims for.
+
+- **High-poly creatures, vehicles and events** (#523) have tests (Low taking exactly what it did, outlines, sound shapes, crowds
+  staying in their triangles, tentacles as thick as before, one driver's seat for every version). They were looked at as still frames, on their own and some of them
+  in a game, in a headless browser. Nobody has seen them move or measured frame rates on a real device. High goes a little over 1.5 million triangles in the busiest moments.
+  In that browser High is all white in the middle of the Island, in Bonk Royale too, so there the kraken was only seen at Medium. It hasn't been checked on a real graphics card.
 
 - **High-poly maps** (#522) have tests (Low drawing exactly what it did, the solid shapes being the same, everything that stops a shot being drawn where the shot
   stops in all three versions, each thing drawn once, sizes and outlines, and pickups' versions). They were looked at as still frames in a headless browser. Nobody has played on them or measured how fast they run on a
