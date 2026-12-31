@@ -180,6 +180,10 @@
 .kc.is-low .kc-title-name { font-size: 0.88rem; }
 .kc.is-low .kc-title-by { font-size: 0.78rem; }
 .kc.is-low .kc-title-emoji { font-size: 1.2rem; }
+.kc.is-low .kc-over:has(.kc-title) { gap: 4px; padding-block: 9px; }
+.kc.is-low .kc-over-win { font-size: 1.05rem; }
+/* With titles to show there's only room for the line about the win. */
+.kc:is(.is-low, .is-short) .kc-over:has(.kc-title) .kc-over-note { display: none; }
 
 /* Phones held sideways. */
 .kc.is-short .kc-panel { gap: 5px; padding: 6px 8px; }
@@ -207,6 +211,14 @@
 .kc.is-short .kc-over-win { font-size: 1rem; }
 .kc.is-short .kc-over-total { font-size: 1.2rem; }
 .kc.is-short .kc-over:has(.kc-title) :is(.kc-title-why, .kc-over-rounds) { display: none; }
+@media (max-height: 350px) {
+  .kc.is-wide .kc-over:has(.kc-title) { width: 60%; gap: 2px; padding: 3px 8px; }
+  .kc.is-wide .kc-over:has(.kc-title) .kc-over-title { display: none; }
+  .kc.is-wide .kc-over:has(.kc-title) .kc-stars { font-size: 1.8rem; }
+  .kc.is-wide .kc-title { padding: 2px 7px; }
+  .kc.is-wide .kc-title-name { font-size: 0.88rem; }
+  .kc.is-wide .kc-title-by { font-size: 0.78rem; -webkit-line-clamp: 1; }
+}
 .kc.is-short .kc-title { padding: 3px 7px; }
 .kc.is-short .kc-title-name { font-size: 0.85rem; }
 .kc.is-short .kc-title-by { font-size: 0.75rem; -webkit-line-clamp: 1; }

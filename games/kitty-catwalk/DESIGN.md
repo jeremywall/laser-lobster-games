@@ -34,7 +34,8 @@ A game of either mode is **5 rounds**, each with a theme, out of 10. No theme co
 
 Everyone still here at the end finishes together, and the stars say how well it went. **3 stars or more earns a win:** everyone still here gets a 👑
 beside their name in the lobby. With 1 or 2 stars nobody does. It's the same alone. Once the stars have lit up, a line under them says which it was:
-"👑 That earns a win!" or "Nice try! 3 stars earns a 👑 win."
+"👑 That earns a win!" or "Nice try! 3 stars earns a 👑 win." On a phone with silly titles to show, that line takes the place of the one at the bottom
+("Can you beat it next time?"), so everything fits.
 
 Back in the lobby, the message gives the stars, whether or not they earned a win: "Sam and Alex got 2 out of 5 stars in Kitty Catwalk!"
 
