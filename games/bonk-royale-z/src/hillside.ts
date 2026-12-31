@@ -220,6 +220,8 @@ export interface Hillside {
   bumpNear(x: number, z: number): number;
   /** The most that could be round there. */
   most(x: number, z: number): number;
+  /** The same up close, wherever you are. */
+  mostNear(x: number, z: number): number;
   /** The tiles drawn at each level, from 0 up, for the tests and for measuring. */
   tiles(): number[];
 }
@@ -383,6 +385,7 @@ export function createHillside(arena: Arena, material: THREE.MeshStandardMateria
     bump: (x, z) => (fineness ? bumps.at(x, z) * sunk(fineness, away(x, z)) : 0),
     bumpNear: (x, z) => (fineness ? bumps.at(x, z) : 0),
     most: (x, z) => (fineness ? bumps.most(x, z) * sunk(fineness, away(x, z)) : 0),
+    mostNear: (x, z) => (fineness ? bumps.most(x, z) : 0),
     tiles: () => levels.map((level) => (group.visible ? level.count : 0)),
   };
 }

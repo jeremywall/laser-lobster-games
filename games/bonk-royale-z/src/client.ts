@@ -34,6 +34,7 @@ import { CHASE, CHASE_FOV, CHASE_PITCH, CHASE_TURN, CHASE_WAIT, leanOf } from '.
 import { createGarage } from './garage.ts';
 import { clayMaterial } from './sculpt.ts';
 import { dropPictures, setCladding } from './cladding.ts';
+import { layDown } from './drape.ts';
 import { dropFacings } from './facing.ts';
 import { dropHillsides } from './hillside.ts';
 import { createTentacle, floodLook, floodShape, foamShape, MOST_SUCKERS, sucker as suckerShape, waveLook, waveShape } from './spectacles.ts';
@@ -1337,15 +1338,6 @@ function leanTo(thing: THREE.Object3D, arena: Arena, x: number, z: number): void
   const [along, across] = slopeAt(arena, x, z);
   thing.quaternion.setFromUnitVectors(UP, upward.set(-along, 1, -across).normalize());
 }
-/** Lays a target marker down at (x, y, z): along the ground, or flat if it's up on something. */
-function layDown(marker: THREE.Object3D, arena: Arena, x: number, y: number, z: number): void {
-  const grounded = y - groundAt(arena, x, z) < 0.3;
-  // On a big hill it lies over the tops of the bumps, so none of them hide it.
-  marker.position.set(x, y + 0.06 + (grounded ? onMap?.world.bumpMost(x, z) ?? 0 : 0), z);
-  if (grounded) leanTo(marker, arena, x, z);
-  else marker.quaternion.identity();
-}
-
 /**
  * The Island's pirates: the ship rocking as it sails round, smoke from its cannons when they
  * fire, the cannonballs in the air with a marker where each will land, and the treasure chest.
@@ -1389,7 +1381,7 @@ function createPirates(scene: THREE.Scene, arena: Arena, effects: ReturnType<typ
 
       const live = new Set<number>();
       for (const cb of b.cannonballs) {
-        const [id, , , , tx, ty, tz, left] = cb;
+        const [id, , , , tx, ty, tz] = cb;
         live.add(id);
         let f = flying.get(id);
         if (!f) {
@@ -1417,10 +1409,11 @@ function createPirates(scene: THREE.Scene, arena: Arena, effects: ReturnType<typ
         f.ball.position.set(mix(ca[1], cb[1], bt), mix(ca[2], cb[2], bt), mix(ca[3], cb[3], bt));
         f.ball.userData.detail(f.version = detail(f.ball.position.x, f.ball.position.y, f.ball.position.z, BIG.ball, f.version));
         // The marker fills in and pulses faster as it comes down.
-        const soon = clamp(1 - left / CANNON_FLIGHT, 0, 1);
-        layDown(f.marker.group, arena, tx, ty, tz);
-        (f.marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.12 + soon * 0.4;
-        (f.marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.4 * Math.abs(Math.sin(time * (4 + soon * 10)));
+        const soon = clamp(1 - mix(ca[7], cb[7], bt) / CANNON_FLIGHT, 0, 1);
+        layDown(f.marker, arena, onMap?.world ?? null, tx, ty, tz);
+        f.marker.fillTo(soon);
+        f.marker.fill.material.opacity = 0.12 + soon * 0.4;
+        f.marker.ring.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(time * (4 + soon * 10)));
       }
       for (const [id, f] of flying) {
         if (live.has(id)) continue;
@@ -1622,9 +1615,10 @@ function createKraken(scene: THREE.Scene, arena: Arena) {
         arm.marker.group.visible = mode === 3;
         if (mode === 3) {
           const soon = clamp(into / KRAKEN_WARN, 0, 1);
-          layDown(arm.marker.group, arena, tx, groundAt(arena, tx, tz), tz);
-          (arm.marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.15 + soon * 0.45;
-          (arm.marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + 0.4 * Math.abs(Math.sin(time * (4 + soon * 10)));
+          layDown(arm.marker, arena, onMap?.world ?? null, tx, groundAt(arena, tx, tz), tz);
+          arm.marker.fillTo(soon);
+          arm.marker.fill.material.opacity = 0.15 + soon * 0.45;
+          arm.marker.ring.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(time * (4 + soon * 10)));
         }
       });
       body.instanceMatrix.needsUpdate = true;
@@ -1738,9 +1732,10 @@ function createChickens(scene: THREE.Scene, arena: Arena) {
         eggs.put(eggPicked[e]!, place.matrix, tint.copy(cream).lerp(danger, flash));
         const marker = markers[e]!;
         marker.group.visible = true;
-        layDown(marker.group, arena, x, y, z);
-        (marker.fill.material as THREE.MeshBasicMaterial).opacity = 0.1 + soon * 0.35;
-        (marker.ring.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.45 * Math.abs(Math.sin(time * (4 + soon * 12)));
+        layDown(marker, arena, onMap?.world ?? null, x, y, z);
+        marker.fillTo(soon);
+        marker.fill.material.opacity = 0.1 + soon * 0.35;
+        marker.ring.material.opacity = 0.5 + 0.45 * Math.abs(Math.sin(time * (4 + soon * 12)));
         e++;
       }
       for (let i = e; i < markers.length; i++) markers[i]!.group.visible = false;

@@ -13,7 +13,7 @@ import type { Vec } from './shapes.ts';
  * Two kinds of thing are in here:
  *
  * - **Stand-ins** take the simple one's place up close: crates, cars, rocks, logs, fences, benches,
- *   trash cans, ducks and a cabin's logs. They fill the same space.
+ *   trash cans, ducks and a cabin's logs, and the stones and boards of a foundation. They fill the same space.
  * - **Trim** goes on a wall or roof that's drawn either way. It's thin, so it never looks like
  *   cover, and it never leaves a gap.
  *
@@ -354,7 +354,7 @@ const houseRoof = (c: Clay): void => {
   }
 };
 
-/** A log cabin's walls, 8 by 6 and 4 high: round logs with cut ends in place of the simple ones, doors, windows and steps. */
+/** A log cabin's walls, 8 by 6 and 4 high: round logs with cut ends in place of the simple ones, doors and windows. */
 const cabinWalls = (c: Clay): void => {
   const [hx, hz] = [4, 3];
   const bark = coat(0x6e4a2e, 0.9);
@@ -401,8 +401,6 @@ const cabinWalls = (c: Clay): void => {
     wall.rod(IRON, [0.44, 1.05, 0.35], 0.02, 0.3);
     for (const s of [-1, 1]) wall.rod(IRON, [0.44, 1.05 + s * 0.13, 0.32], 0.015, 0.08, 'z');
     lantern(c, wall, 1.02, 1.8, 0.22);
-    c.grain = WOOD;
-    wall.block(frame, [0, 0.07, 0.5], [1.6, 0.14, 0.5], [0, 0, 0], 0.03);
     c.grain = WOOD;
     for (const s of [-1, 1]) cabinWindow(c, wall, s * 2.5, frame);
   }
@@ -469,7 +467,6 @@ const hutTrim = (c: Clay): void => {
       for (let i = 0; i < 5; i++) wall.block(dark, [-0.56 + i * 0.28, 1.1, 0.09], [0.27, 2.2, 0.08]);
       wall.block(coat(0x6a4c32, 0.8), [0, 1.55, 0.145], [1.36, 0.12, 0.04]);
       wall.block(coat(0x6a4c32, 0.8), [0, 0.6, 0.145], [1.36, 0.12, 0.04]);
-      wall.block(coat(0x8a6a48, 0.85), [0, 0.06, 0.34], [1.7, 0.12, 0.5], [0, 0, 0], 0.03);
       c.grain = 0;
       for (const s of [-1, 1]) pole(wall.at([s * 0.78, 1.15, 0.1]), 0.075, 2.3, [0, 0, 0]);
       pole(wall.at([0, 2.3, 0.1]), 0.08, 1.9, [0, yaw, Math.PI / 2]);
@@ -511,6 +508,31 @@ const hutTrim = (c: Clay): void => {
     c.sweep(of('hair', 0xb8934e, 0.95), [[x * 3.98, 3.36, z * 3.98], [x * 2, 4.76, z * 2], [x * 0.1, 6.02, z * 0.1]], 0.15, { sides: c.fine ? 8 : 5 });
   }
   c.turn(of('hair', 0xb8934e, 0.95), [[0.34, -0.3], [0.2, 0.02], [0.24, 0.05], [0.24, 0.12], [0.12, 0.2], [0.05, 0.42], [0, 0.44]], [0, 6.02, 0]);
+};
+
+/**
+ * The step at a cabin's or a hut's door, standing on the ground just out from the wall. It goes on down into the
+ * ground, so there's no gap under it on a slope.
+ */
+const doorstep = (paint: Coat, high: number, wide: number, out: number) => (c: Clay): void => {
+  c.grain = WOOD;
+  const deep = high + STEP_DEEP;
+  c.block(paint, [0, high - deep / 2, out], [wide, deep, 0.5], [0, 0, 0], 0.03);
+  if (c.fine) for (const s of [-1, 1]) c.ball(IRON, [s * (wide / 2 - 0.12), high, out], [0.022, 0.012, 0.022]);
+};
+const STEP_DEEP = 0.3;
+const cabinStep = doorstep(coat(0x4d3522, 0.8), 0.14, 1.6, 0.5);
+const hutStep = doorstep(coat(0x8a6a48, 0.85), 0.12, 1.7, 0.34);
+
+/** One stone of a cabin's foundation, 1 by 1 seen from the front, which is at z = 0: it's stretched to its size. */
+const footStone = (c: Clay): void => {
+  c.grain = STONE;
+  c.block(coat('dye', 0.95), [0, 0, -0.07], [1, 1, 0.14], [0, 0, 0], 0.04);
+};
+/** One board of a hut's, just the same. */
+const footBoard = (c: Clay): void => {
+  c.grain = WOOD;
+  c.block(coat('dye', 0.85), [0, 0, -0.05], [1, 1, 0.1], [0, 0, 0], 0.02);
 };
 
 /** A garden shed's trim, 3 by 3 and 2.4 high: corner posts, a braced door, a window and a wavy tin roof. */
@@ -901,6 +923,7 @@ const MAKERS = {
   rock0: rock(0), rock1: rock(1), rock2: rock(2), rock3: rock(3), rock4: rock(4), rock5: rock(5),
   officeWindow, shopTile, copingStone, ledgeBlock, edgeStone, drainpipe, airCon,
   houseWalls, houseRoof, cabinWalls, cabinRoof, hutTrim, shedTrim, towerTrim, fountainTrim,
+  cabinStep, hutStep, footStone, footBoard,
 } satisfies Record<string, (c: Clay) => void>;
 export type Prop3D = keyof typeof MAKERS;
 export const PROP_NAMES = Object.keys(MAKERS) as Prop3D[];

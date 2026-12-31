@@ -1471,24 +1471,71 @@ export function createCannonball(version: Detail = 'simple'): THREE.Mesh {
   return mesh;
 }
 
+/** Change these to tune target markers: how close together their corners are, close enough that no crest pokes through between them, and how far clear of the ground they lie. */
+const MARKER_CELL = 0.28;
+const MARKER_LIFT = 0.06;
+
+export interface TargetMarker {
+  group: THREE.Group;
+  fill: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  /**
+   * Puts it down with its middle at (x, y, z). With `ground`, how high to lie at any spot, it follows that
+   * everywhere; without, it's flat. It moves every corner, so it's for when it's placed, not for every frame.
+   */
+  lay(x: number, y: number, z: number, ground?: (x: number, z: number) => number): void;
+  /** Fills it in from the middle out to this share of the way to the ring. Cheap enough for every frame. */
+  fillTo(share: number): void;
+}
+
 /**
  * Where a cannonball will land: a red ring the size of its blast with a cross in the middle,
- * lying on the ground. The client fills it in as the cannonball comes down.
+ * lying along the ground, hills and all. The client fills it in as the cannonball comes down.
  */
-export function createTargetMarker(radius: number): { group: THREE.Group; fill: THREE.Mesh; ring: THREE.Mesh } {
+export function createTargetMarker(radius: number): TargetMarker {
   const group = new THREE.Group();
   const look = (opacity: number) => new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity, depthWrite: false });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.35, radius, 40).rotateX(-Math.PI / 2), look(0.9));
-  const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 40).rotateX(-Math.PI / 2), look(0.25));
-  group.add(ring, fill);
-  for (const turn of [Math.PI / 4, -Math.PI / 4]) {
-    const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.35, radius * 1.2).rotateX(-Math.PI / 2), look(0.9));
-    bar.rotation.y = turn;
-    bar.position.y = 0.01;
-    group.add(bar);
-  }
-  group.position.y = 0.06;
-  return { group, fill, ring };
+  const [around, rings] = [Math.ceil((radius * Math.PI * 2) / MARKER_CELL), Math.ceil(radius / MARKER_CELL)];
+  const flat = (geometry: THREE.BufferGeometry, turn = 0) => geometry.rotateX(-Math.PI / 2).rotateY(turn);
+  const ring = new THREE.Mesh(flat(new THREE.RingGeometry(radius - 0.35, radius, around, 2)), look(0.9));
+  const fill = new THREE.Mesh(flat(new THREE.RingGeometry(0, radius, around, rings)), look(0.25));
+  // The fill is always there out to the ring, and only as much of it as it's filled to is drawn. So it's on the ground at any size.
+  const spots = fill.geometry.getAttribute('position');
+  const middle = new Float32Array(spots.count);
+  for (let i = 0; i < spots.count; i++) middle[i] = Math.hypot(spots.getX(i), spots.getZ(i)) / radius;
+  fill.geometry.setAttribute('fromMiddle', new THREE.BufferAttribute(middle, 1));
+  const filledTo = { value: 1 };
+  fill.material.onBeforeCompile = (shader) => {
+    shader.uniforms.filledTo = filledTo;
+    shader.vertexShader = 'attribute float fromMiddle;\nvarying float vFromMiddle;\n'
+      + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFromMiddle = fromMiddle;');
+    shader.fragmentShader = 'uniform float filledTo;\nvarying float vFromMiddle;\n'
+      + shader.fragmentShader.replace('#include <map_fragment>', 'if ( vFromMiddle > filledTo ) discard;\n#include <map_fragment>');
+  };
+  fill.material.customProgramCacheKey = () => 'marker-fill';
+  const bars = [Math.PI / 4, -Math.PI / 4].map((turn) => {
+    const bar = new THREE.PlaneGeometry(0.35, radius * 1.2, 2, Math.ceil((radius * 1.2) / MARKER_CELL));
+    return new THREE.Mesh(flat(bar, turn), look(0.9));
+  });
+  const parts = [[ring, 0], [fill, 0], [bars[0]!, 0.01], [bars[1]!, 0.01]] as const;
+  for (const [mesh] of parts) group.add(mesh);
+  return {
+    group, fill, ring,
+    lay(x, y, z, ground) {
+      group.position.set(x, y, z);
+      for (const [{ geometry }, up] of parts) {
+        const position = geometry.getAttribute('position');
+        for (let i = 0; i < position.count; i++) {
+          position.setY(i, MARKER_LIFT + up + (ground ? ground(x + position.getX(i), z + position.getZ(i)) - y : 0));
+        }
+        position.needsUpdate = true;
+        geometry.computeBoundingSphere();
+      }
+    },
+    fillTo(share) {
+      filledTo.value = share;
+    },
+  };
 }
 
 // --- The disco storm ---

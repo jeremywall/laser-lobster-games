@@ -95,6 +95,16 @@ const HILL_EDGE = 12;
 const SLOPE_STEP = 1;
 /** How much higher one side of a box's ground can be than the other: no more than this, or half its height. */
 const BOX_TILT = 0.8;
+/**
+ * A hut or a cabin stands level on a foundation, on the highest ground within this far of its walls, so
+ * neither they nor its doorsteps are buried.
+ */
+export const FLOOR_ROUND = 0.75;
+/** Its foundation goes this far down into the ground, all the way round. That's more than the ground's ever drawn below where it is round one, so no gap shows. */
+export const FOOT_DEEP = 0.3;
+/** How far apart the ground's looked at under one, and how far clear of the highest it stands, for what's between. */
+const FLOOR_STEP = 0.25;
+const FLOOR_CLEAR = 0.02;
 /** Trees, bushes and pickups stay off ground steeper than this (rise over run). Only big hills have any. */
 const TREE_STEEP = 0.5;
 const PICKUP_STEEP = 0.45;
@@ -120,9 +130,13 @@ export interface Roof {
 /**
  * Everything solid is a box standing on the ground. `y` is where its walls start (the lowest
  * ground under it, or 0 if left out, as on flat maps) and `h` is how high they reach, from y = 0
- * like everything else. A roof sits on top.
+ * like everything else. A roof sits on top. On a slope a hut or a cabin has a foundation too, just as
+ * solid: its walls start above the highest ground round it, and `foot` is as low as the foundation goes.
  */
-export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; y?: number; look: Look; tint: number; roof?: Roof }
+export interface Box { x0: number; x1: number; z0: number; z1: number; h: number; y?: number; foot?: number; look: Look; tint: number; roof?: Roof }
+
+/** What stands on a foundation. */
+export const FOUNDED: readonly Look[] = ['hut', 'cabin'];
 
 /** The pitched roofs: how high each rises, how far it hangs over the walls, and its shape. */
 export const ROOFS: Partial<Record<Look, { rise: number; overhang: number; pyramid: boolean }>> = {
@@ -339,6 +353,17 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
     const heights = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].map(([x, z]) => groundAt(a, x!, z!));
     return [Math.min(...heights), Math.max(...heights)];
   };
+  /** The same for a hut or a cabin, but all of it and FLOOR_ROUND past its walls. */
+  const groundRound = (x0: number, x1: number, z0: number, z1: number): [number, number] => {
+    let [low, high] = [Infinity, -Infinity];
+    const [nx, nz] = [Math.ceil((x1 - x0 + FLOOR_ROUND * 2) / FLOOR_STEP), Math.ceil((z1 - z0 + FLOOR_ROUND * 2) / FLOOR_STEP)];
+    for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) {
+      const y = groundAt(a, x0 - FLOOR_ROUND + (x1 - x0 + FLOOR_ROUND * 2) * (i / nx), z0 - FLOOR_ROUND + (z1 - z0 + FLOOR_ROUND * 2) * (k / nz));
+      low = Math.min(low, y);
+      high = Math.max(high, y);
+    }
+    return [low, high];
+  };
   const random = seeded(seed);
   const between = (min: number, max: number) => min + random() * (max - min);
   const tint = () => Math.floor(random() * 1000);
@@ -351,7 +376,11 @@ export function buildArena(kind: MapKind, seed: number, ammoBoxes = true): Arena
     const [low, high] = groundUnder(b.x0, b.x1, b.z0, b.z1);
     if (high - low > Math.min(BOX_TILT, h / 2)) return false;
     b.y = low;
-    b.h = low + h;
+    if (hills.length > 0 && FOUNDED.includes(look)) {
+      const [foot, floor] = groundRound(b.x0, b.x1, b.z0, b.z1);
+      if (floor > foot) [b.y, b.foot] = [floor + FLOOR_CLEAR, foot - FOOT_DEEP];
+    }
+    b.h = (b.y ?? low) + h;
     const roof = roofFor(b);
     if (roof) b.roof = roof;
     a.boxes.push(b);
@@ -933,7 +962,7 @@ export function rayHit(
     if (reach.x1 < minX || reach.x0 > maxX || reach.z1 < minZ || reach.z0 > maxZ) continue;
     let from = 0;
     let to = best;
-    const bottom = s.y ?? 0;
+    const bottom = s.foot ?? s.y ?? 0;
     for (const [o, d, min, maxV] of [[ox, dx, s.x0, s.x1], [oy, dy, bottom, s.h], [oz, dz, s.z0, s.z1]] as const) {
       if (Math.abs(d) < 1e-9) {
         if (o < min || o > maxV) to = -1;

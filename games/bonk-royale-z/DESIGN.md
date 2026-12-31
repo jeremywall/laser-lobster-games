@@ -185,11 +185,18 @@ the island is round with its edge 200 units from the middle. (Before, they were 
   at most about 16 degrees. All of them keep 8 inside the Island's grass, so the sand and beach stay flat, and 12 from
   the Forest's edge, so the low wall round it stays on flat ground. They can run into each other but never pile up into one mountain
   (`HILL_APART`). Huts, cabins, rocks, crates and logs only go where the ground under them is
-  within 0.8 of level (or half their height, for low things) (`BOX_TILT`), standing on its lowest
-  point. Trees, pickups and pads sit on the ground where they are, and pads only go on ground
+  within 0.8 of level (or half their height, for low things) (`BOX_TILT`). Rocks, crates and logs stand on its lowest
+  point; huts and cabins have a foundation (below). Trees, pickups and pads sit on the ground where they are, and pads only go on ground
   that's flat across them. Trees and bushes keep off ground steeper than 0.5 (`TREE_STEEP`), pickups off 0.45 (`PICKUP_STEEP`), and
   vehicles off anything that tips them sideways (`VEHICLE_BANK`), which only big hills have. The Forest's outer clearings
   go somewhere level, if there's room (`CLEARING_TILT`). There's as much of everything on a map as there was without big hills.
+- **Foundations:** a hut or a cabin on a slope stands level on a foundation, of stone blocks under a cabin and upright boards
+  under a hut (`FOUNDATION` in `world.ts`). Its walls start just above the highest ground within 0.75 of them (`FLOOR_ROUND`), so they, their trim and
+  their doors are never buried, and the foundation goes 0.3 down into the ground all the way round (`FOOT_DEEP`), so there's never a gap under it. The walls, the roof and
+  anyone on it are that much higher up than before 1.12.1: by about 1 at most on the 8 seeds of each map tried. The foundation is as solid as the walls (`Box.foot`), to shots and to people. On flat ground there
+  isn't one, and about three in four huts and cabins are on flat ground. At Medium and High the doorstep stands on the ground, so on the downhill side it's below the door. Nobody goes in, so
+  there are no steps up. `stills/ground.jpg` shows a hut and a cabin before and after, and a target circle.
+- **Target circles** (a cannonball's, a tentacle's slam's and an egg's) lie along the ground, over every fold of it. See "The pirate ship".
 - **Pickups:** every map has 210 pickup spots out in the open, at least 9 units apart: 160 of every
   kind (`PICKUP_COUNT`), and 50 more SMGs (`SMG_COUNT`), placed last so adding them moved nothing
   else. About 115 of them are guns. From where people land, the nearest gun is
@@ -1095,7 +1102,9 @@ Whether it comes and when are picked at random when the map is built (`pirateMom
 - **Cannonballs:** each one flies for 2.6 s (`CANNON_FLIGHT`) in a high arc (`CANNON_ARC`, 22
   above a straight line, plus `CANNON_LOFT`, 0.2 for every unit it travels, so shots across the
   island go about 110 up), and a red ring with a cross shows where it will land the whole time,
-  filling in and pulsing faster as it comes down. It lands with a whistle, a blast like a small
+  filling in from the middle out and pulsing faster as it comes down. The fill gets to the ring as the
+  ball lands. The ring is the blast's true size, measured along the flat, and all of it follows the
+  ground, up hills and down gullies. Landing on a roof or another raised thing, it's flat. It lands with a whistle, a blast like a small
   rocket's and a spray of water and sand. The blast reaches 5 (`CANNON_BLAST`), doing 40
   (`CANNON_DAMAGE`) right underneath and 40% of that at the edge, taken by shield and armor first
   like any hit, and not through walls. Step out of the marker in time and it can't hurt you. A
@@ -2085,7 +2094,8 @@ Some sounds come from elsewhere:
 ## Slanted roofs
 
 Houses (Suburbs), cabins (Forest) and huts (Island) have pitched roofs: houses and cabins a
-ridge along the longer side, huts a four-sided point. They're solid, and the same shape for
+ridge along the longer side, huts a four-sided point. (On a slope the whole building is higher up, on
+its foundation: see "Hills".) They're solid, and the same shape for
 what you see, where you stand and what stops shots (`ROOFS` and `Roof` in `arena.ts`).
 
 - **Walls** are solid up to `h` (houses 4, cabins 4, huts 3.4). The roof sits on top, rising
@@ -2363,6 +2373,9 @@ which is dropped last, to the top, which is dropped first:
 | `bumps.ts` | `MELT` / `SINK` | a level melts into the next over 0.7–0.95 of its reach / the bumps sink away over 0.5–0.95 of the furthest |
 | `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
+| `arena.ts` | `FLOOR_ROUND` / `FLOOR_CLEAR` / `FOOT_DEEP` | a hut or cabin stands 0.02 clear of the highest ground within 0.75 of its walls / its foundation goes 0.3 into the ground |
+| `world.ts` | `FOUNDATION` | a cabin's stones 0.62 by 0.3, a hut's boards 0.42 wide / 0.2 and 0.16 out past the walls |
+| `models.ts` | `MARKER_CELL` / `MARKER_LIFT` | a target circle's corners are 0.28 apart / it lies 0.06 clear of the ground |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
 | `physics.ts` | `LAUNCH` / `CHUTE_OPENS` / `PAD_COOLDOWN` | 36 a second (tops out about 27 up) / 3 a second / 1 s |
 | `match.ts` | `PICK_SECONDS` / the ride / `GAME_SECONDS` | 12 / 15 (`RIDE_SECONDS` in `ride.ts`) / 360 s |
@@ -3002,7 +3015,12 @@ which is dropped last, to the top, which is dropped first:
   in `models.ts`, run by `createPirates` in `client.ts`) is made the first time it comes. The
   ship is, at Low, about 40 simple shapes in shared materials, floating at the water's level and rocking
   and bobbing, with its flag swinging. Cannonballs and their markers come from a small pool and
-  are reused. Cannon smoke, the splash and the chest's sparkles are particles from the same
+  are reused. A marker's ring, fill and cross are fine meshes, and `layDown` (`drape.ts`) puts every corner
+  at the ground's height there, plus a small lift and the most the ground could be drawn above that spot
+  (`World.over`: the rough ground, or a fold the plain ground's corners are too far apart to follow). That
+  takes about 0.7 ms (measured in Node, not on a phone) and is only done when a marker is placed, or the quality changes. The fill is
+  always laid right out to the ring, and the graphics card leaves out what isn't filled yet, so each frame only sets one number.
+  `test/drape.test.ts` checks that nothing pokes through, at Low and High, and the foundations. Cannon smoke, the splash and the chest's sparkles are particles from the same
   pools as smoke and sparks.
 - **Garden gnomes** (`createGnomeGeometry` in `models.ts`, run by `createGnomes` in `client.ts`)
   are, at Low, one merged shape of about 1,900 triangles with the colors painted on its corners, so they
@@ -3302,7 +3320,7 @@ there is, exactly as in Bonk Royale. With the `models` step on, there's a second
   lighter versions stand in the same spots, so changing version just swaps the shape. A square's meshes are
   made the first time you come near it, so the map doesn't wait for them.
 - **Stand-ins** take a simple thing's place: bushes, hedges, crates, cars, rocks, logs, fences,
-  benches, trash cans, rubber ducks, air conditioners and a cabin's logs. Every corner in a merged chunk knows which square it's for
+  benches, trash cans, rubber ducks, air conditioners, a cabin's logs and a foundation's stones and boards. Every corner in a merged chunk knows which square it's for
   (`owner` in `world.ts`), so the simple ones are left out of the chunk's mesh while a square's stand-ins are
   drawn. Each thing is always drawn once: never both ways, and never not at all.
 - **Trim** goes on a wall or roof that's drawn either way: window frames, sills and shutters, doors with
@@ -3310,7 +3328,7 @@ there is, exactly as in Bonk Royale. With the `models` step on, there's a second
   ridge tiles, shop fronts, roof stones, a hut's bamboo and thatch, a shed's wavy tin roof, and the lighthouse's gallery
   and lamp room. Office windows and shop fronts fit over the painted ones, so they're placed by the same sums
   as the textures (`dressBuilding`). Trim casts no shadow of its own, as the wall does.
-- **What you see is still what you hit.** `arena.ts` isn't changed. Stand-ins fill the space the simple ones did.
+- **What you see is still what you hit.** `arena.ts` wasn't changed for any of this. Stand-ins fill the space the simple ones did.
   A fence's pickets are on a solid board and a bench has a dark block under its slats, because
   shots don't go through either. Nothing new is big enough to look like cover: the furthest anything sticks out is a
   pair of low steps, 0.7.
@@ -3874,7 +3892,8 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   and shoot under it.
 - **Hills** have tests (which maps get them, the flat beach and edge, everything standing on the
   ground, walking up and down, shots and sight, bots' way-finding and the tsunami) and have been
-  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. How
+  drawn in a headless browser, but haven't been played or tried on a phone or Chromebook. Neither have foundations
+  or target circles that follow the ground (1.12.1). How
   steep and how many feel right is untried. The zone's wall still starts at y = 0, so its glow at
   the bottom is hidden inside a hill where it crosses one. Bots don't look for high ground on
   purpose, except to get out of the tsunami's way.
