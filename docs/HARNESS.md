@@ -147,8 +147,8 @@ approve, because `github-actions[bot]` opens them, and showed an "Approve workfl
 
 **Keeping checks quick.** `checks.yml` runs only on pull requests, not again on the push to
 `main` when one merges. It also tests only the packages a pull request changed and the ones that
-use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's and Bonk
-Royale X's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
+use them (`pnpm -r --filter "...[<base>]"`), unless the root setup changed. Bonk Royale's, Bonk
+Royale X's and Bonk Royale Z's tests take about 105 s each and the rest a few seconds, so a pull request that doesn't
 touch them checks in well under a minute.
 
 ## Auto-merge

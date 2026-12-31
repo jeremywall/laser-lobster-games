@@ -30,6 +30,7 @@ import { manifest as hauntedBurrito } from '@lobster/haunted-burrito/manifest';
 import { manifest as snackBombers } from '@lobster/snack-bombers/manifest';
 import { manifest as paperPilots } from '@lobster/paper-pilots/manifest';
 import { manifest as kittyCatwalk } from '@lobster/kitty-catwalk/manifest';
+import { manifest as bonkRoyaleZ } from '@lobster/bonk-royale-z/manifest';
 
 export interface GameEntry {
   manifest: GameManifest;
@@ -39,6 +40,7 @@ export interface GameEntry {
 
 /** Add new games here and in apps/server/src/games.ts. */
 export const games: GameEntry[] = [
+  { manifest: bonkRoyaleZ, load: () => import('@lobster/bonk-royale-z/client') },
   { manifest: kittyCatwalk, load: () => import('@lobster/kitty-catwalk/client') },
   { manifest: paperPilots, load: () => import('@lobster/paper-pilots/client') },
   { manifest: snackBombers, load: () => import('@lobster/snack-bombers/client') },

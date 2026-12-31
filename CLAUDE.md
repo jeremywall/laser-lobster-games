@@ -50,6 +50,10 @@ graphics differ.
 - **`controls.ts` and `gamepad.ts`** differ only by Bonk Royale's Quality button. Make the same
   change in both instead of copying the file.
 - **Graphics-only changes** (how one game looks or how fast it draws) can be made to one game.
+- **Bonk Royale Z** (`games/bonk-royale-z`) is a separate, beta-only experiment with high-poly
+  models, copied from Bonk Royale. Keeping the two the same doesn't include it, in either
+  direction: don't copy changes from Bonk Royale or Bonk Royale X to Z, or from Z to them. It
+  doesn't import code from them either.
 
 ## Versions
 
