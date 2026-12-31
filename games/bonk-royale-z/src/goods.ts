@@ -354,7 +354,7 @@ export const mushroomGills = (version: Detail): THREE.Mesh => meshOf('gills', ve
   const around = c.fine ? 40 : 20;
   // The skin they hang from, seen from below.
   c.add(surface(around, 3, (u, v) => {
-    const a = -u * Math.PI * 2;
+    const a = u * Math.PI * 2;
     const r = 0.2 + 0.74 * v;
     return [Math.sin(a) * r, 0.24 - 0.2 * v * v, Math.cos(a) * r];
   }), coat(0xa8743f, 0.95));

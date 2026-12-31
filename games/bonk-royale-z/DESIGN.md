@@ -4,9 +4,10 @@ An experiment: a separate copy of Bonk Royale, to be rebuilt with high-poly mode
 it can look without any risk to the real game. It was **copied from Bonk Royale 1.55.0** (issue
 #520, stage 1 of the plan in issue #519).
 
-- **So far people and their weapons are in high poly** (issue #521, version 1.1.0), along with their
-  hats, parachutes and ghosts. The maps come next, then creatures, vehicles and events, which still
-  look the same as in Bonk Royale 1.55.0. See "High-poly models" for how they're made.
+- **So far people and the maps are in high poly:** people, their weapons, hats, parachutes and
+  ghosts (issue #521, version 1.1.0), then the maps' trees, plants, buildings and props, and the pickups,
+  loot boxes, bounce pads and magic mushrooms (issue #522, version 1.2.0). Creatures (garden gnomes too),
+  vehicles and events come next, and still look the same as in Bonk Royale 1.55.0. See "High-poly models" for how they're made.
 - **Only the looks will change.** The rules, weapons, bots, maps, controls and sounds stay as they
   were copied, and what you see is still what you hit.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
@@ -2100,7 +2101,7 @@ which is dropped last, to the top, which is dropped first:
 | Step | What it adds | Level |
 |---|---|---|
 | `sharp` | up to 1.75 pixels per screen pixel, not 1 | Medium |
-| `models` | the lighter high-poly models, and simple ones far off (see "High-poly models") | Medium |
+| `models` | the lighter high-poly models and maps, and simple ones far off (see "High-poly models") | Medium |
 | `tufts` | grass tufts on the lawns, out to 70 units | Medium |
 | `clouds` | 16 plain clouds | Medium |
 | `shadows` | the sun casts shadows: a 2048×2048 map over 110 units | Medium |
@@ -2112,7 +2113,7 @@ which is dropped last, to the top, which is dropped first:
 | `thickGrass` | grass over twice as thick, drawn out to 95 units | High |
 | `bigTextures` | surfaces painted at twice the pixels, with as much anisotropic filtering as the graphics card allows | High |
 | `fireLights` | 4 real lights from muzzle flashes, blasts, your own gun and dropped gifts | High |
-| `fullModels` | the full high-poly models up close | High |
+| `fullModels` | the full high-poly models and maps up close | High |
 | `bigShadows` | a 4096×4096 shadow map over 160 units | High |
 | `finish` | the high-range picture with 4-sample edge smoothing, then tone mapping, grading and a vignette | High |
 | `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
@@ -2189,7 +2190,7 @@ which is dropped last, to the top, which is dropped first:
   from where the device starts and forgets where it settled.
 - **What can't change mid-round:** the screen's own edge smoothing is chosen when the game
   starts (on unless the round starts at Low), and anything the map was built without (bigger
-  textures, grass tufts or thick grass, wind, the sea's extras) waits for the next map. Shadows,
+  textures, the map's high-poly things, grass tufts or thick grass, wind, the sea's extras) waits for the next map. Shadows,
   the sky, clouds, fire lights, the finishing pass and the pixel count follow the level straight
   away (`setRung` in `world.ts`, `applyRung` in `client.ts`), and switching anything off always
   works straight away.
@@ -2218,6 +2219,8 @@ which is dropped last, to the top, which is dropped first:
 | `textures.ts` | `BIG_TEXTURE_SCALE` | 2 |
 | `client.ts` | `GLOW` (in `createEffects`) / `NOTE_GLOW` | 4 / 3 |
 | `detail.ts` | `FULL_RANGE` / `LIGHTER_RANGE` / `DETAIL_HOLD` | full models within 5 units / lighter ones within 32 / a version that's on stays on for 1.15 times as far |
+| `detail.ts` | `SQUARE_FULL_RANGE` / `SQUARE_LIGHTER_RANGE` | the map's squares: full within 5 units of a square's edge / lighter within 42 |
+| `squares.ts` | `SQUARE` / `HIGH_UP` | 35 units wide / past 12 up, everything counts as further away |
 | `spooks.ts` | `GLINT` | the glints in a ghost's eyes: 3 × as bright as white |
 
 ## Tuning
@@ -2833,6 +2836,8 @@ which is dropped last, to the top, which is dropped first:
 - **The map** is merged meshes (`world.ts`), one for each kind of surface: road,
   paving, lawn, sand, gravel, brick with windows, shop fronts, siding, shingles, boards, hedges,
   crates, car paint, glass, lamps, rocks, logs and tires. Trees and grass tufts are instanced.
+  At High and Medium, high-poly things are drawn on top of it near you, and the simple ones they
+  take the place of are left out (see "The maps' things" under "High-poly models").
 - **Chunks:** the map is cut into squares 105 units wide (`CHUNK`), each with its own meshes.
   That lets the browser skip chunks behind you, outside the sun's shadows, or past the fog.
   Anything that stops shots is drawn out to the fog, so cover is never invisible, even through
@@ -2946,7 +2951,7 @@ which is dropped last, to the top, which is dropped first:
 - **Bubbles** (`createBubble` in `models.ts`, run by `createBubbles` in `client.ts`) are one ball shape and one small shader (`soapFilm`) shared by them all: clearer in the middle, brighter toward the
   edge, with bands of color that swim with `swirlSoap`. They're the same at every quality level, dimmer at night, and kept to be used again. The droplets come from the shared particle pools.
 - **Bushes, trash cans and disguises** are drawn in `world.ts`: `costumes` has each thing's shapes and materials, and both the real ones and the disguises are instanced copies of the same ones, with the same
-  shadows and wind, drawn as far as the fog. So they match at every quality level. `setProps` says what to draw. Garden gnomes are drawn with the lawn ornaments (`createGnomes` in `client.ts`), out to the same distance.
+  shadows and wind, drawn as far as the fog. A disguise is drawn in the same version as the square it's in (`versionAt`). So they match at every quality level and from any distance. `setProps` says what to draw. Garden gnomes are drawn with the lawn ornaments (`createGnomes` in `client.ts`), out to the same distance.
 - **Your gun** is drawn in its own little scene on top of the world, so it never pokes through
   walls.
 - **The zone** is a striped wall that glows at the ground and fades higher up. It's faint from
@@ -2964,7 +2969,7 @@ which is dropped last, to the top, which is dropped first:
 - **The minimap** is drawn at 320 pixels, so small things on the big maps stay sharp. Nobody
   else shows on it, except your teammates (see "Teams"), the pigeon you all ride in on and its line, the UFOs, the sasquatch, the giant pigeon, the pirate ship and its
   treasure chest, the tsunami's front, the kraken's tentacles and where they're about to slam, eggs from the chicken rain, the disco ball, garden gnomes that are up and about, escaped zoo animals, and vehicles nobody's in. Bounce pads are pink dots on it. Hills are shaded lighter the higher they go.
-- **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each, 10 a map.
+- **Bounce pads** (`createPad` in `models.ts`) are a handful of simple shapes each at Low and two meshes otherwise, 10 a map.
   Past 70 units (`PAD_DETAIL`) only the beam is drawn, one cheap see-through cylinder, so they
   add at most about 10 draws from far away. The mat squashes and springs back for 0.7 s after a
   bounce (`PAD_WOBBLE`), and the ring pulses.
@@ -2982,8 +2987,8 @@ which is dropped last, to the top, which is dropped first:
 
 ### High-poly models
 
-People, their hats, weapons, parachutes and ghosts are modeled in code with a small set of tools.
-The next stages (the maps, then creatures, vehicles and events) use the same ones.
+People, their hats, weapons, parachutes and ghosts, the maps' things and the pickups are modeled in
+code with a small set of tools. The next stage (creatures, vehicles and events) uses the same ones.
 
 **The three versions** (`detail.ts`). Every one of these models comes in three:
 
@@ -3000,6 +3005,7 @@ The next stages (the maps, then creatures, vehicles and events) use the same one
 - Each model has a `detail(version)` to switch it. A version is made the first time it's asked for,
   and everyone shares it: only the colors on each person's body and hat are their own.
 - Weapons lying about as pickups are the lighter version at High and Medium, and the simple one at Low.
+- The maps' things go by the square instead of one at a time, with ranges of their own (see "The maps' things" below).
 
 **The tools** (`sculpt.ts`):
 
@@ -3036,7 +3042,62 @@ a zip, pouches and pockets, a belt with a buckle, a backpack with a rolled-up ma
 pockets and knee pads, laced boots, and fingerless gloves. Armor is only a number, so it doesn't show on
 anyone, and someone in disguise is drawn as the thing itself (`world.ts`), so neither has anything to model here.
 
-**What it takes** (a 1000×600 headless browser in the Suburbs, all eight people within 9 units of each other, in
+**The maps' things.** The simple map is always built, merged into chunks as before, and at Low it's all
+there is, exactly as in Bonk Royale. With the `models` step on, there's a second, high-poly layer:
+
+- **By the square** (`squares.ts`): the map is cut into squares 35 units wide (`SQUARE`), a third of a
+  chunk. Those whose nearest edge is within 5 units of you (yours, and any you're close to) draw the full versions, those
+  within 42 the lighter ones, and further off it's only the simple map, all the way out to the fog. It doesn't
+  go by the scope's zoom: far things look simple through it, as they do in Bonk Royale. From up on the pigeon it's all simple.
+- **One draw for each kind in a square:** a square's crates are many copies of one shape. The full and
+  lighter versions stand in the same spots, so changing version just swaps the shape. A square's meshes are
+  made the first time you come near it, so the map doesn't wait for them.
+- **Stand-ins** take a simple thing's place: trees, bushes, hedges, crates, cars, rocks, logs, fences,
+  benches, trash cans, rubber ducks, air conditioners and a cabin's logs. Every corner in a merged chunk knows which square it's for
+  (`owner` in `world.ts`), so the simple ones are left out of the chunk's mesh while a square's stand-ins are
+  drawn. Each thing is always drawn once: never both ways, and never not at all.
+- **Trim** goes on a wall or roof that's drawn either way: window frames, sills and shutters, doors with
+  frames, panels, hinges and handles, steps with thin iron rails, corner boards, gutters, drainpipes, chimneys,
+  ridge tiles, shop fronts, roof stones, a hut's bamboo and thatch, a shed's wavy tin roof, and the lighthouse's gallery
+  and lamp room. Office windows and shop fronts fit over the painted ones, so they're placed by the same sums
+  as the textures (`dressBuilding`). Trim casts no shadow of its own, as the wall does.
+- **What you see is still what you hit.** `arena.ts` isn't changed. Stand-ins fill the space the simple ones did.
+  A fence's pickets are on a solid board and a bench has a dark block under its slats, because
+  shots don't go through either. Nothing new is big enough to look like cover: the furthest anything sticks out is a
+  pair of low steps, 0.7.
+- **Props and trim** are in `scenery.ts`, one function each. They share one material (`mapMaterial`): the color and
+  finish are on the corners as in `clayMaterial`, each copy can have a color of its own where it's `dye`d (a car's
+  paint, a building's stone), and wood, bark and stone show a grain worked out for each pixel (`Clay.grain`). Most
+  boards are `Clay.block`s: a box with its edges cut off, 44 triangles where a rounded one takes at least 108.
+- **Trees and plants** are in `foliage.ts`. A crown is a couple of thousand folded leaves over dark balls, a pine
+  is tiers of toothed boughs, and a palm has fronds with leaflets, each painted from dark inside to bright at the tips and lit like the ball it
+  grows on. Trunks have roots, ridges and branches, in the same bark. They sway in the wind as before.
+- **Shapes are kept** for the next map, so only the first map with something on it has to model it.
+
+**Pickups, loot boxes, bounce pads and magic mushrooms** are in `goods.ts`, with their simple versions still in
+`models.ts`. They go by their own distance (`goodsDetail` in `client.ts`): full within 5 units at High, and otherwise the
+lighter one as far as they're drawn, since that's one draw where the simple one is a handful. Only Low draws the simple ones.
+The mushrooms have gills under their caps and a skirt round the stem.
+
+**What the maps take** (the busiest of 40 views at eye height on seed 5 of each map, the map alone, counting shadows but not
+the finishing passes, in a headless browser):
+
+| | | High | Medium | Low |
+|---|---|---|---|---|
+| City | Bonk Royale | 396,000 triangles, 244 draws | 255,000, 223 | 168,000, 167 |
+| | Bonk Royale Z | 649,000, 315 | 407,000, 287 | the same |
+| Island | Bonk Royale | 792,000, 137 | 592,000, 127 | 388,000, 104 |
+| | Bonk Royale Z | 897,000, 190 | 612,000, 168 | the same |
+| Suburbs | Bonk Royale | 821,000, 258 | 625,000, 233 | 397,000, 177 |
+| | Bonk Royale Z | 1,025,000, 307 | 709,000, 302 | the same |
+| Forest | Bonk Royale | 907,000, 161 | 696,000, 138 | 408,000, 86 |
+| | Bonk Royale Z | 1,090,000, 247 | 793,000, 226 | the same |
+
+Building one of these maps takes about as long as Bonk Royale's: at High, 283–390 ms for the City (218–323 there), 613–779 for the Island
+(634–655), 563–644 for the Suburbs (518–569) and 610–640 for the Forest (619–638). The first map with something new on it is the slowest,
+since that's when its shapes are modeled. Medium and Low are within a few milliseconds of Bonk Royale's.
+
+**What people take** (before the maps were in high poly; a 1000×600 headless browser in the Suburbs, all eight people within 9 units of each other, in
 3rd person, counting shadows and the finishing passes):
 
 | | High | Medium | Low |
@@ -3057,6 +3118,10 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   shots leaving from the same spot). They were looked at as still frames in a headless browser, in every pose
   and in a game at each quality level. Nobody has watched them move or measured how fast they run on a real
   graphics card, and with everyone crowded within 5 units High goes over the 1.5 million triangles #519 aims for.
+
+- **High-poly maps** (#522) have tests (Low drawing exactly what it did, the solid shapes being the same, everything that stops a shot being drawn where the shot
+  stops in all three versions, each thing drawn once, sizes and outlines, and pickups' versions). They were looked at as still frames in a headless browser. Nobody has played on them or measured how fast they run on a
+  real graphics card: whether a square changing version shows as you walk, whether making a square's meshes ever stutters, and how the leaves look in the wind.
 
 - **More vehicles, passengers and bot drivers** (#438) have tests (how each drives, who can ride, what a passenger can and can't do, taking the wheel, the truce, breaking down, the award, and bots driving,
   getting stuck and hopping in). Riding, taking the wheel, driving on and getting out were tried with keys in a headless browser, and the new ones looked at as still frames. Nobody has played it: how
