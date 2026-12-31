@@ -180,7 +180,7 @@ function cart(c: Clay): void {
   c.box(DARK, [0, 0.9, 0.86], [1.16, 0.12, 0.24], [0.2, 0, 0], 0.045);
   for (const x of [0.3, 0.54]) {
     c.turn(CHROME, [[0, 0], [0.045, 0, 0.01], [0.042, 0.012, 0.005], [0.034, 0.008]], [x, 0.94, 0.735], [-1.1, 0, 0]);
-    c.turn(WHITE, [[0, 0.004], [0.034, 0.006]], [x, 0.94, 0.735], [-1.1, 0, 0]);
+    c.turn(WHITE, [[0.034, 0.004], [0, 0.006]], [x, 0.94, 0.735], [-1.1, 0, 0]);
   }
   c.turn(RED, [[0, 0], [0.032, 0, 0.006], [0.042, 0.12, 0.006], [0.036, 0.122], [0.03, 0.05], [0, 0.05]], [-0.4, 0.94, 0.8]);
   steering(c, [0.42, 1.11, 0.56], 0.19, -0.8, RUBBER, 0.42);
@@ -222,7 +222,8 @@ function cart(c: Clay): void {
   const scallops = 7;
   for (const s of SIDES) for (let i = 0; i < scallops; i++) {
     const z = 0.93 - i * 0.27;
-    c.turn(i % 2 ? MATT : CREAM, [[0, -0.012], [0.132, -0.01, 0.006], [0.132, 0.01, 0.006], [0, 0.012]], [s * 0.7, 2.0, z], [0, 0, Math.PI / 2], c.fine ? 20 : 10);
+    c.ball(i % 2 ? MATT : CREAM, [s * 0.7, 2.0, z], [0.018, 0.1, 0.134]);
+    if (c.fine) c.sweep(i % 2 ? CREAM : MATT, [-1.3, -0.65, 0, 0.65, 1.3].map((a): Vec => [s * 0.716, 2.0 - Math.cos(a) * 0.082, z + Math.sin(a) * 0.112]), 0.006, { sides: 5 });
   }
   for (const s of SIDES) lamp(c, [s * 0.5, 0.56, -1.28], 0.075, TAIL, -1);
   c.box(WHITE, [0, 0.5, -1.29], [0.3, 0.13, 0.015], [0, 0, 0], 0.006);
@@ -270,8 +271,8 @@ function trike(c: Clay): void {
   const posts = c.fine ? 7 : 0;
   for (const s of SIDES) for (let i = 0; i < posts; i++) c.box(straw, [-0.18 + i * 0.06, 0.945, 0.68 + s * 0.13], [0.018, 0.18, 0.014], [s * 0.05, 0, 0]);
   c.sweep(weave, [[-0.215, 1.055, 0.56], [0.215, 1.055, 0.56], [0.215, 1.055, 0.8], [-0.215, 1.055, 0.8]], 0.027, { loop: true });
-  for (let i = 0; i < 5; i++) c.ball(WHITE, [Math.sin(i * 1.257) * 0.055, 0.96 + Math.cos(i * 1.257) * 0.055, 0.825], [0.036, 0.036, 0.013]);
-  c.ball(YELLOW, [0, 0.96, 0.835], [0.03, 0.03, 0.015]);
+  for (let i = 0; i < 5; i++) c.ball(WHITE, [Math.sin(i * 1.257) * 0.055, 0.96 + Math.cos(i * 1.257) * 0.055, 0.836], [0.036, 0.036, 0.013]);
+  c.ball(YELLOW, [0, 0.96, 0.846], [0.03, 0.03, 0.015]);
   // The saddle on its springs, the back axle, and the step to stand on.
   c.rod(CHROME, [0, 0.42, -0.3], 0.03, 0.14);
   c.body(VINYL, [[-0.56, 0, 0, -0.49], [-0.53, 0.16, 0.05, -0.495], [-0.42, 0.225, 0.07, -0.5], [-0.28, 0.17, 0.065, -0.505], [-0.14, 0.075, 0.05, -0.5], [-0.08, 0.05, 0.035, -0.49], [-0.06, 0, 0, -0.485]], { turn: LENGTHWISE });
@@ -359,7 +360,7 @@ function inside(around: number, rows: number): THREE.BufferGeometry {
   const p = (n: number) => Math.sign(n) * Math.abs(n) ** 0.48;
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= around; i++) {
     const [a, t] = [(i / around) * Math.PI * 2, j / rows];
-    position.push(p(Math.sin(a)) * (0.54 + t * 0.12), 0.44 + t * 0.53, p(Math.cos(a)) * (1.12 + t * 0.13));
+    position.push(p(Math.sin(a)) * (0.5 + t * 0.17), 0.44 + t * 0.53, p(Math.cos(a)) * (1.05 + t * 0.2));
   }
   for (let j = 0; j < rows; j++) for (let i = 0; i < around; i++) {
     const a = j * (around + 1) + i;
@@ -376,6 +377,12 @@ function inside(around: number, rows: number): THREE.BufferGeometry {
 function water(long: number, wide: number): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(1.2, 2.36, wide, long).rotateX(-Math.PI / 2).translate(0, 0.675, 0);
   const at = g.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    // In at the corners, as the tub is.
+    const z = at.getZ(i) * 0.985;
+    at.setX(i, at.getX(i) * (1 - Math.min(1, Math.abs(z) / 1.175) ** 4.2) ** (1 / 4.2));
+    at.setZ(i, z);
+  }
   for (let i = 0; i < at.count; i++) at.setY(i, at.getY(i) + Math.sin(at.getX(i) * 9 + at.getZ(i) * 5) * 0.008 + Math.sin(at.getZ(i) * 13 - at.getX(i) * 4) * 0.007);
   g.computeVertexNormals();
   return g;
@@ -392,7 +399,7 @@ function basket(c: Clay): void {
       c.turn(DARK, [[0, 0.03], [0.05, 0.03, 0.01], [0.05, 0.1, 0.01], [0.03, 0.13]], [w.x, 0.21, w.z]);
       for (const d of [-0.075, 0.075]) c.box(STEEL, [w.x + d, 0.23, w.z], [0.014, 0.12, 0.06], [0, 0, 0], 0.006);
     }
-    c.sweep(CHROME, [[s * 0.46, 0.35, 0.3], [s * 0.45, 0.5, 0.3]], 0.02);
+    c.sweep(CHROME, [[s * 0.45, 0.35, 0.3], [s * 0.445, 0.55, 0.3]], 0.02);
   }
   // A cage of wires, wider at the top.
   const side = (y: number) => 0.45 + (y - 0.55) * 0.235;
@@ -464,7 +471,7 @@ function car(c: Clay): void {
     for (const z of [1.36, -1.34]) {
       const arch = [-1.75, -1.2, -0.6, 0, 0.6, 1.2, 1.75];
       c.sweep(PAINT, arch.map((a): Vec => [s * 0.925, 0.38 + Math.cos(a) * 0.45, z + Math.sin(a) * 0.45]), 0.055, { sides: c.fine ? 12 : 6 });
-      c.turn(RUBBER, [[0, 0], [0.44, 0, 0.02], [0.44, 0.02, 0.01], [0, 0.025]], [s * 0.94, 0.38, z], [0, 0, -s * Math.PI / 2]);
+      c.turn(RUBBER, [[0, 0], [0.35, 0, 0.02], [0.35, 0.02, 0.01], [0, 0.025]], [s * 0.94, 0.42, z], [0, 0, -s * Math.PI / 2]);
     }
     // The door: its seams, a chrome handle, a trim strip and a mirror.
     c.sweep(DARK, [[s * 0.956, 0.84, 0.52], [s * 0.965, 0.62, 0.54], [s * 0.95, 0.47, 0.5], [s * 0.95, 0.46, -0.6], [s * 0.965, 0.62, -0.72], [s * 0.956, 0.84, -0.74]], 0.0075, { sides: 5 });
@@ -504,7 +511,7 @@ function car(c: Clay): void {
   c.box(DARK, [0, 0.95, 0.6], [1.56, 0.17, 0.25], [0, 0, 0], 0.07);
   for (const x of [0.38, 0.58]) {
     c.turn(CHROME, [[0, 0], [0.062, 0, 0.01], [0.058, 0.016, 0.006], [0.048, 0.01]], [x, 0.98, 0.475], [-Math.PI / 2, 0, 0]);
-    c.turn(WHITE, [[0, 0.005], [0.048, 0.007]], [x, 0.98, 0.475], [-Math.PI / 2, 0, 0]);
+    c.turn(WHITE, [[0.048, 0.005], [0, 0.007]], [x, 0.98, 0.475], [-Math.PI / 2, 0, 0]);
     c.box(RED, [x + 0.01, 0.99, 0.464], [0.006, 0.05, 0.004], [0, 0, -0.5]);
   }
   c.box(CHROME, [-0.05, 0.96, 0.473], [0.22, 0.07, 0.014], [0, 0, 0], 0.006);
@@ -558,7 +565,7 @@ export const wheelOf = (kind: VehicleKind, r: number, wide: number) => (c: Clay)
     const blocks = 22;
     for (const s of SIDES) for (let i = 0; i < blocks; i++) {
       const a = ((i + (s > 0 ? 0.5 : 0)) / blocks) * Math.PI * 2;
-      c.box(coat(0x24272d, 0.9), [s * w * 0.42, Math.cos(a) * r * 0.99, Math.sin(a) * r * 0.99], [w * 0.75, r * 0.05, r * 0.17], [a, 0, 0]);
+      c.block(coat(0x24272d, 0.9), [s * w * 0.42, Math.cos(a) * r * 0.99, Math.sin(a) * r * 0.99], [w * 0.75, r * 0.05, r * 0.17], [a, 0, 0]);
     }
   } else if (c.fine) {
     for (const x of look === 'slick' ? [-0.3, 0, 0.3] : [0]) c.ring(coat(0x0e0f11, 0.9), [x * wide, 0, 0], r * 0.996, r * 0.012, turn);

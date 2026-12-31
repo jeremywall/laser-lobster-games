@@ -53,7 +53,7 @@ export function bodyShape(kind: VehicleKind, version: Detail, color: number): TH
   if (!shape) {
     let body = bodies.get(plain);
     if (!body) {
-      const c = new Clay(version, 0.8);
+      const c = new Clay(version, 0.65);
       BODIES[kind](c);
       bodies.set(plain, body = c.build());
     }
@@ -63,7 +63,7 @@ export function bodyShape(kind: VehicleKind, version: Detail, color: number): TH
 }
 /** One of a kind's wheels, `radius` by `wide`, its axle along x. */
 export const wheelShape = (kind: VehicleKind, version: Detail, radius: number, wide: number): THREE.BufferGeometry =>
-  (version === 'simple' ? merge(wheelPieces(radius, wide), 0).rotateZ(Math.PI / 2) : clayShape(`wheel ${kind} ${radius} ${wide}`, version, wheelOf(kind, radius, wide)));
+  (version === 'simple' ? merge(wheelPieces(radius, wide), 0).rotateZ(Math.PI / 2) : clayShape(`wheel ${kind} ${radius} ${wide}`, version, wheelOf(kind, radius, wide), 0.7));
 
 /**
  * `detail` picks the version to draw one in, this far from the camera and drawn in that version now.

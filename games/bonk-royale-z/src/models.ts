@@ -674,7 +674,7 @@ export function createUfo(version: Detail = 'simple'): UfoModel {
   const show = versionsOf(hullOf, (v) => {
     if (v === 'simple') return simple;
     const it = new THREE.Group();
-    it.add(new THREE.Mesh(clayShape('ufo', v, saucerHull), clayMaterial()));
+    it.add(new THREE.Mesh(clayShape('ufo', v, saucerHull, 0.8), clayMaterial()));
     // Glass, so you can see who's flying it.
     const dome = new THREE.Mesh(domeShape(v === 'full'), new THREE.MeshStandardMaterial({ color: 0x9ff0ff, roughness: 0.04, metalness: 0.15, emissive: 0x2a8fb0, emissiveIntensity: 0.35, transparent: true, opacity: 0.34, depthWrite: false }));
     dome.position.y = 1.5;
@@ -1398,7 +1398,7 @@ export function createShip(version: Detail = 'simple'): ShipModel {
 
   const detail = dress('ship', group, [
     [hull, 'hull', shipHull(cannons)], [flag, 'flag', shipFlag], ...rigs.map(({ rig, h }, i) => [rig, `rig ${i}`, shipRig(h, i === 0)] as const),
-  ], version, 1);
+  ], version, 0.55);
 
   return {
     group,

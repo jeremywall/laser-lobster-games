@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { alienHead } from './folk.ts';
-import { Clay, coat, surface } from './sculpt.ts';
+import { Clay, coat, sliceAt, surface } from './sculpt.ts';
 import type { Coat, Slice } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
@@ -45,14 +45,14 @@ export const saucerHull = (c: Clay): void => {
     if (i % 2 === 0) {
       const mid = a + Math.PI / panels;
       const tip: Vec = [0.28 * Math.cos(mid), 0, -0.28 * Math.sin(mid)];
-      c.turn(HULL_DARK, [[0.32, -0.05], [0.56, -0.03, 0.04], [0.52, 0.09, 0.04], [0.38, 0.09, 0.02], [0.34, 0]], at(5.4, 1.17, mid), tip);
-      c.turn(coat(0xffe9a0, 0.3, 0, 0.9), [[0, 0.03], [0.4, 0.025]], at(5.4, 1.17, mid), tip);
+      c.turn(HULL_DARK, [[0.32, -0.05], [0.56, -0.03, 0.04], [0.52, 0.13, 0.04], [0.4, 0.13, 0.02], [0.38, 0.04]], at(5.4, 1.17, mid), tip);
+      c.turn(coat(0xffe9a0, 0.3, 0, 0.9), [[0.4, 0.07], [0, 0.09]], at(5.4, 1.17, mid), tip);
     }
-    if (c.fine) for (const r of [4.9, 5.7, 7.2, 7.9]) for (const d of [-0.11, 0.11]) c.ball(HULL_SEAM, at(r, r > 6.4 ? 1.0 - (r - 6.4) * 0.284 : 1.36 - (r - 4.3) * 0.193, a + d / r * 2), [0.055, 0.04, 0.055]);
+    if (c.fine) for (const r of [4.9, 5.7, 7.2, 7.9]) for (const d of [-0.11, 0.11]) c.turn(HULL_SEAM, [[0.06, -0.02], [0.045, 0.045, 0.02], [0, 0.055]], at(r, r > 6.4 ? 1.0 - (r - 6.4) * 0.284 : 1.36 - (r - 4.3) * 0.193, a + d / r * 2), [0, 0, 0], 6);
   }
   // A collar round the dome, the control desk, and the pilot looking out.
   c.turn(HULL_DARK, [[3.35, 1.25], [3.85, 1.28, 0.05], [3.8, 1.62, 0.09], [3.5, 1.66, 0.05], [3.4, 1.5]], [0, 0, 0], [0, 0, 0], around);
-  c.turn(coat(0x3a4250, 0.7), [[0, 1.35], [3.4, 1.35]], [0, 0, 0], [0, 0, 0], around);
+  c.turn(coat(0x3a4250, 0.7), [[3.4, 1.35], [0, 1.36]], [0, 0, 0], [0, 0, 0], around);
   c.turn(HULL_DARK, [[0.9, 1.3], [1.0, 1.7, 0.1], [1.5, 1.8, 0.05], [1.45, 1.95, 0.05], [0, 1.95]], [0, 0, 1.45], [0, 0, 0]);
   for (const [i, color] of [0xff5a5a, 0xffd23f, 0x4fd3ff, 0xb46bff, 0x7dff6a].entries()) c.ball(coat(color, 0.3, 0, 0.9), [(i - 2) * 0.42, 1.98, 1.75 - Math.abs(i - 2) * 0.12], [0.13, 0.09, 0.13]);
   const pilot = new Clay(c.detail, 1);
@@ -93,14 +93,33 @@ function sideAt(z: number, y: number): number {
   const up = Math.min(0.999, Math.abs(y - at(3)) / (at(2) || 1));
   return at(1) * (1 - up ** at(4)) ** (1 / at(4));
 }
+/** The deck's height, and where the hull's sides stop curving in and go straight up past it. */
+const DECK = 2.12;
+const STRAIGHT = 1.5;
+/** How high the sides go: up toward the bow and the stern. */
+const sheer = (z: number) => 2.45 + Math.max(0, z - 2) ** 2 * 0.012 + Math.max(0, -z - 3) ** 2 * 0.012;
+const shipSide = (z: number, y: number) => sideAt(z, Math.min(y, STRAIGHT));
 
 /** The ship but for its sails and flag. `cannons` are its cannons' mouths. */
 export const shipHull = (cannons: readonly Vec[]) => (c: Clay): void => {
-  c.body(WOOD, KEEL.map(([z, w, h, y, q]): Slice => [z, w, h, -y, 0, q]), { turn: LENGTHWISE, along: 1.6 });
+  // Round below, flat along the deck, with planked sides that stand up past it.
+  const [around, rows] = c.fine ? [56, 36] : [24, 16];
+  const ends = [KEEL[0]![0], KEEL.at(-1)![0]] as const;
+  const slices = KEEL.map(([z, w, h, y, q]): Slice => [z, w, h, y, 0, q]);
+  c.add(surface(around, rows, (u, v) => {
+    const [z, w, h, y, , q] = sliceAt(slices, v);
+    const a = -u * Math.PI * 2;
+    const p = (n: number) => Math.sign(n) * Math.abs(n) ** (2 / q);
+    return [p(Math.sin(a)) * w, Math.min(DECK, y + p(Math.cos(a)) * h), z];
+  }), WOOD);
+  for (const s of SIDES) for (const face of SIDES) c.add(surface(rows, 2, (u, v) => {
+    const z = ends[0] + 0.25 + (s * face > 0 ? 1 - u : u) * (ends[1] - ends[0] - 0.6);
+    const low = STRAIGHT - 0.35;
+    return [s * Math.max(0, shipSide(z, STRAIGHT) + (face > 0 ? 0.03 : -0.13)), low + v * (sheer(z) - low), z];
+  }, false), face > 0 ? WOOD : WOOD_LIGHT);
   // Planks along its sides, a gold stripe, and a rail that rises toward the bow.
   const stations = c.fine ? [-8.7, -7, -5, -3, -1, 1, 3, 5, 7, 8.5, 9.8] : [-8.7, -5.5, -2, 1.5, 5, 8, 9.8];
-  const line = (paint: Coat, y: (z: number) => number, s: number, thick: number, out = 0, flat = 1) => c.sweep(paint, stations.map((z): Vec => [s * (sideAt(z, y(z)) + out), y(z), z]), thick, { sides: c.fine ? 7 : 4, steps: 4, flat, up: [1, 0, 0] });
-  const sheer = (z: number) => 2.35 + Math.max(0, z - 2) ** 2 * 0.012 + Math.max(0, -z - 3) ** 2 * 0.012;
+  const line = (paint: Coat, y: (z: number) => number, s: number, thick: number, out = 0, flat = 1) => c.sweep(paint, stations.map((z): Vec => [s * (shipSide(z, y(z)) + out), y(z), z]), thick, { sides: c.fine ? 7 : 4, steps: 4, flat, up: [1, 0, 0] });
   for (const s of SIDES) {
     for (const y of c.fine ? [-0.2, 0.2, 0.6, 1.0, 1.45] : [0.2, 1.0]) line(DARK_WOOD, () => y, s, 0.035);
     line(GOLD, (z) => sheer(z) - 0.42, s, 0.13, 0.02, 0.6);
@@ -109,10 +128,10 @@ export const shipHull = (cannons: readonly Vec[]) => (c: Clay): void => {
     const posts = c.fine ? 25 : 11;
     for (let i = 0; i < posts; i++) {
       const z = -4.1 + (i / (posts - 1)) * 12.6;
-      const x = s * (sideAt(z, sheer(z) - 0.35) - 0.05);
+      const x = s * (shipSide(z, 2) - 0.05);
       c.turn(i % 6 ? WOOD_LIGHT : DARK_WOOD, [[0.07, 0], [0.09, 0.12, 0.03], [0.05, 0.3, 0.03], [0.09, 0.5, 0.03], [0.07, 0.72]], [x, sheer(z), z], [0, 0, 0], c.fine ? 8 : 5);
     }
-    const rail = (c.fine ? [-4.1, -2, 0, 2, 4, 6, 7.6, 8.5] : [-4.1, 0, 4, 8.5]).map((z): Vec => [s * (sideAt(z, sheer(z) - 0.35) - 0.05), sheer(z) + 0.76, z]);
+    const rail = (c.fine ? [-4.1, -2, 0, 2, 4, 6, 7.6, 8.5] : [-4.1, 0, 4, 8.5]).map((z): Vec => [s * (shipSide(z, 2) - 0.05), sheer(z) + 0.76, z]);
     c.sweep(DARK_WOOD, rail, 0.14, { flat: 0.6, up: [0, 1, 0], steps: 4 });
     // An anchor hung from the bow.
     c.sweep(IRON, [[s * 2.0, 2.6, 8.0], [s * 2.15, 1.9, 8.0], [s * 2.2, 1.0, 8.0]], 0.07);
@@ -120,17 +139,16 @@ export const shipHull = (cannons: readonly Vec[]) => (c: Clay): void => {
     c.ring(IRON, [s * 2.02, 2.68, 8.0], 0.13, 0.04, [0, 0, Math.PI / 2]);
   }
   // The deck, plank by plank, with hatches and barrels.
-  c.box(DARK_WOOD, [0, 2.12, -0.4], [5.5, 0.3, 15.4], [0, 0, 0], 0.1);
-  const planks = c.fine ? 13 : 7;
+    const planks = c.fine ? 13 : 7;
   for (let i = 0; i < planks; i++) {
     const x = -2.4 + (i / (planks - 1)) * 4.8;
-    c.box(i % 2 ? WOOD_LIGHT : WOOD, [x, 2.29, 1.4 - Math.abs(x) * 0.5], [(4.8 / (planks - 1)) * 0.93, 0.08, 11.6 - Math.abs(x) * 1.9], [0, 0, 0], 0.02);
+    c.box(i % 2 ? WOOD_LIGHT : WOOD, [x, 2.15, 1.4 - Math.abs(x) * 0.5], [(4.8 / (planks - 1)) * 0.93, 0.08, 11.6 - Math.abs(x) * 1.9], [0, 0, 0], 0.02);
   }
-  c.box(DARK_WOOD, [0, 2.42, 0.6], [1.9, 0.24, 1.6], [0, 0, 0], 0.06);
-  for (let i = 0; i < 5; i++) c.box(WOOD_LIGHT, [-0.68 + i * 0.34, 2.56, 0.6], [0.12, 0.08, 1.45], [0, 0, 0], 0.03);
+  c.box(DARK_WOOD, [0, 2.26, 0.6], [1.9, 0.24, 1.6], [0, 0, 0], 0.06);
+  for (let i = 0; i < 5; i++) c.box(WOOD_LIGHT, [-0.68 + i * 0.34, 2.4, 0.6], [0.12, 0.08, 1.45], [0, 0, 0], 0.03);
   for (const [x, z] of [[1.9, -2.6], [2.1, -1.6], [-2, 5.6]] as const) {
-    c.turn(WOOD_LIGHT, [[0, 0], [0.36, 0, 0.04], [0.46, 0.5, 0.3], [0.36, 1.0, 0.04], [0, 1.0]], [x, 2.32, z]);
-    for (const y of [0.2, 0.8]) c.ring(IRON, [x, 2.32 + y, z], 0.43, 0.035);
+    c.turn(WOOD_LIGHT, [[0, 0], [0.36, 0, 0.04], [0.46, 0.5, 0.3], [0.36, 1.0, 0.04], [0, 1.0]], [x, 2.18, z]);
+    for (const y of [0.2, 0.8]) c.ring(IRON, [x, 2.18 + y, z], 0.43, 0.035);
   }
   // The bowsprit with its ropes, and a gold lobster claw for a figurehead.
   c.sweep(WOOD, [[0, 2.3, 9.2], [0, 3.1, 11.3], [0, 3.9, 13.6]], (t) => 0.34 - t * 0.2);
@@ -205,7 +223,7 @@ function window(c: Clay, [x, y, z]: Vec, w: number, h: number, way: number): voi
 function porthole(c: Clay, at: Vec, s: number): void {
   const out: Vec = [0, 0, -s * Math.PI / 2];
   c.turn(GOLD, [[0.26, -0.03], [0.36, -0.02, 0.02], [0.34, 0.07, 0.02], [0.27, 0.07, 0.02], [0.26, 0]], at, out);
-  c.turn(GLASS, [[0, 0.03], [0.27, 0.02]], at, out);
+  c.turn(GLASS, [[0.27, 0.02], [0, 0.03]], at, out);
 }
 
 /** A mast and its sail, standing at 0 with its foot on the deck, `h` tall: billowing canvas with seams, on two yards, with rigging. */
@@ -226,9 +244,9 @@ export const shipRig = (h: number, main: boolean) => (c: Clay): void => {
     for (const face of [1, -1]) c.add(surface(wide, rows, (u, v) => at(face > 0 ? u : 1 - u, from + (to - from) * v, face * lift), false), paint);
   };
   cloth(SAIL, 0, 1, 0.025, tall);
-  cloth(CLARET, 0.18, 0.34, 0.032, c.fine ? 5 : 2);
-  cloth(CLARET, 0.62, 0.78, 0.032, c.fine ? 5 : 2);
-  for (const u of c.fine ? [0.17, 0.335, 0.5, 0.665, 0.83] : [0.335, 0.665]) c.sweep(SAIL_SEAM, [0, 0.2, 0.4, 0.6, 0.8, 1].map((v) => at(u, v, 0.045)), 0.02, { sides: 4, steps: 4 });
+  cloth(CLARET, 0.18, 0.34, 0.055, c.fine ? 5 : 2);
+  cloth(CLARET, 0.62, 0.78, 0.055, c.fine ? 5 : 2);
+  for (const u of c.fine ? [0.17, 0.335, 0.5, 0.665, 0.83] : [0.335, 0.665]) c.sweep(SAIL_SEAM, [0, 0.2, 0.4, 0.6, 0.8, 1].map((v) => at(u, v, 0.06)), 0.02, { sides: 4, steps: 4 });
   c.sweep(ROPE, [0, 0.25, 0.5, 0.75, 1].map((u) => at(u, 0, 0)), 0.045, { sides: 5 });
   for (const u of [0, 1]) c.sweep(ROPE, [0, 0.25, 0.5, 0.75, 1].map((v) => at(u, v, 0)), 0.045, { sides: 5 });
   if (c.fine) {
@@ -524,7 +542,7 @@ export function createTentacle(version: 'full' | 'lighter'): TentacleModel {
 export const sucker = (c: Clay): void => {
   const pink = coat(0xf8b8e4, 0.45);
   c.turn(pink, [[0.72, -0.3], [0.98, 0.05, 0.12], [0.86, 0.34, 0.16], [0.6, 0.26, 0.12], [0.34, 0.02, 0.1], [0, -0.02]], [0, 0, 0], [0, 0, 0], c.fine ? 16 : 9);
-  c.turn(coat(0xc9649f, 0.6), [[0, 0.02], [0.3, 0.03, 0.02], [0.26, 0.0]], [0, 0, 0], [0, 0, 0], c.fine ? 12 : 7);
+  c.turn(coat(0xc9649f, 0.6), [[0.26, 0], [0.3, 0.03, 0.02], [0, 0.02]], [0, 0, 0], [0, 0, 0], c.fine ? 12 : 7);
 };
 
 // --- The tsunami ---
@@ -564,7 +582,7 @@ export function foamShape(width: number, fine: boolean): THREE.BufferGeometry {
   const [along, around] = fine ? [260, 9] : [110, 6];
   c.add(surface(around, along, (u, v) => {
     const x = (v - 0.5) * width;
-    const a = -u * Math.PI * 2;
+    const a = u * Math.PI * 2;
     const r = 0.13 + 0.05 * Math.sin(x * 1.3) + 0.045 * Math.sin(x * 2.9 + 1) + 0.03 * Math.sin(x * 5.3 + a * 2);
     return [x, Math.cos(a) * r * 0.75 + 0.02 * Math.sin(x * 0.9), Math.sin(a) * r * 1.5 + 0.1 * Math.sin(x * 0.7)];
   }), white);
@@ -586,7 +604,7 @@ export function floodShape(width: number, fine: boolean): THREE.BufferGeometry {
   for (let i = 0; i < at.count; i++) {
     const [x, z] = [at.getX(i), at.getZ(i)];
     at.setY(i, 0.05 * Math.sin(x * 0.8 + z * 40) + 0.04 * Math.sin(x * 0.31 - z * 71));
-    const line = Math.sin(z * 90 + Math.sin(x * 0.21) * 2.5 + Math.sin(x * 0.67) * 0.8);
+    const line = Math.sin(z * (fine ? 45 : 22) + Math.sin(x * 0.21) * 2.5 + Math.sin(x * 0.67) * 0.8);
     tint.copy(blue).lerp(white, Math.max(0, (line - 0.72) * 2.4) * (0.4 + 0.6 * (1 - z))).toArray(color, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
