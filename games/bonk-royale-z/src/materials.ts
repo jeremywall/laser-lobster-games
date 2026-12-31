@@ -1,6 +1,6 @@
 /**
- * The materials: what people, weapons, hats and parachutes are made of, drawn in code when the game
- * loads. Each one is a small square of surface that repeats without a seam, as a matching set of
+ * The materials: what people, weapons, hats, parachutes, pickups and the maps' high-poly things are made
+ * of, drawn in code when the game loads. (The maps' flat surfaces, such as roads and walls, are in surfaces.ts.) Each one is a small square of surface that repeats without a seam, as a matching set of
  * pictures: its color variation, its creases, its relief, its roughness and its bare metal. The
  * relief and the creases both come from one picture of how high the surface is, so they always agree.
  *
@@ -21,7 +21,7 @@ interface Spot {
 }
 
 /** Repeating noise to draw with, at one spot: how many blotches there are across and along. The same numbers are the same noise. */
-interface Noise {
+export interface Noise {
   /** Soft blotches, 0 to 1. */
   soft(across: number, along?: number, seed?: number): number;
   /** Round cells, like pebbles: 0 in the middle of one, up to about 1 where two meet. */
@@ -47,10 +47,14 @@ export interface Recipe {
   worn?: number; wornPale?: number; wornRough?: number;
   /** How much dried mud there is on it near the ground, 0 to 1. Only at High. */
   mud?: number;
+  /** How thick a coat of clear varnish it has over it, 0 to 1, as car paint does. Only at High. */
+  clear?: number;
+  /** How much it reflects seen straight on, if that's more than most things do (0.04). Only at High. */
+  mirror?: number;
 }
 
 const TAU = Math.PI * 2;
-const step = (from: number, to: number, n: number) => {
+export const step = (from: number, to: number, n: number) => {
   const t = Math.max(0, Math.min(1, (n - from) / (to - from)));
   return t * t * (3 - 2 * t);
 };
@@ -269,12 +273,62 @@ const RECIPES = {
   },
   /** Clear and very shiny, with a few faint smears: lenses, goggles and bottles. */
   glass: {
-    wide: 0.16, deep: 0.001,
+    wide: 0.16, deep: 0.001, mirror: 0.1,
     draw(s, _u, _v, n) {
       const smear = step(0.6, 0.85, n.soft(5, 12));
       s.high = 0.5 + 0.2 * (n.soft(6) - 0.5);
       shade(s, 1 + 0.02 * smear);
       s.rough = 0.7 + 1.1 * smear;
+    },
+  },
+  /** Sawn boards, bare or painted over: crates, doors, window frames, shutters, posts and slats. */
+  timber: {
+    wide: 0.9, deep: 0.006, grain: true, worn: 0.5, wornPale: 1.3, wornRough: 1.05,
+    draw(s, _u, v, n) {
+      const bend = 1.3 * (n.soft(2, 5) - 0.5) + 0.3 * (n.soft(6, 9, 2) - 0.5);
+      const ring = 0.5 + 0.5 * Math.sin((v * 13 + bend) * TAU);
+      const line = step(0.6, 1, ring);
+      const fiber = 0.6 * n.soft(6, 90, 3) + 0.4 * n.soft(12, 200, 4);
+      const split = step(0.8, 0.92, n.soft(4, 70, 7)) * step(0.45, 0.7, n.soft(3, 6, 8));
+      s.high = 0.6 + 0.3 * (fiber - 0.5) - 0.16 * line - 0.5 * split;
+      shade(s, 1.05 - 0.17 * line + 0.26 * (fiber - 0.5) + 0.16 * (n.soft(3, 7, 5) - 0.5) - 0.3 * split);
+      s.blue *= 1 - 0.06 * line;
+      s.rough = 1 + 0.2 * (fiber - 0.5) + 0.08 * line;
+    },
+  },
+  /** Weathered stone, pitted and speckled, with a few hairline cracks: rocks, ledges, steps, chimneys and rims. */
+  stone: {
+    wide: 1.5, deep: 0.02, worn: 0.35, wornPale: 1.2, wornRough: 1,
+    draw(s, _u, _v, n) {
+      const lump = 0.6 * n.soft(5) + 0.4 * n.soft(13, 13, 2);
+      const grit = 0.55 * n.soft(48, 48, 3) + 0.45 * n.soft(110, 110, 4);
+      const pit = step(0.72, 0.86, n.soft(34, 34, 5));
+      const crack = step(0.022, 0, Math.abs(n.soft(4, 4, 6) - 0.5)) * step(0.5, 0.68, n.soft(5, 5, 7));
+      s.high = 0.25 + 0.5 * lump + 0.2 * (grit - 0.5) - 0.2 * pit - 0.3 * crack;
+      shade(s, 1 + 0.2 * (lump - 0.5) + 0.26 * (grit - 0.5) - 0.12 * pit - 0.22 * crack);
+      s.blue *= 1 - 0.05 * (n.soft(4, 4, 8) - 0.5);
+      s.rough = 1 + 0.14 * (grit - 0.5);
+    },
+  },
+  /** Tree bark: plates and deep furrows along the trunk. */
+  bark: {
+    wide: 0.8, deep: 0.06, grain: true,
+    draw(s, _u, _v, n) {
+      const ridge = 1 - Math.abs(2 * n.soft(4, 15) - 1);
+      const fine = 0.6 * n.soft(9, 44, 2) + 0.4 * n.soft(26, 80, 3);
+      const furrow = step(0.55, 0.95, ridge);
+      s.high = 0.75 - 0.6 * furrow + 0.3 * (fine - 0.5);
+      shade(s, 1.05 - 0.4 * furrow + 0.45 * (fine - 0.5));
+      s.rough = 1.02 + 0.1 * furrow;
+    },
+  },
+  /** Smooth sprayed paint under a clear coat, with a fine flake in it: cars. */
+  gloss: {
+    wide: 0.5, deep: 0.0012, clear: 1, worn: 0.1, wornPale: 1.2, wornRough: 1.2,
+    draw(s, _u, _v, n) {
+      s.high = 0.5 + 0.4 * (n.soft(26) - 0.5);
+      shade(s, 1 + 0.07 * (n.soft(120, 120, 2) - 0.5) + 0.03 * (n.soft(4, 4, 3) - 0.5));
+      s.rough = 1.05 + 0.25 * (n.soft(5, 5, 4) - 0.5);
     },
   },
 } satisfies Record<string, Recipe>;
@@ -300,7 +354,7 @@ export interface Pictures {
 }
 
 /** Quick random numbers that are the same every time, one for each spot on a grid. */
-function hash(x: number, y: number, seed: number): number {
+export function hash(x: number, y: number, seed: number): number {
   let h = Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ Math.imul(seed + 1, 2147483647 - 961748927);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h = Math.imul(h ^ (h >>> 16), 1597334677);
@@ -308,7 +362,7 @@ function hash(x: number, y: number, seed: number): number {
 }
 
 /** Noise for every pixel of a picture `size` across, worked out once for each kind and kept while the library's being made. */
-class Fields implements Noise {
+export class Fields implements Noise {
   private made = new Map<number, Float32Array>();
   private keys: number[] = [];
   private order: Float32Array[] = [];
@@ -405,7 +459,7 @@ class Fields implements Noise {
 }
 
 /** Every pixel's average with those within `reach` of it, wrapping round the edges. */
-function blurred(from: Float32Array, size: number, reach: number): Float32Array {
+export function blurred(from: Float32Array, size: number, reach: number): Float32Array {
   const across = new Float32Array(size * size);
   const out = new Float32Array(size * size);
   const share = 1 / (reach * 2 + 1);
@@ -431,7 +485,7 @@ function blurred(from: Float32Array, size: number, reach: number): Float32Array 
   return out;
 }
 
-const byte = (n: number) => (n <= 0 ? 0 : n >= 255 ? 255 : (n + 0.5) | 0);
+export const byte = (n: number) => (n <= 0 ? 0 : n >= 255 ? 255 : (n + 0.5) | 0);
 
 function draw(recipe: Recipe, size: number, noise: Fields): Pictures {
   const count = size * size;
@@ -503,6 +557,24 @@ export function makeLibrary(size: number): { tint: Uint8Array; relief: Uint8Arra
     relief.set(made.relief, i * each);
   });
   return { tint, relief };
+}
+
+/** The same pictures at half the size, each pixel the average of four: quicker than drawing them again when Auto turns quality down in the middle of a round. */
+export function halved(from: Uint8Array, size: number): Uint8Array {
+  const half = size / 2;
+  const layers = from.length / (size * size * 4);
+  const out = new Uint8Array(from.length / 4);
+  for (let layer = 0; layer < layers; layer++) {
+    const [a, b] = [layer * size * size * 4, layer * half * half * 4];
+    for (let y = 0; y < half; y++) {
+      for (let x = 0; x < half; x++) {
+        const i = a + (y * 2 * size + x * 2) * 4;
+        const o = b + (y * half + x) * 4;
+        for (let k = 0; k < 4; k++) out[o + k] = (from[i + k]! + from[i + 4 + k]! + from[i + size * 4 + k]! + from[i + size * 4 + 4 + k]! + 2) >> 2;
+      }
+    }
+  }
+  return out;
 }
 
 // --- How much of it each quality level gets ---

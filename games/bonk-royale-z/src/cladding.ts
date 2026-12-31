@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { libraryBytes, makeLibrary, MATERIAL_NAMES, materialIndex, PICTURE_SIZE, recipeOf } from './materials.ts';
+import { halved, libraryBytes, makeLibrary, MATERIAL_NAMES, materialIndex, PICTURE_SIZE, recipeOf } from './materials.ts';
 import type { Cladding, Material } from './materials.ts';
+import { SKYLINE_LIGHT, SKYLINE_START, skylineUniforms } from './skyline.ts';
 
 /**
  * Laying the materials (materials.ts) on models. All of their pictures are in two stacks on the
@@ -31,14 +32,18 @@ const uniforms = {
   stuffLook: { value: recipes.map((r) => new THREE.Vector4(1 / (r?.wide ?? 0.2), r?.metal ?? 0, r?.painted ? 1 : 0, r?.sheen ?? 0)) },
   /** How much its edges wear, how pale and how rough that leaves them, and its mud. */
   stuffWear: { value: recipes.map((r) => new THREE.Vector4(r?.worn ?? 0, r?.wornPale ?? 1, r?.wornRough ?? 1, r?.mud ?? 0)) },
+  /** Its clear coat, and how much it reflects seen straight on. */
+  stuffShine: { value: recipes.map((r) => new THREE.Vector2(r?.clear ?? 0, r?.mirror ?? 0.04)) },
 };
 
 const stacks = new Map<Cladding, { tint: THREE.DataArrayTexture; relief: THREE.DataArrayTexture }>();
+const bytesOf = (t: THREE.DataArrayTexture) => t.image.data as Uint8Array;
 function stackOf(cladding: Exclude<Cladding, 'none'>) {
   let made = stacks.get(cladding);
   if (!made) {
     const size = PICTURE_SIZE[cladding];
-    const pictures = makeLibrary(size);
+    const full = cladding === 'light' ? stacks.get('full') : undefined;
+    const pictures = full ? { tint: halved(bytesOf(full.tint), size * 2), relief: halved(bytesOf(full.relief), size * 2) } : makeLibrary(size);
     const texture = (data: Uint8Array) => {
       const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, size, size, COUNT);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -67,6 +72,9 @@ export function dropPictures(except: Cladding = 'none'): void {
 /** The materials every clad surface uses, so they can all be switched at once. */
 const clad: THREE.Material[] = [];
 let now: Cladding = 'none';
+const watchers: ((next: Cladding) => void)[] = [];
+/** Calls this whenever how much is drawn changes, for the maps' surfaces (facing.ts) to follow. */
+export const whenCladdingChanges = (then: (next: Cladding) => void): void => { watchers.push(then); };
 const setDefines = (material: THREE.Material) => {
   if (now === 'none') delete material.defines!.CLADDING;
   else material.defines!.CLADDING = now === 'full' ? 2 : 1;
@@ -86,6 +94,7 @@ export function setCladding(next: Cladding): void {
     setDefines(material);
     material.needsUpdate = true;
   }
+  for (const then of watchers) then(next);
 }
 /** What's drawn now, and how much graphics memory its pictures take. */
 export const claddingNow = (): { cladding: Cladding; bytes: number } => ({ cladding: now, bytes: libraryBytes(now) });
@@ -98,7 +107,7 @@ const VERTEX_START = /* glsl */ `
   varying mat3 vRestToView;
 #endif`;
 
-const VERTEX = /* glsl */ `
+const VERTEX = (map: boolean) => /* glsl */ `
 #ifdef CLADDING
   // Where this corner is at rest, turned so its grain runs along z.
   float stuffCode = floor( finish.w + 0.5 );
@@ -113,12 +122,19 @@ const VERTEX = /* glsl */ `
   #endif
   restToView = normalMatrix * restToView;
   restToView = mat3( normalize( restToView[ 0 ] ), normalize( restToView[ 1 ] ), normalize( restToView[ 2 ] ) );
+  vec3 restAt = position;
+  ${map ? /* glsl */ `
+    // There are many copies of the map's things. A stretched one mustn't stretch its pictures, and no two look quite the same.
+    #ifdef USE_INSTANCING
+      restAt = position * vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );
+      restAt += fract( floor( instanceMatrix[ 3 ].xyz * 4.0 ) * vec3( 0.137, 0.311, 0.173 ) ) * 3.0;
+    #endif` : ''}
   if ( stuffWay < 0.5 ) {
-    vRest = position.yzx; vRestNormal = normal.yzx; vRestToView = mat3( restToView[ 1 ], restToView[ 2 ], restToView[ 0 ] );
+    vRest = restAt.yzx; vRestNormal = normal.yzx; vRestToView = mat3( restToView[ 1 ], restToView[ 2 ], restToView[ 0 ] );
   } else if ( stuffWay < 1.5 ) {
-    vRest = position.zxy; vRestNormal = normal.zxy; vRestToView = mat3( restToView[ 2 ], restToView[ 0 ], restToView[ 1 ] );
+    vRest = restAt.zxy; vRestNormal = normal.zxy; vRestToView = mat3( restToView[ 2 ], restToView[ 0 ], restToView[ 1 ] );
   } else {
-    vRest = position; vRestNormal = normal; vRestToView = restToView;
+    vRest = restAt; vRestNormal = normal; vRestToView = restToView;
   }
 #endif`;
 
@@ -132,6 +148,10 @@ const FRAGMENT_START = /* glsl */ `
   uniform sampler2DArray stuffRelief;
   uniform vec4 stuffLook[ ${COUNT} ];
   uniform vec4 stuffWear[ ${COUNT} ];
+  #if CLADDING > 1
+    uniform vec2 stuffShine[ ${COUNT} ];
+    ${SKYLINE_START}
+  #endif
 
   /** Which way the surface leans, from the relief picture. */
   vec2 leanOf( vec2 kept ) {
@@ -230,12 +250,19 @@ float stuffMetal = vFinish.y;
 
 const FRAGMENT_NORMAL = /* glsl */ `
 #ifdef CLADDING
+  vec3 smoothNormal = normal;
   if ( stuff > 0 ) {
     // Only what leans along the surface, and turned the way the bones have turned it.
     vec3 flatNormal = normalize( vRestNormal );
     stuffLean -= flatNormal * dot( stuffLean, flatNormal );
     normal = normalize( normal + vRestToView * stuffLean );
   }
+#endif`;
+
+/** Glass and the like reflect more than most things do. */
+const FRAGMENT_SHINE = /* glsl */ `#include <lights_physical_fragment>
+#if defined( CLADDING ) && CLADDING > 1
+  material.specularColorBlended = mix( vec3( stuffShine[ stuff ].y ), diffuseColor.rgb, metalnessFactor );
 #endif`;
 
 const FRAGMENT_LIGHT = /* glsl */ `
@@ -250,31 +277,74 @@ const FRAGMENT_LIGHT = /* glsl */ `
     float fuzz = sheen * pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.5 );
     reflectedLight.directDiffuse *= 1.0 + 1.1 * fuzz;
     reflectedLight.indirectDiffuse *= 1.0 + 1.6 * fuzz;
+    #ifdef USE_ENVMAP
+      float clearCoat = stuffShine[ stuff ].x;
+      if ( clearCoat > 0.0 ) {
+        // A smooth, clear coat over the paint has a reflection of its own.
+        float share = clearCoat * ( 0.05 + 0.95 * pow( 1.0 - saturate( dot( smoothNormal, geometryViewDir ) ), 5.0 ) );
+        vec3 coatSky = underSkyline( getIBLRadiance( geometryViewDir, smoothNormal, 0.06 ), irradiance * 0.5, geometryPosition, geometryViewDir, smoothNormal, 0.06 );
+        reflectedLight.directDiffuse *= 1.0 - share;
+        reflectedLight.indirectDiffuse *= 1.0 - share;
+        reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * ( 1.0 - share ) + coatSky * share;
+      }
+    #endif
   #endif
+#endif`;
+
+/** The map's things, on top of that: a copy's own color where it's dyed, and wood and stone's grain where there are no pictures (see scenery.ts). */
+const MAP_VERTEX_START = /* glsl */ `
+attribute vec4 grain;
+attribute float dye;
+varying vec4 vGrain;`;
+const MAP_VERTEX_COLOR = /* glsl */ `vColor = vec4( color, 1.0 );
+#ifdef USE_INSTANCING_COLOR
+  vColor.rgb *= mix( vec3( 1.0 ), instanceColor.rgb, dye );
+#endif
+vGrain = grain;`;
+const MAP_FRAGMENT_START = /* glsl */ `
+varying vec4 vGrain;
+float grainHash( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.x + p.y ) * p.z ); }
+float grainAt( vec3 p ) {
+  vec3 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( mix( grainHash( i ), grainHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( grainHash( i + vec3( 0, 1, 0 ) ), grainHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+    mix( mix( grainHash( i + vec3( 0, 0, 1 ) ), grainHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( grainHash( i + vec3( 0, 1, 1 ) ), grainHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+}`;
+const MAP_FRAGMENT_COLOR = /* glsl */ `
+#ifndef CLADDING
+if ( vGrain.w > 0.0 ) {
+  // Too fine to see from far off, where it would only shimmer.
+  float fade = clamp( 1.3 - length( fwidth( vGrain.xyz ) ), 0.0, 1.0 );
+  if ( fade > 0.0 ) diffuseColor.rgb *= 1.0 + vGrain.w * fade * ( grainAt( vGrain.xyz ) * 0.62 + grainAt( vGrain.xyz * 2.7 ) * 0.38 - 0.5 ) * 2.0;
+}
 #endif`;
 
 /**
  * Makes a material take its color, roughness, metal and glow from the corners of each shape (the
  * `color` and `finish` attributes), and lay on the pictures of whatever `finish` says it's made of.
  * With the cladding at `none`, it's just the first part, in the same few lines of shader as ever.
+ * `map` is for the maps' high-poly things.
  */
-export function cladMaterial(material: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+export function cladMaterial(material: THREE.MeshStandardMaterial, map = false): THREE.MeshStandardMaterial {
   material.defines ??= {};
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, skylineUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 finish;\nvarying vec3 vFinish;${VERTEX_START}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFinish = finish.xyz;${VERTEX}`);
+      .replace('#include <common>', `#include <common>\nattribute vec4 finish;\nvarying vec3 vFinish;${map ? MAP_VERTEX_START : ''}${VERTEX_START}`)
+      .replace('#include <color_vertex>', map ? MAP_VERTEX_COLOR : '#include <color_vertex>')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFinish = finish.xyz;${VERTEX(map)}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vFinish;${FRAGMENT_START}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>${FRAGMENT_COLOR}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vFinish;${map ? MAP_FRAGMENT_START : ''}${FRAGMENT_START}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${map ? MAP_FRAGMENT_COLOR : ''}${FRAGMENT_COLOR}`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = stuffRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = stuffMetal;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${FRAGMENT_NORMAL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vFinish.z;')
+      .replace('#include <lights_physical_fragment>', FRAGMENT_SHINE)
+      .replace('#include <lights_fragment_maps>', SKYLINE_LIGHT('defined( CLADDING ) && CLADDING > 1'))
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>${FRAGMENT_LIGHT}`);
   };
-  material.customProgramCacheKey = () => 'clay';
+  material.customProgramCacheKey = () => (map ? 'map-clay' : 'clay');
   setDefines(material);
   clad.push(material);
   return material;
