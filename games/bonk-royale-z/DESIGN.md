@@ -3407,9 +3407,11 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
   They were looked at as still frames in a headless browser. Nobody has played on them: how a long slide or a fast drive down one feels, whether whoever holds the top is too strong, whether
   there's enough cover on the way up, how the tops look through the fog as you move, and how the finer ground runs on a slow device.
 - **Rough ground on the big hills** (#540) has tests (see "Rough ground"), and was looked at as still frames in a headless browser at every level, by day and at night. There, looking down on the hills from all over found no gaps,
-  the picture changed smoothly as the detail moved, and beads placed by `Bumps` sat on the drawn ground. HIGHCLIENT
+  the picture changed smoothly as the detail moved, and beads placed by `Bumps` sat on the drawn ground. The real client ran an Island round at Medium and
+  the start of a Forest one at High with people on a big hill, without an error, and the tsunami's water
+  met the hills cleanly from a little way off.
   Nobody has played on it: frame rates on a real graphics card (a frame filled with a big hill is about 1.5 times the work at High), whether the stones shimmer as you move, and whether feet and wheels look planted while running
-  and driving. The two feet stand at one height, so on the edge of a stone one can sink in or float by up to about 0.1. The bumps cast no shadows on each other. Someone hiding as a bush or a rock isn't raised with the ground.
+  and driving. The two feet stand at one height, so on the edge of a stone one can sink in or float by up to about 0.1. The bumps cast no shadows on each other. Someone in disguise isn't raised with the ground.
 - **The maps' surfaces** (#536) have tests (a full set for each, no seams, cells that meet, as bright as before, each quality level's version, the memory they take, every bit of a prop or pickup
   naming a material, and the skyline). They were looked at as still frames in a headless browser: every map at every level, and the Forest at night. People stood out from what's behind them about as much
   as before in those frames (a little less on the wet sand, which is darker). Nobody has walked about in them on a real graphics card: how fast they run, whether roads and brick shimmer as you move
