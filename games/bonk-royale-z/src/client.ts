@@ -332,8 +332,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   let noteAt = 0;
   /** Since when they've stood still after winning (page time, s): after a moment they celebrate. */
   let wonAt = 0;
-  /** How long since they were last posed, in seconds. Everyone starts somewhere else, so people far off aren't all posed in the same frame. */
-  let unposed = (look % 4) / 60;
+  /** How long since they were last posed, in seconds: Infinity when they never have been. */
+  let unposed = Infinity;
   /** When they last swung their mallet (page time, s). */
   let swungAt = -Infinity;
   /** How far they are into reloading. */
@@ -369,7 +369,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       stepGait(gait, last ? at.x - last.x : 0, last ? at.z - last.z : 0, at.yaw, dt, Math.max(0.3, scale));
       last = { ...at };
       unposed += dt;
-      const posing = unposed >= poseEvery(away) - dt / 2;
+      const posing = unposed >= poseEvery(away) - dt / 2 || (simple && view.riding && !statue);
       if (posing) leanUnder(slope, at.x, at.y, at.z, at.yaw, unposed);
       // Under a parachute or in a bubble, or bobbing in the tsunami, they hang there. Nothing's recorded for that.
       const hanging = !seat && (view.gliding || !!view.caught || (view.washed !== 0 && at.y - ground > 0.3));
@@ -410,7 +410,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
         emote: emote ? danceMoves(emote, clockNow - emoteFrom) : cheering ? cheerMoves(cheered) : null, sprint: run, slide: low, slope, swing: swingAt(clockNow - swungAt), swung: clockNow - swungAt,
         wheel: seat ? seat.steer : null, sit: !!seat || view.riding, reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
-      if (posing) unposed = 0;
+      // Everyone's second time comes after a different wait, so people far off aren't all posed in the same frame.
+      if (posing) unposed = unposed === Infinity ? (poseEvery(away) * (look % 4)) / 4 : 0;
       if (stars.visible) {
         // Round their head, wherever that's got to.
         person.group.updateWorldMatrix(true, true);
