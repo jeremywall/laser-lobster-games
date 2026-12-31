@@ -159,7 +159,7 @@ const RIDE_BODY = lying([
 
 /** Its body, saddle, tail and feet. `cushions` are the colors of the seats, front to back in pairs. The top of the saddle is at y 0. */
 export const rideBody = (cushions: readonly number[]) => (c: Clay): void => {
-  c.body(of('feather', CREAM, 0.9), RIDE_BODY, LYING);
+  c.body(of('plume', CREAM, 0.9), RIDE_BODY, LYING);
   // Nothing under the rug, where nobody sees it.
   cover(c, plain(0.85), {
     kind: 'feather', skin: laid(skinOf(RIDE_BODY, 7.0, -7.0)), long: 0.95, wide: 0.27, lift: 0.09, messy: 0.35, color: creams,
@@ -179,7 +179,7 @@ export const rideBody = (cushions: readonly number[]) => (c: Clay): void => {
   for (const s of [-1, 1]) {
     // Feet tucked away underneath in fluffy trousers, toes trailing.
     cover(c, plain(0.9), { kind: 'feather', skin: skinOfBall([s * 1.5, -4.9, -2.2], [0.8, 0.7, 1.3], 'back'), long: 0.55, wide: 0.19, lift: 0.12, messy: 0.5, color: creams });
-    c.ball(of('feather', CREAM, 0.9), [s * 1.5, -4.9, -2.2], [0.75, 0.65, 1.22]);
+    c.ball(of('plume', CREAM, 0.9), [s * 1.5, -4.9, -2.2], [0.75, 0.65, 1.22]);
     for (const turn of [-0.3, 0, 0.3]) {
       const x = s * 1.5 + turn * 1.4;
       const at = (r: number, y: number): Vec => [x - Math.sin(turn) * -r, y, -3.1 - r];
@@ -233,8 +233,8 @@ export const rideHead = (c: Clay): void => {
   // Up and forward from the shoulders in one smooth curve.
   const neck: Vec[] = [[0, -1.3, -0.9], [0, -0.1, 0.1], [0, 1.2, 0.9], [0, 2.5, 1.7]];
   const thick = (t: number) => 1.95 - t * 0.55;
-  c.sweep(of('feather', CREAM, 0.9), neck, thick, { steps: 10, sides: c.fine ? 40 : 18 });
-  c.ball(of('feather', CREAM, 0.9), [0, 2.9, 1.9], [1.42, 1.42, 1.47]);
+  c.sweep(of('plume', CREAM, 0.9), neck, thick, { steps: 10, sides: c.fine ? 40 : 18 });
+  c.ball(of('plume', CREAM, 0.9), [0, 2.9, 1.9], [1.42, 1.42, 1.47]);
   const scales: Tuft[] = [];
   const [rows, around] = c.fine ? [12, 30] : [7, 16];
   for (let j = 0; j < rows; j++) for (let i = 0; i < around; i++) {
@@ -273,7 +273,7 @@ export const rideHead = (c: Clay): void => {
     c.ball(PUPIL, [s * 1.3, 2.85, 3.08], [0.27, 0.3, 0.22]);
     c.ball(GLINT, [s * 1.36, 3.0, 3.25], [0.08, 0.09, 0.05]);
     c.ring(of('hide', 0xe8a27c, 0.7), [s * 1.0, 2.95, 2.7], 0.62, 0.075, [Math.PI / 2, 0, s * -0.62]);
-    c.sweep(of('feather', CARAMEL, 0.8), [[s * 0.45, 3.35, 3.05], [s * 0.95, 3.62, 3.1], [s * 1.5, 3.4, 2.75], [s * 1.62, 3.1, 2.4]], 0.13);
+    c.sweep(of('plume', CARAMEL, 0.8), [[s * 0.45, 3.35, 3.05], [s * 0.95, 3.62, 3.1], [s * 1.5, 3.4, 2.75], [s * 1.62, 3.1, 2.4]], 0.13);
     const lashes: Tuft[] = Array.from({ length: c.fine ? 6 : 4 }, (_, i, ) => {
       const t = i / ((c.fine ? 6 : 4) - 1);
       return { at: [s * (0.85 + t * 0.75), 3.62 - t * 0.35, 3.18 - t * 0.55], out: [0, 0, 1], way: [s * (0.1 + t), 1, 0.6 - t * 0.3], long: 0.42, wide: 0.05, lift: 0.1 };
@@ -333,8 +333,8 @@ function wingRows(c: Clay, middle: Vec, [wide, high, deep]: Vec, color: (z: numb
 
 /** The inner half of a wing, out to its wrist: a rounded front edge, rows of small feathers, and long ones behind. */
 export const rideArm = (side: number) => (c: Clay): void => {
-  c.ball(of('feather', CARAMEL, 0.85), [side * 2.7, 0, -0.4], [3.25, 0.36, 2.45]);
-  c.sweep(of('feather', CREAM, 0.85), [[side * -0.4, 0.05, 1.0], [side * 1.4, 0.08, 1.85], [side * 3.4, 0.05, 1.85], [side * 5.5, 0, 1.0]], (t) => 0.42 - t * 0.14, { flat: 0.75, up: [0, 1, 0], steps: 9 });
+  c.ball(of('plume', CARAMEL, 0.85), [side * 2.7, 0, -0.4], [3.25, 0.36, 2.45]);
+  c.sweep(of('plume', CREAM, 0.85), [[side * -0.4, 0.05, 1.0], [side * 1.4, 0.08, 1.85], [side * 3.4, 0.05, 1.85], [side * 5.5, 0, 1.0]], (t) => 0.42 - t * 0.14, { flat: 0.75, up: [0, 1, 0], steps: 9 });
   wingRows(c, [side * 2.7, 0.02, -0.4], [3.25, 0.4, 2.45], (z, top, n) => (!top ? (n % 3 ? PALE_CREAM : CREAM) : z > 0.45 ? CREAM : z > -0.1 ? (n % 3 ? 0xe2bd92 : CREAM) : n % 3 ? CARAMEL : 0xb97a47));
   const list: Tuft[] = [];
   const quills = c.fine ? 11 : 7;
@@ -347,8 +347,8 @@ export const rideArm = (side: number) => (c: Clay): void => {
 
 /** The outer half, past the wrist: the long flight feathers fan out like fingers. */
 export const rideTip = (side: number) => (c: Clay): void => {
-  c.ball(of('feather', CARAMEL, 0.85), [side * 1.3, 0, -0.4], [2.0, 0.24, 1.7]);
-  c.sweep(of('feather', CREAM, 0.85), [[side * -0.2, 0, 0.85], [side * 1.2, 0, 1.25], [side * 2.5, 0, 0.75], [side * 3.3, 0, -0.2]], (t) => 0.27 - t * 0.12, { flat: 0.8, up: [0, 1, 0], steps: 8 });
+  c.ball(of('plume', CARAMEL, 0.85), [side * 1.3, 0, -0.4], [2.0, 0.24, 1.7]);
+  c.sweep(of('plume', CREAM, 0.85), [[side * -0.2, 0, 0.85], [side * 1.2, 0, 1.25], [side * 2.5, 0, 0.75], [side * 3.3, 0, -0.2]], (t) => 0.27 - t * 0.12, { flat: 0.8, up: [0, 1, 0], steps: 8 });
   wingRows(c, [side * 1.3, 0.01, -0.4], [2.0, 0.27, 1.7], (z, top, n) => (!top ? PALE_CREAM : z > 0.3 ? CREAM : n % 3 ? CARAMEL : 0xb97a47));
   const list: Tuft[] = [];
   const quills = c.fine ? 10 : 7;

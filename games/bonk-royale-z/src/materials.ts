@@ -359,7 +359,7 @@ const DRAWN = {
       s.rough = 1 + 0.12 * (1 - fine) - 0.2 * shaft + 0.2 * soft;
     },
   },
-  /** Wet, bumpy skin with darker mottles and folds, shiny where water's running off it: the kraken, and aliens. */
+  /** Wet, bumpy skin with darker mottles and folds, shiny where water's running off it: the kraken, and mouths. */
   slick: {
     wide: 0.4, deep: 0.02, clear: 0.4,
     draw(s, _u, _v, n) {
@@ -388,25 +388,29 @@ const SHARED = {
   /** Dull black rubber that's rolled a long way: tires. */
   tire: like('felt', { wide: 0.12, bump: 0.7 }),
   /** Padded seats: a softer, shinier leather, with bigger grain. */
-  vinyl: like('leather', { wide: 0.26, bump: 0.6, worn: 0.2, wornPale: 1.2, wornRough: 1 }),
+  vinyl: like('leather', { wide: 0.26, bump: 0.45, worn: 0.2, wornPale: 1.2, wornRough: 1 }),
   /** Coarse strands lying root to tip along each lock: the sasquatch, the kangaroo and the gorilla. */
   fur: like('hair', { wide: 0.24, sheen: 0.5 }),
   /** Bare, creased animal skin: faces, palms and tummies. */
-  hide: like('leather', { wide: 0.34, bump: 0.7, sheen: 0.12 }),
+  hide: like('leather', { wide: 0.17, bump: 0.4, sheen: 0.12 }),
   /** The same but small, for things with small feet: birds' legs, toes and combs. */
   scales: like('leather', { wide: 0.075 }),
+  /** Smooth, damp skin with freckles, like a frog's: aliens. */
+  damp: like('skin', { wide: 0.3, clear: 0.5 }),
   /** Eggs, bread and melons: nearly smooth, with faint pores and a freckle here and there. */
   shell: like('skin', { wide: 0.12 }),
-  /** Big, slow ripples: the tsunami, the flood behind it, and bath water. */
-  water: like('slick', { wide: 3.4, clear: 0.5, bump: 0.8 }),
+  /** The same at the size of the giant pigeon everyone rides in on, under the feathers that are modeled. */
+  plume: like('feather', { wide: 2.6, sheen: 0.3 }),
+  /** Clear and shiny under a reflection of the sky: bath water, the tsunami and the flood behind it, whose ripples are in cladding.ts. */
+  water: like('glass', { wide: 4, clear: 0.7, bump: 0 }),
   /** Heaps of tiny bubbles: suds, and the foam on a wave. */
   foam: like('felt', { wide: 0.3, sheen: 0.3 }),
   /** Heavy sailcloth, crumpled on the scale of a ship. */
-  sail: like('canvas', { wide: 1.8, sheen: 0.2 }),
+  sail: like('cloth', { wide: 1.1, sheen: 0.2, bump: 0.7 }),
   /** Rough cast iron, pitted and rubbed bright at its edges: cannons, anchors and hoops. */
   iron: like('stone', { wide: 0.7, painted: true, worn: 0.4, bump: 0.7 }),
-  /** Big painted metal panels, chipped here and there: the UFOs. */
-  plating: like('paint', { wide: 2.2, worn: 0.5 }),
+  /** Big, smooth metal panels, with a hair-thin scratch here and there and bare steel along their edges: the UFOs. */
+  plating: like('plastic', { wide: 2.4, painted: true, worn: 0.6 }),
 } satisfies Record<string, Recipe>;
 
 const RECIPES = { ...DRAWN, ...SHARED };

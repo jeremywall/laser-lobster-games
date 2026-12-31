@@ -275,6 +275,14 @@ float stuffMetal = vFinish.y;
     #endif
 
     stuffLean *= stuffShine[ stuff ].w;
+    #ifdef STRETCHED
+      // Four sets of ripples crossing on the water, too fine to see from far off.
+      vec2 water = rest.xz + rest.y * vec2( 0.4, 0.9 );
+      water += 0.4 * sin( water.yx * vec2( 1.1, 0.9 ) );
+      stuffLean.xz += ( 1.0 - smoothstep( 0.06, 0.5, max( length( restX ), length( restY ) ) ) ) * (
+        0.09 * vec2( 0.8, 0.6 ) * cos( dot( water, vec2( 1.5, 1.1 ) ) ) + 0.08 * vec2( -0.5, 0.86 ) * cos( dot( water, vec2( -1.6, 2.7 ) ) )
+        + 0.07 * vec2( 0.95, -0.3 ) * cos( dot( water, vec2( 5.0, -1.6 ) ) ) + 0.06 * vec2( 0.2, 0.98 ) * cos( dot( water, vec2( 1.8, 8.5 ) ) ) );
+    #endif
     diffuseColor.rgb *= paler;
     // Metal that shows through paint is steel, whatever the paint's color.
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.52, 0.54, 0.57 ), bare * look.z );

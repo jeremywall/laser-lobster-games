@@ -74,7 +74,7 @@ export const saucerHull = (c: Clay): void => {
   const pilot = new Clay(c.detail, 1);
   alienHead(pilot);
   const { shape } = pilot.build();
-  c.add(shape, of('slick', 0xffffff, 0.45), [0, 2.35, 0.1], [2.5, 2.5, 2.5]);
+  c.add(shape, of('damp', 0xffffff, 0.45), [0, 2.35, 0.1], [2.5, 2.5, 2.5]);
   c.turn(of('metal', 0xb4bcc6, 0.3, 0.7), [[0, 1.3], [0.62, 1.32, 0.1], [0.5, 1.75, 0.15], [0.2, 1.86]], [0, 0, 0.1]);
 };
 /** The dome over the pilot: see-through glass, brighter toward its edge. */

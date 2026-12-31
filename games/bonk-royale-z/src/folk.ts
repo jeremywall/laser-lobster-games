@@ -16,8 +16,8 @@ const GLINT = of('plastic', 0xffffff, 0.1, 0, 0.9);
 
 // --- An alien, on the joints createAlien moves ---
 
-const GREEN = of('slick', 0x6fdc4a, 0.42);
-const DEEP = of('slick', 0x4fae33, 0.5);
+const GREEN = of('damp', 0x6fdc4a, 0.42);
+const DEEP = of('damp', 0x4fae33, 0.5);
 const SUIT = of('metal', 0xb4bcc6, 0.28, 0.75);
 const SEAM = of('metal', 0x7d8792, 0.35, 0.7);
 const GEAR = of('metal', 0x2c3138, 0.4, 0.6);
@@ -69,7 +69,7 @@ export const alienHead = (c: Clay): void => {
       c.ball(DEEP, [s * 0.283, -0.01, -0.01], [0.018, 0.03, 0.028]);
     }
   }
-  c.sweep(of('slick', 0x2b6a1f, 0.6), [[-0.045, -0.172, 0.206], [0, -0.183, 0.217], [0.05, -0.166, 0.205]], 0.0075, { sides: c.fine ? 7 : 4 });
+  c.sweep(of('damp', 0x2b6a1f, 0.6), [[-0.045, -0.172, 0.206], [0, -0.183, 0.217], [0.05, -0.166, 0.205]], 0.0075, { sides: c.fine ? 7 : 4 });
 };
 
 export const alienAntenna = (c: Clay): void => {
