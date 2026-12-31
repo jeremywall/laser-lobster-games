@@ -227,9 +227,9 @@ export interface GameResult {
   team?: boolean;
   /**
    * How well the round went, for a game with a star rating. The lobby then says how many stars
-   * `winnerIds` got, instead of that they won.
+   * `playerIds` got, whether or not they're in `winnerIds` too.
    */
-  stars?: { got: number; outOf: number };
+  stars?: { got: number; outOf: number; playerIds: string[] };
 }
 
 export interface GameContext {

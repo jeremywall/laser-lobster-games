@@ -23,9 +23,11 @@ export interface LobbyPlayer extends Player {
 }
 
 /** How the last game went, with `team` and `stars` only if the game gave them. */
-export interface LastResult extends Omit<GameResult, 'winnerIds'> {
+export interface LastResult extends Omit<GameResult, 'winnerIds' | 'stars'> {
   gameId: string;
   winnerNames: string[];
+  /** `names` is who got the stars, who may not have won. */
+  stars?: { got: number; outOf: number; names: string[] };
 }
 
 export interface LobbySnapshot {
