@@ -212,7 +212,7 @@ float stuffMetal = vFinish.y;
         stuffRough *= mix( 1.0, wear.z, worn );
         bare = max( bare, worn );
         if ( wear.w > 0.0 ) {
-          float mud = wear.w * smoothstep( 0.02, -0.03, vRest.y - marks.b * 0.09 );
+          float mud = wear.w * ( 1.0 - smoothstep( -0.03, 0.02, vRest.y - marks.b * 0.09 ) );
           diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.19, 0.115, 0.06 ), mud );
           stuffRough = mix( stuffRough, 1.0, mud );
         }
