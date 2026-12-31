@@ -45,15 +45,16 @@ test('the walk is in step with the ground: longer, quicker steps the faster you 
   assert.ok(dutyAt(SPRINT_SPEED) < 0.5);
 });
 
-test("a planted foot doesn't slide: it goes back under the hip as fast as the body goes forward", () => {
-  for (const speed of [AIM_WALK * WALK_SPEED, WALK_SPEED, SPRINT_SPEED]) {
+// Forwards is recordings now: test/recorded.test.ts.
+test("a planted foot doesn't slide stepping backwards: it goes under the hip as fast as the body goes along", () => {
+  for (const speed of [AIM_WALK * WALK_SPEED, WALK_SPEED]) {
     const g = newGait();
-    walk(g, speed, 2);
+    walk(g, speed, 2, Math.PI);
     let checked = 0;
     for (let i = 0; i < 120; i++) {
       const before = legPose(g, 0);
       const at = before.reach * reachAt(g.speed);
-      walk(g, speed, DT);
+      walk(g, speed, DT, Math.PI);
       const after = legPose(g, 0);
       if (!before.planted || !after.planted) continue;
       const moved = after.reach * reachAt(g.speed) - at;
