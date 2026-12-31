@@ -8,6 +8,7 @@ import { hand, nailOf, PALM, skinOf } from './hands.ts';
 import { createHat } from './hats.ts';
 import type { HatModel } from './hats.ts';
 import { malletTilt } from './mallet.ts';
+import { recordedPose } from './recorded.ts';
 import { reloadPose } from './reload.ts';
 import { Clay, clayMaterial, lightShadow, of, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
 import type { Bind, Coat, Sculpture, Slice } from './sculpt.ts';
@@ -513,13 +514,14 @@ export interface PersonModel {
    * 1: how much they're sprinting, for a bigger arm swing and a lean forward. `gait` is how
    * they're walking (see gait.ts): the steps, and the bob and sway of the body. `slide` is 0 to 1:
    * how far into a slide's pose they are (see slide.ts), low and leaning back with one leg out in front.
+   * `slope` is how far the ground under them rises for each unit to their left, and ahead, for their feet to stand on.
    * `swing` is how far into its strike their mallet is (see swingAt in mallet.ts). `reload` is how
    * far they are into reloading their gun, 0 to 1, or null when they aren't, and `loaded` is whether
    * there's anything in it. `wheel` is how far they're turning a vehicle's steering wheel, -1 to 1, or null when they aren't driving.
    */
   pose(p: {
     gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
-    sprint?: number; slide?: number; swing?: number; sit?: boolean; reload?: number | null; loaded?: boolean; wheel?: number | null;
+    sprint?: number; slide?: number; swing?: number; sit?: boolean; slope?: readonly [number, number]; reload?: number | null; loaded?: boolean; wheel?: number | null;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: THREE.Vector3): THREE.Vector3;
@@ -559,6 +561,14 @@ const AIM_FROM: Vec = [0, 1.38, 0];
 const STANCE = 0.42;
 /** How much of looking up and down is done with the chest. The arms do the rest. */
 const CHEST_NOD = 0.16;
+/** How much of the back's bend is at the waist. The rest is higher up. */
+const WAIST = 0.45;
+/** How long it takes to blend into another sort of move (jumping, sitting down, a dance), in seconds. */
+const BLEND = 0.16;
+/** Not posed for this long, in seconds, they start over without blending. */
+const AWAY = 0.3;
+/** How far the elbows swing with the recorded arms, though the hands stay on the weapon. */
+const ELBOW_SWING = 0.7;
 /** How long a blink lasts, and the least and most time between two, in seconds. */
 const BLINK = 0.14;
 const BLINK_EVERY: [number, number] = [1.8, 5.5];
@@ -575,6 +585,35 @@ const UNDER = (() => {
 const WRIST_OFF = [0, 1].map((side) => new THREE.Vector3((side ? 1 : -1) * 0.026, PALM + 0.012, -0.006));
 /** Flat under something it's closer up against it. */
 const UNDER_OFF = new THREE.Vector3(0.008, PALM + 0.012, -0.006);
+
+/** Everything below the neck but the arms, stood on the ground. Moves are mixed in this space, so the weapon can keep its own. */
+class Stance {
+  readonly at = new THREE.Vector3();
+  readonly pelvis = new THREE.Quaternion();
+  readonly chest = new THREE.Quaternion();
+  readonly hip = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
+  readonly knee: [number, number] = [0, 0];
+  readonly ankle = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
+  /** How far the weapon moves with the shoulders. */
+  readonly carry = new THREE.Vector3();
+
+  copy(from: Stance): this {
+    return this.mix(from, 1);
+  }
+  /** Goes `share` of the way to another. */
+  mix(to: Stance, share: number): this {
+    this.at.lerp(to.at, share);
+    this.carry.lerp(to.carry, share);
+    this.pelvis.slerp(to.pelvis, share);
+    this.chest.slerp(to.chest, share);
+    for (const side of [0, 1] as const) {
+      this.hip[side].slerp(to.hip[side], share);
+      this.knee[side] += (to.knee[side] - this.knee[side]) * share;
+      this.ankle[side].slerp(to.ankle[side], share);
+    }
+    return this;
+  }
+}
 
 /** A player, in their own color. `look` picks their skin, trousers, hair and hat. */
 export function createPerson(color: string, look: number, version: Detail = 'full'): PersonModel {
@@ -633,6 +672,78 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
   const facing = new THREE.Quaternion();
   const tilt = new THREE.Euler();
   const poles = [new THREE.Vector3(-0.55, -1, -0.15), new THREE.Vector3(0.75, -1, 0)];
+  const elbowsOut = poles.map((pole) => pole.clone());
+  // The recordings' moves, and blending between those and the others.
+  const stanceNow = new Stance();
+  const recorded = new Stance();
+  const before = new Stance();
+  const upright = new THREE.Quaternion();
+  let sort = -1;
+  let blend = 0;
+  /** Nobody stands still in time with anybody else. */
+  const ownTime = Math.random() * 60;
+
+  /**
+   * The recordings play for whoever's standing or running forward (`share` of the way), and every sort of move blends into the
+   * next. The bones are posed for the other moves already. `upper` is how far the chest is turned for the weapon, `nod` and
+   * `roll` how it tips with it.
+   */
+  const play = (gait: Gait, share: number, next: number, clock: number, dt: number, fresh: boolean, slope: readonly [number, number] | undefined, upper: number, nod: number, roll: number) => {
+    if (sort !== next && !fresh) {
+      before.copy(stanceNow);
+      blend = 1;
+    } else blend = fresh ? 0 : Math.max(0, blend - dt / BLEND);
+    sort = next;
+    const pose = stanceNow;
+    pose.pelvis.copy(group.quaternion).multiply(pelvis.quaternion);
+    pose.chest.copy(pose.pelvis).multiply(spine.quaternion).multiply(chest.quaternion);
+    pose.at.set(...AT.pelvis).applyQuaternion(group.quaternion);
+    pose.at.y += group.position.y;
+    pose.carry.set(0, 0, 0);
+    for (const side of [0, 1] as const) {
+      pose.hip[side].copy(hip[side].quaternion);
+      pose.knee[side] = knee[side].rotation.x;
+      pose.ankle[side].copy(ankle[side].quaternion);
+      elbowsOut[side]!.copy(poles[side]!);
+    }
+    pelvis.position.set(...AT.pelvis);
+    if (share <= 0 && blend <= 0) return;
+    if (share > 0) {
+      const played = recordedPose({ gait, time: clock / 1000 + ownTime, upper, ...(slope && { slope }) });
+      recorded.at.set(...played.at);
+      recorded.pelvis.set(...played.pelvis);
+      recorded.chest.set(...played.chest).multiply(turned.setFromEuler(tilt.set(nod, 0, roll)));
+      for (const side of [0, 1] as const) {
+        recorded.hip[side].set(...played.hip[side]);
+        recorded.knee[side] = played.knee[side];
+        recorded.ankle[side].set(...played.ankle[side]);
+        elbowsOut[side]!.z += played.arm[side][2] * ELBOW_SWING * share;
+      }
+      // Where the shoulders' middle has got to, for the weapon to go with it.
+      turned.copy(recorded.pelvis).slerp(recorded.chest, WAIST);
+      recorded.carry.copy(recorded.at).add(off.set(0, AT.spine[1] - AT.pelvis[1], 0).applyQuaternion(recorded.pelvis))
+        .add(off.set(0, AT.chest[1] - AT.spine[1], 0).applyQuaternion(turned)).add(off.set(0, AIM_FROM[1] - AT.chest[1], 0).applyQuaternion(recorded.chest));
+      upright.copy(group.quaternion).invert();
+      recorded.carry.y -= group.position.y;
+      recorded.carry.applyQuaternion(upright).sub(off.set(...AIM_FROM));
+      pose.mix(recorded, share);
+    }
+    if (blend > 0) pose.mix(before, blend * blend * (3 - 2 * blend));
+    // Back onto the bones, which hang in the group that leans with the weapon.
+    upright.copy(group.quaternion).invert();
+    pelvis.position.copy(pose.at);
+    pelvis.position.y -= group.position.y;
+    pelvis.position.applyQuaternion(upright);
+    pelvis.quaternion.copy(upright).multiply(pose.pelvis);
+    turned.copy(pose.pelvis).invert().multiply(pose.chest);
+    spine.quaternion.identity().slerp(turned, WAIST);
+    chest.quaternion.copy(spine.quaternion).invert().multiply(turned);
+    for (const side of [0, 1] as const) {
+      hip[side].quaternion.copy(pose.hip[side]);
+      knee[side].rotation.x = pose.knee[side];
+      ankle[side].quaternion.copy(pose.ankle[side]);
+    }
+  };
 
   /** Puts a hand on a spot in the gun's own space. */
   const hold = (side: number, gun: GunModel, at: readonly [number, number, number], way: THREE.Quaternion, strike: number, mallet: boolean) => {
@@ -648,16 +759,17 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
     spot.add(off.copy(way === UNDER ? UNDER_OFF : WRIST_OFF[side]!).applyQuaternion(turned));
     spot.applyMatrix4(gun.group.matrix).applyMatrix4(aim.matrix);
     turned.premultiply(gun.group.quaternion).premultiply(aim.quaternion);
-    skeleton.reach(side, spot, turned, poles[side]!);
+    skeleton.reach(side, spot, turned, elbowsOut[side]!);
     fingers[side]!.rotation.z = 0;
   };
 
   return {
     group,
     detail,
-    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, sit = false, reload = null, loaded = true, wheel = null }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, sit = false, slope, reload = null, loaded = true, wheel = null }) {
       const clock = performance.now();
       const dt = Math.min(0.05, (clock - last) / 1000);
+      const fresh = sort < 0 || clock - last > AWAY * 1000;
       last = clock;
       const walking = stepping(gait);
       const run = airborne ? 0 : sprint * walking;
@@ -754,6 +866,11 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       pelvis.rotation.y = hips;
       spine.rotation.set(0, (upper - hips) * 0.4, away ? 0 : aim.rotation.z * 0.3);
       chest.rotation.set(away ? 0 : Math.max(-0.2, Math.min(0.2, aim.rotation.x * CHEST_NOD)), (upper - hips) * 0.6, away ? 0 : aim.rotation.z * 0.3);
+      // Standing and running forward are recordings of real people. The rest is posed by now, and blends in and out of them.
+      const aside = away || airborne || sit;
+      const share = aside ? 0 : (1 - walking * (1 - gait.forward)) * (1 - slide) * (1 - groove);
+      play(gait, share, emote ? 3 : airborne ? 1 : aside ? 2 : 0, clock, dt, fresh, slope, group.rotation.y + upper, chest.rotation.x, aim.rotation.z * 0.6);
+      aim.position.set(...AIM_FROM).add(stanceNow.carry);
       // Whatever the back does, the head looks where they look: half of it from the neck.
       facing.copy(pelvis.quaternion).multiply(spine.quaternion).multiply(chest.quaternion).invert();
       turned.setFromEuler(tilt.set(...look));

@@ -58,10 +58,15 @@ export interface Gait {
    * they're going and walk backwards. It switches only well past sideways, so sidestepping doesn't flicker between the two.
    */
   back: boolean;
+  /**
+   * How much the recordings cover the way they're going, 0 to 1, eased: all of it forwards and forwards at an angle, and none of it
+   * sideways or backwards, which are the steps worked out here.
+   */
+  forward: number;
 }
 
 export function newGait(): Gait {
-  return { phase: 0, speed: 0, side: 0, ahead: 1, vx: 0, vz: 0, was: 0, turn: 0, back: false };
+  return { phase: 0, speed: 0, side: 0, ahead: 1, vx: 0, vz: 0, was: 0, turn: 0, back: false, forward: 1 };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -95,11 +100,37 @@ export function stepRate(speed: number): number {
   return (2 * Math.max(0, speed)) / strideLength(speed);
 }
 
+// --- Running forward, from recordings (see recorded.ts) ---
+
+/** Strides a second, setting off and flat out. People take a little over two at a run, whatever their speed. */
+export const RUN_CADENCE_SLOW = 1.2;
+export const RUN_CADENCE = 2.4;
+/** How quickly it goes from one to the other: at this speed it's about two thirds of the way there. */
+export const RUN_CADENCE_SPEED = 5;
+/** Strides never come quicker than this, setting off with a jolt or tiny. */
+export const RUN_CADENCE_TOP = 3.2;
+/** How far a foot goes back under them while it's on the ground, setting off, for each unit a second of speed, and at most. */
+export const RUN_REACH = 0.62;
+export const RUN_REACH_GAIN = 0.043;
+export const RUN_REACH_TOP = 1.25;
+/** A foot is never on the ground for more than this share of a stride. */
+export const RUN_DOWN_TOP = 0.46;
+
+/** How far the body goes in one stride, running forward at this speed. */
+export function runStride(speed: number): number {
+  return speed / (RUN_CADENCE - (RUN_CADENCE - RUN_CADENCE_SLOW) * Math.exp(-speed / RUN_CADENCE_SPEED));
+}
+
+/** The share of a stride each foot is on the ground, running forward at this speed. */
+export function downAt(speed: number): number {
+  return Math.min(RUN_DOWN_TOP, Math.min(RUN_REACH_TOP, RUN_REACH + RUN_REACH_GAIN * speed) / Math.max(1e-6, runStride(speed)));
+}
+
 /**
  * Moves a gait on a frame: they went `dx`, `dz` across the ground (in the world) in `dt` seconds,
- * facing `yaw` (as the model's rotation.y).
+ * facing `yaw` (as the model's rotation.y). `scale` is how big they are (see mushrooms.ts): the bigger, the longer their strides.
  */
-export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: number): void {
+export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: number, scale = 1): void {
   if (dt <= 0) return;
   let vx = 0;
   let vz = 0;
@@ -107,8 +138,8 @@ export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: numbe
     // Into their own space: turned back by their yaw.
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
-    vx = (dx * c - dz * s) / dt;
-    vz = (dx * s + dz * c) / dt;
+    vx = (dx * c - dz * s) / dt / scale;
+    vz = (dx * s + dz * c) / dt / scale;
   }
   // Eased over about a sixth of a second, so starting, stopping and turning round blend.
   const ease = 1 - Math.exp(-6 * dt);
@@ -126,7 +157,13 @@ export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: numbe
   if (g.back) angle -= Math.PI * Math.sign(angle);
   const turn = clamp(angle, -LEG_TURN, LEG_TURN) * stepping(g);
   g.turn += (turn - g.turn) * (1 - Math.exp(-8 * dt));
-  g.phase = (g.phase + (g.speed * dt) / strideLength(g.speed)) % 1;
+  const covered = g.back ? 0 : clamp((g.ahead - 0.15) / 0.35, 0, 1);
+  g.forward += (covered - g.forward) * (1 - Math.exp(-10 * dt));
+  const stepped = (g.speed * dt) / strideLength(g.speed);
+  // Running, by how far they really went and not the eased speed, so a foot on the ground stays put as they speed up and slow down.
+  const went = Math.max(0, vx * g.side + vz * g.ahead) * dt;
+  const ran = g.speed > 0.05 ? Math.min(RUN_CADENCE_TOP * dt, went / runStride(g.speed)) : 0;
+  g.phase = (g.phase + stepped + (ran - stepped) * g.forward) % 1;
 }
 
 /**

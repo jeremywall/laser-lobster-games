@@ -240,6 +240,31 @@ function bumpUnder(x: number, y: number, z: number, reach = 0.2): number {
 /** Eases how far something's been raised toward how far it should be, so nobody jolts up and down as they run. */
 const easeBump = (from: number, to: number, dt: number): number => from + (to - from) * (1 - Math.exp(-12 * dt));
 
+/** How far apart the ground's felt under someone, to see which way it leans: about where their feet land. */
+const LEAN_REACH = 0.5;
+/** Eases `slope` toward how the ground (or roof) leans under someone at (x, y, z) facing `yaw`: how far it rises for each unit to their left, and ahead. */
+function leanUnder(slope: [number, number], x: number, y: number, z: number, yaw: number, dt: number): void {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  const to: [number, number] = [0, 0];
+  if (onMap) {
+    const { arena, world } = onMap;
+    const here = floorAt(arena, x, z, y + 0.3, true);
+    // Off the edge of something, or against the side of it, there's no slope to stand on.
+    const height = (px: number, pz: number) => {
+      const floor = floorAt(arena, px, pz, y + 0.6, true);
+      return Math.abs(floor - here) > LEAN_REACH ? here : floor + (floor - groundAt(arena, px, pz) < 0.01 ? world.bump(px, pz) : 0);
+    };
+    if (Math.abs(here - y) < 0.3) {
+      const r = LEAN_REACH;
+      to[0] = (height(x + c * r, z - s * r) - height(x - c * r, z + s * r)) / (2 * r);
+      to[1] = (height(x + s * r, z + c * r) - height(x - s * r, z - c * r)) / (2 * r);
+    }
+  }
+  const ease = 1 - Math.exp(-14 * dt);
+  slope[0] += (to[0] - slope[0]) * ease;
+  slope[1] += (to[1] - slope[1]) * ease;
+}
+
 /** One player's body, with their name and their parachute. */
 function createActor(player: Player, look: number, scene: THREE.Scene, version: Detail) {
   const root = new THREE.Group();
@@ -279,6 +304,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   let last: { x: number; z: number } | null = null;
   /** How far they're raised to stand on a big hill's bumps. */
   let raised = 0;
+  /** How the ground under them leans, to their left and ahead, eased. */
+  const slope: [number, number] = [0, 0];
   /** How they're walking: the steps their legs take (see gait.ts). */
   const gait = newGait();
   let hurt = 0;
@@ -324,8 +351,9 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       dance += ((grooving ? 1 : 0) - dance) * (1 - Math.exp(-4 * dt));
       run += ((view.alive && view.sprinting ? 1 : 0) - run) * (1 - Math.exp(-8 * dt));
       low += ((view.alive && view.sliding ? 1 : 0) - low) * (1 - Math.exp(-14 * dt));
-      stepGait(gait, last ? at.x - last.x : 0, last ? at.z - last.z : 0, at.yaw, dt);
+      stepGait(gait, last ? at.x - last.x : 0, last ? at.z - last.z : 0, at.yaw, dt, Math.max(0.3, scale));
       last = { x: at.x, z: at.z };
+      leanUnder(slope, at.x, at.y, at.z, at.yaw, dt);
       hurt = Math.max(0, hurt - dt * 3);
       shieldFlash = Math.max(0, shieldFlash - dt * 2.5);
       // A springy grow or shrink that overshoots a little and wobbles to a stop.
@@ -353,7 +381,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       stars.rotation.y = clockNow * 3.4;
       person.pose({
         gait, pitch: down ? -0.75 + 0.12 * Math.sin(clockNow * 1.7) : at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: !seat && (view.gliding || !!view.caught || (down ? at.y - ground >= 0.3 : at.y > 0.3 && view.vy !== 0)), hurt, dance,
-        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, swing: swingAt(clockNow - swungAt),
+        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, slope, swing: swingAt(clockNow - swungAt),
         wheel: seat ? seat.steer : null, sit: !!seat || view.riding || (down && at.y - ground < 0.3), reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
       const still = simple && view.riding;
