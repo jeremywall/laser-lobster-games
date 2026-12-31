@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { spotCode } from './cladding.ts';
+import { FEATHERS } from './materials.ts';
 import { onBody } from './sculpt.ts';
 import type { Clay, Coat, Slice } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
@@ -22,6 +24,23 @@ const OUTLINES: Record<TuftKind, { full: readonly Vec[]; lighter: readonly Vec[]
   quill: { full: [[0, 0.4, 0.1], [0.25, 0.85, 0.14], [0.65, 1, 0.12], [0.92, 0.7, 0.06]], lighter: [[0, 0.5, 0.1], [0.75, 1, 0.1]] },
 };
 
+/** The feathers in the picture that are whole, not cut in two by its end: [across, along] where each one starts. */
+const WHOLE: readonly (readonly [across: number, along: number])[] = Array.from({ length: FEATHERS.across * FEATHERS.along }, (_, i) => {
+  const [column, row] = [i % FEATHERS.across, Math.floor(i / FEATHERS.across)];
+  return [column / FEATHERS.across, (row + (column % 2) / 2) / FEATHERS.along] as const;
+}).filter(([, along]) => along + 1 / FEATHERS.along <= 1);
+/** How much of the picture of strands goes on one lock of fur: across it, and along it. */
+const LOCK = { across: 0.15, along: 0.45 };
+/** Which spot of its material's picture goes on the `i`th one, `x` across it (-1 to 1) and `y` along it: a feather gets a whole feather, and a lock its own few strands. */
+export function spotFor(kind: TuftKind, i: number, x: number, y: number): number {
+  const half = (x + 1) / 2;
+  if (kind !== 'fur') {
+    const [across, along] = WHOLE[(i * 5 + (i >> 3)) % WHOLE.length]!;
+    return spotCode(along + (0.01 + y * 0.97) / FEATHERS.along, across + (0.04 + half * 0.92) / FEATHERS.across);
+  }
+  return spotCode(((i * 0.618) % 1) * (1 - LOCK.along) + y * LOCK.along, ((i * 0.382) % 1) * (1 - LOCK.across) + half * LOCK.across);
+}
+
 /** All of these as one shape, colored from dark at the root to light at the tip. */
 export function tufts(kind: TuftKind, fine: boolean, list: readonly Tuft[]): THREE.BufferGeometry {
   const rows = OUTLINES[kind][fine ? 'full' : 'lighter'];
@@ -31,9 +50,10 @@ export function tufts(kind: TuftKind, fine: boolean, list: readonly Tuft[]): THR
   const normal: number[] = [];
   const color: number[] = [];
   const index: number[] = [];
+  const spots: number[] = [];
   const [out, way, side, spot, n] = Array.from({ length: 5 }, () => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
   const tint = new THREE.Color();
-  for (const t of list) {
+  for (const [i, t] of list.entries()) {
     out.set(...t.out).normalize();
     way.set(...t.way);
     way.addScaledVector(out, -way.dot(out)).normalize();
@@ -48,6 +68,7 @@ export function tufts(kind: TuftKind, fine: boolean, list: readonly Tuft[]): THR
         position.push(spot.x, spot.y, spot.z);
         normal.push(n.x, n.y, n.z);
         const bright = (0.66 + 0.4 * y) * (x === 0 && both ? 1.12 : 1);
+        spots.push(spotFor(kind, i, x, y));
         color.push(tint.r * bright, tint.g * bright, tint.b * bright);
       };
       for (const [y, w, ridge] of rows) for (const x of [-1, 0, 1]) corner(y, x * w, x === 0 ? ridge : 0);
@@ -67,6 +88,7 @@ export function tufts(kind: TuftKind, fine: boolean, list: readonly Tuft[]): THR
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.setAttribute('spot', new THREE.Float32BufferAttribute(spots, 1));
   g.setIndex(index);
   return g;
 }

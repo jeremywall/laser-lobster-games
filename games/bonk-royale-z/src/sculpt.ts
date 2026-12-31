@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { cladMaterial, stuffCode } from './cladding.ts';
+import { cladMaterial, spotStuff, stuffCode } from './cladding.ts';
 import type { Grain } from './cladding.ts';
 import type { Detail } from './detail.ts';
 import { recipeOf } from './materials.ts';
@@ -378,10 +378,12 @@ export class Clay {
     const grain = this.grain ?? 0;
     const stuff = paint.stuff ?? (grain >= 0.5 ? 'bark' : grain > 0 ? 'timber' : grain < 0 ? 'stone' : 'plain');
     const code = stuffCode(stuff, recipeOf(stuff)?.grain ? longestWay(g) : 2);
+    /** Fur and feathers say which spot of the picture goes on each corner (see pelt.ts). */
+    const spots = stuff === 'plain' ? undefined : shape.getAttribute('spot');
     for (let i = 0; i < count; i++) {
       color.toArray(colors, i * 3);
       if (own) for (let k = 0; k < 3; k++) colors[i * 3 + k]! *= own.getComponent(i, k);
-      finish.set([paint.rough, paint.metal, paint.glow, code], i * 4);
+      finish.set([paint.rough, paint.metal, paint.glow, spots ? spotStuff(stuff, spots.getX(i)) : code], i * 4);
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.setAttribute('finish', new THREE.BufferAttribute(finish, 4));

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WHEELS } from './bodywork.ts';
-import { coat } from './sculpt.ts';
+import { of } from './sculpt.ts';
 import type { Clay, Coat, Slice } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 import type { VehicleKind } from './vehicles.ts';
@@ -13,24 +13,26 @@ import type { VehicleKind } from './vehicles.ts';
  * They face +z with the driver's side at +x, and stand on y = 0.
  */
 
-const PAINT = coat('paint', 0.28, 0.12);
-const MATT = coat('paint', 0.6);
-const DARK = coat(0x2b2f36, 0.55, 0.2);
-const RUBBER = coat(0x17191d, 0.85);
-const VINYL = coat(0x1d2026, 0.5);
-const CHROME = coat(0xd3dae1, 0.14, 0.85);
-const STEEL = coat(0x9aa4ae, 0.35, 0.7);
-const CREAM = coat(0xfff0d6, 0.6);
-const PIPING = coat(0xd8c5a2, 0.7);
-const LAMP = coat(0xfff6cf, 0.2, 0, 0.9);
-const TAIL = coat(0xff3b30, 0.25, 0, 0.8);
-const AMBER = coat(0xffa02e, 0.25, 0, 0.5);
-const RED = coat(0xe8413c, 0.4);
-const BRASS = coat(0xe3b23c, 0.22, 0.75);
-const PORCELAIN = coat(0xfafcff, 0.12, 0.02);
-const YELLOW = coat(0xffd42e, 0.45);
-const WHITE = coat(0xffffff, 0.4);
-const LEATHER = coat(0x7a4a26, 0.6);
+const PAINT = of('gloss', 'paint', 0.28, 0.12);
+const MATT = of('plastic', 'paint', 0.6);
+const DARK = of('plastic', 0x2b2f36, 0.55, 0.2);
+const RUBBER = of('rubber', 0x17191d, 0.85);
+const VINYL = of('vinyl', 0x1d2026, 0.5);
+const CHROME = of('chrome', 0xd3dae1, 0.14, 0.85);
+const STEEL = of('metal', 0x9aa4ae, 0.35, 0.7);
+const CREAM = of('vinyl', 0xfff0d6, 0.6);
+const PIPING = of('vinyl', 0xd8c5a2, 0.7);
+const LAMP = of('glass', 0xfff6cf, 0.2, 0, 0.9);
+const TAIL = of('glass', 0xff3b30, 0.25, 0, 0.8);
+const AMBER = of('glass', 0xffa02e, 0.25, 0, 0.5);
+const RED = of('plastic', 0xe8413c, 0.4);
+const BRASS = of('metal', 0xe3b23c, 0.22, 0.75);
+const PORCELAIN = of('gloss', 0xfafcff, 0.12, 0.02);
+const YELLOW = of('plastic', 0xffd42e, 0.45);
+const WHITE = of('plastic', 0xffffff, 0.4);
+const TIRE = of('tire', 0x17191d, 0.85);
+const SUDS = of('foam', 0xffffff, 0.4);
+const LEATHER = of('leather', 0x7a4a26, 0.6);
 
 const ACROSS: Vec = [0, 0, Math.PI / 2];
 const LENGTHWISE: Vec = [Math.PI / 2, 0, 0];
@@ -51,7 +53,7 @@ function steering(c: Clay, at: Vec, radius: number, tip: number, rim: Coat, colu
   c.ring(rim, at, radius - 0.018, 0.02, [tip, 0, 0]);
   for (const a of [0, 2.1, -2.1]) c.sweep(CHROME, [spot(0, -0.012, 0), spot(Math.sin(a + Math.PI) * radius * 0.5, -0.012, Math.cos(a + Math.PI) * radius * 0.5), spot(Math.sin(a + Math.PI) * (radius - 0.02), 0, Math.cos(a + Math.PI) * (radius - 0.02))], 0.013, { flat: 0.6, up: [0, 1, 0] });
   c.turn(DARK, [[0, -0.03], [0.045, -0.025, 0.01], [0.04, 0.012, 0.01], [0, 0.018]], at, [tip, 0, 0]);
-  c.ball(coat('paint', 0.3), spot(0, 0.016, 0), [0.022, 0.008, 0.022], [tip, 0, 0]);
+  c.ball(of('gloss', 'paint', 0.3), spot(0, 0.016, 0), [0.022, 0.008, 0.022], [tip, 0, 0]);
   c.rod(DARK, spot(0, -column / 2, 0), 0.022, column, [tip, 0, 0]);
   // Bumps for your fingers.
   if (c.fine) for (let i = 0; i < 14; i++) {
@@ -137,7 +139,7 @@ function kart(c: Clay): void {
   }
   // A whippy flag, so you can spot one coming.
   c.sweep(WHITE, [[-0.4, 0.3, -0.92], [-0.4, 0.9, -0.94], [-0.4, 1.35, -0.99], [-0.4, 1.61, -1.045]], (t) => 0.016 - t * 0.007, { sides: c.fine ? 8 : 5 });
-  c.add(cloth(c.fine ? 14 : 6, c.fine ? 6 : 3, (u, v) => [-0.4 + Math.sin(u * 5) * 0.028 * u, 1.59 - v * 0.2 + (v - 0.5) * u * 0.06, -1.03 - u * 0.33]), MATT);
+  c.add(cloth(c.fine ? 14 : 6, c.fine ? 6 : 3, (u, v) => [-0.4 + Math.sin(u * 5) * 0.028 * u, 1.59 - v * 0.2 + (v - 0.5) * u * 0.06, -1.03 - u * 0.33]), of('ripstop', 'paint', 0.6));
 }
 
 /** A thin sheet of cloth seen from both sides: `at(u, v)` says where each spot on it is. */
@@ -194,7 +196,7 @@ function cart(c: Clay): void {
   // Two bags of clubs strapped on the back.
   c.box(PAINT, [0, 0.53, -0.93], [1.22, 0.32, 0.7], [0, 0, 0], 0.08);
   c.box(DARK, [0, 0.695, -0.95], [1.1, 0.02, 0.56]);
-  for (const [x, color] of [[0.3, LEATHER], [-0.3, coat(0x2f5fa8, 0.7)]] as const) {
+  for (const [x, color] of [[0.3, LEATHER], [-0.3, of('leather', 0x2f5fa8, 0.7)]] as const) {
     const lean = -0.12;
     const up = (y: number, dx = 0, dz = 0): Vec => [x + dx, 0.66 + y, -0.94 - y * 0.12 + dz];
     c.turn(color, [[0, 0], [0.15, 0, 0.02], [0.17, 0.05, 0.03], [0.16, 0.36, 0.05], [0.172, 0.68, 0.03], [0.16, 0.7]], up(0), [lean, 0, 0]);
@@ -248,7 +250,7 @@ function trike(c: Clay): void {
   for (const s of SIDES) {
     c.turn(RED, [[0.03, -0.09], [0.044, -0.085, 0.01], [0.036, -0.05, 0.01], [0.042, -0.02, 0.01], [0.036, 0.015, 0.01], [0.044, 0.06, 0.01], [0.05, 0.08, 0.01], [0, 0.092]], [s * 0.38, 1.032, 0.366], [0, s * -0.2, -s * Math.PI / 2]);
     // Streamers from the ends of the grips.
-    for (const [i, color] of [YELLOW, coat(0xff8fc7, 0.6), coat(0x8fd0ff, 0.6), ...(c.fine ? [WHITE, RED] : [])].entries()) {
+    for (const [i, color] of [YELLOW, of('ripstop', 0xff8fc7, 0.6), of('ripstop', 0x8fd0ff, 0.6), ...(c.fine ? [WHITE, RED] : [])].entries()) {
       const a = i * 1.25;
       c.sweep(color, [[s * 0.465, 1.03, 0.35], [s * 0.505, 1.0 + Math.sin(a) * 0.02, 0.33 + Math.cos(a) * 0.03], [s * (0.515 + 0.015 * Math.sin(a * 2)), 0.9, 0.31 + Math.cos(a) * 0.055], [s * (0.5 + 0.03 * Math.sin(a * 3)), 0.8, 0.28 + Math.cos(a) * 0.07]], 0.013, { flat: 0.3, up: [0, 0, 1], sides: 5 });
     }
@@ -258,9 +260,9 @@ function trike(c: Clay): void {
   c.sweep(CHROME, [[0.21, 1.085, 0.4], [0.24, 1.09, 0.38]], 0.008, { sides: 5 });
   // Over the big wheel: a mudguard, and a woven basket with a flower on it.
   c.sweep(PAINT, [-0.95, -0.5, 0, 0.5, 1.0].map((a): Vec => [0, 0.36 + Math.cos(a) * 0.405, 0.58 + Math.sin(a) * 0.405]), 0.085, { flat: 0.24, up: [-0.95, -0.5, 0, 0.5, 1.0].map((a): Vec => [0, Math.cos(a), Math.sin(a)]) });
-  const straw = coat(0xc99a5b, 0.85);
-  const weave = coat(0xa87a40, 0.85);
-  c.box(coat(0x8a6230, 0.9), [0, 0.95, 0.68], [0.36, 0.2, 0.19], [0, 0, 0], 0.03);
+  const straw = of('timber', 0xc99a5b, 0.85);
+  const weave = of('timber', 0xa87a40, 0.85);
+  c.box(of('timber', 0x8a6230, 0.9), [0, 0.95, 0.68], [0.36, 0.2, 0.19], [0, 0, 0], 0.03);
   const rows = c.fine ? 6 : 3;
   for (let j = 0; j < rows; j++) {
     const y = 0.86 + (j / (rows - 1)) * 0.17;
@@ -311,15 +313,15 @@ function tub(c: Clay): void {
     for (const d of [-0.035, 0, 0.035]) c.ball(BRASS, [s * 0.565, 0.48, z + d * 1.6], [0.045, 0.06, 0.035]);
   }
   // Full of water, with heaps of foam.
-  c.add(water(c.fine ? 30 : 14, c.fine ? 16 : 8), coat(0x86dbff, 0.08, 0.05));
+  c.add(water(c.fine ? 30 : 14, c.fine ? 16 : 8), of('water', 0x86dbff, 0.08, 0.05));
   const heaps: readonly (readonly [number, number, number])[] = [[0.42, 0.95, 0.16], [-0.44, 0.75, 0.18], [0.47, 0.1, 0.15], [-0.46, -0.1, 0.17], [0.42, -0.95, 0.18], [-0.4, -1.0, 0.14], [0.1, 1.02, 0.12], [-0.1, -0.12, 0.12]];
   heaps.forEach(([x, z, size], n) => {
-    c.ball(WHITE, [x, 0.69, z], [size, size * 0.65, size]);
+    c.ball(SUDS, [x, 0.69, z], [size, size * 0.65, size]);
     const suds = c.fine ? 7 : 2;
     for (let i = 0; i < suds; i++) {
       const a = i * 2.4 + n;
       const r = size * (0.45 + (i % 3) * 0.14);
-      c.ball(WHITE, [x + Math.sin(a) * r, 0.7 + size * (0.42 - (i % 3) * 0.14), z + Math.cos(a) * r], [size * 0.38, size * 0.33, size * 0.38]);
+      c.ball(SUDS, [x + Math.sin(a) * r, 0.7 + size * (0.42 - (i % 3) * 0.14), z + Math.cos(a) * r], [size * 0.38, size * 0.33, size * 0.38]);
     }
   });
   // Taps in front, hot and cold, with cross handles.
@@ -330,7 +332,7 @@ function tub(c: Clay): void {
     const [x, z] = [s * 0.24, 1.25];
     c.turn(BRASS, [[0, 0.94], [0.055, 0.95, 0.01], [0.03, 0.99, 0.01], [0.03, 1.06, 0.01], [0, 1.07]], [x, 0, z]);
     for (const turn of [0.3, 0.3 + Math.PI / 2]) c.sweep(BRASS, [[x - Math.sin(turn) * 0.075, 1.075, z - Math.cos(turn) * 0.075], [x, 1.08, z], [x + Math.sin(turn) * 0.075, 1.075, z + Math.cos(turn) * 0.075]], 0.017, { sides: c.fine ? 8 : 5 });
-    c.ball(s > 0 ? RED : coat(0x2f7bff, 0.3), [x, 1.098, z], [0.03, 0.018, 0.03]);
+    c.ball(s > 0 ? RED : of('plastic', 0x2f7bff, 0.3), [x, 1.098, z], [0.03, 0.018, 0.03]);
   }
   steering(c, [0, 1.12, 0.88], 0.18, -0.9, BRASS, 0.32);
   // A shower over the back, its hose looped down the pipe, and a drip.
@@ -345,7 +347,7 @@ function tub(c: Clay): void {
   c.body(YELLOW, [[1.03, 0.06, 0.08, 0], [1.05, 0.1, 0.13, 0], [1.1, 0.11, 0.145, -0.01], [1.15, 0.085, 0.11, -0.02], [1.19, 0.03, 0.05, 0.02], [1.2, 0, 0, 0.03]], { at: [0.6, 0, 1.02] });
   c.sweep(YELLOW, [[0.6, 1.1, 0.94], [0.6, 1.14, 0.87], [0.6, 1.185, 0.85]], (t) => 0.055 * (1 - t * 0.65));
   c.ball(YELLOW, [0.6, 1.23, 1.09], [0.075, 0.075, 0.075]);
-  c.sweep(coat(0xff8a1f, 0.4), [[0.6, 1.215, 1.15], [0.6, 1.212, 1.19], [0.6, 1.225, 1.215]], (t) => 0.036 * (1 - t * 0.4), { flat: 0.45, up: [0, 1, 0] });
+  c.sweep(of('plastic', 0xff8a1f, 0.4), [[0.6, 1.215, 1.15], [0.6, 1.212, 1.19], [0.6, 1.225, 1.215]], (t) => 0.036 * (1 - t * 0.4), { flat: 0.45, up: [0, 1, 0] });
   for (const s of SIDES) {
     c.ball(YELLOW, [0.6 + s * 0.1, 1.11, 1.0], [0.03, 0.045, 0.075], [-0.3, 0, 0]);
     c.ball(RUBBER, [0.6 + s * 0.042, 1.25, 1.147], [0.014, 0.017, 0.01]);
@@ -436,26 +438,26 @@ function basket(c: Clay): void {
   c.box(DARK, [0, 1.2, -0.02], [1.2, 0.05, 0.05], [0, 0, 0], 0.02);
   steering(c, [0, 1.33, -0.12], 0.17, -0.9, YELLOW, 0.18);
   // The shopping: a striped melon, a stick of bread, a carton of milk, and oranges.
-  c.ball(coat(0x3f9b3a, 0.4), [0.3, 0.72, 0.86], [0.17, 0.16, 0.17]);
+  c.ball(of('shell', 0x3f9b3a, 0.4), [0.3, 0.72, 0.86], [0.17, 0.16, 0.17]);
   const stripes = c.fine ? 9 : 5;
   for (let i = 0; i < stripes; i++) {
     const a = (i / stripes) * Math.PI * 2;
-    c.sweep(coat(0x235f25, 0.45), [0.25, 0.8, 1.57, 2.3, 2.9].map((e, k): Vec => [0.3 + Math.sin(a + (k % 2) * 0.12) * Math.sin(e) * 0.166, 0.72 + Math.cos(e) * 0.158, 0.86 + Math.cos(a + (k % 2) * 0.12) * Math.sin(e) * 0.166]), 0.016, { sides: 5 });
+    c.sweep(of('shell', 0x235f25, 0.45), [0.25, 0.8, 1.57, 2.3, 2.9].map((e, k): Vec => [0.3 + Math.sin(a + (k % 2) * 0.12) * Math.sin(e) * 0.166, 0.72 + Math.cos(e) * 0.158, 0.86 + Math.cos(a + (k % 2) * 0.12) * Math.sin(e) * 0.166]), 0.016, { sides: 5 });
   }
-  c.sweep(coat(0x6b4a24, 0.8), [[0.3, 0.87, 0.86], [0.31, 0.915, 0.87], [0.335, 0.93, 0.87]], 0.012, { sides: 5 });
-  const crust = coat(0xd99a4e, 0.75);
+  c.sweep(of('wood', 0x6b4a24, 0.8), [[0.3, 0.87, 0.86], [0.31, 0.915, 0.87], [0.335, 0.93, 0.87]], 0.012, { sides: 5 });
+  const crust = of('shell', 0xd99a4e, 0.75);
   c.sweep(crust, [[-0.31, 0.58, 0.71], [-0.36, 0.95, 0.8], [-0.4, 1.31, 0.9]], (t) => 0.062 * (0.75 + 0.25 * Math.sin(t * Math.PI)));
   for (let i = 0; i < (c.fine ? 6 : 3); i++) {
     const t = 0.2 + i * (c.fine ? 0.13 : 0.28);
-    c.ball(coat(0xf2cf94, 0.85), [-0.31 - t * 0.09, 0.58 + t * 0.73, 0.755 + t * 0.19], [0.036, 0.018, 0.02], [0.25, 0, 0.7]);
+    c.ball(of('shell', 0xf2cf94, 0.85), [-0.31 - t * 0.09, 0.58 + t * 0.73, 0.755 + t * 0.19], [0.036, 0.018, 0.02], [0.25, 0, 0.7]);
   }
   c.box(PORCELAIN, [-0.12, 0.71, 0.9], [0.17, 0.28, 0.17], [0, 0.3, 0], 0.012);
-  c.box(coat(0x3f8cff, 0.4), [-0.12, 0.74, 0.9], [0.176, 0.1, 0.176], [0, 0.3, 0], 0.008);
+  c.box(of('gloss', 0x3f8cff, 0.4), [-0.12, 0.74, 0.9], [0.176, 0.1, 0.176], [0, 0.3, 0], 0.008);
   for (const s of SIDES) c.box(PORCELAIN, [-0.12 + s * 0.0115, 0.88, 0.9 + s * 0.037], [0.168, 0.105, 0.012], [-s * 0.72, 0.3, 0]);
   c.box(PORCELAIN, [-0.12, 0.935, 0.9], [0.168, 0.05, 0.014], [0, 0.3, 0]);
   for (const [x, z] of [[0.05, 0.72], [0.16, 0.66], [0.08, 0.94]] as const) {
-    c.ball(coat(0xff9a2e, 0.55), [x, 0.64, z], [0.075, 0.073, 0.075]);
-    c.ball(coat(0x3a6b22, 0.7), [x + 0.01, 0.713, z], [0.012, 0.006, 0.012]);
+    c.ball(of('scales', 0xff9a2e, 0.55), [x, 0.64, z], [0.075, 0.073, 0.075]);
+    c.ball(of('shell', 0x3a6b22, 0.7), [x + 0.01, 0.713, z], [0.012, 0.006, 0.012]);
   }
 }
 
@@ -492,7 +494,7 @@ function car(c: Clay): void {
   c.sweep(DARK, [[-0.6, 0.895, -1.25], [-0.62, 0.86, -1.7], [-0.5, 0.79, -1.98], [0.5, 0.79, -1.98], [0.62, 0.86, -1.7], [0.6, 0.895, -1.25]], 0.007, { sides: 5 });
   c.turn(CHROME, [[0, 0], [0.06, 0, 0.01], [0.055, 0.02, 0.008], [0, 0.026]], [-0.72, 0.835, -1.6]);
   // The cabin: a carpet, two bucket seats with headrests, a gear stick, and a bar behind.
-  c.box(coat(0x3a2f2c, 0.95), [0, 0.6, -0.26], [1.5, 0.05, 1.9], [0, 0, 0], 0.02);
+  c.box(of('felt', 0x3a2f2c, 0.95), [0, 0.6, -0.26], [1.5, 0.05, 1.9], [0, 0, 0], 0.02);
   c.box(VINYL, [0, 0.72, -0.05], [0.24, 0.2, 1.2], [0, 0, 0], 0.06);
   c.sweep(CHROME, [[0, 0.8, 0.22], [0, 0.92, 0.2]], 0.012, { sides: 6 });
   c.ball(RED, [0, 0.95, 0.195], [0.036, 0.036, 0.036]);
@@ -559,19 +561,19 @@ export const wheelOf = (kind: VehicleKind, r: number, wide: number) => (c: Clay)
   const around = c.fine ? 44 : 18;
   const steps = Math.min(w * 0.7, r * 0.16);
   // On a lathe round y, then turned to lie along x.
-  c.turn(RUBBER, [[r * rim, -w * 0.82], [r * (rim + 0.06), -w * 0.98, 0.01], [r * 0.93, -w, steps * 0.6], [r, -w * 0.55, steps], [r, w * 0.55, steps], [r * 0.93, w, steps * 0.6], [r * (rim + 0.06), w * 0.98, 0.01], [r * rim, w * 0.82]], [0, 0, 0], turn, around);
+  c.turn(TIRE, [[r * rim, -w * 0.82], [r * (rim + 0.06), -w * 0.98, 0.01], [r * 0.93, -w, steps * 0.6], [r, -w * 0.55, steps], [r, w * 0.55, steps], [r * 0.93, w, steps * 0.6], [r * (rim + 0.06), w * 0.98, 0.01], [r * rim, w * 0.82]], [0, 0, 0], turn, around);
   if (c.fine && look === 'chunky') {
     // Blocks of tread, two rows of them half a step apart.
     const blocks = 22;
     for (const s of SIDES) for (let i = 0; i < blocks; i++) {
       const a = ((i + (s > 0 ? 0.5 : 0)) / blocks) * Math.PI * 2;
-      c.block(coat(0x24272d, 0.9), [s * w * 0.42, Math.cos(a) * r * 0.99, Math.sin(a) * r * 0.99], [w * 0.75, r * 0.05, r * 0.17], [a, 0, 0]);
+      c.block(of('tire', 0x24272d, 0.9), [s * w * 0.42, Math.cos(a) * r * 0.99, Math.sin(a) * r * 0.99], [w * 0.75, r * 0.05, r * 0.17], [a, 0, 0]);
     }
   } else if (c.fine) {
-    for (const x of look === 'slick' ? [-0.3, 0, 0.3] : [0]) c.ring(coat(0x0e0f11, 0.9), [x * wide, 0, 0], r * 0.996, r * 0.012, turn);
+    for (const x of look === 'slick' ? [-0.3, 0, 0.3] : [0]) c.ring(of('tire', 0x0e0f11, 0.9), [x * wide, 0, 0], r * 0.996, r * 0.012, turn);
   }
-  if (look === 'slick') for (const s of SIDES) c.ring(YELLOW, [s * w * 0.99, 0, 0], r * 0.8, r * 0.022, turn, [1, 0.5, 1]);
-  if (look === 'chunky' && kind === 'car') for (const s of SIDES) c.ring(WHITE, [s * w * 0.985, 0, 0], r * 0.78, r * 0.04, turn, [1, 0.4, 1]);
+  if (look === 'slick') for (const s of SIDES) c.ring(TIRE_YELLOW, [s * w * 0.99, 0, 0], r * 0.8, r * 0.022, turn, [1, 0.5, 1]);
+  if (look === 'chunky' && kind === 'car') for (const s of SIDES) c.ring(TIRE_WHITE, [s * w * 0.985, 0, 0], r * 0.78, r * 0.04, turn, [1, 0.4, 1]);
   const metal = kind === 'tub' ? BRASS : CHROME;
   if (look === 'wires' || kind === 'tub') {
     c.turn(metal, [[r * (rim - 0.1), -w * 0.8], [r * rim, -w * 0.85, 0.005], [r * rim, w * 0.85, 0.005], [r * (rim - 0.1), w * 0.8], [r * (rim - 0.1), -w * 0.8]], [0, 0, 0], turn, around);
@@ -605,4 +607,6 @@ export const wheelOf = (kind: VehicleKind, r: number, wide: number) => (c: Clay)
     c.turn(kind === 'cart' ? PAINT_CAP : metal, [[r * rim * 0.24, -w * 0.3], [r * rim * 0.24, 0.0, 0.01], [r * rim * 0.12, 0.012, 0.01], [0, 0.014]], [face, 0, 0], out);
   }
 };
-const PAINT_CAP = coat(0xf4f6f8, 0.3);
+const TIRE_YELLOW = of('tire', 0xffd42e, 0.45);
+const TIRE_WHITE = of('tire', 0xffffff, 0.4);
+const PAINT_CAP = of('gloss', 0xf4f6f8, 0.3);

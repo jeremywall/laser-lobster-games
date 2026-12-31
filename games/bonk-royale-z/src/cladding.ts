@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { halved, libraryBytes, makeLibrary, MATERIAL_NAMES, materialIndex, PICTURE_SIZE, recipeOf } from './materials.ts';
+import { halved, layerOf, LAYERS, libraryBytes, makeLibrary, MATERIAL_NAMES, materialIndex, PICTURE_SIZE, recipeOf } from './materials.ts';
 import type { Cladding, Material } from './materials.ts';
 import { SKYLINE_LIGHT, SKYLINE_START, skylineUniforms } from './skyline.ts';
 
@@ -12,6 +12,10 @@ import { SKYLINE_LIGHT, SKYLINE_START, skylineUniforms } from './skyline.ts';
  * from the front, the side and above, and blended where a surface faces between two of them. That
  * goes by where each corner is on the model at rest, before its bones move it, so nothing stretches
  * or slides about as they do.
+ *
+ * A lock of fur or a feather is too small and lies every which way, so each of its corners says which
+ * spot of the picture goes there instead (`spotCode`): its strands and barbs always run from root to tip.
+ * A tentacle, which is a new shape every frame, does the same with an attribute (`laid`).
  */
 
 /** Which way a bit's grain runs: along x, y or z. */
@@ -19,8 +23,19 @@ export type Grain = 0 | 1 | 2;
 
 /** What a corner keeps in the fourth number of its `finish`: its material and which way its grain runs. */
 export const stuffCode = (name: Material, grain: Grain = 2): number => materialIndex(name) + grain * 64;
-/** And back again. */
-export const readStuff = (code: number): { name: Material | undefined; grain: number } => ({ name: MATERIAL_NAMES[code % 64], grain: Math.floor(code / 64) });
+/** A spot of a material's picture, each way from 0 to 1, as one whole number: `along` its grain, and `across` it. */
+export const spotCode = (along: number, across: number): number => {
+  const whole = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * 255);
+  return whole(across) + whole(along) * 256;
+};
+/** What a corner keeps if it says which spot of the picture goes there. It still fits in a number exactly. */
+export const spotStuff = (name: Material, spot: number): number => materialIndex(name) + 3 * 64 + spot * 256;
+/** And back again. A `grain` of 3 means it has a spot of its own. */
+export const readStuff = (code: number): { name: Material | undefined; grain: number; spot?: { along: number; across: number } } => {
+  const grain = Math.floor(code / 64) % 4;
+  const spot = Math.floor(code / 256);
+  return { name: MATERIAL_NAMES[code % 64], grain, ...(grain === 3 ? { spot: { along: Math.floor(spot / 256) / 255, across: (spot % 256) / 255 } } : {}) };
+};
 
 const COUNT = MATERIAL_NAMES.length;
 const recipes = MATERIAL_NAMES.map(recipeOf);
@@ -32,8 +47,8 @@ const uniforms = {
   stuffLook: { value: recipes.map((r) => new THREE.Vector4(1 / (r?.wide ?? 0.2), r?.metal ?? 0, r?.painted ? 1 : 0, r?.sheen ?? 0)) },
   /** How much its edges wear, how pale and how rough that leaves them, and its mud. */
   stuffWear: { value: recipes.map((r) => new THREE.Vector4(r?.worn ?? 0, r?.wornPale ?? 1, r?.wornRough ?? 1, r?.mud ?? 0)) },
-  /** Its clear coat, and how much it reflects seen straight on. */
-  stuffShine: { value: recipes.map((r) => new THREE.Vector2(r?.clear ?? 0, r?.mirror ?? 0.04)) },
+  /** Its clear coat, how much it reflects seen straight on, whose pictures it uses, and how much of its relief shows. */
+  stuffShine: { value: recipes.map((r, i) => new THREE.Vector4(r?.clear ?? 0, r?.mirror ?? 0.04, layerOf(MATERIAL_NAMES[i]!), r?.bump ?? 1)) },
 };
 
 const stacks = new Map<Cladding, { tint: THREE.DataArrayTexture; relief: THREE.DataArrayTexture }>();
@@ -45,7 +60,7 @@ function stackOf(cladding: Exclude<Cladding, 'none'>) {
     const full = cladding === 'light' ? stacks.get('full') : undefined;
     const pictures = full ? { tint: halved(bytesOf(full.tint), size * 2), relief: halved(bytesOf(full.relief), size * 2) } : makeLibrary(size);
     const texture = (data: Uint8Array) => {
-      const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, size, size, COUNT);
+      const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, size, size, LAYERS.length);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.magFilter = THREE.LinearFilter;
       t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -105,14 +120,18 @@ const VERTEX_START = /* glsl */ `
   varying vec3 vRest;
   varying vec3 vRestNormal;
   varying mat3 vRestToView;
+  #ifdef LAID
+    attribute vec2 laid;
+  #endif
 #endif`;
 
 const VERTEX = (map: boolean) => /* glsl */ `
 #ifdef CLADDING
   // Where this corner is at rest, turned so its grain runs along z.
-  float stuffCode = floor( finish.w + 0.5 );
-  float stuffWay = floor( stuffCode / 64.0 );
-  vStuff = stuffCode - stuffWay * 64.0;
+  float stuffWay = floor( finish.w / 64.0 );
+  vStuff = finish.w - stuffWay * 64.0;
+  float stuffSpot = floor( stuffWay / 4.0 );
+  stuffWay -= stuffSpot * 4.0;
   mat3 restToView = mat3( 1.0 );
   #ifdef USE_SKINNING
     restToView = mat3( skinMatrix );
@@ -129,13 +148,25 @@ const VERTEX = (map: boolean) => /* glsl */ `
       restAt = position * vec3( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ), length( instanceMatrix[ 2 ].xyz ) );
       restAt += fract( floor( instanceMatrix[ 3 ].xyz * 4.0 ) * vec3( 0.137, 0.311, 0.173 ) ) * 3.0;
     #endif` : ''}
-  if ( stuffWay < 0.5 ) {
+  #ifdef STRETCHED
+    // Water is stretched out over the sea, and its ripples mustn't be.
+    restAt *= vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );
+  #endif
+  #ifdef LAID
+    vStuff += 64.0; vRest = vec3( laid.y, 0.0, laid.x ); vRestNormal = vec3( 0.0, 1.0, 0.0 ); vRestToView = restToView;
+  #else
+  if ( stuffWay > 2.5 ) {
+    // It says itself which spot of the picture goes here. 64 more tells the next part so.
+    float spotAlong = floor( stuffSpot / 256.0 );
+    vStuff += 64.0; vRest = vec3( stuffSpot - spotAlong * 256.0, 0.0, spotAlong ) / 255.0; vRestNormal = vec3( 0.0, 1.0, 0.0 ); vRestToView = restToView;
+  } else if ( stuffWay < 0.5 ) {
     vRest = restAt.yzx; vRestNormal = normal.yzx; vRestToView = mat3( restToView[ 1 ], restToView[ 2 ], restToView[ 0 ] );
   } else if ( stuffWay < 1.5 ) {
     vRest = restAt.zxy; vRestNormal = normal.zxy; vRestToView = mat3( restToView[ 2 ], restToView[ 0 ], restToView[ 1 ] );
   } else {
     vRest = restAt; vRestNormal = normal; vRestToView = restToView;
   }
+  #endif
 #endif`;
 
 const FRAGMENT_START = /* glsl */ `
@@ -148,8 +179,8 @@ const FRAGMENT_START = /* glsl */ `
   uniform sampler2DArray stuffRelief;
   uniform vec4 stuffLook[ ${COUNT} ];
   uniform vec4 stuffWear[ ${COUNT} ];
+  uniform vec4 stuffShine[ ${COUNT} ];
   #if CLADDING > 1
-    uniform vec2 stuffShine[ ${COUNT} ];
     ${SKYLINE_START}
   #endif
 
@@ -177,15 +208,19 @@ float stuffMetal = vFinish.y;
   float sheen = 0.0;
   vec3 stuffLean = vec3( 0.0 );
   int stuff = int( vStuff + 0.5 );
+  // Whether each corner says which spot of the picture goes there.
+  bool ownSpot = stuff >= 64;
+  if ( ownSpot ) stuff -= 64;
   if ( stuff > 0 ) {
     vec4 look = stuffLook[ stuff ];
     vec3 restNormal = normalize( vRestNormal );
     vec3 side = pow( abs( restNormal ), vec3( 5.0 ) );
     side = max( side / ( side.x + side.y + side.z ) - 0.06, 0.0 );
     side /= side.x + side.y + side.z;
-    vec3 restX = dFdx( vRest ), restY = dFdy( vRest );
-    vec3 at = vRest * look.x, dx = restX * look.x, dy = restY * look.x;
-    float layer = vStuff;
+    vec3 rest = ownSpot ? vRest / look.x : vRest;
+    vec3 restX = dFdx( rest ), restY = dFdy( rest );
+    vec3 at = rest * look.x, dx = restX * look.x, dy = restY * look.x;
+    float layer = stuffShine[ stuff ].z;
     vec4 tint = vec4( 0.0 );
     vec4 kept = vec4( 0.0 );
     if ( side.x > 0.0 ) {
@@ -217,13 +252,13 @@ float stuffMetal = vFinish.y;
       float pixel = max( length( restX ), length( restY ) );
       // Close up, such as on the gun in your own hands, the same relief again, four times finer.
       float near = 1.0 - smoothstep( 0.0005, 0.0014, pixel );
-      if ( near > 0.0 ) stuffLean += near * 0.45 * leanAt( layer, at * 4.3, dx * 4.3, dy * 4.3, side );
-      if ( wear.x > 0.0 ) {
+      if ( near > 0.0 && ! ownSpot ) stuffLean += near * 0.45 * leanAt( layer, at * 4.3, dx * 4.3, dy * 4.3, side );
+      if ( wear.x > 0.0 && ! ownSpot ) {
         // An edge is where the surface turns away from itself fast. It's too small to see from far off.
         vec3 turnX = dFdx( vRestNormal ), turnY = dFdy( vRestNormal );
         float bend = ( dot( turnX, restX ) + dot( turnY, restY ) ) / max( dot( restX, restX ) + dot( restY, restY ), 1e-10 );
         float edge = smoothstep( 55.0, 130.0, bend ) * ( 1.0 - smoothstep( 0.004, 0.012, pixel ) );
-        vec2 s = side.x > 0.5 ? vRest.zy : side.y > 0.5 ? vRest.zx : vRest.xy;
+        vec2 s = side.x > 0.5 ? rest.zy : side.y > 0.5 ? rest.zx : rest.xy;
         vec2 sx = side.x > 0.5 ? restX.zy : side.y > 0.5 ? restX.zx : restX.xy;
         vec2 sy = side.x > 0.5 ? restY.zy : side.y > 0.5 ? restY.zx : restY.xy;
         vec3 marks = textureGrad( stuffTint, vec3( s * 5.0, 0.0 ), sx * 5.0, sy * 5.0 ).rgb;
@@ -232,13 +267,14 @@ float stuffMetal = vFinish.y;
         stuffRough *= mix( 1.0, wear.z, worn );
         bare = max( bare, worn );
         if ( wear.w > 0.0 ) {
-          float mud = wear.w * ( 1.0 - smoothstep( -0.03, 0.02, vRest.y - marks.b * 0.09 ) );
+          float mud = wear.w * ( 1.0 - smoothstep( -0.03, 0.02, rest.y - marks.b * 0.09 ) );
           diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.19, 0.115, 0.06 ), mud );
           stuffRough = mix( stuffRough, 1.0, mud );
         }
       }
     #endif
 
+    stuffLean *= stuffShine[ stuff ].w;
     diffuseColor.rgb *= paler;
     // Metal that shows through paint is steel, whatever the paint's color.
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.52, 0.54, 0.57 ), bare * look.z );
@@ -255,7 +291,17 @@ const FRAGMENT_NORMAL = /* glsl */ `
     // Only what leans along the surface, and turned the way the bones have turned it.
     vec3 flatNormal = normalize( vRestNormal );
     stuffLean -= flatNormal * dot( stuffLean, flatNormal );
-    normal = normalize( normal + vRestToView * stuffLean );
+    mat3 leanToView = vRestToView;
+    if ( ownSpot ) {
+      // Which way along and across the picture are, worked out from how it lies on the screen.
+      vec3 spotX = dFdx( - vViewPosition ), spotY = dFdy( - vViewPosition );
+      vec2 laidX = dFdx( vRest.zx ), laidY = dFdy( vRest.zx );
+      vec3 downX = cross( normal, spotX ), downY = cross( spotY, normal );
+      vec3 along = downY * laidX.x + downX * laidY.x, across = downY * laidX.y + downX * laidY.y;
+      float most = max( dot( along, along ), dot( across, across ) );
+      leanToView = most > 0.0 ? mat3( across, vec3( 0.0 ), along ) * inversesqrt( most ) : mat3( 0.0 );
+    }
+    normal = normalize( normal + leanToView * stuffLean );
   }
 #endif`;
 
@@ -323,7 +369,8 @@ if ( vGrain.w > 0.0 ) {
  * Makes a material take its color, roughness, metal and glow from the corners of each shape (the
  * `color` and `finish` attributes), and lay on the pictures of whatever `finish` says it's made of.
  * With the cladding at `none`, it's just the first part, in the same few lines of shader as ever.
- * `map` is for the maps' high-poly things.
+ * `map` is for the maps' high-poly things. `LAID` in its defines says each corner has a `laid` attribute, the
+ * spot of the picture that goes there, and `STRETCHED` that it's water, which is stretched out over the sea.
  */
 export function cladMaterial(material: THREE.MeshStandardMaterial, map = false): THREE.MeshStandardMaterial {
   material.defines ??= {};

@@ -1,6 +1,6 @@
 import { cover, skinOf, skinOfBall, tufts } from './pelt.ts';
 import type { Tuft } from './pelt.ts';
-import { coat } from './sculpt.ts';
+import { of } from './sculpt.ts';
 import type { Clay, Coat, Slice } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
@@ -10,9 +10,9 @@ import type { Vec } from './shapes.ts';
  * since that's what shots and bumps go by.
  */
 
-const WHITE = coat(0xffffff, 0.12);
-const PUPIL = coat(0x0a0a0c, 0.12);
-const GLINT = coat(0xffffff, 0.1, 0, 0.8);
+const WHITE = of('plastic', 0xffffff, 0.12);
+const PUPIL = of('plastic', 0x0a0a0c, 0.12);
+const GLINT = of('plastic', 0xffffff, 0.1, 0, 0.8);
 
 /** Big round googly eyes with a rim, a pupil and a glint, on a head facing +z, as in `googly` in models.ts. */
 export function eyes(c: Clay, rim: Coat, y: number, z: number, apart: number, size: number, look = 0.95): void {
@@ -33,13 +33,13 @@ const nail = (c: Clay, paint: Coat, at: Vec, size: Vec, turn: Vec = [0, 0, 0]) =
 
 const FUR = 0x6b4423;
 const DARK_FUR = 0x4a2d16;
-const HIDE = coat(0x4f3018, 0.95);
-const FACE = coat(0xa77b55, 0.8);
-const CREASE = coat(0x7d5638, 0.9);
-const SOLE = coat(0x3a2414, 0.85);
-const CLAW = coat(0x2a1a10, 0.45);
-const COAT = coat(FUR, 0.95);
-const DARK_COAT = coat(DARK_FUR, 0.95);
+const HIDE = of('fur', 0x4f3018, 0.95);
+const FACE = of('hide', 0xa77b55, 0.8);
+const CREASE = of('hide', 0x7d5638, 0.9);
+const SOLE = of('hide', 0x3a2414, 0.85);
+const CLAW = of('plastic', 0x2a1a10, 0.45);
+const COAT = of('fur', FUR, 0.95);
+const DARK_COAT = of('fur', DARK_FUR, 0.95);
 /** Brown with darker and redder locks mixed in. */
 const browns = (_: Vec, __: number, ___: number, r: number) => (r < 0.18 ? DARK_FUR : r > 0.86 ? 0x87582f : r > 0.7 ? 0x754b28 : FUR);
 
@@ -113,11 +113,11 @@ export const squatchHead = (c: Clay): void => {
 
 /** Its mouth, open a crack: 0.13 across, stretched open as it roars. Its middle is at 0. */
 export const squatchMouth = (c: Clay): void => {
-  c.ball(coat(0x1c0a08, 0.6), [0, 0, 0], [0.135, 0.036, 0.05]);
+  c.ball(of('slick', 0x1c0a08, 0.6), [0, 0, 0], [0.135, 0.036, 0.05]);
   c.sweep(CREASE, [[-0.135, 0.002, 0.012], [-0.07, 0.03, 0.042], [0, 0.035, 0.052], [0.07, 0.03, 0.042], [0.135, 0.002, 0.012]], 0.011);
   c.sweep(CREASE, [[-0.135, 0.002, 0.012], [-0.07, -0.029, 0.042], [0, -0.034, 0.05], [0.07, -0.029, 0.042], [0.135, 0.002, 0.012]], 0.012);
-  for (const s of [-1, 1]) for (const x of c.fine ? [0.025, 0.065] : [0.05]) c.ball(coat(0xf3ecd6, 0.35), [s * x, 0.016, 0.047 - x * 0.1], [0.018, 0.014, 0.008]);
-  c.ball(coat(0xc75a5a, 0.5), [0, -0.018, 0.034], [0.06, 0.012, 0.02]);
+  for (const s of [-1, 1]) for (const x of c.fine ? [0.025, 0.065] : [0.05]) c.ball(of('plastic', 0xf3ecd6, 0.35), [s * x, 0.016, 0.047 - x * 0.1], [0.018, 0.014, 0.008]);
+  c.ball(of('slick', 0xc75a5a, 0.5), [0, -0.018, 0.034], [0.06, 0.012, 0.02]);
 };
 
 const LEG: Slice[] = [[-1.44, 0.19, 0.24, 0.05], [-1.3, 0.2, 0.22, 0.02], [-1.0, 0.26, 0.27], [-0.6, 0.3, 0.32], [-0.25, 0.29, 0.31], [0.02, 0.2, 0.24], [0.1, 0, 0]];
@@ -163,11 +163,12 @@ export const squatchArm = (side: number) => (c: Clay): void => {
 
 // --- The ostrich ---
 
-const PINK = coat(0xe8a39a, 0.7);
-const ROSE = coat(0xd4827b, 0.75);
-const BEAK = coat(0xf0a030, 0.45);
-const JET = coat(0x262326, 0.85);
-const FLUFF = coat(0xf5f1e8, 0.9);
+const PINK = of('hide', 0xe8a39a, 0.7);
+const ROSE = of('hide', 0xd4827b, 0.75);
+const BEAK = of('plastic', 0xf0a030, 0.45);
+const JET = of('feather', 0x262326, 0.85);
+const FLUFF = of('feather', 0xf5f1e8, 0.9);
+const HAIRS = of('fur', 0x262326, 0.85);
 /** Black feathers with a sheen of blue in them. */
 const blacks = (_: Vec, __: number, ___: number, r: number) => (r < 0.3 ? 0x343039 : r > 0.85 ? 0x3c3a4a : 0x2a272b);
 
@@ -226,8 +227,8 @@ export const ostrichHead = (c: Clay): void => {
   c.ball(PINK, [0, -0.035, 0.11], [0.085, 0.07, 0.09]);
   // A flat beak in two halves, with nostrils and a smile.
   c.body(BEAK, [[0.1, 0.075, 0.034, -0.005], [0.2, 0.066, 0.03, 0.005], [0.27, 0.05, 0.024, 0.012], [0.31, 0.012, 0.01, 0.02]], { at: [0, -0.03, 0], turn: [Math.PI / 2, 0, 0] });
-  c.body(coat(0xd98a22, 0.5), [[0.1, 0.066, 0.02, 0.035], [0.2, 0.055, 0.018, 0.036], [0.27, 0.035, 0.013, 0.034], [0.29, 0.008, 0.006, 0.033]], { at: [0, -0.03, 0], turn: [Math.PI / 2, 0, 0] });
-  for (const s of [-1, 1]) c.ball(coat(0x8a5512, 0.7), [s * 0.028, -0.008, 0.2], [0.009, 0.006, 0.016]);
+  c.body(of('plastic', 0xd98a22, 0.5), [[0.1, 0.066, 0.02, 0.035], [0.2, 0.055, 0.018, 0.036], [0.27, 0.035, 0.013, 0.034], [0.29, 0.008, 0.006, 0.033]], { at: [0, -0.03, 0], turn: [Math.PI / 2, 0, 0] });
+  for (const s of [-1, 1]) c.ball(of('plastic', 0x8a5512, 0.7), [s * 0.028, -0.008, 0.2], [0.009, 0.006, 0.016]);
   eyes(c, ROSE, 0.05, 0.08, 0.09, 0.07);
   // Long lashes, and wisps of hair on top.
   const wisps: Tuft[] = [];
@@ -238,14 +239,14 @@ export const ostrichHead = (c: Clay): void => {
     const r = 0.07 * Math.sqrt(i / hairs);
     wisps.push({ at: [Math.sin(a) * r, 0.115 - r * 0.2, -0.04 + Math.cos(a) * r], out: [Math.sin(a), 0.3, Math.cos(a)], way: [Math.sin(a) * 0.5, 1, Math.cos(a) * 0.5 - 0.4], long: 0.11, wide: 0.012, lift: 0.1 });
   }
-  c.add(tufts('fur', c.fine, wisps), JET);
+  c.add(tufts('fur', c.fine, wisps), HAIRS);
 };
 
 // --- The kangaroo ---
 
-const ROO = coat(0xb7804a, 0.95);
-const ROO_PALE = coat(0xe8c9a0, 0.95);
-const ROO_DARK = coat(0x5a3a20, 0.7);
+const ROO = of('fur', 0xb7804a, 0.95);
+const ROO_PALE = of('fur', 0xe8c9a0, 0.95);
+const ROO_DARK = of('hide', 0x5a3a20, 0.7);
 const sandy = (_: Vec, __: number, ___: number, r: number) => (r < 0.2 ? 0x9f6c3c : r > 0.85 ? 0xc99258 : 0xb7804a);
 
 const ROO_BODY: Slice[] = [[0.52, 0.1, 0.1, -0.12], [0.62, 0.29, 0.26, -0.1], [0.85, 0.36, 0.32, -0.04], [1.08, 0.33, 0.3, 0.02], [1.3, 0.25, 0.23, 0.07], [1.48, 0.17, 0.17, 0.11], [1.62, 0.12, 0.13, 0.12], [1.68, 0, 0, 0.12]];
@@ -315,10 +316,10 @@ export const rooHead = (c: Clay): void => {
   for (const s of [-1, 1]) {
     c.ball(PUPIL, [s * 0.018, 0.027, 0.355], [0.01, 0.008, 0.007]);
     c.sweep(ROO_DARK, [[0, -0.01, 0.345], [s * 0.03, -0.035, 0.325], [s * 0.07, -0.028, 0.26]], 0.006, { sides: 5 });
-    if (c.fine) for (const y of [-0.01, 0.004, 0.018]) c.sweep(coat(0xf4ead8, 0.6), [[s * 0.05, y - 0.005, 0.3], [s * 0.16, y * 2 + 0.01, 0.29]], 0.002, { sides: 4, steps: 2 });
+    if (c.fine) for (const y of [-0.01, 0.004, 0.018]) c.sweep(of('hair', 0xf4ead8, 0.6), [[s * 0.05, y - 0.005, 0.3], [s * 0.16, y * 2 + 0.01, 0.29]], 0.002, { sides: 4, steps: 2 });
     // Tall ears, pink inside.
     c.sweep(ROO, [[s * 0.075, 0.16, -0.05], [s * 0.11, 0.3, -0.055], [s * 0.135, 0.455, -0.05]], (t) => 0.058 * Math.sin(Math.PI * (0.25 + t * 0.7)) + 0.004, { flat: 0.4, up: [0, 0, 1] });
-    c.sweep(coat(0xe8a896, 0.8), [[s * 0.083, 0.19, -0.03], [s * 0.112, 0.3, -0.031], [s * 0.13, 0.415, -0.033]], (t) => 0.036 * Math.sin(Math.PI * (0.2 + t * 0.7)), { flat: 0.25, up: [0, 0, 1] });
+    c.sweep(of('hide', 0xe8a896, 0.8), [[s * 0.083, 0.19, -0.03], [s * 0.112, 0.3, -0.031], [s * 0.13, 0.415, -0.033]], (t) => 0.036 * Math.sin(Math.PI * (0.2 + t * 0.7)), { flat: 0.25, up: [0, 0, 1] });
   }
   eyes(c, ROO_DARK, 0.1, 0.13, 0.08, 0.065);
   cover(c, ROO, { kind: 'fur', skin: skinOfBall([0, 0.05, -0.01], [0.168, 0.163, 0.185]), long: 0.075, wide: 0.018, lift: 0.12, messy: 0.7, skip: (p) => p[2] > 0.06, color: sandy });
@@ -326,9 +327,9 @@ export const rooHead = (c: Clay): void => {
 
 // --- The gorilla ---
 
-const APE = coat(0x2d2b2e, 0.92);
-const SKIN = coat(0x55505a, 0.6);
-const SKIN_DARK = coat(0x3d3942, 0.7);
+const APE = of('fur', 0x2d2b2e, 0.92);
+const SKIN = of('hide', 0x55505a, 0.6);
+const SKIN_DARK = of('hide', 0x3d3942, 0.7);
 const SILVER = 0x8d8a92;
 const darks = (_: Vec, __: number, ___: number, r: number) => (r < 0.25 ? 0x232125 : r > 0.85 ? 0x413e45 : 0x302e32);
 

@@ -1,7 +1,7 @@
 import { cover, laid, lying, LYING, skinOf, skinOfBall, tufts } from './pelt.ts';
 import type { Tuft } from './pelt.ts';
 import { seatOf } from './ride.ts';
-import { coat } from './sculpt.ts';
+import { of } from './sculpt.ts';
 import type { Clay, Coat, Slice } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
@@ -11,11 +11,11 @@ import type { Vec } from './shapes.ts';
  * part that moves, on the same joints and the same size.
  */
 
-const WHITE = coat(0xffffff, 0.12);
-const PUPIL = coat(0x0b0b0d, 0.12);
-const GLINT = coat(0xffffff, 0.1, 0, 0.8);
+const WHITE = of('plastic', 0xffffff, 0.12);
+const PUPIL = of('plastic', 0x0b0b0d, 0.12);
+const GLINT = of('plastic', 0xffffff, 0.1, 0, 0.8);
 /** The color comes from each feather. */
-const plain = (rough: number, metal = 0): Coat => coat(0xffffff, rough, metal);
+const plain = (rough: number, metal = 0): Coat => of('feather', 0xffffff, rough, metal);
 
 /** A bird's foot and shin: scaly, with three toes in front and one behind, and claws. `size` is how thick its shin is. */
 function foot(c: Clay, paint: Coat, claw: Coat, top: number, floor: number, size: number, long: number): void {
@@ -32,8 +32,8 @@ function foot(c: Clay, paint: Coat, claw: Coat, top: number, floor: number, size
 
 // --- The City's giant pigeon: 1 tall, drawn at PIGEON_HEIGHT ---
 
-const PINK = coat(0xe07a8a, 0.6);
-const CLAW = coat(0x4a2f35, 0.4);
+const PINK = of('scales', 0xe07a8a, 0.6);
+const CLAW = of('plastic', 0x4a2f35, 0.4);
 const GRAY = 0x8b95aa;
 const DARK = 0x6c7589;
 const BAR = 0x2d2e36;
@@ -44,7 +44,7 @@ const PIGEON_BODY = lying([
 ]);
 
 export const pigeonBody = (c: Clay): void => {
-  c.body(coat(GRAY, 0.85), PIGEON_BODY, LYING);
+  c.body(of('feather', GRAY, 0.85), PIGEON_BODY, LYING);
   cover(c, plain(0.8), {
     kind: 'feather', skin: laid(skinOf(PIGEON_BODY, 0.4, -0.46)), long: 0.085, wide: 0.024, lift: 0.1, messy: 0.35,
     // Paler underneath, and darker toward its tail.
@@ -70,7 +70,7 @@ export const pigeonBody = (c: Clay): void => {
 
 const PIGEON_NECK: Slice[] = [[-0.22, 0.15, 0.13, 0.0], [-0.1, 0.205, 0.185], [0.0, 0.2, 0.18], [0.1, 0.165, 0.15, 0.01], [0.2, 0.115, 0.115, 0.04], [0.25, 0, 0, 0.05]];
 export const pigeonNeck = (c: Clay): void => {
-  c.body(coat(0x6a6f8a, 0.4, 0.3), PIGEON_NECK);
+  c.body(of('feather', 0x6a6f8a, 0.4, 0.3), PIGEON_NECK);
   // Shiny feathers that go from purple to green, scale over scale.
   cover(c, plain(0.3, 0.35), {
     kind: 'feather', skin: skinOf(PIGEON_NECK, 0.23, -0.2), long: 0.062, wide: 0.02, lift: 0.14, messy: 0.25,
@@ -83,19 +83,19 @@ export const pigeonNeck = (c: Clay): void => {
 
 export const pigeonHead = (c: Clay): void => {
   const skull: Slice[] = lying([[-0.13, 0, 0, -0.01], [-0.09, 0.08, 0.08, -0.005], [-0.02, 0.115, 0.118, 0], [0.05, 0.105, 0.105, 0], [0.11, 0.065, 0.062, -0.012], [0.135, 0, 0, -0.018]]);
-  c.body(coat(DARK, 0.8), skull, LYING);
+  c.body(of('feather', DARK, 0.8), skull, LYING);
   cover(c, plain(0.8), { kind: 'feather', skin: laid(skinOf(skull, 0.1, -0.12)), long: 0.04, wide: 0.0125, lift: 0.1, messy: 0.4, skip: ([x, y, z]) => Math.hypot(Math.abs(x) - 0.085, y - 0.035, z - 0.07) < 0.058, color: (_, __, ___, r) => (r < 0.3 ? 0x5f687c : DARK) });
   // A hooked beak in two halves, a white cere over it with nostrils, and a cross little mouth.
-  const beak = coat(0x3a3a3a, 0.35);
+  const beak = of('plastic', 0x3a3a3a, 0.35);
   c.sweep(beak, [[0, -0.008, 0.11], [0, -0.012, 0.18], [0, -0.024, 0.235], [0, -0.045, 0.258]], (t) => 0.031 * (1 - t * 0.68), { flat: 0.8, up: [0, 1, 0] });
   c.sweep(beak, [[0, -0.032, 0.11], [0, -0.036, 0.17], [0, -0.04, 0.225]], (t) => 0.023 * (1 - t * 0.6), { flat: 0.6, up: [0, 1, 0] });
   for (const s of [-1, 1]) {
-    c.ball(coat(0xf2efe8, 0.6), [s * 0.014, 0.012, 0.137], [0.02, 0.017, 0.03], [0.35, 0, 0]);
+    c.ball(of('scales', 0xf2efe8, 0.6), [s * 0.014, 0.012, 0.137], [0.02, 0.017, 0.03], [0.35, 0, 0]);
     c.ball(PUPIL, [s * 0.021, 0.006, 0.157], [0.006, 0.003, 0.009]);
     // Big googly eyes in orange rims, one on each side, looking forward-ish.
     c.ball(WHITE, [s * 0.085, 0.035, 0.07], [0.055, 0.055, 0.045]);
-    c.ring(coat(0xe8793a, 0.5), [s * 0.083, 0.035, 0.066], 0.053, 0.0075, [Math.PI / 2, 0, s * -0.95]);
-    c.sweep(coat(DARK, 0.7), [[s * 0.045, 0.07, 0.115], [s * 0.09, 0.092, 0.095], [s * 0.125, 0.075, 0.045]], 0.0105);
+    c.ring(of('scales', 0xe8793a, 0.5), [s * 0.083, 0.035, 0.066], 0.053, 0.0075, [Math.PI / 2, 0, s * -0.95]);
+    c.sweep(of('feather', DARK, 0.7), [[s * 0.045, 0.07, 0.115], [s * 0.09, 0.092, 0.095], [s * 0.125, 0.075, 0.045]], 0.0105);
   }
 };
 export const pigeonPupil = (side: number) => (c: Clay): void => {
@@ -108,7 +108,7 @@ export const pigeonLeg = (c: Clay): void => foot(c, PINK, CLAW, 0.02, -0.2, 0.02
 /** A folded wing, hanging from its shoulder: small feathers over bigger ones, two black bars, and long flight feathers crossed at the back. */
 export const pigeonWing = (side: number) => (c: Clay): void => {
   const middle: Vec = [side * 0.02, -0.21, -0.1];
-  c.ball(coat(DARK, 0.85), middle, [0.034, 0.27, 0.28], [-0.2, 0, 0]);
+  c.ball(of('feather', DARK, 0.85), middle, [0.034, 0.27, 0.28], [-0.2, 0, 0]);
   const flight: Tuft[] = [];
   const quills = c.fine ? 13 : 7;
   for (let i = 0; i < quills; i++) {
@@ -144,13 +144,13 @@ const CREAM = 0xf6ead0;
 const PALE_CREAM = 0xfff8ea;
 const CARAMEL = 0xc98a55;
 const TOFFEE = 0x9c6238;
-const RED = coat(0xe2453c, 0.8);
-const DARK_RED = coat(0xb52f2a, 0.85);
-const GOLD = coat(0xe8b44a, 0.3, 0.6);
-const LEATHER = coat(0x7a4a2a, 0.6);
-const DARK_LEATHER = coat(0x553018, 0.7);
-const THREAD = coat(0xf4dfae, 0.85);
-const TOES = coat(0xf08a96, 0.6);
+const RED = of('felt', 0xe2453c, 0.8);
+const DARK_RED = of('felt', 0xb52f2a, 0.85);
+const GOLD = of('metal', 0xe8b44a, 0.3, 0.6);
+const LEATHER = of('leather', 0x7a4a2a, 0.6);
+const DARK_LEATHER = of('leather', 0x553018, 0.7);
+const THREAD = of('webbing', 0xf4dfae, 0.85);
+const TOES = of('hide', 0xf08a96, 0.6);
 const creams = (_: Vec, __: number, ___: number, r: number) => (r < 0.2 ? 0xeedcb8 : r > 0.85 ? PALE_CREAM : CREAM);
 
 const RIDE_BODY = lying([
@@ -159,7 +159,7 @@ const RIDE_BODY = lying([
 
 /** Its body, saddle, tail and feet. `cushions` are the colors of the seats, front to back in pairs. The top of the saddle is at y 0. */
 export const rideBody = (cushions: readonly number[]) => (c: Clay): void => {
-  c.body(coat(CREAM, 0.9), RIDE_BODY, LYING);
+  c.body(of('feather', CREAM, 0.9), RIDE_BODY, LYING);
   // Nothing under the rug, where nobody sees it.
   cover(c, plain(0.85), {
     kind: 'feather', skin: laid(skinOf(RIDE_BODY, 7.0, -7.0)), long: 0.95, wide: 0.27, lift: 0.09, messy: 0.35, color: creams,
@@ -179,12 +179,12 @@ export const rideBody = (cushions: readonly number[]) => (c: Clay): void => {
   for (const s of [-1, 1]) {
     // Feet tucked away underneath in fluffy trousers, toes trailing.
     cover(c, plain(0.9), { kind: 'feather', skin: skinOfBall([s * 1.5, -4.9, -2.2], [0.8, 0.7, 1.3], 'back'), long: 0.55, wide: 0.19, lift: 0.12, messy: 0.5, color: creams });
-    c.ball(coat(CREAM, 0.9), [s * 1.5, -4.9, -2.2], [0.75, 0.65, 1.22]);
+    c.ball(of('feather', CREAM, 0.9), [s * 1.5, -4.9, -2.2], [0.75, 0.65, 1.22]);
     for (const turn of [-0.3, 0, 0.3]) {
       const x = s * 1.5 + turn * 1.4;
       const at = (r: number, y: number): Vec => [x - Math.sin(turn) * -r, y, -3.1 - r];
       c.sweep(TOES, [at(0, -5.2), at(0.7, -5.28), at(1.35, -5.38), at(1.75, -5.5)], (t) => 0.2 - t * 0.06);
-      c.sweep(coat(0x6b3f3f, 0.4), [at(1.7, -5.47), at(1.98, -5.6), at(2.08, -5.78)], (t) => 0.1 * (1 - t * 0.7));
+      c.sweep(of('plastic', 0x6b3f3f, 0.4), [at(1.7, -5.47), at(1.98, -5.6), at(2.08, -5.78)], (t) => 0.1 * (1 - t * 0.7));
       if (c.fine) for (const r of [0.35, 0.65, 0.95, 1.25]) c.ring(TOES, at(r, -5.24 - r * 0.1), 0.185 - r * 0.02, 0.03, [Math.PI / 2, 0, 0]);
     }
   }
@@ -208,7 +208,7 @@ export const rideBody = (cushions: readonly number[]) => (c: Clay): void => {
   if (c.fine) for (let i = -7; i <= 7; i++) for (const lean of [-1, 1]) c.box(THREAD, [0, -0.068, i * 0.42], [4.35, 0.012, 0.02], [0, lean * 0.42, 0]);
   cushions.forEach((color, i) => {
     const [x, z] = seatOf(i);
-    const cloth = coat(color, 0.85);
+    const cloth = of('cloth', color, 0.85);
     // A plump cushion, piped round its edge, with a button in the middle.
     c.turn(cloth, [[0, -0.14], [0.42, -0.14, 0.1], [0.58, 0, 0.13], [0.44, 0.17, 0.13], [0.1, 0.19, 0.05], [0, 0.155]], [x, 0, z - 0.1], [0, 0, 0], c.fine ? 26 : 14);
     c.ring(THREAD, [x, 0.005, z - 0.1], 0.565, 0.02);
@@ -233,8 +233,8 @@ export const rideHead = (c: Clay): void => {
   // Up and forward from the shoulders in one smooth curve.
   const neck: Vec[] = [[0, -1.3, -0.9], [0, -0.1, 0.1], [0, 1.2, 0.9], [0, 2.5, 1.7]];
   const thick = (t: number) => 1.95 - t * 0.55;
-  c.sweep(coat(CREAM, 0.9), neck, thick, { steps: 10, sides: c.fine ? 40 : 18 });
-  c.ball(coat(CREAM, 0.9), [0, 2.9, 1.9], [1.42, 1.42, 1.47]);
+  c.sweep(of('feather', CREAM, 0.9), neck, thick, { steps: 10, sides: c.fine ? 40 : 18 });
+  c.ball(of('feather', CREAM, 0.9), [0, 2.9, 1.9], [1.42, 1.42, 1.47]);
   const scales: Tuft[] = [];
   const [rows, around] = c.fine ? [12, 30] : [7, 16];
   for (let j = 0; j < rows; j++) for (let i = 0; i < around; i++) {
@@ -261,7 +261,7 @@ export const rideHead = (c: Clay): void => {
     // Goggles pushed up on the cap: thick brass rims, blue glass with a shine, and rivets.
     const lens: Vec = [s * 0.6, 4.05, 2.55];
     c.turn(GOLD, [[0.36, -0.2], [0.55, -0.16, 0.05], [0.56, 0.1, 0.07], [0.44, 0.17, 0.05], [0.4, 0.06]], lens, [1.05, 0, 0], c.fine ? 32 : 16);
-    c.turn(coat(0x8fe0ff, 0.05, 0.1, 0.15), [[0, 0.02], [0.42, 0.04], [0.36, 0.1, 0.05], [0, 0.16]], lens, [1.05, 0, 0], c.fine ? 32 : 16);
+    c.turn(of('glass', 0x8fe0ff, 0.05, 0.1, 0.15), [[0, 0.02], [0.42, 0.04], [0.36, 0.1, 0.05], [0, 0.16]], lens, [1.05, 0, 0], c.fine ? 32 : 16);
     c.ball(GLINT, [s * 0.6 - 0.14, 4.3, 2.72], [0.09, 0.03, 0.05], [1.05, 0, 0.5]);
     if (c.fine) for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
@@ -272,21 +272,21 @@ export const rideHead = (c: Clay): void => {
     c.ball(WHITE, [s * 1.02, 2.95, 2.75], [0.62, 0.66, 0.55]);
     c.ball(PUPIL, [s * 1.3, 2.85, 3.08], [0.27, 0.3, 0.22]);
     c.ball(GLINT, [s * 1.36, 3.0, 3.25], [0.08, 0.09, 0.05]);
-    c.ring(coat(0xe8a27c, 0.7), [s * 1.0, 2.95, 2.7], 0.62, 0.075, [Math.PI / 2, 0, s * -0.62]);
-    c.sweep(coat(CARAMEL, 0.8), [[s * 0.45, 3.35, 3.05], [s * 0.95, 3.62, 3.1], [s * 1.5, 3.4, 2.75], [s * 1.62, 3.1, 2.4]], 0.13);
+    c.ring(of('hide', 0xe8a27c, 0.7), [s * 1.0, 2.95, 2.7], 0.62, 0.075, [Math.PI / 2, 0, s * -0.62]);
+    c.sweep(of('feather', CARAMEL, 0.8), [[s * 0.45, 3.35, 3.05], [s * 0.95, 3.62, 3.1], [s * 1.5, 3.4, 2.75], [s * 1.62, 3.1, 2.4]], 0.13);
     const lashes: Tuft[] = Array.from({ length: c.fine ? 6 : 4 }, (_, i, ) => {
       const t = i / ((c.fine ? 6 : 4) - 1);
       return { at: [s * (0.85 + t * 0.75), 3.62 - t * 0.35, 3.18 - t * 0.55], out: [0, 0, 1], way: [s * (0.1 + t), 1, 0.6 - t * 0.3], long: 0.42, wide: 0.05, lift: 0.1 };
     });
-    c.add(tufts('fur', c.fine, lashes), coat(0x3a2214, 0.8));
+    c.add(tufts('fur', c.fine, lashes), of('fur', 0x3a2214, 0.8));
   }
   c.rod(GOLD, [0, 4.12, 2.62], 0.08, 0.3, [0, 0, Math.PI / 2]);
   // The beak: hooked, in two halves, with a soft white cere and nostrils.
-  const beak = coat(0xf2a33c, 0.35);
+  const beak = of('plastic', 0xf2a33c, 0.35);
   c.sweep(beak, [[0, 2.52, 3.1], [0, 2.5, 3.8], [0, 2.32, 4.4], [0, 2.0, 4.66]], (t) => 0.46 * (1 - t * 0.72), { flat: 0.78, up: [0, 1, 0], steps: 8 });
-  c.sweep(coat(0xd98a2a, 0.4), [[0, 2.22, 3.1], [0, 2.16, 3.7], [0, 2.08, 4.25]], (t) => 0.34 * (1 - t * 0.62), { flat: 0.6, up: [0, 1, 0] });
+  c.sweep(of('plastic', 0xd98a2a, 0.4), [[0, 2.22, 3.1], [0, 2.16, 3.7], [0, 2.08, 4.25]], (t) => 0.34 * (1 - t * 0.62), { flat: 0.6, up: [0, 1, 0] });
   for (const s of [-1, 1]) {
-    c.ball(coat(PALE_CREAM, 0.8), [s * 0.2, 2.78, 3.42], [0.32, 0.25, 0.4], [0.3, s * 0.2, 0]);
+    c.ball(of('hide', PALE_CREAM, 0.8), [s * 0.2, 2.78, 3.42], [0.32, 0.25, 0.4], [0.3, s * 0.2, 0]);
     c.ball(PUPIL, [s * 0.3, 2.7, 3.76], [0.06, 0.035, 0.1]);
   }
   // The scarf goes round and round the neck, knotted at the back.
@@ -304,8 +304,8 @@ export const rideScarf = (side: number) => (c: Clay): void => {
     c.sweep(paint, Array.from({ length: n + 1 }, (_, i) => at(from + ((to - from) * i) / n)), thick, { flat: 0.16, up: [0, 1, 0], sides: c.fine ? 12 : 6 });
   };
   strip(RED, 0, 1, 0.31);
-  strip(coat(PALE_CREAM, 0.85), 0.67, 0.79, 0.325);
-  strip(coat(PALE_CREAM, 0.85), 0.88, 0.97, 0.325);
+  strip(of('felt', PALE_CREAM, 0.85), 0.67, 0.79, 0.325);
+  strip(of('felt', PALE_CREAM, 0.85), 0.88, 0.97, 0.325);
   const threads = c.fine ? 11 : 5;
   for (let i = 0; i < threads; i++) {
     const [, y] = at(1);
@@ -333,8 +333,8 @@ function wingRows(c: Clay, middle: Vec, [wide, high, deep]: Vec, color: (z: numb
 
 /** The inner half of a wing, out to its wrist: a rounded front edge, rows of small feathers, and long ones behind. */
 export const rideArm = (side: number) => (c: Clay): void => {
-  c.ball(coat(CARAMEL, 0.85), [side * 2.7, 0, -0.4], [3.25, 0.36, 2.45]);
-  c.sweep(coat(CREAM, 0.85), [[side * -0.4, 0.05, 1.0], [side * 1.4, 0.08, 1.85], [side * 3.4, 0.05, 1.85], [side * 5.5, 0, 1.0]], (t) => 0.42 - t * 0.14, { flat: 0.75, up: [0, 1, 0], steps: 9 });
+  c.ball(of('feather', CARAMEL, 0.85), [side * 2.7, 0, -0.4], [3.25, 0.36, 2.45]);
+  c.sweep(of('feather', CREAM, 0.85), [[side * -0.4, 0.05, 1.0], [side * 1.4, 0.08, 1.85], [side * 3.4, 0.05, 1.85], [side * 5.5, 0, 1.0]], (t) => 0.42 - t * 0.14, { flat: 0.75, up: [0, 1, 0], steps: 9 });
   wingRows(c, [side * 2.7, 0.02, -0.4], [3.25, 0.4, 2.45], (z, top, n) => (!top ? (n % 3 ? PALE_CREAM : CREAM) : z > 0.45 ? CREAM : z > -0.1 ? (n % 3 ? 0xe2bd92 : CREAM) : n % 3 ? CARAMEL : 0xb97a47));
   const list: Tuft[] = [];
   const quills = c.fine ? 11 : 7;
@@ -347,8 +347,8 @@ export const rideArm = (side: number) => (c: Clay): void => {
 
 /** The outer half, past the wrist: the long flight feathers fan out like fingers. */
 export const rideTip = (side: number) => (c: Clay): void => {
-  c.ball(coat(CARAMEL, 0.85), [side * 1.3, 0, -0.4], [2.0, 0.24, 1.7]);
-  c.sweep(coat(CREAM, 0.85), [[side * -0.2, 0, 0.85], [side * 1.2, 0, 1.25], [side * 2.5, 0, 0.75], [side * 3.3, 0, -0.2]], (t) => 0.27 - t * 0.12, { flat: 0.8, up: [0, 1, 0], steps: 8 });
+  c.ball(of('feather', CARAMEL, 0.85), [side * 1.3, 0, -0.4], [2.0, 0.24, 1.7]);
+  c.sweep(of('feather', CREAM, 0.85), [[side * -0.2, 0, 0.85], [side * 1.2, 0, 1.25], [side * 2.5, 0, 0.75], [side * 3.3, 0, -0.2]], (t) => 0.27 - t * 0.12, { flat: 0.8, up: [0, 1, 0], steps: 8 });
   wingRows(c, [side * 1.3, 0.01, -0.4], [2.0, 0.27, 1.7], (z, top, n) => (!top ? PALE_CREAM : z > 0.3 ? CREAM : n % 3 ? CARAMEL : 0xb97a47));
   const list: Tuft[] = [];
   const quills = c.fine ? 10 : 7;
@@ -362,16 +362,16 @@ export const rideTip = (side: number) => (c: Clay): void => {
 // --- The chicken rain ---
 
 const HEN = 0xfafaf2;
-const COMB = coat(0xe02a2a, 0.55);
-const YELLOW = coat(0xf2a81d, 0.55);
+const COMB = of('scales', 0xe02a2a, 0.55);
+const YELLOW = of('scales', 0xf2a81d, 0.55);
 const hens = (_: Vec, __: number, ___: number, r: number) => (r < 0.25 ? 0xeceadc : 0xfdfdf6);
 const HEN_BODY = lying([[-0.235, 0, 0, 0.37], [-0.17, 0.09, 0.08, 0.345], [-0.06, 0.155, 0.14, 0.305], [0.06, 0.16, 0.148, 0.295], [0.14, 0.115, 0.115, 0.33], [0.19, 0, 0, 0.36]]);
 
 /** A chicken without its wings, about 0.6 tall. There can be 32 of them, so it's kept light. */
 export const hen = (c: Clay): void => {
-  c.body(coat(HEN, 0.85), HEN_BODY, LYING);
-  c.sweep(coat(HEN, 0.85), [[0, 0.33, 0.09], [0, 0.4, 0.125], [0, 0.47, 0.13], [0, 0.505, 0.13]], (t) => 0.105 - t * 0.03, { sides: c.fine ? 16 : 8 });
-  c.ball(coat(HEN, 0.85), [0, 0.475, 0.135], [0.083, 0.083, 0.085]);
+  c.body(of('feather', HEN, 0.85), HEN_BODY, LYING);
+  c.sweep(of('feather', HEN, 0.85), [[0, 0.33, 0.09], [0, 0.4, 0.125], [0, 0.47, 0.13], [0, 0.505, 0.13]], (t) => 0.105 - t * 0.03, { sides: c.fine ? 16 : 8 });
+  c.ball(of('feather', HEN, 0.85), [0, 0.475, 0.135], [0.083, 0.083, 0.085]);
   cover(c, plain(0.85), { kind: 'feather', skin: laid(skinOf(HEN_BODY, 0.17, -0.2)), long: c.fine ? 0.07 : 0.085, wide: c.fine ? 0.023 : 0.033, step: c.fine ? 0.04 : 0.046, lift: 0.14, messy: 0.5, color: hens });
   // A ruff round its neck.
   const ruff: Tuft[] = [];
@@ -386,7 +386,7 @@ export const hen = (c: Clay): void => {
     const t = (i / (n - 1)) * 2 - 1;
     ruff.push({ at: [t * 0.045, 0.37, -0.17], out: [t * 0.9, -0.35, -0.8], way: [t * 0.42, 0.95 - Math.abs(t) * 0.25, -0.55], long: 0.19 - Math.abs(t) * 0.035, wide: c.fine ? 0.026 : 0.04, lift: 0.05, curl: 0.2, shade: 0.95 });
   }
-  c.add(tufts('quill', c.fine, ruff), coat(HEN, 0.85));
+  c.add(tufts('quill', c.fine, ruff), of('feather', HEN, 0.85));
   // A comb with points, wattles, and a beak in two halves.
   c.plate(COMB, [[0.055, 0.535], [0.19, 0.53], [0.2, 0.585], [0.165, 0.565], [0.15, 0.61], [0.12, 0.575], [0.095, 0.605], [0.08, 0.565], [0.045, 0.575]], 0.028, [0, 0, 0], [0, 0, 0], 0.012);
   for (const s of [-1, 1]) {
@@ -397,7 +397,7 @@ export const hen = (c: Clay): void => {
     foot2(c, s);
   }
   c.turn(YELLOW, [[0.034, 0], [0.032, 0.02, 0.01], [0.016, 0.06, 0.02], [0, 0.082]], [0, 0.472, 0.206], [Math.PI / 2 + 0.12, 0, 0], c.fine ? 14 : 7);
-  c.turn(coat(0xd98a12, 0.6), [[0.026, 0], [0.012, 0.045, 0.01], [0, 0.055]], [0, 0.455, 0.206], [Math.PI / 2 + 0.3, 0, 0], c.fine ? 10 : 6);
+  c.turn(of('plastic', 0xd98a12, 0.6), [[0.026, 0], [0.012, 0.045, 0.01], [0, 0.055]], [0, 0.455, 0.206], [Math.PI / 2 + 0.3, 0, 0], c.fine ? 10 : 6);
 };
 function foot2(c: Clay, s: number): void {
   const x = s * 0.06;
@@ -410,7 +410,7 @@ function foot2(c: Clay, s: number): void {
 
 /** Its right wing, hinged at its shoulder and lying out to +x: three rows of feathers over each other. */
 export const henWing = (c: Clay): void => {
-  c.ball(coat(0xeeeee2, 0.85), [0.065, -0.03, -0.015], [0.078, 0.012, 0.095], [0, 0, -0.3]);
+  c.ball(of('feather', 0xeeeee2, 0.85), [0.065, -0.03, -0.015], [0.078, 0.012, 0.095], [0, 0, -0.3]);
   const list: Tuft[] = [];
   const rows = c.fine ? 3 : 2;
   for (let j = 0; j < rows; j++) {
@@ -421,17 +421,17 @@ export const henWing = (c: Clay): void => {
       list.push({ at: [x, 0.012 - x * 0.31 + j * 0.006, 0.045 - (rows - 1 - j) * 0.045 - t * t * 0.03], out: [0.3, 1, 0], way: [t * 0.55, -t * 0.15, -1], long: 0.115 - j * 0.02 - t * 0.02, wide: c.fine ? 0.017 : 0.028, lift: 0.03, shade: j % 2 ? 1 : 0.94 });
     }
   }
-  c.add(tufts('quill', c.fine, list), coat(0xf6f6ec, 0.85));
+  c.add(tufts('quill', c.fine, list), of('feather', 0xf6f6ec, 0.85));
 };
 
 /** An egg, narrower at the top, with freckles. Its color is its copy's own. */
 export const henEgg = (c: Clay): void => {
-  c.turn(coat(0xffffff, 0.4), [[0, 0], [0.045, 0.004, 0.02], [0.08, 0.05, 0.035], [0.09, 0.115, 0.05], [0.074, 0.185, 0.045], [0.036, 0.24, 0.025], [0, 0.25]], [0, 0, 0], [0, 0, 0], c.fine ? 28 : 14);
+  c.turn(of('shell', 0xffffff, 0.4), [[0, 0], [0.045, 0.004, 0.02], [0.08, 0.05, 0.035], [0.09, 0.115, 0.05], [0.074, 0.185, 0.045], [0.036, 0.24, 0.025], [0, 0.25]], [0, 0, 0], [0, 0, 0], c.fine ? 28 : 14);
   const specks = c.fine ? 22 : 7;
   for (let i = 0; i < specks; i++) {
     const a = i * 2.4;
     const y = 0.05 + (i / specks) * 0.15;
     const r = 0.0885 * Math.sqrt(Math.max(0, 1 - ((y - 0.112) / 0.145) ** 2)) ;
-    c.ball(coat(0xd8bd94, 0.5), [Math.sin(a) * r, y, Math.cos(a) * r], [0.0075 + (i % 3) * 0.002, 0.008, 0.0075]);
+    c.ball(of('shell', 0xd8bd94, 0.5), [Math.sin(a) * r, y, Math.cos(a) * r], [0.0075 + (i % 3) * 0.002, 0.008, 0.0075]);
   }
 };

@@ -127,10 +127,8 @@ export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: numbe
   const plainArrow = mergeGeometries([
     new THREE.ConeGeometry(0.34, 0.5, 4).rotateX(Math.PI).translate(0, 0.25, 0), new THREE.BoxGeometry(0.2, 0.42, 0.2).translate(0, 0.7, 0),
   ].map((g) => (g.index ? g.toNonIndexed() : g)));
-  const arrows = new THREE.InstancedMesh(
-    plainArrow,
-    new THREE.MeshStandardMaterial({ color: ARROW_COLOR, emissive: ARROW_COLOR, emissiveIntensity: 0.9, roughness: 0.5 }), Math.max(1, arena.vehicles.length),
-  );
+  const arrowLook = new THREE.MeshStandardMaterial({ color: ARROW_COLOR, emissive: ARROW_COLOR, emissiveIntensity: 0.9, roughness: 0.5 });
+  const arrows = new THREE.InstancedMesh(plainArrow, arrowLook, Math.max(1, arena.vehicles.length));
   arrows.frustumCulled = false;
   arrows.count = 0;
   scene.add(arrows);
@@ -143,7 +141,9 @@ export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: numbe
       const here = new Set(vehicles.map((v) => v.id));
       for (const [id, { group }] of models) if (!here.has(id)) group.visible = false;
       let n = 0;
-      arrows.geometry = best() === 'simple' ? plainArrow : clayShape('arrow', 'lighter', arrowShape);
+      const simple = best() === 'simple';
+      arrows.geometry = simple ? plainArrow : clayShape('arrow', 'lighter', arrowShape);
+      arrows.material = simple ? arrowLook : clayMaterial();
       for (const v of vehicles) {
         const far = Math.hypot(v.x - viewer.x, v.z - viewer.z);
         let model = models.get(v.id);

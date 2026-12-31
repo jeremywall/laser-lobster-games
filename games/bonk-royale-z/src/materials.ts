@@ -1,10 +1,11 @@
 /**
- * The materials: what people, weapons, hats, parachutes, pickups and the maps' high-poly things are made
- * of, drawn in code when the game loads. (The maps' flat surfaces, such as roads and walls, are in surfaces.ts.) Each one is a small square of surface that repeats without a seam, as a matching set of
+ * The materials: what people, weapons, hats, parachutes, pickups, creatures, vehicles, the events' pieces
+ * and the maps' high-poly things are made of, drawn in code when the game loads. (The maps' flat surfaces, such as roads and walls, are in surfaces.ts.) Each one is a small square of surface that repeats without a seam, as a matching set of
  * pictures: its color variation, its creases, its relief, its roughness and its bare metal. The
  * relief and the creases both come from one picture of how high the surface is, so they always agree.
  *
- * To add one: give it a name and a recipe in `MATERIALS`, and use the name in a `coat` (sculpt.ts).
+ * To add one: give it a name and a recipe in `DRAWN`, and use the name in an `of` (sculpt.ts).
+ * One that only differs in size, shine or wear can share another's pictures instead (`like`).
  * It's plain math, so the tests can run it without a browser. How it's laid on a model is in cladding.ts.
  */
 
@@ -51,6 +52,10 @@ export interface Recipe {
   clear?: number;
   /** How much it reflects seen straight on, if that's more than most things do (0.04). Only at High. */
   mirror?: number;
+  /** How much of its relief shows, 0 to 1. All of it if it's left out. */
+  bump?: number;
+  /** Whose pictures it uses, if they aren't its own (see `like`). */
+  like?: string;
 }
 
 const TAU = Math.PI * 2;
@@ -72,7 +77,7 @@ function weave(u: number, v: number, n: number): number {
 /** Fine scratches along the grain: 0 for most of it, up to 1 in one. */
 const scratches = (n: Noise, seed: number) => step(0.8, 0.95, n.soft(5, 170, seed)) * step(0.42, 0.7, n.soft(6, 9, seed + 1));
 
-const RECIPES = {
+const DRAWN = {
   /** Smooth and a little soft, with faint pores, pinker in places, and a few freckles. */
   skin: {
     wide: 0.16, deep: 0.0022, sheen: 0.18,
@@ -322,23 +327,100 @@ const RECIPES = {
       s.rough = 1.02 + 0.1 * furrow;
     },
   },
-  /** Smooth sprayed paint under a clear coat, with a fine flake in it: cars. */
-  gloss: {
-    wide: 0.5, deep: 0.0012, clear: 1, worn: 0.1, wornPale: 1.2, wornRough: 1.2,
+  /**
+   * Feathers laid in rows like roof tiles, each with a shaft down its middle and barbs slanting off it
+   * toward its tip, a few of them parted. Each modeled feather is one of these (`spotFor` in pelt.ts).
+   */
+  feather: {
+    wide: 0.16, deep: 0.03, painted: true, sheen: 0.3,
+    draw(s, u, v, n) {
+      const column = Math.floor(v * FEATHERS.across) % FEATHERS.across;
+      const x = ((v * FEATHERS.across) % 1) * 2 - 1;
+      // Every other column is half a feather on.
+      const far = u * FEATHERS.along + (column % 2) / 2;
+      let y = far % 1;
+      let which = Math.floor(far) % FEATHERS.along;
+      // Its tip is round, and past that is the start of the next one, tucked under it.
+      const tip = 1 - 0.16 * x * x;
+      const under = y > tip;
+      if (under) {
+        y -= tip;
+        which = (which + 1) % FEATHERS.along;
+      } else y /= tip;
+      const side = Math.abs(x);
+      const barb = y * 30 - side * 7;
+      const fine = 0.5 + 0.5 * Math.sin(barb * TAU);
+      const id = Math.floor(barb / 3);
+      const parted = step(0.8, 0.95, hash(id + 40, column * 2 + (x > 0 ? 1 : 0), which)) * step(0.35, 0.8, side) * step(0.3, 0, Math.abs((barb / 3) - id - 0.5));
+      const shaft = step(0.075, 0.02, side) * step(1, 0.75, y);
+      const soft = n.soft(8, 8, 2) - 0.5;
+      s.high = 0.2 + 0.36 * y + 0.1 * (1 - side) + 0.09 * fine * step(0, 0.2, side) + 0.2 * shaft - 0.22 * parted;
+      shade(s, 0.86 + 0.16 * y + 0.13 * (fine - 0.5) + 0.2 * shaft - 0.24 * parted + 0.16 * soft + (hash(column, which, 7) - 0.5) * 0.07);
+      s.rough = 1 + 0.12 * (1 - fine) - 0.2 * shaft + 0.2 * soft;
+    },
+  },
+  /** Wet, bumpy skin with darker mottles and folds, shiny where water's running off it: the kraken, and aliens. */
+  slick: {
+    wide: 0.4, deep: 0.02, clear: 0.4,
     draw(s, _u, _v, n) {
-      s.high = 0.5 + 0.4 * (n.soft(26) - 0.5);
-      shade(s, 1 + 0.07 * (n.soft(120, 120, 2) - 0.5) + 0.03 * (n.soft(4, 4, 3) - 0.5));
-      s.rough = 1.05 + 0.25 * (n.soft(5, 5, 4) - 0.5);
+      const wart = (1 - n.cells(17) ** 2) * step(0.42, 0.66, n.soft(6, 6, 2));
+      const pebble = 1 - n.cells(38, 1) ** 2;
+      const fold = step(0.06, 0, Math.abs(n.soft(5, 3, 3) - 0.5)) * step(0.4, 0.62, n.soft(4, 4, 4));
+      const mottle = step(0.52, 0.68, 0.7 * n.soft(8, 8, 5) + 0.3 * n.soft(24, 24, 6));
+      s.high = 0.3 + 0.3 * n.soft(5, 5, 7) + 0.26 * wart + 0.07 * pebble - 0.2 * fold;
+      shade(s, 1 - 0.2 * mottle + 0.14 * wart + 0.06 * (pebble - 0.5) - 0.16 * fold);
+      s.rough = 0.72 + 0.5 * step(0.4, 0.7, n.soft(6, 6, 8)) + 0.1 * (1 - pebble);
     },
   },
 } satisfies Record<string, Recipe>;
 
+/** One square of `feather`'s picture is this many feathers across, and this many from root to tip. */
+export const FEATHERS = { across: 4, along: 2 } as const;
+
+/** A material that's laid on, worn and lit its own way, but uses another's pictures, so it takes no more memory. */
+const like = (name: keyof typeof DRAWN, look: Partial<Omit<Recipe, 'draw' | 'deep' | 'like'>>): Recipe => ({ ...(DRAWN[name] as Recipe), worn: 0, mud: 0, sheen: 0, ...look, like: name });
+
+const SHARED = {
+  /** Smooth sprayed paint under a clear coat: cars, and glazed china such as the bathtub. */
+  gloss: like('glass', { wide: 0.7, clear: 1, mirror: 0.04, painted: true, bump: 0.5 }),
+  /** Bright, polished metal that mirrors what's round it: bumpers, rims, pipes and the disco ball. `painted` keeps it as metal as its coat says. */
+  chrome: like('glass', { wide: 0.5, mirror: 0.04, painted: true, bump: 0.3 }),
+  /** Dull black rubber that's rolled a long way: tires. */
+  tire: like('felt', { wide: 0.12, bump: 0.7 }),
+  /** Padded seats: a softer, shinier leather, with bigger grain. */
+  vinyl: like('leather', { wide: 0.26, bump: 0.6, worn: 0.2, wornPale: 1.2, wornRough: 1 }),
+  /** Coarse strands lying root to tip along each lock: the sasquatch, the kangaroo and the gorilla. */
+  fur: like('hair', { wide: 0.24, sheen: 0.5 }),
+  /** Bare, creased animal skin: faces, palms and tummies. */
+  hide: like('leather', { wide: 0.34, bump: 0.7, sheen: 0.12 }),
+  /** The same but small, for things with small feet: birds' legs, toes and combs. */
+  scales: like('leather', { wide: 0.075 }),
+  /** Eggs, bread and melons: nearly smooth, with faint pores and a freckle here and there. */
+  shell: like('skin', { wide: 0.12 }),
+  /** Big, slow ripples: the tsunami, the flood behind it, and bath water. */
+  water: like('slick', { wide: 3.4, clear: 0.5, bump: 0.8 }),
+  /** Heaps of tiny bubbles: suds, and the foam on a wave. */
+  foam: like('felt', { wide: 0.3, sheen: 0.3 }),
+  /** Heavy sailcloth, crumpled on the scale of a ship. */
+  sail: like('canvas', { wide: 1.8, sheen: 0.2 }),
+  /** Rough cast iron, pitted and rubbed bright at its edges: cannons, anchors and hoops. */
+  iron: like('stone', { wide: 0.7, painted: true, worn: 0.4, bump: 0.7 }),
+  /** Big painted metal panels, chipped here and there: the UFOs. */
+  plating: like('paint', { wide: 2.2, worn: 0.5 }),
+} satisfies Record<string, Recipe>;
+
+const RECIPES = { ...DRAWN, ...SHARED };
+
 /** `plain` has no pictures at all: only the coat's own color, roughness and metal, as at Low. */
 export type Material = 'plain' | keyof typeof RECIPES;
 export const MATERIALS: Record<Exclude<Material, 'plain'>, Recipe> = RECIPES;
-/** Every material, in the order its pictures are kept in. The first, `plain`, has none, so its place holds the picture of how things wear. */
+/** Every material. */
 export const MATERIAL_NAMES: readonly Material[] = ['plain', ...(Object.keys(RECIPES) as (keyof typeof RECIPES)[])];
 export const materialIndex = (name: Material): number => MATERIAL_NAMES.indexOf(name);
+/** Every material with pictures of its own, in the order they're kept in. The first, `plain`, has none, so its place holds the picture of how things wear. */
+export const LAYERS: readonly Material[] = ['plain', ...(Object.keys(DRAWN) as (keyof typeof DRAWN)[])];
+/** Which of those a material uses. */
+export const layerOf = (name: Material): number => LAYERS.indexOf((recipeOf(name)?.like as Material | undefined) ?? name);
 export const recipeOf = (name: Material): Recipe | null => (name === 'plain' ? null : MATERIALS[name]);
 
 // --- Making the pictures ---
@@ -546,11 +628,11 @@ const WEAR: Recipe = {
   },
 };
 
-/** All of the materials' pictures, one after the other in the order of `MATERIAL_NAMES`, ready for the graphics card. */
+/** All of the materials' pictures, one after the other in the order of `LAYERS`, ready for the graphics card. */
 export function makeLibrary(size: number): { tint: Uint8Array; relief: Uint8Array } {
   const each = size * size * 4;
-  const [tint, relief] = [new Uint8Array(each * MATERIAL_NAMES.length), new Uint8Array(each * MATERIAL_NAMES.length)];
-  MATERIAL_NAMES.forEach((name, i) => {
+  const [tint, relief] = [new Uint8Array(each * LAYERS.length), new Uint8Array(each * LAYERS.length)];
+  LAYERS.forEach((name, i) => {
     // Its noise is let go as soon as it's drawn: all of them at once would be hundreds of megabytes.
     const made = draw(recipeOf(name) ?? WEAR, size, new Fields(size));
     tint.set(made.tint, i * each);
@@ -587,5 +669,5 @@ export const PICTURE_SIZE: Record<Exclude<Cladding, 'none'>, number> = { light: 
 /** How much graphics memory the pictures take, in bytes, with the smaller copies the card makes of them for further off. */
 export function libraryBytes(cladding: Cladding): number {
   if (cladding === 'none') return 0;
-  return Math.round(PICTURE_SIZE[cladding] ** 2 * 4 * 2 * MATERIAL_NAMES.length * (4 / 3));
+  return Math.round(PICTURE_SIZE[cladding] ** 2 * 4 * 2 * LAYERS.length * (4 / 3));
 }

@@ -33,7 +33,7 @@ import { createGarage } from './garage.ts';
 import { clayMaterial } from './sculpt.ts';
 import { dropPictures, setCladding } from './cladding.ts';
 import { dropFacings } from './facing.ts';
-import { createTentacle, floodShape, foamShape, MOST_SUCKERS, sucker as suckerShape, waveShape } from './spectacles.ts';
+import { createTentacle, floodLook, floodShape, foamShape, MOST_SUCKERS, sucker as suckerShape, waveLook, waveShape } from './spectacles.ts';
 import type { TentacleModel } from './spectacles.ts';
 import { clayShape } from './versions.ts';
 import { bobAt, RIDE_BOARD, RIDE_SECONDS, rideAt, rideOf } from './ride.ts';
@@ -1665,8 +1665,6 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
   root.add(crest, sheet);
   // In high poly: the same wave with ripples, streaks and lumpy foam, colored on its corners.
   const plain = { wave: [wave.geometry, wave.material], foam: [foam.geometry, foam.material], sheet: [sheet.geometry, sheet.material] } as const;
-  const waterLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.05, transparent: true, opacity: 0.93, side: THREE.DoubleSide });
-  const floodLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, transparent: true, opacity: 0.7, depthWrite: false });
   const shapes = new Map<Detail, readonly [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]>();
   let version: Detail = 'simple';
   const show = (next: Detail) => {
@@ -1678,9 +1676,9 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
     }
     let made = shapes.get(next);
     if (!made) shapes.set(next, made = [waveShape(WAVE_WIDTH, next === 'full'), foamShape(WAVE_WIDTH, next === 'full'), floodShape(WAVE_WIDTH, next === 'full')]);
-    Object.assign(wave, { geometry: made[0], material: waterLook });
+    Object.assign(wave, { geometry: made[0], material: waveLook() });
     Object.assign(foam, { geometry: made[1], material: clayMaterial() });
-    Object.assign(sheet, { geometry: made[2], material: floodLook });
+    Object.assign(sheet, { geometry: made[2], material: floodLook() });
   };
   root.visible = false;
   scene.add(root);
