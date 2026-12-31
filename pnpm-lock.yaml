@@ -221,6 +221,9 @@ importers:
       '@lobster/bonk-royale-x':
         specifier: workspace:*
         version: link:../../games/bonk-royale-x
+      '@lobster/bonk-royale-z':
+        specifier: workspace:*
+        version: link:../../games/bonk-royale-z
       '@lobster/boo-patrol':
         specifier: workspace:*
         version: link:../../games/boo-patrol
@@ -332,6 +335,9 @@ importers:
       '@lobster/bonk-royale-x':
         specifier: workspace:*
         version: link:../../games/bonk-royale-x
+      '@lobster/bonk-royale-z':
+        specifier: workspace:*
+        version: link:../../games/bonk-royale-z
       '@lobster/boo-patrol':
         specifier: workspace:*
         version: link:../../games/boo-patrol
@@ -516,6 +522,19 @@ importers:
       '@lobster/game-sdk':
         specifier: workspace:*
         version: link:../../packages/game-sdk
+
+  games/bonk-royale-z:
+    dependencies:
+      '@lobster/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      three:
+        specifier: 0.188.0
+        version: 0.188.0
+    devDependencies:
+      '@types/three':
+        specifier: 0.188.0
+        version: 0.188.0
 
   games/boo-patrol:
     dependencies:

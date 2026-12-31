@@ -33,6 +33,7 @@ Test tools only (`testOnly`, shown only on the beta site):
 
 - [Bonk City](#bonk-city)
 - [Bonk City Hide & Seek](#bonk-city-hide--seek)
+- [Bonk Royale Z](#bonk-royale-z)
 - [Boo Patrol](#boo-patrol)
 - [Bubble Zap](#bubble-zap)
 - [Diner Rush](#diner-rush)
@@ -274,6 +275,60 @@ keys do. Controller pushes add to the keys and the thumb joystick, capped at ful
 | Jump | Space | ✕ (A) | Jump button |
 | 1st or 3rd person | V | △ (Y) | "1st/3rd person" button, bottom left |
 | Easy controls on or off | — | — | "Easy controls" button, bottom left |
+
+## Bonk Royale Z
+
+A high-poly experiment copied from Bonk Royale, with the same controls it had then
+(`src/controls.ts`, `src/gamepad.ts`, `src/client.ts`). Later changes to Bonk Royale's controls
+aren't made here. T is taken here too, so push-to-talk is only the 🗣️ button in the top bar (see
+"Voice chat").
+
+| Action | Keyboard | Controller | Touch / mouse |
+|---|---|---|---|
+| Move | WASD or arrows | Left stick | Left-half thumb joystick (appears where you touch) |
+| Aim | — (mouse) | Right stick (slower while zoomed) | Mouse: click the game to lock the pointer, then move it (Esc lets go; if the browser won't lock, drag). Touch: drag anywhere outside the joystick |
+| Fire, or swing the mallet | F or Enter (hold) | R2 (RT) (hold) | Mouse: left button (hold). Touch: Fire button (hold) |
+| Zoom (sniper scope; with other weapons in 3rd person, in over your shoulder) | Z (hold) | L2 (LT) (hold) | Mouse: right button (hold). Touch: — |
+| Aim steadier (gun up, half-speed walk) | — | L2 (LT) (hold) | — |
+| Jump, and jump off the giant pigeon at the start | Space | ✕ (A) | Jump button |
+| Sprint | Hold Left Shift, or double-tap W or ↑ and keep holding it | L3 (click left stick); stays on until you stop moving, fire, aim or the bar runs out | Touch: push the joystick right out to the edge of its circle. Mouse: — |
+| Slide (while sprinting; again to cancel) | C | R3 (click right stick) or ○ (B) | Touch: Slide button (shows while you sprint). Mouse: — |
+| Pick a weapon (1 is the mallet) | 1–6 | — | Tap or click a weapon slot |
+| Swap weapon | Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | Mouse: wheel (while locked). Touch: Swap button |
+| Reload (with limited ammo; an empty gun does it by itself) | R | □ (X), when you're not next to a loot box or a vehicle (as a passenger, tap it) | Touch: tap your ammo, by the Fire button. Mouse: — |
+| Use: open the loot box you're next to | G (hold) | □ (X) (hold) | Touch: Open button (hold; shows while you're next to one). Mouse: — |
+| Get in the vehicle you're next to, and out again | G (hold) | □ (X) (hold) | Touch: Drive or Hop in, and Get out buttons (hold; Drive and Hop in show while you're next to one). Mouse: — |
+| Passenger: take the wheel, once the driver's gone | G (hold) | □ (X) (hold) | Touch: Take over button (hold). Mouse: — |
+| Passenger: look around, shoot, reload and swap | As on foot | As on foot | As on foot |
+| Drive: steer, go, and brake or back up | WASD or arrows (W or ↑ goes, S or ↓ brakes and then backs up) | Left stick; or R2 (RT) goes and L2 (LT) brakes and then backs up | Left-half thumb joystick |
+| Drive: look around (it swings back behind you) | — (mouse) | Right stick | Mouse (locked) or drag |
+| Drive, or passenger: honk | Space | ✕ (A) | Honk button (the Jump button, renamed) |
+| Hide: turn into the disguise you carry (stand still) | T | D-pad ↓ | Touch: Hide button (shows while you have a disguise). Mouse: — |
+| Get a teammate who's down back up (with teams) | Stand beside them for 3 s | Stand beside them for 3 s | Stand beside them for 3 s |
+| 1st or 3rd person view | V | △ (Y) | "View" button, bottom left |
+| Swap shoulders (3rd person) | X | — | — |
+| Easy controls on or off | — | — | "Easy controls" button, bottom left |
+| Quality: Auto, Low, Medium, High | — | Share (Create; Back or View on Xbox) | "Quality" button, bottom left |
+| Open or close the dance wheel | B | D-pad ↑ (opens) | 💃 button (shows while you can dance) |
+| Pick a dance (wheel open) | 1–4 (Q and E pick 4 and 2) | D-pad ↑ → ↓ ← pick 1 to 4 (L1 and R1 pick 4 and 2) | Tap or click a dance |
+| Map vote: move along the maps | ← and →, or Q and E | L1 (LB) and R1 (RB), or d-pad ← and → | — |
+| Map vote: vote | Enter or Space for the one picked, or 1–5 for that map | ✕ (A) | Tap or click a map card |
+| Watch someone else (knocked out in a solo game) | Space, E, F or Enter | ✕ (A), R1 (RB), d-pad → or R2 (RT) | Jump button, or fire |
+| Ghost: float around | WASD or arrows | Left stick | Left-half thumb joystick |
+| Ghost: look around | — (mouse) | Right stick | Mouse (locked) or drag |
+| Ghost: float up | Space (hold) | ✕ (A) (hold) | Up button (the Jump button, renamed) (hold) |
+| Ghost: float down | C or Shift (hold) | ○ (B) (hold) | Down button (hold) |
+| Ghost: drop a gift | G or R | □ (X) | 🎁 Gift button |
+| Ghost: slime someone | Fly into them | Fly into them | Fly into them |
+
+**Easy controls** (for younger players on a laptop; the button in the bottom-left corner): up
+and down move, left and right turn, Enter fires, and aiming helps out more. Double-tap up and
+hold it (or hold Shift) to sprint, C slides, holding G opens a loot box or gets
+you in or out of a vehicle (up goes, down brakes and backs up, left and right steer, Space honks), and T hides. As a ghost, a tap of Space floats up a little
+and holding it floats down. The mouse isn't used, so it never locks.
+
+**Controllers:** while one was the last thing used, aiming gets a little help (as on touch), the
+help text shows its buttons, and it rumbles when you're hit, your mallet lands, or you drive into someone or something hard.
 
 ## Boo Patrol
 
@@ -592,7 +647,7 @@ On prod and beta (unless the server has `VOICE=0`). Voice works in the lobby and
 | Turn voice chat on or off for the lobby (host) | — | — | "🎙️ Voice chat: on/off" at the top of the lobby |
 | Turn your mic on or off | M (not while typing in a text box), in the lobby and in every game | — | Lobby: "🎙️ Mic off / Mic on" at the top. Games: 🎙️ in the top bar, above the game |
 | Push-to-talk on or off (saved on the device) | — | — | "Push-to-talk" checkbox under the lobby code, while voice is on |
-| Talk, in push-to-talk mode (hold) | T (hold; not while typing in a text box), in the lobby and in every game but Bonk Royale and Bonk Royale X | — | Lobby: "🗣️ Hold to talk" beside the mic button. Games: 🗣️ in the top bar, beside 🎙️ |
+| Talk, in push-to-talk mode (hold) | T (hold; not while typing in a text box), in the lobby and in every game but Bonk Royale, Bonk Royale X and Bonk Royale Z | — | Lobby: "🗣️ Hold to talk" beside the mic button. Games: 🗣️ in the top bar, beside 🎙️ |
 | Try voice again with a player it couldn't connect to | — | — | Lobby: "Try again" in the message under the lobby code. Games: "⚠️ name" in the top bar |
 | Mute a player just for you | — | — | Lobby: 🔇 by their name. Games: tap their name in the top bar's talking list (games that show talkers by their own names, like Bubble Zap, leave muting to the lobby) |
 | Mute a player for everyone, or allow their mic again (host) | — | — | "Mute for all" / "Allow mic" by their name in the lobby |
@@ -613,8 +668,8 @@ On prod and beta (unless the server has `VOICE=0`). Voice works in the lobby and
   talk button, and only then does it turn red and read "Mic on". Holding the talk control with
   the mic off turns it on first (asking the browser the first time). Letting go of T counts even
   in a text box, and switching windows lets go too.
-- **T in games:** T is push-to-talk in every game but Bonk Royale and Bonk Royale X, where it turns
-  you into your disguise. A game whose `controls` list T gets no talk key (the 🗣️ talk button in the
+- **T in games:** T is push-to-talk in every game but Bonk Royale, Bonk Royale X and Bonk Royale Z, where it
+  turns you into your disguise. A game whose `controls` list T gets no talk key (the 🗣️ talk button in the
   top bar still works); a test in `apps/web/test/gameVoice.test.ts` flags any other so it's noted here.
 - There's no controller button for voice, and no controller push-to-talk, but the lobby's buttons can be pressed with ✕ (A)
   like any other.
