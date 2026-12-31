@@ -33,6 +33,7 @@ import { createGarage } from './garage.ts';
 import { clayMaterial } from './sculpt.ts';
 import { dropPictures, setCladding } from './cladding.ts';
 import { dropFacings } from './facing.ts';
+import { dropHillsides } from './hillside.ts';
 import { createTentacle, floodLook, floodShape, foamShape, MOST_SUCKERS, sucker as suckerShape, waveLook, waveShape } from './spectacles.ts';
 import type { TentacleModel } from './spectacles.ts';
 import { clayShape } from './versions.ts';
@@ -3830,7 +3831,7 @@ export const game: ClientGame<State, Action> = {
 
       // Up high there's further to see.
       world.rise(clamp((camera.position.y - 35) / 30, 0, 1), scene);
-      world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z, watchingSpot?.y ?? shown.y);
+      world.follow(watchingSpot?.x ?? shown.x, watchingSpot?.z ?? shown.z, watchingSpot?.y ?? shown.y, camera);
       world.update(time);
       world.night(dark, sunset, scene);
       effects.setNight(dark);
@@ -5192,6 +5193,7 @@ export const game: ClientGame<State, Action> = {
         disposeAll(handScene);
         dropPictures();
         dropFacings();
+        dropHillsides();
         pipeline?.dispose();
         renderer.dispose();
         renderer.forceContextLoss();
