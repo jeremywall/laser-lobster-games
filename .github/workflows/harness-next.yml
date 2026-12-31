@@ -1,0 +1,64 @@
+# Picks the next issue for the harness to build. See docs/HARNESS.md.
+#
+# The open issues labeled harness:ready are a pool of work, and their labels say what comes first.
+# This looks at the pool, and if nothing is being built it starts harness.yml on the one issue that
+# comes first. If something is being built it does nothing, because that build runs this again when
+# it's done. So builds never wait in a line, and the choice is made from the labels as they are then.
+#
+# It looks when an issue becomes ready, when a build ends, and once a day in case a chain stopped.
+
+name: Harness next
+
+run-name: >-
+  ${{ github.event_name == 'schedule' && 'Daily look for work'
+  || github.event_name != 'issues' && 'Look for the next issue'
+  || (github.event.action == 'labeled' && github.event.label.name == 'harness:ready'
+  || github.event.action == 'unlabeled' && github.event.label.name == 'planning')
+  && format('Look for the next issue (#{0} was labeled or planned)', github.event.issue.number)
+  || format('Nothing to do (#{0} {1} {2})', github.event.issue.number, github.event.action, github.event.label.name) }}
+
+on:
+  issues:
+    types: [labeled, unlabeled]
+  schedule:
+    - cron: "17 9 * * *"
+  # harness.yml starts this when a build ends. A person can too, with Run workflow.
+  workflow_dispatch:
+
+concurrency:
+  # One look at a time, so two can't both start a build. A look takes seconds and none is dropped.
+  # Labels that don't matter get a group of their own and are skipped at once. Keep this condition
+  # the same as the job's.
+  group: >-
+    ${{ (github.event_name != 'issues'
+    || github.event.action == 'labeled' && github.event.label.name == 'harness:ready'
+    || github.event.action == 'unlabeled' && github.event.label.name == 'planning')
+    && 'harness-next' || format('harness-next-skip-{0}', github.run_id) }}
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+  # To set aside issues written by someone without write access.
+  issues: write
+  # To see whether a build is on, and to start one.
+  actions: write
+
+jobs:
+  next:
+    if: >-
+      github.event_name != 'issues'
+      || github.event.action == 'labeled' && github.event.label.name == 'harness:ready'
+      || github.event.action == 'unlabeled' && github.event.label.name == 'planning'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Start the next build, if nothing is being built
+        run: bash .github/scripts/next-issue.sh

@@ -1,39 +1,30 @@
-# Works GitHub issues with Claude Code. See docs/HARNESS.md.
+# Works one GitHub issue with Claude Code. See docs/HARNESS.md.
 #
-# Adding the harness:ready label starts a run. Runs wait in a queue and go one at
-# a time. Each takes the oldest issue labeled harness:ready, opens a pull request,
-# and waits for it to merge before it ends, so the next run starts from a main
-# that has it.
+# harness-next.yml starts this on the issue that comes first in the pool. It opens a pull request,
+# waits for it to merge, and then runs harness-next.yml again to pick the next one. To start work,
+# label an issue harness:ready; to look for work by hand, run "Harness next", not this.
 
 name: Harness
 
-# Without this, GitHub names a run after the issue whose label started it, which often isn't the
-# issue the run works: it picks one when it starts. The run's summary says which.
-run-name: >-
-  ${{ github.event_name != 'issues' && 'Harness run (nightly or by hand)'
-  || github.event.label.name == 'harness:ready' && format('Harness run (queued by #{0})', github.event.issue.number)
-  || format('Nothing to do (#{0} was labeled {1})', github.event.issue.number, github.event.label.name) }}
+run-name: "#${{ inputs.issue }} ${{ inputs.title }}"
 
 on:
-  issues:
-    types: [labeled]
-  # Picks up anything left at harness:ready, for example an issue whose run
-  # gave up waiting on another pull request.
-  schedule:
-    - cron: "17 9 * * *"
   workflow_dispatch:
+    inputs:
+      issue:
+        description: The number of an issue labeled harness:ready
+        required: true
+        type: string
+      title:
+        description: Its title, for this run's name
+        required: false
+        type: string
 
+# harness-next.yml only starts a build when nothing is being built. This is a second lock, in case
+# a person starts one by hand.
 concurrency:
-  # Any label starts a run, but only harness:ready has work to do (see the job's `if`). The
-  # others get a group of their own, so they're skipped at once instead of taking up places in
-  # the queue. Keep this condition the same as the job's.
-  group: >-
-    ${{ (github.event_name != 'issues' || github.event.label.name == 'harness:ready')
-    && 'harness' || format('harness-skip-{0}', github.run_id) }}
+  group: harness
   cancel-in-progress: false
-  # Keeps up to 100 waiting runs instead of one, so marking several issues ready
-  # at once queues a run for each.
-  queue: max
 
 permissions:
   contents: read
@@ -47,8 +38,8 @@ permissions:
   id-token: write
 
 jobs:
+  # next-issue.sh looks for this job by its name.
   work:
-    if: github.event_name != 'issues' || github.event.label.name == 'harness:ready'
     runs-on: ubuntu-latest
     # Claude's session (90), a finishing session if it needs one (25), up to 20 minutes waiting
     # for the pull request to merge, and setup.
@@ -57,20 +48,18 @@ jobs:
       number: ${{ steps.pick.outputs.number }}
       branch: ${{ steps.pick.outputs.branch }}
       unsaved: ${{ steps.pack.outputs.unsaved }}
+      carry_on: ${{ steps.carry-on.outputs.carry_on }}
     # GH_TOKEN is set only on the steps that label and comment. In "Run Claude" it
     # would win over the app token, and the workflow's token can't open pull requests.
     env:
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Pick the next ready issue
+      - name: Check the issue is still ready
         id: pick
         env:
           GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
         run: |
-          # The picking is in .github/scripts/pick-issue.sh, fetched from main now rather than
-          # taken from the commit that queued this run, so changes to how the queue is ordered
-          # apply to runs already waiting. If it can't be fetched, this run picks nothing and
-          # fails, and the issues stay ready for the next run.
           gh api -H "Accept: application/vnd.github.raw" \
             "repos/$GH_REPO/contents/.github/scripts/pick-issue.sh?ref=main" > "$RUNNER_TEMP/pick-issue.sh"
           bash "$RUNNER_TEMP/pick-issue.sh"
@@ -113,8 +102,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.pick.outputs.number
         with:
-          # main as it is now. A queued run would otherwise check out main as it was
-          # when its label was added, without the merges of the runs before it.
           ref: main
           fetch-depth: 0
           # Otherwise git keeps sending this read-only token, and the push with the
@@ -150,6 +137,7 @@ jobs:
         if: steps.pick.outputs.number
         run: |
           echo "start=$(date -u +%H:%M)" >> "$GITHUB_OUTPUT"
+          echo "seconds=$(date +%s)" >> "$GITHUB_OUTPUT"
           echo "pr_by=$(date -u -d '+50 minutes' +%H:%M)" >> "$GITHUB_OUTPUT"
 
       # The action gets Claude a GitHub token when the session starts. It lasts one hour and the
@@ -163,6 +151,9 @@ jobs:
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # harness-next.yml starts these runs as github-actions[bot], which the action refuses
+          # unless it's listed. Only this repository's own workflows can start this one that way.
+          allowed_bots: github-actions
           prompt: |
             You are working GitHub issue #${{ steps.pick.outputs.number }} in ${{ github.repository }}, unattended.
             Nobody is watching this session; nobody can answer questions until it ends.
@@ -206,10 +197,23 @@ jobs:
           claude_args: |
             --model ${{ steps.pick.outputs.model }}
             --max-turns 200
+            --permission-mode auto
             --disallowedTools "Agent"
             --add-dir "${{ runner.temp }}/issue"
             --allowedTools "Bash(gh pr list:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(date:*),Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm build),Bash(git push -u origin ${{ steps.pick.outputs.branch }})"
             --json-schema '{"type":"object","properties":{"outcome":{"type":"string","enum":["done","blocked","failed"]},"questions":{"type":"string","description":"Markdown list of what you need answered. Only when blocked."},"summary":{"type":"string","description":"One or two sentences on what you did."}},"required":["outcome","summary"]}'
+
+      # A session that failed within 3 minutes never got going: a usage limit, or the action itself.
+      - name: Note whether Claude got going
+        id: going
+        if: always() && steps.claude.outcome != 'skipped' && steps.pick.outputs.number
+        env:
+          OUTCOME: ${{ steps.claude.outcome }}
+          STARTED: ${{ steps.clock.outputs.seconds }}
+        run: |
+          if [ "$OUTCOME" = "success" ] || [ $(($(date +%s) - ${STARTED:-0})) -ge 180 ]; then
+            echo "going=true" >> "$GITHUB_OUTPUT"
+          fi
 
       # Did the session leave work without a pull request? The script is fetched from main, not
       # run from the checkout, because the session could have changed the copy there.
@@ -236,6 +240,9 @@ jobs:
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # harness-next.yml starts these runs as github-actions[bot], which the action refuses
+          # unless it's listed. Only this repository's own workflows can start this one that way.
+          allowed_bots: github-actions
           prompt: |
             You are finishing off GitHub issue #${{ steps.pick.outputs.number }} in ${{ github.repository }}, unattended.
             An earlier session worked it on the current branch, `${{ steps.pick.outputs.branch }}`, but ended with
@@ -266,6 +273,7 @@ jobs:
           claude_args: |
             --model ${{ steps.pick.outputs.model }}
             --max-turns 80
+            --permission-mode auto
             --disallowedTools "Agent"
             --add-dir "${{ runner.temp }}/issue"
             --allowedTools "Bash(gh pr list:*),Bash(gh pr create:*),Bash(gh pr comment:*),Bash(date:*),Bash(pnpm typecheck),Bash(pnpm test),Bash(pnpm build),Bash(git push -u origin ${{ steps.pick.outputs.branch }})"
@@ -326,8 +334,8 @@ jobs:
           Fix the cause, then add \`harness:ready\` again."
           fi
 
-      # The next queued run starts when this one ends. Waiting here for the merge
-      # means it starts from a main that already has this change.
+      # The next issue is picked when this job ends. Waiting here for the merge means its build
+      # starts from a main that already has this change.
       - name: Wait for the pull request to merge
         if: always() && steps.pick.outputs.number
         env:
@@ -365,6 +373,45 @@ jobs:
             fi
           done
           echo "#$pr didn't merge within 20 minutes. Moving on."
+
+      # Normally the next issue is picked whatever happened to this one. But if Claude never got
+      # going, such as at a usage limit, the next one would fail the same way, and the one after
+      # that, until every ready issue was marked failed. So the chain stops there.
+      - name: Decide whether to pick another issue
+        id: carry-on
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pick.outputs.number }}
+          PICKED: ${{ steps.pick.outcome }}
+          GOING: ${{ steps.going.outputs.going }}
+        run: |
+          if [ "$PICKED" = "success" ] && [ -z "$NUMBER" ]; then
+            echo "The issue wasn't ready any more. Looking for another."
+            echo "carry_on=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GOING" = "true" ]; then
+            echo "carry_on=true" >> "$GITHUB_OUTPUT"
+          else
+            message="Claude couldn't get going, so the harness has stopped picking issues: the next one would likely fail the same way. The usual reason is a usage limit. It looks again when an issue is labeled \`harness:ready\`, at the daily look, or when you run **Harness next**."
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$NUMBER" ]; then gh issue comment "$NUMBER" --body "$message"; fi
+          fi
+
+  # Looks at the pool again. Cancelling a build stops the chain here.
+  next:
+    needs: [work, save]
+    if: "!cancelled() && needs.work.outputs.carry_on == 'true'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # To start harness-next.yml. Kept out of the job Claude works in.
+      actions: write
+    steps:
+      - name: Pick the next issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run harness-next.yml --ref main
 
   # Pushes what Claude couldn't. It's a job of its own so that the job Claude works in never has
   # a workflow token that can write to the repository. It runs nothing from the work it pushes.
