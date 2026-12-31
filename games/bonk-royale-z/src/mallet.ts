@@ -7,7 +7,7 @@ import { SPECS } from './shared.ts';
  * The giant squeaky mallet: what everyone drops in with, and always keeps. A swing bonks
  * everything in front of you that's close enough and not behind a wall, and sends people flying.
  * Its damage, reach and how often it swings are with the other weapons, in `SPECS` (shared.ts).
- * `Match` runs it on the server; the browser uses `swingAt` to draw the swing.
+ * `Match` runs it on the server; the browser uses `swingAt` and `chopAt` to draw the swing.
  */
 
 // Change these to tune the mallet. Distances are in units and angles in radians.
@@ -50,7 +50,7 @@ export function malletHit(arena: Arena, eye: Spot, yaw: number, pitch: number, a
 
 // How a swing looks, in seconds since it began. It lands at once, so the wind-up is quick.
 const WIND_UP = 0.06;
-const STRIKE = 0.15;
+export const STRIKE = 0.15;
 const REST_THERE = 0.27;
 export const SWING_LASTS = 0.55;
 /** How far back it winds up, as a share of the strike. */
@@ -72,4 +72,22 @@ export function swingAt(since: number): number {
 /** How the mallet is held: tipped forward from upright, and leaning over to your right, in radians. */
 export function malletTilt(strike: number): { tip: number; lean: number } {
   return { tip: 0.3 + 1.3 * strike, lean: 0.3 * (1 - Math.max(0, strike)) };
+}
+
+/** Where in the recorded chop (`chop` in clips.ts) it's raised right up, and where it lands. */
+const CHOP_RAISED = 0.375;
+const CHOP_LANDS = 0.75;
+/**
+ * How far through the recorded chop the body is, `since` seconds after a swing began, and how much of it shows. It goes by the
+ * same clock as `swingAt`: raised as the mallet's wound up, folded over just as it lands, and back up straight as it comes up.
+ */
+export function chopAt(since: number): { at: number; shows: number } {
+  if (!(since >= 0) || since >= SWING_LASTS) return { at: 0, shows: 0 };
+  if (since < WIND_UP) {
+    const t = since / WIND_UP;
+    return { at: CHOP_RAISED * t, shows: t * t * (3 - 2 * t) };
+  }
+  if (since < STRIKE) return { at: CHOP_RAISED + (CHOP_LANDS - CHOP_RAISED) * ((since - WIND_UP) / (STRIKE - WIND_UP)) ** 2, shows: 1 };
+  if (since < REST_THERE) return { at: CHOP_LANDS + (1 - CHOP_LANDS) * ((since - STRIKE) / (REST_THERE - STRIKE)), shows: 1 };
+  return { at: 1, shows: swingAt(since) };
 }

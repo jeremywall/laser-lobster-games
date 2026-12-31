@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bestDetail, DETAIL_HOLD, detailAt, FULL_RANGE, LIGHTER_RANGE } from '../src/detail.ts';
+import { bestDetail, DETAIL_HOLD, detailAt, FULL_RANGE, LIGHTER_RANGE, POSE_LESS, poseEvery } from '../src/detail.ts';
 import { LADDER, LEVELS } from '../src/quality.ts';
 
 test('High gets the full models, Medium the lighter ones, and Low the simple ones', () => {
@@ -34,4 +34,16 @@ test('at the edge of a range it sticks with the version it has, so it does not f
 test('through the scope, far things are drawn as if they were closer', () => {
   assert.equal(detailAt(LEVELS.high, FULL_RANGE * 3.5, 'simple', 4), 'full');
   assert.equal(detailAt(LEVELS.high, LIGHTER_RANGE * 3.5, 'simple', 4), 'lighter');
+});
+
+test('people far off are posed less often, the further the less, and anyone near in every frame', () => {
+  for (const away of [0, 10, LIGHTER_RANGE]) assert.equal(poseEvery(away), 0);
+  let was = 0;
+  for (let away = 0; away < 300; away++) {
+    assert.ok(poseEvery(away) >= was);
+    was = poseEvery(away);
+  }
+  // Only once they're drawn as the simple version, and still often enough to look like running: at least 3 times a step.
+  assert.ok(Math.min(...POSE_LESS.map(([away]) => away)) > LIGHTER_RANGE);
+  assert.ok(was > 0 && was <= 1 / 15);
 });

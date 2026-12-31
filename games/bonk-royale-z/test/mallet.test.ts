@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Vector3 } from 'three';
 import { buildArena, HALF, MAP_KINDS, nearestFree, SHORE } from '../src/arena.ts';
 import type { Box, MapKind } from '../src/arena.ts';
 import { newTally, pickAwards } from '../src/awards.ts';
 import type { Entrant } from '../src/awards.ts';
 import { Bot } from '../src/bot.ts';
 import { cuesFor, WHOOSH_EARSHOT } from '../src/cues.ts';
+import { newGait } from '../src/gait.ts';
 import { GNOME_HP } from '../src/gnomes.ts';
 import { ALIEN_HP } from '../src/invasion.ts';
 import type { Kraken } from '../src/kraken.ts';
-import { MALLET_SHOVE_UP, malletTilt, SWING_LASTS, swingAt } from '../src/mallet.ts';
+import { chopAt, MALLET_SHOVE_UP, malletTilt, STRIKE, SWING_LASTS, swingAt } from '../src/mallet.ts';
 import { Match } from '../src/match.ts';
+import { createPerson } from '../src/people.ts';
+import { WALK_SPEED } from '../src/physics.ts';
 import { PIGEON_HP } from '../src/pigeon.ts';
 import type { Pigeon } from '../src/pigeon.ts';
 import { RUMBLE_BONK, rumbleFor } from '../src/rumble.ts';
@@ -300,6 +304,50 @@ test('a swing winds up, comes down in front, and goes back to rest', () => {
   assert.ok(SWING_LASTS < SPECS.mallet.every, 'over before the next one');
   for (let t = 0; t < 0.6; t += 0.005) assert.ok(Math.abs(swingAt(t + 0.005) - swingAt(t)) < 0.2, `a jump at ${t}`);
   assert.ok(malletTilt(1).tip > 1.4 && malletTilt(0).tip < 0.5);
+});
+
+test('the whole body goes with a swing, and the mallet lands at just the moment it always did', (t) => {
+  // As it was before anyone swung it from a recording (1.11.0).
+  for (const [since, strike] of [[0, 0], [0.03, -0.15], [0.06, -0.3], [0.1, -0.0432], [0.13, 0.4864], [0.15, 1], [0.27, 1], [0.41, 0.5], [0.55, 0]] as const) {
+    assert.ok(Math.abs(swingAt(since) - strike) < 1e-3, `${since}: ${swingAt(since)}`);
+  }
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
+  for (const speed of [0, WALK_SPEED]) {
+    const p = createPerson('#ff0000', 0, 'simple');
+    const gait = { ...newGait(), speed, vz: speed, was: speed };
+    const spot = new Vector3();
+    const at = (name: string) => p.group.getObjectByName(name)!.getWorldPosition(spot).clone();
+    const frame = (since: number) => {
+      p.pose({ gait, pitch: 0, weapon: 'mallet', airborne: false, hurt: 0, swing: swingAt(since), swung: since });
+      p.group.updateMatrixWorld(true);
+      const [ax, , az] = at('ankle0').toArray();
+      return { head: at('head'), hand: at('wrist0'), ankles: [ax, az] };
+    };
+    const rest = frame(Infinity);
+    const seen: [number, ReturnType<typeof frame>][] = [];
+    for (let since = 0; since < SWING_LASTS + 0.1; since += 0.005) {
+      now += 5;
+      const f = frame(since);
+      // Both feet stay where they are.
+      assert.ok(Math.hypot(f.ankles[0]! - rest.ankles[0]!, f.ankles[1]! - rest.ankles[1]!) < 0.03, `a foot moved at ${since}`);
+      const was = seen.at(-1)?.[1];
+      if (was) assert.ok(f.head.distanceTo(was.head) < 0.09 && f.hand.distanceTo(was.hand) < 0.16, `a jump at ${since}`);
+      seen.push([since, f]);
+    }
+    // They fold over, and the hands come down, just as it lands: 95% of the way by then, and not half the way 0.04 s before.
+    const lowest = Math.min(...seen.map(([, f]) => f.hand.y));
+    const down = (since: number) => (rest.hand.y - seen.find(([s]) => s >= since - 1e-9)![1].hand.y) / (rest.hand.y - lowest);
+    assert.ok(down(STRIKE) > 0.9 && down(STRIKE - 0.04) < 0.5, `${down(STRIKE)} ${down(STRIKE - 0.04)}`);
+    const bow = seen.find(([s]) => s >= STRIKE + 0.02)![1];
+    assert.ok(bow.head.z - rest.head.z > 0.15 && rest.head.y - bow.head.y > 0.12, `bent right over: ${bow.head.z - rest.head.z} ${rest.head.y - bow.head.y}`);
+    // And they end up as someone who never swung it, who's shifted their weight a little meanwhile.
+    const after = frame(Infinity);
+    const end = seen.at(-1)![1];
+    assert.ok(end.head.distanceTo(after.head) < 1e-6 && end.hand.distanceTo(after.hand) < 1e-6);
+  }
+  assert.deepEqual(chopAt(-1), { at: 0, shows: 0 });
+  assert.equal(chopAt(SWING_LASTS).shows, 0);
 });
 
 test('there is an award for the most mallet hits, and nobody who bonked anyone is a Pacifist', () => {

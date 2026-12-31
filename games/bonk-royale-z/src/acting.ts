@@ -6,6 +6,7 @@
  * Each browser keeps an `Acting` for every player it draws, bots too, and steps it every frame (`stepActing`). It's plain
  * numbers, so it's tested without a browser (test/acting.test.ts).
  */
+import { chopAt, swingAt } from './mallet.ts';
 import { angleTo, clamp, JUMP } from './physics.ts';
 import { layOn, lowestOf, MOVE_CHANNELS, NO_EXTRA, poseOf, sampleMove, SHOULDERS } from './recorded.ts';
 import type { Extra, RecordedPose } from './recorded.ts';
@@ -53,6 +54,9 @@ export const OUT_SECONDS = 1.15;
 export const SAT = 0.44;
 export const HELPED = 0.68;
 export const UP_SECONDS = 0.7;
+/** Swinging a mallet, how much of the recorded bend shows, and how far their knees give as it lands. */
+const CHOP_BEND = 1;
+const CHOP_KNEES = 0.05;
 /** Going faster than this, or jumping, they skip the rest of getting up. */
 const UP_HURRY = 2.5;
 /** Lying down, they're this far back, so the middle of them is about where they fell. */
@@ -211,6 +215,19 @@ export function extraOf(a: Acting, moving: number): Extra {
     extra.chest[0] += (frame[6]! - last[6]!) * shows;
   }
   return extra;
+}
+
+/** Adds a mallet's swing to that, `since` seconds after it began: up on their toes with it, then folded right over as it lands. The feet stay where they are. */
+export function swinging(extra: Extra, since: number): Extra {
+  const { at, shows } = chopAt(since);
+  if (shows <= 0) return extra;
+  frame.fill(0);
+  sampleMove('chop', at, shows * CHOP_BEND, frame);
+  const more = (from: number, to: readonly number[]) => to.map((v, i) => v + frame[from + i]!) as [number, number, number];
+  return {
+    sink: extra.sink - frame[1]! + CHOP_KNEES * Math.max(0, swingAt(since)), push: [extra.push[0] + frame[0]!, extra.push[1] + frame[2]!],
+    hips: more(3, extra.hips), chest: more(6, extra.chest),
+  };
 }
 
 /** How much of the way they turn toward where they're going shows in the air. */

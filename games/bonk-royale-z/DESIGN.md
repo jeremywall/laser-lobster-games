@@ -16,7 +16,8 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
   Forest (issue #539, version 1.7.0): a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
   "Big hills". At Medium and High those hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
 - **The trees are fractal** (issue #541, version 1.9.0): grown by rules that repeat themselves, down to the twigs and leaves. See "Fractal trees". That's only a look too.
-- **People move from motion capture** (#525): recordings of real people standing, jogging and sprinting forward (issue #526, version 1.10.0).
+- **People move from motion capture** (#525): recordings of real people standing, jogging and sprinting forward (issue #526, version 1.10.0), then every other
+  way, jumping, being hit and falling (issue #527, version 1.11.0), then swinging the mallet, dancing, celebrating and being a ghost (issue #528, version 1.12.0).
   See "Motion capture". Speeds, hits and timing are the same as before.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
@@ -251,17 +252,16 @@ Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hi
 - **The drop:** everyone rides in on a giant pigeon and floats down from it by parachute (see "The pigeon
   ride"). You fall no faster than 7 units a second until you land.
 - **Landing** never hurts, from any height, except falling out of a bubble (see "The bubble gun").
-- **How people move:** everyone (you, other players and bots) stands, jogs and sprints forward the way
-  real people were recorded doing it (see "Motion capture"). Standing still they shift their weight
-  from foot to foot. Running, they take about four and a half long steps a second, with both feet off the
+- **How people move:** everyone (you, other players and bots) moves the way
+  real people were recorded moving (see "Motion capture"). There are four ways of standing about, from easy to crouched and
+  ready, and people take the next one each time they've been for a run. No two people move quite alike: some take longer
+  strides, some swagger more, and they don't step in time. Running, they take about four and a half long steps a second, with both feet off the
   ground between them, and lean into it, more when they sprint. Forwards at an angle, the feet go
   the way they're going, the hips turn some of the way, and the chest stays on the aim. A foot on the ground stays
   just where it landed. Setting off they lean in, and stopping they rock back with a dip of the knees.
   The gun and the head stay where they aim, nodding a little with each step.
-- **Backwards and sideways** are still worked out in code: backwards plays the steps
-  backwards, and sideways turns the legs up to about 57° toward the way they're going and
-  swings them across for the rest. In the air, the legs tuck up. These, sitting and dancing blend into the recordings
-  and back in about a sixth of a second.
+- **Backwards, sideways, jumping, landing, being hit, falling and getting up** are from recordings too, or worked out where there
+  isn't one, and they all blend into each other.
 - **Hills:** you walk up and down them at the same speed as on the flat, with your feet on the
   ground the whole way, so you can jump from anywhere on a slope. Each foot lands on the slope and lies along it, strides get
   shorter the steeper it is, and people lean into the hill. Hills block shots and hide
@@ -426,7 +426,8 @@ gun. The mallet is always slot 1: it can't be dropped, lost or left behind (`MAL
   sasquatch but ruffle its fur.
 - **Aiming** with it (L2) only slows your walk, and moves the camera in like any other weapon.
 - **Seen and heard:** it swings up and down in your hands and in everyone's 3rd-person body
-  (`swingAt`), with a whoosh. When it lands there's a hollow thunk and a rubbery squeak, and yellow
+  (`swingAt`), with a whoosh. The whole body goes with it, from a recording of someone chopping wood (`chopAt`): they lean back and twist as it goes up,
+  and fold right over as it comes down. The mallet itself moves at the same moments as it always has. When it lands there's a hollow thunk and a rubbery squeak, and yellow
   and pink stars. Your controller gives a short thunk too (`RUMBLE_BONK`). A swing isn't gunfire,
   so a miss shows no arc round the crosshair; a hit on you does.
 
@@ -677,7 +678,7 @@ small, friendly way until the game ends (`ghost.ts`). It matters most for kids w
 
 - **Coming back:** 1.5 s after you're knocked out (`GHOST_DELAY`), just after the puff of smoke, during which you watch whoever
   knocked you out, you come back where you went out as a see-through, glowing cartoon ghost in your own
-  color, with big eyes, an "oo" mouth and stubby arms. "👻 You're a ghost!" shows for 4 s, with
+  color, with big eyes, an "oo" mouth and stubby arms that wave about as it sways. "👻 You're a ghost!" shows for 4 s, with
   who knocked you out and your place.
 - **Floating:** the same controls as walking, at 1.1 × sprinting speed (`GHOST_SPEED`, about 14.85
   a second): a bit faster than sprinting, so a ghost slowly gains on a sprinter and easily catches a
@@ -757,25 +758,24 @@ Short cartoon dances (`dances.ts`) to show off, celebrate and tease each other. 
 for fun: they never help or hurt anyone.
 
 - **The dances** (`DANCES`), each a 2 s loop (`DANCE_LOOP`):
-  1. 🐰 **Happy bounce:** hopping on every beat, both arms flung up in a V on the way up and down
-     on landing, head bobbing.
+  1. 🐰 **Happy bounce:** jumping jacks: a hop on every beat, both arms flung up over their head on one and down
+     on the next. From a recording, played twice.
   2. 🤖 **Robot:** stiff moves that click from pose to pose, eight to a loop, each over in a
      moment and then held dead still: elbows bent at right angles, one arm up and one down by
-     turns, the head clicking side to side.
-  3. 🌀 **Spin:** a full twirl on one foot with both arms out wide and a little hop, then a
-     "ta-da!" with one arm up high and the other pointing out in front.
-  4. 🕺 **Wiggle:** hips swaying side to side with both arms up overhead, waving by turns.
-- **The arms:** the gun is put away, and the same arms that held it do the dancing: each turns at its
-  shoulder and bends at the elbow, from hanging relaxed a little out from the body (`ARM_REST` in
-  `people.ts`), with its fingers loosely open. The dances give each arm its own moves (`armsUp`,
-  `armsOut`, `elbows` in `Moves`). Everything goes back just as it was afterward.
+     turns, the head clicking side to side. Still worked out in code (see "Motion capture").
+  3. 🌀 **Spin:** a ballet dancer's pirouette, twice round on one foot with both arms out, then a
+     "ta-da!" lunge with one arm up high. From a recording.
+  4. 🕺 **Wiggle:** the Twist: hips and knees swinging from side to side, down low and back up, with the arms
+     swinging against them. From a recording, played twice. (Until 1.12.0 both arms waved overhead.)
+- **The arms:** the gun is put away, and the same arms that held it do the dancing, with the fingers loosely open. In a recorded dance (`clip` in `Moves`) every joint is
+  as recorded, the head too. The robot gives each arm its own moves (`armsUp`, `armsOut`, `elbows`), from hanging relaxed a little out from the body (`ARM_REST` in
+  `people.ts`). Everything goes back just as it was afterward.
 - **The eyes:** each dance says how hard the googly eyes are shaken (`wobble` in `Moves`, 0 to 1,
   where walking is 0.6): a little bounce on the Happy bounce's landings and the Spin's twirl, a
   touch in the Wiggle, and none in the Robot, so they settle and stay put.
-- **Feet on the ground:** the Happy bounce lands in a crouch and the Robot dips, each lowered just
-  enough that the feet stay on the ground. Whatever a dance doesn't move is at rest: a dance
-  sets every turn of the legs, knees, ankles, head and whole body, so nothing is left over from a
-  walk, sprint, slide or the groove (stopping a slide to dance stands you straight up).
+- **Feet on the ground:** a recorded dance's feet are on the ground, or as far off it as the dancer jumped, and it stays within about a
+  quarter of a unit of where you stand. The Robot dips just enough that its feet stay down. A dance sets every turn of the body, so nothing is left over from a
+  walk, sprint, slide or the groove.
 - **Picking one:** open the dance wheel (B, the 💃 button, or d-pad ↑) and pick with 1–4, a
   tap, a click, or the d-pad (↑ → ↓ ←). It shows the four dances with their key, and closes by
   itself after 4 s (`WHEEL_LASTS` in `client.ts`) or on any other key. See "Controls".
@@ -793,9 +793,10 @@ for fun: they never help or hurt anyone.
   can see yourself, and back to your eyes when you stop.
 - **The disco storm** still makes people out in it bob along (see "The disco storm"); that's
   separate, and a dance emote takes over from it while you do one.
-- **When a dance stops** (for any reason), the next pose sets every turn of the arms, gun and head
-  again (including the head's turn), puts the dancing arms away and shows the gun arms, so the
-  body is exactly as if it had never danced. A test in `dances.test.ts` checks it.
+- **When a dance stops** (for any reason), or changes to another, the whole body comes round to the next move in about a quarter of a second (`DANCE_BLEND`), the head too,
+  even half way through a spin. After that it's exactly as if it had never danced. Tests in `dances.test.ts` check both.
+- **The winner celebrates:** anyone who's won and stands still for half a second on the end-of-round screen (`CHEER_AFTER`) puts their weapon away and flings both arms up, struts with their
+  hands on their hips, and does it again, until they move, shoot or dance. It's only for show: nobody picks it, it isn't sent to anyone, and dancing takes over from it.
 
 ### Pickups
 
@@ -1326,8 +1327,8 @@ out into.
   glows a different color on every beat instead of the zone's purple. On the minimap the
   outside of the circle and its edge cycle through the rainbow, and a silver disco ball with a
   pulsing rainbow ring marks the middle of the circle.
-- **Dancing:** anyone out in the storm dances: they bob and bend their knees on every beat, sway
-  their hips, and wave their gun from side to side (120 beats a minute, `DISCO_BPM`). Your own
+- **Dancing:** anyone out in the storm dances: standing, their feet and hips do the Charleston from a recording, a kick forward and a step back every four beats
+  (`GROOVE_BEATS`), each person on a step of their own. On the run they dip on every beat. They wave their gun from side to side (120 beats a minute, `DISCO_BPM`). Your own
   gun dances too. Walking and shooting still work as usual.
 - **Music:** dance music plays while it's on (see "Sounds"), loudest out in the storm.
 - **Kid-friendly and fair:** it never counts as standing and never hurts anyone.
@@ -2270,6 +2271,7 @@ which is dropped last, to the top, which is dropped first:
 | `skyline.ts` | `SKYLINE_SIZE` / `REACH` / `LOWEST` / `EYES` / `WALLS` | 256 spots across the map / 50 / 2.3 / 1.3 / the color of what's in the way of the sky on each map |
 | `world.ts` | `WET_SAND` | damp from 200 units out (`SHORE`), soaked from 206 |
 | `detail.ts` | `FULL_RANGE` / `LIGHTER_RANGE` / `DETAIL_HOLD` | full models within 5 units / lighter ones within 32 / a version that's on stays on for 1.15 times as far |
+| `detail.ts` | `POSE_LESS` | people further than 40 units off are posed at most 30 times a second / further than 80, 15 |
 | `detail.ts` | `SQUARE_FULL_RANGE` / `SQUARE_LIGHTER_RANGE` | the map's squares: full within 5 units of a square's edge / lighter within 42 |
 | `detail.ts` | `TREE_FULL_FADE` / `TREE_LIGHTER_FADE` | trees, one by one: full up to 17 units off, melting into the lighter version by 23 / lighter up to 42, melting into the simple one by 52 |
 | `fractal.ts` | `VARIETIES` / `LEAFY` / `PINE` / `PALM` | 4 different trees of each kind / how each kind grows (see "Fractal trees") |
@@ -2277,6 +2279,7 @@ which is dropped last, to the top, which is dropped first:
 | `detail.ts` | `PEOPLE_FULL` / `CROWD_FULL` / `CROWD_MOST` | 2 people in full at once / 3 of a crowd / 200,000 triangles for a whole crowd, shadows and all |
 | `client.ts` | `BIG` / `GNOME_STEP` | how many times as far off each big thing keeps its detail: sasquatch 2.2, zoo animals 1.3, City pigeon 5, ride pigeon 7, UFOs, ship and kraken 8, disco ball 6, vehicles 1.4 / 1.5 units (lawn gnomes are picked again) |
 | `squares.ts` | `SQUARE` / `HIGH_UP` | 35 units wide / past 12 up, everything counts as further away |
+| `spooks.ts` | `ARM_FROM` / `ARM_LONG` / `HAUNT_LEAN` | where a ghost's arms join on / 0.15 along to their middle / 0.6 of the recorded lean shows |
 | `spooks.ts` | `GLINT` | the glints in a ghost's eyes: 3 × as bright as white |
 
 ## Tuning
@@ -2384,7 +2387,8 @@ which is dropped last, to the top, which is dropped first:
 | `shared.ts` | `SPECS` | see the weapons table |
 | `mallet.ts` | `MALLET_WIDE` / `MALLET_TALL` | 0.6 rad either side / 0.8 rad above or below |
 | `mallet.ts` | `MALLET_SHOVE` / `MALLET_SHOVE_UP` | 30 a second (about 6 units in all) / 7 up |
-| `mallet.ts` | `SWING_LASTS` | 0.55 s, just for show: it lands at once |
+| `mallet.ts` | `SWING_LASTS` / `STRIKE` | 0.55 s, just for show: it lands at once / it's seen to come down 0.15 s in |
+| `mallet.ts` | `CHOP_RAISED` / `CHOP_LANDS` | how far through the recorded chop it's raised right up / and lands: 0.375 / 0.75 |
 | `shared.ts` | `MAX_HP` / `MAX_SHIELD` / `MAX_ARMOR` / `ARMOR_SOAKS` | 100 / 50 / 50 / 0.5 |
 | `shared.ts` | `ROCKET_SPEED` / `BLAST_RADIUS` / `BOOST` | 45 / 5.5 / health 40, shield 25, armor 25 |
 | `physics.ts` | `WALK_SPEED` / `JUMP` / `GRAVITY` / `GLIDE_FALL` | 9 / 8.8 / 24 / 7 |
@@ -2525,6 +2529,9 @@ which is dropped last, to the top, which is dropped first:
 | `gait.ts` | `TURN_FAR` / `TURN_NEAR` / `TURN_WAIT` / `TURN_STEP` / `TURN_MOST` | turning on the spot, a foot steps round once it's 0.6 rad behind / or 0.12, 0.3 s after they stop turning / in 0.24 s, quicker the faster they spin / feet never point further than 1.1 rad off |
 | `gait.ts` | `RUN_CADENCE_SLOW` / `RUN_CADENCE` / `RUN_CADENCE_SPEED` / `RUN_CADENCE_TOP` | running forward, strides (two steps) a second, before `SIDE_SHORT` and `BACK_SHORT`: 1.2 setting off / 2.4 flat out / about two thirds of the way there at 5 a second (2.2 jogging, 2.3 sprinting) / never over 3.2 |
 | `gait.ts` | `RUN_REACH` / `RUN_REACH_GAIN` / `RUN_REACH_TOP` / `RUN_REACH_STEEP` / `RUN_DOWN_TOP` | a foot goes back 0.62 under them while it's down / and 0.043 more for each unit a second / at most 1.02 / 65% less for each unit a slope rises over one along / down for at most 0.46 of a stride (about 0.24 jogging, 0.17 sprinting) |
+| `gait.ts` | `OWN_STRIDE` / `REST` | people's strides are up to 5% shorter or longer than each other's / they stand another way after standing still 0.5 s and then running |
+| `recorded.ts` | `STANDS` / `SETTLE_IN` | the ways of standing, in order / settled into one after 0.6 s |
+| `recorded.ts` | `OWN_SWAGGER` / `OWN_LEAN` | up to 30% more or less bounce and turning than recorded, running / leaning up to 0.05 rad more or less |
 | `recorded.ts` | `JOG_AT` / `SPRINT_AT` | the jogging clip is all that plays at 9 a second / the sprinting one at 13.5, and a mix between |
 | `recorded.ts` | `SHOULDERS` / `HIPS_ROUND` / `LIFT` | 0.55 of the recorded shoulder turn shows / the hips turn 0.6 of the way to where they're going / feet swing 1.2 times as high as recorded |
 | `recorded.ts` | `WALK_LIFT` / `PAST` / `TIPTOE` / `BACK_TIPTOE` | backing up and sidestepping, feet lift 0.13 more than recorded, as people only walked / sidestepping, the foot that passes goes 0.1 further round behind / heels come up by 0.5 of the slope's angle facing uphill / 1.4 of it backing down |
@@ -2534,10 +2541,11 @@ which is dropped last, to the top, which is dropped first:
 | `acting.ts` | `FLINCH_MOST` / `FLINCH_FULL` / `FLINCH_LEAST` / `FLINCH_KICK` / `FLINCH_SPRING` / `FLINCH_DRAG` / `FLINCH_PUSH` | a hit knocks the chest up to 0.5 rad over / as hard as it gets at 40 damage / never less than 0.3 of that / how hard, how springy and how soon it settles / the hips are pushed 0.28 for each rad |
 | `acting.ts` | `THROWN_TIP` / `THROWN_FLUNG` / `THROWN_SOON` | thrown, they tip 0.42 rad the way they fly / with 0.75 of the fall's flung legs going backward / if they've left the ground within 0.35 s |
 | `acting.ts` | `FALL_SECONDS` / `SIT_UP_SECONDS` / `OUT_SECONDS` / `UP_SECONDS` / `UP_HURRY` | falling over takes 0.8 s / then sitting up 1 s / knocked out, they're gone after 1.15 s / getting up takes 0.7 s / skipped going faster than 2.5 a second |
+| `acting.ts` | `CHOP_BEND` / `CHOP_KNEES` | swinging the mallet, all of the recorded bend shows / and the hips sink 0.05 more as it lands |
 | `acting.ts` | `SAT` / `HELPED` | they wait 0.44 of the way through getting up / and being helped gets them to 0.68 |
 | `recorded.ts` | `SPRINT_LEAN` / `START_LEAN` / `STOP_LEAN` / `HILL_LEAN` / `STOP_SINK` | leaning 0.15 rad more sprinting / up to 0.22 setting off / 0.16 back stopping / 0.22 for each unit a hill rises over one along / the hips dip 0.05 stopping |
 | `recorded.ts` | `FORWARD` / `UPHILL` / `TIPTOE` / `PUSH_OFF` / `SINKING` | feet land 0.07 further ahead than recorded / 0.22 more for each unit a hill rises over one along / heels come up by half the slope's angle / a foot tips up to 0.6 rad further over its toes to reach / the hips sink for a foot within 0.12 of a stride of it being down |
-| `people.ts` | `BLEND` / `ELBOW_SWING` / `ELBOW_OUT` | moves blend into each other in 0.16 s / elbows swing 0.4 as much as the recorded arms / and are held 1.3 times further out |
+| `people.ts` | `BLEND` / `DANCE_BLEND` / `GROOVE_CHEST` / `ELBOW_SWING` / `ELBOW_OUT` | moves blend into each other in 0.16 s / recorded dances in 0.28 / the chest does 0.7 of the disco groove / elbows swing 0.4 as much as the recorded arms / and are held 1.3 times further out |
 | `client.ts` | `LEAN_REACH` | the slope under someone is felt 0.5 either side of them |
 | `controls.ts` | `DOUBLE_TAP_MS` / `TOUCH_SPRINT_EDGE` | a double-tap of forward is within 300 ms / the touch thumb sprints 0.95 of the way out |
 | `client.ts` | `SPRINT_FOV` / `SPRINT_STEP` | sprinting widens the view 6° / a footstep and a puff of dust every 0.24 s |
@@ -2560,7 +2568,8 @@ which is dropped last, to the top, which is dropped first:
 | `ghost.ts` | `GHOST_RADIUS` / `GHOST_TALL` | a ghost's body for touching: 0.6 round, 1.6 tall |
 | `client.ts` | `EASY_TAP` / `EASY_TAP_RISE` | easy controls: a tap is under 0.25 s, and floats up for 0.3 s |
 | `dances.ts` | `DANCE_LOOP` / `DANCE_STOP_MOVE` / `DANCE_EARSHOT` | a dance loops every 2 s / the stick past 0.2 stops it / heard within 40 |
-| `people.ts` | `ARM_REST` | a dancing arm hangs 0.3 rad out from the body at rest |
+| `dances.ts` | `GROOVE_BEATS` / `CHEER_LOOP` / `CHEER_AFTER` | the disco groove comes round every 4 beats / the winner's cheer every 2.3 s / after standing still for 0.5 s |
+| `people.ts` | `ARM_REST` | a robot's arm hangs 0.3 rad out from the body at rest |
 | `skeleton.ts` | `AT` / `UPPER_ARM` / `FOREARM` | where every joint is (shoulders 0.24 out and 1.36 up) / 0.27 / 0.25 long |
 | `people.ts` | `GUN_HELD` / `STANCE` / `CHEST_NOD` | the gun is 0.04 left, 0.1 down and 0.32 out from the shoulders / they stand 0.42 rad side on to hold it / 16% of looking up and down is done with the chest |
 | `people.ts` | `BLINK` / `BLINK_EVERY` | a blink lasts 0.14 s / every 1.8 to 5.5 s |
@@ -2914,8 +2923,8 @@ which is dropped last, to the top, which is dropped first:
   (moving, jumping, washed), `hurt`, `knockOut` and on being slimed, and skips `shoot` while it's
   on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
   Each browser poses dancers with `danceMoves` (`dances.ts`), timed from when it saw the dance
-  start, which `createPerson`'s `pose` takes as `emote`: it moves the legs, knees, head and whole
-  body, puts the gun (the aim pivot) away, turns the shoulders and elbows, and shakes the eyes by the dance's `wobble`. Music notes are a pool of 40 sprites
+  start, which `createPerson`'s `pose` takes as `emote`: either which recording to play and how far through it (`clip`), or, for the robot, how to turn each joint. It
+  puts the gun (the aim pivot) away and shakes the eyes by the dance's `wobble`. Music notes are a pool of 40 sprites
   (`notes` in `createEffects`).
 - **Ghosts** (`createGhost` in `spooks.ts`) are one shared sheet with folds and a scalloped hem, stubby arms with mittens, a few small shapes for the face and
   their name, see-through and glowing in their color; each is made the first time that player
@@ -2960,7 +2969,7 @@ which is dropped last, to the top, which is dropped first:
   fall to the bottom and rattle about when they run or get hit, eyelids that blink, and a hat in their color, by
   their place in the lobby: a helmet with goggles, a propeller beanie (it spins), a party hat,
   a viking helmet, a cowboy hat or a chef's hat. Hats are only for show and don't change hits.
-- **Moving about** is clips of recordings: standing, running every way, jumping, landing, falling over and getting up. See "Motion capture". Each browser keeps a
+- **Moving about** is clips of recordings: standing, running every way, jumping, landing, falling over, getting up, swinging a mallet and dancing. See "Motion capture". Each browser keeps a
   `Gait` (`gait.ts`: strides, which way, stepping round) and an `Acting` (`acting.ts`: whole moves) for every person it draws, and steps both each frame in `createActor`.
   `bodyPose` in `gait.ts` still works out how the weapon nods and sways with the steps.
 - **Guns** (`weapons.ts`) are metal with bright toy-colored bits: orange tips, grips and stripes.
@@ -3455,8 +3464,8 @@ with an SMG is about 78,000 triangles in full, 20,000 lighter and 11,000 simple 
 
 ### Motion capture
 
-People standing, running every way, jumping, landing, falling over and getting up are recordings of real people (#526 and #527, two of the three stages of #525).
-`stills/strides.jpg` shows a stride before and after, and `stills/moves.jpg` everything #527 added. Nothing on the server knows about it.
+People standing, running every way, jumping, landing, falling over, getting up, swinging the mallet, dancing and celebrating are recordings of real people, and so is the way ghosts wave their arms (#526, #527 and #528, the three stages of #525).
+`stills/strides.jpg` shows a stride before and after, `stills/moves.jpg` everything #527 added, and `stills/dances.jpg` everything #528 did. Nothing on the server knows about it.
 
 **Where they're from.** The CMU Graphics Lab Motion Capture Database, in the BVH version by Bruce Hahne (cgspeed.com, 2010), from the copy at
 https://github.com/una-dinosauria/cmu-mocap. Neither CMU nor Hahne places restrictions on its use. The acknowledgment CMU asks for:
@@ -3466,6 +3475,9 @@ https://github.com/una-dinosauria/cmu-mocap. Neither CMU nor Hahne places restri
 | Clip | Recording | What CMU calls it | Frames | Length |
 |---|---|---|---|---|
 | `stand` | subject 77, trial 02 | standing | 61 to 841 | 6.5 s |
+| `proud` | subject 137, trial 41 | Strong Man Wait | 2230 to 3034 | 6.7 s |
+| `loose` | subject 113, trial 21 | Standing Still | 500 to 1036 | 4.5 s |
+| `ready` | subject 77, trial 03 | ready stance | 393 to 919 | 4.4 s |
 | `jog` | subject 35, trial 22 | run/jog | 10 to 98 | one stride, 0.73 s |
 | `sprint` | subject 16, trial 46 | run/jog (about 4.3 m a second, the fastest with clean feet) | 19 to 101 | one stride, 0.68 s |
 | `back` | subject 141, trial 31 | Walk Backwards | 103 to 166 | one stride, 0.53 s |
@@ -3477,22 +3489,30 @@ https://github.com/una-dinosauria/cmu-mocap. Neither CMU nor Hahne places restri
 | `crash` | subject 82, trial 04 | Jump off ledge | 303 to 583 | 2.3 s, played in 0.85 s |
 | `fall` | subject 90, trial 18 | RugPullFall | 62 to 170 | 0.9 s, played in 0.8 s |
 | `getup` | subject 140, trial 08 | Get Up From Ground Laying on Back | 143 to 662 | 4.3 s, played in pieces |
+| `chop` | subject 79, trial 01 | chopping wood | 304 to 368 | 0.53 s, played in 0.27 s |
+| `bounce` | subject 22, trial 16 | synchronized jumping jacks | 64 to 198 | 1.1 s, played in 1 s |
+| `spin` | subject 5, trial 11 | dance - sideways steps, pirouette | 112 to 428 | 2.6 s, played in 2 s |
+| `twist` | subject 141, trial 12 | Dance, Twist | 246 to 408 | 1.35 s, played in 1 s |
+| `groove` | subject 93, trial 03 | charleston_01 | 100 to 260 | 1.33 s, played in 2 s |
+| `cheer` | subject 79, trial 69 | very happy | 164 to 440 | 2.3 s |
+| `haunt` | subject 54, trial 10 | ghost (human subject) | 3762 to 4288 | 4.4 s |
 
 CMU's sidesteps and backward steps were clean enough that nothing from 100STYLE was needed.
 
 **The converter** (`mocap/`) is run by hand, never by the build: `node games/bonk-royale-z/mocap/convert.ts [folder]`. It downloads the recordings into the
 folder unless they're there already, and writes `src/clips.ts`. The recordings aren't in the repo.
 
-- `recipes.ts` is the list of clips, running (`RECIPES`) and whole moves (`MOVE_RECIPES`): the recording, its frames (120 a second; frame 0 is the T-pose, never used), and when each foot lands and leaves the
+- `recipes.ts` is the list of clips, standing and running (`RECIPES`), whole moves (`MOVE_RECIPES`) and dances (`LOOP_RECIPES`): the recording, its frames (120 a second; frame 0 is the T-pose, never used), and when each foot lands and leaves the
   ground. **To change a clip or add one**, edit it and run the converter again.
 - `bvh.ts` reads a recording and works out where every joint is.
 - `convert.ts` turns them to face +z, scales them by how long their legs are, takes out the travel, spreads whatever's different between the end and the start over
   the whole clip so it loops, and keeps 30 frames a second. In a running clip it also times the stride, so the right foot lands at 0 and the left at a half and each is down for a quarter
   (`CONTACT`), and pins a foot that's down so it can't slide or twist. Backing up and sidestepping were only walked, with one foot landing before the other leaves, so there each foot is timed on its own.
   A whole move (`convertMove`) keeps how every joint is turned. One on the ground is raised or lowered so its lowest bit, backpack included, rests on the ground in every frame.
+  A dance (`convertLoop`) keeps how every joint is turned and how the head is too, and the last few frames melt into the ones before it started, so it loops. Its feet are on the ground, or as far off it as they were jumped.
 
 **A clip** is 33 numbers a frame (listed at `Clip` in `recorded.ts`), 16 bits each: the hips, the chest, the arms, and for each leg where the *foot* is and which way the knee points, not how
-the hip and knee are turned. A whole move is 31, with the legs' joints instead. All twelve are 55 KB of `clips.ts`, in the game's own download, so only people who open Bonk Royale Z get them. The limit for all of #525 is about 500 KB.
+the hip and knee are turned. A whole move is 31, with the legs' joints instead, and a dance 34, with the head as well. All 22 are about 135 KB of `clips.ts`, in the game's own download, so only people who open Bonk Royale Z get them. The limit for all of #525 is about 500 KB.
 
 **Playing them** (`recordedPose` in `recorded.ts`, on plain numbers):
 
@@ -3504,6 +3524,10 @@ the hip and knee are turned. A whole move is 31, with the legs' joints instead. 
   The clip is played quicker or slower through each part of the stride to fit.
 - **Feet that stay put:** while a foot's down it goes straight back at the speed they go forward, by how far they really went that frame. It rolls from the heel to the toe on whichever end is lower.
   The hip, knee and ankle are worked out from where the foot is, so a knee only ever bends the right way. Pushing off, the foot tips further over its toes to reach, and if a leg's still too short the hips sink.
+- **Ways of standing** (`STANDS`): four of them. Everyone starts on their own and takes the next each time they set off after standing about, so it never changes under someone who's standing still. The feet stop where
+  they'll stand, and the rest settles into it, so dodging from side to side doesn't show as a twitch.
+- **What sets people apart** (`habitsOf` in `gait.ts`), by their place in the lobby: where in their stride they start, strides up to 5% shorter or longer, how much they bounce and turn, how far they lean, and
+  where in a way of standing they are. Speeds are the same for everyone, and feet stay put whatever the stride.
 - **Slopes:** `leanUnder` in `client.ts` feels how the ground, roof or bumps lean under them, and the feet go on that slope.
 - **Size:** someone big or small from a mushroom takes strides to match (`scale` in `stepGait`).
 
@@ -3516,15 +3540,58 @@ the hip and knee are turned. A whole move is 31, with the legs' joints instead. 
 - **Being thrown** (`throwBack`) by a blast, a mallet, a vehicle, the sasquatch, a tentacle or the pigeon's gust: they tip the way they fly, with their legs flung out in front going backward, and land with a thump.
 - **Falling over and getting up** (`lyingPose`): knocked down, they fall on their back, sit up and rock about, crouch as they're helped, then stand. Running or jumping skips the rest of standing up. Knocked out for good, they fall
   where they were (dropping to the ground first if they were in the air) and are gone in the puff; there's only the puff for someone in a vehicle, under a parachute, in a bubble, in the tsunami or already down. They lie along the slope they're on.
-- **No recording:** sliding, parachutes, bubbles, seats, the tsunami and dances are posed as before, and blend in and out. Sliding, their lowest bit is kept out of the ground.
+- **Swinging the mallet** (`swinging`): the lean, the twist and the fold of the back from `chop` are added to standing or running, so the feet do what they were doing. `chopAt` in `mallet.ts` goes by the
+  same clock as `swingAt`, which moves the mallet just as it did before. The hit was always the moment you click, on the server.
+
+**Dances** (`loopPose`), the disco groove, the winner's celebration and ghosts:
+
+- **A dance** plays every joint as recorded. The groove does the legs, hips and 0.7 of the back, and fades out as they start to run; the weapon stays on the aim, waving to the beat as before.
+- **Ghosts** (`createGhost`) have no legs and no elbows: each stubby arm points from the recorded shoulder to the recorded hand, and the sheet leans with the recorded back. The bobbing is still worked out.
+
+**What still isn't from a recording, and why:**
+
+| Move | Why |
+|---|---|
+| The Robot dance | CMU's only robot (120_21) is a slow walk round in a circle, with none of the stiff clicks that make the dance |
+| Being hit, and the tip of being thrown | nobody was recorded being hit. Being thrown borrows the flung legs of `fall` |
+| Sliding | nothing like it was recorded |
+| Hanging from a parachute, in a bubble, in the tsunami | the same |
+| Sitting on the giant pigeon and in vehicles, and steering | people were recorded sitting down on stools, not sitting still with both legs out in front |
+| Turning on the spot | worked out, so feet land just where they need to, but timed like a recording (69_16) |
+| Aiming, reloading and holding a weapon | the game decides where people aim. The recordings of people carrying things (111_36, 113_26, 143_10 to 143_13) carry a box, a basket or a toolbox low down, not something they're aiming |
+| How the weapon nods and sways, and waves in the disco storm | it was tuned with the aim, which stays as it was |
+| A slow walk | nudging a stick gives a small jog |
+| Blinking, googly eyes and fingers | the recordings have no faces or fingers |
 
 **On the body** (`play` in `people.ts`): the weapon and the head are turned exactly as they were, and the hips and chest move under them. The weapon goes along with the shoulders without turning, and
-the hands stay on it, with the elbows swinging a little like the recorded ones. The other moves are posed as before, then mixed with the recordings by how much of each there is (sliding, the disco groove on the spot). A change of
-the whole body (jumping, sitting, falling, a dance) blends from how they were a moment ago, and so do the arms when they let go of a weapon or take hold of it.
+the hands stay on it, with the elbows swinging a little like the recorded ones. The other moves are posed as before, then mixed with the recordings by how much of each there is (sliding). A change of
+the whole body (jumping, sitting, falling, a dance) blends from how they were a moment ago, and so do the arms when they let go of a weapon or take hold of it. Recorded dances blend a bit slower, and the head comes round too, as they can be facing any way.
 
-**What it takes:** posing 8 people takes about 0.10 ms a frame (0.05 ms before motion capture) in Node on a GitHub Actions machine, so every quality level gets it.
+**What it takes:** working out the pose of 8 people and every bone's place, for one frame, in Node on a GitHub Actions machine:
 
-**Tests:** `test/recorded.test.ts` (loops without a jump, planted feet in 16 directions, joints, starting, stopping and changing direction, the aim against 1.9.0's numbers, blending), `test/gait.test.ts` (the mix of directions,
+| | 1.9.0, before motion capture | 1.11.0 | 1.12.0 |
+|---|---|---|---|
+| High (2 people in full, 6 lighter), running about | 0.07 ms | 0.13 ms | 0.13 ms |
+| Medium (all lighter), running about | 0.08 ms | 0.13 ms | 0.13 ms |
+| Low (all simple), running about | 0.07 ms | 0.12 ms | 0.13 ms |
+| Any level, all 8 dancing | 0.06 ms | 0.07 ms | 0.11 to 0.12 ms |
+| Any level, all 8 more than 40 units off | 0.07 ms | 0.12 to 0.13 ms | 0.06 to 0.07 ms on average |
+
+The level hardly matters, as every version of a body hangs on the same bones. At 60 frames a second a frame is 16.7 ms, so even a device ten times slower would spend about 1.3 ms of it here. Every level gets all of it. People far off
+are posed less often (`poseEvery` in `detail.ts`), spread out so they don't all come in the same frame; they still glide along in every frame. Drawing is the same as before: nothing was added to what's drawn. **Not measured:** any real phone, tablet or Chromebook.
+
+**What to look at when judging it:**
+
+- Do people look more alive than in Bonk Royale, or just busier? Is it still goofy?
+- Running, sidestepping and backing up at full speed, and setting off and stopping.
+- The mallet: does the swing feel as quick as before, and does the big fold forward get in the way of seeing who you hit in 3rd person?
+- The dances: is the Happy bounce happy enough as jumping jacks, and is the Wiggle still a wiggle with the arms down? Does the Robot look out of place next to them?
+- The Charleston in the disco storm, played at two thirds of the speed it was danced at: does it keep to the music?
+- A crowd at the end of the pigeon ride: does anyone still move in step?
+- People more than 40 and 80 units off through the sniper's scope and without it: does posing them less often show?
+- Low on a slow device: is the frame rate what it was?
+
+**Tests:** `test/recorded.test.ts` (loops without a jump, planted feet in 16 directions, joints, starting, stopping and changing direction, the aim against 1.9.0's numbers, blending, dances looping on their spot with their feet on the ground, what sets people apart, the size of all the clips), `test/dances.test.ts` (each dance is what it says, nothing snaps from one to another or half way through a spin, nothing left over), `test/mallet.test.ts` (the swing's moments against 1.11.0's, the body folding as it lands, feet staying put), `test/gait.test.ts` (the mix of directions,
 no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landings by how far they fell, flinching from the right side, throws, falling and getting up, staying where shots hit, ending in a normal stance),
 `test/moving.test.ts` (rounds of bots on every map, nobody in the ground or floating) and `test/mocap.test.ts` (reading a recording, the recipes).
 
@@ -3533,10 +3600,10 @@ no flicker going sideways, stepping round), `test/acting.test.ts` (jumps, landin
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
 Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 
-- **Motion capture** (#526, #527) has tests (see "Motion capture"), and was looked at as still frames, a few hundredths of a second apart, in a headless browser. The real client ran most of a round with bots in the Forest (in pairs, with
-  people going down, being helped up and going out) and part of one in the Suburbs at Low without an error, at 2 or 3 frames a second. Nobody has watched it move: whether running, sidestepping and backing up feel right at full speed, whether setting off and stopping look natural (the feet slide a little for the first few
-  steps, as they blend from standing), whether flinches are too much under SMG fire, whether hard landings get in the way, how it looks on the big hills and over rough ground, and whether the gun moves too much with the shoulders.
-  Sidestepping at full speed, the legs cross. Everyone falls on their back, whichever side the hit came from. There's no recording for a slow walk, so nudging a stick gives a small jog. Footstep sounds go by their own clock, not by the feet.
+- **Motion capture** (#526, #527, #528) has tests (see "Motion capture"), and was looked at as still frames in a headless browser. The real client ran a whole round with bots in the City at Low, with a disco storm and
+  through to the winner, without an error, at 2 to 5 frames a second. Nobody has watched it move: "What to look at when judging it" there says what to check. Known so far: the feet slide a little for the first few steps, and as someone starts or stops
+  dancing, as they blend. Sidestepping at full speed, the legs cross. Everyone falls on their back, whichever side the hit came from. There's no recording for a slow walk, so nudging a stick gives a small jog. Footstep sounds go by their own clock, not by the feet.
+  The spin turns round twice where it used to turn once, and the winner's celebration can't be seen by the winner in 1st person.
 - **Fractal trees** (#541) have tests (the same tree from the same seed, every limb smaller than the one it's on and joined to it, each kind's rule, outlines, trunks where shots stop, something underfoot on top, gaps in
   leafy crowns, triangles, neighbors that differ, and which version is drawn where). They were looked at as still frames in a headless browser at High and Medium, and the real client ran the start of a Forest round with bots without an error. Nobody has walked among them: whether the melting from one version to the next shows as
   a fine pattern of dots on a screen with big pixels, how the leaves look in the wind, how fast it runs on a real graphics card now there's more see-through edge to work out, and whether crowns you can see through make someone up a tree easier to spot.

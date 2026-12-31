@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { CLIPS } from '../src/clips.ts';
-import { danceMoves } from '../src/dances.ts';
-import { downAt, newGait, RUN_CADENCE_TOP, runStride, stepGait } from '../src/gait.ts';
+import { CLIPS, LOOPS, MOVES } from '../src/clips.ts';
+import { cheerMoves, danceMoves } from '../src/dances.ts';
+import { downAt, habitsOf, newGait, OWN_STRIDE, RUN_CADENCE_TOP, runStride, stepGait } from '../src/gait.ts';
 import type { Gait } from '../src/gait.ts';
 import { createPerson } from '../src/people.ts';
 import { WALK_SPEED } from '../src/physics.ts';
-import { CHANNELS, clipAt, CONTACT, HEEL, JOG_AT, LEG, recordedPose, sample, SOLE, SPRINT_AT, TOE, unpacked } from '../src/recorded.ts';
-import type { ClipName, RecordedPose } from '../src/recorded.ts';
+import { CHANNELS, clipAt, CONTACT, HEEL, JOG_AT, LEG, loopPose, LOOP_CHANNELS, lowestOf, mixPoses, recordedPose, sample, SOLE, SPRINT_AT, STANDS, TOE, unpacked } from '../src/recorded.ts';
+import type { Clip, ClipName, LoopName, RecordedPose } from '../src/recorded.ts';
 import { AT } from '../src/skeleton.ts';
 import { SPRINT_SPEED } from '../src/sprint.ts';
 import { aboutX, long, minus, plus, times, toLine, turned, undo } from '../src/turns.ts';
@@ -47,7 +47,9 @@ function run(speed: number, seconds: number, slope: number, each: (pose: Recorde
 }
 
 test('the clips are small, and made for the speeds people really go', () => {
-  assert.ok(NAMES.reduce((sum, name) => sum + CLIPS[name].data.length, 0) < 60_000);
+  // All of them together, as downloaded: the most #525 allows is 500 KB, and there's no need to get near it.
+  const all: Record<string, Clip> = { ...CLIPS, ...MOVES, ...LOOPS };
+  assert.ok(Object.values(all).reduce((sum, clip) => sum + clip.data.length, 0) < 160_000);
   for (const name of NAMES) {
     const numbers = unpacked(CLIPS[name]);
     assert.equal(numbers.length, CLIPS[name].frames * CHANNELS);
@@ -115,16 +117,17 @@ test('a foot on the ground hardly moves over it, whichever way they go, on the f
 test('changing direction is smooth: no joint jumps from one frame to the next, going round and round or straight back the other way', () => {
   const turn = (a: Quat, b: Quat) => long(toLine(times(undo(a), b)));
   const paths: ((t: number) => number)[] = [(t) => t * 2.5, (t) => (Math.floor(t / 0.8) % 2 ? Math.PI / 2 : -Math.PI / 2), (t) => (Math.floor(t / 0.8) % 2 ? Math.PI : 0), (t) => Math.PI / 2 + (Math.floor(t / 0.1) % 2 ? 0.25 : -0.25)];
-  for (const [n, path] of paths.entries()) {
-    const g = newGait();
+  for (const [n, path] of paths.entries()) for (const stand of [0, 1, 2, 3]) {
+    const own = { stand, swagger: stand - 1.5 > 0 ? 1 : -1 };
+    const g = newGait(habitsOf(stand));
     let was: RecordedPose | null = null;
     for (let t = 0; t < 5; t += DT) {
       const heading = path(t);
       stepGait(g, Math.sin(heading) * WALK_SPEED * DT, Math.cos(heading) * WALK_SPEED * DT, 0, DT);
-      const pose = recordedPose({ gait: g, time: t });
+      const pose = recordedPose({ gait: g, time: t, own });
       if (was) {
-        assert.ok(turn(was.pelvis, pose.pelvis) < 0.16 && turn(was.chest, pose.chest) < 0.16, `path ${n} at ${t}`);
-        assert.ok(long(minus(was.at, pose.at)) < 0.1, `path ${n} hips ${long(minus(was.at, pose.at))}`);
+        assert.ok(turn(was.pelvis, pose.pelvis) < 0.175 && turn(was.chest, pose.chest) < 0.17, `path ${n} standing ${stand} at ${t}: ${turn(was.pelvis, pose.pelvis)} ${turn(was.chest, pose.chest)}`);
+        assert.ok(long(minus(was.at, pose.at)) < 0.105, `path ${n} hips ${long(minus(was.at, pose.at))}`);
         for (const side of [0, 1] as const) assert.ok(long(minus(legOf(was, side).ankle, legOf(pose, side).ankle)) < 0.4, `path ${n} foot ${long(minus(legOf(was, side).ankle, legOf(pose, side).ankle))}`);
       }
       was = pose;
@@ -196,6 +199,92 @@ test('starting and stopping is smooth: no joint jumps from one frame to the next
   for (const side of [0, 1] as const) for (const end of soleOf(was!, side)) assert.ok(Math.abs(end[1]) < 0.01);
 });
 
+test('the dances go round and round without a jump, on their spot, with their feet on the ground, and no joint bent the wrong way', () => {
+  const turn = (a: Quat, b: Quat) => long(toLine(times(undo(a), b)));
+  for (const name of Object.keys(LOOPS) as LoopName[]) {
+    const { frames, seconds } = LOOPS[name];
+    const numbers = unpacked(LOOPS[name]);
+    assert.equal(numbers.length, frames * LOOP_CHANNELS);
+    assert.ok(numbers.every((v) => Number.isFinite(v) && Math.abs(v) < 4), name);
+    let was = loopPose(name, -0.5 / frames);
+    let highest = 0;
+    // A bit over once round, in half frames.
+    for (let i = 0; i < frames * 2 + 4; i++) {
+      const pose = loopPose(name, i / 2 / frames);
+      const what = `${name} at ${i / 2}`;
+      assert.ok(Math.hypot(pose.at[0], pose.at[2]) < 0.3, `${what} is off their spot`);
+      const low = lowestOf({ ...pose, arms: undefined });
+      highest = Math.max(highest, low);
+      assert.ok(low > -0.03 && low < 0.15, `${what}: ${low} off the ground`);
+      for (const side of [0, 1] as const) {
+        assert.ok(pose.knee[side] >= 0 && pose.knee[side] < 2.6 && pose.arms!.elbow[side] >= 0 && pose.arms!.elbow[side] < 2.6, what);
+        // Where the elbow gets to, not how the arm's twisted, as a straight one has no telling.
+        assert.ok(long(minus(pose.arm[side], was.arm[side])) < 0.3, `${what}: arm ${long(minus(pose.arm[side], was.arm[side]))}`);
+        assert.ok(turn(was.hip[side], pose.hip[side]) < 0.35 && Math.abs(was.knee[side] - pose.knee[side]) < 0.35, `${what}: leg`);
+      }
+      assert.ok(long(minus(pose.at, was.at)) < 0.06 && turn(was.pelvis, pose.pelvis) < 0.4 && turn(was.chest, pose.chest) < 0.4 && turn(was.head!, pose.head!) < 0.3, what);
+      was = pose;
+    }
+    // Only the bounce is all hops. The twist and the spin come up off the ground a little.
+    if (name === 'bounce') assert.ok(highest > 0.05);
+    if (name === 'groove' || name === 'cheer') assert.ok(highest < 0.03, name);
+    assert.ok(seconds > 1 && seconds < 5);
+  }
+});
+
+test('mixing two poses goes from one to the other', () => {
+  const [a, b] = [loopPose('twist', 0.1), loopPose('cheer', 0.4)];
+  for (const [t, goal] of [[0, a], [1, b]] as const) {
+    const mixed = mixPoses(a, b, t);
+    assert.ok(long(minus(mixed.at, goal.at)) < 1e-9 && long(toLine(times(undo(mixed.chest), goal.chest))) < 1e-6 && Math.abs(mixed.knee[0] - goal.knee[0]) < 1e-9);
+  }
+});
+
+test('people differ: how they stand, their stride, their swagger and when they step, but feet still stay put', () => {
+  const crowd = Array.from({ length: 8 }, (_, look) => habitsOf(look));
+  assert.equal(new Set(crowd.map((h) => h.phase.toFixed(2))).size, 8);
+  assert.equal(new Set(crowd.map((h) => h.stride.toFixed(3))).size, 8);
+  assert.equal(new Set(crowd.map((h) => STANDS[h.stand % STANDS.length])).size, STANDS.length);
+  for (const h of crowd) assert.ok(Math.abs(h.stride) <= OWN_STRIDE && Math.abs(h.swagger) <= 1);
+  // The first is just as recorded.
+  assert.deepEqual([crowd[0]!.stride, crowd[0]!.swagger, crowd[0]!.phase].map((v) => Math.abs(v)), [0, 0, 0]);
+  const gaits = crowd.map((h) => newGait(h));
+  const spots: number[] = [];
+  for (const [look, g] of gaits.entries()) {
+    let was: { ends: [Vec3, Vec3]; down: boolean } | null = null;
+    let slid = 0;
+    for (let i = 0; i < 180; i++) {
+      stepGait(g, 0, WALK_SPEED * DT, 0, DT);
+      const pose = recordedPose({ gait: g, time: i * DT, own: crowd[look]! });
+      const ends = soleOf(pose, 0).map((p) => plus(p, [0, 0, i * WALK_SPEED * DT])) as [Vec3, Vec3];
+      if (i > 90 && pose.down[0] && was?.down) {
+        slid += Math.min(...[0, 1].map((e) => long(minus(ends[e]!, was!.ends[e]!))));
+        assert.ok(slid < 0.035, `${look} slid ${slid}`);
+      } else slid = 0;
+      was = { ends, down: pose.down[0] };
+    }
+    spots.push(g.phase);
+  }
+  // Setting off together, they're soon spread out through a stride.
+  spots.sort((a, b) => a - b);
+  assert.ok(spots.at(-1)! - spots[0]! > 0.5);
+});
+
+test('after a run they stand another way, and a moment to turn round is no rest', () => {
+  const g = newGait(habitsOf(0));
+  const go = (speed: number, seconds: number) => { for (let t = 0; t < seconds; t += DT) stepGait(g, 0, speed * DT, 0, DT); };
+  go(0, 1);
+  assert.equal(g.runs, 0);
+  go(WALK_SPEED, 1);
+  assert.equal(g.runs, 1);
+  go(-WALK_SPEED, 1);
+  assert.equal(g.runs, 1);
+  go(0, 2);
+  assert.equal(g.runs, 1, 'it never changes while they stand');
+  go(WALK_SPEED, 1);
+  assert.equal(g.runs, 2);
+});
+
 /**
  * Where the weapon and the head pointed, and where the barrel ended, before there were any recordings (1.9.0), holding the SMG: speed, pitch, how far
  * into a stride, then the three.
@@ -249,7 +338,7 @@ test('jumping, sitting and dancing blend in and out of the recordings instead of
   t.mock.method(performance, 'now', () => now);
   const gait = { ...newGait(), phase: 0.3, speed: 9, vz: 9, was: 9 };
   const base = { gait, pitch: 0, weapon: 'smg' as const, airborne: false, hurt: 0 };
-  const others = { jumping: { airborne: true }, sitting: { sit: true }, dancing: { emote: danceMoves(2, 0.6) } };
+  const others = { jumping: { airborne: true }, sitting: { sit: true }, dancing: { emote: danceMoves(2, 0.6) }, twisting: { emote: danceMoves(4, 0.6) }, spinning: { emote: danceMoves(3, 0.6) }, cheering: { emote: cheerMoves(0.1) } };
   for (const [name, other] of Object.entries(others)) {
     const p = createPerson('#ff0000', 0, 'simple');
     const alone = createPerson('#ff0000', 0, 'simple');

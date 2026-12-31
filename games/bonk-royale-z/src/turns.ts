@@ -71,3 +71,17 @@ export const long = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 export const unit = (a: Vec3): Vec3 => scaled(a, 1 / Math.max(1e-9, long(a)));
 /** `a` with whatever of it goes along `line` (a length of 1) taken out, and a length of 1. */
 export const squareTo = (a: Vec3, line: Vec3): Vec3 => unit(minus(a, scaled(line, dot(a, line))));
+
+/** `t` of the way from one turn to another, the short way round. */
+export function between(a: Quat, b: Quat, t: number): Quat {
+  const flip = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -t : t;
+  const q = a.map((v, i) => v * (1 - t) + b[i]! * flip) as Quat;
+  const size = Math.hypot(...q);
+  return q.map((v) => v / size) as Quat;
+}
+/** The same for a whole list of numbers, with a turn (as fromLine takes it) starting at each of `turns`. */
+export function nearing(a: readonly number[], b: readonly number[], t: number, turns: readonly number[]): number[] {
+  const out = a.map((v, i) => v + (b[i]! - v) * t);
+  for (const i of turns) out.splice(i, 3, ...toLine(between(fromLine(a[i]!, a[i + 1]!, a[i + 2]!), fromLine(b[i]!, b[i + 1]!, b[i + 2]!), t)));
+  return out;
+}

@@ -55,10 +55,32 @@ export interface Gait {
   round: { foot: -1 | 0 | 1; at: number; from: number };
   /** How long the feet have been left behind, in seconds. */
   behind: number;
+  /** How much shorter and quicker their strides are than most people's (under 0, longer and slower), at most OWN_STRIDE either way. */
+  own: number;
+  /** How many times they've got going from standing about (REST at least), and how long they've stood still so far, in seconds. */
+  runs: number;
+  rested: number;
 }
 
-export function newGait(): Gait {
-  return { phase: 0, speed: 0, side: 0, ahead: 1, into: [0, 1], vx: 0, vz: 0, was: 0, turn: 0, yaw: null, feet: [0, 0], round: { foot: -1, at: 0, from: 0 }, behind: 0 };
+/** Only stopping for a moment, to go back the other way, isn't standing about. */
+const REST = 0.5;
+
+
+/** People's strides are up to this much shorter or longer than each other's, so a crowd doesn't run in step. */
+export const OWN_STRIDE = 0.05;
+
+/** What sets one person's moves apart from the next's, by their place in the lobby. The first is just as recorded. */
+export interface Habits { stand: number; swagger: number; stride: number; phase: number; time: number }
+export function habitsOf(look: number): Habits {
+  // Evenly spread out, however many there are: each one's as far as it can be from the ones before.
+  const spread = (by: number) => ((look * by + 0.5) % 1) * 2 - 1;
+  return { stand: look, swagger: spread(0.618), stride: spread(0.382) * OWN_STRIDE, phase: (look * 0.618) % 1, time: look * 2.3 };
+}
+
+export function newGait(habits?: Habits): Gait {
+  return {
+    own: habits?.stride ?? 0, runs: 0, rested: 0, phase: habits?.phase ?? 0, speed: 0, side: 0, ahead: 1, into: [0, 1], vx: 0, vz: 0, was: 0, turn: 0, yaw: null, feet: [0, 0], round: { foot: -1, at: 0, from: 0 }, behind: 0,
+  };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -98,10 +120,10 @@ export function waysOf(g: Gait): { ahead: number; back: number; left: number; ri
   return { ahead: ahead > 0 ? 1 - across : 0, back: ahead > 0 ? 0 : 1 - across, left: side > 0 ? across : 0, right: side > 0 ? 0 : across };
 }
 
-/** How much shorter their strides are for going sideways or back. */
+/** How much shorter their strides are for going sideways or back, and for being theirs. */
 export function shortness(g: Gait): number {
   const { back, left, right } = waysOf(g);
-  return (left + right) * SIDE_SHORT + back * BACK_SHORT;
+  return (left + right) * SIDE_SHORT + back * BACK_SHORT + g.own;
 }
 
 // --- Turning on the spot ---
@@ -164,6 +186,11 @@ export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: numbe
   g.vx += (vx - g.vx) * ease;
   g.vz += (vz - g.vz) * ease;
   g.speed = Math.hypot(g.vx, g.vz);
+  if (stepping(g) < 0.05) g.rested += dt;
+  else if (stepping(g) >= 1) {
+    if (g.rested > REST) g.runs++;
+    g.rested = 0;
+  }
   g.was += (g.speed - g.was) * (1 - Math.exp(-3 * dt));
   if (g.speed > 0.2) {
     g.side = g.vx / g.speed;

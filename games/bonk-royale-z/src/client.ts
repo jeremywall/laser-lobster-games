@@ -12,21 +12,21 @@ import { blowsIn, isSat, newActing, OUT_SECONDS, stepActing, takeBlow } from './
 import type { Blow } from './acting.ts';
 import { createChute } from './parachute.ts';
 import { createCrowd } from './crowd.ts';
-import { bestDetail, bigDetailAt, claddingAt, crowdDetail, detailAt, peopleDetail } from './detail.ts';
+import { bestDetail, bigDetailAt, claddingAt, crowdDetail, detailAt, peopleDetail, poseEvery } from './detail.ts';
 import type { Detail } from './detail.ts';
 import { createArm, PALM } from './hands.ts';
 import { HOLDS } from './weapons.ts';
 import { createControls } from './controls.ts';
 import { rumbleFor, shakePads } from './rumble.ts';
 import type { Press } from './controls.ts';
-import { MALLET_SHOVE_UP, swingAt } from './mallet.ts';
+import { MALLET_SHOVE_UP, SWING_LASTS, swingAt } from './mallet.ts';
 import { RELOAD_EARSHOT, RELOAD_SOUNDS, reloadPose } from './reload.ts';
 import { ammoChange, cuesFor, dancing, engineAt, gravityChange, honkAt } from './cues.ts';
 import { DISCO_BPM, DISCO_WARN } from './disco.ts';
 import { DISGUISE_AGAIN, DISGUISE_LOOKS, DISGUISES, propOf } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
-import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, wheelPick } from './dances.ts';
-import { newGait, stepGait } from './gait.ts';
+import { DANCE_EARSHOT, DANCE_STOP_MOVE, DANCES, danceMoves, CHEER_AFTER, cheerMoves, wheelPick } from './dances.ts';
+import { habitsOf, newGait, stepGait } from './gait.ts';
 import { gravityAt, LOW_GRAVITY_LASTS } from './gravity.ts';
 import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './incoming.ts';
 import { createMap } from './map.ts';
@@ -311,7 +311,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   /** How the ground under them leans, to their left and ahead, eased. */
   const slope: [number, number] = [0, 0];
   /** How they're walking: the steps their legs take (see gait.ts). */
-  const gait = newGait();
+  const gait = newGait(habitsOf(look));
   /** Jumping, landing, being hit, falling over and getting up (see acting.ts). */
   let acting = newActing();
   /** Knocked out and falling over: how long for, in seconds, and how fast they're dropping if it was in the air. Null when they aren't. */
@@ -330,6 +330,10 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   let emote = 0;
   let emoteFrom = 0;
   let noteAt = 0;
+  /** Since when they've stood still after winning (page time, s): after a moment they celebrate. */
+  let wonAt = 0;
+  /** How long since they were last posed, in seconds: Infinity when they never have been. */
+  let unposed = Infinity;
   /** When they last swung their mallet (page time, s). */
   let swungAt = -Infinity;
   /** How far they are into reloading. */
@@ -350,8 +354,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
     reload,
     root,
     person,
-    /** Poses them for this frame. True when they're dancing and it's time to puff out a music note. */
-    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, ground: number, grooving = false, simple = false, seat: Seat | null = null): boolean {
+    /** Poses them for this frame, `away` units from the view (far off, not in every frame). `won` is once they've won the round. True when they're dancing and it's time to puff out a music note. */
+    show(at: Spot, view: PlayerView, dt: number, nearby: boolean, ground: number, grooving = false, simple = false, seat: Seat | null = null, away = 0, won = false): boolean {
       const down = view.down > 0;
       const clockNow = performance.now() / 1000;
       const doing = view.alive ? view.dance ?? 0 : 0;
@@ -364,11 +368,18 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       low += ((view.alive && view.sliding ? 1 : 0) - low) * (1 - Math.exp(-14 * dt));
       stepGait(gait, last ? at.x - last.x : 0, last ? at.z - last.z : 0, at.yaw, dt, Math.max(0.3, scale));
       last = { ...at };
-      leanUnder(slope, at.x, at.y, at.z, at.yaw, dt);
+      unposed += dt;
+      const posing = unposed >= poseEvery(away) - dt / 2 || (simple && view.riding && !statue);
+      if (posing) leanUnder(slope, at.x, at.y, at.z, at.yaw, unposed);
       // Under a parachute or in a bubble, or bobbing in the tsunami, they hang there. Nothing's recorded for that.
       const hanging = !seat && (view.gliding || !!view.caught || (view.washed !== 0 && at.y - ground > 0.3));
       carried = !!seat || view.riding || hanging || view.washed !== 0;
-      stepActing(acting, { y: at.y, over: at.y - ground, speed: gait.speed, busy: carried || emote > 0 || view.sliding, down, help: view.helper ? view.help : 0 }, dt);
+      // The winner celebrates, until they do anything else.
+      const idle = won && !emote && !carried && !view.sliding && !view.firing && gait.speed < 0.5 && at.y - ground < 0.1 && clockNow - swungAt > SWING_LASTS;
+      if (!idle) wonAt = clockNow;
+      const cheered = clockNow - wonAt - CHEER_AFTER;
+      const cheering = cheered > 0;
+      stepActing(acting, { y: at.y, over: at.y - ground, speed: gait.speed, busy: carried || emote > 0 || cheering || view.sliding, down, help: view.helper ? view.help : 0 }, dt);
       hurt = Math.max(0, hurt - dt * 3);
       shieldFlash = Math.max(0, shieldFlash - dt * 2.5);
       // A springy grow or shrink that overshoots a little and wobbles to a stop.
@@ -394,11 +405,13 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       }
       stars.visible = down && isSat(acting);
       stars.rotation.y = clockNow * 3.4;
-      person.pose({
+      if (posing) person.pose({
         gait, acting, pitch: down ? 0 : at.pitch, weapon: WEAPONS[view.weapon] ?? 'smg', airborne: hanging, hurt, dance,
-        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : null, sprint: run, slide: low, slope, swing: swingAt(clockNow - swungAt),
+        emote: emote ? danceMoves(emote, clockNow - emoteFrom) : cheering ? cheerMoves(cheered) : null, sprint: run, slide: low, slope, swing: swingAt(clockNow - swungAt), swung: clockNow - swungAt,
         wheel: seat ? seat.steer : null, sit: !!seat || view.riding, reload: view.alive ? reload.at(view.weapon, clockNow * 1000) : null, loaded: !view.ammo.some(([w, loaded]) => w === view.weapon && loaded <= 0),
       });
+      // Everyone's second time comes after a different wait, so people far off aren't all posed in the same frame.
+      if (posing) unposed = unposed === Infinity ? (poseEvery(away) * (look % 4)) / 4 : 0;
       if (stars.visible) {
         // Round their head, wherever that's got to.
         person.group.updateWorldMatrix(true, true);
@@ -3732,6 +3745,7 @@ export const game: ClientGame<State, Action> = {
           // Teammates have names that show through walls instead (see mates.ts).
           id !== me && !areMates(p, mine) && Math.hypot(at.x - eye.x, at.z - eye.z) < LABEL_RANGE, arena ? floorAt(arena, at.x, at.z, at.y + 0.5, true) : 0,
           state.phase === 'play' && dancing(state, at), !has(rung, 'finish'), seated,
+          awayFromView(at.x, at.y + 1, at.z) / viewZoom(), state.phase === 'done' && p.alive && p.place === 1,
         );
         if (note && Math.hypot(at.x - eye.x, at.z - eye.z) < DANCE_EARSHOT) effects.notes(at.x, at.y + 2.2, at.z, 1);
         actor.glowAtNight(personGlow(dark, Math.hypot(at.x - eye.x, at.z - eye.z)));

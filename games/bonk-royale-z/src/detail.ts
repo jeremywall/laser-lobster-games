@@ -26,6 +26,14 @@ export const DETAIL_HOLD = 1.15;
 /** At most this many people are drawn in full at once: the nearest. In a crowd nobody can look at more. */
 export const PEOPLE_FULL = 2;
 
+/** People further off than this are posed at most so many times a second, the furthest first: they're small enough that nobody can tell. */
+export const POSE_LESS: readonly (readonly [away: number, times: number])[] = [[80, 15], [40, 30]];
+/** How long to leave between posing someone `away` units off, in seconds: 0 for every frame. */
+export function poseEvery(away: number): number {
+  const less = POSE_LESS.find(([from]) => away > from);
+  return less ? 1 / less[1] : 0;
+}
+
 // The map's things go square by square (see squares.ts), by how far off the nearest edge of their square is.
 /** The full versions of a square's things are drawn up to this far away. */
 export const SQUARE_FULL_RANGE = 5;
