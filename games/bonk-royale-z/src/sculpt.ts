@@ -244,7 +244,72 @@ function rounded(points: readonly (readonly [number, number])[], round: number, 
   return shape;
 }
 
+/**
+ * A box with its edges cut off, for the map's things, which there are hundreds of: 44 triangles
+ * where a rounded one takes at least 108. The light still rolls round its edges.
+ */
+export function bevelBox([w, h, d]: Vec, bevel = Math.min(w, h, d) * 0.18): THREE.BufferGeometry {
+  const half: Vec = [w / 2, h / 2, d / 2];
+  const position: number[] = [];
+  const normal: number[] = [];
+  const index: number[] = [];
+  // Three spots at each corner of the box, one on each face that meets there.
+  const corner = (sx: number, sy: number, sz: number, face: number) => ((sx > 0 ? 4 : 0) + (sy > 0 ? 2 : 0) + (sz > 0 ? 1 : 0)) * 3 + face;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+    for (let face = 0; face < 3; face++) {
+      const s: Vec = [sx, sy, sz];
+      for (let k = 0; k < 3; k++) {
+        position.push(s[k]! * (half[k]! - (k === face ? 0 : bevel)));
+        normal.push(k === face ? s[k]! : 0);
+      }
+    }
+  }
+  /** One triangle, turned so it faces away from the middle. */
+  const tri = (a: number, b: number, c: number) => {
+    const [p, q, r] = [a, b, c].map((i) => new THREE.Vector3().fromArray(position, i * 3)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const out = q.clone().sub(p).cross(r.clone().sub(p)).dot(p.clone().add(q).add(r)) > 0;
+    index.push(a, ...(out ? [b, c] : [c, b]));
+  };
+  const S = [-1, 1];
+  for (const s of S) {
+    for (let face = 0; face < 3; face++) {
+      const at = (u: number, v: number) => corner(...([0, 1, 2].map((k) => (k === face ? s : k === (face + 1) % 3 ? u : v)) as Vec), face);
+      tri(at(-1, -1), at(1, -1), at(1, 1));
+      tri(at(-1, -1), at(1, 1), at(-1, 1));
+    }
+  }
+  // The strip along each edge, between the two faces that meet there.
+  for (let axis = 0; axis < 3; axis++) {
+    const [f, g] = [(axis + 1) % 3, (axis + 2) % 3];
+    for (const u of S) for (const v of S) {
+      const at = (end: number, face: number) => corner(...([0, 1, 2].map((k) => (k === axis ? end : k === f ? u : v)) as Vec), face);
+      tri(at(-1, f), at(1, f), at(1, g));
+      tri(at(-1, f), at(1, g), at(-1, g));
+    }
+  }
+  for (const x of S) for (const y of S) for (const z of S) tri(corner(x, y, z, 0), corner(x, y, z, 1), corner(x, y, z, 2));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setIndex(index);
+  return g;
+}
+
 // --- Clay: joining it all up ---
+
+/** Where each corner is in its own bit's grain (x, y, z), and how much it shows (w). No two bits have the same grain. */
+function grainOf(shape: THREE.BufferGeometry, size: Vec, amount: number, bit: number): THREE.BufferAttribute {
+  const at = shape.getAttribute('position');
+  shape.computeBoundingBox();
+  const across = shape.boundingBox!.getSize(new THREE.Vector3()).toArray().map((n, k) => n * Math.abs(size[k]!));
+  const longest = across.indexOf(Math.max(...across));
+  const out = new Float32Array(at.count * 4);
+  for (let i = 0; i < at.count; i++) {
+    for (let k = 0; k < 3; k++) out[i * 4 + k] = at.getComponent(i, k) * size[k]! * (amount > 0 && k === longest ? 1.2 : amount > 0 ? 14 : 5) + ((bit * (k + 3) * 1.37) % 17);
+    out[i * 4 + 3] = Math.abs(amount);
+  }
+  return new THREE.BufferAttribute(out, 4);
+}
 
 /** Which bones a spot on the body moves with, and how much of each. */
 export type Bind = (x: number, y: number, z: number) => readonly (readonly [bone: number, share: number])[];
@@ -261,6 +326,11 @@ export class Clay {
   readonly fine: boolean;
   /** What the next bits move with, on a model with bones. */
   bind: Bind | null = null;
+  /**
+   * How much the next bits show their grain, on the map's things (see scenery.ts): over 0 it runs
+   * along each bit's longest way, as in wood, and under 0 it's blotchy, as in stone. Null leaves it out.
+   */
+  grain: number | null = null;
   private bits: THREE.BufferGeometry[] = [];
   private named: Sculpture['named'] = [];
   private corners = 0;
@@ -298,9 +368,12 @@ export class Clay {
     ));
     const color = new THREE.Color(typeof paint.color === 'number' ? paint.color : 0xffffff);
     const colors = new Float32Array(count * 3);
+    /** A shape with colors of its own, such as leaves, keeps them, under the coat's. */
+    const own = shape.getAttribute('color');
     const finish = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       color.toArray(colors, i * 3);
+      if (own) for (let k = 0; k < 3; k++) colors[i * 3 + k]! *= own.getComponent(i, k);
       finish[i * 3] = paint.rough;
       finish[i * 3 + 1] = paint.metal;
       finish[i * 3 + 2] = paint.glow;
@@ -320,6 +393,7 @@ export class Clay {
       g.setAttribute('skinIndex', new THREE.BufferAttribute(bones, 4));
       g.setAttribute('skinWeight', new THREE.BufferAttribute(shares, 4));
     }
+    if (this.grain !== null) g.setAttribute('grain', grainOf(shape, size, this.grain, this.bits.length));
     if (typeof paint.color === 'string') this.named.push({ name: paint.color, from: this.corners, count });
     this.corners += count;
     this.bits.push(g);
@@ -331,6 +405,12 @@ export class Clay {
     const thin = Math.min(...size);
     if (thin < (this.fine ? 0.0065 : 0.013)) return this.add(new THREE.BoxGeometry(...size), paint, at, [1, 1, 1], turn);
     return this.add(new RoundedBoxGeometry(...size, this.fine && thin > 0.03 ? 2 : 1, Math.min(round, thin * 0.499)), paint, at, [1, 1, 1], turn);
+  }
+
+  /** A box with its edges cut off, for the map's things. In the lighter version one too thin for that to show is left plain. */
+  block(paint: Coat, at: Vec, size: Vec, turn: Vec = [0, 0, 0], bevel?: number, order: THREE.EulerOrder = 'YXZ'): this {
+    const plain = Math.min(...size) < (this.fine ? 0.021 : 0.2);
+    return this.add(plain ? new THREE.BoxGeometry(...size) : bevelBox(size, bevel), paint, at, [1, 1, 1], turn, order);
   }
 
   /** A smooth ball or egg. */

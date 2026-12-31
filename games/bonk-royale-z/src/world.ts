@@ -4,7 +4,14 @@ import { DISGUISES_ON, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, tru
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
+import type { Detail } from './detail.ts';
+import { bushTop, BUSH_HEAP, hedgeTop, palmTop, palmTrunk, pineTop, PINE_TIERS, pineTrunk, roundTop, ROUND_TOP, roundTrunk } from './foliage.ts';
 import { has } from './quality.ts';
+import { mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
+import type { Prop3D } from './scenery.ts';
+import type { Vec } from './shapes.ts';
+import { createSquares, squareOf } from './squares.ts';
+import type { Stamp } from './squares.ts';
 import * as surfaces from './textures.ts';
 import type { Surface } from './textures.ts';
 
@@ -45,9 +52,10 @@ interface Wind {
  * thing stands (from \`from\` to \`to\` up, before it's scaled). Neighbors sway together and gusts
  * roll across the map. Done on the graphics card, so it costs nothing on the main thread.
  */
-function sway(material: THREE.Material, wind: Wind, amount: number, from: number, to: number, key: string, lawn = false): void {
+function sway(material: THREE.Material, wind: Wind, amount: number, from: number, to: number, key: string, lawn = false, soft = false): void {
   const time = wind.time;
   material.onBeforeCompile = (shader) => {
+    if (soft) softly(shader);
     // Grass is lit like the lawn it grows on, from above, on both sides of every blade, so a tuft
     // with the sun behind it isn't a dark smudge.
     if (lawn) shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3( 0.0, 1.0, 0.0 );');
@@ -69,6 +77,14 @@ function sway(material: THREE.Material, wind: Wind, amount: number, from: number
       }`);
   };
   material.customProgramCacheKey = () => key;
+}
+
+/**
+ * Lights both sides of every leaf the way its corners say, not by which side you see: like the
+ * ball of leaves it grows on, so a crown is soft and round and not a jumble of light and dark.
+ */
+function softly(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize( vNormal );');
 }
 
 /** A material's shadow that sways with it, so the shadows on itself stay put. */
@@ -108,10 +124,16 @@ const HOUSE = [0xf2e8d5, 0xc9d8e6, 0xe8d7a8, 0xd9b8a8, 0xbfd3b7, 0xf0f0ea];
 const ROOF = [0x7a3b2e, 0x4a4f57, 0x6b4a32, 0x3f5a6b];
 const CAR = [0xc8372d, 0x2f6fb5, 0xe8e8e8, 0x2b2b2b, 0xd9b23a, 0x3c8a5a, 0x8a8f96];
 
-interface Part { positions: number[]; normals: number[]; colors: number[]; uvs: number[] }
+interface Part {
+  positions: number[]; normals: number[]; colors: number[]; uvs: number[];
+  /** Whose corners they are, in turn: [square, how many corners] (see `owner`). */
+  runs: [square: number, corners: number][];
+}
 
 /** Lifts every face drawn while it's set, for something standing on a hill. */
 let lift = 0;
+/** The square (see squares.ts) whose high-poly things take the place of what's drawn while it's set, or -1 for what's always drawn. */
+let owner = -1;
 
 /** Collects flat faces into one mesh for each chunk, each face with its own color. */
 class Faces {
@@ -134,8 +156,12 @@ class Faces {
     // Each face goes in the chunk its middle is in.
     const key = chunkOf(c.reduce((sum, p) => sum + p[0]!, 0) / c.length, c.reduce((sum, p) => sum + p[2]!, 0) / c.length);
     let part = this.parts.get(key);
-    if (!part) this.parts.set(key, (part = { positions: [], normals: [], colors: [], uvs: [] }));
-    for (const i of c.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]) {
+    if (!part) this.parts.set(key, (part = { positions: [], normals: [], colors: [], uvs: [], runs: [] }));
+    const corners = c.length === 3 ? [0, 1, 2] : [0, 1, 2, 0, 2, 3];
+    const last = part.runs.at(-1);
+    if (last?.[0] === owner) last[1] += corners.length;
+    else part.runs.push([owner, corners.length]);
+    for (const i of corners) {
       part.positions.push(c[i]![0]!, c[i]![1]! + lift, c[i]![2]!);
       part.normals.push(normal.x, normal.y, normal.z);
       part.colors.push(this.color.r, this.color.g, this.color.b);
@@ -231,6 +257,7 @@ class Faces {
       add('uv', part.uvs, 2);
       const mesh = new THREE.Mesh(geometry, material);
       mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData.runs = part.runs;
       return mesh;
     });
   }
@@ -443,8 +470,8 @@ export interface World {
    * shadows as the real ones here. Garden gnomes aren't the map's, so the client draws those. Call it before `follow`.
    */
   setProps(props: readonly Prop[]): void;
-  /** Keeps the sun's shadows around the player. */
-  follow(x: number, z: number): void;
+  /** Keeps the sun's shadows and the high-poly squares (see squares.ts) around the player, at (x, z) and `y` up. */
+  follow(x: number, z: number, y?: number): void;
   update(time: number): void;
   /** Light from the whole sky, for shiny things to reflect. Free it when the map goes. */
   environment(renderer: THREE.WebGLRenderer): THREE.Texture;
@@ -656,6 +683,44 @@ export function createWorld(arena: Arena, rung: number): World {
     }
   }
 
+  // --- High-poly things, by the square (see squares.ts) ---
+  /** Only made when the map is built with them. At Low the map is just the simple one, as in Bonk Royale. */
+  const squares = built('models') ? createSquares(world) : null;
+  const place = new THREE.Object3D();
+  const stampColor = new THREE.Color();
+  const stamps = new Map<string, Stamp>();
+  /** Things that cast a shadow of their own: the ones that take a simple thing's place. */
+  const CASTS = /^(crate|fence|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls)$/;
+  const stampOf = (name: Prop3D): Stamp => {
+    let stamp = stamps.get(name);
+    if (!stamp) stamps.set(name, (stamp = { shape: { full: propShape(name, true), lighter: propShape(name, false) }, material: mapMaterial(), casts: CASTS.test(name) }));
+    return stamp;
+  };
+  /** Stands a high-poly thing on the map, lifted like everything else on a hill. `dye` is its own color, times `shade`. */
+  function put(name: Prop3D, x: number, y: number, z: number, yaw = 0, dye = 0xffffff, shade = 1, size: Vec = [1, 1, 1]) {
+    if (!squares) return;
+    place.position.set(x, y + lift, z);
+    place.rotation.set(0, yaw, 0);
+    place.scale.set(...size);
+    place.updateMatrix();
+    squares.stand(name, stampOf(name), place.matrix, stampColor.set(dye).multiplyScalar(shade));
+  }
+  /** Draws something simple that a high-poly one takes the place of up close. */
+  function standIn(x: number, z: number, draw: () => void) {
+    owner = squareOf(x, z);
+    draw();
+    owner = -1;
+  }
+  if (!arena.round) {
+    for (let i = 0; i < HALF * 2 / 3; i++) {
+      const at = -HALF + 1.5 + i * 3;
+      for (const s of [-1, 1]) {
+        put('edgeStone', at, 0, s * (HALF + 0.5));
+        put('edgeStone', s * (HALF + 0.5), 0, at, Math.PI / 2);
+      }
+    }
+  }
+
   // --- Everything solid ---
   const office = new Faces();
   const shops = new Faces();
@@ -672,6 +737,8 @@ export function createWorld(arena: Arena, rung: number): World {
   const logs: THREE.BufferGeometry[] = [];
   const smooth: THREE.BufferGeometry[] = [];
   const tires: THREE.BufferGeometry[] = [];
+  /** Where each hedge is, and its shade: they're dressed in leaves along with the trees. */
+  const hedgeSpots: [x: number, z: number, shade: number][] = [];
   const c = new THREE.Color();
   const shaded = (geometry: THREE.BufferGeometry, color: number, vary = 0) => {
     const count = geometry.getAttribute('position').count;
@@ -682,6 +749,7 @@ export function createWorld(arena: Arena, rung: number): World {
       colors.push(c.r, c.g, c.b);
     }
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.userData.owner = owner;
     return geometry;
   };
 
@@ -699,6 +767,7 @@ export function createWorld(arena: Arena, rung: number): World {
     const { x0, x1, z0, z1, h } = b;
     const mx = (x0 + x1) / 2;
     const mz = (z0 + z1) / 2;
+    const alongX = x1 - x0 > z1 - z0;
     switch (b.look) {
       case 'building': {
         office.setColor(pick(BUILDING, b.tint));
@@ -713,10 +782,14 @@ export function createWorld(arena: Arena, rung: number): World {
         plain.sides(x0 - 0.2, x1 + 0.2, h - 0.6, h + 0.5, z0 - 0.2, z1 + 0.2);
         if (b.tint % 3 === 0) {
           // An air conditioner, with a rubber duck that somebody left up there.
-          plain.setColor(0x8f969c);
-          plain.box(mx - 1.5, mx + 1.5, h, h + 1.6, mz - 1.2, mz + 1.2);
+          standIn(mx, mz, () => {
+            plain.setColor(0x8f969c);
+            plain.box(mx - 1.5, mx + 1.5, h, h + 1.6, mz - 1.2, mz + 1.2);
+          });
+          put('airCon', mx, h, mz);
           if (b.tint % 2 === 0) duck(mx, h + 1.6, mz, 1.4, b.tint);
         }
+        if (squares) dressBuilding(b);
         break;
       }
       case 'house': {
@@ -733,12 +806,16 @@ export function createWorld(arena: Arena, rung: number): World {
         plain.box(x1 - 2.5, x1 - 1.5, wallTop, wallTop + 2.6, mz - 0.5, mz + 0.5);
         plain.setColor(0x4a4a4a);
         plain.top(x1 - 2.4, x1 - 1.6, wallTop + 2.61, mz - 0.4, mz + 0.4);
+        put('houseWalls', mx, 0, mz);
+        // Its ridge runs the way `Faces.roof` draws it.
+        const over = ROOFS.house!.overhang;
+        put('houseRoof', mx, 0, mz, x1 + over - (x0 - over) >= z1 + over - (z0 - over) ? 0 : Math.PI / 2, pick(ROOF, b.tint), 0.8);
         break;
       }
       case 'cabin': {
         wood.setColor(0x9a6e48);
         wood.sides(x0, x1, 0, h, z0, z1, 2);
-        logs.push(...[...Array(Math.floor(h / 0.55))].map((_, i) => {
+        standIn(mx, mz, () => logs.push(...[...Array(Math.floor(h / 0.55))].map((_, i) => {
           const y = 0.45 + i * 0.55;
           const geometries: THREE.BufferGeometry[] = [];
           for (const [along, length, cx, cz] of [[true, x1 - x0 + 0.5, mx, z0], [true, x1 - x0 + 0.5, mx, z1], [false, z1 - z0 + 0.5, x0, mz], [false, z1 - z0 + 0.5, x1, mz]] as const) {
@@ -746,8 +823,12 @@ export function createWorld(arena: Arena, rung: number): World {
             if (!along) log.rotateY(Math.PI / 2);
             geometries.push(shaded(unindexed(log.translate(cx, y, cz)), 0x6e4a2e, 0.15));
           }
-          return mergeGeometries(geometries);
-        }));
+          const wall = mergeGeometries(geometries);
+          wall.userData.owner = owner;
+          return wall;
+        })));
+        put('cabinWalls', mx, 0, mz);
+        put('cabinRoof', mx, 0, mz);
         roofs.setColor(0x4a5a46);
         roofs.roof(b, h, ROOFS.cabin!.rise, ROOFS.cabin!.overhang);
         plain.setColor(0x3b2a1c);
@@ -761,6 +842,7 @@ export function createWorld(arena: Arena, rung: number): World {
         roofs.pyramid(x0 - ROOFS.hut!.overhang, x1 + ROOFS.hut!.overhang, z0 - ROOFS.hut!.overhang, z1 + ROOFS.hut!.overhang, h, h + ROOFS.hut!.rise, 1.2);
         plain.setColor(0x4a3423);
         plain.box(mx - 0.7, mx + 0.7, 0, 2.2, z0 - 0.08, z1 + 0.08);
+        put('hutTrim', mx, 0, mz);
         break;
       }
       case 'shed':
@@ -768,35 +850,48 @@ export function createWorld(arena: Arena, rung: number): World {
         wood.sides(x0, x1, 0, h, z0, z1, 2);
         plain.setColor(0x5a5f66);
         plain.box(x0 - 0.2, x1 + 0.2, h, h + 0.15, z0 - 0.2, z1 + 0.2);
+        put('shedTrim', mx, 0, mz);
         break;
       case 'crate':
         crates.setColor(0xffffff, 0.85 + (b.tint % 10) / 40);
-        crates.box(x0, x1, 0, h, z0, z1);
+        standIn(mx, mz, () => crates.box(x0, x1, 0, h, z0, z1));
+        put('crate', mx, 0, mz, 0, 0xffffff, 0.85 + (b.tint % 10) / 40);
         break;
       case 'car':
-        drawCar(b);
+        standIn(mx, mz, () => drawCar(b));
+        put('car', mx, 0, mz, (alongX ? Math.PI / 2 : 0) + (b.tint % 2 ? 0 : Math.PI), pick(CAR, b.tint));
         break;
       case 'fence':
         plain.setColor(0xefe9dc);
-        plain.box(x0, x1, 0.15, h, z0, z1);
+        standIn(mx, mz, () => plain.box(x0, x1, 0.15, h, z0, z1));
+        put('fence', mx, 0, mz);
         break;
-      case 'hedge':
-        hedges.setColor(0x3f7d3a, 0.9 + random() * 0.2);
-        hedges.sides(x0, x1, 0, h, z0, z1, 1.5);
-        hedges.top(x0, x1, h, z0, z1, 1.5);
+      case 'hedge': {
+        const shade = 0.9 + random() * 0.2;
+        hedges.setColor(0x3f7d3a, shade);
+        standIn(mx, mz, () => {
+          hedges.sides(x0, x1, 0, h, z0, z1, 1.5);
+          hedges.top(x0, x1, h, z0, z1, 1.5);
+        });
+        hedgeSpots.push([mx, mz, shade]);
         break;
+      }
       case 'fountain':
         plain.setColor(0xd7d0c2);
         plain.box(x0, x1, 0, h, z0, z1);
         glass.setColor(0x4fb3d9);
         glass.top(x0 + 0.4, x1 - 0.4, h + 0.02, z0 + 0.4, z1 - 0.4);
         duck(mx, h + 0.05, mz, 0.9, b.tint);
+        put('fountainTrim', mx, 0, mz);
         break;
       case 'bench':
-        plain.setColor(0x8a5a36);
-        plain.box(x0, x1, 0.4, h, z0, z1);
-        plain.setColor(0x333333);
-        plain.box(x0 + 0.1, x1 - 0.1, 0, 0.4, z0 + 0.2, z1 - 0.2);
+        standIn(mx, mz, () => {
+          plain.setColor(0x8a5a36);
+          plain.box(x0, x1, 0.4, h, z0, z1);
+          plain.setColor(0x333333);
+          plain.box(x0 + 0.1, x1 - 0.1, 0, 0.4, z0 + 0.2, z1 - 0.2);
+        });
+        put('bench', mx, 0, mz);
         break;
       case 'tower': {
         const radius = (x1 - x0) / 2;
@@ -810,27 +905,62 @@ export function createWorld(arena: Arena, rung: number): World {
         lamps.setColor(0xfff3a0);
         lamps.sides(mx - radius * 0.5, mx + radius * 0.5, h, h + 1.6, mz - radius * 0.5, mz + radius * 0.5);
         smooth.push(shaded(unindexed(new THREE.ConeGeometry(radius * 0.8, 1.4, 16).translate(mx, h + 2.3, mz)), 0xd8312a));
+        put('towerTrim', mx, 0, mz);
         break;
       }
       case 'rock': {
         const shape = lumpy(new THREE.DodecahedronGeometry(1, 1), 0.18, b.tint);
-        shape.scale((x1 - x0) / 1.6, h / 1.2, (z1 - z0) / 1.6);
-        shape.rotateY(random() * Math.PI);
+        const size: Vec = [(x1 - x0) / 1.6, h / 1.2, (z1 - z0) / 1.6];
+        shape.scale(...size);
+        const turn = random() * Math.PI;
+        shape.rotateY(turn);
         shape.translate(mx, h * 0.42, mz);
         const stone = 0x8a8a86 + Math.floor(random() * 3) * 0x080808;
-        rocks.push(shaded(unindexed(shape), stone, 0.22));
+        standIn(mx, mz, () => rocks.push(shaded(unindexed(shape), stone, 0.22)));
+        put(`rock${b.tint % ROCK_SHAPES}` as Prop3D, mx, h * 0.42, mz, turn, stone, 1, size);
         break;
       }
       case 'log': {
-        const alongX = x1 - x0 > z1 - z0;
         const length = Math.max(x1 - x0, z1 - z0);
         const shape = new THREE.CylinderGeometry(h / 2, h / 2, length, 12);
         shape.rotateZ(Math.PI / 2);
         if (!alongX) shape.rotateY(Math.PI / 2);
         shape.translate(mx, h / 2, mz);
-        logs.push(shaded(unindexed(shape), 0x6e4a2e, 0.12));
+        standIn(mx, mz, () => logs.push(shaded(unindexed(shape), 0x6e4a2e, 0.12)));
+        put('log', mx, 0, mz, alongX ? 0 : Math.PI / 2);
         break;
       }
+    }
+  }
+
+  /** An office block's high-poly trim: a frame on every painted window, shop fronts, drainpipes, and stones along its ledge and roof. */
+  function dressBuilding(b: Box) {
+    const { x0, x1, z0, z1, h } = b;
+    const wall = pick(BUILDING, b.tint);
+    const rows = Math.max(1, Math.round((h - 3.5) / 7));
+    const high = (h - 3.5) / rows;
+    for (const [cx, cz, long, yaw] of [
+      [(x0 + x1) / 2, z1, x1 - x0, 0], [(x0 + x1) / 2, z0, x1 - x0, Math.PI], [x1, (z0 + z1) / 2, z1 - z0, Math.PI / 2], [x0, (z0 + z1) / 2, z1 - z0, -Math.PI / 2],
+    ] as const) {
+      const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+      /** Along the wall from its middle, and out from it. */
+      const on = (name: Prop3D, along: number, y: number, out: number, dye: number, shade: number, size?: Vec) =>
+        put(name, cx + along * cos + out * sin, y, cz - along * sin + out * cos, yaw, dye, shade, size);
+      // The windows are painted two by two on tiles about 7 across (see `Faces.sides` and `officeWall`).
+      const tiles = Math.max(1, Math.round(long / 7));
+      const wide = long / tiles;
+      for (let i = 0; i < tiles; i++) {
+        const left = -long / 2 + i * wide;
+        on('shopTile', left + wide / 2, 0, 0, 0xe8e4dc, 0.85 + (b.tint % 4) * 0.05, [wide / 7, 1, 1]);
+        for (let row = 0; row < rows; row++) {
+          for (const u of [0.25, 0.75]) for (const v of [0.246, 0.746]) on('officeWindow', left + u * wide, 3.5 + (row + v) * high, 0, wall, 1, [wide / 7, high / 7, 1]);
+        }
+      }
+      const blocks = Math.round(long / 1.15);
+      for (let i = 0; i < blocks; i++) on('ledgeBlock', ((i + 0.5) / blocks - 0.5) * long, 3.31, 0.15, pick(BUILDING, b.tint + 3), 0.8);
+      const stones = Math.round((long + 0.4) / 1.25);
+      for (let i = 0; i < stones; i++) on('copingStone', ((i + 0.5) / stones - 0.5) * (long + 0.4), h + 0.52, 0.1, 0xd6d0c4, 1, [(long + 0.4) / stones, 1, 1]);
+      on('drainpipe', long / 2 - 0.3, 3.7, 0, 0xffffff, 1, [1, h - 4.3, 1]);
     }
   }
 
@@ -889,6 +1019,9 @@ export function createWorld(arena: Arena, rung: number): World {
   /** A rubber duck, because why not. \`size\` is its height. */
   function duck(x: number, y: number, z: number, size: number, tint: number) {
     const turn = (tint * 1.7) % (Math.PI * 2);
+    const was = owner;
+    owner = squareOf(x, z);
+    put('duck', x, y, z, turn, 0xffffff, 1, [size, size, size]);
     const parts = [
       shaded(new THREE.SphereGeometry(0.5, 16, 12).scale(1.25, 0.85, 1).translate(0, 0.42, 0), 0xffd23f),
       shaded(new THREE.SphereGeometry(0.34, 16, 12).translate(0.42, 0.95, 0), 0xffd23f),
@@ -897,7 +1030,12 @@ export function createWorld(arena: Arena, rung: number): World {
       shaded(new THREE.SphereGeometry(0.06, 8, 6).translate(0.66, 1.04, 0.17), 0x111111),
       shaded(new THREE.SphereGeometry(0.06, 8, 6).translate(0.66, 1.04, -0.17), 0x111111),
     ];
-    for (const g of parts) smooth.push(unindexed(g.scale(size, size, size).rotateY(turn).translate(x, y, z)));
+    for (const g of parts) {
+      const piece = unindexed(g.scale(size, size, size).rotateY(turn).translate(x, y, z));
+      piece.userData.owner = owner;
+      smooth.push(piece);
+    }
+    owner = was;
   }
 
   const glossy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.15 });
@@ -921,6 +1059,7 @@ export function createWorld(arena: Arena, rung: number): World {
     for (const mesh of faces.meshes(material)) {
       if (faces === lamps || faces === glass) mesh.castShadow = false;
       addPart(mesh);
+      squares?.swapMerged(mesh.geometry, mesh.userData.runs as Part['runs']);
     }
   }
   const merged: [THREE.BufferGeometry[], THREE.Material][] = [
@@ -938,6 +1077,7 @@ export function createWorld(arena: Arena, rung: number): World {
       const mesh = new THREE.Mesh(mergeGeometries(group.map(unindexed)), material);
       mesh.castShadow = mesh.receiveShadow = true;
       addPart(mesh);
+      squares?.swapMerged(mesh.geometry, group.map((g) => [(g.userData.owner as number | undefined) ?? -1, (g.index ?? g.getAttribute('position')).count]));
     }
     for (const g of list) g.dispose();
   }
@@ -945,6 +1085,7 @@ export function createWorld(arena: Arena, rung: number): World {
   // --- Trees, one instanced mesh per part ---
   const spot = new THREE.Object3D();
   const color = new THREE.Color();
+  const WHITE = new THREE.Color(0xffffff);
   const barkMap = look.bark.map.clone();
   barkMap.repeat.set(2, 2);
   barkMap.needsUpdate = true;
@@ -956,18 +1097,40 @@ export function createWorld(arena: Arena, rung: number): World {
   // High: tree tops sway in the wind; trunks stay put.
   if (built('wind')) sway(leafMaterial, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
   const leafShadow = built('wind') ? swayingShadow(wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow') : null;
-  /** One piece of something there are lots of: its shape, its look, its colors if they vary, and its shadow if that sways. */
-  interface Piece { shape: THREE.BufferGeometry; material: THREE.Material; tints?: number[]; shadow?: THREE.Material | null }
-  /** Everything someone in disguise can turn into, in pieces, and how big it is. */
-  const costumes = new Map<DisguiseKind, { pieces: Piece[]; size: number }>();
-  function plant(kind: 'pine' | 'round' | 'palm', trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[]) {
-    if (kind !== 'round') {
-      costumes.set(kind === 'pine' ? 'tree' : 'palm', {
+  // High poly: every leaf is its own, so there's no picture on them. They sway just the same.
+  const leafySurface = new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: true, side: THREE.DoubleSide });
+  if (built('wind')) sway(leafySurface, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leafy', false, true);
+  else {
+    leafySurface.onBeforeCompile = softly;
+    leafySurface.customProgramCacheKey = () => 'leafy';
+  }
+  /** The full and lighter shapes of something that grows. */
+  const grown = (make: (fine: boolean) => THREE.BufferGeometry, material: THREE.Material, shadow: THREE.Material | null = null): Stamp => ({
+    shape: { full: make(true), lighter: make(false) }, material, shadow, casts: true,
+  });
+  /**
+   * One piece of something there are lots of: its shape, its look, its colors if they vary, and its
+   * shadow if that sways. `shade` is how bright it is if it's always the same.
+   */
+  interface Piece { shape: THREE.BufferGeometry; material: THREE.Material; tints?: number[]; shadow?: THREE.Material | null; shade?: number }
+  /** Everything someone in disguise can turn into, in pieces, and how big it is. `fine` is its high-poly pieces, if the map has them. */
+  const costumes = new Map<DisguiseKind, { pieces: Piece[]; fine: { stamp: Stamp; tints?: number[]; shade?: number }[]; size: number }>();
+  function plant(
+    kind: 'pine' | 'round' | 'palm', trunk: THREE.BufferGeometry, crown: THREE.BufferGeometry, tints: number[],
+    fineTrunk: (fine: boolean) => THREE.BufferGeometry, fineCrown: (fine: boolean) => THREE.BufferGeometry,
+  ) {
+    const trees = arena.trees.filter((t) => t.kind === kind);
+    const disguise = kind === 'pine' ? 'tree' : kind === 'palm' ? 'palm' : null;
+    const needed = trees.length > 0 || (disguise && DISGUISES_ON[arena.kind].includes(disguise));
+    const fine = squares && needed ? { trunk: grown(fineTrunk, barkMaterial), crown: grown(fineCrown, leafySurface, leafShadow) } : null;
+    if (disguise) {
+      costumes.set(disguise, {
         size: kind === 'pine' ? TREE_SIZE : PALM_SIZE, pieces: [{ shape: trunk, material: barkMaterial }, { shape: crown, material: leafMaterial, tints, shadow: leafShadow }],
+        fine: fine ? [{ stamp: fine.trunk }, { stamp: fine.crown, tints }] : [],
       });
     }
     let n = 0;
-    for (const list of byChunk(arena.trees.filter((t) => t.kind === kind), (t) => [t.x, t.z])) {
+    for (const list of byChunk(trees, (t) => [t.x, t.z])) {
       const trunks = new THREE.InstancedMesh(trunk, barkMaterial, list.length);
       const crowns = new THREE.InstancedMesh(crown, leafMaterial, list.length);
       list.forEach((t, k) => {
@@ -983,29 +1146,26 @@ export function createWorld(arena: Arena, rung: number): World {
         trunks.setMatrixAt(k, spot.matrix);
         crowns.setMatrixAt(k, spot.matrix);
         crowns.setColorAt(k, color.set(tints[i % tints.length]!).multiplyScalar(0.85 + ((i * 37) % 30) / 100));
+        if (!squares || !fine) return;
+        squares.stand(`${kind} trunk`, fine.trunk, spot.matrix, WHITE);
+        squares.stand(`${kind} top`, fine.crown, spot.matrix, color);
       });
       if (leafShadow) crowns.customDepthMaterial = leafShadow;
       for (const mesh of [trunks, crowns]) {
         mesh.castShadow = mesh.receiveShadow = true;
         addPart(mesh);
+        squares?.swapCopies(mesh);
       }
     }
   }
   plant('pine',
     new THREE.CylinderGeometry(0.22, 0.42, 3.6, 10).translate(0, 1.8, 0),
-    mergeGeometries([
-      lumpy(new THREE.ConeGeometry(2.5, 2.8, 12, 2).translate(0, 3.2, 0), 0.08, 1),
-      lumpy(new THREE.ConeGeometry(2.1, 2.6, 12, 2).translate(0, 4.5, 0), 0.08, 2),
-      lumpy(new THREE.ConeGeometry(1.6, 2.4, 12, 2).translate(0, 5.8, 0), 0.08, 3),
-      lumpy(new THREE.ConeGeometry(1.0, 2.0, 10, 2).translate(0, 7.0, 0), 0.08, 4),
-    ].map(unindexed)),
-    [0x2f6b3a, 0x295e35, 0x3a7a44]);
+    mergeGeometries(PINE_TIERS.map(([r, h, y], i) => unindexed(lumpy(new THREE.ConeGeometry(r, h, i < 3 ? 12 : 10, 2).translate(0, y, 0), 0.08, i + 1)))),
+    [0x2f6b3a, 0x295e35, 0x3a7a44], pineTrunk, pineTop);
   plant('round',
     new THREE.CylinderGeometry(0.24, 0.42, trunkHeight({ kind: 'round', size: 1 }) + 0.5, 10).translate(0, 1.75, 0),
-    mergeGeometries([
-      [1.9, 0, 4.5, 0], [1.4, 1.2, 3.9, 0.5], [1.3, -1.1, 4.0, -0.6], [1.2, 0.3, 3.8, -1.2], [1.1, -0.4, 5.3, 0.6],
-    ].map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r!, 2), 0.12, i).translate(x!, y!, z!)))),
-    [0x4f9a3f, 0x5fae48, 0x3f8a3a, 0x7aa83a]);
+    mergeGeometries(ROUND_TOP.map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r, 2), 0.12, i).translate(x, y, z)))),
+    [0x4f9a3f, 0x5fae48, 0x3f8a3a, 0x7aa83a], roundTrunk, roundTop);
   const fronds = Array.from({ length: 9 }, (_, i) => {
     const leaf = new THREE.BoxGeometry(0.6, 0.05, 3.4, 1, 1, 4);
     // Each frond droops toward its tip.
@@ -1025,13 +1185,11 @@ export function createWorld(arena: Arena, rung: number): World {
       ...fronds,
       ...[[0.25, 0.15], [-0.15, 0.25], [0.05, -0.28]].map(([dx, dz]) => unindexed(new THREE.SphereGeometry(0.22, 8, 6).translate(0.5 + dx!, 5.85, dz!))),
     ]),
-    [0x4f9a3f, 0x5aa845]);
+    [0x4f9a3f, 0x5aa845], palmTrunk, palmTop);
 
   // --- Bushes and trash cans, and whatever anyone in disguise has turned into ---
   /** A bush: a low heap of leafy clumps, about BUSH (in disguise.ts) in size. */
-  const bush = mergeGeometries([
-    [0.6, 0, 0.5, 0], [0.48, 0.42, 0.36, 0.14], [0.46, -0.4, 0.38, -0.08], [0.42, 0.1, 0.33, -0.44], [0.42, -0.12, 0.33, 0.44], [0.36, 0.06, 0.84, 0.03],
-  ].map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r!, 2), 0.13, i + 9).translate(x!, y!, z!))));
+  const bush = mergeGeometries(BUSH_HEAP.map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r, 2), 0.13, i + 9).translate(x, y, z))));
   const colored = (geometry: THREE.BufferGeometry, tone: number) => {
     color.set(tone);
     const count = geometry.getAttribute('position').count;
@@ -1053,9 +1211,20 @@ export function createWorld(arena: Arena, rung: number): World {
   crateFaces.box(-half, half, 0, CRATE_SIZE, -half, half);
   const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 });
   const bushTints = arena.kind === 'forest' ? [0x3f7a34, 0x356b30, 0x4a8638] : [0x4f9a3f, 0x5fae48, 0x458f3c];
-  costumes.set('bush', { size: 1, pieces: [{ shape: bush, material: leafMaterial, tints: bushTints }] });
-  costumes.set('trashcan', { size: 1, pieces: [{ shape: trashcan, material: metal }] });
-  costumes.set('crate', { size: 1, pieces: [{ shape: mergeGeometries(crateFaces.meshes(crateMaterial).map((m) => m.geometry)), material: crateMaterial }] });
+  const wears = (kind: DisguiseKind) => !!squares && DISGUISES_ON[arena.kind].includes(kind);
+  costumes.set('bush', {
+    size: 1, pieces: [{ shape: bush, material: leafMaterial, tints: bushTints }],
+    fine: wears('bush') || arena.bushes.length > 0 && squares ? [{ stamp: grown(bushTop, leafySurface), tints: bushTints }] : [],
+  });
+  costumes.set('trashcan', { size: 1, pieces: [{ shape: trashcan, material: metal }], fine: wears('trashcan') ? [{ stamp: stampOf('trashcan') }] : [] });
+  costumes.set('crate', {
+    size: 1, pieces: [{ shape: mergeGeometries(crateFaces.meshes(crateMaterial).map((m) => m.geometry)), material: crateMaterial }],
+    fine: wears('crate') ? [{ stamp: stampOf('crate'), shade: 0.95 }] : [],
+  });
+  if (squares && hedgeSpots.length > 0) {
+    const hedge = grown((fine) => hedgeTop([4, 1.2, 1], fine), leafySurface);
+    for (const [x, z, shade] of hedgeSpots) squares.stand('hedge', hedge, spot.matrix.makeTranslation(x, 0, z), color.set(0x3f7d3a).multiplyScalar(shade));
+  }
 
   /** Copies of one piece, all with its look: `most` of them at once. */
   function copiesOf({ shape, material, shadow }: Piece, most: number): THREE.InstancedMesh {
@@ -1065,7 +1234,7 @@ export function createWorld(arena: Arena, rung: number): World {
     return mesh;
   }
   /** Stands copy `i` here. Its color goes by where it is, like the trees' go by the order they're in. */
-  function stand(mesh: THREE.InstancedMesh, i: number, { x, y, z, yaw }: Pick<Prop, 'x' | 'y' | 'z' | 'yaw'>, size: number, tints?: number[]) {
+  function stand(mesh: THREE.InstancedMesh, i: number, { x, y, z, yaw }: Pick<Prop, 'x' | 'y' | 'z' | 'yaw'>, size: number, tints?: number[], shade = 1) {
     spot.position.set(x, y, z);
     spot.rotation.set(0, yaw, 0);
     spot.scale.setScalar(size);
@@ -1073,48 +1242,62 @@ export function createWorld(arena: Arena, rung: number): World {
     mesh.setMatrixAt(i, spot.matrix);
     const n = Math.abs(Math.floor(x * 37 + z * 91));
     if (tints) mesh.setColorAt(i, color.set(tints[n % tints.length]!).multiplyScalar(0.85 + ((n * 37) % 30) / 100));
+    else if (shade !== 1) mesh.setColorAt(i, color.setScalar(shade));
   }
   for (const [kind, list] of [['bush', arena.bushes], ['trashcan', arena.trashcans]] as const) {
-    const piece = costumes.get(kind)!.pieces[0]!;
+    const costume = costumes.get(kind)!;
+    const [piece, fine] = [costume.pieces[0]!, costume.fine[0]];
     for (const group of byChunk(list, (o) => [o.x, o.z])) {
       const mesh = copiesOf(piece, group.length);
       group.forEach((o, i) => {
         // They come in slightly different sizes, on either side of a disguise's.
         const size = kind === 'bush' ? 0.88 + ((Math.abs(Math.floor(o.x * 53 + o.z * 29)) * 7) % 26) / 100 : 1;
         stand(mesh, i, propFor(arena, 0, kind, { ...o, y: height(o.x, o.z) }), size, piece.tints);
+        // The high-poly one stands in the same spot, in the same color.
+        if (squares && fine) squares.stand(kind, fine.stamp, spot.matrix, piece.tints ? color : WHITE);
       });
       addPart(mesh);
+      squares?.swapCopies(mesh);
     }
   }
 
   /** Never more people than this in a game. */
   const MOST_PROPS = 16;
-  /** Copies of everything someone could turn into on this map, ready and waiting. */
-  const propMeshes = new Map(DISGUISES_ON[arena.kind].flatMap((kind) => {
+  /** Copies of everything someone could turn into on this map, ready and waiting: a set for each version there is, so they match the real ones round them. */
+  const propMeshes = DISGUISES_ON[arena.kind].flatMap((kind) => {
     const costume = costumes.get(kind);
     if (!costume) return [];
-    const meshes = costume.pieces.map((piece) => {
-      const mesh = copiesOf(piece, MOST_PROPS);
-      mesh.count = 0;
-      mesh.visible = mesh.frustumCulled = false;
-      world.add(mesh);
-      return mesh;
-    });
-    return [[kind, meshes] as const];
-  }));
+    const { pieces, fine, size } = costume;
+    const sets: [Detail, Piece[]][] = [['simple', pieces]];
+    if (fine.length > 0) {
+      for (const version of ['full', 'lighter'] as const) {
+        sets.push([version, fine.map(({ stamp, ...look }) => ({ ...look, shape: stamp.shape[version], material: stamp.material, shadow: stamp.shadow ?? null }))]);
+      }
+    }
+    return sets.map(([version, set]) => ({
+      kind, version, size, set,
+      meshes: set.map((piece) => {
+        const mesh = copiesOf(piece, MOST_PROPS);
+        mesh.count = 0;
+        mesh.visible = mesh.frustumCulled = false;
+        world.add(mesh);
+        return mesh;
+      }),
+    }));
+  });
+  const versionAt = (p: Prop): Detail => (squares ? squares.versionAt(p.x, p.z) : 'simple');
   let props: readonly Prop[] = [];
   let propsDrawn = '';
   /** Draws the props near enough to be out of the fog, which is as far as the real ones are drawn. It only does any work when that changes. */
   function drawProps(x: number, z: number) {
     const near = props.filter((p) => Math.hypot(p.x - x, p.z - z) < fogFar + 8);
-    const key = near.map((p) => p.id).join();
+    const key = near.map((p) => `${p.id}${versionAt(p)}`).join();
     if (key === propsDrawn) return;
     propsDrawn = key;
-    for (const [kind, meshes] of propMeshes) {
-      const { pieces, size } = costumes.get(kind)!;
-      const these = near.filter((p) => p.kind === kind).slice(0, MOST_PROPS);
+    for (const { kind, version, size, set, meshes } of propMeshes) {
+      const these = near.filter((p) => p.kind === kind && versionAt(p) === version).slice(0, MOST_PROPS);
       meshes.forEach((mesh, k) => {
-        these.forEach((p, i) => stand(mesh, i, p, size, pieces[k]!.tints));
+        these.forEach((p, i) => stand(mesh, i, p, size, set[k]!.tints, set[k]!.shade));
         mesh.count = these.length;
         mesh.visible = these.length > 0;
         mesh.instanceMatrix.needsUpdate = true;
@@ -1330,7 +1513,8 @@ export function createWorld(arena: Arena, rung: number): World {
     setProps(next) {
       props = next;
     },
-    follow(x, z) {
+    follow(x, z, y = 0) {
+      squares?.follow(now, x, y, z);
       drawProps(x, z);
       // Snap to whole units so shadows don't shimmer as you walk.
       const sx = Math.round(x);
@@ -1369,6 +1553,8 @@ export function disposeAll(root: THREE.Object3D): void {
   root.traverse((node) => {
     const { geometry, material } = node as Partial<THREE.Mesh>;
     geometry?.dispose();
+    // Its other version too (see squares.ts).
+    for (const shape of (node.userData.shapes as THREE.BufferGeometry[] | undefined) ?? []) shape.dispose();
     for (const m of material ? [material].flat() : []) {
       (m as THREE.MeshStandardMaterial).map?.dispose();
       (m as THREE.MeshStandardMaterial).alphaMap?.dispose();
