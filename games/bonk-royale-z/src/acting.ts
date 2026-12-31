@@ -7,8 +7,9 @@
  * numbers, so it's tested without a browser (test/acting.test.ts).
  */
 import { angleTo, clamp, JUMP } from './physics.ts';
-import { layOn, MOVE_CHANNELS, NO_EXTRA, poseOf, sampleMove, SHOULDERS } from './recorded.ts';
+import { layOn, lowestOf, MOVE_CHANNELS, NO_EXTRA, poseOf, sampleMove, SHOULDERS } from './recorded.ts';
 import type { Extra, RecordedPose } from './recorded.ts';
+import type { State } from './shared.ts';
 import { aboutX, aboutY, aboutZ, fromLine, minus, plus, times, turned } from './turns.ts';
 
 // Change these to tune it. Lengths are in units, times in seconds, angles in radians.
@@ -30,7 +31,7 @@ export const LAND_HARD = 0.85;
 const LAND_RUNNING = 0.55;
 /** A hit knocks their chest about this far over at most, away from it, and hips a third as far. It swings back in about a third of a second. */
 export const FLINCH_MOST = 0.42;
-const FLINCH_KICK = 7.5;
+const FLINCH_KICK = 13;
 const FLINCH_SPRING = 210;
 const FLINCH_DRAG = 17;
 const FLINCH_PUSH = 0.16;
@@ -40,7 +41,7 @@ const FLINCH_LEAST = 0.3;
 /** Thrown by a blast or a mallet, they've this long to leave the ground, or it's only a flinch. */
 const THROWN_SOON = 0.35;
 /** Thrown through the air they tip over this far the way they're going. No more, so they're still where shots hit them. */
-export const THROWN_TIP = 0.5;
+export const THROWN_TIP = 0.42;
 /** How much of the fall's flung legs and hips shows when they're thrown backward. */
 const THROWN_FLUNG = 0.75;
 /** Falling over takes this long, and then sitting up this long, for someone waiting for help. */
@@ -233,7 +234,7 @@ export function airPose(a: Acting, turn: number, upper: number): RecordedPose {
   const tip = THROWN_TIP * a.thrown;
   // They tip about their middle, which stays where it was. The chest stays on the aim.
   const over = fromLine(z * tip + a.knock[1] * 0.4, 0, -x * tip - a.knock[0] * 0.4);
-  const chest = times(times(times(fromLine(a.knock[1], 0, -a.knock[0]), over), pose.chest), aboutY(upper));
+  const chest = times(times(times(fromLine(a.knock[1] * 0.5, 0, -a.knock[0] * 0.5), over), pose.chest), aboutY(upper));
   return { ...pose, pelvis: times(times(over, aboutY(turn * AIR_ROUND * (1 - back))), pose.pelvis), chest, shoulders: plus(pose.at, turned(over, minus(pose.shoulders, pose.at))) };
 }
 
@@ -249,6 +250,10 @@ export function lyingPose(a: Acting, slope: readonly [number, number], time: num
   // The two recordings lie down in different spots.
   frame[2]! -= (1 - over) * LYING_BACK * lies - over * LYING_BACK * (1 - a.up);
   const pose = layOn(poseOf(frame), slope, smooth(-frame[1]! / 0.45));
+  // Whatever's lowest rests on the ground, whichever way that leans.
+  const up = lowestOf(pose, slope);
+  pose.at[1] -= up;
+  pose.shoulders[1] -= up;
   const woozy = fallen ? smooth(a.through - 1) : 0;
   if (woozy > 0) {
     const sway = times(aboutZ(0.13 * woozy * Math.sin(time * 2.3)), aboutX(0.06 * woozy * Math.sin(time * 1.7)));
@@ -260,3 +265,62 @@ export function lyingPose(a: Acting, slope: readonly [number, number], time: num
 
 /** Whether they're sat up waiting for help, with the stars going round their head. */
 export const isSat = (a: Acting): boolean => a.lying === 'fallen' && a.through > 1.6;
+
+/** A blast that did damage was this close. */
+const BLAST_NEAR = 9;
+
+/** Someone hit this tick: how hard, where from (null when there's no telling), and whether it sent them flying. */
+export interface Blow {
+  on: string;
+  damage: number;
+  from: [number, number] | null;
+  thrown: boolean;
+}
+
+type Struck = Pick<State, 'players' | 'hits' | 'bonks' | 'booms' | 'rams' | 'swipes' | 'gusts' | 'slams' | 'confetti' | 'cracks' | 'aliens' | 'animals' | 'bumps' | 'squatch' | 'pigeon'>;
+
+/** Everyone who was hit or knocked about this tick, and where it came from. */
+export function blowsIn(state: Struck): Blow[] {
+  const blows = new Map<string, Blow>();
+  const spots = new Map(state.players.map((p) => [p.id, p]));
+  const add = (on: string, damage: number, from: readonly [number, number] | null | undefined, thrown: boolean) => {
+    if (!spots.has(on)) return;
+    const was = blows.get(on);
+    // The one that throws them says which way they go.
+    const better = from && (!was?.from || (thrown && !was.thrown)) ? [from[0], from[1]] as [number, number] : was?.from ?? null;
+    blows.set(on, { on, damage: (was?.damage ?? 0) + damage, from: better, thrown: thrown || !!was?.thrown });
+  };
+  const at = (id: string): [number, number] | null => { const p = spots.get(id); return p ? [p.x, p.z] : null; };
+  const nearest = (on: string, list: readonly (readonly [number, number])[], within = Infinity): readonly [number, number] | null => {
+    const [x, z] = at(on) ?? [0, 0];
+    const far = (p: readonly [number, number]) => Math.hypot(p[0] - x, p[1] - z);
+    const best = list.reduce<readonly [number, number] | null>((a, b) => (a && far(a) <= far(b) ? a : b), null);
+    return best && far(best) <= within ? best : null;
+  };
+  for (const [by, on, damage] of state.hits) {
+    // The zone wears them down from everywhere at once.
+    if (by === 'zone' || !spots.has(on)) continue;
+    const blast = nearest(on, state.booms.filter((b) => b[3] === by).map(([x, , z]) => [x, z] as const), BLAST_NEAR);
+    if (blast) add(on, damage, blast, true);
+    else if (by === 'sasquatch') add(on, damage, state.squatch && [state.squatch[0], state.squatch[2]], true);
+    else if (by === 'kraken') add(on, damage, nearest(on, state.slams), true);
+    else if (by === 'gnome') add(on, damage, nearest(on, state.confetti.map(([, x, , z]) => [x, z] as const)), false);
+    else if (by === 'chicken') add(on, damage, nearest(on, state.cracks.map(([x, , z]) => [x, z] as const)), false);
+    else if (by === 'alien') add(on, damage, nearest(on, state.aliens.map(([, x, , z]) => [x, z] as const)), false);
+    else if (by === 'zoo') add(on, damage, nearest(on, state.animals.map(([, x, , z]) => [x, z] as const)), false);
+    else add(on, damage, by === on ? null : at(by), false);
+  }
+  for (const [by, on] of state.bonks) add(on, 0, at(by), true);
+  for (const [by, on] of state.rams) add(on, 0, at(by), true);
+  for (const on of state.swipes) add(on, 0, state.squatch && [state.squatch[0], state.squatch[2]], true);
+  for (const on of state.gusts) add(on, 0, state.pigeon && [state.pigeon[0], state.pigeon[2]], true);
+  return [...blows.values()];
+}
+
+/** Knocks someone standing at (x, z) and facing `yaw` about. */
+export function takeBlow(a: Acting, blow: Blow, x: number, z: number, yaw: number): void {
+  // From right where they are there's no telling which way.
+  const from = blow.from && Math.hypot(blow.from[0] - x, blow.from[1] - z) > 0.05 ? Math.atan2(blow.from[0] - x, blow.from[1] - z) : null;
+  if (blow.thrown) throwBack(a, from ?? yaw, yaw);
+  else flinch(a, blow.damage, from, yaw);
+}

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseBvh, place } from '../mocap/bvh.ts';
 import { climbing } from '../mocap/convert.ts';
-import { addressOf, RECIPES } from '../mocap/recipes.ts';
-import { CLIPS } from '../src/clips.ts';
+import { addressOf, MOVE_RECIPES, RECIPES } from '../mocap/recipes.ts';
+import { CLIPS, MOVES } from '../src/clips.ts';
+import type { Clip } from '../src/recorded.ts';
 
 // The converter, on a made-up two-joint skeleton: the real recordings aren't in the repo.
 const TINY = `HIERARCHY
@@ -49,10 +50,12 @@ test('a stride is timed by a curve through when each foot lands and leaves that 
 
 test('every clip has a recipe that says which recording and frames it came from', () => {
   assert.deepEqual(Object.keys(CLIPS), Object.keys(RECIPES));
-  for (const [name, r] of Object.entries(RECIPES)) {
+  assert.deepEqual(Object.keys(MOVES), Object.keys(MOVE_RECIPES));
+  const clips: Record<string, Clip> = { ...CLIPS, ...MOVES };
+  for (const [name, r] of Object.entries({ ...RECIPES, ...MOVE_RECIPES })) {
     // Frame 0 is the T-pose.
     assert.ok(r.from > 0 && r.to > r.from, name);
-    assert.ok(Math.abs(CLIPS[name as keyof typeof CLIPS].seconds - (r.to - r.from) / 120) < 1e-3, name);
+    assert.ok(Math.abs(clips[name]!.seconds - (r.to - r.from) / 120) < 1e-3, name);
     assert.match(addressOf(r.recording), /^https:\/\/raw\.githubusercontent\.com\/una-dinosauria\/cmu-mocap\/master\/data\/\d{3}\/\d+_\d+\.bvh$/);
   }
 });

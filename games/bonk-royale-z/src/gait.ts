@@ -38,6 +38,8 @@ export interface Gait {
   /** Which way they're going, in their own space: `side` to their left (+x), `ahead` forward (+z). Length 1. */
   side: number;
   ahead: number;
+  /** `side` and `ahead`, eased, for leaning that way: it doesn't flip over as they turn straight back. */
+  into: [number, number];
   /** Their velocity in their own space, eased: what `speed`, `side` and `ahead` come from. */
   vx: number;
   vz: number;
@@ -56,7 +58,7 @@ export interface Gait {
 }
 
 export function newGait(): Gait {
-  return { phase: 0, speed: 0, side: 0, ahead: 1, vx: 0, vz: 0, was: 0, turn: 0, yaw: null, feet: [0, 0], round: { foot: -1, at: 0, from: 0 }, behind: 0 };
+  return { phase: 0, speed: 0, side: 0, ahead: 1, into: [0, 1], vx: 0, vz: 0, was: 0, turn: 0, yaw: null, feet: [0, 0], round: { foot: -1, at: 0, from: 0 }, behind: 0 };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -166,6 +168,9 @@ export function stepGait(g: Gait, dx: number, dz: number, yaw: number, dt: numbe
   if (g.speed > 0.2) {
     g.side = g.vx / g.speed;
     g.ahead = g.vz / g.speed;
+    const lean = 1 - Math.exp(-10 * dt);
+    g.into[0] += (g.side - g.into[0]) * lean;
+    g.into[1] += (g.ahead - g.into[1]) * lean;
   }
   // How far round from straight ahead they're going: twice round for the legs, so they face the way they go at every diagonal.
   const turn = LEG_TURN * 2 * g.side * g.ahead * stepping(g);

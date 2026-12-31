@@ -195,10 +195,25 @@ export function convert(recording: Recording, recipe: Recipe): Clip {
   const { right, left } = steps;
   const first = right[0] < left[0] ? 0 : 0.5;
   const [one, two] = first ? [left, right] : [right, left];
-  const knots = [one[0], one[1], two[0], two[1], to].map((f) => f - from);
-  const frameAt = climbing([0, CONTACT, 0.5, 0.5 + CONTACT, 1], knots);
-  const length = Math.ceil(((count / RECORDED_RATE) * RATE) / 4) * 4;
-  const frames = Array.from({ length }, (_, i) => at(frameAt((i / length + 1 - first) % 1)));
+  // Walking, one foot's still down as the other lands, so each foot has a timing of its own, and the rest goes by when they land.
+  const walking = !!recipe.goes;
+  const length = Math.ceil(((count / RECORDED_RATE) * RATE) / (walking ? 2 : 4)) * 4;
+  let frames: number[][];
+  if (walking) {
+    const round = (f: number) => at(((f % count) + count) % count);
+    const [near, far] = [one[0] - from, two[0] - from];
+    const body = climbing([-0.5, 0, 0.5, 1, 1.5], [far - count, near, far, near + count, far + count]);
+    const feet = [right, left].map(([lands, leaves]) => climbing(
+      [CONTACT - 1, 0, CONTACT, 1, 1 + CONTACT], [leaves - count, lands, leaves, lands + count, leaves + count].map((f) => f - from)));
+    frames = Array.from({ length }, (_, i) => {
+      const frame = round(body((i / length + 1 - first) % 1)).slice(0, 17);
+      for (const side of [0, 1]) frame.push(...round(feet[side]!((i / length + (side ? 0.5 : 0)) % 1)).slice(17 + side * PER_LEG, 17 + (side + 1) * PER_LEG));
+      return frame;
+    });
+  } else {
+    const frameAt = climbing([0, CONTACT, 0.5, 0.5 + CONTACT, 1], [one[0], one[1], two[0], two[1], to].map((f) => f - from));
+    frames = Array.from({ length }, (_, i) => at(frameAt((i / length + 1 - first) % 1)));
+  }
   const centers: [number, number] = [0, 0];
   for (const side of [0, 1]) {
     const c = 17 + side * PER_LEG;

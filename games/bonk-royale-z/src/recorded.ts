@@ -23,6 +23,8 @@ export const SPRINT_AT = 13.5;
 export const SHOULDERS = 0.55;
 /** Feet swing this many times as high as recorded: a bit goofier, and clear of the grass. */
 const LIFT = 1.2;
+/** People only walked in the recordings of backing up and sidestepping, hardly lifting their feet: running, they come up this much more. */
+const WALK_LIFT = 0.13;
 /** Going forward at an angle, the hips turn this much of the way there. The feet go all the way, and the chest stays on the aim. */
 const HIPS_ROUND = 0.6;
 /** Sprinting, they lean this much further into it than recorded. */
@@ -43,8 +45,9 @@ const SOFT = 0.018;
 const SINKING = 0.12;
 /** The most a foot tips further over its toes than recorded, pushing off, to reach the ground from hips that are far ahead of it. */
 const PUSH_OFF = 0.6;
-/** Uphill, how much of the slope's angle the heels come up by. */
+/** Facing uphill, how much of the slope's angle the heels come up by; and backing down it. */
 const TIPTOE = 0.5;
+const BACK_TIPTOE = 1.4;
 /** The straightest a leg gets, as a share of its length. */
 const STRAIGHTEST = 0.997;
 /** Hills steeper than this count as this steep, for the feet. */
@@ -257,11 +260,11 @@ const BACK_SPOTS: Vec3[] = [[0.12, 1.12, -0.33], [-0.12, 1.12, -0.33], [0.12, 1.
 /** And on the hips. */
 const SEAT_SPOTS: Vec3[] = [[0.12, 0.84, -0.13], [-0.12, 0.84, -0.13], [0.2, 0.9, 0], [-0.2, 0.9, 0], [0, 0.88, 0.14]];
 
-/** How high the lowest bit of them is. */
-export function lowestOf(pose: RecordedPose): number {
+/** How high the lowest bit of them is over the ground, which rises by `slope` for each unit to their left, and ahead. */
+export function lowestOf(pose: RecordedPose, slope: readonly [number, number] = [0, 0]): number {
   const { at, pelvis, chest } = pose;
   let lowest = Infinity;
-  const feel = (p: Vec3, round = 0) => { lowest = Math.min(lowest, p[1] - round); };
+  const feel = (p: Vec3, round = 0) => { lowest = Math.min(lowest, p[1] - p[0] * slope[0] - p[2] * slope[1] - round); };
   for (const spot of SEAT_SPOTS) feel(plus(at, turned(pelvis, minus(spot, AT.pelvis))));
   const waist = plus(at, turned(pelvis, [0, WAIST_UP, 0]));
   const onChest = (spot: Vec3) => plus(waist, turned(chest, minus(spot, [0, AT.pelvis[1] + WAIST_UP, 0])));
@@ -334,6 +337,7 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0, extra = NO
   mix('right', moving * ways.right, true);
   /** How far along the way they go feet land from where they're recorded. */
   const further = (FORWARD * (1 - short / SIDE_SHORT) + climb * UPHILL) * moving;
+  const walked = (1 - ways.ahead) * moving * Math.min(1, speed / JOG_AT);
   // Half of how far a foot goes back under them while it's down.
   const reach = (runStride(speed, short) * down) / 2;
 
@@ -343,7 +347,7 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0, extra = NO
   const leaning = clamp((speed - gait.was) / JOG_AT, 0, 1) * START_LEAN - settle(gait) * STOP_LEAN
     + (climb * HILL_LEAN + sprint * ways.ahead * SPRINT_LEAN) * moving;
   /** Leaning so far the way they're going. */
-  const into = (a: number): Quat => fromLine(gait.ahead * a, 0, -gait.side * a);
+  const into = (a: number): Quat => fromLine(gait.into[1] * a, 0, -gait.into[0] * a);
   // Standing, the feet are left behind as they turn, and the hips come round between the two.
   const planted = 1 - moving;
   const [right, leftFoot] = gait.feet;
@@ -372,7 +376,7 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0, extra = NO
     landed.push((on || moving < 0.02) && !swinging);
     // On the ground it goes straight back as fast as they go forward. In the air it goes the way the clip does.
     const along = reach * (on ? 1 - (2 * p) / down : moving > 0 ? frame[c + 1]! / moving : 0);
-    const off = (on ? 0 : Math.max(0, frame[c + 2]!) * LIFT) + ROUND_LIFT * swinging;
+    const off = (on ? 0 : Math.max(0, frame[c + 2]!) * LIFT + WALK_LIFT * walked * Math.sin((Math.PI * (p - down)) / (1 - down)) ** 2) + ROUND_LIFT * swinging;
     const base = turned(way, [frame[c]! + middles[side]![0], 0, middles[side]![1]]);
     // Standing, it stays where it is as they turn round over it.
     const behind = gait.feet[side]! * planted;
@@ -381,12 +385,13 @@ export function recordedPose({ gait, time, slope = [0, 0], upper = 0, extra = NO
     const z = base[2] + stand[2] + gait.ahead * (along + further);
     // The sole lies along the ground, whichever way that leans, and comes level again as it lifts. Up something steep they're on their toes.
     const lies = clamp(1 - off / 0.3, 0, 1);
-    const tip = frame[c + 5]! + stood[c + 5]! + Math.max(0, Math.atan(climb)) * TIPTOE * lies * moving + ROUND_TIP * swinging;
     const splay = frame[c + 6]! + stood[c + 6]! + behind;
+    const [sideways, forward] = [Math.sin(round + splay), Math.cos(round + splay)];
+    const tiptoe = Math.max(0, Math.atan(left * sideways + ahead * forward)) * (TIPTOE + (BACK_TIPTOE - TIPTOE) * ways.back);
+    const tip = frame[c + 5]! + stood[c + 5]! + tiptoe * lies * moving + ROUND_TIP * swinging;
     const socket = turned(pelvis, [AT.hip[side]![0], 0, 0]);
     const eased = Math.max(planted, on ? 1 : 1 - smooth(Math.min(p - down, 1 - p) / SINKING));
     // A shoe on a slope reaches less far across the map.
-    const [sideways, forward] = [Math.sin(round + splay), Math.cos(round + splay)];
     const flat = 1 + (1 / Math.hypot(1, left * sideways + ahead * forward) - 1) * lies;
     /** How far in front of them it is, as the foot points. */
     const behindThem = (gait.side * sideways + gait.ahead * forward) * along;
