@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { HALF } from './arena.ts';
 import { squareDetailAt } from './detail.ts';
 import type { Detail } from './detail.ts';
+import { lightShadow } from './sculpt.ts';
 
 /**
  * The map's high-poly things, a square at a time. The simple map is always there, merged into big
@@ -57,7 +58,7 @@ export function createSquares(world: THREE.Object3D) {
       if (!c.mesh) {
         const { shape, material, shadow, casts } = c.stamp;
         const count = c.matrices.length / 16;
-        const mesh = (c.mesh = new THREE.InstancedMesh(shape.full, material, 0));
+        const mesh = (c.mesh = lightShadow(new THREE.InstancedMesh(shape.full, material, 0)));
         mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(c.matrices), 16);
         mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c.colors), 3);
         mesh.name = name;

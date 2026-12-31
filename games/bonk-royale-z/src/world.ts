@@ -6,8 +6,10 @@ import { CRATE_SIZE, PALM_SIZE, propFor, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
 import type { Detail } from './detail.ts';
 import { bushTop, BUSH_HEAP, hedgeTop, palmTop, palmTrunk, pineTop, PINE_TIERS, pineTrunk, roundTop, ROUND_TOP, roundTrunk } from './foliage.ts';
+import type { Tuft } from './foliage.ts';
 import { has } from './quality.ts';
 import { mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
+import { lightShadow, withShadow } from './sculpt.ts';
 import type { Prop3D } from './scenery.ts';
 import type { Vec } from './shapes.ts';
 import { createSquares, squareOf } from './squares.ts';
@@ -693,7 +695,10 @@ export function createWorld(arena: Arena, rung: number): World {
   const CASTS = /^(crate|fence|bench|log|duck|trashcan|car|rock\d|airCon|cabinWalls)$/;
   const stampOf = (name: Prop3D): Stamp => {
     let stamp = stamps.get(name);
-    if (!stamp) stamps.set(name, (stamp = { shape: { full: propShape(name, true), lighter: propShape(name, false) }, material: mapMaterial(), casts: CASTS.test(name) }));
+    if (!stamp) {
+      const [full, lighter, casts] = [propShape(name, true), propShape(name, false), CASTS.test(name)];
+      stamps.set(name, (stamp = { shape: { full: casts ? withShadow(full, lighter) : full, lighter }, material: mapMaterial(), casts }));
+    }
     return stamp;
   };
   /** Stands a high-poly thing on the map, lifted like everything else on a hill. `dye` is its own color, times `shade`. */
@@ -1105,9 +1110,10 @@ export function createWorld(arena: Arena, rung: number): World {
     leafySurface.customProgramCacheKey = () => 'leafy';
   }
   /** The full and lighter shapes of something that grows. */
-  const grown = (make: (fine: boolean) => THREE.BufferGeometry, material: THREE.Material, shadow: THREE.Material | null = null): Stamp => ({
-    shape: { full: make(true), lighter: make(false) }, material, shadow, casts: true,
-  });
+  const grown = (make: (fine: boolean) => THREE.BufferGeometry, material: THREE.Material, shadow: THREE.Material | null = null): Stamp => {
+    const lighter = make(false);
+    return { shape: { full: withShadow(make(true), lighter), lighter }, material, shadow, casts: true };
+  };
   /**
    * One piece of something there are lots of: its shape, its look, its colors if they vary, and its
    * shadow if that sways. `shade` is how bright it is if it's always the same.
@@ -1132,7 +1138,7 @@ export function createWorld(arena: Arena, rung: number): World {
     let n = 0;
     for (const list of byChunk(trees, (t) => [t.x, t.z])) {
       const trunks = new THREE.InstancedMesh(trunk, barkMaterial, list.length);
-      const crowns = new THREE.InstancedMesh(crown, leafMaterial, list.length);
+      const crowns = lightShadow(new THREE.InstancedMesh(crown, leafMaterial, list.length));
       list.forEach((t, k) => {
         const i = n++;
         // On a slope, the trunk goes down to the lowest ground round it, so it never floats.
@@ -1158,13 +1164,21 @@ export function createWorld(arena: Arena, rung: number): World {
       }
     }
   }
+  /**
+   * With high-poly things on the map, the simple trees and bushes are only drawn far off, so they cast the
+   * shadow of a few plain lumps: `lump` makes one, for each one there is. At Low they're as they always were.
+   */
+  const plainly = <T>(crown: THREE.BufferGeometry, lumps: readonly T[], lump: (one: T) => THREE.BufferGeometry) =>
+    (squares ? withShadow(crown, mergeGeometries(lumps.map((one) => unindexed(lump(one))))) : crown);
+  const clump = ([r, x, y, z]: Tuft) => new THREE.IcosahedronGeometry(r * 1.12, 0).translate(x, y, z);
   plant('pine',
     new THREE.CylinderGeometry(0.22, 0.42, 3.6, 10).translate(0, 1.8, 0),
-    mergeGeometries(PINE_TIERS.map(([r, h, y], i) => unindexed(lumpy(new THREE.ConeGeometry(r, h, i < 3 ? 12 : 10, 2).translate(0, y, 0), 0.08, i + 1)))),
+    plainly(mergeGeometries(PINE_TIERS.map(([r, h, y], i) => unindexed(lumpy(new THREE.ConeGeometry(r, h, i < 3 ? 12 : 10, 2).translate(0, y, 0), 0.08, i + 1)))),
+      PINE_TIERS, ([r, h, y]) => new THREE.ConeGeometry(r, h, 7, 1, true).translate(0, y, 0)),
     [0x2f6b3a, 0x295e35, 0x3a7a44], pineTrunk, pineTop);
   plant('round',
     new THREE.CylinderGeometry(0.24, 0.42, trunkHeight({ kind: 'round', size: 1 }) + 0.5, 10).translate(0, 1.75, 0),
-    mergeGeometries(ROUND_TOP.map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r, 2), 0.12, i).translate(x, y, z)))),
+    plainly(mergeGeometries(ROUND_TOP.map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r, 2), 0.12, i).translate(x, y, z)))), ROUND_TOP, clump),
     [0x4f9a3f, 0x5fae48, 0x3f8a3a, 0x7aa83a], roundTrunk, roundTop);
   const fronds = Array.from({ length: 9 }, (_, i) => {
     const leaf = new THREE.BoxGeometry(0.6, 0.05, 3.4, 1, 1, 4);
@@ -1189,7 +1203,7 @@ export function createWorld(arena: Arena, rung: number): World {
 
   // --- Bushes and trash cans, and whatever anyone in disguise has turned into ---
   /** A bush: a low heap of leafy clumps, about BUSH (in disguise.ts) in size. */
-  const bush = mergeGeometries(BUSH_HEAP.map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r, 2), 0.13, i + 9).translate(x, y, z))));
+  const bush = plainly(mergeGeometries(BUSH_HEAP.map(([r, x, y, z], i) => unindexed(lumpy(new THREE.IcosahedronGeometry(r, 2), 0.13, i + 9).translate(x, y, z)))), BUSH_HEAP, clump);
   const colored = (geometry: THREE.BufferGeometry, tone: number) => {
     color.set(tone);
     const count = geometry.getAttribute('position').count;
@@ -1228,7 +1242,7 @@ export function createWorld(arena: Arena, rung: number): World {
 
   /** Copies of one piece, all with its look: `most` of them at once. */
   function copiesOf({ shape, material, shadow }: Piece, most: number): THREE.InstancedMesh {
-    const mesh = new THREE.InstancedMesh(shape, material, most);
+    const mesh = lightShadow(new THREE.InstancedMesh(shape, material, most));
     if (shadow) mesh.customDepthMaterial = shadow;
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;

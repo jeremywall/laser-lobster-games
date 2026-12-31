@@ -4,7 +4,7 @@ import type { Detail } from './detail.ts';
 import type { DisguiseKind } from './disguise.ts';
 import { bushTop, palmTop, palmTrunk, pineTop, pineTrunk } from './foliage.ts';
 import { propShape } from './scenery.ts';
-import { Clay, clayMaterial, coat, surface } from './sculpt.ts';
+import { Clay, clayMaterial, coat, lightShadow, surface, withShadow } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
 /**
@@ -212,12 +212,14 @@ function shapeOf(name: string, version: Detail, make: (c: Clay) => void, smooth 
   if (!shape) {
     const c = new Clay(version, smooth);
     make(c);
-    made.set(key, (shape = c.build().shape));
+    shape = c.build().shape;
+    if (version === 'full') shape = withShadow(shape, shapeOf(name, 'lighter', make, smooth));
+    made.set(key, shape);
   }
   return shape;
 }
 function meshOf(name: string, version: Detail, make: (c: Clay) => void): THREE.Mesh {
-  const mesh = new THREE.Mesh(shapeOf(name, version, make), clayMaterial());
+  const mesh = lightShadow(new THREE.Mesh(shapeOf(name, version, make), clayMaterial()));
   mesh.castShadow = true;
   return mesh;
 }

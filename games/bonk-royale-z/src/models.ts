@@ -1,22 +1,32 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  apeArm, apeBody, apeHead, apeLeg, ostrichBody, ostrichHead, ostrichLeg, ostrichNeck, ostrichWing, rooArm, rooBody, rooHead, rooLeg, rooTail, squatchArm, squatchBody, squatchHead,
+  squatchLeg, squatchMouth,
+} from './beasts.ts';
+import { hen, henEgg, henWing, pigeonBody, pigeonHead, pigeonLeg, pigeonNeck, pigeonPupil, pigeonWing, rideArm, rideBody, rideHead, rideScarf, rideTip } from './birds.ts';
+import { DETAILS } from './detail.ts';
 import type { Detail } from './detail.ts';
 import { DISCO_BPM } from './disco.ts';
 import { seatOf, wingsAt } from './ride.ts';
 import { isDisguise } from './disguise.ts';
 import type { DisguiseKind } from './disguise.ts';
+import { alienAntenna, alienArms, alienBody, alienHead, alienLeg, gnome } from './folk.ts';
 import { goodMesh, isGood, lootBody, lootLid, mushroomCap, mushroomGills, mushroomStem, padFrame, padMat } from './goods.ts';
-import { clayMaterial } from './sculpt.ts';
+import { clayMaterial, cost, lightShadow, shadowOf } from './sculpt.ts';
 import { along, ball, capsule, cone, cube, drum, paint, part, pivot, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
 import { isAmmo } from './shared.ts';
 import type { PickupKind, WeaponId } from './shared.ts';
+import { cannonball, chestBox, chestLid, domeShape, mirrorChain, mirrorCore, mirrorTiles, saucerHull, shipFlag, shipHull, shipRig, starShape } from './spectacles.ts';
+import { clayShape, dress, versionsOf } from './versions.ts';
 import { createGun } from './weapons.ts';
 
 /**
- * Creatures and everything else that's still built from simple shapes, and the simple versions of
- * pickups, loot boxes, bounce pads and magic mushrooms (their high-poly ones are in goods.ts). They
- * all face +z. People, their weapons, ghosts and parachutes are high poly, in files of their own.
+ * Pickups, creatures and the pieces of the events: their simple versions, and how they all move. How
+ * the high-poly ones are modeled is in goods.ts (pickups), beasts.ts, birds.ts, folk.ts (creatures)
+ * and spectacles.ts (events). They all face +z. People, their weapons, ghosts, parachutes and
+ * vehicles are in files of their own.
  */
 
 export { paint } from './shapes.ts';
@@ -27,22 +37,6 @@ export { createPerson } from './people.ts';
 export type { PersonModel } from './people.ts';
 export { createGhost, SLIME_GREEN } from './spooks.ts';
 export type { GhostModel } from './spooks.ts';
-
-/**
- * Draws one version of something at a time. Each is made the first time it's asked for, by `make`,
- * and goes in `parent`.
- */
-function versionsOf(parent: THREE.Object3D, make: (version: Detail) => THREE.Object3D): (version: Detail) => void {
-  const versions: Partial<Record<Detail, THREE.Object3D>> = {};
-  let now: Detail | null = null;
-  return (version) => {
-    if (version === now) return;
-    if (now) versions[now]!.visible = false;
-    if (!versions[version]) parent.add((versions[version] = make(version)));
-    versions[version].visible = true;
-    now = version;
-  };
-}
 
 // --- The Forest's magic mushroom ring ---
 
@@ -394,17 +388,31 @@ export function createPad(radius: number, version: Detail = 'simple'): THREE.Gro
 }
 
 /** The little stars that go round someone's head while they sit knocked down (see teams.ts). Turn the group to spin them. */
-export function createStars(): THREE.Group {
+export function createStars(version: Detail = 'simple'): THREE.Group {
   const group = new THREE.Group();
   const gold = new THREE.MeshBasicMaterial({ color: 0xffe14d });
-  const shape = new THREE.OctahedronGeometry(1);
+  const plain = new THREE.OctahedronGeometry(1);
+  const pointed = starShape();
+  // Lit, so their raised middles show.
+  const shiny = paint(0xffd23f, 0.3, 0.2, 0.75);
   for (let i = 0; i < 5; i++) {
     const angle = (i / 5) * Math.PI * 2;
-    const star = new THREE.Mesh(shape, gold);
+    const star = new THREE.Mesh(plain, gold);
     star.position.set(Math.sin(angle) * 0.46, 1.52 + (i % 2) * 0.09, Math.cos(angle) * 0.46);
-    star.scale.set(0.06, 0.1, 0.06);
+    // The point of the star faces out.
+    star.rotation.y = angle + Math.PI / 2;
     group.add(star);
   }
+  const detail = (v: Detail) => {
+    for (const star of group.children as THREE.Mesh[]) {
+      star.geometry = v === 'simple' ? plain : pointed;
+      star.material = v === 'simple' ? gold : shiny;
+      if (v === 'simple') star.scale.set(0.06, 0.1, 0.06);
+      else star.scale.setScalar(0.085);
+    }
+  };
+  detail(version);
+  group.userData.detail = detail;
   group.visible = false;
   return group;
 }
@@ -437,6 +445,8 @@ export function createLabel(text: string, color: string): THREE.Sprite {
 
 export interface AlienModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /** `pace` is 0 standing to 1 running. `hp` is from 0 to 1. Call it every frame. */
   pose(p: { stride: number; pace: number; hp: number; floating: boolean; time: number }): void;
   /** Where the laser gun's tip is, in the world. */
@@ -444,7 +454,7 @@ export interface AlienModel {
 }
 
 /** A little green alien with a big head, big black eyes, and a laser gun. About 1.5 tall. */
-export function createAlien(): AlienModel {
+export function createAlien(version: Detail = 'simple'): AlienModel {
   const group = new THREE.Group();
   const skin = paint(0x6fdc4a, 0.5);
   const suit = paint(0xb4bcc6, 0.3, 0.8);
@@ -484,9 +494,15 @@ export function createAlien(): AlienModel {
   part(gun, cube, paint(0x2c3138, 0.4, 0.6), [0, -0.06, -0.04], [0.03, 0.1, 0.04], [0.3, 0, 0]);
   part(gun, ball, glow, [0, 0, 0.2], [0.04, 0.04, 0.04]);
   const tip = new THREE.Vector3(0, 0, 0.22);
+  const detail = dress('alien', group, [
+    [group, 'body', alienBody], [head, 'head', alienHead], [arms, 'arms', alienArms([0, -0.06, 0.3])],
+    ...legs.map((leg, i) => [leg, `leg ${i}`, alienLeg(i ? 1 : -1)] as const),
+    ...antennae.map((stalk) => [stalk, 'antenna', alienAntenna] as const),
+  ], version, 1.1);
 
   return {
     group,
+    detail,
     pose({ stride, pace, hp, floating, time }) {
       const swing = Math.sin(stride * 2.4) * pace * 0.8;
       legs.forEach((leg, i) => { leg.rotation.x = floating ? 0.25 : (i ? swing : -swing); });
@@ -500,14 +516,28 @@ export function createAlien(): AlienModel {
   };
 }
 
+let alienCosts: Record<Detail, number> | null = null;
+/** How many triangles an alien takes in this version with its shadow, for `crowdDetail`. */
+export function alienCost(version: Detail): number {
+  alienCosts ??= Object.fromEntries(DETAILS.map((v) => {
+    const { group } = createAlien(v);
+    let shadow = 0;
+    group.traverseVisible((o) => { if (o instanceof THREE.Mesh) shadow += shadowOf(o.geometry); });
+    return [v, cost(group).triangles + shadow];
+  })) as Record<Detail, number>;
+  return alienCosts[version];
+}
+
 // --- The Suburbs' garden gnomes ---
 
 /**
  * A garden gnome, about 0.95 tall and facing +z: a tall red pointy hat, a round pink face with
  * a button nose, a big white beard, a blue coat with a belt, and brown boots. It's one shape with
- * the colors painted on its corners, so lots of them can be drawn at once (see client.ts).
+ * the colors painted on its corners, so lots of them can be drawn at once (see client.ts). The
+ * high-poly ones are shared, and need `clayMaterial`.
  */
-export function createGnomeGeometry(): THREE.BufferGeometry {
+export function createGnomeGeometry(version: Detail = 'simple'): THREE.BufferGeometry {
+  if (version !== 'simple') return clayShape('gnome', version, gnome);
   const lowBall = new THREE.SphereGeometry(1, 10, 8);
   const lowCone = new THREE.ConeGeometry(1, 1, 10);
   const lowRod = new THREE.CylinderGeometry(1, 1, 1, 10);
@@ -563,7 +593,8 @@ export function painted(shape: THREE.BufferGeometry, color: number, at: Vec, siz
  * perky tail, a round head with a red comb and wattle, a yellow beak, little black eyes, and thin
  * yellow legs. One shape with its colors painted on, so lots can be drawn at once (see client.ts).
  */
-export function createChickenGeometry(): THREE.BufferGeometry {
+export function createChickenGeometry(version: Detail = 'simple'): THREE.BufferGeometry {
+  if (version !== 'simple') return clayShape('hen', version, hen);
   const lowBall = new THREE.SphereGeometry(1, 10, 8);
   const lowCone = new THREE.ConeGeometry(1, 1, 8);
   const lowRod = new THREE.CylinderGeometry(1, 1, 1, 6);
@@ -584,7 +615,8 @@ export function createChickenGeometry(): THREE.BufferGeometry {
 }
 
 /** One of a chicken's wings, the right one, hinged at its shoulder (the origin): a flat white oval out to +x. */
-export function createWingGeometry(): THREE.BufferGeometry {
+export function createWingGeometry(version: Detail = 'simple'): THREE.BufferGeometry {
+  if (version !== 'simple') return clayShape('hen wing', version, henWing);
   const shape = new THREE.SphereGeometry(1, 8, 6);
   const wing = painted(shape, 0xeeeee2, [0.07, -0.03, -0.03], [0.09, 0.03, 0.14], [0, 0, -0.3]);
   shape.dispose();
@@ -592,7 +624,8 @@ export function createWingGeometry(): THREE.BufferGeometry {
 }
 
 /** An egg, about 0.25 tall, sitting on the ground. Its color is set per egg (see client.ts). */
-export function createEggGeometry(): THREE.BufferGeometry {
+export function createEggGeometry(version: Detail = 'simple'): THREE.BufferGeometry {
+  if (version !== 'simple') return clayShape('egg', version, henEgg);
   const egg = new THREE.SphereGeometry(1, 12, 10);
   // Narrower at the top, like a real one.
   const at = egg.getAttribute('position');
@@ -610,13 +643,17 @@ export function createEggGeometry(): THREE.BufferGeometry {
 
 export interface UfoModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /** Spins the lights and shows the beam down to the ground, which is `height` below. */
   update(time: number, beam: number, height: number): void;
 }
 
 /** A giant flying saucer, with spinning lights round its rim and a glowing beam. They face down. */
-export function createUfo(): UfoModel {
+export function createUfo(version: Detail = 'simple'): UfoModel {
   const group = new THREE.Group();
+  const hullOf = new THREE.Group();
+  group.add(hullOf);
   // Only partly metal, so it stays bright even underneath, where it can't reflect the sky.
   const hull = paint(0xc8d0da, 0.3, 0.45);
   const dark = paint(0x7a828e, 0.4, 0.4);
@@ -625,10 +662,11 @@ export function createUfo(): UfoModel {
     color, fog: false, transparent: opacity < 1, opacity, depthWrite: opacity >= 1,
   });
   const piece = (shape: THREE.BufferGeometry, material: THREE.Material, at: Vec, size: Vec) => {
-    const mesh = part(group, shape, material, at, size);
+    const mesh = part(simple, shape, material, at, size);
     mesh.castShadow = false;
     return mesh;
   };
+  const simple = new THREE.Group();
   // Smoother than the shared shapes, because it's so big.
   const saucer = new THREE.SphereGeometry(1, 48, 16);
   const rim = new THREE.CylinderGeometry(1, 1, 1, 48);
@@ -637,6 +675,18 @@ export function createUfo(): UfoModel {
   piece(ball, dark, [0, -0.9, 0], [4.5, 0.9, 4.5]);
   piece(ball, paint(0x7fe8ff, 0.05, 0.2, 0.5), [0, 1.1, 0], [3.6, 2.6, 3.6]);
   piece(ball, lit(0x7dff6a), [0, -1.55, 0], [2.4, 0.4, 2.4]);
+
+  const show = versionsOf(hullOf, (v) => {
+    if (v === 'simple') return simple;
+    const it = new THREE.Group();
+    it.add(new THREE.Mesh(clayShape('ufo', v, saucerHull, 0.8), clayMaterial()));
+    // Glass, so you can see who's flying it.
+    const dome = new THREE.Mesh(domeShape(v === 'full'), new THREE.MeshStandardMaterial({ color: 0x9ff0ff, roughness: 0.04, metalness: 0.15, emissive: 0x2a8fb0, emissiveIntensity: 0.35, transparent: true, opacity: 0.34, depthWrite: false }));
+    dome.position.y = 1.5;
+    dome.scale.set(3.5, 2.25, 3.5);
+    it.add(dome);
+    return it;
+  });
 
   const ring = new THREE.Group();
   group.add(ring);
@@ -650,6 +700,19 @@ export function createUfo(): UfoModel {
     ring.add(bulb);
     return bulb;
   });
+  // In high poly they're all one draw, each in its own socket.
+  const LIGHTS = [0xffe14d, 0xff4d6d, 0x4fd3ff, 0xb46bff];
+  const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 22, 14), new THREE.MeshBasicMaterial({ fog: false }), bulbs.length);
+  bulbs.forEach((_, i) => lights.setColorAt(i, new THREE.Color(LIGHTS[i % LIGHTS.length]!)));
+  lights.frustumCulled = false;
+  ring.add(lights);
+  const place = new THREE.Matrix4();
+  const detail = (v: Detail) => {
+    show(v);
+    lights.visible = v !== 'simple';
+    for (const bulb of bulbs) bulb.visible = v === 'simple';
+  };
+  detail(version);
 
   // The beam's top is at the saucer, and it's stretched down to the ground.
   const beam = new THREE.Mesh(
@@ -664,9 +727,15 @@ export function createUfo(): UfoModel {
 
   return {
     group,
+    detail,
     update(time, level, height) {
       ring.rotation.y = time * 1.6;
-      bulbs.forEach((bulb, i) => bulb.scale.setScalar(0.32 + 0.14 * (0.5 + 0.5 * Math.sin(time * 8 - i * 0.9))));
+      bulbs.forEach((bulb, i) => {
+        const size = 0.32 + 0.14 * (0.5 + 0.5 * Math.sin(time * 8 - i * 0.9));
+        bulb.scale.setScalar(size);
+        if (lights.visible) lights.setMatrixAt(i, place.makeScale(size, size, size).setPosition(bulb.position));
+      });
+      lights.instanceMatrix.needsUpdate = lights.visible;
       beam.visible = level > 0.01;
       beam.scale.y = Math.max(1, height - 1.5);
       (beam.material as THREE.MeshBasicMaterial).opacity = level * (0.16 + 0.05 * Math.sin(time * 11));
@@ -678,6 +747,8 @@ export function createUfo(): UfoModel {
 
 export interface SasquatchModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /**
    * `pace` is 0 standing to 1 running. `swipe` runs from 1 down to 0 through a swipe, and
    * `roar` is 1 while it roars. Call it every frame.
@@ -691,7 +762,7 @@ export interface SasquatchModel {
  * A big, brown, hairy sasquatch, about 3.9 tall: broad shoulders, a barrel chest, long thick
  * arms, and big hands and feet. Cartoonish, with googly eyes like everyone else.
  */
-export function createSasquatch(): SasquatchModel {
+export function createSasquatch(version: Detail = 'simple'): SasquatchModel {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
@@ -728,16 +799,15 @@ export function createSasquatch(): SasquatchModel {
   part(head, ball, face, [0, 0.2, 0.25], [0.3, 0.27, 0.2]);
   part(head, ball, shaggy, [0, 0.38, 0.34], [0.32, 0.07, 0.11]);
   part(head, ball, sole, [0, 0.2, 0.45], [0.09, 0.07, 0.06]);
-  const mouth = part(head, ball, black, [0, 0.07, 0.4], [0.13, 0.035, 0.05]);
+  const mouth = pivot(head, 0, 0.07, 0.4);
+  part(mouth, ball, black, [0, 0, 0], [0.13, 0.035, 0.05]);
   // At night its eyes glow: a bright yellow shine over each one, brighter than white so it blooms.
   const shine = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe56a).multiplyScalar(2.5), transparent: true, opacity: 0, depthWrite: false });
   const glints: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
     part(head, ball, white, [side * 0.13, 0.29, 0.41], [0.1, 0.1, 0.06]);
     part(head, ball, black, [side * 0.12, 0.27, 0.46], [0.045, 0.045, 0.03]);
-    glints.push(part(head, ball, shine, [side * 0.13, 0.29, 0.43], [0.105, 0.105, 0.06]));
   }
-  for (const g of glints) g.visible = false;
 
   // Long, thick arms that hang nearly to its knees, with big hands.
   const arms = [-1, 1].map((side) => {
@@ -750,9 +820,17 @@ export function createSasquatch(): SasquatchModel {
     arm.rotation.z = side * 0.18;
     return arm;
   });
+  const detail = dress('sasquatch', group, [
+    [body, 'body', squatchBody], [head, 'head', squatchHead], [mouth, 'mouth', squatchMouth],
+    ...legs.map((leg, i) => [leg, `leg ${i}`, squatchLeg(i ? 1 : -1)] as const), ...arms.map((arm, i) => [arm, `arm ${i}`, squatchArm(i ? 1 : -1)] as const),
+  ], version, 1.1);
+  // The shine is the same over every version, and only there at night.
+  for (const side of [-1, 1]) glints.push(part(head, ball, shine, [side * 0.13, 0.29, 0.43], [0.105, 0.105, 0.06]));
+  for (const g of glints) g.visible = false;
 
   return {
     group,
+    detail,
     pose({ stride, pace, swipe, roar, time }) {
       const swing = Math.sin(stride * 0.9) * pace;
       legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.7; });
@@ -766,7 +844,7 @@ export function createSasquatch(): SasquatchModel {
       // A swipe winds the right arm high, then brings it down hard in front.
       if (swipe > 0) right!.rotation.x = swipe > 0.6 ? -2.8 * ((1 - swipe) / 0.4) : -2.8 + 2.4 * (1 - swipe / 0.6);
       head.rotation.x = -roar * 0.5 + Math.sin(time * 1.3) * 0.05;
-      mouth.scale.y = 0.035 + roar * 0.1 + (swipe > 0 ? 0.05 : 0);
+      mouth.scale.y = (0.035 + roar * 0.1 + (swipe > 0 ? 0.05 : 0)) / 0.035;
     },
     eyes(level) {
       shine.opacity = Math.min(1, level * 0.9);
@@ -779,6 +857,8 @@ export function createSasquatch(): SasquatchModel {
 
 export interface AnimalModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /**
    * `stride` is how far it has gone, `pace` 0 standing to 1 running, `air` 0 on the ground to 1
    * high in a hop, `bump` from 1 down to 0 after it bumps someone, and `burst` 1 while it stands
@@ -801,7 +881,7 @@ function googly(head: THREE.Object3D, y: number, z: number, apart: number, size:
  * A cartoon ostrich, about 2.4 tall: a round black body with fluffy white wing tips and tail, a
  * long pink neck, a little head with an orange beak, and long pink legs.
  */
-export function createOstrich(): AnimalModel {
+export function createOstrich(version: Detail = 'simple'): AnimalModel {
   const group = new THREE.Group();
   const body = pivot(group, 0, 0, 0);
   const black = paint(0x262326, 1);
@@ -829,8 +909,13 @@ export function createOstrich(): AnimalModel {
   part(head, ball, pink, [0, 0, 0], [0.15, 0.13, 0.17]);
   part(head, cone, beak, [0, -0.03, 0.22], [0.06, 0.18, 0.04], [Math.PI / 2, 0, 0]);
   googly(head, 0.05, 0.08, 0.09, 0.07);
+  const detail = dress('ostrich', group, [
+    [body, 'body', ostrichBody], [neck, 'neck', ostrichNeck], [head, 'head', ostrichHead],
+    ...legs.map((leg) => [leg, 'leg', ostrichLeg] as const), ...wings.map((wing, i) => [wing, `wing ${i}`, ostrichWing(i ? 1 : -1)] as const),
+  ], version, 1.1);
   return {
     group,
+    detail,
     pose({ stride, pace, bump, burst, time }) {
       const swing = Math.sin(stride * 1.1) * pace;
       legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.9; });
@@ -849,7 +934,7 @@ export function createOstrich(): AnimalModel {
  * A cartoon kangaroo, about 2 tall: sandy brown, a thick tail, big feet, little arms, tall ears
  * and a pale belly.
  */
-export function createKangaroo(): AnimalModel {
+export function createKangaroo(version: Detail = 'simple'): AnimalModel {
   const group = new THREE.Group();
   const body = pivot(group, 0, 0, 0);
   const fur = paint(0xb7804a, 1);
@@ -877,8 +962,13 @@ export function createKangaroo(): AnimalModel {
   part(head, ball, dark, [0, 0.03, 0.33], [0.04, 0.03, 0.03]);
   for (const side of [-1, 1]) part(head, ball, fur, [side * 0.1, 0.3, -0.05], [0.05, 0.16, 0.03], [0, 0, side * -0.2]);
   googly(head, 0.1, 0.13, 0.08, 0.065);
+  const detail = dress('kangaroo', group, [
+    [body, 'body', rooBody], [tail, 'tail', rooTail], [head, 'head', rooHead],
+    ...legs.map((leg, i) => [leg, `leg ${i}`, rooLeg(i ? 1 : -1)] as const), ...arms.map((arm, i) => [arm, `arm ${i}`, rooArm(i ? 1 : -1)] as const),
+  ], version, 1.1);
   return {
     group,
+    detail,
     pose({ air, bump, burst, time }) {
       // Legs tuck under on the ground, and stretch out behind in a hop.
       legs.forEach((leg) => { leg.rotation.x = -0.2 + air * -0.7 + bump * -0.8; });
@@ -894,7 +984,7 @@ export function createKangaroo(): AnimalModel {
  * A cartoon gorilla, about 2.3 tall standing (it knuckle-walks lower): dark and furry, with a
  * silver back, a big gray chest and face, long strong arms and short legs.
  */
-export function createGorilla(): AnimalModel {
+export function createGorilla(version: Detail = 'simple'): AnimalModel {
   const group = new THREE.Group();
   const body = pivot(group, 0, 0, 0);
   const fur = paint(0x2d2b2e, 1);
@@ -924,8 +1014,13 @@ export function createGorilla(): AnimalModel {
     arm.rotation.z = side * 0.15;
     return arm;
   });
+  const detail = dress('gorilla', group, [
+    [torso, 'body', apeBody], [head, 'head', apeHead],
+    ...legs.map((leg, i) => [leg, `leg ${i}`, apeLeg(i ? 1 : -1)] as const), ...arms.map((arm, i) => [arm, `arm ${i}`, apeArm(i ? 1 : -1)] as const),
+  ], version, 1.1);
   return {
     group,
+    detail,
     pose({ stride, pace, bump, burst, time }) {
       const swing = Math.sin(stride * 0.9) * pace;
       legs.forEach((leg, i) => { leg.rotation.x = (i ? swing : -swing) * 0.6; });
@@ -945,6 +1040,8 @@ export function createGorilla(): AnimalModel {
 
 export interface PigeonModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /**
    * `wings` is 0 folded to 1 raised high. `flying` is 0 perched to 1 in the air (feet tucked,
    * body level). `coo` is 0 to 1 as it puffs its chest and bobs its head. Call it every frame.
@@ -955,9 +1052,9 @@ export interface PigeonModel {
 /**
  * A pigeon, 1 unit tall and facing +z, to be scaled up to the size of a building: a plump
  * gray-blue body, a shiny green and purple neck, black bars on its wings, pink feet and
- * googly eyes. About 25 simple shapes.
+ * googly eyes. The simple version is about 25 simple shapes.
  */
-export function createPigeon(): PigeonModel {
+export function createPigeon(version: Detail = 'simple'): PigeonModel {
   const group = new THREE.Group();
   const body = new THREE.Group();
   group.add(body);
@@ -998,7 +1095,9 @@ export function createPigeon(): PigeonModel {
   // Big googly eyes, one on each side, looking forward-ish.
   const pupils = [-1, 1].map((side) => {
     part(head, ball, white, [side * 0.085, 0.035, 0.07], [0.055, 0.055, 0.045]);
-    return part(head, ball, black, [side * 0.11, 0.02, 0.095], [0.024, 0.024, 0.02]);
+    const pupil = pivot(head, side * 0.11, 0.02, 0.095);
+    part(pupil, ball, black, [0, 0, 0], [0.024, 0.024, 0.02]);
+    return pupil;
   });
 
   // Wings hinge at the shoulders, lie along the back when folded, and swing up and out to flap.
@@ -1010,8 +1109,15 @@ export function createPigeon(): PigeonModel {
     return { wing, side };
   });
 
+  const detail = dress('pigeon', group, [
+    [body, 'body', pigeonBody], [neck, 'neck', pigeonNeck], [head, 'head', pigeonHead],
+    ...pupils.map((pupil, i) => [pupil, `pupil ${i}`, pigeonPupil(i ? 1 : -1)] as const), ...legs.map((leg) => [leg, 'leg', pigeonLeg] as const),
+    ...wings.map(({ wing, side }) => [wing, `wing ${side}`, pigeonWing(side)] as const),
+  ], version, 1.6);
+
   return {
     group,
+    detail,
     pose({ wings: up, flying, coo, time }) {
       for (const { wing, side } of wings) {
         wing.rotation.z = side * (0.12 + up * 2.3);
@@ -1036,6 +1142,8 @@ export function createPigeon(): PigeonModel {
 
 export interface RidePigeonModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /** `t` is seconds into the ride: it beats its wings by it (see wingsAt in ride.ts). Call it every frame. */
   pose(t: number): void;
 }
@@ -1112,7 +1220,7 @@ const CUSHIONS = [0xff6b5a, 0x4fc3ff, 0xc6ff3d, 0xc77dff, 0xffd23f, 0xff8fc7, 0x
  * wings, facing +z, with the top of the saddle at y 0. It's a different bird from the City's gray one.
  * Each part that moves is one shape with its colors painted on, so the whole bird is 8 draws.
  */
-export function createRidePigeon(): RidePigeonModel {
+export function createRidePigeon(version: Detail = 'simple'): RidePigeonModel {
   const group = new THREE.Group();
   const cream = 0xf6ead0;
   const pale = 0xfff8ea;
@@ -1194,9 +1302,14 @@ export function createRidePigeon(): RidePigeonModel {
   });
   body.done();
   head.done();
+  const detail = dress('ride pigeon', group, [
+    [body.pivot, 'body', rideBody(CUSHIONS)], [head.pivot, 'head', rideHead], ...scarf.map((end, i) => [end, `scarf ${i}`, rideScarf(i ? 1 : -1)] as const),
+    ...wings.flatMap(({ arm, tip, side }) => [[arm, `arm ${side}`, rideArm(side)], [tip, `tip ${side}`, rideTip(side)]] as const),
+  ], version, 0.9);
 
   return {
     group,
+    detail,
     pose(t) {
       const up = wingsAt(t);
       const late = wingsAt(t - 0.13);
@@ -1218,6 +1331,8 @@ export function createRidePigeon(): RidePigeonModel {
 
 export interface ShipModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /** Where its cannons are along each side, in the ship's own space (x is out to starboard). */
   cannons: Vec[];
   /** Rocks it on the waves and waves its flag. Call it every frame. */
@@ -1227,9 +1342,9 @@ export interface ShipModel {
 /**
  * A cartoon pirate ship about 22 long, facing +z, its waterline at y 0: a round wooden hull, a
  * cabin at the back, two masts with billowing sails, six cannons, and a black flag with a skull
- * and crossbones up top. About 35 simple shapes.
+ * and crossbones up top. The simple version is about 35 simple shapes.
  */
-export function createShip(): ShipModel {
+export function createShip(version: Detail = 'simple'): ShipModel {
   const group = new THREE.Group();
   const hull = pivot(group, 0, 0, 0);
   const wood = paint(0x7a4a26, 0.8);
@@ -1262,14 +1377,15 @@ export function createShip(): ShipModel {
   }
 
   // Two masts with billowing sails, turned to catch the wind so they show from the side too.
-  for (const [z, h] of [[3, 15], [-2.5, 12]] as const) {
+  const rigs = ([[3, 15], [-2.5, 12]] as const).map(([z, h]) => {
     part(hull, rod, darkWood, [0, 2 + h / 2, z], [0.28, h, 0.28]);
     const rig = pivot(hull, 0, 0, z);
     rig.rotation.y = 0.6;
     part(rig, rod, darkWood, [0, 2 + h * 0.75, 0], [0.15, 7, 0.15], [0, 0, Math.PI / 2]);
     part(rig, ball, sail, [0, 2 + h * 0.55, 0.35], [3.3, h * 0.27, 0.55]);
     part(rig, cube, sail, [0, 2 + h * 0.55, 0], [6.4, h * 0.48, 0.1]);
-  }
+    return { rig, h };
+  });
   part(hull, ball, darkWood, [0, 13.6, 3], [0.8, 0.5, 0.8]);
 
   // The Jolly Roger: a black flag at the top of the main mast with a skull and crossbones.
@@ -1285,8 +1401,13 @@ export function createShip(): ShipModel {
     part(flag, cube, bone, [side * 0.05, -0.45, -1.4], [0.03, 0.14, 1.3], [-Math.PI / 4, 0, 0]);
   }
 
+  const detail = dress('ship', group, [
+    [hull, 'hull', shipHull(cannons)], [flag, 'flag', shipFlag], ...rigs.map(({ rig, h }, i) => [rig, `rig ${i}`, shipRig(h, i === 0)] as const),
+  ], version, 0.55);
+
   return {
     group,
+    detail,
     cannons,
     pose(time) {
       hull.rotation.z = Math.sin(time * 0.9) * 0.05;
@@ -1299,9 +1420,10 @@ export function createShip(): ShipModel {
 
 /**
  * The pirates' treasure chest: a wooden box with gold bands, its lid open a crack to show the
- * gold inside, and a tall gold beam above it so it's easy to spot from far away.
+ * gold inside, and a tall gold beam above it so it's easy to spot from far away. `userData.detail`
+ * draws it in another version.
  */
-export function createChest(): THREE.Group {
+export function createChest(version: Detail = 'simple'): THREE.Group {
   const group = new THREE.Group();
   const wood = paint(0x8a5528, 0.75);
   const gold = paint(0xffc93c, 0.3, 0.7, 0.25);
@@ -1316,6 +1438,7 @@ export function createChest(): THREE.Group {
   part(group, cube, gold, [0, 0.62, 0.52], [0.26, 0.3, 0.06]);
   // Gold coins peeking out.
   part(group, ball, paint(0xffd94f, 0.25, 0.8, 0.5), [0, 0.82, 0.1], [0.6, 0.15, 0.3]);
+  group.userData.detail = dress('chest', group, [[group, 'box', chestBox], [lid, 'lid', chestLid]], version, 0.8);
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.8, 1.3, 26, 16, 1, true).translate(0, 13, 0),
     new THREE.MeshBasicMaterial({
@@ -1326,9 +1449,15 @@ export function createChest(): THREE.Group {
   return group;
 }
 
-/** A cannonball: a plain black iron ball. */
-export function createCannonball(): THREE.Mesh {
-  const mesh = new THREE.Mesh(ball, paint(0x1d1d22, 0.4, 0.6));
+/** A cannonball: a black iron ball. `userData.detail` draws it in another version. */
+export function createCannonball(version: Detail = 'simple'): THREE.Mesh {
+  const mesh: THREE.Mesh = lightShadow(new THREE.Mesh(ball, paint(0x1d1d22, 0.4, 0.6)));
+  const plain = mesh.material;
+  mesh.userData.detail = (v: Detail) => {
+    mesh.geometry = v === 'simple' ? ball : clayShape('cannonball', v, cannonball);
+    mesh.material = v === 'simple' ? plain : clayMaterial();
+  };
+  mesh.userData.detail(version);
   mesh.scale.setScalar(0.45);
   mesh.castShadow = true;
   return mesh;
@@ -1358,6 +1487,8 @@ export function createTargetMarker(radius: number): { group: THREE.Group; fill: 
 
 export interface DiscoBallModel {
   group: THREE.Group;
+  /** Draws it in this version (see detail.ts). */
+  detail(version: Detail): void;
   /** Spins the ball and sweeps its rainbow beams round, `time` in seconds. */
   pose(time: number): void;
 }
@@ -1366,18 +1497,36 @@ export interface DiscoBallModel {
  * A giant mirror ball, about 12 across, hanging from a short chain, with six rainbow beams of
  * light that sweep round under it. The beams are cheap see-through cones that ignore the fog.
  */
-export function createDiscoBall(): DiscoBallModel {
+export function createDiscoBall(version: Detail = 'simple'): DiscoBallModel {
   const group = new THREE.Group();
   const spin = new THREE.Group();
   group.add(spin);
   const mirror = new THREE.MeshStandardMaterial({
     color: 0xd8dde6, roughness: 0.12, metalness: 1, flatShading: true, emissive: 0x332244, fog: false,
   });
-  spin.add(new THREE.Mesh(new THREE.IcosahedronGeometry(6, 2), mirror));
-  const chain = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0x777777, fog: false }));
-  chain.scale.set(0.25, 14, 0.25);
-  chain.position.y = 6 + 7;
-  group.add(chain);
+  // The same mirrors, but for tiles that are modeled.
+  const tiled = mirror.clone();
+  tiled.flatShading = false;
+  /** Seen from right across the map, so the fog leaves it alone. */
+  const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5, fog: false });
+  const globe = versionsOf(spin, (v) => {
+    if (v === 'simple') return new THREE.Mesh(new THREE.IcosahedronGeometry(6, 2), mirror);
+    const it = new THREE.Group();
+    it.add(new THREE.Mesh(mirrorTiles(v === 'full'), tiled), new THREE.Mesh(clayShape('mirror core', v, mirrorCore), steel));
+    return it;
+  });
+  const chain = versionsOf(group, (v) => {
+    if (v !== 'simple') return new THREE.Mesh(clayShape('mirror chain', v, mirrorChain), steel);
+    const plain = new THREE.Mesh(rod, new THREE.MeshBasicMaterial({ color: 0x777777, fog: false }));
+    plain.scale.set(0.25, 14, 0.25);
+    plain.position.y = 6 + 7;
+    return plain;
+  });
+  const detail = (v: Detail) => {
+    globe(v);
+    chain(v);
+  };
+  detail(version);
   const sweep = new THREE.Group();
   group.add(sweep);
   const beam = new THREE.ConeGeometry(9, 80, 12, 1, true).translate(0, -40, 0);
@@ -1394,6 +1543,7 @@ export function createDiscoBall(): DiscoBallModel {
   });
   return {
     group,
+    detail,
     pose(time) {
       spin.rotation.y = time * 0.6;
       sweep.rotation.y = -time * 0.45;
@@ -1403,6 +1553,7 @@ export function createDiscoBall(): DiscoBallModel {
         (mesh.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.08 * beat;
       });
       mirror.emissive.setHSL((time * 0.15) % 1, 0.8, 0.04 + 0.08 * beat);
+      tiled.emissive.copy(mirror.emissive);
     },
   };
 }

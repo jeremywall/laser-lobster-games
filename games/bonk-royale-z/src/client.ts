@@ -9,7 +9,8 @@ import type { View } from './camera.ts';
 import { AWARD_LOOKS } from './awards.ts';
 import { BUBBLE_RADIUS, CATCH_RADIUS, floatAt, middleOf } from './bubble.ts';
 import { createChute } from './parachute.ts';
-import { bestDetail, detailAt } from './detail.ts';
+import { createCrowd } from './crowd.ts';
+import { bestDetail, bigDetailAt, crowdDetail, detailAt, peopleDetail } from './detail.ts';
 import type { Detail } from './detail.ts';
 import { createArm, PALM } from './hands.ts';
 import { HOLDS } from './weapons.ts';
@@ -29,6 +30,10 @@ import { INCOMING_COLORS, INCOMING_MOST, IncomingFire, markerAngle } from './inc
 import { createMap } from './map.ts';
 import { CHASE, CHASE_FOV, CHASE_PITCH, CHASE_TURN, CHASE_WAIT, leanOf } from './bodywork.ts';
 import { createGarage } from './garage.ts';
+import { clayMaterial } from './sculpt.ts';
+import { createTentacle, floodShape, foamShape, MOST_SUCKERS, sucker as suckerShape, waveShape } from './spectacles.ts';
+import type { TentacleModel } from './spectacles.ts';
+import { clayShape } from './versions.ts';
 import { bobAt, RIDE_BOARD, RIDE_SECONDS, rideAt, rideOf } from './ride.ts';
 import type { RideView } from './ride.ts';
 import { GAME_SECONDS, hitPerson, hitShape, shapesOfProp } from './match.ts';
@@ -36,7 +41,7 @@ import { createMates, listNames, matesOf, resultText, teamsText } from './mates.
 import { areMates, TEAM_GIFT, teamLook, teamsStanding } from './teams.ts';
 import { ALIEN_HEIGHT, ALIEN_HP, MOST_UFOS } from './invasion.ts';
 import {
-  createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
+  alienCost, createAlien, createCannonball, createChest, createChickenGeometry, createDiscoBall, createEggGeometry, createGnomeGeometry, createWingGeometry, createGun, createLabel, createLootBox, createPad, createPerson, createPickup,
   createGhost, createGorilla, createKangaroo, createOstrich, createPigeon, createRidePigeon, createSasquatch, statueOf, createRocket, detailPickup,
   createShip, createStars, createTargetMarker, createUfo, paint, SLIME_GREEN, createMushroom, glowMushrooms, MUSHROOM_COLORS, createBubble, swirlSoap,
 } from './models.ts';
@@ -243,7 +248,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   slimeCoat.scale.set(0.68, 1, 0.68);
   slimeCoat.visible = false;
   // Knocked down (see teams.ts): little stars going round and round over their head.
-  const stars = createStars();
+  const stars = createStars(version);
   // At night, a faint glow round them, so they can still be seen in the dark.
   const nightGlow = createPersonGlow(player.color);
   // Everything but their name grows and shrinks with a magic mushroom (see mushrooms.ts).
@@ -284,6 +289,7 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       version = next;
       person.detail(next);
       chute.detail(next);
+      stars.userData.detail(next);
     },
     reload,
     root,
@@ -391,27 +397,30 @@ const CANDY = [0xff6fb5, 0x7ee8fa, 0xfff275, 0xb5ff7a, 0xffa3e0];
 /** How many candy sparkles a second trail behind someone in a sugar rush. */
 const CANDY_RATE = 30;
 
+/** The versions to draw a crowd in, by where each one is and the version it's in now (see `crowdDetail`). `cost` is what one takes, shadow and all. */
+type CrowdDetail = (spots: readonly { x: number; y: number; z: number }[], cost: (version: Detail) => number, was: readonly (Detail | undefined)[]) => Detail[];
+/** The version to draw something `size` times as big as a person, at (x, y, z) and in this version now (see `bigDetailAt`). */
+type BigDetail = (x: number, y: number, z: number, size: number, was: Detail | undefined) => Detail;
+/** How big the big things are, against a person: their bits show from this many times as far. */
+const BIG = { squatch: 2.2, animal: 1.3, pigeon: 5, ride: 7, ufo: 8, ship: 8, chest: 1, ball: 1, disco: 6, kraken: 8, wave: 6, vehicle: 1.4 };
+/** The ornaments near you are worked out again once you've gone this far. */
+const GNOME_STEP = 1.5;
+
 /**
  * The Suburbs' garden gnomes: every ornament on the lawns, drawn all at once, and the ones that
  * have come alive, waddling about. One shape each, so they're cheap to draw on phones.
  */
 function createGnomes(scene: THREE.Scene, arena: Arena) {
-  const geometry = createGnomeGeometry();
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
   const place = new THREE.Object3D();
-  const ornaments = new THREE.InstancedMesh(geometry, material, Math.max(1, arena.gnomes.length + MOST_GNOME_PROPS));
-  ornaments.count = 0;
-  ornaments.frustumCulled = false;
-  const live = new THREE.InstancedMesh(geometry, material, GNOME_COUNT[1]);
-  live.count = 0;
-  live.castShadow = true;
-  live.frustumCulled = false;
-  scene.add(ornaments, live);
+  const ornaments = createCrowd(scene, createGnomeGeometry, material, arena.gnomes.length + MOST_GNOME_PROPS);
+  const live = createCrowd(scene, createGnomeGeometry, material, GNOME_COUNT[1], { shadow: true });
   const hidden = new Set<number>();
-  const walks = new Map<number, { x: number; z: number; stride: number; pace: number }>();
-  /** Where the ornaments near you were last worked out from. */
+  const walks = new Map<number, { x: number; z: number; stride: number; pace: number; version?: Detail }>();
+  /** Where the ornaments near you were last worked out from, and the versions they were drawn in. */
   let from: { x: number; z: number } | null = null;
-  /** Who was disguised as one then. */
+  let versions = new Map<string, Detail>();
+  /** Who was disguised as one then, and the best version there was. */
   let faked = '';
   return {
     /**
@@ -419,8 +428,8 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
      * alive, and anyone disguised as one. It only works them out again once you've moved a few steps,
      * or someone hides.
      */
-    ornaments(x: number, z: number, woke: readonly number[], fakes: readonly Prop[]) {
-      const key = fakes.map((f) => f.id).join();
+    ornaments(x: number, z: number, woke: readonly number[], fakes: readonly Prop[], detail: CrowdDetail, best: Detail) {
+      const key = `${best}/${fakes.map((f) => f.id).join()}`;
       let changed = key !== faked;
       faked = key;
       for (const i of woke) {
@@ -428,33 +437,37 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
         hidden.add(i);
         changed = true;
       }
-      if (!changed && from && Math.hypot(x - from.x, z - from.z) < 4) return;
+      if (!changed && from && Math.hypot(x - from.x, z - from.z) < (best === 'simple' ? 4 : GNOME_STEP)) return;
       from = { x, z };
-      let n = 0;
+      const near: { name: string; x: number; y: number; z: number; yaw: number }[] = [];
       arena.gnomes.forEach((g, i) => {
         if (hidden.has(i) || Math.hypot(g.x - x, g.z - z) > GNOME_SHOW + 4) return;
-        place.position.set(g.x, 0, g.z);
-        place.rotation.set(0, g.yaw, 0);
-        place.updateMatrix();
-        ornaments.setMatrixAt(n++, place.matrix);
+        near.push({ name: `lawn ${i}`, x: g.x, y: 0, z: g.z, yaw: g.yaw });
       });
       // Anyone disguised as one, just the same.
       for (const f of fakes.slice(0, MOST_GNOME_PROPS)) {
         if (Math.hypot(f.x - x, f.z - z) > GNOME_SHOW + 4) continue;
-        place.position.set(f.x, f.y, f.z);
-        place.rotation.set(0, f.yaw, 0);
-        place.updateMatrix();
-        ornaments.setMatrixAt(n++, place.matrix);
+        near.push({ name: `fake ${f.id}`, x: f.x, y: f.y, z: f.z, yaw: f.yaw });
       }
-      ornaments.count = n;
-      ornaments.instanceMatrix.needsUpdate = true;
+      const picked = detail(near, ornaments.cost, near.map((g) => versions.get(g.name)));
+      versions = new Map(near.map((g, i) => [g.name, picked[i]!]));
+      ornaments.start();
+      near.forEach((g, i) => {
+        place.position.set(g.x, g.y, g.z);
+        place.rotation.set(0, g.yaw, 0);
+        place.updateMatrix();
+        ornaments.put(picked[i]!, place.matrix);
+      });
+      ornaments.done();
     },
     /** Draws the live gnomes: waddling with a side to side rock, wiggling as they wake, or stock still once frozen. */
-    draw(gnomes: Map<number, Spot & { mode: number }>, dt: number, time: number) {
-      let n = 0;
-      for (const [id, at] of gnomes) {
-        if (n >= GNOME_COUNT[1]) break;
-        const walk = walks.get(id) ?? { x: at.x, z: at.z, stride: 0, pace: 0 };
+    draw(gnomes: Map<number, Spot & { mode: number }>, dt: number, time: number, detail: CrowdDetail) {
+      const all = [...gnomes].slice(0, GNOME_COUNT[1]);
+      const picked = detail(all.map(([, at]) => at), live.cost, all.map(([id]) => walks.get(id)?.version));
+      live.start();
+      for (const [i, [id, at]] of all.entries()) {
+        const walk: NonNullable<ReturnType<typeof walks.get>> = walks.get(id) ?? { x: at.x, z: at.z, stride: 0, pace: 0 };
+        walk.version = picked[i];
         const moved = Math.hypot(at.x - walk.x, at.z - walk.z);
         walk.stride += moved;
         walk.pace += ((moved / Math.max(dt, 0.001) > 0.5 ? 1 : 0) - walk.pace) * (1 - Math.exp(-8 * dt));
@@ -466,11 +479,10 @@ function createGnomes(scene: THREE.Scene, arena: Arena) {
         place.position.set(at.x, at.y + bob, at.z);
         place.rotation.set(0, at.yaw, rock, 'YXZ');
         place.updateMatrix();
-        live.setMatrixAt(n++, place.matrix);
+        live.put(picked[i]!, place.matrix);
       }
       for (const id of walks.keys()) if (!gnomes.has(id)) walks.delete(id);
-      live.count = n;
-      live.instanceMatrix.needsUpdate = true;
+      live.done();
     },
   };
 }
@@ -964,9 +976,15 @@ function createAlienActor(scene: THREE.Scene) {
     last = null;
   };
   hide();
+  let version: Detail = 'simple';
   return {
     root,
     alien,
+    get version() { return version; },
+    detail(next: Detail) {
+      version = next;
+      alien.detail(next);
+    },
     show(at: Spot, hp: number, floating: boolean, dt: number, time: number, camera: THREE.Camera, nearby: boolean) {
       const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
       last = { x: at.x, z: at.z };
@@ -1002,9 +1020,12 @@ function createSquatchActor(scene: THREE.Scene) {
   let swipe = 0;
   let flinch = 0;
   let roar = 0;
+  let version: Detail = 'simple';
   return {
     root,
-    show(at: Spot, roaring: boolean, dt: number, time: number) {
+    show(at: Spot, roaring: boolean, dt: number, time: number, detail: BigDetail) {
+      version = detail(at.x, at.y + 2, at.z, BIG.squatch, version);
+      model.detail(version);
       const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
       last = { x: at.x, z: at.z };
       stride += moved;
@@ -1101,11 +1122,11 @@ function createZooActors(scene: THREE.Scene) {
     root.add(model.group);
     root.visible = false;
     scene.add(root);
-    return { root, model, last: null as { x: number; z: number } | null, stride: 0, pace: 0, bump: 0, flinch: 0 };
+    return { root, model, version: 'simple' as Detail, last: null as { x: number; z: number } | null, stride: 0, pace: 0, bump: 0, flinch: 0 };
   });
   return {
     /** Draws each animal that's out at `at`. `air` is how high it is off the ground. */
-    show(animals: Map<number, Spot & { mode: number; air: number }>, dt: number, time: number) {
+    show(animals: Map<number, Spot & { mode: number; air: number }>, dt: number, time: number, detail: BigDetail) {
       actors.forEach((a, id) => {
         const at = animals.get(id);
         if (!at) {
@@ -1114,6 +1135,8 @@ function createZooActors(scene: THREE.Scene) {
           return;
         }
         const moved = a.last ? Math.hypot(at.x - a.last.x, at.z - a.last.z) : 0;
+        a.version = detail(at.x, at.y + 1, at.z, BIG.animal, a.version);
+        a.model.detail(a.version);
         a.last = { x: at.x, z: at.z };
         a.stride += moved;
         a.pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - a.pace) * (1 - Math.exp(-8 * dt));
@@ -1149,8 +1172,11 @@ function createPigeonActor(scene: THREE.Scene) {
   let flapping = -1;
   let flying = 1;
   let flinch = 0;
+  let version: Detail = 'simple';
   return {
-    show(at: Spot, next: number, dt: number, time: number) {
+    show(at: Spot, next: number, dt: number, time: number, detail: BigDetail) {
+      version = detail(at.x, at.y + PIGEON_HEIGHT / 2, at.z, BIG.pigeon, version);
+      model.detail(version);
       if (next === 2 && stage !== 2) flapping = 0;
       stage = next;
       flinch = Math.max(0, flinch - dt * 3);
@@ -1198,19 +1224,21 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
   const chest = createChest();
   chest.visible = false;
   scene.add(chest);
-  interface Flying { ball: THREE.Mesh; marker: ReturnType<typeof createTargetMarker> }
+  interface Flying { ball: THREE.Mesh; marker: ReturnType<typeof createTargetMarker>; version: Detail }
   const flying = new Map<number, Flying>();
   const spare: Flying[] = [];
   const fired = new Set<number>();
   const cannon = new THREE.Vector3();
   let shipAt: { x: number; z: number } | null = null;
+  let shipVersion: Detail = 'simple';
+  let chestVersion: Detail = 'simple';
   return {
     /** Where the ship is right now, for the minimap, or null. */
     get ship() {
       return shipAt;
     },
     /** `ground` says how high the ground is, for where the chest sits. */
-    draw(a: State, b: State, t: number, dt: number, time: number, ground: (x: number, z: number) => number) {
+    draw(a: State, b: State, t: number, dt: number, time: number, ground: (x: number, z: number) => number, detail: BigDetail) {
       const sb = b.ship;
       const sa = a.ship ?? sb;
       shipAt = null;
@@ -1220,6 +1248,8 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
         ship.group.visible = true;
         ship.group.position.set(shipAt.x, -0.6, shipAt.z);
         ship.group.rotation.y = mixAngle(sa[2], sb[2], st);
+        shipVersion = detail(shipAt.x, 4, shipAt.z, BIG.ship, shipVersion);
+        ship.detail(shipVersion);
         ship.pose(time);
       } else {
         ship.group.visible = false;
@@ -1232,7 +1262,7 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
         let f = flying.get(id);
         if (!f) {
           f = spare.pop() ?? (() => {
-            const made = { ball: createCannonball(), marker: createTargetMarker(CANNON_BLAST) };
+            const made: Flying = { ball: createCannonball(), marker: createTargetMarker(CANNON_BLAST), version: 'simple' };
             scene.add(made.ball, made.marker.group);
             return made;
           })();
@@ -1253,6 +1283,7 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
         const ca = a.cannonballs.find((o) => o[0] === id) ?? cb;
         const bt = Math.min(1, t);
         f.ball.position.set(mix(ca[1], cb[1], bt), mix(ca[2], cb[2], bt), mix(ca[3], cb[3], bt));
+        f.ball.userData.detail(f.version = detail(f.ball.position.x, f.ball.position.y, f.ball.position.z, BIG.ball, f.version));
         // The marker fills in and pulses faster as it comes down.
         const soon = clamp(1 - left / CANNON_FLIGHT, 0, 1);
         f.marker.group.position.set(tx, ty + 0.06, tz);
@@ -1272,6 +1303,7 @@ function createPirates(scene: THREE.Scene, effects: ReturnType<typeof createEffe
       if (box) {
         const y = ground(box[0], box[1]);
         chest.position.set(box[0], y, box[1]);
+        chest.userData.detail(chestVersion = detail(box[0], y + 0.5, box[1], BIG.chest, chestVersion));
         chest.rotation.y = Math.sin(time * 0.8) * 0.3;
         if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, y + 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
       }
@@ -1330,6 +1362,13 @@ function createKraken(scene: THREE.Scene) {
     scene.add(foam, marker.group);
     return { id: -1, foam, marker, mid: new THREE.Vector3(), tip: new THREE.Vector3(), fresh: true, ouch: -10 };
   });
+  // In high poly each is one smooth bending shape instead, with cupped suckers.
+  const smooth = arms.map((): Partial<Record<Detail, TentacleModel>> => ({}));
+  const cups = new THREE.InstancedMesh(new THREE.BufferGeometry(), clayMaterial(), most * MOST_SUCKERS);
+  cups.frustumCulled = false;
+  scene.add(cups);
+  const UP = new THREE.Vector3(0, 1, 0);
+  let version: Detail = 'simple';
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   const matrix = new THREE.Matrix4();
   const spin = new THREE.Quaternion();
@@ -1355,7 +1394,15 @@ function createKraken(scene: THREE.Scene) {
       if (arm) arm.ouch = time;
     },
     /** `a` and `b` are the tentacles in the updates either side of now, `t` how far between them. */
-    draw(a: State['tentacles'], b: State['tentacles'], t: number, dt: number, time: number) {
+    draw(a: State['tentacles'], b: State['tentacles'], t: number, dt: number, time: number, detail: BigDetail) {
+      // All in the version of the nearest.
+      const versions = b.map(([, x, z]) => detail(x, KRAKEN_HEIGHT / 3, z, BIG.kraken, version));
+      version = versions.includes('full') ? 'full' : versions[0] ?? 'simple';
+      body.visible = suckers.visible = version === 'simple';
+      cups.visible = version !== 'simple';
+      if (version !== 'simple') cups.geometry = clayShape('sucker', version, suckerShape);
+      cups.count = 0;
+      for (const models of smooth) for (const model of Object.values(models)) model.mesh.visible = false;
       // Each tentacle keeps its arm while it's out of the water.
       for (const arm of arms) if (!b.some((v) => v[0] === arm.id)) arm.id = -1;
       for (const view of b) {
@@ -1410,7 +1457,15 @@ function createKraken(scene: THREE.Scene) {
         }
         across.set(sx, 0, sz);
         let sucker = 0;
-        for (let i = 0; i < ARM_BALLS; i++) {
+        if (version !== 'simple') {
+          let model = smooth[slot]![version];
+          if (!model) scene.add((smooth[slot]![version] = model = createTentacle(version)).mesh);
+          model.mesh.visible = true;
+          model.bend((s, into) => curve(s, into, arm, lift), across, (_, spot, facing, r) => {
+            cups.setMatrixAt(cups.count++, matrix.compose(spot, spin.setFromUnitVectors(UP, facing), size.setScalar(r)));
+          });
+          spin.identity();
+        } else for (let i = 0; i < ARM_BALLS; i++) {
           const s = i / (ARM_BALLS - 1);
           curve(s, at, arm, lift);
           const r = 3.5 + (1.6 - 3.5) * s;
@@ -1442,8 +1497,11 @@ function createKraken(scene: THREE.Scene) {
       });
       body.instanceMatrix.needsUpdate = true;
       suckers.instanceMatrix.needsUpdate = true;
+      cups.instanceMatrix.needsUpdate = true;
     },
     hide() {
+      cups.count = 0;
+      for (const models of smooth) for (const model of Object.values(models)) model.mesh.visible = false;
       for (const arm of arms) {
         arm.id = -1;
         arm.foam.visible = arm.marker.group.visible = false;
@@ -1463,20 +1521,11 @@ function createKraken(scene: THREE.Scene) {
  * they're about to pop, with a red circle on the ground showing how far the pop reaches.
  */
 function createChickens(scene: THREE.Scene) {
-  const bodies = new THREE.InstancedMesh(
-    createChickenGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST,
-  );
-  const wings = new THREE.InstancedMesh(
-    createWingGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2,
-  );
-  const eggs = new THREE.InstancedMesh(createEggGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.4 }), EGG_MOST);
-  eggs.setColorAt(0, new THREE.Color());
-  bodies.castShadow = true;
-  for (const mesh of [bodies, wings, eggs]) {
-    mesh.count = 0;
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-  }
+  const bodies = createCrowd(scene, createChickenGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), CHICKEN_MOST, { shadow: true });
+  const wings = createCrowd(scene, createWingGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide }), CHICKEN_MOST * 2);
+  const eggs = createCrowd(scene, createEggGeometry, new THREE.MeshStandardMaterial({ roughness: 0.4 }), EGG_MOST, { colored: true });
+  /** One chicken: its body and two wings. */
+  const henCost = (version: Detail) => bodies.cost(version) + wings.cost(version) * 2;
   const markers = Array.from({ length: EGG_MOST }, () => {
     const marker = createTargetMarker(EGG_BLAST);
     marker.group.visible = false;
@@ -1490,22 +1539,26 @@ function createChickens(scene: THREE.Scene) {
   const wing = new THREE.Matrix4();
   const place = new THREE.Object3D();
   /** How far each chicken has strutted, to time its head bobs, and where it was last frame. */
-  const walks = new Map<number, { x: number; z: number; stride: number; pace: number }>();
+  const walks = new Map<number, { x: number; z: number; stride: number; pace: number; version?: Detail }>();
+  let eggVersions = new Map<number, Detail>();
 
   return {
     /** `a` and `b` are the chickens and eggs in the updates either side of now, `t` how far between them. */
-    draw(a: State, b: State, t: number, dt: number, time: number) {
+    draw(a: State, b: State, t: number, dt: number, time: number, detail: CrowdDetail) {
       const k = Math.min(1, t);
-      let n = 0;
-      for (const view of b.chickens) {
-        if (n >= CHICKEN_MOST) break;
+      const flock = b.chickens.slice(0, CHICKEN_MOST);
+      const picked = detail(flock.map(([, x, y, z]) => ({ x, y, z })), henCost, flock.map(([id]) => walks.get(id)?.version));
+      bodies.start();
+      wings.start();
+      for (const [n, view] of flock.entries()) {
         const [id, , , , , mode] = view;
         const old = a.chickens.find((c) => c[0] === id) ?? view;
         const x = mix(old[1], view[1], k);
         const y = mix(old[2], view[2], k);
         const z = mix(old[3], view[3], k);
         const yaw = mixAngle(old[4], view[4], k);
-        const walk = walks.get(id) ?? { x, z, stride: 0, pace: 0 };
+        const walk: NonNullable<ReturnType<typeof walks.get>> = walks.get(id) ?? { x, z, stride: 0, pace: 0 };
+        walk.version = picked[n];
         const moved = Math.hypot(x - walk.x, z - walk.z);
         walk.stride += moved;
         walk.pace += ((moved / Math.max(dt, 0.001) > 0.4 ? 1 : 0) - walk.pace) * (1 - Math.exp(-8 * dt));
@@ -1520,26 +1573,27 @@ function createChickens(scene: THREE.Scene) {
         place.rotation.set(tilt, yaw, mode === 0 ? Math.sin(time * 3 + id) * 0.2 : 0, 'YXZ');
         place.updateMatrix();
         body.copy(place.matrix);
-        bodies.setMatrixAt(n, body);
+        bodies.put(picked[n]!, body);
         // Flapping down or flapping off, its wings beat fast; otherwise they're tucked in, with a twitch now and then.
         const flap = mode === 1 ? 0.1 + Math.max(0, Math.sin(time * 2 + id * 2.3)) ** 12 * 0.6 : 0.3 + 0.9 * Math.abs(Math.sin(time * (mode === 0 ? 14 : 20) + id));
-        [-1, 1].forEach((side, i) => {
+        for (const side of [-1, 1]) {
           place.position.set(side * 0.15, 0.36, -0.02);
           place.rotation.set(0, 0, side * flap);
           place.scale.set(side, 1, 1);
           place.updateMatrix();
           wing.multiplyMatrices(body, place.matrix);
-          wings.setMatrixAt(n * 2 + i, wing);
-        });
+          wings.put(picked[n]!, wing);
+        }
         place.scale.set(1, 1, 1);
-        n++;
       }
       for (const id of walks.keys()) if (!b.chickens.some((c) => c[0] === id)) walks.delete(id);
-      bodies.count = n;
-      wings.count = n * 2;
-      bodies.instanceMatrix.needsUpdate = wings.instanceMatrix.needsUpdate = true;
+      bodies.done();
+      wings.done();
 
       let e = 0;
+      eggs.start();
+      const eggPicked = detail(b.eggs.map(([, x, y, z]) => ({ x, y, z })), eggs.cost, b.eggs.map(([id]) => eggVersions.get(id)));
+      eggVersions = new Map(b.eggs.map(([id], i) => [id, eggPicked[i]!]));
       for (const [id, x, y, z, left] of b.eggs) {
         if (e >= EGG_MOST) break;
         const was = a.eggs.find((o) => o[0] === id);
@@ -1548,9 +1602,8 @@ function createChickens(scene: THREE.Scene) {
         place.position.set(x, y, z);
         place.rotation.set(0, id, wobble, 'YXZ');
         place.updateMatrix();
-        eggs.setMatrixAt(e, place.matrix);
         const flash = soon > 0.4 ? Math.abs(Math.sin(time * (6 + 18 * soon))) * soon : 0;
-        eggs.setColorAt(e, tint.copy(cream).lerp(danger, flash));
+        eggs.put(eggPicked[e]!, place.matrix, tint.copy(cream).lerp(danger, flash));
         const marker = markers[e]!;
         marker.group.visible = true;
         marker.group.position.set(x, y + 0.06, z);
@@ -1559,12 +1612,13 @@ function createChickens(scene: THREE.Scene) {
         e++;
       }
       for (let i = e; i < markers.length; i++) markers[i]!.group.visible = false;
-      eggs.count = e;
-      eggs.instanceMatrix.needsUpdate = true;
-      if (eggs.instanceColor) eggs.instanceColor.needsUpdate = true;
+      eggs.done();
     },
     hide() {
-      bodies.count = wings.count = eggs.count = 0;
+      for (const crowd of [bodies, wings, eggs]) {
+        crowd.start();
+        crowd.done();
+      }
       for (const marker of markers) marker.group.visible = false;
       walks.clear();
     },
@@ -1600,18 +1654,38 @@ function createTsunami(scene: THREE.Scene, effects: ReturnType<typeof createEffe
   const crest = new THREE.Group();
   crest.add(wave, foam);
   // The flood water behind it: a flat sheet from its foot back out to sea.
-  const sheet = new THREE.Mesh(
+  const sheet: THREE.Mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(WAVE_WIDTH, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5),
     new THREE.MeshStandardMaterial({ color: 0x3aa0e0, roughness: 0.15, transparent: true, opacity: 0.7, depthWrite: false }),
   );
   const root = new THREE.Group();
   root.add(crest, sheet);
+  // In high poly: the same wave with ripples, streaks and lumpy foam, colored on its corners.
+  const plain = { wave: [wave.geometry, wave.material], foam: [foam.geometry, foam.material], sheet: [sheet.geometry, sheet.material] } as const;
+  const waterLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, metalness: 0.05, transparent: true, opacity: 0.93, side: THREE.DoubleSide });
+  const floodLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, transparent: true, opacity: 0.7, depthWrite: false });
+  const shapes = new Map<Detail, readonly [THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]>();
+  let version: Detail = 'simple';
+  const show = (next: Detail) => {
+    if (next === version) return;
+    version = next;
+    if (next === 'simple') {
+      for (const [mesh, [shape, look]] of [[wave, plain.wave], [foam, plain.foam], [sheet, plain.sheet]] as const) Object.assign(mesh, { geometry: shape, material: look });
+      return;
+    }
+    let made = shapes.get(next);
+    if (!made) shapes.set(next, made = [waveShape(WAVE_WIDTH, next === 'full'), foamShape(WAVE_WIDTH, next === 'full'), floodShape(WAVE_WIDTH, next === 'full')]);
+    Object.assign(wave, { geometry: made[0], material: waterLook });
+    Object.assign(foam, { geometry: made[1], material: clayMaterial() });
+    Object.assign(sheet, { geometry: made[2], material: floodLook });
+  };
   root.visible = false;
   scene.add(root);
   let sprayed = 0;
   return {
     /** `since` is seconds since the siren, `side` the way it comes from. (x, z) is where you are, for the spray. */
-    draw(since: number, side: number, x: number, z: number, time: number) {
+    draw(since: number, side: number, x: number, z: number, time: number, best: Detail) {
+      show(best);
       const stage = tsunamiStage(since);
       root.visible = stage < 3;
       if (stage === 3) return;
@@ -1824,6 +1898,10 @@ export const game: ClientGame<State, Action> = {
       return model;
     });
     const ufoModels = new Map<number, ReturnType<typeof createUfo>>();
+    /** Which version each of the big things is drawn in now. */
+    const ufoVersions = new Map<number, Detail>();
+    let rideVersion: Detail = 'simple';
+    let discoVersion: Detail = 'simple';
     const alienActors = new Map<number, ReturnType<typeof createAlienActor>>();
     const spareAliens: ReturnType<typeof createAlienActor>[] = [];
     const laserModels = new Map<number, THREE.Group>();
@@ -1918,7 +1996,7 @@ export const game: ClientGame<State, Action> = {
       scene.environmentIntensity = 0.75;
       handScene.environmentIntensity = 0.9;
       map = createMap(mapCanvas, arena);
-      garage = createGarage(scene, arena);
+      garage = createGarage(scene, arena, (x, y, z, was) => detailAt(rung, awayFromView(x, y, z) / BIG.vehicle, was, viewZoom()), () => bestDetail(rung));
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
       if (kind === 'forest') fireflies = createFireflies(scene, arena);
       pickupModels = arena.pickups.map((p) => {
@@ -3239,7 +3317,7 @@ export const game: ClientGame<State, Action> = {
       } : null;
       if (squatchSpot && sb) {
         squatchActor ??= createSquatchActor(scene);
-        squatchActor.show(squatchSpot, sb[4] === 0, dt, time);
+        squatchActor.show(squatchSpot, sb[4] === 0, dt, time, bigDetail);
       } else {
         squatchActor?.hide();
       }
@@ -3253,7 +3331,7 @@ export const game: ClientGame<State, Action> = {
       } : null;
       if (pigeonSpot && gb) {
         pigeonActor ??= createPigeonActor(scene);
-        pigeonActor.show(pigeonSpot, gb[4], dt, time);
+        pigeonActor.show(pigeonSpot, gb[4], dt, time, bigDetail);
       } else {
         pigeonActor?.hide();
       }
@@ -3268,7 +3346,7 @@ export const game: ClientGame<State, Action> = {
         animalSpots.set(b[0], { x, y, z, yaw: mixAngle(a[4], b[4], t), pitch: 0, mode: b[5], air });
       }
       if (animalSpots.size > 0) zooActors ??= createZooActors(scene);
-      zooActors?.show(animalSpots, dt, time);
+      zooActors?.show(animalSpots, dt, time, bigDetail);
 
       // The magic mushroom ring, growing and shrinking on the server's clock.
       const sprouted = state.mushrooms;
@@ -3286,15 +3364,15 @@ export const game: ClientGame<State, Action> = {
       }
       if (gnomeView) {
         const viewer = watchingSpot ?? shown;
-        gnomeView.ornaments(viewer.x, viewer.z, moment.b.gnomeSpots, props.filter((p) => p.kind === 'gnome'));
-        gnomeView.draw(gnomeSpots, dt, time);
+        gnomeView.ornaments(viewer.x, viewer.z, moment.b.gnomeSpots, props.filter((p) => p.kind === 'gnome'), crowdOf, bestDetail(rung));
+        gnomeView.draw(gnomeSpots, dt, time, crowdOf);
       }
 
       // And the pirates, while their ship, a cannonball or their treasure is about.
       if (moment.b.ship || moment.b.chest || moment.b.cannonballs.length > 0) {
         pirates ??= createPirates(scene, effects);
         const ground = arena;
-        pirates.draw(moment.a, moment.b, moment.t, dt, time, (x, z) => (ground ? groundAt(ground, x, z) : 0));
+        pirates.draw(moment.a, moment.b, moment.t, dt, time, (x, z) => (ground ? groundAt(ground, x, z) : 0), bigDetail);
       } else {
         pirates?.hide();
       }
@@ -3304,7 +3382,7 @@ export const game: ClientGame<State, Action> = {
       if (wave) {
         tsunami ??= createTsunami(scene, effects);
         const viewer = watchingSpot ?? shown;
-        tsunami.draw((playback(now) - wave[0]) / 1000, wave[1], viewer.x, viewer.z, time);
+        tsunami.draw((playback(now) - wave[0]) / 1000, wave[1], viewer.x, viewer.z, time, bestDetail(rung));
       } else {
         tsunami?.hide();
       }
@@ -3312,7 +3390,7 @@ export const game: ClientGame<State, Action> = {
       // And the kraken's tentacles, while any are out of the water.
       if (moment.b.tentacles.length > 0) {
         kraken ??= createKraken(scene);
-        kraken.draw(moment.a.tentacles, moment.b.tentacles, moment.t, dt, time);
+        kraken.draw(moment.a.tentacles, moment.b.tentacles, moment.t, dt, time, bigDetail);
       } else {
         kraken?.hide();
       }
@@ -3320,7 +3398,7 @@ export const game: ClientGame<State, Action> = {
       // And the chickens and their eggs, while there are any.
       if (moment.b.chickens.length > 0 || moment.b.eggs.length > 0) {
         chickens ??= createChickens(scene);
-        chickens.draw(moment.a, moment.b, moment.t, dt, time);
+        chickens.draw(moment.a, moment.b, moment.t, dt, time, crowdOf);
       } else {
         chickens?.hide();
       }
@@ -3489,7 +3567,13 @@ export const game: ClientGame<State, Action> = {
       takeAim(foes, aliens, gnomeSpots);
       fireLocally(now, foes, aliens, gnomeSpots);
 
-      // Everyone's bodies.
+      // Everyone's bodies, only the nearest few of them in full.
+      const seen = [...actors].flatMap(([id, actor]) => {
+        const at = id === me ? shown : others.get(id) ?? downed.get(id);
+        return at ? [{ id, was: actor.detail, away: awayFromView(at.x, at.y + 1, at.z) }] : [];
+      });
+      const picked = peopleDetail(rung, seen.map((p) => p.away), seen.map((p) => p.was), viewZoom());
+      const versions = new Map(seen.map((p, i) => [p.id, picked[i]!]));
       for (const [id, actor] of actors) {
         const found = state.players.find((player) => player.id === id);
         const p = found && asSeen(found);
@@ -3511,7 +3595,7 @@ export const game: ClientGame<State, Action> = {
         const ride = isAboard(p) ? vehicles.find((v) => v.id === Math.max(p.driving, p.passenger)) : undefined;
         const sitting = ride && garage?.seat(ride.id, ride.kind, p.driving >= 0 ? 0 : 1);
         const seated = ride && sitting ? { ...sitting, ...leanOf(sitting, angleTo(ride.yaw, at.yaw)), steer: p.driving >= 0 ? ride.steer : null } : null;
-        actor.detail = detailAt(rung, awayFromView(at.x, at.y + 1, at.z), actor.detail, viewZoom());
+        actor.detail = versions.get(id) ?? actor.detail;
         // Your own dance shows the moment you pick it.
         const note = actor.show(
           at, mineNow ? { ...p, weapon, dance: myDance, sprinting: sprintingNow, sliding: slidingNow } : p, dt,
@@ -3703,6 +3787,7 @@ export const game: ClientGame<State, Action> = {
         }
         discoBall.group.visible = true;
         discoBall.group.position.set(zone.x, DISCO_BALL_HEIGHT, zone.z);
+        discoBall.detail(discoVersion = bigDetail(zone.x, DISCO_BALL_HEIGHT, zone.z, BIG.disco, discoVersion));
         discoBall.pose(time);
       } else if (discoBall) {
         discoBall.group.visible = false;
@@ -3807,6 +3892,15 @@ export const game: ClientGame<State, Action> = {
       return version === 'simple' && bestDetail(rung) !== 'simple' ? 'lighter' : version;
     }
 
+    /** The versions to draw a crowd in, and something bigger than a person: as declared up top. */
+    function crowdOf(...[spots, cost, was]: Parameters<CrowdDetail>): Detail[] {
+      const zoom = viewZoom();
+      return crowdDetail(rung, spots.map((at) => awayFromView(at.x, at.y, at.z) / zoom), cost, was);
+    }
+    function bigDetail(...[x, y, z, size, was]: Parameters<BigDetail>): Detail {
+      return bigDetailAt(rung, awayFromView(x, y, z), size, was, viewZoom());
+    }
+
     /** Where something in the world is on the screen, for what's drawn on top of it (see mates.ts). */
     function project(x: number, y: number, z: number) {
       camera.updateMatrixWorld();
@@ -3835,6 +3929,7 @@ export const game: ClientGame<State, Action> = {
       // It tips its nose up as it climbs away at the end, and shrinks into the distance.
       const away = clamp((since - RIDE_SECONDS) / 3, 0, 1);
       ridePigeon.group.rotation.set(-0.25 * away, at.yaw, Math.sin(since * 0.8) * 0.03);
+      ridePigeon.detail(rideVersion = bigDetail(at.x, at.y, at.z, BIG.ride, rideVersion));
       ridePigeon.pose(since);
       sounds.ride(aboard() ? 0 : Math.hypot(at.x - shown.x, at.y - shown.y, at.z - shown.z), since);
     }
@@ -3929,6 +4024,10 @@ export const game: ClientGame<State, Action> = {
         const y = mix(a[2], b[2], t);
         model.group.visible = true;
         model.group.position.set(mix(a[1], b[1], t), y, mix(a[3], b[3], t));
+        const { x, z } = model.group.position;
+        const version = bigDetail(x, y, z, BIG.ufo, ufoVersions.get(b[0]));
+        ufoVersions.set(b[0], version);
+        model.detail(version);
         // Each wobbles a little out of step with the others.
         model.group.rotation.z = Math.sin(time * 0.9 + b[0]) * 0.04;
         model.update(time, b[4] === 1 || b[4] === 3 ? 1 : 0, y);
@@ -3942,13 +4041,15 @@ export const game: ClientGame<State, Action> = {
         alienActors.delete(id);
         spareAliens.push(actor);
       }
-      for (const [id, at] of aliens) {
+      const versions = crowdOf([...aliens.values()], alienCost, [...aliens.keys()].map((id) => alienActors.get(id)?.version));
+      for (const [i, [id, at]] of [...aliens].entries()) {
         let actor = alienActors.get(id);
         if (!actor) {
           actor = spareAliens.pop() ?? createAlienActor(scene);
           alienActors.set(id, actor);
         }
         const v = byId.get(id)!;
+        actor.detail(versions[i]!);
         actor.show(at, v[5], v[6] !== 1, dt, time, camera, Math.hypot(at.x - near.x, at.z - near.z) < LABEL_RANGE);
         // A green glow while they float down the beam, or back up it.
         if ((v[6] === 0 || v[6] === 2) && Math.random() < dt * 20) effects.sparks(at.x, at.y + 0.7, at.z, 0x7dff6a, 1, 1.5);

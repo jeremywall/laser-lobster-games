@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Detail } from './detail.ts';
-import { Clay, clayMaterial, coat, onBody, surface, tinted } from './sculpt.ts';
+import { Clay, clayMaterial, coat, lightShadow, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
 import type { Coat, Sculpture, Slice } from './sculpt.ts';
 import { along, ball, cone, cube, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
@@ -298,9 +298,8 @@ export interface HatModel {
   tick(dt: number): void;
 }
 
-/** A silly hat in the player's color, different for each player, to hang from the middle of their head. */
-export function createHat(look: number, color: string, version: Detail): HatModel {
-  const kind = look % 6;
+/** One kind of hat's bits, made once: only the color is each person's own. */
+function hatShapes(kind: number, version: Detail): { name: string; made: Sculpture }[] {
   const key = `${kind}/${version}`;
   let made = hats.get(key);
   if (!made) {
@@ -311,8 +310,22 @@ export function createHat(look: number, color: string, version: Detail): HatMode
     };
     (version === 'simple' ? simpleHat : detailedHat)(piece, kind, coat('team', 0.55));
     made = [...clays].map(([name, clay]) => ({ name, made: clay.build() }));
+    if (version === 'full') {
+      const lighter = hatShapes(kind, 'lighter');
+      for (const bit of made) {
+        const same = lighter.find((o) => o.name === bit.name);
+        if (same) bit.made = sculptureWithShadow(bit.made, same.made);
+      }
+    }
     hats.set(key, made);
   }
+  return made;
+}
+
+/** A silly hat in the player's color, different for each player, to hang from the middle of their head. */
+export function createHat(look: number, color: string, version: Detail): HatModel {
+  const kind = look % 6;
+  const made = hatShapes(kind, version);
   const group = new THREE.Group();
   const seat = new THREE.Group();
   const tipped = version === 'simple' ? undefined : TIPPED[kind];
@@ -324,7 +337,7 @@ export function createHat(look: number, color: string, version: Detail): HatMode
   const team = new THREE.Color(color);
   let spinner: THREE.Mesh | null = null;
   for (const { name, made: shape } of made) {
-    const mesh = new THREE.Mesh(tinted(shape, { team, trim: team.clone().multiplyScalar(0.62) }), clayMaterial());
+    const mesh = lightShadow(new THREE.Mesh(tinted(shape, { team, trim: team.clone().multiplyScalar(0.62) }), clayMaterial()));
     mesh.castShadow = true;
     if (name === 'spinner') {
       mesh.position.set(...SPINNER);

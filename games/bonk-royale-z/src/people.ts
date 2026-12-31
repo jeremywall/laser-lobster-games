@@ -9,7 +9,7 @@ import { createHat } from './hats.ts';
 import type { HatModel } from './hats.ts';
 import { malletTilt } from './mallet.ts';
 import { reloadPose } from './reload.ts';
-import { Clay, clayMaterial, coat, onBody, surface, tinted } from './sculpt.ts';
+import { Clay, clayMaterial, coat, lightShadow, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
 import type { Bind, Sculpture, Slice } from './sculpt.ts';
 import { along, ball, capsule, cube, pivot, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
@@ -495,6 +495,7 @@ function bodyShape(version: Detail): Sculpture {
     if (version === 'simple') simpleBody(c);
     else for (const build of [torso, backpack, legs, armsOf, face]) build(c);
     made = c.build();
+    if (version === 'full') made = sculptureWithShadow(made, bodyShape('lighter'));
     // Room for every pose, so nobody blinks out at the edge of the view. Working it out from the pose would be slow.
     made.shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7);
     bodies.set(version, made);
@@ -604,7 +605,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
     let next = versions.get(to);
     if (next && next === shown) return;
     if (!next) {
-      const body = new THREE.SkinnedMesh(tinted(bodyShape(to), palette), clayMaterial());
+      const body = lightShadow(new THREE.SkinnedMesh(tinted(bodyShape(to), palette), clayMaterial()));
       body.castShadow = true;
       body.bind(skeleton.skin, new THREE.Matrix4());
       // A fixed one, big enough for every pose (see bodyShape).
