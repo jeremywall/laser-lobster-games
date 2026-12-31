@@ -485,7 +485,13 @@ export class Lobby {
       const member = this.members.get(id);
       if (member) member.wins++;
     }
-    this.lastResult = { gameId: round.def.manifest.id, winnerNames: winners.map((w) => w.name) };
+    const { team, stars } = result;
+    this.lastResult = {
+      gameId: round.def.manifest.id,
+      winnerNames: winners.map((w) => w.name),
+      ...(team !== undefined && { team }),
+      ...(stars && { stars }),
+    };
     this.stopRound();
     this.broadcastLobby();
   }

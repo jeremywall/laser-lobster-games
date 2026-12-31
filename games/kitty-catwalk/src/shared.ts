@@ -127,6 +127,8 @@ export type Action =
 
 export const MOST_POINTS = ROUNDS * PARTS.length * EXACT_POINTS;
 
+export const MOST_STARS = STAR_SHARES.length + 1;
+
 /** The team's star rating, 1 to 5. */
 export function starsFor(total: number): number {
   return 1 + STAR_SHARES.filter((share) => total >= share * MOST_POINTS).length;
