@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  buildArena, BUSH_COUNT, canSee, DISGUISE_COUNT, floorAt, groundAt, HALF, HILLS, INLAND, LOOT_COUNT, MAP_KINDS, padAt, PAD_COUNT, rayHit, seeded, SHORE, slopeAt, steepAt, VEHICLES_ON,
+  buildArena, BUSH_COUNT, canSee, DISGUISE_COUNT, floorAt, FOUNDED, groundAt, HALF, HILLS, INLAND, LOOT_COUNT, MAP_KINDS, padAt, PAD_COUNT, rayHit, seeded, SHORE, slopeAt, steepAt, VEHICLES_ON,
 } from '../src/arena.ts';
 import type { Arena, Hill } from '../src/arena.ts';
 import { shoulderOffset } from '../src/camera.ts';
@@ -79,8 +79,10 @@ test('everything stands on the ground: boxes, trees, pickups and pads', () => {
       for (const b of a.boxes) {
         const y = b.y ?? 0;
         const under = [[b.x0, b.z0], [b.x1, b.z0], [b.x0, b.z1], [b.x1, b.z1]].map(([x, z]) => groundAt(a, x!, z!));
-        assert.ok(y <= Math.min(...under) + 1e-9, `${kind} ${b.look} doesn't float`);
-        assert.ok(Math.max(...under) - y <= 0.8 + 1e-9, `${kind} ${b.look} isn't too tilted`);
+        assert.ok((b.foot ?? y) <= Math.min(...under) + 1e-9, `${kind} ${b.look} doesn't float`);
+        assert.ok(Math.max(...under) - Math.min(...under) <= 0.8 + 1e-9, `${kind} ${b.look} isn't too tilted`);
+        // A hut or a cabin stands above the ground on its foundation (see drape.test.ts), and everything else on its lowest corner or lower.
+        if (!FOUNDED.includes(b.look)) assert.ok(Math.max(...under) - y <= 0.8 + 1e-9, `${kind} ${b.look} isn't buried`);
         assert.ok(b.h > y, 'its top is above its bottom');
         if (y > 1) raised++;
       }
@@ -261,7 +263,7 @@ test('nothing is left out for the big hills, and nothing floats, is buried or ha
     assert.equal(a.vehicles.length, Object.values(VEHICLES_ON[a.kind]).reduce((x, y) => x + y), nameOf(a));
     for (const b of a.boxes) {
       const under = [b.x0, (b.x0 + b.x1) / 2, b.x1].flatMap((x) => [b.z0, (b.z0 + b.z1) / 2, b.z1].map((z) => groundAt(a, x, z)));
-      assert.ok(b.y! - Math.min(...under) < 0.6, `${nameOf(a)}: a ${b.look} floats`);
+      assert.ok((b.foot ?? b.y!) - Math.min(...under) < 0.6, `${nameOf(a)}: a ${b.look} floats`);
       assert.ok(b.h - Math.max(...under) > 0.2, `${nameOf(a)}: a ${b.look} is buried`);
     }
     for (const t of [...a.trees, ...a.bushes]) assert.ok(steepAt(a, t.x, t.z) <= 0.5);
