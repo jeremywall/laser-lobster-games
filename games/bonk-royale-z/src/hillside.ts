@@ -42,7 +42,7 @@ function texturesFor(kind: HillKind, cladding: Exclude<Cladding, 'none'>) {
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;
-    t.anisotropy = cladding === 'full' ? 8 : 4;
+    t.anisotropy = cladding === 'full' ? 4 : 2;
     if (color) t.colorSpace = THREE.SRGBColorSpace;
     t.needsUpdate = true;
     return t;
@@ -170,8 +170,14 @@ const FRAGMENT = /* glsl */ `
       vec2 one, two;
       float t;
       hillPatch( vFaceAt.xz, faceDrift, one, two, t );
-      vec4 hue = mix( textureGrad( hillTint, one, hillDx, hillDy ), textureGrad( hillTint, two, hillDx, hillDy ), t );
-      vec4 shape = mix( textureGrad( hillRelief, one, hillDx, hillDy ), textureGrad( hillRelief, two, hillDx, hillDy ), t );
+      // Most of the ground is all from one part of the picture, so the other isn't looked up there.
+      if ( t >= 1.0 ) one = two;
+      vec4 hue = textureGrad( hillTint, one, hillDx, hillDy );
+      vec4 shape = textureGrad( hillRelief, one, hillDx, hillDy );
+      if ( t > 0.0 && t < 1.0 ) {
+        hue = mix( hue, textureGrad( hillTint, two, hillDx, hillDy ), t );
+        shape = mix( shape, textureGrad( hillRelief, two, hillDx, hillDy ), t );
+      }
       float bare = shape.z * vHillRough;
       vec2 hillLean = faceLean( shape.xy );
       #if FACING > 1

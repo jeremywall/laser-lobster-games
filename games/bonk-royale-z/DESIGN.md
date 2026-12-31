@@ -14,7 +14,7 @@ it can look without any risk to the real game. It was **copied from Bonk Royale 
 - **Only the looks change, with one exception.** The rules, weapons, bots, controls and sounds stay as they
   were copied, and what you see is still what you hit. The exception is the **big hills** on the Island and in the
   Forest (issue #539, version 1.7.0): a real change to those two maps that Bonk Royale and Bonk Royale X don't have. See
-  "Big hills".
+  "Big hills". At Medium and High those hills are drawn with rough ground (issue #540, version 1.8.0), which is only a look.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
   changes here aren't copied to them. It shares no code with them (`test/separate.test.ts` checks),
   so a change there can't change or break it.
@@ -231,6 +231,10 @@ Landmarks to climb, fight over and slide down, only in Bonk Royale Z. `stills/hi
 - **Looks:** the steep sides are bare earth, ridges are lighter and gullies darker (`HILL_LOOK` in `world.ts`), so the shape reads from far off. High up
   a hill never fades into the fog completely (a tenth of it always shows), so its outline is there from right across the map, even in the Forest's fog.
   On the minimap, higher ground is lighter.
+- **Rough ground:** at Medium and High roots, stones and mossy clumps stand up out of the Forest's big hills, and slabs of cracked rock, clumps of grass and
+  loose stones out of the Island's, up close and against the sky. `stills/bumps.jpg` shows them before and after. It's only a look: the ground you walk on and that stops shots
+  hasn't changed, and what you see is never more than 0.2 from it (`BUMP`), and mostly within 0.1. It fades out at a big hill's foot and round huts, cabins, rocks, trees, bushes, pads, pickups,
+  loot boxes, vehicles' starting spots and the clearings. People, creatures and vehicles are drawn standing on it. See "Rough ground" under "How it's built".
 - **Things that fly or flood:** the pigeon ride (70 up), UFOs (45) and the zone's wall clear every top. Cannonballs and the kraken's tentacles come down
   steeper than any hill, so they go over them. With the tsunami, about 15 to 21% of the Island, beach and all, is
   high enough to stay dry (9 to 16% before), so there's usually a hill to run for but most of the island still gets washed.
@@ -2126,8 +2130,8 @@ the controls and the camera) is the same at every level.
 ### The ladder
 
 The graphics are a ladder of steps (`LADDER` in `quality.ts`), each one thing that can be
-switched off on its own. Low has none, Medium is the first 6 (plain Bonk Royale on a computer
-before the merge, with the lighter high-poly models and materials), and High has them all (everything Bonk Royale HD had). From the bottom,
+switched off on its own. Low has none, Medium is the first 7 (plain Bonk Royale on a computer
+before the merge, with the lighter high-poly models, materials and rough hills), and High has them all (everything Bonk Royale HD had). From the bottom,
 which is dropped last, to the top, which is dropped first:
 
 | Step | What it adds | Level |
@@ -2138,6 +2142,7 @@ which is dropped last, to the top, which is dropped first:
 | `clouds` | 16 plain clouds | Medium |
 | `shadows` | the sun casts shadows: a 2048×2048 map over 110 units | Medium |
 | `materials` | people, weapons, creatures, vehicles, events, pickups and the maps look like what they're made of, with pictures 256 pixels across, up to 512 for walls with windows (see "Materials" and "The maps' surfaces") | Medium |
+| `roughHills` | the big hills' rough ground, with corners down to half a unit apart, out to about 45 units (see "Rough ground") | Medium |
 | `sharpest` | up to 2 pixels per screen pixel | High |
 | `litClouds` | 30 rounder clouds lit by the sun, so their undersides are gray | High |
 | `hdSky` | the sky drawn per pixel, with a thin bright band along the horizon, a warm haze round the sun and a sun bright enough to glow | High |
@@ -2148,13 +2153,14 @@ which is dropped last, to the top, which is dropped first:
 | `fireLights` | 4 real lights from muzzle flashes, blasts, your own gun and dropped gifts | High |
 | `fullModels` | the full high-poly models and maps up close | High |
 | `fullMaterials` | those pictures at twice the pixels, with worn edges, mud on boots, a sheen on cloth and fur, a clear coat on car paint and wet skin, finer relief on what's close up, and reflections of the walls round you | High |
+| `fineHills` | the big hills' rough ground down to an eighth of a unit, out to about 100 units | High |
 | `bigShadows` | a 4096×4096 shadow map over 160 units | High |
 | `finish` | the high-range picture with 4-sample edge smoothing, then tone mapping, grading and a vignette | High |
 | `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
 
 - **Low** (a Chromebook, a phone): 1 pixel per screen pixel, no edge smoothing, no shadows, no
   grass tufts, no clouds, no finishing pass, and Bonk Royale's own simple models in flat colors.
-- **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts, clouds, and the lighter models and materials.
+- **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts, clouds, the lighter models and materials, and the big hills' rough ground, less of it and closer in.
 - **High:** all of the table. The edge smoothing is done by the finishing pass.
 
 ### What High adds, from Bonk Royale HD
@@ -2237,7 +2243,7 @@ which is dropped last, to the top, which is dropped first:
 
 | File | Name | Value |
 |---|---|---|
-| `quality.ts` | `LEVELS` | Low 0 steps / Medium 6 / High all 19 |
+| `quality.ts` | `LEVELS` | Low 0 steps / Medium 7 / High all 21 |
 | `quality.ts` | `mostSharpness` | Low 1 / Medium 1.75 / High 2 pixels per screen pixel |
 | `quality.ts` | `LEAST_SHARPNESS` / `SHARPNESS_STEP` | 0.6 / 0.75, below Low |
 | `quality.ts` | `SLOW_FRAME` / `SLOW_FOR` / `HITCH` / `SETTLE_MS` | 1/38 s / 3 s / 0.2 s / 6000 ms |
@@ -2337,6 +2343,12 @@ which is dropped last, to the top, which is dropped first:
 | `hills.ts` | `RIDGES` / `EASY_STEEP` / `RIDGE_STEEP` / `SHOULDER_CHANCE` | 3–5 / 0.37–0.41 / 0.4–0.48 / 0.65 |
 | `hills.ts` | `GULLIES` / `GULLY_DEEP` / `GULLY_STEEP` / `GULLY_SIDES` | up to 3 / 2.2–3.4 / floor at most 0.58 steep / sides at least 0.32 |
 | `hills.ts` | `FLAT_TOP` / `CREST` / `BLEND` / `FOOT` | 16–23 across / 3 / 3 / 3 |
+| `bumps.ts` | `BUMP` | the rough ground goes at most 0.2 up or down |
+| `bumps.ts` | `BUMP_WIDE` / `BUMP_PIXELS` / `PATCH_WIDE` / `PATCHES` | one picture is 14 units wide / 1024 pixels across at High, 512 at Medium / laid from another of 3 parts over blotches in a picture 149 units wide |
+| `bumps.ts` | `FOOT` | none where a big hill is under 1 high, all of it from 3.5 |
+| `bumps.ts` | `CLEAR` / `EASE` | clear round boxes 0.6, clearings 0.5, pads 3, pickups 1.1, loot boxes 1.6, vehicles 2.4, trunks 0.15, bushes 0.9 (and up to 1.4 more, so it's certain) / back over 1.6 |
+| `bumps.ts` | `REACH` | how close each level comes in: 105 / 52 / 24 / 9 units at High (corners 1, 0.5, 0.25 and 0.125 apart), 46 / 20 at Medium (1 and 0.5) |
+| `bumps.ts` | `MELT` / `SINK` | a level melts into the next over 0.7–0.95 of its reach / the bumps sink away over 0.5–0.95 of the furthest |
 | `world.ts` | `HILL_LOOK` | bare earth from 0.42 steep, all of it by 0.66 / 0.1 shows through the fog, from 3 up to 20 high |
 | `arena.ts` | `SLOPE_STEP` / `BOX_TILT` | 1 (most a step downhill follows the ground) / 0.8 (or half its height) |
 | `arena.ts` | `PAD_COUNT` / `PAD_SPREAD` / `PAD_ROOM` / `PAD_RADIUS` | 10 / 50 / 7 / 1.7 |
@@ -3169,6 +3181,31 @@ The triangles are the same too. The pictures are kept for the next round, so onl
 
 `stills/creatures.jpg` and `stills/vehicles.jpg` show creatures, vehicles and event pieces before and after their materials.
 
+**Rough ground** (`bumps.ts` works it out, `hillside.ts` draws it, issue #540). At Medium and High the big hills' ground is really moved by a picture of
+how high it is (displacement mapping), so it has an outline and things stand in front of others, which shading alone can't do.
+
+- **The pictures:** one set for each map, made in code with the same tools as the surfaces (`HILL_RECIPES`): its color and creases, and its lean, how much is bare stone or root, and
+  its height. All of them come from the one height, so the light always fits the shape. Moss, grass and earth multiply the ground's own color and keep its blades of grass; stone and root have
+  their own color. They take 11 MB of graphics memory at High and 3 MB at Medium.
+- **The ground** is cut into 10-unit tiles. The tiles of one level are one draw of a flat grid (up to 5 draws in all), which the graphics card lifts to the real ground,
+  from a picture of `groundAt` with a spot for every unit, then pushes in or out. Tiles out of view aren't drawn. Tiles with nothing rough on them are always as coarse as at Low.
+- **No cracks or popping:** before a tile changes level, its corners have slid together into the coarser grid's, by how far off each corner is. A corner's place
+  depends only on where it is on the map, so tiles of different levels share the same edge exactly. The bumps have sunk away before the coarsest level. From high up, everything counts as further off.
+- **Where it shows** is worked out when the map is built (`roughness`), for every unit of the map.
+- **Standing on it:** `Bumps` does the same sums as the graphics card, a little softer. `client.ts` (`bumpUnder`) raises or lowers whoever and whatever is on the ground by it, eased so nobody jolts.
+  Grass tufts stand on it too. Flat marks, such as where a cannonball will land and the ring under a dropped pickup, lie over the tops of the bumps.
+- **At Low** it's the plain ground, the same as before. Dropping `roughHills` partway through a round swaps back to it. Picking a higher level partway through turns it on right away.
+- **To change how it looks,** edit the recipes. `test/bumps.test.ts` checks the limit, where it fades out, that the pictures repeat and agree with themselves, that levels meet, and what each quality level draws.
+
+**What it takes** (seed 5, 20 units from the top of the tallest hill looking up it, 640×360 in a headless browser with no graphics card, so the times only compare how much work a frame is):
+
+| | High before → now | Medium before → now | Low |
+|---|---|---|---|
+| Island | 787,000 → 855,000 triangles, 187 → 191 draws, 2.7 → 4.2 s | 589,000 → 562,000, 151 → 153, 1.9 → 2.0 s | 280,000, 64, 0.46 s, the same |
+| Forest | 772,000 → 825,000 triangles, 218 → 232 draws, 2.4 → 3.9 s | 604,000 → 548,000, 178 → 180, 1.7 → 1.9 s | 356,000, 67, 0.41 s, the same |
+
+Medium draws fewer than before because ground you can't see is left out now. The first Forest or Island at High waits about 0.6 to 0.9 s more for the pictures, which are kept for the next.
+
 **The maps' surfaces** (`surfaces.ts` makes them, `facing.ts` lays them on, issue #536). Roads, paving, lawns, sand, gravel, dirt, office
 walls, shop fronts, siding, shingles, crates, bark, leaves and boards each have a color picture with the creases in it, and a second
 with the relief, roughness and which parts are glass. They go on by the same texture coordinates as the older ones, which are all Low has.
@@ -3312,7 +3349,7 @@ The sasquatch in the Forest with everyone there is 1,478,000 at High in 479 draw
 - **Graphics memory** for all the materials' pictures (calculated): 64 MB at High and 16 MB at Medium, and with the map's surfaces 75 MB (Forest) to 100 MB (City) at High and 19 to 25 MB at Medium. Sharing pictures is what kept it there: the 16 new materials only added one picture's worth.
 - **Loading a map the first time** (materials and map): the City 0.59 → 2.82 s at High and 0.44 → 1.22 s at Medium, the Suburbs 0.89 → 3.09 s and 0.67 → 1.36 s. Creatures, vehicles and events are
   about 0.1 s of that.
-- **Auto** steps down by itself on a slow device as before. `fullMaterials` is the 4th step to go from High, and `materials` the first below Medium.
+- **Auto** steps down by itself on a slow device as before. `fullMaterials` is the 5th step to go from High, after `fineHills`, and `roughHills` then `materials` the first below Medium.
 
 **What to look at when judging the experiment:**
 
@@ -3368,7 +3405,11 @@ Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
 - **Big hills** (#539) have tests (how many, how tall and how steep, their ridges and gullies, the same ground everywhere, ways up and off each one, nothing missing, floating or buried,
   shots against a much finer check, the camera, sliding, every vehicle, and everything that flies or floods, over many seeds). Whole rounds of bots play on them, about as long and with as many knockouts as before.
   They were looked at as still frames in a headless browser. Nobody has played on them: how a long slide or a fast drive down one feels, whether whoever holds the top is too strong, whether
-  there's enough cover on the way up, how the tops look through the fog as you move, and how the finer ground runs on a slow device. #540 is to add fine detail to them.
+  there's enough cover on the way up, how the tops look through the fog as you move, and how the finer ground runs on a slow device.
+- **Rough ground on the big hills** (#540) has tests (see "Rough ground"), and was looked at as still frames in a headless browser at every level, by day and at night. There, looking down on the hills from all over found no gaps,
+  the picture changed smoothly as the detail moved, and beads placed by `Bumps` sat on the drawn ground. HIGHCLIENT
+  Nobody has played on it: frame rates on a real graphics card (a frame filled with a big hill is about 1.5 times the work at High), whether the stones shimmer as you move, and whether feet and wheels look planted while running
+  and driving. The two feet stand at one height, so on the edge of a stone one can sink in or float by up to about 0.1. The bumps cast no shadows on each other. Someone hiding as a bush or a rock isn't raised with the ground.
 - **The maps' surfaces** (#536) have tests (a full set for each, no seams, cells that meet, as bright as before, each quality level's version, the memory they take, every bit of a prop or pickup
   naming a material, and the skyline). They were looked at as still frames in a headless browser: every map at every level, and the Forest at night. People stood out from what's behind them about as much
   as before in those frames (a little less on the wet sand, which is darker). Nobody has walked about in them on a real graphics card: how fast they run, whether roads and brick shimmer as you move
