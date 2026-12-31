@@ -477,7 +477,7 @@ function face(c: Clay): void {
     c.sweep(coat('lash', 0.7), [0.04, 0.2, 0.35, 0.5, 0.65, 0.8, 0.96].map((u) => lid(0.62, 1, 1.105)(u, 0)), (t) => 0.0018 + 0.0022 * Math.sin(t * Math.PI), { steps: 3, sides: 6 });
     c.bind = only('head');
     c.add(surface(c.fine ? 20 : 10, c.fine ? 5 : 3, lid(-1.75, -0.92, 1.07), false), SKIN);
-    c.sweep(HAIR_COAT, [[x - s * 0.043, y + 0.066, z + 0.024], [x - s * 0.018, y + 0.078, z + 0.031], [x + s * 0.016, y + 0.078, z + 0.021], [x + s * 0.043, y + 0.064, z - 0.004]], (t) => 0.0062 + 0.0045 * Math.sin(Math.min(1, t * 1.1) * Math.PI), { flat: 0.75, up: [0, 0.3, 1], steps: 6 });
+    c.sweep(HAIR_COAT, [[x - s * 0.043, y + 0.056, z + 0.025], [x - s * 0.018, y + 0.068, z + 0.034], [x + s * 0.016, y + 0.068, z + 0.024], [x + s * 0.043, y + 0.053, z - 0.001]], (t) => 0.0062 + 0.0045 * Math.sin(Math.min(1, t * 1.1) * Math.PI), { flat: 0.75, up: [0, 0.3, 1], steps: 6 });
   }
 }
 
@@ -572,6 +572,8 @@ const UNDER = (() => {
 })();
 /** Where the wrist is from what the hand holds, as the hand hangs: up by a palm, and out to its own side. */
 const WRIST_OFF = [0, 1].map((side) => new THREE.Vector3((side ? 1 : -1) * 0.026, PALM + 0.012, -0.006));
+/** Flat under something it's closer up against it. */
+const UNDER_OFF = new THREE.Vector3(0.008, PALM + 0.012, -0.006);
 
 /** A player, in their own color. `look` picks their skin, trousers, hair and hat. */
 export function createPerson(color: string, look: number, version: Detail = 'full'): PersonModel {
@@ -642,7 +644,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       spot.applyQuaternion(swung);
       turned.premultiply(swung);
     }
-    spot.add(off.copy(WRIST_OFF[side]!).applyQuaternion(turned));
+    spot.add(off.copy(way === UNDER ? UNDER_OFF : WRIST_OFF[side]!).applyQuaternion(turned));
     spot.applyMatrix4(gun.group.matrix).applyMatrix4(aim.matrix);
     turned.premultiply(gun.group.quaternion).premultiply(aim.quaternion);
     skeleton.reach(side, spot, turned, poles[side]!);

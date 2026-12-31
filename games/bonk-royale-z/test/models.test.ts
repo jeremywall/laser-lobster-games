@@ -127,6 +127,13 @@ test('the shapes are sound: no broken numbers, and every corner of a body hangs 
         if (!(o instanceof THREE.Mesh)) return;
         const g = o.geometry as THREE.BufferGeometry;
         for (const [key, a] of Object.entries(g.attributes)) assert.ok((a as THREE.BufferAttribute).array.every(Number.isFinite), `${d} ${name}: ${key}`);
+        // A corner that faces nowhere is drawn as a white spark.
+        const facing = g.getAttribute('normal');
+        // (The old ghost's one at its very tip came with the copy.)
+        for (let i = 0; i < facing.count && !(d === 'simple' && name === 'ghost'); i++) {
+          const long = Math.hypot(facing.getX(i), facing.getY(i), facing.getZ(i));
+          assert.ok(Math.abs(long - 1) < 0.01, `${d} ${name}: corner ${i} faces nowhere (${long})`);
+        }
         if (!(o instanceof THREE.SkinnedMesh)) return;
         const shares = g.getAttribute('skinWeight');
         for (let i = 0; i < shares.count; i++) {

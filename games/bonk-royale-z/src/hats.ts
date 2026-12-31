@@ -286,8 +286,8 @@ function detailedHat(piece: Piece, kind: number, team: Coat): void {
     }
   }
 }
-/** The detailed helmets and beanie are pushed back off the face, so their eyes and brows show: how far they're tipped, and raised. */
-const TIPPED: Record<number, [tip: number, up: number]> = { 0: [-0.3, 0.062], 1: [-0.3, 0.062], 3: [-0.3, 0.062] };
+/** The detailed hats, but for the party hat, are pushed back off the face, so their eyes and brows show: how far they're tipped, and raised. */
+const TIPPED: Record<number, [tip: number, up: number]> = { 0: [-0.3, 0.062], 1: [-0.3, 0.062], 3: [-0.3, 0.062], 4: [-0.07, 0.03], 5: [-0.07, 0.028] };
 const TUFT = new THREE.SphereGeometry(1, 6, 5);
 
 const hats = new Map<string, { name: string; made: Sculpture }[]>();

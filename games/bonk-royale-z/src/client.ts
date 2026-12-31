@@ -1760,7 +1760,7 @@ export const game: ClientGame<State, Action> = {
     const leftArm = (under: boolean) => {
       // Flat under the front of some guns, and round an upright handle on the rest.
       const way = under ? HAND_UNDER : HAND_ON_GRIP;
-      const wrist = new THREE.Vector3(-0.026, PALM + 0.012, -0.006).applyEuler(way);
+      const wrist = new THREE.Vector3(under ? 0.008 : 0.026, PALM + 0.012, -0.006).applyEuler(way);
       const arm = createArm({ side: 1, color: myColor, look: myLook, sleeve: OFF_ARM, long: OFF_ARM_LENGTH, hand: way, curl: under ? 0.6 : 0.95 }, () => {
         const plain = new THREE.Group();
         const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, OFF_ARM_LENGTH, 4, 10), paint(myColor, 0.7));

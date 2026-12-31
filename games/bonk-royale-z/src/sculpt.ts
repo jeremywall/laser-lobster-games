@@ -87,6 +87,19 @@ export function surface(around: number, rows: number, at: (u: number, v: number)
       normal.set([nx / n, ny / n, nz / n], k);
     }
   }
+  // Where a grid is pinched to a point at its side there's no way to tell which way it faces: go by the nearest spot that knows.
+  for (let k = 0; k < normal.length; k += 3) {
+    if (Math.hypot(normal[k]!, normal[k + 1]!, normal[k + 2]!) > 0.5) continue;
+    const [i, j] = [(k / 3) % wide, Math.floor(k / 3 / wide)];
+    let best: number | null = null;
+    for (let step = 1; step < wide && best === null; step++) {
+      for (const n of [i - step, i + step]) {
+        const m = (j * wide + n) * 3;
+        if (n >= 0 && n < wide && Math.hypot(normal[m]!, normal[m + 1]!, normal[m + 2]!) > 0.5) best = m;
+      }
+    }
+    normal.set(best === null ? [0, 1, 0] : [normal[best]!, normal[best + 1]!, normal[best + 2]!], k);
+  }
   const index: number[] = [];
   const same = (a: number, b: number) => Math.hypot(spots[a]![0] - spots[b]![0], spots[a]![1] - spots[b]![1], spots[a]![2] - spots[b]![2]) < 1e-7;
   for (let j = 0; j < rows; j++) {

@@ -4,9 +4,9 @@ An experiment: a separate copy of Bonk Royale, to be rebuilt with high-poly mode
 it can look without any risk to the real game. It was **copied from Bonk Royale 1.55.0** (issue
 #520, stage 1 of the plan in issue #519).
 
-- **So far it's only the copy.** It looks and plays the same as Bonk Royale 1.55.0. The high-poly
-  models come in later stages: people and weapons, then the maps, then creatures, vehicles and
-  events.
+- **So far people and their weapons are in high poly** (issue #521, version 1.1.0), along with their
+  hats, parachutes and ghosts. The maps come next, then creatures, vehicles and events, which still
+  look the same as in Bonk Royale 1.55.0. See "High-poly models" for how they're made.
 - **Only the looks will change.** The rules, weapons, bots, maps, controls and sounds stay as they
   were copied, and what you see is still what you hit.
 - **It's a snapshot.** Later changes to Bonk Royale and Bonk Royale X aren't copied here, and
@@ -414,7 +414,7 @@ gun has is under "Ammo and reloading" below.
   0.35 s back (see "How it's built").
 - **Aiming (controller only):** holding L2 brings the gun up to the middle of the view and
   narrows the view a little (to 80%). Your left arm comes up from below with it, and its hand
-  holds the front of the gun (each gun's `fore` spot, in `createGun`), dropping away again when
+  holds the front of the gun (each gun's `fore` spot, in `HOLDS` in `weapons.ts`), dropping away again when
   you let go. While it's up you walk at half speed (`AIM_WALK`), and
   shots wander only 40% as far (`AIM_STEADY`: the SMG to 0.014 rad, the shotgun to 0.036 rad)
   and kick the view up only 40% as much. The flamethrower's cone stays as wide. With the sniper,
@@ -723,11 +723,10 @@ for fun: they never help or hurt anyone.
   3. 🌀 **Spin:** a full twirl on one foot with both arms out wide and a little hop, then a
      "ta-da!" with one arm up high and the other pointing out in front.
   4. 🕺 **Wiggle:** hips swaying side to side with both arms up overhead, waving by turns.
-- **The arms:** a dancer's arms aren't the gun-holding ones. Those (and the gun) are hidden, and a
-  second pair shows instead: each turns at its own shoulder and bends at the elbow, from hanging
-  relaxed a little out from the body (`DANCE_SHOULDER`, `DANCE_ARM_REST` in `models.ts`). The
-  dances give each arm its own moves (`armsUp`, `armsOut`, `elbows` in `Moves`). So walking,
-  sprinting, sliding, aiming and the disco storm's groove look just as they always did.
+- **The arms:** the gun is put away, and the same arms that held it do the dancing: each turns at its
+  shoulder and bends at the elbow, from hanging relaxed a little out from the body (`ARM_REST` in
+  `people.ts`), with its fingers loosely open. The dances give each arm its own moves (`armsUp`,
+  `armsOut`, `elbows` in `Moves`). Everything goes back just as it was afterward.
 - **The eyes:** each dance says how hard the googly eyes are shaken (`wobble` in `Moves`, 0 to 1,
   where walking is 0.6): a little bounce on the Happy bounce's landings and the Spin's twirl, a
   touch in the Wiggle, and none in the Robot, so they settle and stay put.
@@ -2094,13 +2093,14 @@ the controls and the camera) is the same at every level.
 ### The ladder
 
 The graphics are a ladder of steps (`LADDER` in `quality.ts`), each one thing that can be
-switched off on its own. Low has none, Medium is the first 4 (plain Bonk Royale on a computer
-before the merge), and High has them all (everything Bonk Royale HD had). From the bottom,
+switched off on its own. Low has none, Medium is the first 5 (plain Bonk Royale on a computer
+before the merge, with the lighter high-poly models), and High has them all (everything Bonk Royale HD had). From the bottom,
 which is dropped last, to the top, which is dropped first:
 
 | Step | What it adds | Level |
 |---|---|---|
 | `sharp` | up to 1.75 pixels per screen pixel, not 1 | Medium |
+| `models` | the lighter high-poly models, and simple ones far off (see "High-poly models") | Medium |
 | `tufts` | grass tufts on the lawns, out to 70 units | Medium |
 | `clouds` | 16 plain clouds | Medium |
 | `shadows` | the sun casts shadows: a 2048×2048 map over 110 units | Medium |
@@ -2112,13 +2112,14 @@ which is dropped last, to the top, which is dropped first:
 | `thickGrass` | grass over twice as thick, drawn out to 95 units | High |
 | `bigTextures` | surfaces painted at twice the pixels, with as much anisotropic filtering as the graphics card allows | High |
 | `fireLights` | 4 real lights from muzzle flashes, blasts, your own gun and dropped gifts | High |
+| `fullModels` | the full high-poly models up close | High |
 | `bigShadows` | a 4096×4096 shadow map over 160 units | High |
 | `finish` | the high-range picture with 4-sample edge smoothing, then tone mapping, grading and a vignette | High |
 | `bloom` | the brightest parts glow: the sun, flashes, blasts, fire, tracers and lasers | High |
 
 - **Low** (a Chromebook, a phone): 1 pixel per screen pixel, no edge smoothing, no shadows, no
-  grass tufts, no clouds, no finishing pass.
-- **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts and clouds.
+  grass tufts, no clouds, no finishing pass, and Bonk Royale's own simple models.
+- **Medium:** edge smoothing by the screen itself, 1.75 pixels, shadows, tufts, clouds and the lighter models.
 - **High:** all of the table. The edge smoothing is done by the finishing pass.
 
 ### What High adds, from Bonk Royale HD
@@ -2135,7 +2136,7 @@ which is dropped last, to the top, which is dropped first:
 - **Glow:** with bloom on, flashes, fire and tracers are 4 times brighter than white (`GLOW` in
   `createEffects`), music notes 3 times (`NOTE_GLOW`), so they glow. Without bloom they're plain,
   as they'd only look washed out. The glints in a ghost's eyes are always 3 times brighter than
-  white (`GLINT` in `models.ts`); they're white either way.
+  white (`GLINT` in `spooks.ts`); they're white either way.
 - **Light from fire** (`fireLights`): muzzle flashes and blasts light up what's round them with
   real lights, and so does your own gun when it fires; a dropped gift lights the ground round it
   in a soft purple for half a second. There are always 4 of these lights, switched off between
@@ -2201,7 +2202,7 @@ which is dropped last, to the top, which is dropped first:
 
 | File | Name | Value |
 |---|---|---|
-| `quality.ts` | `LEVELS` | Low 0 steps / Medium 4 / High all 15 |
+| `quality.ts` | `LEVELS` | Low 0 steps / Medium 5 / High all 17 |
 | `quality.ts` | `mostSharpness` | Low 1 / Medium 1.75 / High 2 pixels per screen pixel |
 | `quality.ts` | `LEAST_SHARPNESS` / `SHARPNESS_STEP` | 0.6 / 0.75, below Low |
 | `quality.ts` | `SLOW_FRAME` / `SLOW_FOR` / `HITCH` / `SETTLE_MS` | 1/38 s / 3 s / 0.2 s / 6000 ms |
@@ -2216,7 +2217,8 @@ which is dropped last, to the top, which is dropped first:
 | `world.ts` | `FOAM_WASH` (share of the foam's width) | 0.12 |
 | `textures.ts` | `BIG_TEXTURE_SCALE` | 2 |
 | `client.ts` | `GLOW` (in `createEffects`) / `NOTE_GLOW` | 4 / 3 |
-| `models.ts` | `GLINT` | the glints in a ghost's eyes: 3 × as bright as white |
+| `detail.ts` | `FULL_RANGE` / `LIGHTER_RANGE` / `DETAIL_HOLD` | full models within 5 units / lighter ones within 32 / a version that's on stays on for 1.15 times as far |
+| `spooks.ts` | `GLINT` | the glints in a ghost's eyes: 3 × as bright as white |
 
 ## Tuning
 
@@ -2469,7 +2471,10 @@ which is dropped last, to the top, which is dropped first:
 | `ghost.ts` | `GHOST_RADIUS` / `GHOST_TALL` | a ghost's body for touching: 0.6 round, 1.6 tall |
 | `client.ts` | `EASY_TAP` / `EASY_TAP_RISE` | easy controls: a tap is under 0.25 s, and floats up for 0.3 s |
 | `dances.ts` | `DANCE_LOOP` / `DANCE_STOP_MOVE` / `DANCE_EARSHOT` | a dance loops every 2 s / the stick past 0.2 stops it / heard within 40 |
-| `models.ts` | `DANCE_SHOULDER` / `DANCE_ARM_REST` | a dancing arm's shoulder is 0.24 out from the middle, 1.36 up / it hangs 0.3 rad out from the body at rest |
+| `people.ts` | `ARM_REST` | a dancing arm hangs 0.3 rad out from the body at rest |
+| `skeleton.ts` | `AT` / `UPPER_ARM` / `FOREARM` | where every joint is (shoulders 0.24 out and 1.36 up) / 0.27 / 0.25 long |
+| `people.ts` | `GUN_HELD` / `STANCE` / `CHEST_NOD` | the gun is 0.04 left, 0.1 down and 0.32 out from the shoulders / they stand 0.42 rad side on to hold it / 16% of looking up and down is done with the chest |
+| `people.ts` | `BLINK` / `BLINK_EVERY` | a blink lasts 0.14 s / every 1.8 to 5.5 s |
 | `dances.ts` | `BOT_DANCE_KO` / `BOT_DANCE_SAFE` / `BOT_DANCE_WIN` / `BOT_DANCE_SECONDS` | bots dance after 35% of knockouts with nobody within 30, after 80% of wins, for 2–4 s |
 | `client.ts` | `WHEEL_LASTS` / `DANCE_CONFIRM` | the dance wheel closes after 4 s / a dance the server hasn't confirmed in 1.2 s didn't happen |
 | `client.ts` | `NOTE_POOL` / `NOTE_LASTS` / `NOTE_EVERY` | up to 40 music notes at once / each lasts 1.3 s / a dancer puffs one out every 0.5 s |
@@ -2815,10 +2820,9 @@ which is dropped last, to the top, which is dropped first:
   on. It sends `dance` on each player and `dances` (who started one this tick) in the state.
   Each browser poses dancers with `danceMoves` (`dances.ts`), timed from when it saw the dance
   start, which `createPerson`'s `pose` takes as `emote`: it moves the legs, knees, head and whole
-  body, swaps the gun-holding arms (the aim pivot, with the gun) for the dancing arms and poses
-  those, and shakes the eyes by the dance's `wobble`. Music notes are a pool of 40 sprites
+  body, puts the gun (the aim pivot) away, turns the shoulders and elbows, and shakes the eyes by the dance's `wobble`. Music notes are a pool of 40 sprites
   (`notes` in `createEffects`).
-- **Ghosts** (`createGhost` in `models.ts`) are one shared lathed sheet, a few small shapes and
+- **Ghosts** (`createGhost` in `spooks.ts`) are one shared sheet with folds and a scalloped hem, stubby arms with mittens, a few small shapes for the face and
   their name, see-through and glowing in their color; each is made the first time that player
   is a ghost. Ready to slime, it glows a brighter slime green (`ready`). A slimed player's body
   has a green see-through coat (`slimeCoat` in `createActor`), and green specks drip off it.
@@ -2855,8 +2859,8 @@ which is dropped last, to the top, which is dropped first:
   see-through pattern slides in and out with the waves.
 - **Silly bits:** rubber ducks sit on some rooftop air conditioners, some car roofs and every
   fountain.
-- **People** (`models.ts`) are built from simple shapes. Everyone has googly eyes whose pupils
-  fall to the bottom and rattle about when they run or get hit, and a hat in their color, by
+- **People** (`people.ts`, hats in `hats.ts`, hands in `hands.ts`): see "High-poly models". Everyone has googly eyes whose pupils
+  fall to the bottom and rattle about when they run or get hit, eyelids that blink, and a hat in their color, by
   their place in the lobby: a helmet with goggles, a propeller beanie (it spins), a party hat,
   a viking helmet, a cowboy hat or a chef's hat. Hats are only for show and don't change hits.
 - **Walking** (`gait.ts`): each browser keeps a `Gait` for every person it draws, stepped each
@@ -2866,9 +2870,8 @@ which is dropped last, to the top, which is dropped first:
   hip at the body's speed, so `strideLength` is twice `reachAt(speed)` over that share. The legs
   turn (rotation.y, three.js order `'YXZ'`) toward the way they're going
   by up to `LEG_TURN`, with `back` switching only well past sideways so strafing doesn't
-  flicker. It's all rotations of the parts already there, plus one ankle pivot a leg for the
-  boot; no extra meshes.
-- **Guns** are metal with bright toy-colored bits: orange tips, grips and stripes.
+  flicker. It's all rotations of the skeleton's joints.
+- **Guns** (`weapons.ts`) are metal with bright toy-colored bits: orange tips, grips and stripes.
 - **Aliens and the UFOs** (`createAlien` and `createUfo` in `models.ts`) are built from simple
   shapes too. The UFO's lights and beam ignore the fog, so it's easy to spot from far away.
   Three UFO models are built up front and shared out to the UFOs that come; their bulbs share
@@ -2967,7 +2970,7 @@ which is dropped last, to the top, which is dropped first:
   bounce (`PAD_WOBBLE`), and the ring pulses.
 - **The pigeon everyone rides in on** (`createRidePigeon` in `models.ts`) is simple shapes joined into 8 meshes, one for each part that moves: the body, the head,
   two scarf ends and two-part wings. Except at High each passenger is one
-  still shape (`statueOf`), painted on its corners, instead of dozens: in a headless browser that took the ride at Low from about 680 draws to 330 at most in the City, with everyone aboard.
+  still shape (`statueOf`), painted on its corners. When people were dozens of shapes each, in a headless browser that took the ride at Low from about 680 draws to 330 at most in the City, with everyone aboard.
 - **From up high:** The fog moves further out the higher the camera is (`rise` in `world.ts`), to 300 units (at Low it only thins, so there's no more map to draw), and beyond 62 units
   a pickup is only its ring (`PICKUP_DETAIL`). Auto doesn't step down during the ride, since it says nothing about how the fight will run.
 - **Vehicles** (`garage.ts`, from the shapes in `bodywork.ts`): each one's body is a single low-poly mesh with its colors painted on its corners, so one up close is about 6 draws. The bathtub's bubbles are bits from the same pool as smoke and dust. Past 60 units it's only the body, and past 170
@@ -2977,10 +2980,83 @@ which is dropped last, to the top, which is dropped first:
 - **Slow devices:** see "Quality levels". Chromebooks, phones, tablets and 2-core devices start
   at Low; any device on Auto that can't keep up switches things off as it goes.
 
+### High-poly models
+
+People, their hats, weapons, parachutes and ghosts are modeled in code with a small set of tools.
+The next stages (the maps, then creatures, vehicles and events) use the same ones.
+
+**The three versions** (`detail.ts`). Every one of these models comes in three:
+
+| Version | What it is | Where it's drawn |
+|---|---|---|
+| `full` | everything modeled: stitches, laces, screws, fingernails | High, within 5 units (`FULL_RANGE`), and the gun and arms in your own hands |
+| `lighter` | the same model with fewer sides and without the smallest bits | High past that and Medium, within 32 units (`LIGHTER_RANGE`) |
+| `simple` | Bonk Royale's own shapes, joined into one | Low, and further away at any level |
+
+- `bestDetail(rung)` is the best a quality level gets, from the `models` and `fullModels` steps of
+  the ladder. `detailAt(rung, away, was, zoom)` picks for a distance. A version that's on stays on
+  a little further out (`DETAIL_HOLD`), so nothing flickers at the edge, and looking through the
+  scope counts as being closer.
+- Each model has a `detail(version)` to switch it. A version is made the first time it's asked for,
+  and everyone shares it: only the colors on each person's body and hat are their own.
+- Weapons lying about as pickups are the lighter version at High and Medium, and the simple one at Low.
+
+**The tools** (`sculpt.ts`):
+
+- **`Clay`** collects the bits of a model and joins them into one shape, with the color, roughness,
+  metal and glow of each bit on its corners (`coat`). Everything made of it shares one material
+  (`clayMaterial`), so a whole person's body is one draw. The same code makes both the full
+  and the lighter version: `Clay` gives curves and bevels fewer sides in the lighter one, and
+  `clay.fine` is false there, for leaving out what's too small to see.
+- **`body`** is a smooth curved body through a list of slices (height, width, depth), and `onBody`
+  finds a spot on its skin, for sewing on seams, pockets and buttons.
+- **`box`**, **`rod`**, **`turn`** (a lathe) and **`plate`** (a flat outline, for stocks and
+  triggers) have beveled edges. **`sweep`** runs a cord, strap or horn along a curve. **`surface`** is
+  any other smooth shape, from a formula. `add` takes any three.js shape.
+- **Named colors:** a coat can have a name (`'team'`, `'skin'`) instead of a color, filled in for
+  each person by `tinted`.
+- `cost(model)` counts the triangles and draws it takes.
+
+**The skeleton** (`skeleton.ts`). A person is one skin over one set of 17 joints: pelvis, spine,
+chest, neck and head, and two each of shoulders, elbows, wrists, hips, knees and ankles. Every pose turns the same joints, and
+all three versions hang on them. Anything new that moves people, such as motion capture (#525), only
+has to turn `joints`. At rest they stand straight with their arms down, and every joint is at 0.
+
+- **Helper bones** follow by themselves (`settle`): half-way elbows and knees, which keep a bent
+  joint round instead of pinched; the arms' flesh, which stretches when a hand reaches further than the arm
+  is long; the fingers, the pupils and the eyelids. Shoulders and hips are balls in sockets, so they never open a gap.
+- **Holding a gun:** the weapon is where it always was (`GUN_HELD`), turned to where they aim, so
+  shots leave from the same spots. Then `reach` puts each hand on it: the right on its `grip`, and the left on
+  its `fore`, round an upright handle or flat underneath (`HOLDS` in `weapons.ts`). Reloading moves
+  the left hand with `reloadPose`. At High and Medium they stand a little side on (`STANCE`) so the left
+  hand reaches; the simple version stands square, as it did.
+
+**What people have on:** a shirt with a collar and buttoned cuffs, a quilted vest in their color with
+a zip, pouches and pockets, a belt with a buckle, a backpack with a rolled-up mat, trousers with cargo
+pockets and knee pads, laced boots, and fingerless gloves. Armor is only a number, so it doesn't show on
+anyone, and someone in disguise is drawn as the thing itself (`world.ts`), so neither has anything to model here.
+
+**What it takes** (a 1000×600 headless browser in the Suburbs, all eight people within 9 units of each other, in
+3rd person, counting shadows and the finishing passes):
+
+| | High | Medium | Low |
+|---|---|---|---|
+| Bonk Royale | 1,004,000 triangles, 1,565 draws | 704,000, 1,494 | 350,000, 738 |
+| Bonk Royale Z | 1,267,000 triangles, 536 draws | 852,000, 466 | 348,000, 255 |
+
+In 1st person at High the same view is 1,341,000 triangles in 526 draws (961,000 in 1,443). A person
+with an SMG is about 78,000 triangles in full, 20,000 lighter and 11,000 simple (11,200 before), in 5 or 6 draws instead of about 66.
+
 ## Known issues
 
 These came with the copy, so what was tried or looked at was in Bonk Royale ("both games" is Bonk
-Royale and Bonk Royale X). Z itself is the same code and hasn't been played by a person yet.
+Royale and Bonk Royale X). Z itself hasn't been played by a person yet.
+
+- **High-poly people and weapons** (#521) have tests (the three versions and how many triangles each has,
+  outlines close to the old ones, one skeleton, hands on the gun in every pose, knees and elbows that don't pinch,
+  shots leaving from the same spot). They were looked at as still frames in a headless browser, in every pose
+  and in a game at each quality level. Nobody has watched them move or measured how fast they run on a real
+  graphics card, and with everyone crowded within 5 units High goes over the 1.5 million triangles #519 aims for.
 
 - **More vehicles, passengers and bot drivers** (#438) have tests (how each drives, who can ride, what a passenger can and can't do, taking the wheel, the truce, breaking down, the award, and bots driving,
   getting stuck and hopping in). Riding, taking the wheel, driving on and getting out were tried with keys in a headless browser, and the new ones looked at as still frames. Nobody has played it: how

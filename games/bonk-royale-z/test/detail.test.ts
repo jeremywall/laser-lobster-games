@@ -32,6 +32,6 @@ test('at the edge of a range it sticks with the version it has, so it does not f
 });
 
 test('through the scope, far things are drawn as if they were closer', () => {
-  assert.equal(detailAt(LEVELS.high, 24, 'simple', 4), 'full');
-  assert.equal(detailAt(LEVELS.high, 100, 'simple', 4), 'lighter');
+  assert.equal(detailAt(LEVELS.high, FULL_RANGE * 3.5, 'simple', 4), 'full');
+  assert.equal(detailAt(LEVELS.high, LIGHTER_RANGE * 3.5, 'simple', 4), 'lighter');
 });
