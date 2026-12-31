@@ -228,6 +228,18 @@ function targetOf(at: Spot, height: number, scale = 1): [readonly [number, numbe
   return at.caught ? [[at.x, at.y + height / 2 - radius, at.z], radius * 2, radius] : [[at.x, at.y, at.z], height, 0.75 * scale];
 }
 
+/** The map being drawn, for standing things on its ground as it's drawn, which on a big hill isn't quite where it really is (see bumps.ts). */
+let onMap: { arena: Arena; world: World } | null = null;
+/** How far to raise (or lower) something standing at (x, y, z) so it's on the ground as it's drawn: about even over `reach` round it. Nothing for anything in the air or up on something. */
+function bumpUnder(x: number, y: number, z: number, reach = 0.2): number {
+  if (!onMap) return 0;
+  const { arena, world } = onMap;
+  if (world.bumpMost(x, z) <= 0 || y - groundAt(arena, x, z) > 0.3) return 0;
+  return (world.bump(x, z) * 2 + world.bump(x + reach, z) + world.bump(x - reach, z) + world.bump(x, z + reach) + world.bump(x, z - reach)) / 6;
+}
+/** Eases how far something's been raised toward how far it should be, so nobody jolts up and down as they run. */
+const easeBump = (from: number, to: number, dt: number): number => from + (to - from) * (1 - Math.exp(-12 * dt));
+
 /** One player's body, with their name and their parachute. */
 function createActor(player: Player, look: number, scene: THREE.Scene, version: Detail) {
   const root = new THREE.Group();
@@ -265,6 +277,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
   let scaleSpeed = 0;
 
   let last: { x: number; z: number } | null = null;
+  /** How far they're raised to stand on a big hill's bumps. */
+  let raised = 0;
   /** How they're walking: the steps their legs take (see gait.ts). */
   const gait = newGait();
   let hurt = 0;
@@ -322,7 +336,8 @@ function createActor(player: Player, look: number, scene: THREE.Scene, version: 
       body.scale.setScalar(scale);
       label.position.y = 2.35 * scale + 0.1 * (1 - scale);
       root.visible = true;
-      root.position.set(at.x, at.y, at.z);
+      raised = easeBump(raised, bumpUnder(at.x, at.y, at.z), dt);
+      root.position.set(at.x, at.y + raised, at.z);
       root.rotation.y = at.yaw;
       // Washed along by the tsunami they bob and sway; dumped, they tumble about.
       // In a bubble they roll gently about.
@@ -975,6 +990,7 @@ function createAlienActor(scene: THREE.Scene) {
   let stride = 0;
   let pace = 0;
   let hurt = 0;
+  let raised = 0;
   const hide = () => {
     root.visible = bar.visible = false;
     last = null;
@@ -996,7 +1012,8 @@ function createAlienActor(scene: THREE.Scene) {
       pace += ((moved / Math.max(dt, 0.001) > 1 ? 1 : 0) - pace) * (1 - Math.exp(-10 * dt));
       hurt = Math.max(0, hurt - dt * 3);
       root.visible = true;
-      root.position.set(at.x, at.y, at.z);
+      raised = easeBump(raised, bumpUnder(at.x, at.y, at.z), dt);
+      root.position.set(at.x, at.y + raised, at.z);
       root.rotation.set(0, at.yaw, hurt * 0.15 * Math.sin(hurt * 20));
       alien.pose({ stride, pace, hp: hp / ALIEN_HP, floating, time });
       bar.visible = nearby;
@@ -1024,6 +1041,7 @@ function createSquatchActor(scene: THREE.Scene) {
   let swipe = 0;
   let flinch = 0;
   let roar = 0;
+  let raised = 0;
   let version: Detail = 'simple';
   return {
     root,
@@ -1038,7 +1056,8 @@ function createSquatchActor(scene: THREE.Scene) {
       flinch = Math.max(0, flinch - dt * 4);
       roar += ((roaring ? 1 : 0) - roar) * (1 - Math.exp(-5 * dt));
       root.visible = true;
-      root.position.set(at.x, at.y, at.z);
+      raised = easeBump(raised, bumpUnder(at.x, at.y, at.z, 0.4), dt);
+      root.position.set(at.x, at.y + raised, at.z);
       root.rotation.set(0, at.yaw, flinch * 0.06 * Math.sin(flinch * 25));
       model.pose({ stride, pace, swipe, roar, time });
     },
@@ -1099,8 +1118,9 @@ function createMushroomRing(scene: THREE.Scene) {
         m.group.scale.setScalar(Math.max(0.001, size));
         m.cap.scale.set(1 + 0.25 * wobble, 1 - 0.45 * wobble, 1 + 0.25 * wobble);
         // The small ones bob and turn, so they look tasty.
+        m.group.position.y = y + bumpUnder(x, y, z);
         if (!m.big) {
-          m.group.position.y = y + 0.08 + 0.08 * Math.sin(time * 3 + id);
+          m.group.position.y += 0.08 + 0.08 * Math.sin(time * 3 + id);
           m.group.rotation.y = id * 1.7 + time * 0.8;
         }
       }
@@ -1126,7 +1146,7 @@ function createZooActors(scene: THREE.Scene) {
     root.add(model.group);
     root.visible = false;
     scene.add(root);
-    return { root, model, version: 'simple' as Detail, last: null as { x: number; z: number } | null, stride: 0, pace: 0, bump: 0, flinch: 0 };
+    return { root, model, version: 'simple' as Detail, last: null as { x: number; z: number } | null, stride: 0, pace: 0, bump: 0, flinch: 0, raised: 0 };
   });
   return {
     /** Draws each animal that's out at `at`. `air` is how high it is off the ground. */
@@ -1147,7 +1167,8 @@ function createZooActors(scene: THREE.Scene) {
         a.bump = Math.max(0, a.bump - dt * 3);
         a.flinch = Math.max(0, a.flinch - dt * 4);
         a.root.visible = true;
-        a.root.position.set(at.x, at.y, at.z);
+        a.raised = easeBump(a.raised, bumpUnder(at.x, at.y, at.z, 0.4), dt);
+        a.root.position.set(at.x, at.y + a.raised, at.z);
         a.root.rotation.set(0, at.yaw, a.flinch * 0.15 * Math.sin(a.flinch * 25));
         a.model.pose({ stride: a.stride, pace: a.pace, air: clamp(at.air, 0, 1), bump: a.bump, burst: at.mode === 0 ? 1 : 0, time });
       });
@@ -1226,8 +1247,10 @@ function leanTo(thing: THREE.Object3D, arena: Arena, x: number, z: number): void
 }
 /** Lays a target marker down at (x, y, z): along the ground, or flat if it's up on something. */
 function layDown(marker: THREE.Object3D, arena: Arena, x: number, y: number, z: number): void {
-  marker.position.set(x, y + 0.06, z);
-  if (y - groundAt(arena, x, z) < 0.3) leanTo(marker, arena, x, z);
+  const grounded = y - groundAt(arena, x, z) < 0.3;
+  // On a big hill it lies over the tops of the bumps, so none of them hide it.
+  marker.position.set(x, y + 0.06 + (grounded ? onMap?.world.bumpMost(x, z) ?? 0 : 0), z);
+  if (grounded) leanTo(marker, arena, x, z);
   else marker.quaternion.identity();
 }
 
@@ -1319,7 +1342,7 @@ function createPirates(scene: THREE.Scene, arena: Arena, effects: ReturnType<typ
       chest.visible = !!box;
       if (box) {
         const y = groundAt(arena, box[0], box[1]);
-        chest.position.set(box[0], y, box[1]);
+        chest.position.set(box[0], y + bumpUnder(box[0], y, box[1], 0.6), box[1]);
         chest.userData.detail(chestVersion = detail(box[0], y + 0.5, box[1], BIG.chest, chestVersion));
         chest.rotation.y = Math.sin(time * 0.8) * 0.3;
         if (Math.random() < dt * 6) effects.sparks(box[0] + (Math.random() - 0.5) * 1.6, y + 1 + Math.random(), box[1] + (Math.random() - 0.5) * 1.2, 0xffd94f, 1, 1.5);
@@ -2008,6 +2031,7 @@ export const game: ClientGame<State, Action> = {
       arena = buildArena(kind, seed, ammoBoxes);
       setTextureScale(has(rung, 'bigTextures'));
       world = createWorld(arena, rung);
+      onMap = { arena, world };
       settleAt = performance.now() + SETTLE_MS;
       scene.add(world.group);
       scene.fog = new THREE.Fog(world.mood.horizon, world.mood.fogNear, world.mood.fogFar);
@@ -2016,7 +2040,7 @@ export const game: ClientGame<State, Action> = {
       scene.environmentIntensity = 0.75;
       handScene.environmentIntensity = 0.9;
       map = createMap(mapCanvas, arena);
-      garage = createGarage(scene, arena, (x, y, z, was) => detailAt(rung, awayFromView(x, y, z) / BIG.vehicle, was, viewZoom()), () => bestDetail(rung));
+      garage = createGarage(scene, arena, (x, y, z, was) => detailAt(rung, awayFromView(x, y, z) / BIG.vehicle, was, viewZoom()), () => bestDetail(rung), bumpUnder);
       if (arena.gnomes.length > 0) gnomeView = createGnomes(scene, arena);
       if (kind === 'forest') fireflies = createFireflies(scene, arena);
       pickupModels = arena.pickups.map((p) => {
@@ -3749,7 +3773,10 @@ export const game: ClientGame<State, Action> = {
           dropModels.set(id, model);
         }
         model.position.set(x, y + 1, z);
-        if (arena) leanTo(model.getObjectByName('ring')!, arena, x, z);
+        const ring = model.getObjectByName('ring')!;
+        ring.userData.up ??= ring.position.y;
+        ring.position.y = ring.userData.up + world.bumpMost(x, z);
+        if (arena) leanTo(ring, arena, x, z);
         detailPickup(model, goodsDetail(Math.hypot(x - near.x, y - near.y, z - near.z)));
         model.getObjectByName('item')!.rotation.y = time * 1.4 + id;
       }
@@ -5189,6 +5216,7 @@ export const game: ClientGame<State, Action> = {
         window.removeEventListener('keydown', onVoteKey);
         sounds.destroy();
         scene.environment?.dispose();
+        onMap = null;
         disposeAll(scene);
         disposeAll(handScene);
         dropPictures();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { groundAt, HALF, isFree, seeded } from './arena.ts';
 import type { Arena } from './arena.ts';
+import { BUMP } from './bumps.ts';
 
 /**
  * How the Forest's nightfall looks, besides the sky and the light (those are in world.ts):
@@ -163,7 +164,9 @@ export function createFireflies(scene: THREE.Scene, arena: Arena): Fireflies {
   const normal = new THREE.Vector3();
   centers.forEach((c, i) => {
     normal.set(groundAt(arena, c.x - 1, c.z) - groundAt(arena, c.x + 1, c.z), 2, groundAt(arena, c.x, c.z - 1) - groundAt(arena, c.x, c.z + 1)).normalize();
-    place.position.set(c.x, c.y + 0.12, c.z);
+    // Clear of the big hills' bumps (see bumps.ts).
+    const onBig = arena.hills.some((h) => h.big && Math.hypot(h.x - c.x, h.z - c.z) < h.r);
+    place.position.set(c.x, c.y + (onBig ? 0.12 + BUMP : 0.12), c.z);
     place.quaternion.setFromUnitVectors(up, normal);
     place.updateMatrix();
     pools.setMatrixAt(i, place.matrix);

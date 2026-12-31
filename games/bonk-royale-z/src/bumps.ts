@@ -36,9 +36,11 @@ export const PATCH_EASE = [0.38, 0.62] as const;
 export type HillKind = 'forest' | 'island';
 /**
  * Like the other surfaces' recipes, but `glass` is how much of a spot is bare stone or root, which has the
- * color it says. The rest is ground cover, whose color is what the ground's own is multiplied by, up to 2.
+ * color it says. The rest is ground cover, whose color is what the ground's own is multiplied by, up to `COVER`.
  */
 type HillRecipe = Pick<SurfaceRecipe, 'paint' | 'deep'>;
+/** High enough that ground cover comes out about as bright in the picture as stone does, so there's no pale line round a stone where the two blur together. */
+export const COVER = 5;
 type Color = readonly [red: number, green: number, blue: number];
 
 const TAU = Math.PI * 2;
@@ -49,7 +51,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Paints a spot as ground cover that multiplies the ground's own color by this, `light` times. */
 const cover = (s: Spot, [red, green, blue]: Color, light = 1) => {
   s.glass = 0;
-  [s.red, s.green, s.blue] = [toScreen(clamp(red * light * 0.5)), toScreen(clamp(green * light * 0.5)), toScreen(clamp(blue * light * 0.5))];
+  [s.red, s.green, s.blue] = [toScreen(clamp((red * light) / COVER)), toScreen(clamp((green * light) / COVER)), toScreen(clamp((blue * light) / COVER))];
 };
 const bare = (s: Spot, [red, green, blue]: Color, light = 1) => {
   s.glass = 1;

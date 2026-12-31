@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { groundAt, HALF, INLAND } from './arena.ts';
 import type { Arena } from './arena.ts';
 import {
-  ACROSS, BUMP, BUMP_PIXELS, BUMP_WIDE, Bumps, FINEST, highUp, hillPictures, LEAST, levelFor, MELT, PATCHES, PATCH_EASE, PATCH_SHIFT, PATCH_WIDE, REACH, SINK, STEPS, sunk, TILE,
+  ACROSS, BUMP, BUMP_PIXELS, BUMP_WIDE, Bumps, COVER, FINEST, highUp, hillPictures, LEAST, levelFor, MELT, PATCHES, PATCH_EASE, PATCH_SHIFT, PATCH_WIDE, REACH, SINK, STEPS, sunk, TILE,
 } from './bumps.ts';
 import type { Fineness, HillKind } from './bumps.ts';
 import { claddingNow, whenCladdingChanges } from './cladding.ts';
@@ -179,12 +179,12 @@ const FRAGMENT = /* glsl */ `
         float pitted = bare * ( 1.0 - smoothstep( 0.0006, 0.002, max( length( hillDx ), length( hillDy ) ) ) );
         if ( pitted > 0.0 ) {
           vec4 pits = textureGrad( hillRelief, one * 7.0, hillDx * 7.0, hillDy * 7.0 );
-          hillLean += pitted * 0.5 * faceLean( pits.xy );
+          hillLean += pitted * 0.25 * faceLean( pits.xy );
           hue.rgb *= 1.0 + pitted * 0.5 * ( pits.w - 0.5 );
         }
       #endif
       // Moss, grass and earth are the ground's own color, a bit different. Stone and root have a color of their own.
-      vec3 covered = diffuseColor.rgb * mix( vec3( 1.0 ), hue.rgb * 2.0, vHillRough );
+      vec3 covered = diffuseColor.rgb * mix( vec3( 1.0 ), hue.rgb * ${f(COVER)}, vHillRough );
       diffuseColor.rgb = mix( covered, hue.rgb * vHillLight, bare );
       lean = lean * ( 1.0 - 0.9 * bare ) + hillLean * vHillRough;
       faceCrease *= mix( 1.0, hue.a, vHillRough );

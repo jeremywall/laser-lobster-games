@@ -38,6 +38,8 @@ interface Model {
   turns: { mesh: THREE.Mesh; radius: number; front: boolean }[];
   lamps: THREE.Mesh;
   rig: Rig;
+  /** How far it's raised to ride over a big hill's bumps (see bumps.ts). */
+  raised: number;
   version: Detail;
   detail(version: Detail): void;
 }
@@ -73,7 +75,7 @@ export const wheelShape = (kind: VehicleKind, version: Detail, radius: number, w
  * `detail` picks the version to draw one in, this far from the camera and drawn in that version now.
  * `best` is the best version there is now.
  */
-export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: number, y: number, z: number, was: Detail) => Detail, best: () => Detail) {
+export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: number, y: number, z: number, was: Detail) => Detail, best: () => Detail, bumpUnder: (x: number, y: number, z: number, reach: number) => number = () => 0) {
   const bodyLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.08 });
   const wheelLook = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   const lampLook = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -107,7 +109,7 @@ export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: numbe
     group.add(body, lamps, wheels);
     scene.add(group);
     return {
-      group, wheels, turns, lamps, rig: new Rig(kind), version: 'simple',
+      group, wheels, turns, lamps, rig: new Rig(kind), raised: 0, version: 'simple',
       detail(version) {
         if (version === this.version) return;
         this.version = version;
@@ -157,7 +159,8 @@ export function createGarage(scene: THREE.Scene, arena: Arena, detail: (x: numbe
         group.visible = far < SHOW;
         if (!group.visible) continue;
         const stance = rig.step(arena, v, dt, time);
-        group.position.set(v.x, v.y + stance.lift, v.z);
+        model.raised += (bumpUnder(v.x, v.y, v.z, VEHICLES[v.kind].radius * 0.8) - model.raised) * (1 - Math.exp(-12 * dt));
+        group.position.set(v.x, v.y + stance.lift + model.raised, v.z);
         group.rotation.set(stance.pitch, v.yaw, stance.roll);
         model.detail(detail(v.x, v.y + 0.6, v.z, model.version));
         wheels.visible = close;
