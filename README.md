@@ -53,6 +53,7 @@ Tests are in each package's `test/*.test.ts` and use `node:test`.
 | `games/*` | One folder per game, each with a `DESIGN.md` describing it |
 | `tools/test-runner` | What `pnpm test` runs |
 | `docs/HARNESS.md` | How issues become pull requests: Claude Code works issues labeled `harness:ready` |
+| `docs/HARNESS-SEQUENCE.md` | The same as a sequence diagram, from label to beta to prod |
 | `docs/CONTROLS.md` | Every game's keyboard, controller and touch controls, side by side |
 
 ## Who makes the games

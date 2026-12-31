@@ -6,8 +6,8 @@ beta. Ready issues are a pool: after each merge the harness picks the next one b
 changes only when you merge the "Release to prod" pull request.
 
 This is the picture; [HARNESS.md](HARNESS.md) has the details. [harness-flow.html](harness-flow.html)
-draws the same thing as a web page (a copy of the Harness flow artifact on claude.ai). Keep all
-three in sync.
+draws the same thing as a web page (a copy of the Harness flow artifact on claude.ai), and
+[HARNESS-SEQUENCE.md](HARNESS-SEQUENCE.md) shows the same steps in order. Keep all four in sync.
 
 ```mermaid
 flowchart TB
