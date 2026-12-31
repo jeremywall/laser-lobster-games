@@ -232,7 +232,8 @@ float faceRough = roughness;
   vec2 lean = faceLean( kept.xy );
   // From far off the relief is too small to see, and it's averaged flat. What it did to the light is left as roughness, so nothing sparkles.
   float faceFar = smoothstep( 0.004, 0.05, max( length( faceDx ), length( faceDy ) ) );
-  faceRough = mix( faceRough, max( faceRough, 0.9 ), faceFar * ( 1.0 - faceGlass ) );
+  faceRough = mix( faceRough, max( faceRough, mix( 0.9, 0.2, faceGlass ) ), faceFar );
+  lean *= 1.0 - 0.6 * faceFar;
   #if FACING > 1
     // Close up, finer grit on top.
     float faceNear = faceVary.w * ( 1.0 - faceGlass ) * ( 1.0 - smoothstep( 0.0008, 0.0024, max( length( faceDx ), length( faceDy ) ) ) );

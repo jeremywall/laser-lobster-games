@@ -246,7 +246,7 @@ const RECIPES = {
   },
   /** Blades lying every way over dark earth, a few of them clover or straw. */
   grass: {
-    pixels: 512, times: 2, deep: 0.02, mean: 0.557, loose: true, drift: [0.2, 0.08, -0.1], grit: 0,
+    pixels: 512, times: 2, deep: 0.02, mean: 0.585, loose: true, drift: [0.2, 0.08, -0.1], grit: 0,
     paint(sheet) {
       sheet.fill((s, _u, _v, n) => {
         gray(s, 0.5 + 0.2 * n.soft(9));
