@@ -3074,7 +3074,18 @@ everything else in the game still has.
   and `deep` how strong the relief is. Only use the `noise` it's given and whole numbers of waves, so it repeats; `test/materials.test.ts`
   checks that, and that no bit of a person or weapon is left `plain`. Each one adds about 2.8 MB at High and 40 ms of loading.
 
-@@TABLE@@
+`stills/people.jpg` and `stills/weapons.jpg` show a person and three weapons before and after, by day and at night.
+
+**What the materials take** (Suburbs, eight people close together, 3rd person, a headless browser):
+
+| | High | Medium | Low |
+|---|---|---|---|
+| Draws before | 489 | 434 | 261 |
+| Draws now | 490 | 434 | 261 |
+| Graphics memory for the pictures | 50 MB | 13 MB | none |
+| Extra loading, the first time | about 0.8 s | about 0.4 s | none |
+
+The triangles are the same too. The pictures are kept for the next round, so only the first one waits for them.
 
 **The skeleton** (`skeleton.ts`). A person is one skin over one set of 17 joints: pelvis, spine,
 chest, neck and head, and two each of shoulders, elbows, wrists, hips, knees and ankles. Every pose turns the same joints, and

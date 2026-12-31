@@ -222,12 +222,12 @@ const RECIPES = {
   /** Varnished planks of grain with a knot here and there: stocks and handles. */
   wood: {
     wide: 0.21, deep: 0.014, grain: true, worn: 0.9, wornPale: 1.35, wornRough: 1.5,
-    draw(s, u, v, n) {
+    draw(s, _u, v, n) {
       const bend = 1.5 * (n.soft(2, 4) - 0.5) + 0.35 * (n.soft(5, 7, 2) - 0.5);
       const ring = 0.5 + 0.5 * Math.sin((v * 9 + bend) * TAU);
       const line = step(0.55, 1, ring);
       const pore = step(0.68, 0.9, n.soft(9, 140, 3));
-      s.high = 0.72 - 0.26 * line - 0.36 * pore + 0.05 * (n.soft(3, 60, 4) - 0.5) + 0 * u;
+      s.high = 0.72 - 0.26 * line - 0.36 * pore + 0.05 * (n.soft(3, 60, 4) - 0.5);
       const dark = 0.32 * line + 0.3 * pore;
       shade(s, 1.12 - dark + 0.16 * (n.soft(3, 40, 4) - 0.5));
       s.blue *= 1 - 0.18 * line;
