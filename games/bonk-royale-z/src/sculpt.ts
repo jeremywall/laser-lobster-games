@@ -350,7 +350,7 @@ export class Clay {
 
   /** How many sides something round needs, by how big it is. */
   sides(radius: number): number {
-    const full = Math.max(7, Math.min(42 * this.smooth, Math.round(8 + 220 * radius * this.smooth)));
+    const full = Math.max(7, Math.round(Math.min(42 * this.smooth, 8 + 220 * radius * this.smooth)));
     return this.fine ? full : Math.max(6, Math.round(full * 0.5));
   }
 

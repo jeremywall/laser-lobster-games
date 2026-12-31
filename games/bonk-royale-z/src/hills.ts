@@ -13,24 +13,27 @@
  */
 
 /** Change these to tune the big hills: how high the tallest on a map is, and the others. */
-export const BIG_TALLEST: [number, number] = [22, 25];
+export const BIG_TALLEST: [number, number] = [22.5, 25];
 export const BIG_HEIGHT: [number, number] = [16, 18.5];
 /** The steepest a big hill gets by itself, as rise over run: just under 34 degrees. Another hill's edge can add a little. */
 export const BIG_STEEP = 0.67;
 /** How steep its easy way up is on the whole, one ridge on every big hill, and its other ridges. */
-const EASY_STEEP: [number, number] = [0.4, 0.44];
-const RIDGE_STEEP: [number, number] = [0.44, 0.52];
+const EASY_STEEP: [number, number] = [0.37, 0.41];
+const RIDGE_STEEP: [number, number] = [0.4, 0.48];
 /** How many ridges run down from the top. */
 const RIDGES: [number, number] = [3, 5];
 /** The share of ridges (never the easy one) with a shoulder: a nearly level step partway down. */
 const SHOULDER_CHANCE = 0.65;
 /** How deep a gully is cut, and how many a hill tries for. */
-const GULLY_DEEP: [number, number] = [1.6, 2.6];
+const GULLY_DEEP: [number, number] = [2.2, 3.4];
 const GULLIES = 3;
+/** The steepest a gully's floor runs down, and the least steep its sides are. */
+const GULLY_STEEP = 0.58;
+const GULLY_SIDES = 0.32;
 /** How much of a hill's top is flat, on one with a flat top: this far across. */
-const FLAT_TOP: [number, number] = [14, 22];
+const FLAT_TOP: [number, number] = [16, 23];
 /** How rounded crests are, and how softly pieces run into each other and the ground. */
-const CREST = 3.5;
+const CREST = 3;
 const BLEND = 3;
 const FOOT = 3;
 
@@ -126,22 +129,24 @@ export function bigHill(random: () => number, tallest: boolean): { r: number; h:
     return flat ? lowest(y, h, BLEND) : y;
   };
 
-  // Gullies run down between ridges, starting just over the ground there and deepest halfway.
+  // Gullies run down between ridges, starting as a notch in the edge of its top, and running out near its foot.
   const gullies: Line[] = [];
   for (let i = 0; i < Math.min(GULLIES, count); i++) {
     const way = (ways[i]! + (ways[i + 1] ?? ways[0]! + Math.PI * 2)) / 2 + between(-0.15, 0.15);
     const [sin, cos] = [exact(Math.sin(way)), exact(Math.cos(way))];
     const deep = between(...GULLY_DEEP);
-    const marks = [0.32, 0.62, 0.95].map((share, k) => {
+    const marks = [0.42, 0.68, 0.97].map((share, k) => {
       const out = (h / BIG_STEEP) * share + (flat ? cut / BIG_STEEP : 0);
       const [x, z] = [sin * out, cos * out];
-      return { x, z, out, y: Math.max(0, raised(x, z)) - [-0.5, deep, 0.4][k]! };
+      return { x, z, out, y: Math.max(0, raised(x, z)) - [deep, deep, 0.4][k]! };
     });
+    // Its floor is no steeper than a hill's side, less a bit for its own sides.
+    for (const k of [1, 2]) marks[k]!.y = Math.max(marks[k]!.y, marks[k - 1]!.y - GULLY_STEEP * (marks[k]!.out - marks[k - 1]!.out));
     // It has to run downhill all the way, or it'd be a hole.
     if (marks.some((m, k) => k > 0 && m.y > marks[k - 1]!.y - 1)) continue;
     for (const k of [0, 1]) {
       const [from, to] = [marks[k]!, marks[k + 1]!];
-      gullies.push(line(from, to, steepBeside(from.y - to.y, to.out - from.out, 0.3), 2));
+      gullies.push(line(from, to, steepBeside(from.y - to.y, to.out - from.out, GULLY_SIDES), 2));
     }
   }
   const shaped = (x: number, z: number) => {

@@ -431,6 +431,8 @@ test('bots grab small mushrooms close by and sometimes bounce on the caps', () =
   put(match, 1, 120, 120);
   sprout(match);
   only(match, small(match), 0, 10);
+  // With no loot box about, which it'd rather have.
+  match.arena!.loot = [];
   put(match, 0, 0, 0);
   const bot = new Bot('a', seeded(4));
   for (let i = 0; i < 20 * 4 && match.players[0]!.size === 0; i++) {

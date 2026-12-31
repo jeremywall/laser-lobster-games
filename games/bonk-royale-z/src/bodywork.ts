@@ -314,7 +314,7 @@ export class Rig {
       Object.assign(here, { x: at.x, y: at.y, z: at.z, yaw: at.yaw });
       this.grounded = at.y - floor(at.x, at.z) < 0.25;
       if (this.grounded) {
-        const tilt = (a: number, b: number, far: number) => clamp(Math.atan2(a - b, far * 2), -0.5, 0.5);
+        const tilt = (a: number, b: number, far: number) => clamp(Math.atan2(a - b, far * 2), -0.65, 0.65);
         here.slope = -tilt(floor(at.x + sin * long, at.z + cos * long), floor(at.x - sin * long, at.z - cos * long), long);
         here.bank = tilt(floor(at.x + cos * wide, at.z - sin * wide), floor(at.x - cos * wide, at.z + sin * wide), wide);
       }

@@ -1,4 +1,4 @@
-import { floorAt, isFree, isInside, pushOut } from './arena.ts';
+import { floorAt, isFree, isInside, pushOut, slopeBelow } from './arena.ts';
 import type { Arena } from './arena.ts';
 import { findWay, GRAVITY, isGrounded, JUMP, RADIUS, WALK_SPEED } from './physics.ts';
 import type { Body } from './physics.ts';
@@ -210,9 +210,13 @@ export function spook(a: Animal, from: { x: number; z: number }, now: number, ra
 
 /** Runs like a person, at its own size. */
 function step(arena: Arena, a: Animal, dx: number, dz: number, radius: number): void {
+  const standing = a.vy <= 0 && isGrounded(arena, a);
   a.x += dx * WALK_SPEED * DT;
   a.z += dz * WALK_SPEED * DT;
   pushOut(arena, a, radius);
+  // Downhill, it follows the slope.
+  const down = standing ? slopeBelow(arena, a.x, a.z, a.y) : -1;
+  if (down >= 0) a.y = down;
   const floor = floorAt(arena, a.x, a.z, a.y);
   a.vy -= GRAVITY * DT;
   a.y += a.vy * DT;
