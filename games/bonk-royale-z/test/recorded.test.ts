@@ -158,7 +158,7 @@ test('starting and stopping is smooth: no joint jumps from one frame to the next
     stepGait(g, 0, speed * DT, 0, DT);
     const pose = recordedPose({ gait: g, time: t += DT });
     if (was) {
-      const before = was;
+      const before: RecordedPose = was;
       const turn = (a: Quat, b: Quat) => long(toLine(times(undo(a), b)));
       assert.ok(turn(before.pelvis, pose.pelvis) < 0.12 && turn(before.chest, pose.chest) < 0.12);
       assert.ok(long(minus(before.at, pose.at)) < 0.05, `hips ${long(minus(before.at, pose.at))}`);

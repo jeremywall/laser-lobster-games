@@ -3270,7 +3270,7 @@ has to turn `joints`. At rest they stand straight with their arms down, and ever
   joint round instead of pinched; the arms' flesh, which stretches when a hand reaches further than the arm
   is long; the fingers, the pupils and the eyelids. Shoulders and hips are balls in sockets, so they never open a gap.
 - **Holding a gun:** the weapon is where it always was from their shoulders (`GUN_HELD`), turned to where they aim. Standing and running it
-  goes along with the shoulders, a few hundredths of a unit either way. Then `reach` puts each hand on it: the right on its `grip`, and the left on
+  goes along with the shoulders, so the barrel ends up to about 0.1 from there, or 0.2 sprinting. Then `reach` puts each hand on it: the right on its `grip`, and the left on
   its `fore`, round an upright handle or flat underneath (`HOLDS` in `weapons.ts`). Reloading moves
   the left hand with `reloadPose`. At High and Medium they stand a little side on (`STANCE`) so the left
   hand reaches; the simple version stands square, as it did.
