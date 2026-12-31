@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CANOPY_HEIGHT, CANOPY_RADIUS, CANOPY_REACH, CANOPY_SQUASH, chuteCords, harnessPoint } from './chute.ts';
 import type { Detail } from './detail.ts';
-import { Clay, clayMaterial, coat, surface, tinted } from './sculpt.ts';
+import { Clay, clayMaterial, of, surface, tinted } from './sculpt.ts';
 import type { Sculpture } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
@@ -14,10 +14,10 @@ export interface ChuteModel {
 
 /** How many panels the detailed canopy is sewn from. */
 const PANELS = 12;
-const CLOTH = coat('team', 0.6);
-const PALE = coat('pale', 0.65);
-const CORD = coat(0xeeeeee, 0.8);
-const WEB = coat(0x2a2d33, 0.75);
+const CLOTH = of('ripstop', 'team', 0.6);
+const PALE = of('ripstop', 'pale', 0.65);
+const CORD = of('webbing', 0xeeeeee, 0.8);
+const WEB = of('webbing', 0x2a2d33, 0.75);
 
 const shapes = new Map<Detail, Sculpture>();
 function chuteShape(version: Detail): Sculpture {
@@ -57,7 +57,7 @@ function chuteShape(version: Detail): Sculpture {
     const split = new THREE.Vector3(...low).lerp(top, 0.42);
     const at: Vec = [split.x, split.y, split.z];
     c.sweep(WEB, [low, at], 0.017, { steps: 2, sides: fine ? 8 : 5 });
-    c.ball(coat(0xb8bcc2, 0.3, 0.8), at, [0.032, 0.032, 0.032]);
+    c.ball(of('metal', 0xb8bcc2, 0.3, 0.8), at, [0.032, 0.032, 0.032]);
     // Cords count round from +x, and the canopy's seams from +z.
     const seam = Math.round(((Math.PI / 2 - a) / (Math.PI * 2)) * PANELS - 0.5);
     for (const n of [-1, 0, 1]) c.sweep(CORD, [at, cloth(((seam + n + 0.5) / PANELS) * Math.PI * 2 - Math.PI / PANELS + 1e-4, 1)], 0.0095, { steps: 2, sides: fine ? 6 : 4 });

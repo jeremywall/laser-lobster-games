@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Detail } from './detail.ts';
-import { Clay, clayMaterial, coat, tinted } from './sculpt.ts';
+import { Clay, clayMaterial, of, tinted } from './sculpt.ts';
 import type { Sculpture } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
@@ -12,9 +12,9 @@ export const skinOf = (look: number) => SKIN[look % SKIN.length]!;
 /** Fingernails: their skin, a bit paler. */
 export const nailOf = (look: number) => new THREE.Color(skinOf(look)).lerp(new THREE.Color(0xfff1ea), 0.45);
 
-const GLOVE = coat(0x2b2520, 0.8);
-const PATCH = coat(0x47392e, 0.75);
-const SKIN_COAT = coat('skin', 0.6);
+const GLOVE = of('leather', 0x2b2520, 0.8);
+const PATCH = of('leather', 0x47392e, 0.75);
+const SKIN_COAT = of('skin', 'skin', 0.6);
 
 /** From the wrist to the middle of the palm, down the hand. */
 export const PALM = 0.06;
@@ -34,8 +34,8 @@ export function hand(c: Clay, side: number, at: Vec, curl: number, part: (of: 'p
   c.ball(GLOVE, p(0.012, -0.034, 0.022), [0.019, 0.032, 0.022], [0.3, 0, 0]);
   c.box(PATCH, p(-0.019, -0.074, 0), [0.012, 0.022, 0.076], [0, 0, inner * 0.12], 0.005);
   c.body(PATCH, [[-0.012, 0.0215, 0.031], [-0.006, 0.0245, 0.034], [0.006, 0.0245, 0.034], [0.012, 0.0215, 0.031]], { at });
-  c.box(coat(0xb8bcc2, 0.3, 0.8), p(-0.025, 0, 0), [0.005, 0.016, 0.018], [0, 0, 0], 0.002);
-  if (c.fine) for (let i = 0; i < 4; i++) c.ball(coat(0x5a4a3c, 0.7), p(-0.0255, -0.074, 0.028 - i * 0.0187), [0.003, 0.006, 0.006]);
+  c.box(of('metal', 0xb8bcc2, 0.3, 0.8), p(-0.025, 0, 0), [0.005, 0.016, 0.018], [0, 0, 0], 0.002);
+  if (c.fine) for (let i = 0; i < 4; i++) c.ball(of('leather', 0x5a4a3c, 0.7), p(-0.0255, -0.074, 0.028 - i * 0.0187), [0.003, 0.006, 0.006]);
   // Four fingers of three joints each, poking out of the glove, with nails.
   part('fingers');
   const lengths = [0.95, 1.06, 1, 0.8];
@@ -59,7 +59,7 @@ export function hand(c: Clay, side: number, at: Vec, curl: number, part: (of: 'p
     if (c.fine) {
       const tip = spots[4]!;
       const [nx, ny] = [-Math.cos(turns[2]!), -Math.sin(turns[2]!)];
-      c.ball(coat('nail', 0.35), [tip[0] + nx * inner * 0.0085, tip[1] + ny * 0.0085, tip[2]], [0.0035, 0.0085, 0.0065], [0, 0, inner * turns[2]!]);
+      c.ball(of('skin', 'nail', 0.35), [tip[0] + nx * inner * 0.0085, tip[1] + ny * 0.0085, tip[2]], [0.0035, 0.0085, 0.0065], [0, 0, inner * turns[2]!]);
     }
   }
   part('palm');
@@ -96,14 +96,14 @@ export function createArm(look: ArmLook, simple: () => THREE.Object3D): ArmModel
       hand(h, look.side, [0, 0, 0], look.curl);
       const s = new Clay(version);
       const l = look.long;
-      const cloth = coat('team', 0.75);
-      const trim = coat('trim', 0.8);
+      const cloth = of('cloth', 'team', 0.75);
+      const trim = of('cloth', 'trim', 0.8);
       // The sleeve goes up from the wrist, getting thicker, with a few soft folds.
       s.body(cloth, [[0.02, 0.031, 0.036], [0.05, 0.037, 0.041], [0.1, 0.04, 0.043], [0.14, 0.0375, 0.041], [0.19, 0.043, 0.046], [0.25, 0.0415, 0.0445], [0.32, 0.048, 0.05], [l, 0.053, 0.055]]);
       s.body(trim, [[0.012, 0.032, 0.037], [0.017, 0.0385, 0.0435], [0.05, 0.0405, 0.0455], [0.056, 0.0365, 0.041]]);
-      s.body(coat(0x1b1712, 0.9), [[0.014, 0.001, 0.001], [0.015, 0.033, 0.038]]);
+      s.body(of('cloth', 0x1b1712, 0.9), [[0.014, 0.001, 0.001], [0.015, 0.033, 0.038]]);
       const out = look.side ? 1 : -1;
-      s.turn(coat(0xf6f3ea, 0.4), [[0, -0.002], [0.0075, -0.002], [0.008, 0.002, 0.0015], [0.0055, 0.003, 0.001], [0, 0.002]], [out * 0.0395, 0.033, 0.012], [0, 0, -out * Math.PI / 2]);
+      s.turn(of('plastic', 0xf6f3ea, 0.4), [[0, -0.002], [0.0075, -0.002], [0.008, 0.002, 0.0015], [0.0055, 0.003, 0.001], [0, 0.002]], [out * 0.0395, 0.033, 0.012], [0, 0, -out * Math.PI / 2]);
       if (s.fine) {
         for (let i = 0; i < 26; i++) {
           const a = (i / 26) * Math.PI * 2;

@@ -3,7 +3,7 @@ import type { Detail } from './detail.ts';
 import { malletTilt } from './mallet.ts';
 import { LOAD_AT } from './reload.ts';
 import type { ReloadPose } from './reload.ts';
-import { Clay, clayMaterial, coat, lightShadow, withShadow } from './sculpt.ts';
+import { Clay, clayMaterial, lightShadow, of, withShadow } from './sculpt.ts';
 import type { Coat, Turning } from './sculpt.ts';
 import { along, ball, capsule, cone, cube, drum, rod } from './shapes.ts';
 import type { Vec } from './shapes.ts';
@@ -64,18 +64,18 @@ const wand = new THREE.TorusGeometry(0.095, 0.016, 10, 24);
 /** Bonk Royale's own weapons, from simple shapes: the simple version. */
 function simpleGun(id: WeaponId, piece: Piece): void {
   const still = piece('still');
-  const dark = coat(0x2c3138, 0.38, 0.6);
-  const steel = coat(0xb4bcc6, 0.22, 0.9);
-  const grip = coat(0x1a1c20, 0.85);
-  const orange = coat(0xff8a1f, 0.45);
+  const dark = of('metal', 0x2c3138, 0.38, 0.6);
+  const steel = of('metal', 0xb4bcc6, 0.22, 0.9);
+  const grip = of('rubber', 0x1a1c20, 0.85);
+  const orange = of('plastic', 0xff8a1f, 0.45);
   if (id === 'mallet') {
     // A giant squeaky mallet: a wooden handle, and a fat pink rubber head with yellow squeaker ribs
     // round its middle and a cream pad on each end.
-    const rubber = coat(0xff5fa2, 0.35);
-    const rib = coat(0xffd23f, 0.4);
-    const pad = coat(0xfff3dc, 0.55);
+    const rubber = of('plastic', 0xff5fa2, 0.35);
+    const rib = of('plastic', 0xffd23f, 0.4);
+    const pad = of('leather', 0xfff3dc, 0.55);
     const turn = piece('turn');
-    turn.add(rod, coat(0xc98a4b, 0.6), [0, 0.28, 0], [0.026, 0.8, 0.026]);
+    turn.add(rod, of('wood', 0xc98a4b, 0.6), [0, 0.28, 0], [0.026, 0.8, 0.026]);
     turn.add(rod, grip, [0, 0, 0], [0.033, 0.22, 0.033]);
     turn.add(ball, rib, [0, -0.13, 0], [0.042, 0.042, 0.042]);
     turn.add(drum, rubber, [0, 0.74, 0], [0.18, 0.46, 0.18], along);
@@ -101,62 +101,62 @@ function simpleGun(id: WeaponId, piece: Piece): void {
     for (const side of [-1, 1]) still.add(rod, steel, [side * 0.025, 0.07, -0.12], [0.01, 0.1, 0.01], along);
     still.add(cube, grip, [0, 0.07, -0.17], [0.05, 0.06, 0.02]);
   } else if (id === 'shotgun') {
-    const wood = coat(0x9a5d33, 0.55);
+    const wood = of('wood', 0x9a5d33, 0.55);
     still.add(rod, steel, [0, 0.09, 0.4], [0.034, 0.72, 0.034], along);
     still.add(rod, dark, [0, 0.03, 0.34], [0.03, 0.56, 0.03], along);
     // The pump slides back, and fat red shells go in underneath.
     const pump = piece('pump');
     pump.add(cube, wood, [0, 0.03, 0.32], [0.085, 0.085, 0.22]);
-    for (let i = 0; i < 5; i++) pump.add(cube, coat(0x6e3f20, 0.6), [0, 0.03, 0.23 + i * 0.045], [0.09, 0.09, 0.012]);
+    for (let i = 0; i < 5; i++) pump.add(cube, of('wood', 0x6e3f20, 0.6), [0, 0.03, 0.23 + i * 0.045], [0.09, 0.09, 0.012]);
     still.add(cube, dark, [0, 0.05, 0.03], [0.09, 0.13, 0.22]);
     still.add(ball, orange, [0, 0.13, 0.75], [0.012, 0.012, 0.012]);
     still.add(cube, grip, [0, -0.05, -0.04], [0.05, 0.1, 0.05], [0.4, 0, 0]);
     still.add(cube, wood, [0, -0.02, -0.24], [0.075, 0.14, 0.34], [0.14, 0, 0]);
     const shell = piece('shell');
-    shell.add(rod, coat(0xe0453a, 0.45), [0, 0, 0.02], [0.03, 0.09, 0.03], along);
-    shell.add(rod, coat(0xffc53d, 0.25, 0.7), [0, 0, -0.035], [0.032, 0.03, 0.032], along);
+    shell.add(rod, of('plastic', 0xe0453a, 0.45), [0, 0, 0.02], [0.03, 0.09, 0.03], along);
+    shell.add(rod, of('metal', 0xffc53d, 0.25, 0.7), [0, 0, -0.035], [0.032, 0.03, 0.032], along);
     still.add(cube, grip, [0, -0.05, -0.42], [0.078, 0.17, 0.03], [0.14, 0, 0]);
   } else if (id === 'sniper') {
-    const body = coat(0x4a6b47, 0.6, 0.15);
+    const body = of('paint', 0x4a6b47, 0.6, 0.15);
     still.add(cube, body, [0, 0.03, 0.12], [0.08, 0.11, 0.56]);
     still.add(rod, steel, [0, 0.06, 0.66], [0.02, 0.64, 0.02], along);
     still.add(cube, dark, [0, 0.06, 0.98], [0.045, 0.04, 0.07]);
     still.add(rod, dark, [0, 0.17, 0.1], [0.038, 0.3, 0.038], along);
     still.add(rod, dark, [0, 0.17, 0.27], [0.05, 0.06, 0.05], along);
     still.add(rod, dark, [0, 0.17, -0.06], [0.045, 0.05, 0.045], along);
-    still.add(rod, coat(0x6fd3ff, 0.05, 0.3, 0.6), [0, 0.17, 0.3], [0.04, 0.005, 0.04], along);
+    still.add(rod, of('glass', 0x6fd3ff, 0.05, 0.3, 0.6), [0, 0.17, 0.3], [0.04, 0.005, 0.04], along);
     for (const z of [0.02, 0.18]) still.add(cube, steel, [0, 0.12, z], [0.03, 0.06, 0.03]);
     // The bolt's handle turns up and pulls back, and big brass rounds go in beside it.
     const bolt = piece('bolt');
     bolt.add(rod, steel, [0.06, 0, 0], [0.012, 0.08, 0.012], [0, 0, Math.PI / 2]);
     bolt.add(ball, steel, [0.1, 0, 0], [0.02, 0.02, 0.02]);
     const bullet = piece('bullet');
-    bullet.add(rod, coat(0xffc53d, 0.25, 0.7), [0, 0, 0], [0.018, 0.1, 0.018], along);
-    bullet.add(cone, coat(0xb8703a, 0.35, 0.5), [0, 0, 0.075], [0.018, 0.05, 0.018], along);
+    bullet.add(rod, of('metal', 0xffc53d, 0.25, 0.7), [0, 0, 0], [0.018, 0.1, 0.018], along);
+    bullet.add(cone, of('metal', 0xb8703a, 0.35, 0.5), [0, 0, 0.075], [0.018, 0.05, 0.018], along);
     for (const side of [-1, 1]) still.add(rod, dark, [side * 0.03, -0.01, 0.55], [0.01, 0.22, 0.01], [Math.PI / 2 - 0.15, 0, 0]);
     still.add(cube, grip, [0, -0.06, -0.02], [0.05, 0.14, 0.06], [0.3, 0, 0]);
     still.add(cube, body, [0, 0, -0.32], [0.07, 0.16, 0.32]);
     still.add(cube, orange, [0, -0.01, -0.49], [0.074, 0.17, 0.03]);
   } else if (id === 'rpg') {
-    const tube = coat(0x5d6b3a, 0.65, 0.1);
+    const tube = of('paint', 0x5d6b3a, 0.65, 0.1);
     still.add(rod, tube, [0, 0.12, 0.1], [0.075, 1.05, 0.075], along);
     for (const z of [-0.3, 0.1, 0.5]) still.add(rod, dark, [0, 0.12, z], [0.082, 0.04, 0.082], along);
     still.add(cone, tube, [0, 0.12, -0.49], [0.11, 0.14, 0.11], [-Math.PI / 2, 0, 0]);
     // The rocket's nose sticks out of the front, until it's fired.
     const rocket = piece('rocket');
-    rocket.add(rod, coat(0xd94a3a, 0.45), [0, 0.12, 0.7], [0.05, 0.12, 0.05], along);
+    rocket.add(rod, of('paint', 0xd94a3a, 0.45), [0, 0.12, 0.7], [0.05, 0.12, 0.05], along);
     rocket.add(rod, dark, [0, 0.12, 0.54], [0.04, 0.2, 0.04], along);
-    rocket.add(cone, coat(0xd94a3a, 0.45), [0, 0.12, 0.86], [0.1, 0.22, 0.1], along);
+    rocket.add(cone, of('paint', 0xd94a3a, 0.45), [0, 0.12, 0.86], [0.1, 0.22, 0.1], along);
     still.add(cube, grip, [0, -0.04, 0.02], [0.05, 0.17, 0.06], [0.2, 0, 0]);
     still.add(cube, grip, [0, -0.03, 0.32], [0.05, 0.14, 0.06]);
     still.add(cube, dark, [0.09, 0.2, 0.18], [0.04, 0.09, 0.12]);
-    still.add(rod, coat(0xff4d4d, 0.1, 0, 1), [0.09, 0.22, 0.25], [0.012, 0.005, 0.012], along);
+    still.add(rod, of('glass', 0xff4d4d, 0.1, 0, 1), [0.09, 0.22, 0.25], [0.012, 0.005, 0.012], along);
   } else if (id === 'bubble') {
     // A chunky toy: a round teal body, a pink wand ring at the front with a shiny film of soap across
     // it, and a bottle of soap plugged in upside down on top.
-    const teal = coat(0x2cc4c9, 0.35);
-    const pink = coat(0xff7ac0, 0.35);
-    const lemon = coat(0xffe14d, 0.4);
+    const teal = of('plastic', 0x2cc4c9, 0.35);
+    const pink = of('plastic', 0xff7ac0, 0.35);
+    const lemon = of('plastic', 0xffe14d, 0.4);
     still.add(capsule, teal, [0, 0.03, 0.1], [0.085, 0.13, 0.085], along);
     for (const z of [0.02, 0.18]) still.add(drum, lemon, [0, 0.03, z], [0.09, 0.022, 0.09], along);
     still.add(rod, teal, [0, 0.05, 0.4], [0.034, 0.2, 0.034], along);
@@ -168,13 +168,13 @@ function simpleGun(id: WeaponId, piece: Piece): void {
     // The bottle: soap inside, and a pink cap for a base, now it's upside down.
     const bottle = piece('bottle');
     bottle.add(rod, lemon, [0, 0, 0], [0.026, 0.05, 0.026]);
-    bottle.add(capsule, coat(0x8fd8ff, 0.12, 0, 0.25), [0, 0.11, 0], [0.055, 0.055, 0.055]);
-    bottle.add(cube, coat(0xffffff, 0.5), [0, 0.11, 0], [0.114, 0.05, 0.05]);
+    bottle.add(capsule, of('glass', 0x8fd8ff, 0.12, 0, 0.25), [0, 0.11, 0], [0.055, 0.055, 0.055]);
+    bottle.add(cube, of('plastic', 0xffffff, 0.5), [0, 0.11, 0], [0.114, 0.05, 0.05]);
     bottle.add(rod, pink, [0, 0.195, 0], [0.048, 0.03, 0.048]);
   } else {
-    const tank = coat(0xff7a1a, 0.4, 0.3);
+    const tank = of('paint', 0xff7a1a, 0.4, 0.3);
     still.add(rod, tank, [0, 0.0, -0.06], [0.09, 0.38, 0.09], along);
-    for (let i = 0; i < 4; i++) still.add(rod, i % 2 ? coat(0x111111, 0.6) : coat(0xffd23f, 0.5), [0, 0.0, -0.18 + i * 0.07], [0.093, 0.035, 0.093], along);
+    for (let i = 0; i < 4; i++) still.add(rod, i % 2 ? of('paint', 0x111111, 0.6) : of('paint', 0xffd23f, 0.5), [0, 0.0, -0.18 + i * 0.07], [0.093, 0.035, 0.093], along);
     still.add(ball, tank, [0, 0, -0.25], [0.09, 0.09, 0.06]);
     still.add(rod, steel, [0, 0.1, 0.32], [0.03, 0.5, 0.03], along);
     still.add(rod, dark, [0, 0.1, 0.58], [0.052, 0.1, 0.052], along);
@@ -182,21 +182,21 @@ function simpleGun(id: WeaponId, piece: Piece): void {
     still.add(rod, grip, [0, 0.05, 0.12], [0.015, 0.14, 0.015], [0.8, 0, 0]);
     still.add(cube, grip, [0, -0.07, 0.12], [0.05, 0.15, 0.06]);
     still.add(cube, grip, [0, -0.02, 0.38], [0.045, 0.11, 0.05]);
-    still.add(ball, coat(0x4fd3ff, 0.2, 0, 1.4), [0, 0.1, 0.64], [0.022, 0.022, 0.022]);
+    still.add(ball, of('glass', 0x4fd3ff, 0.2, 0, 1.4), [0, 0.1, 0.64], [0.022, 0.022, 0.022]);
   }
 }
 
 // --- The detailed ones ---
 
-const DARK = coat(0x2c3138, 0.36, 0.6);
-const DEEP = coat(0x171a1f, 0.5, 0.5);
-const STEEL = coat(0xb4bcc6, 0.22, 0.9);
-const WORN = coat(0x8b939d, 0.32, 0.85);
-const RUBBER = coat(0x1a1c20, 0.85);
-const SOFT = coat(0x2a2d33, 0.8);
-const ORANGE = coat(0xff8a1f, 0.45);
-const BRASS = coat(0xffc53d, 0.25, 0.7);
-const HOLE = coat(0x050506, 0.9);
+const DARK = of('metal', 0x2c3138, 0.36, 0.6);
+const DEEP = of('metal', 0x171a1f, 0.5, 0.5);
+const STEEL = of('metal', 0xb4bcc6, 0.22, 0.9);
+const WORN = of('metal', 0x8b939d, 0.32, 0.85);
+const RUBBER = of('rubber', 0x1a1c20, 0.85);
+const SOFT = of('rubber', 0x2a2d33, 0.8);
+const ORANGE = of('plastic', 0xff8a1f, 0.45);
+const BRASS = of('metal', 0xffc53d, 0.25, 0.7);
+const HOLE = of('rubber', 0x050506, 0.9);
 
 /** Lying along z, its profile going forward. */
 const lengthwise = (c: Clay, paint: Coat, x: number, y: number, profile: readonly Turning[], sides?: number) => c.turn(paint, profile, [x, y, 0], along, sides);
@@ -259,11 +259,11 @@ function buttPad(c: Clay, paint: Coat, y: number, z: number, high: number, wide:
 
 function mallet(piece: Piece): void {
   const c = piece('turn');
-  const wood = coat(0xc98a4b, 0.55);
-  const pink = coat(0xff5fa2, 0.32);
-  const deepPink = coat(0xe0407f, 0.45);
-  const rib = coat(0xffd23f, 0.38);
-  const cream = coat(0xfff3dc, 0.55);
+  const wood = of('wood', 0xc98a4b, 0.55);
+  const pink = of('plastic', 0xff5fa2, 0.32);
+  const deepPink = of('plastic', 0xe0407f, 0.45);
+  const rib = of('plastic', 0xffd23f, 0.38);
+  const cream = of('leather', 0xfff3dc, 0.55);
   // The handle: turned wood that swells at the end, wrapped in a spiral of leather where it's held.
   c.turn(wood, [[0, -0.13], [0.03, -0.125, 0.01], [0.024, -0.02, 0.04], [0.023, 0.16, 0.05], [0.027, 0.3, 0.08], [0.024, 0.5, 0.05], [0.026, 0.6], [0, 0.6]]);
   c.turn(rib, [[0, -0.172], [0.026, -0.168, 0.016], [0.044, -0.132, 0.026], [0.03, -0.1, 0.01], [0, -0.1]]);
@@ -364,8 +364,8 @@ function smg(piece: Piece): void {
 
 function shotgun(piece: Piece): void {
   const c = piece('still');
-  const wood = coat(0x9a5d33, 0.48);
-  const grain = coat(0x7d4826, 0.55);
+  const wood = of('wood', 0x9a5d33, 0.48);
+  const grain = of('wood', 0x7d4826, 0.55);
   barrel(c, STEEL, 0.09, 0.032, 0.1, 0.76);
   lengthwise(c, WORN, 0, 0.09, [[0.032, 0.7], [0.037, 0.701, 0.003], [0.037, 0.742, 0.005], [0.03, 0.745]]);
   // The tube the shells wait in, and the band that ties it to the barrel.
@@ -404,7 +404,7 @@ function shotgun(piece: Piece): void {
   // Spare shells in loops on its left side.
   for (let i = 0; i < 4; i++) {
     const z = -0.015 + i * 0.037;
-    c.turn(coat(0xe0453a, 0.45), [[0, -0.02], [0.0135, -0.02, 0.002], [0.0135, 0.035, 0.005], [0, 0.036]], [0.056, 0.05, z], none);
+    c.turn(of('plastic', 0xe0453a, 0.45), [[0, -0.02], [0.0135, -0.02, 0.002], [0.0135, 0.035, 0.005], [0, 0.036]], [0.056, 0.05, z], none);
     c.turn(BRASS, [[0, -0.034], [0.0155, -0.034, 0.002], [0.0155, -0.03, 0.001], [0.014, -0.029], [0.014, -0.014], [0, -0.014]], [0.056, 0.05, z], none);
   }
   c.box(SOFT, [0.05, 0.058, 0.04], [0.02, 0.014, 0.16], none, 0.004);
@@ -414,18 +414,18 @@ function shotgun(piece: Piece): void {
   lengthwise(pump, wood, 0, 0.034, [[0, 0.205], [0.036, 0.205, 0.01], [0.045, 0.222, 0.012], [0.045, 0.418, 0.012], [0.036, 0.435, 0.01], [0, 0.435]]);
   for (let i = 0; i < ridges; i++) {
     const z = 0.238 + (i / (ridges - 1)) * 0.164;
-    lengthwise(pump, coat(0x6e3f20, 0.55), 0, 0.034, [[0.04, z - 0.009], [0.049, z - 0.005, 0.004], [0.049, z + 0.005, 0.004], [0.04, z + 0.009]]);
+    lengthwise(pump, of('wood', 0x6e3f20, 0.55), 0, 0.034, [[0.04, z - 0.009], [0.049, z - 0.005, 0.004], [0.049, z + 0.005, 0.004], [0.04, z + 0.009]]);
   }
   const shell = piece('shell');
-  lengthwise(shell, coat(0xe0453a, 0.45), 0, 0, [[0, -0.022], [0.029, -0.022], [0.029, 0.06, 0.005], [0.02, 0.066, 0.004], [0, 0.06]]);
-  if (shell.fine) for (let i = 0; i < 12; i++) shell.box(coat(0xc0332b, 0.5), [Math.sin(i * 0.5236) * 0.029, Math.cos(i * 0.5236) * 0.029, 0.02], [0.003, 0.003, 0.07], [0, 0, 0], 0.001);
+  lengthwise(shell, of('plastic', 0xe0453a, 0.45), 0, 0, [[0, -0.022], [0.029, -0.022], [0.029, 0.06, 0.005], [0.02, 0.066, 0.004], [0, 0.06]]);
+  if (shell.fine) for (let i = 0; i < 12; i++) shell.box(of('plastic', 0xc0332b, 0.5), [Math.sin(i * 0.5236) * 0.029, Math.cos(i * 0.5236) * 0.029, 0.02], [0.003, 0.003, 0.07], [0, 0, 0], 0.001);
   lengthwise(shell, BRASS, 0, 0, [[0, -0.05], [0.007, -0.05], [0.008, -0.048], [0.034, -0.05, 0.002], [0.034, -0.044, 0.002], [0.031, -0.042], [0.031, -0.016, 0.002], [0, -0.016]]);
 }
 
 function sniper(piece: Piece): void {
   const c = piece('still');
-  const green = coat(0x4a6b47, 0.6, 0.15);
-  const pale = coat(0x5f845b, 0.62, 0.1);
+  const green = of('paint', 0x4a6b47, 0.6, 0.15);
+  const pale = of('paint', 0x5f845b, 0.62, 0.1);
   // The stock: one long shaped piece, with a hole for the thumb and a rest for the cheek.
   c.plate(green, [[0.4, 0.075], [0.41, 0.022], [0.36, -0.014], [0.17, -0.026], [0.05, -0.02], [-0.06, 0.0], [-0.11, 0.0], [-0.11, 0.08]], 0.078, none, none, 0.02, 0.012);
   c.plate(green, [[-0.09, 0.08], [-0.09, 0.022], [-0.17, 0.018], [-0.3, 0.0], [-0.33, -0.088], [-0.47, -0.092], [-0.47, 0.07], [-0.2, 0.074]], 0.062, none, none, 0.022, 0.014);
@@ -457,8 +457,8 @@ function sniper(piece: Piece): void {
   lengthwise(c, DARK, 0, 0.17, [
     [0.02, -0.075], [0.036, -0.084, 0.005], [0.043, -0.08, 0.005], [0.043, -0.03, 0.01], [0.027, -0.005, 0.015], [0.027, 0.2, 0.015], [0.05, 0.24, 0.015], [0.05, 0.3, 0.005], [0.043, 0.302, 0.003], [0.041, 0.285], [0, 0.285],
   ]);
-  c.ball(coat(0x6fd3ff, 0.04, 0.3, 0.6), [0, 0.17, 0.283], [0.041, 0.041, 0.011]);
-  c.ball(coat(0x2f6f9a, 0.04, 0.3, 0.3), [0, 0.17, -0.076], [0.033, 0.033, 0.009]);
+  c.ball(of('glass', 0x6fd3ff, 0.04, 0.3, 0.6), [0, 0.17, 0.283], [0.041, 0.041, 0.011]);
+  c.ball(of('glass', 0x2f6f9a, 0.04, 0.3, 0.3), [0, 0.17, -0.076], [0.033, 0.033, 0.009]);
   for (const z of [-0.055, 0.255]) lengthwise(c, SOFT, 0, 0.17, [[z < 0 ? 0.04 : 0.047, z - 0.014], [z < 0 ? 0.0465 : 0.0535, z - 0.012, 0.003], [z < 0 ? 0.0465 : 0.0535, z + 0.012, 0.003], [z < 0 ? 0.04 : 0.047, z + 0.014]]);
   for (const [at, turn] of [[[0, 0.2, 0.09], none], [[0.03, 0.17, 0.09], [0, 0, -Math.PI / 2]]] as const) {
     c.turn(DARK, [[0, -0.004], [0.02, -0.004], [0.02, 0.008, 0.002], [0.016, 0.01], [0.0165, 0.028, 0.003], [0, 0.029]], at as unknown as Vec, turn as unknown as Vec);
@@ -490,13 +490,13 @@ function sniper(piece: Piece): void {
   if (bolt.fine) for (let i = 0; i < 3; i++) bolt.ring(WORN, [0.107, -0.022, -0.014], 0.0188 - i * i * 0.0012, 0.0016, [0, 0, 0.5 + i * 0.35]);
   const bullet = piece('bullet');
   lengthwise(bullet, BRASS, 0, 0, [[0, -0.05], [0.018, -0.05, 0.002], [0.018, -0.045], [0.015, -0.043], [0.018, -0.038], [0.018, 0.026, 0.01], [0.0125, 0.042, 0.006], [0.0125, 0.05], [0, 0.05]]);
-  lengthwise(bullet, coat(0xb8703a, 0.35, 0.5), 0, 0, [[0.012, 0.048], [0.0125, 0.062, 0.012], [0.008, 0.085, 0.014], [0, 0.1]]);
+  lengthwise(bullet, of('metal', 0xb8703a, 0.35, 0.5), 0, 0, [[0.012, 0.048], [0.0125, 0.062, 0.012], [0.008, 0.085, 0.014], [0, 0.1]]);
 }
 
 function rpg(piece: Piece): void {
   const c = piece('still');
-  const tube = coat(0x5d6b3a, 0.6, 0.1);
-  const lightTube = coat(0x74844b, 0.62, 0.1);
+  const tube = of('paint', 0x5d6b3a, 0.6, 0.1);
+  const lightTube = of('paint', 0x74844b, 0.62, 0.1);
   // The tube, open at both ends, with a wide bell at the back for the blast.
   lengthwise(c, tube, 0, 0.12, [[0.056, -0.42], [0.076, -0.42, 0.01], [0.076, 0.615, 0.006], [0.084, 0.62, 0.004], [0.084, 0.645, 0.006], [0.062, 0.646, 0.004], [0.06, 0.5]]);
   lengthwise(c, tube, 0, 0.12, [[0.05, -0.36], [0.062, -0.47], [0.1, -0.556, 0.004], [0.112, -0.56, 0.004], [0.108, -0.54, 0.01], [0.078, -0.46, 0.03], [0.074, -0.4]]);
@@ -522,14 +522,14 @@ function rpg(piece: Piece): void {
   c.box(DARK, [0.094, 0.206, 0.18], [0.044, 0.09, 0.13], none, 0.01);
   c.box(DARK, [0.075, 0.18, 0.18], [0.03, 0.03, 0.05], none, 0.006);
   lengthwise(c, DEEP, 0.094, 0.218, [[0.012, 0.23], [0.021, 0.24, 0.003], [0.021, 0.258, 0.004], [0.015, 0.259], [0.014, 0.25]]);
-  c.ball(coat(0xff4d4d, 0.1, 0, 1), [0.094, 0.218, 0.25], [0.0145, 0.0145, 0.005]);
-  c.ball(coat(0x7de0ff, 0.08, 0.2, 0.3), [0.094, 0.218, 0.115], [0.013, 0.013, 0.004]);
+  c.ball(of('glass', 0xff4d4d, 0.1, 0, 1), [0.094, 0.218, 0.25], [0.0145, 0.0145, 0.005]);
+  c.ball(of('glass', 0x7de0ff, 0.08, 0.2, 0.3), [0.094, 0.218, 0.115], [0.013, 0.013, 0.004]);
   c.rod(ORANGE, [0.094, 0.254, 0.17], 0.009, 0.014);
   if (c.fine) for (let i = 0; i < 4; i++) c.box(DEEP, [0.1165, 0.19 + i * 0.012, 0.17], [0.004, 0.005, 0.07], none, 0.0015);
   c.plate(DARK, [[0.4, 0.19], [0.4, 0.236], [0.41, 0.24], [0.424, 0.236], [0.436, 0.19]], 0.012, none, none, 0.004, 0.003);
   c.ring(STEEL, [0, 0.25, 0.412], 0.014, 0.0032, [Math.PI / 2, 0, 0]);
   // A strap hanging loose underneath.
-  c.sweep(coat(0x3c4327, 0.9), [[-0.05, 0.05, -0.31], [-0.075, -0.05, -0.2], [-0.078, -0.085, -0.03], [-0.07, -0.05, 0.12], [-0.05, 0.045, 0.24]], 0.014, { flat: 0.25, up: [1, 0, 0], steps: 6 });
+  c.sweep(of('webbing', 0x3c4327, 0.9), [[-0.05, 0.05, -0.31], [-0.075, -0.05, -0.2], [-0.078, -0.085, -0.03], [-0.07, -0.05, 0.12], [-0.05, 0.045, 0.24]], 0.014, { flat: 0.25, up: [1, 0, 0], steps: 6 });
   // The rocket's nose sticks out of the front, until it's fired.
   const rocket = piece('rocket');
   rocketBody(rocket, 0.12);
@@ -537,10 +537,10 @@ function rpg(piece: Piece): void {
 
 /** The RPG's rocket, from its tail in the tube to its tip, along z at height `y`. */
 function rocketBody(c: Clay, y: number): void {
-  const red = coat(0xd94a3a, 0.4);
+  const red = of('paint', 0xd94a3a, 0.4);
   lengthwise(c, DARK, 0, y, [[0, 0.44], [0.04, 0.44, 0.006], [0.04, 0.62, 0.004], [0.05, 0.655, 0.01], [0.05, 0.745, 0.01], [0, 0.745]]);
   lengthwise(c, red, 0, y, [[0.045, 0.735], [0.075, 0.745, 0.012], [0.098, 0.785, 0.022], [0.088, 0.84, 0.03], [0.045, 0.915, 0.03], [0.022, 0.94, 0.006], [0, 0.94]]);
-  lengthwise(c, coat(0xffd23f, 0.4), 0, y, [[0.09, 0.772], [0.0975, 0.778, 0.004], [0.1, 0.796, 0.004], [0.092, 0.804]]);
+  lengthwise(c, of('plastic', 0xffd23f, 0.4), 0, y, [[0.09, 0.772], [0.0975, 0.778, 0.004], [0.1, 0.796, 0.004], [0.092, 0.804]]);
   lengthwise(c, STEEL, 0, y, [[0.02, 0.932], [0.024, 0.936, 0.004], [0.02, 0.952, 0.005], [0.012, 0.968, 0.006], [0, 0.97]]);
   if (c.fine) for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
@@ -550,10 +550,10 @@ function rocketBody(c: Clay, y: number): void {
 
 function bubble(piece: Piece): void {
   const c = piece('still');
-  const teal = coat(0x2cc4c9, 0.3);
-  const deepTeal = coat(0x1c9aa2, 0.4);
-  const pink = coat(0xff7ac0, 0.32);
-  const lemon = coat(0xffe14d, 0.36);
+  const teal = of('plastic', 0x2cc4c9, 0.3);
+  const deepTeal = of('plastic', 0x1c9aa2, 0.4);
+  const pink = of('plastic', 0xff7ac0, 0.32);
+  const lemon = of('plastic', 0xffe14d, 0.36);
   // A round, squashy body of two halves, with a seam between them and lemon bands.
   lengthwise(c, teal, 0, 0.03, [[0, -0.115], [0.04, -0.112, 0.03], [0.079, -0.07, 0.05], [0.086, 0.04, 0.06], [0.086, 0.17, 0.06], [0.074, 0.27, 0.05], [0.036, 0.315, 0.03], [0, 0.316]]);
   c.ring(deepTeal, [0, 0.03, 0.1], 0.0855, 0.0035, [0, 0, Math.PI / 2], [1, 1, 1]);
@@ -562,7 +562,7 @@ function bubble(piece: Piece): void {
   for (const side of [-1, 1]) {
     const out = (paint: Coat, profile: readonly Turning[], sides?: number) => c.turn(paint, profile, [side * 0.07, 0.035, 0.1], [0, 0, -side * Math.PI / 2], sides);
     out(pink, [[0.036, 0], [0.046, 0.004, 0.003], [0.046, 0.021, 0.006], [0.036, 0.022, 0.004], [0.034, 0.012]]);
-    out(coat(0x14585e, 0.6), [[0.037, 0.013], [0, 0.013]]);
+    out(of('plastic', 0x14585e, 0.6), [[0.037, 0.013], [0, 0.013]]);
     const blades = c.fine ? 6 : 4;
     for (let i = 0; i < blades; i++) {
       const a = (i / blades) * Math.PI * 2;
@@ -597,32 +597,32 @@ function bubble(piece: Piece): void {
   if (c.fine) for (let i = 0; i < 16; i++) c.box(lemon, [Math.sin(i * 0.3927) * 0.047, 0.116, 0.02 + Math.cos(i * 0.3927) * 0.047], [0.005, 0.02, 0.005], [0, i * 0.3927, 0], 0.0018);
   // The bottle: soap inside, and a pink cap for a base, now it's upside down.
   const bottle = piece('bottle');
-  const soap = coat(0x8fd8ff, 0.1, 0, 0.25);
+  const soap = of('glass', 0x8fd8ff, 0.1, 0, 0.25);
   bottle.turn(lemon, [[0, -0.027], [0.024, -0.027, 0.004], [0.026, 0.018, 0.004], [0.036, 0.024, 0.004], [0.036, 0.036, 0.004], [0, 0.036]]);
   if (bottle.fine) for (const y of [-0.014, -0.004, 0.006]) bottle.ring(lemon, [0, y, 0], 0.026, 0.0028, [0.08, 0, 0]);
   bottle.turn(soap, [[0.02, 0.028], [0.034, 0.034, 0.012], [0.055, 0.066, 0.025], [0.055, 0.17, 0.018], [0.046, 0.188, 0.006], [0, 0.188]]);
-  bottle.turn(coat(0xffffff, 0.45), [[0.054, 0.08], [0.0565, 0.081, 0.001], [0.0565, 0.142, 0.001], [0.054, 0.143]]);
+  bottle.turn(of('plastic', 0xffffff, 0.45), [[0.054, 0.08], [0.0565, 0.081, 0.001], [0.0565, 0.142, 0.001], [0.054, 0.143]]);
   bottle.turn(pink, [[0, 0.178], [0.05, 0.178, 0.004], [0.052, 0.21, 0.008], [0.03, 0.216, 0.004], [0, 0.212]]);
   // Bubbles printed on its label, and a few rising in the soap.
   for (const [a, y, r] of [[0.2, 0.11, 0.013], [-0.4, 0.122, 0.008], [0.75, 0.098, 0.009], [3.3, 0.11, 0.013], [2.8, 0.122, 0.008], [3.9, 0.098, 0.009]] as const) {
     bottle.ball(teal, [Math.sin(a) * 0.0565, y, Math.cos(a) * 0.0565], [r, r, 0.002], [0, a, 0]);
   }
-  if (bottle.fine) for (const [a, y, r] of [[1.5, 0.155, 0.007], [2.2, 0.16, 0.005], [4.6, 0.153, 0.006], [5.4, 0.16, 0.008], [0.6, 0.158, 0.005]] as const) bottle.ball(coat(0xe6f8ff, 0.1, 0, 0.3), [Math.sin(a) * 0.054, y, Math.cos(a) * 0.054], [r, r, r]);
+  if (bottle.fine) for (const [a, y, r] of [[1.5, 0.155, 0.007], [2.2, 0.16, 0.005], [4.6, 0.153, 0.006], [5.4, 0.16, 0.008], [0.6, 0.158, 0.005]] as const) bottle.ball(of('glass', 0xe6f8ff, 0.1, 0, 0.3), [Math.sin(a) * 0.054, y, Math.cos(a) * 0.054], [r, r, r]);
 }
 
 function flame(piece: Piece): void {
   const c = piece('still');
-  const tank = coat(0xff7a1a, 0.35, 0.3);
+  const tank = of('paint', 0xff7a1a, 0.35, 0.3);
   // The tank: domed ends, warning stripes, and seams where it's welded.
   lengthwise(c, tank, 0, 0, [[0, -0.31], [0.05, -0.3, 0.04], [0.09, -0.24, 0.05], [0.09, 0.09, 0.03], [0.06, 0.125, 0.03], [0, 0.13]]);
-  for (let i = 0; i < 4; i++) lengthwise(c, i % 2 ? coat(0x111111, 0.6) : coat(0xffd23f, 0.5), 0, 0, [[0.088, -0.197 + i * 0.07], [0.0935, -0.196 + i * 0.07, 0.002], [0.0935, -0.163 + i * 0.07, 0.002], [0.088, -0.162 + i * 0.07]]);
+  for (let i = 0; i < 4; i++) lengthwise(c, i % 2 ? of('paint', 0x111111, 0.6) : of('paint', 0xffd23f, 0.5), 0, 0, [[0.088, -0.197 + i * 0.07], [0.0935, -0.196 + i * 0.07, 0.002], [0.0935, -0.163 + i * 0.07, 0.002], [0.088, -0.162 + i * 0.07]]);
   for (const z of [-0.235, 0.085]) c.ring(WORN, [0, 0, z], 0.0895, 0.004, along);
   // A valve wheel and a dial at the back and on top.
   c.rod(BRASS, [0, 0, -0.325], 0.014, 0.05, along);
-  c.ring(coat(0xd8322e, 0.4), [0, 0, -0.345], 0.036, 0.007, along);
-  for (let i = 0; i < 4; i++) c.box(coat(0xd8322e, 0.4), [Math.sin(i * 1.5708) * 0.018, Math.cos(i * 1.5708) * 0.018, -0.345], [0.008, 0.034, 0.007], [0, 0, -i * 1.5708], 0.002);
+  c.ring(of('paint', 0xd8322e, 0.4), [0, 0, -0.345], 0.036, 0.007, along);
+  for (let i = 0; i < 4; i++) c.box(of('paint', 0xd8322e, 0.4), [Math.sin(i * 1.5708) * 0.018, Math.cos(i * 1.5708) * 0.018, -0.345], [0.008, 0.034, 0.007], [0, 0, -i * 1.5708], 0.002);
   c.turn(WORN, [[0, 0.08], [0.01, 0.08], [0.01, 0.1, 0.002], [0.026, 0.104, 0.004], [0.026, 0.122, 0.004], [0.022, 0.123], [0.021, 0.119], [0, 0.119]], [0, 0, -0.03], [-0.25, 0, 0]);
-  c.box(coat(0xd8322e, 0.4), [0.004, 0.119, -0.058], [0.003, 0.002, 0.018], [-0.25, 0.5, 0], 0.0008);
+  c.box(of('paint', 0xd8322e, 0.4), [0.004, 0.119, -0.058], [0.003, 0.002, 0.018], [-0.25, 0.5, 0], 0.0008);
   // The barrel, wrapped in rings that cool it, with a nozzle full of slots and a blue pilot light.
   lengthwise(c, STEEL, 0, 0.1, [[0, 0.07], [0.03, 0.07, 0.008], [0.03, 0.55], [0, 0.55]]);
   for (let i = 0; i < (c.fine ? 8 : 4); i++) lengthwise(c, DARK, 0, 0.1, [[0.028, 0.15 + i * (c.fine ? 0.028 : 0.056)], [0.042, 0.153 + i * (c.fine ? 0.028 : 0.056), 0.003], [0.042, 0.163 + i * (c.fine ? 0.028 : 0.056), 0.003], [0.028, 0.166 + i * (c.fine ? 0.028 : 0.056)]]);
@@ -632,7 +632,7 @@ function flame(piece: Piece): void {
     const a = (i / slots) * Math.PI * 2;
     c.box(HOLE, [Math.sin(a) * 0.052, 0.1 + Math.cos(a) * 0.052, 0.585], [0.011, 0.006, 0.045], [0, 0, -a], 0.0025);
   }
-  c.ball(coat(0x4fd3ff, 0.2, 0, 1.4), [0, 0.1, 0.618], [0.02, 0.02, 0.026]);
+  c.ball(of('glass', 0x4fd3ff, 0.2, 0, 1.4), [0, 0.1, 0.618], [0.02, 0.02, 0.026]);
   // The hose from the tank to the barrel.
   c.sweep(RUBBER, [[0, 0.06, 0.1], [0.045, 0.07, 0.14], [0.055, 0.1, 0.2], [0.02, 0.1, 0.25]], 0.014, { steps: 6 });
   if (c.fine) for (const [x, y, z] of [[0.03, 0.066, 0.12], [0.053, 0.086, 0.17], [0.045, 0.101, 0.225]] as const) c.ring(WORN, [x, y, z], 0.0145, 0.0035, [1.2, 0, 0.4]);
@@ -765,16 +765,16 @@ export function createRocket(version: Detail = 'full'): THREE.Group {
   if (!shape) {
     const c = new Clay(version);
     if (version === 'simple') {
-      c.add(new THREE.CylinderGeometry(0.08, 0.08, 0.7, 10).rotateX(Math.PI / 2), coat(0x5d6b3a, 0.6));
-      c.add(new THREE.ConeGeometry(0.09, 0.25, 10).rotateX(Math.PI / 2), coat(0xd94a3a, 0.5), [0, 0, 0.47]);
+      c.add(new THREE.CylinderGeometry(0.08, 0.08, 0.7, 10).rotateX(Math.PI / 2), of('paint', 0x5d6b3a, 0.6));
+      c.add(new THREE.ConeGeometry(0.09, 0.25, 10).rotateX(Math.PI / 2), of('paint', 0xd94a3a, 0.5), [0, 0, 0.47]);
     } else {
-      const olive = coat(0x5d6b3a, 0.55, 0.1);
-      const red = coat(0xd94a3a, 0.4);
+      const olive = of('paint', 0x5d6b3a, 0.55, 0.1);
+      const red = of('paint', 0xd94a3a, 0.4);
       lengthwise(c, olive, 0, 0, [[0, -0.35], [0.055, -0.35, 0.008], [0.062, -0.3, 0.01], [0.08, -0.22, 0.03], [0.08, 0.34, 0.01], [0, 0.34]]);
       lengthwise(c, HOLE, 0, 0, [[0, -0.3515], [0.044, -0.3515]]);
       lengthwise(c, red, 0, 0, [[0.07, 0.335], [0.09, 0.345, 0.012], [0.092, 0.4, 0.03], [0.05, 0.53, 0.04], [0.02, 0.57, 0.006], [0, 0.57]]);
       lengthwise(c, STEEL, 0, 0, [[0.018, 0.565], [0.02, 0.57, 0.003], [0.012, 0.595, 0.006], [0, 0.6]]);
-      for (const z of [-0.12, 0.3]) lengthwise(c, coat(0xffd23f, 0.4), 0, 0, [[0.078, z - 0.018], [0.0835, z - 0.016, 0.003], [0.0835, z + 0.016, 0.003], [0.078, z + 0.018]]);
+      for (const z of [-0.12, 0.3]) lengthwise(c, of('plastic', 0xffd23f, 0.4), 0, 0, [[0.078, z - 0.018], [0.0835, z - 0.016, 0.003], [0.0835, z + 0.016, 0.003], [0.078, z + 0.018]]);
       for (let i = 0; i < 4; i++) c.plate(red, [[-0.37, 0.05], [-0.4, 0.15], [-0.34, 0.155], [-0.2, 0.07], [-0.2, 0.05]], 0.012, none, [0, 0, (i + 0.5) * Math.PI / 2], 0.008, 0.004);
       if (c.fine) for (let i = 0; i < 8; i++) c.ball(WORN, [Math.sin(i * 0.785) * 0.08, Math.cos(i * 0.785) * 0.08, 0.24], [0.006, 0.006, 0.006]);
     }

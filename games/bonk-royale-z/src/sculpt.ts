@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cladMaterial, stuffCode } from './cladding.ts';
+import type { Grain } from './cladding.ts';
 import type { Detail } from './detail.ts';
+import { recipeOf } from './materials.ts';
+import type { Material } from './materials.ts';
 import type { Vec } from './shapes.ts';
 
 /**
@@ -16,31 +20,22 @@ import type { Vec } from './shapes.ts';
 
 // --- Coats: what a bit is painted with ---
 
-/** A color, or the name of one to be filled in later from a palette (`tinted`), with how it shines. */
-export interface Coat { color: number | string; rough: number; metal: number; glow: number }
+/** A color, or the name of one to be filled in later from a palette (`tinted`), with how it shines and what it's made of. Without that it's `plain`. */
+export interface Coat { color: number | string; rough: number; metal: number; glow: number; stuff?: Material }
 
 export const coat = (color: number | string, rough = 0.7, metal = 0, glow = 0): Coat => ({ color, rough, metal, glow });
 
+/** A coat that says what it's made of too (see materials.ts), such as `of('leather', 0x2f2822, 0.62)`. At Low only the coat shows. */
+export const of = (stuff: Material, color: number | string, rough = 0.7, metal = 0, glow = 0): Coat => ({ color, rough, metal, glow, stuff });
+
 let claySurface: THREE.MeshStandardMaterial | null = null;
 /**
- * The one material every joined model shares. Its color, roughness, metal and glow come from the
- * shape's own corners (the `color` and `finish` attributes), so skin, cloth and steel are one draw.
+ * The one material every joined model shares. Its color, roughness, metal and glow, and what it's
+ * made of, come from the shape's own corners (the `color` and `finish` attributes), so skin, cloth
+ * and steel are one draw. The pictures of each are laid on by cladding.ts.
  */
 export function clayMaterial(): THREE.MeshStandardMaterial {
-  if (claySurface) return claySurface;
-  claySurface = new THREE.MeshStandardMaterial({ vertexColors: true });
-  claySurface.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 finish;\nvarying vec3 vFinish;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFinish = finish;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFinish;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vFinish.z;');
-  };
-  claySurface.customProgramCacheKey = () => 'clay';
-  return claySurface;
+  return claySurface ??= cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }));
 }
 
 // --- Shapes ---
@@ -311,6 +306,14 @@ function grainOf(shape: THREE.BufferGeometry, size: Vec, amount: number, bit: nu
   return new THREE.BufferAttribute(out, 4);
 }
 
+/** Which way a shape is longest: along x, y or z. */
+function longestWay(shape: THREE.BufferGeometry): Grain {
+  shape.computeBoundingBox();
+  const { x, y, z } = shape.boundingBox!.getSize(new THREE.Vector3());
+  shape.boundingBox = null;
+  return z >= x && z >= y ? 2 : y >= x ? 1 : 0;
+}
+
 /** Which bones a spot on the body moves with, and how much of each. */
 export type Bind = (x: number, y: number, z: number) => readonly (readonly [bone: number, share: number])[];
 
@@ -370,16 +373,16 @@ export class Clay {
     const colors = new Float32Array(count * 3);
     /** A shape with colors of its own, such as leaves, keeps them, under the coat's. */
     const own = shape.getAttribute('color');
-    const finish = new Float32Array(count * 3);
+    const finish = new Float32Array(count * 4);
+    const stuff = paint.stuff ?? 'plain';
+    const code = stuffCode(stuff, recipeOf(stuff)?.grain ? longestWay(g) : 2);
     for (let i = 0; i < count; i++) {
       color.toArray(colors, i * 3);
       if (own) for (let k = 0; k < 3; k++) colors[i * 3 + k]! *= own.getComponent(i, k);
-      finish[i * 3] = paint.rough;
-      finish[i * 3 + 1] = paint.metal;
-      finish[i * 3 + 2] = paint.glow;
+      finish.set([paint.rough, paint.metal, paint.glow, code], i * 4);
     }
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    g.setAttribute('finish', new THREE.BufferAttribute(finish, 3));
+    g.setAttribute('finish', new THREE.BufferAttribute(finish, 4));
     if (this.bind) {
       const spots = g.getAttribute('position');
       const bones = new Uint16Array(count * 4);
