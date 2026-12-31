@@ -281,7 +281,7 @@ const FRAGMENT_LIGHT = /* glsl */ `
       float clearCoat = stuffShine[ stuff ].x;
       if ( clearCoat > 0.0 ) {
         // A smooth, clear coat over the paint has a reflection of its own.
-        float share = clearCoat * ( 0.05 + 0.95 * pow( 1.0 - saturate( dot( smoothNormal, geometryViewDir ) ), 5.0 ) );
+        float share = clearCoat * ( 0.1 + 0.9 * pow( 1.0 - saturate( dot( smoothNormal, geometryViewDir ) ), 4.0 ) );
         vec3 coatSky = underSkyline( getIBLRadiance( geometryViewDir, smoothNormal, 0.06 ), irradiance * 0.5, geometryPosition, geometryViewDir, smoothNormal, 0.06 );
         reflectedLight.directDiffuse *= 1.0 - share;
         reflectedLight.indirectDiffuse *= 1.0 - share;

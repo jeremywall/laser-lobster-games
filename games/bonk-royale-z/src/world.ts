@@ -42,7 +42,7 @@ export const GRASS_SWAY = 0.08;
 const FOAM_WASH = 0.12;
 
 /** The sand is damp from this far out from the middle of the Island, and soaked from that far, where the waves reach. */
-export const WET_SAND = [SHORE + 1, SHORE + 7] as const;
+export const WET_SAND = [SHORE, SHORE + 6] as const;
 
 /** The sun's shadows: the map's size in pixels, and how far they reach each way from you. */
 export const SHADOWS = { size: 2048, reach: 55 };

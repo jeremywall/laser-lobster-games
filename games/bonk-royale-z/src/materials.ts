@@ -273,7 +273,7 @@ const RECIPES = {
   },
   /** Clear and very shiny, with a few faint smears: lenses, goggles and bottles. */
   glass: {
-    wide: 0.16, deep: 0.001, mirror: 0.1,
+    wide: 0.16, deep: 0.001, mirror: 0.2,
     draw(s, _u, _v, n) {
       const smear = step(0.6, 0.85, n.soft(5, 12));
       s.high = 0.5 + 0.2 * (n.soft(6) - 0.5);

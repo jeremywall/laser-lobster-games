@@ -250,13 +250,14 @@ float faceRough = roughness;
   diffuseColor.rgb *= tint.rgb * mix( facePaint * faceTone, vec3( 1.0 ), 0.85 * faceGlass );
   faceRough = clamp( faceRough + 0.14 * ( faceDrifts.b - 0.5 ) * ( 1.0 - faceGlass ), 0.04, 1.0 );
 
+  float faceSoaked = 0.0;
   if ( faceWet.y > 0.0 ) {
     // Wet sand along the shore: darker, smoother and shinier, up to a wavy line.
-    float soaked = smoothstep( faceWet.x, faceWet.y, length( vFaceAt.xz ) + 5.0 * ( faceDrifts.b - 0.5 ) );
-    diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.6, 0.57, 0.53 ), soaked );
-    faceRough = mix( faceRough, 0.2, soaked * soaked );
-    lean *= 1.0 - 0.8 * soaked;
-    faceCrease = mix( faceCrease, 1.0, soaked );
+    faceSoaked = smoothstep( faceWet.x, faceWet.y, length( vFaceAt.xz ) + 5.0 * ( faceDrifts.b - 0.5 ) );
+    diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.6, 0.57, 0.53 ), faceSoaked );
+    faceRough = mix( faceRough, 0.13, faceSoaked );
+    lean *= 1.0 - 0.9 * faceSoaked;
+    faceCrease = mix( faceCrease, 1.0, faceSoaked );
   }
 #else
   #include <color_fragment>
@@ -276,7 +277,7 @@ const FRAGMENT_NORMAL = /* glsl */ `
 /** Window glass reflects more than most things do, so you see the sky in it as well as the room behind. */
 const FRAGMENT_GLASS = /* glsl */ `#include <lights_physical_fragment>
 #ifdef FACING
-  material.specularColor = material.specularColorBlended = mix( material.specularColorBlended, vec3( 0.13 ), faceGlass );
+  material.specularColor = material.specularColorBlended = mix( material.specularColorBlended, vec3( 0.4 ), max( faceGlass, 0.2 * faceSoaked ) );
 #endif`;
 
 const FRAGMENT_LIGHT = /* glsl */ `

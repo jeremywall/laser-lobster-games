@@ -168,7 +168,7 @@ function steps(c: Clay, wall: Wall, x: number, z: number, w: number, paint: Coat
 /** Office windows are painted 2 by 2 on a tile 7 units square (see `officeWall`). This is one, seen from outside, its middle at 0. */
 const officeWindow = (c: Clay): void => {
   const wall = onWall(c, 0, 0, 0);
-  const frame = of('paint', 0x3f4043, 0.5, 0.3);
+  const frame = of('plastic', 0x3f4043, 0.5, 0.3);
   const stone = of('stone', 'dye', 0.85);
   sash(c, wall, 0, 0, 1.91, 2.3, frame, stone, 0.085);
   wall.block(stone, [0, 1.36, 0.06], [2.36, 0.2, 0.16]);
@@ -178,7 +178,7 @@ const officeWindow = (c: Clay): void => {
 /** A shop's front, one tile of it: 7 across and 3.5 high (see `shopFront`), its foot at y = 0. */
 const shopTile = (c: Clay): void => {
   const wall = onWall(c, 0, 0, 0);
-  const trim = of('paint', 0x3a3b3e, 0.5, 0.3);
+  const trim = of('plastic', 0x3a3b3e, 0.5, 0.3);
   const stone = of('stone', 'dye', 0.85);
   const px = 7 / 512;
   const y = (n: number) => 3.5 * (1 - n / 512);

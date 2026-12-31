@@ -81,7 +81,7 @@ class Sheet {
     return hash(this.seed++, 7, 99);
   }
 
-  private at(i: number, u: number, v: number, draw: (spot: Spot, u: number, v: number) => void): void {
+  private at(i: number, u: number, v: number, draw: (spot: Spot, u: number, v: number, noise: Noise) => void): void {
     const { spot, color } = this;
     spot.high = this.high[i]!;
     spot.red = color[i * 3]!;
@@ -89,7 +89,7 @@ class Sheet {
     spot.blue = color[i * 3 + 2]!;
     spot.rough = this.rough[i]!;
     spot.glass = this.glass[i]!;
-    draw(spot, u, v);
+    draw(spot, u, v, this.noise);
     this.high[i] = spot.high;
     color[i * 3] = spot.red;
     color[i * 3 + 1] = spot.green;
@@ -103,7 +103,7 @@ class Sheet {
     const { size, noise } = this;
     for (let i = 0; i < size * size; i++) {
       noise.next(i);
-      this.at(i, ((i % size) + 0.5) / size, (Math.floor(i / size) + 0.5) / size, (spot, u, v) => draw(spot, u, v, noise));
+      this.at(i, ((i % size) + 0.5) / size, (Math.floor(i / size) + 0.5) / size, draw);
     }
   }
 
@@ -198,7 +198,9 @@ function pane(sheet: Sheet, u0: number, v0: number, u1: number, v1: number, room
         const [high, wide] = [0.3 + 0.45 * hash(k, n, seed), 0.3 + 0.14 * hash(k, n, seed + 1)];
         if (Math.abs((col % 1) - 0.5) < wide && inRow < high) {
           paint(s, TOYS[Math.floor(hash(k, n, seed + 2) * TOYS.length)]!);
-          shade(s, 0.62 + 0.25 * (inRow / high));
+          // Dim, so nothing in a window looks like somebody's vest.
+          paint(s, [0.35, 0.36, 0.4], 0.35);
+          shade(s, 0.5 + 0.2 * (inRow / high));
         }
       }
     }
@@ -221,12 +223,13 @@ const RECIPES = {
     pixels: 512, times: 2, deep: 0.0055, mean: 0.611, loose: true, drift: [0.17, 0.16, 0.14], grit: 0.6,
     paint(sheet) {
       sheet.fill((s, _u, _v, n) => {
-        const stone = 1 - n.cells(88) ** 2;
-        const which = n.soft(88, 88, 3);
-        s.high = 0.15 + 0.42 * stone * (0.6 + 0.6 * which) + 0.4 * n.soft(6);
-        gray(s, 0.62 + 0.13 * stone + 0.32 * (which - 0.5) + 0.17 * (n.soft(5, 5, 4) - 0.5));
+        // Two sizes of stone, so they don't line up.
+        const [big, small] = [1 - n.cells(61) ** 2, 1 - n.cells(103, 1) ** 2];
+        const stone = Math.max(big * n.soft(29, 29, 3) * 1.5, small * 0.8);
+        s.high = 0.15 + 0.4 * stone + 0.4 * n.soft(6);
+        gray(s, 0.7 + 0.13 * stone + 0.1 * (n.soft(200, 200, 2) - 0.5) + 0.13 * (n.soft(5, 5, 4) - 0.5));
         s.red *= 1 + 0.03 * (n.soft(70, 70, 5) - 0.5);
-        s.rough = 0.95 - 0.2 * stone * step(0.45, 0.8, n.soft(4, 4, 6)) + 0.04 * (which - 0.5);
+        s.rough = 0.95 - 0.2 * stone * step(0.45, 0.8, n.soft(4, 4, 6));
       });
       let [u, v] = [0.2, 0.3];
       for (let k = 0; k < 60; k++) {
@@ -588,22 +591,26 @@ export function surfacePictures(name: SurfaceName, size = SURFACES[name].pixels)
   const count = size * size;
   const [tint, relief] = [new Uint8Array(count * 4), new Uint8Array(count * 4)];
   let share = 1;
+  const round = blurred(high, size, Math.max(1, Math.round(size / 64)));
+  const strength = Math.min(1.6, 110 * recipe.deep);
+  const creaseAt = (i: number) => 1 - Math.min(0.7, strength * Math.max(0, round[i]! - high[i]!));
   if (recipe.mean !== undefined) {
     let sum = 0;
     for (let i = 0; i < count * 3; i += 5) sum += toLinear(Math.min(1, Math.max(0, color[i]!)));
-    share = recipe.mean / (sum / Math.ceil((count * 3) / 5));
+    // The creases take some of its light, so its color makes up for that.
+    let light = 0;
+    for (let i = 0; i < count; i += 5) light += 0.5 + 0.5 * creaseAt(i);
+    share = recipe.mean / (sum / Math.ceil((count * 3) / 5)) / (light / Math.ceil(count / 5));
   }
   // Brightening it is the same sum for every shade, so it's looked up.
   const shades = Uint8Array.from({ length: 1025 }, (_, i) => byte(255 * toScreen(Math.min(1, toLinear(i / 1024) * share))));
-  const round = blurred(high, size, Math.max(1, Math.round(size / 64)));
-  const strength = Math.min(1.6, 110 * recipe.deep);
   const slope = 0.5 * size * recipe.deep;
   for (let y = 0; y < size; y++) {
     const [row, below, above] = [y * size, ((y + size - 1) % size) * size, ((y + 1) % size) * size];
     for (let x = 0; x < size; x++) {
       const i = row + x;
       for (let k = 0; k < 3; k++) tint[i * 4 + k] = shades[Math.max(0, Math.min(1024, Math.round(color[i * 3 + k]! * 1024)))]!;
-      tint[i * 4 + 3] = byte(255 * (1 - Math.min(0.7, strength * Math.max(0, round[i]! - high[i]!))));
+      tint[i * 4 + 3] = byte(255 * creaseAt(i));
       const across = (high[row + (x === 0 ? size - 1 : x - 1)]! - high[row + (x === size - 1 ? 0 : x + 1)]!) * slope;
       const up = (high[below + x]! - high[above + x]!) * slope;
       const long = Math.sqrt(across * across + up * up + 1);
