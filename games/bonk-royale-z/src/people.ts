@@ -1,16 +1,18 @@
 import * as THREE from 'three';
-import { airPose, extraOf, lyingPose } from './acting.ts';
+import { airPose, extraOf, lyingPose, swinging } from './acting.ts';
 import type { Acting } from './acting.ts';
+import { GROOVE_BEATS } from './dances.ts';
 import type { Moves } from './dances.ts';
 import type { Detail } from './detail.ts';
 import { DISCO_BPM } from './disco.ts';
-import { bodyPose, stepping } from './gait.ts';
+import { LOOPS } from './clips.ts';
+import { bodyPose, habitsOf, stepping } from './gait.ts';
 import type { Gait } from './gait.ts';
 import { hand, nailOf, PALM, skinOf } from './hands.ts';
 import { createHat } from './hats.ts';
 import type { HatModel } from './hats.ts';
 import { malletTilt } from './mallet.ts';
-import { lowestOf, NO_EXTRA, recordedPose } from './recorded.ts';
+import { bent, loopPose, lowestOf, mixPoses, NO_EXTRA, recordedPose } from './recorded.ts';
 import type { RecordedPose } from './recorded.ts';
 import { reloadPose } from './reload.ts';
 import { Clay, clayMaterial, lightShadow, of, onBody, sculptureWithShadow, surface, tinted } from './sculpt.ts';
@@ -20,6 +22,7 @@ import type { Vec } from './shapes.ts';
 import type { WeaponId } from './shared.ts';
 import { AT, boneIndex, createSkeleton } from './skeleton.ts';
 import type { BoneName } from './skeleton.ts';
+import { aboutY, fromLine, scaled, times, toLine } from './turns.ts';
 import { createGun, HOLDS } from './weapons.ts';
 import type { GunModel } from './weapons.ts';
 
@@ -520,13 +523,13 @@ export interface PersonModel {
    * `airborne` is hanging in the air: under a parachute or in a bubble. Jumping, landing, being hit, falling over and getting
    * up are in `acting` (see acting.ts), which needs none of these.
    * `slope` is how far the ground under them rises for each unit to their left, and ahead, for their feet to stand on.
-   * `swing` is how far into its strike their mallet is (see swingAt in mallet.ts). `reload` is how
+   * `swing` is how far into its strike their mallet is (see swingAt in mallet.ts), and `swung` how long ago they began to swing it, in seconds, for the body to go with it. `reload` is how
    * far they are into reloading their gun, 0 to 1, or null when they aren't, and `loaded` is whether
    * there's anything in it. `wheel` is how far they're turning a vehicle's steering wheel, -1 to 1, or null when they aren't driving.
    */
   pose(p: {
     gait: Gait; pitch: number; weapon: WeaponId; airborne: boolean; hurt: number; dance?: number; emote?: Moves | null;
-    sprint?: number; slide?: number; swing?: number; sit?: boolean; slope?: readonly [number, number]; reload?: number | null; loaded?: boolean; wheel?: number | null; acting?: Acting;
+    sprint?: number; slide?: number; swing?: number; swung?: number; sit?: boolean; slope?: readonly [number, number]; reload?: number | null; loaded?: boolean; wheel?: number | null; acting?: Acting;
   }): void;
   /** Where the weapon's barrel ends, in the world. */
   muzzle(target: THREE.Vector3): THREE.Vector3;
@@ -576,6 +579,11 @@ const AWAY = 0.3;
 const ELBOW_SWING = 0.4;
 /** How much further out the elbows are held meanwhile, clear of a chest that leans and turns. */
 const ELBOW_OUT = 1.3;
+/** How much of the disco groove's bending and turning the chest does. */
+const GROOVE_CHEST = 0.7;
+/** Every recorded dance is a sort of move of its own, from this one on, so they all blend into each other. */
+const LOOP_SORTS = 10;
+const LOOP_NAMES = Object.keys(LOOPS);
 /** How long a blink lasts, and the least and most time between two, in seconds. */
 const BLINK = 0.14;
 const BLINK_EVERY: [number, number] = [1.8, 5.5];
@@ -695,10 +703,15 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
   /** How the arms were as they last let go of a weapon, or took hold of one, to blend from. */
   const armBones = [...shoulder, ...elbow, ...wrist];
   const armsBefore = armBones.map(() => new THREE.Quaternion());
-  let wasAway = false;
+  /** What the arms were doing: holding a weapon (-1), or which sort of move without one. */
+  let armsAt = -1;
   let armBlend = 0;
   /** Nobody stands still in time with their neighbor. */
-  const ownTime = look * 2.3;
+  const own = habitsOf(look);
+  /** How the head was turned from the chest, to blend a dance's into looking where they look. */
+  const headNow = new THREE.Quaternion();
+  const headBefore = new THREE.Quaternion();
+  let headBlend = 0;
 
   /**
    * Puts a recording (`played`) on the bones, `share` of the way, and blends every sort of move into the next (`next` is which
@@ -785,7 +798,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
   return {
     group,
     detail,
-    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, sit = false, slope, reload = null, loaded = true, wheel = null, acting }) {
+    pose({ gait, pitch, weapon, airborne, hurt, dance = 0, emote = null, sprint = 0, slide = 0, swing = 0, swung = Infinity, sit = false, slope, reload = null, loaded = true, wheel = null, acting }) {
       const clock = performance.now();
       const dt = Math.min(0.05, (clock - last) / 1000);
       const fresh = sort < 0 || clock - last > AWAY * 1000;
@@ -801,7 +814,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       const body = bodyPose(gait);
       // Standing still, a slow breath in and out.
       const breathe = Math.sin((clock / 1000) * 2.2) * (1 - walking) * ground;
-      // Dancing: a bounce on every beat, hips swaying and a knee bend, the gun waved side to side.
+      // Dancing in a disco storm: the gun's waved side to side on every beat, and the body's from a recording (below).
       const beat = (clock / 1000) * (DISCO_BPM / 60) * Math.PI;
       const groove = airborne || flying || lying ? 0 : dance;
       const dip = groove * Math.abs(Math.sin(beat));
@@ -814,10 +827,9 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
           ankle[side]!.rotation.x = 0.3;
           return;
         }
-        // Standing, with the knees giving on every beat of a dance. Walking about is all recordings.
-        leg.rotation.set(-dip * 0.25, 0, 0);
-        knee[side]!.rotation.x = dip * 0.5;
-        ankle[side]!.rotation.x = -dip * 0.25;
+        // Standing straight, for a slide to go down from. Standing and walking about are all recordings.
+        leg.rotation.set(0, 0, 0);
+        knee[side]!.rotation.x = 0;
       });
       group.position.y = body.bob * ground + breathe * 0.004 - groove * 0.08 * Math.abs(Math.sin(beat));
       group.rotation.y = groove * 0.3 * Math.sin(beat / 2);
@@ -888,26 +900,48 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       spine.rotation.set(0, upper * 0.4, away ? 0 : aim.rotation.z * 0.3);
       chest.rotation.set(away ? 0 : Math.max(-0.2, Math.min(0.2, aim.rotation.x * CHEST_NOD)), upper * 0.6, away ? 0 : aim.rotation.z * 0.3);
       // Standing, running every way, jumping, falling over and getting up are recordings of real people. The rest is posed by now, and blends in and out of them.
-      const aside = !!emote || wheel !== null || airborne || sit;
-      const share = aside ? 0 : lying || flying ? 1 : (1 - slide) * (1 - groove * (1 - walking));
+      const clip = emote?.clip ?? null;
+      const aside = (!!emote && !clip) || wheel !== null || airborne || sit;
+      const share = aside ? 0 : clip || lying || flying ? 1 : 1 - slide;
       const turnedBy = group.rotation.y + upper;
       let played: RecordedPose | null = null;
       if (share > 0) {
-        if (lying) played = lyingPose(acting, slope ?? [0, 0], clock / 1000);
-        else if (flying) played = airPose(acting, gait.turn, turnedBy);
+        if (clip) played = loopPose(...clip);
+        else if (lying) played = lyingPose(acting, slope ?? [0, 0], clock / 1000);
+        else if (flying) {
+          played = airPose(acting, gait.turn, turnedBy);
+          if (strike) played = bent(played, swinging(NO_EXTRA, swung).chest);
+        }
         else {
-          const extra = acting ? extraOf(acting, walking) : { ...NO_EXTRA };
+          const extra = swinging(acting ? extraOf(acting, walking) : NO_EXTRA, weapon === 'mallet' ? swung : Infinity);
           // Dancing on the run: a bounce on every beat.
-          played = recordedPose({ gait, time: clock / 1000 + ownTime, upper: turnedBy, extra: { ...extra, sink: extra.sink + dip * walking * 0.08 }, ...(slope && { slope }) });
+          played = recordedPose({ gait, time: clock / 1000 + own.time, own, upper: turnedBy, extra: { ...extra, sink: extra.sink + dip * walking * 0.08 }, ...(slope && { slope }) });
+          const grooving = groove * (1 - walking);
+          if (grooving > 0.001) {
+            // Everyone's on the beat, but not all on the same step.
+            const step = loopPose('groove', ((clock / 1000) * (DISCO_BPM / 60) + own.stand) / GROOVE_BEATS);
+            // The shoulders go with it only so far, as the weapon in their hands stays on the aim.
+            const chest = fromLine(...scaled(toLine(step.chest), GROOVE_CHEST));
+            played = mixPoses(played, { ...step, chest: times(chest, aboutY(turnedBy)) }, grooving);
+          }
         }
       }
-      play(played, share, emote ? 3 : airborne ? 1 : aside ? 2 : lying ? 4 : flying ? 5 : 0, dt, fresh, lying ? 0 : chest.rotation.x, lying ? 0 : aim.rotation.z * 0.6, slide > 0.001 && !aside ? slope ?? [0, 0] : null);
+      const next = clip ? LOOP_SORTS + LOOP_NAMES.indexOf(clip[0]) : emote ? 3 : airborne ? 1 : aside ? 2 : lying ? 4 : flying ? 5 : 0;
+      // In or out of a dance the head has to come round too.
+      if (next !== sort && !fresh && (next >= LOOP_SORTS || sort >= LOOP_SORTS)) {
+        headBefore.copy(headNow);
+        headBlend = 1;
+      } else headBlend = fresh ? 0 : Math.max(0, headBlend - dt / BLEND);
+      play(played, share, next, dt, fresh, lying || clip ? 0 : chest.rotation.x, lying || clip ? 0 : aim.rotation.z * 0.6, slide > 0.001 && !aside ? slope ?? [0, 0] : null);
       aim.position.set(...AIM_FROM).add(stanceNow.carry);
       // Whatever the back does, the head looks where they look: half of it from the neck. Down on their back, it goes with the chest.
       facing.copy(pelvis.quaternion).multiply(spine.quaternion).multiply(chest.quaternion).invert();
       turned.setFromEuler(tilt.set(...look));
       facing.multiply(turned);
       if (down) facing.slerp(turned.identity(), 0.85);
+      if (played?.head && clip) facing.set(...played.head);
+      if (headBlend > 0) facing.slerp(headBefore, headBlend * headBlend * (3 - 2 * headBlend));
+      headNow.copy(facing);
       neck.quaternion.identity().slerp(facing, 0.5);
       head.quaternion.copy(neck.quaternion).invert().multiply(facing);
 
@@ -934,9 +968,10 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
       gun.group.rotation.set(-(act?.tip ?? 0), act?.turn ?? 0, act?.roll ?? 0);
       gun.group.visible = !away;
 
-      if (away !== wasAway || fresh) {
+      const arms = away ? next : -1;
+      if (arms !== armsAt || fresh) {
         armBlend = fresh ? 0 : 1;
-        wasAway = away;
+        armsAt = arms;
         armBones.forEach((b, i) => armsBefore[i]!.copy(b.quaternion));
       } else armBlend = Math.max(0, armBlend - dt / BLEND);
       if (away) {
@@ -952,7 +987,7 @@ export function createPerson(color: string, look: number, version: Detail = 'ful
             elbow[side]!.rotation.x = -0.5;
             fingers[side]!.rotation.z = 0;
           }
-          if (down && played?.arms) {
+          if ((down || clip) && played?.arms) {
             shoulder[side]!.quaternion.set(...played.arms.upper[side]!);
             elbow[side]!.rotation.set(-played.arms.elbow[side]!, 0, 0);
           }

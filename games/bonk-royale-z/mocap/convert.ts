@@ -15,14 +15,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AT } from '../src/skeleton.ts';
-import { CHANNELS, CONTACT, HEEL, LEG, lowestOf, MOVE_CHANNELS, packed, PER_LEG, poseOf, shoeTurn, SOLE, TOE } from '../src/recorded.ts';
+import { CHANNELS, CONTACT, HEEL, LEG, LOOP_CHANNELS, lowestOf, MOVE_CHANNELS, packed, PER_LEG, poseOf, shoeTurn, SOLE, TOE } from '../src/recorded.ts';
 import type { Clip } from '../src/recorded.ts';
-import { aboutX, aboutY, cross, dot, fromAxes, long, minus, plus, scaled, squareTo, times, toLine, turned, undo, unit } from '../src/turns.ts';
+import { aboutX, aboutY, cross, dot, fromAxes, long, minus, nearing, plus, scaled, squareTo, times, toLine, turned, undo, unit } from '../src/turns.ts';
 import type { Quat, Vec3 } from '../src/turns.ts';
 import { parseBvh, place } from './bvh.ts';
 import type { Placed, Recording } from './bvh.ts';
-import { addressOf, MOVE_RECIPES, RECIPES } from './recipes.ts';
-import type { MoveRecipe, Recipe } from './recipes.ts';
+import { addressOf, LOOP_RECIPES, MOVE_RECIPES, RECIPES } from './recipes.ts';
+import type { LoopRecipe, MoveRecipe, Recipe } from './recipes.ts';
 
 /** Clips keep this many frames a second; the recordings have 120. */
 const RATE = 30;
@@ -248,17 +248,30 @@ export function convert(recording: Recording, recipe: Recipe): Clip {
   return { frames: length, seconds: count / RECORDED_RATE, middle: centers, data: packed(frames) };
 }
 
+/** One leg's seven numbers in a whole move: how it's turned at the hip, how far the knee bends, and how the shoe's turned at the ankle. */
+function legNumbers(p: Placed, { pelvis, hip, knee, ankle }: Found, side: number, ahead: Quat, since: (p: Placed, joint: number) => Quat): number[] {
+  const way = (a: number, b: number) => turned(ahead, unit(minus(p.at[b]!, p.at[a]!)));
+  const up = scaled(way(hip[side]!, knee[side]!), -1);
+  const shin = way(knee[side]!, ankle[side]!);
+  const hinge = squareTo(turned(since(p, hip[side]!), [1, 0, 0]), up);
+  const front = cross(hinge, up);
+  const thigh = fromAxes(hinge, up, front);
+  const bend = Math.max(0, Math.atan2(-dot(shin, front), -dot(shin, up)));
+  const foot = since(p, ankle[side]!);
+  return [...toLine(times(undo(since(p, pelvis)), thigh)), bend, ...toLine(times(undo(times(thigh, aboutX(bend))), foot))];
+}
+
 /** Makes a clip of a whole move (a jump, a fall) out of a recording: every joint just as it's turned, played from start to end. */
 export function convertMove(recording: Recording, recipe: MoveRecipe): Clip {
   const { from, to, kind } = recipe;
   const found = jointsOf(recording);
-  const { pelvis, chest, hip, knee, ankle } = found;
+  const { pelvis, chest, hip } = found;
   const rest = place(recording, 0);
   const size = sizeOf(rest, found);
   const placed = Array.from({ length: to - from + 1 }, (_, i) => place(recording, from + i));
   const middle = (p: Placed): Vec3 => scaled(plus(p.at[hip[0]]!, p.at[hip[1]]!), 0.5);
   // They face +z where they're on their feet: at the end of getting up, and the start of anything else.
-  const upright = placed[kind === 'getup' ? to - from : 0]!;
+  const upright = kind === 'swing' ? place(recording, 1) : placed[kind === 'getup' ? to - from : 0]!;
   const facing = turned(times(upright.turn[pelvis]!, undo(rest.turn[pelvis]!)), [0, 0, 1]);
   const ahead = aboutY(-Math.atan2(facing[0], facing[2]));
   const since = (p: Placed, joint: number): Quat => times(times(ahead, p.turn[joint]!), undo(rest.turn[joint]!));
@@ -266,27 +279,79 @@ export function convertMove(recording: Recording, recipe: MoveRecipe): Clip {
   const frames = Array.from({ length }, (_, i): number[] => {
     const p = placed[Math.round((i / (length - 1)) * (to - from))]!;
     const [pelvisTurn, chestTurn] = [since(p, pelvis), since(p, chest)];
+    // Swinging, they're measured from how they stood before it, as the recording starts.
     const gone = scaled(turned(ahead, minus(middle(p), middle(upright))), size);
     const out = [kind === 'air' ? 0 : gone[0], 0, kind === 'air' ? 0 : gone[2], ...toLine(pelvisTurn), ...toLine(chestTurn)];
     for (const side of [0, 1]) out.push(...armNumbers(p, found, side, ahead, chestTurn));
-    for (const side of [0, 1]) {
-      const way = (a: number, b: number) => turned(ahead, unit(minus(p.at[b]!, p.at[a]!)));
-      const up = scaled(way(hip[side]!, knee[side]!), -1);
-      const shin = way(knee[side]!, ankle[side]!);
-      const hinge = squareTo(turned(since(p, hip[side]!), [1, 0, 0]), up);
-      const front = cross(hinge, up);
-      const thigh = fromAxes(hinge, up, front);
-      const bend = Math.max(0, Math.atan2(-dot(shin, front), -dot(shin, up)));
-      const foot = since(p, ankle[side]!);
-      out.push(...toLine(times(undo(pelvisTurn), thigh)), bend, ...toLine(times(undo(times(thigh, aboutX(bend))), foot)));
-    }
+    for (const side of [0, 1]) out.push(...legNumbers(p, found, side, ahead, since));
     if (out.length !== MOVE_CHANNELS) throw new Error('A move has the wrong count of numbers.');
     // On the ground, whatever's lowest rests on it. In the air the hips ride where they do standing, and the game says how high they are.
-    if (kind !== 'air') out[1] = -lowestOf(poseOf(out));
+    if (kind === 'swing') out[1] = gone[1];
+    else if (kind !== 'air') out[1] = -lowestOf(poseOf(out));
     return out;
   });
   return { frames: length, seconds: (to - from) / RECORDED_RATE, middle: [0, 0], data: packed(frames) };
 }
+
+/** Feet this far off the floor or less are on it, in units: nobody's marker stays at just one height. */
+const ON_FLOOR = 0.035;
+
+/** Makes a clip of a dance on the spot: every joint as it's turned, the head too, going round and round. */
+export function convertLoop(recording: Recording, recipe: LoopRecipe): Clip {
+  const { from, to, melt } = recipe;
+  const found = jointsOf(recording);
+  const { pelvis, chest, hip, ankle } = found;
+  const named = (name: string) => recording.joints.findIndex((j) => j.name === name);
+  const head = named('Head');
+  const feet = [...ankle, named('RightToeBase'), named('LeftToeBase')];
+  const rest = place(recording, 0);
+  const size = sizeOf(rest, found);
+  const middle = (p: Placed): Vec3 => scaled(plus(p.at[hip[0]]!, p.at[hip[1]]!), 0.5);
+  const count = to - from;
+  const start = place(recording, from);
+  const facing = turned(times(start.turn[pelvis]!, undo(rest.turn[pelvis]!)), [0, 0, 1]);
+  const ahead = aboutY(-Math.atan2(facing[0], facing[2]));
+  const since = (p: Placed, joint: number): Quat => times(times(ahead, p.turn[joint]!), undo(rest.turn[joint]!));
+  // How far they've wandered by the end is taken out steadily.
+  const wander = scaled(minus(middle(place(recording, to)), middle(start)), 1 / count);
+  // The floor is where a foot gets lowest.
+  const low = (p: Placed) => Math.min(...feet.map((j) => p.at[j]![1] - rest.at[j]![1]));
+  const floor = Math.min(...Array.from({ length: count }, (_, i) => low(place(recording, from + i))));
+  /** Everything about frame `i` from the start: the hips' place, how high the feet are, then the turns. */
+  const numbers = (i: number): number[] => {
+    const p = place(recording, from + i);
+    const [pelvisTurn, chestTurn] = [since(p, pelvis), since(p, chest)];
+    const gone = scaled(turned(ahead, minus(minus(middle(p), middle(start)), scaled(wander, i))), size);
+    const out = [gone[0], (low(p) - floor) * size, gone[2], ...toLine(pelvisTurn), ...toLine(chestTurn)];
+    for (const side of [0, 1]) out.push(...armNumbers(p, found, side, ahead, chestTurn));
+    for (const side of [0, 1]) out.push(...legNumbers(p, found, side, ahead, since));
+    out.push(...toLine(times(undo(chestTurn), since(p, head))));
+    return out;
+  };
+  const length = Math.round((count / RECORDED_RATE) * RATE);
+  const frames = Array.from({ length }, (_, n): number[] => {
+    const i = Math.round((n / length) * count);
+    const out = numbers(i);
+    const t = (i - (count - melt)) / melt;
+    return t > 0 ? nearing(out, numbers(i - count), t * t * (3 - 2 * t), TURNS) : out;
+  });
+  // They dance round the spot they're on.
+  const mean = (c: number) => frames.reduce((sum, f) => sum + f[c]!, 0) / length;
+  const [x, z] = [mean(0), mean(2)];
+  for (const f of frames) {
+    if (f.length !== LOOP_CHANNELS) throw new Error('A dance has the wrong count of numbers.');
+    f[0]! -= x;
+    f[2]! -= z;
+    // Their feet are on the ground, or as far off it as they jumped.
+    const up = Math.max(0, f[1]! - ON_FLOOR);
+    f[1] = 0;
+    f[1] = up - lowestOf({ ...poseOf(f), arms: undefined });
+  }
+  return { frames: length, seconds: count / RECORDED_RATE, middle: [0, 0], data: packed(frames) };
+}
+
+/** Where the turns are in a dance's numbers; the rest are plain ones. */
+const TURNS = [3, 6, 9, 13, 17, 21, 24, 28, 31];
 
 /** The recording's text, from the folder, or downloaded into it. */
 async function fetched(name: string, folder: string): Promise<string> {
@@ -304,14 +369,16 @@ async function main(): Promise<void> {
   mkdirSync(folder, { recursive: true });
   const read = async (recording: string) => parseBvh(await fetched(recording, folder));
   const listed: string[] = [];
-  const list = (name: string, recipe: Recipe | MoveRecipe, clip: Clip) => {
+  const list = (name: string, recipe: Recipe | MoveRecipe | LoopRecipe, clip: Clip) => {
     console.log(`${name}: ${clip.frames} frames from ${recipe.recording}, ${(clip.data.length / 1024).toFixed(1)} KB`);
     listed.push(`  /** CMU ${recipe.recording} (${recipe.about}), frames ${recipe.from} to ${recipe.to}. */`);
     listed.push(`  ${name}: { frames: ${clip.frames}, seconds: ${+clip.seconds.toFixed(4)}, middle: [${clip.middle.map((v) => +v.toFixed(4)).join(', ')}], data: '${clip.data}' },`);
   };
   for (const [name, recipe] of Object.entries(RECIPES)) list(name, recipe, convert(await read(recipe.recording), recipe));
-  const loops = listed.splice(0).join('\n');
+  const running = listed.splice(0).join('\n');
   for (const [name, recipe] of Object.entries(MOVE_RECIPES)) list(name, recipe, convertMove(await read(recipe.recording), recipe));
+  const moves = listed.splice(0).join('\n');
+  for (const [name, recipe] of Object.entries(LOOP_RECIPES)) list(name, recipe, convertLoop(await read(recipe.recording), recipe));
   writeFileSync(fileURLToPath(new URL('../src/clips.ts', import.meta.url)), `/**
  * Clips of real people moving, made by mocap/convert.ts from the recordings listed in mocap/recipes.ts. Don't edit this by
  * hand. recorded.ts plays them, and says what's in \`data\`.
@@ -322,11 +389,16 @@ import type { Clip } from './recorded.ts';
 
 /** Standing and running, which go round and round. */
 export const CLIPS = {
-${loops}
+${running}
 } satisfies Record<string, Clip>;
 
 /** Moves that play from start to end. */
 export const MOVES = {
+${moves}
+} satisfies Record<string, Clip>;
+
+/** Dances on the spot, which go round and round too. */
+export const LOOPS = {
 ${listed.join('\n')}
 } satisfies Record<string, Clip>;
 `);
