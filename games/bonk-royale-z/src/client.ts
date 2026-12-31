@@ -32,6 +32,7 @@ import { CHASE, CHASE_FOV, CHASE_PITCH, CHASE_TURN, CHASE_WAIT, leanOf } from '.
 import { createGarage } from './garage.ts';
 import { clayMaterial } from './sculpt.ts';
 import { dropPictures, setCladding } from './cladding.ts';
+import { dropFacings } from './facing.ts';
 import { createTentacle, floodShape, foamShape, MOST_SUCKERS, sucker as suckerShape, waveShape } from './spectacles.ts';
 import type { TentacleModel } from './spectacles.ts';
 import { clayShape } from './versions.ts';
@@ -86,6 +87,7 @@ import {
   QUALITIES, QUALITY_NAMES, SETTLE_MS, SHARPNESS_STEP, SLOW_FOR, startAt, stepDown,
 } from './quality.ts';
 import type { Choice, Device, Settled } from './quality.ts';
+import { placeSkyline } from './skyline.ts';
 import { setTextureScale } from './textures.ts';
 import { createWorld, disposeAll } from './world.ts';
 import { createFireflies, createPersonGlow, personGlow } from './night.ts';
@@ -1807,6 +1809,8 @@ export const game: ClientGame<State, Action> = {
     // The weapon in your hands has its own little scene, drawn on top so it never pokes into walls.
     const handScene = new THREE.Scene();
     const handCamera = new THREE.PerspectiveCamera(62, 1, 0.01, 10);
+    // It's really in front of the camera, so it reflects what's round you there.
+    placeSkyline(handScene, camera);
     const handSky = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.4);
     handScene.add(handSky);
     const handSun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -5171,6 +5175,7 @@ export const game: ClientGame<State, Action> = {
         disposeAll(scene);
         disposeAll(handScene);
         dropPictures();
+        dropFacings();
         pipeline?.dispose();
         renderer.dispose();
         renderer.forceContextLoss();

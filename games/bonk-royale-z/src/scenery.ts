@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { cladMaterial } from './cladding.ts';
 import { CRATE_SIZE } from './disguise.ts';
-import { bevelBox, Clay, coat, surface } from './sculpt.ts';
+import { bevelBox, Clay, coat, of, surface } from './sculpt.ts';
 import type { Coat, Sculpture } from './sculpt.ts';
 import type { Vec } from './shapes.ts';
 
@@ -24,45 +25,12 @@ import type { Vec } from './shapes.ts';
 
 let mapSurface: THREE.MeshStandardMaterial | null = null;
 /**
- * The one material of everything here. As `clayMaterial`, the color and finish are on the shape's
- * corners; on top of that each copy can have its own color where it's dyed, and wood and stone
- * show their grain, worked out for each pixel so it stays sharp up close.
+ * The one material of everything here. As `clayMaterial`, the color, the finish and what it's made of are
+ * on the shape's corners; on top of that each copy can have its own color where it's dyed. Without the
+ * materials' pictures, wood and stone show a plain grain, worked out for each pixel.
  */
 export function mapMaterial(): THREE.MeshStandardMaterial {
-  if (mapSurface) return mapSurface;
-  mapSurface = new THREE.MeshStandardMaterial({ vertexColors: true });
-  mapSurface.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 finish;\nattribute vec4 grain;\nattribute float dye;\nvarying vec3 vFinish;\nvarying vec4 vGrain;')
-      .replace('#include <color_vertex>', `vColor = vec4( color, 1.0 );
-      #ifdef USE_INSTANCING_COLOR
-        vColor.rgb *= mix( vec3( 1.0 ), instanceColor.rgb, dye );
-      #endif
-      vFinish = finish;
-      vGrain = grain;`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>
-      varying vec3 vFinish;
-      varying vec4 vGrain;
-      float grainHash( vec3 p ) { p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) ); p += dot( p, p.yxz + 33.33 ); return fract( ( p.x + p.y ) * p.z ); }
-      float grainAt( vec3 p ) {
-        vec3 i = floor( p ), f = fract( p );
-        f = f * f * ( 3.0 - 2.0 * f );
-        return mix( mix( mix( grainHash( i ), grainHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( grainHash( i + vec3( 0, 1, 0 ) ), grainHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
-          mix( mix( grainHash( i + vec3( 0, 0, 1 ) ), grainHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( grainHash( i + vec3( 0, 1, 1 ) ), grainHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
-      }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-      if ( vGrain.w > 0.0 ) {
-        // Too fine to see from far off, where it would only shimmer.
-        float fade = clamp( 1.3 - length( fwidth( vGrain.xyz ) ), 0.0, 1.0 );
-        if ( fade > 0.0 ) diffuseColor.rgb *= 1.0 + vGrain.w * fade * ( grainAt( vGrain.xyz ) * 0.62 + grainAt( vGrain.xyz * 2.7 ) * 0.38 - 0.5 ) * 2.0;
-      }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vFinish.z;');
-  };
-  mapSurface.customProgramCacheKey = () => 'map-clay';
-  return mapSurface;
+  return mapSurface ??= cladMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }), true);
 }
 
 /** Fills in which corners take the copy's color. */
@@ -81,20 +49,20 @@ function dyed({ shape, named }: Sculpture): THREE.BufferGeometry {
 
 // --- Coats and grain ---
 
-/** How much wood and stone show their grain (see `Clay.grain`). */
+/** How much wood, bark and stone show their grain (see `Clay.grain`). It also says what the bits are made of, if their coat doesn't. */
 const WOOD = 0.3;
 const BARK = 0.5;
 const STONE = -0.16;
 
-const DARK = coat(0x2a2c30, 0.6, 0.2);
-const IRON = coat(0x33363b, 0.5, 0.6);
-const STEEL = coat(0xc2c8cd, 0.3, 0.85);
-const RUBBER = coat(0x1a1a1b, 0.9);
-const BRASS = coat(0xd9b23a, 0.3, 0.8);
-const WHITE = coat(0xf3f0e8, 0.6);
-const PANE = coat(0x31485a, 0.08, 0.3);
-const CREAM_STONE = coat(0xd7d0c2, 0.85);
-const LAMP_LIT = coat(0xffe9a8, 0.4, 0, 1.4);
+const DARK = of('plastic', 0x2a2c30, 0.6, 0.2);
+const IRON = of('metal', 0x33363b, 0.5, 0.6);
+const STEEL = of('metal', 0xc2c8cd, 0.3, 0.85);
+const RUBBER = of('rubber', 0x1a1a1b, 0.9);
+const BRASS = of('metal', 0xd9b23a, 0.3, 0.8);
+const WHITE = of('timber', 0xf3f0e8, 0.6);
+const PANE = of('glass', 0x31485a, 0.08, 0.3);
+const CREAM_STONE = of('stone', 0xd7d0c2, 0.85);
+const LAMP_LIT = of('glass', 0xffe9a8, 0.4, 0, 1.4);
 
 /** Puts bits on a wall: x runs along it to the right as you face it, y up, and z out from it. */
 function onWall(c: Clay, x0: number, z0: number, yaw: number) {
@@ -200,8 +168,8 @@ function steps(c: Clay, wall: Wall, x: number, z: number, w: number, paint: Coat
 /** Office windows are painted 2 by 2 on a tile 7 units square (see `officeWall`). This is one, seen from outside, its middle at 0. */
 const officeWindow = (c: Clay): void => {
   const wall = onWall(c, 0, 0, 0);
-  const frame = coat(0x3f4043, 0.5, 0.3);
-  const stone = coat('dye', 0.85);
+  const frame = of('plastic', 0x3f4043, 0.5, 0.3);
+  const stone = of('stone', 'dye', 0.85);
   sash(c, wall, 0, 0, 1.91, 2.3, frame, stone, 0.085);
   wall.block(stone, [0, 1.36, 0.06], [2.36, 0.2, 0.16]);
   if (c.fine) wall.block(stone, [0, 1.4, 0.1], [0.24, 0.28, 0.2], [0, 0, 0]);
@@ -210,8 +178,8 @@ const officeWindow = (c: Clay): void => {
 /** A shop's front, one tile of it: 7 across and 3.5 high (see `shopFront`), its foot at y = 0. */
 const shopTile = (c: Clay): void => {
   const wall = onWall(c, 0, 0, 0);
-  const trim = coat(0x3a3b3e, 0.5, 0.3);
-  const stone = coat('dye', 0.85);
+  const trim = of('plastic', 0x3a3b3e, 0.5, 0.3);
+  const stone = of('stone', 'dye', 0.85);
   const px = 7 / 512;
   const y = (n: number) => 3.5 * (1 - n / 512);
   for (const s of [-1, 1]) {
@@ -267,14 +235,14 @@ const edgeStone = (c: Clay): void => {
 /** A drainpipe, 1 high: it's stretched to the wall it's on. */
 const drainpipe = (c: Clay): void => {
   const wall = onWall(c, 0, 0, 0);
-  wall.rod(coat(0x55595e, 0.5, 0.5), [0, 0.5, 0.09], 0.065, 1, 'y', c.fine ? 12 : 7);
-  for (const y of [0.12, 0.37, 0.62, 0.87]) wall.block(coat(0x44474b, 0.5, 0.5), [0, y, 0.07], [0.19, 0.012, 0.15]);
+  wall.rod(of('paint', 0x55595e, 0.5, 0.5), [0, 0.5, 0.09], 0.065, 1, 'y', c.fine ? 12 : 7);
+  for (const y of [0.12, 0.37, 0.62, 0.87]) wall.block(of('paint', 0x44474b, 0.5, 0.5), [0, y, 0.07], [0.19, 0.012, 0.15]);
 };
 
 /** The air conditioner on some office roofs, 3 by 2.4 and 1.6 high. */
 const airCon = (c: Clay): void => {
-  const shell = coat(0x8f969c, 0.5, 0.4);
-  const dark = coat(0x3a3f44, 0.7, 0.2);
+  const shell = of('paint', 0x8f969c, 0.5, 0.4);
+  const dark = of('paint', 0x3a3f44, 0.7, 0.2);
   c.block(shell, [0, 0.84, 0], [3, 1.44, 2.4], [0, 0, 0], 0.06);
   for (const x of [-1.2, 1.2]) c.block(dark, [x, 0.06, 0], [0.2, 0.12, 2.3]);
   for (const s of [-1, 1]) {
@@ -288,8 +256,8 @@ const airCon = (c: Clay): void => {
 
 /** A Suburbs house's walls, 10 by 10 and 4 high: windows with shutters, doors front and back, corner boards, a stone foot and a chimney. */
 const houseWalls = (c: Clay): void => {
-  const shut = coat(0x494b4d, 0.7);
-  const wood = coat(0x6b4a32, 0.65);
+  const shut = of('timber', 0x494b4d, 0.7);
+  const wood = of('timber', 0x6b4a32, 0.65);
   const [x3, w, h] = [10 / 3, 1.3, 1.875];
   for (let side = 0; side < 4; side++) {
     const yaw = (side * Math.PI) / 2;
@@ -330,7 +298,7 @@ const houseWalls = (c: Clay): void => {
   }
   // The chimney: courses of stone, a cap and two pots.
   c.grain = STONE;
-  const stone = coat(0xf3f0e8, 0.85);
+  const stone = of('stone', 0xf3f0e8, 0.85);
   if (c.fine) {
     for (let i = 0; i < 9; i++) c.block(stone, [3, 4.15 + i * 0.29, 0], [1.06 - (i % 2) * 0.03, 0.27, 1.06 - (i % 2) * 0.03], [0, 0, 0], 0.03);
   } else c.block(stone, [3, 5.3, 0], [1.04, 2.6, 1.04], [0, 0, 0], 0.04);
@@ -338,8 +306,8 @@ const houseWalls = (c: Clay): void => {
   c.block(stone, [3, 6.78, 0], [1.1, 0.1, 1.1], [0, 0, 0], 0.03);
   c.grain = 0;
   for (const z of [-0.24, 0.24]) {
-    c.turn(coat(0xb5653a, 0.8), [[0.17, 6.8], [0.14, 7.1], [0.18, 7.12, 0.01], [0.18, 7.18, 0.01], [0.12, 7.18], [0.12, 6.95]], [3, 0, z]);
-    c.block(coat(0x1a1a1a, 1), [3, 6.95, z], [0.2, 0.02, 0.2]);
+    c.turn(of('stone', 0xb5653a, 0.8), [[0.17, 6.8], [0.14, 7.1], [0.18, 7.12, 0.01], [0.18, 7.18, 0.01], [0.12, 7.18], [0.12, 6.95]], [3, 0, z]);
+    c.block(of('stone', 0x1a1a1a, 1), [3, 6.95, z], [0.2, 0.02, 0.2]);
   }
 };
 
@@ -363,8 +331,8 @@ function roofEdges(c: Clay, w: number, d: number, y: number, rise: number, board
 /** A house's roof, its ridge along x: gutters and drainpipes, boards along its edges and tiles along its ridge. */
 const houseRoof = (c: Clay): void => {
   const [w, d, y] = [11.2, 11.2, 4];
-  roofEdges(c, w, d, y, 2.6, WHITE, coat('dye', 0.85));
-  const metal = coat(0xdedbd2, 0.45, 0.3);
+  roofEdges(c, w, d, y, 2.6, WHITE, of('stone', 'dye', 0.85));
+  const metal = of('paint', 0xdedbd2, 0.45, 0.3);
   for (const s of [-1, 1]) {
     const z = s * (d / 2 + 0.07);
     // An open gutter: half a pipe, with a lip.
@@ -390,8 +358,8 @@ const houseRoof = (c: Clay): void => {
 const cabinWalls = (c: Clay): void => {
   const [hx, hz] = [4, 3];
   const bark = coat(0x6e4a2e, 0.9);
-  const cut = coat(0xb98a58, 0.85);
-  const ring = coat(0x94683d, 0.85);
+  const cut = of('timber', 0xb98a58, 0.85);
+  const ring = of('timber', 0x94683d, 0.85);
   const sides = c.fine ? 14 : 8;
   for (let i = 0; i < 7; i++) {
     const y = 0.45 + i * 0.55;
@@ -466,7 +434,7 @@ const cabinRoof = (c: Clay): void => {
     for (const s of [-1, 1]) c.block(board, [x, y - 0.12 + 0.1, s * 3.3], [0.14, 0.16, 0.75], [s * Math.atan2(2.2, 3.7), 0, 0]);
   }
   c.grain = 0;
-  const tin = coat(0x565b60, 0.45, 0.6);
+  const tin = of('metal', 0x565b60, 0.45, 0.6);
   c.turn(tin, [[0.12, 4.9], [0.12, 6.7], [0.15, 6.7], [0.15, 6.76], [0, 6.76]], [2.2, 0, 1.1]);
   c.turn(tin, [[0.24, 6.86], [0.02, 7.0], [0, 7.0]], [2.2, 0, 1.1]);
   for (const s of [-1, 1]) c.block(tin, [2.2 + s * 0.11, 6.8, 1.1], [0.02, 0.16, 0.02]);
@@ -474,9 +442,9 @@ const cabinRoof = (c: Clay): void => {
 
 /** A beach hut's trim, 6 by 6 and 3.4 high: bamboo corners tied with rope, windows, doors, and layers of thatch hanging off its roof. */
 const hutTrim = (c: Clay): void => {
-  const bamboo = coat(0xc79a55, 0.6);
-  const joint = coat(0xa87c3e, 0.7);
-  const rope = coat(0xe6d3a4, 0.95);
+  const bamboo = of('wood', 0xc79a55, 0.6);
+  const joint = of('wood', 0xa87c3e, 0.7);
+  const rope = of('webbing', 0xe6d3a4, 0.95);
   const dark = coat(0x4a3423, 0.8);
   const pole = (at: Vec, r: number, long: number, turn: Vec) => {
     const sides = c.fine ? 12 : 6;
@@ -509,7 +477,7 @@ const hutTrim = (c: Clay): void => {
     }
     for (const x of side % 2 === 0 ? [-1.95, 1.95] : [0]) {
       // Woven blinds, propped a little way open.
-      wall.block(coat(0x2b2018, 0.9), [x, 1.7, 0.02], [1.1, 0.95, 0.04]);
+      wall.block(of('timber', 0x2b2018, 0.9), [x, 1.7, 0.02], [1.1, 0.95, 0.04]);
       for (const s of [-1, 1]) {
         pole(wall.at([x + s * 0.6, 1.7, 0.07]), 0.05, 1.2, [0, 0, 0]);
         pole(wall.at([x, 1.7 + s * 0.52, 0.07]), 0.05, 1.35, [0, yaw, Math.PI / 2]);
@@ -518,7 +486,7 @@ const hutTrim = (c: Clay): void => {
       for (let i = 0; i < slats; i++) wall.block(bamboo, [x, 2.16 - (i / slats) * 0.62, 0.1 + (i / slats) * 0.16], [1.08, 0.5 / slats, 0.03], [-0.25, 0, 0]);
     }
     // Thatch: rows of straw up the roof, the lowest hanging over the eaves.
-    const straw = [coat(0xe0c27a, 0.95), coat(0xcfae66, 0.95), coat(0xecd294, 0.95)];
+    const straw = [of('hair', 0xe0c27a, 0.95), of('hair', 0xcfae66, 0.95), of('hair', 0xecd294, 0.95)];
     const [half, rise] = [3.9, 2.6];
     const slope = Math.atan2(rise, half);
     const rows = c.fine ? 6 : 3;
@@ -540,15 +508,15 @@ const hutTrim = (c: Clay): void => {
   }
   // Straw caps down the four corners.
   for (const x of [-1, 1]) for (const z of [-1, 1]) {
-    c.sweep(coat(0xb8934e, 0.95), [[x * 3.98, 3.36, z * 3.98], [x * 2, 4.76, z * 2], [x * 0.1, 6.02, z * 0.1]], 0.15, { sides: c.fine ? 8 : 5 });
+    c.sweep(of('hair', 0xb8934e, 0.95), [[x * 3.98, 3.36, z * 3.98], [x * 2, 4.76, z * 2], [x * 0.1, 6.02, z * 0.1]], 0.15, { sides: c.fine ? 8 : 5 });
   }
-  c.turn(coat(0xb8934e, 0.95), [[0.34, -0.3], [0.2, 0.02], [0.24, 0.05], [0.24, 0.12], [0.12, 0.2], [0.05, 0.42], [0, 0.44]], [0, 6.02, 0]);
+  c.turn(of('hair', 0xb8934e, 0.95), [[0.34, -0.3], [0.2, 0.02], [0.24, 0.05], [0.24, 0.12], [0.12, 0.2], [0.05, 0.42], [0, 0.44]], [0, 6.02, 0]);
 };
 
 /** A garden shed's trim, 3 by 3 and 2.4 high: corner posts, a braced door, a window and a wavy tin roof. */
 const shedTrim = (c: Clay): void => {
-  const post = coat(0x8a6644, 0.85);
-  const plank = coat(0xb98f66, 0.85);
+  const post = of('timber', 0x8a6644, 0.85);
+  const plank = of('timber', 0xb98f66, 0.85);
   c.grain = WOOD;
   for (const x of [-1.5, 1.5]) for (const z of [-1.5, 1.5]) c.block(post, [x, 1.2, z], [0.17, 2.4, 0.17], [0, 0, 0], 0.025);
   for (let side = 0; side < 4; side++) {
@@ -569,7 +537,7 @@ const shedTrim = (c: Clay): void => {
     } else sash(c, wall, 0, 1.4, 0.8, 0.7, post, post, 0.08, true);
   }
   c.grain = 0;
-  const tin = coat(0x6a7078, 0.5, 0.5);
+  const tin = of('metal', 0x6a7078, 0.5, 0.5);
   const waves = c.fine ? 96 : 34;
   for (const [flip, y] of [[1, 2.58], [-1, 2.5]] as const) {
     const g = surface(waves, 1, (u, v) => [(u - 0.5) * 3.5, y + 0.035 * Math.sin(u * Math.PI * 2 * 17), (0.5 - v) * 3.5 * flip], false);
@@ -584,8 +552,8 @@ const shedTrim = (c: Clay): void => {
 
 /** The lighthouse, 5 across and 16 high: a door, little windows up it, bands, a gallery with a thin rail, and a lamp room. */
 const towerTrim = (c: Clay): void => {
-  const red = coat(0xd8312a, 0.5);
-  const white = coat(0xf5f2ea, 0.6);
+  const red = of('paint', 0xd8312a, 0.5);
+  const white = of('stone', 0xf5f2ea, 0.6);
   const wide = (y: number) => 2.5 * (1 - (y / 16) * 0.24);
   const sides = c.fine ? 40 : 20;
   for (let i = 1; i < 6; i++) {
@@ -597,7 +565,7 @@ const towerTrim = (c: Clay): void => {
   c.grain = 0;
   const front = onWall(c, 0, 2.42, 0);
   front.block(white, [0, 1.35, 0.02], [1.75, 2.7, 0.2], [0, 0, 0], 0.05);
-  door(c, front, 0, 0.12, 1.1, 2.1, coat(0x2f5f8a, 0.55), white, BRASS);
+  door(c, front, 0, 0.12, 1.1, 2.1, of('timber', 0x2f5f8a, 0.55), white, BRASS);
   front.block(red, [0, 2.7, 0.18], [1.9, 0.16, 0.46], [0, 0, 0], 0.04);
   lantern(c, front, 1.15, 2.05, 0.02);
   steps(c, front, 0, 0.12, 1.4, CREAM_STONE);
@@ -646,7 +614,7 @@ const fountainTrim = (c: Clay): void => {
   }
   c.turn(pale, [[0.75, 0.98], [0.75, 1.04, 0.02], [0.6, 1.05]], [0, 0, 0]);
   c.grain = 0;
-  if (c.fine) for (const [r, y] of [[0.95, 1.03], [1.4, 1.028], [1.8, 1.026]] as const) c.add(new THREE.RingGeometry(r, r + 0.035, 36).rotateX(-Math.PI / 2), coat(0xbfe6f4, 0.1, 0.1, 0.1), [0, y, 0]);
+  if (c.fine) for (const [r, y] of [[0.95, 1.03], [1.4, 1.028], [1.8, 1.026]] as const) c.add(new THREE.RingGeometry(r, r + 0.035, 36).rotateX(-Math.PI / 2), of('glass', 0xbfe6f4, 0.1, 0.1, 0.1), [0, y, 0]);
 };
 
 // --- Props that stand in for the simple ones ---
@@ -656,7 +624,7 @@ const crate = (c: Clay): void => {
   const half = CRATE_SIZE / 2;
   const shade = (hex: number, k: number) => `dye#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
   c.grain = 0;
-  c.add(new THREE.BoxGeometry(1.42, 1.42, 1.42), coat('dye#7a5530', 0.9), [0, half, 0]);
+  c.add(new THREE.BoxGeometry(1.42, 1.42, 1.42), of('timber', 'dye#7a5530', 0.9), [0, half, 0]);
   const faces: [Vec, Vec][] = [[[0, 0, 1], [0, 0, 0]], [[0, 0, -1], [0, Math.PI, 0]], [[1, 0, 0], [0, Math.PI / 2, 0]], [[-1, 0, 0], [0, -Math.PI / 2, 0]], [[0, 1, 0], [-Math.PI / 2, 0, 0]]];
   faces.forEach(([out, [tx, ty]], side) => {
     const turn = new THREE.Euler(tx, ty, 0, 'YXZ');
@@ -715,8 +683,8 @@ const fence = (c: Clay): void => {
 
 /** A park bench, 3 by 0.8 and 0.6 high: slats on iron legs, over the dark block that says it's solid underneath. */
 const bench = (c: Clay): void => {
-  const wood = coat(0x8a5a36, 0.7);
-  c.add(new THREE.BoxGeometry(2.7, 0.42, 0.36), coat(0x242424, 0.9), [0, 0.21, 0]);
+  const wood = of('timber', 0x8a5a36, 0.7);
+  c.add(new THREE.BoxGeometry(2.7, 0.42, 0.36), of('rubber', 0x242424, 0.9), [0, 0.21, 0]);
   c.grain = WOOD;
   for (let i = 0; i < 5; i++) c.block(wood, [0, 0.55, -0.324 + i * 0.162], [3, 0.09, 0.145], [0, 0, 0], 0.025);
   for (const s of [-1, 1]) c.block(wood, [0, 0.45, s * 0.36], [2.96, 0.1, 0.05], [0, 0, 0], 0.015);
@@ -746,7 +714,7 @@ const log = (c: Clay): void => {
     c.grain = WOOD;
     c.add(new THREE.CircleGeometry(r * 0.96, around), coat(0xc49a66, 0.85), [s * 3, r, 0], [1, 1, 1], [0, s * Math.PI / 2, 0]);
     c.grain = 0;
-    for (const q of c.fine ? [0.16, 0.32, 0.48, 0.64, 0.8] : [0.4, 0.72]) c.add(new THREE.RingGeometry(r * q, r * (q + 0.035), around), coat(0x94683d, 0.85), [s * 3.004, r, 0], [1, 1, 1], [0, s * Math.PI / 2, 0]);
+    for (const q of c.fine ? [0.16, 0.32, 0.48, 0.64, 0.8] : [0.4, 0.72]) c.add(new THREE.RingGeometry(r * q, r * (q + 0.035), around), of('timber', 0x94683d, 0.85), [s * 3.004, r, 0], [1, 1, 1], [0, s * Math.PI / 2, 0]);
   }
   c.grain = BARK;
   for (const [x, a, long] of [[-1.7, 0.7, 0.2], [0.9, -0.9, 0.18], [2.1, 0.2, 0.14]] as const) {
@@ -755,14 +723,14 @@ const log = (c: Clay): void => {
     c.rod(coat(0xc49a66, 0.85), [x - 0.3 * long * 1.02, r + Math.cos(a) * (r + long * 0.97), Math.sin(a) * (r + long * 0.97)], 0.07, 0.03, [a, 0, 0.3]);
   }
   c.grain = STONE * 2;
-  const moss = coat(0x5f8a3a, 0.98);
+  const moss = of('felt', 0x5f8a3a, 0.98);
   for (const [x, z, w, d] of [[-0.6, 0.05, 0.7, 0.26], [1.6, -0.12, 0.5, 0.22], [-2.3, -0.08, 0.42, 0.24]] as const) c.ball(moss, [x, r * 2 - 0.05 - Math.abs(z) * 0.2, z], [w, 0.055, d]);
   c.grain = 0;
   // Bracket mushrooms, in steps up its side.
   for (const [x, y, s, side] of [[-1.0, 0.52, 0.13, 1], [-0.82, 0.66, 0.1, 1], [-1.16, 0.68, 0.08, 1], [0.35, 0.5, 0.12, -1], [0.55, 0.62, 0.09, -1]] as const) {
     const z = side * Math.sqrt(Math.max(0, r * r - (y - r) ** 2));
-    c.ball(coat(0xe8a45a, 0.7), [x, y, z], [s, s * 0.28, s * 0.95]);
-    c.ball(coat(0xfff0d4, 0.8), [x, y - s * 0.09, z], [s * 0.92, s * 0.2, s * 0.86]);
+    c.ball(of('skin', 0xe8a45a, 0.7), [x, y, z], [s, s * 0.28, s * 0.95]);
+    c.ball(of('skin', 0xfff0d4, 0.8), [x, y - s * 0.09, z], [s * 0.92, s * 0.2, s * 0.86]);
   }
 };
 
@@ -808,17 +776,17 @@ const rock = (which: number) => (c: Clay): void => {
 
 /** A rubber duck, 1.4 or so tall, facing +x. Because why not. */
 const duck = (c: Clay): void => {
-  const yellow = coat(0xffd23f, 0.35);
-  const beak = coat(0xff8a1f, 0.4);
+  const yellow = of('plastic', 0xffd23f, 0.35);
+  const beak = of('plastic', 0xff8a1f, 0.4);
   c.body(yellow, [[0, 0.28, 0.2], [0.1, 0.5, 0.4], [0.32, 0.62, 0.5, 0, 0.02], [0.55, 0.56, 0.47, 0, 0.02], [0.72, 0.36, 0.34, 0, 0.12], [0.82, 0.22, 0.24, 0, 0.26], [0.86, 0.08, 0.1, 0, 0.3]]);
   c.ball(yellow, [0.42, 0.95, 0], [0.35, 0.34, 0.34]);
   c.sweep(yellow, [[-0.4, 0.5, 0], [-0.62, 0.66, 0], [-0.74, 0.86, 0]], (t) => 0.2 * (1 - t * 0.75), { flat: 1.2, up: [0, 0, 1] });
   c.sweep(yellow, [[0.4, 1.26, 0], [0.46, 1.36, 0], [0.4, 1.45, 0]], (t) => 0.055 * (1 - t * 0.6));
   for (const s of [-1, 1]) {
-    c.ball(coat(0xf7c22f, 0.4), [-0.08, 0.5, s * 0.44], [0.34, 0.2, 0.1], [0, s * 0.12, 0.2]);
-    if (c.fine) for (let i = 0; i < 3; i++) c.ball(coat(0xf0b61f, 0.4), [-0.28 - i * 0.03, 0.44 + i * 0.09, s * 0.49], [0.13, 0.05, 0.05], [0, s * 0.12, 0.35]);
-    c.ball(coat(0xffffff, 0.2), [0.64, 1.05, s * 0.17], [0.075, 0.09, 0.075]);
-    c.ball(coat(0x111111, 0.15), [0.685, 1.05, s * 0.19], [0.05, 0.06, 0.05]);
+    c.ball(of('plastic', 0xf7c22f, 0.4), [-0.08, 0.5, s * 0.44], [0.34, 0.2, 0.1], [0, s * 0.12, 0.2]);
+    if (c.fine) for (let i = 0; i < 3; i++) c.ball(of('plastic', 0xf0b61f, 0.4), [-0.28 - i * 0.03, 0.44 + i * 0.09, s * 0.49], [0.13, 0.05, 0.05], [0, s * 0.12, 0.35]);
+    c.ball(of('plastic', 0xffffff, 0.2), [0.64, 1.05, s * 0.17], [0.075, 0.09, 0.075]);
+    c.ball(of('plastic', 0x111111, 0.15), [0.685, 1.05, s * 0.19], [0.05, 0.06, 0.05]);
   }
   c.ball(beak, [0.79, 0.93, 0], [0.22, 0.05, 0.18], [0, 0, 0.12]);
   c.ball(beak, [0.76, 0.87, 0], [0.18, 0.04, 0.15], [0, 0, -0.08]);
@@ -826,9 +794,9 @@ const duck = (c: Clay): void => {
 
 /** A dented old trash can: ribbed sides, rolled rims, a domed lid and bent wire handles. */
 const trashcan = (c: Clay): void => {
-  const tin = coat(0x7d8a8f, 0.45, 0.4);
-  const rim = coat(0x94a2a7, 0.4, 0.5);
-  const wire = coat(0x4f595d, 0.5, 0.5);
+  const tin = of('metal', 0x7d8a8f, 0.45, 0.4);
+  const rim = of('metal', 0x94a2a7, 0.4, 0.5);
+  const wire = of('metal', 0x4f595d, 0.5, 0.5);
   const around = c.fine ? 40 : 18;
   const rows = c.fine ? 20 : 8;
   c.add(surface(around, rows, (u, v) => {
@@ -854,9 +822,9 @@ const trashcan = (c: Clay): void => {
  * plates, and wheels with tread, spokes and nuts.
  */
 const car = (c: Clay): void => {
-  const paint = coat('dye', 0.25, 0.25);
-  const seam = coat(0x141518, 0.8);
-  const glass = coat(0x2a3a48, 0.05, 0.3);
+  const paint = of('gloss', 'dye', 0.25, 0.25);
+  const seam = of('rubber', 0x141518, 0.8);
+  const glass = of('glass', 0x2a3a48, 0.05, 0.3);
   // The body, side on: [z, y], up over each wheel.
   const wheels = [1.35, -1.35];
   const arch = (z: number, n: number): [number, number][] => Array.from({ length: n + 1 }, (_, i) => {
@@ -882,7 +850,7 @@ const car = (c: Clay): void => {
     // Doors: a seam round each, a handle, and a strip of trim.
     for (const z of [0.78, -0.3, -0.98]) c.block(seam, [s * 1.041, 0.68, z], [0.008, 0.5, 0.016]);
     c.block(seam, [s * 1.041, 0.43, -0.1], [0.008, 0.016, 1.76]);
-    c.block(coat(0x2a2c30, 0.6, 0.2), [s * 1.045, 0.6, -0.02], [0.03, 0.05, 1.62]);
+    c.block(DARK, [s * 1.045, 0.6, -0.02], [0.03, 0.05, 1.62]);
     for (const z of [-0.12, -0.82]) c.block(STEEL, [s * 1.055, 0.84, z], [0.03, 0.035, 0.17], [0, 0, 0], 0.01);
     c.block(paint, [s * 1.0, 1.06, front + 0.12], [0.2, 0.13, 0.1], [0, 0, 0], 0.03);
     c.block(STEEL, [s * 1.0, 1.06, front + 0.066], [0.16, 0.095, 0.01]);
@@ -895,9 +863,9 @@ const car = (c: Clay): void => {
   // Bumpers, a grille, lamps and number plates.
   for (const s of [1, -1]) {
     c.sweep(DARK, [[-1.04, 0.47, s * 1.96], [-0.94, 0.47, s * 2.21], [0, 0.47, s * 2.24], [0.94, 0.47, s * 2.21], [1.04, 0.47, s * 1.96]], 0.1, { flat: 0.55, up: [0, 0, 1], sides: c.fine ? 10 : 6 });
-    c.block(coat(s > 0 ? 0xf4f4ee : 0xffe07a, 0.5), [0, 0.47, s * 2.3], [0.48, 0.13, 0.015]);
+    c.block(of('plastic', s > 0 ? 0xf4f4ee : 0xffe07a, 0.5), [0, 0.47, s * 2.3], [0.48, 0.13, 0.015]);
     for (const x of [-0.76, 0.76]) {
-      const lit = s > 0 ? coat(0xfff4c8, 0.2, 0, 0.9) : coat(0xe0302a, 0.25, 0, 0.7);
+      const lit = s > 0 ? of('glass', 0xfff4c8, 0.2, 0, 0.9) : of('glass', 0xe0302a, 0.25, 0, 0.7);
       if (s > 0) {
         c.rod(STEEL, [x, 0.7, 2.2], 0.155, 0.14, [Math.PI / 2, 0, 0]);
         c.ball(lit, [x, 0.7, 2.265], [0.125, 0.125, 0.045]);

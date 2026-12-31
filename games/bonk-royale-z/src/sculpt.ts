@@ -332,6 +332,7 @@ export class Clay {
   /**
    * How much the next bits show their grain, on the map's things (see scenery.ts): over 0 it runs
    * along each bit's longest way, as in wood, and under 0 it's blotchy, as in stone. Null leaves it out.
+   * A bit whose coat doesn't say what it's made of goes by it: wood, bark from 0.5 up, or stone.
    */
   grain: number | null = null;
   private bits: THREE.BufferGeometry[] = [];
@@ -374,7 +375,8 @@ export class Clay {
     /** A shape with colors of its own, such as leaves, keeps them, under the coat's. */
     const own = shape.getAttribute('color');
     const finish = new Float32Array(count * 4);
-    const stuff = paint.stuff ?? 'plain';
+    const grain = this.grain ?? 0;
+    const stuff = paint.stuff ?? (grain >= 0.5 ? 'bark' : grain > 0 ? 'timber' : grain < 0 ? 'stone' : 'plain');
     const code = stuffCode(stuff, recipeOf(stuff)?.grain ? longestWay(g) : 2);
     for (let i = 0; i < count; i++) {
       color.toArray(colors, i * 3);

@@ -4,18 +4,22 @@ import { DISGUISES_ON, groundAt, HALF, INLAND, ROOFS, SHORE, isFree, seeded, tru
 import type { Arena, Box, MapKind, Strip } from './arena.ts';
 import { CRATE_SIZE, PALM_SIZE, propFor, TREE_SIZE } from './disguise.ts';
 import type { DisguiseKind, Prop } from './disguise.ts';
+import { stuffCode } from './cladding.ts';
 import type { Detail } from './detail.ts';
+import { face, surfaceMaterial } from './facing.ts';
 import { bushTop, BUSH_HEAP, hedgeTop, palmTop, palmTrunk, pineTop, PINE_TIERS, pineTrunk, roundTop, ROUND_TOP, roundTrunk } from './foliage.ts';
 import type { Tuft } from './foliage.ts';
+import type { Material } from './materials.ts';
 import { has } from './quality.ts';
 import { mapMaterial, propShape, ROCK_SHAPES } from './scenery.ts';
-import { lightShadow, withShadow } from './sculpt.ts';
+import { clayMaterial, lightShadow, withShadow } from './sculpt.ts';
 import type { Prop3D } from './scenery.ts';
 import type { Vec } from './shapes.ts';
+import { setSkyline } from './skyline.ts';
 import { createSquares, squareOf } from './squares.ts';
 import type { Stamp } from './squares.ts';
-import * as surfaces from './textures.ts';
-import type { Surface } from './textures.ts';
+import type { SurfaceName } from './surfaces.ts';
+import * as painted from './textures.ts';
 
 /** Merging needs every piece the same way, and some shapes come without an index already. */
 const unindexed = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g);
@@ -36,6 +40,9 @@ export const LEAF_SWAY = 0.16;
 export const GRASS_SWAY = 0.08;
 /** High: how far the foam where the sea meets the sand washes in and out, as a share of its width. */
 const FOAM_WASH = 0.12;
+
+/** The sand is damp from this far out from the middle of the Island, and soaked from that far, where the waves reach. */
+export const WET_SAND = [SHORE, SHORE + 6] as const;
 
 /** The sun's shadows: the map's size in pixels, and how far they reach each way from you. */
 export const SHADOWS = { size: 2048, reach: 55 };
@@ -247,8 +254,11 @@ class Faces {
     return this.parts.size === 0;
   }
 
-  /** One mesh for each chunk, all sharing the material. */
-  meshes(material: THREE.Material): THREE.Mesh[] {
+  /**
+   * One mesh for each chunk, all sharing the material. With `finish`, the faces say how rough they are and
+   * what they're made of (see cladding.ts), for `clayMaterial`.
+   */
+  meshes(material: THREE.Material, finish?: { rough: number; stuff: Material }): THREE.Mesh[] {
     return [...this.parts.values()].map((part) => {
       const geometry = new THREE.BufferGeometry();
       const add = (name: string, values: number[], size: number) =>
@@ -256,7 +266,10 @@ class Faces {
       add('position', part.positions, 3);
       add('normal', part.normals, 3);
       add('color', part.colors, 3);
-      add('uv', part.uvs, 2);
+      if (finish) {
+        const { rough, stuff } = finish;
+        add('finish', Array.from({ length: part.positions.length / 3 }, () => [rough, 0, 0, stuffCode(stuff)]).flat(), 4);
+      } else add('uv', part.uvs, 2);
       const mesh = new THREE.Mesh(geometry, material);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.userData.runs = part.runs;
@@ -447,13 +460,6 @@ function createPlainClouds(random: () => number): THREE.Mesh {
   return mesh;
 }
 
-function surfaceMaterial(surface: Surface, rough = 0.95, tint = true): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    vertexColors: tint, map: surface.map, roughness: rough, metalness: 0,
-    roughnessMap: surface.rough ?? null, bumpMap: surface.map, bumpScale: surface.bump ?? 1,
-  });
-}
-
 export interface World {
   group: THREE.Group;
   mood: Mood;
@@ -500,13 +506,7 @@ export function createWorld(arena: Arena, rung: number): World {
   const mood = MOODS[arena.kind];
   const random = seeded(arena.seed + 11);
   const pick = <T>(list: readonly T[], n: number) => list[n % list.length]!;
-  const solid = (rough = 0.8, metal = 0) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal });
-  const look = {
-    asphalt: surfaces.asphalt(), grass: surfaces.grass(), paving: surfaces.paving(), sand: surfaces.sand(),
-    gravel: surfaces.gravel(), dirt: surfaces.dirt(), office: surfaces.officeWall(), shop: surfaces.shopFront(),
-    siding: surfaces.siding(), shingles: surfaces.shingles(), crate: surfaces.crateWood(), bark: surfaces.bark(),
-    leaves: surfaces.leaves(), boards: surfaces.boards(),
-  };
+  setSkyline(arena);
 
   // Each sky is made the first time it's needed (see setRung).
   let hdSky: THREE.Mesh | null = null;
@@ -552,9 +552,9 @@ export function createWorld(arena: Arena, rung: number): World {
   const wind: Wind = { time: { value: 0 }, strength: { value: 1 } };
   const clock = wind.time;
   const baseGrass = arena.kind === 'suburbs' || arena.kind === 'forest';
-  const groundSurface = { base: baseGrass ? look.grass : look.dirt, road: look.asphalt, sidewalk: look.paving, lawn: look.grass, sand: look.sand, path: look.gravel };
+  const groundSurface = { base: baseGrass ? 'grass' : 'dirt', road: 'asphalt', sidewalk: 'paving', lawn: 'grass', sand: 'sand', path: 'gravel' } as const;
   if (arena.round) {
-    waterNormals = surfaces.waves();
+    waterNormals = painted.waves();
     waterNormals.repeat.set(90, 90);
     water = new THREE.Mesh(
       new THREE.PlaneGeometry(far * 2, far * 2).rotateX(-Math.PI / 2),
@@ -584,7 +584,7 @@ export function createWorld(arena: Arena, rung: number): World {
     world.add(water);
     // High: white foam where the waves meet the sand, washing in and out.
     if (built('sea')) {
-      foamMap = surfaces.foam();
+      foamMap = painted.foam();
       const inner = SHORE + 9;
       const outer = SHORE + 16;
       const around = 360;
@@ -600,26 +600,20 @@ export function createWorld(arena: Arena, rung: number): World {
       world.add(foam);
     }
     // Round ground has 0 to 1 texture coordinates, so it needs its own, repeated copies.
-    const disc = (radius: number, y: number, color: number, surface: Surface, repeat: number) => {
-      const map = surface.map.clone();
-      map.repeat.set(repeat, repeat);
-      map.needsUpdate = true;
-      const material = surfaceMaterial({ ...surface, map }, 0.95, false);
+    const disc = (radius: number, y: number, color: number, surface: SurfaceName, repeat: number, wet?: readonly [number, number]) => {
+      const material = surfaceMaterial(surface, { tint: false, repeat, wet });
       material.color.set(color);
       const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 160).rotateX(-Math.PI / 2), material);
       mesh.position.y = y;
       mesh.receiveShadow = true;
       world.add(mesh);
     };
-    disc(SHORE + 10, -0.25, 0xd9c58e, look.sand, 62);
-    disc(SHORE + 4, -0.02, 0xead8a4, look.sand, 62);
-    if (arena.hills.length === 0) disc(INLAND, 0, 0x7fb85a, look.grass, 54);
+    disc(SHORE + 10, -0.25, 0xd9c58e, 'sand', 62, WET_SAND);
+    disc(SHORE + 4, -0.02, 0xead8a4, 'sand', 62, WET_SAND);
+    if (arena.hills.length === 0) disc(INLAND, 0, 0x7fb85a, 'grass', 54);
     else {
       // The grass is a disc of rings, raised over the hills.
-      const map = look.grass.map.clone();
-      map.repeat.set(54, 54);
-      map.needsUpdate = true;
-      const material = surfaceMaterial({ ...look.grass, map }, 0.95, false);
+      const material = surfaceMaterial('grass', { tint: false, repeat: 54 });
       material.color.set(0x7fb85a);
       const mesh = new THREE.Mesh(raised(new THREE.RingGeometry(0.01, INLAND, 180, 80).rotateX(-Math.PI / 2)), material);
       mesh.receiveShadow = true;
@@ -636,10 +630,7 @@ export function createWorld(arena: Arena, rung: number): World {
     if (arena.hills.length > 0) {
       // The map itself is a grid raised over the hills, on top of the flat ground round it.
       const tile = baseGrass ? 6 : 5;
-      const map = groundSurface.base.map.clone();
-      map.repeat.set((HALF * 2) / tile, (HALF * 2) / tile);
-      map.needsUpdate = true;
-      const material = surfaceMaterial({ ...groundSurface.base, map }, 0.95, false);
+      const material = surfaceMaterial(groundSurface.base, { tint: false, repeat: (HALF * 2) / tile });
       material.color.set(mood.ground);
       const mesh = new THREE.Mesh(raised(new THREE.PlaneGeometry(HALF * 2, HALF * 2, 140, 140).rotateX(-Math.PI / 2)), material);
       mesh.receiveShadow = true;
@@ -673,13 +664,13 @@ export function createWorld(arena: Arena, rung: number): World {
   }
   for (const kind of ['base', ...STRIP_LOOKS] as const) {
     if (ground[kind].empty) continue;
-    for (const mesh of ground[kind].meshes(surfaceMaterial(groundSurface[kind], 0.95))) {
+    for (const mesh of ground[kind].meshes(surfaceMaterial(groundSurface[kind]))) {
       mesh.castShadow = false;
       addPart(mesh);
     }
   }
   if (!ground.paint.empty) {
-    for (const paint of ground.paint.meshes(solid(0.7))) {
+    for (const paint of ground.paint.meshes(clayMaterial(), { rough: 0.7, stuff: 'stone' })) {
       paint.castShadow = false;
       addPart(paint);
     }
@@ -1047,21 +1038,21 @@ export function createWorld(arena: Arena, rung: number): World {
   const shiny = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, metalness: 0.2 });
   const glowing = new THREE.MeshBasicMaterial({ vertexColors: true });
   // Seen from every side, so no roof is ever see-through.
-  const shingleMaterial = surfaceMaterial(look.shingles, 0.9);
+  const shingleMaterial = surfaceMaterial('shingles', { rough: 0.9 });
   shingleMaterial.side = THREE.DoubleSide;
-  // Kept even on a map with no crates left on it: a disguise could be one.
-  const crateMaterial = surfaceMaterial(look.crate, 0.85);
+  // Kept even on a map with no crates left on it, if a disguise there could be one.
+  const crateMaterial = surfaceMaterial('crate', { rough: 0.85 });
   const meshes: [Faces, THREE.Material][] = [
-    [office, surfaceMaterial(look.office, 1)], [shops, surfaceMaterial(look.shop, 1)], [siding, surfaceMaterial(look.siding, 1)],
-    [roofs, shingleMaterial], [hedges, surfaceMaterial(look.leaves, 0.95)], [wood, surfaceMaterial(look.boards, 0.9)], [plain, solid(0.75)],
+    [office, surfaceMaterial('office', { rough: 1 })], [shops, surfaceMaterial('shop', { rough: 1 })], [siding, surfaceMaterial('siding', { rough: 1 })],
+    [roofs, shingleMaterial], [hedges, surfaceMaterial('leaves')], [wood, surfaceMaterial('boards', { rough: 0.9 })], [plain, clayMaterial()],
     [crates, crateMaterial], [carPaint, glossy], [glass, shiny], [lamps, glowing],
   ];
   for (const [faces, material] of meshes) {
     if (faces.empty) {
-      if (material !== crateMaterial) material.dispose();
+      if (material !== crateMaterial && material !== clayMaterial()) material.dispose();
       continue;
     }
-    for (const mesh of faces.meshes(material)) {
+    for (const mesh of faces.meshes(material, faces === plain ? { rough: 0.75, stuff: 'stone' } : undefined)) {
       if (faces === lamps || faces === glass) mesh.castShadow = false;
       addPart(mesh);
       squares?.swapMerged(mesh.geometry, mesh.userData.runs as Part['runs']);
@@ -1069,7 +1060,7 @@ export function createWorld(arena: Arena, rung: number): World {
   }
   const merged: [THREE.BufferGeometry[], THREE.Material][] = [
     [rocks, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true })],
-    [logs, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: look.bark.map, bumpMap: look.bark.map, bumpScale: 2 })],
+    [logs, surfaceMaterial('bark', { rough: 0.9, bump: 2 })],
     [smooth, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.05 })],
     [tires, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })],
   ];
@@ -1091,16 +1082,11 @@ export function createWorld(arena: Arena, rung: number): World {
   const spot = new THREE.Object3D();
   const color = new THREE.Color();
   const WHITE = new THREE.Color(0xffffff);
-  const barkMap = look.bark.map.clone();
-  barkMap.repeat.set(2, 2);
-  barkMap.needsUpdate = true;
-  const barkMaterial = new THREE.MeshStandardMaterial({ color: 0x8a6a4e, roughness: 0.95, map: barkMap, bumpMap: barkMap, bumpScale: 3 });
-  const leafMap = look.leaves.map.clone();
-  leafMap.repeat.set(3, 3);
-  leafMap.needsUpdate = true;
-  const leafMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true, map: leafMap, bumpMap: leafMap, bumpScale: 3 });
+  const barkMaterial = face(new THREE.MeshStandardMaterial({ color: 0x8a6a4e, roughness: 0.95 }), 'bark', { repeat: 2, bump: 3 });
+  const leafMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true });
   // High: tree tops sway in the wind; trunks stay put.
   if (built('wind')) sway(leafMaterial, wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves');
+  face(leafMaterial, 'leaves', { repeat: 3, bump: 3 });
   const leafShadow = built('wind') ? swayingShadow(wind, LEAF_SWAY, 1.5, 7.5, 'hd-leaves-shadow') : null;
   // High poly: every leaf is its own, so there's no picture on them. They sway just the same.
   const leafySurface = new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: true, side: THREE.DoubleSide });
@@ -1299,6 +1285,7 @@ export function createWorld(arena: Arena, rung: number): World {
       }),
     }));
   });
+  if (crates.empty && !DISGUISES_ON[arena.kind].includes('crate')) crateMaterial.dispose();
   const versionAt = (p: Prop): Detail => (squares ? squares.versionAt(p.x, p.z) : 'simple');
   let props: readonly Prop[] = [];
   let propsDrawn = '';
@@ -1352,7 +1339,7 @@ export function createWorld(arena: Arena, rung: number): World {
     if (spots.length > 0) {
       const blades = mergeGeometries([0, 1, 2].map((i) => new THREE.PlaneGeometry(0.7, 0.42).translate(0, 0.21, 0).rotateY((i * Math.PI) / 3)));
       const tuftMaterial = new THREE.MeshStandardMaterial({
-        map: surfaces.tuft(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
+        map: painted.tuft(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
         color: arena.kind === 'forest' ? 0x9fb08a : 0xd8e8c0,
       });
       if (built('wind')) sway(tuftMaterial, wind, GRASS_SWAY, 0, 0.42, 'hd-tufts', true);
